@@ -47,7 +47,7 @@ export function knowledgeFlowTasksRouter(deps: KnowledgeFlowTaskDeps): Hono {
       title: "記事 #" + id, body: `指定${input.data.source}チャンネルの公開記事を審査する。対象 ${input.data.url}`,
       kind: KNOWLEDGE_ARTICLE_KIND, memoryLinks: [],
     });
-    return c.json({ reference: task.path, actio_status: actioStatus(task.frontmatter.actio_status) }, 201);
+    return c.json({ reference: task.path, actio_status: actioStatus(task.frontmatter.actio_status), repo_path: path }, 201);
   });
   app.get("/tasks/status", async (c) => {
     const input = Reference.safeParse({ reference: c.req.query("reference") });
@@ -56,7 +56,7 @@ export function knowledgeFlowTasksRouter(deps: KnowledgeFlowTaskDeps): Hono {
     if (!path) return c.json({ error: "article_task_unavailable" }, 503);
     const task = await deps.store.read!(path, input.data.reference, null);
     if (task.frontmatter.kind !== KNOWLEDGE_ARTICLE_KIND) return c.json({ error: "scope_mismatch" }, 403);
-    return c.json({ reference: task.path, actio_status: actioStatus(task.frontmatter.actio_status) });
+    return c.json({ reference: task.path, actio_status: actioStatus(task.frontmatter.actio_status), repo_path: path });
   });
   app.patch("/tasks/state", async (c) => {
     const input = State.safeParse(await c.req.json().catch(() => null));

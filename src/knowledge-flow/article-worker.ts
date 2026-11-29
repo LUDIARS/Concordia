@@ -41,7 +41,8 @@ async function cc(cfg: WorkerSettings, path: string, method = "GET", body?: unkn
         throw new TaskPaused("Cc HTTP " + r.status);
     return await r.json();
 }
-const taskView = z.object({ reference: z.string().startsWith("actio:"), actio_status: z.string().nullable() });
+/** 記事 task の照会結果。 repo_path は Cc が決める委託の作業ディレクトリ。 */
+const taskView = z.object({ reference: z.string().startsWith("actio:"), actio_status: z.string().nullable(), repo_path: z.string().min(1) });
 /** Actio task がこの状態のときだけ委託を進める。 */
 const RUNNABLE = ["delegated", "in_progress"];
 
@@ -72,7 +73,8 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
         db.prepare("UPDATE knowledge_flow_jobs SET task_ref=? WHERE article_id=?").run(created.reference, job.id);
         job.task_ref = created.reference;
     }
-    const status = taskView.parse(await call("/v1/knowledge-flow/tasks/status?" + new URLSearchParams({ reference: job.task_ref }))).actio_status;
+    const task = taskView.parse(await call("/v1/knowledge-flow/tasks/status?" + new URLSearchParams({ reference: job.task_ref })));
+    const status = task.actio_status;
     if (job.attempts >= MAX_ATTEMPTS) {
         // 保留中。 人が Actio で task を open に戻したら最初の段階から数え直す。
         if (status === "open")
@@ -87,7 +89,7 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
     let stage = "本文の取得（Cc の委託・記事 URL・公開範囲・Notion コネクタの認証を確認）";
     try {
         await mkdir(articleDir(scope), { recursive: true });
-        const article = await advanceStage(call, fetchStage(scope));
+        const article = await advanceStage(call, fetchStage(scope), task.repo_path);
         if (!article)
             return;
         const same = db.prepare("SELECT article_id FROM knowledge_flow_jobs WHERE body_hash=? AND article_id<>? ORDER BY article_id LIMIT 1").get(article.hash, job.id) as {
@@ -104,7 +106,7 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
         const findings = [];
         for (let direction = 0; direction < RESEARCH_DIRECTIONS.length; direction++) {
             stage = `裏付けの検索「${RESEARCH_DIRECTIONS[direction]}」（Cc の委託・保存形式を確認）`;
-            const finding = await advanceStage(call, researchStage(scope, direction));
+            const finding = await advanceStage(call, researchStage(scope, direction), task.repo_path);
             if (!finding)
                 return;
             findings.push(finding);
@@ -113,7 +115,7 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
         const prior = priorAdoptions(db, job.id, article);
         stage = "評価（Cc の委託・評価基準・保存形式を確認）";
         await writeEvaluationInput(scope, { article, sources: evidence, unavailable: [], previous: prior.items, research: findings.map(f => f.notes) });
-        const evaluation = await advanceStage(call, evaluationStage(scope));
+        const evaluation = await advanceStage(call, evaluationStage(scope), task.repo_path);
         if (!evaluation)
             return;
         const report: Report = { evaluation: verifyEvaluation(evaluation, article, evidence), evidence, unavailable: [] };

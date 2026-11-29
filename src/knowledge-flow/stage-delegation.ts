@@ -42,11 +42,12 @@ async function savedResult<T>(request: StageRequest<T>): Promise<T | null> {
  * 段階の結果を返す。 まだ無ければ委託を起動して (起動済みなら Cc の run を見て) null を返す。
  * 委託が結果なしで終わった・時間切れは例外 (呼び出し元が失敗として数え、 次の試行回で新しいキーを使う)。
  */
-export async function advanceStage<T>(cc: CcRequest, request: StageRequest<T>, now = Date.now()): Promise<T | null> {
+export async function advanceStage<T>(cc: CcRequest, request: StageRequest<T>, cwd: string, now = Date.now()): Promise<T | null> {
     const saved = await savedResult(request);
     if (saved !== null) return saved;
+    // cwd は Cc が記事 task の照会で返す作業ディレクトリ (/v1/knowledge-flow の repo_path)。
     const response = invoked.parse(await cc("/v1/delegation/invoke", "POST", {
-        call_name: request.callName, args: request.args, spawn: true,
+        call_name: request.callName, args: request.args, spawn: true, cwd,
         triggered_by: "knowledge-flow", request_key: request.key,
     }));
     if (!response.reused) return null;

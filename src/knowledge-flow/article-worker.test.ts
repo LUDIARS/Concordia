@@ -10,10 +10,10 @@ afterEach(() => vi.unstubAllGlobals());
 it("leaves fetching to a Cc delegation keyed by the article, without calling a model itself", async () => {
     const scope = { id: 7, url: "https://x.com/author/status/123", generation: 0, attempt: 0, root: tmpdir() + "/kf-test-" + Date.now() };
     const cc = vi.fn().mockResolvedValue({ ok: true, run: { id: "r", status: "running", created_at: Date.now() } });
-    expect(await advanceStage(cc, fetchStage(scope))).toBeNull();
+    expect(await advanceStage(cc, fetchStage(scope), "D:/LUDIARS/Concordia")).toBeNull();
     const [path, method, body] = cc.mock.calls[0];
     expect([path, method]).toEqual(["/v1/delegation/invoke", "POST"]);
-    expect(body).toMatchObject({ call_name: "grok-knowledge-article", request_key: "knowledge-flow:7:g0:fetch:a0" });
+    expect(body).toMatchObject({ call_name: "grok-knowledge-article", request_key: "knowledge-flow:7:g0:fetch:a0", cwd: "D:/LUDIARS/Concordia" });
 });
 it("retains the article identity when Cc is unavailable, and pauses a manually blocked task", async () => {
     const db = new Database(":memory:");
@@ -23,8 +23,8 @@ it("retains the article identity when Cc is unavailable, and pauses a manually b
         initializeLedger(db);
         save("T", "e", { user: "U", ts: "1", channel: "C", text: "https://example.org" }, null);
         const http = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 }))
-            .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "open" }))
-            .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "blocked" }));
+            .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "open", repo_path: "repo" }))
+            .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "blocked", repo_path: "repo" }));
         vi.stubGlobal("fetch", http);
         await expect(advanceArticle(db, cfg)).rejects.toThrow();
         db.prepare("UPDATE knowledge_flow_jobs SET retry_after=0").run();

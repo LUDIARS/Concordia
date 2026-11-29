@@ -1,8 +1,15 @@
 // @spec チーム相談のファシリテーション
 import type { Database } from "better-sqlite3";
 import type { Guild } from "discord.js";
+import { TeamsRepo } from "../db/teams-repo.js";
 import { discussionFacilitator, type DiscussionRunner } from "../team-discussion-conversation/conversation.js";
 import { DiscussionFacilitationRepository } from "../team-discussion-conversation/repository.js";
+import { DiscussionDailyRepository } from "../team-discussion-conversation/daily-repository.js";
+import { createDiscussionLinkReader } from "../team-discussion-conversation/discussion-link-reader.js";
+import { readDiscordEvaluationImages } from "../team-discussion-conversation/discord-evaluation-images.js";
+import { discussionLinkCache } from "../team-discussion-conversation/link-cache.js";
+import { createTeamAttachmentFetcher } from "./team-attachment-fetcher.js";
+import { teamAttachmentReaderForRest } from "./team-attachment-reader.js";
 import { discordDiscussionDelivery } from "./team-discussion-delivery.js";
 import { discussionOwner } from "./team-discussion.js";
 
@@ -13,11 +20,31 @@ export function startTeamDiscussionFacilitation(input: {
   ownsTeam: (teamId: string) => boolean;
   historyReady: (teamId: string) => boolean;
   run: DiscussionRunner;
+  supportsImageInput?: boolean;
   warn: (message: string) => void;
 }) {
   const repo = new DiscussionFacilitationRepository(input.db, input.guild.id, input.subsidiaryId);
+  const teamsRepo = new TeamsRepo(input.db);
   const ownerOf = (channel: string, category: string | null) => discussionOwner(input.db, channel, category);
-  const worker = discussionFacilitator({ ...input, repo, deliver: discordDiscussionDelivery({ ...input, ownerOf }) });
+  const evidence = {
+    readLink: createDiscussionLinkReader(),
+    cache: discussionLinkCache(input.db),
+    readImages: input.supportsImageInput ? readDiscordEvaluationImages(createTeamAttachmentFetcher({
+      reader: teamAttachmentReaderForRest(input.guild.client.rest),
+      log: { warn: input.warn },
+    })) : undefined,
+  };
+  const deliver = discordDiscussionDelivery({
+    ...input,
+    ownerOf,
+    daily: new DiscussionDailyRepository(input.db, input.guild.id),
+    noticeChannelId: teamId => teamsRepo.surfaceChannelId(teamId, "AI通知"),
+    noticeOwnerOf: (channel, category) => {
+      const team = teamsRepo.findBySurfaceChannelId(channel);
+      return category && team?.discord_category_id === category ? team.id : null;
+    },
+  });
+  const worker = discussionFacilitator({ ...input, repo, evidence, deliver });
   const timer = setInterval(() => { void worker.tick(); }, 3000);
   timer.unref();
   return {

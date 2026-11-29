@@ -32,6 +32,7 @@ export interface StoreDiscordImagesInput {
   messageId: string;
   now?: () => number;
   sessionId: string;
+  signal?: AbortSignal;
 }
 
 class DiscordImageInboxError extends Error {}
@@ -61,6 +62,7 @@ export function isAllowedDiscordImageUrl(value: string): boolean {
 }
 
 export async function storeDiscordImages(input: StoreDiscordImagesInput): Promise<string[]> {
+  input.signal?.throwIfAborted();
   if (input.attachments.length === 0) return [];
   if (input.attachments.length > MAX_IMAGES) {
     throw new DiscordImageInboxError(`画像は1投稿につき${MAX_IMAGES}枚までです`);
@@ -79,6 +81,7 @@ export async function storeDiscordImages(input: StoreDiscordImagesInput): Promis
     messageId: input.messageId,
     root,
     sessionId: input.sessionId,
+    signal: input.signal,
   });
 }
 
@@ -88,6 +91,7 @@ async function storeImageBatch(input: {
   messageId: string;
   root: string;
   sessionId: string;
+  signal?: AbortSignal;
 }): Promise<string[]> {
   const saved: Array<{ created: boolean; path: string }> = [];
   try {
@@ -99,6 +103,7 @@ async function storeImageBatch(input: {
         messageId: input.messageId,
         root: input.root,
         sessionId: input.sessionId,
+        signal: input.signal,
       }));
     }
   } catch (error) {
@@ -128,6 +133,7 @@ async function storeOneImage(input: {
   messageId: string;
   root: string;
   sessionId: string;
+  signal?: AbortSignal;
 }): Promise<{ created: boolean; path: string }> {
   const rawDeclaredType = normalizeContentType(input.attachment.contentType);
   const declaredType = EXTENSION_BY_MIME.has(rawDeclaredType) ? rawDeclaredType : "";
@@ -153,9 +159,10 @@ async function storeOneImage(input: {
 
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     response = await input.fetchImpl(url, {
       redirect: "error",
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      signal: input.signal ? AbortSignal.any([input.signal, timeout]) : timeout,
     });
   } catch {
     throw new DiscordImageInboxError("Discordから画像を取得できませんでした");
@@ -179,7 +186,7 @@ async function storeOneImage(input: {
   const target = join(input.root, `${prefix}${extension}`);
   const temporary = join(input.root, `${prefix}.${randomUUID()}.part`);
   try {
-    await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
+    await writeFile(temporary, bytes, { flag: "wx", mode: 0o600, signal: input.signal });
     let created = false;
     try {
       // Publish a fully written file without replacing an earlier delivery.

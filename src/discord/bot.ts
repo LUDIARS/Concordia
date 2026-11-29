@@ -427,6 +427,7 @@ export interface DiscordBotDeps {
   /** 人間依頼の OK を管制カードへ伝える (Cc v5、spec/feature/control-cards.md)。 */
   humanRequestDone?: (input: { sessionMessageId: number; index: number; userId: string }) => void;
   runHeadless: DiscordHeadlessRunner;
+  teamDiscussionImageInput?: boolean;
   repinSession: DiscordRepinSession;
   /**
    * Override for workflow-triggered session injects. In the embedded backend
@@ -1432,7 +1433,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       if (!gatewayClosed && !stopping) {
         teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, subsidiaryId,
           historyReady: teamId => !recoveringDiscussions.has(teamId), ownsTeam: teamOwnedByRuntime,
-          run: deps.runHeadless, warn: message => log.warn(message) });
+          run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
       }
       // 部署フォーラム (departments.md §9.3)。 自社所有・既定でない・稼働中の部署だけ。
       for (const department of departmentsRepo.listForOrganization(subsidiaryId ?? null)) {

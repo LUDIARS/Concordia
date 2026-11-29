@@ -1,6 +1,8 @@
 // @spec チーム相談のファシリテーション
 import type { Database } from "better-sqlite3";
 import type { DiscussionDecision, DiscussionReceipt } from "./policy.js";
+import type { DiscussionPost } from "./evidence-policy.js";
+import { discussionDay, type DiscussionDay } from "./daily-window.js";
 
 export interface DiscussionScope {
   teamId: string;
@@ -18,20 +20,17 @@ export interface DiscussionCandidate extends DiscussionScope {
   delta: string | null;
   proposedSummary: string | null;
   receiptIds: string;
-}
-
-interface DiscussionPost {
-  id: string;
-  content: string;
+  day: DiscussionDay;
 }
 
 type Checkpoint = { through: string; summary: string };
+type CandidateRow = Omit<DiscussionCandidate, "day"> & { attemptAt: number | null; nextAfter: string };
 
 export class DiscussionFacilitationRepository {
   constructor(private readonly db: Database, private readonly guildId: string, private readonly subsidiaryId: string | null) {}
 
   candidates(): DiscussionCandidate[] {
-    return this.db.prepare(`
+    const rows = this.db.prepare(`
       WITH posts AS (
         SELECT m.guild_id, m.team_id, m.channel_id, m.surface_id, m.message_id, m.created_at, row_number() OVER (
           PARTITION BY m.team_id, m.channel_id ORDER BY length(m.message_id) DESC, m.message_id DESC
@@ -46,7 +45,11 @@ export class DiscussionFacilitationRepository {
         p.created_at AS lastPostAt, coalesce(f.current_summary, '') AS currentSummary,
         coalesce(f.evaluated_through, '') AS evaluatedThrough, f.attempt_through AS previousAttempt,
         CASE WHEN f.state = 'ready' THEN 'ready' ELSE 'pending' END AS state,
-        f.delta, f.proposed_summary AS proposedSummary, coalesce(f.receipt_ids, '[]') AS receiptIds
+        f.delta, f.proposed_summary AS proposedSummary, coalesce(f.receipt_ids, '[]') AS receiptIds,
+        CASE WHEN f.state = 'failed' THEN f.attempt_through ELSE coalesce(f.evaluated_through, '') END AS nextAfter,
+        (SELECT m.created_at FROM team_discussion_messages m
+          WHERE m.team_id=p.team_id AND m.guild_id=p.guild_id AND m.channel_id=p.channel_id
+            AND m.message_id=f.attempt_through) AS attemptAt
       FROM posts p
       LEFT JOIN team_discussion_facilitation f USING (guild_id, team_id, channel_id)
       WHERE p.rank = 1 AND (f.surface_id IS NULL OR f.surface_id = p.surface_id)
@@ -54,7 +57,26 @@ export class DiscussionFacilitationRepository {
           OR (f.state IN ('done', 'failed') AND (length(p.message_id), p.message_id) >
               (length(f.attempt_through), f.attempt_through)))
       ORDER BY f.state = 'ready' DESC, p.created_at, p.message_id
-    `).all(this.guildId, this.subsidiaryId) as DiscussionCandidate[];
+    `).all(this.guildId, this.subsidiaryId) as CandidateRow[];
+    return rows.flatMap(row => {
+      if (row.state === "ready") return [{ ...row, day: discussionDay(row.attemptAt ?? row.lastPostAt) }];
+      const scope = { ...row, guild: this.guildId };
+      const first = this.db.prepare(`
+        SELECT created_at AS postedAt FROM team_discussion_messages
+        WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
+          AND created_at IS NOT NULL AND (length(message_id), message_id) > (length(@nextAfter), @nextAfter)
+        ORDER BY length(message_id), message_id LIMIT 1
+      `).get(scope) as { postedAt: number } | undefined;
+      if (!first) return [];
+      const day = discussionDay(first.postedAt);
+      const last = this.db.prepare(`
+        SELECT message_id AS id FROM team_discussion_messages
+        WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
+          AND created_at >= @start AND created_at < @end
+        ORDER BY length(message_id) DESC, message_id DESC LIMIT 1
+      `).get({ ...scope, ...day }) as { id: string };
+      return [{ ...row, latestId: last.id, day }];
+    });
   }
 
   claim(job: DiscussionCandidate): boolean {
@@ -64,6 +86,7 @@ export class DiscussionFacilitationRepository {
       WHERE NOT EXISTS (
         SELECT 1 FROM team_discussion_messages
         WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
+          AND created_at >= @start AND created_at < @end
           AND (length(message_id), message_id) > (length(@latestId), @latestId))
       ON CONFLICT(guild_id, team_id, channel_id) DO UPDATE SET state='running',
         attempt_through=excluded.attempt_through, delta=NULL, proposed_summary=NULL, receipt_ids='[]'
@@ -73,8 +96,9 @@ export class DiscussionFacilitationRepository {
 
   posts(job: DiscussionCandidate): DiscussionPost[] {
     return this.db.prepare(`
-      SELECT message_id AS id, content FROM team_discussion_messages
+      SELECT message_id AS id, content, attachments_json AS attachmentsJson FROM team_discussion_messages
       WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
+        AND created_at >= @start AND created_at < @end
         AND (length(message_id), message_id) > (length(@evaluatedThrough), @evaluatedThrough)
         AND (length(message_id), message_id) <= (length(@latestId), @latestId)
       ORDER BY length(message_id), message_id
@@ -115,13 +139,24 @@ export class DiscussionFacilitationRepository {
 
   recover(): void {
     this.db.prepare(`
-      UPDATE team_discussion_facilitation SET state=CASE state WHEN 'running' THEN 'failed' ELSE 'unknown' END
+      UPDATE team_discussion_facilitation AS f SET state=CASE
+        WHEN state='running' THEN 'failed'
+        WHEN EXISTS (SELECT 1 FROM team_discussion_daily_ranges d WHERE d.guild_id=f.guild_id
+          AND d.team_id=f.team_id AND d.channel_id=f.channel_id AND d.through_id=f.attempt_through) THEN 'ready'
+        ELSE 'unknown' END
       WHERE guild_id=? AND state IN ('running','sending')
         AND EXISTS (SELECT 1 FROM teams t WHERE t.id=team_id AND t.subsidiary_id IS ?)
     `).run(this.guildId, this.subsidiaryId);
   }
 
+  hasDailyRange(job: DiscussionCandidate): boolean {
+    return Boolean(this.db.prepare(`
+      SELECT 1 FROM team_discussion_daily_ranges
+      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@date AND through_id=@latestId
+    `).get(this.key(job)));
+  }
+
   private key(job: DiscussionCandidate) {
-    return { ...job, guild: this.guildId };
+    return { ...job, ...job.day, guild: this.guildId };
   }
 }

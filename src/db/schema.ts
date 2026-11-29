@@ -25,8 +25,10 @@ import { deskActioRoutingMigration } from "./desk-actio-routing-migration.js";
 import { teamDiscussionConversationMigration } from "./team-discussion-conversation-migration.js";
 import { teamDiscussionAttachmentsMigration } from "./team-discussion-attachments-migration.js";
 import { teamRoleAssignmentAuditMigration } from "./team-role-assignment-audit.js";
+import { teamDiscussionLinkCacheMigration } from "./team-discussion-link-cache-migration.js";
+import { teamDiscussionDailyMigration } from "./team-discussion-daily-migration.js";
 
-export const SCHEMA_VERSION = 166;
+export const SCHEMA_VERSION = 168;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3927,6 +3929,8 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   teamDiscussionConversationMigration,
   teamDiscussionAttachmentsMigration,
   teamRoleAssignmentAuditMigration,
+  teamDiscussionLinkCacheMigration,
+  teamDiscussionDailyMigration,
 ];
 
 /**

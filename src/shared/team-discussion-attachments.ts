@@ -6,6 +6,7 @@
  */
 
 export interface TeamDiscussionAttachmentView {
+  id?: string;
   kind: "image" | "file";
   name: string;
   size: number;
@@ -21,5 +22,8 @@ export type TeamAttachmentFetchResult =
   | { ok: false; error: "store_failed"; detail: string };
 
 export interface TeamAttachmentFetcher {
-  fetch(input: { teamId: string; channelId: string; messageId: string }): Promise<TeamAttachmentFetchResult>;
+  fetch(input: {
+    teamId: string; channelId: string; messageId: string;
+    imageIds?: readonly string[]; inboxRoot?: string; signal?: AbortSignal;
+  }): Promise<TeamAttachmentFetchResult>;
 }

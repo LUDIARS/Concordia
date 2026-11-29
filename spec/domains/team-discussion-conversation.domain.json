@@ -5,9 +5,13 @@
   "templateRules": [],
   "membership": [
     { "pathPattern": "(^|/)src/team-discussion-conversation/[^/]+\\.ts$" },
-    { "pathPattern": "(^|/)src/discord/team-discussion-(conversation|delivery)(\\.test|\\.contract)?\\.ts$" },
-    { "pathPattern": "(^|/)src/db/team-discussion-conversation-migration\\.ts$" }
+    { "pathPattern": "(^|/)src/discord/team-discussion-(conversation|delivery|daily-delivery)(\\.test|\\.contract)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/team-discussion-notice(\\.contract)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/team-attachment-(reader|fetcher)(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/shared/team-discussion-attachments\\.ts$" },
+    { "pathPattern": "(^|/)src/db/team-discussion-(conversation|link-cache|daily)-migration\\.ts$" },
+    { "pathPattern": "(^|/)src/rules/claude-image-input(\\.test)?\\.ts$" }
   ],
-  "cardTemplate": "Explain the quiet period, channel scope, evaluated and delivered positions, and delivery recovery.",
+  "cardTemplate": "Explain the quiet period, channel scope, evaluation materials and link cache, evaluated and delivered positions, and delivery recovery.",
   "specRefs": ["spec/feature/team-discussion-conversation.md", "spec/feature/teams.md", "spec/feature/sprint-dialogues.md", "spec/ux/product.md", "spec/architecture/ddd.md"]
 }

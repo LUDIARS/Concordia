@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { PassThrough } from "node:stream";
 
 /**
  * runClaude の git-bash 候補パス解決 (Windows) が
@@ -21,16 +22,20 @@ vi.mock("@ludiars/one-shot", async (importOriginal) => ({
     const listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
     const emitter = {
       kill: vi.fn(),
-      stdout: { on: vi.fn() },
-      stderr: { on: vi.fn() },
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
       on: (event: string, cb: (...args: unknown[]) => void) => {
         (listeners[event] ??= []).push(cb);
         return emitter;
       },
-      stdin: { end: vi.fn(), write: vi.fn() },
+      stdin: new PassThrough(),
     };
     // close 済み (exit_code 0) を次 tick で通知して runClaude の Promise を解決させる.
-    queueMicrotask(() => listeners.close?.forEach((cb) => cb(0)));
+    queueMicrotask(() => {
+      emitter.stdout.end();
+      emitter.stderr.end();
+      listeners.close?.forEach((cb) => cb(0));
+    });
     return emitter;
   }),
 }));

@@ -362,6 +362,7 @@ async function main(): Promise<void> {
     },
     runHeadless: runClaude,
     repinSession: (sessionId) => repinSession(sessions, sessionId),
+    teamDiscussionImageInput: true,
     resolveConfig: () => resolveDiscordConfig(discordConfig, secretBox),
     emitSessionInject: createRemoteSessionInject(concordiaUrl, log),
   };

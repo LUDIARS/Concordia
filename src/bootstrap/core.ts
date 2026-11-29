@@ -2613,6 +2613,7 @@ export async function startBackend(): Promise<BackendHandle> {
     skillCatalog: skillCatalogPort,
     resolveDomainReviewEnabled,
     runHeadless: runClaude,
+    teamDiscussionImageInput: true,
     repinSession: (sessionId) => repinSession(repo, sessionId),
     onRuntimeState: (state) => {
       discordBotLastStatus = state.status;

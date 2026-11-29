@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TeamAttachmentFetcher, TeamDiscussionAttachmentView } from "../shared/team-discussion-attachments.js";
 import { publicDiscordFileError, storeDiscordFiles } from "./attachment-inbox.js";
-import { publicDiscordImageError, storeDiscordImages } from "./image-inbox.js";
+import { isDiscordImageAttachment, publicDiscordImageError, storeDiscordImages } from "./image-inbox.js";
 import { splitMessageAttachments } from "./message-attachments.js";
 import type { TeamAttachmentReader } from "./team-attachment-reader.js";
 
@@ -28,22 +28,27 @@ export interface TeamAttachmentFetcherDeps {
 
 export function createTeamAttachmentFetcher(deps: TeamAttachmentFetcherDeps): TeamAttachmentFetcher {
   return {
-    async fetch({ teamId, channelId, messageId }) {
+    async fetch({ teamId, channelId, messageId, imageIds, inboxRoot, signal }) {
       let fresh;
       try {
-        fresh = await deps.reader.readAttachments(channelId, messageId);
+        fresh = await (signal ? deps.reader.readAttachments(channelId, messageId, signal)
+          : deps.reader.readAttachments(channelId, messageId));
       } catch {
         deps.log?.warn(`team discussion attachment read failed team=${teamId} message=${messageId}`);
         return { ok: false, error: "discord_api_error" };
       }
-      const { images, files } = splitMessageAttachments(fresh);
-      const store = { messageId, sessionId: teamId, inboxRoot: join(deps.inboxRoot ?? tmpdir(), INBOX_DIR_NAME, teamId) };
+      const selected = imageIds ? fresh.filter(item => imageIds.includes(item.id) && isDiscordImageAttachment(item)) : fresh;
+      const { images, files } = splitMessageAttachments(selected);
+      const store = { messageId, sessionId: teamId, inboxRoot: join(inboxRoot ?? deps.inboxRoot ?? tmpdir(), INBOX_DIR_NAME, teamId) };
       const attachments: TeamDiscussionAttachmentView[] = [];
       try {
-        const paths = images.length > 0 ? await (deps.storeImages ?? storeDiscordImages)({ ...store, attachments: images }) : [];
+        const paths = images.length > 0 ? await (deps.storeImages ?? storeDiscordImages)({
+          ...store, attachments: images, ...(signal ? { signal } : {}),
+        }) : [];
         paths.forEach((path, index) => {
           const image = images[index]!;
-          attachments.push({ kind: "image", name: image.name ?? "", size: image.size ?? 0, path, url: image.url });
+          attachments.push({ kind: "image", name: image.name ?? "", size: image.size ?? 0, path, url: image.url,
+            ...(imageIds ? { id: selected[index]!.id } : {}) });
         });
       } catch (error) {
         return { ok: false, error: "store_failed", detail: publicDiscordImageError(error) };

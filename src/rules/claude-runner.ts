@@ -12,6 +12,8 @@ import { access } from "node:fs/promises";
 import { createChildLogger } from "../shared/logger.js";
 import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import { resolveClaudeLaunch, type ClaudeLaunch } from "./claude-launch.js";
+import { claudeImageInput, claudeImageInputArgs, claudeImageResult } from "./claude-image-input.js";
+import type { EvaluationImage } from "../team-discussion-conversation/evaluation-evidence.js";
 
 const log = createChildLogger("claude-runner");
 
@@ -62,6 +64,7 @@ export interface ClaudeRunResult {
   ok: boolean;
   stdout: string;
   stderr: string;
+  imageInputUnavailable?: boolean;
   exit_code: number | null;
   duration_ms: number;
 }
@@ -69,6 +72,8 @@ export interface ClaudeRunResult {
 export interface RunClaudeOptions {
   /** Conversation-only calls have no tools, MCP, skills, hooks or user/project customization. */
   conversationOnly?: boolean;
+  /** Multimodal input is available only through the tool-free conversation path. */
+  images?: readonly EvaluationImage[];
   /** Persist execution metadata without copying the prompt into the cost ledger. */
   recordPrompt?: boolean;
   signal?: AbortSignal;
@@ -138,6 +143,7 @@ export async function runClaude(
   // Shared launch resolution avoids cmd.exe ownership and shell quoting.
   // npm 版 (claude.cmd のみ) の拠点では shim の起動先を Node で直接起動する。
   const launch = await claudeLaunch();
+  const images = opts.conversationOnly && opts.images?.length ? opts.images : undefined;
   return new Promise((resolve) => {
     let out = "";
     let err = "";
@@ -147,6 +153,7 @@ export async function runClaude(
     const args = ["-p"];
     if (opts.conversationOnly) args.push("--tools=", "--strict-mcp-config", "--disable-slash-commands", "--safe-mode");
     else if (opts.allowedTools?.length) args.push(...allowedToolArgs(opts.allowedTools));
+    if (images) args.push(...claudeImageInputArgs);
 
     if (opts.dangerouslySkipPermissions && !opts.conversationOnly) args.push("--dangerously-skip-permissions");
 
@@ -184,8 +191,15 @@ export async function runClaude(
       return;
     }
 
-    child.stdout.on("data", (d) => { out = opts.conversationOnly ? (out + d.toString("utf8")).slice(0, 16000) : out + d.toString("utf8"); });
-    child.stderr.on("data", (d) => { err = opts.conversationOnly ? (err + d.toString("utf8")).slice(0, 4000) : err + d.toString("utf8"); });
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      out = images ? (out + chunk).slice(-256_000) : opts.conversationOnly ? (out + chunk).slice(0, 16_000) : out + chunk;
+    });
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      err = opts.conversationOnly ? (err + chunk).slice(0, 4_000) : err + chunk;
+    });
+    child.stdin.on("error", () => {
+      // An older CLI can close stdin while the image payload is still being written. The close event handles its result.
+    });
 
     abortListener = () => {
       if (resolved) return;
@@ -193,7 +207,7 @@ export async function runClaude(
       if (timer) clearTimeout(timer);
       detachAbort();
       try { child.kill("SIGKILL"); } catch { /* already stopped */ }
-      resolve({ ok: false, stdout: out, stderr: "aborted", exit_code: null, duration_ms: Date.now() - startedAt });
+      resolve({ ok: false, stdout: images ? "" : out, stderr: "aborted", exit_code: null, duration_ms: Date.now() - startedAt });
     };
 
     child.on("error", (e) => {
@@ -223,16 +237,19 @@ export async function runClaude(
       resolved = true;
       detachAbort();
       if (timer) clearTimeout(timer);
+      const imageResult = images ? claudeImageResult(out, err) : undefined;
+      const ok = code === 0 && (imageResult?.ok ?? true);
       recordClaudeOneShot(prompt, opts, {
         startedAt,
-        status: code === 0 ? "ok" : "error",
+        status: ok ? "ok" : "error",
         exit_code: code,
         duration_ms: Date.now() - startedAt,
       });
       resolve({
-        ok: code === 0,
-        stdout: out,
-        stderr: err,
+        ok,
+        stdout: imageResult?.stdout ?? out,
+        stderr: images ? "" : err,
+        ...(imageResult?.imageInputUnavailable ? { imageInputUnavailable: true } : {}),
         exit_code: code,
         duration_ms: Date.now() - startedAt,
       });
@@ -255,15 +272,15 @@ export async function runClaude(
       });
       resolve({
         ok: false,
-        stdout: out,
-        stderr: err + "\n[concordia] killed: timeout",
+        stdout: images ? "" : out,
+        stderr: (images ? "" : err) + "\n[concordia] killed: timeout",
         exit_code: -1,
         duration_ms: Date.now() - startedAt,
       });
     }, timeoutMs);
 
     try {
-      child.stdin.end(prompt);
+      child.stdin.end(images ? claudeImageInput(prompt, images) : prompt);
     } catch (e) {
       log.warn({ err: (e as Error).message }, "claude CLI stdin write failed");
     }

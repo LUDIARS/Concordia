@@ -37,4 +37,20 @@ describe("createTeamAttachmentFetcher", () => {
       ok: false, error: "store_failed", detail: "画像の取得または保存中に内部エラーが発生しました",
     });
   });
+
+  it("reads fresh URLs and stores only the requested image IDs for an evaluation", async () => {
+    const readAttachments = vi.fn(async () => [pdf, image, { ...image, id: "different" }]);
+    const storeImages = vi.fn(async () => ["C:/tmp/plan.png"]);
+    const storeFiles = vi.fn();
+    const fetcher = createTeamAttachmentFetcher({ reader: { readAttachments }, storeImages, storeFiles });
+    const signal = new AbortController().signal;
+    await expect(fetcher.fetch({ ...input, imageIds: ["a1"], signal })).resolves.toEqual({
+      ok: true, attachments: [{ kind: "image", id: "a1", name: "plan.png", size: 12, path: "C:/tmp/plan.png", url: image.url }],
+    });
+    expect(readAttachments).toHaveBeenCalledWith("11", "22", signal);
+    expect(storeImages).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      attachments: [{ name: image.name, contentType: image.contentType, size: image.size, url: image.url }], signal,
+    }));
+    expect(storeFiles).not.toHaveBeenCalled();
+  });
 });

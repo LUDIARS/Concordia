@@ -39,6 +39,15 @@ describe("資格情報のマスク", () => {
     expect(redactSecrets(command)).toBe(command);
   });
 
+  it("JSON の資格情報を伏せ、他のプロパティと JSON の書式を保つ", () => {
+    const value = ["sample", "value"].join(" ");
+    const json = JSON.stringify({ password: value, access_token: value + ' "\\', message: "visible" });
+    const expected = '{"password":"[REDACTED]","access_token":"[REDACTED]","message":"visible"}';
+    expect(redactSecrets(json)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+    expect(redactSecrets(JSON.stringify({ password: value }))).toBe('{"password":"[REDACTED]"}');
+  });
+
   it("接頭辞付きの環境変数と空白区切りの CLI 引数を伏せる", () => {
     const envName = ["OPENAI", "API", "KEY"].join("_");
     expect(redactSecrets(`${envName}=supersecret npm test`))

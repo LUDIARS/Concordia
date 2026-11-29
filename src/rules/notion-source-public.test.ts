@@ -39,6 +39,20 @@ describe("public Notion crawl", () => {
     expect(ex.links).toEqual([`https://example.notion.site/Lesson-${CHILD}`]);
   });
 
+  it("keeps out-of-range numeric references verbatim alongside valid code points", () => {
+    const sample = "<body><p>&#1114112; &#x110000; &#x1F600;</p></body>";
+    expect(extractPublicNotionPage(sample, PAGE_URL).text).toBe("&#1114112; &#x110000; 😀");
+  });
+
+  it("keeps same-origin links in source order and deduplicates them", () => {
+    const first = "/First>Page-" + CHILD;
+    const second = "/Second-" + CHILD;
+    const sample = '<body><a href="' + first + '">first</a><a href="' + second + '">second</a><a href="' + first + '">again</a></body>';
+    expect(extractPublicNotionPage(sample, PAGE_URL).links).toEqual([
+      new URL(first, PAGE_URL).href, new URL(second, PAGE_URL).href,
+    ]);
+  });
+
   it("fetches a public page as a source, with children from links", async () => {
     const fetchImpl = vi.fn(async () => new Response(html, { status: 200 }));
     const gate = createRateGate({ sleep: async () => undefined });

@@ -2,12 +2,37 @@ import type { IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createDiscussionLinkReader } from "./discussion-link-reader.js";
+import { extractDiscussionText, LinkedDocumentUnavailable } from "./linked-document.js";
 import { publicAddress } from "./public-address.js";
 import type { PinnedLinkRequest } from "./pinned-link-request.js";
 
 const target = "https://example.org/spec";
 const signal = () => new AbortController().signal;
 const lookup = async () => [{ address: "8.8.8.8" }];
+
+describe("linked HTML document extraction", () => {
+  const extract = (html: string) => extractDiscussionText("html", Buffer.from(html), new URL(target), signal());
+
+  it("extracts the first complete main or article after removing surrounding sections", async () => {
+    await expect(extract("<nav>Navigation</nav><main><p>Minutes</p></main><footer>Footer</footer>")).resolves.toBe("Minutes");
+    const html = "<!-- discarded --><aside>Aside</aside><ARTICLE><p>Notes<br>Next</p></ARTICLE><main>Later</main>";
+    await expect(extract(html)).resolves.toBe("Notes\nNext");
+  });
+
+  it("rejects an HTML document with a password field", async () => {
+    await expect(extract("<main><input name='login' type = 'PASSWORD'></main>")).rejects.toBeInstanceOf(LinkedDocumentUnavailable);
+  });
+
+  it("finishes within the time budget for a truncated 512 KiB document", async () => {
+    const prefix = "<p>Minutes</p><section data-label=\"";
+    const html = prefix.padEnd(512 * 1024, "x");
+    const started = performance.now();
+    const result = await extract(html);
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(result.startsWith("Minutes\n<section")).toBe(true);
+    expect(result.endsWith("x")).toBe(true);
+  });
+});
 
 function response(statusCode: number, headers: IncomingMessage["headers"], chunks: string[] = []): IncomingMessage {
   return Object.assign(Readable.from(chunks.map(chunk => Buffer.from(chunk))), { statusCode, headers }) as unknown as IncomingMessage;

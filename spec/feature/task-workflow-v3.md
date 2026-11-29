@@ -143,6 +143,8 @@ Source: Pf fragment 01M206XEV4JRC1N3PMEZGGN2P5 recheck (2026-10-14) — the run 
 
 ### Failure diagnostics and local PR evidence (CC-TF-DIAG-01)
 
+Actio `actio:22ceb36c-4411-441e-99c8-fe0520d3e320` の伏せ字は JSON の資格情報にも適用し、伏せ字済みの結果は再処理しても変わらない。
+
 Taskflow owns completion orchestration and safe failure classification; Actio owns
 task content/status and Revisor owns local PR state. UX-CC-W2/W3/W5 and
 CC-INV-03/04/08 require that unavailable evidence never becomes a missing PR or

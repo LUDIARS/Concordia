@@ -6377,6 +6377,9 @@
     { "source": "src/team-discussion-conversation/daily-window.contract.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["team-discussion-daily-C-211"] },
     { "source": "src/team-discussion-conversation/daily-repository.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-06"] },
     { "source": "src/discord/team-discussion-daily-delivery.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-06"] },
-    { "source": "src/db/team-discussion-daily-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-06"] }
+    { "source": "src/db/team-discussion-daily-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-06"] },
+    { "source": "src/shared/html-markup.ts", "tests": ["src/rules/notion-source-public.test.ts", "src/team-discussion-conversation/discussion-link-reader.test.ts"], "contracts": [] },
+    { "source": "src/shared/ontime-runtime.ts", "tests": ["src/shared/redact-secrets.test.ts"], "contracts": [] },
+    { "source": "src/shared/redact-secrets.ts", "tests": ["src/shared/redact-secrets.test.ts"], "contracts": ["daily-security-C-628"] }
   ]
 }

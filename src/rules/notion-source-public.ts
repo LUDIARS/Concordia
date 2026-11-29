@@ -10,9 +10,12 @@
  * - 要求の間は最低 334ms あける (NotionRateGate)
  */
 
+import { findHtmlSection, htmlOpeningTags, removeHtmlSections, stripHtmlTags } from "../shared/html-markup.js";
 import { createRateGate, type RateGate } from "./knowledge-notion.js";
 import { normalizeNotionId } from "./notion-map-rules.js";
 import type { FetchedNotionPage, NotionFetchLimits, NotionPageRef, NotionPageSource } from "./notion-source-types.js";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:4bd7f3d9 */
+import augurContract_9f437105 from './notion-public-extraction.contract.js'; /* augur-inject:contract-predicate:54b81d7e */
 
 const PUBLIC_TIMEOUT_MS = 20_000;
 
@@ -31,8 +34,11 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"
 
 function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+|#39);/gi, (m, e: string) => {
-    if (e.startsWith("#x") || e.startsWith("#X")) return String.fromCodePoint(parseInt(e.slice(2), 16));
-    if (e.startsWith("#") && e !== "#39") return String.fromCodePoint(parseInt(e.slice(1), 10));
+    if (e.startsWith("#")) {
+      const hex = e[1]?.toLowerCase() === "x";
+      const codePoint = parseInt(e.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : m;
+    }
     return ENTITIES[e.toLowerCase()] ?? m;
   });
 }
@@ -50,16 +56,17 @@ export interface PublicExtraction {
 }
 
 /** HTML から題・本文・子ページのリンクを取り出す (純関数)。 */
-export function extractPublicNotionPage(html: string, pageUrl: string): PublicExtraction {
-  const rawTitle = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").trim();
-  const title = rawTitle.replace(/\s*[|–-]\s*Notion\s*$/i, "").trim() || rawTitle;
-  const cleaned = html.replace(/<(script|style|noscript|template)[\s\S]*?<\/\1>/gi, "");
+export function extractPublicPage(html: string, pageUrl: string): PublicExtraction {
+  const titleSection = findHtmlSection(html, ["title"], { legacyPrefix: true });
+  const rawTitle = decodeEntities(titleSection ? html.slice(titleSection.contentStart, titleSection.contentEnd) : "").trim();
+  const title = rawTitle.replace(/[|–-]\s*Notion$/i, "").trim() || rawTitle;
+  const cleaned = removeHtmlSections(html, /<(script|style|noscript|template)/gi);
   const start = cleaned.search(/class="[^"]*\bnotion-page-content\b/i);
-  const scope = start >= 0 ? cleaned.slice(cleaned.lastIndexOf("<", start)) : (cleaned.match(/<body[\s\S]*<\/body>/i)?.[0] ?? cleaned);
-  const text = decodeEntities(scope
+  const body = start < 0 ? findHtmlSection(cleaned, ["body"], { lastClose: true, legacyPrefix: true }) : undefined;
+  const scope = start >= 0 ? cleaned.slice(cleaned.lastIndexOf("<", start)) : body ? cleaned.slice(body.start, body.end) : cleaned;
+  const text = decodeEntities(stripHtmlTags(scope
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, ""))
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|tr)>/gi, "\n")))
     .replace(/[ \t ]+/g, " ")
     .split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
   const links: string[] = [];
@@ -72,20 +79,38 @@ export function extractPublicNotionPage(html: string, pageUrl: string): PublicEx
   } catch {
     return { title, text, links };
   }
-  for (const m of scope.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)) {
+  const seen = new Set<string>();
+  for (const { start, end } of htmlOpeningTags(scope, "a")) {
+    // The attribute starts before the first '>'. Its quoted value can contain one.
+    const attrsStart = start + "<a".length;
+    let value: string | undefined;
+    for (const marker of scope.slice(attrsStart, end).matchAll(/\bhref="/gi)) {
+      const valueStart = attrsStart + marker.index + marker[0].length;
+      const quote = scope.indexOf('"', valueStart);
+      if (quote < 0) break;
+      if (quote > valueStart) value = scope.slice(valueStart, quote);
+    }
+    if (value === undefined) continue;
     let u: URL;
     try {
-      u = new URL(decodeEntities(m[1]!), pageUrl);
+      u = new URL(decodeEntities(value), pageUrl);
     } catch {
       continue;
     }
     const last = u.pathname.split("/").filter(Boolean).pop() ?? "";
     if (u.origin !== origin || !/[0-9a-f]{32}$/i.test(last)) continue;
     const abs = u.origin + u.pathname;
-    if (abs !== self && !links.includes(abs)) links.push(abs);
+    if (abs !== self && !seen.has(abs)) {
+      seen.add(abs);
+      links.push(abs);
+    }
   }
   return { title, text, links };
 }
+// @ts-expect-error augur-inject
+extractPublicPage = contract(extractPublicPage, { ...augurContract_9f437105, contractId: 'daily-security-C-626', mode: 'observe', sample: 1, where: 'src/rules/notion-source-public.ts:57', rule: 'contract-wrap', id: '9f437105' }); /* augur-inject:contract-wrap:9f437105 */
+
+export { extractPublicPage as extractPublicNotionPage };
 
 const clipBytes = (text: string, max: number) =>
   Buffer.from(text, "utf8").subarray(0, max).toString("utf8").replace(/�+$/, "");
@@ -109,7 +134,7 @@ export function createPublicNotionSource(deps: { fetchImpl?: typeof fetch; gate?
       } finally {
         clearTimeout(timer);
       }
-      const ex = extractPublicNotionPage(html, ref.url!);
+      const ex = extractPublicPage(html, ref.url!);
       if (isBotChallengeTitle(ex.title) || !ex.text) return null;
       const children = ex.links.slice(0, limits.maxChildren)
         .map((url) => ({ id: normalizeNotionId(url.split("/").pop() ?? ""), url }))

@@ -93,6 +93,7 @@ export interface TestAppOptions {
   /** 公開ホストの SSO ゲート。 未指定なら公開ホストは無い。 */
   webSso?: AppDeps["webSso"];
   assignTeamRole?: AppDeps["assignTeamRole"];
+  assignTeamRoleByTag?: AppDeps["assignTeamRoleByTag"];
   /** LINE webhook の転送先。 未指定なら受け口は常に 404。 */
   lineWebhook?: AppDeps["lineWebhook"];
   /** リポ担当エージェント (spec/feature/session-auto-succession.md §3)。 未指定なら配線しない。 */
@@ -270,6 +271,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     buildStale: opts.buildStale ?? false,
     webSso: opts.webSso ?? null,
     assignTeamRole: opts.assignTeamRole,
+    assignTeamRoleByTag: opts.assignTeamRoleByTag,
     lineWebhook: opts.lineWebhook ?? null,
     repoAgents: opts.repoAgents,
     inboxItems: () => inboxItems(db),

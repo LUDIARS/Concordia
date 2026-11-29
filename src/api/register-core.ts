@@ -291,6 +291,7 @@ import { WORKFLOW_KEYS, isWorkflowKey } from "../workflow/keys.js";
 import { teamsRouter, parseTeamSettings } from "./teams.js";
 import { teamRoleAssignmentRouter } from "./team-role-assignment.js";
 import type { AssignTeamRole } from "../team-role-assignments/assign.js";
+import type { AssignTeamRoleByTag } from "../team-role-assignments/assign-by-tag.js";
 import { teamDiscussionAttachmentsRouter, type TeamDiscussionAttachmentsDeps } from "./team-discussion-attachments.js";
 import type { TeamsRepo } from "../db/teams-repo.js";
 import { departmentsRouter } from "./departments.js";
@@ -353,6 +354,7 @@ export interface CoreDelegationDeps {
   conversations?: { service: ConversationService; repo: ConversationRepo };
   teams?: TeamsRepo;
   assignTeamRole?: AssignTeamRole;
+  assignTeamRoleByTag?: AssignTeamRoleByTag;
   /** 部署 (spec/feature/departments.md)。 未注入なら /v1/departments は生えず、 起動の department 指定は 503。 */
   departments?: DepartmentsRepo;
   departmentService?: DepartmentService;
@@ -1034,7 +1036,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   }
   if (deps.teams) {
     app.route("/v1/teams", teamsRouter(deps.teams, deps.teamMetrics, deps.subsidiary, deps.departments));
-    app.route("/v1/teams", teamRoleAssignmentRouter(deps.teams, deps.assignTeamRole));
+    app.route("/v1/teams", teamRoleAssignmentRouter(deps.teams, deps.assignTeamRole, deps.assignTeamRoleByTag));
   }
   if (deps.useCases && deps.useCaseService && deps.useCaseCorrections) {
     app.route("/v1/use-cases", useCasesRouter({

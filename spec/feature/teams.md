@@ -168,6 +168,15 @@ CC-TEAM-ROLE-02 (UX-CC-W1、CC-INV-02/04/06、Actio `actio:dfe9bc34-234d-47b0-a0
 - 現在の割当を読み、対象者ごとに `added` / `already_has` / `removed` / `not_has` / `not_member` / `failed` を返す。`dry_run` の `added` / `removed` は予定結果を表し、Discord への割当変更や通知を送らない。Bot の順位・権限不足や Discord のエラーは理由コードを返す。応答が失われた場合は再送前に `dry_run` で現在の割当を照合できる。
 - 監査台帳は変更前にチーム ID・操作者 ID・ロール ID・対象者 ID を記録し、対象者ごとに結果を更新する。操作者は Discord ユーザー ID または Cernere ユーザー ID で記録し、既存のローカル管理経路では `http:local-admin` と記録する。自由記述の理由や氏名は記録・投稿しない。AI通知にはロール ID、操作と結果の件数を載せる。通知の失敗は監査結果を取り消さない。
 
+### 表示名の目印によるチームロールの割り当て
+
+CC-TEAM-ROLE-03 (draft、UX-CC-W1、CC-INV-02/04/06、Actio `actio:abe72432-a441-4164-8ada-60644be1f8c6`)。チーム運用担当者は、所属会社の Discord で表示名に目印を入れたメンバーへ登録済みロールを付与できる。チーム設定が目印を、所属会社の guild が表示名と割り当て状態を所有する。
+
+- `settings.discord_member_tags` は `{"Aクリッカー":["ClickerA"]}` のように、登録済みの `discord_role_names` の名前をキーとする。各ロールの目印は最大10件で、各1〜32文字。表示名は guild ニックネーム、global name、username の順に採用する。目印と表示名を NFKC 正規化し、大文字小文字、空白、ハイフン、アンダースコア、中黒を無視して部分一致を判定する。正規化後が空の目印は無視する。依頼対象を含む複数ロールに一致したメンバーは `ambiguous` とし、割り当て対象から外す。
+- `POST /v1/teams/:id/role-assignments/by-tag` は既存の管理者認可で `role_name`、`action: "add"`、必須の `reason`、任意の `dry_run` を受け付ける。メンバー一覧は Discord REST で最大1000件ずつ取得する。全ページを取得できないときは HTTP 503 と `members_unavailable`、固定の理由コードを返す。Discord Developer Portal で Bot の Server Members Intent を有効にする必要がある。Gateway での購読は REST の要件から独立している。
+- 既存の安全ロール判定と割り当て処理を通し、結果は `results` のユーザー ID と状態、`counts` の `matched / added / already_has / ambiguous / failed` を返す。`matched` は曖昧な候補を除く一致件数で、処理に失敗した一致も含む。プレビューの `added` は予定件数を表す。取得した表示名は照合のみに使い、応答・ログ・監査に記録しない。
+- guild の接続や目印の設定が処理中に変わった場合は以後の変更を停止する。応答が失われた場合は `dry_run` で現在の割り当てを確認する。目印の設定を外すと次回から対象に選ばれなくなる。付与済みロールの取り消しは CC-TEAM-ROLE-02 の `remove` を使う。
+
 PrivateUnityProject (Unity・private・別 org・Revisor push ルール別) を成立させる分解:
 
 ### 3.1 A 層 — typed settings (機械で強制)

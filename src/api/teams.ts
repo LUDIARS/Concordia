@@ -27,6 +27,10 @@ const RetiredVibesDefaultsSchema = z.object({
 const SettingsSchema = z.object({
   retire_empty_legacy_channels: z.boolean().optional(),
   discord_role_names: TeamRoleNames.optional(),
+  discord_member_tags: z.record(z.string(), z.array(z.string().refine(tag => {
+    const length = Array.from(tag).length;
+    return length >= 1 && length <= 32;
+  }, "expected a tag of 1–32 characters")).max(10)).optional(),
   extra_channels: z.unknown().transform((value, ctx) => {
     const names = normalizeExtraChannelNames(value, RESERVED_TEAM_CHANNEL_NAMES);
     if (names !== null) return names;
@@ -39,7 +43,9 @@ const SettingsSchema = z.object({
   worktree: z.enum(["allowed", "repo-root-only"]).optional(),
   visibility: z.enum(["public", "private"]).optional(),
   vibes_defaults: RetiredVibesDefaultsSchema.optional(),
-}).strict();
+}).strict().refine(settings =>
+  Object.keys(settings.discord_member_tags ?? {}).every(role => settings.discord_role_names?.includes(role)),
+{ path: ["discord_member_tags"], message: "each tag key must be a registered Discord role name" });
 
 const RepositoriesSchema = z.array(z.string().trim().min(1).max(500)).max(200)
   .refine((repos) => new Set(repos).size === repos.length, "duplicate repository");

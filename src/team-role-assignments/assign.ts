@@ -1,5 +1,6 @@
 import { decideMemberChange, selectAssignableRole } from "./policy.js";
 import type { AssignmentRole, MemberChangeStatus, RoleAssignmentAction, RoleSelectionError } from "./policy.js";
+import type { MemberTags } from "./member-tags.js";
 
 export interface RoleAssignmentRequest {
   role_name: string;
@@ -41,11 +42,18 @@ export interface TeamRoleAssignmentInput {
   teamId: string;
   actor: { source: "discord"; id: string; guildId: string } | { source: "http"; id: string };
   request: RoleAssignmentRequest;
+  selectionGuard?: { guildId: string; isCurrent(team: TeamRoleSettings): boolean };
 }
 export type AssignTeamRole = (input: TeamRoleAssignmentInput) => Promise<AssignmentOutcome>;
 
+export interface TeamRoleSettings {
+  subsidiaryId: string | null;
+  roleNames: readonly string[];
+  memberTags?: MemberTags;
+}
+
 interface AssignmentPorts {
-  findTeam(teamId: string): { subsidiaryId: string | null; roleNames: readonly string[] } | null;
+  findTeam(teamId: string): TeamRoleSettings | null;
   guildFor(subsidiaryId: string | null): TeamRoleGuild | null;
   startAudit(audit: AssignmentAudit): string;
   recordResult(auditId: string, result: MemberResult): void;
@@ -53,17 +61,19 @@ interface AssignmentPorts {
 
 export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
   const pendingByGuild = new Map<string, Promise<void>>();
-  return async ({ teamId, actor, request }) => {
+  return async ({ teamId, actor, request, selectionGuard }) => {
     const team = ports.findTeam(teamId);
     if (!team) return { error: "team_not_found" };
     const guild = ports.guildFor(team.subsidiaryId);
     if (!guild) return { error: "discord_unavailable" };
     if (actor.source === "discord" && actor.guildId !== guild.id) return { error: "team_not_found" };
+    if (selectionGuard && guild.id !== selectionGuard.guildId) return { error: "role_changed" };
 
     const previous = pendingByGuild.get(guild.id) ?? Promise.resolve();
     const work = previous.then(async (): Promise<AssignmentOutcome> => {
       const current = ports.findTeam(teamId);
       if (!current || current.subsidiaryId !== team.subsidiaryId) return { error: "team_not_found" };
+      if (selectionGuard && !selectionGuard.isCurrent(current)) return { error: "role_changed" };
       const audit: AssignmentAudit = {
         teamId, guildId: guild.id, actor: `${actor.source}:${actor.id}`, roleId: null,
         action: request.action, dryRun: request.dry_run ?? false, userIds: [...new Set(request.discord_user_ids)], error: null,
@@ -87,12 +97,13 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
       for (const userId of audit.userIds) {
         const result = await assignMember(guild, userId, selection.roleId, request.role_name, audit, auditId, () => {
           const latest = ports.findTeam(teamId);
-          return latest !== null && latest.subsidiaryId === team.subsidiaryId && latest.roleNames.includes(request.role_name);
+          return latest !== null && latest.subsidiaryId === team.subsidiaryId &&
+            latest.roleNames.includes(request.role_name) && (!selectionGuard || selectionGuard.isCurrent(latest));
         });
         ports.recordResult(auditId, result);
         results.push(result);
       }
-      if (!audit.dryRun) await guild.publish(auditId, audit, results);
+      if (!audit.dryRun && results.length > 0) await guild.publish(auditId, audit, results);
       return { role_id: selection.roleId, dry_run: audit.dryRun, results };
     });
     const tail = work.then(() => undefined, () => undefined);

@@ -72,6 +72,7 @@
   "cardTemplate": "Summarise the \"chat-platforms\" domain: Discord / Slack のチャット面と、そこから駆動する操作 (Test Forum のテスト開始 / マージ) の責務。",
   "mechanics": [
     "team-extra-channels (CC-TEAM-EXTRA-01/02): 追加チャンネルはチーム面に登録せず監視対象外とし、設定から外しても削除しない",
+    "team-role-member-tags (CC-TEAM-ROLE-03): 所属会社の Discord 表示名を照合し、安全な登録済みロールの候補を決める",
     "forum-surface",
     "interaction-dispatch",
     "test-forum-controls"

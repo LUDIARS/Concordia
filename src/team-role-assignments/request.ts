@@ -10,3 +10,7 @@ export const TeamRoleAssignmentRequest = z.object({
   dry_run: z.boolean().optional(),
   reason: z.string().trim().min(1).max(400),
 }).strict();
+
+export const TeamRoleAssignmentByTagRequest = TeamRoleAssignmentRequest
+  .omit({ discord_user_ids: true })
+  .extend({ action: z.literal("add") });

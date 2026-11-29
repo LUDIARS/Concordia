@@ -254,7 +254,7 @@ it("PATCH persists extra channels alongside the supplied role settings and emits
   const db = new Database(":memory:");
   applyMigrations(db);
   const repo = new TeamsRepo(db);
-  const settings = { discord_role_names: ["連絡担当"] };
+  const settings = { discord_role_names: ["連絡担当"], discord_member_tags: { "連絡担当": ["ClickerA"] } };
   const team = repo.create({ name: "Team", slug: "team", settings });
   const app = new Hono().route("/v1/teams", teamsRouter(repo));
   const events: ConcordiaEvent[] = [];
@@ -274,6 +274,26 @@ it("PATCH persists extra channels alongside the supplied role settings and emits
     unsubscribe();
     db.close();
   }
+});
+
+describe("Discord member tag settings", () => {
+  it.each([
+    { discord_member_tags: { Alpha: ["ClickerA"] } },
+    { discord_role_names: ["Alpha"], discord_member_tags: { Beta: ["ClickerB"] } },
+    { discord_role_names: ["Alpha"], discord_member_tags: { Alpha: Array(11).fill("ClickerA") } },
+    { discord_role_names: ["Alpha"], discord_member_tags: { Alpha: [""] } },
+    { discord_role_names: ["Alpha"], discord_member_tags: { Alpha: ["a".repeat(33)] } },
+  ])("rejects tags outside the approved roles and limits", (settings) => {
+    expect(() => parseTeamSettings(teamRow(settings))).toThrow();
+  });
+
+  it("allows up to ten markers per registered role, with up to 32 Unicode characters", () => {
+    const settings = {
+      discord_role_names: ["Alpha", "Beta"],
+      discord_member_tags: { Alpha: Array(10).fill("🅰".repeat(32)), Beta: ["ClickerB"] },
+    };
+    expect(parseTeamSettings(teamRow(settings))).toEqual(settings);
+  });
 });
 
 describe("teamsRouter suspend/resume", () => {

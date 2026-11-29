@@ -6335,14 +6335,19 @@
     { "source": "src/bootstrap/core.ts", "tests": ["src/pr/local-pr-submission.test.ts", "src/pr/review-build-runtime.test.ts"], "contracts": [] },
     { "source": "src/config/settings/definitions/platform.ts", "tests": ["src/config/settings/coverage.test.ts"], "contracts": [] },
     { "source": "src/team-role-assignments/policy.ts", "tests": ["src/team-role-assignments/policy.test.ts", "src/team-role-assignments/assign.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": ["team-roles-C-621", "team-roles-C-622", "team-roles-C-623"] },
-    { "source": "src/team-role-assignments/assign.ts", "tests": ["src/team-role-assignments/assign.test.ts"], "contracts": [] },
-    { "source": "src/team-role-assignments/request.ts", "tests": ["src/api/team-role-assignment.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": [] },
-    { "source": "src/api/team-role-assignment.ts", "tests": ["src/api/team-role-assignment.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/assign.ts", "tests": ["src/team-role-assignments/assign.test.ts", "src/api/team-role-assignment-by-tag.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/request.ts", "tests": ["src/api/team-role-assignment.test.ts", "src/discord/commands/team-role.test.ts", "src/api/team-role-assignment-by-tag.test.ts"], "contracts": [] },
+    { "source": "src/api/team-role-assignment.ts", "tests": ["src/api/team-role-assignment.test.ts", "src/api/team-role-assignment-by-tag.test.ts"], "contracts": [] },
     { "source": "src/discord/commands/team-role.ts", "tests": ["src/discord/commands/team-role.test.ts"], "contracts": [] },
     { "source": "src/discord/team-role-assignment-guild.ts", "tests": ["src/discord/team-role-assignment-guild.test.ts"], "contracts": [] },
     { "source": "src/discord/team-audit-card.ts", "tests": ["src/discord/team-audit-card.test.ts"], "contracts": [] },
     { "source": "src/db/team-role-assignment-audit.ts", "tests": ["src/db/team-role-assignment-audit.test.ts", "src/db/migration-ledger.test.ts"], "contracts": [] },
     { "source": "src/team-role-assignments/ontime-runtime.ts", "tests": ["src/team-role-assignments/policy.test.ts", "src/team-role-assignments/assign.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": [] },
-    { "source": "src/api/knowledge-flow-tasks.ts", "tests": ["src/knowledge-flow/task-api.test.ts"], "contracts": [] }
+    { "source": "src/api/knowledge-flow-tasks.ts", "tests": ["src/knowledge-flow/task-api.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/member-tags.ts", "tests": ["src/team-role-assignments/member-tags.test.ts"], "contracts": ["team-roles-C-624"] },
+    { "source": "src/team-role-assignments/assign-by-tag.ts", "tests": ["src/api/team-role-assignment-by-tag.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/tag-assignment-summary.ts", "tests": ["src/api/team-role-assignment-by-tag.test.ts"], "contracts": ["team-roles-C-625"] },
+    { "source": "src/discord/team-role-member-list.ts", "tests": ["src/discord/team-role-member-list.test.ts"], "contracts": [] },
+    { "source": "src/api/teams.ts", "tests": ["src/api/teams.test.ts"], "contracts": [] }
   ]
 }

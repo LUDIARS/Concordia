@@ -3,6 +3,8 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    {"id":"team-roles-C-624","criterion":"C-624 matchMemberTag(member, tags, roleName): 表示名を正規化して部分一致を判定し、複数ロール一致を曖昧として扱う","symbol":"matchMemberTag","file":"src/team-role-assignments/member-tags.ts","module":"src/team-role-assignments/member-tags.contract.ts","mode":"observe","sample":1},
+    {"id":"team-roles-C-625","criterion":"C-625 summarizeTagAssignment(dryRun, results, ambiguous): ユーザー ID と結果だけを返し、割り当て結果と曖昧な候補を集計する","symbol":"summarizeTagAssignment","file":"src/team-role-assignments/tag-assignment-summary.ts","module":"src/team-role-assignments/tag-assignment-summary.contract.ts","mode":"observe","sample":1},
     {"id":"team-roles-C-621","criterion":"C-621 selectAssignableRole(roleName, allowed, roles): チームに登録された同名一件の安全なロールだけを選ぶ","symbol":"selectAssignableRole","file":"src/team-role-assignments/policy.ts","module":"src/team-role-assignments/role-selection.contract.ts","mode":"observe","sample":1},
     {"id":"team-roles-C-622","criterion":"C-622 decideMemberChange(action, hasRole, dryRun): 状態変更の要否とメンバーごとの結果を決める","symbol":"decideMemberChange","file":"src/team-role-assignments/policy.ts","module":"src/team-role-assignments/member-change.contract.ts","mode":"observe","sample":1},
     {"id":"team-roles-C-623","criterion":"C-623 canAssignTeamRoleInGuild(runtimeGuildId, interactionGuildId, manageRoles): 同じ guild のロール管理権限者だけが Discord 入口を利用できる","symbol":"canAssignTeamRoleInGuild","file":"src/team-role-assignments/policy.ts","module":"src/team-role-assignments/guild-permission.contract.ts","mode":"observe","sample":1},

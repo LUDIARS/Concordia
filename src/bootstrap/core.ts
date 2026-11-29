@@ -140,7 +140,9 @@ import { startContractLifecycle } from "../contract/lifecycle.js";
 import { ModelReviewContractAdapter, modelReviewProvider } from "../contract/model-review-adapter.js";
 import { TeamsRepo } from "../db/teams-repo.js";
 import { createTeamRoleAssignmentAudit } from "../db/team-role-assignment-audit.js";
-import { createAssignTeamRole } from "../team-role-assignments/assign.js";
+import { createAssignTeamRole, type TeamRoleSettings } from "../team-role-assignments/assign.js";
+import { createAssignTeamRoleByTag } from "../team-role-assignments/assign-by-tag.js";
+import { listTeamRoleMembers } from "../discord/team-role-member-list.js";
 import { teamRoleGuild, type TeamRoleGuildDirectory } from "../discord/team-role-assignment-guild.js";
 import { DepartmentsRepo } from "../db/departments-repo.js";
 import { DepartmentService } from "../departments/service.js";
@@ -937,14 +939,21 @@ export async function startBackend(): Promise<BackendHandle> {
   const teamsRepo = new TeamsRepo(db);
   const teamRoleGuilds: TeamRoleGuildDirectory = new Map();
   const teamRoleLog = createChildLogger("team-role-assignment");
+  const findTeamRoleSettings = (teamId: string): TeamRoleSettings | null => {
+    const team = teamsRepo.find(teamId);
+    if (!team) return null;
+    const settings = parseTeamSettings(team);
+    return { subsidiaryId: team.subsidiary_id, roleNames: settings.discord_role_names ?? [], memberTags: settings.discord_member_tags };
+  };
   const assignTeamRole = createAssignTeamRole({
-    findTeam: (teamId) => {
-      const team = teamsRepo.find(teamId);
-      if (!team) return null;
-      return { subsidiaryId: team.subsidiary_id, roleNames: parseTeamSettings(team).discord_role_names ?? [] };
-    },
+    findTeam: findTeamRoleSettings,
     guildFor: (subsidiaryId) => teamRoleGuild(() => teamRoleGuilds.get(subsidiaryId)?.() ?? null, teamsRepo, teamRoleLog),
     ...createTeamRoleAssignmentAudit(db),
+  });
+  const assignTeamRoleByTag = createAssignTeamRoleByTag({
+    findTeam: findTeamRoleSettings,
+    listMembers: subsidiaryId => listTeamRoleMembers(() => teamRoleGuilds.get(subsidiaryId)?.() ?? null),
+    assign: assignTeamRole,
   });
   // 部署 (spec/feature/departments.md)。 部署行を書くのは DepartmentService だけ。
   const departmentsRepo = new DepartmentsRepo(db);
@@ -2928,6 +2937,7 @@ export async function startBackend(): Promise<BackendHandle> {
     conversations: { service: conversationService, repo: conversationRepo },
     teams: teamsRepo,
     assignTeamRole,
+    assignTeamRoleByTag,
     departments: departmentsRepo,
     departmentService,
     useCases: useCasesRepo,

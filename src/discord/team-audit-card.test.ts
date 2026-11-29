@@ -12,8 +12,9 @@ function makeDb() {
 
 function makeGuild(channel: { send: ReturnType<typeof vi.fn> } | null) {
   return {
+    id: "guild",
     channels: {
-      fetch: vi.fn(async () => channel ? { isTextBased: () => true, send: channel.send } : null),
+      fetch: vi.fn(async () => channel ? { isTextBased: () => true, send: channel.send, guildId: "guild" } : null),
     },
   } as any;
 }
@@ -21,6 +22,27 @@ function makeGuild(channel: { send: ReturnType<typeof vi.fn> } | null) {
 const log = { info: vi.fn(), warn: vi.fn() };
 
 describe("postTeamAuditCard", () => {
+  it("posts aggregate role assignment outcomes without team or member names or target IDs", async () => {
+    const db = makeDb();
+    try {
+      const repo = new TeamsRepo(db);
+      const team = repo.create({ name: "private-person-name", slug: "private-person-slug" });
+      db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'notice')").run(team.id);
+      const send = vi.fn(async (_payload: unknown) => undefined);
+      const guild = makeGuild({ send });
+      await postTeamAuditCard({ guild, teamsRepo: repo, log }, {
+        kind: "role-assignment", eventId: "audit-1", teamId: team.id,
+        roleId: "123", action: "add", statuses: ["added", "added", "failed"],
+      });
+      expect(send).toHaveBeenCalledTimes(1);
+      const text = JSON.stringify(send.mock.calls[0][0]);
+      expect(text).toContain("ロール ID `123`");
+      expect(text).toContain("added 2件 / failed 1件");
+      expect(text).not.toContain("private-person");
+    } finally {
+      db.close();
+    }
+  });
   it("posts once to the team's AI通知 surface", async () => {
     const db = makeDb();
     const repo = new TeamsRepo(db);

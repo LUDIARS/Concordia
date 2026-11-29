@@ -11,12 +11,14 @@ describe("Discord command registration", () => {
     vi.unstubAllGlobals();
   });
 
-  it("registers only safe session commands for subsidiary guilds", () => {
+  it("registers only the allowed commands for subsidiary guilds", () => {
     // /spawn は子会社では出さない (2026-09-02 neco 指示: 起動は Session forum 一本)。
     // /consult は子会社の相談窓口として出す (2026-10-01、 tech-consultation.md §6)。
     // /bug は本社・子会社の両方に出す (2026-10-02、 bug-bounty.md §3)。
     // /patrol は子会社のサーバー管理者が巡回チャットを設定する口で、 子会社にだけ出す (2026-10-15)。
-    expect(commandNamesForRegistration({ subsidiary: true }).sort()).toEqual(["backlog", "budget", "bug", "ch_name", "consult", "patrol", "バックログに追加"]);
+    expect(commandNamesForRegistration({ subsidiary: true }).sort()).toEqual([
+      "backlog", "budget", "bug", "ch_name", "consult", "patrol", "team-role", "バックログに追加",
+    ]);
     expect(commandNamesForRegistration()).toContain("bug");
     expect(commandNamesForRegistration()).not.toContain("patrol");
     expect(isSubsidiaryAllowedCommand("reward")).toBe(false);
@@ -34,6 +36,7 @@ describe("Discord command registration", () => {
     expect(names).toContain("spawn");
     expect(names).toContain("project-code");
     expect(names).toContain("ch_name");
+    expect(names).toContain("team-role");
     expect(names).toContain("ex-run");
     expect(names).toContain("ex-reboot");
     expect(names).toContain("co-go-and-go");

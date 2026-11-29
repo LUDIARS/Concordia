@@ -5,6 +5,8 @@
   "templateRules": [],
   "membership": [
     { "pathPattern": "(^|/)src/team-channel-layout/[^/]+\\.ts$" },
+    { "pathPattern": "(^|/)src/team-role-assignments/.*\\.ts$" },
+    { "pathPattern": "(^|/)src/(api|db)/team-role-assignment[^/]*\\.ts$" },
     { "pathPattern": "(^|/)src/api/(chat-read-models|monitor-read-model)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/meeting-links/.*\\.ts$" },
     { "pathPattern": "(^|/)src/api/register-chat\\.ts$" },

@@ -6333,6 +6333,16 @@
     { "source": "src/pr/revisor-local-pr-client.ts", "tests": ["src/pr/revisor-local-pr-client.test.ts"], "contracts": [] },
     { "source": "src/pr/revisor-local-pr-types.ts", "tests": ["src/pr/revisor-local-pr-client.test.ts"], "contracts": [] },
     { "source": "src/bootstrap/core.ts", "tests": ["src/pr/local-pr-submission.test.ts", "src/pr/review-build-runtime.test.ts"], "contracts": [] },
-    { "source": "src/config/settings/definitions/platform.ts", "tests": ["src/config/settings/coverage.test.ts"], "contracts": [] }
+    { "source": "src/config/settings/definitions/platform.ts", "tests": ["src/config/settings/coverage.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/policy.ts", "tests": ["src/team-role-assignments/policy.test.ts", "src/team-role-assignments/assign.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": ["team-roles-C-621", "team-roles-C-622", "team-roles-C-623"] },
+    { "source": "src/team-role-assignments/assign.ts", "tests": ["src/team-role-assignments/assign.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/request.ts", "tests": ["src/api/team-role-assignment.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": [] },
+    { "source": "src/api/team-role-assignment.ts", "tests": ["src/api/team-role-assignment.test.ts"], "contracts": [] },
+    { "source": "src/discord/commands/team-role.ts", "tests": ["src/discord/commands/team-role.test.ts"], "contracts": [] },
+    { "source": "src/discord/team-role-assignment-guild.ts", "tests": ["src/discord/team-role-assignment-guild.test.ts"], "contracts": [] },
+    { "source": "src/discord/team-audit-card.ts", "tests": ["src/discord/team-audit-card.test.ts"], "contracts": [] },
+    { "source": "src/db/team-role-assignment-audit.ts", "tests": ["src/db/team-role-assignment-audit.test.ts", "src/db/migration-ledger.test.ts"], "contracts": [] },
+    { "source": "src/team-role-assignments/ontime-runtime.ts", "tests": ["src/team-role-assignments/policy.test.ts", "src/team-role-assignments/assign.test.ts", "src/discord/commands/team-role.test.ts"], "contracts": [] },
+    { "source": "src/api/knowledge-flow-tasks.ts", "tests": ["src/knowledge-flow/task-api.test.ts"], "contracts": [] }
   ]
 }

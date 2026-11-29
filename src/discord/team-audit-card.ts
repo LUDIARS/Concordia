@@ -8,6 +8,8 @@
 
 import { EmbedBuilder, type Guild } from "discord.js";
 import type { TeamsRepo } from "../db/teams-repo.js";
+import type { MemberResult } from "../team-role-assignments/assign.js";
+import type { RoleAssignmentAction } from "../team-role-assignments/policy.js";
 
 export interface TeamAuditCardDeps {
   guild: Guild;
@@ -19,13 +21,22 @@ export interface TeamAuditCardDeps {
 
 export type TeamAuditCardInput =
   | { kind: "created"; eventId: string; teamId: string; name: string; slug: string; ts: number }
-  | { kind: "changed"; eventId: string; teamId: string; fields: string[]; ts: number };
+  | { kind: "changed"; eventId: string; teamId: string; fields: string[]; ts: number }
+  | { kind: "role-assignment"; eventId: string; teamId: string; roleId: string; action: RoleAssignmentAction; statuses: MemberResult["status"][] };
 
 function dedupeKeyFor(input: TeamAuditCardInput): string {
   return `${input.kind}:${input.eventId}`;
 }
 
 function renderCard(input: TeamAuditCardInput): { embeds: EmbedBuilder[] } {
+  if (input.kind === "role-assignment") {
+    const counts = new Map<string, number>();
+    for (const status of input.statuses) counts.set(status, (counts.get(status) ?? 0) + 1);
+    const summary = [...counts].map(([status, count]) => `${status} ${count}件`).join(" / ");
+    return { embeds: [new EmbedBuilder().setTitle(input.action === "add" ? "チームロール付与" : "チームロール解除")
+      .setDescription(`ロール ID \`${input.roleId}\`\n${summary}`)
+      .setFooter({ text: `監査 ID ${input.eventId}` })] };
+  }
   if (input.kind === "created") {
     return {
       embeds: [new EmbedBuilder()
@@ -63,7 +74,7 @@ export async function postTeamAuditCard(deps: TeamAuditCardDeps, input: TeamAudi
 
   try {
     const channel = await deps.guild.channels.fetch(channelId).catch(() => null);
-    if (!channel?.isTextBased() || !("send" in channel)) {
+    if (!channel?.isTextBased() || !("send" in channel) || (input.kind === "role-assignment" && channel.guildId !== deps.guild.id)) {
       deps.log.warn(`team-audit-card: AI通知 channel ${channelId} not text-based for team=${input.teamId}`);
       return;
     }

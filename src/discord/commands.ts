@@ -62,6 +62,7 @@ import {
 } from "./forum-spawn-intake.js";
 import { isSubsidiaryAllowedCommand, isSubsidiaryAllowedInteraction, isSubsidiaryOnlyCommand } from "./subsidiary-scope.js";
 import patrolCommand from "./commands/patrol.js";
+import teamRoleCommand from "./commands/team-role.js";
 import glabUnityTokenCommand from "./commands/glab-unity-token.js";
 import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
 import { backlogCommands, handleBacklogCommand } from "./actio-backlog-command.js";
@@ -113,6 +114,7 @@ const COMMANDS: DiscordCommandSpec[] = [
   goalAndGoCommand,
   doctorCommand,
   patrolCommand,
+  teamRoleCommand,
   glabUnityTokenCommand,
 ];
 

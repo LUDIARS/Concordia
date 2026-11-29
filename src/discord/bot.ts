@@ -177,6 +177,8 @@ import { formatContextUsageLine, readContextUsage } from "../cost/context-usage.
 import { renderPlanCard } from "./plan-card.js";
 import { recordPlanCardMessageId, recordQuestionCardMessageId } from "./phase-index.js";
 import { ensureTeamDiscordLayout } from "./team-provision.js";
+import type { TeamRoleGuildDirectory } from "./team-role-assignment-guild.js";
+import type { AssignTeamRole } from "../team-role-assignments/assign.js";
 import { postTeamAuditCard } from "./team-audit-card.js";
 import { postTeamCard } from "./team-post-card.js";
 import { resolveTeamCardChannel, type TeamCardKind } from "../shared/team-card-routing.js";
@@ -292,6 +294,7 @@ export type DiscordHeadlessRunner = (
 export type DiscordRepinSession = (sessionId: string) => Promise<{ ok: boolean; path?: string | null; error?: string }>;
 
 export interface DiscordBotDeps {
+  teamRoleAssignments?: { assign: AssignTeamRole; guilds: TeamRoleGuildDirectory };
   backlogAdmission?: (guildId: string, channelId: string) => Promise<boolean>;
   db: Database;
   /**
@@ -2585,6 +2588,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       testSurfacesRepo,
       // `/spawn` の team 候補・チャンネル起点のチーム帰属・task 候補の供給元。
       teams: teamsRepo,
+      assignTeamRole: deps.teamRoleAssignments?.assign,
       memoria: spawnTaskSource,
       revisor: deps.revisor,
       answerQuestion: deps.answerQuestion,
@@ -3549,6 +3553,14 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     throw error;
   }
   if (gatewayClosed) throw new Error("discord gateway closed during startup");
+  if (deps.teamRoleAssignments) {
+    const directory = deps.teamRoleAssignments.guilds;
+    const readyGuild = () => client.isReady() && !gatewayClosed && !stopping ? activeGuild : null;
+    directory.set(subsidiaryId, readyGuild);
+    clientListenerCleanup.push(() => {
+      if (directory.get(subsidiaryId) === readyGuild) directory.delete(subsidiaryId);
+    });
+  }
   pushWarning?.start();
   stopArticleDelivery = articles.startDelivery(message=>log.warn(message));
 

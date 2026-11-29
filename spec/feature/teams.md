@@ -158,7 +158,15 @@ CC-TEAM-NOTICE-01。Cc がリポジトリ別の署名を検証した GitHub イ�
 
 2026-11-26 GLabの登録で、未キャッシュの社員IDに対する管理面の権限設定が失敗し、後続面の生成が停止した。管理面の対象者は対象guildに所属する名簿上の権限者に限り、Discordにユーザー・ロールの型を明示する。公開相談面とAI通知を先に作成する。既存チームの settings.retire_empty_legacy_channels を有効にした場合だけ、Ccが記録したカテゴリ直下の「コスト」「direction」を照合し、メッセージと公開・非公開スレッドがない場合に整理する。
 
-CC-TEAM-ROLE-01 (UX-CC-W1/W2)。チーム管理者が settings.discord_role_names に設定した名前に限り、所属会社の Discord に割当なし・権限なし・メンション不可の通常ロールを作れる。同じ名前が既に存在すれば再確認し、権限付き・管理対象・同名複数との衝突は停止する。ロールの割当や権限変更、既存ロールの削除はこの操作に含めない。設定を外せば以後の作成を停止する。
+CC-TEAM-ROLE-01 (UX-CC-W1/W2)。チーム管理者が settings.discord_role_names に設定した名前に限り、所属会社の Discord に割当なし・権限なし・メンション不可の通常ロールを作れる。同じ名前が既に存在すれば再確認し、権限付き・管理対象・同名複数との衝突は停止する。設定を外せば以後の作成を停止する。
+
+### チームロールの付け外し
+
+CC-TEAM-ROLE-02 (UX-CC-W1、CC-INV-02/04/06、Actio `actio:dfe9bc34-234d-47b0-a09a-f1addb89e4b9`)。チームの運用担当者は `settings.discord_role_names` にあるロールを、チームの所属会社の Discord で付け外しできる。チーム設定が対象名を、所属会社の guild がロールとメンバーの現状態を所有する。ロールは同名一件・非管理対象・権限ゼロ・メンション不可・hoist なしの場合に限る。権限変更やロール削除は範囲外とする。
+
+- `POST /v1/teams/:id/role-assignments` はチーム設定更新と同じ管理経路で受け付ける。`role_name`、`action` (`add` / `remove`)、最大50件の `discord_user_ids`、`reason`、任意の `dry_run` を受け取る。Discord では `/team-role` の `member` でメンションから本人を選べる。実行者の `Manage Roles` を guild で確認する。
+- 現在の割当を読み、対象者ごとに `added` / `already_has` / `removed` / `not_has` / `not_member` / `failed` を返す。`dry_run` の `added` / `removed` は予定結果を表し、Discord への割当変更や通知を送らない。Bot の順位・権限不足や Discord のエラーは理由コードを返す。応答が失われた場合は再送前に `dry_run` で現在の割当を照合できる。
+- 監査台帳は変更前にチーム ID・操作者 ID・ロール ID・対象者 ID を記録し、対象者ごとに結果を更新する。操作者は Discord ユーザー ID または Cernere ユーザー ID で記録し、既存のローカル管理経路では `http:local-admin` と記録する。自由記述の理由や氏名は記録・投稿しない。AI通知にはロール ID、操作と結果の件数を載せる。通知の失敗は監査結果を取り消さない。
 
 PrivateUnityProject (Unity・private・別 org・Revisor push ルール別) を成立させる分解:
 

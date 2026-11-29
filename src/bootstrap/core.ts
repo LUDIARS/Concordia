@@ -139,6 +139,9 @@ import { endSessionNow } from "../control/end-session-command.js";
 import { startContractLifecycle } from "../contract/lifecycle.js";
 import { ModelReviewContractAdapter, modelReviewProvider } from "../contract/model-review-adapter.js";
 import { TeamsRepo } from "../db/teams-repo.js";
+import { createTeamRoleAssignmentAudit } from "../db/team-role-assignment-audit.js";
+import { createAssignTeamRole } from "../team-role-assignments/assign.js";
+import { teamRoleGuild, type TeamRoleGuildDirectory } from "../discord/team-role-assignment-guild.js";
 import { DepartmentsRepo } from "../db/departments-repo.js";
 import { DepartmentService } from "../departments/service.js";
 import { isOutputEnabled, resolveRelayOutputPolicy, resolveSessionOutputMode } from "../departments/output-policy.js";
@@ -932,6 +935,17 @@ export async function startBackend(): Promise<BackendHandle> {
   // Genius command-pattern の push 注入用クライアント (inquiry と同じ catalog 解決)。
   const commandPatternGenius = new CatalogGeniusClient(excubitorClient);
   const teamsRepo = new TeamsRepo(db);
+  const teamRoleGuilds: TeamRoleGuildDirectory = new Map();
+  const teamRoleLog = createChildLogger("team-role-assignment");
+  const assignTeamRole = createAssignTeamRole({
+    findTeam: (teamId) => {
+      const team = teamsRepo.find(teamId);
+      if (!team) return null;
+      return { subsidiaryId: team.subsidiary_id, roleNames: parseTeamSettings(team).discord_role_names ?? [] };
+    },
+    guildFor: (subsidiaryId) => teamRoleGuild(() => teamRoleGuilds.get(subsidiaryId)?.() ?? null, teamsRepo, teamRoleLog),
+    ...createTeamRoleAssignmentAudit(db),
+  });
   // 部署 (spec/feature/departments.md)。 部署行を書くのは DepartmentService だけ。
   const departmentsRepo = new DepartmentsRepo(db);
   // 相談の作業ディレクトリの置き場所 (tech-consultation.md §6)。 既定は Castra の外の E:/Document/Consult
@@ -2486,6 +2500,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const isAutoCheckSuppressed = (session: SessionRow): boolean =>
     isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
   discordBotDeps = {
+    teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },
     dailyGoals: dailyGoalRuntime.surface,
     controlSession: {
       handleChannelPost: (post) => controlRuntime.handleChannelPost(post),
@@ -2912,6 +2927,7 @@ export async function startBackend(): Promise<BackendHandle> {
     sidecarRecords,
     conversations: { service: conversationService, repo: conversationRepo },
     teams: teamsRepo,
+    assignTeamRole,
     departments: departmentsRepo,
     departmentService,
     useCases: useCasesRepo,

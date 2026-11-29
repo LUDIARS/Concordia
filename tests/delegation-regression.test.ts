@@ -46,6 +46,7 @@ const EXPECTED_SEED_CALLS = [
   "ai-note-biweekly-review",
   // メール検知後に Quaestor の mail-actions が invoke する受け皿 2 本。 cron からは呼ばない。
   "ci-failure-fix",
+  "claude-knowledge-evaluation",
   "claude-notion-knowledge-article",
   "daily-review-autofix",
   "deps-sweep-daily",
@@ -60,6 +61,7 @@ const EXPECTED_SEED_CALLS = [
   // GitHub Issue (Cc ラベル) 検知後に Cc が invoke する受け皿。 cron からは呼ばない。
   "github-issue-fix",
   "grok-knowledge-article",
+  "grok-knowledge-research",
   "kaizen-daily",
   "ludiars-review-daily-dual",
   "ludiars-review-weekly",
@@ -75,6 +77,10 @@ const EXPECTED_SEED_CALLS = [
   "vultus-catalog-refresh-daily",
   // review-sonnet5 / ludiars-review-daily は置換後に物理削除する。
 ] as const;
+
+const EXPLICIT_SEED_SORT_ORDERS = [
+  5, 6, 12, 13, 14, 15, 20, 25, 29, 45, 46, 47, 50, 60, 70, 75, 80, 90, 100, 105, 110, 120, 130, 140, 150, 160,
+];
 
 interface Template {
   id: string;
@@ -96,7 +102,9 @@ describe("delegation seed regression", () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as { templates: Template[] };
     expect(json.templates.map((t) => t.call_name)).toEqual(EXPECTED_SEED_CALLS);
-    expect(json.templates.map((t) => t.sort_order)).toEqual([5, 6, 12, 13, 14, 15, 20, 25, 29, 45, 46, 47, 50, 60, 70, 75, 80, 90, 100, 105, 110, 120, 130, 140, 150, 160, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000]);
+    expect(json.templates.map((t) => t.sort_order)).toEqual(
+      EXPECTED_SEED_CALLS.map((_callName, index) => EXPLICIT_SEED_SORT_ORDERS[index] ?? 1000),
+    );
     expect(json.templates.find((t) => t.call_name === "sol")?.emoji).toBe("☀️");
     expect(json.templates.find((t) => t.call_name === "luna-xhigh")?.emoji).toBe("🌏");
     expect(json.templates.find((t) => t.call_name === "luna")?.emoji).toBe("🌙");

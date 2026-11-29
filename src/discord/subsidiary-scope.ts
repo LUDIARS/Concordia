@@ -39,7 +39,8 @@ import { BUDGET_RESUME_PREFIX } from "./budget-resume.js";
  */
 // `glab-unity-token` は GLab の guild にだけ登録される (guild-scoped-commands.ts)。 GLab が子会社 guild のとき
 // dispatch で弾かれないよう許可集合に入れる。 発行は打った本人の分だけ (spec/feature/glab-unity-hub.md §1)。
-const SUBSIDIARY_ALLOWED_COMMAND_NAMES = new Set(["ch_name", "backlog", "バックログに追加", "consult", "bug", "budget", "patrol", "glab-unity-token"]);
+// /team-role handles the receiving company's teams and uses Discord's guild permissions.
+const SUBSIDIARY_ALLOWED_COMMAND_NAMES = new Set(["ch_name", "backlog", "バックログに追加", "consult", "bug", "budget", "patrol", "glab-unity-token", "team-role"]);
 
 /**
  * 子会社 guild にだけ登録するコマンド。 `/patrol` は子会社のサーバー管理者が自分の巡回チャットを

@@ -1,6 +1,9 @@
 {
   "version": 1,
   "implementations": [
+    {"source":"src/pr/build-platform-policy.ts","tests":["src/pr/build-platform-policy.test.ts"],"contracts":["CC-BUILD-PLATFORM-01"]},
+    {"source":"src/pr/dispatch-platform-build.ts","tests":["src/pr/dispatch-platform-build.test.ts"],"contracts":["CC-BUILD-PLATFORM-02"]},
+    {"source":"src/pr/excubitor-build-dispatch.ts","tests":["src/pr/excubitor-build-dispatch.test.ts"],"contracts":["CC-BUILD-PLATFORM-02"]},
     {"source":"src/delegation/manual-kind.ts","tests":["src/delegation/service.test.ts"],"contracts":[]},
     {"source":"src/delegation/seed.ts","tests":["src/delegation/service.test.ts"],"contracts":[]},
     {"source":"scripts/bootstrap.mjs","tests":["scripts/bootstrap.test.mjs"],"contracts":["CC-NOTION-FULLTEXT-01"]},

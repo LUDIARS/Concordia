@@ -3,6 +3,7 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "build-platform-C-601", "criterion": "C-601 planBuildPlatforms(repository, requiredOs): Windows を常に選び、コアリポジトリで指定された OS だけ追加依頼を組み立てる", "symbol": "planBuildPlatforms", "file": "src/pr/build-platform-policy.ts", "module": "src/pr/build-platform-policy.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-facilitator-C-201", "criterion": "C-201 discussionIsQuiet(lastPostAt, now): 最後の投稿から5分後に判定可能にする", "symbol": "discussionIsQuiet", "file": "src/team-discussion-conversation/policy.ts", "module": "src/team-discussion-conversation/quiet-period.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-facilitator-C-202", "criterion": "C-202 acceptsDiscussionPost(input): 所有する公開相談面に保存された人間の投稿だけを対象にする", "symbol": "acceptsDiscussionPost", "file": "src/team-discussion-conversation/policy.ts", "module": "src/team-discussion-conversation/scope.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-facilitator-C-203", "criterion": "C-203 parseDiscussionDecision(output, completed): 正常終了の構造化出力だけから企画差分を判定する", "symbol": "parseDiscussionDecision", "file": "src/team-discussion-conversation/policy.ts", "module": "src/team-discussion-conversation/decision.contract.ts", "mode": "observe", "sample": 1 },

@@ -5,6 +5,12 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "(^|/)src/pr/(build-platform-policy|dispatch-platform-build|excubitor-build-dispatch)(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/pr/build-platform-policy\\.contract\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/pr/revisor-review-report(\\.test)?\\.ts$"
     },
     {
@@ -68,6 +74,8 @@
   "cardTemplate": "Summarise the revisor-local-pr domain: local PR review submission and session-authorized merge.",
   "mechanics": [
     "local-pr-submission-plan",
+    "build-platform-policy",
+    "excubitor-build-dispatch",
     "local-pr-identity-lookup",
     "local-pr-submit-client",
     "local-pr-submission-response-reconcile",
@@ -76,6 +84,7 @@
     "session-authorized-merge"
   ],
   "specRefs": [
+    "spec/feature/build-platform-policy.md",
     "spec/feature/revisor-local-pr-submission.md#管理者の指示に基づくセッションからのマージ",
     "spec/feature/revisor-local-pr-submission.md#3-判定-planlocalprsubmission-純関数",
     "spec/feature/revisor-local-pr-submission.md#4-提出内容",

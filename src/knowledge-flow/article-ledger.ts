@@ -2,9 +2,10 @@ import type { Database } from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { initializeNotifications } from "./receipt-notification.js";
 import { initializeThreadMaterials, queueThreadMaterials } from "./thread-materials.js";
-import { initializeArticleDelegation } from "./article-delegation.js";
-import type { assess } from "./article-analysis.js";
-export type Report = Awaited<ReturnType<typeof assess>>;
+import type { Report } from "./article-analysis.js";
+export type { Report };
+/** 取得・分析の失敗をこの回数まで数えたら保留にする (Actio task を blocked にする)。 */
+export const MAX_ATTEMPTS = 4;
 export interface Article {
     id: number;
     url: string;
@@ -23,7 +24,12 @@ export function initializeLedger(db: Database) {
     CREATE TABLE IF NOT EXISTS knowledge_flow_documents (
       article_id INTEGER NOT NULL, kind TEXT NOT NULL, markdown TEXT NOT NULL, PRIMARY KEY(article_id,kind));
   `);
-    initializeArticleDelegation(db);
+    const columns = new Set((db.prepare("PRAGMA table_info(knowledge_flow_jobs)").all() as { name: string }[]).map(c => c.name));
+    // 再分析で進む世代。 委託の同一キーと保存先に入れ、 前の世代の結果を使わないようにする (KF-8)。
+    if (!columns.has("generation")) db.exec("ALTER TABLE knowledge_flow_jobs ADD COLUMN generation INTEGER NOT NULL DEFAULT 0");
+    // 処理の進み具合 (分析中・保留) の正本は Actio task。 記事の状態は open / review / done だけにする。
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='knowledge_flow_articles'").get())
+        db.exec("UPDATE knowledge_flow_articles SET state='open' WHERE state IN ('analyzing','blocked')");
 }
 export function seedJobs(db: Database) {
     db.transaction(() => {
@@ -65,17 +71,23 @@ export function renderReport(id: number, title: string, report: Report) {
         ...(e.steps.length ? [e.verdict === "採用候補" ? "適用手順（採用前）" : "未採用・検証用", ...e.steps.map((s, i) => `${i + 1}. ${s.statement}\n原文「${s.articleQuote}」 出典「${s.sourceQuote}」 ${s.sourceUrl}`)] : []),
         ...report.unavailable.map(url => "取得不能 " + url)].join("\n");
 }
+/** 失敗が上限に達して止めている記事か。 ワーカーの判断なので Actio の状態からは読まない。 */
+export function isHeld(row: { state: string; attempts: number | null }): boolean {
+    return row.state === "open" && (row.attempts ?? 0) >= MAX_ATTEMPTS;
+}
 export function decide(db: Database, id: number, action: string) {
     db.transaction(() => {
-        const row = db.prepare(`SELECT a.state,j.report,j.page FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.id=?`).get(id) as {
+        const row = db.prepare(`SELECT a.state,j.report,j.page,j.attempts FROM knowledge_flow_articles a JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.id=?`).get(id) as {
             state: string;
             report: string | null;
             page: string | null;
+            attempts: number;
         } | undefined;
-        if (!row || !["review", "blocked"].includes(row.state))
+        if (!row || !(row.state === "review" || isHeld(row)))
             throw new Error("現在の状態では操作できません");
         if (action === "retry") {
-            db.prepare("UPDATE knowledge_flow_jobs SET attempts=0,error=NULL,retry_after=0,sync_status='pending' WHERE article_id=?").run(id);
+            // 再分析は世代を進め、 本文の取得からやり直す (前の世代の保存先と委託は使わない)。
+            db.prepare("UPDATE knowledge_flow_jobs SET attempts=0,error=NULL,retry_after=0,sync_status='pending',report=NULL,generation=generation+1 WHERE article_id=?").run(id);
             db.prepare("UPDATE knowledge_flow_articles SET state='open' WHERE id=?").run(id);
             return;
         }

@@ -264,6 +264,7 @@ import { startDetachedBackendRestart } from "../control/backend-restart.js";
 import type { TaskStore } from "../taskflow/store.js";
 import type { TaskflowStateStore } from "../taskflow/state-store.js";
 import { taskflowRouter } from "./taskflow.js";
+import { knowledgeFlowTasksRouter } from "./knowledge-flow-tasks.js";
 import { tasksRouter } from "./tasks.js";
 import { readSpawnEmoji } from "./spawn-emoji.js";
 import type { CcTaskRepository } from "../fallback-tasks/repository.js";
@@ -624,7 +625,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       app.use(`${prefix}/*`, gate(key));
     }
   };
-  gateRoutes("task", ["/v1/taskflow", "/v1/tasks"]);
+  gateRoutes("task", ["/v1/taskflow", "/v1/tasks", "/v1/knowledge-flow"]);
   gateRoutes("test", ["/v1/testing", "/v1/confirm"]);
   gateRoutes("review", ["/v1/prs", "/v1/admin/revisor", "/v1/admin/revisor-auto-submit"]);
   const startupPolicyDeps: PolicyDeps = {
@@ -868,6 +869,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     delegation: deps.delegation,
     prs: deps.prs,
     transcripts: deps.transcriptLogs,
+  }));
+  // ナレッジフローの記事 task。 ワーカーはセッションを持たずに記事番号で呼ぶ (slack-knowledge-flow.md KF-8)。
+  app.route("/v1/knowledge-flow", knowledgeFlowTasksRouter({
+    store: deps.taskStore,
+    repoPath: () => deps.projectCodes.findByCode("Cc")?.repo_path ?? null,
   }));
   app.route("/v1/tasks", tasksRouter(deps.fallbackTasks));
   if (deps.director) {

@@ -3,11 +3,17 @@
 UX-CC-KNOWLEDGE-01。指定チャンネルで記事を共有した人は同じスレッドで裏付けと条件を読める。採用担当は本社PCで根拠を確認し、判断と文書を保存する。記事受付・証拠・採用履歴の状態所有者は knowledge-flow。業務タスクの状態所有者は Actio。Slack の接続・配送は chat-platforms が所有する。
 
 - KF-1。SQLite で記事 URL・投稿・親スレッドを確定してから Socket Mode の受領応答を行う。設定は `CC_KNOWLEDGE_SLACK_SCOPES=T…/C…,T…/C…`。指定が空なら機能は無効。保存先は Slack サービスが開いている本社PCの Cc SQLite。以前の投稿は収集しない。
-- KF-2。処理依頼には保存済み request UUID を用いる。同一URLは元の記事番号へ、同文転載は本文ハッシュで元の記事へ対応させる。Cc が利用できない間は保存済みの依頼を保持する。
-- KF-3。Canalis のネイティブ実行ファイルで公開記事を取得し（Notion は KF-6）、Grok は支持・反例を個別検索する。本社の比較履歴はローカルモデルに渡す。外部送信は公開記事情報と検索指示。子プロセスにはモデル鍵を継承しない。新しい npm 依存、インストール時スクリプト、公開待受の追加はない。
+- KF-2。記事の Actio task は記事番号で決まる（Cc が記事番号から作る task は同じものを返す）。同一URLは元の記事番号へ、同文転載は本文ハッシュで元の記事へ対応させる。Cc が利用できない間は受け付けた記事を保持する。
+- KF-3。記事の本文・裏付け資料の取得、裏付けの検索、評価はすべて Cc の委託が行う（KF-7・KF-8）。ワーカーはモデルの鍵・URL・取得用の実行ファイルを持たず、外部へ直接送信しない。過去の採用記事のうち比較するものはワーカーが選んで評価の入力に渡す。新しい npm 依存、インストール時スクリプト、公開待受の追加はない。
 - KF-4。採用はレビュー画面の操作で確定する。照合不足は保留。手順は番号順で提示し、技術記事のスキルは個別に採用する。採用済み Markdown と通知予約を判断と同じトランザクションに記録する。
-- KF-6。監視チャンネル（環境設定の scope・登録済みの Discord/Slack 監視先と、その公開スレッド）の投稿はナレッジフローが受け持ち、Cc の通常の受付（業務投稿・セッション振り分け・チャット・リアクションワークフロー）へは回さない。記事 URL の無い投稿も同じ。Slack のナレッジ検索（`@Bot ナレッジ検索`）は従来どおり先に判定する。Notion の URL（notion.so・*.notion.site）の本文は Canalis ではなく、Claude の claude.ai Notion コネクタで読む（KF-7 の委託。Cc が委託先を起動する PC の Claude で Notion コネクタを認証しておく）。ナレッジフローは Notion へ書き込まない。MELPOT では結果を Slack のスレッドに投稿するだけにする（2026-11-28 人間指示）。
-- KF-7。記事本文の取得経路はナレッジフローが決め、Grok・Claude の起動（spawn）は Cc の委託が受け持つ。X の投稿は `grok-knowledge-article`、Notion のページは `claude-notion-knowledge-article` を、ワーカーが Cc の `POST /v1/delegations/invoke` で起動させる。引数は記事 URL と保存先（`CC_KNOWLEDGE_ARTICLE_DIR` 配下）。委託先は `# 題`・`## 原文`（本文そのまま）・`## 要約` の Markdown を保存し、ワーカーは巡回ごとに保存先と `GET /v1/delegations/runs/:id/status` を見る。待つ間も他の記事の巡回は止めない。原文が保存されないまま委託が終わる、または 15 分を超えたら取得失敗として数える（4 回で保留）。委託の run は記事の Actio task に結びつけない。ふつうの Web ページは委託せず Canalis で読む。裏付けの検索（支持・反例）と本社モデルの評価は委託しない（2026-11-28 人間判断）。
+- KF-6。監視チャンネル（環境設定の scope・登録済みの Discord/Slack 監視先と、その公開スレッド）の投稿はナレッジフローが受け持ち、Cc の通常の受付（業務投稿・セッション振り分け・チャット・リアクションワークフロー）へは回さない。記事 URL の無い投稿も同じ。Slack のナレッジ検索（`@Bot ナレッジ検索`）は従来どおり先に判定する。Notion の URL（notion.so・*.notion.site）の本文は Grok ではなく、Claude の claude.ai Notion コネクタで読む（KF-7 の委託。Cc が委託先を起動する PC の Claude で Notion コネクタを認証しておく）。ナレッジフローは Notion へ書き込まない。MELPOT では結果を Slack のスレッドに投稿するだけにする（2026-11-28 人間指示）。
+- KF-7。記事本文の取得経路はナレッジフローが決め、起動（spawn）と実行状況は Cc の委託が受け持つ。Notion のページは `claude-notion-knowledge-article`、それ以外（X の投稿・ふつうの Web ページ）は `grok-knowledge-article`。委託先は `# 題`・`## 原文`（本文そのまま）・`## 要約` の Markdown を保存先に書く。
+- KF-8。実行は Cc に任せ、ワーカーは処理の判断だけを行う（2026-11-29 人間指示。11-28 の「裏付けの検索と本社モデルの評価は委託しない」を改める）。
+  - 記事 1 件は「本文の取得 → 裏付けの検索（支持） → 裏付けの検索（反例） → 評価」の順に、それぞれ Cc の委託で進める。検索は `grok-knowledge-research`（JSON `{notes, sources:[{url,title,text}]}`、資料は 8 件まで、text は資料の該当部分をそのまま写す）、評価は `claude-knowledge-evaluation`（評価基準 `skills/knowledge-article-evaluation/SKILL.md` に沿った JSON）。
+  - ワーカーが判断するのは、次に進める段階、結果の受け入れ（形の検査、引用が記事の原文と資料の text にあるかの照合。足りなければ保留）、本文の重複、比較する過去の採用記事、失敗の数え方と保留。
+  - 状態は二重に持たない。処理の進み具合の正本は Actio task（Cc の `/v1/knowledge-flow` で作成・照会・変更。ワーカーは運用セッションを持たない）。委託の実行状況の正本は Cc の run で、ワーカーは run id を保存せず、同一キー（`request_key`、記事・世代・段階・試行回から決まる）で Cc に問い合わせる。結果の正本は `<CC_KNOWLEDGE_ARTICLE_DIR>/<記事番号>/g<世代>/` のファイルで、形の正しいファイルがあればその段階は済んでいる。ワーカーの表は記事の判断（open / review / done）、失敗の回数、Actio へ未送信の状態変更だけを持つ。
+  - 結果が保存されないまま委託が終わる、または待ち行列を出てから 15 分を超えたら失敗として数え、次の試行回は新しいキーで委託し直す。4 回で保留にし、Actio task を blocked にする。人が Actio で task を open に戻すと数え直す。レビュー画面の再分析は世代を進め、本文の取得からやり直す。
+  - 委託の run は記事の Actio task に結びつけない（run の終了で記事の task が閉じないように）。
 
 ## 本社PCへの導入
 
@@ -19,20 +25,18 @@ Discord の投稿・編集・スレッド返信の記事 URL も同じ SQLite �
 
 | ワーカー設定 | 値 |
 |---|---|
-| CC_KNOWLEDGE_CC_URL / CC_KNOWLEDGE_SESSION | この拠点の Cc ローカル API と、Cc プロジェクトに紐付いた運用セッション。途中でタスクの組織を切り替えない |
-| CC_KNOWLEDGE_CANALIS | ネイティブ Canalis の実行ファイルの絶対パス |
-| CC_KNOWLEDGE_ARTICLE_DIR | 記事本文の取得委託（KF-7）に保存させるディレクトリの絶対パス |
-| CC_KNOWLEDGE_SOURCE_HOSTS | 裏付けに使用する公開ホスト名（カンマ区切り） |
-| XAI_API_KEY / CC_KNOWLEDGE_GROK_MODEL | xAI の鍵と検索対応モデル。鍵は環境設定から渡す |
-| CC_KNOWLEDGE_HQ_CHAT_URL / CC_KNOWLEDGE_HQ_MODEL | 本社PC内の chat completions 互換 URL とモデル名 |
+| CC_KNOWLEDGE_DB | Cc 本体の SQLite の絶対パス（catalog が `${ARS_ROOT}/Concordia/concordia.db` を渡す） |
+| CC_KNOWLEDGE_ARTICLE_DIR | 委託の入出力を置く記事の保存先の絶対パス（Excubitor Vault に登録して `concordia-knowledge` に紐付ける） |
 
-取得診断は `node pc/probe.mjs <公開URL>`。ワーカー停止中は受領済みの記事を保持する。結果不明の Slack 通知は自動再送しない。設定・権限を直した後の恒久配送エラーはレビュー画面から再送する。停止・切戻しはワーカー停止と対象チャンネル設定の解除で行い、SQLite は採用履歴として保持する。
+Cc のローカル API はワーカーが既存の設定（`CONCORDIA_BASE_URL`）から決める。運用セッション、取得用の実行ファイル、検索ホスト、モデルの鍵・URL はワーカーに設定しない（KF-8）。モデルは Cc のモデル役割表で決まる。
 
-実 Slack・Canalis・モデルとの接続、本社PCへの配備は導入先での確認対象。
+ワーカーは Excubitor の `concordia-knowledge`（`excubitor.catalog.yaml`、autostart なし）で動かす。委託テンプレートは Cc の起動時に登録されるので、テンプレートを変えたら Cc の再起動で反映する。
 
-記事取得専用の委託 `grok-knowledge-article`（Grok）と `claude-notion-knowledge-article`（Claude の Notion コネクタ）は、原文と要約を保存する依頼、記事 URL、呼び出し元が指定した保存先、保存形式（KF-7）だけを初期指示に渡す。委託の状態は Cc が管理する。
+ワーカー停止中は受領済みの記事を保持する。結果不明の Slack 通知は自動再送しない。設定・権限を直した後の恒久配送エラーはレビュー画面から再送する。停止・切戻しはワーカー停止と対象チャンネル設定の解除で行い、SQLite は採用履歴として保持する。
 
-記事の本文は KF-7 の経路で取得する。照合資料の本文は、X（旧 Twitter）のリンクなら Grok の X Search、それ以外の公開 Web ページなら Canalis で取得する。X 投稿では引用先の投稿番号を照合し、対象の引用や本文を取得できなかった場合は取得失敗として扱う。
+実 Slack・委託先のモデルとの接続、本社PCへの配備は導入先での確認対象。
+
+委託（`grok-knowledge-article`・`claude-notion-knowledge-article`・`grok-knowledge-research`・`claude-knowledge-evaluation`）には、依頼・入力ファイル・保存先・保存形式だけを初期指示に渡し、Cc の協調文脈は載せない。
 
 監視中の Discord・Slack 投稿で記事 URL を受け付けたら、保存と同時に元スレッドへの受付返信を予約する。
 記事番号と取り込み予定を伝え、分析ワーカーの起動を待たない。同じイベントの再送は返信を増やさず、

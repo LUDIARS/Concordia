@@ -82,6 +82,7 @@ import { readResidentMarker } from "../delegation/sidecar/lifecycle-policy.js";
 import { inheritRequester } from "../personal-budget/requester-inheritance.js";
 import type { BudgetRequester } from "../personal-budget/session-facts.js";
 import type { InvokeInput } from "../delegation/contracts.js";
+import { REQUEST_KEY_MAX, requestKeyRunId } from "../delegation/request-key.js";
 
 /** 引き継いだ依頼者を委託の起動入力の形へ写す。 */
 function budgetRequesterInput(requester: BudgetRequester | null): InvokeInput["budget_requester"] {
@@ -218,6 +219,8 @@ const InvokeSchema = z.object({
   actio_team_id: z.string().trim().min(1).max(120).optional().nullable(),
   /** 続ける Actio task (`actio:<id>`)。渡すと新しい task を作らずこの task に run を結びつける。 */
   taskflow_reference: z.string().regex(TASKFLOW_REFERENCE).optional(),
+  /** 同一キー。 同じキーの invoke は新しい run を作らず既存の run と状態を返す (request-key.ts)。 */
+  request_key: z.string().trim().min(1).max(REQUEST_KEY_MAX).optional(),
   /** 起動する部署 id (spec/feature/departments.md §5)。 所有会社・廃止を service が検証する。 */
   department: z.string().trim().min(1).max(120).optional().nullable(),
   project: z.string().max(120).optional().nullable(),
@@ -724,9 +727,16 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const referenced = mergeTaskflowReference(parsed.data.args, parsed.data.taskflow_reference);
     if (!referenced.ok) return c.json({ error: referenced.error }, 400);
     parsed.data.args = referenced.args;
+    // 同一キーの invoke は既存の run を返す (spec/delegation.md の request_key)。 呼び出し元は run id を持たない。
+    const keyedRunId = parsed.data.request_key ? requestKeyRunId(parsed.data.request_key) : null;
+    if (keyedRunId) {
+      const existingRun = deps.repo.findRun(keyedRunId);
+      if (existingRun) return c.json({ ok: true, reused: true, run: serializeRun(existingRun), ...describeRunStatusForQuery(existingRun) });
+    }
     const parentSessionId = resolveParentSessionId(c.req, parsed.data.parent_session_id);
     const residentParent = parentSessionId ? deps.sessions?.findSession(parentSessionId) : null;
     const isResident = residentParent && isSidecarParentMetadata(residentParent.metadata);
+    if (keyedRunId && isResident) return c.json({ error: "request_key_not_supported_for_sidecar" }, 400);
     // body に依頼者が無ければ親の依頼者と会社を子へ引き継ぐ (消費の帰属専用、 mention には使わない)。
     const budgetRequester = budgetRequesterInput(inheritRequester({
       bodyRequesterUserId: parsed.data.requester_discord_user_id,
@@ -862,6 +872,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       budget_requester: budgetRequester,
       source_discord_guild_id: parsed.data.source_discord_guild_id ?? null,
       source_discord_channel_id: parsed.data.source_discord_channel_id ?? null,
+      ...(keyedRunId ? { reserved_run_id: keyedRunId } : {}),
     });
     if (!result.ok) {
       const status = result.error.startsWith("unknown call_name") ? 404 : 400;

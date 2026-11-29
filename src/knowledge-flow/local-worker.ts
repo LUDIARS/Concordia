@@ -2,15 +2,13 @@ import Database from "better-sqlite3";
 import { initializeLedger } from "./article-ledger.js";
 import { advanceArticle, type WorkerSettings } from "./article-worker.js";
 import { reviewServer } from "./review-server.js";
-import { memoriaBaseUrl } from "../config/service-urls.js";
+import { concordiaBaseUrl, memoriaBaseUrl } from "../config/service-urls.js";
 import { publishApprovedArticle } from "./memoria-publication.js";
 import { setTimeout as wait } from "node:timers/promises";
 function required(name: string): string { const v = process.env[name]?.trim(); if (!v)
     throw new Error("Missing " + name); return v; }
-const cfg: WorkerSettings = { session: required("CC_KNOWLEDGE_SESSION"), ccUrl: required("CC_KNOWLEDGE_CC_URL"), canalis: required("CC_KNOWLEDGE_CANALIS"),
-    hosts: required("CC_KNOWLEDGE_SOURCE_HOSTS").split(",").map(s => s.trim().toLowerCase()).filter(Boolean), xaiKey: required("XAI_API_KEY"), grok: required("CC_KNOWLEDGE_GROK_MODEL"),
-    hqUrl: required("CC_KNOWLEDGE_HQ_CHAT_URL"), hqModel: required("CC_KNOWLEDGE_HQ_MODEL"),
-    articleDir: required("CC_KNOWLEDGE_ARTICLE_DIR") };
+// 取得・検索・評価は Cc の委託が行うので、 ワーカーが持つ設定は DB と記事の保存先だけ (KF-8)。
+const cfg: WorkerSettings = { ccUrl: concordiaBaseUrl(), articleDir: required("CC_KNOWLEDGE_ARTICLE_DIR") };
 const db = new Database(required("CC_KNOWLEDGE_DB"), { fileMustExist: true });
 db.pragma("busy_timeout=5000");
 const server = reviewServer(db);

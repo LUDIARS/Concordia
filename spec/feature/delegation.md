@@ -167,7 +167,11 @@ MELPOT 拠点で不要なパートタイマーが動いていたことが発端)
 
 ## 4. invoke flow (v0.1)
 
-1. POST /v1/delegation/invoke `{ call_name, args, cwd?, extra_prompt?, triggered_by?, spawn? }`
+1. POST /v1/delegation/invoke `{ call_name, args, cwd?, extra_prompt?, triggered_by?, spawn?, request_key? }`
+   - `request_key` (任意、200 字まで) は同一キー。 run id をキーから決め (`src/delegation/request-key.ts`)、
+     同じキーの run が既にあれば新しい run を作らず `{ ok, reused: true, run, run_id, status, terminal, ... }` を返す。
+     呼び出し元が run id を保存して実行状況を二重に持たないための口 (ナレッジフロー KF-8、2026-11-29)。
+     常駐サイドカーの親からの invoke とは併用できない (400 `request_key_not_supported_for_sidecar`)。
 2. テンプレ resolve → input_schema validate → render
    - `extra_prompt` (任意) があれば render 結果の末尾に「## 追加の初回指示（人間）」として
      追記する。テンプレ render とは別経路で、起動時に人間が渡す追加指示(全テンプレ共通)。

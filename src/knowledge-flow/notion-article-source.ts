@@ -1,8 +1,8 @@
 /**
  * ナレッジフローの記事 URL のうち Notion のページの判定 (spec/feature/slack-knowledge-flow.md KF-6/KF-7)。
  *
- * Notion の URL (notion.so / *.notion.site) は Canalis で取らず、 Claude の claude.ai Notion コネクタの委託で読む
- * (article-delegation.ts)。 Notion への書き込みはしない (MELPOT は Slack のスレッドへの投稿だけ。 2026-11-28 指示)。
+ * Notion の URL (notion.so / *.notion.site) は Grok ではなく、 Claude の claude.ai Notion コネクタの委託で読む
+ * (article-stages.ts)。 Notion への書き込みはしない (MELPOT は Slack のスレッドへの投稿だけ。 2026-11-28 指示)。
  */
 
 import { normalizeNotionId } from "../rules/notion-map-rules.js";

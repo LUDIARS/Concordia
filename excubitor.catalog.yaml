@@ -200,3 +200,29 @@ services:
     env:
       NODE_ENV: production
       GLAB_UNITY_HUB_PORT: "11115"
+
+  # ナレッジフローのワーカー (spec/feature/slack-knowledge-flow.md KF-8)。 取得・検索・評価は Cc の委託が行い、
+  # ワーカーは処理の判断だけをする。 レビュー画面を 127.0.0.1:8787 に開く。 dist は backend と同じ `npm run build`。
+  # 記事の保存先 CC_KNOWLEDGE_ARTICLE_DIR は拠点ごとの値なので catalog に書かず、 Excubitor Vault に登録して
+  # concordia-knowledge へ紐付ける (未登録なら Excubitor が起動を止める)。 起動は人が行う (autostart: false)。
+  - code: concordia-knowledge
+    name: Concordia Knowledge Flow Worker
+    tier: personal
+    project_code: concordia
+    component: worker
+    port: 8787
+    repo: LUDIARS/Concordia
+    runtime: node
+    cwd: ${ARS_ROOT}/Concordia
+    command: node --env-file-if-exists=.env dist/knowledge-flow/local-worker.js
+    depends_on: [concordia]
+    autostart: false
+    restart_policy: on-failure
+    max_restart: 5
+    log_path: ${ARS_ROOT}/logs/concordia-knowledge
+    health:
+      type: process
+      interval_sec: 30
+    env:
+      NODE_ENV: production
+      CC_KNOWLEDGE_DB: ${ARS_ROOT}/Concordia/concordia.db

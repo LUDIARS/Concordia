@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Database } from "better-sqlite3";
-import { decide, renderReport, type Report } from "./article-ledger.js";
+import { decide, isHeld, renderReport, type Report } from "./article-ledger.js";
 function html(text: unknown) { return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!)); }
 const origin = "http://127.0.0.1:8787";
 const styles = "body{margin:0;background:#f5f4ef;color:#202725;font:16px/1.6 system-ui,sans-serif}main{max-width:76ch;padding:24px;margin:auto}article{background:white;border:1px solid #d8ddd8;padding:20px;margin:16px 0;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}p{overflow-wrap:anywhere}form{display:inline-block;margin:4px}button,a{padding:6px 12px}button{font:inherit;cursor:pointer}a{color:#175b50}";
@@ -52,7 +52,7 @@ export function reviewServer(db: Database) {
                 res.writeHead(404).end();
                 return;
             }
-            const rows = db.prepare(`SELECT a.id,a.url,a.state,j.report,j.page,j.error,d.action FROM knowledge_flow_articles a LEFT JOIN knowledge_flow_jobs j ON j.article_id=a.id
+            const rows = db.prepare(`SELECT a.id,a.url,a.state,j.report,j.page,j.error,j.attempts,d.action FROM knowledge_flow_articles a LEFT JOIN knowledge_flow_jobs j ON j.article_id=a.id
         LEFT JOIN knowledge_flow_decisions d ON d.article_id=a.id ORDER BY a.id DESC`).all() as {
                 id: number;
                 url: string;
@@ -60,6 +60,7 @@ export function reviewServer(db: Database) {
                 report: string | null;
                 page: string | null;
                 error: string | null;
+                attempts: number | null;
                 action: string | null;
             }[];
             const categories = new Map<string, {
@@ -90,12 +91,13 @@ export function reviewServer(db: Database) {
                     }
                     controls.push(button("skip", "見送り"));
                 }
-                if (["review", "blocked"].includes(row.state))
+                const held = isHeld(row);
+                if (row.state === "review" || held)
                     controls.push(button("retry", "再分析"));
                 if (adopted)
                     for (const [kind, label] of [["knowledge", "ナレッジ"], ...(report?.evaluation.technical ? [["procedure", "手順書"]] : []), ...(row.action === "skill" ? [["skill", "AIスキル"]] : [])])
                         controls.push(`<a href="/article/${row.id}/${kind}.md">${label}を保存</a>`);
-                return `<article><h2>#${row.id} ${html(title)}</h2><p>${html(row.url)} · ${html(row.state)} ${html(row.error)}</p><pre>${html(report ? renderReport(row.id, title, report) : "")}</pre>${controls.join("")}</article>`;
+                return `<article><h2>#${row.id} ${html(title)}</h2><p>${html(row.url)} · ${html(held ? "保留" : row.state)} ${html(row.error)}</p><pre>${html(report ? renderReport(row.id, title, report) : "")}</pre>${controls.join("")}</article>`;
             });
             const deliveries = db.prepare("SELECT rowid AS seq,state FROM knowledge_flow_notifications WHERE state IN ('unknown','failed','sending')").all() as {
                 seq: number;

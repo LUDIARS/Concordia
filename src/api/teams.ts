@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import { TeamRoleNames } from "../discord/team-role-setup.js";
+import { RESERVED_TEAM_CHANNEL_NAMES } from "../discord/team-surface-names.js";
+import { normalizeExtraChannelNames } from "../team-channel-layout/extra-channel-names.js";
 import type { TeamMetrics, TeamMetricsRepo } from "../db/team-metrics-repo.js";
 import type { TeamRow, TeamsRepo } from "../db/teams-repo.js";
 import type { SubsidiaryRepo } from "../db/subsidiary-repo.js";
@@ -25,6 +27,12 @@ const RetiredVibesDefaultsSchema = z.object({
 const SettingsSchema = z.object({
   retire_empty_legacy_channels: z.boolean().optional(),
   discord_role_names: TeamRoleNames.optional(),
+  extra_channels: z.unknown().transform((value, ctx) => {
+    const names = normalizeExtraChannelNames(value, RESERVED_TEAM_CHANNEL_NAMES);
+    if (names !== null) return names;
+    ctx.addIssue({ code: "custom", message: "expected up to 20 distinct non-reserved channel names of 1–100 characters" });
+    return z.NEVER;
+  }).optional(),
   revisor_lane: z.enum(["local", "github"]).optional(),
   pr_rules: PrRulesSchema.optional(),
   test_policy: z.enum(["confirm-queue", "custos-unity"]).optional(),

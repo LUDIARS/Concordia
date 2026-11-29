@@ -95,6 +95,23 @@ CC-TEAM-DISCUSSION-01 (UX-CC-W1/W4, S1/S5)。Cc はチームに保存したチ�
 
 CC-TEAM-NOTICE-01。Cc がリポジトリ別の署名を検証した GitHub イベントは、そのリポジトリに割り当てたチームの AI通知へ配送する。通知にはリポジトリ・イベント種別・操作名を載せる。チームの作成・設定変更も同じ場所に通知する。非公開の管理カードは管理面のままとする。
 
+### 追加テキストチャンネル
+
+関連タスク `actio:815c2510-1e6b-4b17-a7ae-e0ebec53d44b`。UX-CC-W1 / UX-CC-S1。チームの運用担当者が
+`settings.extra_channels` に「連絡」などの名前を設定すると、チームの Discord カテゴリ内で
+メンバーが通常のテキストチャンネルとして使える。チーム設定は Concordia が、チャンネルと投稿は Discord が所有する。
+
+- **CC-TEAM-EXTRA-01** — 設定は省略可で最大 20 件。名前は前後の空白を取り除いた後で 1〜100 文字とし、
+  重複と予約名を拒否する。予約名は固定チーム面の識別名と Discord での表示名の両方を含む。
+  追加チャンネルを `team_surfaces` に登録せず、相談の収集・ファシリテーション・作業受付の対象から外す。
+- **CC-TEAM-EXTRA-02** — チームの作成・変更時に、カテゴリ直下の同名のテキストチャンネルを照合し、
+  無いものを作る。作成時の権限はカテゴリから継承する。再処理時は Discord の一覧から照合する。
+  設定から名前を外すか空配列にしてもチャンネルと投稿は残る。チャンネル自体の撤去は Discord で手動で行う。
+
+`PATCH /v1/teams/:id` に `settings` を送るとオブジェクト全体が置き換わる。更新時は現在の
+`settings` を取得し、`discord_role_names` など他の項目を含めたオブジェクトに `extra_channels`
+を加えて送る。設定を変更しない PATCH は `settings` を省略できる。
+
 - 本社 runtime は `subsidiary_id IS NULL`、子会社 runtime は自分の `subsidiary_id` の team だけを
   provision / event route する。物理 Discord Client を共有しても guild 間で team surface を
   混ぜない。子会社の既定 team は subsidiary delegation の起動時に `options.team` へ入る。

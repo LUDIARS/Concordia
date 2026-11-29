@@ -6319,6 +6319,9 @@
     { "source": "src/modules/manifest.ts", "tests": ["src/modules/resolve.test.ts"], "contracts": [] },
     { "source": "src/config/settings/definitions/glab-unity-hub.ts", "tests": ["src/config/settings/coverage.test.ts", "src/config/settings/registry.test.ts"], "contracts": [] },
     { "source": "src/config/settings/definitions/index.ts", "tests": ["src/config/settings/coverage.test.ts", "src/config/settings/registry.test.ts"], "contracts": [] },
-    { "source": "src/delegation/coordination.ts", "tests": ["src/delegation/coordination.test.ts"], "contracts": [] }
+    { "source": "src/delegation/coordination.ts", "tests": ["src/delegation/coordination.test.ts"], "contracts": [] },
+    { "source": "src/team-channel-layout/extra-channel-names.ts", "tests": ["src/api/teams.test.ts", "src/discord/team-provision.test.ts"], "contracts": ["team-extra-channels-C-206"] },
+    { "source": "src/discord/team-surface-names.ts", "tests": ["src/api/teams.test.ts", "src/discord/team-provision.test.ts"], "contracts": [] },
+    { "source": "src/team-channel-layout/ontime-runtime.ts", "tests": ["src/api/teams.test.ts"], "contracts": [] }
   ]
 }

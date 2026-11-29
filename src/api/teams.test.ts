@@ -212,6 +212,31 @@ describe("teamsRouter card posting", () => {
 });
 
 describe("parseTeamSettings", () => {
+  it("trims extra channel names and accepts the item and name limits", () => {
+    const names = ["  連絡  ", "x".repeat(100), ...Array.from({ length: 18 }, (_, index) => `channel-${index}`)];
+    expect(parseTeamSettings(teamRow({ extra_channels: names })).extra_channels)
+      .toEqual(["連絡", ...names.slice(1)]);
+    expect(parseTeamSettings(teamRow({ extra_channels: [] })).extra_channels).toEqual([]);
+  });
+
+  it.each([
+    ["non-array", "連絡"],
+    ["non-string", [123]],
+    ["blank", [" "]],
+    ["long", ["x".repeat(101)]],
+    ["duplicate after trimming", ["連絡", " 連絡 "]],
+    ["too many", Array.from({ length: 21 }, (_, index) => `channel-${index}`)],
+  ])("rejects invalid extra channels (%s)", (_label, extraChannels) => {
+    expect(() => parseTeamSettings(teamRow({ extra_channels: extraChannels }))).toThrow();
+  });
+
+  it.each([
+    "目標", "タスクボード", "チーム相談", "チーム相談フォーラム", "企画相談", "プログラマー",
+    "デザイナー", "サウンド", "プランナー", "AI通知", "管理", "management",
+  ])("rejects the reserved surface name %s", (name) => {
+    expect(() => parseTeamSettings(teamRow({ extra_channels: [` ${name} `] }))).toThrow();
+  });
+
   it("accepts a conventional PR base branch", () => {
     expect(parseTeamSettings(teamRow({ pr_rules: { base: "release/v1.0", push: "revisor" } })))
       .toEqual({ pr_rules: { base: "release/v1.0", push: "revisor" } });
@@ -223,6 +248,32 @@ describe("parseTeamSettings", () => {
     expect(() => parseTeamSettings(teamRow({ pr_rules: { base: "release..next", push: "revisor" } })))
       .toThrow();
   });
+});
+
+it("PATCH persists extra channels alongside the supplied role settings and emits team.changed", async () => {
+  const db = new Database(":memory:");
+  applyMigrations(db);
+  const repo = new TeamsRepo(db);
+  const settings = { discord_role_names: ["連絡担当"] };
+  const team = repo.create({ name: "Team", slug: "team", settings });
+  const app = new Hono().route("/v1/teams", teamsRouter(repo));
+  const events: ConcordiaEvent[] = [];
+  const unsubscribe = eventBus.subscribe((event) => events.push(event));
+  try {
+    const response = await app.request(`/v1/teams/${team.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ settings: { ...settings, extra_channels: [" 連絡 "] } }),
+    });
+    expect(response.status).toBe(200);
+    expect(parseTeamSettings(repo.find(team.id)!)).toEqual({ ...settings, extra_channels: ["連絡"] });
+    expect(events).toContainEqual(expect.objectContaining({
+      type: "team.changed", team_id: team.id, fields: ["settings"],
+    }));
+  } finally {
+    unsubscribe();
+    db.close();
+  }
 });
 
 describe("teamsRouter suspend/resume", () => {

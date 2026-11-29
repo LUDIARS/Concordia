@@ -9,7 +9,10 @@ import {
 } from "discord.js";
 import { SESSION_STATE_TAG_NAMES } from "./config.js";
 import { ensureTeamRoles, TeamRoleNames } from "./team-role-setup.js";
-import { DISCUSSIONS } from "./team-discussion.js";
+import { normalizeExtraChannelNames } from "../team-channel-layout/extra-channel-names.js";
+import {
+  RESERVED_TEAM_CHANNEL_NAMES, SURFACES, TEAM_FORUM_SURFACE, teamSurfaceChannelName, type TeamSurface,
+} from "./team-surface-names.js";
 import { retireEmptyTeamChannels } from "./team-retire-empty.js";
 import { CONCORDIA_MANAGED_FORUM_TAG_NAME } from "./forum-system-tag.js";
 import { SESSION_RUNTIME_RULE_TAG_NAMES } from "./forum-template-tags.js";
@@ -26,11 +29,9 @@ import {
  * テスト側が写しを手書きすると、 面を足したときに片方だけ古くなって
  * 「存在しない面へ張る」を見逃す。
  */
-export const SURFACES = ["目標", "タスクボード", ...DISCUSSIONS, "AI通知", "management"] as const;
+export { SURFACES };
 
-type TeamSurface = typeof SURFACES[number];
-
-const FORUM_SURFACES = new Set<TeamSurface>(["チーム相談"]);
+const pendingLayouts = new Map<string, Promise<void>>();
 
 /**
  * 権限者だけが見られる面。 `@everyone` の ViewChannel を deny し、 社員名簿で
@@ -49,12 +50,29 @@ const TEAM_FORUM_TAG_NAMES: readonly string[] = [
   CONCORDIA_MANAGED_FORUM_TAG_NAME,
 ];
 
-export async function ensureTeamDiscordLayout(input: {
+interface TeamDiscordLayout {
   guild: Guild;
   db: Database.Database;
   teamId: string;
   name: string;
-}): Promise<void> {
+}
+
+export async function ensureTeamDiscordLayout(input: TeamDiscordLayout): Promise<void> {
+  const key = JSON.stringify([input.guild.id, input.teamId]);
+  const previous = pendingLayouts.get(key);
+  // A later team event must reconcile the latest settings even if the previous layout failed.
+  const work = previous
+    ? previous.catch(() => undefined).then(() => provisionTeamDiscordLayout(input))
+    : provisionTeamDiscordLayout(input);
+  pendingLayouts.set(key, work);
+  try {
+    await work;
+  } finally {
+    if (pendingLayouts.get(key) === work) pendingLayouts.delete(key);
+  }
+}
+
+async function provisionTeamDiscordLayout(input: TeamDiscordLayout): Promise<void> {
   const category = await resolveCategory(input);
   input.db.prepare(
     "UPDATE teams SET discord_category_id = ?, updated_at = ? WHERE id = ?",
@@ -82,14 +100,26 @@ export async function ensureTeamDiscordLayout(input: {
   const names = TeamRoleNames.optional().parse(settings.discord_role_names);
   if (names?.length) await ensureTeamRoles(input.guild, names);
   if (settings.retire_empty_legacy_channels === true) await retireEmptyTeamChannels(input.db, input.guild, input.teamId, category.id);
+
+  if (settings.extra_channels !== undefined) {
+    const extraNames = normalizeExtraChannelNames(settings.extra_channels, RESERVED_TEAM_CHANNEL_NAMES);
+    if (extraNames === null) throw new Error("invalid team extra_channels");
+    await ensureExtraTextChannels(input.guild, category.id, extraNames);
+  }
 }
 
-async function resolveCategory(input: {
-  guild: Guild;
-  db: Database.Database;
-  teamId: string;
-  name: string;
-}): Promise<GuildBasedChannel> {
+async function ensureExtraTextChannels(guild: Guild, categoryId: string, names: readonly string[]): Promise<void> {
+  if (names.length === 0) return;
+  const existing = await guild.channels.fetch();
+  for (const name of names) {
+    if (existing.find((channel) =>
+      channel?.type === ChannelType.GuildText && channel.parentId === categoryId && channel.name === name
+    )) continue;
+    await guild.channels.create({ name, type: ChannelType.GuildText, parent: categoryId });
+  }
+}
+
+async function resolveCategory(input: TeamDiscordLayout): Promise<GuildBasedChannel> {
   const stored = input.db.prepare(
     "SELECT discord_category_id FROM teams WHERE id = ?",
   ).get(input.teamId) as { discord_category_id: string | null } | undefined;
@@ -108,7 +138,7 @@ async function resolveSurface(
   categoryId: string,
   surface: TeamSurface,
 ): Promise<GuildBasedChannel> {
-  const desiredType = FORUM_SURFACES.has(surface)
+  const desiredType = surface === TEAM_FORUM_SURFACE
     ? ChannelType.GuildForum
     : ChannelType.GuildText;
   const stored = input.db.prepare(
@@ -119,9 +149,7 @@ async function resolveSurface(
     if (existing?.parentId === categoryId && existing.type === desiredType) return existing;
   }
 
-  const name = surface === "management"
-    ? "管理"
-    : FORUM_SURFACES.has(surface) ? `${surface}フォーラム` : surface;
+  const name = teamSurfaceChannelName(surface);
   const existing = input.guild.channels.cache.find((channel) =>
     channel.parentId === categoryId && channel.name === name && channel.type === desiredType
   );

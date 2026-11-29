@@ -1,7 +1,8 @@
-import { ChannelType, OverwriteType, PermissionFlagsBits } from "discord.js";
+import { ChannelType, OverwriteType, PermissionFlagsBits, type Message } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { ensureTeamDiscordLayout } from "./team-provision.js";
+import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
 
 interface FakeTag { id: string; name: string; moderated: boolean; emoji?: unknown }
 
@@ -76,7 +77,8 @@ function makeGuild() {
     client: { user: { id: "bot-1" } },
     channels: {
       cache: { find: (fn: (c: FakeChannel) => boolean) => channels.find(fn) },
-      fetch: vi.fn(async (id: string) => {
+      fetch: vi.fn(async (id?: string) => {
+        if (id === undefined) return { find: (fn: (c: FakeChannel) => boolean) => channels.find(fn) };
         const found = channels.find((c) => c.id === id);
         if (!found) throw new Error("Unknown Channel");
         return found;
@@ -102,6 +104,45 @@ function surfaceRows(db: ReturnType<typeof makeTeamDb>, teamId = "team-1") {
 }
 
 describe("ensureTeamDiscordLayout", () => {
+  it("provisions category-local extra text once, outside discussion collection, and keeps it after settings removal", async () => {
+    const { guild, channels, create } = makeGuild();
+    const db = makeTeamDb();
+    const configure = (settings: unknown) =>
+      db.prepare("UPDATE teams SET settings_json = ? WHERE id = ?").run(JSON.stringify(settings), "team-1");
+    const input = { guild, db, teamId: "team-1", name: "チームA" };
+    try {
+      await ensureTeamDiscordLayout(input);
+      const before = surfaceRows(db);
+      const category = channels.find((channel) => channel.type === ChannelType.GuildCategory)!;
+      await guild.channels.create({ name: "連絡", type: ChannelType.GuildText, parent: "another-category" });
+      await guild.channels.create({ name: "連絡", type: ChannelType.GuildForum, parent: category.id });
+      configure({ extra_channels: ["連絡"] });
+      await Promise.all([ensureTeamDiscordLayout(input), ensureTeamDiscordLayout(input)]);
+      await ensureTeamDiscordLayout(input);
+
+      const extra = channels.find((channel) => channel.name === "連絡" && channel.parentId === category.id
+        && channel.type === ChannelType.GuildText)!;
+      const extraCreates = create.mock.calls.filter(([options]) => options.name === "連絡"
+        && options.parent === category.id && options.type === ChannelType.GuildText);
+      expect(extraCreates).toEqual([[{ name: "連絡", type: ChannelType.GuildText, parent: category.id }]]);
+      expect(surfaceRows(db)).toEqual(before);
+      expect(discussionOwner(db, extra.id, category.id)).toBeNull();
+      const message = {
+        id: "human-post", inGuild: () => true, author: { id: "human", bot: false }, content: "連絡事項",
+        channel: { ...extra, isThread: () => false }, createdTimestamp: 1,
+      } as unknown as Message;
+      expect(collectTeamMessage(db, () => true, message)).toBe(false);
+      expect(db.prepare("SELECT count(*) FROM team_discussion_messages").pluck().get()).toBe(0);
+
+      configure({ extra_channels: [] });
+      await ensureTeamDiscordLayout(input);
+      expect(channels).toContain(extra);
+      expect(surfaceRows(db)).toEqual(before);
+    } finally {
+      db.close();
+    }
+  });
+
   it("初回はカテゴリ + 10 面を作成し ID を保存する", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();

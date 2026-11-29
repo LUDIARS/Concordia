@@ -108,6 +108,7 @@ export interface LocalPrSubmissionDeps {
    */
   loadSessionTaskPrContent?: (repoPath: string, sessionId: string) => Promise<SessionTaskPrContent>;
   resolveSourceLinks?: (sessionId: string) => Promise<readonly PrSourceLink[]>;
+  onReviewSubmitted?: (pullRequest: RevisorLocalPrSummary, repoPath: string) => Promise<void>;
   log: { info: (o: unknown, m: string) => void; warn: (o: unknown, m: string) => void };
 }
 
@@ -248,6 +249,13 @@ export async function submitSessionLocalPr(
   deps: LocalPrSubmissionDeps,
   request: LocalPrSubmissionRequest,
 ): Promise<LocalPrSubmissionResult> {
+  const reportBuild = (pullRequest: RevisorLocalPrSummary) => {
+    if (pullRequest.status !== "open" || !deps.onReviewSubmitted) return;
+    // The supplemental build has no authority over submission or review state.
+    void Promise.resolve().then(() => deps.onReviewSubmitted?.(pullRequest, request.repoPath)).catch(() => {
+      deps.log.warn({ local_pr_id: pullRequest.id }, "OS build planning failed");
+    });
+  };
   let submissionAttempted = false;
   try {
     if (request.fastLane === true && !request.sessionId) {
@@ -303,6 +311,7 @@ export async function submitSessionLocalPr(
         },
         "resubmitted local PR for review",
       );
+      reportBuild(pullRequest);
       return { submitted: false, resubmitted: true, pullRequest };
     }
     if (!plan.submit && "promote" in plan) {
@@ -378,6 +387,7 @@ export async function submitSessionLocalPr(
       },
       "submitted local PR for review",
     );
+    reportBuild(pullRequest);
     return { submitted: true, pullRequest };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -402,6 +412,7 @@ export async function submitSessionLocalPr(
           },
           "local PR submission response was lost but the PR exists; reporting it as submitted",
         );
+        reportBuild(reconciled);
         return { submitted: true, pullRequest: reconciled };
       }
     }

@@ -295,6 +295,10 @@ import { createRevisorLocalPrClient } from "../pr/revisor-local-pr-client.js";
 import { readRevisorCatalogPort } from "../pr/revisor-catalog-port.js";
 import { submitSessionLocalPr } from "../pr/local-pr-submission.js";
 import { submitDirectLocalPr } from "../pr/direct-submission.js";
+import { excubitorBuildDispatch } from "../pr/excubitor-build-dispatch.js";
+import { exportReviewBuild, parseReviewBuildProfiles, readReviewBuildChanges } from "../pr/review-build-exchange.js";
+import { createReviewBuildRuntime } from "../pr/review-build-runtime.js";
+import { reviewBuildStore } from "../pr/review-build-store.js";
 import { SessionPrOperations } from "../pr/session-pr-operations.js";
 import { listBranchCommits } from "../pr/branch-commits.js";
 import { createRevisorTestWorkflowClient } from "../pr/revisor-test-workflow-client.js";
@@ -1706,8 +1710,40 @@ export async function startBackend(): Promise<BackendHandle> {
     },
   });
   const localPrLog = createChildLogger("revisor-local-pr");
+  const reviewBuildProfiles = parseReviewBuildProfiles(process.env.CONCORDIA_REVIEW_BUILD_PROFILES);
+  const reviewBuildExchange = process.env.CONCORDIA_REVIEW_BUILD_EXCHANGE;
+  if (reviewBuildProfiles.length && (!reviewBuildExchange || !isAbsolute(reviewBuildExchange) || !isAbsolute(workspaceRootDefault))) {
+    throw new Error("review_build_exchange_or_workspace_not_configured");
+  }
+  const reviewBuilds = reviewBuildExchange && isAbsolute(reviewBuildExchange)
+    ? createReviewBuildRuntime({
+      profiles: reviewBuildProfiles,
+      store: reviewBuildStore(reviewBuildExchange),
+      changedPaths: readReviewBuildChanges,
+      exportRequest: (pr, cwd, profile, runId) => exportReviewBuild({
+        exchange: reviewBuildExchange, revisorRoot: join(workspaceRootDefault, "Revisor"), pr, cwd, profile, runId,
+      }),
+      dispatch: excubitorBuildDispatch(process.env),
+      reconcile: excubitorBuildDispatch(process.env, fetch, "reconcile"),
+      notify: (sessionId, text) => {
+        if (!sessionId || !repo.findSession(sessionId)) {
+          localPrLog.info({}, text);
+          return;
+        }
+        const ts = Math.floor(Date.now() / 1000);
+        const source = "revisor-os-build";
+        repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+        eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, ts });
+      },
+      warn: message => localPrLog.warn({}, message),
+    })
+    : null;
+  if (reviewBuilds) {
+    workflowBindings.register({ key: "review", name: "revisor-os-build", start: () => reviewBuilds.start() });
+  }
   const localPrDeps = {
     revisor: revisorLocalPrs,
+    onReviewSubmitted: reviewBuilds?.submitted,
     listBranchCommits,
     resolveSourceLinks: (sessionId: string) => resolveSessionSourceLinks({
       discordChannels,

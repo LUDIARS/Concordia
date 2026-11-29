@@ -166,6 +166,21 @@ describe("submitSessionLocalPr", () => {
     branch: "feat/thing",
   };
 
+  it("preserves Revisor's submission result when the OS build hook fails", async () => {
+    const onReviewSubmitted = vi.fn(async () => { throw new Error("build unavailable"); });
+    const warn = vi.fn();
+    const result = await submitSessionLocalPr({
+      revisor: gateway(),
+      listBranchCommits: async () => ["feat: 変更"],
+      onReviewSubmitted,
+      log: { ...log, warn },
+    }, request);
+
+    expect(result).toMatchObject({ submitted: true, pullRequest: { status: "open", checkStatus: "queued" } });
+    expect(onReviewSubmitted).toHaveBeenCalledWith(expect.objectContaining({ id: "pr-9" }), request.repoPath);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith({ local_pr_id: "pr-9" }, "OS build planning failed"));
+  });
+
   it("submits Japanese PR content built from the session task", async () => {
     let sent: { title: string; body: string } | null = null;
     const submitLocalPullRequest = vi.fn(async (input: { title: string; body: string }) => {

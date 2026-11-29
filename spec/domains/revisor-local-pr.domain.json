@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "(^|/)src/pr/(review-build-(policy|runtime|exchange|store|followup)|direct-submission)(\\.(test|contract))?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/pr/(build-platform-policy|dispatch-platform-build|excubitor-build-dispatch)(\\.test)?\\.ts$"
     },
     {
@@ -75,6 +78,7 @@
   "mechanics": [
     "local-pr-submission-plan",
     "build-platform-policy",
+    "review-build-dispatch-and-reconciliation",
     "excubitor-build-dispatch",
     "local-pr-identity-lookup",
     "local-pr-submit-client",

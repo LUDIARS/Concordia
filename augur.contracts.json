@@ -3,6 +3,8 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "review-build-C-611", "criterion": "C-611 selectReviewBuilds(repository, profiles, changedPaths): コアリポジトリの一致する変更で対象 OS ごとに一件だけ選ぶ", "symbol": "selectReviewBuilds", "file": "src/pr/review-build-policy.ts", "module": "src/pr/review-build-policy.contract.ts", "mode": "observe", "sample": 1 },
+    { "id": "review-build-C-612", "criterion": "C-612 reviewBuildFollowup(status): 受付済みと結果不明の依頼は照合にだけ進む", "symbol": "reviewBuildFollowup", "file": "src/pr/review-build-policy.ts", "module": "src/pr/review-build-followup.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "build-platform-C-601", "criterion": "C-601 planBuildPlatforms(repository, requiredOs): Windows を常に選び、コアリポジトリで指定された OS だけ追加依頼を組み立てる", "symbol": "planBuildPlatforms", "file": "src/pr/build-platform-policy.ts", "module": "src/pr/build-platform-policy.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-facilitator-C-201", "criterion": "C-201 discussionIsQuiet(lastPostAt, now): 最後の投稿から5分後に判定可能にする", "symbol": "discussionIsQuiet", "file": "src/team-discussion-conversation/policy.ts", "module": "src/team-discussion-conversation/quiet-period.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-facilitator-C-202", "criterion": "C-202 acceptsDiscussionPost(input): 所有する公開相談面に保存された人間の投稿だけを対象にする", "symbol": "acceptsDiscussionPost", "file": "src/team-discussion-conversation/policy.ts", "module": "src/team-discussion-conversation/scope.contract.ts", "mode": "observe", "sample": 1 },

@@ -39,6 +39,14 @@ describe("excubitorBuildDispatch", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it("reconciles using the reconcile route and never falls back to dispatch", async () => {
+    const fetcher = makeTransport().mockRejectedValueOnce(new Error("connection reset"));
+    expect((await excubitorBuildDispatch(env, fetcher, "reconcile")("build-1")).status).toBe("unknown");
+    expect(fetcher.mock.calls.slice(2).map(([url]) => String(url))).toEqual([
+      "http://127.0.0.1:17334/api/v1/revisor-builds/build-1/reconcile",
+    ]);
+  });
+
   it("makes no dispatch when the listener cannot be verified", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockImplementationOnce(async () => Response.json({ code: "excubitor", port: 17334 }))

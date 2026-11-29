@@ -96,6 +96,8 @@ function asLocalPr(value: unknown): RevisorLocalPrSummary | null {
     headRef: typeof row.headRef === "string" ? row.headRef : "",
     status: typeof row.status === "string" ? row.status : "",
     checkStatus: typeof row.checkStatus === "string" ? row.checkStatus : "",
+    ...(typeof row.headSha === "string" ? { headSha: row.headSha } : {}),
+    ...(typeof row.baseSha === "string" ? { baseSha: row.baseSha } : {}),
     sessionId: typeof row.sessionId === "string" ? row.sessionId : null,
     reviewLane: row.reviewLane === "fast" ? "fast" : "standard",
     // summary view には無い。 欠けていても一覧は成立するので任意扱いにする。

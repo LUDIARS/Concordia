@@ -22,6 +22,8 @@ const LOCAL_PR = {
   number: 8,
   repository: "LUDIARS/Concordia",
   headRef: "feat/thing",
+  headSha: "a".repeat(40),
+  baseSha: "b".repeat(40),
   status: "open",
   checkStatus: "queued",
   sessionId: null,

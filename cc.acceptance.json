@@ -6322,6 +6322,17 @@
     { "source": "src/delegation/coordination.ts", "tests": ["src/delegation/coordination.test.ts"], "contracts": [] },
     { "source": "src/team-channel-layout/extra-channel-names.ts", "tests": ["src/api/teams.test.ts", "src/discord/team-provision.test.ts"], "contracts": ["team-extra-channels-C-206"] },
     { "source": "src/discord/team-surface-names.ts", "tests": ["src/api/teams.test.ts", "src/discord/team-provision.test.ts"], "contracts": [] },
-    { "source": "src/team-channel-layout/ontime-runtime.ts", "tests": ["src/api/teams.test.ts"], "contracts": [] }
+    { "source": "src/team-channel-layout/ontime-runtime.ts", "tests": ["src/api/teams.test.ts"], "contracts": [] },
+    { "source": "src/pr/review-build-policy.ts", "tests": ["src/pr/review-build-runtime.test.ts"], "contracts": ["review-build-C-611", "review-build-C-612"] },
+    { "source": "src/pr/review-build-policy.contract.ts", "tests": ["src/pr/review-build-runtime.test.ts"], "contracts": ["review-build-C-611"] },
+    { "source": "src/pr/review-build-followup.contract.ts", "tests": ["src/pr/review-build-runtime.test.ts"], "contracts": ["review-build-C-612"] },
+    { "source": "src/pr/review-build-runtime.ts", "tests": ["src/pr/review-build-runtime.test.ts"], "contracts": [] },
+    { "source": "src/pr/review-build-exchange.ts", "tests": ["src/pr/review-build-exchange.test.ts"], "contracts": [] },
+    { "source": "src/pr/review-build-store.ts", "tests": ["src/pr/review-build-store.test.ts"], "contracts": [] },
+    { "source": "src/pr/local-pr-submission.ts", "tests": ["src/pr/local-pr-submission.test.ts"], "contracts": [] },
+    { "source": "src/pr/revisor-local-pr-client.ts", "tests": ["src/pr/revisor-local-pr-client.test.ts"], "contracts": [] },
+    { "source": "src/pr/revisor-local-pr-types.ts", "tests": ["src/pr/revisor-local-pr-client.test.ts"], "contracts": [] },
+    { "source": "src/bootstrap/core.ts", "tests": ["src/pr/local-pr-submission.test.ts", "src/pr/review-build-runtime.test.ts"], "contracts": [] },
+    { "source": "src/config/settings/definitions/platform.ts", "tests": ["src/config/settings/coverage.test.ts"], "contracts": [] }
   ]
 }

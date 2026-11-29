@@ -22,7 +22,7 @@ async function readJson(response: Response, limit: number): Promise<unknown> {
 }
 
 /** @implements CC-BUILD-PLATFORM-02. Excubitor owns delivery and reconciliation of a saved request ID. */
-export function excubitorBuildDispatch(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch):
+export function excubitorBuildDispatch(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch, action: "dispatch" | "reconcile" = "dispatch"):
   (requestId: string) => Promise<BuildDispatchResult> {
   return async (requestId: string): Promise<BuildDispatchResult> => {
     if (!RequestId.test(requestId)) throw new Error("invalid_build_request_id");
@@ -33,7 +33,7 @@ export function excubitorBuildDispatch(env: NodeJS.ProcessEnv, fetcher: typeof f
       return { status: "unavailable", reason: "excubitor_management_unavailable" };
     }
     try {
-      const response = await fetcher(new URL(`/api/v1/revisor-builds/${encodeURIComponent(requestId)}/dispatch`, endpoint), {
+      const response = await fetcher(new URL(`/api/v1/revisor-builds/${encodeURIComponent(requestId)}/${action}`, endpoint), {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(35_000),
       });
       const reply = BuildReply.parse(await readJson(response, 32_768));

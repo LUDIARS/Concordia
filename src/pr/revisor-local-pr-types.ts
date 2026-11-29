@@ -20,6 +20,8 @@ export interface RevisorLocalPrSummary {
   headRef: string;
   status: string;
   checkStatus: string;
+  headSha?: string;
+  baseSha?: string;
   sessionId?: string | null;
   reviewLane?: "standard" | "fast";
   /** 提出時の説明。 GitHub PR 本文へ「審査を通った説明」をそのまま載せるために使う。 */

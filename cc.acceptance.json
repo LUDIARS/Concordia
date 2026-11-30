@@ -6408,6 +6408,10 @@
     { "source": "src/metrics/stall-stack-watchdog.fixture.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
     { "source": "src/bootstrap/core.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
     { "source": "src/control/session-git-hook-test-environment.ts", "tests": ["src/control/session-git-hook-test-environment.test.ts"], "contracts": ["vitest-session-git-hooks-C-633"] },
-    { "source": "src/control/session-git-hook-test-environment.contract.ts", "tests": ["src/control/session-git-hook-test-environment.test.ts"], "contracts": ["vitest-session-git-hooks-C-633"] }
+    { "source": "src/control/session-git-hook-test-environment.contract.ts", "tests": ["src/control/session-git-hook-test-environment.test.ts"], "contracts": ["vitest-session-git-hooks-C-633"] },
+    { "source": "src/delegation/seed.ts", "tests": ["src/delegation/seed.test.ts", "src/control/major-inject-editor.test.ts"], "contracts": ["codex-scoped-tests-C-634", "codex-scoped-tests-C-635"] },
+    { "source": "src/delegation/seed-codex-test-policy.contract.ts", "tests": ["src/delegation/seed.test.ts"], "contracts": ["codex-scoped-tests-C-634"] },
+    { "source": "src/delegation/upgrade-codex-implementation-prompt.contract.ts", "tests": ["src/control/major-inject-editor.test.ts"], "contracts": ["codex-scoped-tests-C-635"] },
+    { "source": "src/control/major-inject-editor.ts", "tests": ["src/control/major-inject-editor.test.ts"], "contracts": ["codex-scoped-tests-C-635"] }
   ]
 }

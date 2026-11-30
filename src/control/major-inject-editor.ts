@@ -10,7 +10,7 @@ import type { MajorInjectRepo } from "../db/major-inject-repo.js";
 import type { InjectHistoryVersion } from "../db/major-inject-history-repo.js";
 import { DEFAULT_MANUALS } from "./inject-manual-seed.js";
 import { migrateKnownContextFragment } from "./inject-context-migration.js";
-import { LEGACY_ANATOMIA_SEED_CALL_NAMES, plannedSeedTemplates, stripKnownSeedAnatomiaBlock,
+import { LEGACY_ANATOMIA_SEED_CALL_NAMES, plannedSeedTemplates, stripKnownSeedAnatomiaBlock, upgradeCodexImplementationPrompt,
   type SeedIdentifiers } from "../delegation/seed.js";
 import {
   MAJOR_INJECT_DEFINITIONS, majorInjectDefinition, validateMajorInjectTemplate,
@@ -109,9 +109,12 @@ export class MajorInjectEditor {
         if (!row || this.templates.isTemplatePromptEdited(row.id)) return;
         const id = `delegation.template.${row.id}`;
         if (row.prompt_template === planned.prompt_template) return;
-        const after = LEGACY_ANATOMIA_SEED_CALL_NAMES.has(planned.call_name)
+        const withoutAnatomia = LEGACY_ANATOMIA_SEED_CALL_NAMES.has(planned.call_name)
           ? stripKnownSeedAnatomiaBlock(row.prompt_template) : null;
-        if (after !== planned.prompt_template) {
+        const candidate = withoutAnatomia ?? row.prompt_template;
+        const after = candidate === planned.prompt_template ? planned.prompt_template
+          : upgradeCodexImplementationPrompt(planned.call_name, candidate, planned.prompt_template);
+        if (after === null) {
           // An unrecognized body may be a manual edit made before edit markers existed.
           // Capture it before seed runs, then prevent seed from replacing it.
           this.captureCurrent(id, row.prompt_template);

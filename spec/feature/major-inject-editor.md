@@ -52,7 +52,7 @@ DDD 利用時の成果報告は実装が属した domain をコードブロッ�
 
 WebUI は対象を初めて開くとき、履歴 GET で baseline を作ってから本文 GET を行い、取得した版 ID を最初の保存から CAS 条件へ含める。通常の本文 GET 自体には副作用を増やさない。履歴初期化に失敗した対象は編集可能な本文として扱わない。
 
-起動時の delegation seed では、現在の planned 本文と一致する行はそのまま扱う。既知の旧定型 3 行 block を正確に 1 回だけ除去すると新 planned 本文に一致する行だけ、旧本文を baseline、新本文を `context_migration` として保存する。どちらにも一致しない未マーク行は人間編集の可能性があるため、現在値を baseline に取り込み seed 編集マークを付け、後続の upsert で本文を保持する。出自や旧編集時刻を推測しない。
+起動時の delegation seed では、編集マーク付きの行と現在の planned 本文に一致する行を保持する。未マーク行では、既知の旧定型 3 行 block の除去と [Codex 実装委託の旧テスト方針](delegation-profile-defaults.md) の置換を照合する。この照合で全文が planned 本文と一致した行は、旧本文を baseline、新本文を `context_migration` として保存する。照合できない未マーク行は人間編集の可能性があるため、現在値を baseline に取り込み seed 編集マークを付け、後続の upsert で本文を保持する。旧定型に戻す場合は保存済みの baseline を復元する。
 
 SQLite 本文の更新は baseline 記録・正本更新・新版本文の追記を同一 transaction に入れる。版履歴の行は追記専用とし、ファイル操作の途中状態は別の journal 表に置く。ファイルは既存 allowlist、リンク検査、lock、expected revision、atomic rename を維持するが、SQLite とファイルシステムを同時に原子化したとは扱わない。rename 前に操作 ID・親版・新旧 revision・新本文を `pending` journal として永続化し、rename 成功後に新版本文を追記して journal を `applied` にする。途中失敗・再起動後は現ファイルの内容と操作 metadata を照合し、成功と断定できない場合は `uncertain` と表示する。結果不明の操作を盲目的に再送せず、解決まで次の同対象更新を止める。管理者が現ファイル・操作 ID・revision・版を照合して明示採用した場合だけ、新しい `resolve_file_outcome` 版を追記し、旧操作を `resolved` と記録して再編集を開く。これは旧操作の成功を推定せず、ファイルを書き戻さない。生きた lock があれば採用を拒む。内容が現行版と同じ通常の PUT は新しい版を作らず、現在版を返す。既定復旧は同文面でも override を削除して既定追従へ戻し、過去版復元とともに新しい履歴版を追加する。
 

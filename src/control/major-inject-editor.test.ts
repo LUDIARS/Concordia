@@ -12,6 +12,13 @@ function fixture() {
   return new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationRepo(db));
 }
 
+const legacyCodexTestInstruction =
+  "- Add or update test coverage when the change needs it, but do not run tests unless the user explicitly requested them.";
+
+function legacyCodexPrompt(plannedPrompt: string): string {
+  return plannedPrompt.replace(/^.*Run the tests for the files you changed.*$/m, legacyCodexTestInstruction);
+}
+
 describe("major Inject editing", () => {
   it("exposes basic and additive extension metadata in both catalog and source detail", async () => {
     const editor = fixture();
@@ -176,5 +183,54 @@ describe("major Inject editing", () => {
     expect(baseline.change_kind).toBe("baseline");
     expect((await editor.historyVersion(`delegation.template.${row.id}`, baseline.version_id)).version.content)
       .toBe(content);
+  });
+
+  it.each([
+    ["sol", ""],
+    ["luna", ""],
+    ["luna-xhigh", LEGACY_ANATOMIA_SEED_BLOCK],
+  ])("updates the previous %s default once and records its baseline", async (callName, suffix) => {
+    const db = makeTestDb();
+    const templates = new DelegationRepo(db);
+    const planned = plannedSeedTemplates().find((item) => item.call_name === callName)!;
+    const previous = legacyCodexPrompt(planned.prompt_template) + suffix;
+    const saved = templates.createTemplate({ ...planned, prompt_template: previous });
+    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
+
+    for (let boot = 0; boot < 2; boot += 1) {
+      editor.migrateKnownSeedTemplates({});
+      seedDelegationTemplates(templates);
+    }
+
+    expect(templates.findTemplateByCallName(callName)).toMatchObject({
+      id: saved.id,
+      prompt_template: planned.prompt_template,
+    });
+    expect(templates.isTemplatePromptEdited(saved.id)).toBe(false);
+    const targetId = `delegation.template.${saved.id}`;
+    const versions = (await editor.history(targetId)).versions;
+    expect(versions.map((item) => item.change_kind)).toEqual(["context_migration", "baseline"]);
+    expect((await editor.historyVersion(targetId, versions[1]!.version_id)).version.content).toBe(previous);
+  });
+
+  it("keeps manually edited Codex prompts even if the old instruction is still present", () => {
+    const db = makeTestDb();
+    const templates = new DelegationRepo(db);
+    const planned = plannedSeedTemplates();
+    const luna = planned.find((item) => item.call_name === "luna")!;
+    const sol = planned.find((item) => item.call_name === "sol")!;
+    const customPrompt = `${legacyCodexPrompt(luna.prompt_template)}\nOperator note`;
+    const unmarked = templates.createTemplate({ ...luna, prompt_template: customPrompt });
+    const marked = templates.createTemplate(sol);
+    const intentionallyRestored = legacyCodexPrompt(sol.prompt_template);
+    templates.updateTemplate(marked.id, { prompt_template: intentionallyRestored });
+    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
+
+    editor.migrateKnownSeedTemplates({});
+    seedDelegationTemplates(templates);
+
+    expect(templates.findTemplate(unmarked.id)?.prompt_template).toBe(customPrompt);
+    expect(templates.isTemplatePromptEdited(unmarked.id)).toBe(true);
+    expect(templates.findTemplate(marked.id)?.prompt_template).toBe(intentionallyRestored);
   });
 });

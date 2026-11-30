@@ -45,6 +45,8 @@ import {
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:8a8ffb54 */
 import augurContract_c16c2f12 from './seed-triage-model.contract.js'; /* augur-inject:contract-predicate:f66b2114 */
 import augurContract_a7dc864e from './seed-review-model.contract.js'; /* augur-inject:contract-predicate:937c5690 */
+import augurContract_9c955de9 from './upgrade-codex-implementation-prompt.contract.js'; /* augur-inject:contract-predicate:8ba1cf1b */
+import augurContract_2f288c06 from './seed-codex-test-policy.contract.js'; /* augur-inject:contract-predicate:7084d913 */
 
 /**
  * 委託テンプレートの Sol。 テンプレートは役割名だけを持ち、 spawn 直前に role map でモデル ID へ
@@ -119,6 +121,12 @@ const CROSS_REPO_DOC_NOTE =
   "別リポの設計書はパスを書いただけでは読めない。 登録済み repo の文書を memory_links / " +
   "design_path などのファイル参照 input で明示して本文を同梱するか、 cwd 内へコピーしておくこと。";
 
+const CODEX_SCOPED_TEST_INSTRUCTION =
+  "- Add or update test coverage when the change needs it. Run the tests for the files you changed and the tests directly affected by them locally before submitting. Do not run the full suite, start or restart services, or touch live configuration unless the user explicitly requested it.";
+
+const LEGACY_CODEX_TEST_INSTRUCTION =
+  "- Add or update test coverage when the change needs it, but do not run tests unless the user explicitly requested them.";
+
 function codexTemplate(opts: {
   /** 世代更新でも保持する呼び出し契約。 */
   callName: string;
@@ -155,7 +163,7 @@ function codexTemplate(opts: {
       "Requirements:",
       "- Create a feature branch (feat/<short-slug>) off origin/main.",
       "- Implement as specified; don't add scope.",
-      "- Add or update test coverage when the change needs it, but do not run tests unless the user explicitly requested them.",
+      CODEX_SCOPED_TEST_INSTRUCTION,
       "- Make 1 PR (squash mergeable). Follow CLAUDE.md / dev-process.md.",
       IMPLEMENTATION_COMPLETION_INSTRUCTION,
       "- Stop after the PR is created. Do not merge or enable auto-merge unless the user explicitly requested it.",
@@ -179,6 +187,19 @@ const CODEX_TEMPLATES: CreateTemplateInput[] = [
   codexTemplate({ callName: "luna-xhigh", modelName: "luna", label: "Luna / xhigh", emoji: "🌏", sort_order: 60, reasoning: "xhigh" }),
   codexTemplate({ callName: "luna", modelName: "luna", label: "Luna", emoji: "🌙", sort_order: 75, reasoning: "xhigh" }),
 ];
+
+/** Recognize the previous default by its entire body, including every line outside the test policy. */
+export function upgradeCodexImplementationPrompt(
+  callName: string,
+  currentPrompt: string,
+  plannedPrompt: string,
+): string | null {
+  if (!CODEX_TEMPLATES.some((template) => template.call_name === callName)) return null;
+  const legacyPrompt = plannedPrompt.replace(CODEX_SCOPED_TEST_INSTRUCTION, LEGACY_CODEX_TEST_INSTRUCTION);
+  return legacyPrompt !== plannedPrompt && currentPrompt === legacyPrompt ? plannedPrompt : null;
+}
+// @ts-expect-error augur-inject
+upgradeCodexImplementationPrompt = contract(upgradeCodexImplementationPrompt, { ...augurContract_9c955de9, contractId: 'codex-scoped-tests-C-635', mode: 'observe', sample: 1, where: 'src/delegation/seed.ts:190', rule: 'contract-wrap', id: '9c955de9' }); /* augur-inject:contract-wrap:9c955de9 */
 
 /**
  * Human-facing implementation profiles use concise call names.  The profile name
@@ -1336,6 +1357,8 @@ seedDelegationTemplates = contract(seedDelegationTemplates, { ...augurContract_c
 export function plannedSeedTemplates(identifiers: SeedIdentifiers = {}): CreateTemplateInput[] {
   return withParttimerCallOnly(seedTemplates(identifiers));
 }
+// @ts-expect-error augur-inject
+plannedSeedTemplates = contract(plannedSeedTemplates, { ...augurContract_2f288c06, contractId: 'codex-scoped-tests-C-634', mode: 'observe', sample: 1, where: 'src/delegation/seed.ts:1356', rule: 'contract-wrap', id: '2f288c06' }); /* augur-inject:contract-wrap:2f288c06 */
 // @ts-expect-error augur-inject
 plannedSeedTemplates = contract(plannedSeedTemplates, { ...augurContract_a7dc864e, contractId: 'seed-model-roles-C-2', mode: 'observe', sample: 1, where: 'src/delegation/seed.ts:1281', rule: 'contract-wrap', id: 'a7dc864e' }); /* augur-inject:contract-wrap:a7dc864e */
 

@@ -4,6 +4,21 @@ import { DelegationRepo } from "../db/delegation-repo.js";
 import { plannedSeedTemplates, seedDelegationTemplates } from "./seed.js";
 
 describe("seedDelegationTemplates", () => {
+  it("authorizes targeted local tests only in the Codex implementation defaults", () => {
+    const repo = new DelegationRepo(makeTestDb());
+    seedDelegationTemplates(repo);
+    const expected =
+      "- Add or update test coverage when the change needs it. Run the tests for the files you changed and the tests directly affected by them locally before submitting. Do not run the full suite, start or restart services, or touch live configuration unless the user explicitly requested it.";
+    for (const callName of ["sol", "luna", "luna-xhigh"]) {
+      const lines = repo.findTemplateByCallName(callName)?.prompt_template.split("\n");
+      expect(lines).toContain(expected);
+      expect(lines?.join("\n")).not.toContain("but do not run tests unless");
+    }
+    for (const callName of ["sonnet", "impl-from-design", "fix-bug", "refactor", "gemma4-12-impl"]) {
+      expect(repo.findTemplateByCallName(callName)?.prompt_template).toMatch(/do not run (?:tests|them) unless/);
+    }
+  });
+
   it("follows a declared default and retains a manual same-ID pin", () => {
     const repo = new DelegationRepo(makeTestDb());
     const old = repo.createTemplate({call_name:"sol-mid",title:"Sol",target_provider:"codex",model:"gpt-6-sol",prompt_template:"custom"});

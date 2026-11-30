@@ -19,6 +19,13 @@ DP-01: 名前を更新しても既存 ID、編集済み prompt、モデル pin �
 DP-02: 旧呼び出し名は標準名へ解決し、sol-xhigh を互換名として復活させない。
 DP-03: 再seedは冪等。名前が衝突したときは既存行を上書きせず、改名しない (旧名の行を残す)。
 DP-04: Sidecar は旧 sol-mid の依頼も新標準へ解決し、起動時 medium と既存所有権境界を維持する。
+DP-05: Codex 実装委託の既定文は、変更したファイルと直接影響する範囲のローカルテストを提出前に実行するよう案内する。全件テスト、サービスの起動・再起動、稼働設定の変更には個別の明示依頼が必要。
+
+DP-05 は UX-CC-AD-W1 / AD-S1 と CC-INV-02 に対応する。対象は `codexTemplate` が生成する Sol、Luna、Luna / xhigh。保存済み本文は起動時の既知テンプレート移行で、旧定型と全文が一致する場合に更新する。運用者が編集済みの本文は保持する。2026-11-13〜11-26 に、従来の案内を根拠に委託先がテスト実行を見送った事例が 5 件報告された。作業参照は `actio:657e4ee2-35ac-471d-8295-69662593a33e`。
+
+C-634 plannedSeedTemplates(identifiers): Codex 実装委託の既定文に変更範囲のローカルテストと実行範囲の制約を明記する
+
+C-635 upgradeCodexImplementationPrompt(callName, currentPrompt, plannedPrompt): Codex 実装委託の既知の旧定型本文に限り新しいテスト方針へ置き換える
 
 状態所有者は DelegationRepo。呼び出し名ポリシーは純関数、seed は更新ユースケース。
 モデルカタログは既存 owner の seed 経路で Sonnet5.5 を追加する。

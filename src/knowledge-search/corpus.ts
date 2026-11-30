@@ -23,6 +23,11 @@ export interface CorpusDoc extends SearchDoc {
   intrinsicOkf: OkfTags | null;
 }
 
+export interface CachedCorpusScope {
+  localNotionRootPageIds: readonly string[];
+  includeKnowledgeFlow: boolean;
+}
+
 export function bodyHash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 32);
 }
@@ -70,15 +75,31 @@ function flowDocs(db: Database): CorpusDoc[] {
   });
 }
 
-function notionDocs(db: Database): CorpusDoc[] {
-  if (!hasTable(db, "notion_map_pages")) return [];
-  const rows = db.prepare("SELECT page_id, title, url, path, summary, keywords FROM notion_map_pages ORDER BY page_id")
-    .all() as Array<{ page_id: string; title: string; url: string | null; path: string | null; summary: string | null; keywords: string | null }>;
+function notionDocs(db: Database, rootIds?: readonly string[]): CorpusDoc[] {
+  if (rootIds?.length === 0 || !hasTable(db, "notion_map_pages")) return [];
+  const rows = db.prepare(`SELECT page_id, title, url, path, summary, keywords FROM notion_map_pages
+    ${rootIds ? "WHERE root_id IN (SELECT value FROM json_each(?))" : ""} ORDER BY page_id`)
+    .all(...(rootIds ? [JSON.stringify(rootIds)] : [])) as Array<{
+      page_id: string; title: string; url: string | null; path: string | null; summary: string | null; keywords: string | null;
+    }>;
+  const cachedChunks = rootIds && hasTable(db, "chat_knowledge_chunks")
+    ? db.prepare("SELECT body FROM chat_knowledge_chunks WHERE source_kind = 'notion' AND doc_key = ? ORDER BY seq")
+    : null;
   return rows.map((row) => {
+    const docKey = `notion:${row.page_id}`;
     const keywords = parseList(row.keywords);
-    const body = [row.path ?? "", row.summary ?? "", keywords.join(" ")].filter(Boolean).join("\n").slice(0, DOC_BODY_MAX);
+    let cachedBody = "";
+    if (cachedChunks) {
+      for (const chunk of cachedChunks.iterate(docKey) as Iterable<{ body: string }>) {
+        cachedBody += (cachedBody ? "\n" : "") + chunk.body;
+        if (cachedBody.length >= DOC_BODY_MAX) break;
+      }
+    }
+    const body = (rootIds
+      ? cachedBody.trim() || row.summary || ""
+      : [row.path ?? "", row.summary ?? "", keywords.join(" ")].filter(Boolean).join("\n")).slice(0, DOC_BODY_MAX);
     return {
-      docKey: `notion:${row.page_id}`,
+      docKey,
       source: "notion" as const,
       title: row.title,
       url: row.url,
@@ -107,6 +128,10 @@ function chunkDocs(db: Database): CorpusDoc[] {
 }
 
 /** 検索対象の全文書 (タグは未結合。 tagger / use case が tag-store と結ぶ)。 */
-export function loadCorpus(db: Database): CorpusDoc[] {
+export function loadCorpus(db: Database, scope?: CachedCorpusScope): CorpusDoc[] {
+  if (scope) return [
+    ...(scope.includeKnowledgeFlow ? flowDocs(db) : []),
+    ...notionDocs(db, scope.localNotionRootPageIds),
+  ];
   return [...flowDocs(db), ...notionDocs(db), ...chunkDocs(db)];
 }

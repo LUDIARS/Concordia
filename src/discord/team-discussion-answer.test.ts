@@ -104,7 +104,7 @@ it("reads the named child and omits the unsupported part of a mixed question", a
   await worker.receive(source.message);
   expect(run.mock.calls[2]?.[0]).toContain(childId);
   expect(source.reply.mock.calls[0]?.[0].content)
-    .toBe(`クリックでコインが増えます。\n\nNotion の該当箇所\n${summaryTitle}\n${excerpt}`);
+    .toBe(`クリックでコインが増えます。\n\nNotion の該当箇所\n${summaryTitle}\n${excerpt}\n<https://www.notion.so/${childId}>`);
   expect(run.mock.calls[3]?.[0]).not.toContain("followUp");
 });
 
@@ -139,7 +139,70 @@ it("searches the configured roots and cites a course article by title", async ()
   expect(run.mock.calls[3]?.[0]).toContain(excerpt);
   expect(run.mock.calls[3]?.[0]).toContain(quote);
   expect(run.mock.calls[3]?.[0]).not.toContain("範囲外の本文");
-  expect(source.reply.mock.calls[0]?.[0].content).toContain(`メカニクスのはなし\n${quote}\n\nAI の意見`);
+  expect(source.reply.mock.calls[0]?.[0].content).toContain(`メカニクスのはなし\n${quote}\n<https://www.notion.so/${article}>\n\nAI の意見`);
+});
+
+it("cites scoped cached wiki text alongside the summary and appends at most three references", async () => {
+  const wikiRoot = "37ee328c2b5b4a488bbb35f02f34f2ca";
+  const outside = "32539cbfbab982558c8d8123b6eaa078";
+  const page = "32539cbfbab982558c8d8123b6eaa077";
+  const cachedPage = `cache:notion:${page}`;
+  const quote = "経済設計では再投資の効果と待ち時間を比較する。";
+  const book = "Rules of Play";
+  db.exec(`CREATE TABLE notion_map_pages (page_id TEXT, root_id TEXT, title TEXT, url TEXT, path TEXT, summary TEXT, keywords TEXT);
+    CREATE TABLE chat_knowledge_chunks (source_kind TEXT, doc_key TEXT, seq INTEGER, body TEXT);`);
+  const addPage = db.prepare("INSERT INTO notion_map_pages VALUES (?, ?, ?, ?, ?, ?, ?)");
+  const url = `https://wiki.example/${page}`;
+  const cachedTitle = "経済設計の Wiki";
+  addPage.run(page, wikiRoot, cachedTitle, url, "📓 ゲーム開発攻略ページ > 経済設計", "地図要約", '["再投資"]');
+  addPage.run(outside, childId, "対象外のゲーム開発攻略ページ", null, "📓 ゲーム開発攻略ページ > 経済設計", "範囲外の要約", '["再投資"]');
+  const addChunk = db.prepare("INSERT INTO chat_knowledge_chunks VALUES ('notion', ?, ?, ?)");
+  addChunk.run(`notion:${page}`, 1, `参考書は『${book}』。`);
+  addChunk.run(`notion:${page}`, 0, quote);
+  addChunk.run(`notion:${outside}`, 0, "再投資の範囲外キャッシュ");
+  const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
+    .mockResolvedValueOnce(successful("human")).mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: "再投資の効果と待ち時間を比較できます。", excerpts: [cite(cachedPage, quote), cite()], references: [
+        { title: book, relevance: "重複する一般提案", sourcePageId: null },
+        { title: "The Art of Game Design", relevance: "設計の観点を整理する", sourcePageId: null },
+        { title: "架空の資料", relevance: "本文で確認できない", sourcePageId: cachedPage },
+        { title: book, relevance: "ゲームの仕組みを整理する", sourcePageId: cachedPage },
+        { title: "Game Design Workshop", relevance: "試作の手順を確認する", sourcePageId: null },
+        { title: "A Theory of Fun for Game Design", relevance: "学習の設計を見る", sourcePageId: null },
+      ],
+    })));
+  const worker = fixture({ run, getConfig: () => JSON.stringify({ team: { summaryPageId: rootId, localNotionRootPageIds: [wikiRoot] } }) });
+  const source = post("40", { content: "経済設計で再投資をどう考えますか？" });
+  await worker.receive(source.message);
+  expect(run).toHaveBeenCalledTimes(3);
+  const [prompt, options] = run.mock.calls[2]!;
+  expect(options).toMatchObject({ conversationOnly: true, recordPrompt: false });
+  expect(prompt).toContain(JSON.stringify(`${quote}\n参考書は『${book}』。`));
+  expect(prompt).toContain(excerpt);
+  expect(prompt).not.toContain("範囲外キャッシュ");
+  expect(source.reply.mock.calls[0]?.[0].content).toContain(`資料の該当箇所\n${cachedTitle}\n${quote}\n<${url}>`);
+  expect(source.reply.mock.calls[0]?.[0].content.split("\n\n").at(-1)).toBe([
+    "参考になりそうな資料",
+    `- ${book}（資料: ${cachedTitle}） — ゲームの仕組みを整理する`,
+    "- The Art of Game Design（一般の提案） — 設計の観点を整理する",
+    "- Game Design Workshop（一般の提案） — 試作の手順を確認する",
+  ].join("\n"));
+  expect(db.prepare("SELECT count(*) FROM chat_knowledge_chunks").pluck().get()).toBe(3);
+});
+
+it.each(["human", "ai"])("never sends a references-only reply to a %s question", async audience => {
+  const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
+    .mockResolvedValueOnce(successful(audience)).mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: null, excerpts: [], opinion: null,
+      references: [{ title: "Rules of Play", relevance: "ルール設計を確認する", sourcePageId: null }],
+    })));
+  const worker = fixture({ run });
+  const source = post("41");
+  await worker.receive(source.message);
+  expect(source.react).not.toHaveBeenCalled();
+  expect(source.reply).not.toHaveBeenCalled();
 });
 
 it("does not start article search when configured roots change during the summary read", async () => {
@@ -168,14 +231,20 @@ it("skips unmapped teams, private threads, other guilds and nonhuman or edited p
   const unmapped = fixture({ getConfig: () => "{}" });
   await unmapped.receive(post("10").message);
   expect(unmapped.run).not.toHaveBeenCalled();
-  expect(discussionNotionSources(null, "team_63cc334401314b27bc28d48a4697b2c3")).toEqual({ summaryPageId: rootId, rootPageIds: [] });
+  expect(discussionNotionSources(null, "team_63cc334401314b27bc28d48a4697b2c3")).toEqual({
+    summaryPageId: rootId, rootPageIds: [], localNotionRootPageIds: [], includeKnowledgeFlow: false,
+  });
   expect(discussionNotionSources(null, "team_8d0db01580324225a753b541b6c7542e")?.summaryPageId).toBe(childId);
   expect(discussionNotionSources(null, clickerTestTeam)?.summaryPageId).toBe(clickerTestPage);
   expect(discussionNotionSources("{}", clickerTestTeam)).toBeNull();
   expect(discussionNotionSources(null, "team")).toBeNull();
   expect(discussionNotionSources(JSON.stringify({ team: {
     summaryPageId: rootId, rootPageIds: ["32539CBF-BAB9-8255-8C8D-8123B6EAA077", "32539cbfbab982558c8d8123b6eaa077"],
-  } }), "team")).toEqual({ summaryPageId: rootId, rootPageIds: ["32539cbfbab982558c8d8123b6eaa077"] });
+    localNotionRootPageIds: ["37EE328C-2B5B-4A48-8BBB-35F02F34F2CA", "37ee328c2b5b4a488bbb35f02f34f2ca"], includeKnowledgeFlow: true,
+  } }), "team")).toEqual({
+    summaryPageId: rootId, rootPageIds: ["32539cbfbab982558c8d8123b6eaa077"],
+    localNotionRootPageIds: ["37ee328c2b5b4a488bbb35f02f34f2ca"], includeKnowledgeFlow: true,
+  });
 });
 
 it("answers recent unreserved Clicker-Test posts after history, once across a restart", async () => {

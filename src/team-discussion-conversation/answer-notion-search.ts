@@ -23,7 +23,10 @@ export function parseDiscussionNotionSearch(output: string, rootPageIds: readonl
       const ancestorId = parseDiscussionNotionPageId(ancestor);
       return ancestorId !== null && roots.has(ancestorId);
     })) continue;
-    articles.set(pageId, { pageId, title: title.trim().slice(0, 100), text: text.trim().slice(0, ARTICLE_TEXT_LIMIT) });
+    articles.set(pageId, {
+      pageId, title: title.trim().slice(0, 100), text: text.trim().slice(0, ARTICLE_TEXT_LIMIT),
+      url: `https://www.notion.so/${pageId}`,
+    });
     if (articles.size === MAX_ARTICLES) break;
   }
   return [...articles.values()];

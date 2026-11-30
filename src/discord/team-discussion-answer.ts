@@ -1,5 +1,6 @@
 import type { Database } from "better-sqlite3";
 import type { Message } from "discord.js";
+import { readDiscussionLocalMaterial } from "../team-discussion-conversation/answer-local.js";
 import { answerDiscussionQuestions } from "../team-discussion-conversation/answer-question.js";
 import { readDiscussionNotionMaterial } from "../team-discussion-conversation/answer-notion.js";
 import { isRecentDiscussionPost } from "../team-discussion-conversation/answer-recovery-policy.js";
@@ -23,6 +24,7 @@ export function discordDiscussionAnswers(input: {
   const worker = answerDiscussionQuestions({
     repo: discussionAnswerRepository(input.db),
     sourcesForTeam,
+    readLocal: (sources, question) => readDiscussionLocalMaterial(input.db, question, sources),
     readNotion: (sources, question, signal, stillEligible) => readDiscussionNotionMaterial(sources, question,
       async (prompt, options) => {
         if (!stillEligible()) throw new Error("Discussion Notion sources changed");

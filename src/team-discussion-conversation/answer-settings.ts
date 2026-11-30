@@ -1,3 +1,4 @@
+import type { CachedCorpusScope } from "../knowledge-search/corpus.js";
 import { normalizeNotionId } from "../rules/notion-map-rules.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:b24aba5b */
 import augurContract_fc289e1e from './answer-settings.contract.js'; /* augur-inject:contract-predicate:5d42fb72 */
@@ -10,7 +11,7 @@ const initialPages: Readonly<Record<string, string>> = {
   team_7af03a43ec0a4de9a3e4196bfdb104bf: "42839cbfbab981b88b7ef654ff7b18a0",
 };
 
-export interface DiscussionNotionSources {
+export interface DiscussionNotionSources extends CachedCorpusScope {
   summaryPageId: string;
   rootPageIds: readonly string[];
 }
@@ -31,11 +32,20 @@ export function discussionNotionSources(setting: string | null, teamId: string):
   if (!pages || typeof pages !== "object" || Array.isArray(pages)) throw new Error("Invalid discussion Notion pages setting");
   if (!Object.hasOwn(pages, teamId)) return null;
   const value = (pages as Record<string, unknown>)[teamId];
-  if (typeof value === "string") return { summaryPageId: readPageId(value), rootPageIds: [] };
+  if (typeof value === "string") return {
+    summaryPageId: readPageId(value), rootPageIds: [], localNotionRootPageIds: [], includeKnowledgeFlow: false,
+  };
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid discussion Notion sources");
-  const { summaryPageId, rootPageIds = [] } = value as Record<string, unknown>;
+  const { summaryPageId, rootPageIds = [], localNotionRootPageIds = [], includeKnowledgeFlow = false } = value as Record<string, unknown>;
   if (!Array.isArray(rootPageIds)) throw new Error("Invalid discussion Notion root page IDs");
-  return { summaryPageId: readPageId(summaryPageId), rootPageIds: [...new Set(rootPageIds.map(readPageId))] };
+  if (!Array.isArray(localNotionRootPageIds)) throw new Error("Invalid discussion local Notion root page IDs");
+  if (typeof includeKnowledgeFlow !== "boolean") throw new Error("Invalid discussion knowledge-flow setting");
+  return {
+    summaryPageId: readPageId(summaryPageId),
+    rootPageIds: [...new Set(rootPageIds.map(readPageId))],
+    localNotionRootPageIds: [...new Set(localNotionRootPageIds.map(readPageId))],
+    includeKnowledgeFlow,
+  };
 }
 // @ts-expect-error augur-inject
 discussionNotionSources = contract(discussionNotionSources, { ...augurContract_fc289e1e, contractId: 'team-discussion-answer-C-637', mode: 'observe', sample: 1, where: 'src/team-discussion-conversation/answer-settings.ts:23', rule: 'contract-wrap', id: 'fc289e1e' }); /* augur-inject:contract-wrap:fc289e1e */

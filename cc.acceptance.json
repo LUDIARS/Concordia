@@ -6424,6 +6424,18 @@
     { "source": "src/team-discussion-conversation/answer-notion-search.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-638"] },
     { "source": "src/team-discussion-conversation/answer-notion-search.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-638"] },
     { "source": "src/team-discussion-conversation/answer-settings.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-637"] },
-    { "source": "src/team-discussion-conversation/answer-settings.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-637"] }
+    { "source": "src/team-discussion-conversation/answer-settings.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-637"] },
+    { "source": "src/discord/team-discussion-answer.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "CC-TEAM-DISCUSSION-13"] },
+    { "source": "src/team-discussion-conversation/answer-question.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12"] },
+    { "source": "src/team-discussion-conversation/answer-settings.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "team-discussion-answer-C-637"] },
+    { "source": "src/team-discussion-conversation/answer-local.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "team-discussion-answer-C-650"] },
+    { "source": "src/team-discussion-conversation/answer-local.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-650"] },
+    { "source": "src/knowledge-search/corpus.ts", "tests": ["src/knowledge-search/corpus-tagger.test.ts", "src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12"] },
+    { "source": "src/team-discussion-conversation/answer-notion.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12"] },
+    { "source": "src/team-discussion-conversation/answer-notion-search.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12"] },
+    { "source": "src/team-discussion-conversation/answer-policy.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "CC-TEAM-DISCUSSION-13"] },
+    { "source": "src/team-discussion-conversation/answer-prompts.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "CC-TEAM-DISCUSSION-13"] },
+    { "source": "src/team-discussion-conversation/answer-references.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-13", "team-discussion-answer-C-651"] },
+    { "source": "src/team-discussion-conversation/answer-references.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-651"] }
   ]
 }

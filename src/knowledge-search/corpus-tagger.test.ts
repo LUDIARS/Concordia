@@ -10,13 +10,13 @@ beforeEach(() => {
   db.exec(`CREATE TABLE knowledge_flow_articles (id INTEGER PRIMARY KEY, url TEXT, state TEXT, received_at TEXT);
     CREATE TABLE knowledge_flow_jobs (article_id INTEGER PRIMARY KEY, report TEXT);
     CREATE TABLE knowledge_flow_documents (article_id INTEGER, kind TEXT, markdown TEXT, PRIMARY KEY(article_id, kind));
-    CREATE TABLE notion_map_pages (page_id TEXT, title TEXT, url TEXT, path TEXT, summary TEXT, keywords TEXT);
+    CREATE TABLE notion_map_pages (page_id TEXT, title TEXT, url TEXT, path TEXT, summary TEXT, keywords TEXT, root_id TEXT);
     CREATE TABLE chat_knowledge_chunks (id INTEGER PRIMARY KEY, source_kind TEXT, doc_key TEXT, seq INTEGER, title TEXT, url TEXT, body TEXT);`);
   db.prepare("INSERT INTO knowledge_flow_articles VALUES (1, 'https://example.org/a', 'adopted', '')").run();
   db.prepare("INSERT INTO knowledge_flow_jobs VALUES (1, ?)").run(JSON.stringify({ evaluation: { category: "開発", tags: ["Unity", "ECS"] } }));
   db.prepare("INSERT INTO knowledge_flow_documents VALUES (1, 'adopt', '# ECS 入門\n本文')").run();
-  db.prepare("INSERT INTO notion_map_pages VALUES ('p1', 'ナレッジ', 'https://notion.so/p1', 'KB / ナレッジ', '要約', '[\"shader\"]')").run();
-  db.prepare("INSERT INTO notion_map_pages VALUES ('p2', '未解析', null, null, null, '[]')").run();
+  db.prepare("INSERT INTO notion_map_pages VALUES ('p1', 'ナレッジ', 'https://notion.so/p1', 'KB / ナレッジ', '要約', '[\"shader\"]', 'r1')").run();
+  db.prepare("INSERT INTO notion_map_pages VALUES ('p2', '未解析', null, null, null, '[]', 'r2')").run();
   const chunk = db.prepare("INSERT INTO chat_knowledge_chunks (source_kind, doc_key, seq, title, url, body) VALUES (?, ?, ?, ?, ?, ?)");
   chunk.run("ludiars", "repo:Cc:README.md", 0, "Cc README", null, "前半");
   chunk.run("ludiars", "repo:Cc:README.md", 1, "Cc README", null, "後半");
@@ -36,12 +36,21 @@ describe("loadCorpus", () => {
   it("表が無ければ空", () => {
     expect(loadCorpus(new Database(":memory:"))).toEqual([]);
   });
+  it("uses only the explicitly configured roots and adopted documents in scoped mode", () => {
+    const scope = { localNotionRootPageIds: ["r1"], includeKnowledgeFlow: false };
+    expect(loadCorpus(db, scope)).toMatchObject([{ docKey: "notion:p1", body: "要約" }]);
+    expect(loadCorpus(db, { ...scope, includeKnowledgeFlow: true }).map(doc => doc.docKey))
+      .toEqual(["knowledge-flow:1:adopt", "notion:p1"]);
+    expect(loadCorpus(db, { ...scope, localNotionRootPageIds: [] })).toEqual([]);
+  });
 });
 
 describe("tagger", () => {
   it("出典のタグが無い文書だけを LLM で付け、本文が同じなら付け直さない", async () => {
     const store = knowledgeSearchTagStore(db);
-    const runner = vi.fn(async () => ({ ok: true, stdout: '{"type":"feature","tags":["Hono"],"roles":["プログラマ"]}', stderr: "" }));
+    const runner = vi.fn<Parameters<typeof tagNextDocuments>[0]["runner"]>(async () => ({
+      ok: true, stdout: '{"type":"feature","tags":["Hono"],"roles":["プログラマ"]}', stderr: "",
+    }));
     const deps = { loadDocs: () => loadCorpus(db), store, runner, nowSec: () => 1 };
     expect(await tagNextDocuments(deps)).toBe(2);
     expect(runner).toHaveBeenCalledTimes(2);

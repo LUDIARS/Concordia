@@ -9,7 +9,9 @@ export default {
     const opinion = typeof raw.opinion === "string" ? raw.opinion.trim() : "";
     const canUseOpinion = audience === "ai" && opinion.length > 0 && opinion.length <= 240;
     if (raw.answer === null) {
-      return canUseOpinion ? result.kind === "reply" && result.content === `AI の意見\n${opinion}` : result.kind === "none";
+      const core = `AI の意見\n${opinion}`;
+      return canUseOpinion ? result.kind === "reply" && (result.content === core
+        || result.content.startsWith(`${core}\n\n参考になりそうな資料\n`)) : result.kind === "none";
     }
     const matches = raw.excerpts.map(excerpt => {
       const text = typeof excerpt?.text === "string" ? excerpt.text.trim() : "";

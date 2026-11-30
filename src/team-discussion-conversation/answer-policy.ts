@@ -1,4 +1,5 @@
 import type { DiscussionAudience } from "./question-policy.js";
+import { appendDiscussionReferences } from "./answer-references.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:cbca5ab5 */
 import augurContract_4a08d164 from './answer-policy.contract.js';
 import augurContract_a4d832c6 from './answer-opinion.contract.js'; /* augur-inject:contract-predicate:2c39eba7 */ /* augur-inject:contract-predicate:bab63723 */
@@ -10,6 +11,14 @@ export interface DiscussionMaterial {
   pageId: string;
   title: string;
   text: string;
+  url?: string | null;
+}
+
+function citationUrl(value: string | null | undefined): string | null {
+  if (!value || /[<>\s]/u.test(value)) return null;
+  const url = URL.parse(value);
+  return url && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password
+    ? url.href : null;
 }
 
 export type DiscussionAnswer =
@@ -28,13 +37,16 @@ export function composeDiscussionAnswer(
   let raw: unknown;
   try { raw = JSON.parse(output); } catch { return { kind: "invalid" }; }
   if (!raw || typeof raw !== "object") return { kind: "invalid" };
-  const { answer, excerpts, opinion } = raw as Record<string, unknown>;
+  const { answer, excerpts, opinion, references } = raw as Record<string, unknown>;
   if (!Array.isArray(excerpts) || excerpts.length > 3) return { kind: "invalid" };
   const formattedOpinion = discussionOpinion(opinion, audience);
-  if (answer === null) return formattedOpinion ? { kind: "reply", content: formattedOpinion } : { kind: "none" };
+  if (answer === null) return formattedOpinion
+    ? { kind: "reply", content: appendDiscussionReferences(formattedOpinion, references, material) }
+    : { kind: "none" };
   if (!isShortText(answer, 650) || !excerpts.length) return { kind: "invalid" };
 
-  const citations = new Set<string>();
+  const citations = new Map<string, string | null>();
+  let citesCache = false;
   for (const excerpt of excerpts) {
     if (!excerpt || typeof excerpt !== "object") return { kind: "invalid" };
     const { pageId, text } = excerpt as Record<string, unknown>;
@@ -42,12 +54,21 @@ export function composeDiscussionAnswer(
     const quote = text.trim();
     const page = material.find(source => source.pageId === pageId && source.text.includes(quote));
     if (!page) return { kind: "invalid" };
-    citations.add(`${page.title}\n${quote}`);
+    citesCache ||= page.pageId.startsWith("cache:");
+    citations.set(`${page.title}\n${quote}`, citationUrl(page.url));
   }
-  const sections = [answer.trim(), "Notion の該当箇所\n" + [...citations].join("\n\n")];
-  if (formattedOpinion) sections.push(formattedOpinion);
-  const content = sections.join("\n\n");
-  return content.length <= 2000 ? { kind: "reply", content } : { kind: "invalid" };
+  const heading = citesCache ? "資料の該当箇所" : "Notion の該当箇所";
+  const format = (sources: readonly string[]) => [answer.trim(), `${heading}\n${sources.join("\n\n")}`, formattedOpinion]
+    .filter(Boolean).join("\n\n");
+  const plain = format([...citations.keys()]);
+  if (plain.length > 2000) return { kind: "invalid" };
+  let available = 2000 - plain.length;
+  const content = format([...citations].map(([quote, url]) => {
+    if (!url || url.length + 3 > available) return quote;
+    available -= url.length + 3;
+    return `${quote}\n<${url}>`;
+  }));
+  return { kind: "reply", content: appendDiscussionReferences(content, references, material) };
 }
 // @ts-expect-error augur-inject
 composeDiscussionAnswer = contract(composeDiscussionAnswer, { ...augurContract_4a08d164, contractId: 'team-discussion-answer-C-630', mode: 'observe', sample: 1, where: 'src/team-discussion-conversation/answer-policy.ts:6', rule: 'contract-wrap', id: '4a08d164' }); /* augur-inject:contract-wrap:4a08d164 */

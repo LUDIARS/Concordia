@@ -25,14 +25,15 @@ async function readDiscussionNotionSummary(id: string, runner: NotionToolRunner)
   } });
   const page = await source.fetchPage({ id, url: null }, limits);
   if (!page) throw new Error("Discussion Notion page unavailable");
-  if (isSummaryTitle(page.title)) return { pageId: page.id, title: page.title, text: page.text };
+  const url = page.url ?? `https://www.notion.so/${page.id}`;
+  if (isSummaryTitle(page.title)) return { pageId: page.id, title: page.title, text: page.text, url };
   const section = summarySection(page.text);
-  if (section) return { pageId: page.id, title: page.title.slice(0, 100), text: section };
+  if (section) return { pageId: page.id, title: page.title.slice(0, 100), text: section, url };
   const children = page.children.filter(child => child.title && isSummaryTitle(child.title));
   if (children.length !== 1 || !children[0]) throw new Error("Discussion Notion summary unavailable or ambiguous");
   const child = await source.fetchPage({ id: children[0].id, url: null }, limits);
   if (!child || !isSummaryTitle(child.title)) throw new Error("Discussion Notion summary unavailable");
-  return { pageId: child.id, title: child.title, text: child.text };
+  return { pageId: child.id, title: child.title, text: child.text, url: child.url ?? `https://www.notion.so/${child.id}` };
 }
 
 export async function readDiscussionNotionMaterial(

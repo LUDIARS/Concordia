@@ -14,7 +14,7 @@ function setup(found: DelegationRunRow | null, metadata: string | null | undefin
     findRun: vi.fn((id: string) => (found && found.id === id ? found : null)),
     closeRun: vi.fn((id: string, outcome: "completed" | "failed") => ({ ...found!, id, status: outcome }) as DelegationRunRow),
     childStartedAt: vi.fn(() => 1_000),
-    childMetadata: vi.fn(() => metadata),
+    childMetadata: vi.fn<KnowledgeFlowRunDeps["childMetadata"]>(() => metadata),
     stopProcesses: vi.fn(async () => ({ ok: true, stopped: [10], alreadyStopped: [], failed: [] })),
     emitChanged: vi.fn(),
   } satisfies KnowledgeFlowRunDeps;

@@ -17,6 +17,7 @@ export function answerDiscussionQuestions(input: {
   repo: ReturnType<typeof discussionAnswerRepository>;
   sourcesForTeam: (teamId: string) => DiscussionNotionSources | null;
   readNotion: (sources: DiscussionNotionSources, question: string, signal: AbortSignal, stillEligible: () => boolean) => Promise<DiscussionMaterial[]>;
+  readLocal: (sources: DiscussionNotionSources, question: string) => DiscussionMaterial[];
   run: DiscussionRunner;
   owns: (post: DiscussionQuestionPost) => boolean;
   warn: (message: string) => void;
@@ -45,8 +46,17 @@ export function answerDiscussionQuestions(input: {
         return;
       }
       stage = "Notion read";
-      const material = await input.readNotion(sources, post.text, abort.signal, stillEligible);
+      const notion = await input.readNotion(sources, post.text, abort.signal, stillEligible);
       if (!stillEligible()) return;
+      let local: DiscussionMaterial[] = [];
+      if (sources.localNotionRootPageIds.length || sources.includeKnowledgeFlow) {
+        try {
+          local = input.readLocal(sources, post.text);
+        } catch {
+          warn("local knowledge read");
+        }
+      }
+      const material = [...notion, ...local];
       stage = "generation";
       const generated = await input.run(discussionAnswerPrompt(post.text, material, planned.audience), options);
       if (!stillEligible()) return;

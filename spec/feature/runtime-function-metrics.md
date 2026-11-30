@@ -130,6 +130,58 @@ HTTP middleware は処理中のリクエストを台帳に載せ、停止監視�
 未完了になり得る一方、同期 HTTP handler は監視 timer の発火前に完了して台帳から消え得る。
 台帳が空だったことも切り分け材料にはするが、それだけで原因を断定しない。
 
+## イベントループ停止中のスタック採取
+
+停止明けの記録では、timer や定期ジョブのように HTTP 台帳に載らない処理を特定できない。
+backend は別 thread の見張りを常駐させ、停止している最中の main thread の実行スタックを残す。
+
+価値: 次に Cc が無反応になったとき、塞いでいた関数を記録から指せる。
+
+### 不変条件
+
+- 平常時は Debugger を有効にしない。有効にするのは停止を検知してから採取が終わるまで。
+- 採取で main を止めたら、記録より先に再開する。
+- 1 回の停止 (進まなくなった heartbeat の値 1 つ) につき採取は 1 回。
+- 残すのは関数名・script の URL・行・列だけで、scope や変数の値は残さない。内側から最大 40 frame。
+- 見張りの起動・書込・通知の失敗は backend を止めない。見張りは process の終了を妨げない。
+
+### 動き
+
+main thread は 100ms ごとに現在時刻を共有メモリへ書く。worker は 250ms ごとに読み、閾値
+(既定 5000ms) 以上進んでいなければ inspector で main を一時停止して call frame を得る。
+記録は worker が JSONL (既定はサービスログと同じディレクトリの `stall-stacks.jsonl`) へ直接追記し、
+main が動けるようになった時点で `event loop stall stack captured` をログへ出す。ログの frame は
+内側から 20 件まで。JSONL は起動時にサービスログと同じ保持ポリシーで世代交代する。
+
+| `outcome` | 意味 |
+|---|---|
+| `captured` | 停止中の (または直後の) スタックを採れた |
+| `pending` | 3 秒待っても一時停止できない。main がネイティブ処理や同期 I/O から JS へ戻っていない。戻れば `captured` が続く |
+| `error` | inspector の操作に失敗した |
+
+### 読み方の限界
+
+- 一時停止は JS を実行する箇所でしか効かない。ネイティブ処理中の停止は、JS へ戻った最初の位置が
+  採れる。
+- `stallEnded: true` は、止まった時点で heartbeat が進んでいたことを表す。停止明けの別の処理を
+  止めた可能性があり、frame を原因の証拠にしない。
+- URL・行・列は実行されたコードの位置。`dist` 起動では出力された `.js`、`tsx` 起動では変換後の
+  コードの位置になる。
+- PC のサスペンドや時計の飛びでも heartbeat は古くなり、記録が 1 件出ることがある。
+
+### 無効化と復旧
+
+`CONCORDIA_STALL_STACK=0` で起動すると見張りを作らない。閾値は `CONCORDIA_STALL_STACK_MS`、出力先は
+`CONCORDIA_STALL_STACK_FILE`。永続状態を持たないので、取り消しは変更の revert で足りる。
+
+### 構成
+
+- 判定と整形 (純関数): [`src/metrics/stall-stack-policy.ts`](../../src/metrics/stall-stack-policy.ts)
+- 起動と停止: [`src/metrics/stall-stack-watchdog.ts`](../../src/metrics/stall-stack-watchdog.ts)
+- inspector と JSONL の adapter: [`src/metrics/stall-stack-worker.ts`](../../src/metrics/stall-stack-worker.ts)
+- 子 process の検証用入口: [`src/metrics/stall-stack-watchdog.fixture.ts`](../../src/metrics/stall-stack-watchdog.fixture.ts)
+- 配線: [`src/bootstrap/core.ts`](../../src/bootstrap/core.ts)
+
 ## 関連
 
 - [observability setup](../setup/observability.md)

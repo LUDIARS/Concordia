@@ -340,6 +340,9 @@ loopback の読み取りは token 無しで動くが、レビュー投入・loca
 | `CONCORDIA_EVENT_LOOP_LAG_ALERT_MS` | `200` | `metrics/loop.ts` | event-loop lag p99 の通知閾値 (ms)。 |
 | `CONCORDIA_EVENT_LOOP_LAG_ALERT_SAMPLES` | `3` | `metrics/loop.ts` | lag 通知までに必要な連続超過サンプル数。 |
 | `CONCORDIA_EVENT_LOOP_LAG_ALERT_COOLDOWN_MS` | `600000` | `metrics/loop.ts` | lag 通知の cooldown (ms)。 |
+| `CONCORDIA_STALL_STACK` | 未設定 (`0` で無効) | `bootstrap/core.ts` | 停止中の main thread の実行スタックを採る見張り。 |
+| `CONCORDIA_STALL_STACK_MS` | `5000` | `bootstrap/core.ts` | スタックを採る停止時間の閾値 (ms)。 |
+| `CONCORDIA_STALL_STACK_FILE` | ログと同じディレクトリの `stall-stacks.jsonl` | `bootstrap/core.ts` | 採取結果を追記する JSONL。 |
 | `CONCORDIA_WORKSPACE_ROOT` | `LUDIARS_ROOT`、次に明示 spawn cwd | `shared/config.ts` (プライマリ決定) / `config/workspace-roots.ts` (ルート集合) | プライマリ workspace ルート (リポジトリ探索の基点)。Session cwd には使用しない。 **設定 GUI (設定ページ) / `/v1/admin/workspace-root(s)` から上書き可**。 |
 | `CONCORDIA_WORKSPACE_ROOTS` | 未設定 (= `CONCORDIA_WORKSPACE_ROOT` のみ) | `shared/config.ts` (プライマリ決定) / `config/workspace-roots.ts` (ルート集合) | `;` 区切りの追加 workspace ルート列。 プライマリ + これらを正規化重複除去した集合が走査対象。 Work ページは全ルート直下の git リポを横断走査、 Memoria は実在する `<root>/Memoria` を採用。 |
 | `CONCORDIA_GITHUB_ORG` | `LUDIARS` 運用パス存在時のみ `LUDIARS`、 他は空 | `shared/config.ts` | リポが属する GitHub Organization (PR / repo 操作の owner 解決)。 **設定 GUI / `/v1/admin/github-org` から上書き可** (schema_meta 永続化)。 |

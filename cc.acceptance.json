@@ -6401,6 +6401,11 @@
     { "source": "src/team-discussion-conversation/answer-recovery-policy.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-631"] },
     { "source": "src/team-discussion-conversation/answer-policy.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-632"] },
     { "source": "src/team-discussion-conversation/answer-opinion.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-632"] },
-    { "source": "src/discord/conn-config.ts", "tests": ["src/discord/conn-config.test.ts"], "contracts": [] }
+    { "source": "src/discord/conn-config.ts", "tests": ["src/discord/conn-config.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-policy.ts", "tests": ["src/metrics/stall-stack-policy.test.ts", "src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-watchdog.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-worker.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-watchdog.fixture.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/bootstrap/core.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] }
   ]
 }

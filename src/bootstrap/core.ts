@@ -439,6 +439,8 @@ import { createMemoriaJournalHttp } from "../daily-goal-run/memoria-journal.js";
 import type { WorkflowKey } from "../workflow/keys.js";
 import { inFlightRequestCount, snapshotInFlightRequests } from "../shared/inflight-requests.js";
 import { startEventLoopMonitor } from "../shared/event-loop-monitor.js";
+import { startStallStackWatchdog } from "../metrics/stall-stack-watchdog.js";
+import { resolveRotationPolicy, rotateLogFileIfOversize } from "../shared/log-file-rotation.js";
 import { recordEventLoopStall } from "../instrumentation.js";
 import { reportBuildStaleness } from "../runtime/build-freshness.js";
 import { describeMismatches, resolveModules } from "../modules/resolve.js";
@@ -3917,6 +3919,41 @@ export async function startBackend(): Promise<BackendHandle> {
     },
   });
   void eventLoopMonitor; // unref 済み。 プロセス終了は妨げない。
+
+  // 上の記録は停止明けにしか動けず「どの処理が塞いだか」が分からないため、 別 thread から
+  // 停止中の main の実行スタックを採る。 CONCORDIA_STALL_STACK=0 で無効化する。
+  if (process.env.CONCORDIA_STALL_STACK !== "0") {
+    const stallStackFile = process.env.CONCORDIA_STALL_STACK_FILE?.trim() || join(
+      dirname(process.env.CONCORDIA_LOG_FILE_PATH?.trim() || "logs/concordia.log"),
+      "stall-stacks.jsonl",
+    );
+    const reportStallStackFailure = (error: Error): void => {
+      log.warn({ error: error.message }, "event loop stall stack watchdog failed");
+    };
+    try {
+      rotateLogFileIfOversize(stallStackFile, resolveRotationPolicy());
+      startStallStackWatchdog({
+        thresholdMs: readPositiveIntEnv("CONCORDIA_STALL_STACK_MS", 5_000),
+        outputPath: stallStackFile,
+        onRecord: (record) => {
+          log.warn(
+            {
+              outcome: record.outcome,
+              blocked_ms: record.blockedMs,
+              pause_delay_ms: record.pauseDelayMs,
+              stall_ended: record.stallEnded,
+              error: record.error,
+              frames: record.frames.slice(0, 20),
+            },
+            "event loop stall stack captured",
+          );
+        },
+        onError: reportStallStackFailure,
+      });
+    } catch (error) {
+      reportStallStackFailure(error as Error);
+    }
+  }
 
   const costWorkerWatch = setInterval(
     createCostLeaseWatchTick({

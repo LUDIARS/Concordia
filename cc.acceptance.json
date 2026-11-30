@@ -6439,6 +6439,14 @@
     { "source": "src/team-discussion-conversation/answer-policy.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "CC-TEAM-DISCUSSION-13"] },
     { "source": "src/team-discussion-conversation/answer-prompts.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-12", "CC-TEAM-DISCUSSION-13"] },
     { "source": "src/team-discussion-conversation/answer-references.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-13", "team-discussion-answer-C-651"] },
-    { "source": "src/team-discussion-conversation/answer-references.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-651"] }
+    { "source": "src/team-discussion-conversation/answer-references.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-651"] },
+    { "source": "src/metrics/stall-resource-policy.ts", "tests": ["src/metrics/stall-resource-policy.test.ts", "src/metrics/runtime-resource-probe.test.ts"], "contracts": [] },
+    { "source": "src/metrics/runtime-resource-probe.ts", "tests": ["src/metrics/runtime-resource-probe.test.ts", "src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-policy.ts", "tests": ["src/metrics/stall-stack-policy.test.ts", "src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-watchdog.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-worker.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/metrics/stall-stack-watchdog.fixture.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/shared/event-loop-monitor.ts", "tests": ["src/shared/event-loop-monitor.test.ts"], "contracts": [] },
+    { "source": "src/bootstrap/core.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts", "src/metrics/runtime-resource-probe.test.ts"], "contracts": [] }
   ]
 }

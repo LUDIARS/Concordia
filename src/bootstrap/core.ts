@@ -441,6 +441,8 @@ import type { WorkflowKey } from "../workflow/keys.js";
 import { inFlightRequestCount, snapshotInFlightRequests } from "../shared/inflight-requests.js";
 import { startEventLoopMonitor } from "../shared/event-loop-monitor.js";
 import { startStallStackWatchdog } from "../metrics/stall-stack-watchdog.js";
+import { createRuntimeResourceProbe } from "../metrics/runtime-resource-probe.js";
+import { toStallLogEntry } from "../metrics/stall-stack-policy.js";
 import { resolveRotationPolicy, rotateLogFileIfOversize } from "../shared/log-file-rotation.js";
 import { recordEventLoopStall } from "../instrumentation.js";
 import { reportBuildStaleness } from "../runtime/build-freshness.js";
@@ -3880,6 +3882,10 @@ export async function startBackend(): Promise<BackendHandle> {
   // CPU プロファイル (90 秒) でも捕まえられなかった。 stall を正確な時刻・長さ付きで
   // 残すことで、 次に踏んだときへ手掛かりを繋ぐ。
   const eventLoopStallMs = readPositiveIntEnv("CONCORDIA_EVENT_LOOP_STALL_MS", 1_000);
+  // 停止が GC か PC のメモリ不足かを見分けるため、 停止の記録にメモリと GC の時間を添える。
+  const runtimeResources = createRuntimeResourceProbe({
+    onError: (error) => log.warn({ error: error.message }, "runtime resource probe failed"),
+  });
   const eventLoopMonitor = startEventLoopMonitor({
     stallThresholdMs: eventLoopStallMs,
     onStall: (stall) => {
@@ -3889,20 +3895,21 @@ export async function startBackend(): Promise<BackendHandle> {
       // 未完了だった HTTP リクエストを相関材料として残す。 timer 等が HTTP 処理を巻き込む
       // 場合や、 同期 handler が監視 timer より先に完了する場合もあるため、 因果は断定しない。
       const inFlight = snapshotInFlightRequests(stall.at);
-      log.warn(
-        {
-          lag_ms: Math.round(stall.lagMs),
-          active_handles: stall.activeHandles,
-          active_requests: stall.activeRequests,
-          in_flight_count: inFlightRequestCount(),
-          in_flight: inFlight.map((request) => ({
-            method: request.method,
-            path: request.path,
-            age_ms: Math.max(0, Math.round(request.ageMs)),
-          })),
-        },
-        "event loop stalled",
-      );
+      const detected = {
+        lag_ms: Math.round(stall.lagMs),
+        active_handles: stall.activeHandles,
+        active_requests: stall.activeRequests,
+        in_flight_count: inFlightRequestCount(),
+        in_flight: inFlight.map((request) => ({
+          method: request.method,
+          path: request.path,
+          age_ms: Math.max(0, Math.round(request.ageMs)),
+        })),
+      };
+      // 停止中の GC の通知が届くのを 1 巡待ってから書く。
+      runtimeResources.collectSince(stall.sinceAt, (resources) => {
+        log.warn({ ...detected, resources }, "event loop stalled");
+      });
       recordEventLoopStall(stall);
     },
     onSummary: (summary) => {
@@ -3936,18 +3943,10 @@ export async function startBackend(): Promise<BackendHandle> {
       startStallStackWatchdog({
         thresholdMs: readPositiveIntEnv("CONCORDIA_STALL_STACK_MS", 5_000),
         outputPath: stallStackFile,
+        resources: runtimeResources,
         onRecord: (record) => {
-          log.warn(
-            {
-              outcome: record.outcome,
-              blocked_ms: record.blockedMs,
-              pause_delay_ms: record.pauseDelayMs,
-              stall_ended: record.stallEnded,
-              error: record.error,
-              frames: record.frames.slice(0, 20),
-            },
-            "event loop stall stack captured",
-          );
+          const entry = toStallLogEntry(record);
+          log.warn(entry.fields, entry.message);
         },
         onError: reportStallStackFailure,
       });

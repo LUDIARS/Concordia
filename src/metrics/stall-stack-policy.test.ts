@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { shouldCaptureStall, toStallStackFrames, type StallCaptureState } from "./stall-stack-policy.js";
+import {
+  shouldCaptureStall,
+  toStallLogEntry,
+  toStallStackFrames,
+  type StallCaptureState,
+  type StallStackRecord,
+} from "./stall-stack-policy.js";
 
 const stalled: StallCaptureState = {
   nowMs: 10_000,
@@ -75,5 +81,33 @@ describe("toStallStackFrames", () => {
     expect(frames[0]?.fn).toBe("f0");
     expect(Object.keys(frames[0] ?? {}).sort()).toEqual(["column", "fn", "line", "url"]);
     expect(toStallStackFrames(callFrames, 2)).toHaveLength(2);
+  });
+});
+
+describe("toStallLogEntry", () => {
+  const resources = { rssBytes: 1, osFreeBytes: 2, osTotalBytes: 3, main: null };
+  const record: StallStackRecord = {
+    outcome: "captured",
+    at: "2026-12-01T00:00:10.000Z",
+    stalledSinceAt: "2026-12-01T00:00:00.000Z",
+    blockedMs: 10_000,
+    frames: Array.from({ length: 30 }, (_, line) => ({ fn: "f", url: "a.js", line, column: 1 })),
+    resources,
+  };
+
+  it("logs the resources with the captured stack and limits the frames", () => {
+    const entry = toStallLogEntry(record);
+
+    expect(entry.message).toBe("event loop stall stack captured");
+    expect(entry.fields).toMatchObject({ stalled_since: record.stalledSinceAt, blocked_ms: 10_000, resources });
+    expect(entry.fields.frames).toHaveLength(20);
+  });
+
+  it("logs the record added after recovery as resources only", () => {
+    const entry = toStallLogEntry({ ...record, outcome: "recovered", frames: [] });
+
+    expect(entry.message).toBe("event loop stall resources recorded");
+    expect(entry.fields).toMatchObject({ outcome: "recovered", resources });
+    expect(entry.fields).not.toHaveProperty("frames");
   });
 });

@@ -24,6 +24,8 @@ export interface EventLoopStall {
   lagMs: number;
   /** 検知時刻 (epoch ms)。 */
   at: number;
+  /** 直前に監視タイマーが発火した時刻 (epoch ms)。 停止は `sinceAt`〜`at` の間にある。 */
+  sinceAt: number;
   /** その時点の active handle 数 (-1 = 取得不可)。 */
   activeHandles: number;
   /** その時点の active request 数 (-1 = 取得不可)。 */
@@ -95,7 +97,8 @@ export function startEventLoopMonitor(opts: EventLoopMonitorOptions): EventLoopM
   const tick = (): void => {
     const at = now();
     // 期待どおりなら経過は tickMs。 それを超えた分が event loop の詰まり。
-    const lagMs = at - lastTickAt - tickMs;
+    const sinceAt = lastTickAt;
+    const lagMs = at - sinceAt - tickMs;
     lastTickAt = at;
     if (lagMs > maxLagMs) maxLagMs = lagMs;
 
@@ -104,6 +107,7 @@ export function startEventLoopMonitor(opts: EventLoopMonitorOptions): EventLoopM
       opts.onStall({
         lagMs,
         at,
+        sinceAt,
         activeHandles: countActive("_getActiveHandles"),
         activeRequests: countActive("_getActiveRequests"),
       });

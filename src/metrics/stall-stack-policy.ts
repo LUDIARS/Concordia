@@ -3,6 +3,7 @@
  *
  * @implements spec/feature/runtime-function-metrics.md — イベントループ停止中のスタック採取
  */
+import type { StallResources } from "./stall-resource-policy.js";
 
 /** inspector の `Debugger.paused` が返す call frame のうち、 記録に使う部分だけ。 */
 export interface InspectorCallFrame {
@@ -23,10 +24,15 @@ export interface StallStackFrame {
 }
 
 export interface StallStackRecord {
-  /** `pending` は pause がまだ効かない (main が JS へ戻らない) ことを表す途中経過。 */
-  outcome: "captured" | "pending" | "error";
+  /**
+   * `pending` は pause がまだ効かない (main が JS へ戻らない) ことを表す途中経過。
+   * `recovered` は停止明けに main が足すメモリと GC の記録。
+   */
+  outcome: "captured" | "pending" | "error" | "recovered";
   /** 記録時刻 (ISO 8601)。 */
   at: string;
+  /** 進まなくなった heartbeat の時刻 (ISO 8601)。 同じ停止の記録を束ねる。 */
+  stalledSinceAt: string;
   /** 記録時点で最後の heartbeat から経過した時間 (ms)。 */
   blockedMs: number;
   /** pause を依頼してから止まるまでの時間 (ms)。 */
@@ -38,6 +44,8 @@ export interface StallStackRecord {
   stallEnded?: boolean;
   frames: StallStackFrame[];
   error?: string;
+  /** 読めなければ省く。 */
+  resources?: StallResources;
 }
 
 export interface StallCaptureState {
@@ -84,4 +92,30 @@ export function toStallStackFrames(
     line: frame.location.lineNumber + 1,
     column: (frame.location.columnNumber ?? 0) + 1,
   }));
+}
+
+/** 記録 1 件をサービスログ 1 行へ写す。 frame は内側から上限件数まで。 */
+export function toStallLogEntry(record: StallStackRecord, maxFrames = 20): {
+  message: string;
+  fields: Record<string, unknown>;
+} {
+  const common = {
+    outcome: record.outcome,
+    stalled_since: record.stalledSinceAt,
+    blocked_ms: record.blockedMs,
+    resources: record.resources,
+  };
+  if (record.outcome === "recovered") {
+    return { message: "event loop stall resources recorded", fields: common };
+  }
+  return {
+    message: "event loop stall stack captured",
+    fields: {
+      ...common,
+      pause_delay_ms: record.pauseDelayMs,
+      stall_ended: record.stallEnded,
+      error: record.error,
+      frames: record.frames.slice(0, maxFrames),
+    },
+  };
 }

@@ -158,6 +158,9 @@ main が動けるようになった時点で `event loop stall stack captured` �
 | `captured` | 停止中の (または直後の) スタックを採れた |
 | `pending` | 3 秒待っても一時停止できない。main がネイティブ処理や同期 I/O から JS へ戻っていない。戻れば `captured` が続く |
 | `error` | inspector の操作に失敗した |
+| `recovered` | 停止明けに足すメモリと GC の記録 (下記「停止記録のメモリと GC」) |
+
+どの記録も `stalledSinceAt` (進まなくなった heartbeat の時刻) を持ち、同じ停止の記録を束ねられる。
 
 ### 読み方の限界
 
@@ -168,6 +171,9 @@ main が動けるようになった時点で `event loop stall stack captured` �
 - URL・行・列は実行されたコードの位置。`dist` 起動では出力された `.js`、`tsx` 起動では変換後の
   コードの位置になる。
 - PC のサスペンドや時計の飛びでも heartbeat は古くなり、記録が 1 件出ることがある。
+- 割り当てと組み込み関数だけを続ける JS のループでは、一時停止がループを抜けるまで効かず、
+  抜けた後に最初に呼ばれた関数が採れることがある (Node 24 で確認)。`pauseDelayMs` が大きい
+  記録の frame は、その位置だけで「JS の実行は塞いでいない」と判断しない。
 
 ### 無効化と復旧
 
@@ -181,6 +187,70 @@ main が動けるようになった時点で `event loop stall stack captured` �
 - inspector と JSONL の adapter: [`src/metrics/stall-stack-worker.ts`](../../src/metrics/stall-stack-worker.ts)
 - 子 process の検証用入口: [`src/metrics/stall-stack-watchdog.fixture.ts`](../../src/metrics/stall-stack-watchdog.fixture.ts)
 - 配線: [`src/bootstrap/core.ts`](../../src/bootstrap/core.ts)
+
+## 停止記録のメモリと GC
+
+停止中のスタックだけでは、JS の実行ではない停止 (GC、PC のメモリ不足によるページング、process の
+一時停止) を区別できない。停止の記録にメモリ使用量と GC の時間を添える。
+
+価値: 次に停止が起きたとき、GC が時間を使ったのか、PC のメモリが足りなかったのかを記録から切り分けられる。
+
+### 不変条件
+
+- 常時の処理は、GC の通知を上限つきの履歴へ積むことと、main の値を 1 秒ごとに worker へ渡すことだけ。
+- GC の履歴は直近 512 件と、100ms 以上の GC 64 件まで。
+- main でしか読めない値を停止中の記録へ載せるときは、代用した値であることと、その古さを書く。
+- 停止中の GC の時間が分からない記録に「0 件」を書かない。
+- 観測の失敗は backend を止めず、停止の記録そのものも止めない。
+- `stall-stacks.jsonl` へ追記するのは worker だけ。
+
+### 記録する値
+
+停止中の `pending` / `captured` / `error` は worker が書く。`resources` の内訳は次のとおり (容量は byte)。
+
+| 項目 | 中身 |
+|---|---|
+| `rssBytes` / `osFreeBytes` / `osTotalBytes` | worker が記録の時点で読んだ process の常駐量と OS の空き・全体 |
+| `main.source: "main-last-sample"` | heap の値は worker から読めないため、停止前に main が送った直近サンプルで代用している |
+| `main.sampledAt` / `main.ageMs` | そのサンプルの時刻と古さ。停止の長さの分だけ古くなる |
+| `main.memory` / `main.heapSizeLimit` | `process.memoryUsage()` と V8 の heap 上限 |
+| `main.recentGc` | サンプルの時点で main が受け取り済みの直近 10 件の GC (`kind` / `at` / `durationMs`) |
+
+GC の通知は main の event loop で届くので、停止中の記録に停止区間の GC の時間は載らない。
+main が動けるようになると、通知が届くのを 1 巡待ってから `outcome: "recovered"` の行を追記する。
+`main.source` は `main-after-recovery` (停止明けに読んだ値) になり、`gcOverlap` が付く。
+
+| `gcOverlap` | 中身 |
+|---|---|
+| `count` / `totalMs` | 停止区間に重なった GC の件数と、区間内に収まる部分の合計 |
+| `maxMs` / `maxKind` | 区間内に収まる部分が最も長い GC とその種類 |
+| `truncated` | 区間内の GC が履歴の上限で失われた可能性がある。件数と合計は下限 |
+
+`event loop stalled` ログにも停止明けの `resources` (`gcOverlap` を含む) を添える。区間は監視タイマーの
+直前の発火から検知まで。GC を観測できない場合は `gcOverlap` を省き、値を読めない場合は
+`resources: null` で記録する。
+
+### 読み方
+
+- `gcOverlap.totalMs` が停止時間の大部分なら、GC が時間を使っている。`heapUsed` が `heapSizeLimit` に
+  近ければ heap の圧迫を疑う。
+- GC の時間が長く `osFreeBytes` が小さければ、GC がページアウトされたメモリに触れて遅くなった可能性がある。
+- GC の時間が短く `osFreeBytes` が小さければ、PC のメモリ不足による停止を疑う。
+- どちらでもなければ、この値では原因を特定できない。同期 I/O や process の一時停止が残る。
+- 空きメモリは停止中の 1 時点の値で、因果の証明にはならない。
+
+### 構成
+
+- 区間集計と整形 (純関数): [`src/metrics/stall-resource-policy.ts`](../../src/metrics/stall-resource-policy.ts)
+- メモリと GC の読み口 (adapter): [`src/metrics/runtime-resource-probe.ts`](../../src/metrics/runtime-resource-probe.ts)
+- 停止区間の起点: [`src/shared/event-loop-monitor.ts`](../../src/shared/event-loop-monitor.ts)
+- 停止中の記録と追記: [`src/metrics/stall-stack-worker.ts`](../../src/metrics/stall-stack-worker.ts)
+- ログ 1 行への写し: [`src/metrics/stall-stack-policy.ts`](../../src/metrics/stall-stack-policy.ts)
+
+### 無効化と復旧
+
+`stall-stacks.jsonl` 側は `CONCORDIA_STALL_STACK=0` で止まる。`event loop stalled` への添付には個別の
+無効化は無い。永続状態を持たないので、取り消しは変更の revert で足りる。
 
 ## 関連
 

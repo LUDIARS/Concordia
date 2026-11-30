@@ -76,6 +76,8 @@ describe("startEventLoopMonitor", () => {
     expect(stalls).toHaveLength(1);
     expect(stalls[0].lagMs).toBe(14_300);
     expect(stalls[0].at).toBeGreaterThan(0);
+    // 停止区間は直前の発火から検知まで。 GC との重なりはこの区間で数える。
+    expect(stalls[0].at - stalls[0].sinceAt).toBe(14_400);
   });
 
   it("閾値ちょうどは stall 扱い、 わずかに下回れば無視する", () => {

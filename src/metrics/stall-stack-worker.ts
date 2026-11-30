@@ -11,6 +11,8 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { Session } from "node:inspector";
 import { dirname } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
+import { readProcessResources } from "./runtime-resource-probe.js";
+import { toMainReading, type MainResourceSample } from "./stall-resource-policy.js";
 import {
   shouldCaptureStall,
   toStallStackFrames,
@@ -31,6 +33,13 @@ export type StallStackWorkerMessage =
   | { type: "record"; record: StallStackRecord }
   | { type: "failure"; error: string };
 
+export type StallStackMainMessage =
+  | { type: "stop" }
+  /** main でしか読めない値の定期サンプル。 停止中の記録はこの直近値で代用する。 */
+  | { type: "sample"; sample: MainResourceSample }
+  /** 停止明けの記録。 JSONL の書き手を 1 つにするため worker が追記する。 */
+  | { type: "recovered"; record: StallStackRecord };
+
 const port = parentPort;
 if (!port) throw new Error("stall stack worker must run inside a worker thread");
 
@@ -43,9 +52,26 @@ session.connectToMainThread();
 
 let capturing = false;
 let lastCapturedBeatMs = 0;
+let latestSample: MainResourceSample | null = null;
 
 function send(message: StallStackWorkerMessage): void {
   port!.postMessage(message);
+}
+
+/** process の値は今読み、 main の heap と GC は直近サンプルで代用する。 */
+function withResources(record: StallStackRecord): StallStackRecord {
+  try {
+    return {
+      ...record,
+      resources: {
+        ...readProcessResources(),
+        main: latestSample ? toMainReading(latestSample, "main-last-sample", Date.now()) : null,
+      },
+    };
+  } catch (error) {
+    send({ type: "failure", error: `stall resource read failed: ${(error as Error).message}` });
+    return record;
+  }
 }
 
 /** main の logger は停止中に使えないので、 worker が直接追記する。 */
@@ -64,8 +90,15 @@ function capture(stalledBeatMs: number): void {
   lastCapturedBeatMs = stalledBeatMs;
   const requestedAt = Date.now();
   const blockedMs = (): number => Date.now() - stalledBeatMs;
+  const stalledSinceAt = new Date(stalledBeatMs).toISOString();
   const pendingTimer = setTimeout(() => {
-    emit({ outcome: "pending", at: new Date().toISOString(), blockedMs: blockedMs(), frames: [] });
+    emit(withResources({
+      outcome: "pending",
+      at: new Date().toISOString(),
+      stalledSinceAt,
+      blockedMs: blockedMs(),
+      frames: [],
+    }));
   }, pendingAfterMs);
   let settled = false;
   // `Debugger.enable` は読込済み script を paused より先に通知する。
@@ -80,13 +113,14 @@ function capture(stalledBeatMs: number): void {
     clearTimeout(pendingTimer);
     session.removeListener("Debugger.scriptParsed", onScript);
     session.removeListener("Debugger.paused", onPaused);
-    emit(record);
+    emit(withResources(record));
     session.post("Debugger.disable", () => { capturing = false; });
   };
   const fail = (step: string, error: Error): void => {
     settle({
       outcome: "error",
       at: new Date().toISOString(),
+      stalledSinceAt,
       blockedMs: blockedMs(),
       frames: [],
       error: `${step}: ${error.message}`,
@@ -99,6 +133,7 @@ function capture(stalledBeatMs: number): void {
     settle({
       outcome: "captured",
       at: new Date(pausedAt).toISOString(),
+      stalledSinceAt,
       blockedMs: pausedAt - stalledBeatMs,
       pauseDelayMs: pausedAt - requestedAt,
       stallEnded: readBeat() !== stalledBeatMs,
@@ -126,7 +161,12 @@ const poll = setInterval(() => {
   capture(lastBeatMs);
 }, pollMs);
 
-port.on("message", (message: { type?: string }) => {
+port.on("message", (message: StallStackMainMessage) => {
+  if (message?.type === "sample") {
+    latestSample = message.sample;
+    return;
+  }
+  if (message?.type === "recovered") return emit(message.record);
   if (message?.type !== "stop") return;
   clearInterval(poll);
   session.disconnect();

@@ -9,6 +9,7 @@ import type { ConcordiaEvent } from "../../events.js";
 import { eventBus, runCompaction, makeCompactionIO, collectRecentContext, generateHandoff, runClaude, resolveLictorTarget, fetchFromLictor, LICTOR_SLOW_FETCH_TIMEOUT_MS, spawnSession, claimPendingDelegationSpawn, recordPendingRelictor, claimPendingRelictor, runSessionEndFlow, stopSessionByLictorPid, isPidAlive, parseLictorPid, parseAgentClientPid, emitAutoSessionEndInject, pickSessionEndInjectText, AUTO_SESSION_END_INJECT_SOURCE, lastHumanRequester, prefixRequesterTag, parseGoalInput, readGoalFromMetadata, mergeGoalIntoMetadata, buildCollaborationContextPacket, parseInjectSource, log, PROMPT_LOG_PREVIEW_CHARS, FORCE_EXIT_GRACE_MS, RELICTOR_INJECT_SOURCE, RELICTOR_REINJECT_HEADER, StartSchema, PatchSchema, EventSchema, InjectSchema, GoalSchema, TranscriptFrameSchema, PermissionRequestSchema, PermissionResponseSchema, TitleSuggestionSchema, TitleSetSchema, PendingQuestionSchema, AnswerQuestionSchema, ForkSchema, toSpawnProvider, buildAdvisory, serializeSession, syntheticPurgedSession, proxyGet, nowSec, logInactiveTranscriptPost, safeParse, parseMeta } from "./runtime.js";
 import { withinTeardownGrace } from "../../platform/session-teardown-grace.js";
 import { recordHumanInjectFragments } from "./inject-fragments.js";
+import { decideInjectReceiver, SESSION_NOT_CONNECTED_ERROR } from "./inject-receiver-policy.js";
 import { captureAgyUsageBinding } from "./agy-usage-binding.js";
 
 function assistantTextOf(kind: string, payload: unknown): string | null {
@@ -194,10 +195,17 @@ app.get("/:id/fs/grep", async (c) => {
 
 app.post("/:id/inject", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    const target = deps.repo.findSession(id);
+    if (!target) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = InjectSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    if (deps.injectReceivers && decideInjectReceiver({
+      metadata: target.metadata, hasReceiver: deps.injectReceivers.has(id),
+    }) === "not_connected") {
+      log.warn({ session_id: id, source: parsed.data.source ?? null }, "inject refused: session has no live WebSocket");
+      return c.json({ error: SESSION_NOT_CONNECTED_ERROR }, 409);
+    }
     const ts = nowSec();
     const src = parsed.data.source ?? null;
     if (deps.consultationSafety) {

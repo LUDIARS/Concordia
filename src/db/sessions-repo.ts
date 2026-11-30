@@ -471,11 +471,19 @@ export class SessionsRepo {
   }
 
   /** プロセス再起動時に in-memory の WS 接続が消えた状態を反映するため、 全 session の ws_clients を 0 にリセット. */
-  resetAllWsClients(): number {
-    const r = this.db
-      .prepare(`UPDATE sessions SET ws_clients = 0 WHERE ws_clients > 0`)
-      .run();
-    return Number(r.changes ?? 0);
+  /**
+   * 前のプロセスが残した ws_clients を 0 に戻す。 `live` には、 この時点で
+   * このプロセスに接続済みの socket 数を渡す。 リセットは待受開始の後に走るので、
+   * それより先につなぎ直したセッションまで 0 にしないよう、 同じ transaction で書き戻す。
+   */
+  resetAllWsClients(live: ReadonlyArray<readonly [string, number]> = []): number {
+    const reset = this.db.prepare(`UPDATE sessions SET ws_clients = 0 WHERE ws_clients > 0`);
+    const restore = this.db.prepare(`UPDATE sessions SET ws_clients = ? WHERE id = ?`);
+    return this.db.transaction(() => {
+      const changes = Number(reset.run().changes ?? 0);
+      for (const [sessionId, count] of live) if (count > 0) restore.run(count, sessionId);
+      return changes;
+    })();
   }
 
   /** lost で last_seen_at が cutoff より古いものを abandoned 化 */

@@ -7,6 +7,7 @@ import { metaKindToChatChannel, type MetaChannelKind } from "./types.js";
 import { recordInjectAck } from "./inject-ack.js";
 import { patrolChannelChatBody, patrolReplyChatBody, resolvePatrolChannelReply } from "./patrol-reply-ingress.js";
 import { injectSession } from "../platform/session-inject.js";
+import { injectHttpFailureReply } from "./inject-failure-reply.js";
 import { detectsEndSessionRequest, markEndSessionRequested } from "../shared/end-session-request.js";
 import { detectsConsultEndWord } from "../consultation/consult-end-word.js";
 import { classifyReactionIngress } from "../platform/reaction-ingress.js";
@@ -476,8 +477,10 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
         reportConversationDelivery(result.kind === "http" ? "failed" : "uncertain",
           result.kind === "http" ? `inject http ${result.status}` : result.message);
         if (result.kind === "http") {
-          deps.log.warn(`ingress: inject failed status=${result.status} session=${targetSessionId} channel=${msg.channelId}`);
-          try { await msg.reply({ content: `inject failed (${result.status})`, allowedMentions: { repliedUser: false } }); } catch {}
+          deps.log.warn(`ingress: inject failed status=${result.status} error=${result.error ?? "-"} session=${targetSessionId} channel=${msg.channelId}`);
+          try {
+            await msg.reply({ content: injectHttpFailureReply(result.status, result.error), allowedMentions: { repliedUser: false } });
+          } catch {}
         } else {
           deps.log.warn(`ingress: inject network error session=${targetSessionId} channel=${msg.channelId}: ${result.message}`);
           try { await msg.reply({ content: `network error: ${result.message}`, allowedMentions: { repliedUser: false } }); } catch {}

@@ -57,4 +57,17 @@ describe("injectSession", () => {
       fetchImpl,
     })).resolves.toEqual({ ok: true });
   });
+
+  it("carries the error code of an HTTP failure so callers can explain it", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: "session_not_connected" }), {
+      status: 409, headers: { "content-type": "application/json" },
+    })) as unknown as typeof fetch;
+    await expect(injectSession({
+      concordiaUrl: "http://127.0.0.1:11111",
+      sessionId: "s1",
+      text: "hello",
+      source: "discord:1",
+      fetchImpl,
+    })).resolves.toEqual({ ok: false, kind: "http", status: 409, error: "session_not_connected" });
+  });
 });

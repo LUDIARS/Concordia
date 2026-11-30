@@ -368,6 +368,7 @@ import { createAgentInstructionsRuntime } from "../agent-instructions/runtime.js
 import { INSTRUCTION_INTAKE_TOKEN_SETTING } from "../agent-instructions/instruction-token.js";
 import { createDiscordChatRelayFromStore } from "../discord-chat-relay/runtime.js";
 import { attachWsServer } from "../api/ws.js";
+import { wsReceivers } from "../api/ws-receivers.js";
 import { eventBus } from "../events.js";
 import type { DiscordBotDeps, DiscordBotHandle } from "../discord/bot.js";
 import { startDiscordBot } from "../discord/bot.js";
@@ -3812,7 +3813,7 @@ export async function startBackend(): Promise<BackendHandle> {
       {
         name: "reset-runtime-ownership",
         run: () => {
-          const resetCount = repo.resetAllWsClients();
+          const resetCount = repo.resetAllWsClients(wsReceivers.entries());
           if (resetCount > 0) log.info({ count: resetCount }, "ws_clients reset after listen");
           startPostListenBackground();
         },

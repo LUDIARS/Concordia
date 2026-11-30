@@ -366,3 +366,40 @@ describe("sessions API — inject participants upsert 分岐", () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+describe("sessions API — inject to a Lictor session without a live WebSocket", () => {
+  it("refuses with 409 session_not_connected and emits nothing until a socket connects", async () => {
+    const { app } = makeTestApp();
+    const { eventBus } = await import("../src/events.js");
+    const { wsReceivers } = await import("../src/api/ws-receivers.js");
+    await app.request("/v1/sessions", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "lictor-offline", provider: "claude-code", repo_path: "/x", host: "h",
+        metadata: { wrapped_by: "lictor" } }),
+    });
+    const seen: string[] = [];
+    const unsubscribe = eventBus.subscribe(event => {
+      if (event.type === "session.inject" && event.target_session_id === "lictor-offline") seen.push(event.text);
+    });
+    try {
+      const refused = await app.request("/v1/sessions/lictor-offline/inject", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "hello", source: "discord:1:2:3" }),
+      });
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "session_not_connected" });
+      expect(seen).toEqual([]);
+
+      wsReceivers.opened("lictor-offline");
+      const delivered = await app.request("/v1/sessions/lictor-offline/inject", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "hello again", source: "discord:1:2:4" }),
+      });
+      expect(delivered.status).toBe(200);
+      expect(seen).toHaveLength(1);
+    } finally {
+      unsubscribe();
+      wsReceivers.closed("lictor-offline");
+    }
+  });
+});

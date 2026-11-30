@@ -83,6 +83,12 @@ export interface ChannelDirectory {
 }
 
 export interface SessionsApiDeps {
+  /**
+   * inject を受け取れる WebSocket が今あるか。 注入されていれば、 受け手のいない
+   * Lictor セッションへの inject を 409 session_not_connected で返す
+   * (inject-receiver-policy.ts)。 未注入なら判定しない。
+   */
+  injectReceivers?: { has: (sessionId: string) => boolean };
   consultationSafety?: Pick<import("../../consultation/safety-service.js").ConsultationSafetyService, "check">;
   isPrivateConsultation?: (sessionId: string) => boolean;
   syncInstructionFragments?: (input: Parameters<typeof import("../../work/instruction-fragments.js").syncInstructionFragments>[1]) => Promise<import("../../work/instruction-fragments.js").FragmentSyncResult>;

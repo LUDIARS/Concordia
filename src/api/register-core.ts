@@ -300,6 +300,7 @@ import type { DepartmentService } from "../departments/service.js";
 import type { TeamMetricsRepo } from "../db/team-metrics-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { EscalationRepo } from "../db/escalation-repo.js";
+import { wsReceivers } from "./ws-receivers.js";
 
 const restartLog = createChildLogger("api/backend-restart");
 const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
@@ -652,6 +653,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     "/v1/sessions",
     sessionsRouter({
       ...startupPolicyDeps,
+      injectReceivers: wsReceivers,
       controlJobs: deps.controlJobs,
       tasks: deps.tasks,
       taskStore: () => deps.taskStore,

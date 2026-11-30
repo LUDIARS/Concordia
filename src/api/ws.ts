@@ -21,6 +21,7 @@ import { reviveIfLost } from "./sessions/shared.js";
 import { secureValuesMatch } from "../shared/secure-compare.js";
 import { webSsoAllowsUpgrade, type WebSsoGate } from "../web-sso/http-gate.js";
 import { toWsObserverHeartbeat } from "./ws-observer-heartbeat.js";
+import { wsReceivers } from "./ws-receivers.js";
 
 const log = createChildLogger("ws");
 const PING_INTERVAL_MS = 25_000;
@@ -209,6 +210,7 @@ export function attachWsServer(
       }
     }
     clientSession.set(ws, sessionId);
+    if (sessionId) wsReceivers.opened(sessionId);
     log.debug({ clients: wss.clients.size, sessionId }, "ws connected");
     let registered = false;
     if (sessionId && sessionsRepo) {
@@ -255,6 +257,7 @@ export function attachWsServer(
     ws.on("close", () => {
       clearInterval(ping);
       clientSession.delete(ws);
+      if (sessionId) wsReceivers.closed(sessionId);
       if (registered && sessionId && sessionsRepo) {
         try {
           const after = sessionsRepo.decrementWsClients(sessionId);

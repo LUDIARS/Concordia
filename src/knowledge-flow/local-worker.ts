@@ -4,6 +4,7 @@ import { advanceArticle, type WorkerSettings } from "./article-worker.js";
 import { reviewServer } from "./review-server.js";
 import { concordiaBaseUrl, memoriaBaseUrl } from "../config/service-urls.js";
 import { publishApprovedArticle } from "./memoria-publication.js";
+import { describeWorkerFailure } from "./worker-failure.js";
 import { setTimeout as wait } from "node:timers/promises";
 function required(name: string): string { const v = process.env[name]?.trim(); if (!v)
     throw new Error("Missing " + name); return v; }
@@ -25,11 +26,11 @@ try {
             await advanceArticle(db, cfg);
         }
         catch (e) {
-            process.stderr.write("Knowledge flow worker: " + (e instanceof Error ? e.name : "error") + "\n");
+            process.stderr.write(describeWorkerFailure("Knowledge flow worker", e));
         }
         if (!stopped)
             await publishApprovedArticle(db, memoriaBaseUrl()).catch(error => {
-                process.stderr.write("Memoria publication: " + (error instanceof Error ? error.message : "failed") + "\n");
+                process.stderr.write(describeWorkerFailure("Memoria publication", error));
             });
         if (!stopped)
             await wait(2000);

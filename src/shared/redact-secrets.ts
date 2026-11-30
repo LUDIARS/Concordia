@@ -1,5 +1,5 @@
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:46fd284c */
-import augurContract_4e940a52 from './redact-secrets.contract.ts'; /* augur-inject:contract-predicate:37edc874 */
+import augurContract_4e940a52 from './redact-secrets.contract.js'; /* augur-inject:contract-predicate:37edc874 */
 /**
  * 表示・保存の直前に資格情報らしき文字列を伏せる最後の境界。
  *

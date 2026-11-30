@@ -1,5 +1,5 @@
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:6ffa3330 */
-import augurContract_125b9486 from './answer-recovery-policy.contract.ts'; /* augur-inject:contract-predicate:d7d0fdd9 */
+import augurContract_125b9486 from './answer-recovery-policy.contract.js'; /* augur-inject:contract-predicate:d7d0fdd9 */
 const REPLY_RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1_000;
 
 export function isRecentDiscussionPost(postedAt: number, now: number): boolean {

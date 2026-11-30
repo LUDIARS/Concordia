@@ -88,6 +88,15 @@ review-failed/merge-confirmation/review-wait/delegation-wait/task-active/task-bl
   意図的迂回に対するOS sandboxではない。provider固有の全ツール実行を捕捉したとは主張しない。
   command routing/作業イベントの既存hookは維持し、任意shellをAIの文章判定で代替する仕組みを追加しない。
 
+### ローカル Vitest の環境分離
+
+Actio `actio:094fa11f-0a82-4ef4-bb24-763eb2d3280f`。UX-CC-W1 / UX-CC-S1、CC-INV-01/02。
+一時 Git リポジトリを使うテストでは、Vitest の setup がテストワーカーの環境を所有する。
+Cc が記録した挿入位置の `core.hooksPath` だけを除き、残る Git 設定を順番どおり詰め直す。
+挿入位置があれば `CONCORDIA_SESSION_HOOK_*` も取り除く。位置の記録がなければ環境はそのまま使う。
+位置や設定配列の不整合は、環境を書き換える前に setup エラーとして返す。
+実セッションのフック注入とフック転送は既存の経路が所有する。
+
 ## 検証・復旧
 
 ### 承認済み委託のマージ完了（CC-DELEGATION-MERGE-01）

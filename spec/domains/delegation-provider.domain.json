@@ -8,6 +8,9 @@
       "pathPattern": "(^|/)src/control/session-git-hooks(\\.test)?\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/control/session-git-hook-test-environment(?:\\.(?:test|contract))?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/control/provider-preset(\\.test)?\\.ts$"
     },
     {

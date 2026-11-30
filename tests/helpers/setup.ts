@@ -18,8 +18,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach } from "vitest";
 import { flushCleanups } from "./cleanup.js";
+import { sessionGitHookTestEnvironmentPatch } from "../../src/control/session-git-hook-test-environment.js";
 import { buildRoleMap } from "../../src/model-catalog/role-map.js";
 import { writeRoleMapFile } from "../../src/model-catalog/role-map-file.js";
+
+// Git fixtures inherit the Vitest worker environment.
+for (const [name, value] of Object.entries(sessionGitHookTestEnvironmentPatch(process.env))) {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+}
 
 // TEMP / TMP が 8.3 短縮形 (C:\Users\MITARA~1.KAZ\...) の PC では、 tmpdir() 由来のパスと
 // git / realpath が返す長い形が一致せず、 cwd を比べるテストが環境だけで赤くなる

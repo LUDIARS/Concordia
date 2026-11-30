@@ -6406,6 +6406,8 @@
     { "source": "src/metrics/stall-stack-watchdog.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
     { "source": "src/metrics/stall-stack-worker.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
     { "source": "src/metrics/stall-stack-watchdog.fixture.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
-    { "source": "src/bootstrap/core.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] }
+    { "source": "src/bootstrap/core.ts", "tests": ["src/metrics/stall-stack-watchdog.test.ts"], "contracts": [] },
+    { "source": "src/control/session-git-hook-test-environment.ts", "tests": ["src/control/session-git-hook-test-environment.test.ts"], "contracts": ["vitest-session-git-hooks-C-633"] },
+    { "source": "src/control/session-git-hook-test-environment.contract.ts", "tests": ["src/control/session-git-hook-test-environment.test.ts"], "contracts": ["vitest-session-git-hooks-C-633"] }
   ]
 }

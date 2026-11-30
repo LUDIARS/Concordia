@@ -37,8 +37,8 @@ export function discordDiscussionAnswers(input: {
     if (!teamId || (recoveredTeam !== undefined && teamId !== recoveredTeam)) return;
     const post = { id: message.id, channelId: message.channelId, teamId, text: message.content,
       mentionsBot: message.mentions.users.some(user => user.bot) };
-    const submit = recoveredTeam === undefined ? worker.receive : worker.recover;
-    await submit(post, {
+    await worker.receive(post, {
+      react: async emoji => { await message.react(emoji); },
       recheck: async () => {
         const current = await message.channel.messages.fetch({ message: post.id, force: true });
         return !stopped && current.channelId === post.channelId && current.guildId === input.guildId
@@ -58,10 +58,7 @@ export function discordDiscussionAnswers(input: {
       const recoveredAt = now();
       const recent = messages.filter(message => isRecentDiscussionPost(message.createdTimestamp, recoveredAt));
       recent.sort((a, b) => a.createdTimestamp - b.createdTimestamp);
-      for (const message of recent) {
-        if (stopped || !input.ownsTeam(teamId)) return;
-        await receive(message, teamId);
-      }
+      await Promise.all(recent.map(message => receive(message, teamId)));
     },
     stop(): Promise<void> {
       stopped = true;

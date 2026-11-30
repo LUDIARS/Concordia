@@ -1,5 +1,5 @@
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:e9255f20 */
-import augurContract_df355f5a from './session-git-hook-test-environment.contract.ts'; /* augur-inject:contract-predicate:14ff2490 */
+import augurContract_df355f5a from './session-git-hook-test-environment.contract.js'; /* augur-inject:contract-predicate:14ff2490 */
 /** @implements spec/feature/shared-startup-context.md — ローカル Vitest の環境分離 */
 
 /** Prepare changes for the Vitest worker without mutating the supplied environment. */

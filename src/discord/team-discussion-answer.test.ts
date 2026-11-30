@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import Database from "better-sqlite3";
 import { ChannelType, type Guild, type Message } from "discord.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -5,6 +6,11 @@ import { teamDiscussionAnswerMigration } from "../db/team-discussion-answer-migr
 import { discussionNotionPage } from "../team-discussion-conversation/answer-settings.js";
 import { discordDiscussionAnswers } from "./team-discussion-answer.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
+
+vi.mock("node:timers/promises", async importOriginal => {
+  const timers = await importOriginal<typeof import("node:timers/promises")>();
+  return { ...timers, setTimeout: vi.fn(timers.setTimeout) };
+});
 
 const rootId = "42839cbfbab981779c27db37e9730f75";
 const childId = "42839cbfbab9812bb516fbb37a8ba853";
@@ -30,7 +36,10 @@ beforeEach(() => {
     INSERT INTO team_surfaces VALUES('team','企画相談','ideas'),('team','チーム相談','other'),('team','AI通知','alerts');`);
   teamDiscussionAnswerMigration.up(db);
 });
-afterEach(() => db.close());
+afterEach(() => {
+  vi.mocked(sleep).mockReset();
+  db.close();
+});
 
 function fixture(overrides: Partial<Parameters<typeof discordDiscussionAnswers>[0]> = {}) {
   let now = 100_000;
@@ -45,6 +54,7 @@ function fixture(overrides: Partial<Parameters<typeof discordDiscussionAnswers>[
 
 function post(id: string, overrides: object = {}, options: { channelId?: string; type?: ChannelType } = {}) {
   const reply = vi.fn().mockResolvedValue({ id: `reply-${id}` });
+  const react = vi.fn().mockResolvedValue({});
   const fetch = vi.fn();
   const channelId = options.channelId ?? "ideas";
   const type = options.type ?? ChannelType.GuildText;
@@ -52,9 +62,9 @@ function post(id: string, overrides: object = {}, options: { channelId?: string;
   const message = { id, guildId: "guild", channelId, author: { id: "human", bot: false }, inGuild: () => true,
     mentions: { users: [] }, content: "クリックの効果を確認してもらえますか", editedTimestamp: null,
     channel: { id: channelId, type, isThread: () => isThread, parentId: "category",
-      parent: { id: "ideas", parentId: "category" }, messages: { fetch } }, reply, ...overrides } as unknown as Message;
+      parent: { id: "ideas", parentId: "category" }, messages: { fetch } }, react, reply, ...overrides } as unknown as Message;
   fetch.mockResolvedValue(message);
-  return { message, fetch, reply };
+  return { message, fetch, react, reply };
 }
 
 it("uses live Notion summary excerpts for a human-facing Discord reply and stores its receipt", async () => {
@@ -67,6 +77,8 @@ it("uses live Notion summary excerpts for a human-facing Discord reply and store
   expect(worker.run).toHaveBeenNthCalledWith(2, expect.stringContaining(rootId), expect.objectContaining({
     allowedTools: expect.arrayContaining(["mcp__claude_ai_Notion__notion-fetch"]), recordPrompt: false,
   }));
+  expect(source.react).toHaveBeenCalledExactlyOnceWith("🤖");
+  expect(source.react.mock.invocationCallOrder[0]).toBeLessThan(worker.run.mock.invocationCallOrder[1]!);
   expect(worker.run.mock.calls[2]?.[0]).toContain(excerpt);
   expect(worker.run.mock.calls[2]?.[0]).not.toContain("対象外の情報");
   expect(source.fetch).toHaveBeenCalledWith({ message: "1", force: true });
@@ -156,10 +168,13 @@ it("answers recent unreserved Clicker-Test posts after history, once across a re
   expect(run.mock.calls[3]?.[0]).toContain("意見を求められた場合だけ");
   const answer = question.reply.mock.calls[0]?.[0].content;
   expect(answer).toContain(`Notion の該当箇所\n${excerpt}\n\nAI の意見\n短期目標があると続けやすいと思います。`);
+  expect(question.react).toHaveBeenCalledExactlyOnceWith("🤖");
+  expect(ordinary.react).not.toHaveBeenCalled();
   expect(ordinary.reply).not.toHaveBeenCalled();
   await worker.stop();
   await worker.restart().recover(clickerTestTeam, recovered);
   expect(run).toHaveBeenCalledTimes(4);
+  expect(question.react).toHaveBeenCalledTimes(1);
   expect(question.reply).toHaveBeenCalledOnce();
 });
 
@@ -213,6 +228,106 @@ it.each([
   expect(run).toHaveBeenCalledTimes(results.length);
   expect(source.reply).not.toHaveBeenCalled();
   expect(worker.warn).toHaveBeenCalledTimes(warnings);
+  if (results[0].stdout === "ai") {
+    expect(source.react).toHaveBeenCalledExactlyOnceWith("🤖");
+  } else {
+    expect(source.react).not.toHaveBeenCalled();
+  }
+});
+
+it("continues to reply when adding the reaction fails", async () => {
+  const worker = fixture();
+  const source = post("29");
+  source.react.mockRejectedValueOnce(new Error("Discord reaction unavailable"));
+  await worker.receive(source.message);
+  expect(worker.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("reaction failed"));
+  expect(source.reply).toHaveBeenCalledOnce();
+});
+
+it("classifies each post immediately and sends in order even when a later answer is prepared first", async () => {
+  const worker = fixture();
+  const first = post("31");
+  const ordinary = post("32");
+  const last = post("33");
+  let finishFirst!: (result: ReturnType<typeof successful>) => void;
+  const firstClassification = new Promise<ReturnType<typeof successful>>(resolve => { finishFirst = resolve; });
+  let finishCooldown!: () => void;
+  const cooldown = new Promise<void>(resolve => { finishCooldown = resolve; });
+  vi.mocked(sleep).mockReturnValueOnce(cooldown);
+  worker.run.mockReset()
+    .mockReturnValueOnce(firstClassification)
+    .mockResolvedValueOnce(successful("none"))
+    .mockResolvedValueOnce(successful("human"))
+    .mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(grounded())
+    .mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(grounded());
+
+  const firstReceipt = worker.receive(first.message);
+  const ordinaryReceipt = worker.receive(ordinary.message);
+  expect(worker.run).toHaveBeenCalledTimes(2);
+  await ordinaryReceipt;
+  expect(ordinary.react).not.toHaveBeenCalled();
+  const lastReceipt = worker.receive(last.message);
+  try {
+    expect(worker.run).toHaveBeenCalledTimes(3);
+    await expect.poll(() => worker.run.mock.calls.length).toBe(5);
+    expect(last.react).toHaveBeenCalledExactlyOnceWith("🤖");
+    expect(last.fetch).not.toHaveBeenCalled();
+    expect(last.reply).not.toHaveBeenCalled();
+
+    finishFirst(successful("human"));
+    await firstReceipt;
+    await expect.poll(() => vi.mocked(sleep).mock.calls[0]?.[0]).toBe(60_000);
+    expect(first.reply).toHaveBeenCalledOnce();
+    expect(last.reply).not.toHaveBeenCalled();
+
+    expect(last.fetch).not.toHaveBeenCalled();
+    worker.advance(60_000);
+    finishCooldown();
+    await lastReceipt;
+    expect(last.reply).toHaveBeenCalledOnce();
+    expect(last.reply.mock.invocationCallOrder[0]).toBeGreaterThan(first.reply.mock.invocationCallOrder[0]!);
+  } finally {
+    finishFirst(successful("none"));
+    finishCooldown();
+    await worker.stop();
+  }
+});
+
+it("reacts to a live question during cooldown while another channel can send", async () => {
+  const worker = fixture();
+  const waiting = post("34");
+  const independent = post("35", {}, { channelId: "other" });
+  let finishCooldown!: () => void;
+  const cooldown = new Promise<void>(resolve => { finishCooldown = resolve; });
+  vi.mocked(sleep).mockReturnValueOnce(cooldown);
+  db.prepare("INSERT INTO team_discussion_answer_receipts(message_id, channel_id, team_id, attempted_at) VALUES(?, ?, ?, ?)")
+    .run("previous", waiting.message.channelId, "team", 99_000);
+  worker.run
+    .mockResolvedValueOnce(successful("human"))
+    .mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(grounded());
+
+  const pending = worker.receive(waiting.message);
+  try {
+    expect(worker.run).toHaveBeenCalledTimes(1);
+    await expect.poll(() => vi.mocked(sleep).mock.calls[0]?.[0]).toBe(59_000);
+    expect(waiting.react).toHaveBeenCalledExactlyOnceWith("🤖");
+    expect(waiting.fetch).not.toHaveBeenCalled();
+
+    await worker.receive(independent.message);
+    expect(independent.reply).toHaveBeenCalledOnce();
+    expect(waiting.reply).not.toHaveBeenCalled();
+
+    worker.advance(59_000);
+    finishCooldown();
+    await pending;
+    expect(waiting.reply).toHaveBeenCalledOnce();
+  } finally {
+    finishCooldown();
+    await worker.stop();
+  }
 });
 
 it("blocks delivery when the message is edited during generation", async () => {
@@ -234,18 +349,19 @@ it("keeps an unknown send reserved across a worker restart and applies cooldown 
   await worker.stop();
   const restarted = worker.restart();
   worker.advance(59_999);
+  worker.run.mockResolvedValueOnce(successful("none"));
   await restarted.receive(post("14").message);
-  expect(worker.run).toHaveBeenCalledTimes(3);
+  expect(worker.run).toHaveBeenCalledTimes(4);
   worker.run.mockResolvedValueOnce(successful("none"));
   await restarted.receive(post("15", {}, { channelId: "other" }).message);
-  expect(worker.run).toHaveBeenCalledTimes(4);
+  expect(worker.run).toHaveBeenCalledTimes(5);
   worker.advance(1);
   await restarted.receive(source.message);
-  expect(worker.run).toHaveBeenCalledTimes(4);
+  expect(worker.run).toHaveBeenCalledTimes(5);
   expect(source.reply).toHaveBeenCalledTimes(1);
   worker.run.mockResolvedValueOnce(successful("none"));
   await restarted.receive(post("16").message);
-  expect(worker.run).toHaveBeenCalledTimes(5);
+  expect(worker.run).toHaveBeenCalledTimes(6);
 });
 
 it("stops during classification without starting a Notion read", async () => {
@@ -260,5 +376,6 @@ it("stops during classification without starting a Notion read", async () => {
   finish(successful("ai"));
   await Promise.all([receive, stop]);
   expect(run).toHaveBeenCalledTimes(1);
+  expect(source.react).not.toHaveBeenCalled();
   expect(source.reply).not.toHaveBeenCalled();
 });

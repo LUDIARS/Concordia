@@ -265,7 +265,7 @@ import type { TaskStore } from "../taskflow/store.js";
 import type { TaskflowStateStore } from "../taskflow/state-store.js";
 import { taskflowRouter } from "./taskflow.js";
 import { knowledgeFlowTasksRouter } from "./knowledge-flow-tasks.js";
-import { knowledgeFlowRunsRouter } from "./knowledge-flow-runs.js";
+import { KNOWLEDGE_STAGE_ABANDONED_ERROR, knowledgeFlowRunsRouter } from "./knowledge-flow-runs.js";
 import { stopCompletedSessionProcesses } from "../control/session-end-process.js";
 import { tasksRouter } from "./tasks.js";
 import { readSpawnEmoji } from "./spawn-emoji.js";
@@ -887,10 +887,14 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // ワーカーが受け入れた段階の委託 run を閉じ、 入力待ちで残る委託先を止める (同 KF-8)。
   app.route("/v1/knowledge-flow", knowledgeFlowRunsRouter({
     findRun: (id) => deps.delegation.findRun(id),
-    completeRun: (id) => deps.delegation.updateRunStatus(id, "completed", null),
+    closeRun: (id, outcome) => deps.delegation.updateRunStatus(id, outcome, outcome === "failed" ? KNOWLEDGE_STAGE_ABANDONED_ERROR : null),
     childMetadata: (sessionId) => {
       const session = deps.repo.findSession(sessionId);
       return session ? session.metadata : undefined;
+    },
+    childStartedAt: (sessionId) => {
+      const session = deps.repo.findSession(sessionId);
+      return session ? session.started_at * 1000 : null;
     },
     stopProcesses: (metadata) => stopCompletedSessionProcesses(metadata),
   }));

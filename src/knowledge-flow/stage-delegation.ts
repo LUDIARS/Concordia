@@ -62,7 +62,13 @@ export async function advanceStage<T>(cc: CcRequest, request: StageRequest<T>, c
         if (late !== null) return late;
         throw new Error("Delegation ended without a saved result");
     }
-    if (response.run.status !== "queued" && now - response.run.created_at > STAGE_TIMEOUT_MS)
-        throw new Error("Delegation timed out");
-    return null;
+    if (response.run.status === "queued" || now - response.run.created_at <= STAGE_TIMEOUT_MS) return null;
+    // 実行枠を待った時間は数えない。 委託先が動き始めた時刻 (子セッションの開始) から測る。
+    const started = startedView.parse(await cc("/v1/knowledge-flow/runs/started?" + new URLSearchParams({ request_key: request.key })));
+    if (started.started_at === null || now - started.started_at <= STAGE_TIMEOUT_MS) return null;
+    // この試行は捨てる。 次の試行は別のキーで起動するので、 この run を閉じて委託先を止めさせる。
+    await cc("/v1/knowledge-flow/runs/complete", "POST", { request_key: request.key, outcome: "failed" });
+    throw new Error("Delegation timed out");
 }
+
+const startedView = z.object({ started_at: z.number().nullable() });

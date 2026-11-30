@@ -26,6 +26,25 @@ it("asks Cc to close the run once the saved result is accepted, without launchin
     expect(await advanceStage(cc, stage, "D:/LUDIARS/Concordia")).not.toBeNull();
     expect(cc.mock.calls).toEqual([["/v1/knowledge-flow/runs/complete", "POST", { request_key: "knowledge-flow:8:g0:fetch:a1" }]]);
 });
+it("does not count the time a delegation waited for a slot toward its timeout", async () => {
+    const scope = { id: 9, url: "https://x.com/author/status/789", generation: 0, attempt: 0, root: tmpdir() + "/kf-test-" + Date.now() };
+    const now = 10 * 60 * 60 * 1000;
+    const cc = vi.fn()
+        .mockResolvedValueOnce({ ok: true, reused: true, terminal: false, run: { id: "r", status: "running", created_at: now - 3 * 60 * 60 * 1000 } })
+        .mockResolvedValueOnce({ started_at: now - 60 * 1000 });
+    expect(await advanceStage(cc, fetchStage(scope), "D:/LUDIARS/Concordia", now)).toBeNull();
+    expect(cc.mock.calls.map(call => call[0])).toEqual(["/v1/delegation/invoke", "/v1/knowledge-flow/runs/started?request_key=knowledge-flow%3A9%3Ag0%3Afetch%3Aa0"]);
+});
+it("closes the abandoned attempt as failed when the delegate ran past the timeout", async () => {
+    const scope = { id: 10, url: "https://x.com/author/status/790", generation: 0, attempt: 2, root: tmpdir() + "/kf-test-" + Date.now() };
+    const now = 10 * 60 * 60 * 1000;
+    const cc = vi.fn()
+        .mockResolvedValueOnce({ ok: true, reused: true, terminal: false, run: { id: "r", status: "running", created_at: now - 3 * 60 * 60 * 1000 } })
+        .mockResolvedValueOnce({ started_at: now - 20 * 60 * 1000 })
+        .mockResolvedValueOnce({ ok: true, closed: true });
+    await expect(advanceStage(cc, fetchStage(scope), "D:/LUDIARS/Concordia", now)).rejects.toThrow("Delegation timed out");
+    expect(cc.mock.calls[2]).toEqual(["/v1/knowledge-flow/runs/complete", "POST", { request_key: "knowledge-flow:10:g0:fetch:a2", outcome: "failed" }]);
+});
 it("retains the article identity when Cc is unavailable, and pauses a manually blocked task", async () => {
     const db = new Database(":memory:");
     const cfg: WorkerSettings = { ccUrl: "http://localhost", articleDir: tmpdir() };

@@ -6380,6 +6380,13 @@
     { "source": "src/db/team-discussion-daily-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-06"] },
     { "source": "src/shared/html-markup.ts", "tests": ["src/rules/notion-source-public.test.ts", "src/team-discussion-conversation/discussion-link-reader.test.ts"], "contracts": [] },
     { "source": "src/shared/ontime-runtime.ts", "tests": ["src/shared/redact-secrets.test.ts"], "contracts": [] },
-    { "source": "src/shared/redact-secrets.ts", "tests": ["src/shared/redact-secrets.test.ts"], "contracts": ["daily-security-C-628"] }
+    { "source": "src/shared/redact-secrets.ts", "tests": ["src/shared/redact-secrets.test.ts"], "contracts": ["daily-security-C-628"] },
+    { "source": "src/team-discussion-conversation/repost-day.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07", "team-discussion-repost-C-212"] },
+    { "source": "src/team-discussion-conversation/repost-day.contract.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["team-discussion-repost-C-212"] },
+    { "source": "src/team-discussion-conversation/repost-repository.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07"] },
+    { "source": "src/team-discussion-conversation/repost.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07"] },
+    { "source": "src/discord/team-discussion-repost.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07"] },
+    { "source": "src/discord/team-discussion-repost-cli.ts", "tests": ["src/discord/team-discussion-conversation.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07"] },
+    { "source": "src/discord/conn-config.ts", "tests": ["src/discord/conn-config.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-07"] }
   ]
 }

@@ -267,5 +267,6 @@
     ,{ "id": "daily-security-C-626", "criterion": "C-626 extractPublicPage(html, pageUrl): 公開 HTML から既存の題・本文・同一オリジンの子リンクを取り出し、範囲外の数値文字参照は原文で残す", "symbol": "extractPublicPage", "file": "src/rules/notion-source-public.ts", "module": "src/rules/notion-public-extraction.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "daily-security-C-627", "criterion": "C-627 extractLinkedHtml(html, url): 外枠を除き最初の main または article の本文を取り出す", "symbol": "extractLinkedHtml", "file": "src/team-discussion-conversation/linked-document.ts", "module": "src/team-discussion-conversation/linked-document.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "daily-security-C-628", "criterion": "C-628 redactJsonSecretValues(value): JSON の秘密値も伏せ、伏せ字済みの結果は再処理しても変わらない", "symbol": "redactJsonSecretValues", "file": "src/shared/redact-secrets.ts", "module": "src/shared/redact-secrets.contract.ts", "mode": "observe", "sample": 1 }
+    ,{ "id": "team-discussion-repost-C-212", "criterion": "C-212 matchesDiscussionRepostDay(through, day): Discord の through が対象日の JST 04:00 以上かつ翌 04:00 未満のときだけ選ぶ", "symbol": "matchesDiscussionRepostDay", "file": "src/team-discussion-conversation/repost-day.ts", "module": "src/team-discussion-conversation/repost-day.contract.ts", "mode": "observe", "sample": 1 }
   ]
 }

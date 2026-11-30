@@ -5,7 +5,7 @@
   "templateRules": [],
   "membership": [
     { "pathPattern": "(^|/)src/team-discussion-conversation/[^/]+\\.ts$" },
-    { "pathPattern": "(^|/)src/discord/team-discussion-(conversation|delivery|daily-delivery)(\\.test|\\.contract)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/team-discussion-(conversation|delivery|daily-delivery|repost|repost-cli)(\\.test|\\.contract)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-discussion-notice(\\.contract)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-attachment-(reader|fetcher)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/shared/team-discussion-attachments\\.ts$" },

@@ -10,6 +10,7 @@ import {
 } from "../../control/session-work-policy.js";
 import { applyPromptTitle } from "./prompt-title-summarizer.js";
 import { applySessionPlanEvent } from "./session-plan-event.js";
+import { applyLictorInjectNoticeEvent } from "./lictor-inject-notice-event.js";
 import { SESSION_PLAN_EVENT_KIND } from "../../session-plan/plan-state.js";
 
 export function registerEventsRoutes(app: Hono, deps: SessionsApiDeps): void {
@@ -118,6 +119,20 @@ app.post("/:id/event", async (c) => {
           author_label: message.author_label, ts: message.ts, is_actionable: false,
         }),
       }, session, parsed.data.payload ?? {}, ts);
+    }
+    // Lictor の inject 不達・起動保留はスレッドへ短く知らせる (spec/feature/lictor-inject-notice.md)。
+    // 通知の失敗で event の記録 (送り手への ok) を落とさない。
+    try {
+      applyLictorInjectNoticeEvent({
+        repo: deps.repo,
+        chat: deps.chat,
+        announce: (message) => eventBus.emit({
+          type: "chat.posted", message_id: message.id, channel: message.channel, session_id: message.session_id,
+          author_label: message.author_label, ts: message.ts, is_actionable: false,
+        }),
+      }, id, parsed.data.kind, parsed.data.payload ?? {}, ts);
+    } catch (error) {
+      log.warn(`lictor inject notice failed session=${id}: ${(error as Error).message}`);
     }
     eventBus.emit({ type: "session.event", session_id: id, kind: parsed.data.kind, ts });
     return c.json(plan === undefined ? { ok: true } : { ok: true, plan });

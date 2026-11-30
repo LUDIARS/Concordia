@@ -105,6 +105,24 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
     }
   };
 
+  const lastAssistantFrame = (sessionId: string): { ts: number; text: string } | null => {
+    const frames = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: LAST_MESSAGE_SCAN_FRAMES });
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const text = frames[i].kind === "text" ? assistantText(frames[i].payload) : null;
+      if (text) return { ts: frames[i].ts, text };
+    }
+    return null;
+  };
+
+  // 自動引き継ぎの awaiting_human と、 リポ担当の判断待ち報告 (§3.4 の 5) で同じ判定を使う。
+  const isAwaitingHuman = (session: SessionRow): Promise<boolean> => isSessionAwaitingHuman({
+    hasUnansweredQuestion: deps.hasUnansweredQuestion,
+    isHumanWaitActive: (sessionId) => isHumanWaitActive(deps.sessions, sessionId),
+    isWaitingForHumanResponse: (sessionId) => isWaitingForHumanResponse(deps.sessions, sessionId),
+    readTranscriptTail: deps.readTranscriptTail ?? readSessionTranscriptTail,
+    isAskMarkerPending: isAwaitingHumanInput,
+  }, session);
+
   const succession = wireSessionSuccessionService({
     sessions: deps.sessions, chat: deps.chat, transcriptLogs: deps.transcriptLogs, controlJobs: deps.controlJobs,
     runClaude: deps.runClaude, toSpawnProvider: deps.toSpawnProvider, forceExitGraceMs: deps.forceExitGraceMs, log: deps.log,
@@ -121,14 +139,8 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
     inject,
     postLine,
     childThread: deps.childThread,
-    lastAssistantText: (sessionId) => {
-      const frames = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: LAST_MESSAGE_SCAN_FRAMES });
-      for (let i = frames.length - 1; i >= 0; i--) {
-        const text = frames[i].kind === "text" ? assistantText(frames[i].payload) : null;
-        if (text) return text;
-      }
-      return null;
-    },
+    lastAssistantFrame,
+    isAwaitingHuman,
     recordPending: (input) => recordPendingRelictor({
       cwd: input.cwd, spawnId: input.spawnId, handoff: input.handoff, kind: "repo-agent", repoAgent: input.repoAgent,
     }),
@@ -147,13 +159,7 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
       const [last] = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: 1 });
       return last ? { ts: last.ts, kind: last.kind, payload: last.payload } : null;
     },
-    isAwaitingHuman: (session) => isSessionAwaitingHuman({
-      hasUnansweredQuestion: deps.hasUnansweredQuestion,
-      isHumanWaitActive: (sessionId) => isHumanWaitActive(deps.sessions, sessionId),
-      isWaitingForHumanResponse: (sessionId) => isWaitingForHumanResponse(deps.sessions, sessionId),
-      readTranscriptTail: deps.readTranscriptTail ?? readSessionTranscriptTail,
-      isAskMarkerPending: isAwaitingHumanInput,
-    }, session),
+    isAwaitingHuman,
     isSessionEnding: isSessionEndPending,
     recordAttempt: (sessionId, patch) => deps.sessions.mergeMetadata(sessionId, patch),
     succession,

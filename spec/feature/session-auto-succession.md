@@ -186,8 +186,17 @@ requested ──brief 受領──▶ spawning ──子が登録──▶ activ
    無ければ通常の作業規則に従うこと、完了・判断待ちは親へ報告されること」を機械で付ける。
 4. **親への通知**: 立てた担当 (session id・checkout・Discord スレッド) と、追加依頼の送り方を inject する。
    以後その checkout の実装は担当へ任せる。
-5. **終了**: 子の `session.ended` で親の行を `ended` にし、子の最後の発言の抜粋と PR 番号 (分かれば) を
-   親へ inject する。親が畳まれていれば何もしない (結果は子のチャンネルに残る)。
+5. **判断待ち・待機の報告**: 監視の走査ごとに、子 (`repo_agent_of` を持つ active セッション) が
+   判断待ち (`isSessionAwaitingHuman`: 未回答の質問カード・human-wait・`human_response_confirmation`・
+   ask マーカー) か完了境界で待機中 (§4.1) なら、子の最後の assistant 発言の抜粋と PR 番号を親へ inject する
+   (`【リポ担当の判断待ち】` / `【リポ担当の報告】`)。判定は `decideChildReport` (純関数、`repo-agent-report.ts`)。
+   - 同じ発言は二重に送らない: 子 metadata `repo_agent_report.last_key` (frame 時刻 + 本文ハッシュ) を
+     先に書き、書けたときだけ送る。新しい発言が来れば再び報告する。
+   - 親が畳まれていれば送らない。新規担当の設定 (`enabled`) を止めていても、既にいる子の報告は届ける。
+   - 2026-11-30 に子の判断待ち報告が親へ届かず、外から子が止まって見えたため追加した。
+6. **終了**: 子の `session.ended` で親の行を `ended` にし、子の最後の発言の抜粋と PR 番号 (分かれば) を
+   親へ inject する。最後の発言を 5 で送り済みなら抜粋を繰り返さず、終了と PR 番号だけを知らせる。
+   親が畳まれていれば何もしない (結果は子のチャンネルに残る)。
 
 ### 3.5 同じ checkout で再び止まったとき
 
@@ -240,6 +249,7 @@ frame が無いセッションは待機中としない。作業中の turn に�
 | ドメイン (純関数) | `session-idle.ts` | §4.1 |
 | ドメイン (純関数) | `repo-agent-policy.ts` | `resolveRegisteredRepo` / `isRepoMismatchDenial` / `decideRepoAgentHandoff` / 副契機の分岐判定 |
 | ドメイン (純関数) | `repo-brief.ts` | 依頼文の書き方・解析・子への依頼文・親への通知文 |
+| ドメイン (純関数) | `repo-agent-report.ts` | §3.4 の 5 (子の判断待ち・待機を親へ報告するかと報告済みの鍵) |
 | ドメイン (純関数) | `repo-agents-state.ts` | metadata `repo_agents[]` の読み書きと状態遷移 (§3.4 の図以外の遷移を拒否) |
 | ドメイン (純関数) | `auto-handover-metadata.ts` | metadata `auto_handover` (試行記録) の読み書き (INV-1) |
 | ドメイン (純関数) | `managed-session.ts` | 委託子・パートタイマー・リポ担当自身の判定 (managed_elsewhere / 再帰防止) |
@@ -272,6 +282,7 @@ frame が無いセッションは待機中としない。作業中の turn に�
 - [ ] repo-brief 受領 → pending 登録 → spawn (provider 親と同じ) → 子登録で依頼文 inject と親子 metadata の結合。
 - [ ] spawn 失敗で `spawn_failed`・pending 破棄。brief timeout で `brief_missing`。
 - [ ] 子の終了で親へ抜粋が届き、行が `ended`。
+- [ ] 子の判断待ち・完了境界の待機で親へ抜粋が 1 回届き、同じ発言は二重に送らず、親が畳まれていれば送らない。
 - [ ] `/:id/handover` `/:id/relictor` の既存挙動 (409 重複・spawn 失敗時の pending 破棄) が回帰しない。
 - [ ] watcher が判定 → 記録 → 実行の順で呼び、1 走査の spawn 上限を守る。
 

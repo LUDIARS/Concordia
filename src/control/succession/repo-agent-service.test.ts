@@ -28,6 +28,10 @@ function harness(options: { spawn?: (req: SpawnRequest) => Promise<SpawnResult>;
   const pending: Array<{ cwd: string; spawnId: string; handoff: string }> = [];
   const forgotten: string[] = [];
   const spawns: SpawnRequest[] = [];
+  const frames = new Map<string, { ts: number; text: string }>([
+    ["child-1", { ts: 900, text: "PR #900 を提出しました" }],
+  ]);
+  const awaiting = new Set<string>();
   let now = 1000;
   let seq = 0;
   const ports: RepoAgentServicePorts = {
@@ -49,7 +53,8 @@ function harness(options: { spawn?: (req: SpawnRequest) => Promise<SpawnResult>;
     inject: (id, text, source) => { injects.push({ id, text, source }); },
     postLine: (id, text) => { lines.push({ id, text }); },
     childThread: (id) => `<#thread-${id}>`,
-    lastAssistantText: () => "PR #900 を提出しました",
+    lastAssistantFrame: (id) => frames.get(id) ?? null,
+    isAwaitingHuman: async (session) => awaiting.has(session.id),
     recordPending: (input) => { pending.push(input); },
     forgetPending: (spawnId) => { forgotten.push(spawnId); },
     spawn: async (request) => {
@@ -64,7 +69,7 @@ function harness(options: { spawn?: (req: SpawnRequest) => Promise<SpawnResult>;
   const service = createRepoAgentService(ports);
   const rows = () => readRepoAgents(JSON.parse(sessions.get("parent")!.metadata ?? "{}") as Record<string, unknown>);
   return {
-    service, sessions, injects, lines, pending, forgotten, spawns, rows,
+    service, sessions, injects, lines, pending, forgotten, spawns, rows, frames, awaiting,
     advance: (sec: number) => { now += sec; },
   };
 }
@@ -227,5 +232,77 @@ describe("RepoAgentService: 時間切れ・終了・副契機", () => {
     expect(h.injects).toHaveLength(1);
     await h.service.sweep(h.sessions.get("parent")!, true);
     expect(h.injects).toHaveLength(1);
+  });
+});
+
+describe("RepoAgentService: 子の判断待ち・待機の報告 (§3.4 の 5)", () => {
+  const childMeta = JSON.stringify({ repo_agent_of: { parent_session_id: "parent", checkout: CHECKOUT, project_code: "Cc" } });
+  const setup = () => {
+    const h = harness();
+    h.sessions.set("child-1", row({ id: "child-1", repo_path: CHECKOUT, metadata: childMeta }));
+    const child = () => h.sessions.get("child-1")!;
+    return { h, child };
+  };
+
+  it("判断待ちの発言を見出し付きで親へ 1 回だけ届け、 同じ発言は二重に送らない", async () => {
+    const { h, child } = setup();
+    h.frames.set("child-1", { ts: 2000, text: "どちらの方針で進めますか？ PR #901 は提出済み" });
+    h.awaiting.add("child-1");
+    await h.service.sweep(child(), false);
+    expect(h.injects).toHaveLength(1);
+    expect(h.injects[0]).toMatchObject({ id: "parent", source: "auto:repo-agent" });
+    expect(h.injects[0]?.text).toContain("【リポ担当の判断待ち】");
+    expect(h.injects[0]?.text).toContain("PR: #901");
+    expect(h.injects[0]?.text).toContain("どちらの方針");
+    await h.service.sweep(child(), false);
+    await h.service.sweep(child(), true);
+    expect(h.injects).toHaveLength(1);
+  });
+
+  it("完了境界の待機は報告の見出しで届き、 新しい発言で再び届く", async () => {
+    const { h, child } = setup();
+    h.frames.set("child-1", { ts: 2000, text: "実装を終えました" });
+    await h.service.sweep(child(), true);
+    expect(h.injects.at(-1)?.text).toContain("【リポ担当の報告】");
+    h.frames.set("child-1", { ts: 2100, text: "審査を通過しマージしました" });
+    await h.service.sweep(child(), true);
+    expect(h.injects).toHaveLength(2);
+    expect(h.injects.at(-1)?.text).toContain("マージしました");
+  });
+
+  it("作業中・親が畳まれている・発言なしでは送らない", async () => {
+    const { h, child } = setup();
+    h.frames.set("child-1", { ts: 2000, text: "途中経過" });
+    await h.service.sweep(child(), false);
+    expect(h.injects).toHaveLength(0);
+    h.frames.delete("child-1");
+    await h.service.sweep(child(), true);
+    expect(h.injects).toHaveLength(0);
+    h.frames.set("child-1", { ts: 2000, text: "終わりました" });
+    h.sessions.set("parent", { ...h.sessions.get("parent")!, status: "ended" });
+    await h.service.sweep(child(), true);
+    expect(h.injects).toHaveLength(0);
+  });
+
+  it("報告済みの発言は終了通知で繰り返さない", async () => {
+    const { h, child } = setup();
+    await h.service.onAssistantText("parent", brief(CHECKOUT));
+    h.service.onChildRegistered({ parentSessionId: "parent", checkout: CHECKOUT, projectCode: "Cc" }, "child-1");
+    h.frames.set("child-1", { ts: 2000, text: "PR #902 をマージしました" });
+    await h.service.sweep(child(), true);
+    h.sessions.set("child-1", { ...child(), status: "ended" });
+    h.service.onSessionEnded("child-1");
+    const notice = h.injects.at(-1)?.text;
+    expect(notice).toContain("【リポ担当の終了】");
+    expect(notice).toContain("PR: #902");
+    expect(notice).toContain("送り済み");
+    expect(notice).not.toContain("マージしました");
+  });
+
+  it("担当でないセッションは報告の対象にしない", async () => {
+    const h = harness();
+    h.frames.set("parent", { ts: 2000, text: "終わりました" });
+    await h.service.sweep(h.sessions.get("parent")!, true);
+    expect(h.injects.filter((i) => i.text.includes("リポ担当の"))).toHaveLength(0);
   });
 });

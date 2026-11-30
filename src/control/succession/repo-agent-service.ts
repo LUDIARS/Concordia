@@ -36,6 +36,7 @@ import {
   buildChildEndedNoticeText,
   buildChildFollowupText,
   buildChildTitle,
+  buildChildWaitingNoticeText,
   buildRejectedBriefText,
   hasRepoBriefFence,
   parseRepoBriefs,
@@ -55,6 +56,14 @@ import {
   type RepoAgentTrigger,
   type RowsResult,
 } from "./repo-agents-state.js";
+import {
+  decideChildReport,
+  readLastReportedKey,
+  REPO_AGENT_REPORT_METADATA_KEY,
+  reportKeyOf,
+  reportMetadata,
+  type AssistantFrame,
+} from "./repo-agent-report.js";
 import type { RepoAgentSettings } from "./succession-settings.js";
 import type { SpawnBudget } from "./spawn-budget.js";
 
@@ -79,8 +88,10 @@ export interface RepoAgentServicePorts {
   postLine(sessionId: string, text: string): void;
   /** 子のスレッド表記 (Discord チャンネル mention 等)。 未作成なら null。 */
   childThread(childSessionId: string): string | null;
-  /** 子の最後の assistant 発言。 */
-  lastAssistantText(sessionId: string): string | null;
+  /** 子の最後の assistant 発言と時刻 (終了通知の抜粋と、 待機報告の鍵に使う)。 */
+  lastAssistantFrame(sessionId: string): AssistantFrame | null;
+  /** 人間 (親) の返事を待っているか (awaiting-human と同じ判定)。 */
+  isAwaitingHuman(session: SessionRow): Promise<boolean>;
   recordPending(input: { cwd: string; spawnId: string; handoff: string; repoAgent: PendingRepoAgentLink }): void;
   forgetPending(spawnId: string): void;
   spawn(request: SpawnRequest): Promise<SpawnResult>;
@@ -255,6 +266,36 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     }
   };
 
+  /** §3.4 の 5: 子 (リポ担当) が判断待ち・完了境界で待機に入ったら、 その発言を親へ 1 回だけ届ける。 */
+  const reportChildWaiting = async (child: SessionRow, idle: boolean): Promise<void> => {
+    const metadata = parseSessionMetadata(child.metadata);
+    const of = readRepoAgentOf(metadata);
+    if (!of) return;
+    const parent = ports.sessions.findSession(of.parent_session_id);
+    // 完了境界の最終回答が ask マーカーのこともあるので、 待機中でも判断待ちかを確かめて見出しを決める。
+    const decision = decideChildReport({
+      childActive: child.status === "active",
+      parentActive: parent?.status === "active",
+      idle,
+      awaitingHuman: await ports.isAwaitingHuman(child),
+      lastFrame: ports.lastAssistantFrame(child.id),
+      lastReportedKey: readLastReportedKey(metadata),
+    });
+    if (decision.action !== "report" || !parent) return;
+    // 記録先行 (INV-1): 鍵を書けたときだけ送る。 別経路が先に同じ鍵を書いていれば送らない。
+    let claimed = false;
+    ports.sessions.updateMetadata(child.id, (current) => {
+      if (readLastReportedKey(current) === decision.key) return current;
+      claimed = true;
+      return { ...current, [REPO_AGENT_REPORT_METADATA_KEY]: reportMetadata(decision.key, decision.kind, ports.now()) };
+    });
+    if (!claimed) return;
+    ports.inject(parent.id, buildChildWaitingNoticeText({
+      childSessionId: child.id, checkout: of.checkout, kind: decision.kind, message: decision.text,
+    }), REPO_AGENT_INJECT_SOURCE);
+    ports.log.info(`repo-agent: 子の ${decision.kind} を親へ報告 parent=${parent.id} child=${child.id}`);
+  };
+
   const proposeBranches = (parent: SessionRow): void => {
     const candidates = branchedCheckouts({
       launchCheckout: launchCheckoutOf(parent.repo_path, ports.registeredRepos()),
@@ -330,8 +371,11 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
       const parent = ports.sessions.findSession(of.parent_session_id);
       // 親が畳まれていれば何もしない (結果は子のチャンネルに残る)。
       if (!parent || parent.status !== "active") return;
+      const last = ports.lastAssistantFrame(sessionId);
+      const reportedKey = readLastReportedKey(parseSessionMetadata(child.metadata));
       ports.inject(parent.id, buildChildEndedNoticeText({
-        childSessionId: sessionId, checkout: of.checkout, lastMessage: ports.lastAssistantText(sessionId),
+        childSessionId: sessionId, checkout: of.checkout, lastMessage: last?.text ?? null,
+        alreadyReported: last !== null && reportKeyOf(last) === reportedKey,
       }), REPO_AGENT_INJECT_SOURCE);
       ports.postLine(parent.id, buildAssignmentLine({
         projectCode: of.project_code, checkout: of.checkout, childThread: ports.childThread(sessionId),
@@ -341,6 +385,8 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
 
     async sweep(session, idle) {
       if (session.status !== "active") return;
+      // 子として親へ約束した報告は、 設定で新規の担当を止めていても届ける。
+      await reportChildWaiting(session, idle);
       expire(session);
       if (!ports.settings().enabled) return;
       await retryPending(session);

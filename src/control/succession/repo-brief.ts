@@ -160,6 +160,8 @@ export function buildChildEndedNoticeText(input: {
   childSessionId: string;
   checkout: string;
   lastMessage: string | null;
+  /** 最後の発言を判断待ち・待機の報告で送り済み。 抜粋は繰り返さない。 */
+  alreadyReported?: boolean;
 }): string {
   const prs = extractPrNumbers(input.lastMessage ?? "");
   const excerpt = (input.lastMessage ?? "").trim();
@@ -168,8 +170,34 @@ export function buildChildEndedNoticeText(input: {
     `【リポ担当の終了】${input.checkout} の担当 ${input.childSessionId} が終了しました。`,
     prs.length ? `PR: ${prs.map((n) => `#${n}`).join(", ")}` : null,
     "",
-    "## 担当の最後の発言 (抜粋)",
-    clipped || "(発言を取得できませんでした。担当のチャンネルを確認してください)",
+    ...(input.alreadyReported
+      ? ["最後の発言は直前の報告で送り済みです。"]
+      : ["## 担当の最後の発言 (抜粋)", clipped || "(発言を取得できませんでした。担当のチャンネルを確認してください)"]),
+  ].filter((line): line is string => line !== null).join("\n");
+}
+
+/** 子が判断待ち・完了境界で待機に入ったことを親へ知らせる文 (§3.4 の 5)。 */
+export function buildChildWaitingNoticeText(input: {
+  childSessionId: string;
+  checkout: string;
+  kind: "awaiting_human" | "idle";
+  message: string;
+}): string {
+  const prs = extractPrNumbers(input.message);
+  const excerpt = input.message.trim();
+  const clipped = excerpt.length > EXCERPT_MAX_CHARS ? `${excerpt.slice(0, EXCERPT_MAX_CHARS)}…` : excerpt;
+  const heading = input.kind === "awaiting_human"
+    ? `【リポ担当の判断待ち】${input.checkout} の担当 ${input.childSessionId} が返事を待っています。`
+    : `【リポ担当の報告】${input.checkout} の担当 ${input.childSessionId} が作業の区切りで待機しています。`;
+  return [
+    heading,
+    prs.length ? `PR: ${prs.map((n) => `#${n}`).join(", ")}` : null,
+    input.kind === "awaiting_human"
+      ? `返事は POST /v1/sessions/${input.childSessionId}/inject か担当のチャンネルで渡してください。`
+      : null,
+    "",
+    "## 担当の発言 (抜粋)",
+    clipped,
   ].filter((line): line is string => line !== null).join("\n");
 }
 

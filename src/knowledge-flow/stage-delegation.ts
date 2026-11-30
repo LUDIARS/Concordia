@@ -44,7 +44,12 @@ async function savedResult<T>(request: StageRequest<T>): Promise<T | null> {
  */
 export async function advanceStage<T>(cc: CcRequest, request: StageRequest<T>, cwd: string, now = Date.now()): Promise<T | null> {
     const saved = await savedResult(request);
-    if (saved !== null) return saved;
+    if (saved !== null) {
+        // 結果を受け入れたので run を閉じさせる。 委託先は完了報告をせず入力待ちで残り、
+        // 閉じないと実行枠を塞ぎ続ける。 終わった run・知らないキーには Cc が何もしない (冪等)。
+        await cc("/v1/knowledge-flow/runs/complete", "POST", { request_key: request.key });
+        return saved;
+    }
     // cwd は Cc が記事 task の照会で返す作業ディレクトリ (/v1/knowledge-flow の repo_path)。
     const response = invoked.parse(await cc("/v1/delegation/invoke", "POST", {
         call_name: request.callName, args: request.args, spawn: true, cwd,

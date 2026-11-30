@@ -265,6 +265,8 @@ import type { TaskStore } from "../taskflow/store.js";
 import type { TaskflowStateStore } from "../taskflow/state-store.js";
 import { taskflowRouter } from "./taskflow.js";
 import { knowledgeFlowTasksRouter } from "./knowledge-flow-tasks.js";
+import { knowledgeFlowRunsRouter } from "./knowledge-flow-runs.js";
+import { stopCompletedSessionProcesses } from "../control/session-end-process.js";
 import { tasksRouter } from "./tasks.js";
 import { readSpawnEmoji } from "./spawn-emoji.js";
 import type { CcTaskRepository } from "../fallback-tasks/repository.js";
@@ -881,6 +883,16 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   app.route("/v1/knowledge-flow", knowledgeFlowTasksRouter({
     store: deps.taskStore,
     repoPath: () => deps.projectCodes.findByCode("Cc")?.repo_path ?? null,
+  }));
+  // ワーカーが受け入れた段階の委託 run を閉じ、 入力待ちで残る委託先を止める (同 KF-8)。
+  app.route("/v1/knowledge-flow", knowledgeFlowRunsRouter({
+    findRun: (id) => deps.delegation.findRun(id),
+    completeRun: (id) => deps.delegation.updateRunStatus(id, "completed", null),
+    childMetadata: (sessionId) => {
+      const session = deps.repo.findSession(sessionId);
+      return session ? session.metadata : undefined;
+    },
+    stopProcesses: (metadata) => stopCompletedSessionProcesses(metadata),
   }));
   app.route("/v1/tasks", tasksRouter(deps.fallbackTasks));
   if (deps.director) {

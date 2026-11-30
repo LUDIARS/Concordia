@@ -1,5 +1,7 @@
 import Database from "better-sqlite3";
 import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createArticleInbox } from "./slack-receipt.js";
 import { initializeLedger } from "./article-ledger.js";
@@ -14,6 +16,15 @@ it("leaves fetching to a Cc delegation keyed by the article, without calling a m
     const [path, method, body] = cc.mock.calls[0];
     expect([path, method]).toEqual(["/v1/delegation/invoke", "POST"]);
     expect(body).toMatchObject({ call_name: "grok-knowledge-article", request_key: "knowledge-flow:7:g0:fetch:a0", cwd: "D:/LUDIARS/Concordia" });
+});
+it("asks Cc to close the run once the saved result is accepted, without launching it again", async () => {
+    const scope = { id: 8, url: "https://x.com/author/status/456", generation: 0, attempt: 1, root: tmpdir() + "/kf-test-" + Date.now() };
+    const stage = fetchStage(scope);
+    await mkdir(dirname(stage.savePath), { recursive: true });
+    await writeFile(stage.savePath, "# 題\n\n## 原文\n\n本文\n\n## 要約\n\n要約\n", "utf8");
+    const cc = vi.fn().mockResolvedValue({ ok: true, closed: true });
+    expect(await advanceStage(cc, stage, "D:/LUDIARS/Concordia")).not.toBeNull();
+    expect(cc.mock.calls).toEqual([["/v1/knowledge-flow/runs/complete", "POST", { request_key: "knowledge-flow:8:g0:fetch:a1" }]]);
 });
 it("retains the article identity when Cc is unavailable, and pauses a manually blocked task", async () => {
     const db = new Database(":memory:");

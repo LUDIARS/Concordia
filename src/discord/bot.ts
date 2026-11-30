@@ -103,6 +103,7 @@ import { dispatchWorkPost } from "../taskflow/project-work-dispatch.js";
 import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 import { startTeamDiscussionFacilitation } from "./team-discussion-conversation.js";
+import { discordDiscussionAnswers } from "./team-discussion-answer.js";
 import { parseInjectSource } from "../shared/inject-source.js";
 import { eventSessionId } from "./projection.js";
 import { resolveIntake } from "./intake-router.js";
@@ -289,7 +290,7 @@ export { shouldPostPermissionRequestToDiscord } from "./permission-request-flag.
 
 export type DiscordHeadlessRunner = (
   prompt: string,
-  opts?: RwfRunOptions & { timeoutMs?: number; conversationOnly?: boolean; signal?: AbortSignal; recordPrompt?: boolean },
+  opts?: RwfRunOptions & { timeoutMs?: number; conversationOnly?: boolean; signal?: AbortSignal; recordPrompt?: boolean; allowedTools?: readonly string[] },
 ) => Promise<RwfRunResult>;
 export type DiscordRepinSession = (sessionId: string) => Promise<{ ok: boolean; path?: string | null; error?: string }>;
 
@@ -1116,6 +1117,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let managementDiscord: ManagementDiscord | null = null;
   let sprintDialoguesDiscord: SprintDialoguesDiscord | null = null;
   let teamDiscussionFacilitation: ReturnType<typeof startTeamDiscussionFacilitation> | undefined;
+  let teamDiscussionAnswers: ReturnType<typeof discordDiscussionAnswers> | undefined;
   let dailyGoalDiscord: DailyGoalDiscord | null = null;
   let controlChannelDiscord: ControlChannelDiscord | null = null;
   const readWorkPhase = (sessionId: string) => {
@@ -1282,6 +1284,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     const deliveryStopped = stopArticleDelivery?.();
     stopArticleDelivery = undefined;
     const discussionStopped = teamDiscussionFacilitation?.stop();
+    const discussionAnswersStopped = teamDiscussionAnswers?.stop();
     choresDiscord?.stopChores();
     choresDiscord = null;
     deskDiscord?.stop();
@@ -1321,6 +1324,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (reactionListenerTimer) { clearInterval(reactionListenerTimer); reactionListenerTimer = null; }
     if (commandRegistrationWatch) { commandRegistrationWatch.stop(); commandRegistrationWatch = null; }
     await discussionStopped;
+    await discussionAnswersStopped;
     await deliveryStopped;
   };
   const stopAfterGatewayInstability = (status: string, error: string): void => {
@@ -1434,6 +1438,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, subsidiaryId,
           historyReady: teamId => !recoveringDiscussions.has(teamId), ownsTeam: teamOwnedByRuntime,
           run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
+        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
+          getConfig: makeDiscordConfigRepo(deps.db).get, run: deps.runHeadless, warn: message => log.warn(message) });
       }
       // 部署フォーラム (departments.md §9.3)。 自社所有・既定でない・稼働中の部署だけ。
       for (const department of departmentsRepo.listForOrganization(subsidiaryId ?? null)) {
@@ -2005,9 +2011,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   client.on(Events.ClientReady, onClientReady);
   clientListenerCleanup.push(() => client.off(Events.ClientReady, onClientReady));
 
-  const forwardWorkPost = (message: Message) => {
+  const forwardWorkPost = (message: Message, live = false) => {
     if (!message.guildId || message.author.bot || message.webhookId || message.system) return;
     if (!collectTeamMessage(deps.db, teamOwnedByRuntime, message)) return;
+    if (live) void teamDiscussionAnswers?.receive(message)
+      .catch(() => log.warn(`team discussion Notion reply admission failed for message ${message.id}`));
     void dispatchWorkPost({ guild: message.guildId, channel: message.channelId, id: message.id, text: message.content }, async () => {
       const member = await message.guild?.members.fetch({ user: message.author.id, force: true });
       return { role: staffRepo.roleOf("discord", message.author.id), discordRoles: member ? [...member.roles.cache.keys()].filter(id => id !== message.guildId) : [] };
@@ -2030,7 +2038,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return;
     }
     companyPinSharing.pinNotice(msg);
-    forwardWorkPost(msg);
+    forwardWorkPost(msg, true);
     // サービスへ中継する指定チャンネル (spec/feature/discord-chat-relay.md)。 受け持った発言は他の ingress へ回さない。
     if (chatRelaySurface?.handlesMessage(msg)) {
       void chatRelaySurface.message(msg).catch((error) => log.warn(`discord chat relay failed: ${(error as Error).name}`));
@@ -3549,7 +3557,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
   } catch (error) {
     detachClientListeners();
-    await teamDiscussionFacilitation?.stop();
+    await Promise.all([teamDiscussionFacilitation?.stop(), teamDiscussionAnswers?.stop()]);
     await gatewayLease.release();
     throw error;
   }

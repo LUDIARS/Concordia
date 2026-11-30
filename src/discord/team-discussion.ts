@@ -12,6 +12,19 @@ export function discussionOwner(db: Database.Database, channel: string, category
   return row && DISCUSSIONS.some(name => name === row.surface) ? row.team_id : null;
 }
 
+function discussionSurface(message: Message) {
+  if (!message.inGuild() || message.channel.type === ChannelType.PrivateThread) return null;
+  const channel = message.channel;
+  return channel.isThread() ? channel.parent : channel;
+}
+
+const isHumanPost = (message: Message): boolean => !(message.author.bot || message.webhookId || message.system);
+
+export function humanDiscussionOwner(db: Database.Database, message: Message): string | null {
+  const surface = isHumanPost(message) ? discussionSurface(message) : null;
+  return surface ? discussionOwner(db, surface.id, surface.parentId) : null;
+}
+
 /**
  * セクションチャンネルの投稿を記録する。 画像・添付だけの投稿も捨てない (2026-11-26 neco 指示
  * 「画像だけの投稿を無視しないようにして」)。 添付は情報 (id・名前・種類・サイズ) だけを持ち、
@@ -20,9 +33,9 @@ export function discussionOwner(db: Database.Database, channel: string, category
 export function collectTeamMessage(db: Database.Database, ownsTeam: (id: string) => boolean, message: Message) {
   if (!message.inGuild()) return false;
   const channel = message.channel;
-  const human = !(message.author.bot || message.webhookId || message.system);
+  const human = isHumanPost(message);
   const publicChannel = channel.type !== ChannelType.PrivateThread;
-  const surface = channel.isThread() ? channel.parent : channel;
+  const surface = discussionSurface(message);
   const team = human && publicChannel && surface ? discussionOwner(db, surface.id, surface.parentId) : null;
   const attachments = describeMessageAttachments(message.attachments?.values() ?? []);
   const hasContent = !!message.content || attachments.length > 0;

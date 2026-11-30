@@ -27,8 +27,9 @@ import { teamDiscussionAttachmentsMigration } from "./team-discussion-attachment
 import { teamRoleAssignmentAuditMigration } from "./team-role-assignment-audit.js";
 import { teamDiscussionLinkCacheMigration } from "./team-discussion-link-cache-migration.js";
 import { teamDiscussionDailyMigration } from "./team-discussion-daily-migration.js";
+import { teamDiscussionAnswerMigration } from "./team-discussion-answer-migration.js";
 
-export const SCHEMA_VERSION = 168;
+export const SCHEMA_VERSION = 169;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3931,6 +3932,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   teamRoleAssignmentAuditMigration,
   teamDiscussionLinkCacheMigration,
   teamDiscussionDailyMigration,
+  teamDiscussionAnswerMigration,
 ];
 
 /**

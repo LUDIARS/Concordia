@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { ChannelType, type Guild, type Message } from "discord.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { teamDiscussionAnswerMigration } from "../db/team-discussion-answer-migration.js";
-import { discussionNotionPage } from "../team-discussion-conversation/answer-settings.js";
+import { discussionNotionSources } from "../team-discussion-conversation/answer-settings.js";
 import { discordDiscussionAnswers } from "./team-discussion-answer.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 
@@ -19,11 +19,12 @@ const clickerTestPage = "42839cbfbab981b88b7ef654ff7b18a0";
 const dayMs = 86_400_000;
 const summaryTitle = "AIまとめ（企画案・提案・仕様）";
 const excerpt = "仕様の断片 4：クリックでコインが増える。";
+const cite = (pageId = rootId, text = excerpt) => ({ pageId, text });
 const notion = (id: string, title: string, text: string, children: object[] = []) =>
   successful(JSON.stringify({ status: "ok", page: { id, title, text, children } }));
 const successful = (stdout: string) => ({ ok: true, stdout, stderr: "" });
 const rooted = () => notion(rootId, "チーム", `# チーム資料\n## ${summaryTitle}\n${excerpt}\n### 詳細\nテスト対象\n## 別資料\n対象外の情報`);
-const grounded = () => successful(JSON.stringify({ answer: "クリックでコインが増えます。", excerpts: [excerpt], followUp: null }));
+const grounded = () => successful(JSON.stringify({ answer: "クリックでコインが増えます。", excerpts: [cite()] }));
 
 let db: Database.Database;
 beforeEach(() => {
@@ -78,31 +79,83 @@ it("uses live Notion summary excerpts for a human-facing Discord reply and store
     allowedTools: expect.arrayContaining(["mcp__claude_ai_Notion__notion-fetch"]), recordPrompt: false,
   }));
   expect(source.react).toHaveBeenCalledExactlyOnceWith("🤖");
-  expect(source.react.mock.invocationCallOrder[0]).toBeLessThan(worker.run.mock.invocationCallOrder[1]!);
+  expect(source.react.mock.invocationCallOrder[0]).toBeGreaterThan(worker.run.mock.invocationCallOrder[2]!);
+  expect(source.react.mock.invocationCallOrder[0]).toBeLessThan(source.reply.mock.invocationCallOrder[0]!);
   expect(worker.run.mock.calls[2]?.[0]).toContain(excerpt);
   expect(worker.run.mock.calls[2]?.[0]).not.toContain("対象外の情報");
   expect(source.fetch).toHaveBeenCalledWith({ message: "1", force: true });
   expect(source.reply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: expect.stringContaining(excerpt),
     allowedMentions: { parse: [], repliedUser: false }, failIfNotExists: true, nonce: "1", enforceNonce: true }));
-  expect(source.reply.mock.calls[0]?.[0].content).toContain("最終判断は当事者にお願いします");
+  expect(source.reply.mock.calls[0]?.[0].content).toContain(`Notion の該当箇所\nチーム\n${excerpt}`);
   expect(db.prepare("SELECT attempted_at, reply_id FROM team_discussion_answer_receipts WHERE message_id='1'").get())
     .toEqual({ attempted_at: 100_000, reply_id: "reply-1" });
 });
 
-it("reads the named child when needed and shows related material alongside a gap", async () => {
+it("reads the named child and omits the unsupported part of a mixed question", async () => {
   const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
     .mockResolvedValueOnce(successful("ai"))
     .mockResolvedValueOnce(notion(rootId, "チーム", "root", [{ id: childId, title: summaryTitle }]))
     .mockResolvedValueOnce(notion(childId, summaryTitle, excerpt))
-    .mockResolvedValueOnce(successful(JSON.stringify({ answer: null, excerpts: [excerpt], followUp: "コインの上限を確認する。" })));
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: "クリックでコインが増えます。", excerpts: [cite(childId)], followUp: "コインの上限を確認する。",
+    })));
   const worker = fixture({ run });
   const source = post("2");
   await worker.receive(source.message);
   expect(run.mock.calls[2]?.[0]).toContain(childId);
-  expect(source.reply.mock.calls[0]?.[0].content).toContain("Notion のまとめには記載がありません");
-  expect(source.reply.mock.calls[0]?.[0].content).toContain("コインの上限を確認する");
-  expect(source.reply.mock.calls[0]?.[0].content).toContain(excerpt);
-  expect(source.reply.mock.calls[0]?.[0].content).not.toContain("最終判断");
+  expect(source.reply.mock.calls[0]?.[0].content)
+    .toBe(`クリックでコインが増えます。\n\nNotion の該当箇所\n${summaryTitle}\n${excerpt}`);
+  expect(run.mock.calls[3]?.[0]).not.toContain("followUp");
+});
+
+it("searches the configured roots and cites a course article by title", async () => {
+  const courseRoot = "42439cbfbab9803fbc58cae11c3e51f3";
+  const otherRoot = "42839cbfbab981a88b7ef654ff7b18a0";
+  const article = "32539cbfbab982558c8d8123b6eaa077";
+  const outside = "32539cbfbab982558c8d8123b6eaa078";
+  const quote = "手に入れた資源を使って次の生産を増やす。";
+  const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
+    .mockResolvedValueOnce(successful("ai")).mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(successful(JSON.stringify({ articles: [
+      { id: outside, title: "範囲外", text: "範囲外の本文", ancestorIds: [outside] },
+      { id: article, title: "メカニクスのはなし", text: quote, ancestorIds: [courseRoot] },
+    ] })))
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: "拡大再生産は資源を次の生産に使う仕組みです。", excerpts: [cite(article, quote)],
+      opinion: "投資の選択を面白くできると思います。",
+    })));
+  const worker = fixture({ run, getConfig: () => JSON.stringify({ team: {
+    summaryPageId: rootId, rootPageIds: [courseRoot, otherRoot],
+  } }) });
+  const question = "拡大再生産について Claude はどう思う？";
+  const source = post("36", { content: question });
+  await worker.receive(source.message);
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(run.mock.calls[2]?.[0]).toContain(JSON.stringify({ question, rootPageIds: [courseRoot, otherRoot] }));
+  expect(run.mock.calls[2]?.[1]).toMatchObject({ recordPrompt: false, allowedTools: [
+    "mcp__claude_ai_Notion__notion-fetch", "mcp__claude_ai_Notion__notion-search",
+    "mcp__claude_ai_Notion__notion-query-data-sources",
+  ] });
+  expect(run.mock.calls[3]?.[0]).toContain(excerpt);
+  expect(run.mock.calls[3]?.[0]).toContain(quote);
+  expect(run.mock.calls[3]?.[0]).not.toContain("範囲外の本文");
+  expect(source.reply.mock.calls[0]?.[0].content).toContain(`メカニクスのはなし\n${quote}\n\nAI の意見`);
+});
+
+it("does not start article search when configured roots change during the summary read", async () => {
+  let setting = JSON.stringify({ team: { summaryPageId: rootId, rootPageIds: [childId] } });
+  const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
+    .mockResolvedValueOnce(successful("human"))
+    .mockImplementationOnce(async () => {
+      setting = JSON.stringify({ team: rootId });
+      return rooted();
+    });
+  const worker = fixture({ run, getConfig: () => setting });
+  const source = post("37");
+  await worker.receive(source.message);
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(source.react).not.toHaveBeenCalled();
+  expect(source.reply).not.toHaveBeenCalled();
 });
 
 it("skips unmapped teams, private threads, other guilds and nonhuman or edited posts", async () => {
@@ -115,11 +168,14 @@ it("skips unmapped teams, private threads, other guilds and nonhuman or edited p
   const unmapped = fixture({ getConfig: () => "{}" });
   await unmapped.receive(post("10").message);
   expect(unmapped.run).not.toHaveBeenCalled();
-  expect(discussionNotionPage(null, "team_63cc334401314b27bc28d48a4697b2c3")).toBe(rootId);
-  expect(discussionNotionPage(null, "team_8d0db01580324225a753b541b6c7542e")).toBe(childId);
-  expect(discussionNotionPage(null, clickerTestTeam)).toBe(clickerTestPage);
-  expect(discussionNotionPage("{}", clickerTestTeam)).toBeNull();
-  expect(discussionNotionPage(null, "team")).toBeNull();
+  expect(discussionNotionSources(null, "team_63cc334401314b27bc28d48a4697b2c3")).toEqual({ summaryPageId: rootId, rootPageIds: [] });
+  expect(discussionNotionSources(null, "team_8d0db01580324225a753b541b6c7542e")?.summaryPageId).toBe(childId);
+  expect(discussionNotionSources(null, clickerTestTeam)?.summaryPageId).toBe(clickerTestPage);
+  expect(discussionNotionSources("{}", clickerTestTeam)).toBeNull();
+  expect(discussionNotionSources(null, "team")).toBeNull();
+  expect(discussionNotionSources(JSON.stringify({ team: {
+    summaryPageId: rootId, rootPageIds: ["32539CBF-BAB9-8255-8C8D-8123B6EAA077", "32539cbfbab982558c8d8123b6eaa077"],
+  } }), "team")).toEqual({ summaryPageId: rootId, rootPageIds: ["32539cbfbab982558c8d8123b6eaa077"] });
 });
 
 it("answers recent unreserved Clicker-Test posts after history, once across a restart", async () => {
@@ -131,7 +187,7 @@ it("answers recent unreserved Clicker-Test posts after history, once across a re
     .mockResolvedValueOnce(successful("ai"))
     .mockResolvedValueOnce(notion(clickerTestPage, summaryTitle, excerpt))
     .mockResolvedValueOnce(successful(JSON.stringify({
-      answer: null, excerpts: [excerpt], followUp: "継続する目的を確認する。", opinion: "短期目標があると続けやすいと思います。",
+      answer: null, excerpts: [], opinion: "短期目標があると続けやすいと思います。",
     })));
   const worker = fixture({ run, getConfig: () => null, now: () => now });
   const archived = vi.fn().mockResolvedValue({ hasMore: false, threads: { values: () => [], last: () => undefined } });
@@ -167,7 +223,7 @@ it("answers recent unreserved Clicker-Test posts after history, once across a re
   expect(run.mock.calls[2]?.[0]).toContain(clickerTestPage);
   expect(run.mock.calls[3]?.[0]).toContain("意見を求められた場合だけ");
   const answer = question.reply.mock.calls[0]?.[0].content;
-  expect(answer).toContain(`Notion の該当箇所\n${excerpt}\n\nAI の意見\n短期目標があると続けやすいと思います。`);
+  expect(answer).toBe("AI の意見\n短期目標があると続けやすいと思います。");
   expect(question.react).toHaveBeenCalledExactlyOnceWith("🤖");
   expect(ordinary.react).not.toHaveBeenCalled();
   expect(ordinary.reply).not.toHaveBeenCalled();
@@ -182,11 +238,10 @@ it("does not expose an opinion field in a reply to a human", async () => {
   const worker = fixture();
   worker.run.mockReset().mockResolvedValueOnce(successful("human")).mockResolvedValueOnce(rooted())
     .mockResolvedValueOnce(successful(JSON.stringify({
-      answer: "コインが増えます。", excerpts: [excerpt], followUp: null, opinion: "資料にない意見",
+      answer: "コインが増えます。", excerpts: [cite()], opinion: "資料にない意見",
     })));
   const source = post("27");
   await worker.receive(source.message);
-  expect(source.reply.mock.calls[0]?.[0].content).toContain("最終判断は当事者にお願いします");
   expect(source.reply.mock.calls[0]?.[0].content).not.toContain("資料にない意見");
 });
 
@@ -218,7 +273,12 @@ it.each([
   ["bad classifier output", [successful("unexpected")], 1],
   ["Notion failure", [successful("ai"), { ...rooted(), ok: false }], 1],
   ["generation failure", [successful("ai"), rooted(), { ...grounded(), ok: false }], 1],
-  ["invented excerpt", [successful("ai"), rooted(), successful(JSON.stringify({ answer: "推測", excerpts: ["存在しない一文"], followUp: null }))], 1],
+  ["invented excerpt", [successful("ai"), rooted(), successful(JSON.stringify({ answer: "推測", excerpts: [cite(rootId, "存在しない一文")] }))], 1],
+  ["quotation attributed to the wrong page", [successful("ai"), rooted(), successful(JSON.stringify({ answer: "推測", excerpts: [cite(childId)] }))], 1],
+  ["an AI question without evidence or opinion", [successful("ai"), rooted(), successful(JSON.stringify({ answer: null, excerpts: [], opinion: null }))], 0],
+  ["a human question with only an opinion", [successful("human"), rooted(), successful(JSON.stringify({
+    answer: null, excerpts: [cite()], opinion: "人の代わりに決める",
+  }))], 0],
 ] as const)("does not reply on %s", async (_label, results, warnings) => {
   const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>();
   for (const result of results) run.mockResolvedValueOnce(result);
@@ -228,11 +288,7 @@ it.each([
   expect(run).toHaveBeenCalledTimes(results.length);
   expect(source.reply).not.toHaveBeenCalled();
   expect(worker.warn).toHaveBeenCalledTimes(warnings);
-  if (results[0].stdout === "ai") {
-    expect(source.react).toHaveBeenCalledExactlyOnceWith("🤖");
-  } else {
-    expect(source.react).not.toHaveBeenCalled();
-  }
+  expect(source.react).not.toHaveBeenCalled();
 });
 
 it("continues to reply when adding the reaction fails", async () => {

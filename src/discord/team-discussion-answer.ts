@@ -1,10 +1,10 @@
 import type { Database } from "better-sqlite3";
 import type { Message } from "discord.js";
 import { answerDiscussionQuestions } from "../team-discussion-conversation/answer-question.js";
-import { readDiscussionNotionSummary } from "../team-discussion-conversation/answer-notion.js";
+import { readDiscussionNotionMaterial } from "../team-discussion-conversation/answer-notion.js";
 import { isRecentDiscussionPost } from "../team-discussion-conversation/answer-recovery-policy.js";
 import { discussionAnswerRepository } from "../team-discussion-conversation/answer-repository.js";
-import { DISCUSSION_NOTION_PAGES_KEY, discussionNotionPage } from "../team-discussion-conversation/answer-settings.js";
+import { DISCUSSION_NOTION_PAGES_KEY, discussionNotionSources } from "../team-discussion-conversation/answer-settings.js";
 import type { RunClaudeOptions } from "../rules/claude-runner.js";
 import { humanDiscussionOwner } from "./team-discussion.js";
 
@@ -19,11 +19,15 @@ export function discordDiscussionAnswers(input: {
 }) {
   const now = input.now ?? Date.now;
   let stopped = false;
+  const sourcesForTeam = (teamId: string) => discussionNotionSources(input.getConfig(DISCUSSION_NOTION_PAGES_KEY), teamId);
   const worker = answerDiscussionQuestions({
     repo: discussionAnswerRepository(input.db),
-    pageForTeam: teamId => discussionNotionPage(input.getConfig(DISCUSSION_NOTION_PAGES_KEY), teamId),
-    readNotion: (page, signal) => readDiscussionNotionSummary(page,
-      (prompt, options) => input.run(prompt, { ...options, signal, recordPrompt: false })),
+    sourcesForTeam,
+    readNotion: (sources, question, signal, stillEligible) => readDiscussionNotionMaterial(sources, question,
+      async (prompt, options) => {
+        if (!stillEligible()) throw new Error("Discussion Notion sources changed");
+        return input.run(prompt, { ...options, signal, recordPrompt: false });
+      }),
     run: input.run,
     owns: post => input.ownsTeam(post.teamId),
     warn: input.warn,
@@ -53,8 +57,7 @@ export function discordDiscussionAnswers(input: {
   return {
     receive,
     async recover(teamId: string, messages: readonly Message[]): Promise<void> {
-      if (stopped || !input.ownsTeam(teamId)
-          || !discussionNotionPage(input.getConfig(DISCUSSION_NOTION_PAGES_KEY), teamId)) return;
+      if (stopped || !input.ownsTeam(teamId) || !sourcesForTeam(teamId)) return;
       const recoveredAt = now();
       const recent = messages.filter(message => isRecentDiscussionPost(message.createdTimestamp, recoveredAt));
       recent.sort((a, b) => a.createdTimestamp - b.createdTimestamp);

@@ -1,16 +1,23 @@
+import type { DiscussionAnswer, DiscussionMaterial } from "./answer-policy.js";
+import type { DiscussionAudience } from "./question-policy.js";
+
 export default {
-  post(result: string | null, output: string, material: string, audience: "ai" | "human"): boolean {
-    let response: { answer?: string | null; excerpts?: string[]; followUp?: string | null } | null;
-    try { response = JSON.parse(output); } catch { return result === null; }
-    const short = (value: unknown, max: number) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
-    if (!response || !Array.isArray(response.excerpts) || response.excerpts.length > 3) return result === null;
-    const grounded = response.excerpts.every(excerpt => short(excerpt, 240) && material.includes(excerpt.trim()));
-    const hasAnswer = short(response.answer, 650) && response.excerpts.length > 0;
-    const hasFollowUp = short(response.followUp, 240);
-    if (!grounded || (response.answer !== null && !hasAnswer) || (response.followUp !== null && !hasFollowUp)
-        || (!hasAnswer && !hasFollowUp)) return result === null;
-    return result !== null && result.length <= 2000 && response.excerpts.every(excerpt => result.includes(excerpt.trim()))
-      && (!hasFollowUp || result.includes("Notion のまとめには記載がありません"))
-      && (audience !== "human" || result.includes("最終判断は当事者にお願いします"));
+  post(result: DiscussionAnswer, output: string, material: readonly DiscussionMaterial[], audience: DiscussionAudience): boolean {
+    let raw: { answer?: string | null; excerpts?: { pageId: string; text: string }[]; opinion?: string } | null;
+    try { raw = JSON.parse(output); } catch { return result.kind === "invalid"; }
+    if (!raw || !Array.isArray(raw.excerpts) || raw.excerpts.length > 3) return result.kind === "invalid";
+    const opinion = typeof raw.opinion === "string" ? raw.opinion.trim() : "";
+    const canUseOpinion = audience === "ai" && opinion.length > 0 && opinion.length <= 240;
+    if (raw.answer === null) {
+      return canUseOpinion ? result.kind === "reply" && result.content === `AI の意見\n${opinion}` : result.kind === "none";
+    }
+    const matches = raw.excerpts.map(excerpt => {
+      const text = typeof excerpt?.text === "string" ? excerpt.text.trim() : "";
+      return text && text.length <= 240 && material.find(page => page.pageId === excerpt.pageId && page.text.includes(text));
+    });
+    const answer = typeof raw.answer === "string" ? raw.answer.trim() : "";
+    if (!answer || answer.length > 650 || !matches.length || matches.some(page => !page)) return result.kind === "invalid";
+    return result.kind === "reply" && result.content.length <= 2000 && result.content.startsWith(answer + "\n\n")
+      && matches.every((page, i) => page && result.content.includes(`${page.title}\n${raw.excerpts![i]!.text.trim()}`));
   },
 };

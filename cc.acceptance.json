@@ -6416,6 +6416,14 @@
     { "source": "src/discord/team-discussion-answer.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-09", "CC-TEAM-DISCUSSION-11"] },
     { "source": "src/team-discussion-conversation/answer-question.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-09", "CC-TEAM-DISCUSSION-11"] },
     { "source": "src/team-discussion-conversation/answer-reaction-policy.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-636"] },
-    { "source": "src/team-discussion-conversation/answer-reaction-policy.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-636"] }
+    { "source": "src/team-discussion-conversation/answer-reaction-policy.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-636"] },
+    { "source": "src/discord/team-discussion-answer.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-08", "CC-TEAM-DISCUSSION-11"] },
+    { "source": "src/team-discussion-conversation/answer-question.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-08", "CC-TEAM-DISCUSSION-11"] },
+    { "source": "src/team-discussion-conversation/answer-prompts.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-08"] },
+    { "source": "src/team-discussion-conversation/answer-notion.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["CC-TEAM-DISCUSSION-08", "team-discussion-answer-C-638"] },
+    { "source": "src/team-discussion-conversation/answer-notion-search.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-638"] },
+    { "source": "src/team-discussion-conversation/answer-notion-search.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-638"] },
+    { "source": "src/team-discussion-conversation/answer-settings.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-637"] },
+    { "source": "src/team-discussion-conversation/answer-settings.contract.ts", "tests": ["src/discord/team-discussion-answer.test.ts"], "contracts": ["team-discussion-answer-C-637"] }
   ]
 }

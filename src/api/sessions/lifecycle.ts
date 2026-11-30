@@ -17,7 +17,7 @@ import {
 import { eventBus, runCompaction, makeCompactionIO, collectRecentContext, generateHandoff, runClaude, resolveLictorTarget, fetchFromLictor, spawnSession, claimPendingDelegationSpawn, recordPendingRelictor, claimPendingRelictor, stopSessionByLictorPid, isPidAlive, parseLictorPid, parseAgentClientPid, lastHumanRequester, prefixRequesterTag, parseGoalInput, readGoalFromMetadata, mergeGoalIntoMetadata, buildCollaborationContextPacket, parseInjectSource, log, PROMPT_LOG_PREVIEW_CHARS, FORCE_EXIT_GRACE_MS, RELICTOR_INJECT_SOURCE, RELICTOR_REINJECT_HEADER, HANDOVER_INJECT_SOURCE, HANDOVER_REINJECT_HEADER, StartSchema, PatchSchema, EventSchema, InjectSchema, GoalSchema, TranscriptFrameSchema, PermissionRequestSchema, PermissionResponseSchema, TitleSuggestionSchema, TitleSetSchema, PendingQuestionSchema, AnswerQuestionSchema, ForkSchema, toSpawnProvider, buildAdvisory, serializeSession, syntheticPurgedSession, proxyGet, nowSec, reviveIfLost, logInactiveTranscriptPost, safeParse, parseMeta } from "./runtime.js";
 import { endSessionNow } from "../../control/end-session-command.js";
 import { STARTUP_POLICY_KEY, readStartupPolicy } from "../../control/startup-policy.js";
-import { resolveStartupPolicy, requestStartupPolicyRefresh } from "./startup-policy-check.js";
+import { resolveStartupPolicy, requestStartupPolicyRefresh, deliverScheduledStartupPolicy } from "./startup-policy-check.js";
 import { resolveDelegationRunIdForSession } from "../../delegation/coordination.js";
 import { emitDelegationRunChanged } from "../../delegation/run-events.js";
 import { projectDelegationSessionLinks } from "../../delegation/session-links.js";
@@ -343,24 +343,12 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       });
       // Lictor opens its session-scoped WS immediately after register returns.
       // Delay mirrors relictor handoff delivery and avoids racing that attach.
+      // 登録直後の再計算は予約中の案内を差し替えるだけなので、全文の配送はここで 1 回に限る。
+      const loggedRevision = readStartupPolicy(deps.repo.findSession(input.id)?.metadata ?? null)?.revision ?? null;
       setTimeout(() => {
-        // A newer binding/configuration may have superseded the initial packet.
-        try {
-          if (readStartupPolicy(deps.repo.findSession(input.id)?.metadata ?? null)?.text !== sessionWorkPolicyText) return;
-          deps.repo.updateMetadata(input.id, (metadata) => ({ ...metadata,
-            [STARTUP_POLICY_KEY]: { ...readStartupPolicy(JSON.stringify(metadata)), delivery: "queued" } }));
-        } catch {
-          // Shutdown can close the repository before this delayed delivery runs.
-          log.warn("startup policy delivery skipped: repository unavailable");
-          return;
-        }
-        eventBus.emit({
-          type: "session.inject",
-          target_session_id: input.id,
-          text: sessionWorkPolicyText!,
-          source: SESSION_WORK_POLICY_SOURCE,
-          ts: nowSec(),
-        });
+        // Shutdown can close the repository before this delayed delivery runs.
+        void deliverScheduledStartupPolicy(deps, input.id, loggedRevision)
+          .catch((err) => log.warn({ err }, "startup policy delivery skipped"));
       }, 1500).unref?.();
     }
 

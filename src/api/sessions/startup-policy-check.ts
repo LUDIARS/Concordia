@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { SessionsApiDeps } from "./deps.js";
 import type { SessionRow } from "../../shared/types.js";
 import { eventBus } from "../../events.js";
-import { buildStartupPolicy, readStartupPolicy, startupPolicyDelta, STARTUP_POLICY_KEY } from "../../control/startup-policy.js";
+import { buildStartupPolicy, readStartupPolicy, startupPolicyDelta, STARTUP_POLICY_KEY, type StartupPolicySnapshot } from "../../control/startup-policy.js";
 import { SESSION_WORK_POLICY_SOURCE } from "../../control/session-work-policy.js";
 import { selectStartupPolicyProject } from "../../control/startup-policy-project.js";
 import { createChildLogger } from "../../shared/logger.js";
@@ -70,8 +70,17 @@ export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promis
     || current.repo_origin !== session.repo_origin || current.target_project !== session.target_project
     || current.provider !== session.provider
     || contextEvidenceKey(current.metadata) !== contextEvidenceKey(session.metadata)
-    || readStartupPolicy(current.metadata)?.revision !== baseline?.revision) {
+    || readStartupPolicy(current.metadata)?.revision !== baseline?.revision
+    || readStartupPolicy(current.metadata)?.delivery !== baseline?.delivery) {
     return { revision: readStartupPolicy(current?.metadata ?? null)?.revision ?? null, changed: false, delivery: "unconfirmed", stale: true };
+  }
+  // 初回案内がまだ遅延配送前なら、別に全文を送らず予約中の案内を最新版へ差し替える。
+  // 配送は deliverScheduledStartupPolicy が 1 回だけ行い、プロジェクト規則もその後に届ける。
+  if (baseline?.delivery === "scheduled") {
+    if (baseline.revision !== policy.revision) {
+      deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [STARTUP_POLICY_KEY]: { ...policy, delivery: "scheduled" } }));
+    }
+    return { revision: policy.revision, changed: baseline.revision !== policy.revision, delivery: "unconfirmed" };
   }
   const text = startupPolicyDelta(baseline, policy);
   if (text) {
@@ -88,6 +97,34 @@ export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promis
     workspaceRoots: () => deps.resolveWorkspaceRoots?.() ?? [],
   }, id).catch((err) => log.warn({ err, session_id: id }, "project rules delivery failed"));
   return { revision: policy.revision, changed: !!text, delivery: "unconfirmed" };
+}
+
+/**
+ * 予約中の初回案内を 1 回だけ配送する。登録後に差し替えられていれば最新版を送る。
+ * 既に配送済み (queued) なら何もしない。配送した本文を返す。
+ */
+export async function deliverScheduledStartupPolicy(deps: PolicyDeps, id: string, loggedRevision: string | null): Promise<string | null> {
+  let delivered: StartupPolicySnapshot | null = null;
+  deps.repo.updateMetadata(id, (metadata) => {
+    const current = readStartupPolicy(JSON.stringify(metadata));
+    if (current?.delivery !== "scheduled") return metadata;
+    delivered = current;
+    return { ...metadata, [STARTUP_POLICY_KEY]: { ...current, delivery: "queued" } };
+  });
+  const policy = delivered as StartupPolicySnapshot | null;
+  if (!policy) return null;
+  const ts = Math.floor(Date.now() / 1000);
+  // 登録時に記録した版と違う版を送るときだけ、実際に送った本文を記録する。
+  if (policy.revision !== loggedRevision) {
+    deps.repo.appendEvent({ session_id: id, ts, kind: "inject", payload: { source: SESSION_WORK_POLICY_SOURCE, text: policy.text, revision: policy.revision } });
+  }
+  eventBus.emit({ type: "session.inject", target_session_id: id, text: policy.text, source: SESSION_WORK_POLICY_SOURCE, ts });
+  await deliverProjectRules({
+    repo: deps.repo,
+    projects: () => deps.projectCodes?.list() ?? [],
+    workspaceRoots: () => deps.resolveWorkspaceRoots?.() ?? [],
+  }, id).catch((err) => log.warn({ err, session_id: id }, "project rules delivery failed"));
+  return policy.text;
 }
 
 /** Binding remains responsive while registry lookup and resource discovery run. */

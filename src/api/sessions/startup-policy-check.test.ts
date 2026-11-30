@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { makeTestDb } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { ProjectCodesRepo } from "../../db/project-codes-repo.js";
-import { refreshStartupPolicy, registerStartupPolicyCheck, resolveStartupPolicy } from "./startup-policy-check.js";
+import { deliverScheduledStartupPolicy, refreshStartupPolicy, registerStartupPolicyCheck, resolveStartupPolicy } from "./startup-policy-check.js";
 import { STARTUP_POLICY_KEY, readStartupPolicy } from "../../control/startup-policy.js";
 import type { ProjectStartupWorkflow } from "../../control/project-startup-workflow.js";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
@@ -33,6 +33,29 @@ it("uses the initial resolver snapshot without injecting it twice", async () => 
   repo.mergeMetadata("policy-fixture", { [STARTUP_POLICY_KEY]: policy });
   expect(await refreshStartupPolicy(deps, "policy-fixture")).toMatchObject({ changed: false, delivery: "unconfirmed" });
   expect(repo.recentEvents("policy-fixture", 10)).toHaveLength(0);
+});
+
+it("replaces a scheduled initial policy and delivers the full text only once", async () => {
+  const { repo, deps } = fixture();
+  const { policy: initial } = await resolveStartupPolicy(deps, repo.findSession("policy-fixture")!, null, false);
+  repo.mergeMetadata("policy-fixture", { [STARTUP_POLICY_KEY]: { ...initial, delivery: "scheduled" } });
+  // 登録直後に branch が確定して再計算されても、予約中の案内を差し替えるだけで送らない。
+  repo.patchSession("policy-fixture", { branch: "main" });
+  await refreshStartupPolicy(deps, "policy-fixture");
+  await refreshStartupPolicy(deps, "policy-fixture");
+  expect(repo.recentEvents("policy-fixture", 10)).toHaveLength(0);
+  const scheduled = readStartupPolicy(repo.findSession("policy-fixture")!.metadata)!;
+  expect(scheduled).toMatchObject({ delivery: "scheduled" });
+  expect(scheduled.fields.branch).toBe("main");
+
+  const delivered = await deliverScheduledStartupPolicy(deps, "policy-fixture", initial.revision);
+  expect(delivered).toBe(scheduled.text);
+  expect(await deliverScheduledStartupPolicy(deps, "policy-fixture", initial.revision)).toBeNull();
+  const injects = repo.recentEvents("policy-fixture", 10).filter((event) => event.kind === "inject");
+  expect(injects).toHaveLength(1);
+  expect(readStartupPolicy(repo.findSession("policy-fixture")!.metadata)).toMatchObject({ delivery: "queued" });
+  // 配送後に変わらなければ差分も出ない。
+  expect((await refreshStartupPolicy(deps, "policy-fixture")).changed).toBe(false);
 });
 
 it("repairs missing policy without tracking workflow changes", async () => {

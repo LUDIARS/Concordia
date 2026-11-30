@@ -10,17 +10,17 @@ function canReplace(error: unknown): boolean {
   return code === 10008 || code === 50005 || code === 50013;
 }
 
-async function findUnacknowledged(notice: TextChannel, botUserId: string, marker: string, startedAt: number,
+async function findUnacknowledged(notice: TextChannel, marker: string, startedAt: number,
   signal: AbortSignal): Promise<string | null> {
   // Discord returns an empty page without this permission, even if our post exists.
-  if (!notice.permissionsFor(botUserId)?.has(PermissionFlagsBits.ReadMessageHistory)) {
+  if (!notice.permissionsFor(notice.client.user.id)?.has(PermissionFlagsBits.ReadMessageHistory)) {
     throw new Error("The team AI notice history cannot be verified");
   }
   let before: string | undefined;
   const oldestPossible = startedAt - HISTORY_CLOCK_MARGIN_MS;
   while (!signal.aborted) {
     const page = await notice.messages.fetch({ limit: 100, before, cache: false });
-    const match = page.find(message => message.author.id === botUserId
+    const match = page.find(message => message.author.id === notice.client.user.id
       && message.embeds.some(embed => embed.footer?.text === marker));
     if (match) return match.id;
     const oldest = page.last();
@@ -38,7 +38,6 @@ export async function deliverDailyDiscussionPart(input: {
   isAllowed: () => boolean;
   signal: AbortSignal;
   now: () => number;
-  botUserId?: string;
 }): Promise<string | null> {
   const { repo, key, notice, embed, signal } = input;
   if (signal.aborted || !input.isAllowed()) return null;
@@ -56,9 +55,7 @@ export async function deliverDailyDiscussionPart(input: {
   if (signal.aborted || !input.isAllowed()) return null;
   const pending = previous && !previous.messageId ? previous : repo.begin(key, previous, input.now());
   const marker = markerFor(key, pending.generation);
-  const recovered = pending === previous
-    ? await findUnacknowledged(notice, input.botUserId ?? notice.client.user.id, marker, pending.startedAt, signal)
-    : null;
+  const recovered = pending === previous ? await findUnacknowledged(notice, marker, pending.startedAt, signal) : null;
   if (signal.aborted || !input.isAllowed()) return null;
   const options = { embeds: [{ ...embed, footer: { text: marker } }], allowedMentions: { parse: [] as [] } };
   let messageId: string;

@@ -12,13 +12,6 @@ interface DailyPart {
 export class DiscussionDailyRepository {
   constructor(private readonly db: Database, private readonly guild: string) {}
 
-  hasDifferentRange(range: Range): boolean {
-    return Boolean(this.db.prepare(`
-      SELECT 1 FROM team_discussion_daily_ranges
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@day AND through_id<>@through
-    `).get({ ...range, guild: this.guild }));
-  }
-
   accumulate(range: Range, delta: string): string {
     const key = { ...range, guild: this.guild, delta };
     this.db.prepare(`

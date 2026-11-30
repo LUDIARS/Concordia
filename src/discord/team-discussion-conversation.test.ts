@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { ChannelType, Client, Collection, Routes, type Guild, type Message, type MessageCreateOptions } from "discord.js";
+import { ChannelType, Collection, type Guild, type Message, type MessageCreateOptions } from "discord.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { teamDiscussionConversationMigration } from "../db/team-discussion-conversation-migration.js";
 import { teamDiscussionAttachmentsMigration } from "../db/team-discussion-attachments-migration.js";
@@ -12,11 +12,8 @@ import { DISCUSSION_QUIET_MS, parseDiscussionDecision } from "../team-discussion
 import { DiscussionFacilitationRepository } from "../team-discussion-conversation/repository.js";
 import { DiscussionDailyRepository } from "../team-discussion-conversation/daily-repository.js";
 import { discussionDay } from "../team-discussion-conversation/daily-window.js";
-import { repostDiscussionNotices } from "../team-discussion-conversation/repost.js";
-import { discussionRepostDay, matchesDiscussionRepostDay } from "../team-discussion-conversation/repost-day.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 import { discordDiscussionDelivery, discussionPostOptions } from "./team-discussion-delivery.js";
-import { discordDiscussionRepostDelivery } from "./team-discussion-repost.js";
 import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
 
 const firstAt = 1_800_000_000_000;
@@ -485,130 +482,4 @@ it("resumes at the next part and retains the legacy receipt and checkpoint", asy
     embeds: [expect.objectContaining({ description: "案" })],
   }));
   expect(state(db)).toMatchObject({ state: "done", delivered_through: "1", receipt_ids: '["legacy","discord-id"]' });
-});
-
-const repostDay = "2026-11-29";
-const repostCutoff = Date.parse("2026-11-29T19:00:00Z");
-const snowflakeAt = (at: number) => String((BigInt(at) - 1_420_070_400_000n) << 22n);
-
-function saveLegacyDiscussion(through: string, options: {
-  team?: string; channel?: string; receipt?: string; delta?: string; state?: string;
-} = {}) {
-  db.prepare(`INSERT INTO team_discussion_facilitation(guild_id, team_id, channel_id, surface_id, attempt_through,
-    delivered_through, state, delta, receipt_ids) VALUES ('guild', ?, ?, 'ideas', ?, ?, ?, ?, ?)`).run(
-    options.team ?? "team", options.channel ?? "ideas", through, through, options.state ?? "done",
-    options.delta ?? "保存した差分", options.receipt ?? '["legacy"]',
-  );
-}
-
-it("selects a real JST date and uses the through snowflake across the 04:00 cutoff", () => {
-  expect(discussionRepostDay(repostDay)).toBe(repostDay);
-  for (const invalid of ["2026-02-29", "2026-11-31", "2026-11-9", "2026-11-29T04:00:00+09:00"]) {
-    expect(() => discussionRepostDay(invalid)).toThrow("YYYY-MM-DD");
-  }
-  expect(matchesDiscussionRepostDay(snowflakeAt(repostCutoff - 86_400_001), repostDay)).toBe(false);
-  expect(matchesDiscussionRepostDay(snowflakeAt(repostCutoff - 86_400_000), repostDay)).toBe(true);
-  expect(matchesDiscussionRepostDay(snowflakeAt(repostCutoff - 1), repostDay)).toBe(true);
-  expect(matchesDiscussionRepostDay(snowflakeAt(repostCutoff), repostDay)).toBe(false);
-  expect(matchesDiscussionRepostDay("invalid", repostDay)).toBe(false);
-  expect(matchesDiscussionRepostDay("18446744073709551616", repostDay)).toBe(false);
-});
-
-it("reposts only the selected team's fully delivered delta and reuses the dated notice parts on retry", async () => {
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 1), { delta: "案".repeat(2001) });
-  saveLegacyDiscussion(snowflakeAt(repostCutoff), { channel: "next-day" });
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 1), { channel: "no-receipt", receipt: "[]" });
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 1), { channel: "partial", state: "ready" });
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 1), { channel: "other-ideas", team: "other" });
-  const { adapter, send, edit, sourceSend } = noticeDelivery();
-  send.mockResolvedValueOnce({ id: "first" }).mockResolvedValueOnce({ id: "second" });
-  const deliver = vi.fn(() => adapter);
-  const run = () => repostDiscussionNotices({ db, teamId: "team", day: repostDay, deliver, signal: new AbortController().signal });
-  const original = db.prepare("SELECT * FROM team_discussion_facilitation").all();
-  expect(await run()).toEqual([{ guildId: "guild", channelId: "ideas", status: "delivered", messageIds: ["first", "second"] }]);
-  expect(send.mock.calls[0]?.[0]).toMatchObject({ embeds: [{
-    title: "#企画相談 2026-11-29 (〜11/30 04:00)", description: "案".repeat(2000),
-  }] });
-  expect(send.mock.calls[1]?.[0]).toMatchObject({ embeds: [{ description: "案" }] });
-  expect(await run()).toEqual([{ guildId: "guild", channelId: "ideas", status: "delivered", messageIds: ["first", "second"] }]);
-  expect(send).toHaveBeenCalledTimes(2);
-  expect(edit).toHaveBeenCalledTimes(2);
-  expect(sourceSend).not.toHaveBeenCalled();
-  expect(db.prepare("SELECT * FROM team_discussion_facilitation").all()).toEqual(original);
-});
-
-it("preserves an existing daily range for the same channel and date", async () => {
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 2));
-  new DiscussionDailyRepository(db, "guild").accumulate({
-    teamId: "team", channelId: "ideas", surfaceId: "ideas", day: repostDay, through: snowflakeAt(repostCutoff - 1),
-  }, "日次配信の本文");
-  const deliver = vi.fn();
-  expect(await repostDiscussionNotices({ db, teamId: "team", day: repostDay, deliver, signal: new AbortController().signal }))
-    .toEqual([{ guildId: "guild", channelId: "ideas", status: "already_daily" }]);
-  expect(deliver).not.toHaveBeenCalled();
-});
-
-it("reconciles a lost replay response by the existing bot marker before sending again", async () => {
-  saveLegacyDiscussion(snowflakeAt(repostCutoff - 1));
-  const { adapter, send, edit, history } = noticeDelivery();
-  send.mockImplementationOnce(async ({ nonce }) => {
-    history.mockResolvedValueOnce(new Collection([["recovered", {
-      id: "recovered", author: { id: "facilitator-bot" }, embeds: [{ footer: { text: nonce } }],
-    } as unknown as Message]]));
-    throw new Error("response lost");
-  });
-  const run = () => repostDiscussionNotices({
-    db, teamId: "team", day: repostDay, deliver: () => adapter, signal: new AbortController().signal,
-  });
-  expect(await run()).toEqual([{ guildId: "guild", channelId: "ideas", status: "retryable", messageIds: [] }]);
-  expect(await run()).toEqual([{ guildId: "guild", channelId: "ideas", status: "delivered", messageIds: ["recovered"] }]);
-  expect(send).toHaveBeenCalledTimes(1);
-  expect(edit).toHaveBeenCalledTimes(1);
-});
-
-it("routes a saved public thread to its registered team's notice using REST without a gateway login", async () => {
-  const guildId = "100000000000000001";
-  const category = "100000000000000002";
-  const source = "100000000000000003";
-  const thread = "100000000000000004";
-  const notice = "100000000000000005";
-  const botId = "100000000000000006";
-  const postedId = "100000000000000007";
-  db.prepare("UPDATE teams SET discord_category_id=? WHERE id='team'").run(category);
-  db.prepare("UPDATE team_surfaces SET channel_id=? WHERE team_id='team'").run(source);
-  db.prepare("INSERT INTO team_surfaces VALUES ('team',?,'AI通知')").run(notice);
-  const client = new Client({ intents: [] });
-  const bot = { id: botId, bot: true, username: "bot" };
-  const text = (id: string) => ({ id, guild_id: guildId, type: ChannelType.GuildText, name: "企画相談",
-    parent_id: category, permission_overwrites: [] });
-  const replies = new Map<string, unknown>([
-    [Routes.user(), bot],
-    [Routes.guild(guildId), { id: guildId, name: "guild", owner_id: botId }],
-    [Routes.guildRoles(guildId), []],
-    [Routes.guildMember(guildId, botId), { user: bot, roles: [], flags: 0 }],
-    [Routes.channel(thread), { id: thread, guild_id: guildId, name: "企画の背景", type: ChannelType.PublicThread,
-      parent_id: source }],
-    [Routes.channel(source), text(source)],
-    [Routes.channel(notice), text(notice)],
-  ]);
-  vi.spyOn(client.rest, "get").mockImplementation(async route => {
-    if (!replies.has(route)) throw new Error(`Unexpected REST route ${route}`);
-    return replies.get(route);
-  });
-  const post = vi.spyOn(client.rest, "post").mockResolvedValue({ id: postedId, channel_id: notice, author: bot });
-  try {
-    const deliver = await discordDiscussionRepostDelivery({ db, client, teamId: "team" })(guildId);
-    const job = { teamId: "team", channelId: thread, surfaceId: source, through: snowflakeAt(repostCutoff - 1),
-      day: repostDay, delta: "保存した差分", part: 0 };
-    const { signal } = new AbortController();
-    await expect(deliver({ ...job, teamId: "other" }, signal)).rejects.toBeInstanceOf(DiscussionDeliveryRejected);
-    await expect(deliver(job, signal)).resolves.toEqual({ id: postedId, last: true });
-    expect(post).toHaveBeenCalledExactlyOnceWith(Routes.channelMessages(notice), expect.objectContaining({
-      body: expect.objectContaining({ enforce_nonce: true, allowed_mentions: { parse: [], replied_user: undefined },
-        embeds: [expect.objectContaining({ url: `https://discord.com/channels/${guildId}/${thread}`, description: "保存した差分" })] }),
-    }));
-    expect(client.user).toBeNull();
-  } finally {
-    await client.destroy();
-  }
 });

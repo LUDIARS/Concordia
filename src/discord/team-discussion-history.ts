@@ -1,19 +1,30 @@
 import type Database from "better-sqlite3";
-import { ChannelType, type Guild, type TextChannel, type ThreadChannel } from "discord.js";
+import { ChannelType, type Guild, type Message, type TextChannel, type ThreadChannel } from "discord.js";
+import { isRecentDiscussionPost } from "../team-discussion-conversation/answer-recovery-policy.js";
 import { DISCUSSIONS, collectTeamMessage, discussionOwner } from "./team-discussion.js";
 
 /** Recover public discussion history when the team bot reconnects. Never list other guild channels. */
-export async function readTeamDiscussionHistory(db: Database.Database, guild: Guild, team: string, stopped: () => boolean) {
+export async function readTeamDiscussionHistory(
+  db: Database.Database, guild: Guild, team: string, stopped: () => boolean, startedAt?: number,
+): Promise<Message[]> {
+  const recent: Message[] = [];
   const owns = (id: string) => id === team;
   async function read(channel: TextChannel | ThreadChannel) {
-    if (channel.type === ChannelType.PrivateThread) return;
+    if (stopped() || channel.type === ChannelType.PrivateThread) return;
     const surface = channel.isThread() ? channel.parent : channel;
     if (!surface || discussionOwner(db, surface.id, surface.parentId) !== team) return;
     let before: string | undefined;
     while (!stopped()) {
       const messages = await channel.messages.fetch({ limit: 100, before, cache: false });
       if (stopped()) return;
-      for (const message of messages.values()) collectTeamMessage(db, owns, message);
+      for (const message of messages.values()) {
+        const stored = collectTeamMessage(db, owns, message);
+        // Live arrivals during a long scan can be newer than its starting time.
+        if (stored && startedAt !== undefined
+            && isRecentDiscussionPost(message.createdTimestamp, Math.max(startedAt, message.createdTimestamp))) {
+          recent.push(message);
+        }
+      }
       if (messages.size < 100) return;
       const oldest = [...messages.keys()].reduce((a, b) => BigInt(a) < BigInt(b) ? a : b);
       if (before === oldest) return;
@@ -22,9 +33,10 @@ export async function readTeamDiscussionHistory(db: Database.Database, guild: Gu
   }
   const rows = db.prepare("SELECT surface, channel_id FROM team_surfaces WHERE team_id=?").all(team) as { surface: string; channel_id: string }[];
   for (const row of rows) {
-    if (stopped()) return;
+    if (stopped()) return [];
     if (!DISCUSSIONS.some(s => s === row.surface)) continue;
     const surface = await guild.channels.fetch(row.channel_id);
+    if (stopped()) return [];
     if (!surface || discussionOwner(db, surface.id, surface.parentId) !== team) continue;
     if (surface.type !== ChannelType.GuildForum && surface.type !== ChannelType.GuildText) continue;
     if (surface.type === ChannelType.GuildText) await read(surface);
@@ -39,4 +51,5 @@ export async function readTeamDiscussionHistory(db: Database.Database, guild: Gu
       before = last;
     }
   }
+  return stopped() ? [] : recent;
 }

@@ -1423,6 +1423,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 物理 Client は共有しても、各論理 runtime は自社所有チームだけを自 guild に作る。
       const teams = teamsRepo.listForSubsidiary(subsidiaryId);
       const recoveringDiscussions = new Set(teams.map(team => team.id));
+      if (!gatewayClosed && !stopping) {
+        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
+          getConfig: makeDiscordConfigRepo(deps.db).get, run: deps.runHeadless, warn: message => log.warn(message) });
+      }
       for (const team of teams) {
         await ensureTeamDiscordLayout({
           guild,
@@ -1430,16 +1434,19 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           teamId: team.id,
           name: team.name,
         }).catch((error) => log.warn(`team provision reconcile failed team=${team.id}: ${(error as Error).message}`));
-        void readTeamDiscussionHistory(deps.db, guild, team.id, () => gatewayClosed || stopping)
-          .then(() => { recoveringDiscussions.delete(team.id); })
-          .catch(() => log.warn(`team discussion history incomplete team=${team.id}`));
+        void readTeamDiscussionHistory(deps.db, guild, team.id, () => gatewayClosed || stopping, Date.now()).then(
+          async messages => {
+            recoveringDiscussions.delete(team.id);
+            if (gatewayClosed || stopping) return;
+            await teamDiscussionAnswers?.recover(team.id, messages);
+          },
+          () => log.warn(`team discussion history incomplete team=${team.id}`),
+        ).catch(() => log.warn(`team discussion reply recovery failed team=${team.id}`));
       }
       if (!gatewayClosed && !stopping) {
         teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, subsidiaryId,
           historyReady: teamId => !recoveringDiscussions.has(teamId), ownsTeam: teamOwnedByRuntime,
           run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
-        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
-          getConfig: makeDiscordConfigRepo(deps.db).get, run: deps.runHeadless, warn: message => log.warn(message) });
       }
       // 部署フォーラム (departments.md §9.3)。 自社所有・既定でない・稼働中の部署だけ。
       for (const department of departmentsRepo.listForOrganization(subsidiaryId ?? null)) {

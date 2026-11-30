@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { makeDiscordConfigRepo, type DiscordConfigRepo } from "../db/discord-repo.js";
 import { SecretBox, isEncrypted } from "../shared/secret-box.js";
-import { readDiscordBotToken, readDiscordSetting, resolveDiscordConfig, setDiscordConfig, discordConfigStatus } from "./conn-config.js";
+import { readDiscordSetting, resolveDiscordConfig, setDiscordConfig, discordConfigStatus } from "./conn-config.js";
 
 let repo: DiscordConfigRepo;
 let box: SecretBox;
@@ -17,18 +17,6 @@ beforeEach(() => {
 const EMPTY_ENV = {} as NodeJS.ProcessEnv;
 
 describe("discord/conn-config", () => {
-  it("reads the configured Bot token for a one-off command without rewriting the stored value", () => {
-    repo.set("conn_token_enc", "fixture-token");
-    expect(readDiscordBotToken(repo, () => box)).toBe("fixture-token");
-    expect(repo.get("conn_token_enc")).toBe("fixture-token");
-
-    const encrypted = box.encrypt("fixture-token");
-    repo.set("conn_token_enc", encrypted);
-    expect(readDiscordBotToken(repo, () => box)).toBe("fixture-token");
-    expect(repo.get("conn_token_enc")).toBe(encrypted);
-    expect(readDiscordBotToken(repo, () => new SecretBox(randomBytes(32)))).toBeNull();
-  });
-
   describe("readDiscordSetting", () => {
     it("decrypts a channel id that the settings UI stored encrypted", () => {
       repo.set("release_notify_channel_id", box.encrypt("1548180599263723571"));

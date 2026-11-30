@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { DiscussionRunner } from "./conversation.js";
 import { composeDiscussionAnswer } from "./answer-policy.js";
 import { discussionAnswerPrompt, discussionQuestionPrompt } from "./answer-prompts.js";
@@ -18,7 +19,7 @@ export function answerDiscussionQuestions(input: {
   const active = new Map<string, Promise<void>>();
   const options = { conversationOnly: true, recordPrompt: false, signal: abort.signal, timeoutMs: 45_000 } as const;
 
-  async function evaluate(post: DiscussionQuestionPost, page: string, delivery: {
+  async function evaluate(post: DiscussionQuestionPost, page: string, recovered: boolean, delivery: {
     recheck: () => Promise<boolean>;
     reply: (text: string) => Promise<string>;
   }): Promise<void> {
@@ -42,26 +43,49 @@ export function answerDiscussionQuestions(input: {
       const answer = generated.ok ? composeDiscussionAnswer(generated.stdout, material, question) : null;
       if (!answer) { warn(stage); return; }
 
-      stage = "source verification";
-      if (!await delivery.recheck() || !stillEligible()) return;
-      stage = "send reservation";
-      if (!input.repo.beginSend(post, now())) return;
-      stage = "delivery or receipt (outcome unknown)";
-      input.repo.confirm(post.id, await delivery.reply(answer));
+      while (stillEligible()) {
+        stage = "send cooldown";
+        const delay = input.repo.sendDelay(post.channelId, now());
+        if (recovered && delay > 0) {
+          await sleep(delay, undefined, { signal: abort.signal });
+          continue;
+        }
+        stage = "source verification";
+        if (!await delivery.recheck() || !stillEligible()) return;
+        stage = "send reservation";
+        if (!input.repo.beginSend(post, now())) {
+          if (recovered && input.repo.sendDelay(post.channelId, now()) > 0) continue;
+          return;
+        }
+        stage = "delivery or receipt (outcome unknown)";
+        input.repo.confirm(post.id, await delivery.reply(answer));
+        return;
+      }
     } catch {
       if (!abort.signal.aborted || stage.startsWith("delivery")) warn(stage);
     }
   }
 
+  function receive(post: DiscussionQuestionPost, delivery: Parameters<typeof evaluate>[3], recovered = false): Promise<void> {
+    if (abort.signal.aborted || !post.text.trim() || !input.owns(post)) return Promise.resolve();
+    const page = input.pageForTeam(post.teamId);
+    if (!page) return Promise.resolve();
+    if (!recovered && (active.has(post.channelId) || input.repo.sendDelay(post.channelId, now()) > 0)) return Promise.resolve();
+    if (!input.repo.reserve(post)) return Promise.resolve();
+    const work = evaluate(post, page, recovered, delivery).finally(() => active.delete(post.channelId));
+    active.set(post.channelId, work);
+    return work;
+  }
+
   return {
-    receive(post: DiscussionQuestionPost, delivery: Parameters<typeof evaluate>[2]): Promise<void> {
-      if (abort.signal.aborted || !post.text.trim() || !input.owns(post)) return Promise.resolve();
-      const page = input.pageForTeam(post.teamId);
-      if (!page || !input.repo.reserve(post) || active.has(post.channelId)
-          || input.repo.coolingDown(post.channelId, now())) return Promise.resolve();
-      const work = evaluate(post, page, delivery).finally(() => active.delete(post.channelId));
-      active.set(post.channelId, work);
-      return work;
+    receive,
+    async recover(post: DiscussionQuestionPost, delivery: Parameters<typeof receive>[1]): Promise<void> {
+      let inFlight = active.get(post.channelId);
+      while (inFlight && !abort.signal.aborted) {
+        await inFlight;
+        inFlight = active.get(post.channelId);
+      }
+      await receive(post, delivery, true);
     },
     async stop(): Promise<void> {
       abort.abort();

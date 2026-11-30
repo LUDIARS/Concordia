@@ -1,12 +1,16 @@
 import Database from "better-sqlite3";
-import { ChannelType, type Message } from "discord.js";
+import { ChannelType, type Guild, type Message } from "discord.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { teamDiscussionAnswerMigration } from "../db/team-discussion-answer-migration.js";
 import { discussionNotionPage } from "../team-discussion-conversation/answer-settings.js";
 import { discordDiscussionAnswers } from "./team-discussion-answer.js";
+import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 
 const rootId = "42839cbfbab981779c27db37e9730f75";
 const childId = "42839cbfbab9812bb516fbb37a8ba853";
+const clickerTestTeam = "team_7af03a43ec0a4de9a3e4196bfdb104bf";
+const clickerTestPage = "42839cbfbab981b88b7ef654ff7b18a0";
+const dayMs = 86_400_000;
 const summaryTitle = "AIまとめ（企画案・提案・仕様）";
 const excerpt = "仕様の断片 4：クリックでコインが増える。";
 const notion = (id: string, title: string, text: string, children: object[] = []) =>
@@ -20,6 +24,8 @@ beforeEach(() => {
   db = new Database(":memory:");
   db.exec(`CREATE TABLE teams(id TEXT PRIMARY KEY, discord_category_id TEXT);
     CREATE TABLE team_surfaces(team_id TEXT, surface TEXT, channel_id TEXT);
+    CREATE TABLE team_discussion_messages(team_id,channel_id,message_id,author_id,content,revision,
+      guild_id,surface_id,created_at,attachments_json TEXT NOT NULL,PRIMARY KEY(team_id,message_id));
     INSERT INTO teams VALUES('team','category');
     INSERT INTO team_surfaces VALUES('team','企画相談','ideas'),('team','チーム相談','other'),('team','AI通知','alerts');`);
   teamDiscussionAnswerMigration.up(db);
@@ -43,7 +49,7 @@ function post(id: string, overrides: object = {}, options: { channelId?: string;
   const channelId = options.channelId ?? "ideas";
   const type = options.type ?? ChannelType.GuildText;
   const isThread = type === ChannelType.PublicThread || type === ChannelType.PrivateThread;
-  const message = { id, guildId: "guild", channelId, author: { bot: false }, inGuild: () => true,
+  const message = { id, guildId: "guild", channelId, author: { id: "human", bot: false }, inGuild: () => true,
     mentions: { users: [] }, content: "クリックの効果を確認してもらえますか", editedTimestamp: null,
     channel: { id: channelId, type, isThread: () => isThread, parentId: "category",
       parent: { id: "ideas", parentId: "category" }, messages: { fetch } }, reply, ...overrides } as unknown as Message;
@@ -99,7 +105,97 @@ it("skips unmapped teams, private threads, other guilds and nonhuman or edited p
   expect(unmapped.run).not.toHaveBeenCalled();
   expect(discussionNotionPage(null, "team_63cc334401314b27bc28d48a4697b2c3")).toBe(rootId);
   expect(discussionNotionPage(null, "team_8d0db01580324225a753b541b6c7542e")).toBe(childId);
+  expect(discussionNotionPage(null, clickerTestTeam)).toBe(clickerTestPage);
+  expect(discussionNotionPage("{}", clickerTestTeam)).toBeNull();
   expect(discussionNotionPage(null, "team")).toBeNull();
+});
+
+it("answers recent unreserved Clicker-Test posts after history, once across a restart", async () => {
+  db.prepare("INSERT INTO teams VALUES(?, 'test-category')").run(clickerTestTeam);
+  db.prepare("INSERT INTO team_surfaces VALUES(?, '企画相談', 'test-ideas')").run(clickerTestTeam);
+  const now = 2 * dayMs;
+  const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
+    .mockResolvedValueOnce(successful("none"))
+    .mockResolvedValueOnce(successful("ai"))
+    .mockResolvedValueOnce(notion(clickerTestPage, summaryTitle, excerpt))
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: null, excerpts: [excerpt], followUp: "継続する目的を確認する。", opinion: "短期目標があると続けやすいと思います。",
+    })));
+  const worker = fixture({ run, getConfig: () => null, now: () => now });
+  const archived = vi.fn().mockResolvedValue({ hasMore: false, threads: { values: () => [], last: () => undefined } });
+  const channel = { id: "test-ideas", parentId: "test-category", type: ChannelType.GuildText, isThread: () => false,
+    threads: { fetchActive: async () => ({ threads: new Map() }), fetchArchived: archived } };
+  const duringHistory = (id: string, createdTimestamp: number, content: string, overrides: object = {}) =>
+    post(id, { channel, createdTimestamp, content, ...overrides }, { channelId: channel.id });
+  const older = duringHistory("21", now - dayMs - 1, "期限外の投稿");
+  const ordinary = duringHistory("22", now - dayMs, "境界上の通常投稿", { editedTimestamp: now - dayMs + 1 });
+  const reserved = duringHistory("23", now - dayMs + 1, "確保済み");
+  const question = duringHistory("24", now - 1, "Claude は目標についてどう思う？");
+  const bot = duringHistory("25", now - 1, "Bot の投稿", { author: { id: "bot", bot: true } });
+  const future = duringHistory("26", now + 1, "対象より後の投稿");
+  db.prepare("INSERT INTO team_discussion_answer_receipts(message_id, channel_id, team_id) VALUES(?, ?, ?)")
+    .run(reserved.message.id, channel.id, clickerTestTeam);
+  const messages = [question, reserved, ordinary, older, bot, future];
+  const fetchHistory = vi.fn().mockImplementation(async (options: { message?: string }) => {
+    if (options.message) return messages.find(source => source.message.id === options.message)?.message;
+    return new Map(messages.map(source => [source.message.id, source.message]));
+  });
+  Object.assign(channel, { messages: { fetch: fetchHistory } });
+  const guild = { channels: { fetch: async () => channel } } as unknown as Guild;
+
+  const recovered = await readTeamDiscussionHistory(db, guild, clickerTestTeam, () => false, now);
+  expect(archived).toHaveBeenCalledOnce();
+  expect(run).not.toHaveBeenCalled();
+  expect(recovered.map(message => message.id)).not.toContain(older.message.id);
+  expect(db.prepare("SELECT message_id FROM team_discussion_messages WHERE message_id='21'").get()).toBeDefined();
+  await worker.recover(clickerTestTeam, recovered);
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(run.mock.calls[0]?.[0]).toContain(ordinary.message.content);
+  expect(run.mock.calls[1]?.[0]).toContain(question.message.content);
+  expect(run.mock.calls[2]?.[0]).toContain(clickerTestPage);
+  expect(run.mock.calls[3]?.[0]).toContain("意見を求められた場合だけ");
+  const answer = question.reply.mock.calls[0]?.[0].content;
+  expect(answer).toContain(`Notion の該当箇所\n${excerpt}\n\nAI の意見\n短期目標があると続けやすいと思います。`);
+  expect(ordinary.reply).not.toHaveBeenCalled();
+  await worker.stop();
+  await worker.restart().recover(clickerTestTeam, recovered);
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(question.reply).toHaveBeenCalledOnce();
+});
+
+it("does not expose an opinion field in a reply to a human", async () => {
+  const worker = fixture();
+  worker.run.mockReset().mockResolvedValueOnce(successful("human")).mockResolvedValueOnce(rooted())
+    .mockResolvedValueOnce(successful(JSON.stringify({
+      answer: "コインが増えます。", excerpts: [excerpt], followUp: null, opinion: "資料にない意見",
+    })));
+  const source = post("27");
+  await worker.receive(source.message);
+  expect(source.reply.mock.calls[0]?.[0].content).toContain("最終判断は当事者にお願いします");
+  expect(source.reply.mock.calls[0]?.[0].content).not.toContain("資料にない意見");
+});
+
+it("cancels a recovered reply waiting on the channel cooldown", async () => {
+  const worker = fixture();
+  const source = post("28", { createdTimestamp: 99_000 });
+  db.prepare("INSERT INTO team_discussion_answer_receipts(message_id, channel_id, team_id, attempted_at) VALUES(?, ?, ?, ?)")
+    .run("previous", source.message.channelId, "team", 99_000);
+  let generated!: () => void;
+  const generation = new Promise<void>(resolve => { generated = resolve; });
+  worker.run.mockReset().mockResolvedValueOnce(successful("human")).mockResolvedValueOnce(rooted())
+    .mockImplementationOnce(async () => {
+      generated();
+      return grounded();
+    });
+  const recovery = worker.recover("team", [source.message]);
+  await generation;
+  await Promise.resolve();
+  expect(source.fetch).not.toHaveBeenCalled();
+  await worker.stop();
+  await recovery;
+  expect(source.reply).not.toHaveBeenCalled();
+  expect(db.prepare("SELECT attempted_at FROM team_discussion_answer_receipts WHERE message_id='28'").get())
+    .toEqual({ attempted_at: null });
 });
 
 it.each([

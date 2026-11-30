@@ -96,11 +96,6 @@ export function readDiscordSetting(repo: DiscordConfigRepo, box: SecretBox, key:
   }
 }
 
-export function readDiscordBotToken(repo: DiscordConfigRepo, getBox: () => SecretBox): string | null {
-  if (!repo.get(K_TOKEN)) return readDiscordEnv().token;
-  return readDiscordSetting(repo, getBox(), K_TOKEN);
-}
-
 /**
  * 実効設定を解決する (bot 起動に渡す形)。 DB 優先、 未設定は env フォールバック。
  */

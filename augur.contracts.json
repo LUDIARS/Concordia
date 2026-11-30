@@ -3,6 +3,8 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "team-discussion-answer-C-631", "criterion": "C-631 isRecentDiscussionPost(postedAt, now): 履歴回収完了時点の直近24時間の投稿だけを選ぶ", "symbol": "isRecentDiscussionPost", "file": "src/team-discussion-conversation/answer-recovery-policy.ts", "module": "src/team-discussion-conversation/answer-recovery-policy.contract.ts", "mode": "observe", "sample": 1 },
+    { "id": "team-discussion-answer-C-632", "criterion": "C-632 discussionOpinion(value, audience): AI 宛てに限り短い意見を根拠と別の見出しに置く", "symbol": "discussionOpinion", "file": "src/team-discussion-conversation/answer-policy.ts", "module": "src/team-discussion-conversation/answer-opinion.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-answer-C-629", "criterion": "C-629 parseDiscussionQuestion(output, ok): 正常終了した分類から対象外と AI 宛て・人間宛ての問いかけを区別する", "symbol": "parseDiscussionQuestion", "file": "src/team-discussion-conversation/question-policy.ts", "module": "src/team-discussion-conversation/question-policy.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "team-discussion-answer-C-630", "criterion": "C-630 composeDiscussionAnswer(output, material, audience): 回答の引用を資料と照合し、記載なしと人間の判断を明示する", "symbol": "composeDiscussionAnswer", "file": "src/team-discussion-conversation/answer-policy.ts", "module": "src/team-discussion-conversation/answer-policy.contract.ts", "mode": "observe", "sample": 1 },
     {"id":"team-discussion-daily-C-211","criterion":"C-211 discussionDay(postedAt): JST 04:00 から翌 04:00 未満までの投稿を同じ対象日に割り当てる","symbol":"discussionDay","file":"src/team-discussion-conversation/daily-window.ts","module":"src/team-discussion-conversation/daily-window.contract.ts","mode":"observe","sample":1},
@@ -269,6 +271,5 @@
     ,{ "id": "daily-security-C-626", "criterion": "C-626 extractPublicPage(html, pageUrl): 公開 HTML から既存の題・本文・同一オリジンの子リンクを取り出し、範囲外の数値文字参照は原文で残す", "symbol": "extractPublicPage", "file": "src/rules/notion-source-public.ts", "module": "src/rules/notion-public-extraction.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "daily-security-C-627", "criterion": "C-627 extractLinkedHtml(html, url): 外枠を除き最初の main または article の本文を取り出す", "symbol": "extractLinkedHtml", "file": "src/team-discussion-conversation/linked-document.ts", "module": "src/team-discussion-conversation/linked-document.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "daily-security-C-628", "criterion": "C-628 redactJsonSecretValues(value): JSON の秘密値も伏せ、伏せ字済みの結果は再処理しても変わらない", "symbol": "redactJsonSecretValues", "file": "src/shared/redact-secrets.ts", "module": "src/shared/redact-secrets.contract.ts", "mode": "observe", "sample": 1 }
-    ,{ "id": "team-discussion-repost-C-212", "criterion": "C-212 matchesDiscussionRepostDay(through, day): Discord の through が対象日の JST 04:00 以上かつ翌 04:00 未満のときだけ選ぶ", "symbol": "matchesDiscussionRepostDay", "file": "src/team-discussion-conversation/repost-day.ts", "module": "src/team-discussion-conversation/repost-day.contract.ts", "mode": "observe", "sample": 1 }
   ]
 }

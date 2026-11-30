@@ -109,11 +109,17 @@ export const KNOWLEDGE_ARTICLE_TEMPLATES: CreateTemplateInput[] = [
       "評価基準: ${rubric_path}",
       "評価の入力 (記事・資料・取得不能の資料・過去の採用記事・検索メモ): ${input_path}",
       "保存先: ${save_path}",
-      "保存先には JSON で summary,intent（目的と根拠）,audience,difficulty（理由）,conditions,category（開発/研究/デザイン/運用/教育/ビジネス/その他）,"
-        + "tags（5件以内）,verdict（採用候補/保留/除外）,rationale,comparison（引用・条件差）,counterexamples,effect（試算/算定不能/改善量の主張なし）,"
-        + "claims,steps,technical,measurements だけを書く。",
-      "claims・steps は {statement,articleQuote,sourceUrl,sourceQuote} の配列。articleQuote は記事の原文、sourceQuote は資料の text からそのまま写す。",
-      "measurements は {url,quote,control,intervention,unit,condition,lowerBetter,metric,basis,scenario（通常/反例）} の配列。同一資料・指標の数字のみ。",
+      // 型と選択肢はワーカーの読み取り (knowledge-flow/article-analysis.ts の evaluation) と揃える。
+      // 形が違う結果は受け入れられず、 時間切れまで待って失敗に数えられる。
+      "保存先には次のキーだけを持つ JSON オブジェクトを 1 つ書く。値の型と選択肢を守る (違う形は受け入れられない)。",
+      "- 文字列: summary, intent（目的と根拠）, audience, difficulty（難易度と理由）, conditions, rationale, comparison（引用・条件差）, counterexamples",
+      "- category: \"開発\" \"研究\" \"デザイン\" \"運用\" \"教育\" \"ビジネス\" \"その他\" のどれか 1 つの文字列",
+      "- tags: 文字列の配列 (5 件以内)",
+      "- verdict: \"採用候補\" \"保留\" \"除外\" のどれか 1 つの文字列",
+      "- effect: \"試算\" \"算定不能\" \"改善量の主張なし\" のどれか 1 つの文字列だけ。理由や補足は rationale に書く",
+      "- technical: 技術記事なら true、そうでなければ false (真偽値。文字列やオブジェクトにしない)",
+      "- claims・steps: {\"statement\": 文字列, \"articleQuote\": 文字列, \"sourceUrl\": 文字列, \"sourceQuote\": 文字列} の配列。articleQuote は記事の原文、sourceQuote は資料の text からそのまま写す",
+      "- measurements: {\"url\": 文字列, \"quote\": 文字列, \"control\": 数値, \"intervention\": 数値, \"unit\": 文字列, \"condition\": 文字列, \"lowerBetter\": 真偽値, \"metric\": 文字列, \"basis\": 文字列, \"scenario\": \"通常\" か \"反例\"} の配列。同一資料・指標の数字のみ。無ければ空配列",
       "手順の順序を保つ。裏付け不足・同条件の既存知見との衝突は保留。除外は外部反例と原文で確認した場合のみ。",
       NO_INSTRUCTIONS,
     ].join("\n"),

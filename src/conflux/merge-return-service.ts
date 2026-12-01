@@ -48,7 +48,7 @@ export class MergeReturnService {
       const instruction = this.deps.instructions.register({
         agent: settings.agent,
         type: "playtest",
-        ...mergeReturnInstruction(target, dedupeKey, settings.build, repository ?? null),
+        ...mergeReturnInstruction(target, dedupeKey, settings.build, repository ?? null, settings.agent),
       });
       // build_key stays null for agent builds; the control API reads that as build_mode "agent".
       this.repo.insert({

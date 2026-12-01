@@ -50,6 +50,14 @@ Muse に同じコミットの試遊を依頼できる。Revisor が PR の採否
   実装: `src/conflux/merge-return-progress.ts` (投影)、`src/conflux/runtime.ts` (`recentMergeReturns`)、
   `src/bootstrap/core.ts` (中継状態の接続)。契約 `gen5-return-C-5` の述語は `src/conflux/merge-return-progress.contract.ts` に置く。
 
+- CC-RET-INV-07 Amicii (`Ai`) の `build: false` から Muse に出す指令は、対象コミットを iMac の画面で実際に操作し、
+  Muse の `PLAYTEST_SPEC.md` に沿って遊ぶ人の観点で感想を返すよう依頼する (Actio `5814ebe7-a205-46ac-9a22-7bc6538539a1`)。
+  画面で試遊した場合の証跡は `result.detail.played_on = "imac-gui"` と、感想を含む `result.detail.player_view`。
+  画面で試遊できなかった場合は理由を返す。帰還台帳の `instruction_id` とマージ SHA を、loopback の
+  `GET /v1/instructions/history?agent=muse` にある指令の `id` と `params.merge_commit_sha` に照合し、
+  同じ指令が `done` で `resultDetail` に両方の証跡が揃った時点で確認する。
+  旧形式の結果も既存の指令履歴から読める。受付済みや `done` だけでは画面試遊を確認できない。
+
 - 再試遊の指令 (type `playtest`) に Muse が `done` で返す result に `detail.review` があれば、Cc が Voluptas へ保存して
   本社の宛先へ告知する ([AI プレイテスト感想の投稿](playtest-review-notify.md) の「Muse の結果の中継」、形は
   [指令ブリッジ](agent-instructions-bridge.md) の「playtest の結果」)。帰還台帳は中継の状態を持たない (所有者は中継台帳 `muse_playtest_relays`)。

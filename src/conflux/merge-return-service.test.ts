@@ -12,6 +12,7 @@ import { ConfluxRepository } from "./repository.js";
 import { ConfluxRequests } from "./requests.js";
 import { startConfluxWorker } from "./worker.js";
 import { readConfluxConfig } from "./config.js";
+import { mergeReturnInstruction } from "./merge-return-instruction.js";
 import { mergeReturnBuildMode } from "./merge-return-repository.js";
 
 const target = { project_code: "Cc", merge_commit_sha: "a".repeat(40), branch: "main" };
@@ -133,9 +134,24 @@ it("queues only the Muse instruction for build:false projects without requiring 
     params: { ...agentTarget, repository: "LUDIARS/Amicii", dedupe_key: `merge-return:Ai:${agentTarget.merge_commit_sha}`, build: "agent" },
   })]);
   expect(pending[0].body).toContain("自分の環境で取得・ビルドしてから遊び");
+  expect(pending[0].body).toContain("iMac の画面でゲームを実際に操作");
+  expect(pending[0].body).toContain("PLAYTEST_SPEC.md");
+  expect(pending[0].body).toContain('detail.played_on = "imac-gui"');
+  expect(pending[0].body).toContain("detail.player_view");
   const [duplicate, queued] = returnRepo.recent();
   expect(queued).toMatchObject({ status: "queued", build_key: null, instruction_id: pending[0].id });
   expect([mergeReturnBuildMode(queued), mergeReturnBuildMode(duplicate)]).toEqual(["agent", null]);
+});
+
+it("keeps the iMac instructions scoped to Amicii's Muse self-build playtest", () => {
+  const variants = [
+    mergeReturnInstruction(target, "key", false, null, "muse"),
+    mergeReturnInstruction(agentTarget, "key", true, null, "muse"),
+    mergeReturnInstruction(agentTarget, "key", false, null, "dots"),
+  ];
+  for (const instruction of variants) {
+    expect(instruction.body).not.toMatch(/imac-gui|detail\.player_view/);
+  }
 });
 
 it("skips both the build and the instruction for build:false projects while the breaker is open", () => {

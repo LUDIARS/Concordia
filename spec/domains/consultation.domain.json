@@ -47,6 +47,9 @@
       "pathPattern": "(^|/)src/api/sessions/(qa|relay)(-safety\\.test)?\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/api/sessions/consultation-refusal-frame(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/api/consultation-safety(\\.test)?\\.ts$"
     },
     {

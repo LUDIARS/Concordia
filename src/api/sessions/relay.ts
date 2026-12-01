@@ -11,6 +11,7 @@ import { withinTeardownGrace } from "../../platform/session-teardown-grace.js";
 import { recordHumanInjectFragments } from "./inject-fragments.js";
 import { decideInjectReceiver, SESSION_NOT_CONNECTED_ERROR } from "./inject-receiver-policy.js";
 import { captureAgyUsageBinding } from "./agy-usage-binding.js";
+import { buildConsultationRefusalFrame } from "./consultation-refusal-frame.js";
 
 function assistantTextOf(kind: string, payload: unknown): string | null {
   if (kind !== "text" || !payload || typeof payload !== "object") return null;
@@ -39,8 +40,9 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
       const safety = await deps.consultationSafety.check({ sessionId: id, phase: "output", text: JSON.stringify(parsed.data.payload) });
       if (safety.blocked) {
         // Replace before every persistence/projection/relay path, so refusal is visible without copying content.
-        parsed.data.kind = "text";
-        parsed.data.payload = { role: "assistant", text: "相談の情報保護のため、この出力を表示できません。管理者が監査記録を確認できます。", phase: "final_answer" };
+        const refusal = buildConsultationRefusalFrame(parsed.data.kind, parsed.data.payload);
+        parsed.data.kind = refusal.kind;
+        parsed.data.payload = refusal.payload;
       }
     }
     // thinking は既定で Concordia の DB / WebUI / 中継へ載せない。保持先は provider

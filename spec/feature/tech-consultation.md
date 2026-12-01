@@ -577,6 +577,16 @@ neco 指示 (2026-10-18)「クロール終わってマップとまとめを作�
 - 案内は今後の起動入力に適用する。既に稼働中の相談への一括送信・再起動や、会話履歴を復元する新機能は含まない。
 - 検証: 共通案内の内容と、起動入力での相談/通常作業の分離を登録テストで確認する。復旧はこの案内と組込みを差し戻す。DB移行・状態変更は不要。
 
+### 7.2 安全判定で止めた出力の拒否文 (SPEC-CONSULT-REFUSAL-PHASE)
+
+2026-12-01 neco 指示「これは final_answer 外で出ても別に問題ないので通知しないようにして」。
+
+- 相談の安全判定が transcript frame を止めたときは、保存・投影・中継より前に固定の拒否文へ差し替える。元の本文・添付・ツール出力は写さない。
+- 拒否文の phase は、元の frame が最終回答 (`kind=summary`、または `kind=text` かつ `role=assistant` かつ `phase=final_answer`) のときだけ `final_answer`。
+- それ以外 (途中の発言・phase の無い発言・thinking・ツール結果・画像) は `commentary`。監査記録と WebUI には残るが、相談スレッドへ中継せず (CC-CONSULT-INV-10)、ターン終了 (完了通知・催促) も起こさない。
+- 分担: 判定と差し替えは `src/api/sessions/consultation-refusal-frame.ts` (純関数)、安全判定の呼び出しと保存・投影の順序は `src/api/sessions/relay.ts`。
+- 検証: `src/api/sessions/consultation-refusal-frame.test.ts` (phase・中継可否・ターン境界) と `src/api/sessions/relay-safety.test.ts` (保存・投影)。復旧はこの変更の revert。DB 移行・状態変更は不要。
+
 ## 8. データ
 
 | テーブル / 列 | 内容 | ドメイン |

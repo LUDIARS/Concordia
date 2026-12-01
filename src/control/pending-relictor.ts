@@ -112,6 +112,14 @@ export function claimPendingRelictor(
   return claimed;
 }
 
+/** spawn ID の登録内容を claim せずに読む (起動に依頼文ファイルを添えるため)。 */
+export function peekPendingRelictor(spawnId: string | null | undefined, now = Date.now()): PendingRelictor | null {
+  prune(now);
+  const id = (spawnId ?? "").trim();
+  if (!id) return null;
+  return pending.find((item) => item.spawnId === id) ?? null;
+}
+
 /** 同期 spawn 失敗時に、後続の別セッションへ handoff が誤投入されないよう破棄する。 */
 export function forgetPendingRelictorBySpawnId(spawnId: string | null | undefined): void {
   const id = (spawnId ?? "").trim();

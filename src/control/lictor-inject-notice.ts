@@ -1,6 +1,6 @@
 /**
- * Lictor が記録した inject の不達 (`lictor.inject.unsubmitted`) と起動直後の保留
- * (`lictor.inject.held_startup`) を、 そのセッションのスレッドへ短く知らせる文と連投抑止 (純関数)。
+ * Lictor が記録した inject の不達 (`lictor.inject.unsubmitted`)・破棄 (`lictor.inject.dropped`)・
+ * 起動直後の保留 (`lictor.inject.held_startup`) を、 そのセッションのスレッドへ短く知らせる文と連投抑止 (純関数)。
  *
  * - 本文 (inject した依頼文) は含めない。 文字数・source などの数値だけを載せる。
  * - 同じセッション・同じ種類は `LICTOR_INJECT_NOTICE_WINDOW_SEC` の間 1 回だけ知らせる。
@@ -11,14 +11,20 @@
 
 export const LICTOR_INJECT_UNSUBMITTED_KIND = "lictor.inject.unsubmitted";
 export const LICTOR_INJECT_HELD_STARTUP_KIND = "lictor.inject.held_startup";
+export const LICTOR_INJECT_DROPPED_KIND = "lictor.inject.dropped";
 export const LICTOR_INJECT_NOTICE_METADATA_KEY = "lictor_inject_notice";
 /** 同じ種類の通知を抑える時間 (秒)。 */
 export const LICTOR_INJECT_NOTICE_WINDOW_SEC = 10 * 60;
 
-export type LictorInjectNoticeKind = typeof LICTOR_INJECT_UNSUBMITTED_KIND | typeof LICTOR_INJECT_HELD_STARTUP_KIND;
+export type LictorInjectNoticeKind =
+  | typeof LICTOR_INJECT_UNSUBMITTED_KIND
+  | typeof LICTOR_INJECT_HELD_STARTUP_KIND
+  | typeof LICTOR_INJECT_DROPPED_KIND;
 
 export function isLictorInjectNoticeKind(kind: string): kind is LictorInjectNoticeKind {
-  return kind === LICTOR_INJECT_UNSUBMITTED_KIND || kind === LICTOR_INJECT_HELD_STARTUP_KIND;
+  return kind === LICTOR_INJECT_UNSUBMITTED_KIND
+    || kind === LICTOR_INJECT_HELD_STARTUP_KIND
+    || kind === LICTOR_INJECT_DROPPED_KIND;
 }
 
 function num(value: unknown): number | null {
@@ -48,6 +54,18 @@ export function buildLictorInjectNoticeText(kind: LictorInjectNoticeKind, payloa
     return [
       `⚠ 依頼の inject が送信されませんでした${details.length ? ` (${details.join(" / ")})` : ""}。`,
       "入力欄に文が残っている可能性があります。端末を確認し、必要なら送り直してください。",
+    ].join("\n");
+  }
+  if (kind === LICTOR_INJECT_DROPPED_KIND) {
+    const details = [
+      num(payload.chars) !== null ? `${num(payload.chars)} 文字` : null,
+      label(payload.source) ? `source ${label(payload.source)}` : null,
+      label(payload.stage) ? `stage ${label(payload.stage)}` : null,
+      label(payload.reason) ? `reason ${label(payload.reason)}` : null,
+    ].filter((item): item is string => item !== null);
+    return [
+      `⚠ Lictor が inject を破棄しました${details.length ? ` (${details.join(" / ")})` : ""}。`,
+      "届いていません。必要なら送り直してください。",
     ].join("\n");
   }
   const held = num(payload.held_count);

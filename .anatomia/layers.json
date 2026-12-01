@@ -173,6 +173,7 @@
     { "glob": "src/control/*", "layer": "application" },
     { "glob": "src/control-session/*", "layer": "application" },
     { "glob": "src/control/succession/*", "layer": "application" },
+    { "glob": "src/control/launch-brief/*", "layer": "application" },
     { "glob": "src/daily/*", "layer": "application" },
     { "glob": "src/delegation/*", "layer": "application" },
     { "glob": "src/deploy/*", "layer": "application" },

@@ -42,8 +42,15 @@ import { DECLARED_TASK_METADATA_KEY } from "../../harness/reliability/task-branc
 import { serializeRegistration } from "./working-targets.js";
 import type { PendingRelictorKind, PendingRepoAgentLink } from "../../control/pending-relictor.js";
 import { REPO_AGENT_OF_METADATA_KEY, repoAgentOfMetadata } from "../../control/succession/repo-agents-state.js";
-import { successorReinject } from "./successor-reinject.js";
+import { buildSuccessorBrief } from "../../control/succession/successor-brief.js";
+import { takeStagedLaunchBrief } from "../../control/launch-brief/successor-spawn.js";
+import { isLictorWrapped } from "./inject-receiver-policy.js";
+import { scheduleStartupDelivery } from "./startup-delivery.js";
+import type { LaunchBrief } from "../../control/launch-brief/delivery-watch.js";
 import { INHERITED_REQUESTER_METADATA_KEY } from "../../personal-budget/session-facts.js";
+
+/** 依頼文の到達を transcript の user 発言で確認できる provider。 */
+const LAUNCH_BRIEF_PROVIDERS: ReadonlySet<string> = new Set(["claude-code", "codex-cli"]);
 
 export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.post("/", async (c) => {
@@ -63,6 +70,8 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
     let repoAgentLink: PendingRepoAgentLink | null = null;
     // 全ての新規 Session に共通の fail-closed 作業ポリシーを 1 回だけ inject する。
     let sessionWorkPolicyText: string | null = null;
+    // 起動時の依頼文を持つ登録は、 届くまで監視する (launch-brief-delivery.md §2)。
+    let launchBrief: Omit<LaunchBrief, "sessionId"> | null = null;
 
     const existing = deps.repo.findSession(input.id);
     const resumed = !!existing && existing.status !== "active";
@@ -224,8 +233,25 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
           stopped_reason: null,
         };
       }
+      if (claimed?.startupInjectText) {
+        launchBrief = {
+          parentSessionId: typeof meta.delegation_parent_session_id === "string" ? meta.delegation_parent_session_id : null,
+          source: "auto:launch-brief",
+          text: claimed.startupInjectText,
+          promptFilePath: claimed.promptFilePath ?? null,
+          stagedFilePath: null,
+        };
+      }
       // /co-relictor・/co-handover の引き継ぎ。handoff 本文は後段で inject する。
       if (successor) {
+        const brief = buildSuccessorBrief(successor.kind, successor.handoff);
+        launchBrief = {
+          parentSessionId: successor.repoAgent?.parentSessionId ?? null,
+          source: brief.source,
+          text: brief.text,
+          promptFilePath: null,
+          stagedFilePath: takeStagedLaunchBrief(spawnId),
+        };
         relictorHandoff = successor.handoff;
         relictorKind = successor.kind;
         if (successor.goal) meta.goal = successor.goal;
@@ -331,6 +357,8 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       escalation: toEscalationDeclaration(deps, input.id),
     });
 
+    // 受信相手ができてから、 案内 → 依頼文の順に送る (launch-brief-delivery.md §3)。
+    const startupDeliveries: Array<() => void | Promise<unknown>> = [];
     if (sessionWorkPolicyText) {
       deps.repo.appendEvent({
         session_id: input.id,
@@ -341,36 +369,38 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
           source: SESSION_WORK_POLICY_SOURCE,
         },
       });
-      // Lictor opens its session-scoped WS immediately after register returns.
-      // Delay mirrors relictor handoff delivery and avoids racing that attach.
       // 登録直後の再計算は予約中の案内を差し替えるだけなので、全文の配送はここで 1 回に限る。
       const loggedRevision = readStartupPolicy(deps.repo.findSession(input.id)?.metadata ?? null)?.revision ?? null;
-      setTimeout(() => {
-        // Shutdown can close the repository before this delayed delivery runs.
-        void deliverScheduledStartupPolicy(deps, input.id, loggedRevision)
-          .catch((err) => log.warn({ err }, "startup policy delivery skipped"));
-      }, 1500).unref?.();
+      startupDeliveries.push(() => deliverScheduledStartupPolicy(deps, input.id, loggedRevision));
     }
 
     // /co-relictor 再起動・/co-handover 移行なら、引き継ぎ資料だけを inject して文脈を復元する。
     if (relictorHandoff) {
-      const { header, source } = successorReinject(relictorKind);
-      const handoffText = `${header}${relictorHandoff}`;
+      const { text: handoffText, source } = buildSuccessorBrief(relictorKind, relictorHandoff);
       deps.repo.appendEvent({
         session_id: input.id,
         ts: nowSec(),
         kind: "inject",
         payload: { text: handoffText, source },
       });
-      setTimeout(() => {
-        eventBus.emit({
-          type: "session.inject",
-          target_session_id: input.id,
-          text: handoffText,
-          source,
-          ts: nowSec(),
-        });
-      }, 1500).unref?.();
+      startupDeliveries.push(() => eventBus.emit({
+        type: "session.inject",
+        target_session_id: input.id,
+        text: handoffText,
+        source,
+        ts: nowSec(),
+      }));
+    }
+    scheduleStartupDelivery({
+      metadata: (id) => deps.repo.findSession(id)?.metadata ?? null,
+      isActive: (id) => deps.repo.findSession(id)?.status === "active",
+      ...(deps.injectReceivers ? { hasReceiver: (id: string) => deps.injectReceivers!.has(id) } : {}),
+      warn: (message) => log.warn(message),
+    }, input.id, startupDeliveries);
+    // 監視は user 発言が中継される Lictor セッションだけ。 対象外で残った一時ファイルは次の書き込み時に消える。
+    if (launchBrief && LAUNCH_BRIEF_PROVIDERS.has(input.provider)
+      && isLictorWrapped(deps.repo.findSession(input.id)?.metadata)) {
+      deps.launchBrief?.track({ ...launchBrief, sessionId: input.id });
     }
 
     return c.json({

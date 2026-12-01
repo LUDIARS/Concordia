@@ -1,3 +1,4 @@
+import { launchArgumentEnv } from "../control/launch-brief/launch-argument.js";
 import { spawnSession, type SpawnRequest } from "../control/spawner.js";
 import {
   forgetPendingDelegationSpawnByRunId,
@@ -64,6 +65,8 @@ export async function launchDelegationProcess(input: {
       ...(input.spawnEnv ?? {}),
       ...resolveDelegationRuntimeEnv(input.logicalProvider, input.effectiveOptions, input.effectiveModel),
       CONCORDIA_DELEGATION_PROMPT_FILE: input.promptPath,
+      // claude は同じファイルを起動引数でも受け取る (spec/feature/launch-brief-delivery.md §1)。
+      ...launchArgumentEnv(input.spawnProvider, input.promptPath),
       CONCORDIA_DELEGATION_RUN_ID: input.runId,
       // 契約書式の受け入れ条件を Augur で集計するときの `--since` 起点 (spec/feature/task-workflow.md §5)。
       DELEGATION_STARTED_AT: input.startedAt ?? new Date().toISOString(),
@@ -86,6 +89,7 @@ export async function launchDelegationProcess(input: {
     requesterDiscordUserId: input.invocation.requester_discord_user_id ?? null,
     budgetRequester: input.invocation.budget_requester ?? null,
     startupInjectText: input.startupInjectText,
+    promptFilePath: input.promptPath,
     sourceDiscordGuildId: input.invocation.source_discord_guild_id ?? null,
     sourceDiscordChannelId: input.invocation.source_discord_channel_id ?? null,
     parentSessionId: input.invocation.parent_session_id ?? null,

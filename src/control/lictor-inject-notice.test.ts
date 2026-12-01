@@ -3,6 +3,7 @@ import {
   buildLictorInjectNoticeText,
   claimLictorInjectNotice,
   isLictorInjectNoticeKind,
+  LICTOR_INJECT_DROPPED_KIND,
   LICTOR_INJECT_HELD_STARTUP_KIND,
   LICTOR_INJECT_NOTICE_METADATA_KEY,
   LICTOR_INJECT_NOTICE_WINDOW_SEC,
@@ -33,6 +34,18 @@ describe("lictor-inject-notice", () => {
     const held = buildLictorInjectNoticeText(LICTOR_INJECT_HELD_STARTUP_KIND, { held_count: 2, startup_dialog: "<script>" });
     expect(held).not.toContain("<script>");
     expect(held).toContain("2 件");
+  });
+
+  it("破棄の通知は場所と理由を載せ、 本文を含めない", () => {
+    expect(isLictorInjectNoticeKind(LICTOR_INJECT_DROPPED_KIND)).toBe(true);
+    const text = buildLictorInjectNoticeText(LICTOR_INJECT_DROPPED_KIND, {
+      stage: "pre_attach", reason: "hold_expired", source: "cc-session-work-policy", chars: 40, text: "秘密の依頼文",
+    });
+    expect(text).toContain("破棄しました");
+    expect(text).toContain("stage pre_attach");
+    expect(text).toContain("reason hold_expired");
+    expect(text).toContain("40 文字");
+    expect(text).not.toContain("秘密の依頼文");
   });
 
   it("起動保留は件数・経過・確認画面の種別を載せる", () => {

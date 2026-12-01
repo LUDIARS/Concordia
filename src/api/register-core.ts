@@ -1782,7 +1782,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           ...(consultConfinement ? { ...consultConfinement.env, CONCORDIA_URL: concordiaBaseUrl() } : {}),
           ...resolveDelegationRuntimeEnv(launchProvider, effectiveRuntimeOptions, spawn.effectiveModel),
           ...(requestedTeamId ? { CONCORDIA_TEAM_ID: requestedTeamId } : {}),
-          ...interactiveSpawnEnvironment(spawn.provider, startupPromptPath),
+          ...interactiveSpawnEnvironment(spawn.provider, startupPromptPath, { launchArgument: consultConfinement === null }),
         },
         spawnId,
         // 相談 (consultConfinement あり) には閉じ込めの有無に関わらず枠なしを渡さない。
@@ -1852,6 +1852,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       ...interactiveSpawnEnvironment(
         resolved.provider,
         directPrompt ? await deps.delegationService.writeAdHocPrompt(directPrompt) : null,
+        { launchArgument: consultConfinement === null },
       ),
     };
     const directCwd = projectCwd

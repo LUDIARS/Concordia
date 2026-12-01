@@ -26,7 +26,8 @@ import { readGoalFromMetadata } from "../goal.js";
 import { fetchFromLictor, resolveLictorTarget } from "../lictor-proxy.js";
 import { forgetPendingRelictorBySpawnId, recordPendingRelictor } from "../pending-relictor.js";
 import { parseLictorPid } from "../session-process-metadata.js";
-import { spawnSession, type SpawnProvider } from "../spawner.js";
+import { spawnSuccessorSession } from "../launch-brief/successor-spawn.js";
+import type { SpawnProvider } from "../spawner.js";
 import { isPidAlive } from "../stop-session.js";
 import { authorHandoffBySession } from "./session-handoff-author.js";
 import {
@@ -89,7 +90,7 @@ export function wireSessionSuccessionService(deps: SessionSuccessionWiringDeps):
     readGoal: (metadata) => readGoalFromMetadata(metadata),
     recordPendingSuccession: (input) => recordPendingRelictor(input),
     forgetPendingSuccession: (spawnId) => forgetPendingRelictorBySpawnId(spawnId),
-    spawn: (request) => spawnSession(request),
+    spawn: (request) => spawnSuccessorSession(request),
     emitEnded: (sessionId, ts) => eventBus.emit({ type: "session.ended", session_id: sessionId, ts }),
     forceExit: async (port) => {
       await fetchFromLictor(port, "/v1/internal/force-exit", { method: "POST" });

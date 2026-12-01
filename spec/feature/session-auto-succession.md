@@ -264,7 +264,8 @@ frame が無いセッションは待機中としない。作業中の turn に�
 | 配線 | `src/api/harness-session.ts` | deny 後に `isRepoMismatchDenial` → `RepoAgentService.onGateDenied`、suggestion 差し替え (reason にも併記) |
 | 配線 | `src/api/sessions/relay.ts` | transcript frame から repo-brief を `RepoAgentService.onAssistantText` へ |
 | 配線 | `src/api/sessions/repo-agents.ts` | `GET` / `POST /v1/sessions/:id/repo-agents` (§3.6, 02c) |
-| 配線 | `src/api/sessions/successor-reinject.ts` | 後継 (relictor / handover / repo-agent) への inject 見出しと source の選択 |
+| 配線 | `src/api/sessions/successor-reinject.ts` | 後継 (relictor / handover / repo-agent) への inject 見出しと source の選択 (実体は `successor-brief.ts`) |
+| ドメイン (純関数) | `successor-brief.ts` | 後継の依頼文の組み立て (起動引数のファイルと inject で同じ文。[launch-brief-delivery.md](launch-brief-delivery.md)) |
 | 配線 | `src/control/pending-relictor.ts` | pending kind `repo-agent` と親子の対応 (`repoAgent`) |
 | 配線 | `src/config/settings/definitions/session.ts` | §4.2 の env を設定一覧へ登録 |
 | 配線 | `src/api/sessions/lifecycle.ts` | pending kind `repo-agent` の claim、子 metadata・親行の更新 |

@@ -34,6 +34,8 @@ export interface PendingDelegationSpawn {
   budgetRequester: { subsidiary_id: string; discord_user_id: string } | null;
   /** 新規 session に渡した初回 prompt。Discord session surface の冒頭にも写す。 */
   startupInjectText: string | null;
+  /** 初回指示の全文ファイルが startupInjectText と異なるとき (委託)。 未着の再送はこの全文を送る。 */
+  promptFilePath?: string;
   sourceDiscordGuildId: string | null;
   sourceDiscordChannelId: string | null;
   confluxSelection?: ConfluxSelection;
@@ -73,6 +75,7 @@ export function recordPendingDelegationSpawn(
     requesterDiscordUserId?: string | null;
     budgetRequester?: { subsidiary_id: string; discord_user_id: string } | null;
     startupInjectText?: string | null;
+    promptFilePath?: string | null;
     sourceDiscordGuildId?: string | null;
     sourceDiscordChannelId?: string | null;
     confluxSelection?: ConfluxSelection;
@@ -103,6 +106,7 @@ export function recordPendingDelegationSpawn(
       ? { subsidiary_id: input.budgetRequester.subsidiary_id.trim(), discord_user_id: input.budgetRequester.discord_user_id.trim() }
       : null,
     startupInjectText: (input.startupInjectText ?? "").trim() || null,
+    ...(input.promptFilePath?.trim() ? { promptFilePath: input.promptFilePath.trim() } : {}),
     sourceDiscordGuildId: (input.sourceDiscordGuildId ?? "").trim() || null,
     sourceDiscordChannelId: (input.sourceDiscordChannelId ?? "").trim() || null,
     ...(input.confluxSelection ? { confluxSelection: input.confluxSelection } : {}),

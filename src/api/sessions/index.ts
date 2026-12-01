@@ -16,11 +16,14 @@ import { registerTaskLinksRoutes } from "./task-links.js";
 import { registerHumanWaitRoutes } from "./human-wait.js";
 import { registerWorkingTargetsRoutes } from "./working-targets.js";
 import { registerRepoAgentRoutes } from "./repo-agents.js";
+import { createLaunchBriefRuntime } from "./launch-brief-runtime.js";
 
 export type { SessionsApiDeps } from "./deps.js";
 
-export function sessionsRouter(deps: SessionsApiDeps): Hono {
+export function sessionsRouter(input: SessionsApiDeps): Hono {
   const app = new Hono();
+  // 登録 (監視の開始) と event 受信 (喪失の通知) は同じ監視を見る。
+  const deps: SessionsApiDeps = { ...input, launchBrief: input.launchBrief ?? createLaunchBriefRuntime(input) };
   registerLifecycleRoutes(app, deps);
   registerWorkPhaseRoutes(app, deps);
   registerTaskLinksRoutes(app, deps);

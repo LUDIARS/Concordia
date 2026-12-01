@@ -13,6 +13,7 @@ import { resolve as resolvePath } from "node:path";
 import { readConfiguredWorkspaceRoots } from "../config/workspace-roots.js";
 import { prepareSessionGitHooks, applySessionGitHooks } from "./session-git-hooks.js";
 import { withInternalAgentSettings } from "./internal-agent-settings.js";
+import { LICTOR_INITIAL_PROMPT_FILE_ENV } from "./launch-brief/launch-argument.js";
 import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
 
@@ -444,10 +445,13 @@ export function buildSessionSpawnEnvironment(
   inheritedEnv: NodeJS.ProcessEnv = process.env,
   spawnId: string = req.spawnId?.trim() || randomUUID(),
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {
-    ...inheritedEnv,
-    ...sanitizeSpawnEnv(req.env),
-  };
+  const env: NodeJS.ProcessEnv = { ...inheritedEnv };
+  // 別の起動向けの依頼文ファイルが Cc の環境に残っていても、 子へ渡すのは今回の指定だけ
+  // (spec/feature/launch-brief-delivery.md §1)。
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === LICTOR_INITIAL_PROMPT_FILE_ENV) delete env[key];
+  }
+  Object.assign(env, sanitizeSpawnEnv(req.env));
   if (req.gitHooksDirectory) applySessionGitHooks(env, req.gitHooksDirectory);
   // Windows treats environment variable names case-insensitively. Delete by
   // normalized name so a differently-cased inherited key cannot retain a

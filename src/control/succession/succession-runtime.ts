@@ -22,7 +22,8 @@ import { isWaitingForHumanResponse } from "../human-response-confirmation.js";
 import { isHumanWaitActive } from "../human-wait.js";
 import { isAwaitingHumanInput, readSessionTranscriptTail } from "../stalled-session-nudge.js";
 import { isSessionAwaitingHuman } from "./awaiting-human.js";
-import { spawnSession, type SpawnProvider } from "../spawner.js";
+import { spawnSuccessorSession } from "../launch-brief/successor-spawn.js";
+import type { SpawnProvider } from "../spawner.js";
 import {
   createAutoSuccessionWatcher,
   DEFAULT_WATCH_INTERVAL_MS,
@@ -145,7 +146,7 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
       cwd: input.cwd, spawnId: input.spawnId, handoff: input.handoff, kind: "repo-agent", repoAgent: input.repoAgent,
     }),
     forgetPending: forgetPendingRelictorBySpawnId,
-    spawn: spawnSession,
+    spawn: spawnSuccessorSession,
     spawnBudget,
     newSpawnId: () => randomUUID(),
     now,

@@ -24,6 +24,7 @@ Lictor (#4413) はこの 2 つを session event に記録するようになっ�
 |---|---|
 | `lictor.inject.unsubmitted` | `source`, `chars`, `forced_enter_count`, `waited_ms`, `provider` |
 | `lictor.inject.held_startup` | `held_count`, `waited_ms`, `startup_dialog` |
+| `lictor.inject.dropped` | `stage`, `reason`, `event_type`, `source`, `chars`, `provider` |
 
 ## 振る舞い
 
@@ -43,7 +44,8 @@ Lictor (#4413) はこの 2 つを session event に記録するようになっ�
 ## 境界
 
 - 抑止はセッション単位・kind 単位。 不達と起動保留は別々に知らせる。
-- Cc は確認画面に答えない・inject を送り直さない (人が端末で判断する)。
+- この通知は確認画面に答えない・inject を送り直さない (人が端末で判断する)。起動時の依頼文の再送は
+  [`launch-brief-delivery.md`](launch-brief-delivery.md) が扱う。
 
 ## 復旧
 

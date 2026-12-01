@@ -134,6 +134,12 @@ app.post("/:id/event", async (c) => {
     } catch (error) {
       log.warn(`lictor inject notice failed session=${id}: ${(error as Error).message}`);
     }
+    // 起動時の依頼文に関する喪失・引数渡しの失敗は、 配送の監視へ渡す (spec/feature/launch-brief-delivery.md §2)。
+    try {
+      deps.launchBrief?.onEvent(id, parsed.data.kind, parsed.data.payload ?? {});
+    } catch (error) {
+      log.warn(`launch brief event handling failed session=${id}: ${(error as Error).message}`);
+    }
     eventBus.emit({ type: "session.event", session_id: id, kind: parsed.data.kind, ts });
     return c.json(plan === undefined ? { ok: true } : { ok: true, plan });
   });

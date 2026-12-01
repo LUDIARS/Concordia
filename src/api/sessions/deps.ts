@@ -134,6 +134,8 @@ export interface SessionsApiDeps {
   harnessAudit?: HarnessAuditRepo;
   /** relictor / handover のユースケース。 未注入なら route が既定配線で組む (自動引き継ぎ監視と共有するため注入する)。 */
   succession?: import("../../control/succession/session-succession-service.js").SessionSuccessionService;
+  /** 起動時の依頼文の配送監視 (spec/feature/launch-brief-delivery.md §2)。 未注入なら router が既定配線で組む。 */
+  launchBrief?: import("../../control/launch-brief/delivery-watch.js").LaunchBriefWatch;
   /** リポ担当エージェント (spec/feature/session-auto-succession.md §3)。 未注入なら repo-brief 捕捉・子の結合をしない。 */
   repoAgents?: import("../../control/succession/repo-agent-service.js").RepoAgentService;
 }

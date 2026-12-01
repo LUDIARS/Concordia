@@ -61,7 +61,7 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | 役職 | 値 | できること |
 | --- | --- | --- |
 | ヒラ社員 | `staff` | 会話 (chat 投稿 / inject)・**リアクションでの指示**・**セッションの spawn** (承認なし、2026-10-03)。 **登録なし / 権限なしのユーザもこれと同じ扱い** |
-| 管理職 | `manager` | 上記 + セッションの運用操作 (`session_control`) / end-session / **PR のマージ** |
+| 管理職 | `manager` | 上記 + セッションの運用操作 (`session_control`) / end-session / **PR のマージ** / 📚 でのナレッジ取り込み |
 | 執行役員 | `executive` | 上記 + キルスイッチ (Excubitor 経由のサービス起動・再起動) / 指定された人はホストの PowerShell 実行 |
 
 操作 → 必要役職の対応は `src/staff/roles.ts` の `CAPABILITY_MIN_ROLE` が唯一の正本
@@ -75,6 +75,7 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | `session_control` | manager | `/co-effort`・プラン判断 (`dirplan:*`・`[A]/[B]/[C]`・`[OK]`)・`/correct`・`/project-code add`・Test forum の実行設定・ドメインレビュー回答の記録・管理面 (スプリント対話 / 雑務 / 経営) |
 | `session_end` | manager | `/end-session`・`ctrl:end-session*`・Slack `/concordia end` |
 | `merge_pr` | manager | 🔀 🚀 `merge-pr`・🔄 `sync-project-main-after-merge` (runner の `handle()` 入口) |
+| `knowledge_intake` | manager | Discord の 📚・Slack の `books` リアクションによる記事の取り込み ([slack-knowledge-flow.md](slack-knowledge-flow.md) KF-9) |
 | `kill_switch` | executive | `/ex-run`・`/ex-reboot` |
 | `host_shell` | executive | `/powershell`・👈 🙏 `powershell-run`。役職に加えて実行者の指定が要る ([powershell-runner.md](powershell-runner.md)) |
 

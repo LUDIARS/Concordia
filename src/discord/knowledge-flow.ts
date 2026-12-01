@@ -1,16 +1,24 @@
-import { ChannelType, PermissionFlagsBits, type Client, type Message, type PartialMessage } from "discord.js";
+import { ChannelType, PermissionFlagsBits, type Client, type Message, type MessageReaction, type PartialMessage,
+  type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import type { Database } from "better-sqlite3";
-import { createArticleInbox } from "../knowledge-flow/slack-receipt.js";
+import { createAutoArticleInbox, createRequestedArticleInbox } from "../knowledge-flow/article-triggers.js";
+import { discordArticlePost, receiveDiscordKnowledgeReaction, type DiscordKnowledgeReactionDeps } from "./knowledge-reaction.js";
 import { initializeLedger } from "../knowledge-flow/article-ledger.js";
 import { threadMaterials } from "../knowledge-flow/thread-materials.js";
 import { startThreadDelivery } from "../knowledge-flow/thread-delivery.js";
 import { parseWatchTarget, watchedChannels } from "../knowledge-flow/watched-channels.js";
 
-export function discordArticleFlow(db: Database, client: Client, guild: string) {
+export type DiscordArticleFlowOptions =
+  Pick<DiscordKnowledgeReactionDeps, "subsidiary" | "isIntakeUserAllowed" | "recordStaffAccess" | "log">;
+
+export function discordArticleFlow(db: Database, client: Client, guild: string,
+  options: DiscordArticleFlowOptions = { subsidiary: false, log: () => {} }) {
   const subscriptions = watchedChannels(db);
   const prefix = "discord:" + guild + ":";
-  const inbox = createArticleInbox(db, [], (team, channel) =>
-    team === "discord:" + guild && channel.startsWith(prefix) && subscriptions.has("discord",guild,channel.slice(prefix.length)));
+  const inbox = createAutoArticleInbox(db, [], (team, channel) =>
+    team === "discord:" + guild && channel.startsWith(prefix) && subscriptions.has("discord",guild,channel.slice(prefix.length)),
+    () => subscriptions.autoReceive());
+  const requested = createRequestedArticleInbox(db);
   initializeLedger(db);
 
   function monitored(message: Message | PartialMessage): string | null {
@@ -26,10 +34,17 @@ export function discordArticleFlow(db: Database, client: Client, guild: string) 
       if (!message.author || message.author.bot || message.webhookId || !message.content) return;
       const watch = monitored(message);
       if (!watch) return;
-      const post = { ts: message.id, text: message.content, user: message.author.id,
-        thread_ts: message.channel.isThread() ? "thread:"+message.channelId : "post:"+message.channelId+":"+message.id };
+      const { team, channel, ts, text, user, thread } = discordArticlePost(guild, message, watch);
+      const post = { ts, text, user, thread_ts: thread };
       const event = old ? {subtype:"message_changed",message:post,previous_message:{text:old.content??""}} : post;
-      inbox("discord:"+guild, message.id+":"+(message.editedTimestamp??"new"), {...event,channel:prefix+watch},client.user?.id??null);
+      inbox(team, message.id+":"+(message.editedTimestamp??"new"), {...event,channel},client.user?.id??null);
+    },
+    /** 📚 リアクションの受付 (KF-9)。 監視登録の有無と自動受付の設定に依らない。 */
+    react(reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser): Promise<void> {
+      return receiveDiscordKnowledgeReaction({
+        ...options, guildId: guild, receive: requested,
+        isWatched: channelId => subscriptions.has("discord", guild, channelId),
+      }, reaction, user);
     },
     async command(message: Message): Promise<void> {
       if (message.author.bot || message.webhookId) return;
@@ -43,7 +58,10 @@ export function discordArticleFlow(db: Database, client: Client, guild: string) 
         await message.reply("このサーバーのチャンネルリンクを指定してください。"); return;
       }
       subscriptions.change(target,match[1]==="登録");
-      await message.reply({content:"記事の監視を"+match[1]+"しました。 <#"+target.channel+">",allowedMentions:{parse:[]}});
+      const trigger = match[1] !== "登録" ? "" : subscriptions.autoReceive()
+        ? "\n自動受付がオンなので、このチャンネルの投稿の記事 URL を取り込みます。"
+        : "\n記事の URL がある投稿に 📚 を付けると取り込みます (自動受付はオフです)。";
+      await message.reply({content:"記事の監視を"+match[1]+"しました。 <#"+target.channel+">"+trigger,allowedMentions:{parse:[]}});
     },
     startDelivery(warn: (message:string)=>void) {
       return startThreadDelivery(db,async (_channel, destination, text, notice)=>{

@@ -6573,6 +6573,25 @@
     { "source": "src/db/requester-profiles-repo.ts", "tests": ["src/db/requester-profiles-repo.test.ts"], "contracts": [] },
     { "source": "src/api/register-core.ts", "tests": ["src/api/requester-profiles.test.ts"], "contracts": [] },
     { "source": "src/discord/consult-skill-level.ts", "tests": ["src/discord/consult-flow.test.ts"], "contracts": [] },
-    { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-flow.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] }
+    { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-flow.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
+    {"source":"src/knowledge-flow/article-triggers.ts","tests":["src/discord/knowledge-reaction.test.ts","src/slack/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/knowledge-flow/slack-receipt.ts","tests":["src/discord/knowledge-reaction.test.ts","src/slack/knowledge-reaction.test.ts","src/knowledge-flow/slack-receipt.test.ts"],"contracts":[]},
+    {"source":"src/knowledge-flow/watched-channels.ts","tests":["src/knowledge-flow/discord-channel.test.ts","src/discord/knowledge-reaction.test.ts","src/slack/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/api/knowledge-channels.ts","tests":["src/knowledge-flow/discord-channel.test.ts"],"contracts":[]},
+    {"source":"src/discord/knowledge-reaction.ts","tests":["src/discord/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/discord/knowledge-flow.ts","tests":["src/discord/knowledge-reaction.test.ts","src/knowledge-flow/discord-channel.test.ts"],"contracts":[]},
+    {"source":"src/discord/bot.ts","tests":["src/discord/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/slack/knowledge-reaction.ts","tests":["src/slack/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/slack/bot.ts","tests":["src/slack/knowledge-reaction.test.ts"],"contracts":[]},
+    {"source":"src/platform/reaction-workflow-knowledge.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":["SPEC-RWF-KNOWLEDGE-RESERVED"]},
+    {"source":"src/platform/reaction-workflow.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":["SPEC-RWF-KNOWLEDGE-RESERVED"]},
+    {"source":"src/platform/reaction-workflow-store.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts","src/platform/reaction-workflow-store.test.ts"],"contracts":["SPEC-RWF-KNOWLEDGE-RESERVED"]},
+    {"source":"src/api/register-chat.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":["SPEC-RWF-KNOWLEDGE-RESERVED"]},
+    {"source":"src/api/reaction-skill-workflows.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":["SPEC-RWF-KNOWLEDGE-RESERVED"]},
+    {"source":"src/staff/roles.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts","src/staff/roles.test.ts"],"contracts":[]},
+    {"source":"src/bootstrap/core.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":[]},
+    {"source":"src/chat-worker.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":[]},
+    {"source":"web/src/api.ts","tests":["web/src/pages/KnowledgeChannels.test.tsx"],"contracts":[]},
+    {"source":"web/src/pages/KnowledgeChannels.tsx","tests":["web/src/pages/KnowledgeChannels.test.tsx"],"contracts":[]}
   ]
 }

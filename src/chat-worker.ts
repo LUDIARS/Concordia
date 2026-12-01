@@ -345,6 +345,8 @@ async function main(): Promise<void> {
     resolveReactionMappings: () => adminState.getReactionEmojiOverrides() as Record<string, WorkflowAction>,
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
+    isKnowledgeIntakeUserAllowed: (userId) =>
+      authorizeStaffCapability(staffRepo, "discord", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, "discord", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
@@ -393,6 +395,8 @@ async function main(): Promise<void> {
     resolveReactionMappings: () => adminState.getReactionEmojiOverrides() as Record<string, WorkflowAction>,
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
+    isKnowledgeIntakeUserAllowed: (userId) =>
+      authorizeStaffCapability(staffRepo, "slack", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, "slack", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。

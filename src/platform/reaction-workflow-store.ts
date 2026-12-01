@@ -22,6 +22,7 @@ import {
   type CustomWorkflowEntry,
 } from "./reaction-workflow-plan.js";
 import { isWorkflowAction } from "./reaction-workflow-action.js";
+import { isKnowledgeIntakeEmoji } from "./reaction-workflow-knowledge.js";
 import { isSafeSkillName } from "../skills/catalog.js";
 
 /** 同一ファイルへの read-modify-write を直列化するプロセス内キュー。 */
@@ -41,7 +42,7 @@ export function normalizeCustomWorkflowEntry(raw: unknown): CustomWorkflowEntry 
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const item = raw as Record<string, unknown>;
   const emoji = typeof item.emoji === "string" ? item.emoji.trim() : "";
-  if (!emoji || isReservedNonActionEmoji(emoji)) return null;
+  if (!emoji || isReservedNonActionEmoji(emoji) || isKnowledgeIntakeEmoji(emoji)) return null;
 
   if (item.kind === "skill") {
     const skill = typeof item.skill === "string" ? item.skill.trim() : "";

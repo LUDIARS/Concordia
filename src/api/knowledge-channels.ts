@@ -13,13 +13,20 @@ export function localKnowledgeAdmin(c: Context): boolean {
 export function knowledgeChannelsRouter(watches: WatchedChannels, allowed=localKnowledgeAdmin) {
   const app=new Hono();
   app.use("*",async(c,next)=>{if(!allowed(c))return c.json({error:"本社PCのCcから変更してください"},403);await next();});
-  app.get("/",c=>c.json({channels:watches.list()}));
+  const view=()=>({channels:watches.list(),autoReceive:watches.autoReceive()});
+  app.get("/",c=>c.json(view()));
+  app.put("/auto-receive",async c=>{
+    const body=await c.req.json().catch(()=>null);
+    if(typeof body?.enabled!=="boolean") return c.json({error:"enabled (boolean) を指定してください"},400);
+    watches.setAutoReceive(body.enabled);
+    return c.json(view());
+  });
   app.post("/",async c=>{
     const body=await c.req.json().catch(()=>null);
     const target=typeof body?.target==="string" ? parseWatchTarget(body.target):null;
     if(!target || typeof body?.enabled!=="boolean") return c.json({error:"有効なチャンネルを指定してください"},400);
     watches.change(target,body.enabled);
-    return c.json({channels:watches.list()});
+    return c.json(view());
   });
   return app;
 }

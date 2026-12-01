@@ -7,7 +7,9 @@
 import type { Database } from "better-sqlite3";
 import { WebClient } from "@slack/web-api";
 import { SocketModeClient } from "@slack/socket-mode";
-import { articleChannelOwner, createArticleInbox } from "../knowledge-flow/slack-receipt.js";
+import { articleChannelOwner } from "../knowledge-flow/slack-receipt.js";
+import { createAutoArticleInbox, createRequestedArticleInbox } from "../knowledge-flow/article-triggers.js";
+import { isSlackKnowledgeReaction, receiveSlackKnowledgeReaction } from "./knowledge-reaction.js";
 import { watchedChannels } from "../knowledge-flow/watched-channels.js";
 import { KNOWLEDGE_SEARCH_FUNCTION_ID, knowledgeSearchSlack, type KnowledgeSearchSlackClient } from "../knowledge-search/slack-adapter.js";
 import { httpTrialSpawner } from "../knowledge-search/trial-spawn-http.js";
@@ -150,6 +152,8 @@ export interface SlackBotDeps {
    * ヒラ社員) なので実質は素通しゲート。 実行可否は下の `hasStaffCapability` が決める。
    */
   isReactionWorkflowUserAllowed?: (userId: string) => boolean;
+  /** 📚 で記事を取り込めるか (knowledge_intake)。 未注入は deny。 */
+  isKnowledgeIntakeUserAllowed?: (userId: string) => boolean;
   /**
    * リアクションワークフローの各アクションが要求する権限の判定。 リアクション自体は
    * 誰でも押せるので、 発火可否ではなく「指示の内容が実行できるか」を見る。
@@ -716,7 +720,9 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   const articleScopes = (process.env.CC_KNOWLEDGE_SLACK_SCOPES ?? "").split(",").map(scope => scope.trim()).filter(Boolean);
   const watches = watchedChannels(deps.db);
   const watchesSlack = (team: string, channel: string) => watches.has("slack",team,channel);
-  const saveArticleReceipt = createArticleInbox(deps.db, articleScopes, watchesSlack);
+  // 監視チャンネルの投稿の自動受付は設定がオンのときだけ (KF-10)。 振り分け (KF-6) は設定に依らない。
+  const saveArticleReceipt = createAutoArticleInbox(deps.db, articleScopes, watchesSlack, () => watches.autoReceive());
+  const saveRequestedArticle = createRequestedArticleInbox(deps.db);
   const ownsArticleChannel = articleChannelOwner(articleScopes, watchesSlack);
   initializeLedger(deps.db);
   socket.on("message", async ({ event, body, ack }: { event: SlackMessageEvent; body?: {team_id?: string; event_id?: string}; ack: () => Promise<void> }) => {
@@ -1070,7 +1076,24 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   // 2026-06-10 改訂: chat_messages / message-map には依存せず、 リアクション対象
   // メッセージ本文を Slack API (conversations.history) から直接取得して解釈する。
   // → 専用 session channel 内のメッセージだけで発火する。安全弁 OFF なら無処理。
-  socket.on("reaction_added", async ({ event, ack }: { event: SlackReactionEvent; ack: () => Promise<void> }) => {
+  socket.on("reaction_added", async ({ event, body, ack }: { event: SlackReactionEvent; body?: {team_id?: string}; ack: () => Promise<void> }) => {
+    // 📚 はナレッジフローの起動 (KF-9)。 受付を確定できたときだけ受領応答し、失敗は Slack の再送に任せる (KF-1)。
+    if (event && isSlackKnowledgeReaction(event)) {
+      try {
+        await receiveSlackKnowledgeReaction({
+          receive: saveRequestedArticle, botUserId,
+          fetchMessages: async (channel, ts) => (await web.conversations.replies({ channel, ts, latest: ts, oldest: ts, inclusive: true, limit: 10 })).messages ?? [],
+          isIntakeUserAllowed: deps.isKnowledgeIntakeUserAllowed,
+          recordStaffAccess: deps.recordStaffAccess,
+          log: (message) => log.info(message),
+        }, body?.team_id, event);
+      } catch (error) {
+        log.warn(`Knowledge flow reaction failed: ${(error as Error).message}`);
+        return;
+      }
+      try { await ack(); } catch {}
+      return;
+    }
     try { await ack(); } catch {}
     try {
       if (!reactionWorkflow) return;

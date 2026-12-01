@@ -24,7 +24,7 @@ export function createArticleInbox(db: Database, scopes: readonly string[], watc
       duplicate INTEGER NOT NULL, PRIMARY KEY(team, channel, event_id, article_id)
     );`);
     }
-    const save = db.transaction((team: string, channel: string, id: string, event: ArticleEvent, bot: string | null) => {
+    const save = db.transaction((team: string, channel: string, id: string, event: ArticleEvent, bot: string | null, oncePerMessage: boolean) => {
         const submission = articleSubmission(event, bot);
         if (!submission)
             return;
@@ -34,17 +34,19 @@ export function createArticleInbox(db: Database, scopes: readonly string[], watc
                 id: number;
             };
             // A Discord partial update may not include the previous text.
-            if (event.subtype === "message_changed" && db.prepare("SELECT 1 FROM knowledge_flow_receipts WHERE team=? AND channel=? AND message_ts=? AND article_id=?").get(team,channel,submission.ts,article.id)) continue;
+            // 📚 の受付は同じ投稿の同じ記事を 1 回だけ受け付ける (KF-9)。
+            if ((oncePerMessage || event.subtype === "message_changed") && db.prepare("SELECT 1 FROM knowledge_flow_receipts WHERE team=? AND channel=? AND message_ts=? AND article_id=?").get(team,channel,submission.ts,article.id)) continue;
             const receipt = db.prepare(`INSERT INTO knowledge_flow_receipts(team,channel,event_id,message_ts,thread_ts,article_id,duplicate)
         VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(team, channel, id, submission.ts, submission.thread, article.id, Number(!result.changes));
             if (receipt.changes) acknowledgeReceipt(db, receipt.lastInsertRowid, article.id, channel, submission.thread, !result.changes);
         }
     });
-    return (team: string | undefined, eventId: string | undefined, event: ArticleEvent, bot: string | null): void => {
+    return (team: string | undefined, eventId: string | undefined, event: ArticleEvent, bot: string | null,
+        options: { oncePerMessage?: boolean } = {}): void => {
         if (!team || !event.channel || !owns(team, event.channel))
             return;
         if (!eventId)
             throw new Error("Missing Slack event identity");
-        save.immediate(team, event.channel, eventId, event, bot);
+        save.immediate(team, event.channel, eventId, event, bot, options.oncePerMessage === true);
     };
 }

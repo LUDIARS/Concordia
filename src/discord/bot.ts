@@ -1,4 +1,5 @@
-import { ChannelType, Events, type Client, type ClientEvents, type Guild, type TextChannel, type WebhookMessageCreateOptions } from "discord.js";
+import { ChannelType, Events, type Client, type ClientEvents, type Guild, type TextChannel, type WebhookMessageCreateOptions,
+  type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import { tmpdir } from "node:os";
 import { createDiscordPushWarning } from "./push-warning.js";
 import { consultAttachmentDir, requesterFromSessionMetadata } from "../consultation/consult-attachments.js";
@@ -396,6 +397,8 @@ export interface DiscordBotDeps {
    * ヒラ社員) なので実質は素通しゲート。 実行可否は下の `hasStaffCapability` が決める。
    */
   isReactionWorkflowUserAllowed?: (userId: string) => boolean;
+  /** 📚 で記事を取り込めるか (knowledge_intake)。 未注入は deny。 */
+  isKnowledgeIntakeUserAllowed?: (userId: string) => boolean;
   /**
    * リアクションワークフローの各アクションが要求する権限の判定。 リアクション自体は
    * 誰でも押せるので、 発火可否ではなく「指示の内容が実行できるか」を見る。
@@ -2068,7 +2071,21 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     })
       .catch(() => log.warn(`project work post failed for message ${message.id}`));
   };
-  const articles = discordArticleFlow(deps.db,client,env.guildId);
+  const articles = discordArticleFlow(deps.db,client,env.guildId,{
+    subsidiary: Boolean(deps.subsidiary),
+    isIntakeUserAllowed: deps.isKnowledgeIntakeUserAllowed,
+    recordStaffAccess: deps.recordStaffAccess,
+    log: message => log.info(message),
+  });
+  // 📚 はナレッジフローの起動 (KF-9)。 workflow.reaction に依らず購読し、子会社 Bot は購読しない。
+  if (!deps.subsidiary) {
+    const onKnowledgeReaction = instrumentDiscord("reactionAddEvent", (reaction: MessageReaction | PartialMessageReaction, user: User | PartialUser) => {
+      if (gatewayClosed || stopping || !inScope(reaction.message.guildId)) return;
+      void articles.react(reaction, user).catch(error => log.warn("Discord article reaction failed: "+String(error)));
+    });
+    client.on(Events.MessageReactionAdd, onKnowledgeReaction);
+    clientListenerCleanup.push(() => client.off(Events.MessageReactionAdd, onKnowledgeReaction));
+  }
   const onMessageCreate = instrumentDiscord("messageCreate", (msg) => {
     if (gatewayClosed || stopping) return;
     // 自分の guild 以外 (共有 Client 上の本社/他子会社イベント) は無視。

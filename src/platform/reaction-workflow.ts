@@ -75,7 +75,7 @@ import {
   type WorkflowActionPolicies,
 } from "./reaction-workflow-capability.js";
 // 設定 GUI / API がアクション別ポリシーの既定値を参照できるよう、rwf module として再輸出する。
-export { isPowerShellEmoji };
+export { isPowerShellEmoji, isKnowledgeIntakeEmoji };
 export {
   isFixedPolicyAction,
   WORKFLOW_ACTION_POLICY_CAPABILITIES,
@@ -101,6 +101,7 @@ import {
 } from "./reaction-workflow-powershell.js";
 import type { PowerShellReply } from "../powershell/result-message.js";
 import type { PowerShellRunnerPort } from "../powershell/types.js";
+import { isKnowledgeIntakeEmoji } from "./reaction-workflow-knowledge.js";
 import {
   REACTION_WORKFLOW_SOURCE,
   type InjectionProvenance,
@@ -432,6 +433,8 @@ export function classifyReactionWorkflow(
 ): WorkflowAction | null {
   const e = emoji.trim();
   if (isReservedNonActionEmoji(e)) return null;
+  // 📚 はナレッジフローの予約。 上書き指定があってもリアクションワークフローの操作にしない。
+  if (isKnowledgeIntakeEmoji(e)) return null;
   // OK / NG と PowerShell 実行は予約。 設定 GUI の上書きより先に確定させる (付け替え不可)。
   const reserved = reservedAnswerAction(e) ?? reservedPowerShellAction(e);
   if (reserved) return reserved;
@@ -508,9 +511,10 @@ export async function migrateBuiltinWorkflowsToSkills(input: {
   const seed = buildSkillWorkflowSeed({
     catalog: input.catalog,
     builtinEmoji: WORKFLOW_EMOJI,
-    // OK / NG と PowerShell 実行の予約もスキルへ割り当てない。
+    // OK / NG・PowerShell 実行・ナレッジフローの予約もスキルへ割り当てない。
     isReservedEmoji: (emoji) =>
-      isReservedNonActionEmoji(emoji) || reservedAnswerAction(emoji) !== null || isPowerShellEmoji(emoji),
+      isReservedNonActionEmoji(emoji) || reservedAnswerAction(emoji) !== null || isPowerShellEmoji(emoji)
+      || isKnowledgeIntakeEmoji(emoji),
   });
   await updateCustomWorkflows(path, (existing) => mergeSkillEntries(existing, seed.entries));
   return { ...seed, path };
@@ -778,6 +782,8 @@ export class ReactionWorkflowRunner {
     if (!this.isEnabled()) return;
     // 👌 は誤ダブルタップで送られるため、override と JSON custom workflow より先に遮断する。
     if (isReservedNonActionEmoji(input.emoji)) return;
+    // 📚 はナレッジフローが受け持つ。 スキル割り当て・上書き・カスタム JSON のどれにも渡さない。
+    if (isKnowledgeIntakeEmoji(input.emoji)) return;
 
     // PowerShell 実行の予約は、他のどの写像より先に専用の経路へ渡す (権限と監査は実行側が持つ)。
     if (reservedPowerShellAction(input.emoji)) {

@@ -206,6 +206,9 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (!rwf.isWorkflowAction(action)) {
       return c.json({ error: `body.action must be one of ${rwf.WORKFLOW_ACTIONS.join(", ")}` }, 400);
     }
+    if (rwf.isKnowledgeIntakeEmoji(emoji)) {
+      return c.json({ error: "body.emoji is reserved for the knowledge flow" }, 400);
+    }
     // PowerShell 実行は 👈 🙏 の予約。 絵文字もアクションも付け替えられない。
     if (rwf.isPowerShellEmoji(emoji) || rwf.isFixedPolicyAction(action)) {
       return c.json({ error: "powershell-run and its emoji are reserved" }, 400);

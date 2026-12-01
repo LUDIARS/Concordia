@@ -2609,6 +2609,8 @@ export async function startBackend(): Promise<BackendHandle> {
       adminState.getReactionActionPolicies() as import("../platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     // 権限は社員名簿 (staff_members) の役職で決める。 判定は毎回 live 参照 = WebUI で
     // 役職を変えたら再起動なしで効く。 未登録は ヒラ社員 相当 (会話 + リアクション発火)。
+    isKnowledgeIntakeUserAllowed: (userId) =>
+      authorizeStaffCapability(staffRepo, "discord", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, "discord", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
@@ -2686,6 +2688,8 @@ export async function startBackend(): Promise<BackendHandle> {
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("../platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     // Discord と同じく社員名簿の役職で判定する (platform=slack の行を引く)。
+    isKnowledgeIntakeUserAllowed: (userId) =>
+      authorizeStaffCapability(staffRepo, "slack", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, "slack", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。

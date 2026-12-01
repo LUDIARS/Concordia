@@ -64,7 +64,9 @@ export type StaffCapability =
   /** キルスイッチ = Excubitor 経由のサービス起動 / 再起動 (/ex-run・/ex-reboot)。 */
   | "kill_switch"
   /** Cc のホストで PowerShell を実行 (/powershell・👈 🙏)。 実行者の指定も別に要る。 */
-  | "host_shell";
+  | "host_shell"
+  /** 📚 リアクションで記事をナレッジフローへ取り込む。 */
+  | "knowledge_intake";
 
 export const STAFF_CAPABILITIES: readonly StaffCapability[] = [
   "converse",
@@ -75,6 +77,7 @@ export const STAFF_CAPABILITIES: readonly StaffCapability[] = [
   "merge_pr",
   "kill_switch",
   "host_shell",
+  "knowledge_intake",
 ];
 
 /** 各操作に必要な最低役職。 */
@@ -95,6 +98,8 @@ export const CAPABILITY_MIN_ROLE: Record<StaffCapability, StaffRole> = {
   kill_switch: "executive",
   // 任意のコマンドがホストで動くので最上位に置く (powershell-runner.md CC-PSRUN-01)。
   host_shell: "executive",
+  // 1 件ごとに本文取得・裏付け検索・評価の委託が走るので管理職以上 (slack-knowledge-flow.md KF-9)。
+  knowledge_intake: "manager",
 };
 
 /** 操作の日本語説明 (WebUI の権限表に出す)。 */
@@ -107,6 +112,7 @@ export const CAPABILITY_LABEL: Record<StaffCapability, string> = {
   merge_pr: "PR のマージ",
   kill_switch: "キルスイッチ (サービス起動・再起動)",
   host_shell: "ホストの PowerShell 実行 (実行者の指定も必要)",
+  knowledge_intake: "ナレッジ取り込み (📚 リアクション)",
 };
 
 export function isStaffRole(value: unknown): value is StaffRole {

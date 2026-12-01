@@ -97,6 +97,10 @@ export function reactionSkillWorkflowRouter(deps: ReactionSkillWorkflowDeps): Ho
     if (input.action !== undefined && !rwf.isWorkflowAction(input.action)) {
       return c.json({ error: `body.action must be one of ${rwf.WORKFLOW_ACTIONS.join(", ")}` }, 400);
     }
+    // 📚 はナレッジフローの予約。 スキルを割り当てても発火しないので受けない。
+    if (rwf.isKnowledgeIntakeEmoji(input.emoji)) {
+      return c.json({ error: "body.emoji is reserved for the knowledge flow" }, 400);
+    }
     // PowerShell 実行は 👈 🙏 の予約。 スキルを割り当てても発火しないので受けない。
     if (rwf.isPowerShellEmoji(input.emoji) || input.action === "powershell-run") {
       return c.json({ error: "powershell-run and its emoji are reserved" }, 400);

@@ -847,14 +847,21 @@ export interface AutoLoopStatus {
   categoriesState: "loading" | "ready" | "stale";
 }
 
+/** ナレッジフローの監視チャンネルと自動受付の設定。 */
+export interface KnowledgeChannelSettings {
+  channels: { platform: string; team: string; channel: string }[];
+  autoReceive: boolean;
+}
+
 export const api = {
   autoLoopStatus: () => get<AutoLoopStatus>("/v1/admin/auto-loop"),
   setAutoLoopProject: (code: string, enabled: boolean) =>
     put<{ code: string; enabled: boolean }>(`/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
   setAutoLoopCategory: (label: string, enabled: boolean) =>
     put<{ label: string; enabled: boolean }>("/v1/admin/auto-loop/categories/toggle", { label, enabled }),
-  knowledgeChannels: () => get<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels"),
-  knowledgeChannelSet: (target:string,enabled:boolean) => post<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels",{target,enabled}),
+  knowledgeChannels: () => get<KnowledgeChannelSettings>("/v1/admin/knowledge-channels"),
+  knowledgeChannelSet: (target:string,enabled:boolean) => post<KnowledgeChannelSettings>("/v1/admin/knowledge-channels",{target,enabled}),
+  knowledgeAutoReceiveSet: (enabled:boolean) => put<KnowledgeChannelSettings>("/v1/admin/knowledge-channels/auto-receive",{enabled}),
   allSettings: () => get<{ sections: SettingsSectionPayload[] }>("/v1/admin/settings"),
   updateSettings: putSettings,
   health: () => get<{ ok: boolean; service: string; version: string }>("/health"),
@@ -1535,7 +1542,8 @@ export type StaffCapability =
   | "session_end"
   | "merge_pr"
   | "kill_switch"
-  | "host_shell";
+  | "host_shell"
+  | "knowledge_intake";
 
 export interface StaffMember {
   platform: StaffPlatform;

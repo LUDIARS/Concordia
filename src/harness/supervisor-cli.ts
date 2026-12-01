@@ -11,6 +11,7 @@ import { evaluateCachedAction, recoveryAllowed, snapshotUnusableReason, usableSn
 import { needsDddEvidence, DDD_INSTRUCTION } from "./project-policy.js";
 import { hasDddEvidence } from "./ddd-evidence.js";
 import { queryGate } from "./supervisor-online.js";
+import { readPushDirectoryBranches } from "./push-directory-branches.js";
 import { LocalGitError, describeCacheFailure, describeCcFailure, describeLocalGitFailure, fallbackDenyReason,
   formatFailures, invalidResponseFailure, type GateFailure } from "./gate-failure.js";
 
@@ -104,6 +105,8 @@ async function main(): Promise<void> {
   const action: HarnessAction = { tool: hook.tool_name, command: hook.tool_input?.command, filePath: target,
     cwd: root, branch, isWorktree: git(root, ["rev-parse", "--git-dir"]) !== git(root, ["rev-parse", "--git-common-dir"]),
     repoCommonRoot: commonRootOf(commonDir) };
+  // `git -C` の相対パスは repo root でなく hook の cwd を基点に解決する。
+  if (action.tool === "Bash") action.pushDirectoryBranches = await readPushDirectoryBranches(action.command, cwd);
   const sessionId = process.env.LICTOR_SESSION_ID ?? "";
   mkdirSync(config.stateDir, { recursive: true });
   let origin: string;

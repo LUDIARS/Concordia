@@ -6510,6 +6510,15 @@
     {"source":"src/auto-loop/repository.ts","tests":["src/api/auto-loop.test.ts","src/auto-loop/tick.test.ts","src/discord/auto-loop.test.ts"],"contracts":[]},
     {"source":"src/taskflow/actio-categories.ts","tests":["src/taskflow/actio-categories.test.ts"],"contracts":[]},
     {"source":"src/taskflow/actio-store.ts","tests":["src/taskflow/actio-store.test.ts"],"contracts":[]},
-    {"source":"src/chat-worker.ts","tests":["src/discord/auto-loop.test.ts"],"contracts":[]}
+    {"source":"src/chat-worker.ts","tests":["src/discord/auto-loop.test.ts"],"contracts":[]},
+    { "source": "src/harness/shell-commands.ts", "tests": ["src/harness/main-push-detection.test.ts"], "contracts": [] },
+    { "source": "src/harness/git-push-invocations.ts", "tests": ["src/harness/main-push-detection.test.ts"], "contracts": [] },
+    { "source": "src/harness/main-push-detection.ts", "tests": ["src/harness/main-push-detection.test.ts", "src/harness/predicates.test.ts", "src/api/harness-session-main-push.test.ts"], "contracts": [] },
+    { "source": "src/harness/push-directory-branches.ts", "tests": ["src/harness/main-push-detection.test.ts", "src/api/harness-session-main-push.test.ts"], "contracts": [] },
+    { "source": "src/harness/predicates.ts", "tests": ["src/harness/main-push-detection.test.ts", "src/harness/predicates.test.ts"], "contracts": [] },
+    { "source": "src/harness/predicate-types.ts", "tests": ["src/harness/main-push-detection.test.ts"], "contracts": [] },
+    { "source": "src/harness/blackbox-engine.ts", "tests": ["src/harness/blackbox-engine.test.ts", "src/api/harness-session-main-push.test.ts"], "contracts": [] },
+    { "source": "src/harness/supervisor-cli.ts", "tests": ["src/harness/main-push-detection.test.ts", "src/harness/supervisor-online.test.ts"], "contracts": [] },
+    { "source": "src/api/harness-session.ts", "tests": ["src/api/harness-session-main-push.test.ts", "src/api/harness-session.test.ts"], "contracts": [] }
   ]
 }

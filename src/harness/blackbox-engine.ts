@@ -112,7 +112,7 @@ function gateFeatures(
   mainPushAllowlist: readonly string[] = [],
 ): FeatureMap {
   const lead = verdict.hits.find((h) => h.decision === verdict.decision) ?? verdict.hits[0];
-  const pushesMain = commandPushesMain(action.command, action.branch);
+  const pushesMain = commandPushesMain(action.command, action.branch, action.pushDirectoryBranches);
   return {
     tool: action.tool,
     branch_kind: branchKind(action.branch),

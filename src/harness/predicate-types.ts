@@ -21,6 +21,11 @@ export interface HarnessAction {
   project?: string;
   /** 対象リポの現在ブランチ (hook が git で解決して渡す。 不明なら省略)。 */
   branch?: string;
+  /**
+   * コマンド中の `git -C <path> push` の指定ごとの現在ブランチ。action を組み立てる側が
+   * `push-directory-branches.ts` で読む。解決できていない指定は `branch` で判定する。
+   */
+  pushDirectoryBranches?: Record<string, string>;
   /** 当該セッションでこれまでに編集したリポ root の集合 (5 リポ警告用)。 */
   editedRepos?: string[];
   /**

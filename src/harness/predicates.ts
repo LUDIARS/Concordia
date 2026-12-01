@@ -12,10 +12,12 @@
  * fail-closed (deny) で確実に止める。
  */
 
+import { commandPushesMain } from "./main-push-detection.js";
 import { isMainPushAllowlisted, MAIN_PUSH_ALLOWLIST_ENV } from "./main-push-allowlist.js";
 import type { Predicate } from "./predicate-types.js";
 
 export type { Decision, HarnessAction, PredicateHit, Predicate } from "./predicate-types.js";
+export { commandPushesMain };
 
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -47,22 +49,11 @@ export function commonRootOf(commonDir?: string): string | undefined {
   return /[/\\]\.git$/i.test(trimmed) ? trimmed.slice(0, -5) : undefined;
 }
 
-/** main/master を直接更新する Git push か。blackbox 特徴量もこの判定を共有する。 */
-export function commandPushesMain(command: string | undefined, branch: string | undefined): boolean {
-  if (!command || !/\bgit\b[\s\S]*\bpush\b/i.test(command)) return false;
-  const targetsMain =
-    /\borigin\s+(?:\S+\s+)?(?:main|master|refs\/heads\/(?:main|master))\b/i.test(command) ||
-    /\bHEAD:(?:refs\/heads\/)?(?:main|master)\b/i.test(command) ||
-    /:(?:refs\/heads\/)?(?:main|master)\b/i.test(command) ||
-    /\bpush\b[\s\S]*--(?:all|mirror)\b/i.test(command);
-  const explicitOtherRef = /\borigin\s+\S+/i.test(command) && !targetsMain;
-  return targetsMain || (!explicitOtherRef && isMainBranch(branch));
-}
-
 /**
  * main 直 push 禁止 (deny)。 変更はブランチ → PR 経由。
+ * 判定は実際に起動される git push に限る (SPEC-HARNESS-MAIN-PUSH、 `main-push-detection.ts`)。
  * - `origin main` / `HEAD:refs/heads/main` 等を明示、または `--all` / `--mirror` を使う
- * - または ref 省略で現在ブランチが main/master (= main を push する)
+ * - または ref 省略で push する checkout の現在ブランチが main/master (= main を push する)
  *
  * 許可リスト (main 直 push してよいリポ) に該当する場合は deny せず、
  * 追跡用の warn (`main-push-allowlisted`) に落とす — 黙って素通しにしない。
@@ -70,7 +61,7 @@ export function commandPushesMain(command: string | undefined, branch: string | 
 export function makeNoMainPushPredicate(allowlist: readonly string[] = []): Predicate {
   return function noMainPush(a) {
     if (a.tool !== "Bash" || !a.command) return null;
-    if (!commandPushesMain(a.command, a.branch)) return null;
+    if (!commandPushesMain(a.command, a.branch, a.pushDirectoryBranches)) return null;
     if (isMainPushAllowlisted(a, allowlist)) {
       return {
         rule: "main-push-allowlisted",

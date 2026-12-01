@@ -39,6 +39,7 @@ import {
 } from "../harness/local-prompt-analyzer.js";
 import { collectPromptResearch } from "../harness/prompt-research.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
+import { readPushDirectoryBranches } from "../harness/push-directory-branches.js";
 import { workflowGuidance } from "../harness/reliability/workflow-guidance.js";
 import type { OpenBountyEventNotice } from "../shared/bounty-event-notice.js";
 import type { TaskBranchService } from "../harness/reliability/task-branch-service.js";
@@ -307,6 +308,10 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       inquiryAllowedRunIds: sessionContext?.inquiryAllowedRunIds,
       editedFiles,
     };
+    // `git -C <path> push` は送り先 checkout のブランチで判定する。 hook の申告でなく Cc が読む。
+    if (action.tool === "Bash") {
+      enrichedAction.pushDirectoryBranches = await readPushDirectoryBranches(action.command, action.cwd);
+    }
     // 設定は都度解決する (WebUI / env の変更を再起動なしで反映)。
     const mainPushAllowlist = deps.mainPushAllowlist?.() ?? [];
     let policy: ProjectHarnessPolicy | undefined;

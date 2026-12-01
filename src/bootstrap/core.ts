@@ -178,6 +178,7 @@ import { SqliteDeploymentLedger, createDeploymentDelivery, createDeploymentLooku
 import { SqliteReleaseNoticeLedger, createReleaseNoticeLookup } from "../deploy/release-published-runtime.js";
 import { createRecentRunLedger } from "../playtest-review/recent-run-ledger.js";
 import { PlaytestDeliveryEvidence } from "../playtest-review/delivery-evidence.js";
+import { resolvePlaytestProjectCode } from "../playtest-review/project-code.js";
 import { readExternalBridges } from "../control-session/external-bridge-status.js";
 import { createPlaytestVideoDelivery } from "../playtest-review/playtest-review-video.js";
 import { createPlaytestReviewTargets, PLAYTEST_SLACK_WEBHOOK } from "../playtest-review/playtest-review-targets.js";
@@ -2847,7 +2848,12 @@ export async function startBackend(): Promise<BackendHandle> {
     readContextTokens: async (session) => (await estimateContextTokens(session))?.tokens ?? null,
     log: { info: (message) => successionLog.info(message), warn: (message) => successionLog.warn(message) },
   });
-  const playtestAnnounce = { ...playtestReview, recordManagementEvent: (event: Parameters<typeof managementRuntime.service.recordPlaytestReview>[0]) => managementRuntime.service.recordPlaytestReview(event) };
+  // 変更列の project_code は任務と同じ登録コードで持つ (gameId `ice` → 登録 `ICE`、 1 件に決まるときだけ)。
+  const playtestAnnounce = {
+    ...playtestReview,
+    recordManagementEvent: (event: Parameters<typeof managementRuntime.service.recordPlaytestReview>[0]) =>
+      managementRuntime.service.recordPlaytestReview({ ...event, project_code: resolvePlaytestProjectCode(event.project_code, projectCodesRepo.list()) }),
+  };
   // Muse の試遊結果の中継 (spec/feature/playtest-review-notify.md — Muse の結果の中継)。 指令ブリッジの finished を受け、
   // LAN 内の Voluptas へ保存してから既存の告知を内部呼び出しする。 公開経路は増やさない (CC-MUSE-RELAY-INV-06)。
   // Voluptas の接続先と鍵は設定画面の 1 系統 (schema_meta、鍵は secret-box)。 鍵を読めないときは throw → 再試行に回す。

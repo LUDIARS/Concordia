@@ -1,0 +1,34 @@
+import { expect, it } from "vitest";
+import type { Candidate } from "./policy.js";
+import type { LoopTask, TaskPhase } from "./repository.js";
+import { classifyAutoLoopTasks, countAutoLoopStatus } from "./status-policy.js";
+
+function candidate(reference: string, overrides: Partial<Candidate> = {}): Candidate {
+  return { reference, project: "Cc", title: reference, repoPath: "/cc", priority: null, createdAt: "2026-12-01",
+    category: "One,Two,One", status: "pending", ...overrides };
+}
+
+function row(reference: string, phase: TaskPhase): LoopTask {
+  return { reference, phase, category: "Historic", project: "Cc", version: "v1", title: reference, detail: "",
+    runId: null, questionId: null, attempt: 1, clarification: null };
+}
+
+it("counts each reference once overall and per group, omitting closed and ineligible work", () => {
+  const tracked = [
+    row("work", "pr_submitted"), row("reply", "approval"), row("unclear", "unclear"),
+    row("implemented", "implemented"), row("closed", "implemented"), row("failure", "failed"),
+    row("complete", "completed"), row("declined", "declined"),
+  ];
+  const tasks = [
+    candidate("wait", { project: "Ai" }), candidate("work"), candidate("reply"), candidate("implemented"),
+    candidate("closed", { status: "done" }), candidate("complete"), candidate("declined"),
+    candidate("assigned", { assigned: true }), candidate("off", { category: "Other" }),
+  ];
+  const items = classifyAutoLoopTasks(tasks, tracked, new Set(), new Set(["One"]));
+  const counts = countAutoLoopStatus([...items, items[0]!]);
+  expect(counts.total).toEqual({ waiting: 1, processing: 1, humanReply: 2, implementedReview: 1, failed: 1 });
+  expect(counts.projects.get("Ai")?.waiting).toBe(1);
+  expect(counts.projects.get("Cc")?.processing).toBe(1);
+  expect(counts.categories.get("One")).toEqual(counts.categories.get("Two"));
+  expect(counts.categories.get("Historic")).toMatchObject({ humanReply: 1, failed: 1 });
+});

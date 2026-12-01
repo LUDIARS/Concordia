@@ -349,6 +349,7 @@ import { readActioBindings } from "../taskflow/actio-binding.js";
 import { createActioBindingReader } from "../taskflow/actio-project-binding.js";
 import { cachedActioProjects } from "../taskflow/actio-projects-cache.js";
 import { listLocalActioProjects } from "../taskflow/actio-projects.js";
+import { listActioCategories } from "../taskflow/actio-categories.js";
 import { TaskflowStateStore } from "../taskflow/state-store.js";
 import { startTaskStatusReconcile } from "../taskflow/state-reconcile-scheduler.js";
 import { TaskflowRuntime } from "../taskflow/runtime.js";
@@ -1641,9 +1642,11 @@ export async function startBackend(): Promise<BackendHandle> {
   const actioTransport = new ActioTransport(excubitorClient, (name) => process.env[name]);
   // タスクの読み書きのたびに取り直していた Actio のプロジェクト登録を短時間使い回す。
   const registeredActioProjects = cachedActioProjects(() => listLocalActioProjects(actioTransport));
+  const actioBindings = createActioBindingReader({ configured: () => readActioBindings(),
+    repositories: () => projectCodesRepo.list(), registered: registeredActioProjects });
+  const readAutoLoopCategories = () => listActioCategories(actioTransport);
   const taskStore = new ActioTaskStore(
-    createActioBindingReader({ configured: () => readActioBindings(),
-      repositories: () => projectCodesRepo.list(), registered: registeredActioProjects }),
+    actioBindings,
     new ActioWorkflowClient(actioTransport),
     taskflowState,
     (runId) => isDelegationRunOver(db, runId),
@@ -2005,8 +2008,7 @@ export async function startBackend(): Promise<BackendHandle> {
     subsidiaryBotTokenEnc: (companyId) => subsidiaryRepo.find(companyId)?.bot_token_enc ?? null,
     delegation: { invoke: (input) => delegationService.invoke(input), findRun: (runId) => delegationRepo.findRun(runId) },
     actio: {
-      bindings: createActioBindingReader({ configured: () => readActioBindings(),
-        repositories: () => projectCodesRepo.list(), registered: registeredActioProjects }),
+      bindings: actioBindings,
       transport: actioTransport,
     },
     rewards: personalBudget.rewards,
@@ -2326,6 +2328,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const autoLoopRuntime = createAutoLoopRuntime({
     db, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
+    bindings: actioBindings, listCategories: readAutoLoopCategories,
     delegation: delegationService, runs: delegationRepo, sessions: repo, queue: delegationQueue, research: researchTools,
     submittedPr: (sessionId, branch) => {
       const record = new TaskBranchService(repo).read(sessionId);
@@ -2525,6 +2528,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const isAutoCheckSuppressed = (session: SessionRow): boolean =>
     isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
   discordBotDeps = {
+    listAutoLoopCategories: readAutoLoopCategories,
     teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },
     dailyGoals: dailyGoalRuntime.surface,
     controlSession: {
@@ -2872,7 +2876,7 @@ export async function startBackend(): Promise<BackendHandle> {
     articleChannels: watchedChannels(db),
     sprintDialogues: new SprintDialoguesRepository(db),
     dailyGoals: dailyGoalRuntime.service,
-    autoLoop: autoLoopRuntime.repository,
+    autoLoop: autoLoopRuntime,
     controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
     controlCards: v5.cardsApi,

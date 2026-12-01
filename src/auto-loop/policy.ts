@@ -1,4 +1,5 @@
 import { DEFAULT_DAY_BOUNDARY } from "../daily-goal-run/business-day.js";
+import { isAutoLoopTarget } from "./scope-policy.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:a2b1031c */
 import augurContract_f0bdeebe from './candidate-order.contract.js'; /* augur-inject:contract-predicate:596d2cc6 */
 import augurContract_9aae82b6 from './admission.contract.js'; /* augur-inject:contract-predicate:80820b22 */
@@ -6,6 +7,7 @@ import augurContract_eab0a557 from './gate.contract.js'; /* augur-inject:contrac
 import augurContract_8b09493b from './business-date.contract.js'; /* augur-inject:contract-predicate:f60f1269 */
 
 export const DEFAULT_AUTO_LOOP_LIMIT = 3;
+export const AUTO_LOOP_REPORT_TIME = DEFAULT_DAY_BOUNDARY;
 
 export interface Candidate {
   project: string;
@@ -15,6 +17,8 @@ export interface Candidate {
   status: string;
   priority: string | null;
   createdAt: string;
+  category?: string | null;
+  assigned?: boolean;
 }
 
 export type Inspection =
@@ -28,8 +32,9 @@ function priorityRank(priority: string | null): number {
   return priority === "low" ? 2 : 3;
 }
 
-export function orderCandidates(candidates: readonly Candidate[], enabled: ReadonlySet<string>): Candidate[] {
-  return candidates.filter((task) => task.status === "pending" && enabled.has(task.project))
+export function orderCandidates(candidates: readonly Candidate[], enabled: ReadonlySet<string>,
+  categories: ReadonlySet<string> = new Set()): Candidate[] {
+  return candidates.filter((task) => task.status === "pending" && isAutoLoopTarget(task, enabled, categories))
     .sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority)
       || Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.reference.localeCompare(b.reference));
 }

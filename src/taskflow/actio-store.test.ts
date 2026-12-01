@@ -60,6 +60,23 @@ describe("ActioTaskStore", () => {
     expect(await store.findForProject("concordia")).toHaveLength(2);
   });
 
+  it("reads categories and assignment state for auto-loop without creating taskflow rows", async () => {
+    const category = " 運用,改善 ";
+    const tasks = [task({ category }), task({ id: "assigned", category: "運用", status: "in_progress",
+      pluginPayload: { working_session_id: "worker" } })];
+    const { store, state } = fixture([HQ, SUB], { list: async (binding) => {
+      expect(binding).toEqual(HQ);
+      return tasks;
+    }, get: async () => tasks[0]! });
+
+    expect(await store.listForAutoLoop(HQ.repoPath)).toEqual([
+      expect.objectContaining({ reference: "actio:task-1", category, status: "pending", assigned: false }),
+      expect.objectContaining({ reference: "actio:assigned", category: "運用", status: "delegated", assigned: true }),
+    ]);
+    expect(state.find({ repoPath: HQ.repoPath, taskPath: "actio:task-1" })).toBeNull();
+    expect((await store.read(HQ.repoPath, "actio:task-1", null)).frontmatter.category).toBe(category);
+  });
+
   it("reads only the selected project's tasks even if a custom reader ignores scope", async () => {
     const other = { ...HQ, project: "Other", repoPath: "E:/Other", projectId: "other" };
     const { store, list } = fixture([other, HQ]);

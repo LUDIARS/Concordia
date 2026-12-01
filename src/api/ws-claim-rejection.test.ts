@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,10 +14,11 @@ import { attachWsServer, type WsHandle } from "./ws.js";
  * close code/reason が実際に配線されているかはここで確かめる必要がある。
  */
 
-const cleanups: Array<() => void> = [];
+const CLAIM_TEST_TIMEOUT_MS = 20_000;
+const cleanups: Array<() => Promise<void>> = [];
 
-afterEach(() => {
-  while (cleanups.length) cleanups.pop()?.();
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 function repoWith(rows: Record<string, { metadata: string | null }>): SessionsRepo {
@@ -29,28 +31,58 @@ function repoWith(rows: Record<string, { metadata: string | null }>): SessionsRe
 
 async function startWs(repo: SessionsRepo): Promise<string> {
   const httpServer: Server = createServer();
-  await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const listening = once(httpServer, "listening");
+  httpServer.listen(0, "127.0.0.1");
+  await listening;
   const handle: WsHandle = attachWsServer(httpServer, "/ws", repo);
-  cleanups.push(() => {
+  cleanups.push(async () => {
     handle.close();
-    httpServer.close();
+    await new Promise<void>((resolve, reject) => {
+      httpServer.close((error) => error ? reject(error) : resolve());
+    });
   });
   const { port } = httpServer.address() as AddressInfo;
   return `ws://127.0.0.1:${port}/ws`;
 }
 
+function connectWs(url: string): WebSocket {
+  const ws = new WebSocket(url);
+  cleanups.push(async () => {
+    if (ws.readyState === WebSocket.CLOSED) return;
+    // Terminating a connection that is still opening emits an error before close.
+    ws.on("error", () => { /* teardown still waits for close */ });
+    const closed = new Promise<void>((resolve) => ws.once("close", () => resolve()));
+    ws.terminate();
+    await closed;
+  });
+  return ws;
+}
+
 /** close の code/reason を待つ。 */
-function closeInfo(ws: WebSocket): Promise<{ code: number; reason: string }> {
-  return new Promise((resolve) => {
-    ws.on("close", (code, reason) => resolve({ code, reason: reason.toString() }));
+function closeInfo(ws: WebSocket, allowClientAbort = false): Promise<{ code: number; reason: string }> {
+  return new Promise((resolve, reject) => {
+    if (!allowClientAbort) ws.once("error", reject);
+    ws.once("close", (code, reason) => {
+      ws.off("error", reject);
+      resolve({ code, reason: reason.toString() });
+    });
   });
 }
 
-describe("ws claim rejection", () => {
+function readHello(ws: WebSocket): Promise<string> {
+  return new Promise((resolve, reject) => {
+    ws.once("message", (data) => resolve(String(data)));
+    ws.once("error", reject);
+    ws.once("close", (code, reason) => reject(new Error(`closed ${code} ${reason.toString()}`)));
+  });
+}
+
+// The review runner shares a worker across the HTTP domain. Give the loopback
+// handshake and close exchange time to complete when that worker is busy.
+describe("ws claim rejection", { timeout: CLAIM_TEST_TIMEOUT_MS }, () => {
   it("存在しない session id は 1008 / unknown session id で閉じる", async () => {
     const url = await startWs(repoWith({}));
-    const ws = new WebSocket(`${url}?session=not-a-session-id`);
-    cleanups.push(() => { try { ws.terminate(); } catch { /* ignore */ } });
+    const ws = connectWs(`${url}?session=not-a-session-id`);
 
     expect(await closeInfo(ws)).toEqual({ code: 1008, reason: "unknown session id" });
   });
@@ -59,8 +91,7 @@ describe("ws claim rejection", () => {
     const url = await startWs(repoWith({
       s1: { metadata: JSON.stringify({ concordia_spawn_id: "spawn-secret" }) },
     }));
-    const ws = new WebSocket(`${url}?session=s1&enrollment=wrong-secret`);
-    cleanups.push(() => { try { ws.terminate(); } catch { /* ignore */ } });
+    const ws = connectWs(`${url}?session=s1&enrollment=wrong-secret`);
 
     expect(await closeInfo(ws)).toEqual({ code: 1008, reason: "invalid session enrollment" });
   });
@@ -69,10 +100,8 @@ describe("ws claim rejection", () => {
     const url = await startWs(repoWith({
       s1: { metadata: JSON.stringify({ concordia_spawn_id: "spawn-secret" }) },
     }));
-    const unknown = new WebSocket(`${url}?session=nope`);
-    const mismatch = new WebSocket(`${url}?session=s1&enrollment=wrong`);
-    cleanups.push(() => { try { unknown.terminate(); } catch { /* ignore */ } });
-    cleanups.push(() => { try { mismatch.terminate(); } catch { /* ignore */ } });
+    const unknown = connectWs(`${url}?session=nope`);
+    const mismatch = connectWs(`${url}?session=s1&enrollment=wrong`);
 
     const [a, b] = await Promise.all([closeInfo(unknown), closeInfo(mismatch)]);
     expect(a.reason).not.toBe(b.reason);
@@ -82,13 +111,9 @@ describe("ws claim rejection", () => {
     const url = await startWs(repoWith({
       s1: { metadata: JSON.stringify({ concordia_spawn_id: "spawn-secret" }) },
     }));
-    const ws = new WebSocket(`${url}?session=s1&enrollment=spawn-secret`);
-    cleanups.push(() => { try { ws.terminate(); } catch { /* ignore */ } });
+    const ws = connectWs(`${url}?session=s1&enrollment=spawn-secret`);
 
-    const hello = await new Promise<string>((resolve, reject) => {
-      ws.on("message", (data) => resolve(String(data)));
-      ws.on("close", (code, reason) => reject(new Error(`closed ${code} ${reason.toString()}`)));
-    });
+    const hello = await readHello(ws);
     expect(JSON.parse(hello)).toMatchObject({ session_id: "s1" });
   });
 
@@ -102,22 +127,17 @@ describe("ws claim rejection", () => {
     }));
 
     for (let i = 0; i < 5; i += 1) {
-      const rejected = new WebSocket(`${url}?session=missing-${i}`);
-      cleanups.push(() => { try { rejected.terminate(); } catch { /* ignore */ } });
+      const rejected = connectWs(`${url}?session=missing-${i}`);
       // 拒否は open を待たずに来ることがある。 どちらの順序でも進めるよう、
       // close を待ちつつ open した場合だけ abort 気味に切って socket error を誘う。
       rejected.on("open", () => { try { rejected.terminate(); } catch { /* ignore */ } });
       rejected.on("error", () => { /* 切断由来の client 側 error は無視 */ });
-      await closeInfo(rejected);
+      await closeInfo(rejected, true);
     }
 
     // 連打のあとでも正当な claim を受け付けられる = サーバが生きている。
-    const ok = new WebSocket(`${url}?session=s1&enrollment=spawn-secret`);
-    cleanups.push(() => { try { ok.terminate(); } catch { /* ignore */ } });
-    const hello = await new Promise<string>((resolve, reject) => {
-      ok.on("message", (data) => resolve(String(data)));
-      ok.on("close", (code, reason) => reject(new Error(`closed ${code} ${reason.toString()}`)));
-    });
+    const ok = connectWs(`${url}?session=s1&enrollment=spawn-secret`);
+    const hello = await readHello(ok);
     expect(JSON.parse(hello)).toMatchObject({ type: "hello", session_id: "s1" });
   });
 });

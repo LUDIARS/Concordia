@@ -32,7 +32,8 @@ function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection
   const capacity = { limit: 3, globalLimit: 4, globalUsed: 0 };
   const warn = vi.fn();
   const makeTick = () => new AutoLoopTick({
-    repository, list, read: async (candidate) => tasks.find((task) => task.reference === candidate.reference)!,
+    repository, list, linkedProjects: async () => ["Cc", "Ai"],
+    read: async (candidate) => tasks.find((task) => task.reference === candidate.reference)!,
     inspect, invoke, createQuestion, answer: (row) => answers.get(row.questionId!) ?? null,
     runOutcome: (id) => runs.has(id) ? { phase: runs.get(id)!, detail: id } : null,
     capacity: () => ({ ...capacity, globalUsed: capacity.globalUsed + [...runs.values()].filter((phase) => phase === "delegated").length }),
@@ -61,6 +62,54 @@ describe("Actio auto-loop", () => {
     f.capacity.globalUsed = 3;
     await f.makeTick().run(() => true);
     expect(f.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses project OR a case-sensitive Actio label across linked projects", async () => {
+    const f = fixture([
+      task("project-only"),
+      task("category-only", { project: "Ai", category: "other,\u3000Practice ,Practice" }),
+      task("both", { category: "Practice" }),
+      task("case-mismatch", { project: "Ai", category: "practice" }),
+      task("neither", { project: "Ai" }),
+      task("unlinked", { project: "Xx", category: "Practice" }),
+    ]);
+    f.repository.setCategoryEnabled("Practice", true);
+    await f.makeTick().run(() => true);
+    expect(f.list.mock.calls).toEqual([["Cc"], ["Ai"]]);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["both", "category-only", "project-only"]);
+  });
+
+  it("uses the current category on read and rechecks the toggle after inspection", async () => {
+    const changed = task("changed", { project: "Ai", category: "Label" });
+    const disabled = task("disabled", { project: "Ai", category: "Label" });
+    const f = fixture([changed, disabled]);
+    f.repository.setEnabled("Cc", false);
+    f.repository.setCategoryEnabled("Label", true);
+    f.list.mockImplementationOnce(async () => []);
+    f.list.mockImplementationOnce(async () => [{ ...changed }, disabled]);
+    changed.category = "Other";
+    f.inspect.mockImplementationOnce(async () => {
+      f.repository.setCategoryEnabled("Label", false);
+      return { kind: "ready", heavy: false, reason: "ready" };
+    });
+    await f.makeTick().run(() => true);
+    expect(f.inspect.mock.calls.map(([item]) => item.reference)).toEqual(["disabled"]);
+    expect(f.invoke).not.toHaveBeenCalled();
+    await f.makeTick().run(() => true);
+    expect(f.list).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not dispatch a category-only task whose label is removed during inspection", async () => {
+    const item = task("relabeled", { project: "Ai", category: "Label" });
+    const f = fixture([item]);
+    f.repository.setCategoryEnabled("Label", true);
+    f.inspect.mockImplementationOnce(async () => {
+      item.category = "Other";
+      return { kind: "ready", heavy: false, reason: "ready" };
+    });
+    await f.makeTick().run(() => true);
+    expect(f.inspect).toHaveBeenCalledOnce();
+    expect(f.invoke).not.toHaveBeenCalled();
   });
 
   it("leaves waiting and implemented tasks out of slots and resumes authorized answers after restart", async () => {

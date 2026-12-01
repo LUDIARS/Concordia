@@ -828,10 +828,31 @@ export interface UsageBudgetDiscordRoleGuild {
   roles: Array<{ id: string; name: string }>;
 }
 
+export interface AutoLoopCounts {
+  waiting: number;
+  processing: number;
+  humanReply: number;
+  implementedReview: number;
+  failed: number;
+}
+
+export interface AutoLoopStatus {
+  projects: Array<{ code: string; project: string; enabled: boolean; counts: AutoLoopCounts }>;
+  categories: Array<{ label: string; enabled: boolean; available: boolean; counts: AutoLoopCounts }>;
+  totals: AutoLoopCounts;
+  slots: { used: number; limit: number };
+  reportTime: string;
+  timeZone: "Asia/Tokyo";
+  tasksState: "loading" | "ready" | "stale";
+  categoriesState: "loading" | "ready" | "stale";
+}
+
 export const api = {
-  autoLoopProjects: () => get<{ projects: Array<{ code: string; project: string; enabled: boolean }> }>("/v1/admin/auto-loop"),
+  autoLoopStatus: () => get<AutoLoopStatus>("/v1/admin/auto-loop"),
   setAutoLoopProject: (code: string, enabled: boolean) =>
     put<{ code: string; enabled: boolean }>(`/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
+  setAutoLoopCategory: (label: string, enabled: boolean) =>
+    put<{ label: string; enabled: boolean }>("/v1/admin/auto-loop/categories/toggle", { label, enabled }),
   knowledgeChannels: () => get<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels",{target,enabled}),
   allSettings: () => get<{ sections: SettingsSectionPayload[] }>("/v1/admin/settings"),

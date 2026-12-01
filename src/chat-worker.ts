@@ -70,6 +70,8 @@ import { readChatWorkerLease, startChatWorkerLease } from "./bootstrap/chat.js";
 import { ChatMutationOutboxRepo } from "./db/chat-mutation-outbox-repo.js";
 import { installChatMutationOutbox } from "./platform/chat-mutation-outbox.js";
 import { ExcubitorClient } from "./excubitor/client.js";
+import { ActioTransport } from "./taskflow/actio-transport.js";
+import { listActioCategories } from "./taskflow/actio-categories.js";
 import { createRevisorTestWorkflowClient } from "./pr/revisor-test-workflow-client.js";
 import { makeRevisorConfigRepo } from "./db/revisor-config-repo.js";
 import { resolveRevisorWorkflowToken } from "./pr/revisor-config.js";
@@ -233,6 +235,7 @@ async function main(): Promise<void> {
   const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
   const federationSettings = new SqliteSettingsStore(db);
   const excubitor = new ExcubitorClient();
+  const actioTransport = new ActioTransport(excubitor, () => undefined);
   const contextLinks = createContextLinkResolver(excubitor);
   const contextProjectCodes = new ProjectCodesRepo(db);
   const checkDependencies = createDependencyReadinessChecker({
@@ -309,6 +312,7 @@ async function main(): Promise<void> {
 
   const discordGatewayPool = new DiscordGatewayPool();
   const discordDeps: DiscordBotDeps = {
+    listAutoLoopCategories: () => listActioCategories(actioTransport),
     db,
     readModel,
     chatRepo: chat,

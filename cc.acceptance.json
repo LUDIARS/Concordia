@@ -6503,6 +6503,13 @@
     {"source":"web/src/pages/settings/sections/AutoLoopSection.tsx","tests":["web/src/pages/settings/sections/AutoLoopSection.test.tsx"],"contracts":[]},
     {"source":"src/control/interactive-spawn-env.ts","tests":["src/control/interactive-spawn-env.test.ts"],"contracts":[]},
     {"source":"src/auto-loop/inspection-evidence.ts","tests":["src/auto-loop/inspection.test.ts"],"contracts":["auto-loop-C-8"]},
-    {"source":"src/auto-loop/inspection-git.ts","tests":["src/auto-loop/inspection.test.ts"],"contracts":[]}
+    {"source":"src/auto-loop/inspection-git.ts","tests":["src/auto-loop/inspection.test.ts"],"contracts":[]},
+    {"source":"src/auto-loop/scope-policy.ts","tests":["src/auto-loop/tick.test.ts","src/auto-loop/status-policy.test.ts"],"contracts":["auto-loop-webui-C-701"]},
+    {"source":"src/auto-loop/status-policy.ts","tests":["src/auto-loop/status-policy.test.ts","src/api/auto-loop.test.ts"],"contracts":["auto-loop-webui-C-702"]},
+    {"source":"src/auto-loop/status.ts","tests":["src/api/auto-loop.test.ts"],"contracts":[]},
+    {"source":"src/auto-loop/repository.ts","tests":["src/api/auto-loop.test.ts","src/auto-loop/tick.test.ts","src/discord/auto-loop.test.ts"],"contracts":[]},
+    {"source":"src/taskflow/actio-categories.ts","tests":["src/taskflow/actio-categories.test.ts"],"contracts":[]},
+    {"source":"src/taskflow/actio-store.ts","tests":["src/taskflow/actio-store.test.ts"],"contracts":[]},
+    {"source":"src/chat-worker.ts","tests":["src/discord/auto-loop.test.ts"],"contracts":[]}
   ]
 }

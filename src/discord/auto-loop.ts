@@ -6,6 +6,7 @@ import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import type { AutoLoopRepository, ReportLine, TaskPhase } from "../auto-loop/repository.js";
 import { autoLoopBusinessDate } from "../auto-loop/policy.js";
 import { deliveryAction } from "../auto-loop/delivery.js";
+import { categoryLabel } from "../auto-loop/scope-policy.js";
 import type { AnswerQuestionBody, AnswerQuestionResult } from "../platform/answer-question.js";
 import type { DiscordCommandSpec } from "./command-port.js";
 import { postQuestion } from "./question.js";
@@ -151,25 +152,63 @@ export function answerAutoLoopQuestion(questions: DiscordPendingQuestionsRepo, r
 export interface AutoLoopDiscordControls {
   repository: AutoLoopRepository;
   projects: Pick<ProjectCodesRepo, "findByCode">;
+  listCategories?(): Promise<string[]>;
   canManage(userId: string): boolean;
 }
 
 export const autoLoopCommand: DiscordCommandSpec = {
-  builder: new SlashCommandBuilder().setName("auto-loop").setDescription("プロジェクトのオートループを切り替える")
-    .addStringOption((option) => option.setName("project").setDescription("プロジェクトコード").setRequired(true))
-    .addBooleanOption((option) => option.setName("enabled").setDescription("有効にする").setRequired(true)),
+  builder: new SlashCommandBuilder().setName("auto-loop").setDescription("オートループの対象を切り替える")
+    .addBooleanOption((option) => option.setName("enabled").setDescription("有効にする").setRequired(true))
+    .addStringOption((option) => option.setName("project").setDescription("プロジェクトコード"))
+    .addStringOption((option) => option.setName("category").setDescription("Actio カテゴリのラベル")),
   async execute(interaction, deps) {
     const controls = deps.autoLoop;
     if (deps.subsidiaryId || !controls?.canManage(interaction.user.id)) {
       await interaction.reply({ content: "オートループを操作する権限がありません。", ephemeral: true });
       return;
     }
-    const project = controls.projects.findByCode(interaction.options.getString("project", true));
+    const code = interaction.options.getString("project");
+    const rawCategory = interaction.options.getString("category");
+    if ((code !== null) === (rawCategory !== null)) {
+      await interaction.reply({ content: "プロジェクトまたはカテゴリを一つ指定してください。", ephemeral: true });
+      return;
+    }
+    const enabled = interaction.options.getBoolean("enabled", true);
+    if (rawCategory !== null) {
+      const category = categoryLabel(rawCategory);
+      if (!category) {
+        await interaction.reply({ content: "Actio にあるカテゴリのラベルを指定してください。", ephemeral: true });
+        return;
+      }
+      if (controls.repository.enabledCategories().has(category)) {
+        controls.repository.setCategoryEnabled(category, enabled);
+        await interaction.reply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。`,
+          allowedMentions: { parse: [] }, ephemeral: true });
+        return;
+      }
+      await interaction.deferReply({ ephemeral: true });
+      let labels: string[];
+      try {
+        if (!controls.listCategories) throw new Error("Actio category reader unavailable");
+        labels = await controls.listCategories();
+      } catch {
+        await interaction.editReply("Actio のカテゴリ一覧を取得できませんでした。");
+        return;
+      }
+      if (!labels.includes(category)) {
+        await interaction.editReply("Actio にあるカテゴリのラベルを指定してください。");
+        return;
+      }
+      controls.repository.setCategoryEnabled(category, enabled);
+      await interaction.editReply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。`,
+        allowedMentions: { parse: [] } });
+      return;
+    }
+    const project = code ? controls.projects.findByCode(code) : undefined;
     if (!project) {
       await interaction.reply({ content: "登録済みのプロジェクトコードを指定してください。", ephemeral: true });
       return;
     }
-    const enabled = interaction.options.getBoolean("enabled", true);
     controls.repository.setEnabled(project.code, enabled);
     await interaction.reply({ content: `[${project.code}] オートループを ${enabled ? "ON" : "OFF"} にしました。`, ephemeral: true });
   },

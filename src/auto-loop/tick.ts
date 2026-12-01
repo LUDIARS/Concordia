@@ -11,6 +11,7 @@ export interface TaskForInspection extends Candidate {
 
 interface TickPorts {
   repository: AutoLoopRepository;
+  linkedProjects(): Promise<readonly string[]>;
   list(project: string): Promise<Candidate[]>;
   read(candidate: Candidate): Promise<TaskForInspection>;
   inspect(task: TaskForInspection, answer: string | undefined): Promise<Inspection>;
@@ -30,16 +31,19 @@ export class AutoLoopTick {
     this.reconcile();
     const { repository } = this.ports;
     const enabled = repository.enabled();
-    if (!ownsWork() || enabled.size === 0) return;
+    const categories = repository.enabledCategories();
+    if (!ownsWork() || (enabled.size === 0 && categories.size === 0)) return;
     repository.registerDay(this.ports.now());
     if (!this.hasCapacity()) return;
-    const pages = await Promise.all([...enabled].map(async (code) => {
+    const projects = categories.size === 0 ? [...enabled] : await this.ports.linkedProjects();
+    if (!ownsWork()) return;
+    const pages = await Promise.all(projects.map(async (code) => {
       try { return await this.ports.list(code); }
       catch (error) { this.ports.warn(`Actio list ${code}`, error); return []; }
     }));
-    for (const candidate of orderCandidates(pages.flat(), enabled)) {
+    for (const candidate of orderCandidates(pages.flat(), enabled, categories)) {
       if (!ownsWork() || !this.hasCapacity()) return;
-      if (!repository.isEnabled(candidate.project)) continue;
+      if (!repository.isTarget(candidate)) continue;
       try { await this.handle(candidate, ownsWork); }
       catch (error) { this.ports.warn(`task ${candidate.reference}`, error); }
     }
@@ -73,8 +77,8 @@ export class AutoLoopTick {
     const { repository, now } = this.ports;
     const row = repository.task(candidate.reference);
     if (row?.runId || row?.phase === "unclear" || row?.phase === "approval") return;
-    const task = await this.ports.read(candidate);
-    if (task.status !== "pending" || task.assigned || !ownsWork() || !repository.isEnabled(task.project)) return;
+    let task = await this.ports.read(candidate);
+    if (task.status !== "pending" || task.assigned || !ownsWork() || !repository.isTarget(task)) return;
     const version = actioTaskRevision(task.title, task.body, task.priority);
     const sameVersion = row?.version === version;
     if (sameVersion && (row?.phase === "implemented" || row?.phase === "declined")) return;
@@ -82,7 +86,13 @@ export class AutoLoopTick {
     const answer = sameVersion ? row?.clarification ?? undefined : undefined;
     const inspection = approved ? { kind: "ready" as const, heavy: true, reason: row!.detail }
       : await this.ports.inspect(task, answer);
-    if (!ownsWork() || !repository.isEnabled(task.project)) return;
+    if (!ownsWork() || !repository.isTarget(task)) return;
+    if (!repository.enabled().has(task.project) && !approved) {
+      // A category may change in Actio while inspection is in flight.
+      task = await this.ports.read(task);
+      if (!ownsWork() || task.status !== "pending" || task.assigned || !repository.isTarget(task)
+        || actioTaskRevision(task.title, task.body, task.priority) !== version) return;
+    }
     const action = inspectionAction(task.priority, inspection, approved);
     if (inspection.kind === "implemented") {
       repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());

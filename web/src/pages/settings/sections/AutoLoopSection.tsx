@@ -1,50 +1,124 @@
 import { useEffect, useState } from "react";
-import { api } from "../../../api.js";
+import { api, type AutoLoopCounts, type AutoLoopStatus } from "../../../api.js";
 
-type Projects = Awaited<ReturnType<typeof api.autoLoopProjects>>["projects"];
+const COUNTS = {
+  waiting: "待ち",
+  processing: "処理中",
+  humanReply: "人の返事待ち",
+  implementedReview: "実装済み判定の確認待ち",
+  failed: "失敗",
+} satisfies Record<keyof AutoLoopCounts, string>;
+
+function Counts({ counts }: { counts: AutoLoopCounts }) {
+  return <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    {(Object.keys(COUNTS) as Array<keyof AutoLoopCounts>).map(key => (
+      <div key={key} className="flex items-baseline gap-1.5">
+        <dt>{COUNTS[key]}</dt><dd className="tabular-nums font-medium text-foreground">{counts[key]}</dd>
+      </div>
+    ))}
+  </dl>;
+}
+
+interface ScopeRow {
+  id: string;
+  name: string;
+  enabled: boolean;
+  available?: boolean;
+  counts: AutoLoopCounts;
+}
+
+function ScopeList({ title, emptyMessage, rows, disabled, update }: {
+  title: string;
+  emptyMessage: string;
+  rows: ScopeRow[];
+  disabled: boolean;
+  update(id: string, enabled: boolean): void;
+}) {
+  return <fieldset className="space-y-2">
+    <legend className="text-sm font-medium">{title}</legend>
+    {rows.length === 0 && <p className="text-sm text-muted-foreground">{emptyMessage}</p>}
+    {rows.map(({ id, name, enabled, available, counts }) => (
+      <div key={id} className="space-y-1.5 border-t border-border py-2">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{name}</span>
+          <input type="checkbox" checked={enabled} disabled={disabled || (!enabled && available === false)}
+            onChange={event => update(id, event.currentTarget.checked)} />
+        </label>
+        <Counts counts={counts} />
+      </div>
+    ))}
+  </fieldset>;
+}
 
 export function AutoLoopSection() {
-  const [projects, setProjects] = useState<Projects | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [status, setStatus] = useState<AutoLoopStatus | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [readError, setReadError] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    void api.autoLoopProjects().then(({ projects }) => {
-      if (!cancelled) setProjects(projects);
-    }).catch(() => {
-      if (!cancelled) setError("プロジェクト設定を取得できませんでした。");
-    });
-    return () => { cancelled = true; };
-  }, []);
+    if (saving) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      let delay = 15_000;
+      try {
+        const next = await api.autoLoopStatus();
+        if (stopped) return;
+        setStatus(next);
+        setReadError(false);
+        if (next.tasksState === "loading" || next.categoriesState === "loading") delay = 1_000;
+      } catch {
+        if (stopped) return;
+        setReadError(true);
+      } finally {
+        if (!stopped) timer = setTimeout(() => void refresh(), delay);
+      }
+    }
+    void refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [saving]);
 
-  async function update(code: string, enabled: boolean) {
-    setPending(code);
+  async function update(kind: "projects" | "categories", id: string, enabled: boolean) {
+    setSaving(true);
     setError(null);
     try {
-      const result = await api.setAutoLoopProject(code, enabled);
-      setProjects((rows) => rows?.map((row) => row.code === code ? { ...row, enabled: result.enabled } : row) ?? null);
+      const result = await (kind === "projects" ? api.setAutoLoopProject(id, enabled) : api.setAutoLoopCategory(id, enabled));
+      setStatus(current => current && (kind === "projects"
+        ? { ...current, projects: current.projects.map(row => row.code === id ? { ...row, enabled: result.enabled } : row) }
+        : { ...current, categories: current.categories.map(row => row.label === id ? { ...row, enabled: result.enabled } : row) }));
     } catch {
-      setError(`[${code}] の設定を保存できませんでした。`);
+      setError(`「${id}」の設定を保存できませんでした。`);
     } finally {
-      setPending(null);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <h2 className="text-base font-semibold">オートループ</h2>
-      <p className="text-sm text-muted-foreground">有効にしたプロジェクトの未着手 Actio タスクを点検し、順番に委託します。</p>
+      <p className="text-sm text-muted-foreground">プロジェクトかカテゴリのどちらかが ON の未着手タスクを点検し、順番に委託します。</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {projects === null && !error && <p role="status" className="text-sm">読み込み中</p>}
-      {projects?.length === 0 && <p className="text-sm">登録済みのプロジェクトがありません。</p>}
-      {projects?.map(({ code, project, enabled }) => (
-        <label key={code} className="flex items-center justify-between gap-3 border-t border-border py-2 text-sm">
-          <span>[{code}] {project}</span>
-          <input type="checkbox" checked={enabled} disabled={pending !== null}
-            onChange={(event) => void update(code, event.currentTarget.checked)} />
-        </label>
-      ))}
+      {readError && <p role="status" className="text-sm">状況を更新できませんでした。</p>}
+      {!status && !readError && <p role="status" className="text-sm">読み込み中</p>}
+      {status && <>
+        <div className="space-y-1.5 rounded-md border border-border p-3">
+          <h3 className="text-sm font-medium">全体</h3>
+          <Counts counts={status.totals} />
+          <p className="text-sm">同時処理 {status.slots.used} / {status.slots.limit} 件</p>
+          <p className="text-sm">今日の日報 {status.reportTime} JST</p>
+          {status.tasksState === "loading" && <p role="status" className="text-sm">Actio の件数を取得中です。</p>}
+          {status.tasksState === "stale" && <p role="status" className="text-sm">Actio の件数を更新できませんでした。</p>}
+        </div>
+        <ScopeList title="プロジェクト" emptyMessage="登録済みのプロジェクトがありません。"
+          rows={status.projects.map(row => ({ ...row, id: row.code, name: `[${row.code}] ${row.project}` }))}
+          disabled={saving || readError} update={(id, enabled) => void update("projects", id, enabled)} />
+        <ScopeList title="Actio カテゴリ" emptyMessage={status.categoriesState === "ready" ? "カテゴリがありません。" : ""}
+          rows={status.categories.map(row => ({ ...row, id: row.label, name: row.label }))}
+          disabled={saving || readError} update={(id, enabled) => void update("categories", id, enabled)} />
+        {status.categoriesState === "loading" && <p role="status" className="text-sm">Actio のカテゴリを取得中です。</p>}
+        {status.categoriesState === "stale" && <p role="status" className="text-sm">Actio のカテゴリを更新できませんでした。</p>}
+      </>}
     </div>
   );
 }

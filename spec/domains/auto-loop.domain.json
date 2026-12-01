@@ -1,12 +1,13 @@
 {
   "name": "auto-loop",
-  "description": "WM-8。Actio の pending タスクの点検、確認、委託受付、業務日報を所有する。UX-CC-W1/W2/W4/W5、CC-AL-INV-01〜07。",
+  "description": "WM-8。Actio の pending タスクの点検、確認、委託受付、業務日報、プロジェクト・カテゴリ設定と運用状況を所有する。UX-CC-W1/W2/W4/W5、UX-CC-AL-01、CC-AL-INV-01〜10。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
     { "pathPattern": "(^|/)spec/feature/auto-loop-mode\\.md$" },
     { "pathPattern": "(^|/)src/auto-loop/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/(api|bootstrap|discord)/auto-loop(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/taskflow/actio-categories(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/settings/sections/AutoLoopSection(\\.test)?\\.tsx$" }
   ],
   "cardTemplate": "Explain which pending task was selected, what the preflight found, who must decide, and which delegation or report was recorded.",

@@ -24,6 +24,7 @@ const Task = z.object({
   pluginId: z.string().nullable(), pluginPayload: z.record(z.unknown()).nullable(),
   createdAt: z.string(),
   priority: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
   deadline: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).optional(),
   isCriticalPath: z.boolean().optional(),

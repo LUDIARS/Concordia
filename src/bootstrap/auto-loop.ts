@@ -9,6 +9,8 @@ import type { DelegationQueue } from "../delegation/queue.js";
 import type { ResearchTools } from "../developer-tools/research.js";
 import type { ActioTaskStore } from "../taskflow/actio-store.js";
 import type { TaskDocument } from "../taskflow/types.js";
+import type { ActioBindingReader } from "../taskflow/actio-binding-scope.js";
+import { repositoryKey } from "../taskflow/actio-binding.js";
 import { runClaude } from "../rules/claude-runner.js";
 import { createInspector } from "../auto-loop/inspection.js";
 import { gitInspectionSource } from "../auto-loop/inspection-git.js";
@@ -17,20 +19,25 @@ import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { startAutoLoopScheduler } from "../auto-loop/scheduler.js";
 import { AutoLoopTick } from "../auto-loop/tick.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
+import { createAutoLoopStatus } from "../auto-loop/status.js";
 
 function candidate(project: string, task: TaskDocument): Candidate {
   return {
     project, reference: task.path, title: task.title, repoPath: task.repoPath, status: task.runtime?.status ?? "",
     priority: typeof task.frontmatter.priority === "string" ? task.frontmatter.priority : null,
     createdAt: String(task.frontmatter.created_at ?? task.frontmatter.created),
+    category: typeof task.frontmatter.category === "string" ? task.frontmatter.category : null,
+    assigned: !!(task.frontmatter.working_session_id || task.runtime?.source_session || task.runtime?.delegation_run_id),
   };
 }
 
 export function createAutoLoopRuntime(deps: {
   db: Database;
   settings: Pick<SettingsStore, "get">;
-  projects: Pick<ProjectCodesRepo, "findByCode">;
-  tasks: Pick<ActioTaskStore, "findForProject" | "read">;
+  projects: Pick<ProjectCodesRepo, "findByCode" | "list">;
+  bindings: ActioBindingReader;
+  listCategories(): Promise<string[]>;
+  tasks: Pick<ActioTaskStore, "listForAutoLoop" | "read">;
   questions: DiscordPendingQuestionsRepo;
   delegation: Pick<DelegationService, "invoke">;
   runs: Pick<DelegationRepo, "findRun">;
@@ -41,6 +48,30 @@ export function createAutoLoopRuntime(deps: {
   warn(context: string, error: unknown): void;
 }) {
   const repository = new AutoLoopRepository(deps.db);
+  const limit = () => {
+    const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT;
+  };
+  const linkedProjects = async () => {
+    const paths = new Set((await deps.bindings()).filter(binding => binding.subsidiaryId === null)
+      .map(binding => repositoryKey(binding.repoPath)));
+    return deps.projects.list().filter(project => paths.has(repositoryKey(project.repo_path)));
+  };
+  const status = createAutoLoopStatus({
+    repository, limit, projects: () => deps.projects.list(), listCategories: deps.listCategories,
+    async listTasks() {
+      const projects = await linkedProjects();
+      const tasks: Candidate[] = [];
+      const batchSize = 4;
+      for (let i = 0; i < projects.length; i += batchSize) {
+        const pages = await Promise.all(projects.slice(i, i + batchSize).map(async project =>
+          (await deps.tasks.listForAutoLoop(project.repo_path)).map(task => ({ ...task, project: project.code }))));
+        tasks.push(...pages.flat());
+      }
+      return tasks;
+    },
+    now: Date.now, warn: deps.warn,
+  });
   const inspect = createInspector({
     research: deps.research,
     source: gitInspectionSource,
@@ -53,15 +84,17 @@ export function createAutoLoopRuntime(deps: {
   });
   const tick = new AutoLoopTick({
     repository,
+    linkedProjects: async () => (await linkedProjects()).map(project => project.code),
     async list(code) {
       const project = deps.projects.findByCode(code);
       if (!project) return [];
-      return (await deps.tasks.findForProject(project.repo_path, ["pending"], null)).map((task) => candidate(code, task));
+      return (await deps.tasks.listForAutoLoop(project.repo_path))
+        .filter(task => task.status === "pending").map(task => ({ ...task, project: code }));
     },
     async read(item) {
       const task = await deps.tasks.read(item.repoPath, item.reference, null);
-      return { ...candidate(item.project, task), body: task.body,
-        assigned: !!(task.frontmatter.working_session_id || task.runtime?.source_session || task.runtime?.delegation_run_id) };
+      const current = candidate(item.project, task);
+      return { ...current, body: task.body, assigned: current.assigned ?? false };
     },
     inspect,
     createQuestion(task, requestId, details, approval) {
@@ -104,12 +137,11 @@ export function createAutoLoopRuntime(deps: {
       return { phase: "delegated", detail: `委託キュー受付 ${runId}` };
     },
     capacity() {
-      const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
-      return { limit: Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT,
+      return { limit: limit(),
         globalLimit: deps.queue.maxConcurrency(), globalUsed: deps.queue.activeCount() + deps.queue.queuedCount() };
     },
     now: Date.now,
     warn: deps.warn,
   });
-  return { repository, start: () => startAutoLoopScheduler(tick, (error) => deps.warn("tick", error)) };
+  return { repository, status, start: () => startAutoLoopScheduler(tick, (error) => deps.warn("tick", error)) };
 }

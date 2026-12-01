@@ -3,6 +3,8 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "auto-loop-webui-C-701", "criterion": "C-701 isAutoLoopTarget(task,projects,categories): プロジェクトまたはいずれかの Actio ラベルが ON のタスクを選ぶ", "symbol": "isAutoLoopTarget", "file": "src/auto-loop/scope-policy.ts", "module": "src/auto-loop/scope.contract.ts", "mode": "observe", "sample": 1 },
+    { "id": "auto-loop-webui-C-702", "criterion": "C-702 countAutoLoopStatus(items): タスク参照を全体と各所属で一度だけ数え、完了を集計しない", "symbol": "countAutoLoopStatus", "file": "src/auto-loop/status-policy.ts", "module": "src/auto-loop/status-count.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-C-5", "criterion": "C-5 resumeAfterAnswer(phase,answer): 要件の回答で再点検し、重さの確認は承認の選択時だけ通す", "symbol": "resumeAfterAnswer", "file": "src/auto-loop/human-gate.ts", "module": "src/auto-loop/answer.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-C-6", "criterion": "C-6 deliveryAction(messageId,reserved,found): 日報を新規予約時だけ送信し、結果不明時は既存投稿を照合する", "symbol": "deliveryAction", "file": "src/auto-loop/delivery.ts", "module": "src/auto-loop/delivery.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-C-7", "criterion": "C-7 parseAutoLoopToggle(value): API と Web の設定更新は明示した真偽値だけを受け付ける", "symbol": "parseAutoLoopToggle", "file": "src/auto-loop/human-gate.ts", "module": "src/auto-loop/toggle.contract.ts", "mode": "observe", "sample": 1 },

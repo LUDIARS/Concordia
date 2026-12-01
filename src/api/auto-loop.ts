@@ -1,28 +1,49 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { parseAutoLoopToggle } from "../auto-loop/human-gate.js";
 import type { AutoLoopRepository } from "../auto-loop/repository.js";
+import type { AutoLoopStatus } from "../auto-loop/status.js";
+import { categoryLabel } from "../auto-loop/scope-policy.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 
-export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<ProjectCodesRepo, "list" | "findByCode">): Hono {
+export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<ProjectCodesRepo, "findByCode">,
+  status: AutoLoopStatus): Hono {
   const app = new Hono();
   app.use("*", bodyLimit({ maxSize: 1024 }));
   app.get("/", (c) => {
     c.header("Cache-Control", "no-store");
-    const enabled = repository.enabled();
-    return c.json({ projects: projects.list().map(({ code, project }) => ({ code, project, enabled: enabled.has(code) })) });
+    return c.json(status.read());
   });
-  app.put("/:code", async (c) => {
+  async function toggle(c: Context): Promise<{ enabled: boolean; label?: unknown } | Response> {
     if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "cross-site request" }, 403);
     if (!c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase().endsWith("/json")) {
       return c.json({ error: "application/json required" }, 415);
     }
+    const body: unknown = await c.req.json().catch(() => null);
+    const enabled = parseAutoLoopToggle(body);
+    if (enabled === null) return c.json({ error: "enabled must be a boolean" }, 400);
+    return { enabled, label: typeof body === "object" && body && "label" in body ? body.label : undefined };
+  }
+  app.put("/:code", async (c) => {
+    const value = await toggle(c);
+    if (value instanceof Response) return value;
+    const { enabled } = value;
     const project = projects.findByCode(c.req.param("code"));
     if (!project) return c.json({ error: "project not found" }, 404);
-    const enabled = parseAutoLoopToggle(await c.req.json().catch(() => null));
-    if (enabled === null) return c.json({ error: "enabled must be a boolean" }, 400);
     repository.setEnabled(project.code, enabled);
     return c.json({ code: project.code, enabled });
+  });
+  app.put("/categories/toggle", async (c) => {
+    const value = await toggle(c);
+    if (value instanceof Response) return value;
+    const { enabled } = value;
+    const label = typeof value.label === "string" ? categoryLabel(value.label) : null;
+    if (!label) return c.json({ error: "category not found" }, 404);
+    const known = status.hasCategory(label);
+    if (known === false) return c.json({ error: "category not found" }, 404);
+    if (known === undefined) return c.json({ error: "category list unavailable" }, 503);
+    repository.setCategoryEnabled(label, enabled);
+    return c.json({ label, enabled });
   });
   return app;
 }

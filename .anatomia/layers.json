@@ -3,6 +3,9 @@
 
   "layers": [
     { "glob": "src/auto-loop/policy.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/scope-policy.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/status-policy.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/status.ts", "layer": "application" },
     { "glob": "src/auto-loop/human-gate.ts", "layer": "domain-logic" },
     { "glob": "src/auto-loop/delivery.ts", "layer": "domain-logic" },
     { "glob": "src/auto-loop/*.contract.ts", "layer": "domain-logic" },

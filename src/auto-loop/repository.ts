@@ -1,5 +1,6 @@
 import type { Database } from "better-sqlite3";
 import { autoLoopBusinessDate, canReserve, type Candidate } from "./policy.js";
+import { isAutoLoopTarget } from "./scope-policy.js";
 
 export type TaskPhase = "unclear" | "approval" | "approved" | "answered" | "declined" |
   "implemented" | "reserved" | "delegated" | "pr_submitted" | "completed" | "failed";
@@ -15,6 +16,7 @@ export interface LoopTask {
   questionId: number | null;
   attempt: number;
   clarification: string | null;
+  category: string | null;
 }
 
 export interface ReportLine {
@@ -29,11 +31,12 @@ export class AutoLoopRepository {
   constructor(private readonly db: Database) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS auto_loop_projects (code TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS auto_loop_categories (label TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auto_loop_days (date TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auto_loop_tasks (
         reference TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, version TEXT NOT NULL,
         phase TEXT NOT NULL, detail TEXT NOT NULL, runId TEXT UNIQUE, questionId INTEGER, attempt INTEGER NOT NULL,
-        clarification TEXT
+        clarification TEXT, category TEXT
       );
       CREATE TABLE IF NOT EXISTS auto_loop_activity (
         date TEXT NOT NULL, project TEXT NOT NULL, reference TEXT NOT NULL, title TEXT NOT NULL,
@@ -43,6 +46,10 @@ export class AutoLoopRepository {
         key TEXT PRIMARY KEY, channelId TEXT NOT NULL, startedAt INTEGER NOT NULL, messageId TEXT
       );
     `);
+    db.transaction(() => {
+      const columns = db.pragma("table_info(auto_loop_tasks)") as Array<{ name: string }>;
+      if (!columns.some(column => column.name === "category")) db.exec("ALTER TABLE auto_loop_tasks ADD COLUMN category TEXT");
+    }).immediate();
   }
 
   enabled(): Set<string> {
@@ -50,13 +57,23 @@ export class AutoLoopRepository {
     return new Set(rows.map((row) => row.code));
   }
 
-  isEnabled(code: string): boolean {
-    return !!this.db.prepare("SELECT 1 FROM auto_loop_projects WHERE code=?").get(code);
-  }
-
   setEnabled(code: string, enabled: boolean): void {
     if (enabled) this.db.prepare("INSERT OR IGNORE INTO auto_loop_projects (code) VALUES (?)").run(code);
     else this.db.prepare("DELETE FROM auto_loop_projects WHERE code=?").run(code);
+  }
+
+  enabledCategories(): Set<string> {
+    const rows = this.db.prepare("SELECT label FROM auto_loop_categories").all() as Array<{ label: string }>;
+    return new Set(rows.map(row => row.label));
+  }
+
+  setCategoryEnabled(label: string, enabled: boolean): void {
+    if (enabled) this.db.prepare("INSERT OR IGNORE INTO auto_loop_categories (label) VALUES (?)").run(label);
+    else this.db.prepare("DELETE FROM auto_loop_categories WHERE label=?").run(label);
+  }
+
+  isTarget(task: Candidate): boolean {
+    return isAutoLoopTarget(task, this.enabled(), this.enabledCategories());
   }
 
   task(reference: string): LoopTask | undefined {
@@ -71,11 +88,12 @@ export class AutoLoopRepository {
   record(task: Candidate, version: string, phase: TaskPhase, detail: string, now: number,
     questionId: number | null = null, clarification: string | null = null): void {
     this.db.transaction(() => {
-      this.db.prepare(`INSERT INTO auto_loop_tasks (reference, project, title, version, phase, detail, questionId, attempt, clarification)
-        VALUES (@reference,@project,@title,@version,@phase,@detail,@questionId,1,@clarification)
+      this.db.prepare(`INSERT INTO auto_loop_tasks (reference, project, title, version, phase, detail, questionId, attempt, clarification, category)
+        VALUES (@reference,@project,@title,@version,@phase,@detail,@questionId,1,@clarification,@category)
         ON CONFLICT(reference) DO UPDATE SET project=excluded.project, title=excluded.title, version=excluded.version,
-          phase=excluded.phase, detail=excluded.detail, questionId=excluded.questionId, attempt=attempt+1, clarification=excluded.clarification
-        WHERE runId IS NULL`).run({ ...task, version, phase, detail, questionId, clarification });
+          phase=excluded.phase, detail=excluded.detail, questionId=excluded.questionId, attempt=attempt+1,
+          clarification=excluded.clarification, category=excluded.category
+        WHERE runId IS NULL`).run({ ...task, version, phase, detail, questionId, clarification, category: task.category ?? null });
       this.activity({ ...task, phase, detail }, now);
     })();
   }
@@ -90,13 +108,14 @@ export class AutoLoopRepository {
     return this.db.transaction(() => {
       const { count } = this.db.prepare("SELECT count(*) AS count FROM auto_loop_tasks WHERE phase IN ('reserved','delegated','pr_submitted')")
         .get() as { count: number };
-      if (!this.isEnabled(task.project) || !canReserve(limit, count, globalLimit, globalUsed)) return false;
-      return this.db.prepare(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,runId,attempt)
-        VALUES (@reference,@project,@title,@version,'reserved','',@runId,1)
-        ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, runId=excluded.runId, detail=''
+      if (!this.isTarget(task) || !canReserve(limit, count, globalLimit, globalUsed)) return false;
+      return this.db.prepare(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,runId,attempt,category)
+        VALUES (@reference,@project,@title,@version,'reserved','',@runId,1,@category)
+        ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, runId=excluded.runId, detail='',
+          project=excluded.project, title=excluded.title, category=excluded.category
         WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase NOT IN ('unclear','approval')
           AND (auto_loop_tasks.phase NOT IN ('implemented','declined') OR auto_loop_tasks.version<>excluded.version)`)
-        .run({ ...task, version, runId }).changes === 1;
+        .run({ ...task, version, runId, category: task.category ?? null }).changes === 1;
     }).immediate();
   }
 

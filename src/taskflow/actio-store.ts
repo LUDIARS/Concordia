@@ -87,6 +87,23 @@ export class ActioTaskStore implements TaskStore {
       .filter((task) => !statuses || statuses.includes(task.runtime!.status));
   }
 
+  /** Lightweight status read. Observing a task must not create taskflow state. */
+  async listForAutoLoop(repoPath: string): Promise<Array<{
+    reference: string; repoPath: string; title: string; status: TaskStatus;
+    priority: string | null; createdAt: string; category: string | null; assigned: boolean;
+  }>> {
+    const binding = await this.binding(repoPath, null);
+    return (await this.client.list(binding)).map(task => {
+      const reference = `actio:${task.id}`;
+      const local = this.state.find({ repoPath: binding.repoPath, taskPath: reference });
+      return {
+        reference, repoPath: binding.repoPath, title: task.title, status: workflowStatus(task.status),
+        priority: task.priority ?? null, createdAt: task.createdAt, category: task.category ?? null,
+        assigned: !!(taskSessionMetadata(task.pluginPayload).working_session_id || local?.source_session || local?.delegation_run_id),
+      };
+    });
+  }
+
   relativePath(document: TaskDocument): string { return document.path; }
 
   async nextExecutable(repoPath: string, subsidiaryId: string | null): Promise<TaskDocument | null> {
@@ -261,6 +278,7 @@ export class ActioTaskStore implements TaskStore {
         created: task.createdAt.slice(0, 10),
         created_at: task.createdAt,
         priority: task.priority ?? null,
+        category: task.category ?? null,
         due_at: task.deadline ?? null,
         memory_links: Array.isArray(memory) ? memory.filter((link): link is string => typeof link === "string") : [],
       },

@@ -298,6 +298,7 @@ export type DiscordHeadlessRunner = (
 export type DiscordRepinSession = (sessionId: string) => Promise<{ ok: boolean; path?: string | null; error?: string }>;
 
 export interface DiscordBotDeps {
+  listAutoLoopCategories?(): Promise<string[]>;
   teamRoleAssignments?: { assign: AssignTeamRole; guilds: TeamRoleGuildDirectory };
   backlogAdmission?: (guildId: string, channelId: string) => Promise<boolean>;
   db: Database;
@@ -706,6 +707,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const autoLoop = subsidiaryId ? undefined : {
     repository: new AutoLoopRepository(deps.db),
     projects: projectCodesRepo,
+    listCategories: deps.listAutoLoopCategories,
     canManage: (userId: string) => roleAtLeast(staffRepo.roleOf("discord", userId), "manager"),
   };
   /** プロジェクトを持たない相談部署か (tech-consultation.md §6)。 壊れた設定は false (受けない)。 */

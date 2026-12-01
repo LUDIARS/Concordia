@@ -62,7 +62,7 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | --- | --- | --- |
 | ヒラ社員 | `staff` | 会話 (chat 投稿 / inject)・**リアクションでの指示**・**セッションの spawn** (承認なし、2026-10-03)。 **登録なし / 権限なしのユーザもこれと同じ扱い** |
 | 管理職 | `manager` | 上記 + セッションの運用操作 (`session_control`) / end-session / **PR のマージ** |
-| 執行役員 | `executive` | 上記 + キルスイッチ (Excubitor 経由のサービス起動・再起動) |
+| 執行役員 | `executive` | 上記 + キルスイッチ (Excubitor 経由のサービス起動・再起動) / 指定された人はホストの PowerShell 実行 |
 
 操作 → 必要役職の対応は `src/staff/roles.ts` の `CAPABILITY_MIN_ROLE` が唯一の正本
 (フロントは `/v1/staff` が返す凡例を描くだけで、 判定ロジックを持たない)。
@@ -76,6 +76,7 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | `session_end` | manager | `/end-session`・`ctrl:end-session*`・Slack `/concordia end` |
 | `merge_pr` | manager | 🔀 🚀 `merge-pr`・🔄 `sync-project-main-after-merge` (runner の `handle()` 入口) |
 | `kill_switch` | executive | `/ex-run`・`/ex-reboot` |
+| `host_shell` | executive | `/powershell`・👈 🙏 `powershell-run`。役職に加えて実行者の指定が要る ([powershell-runner.md](powershell-runner.md)) |
 
 判定関数が未注入の場合は **deny** (fail-closed)。 名簿が配線されていない環境で権限操作を
 通してはならない。

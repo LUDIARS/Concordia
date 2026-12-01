@@ -64,6 +64,7 @@ import { loadSecretBox } from "./shared/secret-box.js";
 import { eventBus } from "./events.js";
 import { eventFromWsFrame, parseWsFrame } from "./shared/event-schema.js";
 import { StaffRepo } from "./db/staff-repo.js";
+import { createPowerShellRuntime } from "./powershell/runtime.js";
 import { authorizeStaffCapability } from "./staff/capability-authorization.js";
 import { getReactionWorkflowReadiness } from "./shared/reaction-workflow-readiness.js";
 import { readChatWorkerLease, startChatWorkerLease } from "./bootstrap/chat.js";
@@ -365,6 +366,13 @@ async function main(): Promise<void> {
       });
     },
     runHeadless: runClaude,
+    // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
+    powerShell: createPowerShellRuntime({
+      db,
+      staff: staffRepo,
+      workspaceRoot: () => adminState.getWorkspaceRoot(),
+      log: createChildLogger("powershell"),
+    }),
     repinSession: (sessionId) => repinSession(sessions, sessionId),
     teamDiscussionImageInput: true,
     resolveConfig: () => resolveDiscordConfig(discordConfig, secretBox),
@@ -415,7 +423,8 @@ async function main(): Promise<void> {
     budgetTracker: subsidiaryBudget,
     personalBudget: personalBudget.dispatch,
     baseDiscordDeps: () => {
-      const { resolveConfig: _config, subsidiary: _subsidiary, onRuntimeState: _state, ...base } = discordDeps;
+      // PowerShell の実行は本社 Bot だけ。
+      const { resolveConfig: _config, subsidiary: _subsidiary, onRuntimeState: _state, powerShell: _powerShell, ...base } = discordDeps;
       return base;
     },
     startBot: (deps) => startDiscordBot(deps as DiscordBotDeps),

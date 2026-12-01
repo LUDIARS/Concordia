@@ -98,6 +98,8 @@ import { isHumanWaitActive } from "../control/human-wait.js";
 import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
+import { createPowerShellAudit } from "../db/powershell-audit.js";
+import { createPowerShellRuntime } from "../powershell/runtime.js";
 import { createHarnessBlackbox } from "../harness/blackbox-engine.js";
 import { seedHarnessRules } from "../subsidiary/harness-seed.js";
 import { InjectManualsRepo } from "../db/inject-manuals-repo.js";
@@ -2630,6 +2632,13 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ (リアクションと操作パネルの共通実体)。
     prOperations: discordPrOperations,
+    // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
+    powerShell: createPowerShellRuntime({
+      db,
+      staff: staffRepo,
+      workspaceRoot: () => adminState.getWorkspaceRoot(),
+      log: createChildLogger("powershell"),
+    }),
     skillCatalog: skillCatalogPort,
     resolveDomainReviewEnabled,
     runHeadless: runClaude,
@@ -2727,6 +2736,8 @@ export async function startBackend(): Promise<BackendHandle> {
         subsidiary: _sub,
         onRuntimeState: _state,
         onHumanReturn: _humanReturn,
+        // PowerShell の実行は本社 Bot だけ。
+        powerShell: _powerShell,
         // 指令チャンネルは本社 Bot だけが持つ。 子会社の停止で本社の投稿先を外させない。
         agentInstructionEvents: _instructionEvents,
         // 依頼窓口と人間依頼のカードは本社 Bot だけ。
@@ -3009,6 +3020,7 @@ export async function startBackend(): Promise<BackendHandle> {
     subsidiary: subsidiaryRepo,
     harnessRules: harnessRepo,
     staff: staffRepo,
+    powerShellAudit: createPowerShellAudit(db),
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。
     revisorLocalPrs: revisorClient ?? undefined,
     revisorServiceVersions: revisorClient

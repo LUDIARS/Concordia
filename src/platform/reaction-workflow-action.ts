@@ -17,6 +17,8 @@ export const WORKFLOW_ACTIONS = [
   // OK / NG の予約語 (👍 🆗 / 👎 🆖)。 スキルではなく、 付け替えできない (reaction-workflow-answer.ts)。
   "ok",
   "ng",
+  // 👈 🙏 = 付けた先の本文を PowerShell で実行する予約 (reaction-workflow-powershell.ts)。
+  "powershell-run",
   "start-impl",
   "enumerate-remaining",
   "memoria-remaining",

@@ -206,6 +206,7 @@ import type { SubsidiaryDiscordReader } from "../subsidiary/discord-read.js";
 import { createChildLogger } from "../shared/logger.js";
 import { harnessRulesRouter } from "./harness-rules.js";
 import { staffRouter } from "./staff.js";
+import { powerShellAuditRouter } from "./powershell-audit.js";
 import { harnessSessionRouter } from "./harness-session.js";
 import { TaskBranchService } from "../harness/reliability/task-branch-service.js";
 import { nextRootCommandDrift, readRootCommandDrift, ROOT_COMMAND_DRIFT_KEY } from "../harness/reliability/root-command-drift.js";
@@ -430,6 +431,8 @@ export interface CoreDelegationDeps {
   harnessRules?: HarnessRulesRepo;
   /** 社員名簿 (役職権限登録リスト)。 未注入なら /v1/staff は生えない。 */
   staff?: StaffRepo;
+  /** PowerShell 実行の監査ログ。 未注入なら /v1/powershell は生えない (読み取りだけ)。 */
+  powerShellAudit?: Pick<import("../db/powershell-audit.js").PowerShellAudit, "list">;
   /** Revisor local PR の読み取り口。 未注入なら /v1/prs/revisor は configured=false。 */
   revisorLocalPrs?: RevisorLocalPrReader;
   /** Revisor へのサービス版照会。 未注入なら /v1/service-versions は 503。 */
@@ -1053,6 +1056,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // 社員名簿 (役職権限登録リスト)。 spawn / end-session / キルスイッチの権限判定の正本。
   if (deps.staff) {
     app.route("/v1/staff", staffRouter({ repo: deps.staff }));
+  }
+  if (deps.powerShellAudit) {
+    app.route("/v1/powershell", powerShellAuditRouter(deps.powerShellAudit));
   }
   if (deps.teamDiscussionAttachments) {
     app.route("/v1/teams", teamDiscussionAttachmentsRouter(deps.teamDiscussionAttachments));

@@ -206,6 +206,10 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (!rwf.isWorkflowAction(action)) {
       return c.json({ error: `body.action must be one of ${rwf.WORKFLOW_ACTIONS.join(", ")}` }, 400);
     }
+    // PowerShell 実行は 👈 🙏 の予約。 絵文字もアクションも付け替えられない。
+    if (rwf.isPowerShellEmoji(emoji) || rwf.isFixedPolicyAction(action)) {
+      return c.json({ error: "powershell-run and its emoji are reserved" }, 400);
+    }
     deps.adminState.setReactionEmojiOverride(emoji, action);
     return c.json({ overrides: deps.adminState.getReactionEmojiOverrides() });
   });
@@ -236,6 +240,9 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     const action = typeof body?.action === "string" ? body.action : "";
     if (!rwf.isWorkflowAction(action)) {
       return c.json({ error: `body.action must be one of ${rwf.WORKFLOW_ACTIONS.join(", ")}` }, 400);
+    }
+    if (rwf.isFixedPolicyAction(action)) {
+      return c.json({ error: "body.action has a fixed policy" }, 400);
     }
     const patch: { subsidiary?: boolean | null; capability?: string | null } = {};
     if (body?.subsidiary !== undefined) {

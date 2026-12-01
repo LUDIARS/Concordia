@@ -280,7 +280,17 @@
     { "glob": "src/glab-unity-hub/*", "layer": "application" },
     { "glob": "src/glab-unity-hub/domain/*", "layer": "domain-logic" },
     { "glob": "src/glab-unity-hub/application/*", "layer": "application" },
-    { "glob": "src/glab-unity-hub/adapters/*", "layer": "infrastructure" }
+    { "glob": "src/glab-unity-hub/adapters/*", "layer": "infrastructure" },
+    { "glob": "src/powershell/types.ts", "layer": "domain-logic" },
+    { "glob": "src/powershell/command-extraction.ts", "layer": "domain-logic" },
+    { "glob": "src/powershell/command-policy.ts", "layer": "domain-logic" },
+    { "glob": "src/powershell/output-redaction.ts", "layer": "domain-logic" },
+    { "glob": "src/powershell/result-message.ts", "layer": "domain-logic" },
+    { "glob": "src/powershell/run-command.ts", "layer": "application" },
+    { "glob": "src/powershell/runtime.ts", "layer": "application" },
+    { "glob": "src/powershell/process-runner.ts", "layer": "infrastructure" },
+    { "glob": "src/powershell/settings.ts", "layer": "infrastructure" },
+    { "glob": "src/powershell/*.test.ts", "layer": "shared" }
   ],
 
   "mergeCouplingThreshold": 1

@@ -252,14 +252,14 @@ describe("Slack bot session-per-channel", () => {
     if (!message) throw new Error("message handler missing");
     const ack = vi.fn(async () => {});
 
-    await message({ event: { type: "message", channel: "C1", user: "U1", ts: "1", text: "🙏" }, ack } as never);
+    await message({ event: { type: "message", channel: "C1", user: "U1", ts: "1", text: "📲" }, ack } as never);
     await vi.waitFor(() => expect(web.chat.postMessage).toHaveBeenCalledWith(expect.objectContaining({
       channel: "C1",
       text: expect.stringContaining("受け付けました"),
     })));
 
     web.chat.postMessage.mockClear();
-    await message({ event: { type: "message", channel: "HUB", user: "U1", ts: "2", text: "🙏" }, ack } as never);
+    await message({ event: { type: "message", channel: "HUB", user: "U1", ts: "2", text: "📲" }, ack } as never);
     expect(web.chat.postMessage).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await platform.stop();

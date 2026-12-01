@@ -38,6 +38,8 @@ export const BUILTIN_ONLY_ACTIONS: ReadonlySet<WorkflowAction> = new Set<Workflo
   // OK / NG の予約語 (スキルではない)。
   "ok",
   "ng",
+  // PowerShell 実行の予約 (スキルではない)。
+  "powershell-run",
   "force-enter",
   "channel-rename",
   "submit-pr",

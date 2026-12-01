@@ -31,6 +31,7 @@ import {
   type WorkflowAction,
 } from "../platform/reaction-workflow.js";
 import { buildRwfAckPanel, buildRwfResultPanel } from "./rwf-panel.js";
+import { toDiscordPowerShellReply } from "./powershell-reply.js";
 
 /** 📌 で transcript relay を /clear なしで再束縛する built-in アクションのトリガー絵文字。 */
 const REPIN_EMOJI = "📌";
@@ -175,6 +176,8 @@ export async function handleReactionAdd(
           dedupeKey: discordMessageId,
           platform: "discord",
           sourceMessageId: discordMessageId,
+          // 対象を指して付けたリアクション (単発の絵文字投稿とは区別する)。
+          reactionOnMessage: true,
           ...(channelId ? { shareSource: { channelId, messageId: discordMessageId } } : {}),
           emoji,
           userId: user.id,
@@ -192,13 +195,12 @@ export async function handleReactionAdd(
             .catch((e) => deps.log.info(`reactions: ack reply failed: ${(e as Error).message}`));
         },
         (action, result) => {
-          const panel = buildRwfResultPanel({
-            action,
-            ok: result.ok,
-            text: result.text,
-          });
+          // 添付つきの返信 (PowerShell の実行結果) は本文のまま返す。
+          const panel = result.reply
+            ? toDiscordPowerShellReply(result.reply)
+            : buildRwfResultPanel({ action, ok: result.ok, text: result.text });
           void message
-            .reply({ ...panel, allowedMentions: { repliedUser: false } })
+            .reply({ ...panel, allowedMentions: { parse: [], repliedUser: false } })
             .catch((e) => deps.log.info(`reactions: result reply failed: ${(e as Error).message}`));
         },
       )

@@ -50,6 +50,36 @@ describe("Discord reaction workflow authorization", () => {
     );
   });
 
+  // CC-PSRUN-01 / 05: 付けたリアクションだけが印を持ち、添付つきの結果はメンション無しで返信する。
+  it("marks a real reaction and replies with attached results without pinging", async () => {
+    const { deps, handle } = makeDeps(true);
+    const reply = vi.fn(async () => undefined);
+    handle.mockImplementation((async (
+      _input: unknown,
+      _onAccept: unknown,
+      onResult: (action: string, result: unknown) => void,
+    ) => {
+      onResult("powershell-run", {
+        ok: true,
+        text: "@everyone",
+        reply: { ok: true, content: "@everyone", files: [{ name: "stdout.txt", text: "out" }] },
+      });
+    }) as never);
+
+    await handleReactionAdd(
+      deps,
+      { ...reaction, message: { ...reaction.message, reply } } as never,
+      { id: "operator", bot: false } as never,
+    );
+
+    expect((handle.mock.calls[0] as unknown as [unknown])[0]).toMatchObject({ reactionOnMessage: true });
+    expect(reply).toHaveBeenCalledTimes(1);
+    const [sent] = reply.mock.calls[0] as unknown as [{ content: string; files: unknown[]; allowedMentions: unknown }];
+    expect(sent.content).toBe("@everyone");
+    expect(sent.files).toHaveLength(1);
+    expect(sent.allowedMentions).toEqual({ parse: [], repliedUser: false });
+  });
+
   it("does not start the workflow outside a session thread", async () => {
     const { deps, handle } = makeDeps(true);
     deps.sessionChannels = {

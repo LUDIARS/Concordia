@@ -98,6 +98,8 @@ export interface DiscordCommandDeps {
    * 使う。 未注入なら操作パネルは「使えない」と明示して返す (無言で何も起きない、にしない)。
    */
   prOperations?: SessionPrPort;
+  /** `/powershell` の実行口。 本社 Bot にだけ配線する (powershell-runner.md CC-PSRUN-01)。 */
+  powerShell?: import("../powershell/types.js").PowerShellRunnerPort;
   /**
    * `/glab-unity-token` の発行・一覧・失効 (spec/feature/glab-unity-hub.md §1)。 未注入なら設定から
    * モジュール DB を開く。 null は「未設定」として案内だけ返す。

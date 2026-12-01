@@ -10,6 +10,7 @@
  *   管理職   (manager)   : セッションの運用操作 (effort 変更・プラン判断など)・end-session と
  *                          PR のマージができる。
  *   執行役員 (executive) : Cc の管理権限 = キルスイッチ (サービス起動/再起動) ができる。
+ *                          ホストの PowerShell 実行は、さらに実行者に指定された人だけ。
  *
  * リアクションワークフローは**指示の簡略化**であって権限ではない (neco 2026-08-01)。
  * 絵文字は誰でも押せるが、 その指示が実行できるとは限らない — 中身が spawn や merge を
@@ -61,7 +62,9 @@ export type StaffCapability =
   /** PR のマージ (🔀 🚀 merge-pr・🔄 sync-project-main-after-merge)。 */
   | "merge_pr"
   /** キルスイッチ = Excubitor 経由のサービス起動 / 再起動 (/ex-run・/ex-reboot)。 */
-  | "kill_switch";
+  | "kill_switch"
+  /** Cc のホストで PowerShell を実行 (/powershell・👈 🙏)。 実行者の指定も別に要る。 */
+  | "host_shell";
 
 export const STAFF_CAPABILITIES: readonly StaffCapability[] = [
   "converse",
@@ -71,6 +74,7 @@ export const STAFF_CAPABILITIES: readonly StaffCapability[] = [
   "session_end",
   "merge_pr",
   "kill_switch",
+  "host_shell",
 ];
 
 /** 各操作に必要な最低役職。 */
@@ -89,6 +93,8 @@ export const CAPABILITY_MIN_ROLE: Record<StaffCapability, StaffRole> = {
   // マージは着地させる破壊的操作なので end と同じ管理職以上に置く。
   merge_pr: "manager",
   kill_switch: "executive",
+  // 任意のコマンドがホストで動くので最上位に置く (powershell-runner.md CC-PSRUN-01)。
+  host_shell: "executive",
 };
 
 /** 操作の日本語説明 (WebUI の権限表に出す)。 */
@@ -100,6 +106,7 @@ export const CAPABILITY_LABEL: Record<StaffCapability, string> = {
   session_end: "セッションの終了 (end-session)",
   merge_pr: "PR のマージ",
   kill_switch: "キルスイッチ (サービス起動・再起動)",
+  host_shell: "ホストの PowerShell 実行 (実行者の指定も必要)",
 };
 
 export function isStaffRole(value: unknown): value is StaffRole {

@@ -50,7 +50,8 @@ describe("ignored worktree metadata", () => {
     const before = await readFile(join(root, ".git/info/exclude"), "utf8");
     await expect(keepWorktreeRecord(root, "worktree.json", record, worktreeGit)).rejects.toThrow("must not be tracked");
     expect(await readFile(join(root, ".git/info/exclude"), "utf8")).toBe(before);
-  });
+    // This test and the next one also invoke Git several times; assertions stay unchanged.
+  }, 60_000);
 
   it("rejects directory junctions and traversal instead of writing through them", async () => {
     const target = join(root, "outside-metadata");
@@ -59,5 +60,6 @@ describe("ignored worktree metadata", () => {
     await expect(keepWorktreeRecord(root, "worktree.json", record, worktreeGit)).rejects.toThrow("not private");
     await expect(lstat(join(target, "concordia"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(keepWorktreeRecord(root, "../escape.json", record, worktreeGit)).rejects.toThrow("invalid");
-  });
+    // Exceeded the default 5 s budget under review load (Revisor run, 2026-12-01).
+  }, 60_000);
 });

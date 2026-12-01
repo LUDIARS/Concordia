@@ -45,12 +45,12 @@ RWF の写像は **「絵文字 → Castra のスキル」の一本**に揃え�
 |---|---|---|---|---|---|
 | 🧠 | コンテキスト残量 | `context-report` | `context` | Cc read model が先。無い構成でだけ session へ inject | opus |
 | 🏗️ 🏗 | そのまま実装着手 (2026-09-29 に 👍 🆗 から移動) | `impl` | `start-impl` | active へ inject / 非 active は headless | — |
-| 🙏 | 残作業を洗い出して報告 (🫶 と対) | `remaining-enumerate` | `enumerate-remaining` | active へ inject / 非 active は headless | sonnet |
+| (既定なし) | 残作業を洗い出して報告 (🫶 と対)。🙏 は PowerShell 実行へ移ったので、使う場合は絵文字上書きで割り当てる | `remaining-enumerate` | `enumerate-remaining` | active へ inject / 非 active は headless | sonnet |
 | 🫶 😴 ✨ | 残作業を**重複回避で** Memoria に登録 | `memoria-record` | `memoria-remaining` | headless (cwd = Memoria) | sonnet |
 | 📲 🆙 👆 | 状況どう? → 現在の作業状況を報告 | `pulse` | `status-check` | active へ inject / 非 active は headless | sonnet |
 | 😄 😀 😃 😊 🙂 😁 | 良い動き | `repo-memory-good` | `repo-memory-good` | headless (cwd = 当該リポ) | haiku |
 | 😡 💢 👿 😠 | 良くない → **作業を即中断して反省** | `repo-memory-bad` | `repo-memory-bad` | active へ inject / 非 active は headless | haiku |
-| 👀 👁️ 👁 👈 📓 ✏️ ✏ | メッセージをメモに残す | `memoria-note` | `memoria-note` | headless (cwd = Memoria) | haiku |
+| 👀 👁️ 👁 📓 ✏️ ✏ | メッセージをメモに残す | `memoria-note` | `memoria-note` | headless (cwd = Memoria) | haiku |
 | 📝 🗒️ 🗒 ✅ ☑️ ✔️ ✔ | 残作業 → タスク登録 | `memoria-task` | `memoria-task` | headless (cwd = Memoria) | sonnet |
 | ⏭️ ⏭ 📤 🗂️ 🗂 | 実装タスクを積んで**別セッションへ委ねる** | `defer-impl` | `defer-impl` | headless (cwd = Memoria) | sonnet |
 | 🤝 🫱 | タスクあり → delegation template を選んで**委託実行** | `codex-delegate` | `delegate-task` | active へ inject / 非 active は headless | haiku |
@@ -72,6 +72,19 @@ RWF の写像は **「絵文字 → Castra のスキル」の一本**に揃え�
 | 🔹 📎 | このメッセージ本文をセッションチャンネル名に反映 | `channel-rename` | Concordia `/sessions/:id/title` |
 | 📮 📬 | 作業ブランチを Revisor local PR として提出 | `submit-pr` | Concordia の local PR 提出 |
 | 📋 | Revisor local PR の一覧 | `list-local-prs` | Concordia の Revisor 読み取り口 |
+
+**PowerShell 実行の予約** (2026-12-01 neco 指示、スキルではない):
+
+**Requirement ID: `SPEC-RWF-POWERSHELL-RESERVED`**
+
+| 絵文字 | 意味 | WorkflowAction | 実行手段 |
+|---|---|---|---|
+| 👈 🙏 | 付けた先の本文のコードブロックを Cc のホストの Windows PowerShell で実行する (コードブロックが無ければ実行しない) | `powershell-run` | 本社 Discord の指定された実行者だけ ([powershell-runner.md](powershell-runner.md)) |
+
+OK / NG の予約語と同じく、スキル割り当て・設定の上書き・カスタム JSON のどれよりも先に確定し、付け替えられない。
+他の絵文字を `powershell-run` へ割り当てることもできない。権限は固定 (`host_shell`) で、設定のアクション別
+ポリシーでは変えられない。以前の割り当て (👈 = メモ、🙏 = 残作業の洗い出し) は使えなくなる。単発の絵文字投稿と
+Slack では実行せず、子会社では反応しない。
 
 **OK / NG の予約語** (2026-09-29 neco 指示、スキルではない):
 
@@ -300,6 +313,7 @@ session 面に属さないリアクション、写像外の絵文字は無処理
 ## 5. 実装ファイル
 
 - `src/platform/reaction-workflow.ts` — 組み込み写像 + `ReactionWorkflowRunner`（platform 非依存）+ `reactionAckText()` (受付文言) + `handle(input, onAccept?)` の発火確定フック + `migrateBuiltinWorkflowsToSkills()`。
+- `src/platform/reaction-workflow-powershell.ts` — 👈 🙏 の予約と PowerShell 実行への取り次ぎ。
 - `src/platform/reaction-workflow-action.ts` — アクション語彙の正本 (`WORKFLOW_ACTIONS` / `isWorkflowAction`)。
 - `src/platform/reaction-workflow-plan.ts` — 実行計画の契約 (`WorkflowPlan` / `WorkflowContext` / エントリ型) と外部データの枠付け。
 - `src/platform/reaction-workflow-skill.ts` — 「絵文字 → スキル」の写像・計画づくり・組み込みからの seed。

@@ -1534,7 +1534,8 @@ export type StaffCapability =
   | "session_control"
   | "session_end"
   | "merge_pr"
-  | "kill_switch";
+  | "kill_switch"
+  | "host_shell";
 
 export interface StaffMember {
   platform: StaffPlatform;

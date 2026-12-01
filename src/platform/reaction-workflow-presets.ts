@@ -4,7 +4,6 @@ import { normalizeWorkflowEmoji } from "./reaction-workflow-plan.js";
 /** Initial declarative examples; installing them does not execute a skill. */
 export const RWF_PRESETS: readonly CustomSkillWorkflowEntry[] = [
   { kind: "skill", emoji: "🧠", skill: "context-report", mode: "inject", cwd: "repo", action: "context", label: "現在地の確認" },
-  { kind: "skill", emoji: "🙏", skill: "remaining-enumerate", mode: "inject", cwd: "repo", action: "enumerate-remaining", label: "残作業の整理" },
   { kind: "skill", emoji: "👋", skill: "handoff", mode: "inject", cwd: "repo", action: "handoff-document", label: "引き継ぎ資料" },
 ];
 

@@ -174,6 +174,8 @@ describe("discord ingress chat routing", () => {
       expect.any(Function),
       expect.any(Function),
     );
+    // 単発の絵文字投稿は「対象へ付けたリアクション」ではない (PowerShell を実行させない)。
+    expect((handle.mock.calls[0] as unknown as [Record<string, unknown>])[0]).not.toHaveProperty("reactionOnMessage");
   });
 
   it("shares the resolved content message rather than the standalone emoji", async () => {

@@ -421,6 +421,10 @@ export interface DiscordBotDeps {
    * 未注入なら PR 操作は実行せず、 その理由を返す (無言スキップにしない)。
    */
   prOperations?: DiscordCommandDeps["prOperations"];
+  /**
+   * `/powershell` と 👈 🙏 の実行口 (本社 Bot だけに配線する)。 子会社 runtime には渡さない。
+   */
+  powerShell?: DiscordCommandDeps["powerShell"];
   /** デイリーゴール自走の確定・停止・カード配達の口 (本社 Bot だけ)。 */
   dailyGoals?: DailyGoalSurfacePort;
   /** 管制チャンネルの受付と、管制の巡回へ Discord 面を差し込む口 (本社 Bot だけ。spec/feature/control-session.md)。 */
@@ -678,6 +682,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     domainReviewEnabled: deps.resolveDomainReviewEnabled,
     // 📋 list-local-prs / 📮 submit-pr / 🔀 merge-pr の実体 (Revisor local PR)。
     prOperations: deps.prOperations,
+    // 👈 🙏 の PowerShell 実行は本社 runtime だけ (子会社 runtime には渡さない)。
+    ...(!deps.subsidiary && deps.powerShell ? { powerShell: deps.powerShell } : {}),
     log,
   });
   const measuredHandleIngressMessage = instrumentDiscord("ingressMessage", handleIngressMessage);
@@ -2669,6 +2675,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       resolveWorkspaceRoots: deps.resolveWorkspaceRoots,
       // PR 操作パネル。実処理はリアクション経由と同じ口を使う。
       prOperations: deps.prOperations,
+      // `/powershell` も本社 runtime だけ。
+      ...(!deps.subsidiary && deps.powerShell ? { powerShell: deps.powerShell } : {}),
     }).catch((e) => {
       const age = interactionAgeMs(interaction);
       log.warn(

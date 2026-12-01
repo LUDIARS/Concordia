@@ -270,6 +270,7 @@ const CAPABILITY_JA: Record<string, string> = {
   session_spawn: "セッション起動 (ヒラ社員から可)",
   merge_pr: "マージ (管理職)",
   kill_switch: "キルスイッチ (役員)",
+  host_shell: "ホストの PowerShell 実行 (役員 + 実行者指定)",
   session_end: "セッション終了 (管理職)",
 };
 

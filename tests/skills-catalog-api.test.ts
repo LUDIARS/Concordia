@@ -104,7 +104,10 @@ describe("skills catalog / reaction skill workflows API", () => {
     expect(body.entries.find((e) => e.emoji === "📑")).toMatchObject({
       skill: "domain-review", action: "domain-report",
     });
-    expect(body.uncovered).toContain("🙏");
+    expect(body.uncovered).toContain("📲");
+    // 👈 🙏 は PowerShell 実行の予約で、スキルへの移行対象ではない。
+    expect(body.uncovered).not.toContain("🙏");
+    expect(body.uncovered).not.toContain("👈");
     expect(body.path.replace(/\\/g, "/")).toContain("/.claude/custom-reaction-workflows.json");
   });
 

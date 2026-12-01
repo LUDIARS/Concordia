@@ -15,6 +15,8 @@ import type { WorkflowAction } from "./reaction-workflow-action.js";
 
 /** アクション → 追加で要求する権限。 未掲載は権限不要。 */
 const ACTION_CAPABILITY: Partial<Record<WorkflowAction, StaffCapability>> = {
+  // 👈 🙏 はホストで任意のコマンドを動かす。 実行側はさらに実行者の指定を要求する。
+  "powershell-run": "host_shell",
   // 🤝 は delegation invoke = 別セッションを起動する。
   "delegate-task": "session_spawn",
   // 🔀 / 🚀 は PR を実際に着地させる。 Revisor local PR / GitHub squash merge のどちらの
@@ -64,11 +66,20 @@ export const DEFAULT_HQ_ONLY_ACTIONS: readonly WorkflowAction[] = [
   "memoria-remaining",
 ];
 
-/** このアクションを子会社 Bot でも動かしてよいか (ポリシー上書き > 既定)。 */
+/**
+ * 設定で緩められないアクション。 子会社では動かさず、要求権限も固定する。
+ * @implements CC-PSRUN-01
+ */
+export function isFixedPolicyAction(action: WorkflowAction): boolean {
+  return action === "powershell-run";
+}
+
+/** このアクションを子会社 Bot でも動かしてよいか (固定 > ポリシー上書き > 既定)。 */
 export function workflowActionSubsidiaryAllowed(
   action: WorkflowAction,
   policies: WorkflowActionPolicies = {},
 ): boolean {
+  if (isFixedPolicyAction(action)) return false;
   const override = policies[action]?.subsidiary;
   if (override !== undefined) return override;
   return !DEFAULT_HQ_ONLY_ACTIONS.includes(action);
@@ -78,7 +89,7 @@ export function workflowActionCapability(
   action: WorkflowAction,
   policies: WorkflowActionPolicies = {},
 ): StaffCapability | null {
-  const override = policies[action]?.capability;
+  const override = isFixedPolicyAction(action) ? undefined : policies[action]?.capability;
   if (override !== undefined) return override === "none" ? null : override;
   return ACTION_CAPABILITY[action] ?? null;
 }
@@ -89,7 +100,7 @@ export function workflowActionDefaults(action: WorkflowAction): {
   capability: StaffCapability | null;
 } {
   return {
-    subsidiary: !DEFAULT_HQ_ONLY_ACTIONS.includes(action),
+    subsidiary: !isFixedPolicyAction(action) && !DEFAULT_HQ_ONLY_ACTIONS.includes(action),
     capability: ACTION_CAPABILITY[action] ?? null,
   };
 }

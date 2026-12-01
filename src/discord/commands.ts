@@ -64,6 +64,7 @@ import { isSubsidiaryAllowedCommand, isSubsidiaryAllowedInteraction, isSubsidiar
 import patrolCommand from "./commands/patrol.js";
 import teamRoleCommand from "./commands/team-role.js";
 import glabUnityTokenCommand from "./commands/glab-unity-token.js";
+import powerShellCommand from "./commands/powershell.js";
 import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
 import { backlogCommands, handleBacklogCommand } from "./actio-backlog-command.js";
 import { autoLoopCommand } from "./auto-loop.js";
@@ -117,6 +118,7 @@ const COMMANDS: DiscordCommandSpec[] = [
   patrolCommand,
   teamRoleCommand,
   glabUnityTokenCommand,
+  powerShellCommand,
   autoLoopCommand,
 ];
 

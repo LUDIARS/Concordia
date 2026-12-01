@@ -1,0 +1,22 @@
+{
+  "name": "powershell-runner",
+  "description": "本社の Discord の人の操作 (/powershell と 👈 🙏) で、与えられたテキストを Cc ホストの Windows PowerShell 5.1 で実行する。実行者の限定、実行前の機密ブロック、出力の伏せ字、監査ログを持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    { "pathPattern": "(^|/)spec/feature/powershell-runner\\.md$" },
+    { "pathPattern": "(^|/)src/powershell/[^/]+\\.ts$" },
+    { "pathPattern": "(^|/)src/db/powershell-audit\\.ts$" },
+    { "pathPattern": "(^|/)src/api/powershell-audit(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/powershell-reply\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/commands/powershell(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/platform/reaction-workflow-powershell(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/config/settings/definitions/powershell\\.ts$" }
+  ],
+  "cardTemplate": "Explain who may run PowerShell from Discord, which commands were refused and by which category, what is recorded in the audit log, and how results are returned.",
+  "specRefs": [
+    "spec/feature/powershell-runner.md",
+    "spec/feature/reaction-workflow.md",
+    "spec/feature/staff-roster.md"
+  ]
+}

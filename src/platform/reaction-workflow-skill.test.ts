@@ -22,6 +22,7 @@ import {
   type SkillSeedSource,
 } from "./reaction-workflow-skill.js";
 import { defaultReactionEmojiMap } from "./reaction-workflow.js";
+import { isPowerShellEmoji } from "./reaction-workflow-powershell.js";
 
 /**
  * Castra `.claude/` が 2026-09-05 に宣言した 19 本 (README-rwf-skills.md の表)。
@@ -92,7 +93,8 @@ function builtinEmojiByAction(): Record<string, readonly string[]> {
 const seedInput = {
   catalog: DECLARED_SKILLS,
   builtinEmoji: builtinEmojiByAction() as never,
-  isReservedEmoji: isReservedNonActionEmoji,
+  // 本番と同じく PowerShell 実行の予約 (👈 🙏) もスキルへ割り当てない。
+  isReservedEmoji: (emoji: string) => isReservedNonActionEmoji(emoji) || isPowerShellEmoji(emoji),
 };
 
 describe("normalizeWorkflowEmoji", () => {
@@ -117,11 +119,11 @@ describe("buildSkillWorkflowSeed (組み込み → スキルの移行、設計 �
   it("組み込み据え置きは移行しない (Cc API 直叩き / CR 送信)", () => {
     const seed = buildSkillWorkflowSeed(seedInput);
     const migratedEmoji = new Set(seed.entries.map((e) => normalizeWorkflowEmoji(e.emoji)));
-    for (const emoji of ["🙄", "🔹", "📎", "📮", "📬", "📋"]) {
+    for (const emoji of ["🙄", "🔹", "📎", "📮", "📬", "📋", "👈", "🙏"]) {
       expect(migratedEmoji.has(normalizeWorkflowEmoji(emoji))).toBe(false);
     }
     expect([...BUILTIN_ONLY_ACTIONS].sort()).toEqual(
-      ["channel-rename", "force-enter", "list-local-prs", "ng", "ok", "submit-pr"],
+      ["channel-rename", "force-enter", "list-local-prs", "ng", "ok", "powershell-run", "submit-pr"],
     );
   });
 

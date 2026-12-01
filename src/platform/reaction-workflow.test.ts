@@ -38,7 +38,7 @@ describe("classifyReactionWorkflow", () => {
     ["🏗️", "start-impl"],
     ["🧠", "context"],
     ["🆗", "ok"],
-    ["🙏", "enumerate-remaining"],
+    ["🙏", "powershell-run"],
     ["🫶", "memoria-remaining"],
     ["😴", "memoria-remaining"],
     ["✨", "memoria-remaining"],
@@ -48,7 +48,7 @@ describe("classifyReactionWorkflow", () => {
     ["😄", "repo-memory-good"],
     ["😀", "repo-memory-good"],
     ["👀", "memoria-note"],
-    ["👈", "memoria-note"],
+    ["👈", "powershell-run"],
     ["📓", "memoria-note"],
     ["✏️", "memoria-note"],
     ["📝", "memoria-task"],
@@ -87,8 +87,8 @@ describe("classifyReactionWorkflow", () => {
   });
 
   it("custom overrides take precedence over defaults; add new emoji", () => {
-    const overrides = { "🙏": "memoria-note" as const, "🔥": "start-impl" as const };
-    expect(classifyReactionWorkflow("🙏", overrides)).toBe("memoria-note"); // 上書き
+    const overrides = { "📲": "memoria-note" as const, "🔥": "start-impl" as const };
+    expect(classifyReactionWorkflow("📲", overrides)).toBe("memoria-note"); // 上書き
     expect(classifyReactionWorkflow("🔥", overrides)).toBe("start-impl");   // 新規
     expect(classifyReactionWorkflow("🫶", overrides)).toBe("memoria-remaining"); // 上書きなし=既定
     expect(classifyReactionWorkflow("🎉", overrides)).toBeNull();
@@ -105,7 +105,8 @@ describe("classifyReactionWorkflow", () => {
 describe("defaultReactionEmojiMap / isWorkflowAction", () => {
   it("flattens defaults and every value is a valid action", () => {
     const map = defaultReactionEmojiMap();
-    expect(map["🙏"]).toBe("enumerate-remaining");
+    expect(map["🙏"]).toBe("powershell-run");
+    expect(map["👈"]).toBe("powershell-run");
     expect(map["🫶"]).toBe("memoria-remaining");
     expect(map["📲"]).toBe("status-check");
     expect(map).not.toHaveProperty("👌");
@@ -122,7 +123,8 @@ describe("defaultReactionEmojiMap / isWorkflowAction", () => {
   it("語彙の一覧と組み込み写像のキーが一致する (どちらかだけ足したら落ちる)", () => {
     expect(Object.keys(defaultReactionEmojiMap()).length).toBeGreaterThan(0);
     const actionsInMap = new Set(Object.values(defaultReactionEmojiMap()));
-    for (const action of WORKFLOW_ACTIONS) expect(actionsInMap.has(action)).toBe(true);
+    // 残作業の洗い出しは 🙏 を PowerShell へ譲ったので既定の絵文字が無い (設定の上書きで割り当てる)。
+    for (const action of WORKFLOW_ACTIONS) expect(actionsInMap.has(action)).toBe(action !== "enumerate-remaining");
     for (const action of actionsInMap) expect(WORKFLOW_ACTIONS).toContain(action);
   });
 });
@@ -250,6 +252,11 @@ describe("ReactionWorkflowRunner.handle (絵文字 → スキル)", () => {
       customWorkflowsPath,
     });
     expect(seed.uncovered).toEqual([]);
+    // 以前 🙏 に割り当てた設定が残っている環境を再現する。
+    await writeCustomWorkflows(customWorkflowsPath, [...seed.entries, {
+      kind: "skill", emoji: "🙏", skill: "remaining-enumerate", mode: "inject", model: "sonnet",
+      cwd: "repo", action: "enumerate-remaining",
+    }]);
   });
 
   afterAll(async () => {
@@ -369,9 +376,9 @@ describe("ReactionWorkflowRunner.handle (絵文字 → スキル)", () => {
     expect(withoutVs.calls[0].prompt).toContain("/memoria-task");
   });
 
-  it("残作業系(🙏)は本文が空でも発火する (非 active なので headless / repoPath を cwd に)", async () => {
-    const { runner, calls } = makeRunner();
-    await runner.handle({ ...baseInput, emoji: "🙏", messageText: "" });
+  it("残作業系は別の絵文字へ上書きすれば本文が空でも発火する (非 active なので headless / repoPath を cwd に)", async () => {
+    const { runner, calls } = makeRunner({ customMappings: () => ({ "🧾": "enumerate-remaining" }) });
+    await runner.handle({ ...baseInput, emoji: "🧾", messageText: "" });
     expect(calls).toHaveLength(1);
     expect(calls[0].opts?.cwd).toBe("C:/repos/AlphaGame");
     expect(calls[0].opts?.model).toBe("sonnet");
@@ -420,7 +427,7 @@ describe("ReactionWorkflowRunner.handle (絵文字 → スキル)", () => {
 
   it("headless では --model を必ず固定する (既定任せにしない)", async () => {
     const { runner, calls } = makeRunner();
-    for (const [i, emoji] of ["👀", "🙏", "🔄", "📑"].entries()) {
+    for (const [i, emoji] of ["👀", "📲", "🔄", "📑"].entries()) {
       await runner.handle({ ...baseInput, dedupeKey: `model-${i}`, emoji });
     }
     expect(calls).toHaveLength(4);
@@ -503,8 +510,8 @@ describe("ReactionWorkflowRunner.handle (絵文字 → スキル)", () => {
   it("発火確定時に onAccept が action 付きで1回だけ呼ばれる", async () => {
     const { runner } = makeRunner();
     const accepted: WorkflowAction[] = [];
-    await runner.handle({ ...baseInput, dedupeKey: "accept-1", emoji: "🙏", messageText: "" }, (a) => accepted.push(a));
-    expect(accepted).toEqual(["enumerate-remaining"]);
+    await runner.handle({ ...baseInput, dedupeKey: "accept-1", emoji: "📲", messageText: "" }, (a) => accepted.push(a));
+    expect(accepted).toEqual(["status-check"]);
   });
 
   it("無効 / 対象外 / dedup-skip では onAccept は呼ばれない", async () => {
@@ -779,9 +786,9 @@ describe("ReactionWorkflowRunner.handle 権限", () => {
   });
 
   // 権限を要求しない指示は誰でも通る (それが「指示の簡略化」の意味)。
-  it("残作業の洗い出し(🙏) は権限なしでも実行する", async () => {
+  it("状況確認(📲) は権限なしでも実行する", async () => {
     const { runner, calls } = denyingRunner();
-    await runner.handle({ ...input, emoji: "🙏", dedupeKey: "m-perm3" });
+    await runner.handle({ ...input, emoji: "📲", dedupeKey: "m-perm3" });
     expect(calls.length).toBeGreaterThan(0);
   });
 

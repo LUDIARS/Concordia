@@ -75,7 +75,9 @@ import {
   type WorkflowActionPolicies,
 } from "./reaction-workflow-capability.js";
 // 設定 GUI / API がアクション別ポリシーの既定値を参照できるよう、rwf module として再輸出する。
+export { isPowerShellEmoji };
 export {
+  isFixedPolicyAction,
   WORKFLOW_ACTION_POLICY_CAPABILITIES,
   workflowActionDefaults,
   type WorkflowActionPolicies,
@@ -90,6 +92,15 @@ import {
 import { stat } from "node:fs/promises";
 import { ENTER_KEY_TEXT } from "./enter-key.js";
 import { ANSWER_EMOJI, buildAnswerText, isAnswerAction, reservedAnswerAction } from "./reaction-workflow-answer.js";
+import {
+  isPowerShellEmoji,
+  POWERSHELL_ACTION,
+  POWERSHELL_EMOJI,
+  reservedPowerShellAction,
+  runPowerShellReaction,
+} from "./reaction-workflow-powershell.js";
+import type { PowerShellReply } from "../powershell/result-message.js";
+import type { PowerShellRunnerPort } from "../powershell/types.js";
 import {
   REACTION_WORKFLOW_SOURCE,
   type InjectionProvenance,
@@ -172,18 +183,21 @@ const WORKFLOW_EMOJI: Record<WorkflowAction, readonly string[]> = {
   // OK / NG の予約語 (2026-09-29)。 👍 🆗 = 「良い」、 👎 🆖 = 「NG」をセッションへ返す。
   "ok": ANSWER_EMOJI.ok,
   "ng": ANSWER_EMOJI.ng,
+  // 👈 🙏 = PowerShell 実行の予約 (2026-12-01)。 付け替えできない。
+  "powershell-run": POWERSHELL_EMOJI,
   // そのまま実装着手。 👍 🆗 は OK の予約語へ移したので、着手の指示は 🏗️ で出す。
   "start-impl": ["🏗️", "🏗"],
-  // 🙏 → 残作業を洗い出して報告 (2 段 WF の前段)
-  "enumerate-remaining": ["🙏"],
+  // 残作業の洗い出し (2 段 WF の前段)。 🙏 は PowerShell 実行へ移ったので既定の絵文字は無い
+  // (設定の絵文字上書きで割り当てれば従来どおり動く)。
+  "enumerate-remaining": [],
   // 🫶 / 😴 / ✨ → 残作業を重複回避で Memoria に登録 (memoria-record。 🙏 洗い出しの後段)
   "memoria-remaining": ["🫶", "😴", "✨"],
   // 状況どう? → セッションに今の作業状況を報告させる (point-up / up / mobile 系)
   "status-check": ["📲", "🆙", "👆"],
   // 良い動き → リポ作業メモリに記録 (smile 系)
   "repo-memory-good": ["😄", "😀", "😃", "😊", "🙂", "😁"],
-  // メッセージをメモに残す → Memoria メモ (eye / point-left / note / pencil 系)
-  "memoria-note": ["👀", "👁️", "👁", "👈", "📓", "✏️", "✏"],
+  // メッセージをメモに残す → Memoria メモ (eye / note / pencil 系)
+  "memoria-note": ["👀", "👁️", "👁", "📓", "✏️", "✏"],
   // 残作業 → Memoria タスク (memo / check 系)
   "memoria-task": ["📝", "🗒️", "🗒", "✅", "☑️", "✔️", "✔"],
   // 良くない動き → リポ作業メモリに記録 (rage / bad 系)
@@ -261,6 +275,11 @@ export const WORKFLOW_ACTION_HELP: Record<WorkflowAction, WorkflowActionHelp> = 
     label: "NG",
     summary: "リアクションを付けた人が『NG』と返信したのと同じように、対象セッションへ返答を渡す (どの発言への返答かを添える)。予約語のため付け替え不可。",
     mode: "active セッションへ inject のみ (非 active は送らず理由を返す)",
+  },
+  "powershell-run": {
+    label: "PowerShell 実行",
+    summary: "付けた先の本文のコードブロックを Cc のホストの Windows PowerShell で実行し、結果を返信する。コードブロックが無ければ実行しない。予約のため付け替え不可。",
+    mode: "本社 Discord の指定された実行者のみ (機密を扱うコマンドはブロック・監査ログに記録)",
   },
   "start-impl": {
     label: "実装着手",
@@ -413,11 +432,13 @@ export function classifyReactionWorkflow(
 ): WorkflowAction | null {
   const e = emoji.trim();
   if (isReservedNonActionEmoji(e)) return null;
-  // OK / NG は予約語。 設定 GUI の上書きより先に確定させる (付け替え不可)。
-  const answer = reservedAnswerAction(e);
-  if (answer) return answer;
+  // OK / NG と PowerShell 実行は予約。 設定 GUI の上書きより先に確定させる (付け替え不可)。
+  const reserved = reservedAnswerAction(e) ?? reservedPowerShellAction(e);
+  if (reserved) return reserved;
   if (overrides && Object.prototype.hasOwnProperty.call(overrides, e)) {
-    return overrides[e] ?? null;
+    const override = overrides[e] ?? null;
+    // PowerShell 実行は予約の絵文字からしか起動できない。 上書きで増やした指定は無視する。
+    if (override !== POWERSHELL_ACTION) return override;
   }
   for (const [action, emojis] of Object.entries(WORKFLOW_EMOJI) as [WorkflowAction, readonly string[]][]) {
     if (emojis.includes(e)) return action;
@@ -487,8 +508,9 @@ export async function migrateBuiltinWorkflowsToSkills(input: {
   const seed = buildSkillWorkflowSeed({
     catalog: input.catalog,
     builtinEmoji: WORKFLOW_EMOJI,
-    // OK / NG の予約語もスキルへ割り当てない。
-    isReservedEmoji: (emoji) => isReservedNonActionEmoji(emoji) || reservedAnswerAction(emoji) !== null,
+    // OK / NG と PowerShell 実行の予約もスキルへ割り当てない。
+    isReservedEmoji: (emoji) =>
+      isReservedNonActionEmoji(emoji) || reservedAnswerAction(emoji) !== null || isPowerShellEmoji(emoji),
   });
   await updateCustomWorkflows(path, (existing) => mergeSkillEntries(existing, seed.entries));
   return { ...seed, path };
@@ -516,6 +538,8 @@ export interface ReactionWorkflowDeps {
    * engine を Concordia 内部 (events) から切り離すため、 ホスト側が実装を注入する。
    */
   emitInject: SessionInjectEmitter;
+  /** 👈 🙏 の PowerShell 実行 (本社 Discord だけに注入する)。 未注入なら理由を返す。 */
+  powerShell?: PowerShellRunnerPort;
   /** 🧠 context の read-model port。未配線時は明示的に unavailable を返す。 */
   contextReport?: (sessionId: string) => Promise<string>;
   /**
@@ -611,11 +635,18 @@ export interface ReactionWorkflowInput {
   platform?: "discord" | "slack";
   /** 発火元の platform-native message ID。dedupe key とは分離して監査照合に使う。 */
   sourceMessageId?: string;
+  /**
+   * 実際にメッセージへ付けたリアクションか。 単発の絵文字投稿では立てない
+   * (本文を実行する操作は、対象を指して付けたリアクションだけを受ける)。
+   */
+  reactionOnMessage?: boolean;
 }
 
 export interface WorkflowResultRelay {
   ok: boolean;
   text: string;
+  /** 本文をそのまま返信に使う形 (添付つき)。 未指定なら platform の結果パネルに出す。 */
+  reply?: PowerShellReply;
 }
 
 /** 同一 (dedupeKey, emoji, userId) の再発火を抑える cooldown。 */
@@ -747,6 +778,12 @@ export class ReactionWorkflowRunner {
     if (!this.isEnabled()) return;
     // 👌 は誤ダブルタップで送られるため、override と JSON custom workflow より先に遮断する。
     if (isReservedNonActionEmoji(input.emoji)) return;
+
+    // PowerShell 実行の予約は、他のどの写像より先に専用の経路へ渡す (権限と監査は実行側が持つ)。
+    if (reservedPowerShellAction(input.emoji)) {
+      await this.handlePowerShell(input, onAccept, onResult);
+      return;
+    }
 
     // OK / NG の予約語は、スキル割り当て・設定の上書き・カスタム JSON のどれよりも先に確定する。
     const answerAction = reservedAnswerAction(input.emoji);
@@ -976,6 +1013,50 @@ export class ReactionWorkflowRunner {
         stderr: (e as Error).message,
         duration_ms: 0,
       }, onResult);
+    }
+  }
+
+  /**
+   * 👈 🙏 — 付けた先の本文を PowerShell で実行する。 子会社は発火しない。 同じ人が同じ
+   * メッセージに 2 つの絵文字を付けても 1 回しか実行しない。
+   * @implements CC-PSRUN-01
+   */
+  private async handlePowerShell(
+    input: ReactionWorkflowInput,
+    onAccept?: (action: WorkflowAction) => void,
+    onResult?: (action: WorkflowAction, result: WorkflowResultRelay) => void,
+  ): Promise<void> {
+    if (this.deps.subsidiary) {
+      this.deps.log.info(`reaction-workflow: skipped (hq-only) action=${POWERSHELL_ACTION} user=${input.userId}`);
+      return;
+    }
+    const key = `${input.dedupeKey}|${POWERSHELL_ACTION}|${input.userId}`;
+    const now = this.nowSec();
+    const last = this.lastFired.get(key);
+    if (last !== undefined && now - last < DEDUPE_SEC) {
+      this.deps.log.info(`reaction-workflow: dedup skip ${key}`);
+      return;
+    }
+    this.lastFired.set(key, now);
+    try {
+      const result = await runPowerShellReaction({
+        reaction: input,
+        subsidiary: false,
+        runner: this.deps.powerShell,
+        onAccept: () => {
+          try {
+            onAccept?.(POWERSHELL_ACTION);
+          } catch (e) {
+            this.deps.log.warn(`reaction-workflow: onAccept failed: ${(e as Error).message}`);
+          }
+        },
+      });
+      this.relayPrResult(POWERSHELL_ACTION, result.ok, result.text, onResult
+        ? (action, relayed) => onResult(action, { ...relayed, ...(result.reply ? { reply: result.reply } : {}) })
+        : undefined);
+    } catch (e) {
+      this.deps.log.warn(`reaction-workflow: ${POWERSHELL_ACTION} failed: ${(e as Error).message}`);
+      this.relayPrResult(POWERSHELL_ACTION, false, "PowerShell の実行処理でエラーが起きました (ログを確認してください)。", onResult);
     }
   }
 

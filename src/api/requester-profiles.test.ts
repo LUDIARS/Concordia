@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { RequesterProfilesRepo } from "../db/requester-profiles-repo.js";
 import { requesterProfilesRouter } from "./requester-profiles.js";
@@ -29,6 +29,41 @@ describe("requesterProfilesRouter", () => {
     }]);
     const glab = await (await app.request("/v1/requester-profiles?subsidiary_id=glab")).json() as { profiles: unknown[] };
     expect(glab.profiles).toMatchObject([{ notes: "外部", skill_level: "" }]);
+  });
+
+  it("reads a registered public page ahead of the consultation (SPEC-CONSULT-SKILL-SOURCE)", async () => {
+    const repo = new RequesterProfilesRepo(makeTestDb());
+    const assess = vi.fn(async () => null);
+    const app = new Hono().route("/v1/requester-profiles", requesterProfilesRouter({ repo, assess }));
+    const base = { platform: "discord", platform_user_id: "111" };
+    const saved = await app.request("/v1/requester-profiles", put({ ...base, github_url: "https://github.com/someone/repo" }));
+    expect(await saved.json()).toMatchObject({ profile: { github_url: "https://github.com/someone" } });
+    expect(assess).toHaveBeenCalledWith({ subsidiary_id: null, platform: "discord", platform_user_id: "111" });
+    expect((await app.request("/v1/requester-profiles", put({ ...base, github_url: "https://example.com/x" }))).status).toBe(400);
+    expect((await app.request("/v1/requester-profiles", put({ ...base, portfolio_url: "file:///etc/passwd" }))).status).toBe(400);
+  });
+
+  it("imports a judgement only with its level, basis and source, without re-reading", async () => {
+    const repo = new RequesterProfilesRepo(makeTestDb());
+    const assess = vi.fn(async () => null);
+    const app = new Hono().route("/v1/requester-profiles", requesterProfilesRouter({ repo, assess }));
+    const base = { platform: "discord", platform_user_id: "111" };
+    expect((await app.request("/v1/requester-profiles", put({ ...base, assessed_level: "中級" }))).status).toBe(400);
+    const imported = await app.request("/v1/requester-profiles", put({
+      ...base, github_url: "https://github.com/someone", assessed_level: "中級", assessment_basis: "記述を基準に当てた判断",
+      assessment_source: "report", assessment_ai_assistance: "形跡あり",
+    }));
+    expect(await imported.json()).toMatchObject({
+      profile: { assessed_level: "中級", assessment_source: "report", assessment_ai_assistance: "形跡あり" },
+    });
+    expect(assess).not.toHaveBeenCalled();
+
+    const cleared = await app.request("/v1/requester-profiles", put({
+      ...base, assessed_level: "", assessment_basis: "", assessment_source: "",
+    }));
+    expect(await cleared.json()).toMatchObject({
+      profile: { assessed_level: "", assessment_ai_assistance: "", assessed_at: null, github_url: "https://github.com/someone" },
+    });
   });
 
   it("rejects malformed identities and deletes rows", async () => {

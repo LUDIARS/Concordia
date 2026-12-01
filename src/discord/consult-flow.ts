@@ -28,6 +28,7 @@ import type {
 import type { ConsultIntake } from "../dialogue/intake.js";
 import { privateConsultChannelName } from "./consult-channel.js";
 import { consultModalIntake, consultRoleUnreadableMessage } from "./consult-discord-role.js";
+import { consultModalSkillLevel, consultSkillUnreadableMessage, type ConsultSkillDeps } from "./consult-skill-level.js";
 import {
   createPrivateChannel,
   ensurePrivateCategory,
@@ -66,6 +67,8 @@ export interface ConsultFlowDeps {
    * member は interaction.member をそのまま渡す。 未指定ならロールから決めない。
    */
   memberRoleTitle?(departmentId: string, member: unknown): string | null;
+  /** 公開ページからの技術レベル判定 (§3.2)。 未指定なら書かれた級だけを使う。 */
+  skill?: ConsultSkillDeps;
   /** 部署のセッションを起動する (admin spawn)。 */
   spawn(input: ConsultSpawnInput): Promise<{ ok: true } | { ok: false; error: string }>;
   now?: () => Date;
@@ -136,18 +139,40 @@ export async function handleConsultModalSubmit(interaction: ModalSubmitInteracti
     });
     return;
   }
+  // 技術レベルは書かれた値が先。 無ければ公開ページを読むので、 その前に応答を保留する (§3.2)。
+  let deferred = false;
+  const defer = async () => {
+    if (deferred) return;
+    await interaction.deferReply({ ephemeral: true });
+    deferred = true;
+  };
+  const refuse = async (content: string) => {
+    if (deferred) await interaction.editReply({ content, allowedMentions: { parse: [] } });
+    else await interaction.reply({ content, ephemeral: true, allowedMentions: { parse: [] } });
+  };
+  const skillLevel = await consultModalSkillLevel({
+    typed: intake.skill_level,
+    profileUrl: submitted.profileUrl,
+    userId: interaction.user.id,
+    ...(deps.skill ? { skill: deps.skill } : {}),
+    beforeReading: defer,
+  });
+  if (!skillLevel) {
+    await refuse(consultSkillUnreadableMessage(intake));
+    return;
+  }
   const started = deps.service.start({
     departmentId: submitted.departmentId,
     runtimeSubsidiaryId: deps.runtimeSubsidiaryId,
     requesterUserId: interaction.user.id,
-    intake,
+    intake: { ...intake, skill_level: skillLevel },
     ...(viewerCandidates ? { viewerCandidates } : {}),
   });
   if (!started.ok) {
-    await interaction.reply({ content: consultErrorMessage(started.error), ephemeral: true });
+    await refuse(consultErrorMessage(started.error));
     return;
   }
-  await interaction.deferReply({ ephemeral: true });
+  await defer();
   const { consultation, members, needsApproval, departmentName } = started;
   let channel: TextChannel;
   try {

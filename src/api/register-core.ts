@@ -162,6 +162,7 @@ import { buildLaunchContext } from "../dialogue/launch-context.js";
 import { isOutputEnabled, resolveSessionOutputMode } from "../departments/output-policy.js";
 import { useCasesRouter, sessionCorrectionsRouter } from "./use-cases.js";
 import { requesterProfilesRouter } from "./requester-profiles.js";
+import { createRequesterSkillAssessor } from "../consultation/requester-skill-assessor.js";
 import { personalBudgetRouter, type PersonalBudgetApiDeps } from "./personal-budget.js";
 import type { UseCasesRepo } from "../db/use-cases-repo.js";
 import type { UseCaseCorrectionsRepo } from "../db/use-case-corrections-repo.js";
@@ -313,6 +314,7 @@ const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
 const inquiryLog = createChildLogger("api/inquiry-context");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
 const usageBudgetLog = createChildLogger("api/usage-budget");
+const requesterSkillLog = createChildLogger("api/requester-skill");
 
 export interface CoreSessionDeps {
   repo: SessionsRepo;
@@ -1088,7 +1090,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
   }
   if (deps.requesterProfiles) {
-    app.route("/v1/requester-profiles", requesterProfilesRouter({ repo: deps.requesterProfiles }));
+    const assessor = createRequesterSkillAssessor({ profiles: deps.requesterProfiles, warn: (message) => requesterSkillLog.warn(message) });
+    app.route("/v1/requester-profiles", requesterProfilesRouter({
+      repo: deps.requesterProfiles, assess: (identity) => assessor.assess(identity),
+    }));
   }
   if (deps.personalBudget) {
     app.route("/v1/personal-budget", personalBudgetRouter(deps.personalBudget));

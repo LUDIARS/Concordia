@@ -6564,6 +6564,15 @@
     { "source": "src/discord/forum-spawn.ts", "tests": ["src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-discord-role.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     { "source": "src/departments/settings.ts", "tests": ["src/departments/settings.test.ts", "src/departments/service.test.ts"], "contracts": [] },
-    { "source": "web/src/api.ts", "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"], "contracts": [] }
+    { "source": "web/src/api.ts", "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"], "contracts": [] },
+    { "source": "src/consultation/github-public-material.ts", "tests": ["src/consultation/github-public-material.test.ts"], "contracts": [] },
+    { "source": "src/consultation/requester-skill-assessor.ts", "tests": ["src/consultation/requester-skill-assessor.test.ts"], "contracts": [] },
+    { "source": "src/dialogue/profile-urls.ts", "tests": ["src/dialogue/profile-urls.test.ts", "src/dialogue/intake.test.ts"], "contracts": [] },
+    { "source": "src/dialogue/skill-assessment.ts", "tests": ["src/dialogue/skill-assessment.test.ts"], "contracts": [] },
+    { "source": "src/db/requester-skill-assessment-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/db/requester-profiles-repo.test.ts"], "contracts": [] },
+    { "source": "src/db/requester-profiles-repo.ts", "tests": ["src/db/requester-profiles-repo.test.ts"], "contracts": [] },
+    { "source": "src/api/register-core.ts", "tests": ["src/api/requester-profiles.test.ts"], "contracts": [] },
+    { "source": "src/discord/consult-skill-level.ts", "tests": ["src/discord/consult-flow.test.ts"], "contracts": [] },
+    { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-flow.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] }
   ]
 }

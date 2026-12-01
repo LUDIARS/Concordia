@@ -200,6 +200,8 @@ import { startPeriodic, type PeriodicHandle } from "../personal-budget/periodic.
 import { createConsultationClosure } from "./consult-closure-wiring.js";
 import { restoreConsultChannel } from "./consult-channel-restore.js";
 import { consultRoleTitleOfMember, departmentConsultRoles } from "./consult-discord-role.js";
+import { consultDefaultsOf } from "./consult-skill-level.js";
+import { createRequesterSkillAssessor } from "../consultation/requester-skill-assessor.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { dailySweepDay } from "../consultation/closure-policy.js";
 import { deliverUsageBudgetNotice } from "./usage-budget-notice.js";
@@ -698,6 +700,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const departmentsRepo = new DepartmentsRepo(deps.db);
   const useCasesRepo = new UseCasesRepo(deps.db);
   const requesterProfilesRepo = new RequesterProfilesRepo(deps.db);
+  const requesterSkillAssessor = createRequesterSkillAssessor({ profiles: requesterProfilesRepo, warn: (message) => log.warn(message) });
+  // 依頼者メモはこの Bot の会社の分だけを引く (CC-DLG-INV-01)。
+  const requesterIdentityOf = (userId: string) => ({
+    subsidiary_id: subsidiaryId ?? null, platform: "discord" as const, platform_user_id: userId,
+  });
   // プライベート相談 (tech-consultation.md §4)。 閲覧者は社員名簿から決める。 子会社 Bot は、 その会社の
   // プロジェクトを持たない相談部署だけを受ける (§6)。
   // 「プライベート」カテゴリ (相談と報告用で共通、 private-channels.md §1)。 統合前の相談カテゴリのキーも読む。
@@ -824,9 +831,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       }
       return !subsidiaryId || isDepartmentProjectlessConsult(department);
     }).map((department) => ({ id: department.id, name: department.name })),
-    requesterDefaults: (userId) => {
-      const profile = requesterProfilesRepo.find({ subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId });
-      return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
+    requesterDefaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
+    skill: {
+      defaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
+      assess: (userId, urls) => requesterSkillAssessor.assess(requesterIdentityOf(userId), urls),
     },
     memberRoleTitle: (departmentId, member) => {
       const department = departmentsRepo.find(departmentId);
@@ -2331,12 +2339,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       sessionForumId: targetForumId,
       ...(department ? { department } : {}),
       // 事前ヒアリングの既定値は依頼者メモ (部署の会社 = この Bot の会社) から引く。
-      consultIntakeDefaults: (userId) => {
-        const profile = requesterProfilesRepo.find({
-          subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId,
-        });
-        return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
-      },
+      consultIntakeDefaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
+      // 公開ページは Cc (この Bot) が読む。 相談セッションの権限は使わない (§3.2)。
+      consultSkillAssessment: (userId, urls, onReading) =>
+        requesterSkillAssessor.assess(requesterIdentityOf(userId), urls, onReading),
       ...(department ? {
         consultRoleFromDiscord: async (guildId: string, userId: string) => {
           const guild = await client.guilds.fetch(guildId);

@@ -5,6 +5,7 @@
  * @implements SPEC-CONSULT-INTAKE
  * @implements SPEC-CONSULT-PRIVATE
  * @implements SPEC-CONSULT-ROLE-SOURCE
+ * @implements SPEC-CONSULT-SKILL-SOURCE
  */
 
 import {
@@ -35,6 +36,9 @@ export const CONSULT_DELETE_PREFIX = `${CONSULT_CUSTOM_ID_PREFIX}delete:`;
 const MAX_MODAL_TITLE = 45;
 /** Discord の短文入力の既定値・上限。 */
 const MAX_SHORT_INPUT = 200;
+/** 公開 URL の入力欄 (GitHub とポートフォリオを空白区切りで 2 本まで)。 */
+const PROFILE_URL_INPUT = "profile_url";
+const MAX_PROFILE_URL_INPUT = 1_000;
 
 export function isConsultCustomId(customId: string): boolean {
   return customId.startsWith(CONSULT_CUSTOM_ID_PREFIX);
@@ -59,12 +63,28 @@ export function buildConsultModal(input: {
     if (initial) text.setValue(initial);
     return new ActionRowBuilder<TextInputBuilder>().addComponents(text);
   };
+  // 公開ページからの判定がある人には級を入れておき、 無い人には読む URL を任意で尋ねる (§3.2)。
+  const assessed = input.defaults?.assessed_level?.trim() ?? "";
+  const profileUrlRow = () => {
+    const text = new TextInputBuilder()
+      .setCustomId(PROFILE_URL_INPUT)
+      .setLabel("GitHub / ポートフォリオの公開 URL")
+      .setStyle(TextInputStyle.Short)
+      .setRequired(false)
+      .setPlaceholder("https://github.com/… (技術レベルの判断に読みます)")
+      .setMaxLength(MAX_PROFILE_URL_INPUT);
+    const initial = input.defaults?.profile_url?.trim().slice(0, MAX_PROFILE_URL_INPUT);
+    if (initial) text.setValue(initial);
+    return new ActionRowBuilder<TextInputBuilder>().addComponents(text);
+  };
   return new ModalBuilder()
     .setCustomId(`${CONSULT_MODAL_PREFIX}${input.departmentId}`)
     .setTitle(`${input.departmentName}へのプライベート相談`.slice(0, MAX_MODAL_TITLE))
     .addComponents(
       field("topic", TextInputStyle.Paragraph, true, "何について知りたいか"),
-      field("skill_level", TextInputStyle.Short, true, "初級 / 中級 / 上級、または経験年数", input.defaults?.skill_level),
+      field("skill_level", TextInputStyle.Short, false, assessed ? "初級 / 中級 / 上級、または経験年数" : "初級 / 中級 / 上級 (URL を書くなら空でよい)",
+        assessed || input.defaults?.skill_level),
+      ...(assessed ? [] : [profileUrlRow()]),
       ...(input.roleFromDiscord ? [] : [
         field("role_title", TextInputStyle.Short, true, "エンジニア / デザイナー / マネージャーなど",
           // 以前の自由記述が残っていても、 既定値には役職語だけを入れる。
@@ -78,11 +98,11 @@ export function buildConsultModal(input: {
 export function readConsultModal(interaction: {
   customId: string;
   fields: { getTextInputValue(customId: string): string };
-}): { departmentId: string; intake: ConsultIntake } | null {
+}): { departmentId: string; intake: ConsultIntake; profileUrl: string } | null {
   if (!interaction.customId.startsWith(CONSULT_MODAL_PREFIX)) return null;
   const departmentId = interaction.customId.slice(CONSULT_MODAL_PREFIX.length);
   if (!departmentId) return null;
-  const read = (id: keyof ConsultIntake): string => {
+  const read = (id: keyof ConsultIntake | typeof PROFILE_URL_INPUT): string => {
     try {
       return interaction.fields.getTextInputValue(id);
     } catch {
@@ -92,6 +112,7 @@ export function readConsultModal(interaction: {
   };
   return {
     departmentId,
+    profileUrl: read(PROFILE_URL_INPUT).trim(),
     intake: normalizeConsultIntake({
       topic: read("topic"),
       skill_level: read("skill_level"),

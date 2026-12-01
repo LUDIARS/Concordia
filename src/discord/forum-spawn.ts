@@ -44,10 +44,12 @@ import { markSiteTitle } from "../federation/forum-site-routing.js";
 import { formatForumRequestRecap } from "./request-recap.js";
 import {
   buildConsultIntakeQuestion,
+  consultProfileUrls,
   resolveConsultIntake,
   type ConsultIntake,
   type ConsultIntakeDefaults,
 } from "../dialogue/intake.js";
+import type { ProfileUrls } from "../dialogue/profile-urls.js";
 
 const FORUM_SPAWN_TRIGGER_PREFIX = "discord-forum";
 const MAX_GUARD_ADVISORY_POST_CLAIMS = 5_000;
@@ -142,6 +144,11 @@ export interface ForumSpawnDeps {
   consultIntakeDefaults?: (userId: string) => ConsultIntakeDefaults | null;
   /** 投稿者の Discord ロールから決まる役職 (tech-consultation.md §3.1)。 決まらなければ null。 */
   consultRoleFromDiscord?: (guildId: string, userId: string) => Promise<string | null>;
+  /**
+   * 投稿者の公開ページから判定した級 (§3.2)。 渡した URL を依頼者メモに登録し、 判定が無ければ読む
+   * (読み始めに onReading を呼ぶ)。 級が無ければ null。
+   */
+  consultSkillAssessment?: (userId: string, urls: ProfileUrls, onReading?: () => void) => Promise<string | null>;
   /** 投稿者の表示名 (依頼者メモの表示名に使う)。 取れなければ null。 */
   resolveUserDisplayName?: (guildId: string, userId: string) => Promise<string | null>;
   botUserId: string;
@@ -428,18 +435,34 @@ export async function executeForumSpawn(
         return null;
       })
       : null;
-    const resolved = resolveConsultIntake({
-      title,
-      body,
-      defaults: thread.ownerId ? deps.consultIntakeDefaults?.(thread.ownerId) ?? null : null,
-      roleFromDiscord,
-    });
+    const defaults = thread.ownerId ? deps.consultIntakeDefaults?.(thread.ownerId) ?? null : null;
+    const intakeInput = { title, body, defaults, roleFromDiscord };
+    let resolved = resolveConsultIntake(intakeInput);
+    // 技術レベルは本人が今回書いた値が先 (§3.2)。 書いてあれば公開ページは裏で読み、 無ければ待つ。
+    const urls = consultProfileUrls(body, defaults);
+    const stated = Boolean(resolved.intake.skill_level) && !resolved.fromDefaults.includes("skill_level");
+    let assessedLevel: string | null = null;
+    if (thread.ownerId && deps.consultSkillAssessment) {
+      const assessing = deps.consultSkillAssessment(thread.ownerId, urls, stated ? undefined : () => {
+        void reply(deps, thread, "公開ページを読んで技術レベルを確認しています。少しお待ちください。").catch((error: unknown) =>
+          deps.log.warn(`forum-spawn consult skill notice failed thread=${thread.id}: ${(error as Error).message}`));
+      }).catch((error: unknown) => {
+        deps.log.warn(`forum-spawn consult skill assessment failed thread=${thread.id}: ${(error as Error).name}`);
+        return null;
+      });
+      if (!stated) {
+        assessedLevel = await assessing;
+        resolved = resolveConsultIntake({ ...intakeInput, assessedLevel });
+      }
+    }
     if (resolved.missing.length > 0) {
       await askForMissingForumSpawnInfo(deps, thread, {
         title,
         body,
         missing: ["consultation"],
-        consultationQuestion: buildConsultIntakeQuestion(resolved),
+        consultationQuestion: buildConsultIntakeQuestion(resolved, {
+          profileUnreadable: !assessedLevel && Boolean(urls.github || urls.portfolio),
+        }),
       });
       return { ok: false, error: "consultation intake requested" };
     }

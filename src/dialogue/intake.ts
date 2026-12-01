@@ -8,8 +8,14 @@
  * 追記が 1 つでもあれば「目的は 1 度問うた」とみなし、 目的だけのために再度は聞かない
  * (「可能な限り目的を問う」— 知ること自体が目的の問いもある)。
  *
+ * 役職は Discord のロールから決まればそれを使い、 自由記述からは既知の役職語だけを取り出す
+ * (consultation/consult-role.ts、 §3.1)。
+ *
  * @implements SPEC-CONSULT-INTAKE
+ * @implements SPEC-CONSULT-ROLE-SOURCE
  */
+
+import { findConsultRoleWord } from "../consultation/consult-role.js";
 
 export const CONSULT_INTAKE_FIELDS = ["topic", "skill_level", "role_title", "purpose"] as const;
 export type ConsultIntakeField = typeof CONSULT_INTAKE_FIELDS[number];
@@ -30,7 +36,7 @@ export const CONSULT_INTAKE_LABELS: Readonly<Record<ConsultIntakeField, string>>
 const CONSULT_INTAKE_HINTS: Readonly<Record<ConsultIntakeField, string>> = {
   topic: "例: DDD の集約をどう切るか",
   skill_level: "例: 初級 / 中級 / 上級、または経験年数",
-  role_title: "例: エンジニア / デザイナー / プランナー / マネージャー",
+  role_title: "例: エンジニア / デザイナー / プランナー / サウンド / マネージャー / その他",
   purpose: "例: 設計判断の参考にしたい。知ること自体が目的でも構いません",
 };
 
@@ -73,22 +79,29 @@ export function resolveConsultIntake(input: {
   title: string;
   body: string;
   defaults?: ConsultIntakeDefaults | null;
+  /** 投稿者の Discord ロールから決まった役職。 あれば本文・返信・既定値より優先し、 聞かない。 */
+  roleFromDiscord?: string | null;
 }): ResolvedConsultIntake {
   const [original, ...replies] = input.body.split(CONSULT_INTAKE_REPLY_MARKER);
   const intake = { ...EMPTY_INTAKE, ...readLabeledFields(original ?? "") };
   if (!intake.topic) intake.topic = clip(input.title.trim() || firstParagraph(stripLabeledLines(original ?? "")));
+  const discordRole = input.roleFromDiscord?.trim() ?? "";
+  if (discordRole) intake.role_title = discordRole;
 
   // 既定値は返信より先に埋める。 聞き返しは既定値で埋まらなかった項目だけを問うので、
   // ラベル無しの返信はその項目への答えとして読む必要がある。
   const defaulted = new Map<ConsultIntakeField, string>();
   for (const field of ["skill_level", "role_title"] as const) {
-    const fallback = input.defaults?.[field]?.trim();
+    const stored = input.defaults?.[field]?.trim() ?? "";
+    // 保存済みの役職も役職語だけを使う (以前の返信の全文が残っていても回答に持ち込まない)。
+    const fallback = field === "role_title" ? findConsultRoleWord(stored)?.title : stored;
     if (!intake[field] && fallback) {
       intake[field] = clip(fallback);
       defaulted.set(field, intake[field]);
     }
   }
   for (const reply of replies) applyReply(intake, reply);
+  if (discordRole) intake.role_title = discordRole;
   // 返信で直した項目は「既定値で答える」確認の対象から外す。
   const fromDefaults = [...defaulted].filter(([field, value]) => intake[field] === value).map(([field]) => field);
   const asked = replies.length > 0;
@@ -131,7 +144,9 @@ export function consultIntakeReplyBlock(reply: string): string {
 
 /**
  * 返信 1 通を反映する。 ラベル付きの行はその項目へ、 ラベルの無い行は「まだ空の項目」へ
- * 技術レベル → 役職 → 目的 の順に 1 行ずつ割り当てる (1 項目だけ欠けていれば返信全体をその項目に)。
+ * 技術レベル → 目的 の順に 1 行ずつ割り当てる (1 項目だけ欠けていれば返信全体をその項目に)。
+ * 役職だけは割り当てず、 返信の中の役職語を取り出す。 役職語を含む部分は目的にしない
+ * (2026-12-01: 役職を書いたはずだという苦情の全文が役職になった)。
  */
 function applyReply(intake: ConsultIntake, reply: string): void {
   const labeled = readLabeledFields(reply, true);
@@ -140,23 +155,37 @@ function applyReply(intake: ConsultIntake, reply: string): void {
   }
   const rest = stripLabeledLines(reply, true).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (rest.length === 0) return;
-  const open = (["skill_level", "role_title", "purpose"] as const).filter((field) => !intake[field]);
+  const roleWasOpen = !intake.role_title;
+  if (roleWasOpen) intake.role_title = findConsultRoleWord(rest.join("\n"))?.title ?? "";
+  const open = (["skill_level", "purpose"] as const).filter((field) => !intake[field]);
   if (open.length === 0) return;
+  const split = (lines: string[]) => lines.flatMap((line) => line.split(/[、,，／/]/).map((part) => part.trim()).filter(Boolean));
+  const wanted = open.length + (roleWasOpen ? 1 : 0);
+  const parts = wanted === 1 || rest.length >= wanted ? rest : split(rest);
+  // 役職を聞いていた返信では、 役職を述べた部分を目的にしない。 技術レベルは級の語を含むときだけ使う。
+  const answers = (field: "skill_level" | "purpose", part: string): boolean =>
+    !roleWasOpen || !findConsultRoleWord(part) || (field === "skill_level" && SKILL_LEVEL_WORD.test(part));
   if (open.length === 1) {
-    intake[open[0]] = clip(rest.join(" "));
+    const text = parts.filter((part) => answers(open[0]!, part)).join(" ");
+    if (text) intake[open[0]!] = clip(text);
     return;
   }
-  const parts = rest.length >= open.length ? rest : rest.flatMap((line) => line.split(/[、,，／/]/).map((part) => part.trim()).filter(Boolean));
-  open.forEach((field, index) => {
-    if (parts[index]) intake[field] = clip(parts[index]);
-  });
+  const queue = [...parts];
+  for (const field of open) {
+    const index = queue.findIndex((part) => answers(field, part));
+    if (index >= 0) intake[field] = clip(queue.splice(index, 1)[0]!);
+  }
 }
+
+const SKILL_LEVEL_WORD = /初級|中級|上級|初心者/;
 
 function readLabeledFields(text: string, particle = false): Partial<ConsultIntake> {
   const found: Partial<ConsultIntake> = {};
   for (const line of text.split(/\r?\n/)) {
     for (const match of matchLabels(line, particle)) {
-      if (match.value) found[match.field] = clip(match.value);
+      // 役職は書かれた値の中の役職語だけを受け取る。 読めなければ未記入として聞き返す。
+      const value = match.field === "role_title" ? findConsultRoleWord(match.value)?.title ?? "" : match.value;
+      if (value) found[match.field] = clip(value);
     }
   }
   return found;

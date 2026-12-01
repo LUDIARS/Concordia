@@ -1735,6 +1735,8 @@ export interface DepartmentSettings {
   budget?: { cost_multiplier: number };
   /** 人に向けた話し方 (departments.md §9.8)。 古い保存値には無い (= standard)。 */
   audience?: DepartmentAudience;
+  /** 相談者の Discord ロール名と役職の対応 (tech-consultation.md §3.1)。 画面の項目は無く、 保存時はそのまま残す。 */
+  consult_roles?: Array<{ role: string; folder: "engineer" | "planner" | "designer" | "sound" | "general" }>;
 }
 
 export type DepartmentAudience = "standard" | "non-engineer";

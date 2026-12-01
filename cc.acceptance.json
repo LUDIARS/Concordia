@@ -6554,6 +6554,16 @@
     {"source":"src/config/settings/definitions/powershell.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":["CC-PSRUN-01","CC-PSRUN-03"]},
     {"source":"src/config/settings/definitions/index.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":["CC-PSRUN-01"]},
     {"source":"web/src/api.ts","tests":["src/staff/roles.test.ts"],"contracts":["CC-PSRUN-01"]},
-    {"source":"web/src/pages/settings/sections/ReactionWorkflowSection.tsx","tests":["src/staff/roles.test.ts"],"contracts":["CC-PSRUN-01"]}
+    {"source":"web/src/pages/settings/sections/ReactionWorkflowSection.tsx","tests":["src/staff/roles.test.ts"],"contracts":["CC-PSRUN-01"]},
+    { "source": "src/consultation/consult-role.ts", "tests": ["src/consultation/consult-role.test.ts", "src/discord/consult-discord-role.test.ts"], "contracts": [] },
+    { "source": "src/dialogue/intake.ts", "tests": ["src/dialogue/intake.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
+    { "source": "src/discord/consult-discord-role.ts", "tests": ["src/discord/consult-discord-role.test.ts", "src/discord/consult-flow.test.ts"], "contracts": [] },
+    { "source": "src/discord/consult-flow.ts", "tests": ["src/discord/consult-flow.test.ts"], "contracts": [] },
+    { "source": "src/discord/consult-modal.ts", "tests": ["src/discord/consult-modal.test.ts"], "contracts": [] },
+    { "source": "src/discord/commands/consult.ts", "tests": ["src/discord/commands/consult.test.ts", "src/discord/consult-modal.test.ts"], "contracts": [] },
+    { "source": "src/discord/forum-spawn.ts", "tests": ["src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
+    { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-discord-role.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
+    { "source": "src/departments/settings.ts", "tests": ["src/departments/settings.test.ts", "src/departments/service.test.ts"], "contracts": [] },
+    { "source": "web/src/api.ts", "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"], "contracts": [] }
   ]
 }

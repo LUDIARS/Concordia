@@ -27,6 +27,7 @@ import type {
 } from "../consultation/private-consultation-service.js";
 import type { ConsultIntake } from "../dialogue/intake.js";
 import { privateConsultChannelName } from "./consult-channel.js";
+import { consultModalIntake, consultRoleUnreadableMessage } from "./consult-discord-role.js";
 import {
   createPrivateChannel,
   ensurePrivateCategory,
@@ -60,6 +61,11 @@ export interface ConsultFlowDeps {
   viewerCandidates?(guild: Guild): Promise<readonly string[]>;
   /** 相談者の月次予算に残りがあるか (usage-budgets.md §5)。 未指定なら確かめない。 */
   budgetCheck?(requesterUserId: string): Promise<{ allowed: boolean; notice?: string }>;
+  /**
+   * 操作した本人の Discord ロールから決まる役職 (tech-consultation.md §3.1)。 決まらなければ null。
+   * member は interaction.member をそのまま渡す。 未指定ならロールから決めない。
+   */
+  memberRoleTitle?(departmentId: string, member: unknown): string | null;
   /** 部署のセッションを起動する (admin spawn)。 */
   spawn(input: ConsultSpawnInput): Promise<{ ok: true } | { ok: false; error: string }>;
   now?: () => Date;
@@ -119,11 +125,22 @@ export async function handleConsultModalSubmit(interaction: ModalSubmitInteracti
       return;
     }
   }
+  // 役職は本人の Discord ロールが先。 決まらなければ入力欄の役職語だけを使う (§3.1)。
+  const intake = consultModalIntake(
+    submitted.intake,
+    deps.memberRoleTitle?.(submitted.departmentId, interaction.member) ?? null,
+  );
+  if (!intake) {
+    await interaction.reply({
+      content: consultRoleUnreadableMessage(submitted.intake), ephemeral: true, allowedMentions: { parse: [] },
+    });
+    return;
+  }
   const started = deps.service.start({
     departmentId: submitted.departmentId,
     runtimeSubsidiaryId: deps.runtimeSubsidiaryId,
     requesterUserId: interaction.user.id,
-    intake: submitted.intake,
+    intake,
     ...(viewerCandidates ? { viewerCandidates } : {}),
   });
   if (!started.ok) {

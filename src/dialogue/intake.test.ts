@@ -115,6 +115,50 @@ describe("resolveConsultIntake", () => {
   });
 });
 
+describe("役職の決め方 (SPEC-CONSULT-ROLE-SOURCE)", () => {
+  const complaint = "プランナーって書いてるだろよく見ろポンコツロボット";
+
+  it("ラベルの無い苦情の返信は役職語だけを役職にし、 目的にしない", () => {
+    const body = `x\n${consultIntakeReplyBlock(complaint)}`;
+    const resolved = resolveConsultIntake({ title: "t", body, defaults: { skill_level: "中級" } });
+    expect(resolved.intake.role_title).toBe("プランナー");
+    expect(resolved.intake.purpose).toBe("");
+    expect(resolved.missing).toEqual([]);
+  });
+
+  it("役職語が読めない返信・ラベル付きの値は受け取らず、 再び聞く", () => {
+    for (const reply of ["よく見ろポンコツロボット", "役職: ロボット"]) {
+      const body = `x\n${consultIntakeReplyBlock(reply)}`;
+      const resolved = resolveConsultIntake({ title: "t", body, defaults: { skill_level: "中級" } });
+      expect(resolved.intake.role_title).toBe("");
+      expect(resolved.missing).toContain("role_title");
+    }
+  });
+
+  it("保存済みの自由記述は役職語だけを使い、 読めなければ聞く", () => {
+    const read = resolveConsultIntake({ title: "t", body: "x", defaults: { role_title: complaint } });
+    expect(read.intake.role_title).toBe("プランナー");
+    const unread = resolveConsultIntake({ title: "t", body: "x", defaults: { role_title: "ロボット" } });
+    expect(unread.missing).toContain("role_title");
+  });
+
+  it("Discord のロールから決まった役職は本文・返信・既定値より優先し、 聞かず確認文にも入れない", () => {
+    const body = `役職: エンジニア\n${consultIntakeReplyBlock("役職: デザイナー")}`;
+    const resolved = resolveConsultIntake({
+      title: "t", body, defaults: { role_title: "マネージャー" }, roleFromDiscord: "サウンド",
+    });
+    expect(resolved.intake.role_title).toBe("サウンド");
+    expect(resolved.missing).not.toContain("role_title");
+    expect(resolved.fromDefaults).toEqual([]);
+  });
+
+  it("役職を聞いていた返信の級の語を含む部分は技術レベルに使う", () => {
+    const body = `x\n${consultIntakeReplyBlock("中級のプランナーです")}`;
+    const resolved = resolveConsultIntake({ title: "t", body });
+    expect(resolved.intake).toMatchObject({ role_title: "プランナー", skill_level: "中級のプランナーです", purpose: "" });
+  });
+});
+
 describe("normalizeConsultIntake", () => {
   it("trims values, drops non-strings and clips long input", () => {
     const intake = normalizeConsultIntake({

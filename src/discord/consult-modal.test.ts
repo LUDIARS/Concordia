@@ -23,6 +23,17 @@ describe("consult modal", () => {
     expect(inputs[2]).toMatchObject({ value: "エンジニア" });
   });
 
+  it("drops the role input when the Discord roles decide it, and never pre-fills a stored sentence", () => {
+    const inputsOf = (input: Parameters<typeof buildConsultModal>[0]) => buildConsultModal(input).toJSON().components
+      .map((row) => (row as unknown as { components: Array<Record<string, unknown>> }).components[0]!);
+    const known = inputsOf({ departmentId: "d", departmentName: "技術相談課", roleFromDiscord: "プランナー" });
+    expect(known.map((input) => input.custom_id)).toEqual(["topic", "skill_level", "purpose"]);
+    const stored = inputsOf({
+      departmentId: "d", departmentName: "技術相談課", defaults: { role_title: "プランナーって書いてるだろよく見ろ" },
+    });
+    expect(stored[2]).toMatchObject({ custom_id: "role_title", value: "プランナー" });
+  });
+
   it("reads a submission and tolerates an absent optional purpose", () => {
     const values: Record<string, string> = { topic: " 集約の切り方 ", skill_level: "初級", role_title: "学生" };
     const read = readConsultModal({

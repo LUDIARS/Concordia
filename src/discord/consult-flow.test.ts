@@ -118,6 +118,29 @@ describe("handleConsultModalSubmit", () => {
     expect(String(replies.at(-1)?.content)).toContain("セッションを起動しました");
   });
 
+  it("replaces the typed role with the one from the requester's Discord roles (SPEC-CONSULT-ROLE-SOURCE)", async () => {
+    const ctx = setup({ launchers: ["900", "111"] });
+    const memberRoleTitle = vi.fn(() => "プランナー");
+    ctx.deps.memberRoleTitle = memberRoleTitle;
+    await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
+    expect(memberRoleTitle).toHaveBeenCalledWith(ctx.department.id, undefined);
+    expect(ctx.spawn).toHaveBeenCalledWith(expect.objectContaining({
+      intake: expect.objectContaining({ role_title: "プランナー" }),
+    }));
+  });
+
+  it("refuses an unreadable typed role before creating a channel", async () => {
+    const ctx = setup({ launchers: ["900", "111"] });
+    const { interaction, replies } = modal(ctx.guild, ctx.department.id);
+    (interaction.fields as { getTextInputValue(id: string): string }).getTextInputValue = (id) =>
+      ({ topic: "評価の伝え方", skill_level: "初級", role_title: "ロボット" })[id] ?? "";
+    await handleConsultModalSubmit(interaction, ctx.deps);
+    expect(replies[0]).toMatchObject({ ephemeral: true });
+    expect(String(replies[0]!.content)).toContain("役職を読み取れませんでした");
+    expect(ctx.created).toHaveLength(0);
+    expect(ctx.spawn).not.toHaveBeenCalled();
+  });
+
   it("waits for an approver when the requester cannot launch", async () => {
     const ctx = setup();
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);

@@ -14,6 +14,7 @@ describe("DepartmentSettingsSchema", () => {
       budget: { cost_multiplier: 1 },
       consult_tools: "restricted",
       audience: "standard",
+      consult_roles: [],
     });
   });
 

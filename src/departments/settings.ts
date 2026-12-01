@@ -11,9 +11,11 @@
  * @implements SPEC-CONSULT-PRIVATE
  * @implements SPEC-USAGE-BUDGET-MULTIPLIER
  * @implements SPEC-DEPT-AUDIENCE
+ * @implements SPEC-CONSULT-ROLE-SOURCE
  */
 
 import { z } from "zod";
+import { CONSULT_ROLE_FOLDERS } from "../consultation/consult-role.js";
 
 /** admin spawn の project 名と同じ規則 (workspace root 直下のディレクトリ名)。 */
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -99,6 +101,15 @@ const BudgetSettingsSchema = z.object({
   cost_multiplier: z.number().gt(0).max(10).default(1),
 }).strict();
 
+/**
+ * 相談者の Discord ロール名と役職フォルダの対応 (spec/feature/tech-consultation.md §3.1)。
+ * 空ならロール名の役職語から読む。
+ */
+const ConsultRolesSchema = z.array(z.object({
+  role: z.string().trim().min(1).max(100),
+  folder: z.enum(CONSULT_ROLE_FOLDERS),
+}).strict()).max(100);
+
 export const DepartmentSettingsSchema = z.object({
   launch: LaunchDefaultsSchema.default({}),
   projects: z.array(ProjectNameSchema).max(200).default([]),
@@ -109,6 +120,7 @@ export const DepartmentSettingsSchema = z.object({
   budget: BudgetSettingsSchema.default({}),
   consult_tools: ConsultToolsSchema.default("restricted"),
   audience: AudienceSchema.default("standard"),
+  consult_roles: ConsultRolesSchema.default([]),
 }).strict().superRefine((settings, ctx) => {
   const lowered = settings.projects.map((project) => project.toLowerCase());
   if (new Set(lowered).size !== lowered.length) {
@@ -166,6 +178,7 @@ export const EMPTY_DEPARTMENT_SETTINGS: DepartmentSettings = {
   budget: { cost_multiplier: 1 },
   consult_tools: "restricted",
   audience: "standard",
+  consult_roles: [],
 };
 
 /** 保存済みの settings_json を型付きへ解決する。 壊れていれば例外 (無言で空にしない)。 */

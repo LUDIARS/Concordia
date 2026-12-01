@@ -85,6 +85,8 @@ const consultCommand: DiscordCommandSpec = {
       departmentId: department.id,
       departmentName: department.name,
       defaults: consult.requesterDefaults(interaction.user.id),
+      // ロールから役職が決まる人には役職を聞かない (§3.1)。
+      roleFromDiscord: consult.memberRoleTitle?.(department.id, interaction.member) ?? null,
     }));
   },
   async autocomplete(interaction, deps) {

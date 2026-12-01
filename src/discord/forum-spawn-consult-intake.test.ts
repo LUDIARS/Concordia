@@ -99,6 +99,26 @@ describe("forum spawn consultation intake", () => {
     });
   });
 
+  it("takes the role from the poster's Discord roles and does not ask for it (SPEC-CONSULT-ROLE-SOURCE)", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const consultRoleFromDiscord = vi.fn(async () => "プランナー");
+    const d = deps({ consultRoleFromDiscord, consultIntakeDefaults: () => ({ role_title: "エンジニア" }) });
+
+    await executeForumSpawn(d, thread());
+    expect(consultRoleFromDiscord).toHaveBeenCalledWith("guild-1", "123456789");
+    const question = vi.mocked(d.requestIntake!).mock.calls[0]?.[0].consultationQuestion ?? "";
+    expect(question).toContain("技術レベル: (");
+    expect(question).not.toContain("役職");
+  });
+
+  it("falls back to asking for the role when the Discord role lookup fails", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const d = deps({ consultRoleFromDiscord: vi.fn(async () => { throw new Error("unknown member"); }) });
+
+    expect(await executeForumSpawn(d, thread())).toEqual({ ok: false, error: "consultation intake requested" });
+    expect(vi.mocked(d.requestIntake!).mock.calls[0]?.[0].consultationQuestion).toContain("役職: (");
+  });
+
   it("does not ask when the department's use case has no intake", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify({ ok: true, pid: 7 }), { status: 200 }));

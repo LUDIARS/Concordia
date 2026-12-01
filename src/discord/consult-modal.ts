@@ -4,6 +4,7 @@
  *
  * @implements SPEC-CONSULT-INTAKE
  * @implements SPEC-CONSULT-PRIVATE
+ * @implements SPEC-CONSULT-ROLE-SOURCE
  */
 
 import {
@@ -14,6 +15,7 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
+import { findConsultRoleWord } from "../consultation/consult-role.js";
 import {
   CONSULT_INTAKE_LABELS,
   MAX_CONSULT_INTAKE_FIELD_CHARS,
@@ -42,6 +44,8 @@ export function buildConsultModal(input: {
   departmentId: string;
   departmentName: string;
   defaults?: ConsultIntakeDefaults | null;
+  /** 本人の Discord ロールから決まった役職。 あれば役職の入力欄を出さない (§3.1)。 */
+  roleFromDiscord?: string | null;
 }): ModalBuilder {
   const field = (id: keyof ConsultIntake, style: TextInputStyle, required: boolean, placeholder: string, value?: string) => {
     const text = new TextInputBuilder()
@@ -61,7 +65,11 @@ export function buildConsultModal(input: {
     .addComponents(
       field("topic", TextInputStyle.Paragraph, true, "何について知りたいか"),
       field("skill_level", TextInputStyle.Short, true, "初級 / 中級 / 上級、または経験年数", input.defaults?.skill_level),
-      field("role_title", TextInputStyle.Short, true, "エンジニア / デザイナー / マネージャーなど", input.defaults?.role_title),
+      ...(input.roleFromDiscord ? [] : [
+        field("role_title", TextInputStyle.Short, true, "エンジニア / デザイナー / マネージャーなど",
+          // 以前の自由記述が残っていても、 既定値には役職語だけを入れる。
+          findConsultRoleWord(input.defaults?.role_title)?.title),
+      ]),
       field("purpose", TextInputStyle.Paragraph, false, "何のために知りたいか (知ること自体が目的でも構いません)"),
     );
 }

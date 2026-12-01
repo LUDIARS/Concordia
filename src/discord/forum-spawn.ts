@@ -140,6 +140,8 @@ export interface ForumSpawnDeps {
    * 値はブロックと聞き返しの確認文にだけ使い、 ログへは出さない (CC-CONSULT-INV-05)。
    */
   consultIntakeDefaults?: (userId: string) => ConsultIntakeDefaults | null;
+  /** 投稿者の Discord ロールから決まる役職 (tech-consultation.md §3.1)。 決まらなければ null。 */
+  consultRoleFromDiscord?: (guildId: string, userId: string) => Promise<string | null>;
   /** 投稿者の表示名 (依頼者メモの表示名に使う)。 取れなければ null。 */
   resolveUserDisplayName?: (guildId: string, userId: string) => Promise<string | null>;
   botUserId: string;
@@ -419,10 +421,18 @@ export async function executeForumSpawn(
   // 起動の直前ではなく、ここで揃うまで聞き返す。
   let consultationIntake: ConsultIntake | null = null;
   if (deps.department?.intake) {
+    // 役職は投稿者の Discord ロールが先 (§3.1)。 読めなくても起動は止めず、 聞き返しに回す。
+    const roleFromDiscord = thread.ownerId && deps.consultRoleFromDiscord
+      ? await deps.consultRoleFromDiscord(thread.guildId, thread.ownerId).catch((error: unknown) => {
+        deps.log.warn(`forum-spawn consult role lookup failed thread=${thread.id}: ${(error as Error).message}`);
+        return null;
+      })
+      : null;
     const resolved = resolveConsultIntake({
       title,
       body,
       defaults: thread.ownerId ? deps.consultIntakeDefaults?.(thread.ownerId) ?? null : null,
+      roleFromDiscord,
     });
     if (resolved.missing.length > 0) {
       await askForMissingForumSpawnInfo(deps, thread, {

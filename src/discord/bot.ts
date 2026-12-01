@@ -199,6 +199,7 @@ import { createPersonalBudgetDiscord } from "./personal-budget-discord.js";
 import { startPeriodic, type PeriodicHandle } from "../personal-budget/periodic.js";
 import { createConsultationClosure } from "./consult-closure-wiring.js";
 import { restoreConsultChannel } from "./consult-channel-restore.js";
+import { consultRoleTitleOfMember, departmentConsultRoles } from "./consult-discord-role.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { dailySweepDay } from "../consultation/closure-policy.js";
 import { deliverUsageBudgetNotice } from "./usage-budget-notice.js";
@@ -826,6 +827,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     requesterDefaults: (userId) => {
       const profile = requesterProfilesRepo.find({ subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId });
       return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
+    },
+    memberRoleTitle: (departmentId, member) => {
+      const department = departmentsRepo.find(departmentId);
+      if (!department || department.subsidiary_id !== (subsidiaryId ?? null)) return null;
+      return consultRoleTitleOfMember(member, departmentConsultRoles(department));
     },
     ...headOfficePublication,
     // ファイル受け渡し (tech-consultation.md §6.4)。 Drive の鍵は Cc 本体だけが持つので Cc の API を呼ぶ。 子会社の相談窓口でも使う。
@@ -2331,6 +2337,14 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         });
         return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
       },
+      ...(department ? {
+        consultRoleFromDiscord: async (guildId: string, userId: string) => {
+          const guild = await client.guilds.fetch(guildId);
+          // 付け替えた直後のロールを使うため、 キャッシュではなく取り直す。
+          const member = await guild.members.fetch({ user: userId, force: true });
+          return consultRoleTitleOfMember(member, departmentConsultRoles(departmentsRepo.find(department.id)));
+        },
+      } : {}),
       resolveUserDisplayName: async (guildId, userId) => {
         const guild = await client.guilds.fetch(guildId).catch(() => null);
         const member = await guild?.members.fetch(userId).catch(() => null);

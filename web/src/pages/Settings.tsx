@@ -3,6 +3,7 @@ import { SlackSettingsSection } from "./SlackConfig.js";
 import { DiscordSettingsSection } from "./DiscordConfig.js";
 import { RevisorSettingsSection } from "./RevisorConfig.js";
 import { ModelCatalogSection } from "./ModelCatalog.js";
+import { AutoLoopSection } from "./settings/sections/AutoLoopSection.js";
 import {
   AllSettingsSection,
   RuntimeControlsSection,
@@ -65,6 +66,12 @@ const SECTIONS: SettingsSection[] = [
     label: "ランタイム制御",
     hint: "chat-mute / rules-enabled / Discord bot",
     render: () => <section className="border border-border rounded p-4"><RuntimeControlsSection /></section>,
+  },
+  {
+    id: "auto-loop",
+    label: "オートループ",
+    hint: "プロジェクト別の Actio 自動処理",
+    render: () => <section className="border border-border rounded p-4"><AutoLoopSection /></section>,
   },
   {
     id: "reaction",

@@ -1,0 +1,115 @@
+import type { Database } from "better-sqlite3";
+import type { SettingsStore } from "../admin/settings-store.js";
+import type { DelegationRepo } from "../db/delegation-repo.js";
+import type { DiscordPendingQuestionsRepo } from "../db/discord-repo.js";
+import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
+import type { SessionsRepo } from "../db/sessions-repo.js";
+import type { DelegationService } from "../delegation/service.js";
+import type { DelegationQueue } from "../delegation/queue.js";
+import type { ResearchTools } from "../developer-tools/research.js";
+import type { ActioTaskStore } from "../taskflow/actio-store.js";
+import type { TaskDocument } from "../taskflow/types.js";
+import { runClaude } from "../rules/claude-runner.js";
+import { createInspector } from "../auto-loop/inspection.js";
+import { gitInspectionSource } from "../auto-loop/inspection-git.js";
+import { DEFAULT_AUTO_LOOP_LIMIT, type Candidate } from "../auto-loop/policy.js";
+import { AutoLoopRepository } from "../auto-loop/repository.js";
+import { startAutoLoopScheduler } from "../auto-loop/scheduler.js";
+import { AutoLoopTick } from "../auto-loop/tick.js";
+import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
+
+function candidate(project: string, task: TaskDocument): Candidate {
+  return {
+    project, reference: task.path, title: task.title, repoPath: task.repoPath, status: task.runtime?.status ?? "",
+    priority: typeof task.frontmatter.priority === "string" ? task.frontmatter.priority : null,
+    createdAt: String(task.frontmatter.created_at ?? task.frontmatter.created),
+  };
+}
+
+export function createAutoLoopRuntime(deps: {
+  db: Database;
+  settings: Pick<SettingsStore, "get">;
+  projects: Pick<ProjectCodesRepo, "findByCode">;
+  tasks: Pick<ActioTaskStore, "findForProject" | "read">;
+  questions: DiscordPendingQuestionsRepo;
+  delegation: Pick<DelegationService, "invoke">;
+  runs: Pick<DelegationRepo, "findRun">;
+  sessions: Pick<SessionsRepo, "findSession">;
+  submittedPr(sessionId: string, branch: string): string | null;
+  queue: Pick<DelegationQueue, "activeCount" | "maxConcurrency" | "queuedCount">;
+  research: ResearchTools;
+  warn(context: string, error: unknown): void;
+}) {
+  const repository = new AutoLoopRepository(deps.db);
+  const inspect = createInspector({
+    research: deps.research,
+    source: gitInspectionSource,
+    origin: (code) => deps.projects.findByCode(code)?.repo_origin ?? null,
+    judge: async (prompt) => {
+      const result = await runClaude(prompt, { conversationOnly: true, recordPrompt: false, model: "sonnet", timeoutMs: 45_000 });
+      if (!result.ok) throw new Error("auto-loop inspection judgment failed");
+      return result.stdout;
+    },
+  });
+  const tick = new AutoLoopTick({
+    repository,
+    async list(code) {
+      const project = deps.projects.findByCode(code);
+      if (!project) return [];
+      return (await deps.tasks.findForProject(project.repo_path, ["pending"], null)).map((task) => candidate(code, task));
+    },
+    async read(item) {
+      const task = await deps.tasks.read(item.repoPath, item.reference, null);
+      return { ...candidate(item.project, task), body: task.body,
+        assigned: !!(task.frontmatter.working_session_id || task.runtime?.source_session || task.runtime?.delegation_run_id) };
+    },
+    inspect,
+    createQuestion(task, requestId, details, approval) {
+      return (deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId) ?? deps.questions.insert({
+        session_id: AUTO_LOOP_QUESTION_OWNER, providerRequestId: requestId,
+        question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`
+          + (approval ? "\n重いタスクです。着手してよいですか。" : ""),
+        options: approval ? ["着手を承認する", "タスクを保留する"] : [],
+      })).id;
+    },
+    answer(row) {
+      const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
+      return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null && question.answer_text
+        ? { text: question.answer_text, index: question.answer_index } : null;
+    },
+    async invoke(task, runId, answer, version) {
+      const result = await deps.delegation.invoke({
+        call_name: "sol", cwd: task.repoPath, project: task.repoPath, spawn: true, worktree: true,
+        reserved_run_id: runId, pending_task_queue: true, expected_task_revision: version, triggered_by: `auto-loop:${task.reference}`,
+        args: { target_repo: task.repoPath, taskflow_reference: task.reference, task: "Actio の参照を取得して合意済みの範囲を実装する。" },
+        extra_prompt: [
+          "オートループによる依頼です。変更と Revisor local PR 提出まで進めてください。",
+          "この依頼にテスト実行、サービス操作、マージの許可は含まれません。人間の明示許可を確認してください。",
+          ...(answer ? [`着手前点検に対する人間の回答\n${answer}`] : []),
+        ].join("\n"),
+      });
+      return result.ok ? { ok: true } : { ok: false, error: "既存の委託経路が受付を拒否しました。委託と Actio の状態を確認してください。" };
+    },
+    runOutcome(runId) {
+      const run = deps.runs.findRun(runId);
+      if (!run) return null;
+      const submitted = run.child_session_id && run.spawn_branch
+        ? deps.submittedPr(run.child_session_id, run.spawn_branch) : null;
+      if (run.status === "completed") return { phase: "completed", detail: submitted ?? `委託完了 ${runId}` };
+      if (run.status === "failed" || run.status === "spawn_failed"
+        || (run.child_session_id && deps.sessions.findSession(run.child_session_id)?.status === "ended")) {
+        return { phase: "failed", detail: submitted ? `委託失敗。提出済み PR ${submitted}` : `委託が完了を報告せず終了 ${runId}` };
+      }
+      if (submitted) return { phase: "pr_submitted", detail: submitted };
+      return { phase: "delegated", detail: `委託キュー受付 ${runId}` };
+    },
+    capacity() {
+      const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
+      return { limit: Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT,
+        globalLimit: deps.queue.maxConcurrency(), globalUsed: deps.queue.activeCount() + deps.queue.queuedCount() };
+    },
+    now: Date.now,
+    warn: deps.warn,
+  });
+  return { repository, start: () => startAutoLoopScheduler(tick, (error) => deps.warn("tick", error)) };
+}

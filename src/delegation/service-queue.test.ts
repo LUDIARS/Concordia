@@ -11,6 +11,8 @@ import { makeTestDb } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { DelegationService } from "./service.js";
 import { DelegationQueue } from "./queue.js";
+import type { TaskStore } from "../taskflow/store.js";
+import type { TaskDocument } from "../taskflow/types.js";
 
 describe("delegation queue × service", () => {
   let repo: DelegationRepo;
@@ -74,6 +76,30 @@ describe("delegation queue × service", () => {
     expect(result.ok && result.queued).toBe(true);
     expect(spawnCalls).toBe(0);
     if (result.ok) expect(result.run.status).toBe("queued");
+  });
+
+  it("queues scheduled Actio implementation with a stable run ID even while the queue has capacity", async () => {
+    const document = { repoPath: promptsDir, path: "actio:task", runtime: { status: "pending" } } as TaskDocument;
+    const scheduled = new DelegationService({
+      repo, promptsDir, spawn: () => { throw new Error("queue must own spawning"); },
+      taskStore: (): TaskStore => ({
+        read: async () => document,
+        create: async () => { throw new Error("existing reference only"); },
+        relativePath: (task) => task.path,
+        scan: async () => [],
+        findForProject: async () => [],
+        findByRelativePath: async () => ({ status: "pending" }),
+        writeRemainingTasks: async () => { throw new Error("unrelated to queueing"); },
+      }),
+    });
+    scheduled.setQueue(queue);
+    const result = await scheduled.invoke({
+      call_name: "impl-from-design", cwd: promptsDir, reserved_run_id: "scheduled-run",
+      pending_task_queue: true, expected_task_revision: "reviewed",
+      args: { task: "A", taskflow_reference: "actio:task" },
+    });
+    expect(result).toMatchObject({ ok: true, queued: true, run: { id: "scheduled-run", status: "queued" } });
+    expect(JSON.parse(repo.findRun("scheduled-run")!.args_json)).toMatchObject({ taskflow_reference: "actio:task" });
   });
 
   it("上限に達していたら spawn せず queued にする (prompt file も作らない)", async () => {

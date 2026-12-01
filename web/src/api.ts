@@ -829,6 +829,9 @@ export interface UsageBudgetDiscordRoleGuild {
 }
 
 export const api = {
+  autoLoopProjects: () => get<{ projects: Array<{ code: string; project: string; enabled: boolean }> }>("/v1/admin/auto-loop"),
+  setAutoLoopProject: (code: string, enabled: boolean) =>
+    put<{ code: string; enabled: boolean }>(`/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
   knowledgeChannels: () => get<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<{channels:{platform:string;team:string;channel:string}[]}>("/v1/admin/knowledge-channels",{target,enabled}),
   allSettings: () => get<{ sections: SettingsSectionPayload[] }>("/v1/admin/settings"),

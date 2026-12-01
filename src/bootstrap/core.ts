@@ -427,6 +427,7 @@ import {
 import { WorkflowBindingRegistry } from "../workflow/binding-registry.js";
 import { createMorningSchedulerBinding } from "../workflow/morning-binding.js";
 import { createDailyGoalRuntime } from "./daily-goal-run.js";
+import { createAutoLoopRuntime } from "./auto-loop.js";
 import { createCuriosityWalkBinding } from "../workflow/curiosity-binding.js";
 import { startCuriosityWalk } from "../director/walk-runtime.js";
 import { collectWalkMaterials } from "../director/walk-materials.js";
@@ -1902,10 +1903,11 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const toolAugur = new AugurTools(() => adminState.getWorkspaceRoots());
   const toolTestJobs = new ToolTestJobs(db);
+  const researchTools = new ResearchTools(new ToolServiceHttp(excubitorClient));
   const developerTools = new DeveloperToolsService({
     sessions: repo, roots: () => adminState.getWorkspaceRoots(), tasks: taskStore, actio: actioTransport,
     requester: (sessionId) => lastHumanRequester(repo.recentEvents(sessionId, 100)),
-    research: new ResearchTools(new ToolServiceHttp(excubitorClient)),
+    research: researchTools,
     augur: toolAugur, jobs: toolTestJobs,
   });
   // レビュー発火の購読。 workflow.review が無効な間は購読自体を張らない
@@ -2321,6 +2323,15 @@ export async function startBackend(): Promise<BackendHandle> {
     settings: adminState.store,
     isEnabled: () => isWorkflowEnabled("daily_goal"),
     log: { info: (message) => log.info(message), warn: (message) => log.warn(message) },
+  });
+  const autoLoopRuntime = createAutoLoopRuntime({
+    db, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
+    delegation: delegationService, runs: delegationRepo, sessions: repo, queue: delegationQueue, research: researchTools,
+    submittedPr: (sessionId, branch) => {
+      const record = new TaskBranchService(repo).read(sessionId);
+      return record?.branch === branch ? record.label ?? record.pr : null;
+    },
+    warn: (context, error) => log.warn({ context, error: error instanceof Error ? error.name : typeof error }, "auto-loop operation failed"),
   });
   // 管制セッション (spec/feature/control-session.md)。既定 OFF、session.control_session_enabled で ON。
   const controlLog = createChildLogger("control-session");
@@ -2861,6 +2872,7 @@ export async function startBackend(): Promise<BackendHandle> {
     articleChannels: watchedChannels(db),
     sprintDialogues: new SprintDialoguesRepository(db),
     dailyGoals: dailyGoalRuntime.service,
+    autoLoop: autoLoopRuntime.repository,
     controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
     controlCards: v5.cardsApi,
@@ -4040,6 +4052,8 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("question-lifecycle", () => questionLifecycle.stop());
   resources.own("nightly vacuum", () => nightlyVacuum.stop());
   resources.own("wal guard", () => walGuard.stop());
+  const autoLoopScheduler = autoLoopRuntime.start();
+  resources.own("auto-loop scheduler", () => autoLoopScheduler.stop());
   resources.own("delegation queue", () => delegationQueue.stop());
   resources.own("chores", () => choresRuntime.stop());
   resources.own("request desk", () => v5.desk.stop());

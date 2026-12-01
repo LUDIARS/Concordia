@@ -221,6 +221,9 @@ import { isOutputEnabled, resolveSessionOutputMode } from "../departments/output
 import type { DepartmentOutputItem } from "../departments/settings.js";
 import { departmentSessionForumId, ensureDepartmentForum, needsDepartmentForum, sessionForumNameFor } from "./department-forum.js";
 import { ProjectCodesRepo } from "../db/project-codes-repo.js";
+import { AutoLoopRepository } from "../auto-loop/repository.js";
+import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
+import { answerAutoLoopQuestion, startAutoLoopDiscord } from "./auto-loop.js";
 import type { DomainReviewPostPort } from "../domain-review/service.js";
 import { createDiscordDomainReviewPoster } from "./domain-review-post.js";
 import { MemoriaClient } from "../memoria/client.js";
@@ -700,6 +703,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let privateChannelProvisioner: PrivateChannelProvisioner | null = null;
   const consultationPublicationsRepo = new ConsultationPublicationsRepo(deps.db);
   const staffRepo = new StaffRepo(deps.db);
+  const autoLoop = subsidiaryId ? undefined : {
+    repository: new AutoLoopRepository(deps.db),
+    projects: projectCodesRepo,
+    canManage: (userId: string) => roleAtLeast(staffRepo.roleOf("discord", userId), "manager"),
+  };
   /** プロジェクトを持たない相談部署か (tech-consultation.md §6)。 壊れた設定は false (受けない)。 */
   const isDepartmentProjectlessConsult = (department: DepartmentRow): boolean => {
     let projects: readonly string[];
@@ -1119,6 +1127,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let teamDiscussionFacilitation: ReturnType<typeof startTeamDiscussionFacilitation> | undefined;
   let teamDiscussionAnswers: ReturnType<typeof discordDiscussionAnswers> | undefined;
   let dailyGoalDiscord: DailyGoalDiscord | null = null;
+  let autoLoopDiscord: ReturnType<typeof startAutoLoopDiscord> | null = null;
   let controlChannelDiscord: ControlChannelDiscord | null = null;
   const readWorkPhase = (sessionId: string) => {
     const session = deps.sessionsRepo.findSession(sessionId);
@@ -1301,6 +1310,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     sprintDialoguesDiscord = null;
     dailyGoalDiscord?.stop();
     dailyGoalDiscord = null;
+    const autoLoopStopped = autoLoopDiscord?.stop();
+    autoLoopDiscord = null;
     controlChannelDiscord?.stop();
     controlChannelDiscord = null;
     deps.controlSession?.attachChannel(null);
@@ -1326,6 +1337,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     await discussionStopped;
     await discussionAnswersStopped;
     await deliveryStopped;
+    await autoLoopStopped;
   };
   const stopAfterGatewayInstability = (status: string, error: string): void => {
     if (gatewayClosed || stopping) return;
@@ -1382,6 +1394,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           .catch((error) => log.warn(`private channel reconcile failed: ${(error as Error).message}`));
       }
       if (!subsidiaryId) {
+        await autoLoopDiscord?.stop();
+        autoLoopDiscord = autoLoop ? startAutoLoopDiscord({
+          guild, repository: autoLoop.repository, questions: pendingQuestionsRepo, sessions: sessionChannelsRepo,
+          channelId: () => configRepo.all().houkoku_channel_id ?? null, warn: log.warn,
+        }) : null;
         sprintDialoguesDiscord?.stop();
         sprintDialoguesDiscord = startSprintDialogues({ guild, db: deps.db, parentId: layout.metaCategoryId,
           workspaceRoot: workspaceRoots[0] ?? process.cwd(), allowed: isSessionControlUserAllowed, reply: deps.runHeadless, log });
@@ -2608,6 +2625,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       memoria: spawnTaskSource,
       revisor: deps.revisor,
       answerQuestion: deps.answerQuestion,
+      autoLoop,
+      authorizePendingQuestion: (row, reply) => row.session_id !== AUTO_LOOP_QUESTION_OWNER
+        || (autoLoop?.canManage(reply.user.id) === true && reply.channelId === row.discord_channel_id),
+      answerAutoLoopQuestion: autoLoop
+        ? (_sessionId, body) => answerAutoLoopQuestion(pendingQuestionsRepo, autoLoop.repository, body)
+        : undefined,
       guild: interaction.guild!,
       layout,
       log,

@@ -55,12 +55,12 @@ describe("cleanupRepo (real git)", () => {
     if (!result.ok) throw new Error(`Fixture git ${args.join(" ")}: ${result.stderr}`);
     return result;
   }
-  async function setup(): Promise<{ root: string; work: string }> {
-    const root = mkdtempSync(join(tmpdir(), "wsclean-"));
+  async function setup(root: string): Promise<string> {
     const origin = join(root, "origin.git");
     const work = join(root, "work");
     await git(root, ["init", "--bare", origin]);
-    await git(root, ["clone", origin, work]);
+    // Fixture commits must not run workstation hooks (including service notifications).
+    await git(root, ["clone", "--config", `core.hooksPath=${join(work, ".git", "fixture-hooks")}`, origin, work]);
     await git(work, ["config", "user.email", "t@t.t"]);
     await git(work, ["config", "user.name", "t"]);
     await git(work, ["checkout", "-b", "main"]);
@@ -99,7 +99,7 @@ describe("cleanupRepo (real git)", () => {
     await git(work, ["checkout", "main"]);
     await git(origin, ["update-ref", "-d", "refs/heads/ghost-feat"]);
 
-    return { root, work };
+    return work;
   }
   function repoStatus(work: string): RepoStatus {
     return {
@@ -119,8 +119,9 @@ describe("cleanupRepo (real git)", () => {
   }
 
   it("dry-run plans deletions but does not mutate; apply deletes the right branches", async () => {
-    const { root, work } = await setup();
+    const root = mkdtempSync(join(tmpdir(), "wsclean-"));
     try {
+      const work = await setup(root);
       const runner: GitRunner = defaultGitRunner;
       const dry = await cleanupRepo(repoStatus(work), { apply: false, fetch: true }, runner);
       const dryText = [...dry.actions, ...dry.deferred].join("\n");

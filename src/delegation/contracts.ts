@@ -49,6 +49,9 @@ export interface InvokeInput {
   model_tier?: import("./model-tier-policy.js").ModelTier;
   /** Internal pre-I/O reservation identity, never accepted from an arbitrary HTTP body. */
   reserved_run_id?: string;
+  /** Internal scheduled producer. Uses the existing queue even when capacity is available. */
+  pending_task_queue?: boolean;
+  expected_task_revision?: string;
   call_name: string;
   args: Record<string, unknown>;
   cwd?: string;

@@ -12,6 +12,7 @@ import type { PlanningTask } from "./continuation-plan.js";
 import { appendTaskInstruction, endTaskRun, startTaskRun, taskRuns } from "./task-runs.js";
 import { actioTaskPages, readAllActioTasks } from "./actio-task-pages.js";
 import { readActioOverviewPages, type ActioOverviewPages } from "./actio-overview-pages.js";
+import { actioTaskRevision } from "./actio-task-revision.js";
 
 const Task = z.object({
   // Newer Actio lists summaries without description; GET /api/tasks/:id still returns it.
@@ -22,6 +23,7 @@ const Task = z.object({
   source: z.string().nullable(), sourceRef: z.string().nullable(),
   pluginId: z.string().nullable(), pluginPayload: z.record(z.unknown()).nullable(),
   createdAt: z.string(),
+  priority: z.string().nullable().optional(),
   deadline: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).optional(),
   isCriticalPath: z.boolean().optional(),
@@ -178,9 +180,14 @@ export class ActioWorkflowClient {
    */
   async recordRunStart(binding: ActioBinding, id: string, run: {
     runId: string; sessionId: string | null; at: string; instruction: string | null;
+    expectedRevision?: string;
   }): Promise<void> {
     return this.serializeMetadata(binding, id, async () => {
       const current = await this.get(binding, id);
+      if (run.expectedRevision && (current.status !== "open" || taskSessionMetadata(current.pluginPayload).working_session_id
+        || actioTaskRevision(current.title, current.description ?? "", current.priority ?? null) !== run.expectedRevision)) {
+        throw new Error("Actio task changed after scheduled inspection");
+      }
       const pluginPayload = startTaskRun(current.pluginPayload, run);
       const body = current.description ?? "";
       const description = run.instruction ? appendTaskInstruction(body, run.runId, run.instruction) : body;

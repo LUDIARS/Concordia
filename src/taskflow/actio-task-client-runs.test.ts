@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ActioBinding } from "./actio-binding.js";
 import { ACTIO_WORKFLOW_SOURCE, ActioWorkflowClient, type ActioWorkflowTask } from "./actio-task-client.js";
 import type { ActioTransport } from "./actio-transport.js";
+import { actioTaskRevision } from "./actio-task-revision.js";
 
 const BINDING: ActioBinding = {
   repoPath: "E:/Document/Ars/Concordia", project: "Concordia", projectId: "Cc",
@@ -58,6 +59,19 @@ describe("ActioWorkflowClient work key reuse", () => {
 });
 
 describe("ActioWorkflowClient run records", () => {
+  it("does not update a scheduled task whose inspected revision has changed", async () => {
+    const { client, request, current } = actio(task({ priority: "medium" }));
+    const run = { runId: "auto", sessionId: null, at: "t", instruction: "実装する" };
+    await expect(client.recordRunStart(BINDING, "t1", {
+      ...run, expectedRevision: actioTaskRevision("旧タイトル", "旧本文", "high"),
+    })).rejects.toThrow("changed after scheduled inspection");
+    expect(request.mock.calls.filter((call) => call[1] === "PATCH")).toHaveLength(0);
+    await client.recordRunStart(BINDING, "t1", {
+      ...run, expectedRevision: actioTaskRevision("旧タイトル", "旧本文", "medium"),
+    });
+    expect(current().status).toBe("in_progress");
+  });
+
   it("records the run, appends the new instruction and resumes an open task", async () => {
     const { client, current } = actio(task());
     await client.recordRunStart(BINDING, "t1", { runId: "r2", sessionId: null, at: "t", instruction: "続きの指示" });

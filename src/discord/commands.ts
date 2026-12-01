@@ -66,6 +66,7 @@ import teamRoleCommand from "./commands/team-role.js";
 import glabUnityTokenCommand from "./commands/glab-unity-token.js";
 import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
 import { backlogCommands, handleBacklogCommand } from "./actio-backlog-command.js";
+import { autoLoopCommand } from "./auto-loop.js";
 export type { DiscordCommandDeps, DiscordCommandSpec } from "./command-port.js";
 
 /** ワークフロー有効化フラグを都度解決する resolver (省略時は全て有効扱い)。 */
@@ -116,6 +117,7 @@ const COMMANDS: DiscordCommandSpec[] = [
   patrolCommand,
   teamRoleCommand,
   glabUnityTokenCommand,
+  autoLoopCommand,
 ];
 
 // 子会社 guild の許可範囲は subsidiary-scope.ts が正本 (登録と dispatch で同じ集合を使う)。

@@ -21,10 +21,18 @@ const SRC_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 describe("設定レジストリのカバレッジ", () => {
   const scanned = scanSourceSettingKeys(SRC_ROOT);
 
-  it("exposes the Slack knowledge channel setting and keeps the OS temp path outside settings", () => {
+  it("exposes the Slack knowledge channel setting and keeps the Java executable environment outside settings", () => {
     expect(registeredEnvNames().has("CC_KNOWLEDGE_SLACK_SCOPES")).toBe(true);
-    expect(ENV_COVERAGE_EXCLUSIONS.TEMP).toContain("OS 提供");
-    expect(registeredEnvNames().has("TEMP")).toBe(false);
+    expect(scanned.envNames.has("JAVA_HOME")).toBe(true);
+    expect(ENV_COVERAGE_EXCLUSIONS.JAVA_HOME).toContain("子プロセス");
+    expect(registeredEnvNames().has("JAVA_HOME")).toBe(false);
+  });
+
+  it("registers the stall watchdog's switch, threshold and output path", () => {
+    const registered = registeredEnvNames();
+    for (const name of ["CONCORDIA_STALL_STACK", "CONCORDIA_STALL_STACK_MS", "CONCORDIA_STALL_STACK_FILE"]) {
+      expect(registered.has(name)).toBe(true);
+    }
   });
 
   it("TEAM_ID is only child launch context; real model settings are registered", () => {

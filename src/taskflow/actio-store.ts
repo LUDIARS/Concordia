@@ -259,6 +259,8 @@ export class ActioTaskStore implements TaskStore {
         pull_requests: task.pluginPayload?.pull_requests ?? [],
         kind: typeof task.pluginPayload?.kind === "string" ? task.pluginPayload.kind : "実装",
         created: task.createdAt.slice(0, 10),
+        created_at: task.createdAt,
+        priority: task.priority ?? null,
         due_at: task.deadline ?? null,
         memory_links: Array.isArray(memory) ? memory.filter((link): link is string => typeof link === "string") : [],
       },

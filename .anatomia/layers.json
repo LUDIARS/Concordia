@@ -2,6 +2,16 @@
   "$comment": "Anatomia のプログラムドメイン (二層判定) 用の層宣言。 glob は repo 相対のファイルパスへ完全一致で当たる (`*` = 1 階層、 `**` = 任意階層)。 ローダーが glob 文字列でソートしてから先勝ちで評価するため記述順は効かない。 したがって glob 同士を重ねず、 モジュール 1 つにつき `<dir>/*` を 1 本だけ置く。 確認は `anatomia domains program --repo .` で unclassified 0 を保つこと。",
 
   "layers": [
+    { "glob": "src/auto-loop/policy.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/human-gate.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/delivery.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/*.contract.ts", "layer": "domain-logic" },
+    { "glob": "src/auto-loop/*.test.ts", "layer": "shared" },
+    { "glob": "src/auto-loop/tick.ts", "layer": "application" },
+    { "glob": "src/auto-loop/inspection.ts", "layer": "infrastructure" },
+    { "glob": "src/auto-loop/ontime-runtime.ts", "layer": "infrastructure" },
+    { "glob": "src/auto-loop/repository.ts", "layer": "infrastructure" },
+    { "glob": "src/auto-loop/scheduler.ts", "layer": "infrastructure" },
     { "glob": "src/conflux/policy.ts", "layer": "domain-logic" },
     { "glob": "src/conflux/merge-return-policy.ts", "layer": "domain-logic" },
     { "glob": "src/conflux/merge-return-service.ts", "layer": "application" },

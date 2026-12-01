@@ -18,6 +18,8 @@ import { autonomousLoopRouter } from "./autonomous-loop.js";
 import type { CircuitBreakerService } from "../management/circuit-breaker-service.js";
 import { sprintDialoguesRouter } from "./sprint-dialogues.js";
 import { dailyGoalRunRouter } from "./daily-goal-run.js";
+import { autoLoopRouter } from "./auto-loop.js";
+import type { AutoLoopRepository } from "../auto-loop/repository.js";
 import { controlSessionRouter, type ControlSessionApiDeps } from "./control-session.js";
 import type { DailyGoalRunService } from "../daily-goal-run/service.js";
 import { actioChatRouter, type ActioChatDeps } from "./actio-chat.js";
@@ -477,6 +479,7 @@ export interface CoreRuntimeDeps {
   sprintDialogues?: SprintDialoguesRepository;
   /** デイリーゴール自走 (spec/feature/daily-goal-run.md)。 */
   dailyGoals?: DailyGoalRunService;
+  autoLoop?: AutoLoopRepository;
   /** 管制セッション (spec/feature/control-session.md)。 */
   controlSession?: ControlSessionApiDeps;
   chores?: ChoresService;
@@ -556,6 +559,7 @@ function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) 
 }
 
 export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
+  if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop, deps.projectCodes));
   app.route("/v1/orbis", orbisRouter(createOrbisRuntime(deps.repo)));
   if (deps.actioChat) app.route("/v1/actio-chat", actioChatRouter(deps.actioChat));
   if (deps.sprintDialogues) app.route("/v1/sprint-dialogues", sprintDialoguesRouter(deps.sprintDialogues));

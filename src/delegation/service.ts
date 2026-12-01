@@ -292,6 +292,10 @@ export class DelegationService {
   }
 
   private async runDefinition(def: DelegationDefinition, input: InvokeInput): Promise<InvokeResult> {
+    if (input.pending_task_queue && (!this.queue || !this.deps.taskStore || !input.reserved_run_id || !input.expected_task_revision || input.spawn === false
+      || resolveManualKind(def) !== IMPLEMENTATION_MANUAL_KIND || typeof input.args.taskflow_reference !== "string")) {
+      return { ok: false, error: "Scheduled implementation requires the delegation queue and an Actio task reservation" };
+    }
     if (this.deps.taskStore && input.memoria_task_id != null) {
       return { ok: false, error: "Memoria task references require explicit Actio migration" };
     }
@@ -374,7 +378,7 @@ export class DelegationService {
     // 同時実行上限に達していれば spawn せずキューに入れる。 worktree 作成・prompt file
     // 書き出しといった副作用は起動時 (launch) までまとめて遅延させる — 待たせている間に
     // worktree だけ先に生えている、 という中途半端な状態を作らないため。
-    if (shouldSpawn && this.queue?.enabled() && !this.queue.hasCapacity()) {
+    if (shouldSpawn && (input.pending_task_queue || (this.queue?.enabled() && !this.queue.hasCapacity()))) {
       const payload: QueuePayload = { def, input, startedAt };
       const targetProvider = applyDelegationProviderPolicy(input.overrides?.provider ?? def.target_provider);
       const run = this.deps.repo.createRun({
@@ -397,7 +401,7 @@ export class DelegationService {
         subsidiary_id: input.subsidiary_id ?? null,
         created_at: startedAt,
       });
-      const position = this.queue.position(run.id);
+      const position = this.queue?.position(run.id) ?? null;
       log.info({ run_id: run.id, call_name: def.call_name, queue_position: position }, "delegation queued (at concurrency limit)");
       return {
         ok: true,

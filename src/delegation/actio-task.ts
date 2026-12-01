@@ -49,6 +49,9 @@ export async function sealDelegationTask(input: {
   const cwd = invocation.cwd ?? (definition.default_cwd ? substituteVars(definition.default_cwd, invocation.args).trim() : "");
   if (!cwd || !store.create) throw new Error("Actio task store and repository binding are required");
   const task = await resolveTask({ ...input, cwd });
+  if (invocation.pending_task_queue && task.runtime?.status !== "pending") {
+    throw new Error("Scheduled implementation requires a pending Actio task");
+  }
   const prompt = [
     `Actio タスク参照: ${task.path}`,
     "自分の session_id を使い、GET /v1/taskflow/tasks/content?session_id=<自分>&reference=" + task.path + " から本文を取得して実装してください。",
@@ -58,7 +61,8 @@ export async function sealDelegationTask(input: {
   store.associate?.(task, input.runId, null);
   try {
     // 続きの指示は本文へ追記する (同じ本文なら追記しない)。子は追記込みの本文を Actio から読む。
-    await store.recordRunStart?.(task, { runId: input.runId, sessionId: null, instruction: input.content });
+    await store.recordRunStart?.(task, { runId: input.runId, sessionId: null, instruction: input.content,
+      ...(invocation.expected_task_revision ? { expectedRevision: invocation.expected_task_revision } : {}) });
   } catch (error) {
     store.releaseExecution?.(input.runId);
     throw error;

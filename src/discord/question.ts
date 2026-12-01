@@ -13,6 +13,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { labelWithOptionCode } from "../shared/option-code.js";
+import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import type { DiscordCommandDeps } from "./command-port.js";
 import type { AnswerQuestionBody, QuestionAnsweredBy } from "../platform/answer-question.js";
 import { discordAnsweredFieldName } from "../platform/question-answered-display.js";
@@ -105,6 +106,7 @@ export async function postQuestion(
     /** 起因者 (直近で指示した人間)。 discord のときだけ @メンションする。 */
     requester_platform?: "discord" | "slack";
     requester_user_id?: string;
+    immediate?: boolean;
   },
 ): Promise<void> {
   // 子セッションの面が無い/非アクティブな場合は親 (委託元) の面へフォールバックする。
@@ -190,11 +192,11 @@ export async function postQuestion(
         components,
         allowedMentions: { users: [mentionId] },
       }
-    : { embeds: [embed], components };
+    : { embeds: [embed], components, allowedMentions: { parse: [] } };
   // #2: 質問カードは「直前の AI メッセージ (地の文)」の後に出す。 AskUserQuestion は
   // PreToolUse の早出しで question.posted が transcript リレーより先に来うるため、
   // 少し待って地の文の relay を先行させる (env で 0 にすれば即時)。
-  if (QUESTION_POST_DELAY_MS > 0) await sleep(QUESTION_POST_DELAY_MS);
+  if (!ev.immediate && QUESTION_POST_DELAY_MS > 0) await sleep(QUESTION_POST_DELAY_MS);
   const msg = await tc.send(payload);
   // 投稿先チャンネルも保存する — 親面フォールバック時、 解決 (ボタン除去) は子の面
   // ではなくこの値で辿る。
@@ -334,13 +336,21 @@ export async function sendAnswerForQuestion(
   return { ok: false, error: lastError };
 }
 
-export async function dispatchQuestionInteraction(interaction: Interaction, deps: DiscordCommandDeps): Promise<void> {
+export async function dispatchQuestionInteraction(interaction: Interaction, deps: Pick<DiscordCommandDeps,
+  "answerQuestion" | "answerAutoLoopQuestion" | "concordiaUrl" | "pendingQuestionsRepo" | "authorizePendingQuestion">): Promise<void> {
+  const answerDeps = (sessionId: string) => sessionId === AUTO_LOOP_QUESTION_OWNER
+    ? { ...deps, answerQuestion: deps.answerAutoLoopQuestion }
+    : deps;
   // 「その他」ボタン → Modal を開くだけ。HTTP なし・同期処理のみなので defer 不要。
   if (interaction.isButton() && interaction.customId.startsWith("qoth:")) {
     const qid = Number(interaction.customId.slice("qoth:".length));
     const row = deps.pendingQuestionsRepo.findById(qid);
     if (!row || (row.answered_at !== null || row.closed_at != null)) {
       await interaction.reply({ content: "This question is answered, closed, or no longer available.", ephemeral: true });
+      return;
+    }
+    if (deps.authorizePendingQuestion?.(row, interaction) === false) {
+      await interaction.reply({ content: "この質問への回答権限がありません。", ephemeral: true });
       return;
     }
     const modal = new ModalBuilder().setCustomId(`qothm:${qid}`).setTitle("その他 (自由入力)");
@@ -371,13 +381,17 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
       await interaction.reply({ content: "Question not found.", ephemeral: true });
       return;
     }
+    if (deps.authorizePendingQuestion?.(row, interaction) === false) {
+      await interaction.reply({ content: "この質問への回答権限がありません。", ephemeral: true });
+      return;
+    }
     if ((row.answered_at !== null || row.closed_at != null)) {
       await interaction.reply({ content: "Already answered.", ephemeral: true });
       return;
     }
     await interaction.deferReply({ ephemeral: true });
     const result = await sendAnswerForQuestion(
-      deps,
+      answerDeps(row.session_id),
       row.session_id,
       { question_id: questionId, other_text: text } satisfies AnswerBody,
     );
@@ -421,12 +435,16 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
     await interaction.reply({ content: "Question not found.", ephemeral: true });
     return;
   }
+  if (deps.authorizePendingQuestion?.(row, interaction) === false) {
+    await interaction.reply({ content: "この質問への回答権限がありません。", ephemeral: true });
+    return;
+  }
   if ((row.answered_at !== null || row.closed_at != null)) {
     await interaction.reply({ content: "Already answered.", ephemeral: true });
     return;
   }
   await interaction.deferUpdate();
-  const result = await sendAnswerForQuestion(deps, row.session_id, body);
+  const result = await sendAnswerForQuestion(answerDeps(row.session_id), row.session_id, body);
   if (!result.ok) {
     await interaction.followUp({ content: `Answer failed: ${result.error}`, ephemeral: true });
     return;

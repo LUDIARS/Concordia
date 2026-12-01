@@ -1,11 +1,12 @@
 ---
 type: feature
 title: "作業の進め方 (work modes) — 方式の一覧と選び方"
-description: "Cc が扱う作業の進め方を 7 方式 (対話・デイリーゴール自走・委託・定期パートタイマー・Director 案件・相談・スプリント) に分け、方式ごとの起点・ゴールの所有者・セッションの形・確認の周期・完了・正本 spec を定義する。スプリントは 2026-10-10 の neco 判断で休止。"
+description: "Cc が扱う作業の進め方を 8 方式に分け、方式ごとの起点・ゴールの所有者・セッションの形・確認の周期・完了・正本 spec を定義する。スプリントは休止。"
 service: concordia
 domain:
   - work-modes
   - daily-goal-run
+  - auto-loop
 tags:
   - work-modes
   - goal-and-go
@@ -16,6 +17,7 @@ status: draft
 related:
   - feature/goal-and-go.md
   - feature/daily-goal-run.md
+  - feature/auto-loop-mode.md
   - feature/delegation.md
   - feature/director.md
   - feature/director-goal-flow.md
@@ -59,6 +61,7 @@ updated: 2026-10-10
 | WM-5 | Director 案件 | 人間が案件 (case) を起案 | `director_cases` (case/step/decision) | 工程ごとに委託 | step の遷移 | 全 step 完了 | [director](director.md)・[director-goal-flow](director-goal-flow.md) / `director-patrol` | case 正本は実装済み、自動進行は計画 |
 | WM-6 | 相談 | 技術相談課への投稿、`/consult` | 相談者の問い | 相談セッション | 相談者の応答 | 相談者が理解した、または終了 | [tech-consultation](tech-consultation.md) / `consultation` | 実装済み |
 | WM-7 | スプリント | Actio のスプリント | Actio のスプリント・フェーズ | スプリントごとの相談スレッド | フェーズ遷移 | スプリント終了 | [sprint-dialogues](sprint-dialogues.md) / `sprint-dialogues` | **休止** |
+| WM-8 | オートループ | 担当者がプロジェクトの設定を ON にする | Actio タスクの要件・受入条件 | 点検はワンショット、実装は委託セッション | 払い出し前の点検と 4:00 JST の日報 | 各委託が Revisor local PR を提出 | [auto-loop-mode](auto-loop-mode.md) / `auto-loop` | 実装対象 |
 
 方式ではない補助機能: [curiosity-walk](curiosity-walk.md) (決定を求めない問い)、
 [chores](chores.md) (雑務の窓口)、[idle-nudge](idle-nudge.md) / stalled-session nudge
@@ -72,7 +75,8 @@ updated: 2026-10-10
 4. 決まった時刻・イベントに決まった手順を回す → **WM-4 定期パートタイマー**。
 5. 複数日にまたがり、分解・委託・レビュー・確認の工程を追う案件 → **WM-5 Director 案件**。
 6. 分からないことを聞く、判断の材料がほしい → **WM-6 相談**。
-7. スプリントは新しく始めない (下記)。
+7. 合意したプロジェクトの Actio タスクを優先度順で継続処理したい → **WM-8 オートループ**。
+8. スプリントは新しく始めない (下記)。
 
 迷ったら WM-1 で始め、その日のゴールが定まった時点で WM-2 へ移す。
 
@@ -98,7 +102,7 @@ CC-INV-01〜08 は全方式に適用する。
 
 ## 受け入れ基準
 
-- [ ] 7 方式すべてに、起点・ゴールの所有者・セッションの形・確認の周期・完了・正本 spec / domain が書かれている。
+- [ ] 8 方式すべてに、起点・ゴールの所有者・セッションの形・確認の周期・完了・正本 spec / domain が書かれている。
 - [ ] WM-2 の正本 spec と domain が宣言されている。
 - [ ] スプリントの休止と、消さないものが明記されている。
 - [ ] 方式をまたぐ不変条件が ID 付きで書かれている。

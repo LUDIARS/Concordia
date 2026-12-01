@@ -9,6 +9,7 @@ import type { SettingDefinition } from "../types.js";
 import { DEFAULT_UNSTARTED_SEC } from "../../../delegation/unstarted-run.js";
 import { DEFAULT_ZOMBIE_GRACE_MS } from "../../../delegation/zombie-run-detect.js";
 import { DEFAULT_PARENT_QUESTION_ESCALATION_SEC } from "../../../delegation/coordination.js";
+import { DEFAULT_AUTO_LOOP_LIMIT } from "../../../auto-loop/policy.js";
 
 /** env のみ・整数・表示専用の定型項目を作る (定義の反復を減らすためのローカル helper)。 */
 function envInteger(
@@ -506,6 +507,18 @@ export const DELEGATION_SETTINGS: readonly SettingDefinition[] = [
     defaultValue: 4,
     editable: true,
     minValue: 0,
+  },
+  {
+    key: "delegation.auto_loop_max_concurrency",
+    section: "delegation",
+    label: "オートループの同時処理上限",
+    description: "オートループが同時に予約できる委託数。",
+    kind: "integer",
+    envName: null,
+    dbKey: "auto_loop.max_concurrency",
+    defaultValue: DEFAULT_AUTO_LOOP_LIMIT,
+    editable: true,
+    minValue: 1,
   },
   {
     key: "delegation.watchdog_enabled",

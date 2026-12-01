@@ -1121,6 +1121,8 @@ describe("DelegationService.invokeDefinition", () => {
 
 function initGitRepo(repoRoot: string): void {
   git(repoRoot, ["init", "-b", "main"]);
+  // The fixture and the linked worktrees share this local hook setting.
+  git(repoRoot, ["config", "--local", "core.hooksPath", join(repoRoot, ".git", "fixture-hooks")]);
   git(repoRoot, ["config", "user.email", "concordia-test@example.invalid"]);
   git(repoRoot, ["config", "user.name", "Concordia Test"]);
   writeFileSync(join(repoRoot, "README.md"), "test\n", "utf8");

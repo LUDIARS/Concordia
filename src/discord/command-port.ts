@@ -1,5 +1,6 @@
-import type { AutocompleteInteraction, ChatInputCommandInteraction, Guild } from "discord.js";
-import type { DiscordPendingQuestionsRepo, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
+import type { AutocompleteInteraction, ChatInputCommandInteraction, Guild, Interaction } from "discord.js";
+import type { DiscordPendingQuestionRow, DiscordPendingQuestionsRepo, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
+import type { AutoLoopDiscordControls } from "./auto-loop.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { TeamsRepo } from "../db/teams-repo.js";
 import type { MemoriaClient } from "../memoria/client.js";
@@ -36,6 +37,9 @@ export interface DiscordCommandDeps {
   testSurfacesRepo?: DiscordTestSurfacesRepo;
   revisor?: RevisorLocalPrReader & RevisorLocalPrMerger;
   answerQuestion?: AnswerQuestionFn;
+  answerAutoLoopQuestion?: AnswerQuestionFn;
+  authorizePendingQuestion?: (row: DiscordPendingQuestionRow, interaction: Interaction) => boolean;
+  autoLoop?: AutoLoopDiscordControls;
   guild: Guild;
   layout: DiscordConfigSnapshot;
   log: { info: (message: string) => void; warn: (message: string) => void };

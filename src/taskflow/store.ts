@@ -28,6 +28,8 @@ export interface TaskRunStart {
   sessionId: string | null;
   /** 既存 task を続けるときに渡された新しい指示。本文へ追記する。 */
   instruction: string | null;
+  /** Scheduled work must still match the pending content that was inspected. */
+  expectedRevision?: string;
 }
 
 export interface TaskScanScope { project?: string }

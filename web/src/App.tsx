@@ -4,6 +4,7 @@ import { Monitor } from "./pages/Monitor.js";
 import { Work } from "./pages/Work.js";
 import { Chores } from "./pages/Chores.js";
 import { Desk } from "./pages/Desk.js";
+import { Voice } from "./pages/Voice.js";
 import { Control } from "./pages/Control.js";
 import { Management } from "./pages/Management.js";
 import { SessionChat } from "./pages/session-chat/SessionChat.js";
@@ -47,6 +48,7 @@ const NAV: NavItem[] = [
   { to: "/", label: "Monitor", section: "チーム" },
   { to: "/work", label: "Work", section: "チーム" },
   { to: "/desk", label: "依頼窓口", section: "チーム" },
+  { to: "/voice", label: "音声バディ", section: "チーム" },
   { to: "/management", label: "CDGD管理", section: "チーム" },
   { to: "/director", label: "Director", section: "チーム" },
   { to: "/taskflow", label: "Taskflow", section: "チーム" },
@@ -103,6 +105,7 @@ export function App() {
           <Route path="/work" element={<Work />} />
           <Route path="/chores" element={<Chores />} />
           <Route path="/desk" element={<Desk />} />
+          <Route path="/voice" element={<Voice />} />
           <Route path="/control" element={<Control />} />
           <Route path="/management" element={<Management />} />
           <Route path="/director" element={<Director />} />

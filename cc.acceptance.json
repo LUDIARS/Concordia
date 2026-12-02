@@ -6622,5 +6622,37 @@
     {"source":"src/discord/egress.ts","tests":["src/discord/egress-drops.test.ts"],"contracts":["CC-RLYH-08"]},
     {"source":"src/discord/relay-health/drop-reasons.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-08"]},
     {"source":"src/discord/relay-health/drop-recorder.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-08"]}
+    ,{"source":"src/voice/wake-policy.ts","tests":["src/voice/wake-policy.test.ts"],"contracts":["voice-buddy-C-801"]}
+    ,{"source":"src/voice/confirm-policy.ts","tests":["src/voice/confirm-policy.test.ts"],"contracts":["voice-buddy-C-802"]}
+    ,{"source":"src/voice/buddy-policy.ts","tests":["src/voice/buddy-policy.test.ts"],"contracts":["voice-buddy-C-803"]}
+    ,{"source":"src/voice/notices.ts","tests":["src/voice/notices.test.ts"],"contracts":["voice-buddy-C-804"]}
+    ,{"source":"src/voice/service.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/proposals.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/conversations.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/settings.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/desk-admission.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/desk-context.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/stt-port.ts","tests":["src/voice/speech-ports.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/tts-port.ts","tests":["src/voice/speech-ports.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/buddy-port.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/runtime.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/voice-endpoint.ts","tests":["src/voice/speech-ports.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/notice-reader.ts","tests":["src/voice/notices.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/voice-request-key.ts","tests":["src/voice/voice-request-key.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/wav.ts","tests":["src/api/voice.test.ts"],"contracts":[]}
+    ,{"source":"src/api/voice.ts","tests":["src/api/voice.test.ts"],"contracts":[]}
+    ,{"source":"src/api/register-core.ts","tests":["src/api/voice.test.ts"],"contracts":[]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/api/voice.test.ts"],"contracts":[]}
+    ,{"source":"src/config/settings/definitions/voice.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
+    ,{"source":"src/config/settings/definitions/index.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
+    ,{"source":"web/src/App.tsx","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/Voice.tsx","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/voice/useVoiceSession.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/voice/voiceApi.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/voice/microphone.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/voice/speaker.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"web/src/pages/voice/wav.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"src/voice/ontime-runtime.ts","tests":["src/voice/wake-policy.test.ts","src/voice/confirm-policy.test.ts","src/voice/buddy-policy.test.ts","src/voice/notices.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/ports.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
   ]
 }

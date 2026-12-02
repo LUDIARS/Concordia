@@ -208,6 +208,7 @@ import { PARENT_QUESTION_ESCALATION_SEC } from "../delegation/coordination.js";
 import { isAwaitingHumanInput, readSessionTranscriptTail, startStalledSessionNudge } from "../control/stalled-session-nudge.js";
 import { createControlRuntime } from "../control-session/runtime.js";
 import { createV5Runtime } from "./v5-desk-cards.js";
+import { createVoiceRuntime } from "../voice/runtime.js";
 import { createDeskAgentIntake } from "../api/desk-agent-intake.js";
 import { isSessionEndPending } from "../control/session-end-request-state.js";
 import { isDeskResident } from "../desk/routing-runtime.js";
@@ -2902,6 +2903,7 @@ export async function startBackend(): Promise<BackendHandle> {
     autoLoop: autoLoopRuntime,
     controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
+    voice: createVoiceRuntime(db, adminState.store, v5.desk.service, v5.cards.service, isCostBlocked, process.env.LUDELLUS_STT_URL),
     controlCards: v5.cardsApi,
     actioChat: {
       secret: () => actioChatSharedSecret,

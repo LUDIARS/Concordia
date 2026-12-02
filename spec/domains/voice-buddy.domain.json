@@ -1,0 +1,20 @@
+{
+  "name": "voice-buddy",
+  "description": "常時接続スピーカー越しの音声バディ。ブラウザが切り出した発話をローカル STT で文字にし、合図の言葉で始まる会話だけを道具なしの LLM に渡して聞き返し・確認を行い、確認窓を過ぎた提案だけを依頼窓口へ web:voice- 受付キーで 1 回受け付ける。受付・終了・判断待ちを声で知らせる。合図の無い発話と音声は保存しない。UX-CC-W14 (draft)/W2、CC-VOICE-INV-01〜08。Actio actio:0283526e-b588-41a3-931c-ed31326b001a。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    { "pathPattern": "(^|/)spec/feature/voice-buddy\\.md$" },
+    { "pathPattern": "(^|/)src/voice/[^/]+\\.ts$" },
+    { "pathPattern": "(^|/)src/api/voice(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)web/src/pages/Voice(\\.test)?\\.tsx$" },
+    { "pathPattern": "(^|/)web/src/pages/voice/[^/]+\\.tsx?$" }
+  ],
+  "cardTemplate": "Explain which utterances started a conversation and which were discarded without being sent anywhere, which proposals were confirmed, cancelled or expired, which desk requests the voice buddy submitted and whether any submission is still being reconciled, and whether STT, TTS and the cost gate were available.",
+  "specRefs": [
+    "spec/feature/voice-buddy.md",
+    "spec/feature/request-desk.md",
+    "spec/ux/product.md",
+    "spec/architecture/ddd.md"
+  ]
+}

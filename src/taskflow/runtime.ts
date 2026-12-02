@@ -86,6 +86,9 @@ export class TaskflowRuntime {
       // 「local PR がマージされたのに confirm キューに入らない」接続断が残る。
       // runGoalMachine 側の intake は冪等なので二重発火しても confirm は増えない。
       if (event.type === "session.inject" && event.source === "revisor") {
+        void this.handleProjectWorkMerge(event.target_session_id)
+          .catch((error: unknown) => log.warn(
+            `project work merge delivery failed for ${event.target_session_id}: ${error instanceof Error ? error.name : "unknown"}`));
         void this.handleRevisorNotice(event.target_session_id).catch((error: unknown) => this.reportFailure(event.target_session_id, "revisor-notice", error));
       }
     });
@@ -95,13 +98,16 @@ export class TaskflowRuntime {
     return { stop: () => { unsubscribe(); ladder?.stop(); askDetach?.stop(); } };
   }
 
-  private async handleRevisorNotice(sessionId: string): Promise<void> {
+  private async handleProjectWorkMerge(sessionId: string): Promise<void> {
     if (this.deps.revisor && workProjects().length) {
       const merged = await findSessionLocalPr({ sessionId, sessions: this.deps.sessions, revisor: this.deps.revisor });
       if (merged?.status === "merged") {
         await dispatchWorkMerge(merged.repository, merged.baseRef, merged.headRef);
       }
     }
+  }
+
+  private async handleRevisorNotice(sessionId: string): Promise<void> {
     await syncSessionPrEvidence({ ...this.deps, sessionId });
     const taskflowRun = this.deps.delegation.findRunByChildSession(sessionId);
     // 先に「マージ済みか」だけを確かめる。 failed / action_required の通知でゴール判断を

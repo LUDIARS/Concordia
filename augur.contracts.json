@@ -3,6 +3,8 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "project-work-C-661", "criterion": "C-661 workPostFromMessage(message): 許可対象を判定できる公開の人間投稿だけを Discord の版付き参照に変換する", "symbol": "workPostFromMessage", "file": "src/discord/project-work-intake.ts", "module": "src/discord/project-work-intake.contract.ts", "mode": "observe", "sample": 1 },
+    { "id": "project-work-C-662", "criterion": "C-662 workPostDecision(receipt,destination,revision): 転記先の変更と古い版を拒み、成功済みの再配送を無視する", "symbol": "workPostDecision", "file": "src/taskflow/project-work-delivery.ts", "module": "src/taskflow/project-work-delivery.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "management-source-receipts-C-645", "criterion": "C-645 sourceLastSeen(projects): 対象プロジェクトの出所を一度ずつ返し、観測時刻と Cc の受信時刻を別々に示す", "symbol": "ManagementRepository.sourceLastSeen", "file": "src/management/repository.ts", "module": "src/management/source-receipts.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-webui-C-701", "criterion": "C-701 isAutoLoopTarget(task,projects,categories): プロジェクトまたはいずれかの Actio ラベルが ON のタスクを選ぶ", "symbol": "isAutoLoopTarget", "file": "src/auto-loop/scope-policy.ts", "module": "src/auto-loop/scope.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-webui-C-702", "criterion": "C-702 countAutoLoopStatus(items): タスク参照を全体と各所属で一度だけ数え、完了を集計しない", "symbol": "countAutoLoopStatus", "file": "src/auto-loop/status-policy.ts", "module": "src/auto-loop/status-count.contract.ts", "mode": "observe", "sample": 1 },

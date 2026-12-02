@@ -17,7 +17,7 @@ const project = z.object({
 }).strict();
 export type WorkProject = z.infer<typeof project>;
 export type WorkBinding = z.infer<typeof binding>;
-export interface WorkPost { guild: string; channel: string; id: string; text: string }
+export interface WorkPost { guild: string; channel: string; id: string; text: string; revision: number }
 export interface WorkActor { role: StaffRole | null; discordRoles: readonly string[] }
 export function mayWrite(binding: WorkBinding, actor: WorkActor): boolean {
   return actor.role !== null && roleAtLeast(actor.role, binding.minimumRole)
@@ -51,6 +51,11 @@ export function routePost(projects: WorkProject[], post: WorkPost) {
     .map(binding => ({ project, binding, text: post.text.slice(binding.prefix.length).trim() })));
   if (routes.length > 1) throw new Error("ambiguous workflow channel");
   return routes[0]?.text ? routes[0] : undefined;
+}
+
+export function isWorkPostChannel(guild: string | null, channel: string): boolean {
+  return guild !== null && workProjects().some(project =>
+    project.bindings.some(binding => binding.guild === guild && binding.channel === channel));
 }
 
 export function routeMerge(projects: WorkProject[], repository: string, base: string, head: string) {

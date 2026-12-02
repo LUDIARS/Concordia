@@ -104,7 +104,8 @@ import {
 import { markQuestionMessageAnswered, postQuestion, resolveQuestionMessage } from "./question.js";
 import { postPermissionRequest, type PermissionActionStore } from "./permission.js";
 import { createChildLogger } from "../shared/logger.js";
-import { dispatchWorkPost } from "../taskflow/project-work-dispatch.js";
+import { isWorkPostChannel } from "../taskflow/project-work-actions.js";
+import { receiveProjectWorkPost } from "./project-work-intake.js";
 import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 import { startTeamDiscussionFacilitation } from "./team-discussion-conversation.js";
@@ -2104,16 +2105,18 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   client.on(Events.ClientReady, onClientReady);
   clientListenerCleanup.push(() => client.off(Events.ClientReady, onClientReady));
 
-  const forwardWorkPost = (message: Message, live = false) => {
+  const receiveTeamDiscussionPost = (message: Message, live = false) => {
     if (!message.guildId || message.author.bot || message.webhookId || message.system) return;
     if (!collectTeamMessage(deps.db, teamOwnedByRuntime, message)) return;
     if (live) void teamDiscussionAnswers?.receive(message)
       .catch(() => log.warn(`team discussion Notion reply admission failed for message ${message.id}`));
-    void dispatchWorkPost({ guild: message.guildId, channel: message.channelId, id: message.id, text: message.content }, async () => {
-      const member = await message.guild?.members.fetch({ user: message.author.id, force: true });
-      return { role: staffRepo.roleOf("discord", message.author.id), discordRoles: member ? [...member.roles.cache.keys()].filter(id => id !== message.guildId) : [] };
-    })
-      .catch(() => log.warn(`project work post failed for message ${message.id}`));
+  };
+  const forwardProjectWorkPost = (message: Message) => {
+    if (gatewayClosed || stopping || chatRelaySurface?.handlesMessage(message)) return;
+    void receiveProjectWorkPost(message, userId =>
+      gatewayClosed || stopping ? null : staffRepo.roleOf("discord", userId))
+      .catch((error: unknown) => log.warn(
+        `project work post failed for message ${message.id}: ${error instanceof Error ? error.name : "unknown"}`));
   };
   const articles = discordArticleFlow(deps.db,client,env.guildId,{
     subsidiary: Boolean(deps.subsidiary),
@@ -2145,7 +2148,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return;
     }
     companyPinSharing.pinNotice(msg);
-    forwardWorkPost(msg, true);
+    forwardProjectWorkPost(msg);
+    receiveTeamDiscussionPost(msg, true);
     // サービスへ中継する指定チャンネル (spec/feature/discord-chat-relay.md)。 受け持った発言は他の ingress へ回さない。
     if (chatRelaySurface?.handlesMessage(msg)) {
       void chatRelaySurface.message(msg).catch((error) => log.warn(`discord chat relay failed: ${(error as Error).name}`));
@@ -2333,7 +2337,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   client.on(Events.MessageCreate, onMessageCreate);
   clientListenerCleanup.push(() => client.off(Events.MessageCreate, onMessageCreate));
 
-  // デイリーゴールの元投稿の編集は下書きの読み直し (spec/feature/daily-goal-run.md §2)。 他の用途には使わない。
+  // 各受付が所有する編集だけを渡す。デイリーゴールは元投稿の下書きを読み直す。
   const onMessageUpdate = instrumentDiscord("messageUpdate", (old: Message | PartialMessage, updated: Message | PartialMessage) => {
     if (gatewayClosed || stopping || !inScope(updated.guildId)) return;
     const surface = dailyGoalDiscord;
@@ -2347,9 +2351,17 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const parent = channel.isThread() ? channel.parent : channel;
       const owner = parent && "parentId" in parent ? discussionOwner(deps.db, parent.id, parent.parentId) : null;
       const routed = owner !== null && teamOwnedByRuntime(owner) && channel.type !== ChannelType.PrivateThread;
-      if (!routed && !surface) return;
+      let workChannel = false;
+      try {
+        workChannel = channel.type !== ChannelType.PrivateThread
+          && isWorkPostChannel(updated.guildId, updated.channelId);
+      } catch (error: unknown) {
+        log.warn(`project work channel lookup failed for message ${updated.id}: ${error instanceof Error ? error.name : "unknown"}`);
+      }
+      if (!routed && !surface && !workChannel) return;
       const message = updated.partial ? await updated.fetch() : updated;
-      if (routed) forwardWorkPost(message);
+      if (workChannel) forwardProjectWorkPost(message);
+      if (routed) receiveTeamDiscussionPost(message);
       if (surface?.handlesMessage(message)) await surface.messageUpdated(message);
     })().catch((error) => log.warn(`daily goal edited post failed: ${String(error)}`));
   });

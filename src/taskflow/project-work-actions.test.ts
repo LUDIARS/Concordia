@@ -5,7 +5,7 @@ const project: WorkProject = { repository: "acme/game", base: "main", bindings: 
   { action: "task", provider: "notion", discordRoles: ["9"], minimumRole: "staff", guild: "1", channel: "2", prefix: "依頼 ", dataSource: "tasks", initial: "open", done: "done" },
   { action: "proposal", provider: "notion", discordRoles: ["9"], minimumRole: "staff", guild: "1", channel: "3", prefix: "", dataSource: "specs", initial: "draft" },
 ] };
-const message = { guild: "1", channel: "2", id: "42", text: "依頼 セーブを直す" };
+const message = { guild: "1", channel: "2", id: "42", text: "依頼 セーブを直す", revision: 100 };
 
 describe("project work actions", () => {
   it("routes the request and proposal independently and ignores unrelated conversation", () => {

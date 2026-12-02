@@ -143,7 +143,7 @@ describe("ensureTeamDiscordLayout", () => {
     }
   });
 
-  it("初回はカテゴリ + 10 面を作成し ID を保存する", async () => {
+  it("初回は本社カテゴリと各面を作成し ID を保存する", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
     await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
@@ -154,12 +154,13 @@ describe("ensureTeamDiscordLayout", () => {
     expect(stored.discord_category_id).toBe(category.id);
 
     const rows = surfaceRows(db);
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(12);
     expect(rows.some((row) => row.surface === "management")).toBe(true);
     const byName = new Map(channels.filter((c) => c !== category).map((c) => [c.name, c]));
     expect(byName.get("チーム相談フォーラム")?.type).toBe(ChannelType.GuildForum);
+    expect(byName.get("AI作業")?.type).toBe(ChannelType.GuildForum);
     for (const removed of ["タスクフォーラム","セッションフォーラム","コスト","direction"]) expect(byName.has(removed)).toBe(false);
-    for (const surface of ["目標", "タスクボード", "AI通知", "管理", "企画相談", "プログラマー", "デザイナー", "サウンド", "プランナー"]) {
+    for (const surface of ["目標", "タスクボード", "AI通知", "AI依頼", "管理", "企画相談", "プログラマー", "デザイナー", "サウンド", "プランナー"]) {
       expect(byName.get(surface)?.type).toBe(ChannelType.GuildText);
     }
     for (const channel of channels) {
@@ -190,7 +191,7 @@ describe("ensureTeamDiscordLayout", () => {
 
     await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
     expect(create.mock.calls.length).toBe(createdOnce);
-    expect(channels).toHaveLength(11);
+    expect(channels).toHaveLength(13);
     expect(surfaceRows(db)).toEqual(firstRows);
   });
 

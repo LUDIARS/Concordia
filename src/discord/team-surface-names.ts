@@ -1,6 +1,8 @@
 import { DISCUSSIONS } from "./team-discussion.js";
 
-export const SURFACES = ["目標", "タスクボード", ...DISCUSSIONS, "AI通知", "management"] as const;
+export const TEAM_AI_REQUEST = "AI依頼";
+export const TEAM_AI_WORK = "AI作業";
+export const SURFACES = ["目標", "タスクボード", ...DISCUSSIONS, "AI通知", "management", TEAM_AI_REQUEST, TEAM_AI_WORK] as const;
 export type TeamSurface = typeof SURFACES[number];
 export const TEAM_FORUM_SURFACE = "チーム相談";
 

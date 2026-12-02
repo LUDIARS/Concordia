@@ -11,6 +11,7 @@
     { "pathPattern": "(^|/)src/api/desk-agent-intake\\.ts$" },
     { "pathPattern": "(^|/)src/db/desk-actio-routing-migration\\.ts$" },
     { "pathPattern": "(^|/)src/discord/desk(-notices)?(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/team-ai-(requests|work)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/Desk(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/pages/desk/[^/]+\\.tsx?$" }
   ],

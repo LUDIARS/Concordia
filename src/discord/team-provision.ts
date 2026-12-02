@@ -11,7 +11,7 @@ import { SESSION_STATE_TAG_NAMES } from "./config.js";
 import { ensureTeamRoles, TeamRoleNames } from "./team-role-setup.js";
 import { normalizeExtraChannelNames } from "../team-channel-layout/extra-channel-names.js";
 import {
-  RESERVED_TEAM_CHANNEL_NAMES, SURFACES, TEAM_FORUM_SURFACE, teamSurfaceChannelName, type TeamSurface,
+  RESERVED_TEAM_CHANNEL_NAMES, SURFACES, TEAM_AI_REQUEST, TEAM_AI_WORK, TEAM_FORUM_SURFACE, teamSurfaceChannelName, type TeamSurface,
 } from "./team-surface-names.js";
 import { retireEmptyTeamChannels } from "./team-retire-empty.js";
 import { CONCORDIA_MANAGED_FORUM_TAG_NAME } from "./forum-system-tag.js";
@@ -78,7 +78,9 @@ async function provisionTeamDiscordLayout(input: TeamDiscordLayout): Promise<voi
     "UPDATE teams SET discord_category_id = ?, updated_at = ? WHERE id = ?",
   ).run(category.id, Date.now(), input.teamId);
 
+  const team = input.db.prepare("SELECT subsidiary_id FROM teams WHERE id=?").get(input.teamId) as { subsidiary_id: string | null };
   for (const surface of SURFACES) {
+    if (team.subsidiary_id !== null && (surface === TEAM_AI_REQUEST || surface === TEAM_AI_WORK)) continue;
     const channel = await resolveSurface(input, category.id, surface);
     // 権限者限定の面は、 作成時だけでなく毎回名簿と突き合わせる。 昇格した人を足すだけでは
     // なく、 降格・名簿削除された人の古い許可も外さないと権限者限定として壊れている。
@@ -138,7 +140,7 @@ async function resolveSurface(
   categoryId: string,
   surface: TeamSurface,
 ): Promise<GuildBasedChannel> {
-  const desiredType = surface === TEAM_FORUM_SURFACE
+  const desiredType = surface === TEAM_FORUM_SURFACE || surface === TEAM_AI_WORK
     ? ChannelType.GuildForum
     : ChannelType.GuildText;
   const stored = input.db.prepare(

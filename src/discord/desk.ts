@@ -13,6 +13,8 @@ import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { discordRequestKey, parseDeskMessage, type DeskRequest } from "../desk/desk-request-policy.js";
 import type { DeskDiscordPort } from "../desk/discord-port.js";
 import { acceptedNotice, cardNotice, DESK_CHANNEL_NAME, DESK_CHANNEL_TOPIC, deskThreadName, stateNotice } from "./desk-notices.js";
+import { handleTeamAiRequest, teamAiRequestOwner, type TeamAiRequests } from "./team-ai-requests.js";
+import { startTeamAiWork } from "./team-ai-work.js";
 
 export type { DeskDiscordPort } from "../desk/discord-port.js";
 
@@ -28,6 +30,7 @@ export async function startDeskDiscord(input: {
   guild: Guild;
   config: DiscordConfigRepo;
   port: DeskDiscordPort;
+  teamRequests?: TeamAiRequests;
   allowed?: (userId: string) => boolean;
   log: { warn(message: string): void };
 }): Promise<DeskDiscord> {
@@ -43,6 +46,8 @@ export async function startDeskDiscord(input: {
   if (channel.parentId) await channel.setParent(null, { reason: "request desk is a top-level channel" });
   config.set("chores_channel_id", channel.id);
   let stopped = false;
+  const teamRequests = input.teamRequests;
+  const teamAiWork = teamRequests && startTeamAiWork({ ...input, settings: teamRequests });
 
   const threadOf = async (request: DeskRequest | null): Promise<ThreadChannel | null> => {
     if (!request?.discord_thread_id) return null;
@@ -91,12 +96,22 @@ export async function startDeskDiscord(input: {
   port.attachCardListener(onCard);
   port.attachReminder(reminder);
 
-  const handlesMessage = (message: Message): boolean => message.guildId === guild.id && message.channelId === channel.id && !message.channel.isThread();
+  const isDeskMessage = (message: Message): boolean => message.guildId === guild.id && message.channelId === channel.id && !message.channel.isThread();
+  const handlesMessage = (message: Message): boolean => isDeskMessage(message)
+    || (!!teamRequests && teamAiRequestOwner(teamRequests, guild.id, message) !== null);
 
   return {
     handlesMessage,
     async message(message) {
-      if (stopped || !handlesMessage(message) || message.author.bot || message.webhookId) return;
+      if (stopped || message.author.bot || message.webhookId) return;
+      if (teamRequests && teamAiWork) {
+        const teamId = teamAiRequestOwner(teamRequests, guild.id, message);
+        if (teamId) {
+          await handleTeamAiRequest({ settings: teamRequests, teamId, message, allowed: input.allowed, port, track: teamAiWork.track });
+          return;
+        }
+      }
+      if (!isDeskMessage(message)) return;
       if (input.allowed?.(message.author.id) !== true) {
         await message.reply({ content: "依頼にはセッション起動権限が必要です。", allowedMentions: NONE });
         return;
@@ -121,6 +136,7 @@ export async function startDeskDiscord(input: {
     },
     stop() {
       stopped = true;
+      teamAiWork?.stop();
       port.attachRequestListener(null);
       port.attachCardListener(null);
       port.attachReminder(null);

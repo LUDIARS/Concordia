@@ -1440,7 +1440,14 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // 雑務窓口のチャンネルを「依頼窓口」へ改名して引き継ぐ (Cc v5)。作れなくても Bot 起動は止めない。
         deskDiscord?.stop();
         deskDiscord = deps.requestDesk
-          ? await startDeskDiscord({ guild, config: configRepo, port: deps.requestDesk, allowed: isSessionControlUserAllowed, log })
+          ? await startDeskDiscord({
+            guild, config: configRepo, port: deps.requestDesk, allowed: isSessionControlUserAllowed, log,
+            teamRequests: {
+              teams: teamsRepo,
+              projects: () => projectCodesRepo.list().map(row => ({ code: row.code, repoOrigin: row.repo_origin, repoPath: row.repo_path })),
+              transaction: write => deps.db.transaction(write)(),
+            },
+          })
             .catch((error) => { log.warn(`request desk channel unavailable: ${String(error)}`); return null; })
           : null;
         dailyGoalDiscord?.stop();

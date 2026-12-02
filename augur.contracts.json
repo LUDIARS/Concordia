@@ -290,5 +290,6 @@
     ,{ "id": "codex-scoped-tests-C-634", "criterion": "C-634 plannedSeedTemplates(identifiers): Codex 実装委託の既定文に変更範囲のローカルテストと実行範囲の制約を明記する", "symbol": "plannedSeedTemplates", "file": "src/delegation/seed.ts", "module": "src/delegation/seed-codex-test-policy.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "codex-scoped-tests-C-635", "criterion": "C-635 upgradeCodexImplementationPrompt(callName, currentPrompt, plannedPrompt): Codex 実装委託の既知の旧定型本文に限り新しいテスト方針へ置き換える", "symbol": "upgradeCodexImplementationPrompt", "file": "src/delegation/seed.ts", "module": "src/delegation/upgrade-codex-implementation-prompt.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "team-discussion-answer-C-636", "criterion": "C-636 planDiscussionReply(question): AI 宛てと人間宛ての問いかけだけに宛先と返信予定の 🤖 を返す", "symbol": "planDiscussionReply", "file": "src/team-discussion-conversation/answer-reaction-policy.ts", "module": "src/team-discussion-conversation/answer-reaction-policy.contract.ts", "mode": "observe", "sample": 1 }
+    ,{ "id": "team-project-desk-C-1", "criterion": "C-1 resolveTeamDeskProject(teamRepositories, projects): チーム登録先と一致する本社プロジェクトが一つに決まる場合だけ依頼先にする", "symbol": "resolveTeamDeskProject", "file": "src/desk/team-project-policy.ts", "module": "src/desk/team-project-policy.contract.ts", "mode": "observe", "sample": 1 }
   ]
 }

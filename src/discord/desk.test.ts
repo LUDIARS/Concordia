@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ChannelType, type Guild, type Message } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
+import type { TeamRow } from "../db/teams-repo.js";
 import type { DeskRequest } from "../desk/desk-request-policy.js";
 import type { ControlCard } from "../control-cards/card-domain.js";
 import type { CardChange } from "../control-cards/card-sync.js";
@@ -119,5 +120,36 @@ describe("Discord の依頼窓口 (Cc v5)", () => {
     expect(h.threadSends.at(-1)).toEqual({ content: "<@123456789012345678>\n⏰ 催促", allowedMentions: { parse: [], users: ["123456789012345678"] } });
     surface.stop();
     expect(h.listeners.request).toBeNull();
+  });
+
+  it("routes only an authorized team AI request through the existing desk with the registered project", async () => {
+    const h = harness();
+    const team = { id: "team", subsidiary_id: null, discord_category_id: "project-category" } as TeamRow;
+    const find = vi.fn(() => team);
+    const config = memoryConfig({ chores_channel_id: "window" });
+    const surface = await startDeskDiscord({
+      guild: h.guild, config, port: h.port, allowed: id => id === "human", log: { warn: vi.fn() },
+      teamRequests: {
+        teams: { find, findBySurfaceChannelId: find, repos: () => ["LUDIARS/Concordia"], surfaceChannelId: () => "intake" },
+        projects: () => [{ code: "Cc", repoOrigin: "https://github.com/LUDIARS/Concordia", repoPath: "/work/Concordia" }],
+        transaction: write => write(),
+      },
+    });
+    try {
+      const message = post({ channelId: "intake", channel: { type: ChannelType.GuildText, parentId: "project-category" },
+        content: "[codex] [Other] 依頼の本文" });
+      expect(surface.handlesMessage(message)).toBe(true);
+      await surface.message(post({ ...message, author: { id: "other", bot: false } }));
+      await surface.message(post({ ...message, guildId: "different-guild" }));
+      expect(h.port.submit).not.toHaveBeenCalled();
+      await surface.message(message);
+      expect(h.port.submit).toHaveBeenCalledWith({
+        requestKey: "discord:1:2", requester: "human", provider: "codex", body: "[Other] 依頼の本文", project: "Cc",
+      });
+      expect(message.startThread).not.toHaveBeenCalled();
+      expect(config.get("team_ai_work:1:11111111-aaaa")).toBe("team");
+    } finally {
+      surface.stop();
+    }
   });
 });

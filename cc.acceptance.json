@@ -1,6 +1,9 @@
 {
   "version": 1,
   "implementations": [
+    {"source":"src/desk/team-project-policy.ts","tests":["src/desk/team-project-policy.test.ts"],"contracts":["team-project-desk-C-1"]},
+    {"source":"src/discord/team-ai-requests.ts","tests":["src/discord/desk.test.ts"],"contracts":[]},
+    {"source":"src/discord/team-ai-work.ts","tests":["src/discord/team-ai-work.test.ts"],"contracts":[]},
     {"source":"src/pr/build-platform-policy.ts","tests":["src/pr/build-platform-policy.test.ts"],"contracts":["CC-BUILD-PLATFORM-01"]},
     {"source":"src/pr/dispatch-platform-build.ts","tests":["src/pr/dispatch-platform-build.test.ts"],"contracts":["CC-BUILD-PLATFORM-02"]},
     {"source":"src/pr/excubitor-build-dispatch.ts","tests":["src/pr/excubitor-build-dispatch.test.ts"],"contracts":["CC-BUILD-PLATFORM-02"]},

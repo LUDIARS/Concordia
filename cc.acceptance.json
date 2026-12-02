@@ -6666,5 +6666,6 @@
     {"source": "src/discord/hideout-ingress.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
     {"source": "src/discord/bot.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
     {"source": "src/discord/team-discussion-history.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]}
+    ,{"source":"src/auto-loop/stampede-policy.ts","tests":["src/auto-loop/stampede-policy.test.ts","src/auto-loop/tick.test.ts"],"contracts":[]}
   ]
 }

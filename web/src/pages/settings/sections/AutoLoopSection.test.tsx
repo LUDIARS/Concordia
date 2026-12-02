@@ -5,13 +5,14 @@ import { api } from "../../../api.js";
 import { AutoLoopSection } from "./AutoLoopSection.js";
 
 vi.mock("../../../api.js", () => ({ api: {
-  autoLoopStatus: vi.fn(), setAutoLoopProject: vi.fn(), setAutoLoopCategory: vi.fn(),
+  autoLoopStatus: vi.fn(), setAutoLoopProject: vi.fn(), setAutoLoopCategory: vi.fn(), setAutoLoopStampede: vi.fn(),
 } }));
 
 describe("AutoLoopSection", () => {
   it("renders counts and reloads both persisted toggles", async () => {
     let projectEnabled = false;
     let categoryEnabled = false;
+    let stampede = false;
     const counts = { waiting: 1, processing: 2, humanReply: 3, implementedReview: 4, failed: 5 };
     vi.mocked(api.autoLoopStatus).mockImplementation(async () => ({
       projects: [
@@ -19,7 +20,7 @@ describe("AutoLoopSection", () => {
         { code: "Ai", project: "Amicii", enabled: false, counts },
       ],
       categories: [{ label: "運用改善", enabled: categoryEnabled, available: true, counts }],
-      totals: counts, slots: { used: 2, limit: 3 }, reportTime: "04:00", timeZone: "Asia/Tokyo",
+      stampede, totals: counts, slots: { used: 2, limit: stampede ? 5 : 3 }, reportTime: "04:00", timeZone: "Asia/Tokyo",
       tasksState: "ready", categoriesState: "ready",
     }));
     vi.mocked(api.setAutoLoopProject).mockImplementation(async (code, enabled) => {
@@ -48,5 +49,28 @@ describe("AutoLoopSection", () => {
     expect(screen.getByText("今日の日報 04:00 JST")).toBeDefined();
     expect(screen.getAllByText("実装済み判定の確認待ち")).toHaveLength(4);
     expect(screen.queryByText("完了")).toBeNull();
+  });
+
+  it("switches stampede mode and shows it after reload", async () => {
+    let stampede = false;
+    const counts = { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0 };
+    vi.mocked(api.autoLoopStatus).mockImplementation(async () => ({
+      projects: [], categories: [], stampede, totals: counts, slots: { used: 0, limit: stampede ? 5 : 3 },
+      reportTime: "04:00", timeZone: "Asia/Tokyo", tasksState: "ready", categoriesState: "ready",
+    }));
+    vi.mocked(api.setAutoLoopStampede).mockImplementation(async (enabled) => {
+      stampede = enabled;
+      return { stampede: enabled };
+    });
+    const view = render(<AutoLoopSection />);
+    const toggle = await screen.findByRole<HTMLInputElement>("checkbox", { name: "スタンピードモード" });
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(api.setAutoLoopStampede).toHaveBeenCalledWith(true);
+    view.unmount();
+    render(<AutoLoopSection />);
+    expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: "スタンピードモード" })).checked).toBe(true);
+    expect(await screen.findByText("同時処理 0 / 5 件")).toBeDefined();
   });
 });

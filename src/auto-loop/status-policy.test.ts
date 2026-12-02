@@ -32,3 +32,12 @@ it("counts each reference once overall and per group, omitting closed and inelig
   expect(counts.categories.get("One")).toEqual(counts.categories.get("Two"));
   expect(counts.categories.get("Historic")).toMatchObject({ humanReply: 1, failed: 1 });
 });
+
+it("counts every pending unassigned task as waiting while stampede is ON", () => {
+  const tasks = [candidate("cc", { category: null }), candidate("ai", { project: "Ai", category: null }),
+    candidate("assigned", { assigned: true })];
+  const off = countAutoLoopStatus(classifyAutoLoopTasks(tasks, [], new Set(), new Set()));
+  const on = countAutoLoopStatus(classifyAutoLoopTasks(tasks, [], new Set(), new Set(), true));
+  expect(off.total.waiting).toBe(0);
+  expect(on.total.waiting).toBe(2);
+});

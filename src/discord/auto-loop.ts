@@ -160,7 +160,9 @@ export const autoLoopCommand: DiscordCommandSpec = {
   builder: new SlashCommandBuilder().setName("auto-loop").setDescription("オートループの対象を切り替える")
     .addBooleanOption((option) => option.setName("enabled").setDescription("有効にする").setRequired(true))
     .addStringOption((option) => option.setName("project").setDescription("プロジェクトコード"))
-    .addStringOption((option) => option.setName("category").setDescription("Actio カテゴリのラベル")),
+    .addStringOption((option) => option.setName("category").setDescription("Actio カテゴリのラベル"))
+    .addStringOption((option) => option.setName("mode").setDescription("モード (スタンピード: 全プロジェクトを新しい順に 5 件同時)")
+      .addChoices({ name: "スタンピード", value: "stampede" })),
   async execute(interaction, deps) {
     const controls = deps.autoLoop;
     if (deps.subsidiaryId || !controls?.canManage(interaction.user.id)) {
@@ -169,11 +171,21 @@ export const autoLoopCommand: DiscordCommandSpec = {
     }
     const code = interaction.options.getString("project");
     const rawCategory = interaction.options.getString("category");
-    if ((code !== null) === (rawCategory !== null)) {
-      await interaction.reply({ content: "プロジェクトまたはカテゴリを一つ指定してください。", ephemeral: true });
+    const mode = interaction.options.getString("mode");
+    if ([code, rawCategory, mode].filter(value => value !== null).length !== 1) {
+      await interaction.reply({ content: "プロジェクト・カテゴリ・モードのどれか一つを指定してください。", ephemeral: true });
       return;
     }
     const enabled = interaction.options.getBoolean("enabled", true);
+    if (mode !== null) {
+      if (mode !== "stampede") {
+        await interaction.reply({ content: "選択肢にあるモードを指定してください。", ephemeral: true });
+        return;
+      }
+      controls.repository.setStampede(enabled);
+      await interaction.reply({ content: `スタンピードモードを ${enabled ? "ON" : "OFF"} にしました。`, ephemeral: true });
+      return;
+    }
     if (rawCategory !== null) {
       const category = categoryLabel(rawCategory);
       if (!category) {

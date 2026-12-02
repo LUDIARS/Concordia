@@ -190,6 +190,42 @@ describe("Actio auto-loop", () => {
     expect(f.invoke).toHaveBeenCalledTimes(1);
   });
 
+  it("stampede dispatches every linked project's pending work newest first into five slots", async () => {
+    const f = fixture([
+      task("old-critical", { priority: "critical", createdAt: "2026-11-01T00:00:00Z" }),
+      task("ai-newest", { project: "Ai", priority: "low", createdAt: "2026-12-01T09:00:00Z" }),
+      task("cc-new", { createdAt: "2026-12-01T08:00:00Z" }),
+      task("ai-mid", { project: "Ai", createdAt: "2026-12-01T07:00:00Z" }),
+      task("cc-mid", { createdAt: "2026-12-01T06:00:00Z" }),
+      task("assigned", { createdAt: "2026-12-01T10:00:00Z", assigned: true }),
+      task("undated", { createdAt: "unknown" }),
+      task("unlinked", { project: "Xx", createdAt: "2026-12-01T11:00:00Z" }),
+    ]);
+    f.repository.setEnabled("Cc", false);
+    f.repository.setStampede(true);
+    f.capacity.limit = 5;
+    f.capacity.globalLimit = 0;
+    await f.makeTick().run(() => true);
+    expect(f.list.mock.calls).toEqual([["Cc"], ["Ai"]]);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference))
+      .toEqual(["ai-newest", "cc-new", "ai-mid", "cc-mid", "old-critical"]);
+    expect(f.repository.tasks("delegated")).toHaveLength(5);
+  });
+
+  it("stampede still honors the delegation queue limit and stops new work when turned OFF", async () => {
+    const f = fixture([task("a"), task("b"), task("c")]);
+    f.repository.setEnabled("Cc", false);
+    f.repository.setStampede(true);
+    f.capacity.limit = 5;
+    f.capacity.globalLimit = 2;
+    await f.makeTick().run(() => true);
+    expect(f.invoke).toHaveBeenCalledTimes(2);
+    f.repository.setStampede(false);
+    f.capacity.globalLimit = 0;
+    await f.makeTick().run(() => true);
+    expect(f.invoke).toHaveBeenCalledTimes(2);
+  });
+
   it("reconciles a persisted reservation against the run ledger and avoids a duplicate invoke", async () => {
     const item = task("task");
     const f = fixture([item]);

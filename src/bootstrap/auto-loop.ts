@@ -18,6 +18,7 @@ import { DEFAULT_AUTO_LOOP_LIMIT, type Candidate } from "../auto-loop/policy.js"
 import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { startAutoLoopScheduler } from "../auto-loop/scheduler.js";
 import { AutoLoopTick } from "../auto-loop/tick.js";
+import { autoLoopLimit } from "../auto-loop/stampede-policy.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { createAutoLoopStatus } from "../auto-loop/status.js";
 
@@ -50,7 +51,7 @@ export function createAutoLoopRuntime(deps: {
   const repository = new AutoLoopRepository(deps.db);
   const limit = () => {
     const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
-    return Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT;
+    return autoLoopLimit(repository.stampede(), Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT);
   };
   const linkedProjects = async () => {
     const paths = new Set((await deps.bindings()).filter(binding => binding.subsidiaryId === null)

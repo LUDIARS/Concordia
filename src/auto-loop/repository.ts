@@ -33,6 +33,7 @@ export class AutoLoopRepository {
     db.exec(`
       CREATE TABLE IF NOT EXISTS auto_loop_projects (code TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auto_loop_categories (label TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS auto_loop_modes (mode TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auto_loop_days (date TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS auto_loop_tasks (
         reference TEXT PRIMARY KEY, project TEXT NOT NULL, title TEXT NOT NULL, version TEXT NOT NULL,
@@ -73,8 +74,19 @@ export class AutoLoopRepository {
     else this.db.prepare("DELETE FROM auto_loop_categories WHERE label=?").run(label);
   }
 
+  /** CC-AL-INV-11: stampede mode is one persisted switch shared by API, Web and Discord. */
+  stampede(): boolean {
+    return !!this.db.prepare("SELECT 1 FROM auto_loop_modes WHERE mode='stampede'").get();
+  }
+
+  setStampede(enabled: boolean): void {
+    if (enabled) this.db.prepare("INSERT OR IGNORE INTO auto_loop_modes (mode) VALUES ('stampede')").run();
+    else this.db.prepare("DELETE FROM auto_loop_modes WHERE mode='stampede'").run();
+  }
+
+  /** Candidates come only from Actio-linked projects, so stampede makes each of them a target. */
   isTarget(task: Candidate): boolean {
-    return isAutoLoopTarget(task, this.enabled(), this.enabledCategories());
+    return this.stampede() || isAutoLoopTarget(task, this.enabled(), this.enabledCategories());
   }
 
   task(reference: string): LoopTask | undefined {

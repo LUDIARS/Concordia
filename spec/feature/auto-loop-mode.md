@@ -15,6 +15,8 @@ Actio 参照 `actio:c6e35b1c-e932-40f5-9724-7078596f8745`
 
 承認待ち廃止の Actio 参照 `actio:d13b8527-2ce5-423a-8f12-edfb115dab39`。
 
+スタンピードモードの Actio 参照 `actio:c05ef863-7dec-4456-9b99-14593cc65e08`（CC-AL-INV-11）。
+
 UX-CC-W1/W2/W4/W5（UX-CC-S2/S5/S6）。担当者が登録済みのプロジェクトまたはカテゴリを ON にすると、Cc が未着手の仕事を優先度と作成順で点検する。着手可能な仕事は枠があれば自動で払い出す。要件の回答が要るときは Discord にカードが届き、その間も他の仕事が進む。翌朝には委託・保留・実装済み判定・失敗の一覧を houkoku で確認できる。
 
 **点検**は要件と既存実装の照合。**保留**は要件の回答待ち。**払い出し**は既存の委託キューへの受付。Actio は仕事の内容・状態とカテゴリの一覧、委託は run と実行枠、Revisor は PR の審査を所有する。オートループはプロジェクトとカテゴリの ON/OFF、点検と確認の結果、払い出し相関 ID、日報配達を所有する。
@@ -31,6 +33,7 @@ UX-CC-W1/W2/W4/W5（UX-CC-S2/S5/S6）。担当者が登録済みのプロジェ�
 | CC-AL-INV-08 | 登録済みで Actio 連携済みのプロジェクトを対象とし、プロジェクトまたはいずれかのカテゴリが ON なら払い出せる。ラベルは Actio と同じカンマ区切りと trim で比較し、カテゴリは初期状態で OFF |
 | CC-AL-INV-09 | 待ち・処理中・人の返事待ち・実装済み判定の確認待ち・失敗を示す。全体で各タスクを一度、カテゴリ別では各ラベルにつき一度数える。完了は集計しない |
 | CC-AL-INV-10 | 状況取得は Actio の応答を待たず、1 秒以内に応答する。キャッシュ取得中や更新失敗時は状態を表示し、最新値と区別する |
+| CC-AL-INV-11 | スタンピードモード（neco 2026-12-03）。ON の間は Actio 連携済みの全プロジェクトを対象とし、プロジェクト・カテゴリの ON/OFF に関係なく未着手・未割当のタスクを Actio の作成時刻が新しい順に払い出す（優先度は見ない。作成時刻が読めないものは最後、同時刻は参照順）。予約と実行は合わせて 5 枠で、委託キューの全体上限にも従う。点検・質問・実装済み判定の扱いは通常と同じ。OFF で新規の払い出しは通常の対象・順序・枠へ戻り、受付済みの結果は引き続き回収する。設定は API・Web・Discord で同じ永続値を使い、既定は OFF |
 
 担当者は Web 設定でプロジェクトとカテゴリを個別に切り替え、再読み込み後も設定と現在の件数を確認できる。表示には使用枠・上限と日報の予定（4:00 JST）が含まれる。待ちは有効範囲内で未着手かつ担当未割当のタスク。処理中と失敗は設定変更後も追跡し、人の確認待ちは Actio 上で閉じられるまで表示する。カテゴリが Actio の一覧から消えても保存済みの ON は表示し、解除できる。既存のプロジェクト設定はそのまま利用でき、カテゴリ設定は独立したテーブルで保持する。
 
@@ -40,7 +43,7 @@ UX-CC-W1/W2/W4/W5（UX-CC-S2/S5/S6）。担当者が登録済みのプロジェ�
 
 復旧は同じデータベースで再開する。プロジェクトを OFF にして新規取得を止めても、保留・受付・日報の記録は保持する。Actio タスク本文を自動でローカル PR に転記しない。
 
-Discord では本社の管理職が `/auto-loop enabled:<true|false>` に `project:<code>` または `category:<label>` を一つ指定する。Web では設定の「オートループ」を使う。管理 API は `GET /v1/admin/auto-loop` と `PUT /v1/admin/auto-loop/:code`、ラベルを JSON 本文に含める `PUT /v1/admin/auto-loop/categories/toggle` を提供する。着手前の質問と既存実装の根拠は本社の houkoku に届け、質問カードの回答は本社の管理職が行う。
+Discord では本社の管理職が `/auto-loop enabled:<true|false>` に `project:<code>`、`category:<label>`、`mode:stampede` のどれか一つを指定する。Web では設定の「オートループ」を使い、全体の欄でスタンピードモードを切り替える。管理 API は `GET /v1/admin/auto-loop`（`stampede` と現在の枠を含む）と `PUT /v1/admin/auto-loop/:code`、ラベルを JSON 本文に含める `PUT /v1/admin/auto-loop/categories/toggle`、`{ "enabled": boolean }` を受ける `PUT /v1/admin/auto-loop/mode/stampede` を提供する。着手前の質問と既存実装の根拠は本社の houkoku に届け、質問カードの回答は本社の管理職が行う。
 
 Praeforma と Anatomia は既存のサービスカタログに従って読み取る。点検では分析結果から対象メインの追跡済みコードを読み、使用した版とファイル位置を実装済み判定に付ける。資料が足りなければ質問して保留する。Discord に結果が残ったか不明な場合は、配達先と試行時刻から履歴を照合する。試行を含む範囲まで照合できた場合に再送を許し、履歴を確認できない間は同じ配達を繰り返さない。
 
@@ -54,6 +57,7 @@ Praeforma と Anatomia は既存のサービスカタログに従って読み取
 | CC-AL-INV-07 | `src/auto-loop/repository.ts` の設定保存、`src/api/auto-loop.ts`、Discord コマンド、Web 設定画面 | `src/api/auto-loop.test.ts`、`src/discord/auto-loop.test.ts`、`web/src/pages/settings/sections/AutoLoopSection.test.tsx` |
 | CC-AL-INV-08 | `scope-policy.ts` の対象判定と既存の Actio プロジェクト連携・参照 API | `tick.test.ts`、`src/taskflow/actio-categories.test.ts`、`src/taskflow/actio-store.test.ts` |
 | CC-AL-INV-09/10 | `status-policy.ts` の集計、Actio のスナップショット、管理 API、Web 設定画面 | `status-policy.test.ts`、`src/api/auto-loop.test.ts`、`web/src/pages/settings/sections/AutoLoopSection.test.tsx` |
+| CC-AL-INV-11 | `src/auto-loop/stampede-policy.ts` の順序と枠、`repository.ts` のモード保存と対象判定、`tick.ts` の対象プロジェクトと順序の切替、`bootstrap/auto-loop.ts` の枠、管理 API・Discord コマンド・Web 設定画面 | `stampede-policy.test.ts`、`tick.test.ts`、`status-policy.test.ts`、`src/api/auto-loop.test.ts`、`src/discord/auto-loop.test.ts`、`web/src/pages/settings/sections/AutoLoopSection.test.tsx` |
 
 `cc.acceptance.json` は実装とテストの対応を示し、`.augur/tests.jsonl` の `auto-loop` 登録は Revisor の動作ブロックを選定する。既存の Augur 台帳と Vitest ランナーを再利用することで、レビューでも開発時と同じテストを選べる。台帳登録と設定レジストリの修正にはデータ移行がなく、必要なら修正コミットの取り消しで復旧できる。
 

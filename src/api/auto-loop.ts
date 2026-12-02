@@ -24,6 +24,12 @@ export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<Pr
     if (enabled === null) return c.json({ error: "enabled must be a boolean" }, 400);
     return { enabled, label: typeof body === "object" && body && "label" in body ? body.label : undefined };
   }
+  app.put("/mode/stampede", async (c) => {
+    const value = await toggle(c);
+    if (value instanceof Response) return value;
+    repository.setStampede(value.enabled);
+    return c.json({ stampede: value.enabled });
+  });
   app.put("/:code", async (c) => {
     const value = await toggle(c);
     if (value instanceof Response) return value;

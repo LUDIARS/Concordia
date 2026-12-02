@@ -44,7 +44,7 @@ function bucketOf(row: LoopTask | undefined, task: Candidate | undefined, isWait
 }
 
 export function classifyAutoLoopTasks(tasks: readonly Candidate[], tracked: readonly LoopTask[],
-  projects: ReadonlySet<string>, categories: ReadonlySet<string>): CountedTask[] {
+  projects: ReadonlySet<string>, categories: ReadonlySet<string>, stampede = false): CountedTask[] {
   const actio = new Map(tasks.map(task => [task.reference, task]));
   const ledger = new Map(tracked.map(row => [row.reference, row]));
   const items: CountedTask[] = [];
@@ -53,7 +53,8 @@ export function classifyAutoLoopTasks(tasks: readonly Candidate[], tracked: read
     const row = ledger.get(reference);
     const project = task?.project ?? row?.project;
     if (!project) continue;
-    const waiting = task?.status === "pending" && !task.assigned && isAutoLoopTarget(task, projects, categories);
+    const waiting = task?.status === "pending" && !task.assigned
+      && (stampede || isAutoLoopTarget(task, projects, categories));
     const bucket = bucketOf(row, task, waiting);
     if (bucket) items.push({ reference, project, labels: categoryLabels(task ? task.category : row?.category), bucket });
   }

@@ -53,7 +53,9 @@ export function createAutoLoopStatus(deps: {
       const categoriesEnabled = deps.repository.enabledCategories();
       const rows = deps.repository.tasks("unclear", "approval", "implemented", "reserved", "delegated",
         "pr_submitted", "failed", "completed", "declined");
-      const counts = countAutoLoopStatus(classifyAutoLoopTasks(taskSnapshot.value ?? [], rows, projectsEnabled, categoriesEnabled));
+      const stampede = deps.repository.stampede();
+      const counts = countAutoLoopStatus(classifyAutoLoopTasks(taskSnapshot.value ?? [], rows, projectsEnabled, categoriesEnabled,
+        stampede));
       const available = new Set(catalog.value);
       const labels = new Set([...available, ...categoriesEnabled, ...counts.categories.keys()]);
       return {
@@ -64,6 +66,7 @@ export function createAutoLoopStatus(deps: {
           label, enabled: categoriesEnabled.has(label), available: available.has(label) && categoryLabel(label) === label,
           counts: counts.categories.get(label) ?? emptyCounts(),
         })),
+        stampede,
         totals: counts.total,
         slots: { used: counts.total.processing, limit: deps.limit() },
         reportTime: AUTO_LOOP_REPORT_TIME,

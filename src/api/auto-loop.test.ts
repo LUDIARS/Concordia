@@ -44,6 +44,29 @@ it("persists explicit project toggle values and rejects unknown codes or invalid
   } finally { db.close(); }
 });
 
+it("persists the stampede mode and reports it with the five-slot limit", async () => {
+  const db = new Database(":memory:");
+  try {
+    const makeApp = () => {
+      const repository = new AutoLoopRepository(db);
+      const status = createAutoLoopStatus({
+        repository, projects: () => [], listCategories: async () => [], listTasks: async () => [],
+        limit: () => repository.stampede() ? 5 : 3, now: Date.now, warn: vi.fn(),
+      });
+      return autoLoopRouter(repository, { findByCode: () => null }, status);
+    };
+    const put = (enabled: unknown) => makeApp().request("/mode/stampede", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }),
+    });
+    expect(await (await makeApp().request("/")).json()).toMatchObject({ stampede: false, slots: { limit: 3 } });
+    expect((await put("yes")).status).toBe(400);
+    expect(await (await put(true)).json()).toEqual({ stampede: true });
+    expect(await (await makeApp().request("/")).json()).toMatchObject({ stampede: true, slots: { limit: 5 } });
+    expect(await (await put(false)).json()).toEqual({ stampede: false });
+    expect(new AutoLoopRepository(db).stampede()).toBe(false);
+  } finally { db.close(); }
+});
+
 it("responds within one second on a cold cache while Actio is pending, then reports counts", async () => {
   const db = new Database(":memory:");
   try {

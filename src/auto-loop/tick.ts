@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
 import { canReserve, inspectionAction, orderCandidates, type Candidate, type Inspection } from "./policy.js";
 import type { AutoLoopRepository, LoopTask } from "./repository.js";
+import { orderStampedeCandidates } from "./stampede-policy.js";
 
 export interface TaskForInspection extends Candidate {
   body: string;
@@ -31,16 +32,18 @@ export class AutoLoopTick {
     const { repository } = this.ports;
     const enabled = repository.enabled();
     const categories = repository.enabledCategories();
-    if (!ownsWork() || (enabled.size === 0 && categories.size === 0)) return;
+    const stampede = repository.stampede();
+    if (!ownsWork() || (!stampede && enabled.size === 0 && categories.size === 0)) return;
     repository.registerDay(this.ports.now());
     if (!this.hasCapacity()) return;
-    const projects = categories.size === 0 ? [...enabled] : await this.ports.linkedProjects();
+    const projects = !stampede && categories.size === 0 ? [...enabled] : await this.ports.linkedProjects();
     if (!ownsWork()) return;
     const pages = await Promise.all(projects.map(async (code) => {
       try { return await this.ports.list(code); }
       catch (error) { this.ports.warn(`Actio list ${code}`, error); return []; }
     }));
-    for (const candidate of orderCandidates(pages.flat(), enabled, categories)) {
+    const ordered = stampede ? orderStampedeCandidates(pages.flat()) : orderCandidates(pages.flat(), enabled, categories);
+    for (const candidate of ordered) {
       if (!ownsWork() || !this.hasCapacity()) return;
       if (!repository.isTarget(candidate)) continue;
       try { await this.handle(candidate, ownsWork); }
@@ -85,7 +88,7 @@ export class AutoLoopTick {
       ? { kind: "ready" as const, heavy: true, reason: previous.detail }
       : await this.ports.inspect(task, answer);
     if (!ownsWork() || !repository.isTarget(task)) return;
-    if (!repository.enabled().has(task.project)) {
+    if (!repository.stampede() && !repository.enabled().has(task.project)) {
       // A category may change in Actio while inspection is in flight.
       task = await this.ports.read(task);
       if (!ownsWork() || task.status !== "pending" || task.assigned || !repository.isTarget(task)

@@ -868,6 +868,7 @@ export interface AutoLoopCounts {
 export interface AutoLoopStatus {
   projects: Array<{ code: string; project: string; enabled: boolean; counts: AutoLoopCounts }>;
   categories: Array<{ label: string; enabled: boolean; available: boolean; counts: AutoLoopCounts }>;
+  stampede: boolean;
   totals: AutoLoopCounts;
   slots: { used: number; limit: number };
   reportTime: string;
@@ -888,6 +889,8 @@ export const api = {
     put<{ code: string; enabled: boolean }>(`/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
   setAutoLoopCategory: (label: string, enabled: boolean) =>
     put<{ label: string; enabled: boolean }>("/v1/admin/auto-loop/categories/toggle", { label, enabled }),
+  setAutoLoopStampede: (enabled: boolean) =>
+    put<{ stampede: boolean }>("/v1/admin/auto-loop/mode/stampede", { enabled }),
   knowledgeChannels: () => get<KnowledgeChannelSettings>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<KnowledgeChannelSettings>("/v1/admin/knowledge-channels",{target,enabled}),
   knowledgeAutoReceiveSet: (enabled:boolean) => put<KnowledgeChannelSettings>("/v1/admin/knowledge-channels/auto-receive",{enabled}),

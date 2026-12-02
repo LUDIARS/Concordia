@@ -35,6 +35,30 @@ it("lets a manager toggle one Actio category in the shared repository", async ()
   } finally { db.close(); }
 });
 
+it("lets a manager switch stampede mode alone and rejects it combined with a project", async () => {
+  const db = new Database(":memory:");
+  try {
+    const repository = new AutoLoopRepository(db);
+    const reply = vi.fn();
+    const getString = vi.fn((key: string): string | null => key === "mode" ? "stampede" : null);
+    const getBoolean = vi.fn(() => true);
+    const interaction = { user: { id: "manager" }, options: { getString, getBoolean }, reply };
+    const deps = { autoLoop: { repository, projects: { findByCode: vi.fn() }, canManage: () => true } };
+    const execute = () => autoLoopCommand.execute(interaction as never, deps as never);
+    await execute();
+    expect(repository.stampede()).toBe(true);
+    expect(reply).toHaveBeenLastCalledWith(expect.objectContaining({ content: expect.stringContaining("ON") }));
+    getString.mockImplementation(key => key === "mode" ? "stampede" : key === "project" ? "Cc" : null);
+    getBoolean.mockReturnValue(false);
+    await execute();
+    expect(reply).toHaveBeenLastCalledWith(expect.objectContaining({ content: expect.stringContaining("一つ") }));
+    expect(repository.stampede()).toBe(true);
+    getString.mockImplementation(key => key === "mode" ? "stampede" : null);
+    await execute();
+    expect(repository.stampede()).toBe(false);
+  } finally { db.close(); }
+});
+
 it("rejects legacy approval card responses and accepts clarification answers", () => {
   const db = new Database(":memory:");
   try {

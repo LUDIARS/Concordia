@@ -94,6 +94,19 @@ export function AutoLoopSection() {
     }
   }
 
+  async function updateStampede(enabled: boolean) {
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await api.setAutoLoopStampede(enabled);
+      setStatus(current => current && { ...current, stampede: result.stampede });
+    } catch {
+      setError("スタンピードモードを保存できませんでした。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <h2 className="text-base font-semibold">オートループ</h2>
@@ -104,6 +117,12 @@ export function AutoLoopSection() {
       {status && <>
         <div className="space-y-1.5 rounded-md border border-border p-3">
           <h3 className="text-sm font-medium">全体</h3>
+          <label className="flex items-center justify-between gap-3 text-sm">
+            <span>スタンピードモード</span>
+            <input type="checkbox" checked={status.stampede} disabled={saving || readError}
+              onChange={event => void updateStampede(event.currentTarget.checked)} />
+          </label>
+          <p className="text-xs text-muted-foreground">ON の間は Actio 連携済みの全プロジェクトの未着手タスクを、新しい順に 5 件まで同時に委託します。</p>
           <Counts counts={status.totals} />
           <p className="text-sm">同時処理 {status.slots.used} / {status.slots.limit} 件</p>
           <p className="text-sm">今日の日報 {status.reportTime} JST</p>

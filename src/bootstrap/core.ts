@@ -99,6 +99,8 @@ import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
+import { relayDropRecorder } from "../discord/relay-health/drop-recorder.js";
+import { makeRelayStallRepo } from "../discord/relay-health/stall-repo.js";
 import { createPowerShellRuntime } from "../powershell/runtime.js";
 import { createHarnessBlackbox } from "../harness/blackbox-engine.js";
 import { seedHarnessRules } from "../subsidiary/harness-seed.js";
@@ -3031,6 +3033,7 @@ export async function startBackend(): Promise<BackendHandle> {
     harnessRules: harnessRepo,
     staff: staffRepo,
     powerShellAudit: createPowerShellAudit(db),
+    relayHealth: { repo: makeRelayStallRepo(db), drops: relayDropRecorder },
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。
     revisorLocalPrs: revisorClient ?? undefined,
     revisorServiceVersions: revisorClient

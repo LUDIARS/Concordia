@@ -152,6 +152,35 @@ export interface SessionTestingClaim {
   branch: string | null;
 }
 
+/** Discord 配達の停止判定 (GET /v1/discord/relay-health、 spec/feature/discord-relay-health.md)。 */
+export interface RelayDropCount {
+  reason: string;
+  count: number;
+  lastAt: number;
+}
+
+export interface RelaySessionHealth {
+  sessionId: string;
+  channelId: string;
+  state: "ok" | "pending" | "stalled";
+  undelivered: number;
+  oldestUndeliveredId: number | null;
+  oldestUndeliveredTs: number | null;
+  skippedBeforeDelivery: number;
+  lastDeliveredTs: number | null;
+  drops: RelayDropCount[];
+  likelyReasons: string[];
+}
+
+export interface RelayHealthPayload {
+  generatedAt: number;
+  graceSec: number;
+  windowSec: number;
+  summary: { ok: number; pending: number; stalled: number };
+  sessions: RelaySessionHealth[];
+  totals: RelayDropCount[];
+}
+
 export interface MonitorPayload {
   active: SessionRow[];
   lost: SessionRow[];
@@ -882,6 +911,7 @@ export const api = {
     return get<LimitTimeseries>(`/v1/cost/limit-timeseries${qs ? "?" + qs : ""}`);
   },
   monitor: () => get<MonitorPayload>("/v1/monitor"),
+  relayHealth: () => get<RelayHealthPayload>("/v1/discord/relay-health"),
   taskflowOverview: (opts: { teamId?: string; subsidiaryId?: string; headOffice?: boolean; signal?: AbortSignal } = {}) => {
     const q = new URLSearchParams();
     if (opts.teamId) q.set("team_id", opts.teamId);

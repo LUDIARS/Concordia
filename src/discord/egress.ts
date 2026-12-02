@@ -18,6 +18,7 @@ import {
   type RelayOutputPolicy,
 } from "../platform/relay-output-filter.js";
 import { isCcInjectEcho, isRelayableCanonicalMessage } from "../platform/session-message-relay.js";
+import type { RelayDropEvent, RelayDropReason } from "./relay-health/drop-reasons.js";
 
 // 既存の呼び出し元 (テスト) 向けに再公開する。
 export { isCcInjectEcho };
@@ -36,6 +37,8 @@ export function getEgressDedupStats(): { skipped_chat_posted: number; skipped_tr
 }
 
 export interface EgressDeps {
+  /** 配達が止まった理由の記録先 (relay-health/drop-recorder.ts)。 未指定なら記録しない。 */
+  drops?: (event: RelayDropEvent) => void;
   /** 部署の出力方針。 未指定なら全部流す (relay-output-filter.ts)。 */
   relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy;
   guild: Guild;
@@ -66,9 +69,20 @@ export interface EgressDeps {
   log: { warn: (m: string) => void };
 }
 
+function drop(
+  deps: EgressDeps,
+  path: RelayDropEvent["path"],
+  sessionId: string | null | undefined,
+  reason: RelayDropReason,
+  messageId?: number,
+): void {
+  deps.drops?.({ sessionId: sessionId ?? null, reason, path, messageId: messageId ?? null });
+}
+
 export function handleEvent(deps: EgressDeps, ev: ConcordiaEvent): void {
   if (ev.type === "chat.posted") {
     void handleChatPosted(deps, ev).catch((err) => {
+      drop(deps, "chat.posted", ev.session_id, "dispatch_error", ev.message_id);
       deps.log.warn(`egress: chat.posted dispatch failed message_id=${ev.message_id}: ${(err as Error).message}`);
     });
     return;
@@ -78,6 +92,7 @@ export function handleEvent(deps: EgressDeps, ev: ConcordiaEvent): void {
     if (!deliveries) { deliveries = new Map(); messageDeliveries.set(deps, deliveries); }
     const queue = deliveries;
     const pending = (queue.get(ev.message.id) ?? Promise.resolve()).then(() => handleSessionMessage(deps, ev)).catch((err) => {
+      drop(deps, "session.message", ev.target_session_id, "dispatch_error", ev.message.id);
       deps.log.warn(`egress: session.message dispatch failed session=${ev.target_session_id} message=${ev.message.id}: ${(err as Error).message}`);
     });
     queue.set(ev.message.id, pending);
@@ -88,6 +103,7 @@ export function handleEvent(deps: EgressDeps, ev: ConcordiaEvent): void {
 async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { type: "chat.posted" }>): Promise<void> {
   const row = deps.readModel.getChatMessage(ev.message_id);
   if (!row) {
+    drop(deps, "chat.posted", ev.session_id, "chat_row_missing", ev.message_id);
     deps.log.warn(`egress.handleChatPosted row missing message_id=${ev.message_id}`);
     return;
   }
@@ -96,7 +112,10 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   // webhook 名義で再出現する自己ループになる. metadata.source==="discord" は
   // ingress が必ず埋める marker (src/discord/ingress.ts L126).
   const chatMeta = row.metadata;
-  if (chatMeta.source === "discord") return;
+  if (chatMeta.source === "discord") {
+    drop(deps, "chat.posted", row.sessionId, "chat_from_discord", row.id);
+    return;
+  }
   const sessionId = row.sessionId;
   // Final-only departments retain explicit own-surface artifact delivery.
   const chatPolicy = sessionId ? deps.relayOutputPolicy?.(sessionId) : undefined;
@@ -114,6 +133,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     // Meta-channel posts from a final-only session stay blocked (a private consultation
     // must not leak there), but never silently: the sender only saw a successful POST
     // (Actio 84c50291). The session's own intermediate chatter is too frequent to log.
+    drop(deps, "chat.posted", sessionId, "chat_policy", row.id);
     if (row.channel !== "system") {
       deps.log.warn(
         `egress.handleChatPosted dropped a meta-channel post from a final-only session message_id=${row.id} ` +
@@ -123,8 +143,12 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     return;
   }
   const artifactOnly = chatPolicy?.intermediate === false;
-  if (artifactOnly && (session?.status !== "active" || sessionRow?.status !== "active")) return;
+  if (artifactOnly && (session?.status !== "active" || sessionRow?.status !== "active")) {
+    drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
+    return;
+  }
   if (!isChatRelayTarget(sessionId, session?.status ?? null, sessionRow?.status ?? null, session?.endedAt ?? null)) {
+    drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
     deps.log.warn(
       `egress.handleChatPosted skipped unrelayable session message_id=${row.id} row_session_id=${sessionId ?? "null"} ` +
       `session_status=${session?.status ?? "null"} discord_status=${sessionRow?.status ?? "null"} ` +
@@ -159,6 +183,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
       ? metaChannelId
       : (sessionRow ? sessionRow.channel_id : metaChannelId);
   if (!channelId) {
+    drop(deps, "chat.posted", sessionId, "channel_unresolved", row.id);
     deps.log.warn(`egress.handleChatPosted no channel resolved message_id=${row.id} row_session_id=${sessionId ?? "null"}`);
     return;
   }
@@ -171,19 +196,26 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     deps.log,
     deps.resolveWorkspaceRoots?.() ?? [],
   );
-  if (chatPolicy && !shouldRelaySessionChatPost(chatPolicy, { ...chatPost, attachmentCount: attachFiles.length })) return;
+  if (chatPolicy && !shouldRelaySessionChatPost(chatPolicy, { ...chatPost, attachmentCount: attachFiles.length })) {
+    drop(deps, "chat.posted", sessionId, "chat_policy", row.id);
+    return;
+  }
   // File I/O can outlive the session or its surface. Never route this exception
   // to a replacement channel or create a late artifact in the teardown window.
   if (artifactOnly && sessionId) {
     const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
     const currentSession = deps.readModel.getSessionRelayState(sessionId);
     if (currentSession?.status !== "active" || currentSurface?.status !== "active"
-      || currentSurface.channel_id !== channelId) return;
+      || currentSurface.channel_id !== channelId) {
+      drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
+      return;
+    }
   }
   const client = isSessionSurface
     ? await deps.webhooks.getForSession(sessionId)
     : await deps.webhooks.getForChannel(channelId);
   if (!client) {
+    drop(deps, "chat.posted", sessionId, "no_webhook", row.id);
     deps.log.warn(`egress.handleChatPosted no webhook client message_id=${row.id} channel=${channelId} sessionRow=${sessionRow ? "yes" : "no"}`);
     return;
   }
@@ -191,7 +223,10 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   if (artifactOnly && sessionId) {
     const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
     if (deps.readModel.getSessionRelayState(sessionId)?.status !== "active"
-      || currentSurface?.status !== "active" || currentSurface.channel_id !== channelId) return;
+      || currentSurface?.status !== "active" || currentSurface.channel_id !== channelId) {
+      drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
+      return;
+    }
   }
 
   const author = resolveAuthor(row);
@@ -226,6 +261,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     deps.messageMap.put(res.id, row.id);
     return;
   }
+  drop(deps, "chat.posted", sessionId, "send_failed", row.id);
   deps.log.warn(`egress: chat.posted relay returned empty response message_id=${row.id} channel=${channelId}`);
 }
 
@@ -240,8 +276,12 @@ async function handleSessionMessage(
   // A lost/ended session must still clear a status post it already delivered.
   // This exception edits an existing post only; it cannot create late output.
   const terminalDelivery = terminalTurn && deps.deliveryRepo.findExternalId(ev.message.id, "discord");
-  if (!isActiveRelayTarget(session?.status ?? null, sessionRow?.status ?? null, session?.endedAt ?? null) && !terminalDelivery) return;
+  if (!isActiveRelayTarget(session?.status ?? null, sessionRow?.status ?? null, session?.endedAt ?? null) && !terminalDelivery) {
+    drop(deps, "session.message", ev.target_session_id, "inactive_session", ev.message.id);
+    return;
+  }
   if (!session) {
+    drop(deps, "session.message", ev.target_session_id, "session_unknown", ev.message.id);
     deps.log.warn(`egress: session.message active check inconsistent session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }
@@ -253,9 +293,15 @@ async function handleSessionMessage(
     platform: "discord",
     relayedUserOrigins: DISCORD_RELAYED_USER_ORIGINS,
     hideThinking: deps.messageOptimizationEnabled === true,
-  })) return;
+  })) {
+    drop(deps, "session.message", ev.target_session_id, "not_relayable", ev.message.id);
+    return;
+  }
   const outputPolicy = deps.relayOutputPolicy?.(ev.target_session_id);
-  if (outputPolicy && !shouldRelaySessionMessage(ev.message, outputPolicy) && !terminalDelivery) return;
+  if (outputPolicy && !shouldRelaySessionMessage(ev.message, outputPolicy) && !terminalDelivery) {
+    drop(deps, "session.message", ev.target_session_id, "output_policy", ev.message.id);
+    return;
+  }
 
   const content = formatSessionMessageContent(ev.message);
   const existingDiscordId = deps.deliveryRepo.findExternalId(ev.message.id, "discord");
@@ -269,13 +315,18 @@ async function handleSessionMessage(
       });
       return;
     }
+    drop(deps, "session.message", ev.target_session_id, "edit_failed", ev.message.id);
     deps.log.warn(`egress: session.message edit failed session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }
-  if (existingDiscordId) return;
+  if (existingDiscordId) {
+    drop(deps, "session.message", ev.target_session_id, "already_delivered", ev.message.id);
+    return;
+  }
 
   const client = await deps.webhooks.getForSession(ev.target_session_id);
   if (!client) {
+    drop(deps, "session.message", ev.target_session_id, "no_webhook", ev.message.id);
     deps.log.warn(`egress: session.message no webhook client session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }
@@ -302,6 +353,7 @@ async function handleSessionMessage(
       : {}),
   });
   if (!res) {
+    drop(deps, "session.message", ev.target_session_id, "send_failed", ev.message.id);
     deps.log.warn(`egress: session.message relay returned empty response session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }

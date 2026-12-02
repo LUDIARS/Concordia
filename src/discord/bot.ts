@@ -40,6 +40,10 @@ import { makeSessionMessageDeliveryRepo } from "../db/session-message-delivery-r
 import type { RevisorTestWorkflowSource } from "../pr/revisor-test-workflow-client.js";
 import { detachFromCategory, ensureDeskChannel, ensureDiscordLayout, ensureIntakeChannel, type DiscordConfigSnapshot, type EnsureLayoutOptions } from "./config.js";
 import { getEgressDedupStats, handleEvent as handleEgressEvent, isActiveRelayTarget } from "./egress.js";
+import { relayDropRecorder, reportRelayDrop } from "./relay-health/drop-recorder.js";
+import { createRelayStallMonitor, RELAY_STALL_TICK_MS } from "./relay-health/stall-monitor.js";
+import { makeRelayStallRepo } from "./relay-health/stall-repo.js";
+import { buildRelayHealthSnapshot } from "./relay-health/stall-snapshot.js";
 import { handleMessage as handleIngressMessage } from "./ingress.js";
 import { discordArticleFlow } from "./knowledge-flow.js";
 import { DirectorRepo } from "../director/repo.js";
@@ -1159,6 +1163,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     return session ? readSessionWorkPhase(session).phase : "unknown" as const;
   };
   let monitorTimer: ReturnType<typeof setInterval> | null = null;
+  let relayStallTimer: ReturnType<typeof setInterval> | null = null;
   let serviceStatusDiscord: ReturnType<typeof startServiceStatusDiscord> | null = null;
   let prQueueTimer: ReturnType<typeof setInterval> | null = null;
   let reconcileTimer: ReturnType<typeof setInterval> | null = null;
@@ -1347,6 +1352,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     backgroundTimers.clear();
     if (costTimer) { clearInterval(costTimer); costTimer = null; }
     if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
+    if (relayStallTimer) { clearInterval(relayStallTimer); relayStallTimer = null; }
     void serviceStatusDiscord?.stop();
     serviceStatusDiscord = null;
     if (prQueueTimer) { clearInterval(prQueueTimer); prQueueTimer = null; }
@@ -1671,6 +1677,32 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         monitorTimer.unref?.();
       } else {
         log.info("monitor channel refresh disabled");
+      }
+      // 配達の停止判定 (spec/feature/discord-relay-health.md)。 本社のボットだけが、 本社のセッションを見て
+      // 報告チャンネルへ知らせる。 読み取りと投稿だけで、 配達の再送や修復はしない。
+      if (!subsidiaryId && !relayStallTimer) {
+        const relayStallRepo = makeRelayStallRepo(deps.db);
+        const relayStallMonitor = createRelayStallMonitor({
+          snapshot: (nowSec) => buildRelayHealthSnapshot({
+            repo: relayStallRepo,
+            drops: relayDropRecorder,
+            nowSec,
+            include: ownsSession,
+          }),
+          post: async (text) => {
+            const channelId = layout?.metaChannels.houkoku;
+            if (!channelId || !webhooks) return false;
+            const client = await webhooks.getForChannel(channelId);
+            if (!client) return false;
+            const sent = await webhooks.send(client, { content: text, username: "Cc 配達監視", allowedMentions: { parse: [] } });
+            return sent !== null;
+          },
+          log,
+        });
+        relayStallTimer = setInterval(() => {
+          void relayStallMonitor.tick().catch((e) => log.warn(`relay-health: stall check failed: ${(e as Error).message}`));
+        }, RELAY_STALL_TICK_MS);
+        relayStallTimer.unref?.();
       }
       // pr-queue: 各セッションが作った PR のキューを定期更新 + pr.changed で即時再描画.
       const refreshPrQueue = instrumentDiscord("prQueueRefresh", async () => {
@@ -2810,12 +2842,28 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (ev.type === "error.reported") {
       return;
     }
-    if (!layout || !webhooks) return;
+    if (!layout || !webhooks) {
+      if (ev.type === "session.message" || ev.type === "chat.posted") {
+        reportRelayDrop(relayDropRecorder, log, {
+          sessionId: eventSessionId(ev), reason: "no_layout", path: "route",
+          messageId: ev.type === "session.message" ? ev.message.id : ev.message_id,
+        });
+      }
+      return;
+    }
 
     // subsidiary-only 可視: このイベントが対象とするセッションが Bot の scope 外なら無視する
     // (本社 Bot は子会社セッションを写さず、 子会社 Bot は自分のセッションのみ写す)。
     const evSid = eventSessionId(ev);
-    if (evSid !== null && !ownsSession(evSid)) return;
+    if (evSid !== null && !ownsSession(evSid)) {
+      if (ev.type === "session.message" || ev.type === "chat.posted") {
+        reportRelayDrop(relayDropRecorder, log, {
+          sessionId: evSid, reason: "not_owned", path: "route",
+          messageId: ev.type === "session.message" ? ev.message.id : ev.message_id,
+        });
+      }
+      return;
+    }
 
     if (ev.type === "usage_budget.resumable") {
       // 予算が戻った中断セッションのスレッドへ「再開」ボタンを出す (usage-budgets.md §5.3)。
@@ -3381,6 +3429,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         messageMap,
         deliveryRepo: sessionMessageDeliveryRepo,
         messageOptimizationEnabled: env.messageOptimizationEnabled,
+        drops: (event) => reportRelayDrop(relayDropRecorder, log, event),
         resolveWorkspaceRoots: deps.resolveWorkspaceRoots,
         // ready の報告用プライベートチャンネルへの明示投稿を通す (private-channels.md §4)。
         isReadyPrivateChannel: (channelId) => privateChannelsRepo.isReadyChannel(channelId),

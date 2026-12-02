@@ -6592,6 +6592,21 @@
     {"source":"src/bootstrap/core.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":[]},
     {"source":"src/chat-worker.ts","tests":["src/platform/reaction-workflow-knowledge.test.ts"],"contracts":[]},
     {"source":"web/src/api.ts","tests":["web/src/pages/KnowledgeChannels.test.tsx"],"contracts":[]},
-    {"source":"web/src/pages/KnowledgeChannels.tsx","tests":["web/src/pages/KnowledgeChannels.test.tsx"],"contracts":[]}
+    {"source":"web/src/pages/KnowledgeChannels.tsx","tests":["web/src/pages/KnowledgeChannels.test.tsx"],"contracts":[]},
+    {"source":"src/discord/relay-health/drop-reasons.ts","tests":["src/discord/relay-health/drop-recorder.test.ts","src/discord/egress-drops.test.ts"],"contracts":["CC-RLYH-01"]},
+    {"source":"src/discord/relay-health/drop-recorder.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-01"]},
+    {"source":"src/discord/relay-health/stall-policy.ts","tests":["src/discord/relay-health/stall-policy.test.ts","src/discord/relay-health/stall-snapshot.test.ts"],"contracts":["CC-RLYH-02","CC-RLYH-03","CC-RLYH-04"]},
+    {"source":"src/discord/relay-health/stall-repo.ts","tests":["src/discord/relay-health/stall-snapshot.test.ts"],"contracts":["CC-RLYH-02","CC-RLYH-03"]},
+    {"source":"src/discord/relay-health/stall-snapshot.ts","tests":["src/discord/relay-health/stall-snapshot.test.ts","src/api/relay-health.test.ts"],"contracts":["CC-RLYH-02","CC-RLYH-04"]},
+    {"source":"src/discord/relay-health/stall-notice.ts","tests":["src/discord/relay-health/stall-notice.test.ts"],"contracts":["CC-RLYH-05"]},
+    {"source":"src/discord/relay-health/stall-monitor.ts","tests":["src/discord/relay-health/stall-monitor.test.ts"],"contracts":["CC-RLYH-05","CC-RLYH-06"]},
+    {"source":"src/api/relay-health.ts","tests":["src/api/relay-health.test.ts"],"contracts":["CC-RLYH-04","CC-RLYH-06"]},
+    {"source":"web/src/pages/monitor/RelayHealthSection.tsx","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]},
+    {"source":"src/discord/egress.ts","tests":["src/discord/egress-drops.test.ts","src/discord/egress.test.ts"],"contracts":["CC-RLYH-01"]},
+    {"source":"src/discord/bot.ts","tests":["src/discord/egress-drops.test.ts","src/discord/relay-health/stall-monitor.test.ts"],"contracts":["CC-RLYH-01","CC-RLYH-05"]},
+    {"source":"src/api/register-core.ts","tests":["src/api/relay-health.test.ts"],"contracts":["CC-RLYH-04"]},
+    {"source":"src/bootstrap/core.ts","tests":["src/api/relay-health.test.ts"],"contracts":["CC-RLYH-04"]},
+    {"source":"web/src/api.ts","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]},
+    {"source":"web/src/pages/Monitor.tsx","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]}
   ]
 }

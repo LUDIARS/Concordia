@@ -208,6 +208,7 @@ import { createChildLogger } from "../shared/logger.js";
 import { harnessRulesRouter } from "./harness-rules.js";
 import { staffRouter } from "./staff.js";
 import { powerShellAuditRouter } from "./powershell-audit.js";
+import { relayHealthRouter, type RelayHealthApiDeps } from "./relay-health.js";
 import { harnessSessionRouter } from "./harness-session.js";
 import { TaskBranchService } from "../harness/reliability/task-branch-service.js";
 import { nextRootCommandDrift, readRootCommandDrift, ROOT_COMMAND_DRIFT_KEY } from "../harness/reliability/root-command-drift.js";
@@ -435,6 +436,8 @@ export interface CoreDelegationDeps {
   staff?: StaffRepo;
   /** PowerShell 実行の監査ログ。 未注入なら /v1/powershell は生えない (読み取りだけ)。 */
   powerShellAudit?: Pick<import("../db/powershell-audit.js").PowerShellAudit, "list">;
+  /** Discord 配達の停止判定 (読み取りだけ)。 未注入なら /v1/discord/relay-health は生えない。 */
+  relayHealth?: RelayHealthApiDeps;
   /** Revisor local PR の読み取り口。 未注入なら /v1/prs/revisor は configured=false。 */
   revisorLocalPrs?: RevisorLocalPrReader;
   /** Revisor へのサービス版照会。 未注入なら /v1/service-versions は 503。 */
@@ -1061,6 +1064,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   }
   if (deps.powerShellAudit) {
     app.route("/v1/powershell", powerShellAuditRouter(deps.powerShellAudit));
+  }
+  if (deps.relayHealth) {
+    app.route("/v1/discord", relayHealthRouter(deps.relayHealth));
   }
   if (deps.teamDiscussionAttachments) {
     app.route("/v1/teams", teamDiscussionAttachmentsRouter(deps.teamDiscussionAttachments));

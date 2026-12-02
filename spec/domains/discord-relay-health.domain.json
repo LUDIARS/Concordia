@@ -1,0 +1,29 @@
+{
+  "name": "discord-relay-health",
+  "description": "Concordia に保存した発言が Discord へ届かなくなったことを、保存済みの発言と配達記録の差から判定し、API・管理画面・報告チャンネルで知らせる。配達が止まる全箇所は理由の分類を残す。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)spec/feature/discord-relay-health.md$"
+    },
+    {
+      "pathPattern": "(^|/)src/discord/relay-health/[^/]+.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/discord/egress-drops.test.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/relay-health(.test)?.ts$"
+    },
+    {
+      "pathPattern": "(^|/)web/src/pages/monitor/RelayHealthSection(.test)?.tsx$"
+    }
+  ],
+  "cardTemplate": "Explain how a stalled Discord delivery is detected from stored messages and delivery records, which reason categories are recorded when delivery stops, and where the stop is shown and announced.",
+  "specRefs": [
+    "spec/feature/discord-relay-health.md",
+    "spec/feature/discord-lictor-relay.md",
+    "spec/feature/discord-chat-relay.md"
+  ]
+}

@@ -15,6 +15,7 @@ import { DelegationSpawnForm } from "../components/DelegationSpawnForm.js";
 import { OrganizationsSection } from "./monitor/OrganizationsSection.js";
 import { MachinesSection, PerformanceSection } from "./monitor/PerformanceSections.js";
 import { SessionList } from "./monitor/SessionList.js";
+import { RelayHealthSection } from "./monitor/RelayHealthSection.js";
 
 export function Monitor() {
   const { data, error } = useLiveQuery(
@@ -109,6 +110,7 @@ export function Monitor() {
         </section>
       )}
 
+      <RelayHealthSection />
       <OrganizationsSection active={data.active} />
       <MachinesSection />
       <PerformanceSection />

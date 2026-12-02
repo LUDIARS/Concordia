@@ -45,6 +45,8 @@ updated: 2026-07-31
 
 ## 信頼境界 (Phase 0)
 
+- 本社 listener は Cc 本体が起動・終了を所有する。プロセス境界と Discord 連携の現状は
+  [複数拠点 Gateway の現状確認](federation-gateway-boundary.md) を参照。
 - 連合 listener は `node:http` の専用サーバ + `WebSocketServer` で、既存 `/v1`
   (loopback 信頼境界) とは**別ポート・別 origin**。`isLoopbackHost` の起動時拒否は
   変更していない。

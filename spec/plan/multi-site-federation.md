@@ -72,6 +72,10 @@ Concordia を複数の拠点 (PC) で動かし、各 PC にログインしたユ
 
 ## アーキテクチャ (採用案: 本社 Gateway ハブ + イベント連合)
 
+以下は採用時の構成案。本社 Cc と Discord Gateway の実際のプロセス境界、
+拠点フォーラムとのミラー、独立プロセス案の受け入れ条件は
+[複数拠点 Gateway の現状確認](../feature/federation-gateway-boundary.md) を参照。
+
 ```
 Discord ⇄ (Gateway ×1) 本社 Concordia
                           │  連合リンク (WS, Excubitor federation と同型)
@@ -103,8 +107,9 @@ Discord ⇄ (Gateway ×1) 本社 Concordia
 
 ### 連合リンク
 
-- トランスポート: WebSocket over TLS (`wss`) 固定。子会社 → 本社へ outbound 接続
-  (拠点側の NAT/FW を跨がない)。平文 `ws` は拠点間がマシンを跨ぐため不可。
+- トランスポート: 拠点 → 本社へ outbound 接続する。現行の通信路は Tailscale の tailnet を正とし、
+  loopback または tailnet IP リテラルには `ws://`、tailnet 外には TLS 前段の `wss://` を使う。
+  詳細は [連合リンクの信頼境界](../feature/federation-link.md#信頼境界-phase-0) を参照。
 - 認証: 拠点ごとの事前共有トークン + 子会社 ID。本社側で登録制 (Excubitor peer と同様)。
   トークンは既存の secret-box (`src/shared/secret-box.ts`) に置き、比較は定数時間で行う。
   認証失敗はレート制限 + 監査ログ。

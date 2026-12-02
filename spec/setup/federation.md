@@ -24,7 +24,7 @@ updated: 2026-08-15
 
 Federation connects a headquarters (HQ) Concordia service to registered remote sites over WebSocket. It is opt-in: no federation listener starts unless the resolved DB → environment setting enables it.
 
-The ordinary loopback management API remains on port `11111`. The federation listener uses port **`11112`**. This repository's `excubitor.catalog.yaml` fragment only records that intent as a comment — `ServiceSchema` allows one primary port per service, so the fragment declares no service and therefore does not machine-reserve `11112`. The authoritative allocation still lives in `Excubitor/catalog/services.yaml`; keep it, the fragment comment, and the listener environment in sync, and do not replace or edit the existing catalog `concordia` entry for port `11111`.
+The ordinary loopback management API remains on port `11111`. The service-owned [`excubitor.catalog.yaml`](../../excubitor.catalog.yaml) records **`11112`** as the federation port in a comment. The federation listener runs inside Concordia, and that comment does not reserve the port. Configure the listener port explicitly through the settings API or environment.
 
 ## 1. Configure the HQ listener
 
@@ -44,7 +44,7 @@ CONCORDIA_FEDERATION_LISTEN_HOST=127.0.0.1
 CONCORDIA_FEDERATION_LISTEN_PORT=11112
 ```
 
-The listener speaks plaintext WebSocket and carries site tokens on the wire, so keep the loopback bind above unless a TLS-terminating tunnel or reverse proxy already fronts it. To accept remote sites, put that TLS front end in place first, then widen the bind to the narrowest address that reaches it — the specific interface the proxy connects from, and `0.0.0.0` only when no narrower address works.
+The listener speaks plaintext WebSocket and carries site tokens on the wire. Keep the loopback bind for local use. For tailnet sites, bind to the HQ tailnet IP as in §2a so WireGuard protects the link. Outside the tailnet, use a TLS-terminating tunnel or reverse proxy and bind to the narrowest interface it can reach.
 
 Check both the desired setting and the actual bind state through the ordinary loopback API:
 
@@ -112,7 +112,7 @@ CONCORDIA_FEDERATION_SITE_ID=osaka-dev
 CONCORDIA_FEDERATION_SITE_TOKEN=<token-returned-at-registration>
 ```
 
-`CONCORDIA_FEDERATION_HQ_URL` is the HQ listener's WebSocket endpoint. The listener only serves the path `/federation/ws` (`src/federation/hq-listener.ts`); a URL with no path (for example `wss://hq.example.invalid`) is completed to that path automatically, but any other explicit path is used as given and the handshake fails. The client accepts `ws://` only for loopback hosts. For every non-loopback host, use **`wss://`**; a plaintext remote `ws://` URL is rejected by the site client before it connects.
+`CONCORDIA_FEDERATION_HQ_URL` is the HQ listener's WebSocket endpoint. The listener only serves the path `/federation/ws` (`src/federation/hq-listener.ts`); a URL with no path (for example `wss://hq.example.invalid`) is completed to that path automatically, but any other explicit path is used as given and the handshake fails. The client accepts `ws://` for loopback hosts and tailnet IP literals. Use **`wss://`** for other destinations, including MagicDNS hostnames.
 
 The site ID and token must exactly match the registration response. Keep the token in the remote site's secret store and never add it to an example file or repository configuration.
 

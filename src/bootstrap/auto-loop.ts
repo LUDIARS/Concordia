@@ -97,18 +97,17 @@ export function createAutoLoopRuntime(deps: {
       return { ...current, body: task.body, assigned: current.assigned ?? false };
     },
     inspect,
-    createQuestion(task, requestId, details, approval) {
+    createQuestion(task, requestId, details) {
       return (deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId) ?? deps.questions.insert({
         session_id: AUTO_LOOP_QUESTION_OWNER, providerRequestId: requestId,
-        question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`
-          + (approval ? "\n重いタスクです。着手してよいですか。" : ""),
-        options: approval ? ["着手を承認する", "タスクを保留する"] : [],
+        question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`,
+        options: [],
       })).id;
     },
     answer(row) {
       const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
-      return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null && question.answer_text
-        ? { text: question.answer_text, index: question.answer_index } : null;
+      return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null
+        ? question.answer_text : null;
     },
     async invoke(task, runId, answer, version) {
       const result = await deps.delegation.invoke({

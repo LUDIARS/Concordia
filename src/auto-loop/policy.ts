@@ -47,10 +47,8 @@ export function canReserve(limit: number, reserved: number, globalLimit: number,
 // @ts-expect-error augur-inject
 canReserve = contract(canReserve, { ...augurContract_9aae82b6, contractId: 'auto-loop-C-2', mode: 'observe', sample: 1, where: 'src/auto-loop/policy.ts:32', rule: 'contract-wrap', id: '9aae82b6' }); /* augur-inject:contract-wrap:9aae82b6 */
 
-export function inspectionAction(priority: string | null, inspection: Inspection, approved: boolean):
-  "unclear" | "implemented" | "approval" | "dispatch" {
-  if (inspection.kind !== "ready") return inspection.kind;
-  return inspection.heavy && priorityRank(priority) > 0 && !approved ? "approval" : "dispatch";
+export function inspectionAction(inspection: Inspection): "unclear" | "implemented" | "dispatch" {
+  return inspection.kind === "ready" ? "dispatch" : inspection.kind;
 }
 // @ts-expect-error augur-inject
 inspectionAction = contract(inspectionAction, { ...augurContract_eab0a557, contractId: 'auto-loop-C-3', mode: 'observe', sample: 1, where: 'src/auto-loop/policy.ts:36', rule: 'contract-wrap', id: 'eab0a557' }); /* augur-inject:contract-wrap:eab0a557 */

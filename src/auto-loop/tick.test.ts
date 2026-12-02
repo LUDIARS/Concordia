@@ -1,5 +1,6 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
 import { AutoLoopRepository } from "./repository.js";
 import { AutoLoopTick, type TaskForInspection } from "./tick.js";
 import type { Candidate, Inspection } from "./policy.js";
@@ -19,7 +20,7 @@ function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection
   const repository = new AutoLoopRepository(db);
   repository.setEnabled("Cc", true);
   const runs = new Map<string, "delegated" | "completed" | "failed">();
-  const answers = new Map<number, { text: string; index: number | null }>();
+  const answers = new Map<number, string>();
   const list = vi.fn(async (project: string) => tasks.filter((task) => task.project === project));
   const inspect = vi.fn(async (task: TaskForInspection, _answer?: string): Promise<Inspection> =>
     verdicts[task.reference] ?? { kind: "ready", heavy: false, reason: "scoped" });
@@ -112,7 +113,7 @@ describe("Actio auto-loop", () => {
     expect(f.invoke).not.toHaveBeenCalled();
   });
 
-  it("leaves waiting and implemented tasks out of slots and resumes authorized answers after restart", async () => {
+  it("dispatches a heavy medium-priority task and keeps clarification and implemented paths", async () => {
     const verdicts: Record<string, Inspection> = {
       "a-heavy": { kind: "ready", heavy: true, reason: "new feature" },
       "b-unclear": { kind: "unclear", question: "which API?" },
@@ -120,17 +121,54 @@ describe("Actio auto-loop", () => {
     };
     const f = fixture(Object.keys(verdicts).map((id) => task(id)).concat(task("d-ready")), verdicts);
     await f.makeTick().run(() => true);
-    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["d-ready"]);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["a-heavy", "d-ready"]);
+    expect(f.createQuestion.mock.calls).toHaveLength(1);
     expect(f.repository.task("c-existing")?.detail).toContain("src/feature.ts:12");
-    expect(f.repository.task("a-heavy")?.phase).toBe("approval");
+    expect(f.repository.task("a-heavy")?.phase).toBe("delegated");
     expect(f.repository.task("b-unclear")?.phase).toBe("unclear");
-    f.answers.set(1, { index: 0, text: "proceed" });
-    f.answers.set(2, { index: null, text: "use API v2" });
+    f.answers.set(1, "use API v2");
     verdicts["b-unclear"] = { kind: "ready", heavy: false, reason: "answered" };
     await f.makeTick().run(() => true);
-    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["d-ready", "a-heavy", "b-unclear"]);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["a-heavy", "d-ready", "b-unclear"]);
     expect(f.invoke.mock.calls.at(-1)?.[2]).toBe("use API v2");
     expect(f.inspect.mock.calls.at(-1)?.[1]).toBe("use API v2");
+  });
+
+  it("reserves a legacy approval once when scope, ownership and capacity allow it", async () => {
+    const item = task("legacy", { project: "Ai", category: "Label", priority: "low" });
+    const f = fixture([item]);
+    const revision = actioTaskRevision(item.title, item.body, item.priority);
+    f.repository.record(item, revision, "approval", "new feature", NOW, 42);
+    const tick = f.makeTick();
+    await tick.run(() => true);
+    f.repository.setCategoryEnabled("Label", true);
+    await tick.run(() => false);
+    f.capacity.globalUsed = f.capacity.globalLimit;
+    await tick.run(() => true);
+    expect(f.repository.task(item.reference)?.phase).toBe("approval");
+    expect(f.invoke).not.toHaveBeenCalled();
+
+    f.capacity.globalUsed = 0;
+    await tick.run(() => true);
+    expect(f.repository.task(item.reference)?.phase).toBe("delegated");
+    expect(f.inspect).not.toHaveBeenCalled();
+    expect(f.createQuestion).not.toHaveBeenCalled();
+    expect(f.invoke.mock.calls.at(-1)?.[2]).toBeUndefined();
+
+    f.answers.set(42, "late approval");
+    await f.makeTick().run(() => true);
+    expect(f.invoke).toHaveBeenCalledOnce();
+  });
+
+  it("reinspects a legacy approval after the Actio revision changes", async () => {
+    const item = task("changed");
+    const f = fixture([item], { changed: { kind: "unclear", question: "which API?" } });
+    f.repository.record(item, "old-revision", "approval", "new feature", NOW, 42);
+    await f.makeTick().run(() => true);
+    expect(f.inspect).toHaveBeenCalledWith(item, undefined);
+    expect(f.repository.task(item.reference)).toMatchObject({ phase: "unclear", questionId: 1 });
+    expect(f.repository.ownsQuestion(42)).toBe(false);
+    expect(f.invoke).not.toHaveBeenCalled();
   });
 
   it("stops after OFF during inspection and reconciles accepted work while OFF", async () => {

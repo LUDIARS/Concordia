@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
 import { canReserve, inspectionAction, orderCandidates, type Candidate, type Inspection } from "./policy.js";
 import type { AutoLoopRepository, LoopTask } from "./repository.js";
-import { resumeAfterAnswer } from "./human-gate.js";
 
 export interface TaskForInspection extends Candidate {
   body: string;
@@ -15,8 +14,8 @@ interface TickPorts {
   list(project: string): Promise<Candidate[]>;
   read(candidate: Candidate): Promise<TaskForInspection>;
   inspect(task: TaskForInspection, answer: string | undefined): Promise<Inspection>;
-  createQuestion(task: Candidate, requestId: string, details: string, approval: boolean): number;
-  answer(row: LoopTask): { text: string; index: number | null } | null;
+  createQuestion(task: Candidate, requestId: string, details: string): number;
+  answer(row: LoopTask): string | null;
   invoke(task: Candidate, runId: string, humanAnswer: string | undefined, expectedRevision: string): Promise<{ ok: boolean; error?: string }>;
   runOutcome(runId: string): { phase: "delegated" | "pr_submitted" | "completed" | "failed"; detail: string } | null;
   capacity(): { limit: number; globalLimit: number; globalUsed: number };
@@ -65,44 +64,41 @@ export class AutoLoopTick {
         repository.advance(row, "failed", "委託台帳に受付の確証がありません。Actio と照合してください。", now());
       }
     }
-    for (const row of repository.tasks("unclear", "approval")) {
+    for (const row of repository.tasks("unclear")) {
       const answer = this.ports.answer(row);
-      if (!answer || (row.phase !== "unclear" && row.phase !== "approval")) continue;
-      const result = resumeAfterAnswer(row.phase, answer);
-      repository.answer(row, result.phase, result.phase === "answered" ? result.text : row.detail);
+      if (answer) repository.answer(row, answer);
     }
   }
 
   private async handle(candidate: Candidate, ownsWork: () => boolean): Promise<void> {
     const { repository, now } = this.ports;
     const row = repository.task(candidate.reference);
-    if (row?.runId || row?.phase === "unclear" || row?.phase === "approval") return;
+    if (row?.runId || row?.phase === "unclear") return;
     let task = await this.ports.read(candidate);
     if (task.status !== "pending" || task.assigned || !ownsWork() || !repository.isTarget(task)) return;
     const version = actioTaskRevision(task.title, task.body, task.priority);
-    const sameVersion = row?.version === version;
-    if (sameVersion && (row?.phase === "implemented" || row?.phase === "declined")) return;
-    const approved = sameVersion && row?.phase === "approved";
-    const answer = sameVersion ? row?.clarification ?? undefined : undefined;
-    const inspection = approved ? { kind: "ready" as const, heavy: true, reason: row!.detail }
+    const previous = row?.version === version ? row : undefined;
+    if (previous?.phase === "implemented" || previous?.phase === "declined") return;
+    const answer = previous?.clarification ?? undefined;
+    // Legacy approval rows already passed inspection for this Actio revision.
+    const inspection = previous?.phase === "approval" || previous?.phase === "approved"
+      ? { kind: "ready" as const, heavy: true, reason: previous.detail }
       : await this.ports.inspect(task, answer);
     if (!ownsWork() || !repository.isTarget(task)) return;
-    if (!repository.enabled().has(task.project) && !approved) {
+    if (!repository.enabled().has(task.project)) {
       // A category may change in Actio while inspection is in flight.
       task = await this.ports.read(task);
       if (!ownsWork() || task.status !== "pending" || task.assigned || !repository.isTarget(task)
         || actioTaskRevision(task.title, task.body, task.priority) !== version) return;
     }
-    const action = inspectionAction(task.priority, inspection, approved);
-    if (inspection.kind === "implemented") {
-      repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());
-      return;
-    }
-    if (action === "approval" || inspection.kind === "unclear") {
-      const requestId = `${task.reference}:${version}:${(row?.attempt ?? 0) + 1}`;
-      const detail = inspection.kind === "unclear" ? inspection.question : inspection.reason;
-      const questionId = this.ports.createQuestion(task, requestId, detail, action === "approval");
-      repository.record(task, version, action === "approval" ? "approval" : "unclear", detail, now(), questionId, answer);
+    if (inspectionAction(inspection) !== "dispatch") {
+      if (inspection.kind === "implemented") {
+        repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());
+      } else if (inspection.kind === "unclear") {
+        const requestId = `${task.reference}:${version}:${(row?.attempt ?? 0) + 1}`;
+        const questionId = this.ports.createQuestion(task, requestId, inspection.question);
+        repository.record(task, version, "unclear", inspection.question, now(), questionId, answer);
+      }
       return;
     }
     const { limit, globalLimit, globalUsed } = this.ports.capacity();

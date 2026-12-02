@@ -26,7 +26,7 @@ it("counts each reference once overall and per group, omitting closed and inelig
   ];
   const items = classifyAutoLoopTasks(tasks, tracked, new Set(), new Set(["One"]));
   const counts = countAutoLoopStatus([...items, items[0]!]);
-  expect(counts.total).toEqual({ waiting: 1, processing: 1, humanReply: 2, implementedReview: 1, failed: 1 });
+  expect(counts.total).toEqual({ waiting: 2, processing: 1, humanReply: 1, implementedReview: 1, failed: 1 });
   expect(counts.projects.get("Ai")?.waiting).toBe(1);
   expect(counts.projects.get("Cc")?.processing).toBe(1);
   expect(counts.categories.get("One")).toEqual(counts.categories.get("Two"));

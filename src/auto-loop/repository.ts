@@ -1,6 +1,7 @@
 import type { Database } from "better-sqlite3";
 import { autoLoopBusinessDate, canReserve, type Candidate } from "./policy.js";
 import { isAutoLoopTarget } from "./scope-policy.js";
+import { resumeAfterAnswer } from "./human-gate.js";
 
 export type TaskPhase = "unclear" | "approval" | "approved" | "answered" | "declined" |
   "implemented" | "reserved" | "delegated" | "pr_submitted" | "completed" | "failed";
@@ -98,10 +99,10 @@ export class AutoLoopRepository {
     })();
   }
 
-  answer(row: LoopTask, phase: "approved" | "answered" | "declined", detail: string): void {
-    const clarification = phase === "answered" ? [row.clarification, detail].filter(Boolean).join("\n") : row.clarification;
-    this.db.prepare("UPDATE auto_loop_tasks SET phase=?, detail=?, clarification=? WHERE reference=? AND phase=? AND questionId=?")
-      .run(phase, detail, clarification, row.reference, row.phase, row.questionId);
+  answer(row: LoopTask, detail: string): void {
+    const clarification = resumeAfterAnswer(row.clarification, detail);
+    this.db.prepare("UPDATE auto_loop_tasks SET phase='answered', detail=?, clarification=? WHERE reference=? AND phase='unclear' AND questionId=?")
+      .run(detail, clarification, row.reference, row.questionId);
   }
 
   reserve(task: Candidate, version: string, runId: string, limit: number, globalLimit: number, globalUsed: number): boolean {
@@ -113,7 +114,7 @@ export class AutoLoopRepository {
         VALUES (@reference,@project,@title,@version,'reserved','',@runId,1,@category)
         ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, runId=excluded.runId, detail='',
           project=excluded.project, title=excluded.title, category=excluded.category
-        WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase NOT IN ('unclear','approval')
+        WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase<>'unclear'
           AND (auto_loop_tasks.phase NOT IN ('implemented','declined') OR auto_loop_tasks.version<>excluded.version)`)
         .run({ ...task, version, runId, category: task.category ?? null }).changes === 1;
     }).immediate();
@@ -168,6 +169,6 @@ export class AutoLoopRepository {
   }
 
   ownsQuestion(id: number): boolean {
-    return !!this.db.prepare("SELECT 1 FROM auto_loop_tasks WHERE questionId=? AND phase IN ('unclear','approval')").get(id);
+    return !!this.db.prepare("SELECT 1 FROM auto_loop_tasks WHERE questionId=? AND phase='unclear'").get(id);
   }
 }

@@ -31,7 +31,6 @@ function bucketOf(row: LoopTask | undefined, task: Candidate | undefined, isWait
       return "processing";
     case "failed":
       return "failed";
-    case "approval":
     case "unclear":
     case "implemented":
       if (task?.status === "done" || task?.status === "cancelled") return undefined;

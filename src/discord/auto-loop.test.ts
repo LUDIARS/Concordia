@@ -35,19 +35,24 @@ it("lets a manager toggle one Actio category in the shared repository", async ()
   } finally { db.close(); }
 });
 
-it("accepts only the explicit approval choice for a heavy task card", () => {
+it("rejects legacy approval card responses and accepts clarification answers", () => {
   const db = new Database(":memory:");
   try {
     applyMigrations(db);
     const questions = makeDiscordPendingQuestionsRepo(db);
     const repository = new AutoLoopRepository(db);
-    const row = questions.insert({ session_id: AUTO_LOOP_QUESTION_OWNER, question: "進めますか？", options: ["承認", "保留"] });
-    expect(answerAutoLoopQuestion(questions, repository, { question_id: row.id, answer_index: 0 })).toMatchObject({ status: 404 });
-    repository.record({ project: "Cc", reference: "actio:task", title: "task", repoPath: "/cc", status: "pending",
-      priority: "medium", createdAt: "2026-12-01T00:00:00Z" }, "v1", "approval", "設計判断", 0, row.id);
-    expect(answerAutoLoopQuestion(questions, repository, { question_id: row.id, other_text: "承認" })).toMatchObject({ status: 400 });
-    expect(answerAutoLoopQuestion(questions, repository, { question_id: row.id, answer_index: 0 })).toEqual({ ok: true, answer_text: "承認" });
-    expect(questions.findById(row.id)?.answer_index).toBe(0);
-    expect(answerAutoLoopQuestion(questions, repository, { question_id: row.id, answer_index: 1 })).toMatchObject({ status: 409 });
+    const approval = questions.insert({ session_id: AUTO_LOOP_QUESTION_OWNER, question: "進めますか？", options: ["承認", "保留"] });
+    const clarification = questions.insert({ session_id: AUTO_LOOP_QUESTION_OWNER, question: "どの API ですか？", options: [] });
+    const task = { project: "Cc", reference: "actio:task", title: "task", repoPath: "/cc", status: "pending",
+      priority: "medium", createdAt: "2026-12-01T00:00:00Z" };
+    repository.record(task, "v1", "approval", "設計判断", 0, approval.id);
+    expect(answerAutoLoopQuestion(questions, repository, { question_id: approval.id, answer_index: 0 })).toMatchObject({ status: 404 });
+    expect(questions.findById(approval.id)?.answered_at).toBeNull();
+
+    repository.record(task, "v2", "unclear", "どの API ですか？", 0, clarification.id);
+    expect(answerAutoLoopQuestion(questions, repository, { question_id: clarification.id, other_text: "API v2" }))
+      .toEqual({ ok: true, answer_text: "API v2" });
+    expect(answerAutoLoopQuestion(questions, repository, { question_id: clarification.id, other_text: "API v3" }))
+      .toMatchObject({ status: 409 });
   } finally { db.close(); }
 });

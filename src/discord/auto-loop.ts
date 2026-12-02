@@ -76,7 +76,7 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
     const send = (key: string, marker: string, post: (channel: TextChannel) => Promise<string | null>) =>
       deliver(deps, key, marker, post, () => stopped)
         .catch(() => deps.warn(`オートループの配達を確認できませんでした (${key})`));
-    for (const row of deps.repository.tasks("unclear", "approval")) {
+    for (const row of deps.repository.tasks("unclear")) {
       const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
       if (!question || question.answered_at !== null || question.discord_message_id) continue;
       await send(`question:${question.id}`, `question_id=${question.id}`, async (channel) => {

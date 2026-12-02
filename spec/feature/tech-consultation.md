@@ -316,6 +316,8 @@
     (届かないときだけ Canalis の notion-public を写した描画)、Google Drive は「リンクを知っている全員」のものを認証なしで読む。
     https の決まったホスト以外 (ファイルのパス・社内のアドレス) は受けない。Cc は場所と許可だけを持つ (`src/consultation/consult-fetch-link.ts`):
     - 起動 env `CONCORDIA_CONSULT_FETCH_LINK_SCRIPT` にスクリプトの絶対パスを渡す。
+    - Astra の案内は Cc 管理の `consult_fetch_link.fetch_link` に URL を 1 件渡す。ホスト側で相談の取得許可を確認し、Claude と同じ取得器を呼ぶ
+      (下記 SPEC-CONSULT-FETCH-BRIDGE)。この経路は read-only sandbox 内のシェル通信に依存しない。
     - codex (Astra) は相談の CODEX_HOME の config.toml に PreToolUse フックの信頼 (trusted_hash) が記録されているときだけ
       `--disable shell_tool` を外す (`readConsultCodexPreToolHookTrusted`、`confinementArgsFor(..., { codexShell })`)。シェルの制限は
       フック (`tools/consult-codex-hook.mjs` → `tools/consult-fetch-link-command.mjs`) が担い、取得コマンドの形以外は Cc に聞かずに止める
@@ -342,8 +344,6 @@
     - 予算切れからの再開 (`src/control/budget-resume-launch.ts`) は制限付きの引数のまま (安全側。未対応)。
     - 役職フォルダの settings.local.json は起動のたびに書き直すので、同じ役職を制限あり・なしの部署で共有すると、後に
       起動した部署の設定になる。
-    - 未確認 (2026-10-03): codex の `-s read-only` の sandbox で取得スクリプトのネットワーク通信が通るか。通らなければ Astra の取得は
-      「取得中にエラー」になる (閉じ込めは変わらない)。
   - ブランチ切替の案内 (`src/testing/branch-watch.ts` の「⚠️ ブランチ切替を検知しました」) は相談のセッションに出さない
     (2026-10-03 neco 指示「相談窓口へのブランチ切り替えは通知しないでください」)。相談はコードを書かず、案内は相談者に届く。
     判定は作業ディレクトリが置き場所の中か (`isInConsultWorkspace`、`startBranchWatch` の `isExempt`)。
@@ -715,3 +715,19 @@ The bridge requires an affirmative Cc harness gate before retrieval, limits one 
 CC-CONSULT-INV-07 is refined: personal MCP is prohibited; only this managed URL-only capability is allowed. CC-CONSULT-INV-08/11/12 remain intact. Claude command permissions and shared fetcher source are unchanged. No new dependencies or startup network requests are added. Network calls per request: configured Cc gate (session identity and requested URL for existing content checks), then public sites allowed by the existing fetcher; no new credentials are introduced. Existing fetcher DNS/redirect policy is reused, not claimed strengthened here.
 
 Acceptance: unit checks cover fixed configuration, strict input, rejected URL before execution, gate deny/unavailability, bounded output/time failures, concurrency/cancellation; MCP transport exposes one tool and returns shared output unchanged; spawn paths include Codex-specific guidance after shared role guidance. The supplied Notion page is the live comparison target. Rollback removes the managed capability and guidance; do not broaden shell permissions. Runtime deployment remains deferred because the same service also contains the explicitly deferred Opus change.
+
+#### Astra 相談での実地確認
+
+関連タスクは `actio:72773455-f143-434f-908a-0ec88fa30f9f`。実装上は Cc が専用 MCP の設定と相談の取得許可を持ち、
+共有取得器が公開元へのアクセスと取得結果を扱う。従来の read-only シェルからのネットワーク到達性と、
+専用 MCP 経由で相談者が資料を読めるかは別の検証項目で、いずれも本タスクでは実地未確認。
+
+- 実地確認の許可後、制限付きのデザイナーまたはサウンド相談を通常の入口から開く。公開 Notion ページと、
+  「リンクを知っている全員」に共有した Drive ファイルを 1 件ずつ渡す。両資料に既知の短い確認文を用意し、
+  Astra が専用 MCP で取得し、その確認文を回答に反映できることを確認する。
+- セッションの実際のモデルと sandbox、利用したツール、各資料の結果を記録する。失敗時は、MCP の登録・起動、
+  Cc の取得許可、共有取得器から公開元へのアクセスのどこまで進んだかを確認する。ゲート拒否時は取得を実行せず、
+  取得元や本文を照合できない場合は取得成功として扱わない。
+- MCP 経由でも取得できない場合は、失敗した境界と、専用 MCP の設定または共有取得器を修正する案を neco に示す。
+  `workspace-write` と `network_access` を使う案はシェルの書き込み・通信権限が広がるため、
+  CC-CONSULT-INV-07 に照らした判断が必要になる。

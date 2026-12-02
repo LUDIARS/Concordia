@@ -20,7 +20,7 @@ export interface StatusCounts {
 }
 
 export function emptyCounts() {
-  return { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0 };
+  return { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0, timedOut: 0 };
 }
 
 function bucketOf(row: LoopTask | undefined, task: Candidate | undefined, isWaiting: boolean): Bucket | undefined {
@@ -28,9 +28,14 @@ function bucketOf(row: LoopTask | undefined, task: Candidate | undefined, isWait
     case "reserved":
     case "delegated":
     case "pr_submitted":
+    case "stopping":
       return "processing";
     case "failed":
       return "failed";
+    case "timed_out":
+      return "timedOut";
+    case "preflight_needed":
+    case "preconfirm":
     case "unclear":
     case "implemented":
       if (task?.status === "done" || task?.status === "cancelled") return undefined;

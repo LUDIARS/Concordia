@@ -4,7 +4,8 @@ import { isAutoLoopTarget } from "./scope-policy.js";
 import { resumeAfterAnswer } from "./human-gate.js";
 
 export type TaskPhase = "unclear" | "approval" | "approved" | "answered" | "declined" |
-  "implemented" | "reserved" | "delegated" | "pr_submitted" | "completed" | "failed";
+  "implemented" | "reserved" | "delegated" | "pr_submitted" | "completed" | "failed" |
+  "preflight_ready" | "preflight_needed" | "preflight_confirmed" | "preconfirm" | "stopping" | "timed_out";
 
 export interface LoopTask {
   project: string;
@@ -18,6 +19,7 @@ export interface LoopTask {
   attempt: number;
   clarification: string | null;
   category: string | null;
+  stopSessionId?: string | null;
 }
 
 export interface ReportLine {
@@ -47,10 +49,14 @@ export class AutoLoopRepository {
       CREATE TABLE IF NOT EXISTS auto_loop_delivery (
         key TEXT PRIMARY KEY, channelId TEXT NOT NULL, startedAt INTEGER NOT NULL, messageId TEXT
       );
+      CREATE TABLE IF NOT EXISTS auto_loop_stall_observations (
+        runId TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, changedAt INTEGER NOT NULL
+      );
     `);
     db.transaction(() => {
       const columns = db.pragma("table_info(auto_loop_tasks)") as Array<{ name: string }>;
       if (!columns.some(column => column.name === "category")) db.exec("ALTER TABLE auto_loop_tasks ADD COLUMN category TEXT");
+      if (!columns.some(column => column.name === "stopSessionId")) db.exec("ALTER TABLE auto_loop_tasks ADD COLUMN stopSessionId TEXT");
     }).immediate();
   }
 
@@ -107,7 +113,7 @@ export class AutoLoopRepository {
           phase=excluded.phase, detail=excluded.detail, questionId=excluded.questionId, attempt=attempt+1,
           clarification=excluded.clarification, category=excluded.category
         WHERE runId IS NULL`).run({ ...task, version, phase, detail, questionId, clarification, category: task.category ?? null });
-      this.activity({ ...task, phase, detail }, now);
+      if (phase !== "preflight_ready") this.activity({ ...task, phase, detail }, now);
     })();
   }
 
@@ -117,26 +123,58 @@ export class AutoLoopRepository {
       .run(detail, clarification, row.reference, row.questionId);
   }
 
+  resolvePreconfirmation(row: LoopTask, version: string | null, answer: string, decline: boolean, now: number): void {
+    this.db.transaction(() => {
+      const phase = version === null ? "preflight_ready" : decline ? "declined" : "preflight_confirmed";
+      const result = this.db.prepare(`UPDATE auto_loop_tasks SET phase=?, version=?, detail='', clarification=?, questionId=NULL
+        WHERE reference=? AND phase='preconfirm' AND questionId=?`)
+        .run(phase, version ?? "", version === null ? null : answer, row.reference, row.questionId);
+      if (result.changes && version !== null) this.activity({ ...row, phase, detail: "Actio に人間の判断を記録しました。" }, now);
+    })();
+  }
+
+  invalidatePreflight(row: LoopTask): void {
+    this.db.prepare(`UPDATE auto_loop_tasks SET phase='preflight_ready', version='', detail='', clarification=NULL
+      WHERE reference=? AND phase=? AND version=? AND runId IS NULL`).run(row.reference, row.phase, row.version);
+  }
+
+  observeStall(runId: string, fingerprint: string | null, now: number): number {
+    if (fingerprint === null) {
+      this.db.prepare("DELETE FROM auto_loop_stall_observations WHERE runId=?").run(runId);
+      return now;
+    }
+    const observation = this.db.prepare(`INSERT INTO auto_loop_stall_observations (runId,fingerprint,changedAt)
+      VALUES (?,?,?) ON CONFLICT(runId) DO UPDATE SET
+      changedAt=CASE WHEN fingerprint=excluded.fingerprint THEN changedAt ELSE excluded.changedAt END,
+      fingerprint=excluded.fingerprint RETURNING changedAt`).get(runId, fingerprint, now) as { changedAt: number };
+    return observation.changedAt;
+  }
+
   reserve(task: Candidate, version: string, runId: string, limit: number, globalLimit: number, globalUsed: number): boolean {
     return this.db.transaction(() => {
-      const { count } = this.db.prepare("SELECT count(*) AS count FROM auto_loop_tasks WHERE phase IN ('reserved','delegated','pr_submitted')")
+      const { count } = this.db.prepare("SELECT count(*) AS count FROM auto_loop_tasks WHERE phase IN ('reserved','delegated','pr_submitted','stopping')")
         .get() as { count: number };
       if (!this.isTarget(task) || !canReserve(limit, count, globalLimit, globalUsed)) return false;
       return this.db.prepare(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,runId,attempt,category)
         VALUES (@reference,@project,@title,@version,'reserved','',@runId,1,@category)
         ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, runId=excluded.runId, detail='',
           project=excluded.project, title=excluded.title, category=excluded.category
-        WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase<>'unclear'
+        WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase NOT IN ('unclear','preconfirm','preflight_needed')
           AND (auto_loop_tasks.phase NOT IN ('implemented','declined') OR auto_loop_tasks.version<>excluded.version)`)
         .run({ ...task, version, runId, category: task.category ?? null }).changes === 1;
     }).immediate();
   }
 
-  advance(row: LoopTask, phase: "delegated" | "pr_submitted" | "completed" | "failed", detail: string, now: number): void {
-    this.db.transaction(() => {
-      const result = this.db.prepare("UPDATE auto_loop_tasks SET phase=?, detail=? WHERE runId=? AND phase=?")
-        .run(phase, detail, row.runId, row.phase);
+  advance(row: LoopTask, phase: "delegated" | "pr_submitted" | "completed" | "failed" | "stopping" | "timed_out",
+    detail: string, now: number, stopSessionId: string | null = null): boolean {
+    return this.db.transaction(() => {
+      const result = this.db.prepare("UPDATE auto_loop_tasks SET phase=?, detail=?, stopSessionId=? WHERE runId=? AND phase=?")
+        .run(phase, detail, stopSessionId, row.runId, row.phase);
       if (result.changes) this.activity({ ...row, phase, detail }, now);
+      if (result.changes && (phase === "completed" || phase === "failed" || phase === "timed_out")) {
+        this.db.prepare("DELETE FROM auto_loop_stall_observations WHERE runId=?").run(row.runId);
+      }
+      return result.changes === 1;
     })();
   }
 
@@ -181,6 +219,6 @@ export class AutoLoopRepository {
   }
 
   ownsQuestion(id: number): boolean {
-    return !!this.db.prepare("SELECT 1 FROM auto_loop_tasks WHERE questionId=? AND phase='unclear'").get(id);
+    return !!this.db.prepare("SELECT 1 FROM auto_loop_tasks WHERE questionId=? AND phase IN ('unclear','preconfirm')").get(id);
   }
 }

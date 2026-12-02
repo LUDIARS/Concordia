@@ -52,7 +52,7 @@ export function createAutoLoopStatus(deps: {
       const projectsEnabled = deps.repository.enabled();
       const categoriesEnabled = deps.repository.enabledCategories();
       const rows = deps.repository.tasks("unclear", "approval", "implemented", "reserved", "delegated",
-        "pr_submitted", "failed", "completed", "declined");
+        "pr_submitted", "failed", "completed", "declined", "preflight_needed", "preconfirm", "stopping", "timed_out");
       const stampede = deps.repository.stampede();
       const counts = countAutoLoopStatus(classifyAutoLoopTasks(taskSnapshot.value ?? [], rows, projectsEnabled, categoriesEnabled,
         stampede));

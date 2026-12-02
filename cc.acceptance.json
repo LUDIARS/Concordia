@@ -6666,6 +6666,12 @@
     {"source": "src/discord/hideout-ingress.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
     {"source": "src/discord/bot.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
     {"source": "src/discord/team-discussion-history.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]}
-    ,{"source":"src/auto-loop/stampede-policy.ts","tests":["src/auto-loop/stampede-policy.test.ts","src/auto-loop/tick.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/stampede-policy.ts","tests":["src/auto-loop/stampede-policy.test.ts","src/auto-loop/tick.test.ts"],"contracts":["stampede-C-901"]}
+    ,{"source":"src/auto-loop/stampede-confirmation.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/stampede-preflight-inspection.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/stampede-cutoff.ts","tests":["src/auto-loop/stampede-cutoff.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/stampede-stall-policy.ts","tests":["src/auto-loop/stampede-cutoff.test.ts"],"contracts":["stampede-C-902"]}
+    ,{"source":"src/auto-loop/session-blocker-observation.ts","tests":["src/auto-loop/session-blocker-observation.test.ts"],"contracts":[]}
+    ,{"source":"src/bootstrap/auto-loop-stall-observer.ts","tests":["src/auto-loop/session-blocker-observation.test.ts","src/auto-loop/stampede-cutoff.test.ts"],"contracts":[]}
   ]
 }

@@ -3,7 +3,7 @@ import type { SettingsStore } from "../admin/settings-store.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
 import type { DiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
-import type { SessionsRepo } from "../db/sessions-repo.js";
+import type { TranscriptLogsRepo } from "../db/transcript-logs-repo.js";
 import type { DelegationService } from "../delegation/service.js";
 import type { DelegationQueue } from "../delegation/queue.js";
 import type { ResearchTools } from "../developer-tools/research.js";
@@ -21,6 +21,10 @@ import { AutoLoopTick } from "../auto-loop/tick.js";
 import { autoLoopLimit } from "../auto-loop/stampede-policy.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { createAutoLoopStatus } from "../auto-loop/status.js";
+import { StampedeConfirmation, type AppendTaskNote } from "../auto-loop/stampede-confirmation.js";
+import { StampedeCutoff } from "../auto-loop/stampede-cutoff.js";
+import { createStampedePreflightInspector } from "../auto-loop/stampede-preflight-inspection.js";
+import { createAutoLoopStallObserver } from "./auto-loop-stall-observer.js";
 
 function candidate(project: string, task: TaskDocument): Candidate {
   return {
@@ -38,11 +42,13 @@ export function createAutoLoopRuntime(deps: {
   projects: Pick<ProjectCodesRepo, "findByCode" | "list">;
   bindings: ActioBindingReader;
   listCategories(): Promise<string[]>;
-  tasks: Pick<ActioTaskStore, "listForAutoLoop" | "read">;
+  tasks: Pick<ActioTaskStore, "listForAutoLoop" | "read" | "appendTaskNote">;
   questions: DiscordPendingQuestionsRepo;
   delegation: Pick<DelegationService, "invoke">;
   runs: Pick<DelegationRepo, "findRun">;
-  sessions: Pick<SessionsRepo, "findSession">;
+  sessions: Parameters<typeof createAutoLoopStallObserver>[0]["sessions"];
+  transcriptLogs: Pick<TranscriptLogsRepo, "listBySession" | "tsSpan">;
+  endSession(sessionId: string): Promise<void>;
   submittedPr(sessionId: string, branch: string): string | null;
   queue: Pick<DelegationQueue, "activeCount" | "maxConcurrency" | "queuedCount">;
   research: ResearchTools;
@@ -73,18 +79,47 @@ export function createAutoLoopRuntime(deps: {
     },
     now: Date.now, warn: deps.warn,
   });
+  const judge = async (prompt: string): Promise<string> => {
+    const result = await runClaude(prompt, { conversationOnly: true, recordPrompt: false, model: "sonnet", timeoutMs: 45_000 });
+    if (!result.ok) throw new Error("auto-loop inspection judgment failed");
+    return result.stdout;
+  };
   const inspect = createInspector({
     research: deps.research,
     source: gitInspectionSource,
     origin: (code) => deps.projects.findByCode(code)?.repo_origin ?? null,
-    judge: async (prompt) => {
-      const result = await runClaude(prompt, { conversationOnly: true, recordPrompt: false, model: "sonnet", timeoutMs: 45_000 });
-      if (!result.ok) throw new Error("auto-loop inspection judgment failed");
-      return result.stdout;
-    },
+    judge,
+  });
+  const read = async (item: Candidate) => {
+    const task = await deps.tasks.read(item.repoPath, item.reference, null);
+    const current = candidate(item.project, task);
+    return { ...current, body: task.body, assigned: current.assigned ?? false };
+  };
+  const createQuestion = (task: Candidate, requestId: string, details: string): number =>
+    (deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId) ?? deps.questions.insert({
+      session_id: AUTO_LOOP_QUESTION_OWNER, providerRequestId: requestId,
+      question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`,
+      options: [],
+    })).id;
+  const decision = (row: { questionId: number | null }) => {
+    const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
+    return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null && question.answer_text
+      ? { text: question.answer_text, at: question.answered_at * 1000 } : null;
+  };
+  const appendNote: AppendTaskNote = async (item, note, ownsWork, version) => {
+    const project = deps.projects.findByCode(item.project);
+    if (!project) throw new Error("auto-loop project binding unavailable");
+    return deps.tasks.appendTaskNote(project.repo_path, item.reference, note, ownsWork, version);
+  };
+  const confirmation = new StampedeConfirmation({
+    repository, read, createQuestion, decision, appendNote,
+    inspect: createStampedePreflightInspector(judge), now: Date.now, warn: deps.warn,
+  });
+  const cutoff = new StampedeCutoff({
+    repository, ...createAutoLoopStallObserver(deps), appendNote, now: Date.now, warn: deps.warn,
   });
   const tick = new AutoLoopTick({
-    repository,
+    repository, confirmation, cutoff,
     linkedProjects: async () => (await linkedProjects()).map(project => project.code),
     async list(code) {
       const project = deps.projects.findByCode(code);
@@ -92,24 +127,7 @@ export function createAutoLoopRuntime(deps: {
       return (await deps.tasks.listForAutoLoop(project.repo_path))
         .filter(task => task.status === "pending").map(task => ({ ...task, project: code }));
     },
-    async read(item) {
-      const task = await deps.tasks.read(item.repoPath, item.reference, null);
-      const current = candidate(item.project, task);
-      return { ...current, body: task.body, assigned: current.assigned ?? false };
-    },
-    inspect,
-    createQuestion(task, requestId, details) {
-      return (deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId) ?? deps.questions.insert({
-        session_id: AUTO_LOOP_QUESTION_OWNER, providerRequestId: requestId,
-        question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`,
-        options: [],
-      })).id;
-    },
-    answer(row) {
-      const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
-      return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null
-        ? question.answer_text : null;
-    },
+    read, inspect, createQuestion, answer: row => decision(row)?.text ?? null,
     async invoke(task, runId, answer, version) {
       const result = await deps.delegation.invoke({
         call_name: "sol", cwd: task.repoPath, project: task.repoPath, spawn: true, worktree: true,

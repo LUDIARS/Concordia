@@ -7,13 +7,14 @@ const COUNTS = {
   humanReply: "人の返事待ち",
   implementedReview: "実装済み判定の確認待ち",
   failed: "失敗",
+  timedOut: "停滞による打ち切り",
 } satisfies Record<keyof AutoLoopCounts, string>;
 
 function Counts({ counts }: { counts: AutoLoopCounts }) {
   return <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
     {(Object.keys(COUNTS) as Array<keyof AutoLoopCounts>).map(key => (
       <div key={key} className="flex items-baseline gap-1.5">
-        <dt>{COUNTS[key]}</dt><dd className="tabular-nums font-medium text-foreground">{counts[key]}</dd>
+        <dt>{COUNTS[key]}</dt><dd className="tabular-nums font-medium text-foreground">{counts[key] ?? 0}</dd>
       </div>
     ))}
   </dl>;

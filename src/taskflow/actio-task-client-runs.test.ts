@@ -59,6 +59,27 @@ describe("ActioWorkflowClient work key reuse", () => {
 });
 
 describe("ActioWorkflowClient run records", () => {
+  it("reconciles a task note after a lost PATCH response without appending it again", async () => {
+    const { client, request, current } = actio(task());
+    const revision = actioTaskRevision("旧タイトル", "旧本文", null);
+    const note = "### 人間の判断（質問 42）\n\n> 続行する";
+    const baseRequest = request.getMockImplementation()!;
+    request.mockImplementationOnce(baseRequest).mockImplementationOnce(async (...args) => {
+      await baseRequest(...args);
+      throw new Error("response lost");
+    });
+    await expect(client.appendTaskNote(BINDING, "t1", note, () => true, revision)).rejects.toThrow("response lost");
+    await expect(client.appendTaskNote(BINDING, "t1", note, () => true, revision))
+      .resolves.toBe(actioTaskRevision("旧タイトル", current().description!, null));
+    expect(request.mock.calls.filter(call => call[1] === "PATCH")).toHaveLength(1);
+  });
+
+  it("refuses a decision for a changed task and checks ownership before a new note", async () => {
+    const { client, request } = actio(task());
+    await expect(client.appendTaskNote(BINDING, "t1", "note", () => true, "stale")).resolves.toBeNull();
+    await expect(client.appendTaskNote(BINDING, "t1", "note", () => false)).rejects.toThrow("ownership lost");
+    expect(request.mock.calls.filter(call => call[1] === "PATCH")).toHaveLength(0);
+  });
   it("does not update a scheduled task whose inspected revision has changed", async () => {
     const { client, request, current } = actio(task({ priority: "medium" }));
     const run = { runId: "auto", sessionId: null, at: "t", instruction: "実装する" };

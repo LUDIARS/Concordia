@@ -2336,6 +2336,15 @@ export async function startBackend(): Promise<BackendHandle> {
     db, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
     bindings: actioBindings, listCategories: readAutoLoopCategories,
     delegation: delegationService, runs: delegationRepo, sessions: repo, queue: delegationQueue, research: researchTools,
+    transcriptLogs,
+    endSession: async (sessionId) => {
+      const session = repo.findSession(sessionId);
+      if (!session) throw new Error("auto-loop session not found");
+      await endSessionNow(
+        { repo, chat, config: cfg, harnessAudit: harnessAuditRepo, transcriptLogs, questionState: pendingQuestions },
+        session, "stampede stall cutoff",
+      );
+    },
     submittedPr: (sessionId, branch) => {
       const record = new TaskBranchService(repo).read(sessionId);
       return record?.branch === branch ? record.label ?? record.pr : null;

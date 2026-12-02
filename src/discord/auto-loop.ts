@@ -15,6 +15,9 @@ const LABELS: Record<TaskPhase, string> = {
   unclear: "要件の回答待ち", approval: "重さの確認待ち", approved: "承認済み", answered: "回答済み",
   declined: "保留", implemented: "実装済み判定", reserved: "受付中", delegated: "委託受付",
   pr_submitted: "PR 提出", completed: "完了", failed: "失敗・要確認",
+  preflight_ready: "事前点検済み", preflight_needed: "事前確認のカード待ち", preconfirm: "着手前の人間の判断待ち",
+  preflight_confirmed: "Actio に人間の判断を記録済み",
+  stopping: "停滞の打ち切り確認中", timed_out: "停滞により打ち切り",
 };
 
 function reportText(lines: readonly ReportLine[]): string {
@@ -76,7 +79,7 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
     const send = (key: string, marker: string, post: (channel: TextChannel) => Promise<string | null>) =>
       deliver(deps, key, marker, post, () => stopped)
         .catch(() => deps.warn(`オートループの配達を確認できませんでした (${key})`));
-    for (const row of deps.repository.tasks("unclear")) {
+    for (const row of deps.repository.tasks("unclear", "preconfirm")) {
       const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
       if (!question || question.answered_at !== null || question.discord_message_id) continue;
       await send(`question:${question.id}`, `question_id=${question.id}`, async (channel) => {

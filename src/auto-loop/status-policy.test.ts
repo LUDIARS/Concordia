@@ -26,7 +26,7 @@ it("counts each reference once overall and per group, omitting closed and inelig
   ];
   const items = classifyAutoLoopTasks(tasks, tracked, new Set(), new Set(["One"]));
   const counts = countAutoLoopStatus([...items, items[0]!]);
-  expect(counts.total).toEqual({ waiting: 2, processing: 1, humanReply: 1, implementedReview: 1, failed: 1 });
+  expect(counts.total).toEqual({ waiting: 2, processing: 1, humanReply: 1, implementedReview: 1, failed: 1, timedOut: 0 });
   expect(counts.projects.get("Ai")?.waiting).toBe(1);
   expect(counts.projects.get("Cc")?.processing).toBe(1);
   expect(counts.categories.get("One")).toEqual(counts.categories.get("Two"));
@@ -40,4 +40,13 @@ it("counts every pending unassigned task as waiting while stampede is ON", () =>
   const on = countAutoLoopStatus(classifyAutoLoopTasks(tasks, [], new Set(), new Set(), true));
   expect(off.total.waiting).toBe(0);
   expect(on.total.waiting).toBe(2);
+});
+
+it("retains the slot while stopping and displays the cutoff separately from failures", () => {
+  const items = classifyAutoLoopTasks([candidate("timed-out")], [
+    row("stopping", "stopping"), row("timed-out", "timed_out"), row("decision", "preconfirm"),
+  ], new Set(), new Set(), false);
+  expect(countAutoLoopStatus(items).total).toEqual({
+    waiting: 0, processing: 1, humanReply: 1, implementedReview: 0, failed: 0, timedOut: 1,
+  });
 });

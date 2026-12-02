@@ -123,6 +123,11 @@ export class ActioTaskStore implements TaskStore {
     await this.client.setPrEvidence(await this.binding(repoPath, subsidiaryId), this.id(reference), evidence);
   }
 
+  async appendTaskNote(repoPath: string, reference: string, note: string, ownsWork: () => boolean,
+    expectedRevision?: string): Promise<string | null> {
+    return this.client.appendTaskNote(await this.binding(repoPath, null), this.id(reference), note, ownsWork, expectedRevision);
+  }
+
   associate(document: TaskDocument, runId: string, sessionId: string | null): void {
     const worker = taskSessionMetadata(document.frontmatter).working_session_id ?? sessionId;
     if (!this.state.claimActioExecution({ repoPath: document.repoPath, taskPath: document.path }, runId, worker, this.isRunOver)) {

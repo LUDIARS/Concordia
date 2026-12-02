@@ -29,6 +29,9 @@ export function registerQaRoutes(app: Hono, deps: SessionsApiDeps): void {
     const body = await c.req.json().catch(() => null);
     const parsed = PermissionRequestSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    // Store the transition only. Tool input may contain credentials.
+    deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_requested",
+      payload: { request_id: parsed.data.request_id } });
     const requester = lastHumanRequester(deps.repo.recentEvents(id, 50));
     eventBus.emit({
       type: "session.permission_request",
@@ -63,6 +66,10 @@ app.post("/:id/permission-response", async (c) => {
     const text = await upstream.text();
     let json: unknown;
     try { json = JSON.parse(text); } catch { json = { raw: text }; }
+    if (upstream.ok && json && typeof json === "object" && "ok" in json && json.ok === true) {
+      deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_answered",
+        payload: { request_id: parsed.data.request_id } });
+    }
     return c.json(json as Record<string, unknown>, upstream.status as 200);
   });
 

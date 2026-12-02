@@ -175,6 +175,28 @@ export class ActioWorkflowClient {
     });
   }
 
+  /** Serialize with other Cc writes and reconcile an unknown PATCH by its exact, stable note. */
+  async appendTaskNote(binding: ActioBinding, id: string, note: string, ownsWork: () => boolean,
+    expectedRevision?: string): Promise<string | null> {
+    return this.serializeMetadata(binding, id, async () => {
+      const current = await this.get(binding, id);
+      if (current.id !== id || current.description === undefined) throw new Error("Actio task body unavailable");
+      const body = current.description ?? "";
+      const block = `\n\n${note}\n`;
+      const found = body.includes(block);
+      const revision = (text: string) => actioTaskRevision(current.title, text, current.priority ?? null);
+      if (expectedRevision !== undefined && (current.status !== "open"
+        || taskSessionMetadata(current.pluginPayload).working_session_id
+        || revision(found ? body.replace(block, "") : body) !== expectedRevision)) return null;
+      if (found) return revision(body);
+      if (!ownsWork()) throw new Error("Actio task note ownership lost");
+      const description = body + block;
+      const updated = this.decode(binding, await this.transport.request(binding, "PATCH", `/api/tasks/${encodeURIComponent(id)}`, { description }));
+      if (updated.id !== id || updated.description !== description) throw new Error("Actio task note was not confirmed");
+      return revision(description);
+    });
+  }
+
   /**
    * run の開始を task へ記録する (run と task の多対 1)。続きの指示があれば本文へ追記し、
    * 未着手・終了済みの task は作業中へ戻す。依存待ち (blocked) は人の判断を残すため変えない。

@@ -13,7 +13,7 @@ describe("AutoLoopSection", () => {
     let projectEnabled = false;
     let categoryEnabled = false;
     let stampede = false;
-    const counts = { waiting: 1, processing: 2, humanReply: 3, implementedReview: 4, failed: 5 };
+    const counts = { waiting: 1, processing: 2, humanReply: 3, implementedReview: 4, failed: 5, timedOut: 6 };
     vi.mocked(api.autoLoopStatus).mockImplementation(async () => ({
       projects: [
         { code: "Cc", project: "Concordia", enabled: projectEnabled, counts },
@@ -53,7 +53,7 @@ describe("AutoLoopSection", () => {
 
   it("switches stampede mode and shows it after reload", async () => {
     let stampede = false;
-    const counts = { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0 };
+    const counts = { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0, timedOut: 0 };
     vi.mocked(api.autoLoopStatus).mockImplementation(async () => ({
       projects: [], categories: [], stampede, totals: counts, slots: { used: 0, limit: stampede ? 5 : 3 },
       reportTime: "04:00", timeZone: "Asia/Tokyo", tasksState: "ready", categoriesState: "ready",

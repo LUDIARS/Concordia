@@ -4,6 +4,8 @@ import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
 import { AutoLoopRepository } from "./repository.js";
 import { AutoLoopTick, type TaskForInspection } from "./tick.js";
 import type { Candidate, Inspection } from "./policy.js";
+import { StampedeConfirmation } from "./stampede-confirmation.js";
+import { createStampedePreflightInspector } from "./stampede-preflight-inspection.js";
 
 const NOW = Date.parse("2026-12-01T17:00:00Z");
 const dbs: Database.Database[] = [];
@@ -32,18 +34,40 @@ function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection
   const createQuestion = vi.fn(() => ++questionId);
   const capacity = { limit: 3, globalLimit: 4, globalUsed: 0 };
   const warn = vi.fn();
+  const read = async (candidate: Candidate) => tasks.find((task) => task.reference === candidate.reference)!;
+  const preflight = vi.fn(async (_task: TaskForInspection): Promise<string | null> => null);
+  const appendNote = vi.fn(async (candidate: Pick<Candidate, "reference">, note: string) => {
+    const item = await read(candidate as Candidate);
+    item.body += `\n\n${note}\n`;
+    return actioTaskRevision(item.title, item.body, item.priority);
+  });
+  const confirmation = new StampedeConfirmation({
+    repository, read, inspect: preflight, createQuestion, appendNote,
+    decision: row => answers.has(row.questionId!) ? { text: answers.get(row.questionId!)!, at: NOW } : null,
+    now: () => NOW, warn,
+  });
   const makeTick = () => new AutoLoopTick({
-    repository, list, linkedProjects: async () => ["Cc", "Ai"],
-    read: async (candidate) => tasks.find((task) => task.reference === candidate.reference)!,
+    repository, list, linkedProjects: async () => ["Cc", "Ai"], read, confirmation,
+    cutoff: { reconcile: async () => undefined },
     inspect, invoke, createQuestion, answer: (row) => answers.get(row.questionId!) ?? null,
     runOutcome: (id) => runs.has(id) ? { phase: runs.get(id)!, detail: id } : null,
     capacity: () => ({ ...capacity, globalUsed: capacity.globalUsed + [...runs.values()].filter((phase) => phase === "delegated").length }),
     now: () => NOW, warn,
   });
-  return { db, repository, list, inspect, invoke, createQuestion, answers, runs, capacity, makeTick, warn };
+  return { db, repository, list, inspect, invoke, createQuestion, answers, runs, capacity, makeTick, warn, preflight, appendNote };
 }
 
 describe("Actio auto-loop", () => {
+  it("distinguishes a human decision from ordinary ambiguity and refuses an undecodable verdict", async () => {
+    const judge = vi.fn(async (_prompt: string) => '{"kind":"ready"}');
+    const inspect = createStampedePreflightInspector(judge);
+    await expect(inspect(task("small-ambiguity"))).resolves.toBeNull();
+    expect(judge.mock.calls[0]?.[0]).toContain("実装の細部や通常の要件の曖昧さ");
+    judge.mockResolvedValueOnce('{"kind":"confirm","question":"データ移行の時期を決めてください。"}');
+    await expect(inspect(task("migration"))).resolves.toBe("データ移行の時期を決めてください。");
+    judge.mockResolvedValueOnce('{"kind":"unclear"}');
+    await expect(inspect(task("uncertain"))).rejects.toThrow();
+  });
   it("scans only enabled projects and fills three slots in priority FIFO order", async () => {
     const f = fixture([
       task("medium"), task("urgent-later", { priority: "critical", createdAt: "2026-12-01T10:00:00Z" }),
@@ -224,6 +248,40 @@ describe("Actio auto-loop", () => {
     f.capacity.globalLimit = 0;
     await f.makeTick().run(() => true);
     expect(f.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks the ordered head at full capacity and resumes only after the Actio decision is confirmed", async () => {
+    const risk = task("risk", { createdAt: "2026-12-02T00:00:00Z" });
+    const f = fixture([risk, task("other"), ...Array.from({ length: 5 }, (_, i) => task(`z-${i}`))]);
+    f.repository.setStampede(true);
+    f.preflight.mockImplementation(async item => item === risk ? "移行の時期を決めてください。" : null);
+    f.capacity.globalUsed = f.capacity.globalLimit;
+    await f.makeTick().run(() => true);
+    expect(f.preflight.mock.calls.map(([item]) => item.reference)).toEqual(["risk", "other", "z-0", "z-1", "z-2"]);
+    expect(f.repository.task(risk.reference)?.phase).toBe("preconfirm");
+    expect(f.invoke).not.toHaveBeenCalled();
+
+    f.answers.set(1, "12 月に移行する");
+    f.capacity.globalUsed = 0;
+    f.appendNote.mockRejectedValueOnce(new Error("Actio response lost"));
+    await f.makeTick().run(() => true);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).not.toContain("risk");
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toContain("other");
+    for (const id of f.runs.keys()) f.runs.set(id, "completed");
+    await f.makeTick().run(() => true);
+    expect(risk.body).toContain("人間の判断（2026-12-01T17:00:00.000Z / 質問 1）");
+    expect(f.invoke.mock.calls.find(([item]) => item === risk)?.[2]).toBe("12 月に移行する");
+  });
+
+  it("limits concurrent questions and continues preparing other candidates", async () => {
+    const f = fixture([...Array.from({ length: 6 }, (_, i) => task(`risk-${i}`)), task("z-safe")]);
+    f.repository.setStampede(true);
+    f.preflight.mockImplementation(async item => item.reference.startsWith("risk-") ? "判断が必要です。" : null);
+    await f.makeTick().run(() => true);
+    await f.makeTick().run(() => true);
+    expect(f.createQuestion).toHaveBeenCalledTimes(5);
+    expect(f.repository.task("risk-5")?.phase).toBe("preflight_needed");
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["z-safe"]);
   });
 
   it("reconciles a persisted reservation against the run ledger and avoids a duplicate invoke", async () => {

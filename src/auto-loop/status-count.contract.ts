@@ -15,8 +15,8 @@ export default {
       for (const label of new Set(item.labels)) add(categories, label, item);
     }
     const matches = (counts: StatusCounts["total"] | undefined, tasks: readonly CountedTask[]) =>
-      counts !== undefined && Object.keys(counts).length === 5
-        && (["waiting", "processing", "humanReply", "implementedReview", "failed"] as const)
+      counts !== undefined && Object.keys(counts).length === 6
+        && (["waiting", "processing", "humanReply", "implementedReview", "failed", "timedOut"] as const)
           .every(bucket => counts[bucket] === tasks.filter(task => task.bucket === bucket).length);
     return matches(result.total, unique)
       && result.projects.size === projects.size

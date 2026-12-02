@@ -862,6 +862,7 @@ export interface AutoLoopCounts {
   processing: number;
   humanReply: number;
   implementedReview: number;
+  timedOut: number;
   failed: number;
 }
 

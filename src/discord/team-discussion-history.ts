@@ -6,13 +6,14 @@ import { DISCUSSIONS, collectTeamMessage, discussionOwner } from "./team-discuss
 /** Recover public discussion history when the team bot reconnects. Never list other guild channels. */
 export async function readTeamDiscussionHistory(
   db: Database.Database, guild: Guild, team: string, stopped: () => boolean, startedAt?: number,
+  excludesChannel?: (channelId: string) => boolean,
 ): Promise<Message[]> {
   const recent: Message[] = [];
   const owns = (id: string) => id === team;
   async function read(channel: TextChannel | ThreadChannel) {
     if (stopped() || channel.type === ChannelType.PrivateThread) return;
     const surface = channel.isThread() ? channel.parent : channel;
-    if (!surface || discussionOwner(db, surface.id, surface.parentId) !== team) return;
+    if (!surface || excludesChannel?.(surface.id) || discussionOwner(db, surface.id, surface.parentId) !== team) return;
     let before: string | undefined;
     while (!stopped()) {
       const messages = await channel.messages.fetch({ limit: 100, before, cache: false });
@@ -34,7 +35,7 @@ export async function readTeamDiscussionHistory(
   const rows = db.prepare("SELECT surface, channel_id FROM team_surfaces WHERE team_id=?").all(team) as { surface: string; channel_id: string }[];
   for (const row of rows) {
     if (stopped()) return [];
-    if (!DISCUSSIONS.some(s => s === row.surface)) continue;
+    if (!DISCUSSIONS.some(s => s === row.surface) || excludesChannel?.(row.channel_id)) continue;
     const surface = await guild.channels.fetch(row.channel_id);
     if (stopped()) return [];
     if (!surface || discussionOwner(db, surface.id, surface.parentId) !== team) continue;

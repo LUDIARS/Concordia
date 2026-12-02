@@ -69,28 +69,33 @@ export function privateChannelOverwrites(guild: Guild, viewerIds: readonly strin
 }
 
 /** カテゴリを用意する。 カテゴリ自体も @everyone から閉じておく (チャンネル側の overwrite が本線)。 */
-export async function ensurePrivateCategory(guild: Guild, store: PrivateCategoryStore): Promise<string> {
+export async function ensurePrivateCategory(
+  guild: Guild,
+  store: PrivateCategoryStore,
+  name = PRIVATE_CATEGORY_NAME,
+): Promise<string> {
+  const usesLegacyNames = name === PRIVATE_CATEGORY_NAME;
   const stored = store.categoryId();
   if (stored) {
     const existing = await guild.channels.fetch(stored).catch(() => null);
-    if (existing?.type === ChannelType.GuildCategory) {
-      await alignCategoryName(existing as CategoryChannel);
+    if (existing?.type === ChannelType.GuildCategory && (usesLegacyNames || existing.name === name)) {
+      if (usesLegacyNames) await alignCategoryName(existing as CategoryChannel);
       store.setCategoryId(existing.id);
       return existing.id;
     }
   }
   const sameName = guild.channels.cache.find((channel) =>
     channel.type === ChannelType.GuildCategory
-    && (channel.name === PRIVATE_CATEGORY_NAME || LEGACY_PRIVATE_CATEGORY_NAMES.includes(channel.name)));
+    && (channel.name === name || (usesLegacyNames && LEGACY_PRIVATE_CATEGORY_NAMES.includes(channel.name))));
   const category = sameName ?? await guild.channels.create({
-    name: PRIVATE_CATEGORY_NAME,
+    name,
     type: ChannelType.GuildCategory,
     permissionOverwrites: [
       { id: guild.roles.everyone.id, type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] },
       { id: botUserId(guild), type: OverwriteType.Member, allow: BOT_ALLOW },
     ],
   });
-  if (sameName) await alignCategoryName(sameName as CategoryChannel);
+  if (sameName && usesLegacyNames) await alignCategoryName(sameName as CategoryChannel);
   store.setCategoryId(category.id);
   return category.id;
 }
@@ -130,7 +135,11 @@ export const LOCK_MEMBER_TIMEOUT_MS = 10_000;
  */
 export async function lockPrivateChannel(
   channel: TextChannel,
-  options: { log?: { info(message: string): void; warn(message: string): void }; memberTimeoutMs?: number } = {},
+  options: {
+    log?: { info(message: string): void; warn(message: string): void };
+    memberTimeoutMs?: number;
+    includeThreads?: boolean;
+  } = {},
 ): Promise<void> {
   const botId = botUserId(channel.guild);
   const timeoutMs = options.memberTimeoutMs ?? LOCK_MEMBER_TIMEOUT_MS;
@@ -141,7 +150,13 @@ export async function lockPrivateChannel(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        channel.permissionOverwrites.edit(overwrite.id, { SendMessages: false, AttachFiles: false }, {
+        channel.permissionOverwrites.edit(overwrite.id, {
+          SendMessages: false,
+          AttachFiles: false,
+          ...(options.includeThreads ? {
+            SendMessagesInThreads: false, CreatePublicThreads: false, CreatePrivateThreads: false,
+          } : {}),
+        }, {
           type: OverwriteType.Member,
           reason: "private channel closed",
         }),

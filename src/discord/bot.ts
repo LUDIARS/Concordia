@@ -215,6 +215,12 @@ import { deliverBudgetResumable } from "./budget-resume.js";
 import { join } from "node:path";
 import { SessionMessagesRepo } from "../db/session-messages-repo.js";
 import type { ConsultCommandDeps } from "./commands/consult.js";
+import { HideoutRepo } from "../db/hideout-repo.js";
+import { HideoutService } from "../consultation/hideout/service.js";
+import { hideoutApproverRole } from "../consultation/hideout/approver-role.js";
+import { HIDEOUT_CATEGORY_KEY } from "./hideout-channel.js";
+import { hideoutDiscord } from "./hideout-discord.js";
+import { isHideoutChannel } from "./hideout-ingress.js";
 import { createBountyFlowDeps } from "./bounty-wiring.js";
 import { readBountyOperatorToken } from "../bounty/operator-credentials.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
@@ -750,15 +756,27 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     return department ? isDepartmentProjectlessConsult(department) : false;
   };
   /** 相談の権限者になりうる名簿の人 (管理職以上)。 部署ごとの最低役職はサービスがさらに絞る。 */
-  const approverRosterIds = (): string[] => staffRepo.list({ platform: "discord" })
-    .filter((member) => roleAtLeast(member.role, "manager"))
+  const approverRosterIds = (minRole: "manager" | "executive" = "manager"): string[] => staffRepo.list({ platform: "discord" })
+    .filter((member) => roleAtLeast(member.role, minRole))
     .map((member) => member.platform_user_id);
+  const hideoutRepo = new HideoutRepo(deps.db);
+  const hideoutService = new HideoutService(hideoutRepo, id => log.warn(`hideout recovery incomplete request=${id}`));
+  const hideoutChannelPort = (guild: Guild) => hideoutDiscord(guild, {
+    categoryStore: {
+      categoryId: () => configRepo.get(HIDEOUT_CATEGORY_KEY),
+      setCategoryId: id => configRepo.set(HIDEOUT_CATEGORY_KEY, id),
+    },
+    rosterIds: () => {
+      const departments = departmentsRepo.listForOrganization(subsidiaryId ?? null)
+        .filter(department => !subsidiaryId || isDepartmentProjectlessConsult(department));
+      return approverRosterIds(hideoutApproverRole(departments));
+    },
+    log,
+  });
   const privateConsultations = new PrivateConsultationService({
     store: privateConsultationsRepo,
     department: (id) => departmentsRepo.find(id),
-    approvers: (minRole) => staffRepo.list({ platform: "discord" })
-      .filter((member) => roleAtLeast(member.role, minRole))
-      .map((member) => member.platform_user_id),
+    approvers: approverRosterIds,
     canLaunch: (userId) => deps.isLaunchUserAllowed?.(userId) === true,
     isProjectless: (department) => isDepartmentProjectlessConsult(department),
   });
@@ -1104,6 +1122,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     isPrivateOrForeign: (channelId) => {
       if (privateConsultationsRepo.findByChannel(channelId)) return true;
       const channel = client.channels.cache.get(channelId);
+      if (isHideoutChannel(hideoutRepo, env.guildId ?? null, channel ?? null)) return true;
       const privateCategoryId = privateCategoryStore.categoryId();
       if (privateCategoryId && channel && "parentId" in channel && channel.parentId === privateCategoryId) return true;
       const session = sessionChannelsRepo.findByChannelId(channelId);
@@ -1321,6 +1340,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   };
   let stopArticleDelivery: (() => Promise<void>) | undefined;
   const clearRuntimeTimers = async (): Promise<void> => {
+    const hideoutStopped = hideoutService.stop();
     const deliveryStopped = stopArticleDelivery?.();
     stopArticleDelivery = undefined;
     const discussionStopped = teamDiscussionFacilitation?.stop();
@@ -1370,6 +1390,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     await discussionAnswersStopped;
     await deliveryStopped;
     await autoLoopStopped;
+    await hideoutStopped;
   };
   const stopAfterGatewayInstability = (status: string, error: string): void => {
     if (gatewayClosed || stopping) return;
@@ -1393,6 +1414,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const guild = await c.guilds.fetch(env.guildId!);
       activeGuild = guild;
       await guild.channels.fetch();
+      void hideoutService.recover(hideoutChannelPort(guild), guild.id)
+        .catch(() => log.warn(`hideout recovery stopped guild=${guild.id}`));
       layout = await ensureDiscordLayout(guild, configRepo, await resolveLayoutOpts());
       if (!subsidiaryId && process.env.CONCORDIA_CLOUD_OBSERVATION_ENABLED === "true") {
         await cloudObservationForum?.stop();
@@ -1490,7 +1513,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           teamId: team.id,
           name: team.name,
         }).catch((error) => log.warn(`team provision reconcile failed team=${team.id}: ${(error as Error).message}`));
-        void readTeamDiscussionHistory(deps.db, guild, team.id, () => gatewayClosed || stopping, Date.now()).then(
+        void readTeamDiscussionHistory(deps.db, guild, team.id, () => gatewayClosed || stopping, Date.now(),
+          channelId => hideoutRepo.isChannel(guild.id, channelId, null)).then(
           async messages => {
             recoveringDiscussions.delete(team.id);
             if (gatewayClosed || stopping) return;
@@ -2137,6 +2161,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (gatewayClosed || stopping) return;
     // 自分の guild 以外 (共有 Client 上の本社/他子会社イベント) は無視。
     if (!inScope(msg.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, msg.guildId, msg.channel)) return;
     if (/^ナレッジ監視\s+(登録|解除)(?:\s|$)/.test(msg.content ?? "")) {
       void articles.command(msg).catch(error => log.warn("Article channel command failed: "+String(error)));
       return;
@@ -2340,6 +2365,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   // 各受付が所有する編集だけを渡す。デイリーゴールは元投稿の下書きを読み直す。
   const onMessageUpdate = instrumentDiscord("messageUpdate", (old: Message | PartialMessage, updated: Message | PartialMessage) => {
     if (gatewayClosed || stopping || !inScope(updated.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, updated.guildId, updated.channel)) return;
     const surface = dailyGoalDiscord;
     void (async () => {
       const channel = updated.channel;
@@ -2571,6 +2597,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const onThreadCreate = instrumentDiscord("threadCreate", (thread, newlyCreated) => {
     if (gatewayClosed || stopping || !newlyCreated) return;
     if (!inScope(thread.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, thread.guildId, thread)) return;
     if (choresDiscord?.handlesThread(thread)) {
       void choresDiscord.thread(thread).catch(error => log.warn(`chores forum intake failed thread=${thread.id}: ${String(error)}`));
       return;
@@ -2586,6 +2613,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
 
   const onDiscussionTypeUpdate = (before: AnyThreadChannel, after: AnyThreadChannel): void => {
     if (gatewayClosed || stopping || !inScope(after.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, after.guildId, after)) return;
     const deps = forumSpawnDepsNow(after.parentId);
     if (!deps) return;
     const current = toForumSpawnThread(after);
@@ -2601,6 +2629,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const onMessageReactionAdd = instrumentDiscord("reactionAddEvent", (reaction, user) => {
     if (gatewayClosed || stopping) return;
     if (!inScope(reaction.message.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, reaction.message.guildId, reaction.message.channel)) return;
     void measuredHandleReactionAdd(
       {
         reactionsRepo,
@@ -2624,6 +2653,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const onMessageReactionRemove = instrumentDiscord("reactionRemoveEvent", (reaction, user) => {
     if (gatewayClosed || stopping) return;
     if (!inScope(reaction.message.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, reaction.message.guildId, reaction.message.channel)) return;
     void measuredHandleReactionRemove({ reactionsRepo, messageMap, log }, reaction, user).catch((e) => {
       log.warn(`reaction remove handler failed: ${(e as Error).message}`);
     });
@@ -2658,6 +2688,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     // already been acknowledged」/「Unknown interaction」になる。 また子会社 guild の
     // /spawn を本社 runtime が拾って本社側にセッションを作ってしまう。
     if (!inScope(interaction.guildId)) return;
+    if (isHideoutChannel(hideoutRepo, interaction.guildId, interaction.channel)
+      && (!interaction.isChatInputCommand() || interaction.commandName !== "hideout")) return;
     if (isMeetingLinkInteraction(interaction)) {
       void handleMeetingLinkInteraction(interaction, meetingLinks)
         .catch(() => log.warn("meeting respondent private reply failed"));
@@ -2750,6 +2782,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       isSessionControlUserAllowed,
       // プライベート相談。 子会社 Bot は自社のプロジェクトを持たない相談部署だけを扱う (tech-consultation.md §6)。
       consult: consultDeps,
+      hideout: { service: hideoutService, channelPort: hideoutChannelPort },
       // バグバウンティの報告。 本社・子会社の両方で受ける (bug-bounty.md §3)。
       bounty: bountyDeps,
       personalBudget: personalBudgetDiscord.commands,
@@ -3715,7 +3748,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
   } catch (error) {
     detachClientListeners();
-    await Promise.all([teamDiscussionFacilitation?.stop(), teamDiscussionAnswers?.stop()]);
+    await Promise.all([teamDiscussionFacilitation?.stop(), teamDiscussionAnswers?.stop(), hideoutService.stop()]);
     await gatewayLease.release();
     throw error;
   }

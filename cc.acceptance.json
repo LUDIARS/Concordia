@@ -6653,6 +6653,18 @@
     ,{"source":"web/src/pages/voice/speaker.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"web/src/pages/voice/wav.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"src/voice/ontime-runtime.ts","tests":["src/voice/wake-policy.test.ts","src/voice/confirm-policy.test.ts","src/voice/buddy-policy.test.ts","src/voice/notices.test.ts"],"contracts":[]}
-    ,{"source":"src/voice/ports.ts","tests":["src/voice/service.test.ts"],"contracts":[]}
+    ,{"source":"src/voice/ports.ts","tests":["src/voice/service.test.ts"],"contracts":[]},
+    {"source": "src/consultation/hideout/policy.ts", "tests": ["src/discord/hideout-discord.test.ts"], "contracts": ["hideout-C-1701", "hideout-C-1702", "hideout-C-1703", "CC-HIDEOUT-INV-01", "CC-HIDEOUT-INV-02"]},
+    {"source": "src/consultation/hideout/service.ts", "tests": ["src/discord/hideout-discord.test.ts"], "contracts": ["CC-HIDEOUT-INV-02", "CC-HIDEOUT-INV-03"]},
+    {"source": "src/consultation/hideout/approver-role.ts", "tests": ["src/discord/hideout-discord.test.ts"], "contracts": ["CC-HIDEOUT-INV-01"]},
+    {"source": "src/consultation/hideout/channel-name.ts", "tests": ["src/discord/hideout-discord.test.ts", "src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-03", "CC-HIDEOUT-INV-04"]},
+    {"source": "src/db/hideout-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/discord/hideout-discord.test.ts"], "contracts": ["CC-HIDEOUT-INV-03"]},
+    {"source": "src/db/hideout-repo.ts", "tests": ["src/discord/hideout-discord.test.ts", "src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-03", "CC-HIDEOUT-INV-04"]},
+    {"source": "src/discord/commands/hideout.ts", "tests": ["src/discord/commands/hideout.test.ts", "src/discord/commands.test.ts"], "contracts": ["SPEC-HIDEOUT"]},
+    {"source": "src/discord/hideout-channel.ts", "tests": ["src/discord/hideout-discord.test.ts"], "contracts": ["CC-HIDEOUT-INV-01", "CC-HIDEOUT-INV-03"]},
+    {"source": "src/discord/hideout-discord.ts", "tests": ["src/discord/hideout-discord.test.ts"], "contracts": ["CC-HIDEOUT-INV-01", "CC-HIDEOUT-INV-02"]},
+    {"source": "src/discord/hideout-ingress.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
+    {"source": "src/discord/bot.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]},
+    {"source": "src/discord/team-discussion-history.ts", "tests": ["src/discord/hideout-ingress.test.ts"], "contracts": ["CC-HIDEOUT-INV-04"]}
   ]
 }

@@ -17,7 +17,7 @@ describe("Discord command registration", () => {
     // /bug は本社・子会社の両方に出す (2026-10-02、 bug-bounty.md §3)。
     // /patrol は子会社のサーバー管理者が巡回チャットを設定する口で、 子会社にだけ出す (2026-10-15)。
     expect(commandNamesForRegistration({ subsidiary: true }).sort()).toEqual([
-      "backlog", "budget", "bug", "ch_name", "consult", "patrol", "team-role", "バックログに追加",
+      "backlog", "budget", "bug", "ch_name", "consult", "hideout", "patrol", "team-role", "バックログに追加",
     ]);
     expect(commandNamesForRegistration()).toContain("bug");
     expect(commandNamesForRegistration()).not.toContain("patrol");

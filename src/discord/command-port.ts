@@ -13,6 +13,7 @@ import type { RevisorLocalPrMerger, RevisorLocalPrReader } from "../pr/revisor-c
 import type { WorkflowKey } from "../workflow/keys.js";
 import type { SessionPrPort } from "../pr/session-pr-operations.js";
 import type { ConsultCommandDeps } from "./commands/consult-deps.js";
+import type { HideoutChannelPort, HideoutService } from "../consultation/hideout/service.js";
 import type { BountyFlowDeps } from "./bounty-flow.js";
 import type { PersonalBudgetCommandDeps } from "./personal-budget-discord.js";
 import type { SpawnSitePort } from "./spawn-site-port.js";
@@ -76,6 +77,7 @@ export interface DiscordCommandDeps {
   isSessionControlUserAllowed?: (userId: string) => boolean;
   /** プライベート相談 (spec/feature/tech-consultation.md §4)。 本社 Bot だけに配線する。 */
   consult?: ConsultCommandDeps;
+  hideout?: { service: HideoutService; channelPort(guild: Guild): HideoutChannelPort };
   /** バグバウンティの報告 (spec/feature/bug-bounty.md §3)。 本社・子会社の Bot に配線する。 */
   bounty?: BountyFlowDeps;
   /** 個人の AI 予算の `/budget`・`/reward` (spec/feature/personal-ai-budget.md §6 / §7)。 */

@@ -32,6 +32,9 @@
       "pathPattern": "(^|/)src/discord/commands/consult-deps\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/(consultation/hideout/[^/]+|discord/hideout-[^/]+|discord/commands/hideout(\\.test)?\\.ts|db/hideout-(repo|migration)(\\.test)?\\.ts)$"
+    },
+    {
       "pathPattern": "(^|/)tests/consultation[^/]*\\.test\\.ts$"
     },
     {
@@ -65,6 +68,7 @@
   "cardTemplate": "Summarise the consultation domain: private consultation channels (closed at creation, members, invites, lock on end), keeping private content off shared surfaces, and requester-approved publication of rewritten summaries to Tabula.",
   "specRefs": [
     "spec/feature/tech-consultation.md",
+    "spec/feature/private-channels.md",
     "spec/feature/workplace-chat.md",
     "spec/feature/consultation-title-summary.md"
   ],

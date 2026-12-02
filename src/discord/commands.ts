@@ -22,6 +22,7 @@ import { BUDGET_RESUME_PREFIX, handleBudgetResumeButton } from "./budget-resume.
 import goalCommand from "./commands/goal.js";
 import correctCommand from "./commands/correct.js";
 import consultCommand from "./commands/consult.js";
+import hideoutCommand from "./commands/hideout.js";
 import bugCommand from "./commands/bug.js";
 import { handleBountyModalSubmit } from "./bounty-flow.js";
 import { BOUNTY_AMEND_MODAL_PREFIX, handleBountyAmendSubmit } from "./bounty-followup.js";
@@ -103,6 +104,7 @@ const COMMANDS: DiscordCommandSpec[] = [
   goalCommand,
   correctCommand,
   consultCommand,
+  hideoutCommand,
   bugCommand,
   budgetCommand,
   rewardCommand,

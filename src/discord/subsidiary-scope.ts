@@ -15,6 +15,7 @@
  *  - `/consult` (プライベート相談) は出す (2026-10-01 neco 指示: 子会社の相談窓口)。 受けるのは
  *    その子会社のプロジェクトを持たない相談部署だけ (tech-consultation.md §6)。 公開候補 (Tabula へ
  *    出す wrap とそのカード) は本社の知見共有の面なので出さない。
+ *  - `/hideout` (人同士の個人相談) は出す。閲覧者は操作を受けた guild の在籍者から選ぶ。
  *  - `/bug` (バグバウンティの報告) は出す (2026-10-02 neco 指示: Cc (Discord) から気軽に)。 対象にできるのは
  *    その子会社の関係プロジェクトだけで、 範囲は受付 use case が確かめる (bug-bounty.md §3)。
  *  - `/budget` (個人の AI 予算) は出す。 個人の予算の対象は子会社の個人で、 応答は本人にだけ返る
@@ -40,7 +41,7 @@ import { BUDGET_RESUME_PREFIX } from "./budget-resume.js";
 // `glab-unity-token` は GLab の guild にだけ登録される (guild-scoped-commands.ts)。 GLab が子会社 guild のとき
 // dispatch で弾かれないよう許可集合に入れる。 発行は打った本人の分だけ (spec/feature/glab-unity-hub.md §1)。
 // /team-role handles the receiving company's teams and uses Discord's guild permissions.
-const SUBSIDIARY_ALLOWED_COMMAND_NAMES = new Set(["ch_name", "backlog", "バックログに追加", "consult", "bug", "budget", "patrol", "glab-unity-token", "team-role"]);
+const SUBSIDIARY_ALLOWED_COMMAND_NAMES = new Set(["ch_name", "backlog", "バックログに追加", "consult", "hideout", "bug", "budget", "patrol", "glab-unity-token", "team-role"]);
 
 /**
  * 子会社 guild にだけ登録するコマンド。 `/patrol` は子会社のサーバー管理者が自分の巡回チャットを

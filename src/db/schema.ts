@@ -29,9 +29,10 @@ import { powerShellCommandAuditMigration } from "./powershell-audit.js";
 import { requesterSkillAssessmentMigration } from "./requester-skill-assessment-migration.js";
 import { teamDiscussionLinkCacheMigration } from "./team-discussion-link-cache-migration.js";
 import { teamDiscussionDailyMigration } from "./team-discussion-daily-migration.js";
+import { hideoutMigration } from "./hideout-migration.js";
 import { teamDiscussionAnswerMigration } from "./team-discussion-answer-migration.js";
 
-export const SCHEMA_VERSION = 171;
+export const SCHEMA_VERSION = 172;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3937,6 +3938,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   teamDiscussionAnswerMigration,
   powerShellCommandAuditMigration,
   requesterSkillAssessmentMigration,
+  hideoutMigration,
 ];
 
 /**

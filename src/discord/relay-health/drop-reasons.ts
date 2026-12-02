@@ -23,6 +23,8 @@ export const FAILURE_DROP_REASONS = [
   "chat_row_missing",
   "channel_unresolved",
   "no_webhook",
+  "webhook_timeout",
+  "gateway_closed",
   "send_failed",
   "edit_failed",
   "dispatch_error",
@@ -39,7 +41,7 @@ export function isFailureDrop(reason: RelayDropReason): reason is FailureDropRea
 }
 
 /** どの入口で止まったか (集計と警告ログの手がかり)。 */
-export type RelayDropPath = "route" | "session.message" | "chat.posted";
+export type RelayDropPath = "route" | "session.message" | "chat.posted" | "webhook-pool";
 
 export interface RelayDropEvent {
   sessionId: string | null;

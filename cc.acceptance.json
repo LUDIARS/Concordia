@@ -6607,6 +6607,9 @@
     {"source":"src/api/register-core.ts","tests":["src/api/relay-health.test.ts"],"contracts":["CC-RLYH-04"]},
     {"source":"src/bootstrap/core.ts","tests":["src/api/relay-health.test.ts"],"contracts":["CC-RLYH-04"]},
     {"source":"web/src/api.ts","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]},
-    {"source":"web/src/pages/Monitor.tsx","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]}
+    {"source":"web/src/pages/Monitor.tsx","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]},
+    {"source":"src/discord/webhook-pool.ts","tests":["src/discord/webhook-pool-timeout.test.ts","src/discord/webhook-pool.test.ts"],"contracts":["CC-RLYH-07"]},
+    {"source":"src/discord/relay-health/drop-reasons.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-01","CC-RLYH-07"]},
+    {"source":"src/discord/bot.ts","tests":["src/discord/webhook-pool-timeout.test.ts"],"contracts":["CC-RLYH-07"]}
   ]
 }

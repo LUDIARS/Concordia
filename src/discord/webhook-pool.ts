@@ -17,6 +17,11 @@ const DEFAULT_WEBHOOK_SEND_TIMEOUT_MS = 12_000;
 const DEFAULT_WEBHOOK_RATE_LIMIT_RETRY_MS = 15_000;
 const WEBHOOK_FALLBACK_THRESHOLD_MS = 30_000;
 const WEBHOOK_SEND_SPACING_MS = 500;
+/**
+ * webhook を用意する待ち (DB → cache → チャンネル取得 → 作成) の上限。 Discord の取得が返らないと、
+ * 同じセッションの以後の送信が同じ待ちを使い回して無言で止まる (2026-12-02、 spec/feature/discord-relay-health.md CC-RLYH-07)。
+ */
+export const DEFAULT_WEBHOOK_PREPARE_TIMEOUT_MS = 20_000;
 const whLog = createChildLogger("webhook-pool");
 
 function webhookSendTimeoutMs(): number {
@@ -61,6 +66,13 @@ async function webhookRetryAfterMs(res: Response): Promise<number> {
   return DEFAULT_WEBHOOK_RATE_LIMIT_RETRY_MS;
 }
 
+export interface WebhookPoolOptions {
+  /** webhook を用意する待ちの上限 (ミリ秒)。 */
+  prepareTimeoutMs?: number;
+  /** 用意する待ちが上限を超えたとき。 理由の記録 (relay-health) に使う。 */
+  onPrepareTimeout?: (info: { sessionId?: string; channelId?: string }) => void;
+}
+
 export class WebhookPool {
   private cache = new Map<string, WebhookClient>(); // channel_id → WebhookClient
   private webhookChannels = new Map<string, string>(); // webhook_id → channel_id
@@ -81,7 +93,42 @@ export class WebhookPool {
   constructor(
     private readonly guild: Guild,
     private readonly repo: DiscordSessionChannelsRepo,
+    private readonly options: WebhookPoolOptions = {},
   ) {}
+
+  /**
+   * 用意する待ちに上限を付ける。 超えたら null を返し、 待ちそのものは捨てる (遅れて返っても使わない)。
+   * 呼び出し側は inflight の記録を消すので、 次の送信は新しくやり直す。
+   * 固まり得る各所 (スレッドの取得・チャンネルの webhook 取得) に個別に付け、 外側 (getForSession) は
+   * 予備の網として 2 倍の上限にする。 同じ上限だと、 外側が先に切れても内側の固まった待ちが残り、 次の呼び出しが拾う。
+   */
+  private async bounded<T>(
+    work: Promise<T | null>,
+    info: { sessionId?: string; channelId?: string },
+    factor = 1,
+  ): Promise<T | null> {
+    const limit = (this.options.prepareTimeoutMs ?? DEFAULT_WEBHOOK_PREPARE_TIMEOUT_MS) * factor;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), limit);
+      timer.unref?.();
+    });
+    try {
+      const result = await Promise.race([work, timeout]);
+      if (result !== "timeout") return result;
+      // 遅れて失敗しても未処理の拒否にしない。
+      work.catch(() => undefined);
+      whLog.warn({ ...info, timeout_ms: limit }, "webhook-pool.prepare timed out");
+      try {
+        this.options.onPrepareTimeout?.(info);
+      } catch (error) {
+        whLog.warn({ ...info, err: (error as Error).message }, "webhook-pool.prepare timeout hook threw");
+      }
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
 
   /**
    * sessionId に紐づく webhook を取得 (DB → cache → 新規作成 の順).
@@ -90,7 +137,7 @@ export class WebhookPool {
   async getForSession(sessionId: string): Promise<WebhookClient | null> {
     const existing = this.sessionInflight.get(sessionId);
     if (existing) return existing;
-    const pending = this.resolveSessionWebhook(sessionId);
+    const pending = this.bounded(this.resolveSessionWebhook(sessionId), { sessionId }, 2);
     this.sessionInflight.set(sessionId, pending);
     try {
       return await pending;
@@ -107,7 +154,7 @@ export class WebhookPool {
       whLog.warn({ sessionId }, "webhook-pool.getForSession no session-channel row");
       return null;
     }
-    const target = await this.resolveSessionWebhookTarget(row);
+    const target = await this.bounded(this.resolveSessionWebhookTarget(row), { sessionId });
     if (!target) return null;
     if (row.webhook_id && row.webhook_token) {
       const sessionClient = this.sessionClients.get(sessionId);
@@ -322,8 +369,12 @@ export class WebhookPool {
         this.inflight.delete(channelId);
       }
     })();
-    this.inflight.set(channelId, p);
-    return p;
+    const bounded = this.bounded(p, { sessionId, channelId });
+    this.inflight.set(channelId, bounded);
+    void bounded.finally(() => {
+      if (this.inflight.get(channelId) === bounded) this.inflight.delete(channelId);
+    }).catch(() => undefined);
+    return bounded;
   }
 
   /** 安全な send. 失敗時は null を返す. 成功時に Discord message id を返す. */

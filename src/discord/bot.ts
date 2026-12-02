@@ -1527,7 +1527,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           log.warn(`desk channel ensure failed guild=${guild.id}: ${(e as Error).message}`);
         }
       }
-      webhooks = new WebhookPool(guild, sessionChannelsRepo);
+      webhooks = new WebhookPool(guild, sessionChannelsRepo, {
+        // webhook を用意する待ちが上限を超えたら、 理由を記録する (spec/feature/discord-relay-health.md CC-RLYH-07)。
+        onPrepareTimeout: (info) => reportRelayDrop(relayDropRecorder, log, {
+          sessionId: info.sessionId ?? null, reason: "webhook_timeout", path: "webhook-pool",
+        }),
+      });
       // egress ポートはプロセスに 1 本しかないので、本社 Bot だけが握る。子会社 Bot は
       // 同じ base deps を共有しているため、ここで絞らないと最後に ready した子会社 guild が
       // 本社の executor を上書きし、本社担当部署宛ての egress が全て弾かれる。
@@ -2809,7 +2814,15 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   }
 
   function routeEvent(ev: ConcordiaEvent, guild: import("discord.js").Guild): void {
-    if (gatewayClosed || stopping) return;
+    if (gatewayClosed || stopping) {
+      if (ev.type === "session.message" || ev.type === "chat.posted") {
+        reportRelayDrop(relayDropRecorder, log, {
+          sessionId: eventSessionId(ev), reason: "gateway_closed", path: "route",
+          messageId: ev.type === "session.message" ? ev.message.id : ev.message_id,
+        });
+      }
+      return;
+    }
     // 投稿しないイベント (自動確認 session.stall_nudged など) は Discord 配信境界で落とす。
     // イベント自体は WS 購読者へ届く。
     if (isDiscordSilentEvent(ev.type)) return;

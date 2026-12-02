@@ -38,14 +38,24 @@ describe("auto-loop inspection", () => {
     await expect(inspect(task)).rejects.toThrow("unknown evidence citation");
   });
 
-  it("asks for missing requirements before any service read", async () => {
-    const context = vi.fn();
-    const source = { mainRevision: vi.fn(), readTrackedFile: vi.fn() };
+  it("starts from the task text when reference material cannot be read", async () => {
+    const context = vi.fn().mockRejectedValue(new Error("down"));
+    const source = { mainRevision: vi.fn().mockRejectedValue(new Error("down")), readTrackedFile: vi.fn() };
+    const judge = vi.fn();
     const inspect = createInspector({
-      research: { context, specifications: vi.fn() }, source, origin: () => null, judge: vi.fn(),
+      research: { context, specifications: vi.fn().mockRejectedValue(new Error("down")) }, source, origin: () => null, judge,
     });
-    expect(await inspect({ ...task, body: "" })).toMatchObject({ kind: "unclear" });
-    expect(context).not.toHaveBeenCalled();
-    expect(source.mainRevision).not.toHaveBeenCalled();
+    expect(await inspect({ ...task, body: "" })).toMatchObject({ kind: "ready", heavy: true });
+    expect(judge).not.toHaveBeenCalled();
+  });
+
+  it("turns an unclear verdict into a ready one that keeps the question as its assumption", async () => {
+    const source = { mainRevision: vi.fn().mockResolvedValue("a".repeat(40)), readTrackedFile: vi.fn() };
+    const judge = vi.fn().mockResolvedValue('{"kind":"unclear","question":"which API?"}');
+    const inspect = createInspector({
+      research: { context: vi.fn().mockResolvedValue({ specClauses: [], exemplars: [], existingDomains: [] }), specifications: vi.fn().mockResolvedValue({}) },
+      source, origin: () => null, judge,
+    });
+    expect(await inspect(task)).toMatchObject({ kind: "ready", reason: expect.stringContaining("which API?") });
   });
 });

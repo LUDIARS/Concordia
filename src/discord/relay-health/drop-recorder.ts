@@ -19,6 +19,8 @@ export interface RelayDropCounts {
   reason: RelayDropReason;
   count: number;
   lastAt: number;
+  /** 直近の失敗の要約。 無ければ null。 */
+  lastDetail: string | null;
 }
 
 export interface RelayDropRecorder {
@@ -75,9 +77,10 @@ export function createRelayDropRecorder(
       const at = now();
       const key = event.sessionId ?? NO_SESSION_KEY;
       const bucket = touch(key);
-      const entry = bucket.reasons.get(event.reason) ?? { reason: event.reason, count: 0, lastAt: at };
+      const entry = bucket.reasons.get(event.reason) ?? { reason: event.reason, count: 0, lastAt: at, lastDetail: null };
       entry.count += 1;
       entry.lastAt = at;
+      if (event.detail) entry.lastDetail = event.detail;
       bucket.reasons.set(event.reason, entry);
       if (!isFailureDrop(event.reason)) return { shouldLog: false };
       const logKey = `${key}\u0000${event.reason}`;
@@ -93,8 +96,9 @@ export function createRelayDropRecorder(
       const merged = new Map<RelayDropReason, RelayDropCounts>();
       for (const bucket of buckets.values()) {
         for (const entry of bucket.reasons.values()) {
-          const total = merged.get(entry.reason) ?? { reason: entry.reason, count: 0, lastAt: 0 };
+          const total = merged.get(entry.reason) ?? { reason: entry.reason, count: 0, lastAt: 0, lastDetail: null };
           total.count += entry.count;
+          if (entry.lastAt >= total.lastAt) total.lastDetail = entry.lastDetail ?? total.lastDetail;
           total.lastAt = Math.max(total.lastAt, entry.lastAt);
           merged.set(entry.reason, total);
         }
@@ -117,6 +121,6 @@ export function reportRelayDrop(
   if (!shouldLog) return;
   log.warn(
     `relay-health: delivery dropped reason=${event.reason} path=${event.path} ` +
-    `session=${event.sessionId ?? "-"} message_id=${event.messageId ?? "-"}`,
+    `session=${event.sessionId ?? "-"} message_id=${event.messageId ?? "-"}${event.detail ? ` detail=${event.detail}` : ""}`,
   );
 }

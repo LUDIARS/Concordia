@@ -3,6 +3,7 @@ import {
   buildDiscordWebhookIdentity,
   delegationEmojiAvatarUrl,
   friendlyModelName,
+  sanitizeWebhookUsername,
 } from "./webhook-identity.js";
 
 describe("Discord webhook identity", () => {
@@ -59,6 +60,25 @@ describe("Discord webhook identity", () => {
     expect(friendlyModelName("grok-4.7")).toBe("Grok 4.7");
     expect(friendlyModelName(null, "grok")).toBe("Grok");
     expect(friendlyModelName(null, "grok-cli")).toBe("Grok");
+  });
+});
+
+describe("webhook username forbidden words (spec/feature/discord-relay-health.md CC-RLYH-08)", () => {
+  it("replaces discord and clyde in any case", () => {
+    expect(sanitizeWebhookUsername("Discord DISCORD discord")).toBe("ディスコード ディスコード ディスコード");
+    expect(sanitizeWebhookUsername("a Clyde b")).toBe("a クライド b");
+    expect(sanitizeWebhookUsername("Sonnet 5.5 · 配達の停止判定")).toBe("Sonnet 5.5 · 配達の停止判定");
+  });
+
+  it("builds an identity Discord accepts from the 2026-12-02 task name", () => {
+    const identity = buildDiscordWebhookIdentity({
+      model: "claude-sonnet-5-5",
+      provider: "claude-code",
+      currentTask: "[Cc] Discord の PowerShell 実行ツール (slash + 👈/🙏 リアクション、監査と機密ブロック)",
+    });
+    expect(identity.username).not.toMatch(/discord|clyde/i);
+    expect(identity.username.length).toBeLessThanOrEqual(80);
+    expect(identity.username).toContain("PowerShell");
   });
 });
 

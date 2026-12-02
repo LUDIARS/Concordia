@@ -49,4 +49,6 @@ export interface RelayDropEvent {
   path: RelayDropPath;
   /** session_messages.id か chat_messages.id。 本文ではない。 */
   messageId?: number | null;
+  /** 失敗の要約 (HTTP の状態とエラーコードだけ。 本文や名前は入れない)。 */
+  detail?: string | null;
 }

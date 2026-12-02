@@ -75,8 +75,9 @@ function drop(
   sessionId: string | null | undefined,
   reason: RelayDropReason,
   messageId?: number,
+  detail?: string | null,
 ): void {
-  deps.drops?.({ sessionId: sessionId ?? null, reason, path, messageId: messageId ?? null });
+  deps.drops?.({ sessionId: sessionId ?? null, reason, path, messageId: messageId ?? null, ...(detail ? { detail } : {}) });
 }
 
 export function handleEvent(deps: EgressDeps, ev: ConcordiaEvent): void {
@@ -261,7 +262,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     deps.messageMap.put(res.id, row.id);
     return;
   }
-  drop(deps, "chat.posted", sessionId, "send_failed", row.id);
+  drop(deps, "chat.posted", sessionId, "send_failed", row.id, deps.webhooks.lastSendFailureDetail?.(client));
   deps.log.warn(`egress: chat.posted relay returned empty response message_id=${row.id} channel=${channelId}`);
 }
 
@@ -353,7 +354,7 @@ async function handleSessionMessage(
       : {}),
   });
   if (!res) {
-    drop(deps, "session.message", ev.target_session_id, "send_failed", ev.message.id);
+    drop(deps, "session.message", ev.target_session_id, "send_failed", ev.message.id, deps.webhooks.lastSendFailureDetail?.(client));
     deps.log.warn(`egress: session.message relay returned empty response session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }

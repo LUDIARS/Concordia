@@ -10,6 +10,7 @@ import { ChannelType, WebhookClient } from "discord.js";
 import type { DiscordSessionChannelRow, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import { createChildLogger } from "../shared/logger.js";
 import { formatForChunkedPost } from "../shared/message-blocks.js";
+import { sanitizeWebhookUsername } from "./webhook-identity.js";
 
 const WEBHOOK_NAME = "Concordia";
 const DISCORD_MESSAGE_MAX = 2000;
@@ -49,6 +50,14 @@ function webhookMessageChannelId(message: unknown): string | undefined {
       : undefined;
 }
 
+/** 送信失敗の例外から、 HTTP の状態と Discord のエラーコードだけを取り出す。 本文・表示名は含めない。 */
+export function summarizeSendFailure(message: string): string {
+  const status = /HTTP (\d{3})/.exec(message)?.[1];
+  const code = /"code"\s*:\s*(\d+)/.exec(message)?.[1];
+  if (!status && !code) return message.includes("abort") || message.includes("timeout") ? "timeout" : "error";
+  return [status ? `http=${status}` : null, code ? `code=${code}` : null].filter(Boolean).join(" ");
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -80,6 +89,8 @@ export class WebhookPool {
   private sessionInflight = new Map<string, Promise<WebhookClient | null>>();
   private threadTargets = new WeakMap<WebhookClient, string>(); // targeted client → thread_id
   private sendQueues = new Map<string, Promise<void>>(); // webhook_id → serialized sends
+  // webhook_id → 直近の送信失敗の要約 (HTTP の状態と Discord のエラーコードだけ。 本文や表示名は入れない)。
+  private sendFailureDetail = new Map<string, string>();
   // channel_id → 進行中の webhook 取得 promise.
   // 主経路はセッション登録時 (onSessionRegistered) の eager 作成なので、 通常は
   // egress 到来時には DB に token があり ensureWebhookForChannel を踏まない。
@@ -377,13 +388,22 @@ export class WebhookPool {
     return bounded;
   }
 
+  /** 直近の送信失敗の要約 (例: `http=400 code=50035`)。 理由の記録 (relay-health) に添える。 失敗が無ければ null。 */
+  lastSendFailureDetail(client: WebhookClient): string | null {
+    return this.sendFailureDetail.get(client.id) ?? null;
+  }
+
   /** 安全な send. 失敗時は null を返す. 成功時に Discord message id を返す. */
   async send(
     client: WebhookClient,
     options: WebhookMessageCreateOptions,
   ): Promise<{ id: string; channelId?: string } | null> {
-    const threadId = options.threadId ?? this.threadTargets.get(client);
-    const targetedOptions = threadId ? { ...options, threadId } : options;
+    // どの呼び出し元の表示名でも、 Discord が拒否する語を送らない (CC-RLYH-08)。
+    const safeOptions = typeof options.username === "string"
+      ? { ...options, username: sanitizeWebhookUsername(options.username) }
+      : options;
+    const threadId = safeOptions.threadId ?? this.threadTargets.get(client);
+    const targetedOptions = threadId ? { ...safeOptions, threadId } : safeOptions;
     const previous = this.sendQueues.get(client.id) ?? Promise.resolve();
     const run = previous.catch(() => undefined).then(() => this.sendNow(client, targetedOptions));
     const tail = run.then(() => undefined, () => undefined);
@@ -417,13 +437,9 @@ export class WebhookPool {
       }
       return first;
     } catch (err) {
-      whLog.warn(
-        {
-          webhook_id: client.id,
-          err: err instanceof Error ? err.message : String(err),
-        },
-        "webhook-pool.send failed",
-      );
+      const message = err instanceof Error ? err.message : String(err);
+      this.sendFailureDetail.set(client.id, summarizeSendFailure(message));
+      whLog.warn({ webhook_id: client.id, err: message }, "webhook-pool.send failed");
       return null;
     }
   }

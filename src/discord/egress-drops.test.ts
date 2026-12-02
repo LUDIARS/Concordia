@@ -153,6 +153,15 @@ describe("session.message drop reasons", () => {
     expect(deliveryRepo.findExternalId(7, "discord")).toBeNull();
   });
 
+  it("adds the send failure summary (status and error code only) to send_failed", async () => {
+    const { deps, drops, webhooks } = setup();
+    webhooks.send.mockResolvedValue(null);
+    (webhooks as unknown as { lastSendFailureDetail: () => string }).lastSendFailureDetail = () => "http=400 code=50035";
+    handleEvent(deps, sessionMessageEvent(message()));
+    await flush();
+    expect(drops).toEqual([{ sessionId: SESSION_ID, reason: "send_failed", path: "session.message", messageId: 7, detail: "http=400 code=50035" }]);
+  });
+
   it("records dispatch_error when the handler throws", async () => {
     const { deps, drops } = setup();
     deps.readModel = { getSessionRelayState: () => { throw new Error("boom"); } } as never;

@@ -6610,6 +6610,11 @@
     {"source":"web/src/pages/Monitor.tsx","tests":["web/src/pages/monitor/RelayHealthSection.test.tsx"],"contracts":["CC-RLYH-04"]},
     {"source":"src/discord/webhook-pool.ts","tests":["src/discord/webhook-pool-timeout.test.ts","src/discord/webhook-pool.test.ts"],"contracts":["CC-RLYH-07"]},
     {"source":"src/discord/relay-health/drop-reasons.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-01","CC-RLYH-07"]},
-    {"source":"src/discord/bot.ts","tests":["src/discord/webhook-pool-timeout.test.ts"],"contracts":["CC-RLYH-07"]}
+    {"source":"src/discord/bot.ts","tests":["src/discord/webhook-pool-timeout.test.ts"],"contracts":["CC-RLYH-07"]},
+    {"source":"src/discord/webhook-identity.ts","tests":["src/discord/webhook-identity.test.ts","src/discord/webhook-pool-username.test.ts"],"contracts":["CC-RLYH-08"]},
+    {"source":"src/discord/webhook-pool.ts","tests":["src/discord/webhook-pool-username.test.ts"],"contracts":["CC-RLYH-08"]},
+    {"source":"src/discord/egress.ts","tests":["src/discord/egress-drops.test.ts"],"contracts":["CC-RLYH-08"]},
+    {"source":"src/discord/relay-health/drop-reasons.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-08"]},
+    {"source":"src/discord/relay-health/drop-recorder.ts","tests":["src/discord/relay-health/drop-recorder.test.ts"],"contracts":["CC-RLYH-08"]}
   ]
 }

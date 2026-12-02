@@ -45,6 +45,14 @@ describe("relay drop recorder", () => {
     expect(recorder.forSession("c")).toHaveLength(1);
   });
 
+  it("keeps the latest failure detail per reason and merges it into totals", () => {
+    const recorder = createRelayDropRecorder({ now: () => 5 });
+    recorder.record({ sessionId: "a", reason: "send_failed", path: "session.message", detail: "http=400 code=50035" });
+    recorder.record({ sessionId: "a", reason: "send_failed", path: "session.message" });
+    expect(recorder.forSession("a")[0]).toMatchObject({ reason: "send_failed", count: 2, lastDetail: "http=400 code=50035" });
+    expect(recorder.totals()[0]).toMatchObject({ reason: "send_failed", lastDetail: "http=400 code=50035" });
+  });
+
   it("groups drops without a session under one key", () => {
     const recorder = createRelayDropRecorder();
     recorder.record({ sessionId: null, reason: "channel_unresolved", path: "chat.posted" });
@@ -62,5 +70,7 @@ describe("reportRelayDrop", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]![0]).toContain("reason=no_webhook");
     expect(warn.mock.calls[0]![0]).toContain("session=s1");
+    reportRelayDrop(createRelayDropRecorder(), { warn }, { sessionId: "s2", reason: "send_failed", path: "session.message", detail: "http=400 code=50035" });
+    expect(warn.mock.calls[1]![0]).toContain("detail=http=400 code=50035");
   });
 });

@@ -2,6 +2,15 @@ const DISCORD_WEBHOOK_USERNAME_MAX = 80;
 const TWEMOJI_BASE_URL =
   "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72";
 
+/**
+ * Discord は webhook の表示名に "discord" と "clyde" を含めることを拒否する (HTTP 400)。 作業名から作る表示名にこの語が
+ * 入ると、 そのセッションの送信が全部失敗する (2026-12-02、 spec/feature/discord-relay-health.md CC-RLYH-08)。
+ * 読める別の表記へ置き換える (大文字小文字を問わない)。
+ */
+export function sanitizeWebhookUsername(name: string): string {
+  return name.replace(/discord/gi, "ディスコード").replace(/clyde/gi, "クライド");
+}
+
 export interface DiscordWebhookIdentityInput {
   model?: string | null;
   provider?: string | null;
@@ -35,7 +44,7 @@ export function buildDiscordWebhookIdentity(
     1,
     DISCORD_WEBHOOK_USERNAME_MAX - modelName.length - separator.length,
   );
-  const username = `${modelName}${separator}${identityName.slice(0, identityLimit)}`.slice(
+  const username = sanitizeWebhookUsername(`${modelName}${separator}${identityName.slice(0, identityLimit)}`).slice(
     0,
     DISCORD_WEBHOOK_USERNAME_MAX,
   );

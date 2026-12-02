@@ -65,7 +65,32 @@ Gen5 の Actio `78e07513` (`f69c01a2-02e0-4969-83c3-88e8d7d296f1`) で、Cc が�
 - `POST /v1/management/events` (loopback): `{event_key, source, kind, project_code, origin, summary,
   target_key?, parent_request_id?, ref_url?, observed_at?}`。event_key で冪等、同じキーで内容が違えば 409。
 - 依頼の状態遷移は Cc が source=`cc`、parent_request_id 付きで同じ列へ積む。自律評価の origin は `ai`、その他は `system`。
-- `changes` は任務の対象プロジェクトのイベントを seq 昇順で返す。応答に出所ごとの最終受信時刻を含める。
+- `changes` は任務の対象プロジェクトのイベントを seq 昇順で返す。`changes` と `context` の `sources` は
+  同じプロジェクト範囲で出所別に `last_received_at` (Cc が新規イベントを保存した最新の時刻)、
+  `last_observed_at` (送信元での最新の観測時刻)、`last_seq` を返す。時刻は Unix ミリ秒。
+  同一イベントの再送は受信時刻を進めない。対象のイベントがまだ保存されていない出所は一覧に現れない。
+
+### Di・Pf・Terpsichore の送信契約 (draft)
+
+Actio `actio:cc82e65a-b908-4121-8884-03ae475f6096`。各サービスは自身が確定させた変更を、Cc 本体の
+loopback 受付口に JSON で送る。対象プロジェクトは変更そのものの `project_code` を使う。
+以下の `<id>` と `<change-id>` は送信元が保存した対象 ID と変更 ID を表す。
+
+| 送信元 | `source` | `kind` | `target_key` | `event_key` |
+|---|---|---|---|---|
+| Discutere (Di) | `di` | `discussion-concluded` | `discussion/<id>` | `di:discussion-concluded:<id>:<change-id>` |
+| Praeforma (Pf) | `pf` | `spec-changed` | `spec/<id>` | `pf:spec-changed:<id>:<change-id>` |
+| Terpsichore | `terpsichore` | `sprint-decision` | `sprint/<id>` | `terpsichore:sprint-decision:<id>:<change-id>` |
+
+- `event_key` は変更単位、`target_key` は同じ対象の変更間で固定する。いずれも 200 文字以内で英数字から始め、
+  以降は英数字と `._:/#-` を使う。`summary` には変更の短い要約を 2000 文字以内で入れる。
+- `origin` は変更を生んだ主体で決める。AI による議論の結論・仕様変更・スプリント判断は `ai`、人間による変更は
+  `human`、AI の判断を含まないシステム処理自体の変化は `system` とする。自動配達でも出所の `origin` を保つ
+  (CC-MGMT-INV-06)。
+- 新規保存は HTTP 201、同じイベントの再送は 200。応答喪失や再試行可能な失敗では同じキーと内容で再送し、
+  400・409 は送信データを確認する。必要なら `observed_at` に送信元で変更が確定した時刻を指定する。
+- 送信アダプターの配備と実イベントの確認は各送信元の作業。Cc の回帰テストは三つの形式を HTTP 受付から
+  `changes` と `context` まで扱う。
 
 ## 契約 CC-MGMT-03 dots 向け API (Bearer トークン)
 
@@ -222,7 +247,7 @@ Cc が共有の遮断状態・設定・開始と結果の履歴を SQLite に保
 ## 未接続 (後続)
 
 - Cf → Cc の変更通知は Cf PR #2219 で配備済み (コメント・返信・AI 要約・評価)。採否・ビルド・試遊結果は未対応。
-- Di・Pf・Terpsichore の変更 push。
+- Di・Pf・Terpsichore での送信アダプターの実装・配備と実イベントの確認。
 - dots から Cc への実接続 (接続済み PC での MCP 実行) の検証。公式資料上の前提: PC オンライン・ChatGPT アプリ起動中。
 
 ## 復旧

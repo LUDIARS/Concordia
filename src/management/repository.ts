@@ -8,6 +8,8 @@ import {
   type Mission,
   type RequestState,
 } from "./domain.js";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:7fb4ad5a */
+import augurContract_510efa87 from './source-receipts.contract.js'; /* augur-inject:contract-predicate:6508db4e */
 
 /**
  * CDGD マネジメント層の永続化。 表は migration 120 (management-sidecar) が作る。
@@ -15,6 +17,13 @@ import {
  */
 
 type Row = Record<string, unknown>;
+
+interface ManagementSourceStatus {
+  source: string;
+  last_observed_at: number;
+  last_received_at: number;
+  last_seq: number;
+}
 
 function json<T>(value: unknown, fallback: T): T {
   if (typeof value !== "string") return fallback;
@@ -238,11 +247,12 @@ export class ManagementRepository {
     return row.n;
   }
 
-  sourceLastSeen(projects: readonly string[]): Array<{ source: string; last_observed_at: number; last_seq: number }> {
+  sourceLastSeen(projects: readonly string[]): ManagementSourceStatus[] {
     if (projects.length === 0) return [];
-    return this.db.prepare(`SELECT source, MAX(observed_at) AS last_observed_at, MAX(seq) AS last_seq
+    return this.db.prepare(`SELECT source, MAX(observed_at) AS last_observed_at,
+        MAX(created_at) AS last_received_at, MAX(seq) AS last_seq
       FROM management_events WHERE project_code IN (${placeholders(projects.length)}) GROUP BY source ORDER BY source`)
-      .all(...projects) as Array<{ source: string; last_observed_at: number; last_seq: number }>;
+      .all(...projects) as ManagementSourceStatus[];
   }
 
   // ── decisions ──────────────────────────────────────────────
@@ -380,3 +390,4 @@ export class ManagementRepository {
       ORDER BY created_at DESC LIMIT ?`).all(missionId, limit) as Row[]).map(toRequest);
   }
 }
+ManagementRepository.prototype.sourceLastSeen = contract(ManagementRepository.prototype.sourceLastSeen, { ...augurContract_510efa87, contractId: 'management-source-receipts-C-645', mode: 'observe', sample: 1, where: 'src/management/repository.ts:248', rule: 'contract-wrap', id: '510efa87' }); /* augur-inject:contract-wrap:510efa87 */

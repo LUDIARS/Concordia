@@ -7,7 +7,7 @@ import { ManagementRepository } from "../management/repository.js";
 import { ManagementService } from "../management/service.js";
 import { managementAdminRouter, managementRemoteApp, managementRouter } from "./management.js";
 
-function setup() {
+function setup(now = () => 1_000) {
   let sequence = 0;
   const db = makeTestDb();
   const repo = new ManagementRepository(db);
@@ -16,7 +16,7 @@ function setup() {
     postAlert: async () => false, sessionLink: () => null,
   });
   const service = new ManagementService(repo, {
-    now: () => 1_000, id: () => `id-${++sequence}`, newToken: () => `tok-${++sequence}`, hashToken: (t) => `h:${t}`,
+    now, id: () => `id-${++sequence}`, newToken: () => `tok-${++sequence}`, hashToken: (t) => `h:${t}`,
     inject: vi.fn(), liveSessions: () => [], departmentExists: () => true,
   }, breaker);
   const app = new Hono();
@@ -78,6 +78,64 @@ describe("management HTTP", () => {
     expect(((await accepted.json()) as { request: { state: string } }).request.state).toBe("accepted");
     const lookup = await call("GET", "/v1/management/requests/r1", undefined, token);
     expect(((await lookup.json()) as { request: { state: string } }).request.state).toBe("accepted");
+  });
+
+  it("exposes producer changes and Cc receipt times only for mission projects", async () => {
+    let now = 1_000;
+    const { call } = setup(() => now);
+    const { token } = await createMission(call, { project_codes: ["Cc"] });
+    const producers = [
+      { source: "di", kind: "discussion-concluded", target_key: "discussion/d1", event_key: "di:discussion-concluded:d1:1" },
+      { source: "pf", kind: "spec-changed", target_key: "spec/p1", event_key: "pf:spec-changed:p1:1" },
+      { source: "terpsichore", kind: "sprint-decision", target_key: "sprint/t1", event_key: "terpsichore:sprint-decision:t1:1" },
+    ];
+    const ingest = (body: Record<string, unknown>) => call("POST", "/v1/management/events", body);
+    const saved = [];
+    for (const [index, producer] of producers.entries()) {
+      now += 100;
+      const body = { ...producer, project_code: "Cc", origin: "ai", summary: "変更", observed_at: 500 + index };
+      const response = await ingest(body);
+      expect(response.status).toBe(201);
+      const { event } = await response.json() as { event: { seq: number } };
+      saved.push({ ...body, seq: event.seq, created_at: now });
+    }
+
+    const [first] = saved;
+    now += 100;
+    const { seq: firstSeq, created_at: firstReceivedAt, ...firstBody } = first!;
+    const replay = await ingest(firstBody);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ created: false, event: { seq: firstSeq, created_at: firstReceivedAt } });
+    expect((await ingest({ ...firstBody, origin: "human" })).status).toBe(409);
+
+    const olderObservation = { ...firstBody, event_key: "di:discussion-concluded:d1:2", observed_at: 400 };
+    const late = await ingest(olderObservation);
+    expect(late.status).toBe(201);
+    const { event: lateEvent } = await late.json() as { event: { seq: number } };
+    saved.push({ ...olderObservation, seq: lateEvent.seq, created_at: now });
+    now += 100;
+    expect((await ingest({ ...firstBody, project_code: "Di", event_key: "di:discussion-concluded:d2:1",
+      target_key: "discussion/d2", observed_at: 900 })).status).toBe(201);
+
+    const sources = producers.map(({ source }, index) => ({
+      source,
+      last_observed_at: saved[index]!.observed_at,
+      last_received_at: (index === 0 ? saved[3] : saved[index])!.created_at,
+      last_seq: (index === 0 ? saved[3] : saved[index])!.seq,
+    }));
+    const changes = await call("GET", "/v1/management/changes", undefined, token);
+    expect(changes.status).toBe(200);
+    expect(await changes.json()).toMatchObject({ events: saved, sources, next_after: lateEvent.seq });
+    const context = await call("GET", "/v1/management/context", undefined, token);
+    expect(context.status).toBe(200);
+    expect(await context.json()).toMatchObject({ sources, pending_changes: saved.length });
+
+    const request = await call("POST", "/v1/management/requests", {
+      request_key: "producer-evidence", kind: "discussion", project_code: "Cc", target_key: firstBody.target_key,
+      purpose: "p", completion_criteria: "c", evidence_seqs: saved.map(({ seq }) => seq), rationale: "r",
+    }, token);
+    expect(request.status).toBe(409);
+    expect(await request.json()).toMatchObject({ error: "evidence_ai_only" });
   });
 
   it("maps input and state errors to 400 / 409 and unknown actions to 404", async () => {

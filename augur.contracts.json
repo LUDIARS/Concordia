@@ -3,6 +3,7 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "management-source-receipts-C-645", "criterion": "C-645 sourceLastSeen(projects): 対象プロジェクトの出所を一度ずつ返し、観測時刻と Cc の受信時刻を別々に示す", "symbol": "ManagementRepository.sourceLastSeen", "file": "src/management/repository.ts", "module": "src/management/source-receipts.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-webui-C-701", "criterion": "C-701 isAutoLoopTarget(task,projects,categories): プロジェクトまたはいずれかの Actio ラベルが ON のタスクを選ぶ", "symbol": "isAutoLoopTarget", "file": "src/auto-loop/scope-policy.ts", "module": "src/auto-loop/scope.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-webui-C-702", "criterion": "C-702 countAutoLoopStatus(items): タスク参照を全体と各所属で一度だけ数え、完了を集計しない", "symbol": "countAutoLoopStatus", "file": "src/auto-loop/status-policy.ts", "module": "src/auto-loop/status-count.contract.ts", "mode": "observe", "sample": 1 },
     { "id": "auto-loop-C-5", "criterion": "C-5 resumeAfterAnswer(previous,answer): 再点検に使う過去の要件回答に今回の回答を追記する", "symbol": "resumeAfterAnswer", "file": "src/auto-loop/human-gate.ts", "module": "src/auto-loop/answer.contract.ts", "mode": "observe", "sample": 1 },

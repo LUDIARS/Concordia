@@ -7,6 +7,7 @@ import {
   collectAugurAcceptance,
   hasAcceptanceContract,
   resolveAugurCliPath,
+  type AugurAcceptanceItem,
   type AugurRunner,
 } from "./augur-acceptance.js";
 import { formatUnmetAcceptance, reconcileAcceptance, type ReportedAcceptanceItem } from "./acceptance-reconcile.js";
@@ -44,7 +45,7 @@ export interface CompletionEvidenceOptions {
 
 export type CompletionEvidenceVerdict =
   | { ok: true; checked: false; acceptance?: "not_checked" }
-  | { ok: true; checked: true; acceptance?: "verified" | "not_configured" | "not_checked" }
+  | { ok: true; checked: true; acceptance?: "verified" | "not_configured" | "not_checked"; acceptanceItems?: readonly AugurAcceptanceItem[] }
   | { ok: false; reason: string };
 
 const execFileAsync = promisify(execFile);
@@ -230,5 +231,6 @@ export async function verifyContractAcceptance(
   // Every declared criterion needs evidence, even when both the agent and report omit it.
   unmet.push(...reconcileAcceptance(manifest.criteria.map((criterion) => ({ criterion, met: true })), aggregated.map((item) => ({ ...item, met: true }))));
   if (unmet.length > 0) return { ok: false, reason: formatUnmetAcceptance(unmet) };
-  return { ok: true, checked: true, acceptance: "verified" };
+  return { ok: true, checked: true, acceptance: "verified",
+    ...(options.acceptanceReport.some(item => !item.met) ? { acceptanceItems: aggregated } : {}) };
 }

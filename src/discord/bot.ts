@@ -239,6 +239,8 @@ import { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { answerAutoLoopQuestion, startAutoLoopDiscord } from "./auto-loop.js";
+import { answerTriageQuestion, startTriageDiscord, type TriageDiscordControls } from "./actio-triage.js";
+import { TRIAGE_QUESTION_OWNER } from "../taskflow/triage-runtime.js";
 import type { DomainReviewPostPort } from "../domain-review/service.js";
 import { createDiscordDomainReviewPoster } from "./domain-review-post.js";
 import { MemoriaClient } from "../memoria/client.js";
@@ -313,6 +315,7 @@ export type DiscordHeadlessRunner = (
 export type DiscordRepinSession = (sessionId: string) => Promise<{ ok: boolean; path?: string | null; error?: string }>;
 
 export interface DiscordBotDeps {
+  actioTriage?: TriageDiscordControls;
   listAutoLoopCategories?(): Promise<string[]>;
   teamRoleAssignments?: { assign: AssignTeamRole; guilds: TeamRoleGuildDirectory };
   backlogAdmission?: (guildId: string, channelId: string) => Promise<boolean>;
@@ -1177,6 +1180,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let teamDiscussionAnswers: ReturnType<typeof discordDiscussionAnswers> | undefined;
   let dailyGoalDiscord: DailyGoalDiscord | null = null;
   let autoLoopDiscord: ReturnType<typeof startAutoLoopDiscord> | null = null;
+  let triageDiscord: ReturnType<typeof startTriageDiscord> | null = null;
   let controlChannelDiscord: ControlChannelDiscord | null = null;
   const readWorkPhase = (sessionId: string) => {
     const session = deps.sessionsRepo.findSession(sessionId);
@@ -1363,6 +1367,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     dailyGoalDiscord = null;
     const autoLoopStopped = autoLoopDiscord?.stop();
     autoLoopDiscord = null;
+    const triageStopped = triageDiscord?.stop();
+    triageDiscord = null;
     controlChannelDiscord?.stop();
     controlChannelDiscord = null;
     deps.controlSession?.attachChannel(null);
@@ -1390,6 +1396,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     await discussionAnswersStopped;
     await deliveryStopped;
     await autoLoopStopped;
+    await triageStopped;
     await hideoutStopped;
   };
   const stopAfterGatewayInstability = (status: string, error: string): void => {
@@ -1449,6 +1456,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           .catch((error) => log.warn(`private channel reconcile failed: ${(error as Error).message}`));
       }
       if (!subsidiaryId) {
+        await triageDiscord?.stop();
+        triageDiscord = deps.actioTriage ? startTriageDiscord({
+          ...deps.actioTriage, guild, questions: pendingQuestionsRepo, sessions: sessionChannelsRepo,
+          channelId: () => configRepo.all().houkoku_channel_id ?? null, warn: log.warn,
+        }) : null;
         await autoLoopDiscord?.stop();
         autoLoopDiscord = autoLoop ? startAutoLoopDiscord({
           guild, repository: autoLoop.repository, questions: pendingQuestionsRepo, sessions: sessionChannelsRepo,
@@ -2759,8 +2771,17 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       revisor: deps.revisor,
       answerQuestion: deps.answerQuestion,
       autoLoop,
-      authorizePendingQuestion: (row, reply) => row.session_id !== AUTO_LOOP_QUESTION_OWNER
-        || (autoLoop?.canManage(reply.user.id) === true && reply.channelId === row.discord_channel_id),
+      authorizePendingQuestion: (row, reply) => {
+        if (row.session_id === TRIAGE_QUESTION_OWNER) {
+          return !subsidiaryId && deps.actioTriage?.canRun() === true && autoLoop?.canManage(reply.user.id) === true
+            && reply.channelId === row.discord_channel_id;
+        }
+        return row.session_id !== AUTO_LOOP_QUESTION_OWNER
+          || (autoLoop?.canManage(reply.user.id) === true && reply.channelId === row.discord_channel_id);
+      },
+      answerTriageQuestion: (body, actor) => deps.actioTriage
+        ? answerTriageQuestion(deps.actioTriage, pendingQuestionsRepo, body, actor)
+        : { ok: false, status: 404, error: "質問が見つかりません。" },
       answerAutoLoopQuestion: autoLoop
         ? (_sessionId, body) => answerAutoLoopQuestion(pendingQuestionsRepo, autoLoop.repository, body)
         : undefined,

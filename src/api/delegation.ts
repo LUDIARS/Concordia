@@ -52,6 +52,8 @@ import {
 } from "../delegation/partial-requeue.js";
 import { scanFinishedRuns } from "../delegation/finished-run-reaper.js";
 import { isWaitOnlyPartial, notifiedStatus, runAfterRecorded } from "../delegation/status-followups.js";
+import { planUnmetAcceptance } from "../delegation/unmet-acceptance.js";
+import type { AugurAcceptanceItem } from "../delegation/augur-acceptance.js";
 import { parseContractMetadata } from "../contract/schema.js";
 import { contractModelOverrides } from "../contract/delegation-model-scope.js";
 import { contractAppliesToDelegation } from "../contract/delegation-target-scope.js";
@@ -968,6 +970,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const reviewOnly = status === "completed" && row.template_id !== null
       && deps.repo.findTemplate(row.template_id)?.review_only === 1;
     const evidencePolicy = status === "completed" ? resolveCompletionEvidencePolicy({ category: row.category, reviewOnly }) : null;
+    let acceptanceItems: readonly AugurAcceptanceItem[] = [];
     if (evidencePolicy && !evidencePolicy.branchRequired) {
       // パートタイマーとレビュー専用テンプレは成果が branch ではない。 成果の記述が無い
       // completed は本文未確認の報告と区別できないので拒否するが、 新しい検査なので
@@ -978,6 +981,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       });
       recordEvidence(evidence);
       if (!evidence.ok) return c.json({ error: "completed_without_evidence", reason: evidence.reason, retryable: true }, 409);
+      if (evidence.checked) acceptanceItems = evidence.acceptanceItems ?? [];
     }
     if (evidencePolicy?.branchRequired) {
       // 契約書式の受け入れ条件を置いた委託は、 自己申告 `met` を Augur の集計と突合する
@@ -1015,10 +1019,33 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         void deps.queue?.drain();
         return c.json({ error: "completed_without_evidence" }, 409);
       }
+      if (evidence.ok && evidence.checked) acceptanceItems = evidence.acceptanceItems ?? [];
     }
-    const unmet = parsed.data.acceptance_report?.filter((item) => !item.met) ?? [];
-    const effectiveRemaining = status === "completed" && unmet.length > 0
-      ? unmet.map((item) => ({ title: `未達受け入れ条件: ${item.criterion}`, note: item.note }))
+    const unmet = planUnmetAcceptance(status === "completed" ? parsed.data.acceptance_report ?? [] : [], acceptanceItems);
+    let verificationReference: string | null = null;
+    if (unmet.waiting.length > 0) {
+      const repoPath = row.spawn_worktree_path ?? row.spawn_cwd;
+      if (!repoPath || !deps.taskStore?.create) return c.json({ error: "verification_wait_unavailable" }, 503);
+      try {
+        const task = await deps.taskStore.create({
+          repoPath, subsidiaryId: row.subsidiary_id ?? null, issuedBySessionId: row.child_session_id,
+          sourceRef: `acceptance-verification:${row.id}`, title: `受入条件の検証待ち (${row.id})`,
+          kind: "検証待ち", memoryLinks: [], status: "blocked",
+          body: [`委託 run ${row.id}`, "未確認の条件と報告時の注記", "",
+            ...unmet.waiting.map(item => `- ${item.criterion}${item.note ? `\n  ${item.note}` : ""}`)].join("\n"),
+        });
+        verificationReference = task.path;
+      } catch {
+        statusLogger.warn({ run_id: row.id, count: unmet.waiting.length }, "acceptance verification task write unconfirmed");
+        return c.json({ error: "verification_wait_write_unconfirmed", count: unmet.waiting.length }, 503);
+      }
+      const current = deps.repo.findRun(id);
+      if (current?.status === "completed" || current?.status === "failed") {
+        return c.json({ ok: true, run: serializeRun(current), requeued_run: null, duplicate: true, terminal: true, correctable: false });
+      }
+    }
+    const effectiveRemaining = unmet.work.length + unmet.waiting.length > 0
+      ? unmet.work.map((item) => ({ title: `未達受け入れ条件: ${item.criterion}`, note: item.note ?? undefined }))
       : parsed.data.remaining ?? [];
     const workRemaining = effectiveRemaining.filter((item) => !isWaitRemaining(item));
     const isPartial = workRemaining.length > 0;
@@ -1101,7 +1128,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         throw error;
       }
     }
-    const persistedStatus: "running" | "completed" | "failed" = partialFailureError
+    const verificationOnly = verificationReference !== null && !isPartial;
+    const verificationReason = verificationReference ? `受入条件の検証待ち (${unmet.waiting.length} 件) ${verificationReference}` : null;
+    const persistedStatus: "running" | "completed" | "failed" = partialFailureError || verificationOnly
       ? "failed"
       : isPartial
       ? (continuation === "in-session" ? "running" : "completed")
@@ -1109,7 +1138,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const updated = deps.repo.updateRunStatus(
       id,
       persistedStatus,
-      persistedStatus === "failed" ? (partialFailureError ?? parsed.data.detail ?? parsed.data.result ?? row.error) : row.error,
+      persistedStatus === "failed" ? (partialFailureError ?? verificationReason ?? parsed.data.detail ?? parsed.data.result ?? row.error) : row.error,
     )!;
     emitDelegationRunChanged(updated);
     if (deps.residents) reconcileResidentSidecars(deps.residents);
@@ -1123,8 +1152,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     if ((status === "completed" || status === "partial" || status === "failed") && updated.parent_session_id) {
       const text = buildDelegationStatusNotification(updated, {
         ...parsed.data,
-        status: notifiedStatus({ partialFailure: !!partialFailureError, workPartial: isPartial, waitOnlyPartial, persisted: persistedStatus }),
-      }, waitOnlyPartial
+        ...(verificationReason ? { detail: [verificationReason, parsed.data.detail].filter(Boolean).join("\n").slice(0, 4000) } : {}),
+        status: notifiedStatus({ partialFailure: !!partialFailureError, workPartial: isPartial, waitOnlyPartial: waitOnlyPartial || verificationOnly, persisted: persistedStatus }),
+      }, waitOnlyPartial || verificationOnly
         ? { kind: "wait-only" }
         : isPartial
           ? (continuation === "in-session" ? { kind: "in-session" } : { kind: "requeued", runId: requeuedRun?.id ?? null })
@@ -1165,7 +1195,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       }));
     }
     if (finishedWork) void deps.onTaskflowCompleted?.(updated);
-    return c.json({ ok: true, run: serializeRun(updated), requeued_run: requeuedRun ? serializeRun(requeuedRun) : null });
+    return c.json({ ok: true, run: serializeRun(updated), requeued_run: requeuedRun ? serializeRun(requeuedRun) : null,
+      ...(verificationReference ? { verification_wait: verificationReference } : {}) });
   });
 
   // 委託先の代わりにコミットする。 Codex は sandbox_mode=workspace-write で走るため

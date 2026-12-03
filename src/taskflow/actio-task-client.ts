@@ -13,6 +13,8 @@ import { appendTaskInstruction, endTaskRun, startTaskRun, taskRuns } from "./tas
 import { actioTaskPages, readAllActioTasks } from "./actio-task-pages.js";
 import { readActioOverviewPages, type ActioOverviewPages } from "./actio-overview-pages.js";
 import { actioTaskRevision } from "./actio-task-revision.js";
+import { isTriageTaskInScope, triageTask } from "./triage-actio.js";
+import { cancellationAction, type TriageCancellation, type TriageTask } from "./triage-policy.js";
 
 const Task = z.object({
   // Newer Actio lists summaries without description; GET /api/tasks/:id still returns it.
@@ -23,6 +25,7 @@ const Task = z.object({
   source: z.string().nullable(), sourceRef: z.string().nullable(),
   pluginId: z.string().nullable(), pluginPayload: z.record(z.unknown()).nullable(),
   createdAt: z.string(),
+  updatedAt: z.string().optional(),
   priority: z.string().nullable().optional(),
   category: z.string().nullable().optional(),
   deadline: z.string().nullable().optional(),
@@ -74,6 +77,43 @@ export class ActioWorkflowClient {
     return { ...result, tasks: this.scopeList(binding, result.tasks) };
   }
 
+  /** Includes legacy records for the report. This read path does not late-bind teams. */
+  async listForTriage(binding: ActioBinding, signal: AbortSignal): Promise<TriageTask[]> {
+    const query = new URLSearchParams({ scope: "owned", project: binding.projectId, status: "open", include: "description" });
+    if (binding.teamId) query.set("team_id", binding.teamId);
+    const rows = await readAllActioTasks(path => {
+      signal.throwIfAborted();
+      return this.transport.request(binding, "GET", path);
+    }, query, Task);
+    signal.throwIfAborted();
+    const eligible = rows.filter(task => isTriageTaskInScope(binding, task) && task.status === "open").map(triageTask);
+    if (new Set(eligible.map(task => task.id)).size !== eligible.length) throw new Error("Actio triage listing changed during pagination");
+    return eligible.filter(task => !task.working);
+  }
+
+  /** One PATCH under the normal task writer lock, followed by an independent GET, even if PATCH timed out. */
+  async cancelTriagedTask(binding: ActioBinding, proposal: TriageCancellation, marker: string): Promise<"cancelled" | "changed" | "unknown"> {
+    return this.serializeMetadata(binding, proposal.task.id, async () => {
+      const read = async (id: string) => {
+        const path = `/api/tasks/${encodeURIComponent(id)}`;
+        const { task } = z.object({ task: Task }).parse(await this.transport.request(binding, "GET", path));
+        if (task.id !== id || !isTriageTaskInScope(binding, task)) return null;
+        return triageTask(task);
+      };
+      const kept = proposal.keep ? await read(proposal.keep.id) : null;
+      const task = await read(proposal.task.id);
+      if (!task || cancellationAction(proposal, task, kept) !== "cancel") return "changed";
+      const description = `${task.body}\n\n${marker}\n${proposal.reason}`;
+      try {
+        await this.transport.request(binding, "PATCH", `/api/tasks/${encodeURIComponent(task.id)}`, { status: "cancelled", description });
+      } catch {
+        log.warn({ task_id: task.id }, "triage cancellation response unconfirmed; reading back");
+      }
+      const verified = await read(task.id);
+      return verified?.status === "cancelled" && verified.body === description ? "cancelled" : "unknown";
+    });
+  }
+
   private listQuery(binding: ActioBinding): URLSearchParams {
     const query = new URLSearchParams({ scope: "owned", project: binding.projectId, pluginId: ACTIO_WORKFLOW_SOURCE });
     if (binding.teamId) query.set("team_id", binding.teamId);
@@ -105,7 +145,7 @@ export class ActioWorkflowClient {
 
   async create(binding: ActioBinding, input: {
     issuedBySessionId?: string | null;
-    sourceRef: string; title: string; body: string; kind: string; memoryLinks: string[]; status?: TaskStatus; dueAt?: string | null;
+    sourceRef: string; title: string; body: string; kind: string; memoryLinks: string[]; status?: TaskStatus | "blocked"; dueAt?: string | null;
     /** 委託元のテンプレート名。タイトルには使わず payload に残す。 */
     template?: string | null;
     /** 作業単位のキーで一致した既存 task は、本文が違っても同じ作業として再利用する。 */

@@ -12,7 +12,7 @@ export interface TaskCreateInput {
   issuedBySessionId?: string | null;
   repoPath: string; subsidiaryId: string | null; sourceRef: string;
   title: string; body: string; kind: string; memoryLinks: string[];
-  status?: TaskStatus;
+  status?: TaskStatus | "blocked";
   dueAt?: string | null;
   /** Explicit Actio team; must be one of the project's registered teams. */
   teamId?: string | null;

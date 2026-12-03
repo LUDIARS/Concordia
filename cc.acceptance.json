@@ -1,6 +1,17 @@
 {
   "version": 1,
   "implementations": [
+    {"source":"src/delegation/unmet-acceptance.ts","tests":["src/delegation/unmet-acceptance.test.ts","src/api/delegation-completion-evidence.test.ts"],"contracts":["CC-TF-VERIFY-01","actio-triage-C-971"]},
+    {"source":"src/api/delegation.ts","tests":["src/api/delegation-completion-evidence.test.ts"],"contracts":["CC-TF-VERIFY-01"]},
+    {"source":"src/taskflow/triage-policy.ts","tests":["src/taskflow/triage-policy.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-TRIAGE-02","actio-triage-C-972","actio-triage-C-973"]},
+    {"source":"src/taskflow/triage-runtime.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-TRIAGE-02"]},
+    {"source":"src/taskflow/triage-report.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
+    {"source":"src/api/taskflow-triage.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
+    {"source":"src/discord/actio-triage.ts","tests":["src/discord/actio-triage.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
+    {"source":"src/taskflow/triage-scan.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
+    {"source":"src/taskflow/triage-repository.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
+    {"source":"src/taskflow/actio-task-client.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
+    {"source":"src/taskflow/triage-actio.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
     {"source":"src/desk/team-project-policy.ts","tests":["src/desk/team-project-policy.test.ts"],"contracts":["team-project-desk-C-1"]},
     {"source":"src/discord/team-ai-requests.ts","tests":["src/discord/desk.test.ts"],"contracts":[]},
     {"source":"src/discord/team-ai-work.ts","tests":["src/discord/team-ai-work.test.ts"],"contracts":[]},

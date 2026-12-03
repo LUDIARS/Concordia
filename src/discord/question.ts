@@ -14,6 +14,7 @@ import {
 } from "discord.js";
 import { labelWithOptionCode } from "../shared/option-code.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
+import { TRIAGE_QUESTION_OWNER } from "../taskflow/triage-runtime.js";
 import type { DiscordCommandDeps } from "./command-port.js";
 import type { AnswerQuestionBody, QuestionAnsweredBy } from "../platform/answer-question.js";
 import { discordAnsweredFieldName } from "../platform/question-answered-display.js";
@@ -337,10 +338,14 @@ export async function sendAnswerForQuestion(
 }
 
 export async function dispatchQuestionInteraction(interaction: Interaction, deps: Pick<DiscordCommandDeps,
-  "answerQuestion" | "answerAutoLoopQuestion" | "concordiaUrl" | "pendingQuestionsRepo" | "authorizePendingQuestion">): Promise<void> {
-  const answerDeps = (sessionId: string) => sessionId === AUTO_LOOP_QUESTION_OWNER
-    ? { ...deps, answerQuestion: deps.answerAutoLoopQuestion }
-    : deps;
+  "answerQuestion" | "answerAutoLoopQuestion" | "answerTriageQuestion" | "concordiaUrl" | "pendingQuestionsRepo" | "authorizePendingQuestion">): Promise<void> {
+  const answerDeps = (sessionId: string): Pick<DiscordCommandDeps, "answerQuestion" | "concordiaUrl"> => {
+    if (sessionId === TRIAGE_QUESTION_OWNER) {
+      return { ...deps, answerQuestion: (_session, body) => deps.answerTriageQuestion?.(body, interaction.user.id)
+        ?? { ok: false, status: 404, error: "質問が見つかりません。" } };
+    }
+    return sessionId === AUTO_LOOP_QUESTION_OWNER ? { ...deps, answerQuestion: deps.answerAutoLoopQuestion } : deps;
+  };
   // 「その他」ボタン → Modal を開くだけ。HTTP なし・同期処理のみなので defer 不要。
   if (interaction.isButton() && interaction.customId.startsWith("qoth:")) {
     const qid = Number(interaction.customId.slice("qoth:".length));

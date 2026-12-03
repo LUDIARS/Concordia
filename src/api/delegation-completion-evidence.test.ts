@@ -11,6 +11,7 @@ import { makeDiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
 import type { DelegationService } from "../delegation/service.js";
 import { delegationRouter } from "./delegation.js";
+import type { TaskStore } from "../taskflow/store.js";
 
 const tempRoots: string[] = [];
 const COMPLETION_EVIDENCE_TEST_TIMEOUT_MS = 120_000;
@@ -65,6 +66,31 @@ describe("delegation completed evidence", () => {
     expect(response.status).toBe(200);
     expect(repo.findRun("source-run")?.status).toBe("completed");
   });
+
+  it("persists one blocked verification task and does not requeue unverified criteria", async () => {
+    const cwd = await makeFeatureWorktree();
+    const create = vi.fn(async () => ({ path: "actio:verify" }));
+    const writeRemainingTasks = vi.fn();
+    const { app, repo, prs } = makeApp(cwd, null, "employee", null, { create, writeRemainingTasks } as unknown as TaskStore);
+    repo.claimChildSession("source-run", "child-session");
+    const pr = prs.upsertFromStat({ repo_origin: "https://github.com/example/repo.git", number: 1, author_session_id: "child-session" });
+    prs.reconcile({ repo_origin: pr.repo_origin, number: 1, state: "merged" });
+    const body = { status: "completed", acceptance_report: [
+      { criterion: "C-1 first(): first", met: false, note: "uncovered (not-called)" },
+      { criterion: "C-2 second(): second", met: false, note: "no aggregate" },
+    ] };
+    const response = await postStatus(app, body);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ verification_wait: "actio:verify", requeued_run: null });
+    expect(repo.findRun("source-run")?.status).toBe("failed");
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      sourceRef: "acceptance-verification:source-run", status: "blocked",
+      body: expect.stringMatching(/C-1[\s\S]*not-called[\s\S]*C-2[\s\S]*no aggregate/),
+    }));
+    expect(writeRemainingTasks).not.toHaveBeenCalled();
+    expect(await (await postStatus(app, body)).json()).toMatchObject({ duplicate: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  }, COMPLETION_EVIDENCE_TEST_TIMEOUT_MS);
 
   it("does not inherit a same-name global parttimer exemption", async () => {
     const { app, repo } = makeApp(process.cwd(), null, "employee", "parttimer");
@@ -411,6 +437,7 @@ function makeApp(
   branch: string | null,
   category: "employee" | "parttimer" | null = "employee",
   templateCategory: "employee" | "parttimer" | null = null,
+  taskStore?: TaskStore,
 ): { app: Hono; repo: DelegationRepo; prs: PrRecordsRepo } {
   const db = makeTestDb();
   const repo = new DelegationRepo(db);
@@ -439,7 +466,7 @@ function makeApp(
       }),
     })),
   } as unknown as DelegationService;
-  return { app: new Hono().route("/v1/delegation", delegationRouter({ repo, service, prs })), repo, prs };
+  return { app: new Hono().route("/v1/delegation", delegationRouter({ repo, service, prs, taskStore })), repo, prs };
 }
 
 async function makeFeatureWorktree(): Promise<string> {

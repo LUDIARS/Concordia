@@ -39,6 +39,7 @@ export interface DiscordCommandDeps {
   revisor?: RevisorLocalPrReader & RevisorLocalPrMerger;
   answerQuestion?: AnswerQuestionFn;
   answerAutoLoopQuestion?: AnswerQuestionFn;
+  answerTriageQuestion?: (body: Parameters<AnswerQuestionFn>[1], actor: string) => ReturnType<AnswerQuestionFn>;
   authorizePendingQuestion?: (row: DiscordPendingQuestionRow, interaction: Interaction) => boolean;
   autoLoop?: AutoLoopDiscordControls;
   guild: Guild;

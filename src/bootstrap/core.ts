@@ -338,6 +338,8 @@ import { MemoriaClient } from "../memoria/client.js";
 import { createDependencyReadinessChecker } from "../operations/dependency-readiness.js";
 import { ActioTaskStore } from "../taskflow/actio-store.js";
 import { ActioWorkflowClient } from "../taskflow/actio-task-client.js";
+import { createTriageRuntime } from "../taskflow/triage-runtime.js";
+import { TriageRepository } from "../taskflow/triage-repository.js";
 import { ActioTransport } from "../taskflow/actio-transport.js";
 import { DeveloperToolsService } from "../developer-tools/service.js";
 import { ResearchTools } from "../developer-tools/research.js";
@@ -1651,9 +1653,16 @@ export async function startBackend(): Promise<BackendHandle> {
   const actioBindings = createActioBindingReader({ configured: () => readActioBindings(),
     repositories: () => projectCodesRepo.list(), registered: registeredActioProjects });
   const readAutoLoopCategories = () => listActioCategories(actioTransport);
+  const actioWorkflowClient = new ActioWorkflowClient(actioTransport);
+  const triageRepository = new TriageRepository(db);
+  const canRunTriage = () => !federation.isSiteRole();
+  const taskflowTriage = createTriageRuntime({
+    repository: triageRepository, client: actioWorkflowClient, bindings: actioBindings,
+    canRun: canRunTriage, now: Date.now, warn: message => log.warn(message),
+  });
   const taskStore = new ActioTaskStore(
     actioBindings,
-    new ActioWorkflowClient(actioTransport),
+    actioWorkflowClient,
     taskflowState,
     (runId) => isDelegationRunOver(db, runId),
   );
@@ -2543,6 +2552,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const isAutoCheckSuppressed = (session: SessionRow): boolean =>
     isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
   discordBotDeps = {
+    actioTriage: { repository: triageRepository, runtime: taskflowTriage, canRun: canRunTriage },
     listAutoLoopCategories: readAutoLoopCategories,
     teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },
     dailyGoals: dailyGoalRuntime.surface,
@@ -2910,6 +2920,7 @@ export async function startBackend(): Promise<BackendHandle> {
     sprintDialogues: new SprintDialoguesRepository(db),
     dailyGoals: dailyGoalRuntime.service,
     autoLoop: autoLoopRuntime,
+    taskflowTriage,
     controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
     voice: createVoiceRuntime(db, adminState.store, v5.desk.service, v5.cards.service, isCostBlocked, process.env.LUDELLUS_STT_URL),
@@ -4093,6 +4104,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("nightly vacuum", () => nightlyVacuum.stop());
   resources.own("wal guard", () => walGuard.stop());
   const autoLoopScheduler = autoLoopRuntime.start();
+  resources.own("Actio triage scheduler", taskflowTriage.start());
   resources.own("auto-loop scheduler", () => autoLoopScheduler.stop());
   resources.own("delegation queue", () => delegationQueue.stop());
   resources.own("chores", () => choresRuntime.stop());

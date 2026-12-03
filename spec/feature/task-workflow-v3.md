@@ -1,5 +1,31 @@
 # Task workflow v3.0 — Actio authority
 
+## 受入証跡の検証待ちと朝の棚卸し
+
+Actio: `actio:d0c381f4-e18a-4227-b5bc-c480f2d4ba5a`。UX-CC-W2/W4/W5、UX-CC-S2/S3/S5、
+CC-INV-02/03/04/06/07 に対応する設計案。
+
+- **CC-TF-VERIFY-01** 委託 run が受入条件の判定を所有する。Augur の集計で観測済みの違反を
+  確認できた条件だけ従来の実作業へ進める。動作記録なし・不明の条件と元の注記は
+  run ID を依頼キーとして 1 件の検証待ちにまとめ、Actio で blocked とする。
+  検証待ちのみの報告は完了扱いせず、実装を再投入しない。既存の完了証跡照合は維持する。
+- **CC-TF-TRIAGE-01** タスク棚卸しは JST 08:00 以降の日付につき 1 回のスナップショットを保存する。
+  手動実行も同じ日付の予約を使う。未着手を未達記録、人の確認待ち、重複、14 日超の放置、
+  実作業に分類し、日本語の分類根拠、取得できなかったプロジェクトと件数を報告する。
+  自動生成の未達記録は本文を保存したまま閉じる候補とする。確認待ちと放置は確認を促す。
+- **CC-TF-TRIAGE-02** 同一スコープの同じ発行元・タイトル・本文で照合できた重複は、
+  一つの保持先を示す。人間の管理者が Discord のカードで承認した
+  固定済み対象だけに理由を添えて cancelled を要求し、Actio を読み戻す。
+  変更済みの対象と保持先、または結果不明の更新は明示し、自動で再送しない。
+  Cc は予約・提案・結果・配達状態を所有し、タスクの正本は Actio が所有する。
+  中断された予約・書込みは日報の状態と Actio を照合する。同じ対象と版の結果不明の更新は
+  次の棚卸しでも書き直さない。Actio の PATCH に条件付き更新はないため、更新直前の読取と
+  Cc 内の直列化で変更競合の窓を抑え、書込み直後に本文と状態を照合する。
+  棚卸しは本社の Actio バインディングを対象とし、auto-loop から独立する。
+
+手動実行は `POST /v1/admin/taskflow-triage/run`。棚卸しと整理案別の結果は
+`GET /v1/admin/taskflow-triage?date=YYYY-MM-DD`、管理者の承認は本社の Discord 報告チャンネルに出る質問カードから行う。
+
 > 所属ドメイン: [`agent-delegation`](../domains/agent-delegation.domain.json) · [`taskflow`](../domains/taskflow.domain.json)
 
 Target release: 3.0.0. Source: neco, 2026-09-08; Pf fragment 01M206XEV4JRC1N3PMEZGGN2P5. The manifest version is not edited here: Revisor syncs `package.json` from the release version file just before publishing, so this line states the intended release, not the current manifest value.

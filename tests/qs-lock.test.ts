@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verifyQsLockUpdate } from "../tools/qs-lock.mjs";
 
 const before = JSON.parse(execFileSync("git", ["show", "d8244eb81f3a41b44ba55ec361516147ab19a8e6:package-lock.json"], { encoding: "utf8" }));
-const after = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+// Compare the original update so later dependency maintenance does not change this fixture.
+const after = JSON.parse(execFileSync("git", ["show", "ace0c4b20e2d6400044da76462280e1e18f62782:package-lock.json"], { encoding: "utf8" }));
 
 describe("qs の限定されたセキュリティ更新", () => {
   it("親レンジと他の依存情報を保った指定版更新を受理する", () => {

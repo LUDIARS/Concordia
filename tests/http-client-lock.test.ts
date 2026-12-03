@@ -1,0 +1,43 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { verifyHttpClientLockUpdate } from "../tools/http-client-lock.mjs";
+
+const before = JSON.parse(execFileSync("git", [
+  "show", "51a59e57e3184623239af0c66529be743433642a:package-lock.json",
+], { encoding: "utf8" }));
+const after = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+const releases = Object.fromEntries(["axios", "follow-redirects"].map((name) => {
+  const { version, resolved, integrity } = after.packages[`node_modules/${name}`];
+  return [name, { version, dist: { tarball: resolved, integrity } }];
+}));
+
+describe("axios and follow-redirects lockfile update", () => {
+  it("preserves the dependency graph while updating both patched versions", () => {
+    expect(verifyHttpClientLockUpdate(before, after, releases)).toBe(true);
+  });
+
+  it("rejects a partial update", () => {
+    const changed = structuredClone(after);
+    changed.packages["node_modules/follow-redirects"] = before.packages["node_modules/follow-redirects"];
+    expect(verifyHttpClientLockUpdate(before, changed, releases)).toBe(false);
+  });
+
+  it("rejects a changed parent range", () => {
+    const changed = structuredClone(after);
+    changed.packages["node_modules/@slack/web-api"].dependencies.axios = "^1.21.0";
+    expect(verifyHttpClientLockUpdate(before, changed, releases)).toBe(false);
+  });
+
+  it("rejects changes to an unrelated package", () => {
+    const changed = structuredClone(after);
+    changed.packages["node_modules/atomic-sleep"].version = "1.0.1";
+    expect(verifyHttpClientLockUpdate(before, changed, releases)).toBe(false);
+  });
+
+  it("rejects integrity that differs from release metadata", () => {
+    const changed = structuredClone(after);
+    changed.packages["node_modules/axios"].integrity = "sha512-invalid";
+    expect(verifyHttpClientLockUpdate(before, changed, releases)).toBe(false);
+  });
+});

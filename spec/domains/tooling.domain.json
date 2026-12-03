@@ -69,6 +69,9 @@
     },
     {
       "pathPattern": "(^|/)\\.dependency-cruiser\\.cjs$"
+    },
+    {
+      "pathPattern": "(^|/)tools/http-client-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
     }
   ],
   "cardTemplate": "Summarise the tooling domain: automated tests and shared test support.",
@@ -84,6 +87,7 @@
     "spec/feature/command-script-catalog.md",
     "spec/feature/shared-one-shot.md",
     "spec/feature/shared-available-one-shot.md",
-    "spec/feature/spec-index.md"
+    "spec/feature/spec-index.md",
+    "spec/feature/http-client-security-update.md"
   ]
 }

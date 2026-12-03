@@ -6673,5 +6673,7 @@
     ,{"source":"src/auto-loop/stampede-stall-policy.ts","tests":["src/auto-loop/stampede-cutoff.test.ts"],"contracts":["stampede-C-902"]}
     ,{"source":"src/auto-loop/session-blocker-observation.ts","tests":["src/auto-loop/session-blocker-observation.test.ts"],"contracts":[]}
     ,{"source":"src/bootstrap/auto-loop-stall-observer.ts","tests":["src/auto-loop/session-blocker-observation.test.ts","src/auto-loop/stampede-cutoff.test.ts"],"contracts":[]}
+    ,{ "source": "tools/http-client-lock.mjs", "tests": ["tests/http-client-lock.test.ts"], "contracts": ["http-client-lock-C-1"] }
+    ,{ "source": "tools/http-client-lock.d.mts", "tests": ["tests/http-client-lock.test.ts"], "contracts": [] }
   ]
 }

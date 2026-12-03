@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { ChannelType, type Guild, type Interaction } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { parseHumanCommandRequests, MAX_COMMAND_LENGTH } from "./human-command-marker.js";
-import { humanRequestHeader, parseHumanRequestOk, startHumanRequestDiscord } from "./human-request.js";
+import { humanRequestCommandBlock, humanRequestHeader, parseHumanRequestOk, startHumanRequestDiscord } from "./human-request.js";
 
 const fence = (body: string) => `前置き\n\`\`\`human-command\n${body}\n\`\`\`\n後書き`;
 
@@ -39,6 +39,8 @@ describe("parseHumanCommandRequests", () => {
 
 describe("human request posts", () => {
   it("説明投稿に関連セッションを載せ、OK ボタン ID を解釈する", () => {
+    expect(humanRequestCommandBlock("ls -la")).toBe("```\nls -la\n```");
+    expect(humanRequestCommandBlock("echo ```")).toBe("echo ```");
     expect(humanRequestHeader({ description: "理由", command: "ls" }, "https://discord.com/channels/1/2")).toContain("関連セッション: https://discord.com/channels/1/2");
     expect(parseHumanRequestOk("human-request:ok:123456789012345678")).toBe("123456789012345678");
     expect(parseHumanRequestOk("human-request:ok:abc")).toBeNull();
@@ -81,7 +83,7 @@ describe("human request posts", () => {
     await surface.onSessionMessage({ ...message, messageId: 8, authorType: "user" });
     expect(h.sent.map((item) => item.content)).toEqual([
       expect.stringContaining("関連セッション"),
-      "gh auth login",
+      "```\ngh auth login\n```",
       expect.stringContaining("OK"),
     ]);
 

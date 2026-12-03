@@ -36,6 +36,14 @@ export interface HumanRequestDiscord {
   stop(): void;
 }
 
+/**
+ * コマンド投稿の本文。Discord で 1 タップでコピーできるようコードブロックに入れる
+ * (2026-12-03 neco「コマンドはコードブロックで」)。本文に ``` を含むコマンドは囲いが壊れるので素のまま出す。
+ */
+export function humanRequestCommandBlock(command: string): string {
+  return command.includes("```") ? command : "```\n" + command + "\n```";
+}
+
 export function humanRequestHeader(request: HumanCommandRequest, sessionUrl: string | null): string {
   return [
     "🙋 **人間依頼** — 分類器に止められたコマンドの実行をお願いします。",
@@ -82,7 +90,7 @@ export async function startHumanRequestDiscord(input: {
     if (!target || stopped) return;
     const none = { parse: [] as [] };
     await target.send({ content: humanRequestHeader(request, input.sessionUrl(sessionId)), allowedMentions: none });
-    const commandMessage = await target.send({ content: request.command, allowedMentions: none });
+    const commandMessage = await target.send({ content: humanRequestCommandBlock(request.command), allowedMentions: none });
     input.config.set(cardKey(commandMessage.id), `${source.messageId}:${source.index}`);
     await target.send({
       content: "実行したら OK を押してください。押すとコマンドの投稿を消します。",

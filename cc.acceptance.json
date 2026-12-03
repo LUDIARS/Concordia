@@ -6686,5 +6686,7 @@
     ,{"source":"src/bootstrap/auto-loop-stall-observer.ts","tests":["src/auto-loop/session-blocker-observation.test.ts","src/auto-loop/stampede-cutoff.test.ts"],"contracts":[]}
     ,{ "source": "tools/http-client-lock.mjs", "tests": ["tests/http-client-lock.test.ts"], "contracts": ["http-client-lock-C-1"] }
     ,{ "source": "tools/http-client-lock.d.mts", "tests": ["tests/http-client-lock.test.ts"], "contracts": [] }
+    ,{ "source": "tools/vite-lock.mjs", "tests": ["tests/vite-lock.test.ts"], "contracts": ["vite-lock-C-1"] }
+    ,{ "source": "tools/vite-lock.d.mts", "tests": ["tests/vite-lock.test.ts"], "contracts": [] }
   ]
 }

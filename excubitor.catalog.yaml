@@ -51,6 +51,8 @@ services:
       CONCORDIA_URL: http://${host}:${port}
     env:
       NODE_ENV: production
+      # Io の声の入出力中継と /voice 画面 (spec/feature/voice-buddy.md)。コードの既定は off (neco 2026-12-04 有効化)。
+      CONCORDIA_IO_VOICE_MODE: embedded
       CONCORDIA_MEETING_LINK_ENABLED: "true"
       CONCORDIA_CLOUD_OBSERVATION_ENABLED: "true"
       CONCORDIA_CLOUD_OBSERVATION_HOST: tailscale

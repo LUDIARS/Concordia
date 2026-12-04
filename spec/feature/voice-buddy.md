@@ -86,6 +86,8 @@ Ioで一旦実装し、Ccのモジュールでマイクの入出力とIoの呼�
 | `CONCORDIA_IO_VOICE_MODE` | off | `embedded` で有効 |
 | `IO_URL` | (Excubitor が Io の `provides` から注入) | Io の宛先 |
 
+本番の catalog (`excubitor.catalog.yaml` の `concordia`) では `CONCORDIA_IO_VOICE_MODE: embedded` にしている (2026-12-04)。
+
 旧設定 `voice.*` と `LUDELLUS_STT_URL` は使わない。DB に残った値は読まれない。
 
 ## 画面 `/voice`

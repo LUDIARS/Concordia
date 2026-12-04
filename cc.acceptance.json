@@ -6675,5 +6675,7 @@
     ,{"source":"web/src/pages/voice/ioApi.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"web/src/pages/voice/useIoVoice.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"web/src/pages/voice/AvatarFace.tsx","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
+    ,{"source":"src/config/settings/definitions/io-voice.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
+    ,{"source":"src/config/settings/definitions/index.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
   ]
 }

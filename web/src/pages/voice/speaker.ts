@@ -1,69 +1,42 @@
-import type { VoiceSpeech } from "./voiceApi.js";
-
-export type PlaybackMode = "VOICEVOX" | "ブラウザ";
-
+/** イオの読み上げ (WAV) を 1 つずつ鳴らす。鳴り終わったかどうかを返す。 */
 export class VoiceSpeaker {
-  private stopCurrent: (() => void) | null = null;
+  private current: HTMLAudioElement | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
   private version = 0;
 
   stop(): void {
     this.version++;
-    this.stopCurrent?.();
+    this.current?.pause();
+    this.current = null;
   }
 
-  async play(message: VoiceSpeech, mode: (value: PlaybackMode) => void): Promise<boolean> {
-    if (!message.say) return false;
+  play(wavBase64: string): Promise<boolean> {
     const version = this.version;
-    if (message.audio_wav_base64) {
-      mode("VOICEVOX");
-      const audio = new Audio(`data:audio/wav;base64,${message.audio_wav_base64}`);
-      const played = await this.complete(done => {
-        audio.onended = () => done(true);
-        audio.onerror = () => done(false);
-        void audio.play().catch(() => done(false));
-        return () => {
-          audio.onended = null;
-          audio.onerror = null;
-          audio.pause();
-        };
-      });
-      if (played || version !== this.version) return played;
-    }
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
-    mode("ブラウザ");
-    const speech = new SpeechSynthesisUtterance(message.say);
-    speech.lang = "ja-JP";
-    return this.complete(done => {
-      speech.onend = () => done(true);
-      speech.onerror = () => done(false);
-      window.speechSynthesis.speak(speech);
-      return ok => {
-        speech.onend = null;
-        speech.onerror = null;
-        if (!ok) window.speechSynthesis.cancel();
-      };
-    });
+    const next = this.queue.then(() => version === this.version ? this.once(wavBase64) : false);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
-  private complete(start: (done: (ok: boolean) => void) => (ok: boolean) => void): Promise<boolean> {
+  private once(wavBase64: string): Promise<boolean> {
     return new Promise(resolve => {
-      let cleanup: ((ok: boolean) => void) | undefined;
+      const audio = new Audio(`data:audio/wav;base64,${wavBase64}`);
+      this.current = audio;
       let settled = false;
       const done = (ok: boolean) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        cleanup?.(ok);
-        this.stopCurrent = null;
+        audio.onended = null;
+        audio.onerror = null;
+        if (this.current === audio) this.current = null;
         resolve(ok);
       };
-      const timer = setTimeout(() => done(false), 25_000);
-      this.stopCurrent = () => done(false);
-      try {
-        cleanup = start(done);
-      } catch {
-        done(false);
-      }
+      // 読み上げは最大 2 分。止まったまま待ち続けない。
+      const timer = setTimeout(() => { audio.pause(); done(false); }, 120_000);
+      audio.onended = () => done(true);
+      audio.onerror = () => done(false);
+      audio.onpause = () => { if (!audio.ended) done(false); };
+      void audio.play().catch(() => done(false));
     });
   }
 }

@@ -107,6 +107,18 @@ export const MODULE_MANIFEST: readonly ModuleManifestEntry[] = [
       "止まると Unity (Foundation の GLab Hub) からの接続・Melpomene の報告・PR からの仕様下書き作成が止まる。"
       + " `/glab-unity-token` の発行と失効は Bot 側で続き、 backend と他のモジュールには影響しない。",
   },
+  {
+    // Io (音声 AI バディ) の耳と口。 判断は Io が持ち、 Cc は中継と /voice 画面だけ (spec/feature/voice-buddy.md)。
+    name: "io-voice",
+    domain: "voice-buddy",
+    modeEnv: "CONCORDIA_IO_VOICE_MODE",
+    modes: ["embedded", "off"],
+    excubitorCode: null,
+    healthPath: "/health",
+    degradedNote:
+      "off (既定) にすると /voice の画面とマイク・スピーカーの中継 (/v1/io/*) が止まる。"
+      + " Io 自身と、 Io が端末のマイクで動く device モードには影響しない。",
+  },
 ];
 
 /** 台帳から 1 件引く。 未知の名前は null (throw しない — 表示のための読み取り面なので)。 */

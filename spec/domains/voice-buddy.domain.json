@@ -1,19 +1,19 @@
 {
   "name": "voice-buddy",
-  "description": "常時接続スピーカー越しの音声バディ。ブラウザが切り出した発話をローカル STT で文字にし、合図の言葉で始まる会話だけを道具なしの LLM に渡して聞き返し・確認を行い、確認窓を過ぎた提案だけを依頼窓口へ web:voice- 受付キーで 1 回受け付ける。受付・終了・判断待ちを声で知らせる。合図の無い発話と音声は保存しない。UX-CC-W14 (draft)/W2、CC-VOICE-INV-01〜08。Actio actio:0283526e-b588-41a3-931c-ed31326b001a。",
+  "description": "Io (音声 AI バディ) の耳と口。Cc の io-voice モジュール (既定 OFF) が、/voice 画面で切り出した発話を Io へ渡し、Io の状態と読み上げを画面へ中継する。呼びかけの判定・会話・LLM・確認窓・依頼窓口への受付は Io が持ち、Cc は行わない。音声と本文は保存もログもしない。UX-CC-W14 (draft)、CC-VOICE-INV-01〜05。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
     { "pathPattern": "(^|/)spec/feature/voice-buddy\\.md$" },
-    { "pathPattern": "(^|/)src/voice/[^/]+\\.ts$" },
-    { "pathPattern": "(^|/)src/api/voice(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/io-voice/[^/]+\\.ts$" },
+    { "pathPattern": "(^|/)src/api/(io-voice|voice-access)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/Voice(\\.test)?\\.tsx$" },
     { "pathPattern": "(^|/)web/src/pages/voice/[^/]+\\.tsx?$" }
   ],
-  "cardTemplate": "Explain which utterances started a conversation and which were discarded without being sent anywhere, which proposals were confirmed, cancelled or expired, which desk requests the voice buddy submitted and whether any submission is still being reconciled, and whether STT, TTS and the cost gate were available.",
+  "cardTemplate": "Explain whether the io-voice module is enabled, whether Io was reachable, what was relayed between the /voice page and Io (utterances, avatar and speech events, playback reports, proposal cancellations), which requests were refused at the loopback / Web SSO boundary, and confirm that Cc stored or logged no audio or text.",
   "specRefs": [
     "spec/feature/voice-buddy.md",
-    "spec/feature/request-desk.md",
+    "spec/feature/module-manifest.md",
     "spec/ux/product.md",
     "spec/architecture/ddd.md"
   ]

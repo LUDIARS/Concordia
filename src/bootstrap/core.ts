@@ -208,7 +208,8 @@ import { PARENT_QUESTION_ESCALATION_SEC } from "../delegation/coordination.js";
 import { isAwaitingHumanInput, readSessionTranscriptTail, startStalledSessionNudge } from "../control/stalled-session-nudge.js";
 import { createControlRuntime } from "../control-session/runtime.js";
 import { createV5Runtime } from "./v5-desk-cards.js";
-import { createVoiceRuntime } from "../voice/runtime.js";
+import { readIoVoiceMode } from "../io-voice/config.js";
+import { createIoVoiceRuntime } from "../io-voice/runtime.js";
 import { createDeskAgentIntake } from "../api/desk-agent-intake.js";
 import { isSessionEndPending } from "../control/session-end-request-state.js";
 import { isDeskResident } from "../desk/routing-runtime.js";
@@ -2923,7 +2924,7 @@ export async function startBackend(): Promise<BackendHandle> {
     taskflowTriage,
     controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
-    voice: createVoiceRuntime(db, adminState.store, v5.desk.service, v5.cards.service, isCostBlocked, process.env.LUDELLUS_STT_URL),
+    ioVoice: createIoVoiceRuntime(),
     controlCards: v5.cardsApi,
     actioChat: {
       secret: () => actioChatSharedSecret,
@@ -4191,5 +4192,6 @@ function observeStartedModules(): string[] {
   if (chatEmbeddedEnabled()) started[started.length] = "chat";
   if (costEmbeddedEnabled()) started[started.length] = "cost";
   if (workflowEmbeddedEnabled()) started[started.length] = "workflow";
+  if (readIoVoiceMode() === "embedded") started[started.length] = "io-voice";
   return started;
 }

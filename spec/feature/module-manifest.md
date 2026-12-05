@@ -61,6 +61,7 @@ updated: 2026-08-11
 | director (goal flow engine) | embedded/worker/off | 新設 ([director-goal-flow.md](director-goal-flow.md)) |
 | messages (session_messages projector) | embedded/worker/off | 新規分離候補 |
 | federation | opt-in (別ポート) | 分離済 |
+| io-voice (Io の声の入出力の中継) | embedded/off (既定 off) | 新設 ([voice-buddy.md](voice-buddy.md)) |
 
 ## 2. API
 

@@ -1,6 +1,7 @@
 import { readChatMode } from "../bootstrap/chat.js";
 import { readCostMode } from "../bootstrap/cost.js";
 import { readWorkflowMode } from "../bootstrap/workflow.js";
+import { readIoVoiceMode } from "../io-voice/config.js";
 import type { ModuleManifestEntry, ModuleMode } from "./manifest.js";
 
 /**
@@ -20,6 +21,7 @@ export function resolveModuleMode(
     case "chat": return readChatMode(env);
     case "cost": return readCostMode(env);
     case "workflow": return readWorkflowMode(env);
+    case "io-voice": return readIoVoiceMode(env);
     // modeEnv を持たないモジュール (core / control-jobs) は台帳の先頭モード固定。
     default: return entry.modes[0];
   }

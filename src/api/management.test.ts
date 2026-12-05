@@ -90,7 +90,7 @@ describe("management HTTP", () => {
       { source: "terpsichore", kind: "sprint-decision", target_key: "sprint/t1", event_key: "terpsichore:sprint-decision:t1:1" },
     ];
     const ingest = (body: Record<string, unknown>) => call("POST", "/v1/management/events", body);
-    const saved = [];
+    const saved: Array<Record<string, unknown> & { seq: number; created_at: number; observed_at: number }> = [];
     for (const [index, producer] of producers.entries()) {
       now += 100;
       const body = { ...producer, project_code: "Cc", origin: "ai", summary: "変更", observed_at: 500 + index };

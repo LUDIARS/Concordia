@@ -72,6 +72,9 @@
     },
     {
       "pathPattern": "(^|/)tools/http-client-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
+    },
+    {
+      "pathPattern": "(^|/)tools/vite-lock(?:(?:\\.contract)?\\.mjs|\\.d\\.mts)$"
     }
   ],
   "cardTemplate": "Summarise the tooling domain: automated tests and shared test support.",
@@ -88,6 +91,7 @@
     "spec/feature/shared-one-shot.md",
     "spec/feature/shared-available-one-shot.md",
     "spec/feature/spec-index.md",
-    "spec/feature/http-client-security-update.md"
+    "spec/feature/http-client-security-update.md",
+    "spec/feature/vite-security-update.md"
   ]
 }

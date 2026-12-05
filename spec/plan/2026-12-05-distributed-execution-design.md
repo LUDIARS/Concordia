@@ -1,6 +1,6 @@
 ---
 type: plan
-title: "Concordia 分散実行・中央指令管制 — 設計案 v0.2 とレビュー"
+title: "Concordia 分散実行・中央指令管制 — 設計案 v0.3 とレビュー"
 service: concordia
 domain: governance
 status: draft
@@ -19,7 +19,7 @@ related:
 updated: 2026-12-05
 ---
 
-# Concordia 分散実行・中央指令管制 — 設計案 v0.2 とレビュー
+# Concordia 分散実行・中央指令管制 — 設計案 v0.3 とレビュー
 
 ## この文書について
 
@@ -27,6 +27,7 @@ neco が書いた設計資料「Concordia（Cc）分散実行・中央指令管�
 
 - 第 1 部は統合した設計案 (v0.2)。v0.1 の決定・構成・型はそのまま残し、レビューで足したものに **【追加】**、書き換えたものに **【変更】** を付けた。
 - 第 2 部は v0.1 へのレビュー。各指摘が v0.2 のどこに入ったか、入れずに neco の判断に残したものはどれかを書いた。
+- 第 3 部は、第 2 部の D1〜D6 への neco の決定 (2026-12-05) と、それを受けた作り替えの設計。実装は MELPOT で行うので、ここでは設計までにとどめる。
 - 状態: LLM が作成した draft。neco の v0.1 の決定事項を除き、人間の承認は無い。規約の読みは文言の読み取りで、法的助言ではない。現行コードへの実装・差分検証はしていない。
 
 ---
@@ -334,3 +335,103 @@ v0.1 は、現在地レビューで最も重い指摘 (他者の入力が運用�
 - **D4 事業者への確認**: 組織内の個人契約での無人スタンピードについて、事業者に個別に確認するか (Claude Code の法務ページは、認証方法の使い方の相談を営業窓口へ案内している)。確認するまでの既定をどこに置くか。
 - **D5 段階 0 の範囲**: 5.1 の表のうち、どれを今すぐ OFF にするか。
 - **D6 公開範囲**: この文書と現在地レビューを public リポジトリに置き続けるか。
+
+---
+
+# 第 3 部 決定と作り替えの設計 (v0.3)
+
+## 決定 (neco 2026-12-05)
+
+| # | 決定 | 反映先 |
+|---|---|---|
+| D1 | 本人が許可した相手の入力は、保留なしで入れてよい | 第 4.1 章のとおり。承認は本人だけ (4.3) |
+| D2 | 共有の既定は、他の選択肢を出して決める | 下の「共有の既定の選択肢」 |
+| D3 | 中央の AI には API のルートを用意する | 下の「API ルート」 |
+| D4 | 個人契約での無人スタンピードは Actio の制限で対応する | 下の「Actio の制限」 |
+| D5 | 既定 ON の経路は止めるだけでなく、すぐ作り替える。実装は MELPOT で行う | 下の「作り替えの設計」 |
+| D6 | この文書と現在地レビューは、作り替えが終わったら消す。規約に由来する原則は残す | 原則を `spec/architecture/owner-authority-principles.md` に分けた |
+
+## 共有の既定の選択肢 (D2)
+
+| 案 | 中身 | 良い点 | 気になる点 |
+|---|---|---|---|
+| A 返信だけ | AI が Discord に返す返信だけが共有になる (v0.2 の既定) | 秘密が出にくい。公式 Discord プラグインと同じ | 作業の経過が見えず、「会話を共有しつつ動かす」には薄い |
+| B 区切りごとの要約 | ターンの終わりやタスクの区切りで、Worker が経過の要約を投稿する | 他の人が状況を追える。量が少ない | 要約を作る処理が要る (本人の AI で作るか、決定的に組むか) |
+| C すべてを伏せ字付きで中継 | 発言・ツール呼び出し・結果を、伏せ字を掛けて中継する | 協働の透明性が最も高い | 伏せ字の漏れの影響が最も大きい。Discord の API データ量も増える |
+| D 既定は共有なし、本人が都度出す | 本人が `/share` などで、出す範囲を選んで投稿する | 本人の判断が最も明確 | 手間がかかり、共有が途切れやすい |
+| E 場所で分ける | チームのスレッドには B、本人だけの場所には C | 見せる相手ごとに量を変えられる | 設定と場所の管理が増える |
+| F セッションごとに本人が選ぶ | 起動時に A〜D を選び、既定は A か B | 仕事の種類に合わせられる | 選ばずに始めたときの既定は別途決める必要がある |
+
+どの案でも、共有の出口で伏せ字を掛け、Cc に秘密を送らない。推奨は F で、既定を B にする形 (区切りごとの要約は量が少なく、共有の目的に合う)。要約は Worker 側で決定的に組む (誰が何をしたか・変更したファイル・テスト結果・次の一手) のを先に試し、AI で作るなら本人の AI で本人の会話として作る。
+
+## API ルート (D3)
+
+中央の Cc が AI を要するときの経路を、個人の契約と分けて用意する。
+
+- **何に使うか**: 今ホストのログインで動いている中央の AI 処理 (チーム相談の自動返信、技術相談、バグ報告の仕分け、ナレッジ検索、要約、Genius の判断など) のうち、残すもの。
+- **契約**: Console の API キー (Commercial Terms)。キーは Excubitor の Vault に置き、Cc はプロセスの env で受け取る。Cc の DB や設定 API には置かない。
+- **形**: Provider Adapter に `anthropic-api` を足し、Corporate ドメインの Endpoint として登録する。中央の処理は Command として Corporate Endpoint に出す (第 6 章)。個人 Worker には流れない。
+- **既定**: キーが無ければ中央の AI 処理は止まる (fail-closed)。ホストのログイン (`claude -p`) にも、誰かのサブスクリプションにも切り替えない。
+- **予算**: 月次予算・会社ごとの上限は、この API キーの予算として持つ (個人契約の配分としては廃止)。
+- **表示**: 他者と直接やり取りする返信は、AI であることを表示する。
+- **他社**: OpenAI・Google・xAI の API を使うときも同じ形にする。規約の一次情報で確かめるまでは登録しない。
+
+## Actio の制限 (D4)
+
+個人契約での自動取得とスタンピードの上限は、タスクを渡す側の Actio で強制する。Cc-Worker の設定だけに頼らない。
+
+- **人ごとの上限**: Actio が、本人ごとに同時 claim 数、1 日の claim 数、claim の有効期限を持つ。上限を超える claim は Actio が拒否する。
+- **範囲**: 本人が許したプロジェクトとタスク条件の内側でだけ claim できる。他人が割り当てたタスクは claim の候補に出さず、通知だけにする。
+- **期限**: スタンピードは期限付きで始め、期限が切れたら Actio が新しい claim を拒否する。既定の期限はその日のうちにする。
+- **既定値**: 同時数・件数の既定は本人の通常の作業量に収まる値にする。今の「5 枠・全プロジェクトを新しい順に消化」は既定にしない。
+- **記録**: 誰の契約で、どのタスクを、いつ処理したかを Actio に残す。Cc は残量を見て配分しない。
+- **Corporate**: 組織起点のタスクは Corporate の claim として別に数え、個人の claim 枠に入れない。
+
+## 作り替えの設計 (D5、実装は MELPOT)
+
+実装に入りかけたときに当たった、今のコードの変更点。MELPOT での実装の入口として残す。行番号は `655f5bd` 時点。
+
+### 持ち主の識別
+
+- env だけで持ち主を決める: `CONCORDIA_OWNER_DISCORD_IDS` / `CONCORDIA_OWNER_SLACK_IDS`、許可した相手 (D1) は `CONCORDIA_TRUSTED_INPUT_DISCORD_IDS` / `CONCORDIA_TRUSTED_INPUT_SLACK_IDS`。設定画面・API・AI セッションからは変えない (既存の `CONCORDIA_POWERSHELL_OPERATOR_IDS` と同じ扱い)。
+- 未設定なら誰も持ち主にならない (fail-closed)。**配備の前に env を入れないと、持ち主自身も操作できなくなる。** 段取りに入れる。
+- 判定は純関数に置く (例: `src/staff/owner-principal.ts` に `parseOwnerPrincipal` と `inputAuthority(platform, userId) → owner | trusted | other`)。env を読むのは adapter に分ける。
+
+### 操作の権限 (1 か所で効く)
+
+- `src/staff/capability-authorization.ts` の `authorizeStaffCapability` が、Discord・Slack・HTTP API の役職判定の共通の入口になっている (呼び出しは `src/bootstrap/core.ts`、`src/chat-worker.ts`、`src/api/prs.ts`、`src/pr/local-pr-merge.ts`、`src/powershell/runtime.ts`)。
+- ここで `converse` 以外の capability (`session_spawn`・`session_control`・`session_end`・`merge_pr`・`kill_switch`・`host_shell`・`reaction_workflow`・`knowledge_intake`) を持ち主に限る。持ち主は役職によらず自分の Cc のすべての操作を行える。
+- これで次がまとめて持ち主だけになる: フォーラム投稿と `/spawn` による起動 (`src/discord/forum-spawn.ts:252` の `isLaunchUserAllowed`)、プランの判断・運用操作 (`isSessionControlUserAllowed`)、マージ、キルスイッチ、PowerShell、リアクションワークフローの発火。
+- 起動を断るときの返事は「持ち主に依頼として伝えた」に変え、持ち主の Worker へ依頼の通知を出す (今は「起動権限がありません」で終わる)。
+
+### 会話の保留と採用
+
+- `src/discord/ingress.ts` で、セッションのチャンネルに合致して active を確かめた直後、`handlePlanReply` の前に発言者を判定する。`IngressDeps` に `inputAuthority` を足し、未注入は other として扱う。
+- other の発言は AI に渡さず、「保留した。持ち主が採用と返信すると渡る」と返す。
+- 持ち主が保留中の発言に返信で「採用」と書いたら、返信先の本文を、発言者を明記したデータの枠に入れて持ち主の指示として渡す。
+- trusted の発言は今の経路 (`ConversationIngressPort` と inject) で渡す。
+- Slack (`src/slack/bot.ts`)、子会社の Bot、連合の転送にも同じ判定を入れる。
+
+### 承認と回答
+
+- AI の質問カード: `src/discord/bot.ts` の `authorizePendingQuestion` は、通常のセッションの質問に誰でも答えられる (自動ループとトリアージの質問だけを判定している)。通常のセッションも持ち主だけにする。
+- ツールの許可カード: `src/discord/permission.ts` の `dispatchPermissionInteraction` に、押した人が持ち主かの判定を足す。足すまで `discord.permission_requests_enabled` は OFF のまま。
+- 承認の結果は、押した人ではなく認可 ID (第 6 章) で Worker が確かめる形へ移す。
+
+### 権限を外す実行と認証情報
+
+- `src/platform/reaction-workflow.ts:1281` の `dangerouslySkipPermissions: true` を外す。ツールの許可は持ち主の Claude Code の設定に従わせる。
+- Codex の `danger-full-access` と `--ask-for-approval never` は、本人が Worker の設定で許したときだけにする (catalog の既定から外す)。
+- `src/auth/anthropic-oauth-usage.ts` (認証情報のファイルを読んで内部 API を呼ぶ) を廃止する。
+- `src/mcp/settings-tools.ts` の `concordia_update_settings` を AI セッションに渡さない。`PUT /v1/admin/settings` と社員名簿の API に行為者の確認を入れる。
+
+### 既定 ON の自動処理
+
+第 1 部 5.1 の表のとおり、個人契約に流れるものは本人の Personal / Volunteer の設定の内側へ、組織起点のものは API ルート (D3) へ移す。移すまでは止める。
+
+### 検証
+
+- 持ち主・許可した相手・その他の 3 者で、起動・会話・質問の回答・許可カード・リアクション・マージがそれぞれ期待どおり通る / 止まることをテストで確かめる。
+- 持ち主の env が未設定のとき、すべての操作が止まることを確かめる。
+- 今の `src/discord/ingress.test.ts` などのフィクスチャは、発言者を持ち主として配線し直す必要がある。
+

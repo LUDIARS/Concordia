@@ -121,6 +121,7 @@ import { PersonalBudgetConsumption } from "../personal-budget/consumption-servic
 import { consumptionSessionOf } from "../personal-budget/session-facts.js";
 import { startPeriodic } from "../personal-budget/periodic.js";
 import { runClaude } from "../rules/claude-runner.js";
+import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
 import { SqliteSettingsStore } from "../admin/settings-store.js";
@@ -697,9 +698,12 @@ async function detectBuildStaleness(): Promise<boolean> {
 
 export async function startBackend(): Promise<BackendHandle> {
   const bootStarted = Date.now();
-  const buildStale = await detectBuildStaleness();
   // mode の正本には .env も含まれる。観測スナップショットを作る前に必ず反映する。
   loadDotEnv(join(process.cwd(), ".env"));
+  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない)。
+  // .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
+  sealSeparateAccountKeys();
+  const buildStale = await detectBuildStaleness();
   // 台帳と実配線の食い違いを起動時に 1 度だけ報せる。 **起動は止めない** —
   // モードの食い違いは設定の不備だが、 止めると直す手段まで失う
   // (backend が上がらないと設定 UI も API も使えない)。
@@ -3399,7 +3403,13 @@ export async function startBackend(): Promise<BackendHandle> {
       log: createChildLogger("self-deployment"),
     }));
     // 拠点間ワンショット調査 (SPEC-FED-INQUIRY): 依頼を受けたら作業ルート配下で読み取り専用の claude -p を 1 回動かす。
-    federation.setInquiryRunner(createInquiryRunner({ workspaceRoots: () => adminState.getWorkspaceRoots() }));
+    // 既定 OFF。 この PC の CLI ログインで動く経路なので、 別アカウントへ移すまでは明示的に有効にしたときだけ受ける
+    // (spec/feature/separate-account-one-shot.md §6)。 runner が無い間は依頼に「受けられない」と答える。
+    if (process.env.CONCORDIA_FEDERATION_INQUIRY_ACCEPT === "1") {
+      federation.setInquiryRunner(createInquiryRunner({ workspaceRoots: () => adminState.getWorkspaceRoots() }));
+    } else {
+      log.info("federation inquiry runner disabled (CONCORDIA_FEDERATION_INQUIRY_ACCEPT is not 1)");
+    }
     // 拠点ロール: 本社 forum の拠点タグ付き投稿からセッションを起動し、発言を本社スレッドへ返す。
     remoteSessionSite = startRemoteSessionSite({
       federation,

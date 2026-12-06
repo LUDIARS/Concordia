@@ -1,10 +1,13 @@
 /** Bounded, tool-free Codex invocation for patrol text; owns its temporary output. */
-import { execFileOneShot, resolveModel } from "@ludiars/one-shot";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { resolveModel } from "@ludiars/one-shot";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveCodexModelCommand } from "../model-catalog/codex-command.js";
 import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
+import { redactSecrets, separateAccountCodexLaunch, usableSeparateAccountKey } from "./separate-account-auth.js";
+import { separateAccountOpenAiKey } from "./separate-account-key.js";
+import { execFileSeparateAccountOneShot } from "./separate-account-spawn.js";
 
 export function patrolCodexArgs(model: string, output: string): string[] {
   return ["exec", "--model", model, "-c", 'model_reasoning_effort="high"',
@@ -14,46 +17,71 @@ export function patrolCodexArgs(model: string, output: string): string[] {
     "-c", 'web_search="disabled"', "--output-last-message", output, "-"];
 }
 
-export async function runPatrolCodex(prompt: string, timeoutMs: number): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+export interface CodexTextResult {
+  ok: boolean;
+  stdout: string;
+  stderr: string;
+  /** 別アカウントのキーが無く起動しなかった (stderr に利用者向けの理由が入る。 キーの値は含まない)。 */
+  separateAccountUnconfigured?: boolean;
+}
+
+export async function runPatrolCodex(prompt: string, timeoutMs: number): Promise<CodexTextResult> {
   return runTextCodex(prompt, { timeoutMs, model: resolveModel("luna", "codex"), purpose: "patrol" });
 }
 
 /** @implements spec/feature/shared-available-one-shot.md CC-OS-03 CC-OS-04 */
-export async function runTextCodex(prompt: string, options: { timeoutMs: number; model: string; signal?: AbortSignal; purpose: string }): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+export async function runTextCodex(prompt: string, options: { timeoutMs: number; model: string; signal?: AbortSignal; purpose: string }): Promise<CodexTextResult> {
   const startedAt = Date.now();
   const { model, timeoutMs, signal } = options;
   if (signal?.aborted) return { ok: false, stdout: "", stderr: "one_shot_cancelled" };
   const cwd = await mkdtemp(join(tmpdir(), "cc-patrol-"));
   let ok = false;
+  let stopReason: string | undefined;
+  let secrets: string[] = [];
   try {
     const launch = await resolveCodexModelCommand({
       platform: process.platform, path: process.env.PATH ?? "", nodeExecutable: process.execPath,
       explicit: process.env.CONCORDIA_CODEX_MODEL_CATALOG_EXECUTABLE,
     });
     const output = join(cwd, "answer.txt");
-    const env = { ...process.env };
-    for (const key of Object.keys(env)) {
-      if (/^(CONCORDIA_|LICTOR_|CLAUDECODE$|CLAUDE_CODE_SESSION|CODEX_THREAD_ID$)/.test(key)) delete env[key];
+    const inherited = { ...process.env };
+    for (const key of Object.keys(inherited)) {
+      if (/^(CONCORDIA_|LICTOR_|CLAUDECODE$|CLAUDE_CODE_SESSION|CODEX_THREAD_ID$)/.test(key)) delete inherited[key];
     }
+    // 別アカウント (組織名義の API キー) に固定する。 起動ごとに空の CODEX_HOME を作り、 個人の auth.json を読ませない。
+    // キーが無ければ起動しない (fail-closed。 spec/feature/separate-account-one-shot.md)。
+    const codexHome = join(cwd, "codex-home");
+    const apiKey = usableSeparateAccountKey(separateAccountOpenAiKey());
+    const account = separateAccountCodexLaunch({ apiKey, args: patrolCodexArgs(model, output), env: inherited, codexHome });
+    if (!account.ok) {
+      stopReason = account.reason;
+      return { ok: false, stdout: "", stderr: account.message, separateAccountUnconfigured: true };
+    }
+    secrets = apiKey ? [apiKey] : [];
+    await mkdir(codexHome);
     const result = await new Promise<{ ok: boolean; stderr: string }>((resolve) => {
-      const child = execFileOneShot(launch.executable, [...launch.prefixArgs, ...patrolCodexArgs(model, output)], {
-        cwd, env, shell: false, windowsHide: true, timeout: timeoutMs, killSignal: "SIGKILL",
+      const child = execFileSeparateAccountOneShot(launch.executable, [...launch.prefixArgs, ...account.args], {
+        cwd, env: account.env, shell: false, windowsHide: true, timeout: timeoutMs, killSignal: "SIGKILL",
         maxBuffer: 256 * 1024, encoding: "utf8", signal,
-      }, (error, _stdout, stderr) => resolve({ ok: !error, stderr: error ? String(stderr || error.message).slice(-4000) : "" }));
+      }, (error, _stdout, stderr) => resolve({
+        ok: !error,
+        // 認証エラーの文言は API キーの一部を含むので伏せる。
+        stderr: error ? redactSecrets(String(stderr || error.message), secrets).slice(-4000) : "",
+      }));
       child.stdin?.on("error", () => { child.kill("SIGKILL"); });
       child.stdin?.end(prompt, "utf8");
     });
     if (!result.ok) return { ...result, stdout: "" };
     if ((await stat(output)).size > 16000) throw new Error("patrol_output_limit");
-    const stdout = await readFile(output, "utf8");
+    const stdout = redactSecrets(await readFile(output, "utf8"), secrets);
     ok = stdout.trim().length > 0;
     return { ok, stdout, stderr: ok ? "" : "patrol_empty_output" };
   } catch (error) {
-    return { ok: false, stdout: "", stderr: (error as Error).message };
+    return { ok: false, stdout: "", stderr: redactSecrets((error as Error).message, secrets) };
   } finally {
     recordLocalOneShot({ ts: startedAt, service: "concordia", provider: "codex", command: "codex exec",
-      model, cwd, prompt, status: ok ? "ok" : "error", duration_ms: Date.now() - startedAt,
-      metadata_json: JSON.stringify({ purpose: options.purpose, effort: "high" }) });
+      model, cwd, prompt: redactSecrets(prompt, secrets), status: ok ? "ok" : "error", duration_ms: Date.now() - startedAt,
+      metadata_json: JSON.stringify({ purpose: options.purpose, effort: "high", ...(stopReason ? { error: stopReason } : {}) }) });
     await rm(cwd, { recursive: true, force: true });
   }
 }

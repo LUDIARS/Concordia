@@ -23,7 +23,8 @@ Report and title owners retain parsing, concurrency limits and publication state
 
 - CC-OS-01: Opt in daily narratives, report summaries and prompt titles only.
   Existing explicit-model, agentic, MCP and tool-bearing runClaude calls stay pinned.
-- CC-OS-02: Pass fresh provider windows and model-specific windows to Lapilli.
+- CC-OS-02 (2026-12-06 廃止、[separate-account-one-shot](separate-account-one-shot.md) §5 に置き換え): 実行先は別アカウントのキーが設定されている provider だけで決め、個人契約の残量は読まない。以下は旧記述。
+  Pass fresh provider windows and model-specific windows to Lapilli.
   Unknown windows are unavailable; never convert unknown into a missing window.
   Weekly-only observations require the separate PR3349 quota-adapter fix.
 - CC-OS-03: Launch once with no tools or MCP. Never replay on failure or ambiguous

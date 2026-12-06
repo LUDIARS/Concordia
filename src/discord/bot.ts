@@ -53,6 +53,7 @@ import { handleReactionAdd, handleReactionRemove } from "./reactions.js";
 import { CompanyPinSharing } from "./company-pin-sharing.js";
 import { shouldRestartDiscordBot } from "./gateway-policy.js";
 import { type RwfRunOptions, type RwfRunResult, type WorkflowAction } from "../platform/reaction-workflow.js";
+import { suspendedReactionHeadless } from "../platform/reaction-workflow-headless-gate.js";
 import { getRwf } from "../platform/reaction-workflow-loader.js";
 import {
   onSessionRegistered,
@@ -708,7 +709,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     onDispatched: (input, action) => {
       if (input.platform === "discord") companyPinSharing.workflow(action, input.shareSource);
     },
-    runHeadless: deps.runHeadless,
+    // 別アカウントの専用設定フォルダ方式へ移すまで headless 実行は止める (reaction-workflow-headless-gate.ts)。
+    runHeadless: suspendedReactionHeadless,
     emitInject: emitSessionInject,
     contextReport: async (sessionId) => {
       const session = deps.sessionsRepo.findSession(sessionId);

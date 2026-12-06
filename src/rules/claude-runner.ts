@@ -5,14 +5,27 @@
  * - Windows では CLAUDE_CODE_GIT_BASH_PATH が必要 (memo 準拠)
  * - timeout は CONCORDIA_CLAUDE_TIMEOUT_MS env で上書き可、 default 120 秒
  * - 失敗は warn ログ + null 返し (engine 側で skip 扱い)
+ * - 認証は別アカウント (組織名義の API キー) に固定する。 `--bare` で起動し、 キーは起動ごとに
+ *   `ANTHROPIC_API_KEY` として子にだけ渡す。 キーが無ければ起動せず失敗を返す (個人ログインへ落とさない。
+ *   separate-account-auth.ts、 spec/feature/separate-account-one-shot.md)
  */
 
-import { spawnOneShot as spawn, resolveModel } from "@ludiars/one-shot";
+import { resolveModel } from "@ludiars/one-shot";
 import { access } from "node:fs/promises";
 import { createChildLogger } from "../shared/logger.js";
 import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import { resolveClaudeLaunch, type ClaudeLaunch } from "./claude-launch.js";
 import { claudeImageInput, claudeImageInputArgs, claudeImageResult } from "./claude-image-input.js";
+import {
+  redactSecrets,
+  separateAccountClaudeLaunch,
+  separateAccountUnconfiguredMessage,
+  SEPARATE_ACCOUNT_UNCONFIGURED,
+  usableSeparateAccountKey,
+} from "./separate-account-auth.js";
+import { createSeparateAccountConfigDir } from "./separate-account-config-dir.js";
+import { separateAccountAnthropicKey } from "./separate-account-key.js";
+import { spawnSeparateAccountOneShot as spawn } from "./separate-account-spawn.js";
 import type { EvaluationImage } from "../team-discussion-conversation/evaluation-evidence.js";
 
 const log = createChildLogger("claude-runner");
@@ -65,6 +78,8 @@ export interface ClaudeRunResult {
   stdout: string;
   stderr: string;
   imageInputUnavailable?: boolean;
+  /** 別アカウントのキーが無く起動しなかった (stderr に利用者向けの理由が入る。 キーの値は含まない)。 */
+  separateAccountUnconfigured?: boolean;
   exit_code: number | null;
   duration_ms: number;
 }
@@ -144,21 +159,38 @@ export async function runClaude(
   // npm 版 (claude.cmd のみ) の拠点では shim の起動先を Node で直接起動する。
   const launch = await claudeLaunch();
   const images = opts.conversationOnly && opts.images?.length ? opts.images : undefined;
-  return new Promise((resolve) => {
+
+  const claudeArgs = ["-p"];
+  if (opts.conversationOnly) claudeArgs.push("--tools=", "--strict-mcp-config", "--disable-slash-commands", "--safe-mode");
+  else if (opts.allowedTools?.length) claudeArgs.push(...allowedToolArgs(opts.allowedTools));
+  if (images) claudeArgs.push(...claudeImageInputArgs);
+  if (opts.dangerouslySkipPermissions && !opts.conversationOnly) claudeArgs.push("--dangerously-skip-permissions");
+
+  // 別アカウントのキーが無ければ起動しない (fail-closed)。 その PC の CLI ログイン (個人契約) では動かさない。
+  const apiKey = usableSeparateAccountKey(separateAccountAnthropicKey());
+  if (!apiKey) {
+    const reason = separateAccountUnconfiguredMessage("claude");
+    log.warn({ reason: SEPARATE_ACCOUNT_UNCONFIGURED }, "claude one-shot stopped: separate account API key is not configured");
+    recordClaudeOneShot(prompt, opts, [], { startedAt, status: "error", exit_code: null, duration_ms: 0, error: SEPARATE_ACCOUNT_UNCONFIGURED });
+    return { ok: false, stdout: "", stderr: reason, separateAccountUnconfigured: true, exit_code: null, duration_ms: 0 };
+  }
+  // 設定フォルダは起動ごとに空のものを作り、 終わったら消す (利用者の ~/.claude を読ませない)。
+  const configDir = await createSeparateAccountConfigDir();
+  const account = separateAccountClaudeLaunch({ apiKey, args: claudeArgs, env, configDir: configDir.path });
+  if (!account.ok) {
+    await configDir.dispose();
+    return { ok: false, stdout: "", stderr: account.message, separateAccountUnconfigured: true, exit_code: null, duration_ms: 0 };
+  }
+  const secrets = [apiKey];
+
+  const run = new Promise<ClaudeRunResult>((resolve) => {
     let out = "";
     let err = "";
     let timer: NodeJS.Timeout | null = null;
     let resolved = false;
 
-    const args = ["-p"];
-    if (opts.conversationOnly) args.push("--tools=", "--strict-mcp-config", "--disable-slash-commands", "--safe-mode");
-    else if (opts.allowedTools?.length) args.push(...allowedToolArgs(opts.allowedTools));
-    if (images) args.push(...claudeImageInputArgs);
-
-    if (opts.dangerouslySkipPermissions && !opts.conversationOnly) args.push("--dangerously-skip-permissions");
-
     const file = launch.file;
-    args.unshift(...launch.prefixArgs);
+    const args = [...launch.prefixArgs, ...account.args];
 
     let child;
     let abortListener: (() => void) | undefined;
@@ -166,15 +198,10 @@ export async function runClaude(
     try {
       opts = { ...opts, model: resolveModel(opts.model, "claude") };
       args.push("--model", opts.model!);
-      child = spawn(file, args, {
-        shell: false,
-        env,
-        cwd: opts.cwd,
-        windowsHide: true,
-      });
+      child = spawn(file, args, { env: account.env, cwd: opts.cwd });
     } catch (e) {
       log.warn({ err: (e as Error).message }, "spawn claude failed");
-      recordClaudeOneShot(prompt, opts, {
+      recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: "error",
         exit_code: -1,
@@ -216,7 +243,7 @@ export async function runClaude(
       detachAbort();
       if (timer) clearTimeout(timer);
       log.warn({ err: e.message }, "claude CLI error");
-      recordClaudeOneShot(prompt, opts, {
+      recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: "error",
         exit_code: -1,
@@ -239,7 +266,7 @@ export async function runClaude(
       if (timer) clearTimeout(timer);
       const imageResult = images ? claudeImageResult(out, err) : undefined;
       const ok = code === 0 && (imageResult?.ok ?? true);
-      recordClaudeOneShot(prompt, opts, {
+      recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: ok ? "ok" : "error",
         exit_code: code,
@@ -264,7 +291,7 @@ export async function runClaude(
       try { child.kill("SIGKILL"); } catch { /* swallow */ }
       resolved = true;
       detachAbort();
-      recordClaudeOneShot(prompt, opts, {
+      recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: "timeout",
         exit_code: -1,
@@ -285,11 +312,19 @@ export async function runClaude(
       log.warn({ err: (e as Error).message }, "claude CLI stdin write failed");
     }
   });
+  // CLI の出力 (認証エラーの文言を含む) からキーを伏せてから返す。 設定フォルダは全経路で消す。
+  try {
+    const result = await run;
+    return { ...result, stdout: redactSecrets(result.stdout, secrets), stderr: redactSecrets(result.stderr, secrets) };
+  } finally {
+    await configDir.dispose();
+  }
 }
 
 function recordClaudeOneShot(
   prompt: string,
   opts: RunClaudeOptions,
+  secrets: readonly string[],
   result: {
     startedAt: number;
     status: "ok" | "error" | "timeout";
@@ -305,14 +340,14 @@ function recordClaudeOneShot(
     command: "claude -p",
     model: opts.model ?? null,
     cwd: opts.cwd ?? process.cwd(),
-    prompt: opts.recordPrompt === false ? "" : prompt,
+    prompt: opts.recordPrompt === false ? "" : redactSecrets(prompt, secrets),
     status: result.status,
     exit_code: result.exit_code,
     duration_ms: result.duration_ms,
     metadata_json: JSON.stringify({
       dangerouslySkipPermissions: opts.dangerouslySkipPermissions === true,
       timeoutMs: opts.timeoutMs,
-      error: result.error,
+      error: result.error === undefined ? undefined : redactSecrets(result.error, secrets),
     }),
   });
 }

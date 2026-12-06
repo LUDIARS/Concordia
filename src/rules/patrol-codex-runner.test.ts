@@ -9,16 +9,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("node:fs/promises", () => ({
   mkdtemp: vi.fn(async () => "C:/temp/patrol-owned"),
   readFile: vi.fn(async () => "名前: 月野 語\n本文"),
-  stat: vi.fn(async () => ({ size: 30 })), rm: vi.fn(async () => undefined),
+  stat: vi.fn(async () => ({ size: 30 })), rm: vi.fn(async () => undefined), mkdir: vi.fn(async () => undefined),
 }));
 vi.mock("../model-catalog/codex-command.js", () => ({
   resolveCodexModelCommand: vi.fn(async () => ({ executable: "codex.exe", prefixArgs: [] })),
 }));
 vi.mock("../cost/one-shot-recorder.js", () => ({ recordLocalOneShot: vi.fn() }));
-vi.mock("@ludiars/one-shot", () => ({
-  resolveModel: vi.fn(() => "gpt-6-luna"), execFileOneShot: vi.fn(),
-}));
-let execFileOneShot: typeof import("@ludiars/one-shot")["execFileOneShot"];
+vi.mock("@ludiars/one-shot", () => ({ resolveModel: vi.fn(() => "gpt-6-luna") }));
+vi.mock("./separate-account-spawn.js", () => ({ execFileSeparateAccountOneShot: vi.fn() }));
+// 別アカウントのキー。 テスト用の仮の値で、 実在のキーではない。
+vi.mock("./separate-account-key.js", () => ({ separateAccountOpenAiKey: vi.fn(() => "test-openai-key") }));
+let execFileOneShot: typeof import("./separate-account-spawn.js")["execFileSeparateAccountOneShot"];
+let separateAccountOpenAiKey: typeof import("./separate-account-key.js")["separateAccountOpenAiKey"];
 let readFile: typeof import("node:fs/promises")["readFile"];
 let rm: typeof import("node:fs/promises")["rm"];
 let stat: typeof import("node:fs/promises")["stat"];
@@ -28,11 +30,13 @@ let runTextCodex: typeof import("./patrol-codex-runner.js")["runTextCodex"];
 let recordLocalOneShot: typeof import("../cost/one-shot-recorder.js")["recordLocalOneShot"];
 beforeEach(async () => {
   vi.resetModules();
-  ({ execFileOneShot } = await import("@ludiars/one-shot"));
+  ({ execFileSeparateAccountOneShot: execFileOneShot } = await import("./separate-account-spawn.js"));
+  ({ separateAccountOpenAiKey } = await import("./separate-account-key.js"));
   ({ readFile, rm, stat } = await import("node:fs/promises"));
   ({ patrolCodexArgs, runPatrolCodex, runTextCodex } = await import("./patrol-codex-runner.js"));
   ({ recordLocalOneShot } = await import("../cost/one-shot-recorder.js"));
   vi.clearAllMocks();
+  vi.mocked(separateAccountOpenAiKey).mockReturnValue("test-openai-key");
   vi.mocked(stat).mockResolvedValue({ size: 30 } as Awaited<ReturnType<typeof stat>>);
   vi.mocked(execFileOneShot).mockImplementation(((_file: unknown, _args: unknown, _opts: unknown,
     cb: (err: Error | null, stdout: string, stderr: string) => void) => {
@@ -50,7 +54,9 @@ describe("patrol Codex isolation and output ownership", () => {
   it("uses Luna/high, disables tools and reads only the final answer file", async () => {
     expect(await runPatrolCodex("素材", 30_000)).toMatchObject({ ok: true, stdout: "名前: 月野 語\n本文" });
     const args = vi.mocked(execFileOneShot).mock.calls[0]![1];
-    expect(args).toEqual(patrolCodexArgs("gpt-6-luna", join("C:/temp/patrol-owned", "answer.txt")));
+    const base = patrolCodexArgs("gpt-6-luna", join("C:/temp/patrol-owned", "answer.txt"));
+    // 別アカウントでは exec の直後に資格情報をファイルだけで扱わせる指定が入る。
+    expect(args).toEqual([base[0], "-c", 'cli_auth_credentials_store="file"', ...base.slice(1)]);
     expect(args).toEqual(expect.arrayContaining(['model_reasoning_effort="high"', "shell_tool", "plugins", "mcp_servers={}"]));
     expect(rm).toHaveBeenCalledWith("C:/temp/patrol-owned", { recursive: true, force: true });
   });
@@ -69,5 +75,48 @@ describe("patrol Codex isolation and output ownership", () => {
     expect(await runPatrolCodex("素材", 30_000)).toMatchObject({ ok: false, stderr: "timeout" });
     expect(readFile).not.toHaveBeenCalled();
     expect(rm).toHaveBeenCalledTimes(1);
+  });
+});
+describe("separate account (organization API key) for Codex one-shots", () => {
+  it("passes the key only as CODEX_API_KEY with a fresh CODEX_HOME, never the parent's login or Concordia's env name", async () => {
+    const saved = { ...process.env };
+    process.env.CODEX_HOME = "C:/Users/someone/.codex";
+    process.env.OPENAI_API_KEY = "parent-openai-key";
+    try {
+      await runPatrolCodex("素材", 30_000);
+    } finally {
+      process.env = saved;
+    }
+    const opts = vi.mocked(execFileOneShot).mock.calls[0]![2] as { env: NodeJS.ProcessEnv };
+    expect(opts.env.CODEX_API_KEY).toBe("test-openai-key");
+    expect(opts.env.CODEX_HOME).toBe(join("C:/temp/patrol-owned", "codex-home"));
+    expect(opts.env.OPENAI_API_KEY).toBeUndefined();
+    expect(opts.env.CONCORDIA_OPENAI_API_KEY).toBeUndefined();
+  });
+  it("does not launch without the key and says why (fail-closed)", async () => {
+    vi.mocked(separateAccountOpenAiKey).mockReturnValue(null);
+    const result = await runPatrolCodex("素材", 30_000);
+    expect(result.ok).toBe(false);
+    expect(result.stderr).toMatch(/^separate_account_unconfigured/);
+    expect(result.stderr).toContain("CONCORDIA_OPENAI_API_KEY");
+    expect(result.separateAccountUnconfigured).toBe(true);
+    expect(execFileOneShot).not.toHaveBeenCalled();
+    expect(recordLocalOneShot).toHaveBeenCalledWith(expect.objectContaining({
+      status: "error", metadata_json: expect.stringContaining("separate_account_unconfigured"),
+    }));
+    expect(rm).toHaveBeenCalledTimes(1);
+  });
+  it("redacts the key and sk- echoes from the CLI's 401 message and the ledger", async () => {
+    vi.mocked(execFileOneShot).mockImplementation(((_f: unknown, _a: unknown, _o: unknown,
+      cb: (err: Error, stdout: string, stderr: string) => void) => {
+      queueMicrotask(() => cb(new Error("exit 1"), "", "401 Unauthorized: Incorrect API key provided: sk-inval***test (test-openai-key)"));
+      return { stdin: Object.assign(new EventEmitter(), { end: vi.fn() }), kill: vi.fn() };
+    }) as unknown as typeof execFileOneShot);
+    const result = await runPatrolCodex("材料 test-openai-key", 30_000);
+    const serialized = JSON.stringify([result, vi.mocked(recordLocalOneShot).mock.calls]);
+    expect(result.ok).toBe(false);
+    expect(serialized).not.toContain("test-openai-key");
+    expect(serialized).not.toContain("sk-inval");
+    expect(result.stderr).toContain("401 Unauthorized");
   });
 });

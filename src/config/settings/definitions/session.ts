@@ -37,6 +37,28 @@ function envBoolean(
 
 export const LLM_SETTINGS: readonly SettingDefinition[] = [
   {
+    key: "llm.separate_account_anthropic_api_key",
+    section: "llm",
+    label: "別アカウントの Anthropic API キー",
+    description: "Concordia 自身のワンショット推論 (claude -p) を動かす組織名義の API キー。Excubitor の Vault から環境変数で注入する。未設定なら推論を起動せず止める (個人ログインへ落とさない)。起動時に読み取って環境変数から外し、子プロセスへ引き継がない。この画面には設定済みかどうかだけを出す。",
+    kind: "secret",
+    envName: "CONCORDIA_ANTHROPIC_API_KEY",
+    dbKey: null,
+    defaultValue: null,
+    editable: false,
+  },
+  {
+    key: "llm.separate_account_openai_api_key",
+    section: "llm",
+    label: "別アカウントの OpenAI API キー",
+    description: "Concordia 自身のワンショット推論 (codex exec) を動かす組織名義の API キー。Excubitor の Vault から環境変数で注入する。未設定なら Codex の推論を起動せず止める (個人ログインへ落とさない)。起動時に読み取って環境変数から外し、この画面には設定済みかどうかだけを出す。",
+    kind: "secret",
+    envName: "CONCORDIA_OPENAI_API_KEY",
+    dbKey: null,
+    defaultValue: null,
+    editable: false,
+  },
+  {
     key: "llm.codex_model_catalog_executable",
     section: "llm",
     label: "モデル一覧取得のCodex実行ファイル",

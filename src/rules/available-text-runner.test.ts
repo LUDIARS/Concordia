@@ -1,68 +1,63 @@
 // vitest.config.ts は isolate:false なので module registry がファイル間で共有される。
 // 先に別ファイルが本物の依存で読んだ実装が残っていると、この file の vi.mock が効かず
-// 本物の使用量取得や CLI 起動が走る (全体実行でだけ落ちる)。各テストで resetModules して
+// 本物の CLI 起動が走る (全体実行でだけ落ちる)。各テストで resetModules して
 // import し直し、この file の mock 実体だけを見るようにする (context-report.test.ts と同じ形)。
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { separateAccountTextModel } from "./separate-account-text-model.js";
 
-vi.mock("../delegation/model-tier-usage.js", () => ({ collectModelQuotaSnapshot: vi.fn() }));
 vi.mock("./claude-runner.js", () => ({ runClaude: vi.fn() }));
 vi.mock("./patrol-codex-runner.js", () => ({ runTextCodex: vi.fn() }));
-const snapshot = (quota: import("../delegation/model-tier-policy.js").ModelQuota) => ({ quota, observedAt: { claude: Date.now(), codex: Date.now() } });
-const window = (used: number | null) => ({ used, reset: Math.floor(Date.now() / 1000) + 600 });
-let collectModelQuotaSnapshot: typeof import("../delegation/model-tier-usage.js")["collectModelQuotaSnapshot"];
+// 個人契約の残量は読まない。 読もうとしたら落ちるようにしておく。
+vi.mock("../delegation/model-tier-usage.js", () => ({
+  collectModelQuotaSnapshot: vi.fn(() => { throw new Error("personal quota must not be read"); }),
+}));
 let runClaude: typeof import("./claude-runner.js")["runClaude"];
 let runTextCodex: typeof import("./patrol-codex-runner.js")["runTextCodex"];
-let oneShotAvailability: typeof import("./available-text-runner.js")["oneShotAvailability"];
 let runAvailableText: typeof import("./available-text-runner.js")["runAvailableText"];
+const both = { anthropic: true, openai: true };
 beforeEach(async () => {
   vi.resetModules();
-  ({ collectModelQuotaSnapshot } = await import("../delegation/model-tier-usage.js"));
   ({ runClaude } = await import("./claude-runner.js"));
   ({ runTextCodex } = await import("./patrol-codex-runner.js"));
-  ({ oneShotAvailability, runAvailableText } = await import("./available-text-runner.js"));
+  ({ runAvailableText } = await import("./available-text-runner.js"));
   vi.clearAllMocks();
-  vi.mocked(collectModelQuotaSnapshot).mockResolvedValue(snapshot({ claude: [window(100)], codex: [window(20)] }));
   vi.mocked(runTextCodex).mockResolvedValue({ ok: true, stdout: "summary", stderr: "" });
   vi.mocked(runClaude).mockResolvedValue({ ok: true, stdout: "title", stderr: "", exit_code: 0, duration_ms: 1 });
 });
-it("routes exhausted Claude to Codex and preserves generated text", async () => {
-  expect(await runAvailableText("input", { tier: "low" })).toMatchObject({ ok: true, stdout: "summary" });
-  expect(runClaude).not.toHaveBeenCalled();
-  expect(runTextCodex).toHaveBeenCalledWith("input", expect.objectContaining({ model: expect.stringContaining("luna"), purpose: "available-text" }));
+
+describe("separateAccountTextModel", () => {
+  it("chooses only among providers whose separate account key is configured", () => {
+    expect(separateAccountTextModel({ tier: "high", keys: both })).toEqual({ provider: "claude", role: "sonnet" });
+    expect(separateAccountTextModel({ tier: "low", keys: { anthropic: false, openai: true } })).toEqual({ provider: "codex", role: "luna" });
+    expect(separateAccountTextModel({ tier: "ultra", keys: { anthropic: true, openai: false } })).toEqual({ provider: "claude", role: "opus" });
+    expect(separateAccountTextModel({ tier: "medium", keys: { anthropic: false, openai: false } })).toBeNull();
+  });
 });
-it("uses tool-free Claude when Codex is exhausted", async () => {
-  vi.mocked(collectModelQuotaSnapshot).mockResolvedValue(snapshot({ claude: [window(20)], codex: [window(100)] }));
-  expect(await runAvailableText("input")).toMatchObject({ ok: true, stdout: "title" });
+
+it("uses tool-free Claude first when both keys are configured", async () => {
+  expect(await runAvailableText("input", { keys: both })).toMatchObject({ ok: true, stdout: "title" });
   expect(runClaude).toHaveBeenCalledWith("input", expect.objectContaining({ conversationOnly: true, model: expect.stringContaining("sonnet"), signal: expect.any(AbortSignal) }));
   expect(runTextCodex).not.toHaveBeenCalled();
 });
-it("retains unknown windows and fails closed without launching", async () => {
-  const quota = { claude: [window(null)], codex: [] };
-  expect(oneShotAvailability(quota, { claude: 123, codex: 123 }).claude?.windows?.[0].usedPercent).toBeNull();
-  vi.mocked(collectModelQuotaSnapshot).mockResolvedValue(snapshot(quota));
-  expect(await runAvailableText("input")).toMatchObject({ ok: false, stdout: "" });
+it("uses Codex when only the OpenAI key is configured and preserves generated text", async () => {
+  expect(await runAvailableText("input", { tier: "low", keys: { anthropic: false, openai: true } })).toMatchObject({ ok: true, stdout: "summary" });
+  expect(runClaude).not.toHaveBeenCalled();
+  expect(runTextCodex).toHaveBeenCalledWith("input", expect.objectContaining({ model: expect.stringContaining("luna"), purpose: "available-text" }));
+});
+it("fails closed without launching when no separate account key is configured", async () => {
+  const result = await runAvailableText("input", { keys: { anthropic: false, openai: false } });
+  expect(result).toMatchObject({ ok: false, stdout: "", separateAccountUnconfigured: true });
+  expect(result.stderr).toMatch(/^separate_account_unconfigured/);
   expect(runClaude).not.toHaveBeenCalled(); expect(runTextCodex).not.toHaveBeenCalled();
 });
 it("does not replay a failed execution on another provider", async () => {
-  vi.mocked(runTextCodex).mockResolvedValue({ ok: false, stdout: "", stderr: "timeout" });
-  expect(await runAvailableText("input")).toMatchObject({ ok: false, stderr: "timeout" });
-  expect(runTextCodex).toHaveBeenCalledTimes(1); expect(runClaude).not.toHaveBeenCalled();
+  vi.mocked(runClaude).mockResolvedValue({ ok: false, stdout: "", stderr: "timeout", exit_code: null, duration_ms: 1 });
+  expect(await runAvailableText("input", { keys: both })).toMatchObject({ ok: false, stderr: "timeout" });
+  expect(runClaude).toHaveBeenCalledTimes(1); expect(runTextCodex).not.toHaveBeenCalled();
 });
-it("does not launch after cancellation during quota acquisition", async () => {
+it("does not launch after cancellation", async () => {
   const controller = new AbortController();
-  vi.mocked(collectModelQuotaSnapshot).mockImplementation(async () => {
-    controller.abort(); return snapshot({ claude: [window(10)], codex: [window(20)] });
-  });
-  expect(await runAvailableText("input", { signal: controller.signal })).toMatchObject({ ok: false });
-  expect(runClaude).not.toHaveBeenCalled(); expect(runTextCodex).not.toHaveBeenCalled();
-});
-it("passes model-specific quota without treating unknown as absent", () => {
-  const quota = { claude: [window(10)], codex: [window(20)], sonnet: window(null) };
-  expect(oneShotAvailability(quota, { claude: 42, codex: 42 }).claude?.modelWindows?.sonnet).toEqual([{ usedPercent: null, resetsAt: quota.sonnet.reset }]);
-});
-
-it("does not refresh stale cached usage at selection time", async () => {
-  vi.mocked(collectModelQuotaSnapshot).mockResolvedValue({ quota: { claude: [window(10)], codex: [window(20)] }, observedAt: { claude: Date.now() - 600000, codex: null } });
-  expect(await runAvailableText("input")).toMatchObject({ ok: false });
+  controller.abort();
+  expect(await runAvailableText("input", { signal: controller.signal, keys: both })).toMatchObject({ ok: false });
   expect(runClaude).not.toHaveBeenCalled(); expect(runTextCodex).not.toHaveBeenCalled();
 });

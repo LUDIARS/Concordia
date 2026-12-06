@@ -19,6 +19,12 @@ import {
 } from "../config/settings/apply.js";
 import { listSettingsBySection } from "../config/settings/registry.js";
 import type { SettingsDbReader } from "../config/settings/resolve.js";
+import { separateAccountKeyPresenceEnv } from "../rules/separate-account-key.js";
+
+/** 設定の解決に使う env。 起動時に env から外した別アカウントのキーは「設定済みか」だけを重ねる。 */
+function settingsEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, ...separateAccountKeyPresenceEnv() };
+}
 
 export interface SettingsApiDeps {
   reader: SettingsDbReader;
@@ -36,7 +42,7 @@ const UpdateSchema = z.object({
 export function settingsRouter(deps: SettingsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => c.json({ sections: listSettingsBySection(deps.reader) }));
+  app.get("/", (c) => c.json({ sections: listSettingsBySection(deps.reader, settingsEnv()) }));
 
   app.put("/", async (c) => {
     const body = await c.req.json().catch(() => null);
@@ -74,7 +80,7 @@ export function settingsRouter(deps: SettingsApiDeps): Hono {
       return c.json({ error: "persistence_failed" }, 503);
     }
     deps.onChanged?.(entries.map(([key]) => key));
-    return c.json({ ok: true, sections: listSettingsBySection(deps.reader) });
+    return c.json({ ok: true, sections: listSettingsBySection(deps.reader, settingsEnv()) });
   });
 
   return app;

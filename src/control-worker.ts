@@ -2,6 +2,7 @@
 import { hostname } from "node:os";
 import { loadConfig } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
+import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
 import { reportBuildStaleness } from "./runtime/build-freshness.js";
 import { closeDb, openDb } from "./db/index.js";
 import { ControlJobsRepo } from "./db/control-jobs-repo.js";
@@ -11,6 +12,8 @@ import { ControlJobWorker, makeControlJobExecutor } from "./control/control-job-
 const log = createChildLogger("control-worker");
 
 async function main(): Promise<void> {
+  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない)。
+  sealSeparateAccountKeys();
   // このワーカーも dist 実行なので、 ソースを直して main へ入れてもプロセスは
   // 古い dist を動かし続ける。 health を持たないぶん気づく手がかりが無いので、
   // 起動時に 1 行だけ警告を出す (Memoria #2000)。 起動は止めない。

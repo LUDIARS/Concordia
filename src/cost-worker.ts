@@ -9,6 +9,7 @@ import { makeDiscordConfigRepo } from "./db/discord-repo.js";
 import { AdminState } from "./admin/state.js";
 import { createCostRuntime, startCostWorkerLease } from "./bootstrap/cost.js";
 import { loadSecretBox } from "./shared/secret-box.js";
+import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
 
 const log = createChildLogger("cost-worker");
 
@@ -29,6 +30,8 @@ function loadDotEnv(file: string): void {
 }
 
 async function main(): Promise<void> {
+  // 別アカウントの API キーを、 子プロセスを起動する処理 (ビルドの鮮度確認) より前に env から外す。
+  sealSeparateAccountKeys();
   // このワーカーも dist 実行なので、 ソースを直して main へ入れてもプロセスは
   // 古い dist を動かし続ける。 health を持たないぶん気づく手がかりが無いので、
   // 起動時に 1 行だけ警告を出す (Memoria #2000)。 起動は止めない。
@@ -37,6 +40,8 @@ async function main(): Promise<void> {
     else log.warn({ err }, message);
   });
   loadDotEnv(join(process.cwd(), ".env"));
+  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
+  sealSeparateAccountKeys();
   const cfg = loadConfig();
   const db = openDb(cfg.dbPath);
   const sessions = new SessionsRepo(db);

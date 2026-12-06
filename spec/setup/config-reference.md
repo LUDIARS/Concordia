@@ -121,9 +121,12 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 
 | キー | 既定値 | 読み出し元 | 意味 |
 |------|--------|-----------|------|
-| `ANTHROPIC_API_KEY` | 空 | `config.ts:72`, `discord/webhook-pool.ts:127` | report 生成等で使う Anthropic API key。 空なら LLM 機能は無効。 |
+| `ANTHROPIC_API_KEY` | 空 | (読まない) | Concordia は読まない。親プロセスにあっても、ワンショット推論の子には素通しにせず `CONCORDIA_ANTHROPIC_API_KEY` の値に置き換える。ユーザー環境変数に常設すると本人の対話セッションまで API 課金になるので置かない。 |
 | `CONCORDIA_REPORT_MODEL` | `claude-haiku-4-5` | `config.ts:73` | 終了レポート等の LLM モデル名。 |
 | `CONCORDIA_DISABLE_CLAUDE` | 未設定 (`1` で緊急 OFF) | `config/claude-availability.ts` (消費: `report/generator.ts` / `report/summary-flags.ts` / `daily/generator.ts` / `api/library.ts`) | **緊急 hard-OFF**。 `1` で report / 日報 / summary flags / library 解析の claude CLI 呼び出しを止める。 通常の ON/OFF は下記の runtime スイッチで行い、 この env は `rules_enabled=true` でも勝つ。 |
+| `CONCORDIA_ANTHROPIC_API_KEY` | 未設定 | `rules/separate-account-key.ts` (消費: `rules/claude-runner.ts`) | Concordia 自身のワンショット推論 (`claude -p`) を動かす**別アカウント (組織名義) の API キー**。Excubitor の Vault から注入する。未設定なら推論を起動せず失敗を返す (個人ログインへ落とさない)。起動時に読み取って env から外し、子には起動ごとに `ANTHROPIC_API_KEY` として `--bare` と一緒に渡す ([separate-account-one-shot](../feature/separate-account-one-shot.md))。 |
+| `CONCORDIA_OPENAI_API_KEY` | 未設定 | `rules/separate-account-key.ts` (消費: `rules/patrol-codex-runner.ts`) | Concordia 自身のワンショット推論 (`codex exec`) を動かす別アカウントの API キー。未設定なら Codex の推論を起動しない。子には起動ごとに空の `CODEX_HOME` と `CODEX_API_KEY` で渡す。 |
+| `CONCORDIA_FEDERATION_INQUIRY_ACCEPT` | 未設定 (OFF) | `bootstrap/core.ts` | `1` のときだけ拠点間ワンショット調査を受ける。今はこの PC の CLI ログインで動く経路なので、別アカウントへ移すまで有効にしない ([separate-account-one-shot](../feature/separate-account-one-shot.md) §7)。 |
 | `CONCORDIA_CLAUDE_TIMEOUT_MS` | `120000` | `rules/claude-runner.ts:15` | rule 用 claude CLI subprocess の timeout (ms)。 |
 | `CONCORDIA_CODEX_MODEL_CATALOG_EXECUTABLE` | 未指定 | `bootstrap/core.ts` → `delegation/sidecar/codex-cli-entry.ts` | 公式モデル一覧取得に使うCodex実行ファイル。未指定なら既存解決器で探索。設定UIでは読取専用、DB上書きなし。 |
 | `CONCORDIA_CONSULT_ASTRA_TEMPLATE` | `astra-mid` | `consultation/consult-model.ts` | Astra相談の起動call_name。設定UIでは読取専用、DB上書きなし。 |

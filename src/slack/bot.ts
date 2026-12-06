@@ -76,6 +76,7 @@ import {
   PROMPT_BLOCK,
 } from "./delegation-modal.js";
 import { type RwfRunOptions, type RwfRunResult, type WorkflowAction } from "../platform/reaction-workflow.js";
+import { suspendedReactionHeadless } from "../platform/reaction-workflow-headless-gate.js";
 import type { RwfPrOperations } from "../platform/reaction-workflow-pr.js";
 import { getRwf } from "../platform/reaction-workflow-loader.js";
 import { buildSlackSessionTopic } from "./projection.js";
@@ -276,7 +277,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   // platform 非依存ランナーを流用。runner は常に構築し、 安全弁は handle() 内で live 評価
   // (設定 GUI トグルを bot 再起動なしで反映)。
   const reactionWorkflow = new (getRwf().ReactionWorkflowRunner)({
-    runHeadless: deps.runHeadless,
+    // 別アカウントの専用設定フォルダ方式へ移すまで headless 実行は止める (reaction-workflow-headless-gate.ts)。
+    runHeadless: suspendedReactionHeadless,
     emitInject: (sessionId, text, source, provenance) =>
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, ...(provenance ? { provenance } : {}), ts: Math.floor(Date.now() / 1000) }),
     workspaceRoot: deps.resolveWorkspaceRoot?.() || deps.workspaceRoot || process.cwd(),

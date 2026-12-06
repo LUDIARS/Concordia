@@ -1,26 +1,24 @@
-import { runAvailableOneShot, type OneShotAvailability, type OneShotTier } from "@ludiars/one-shot";
-import { collectModelQuotaSnapshot } from "../delegation/model-tier-usage.js";
-import type { ModelQuota } from "../delegation/model-tier-policy.js";
+import { resolveModel, type OneShotTier } from "@ludiars/one-shot";
 import { runClaude, type ClaudeRunResult } from "./claude-runner.js";
 import { runTextCodex } from "./patrol-codex-runner.js";
+import { separateAccountTextModel, type SeparateAccountKeyPresence } from "./separate-account-text-model.js";
+import { separateAccountKeyPresence } from "./separate-account-key.js";
+import { separateAccountUnconfiguredMessage } from "./separate-account-auth.js";
 
-/** @implements spec/feature/shared-available-one-shot.md CC-OS-02 */
-export function oneShotAvailability(quota: ModelQuota, observedAt: { claude: number | null; codex: number | null }): OneShotAvailability {
-  const windows = (values: ModelQuota["claude"]) => values.map(w => ({ usedPercent: w.used, resetsAt: w.reset }));
-  return {
-    claude: { observedAt: observedAt.claude ?? Number.NaN, windows: windows(quota.claude), modelWindows: {
-      ...(quota.opus ? { opus: windows([quota.opus]) } : {}),
-      ...(quota.sonnet ? { sonnet: windows([quota.sonnet]) } : {}),
-    } },
-    codex: { observedAt: observedAt.codex ?? Number.NaN, windows: windows(quota.codex) },
-  };
-}
-
-/** Opt-in text only; deliberately does not accept tools, cwd or a pinned model.
+/**
+ * Opt-in text only; deliberately does not accept tools, cwd or a pinned model.
+ *
+ * 実行先は「別アカウントのキーが設定されている provider」だけで決める (separate-account-text-model.ts)。
+ * 個人契約の残量 (使用量 API・Codex の残り枠) は読まない (別アカウント方針 C1・C2)。 失敗しても別の provider で
+ * やり直さない (CC-OS-03)。
+ *
  * @implements spec/feature/shared-available-one-shot.md CC-OS-01 CC-OS-03 CC-OS-04
+ * @implements spec/feature/separate-account-one-shot.md (SPEC-CC-SEPARATE-ACCOUNT-ONESHOT)
  */
 export async function runAvailableText(prompt: string, options: {
   tier?: OneShotTier; timeoutMs?: number; signal?: AbortSignal;
+  /** テスト用: キーの有無。 既定は別アカウントのキーの読み取り結果。 */
+  keys?: SeparateAccountKeyPresence;
 } = {}): Promise<ClaudeRunResult> {
   const startedAt = Date.now();
   const timeoutMs = options.timeoutMs ?? 120_000;
@@ -28,28 +26,18 @@ export async function runAvailableText(prompt: string, options: {
   const signal = options.signal
     ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
     : AbortSignal.timeout(timeoutMs);
+  const failed = (stderr: string, extra: Partial<ClaudeRunResult> = {}): ClaudeRunResult =>
+    ({ ok: false, stdout: "", stderr, exit_code: null, duration_ms: Date.now() - startedAt, ...extra });
+  if (signal.aborted) return failed("one_shot_cancelled");
+  const selected = separateAccountTextModel({ tier: options.tier ?? "high", keys: options.keys ?? separateAccountKeyPresence() });
+  if (!selected) return failed(separateAccountUnconfiguredMessage("claude"), { separateAccountUnconfigured: true });
   try {
-    const { result } = await runAvailableOneShot<ClaudeRunResult>(prompt, {
-      tier: options.tier ?? "high", signal,
-      readAvailability: async () => {
-        const snapshot = await collectModelQuotaSnapshot();
-        return oneShotAvailability(snapshot.quota, snapshot.observedAt);
-      },
-      executors: {
-        claude: (text, selected) => runClaude(text, {
-          model: selected.model, conversationOnly: true, signal, timeoutMs,
-        }),
-        codex: async (text, selected) => {
-          const result = await runTextCodex(text, {
-            model: selected.model, signal, timeoutMs, purpose: "available-text",
-          });
-          return { ...result, exit_code: result.ok ? 0 : null, duration_ms: Date.now() - startedAt };
-        },
-      },
-    });
-    return result;
+    if (selected.provider === "claude") {
+      return await runClaude(prompt, { model: resolveModel(selected.role, "claude"), conversationOnly: true, signal, timeoutMs });
+    }
+    const result = await runTextCodex(prompt, { model: resolveModel(selected.role, "codex"), signal, timeoutMs, purpose: "available-text" });
+    return { ...result, exit_code: result.ok ? 0 : null, duration_ms: Date.now() - startedAt };
   } catch (error) {
-    return { ok: false, stdout: "", stderr: error instanceof Error ? error.message : "one_shot_failed",
-      exit_code: null, duration_ms: Date.now() - startedAt };
+    return failed(error instanceof Error ? error.message : "one_shot_failed");
   }
 }

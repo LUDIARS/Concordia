@@ -16,9 +16,21 @@ vi.mock("node:fs/promises", () => ({
   access: (path: string) => accessMock(path),
 }));
 
-vi.mock("@ludiars/one-shot", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@ludiars/one-shot")>(),
-  spawnOneShot: vi.fn(() => {
+// 別アカウントのキー。 テスト用の仮の値で、 実在のキーではない。
+const separateAccountKey = vi.fn<() => string | null>(() => "test-anthropic-key");
+vi.mock("./separate-account-key.js", () => ({ separateAccountAnthropicKey: () => separateAccountKey() }));
+
+// 起動ごとの設定フォルダ (node:fs/promises はこのファイルで access だけに差し替えているので、 ここも差し替える)。
+const disposeConfigDir = vi.fn(async () => undefined);
+vi.mock("./separate-account-config-dir.js", () => ({
+  createSeparateAccountConfigDir: async () => ({ path: "C:/tmp/cc-oneshot-claude-test", dispose: disposeConfigDir }),
+}));
+
+// 子プロセスの出力 (テストごとに差し替える)。
+const childOutput = { stdout: "", stderr: "", code: 0 };
+
+vi.mock("./separate-account-spawn.js", () => ({
+  spawnSeparateAccountOneShot: vi.fn(() => {
     const listeners: Record<string, ((...args: unknown[]) => void)[]> = {};
     const emitter = {
       kill: vi.fn(),
@@ -32,9 +44,11 @@ vi.mock("@ludiars/one-shot", async (importOriginal) => ({
     };
     // close 済み (exit_code 0) を次 tick で通知して runClaude の Promise を解決させる.
     queueMicrotask(() => {
+      if (childOutput.stdout) emitter.stdout.write(childOutput.stdout);
+      if (childOutput.stderr) emitter.stderr.write(childOutput.stderr);
       emitter.stdout.end();
       emitter.stderr.end();
-      listeners.close?.forEach((cb) => cb(0));
+      setTimeout(() => listeners.close?.forEach((cb) => cb(childOutput.code)), 0);
     });
     return emitter;
   }),
@@ -55,6 +69,8 @@ describe("resolveGitBashPath (via runClaude on win32)", () => {
   beforeEach(() => {
     vi.resetModules();
     accessMock.mockReset();
+    separateAccountKey.mockReset();
+    separateAccountKey.mockReturnValue("test-anthropic-key");
     Object.defineProperty(process, "platform", { value: "win32" });
   });
 
@@ -63,7 +79,7 @@ describe("resolveGitBashPath (via runClaude on win32)", () => {
   });
 
   it("records the same resolved model that is sent to the shared launcher", async () => {
-    const { spawnOneShot } = await import("@ludiars/one-shot");
+    const { spawnSeparateAccountOneShot: spawnOneShot } = await import("./separate-account-spawn.js");
     const { recordLocalOneShot } = await import("../cost/one-shot-recorder.js");
     vi.mocked(spawnOneShot).mockClear();
     vi.mocked(recordLocalOneShot).mockClear();
@@ -76,7 +92,7 @@ describe("resolveGitBashPath (via runClaude on win32)", () => {
   });
 
   it("conversation-only calls use the native executable with tools/customizations disabled", async () => {
-    const { spawnOneShot: spawn } = await import("@ludiars/one-shot");
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
     vi.mocked(spawn).mockClear();
     const { runClaude } = await import("./claude-runner.js");
     await runClaude("相談", { conversationOnly: true, dangerouslySkipPermissions: true });
@@ -131,5 +147,77 @@ describe("resolveGitBashPath (via runClaude on win32)", () => {
     } finally {
       delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
     }
+  });
+});
+
+describe("separate account (organization API key) for runClaude", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    separateAccountKey.mockReset();
+    separateAccountKey.mockReturnValue("test-anthropic-key");
+    disposeConfigDir.mockClear();
+    Object.assign(childOutput, { stdout: "", stderr: "", code: 0 });
+  });
+
+  it("launches with a Concordia-owned config dir, no setting sources, pinned settings and env scrub, then removes the dir", async () => {
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    vi.mocked(spawn).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    await runClaude("hello", { conversationOnly: true });
+    const [, args, opts] = vi.mocked(spawn).mock.calls[0]! as unknown as [string, string[], { env: NodeJS.ProcessEnv }];
+    expect(args).toEqual(expect.arrayContaining(["--bare", "--safe-mode", "--no-session-persistence", "--settings"]));
+    expect(args[args.indexOf("--setting-sources") + 1]).toBe("");
+    expect(opts.env.CLAUDE_CONFIG_DIR).toBe("C:/tmp/cc-oneshot-claude-test");
+    expect(opts.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+    expect(disposeConfigDir).toHaveBeenCalledTimes(1);
+  });
+
+  it("never returns or records the key: output, errors and the ledger prompt are redacted", async () => {
+    childOutput.stdout = "echo test-anthropic-key and sk-ant-invalid-test";
+    childOutput.stderr = "Invalid API key: test-anthropic-key";
+    childOutput.code = 1;
+    const { recordLocalOneShot } = await import("../cost/one-shot-recorder.js");
+    vi.mocked(recordLocalOneShot).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    const result = await runClaude("prompt with test-anthropic-key inside");
+    const serialized = JSON.stringify([result, vi.mocked(recordLocalOneShot).mock.calls]);
+    expect(result.ok).toBe(false);
+    expect(serialized).not.toContain("test-anthropic-key");
+    expect(serialized).not.toContain("sk-ant-invalid-test");
+    expect(serialized).toContain("[redacted]");
+  });
+
+  it("launches with --bare and passes the key only as ANTHROPIC_API_KEY, never OAuth or the parent's key", async () => {
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    vi.mocked(spawn).mockClear();
+    const saved = { ...process.env };
+    process.env.CLAUDE_CODE_OAUTH_TOKEN = "personal-oauth-token";
+    process.env.ANTHROPIC_API_KEY = "parent-key";
+    try {
+      const { runClaude } = await import("./claude-runner.js");
+      expect((await runClaude("hello", { conversationOnly: true })).ok).toBe(true);
+    } finally {
+      process.env = saved;
+    }
+    const [, args, opts] = vi.mocked(spawn).mock.calls[0]! as unknown as [string, string[], { env: NodeJS.ProcessEnv }];
+    expect(args[args.indexOf("-p") + 1]).toBe("--bare");
+    expect(opts.env.ANTHROPIC_API_KEY).toBe("test-anthropic-key");
+    expect(opts.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
+    expect(opts.env.CONCORDIA_ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
+  it("does not launch without the key, records no key, and explains the stop (fail-closed)", async () => {
+    separateAccountKey.mockReturnValue(null);
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    const { recordLocalOneShot } = await import("../cost/one-shot-recorder.js");
+    vi.mocked(spawn).mockClear();
+    vi.mocked(recordLocalOneShot).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    const result = await runClaude("hello");
+    expect(spawn).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, separateAccountUnconfigured: true, exit_code: null });
+    expect(result.stderr).toMatch(/^separate_account_unconfigured/);
+    expect(result.stderr).toContain("CONCORDIA_ANTHROPIC_API_KEY");
+    expect(recordLocalOneShot).toHaveBeenCalledWith(expect.objectContaining({ status: "error" }));
   });
 });

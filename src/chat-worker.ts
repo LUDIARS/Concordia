@@ -54,6 +54,7 @@ import { initReactionWorkflow } from "./platform/reaction-workflow-loader.js";
 import type { WorkflowAction } from "./platform/reaction-workflow.js";
 import { createDependencyReadinessChecker } from "./operations/dependency-readiness.js";
 import { runClaude } from "./rules/claude-runner.js";
+import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
 import { buildKnowledgeSearchRuntime } from "./knowledge-search/runtime.js";
 import { repinSession } from "./control/repin-session.js";
 import { resolveAgentHomeCwd, setWorkspaceRootsResolver } from "./control/spawner.js";
@@ -151,6 +152,8 @@ export function startChatWorkerWsBridge(wsUrl: string, onOpen?: () => void): WsB
 
 async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
+  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
+  sealSeparateAccountKeys();
   process.env.CONCORDIA_CHAT_PROCESS_ROLE = "worker";
   const cfg = loadConfig();
   const db = openDb(cfg.dbPath);

@@ -29,6 +29,7 @@ import { setConcordiaAddress, setLictorLauncherResolver, setWorkspaceRootsResolv
 import { resolveLictorLauncher } from "./control/lictor-launcher.js";
 import { readWorkflowWorkerLease, startWorkflowWorkerLease } from "./bootstrap/workflow.js";
 import { loadSecretBox } from "./shared/secret-box.js";
+import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
 
 const log = createChildLogger("workflow-worker");
 
@@ -50,6 +51,8 @@ function loadDotEnv(file: string): void {
 
 async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
+  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
+  sealSeparateAccountKeys();
   const cfg = loadConfig();
   const db = openDb(cfg.dbPath);
   const sessions = new SessionsRepo(db);

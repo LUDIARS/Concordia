@@ -201,6 +201,13 @@
 
 **Requirement ID: `SPEC-CONSULT-PROJECTLESS`**
 
+> **2026-12-06 持ち主の判断: Cc 経由の相談は API を直接呼んで動かす**
+> ([separate-account-session.md](separate-account-session.md))。相談は Claude Code・Codex の CLI と Lictor を起動せず、
+> Cc が組織名義のキーで Anthropic Messages API / OpenAI Responses API を呼ぶ。この節のうち、CLI の起動に関わる記述
+> (テンプレートでの起動、ツール制限の引数、相談専用の設定フォルダ・CODEX_HOME、フック、ログインの確認、
+> 相談者のデータフォルダの env、予算切れからの `--resume`) は使わなくなった。役職フォルダ・役職ごとのモデルの振り分け・
+> 重複した相談の近道・作業領域の指定の拒否 (CC-CONSULT-INV-06/07) は API の相談でもそのまま使う。
+
 > 2026-10-01 neco 指示:「GLab 子会社に相談窓口用意」「元々相談課はプロジェクト外のものを受け付ける課。
 > private チャンネルを作れるようにして、管理者と本人のみ一旦見れる状態にする」。範囲は「プロジェクト不要」、
 > 閉じ込めは推奨案 (相談用ディレクトリ + ツール制限) で承認。
@@ -418,6 +425,10 @@ consultation (`src/consultation/consult-role-skills.ts`)。役職の区分 = con
 `src/consultation/consult-log-writer.ts` (配線 `src/bootstrap/core.ts`)。一言の「終了」の判定 = `src/consultation/consult-end-word.ts`。
 
 ### 6.3 相談用 Claude のログイン切れの検出
+
+> 2026-12-06 廃止。相談は API で動かすので、相談専用の設定フォルダのログインを使わない。起動前の確認
+> (`consult-claude-login.ts`) と起動後の見張り (`consult-startup-watch.ts`) は削除した。キーが無いときは起動しない
+> (503 `separate_account_unconfigured`、[separate-account-session.md](separate-account-session.md))。以下は経緯として残す。
 
 2026-10-03〜04、相談専用の Claude 設定フォルダ (`<置き場所>/.claude-config`) の認証が通っておらず (OAuth Error 400)、相談の claude は
 起動直後のログイン画面で止まった。Cc 上はセッションが active のまま transcript が作られず、相談者には何も返らなかった。

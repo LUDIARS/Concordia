@@ -20,6 +20,8 @@ export function createConsultationSafety(deps: {
   roots(): string[];
   /** 相談部屋の添付の置き場所の親 (既定は OS の一時フォルダ)。 */
   attachmentTempRoot?: string;
+  /** 分類器 (テストで差し替える。 既定は Sonnet の会話だけの呼び出し)。 */
+  classify?: (prompt: string) => Promise<string>;
 }): ConsultationSafetyService {
   const requesterOf = (id: string): string | null => requesterFromSessionMetadata(deps.sessions.findSession(id)?.metadata);
   const departmentOf = (id: string) => {
@@ -59,11 +61,11 @@ export function createConsultationSafety(deps: {
       }
       return terms;
     },
-    classify: async prompt => {
+    classify: deps.classify ?? (async prompt => {
       const result = await runClaude(prompt, { model: "sonnet", conversationOnly: true, timeoutMs: 30_000 });
       if (!result.ok) throw new Error("consultation_classifier_unavailable");
       return result.stdout;
-    },
+    }),
     record: (input, verdict) => deps.audit.record({ session_id: input.sessionId,
       event: "block", hook: `consultation:${input.phase}`, tool: input.tool ?? "", decision: "deny",
       rule: `consultation-${verdict.reason}`, reason: "相談の情報保護境界で操作をブロックしました。",

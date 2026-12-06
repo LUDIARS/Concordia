@@ -38,6 +38,7 @@ import {
   inputAuthorityOf,
   parseHoldCommand,
   readSessionAccount,
+  isRegisteredConsultRequester,
 } from "../conversation-hold/hold-policy.js";
 import type { HeldInput, HeldInputStore, HeldInputTarget } from "../conversation-hold/held-input-store.js";
 import { buildAdoptedInputText } from "../conversation-hold/adopted-input-frame.js";
@@ -440,9 +441,12 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
     }
     // 発言者の判定: 持ち主は渡す。 許可した相手は別アカウントのセッションだけ渡し、 個人契約なら保留 (D8)。
     // それ以外は AI に渡さず保留する。 採用した発言は持ち主の指示なので判定済み。
+    // 相談 API のセッションは、 Cc が起動のときに登録した依頼者の続きの発言を渡す。
     if (!adopted) {
-      const account = readSessionAccount(deps.sessionsRepo.findSession(sessionRow.session_id)?.metadata);
-      if (decideConversationInput({ authority, account }) === "hold") {
+      const sessionMetadata = deps.sessionsRepo.findSession(sessionRow.session_id)?.metadata;
+      const account = readSessionAccount(sessionMetadata);
+      const registeredConsultRequester = isRegisteredConsultRequester(sessionMetadata, "discord", msg.author.id);
+      if (decideConversationInput({ authority, account, registeredConsultRequester }) === "hold") {
         await holdInput(
           deps,
           msg,

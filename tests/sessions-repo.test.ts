@@ -135,6 +135,17 @@ describe("SessionsRepo", () => {
     expect(stale.map((s) => s.id)).toEqual(["a"]);
   });
 
+  it("findStaleActive judges API consultations (consult-api) by their own cutoff", () => {
+    for (const [id, provider, lastSeen] of [["cli", "claude-code", 50], ["api-idle", "consult-api", 50], ["api-old", "consult-api", 5]] as const) {
+      repo.insertSession({
+        id, provider, repo_path: "/x", repo_origin: null, branch: null, host: "h", started_at: 0, last_seen_at: lastSeen,
+        transcript_path: null, metadata: null,
+      });
+    }
+    expect(repo.findStaleActive(100, 10).map((s) => s.id).sort()).toEqual(["api-old", "cli"]);
+    expect(repo.findStaleActive(100).map((s) => s.id).sort()).toEqual(["api-idle", "api-old", "cli"]);
+  });
+
   it("abandonLost flips lost rows older than cutoff", () => {
     repo.insertSession({
       id: "a", provider: "claude-code", repo_path: "/x", repo_origin: null,

@@ -19,7 +19,6 @@ export default defineConfig({
       // vitest で読むと shebang 付きモジュールの import で SyntaxError になり、全体実行を落とす。
       "tools/internal-agent-hook.test.mjs",
       "tools/concordia-hook-migration.test.mjs",
-      "tools/consultation-harness.test.mjs",
       "tools/concordia-hook-runtime.test.mjs",
       "tools/agy-hook.test.mjs",
       "tools/grok-hook.test.mjs",

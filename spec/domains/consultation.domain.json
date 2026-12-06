@@ -8,6 +8,9 @@
       "pathPattern": "(^|/)src/consultation/[^/]+$"
     },
     {
+      "pathPattern": "(^|/)src/consultation/api/[^/]+$"
+    },
+    {
       "pathPattern": "(^|/)src/db/private-consultations-repo(\\.test)?\\.ts$"
     },
     {
@@ -41,12 +44,6 @@
       "pathPattern": "(^|/)tests/projectless-consult[^/]*\\.test\\.ts$"
     },
     {
-      "pathPattern": "(^|/)tools/consult-codex-hook(\\.test)?\\.mjs$"
-    },
-    {
-      "pathPattern": "(^|/)tools/consult-fetch-link-command(\\.test\\.mjs|\\.mjs|\\.d\\.mts)$"
-    },
-    {
       "pathPattern": "(^|/)src/api/sessions/(qa|relay)(-safety\\.test)?\\.ts$"
     },
     {
@@ -56,13 +53,19 @@
       "pathPattern": "(^|/)src/api/consultation-safety(\\.test)?\\.ts$"
     },
     {
-      "pathPattern": "(^|/)tools/consultation-harness(\\.test)?\\.mjs$"
-    },
-    {
       "pathPattern": "(^|/)src/discord/consultation-title(\\.test)?\\.ts$"
     },
     {
       "pathPattern": "(^|/)tools/consult-fetch-(bridge|mcp)(\\.test)?\\.mjs$"
+    },
+    {
+      "pathPattern": "(^|/)src/db/consult-intake-(migration|repo)(.test)?.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/consult-blocks(.test)?.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/discord/consult-intake-voucher(.test)?.ts$"
     }
   ],
   "cardTemplate": "Summarise the consultation domain: private consultation channels (closed at creation, members, invites, lock on end), keeping private content off shared surfaces, and requester-approved publication of rewritten summaries to Tabula.",
@@ -70,7 +73,8 @@
     "spec/feature/tech-consultation.md",
     "spec/feature/private-channels.md",
     "spec/feature/workplace-chat.md",
-    "spec/feature/consultation-title-summary.md"
+    "spec/feature/consultation-title-summary.md",
+    "spec/feature/separate-account-session.md"
   ],
   "rationale": "プライベート相談は Discord の権限・チャンネル寿命・公開承認という、部署 (governance) や対話の前提データ (dialogue-context) とは別の理由で変わる。Discord 固有の面 (src/discord/consult-*) もここに寄せ、相談の状態遷移と権限判定は src/consultation/ に閉じる。"
 }

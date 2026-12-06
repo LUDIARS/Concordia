@@ -59,6 +59,21 @@ describe("endSessionNow", () => {
     expect(repo.setStatus).toHaveBeenCalledWith("s-lost", "ended", 1000, 1000);
   });
 
+  it("ends an API consultation (consult-api) without the pending marker or the session-end inject", async () => {
+    const requestedSession = { id: "consult-1", status: "active", provider: "consult-api", started_at: 1, metadata: null } as unknown as SessionRow;
+    const repo = {
+      findSession: vi.fn(() => requestedSession),
+      findReport: vi.fn(() => null),
+      mergeMetadata: vi.fn(),
+      setStatus: vi.fn(),
+      appendEvent: vi.fn(),
+    };
+    await endSessionNow({ repo } as unknown as EndSessionCommandDeps, requestedSession, "discord", () => 10);
+    expect(repo.mergeMetadata).not.toHaveBeenCalled();
+    expect(repo.appendEvent.mock.calls.map((call) => (call[0] as { kind: string }).kind)).toEqual(["end"]);
+    expect(repo.setStatus).toHaveBeenCalledWith("consult-1", "ended", 10, 10);
+  });
+
   it("does not overwrite an existing session_end_pending_at marker", async () => {
     const existingMetadata = JSON.stringify({ [SESSION_END_PENDING_AT_KEY]: 500 });
     const requestedSession = {

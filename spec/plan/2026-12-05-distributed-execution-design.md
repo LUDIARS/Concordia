@@ -160,6 +160,7 @@ flowchart TD
 | クラウド実行 (`src/cloud-work/claude-adapter.ts`) | 例外として動かす。本人だけが起動でき、本人が付く作業に限る (`origin === "self"`)。他人起点・無人の起動は OFF | claude.ai のログインで動く仕組みで API キーへ移せないため。本人が自分の契約で自分の作業を動かす範囲に収まる。誰が起動できるかを確かめるまで (第 8 章) 他人の起動経路は OFF |
 | Lictor の PTY 中継 (Discord 越しの対話) | 本人の操作の中継だけ例外として動かす。無人の処理と他人の入力の中継は OFF | Discord 越しの公式経路 (channels、Remote Control) への移行が済むまで。段階 4 で見直す |
 | 相談専用の設定フォルダ | ログインしているアカウントを確かめるまで、他人起点の相談は OFF | 個人のログインが置かれていれば、他人の依頼を個人契約で処理することになるため |
+| Cc 経由の相談 (consult) | Cc 経由の相談は API を直接呼んで動かす (2026-12-06 持ち主の判断)。CLI (Claude Code・Codex)・Lictor・相談専用の設定フォルダは使わない。組織名義のキー (`CONCORDIA_ANTHROPIC_API_KEY` / `CONCORDIA_OPENAI_API_KEY`) が無ければ起動しない。依頼者が組織の利用者と確かめられたときだけ起動する | CLI の対話セッションはその PC の個人ログインへ落ちる経路を断ち切れないため。上の「相談専用の設定フォルダ」の行はこの判断で使わなくなる ([spec/feature/separate-account-session.md](../feature/separate-account-session.md)) |
 | 本社 PC の CLI ログイン | 契約を確かめるまで、本社のワンショット推論は API キーへの固定 (T3) を済ませたものだけ動かす | 本社 PC のログインが個人契約なら、Cc 自身の推論が個人契約で動くため |
 
 **【追加】 起動時の権限の既定**
@@ -188,7 +189,8 @@ flowchart TD
 
 - 「Authentication and credential use」節: "This does not restrict how customers provision and manage their own API keys … for use by the customer's own authorized users — provided the resulting usage is billed to the key owner … and is not resold or intermediated"。組織が自分の API キーを、組織自身の利用者のために使うことは妨げない、という読み。別アカウントの処理はこの範囲に収める。
 - 「Can customers offer Claude Code in their products?」節: "Customers may not pay for, resell, or intermediate Claude usage on their end users' behalf. Each end user must authenticate with their own Anthropic API key…"。これは顧客が**自社の製品の中で Claude Code を動かして提供する場合**の条件で、その製品のエンドユーザーの利用を顧客が肩代わり・転売・仲介してはならない、という読み。
-- **組織外の依頼者が起点の処理** (子会社の受付・desk・依頼窓口、公開の Discord の参加者など、組織の own authorized users に当たるか確かめていない人の依頼) は、上の 2 つ目の節に当たり得る。事業者への照会が済むまで別アカウントの Endpoint に登録しない。照会の前に動かす必要が出たら、Claude Code のバイナリではなく Messages API (Commercial Terms で自社の製品・サービスを動かす形) で、組織の製品の機能として作る。
+- **組織外の依頼者が起点の処理** (子会社の受付・desk・依頼窓口、公開の Discord の参加者など、組織の own authorized users に当たるか確かめていない人の依頼) は、上の 2 つ目の節に当たり得る。事業者への照会が済むまで、Claude Code のバイナリ (`claude -p`・対話の CLI) を使う別アカウントの Endpoint には登録しない。
+- **【2026-12-06 持ち主の判断】 相談は組織外の依頼者も受ける**: 子会社の相談課など組織外の依頼者も、自社サービスの利用者として、組織のキーで相談を受ける。Claude Code のバイナリは使わず、Cc が Messages API を直接呼ぶ (Commercial Terms A.1 が認める、自社の製品・サービスに Claude を組み込む形)。依頼者の範囲・依頼者ごとの上限・止める仕組み・Usage Policy の責任 (依頼者の違反は組織の違反になる) は [Cc 経由の相談を API で直接動かす](../feature/separate-account-session.md) §1・§4・§8 で決める。相談以外の処理 (作業セッション・委任・ワンショット) で組織外の依頼者を起点にするものは、上の照会の扱いのまま。
 - `claude -p` (Claude Code のバイナリ) と Agent SDK・Messages API の境界 (どこからが「自社の製品で Claude Code を提供する」に当たるか) は照会事項にする (第 8 章)。
 
 全社共通の設計制約: 認証情報の他人への共有、契約枠のプール・上限回避、非許可の推論プロキシを禁止する。公式 API による組織利用も各社の契約・データ取扱条件に従う。(v0.1) **【v0.4】** 別アカウントを使わせる相手は契約者自身の利用者までにする (Anthropic は上の条件。Codex の文書は、信頼できない環境や公開の環境に Codex の実行を晒さないよう求めている)。
@@ -203,7 +205,8 @@ flowchart TD
 | `self` (組織のリポジトリでの対話作業) | 席を推奨。個人契約のままなら上の行と同じ | 席: 契約で確かめた区分まで |
 | `self-automation` (本人が設定した無人の処理) | 別アカウント | 契約で確かめた区分まで |
 | `other` (組織の利用者・組織のイベント、Cc 自身の推論) | 別アカウント (他人が書いた入力は隔離した実行場所) | 契約で確かめた区分まで |
-| `other` (組織外の依頼者) | 照会が済むまで登録しない (上記) | — |
+| `other` (組織外の依頼者・相談) | 別アカウント (Cc が Messages API を直接呼ぶ。CLI は使わない)。受ける範囲・上限・止め方は separate-account-session.md §4・§8 | 相談の情報保護の判定を通した内容だけ。保存は同 §6.3 |
+| `other` (組織外の依頼者・相談以外) | 照会が済むまで登録しない (上記) | — |
 
 - `confidential`・`customer-data`・`personal-data` のタスクを、個人契約で動くセッションに渡さない。
 - **学習利用の設定**: Worker の設定項目に「本人の AI アカウントで学習への利用が OFF になっている」を持つ。本人が確かめて設定した Worker だけが `internal` を受け取れる。確かめられないときは `public` だけにする。他者の発言の本文は通常 `personal-data` なので、個人契約のセッションには、許可リストの相手の発言も含めて、本人が採った入力 (本人の指令としてデータの枠に入れたもの) としてだけ入る (第 4.1 章、D8)。
@@ -222,9 +225,10 @@ v0.1 は公式プラグインを採用せず、中央の Cc Bot に集約する�
 
 ### 4.1 他者の入力
 
-- **本人を識別する**: Discord ユーザー ID と Cc の本人 (principal) を、本人の Worker の端末認証で結び付ける。名簿の役職は Access Permission にだけ使い、AI 実行の認可には使わない。名簿に無い人は本人として扱わない。
+- **本人を識別する**: Discord ユーザー ID と Cc の本人 (principal) を、本人の Worker の端末認証で結び付ける。名簿の役職は Access Permission にだけ使い、AI 実行の認可には使わない。名簿に無い人は本人として扱わない。**【2026-12-06】** 例外として、名簿 (人が手を入れた行) は「相談 API の依頼者を受ける範囲」(本社の相談課) の判定にだけ使う。ほかの AI 実行の認可には使わない ([separate-account-session.md](../feature/separate-account-session.md) §4)。
 - **保留を既定にする**: セッションのスレッドに他者が書いた発言は、今は「「表示名」さんからの指示: 本文」として稼働中の AI へ直接注入される (`src/discord/ingress.ts`)。これを、`ConversationIngressPort` の `held` に変え、本人の Worker へ「保留中の入力」として通知する。本人が採ったものだけが、本人の指令としてセッションに入る。**【v0.4】** 他者の依頼を本人が採らずに AI で処理するなら、それは `other` 起点として別アカウントで動かす。
 - **【v0.4 で変更】 個人契約のセッションには保留を必ず通す (D8)**: 許可リストに入れた相手の入力でも、本人の個人契約で動くセッションには保留を通し、本人が採ったものだけが入る。保留を飛ばせるのは、別アカウントで動くセッション (本人が許可リストの相手と共同で使う、組織の作業のセッションなど) だけ。
+- **【2026-12-06】 相談 API の依頼者の続きの発言**: Cc が組織のキーで API を直接呼ぶ相談 (`provider = consult-api`) は個人契約に触れないので、Cc 自身が起動のときに登録した依頼者 (受付が確かめた ID。metadata の `consult_api.requester`、PATCH では書けない) の続きの発言は保留せずに渡す。ほかの人の発言は従来どおり保留し、採用されても相談の API には渡さない ([separate-account-session.md](../feature/separate-account-session.md) §6.1)。
 - **許可リストは本人が持つ**: 許可リストは「別アカウントのセッションで、この人の入力は保留を飛ばしてよい」相手の一覧で、本人の Worker が持ち、中央の管理者は書き換えられない。公式プラグインの文書の警告どおり、許可した相手はツールの承認まで本人の権限を代行し得るので、承認の中継は許可リストと分ける (4.3)。
 - **本文はデータとして渡す**: 採った入力も、他者の文章はデータの枠に入れて渡す (GitHub Issue の本文で既にやっている形)。
 - **起動も同じ**: Session フォーラムへの投稿と `/spawn` は、投稿者が本人でなければ「本人の Worker への起動の依頼」として通知だけにする。

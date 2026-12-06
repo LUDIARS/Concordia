@@ -1,17 +1,24 @@
 /**
- * 子会社のプロジェクトを持たない相談部署からの起動 (spec/feature/tech-consultation.md §6) の結合確認。
- * admin spawn が相談用ディレクトリを cwd にし、 claude のツール制限を付け、 作業領域の指定を拒否する。
+ * プロジェクトを持たない相談部署からの起動 (spec/feature/tech-consultation.md §6、
+ * spec/feature/separate-account-session.md) の結合確認。
+ * 相談は CLI を起動せず、 Cc が API を直接呼んで動かす (2026-12-06 持ち主の判断)。
+ * API はテスト用の fetch に差し替え、 外部へは出ない。 キーはテスト用の仮の値。
+ * 依頼者は Discord の受付が残す控え (consult_intake_vouchers) で渡す。 HTTP に書いた依頼者 ID だけでは起動しない。
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
-import { PROJECTLESS_CONSULT_CLAUDE_ARGS } from "../src/consultation/projectless-consult.js";
 import { ConsultationPublicationsRepo } from "../src/db/consultation-publications-repo.js";
+import { resetSeparateAccountKeysForTest } from "../src/rules/separate-account-key.js";
+import { SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV, SEPARATE_ACCOUNT_OPENAI_KEY_ENV } from "../src/rules/separate-account-auth.js";
 import { makeTestDir } from "./helpers/db.js";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
+import { ConsultIntakeVouchersRepo } from "../src/db/consult-intake-repo.js";
 
 type Env = ReturnType<typeof makeTestApp>;
+
+const REQUESTER = "123456789012345678";
+const FAKE_ANTHROPIC_KEY = "test-anthropic-placeholder-0001";
 
 function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(env.app.request("/v1/admin/spawn-session", {
@@ -21,10 +28,53 @@ function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response
   }));
 }
 
-describe("projectless consultation spawn in a subsidiary", () => {
+function voucher(env: Env, requesterId: string, subsidiaryId: string | null): string {
+  return new ConsultIntakeVouchersRepo(env.db).issue({
+    platform: "discord", requesterId, subsidiaryId, guildId: "222222222222", channelId: "333333333333", nowSec: Math.floor(Date.now() / 1000),
+  });
+}
+
+/** 受付が確かめた依頼者として起動する (控えと、 要求に書いた依頼者を揃える)。 */
+function asRequester(env: Env, requesterId: string, subsidiaryId: string | null): Record<string, unknown> {
+  return { requester_discord_user_id: requesterId, consult_intake_voucher: voucher(env, requesterId, subsidiaryId) };
+}
+
+interface Captured { url: string; headers: Record<string, string>; body: Record<string, unknown> }
+
+function fakeApi(answer: string) {
+  const calls: Captured[] = [];
+  const fetcher = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    calls.push({
+      url: String(url),
+      headers: { ...(init?.headers as Record<string, string>) },
+      body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+    });
+    return new Response(JSON.stringify({
+      model: "claude-opus-5-5",
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: answer }],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  return { calls, fetcher };
+}
+
+async function waitForAssistant(env: Env, sessionId: string): Promise<string> {
+  for (let i = 0; i < 100; i += 1) {
+    const frames = env.transcriptLogs.listBySession(sessionId, { limit: 100 });
+    const answer = frames.map((f) => f.payload as { role?: string; text?: string })
+      .find((p) => p.role === "assistant" && typeof p.text === "string");
+    if (answer?.text) return answer.text;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("no assistant frame");
+}
+
+describe("projectless consultation runs through the API (no CLI)", () => {
   let env: Env;
   let spawnCalls: SpawnRequest[];
   let workspaceRoot: string;
+  let api: ReturnType<typeof fakeApi>;
   let subsidiaryId: string;
   let consultDepartmentId: string;
   let editDepartmentId: string;
@@ -33,22 +83,21 @@ describe("projectless consultation spawn in a subsidiary", () => {
   beforeEach(() => {
     spawnCalls = [];
     workspaceRoot = makeTestDir("concordia-consult-ws-");
-    // 相談専用の Claude 設定フォルダにログイン済みの状態 (claude の相談の前提)。
-    mkdirSync(join(workspaceRoot, ".claude-config"), { recursive: true });
-    // 起動前の確認は更新用トークンの有無を見る (consult-claude-login.ts)。 値は使わないので仮の文字列。
-    writeFileSync(join(workspaceRoot, ".claude-config", ".credentials.json"), JSON.stringify({ claudeAiOauth: { refreshToken: "test-refresh" } }));
-    writeFileSync(join(workspaceRoot, ".claude-config", ".claude.json"), JSON.stringify({ projects: {} }));
-    // 相談専用の CODEX_HOME にログイン済みの状態 (Astra (codex) の相談の前提)。
-    mkdirSync(join(workspaceRoot, ".codex-home"), { recursive: true });
-    writeFileSync(join(workspaceRoot, ".codex-home", "auth.json"), "{}");
+    api = fakeApi(`回答です。 キーは ${FAKE_ANTHROPIC_KEY} です。`);
+    process.env[SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV] = FAKE_ANTHROPIC_KEY;
+    delete process.env[SEPARATE_ACCOUNT_OPENAI_KEY_ENV];
+    resetSeparateAccountKeysForTest();
     env = makeTestApp({
       consultWorkspaceRoot: workspaceRoot,
+      consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 },
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 99, command: ["wt.exe", request.provider] };
       },
     });
     env.adminState.setWorkspaceRoot(env.logsDir);
+    // 名簿で人が確かめた利用者 (メモ付き)。 C1: 組織の利用者と確かめられた依頼者だけ相談を起動する。
+    env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     subsidiaryId = env.subsidiary.create({ name: "glab", platform: "discord" }).id;
     const qa = env.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
@@ -73,241 +122,247 @@ describe("projectless consultation spawn in a subsidiary", () => {
     headOfficeConsultId = headOffice.department.id;
   }, 30_000);
 
-  it("spawns claude in the role workspace with the tool restriction and a per-requester data folder", async () => {
+  afterEach(() => {
+    delete process.env[SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV];
+    resetSeparateAccountKeysForTest();
+  });
+
+  it("registers a consult-api session in the role workspace, calls the Messages API and answers with the key redacted", async () => {
     const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "claude", prompt: "DDD の利点は?",
-      requester_discord_user_id: "123456789012345678",
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "DDD の利点は?",
+      ...asRequester(env, REQUESTER, subsidiaryId),
       consultation_intake: { topic: "設計", skill_level: "中級", role_title: "エンジニア", purpose: "", source: "modal" },
     });
     expect(response.status).toBe(200);
-    expect(spawnCalls).toHaveLength(1);
-    // 役職ごとのフォルダ (2026-10-02 neco 指示「作業ディレクトリは E:/Document/Consult/役職ごとのフォルダ」)。
-    const expectedCwd = join(workspaceRoot, "engineer");
-    expect(spawnCalls[0]?.cwd).toBe(expectedCwd);
-    expect(existsSync(expectedCwd)).toBe(true);
-    const dataDir = join(expectedCwd, "123456789012345678");
-    expect(existsSync(dataDir)).toBe(true);
-    expect(spawnCalls[0]?.env).toMatchObject({ CONCORDIA_CONSULT_DATA_DIR: dataDir });
-    // ツール制限の後ろに、 相談部屋の添付の置き場所だけ Read を許す規則が付く (CC-CONSULT-INV-12)。
-    const args = spawnCalls[0]?.args ?? [];
-    expect(args.slice(-PROJECTLESS_CONSULT_CLAUDE_ARGS.length - 2, -2)).toEqual([...PROJECTLESS_CONSULT_CLAUDE_ARGS]);
-    expect(args.at(-2)).toBe("--allowedTools");
-    expect(args.at(-1)).toMatch(/^Read\(\/\/.*\/concordia-consult-attachments\/123456789012345678\/\*\*\)$/);
-    expect(spawnCalls[0]?.env?.CONCORDIA_CONSULT_ATTACHMENT_DIR).toContain("123456789012345678");
+    const json = await response.json() as { session_id: string; pid: null; cwd: string; consult_api: { vendor: string; model: string } };
+    expect(json).toMatchObject({ pid: null, cwd: join(workspaceRoot, "engineer"), consult_api: { vendor: "anthropic", model: "claude-opus-5-5" } });
+    // CLI (Lictor・wt.exe) は起動しない。
+    expect(spawnCalls).toEqual([]);
+    const session = env.repo.findSession(json.session_id);
+    expect(session).toMatchObject({ provider: "consult-api", status: "active", repo_path: join(workspaceRoot, "engineer") });
+
+    const answer = await waitForAssistant(env, json.session_id);
+    expect(answer).toContain("回答です。");
+    expect(answer).not.toContain(FAKE_ANTHROPIC_KEY);
+    expect(api.calls).toHaveLength(1);
+    const call = api.calls[0]!;
+    expect(call.url).toBe("https://api.anthropic.com/v1/messages");
+    expect(call.headers["x-api-key"]).toBe(FAKE_ANTHROPIC_KEY);
+    expect(call.body).toMatchObject({ model: "claude-opus-5-5", thinking: { type: "adaptive" }, output_config: { effort: "medium" } });
+    // 道具はサーバー側の web 検索だけ (子会社の相談では Web 取得を渡さない。 ローカルのファイル・シェルも渡さない)。
+    const tools = (call.body.tools as { name: string }[]).map((t) => t.name);
+    expect(tools).toContain("web_search");
+    expect(tools).not.toContain("web_fetch");
+    expect(session?.metadata).toContain("\"scope\":\"subsidiary\"");
+    expect(tools.some((name) => /bash|read|write|edit/i.test(name))).toBe(false);
+    expect(JSON.stringify(call.body.messages)).toContain("DDD の利点は?");
   });
 
-  it("chooses confined Astra for sound and Opus for engineers, effort medium", async () => {
-    const intake = (role: string) => ({ topic: "音の質感", skill_level: "中級", role_title: role, purpose: "", source: "modal" });
-
-    const sound = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", consultation_intake: intake("サウンドクリエイター"),
-    });
-    expect(sound.status).toBe(200);
-    expect(spawnCalls[0]?.provider).toBe("codex");
-    // GLab でも Astra。 シェル・プラグイン・MCP を外し、 上位の AGENTS.md を探さない (2026-10-02 neco 指示「GLab も Astra」)。
-    expect(spawnCalls[0]?.args).toEqual(expect.arrayContaining(["shell_tool", "plugins", "project_root_markers=[]"]));
-    // 利用者の ~/.codex を読ませない専用の CODEX_HOME で起動する (2026-10-03 neco 指示「codex のも作ってほしい」)。
-    expect(spawnCalls[0]?.env).toMatchObject({ CODEX_HOME: join(workspaceRoot, ".codex-home") });
-    expect(spawnCalls[0]?.args?.join(" ")).toContain("medium");
-
-    const engineer = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", consultation_intake: intake("エンジニア"),
-    });
-    expect(engineer.status).toBe(200);
-    expect(spawnCalls[1]?.provider).toBe("claude");
-    expect(spawnCalls[1]?.args).toEqual(expect.arrayContaining([...PROJECTLESS_CONSULT_CLAUDE_ARGS]));
-    expect(spawnCalls[1]?.env).toMatchObject({ CLAUDE_CONFIG_DIR: join(workspaceRoot, ".claude-config") });
-    expect(spawnCalls[1]?.args?.join(" ")).toContain("medium");
-  });
-
-  it("keeps an explicit Codex choice for engineers after Opus is restored", async () => {
+  it("accepts an outside requester verified by the subsidiary's intake (organization key, subsidiary scope)", async () => {
+    const outsider = "777777777777777777";
     const response = await spawnSession(env, {
-      department: headOfficeConsultId, provider: "codex", prompt: "Q",
-      consultation_intake: { topic: "設計", skill_level: "中級", role_title: "エンジニア", purpose: "", source: "modal" },
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, outsider, subsidiaryId),
     });
     expect(response.status).toBe(200);
-    expect(spawnCalls[0]?.provider).toBe("codex");
-    expect(spawnCalls[0]?.args).toEqual(expect.arrayContaining(["shell_tool", "plugins", "mcp_servers={}"]));
+    const { session_id } = await response.json() as { session_id: string };
+    await waitForAssistant(env, session_id);
+    expect(env.repo.findSession(session_id)?.metadata).toContain(outsider);
   });
 
-  it("requires the dedicated Claude login for the restored default Opus", async () => {
-    rmSync(join(workspaceRoot, ".claude-config", ".credentials.json"));
-    const response = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q" });
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "projectless_consult_claude_login_required" });
-    expect(spawnCalls).toHaveLength(0);
+  it("uses only the intake voucher: an HTTP requester id alone, a mismatched or reused voucher, or another subsidiary is refused (H2)", async () => {
+    const httpOnly = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", requester_discord_user_id: REQUESTER,
+    });
+    expect(httpOnly.status).toBe(403);
+    expect(await httpOnly.json()).toEqual({ error: "consult_intake_unverified" });
+    const mismatched = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q",
+      requester_discord_user_id: REQUESTER, consult_intake_voucher: voucher(env, "666666666666666666", subsidiaryId),
+    });
+    expect(mismatched.status).toBe(403);
+    const otherCompany = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, null),
+    });
+    expect(otherCompany.status).toBe(403);
+    const once = asRequester(env, REQUESTER, subsidiaryId);
+    expect((await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...once })).status).toBe(200);
+    const reused = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...once });
+    expect(reused.status).toBe(403);
   });
 
-  it("puts the role folder's CLAUDE.md and skills into the first prompt only for providers that cannot read them (CC-CONSULT-INV-11)", async () => {
-    const intake = (role: string) => ({ topic: "音の質感", skill_level: "初級", role_title: role, purpose: "", source: "modal" });
-    for (const role of ["sound", "engineer"]) {
-      mkdirSync(join(workspaceRoot, role, ".claude", "skills", "level-match"), { recursive: true });
-      writeFileSync(join(workspaceRoot, role, "CLAUDE.md"), `${role} の前提`);
-      writeFileSync(join(workspaceRoot, role, ".claude", "skills", "level-match", "SKILL.md"), "---\nname: level-match\n---\nレベルに合わせる手順");
+  it("head office accepts only owner / trusted / curated roster rows and gives web_fetch with the safe settings (H3)", async () => {
+    const unknown = await spawnSession(env, {
+      department: headOfficeConsultId, prompt: "Q", ...asRequester(env, "999999999999999999", null),
+    });
+    expect(unknown.status).toBe(403);
+    expect(await unknown.json()).toEqual({ error: "consult_requester_unverified" });
+    // 発言しただけで名簿に自動で載った行 (役職 staff・メモ無し・未更新) は確かめた利用者ではない。
+    env.staff.touch({ platform: "discord", platformUserId: "888888888888888888" });
+    const touched = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...asRequester(env, "888888888888888888", null) });
+    expect(touched.status).toBe(403);
+    expect(env.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE provider = 'consult-api'").get()).toEqual({ n: 0 });
+    expect(api.calls).toEqual([]);
+
+    const curated = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...asRequester(env, REQUESTER, null) });
+    expect(curated.status).toBe(200);
+    const { session_id } = await curated.json() as { session_id: string };
+    await waitForAssistant(env, session_id);
+    const tools = api.calls[0]!.body.tools as Record<string, unknown>[];
+    expect(tools.find((t) => t.name === "web_search")).toMatchObject({ allowed_callers: ["direct"] });
+    expect(tools.find((t) => t.name === "web_fetch")).toMatchObject({
+      allowed_callers: ["direct"], url_sources: { client_tool_results: { type: "none" } },
+    });
+  });
+
+  it("stops a blocked requester at launch and on later turns with a fixed text (admin API)", async () => {
+    const launched = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q1", ...asRequester(env, REQUESTER, subsidiaryId),
+    });
+    const { session_id } = await launched.json() as { session_id: string };
+    await waitForAssistant(env, session_id);
+    const unauthorized = await env.app.request("/v1/admin/consult-blocks", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ platform: "discord", requester_id: REQUESTER }),
+    });
+    expect(unauthorized.status).toBe(401);
+    const blocked = await env.app.request("/v1/admin/consult-blocks", {
+      method: "POST", headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
+      body: JSON.stringify({ platform: "discord", requester_id: REQUESTER, reason: "test" }),
+    });
+    expect(blocked.status).toBe(200);
+    const refused = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId),
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "consult_requester_blocked" });
+    const inject = await env.app.request(`/v1/sessions/${session_id}/inject`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Q2", source: `discord:${REQUESTER}` }),
+    });
+    expect(inject.status).toBeLessThan(300);
+    for (let i = 0; i < 100; i += 1) {
+      const texts = env.transcriptLogs.listBySession(session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text);
+      if (texts.includes("この相談はお受けできません。")) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    // 相談者のデータフォルダの中は読まない。
-    mkdirSync(join(workspaceRoot, "sound", "123456789012345678"), { recursive: true });
-    writeFileSync(join(workspaceRoot, "sound", "123456789012345678", "CLAUDE.md"), "相談者のメモ");
-    const startupOf = (request: SpawnRequest | undefined): string =>
-      readFileSync(request!.env!.CONCORDIA_DELEGATION_PROMPT_FILE!, "utf8");
-
-    // Astra (codex): テンプレート経路。 制限の直後、 依頼本文の前に載る。
-    const sound = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "残響の作り方は?",
-      requester_discord_user_id: "123456789012345678", consultation_intake: intake("サウンドクリエイター"),
-    });
-    expect(sound.status).toBe(200);
-    expect(spawnCalls[0]?.provider).toBe("codex");
-    const soundStartup = startupOf(spawnCalls[0]);
-    expect(soundStartup).toContain("## 相談窓口の前提と手順");
-    expect(soundStartup).toContain("sound の前提");
-    expect(soundStartup).toContain("## 公開リンクの取得方法 (Codex)");
-    expect(soundStartup.indexOf("レベルに合わせる手順")).toBeLessThan(soundStartup.indexOf("## 公開リンクの取得方法 (Codex)"));
-    expect(spawnCalls[0]?.args?.some(arg => arg.startsWith("mcp_servers.consult_fetch_link="))).toBe(true);
-    expect(soundStartup).toContain("### 手順: level-match");
-    expect(soundStartup).toContain("レベルに合わせる手順");
-    expect(soundStartup).not.toContain("name: level-match");
-    expect(soundStartup).not.toContain("相談者のメモ");
-    expect(soundStartup.indexOf("## 作業範囲の制限")).toBeLessThan(soundStartup.indexOf("## 相談窓口の前提と手順"));
-    expect(soundStartup.indexOf("## 相談窓口の前提と手順")).toBeLessThan(soundStartup.indexOf("残響の作り方は?"));
-
-    // codex を provider 直指定した素の経路でも載る。
-    const direct = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "codex", prompt: "Q",
-      consultation_intake: intake("サウンドクリエイター"),
-    });
-    expect(direct.status).toBe(200);
-    expect(startupOf(spawnCalls[1])).toContain("sound の前提");
-    expect(startupOf(spawnCalls[1])).toContain("## 公開リンクの取得方法 (Codex)");
-
-    // エンジニアの標準は Opus。Claude は役職の指示を自分で読むため重複注入しない。
-    const engineer = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", consultation_intake: intake("エンジニア"),
-    });
-    expect(engineer.status).toBe(200);
-    expect(spawnCalls[2]?.provider).toBe("claude");
-    expect(startupOf(spawnCalls[2])).not.toContain("## 相談窓口の前提と手順");
-    expect(startupOf(spawnCalls[2])).not.toContain("## 公開リンクの取得方法 (Codex)");
-    expect(startupOf(spawnCalls[2])).not.toContain("engineer の前提");
-
-    // 相談以外の部署の起動では載せない。
-    const other = await spawnSession(env, {
-      department: editDepartmentId, subsidiary_id: subsidiaryId, provider: "codex", cwd: env.logsDir, prompt: "Q",
-    });
-    expect(other.status).toBe(200);
-    expect(startupOf(spawnCalls[3])).not.toContain("## 相談窓口の前提と手順");
-    expect(startupOf(spawnCalls[3])).not.toContain("## 公開リンクの取得方法 (Codex)");
+    const texts = env.transcriptLogs.listBySession(session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text);
+    expect(texts).toContain("この相談はお受けできません。");
+    expect(texts).not.toContain("Q2");
+    expect(api.calls).toHaveLength(1);
+    const list = await env.app.request("/v1/admin/consult-blocks", { headers: TEST_ADMIN_HEADERS });
+    expect((await list.json() as { blocks: unknown[] }).blocks).toHaveLength(1);
+    const removed = await env.app.request(`/v1/admin/consult-blocks/discord/${REQUESTER}`, { method: "DELETE", headers: TEST_ADMIN_HEADERS });
+    expect(await removed.json()).toEqual({ ok: true, removed: true });
   });
 
-  it("writes the consult CODEX_HOME hooks and refuses an Astra consultation until someone logs in there", async () => {
-    rmSync(join(workspaceRoot, ".codex-home", "auth.json"));
+  it("refuses to start without the consultation safety check (M2)", async () => {
+    const bare = makeTestApp({ consultWorkspaceRoot: workspaceRoot });
+    bare.adminState.setWorkspaceRoot(bare.logsDir);
+    const qa = bare.useCases.create({
+      name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
+      use_requester_profile: false, intake_enabled: false,
+    });
+    const dept = bare.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    if (!dept.ok) throw new Error("department setup failed");
+    bare.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
+    const response = await spawnSession(bare, { department: dept.department.id, prompt: "Q", ...asRequester(bare, REQUESTER, null) });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "consult_safety_unavailable" });
+  });
+
+  it("refuses without a requester voucher at all", async () => {
+    const anonymous = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q" });
+    expect(anonymous.status).toBe(403);
+    expect(env.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE provider = 'consult-api'").get()).toEqual({ n: 0 });
+    expect(api.calls).toEqual([]);
+  });
+
+  it("does not start without the organization key (never falls back to a personal login)", async () => {
+    delete process.env[SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV];
+    resetSeparateAccountKeysForTest();
     const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "codex", prompt: "Q",
+      department: headOfficeConsultId, prompt: "Q", ...asRequester(env, REQUESTER, null),
     });
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "projectless_consult_codex_login_required" });
-    expect(spawnCalls).toHaveLength(0);
-    // ログインしていなくてもフックと設定は書いておく (人がログインしたらそのまま使える)。
-    const written = JSON.parse(readFileSync(join(workspaceRoot, ".codex-home", "hooks.json"), "utf8"));
-    expect(written.hooks.PreToolUse[0].hooks[0].command).toContain("consult-codex-hook.mjs");
-    expect(readFileSync(join(workspaceRoot, ".codex-home", "consult.config.toml"), "utf8")).toContain("project_root_markers = []");
+    expect(await response.json()).toEqual({ error: "separate_account_unconfigured" });
+    expect(spawnCalls).toEqual([]);
+    expect(api.calls).toEqual([]);
   });
 
-  it("lets codex read the role folder's AGENTS.md itself and links .claude/skills to .agents/skills", async () => {
-    // 2026-10-03: 役職フォルダの指示は AGENTS.md 1 本、 スキルの正本は .agents/skills (Claude と codex で共通)。
-    mkdirSync(join(workspaceRoot, "sound", ".agents", "skills", "level-match"), { recursive: true });
-    writeFileSync(join(workspaceRoot, "sound", "AGENTS.md"), "sound の前提 (AGENTS)");
-    writeFileSync(join(workspaceRoot, "sound", ".agents", "skills", "level-match", "SKILL.md"), "---\nname: level-match\n---\nレベルに合わせる手順");
-    const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "codex", prompt: "Q",
-      consultation_intake: { topic: "音", skill_level: "初級", role_title: "サウンドクリエイター", purpose: "", source: "modal" },
+  it("keeps the OpenAI route closed by default: Astra roles run on Anthropic, an explicit codex is refused (M4)", async () => {
+    const astra = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId),
+      consultation_intake: { topic: "音", skill_level: "中級", role_title: "サウンドクリエイター", purpose: "", source: "modal" },
     });
-    expect(response.status).toBe(200);
-    const startup = readFileSync(spawnCalls[0]!.env!.CONCORDIA_DELEGATION_PROMPT_FILE!, "utf8");
-    expect(startup).toContain("レベルに合わせる手順");
-    expect(startup).not.toContain("sound の前提 (AGENTS)");
-    expect(readFileSync(join(workspaceRoot, "sound", ".claude", "skills", "level-match", "SKILL.md"), "utf8")).toContain("レベルに合わせる手順");
-  });
-
-  it("starts an Astra consultation without the block when the role folder has no CLAUDE.md or skills", async () => {
-    const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "codex", prompt: "Q",
+    expect(astra.status).toBe(200);
+    expect(await astra.json()).toMatchObject({ consult_api: { vendor: "anthropic" } });
+    const codex = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", provider: "codex", model: "astra",
+      ...asRequester(env, REQUESTER, subsidiaryId),
     });
-    expect(response.status).toBe(200);
-    const startup = readFileSync(spawnCalls[0]!.env!.CONCORDIA_DELEGATION_PROMPT_FILE!, "utf8");
-    expect(startup).toContain("## 作業範囲の制限");
-    expect(startup).not.toContain("## 相談窓口の前提と手順");
+    expect([400, 503]).toContain(codex.status);
+    expect(spawnCalls).toEqual([]);
   });
 
-  it("starts the session even for a duplicate and adds the published answer as a shortcut", async () => {
-    // 2026-10-02 neco 指示「重複の場合もセッションは起動して回答をショートカットするだけ」。
+  it("routes Astra roles to the OpenAI key when the route is opened, and refuses when that key is missing", async () => {
+    const opened = makeTestApp({
+      consultWorkspaceRoot: workspaceRoot,
+      consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0, env: { CONCORDIA_CONSULT_OPENAI_ENABLED: "1" } },
+      sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 99, command: ["wt.exe", request.provider] }; },
+    });
+    opened.adminState.setWorkspaceRoot(opened.logsDir);
+    const sub = opened.subsidiary.create({ name: "glab", platform: "discord" }).id;
+    const qa = opened.useCases.create({
+      name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
+      use_requester_profile: false, intake_enabled: false,
+    });
+    const dept = opened.departmentService.create({ subsidiary_id: sub, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    if (!dept.ok) throw new Error("department setup failed");
+    const response = await spawnSession(opened, {
+      department: dept.department.id, subsidiary_id: sub, prompt: "Q", ...asRequester(opened, REQUESTER, sub),
+      consultation_intake: { topic: "音", skill_level: "中級", role_title: "サウンドクリエイター", purpose: "", source: "modal" },
+    });
+    // Astra のモデルが役割表で決まらないテスト環境では 503 (model unavailable)、 決まればキーが無いので 503。
+    expect(response.status).toBe(503);
+    expect(spawnCalls).toEqual([]);
+    expect(api.calls).toEqual([]);
+  });
+
+  it("adds the published answer as a shortcut to the first turn", async () => {
     const publications = new ConsultationPublicationsRepo(env.db);
     const row = publications.create({ consultation_id: "c-old", title: "Unity の当たり判定がすり抜ける", summary: "高速な弾が壁をすり抜ける原因と対策" });
     publications.markPublished(row.id, {
       published_text: "連続衝突判定 (CCD) を使う。", tabula_page_id: "p1", tabula_url: "https://tabula.example/p/1", decided_by: "u1",
     });
-
     const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "claude",
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, ...asRequester(env, REQUESTER, subsidiaryId),
       prompt: "Unity で弾が壁をすり抜けます。当たり判定の対策は?",
     });
     expect(response.status).toBe(200);
-    expect(spawnCalls).toHaveLength(1);
-    const promptFile = spawnCalls[0]?.env?.CONCORDIA_DELEGATION_PROMPT_FILE;
-    expect(promptFile).toBeTruthy();
-    const startup = readFileSync(promptFile!, "utf8");
-    expect(startup).toContain("過去の公開回答");
-    expect(startup).toContain("https://tabula.example/p/1");
-    expect(startup).toContain("連続衝突判定 (CCD) を使う。");
+    const { session_id } = await response.json() as { session_id: string };
+    await waitForAssistant(env, session_id);
+    const sent = JSON.stringify(api.calls[0]?.body.messages);
+    expect(sent).toContain("過去の公開回答");
+    expect(sent).toContain("https://tabula.example/p/1");
   });
 
-  it("rejects a project, cwd, extra args or an unconfinable provider (CC-CONSULT-INV-07)", async () => {
+  it("rejects a project or cwd for a subsidiary consultation (CC-CONSULT-INV-07)", async () => {
     const withCwd = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "claude", cwd: env.logsDir,
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, cwd: env.logsDir, requester_discord_user_id: REQUESTER,
     });
     expect(withCwd.status).toBe(400);
     expect(await withCwd.json()).toEqual({ error: "projectless_consult_scope_fixed: cwd" });
-
-    const withArgs = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "claude", args: ["--tools=default"],
-    });
-    expect(await withArgs.json()).toEqual({ error: "projectless_consult_scope_fixed: args" });
-
-    const gemini = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "gemini" });
-    expect(await gemini.json()).toEqual({ error: "projectless_consult_requires_confinable_provider" });
     expect(spawnCalls).toEqual([]);
   });
 
-  it("spawns a head-office consultation the same way as a subsidiary one (role workspace, tool restriction, own config dir)", async () => {
-    // 2026-10-02 neco 指示「本社の相談も同じで」。
-    // 2026-10-02: 本社の相談部署はプロジェクトが無く、 cwd を決められずに起動に失敗していた。
-    const response = await spawnSession(env, { department: headOfficeConsultId, provider: "claude", prompt: "DDD の利点は?" });
-    expect(response.status).toBe(200);
-    expect(spawnCalls[0]?.cwd).toBe(join(workspaceRoot, "general"));
-    // 上位の CLAUDE.md と自動メモリを読まない (2026-10-02 の流出対策、 CC-CONSULT-INV-08)。
-    const settings = JSON.parse(readFileSync(join(workspaceRoot, "general", ".claude", "settings.local.json"), "utf8")) as Record<string, unknown>;
-    expect(settings).toMatchObject({ autoMemoryEnabled: false, claudeMdExcludes: expect.arrayContaining([`${workspaceRoot.replace(/\\/g, "/")}/CLAUDE.md`]) });
-    expect(spawnCalls[0]?.env).toMatchObject({
-      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
-      CLAUDE_CONFIG_DIR: join(workspaceRoot, ".claude-config"),
+  it("refuses an explicit provider that cannot be called through the API", async () => {
+    const gemini = await spawnSession(env, {
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "gemini", ...asRequester(env, REQUESTER, subsidiaryId),
     });
-    expect(spawnCalls[0]?.args).toEqual(expect.arrayContaining([...PROJECTLESS_CONSULT_CLAUDE_ARGS]));
-    // 役職フォルダの信頼を相談専用の claude.json に書く (trust picker で止まらない)。
-    const claudeJson = JSON.parse(readFileSync(join(workspaceRoot, ".claude-config", ".claude.json"), "utf8")) as {
-      projects: Record<string, { hasTrustDialogAccepted?: boolean }>;
-    };
-    expect(claudeJson.projects[join(workspaceRoot, "general").replace(/\\/g, "/")]?.hasTrustDialogAccepted).toBe(true);
-  });
-
-  it("refuses a claude consultation until the consult config dir is logged in", async () => {
-    rmSync(join(workspaceRoot, ".claude-config", ".credentials.json"));
-    const response = await spawnSession(env, { department: headOfficeConsultId, provider: "claude", prompt: "Q" });
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "projectless_consult_claude_login_required" });
+    expect(gemini.status).toBe(400);
+    expect(await gemini.json()).toEqual({ error: "consult_api_provider_unsupported: gemini" });
     expect(spawnCalls).toEqual([]);
   });
 
-  it("leaves a head-office consultation with an explicit cwd on that cwd", async () => {
+  it("leaves a head-office consultation with an explicit cwd on that cwd (CLI, not a consultation)", async () => {
     const response = await spawnSession(env, { department: headOfficeConsultId, provider: "claude", cwd: env.logsDir });
     expect(response.status).toBe(200);
     expect(spawnCalls[0]?.cwd).toBe(env.logsDir);

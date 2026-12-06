@@ -31,4 +31,16 @@ describe("stopWrappedSession", () => {
     expect(repo.findSession("s1")?.status).toBe("active");
     expect(enqueue).not.toHaveBeenCalled();
   });
+
+  it("API で動かす相談は止めるプロセスが無いので、 終了だけ記録して停止ジョブを出さない", async () => {
+    const { deps: d, repo, enqueue } = deps();
+    repo.insertSession({
+      id: "c1", provider: "consult-api", repo_path: "/cw/engineer", repo_origin: null, branch: null, host: "h",
+      started_at: 1, last_seen_at: 1, transcript_path: null, metadata: JSON.stringify({ consult_api: { vendor: "anthropic" } }),
+    });
+    expect(await stopWrappedSession({ ...d, endFlow: { ...d.endFlow, chat: { insert: () => null } } as never }, "c1", { stoppedBy: "admin", source: "admin-stop-session" }))
+      .toMatchObject({ ok: true, pid: null, jobId: null });
+    expect(repo.findSession("c1")?.status).toBe("ended");
+    expect(enqueue).not.toHaveBeenCalled();
+  });
 });

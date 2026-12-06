@@ -22,6 +22,8 @@ import { createLoopBulkhead } from "./shared/loop-bulkhead.js";
 import { isSessionEndPending, SESSION_END_PENDING_AT_KEY } from "./control/session-end-process.js";
 
 const log = createChildLogger("sweeper");
+/** API で動かす相談 (provider=consult-api) を lost にするまでの静止時間 (秒)。 */
+export const CONSULT_API_IDLE_LOST_SEC = 24 * 60 * 60;
 
 export interface SweeperOptions {
   repo: SessionsRepo;
@@ -204,9 +206,17 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
       }
     }
 
+    // 0.7 API で動かす相談の初回指示の全文を、 transcript と同じ保存期間で消す。
+    try {
+      opts.repo.clearConsultApiStartupTask(now - opts.transcriptRetentionDays * 86400);
+    } catch (error) {
+      log.warn({ err: (error as Error).message }, "consult-api startup task cleanup failed");
+    }
+
     // 1. active → lost
     const lostCutoff = now - opts.lostAfterSec;
-    for (const s of opts.repo.findStaleActive(lostCutoff)) {
+    // API で動かす相談は発言を待つ間に接続も heartbeat も無いので、 静止が 1 日続いたときだけ lost にする。
+    for (const s of opts.repo.findStaleActive(lostCutoff, Math.min(lostCutoff, now - CONSULT_API_IDLE_LOST_SEC))) {
       opts.repo.setStatus(s.id, "lost", now);
       opts.repo.appendEvent({
         session_id: s.id,

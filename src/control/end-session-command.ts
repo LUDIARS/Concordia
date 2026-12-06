@@ -64,14 +64,17 @@ export async function endSessionNow(
   // even when the agent never receives or acknowledges the instruction.
   // Lost sessions also need this marker: ending them removes them from the lost
   // process reaper's scope, transferring recovery to the pending-end reaper.
+  // API で動かす相談 (provider=consult-api) は CLI を持たないので、 終了の指示も完了通知も無い。 印を付けると
+  // 完了通知を待つ回収に lost へ移されるため、 付けずにそのまま終える。
+  const withoutAgent = session.provider === "consult-api";
   const alreadyPending = isSessionEndPending(session.metadata);
-  if (!alreadyPending) {
+  if (!alreadyPending && !withoutAgent) {
     deps.repo.mergeMetadata(session.id, { [SESSION_END_PENDING_AT_KEY]: now });
   }
   // fire-and-forget: Lictor WS が無い / failure でも report 生成は続行。
   // Report visibility cannot suppress lifecycle execution. Internal inject visibility
   // and public reporting are independently filtered by their presentation boundaries.
-  try {
+  if (!withoutAgent) try {
     const injected = emitAutoSessionEndInject(session);
     if (injected) {
       deps.repo.appendEvent({

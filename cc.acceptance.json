@@ -252,11 +252,9 @@
     {"source":"src/taskflow/actio-acting-for.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/taskflow/actio-transport.ts","tests":["src/taskflow/actio-transport.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/developer-tools/service.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
-    {"source":"src/consultation/consult-fetch-bridge.ts","tests":["src/consultation/consult-fetch-bridge.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
     {"source":"tools/consult-fetch-bridge.mjs","tests":["tools/consult-fetch-bridge.test.mjs"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
-    {"source":"tools/consult-fetch-mcp.mjs","tests":["tools/consult-fetch-mcp.test.mjs"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
-    {"source":"src/consultation/consult-model.ts","tests":["src/consultation/consult-model.test.ts","src/consultation/consult-fetch-bridge.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
-    {"source":"src/consultation/safety-policy.ts","tests":["src/consultation/consult-fetch-bridge.test.ts","src/consultation/safety-service.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
+    {"source":"src/consultation/consult-model.ts","tests":["src/consultation/consult-model.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
+    {"source":"src/consultation/safety-policy.ts","tests":["src/consultation/safety-service.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
     {"source":"src/api/register-core.ts","tests":["tests/projectless-consult-spawn.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
     { "source": "src/delegation/status-schema.ts", "tests": ["src/delegation/status-preflight.test.ts"], "contracts": ["status-preflight-C-20"] },
     { "source": "src/delegation/status-preflight.ts", "tests": ["src/delegation/status-preflight.test.ts"], "contracts": ["status-preflight-C-20"] },
@@ -3933,21 +3931,6 @@
       "contracts": []
     },
     {
-      "source": "src/consultation/consult-claude-login.ts",
-      "tests": [
-        "src/consultation/consult-claude-login.test.ts",
-        "tests/projectless-consult-spawn.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/consultation/consult-startup-watch.ts",
-      "tests": [
-        "src/consultation/consult-startup-watch.test.ts"
-      ],
-      "contracts": []
-    },
-    {
       "source": "src/consultation/role-guidance.ts",
       "tests": [
         "src/consultation/role-guidance.test.ts",
@@ -4727,28 +4710,6 @@
       "contracts": []
     },
     {
-      "source": "src/consultation/consult-codex-home.ts",
-      "tests": [
-        "src/consultation/consult-codex-home.test.ts",
-        "tests/projectless-consult-spawn.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/consultation/consult-codex-hooks.contract.ts",
-      "tests": [
-        "src/consultation/consult-codex-home.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/consultation/consult-codex-config.contract.ts",
-      "tests": [
-        "src/consultation/consult-codex-home.test.ts"
-      ],
-      "contracts": []
-    },
-    {
       "source": "src/consultation/consult-role-skills.ts",
       "tests": [
         "src/consultation/consult-role-skills.test.ts",
@@ -4760,29 +4721,6 @@
       "source": "src/consultation/consult-role-skills.contract.ts",
       "tests": [
         "src/consultation/consult-role-skills.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "tools/consult-codex-hook.mjs",
-      "tests": [
-        "tools/consult-codex-hook.test.mjs"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "tools/consult-fetch-link-command.d.mts",
-      "tests": [
-        "src/consultation/consult-fetch-link.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "tools/consult-fetch-link-command.mjs",
-      "tests": [
-        "tools/consult-fetch-link-command.test.mjs",
-        "tools/consult-codex-hook.test.mjs",
-        "src/consultation/consult-fetch-link.test.ts"
       ],
       "contracts": []
     },
@@ -5238,7 +5176,6 @@
     {"source":"src/work/instruction-fragments.ts","tests":["src/work/instruction-fragments.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"src/consultation/safety-service.ts","tests":["src/consultation/safety-service.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"src/consultation/safety-policy.ts","tests":["src/consultation/safety-service.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
-    {"source":"tools/consultation-harness.mjs","tests":["tools/consultation-harness.test.mjs"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"web/src/components/Nav.tsx","tests":["web/src/components/Nav.test.tsx"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"web/src/pages/session-chat/SessionChat.tsx","tests":["web/src/pages/session-chat/SessionChat.test.tsx"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"web/src/pages/session-chat/SessionWorkPanel.tsx","tests":["web/src/pages/session-chat/SessionChat.test.tsx"],"contracts":["CC-TF-READ-03"]},
@@ -5960,7 +5897,6 @@
     {"source":"src/consultation/consult-fetch-link.ts","tests":["src/consultation/consult-fetch-link.test.ts","src/consultation/projectless-consult.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/consultation/projectless-consult-launch.ts","tests":["src/consultation/projectless-consult-launch.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/control/budget-resume-launch.ts","tests":["src/control/budget-resume-launch.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
-    {"source":"tools/consult-codex-hook.mjs","tests":["tools/consult-codex-hook.test.mjs"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/discord/attachment-inbox.ts","tests":["src/discord/attachment-inbox.test.ts","src/discord/ingress.test.ts"],"contracts":["SPEC-CONSULT-ATTACHMENTS"]},
     {"source":"src/discord/ingress.ts","tests":["src/discord/ingress.test.ts"],"contracts":["SPEC-CONSULT-ATTACHMENTS"]},
     {"source":"src/control/succession/context-handover-policy.ts","tests":["src/control/succession/context-handover-policy.test.ts"],"contracts":[]},

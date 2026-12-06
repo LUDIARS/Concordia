@@ -1,3 +1,4 @@
+import { consultIntakeVoucherField } from "./consult-intake-voucher.js";
 import type { DelegationTemplateLite } from "./delegation-template-cache.js";
 import { forumDiscussionSpawnPolicy } from "./forum-discussion-policy.js";
 import {
@@ -635,6 +636,10 @@ export async function executeForumSpawn(
     requester_discord_user_id: thread.ownerId,
     source_discord_guild_id: thread.guildId,
     source_discord_channel_id: thread.id,
+    // 受付が確かめた依頼者 (スレッドの作成者) を控えで渡す (相談 API の起動は控えの中身だけを使う)。
+    ...consultIntakeVoucherField({
+      requesterId: thread.ownerId, subsidiaryId: deps.subsidiaryId ?? null, guildId: thread.guildId, channelId: thread.id,
+    }),
   };
   // モデル別絵文字 (🦸 fable / 🧙‍♂️ opus / ☀️ sol …) を優先し、選択元に
   // 無ければ同じモデルの別テンプレ、最後に起動テンプレ自身から補完する。

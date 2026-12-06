@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { checkFetchGate, createFetchDispatcher, loadFetchPolicy, validateFetchInput } from "./consult-fetch-bridge.mjs";
+import { createFetchDispatcher, loadFetchPolicy, validateFetchInput } from "./consult-fetch-bridge.mjs";
 
 const url = "https://example.notion.site/0123456789abcdef0123456789abcdef";
 const script = "E:/Document/Consult/_source/tools/fetch-link/fetch-link.mjs";
@@ -47,6 +47,12 @@ describe("Consult fetch dispatcher", () => {
     expect((await f.dispatch({ url }, { signal: controller.signal })).isError).toBe(true);
     expect(f.execute).not.toHaveBeenCalled();
   });
+  it("passes the caller's signal to the child process instead of raising a process signal", async () => {
+    const controller = new AbortController();
+    const f = fixture();
+    await f.dispatch({ url }, { signal: controller.signal });
+    expect(f.execute.mock.calls[0][0].signal).toBe(controller.signal);
+  });
   it("rejects overlapping requests and releases ownership after completion", async () => {
     let finish;
     const f = fixture({ gate: () => new Promise(resolve => { finish = resolve; }) });
@@ -60,21 +66,5 @@ describe("Consult fetch dispatcher", () => {
   it("rejects noncanonical configured scripts before import", async () => {
     await expect(loadFetchPolicy("./other.mjs")).rejects.toThrow();
     await expect(loadFetchPolicy("E:/tmp/other.mjs")).rejects.toThrow();
-  });
-});
-describe("bridge gate", () => {
-  const env = { CONCORDIA_SESSION_ID: "test-session", CONCORDIA_URL: "http://cc.test" };
-  const response = body => ({ ok: true, json: async () => body });
-  it("requires active identity and an affirmative gate", async () => {
-    const fetchImpl = vi.fn().mockResolvedValueOnce(response({ session: { status: "active" } })).mockResolvedValueOnce(response({ decision: "allow", blocked: false }));
-    expect(await checkFetchGate(env, url, fetchImpl)).toBe(true);
-    expect(JSON.parse(fetchImpl.mock.calls[1][1].body).action).toEqual({ tool: "mcp__consult_fetch_link__fetch_link", command: url });
-  });
-  it("rejects missing identity, ended session, denial and connection failure", async () => {
-    expect(await checkFetchGate({}, url, vi.fn())).toBe(false);
-    expect(await checkFetchGate(env, url, async () => response({ session: { status: "ended" } }))).toBe(false);
-    const denied = vi.fn().mockResolvedValueOnce(response({ session: { status: "active" } })).mockResolvedValueOnce(response({ decision: "deny", blocked: true }));
-    expect(await checkFetchGate(env, url, denied)).toBe(false);
-    expect(await checkFetchGate(env, url, async () => { throw new Error("offline"); })).toBe(false);
   });
 });

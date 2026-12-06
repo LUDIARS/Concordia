@@ -8,7 +8,7 @@ export function safetyDecision(reason: ConsultationSafetyReason | null): Consult
   return { blocked: reason !== null, reason, penaltyEligible: reason === "personal_data" || reason === "confidential_data" };
 }
 
-/** シェル系のツール名 (claude の Bash、 codex の shell / exec_command など)。 tools/consult-codex-hook.mjs と揃える。 */
+/** シェル系のツール名 (claude の Bash、 codex の shell / exec_command など)。 (CLI の相談の名残。 相談 API の道具は fetch_link だけ)。 */
 const SHELL_TOOLS = /^(bash|shell|local_shell|exec_command|unified_exec)$/i;
 /** ファイルを開くだけのツール (claude の Read、 codex の view_image)。 */
 const FILE_READ_TOOLS = /^(read|view_image)$/i;

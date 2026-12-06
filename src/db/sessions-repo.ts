@@ -375,14 +375,31 @@ export class SessionsRepo {
    * active かつ last_seen_at が古い session のうち **WS 永続クライアントが繋がっていない** ものだけ返す.
    * ws_clients > 0 の session は「作業中」 と見なして lost 化対象から除外する
    * (考え事 / build / 入力待ちで hook が静止しても誤 lost を防ぐ).
+   * API で動かす相談 (provider='consult-api') は接続を持たず、 相談者の発言を待つ間は静止するので、
+   * 別の cutoff (`consultApiCutoff`、 既定は cutoff と同じ) で判定する。
    */
-  findStaleActive(cutoff: number): SessionRow[] {
+  findStaleActive(cutoff: number, consultApiCutoff: number = cutoff): SessionRow[] {
     return this.db
       .prepare(
         `SELECT * FROM sessions
-         WHERE status = 'active' AND last_seen_at < ? AND ws_clients = 0`,
+         WHERE status = 'active' AND ws_clients = 0
+           AND last_seen_at < CASE WHEN provider = 'consult-api' THEN ? ELSE ? END`,
       )
-      .all(cutoff) as SessionRow[];
+      .all(consultApiCutoff, cutoff) as SessionRow[];
+  }
+
+  /**
+   * API で動かす相談 (provider=consult-api) の初回指示の全文 (metadata の discord_startup_task) を、 transcript と
+   * 同じ保存期間で消す (spec/feature/separate-account-session.md §6)。 始まりが cutoff より前のセッションが対象。
+   */
+  clearConsultApiStartupTask(cutoffSec: number): number {
+    return this.db
+      .prepare(
+        `UPDATE sessions SET metadata = json_remove(metadata, '$.discord_startup_task')
+         WHERE provider = 'consult-api' AND started_at < ? AND json_valid(metadata)
+           AND json_extract(metadata, '$.discord_startup_task') IS NOT NULL`,
+      )
+      .run(cutoffSec).changes;
   }
 
   /** 指定 metadata key を持つ session を返す (状態は問わない。 予算切れの中断の一覧など)。 */

@@ -1,4 +1,8 @@
-/** @implements SPEC-CONSULT-PROJECTLESS — bounded dispatch to the same fixed fetcher Claude uses. */
+/**
+ * @implements SPEC-CONSULT-PROJECTLESS — bounded dispatch to the consult workspace's fixed link fetcher.
+ * Used in-process by the consult API tool fetch_link (src/consultation/api/consult-fetch-link-tool.ts).
+ * The CLI-era MCP server and its HTTP gate were removed on 2026-12-06; the caller supplies the gate.
+ */
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { executeNode } from "./command-tools/process.mjs";
@@ -29,24 +33,6 @@ export async function loadFetchPolicy(script) {
   return url => classifyLink(url, loadTrustedSites());
 }
 
-export async function checkFetchGate(env, url, fetchImpl = fetch) {
-  if (!env.CONCORDIA_SESSION_ID || !env.CONCORDIA_URL) return false;
-  try {
-    const sessionResponse = await fetchImpl(`${env.CONCORDIA_URL.replace(/\/+$/, "")}/v1/sessions/${encodeURIComponent(env.CONCORDIA_SESSION_ID)}`, {
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!sessionResponse.ok || (await sessionResponse.json()).session?.status !== "active") return false;
-    const response = await fetchImpl(`${env.CONCORDIA_URL.replace(/\/+$/, "")}/v1/harness/gate`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ session_id: env.CONCORDIA_SESSION_ID, hook: "consult-fetch-mcp",
-        action: { tool: FETCH_TOOL, command: url } }), signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) return false;
-    const verdict = await response.json();
-    return !verdict.blocked && (verdict.decision === "allow" || verdict.decision === "warn");
-  } catch { return false; }
-}
-
 /** One fetch per bridge; time/output limits and process-tree cleanup belong to existing executeNode. */
 export function createFetchDispatcher({ script, classify, gate, execute = executeNode }) {
   let busy = false;
@@ -59,11 +45,9 @@ export function createFetchDispatcher({ script, classify, gate, execute = execut
       if (link.kind === "unsupported") return errorResult(link.reason);
       if (!await gate(input.url)) return errorResult("相談の取得許可を確認できませんでした。取得は実行していません。");
       if (signal?.aborted) return errorResult("取得を中止しました。");
-      const cancel = () => process.emit("SIGTERM");
-      signal?.addEventListener("abort", cancel, { once: true });
-      let result;
-      try { result = await execute({ cwd: dirname(script), argv: [script, input.url], timeoutMs: 120_000, outputLimit: 1_048_576 }); }
-      finally { signal?.removeEventListener("abort", cancel); }
+      // The caller's signal cancels only this child (no process-wide signal is raised or hooked).
+      const result = await execute({ cwd: dirname(script), argv: [script, input.url], timeoutMs: 120_000, outputLimit: 1_048_576,
+        ...(signal ? { signal } : {}) });
       if (result.reason) return errorResult(`取得を終了しました (${result.reason})。全文を取得できたとは扱わないでください。`);
       if (!result.stdout.trim()) return errorResult("取得結果が返りませんでした。");
       return { ...(result.status === "success" ? {} : { isError: true }), content: [{ type: "text", text: result.stdout }] };

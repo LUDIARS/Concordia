@@ -1,4 +1,3 @@
-import { tmpdir } from "node:os";
 import { runAvailableText } from "../rules/available-text-runner.js";
 import { ConfluxService } from "../harness/reliability/conflux-service.js";
 import { cloudWorkRouter } from "./cloud-work.js";
@@ -34,13 +33,20 @@ import { harnessConfluxRouter } from "./harness-conflux.js";
 import type { Hono } from "hono";
 import { requestStartupPolicyRefresh, type PolicyDeps } from "./sessions/startup-policy-check.js";
 import { existsSync } from "node:fs";
-import { access, mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { access, utimes } from "node:fs/promises";
 import { resolveProjectlessConsultLaunch } from "../consultation/projectless-consult-launch.js";
-import { withConsultWorkspaceTrust } from "../consultation/projectless-consult.js";
-import { consultClaudeLoginState } from "../consultation/consult-claude-login.js";
-import { prepareConsultCodexHome, readConsultCodexPreToolHookTrusted } from "../consultation/consult-codex-home.js";
-import { linkRoleSkills } from "../consultation/consult-role-skills.js";
-import { loadInlineRoleGuidance } from "../consultation/role-guidance-files.js";
+import { createConsultApiRuntime } from "../consultation/api/consult-api-runtime.js";
+import { registerConsultApiSession } from "../consultation/api/consult-api-session.js";
+import { CONSULT_INTAKE_UNVERIFIED, consultAcceptance, requesterKey } from "../consultation/api/consult-api-requester.js";
+import { CONSULT_API_OPENAI_DISABLED, explicitConsultApiTarget, resolveConsultApiTarget } from "../consultation/api/consult-api-model.js";
+import { consultBlockedRequestersFromEnv, consultOpenAiEnabledFromEnv } from "../consultation/api/consult-api-config.js";
+import { ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
+import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
+import { currentDb } from "../db/index.js";
+import { consultBlocksRouter } from "./consult-blocks.js";
+import { separateAccountKeyPresence } from "../rules/separate-account-key.js";
+import { SEPARATE_ACCOUNT_UNCONFIGURED } from "../rules/separate-account-auth.js";
+import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import {
   duplicateShortcutBlock,
   findDuplicateCandidates,
@@ -49,8 +55,6 @@ import {
 
 /** 重複の候補として見る公開済みの相談の件数 (新しい順)。 */
 const PUBLISHED_CONSULTATION_SCAN_LIMIT = 500;
-import { consultFetchGuidance } from "../consultation/consult-fetch-bridge.js";
-import { confinementArgsFor, consultEffortOptions, consultModelForRole, consultTemplateFor } from "../consultation/consult-model.js";
 import { parseDepartmentSettings } from "../departments/settings.js";
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
@@ -295,7 +299,6 @@ import { workflowGate } from "../workflow/api-gate.js";
 import { isContractComplete, parseContractMetadata } from "../contract/schema.js";
 import { inquirySubjectFromTriggeredBy } from "../harness/inquiry-readonly.js";
 import { concordiaBaseUrl } from "../config/service-urls.js";
-import { fileURLToPath } from "node:url";
 import { createConsultationSafety } from "../consultation/safety-runtime.js";
 import { consultationSafetyRouter } from "./consultation-safety.js";
 import { WORKFLOW_KEYS, isWorkflowKey } from "../workflow/keys.js";
@@ -317,6 +320,7 @@ const restartLog = createChildLogger("api/backend-restart");
 const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
 const inquiryLog = createChildLogger("api/inquiry-context");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
+const consultApiLog = createChildLogger("api/consult-api");
 const usageBudgetLog = createChildLogger("api/usage-budget");
 
 export interface CoreSessionDeps {
@@ -388,6 +392,19 @@ export interface CoreDelegationDeps {
    * 未注入なら添えない。 子会社の相談では呼ばない。
    */
   consultKnowledgeContext?: () => string | null;
+  /**
+   * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・DB (受付の控え・止めた依頼者・費用台帳。
+   * 既定は開いている Cc の DB)・env・transcript を残す日数 (既定 7)。
+   */
+  consultApi?: {
+    fetcher?: typeof fetch;
+    relayWaitMs?: number;
+    db?: import("better-sqlite3").Database;
+    env?: Readonly<Record<string, string | undefined>>;
+    transcriptRetentionDays?: number;
+    /** 相談の情報保護の判定の分類器 (テスト用。 既定は safety-runtime.ts の分類器)。 */
+    safetyClassify?: (prompt: string) => Promise<string>;
+  };
   /** ユーザー / チームの月次予算 (spec/feature/usage-budgets.md)。 未注入なら API も起動時の判定も無い。 */
   usageBudgets?: {
     repo: UsageBudgetsRepo;
@@ -647,9 +664,153 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   const consultationSafety = deps.harnessAudit ? createConsultationSafety({
     sessions: deps.repo, departments: deps.departments, useCases: deps.useCases, audit: deps.harnessAudit,
     roots: () => deps.adminState.getWorkspaceRoots(),
+    ...(deps.consultApi?.safetyClassify ? { classify: deps.consultApi.safetyClassify } : {}),
   }) : null;
   if (consultationSafety) app.route("/v1/consultation-safety", consultationSafetyRouter(consultationSafety,
     id => deps.repo.findSession(id)?.status === "active"));
+  // Cc 経由の相談は CLI を使わず、 Cc が API を直接呼んで動かす (2026-12-06 持ち主の判断、
+  // spec/feature/separate-account-session.md)。 回答は transcript-frame の受け口を通す (情報保護の判定・保存・中継)。
+  // 受付の控え・止めた依頼者・費用台帳は Cc の DB に置く (Discord の受付は別プロセスでも同じ DB を開く)。
+  const consultDb = () => {
+    if (deps.consultApi?.db) return deps.consultApi.db;
+    try { return currentDb(); } catch { return null; }
+  };
+  const consultEnv = () => deps.consultApi?.env ?? process.env;
+  const consultBlocks = () => { const db = consultDb(); return db ? new ConsultRequesterBlocksRepo(db) : null; };
+  app.route("/v1/admin/consult-blocks", consultBlocksRouter({ blocks: consultBlocks, authorize: authorizeAdminWrite }));
+  // 相談の情報保護の判定が無ければ、 相談 API は動かさない (起動は 503)。
+  const consultApi = consultationSafety ? createConsultApiRuntime({
+    repo: deps.repo,
+    transcriptLogs: deps.transcriptLogs,
+    channelDirectory: deps.channelDirectory,
+    consultationSafety,
+    costLedger: () => { const db = consultDb(); return db ? new CostOneShotCallsRepo(db) : null; },
+    blocks: consultBlocks,
+    transcriptRetentionDays: deps.consultApi?.transcriptRetentionDays ?? 7,
+    env: consultEnv(),
+    consultWorkspaceRoot: deps.consultWorkspaceRoot,
+    ...(deps.consultKnowledgeContext ? { knowledgeContext: deps.consultKnowledgeContext } : {}),
+    postFrame: async (sessionId, seq, frame) => {
+      const response = await app.request(`/v1/sessions/${encodeURIComponent(sessionId)}/transcript-frame`, {
+        method: "POST",
+        headers: { "content-type": "application/json", host: "127.0.0.1" },
+        body: JSON.stringify({ seq, ...frame }),
+      });
+      if (!response.ok) throw new Error(`transcript-frame ${response.status}`);
+    },
+    recordCost: recordLocalOneShot,
+    log: { info: (message) => consultApiLog.info(message), warn: (message) => consultApiLog.warn(message) },
+    guidanceLog: consultGuidanceLog,
+    ...(deps.consultApi?.fetcher ? { fetcher: deps.consultApi.fetcher } : {}),
+    ...(deps.consultApi?.relayWaitMs !== undefined ? { relayWaitMs: deps.consultApi.relayWaitMs } : {}),
+  }) : null;
+  if (consultApi) eventBus.subscribe((event) => {
+    try {
+      consultApi.handleEvent(event);
+    } catch (err) {
+      consultApiLog.warn({ err: (err as Error).message }, "consult-api event handling failed");
+    }
+  });
+  /**
+   * プロジェクトを持たない相談部署の起動 (API で動かす相談)。
+   * - 依頼者は Discord / Slack の受付が確かめて控え (consult_intake_vouchers) に残した ID だけを使う。 HTTP の要求に
+   *   書かれた依頼者 ID は認可に使わない (控えと食い違えば断る)。
+   * - 受ける範囲 (本社: 持ち主・許した相手・人が手を入れた名簿の行 / 子会社: その子会社の受付が確かめた依頼者) と、
+   *   止めた依頼者を確かめる (consult-api-requester.ts)。
+   * - 相談の情報保護の判定が無い・キーが無いときは起動しない (個人のログインへは落とさない)。
+   */
+  const launchConsultApiSession = (input: {
+    body: Record<string, unknown>;
+    cwd: string;
+    dialogueBlock: string | null;
+    subsidiaryId: string | null;
+    departmentId: string | null;
+    requesterDiscordUserId: string | null;
+  }): { ok: true; sessionId: string; vendor: string; model: string } | { ok: false; error: string; status: 400 | 403 | 503 } => {
+    const { body } = input;
+    if (!consultApi) return { ok: false, error: "consult_safety_unavailable", status: 503 };
+    const db = consultDb();
+    if (!db) return { ok: false, error: "consult_intake_unavailable", status: 503 };
+    const voucherId = typeof body.consult_intake_voucher === "string" ? body.consult_intake_voucher.trim() : "";
+    const voucher = voucherId ? new ConsultIntakeVouchersRepo(db).redeem(voucherId, Math.floor(Date.now() / 1000)) : null;
+    // 要求に書かれた依頼者 (前提データ・予算の判定に使った値) が控えと食い違えば断る。
+    if (!voucher || (input.requesterDiscordUserId !== null
+      && (voucher.platform !== "discord" || voucher.requester_id !== input.requesterDiscordUserId))) {
+      return { ok: false, error: CONSULT_INTAKE_UNVERIFIED, status: 403 };
+    }
+    const requester = { platform: voucher.platform, id: voucher.requester_id };
+    const acceptance = consultAcceptance({
+      intake: { platform: voucher.platform, requesterId: voucher.requester_id, subsidiaryId: voucher.subsidiary_id },
+      requestSubsidiaryId: input.subsidiaryId,
+      blocked: consultBlockedRequestersFromEnv(consultEnv()).has(requesterKey(requester.platform, requester.id))
+        || (consultBlocks()?.has(requester.platform, requester.id) ?? false),
+      authority: deps.inputAuthority ? deps.inputAuthority(requester.platform, requester.id) : null,
+      roster: deps.staff?.find(requester.platform, requester.id) ?? null,
+    });
+    if (!acceptance.ok) return { ok: false, error: acceptance.error, status: 403 };
+    const target = resolveConsultApiLaunchTarget(body);
+    if (!target.ok) return { ok: false, error: target.error, status: target.status };
+    const keys = separateAccountKeyPresence();
+    if (!(target.target.vendor === "anthropic" ? keys.anthropic : keys.openai)) {
+      return { ok: false, error: SEPARATE_ACCOUNT_UNCONFIGURED, status: 503 };
+    }
+    // 重複した相談の近道: 公開済みの相談から似たものを選び、 初回指示に添える (セッションは必ず起動する)。
+    const duplicateBlock = deps.publishedConsultations
+      ? duplicateShortcutBlock(findDuplicateCandidates(
+        [readConsultIntakeRequest(body)?.values.topic ?? "", typeof body.prompt === "string" ? body.prompt : ""].join("\n"),
+        deps.publishedConsultations.listPublished(PUBLISHED_CONSULTATION_SCAN_LIMIT),
+      ))
+      : null;
+    const startupText = [
+      input.dialogueBlock ?? "",
+      duplicateBlock ?? "",
+      typeof body.prompt === "string" && body.prompt.trim() ? body.prompt : "",
+    ].filter(Boolean).join("\n\n");
+    const sessionId = registerConsultApiSession({ repo: deps.repo, emit: (event) => eventBus.emit(event) }, {
+      cwd: input.cwd,
+      target: target.target,
+      scope: acceptance.scope,
+      requester,
+      subsidiaryId: input.subsidiaryId,
+      departmentId: input.departmentId,
+      requesterDiscordUserId: requester.platform === "discord" ? requester.id : null,
+      // 相談部屋の場所も受付が確かめた値を使う。
+      sourceDiscordGuildId: voucher.guild_id,
+      sourceDiscordChannelId: voucher.channel_id,
+      startupTaskText: startupText || null,
+    });
+    void consultApi.start(sessionId, startupText || "相談を始めます。");
+    return { ok: true, sessionId, vendor: target.target.vendor, model: target.target.model };
+  };
+  /** 相談の呼び出し先。 起動要求がテンプレート・provider・モデルを明示していればそれに従い、 無ければ役職で決める。 */
+  const resolveConsultApiLaunchTarget = (body: Record<string, unknown>) => {
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+    const templateName = text(body.template);
+    const explicitProvider = templateName
+      ? deps.delegation.findTemplateByCallName(templateName)?.target_provider ?? null
+      : text(body.provider);
+    if (templateName && !explicitProvider) return { ok: false as const, error: `unknown template: ${templateName}`, status: 400 as const };
+    const explicitModel = text(body.model)
+      ?? (templateName ? deps.delegation.findTemplateByCallName(templateName)?.model ?? null : null);
+    if (explicitProvider || explicitModel) {
+      const provider = explicitProvider ?? "claude";
+      const role = resolveTemplateModel({ provider, model: explicitModel, roles: currentModelRoles(deps) });
+      if (!role.ok) return { ok: false as const, error: role.error, status: 400 as const };
+      const explicit = explicitConsultApiTarget({ provider, modelId: role.model });
+      if (explicit.ok && explicit.target.vendor === "openai" && !consultOpenAiEnabledFromEnv(consultEnv())) {
+        return { ok: false as const, error: CONSULT_API_OPENAI_DISABLED, status: 503 as const };
+      }
+      return explicit.ok ? explicit : { ...explicit, status: 400 as const };
+    }
+    const astra = resolveTemplateModel({ provider: "codex", model: "astra", roles: currentModelRoles(deps) });
+    const resolved = resolveConsultApiTarget({
+      roleTitle: readConsultIntakeRequest(body)?.values.role_title ?? null,
+      env: consultEnv(),
+      astraModel: astra.ok ? astra.model : null,
+      openAiEnabled: consultOpenAiEnabledFromEnv(consultEnv()),
+    });
+    return resolved.ok ? resolved : { ...resolved, status: 503 as const };
+  };
   // ワークフローに属する API は、 設定で無効なら 404 ではなく 409 + 理由を返す。
   // 判定はリクエストごとの都度解決なので、 設定変更が再起動なしで次から効く。
   const gate = (key: Parameters<typeof workflowGate>[0]) =>
@@ -1134,7 +1295,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   }
   if (deps.usageBudgets) {
     const usageBudgets = deps.usageBudgets;
-    // プロジェクトを持たない相談部署 (相談専用の Claude 設定フォルダで起動する、 tech-consultation.md §6)。
+    // プロジェクトを持たない相談部署 (API で動かす相談。 CLI で再開しない、 tech-consultation.md §6)。
     const isConsultDepartment = (department: DepartmentRow): boolean => {
       let projects: readonly string[];
       try {
@@ -1164,8 +1325,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             session,
             conversationId: suspension.conversation_id ?? "",
             cwd: suspension.cwd ?? session.repo_path,
-            consultWorkspaceRoot: department && isConsultDepartment(department) ? deps.consultWorkspaceRoot ?? null : null,
-            attachmentTempRoot: tmpdir(),
+            consultDepartment: department !== null && isConsultDepartment(department),
           });
           if (!plan.ok) return plan;
           const spawnId = randomUUID();
@@ -1519,10 +1679,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       }
     }
     const explicitCwd = typeof body.cwd === "string" && body.cwd.trim() ? body.cwd.trim() : null;
-    // プロジェクトを持たない相談部署は、 役職ごとの作業ディレクトリで起動し、 相談者の Discord の個人 ID のフォルダを作る。
-    // 子会社はさらにツールを制限し、 作業領域の指定を受け付けない (spec/feature/tech-consultation.md §6)。
+    // プロジェクトを持たない相談部署は、 Cc が API を直接呼んで動かす相談として起動する (CLI・Lictor を起動しない。
+    // 2026-12-06 持ち主の判断、 spec/feature/separate-account-session.md)。 子会社は作業領域の指定を受け付けない
+    // (spec/feature/tech-consultation.md §6)。
     const projectlessConsult = deps.departments && requestedDepartmentId
-      ? await resolveProjectlessConsultLaunch({
+      ? resolveProjectlessConsultLaunch({
         subsidiaryId,
         department: deps.departments.find(requestedDepartmentId),
         specifiedScope: [
@@ -1538,34 +1699,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       }, {
         useCase: (id) => deps.useCases?.find(id) ?? null,
         workspaceRoot: deps.consultWorkspaceRoot,
-        prepareWorkspace: async (path, claudeSettings, dataDir) => {
-          const hookPath = fileURLToPath(new URL("../../tools/consultation-harness.mjs", import.meta.url));
-          const hook = { hooks: [{ type: "command", command: `node "${hookPath}"`, timeout: 40 }] };
-          claudeSettings = { ...claudeSettings, hooks: { UserPromptSubmit: [hook], PreToolUse: [{ ...hook, matcher: "*" }] } };
-          await mkdir(join(path, ".claude"), { recursive: true });
-          if (dataDir) await mkdir(dataDir, { recursive: true });
-          await writeFile(join(path, ".claude", "settings.local.json"), `${JSON.stringify(claudeSettings, null, 2)}
-`, "utf8");
-          // スキルの正本は役職フォルダの .agents/skills。 Claude が読む .claude/skills をそこへつなぐ (tech-consultation.md §6)。
-          await linkRoleSkills(path);
-        },
-        prepareClaudeConfig: async (configDir, roleWorkspace) => {
-          await mkdir(configDir, { recursive: true });
-          const claudeJsonPath = join(configDir, ".claude.json");
-          const current = await readFile(claudeJsonPath, "utf8").then((text) => JSON.parse(text) as unknown, () => null);
-          const next = withConsultWorkspaceTrust(current, roleWorkspace);
-          if (next) await writeFile(claudeJsonPath, `${JSON.stringify(next, null, 2)}
-`, "utf8");
-          // ファイルの有無だけでなく、 更新用トークンの有無と期限も見る (tech-consultation.md §6.3、 consult-claude-login.ts)。
-          const credentials = await readFile(join(configDir, ".credentials.json"), "utf8").catch(() => null);
-          return consultClaudeLoginState(credentials, Date.now()).ready;
-        },
-        // Astra (codex) の相談専用の CODEX_HOME (フックと設定を書く。 ログインは人が 1 回行う)。
-        prepareCodexHome: (codexHome) => prepareConsultCodexHome(codexHome),
-        // フックが信頼済みなら Astra に公開リンクの取得コマンドを許す (シェルの制限はフックが担う。 consult-fetch-link.ts)。
-        codexPreToolHookTrusted: (codexHome) => readConsultCodexPreToolHookTrusted(codexHome),
-        // 本社の相談の開始時に社内資料の地図を添える (読み取り専用の文脈。 相談に許すコマンドは増やさない)。
-        ...(deps.consultKnowledgeContext ? { knowledgeContext: deps.consultKnowledgeContext } : {}),
       })
       : { kind: "none" as const };
     if (projectlessConsult.kind === "error") return c.json({ error: projectlessConsult.error }, projectlessConsult.status);
@@ -1579,32 +1712,19 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // 会社ごとの同時セッション上限 (usage-budgets.md §9): その会社で動いている数が上限以上なら起動しない。
     const sessionCap = sessionCaps.check(subsidiaryId);
     if (!sessionCap.allowed) return c.json({ error: `${SESSION_CAP_ERROR_PREFIX}${sessionCap.reason}` }, 429);
-    const consultConfinement = projectlessConsult.kind === "consult-workspace" ? projectlessConsult : null;
-    // 子会社の相談だけツールを制限する (claude は --tools、 codex はシェル等を外す。 consult-model.ts)。
-    const consultConfined = (consultConfinement?.claudeArgs.length ?? 0) > 0;
-    const consultArgsFor = (provider: string): readonly string[] | null =>
-      consultConfined
-        ? confinementArgsFor(provider, consultConfinement!.claudeArgs, {
-          codexShell: consultConfinement!.codexFetchLinkReady,
-          allTools: consultConfinement!.allTools,
-        })
-        : [];
-    // 相談は相談専用の設定フォルダ (claude は CLAUDE_CONFIG_DIR、 codex は CODEX_HOME) にログインしていないと起動できない。
-    const consultLoginMissing = (provider: string): string | null => {
-      if (consultConfinement === null) return null;
-      if (provider === "claude" && !consultConfinement.claudeConfigReady) return "projectless_consult_claude_login_required";
-      if (provider === "codex" && !consultConfinement.codexHomeReady) return "projectless_consult_codex_login_required";
-      return null;
-    };
-    // 相談部署の標準モデルは役職別に Opus / Astra、effort は medium (2026-10-31 neco 指示。
-    // tech-consultation.md §6)。 起動要求がモデルを明示していればそれに従う。
-    const consultModelChosen = consultConfinement !== null
-      && !(typeof body.template === "string" && body.template.trim())
-      && !(typeof body.provider === "string" && body.provider.trim())
-      && !(typeof body.model === "string" && body.model.trim());
-    if (consultModelChosen) {
-      const roleTitle = readConsultIntakeRequest(body)?.values.role_title ?? null;
-      body = { ...body, template: consultTemplateFor(consultModelForRole(roleTitle)) };
+    if (projectlessConsult.kind === "consult-workspace") {
+      const launched = await launchConsultApiSession({
+        body,
+        cwd: projectlessConsult.cwd,
+        dialogueBlock,
+        subsidiaryId,
+        departmentId: requestedDepartmentId,
+        requesterDiscordUserId,
+      });
+      return launched.ok
+        ? c.json({ ok: true, session_id: launched.sessionId, pid: null, injected_prompt: true, project: null, cwd: projectlessConsult.cwd,
+          consult_api: { vendor: launched.vendor, model: launched.model } })
+        : c.json({ error: launched.error }, launched.status);
     }
     let teamCwd: string | null = null;
     if (requestedTeam && !projectCwd && !explicitCwd) {
@@ -1616,19 +1736,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       if (!resolvedTeamCwd.ok) return c.json({ error: resolvedTeamCwd.error }, 400);
       teamCwd = resolvedTeamCwd.cwd;
     }
-    // 重複した相談の近道: 公開済みの相談から似たものを選び、 初回指示に添える (セッションは必ず起動する)。
-    const consultDuplicateBlock = consultConfinement && deps.publishedConsultations
-      ? duplicateShortcutBlock(findDuplicateCandidates(
-        [readConsultIntakeRequest(body)?.values.topic ?? "", typeof body.prompt === "string" ? body.prompt : ""].join("\n"),
-        deps.publishedConsultations.listPublished(PUBLISHED_CONSULTATION_SCAN_LIMIT),
-      ))
-      : null;
     const userPrompt = [
       dialogueBlock ?? "",
-      consultDuplicateBlock ?? "",
       typeof body.prompt === "string" && body.prompt.trim() ? body.prompt : "",
     ].filter(Boolean).join("\n\n");
-    const restriction = consultConfinement?.restriction ? consultConfinement.restriction : projectName
+    const restriction = projectName
       ? [
           `## 作業範囲の制限 (Concordia spawn)`,
           `このセッションはプロジェクト「${projectName}」専用です。`,
@@ -1653,15 +1765,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         ].filter(Boolean).join("\n")
       : "";
     const adHocPrompt = [restriction, taskPrompt, userPrompt].filter(Boolean).join("\n\n");
-    // 指示ファイルを自分で読めない provider (Astra / codex) の相談には、 役職フォルダの CLAUDE.md とスキルを
-    // 作業範囲の制限の直後に載せる (CC-CONSULT-INV-11)。 provider はテンプレート解決後に決まるので経路ごとに呼ぶ。
-    // テンプレの prompt 注入 (delegation invoke) は相談では受け付けない (projectless_consult_scope_fixed)。
-    const restrictionWithRoleGuidance = async (provider: string): Promise<string> => {
-      const guidance = consultConfinement
-        ? await loadInlineRoleGuidance(consultConfinement.cwd, provider, consultGuidanceLog)
-        : null;
-      return [restriction, guidance ?? "", consultConfinement ? consultFetchGuidance(provider) : null].filter(Boolean).join("\n\n");
-    };
 
     // ── template 起動経路 ─────────────────────────────────────
     // body.template (call_name) があれば delegation テンプレから起動する。
@@ -1680,10 +1783,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       const runtimeOptions = {
         ...parseRuntimeOptions(tpl.runtime_options_json),
         ...(isPlainObject(body.options) ? (body.options as Record<string, unknown>) : {}),
-        ...(consultModelChosen ? consultEffortOptions(tpl.target_provider === "claude" ? "claude" : "codex") : {}),
         ...(requestedTeamId ? { team: requestedTeamId } : {}),
       };
-      const cwdOverride = projectCwd ?? explicitCwd ?? teamCwd ?? consultConfinement?.cwd ?? undefined;
+      const cwdOverride = projectCwd ?? explicitCwd ?? teamCwd ?? undefined;
 
       if (injectPrompt) {
         // prompt 注入あり = delegation invoke 本体に委譲 (render + prompt file + env + run 記録 + --model)。
@@ -1755,7 +1857,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         modelInput = GEMMA4_12_DEFAULT_MODEL;
       }
       // Satelles には相談の閉じ込めが無いので、閉じ込めた相談はターミナルの codex で起動する。
-      const launchProvider = forumLaunchProvider({ targetProvider: tpl.target_provider, consultConfined });
+      const launchProvider = forumLaunchProvider({ targetProvider: tpl.target_provider, consultConfined: false });
       // テンプレの役割名 (astra / sol 等) を role map でモデル ID へ (委託経路と同じ、 MRM-TPL-01)。
       // 役割名のまま `--model astra` で起動すると Codex が model_not_found で止まる。
       const roleResolution = resolveTemplateModel({ provider: launchProvider, model: modelInput, roles: currentModelRoles(deps) });
@@ -1768,13 +1870,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         spawn.effectiveModel,
       );
       const runtimeArgs = resolveDelegationRuntimeArgs(launchProvider, effectiveRuntimeOptions);
-      // 閉じ込められない provider では子会社の相談を起動しない。
-      const consultArgs = consultArgsFor(spawn.provider);
-      if (consultArgs === null) return c.json({ error: "projectless_consult_requires_confinable_provider" }, 400);
-      const spawnLoginMissing = consultLoginMissing(spawn.provider);
-      if (spawnLoginMissing) return c.json({ error: spawnLoginMissing }, 503);
-      const spawnArgs = [...spawn.args, ...runtimeArgs, ...consultArgs];
-      const startupText = [userPrompt ? await restrictionWithRoleGuidance(spawn.provider) : "", taskPrompt, userPrompt]
+      const spawnArgs = [...spawn.args, ...runtimeArgs];
+      const startupText = [userPrompt ? restriction : "", taskPrompt, userPrompt]
         .filter(Boolean)
         .join("\n\n");
       const startupPromptPath = startupText
@@ -1818,17 +1915,15 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         // gemma4-12 の LICTOR_LOCAL_MODEL 等、 spawn 解決由来の env を渡す。
         env: {
           ...(spawn.env ?? {}),
-          ...(consultConfinement ? { ...consultConfinement.env, CONCORDIA_URL: concordiaBaseUrl() } : {}),
           ...resolveDelegationRuntimeEnv(launchProvider, effectiveRuntimeOptions, spawn.effectiveModel),
           ...(requestedTeamId ? { CONCORDIA_TEAM_ID: requestedTeamId } : {}),
-          ...interactiveSpawnEnvironment(spawn.provider, startupPromptPath, { launchArgument: consultConfinement === null }),
+          ...interactiveSpawnEnvironment(spawn.provider, startupPromptPath, { launchArgument: true }),
         },
         spawnId,
-        // 相談 (consultConfinement あり) には閉じ込めの有無に関わらず枠なしを渡さない。
         forumSessionHostAccess: forumSessionHostAccess({
           targetProvider: spawn.provider,
           forumTag: tpl.forum_tag,
-          consultConfined: consultConfinement !== null,
+          consultConfined: false,
         }),
       });
       if (!result.ok) {
@@ -1869,35 +1964,23 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       resolved.effectiveModel,
     );
     const runtimeArgs = resolveDelegationRuntimeArgs(provider, effectiveDirectOptions);
-    const consultDirectArgs = consultArgsFor(resolved.provider);
-    if (consultDirectArgs === null) return c.json({ error: "projectless_consult_requires_confinable_provider" }, 400);
-    const directLoginMissing = consultLoginMissing(resolved.provider);
-    if (directLoginMissing) return c.json({ error: directLoginMissing }, 503);
     const userArgs = Array.isArray(body.args)
       ? (body.args as unknown[]).filter((x): x is string => typeof x === "string")
       : [];
-    // 閉じ込めの claude 引数 (--tools 等) を利用者の引数で広げさせない。
-    if (consultConfined && userArgs.length > 0) {
-      return c.json({ error: "projectless_consult_scope_fixed: args" }, 400);
-    }
-    const directPrompt = consultConfinement
-      ? [await restrictionWithRoleGuidance(resolved.provider), taskPrompt, userPrompt].filter(Boolean).join("\n\n")
-      : adHocPrompt;
+    const directPrompt = adHocPrompt;
     const spawnEnv: Record<string, string> = {
       ...resolved.env,
-      ...(consultConfinement ? { ...consultConfinement.env, CONCORDIA_URL: concordiaBaseUrl() } : {}),
       ...resolveDelegationRuntimeEnv(provider, effectiveDirectOptions, resolved.effectiveModel),
       ...(requestedTeamId ? { CONCORDIA_TEAM_ID: requestedTeamId } : {}),
       ...interactiveSpawnEnvironment(
         resolved.provider,
         directPrompt ? await deps.delegationService.writeAdHocPrompt(directPrompt) : null,
-        { launchArgument: consultConfinement === null },
+        { launchArgument: true },
       ),
     };
     const directCwd = projectCwd
       ?? explicitCwd
       ?? teamCwd
-      ?? consultConfinement?.cwd
       ?? await resolveAgentHomeCwd(provider, body.cwd, deps.adminState.getWorkspaceRoot());
     const directTarget = await prepareSpawnTarget({
       cwd: directCwd,
@@ -1932,12 +2015,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const result = await sessionSpawn({
       provider: resolved.provider,
       mode,
-      args: [...resolved.args, ...runtimeArgs, ...userArgs, ...consultDirectArgs],
+      args: [...resolved.args, ...runtimeArgs, ...userArgs],
       cwd: directTarget.cwd,
       cwdProvided:
         Boolean(projectCwd?.trim()) ||
         Boolean(teamCwd?.trim()) ||
-        consultConfinement !== null ||
         (typeof body.cwd === "string" && body.cwd.trim().length > 0),
       title: typeof body.title === "string" ? body.title : undefined,
       env: Object.keys(spawnEnv).length > 0 ? spawnEnv : undefined,

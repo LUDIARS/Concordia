@@ -14,6 +14,11 @@ export type ProviderName =
   /** Satelles (codex app-server 直叩き)。rollout JSONL を書かないので集計経路が別。 */
   | "codex-sdk"
   | "local-llm"
+  /**
+   * Cc が Anthropic Messages API / OpenAI Responses API を直接呼んで動かす相談 (CLI・Lictor を起動しない)。
+   * Lictor の登録 (StartSchema) では名乗れない (spec/feature/separate-account-session.md)。
+   */
+  | "consult-api"
   | "unknown";
 
 export interface SessionRow {

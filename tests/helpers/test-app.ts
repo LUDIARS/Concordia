@@ -8,6 +8,7 @@
  * 生成リソースを cleanup レジストリ経由で必ず解放する。
  */
 
+import { HarnessAuditRepo } from "../../src/db/harness-audit-repo.js";
 import type Database from "better-sqlite3";
 import { join } from "node:path";
 import { buildApp, type AppDeps } from "../../src/app.js";
@@ -89,6 +90,8 @@ export interface TestAppOptions {
   sessionSpawn?: (req: SpawnRequest) => { ok: true; pid: number | null; command: string[] } | { ok: false; error: string };
   /** 子会社のプロジェクトを持たない相談の作業ディレクトリの置き場所 (tech-consultation.md §6)。 */
   consultWorkspaceRoot?: string;
+  /** API で動かす相談の fetch と結び付けの待ち時間 (相談の結合テストで API を呼ばないため)。 */
+  consultApi?: AppDeps["consultApi"];
   /** 月次予算を組み込む。 readUsage はセッションごとの消費トークン (spec/feature/usage-budgets.md)。 */
   usageBudgets?: { readUsage: (session: import("../../src/shared/types.js").SessionRow) => Promise<{ total: number } | null> };
   chatRoutes?: boolean;
@@ -263,6 +266,12 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     fallbackTasks,
     sessionSpawn: opts.sessionSpawn,
     ...(opts.consultWorkspaceRoot ? { consultWorkspaceRoot: opts.consultWorkspaceRoot } : {}),
+    // 相談 API は受付の控え・費用台帳をこの DB に置き、 相談の情報保護の判定が要る (無ければ起動しない)。
+    ...(opts.consultApi ? { consultApi: {
+      db,
+      safetyClassify: async () => JSON.stringify({ decision: "allow", category: "none" }),
+      ...opts.consultApi,
+    }, harnessAudit: new HarnessAuditRepo(db) } : {}),
     publishedConsultations: new ConsultationPublicationsRepo(db),
     ...(usageBudgets ? { usageBudgets } : {}),
     spawnTokenCwd: logsDir,

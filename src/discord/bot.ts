@@ -1,5 +1,6 @@
 import { ChannelType, Events, type Client, type ClientEvents, type Guild, type TextChannel, type WebhookMessageCreateOptions,
   type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
+import { consultIntakeVoucherField } from "./consult-intake-voucher.js";
 import { tmpdir } from "node:os";
 import { createDiscordPushWarning } from "./push-warning.js";
 import { consultAttachmentDir, requesterFromSessionMetadata } from "../consultation/consult-attachments.js";
@@ -866,6 +867,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         ...(requesterDisplayName ? { requester_display_name: requesterDisplayName } : {}),
         source_discord_guild_id: guildId,
         source_discord_channel_id: channelId,
+        // 受付が確かめた依頼者を控えで渡す (相談 API の起動は控えの中身だけを使う)。
+        ...consultIntakeVoucherField({
+          requesterId: consultation.requester_user_id, subsidiaryId: consultation.subsidiary_id, guildId, channelId,
+        }),
       });
       return "error" in result ? { ok: false, error: result.error } : { ok: true };
     },

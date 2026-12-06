@@ -1,3 +1,4 @@
+import { CONSULT_API_METADATA_KEY } from "../../consultation/api/consult-api-session.js";
 import { z } from "zod";
 import type { SessionRow } from "../../shared/types.js";
 import { fetchFromLictor } from "../../control/lictor-proxy.js";
@@ -52,10 +53,12 @@ export function toSpawnProvider(provider: string): SpawnProvider | null {
   }
 }
 
+// consult_api: 相談 API の印 (依頼者・受ける範囲)。 Cc 自身が登録するときだけ書く (consult-api-session.ts)。
 const WritableMetadataSchema = z.record(z.unknown()).refine(
   (metadata) => !Object.prototype.hasOwnProperty.call(metadata, WORK_PHASE_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, SESSION_TASK_LINKS_KEY)
-    && !Object.prototype.hasOwnProperty.call(metadata, HUMAN_WAIT_KEY),
+    && !Object.prototype.hasOwnProperty.call(metadata, HUMAN_WAIT_KEY)
+    && !Object.prototype.hasOwnProperty.call(metadata, CONSULT_API_METADATA_KEY),
   "protected session metadata must use its dedicated API",
 );
 

@@ -9,6 +9,11 @@
  *   trusted … 別アカウント (組織の API キー) で動くセッションなら渡す。 個人契約なら保留する (決定 D8)。
  *   other   … 保留する。
  *
+ * 例外: 相談 API のセッション (Cc が組織の API キーで動かす相談) では、 Cc 自身が起動のときに登録した依頼者
+ * (受付の控えで確かめた人。 metadata の `consult_api.requester`。 PATCH では書き換えられない) の発言は渡す。
+ * 相談 API では依頼者の続きの発言が相談そのものなので、 持ち主の採用を待たない (決定 D8 の個人契約の保留とは別の、
+ * 組織のキーの経路。 spec/feature/separate-account-session.md §6)。
+ *
  * セッションの印が無い・読めないときは個人契約として扱う (安全側)。
  *
  * @implements spec/feature/conversation-hold.md
@@ -16,6 +21,7 @@
  */
 
 import type { InputAuthority, InputAuthorityResolver, OwnerPlatform } from "../staff/owner-principal.js";
+import { readConsultApiMetadata } from "../consultation/api/consult-api-session.js";
 
 /** セッションがどの契約で動くか。 personal = 持ち主の個人契約、 separate = 別アカウント (組織の API キー)。 */
 export type SessionAccount = "personal" | "separate";
@@ -51,6 +57,12 @@ export function readSessionAccount(metadata: string | null | undefined): Session
   }
 }
 
+/** 発言者が、 相談 API のセッションに Cc が登録した依頼者か (metadata の consult_api.requester と一致するか)。 */
+export function isRegisteredConsultRequester(metadata: string | null | undefined, platform: OwnerPlatform, userId: string): boolean {
+  const requester = readConsultApiMetadata(metadata)?.requester;
+  return !!requester && requester.platform === platform && requester.id === userId;
+}
+
 /** 判定器を引く。 未注入なら other (fail-closed)。 */
 export function inputAuthorityOf(
   resolver: InputAuthorityResolver | undefined,
@@ -64,8 +76,11 @@ export function inputAuthorityOf(
 export function decideConversationInput(input: {
   authority: InputAuthority;
   account: SessionAccount;
+  /** 相談 API のセッションに Cc が登録した依頼者の発言か。 */
+  registeredConsultRequester?: boolean;
 }): ConversationInputDecision {
   if (input.authority === "owner") return "deliver";
+  if (input.registeredConsultRequester === true) return "deliver";
   if (input.authority === "trusted" && input.account === "separate") return "deliver";
   return "hold";
 }

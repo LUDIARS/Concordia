@@ -1,3 +1,4 @@
+import { consultIntakeVoucherField } from "../consult-intake-voucher.js";
 import { SlashCommandBuilder } from "discord.js";
 import type { DiscordCommandSpec } from "../command-port.js";
 import { callConcordia } from "./_util.js";
@@ -104,6 +105,10 @@ const spawnCommand: DiscordCommandSpec = {
         requester_discord_user_id: interaction.user.id,
         source_discord_guild_id: interaction.guildId,
         source_discord_channel_id: interaction.channelId,
+        ...consultIntakeVoucherField({
+          requesterId: interaction.user.id, subsidiaryId: deps.subsidiaryId ?? null,
+          guildId: interaction.guildId, channelId: interaction.channelId,
+        }),
         ...(templateProvider ? { provider: templateProvider } : {}),
       },
     );

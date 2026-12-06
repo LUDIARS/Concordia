@@ -21,6 +21,8 @@ const PROVIDERS: Record<ProviderName, AgentProvider | null> = {
   // local-llm (Lictor ネイティブ local-agent) は専用の AgentProvider 実装を持たない
   // (recovery 等の CLI 固有処理が無いため)。 unknown と同様 null で degrade する。
   "local-llm": null,
+  // consult-api (Cc が API を直接呼ぶ相談) は CLI を持たない。 recovery 等は無いので null。
+  "consult-api": null,
   unknown: null,
 };
 

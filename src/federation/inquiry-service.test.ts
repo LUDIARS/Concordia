@@ -5,6 +5,7 @@ import { createInquiryService, type InquiryService } from "./inquiry-service.js"
 import type { InquiryRunner } from "./inquiry-runner.js";
 
 const quietLog = { info: () => {}, warn: () => {} };
+const OWNER = { platform: "discord" as const, user_id: "333333333333333333" };
 
 function runnerFor(name: string, calls: string[]): InquiryRunner {
   return async (request) => {
@@ -13,9 +14,9 @@ function runnerFor(name: string, calls: string[]): InquiryRunner {
   };
 }
 
-/** 本社 1 + 拠点 2 (melpot / aws) を、 WS の代わりに非同期の関数呼び出しでつなぐ。 */
-function federation(opts: { online?: string[]; siteRunners?: boolean } = {}) {
-  const online = new Set(opts.online ?? ["melpot", "aws"]);
+/** 本社 1 + 拠点 2 (site1 / aws) を、 WS の代わりに非同期の関数呼び出しでつなぐ。 */
+function federation(opts: { online?: string[]; siteRunners?: boolean; ownersDeclared?: boolean } = {}) {
+  const online = new Set(opts.online ?? ["site1", "aws"]);
   const calls: string[] = [];
   const services: Record<string, InquiryService> = {};
   const deliver = (fn: () => void) => { setTimeout(fn, 0); };
@@ -31,12 +32,13 @@ function federation(opts: { online?: string[]; siteRunners?: boolean } = {}) {
       return true;
     },
     sendToHq: () => false,
-    isActiveSite: (id) => id === "melpot" || id === "aws",
+    isActiveSite: (id) => id === "site1" || id === "aws",
     isConnected: (id) => online.has(id),
     runner: () => runnerFor("hq", calls),
+    siteOwners: () => (opts.ownersDeclared === false ? null : [OWNER]),
     log: quietLog,
   });
-  for (const siteId of ["melpot", "aws"]) {
+  for (const siteId of ["site1", "aws"]) {
     services[siteId] = createInquiryService({
       role: () => ({ kind: "site", siteId }),
       sendToSite: () => false,
@@ -50,6 +52,7 @@ function federation(opts: { online?: string[]; siteRunners?: boolean } = {}) {
       isActiveSite: () => false,
       isConnected: () => false,
       runner: () => opts.siteRunners === false ? null : runnerFor(siteId, calls),
+      siteOwners: () => null,
       log: quietLog,
     });
   }
@@ -59,37 +62,48 @@ function federation(opts: { online?: string[]; siteRunners?: boolean } = {}) {
 describe("inquiry service", () => {
   it("HQ asks a site and receives its answer", async () => {
     const { services, calls } = federation();
-    const outcome = await services.hq!.request({ target: "melpot", prompt: "ログを見て" });
-    expect(outcome).toMatchObject({ ok: true, executedBy: "melpot", output: "melpot answered ログを見て" });
-    expect(calls).toEqual(["melpot<-hq:ログを見て"]);
+    const outcome = await services.hq!.request({ target: "site1", prompt: "ログを見て" });
+    expect(outcome).toMatchObject({ ok: true, executedBy: "site1", output: "site1 answered ログを見て" });
+    expect(calls).toEqual(["site1<-hq:ログを見て"]);
   });
 
   it("a site asks HQ", async () => {
     const { services, calls } = federation();
-    const outcome = await services.melpot!.request({ target: "hq", prompt: "版は?" });
+    const outcome = await services.site1!.request({ target: "hq", prompt: "版は?", actor: OWNER });
     expect(outcome).toMatchObject({ ok: true, executedBy: "hq" });
-    expect(calls).toEqual(["hq<-melpot:版は?"]);
+    expect(calls).toEqual(["hq<-site1:版は?"]);
   });
 
   it("a site asks another site through HQ", async () => {
     const { services, calls } = federation();
-    const outcome = await services.aws!.request({ target: "melpot", prompt: "状態" });
-    expect(outcome).toMatchObject({ ok: true, executedBy: "melpot", output: "melpot answered 状態" });
-    expect(calls).toEqual(["melpot<-aws:状態"]);
+    const outcome = await services.aws!.request({ target: "site1", prompt: "状態", actor: OWNER });
+    expect(outcome).toMatchObject({ ok: true, executedBy: "site1", output: "site1 answered 状態" });
+    expect(calls).toEqual(["site1<-aws:状態"]);
+  });
+
+  it("HQ refuses to relay or run a site's request unless the requester is a declared owner of the origin site (再レビュー 中 2)", async () => {
+    const { services, calls } = federation();
+    expect(await services.aws!.request({ target: "site1", prompt: "x" })).toMatchObject({ ok: false, error: expect.stringContaining("refused at HQ") });
+    expect(await services.aws!.request({ target: "hq", prompt: "x", actor: { platform: "discord", user_id: "555555555555555555" } }))
+      .toMatchObject({ ok: false, error: expect.stringContaining("not a declared owner") });
+    const undeclared = federation({ ownersDeclared: false });
+    expect(await undeclared.services.aws!.request({ target: "hq", prompt: "x", actor: OWNER })).toMatchObject({ ok: false });
+    expect(calls).toEqual([]);
+    expect(undeclared.calls).toEqual([]);
   });
 
   it("runs locally when a site targets itself", async () => {
     const { services, calls } = federation();
-    expect((await services.melpot!.request({ target: "melpot", prompt: "x" })).executedBy).toBe("melpot");
-    expect(calls).toEqual(["melpot<-melpot:x"]);
+    expect((await services.site1!.request({ target: "site1", prompt: "x" })).executedBy).toBe("site1");
+    expect(calls).toEqual(["site1<-site1:x"]);
   });
 
   it("reports an offline target without waiting for the timeout", async () => {
     const { services } = federation({ online: ["aws"] });
-    const fromHq = await services.hq!.request({ target: "melpot", prompt: "x" });
-    expect(fromHq).toMatchObject({ ok: false, error: "site is offline: melpot" });
-    const fromSite = await services.aws!.request({ target: "melpot", prompt: "x" });
-    expect(fromSite).toMatchObject({ ok: false, error: "site is offline: melpot" });
+    const fromHq = await services.hq!.request({ target: "site1", prompt: "x" });
+    expect(fromHq).toMatchObject({ ok: false, error: "site is offline: site1" });
+    const fromSite = await services.aws!.request({ target: "site1", prompt: "x", actor: OWNER });
+    expect(fromSite).toMatchObject({ ok: false, error: "site is offline: site1" });
   });
 
   it("returns the target's error when it has no runner", async () => {
@@ -100,21 +114,22 @@ describe("inquiry service", () => {
 
   it("ignores a result from a site other than the target", async () => {
     const { services } = federation();
-    const pending = services.hq!.request({ target: "melpot", prompt: "x" });
+    const pending = services.hq!.request({ target: "site1", prompt: "x" });
     services.hq!.onSiteResult("aws", {
       v: FEDERATION_PROTOCOL_VERSION, type: "inquiry-result", request_id: "unknown", ok: true, output: "forged", executed_by: "aws",
     });
-    expect((await pending).output).toBe("melpot answered x");
+    expect((await pending).output).toBe("site1 answered x");
   });
 
   it("fails pending inquiries when the link drops", async () => {
     const services = createInquiryService({
-      role: () => ({ kind: "site", siteId: "melpot" }),
+      role: () => ({ kind: "site", siteId: "site1" }),
       sendToSite: () => false,
       sendToHq: () => true,
       isActiveSite: () => false,
       isConnected: () => false,
       runner: () => null,
+      siteOwners: () => null,
       log: quietLog,
     });
     const pending = services.request({ target: "hq", prompt: "x", timeoutSec: 30 });

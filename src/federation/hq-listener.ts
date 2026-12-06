@@ -28,6 +28,7 @@ import {
 import type { FederationConfigSnapshot } from "./protocol.js";
 import type { FederationActivityReportFrame, FederationUsageReportFrame,FederationEgressRequestFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenRequestFrame } from "./protocol.js";
 import { isAllowedFederationRemote } from "./transport-policy.js";
+import type { FederationActor } from "./site-actor.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:3504b368 */
 import augurContract_85c790ae from './hq-listener-shutdown.contract.js'; /* augur-inject:contract-predicate:246c45a0 */
 
@@ -83,6 +84,11 @@ export interface FederationListenerDeps {
   handleMirrorOpen?: (siteId: string, request: FederationMirrorOpenRequestFrame) => Promise<{ ok: boolean; guildId?: string; channelId?: string; error?: string }>;
   /** 拠点のその日の作業記録を受け取る (SPEC-FED-SITE-ACTIVITY)。 応答は返さない。 */
   handleActivityReport?: (siteId: string, report: FederationActivityReportFrame) => void;
+  /**
+   * 認証済みの hello で拠点が名乗った持ち主の写し (SPEC-FED-OWNER-CHECK)。 名乗りが無い (古い拠点) ときは null。
+   * 本社は拠点への起動・注入・回答の前にこれと操作者を照合する。
+   */
+  recordSiteOwners?: (siteId: string, owners: readonly FederationActor[] | null) => void;
   /** 拠点のローカル Claude/Codex の週間使用量を受け取る (SPEC-FED-SITE-USAGE)。 応答は返さない。 */
   handleUsageReport?: (siteId: string, report: FederationUsageReportFrame) => void;
   /**
@@ -294,6 +300,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
 
         sockets.set(siteId, { ws, lastSentSeq: 0, isAlive: true });
         deps.sites.touchConnected(siteId, siteVersion, platform);
+        deps.recordSiteOwners?.(siteId, frame.owner_ids ?? null);
         deps.connections.attach({
           siteId,
           connectedAtSec: nowSec(),

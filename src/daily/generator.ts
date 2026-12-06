@@ -25,7 +25,7 @@ export async function generateDayReport(
   const range = dayRange(date);
   const sessions = sessionsRepo.listSessionsInRange(range.startTs, range.endTs);
   const bullets = aggregateDay(date_iso, sessions, sessionsRepo);
-  // 拠点の作業は本社の日報に拠点ごとの欄として載せる (SPEC-FED-SITE-ACTIVITY)。
+  // 本社が拠点へ配送したタスクは、 本社の日報に拠点ごとの欄として載せる (SPEC-FED-SITE-ACTIVITY)。
   const sites = summarizeSiteActivity(siteActivity);
   if (sites.length) bullets.sites = sites;
 
@@ -34,7 +34,7 @@ export async function generateDayReport(
     summary_md = await narrativeViaCli(bullets);
   }
   if (!summary_md) {
-    summary_md = templateSummary(bullets);
+    summary_md = templateDaySummary(bullets);
   }
 
   return {
@@ -61,8 +61,7 @@ async function narrativeViaCli(b: DayBullets): Promise<string | null> {
     "- ハイライト (今日うまくいったこと、 ファイル / branch / 機能で何が動いたか)",
     "- 引っかかったこと / lost セッション / 解決待ち",
     "- 明日への手筋 / 引継ぎメモ",
-    "- 入力データに sites があれば、本社とは別に拠点ごとの段落を設けて、その拠点でやったことを書く (拠点の作業を本社の作業と混ぜない)",
-    "- 拠点の prs (その拠点のセッションが提出した PR) があれば、その拠点の段落でリポジトリ・番号・題名・状態を挙げる",
+    "- 入力データに sites があれば、本社とは別に拠点ごとの段落を設けて、本社がその拠点へ配送したタスクの件数・状態・結果の数を書く (拠点の作業を本社の作業と混ぜない)",
     "",
     "## トーン",
     "- AI 同士の対話前提なので人間配慮不要",
@@ -83,7 +82,8 @@ async function narrativeViaCli(b: DayBullets): Promise<string | null> {
   return text;
 }
 
-function templateSummary(b: DayBullets): string {
+/** template の本文 (AI が使えないとき・拠点の段落を外して作り直すとき)。 */
+export function templateDaySummary(b: DayBullets): string {
   const lines: string[] = [];
   lines.push(`# ${b.date_iso} の日報 (template fallback)`);
   lines.push("");
@@ -104,18 +104,11 @@ function templateSummary(b: DayBullets): string {
   for (const site of b.sites ?? []) {
     lines.push("");
     lines.push(`## 拠点: ${site.site_name}`);
-    lines.push(`- session: ${site.session_count} 件 / 合計時間: ${formatDuration(site.total_duration_sec)}`);
-    if (site.repos.length) lines.push(`- repos: ${site.repos.join(", ")}`);
-    for (const s of site.sessions) {
-      lines.push(`- ${s.title ?? s.id} (${s.status}${s.branch ? `, ${s.branch}` : ""})`);
+    lines.push(`- 配送したタスク: ${site.delivery_count} 件`);
+    for (const d of site.deliveries) {
+      lines.push(`- <#${d.delivery_id}> (${d.status})`);
     }
-    if (site.prs.length) {
-      lines.push(`- PR: ${site.prs.length} 件`);
-      for (const pr of site.prs) {
-        const label = `${pr.repo}${pr.source === "local" ? " (local)" : ""} #${pr.number}`;
-        lines.push(`  - ${label} ${pr.title || "(無題)"} [${pr.state}]${pr.url ? ` ${pr.url}` : ""}`);
-      }
-    }
+    if (site.result_count) lines.push(`- 結果: ${site.result_count} 件`);
   }
   return lines.join("\n");
 }

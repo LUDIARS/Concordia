@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  ACTIVITY_REPORT_MAX_PRS,
-  ACTIVITY_REPORT_MAX_SESSIONS,
-  ACTIVITY_SESSION_MAX_PRS,
+  ACTIVITY_DELIVERY_MAX_RESULTS,
+  ACTIVITY_REPORT_MAX_DELIVERIES,
+  ACTIVITY_REPORT_MAX_RESULTS,
   FEDERATION_PROTOCOL_VERSION,
   parseFederationFrame,
   serializeFederationFrame,
@@ -27,51 +27,48 @@ describe("federation protocol", () => {
     }
   });
 
-  it("accepts a site activity report and rejects one over the session cap", () => {
-    const session = {
-      id: "s-1", title: "日報", repo: "Concordia", branch: "main", provider: "claude-code",
-      status: "ended", started_at: 1, ended_at: 2, duration_sec: 1,
-    };
+  it("accepts a delivery report and rejects one over the cap or with fields outside the table (C5)", () => {
+    const delivery = { delivery_id: "222222222222222222", status: "ended" as const, started_at: 1, ended_at: 2 };
     const ok = parseFederationFrame(serializeFederationFrame({
-      type: "activity-report", date_iso: "2026-10-14", generated_at: 3, session_count: 1, sessions: [session],
+      type: "activity-report", date_iso: "2026-10-14", generated_at: 3, delivery_count: 1, deliveries: [delivery],
     }));
     expect(ok.ok).toBe(true);
     const tooMany = parseFederationFrame(JSON.stringify({
-      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, session_count: 81,
-      sessions: Array.from({ length: ACTIVITY_REPORT_MAX_SESSIONS + 1 }, (_, i) => ({ ...session, id: `s-${i}` })),
+      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, delivery_count: 81,
+      deliveries: Array.from({ length: ACTIVITY_REPORT_MAX_DELIVERIES + 1 }, () => delivery),
     }));
     expect(tooMany.ok).toBe(false);
-    const extraField = parseFederationFrame(JSON.stringify({
-      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, session_count: 1,
-      sessions: [{ ...session, metadata: "{}" }],
+    for (const extra of [{ metadata: "{}" }, { title: "題名" }, { repo: "r" }, { branch: "b" }, { provider: "codex" }, { duration_sec: 1 }]) {
+      const frame = parseFederationFrame(JSON.stringify({
+        v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, delivery_count: 1, deliveries: [{ ...delivery, ...extra }],
+      }));
+      expect(frame.ok, JSON.stringify(extra)).toBe(false);
+    }
+    // 配送 ID は本社のスレッド ID (snowflake) だけ。 拠点のセッション ID は送れない。
+    const sessionId = parseFederationFrame(JSON.stringify({
+      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, delivery_count: 1, deliveries: [{ ...delivery, delivery_id: "sess-abc" }],
     }));
-    expect(extraField.ok).toBe(false);
+    expect(sessionId.ok).toBe(false);
   });
 
-  it("accepts sessions with submitted PRs, keeps PR-less (old site) reports, and enforces the PR caps", () => {
-    const session = {
-      id: "s-1", title: "日報", repo: "Concordia", branch: "main", provider: "claude-code",
-      status: "ended", started_at: 1, ended_at: 2, duration_sec: 1,
-    };
-    const pr = { source: "github", repo: "LUDIARS/Concordia", number: 1, title: "PR", state: "open", url: "https://github.com/LUDIARS/Concordia/pull/1" };
-    const frame = (sessions: unknown[]) => parseFederationFrame(JSON.stringify({
-      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, session_count: sessions.length, sessions,
+  it("accepts result references (https URL / site artifact id) and enforces the result caps", () => {
+    const delivery = { delivery_id: "222222222222222222", status: "ended" as const, started_at: 1, ended_at: 2 };
+    const url = { kind: "url", url: "https://github.com/LUDIARS/Concordia/pull/1" };
+    const frame = (deliveries: unknown[]) => parseFederationFrame(JSON.stringify({
+      v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 3, delivery_count: deliveries.length, deliveries,
     }));
-    expect(frame([{ ...session, prs: [pr, { ...pr, source: "local", number: 2, url: null }] }]).ok).toBe(true);
-    // 旧版の拠点は prs を送らない。
-    expect(frame([session]).ok).toBe(true);
-    // PR の余計な項目 (本文など) は拒否する。
-    expect(frame([{ ...session, prs: [{ ...pr, body: "secret" }] }]).ok).toBe(false);
-    expect(frame([{ ...session, prs: [{ ...pr, source: "gitlab" }] }]).ok).toBe(false);
-    expect(frame([{ ...session, prs: [{ ...pr, title: "x".repeat(151) }] }]).ok).toBe(false);
-    // セッションあたりの上限。
-    const perSession = Array.from({ length: ACTIVITY_SESSION_MAX_PRS + 1 }, (_, i) => ({ ...pr, number: i + 1 }));
-    expect(frame([{ ...session, prs: perSession }]).ok).toBe(false);
-    // 報告全体の上限。
-    const full = Array.from({ length: ACTIVITY_SESSION_MAX_PRS }, (_, i) => ({ ...pr, number: i + 1 }));
-    const sessionsAtCap = Array.from({ length: ACTIVITY_REPORT_MAX_PRS / ACTIVITY_SESSION_MAX_PRS }, (_, i) => ({ ...session, id: `s-${i}`, prs: full }));
-    expect(frame(sessionsAtCap).ok).toBe(true);
-    expect(frame([...sessionsAtCap, { ...session, id: "over", prs: [pr] }]).ok).toBe(false);
+    expect(frame([{ ...delivery, results: [url, { kind: "site-artifact", id: "local-pr:2" }] }]).ok).toBe(true);
+    expect(frame([delivery]).ok).toBe(true);
+    // 余計な項目 (題名など)・http の URL・PR の形は拒否する。
+    expect(frame([{ ...delivery, results: [{ ...url, title: "PR" }] }]).ok).toBe(false);
+    expect(frame([{ ...delivery, results: [{ kind: "url", url: "http://example.invalid/x" }] }]).ok).toBe(false);
+    expect(frame([{ ...delivery, results: [{ source: "github", repo: "r", number: 1, title: "t", state: "open", url: null }] }]).ok).toBe(false);
+    const perDelivery = Array.from({ length: ACTIVITY_DELIVERY_MAX_RESULTS + 1 }, (_, i) => ({ kind: "site-artifact", id: `local-pr:${i}` }));
+    expect(frame([{ ...delivery, results: perDelivery }]).ok).toBe(false);
+    const full = Array.from({ length: ACTIVITY_DELIVERY_MAX_RESULTS }, (_, i) => ({ kind: "site-artifact", id: `local-pr:${i}` }));
+    const atCap = Array.from({ length: ACTIVITY_REPORT_MAX_RESULTS / ACTIVITY_DELIVERY_MAX_RESULTS }, () => ({ ...delivery, results: full }));
+    expect(frame(atCap).ok).toBe(true);
+    expect(frame([...atCap, { ...delivery, results: [url] }]).ok).toBe(false);
   });
 
   it("rejects unsupported protocol versions", () => {

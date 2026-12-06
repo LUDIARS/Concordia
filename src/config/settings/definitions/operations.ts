@@ -446,7 +446,8 @@ export const MANAGEMENT_SETTINGS: readonly SettingDefinition[] = [
 
 export const FEDERATION_SETTINGS: readonly SettingDefinition[] = [
   envBoolean("federation.listen_enabled", "federation", "本社 listener を立てる", "CONCORDIA_FEDERATION_LISTEN", false, "拠点からの接続を受ける連合 listener を起動する。 既定 OFF (opt-in)。"),
-  envBoolean("federation.inquiry_accept", "federation", "拠点間ワンショット調査を受ける", "CONCORDIA_FEDERATION_INQUIRY_ACCEPT", false, "1 のとき他拠点からの調査依頼で、 この PC の作業ルート配下に読み取り専用の claude -p を動かす。 既定 OFF。 今はこの PC の CLI ログインで動くため、 別アカウント (API キー) へ移すまで有効にしない (spec/feature/separate-account-one-shot.md §6)。"),
+  envBoolean("federation.inquiry_accept", "federation", "拠点間ワンショット調査を受ける", "CONCORDIA_FEDERATION_INQUIRY_ACCEPT", false, "1 のとき他拠点からの調査依頼で、 この PC の作業ルート配下に読み取り専用の claude -p を動かす。 既定 OFF。 別アカウント (API キー) で動かせるまでは 1 にしても調査を断り、 受付ログだけ残す (spec/feature/federation-link.md SPEC-FED-INQUIRY)。"),
+  envBoolean("federation.site_mirror", "federation", "拠点のセッションを本社へ映す", "CONCORDIA_FEDERATION_SITE_MIRROR", false, "拠点で動かす設定。 1 のときだけ、 拠点で起動したセッションの会話を本社の Session フォーラムへ映す。 既定 OFF (拠点の持ち主が有効にしたときだけ)。 映す本文は秘密情報を伏せてから送る (spec/feature/federation-link.md SPEC-FED-SITE-SESSION-MIRROR)。"),
   envBoolean("federation.allow_any_remote", "federation", "listener の接続元を制限しない", "CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE", false, "1 のとき loopback・tailnet 以外からの接続も受ける。 TLS 前段 (逆プロキシ) で守る構成だけで使う。"),
   envString("federation.listen_host", "federation", "listener の bind ホスト", "CONCORDIA_FEDERATION_LISTEN_HOST", null, "連合 listener の待ち受けアドレス。"),
   envInteger("federation.listen_port", "federation", "listener のポート", "CONCORDIA_FEDERATION_LISTEN_PORT", null, "連合 listener のポート。 listener 有効時は必須 (暗黙の既定ポートで外部面を立てない)。"),

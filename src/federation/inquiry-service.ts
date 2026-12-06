@@ -19,6 +19,8 @@ import {
   validateHqInquiryTarget,
 } from "./inquiry-policy.js";
 import type { InquiryRunner } from "./inquiry-runner.js";
+import type { FederationActor } from "./site-actor.js";
+import { checkInquiryRelayActor, inquiryRelayRefusalMessage } from "./inquiry-intake.js";
 
 export type InquiryRole = { kind: "hq" } | { kind: "site"; siteId: string } | { kind: "none" };
 
@@ -31,6 +33,8 @@ export interface InquiryServicePorts {
   isActiveSite(siteId: string): boolean;
   isConnected(siteId: string): boolean;
   runner(): InquiryRunner | null;
+  /** 本社: 拠点が hello で名乗った持ち主の写し (無ければ null。 中継・実行を断る)。 */
+  siteOwners(siteId: string): readonly FederationActor[] | null;
   log: { info(message: string): void; warn(message: string): void };
 }
 
@@ -39,6 +43,11 @@ export interface InquiryRequestInput {
   prompt: string;
   project?: string;
   timeoutSec?: number;
+  /**
+   * 調査を操作した人。 人の画面 (Discord) から依頼したときだけ載せる。 API・AI セッション発は載せない
+   * (実行側が断る)。 自己申告を受ける入口から渡してはいけない。
+   */
+  actor?: FederationActor;
 }
 
 export interface InquiryService {
@@ -63,10 +72,10 @@ function failure(executedBy: string, error: string): InquiryOutcome {
 export function createInquiryService(ports: InquiryServicePorts): InquiryService {
   const broker = createInquiryBroker();
 
-  const runLocal = async (selfId: string, origin: string, frame: { prompt: string; project?: string; timeout_sec: number }): Promise<InquiryOutcome> => {
+  const runLocal = async (selfId: string, origin: string, frame: { prompt: string; project?: string; timeout_sec: number; actor?: FederationActor }): Promise<InquiryOutcome> => {
     const runner = ports.runner();
     if (!runner) return failure(selfId, "inquiry runner is unavailable on this Concordia");
-    const result = await runner({ origin, prompt: frame.prompt, project: frame.project, timeoutSec: frame.timeout_sec });
+    const result = await runner({ origin, prompt: frame.prompt, project: frame.project, timeoutSec: frame.timeout_sec, ...(frame.actor ? { actor: frame.actor } : {}) });
     return { ok: result.ok, output: result.output, error: result.error, executedBy: selfId, durationMs: result.durationMs };
   };
 
@@ -85,7 +94,12 @@ export function createInquiryService(ports: InquiryServicePorts): InquiryService
       const role = ports.role();
       const timeoutSec = clampInquiryTimeoutSec(input.timeoutSec);
       const requestId = randomUUID();
-      const frame = { prompt: input.prompt, ...(input.project ? { project: input.project } : {}), timeout_sec: timeoutSec };
+      const frame = {
+        prompt: input.prompt,
+        ...(input.project ? { project: input.project } : {}),
+        timeout_sec: timeoutSec,
+        ...(input.actor ? { actor: input.actor } : {}),
+      };
       const waitMs = timeoutSec * 1000 + INQUIRY_RESPONSE_GRACE_MS;
       if (role.kind === "none") return failure(input.target, "federation is not configured on this Concordia");
 
@@ -110,6 +124,12 @@ export function createInquiryService(ports: InquiryServicePorts): InquiryService
     },
 
     onSiteRequest(fromSite, frame) {
+      const requester = checkInquiryRelayActor(ports.siteOwners(fromSite), frame.actor);
+      if (!requester.ok) {
+        ports.log.warn(`federation inquiry rejected request=${frame.request_id} from=${fromSite}: requester ${requester.reason}`);
+        ports.sendToSite(fromSite, resultFrame(frame.request_id, failure(frame.target, inquiryRelayRefusalMessage(requester.reason))));
+        return;
+      }
       const route = decideHqInquiryRoute({
         origin: frame.origin,
         target: frame.target,

@@ -392,6 +392,8 @@ export interface ForumSpawnIntakeResumeDeps {
       effort?: string;
       /** 起動先の質問で選んだ拠点 ID (本社は FORUM_SPAWN_HQ_SITE)。 */
       site?: string;
+      /** 答えた人。 拠点へ渡すときの操作者 (スレッドの作成者ではない)。 */
+      actorUserId: string;
     },
   ) => Promise<void>;
   /** スレッドへの通常返信 (webhook 可)。 */
@@ -433,7 +435,7 @@ export async function handleForumSpawnIntakeReply(
   }
 
   // 事前ヒアリングへの返信は見出し付きで足す。 ラベルの無い返信を、 聞いた項目への答えとして読むため。
-  await resume(deps, pending, [pending.missing.includes("consultation") ? consultIntakeReplyBlock(text) : text]);
+  await resume(deps, pending, reply.authorId, [pending.missing.includes("consultation") ? consultIntakeReplyBlock(text) : text]);
   return true;
 }
 
@@ -515,7 +517,7 @@ export async function dispatchForumSpawnIntakeInteraction(
       if (!current || current === claimed) store.set(threadId, pending);
       throw error;
     }
-    await resume(deps, pending, [], {
+    await resume(deps, pending, ix.user.id, [], {
       model: chosen.nick,
       ...(pending.chosenEffort ? { effort: pending.chosenEffort } : {}),
     });
@@ -568,7 +570,7 @@ export async function dispatchForumSpawnIntakeInteraction(
       components: [],
       allowedMentions: { parse: [] },
     });
-    await resume(deps, pending, [], { site: selected });
+    await resume(deps, pending, ix.user.id, [], { site: selected });
     return;
   }
 
@@ -579,7 +581,7 @@ export async function dispatchForumSpawnIntakeInteraction(
       components: [],
       allowedMentions: { parse: [] },
     });
-    await resume(deps, pending, [], { template: selected });
+    await resume(deps, pending, ix.user.id, [], { template: selected });
     return;
   }
 
@@ -591,7 +593,7 @@ export async function dispatchForumSpawnIntakeInteraction(
   // 選んだ project は override として確定させる。 子会社の関係プロジェクトは project code
   // registry に載っていないことがあり、本文追記だけだと再解決に失敗して質問がループする。
   // 本文にも残すのは、起動セッションへ注入される初回指示に対象を明記するため。
-  await resume(deps, pending, [`関係プロジェクト: ${selected}`], { project: selected });
+  await resume(deps, pending, ix.user.id, [`関係プロジェクト: ${selected}`], { project: selected });
 }
 
 export function pruneForumSpawnIntakes(store: ForumSpawnIntakeStore, now = Date.now()): void {
@@ -618,6 +620,8 @@ export function forumSpawnIntakeGiveUpMessage(missing: readonly ForumSpawnMissin
 async function resume(
   deps: ForumSpawnIntakeResumeDeps,
   pending: PendingForumSpawnIntake,
+  /** 答えた人 (Discord が認証したユーザー)。 拠点へ渡すときの操作者になる。 */
+  actorUserId: string,
   additions: readonly string[],
   overrides: { template?: string; project?: string; model?: string; effort?: string; site?: string } = {},
 ): Promise<void> {
@@ -635,6 +639,7 @@ async function resume(
       ...(overrides.model ? { model: overrides.model } : {}),
       ...(overrides.effort ? { effort: overrides.effort } : {}),
       ...(overrides.site ? { site: overrides.site } : {}),
+      actorUserId,
     });
   } catch (error) {
     deps.log.warn(`forum-spawn intake resume failed thread=${pending.threadId}: ${(error as Error).message}`);
@@ -651,6 +656,9 @@ function isAnswerAllowed(
   userId: string,
 ): boolean {
   if (userId === pending.requesterUserId) return true;
+  // 起動先 (拠点) を聞いている間は依頼者本人だけが答えられる。 拠点行きの操作は本人が拠点の持ち主かで決まるため、
+  // 他の人の回答で拠点へ渡さない (SPEC-FED-OWNER-CHECK)。
+  if (pending.missing.includes("site")) return false;
   return deps.isLaunchUserAllowed?.(userId) === true;
 }
 

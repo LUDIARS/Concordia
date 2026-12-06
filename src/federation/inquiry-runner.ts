@@ -5,14 +5,23 @@
  * @implements spec/feature/federation-link.md §拠点間ワンショット調査 (SPEC-FED-INQUIRY)
  */
 import { execFile, type ChildProcess } from "node:child_process";
-import { realpath, stat } from "node:fs/promises";
-import { resolve as resolvePath, relative, isAbsolute, sep } from "node:path";
 import { spawnOneShot, resolveModel } from "@ludiars/one-shot";
 import { windowsTreeKillArgs } from "../processes/runner.js";
 import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import { claudeLaunch } from "../rules/claude-runner.js";
 import { buildInquiryPrompt, inquiryClaudeArgs, truncateInquiryOutput } from "./inquiry-policy.js";
+import { redactFederationText } from "./federation-redact.js";
 import { inquiryReadSettings } from "./inquiry-read-settings.js";
+import type { SiteWorkspaceResolver } from "./site-workspace-env.js";
+import type { FederationActor } from "./site-actor.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
+import {
+  createInquiryRateWindow,
+  decideInquiryIntake,
+  inquiryReceiptLine,
+  inquiryRefusalMessage,
+  type InquiryRateWindow,
+} from "./inquiry-intake.js";
 
 export const INQUIRY_QUEUE_LIMIT = 3;
 const STDERR_TAIL = 400;
@@ -22,6 +31,8 @@ export interface InquiryRunRequest {
   prompt: string;
   project?: string;
   timeoutSec: number;
+  /** 調査を操作した人 (依頼元の Discord で確かめた人)。 無ければ実行しない。 */
+  actor?: FederationActor;
 }
 
 export interface InquiryRunResult {
@@ -32,21 +43,6 @@ export interface InquiryRunResult {
 }
 
 export type InquiryRunner = (request: InquiryRunRequest) => Promise<InquiryRunResult>;
-
-/** 依頼が名指ししたプロジェクトを作業ルート配下から探す。 無指定なら最初のルート。 */
-export async function resolveInquiryCwd(roots: readonly string[], project: string | undefined): Promise<string | null> {
-  if (project !== undefined && (!project || /[\\/:\0]/.test(project) || project === "." || project === "..")) return null;
-  for (const root of project ? roots : roots.slice(0, 1)) {
-    try {
-      const realRoot = await realpath(root);
-      const candidate = await realpath(resolvePath(realRoot, project ?? "."));
-      const rel = relative(realRoot, candidate);
-      if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) continue;
-      if ((await stat(candidate)).isDirectory()) return candidate;
-    } catch { /* Missing or inaccessible roots do not authorize a fallback outside the configured roots. */ }
-  }
-  return null;
-}
 
 /** セッション・コーディネータの識別子を子へ渡さない (別セッションを名乗らせない)。 */
 export function inquiryEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -111,7 +107,22 @@ async function runClaudeOnce(input: { cwd: string; prompt: string; timeoutMs: nu
 }
 
 export function createInquiryRunner(deps: {
-  workspaceRoots(): readonly string[];
+  /**
+   * 調査する場所を、 依頼が名指しした許可リストのキーから選ぶ (SPEC-FED-SITE-WORKSPACES)。 許可リストに無い・
+   * 名指しが無く選べないときは調査しない。 作業ルート全体を既定にしない。
+   */
+  resolveWorkspace: SiteWorkspaceResolver;
+  /** 実行側の持ち主の判定 (env の CONCORDIA_OWNER_*)。 未注入なら誰も持ち主ではない (全部断る)。 */
+  inputAuthority?: InputAuthorityResolver;
+  /**
+   * 別アカウント (組織名義の API キー) で調査を動かせるか。 false の間は個人ログインで動かさないため全部断る。
+   * 既定 false (読取ガードの hook と別アカウント起動の --bare が両立するまで、 本番は false のまま)。
+   */
+  separateAccountReady?: () => boolean;
+  /** 依頼元ごとの回数の窓。 既定は 1 時間に 5 回。 */
+  rateWindow?: InquiryRateWindow;
+  /** 受付の記録 (依頼元・キー・文字数・判定。 本文なし)。 既定は捨てる。 */
+  receipt?: (line: string) => void;
   /** テスト差し替え用。 既定は claude -p。 */
   execute?: (input: { cwd: string; prompt: string; timeoutMs: number }) => Promise<{ ok: boolean; output: string; error: string | null }>;
   now?: () => number;
@@ -121,6 +132,7 @@ export function createInquiryRunner(deps: {
   const execute = deps.execute ?? runClaudeOnce;
   const now = deps.now ?? Date.now;
   const record = deps.record ?? recordLocalOneShot;
+  const rateWindow = deps.rateWindow ?? createInquiryRateWindow();
   let running = false;
   const queue: Array<() => void> = [];
 
@@ -137,19 +149,26 @@ export function createInquiryRunner(deps: {
 
   return async (request) => {
     const started = now();
+    // 受付: 操作した人・別アカウント・回数を見て、 記録を残してから進む (本文は記録しない)。
+    const decision = decideInquiryIntake({
+      actor: request.actor,
+      inputAuthority: deps.inputAuthority,
+      separateAccountReady: deps.separateAccountReady?.() === true,
+      takeRate: () => rateWindow.take(request.origin, started),
+    });
+    deps.receipt?.(inquiryReceiptLine({ origin: request.origin, project: request.project, promptLength: request.prompt.length, decision }));
+    if (!decision.ok) {
+      return { ok: false, output: "", error: inquiryRefusalMessage(decision.reason), durationMs: 0 };
+    }
     if (!(await acquire())) {
       return { ok: false, output: "", error: "this site is busy with other inquiries; retry later", durationMs: 0 };
     }
     try {
-      const cwd = await resolveInquiryCwd(deps.workspaceRoots(), request.project);
-      if (!cwd) {
-        return {
-          ok: false,
-          output: "",
-          error: request.project ? `project not found under workspace roots: ${request.project}` : "no workspace root is configured",
-          durationMs: now() - started,
-        };
+      const workspace = await deps.resolveWorkspace(request.project);
+      if (!workspace.ok) {
+        return { ok: false, output: "", error: `inquiry refused: ${workspace.error}`.slice(0, 500), durationMs: now() - started };
       }
+      const cwd = workspace.cwd;
       const prompt = buildInquiryPrompt({ origin: request.origin, prompt: request.prompt, cwd });
       const result = await execute({ cwd, prompt, timeoutMs: request.timeoutSec * 1000 });
       record({
@@ -167,12 +186,12 @@ export function createInquiryRunner(deps: {
       });
       return {
         ok: result.ok,
-        output: truncateInquiryOutput(result.output),
-        error: result.error ? result.error.slice(0, 500) : null,
+        output: truncateInquiryOutput(result.output, undefined, cwd),
+        error: result.error ? redactFederationText(result.error, cwd).slice(0, 500) : null,
         durationMs: now() - started,
       };
     } catch (error) {
-      return { ok: false, output: "", error: String(error).slice(0, 500), durationMs: now() - started };
+      return { ok: false, output: "", error: redactFederationText(String(error)).slice(0, 500), durationMs: now() - started };
     } finally {
       release();
     }

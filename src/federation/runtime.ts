@@ -37,7 +37,7 @@ import { authorizeEgressRequest, resolveDepartmentRoute } from "./department-rou
 import { resolveExplicitSite, resolveSiteFromForumTags, resolveSiteFromSiteNameTags, resolveSiteFromText, siteNameTagsOf, sitesForProject, spawnSiteChoices } from "./forum-site-routing.js";
 import { createSiteProjectsStore } from "./site-projects.js";
 import type { RemoteSpawnOptions } from "./remote-session-payload.js";
-import { buildRemoteSpawnPayload } from "./remote-session-payload.js";
+import { buildRemoteSpawnPayload, remoteCommandExpiresAt } from "./remote-session-payload.js";
 import { createRemoteThreadRegistry, requesterMentionFor } from "./remote-thread-registry.js";
 import { createInquiryService, type InquiryRequestInput } from "./inquiry-service.js";
 import type { InquiryOutcome } from "./inquiry-broker.js";
@@ -52,6 +52,7 @@ import { createSiteActivityStore } from "./site-activity-store.js";
 import { createSiteUsageStore } from "./site-usage-store.js";
 import type { SiteUsageEntry, SiteUsageReport } from "./site-usage.js";
 import type { SiteActivityEntry, SiteDayActivity } from "../daily/site-activity.js";
+import { checkHqSiteActor, type FederationActor, type FederationIngressRouteResult, type SiteActorDecision, type SiteActorDenial } from "./site-actor.js";
 import { createSessionMirrorStore, HQ_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
 
 export interface FederationIngressInput {
@@ -106,13 +107,25 @@ export interface FederationRuntime {
    * 以後は両ロールの設定変更へ追随する (再起動不要)。
    */
   startRoles(): Promise<void>;
-  /** Discord ingress が担当拠点へ渡せた場合だけ true。 */
-  routeIngress(input: FederationIngressInput): boolean;
   /**
-   * その発言が拠点へ渡る場所 (拠点に渡したスレッド・拠点の部署) か。 送らずに確かめるだけ。
+   * Discord ingress を担当拠点へ渡す。 拠点へ渡すべき発言で、 操作した人が拠点の持ち主でなければ渡さず `denied`
+   * (本社の会話にもしない)。 拠点の扱いでなければ `none`。
+   */
+  routeIngress(input: FederationIngressInput): FederationIngressRouteResult;
+  /**
+   * その発言が拠点へ渡る場所 (本社が拠点へ配送したスレッド) か。 送らずに確かめるだけ。
    * 持ち主でない人の発言を転送せず保留するときの判定に使う (spec/feature/conversation-hold.md)。
    */
   wouldRouteIngress(input: Pick<FederationIngressInput, "guild_id" | "channel_id" | "applied_tag_names">): boolean;
+  /**
+   * 拠点へ配送したスレッドで、 その人が配送先の拠点の持ち主か (拠点が hello で名乗った写しで判定)。
+   * 拠点行きの操作の権限は本社の持ち主かどうかではなく、 これだけで決める (SPEC-FED-OWNER-CHECK 案 A)。
+   */
+  isSiteOwnerForThread(input: { channelId: string; userId: string }): boolean;
+  /**
+   * `/spawn site:` の起動先を、 スレッドを作る前に確かめる (投稿しない・積まない)。 routeSiteSpawn と同じ判定。
+   */
+  checkSiteSpawn(input: { site: string; authorId: string | null }): { ok: true; siteId: string; siteName: string } | { ok: false; reason: "unknown_site" | "inactive_site" | "ambiguous_site" | "listener_unavailable" | SiteActorDenial };
   /**
    * Session forum の拠点タグ付き新規投稿を、その拠点での起動指示として渡す (Phase 4)。
    * 渡せたら拠点情報、拠点指定が無い・listener 停止中は null (本社で起動する)。
@@ -125,9 +138,11 @@ export interface FederationRuntime {
     body: string;
     runtimeRules: readonly string[];
     appliedTagNames: readonly string[];
-    /** 本社が投稿から解決したプロジェクト。 拠点はこれで cwd を決める (無ければ拠点の workspace root)。 */
+    /** 本社が投稿から解決したプロジェクト。 拠点は自分の許可リストのキーとして使う (場所は拠点が決める)。 */
     project?: string | null;
-  }): { siteId: string; siteName: string } | null;
+    /** true なら起動先を確かめるだけ (スレッドの記録も、 拠点への送信もしない)。 */
+    preview?: boolean;
+  }): { siteId: string; siteName: string; denied?: SiteActorDenial } | null;
   /** `/spawn site:` の補完候補 (有効な拠点)。 */
   listSpawnSites(): Array<{ siteId: string; name: string }>;
   /** project を担当する有効な拠点。 空なら本社で起動する。 */
@@ -146,7 +161,7 @@ export interface FederationRuntime {
     options: RemoteSpawnOptions;
     /** forum 起動のランタイムルールタグ。 `/spawn` は持たない。 */
     runtimeRules?: readonly string[];
-  }): { ok: true; siteId: string; siteName: string } | { ok: false; reason: "unknown_site" | "inactive_site" | "ambiguous_site" | "listener_unavailable" };
+  }): { ok: true; siteId: string; siteName: string } | { ok: false; reason: "unknown_site" | "inactive_site" | "ambiguous_site" | "listener_unavailable" | SiteActorDenial };
   /** Discord のタグ同期用。Villa から PC が取れなければ有効な拠点名を返す。 */
   listForumSiteTagNames(): Promise<string[]>;
   /** 拠点ロール: 本社から届いた event payload の受け手。 */
@@ -163,6 +178,8 @@ export interface FederationRuntime {
   sendActivityReport(report: SiteDayActivity): boolean;
   /** 本社: 拠点から受け取った指定日の作業記録 (有効な拠点だけ)。 */
   siteActivityFor(dateIso: string): SiteActivityEntry[];
+  /** 本社: 拠点の作業記録の保存期間切れ・旧形式を消す (起動時と日次)。 消した件数。 */
+  sweepSiteActivity(): number;
   /** 拠点ロール: ローカル Claude/Codex の週間使用量を本社へ送る (SPEC-FED-SITE-USAGE)。 link 中でなければ false。 */
   sendUsageReport(report: SiteUsageReport): boolean;
   /** 本社: 拠点から受け取った最新の週間使用量 (有効な拠点だけ)。 */
@@ -190,6 +207,11 @@ export interface FederationRuntimeOptions {
   settings?: SettingsStore;
   /** 設定変更を拾う間隔 (ms)。 既定 10 秒。 */
   settingsPollMs?: number;
+  /**
+   * 拠点ロール: hello で本社へ名乗る持ち主の写し (拠点の env の `CONCORDIA_OWNER_*`、 SPEC-FED-OWNER-CHECK)。
+   * 未注入なら名乗らない (本社はこの拠点へ起動・注入・回答を渡さない)。
+   */
+  siteOwnerIds?: () => readonly FederationActor[];
 }
 
 export function createFederationRuntime(opts: FederationRuntimeOptions): FederationRuntime {
@@ -263,6 +285,16 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     return site?.status === "active" ? site.name || site.site_id : null;
   };
   let inquiryRunner: InquiryRunner | null = null;
+  /**
+   * 本社: 拠点が hello で名乗った持ち主の写し (SPEC-FED-OWNER-CHECK)。 プロセス内だけで持ち、 DB に残さない。
+   * 切断後も次の hello まで残す (未接続の拠点へ outbox で起動を積めるように)。 本社の再起動後は名乗り直すまで空。
+   */
+  const siteOwners = new Map<string, readonly FederationActor[] | null>();
+  /** 本社で拠点へ AI 実行系の指令を渡す前の照合 (Discord で確かめた操作者 = 拠点の持ち主)。 */
+  const authorizeSiteActor = (siteId: string, authorId: string | null | undefined): SiteActorDecision =>
+    checkHqSiteActor(siteOwners.get(siteId) ?? null, authorId ? { platform: "discord", user_id: authorId } : null);
+  const discordActor = (authorId: string | null | undefined): FederationActor | null =>
+    authorId ? { platform: "discord", user_id: authorId } : null;
   const inquiries = createInquiryService({
     role: () => listener ? { kind: "hq" } : siteClient && siteBinding ? { kind: "site", siteId: siteBinding.siteId } : { kind: "none" },
     sendToSite: (siteId, frame) => listener?.send(siteId, frame) ?? false,
@@ -270,6 +302,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     isActiveSite: (siteId) => sites.find(siteId)?.status === "active",
     isConnected: (siteId) => connections.get(siteId) !== null,
     runner: () => inquiryRunner,
+    siteOwners: (siteId) => siteOwners.get(siteId) ?? null,
     log: { info: (message) => log.info(message), warn: (message) => log.warn(message) },
   });
   let villaPcs: VillaPc[] = [];
@@ -324,12 +357,15 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   }
 
   /**
-   * Discord の発言の転送先。 本社が拠点へ渡したスレッド (名指し起動・`/spawn site:`) は、 タグが無くても
-   * その拠点へ届ける。 それ以外は拠点タグ、 拠点の部署の順で決める。
+   * Discord の発言の転送先。 拠点へ渡すのは、 本社が拠点へ配送したスレッド (台帳にあるもの) の発言だけ。
+   * 拠点タグ・拠点の部署に当たるが台帳に無い場所の発言は `dropped` (拠点へも本社の会話へも渡さない)。
+   * 部署の割り当てだけで、 配送していない場所の発言まで拠点のセッションへ流さない。
    */
-  function resolveIngressRoute(input: Pick<FederationIngressInput, "guild_id" | "channel_id" | "applied_tag_names">): DepartmentRoute {
-    const forumRoute = resolveForumRoute(input.channel_id, input.applied_tag_names ?? []) ?? resolveThreadRoute(input.channel_id);
-    return forumRoute ?? resolveDepartmentRoute(sites, input.guild_id);
+  function resolveIngressRoute(input: Pick<FederationIngressInput, "guild_id" | "channel_id" | "applied_tag_names">): DepartmentRoute | { kind: "dropped" } {
+    const threadRoute = resolveThreadRoute(input.channel_id);
+    if (threadRoute) return threadRoute;
+    const areaRoute = resolveForumRoute(input.channel_id, input.applied_tag_names ?? []) ?? resolveDepartmentRoute(sites, input.guild_id);
+    return areaRoute.kind === "site" ? { kind: "dropped" } : areaRoute;
   }
 
   /** 依頼文で名指しされた拠点。 曖昧なら本社へ退避して warn する。 */
@@ -377,6 +413,10 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
           return egressExecutor(prepareEgressDelivery(request, mentionUserId));
         },
         handleMirrorOpen: (siteId, request) => sessionMirror.open(siteId, request),
+        recordSiteOwners: (siteId, owners) => {
+          siteOwners.set(siteId, owners);
+          if (!owners || owners.length === 0) log.warn(`federation site ${siteId} declared no owner; spawns, replies and answers are not routed to it`);
+        },
         handleActivityReport: (siteId, report) => {
           // 失効・停止中の拠点の記録は日報に載せない。
           const siteName = activeSiteName(siteId);
@@ -384,13 +424,19 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
             log.warn(`federation activity report ignored for inactive site=${siteId}`);
             return;
           }
+          // 本社がその拠点へ配送したスレッドの記録だけを残す (拠点の申告をそのまま信じない。 SPEC-FED-SITE-ACTIVITY)。
+          const deliveries = report.deliveries.filter((delivery) => hqThreads.find(delivery.delivery_id)?.siteId === siteId);
+          if (deliveries.length < report.deliveries.length) {
+            log.warn(`federation activity report dropped ${report.deliveries.length - deliveries.length} unknown deliveries site=${siteId}`);
+          }
           siteActivity.record(siteId, siteName, {
             date_iso: report.date_iso,
             generated_at: report.generated_at,
-            session_count: report.session_count,
-            sessions: report.sessions,
+            // 上限で切られた分 (照合できない) は数だけ残し、 照合で落としたものは数からも除く。
+            delivery_count: Math.max(deliveries.length, report.delivery_count - (report.deliveries.length - deliveries.length)),
+            deliveries,
           });
-          log.info(`federation activity report received site=${siteId} date=${report.date_iso} sessions=${report.session_count}`);
+          log.info(`federation activity report received site=${siteId} date=${report.date_iso} deliveries=${deliveries.length}`);
         },
         handleUsageReport: (siteId, report) => {
           // 失効・停止中の拠点の使用量はコストチャンネルに載せない。
@@ -475,6 +521,8 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         token: binding.token,
         siteVersion: opts.version,
         platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : undefined,
+        // 拠点の持ち主の写しを名乗る (本社はこれで起動・注入・回答を照合する。 SPEC-FED-OWNER-CHECK)。
+        ...(opts.siteOwnerIds ? { ownerIds: opts.siteOwnerIds } : {}),
         // 本社からの spawn / ingress (Phase 4)。 受け手未登録なら読み捨てる (ack は返す)。
         onEvent: (payload) => siteEventHandler?.(payload),
         // 本社の名簿の役職を拠点の権限判定へ渡す (SPEC-FED-STAFF-ROLES)。 古い本社は送らないので空になる。
@@ -588,7 +636,11 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       connections,
       siteProjects,
       listenerEnabled: currentListenerConfig().enabled,
-      disconnectSite: (siteId, code) => listener?.disconnect(siteId, code),
+      disconnectSite: (siteId, code) => {
+        // 失効した拠点の持ち主の写しは捨てる (再登録しても、 名乗り直すまで渡さない)。
+        siteOwners.delete(siteId);
+        listener?.disconnect(siteId, code);
+      },
       redistributeConfig: (siteId) => listener?.sendConfigUpdate(siteId) ?? false,
       requestInquiry: (input) => inquiries.request(input),
       listenerStatus: () => ({ config: currentListenerConfig(), running: listenerBinding }),
@@ -648,22 +700,52 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     },
     routeIngress(input) {
       const route = resolveIngressRoute(input);
-      if (route.kind !== "site" || !listener) return false;
-      listener.enqueue(route.siteId, { type: "ingress", ...input });
-      return true;
+      if (route.kind === "dropped") return { kind: "dropped" };
+      if (route.kind !== "site" || !listener) return { kind: "none" };
+      // 拠点の持ち主の発言・回答だけを渡す。 それ以外は本社の会話にもせず止める (拠点でも同じ照合をする)。
+      const actor = authorizeSiteActor(route.siteId, input.author_id);
+      if (!actor.ok) {
+        log.warn(`federation ingress denied site=${route.siteId} channel=${input.channel_id} reason=${actor.reason}`);
+        return { kind: "denied", reason: actor.reason, siteName: activeSiteName(route.siteId) ?? route.siteId };
+      }
+      listener.enqueue(route.siteId, {
+        type: "ingress",
+        ...input,
+        actor: discordActor(input.author_id),
+        expires_at: remoteCommandExpiresAt(Math.floor(Date.now() / 1000)),
+      });
+      return { kind: "routed" };
     },
     wouldRouteIngress(input) {
       return resolveIngressRoute(input).kind === "site" && Boolean(listener);
+    },
+    isSiteOwnerForThread(input) {
+      const route = resolveThreadRoute(input.channelId);
+      return route?.kind === "site" && authorizeSiteActor(route.siteId, input.userId).ok;
+    },
+    checkSiteSpawn(input) {
+      const resolved = resolveExplicitSite(sites.list(), input.site);
+      if (!resolved.ok) return resolved;
+      if (!listener) return { ok: false, reason: "listener_unavailable" };
+      const actor = authorizeSiteActor(resolved.siteId, input.authorId);
+      return actor.ok ? resolved : { ok: false, reason: actor.reason };
     },
     routeForumSpawn(input) {
       // 拠点タグが無ければ、 依頼文の名指し (「<拠点>で ...」 / `@<拠点>`) で決める。 タグを優先する。
       const route = resolveForumRoute(input.channelId, input.appliedTagNames) ?? resolveTextRoute(input.channelId, input.title, input.body);
       if (route?.kind !== "site" || !listener) return null;
+      if (input.preview) return { siteId: route.siteId, siteName: activeSiteName(route.siteId) ?? route.siteId };
+      const actor = authorizeSiteActor(route.siteId, input.authorId);
+      if (!actor.ok) {
+        log.warn(`federation forum spawn denied site=${route.siteId} channel=${input.channelId} reason=${actor.reason}`);
+        return { siteId: route.siteId, siteName: activeSiteName(route.siteId) ?? route.siteId, denied: actor.reason };
+      }
       hqThreads.record(input.channelId, { guildId: input.guildId, siteId: route.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
-      const { project, ...spawnInput } = input;
+      const { project, preview: _preview, ...spawnInput } = input;
       listener.enqueue(route.siteId, buildRemoteSpawnPayload({
         ...spawnInput,
         ...(project ? { options: { project } } : {}),
+        actor: discordActor(input.authorId),
         ts: Math.floor(Date.now() / 1000),
       }));
       const site = sites.find(route.siteId);
@@ -679,6 +761,11 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       const resolved = resolveExplicitSite(sites.list(), input.site);
       if (!resolved.ok) return resolved;
       if (!listener) return { ok: false, reason: "listener_unavailable" };
+      const actor = authorizeSiteActor(resolved.siteId, input.authorId);
+      if (!actor.ok) {
+        log.warn(`federation site spawn denied site=${resolved.siteId} channel=${input.channelId} reason=${actor.reason}`);
+        return { ok: false, reason: actor.reason };
+      }
       hqThreads.record(input.channelId, { guildId: input.guildId, siteId: resolved.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
       listener.enqueue(resolved.siteId, buildRemoteSpawnPayload({
         guildId: input.guildId,
@@ -688,6 +775,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         body: input.body,
         runtimeRules: input.runtimeRules ?? [],
         options: input.options,
+        actor: discordActor(input.authorId),
         ts: Math.floor(Date.now() / 1000),
       }));
       return resolved;
@@ -719,9 +807,12 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         type: "activity-report",
         date_iso: report.date_iso,
         generated_at: report.generated_at,
-        session_count: report.session_count,
-        sessions: report.sessions,
+        delivery_count: report.delivery_count,
+        deliveries: report.deliveries,
       });
+    },
+    sweepSiteActivity() {
+      return siteActivity.sweep();
     },
     siteActivityFor(dateIso) {
       return siteActivity.listForDate(dateIso).filter((entry) => activeSiteName(entry.site_id) !== null);

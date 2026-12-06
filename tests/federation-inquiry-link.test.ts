@@ -33,6 +33,8 @@ function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
   });
 }
 
+const OWNER = { platform: "discord" as const, user_id: "333333333333333333" };
+
 describe("federation inquiry over the link", () => {
   it("HQ and a site ask each other through the real WebSocket link", async () => {
     const db = makeTestDb();
@@ -57,6 +59,7 @@ describe("federation inquiry over the link", () => {
       isActiveSite: (siteId) => sites.find(siteId)?.status === "active",
       isConnected: (siteId) => connections.get(siteId) !== null,
       runner: () => answer("hq"),
+      siteOwners: () => [OWNER],
       log: quietLog,
     });
 
@@ -69,6 +72,7 @@ describe("federation inquiry over the link", () => {
       isActiveSite: () => false,
       isConnected: () => false,
       runner: () => answer("site-a"),
+      siteOwners: () => null,
       log: quietLog,
     });
     client = startFederationSiteClient({
@@ -87,10 +91,10 @@ describe("federation inquiry over the link", () => {
     const fromHq = await hqService.request({ target: "site-a", prompt: "ログを見て", timeoutSec: 30 });
     expect(fromHq).toMatchObject({ ok: true, executedBy: "site-a", output: "site-a:hq:ログを見て" });
 
-    const fromSite = await siteService.request({ target: "hq", prompt: "版は?", timeoutSec: 30 });
+    const fromSite = await siteService.request({ target: "hq", prompt: "版は?", timeoutSec: 30, actor: OWNER });
     expect(fromSite).toMatchObject({ ok: true, executedBy: "hq", output: "hq:site-a:版は?" });
 
-    const unknown = await siteService.request({ target: "site-b", prompt: "x", timeoutSec: 30 });
+    const unknown = await siteService.request({ target: "site-b", prompt: "x", timeoutSec: 30, actor: OWNER });
     expect(unknown).toMatchObject({ ok: false, error: "unknown or revoked site: site-b" });
   });
 });

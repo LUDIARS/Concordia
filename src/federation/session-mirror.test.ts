@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createHqSessionMirror } from "./hq-session-mirror.js";
 import { createRemoteSessionSite, SITE_MIRROR_STARTER } from "./remote-session-site.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
-import { createSessionMirrorStore } from "./session-mirror-store.js";
+import { clearSessionMirrors, createSessionMirrorStore, SITE_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
 import { mirrorTitleOf } from "./remote-session-wiring.js";
 import { parseFederationFrame, serializeFederationFrame } from "./protocol.js";
 
@@ -27,7 +27,7 @@ describe("HQ session mirror", () => {
     const mirror = createHqSessionMirror({
       threads,
       mirrors: createSessionMirrorStore(memoryStore(), "mirrors"),
-      activeSiteName: (siteId) => (siteId === "melpot" && (over.status ?? "active") === "active" ? "MELPOT" : null),
+      activeSiteName: (siteId) => (siteId === "site-a" && (over.status ?? "active") === "active" ? "SITE-A" : null),
       opener: () => opener,
       now: () => 1,
       log: quiet,
@@ -38,16 +38,16 @@ describe("HQ session mirror", () => {
 
   it("opens a marked Session forum post and hands its thread to the site", async () => {
     const { mirror, threads, opener } = hq();
-    expect(await mirror.open("melpot", request)).toEqual({ ok: true, guildId: HQ_GUILD, channelId: HQ_POST });
-    expect(opener).toHaveBeenCalledWith({ title: "[M] 画面の修正", text: SITE_MIRROR_STARTER });
+    expect(await mirror.open("site-a", request)).toEqual({ ok: true, guildId: HQ_GUILD, channelId: HQ_POST });
+    expect(opener).toHaveBeenCalledWith({ title: "[S] 画面の修正", text: SITE_MIRROR_STARTER });
     // 拠点の発言 (egress) と人の返信 (ingress) がこの投稿で通る。
-    expect(threads.find(HQ_POST)).toEqual({ guildId: HQ_GUILD, siteId: "melpot", at: 1 });
+    expect(threads.find(HQ_POST)).toEqual({ guildId: HQ_GUILD, siteId: "site-a", at: 1 });
   });
 
   it("returns the same post when the site resends", async () => {
     const { mirror, opener } = hq();
-    await mirror.open("melpot", request);
-    expect(await mirror.open("melpot", request)).toMatchObject({ ok: true, channelId: HQ_POST });
+    await mirror.open("site-a", request);
+    expect(await mirror.open("site-a", request)).toMatchObject({ ok: true, channelId: HQ_POST });
     expect(opener).toHaveBeenCalledTimes(1);
   });
 
@@ -55,8 +55,8 @@ describe("HQ session mirror", () => {
     let release!: (post: { guildId: string; channelId: string }) => void;
     const opener = vi.fn(() => new Promise<{ guildId: string; channelId: string }>((resolve) => { release = resolve; }));
     const { mirror } = hq({ opener });
-    const first = mirror.open("melpot", request);
-    const second = mirror.open("melpot", request);
+    const first = mirror.open("site-a", request);
+    const second = mirror.open("site-a", request);
     expect(opener).toHaveBeenCalledTimes(1);
     release({ guildId: HQ_GUILD, channelId: HQ_POST });
     await expect(Promise.all([first, second])).resolves.toEqual([
@@ -66,10 +66,10 @@ describe("HQ session mirror", () => {
   });
 
   it("refuses revoked sites and reports a missing or failing forum", async () => {
-    expect(await hq({ status: "revoked" }).mirror.open("melpot", request)).toEqual({ ok: false, error: "unknown or revoked site: melpot" });
-    expect(await hq({ opener: null }).mirror.open("melpot", request)).toEqual({ ok: false, error: "HQ Session forum is unavailable" });
+    expect(await hq({ status: "revoked" }).mirror.open("site-a", request)).toEqual({ ok: false, error: "unknown or revoked site: site-a" });
+    expect(await hq({ opener: null }).mirror.open("site-a", request)).toEqual({ ok: false, error: "HQ Session forum is unavailable" });
     const failing = hq({ opener: async () => { throw new Error("Missing Permissions"); } });
-    expect((await failing.mirror.open("melpot", request)).ok).toBe(false);
+    expect((await failing.mirror.open("site-a", request)).ok).toBe(false);
     expect(failing.threads.find(HQ_POST)).toBeNull();
   });
 });
@@ -81,10 +81,12 @@ describe("site session mirror", () => {
     const requestOpen = vi.fn(async () => over.open ?? { ok: true, guildId: HQ_GUILD, channelId: HQ_POST });
     const inject = vi.fn();
     const egress: Array<{ guildId: string; channelId: string; text: string }> = [];
-    const remote = createRemoteSessionSite({
+    const remote = createRemoteSessionSite({ now: () => 0,
       registry,
       buildPrompt: () => "",
       spawn: async () => ({ ok: true }),
+      resolveWorkspace: async () => ({ ok: true as const, key: "Cc", cwd: "/site/Cc" }),
+      inputAuthority: (platform, userId) => (platform === "discord" && userId === "333333333333333333" ? "owner" : "other"),
       findSessionByChannel: () => null,
       channelOfSession: () => SITE_THREAD,
       inject,
@@ -102,7 +104,7 @@ describe("site session mirror", () => {
   }
   const ingress = (text: string) => ({
     type: "ingress", guild_id: HQ_GUILD, channel_id: HQ_POST, message_id: "777777777777777777",
-    author_id: "333333333333333333", author_label: "operator", text, ts: 1,
+    author_id: "333333333333333333", author_label: "operator", text, ts: 1, expires_at: 600, actor: { platform: "discord", user_id: "333333333333333333" },
   });
 
   it("mirrors a session started from the site's own forum, relays its replies and injects HQ replies", async () => {
@@ -138,10 +140,12 @@ describe("site session mirror", () => {
     let release!: (result: { ok: boolean; guildId: string; channelId: string }) => void;
     const requestOpen = vi.fn(() => new Promise<{ ok: boolean; guildId: string; channelId: string }>((resolve) => { release = resolve; }));
     const base = site();
-    const remote = createRemoteSessionSite({
+    const remote = createRemoteSessionSite({ now: () => 0,
       registry: base.registry,
       buildPrompt: () => "",
       spawn: async () => ({ ok: true }),
+      resolveWorkspace: async () => ({ ok: true as const, key: "Cc", cwd: "/site/Cc" }),
+      inputAuthority: (platform, userId) => (platform === "discord" && userId === "333333333333333333" ? "owner" : "other"),
       findSessionByChannel: () => null,
       channelOfSession: () => SITE_THREAD,
       inject: () => undefined,
@@ -174,6 +178,18 @@ describe("site session mirror", () => {
     await ended.remote.handleEvent(ingress("まだいる?"));
     expect(ended.inject).not.toHaveBeenCalled();
     expect(ended.egress.at(-1)?.text).toContain("終了");
+  });
+});
+
+describe("site mirror ledger when mirroring is off (再レビュー 中 3)", () => {
+  it("clears the site's mirrored post records so replies to old posts are not injected", () => {
+    const settings = memoryStore();
+    const store = createSessionMirrorStore(settings, SITE_SESSION_MIRRORS_KEY);
+    store.record("sess-1", { guildId: HQ_GUILD, channelId: HQ_POST, at: 1 });
+    expect(clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(1);
+    expect(store.find("sess-1")).toBeNull();
+    expect(store.keyOfChannel(HQ_POST)).toBeNull();
+    expect(clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(0);
   });
 });
 

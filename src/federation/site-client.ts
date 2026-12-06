@@ -26,6 +26,7 @@ import {
 import type { FederationConfigSnapshot } from "./protocol.js";
 import type { FederationEgressQuestion, FederationEgressResultFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenResultFrame } from "./protocol.js";
 import { hqUrlTransportError } from "./transport-policy.js";
+import type { FederationActor } from "./site-actor.js";
 
 const log = createChildLogger("federation/site");
 
@@ -49,6 +50,11 @@ export interface FederationSiteClientDeps {
   siteVersion: string;
   /** OS platform used for template resolution at HQ. */
   platform?: "win32" | "darwin";
+  /**
+   * 拠点の持ち主の写し (SPEC-FED-OWNER-CHECK)。 hello で本社へ名乗り、 本社は起動・注入・回答の前に照合する。
+   * 未注入・空なら名乗らない (本社はこの拠点へ AI 実行系の指令を渡さない)。
+   */
+  ownerIds?: () => readonly FederationActor[];
   onEvent?: (payload: unknown, seq: number) => void;
   /** welcome 受信 (link 確立) 通知。テスト / 起動ログ用。 */
   onLinked?: (info: { hqVersion: string; pendingEvents: number }) => void;
@@ -113,6 +119,11 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
   let retryTimer: NodeJS.Timeout | null = null;
   let idleTimer: NodeJS.Timeout | null = null;
   const pendingEgress = new Map<string, { resolve: (result: FederationEgressResultFrame) => void; timer: NodeJS.Timeout }>();
+  /** hello に載せる持ち主の写し。 空なら載せない (古い拠点と同じに見え、 本社は指令を渡さない)。 */
+  const ownerIdsField = (): { owner_ids?: readonly FederationActor[] } => {
+    const ownerIds = deps.ownerIds?.() ?? [];
+    return ownerIds.length > 0 ? { owner_ids: ownerIds } : {};
+  };
 
   const pendingMirror = new Map<string, { resolve: (result: FederationMirrorOpenResultFrame) => void; timer: NodeJS.Timeout }>();
   const mirrorFailure = (requestId: string, error: string): FederationMirrorOpenResultFrame =>
@@ -164,6 +175,7 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
         token: deps.token,
         site_version: deps.siteVersion,
         ...(deps.platform ? { platform: deps.platform } : {}),
+        ...ownerIdsField(),
       }));
     });
     socket.on("ping", markActive);

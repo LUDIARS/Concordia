@@ -41,6 +41,7 @@ import {
 } from "../conversation-hold/hold-policy.js";
 import type { HeldInput, HeldInputStore, HeldInputTarget } from "../conversation-hold/held-input-store.js";
 import { buildAdoptedInputText } from "../conversation-hold/adopted-input-frame.js";
+import { hqSiteRouteDenialMessage, type FederationIngressRouteResult } from "../federation/site-actor.js";
 
 const COMMAND_LIST_KEYWORD = "コマンドリスト";
 const ACCEPTED_INJECT_REACTION = "✅";
@@ -165,7 +166,7 @@ export interface IngressDeps {
   routeFederationIngress?: (input: {
     guildId: string; channelId: string; messageId: string; authorId: string; authorLabel: string; text: string; ts: number;
     appliedTagNames?: readonly string[];
-  }) => boolean;
+  }) => FederationIngressRouteResult;
   /**
    * この発言が連合の拠点へ転送される場所 (拠点に渡したスレッド・拠点の部署) か。 送らずに確かめるだけ。
    * 持ち主でない人の発言は転送せず保留するので、 その判定に使う。 未注入なら持ち主でない人の発言は転送しない。
@@ -178,6 +179,11 @@ export interface IngressDeps {
   inputAuthority?: InputAuthorityResolver;
   /** 保留中の入力の置き場所。 未注入なら持ち主でない人の発言は渡さずに断るだけ (採用はできない)。 */
   heldInputs?: HeldInputStore;
+  /**
+   * 拠点へ配送したスレッドで、 その人が配送先の拠点の持ち主か (拠点が名乗った写しで判定)。 拠点行きのスレッドでは
+   * 本社の持ち主の判定に代えてこれを使う (SPEC-FED-OWNER-CHECK 案 A)。 未注入なら誰も拠点の持ち主ではない。
+   */
+  isFederationSiteOwner?: (input: { channelId: string; userId: string }) => boolean;
 }
 
 /** 持ち主の「採用」「破棄」の返信を処理した結果。 */
@@ -255,8 +261,15 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   }
 
   const authorLabel = msg.member?.nickname?.trim() || msg.author.username;
+  const appliedTagNames = resolveAppliedForumTagNames(msg);
+  // 本社が拠点へ配送したスレッドか。 拠点行きのスレッドでは、 持ち主の判定を「配送先の拠点の持ち主か」に置き換える
+  // (本社の持ち主かどうかは問わない。 SPEC-FED-OWNER-CHECK 案 A)。 保留の採用もその拠点の持ち主だけができる。
+  const toSite = Boolean(deps.routeFederationIngress
+    && deps.federationRoutesIngress?.({ guildId: msg.guildId, channelId: msg.channelId, appliedTagNames }));
   // 発言者は gateway が認証した ID で判定する (本文や source の自己申告は使わない)。
-  const authority = inputAuthorityOf(deps.inputAuthority, "discord", msg.author.id);
+  const authority: InputAuthority = toSite
+    ? (deps.isFederationSiteOwner?.({ channelId: msg.channelId, userId: msg.author.id }) ? "owner" : "other")
+    : inputAuthorityOf(deps.inputAuthority, "discord", msg.author.id);
 
   // 持ち主が保留中の発言へ「採用」「破棄」と返信した。 採用なら枠に入れた本文を持ち主の指示として流す。
   const holdCommand = await resolveHoldCommand(deps, msg, authority, text);
@@ -269,26 +282,54 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
     embedContext = "";
   }
 
-  if (text && deps.routeFederationIngress) {
-    const appliedTagNames = resolveAppliedForumTagNames(msg);
+  if (toSite && deps.routeFederationIngress) {
+    if (!text) {
+      // 拠点行きのスレッドの本文なしの投稿 (添付だけ) は拠点へ渡せない。 本社の会話にもしない。
+      deps.log.info(`ingress: federation thread message without text ignored channel=${msg.channelId}`);
+      return;
+    }
     if (authority !== "owner") {
-      // 持ち主でない人の発言は拠点へ転送しない。 転送先のある場所なら保留し、 持ち主の採用を待つ。
+      // 拠点の持ち主でない人の発言は拠点へ転送せず保留し、 拠点の持ち主の採用を待つ。
       // 拠点のセッションの契約は本社からは分からないので、 trusted も個人契約として扱う (D8)。
-      if (deps.federationRoutesIngress?.({ guildId: msg.guildId, channelId: msg.channelId, appliedTagNames })) {
-        await holdInput(deps, msg, { kind: "federation" }, authority, authorLabel, text, imageAttachments.length + fileAttachments.length);
+      await holdInput(deps, msg, { kind: "federation" }, authority, authorLabel, text, imageAttachments.length + fileAttachments.length);
+      return;
+    } else {
+      const federationRoute = deps.routeFederationIngress({
+        guildId: msg.guildId,
+        channelId: msg.channelId,
+        messageId: msg.id,
+        authorId: msg.author.id,
+        authorLabel,
+        text,
+        ts: Math.floor(msg.createdTimestamp / 1000),
+        appliedTagNames,
+      });
+      if (federationRoute.kind === "routed") {
+        deps.log.info(`ingress: federation routed guild=${msg.guildId} channel=${msg.channelId}${adopted ? " (adopted held input)" : ""}`);
         return;
       }
-    } else if (deps.routeFederationIngress({
-      guildId: msg.guildId,
-      channelId: msg.channelId,
-      messageId: msg.id,
-      authorId: msg.author.id,
-      authorLabel,
-      text,
-      ts: Math.floor(msg.createdTimestamp / 1000),
-      appliedTagNames,
-    })) {
-      deps.log.info(`ingress: federation routed guild=${msg.guildId} channel=${msg.channelId}${adopted ? " (adopted held input)" : ""}`);
+      if (federationRoute.kind === "denied") {
+        // 判定の後に拠点の名乗りが変わったなど。 拠点へも本社の会話へも渡さない (SPEC-FED-OWNER-CHECK)。
+        deps.log.warn(`ingress: federation denied guild=${msg.guildId} channel=${msg.channelId} reason=${federationRoute.reason}`);
+        await msg.reply({
+          content: hqSiteRouteDenialMessage(federationRoute.reason, federationRoute.siteName, "この発言"),
+          allowedMentions: { parse: [], repliedUser: false },
+        }).catch(() => { /* best-effort */ });
+        return;
+      }
+      // 配送したスレッドだが拠点へ渡せなかった (listener 停止など)。 本社の会話にはしない。
+      deps.log.warn(`ingress: federation thread not routed guild=${msg.guildId} channel=${msg.channelId} kind=${federationRoute.kind}`);
+      return;
+    }
+  }
+  if (!toSite && text && deps.routeFederationIngress) {
+    // 拠点の部署・拠点タグの場所だが、 本社が配送したスレッドではない。 どこにも渡さず、 返信もしない。
+    const area = deps.routeFederationIngress({
+      guildId: msg.guildId, channelId: msg.channelId, messageId: msg.id, authorId: msg.author.id, authorLabel, text,
+      ts: Math.floor(msg.createdTimestamp / 1000), appliedTagNames,
+    });
+    if (area.kind === "dropped") {
+      deps.log.info(`ingress: site area message outside delivered threads dropped guild=${msg.guildId} channel=${msg.channelId}`);
       return;
     }
   }

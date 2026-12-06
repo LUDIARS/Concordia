@@ -111,7 +111,7 @@ const THREAD_NAME_MAX = 90;
 /** 拠点へ渡す題名・本文・起動条件。 題名は prompt の 1 行目、 無ければ起動条件から作る。 */
 export function buildSiteSpawnRequest(fields: SiteSpawnFields): { title: string; body: string; options: RemoteSpawnOptions } {
   const firstLine = fields.prompt?.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
-  const title = firstLine ?? ([fields.template ?? fields.provider, fields.project ?? fields.cwd].filter(Boolean).join(" ") || "spawn");
+  const title = firstLine ?? ([fields.template ?? fields.provider, fields.project].filter(Boolean).join(" ") || "spawn");
   const options: RemoteSpawnOptions = {
     ...(fields.provider ? { provider: fields.provider } : {}),
     ...(fields.template ? { template: fields.template, inject_prompt: fields.inject } : {}),
@@ -119,16 +119,18 @@ export function buildSiteSpawnRequest(fields: SiteSpawnFields): { title: string;
     ...(fields.effort && EFFORTS.has(fields.effort) ? { effort: fields.effort as NonNullable<RemoteSpawnOptions["effort"]> } : {}),
     ...(fields.project ? { project: fields.project } : {}),
     ...(fields.branch ? { branch: fields.branch } : {}),
-    ...(fields.cwd ? { cwd: fields.cwd } : {}),
   };
   return { title, body: fields.prompt ?? "", options };
 }
 
-/** 起動条件の不足。 拠点にはチームの概念を渡せないので、 provider 起動は project / cwd を要求する。 */
+/**
+ * 起動条件の不足。 本社は拠点の作業ディレクトリを指定できない (SPEC-FED-SITE-WORKSPACES)。 作業場所は
+ * 拠点の許可リストのキーを `project` で名指しし、 拠点が自分の許可リストから場所を選ぶ。
+ */
 export function siteSpawnInputError(fields: SiteSpawnFields): string | null {
   if (!fields.provider && !fields.template) return "provider か template のどちらかを指定してください。";
-  if (!fields.template && !fields.project && !fields.cwd) {
-    return "拠点で起動するときは、作業対象の `project` か `cwd` を指定してください (team は拠点へ渡せません)。";
+  if (fields.cwd) {
+    return "拠点で起動するときは `cwd` を指定できません。作業場所は拠点の許可リストのキーを `project` で指定してください。";
   }
   return null;
 }
@@ -196,6 +198,13 @@ export async function executeSiteSpawn(
   }
   if (!interaction.guildId) {
     await interaction.reply({ content: "拠点での起動はサーバー内でだけ使えます。", ephemeral: true });
+    return;
+  }
+  // 投稿を作る前に、 起動先と操作した人 (拠点の持ち主か) を確かめる。 断る依頼のスレッドを残さない。
+  const checked = port.check?.({ site, authorId: interaction.user.id });
+  if (checked && !checked.ok) {
+    log.warn(`spawn command site check failed site=${site} reason=${checked.reason}`);
+    await interaction.reply({ content: `spawn failed: ${siteSpawnFailureMessage(checked.reason)}`, ephemeral: true });
     return;
   }
   const request = buildSiteSpawnRequest(fields);

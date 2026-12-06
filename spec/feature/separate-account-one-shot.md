@@ -105,7 +105,7 @@ Concordia 自身の推論 (投稿のガード、分類、要約、題名付け�
 |---|---|---|
 | Notion の取り込み (claude.ai コネクタ経由) | `src/rules/notion-source-mcp.ts` | **寄せた結果止まる**。claude.ai のコネクタは個人ログインが前提で、`--bare` の API キー起動では使えない。「コネクタ無し」(キー未設定なら実行失敗) で取り込みが止まる。組織の Notion 連携は別途決める |
 | リアクションワークフローの headless 実行 | `src/discord/bot.ts`、`src/slack/bot.ts` → `src/platform/reaction-workflow-headless-gate.ts` | **止める**。他人の投稿を材料に agentic に動き、`--bare` では hooks・CLAUDE.md が外れる。「専用設定フォルダ + API キー」方式へ移すまで起動せず `reaction_workflow_headless_suspended` を返す |
-| 拠点間ワンショット調査 | `src/federation/inquiry-runner.ts` | **既定 OFF** (`CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` のときだけ受ける)。読み取り範囲の見張りを `--settings` の PreToolUse フックで掛けていて `--bare` へ寄せられず、有効にすると今はその PC の CLI ログインで動く。別アカウント化は別タスク |
+| 拠点間ワンショット調査 | `src/federation/inquiry-runner.ts` | **既定 OFF** (`CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` のときだけ受ける)。読み取り範囲の見張りを `--settings` の PreToolUse フックで掛けていて `--bare` へ寄せられず、2026-12-06 (T7) から、`1` にしても別アカウントで動かせるまでは調査を断る (受付ログだけ残す)。別アカウント化は別タスク |
 | 雑務 (`claude -p` / `codex exec`) | `src/chores/cli.ts` | 新規受付は停止済み (処理中の run だけ扱う)。寄せない |
 | 相談セッション・作業セッション (対話) | `src/consultation/`、`src/control/spawner.ts` | 対話セッションで hooks・スキルが要る。`--bare` は使えない |
 | クラウド実行 | `src/cloud-work/` | claude.ai / ChatGPT のログインが前提で API キーへ移せない。「本人だけが起動できる」経路として据え置き |

@@ -41,6 +41,7 @@ import {
 import type { SpawnSitePort } from "./spawn-site-port.js";
 import { siteSpawnFailureMessage } from "./spawn-site-port.js";
 import { markSiteTitle } from "../federation/forum-site-routing.js";
+import { hqSiteRouteDenialMessage, type SiteActorDenial } from "../federation/site-actor.js";
 import { formatForumRequestRecap } from "./request-recap.js";
 import {
   buildConsultIntakeQuestion,
@@ -111,6 +112,22 @@ export interface SuppliedForumSpawnContent {
   readonly effort?: string;
   /** 起動先の質問で選んだ拠点 ID (本社は FORUM_SPAWN_HQ_SITE)。 */
   readonly site?: string;
+  /**
+   * 聞き返しに答えて再開を押した人 (Discord が認証したユーザー)。 拠点へ渡すときの操作者にする
+   * (スレッドの作成者ではない。 SPEC-FED-OWNER-CHECK)。
+   */
+  readonly actorUserId?: string;
+}
+
+/** 起動の入口ごとの条件。 */
+export interface ForumSpawnLaunch {
+  /**
+   * 本社で起動してよいか (本社の持ち主か)。 false なら拠点行きの投稿だけを扱い、 拠点行きでなければ
+   * 持ち主への依頼として断る。 拠点行きの権限は拠点の持ち主かだけで決める (SPEC-FED-OWNER-CHECK 案 A)。
+   */
+  hqAllowed?: boolean;
+  /** 拠点へ渡してよいか。 タグの付け替え (ThreadUpdate) での再開は拠点へ渡さない。 */
+  allowSiteRoute?: boolean;
 }
 
 /**
@@ -226,7 +243,9 @@ export interface ForumSpawnDeps {
     runtimeRules: readonly string[];
     appliedTagNames: readonly string[];
     project?: string | null;
-  }) => { siteName: string } | null;
+    /** true なら起動先を確かめるだけ (記録も送信もしない)。 */
+    preview?: boolean;
+  }) => { siteName: string; denied?: SiteActorDenial } | null;
   /**
    * 起動モデル確定時にスレッド名へモデル絵文字を付けるための rename 口 (best-effort)。
    * 未配線ならリネームしない。 2026-09-02 neco 指示。
@@ -241,28 +260,41 @@ export interface ForumSpawnDeps {
 
 const activeForumSpawnThreads = new Map<string, Promise<unknown>>();
 
-export async function handleForumSpawnThread(deps: ForumSpawnDeps, thread: ForumSpawnThread): Promise<void> {
+/** 本社の持ち主でない人の本社での起動を、 持ち主への依頼として断る。 */
+async function forwardNonOwnerLaunch(deps: ForumSpawnDeps, thread: ForumSpawnThread, requesterId: string): Promise<void> {
+  deps.log.warn(`forum-spawn non-owner launch forwarded as request author=${requesterId} thread=${thread.id}`);
+  const delivered = await (deps.notifyOwnerRequest?.({
+    platform: "discord",
+    requesterId,
+    action: "Session フォーラムでの起動",
+    whereId: thread.id,
+    detail: thread.name,
+  }) ?? Promise.resolve(false)).catch(() => false);
+  await reply(deps, thread, ownerRequestReply(delivered));
+}
+
+export async function handleForumSpawnThread(
+  deps: ForumSpawnDeps,
+  thread: ForumSpawnThread,
+  options: { allowSiteRoute?: boolean } = {},
+): Promise<void> {
   if (thread.parentId !== deps.sessionForumId) return;
   if (hasConcordiaManagedForumTag(thread)) {
     deps.log.info(`forum-spawn Cc-managed thread ignored thread=${thread.id}`);
     return;
   }
   if (!thread.ownerId || thread.ownerId === deps.botUserId) return;
-  if (deps.isLaunchUserAllowed?.(thread.ownerId) !== true) {
-    deps.log.warn(`forum-spawn non-owner launch forwarded as request author=${thread.ownerId} thread=${thread.id}`);
-    const delivered = await (deps.notifyOwnerRequest?.({
-      platform: "discord",
-      requesterId: thread.ownerId,
-      action: "Session フォーラムでの起動",
-      whereId: thread.id,
-      detail: thread.name,
-    }) ?? Promise.resolve(false)).catch(() => false);
-    await reply(deps, thread, ownerRequestReply(delivered));
+  const hqAllowed = deps.isLaunchUserAllowed?.(thread.ownerId) === true;
+  // 本社の持ち主でなくても、 拠点行きの投稿 (拠点タグ・依頼文の名指し) は拠点の持ち主かどうかで決める (案 A)。
+  // 拠点へ渡す口が無い Bot (子会社など) では従来どおり持ち主への依頼として断る。
+  if (!hqAllowed && !deps.routeRemoteSpawn) {
+    await forwardNonOwnerLaunch(deps, thread, thread.ownerId);
     return;
   }
+  const launch: ForumSpawnLaunch = { hqAllowed, allowSiteRoute: options.allowSiteRoute ?? true };
   const previous = activeForumSpawnThreads.get(thread.id) ?? Promise.resolve();
   // 前イベントの失敗は元の呼び出し側が報告する。次のタグ決定イベントは失わない。
-  const current = previous.catch(() => undefined).then(() => executeForumSpawn(deps, thread));
+  const current = previous.catch(() => undefined).then(() => executeForumSpawn(deps, thread, undefined, launch));
   activeForumSpawnThreads.set(thread.id, current);
   try { await current; }
   finally { if (activeForumSpawnThreads.get(thread.id) === current) activeForumSpawnThreads.delete(thread.id); }
@@ -277,7 +309,12 @@ export async function executeForumSpawn(
   deps: ForumSpawnDeps,
   thread: ForumSpawnThread,
   suppliedContent?: SuppliedForumSpawnContent,
+  launch: ForumSpawnLaunch = {},
 ): Promise<ForumSpawnResult> {
+  const hqAllowed = launch.hqAllowed ?? true;
+  const allowSiteRoute = launch.allowSiteRoute ?? true;
+  // 拠点へ渡すときの操作者: 聞き返しに答えた人、 それ以外は投稿した人。
+  const actorUserId = suppliedContent?.actorUserId ?? thread.ownerId;
   const triggeredBy = buildForumSpawnTrigger(thread.guildId, thread.id);
   if (deps.hasExistingRun(triggeredBy)) {
     deps.log.info(`forum-spawn duplicate ignored thread=${thread.id}`);
@@ -322,20 +359,38 @@ export async function executeForumSpawn(
     const remote = deps.routeRemoteSpawn({
       guildId: thread.guildId,
       channelId: thread.id,
-      authorId: thread.ownerId,
+      authorId: actorUserId,
       title,
       body,
       runtimeRules: activeRuntimeRuleNames(thread),
       appliedTagNames: tagNames,
       // 拠点は依頼文から project を引けないので、本社で解決できた分だけ渡す (取れなければ拠点の workspace root)。
       project: suppliedContent?.project?.trim() || deps.resolveProjectTarget(title, body)?.project || null,
+      ...(allowSiteRoute ? {} : { preview: true }),
     });
+    if (remote && !allowSiteRoute) {
+      // タグの付け替えでは拠点へ起動を渡さない (誰が付け替えたかを確かめられないため)。
+      deps.log.warn(`forum-spawn site route skipped on tag update thread=${thread.id} site=${remote.siteName}`);
+      await reply(deps, thread, `タグの変更では拠点「${remote.siteName}」へ起動を渡しません。拠点で起動するときは新しい投稿で依頼してください。`);
+      return { ok: false, error: "site route skipped on tag update" };
+    }
+    if (remote?.denied) {
+      // 拠点の持ち主ではない人の起動は拠点へ渡さず、 本社でも起動しない (SPEC-FED-OWNER-CHECK)。
+      deps.log.warn(`forum-spawn site route denied thread=${thread.id} site=${remote.siteName} reason=${remote.denied}`);
+      await reply(deps, thread, hqSiteRouteDenialMessage(remote.denied, remote.siteName, "セッションの起動"));
+      return { ok: false, error: `site route denied: ${remote.denied}` };
+    }
     if (remote) {
       deps.log.info(`forum-spawn routed to site thread=${thread.id} site=${remote.siteName}`);
       await markThreadForSite(deps, thread, remote.siteName);
       await reply(deps, thread, `拠点「${remote.siteName}」の Cc にセッションの起動を依頼しました。起動結果はこのスレッドに届きます。`);
       return { ok: true };
     }
+  }
+  if (!hqAllowed) {
+    // 拠点行きでない投稿を、 本社の持ち主でない人の依頼で本社で起動しない。
+    await forwardNonOwnerLaunch(deps, thread, actorUserId ?? "");
+    return { ok: false, error: "owner only" };
   }
   if (deps.guardInstruction) {
     // 子会社: 依頼本文をガード (ロック/予算/Sonnet 判定 + 監査記録) に通してから進む。
@@ -427,7 +482,9 @@ export async function executeForumSpawn(
   // 関係プロジェクトの担当拠点で起動する (federation-link.md SPEC-FED-SPAWN-SITE)。 部署フォーラムは
   // 部署の起動既定を拠点へ渡せないので対象外。
   if (project && deps.spawnSites && !deps.department && !inSubsidiary) {
-    const routed = await routeForumSpawnToProjectSite(deps, deps.spawnSites, thread, { title, body, project: project.project, supplied: suppliedContent?.site });
+    const routed = await routeForumSpawnToProjectSite(deps, deps.spawnSites, thread, {
+      title, body, project: project.project, supplied: suppliedContent?.site, actorUserId, allowSiteRoute,
+    });
     if (routed) return routed;
   }
   // 技術相談の事前ヒアリング (tech-consultation.md §3)。 回答の前提が揃うまで起動しない。
@@ -671,18 +728,23 @@ async function routeForumSpawnToProjectSite(
   deps: ForumSpawnDeps,
   sites: Pick<SpawnSitePort, "forProject" | "route">,
   thread: ForumSpawnThread,
-  input: { title: string; body: string; project: string; supplied?: string },
+  input: { title: string; body: string; project: string; supplied?: string; actorUserId: string | null; allowSiteRoute: boolean },
 ): Promise<ForumSpawnResult | null> {
   if (input.supplied === FORUM_SPAWN_HQ_SITE) return null;
   const candidates = input.supplied ? [] : sites.forProject(input.project);
   const siteId = input.supplied ?? (candidates.length === 1 ? candidates[0]!.siteId : null);
+  if (!input.allowSiteRoute && (siteId || candidates.length > 0)) {
+    // タグの付け替えでの再開は拠点へ渡さない。 担当拠点のある作業を本社で黙って起動もしない。
+    await reply(deps, thread, "タグの変更では担当拠点へ起動を渡しません。新しい投稿で依頼してください。");
+    return { ok: false, error: "site route skipped on tag update" };
+  }
   if (!siteId) {
     if (candidates.length === 0) return null;
     await askForMissingForumSpawnInfo(deps, thread, { title: input.title, body: input.body, missing: ["site"], siteChoices: candidates });
     return { ok: false, error: "site selection requested" };
   }
   const routed = sites.route({
-    site: siteId, guildId: thread.guildId, channelId: thread.id, authorId: thread.ownerId,
+    site: siteId, guildId: thread.guildId, channelId: thread.id, authorId: input.actorUserId,
     title: input.title, body: input.body, options: { project: input.project },
     runtimeRules: activeRuntimeRuleNames(thread),
   });
@@ -694,7 +756,11 @@ async function routeForumSpawnToProjectSite(
   }
   deps.log.info(`forum-spawn routed to project site thread=${thread.id} site=${routed.siteId} project=${JSON.stringify(input.project)}`);
   await markThreadForSite(deps, thread, routed.siteName);
-  await reply(deps, thread, `関係プロジェクト \`${input.project}\` の担当拠点「${routed.siteName}」の Cc にセッションの起動を依頼しました。起動結果はこのスレッドに届きます。`);
+  // 起動先を答えた人の拠点で起動する (拠点へ渡るのは答えた人がその拠点の持ち主のときだけ)。 誰の拠点かをはっきり返す。
+  const message = input.supplied
+    ? `あなたの拠点「${routed.siteName}」で起動します (関係プロジェクト \`${input.project}\`)。起動結果はこのスレッドに届きます。`
+    : `関係プロジェクト \`${input.project}\` の担当拠点「${routed.siteName}」の Cc にセッションの起動を依頼しました。起動結果はこのスレッドに届きます。`;
+  await reply(deps, thread, message);
   return { ok: true };
 }
 

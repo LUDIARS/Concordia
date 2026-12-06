@@ -244,7 +244,8 @@ import { handleServiceDeployment } from "../deploy/service-deployed.js";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify as promisifyNode } from "node:util";
 const execFileAsync = promisifyNode(execFileCallback);
-import { startRemoteSessionSite } from "../federation/remote-session-wiring.js";
+import { hqDeliveryIdOf, SITE_REMOTE_THREADS_KEY, startRemoteSessionSite } from "../federation/remote-session-wiring.js";
+import { createRemoteThreadRegistry } from "../federation/remote-thread-registry.js";
 import { hqEchoUsername, toAnswerBody } from "../federation/remote-question.js";
 import { buildDiscordWebhookIdentity } from "../discord/webhook-identity.js";
 import { createInquiryRunner } from "../federation/inquiry-runner.js";
@@ -277,6 +278,7 @@ import { SubsidiaryPatrolDefaultsRepo } from "../db/subsidiary-patrol-defaults-r
 import { startDailyScheduler } from "../daily/scheduler.js";
 import { startSiteActivityReporter } from "../federation/site-activity-reporter.js";
 import { indexSessionPrs } from "../daily/site-activity-prs.js";
+import { rewriteSummaryWithoutSites } from "../daily/site-summary-prune.js";
 import { startSiteUsageReporter } from "../federation/site-usage-reporter.js";
 import { buildSiteUsageReport } from "../federation/site-usage.js";
 import { collectProviderWeeklyTokens } from "../cost/provider-weekly-tokens.js";
@@ -411,6 +413,10 @@ import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "../staff/owner-princi
 import { loadOwnerPrincipal } from "../staff/owner-principal-env.js";
 import { loadHeldInputTtlMs } from "../conversation-hold/held-input-ttl-env.js";
 import { readSessionAccount } from "../conversation-hold/hold-policy.js";
+import { siteOwnerIdsOf } from "../federation/site-actor.js";
+import { SITE_ACTIVITY_RETENTION_SEC } from "../federation/site-activity-store.js";
+import { createSiteWorkspaceResolver, loadSiteWorkspaceAllowlist, pinSiteWorkspaces, type PinnedSiteWorkspaces } from "../federation/site-workspace-env.js";
+import { homedir } from "node:os";
 import { createFederationRuntime } from "../federation/runtime.js";
 import { getReactionWorkflowReadiness } from "../shared/reaction-workflow-readiness.js";
 import { configureLoopHaltNotifier } from "../shared/loop-bulkhead.js";
@@ -891,6 +897,18 @@ export async function startBackend(): Promise<BackendHandle> {
       : resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
   });
   const dayReports = new DayReportsRepo(db);
+  // 拠点の作業記録の保存期間 (180 日) を、 本社の台帳と日報の拠点欄の両方に掛ける。 起動時に 1 回 (旧形式もここで消える)、
+  // 以後は日次 (SPEC-FED-SITE-ACTIVITY-DELIVERIES)。
+  const sweepSiteActivityRetention = (): void => {
+    try {
+      const removed = federation.sweepSiteActivity();
+      const cutoff = new Date(Date.now() - SITE_ACTIVITY_RETENTION_SEC * 1000).toISOString().slice(0, 10);
+      const pruned = dayReports.pruneSiteSections(cutoff, rewriteSummaryWithoutSites);
+      if (removed || pruned) log.info(`site activity retention swept store=${removed} day_reports=${pruned}`);
+    } catch (error) {
+      log.warn(`site activity retention sweep failed: ${String(error)}`);
+    }
+  };
   const processes = new ProcessesRepo(db);
   const stats = new StatsRepo(db);
   const prs = new PrRecordsRepo(db);
@@ -942,23 +960,27 @@ export async function startBackend(): Promise<BackendHandle> {
   // listener / 拠点クライアントの起動は opt-in (DB → env、startRoles で後述)。管理 API は
   // 常時マウントし、listener 有効化前に拠点登録 (トークン発行) できるようにする。
   // 解決後の設定不備 (enabled かつ port 未指定) はここで throw = 起動前に落とす。
+  // 持ち主 (owner principal) は env だけで決める。 設定画面・API・AI セッションからは変えない。
+  // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
+  // 連合の拠点ロールでは、 この持ち主の写しを本社へ名乗り、 本社からの起動・注入・回答を照合する (SPEC-FED-OWNER-CHECK)。
+  const ownerPrincipal = loadOwnerPrincipal(process.env, log);
+  const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
   const federation = createFederationRuntime({
     db,
     secretBox,
     version: process.env.npm_package_version ?? "dev",
     // listener の有効化は Cc の設定 (schema_meta) で完結させる。 env は代替手段。
     settings: new SqliteSettingsStore(db),
+    siteOwnerIds: () => siteOwnerIdsOf(ownerPrincipal),
   });
+  sweepSiteActivityRetention();
+  setInterval(sweepSiteActivityRetention, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(db);
   const modelCatalog = new ModelCatalogRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(db);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
   const staffRepo = new StaffRepo(db);
-  // 持ち主 (owner principal) は env だけで決める。 設定画面・API・AI セッションからは変えない。
-  // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
-  const ownerPrincipal = loadOwnerPrincipal(process.env, log);
-  const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
   // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
   const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const harnessAuditRepo = new HarnessAuditRepo(db);
@@ -2197,13 +2219,16 @@ export async function startBackend(): Promise<BackendHandle> {
       };
     },
   });
-  // 拠点ロールのとき、 その日の作業記録を本社へ送る (日報の代わり)。 本社では何もしない。
+  // 拠点ロールのとき、 本社が配送したタスクの記録を本社へ送る (日報の代わり)。 本社では何もしない。
+  const siteRemoteThreads = createRemoteThreadRegistry(new SqliteSettingsStore(db), SITE_REMOTE_THREADS_KEY);
   workflowBindings.register({
     key: "daily",
     name: "site-activity-reporter",
     start: () => startSiteActivityReporter({
       isSiteRole: () => federation.isSiteRole(),
       listSessionsInRange: (startTs, endTs) => repo.listSessionsInRange(startTs, endTs),
+      // 本社が配送したタスク (本社から起動を渡されたスレッドのセッション) だけを送る。 持ち主が自分で始めたものは送らない。
+      deliveryIdOf: (session) => hqDeliveryIdOf(session.metadata, siteRemoteThreads),
       // セッションと PR の対応は既存の記録から取る: Revisor の local PR の提出元と、 PR 記録の作成セッション。
       listSessionPrs: async (sessionIds) => {
         const localPrs = await revisorClient.listLocalPrs().catch((e: unknown) => {
@@ -2632,6 +2657,8 @@ export async function startBackend(): Promise<BackendHandle> {
       ...(input.answer ? { answer: input.answer } : {}),
     }),
     // 持ち主でない人の発言は拠点へ転送せず保留する。 その判定 (送らずに確かめるだけ)。
+    // 拠点行きのスレッドの権限は配送先の拠点の持ち主かだけで決める (SPEC-FED-OWNER-CHECK 案 A)。
+    isFederationSiteOwner: (input) => federation.isSiteOwnerForThread(input),
     federationRoutesIngress: (input) => federation.wouldRouteIngress({
       guild_id: input.guildId,
       channel_id: input.channelId,
@@ -2643,6 +2670,7 @@ export async function startBackend(): Promise<BackendHandle> {
       list: () => federation.listSpawnSites(),
       forProject: (project) => federation.sitesForProject(project),
       route: (input) => federation.routeSiteSpawn(input),
+      check: (input) => federation.checkSiteSpawn(input),
     },
     setFederationEgressExecutor: federation.setEgressExecutor,
     setFederationMirrorPostOpener: federation.setMirrorPostOpener,
@@ -3408,11 +3436,33 @@ export async function startBackend(): Promise<BackendHandle> {
       handle: (event) => handleServiceDeployment({ event, ledger: serviceDeployed.ledger, lookup: serviceDeployed.lookup, delivery: serviceDeployed.delivery }),
       log: createChildLogger("self-deployment"),
     }));
-    // 拠点間ワンショット調査 (SPEC-FED-INQUIRY): 依頼を受けたら作業ルート配下で読み取り専用の claude -p を 1 回動かす。
+    // 拠点間ワンショット調査 (SPEC-FED-INQUIRY): 依頼を受けたら許可リストの作業場所で読み取り専用の claude -p を 1 回動かす。
+    // 作業場所は拠点の env の許可リストだけで決める (本社は作業ディレクトリを指定できない。 SPEC-FED-SITE-WORKSPACES)。
+    // 起動と調査で同じ許可リストを使う。 キーだけの項目は作業ルート (このマシンのローカル設定) の直下を探し、
+    // 起動時に 1 回だけ実体のパスへ解決して固定する (後から設定 API で作業ルートを差し替えても変わらない)。
+    // 固定が済むまでは空 (届いた依頼は断る)。
+    const siteWorkspaceAllowlist = loadSiteWorkspaceAllowlist(process.env, log);
+    let pinnedSiteWorkspaces: PinnedSiteWorkspaces = { allowlist: siteWorkspaceAllowlist, paths: new Map() };
+    void pinSiteWorkspaces({
+      allowlist: siteWorkspaceAllowlist,
+      workspaceRoots: adminState.getWorkspaceRoots(),
+      homeDir: homedir(),
+      log,
+    }).then((pinned) => { pinnedSiteWorkspaces = pinned; })
+      .catch((error: unknown) => log.warn(`site workspaces: pinning failed: ${String(error)}`));
+    const resolveSiteWorkspace = createSiteWorkspaceResolver(() => pinnedSiteWorkspaces);
     // 既定 OFF。 この PC の CLI ログインで動く経路なので、 別アカウントへ移すまでは明示的に有効にしたときだけ受ける
     // (spec/feature/separate-account-one-shot.md §6)。 runner が無い間は依頼に「受けられない」と答える。
+    // 有効にしても、 受け付けるのは持ち主が操作した依頼だけ (AI セッション・API 発は断る)。 さらに別アカウントで
+    // 動かせるまでは個人ログインで Claude を動かさないため全部断る (separateAccountReady: false)。 受付は記録する。
     if (process.env.CONCORDIA_FEDERATION_INQUIRY_ACCEPT === "1") {
-      federation.setInquiryRunner(createInquiryRunner({ workspaceRoots: () => adminState.getWorkspaceRoots() }));
+      const inquiryLog = createChildLogger("federation-inquiry");
+      federation.setInquiryRunner(createInquiryRunner({
+        resolveWorkspace: resolveSiteWorkspace,
+        inputAuthority: ownerInputAuthority,
+        separateAccountReady: () => false,
+        receipt: (line) => inquiryLog.info(line),
+      }));
     } else {
       log.info("federation inquiry runner disabled (CONCORDIA_FEDERATION_INQUIRY_ACCEPT is not 1)");
     }
@@ -3423,7 +3473,11 @@ export async function startBackend(): Promise<BackendHandle> {
       settings: new SqliteSettingsStore(db),
       concordiaUrl: publicUrl,
       buildPrompt: (title, body, rules) => buildForumSpawnPrompt(title, body, rules),
-      workspaceRoot: () => adminState.getWorkspaceRoot(),
+      resolveWorkspace: resolveSiteWorkspace,
+      // 本社が載せた操作者を、 この拠点の持ち主 (env) と照合する。 本社の判定は信用しない。
+      inputAuthority: ownerInputAuthority,
+      // 持ち主が自分で始めたセッションを本社へ映すのは、 拠点の持ち主が有効にしたときだけ (既定 OFF)。
+      mirrorSessions: process.env.CONCORDIA_FEDERATION_SITE_MIRROR === "1",
       // 本社の投稿も通常セッションと同じ見た目・操作にする (SPEC-FED-SITE-FORUM-PARITY)。
       identityOf: (sessionId) => {
         const state = chatReadModel.getSessionRelayState(sessionId);

@@ -8,9 +8,23 @@ export function within(root, candidate) {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+const SECRET_NAMES = [
+  /^\.env(\..*)?$/i, /\.(pem|key|pfx|p12|jks|keystore|ppk)$/i, /^id_(rsa|dsa|ecdsa|ed25519)(\.|$)/i,
+  /^credentials.*\.json$/i, /^\.(npmrc|netrc|pgpass|git-credentials)$/i, /^secrets?(\..*)?$/i, /\.tfstate(\..*)?$/i,
+];
+
+/** Secret-looking files (and .git/config) are never read, nor are directory trees that contain them. */
+export function isSecretPath(root, candidate) {
+  const parts = relative(root, candidate).split(sep).filter(Boolean);
+  const name = parts.at(-1) ?? '';
+  if (parts.length >= 2 && parts.at(-2).toLowerCase() === '.git' && name.toLowerCase() === 'config') return true;
+  return SECRET_NAMES.some((pattern) => pattern.test(name));
+}
+
 // Check every traversed entry: a lexical root check alone cannot constrain recursive tools.
 async function checkedTree(root, candidate, recursive, budget) {
   if (--budget.left < 0 || !within(root, candidate)) return false;
+  if (isSecretPath(root, candidate)) return false;
   const real = await realpath(candidate);
   if (!within(root, real) || real !== candidate) return false;
   const info = await lstat(candidate);

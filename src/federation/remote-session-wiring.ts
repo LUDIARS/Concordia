@@ -9,9 +9,11 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus } from "../events.js";
 import { createRemoteSessionSite, type RemoteAnswerResult, type RemoteEgressRequest, type RemoteRelayIdentity } from "./remote-session-site.js";
 import { toEgressQuestion } from "./remote-question.js";
-import { remoteSpawnRequestFields, withSiteDefaultCwd } from "./remote-session-payload.js";
-import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
-import { createSessionMirrorStore, SITE_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
+import { remoteSpawnRequestFields } from "./remote-session-payload.js";
+import type { RemoteWorkspaceResolver } from "./remote-session-site.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
+import { createRemoteThreadRegistry, type RemoteThreadRegistry } from "./remote-thread-registry.js";
+import { clearSessionMirrors, createSessionMirrorStore, SITE_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
 
 /** runtime.ts を import しないための最小ポート (module-runtime-composition-only)。 */
 export interface RemoteSessionFederationPort {
@@ -46,6 +48,15 @@ export function readSourceChannel(metadata: string | null): string | null {
   }
 }
 
+/**
+ * 本社が配送したセッションなら配送 ID (本社が起動を渡したスレッドの ID) を返す (SPEC-FED-SITE-ACTIVITY)。
+ * 拠点の持ち主が自分で始めたセッション (本社へ映しただけのものを含む) は null。
+ */
+export function hqDeliveryIdOf(metadata: string | null, registry: Pick<RemoteThreadRegistry, "find">): string | null {
+  const channelId = readSourceChannel(metadata);
+  return channelId && registry.find(channelId) ? channelId : null;
+}
+
 export function startRemoteSessionSite(input: {
   federation: RemoteSessionFederationPort;
   sessions: Pick<SessionsRepo, "findAllActive" | "findSession">;
@@ -53,8 +64,15 @@ export function startRemoteSessionSite(input: {
   /** 自分自身の Cc (loopback)。 forum 起動と同じ /v1/admin/spawn-session を使う。 */
   concordiaUrl: string;
   buildPrompt(title: string, body: string, runtimeRules: readonly string[]): string;
-  /** 起動場所の指定が無い依頼の cwd (拠点の主 workspace root)。 */
-  workspaceRoot(): string;
+  /** 作業場所を拠点の許可リストから選ぶ (site-workspace-env.ts)。 本社の cwd は使わない。 */
+  resolveWorkspace: RemoteWorkspaceResolver;
+  /** 拠点の持ち主の判定 (拠点の env)。 未注入なら本社からの起動・注入・回答をすべて断る。 */
+  inputAuthority?: InputAuthorityResolver;
+  /**
+   * 拠点のフォーラムで持ち主が自分で始めたセッションを本社へ映すか (SPEC-FED-SITE-SESSION-MIRROR)。
+   * 映すと題名と会話が本社に出るので、 拠点の持ち主が env で有効にしたときだけ (既定 OFF)。
+   */
+  mirrorSessions?: boolean;
   /** 通常セッションと同じ webhook 名・アイコン (SPEC-FED-SITE-FORUM-PARITY)。 */
   identityOf?(sessionId: string): RemoteRelayIdentity | null;
   /** 拠点の表示名 (拠点で書かれた人の発言に添える)。 */
@@ -65,15 +83,23 @@ export function startRemoteSessionSite(input: {
   echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): void;
   log: { info(message: string): void; warn(message: string): void };
 }): { stop(): void; isHqLaunched(sessionId: string): boolean } {
+  if (!input.mirrorSessions) {
+    // 映すのを止めているなら、 以前に映した投稿の台帳を捨てる (本社側の投稿は配備手順で消す)。
+    const cleared = clearSessionMirrors(input.settings, SITE_SESSION_MIRRORS_KEY);
+    if (cleared > 0) input.log.info(`site session mirror is off; cleared ${cleared} mirrored post record(s)`);
+  }
   const site = createRemoteSessionSite({
     registry: createRemoteThreadRegistry(input.settings, SITE_REMOTE_THREADS_KEY),
     buildPrompt: input.buildPrompt,
+    resolveWorkspace: input.resolveWorkspace,
+    ...(input.inputAuthority ? { inputAuthority: input.inputAuthority } : {}),
     async spawn(request) {
       const response = await fetch(`${input.concordiaUrl}/v1/admin/spawn-session`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          ...withSiteDefaultCwd(remoteSpawnRequestFields(request.options), input.workspaceRoot()),
+          ...remoteSpawnRequestFields(request.options),
+          cwd: request.cwd,
           prompt: request.prompt,
           source_discord_guild_id: request.guildId,
           source_discord_channel_id: request.channelId,
@@ -97,7 +123,7 @@ export function startRemoteSessionSite(input: {
     ...(input.siteLabel ? { siteLabel: input.siteLabel } : {}),
     ...(input.answerQuestion ? { answerQuestion: input.answerQuestion } : {}),
     ...(input.echoToSiteSurface ? { echoToSiteSurface: input.echoToSiteSurface } : {}),
-    mirror: {
+    ...(input.mirrorSessions ? { mirror: {
       store: createSessionMirrorStore(input.settings, SITE_SESSION_MIRRORS_KEY),
       sourceOf: (sessionId) => {
         const session = input.sessions.findSession(sessionId);
@@ -106,7 +132,7 @@ export function startRemoteSessionSite(input: {
       },
       isActive: (sessionId) => input.sessions.findAllActive().some((session) => session.id === sessionId),
       requestOpen: (request) => input.federation.requestMirrorOpen(request),
-    },
+    } } : {}),
     log: input.log,
   });
   input.federation.setSiteEventHandler((payload) => {

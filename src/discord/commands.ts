@@ -473,6 +473,9 @@ function classifyPrivilegedInteraction(interaction: Interaction): PrivilegedInte
     return SESSION_SPAWN_COMMANDS.has(interaction.commandName) ? PRIVILEGED_SESSION_SPAWN : null;
   }
   if (interaction.isChatInputCommand()) {
+    // `/spawn site:` (拠点を明示した起動) の権限は「その拠点の持ち主か」だけで決める。 本社の持ち主の判定は通さず、
+    // 起動の前に spawn-site.ts が拠点の持ち主を確かめる (SPEC-FED-OWNER-CHECK 案 A)。 連合が無い Bot では起動しない。
+    if (SESSION_SPAWN_COMMANDS.has(interaction.commandName) && interaction.options?.getString?.("site")?.trim()) return null;
     if (SESSION_SPAWN_COMMANDS.has(interaction.commandName)) return PRIVILEGED_SESSION_SPAWN;
     if (interaction.commandName === "end-session") return PRIVILEGED_SESSION_END;
     // effort は費用に直結するので、 起動とは別に管理職以上の運用権限を要求する。

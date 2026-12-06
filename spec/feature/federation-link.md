@@ -209,9 +209,11 @@ Villa `GET /api/state` の `state.pcs[].name` を使う。対応は PC 名 → `
    起動に失敗したら台帳から消し、再送で起動し直せるようにする。失敗ログには spawn-session の拒否理由を含める。
    {#SPEC-FED-REMOTE-SPAWN-CWD}
    起動場所: 本社は forum 起動の project 解決 (選択回答 → project code registry) で取れた project を
-   `options.project` として渡す。拠点は project / cwd / template のどれも無い依頼に、自分の主 workspace root を
-   cwd として補う (`withSiteDefaultCwd`)。spawn-session は cwd 無しの起動を `project cwd is required` で拒否するため
-   (2026-10-11 MELPOT: プロジェクトを名指ししない拠点向け forum 投稿が全て HTTP 400 で起動しなかった)。
+   `options.project` として渡す。**2026-12-06 (T7) から、これは拠点の作業場所の許可リストのキーとして扱い、
+   場所は拠点が自分の許可リストから選ぶ** (SPEC-FED-SITE-WORKSPACES)。本社は `options.cwd` を送らず、拠点は届いても使わない。
+   従来の「キーが無ければ拠点の主 workspace root で起動する」(`withSiteDefaultCwd`) は廃止した
+   (作業ルート全体を本社の依頼で開かない)。
+   起動前に拠点は操作した人を自分の持ち主と照合する (SPEC-FED-OWNER-CHECK)。
 3. 本社: スレッドへの人の返信は既存の ingress 転送 (拠点タグで拠点へ) で `ingress` payload になる。
    拠点は台帳にあるスレッドだけを扱い、forum の最初の投稿 (message id = thread id) は spawn 本文と
    重複するので捨てる。起動元スレッド (`discord_source_channel_id`) が一致する稼働中セッションへ
@@ -231,6 +233,113 @@ Villa `GET /api/state` の `state.pcs[].name` を使う。対応は PC 名 → `
 題名か本文の先頭が「<拠点>で」(題名先頭の `[Cc]` などの括弧は飛ばす)、または `@<拠点>` を含む依頼をその拠点で起動する
 (`resolveSiteFromText`)。拠点は有効な拠点の表示名か site_id と大文字小文字を区別せずに照らす。文中で拠点名に触れただけ
 (「前に GROMAC で動いた件」など) は振り分けない。2 つ以上名指しされたら本社へ退避して warn する。拠点タグがあればタグを優先する。
+
+### 操作した人の照合 (2026-12-06、別アカウント方針レビュー C3) {#SPEC-FED-OWNER-CHECK}
+
+拠点のセッションは拠点の持ち主の個人契約で動く。本社経由で拠点へ届く AI 実行系の指令 (起動・返信の注入・質問カードへの回答) は、
+**操作した人が拠点の持ち主本人のときだけ**通す。照合は本社と拠点の両側で行い、拠点は本社の判定を信用しない
+(設計 v0.4 §6 不変条件「同じ照合を拠点側でも行う」)。
+
+**拠点＝将来のワーカー。権限はワーカーの持ち主本人で決まる。管制とワーカーへの作り替えは段階 1〜3 の後続** (2026-12-06 の方針、案 A)。
+拠点行きの操作 (拠点タグの付いた forum 投稿、`/spawn site:`、拠点スレッドへの返信と質問カードへの回答、聞き返しへの回答、保留の採用) の権限は
+「その拠点の持ち主か」(`checkHqSiteActor`) だけで決める。本社の持ち主かは問わない (本社の持ち主でも拠点の持ち主でなければ拠点へ渡さない。
+本社の持ち主でなくても拠点の持ち主なら渡す)。本社で起動・会話する操作は従来どおり本社の持ち主 (T4) で決める。
+
+**この照合で止まるもの・止まらないもの:** 本社の照合は本社の配線の誤り (別の人の発言を拠点へ流す・古い記録で渡す) を止める。
+拠点の照合は、本社が正しく動いている前提で、本社が付けた操作者が拠点の持ち主かを確かめる。本社そのものが乗っ取られた場合
+(本社が任意の `actor` を名乗れる場合) は止まらない。この残りの危険は、拠点の持ち主が署名した認可 (段階 3) を入れるまで残る。
+
+| 責務 | 実装 |
+|---|---|
+| 照合の純関数 (本社側 / 拠点側)、拒否文、hello で名乗る持ち主の写し | `src/federation/site-actor.ts` |
+| 拠点の持ち主 (env `CONCORDIA_OWNER_DISCORD_IDS` / `CONCORDIA_OWNER_SLACK_IDS`、T4) | `src/staff/owner-principal.ts` / `owner-principal-env.ts` |
+| hello の `owner_ids`、payload の `actor` | `src/federation/protocol.ts` / `remote-session-payload.ts` |
+| 拠点: 持ち主の写しを名乗る | `src/federation/site-client.ts` (`ownerIds`) / `runtime.ts` (`siteOwnerIds`) / `src/bootstrap/core.ts` |
+| 本社: 写しを受けて照合し、`actor` を載せる | `src/federation/hq-listener.ts` (`recordSiteOwners`) / `runtime.ts` (`routeIngress` / `routeForumSpawn` / `routeSiteSpawn`) |
+| 本社: 止めたことを返す (本社の会話にもしない) | `src/discord/ingress.ts` / `federation-question-interaction.ts` / `forum-spawn.ts` / `spawn-site-port.ts` |
+| 拠点: 受けた指令を照合する | `src/federation/remote-session-site.ts` (`inputAuthority`) |
+
+1. 拠点は hello に自分の持ち主の写し `owner_ids: [{platform, user_id}]` (env の持ち主のうち Discord の ID だけ。許した相手 (trusted) は含めない、最大 20) を載せる。
+   本社はプロセス内だけで持ち (DB に残さない)、次の hello で置き換える。切断後も次の hello まで残す (未接続の拠点へ outbox で起動を積めるように)。
+   拠点を失効させたら (`POST /v1/federation/sites/:id/revoke`) 写しを捨てる。
+2. 本社は拠点へ渡す前に、Discord で確かめた操作者 (forum 投稿者・`/spawn` の実行者・返信の発言者・質問カードを押した人) が写しにいるかを見る。
+   いなければ渡さず、本社でも起動・会話しない。理由を返す (発言は返信、カードは押した本人だけ、起動はスレッド / 受付返信)。
+   写しが無い・空 (古い拠点、持ち主未設定の拠点、本社の再起動後まだ hello が無い) ときも渡さない (`site_owner_unknown`)。
+3. 本社は `spawn` / `ingress` payload に操作者 `actor: {platform, user_id}` と期限 `expires_at` (送った時刻 + 600 秒、UNIX 秒) を載せる。
+4. 拠点は `actor` を自分の持ち主 (env) と照合する (`isOwnerBy`)。`actor` が無い (古い本社)・持ち主でない・`actor` が Discord で `author_id` と食い違う・
+   `actor.platform` が Discord でない (当面は Discord だけ受ける)・拠点の持ち主が未設定・`expires_at` が無いか過ぎている (拠点が止まっている間に
+   outbox に溜まった古い指令) ときは受け付けず、理由を本社のスレッドへ返す。照合は起動・返信の注入・質問への回答のすべてで行う。
+   同じ指令の再送 (at-least-once) では断りを 1 回だけ返す。断った起動のスレッドは拠点の台帳に残し、再送で起動し直さない。
+5. 許可カード (ツールの許可) を本社で押して拠点へ返す経路は無い (拠点の許可要求は本社へ中継していない)。作るときは同じ照合を両側に入れる。
+6. 拠点のスレッドへの発言は、そのスレッドの拠点の持ち主 (`isSiteOwnerForThread`) でなければ T6 の保留 ([conversation-hold](conversation-hold.md)) に入り、
+   拠点へは渡らない。本社の持ち主でも拠点の持ち主でなければ保留に入る。保留を採用できるのはその拠点の持ち主だけで、採用した発言の `actor` は採用した人。
+   本社の会話には流さない。
+7. 本社側の起動の入口は、拠点行きに限って本社の持ち主の判定を拠点の持ち主の判定に置き換える。拠点タグ・依頼文の名指しの forum 投稿と
+   `/spawn site:` は、拠点の持ち主なら本社の持ち主でなくても拠点へ渡る (`/spawn site:` は特権コマンドの判定から外し、`checkSiteSpawn` で照合する)。
+   照合はスレッドや forum 投稿を作る前に行い、断ったら本人だけに返す。関係プロジェクトから拠点を選ぶ経路 (タグも名指しも無い依頼) は本社の持ち主の
+   依頼に限る。`/spawn` の入力補完は今も本社の持ち主向け。
+8. 拠点へ渡すのは本社が配送を記録したスレッド (スレッド台帳) だけ。拠点の担当部署の中でも、記録の無いスレッド・チャンネルの発言は
+   拠点へも本社の会話へも渡さず黙って捨てる (`dropped`)。
+9. forum の聞き返し (不足情報の質問) からの再開では、答えた人を操作者にする。起動先 (拠点) を聞いている質問には依頼者本人だけが答えられる。
+   タグの付け替え (スレッドの更新) からの再開は拠点へ渡さない (「タグの変更では拠点へ渡さない」と返す)。
+
+### 作業場所の許可リスト (2026-12-06、別アカウント方針レビュー C4) {#SPEC-FED-SITE-WORKSPACES}
+
+本社は拠点の作業ディレクトリを指定できない。本社が送るのは許可リストのキー (`options.project`、調査の `project`) だけで、
+場所は拠点が自分の許可リストから選び、拠点側で検証する。
+
+| 責務 | 実装 |
+|---|---|
+| 許可リストの書式と選び方 (純関数) | `src/federation/site-workspace-allowlist.ts` |
+| env の読み出しと実在するディレクトリへの解決 (adapter) | `src/federation/site-workspace-env.ts` |
+| 起動で使う | `src/federation/remote-session-site.ts` (`resolveWorkspace`) / `remote-session-wiring.ts` |
+| 調査で使う | `src/federation/inquiry-runner.ts` (`resolveWorkspace`) |
+| `/spawn site:` の `cwd` を断る | `src/discord/commands/spawn-site.ts` |
+
+1. 許可リストは拠点の env `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES` だけで決める (反映は再起動)。本社・設定画面・API・AI セッションからは変えられない。
+   書式は `;`・`,`・改行で区切った項目。`<key>` は拠点の作業ルート (拠点のローカル設定) 直下の同名ディレクトリ、`<key>=<絶対パス>` は指定のディレクトリ。
+   キーは `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`、大文字小文字は区別しない。
+2. **未設定なら本社からの起動と調査をすべて断る (fail-closed)。** 配備の前に拠点の env を入れる。
+3. キーが無い依頼は、許可リストが 1 件ならそれを使い、2 件以上なら断る (拠点が勝手に広い場所を選ばない)。
+4. キーだけの項目は realpath で解き、作業ルートの外へ出るもの (シンボリックリンク・ジャンクション) は使わない。spawn-session には解決済みの `cwd` で渡す
+   (template の既定 cwd より優先される)。
+5. 解決は起動時に 1 回だけ行い、実体のパスを固定する (`pinSiteWorkspaces`)。起動後に設定 API で作業ルートを差し替えても場所は動かない。
+   実行時は固定したパスが今も同じ実体のディレクトリかだけを確かめる。ドライブ直下・`/`・ホームディレクトリ・UNC (`\\server\share`) に
+   解決された項目は使わず、ログで知らせる。見つからない項目も再起動まで使わない。
+6. 断った理由は本社のスレッド・調査の結果に返す。拠点のパスは書かない。
+7. 拠点で起動するセッションの依頼文の先頭に「作業範囲の制限」(許可リストのキーと cwd を示し、cwd 配下のみで作業する) を付ける。
+
+### 互換 (古い本社・古い拠点との組み合わせ)
+
+| 本社 | 拠点 | 起動・返信・回答 | 作業場所 | 活動報告 |
+|---|---|---|---|---|
+| 新 | 新 | 両側で照合して、持ち主の操作だけ通る | 拠点の許可リストから拠点が選ぶ | 配送したタスクの表の項目だけが届く |
+| 新 | 古 (`owner_ids` を名乗らない) | 本社が渡さない (`site_owner_unknown`)。拠点を更新するまで本社から拠点を使えない | (届かない) | 古い形は本社で invalid_frame として読み捨てる (接続は切らない)。本社に保存済みの古い形の記録も読まず、次の記録で消える |
+| 古 | 新 | 拠点が断る (`actor` か `expires_at` が無い)。本社のスレッドに「本社の Cc を更新」と返る | 古い本社の `cwd` は使わない | 新しい形は古い本社で invalid_frame として読み捨てる (接続は切らない) |
+| 古 | 古 | 従来どおり (照合なし) | 従来どおり | 従来どおり |
+
+配備の順: 拠点の env (`CONCORDIA_OWNER_*` と `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES`) を入れる → 本社と拠点を同じ版へ更新する →
+これまで拠点のセッションを本社へ映していた拠点では、本社の Session フォーラムに映した既存の投稿を消す (映すのは既定 OFF になり、
+拠点は OFF のとき起動時に自分の台帳 `federation.site.session_mirrors` を消す。本社の投稿は自動では消えない)。
+どちらが先でも、更新が揃うまで本社から拠点を使う操作は止まる (止まる側に倒す)。
+
+### 本人の同意と本社へ出る項目 (2026-12-06、再レビュー 中 4) {#SPEC-FED-CONSENT}
+
+同意の根拠: **ワーカー (拠点) が自分で本社へ接続しに行くことを、本人の同意とみなす。** 拠点は複数あり、ワーカーはそれぞれ個別に
+接続する (ある拠点の接続が他の拠点の同意にはならない)。接続は拠点の持ち主が自分の Cc に本社の URL・拠点 ID・トークンを入れたときだけ
+起きる。拠点で起動したセッションを本社へ映すのは接続とは別の同意で、拠点の env `CONCORDIA_FEDERATION_SITE_MIRROR=1` で別に ON にする。
+
+接続で本社へ出る項目:
+
+| 項目 | 目的 | 本社での保存期間 | 見られる人 |
+|---|---|---|---|
+| 持ち主の Discord ID の写し (hello の `owner_ids`) | 拠点行きの操作が拠点の持ち主のものかを本社で照合する | 本社のプロセス内だけ (DB に残さない)。次の hello で置き換え、拠点の失効・本社の再起動で消える | 本社の Cc の処理だけ (API・画面には出さない) |
+| 配送したタスクの ID (本社のスレッド ID)・状態・開始と終了の時刻 | 本社の日報に、本社が配送したタスクの結果を載せる | 本社の記録は 180 日。日報の拠点欄 (`bullets.sites`) と本文の拠点の段落も 180 日で消す | 本社の運用者 (本社の Cc の loopback API と Web 画面の日報)。日報の本文を作る AI への入力にも入る |
+| 結果の URL (GitHub の pull / issues / commit) | 配送したタスクの成果物を本社から辿れるようにする | 本社の記録は 180 日。日報には件数だけ載せ、URL は載せない | 本社の運用者。URL のリポジトリ名 (非公開リポジトリを含む) も見える |
+| 拠点の Cc の版・OS (hello の `site_version` / `platform`) | 古い版の拠点との組み合わせを判断し、配布する設定を選ぶ | 本社の DB の拠点の行 (`federation_sites`)。拠点の行がある間 (失効しても行は残る) | 本社の運用者 (版は `GET /v1/federation` に出る。OS は本社の DB と設定の配布で使う) |
+| 接続元のアドレス | tailnet 外からの接続を断る (CC-FED-T2)・失敗の回数を数える | 接続中の状態としてプロセス内に持ち、切断で消える。接続・拒否のログに残る (ログの保存期間に従う) | 本社の運用者 (ログ・接続の状態) |
+
+本人 (拠点の持ち主) が、本社に残っている自分の記録を見る手段はまだ無い。別タスクで作る。
 
 ### `/spawn` の起動先 (2026-10-07 neco 指示) {#SPEC-FED-SPAWN-SITE}
 
@@ -293,6 +402,9 @@ Session forum の起動 (`executeForumSpawn`) も、拠点タグ・名指しで�
 3. 拠点: 返ってきた投稿を台帳 (`federation.site.session_mirrors`) とスレッド台帳に記録する。AI の発言は、本社から起動したスレッドが
    無ければ映した投稿へ返す。映した投稿への返信は、そのセッションが稼働中なら注入し、終わっていれば「準備中か終了」と返す。
 4. 本社が断った・連合リンクが切れていたときは映さず warn だけ残す (セッション自体は拠点で動き続ける)。
+5. **2026-12-06 (T7) から既定 OFF。** 拠点の env `CONCORDIA_FEDERATION_SITE_MIRROR=1` (拠点の持ち主が有効にしたとき) だけ映す。
+   映す題名、本社へ返す発言 (本社から起動したスレッドの分も含む)、質問カードの文面は、秘密情報 (秘密鍵・クラウドの鍵・JWT・Discord の
+   webhook と Bot トークン・接続文字列の資格情報など) を伏せてから送る (`src/federation/federation-redact.ts`)。
 
 拠点タグの候補: Villa から PC が取れれば従来どおり PC 名。取れない (Villa 停止・API 不一致) ときは
 有効な拠点の表示名 (無ければ site_id、20 文字で切る) をタグにし、同じ名前で解決する
@@ -324,7 +436,40 @@ Session forum の起動 (`executeForumSpawn`) も、拠点タグ・名指しで�
    日報の再生成は従来どおり 4 時間の鮮度判定に従うので、拠点の記録が日報に入るまで最大 4 時間かかる。
 5. 古い本社は `activity-report` を認証後の未知フレームとして読み捨てる (接続は切らない)。本社を先に更新する。
 
+#### 配送したタスクだけ・表の項目だけにする (2026-12-06、別アカウント方針レビュー C5) {#SPEC-FED-SITE-ACTIVITY-DELIVERIES}
+
+**上の 2.・5. と下の PR の節の項目は、この節で置き換える。** 拠点の持ち主が自分で始めた作業は本社へ送らない (設計 v0.4 §6 の Worker→HQ 項目表)。
+
+| 責務 | 実装 |
+|---|---|
+| 配送したセッションだけを選ぶ・記録を組み立てる (純関数) | `src/federation/site-activity-reporter.ts` (`deliveredSessionsOf`) / `src/daily/site-activity.ts` (`buildSiteDayActivity` / `toActivityResults`) |
+| 配送 ID (= 本社のスレッド ID) を拠点の記録から引く | `src/federation/remote-session-wiring.ts` (`hqDeliveryIdOf`) / `src/bootstrap/core.ts` |
+| wire の形 (表の項目以外は拒否) | `src/federation/protocol.ts` (`activityDeliverySchema` / `activityResultSchema`) |
+| 本社: 自分が配送したスレッドの分だけ残す・保存期間 | `src/federation/runtime.ts` (`handleActivityReport`) / `site-activity-store.ts` (`SITE_ACTIVITY_RETENTION_SEC`) |
+
+1. 拠点が送るのは、本社から起動されたセッション (拠点の remote thread 台帳に本社のスレッドが記録されているもの) だけ。
+   持ち主が自分で始めたセッションは件数にも数えない。
+2. 1 件の項目は `delivery_id` (本社のスレッド ID)・`status`・`started_at`・`ended_at`・`results` (任意) だけ。
+   題名・リポジトリ・ブランチ・provider・時間・拠点のセッション ID は送らない。総数は `delivery_count`。
+3. `results` は成果物の参照だけ: GitHub の URL (`{kind:"url"}`) か、拠点の中で引ける ID (`{kind:"site-artifact", id:"local-pr:<番号>"}`)。
+   URL は `https://github.com/<owner>/<repo>/(pull|issues|commit)/<id>` の形だけを通し、利用者情報・クエリ・フラグメントを落とす (拠点と本社の両方の schema)。
+   PR の題名・状態は送らない。**リポジトリ名は URL に含まれるので本社に届く** (非公開リポジトリでも)。本社ではこの記録が本社の保存・
+   日報の生成 (AI への入力を含む) に使われるため、非公開リポジトリの名前が本社の DB と日報の AI 入力に入る。
+   上限は 1 件 5 個・1 報告 120 個、件数 80・48KB は従来どおり。`status` は決まった値 (enum) だけ。
+4. wire の schema は strict で、表に無い項目を含む報告は本社が invalid_frame として読み捨てる (接続は切らない)。
+5. 本社は自分がその拠点へ配送したスレッド (本社の remote thread 台帳で siteId が一致するもの) の分だけを残す。他は捨てて `delivery_count` からも引く。
+6. 本社の保存は 180 日 (`SITE_ACTIVITY_RETENTION_SEC`)。過ぎた記録と旧形式 (`sessions` を持つ) の記録は読まない。本社は起動時と
+   以後 24 時間ごとに掃除し (`sweep`)、過ぎた記録と旧形式の記録を消す。
+   データ保持の共通設定 (T8) を入れるときは `createSiteActivityStore(settings, log, { retentionSec })` に渡す。
+7. 本社の日報の拠点欄は「配送したタスク」(件数・`<#スレッド>` と状態・結果の件数) だけにする。合計時間と結果の URL は載せない。
+   日報の `bullets.sites` も同じ保存期間で掃除し、旧版の形 (`sessions`・`results`・`prs` を持つ) は起動時に外す
+   (`DayReportsRepo.pruneSiteSections`)。同じ行の本文 (`summary_md`) からも拠点の段落 (`## 拠点:` などの見出しで始まる段落) を外す。
+   外した後も拠点の記述が残る本文 (見出しで段落を特定できない AI の本文) は、拠点の欄を除いた bullets から template で作り直す
+   (`src/daily/site-summary-prune.ts`)。
+
 #### 提出した PR を含める (2026-10-14 neco 指示「拠点から送る記録に PR を含めますが、公開情報にする場合はチェックをかけます」)
+
+> 2026-12-06 (C5) で項目を置き換えた (上の節)。以下は経緯として残す。
 
 上の未確定事項 (送る項目に提出した PR を含めるか) への回答。タスク: Actio `actio:1f93d2a7-733a-423d-9b97-492f8e0e660a`。
 
@@ -484,7 +629,27 @@ loopback の `/v1/daily-reports` と Web UI だけが読む (Discord・Tabula・
   - 依頼・結果は outbox を使わない直接フレーム (`inquiry-request` / `inquiry-result`)。切断中は即失敗、
     結果不明は依頼元の期限切れで終わり、再送しない。古い Cc は未知フレームを読み捨てるので期限切れになる。
   - 実行は 1 拠点 1 本、待ち行列 3 本まで。超えたら busy で断る。期限は 30〜600 秒 (既定 300)、結果本文は 64,000 文字まで。
-  - 作業ディレクトリは `project` を作業ルート配下で解決する (`..` 等は protocol で拒否)。無指定は最初の作業ルート。
+  - 作業ディレクトリは実行側の作業場所の許可リスト (SPEC-FED-SITE-WORKSPACES、env `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES`) から
+    `project` をキーとして選ぶ (2026-12-06 C4)。許可リストに無い・未設定・キー無しで 2 件以上なら `inquiry refused: ...` で断り、
+    claude は起動しない。「無指定は最初の作業ルート」は廃止した。
+  - 依頼元へ返す本文は秘密情報を伏せ (`src/shared/redact-secrets.ts` に加えて `src/federation/federation-redact.ts` の秘密鍵・クラウドの鍵・
+    JWT・Discord の webhook と Bot トークン・接続文字列の資格情報)、実行側の作業ディレクトリのパスを `<workspace>` に置き換え、
+    16,000 文字 (`INQUIRY_RETURN_MAX_OUTPUT`) に切り詰める。
+    wire の上限 64,000 文字は互換のため据え置き (古い実行側の結果も受ける)。エラー文 (実行中の例外の文面を含む) も同じく伏せる。
+  - **受付 (2026-12-06 T7、`src/federation/inquiry-intake.ts`)。** `inquiry-request` は依頼した人 `actor: {platform, user_id}` を載せる。
+    実行側は `actor` が自分の持ち主のときだけ受ける (`checkSiteActor`。`actor` の無い依頼 (古い Cc、AI セッション、
+    `POST /v1/federation/inquiries` で `actor` を付けない呼び出し) は断る)。依頼元の拠点ごとに 1 時間 5 件まで (超えたら断る)。
+    受けた・断った依頼は 1 件ずつログに残す (依頼元・キー・依頼文の文字数・判定。依頼文の本文は残さない)。
+  - **本社での照合 (再レビュー 中 2)。** 本社は拠点からの依頼を中継・実行する前に、`actor` が依頼元の拠点が hello で名乗った
+    持ち主に含まれるかを見る (`checkInquiryRelayActor`)。含まれない・`actor` が無い・依頼元が持ち主を名乗っていないときは、
+    中継も本社での実行もせず、依頼元へ断りを返す。
+  - **別アカウントで動かせるまでは受けない。** env `CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` でも、別アカウント (API キー) で `claude -p` を
+    動かせる状態になるまで実行側は調査をすべて断る (`separateAccountReady` が false)。読み取り範囲の見張り (PreToolUse フック) が
+    `--bare` と両立しないため。両立させる作業は別タスク。
+  - **`separateAccountReady` を true にする前の条件:** (1) 読取ガードを `--bare` の別アカウント実行でも掛けられること、
+    (2) 本社での照合 (依頼元の持ち主) と実行側での照合 (実行側の持ち主) が両方入っていること、(3) 依頼元ごとの件数制限と
+    受付ログが動いていること、(4) 結果の伏せ字 (秘密情報・`<workspace>`) が入っていること。(2)〜(4) はこの変更で入れた。
+    (1) が揃うまで true にしない。
   - 実行は Cc の one-shot 費用台帳に `kind: federation-inquiry` で記録する。
 
 | 責務 | ファイル |
@@ -518,7 +683,8 @@ git を含む Bash は外部パス・設定経由の実行を防ぐため許可�
 
 各ツールの実行前に `tools/federation-inquiry-read-guard.mjs` が実経路を検証する。
 Read は単一の通常ファイル、Grep/Glob は対象以下の全探索候補を検査し、範囲外・symlink/junction・
-hardlink・特殊ファイル・不明な入力・読取失敗は拒否する。探索パターンによる親・絶対パス指定も拒否する。
+hardlink・特殊ファイル・不明な入力・読取失敗は拒否する。秘密情報を持つファイル名 (`.env*`、`.git/config`、`*.pem`・`*.key` などの鍵、
+`credentials*.json` など) も拒否する。探索パターンによる親・絶対パス指定も拒否する。
 探索は最大10,000エントリ、検査は8秒で打ち切って拒否し、機密パスや本文を拒否理由へ載せない。
 この制約によりリンクを含む大きなルート全体の検索は拒否される。リンクのない小さなサブディレクトリを指定する。
 これは実行前検査であり、同一ホストの別プロセスが検査後にファイルを差し替える競合をOSレベルで隔離するものではない。

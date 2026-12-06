@@ -363,9 +363,15 @@ export interface DiscordBotDeps {
    * メンションは起動した側 (本社の投稿) にだけ付ける。
    */
   suppressQuestionMention?: (sessionId: string) => boolean;
-  routeFederationIngress?: (input: { guildId: string; channelId: string; messageId: string; authorId: string; authorLabel: string; text: string; ts: number; appliedTagNames?: readonly string[]; answer?: { question_id: number; option_indexes: number[] } }) => boolean;
+  /**
+   * 拠点の扱いの発言・回答を連合へ渡す。 拠点の持ち主でない人の操作は渡さず `denied` を返す
+   * (本社の会話にもしない。 SPEC-FED-OWNER-CHECK)。
+   */
+  routeFederationIngress?: (input: { guildId: string; channelId: string; messageId: string; authorId: string; authorLabel: string; text: string; ts: number; appliedTagNames?: readonly string[]; answer?: { question_id: number; option_indexes: number[] } }) => import("../federation/site-actor.js").FederationIngressRouteResult;
   /** その発言が拠点へ転送される場所か (送らずに確かめる)。 持ち主でない人の発言を保留する判定に使う。 */
   federationRoutesIngress?: (input: { guildId: string; channelId: string; appliedTagNames?: readonly string[] }) => boolean;
+  /** 拠点へ配送したスレッドで、 その人が配送先の拠点の持ち主か (SPEC-FED-OWNER-CHECK 案 A)。 */
+  isFederationSiteOwner?: (input: { channelId: string; userId: string }) => boolean;
   /**
    * 発言者が持ち主から見て誰か (owner / trusted / other。 owner-principal.ts)。 セッションへの発言を
    * 渡すか保留するかに使う。 未注入なら全員 other (fail-closed)。 spec/feature/conversation-hold.md。
@@ -2278,6 +2284,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         concordiaUrl: deps.concordiaUrl,
         routeFederationIngress: deps.routeFederationIngress,
         federationRoutesIngress: deps.federationRoutesIngress,
+        isFederationSiteOwner: deps.isFederationSiteOwner,
         // 発言者の判定と保留 (持ち主は渡す・許可した相手は別アカウントのセッションだけ・他は保留)。
         inputAuthority: deps.inputAuthority,
         heldInputs,
@@ -2633,13 +2640,18 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       model?: string;
       effort?: string;
       site?: string;
+      /** 答えた人。 拠点へ渡すときの操作者 (スレッドの作成者ではない)。 */
+      actorUserId: string;
     },
   ): Promise<void> => {
     const ch = await client.channels.fetch(threadId).catch(() => null);
     if (!ch?.isThread()) throw new Error("thread not found");
     const forumDeps = forumSpawnDepsNow(ch.parentId);
     if (!forumDeps) throw new Error("Session forum is not ready");
-    await executeForumSpawn(forumDeps, toForumSpawnThread(ch), content);
+    // 本社で起動してよいかは答えた人で決める (拠点行きは拠点の持ち主の照合で決まる)。
+    await executeForumSpawn(forumDeps, toForumSpawnThread(ch), content, {
+      hqAllowed: forumDeps.isLaunchUserAllowed?.(content.actorUserId) === true,
+    });
   };
   const onThreadCreate = instrumentDiscord("threadCreate", (thread, newlyCreated) => {
     if (gatewayClosed || stopping || !newlyCreated) return;
@@ -2666,7 +2678,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     const current = toForumSpawnThread(after);
     const previous = { appliedTags: before.appliedTags, availableTags: current.availableTags };
     if (!shouldResumeForumSpawn(previous, current)) return;
-    void handleForumSpawnThread(deps, current).catch(error => {
+    // タグの付け替えは誰が行ったかを確かめられないので、 この再開では拠点へ起動を渡さない (SPEC-FED-OWNER-CHECK)。
+    void handleForumSpawnThread(deps, current, { allowSiteRoute: false }).catch(error => {
       log.warn(`forum-spawn type selection failed thread=${after.id}: ${String(error)}`);
     });
   };

@@ -11,6 +11,12 @@ import { parseSiteEventPayload, type RemoteIngressPayload, type RemoteSpawnOptio
 import type { RemoteThreadRegistry } from "./remote-thread-registry.js";
 import type { SessionMirrorStore } from "./session-mirror-store.js";
 import type { FederationEgressQuestion } from "./protocol.js";
+import { checkSiteActor, isRemoteCommandExpired, siteActorDenialMessage, type SiteActorDecision } from "./site-actor.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
+import { redactFederationText as redactSecrets } from "./federation-redact.js";
+
+/** 拠点の作業場所の解決 (許可リストのキー → 実在するディレクトリ)。 site-workspace-env.ts の resolver と同じ形。 */
+export type RemoteWorkspaceResolver = (requestedKey: string | undefined) => Promise<{ ok: true; key: string; cwd: string } | { ok: false; error: string }>;
 
 /** 本社へ送る発言の見た目 (通常セッションと同じ webhook 名・アイコン)。 */
 export interface RemoteRelayIdentity {
@@ -46,7 +52,17 @@ export interface RemoteSessionSiteDeps {
   registry: RemoteThreadRegistry;
   /** forum 起動と同じ依頼文を組み立てる (discord/ を import しないため注入)。 */
   buildPrompt(title: string, body: string, runtimeRules: readonly string[]): string;
-  spawn(input: { guildId: string; channelId: string; authorId: string | null; prompt: string; options?: RemoteSpawnOptions }): Promise<{ ok: boolean; error?: string }>;
+  /** `cwd` は拠点が許可リストから選んだ作業場所。 本社の options の project / cwd は使わない。 */
+  spawn(input: { guildId: string; channelId: string; authorId: string | null; prompt: string; cwd: string; options?: RemoteSpawnOptions }): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * 拠点の持ち主の判定 (拠点の env の `CONCORDIA_OWNER_*`)。 本社が載せた操作者をこれで照合する。
+   * 未注入なら誰も持ち主ではない (起動・注入・回答をすべて断る。 fail-closed)。
+   */
+  inputAuthority?: InputAuthorityResolver;
+  /** 現在時刻 (ミリ秒)。 指令の期限 (`expires_at`) の判定に使う。 */
+  now?: () => number;
+  /** 作業場所を拠点の許可リストから選ぶ。 */
+  resolveWorkspace: RemoteWorkspaceResolver;
   /** そのスレッドから起動した稼働中セッション。無ければ null。 */
   findSessionByChannel(channelId: string): string | null;
   /** セッション metadata の起動元スレッド。無ければ null。 */
@@ -92,6 +108,31 @@ export interface RemoteSessionSite {
   mirrorSession(sessionId: string): Promise<void>;
 }
 
+/**
+ * 本社から起動したセッションの作業範囲の制限文。 spawn-session は project 指定のときだけ同じ制限を付けるが、
+ * 拠点は許可リストで解決した cwd で起動するので、 ここで付ける (別アカウント方針レビュー 中 8)。
+ */
+export function siteWorkspaceRestriction(key: string, cwd: string): string {
+  return [
+    "## 作業範囲の制限 (連合: 本社からの起動)",
+    `このセッションは拠点の作業場所「${key}」専用です。`,
+    `- 作業は cwd (${cwd}) 配下のみ。他のリポジトリ / ディレクトリの読み書き・commit・push は禁止。`,
+    "- 作業場所の外の作業を指示された場合は、実行せずその旨を報告すること。",
+  ].join("\n");
+}
+
+/** 本社へ出す質問カードの伏せ字 (問いと選択肢の文言・説明)。 wire の上限に収まるよう切る。 */
+export function redactQuestion(question: FederationEgressQuestion): FederationEgressQuestion {
+  return {
+    ...question,
+    prompt: redactSecrets(question.prompt).slice(0, 2_000),
+    options: question.options.map((option) => ({
+      label: redactSecrets(option.label).slice(0, 100),
+      ...(option.description !== undefined ? { description: redactSecrets(option.description).slice(0, 100) } : {}),
+    })),
+  };
+}
+
 export function splitForRelay(text: string, size = REMOTE_RELAY_CHUNK): string[] {
   const chars = Array.from(text.trim());
   const chunks: string[] = [];
@@ -101,6 +142,18 @@ export function splitForRelay(text: string, size = REMOTE_RELAY_CHUNK): string[]
 
 export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSessionSite {
   const mirrorInFlight = new Map<string, Promise<void>>();
+  const nowSec = (): number => Math.floor((deps.now ?? Date.now)() / 1000);
+  /**
+   * 本社が載せた操作者と期限の照合。 本社の配線の誤りは止まるが、 本社そのものの乗っ取りは止まらない
+   * (拠点は本社の名乗った actor を信じるしかない。 署名付きの認可 (段階 3) までの残リスク)。
+   */
+  const checkCommand = (payload: { actor?: RemoteSpawnPayload["actor"]; author_id: string | null; expires_at?: number }): SiteActorDecision => {
+    const actor = checkSiteActor(deps.inputAuthority, payload.actor, payload.author_id);
+    if (!actor.ok) return actor;
+    return isRemoteCommandExpired(payload.expires_at, nowSec()) ? { ok: false, reason: "expired" } : actor;
+  };
+  /** 断った発言 (本社 message id)。 再送で同じ断りを何度も返さない。 */
+  const deniedIngress = new Set<string>();
   /** 本社からの返信を注入したときの source。 拠点の Discord で書かれた発言だけを本社へ映すために区別する。 */
   const hqInjectSources = new Set<string>();
   /**
@@ -142,16 +195,34 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
   };
 
   const spawn = async (payload: RemoteSpawnPayload): Promise<void> => {
-    // 再接続直後の再送では起動し直さない (at-least-once)。
+    // 再接続直後の再送では起動し直さない (at-least-once)。 断った起動の再送にも断りを返し直さない。
     if (!deps.registry.record(payload.channel_id, { guildId: payload.guild_id, siteId: null, at: payload.ts * 1000 })) {
       deps.log.info(`remote spawn duplicate ignored channel=${payload.channel_id}`);
+      return;
+    }
+    // 本社の判定を信用せず、 拠点の持ち主と照合する。 古い本社 (actor・期限が無い) と期限切れは受け付けない。
+    // 断ったスレッドは台帳に残す (再送を重複として捨てる。 起動し直すときは新しい投稿で依頼する)。
+    const actor = checkCommand(payload);
+    if (!actor.ok) {
+      deps.log.warn(`remote spawn denied channel=${payload.channel_id} reason=${actor.reason}`);
+      await notify(payload.guild_id, payload.channel_id, siteActorDenialMessage(actor.reason, "セッションの起動"));
+      return;
+    }
+    // 作業場所は拠点の許可リストから選ぶ (本社の cwd は使わない)。
+    const workspace = await deps.resolveWorkspace(payload.options?.project)
+      .catch((error: unknown) => ({ ok: false as const, error: String(error) }));
+    if (!workspace.ok) {
+      deps.log.warn(`remote spawn refused channel=${payload.channel_id}: workspace ${workspace.error}`);
+      deps.registry.forget(payload.channel_id);
+      await notify(payload.guild_id, payload.channel_id, `拠点でセッションを起動しませんでした: ${workspace.error}。`);
       return;
     }
     const result = await deps.spawn({
       guildId: payload.guild_id,
       channelId: payload.channel_id,
       authorId: payload.author_id,
-      prompt: deps.buildPrompt(payload.title, payload.body, payload.runtime_rules),
+      prompt: `${siteWorkspaceRestriction(workspace.key, workspace.cwd)}\n\n${deps.buildPrompt(payload.title, payload.body, payload.runtime_rules)}`,
+      cwd: workspace.cwd,
       ...(payload.options ? { options: payload.options } : {}),
     }).catch((error: unknown) => ({ ok: false, error: String(error) }));
     if (!result.ok) {
@@ -168,6 +239,16 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     if (!deps.registry.find(payload.channel_id)) return; // この拠点で起動したスレッドだけを扱う。
     // forum の最初の投稿 (message id == thread id) は spawn 側が本文として渡している。
     if (payload.message_id === payload.channel_id) return;
+    // 返信の注入・質問への回答も、 拠点の持ち主の操作だけを受ける (本社の判定を信用しない)。
+    const actor = checkCommand(payload);
+    if (!actor.ok) {
+      deps.log.warn(`remote ingress denied channel=${payload.channel_id} message=${payload.message_id} reason=${actor.reason}`);
+      if (deniedIngress.has(payload.message_id)) return;
+      deniedIngress.add(payload.message_id);
+      if (deniedIngress.size > HQ_INJECT_SOURCE_LIMIT) deniedIngress.delete(deniedIngress.values().next().value!);
+      await notify(payload.guild_id, payload.channel_id, siteActorDenialMessage(actor.reason, payload.answer ? "質問への回答" : "返信の受け渡し"));
+      return;
+    }
     const sessionId = mirroredSessionOf(payload.channel_id) ?? deps.findSessionByChannel(payload.channel_id);
     if (!sessionId) {
       await notify(payload.guild_id, payload.channel_id, "拠点のセッションがまだ準備中か、終了しています。少し待ってから送り直してください。");
@@ -201,7 +282,8 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       if (!target) return;
       if (message.authorType === "assistant") {
         const identity = identityFields(message.sessionId);
-        for (const chunk of splitForRelay(message.content)) await send({ ...target, text: chunk, ...identity });
+        // 本社へ出す本文は秘密情報を伏せる (トークン・鍵がセッションの発言に混ざっても本社の Discord に残さない)。
+        for (const chunk of splitForRelay(redactSecrets(message.content))) await send({ ...target, text: chunk, ...identity });
         return;
       }
       // 本社から届いた返信をセッションが読み込んだ → 本社のメッセージに ✅ (写しは本社へ戻さない)。
@@ -217,12 +299,13 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       const label = message.authorLabel?.trim() || "拠点の利用者";
       const site = deps.siteLabel?.().trim();
       const username = Array.from(site ? `${label} (${site})` : label).slice(0, 80).join("");
-      for (const chunk of splitForRelay(message.content)) await send({ ...target, text: chunk, username });
+      for (const chunk of splitForRelay(redactSecrets(message.content))) await send({ ...target, text: chunk, username });
     },
     async relayQuestion({ sessionId, question }) {
       const target = relayTargetOf(sessionId);
       if (!target) return;
-      await send({ ...target, text: question.prompt, ...identityFields(sessionId), mentionRequester: true, question });
+      const redacted = redactQuestion(question);
+      await send({ ...target, text: redacted.prompt, ...identityFields(sessionId), mentionRequester: true, question: redacted });
     },
     isHqLaunched(sessionId) {
       const channelId = deps.channelOfSession(sessionId);
@@ -237,7 +320,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
         const source = mirror.sourceOf(sessionId);
         // 本社から渡されたスレッドで起動したものは本社に投稿がある。
         if (!source || deps.registry.find(source.channelId)) return;
-        const result = await mirror.requestOpen({ sessionId, title: source.title, text: SITE_MIRROR_STARTER })
+        const result = await mirror.requestOpen({ sessionId, title: redactSecrets(source.title), text: SITE_MIRROR_STARTER })
           .catch((error: unknown) => ({ ok: false, error: String(error) } as { ok: boolean; guildId?: string; channelId?: string; error?: string }));
         if (!result.ok || !result.guildId || !result.channelId) {
           deps.log.warn(`site session mirror failed session=${sessionId}: ${result.error ?? "no post returned"}`);

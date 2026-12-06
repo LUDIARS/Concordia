@@ -3,11 +3,14 @@
  *
  * - 本社での振り分け: 自分で実行 / 宛先拠点へ中継 / 断る
  * - 実行側の CLI 引数: 読み取り専用の道具だけを許す
- * - 結果本文の切り詰め
+ * - 結果本文の伏せ字と切り詰め (返すのは INQUIRY_RETURN_MAX_OUTPUT まで)
+ *
+ * 調査する場所は、 実行する側が自分の許可リストで選ぶ (site-workspace-env.ts、 SPEC-FED-SITE-WORKSPACES)。
  *
  * @implements spec/feature/federation-link.md §拠点間ワンショット調査 (SPEC-FED-INQUIRY)
  */
 import { INQUIRY_HQ, INQUIRY_MAX_OUTPUT, INQUIRY_MAX_TIMEOUT_SEC, INQUIRY_MIN_TIMEOUT_SEC } from "./protocol.js";
+import { redactFederationText } from "./federation-redact.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:9d3163ca */
 import augurContract_7f99f9cc from './inquiry-boundary.contract.js'; /* augur-inject:contract-predicate:059fdb65 */
 
@@ -42,10 +45,21 @@ export function clampInquiryTimeoutSec(value: number | undefined): number {
   return Math.min(INQUIRY_MAX_TIMEOUT_SEC, Math.max(INQUIRY_MIN_TIMEOUT_SEC, Math.floor(value)));
 }
 
-export function truncateInquiryOutput(output: string): string {
-  if (output.length <= INQUIRY_MAX_OUTPUT) return output;
+/**
+ * 調査の結果として返す本文の上限 (文字)。 回答に要る結論と根拠に足りる量に絞る (別アカウント方針レビュー C4)。
+ * wire の上限 (protocol の INQUIRY_MAX_OUTPUT) は古い拠点の結果も受けられるよう据え置き、 返す側がこちらで絞る。
+ */
+export const INQUIRY_RETURN_MAX_OUTPUT = 16_000;
+
+/**
+ * 返す前に資格情報らしき文字列と作業ディレクトリのパス (`<workspace>` に置換) を伏せ、 上限で切る。
+ * 伏せ字は切る前に掛ける (切れ端で照合を外さない)。
+ */
+export function truncateInquiryOutput(output: string, max: number = Math.min(INQUIRY_RETURN_MAX_OUTPUT, INQUIRY_MAX_OUTPUT), cwd?: string | null): string {
+  const redacted = redactFederationText(output, cwd);
+  if (redacted.length <= max) return redacted;
   const note = "\n\n…(出力上限を超えたため以降を省略しました)";
-  return output.slice(0, INQUIRY_MAX_OUTPUT - note.length) + note;
+  return redacted.slice(0, max - note.length) + note;
 }
 
 /** 拠点からの依頼を本社がどう扱うか。 */

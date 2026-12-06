@@ -86,7 +86,7 @@ describe("discord ingress chat routing", () => {
   it("records a domain-review reply before control and intake routing can consume it", async () => {
     const handleDomainReviewReply = vi.fn(async () => ({ handled: true, reply: "recorded" }));
     const intakeProcess = vi.fn(async () => ({ replyText: "intake" }));
-    const routeFederationIngress = vi.fn(() => true);
+    const routeFederationIngress = vi.fn(() => ({ kind: "routed" as const }));
     const deps: IngressDeps = {
       ...makeDeps("claude-code"),
       handleDomainReviewReply,
@@ -113,6 +113,71 @@ describe("discord ingress chat routing", () => {
     expect(routeFederationIngress).not.toHaveBeenCalled();
     expect(intakeProcess).not.toHaveBeenCalled();
     expect((msg.channel as unknown as { send: ReturnType<typeof vi.fn> }).send).not.toHaveBeenCalled();
+  });
+
+  // 案 A: 拠点行きのスレッドの権限は「配送先の拠点の持ち主か」だけで決める (本社の持ち主かは問わない)。
+  const siteThreadDeps = (siteOwner: string, route: ReturnType<NonNullable<IngressDeps["routeFederationIngress"]>> = { kind: "routed" }) => {
+    const routeFederationIngress = vi.fn(() => route);
+    const deps: IngressDeps = {
+      ...makeDeps("claude-code"),
+      routeFederationIngress,
+      federationRoutesIngress: () => true,
+      isFederationSiteOwner: ({ userId }) => userId === siteOwner,
+    };
+    return { deps, routeFederationIngress };
+  };
+
+  it("routes a site thread message from the site owner even when they are not the HQ owner (SPEC-FED-OWNER-CHECK 案 A)", async () => {
+    const fetchMock = stubSuccessfulFetch();
+    const { deps, routeFederationIngress } = siteThreadDeps("site-owner");
+    await handleMessage(deps, makeMessage({ author: { bot: false, id: "site-owner", username: "site-owner" } }));
+    expect(routeFederationIngress).toHaveBeenCalledOnce();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("holds a site thread message from the HQ owner who is not the site owner, and never hands it to HQ", async () => {
+    const fetchMock = stubSuccessfulFetch();
+    const { deps, routeFederationIngress } = siteThreadDeps("site-owner");
+    const msg = makeMessage();
+    await handleMessage(deps, msg);
+    expect(routeFederationIngress).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(deps.heldInputs?.find("discord", "chan1", "msg1")?.target).toEqual({ kind: "federation" });
+  });
+
+  it("only the site owner can adopt a held message in a site thread", async () => {
+    stubSuccessfulFetch();
+    const { deps, routeFederationIngress } = siteThreadDeps("site-owner");
+    await handleMessage(deps, makeMessage({ id: "held-a", author: { bot: false, id: "guest", username: "guest" }, content: "拠点で調べて" }));
+    // 本社の持ち主 (user1) は拠点の持ち主ではないので採用できない (保留として扱われる)。
+    await handleMessage(deps, makeMessage({ id: "a-hq", content: "採用", reference: { messageId: "held-a" } }));
+    expect(routeFederationIngress).not.toHaveBeenCalled();
+    expect(deps.heldInputs?.find("discord", "chan1", "held-a")).not.toBeNull();
+    await handleMessage(deps, makeMessage({ id: "a-site", author: { bot: false, id: "site-owner", username: "site-owner" }, content: "採用", reference: { messageId: "held-a" } }));
+    expect(routeFederationIngress).toHaveBeenCalledOnce();
+    expect(routeFederationIngress).toHaveBeenCalledWith(expect.objectContaining({ authorId: "site-owner", text: expect.stringContaining("拠点で調べて") }));
+  });
+
+  it("replies when the site denies at routing time, and does not fall back to HQ", async () => {
+    const fetchMock = stubSuccessfulFetch();
+    const { deps } = siteThreadDeps("user1", { kind: "denied", reason: "site_owner_unknown", siteName: "site-a" });
+    const msg = makeMessage();
+    await handleMessage(deps, msg);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(msg.reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("確かめられない") }));
+  });
+
+  it("drops messages in a site's area outside delivered threads, and continues to HQ elsewhere (中 6)", async () => {
+    const dropped = stubSuccessfulFetch();
+    const area: IngressDeps = { ...makeDeps("claude-code"), routeFederationIngress: vi.fn(() => ({ kind: "dropped" as const })), federationRoutesIngress: () => false };
+    const msg = makeMessage();
+    await handleMessage(area, msg);
+    expect(dropped).not.toHaveBeenCalled();
+    expect(msg.reply).not.toHaveBeenCalled();
+    const local = stubSuccessfulFetch();
+    const toHq: IngressDeps = { ...makeDeps("claude-code"), routeFederationIngress: vi.fn(() => ({ kind: "none" as const })), federationRoutesIngress: () => false };
+    await handleMessage(toHq, makeMessage());
+    expect(local).toHaveBeenCalledOnce();
   });
 
   it("injects replies into the existing session", async () => {
@@ -795,9 +860,11 @@ describe("会話の保留と採用", () => {
   it("does not forward someone else's message to a federation site; holds it and forwards on adoption", async () => {
     stubSuccessfulFetch();
     const deps = depsFor();
-    const routeFederationIngress = vi.fn(() => true);
+    const routeFederationIngress = vi.fn(() => ({ kind: "routed" as const }));
     deps.routeFederationIngress = routeFederationIngress;
     deps.federationRoutesIngress = () => true;
+    // 拠点行きのスレッドの権限は拠点の持ち主かで決まる (ここでは本社の持ち主 user1 が拠点の持ち主でもある)。
+    deps.isFederationSiteOwner = ({ userId }) => userId === "user1";
     await handleMessage(deps, from(OTHER, { id: "held-5", content: "拠点で調べて" }));
     expect(routeFederationIngress).not.toHaveBeenCalled();
     expect(deps.heldInputs?.find("discord", "chan1", "held-5")?.target).toEqual({ kind: "federation" });
@@ -814,9 +881,10 @@ describe("会話の保留と採用", () => {
   it("does not forward someone else's message when the federation probe is not wired", async () => {
     stubSuccessfulFetch();
     const deps = depsFor();
-    const routeFederationIngress = vi.fn(() => true);
+    const routeFederationIngress = vi.fn(() => ({ kind: "none" as const }));
     deps.routeFederationIngress = routeFederationIngress;
     await handleMessage(deps, from(OTHER));
-    expect(routeFederationIngress).not.toHaveBeenCalled();
+    // 配送したスレッドと分からないので拠点へは渡さない (場所の確認だけ行い、 none なら本社の保留の判定へ進む)。
+    expect(routeFederationIngress.mock.results.every((r) => (r.value as { kind: string }).kind !== "routed")).toBe(true);
   });
 });

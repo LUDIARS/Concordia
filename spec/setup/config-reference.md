@@ -149,7 +149,8 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 | `CONCORDIA_DISABLE_CLAUDE` | 未設定 (`1` で緊急 OFF) | `config/claude-availability.ts` (消費: `report/generator.ts` / `report/summary-flags.ts` / `daily/generator.ts` / `api/library.ts`) | **緊急 hard-OFF**。 `1` で report / 日報 / summary flags / library 解析の claude CLI 呼び出しを止める。 通常の ON/OFF は下記の runtime スイッチで行い、 この env は `rules_enabled=true` でも勝つ。 |
 | `CONCORDIA_ANTHROPIC_API_KEY` | 未設定 | `rules/separate-account-key.ts` (消費: `rules/claude-runner.ts`) | Concordia 自身のワンショット推論 (`claude -p`) を動かす**別アカウント (組織名義) の API キー**。Excubitor の Vault から注入する。未設定なら推論を起動せず失敗を返す (個人ログインへ落とさない)。起動時に読み取って env から外し、子には起動ごとに `ANTHROPIC_API_KEY` として `--bare` と一緒に渡す ([separate-account-one-shot](../feature/separate-account-one-shot.md))。 |
 | `CONCORDIA_OPENAI_API_KEY` | 未設定 | `rules/separate-account-key.ts` (消費: `rules/patrol-codex-runner.ts`) | Concordia 自身のワンショット推論 (`codex exec`) を動かす別アカウントの API キー。未設定なら Codex の推論を起動しない。子には起動ごとに空の `CODEX_HOME` と `CODEX_API_KEY` で渡す。 |
-| `CONCORDIA_FEDERATION_INQUIRY_ACCEPT` | 未設定 (OFF) | `bootstrap/core.ts` | `1` のときだけ拠点間ワンショット調査を受ける。今はこの PC の CLI ログインで動く経路なので、別アカウントへ移すまで有効にしない ([separate-account-one-shot](../feature/separate-account-one-shot.md) §7)。 |
+| `CONCORDIA_FEDERATION_INQUIRY_ACCEPT` | 未設定 (OFF) | `bootstrap/core.ts` | `1` のときだけ拠点間ワンショット調査の受付を有効にする。ただし別アカウント (API キー) で動かせるようになるまでは、`1` でも調査をすべて断り受付ログだけ残す ([federation-link](../feature/federation-link.md) SPEC-FED-INQUIRY、[separate-account-one-shot](../feature/separate-account-one-shot.md) §7)。 |
+| `CONCORDIA_FEDERATION_SITE_MIRROR` | 未設定 (OFF) | `bootstrap/core.ts` | 拠点で使う。`1` のときだけ、拠点で起動したセッションを本社の Session フォーラムへ映す。拠点の持ち主が有効にする ([federation-link](../feature/federation-link.md) SPEC-FED-SITE-SESSION-MIRROR)。 |
 | `CONCORDIA_CLAUDE_TIMEOUT_MS` | `120000` | `rules/claude-runner.ts:15` | rule 用 claude CLI subprocess の timeout (ms)。 |
 | `CONCORDIA_CODEX_MODEL_CATALOG_EXECUTABLE` | 未指定 | `bootstrap/core.ts` → `delegation/sidecar/codex-cli-entry.ts` | 公式モデル一覧取得に使うCodex実行ファイル。未指定なら既存解決器で探索。設定UIでは読取専用、DB上書きなし。 |
 | `CONCORDIA_CONSULT_ASTRA_TEMPLATE` | `astra-mid` | `consultation/consult-model.ts` | Astra相談の起動call_name。設定UIでは読取専用、DB上書きなし。 |
@@ -436,6 +437,7 @@ reaction workflow の ON/OFF にかかわらず platform 起点の spawn / deleg
 | `CONCORDIA_FEDERATION_OUTBOX_MAX` | `10000` | `federation/env.ts:60` | 本社側で保持する拠点別 outbox (本社→拠点イベント) の上限行数 (超過は最古から破棄)。 |
 | `CONCORDIA_FEDERATION_OUTBOX_TTL_SEC` | `604800` (7 日) | `federation/env.ts:61` | 同 outbox エントリの TTL 秒 (超過は破棄)。 |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | 未設定 (= 制限あり) | `federation/env.ts` | `1` で本社 listener の接続元制限 (loopback / tailnet のみ、CC-FED-T2) を外す。TLS 前段が tailnet 外から繋ぐ構成だけで使う。 |
+| `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES` | 未設定 (= 本社からの起動・調査をすべて断る) | `federation/site-workspace-env.ts` | 拠点側の作業場所の許可リスト (SPEC-FED-SITE-WORKSPACES)。 `;`・`,`・改行区切りで `<key>` (作業ルート直下の同名ディレクトリ) か `<key>=<絶対パス>`。 本社が送るのはキーだけ。 env 専用で本社・設定画面・API からは変えない。 解決は起動時に固定し、 ドライブ直下・ホーム・UNC は使わない。 |
 | `CONCORDIA_VILLA_URL` | `http://127.0.0.1:17610` | `config/service-urls.ts` (消費: `villa/client.ts`) | 拠点タグ名の正本となる Villa の base URL。 到達不能なら拠点タグ無しで degrade する (担当サーバルーティングは継続)。 |
 
 ---

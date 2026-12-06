@@ -15,7 +15,7 @@
  *   site → hq : ack { seq }              (seq 以下を受領済みとして outbox から削除)
  *   hq → site : error { code, message }  (close 直前の理由通知)
  *   双方向    : inquiry-request / inquiry-result (拠点間ワンショット調査、本社が中継)
- *   site → hq : activity-report { date_iso, sessions } (拠点のその日の作業記録、応答なし)
+ *   site → hq : activity-report { date_iso, deliveries } (本社が配送したタスクの記録、応答なし)
  *   site → hq : usage-report { window, providers } (拠点のローカル Claude/Codex の週間使用量、応答なし)
  *
  * 死活は WS プロトコルレベルの ping/pong (ws ライブラリ) で行い、
@@ -23,6 +23,7 @@
  */
 
 import { z } from "zod";
+import { federationActorSchema, siteOwnerIdsSchema, type FederationActor } from "./site-actor.js";
 
 export const FEDERATION_PROTOCOL_VERSION = 1;
 
@@ -38,6 +39,11 @@ const helloSchema = z.object({
   token: z.string().min(1).max(512),
   site_version: z.string().max(100).optional(),
   platform: z.enum(["win32", "darwin"]).optional(),
+  /**
+   * 拠点の持ち主の写し (SPEC-FED-OWNER-CHECK)。 本社は拠点への起動・注入・回答の前に、 操作した人がこの中に
+   * いるかを照合する。 古い拠点は送らない (本社はその拠点へ AI 実行系の指令を渡さない)。 古い本社は読み捨てる。
+   */
+  owner_ids: siteOwnerIdsSchema.optional(),
 }).passthrough();
 
 const welcomeSchema = z.object({
@@ -139,58 +145,58 @@ const mirrorOpenResultSchema = z.object({
 }).passthrough();
 
 /**
- * 拠点のその日の作業記録 (SPEC-FED-SITE-ACTIVITY、2026-10-14 neco 指示「日報は本社のみで更新する /
- * 各拠点がやったことは別途本社に送る」)。 拠点 → 本社の一方向。 同じ拠点・日付は後着で上書きするので
- * 応答は返さず、 拠点は定期的に送り直す。 古い本社は認証後の未知フレームとして読み捨てる。
+ * 本社が配送したタスクの記録 (SPEC-FED-SITE-ACTIVITY、 設計 v0.4 §6「Worker から本社へ送る項目」)。
+ * 拠点 → 本社の一方向。 同じ拠点・日付は後着で上書きするので応答は返さず、 拠点は定期的に送り直す。
+ *
+ * 送るのは表の「Cc が配送した指令の ID・状態・開始と終了の時刻・結果の参照」の行だけ。 拠点の持ち主が自分で
+ * 始めたセッションは載せない。 題名・リポジトリ・ブランチ・provider・PR の題名は表に無いので送らない。
+ * 旧版の形 (`sessions`) は新しい本社では受け付けず (invalid_frame として読み捨て)、 新しい形は古い本社で
+ * 受け付けられない (同じく読み捨て)。 どちらも連合リンクは切れない。
  */
-export const ACTIVITY_REPORT_MAX_SESSIONS = 80;
-/** 1 セッションに載せる PR の上限と、 1 報告全体の PR の上限。 */
-export const ACTIVITY_SESSION_MAX_PRS = 5;
-export const ACTIVITY_REPORT_MAX_PRS = 120;
+export const ACTIVITY_REPORT_MAX_DELIVERIES = 80;
+/** 1 件に載せる結果の参照の上限と、 1 報告全体の上限。 */
+export const ACTIVITY_DELIVERY_MAX_RESULTS = 5;
+export const ACTIVITY_REPORT_MAX_RESULTS = 120;
 /**
  * 1 報告の直列化後の上限 (UTF-8 バイト)。 本社の受信上限 (hq-listener の 64KB、 超えると接続ごと落ちる) より
- * 狭く取り、 拠点は超える分を古いセッションから落として送る。
+ * 狭く取り、 拠点は超える分を古い記録から落として送る。
  */
 export const ACTIVITY_REPORT_MAX_BYTES = 48 * 1024;
 /**
- * セッションが提出した PR (2026-10-14 neco「拠点から送る記録に PR を含めます」)。
- * `local` は Revisor の local PR、 `github` は Cc の PR 記録 (pr_records)。 本文・差分・審査理由は送らない。
+ * 結果の参照。 GitHub の PR・Issue・コミットの URL (`url`) か、 拠点に置いた成果物の ID (`site-artifact`。
+ * Revisor の local PR は `local-pr:<番号>`)。 成果物の本体・本文・差分・題名は送らない。
  */
-export const activityPrSchema = z.object({
-  source: z.enum(["local", "github"]),
-  repo: z.string().min(1).max(200),
-  number: z.number().int().positive(),
-  title: z.string().max(150),
-  state: z.string().min(1).max(30),
-  url: z.string().max(300).nullable(),
-}).strict();
-export type FederationActivityPr = z.infer<typeof activityPrSchema>;
-export const activitySessionSchema = z.object({
-  id: z.string().min(1).max(200),
-  title: z.string().max(200).nullable(),
-  repo: z.string().max(300).nullable(),
-  branch: z.string().max(200).nullable(),
-  provider: z.string().min(1).max(50),
-  status: z.string().min(1).max(30),
+/** 結果の参照として通す URL の形 (`https://github.com/<owner>/<repo>/(pull|issues|commit)/<id>`)。 */
+export const ACTIVITY_RESULT_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/(?:pull|issues|commit)\/[A-Za-z0-9]{1,64}$/;
+/** 配送したタスクの状態 (セッションの状態と同じ値)。 */
+export const ACTIVITY_DELIVERY_STATUSES = ["active", "blocked", "ended", "lost", "abandoned"] as const;
+export const activityResultSchema = z.union([
+  // GitHub の PR・issue・commit の URL だけ。 利用者情報・クエリ・フラグメントは持たない (拠点が正規化して送る)。
+  z.object({ kind: z.literal("url"), url: z.string().max(300).regex(ACTIVITY_RESULT_URL) }).strict(),
+  z.object({ kind: z.literal("site-artifact"), id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,99}$/) }).strict(),
+]);
+export type FederationActivityResult = z.infer<typeof activityResultSchema>;
+export const activityDeliverySchema = z.object({
+  /** 指令の ID = 本社が拠点へ起動を渡したスレッドの ID (本社が自分の台帳で照合する)。 */
+  delivery_id: z.string().regex(/^\d{5,32}$/),
+  status: z.enum(ACTIVITY_DELIVERY_STATUSES),
   started_at: z.number().int().nonnegative(),
   ended_at: z.number().int().nonnegative().nullable(),
-  duration_sec: z.number().int().nonnegative(),
-  /** そのセッションが提出した PR。 旧版の拠点は送らない (後方互換)。 */
-  prs: z.array(activityPrSchema).max(ACTIVITY_SESSION_MAX_PRS).optional(),
+  results: z.array(activityResultSchema).max(ACTIVITY_DELIVERY_MAX_RESULTS).optional(),
 }).strict();
-export type FederationActivitySession = z.infer<typeof activitySessionSchema>;
+export type FederationActivityDelivery = z.infer<typeof activityDeliverySchema>;
 
 const activityReportSchema = z.object({
   v: versionField,
   type: z.literal("activity-report"),
   date_iso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   generated_at: z.number().int().nonnegative(),
-  /** その日のセッション総数 (sessions が上限で切られていても総数は分かる)。 */
-  session_count: z.number().int().nonnegative(),
-  sessions: z.array(activitySessionSchema).max(ACTIVITY_REPORT_MAX_SESSIONS),
+  /** その日に配送されたタスクの総数 (deliveries が上限で切られていても総数は分かる)。 */
+  delivery_count: z.number().int().nonnegative(),
+  deliveries: z.array(activityDeliverySchema).max(ACTIVITY_REPORT_MAX_DELIVERIES),
 }).passthrough().refine(
-  (frame) => frame.sessions.reduce((total, s) => total + (s.prs?.length ?? 0), 0) <= ACTIVITY_REPORT_MAX_PRS,
-  { message: `activity-report carries more than ${ACTIVITY_REPORT_MAX_PRS} PRs`, path: ["sessions"] },
+  (frame) => frame.deliveries.reduce((total, d) => total + (d.results?.length ?? 0), 0) <= ACTIVITY_REPORT_MAX_RESULTS,
+  { message: `activity-report carries more than ${ACTIVITY_REPORT_MAX_RESULTS} results`, path: ["deliveries"] },
 );
 
 /**
@@ -240,6 +246,11 @@ const inquiryRequestSchema = z.object({
   prompt: z.string().min(1).max(INQUIRY_MAX_PROMPT),
   project: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
   timeout_sec: z.number().int().min(INQUIRY_MIN_TIMEOUT_SEC).max(INQUIRY_MAX_TIMEOUT_SEC),
+  /**
+   * 調査を操作した人 (Discord で確かめた人)。 実行側は自分の持ち主と照合し、 無ければ実行しない。
+   * AI セッション・API 発の依頼は載せない (載せられない) ので、 実行されない (SPEC-FED-INQUIRY)。
+   */
+  actor: federationActorSchema.optional(),
 }).passthrough();
 
 const inquiryResultSchema = z.object({
@@ -426,7 +437,7 @@ export function parseFederationFrame(raw: unknown): ParseFederationFrameResult {
  * 送信側だけは明示的に列挙して、組み立てミスを型で捕まえる。
  */
 export type FederationFrameInput =
-  | { type: "hello"; site_id: string; token: string; site_version?: string; platform?: "win32" | "darwin" }
+  | { type: "hello"; site_id: string; token: string; site_version?: string; platform?: "win32" | "darwin"; owner_ids?: readonly FederationActor[] }
   | { type: "welcome"; hq_version: string; pending_events: number }
   | { type: "event"; seq: number; payload: unknown }
   | { type: "ingress"; guild_id: string; channel_id: string; message_id: string; author_id: string; author_label: string; text: string; ts: number; applied_tag_names?: readonly string[] }
@@ -436,11 +447,11 @@ export type FederationFrameInput =
   | { type: "config-update"; snapshot: FederationConfigSnapshot }
   | { type: "ack"; seq: number }
   | { type: "error"; code: FederationErrorCode; message: string }
-  | { type: "inquiry-request"; request_id: string; origin: string; target: string; prompt: string; project?: string; timeout_sec: number }
+  | { type: "inquiry-request"; request_id: string; origin: string; target: string; prompt: string; project?: string; timeout_sec: number; actor?: FederationActor }
   | { type: "inquiry-result"; request_id: string; ok: boolean; output?: string; error?: string; executed_by: string; duration_ms?: number }
   | { type: "mirror-open-request"; request_id: string; session_id: string; title: string; text: string }
   | { type: "mirror-open-result"; request_id: string; ok: boolean; guild_id?: string; channel_id?: string; error?: string }
-  | { type: "activity-report"; date_iso: string; generated_at: number; session_count: number; sessions: readonly FederationActivitySession[] }
+  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] }
   | { type: "usage-report"; generated_at: number; window_start: number; window_end: number; providers: readonly FederationUsageProvider[] };
 
 export function serializeFederationFrame(frame: FederationFrameInput): string {

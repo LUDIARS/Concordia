@@ -206,6 +206,7 @@ describe("モデル/Effort 質問カード", () => {
     const launch = launchInteraction();
     await dispatchForumSpawnIntakeInteraction(launch.interaction as never, deps);
     expect(resumeSpawn).toHaveBeenCalledWith("thread-1", {
+      actorUserId: "user-1",
       title: "レビュー",
       body: "September を見て",
       model: "fable",

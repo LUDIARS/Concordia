@@ -25,6 +25,22 @@ export interface SessionMirrorStore {
   record(key: string, entry: SessionMirrorEntry): void;
 }
 
+/**
+ * 台帳を空にする。 拠点で映すのを止めている (`CONCORDIA_FEDERATION_SITE_MIRROR` が 1 でない) ときに起動時に呼び、
+ * 以前に映した投稿への返信を拠点のセッションへ注入しないようにする。 消した件数を返す。
+ */
+export function clearSessionMirrors(store: Pick<SettingsStore, "get" | "set">, settingsKey: string): number {
+  const raw = store.get(settingsKey);
+  if (raw === null || raw === "" || raw === "{}") return 0;
+  let count = 0;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    count = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value).length : 0;
+  } catch { /* 壊れた値も消す */ }
+  store.set(settingsKey, "{}");
+  return count;
+}
+
 export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "set">, settingsKey: string): SessionMirrorStore {
   const valid = (entry: SessionMirrorEntry | undefined): entry is SessionMirrorEntry =>
     Boolean(entry

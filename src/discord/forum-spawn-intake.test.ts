@@ -157,6 +157,7 @@ describe("スレッド返信からの再開", () => {
     await expect(handleForumSpawnIntakeReply(deps, reply)).resolves.toBe(true);
 
     expect(resumeSpawn).toHaveBeenCalledWith("thread-1", {
+      actorUserId: "user-1",
       title: "直したい",
       body: "元の本文\n\nConcordia の受付文言を直して",
     });
@@ -288,10 +289,23 @@ describe("選択メニューからの再開", () => {
     // 本文追記に加えて override でも渡す — 子会社の関係プロジェクトは registry に無く、
     // 本文の再解決だけに賭けると質問がループする。
     expect(resumeSpawn).toHaveBeenCalledWith("thread-1", {
+      actorUserId: "user-1",
       title: "直したい",
       body: "壊れている\n\n関係プロジェクト: Concordia",
       project: "Concordia",
     });
+  });
+
+  it("答えた人を起動の操作者にする (依頼者以外の社員が答えたら、 その人で判定する: 高 2)", async () => {
+    const store: ForumSpawnIntakeStore = new Map();
+    const { deps: askDeps } = requestDeps(store);
+    await requestForumSpawnIntake(askDeps, { ...baseRequest, body: "壊れている", missing: ["project"] });
+    const { deps, resumeSpawn } = resumeDeps(store, { isLaunchUserAllowed: (userId) => userId === "user-2" });
+    const { interaction } = makeSelect(["Concordia"], "user-2");
+
+    await dispatchForumSpawnIntakeInteraction(interaction as never, deps);
+
+    expect(resumeSpawn).toHaveBeenCalledWith("thread-1", expect.objectContaining({ actorUserId: "user-2", project: "Concordia" }));
   });
 
   it("選んだ起動テンプレは本文へ足さず override として再開する", async () => {
@@ -311,6 +325,7 @@ describe("選択メニューからの再開", () => {
 
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ components: [] }));
     expect(resumeSpawn).toHaveBeenCalledWith("thread-1", {
+      actorUserId: "user-1",
       title: "直したい",
       body: "壊れている",
       template: "forum-claude-session",
@@ -389,7 +404,7 @@ describe("本文の補完", () => {
 });
 
 describe("起動先の拠点の質問 (2026-10-07)", () => {
-  const sites = [{ siteId: "melpot", name: "MELPOT" }, { siteId: "gromac", name: "GROMAC" }];
+  const sites = [{ siteId: "site-a", name: "SITE-A" }, { siteId: "gromac", name: "GROMAC" }];
   function siteSelect(values: string[]) {
     const update = vi.fn(async () => undefined);
     const reply = vi.fn(async () => undefined);
@@ -405,7 +420,7 @@ describe("起動先の拠点の質問 (2026-10-07)", () => {
     expect(question.content).toContain("起動先");
     const menu = question.components[0]!.toJSON().components[0] as { custom_id: string; options: Array<{ value: string }> };
     expect(menu.custom_id).toBe("forum-spawn-intake:site:thread-1");
-    expect(menu.options.map((option) => option.value)).toEqual(["melpot", "gromac", FORUM_SPAWN_HQ_SITE]);
+    expect(menu.options.map((option) => option.value)).toEqual(["site-a", "gromac", FORUM_SPAWN_HQ_SITE]);
   });
 
   it("選んだ拠点 (または本社) を override として再開し、候補外の値は拒否する", async () => {
@@ -422,6 +437,18 @@ describe("起動先の拠点の質問 (2026-10-07)", () => {
     const chosen = siteSelect(["gromac"]);
     await dispatchForumSpawnIntakeInteraction(chosen.interaction as never, deps);
     expect(chosen.update).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining("GROMAC"), components: [] }));
-    expect(resumeSpawn).toHaveBeenCalledWith("thread-1", { title: "直したい", body: "Pagus を起動", site: "gromac" });
+    expect(resumeSpawn).toHaveBeenCalledWith("thread-1", { actorUserId: "user-1", title: "直したい", body: "Pagus を起動", site: "gromac" });
+  });
+
+  it("起動先の質問には、 起動権限のある社員でも依頼者本人以外は答えられない (高 2)", async () => {
+    const store: ForumSpawnIntakeStore = new Map();
+    const { deps: askDeps } = requestDeps(store);
+    await requestForumSpawnIntake(askDeps, { ...baseRequest, body: "Pagus を起動", missing: ["site"], projectChoices: [], siteChoices: sites });
+    const { deps, resumeSpawn } = resumeDeps(store, { isLaunchUserAllowed: () => true });
+    const other = siteSelect(["gromac"]);
+    other.interaction.user.id = "user-2";
+    await dispatchForumSpawnIntakeInteraction(other.interaction as never, deps);
+    expect(other.reply).toHaveBeenCalledWith(expect.objectContaining({ ephemeral: true }));
+    expect(resumeSpawn).not.toHaveBeenCalled();
   });
 });

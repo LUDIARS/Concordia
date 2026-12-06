@@ -3,11 +3,22 @@
  *
  * 2026-10-14 neco「拠点から送る記録に PR を含めます」。 対応は Cc の既存の記録だけから取る:
  * Revisor の local PR は提出元の `sessionId`、 GitHub PR は Cc の PR 記録 (pr_records) の `author_session_id`。
- * 本文・差分・審査理由・CI の詳細は送らない (番号・リポジトリ・題名・状態・URL だけ)。 純関数。
+ * ここで集めた PR は拠点の中だけで使い、 本社へは結果の参照 (GitHub の URL か local PR の ID) だけを送る
+ * (daily/site-activity.ts の toActivityResults)。 純関数。
  *
  * @implements SPEC-FED-SITE-ACTIVITY
  */
-import { ACTIVITY_SESSION_MAX_PRS, type FederationActivityPr } from "../federation/protocol.js";
+import { ACTIVITY_DELIVERY_MAX_RESULTS } from "../federation/protocol.js";
+
+/** セッションが提出した PR (拠点の中での集計用。 このままの形では本社へ送らない)。 */
+export interface SessionPr {
+  source: "local" | "github";
+  repo: string;
+  number: number;
+  title: string;
+  state: string;
+  url: string | null;
+}
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:37f56d19 */
 import augurContract_312840ea from './site-activity-prs.contract.js'; /* augur-inject:contract-predicate:5be04f77 */
 
@@ -37,7 +48,7 @@ function clip(value: string | null | undefined, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
-function toActivityPr(source: FederationActivityPr["source"], repo: string, number: number, title: string, state: string, url: string | null): FederationActivityPr | null {
+function toActivityPr(source: SessionPr["source"], repo: string, number: number, title: string, state: string, url: string | null): SessionPr | null {
   const cleanRepo = clip(repo, 200);
   if (!cleanRepo || !Number.isInteger(number) || number <= 0) return null;
   const cleanUrl = clip(url, 300);
@@ -59,11 +70,11 @@ export function indexSessionPrs(
   sessionIds: readonly string[],
   localPrs: readonly LocalPrSource[],
   githubPrs: readonly GithubPrSource[],
-  limit: number = ACTIVITY_SESSION_MAX_PRS,
-): Map<string, FederationActivityPr[]> {
+  limit: number = ACTIVITY_DELIVERY_MAX_RESULTS,
+): Map<string, SessionPr[]> {
   const wanted = new Set(sessionIds);
-  const candidates = new Map<string, Array<{ at: number; pr: FederationActivityPr }>>();
-  const add = (sessionId: string | null | undefined, at: number, pr: FederationActivityPr | null) => {
+  const candidates = new Map<string, Array<{ at: number; pr: SessionPr }>>();
+  const add = (sessionId: string | null | undefined, at: number, pr: SessionPr | null) => {
     if (!sessionId || !wanted.has(sessionId) || !pr) return;
     const list = candidates.get(sessionId) ?? [];
     if (list.some((c) => c.pr.source === pr.source && c.pr.repo === pr.repo && c.pr.number === pr.number)) return;
@@ -77,7 +88,7 @@ export function indexSessionPrs(
   for (const pr of githubPrs) {
     add(pr.author_session_id, pr.updated_at, toActivityPr("github", pr.repo_origin, pr.number, pr.title, pr.state, pr.url));
   }
-  const out = new Map<string, FederationActivityPr[]>();
+  const out = new Map<string, SessionPr[]>();
   for (const [sessionId, list] of candidates) {
     out.set(sessionId, list.sort((a, b) => b.at - a.at).slice(0, Math.max(0, limit)).map((c) => c.pr));
   }

@@ -7,6 +7,7 @@
  */
 import { MessageFlags, type ButtonInteraction, type Interaction, type StringSelectMenuInteraction } from "discord.js";
 import { answeredNotice, isFederationQuestionCustomId, parseFederationQuestionAnswer, stripOptionCode } from "./federation-question.js";
+import { hqSiteRouteDenialMessage, type FederationIngressRouteResult } from "../federation/site-actor.js";
 
 export type FederationAnswerRoute = (input: {
   guildId: string;
@@ -17,7 +18,7 @@ export type FederationAnswerRoute = (input: {
   text: string;
   ts: number;
   answer: { question_id: number; option_indexes: number[] };
-}) => boolean;
+}) => FederationIngressRouteResult;
 
 export function isFederationQuestionInteraction(interaction: Interaction): interaction is ButtonInteraction | StringSelectMenuInteraction {
   return (interaction.isButton() || interaction.isStringSelectMenu()) && isFederationQuestionCustomId(interaction.customId);
@@ -56,7 +57,13 @@ export async function handleFederationQuestionInteraction(
     ts: Math.floor(interaction.createdTimestamp / 1000),
     answer,
   });
-  if (!routed) {
+  if (routed.kind === "denied") {
+    // 拠点の持ち主ではない人の回答は渡さない。 カードは残し、 押した本人にだけ理由を返す (SPEC-FED-OWNER-CHECK)。
+    log.warn(`federation question answer denied channel=${interaction.channelId} question=${answer.question_id} reason=${routed.reason}`);
+    await interaction.reply({ content: hqSiteRouteDenialMessage(routed.reason, routed.siteName, "この回答"), flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (routed.kind !== "routed") {
     log.warn(`federation question answer not routed channel=${interaction.channelId} question=${answer.question_id}`);
     await interaction.reply({ content: "拠点へ回答を届けられませんでした (連合リンクが止まっている可能性があります)。少し待って押し直してください。", flags: MessageFlags.Ephemeral });
     return;

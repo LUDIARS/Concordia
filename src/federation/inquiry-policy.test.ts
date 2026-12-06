@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   INQUIRY_ALLOWED_TOOLS,
   INQUIRY_DEFAULT_TIMEOUT_SEC,
+  INQUIRY_RETURN_MAX_OUTPUT,
   buildInquiryPrompt,
   clampInquiryTimeoutSec,
   decideHqInquiryRoute,
@@ -11,7 +12,7 @@ import {
 } from "./inquiry-policy.js";
 import { INQUIRY_MAX_OUTPUT, parseFederationFrame, serializeFederationFrame } from "./protocol.js";
 
-const sites = { active: new Set(["melpot", "aws"]), online: new Set(["melpot"]) };
+const sites = { active: new Set(["site-a", "aws"]), online: new Set(["site-a"]) };
 const ports = {
   isActiveSite: (id: string) => sites.active.has(id),
   isConnected: (id: string) => sites.online.has(id),
@@ -19,28 +20,28 @@ const ports = {
 
 describe("decideHqInquiryRoute", () => {
   it("runs requests addressed to hq locally", () => {
-    expect(decideHqInquiryRoute({ origin: "melpot", target: "hq", fromSite: "melpot", ...ports })).toEqual({ kind: "local" });
+    expect(decideHqInquiryRoute({ origin: "site-a", target: "hq", fromSite: "site-a", ...ports })).toEqual({ kind: "local" });
   });
 
   it("forwards to an online active site", () => {
-    expect(decideHqInquiryRoute({ origin: "aws", target: "melpot", fromSite: "aws", ...ports })).toEqual({ kind: "forward", siteId: "melpot" });
+    expect(decideHqInquiryRoute({ origin: "aws", target: "site-a", fromSite: "aws", ...ports })).toEqual({ kind: "forward", siteId: "site-a" });
   });
 
   it("rejects a spoofed origin", () => {
-    expect(decideHqInquiryRoute({ origin: "aws", target: "hq", fromSite: "melpot", ...ports }).kind).toBe("reject");
+    expect(decideHqInquiryRoute({ origin: "aws", target: "hq", fromSite: "site-a", ...ports }).kind).toBe("reject");
   });
 
   it("rejects self, unknown and offline targets", () => {
-    expect(decideHqInquiryRoute({ origin: "melpot", target: "melpot", fromSite: "melpot", ...ports }).kind).toBe("reject");
-    expect(decideHqInquiryRoute({ origin: "melpot", target: "nowhere", fromSite: "melpot", ...ports }).kind).toBe("reject");
-    expect(decideHqInquiryRoute({ origin: "melpot", target: "aws", fromSite: "melpot", ...ports })).toEqual({ kind: "reject", error: "site is offline: aws" });
+    expect(decideHqInquiryRoute({ origin: "site-a", target: "site-a", fromSite: "site-a", ...ports }).kind).toBe("reject");
+    expect(decideHqInquiryRoute({ origin: "site-a", target: "nowhere", fromSite: "site-a", ...ports }).kind).toBe("reject");
+    expect(decideHqInquiryRoute({ origin: "site-a", target: "aws", fromSite: "site-a", ...ports })).toEqual({ kind: "reject", error: "site is offline: aws" });
   });
 });
 
 describe("validateHqInquiryTarget", () => {
   it("accepts hq as local and online sites as remote", () => {
     expect(validateHqInquiryTarget({ target: "hq", ...ports })).toEqual({ ok: true, local: true });
-    expect(validateHqInquiryTarget({ target: "melpot", ...ports })).toEqual({ ok: true, local: false });
+    expect(validateHqInquiryTarget({ target: "site-a", ...ports })).toEqual({ ok: true, local: false });
     expect(validateHqInquiryTarget({ target: "aws", ...ports }).ok).toBe(false);
   });
 });
@@ -75,28 +76,36 @@ describe("limits", () => {
     expect(clampInquiryTimeoutSec(10_000)).toBe(600);
   });
 
-  it("truncates long output to the wire limit", () => {
+  it("truncates long output to the return limit, well under the wire limit", () => {
     const out = truncateInquiryOutput("x".repeat(INQUIRY_MAX_OUTPUT + 10));
-    expect(out.length).toBe(INQUIRY_MAX_OUTPUT);
+    expect(out.length).toBe(INQUIRY_RETURN_MAX_OUTPUT);
+    expect(INQUIRY_RETURN_MAX_OUTPUT).toBeLessThan(INQUIRY_MAX_OUTPUT);
     expect(out).toContain("省略");
+  });
+
+  it("redacts secrets before returning the output (C4)", () => {
+    const out = truncateInquiryOutput("見つかった設定: api_key=sk-abcdefghijklmnop と Bearer abc.def");
+    expect(out).not.toContain("sk-abcdefghijklmnop");
+    expect(out).not.toContain("abc.def");
+    expect(out).toContain("[REDACTED]");
   });
 });
 
 describe("inquiry frames", () => {
   it("round-trips request and result frames", () => {
     const request = parseFederationFrame(serializeFederationFrame({
-      type: "inquiry-request", request_id: "r1", origin: "hq", target: "melpot", prompt: "調べて", project: "Concordia", timeout_sec: 60,
+      type: "inquiry-request", request_id: "r1", origin: "hq", target: "site-a", prompt: "調べて", project: "Concordia", timeout_sec: 60,
     }));
     expect(request.ok && request.frame.type).toBe("inquiry-request");
     const result = parseFederationFrame(serializeFederationFrame({
-      type: "inquiry-result", request_id: "r1", ok: true, output: "結果", executed_by: "melpot", duration_ms: 12,
+      type: "inquiry-result", request_id: "r1", ok: true, output: "結果", executed_by: "site-a", duration_ms: 12,
     }));
     expect(result.ok && result.frame.type).toBe("inquiry-result");
   });
 
   it("rejects a project that escapes the workspace root", () => {
     const parsed = parseFederationFrame(serializeFederationFrame({
-      type: "inquiry-request", request_id: "r1", origin: "hq", target: "melpot", prompt: "x", project: "../secret", timeout_sec: 60,
+      type: "inquiry-request", request_id: "r1", origin: "hq", target: "site-a", prompt: "x", project: "../secret", timeout_sec: 60,
     }));
     expect(parsed.ok).toBe(false);
   });

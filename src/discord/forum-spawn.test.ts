@@ -143,25 +143,25 @@ describe("forum spawn", () => {
   });
 
   describe("project-assigned sites (SPEC-FED-SPAWN-SITE, 2026-10-07)", () => {
-    const routeOk = () => vi.fn(() => ({ ok: true as const, siteId: "melpot", siteName: "MELPOT" }));
+    const routeOk = () => vi.fn(() => ({ ok: true as const, siteId: "site-a", siteName: "SITE-A" }));
 
     it("hands the post to the only site assigned to the resolved project", async () => {
       const fetchMock = vi.fn();
       vi.stubGlobal("fetch", fetchMock);
       const route = routeOk();
-      const deps = makeDeps({ spawnSites: { forProject: () => [{ siteId: "melpot", name: "MELPOT" }], route } });
+      const deps = makeDeps({ spawnSites: { forProject: () => [{ siteId: "site-a", name: "SITE-A" }], route } });
       await expect(executeForumSpawn(deps, makeThread())).resolves.toEqual({ ok: true });
       expect(route).toHaveBeenCalledWith(expect.objectContaining({
-        site: "melpot", channelId: "thread-1", title: "[Cc] Implement Phase 2", body: "Build spawn-by-post", options: { project: "Concordia" },
+        site: "site-a", channelId: "thread-1", title: "[Cc] Implement Phase 2", body: "Build spawn-by-post", options: { project: "Concordia" },
       }));
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("MELPOT"));
+      expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("SITE-A"));
     });
 
     it("asks for the target when several sites are assigned, then follows the answer", async () => {
       const requestIntake = vi.fn(async () => true);
       const route = routeOk();
-      const candidates = [{ siteId: "melpot", name: "MELPOT" }, { siteId: "gromac", name: "GROMAC" }];
+      const candidates = [{ siteId: "site-a", name: "SITE-A" }, { siteId: "gromac", name: "GROMAC" }];
       const deps = makeDeps({ requestIntake, spawnSites: { forProject: () => candidates, route } });
       await expect(executeForumSpawn(deps, makeThread())).resolves.toEqual({ ok: false, error: "site selection requested" });
       expect(requestIntake).toHaveBeenCalledWith(expect.objectContaining({ missing: ["site"], siteChoices: candidates }));
@@ -169,12 +169,14 @@ describe("forum spawn", () => {
       await expect(executeForumSpawn(deps, makeThread(), { title: "[Cc] Implement Phase 2", body: "Build spawn-by-post", site: "gromac" }))
         .resolves.toEqual({ ok: true });
       expect(route).toHaveBeenCalledWith(expect.objectContaining({ site: "gromac" }));
+      // 答えた人の拠点で起動することを返す (再レビュー 低)。
+      expect(deps.postToThread).toHaveBeenLastCalledWith("thread-1", expect.stringContaining("あなたの拠点"));
     });
 
     it("spawns on HQ when HQ is chosen or no site is assigned", async () => {
       const route = routeOk();
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, pid: 1 }), { status: 200 })));
-      const chooseHq = makeDeps({ spawnSites: { forProject: () => [{ siteId: "melpot", name: "MELPOT" }], route } });
+      const chooseHq = makeDeps({ spawnSites: { forProject: () => [{ siteId: "site-a", name: "SITE-A" }], route } });
       await executeForumSpawn(chooseHq, makeThread(), { title: "[Cc] Implement Phase 2", body: "Build spawn-by-post", site: "__hq__" });
       const unassigned = makeDeps({ spawnSites: { forProject: () => [], route } });
       await executeForumSpawn(unassigned, makeThread());
@@ -185,7 +187,7 @@ describe("forum spawn", () => {
       const fetchMock = vi.fn();
       vi.stubGlobal("fetch", fetchMock);
       const route = vi.fn(() => ({ ok: false as const, reason: "listener_unavailable" as const }));
-      const deps = makeDeps({ spawnSites: { forProject: () => [{ siteId: "melpot", name: "MELPOT" }], route } });
+      const deps = makeDeps({ spawnSites: { forProject: () => [{ siteId: "site-a", name: "SITE-A" }], route } });
       await expect(executeForumSpawn(deps, makeThread())).resolves.toEqual({ ok: false, error: "site route failed: listener_unavailable" });
       expect(fetchMock).not.toHaveBeenCalled();
       expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("listener"));
@@ -196,7 +198,7 @@ describe("forum spawn", () => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, pid: 1 }), { status: 200 })));
       const deps = makeDeps({
         department: { id: "dept", name: "AI総合", projects: [], hasLaunchDefault: true } as unknown as ForumSpawnDeps["department"],
-        spawnSites: { forProject: () => [{ siteId: "melpot", name: "MELPOT" }], route },
+        spawnSites: { forProject: () => [{ siteId: "site-a", name: "SITE-A" }], route },
       });
       await executeForumSpawn(deps, makeThread());
       expect(route).not.toHaveBeenCalled();

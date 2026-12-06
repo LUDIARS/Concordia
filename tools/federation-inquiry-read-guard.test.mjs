@@ -40,4 +40,17 @@ describe('inquiry read guard', () => {
     await link(join(temp, 'outside.txt'), join(root, 'linked.txt'));
     expect(await allowInquiryRead({ tool_name: 'Read', tool_input: { file_path: 'linked.txt' } }, root)).toBe(false);
   });
+  it('rejects secret files and trees that contain them (中 9)', async () => {
+    const { root } = await fixture();
+    await writeFile(join(root, '.env'), 'TOKEN=x', 'utf8');
+    await mkdir(join(root, 'keys')); await writeFile(join(root, 'keys', 'server.pem'), 'k', 'utf8');
+    await mkdir(join(root, '.git')); await writeFile(join(root, '.git', 'config'), 'c', 'utf8');
+    await mkdir(join(root, 'src')); await writeFile(join(root, 'src', 'a.ts'), 'a', 'utf8');
+    for (const file_path of ['.env', 'keys/server.pem', '.git/config']) {
+      expect(await allowInquiryRead({ tool_name: 'Read', tool_input: { file_path } }, root)).toBe(false);
+    }
+    expect(await allowInquiryRead({ tool_name: 'Grep', tool_input: { pattern: 'x' } }, root)).toBe(false);
+    expect(await allowInquiryRead({ tool_name: 'Grep', tool_input: { pattern: 'x', path: 'src' } }, root)).toBe(true);
+    expect(await allowInquiryRead({ tool_name: 'Read', tool_input: { file_path: 'src/a.ts' } }, root)).toBe(true);
+  });
 });

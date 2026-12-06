@@ -8,13 +8,28 @@
  * event は at-least-once で届く (再接続直後の再送) ので、受け手は `channel_id` /
  * `message_id` で冪等化する (remote-session-site.ts)。
  *
+ * 操作した人 (`actor`) は本社が Discord で確かめた起動者・発言者・回答者。 拠点は自分の持ち主と照合し、
+ * 載っていない payload (古い本社) は受け付けない (site-actor.ts、 SPEC-FED-OWNER-CHECK)。
+ * 作業場所は拠点が自分の許可リストから選ぶ。 本社が送るのはキー (`options.project`) だけで、
+ * `options.cwd` は古い本社の互換のために読み捨てる (SPEC-FED-SITE-WORKSPACES)。
+ * 期限 (`expires_at`) を過ぎた指令は拠点が実行しない。 拠点が未接続の間に outbox へ積まれた起動・発言が、
+ * 再接続後に誰も見ていないところで走らないようにする。
+ *
  * @implements spec/feature/federation-link.md §本社からのセッション起動
  */
 import { z } from "zod";
+import { federationActorSchema, REMOTE_COMMAND_TTL_SEC, type FederationActor } from "./site-actor.js";
+
+export { REMOTE_COMMAND_TTL_SEC };
 
 /** 本文は Discord の投稿上限 (4000) に余白を持たせて切る。 */
 export const REMOTE_SPAWN_MAX_BODY = 6000;
 export const REMOTE_SPAWN_MAX_TITLE = 200;
+
+/** 本社が指令を積んだ時刻 (秒) から期限を出す。 */
+export function remoteCommandExpiresAt(tsSec: number): number {
+  return tsSec + REMOTE_COMMAND_TTL_SEC;
+}
 
 const snowflake = z.string().regex(/^\d{5,32}$/);
 
@@ -28,8 +43,10 @@ const spawnOptionsSchema = z.object({
   inject_prompt: z.boolean().optional(),
   model: z.string().max(100).optional(),
   effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional(),
+  /** 拠点の作業場所の許可リストのキー。 拠点が自分の許可リストで場所を決める。 */
   project: z.string().max(200).optional(),
   branch: z.string().max(200).optional(),
+  /** 古い本社が送る作業ディレクトリ。 拠点は使わない (本社は作業ディレクトリを指定できない)。 */
   cwd: z.string().max(500).optional(),
 });
 export type RemoteSpawnOptions = z.infer<typeof spawnOptionsSchema>;
@@ -43,7 +60,11 @@ const spawnSchema = z.object({
   body: z.string().max(REMOTE_SPAWN_MAX_BODY),
   runtime_rules: z.array(z.string().max(100)).max(20).default([]),
   options: spawnOptionsSchema.optional(),
+  /** 起動を操作した人。 古い本社は載せない (拠点は受け付けない)。 */
+  actor: federationActorSchema.optional(),
   ts: z.number().int(),
+  /** 拠点が実行してよい期限 (unix 秒)。 古い本社は載せない (拠点は受け付けない)。 */
+  expires_at: z.number().int().optional(),
 });
 
 const ingressSchema = z.object({
@@ -55,6 +76,10 @@ const ingressSchema = z.object({
   author_label: z.string(),
   text: z.string(),
   ts: z.number().int(),
+  /** 発言・回答を操作した人。 古い本社は載せない (拠点は受け付けない)。 */
+  actor: federationActorSchema.optional(),
+  /** 拠点が実行してよい期限 (unix 秒)。 古い本社は載せない (拠点は受け付けない)。 */
+  expires_at: z.number().int().optional(),
   /** 本社の質問カードで選ばれた回答 (SPEC-FED-SITE-FORUM-PARITY)。 text は選んだ選択肢の表示文。 */
   answer: z.object({
     question_id: z.number().int().positive(),
@@ -75,9 +100,13 @@ export function buildRemoteSpawnPayload(input: {
   body: string;
   runtimeRules: readonly string[];
   options?: RemoteSpawnOptions;
+  /** 起動を操作した人 (本社が Discord で確かめた人)。 分からなければ null (拠点は起動しない)。 */
+  actor: FederationActor | null;
   ts: number;
 }): RemoteSpawnPayload {
-  const options = input.options ? spawnOptionsSchema.parse(input.options) : undefined;
+  // 本社は作業ディレクトリを送らない (拠点が許可リストから選ぶ)。
+  const parsed = input.options ? spawnOptionsSchema.parse(input.options) : undefined;
+  const { cwd: _cwd, ...options } = parsed ?? {};
   return {
     type: "spawn",
     guild_id: input.guildId,
@@ -86,31 +115,25 @@ export function buildRemoteSpawnPayload(input: {
     title: Array.from(input.title).slice(0, REMOTE_SPAWN_MAX_TITLE).join(""),
     body: Array.from(input.body).slice(0, REMOTE_SPAWN_MAX_BODY).join(""),
     runtime_rules: [...input.runtimeRules].slice(0, 20),
-    ...(options && Object.keys(options).length > 0 ? { options } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+    ...(input.actor ? { actor: input.actor } : {}),
     ts: input.ts,
+    expires_at: remoteCommandExpiresAt(input.ts),
   };
 }
 
-/** 拠点の /v1/admin/spawn-session に渡す起動条件。 effort は provider ごとのキーへ寄せる。 */
+/**
+ * 拠点の /v1/admin/spawn-session に渡す起動条件。 effort は provider ごとのキーへ寄せる。
+ * 作業場所 (project / cwd) は本社の値を使わない。 拠点が許可リストで選んだ cwd を呼び出し側が足す。
+ */
 export function remoteSpawnRequestFields(options: RemoteSpawnOptions | undefined): Record<string, unknown> {
   if (!options) return {};
-  const { effort, inject_prompt, ...rest } = options;
+  const { effort, inject_prompt, project: _project, cwd: _cwd, ...rest } = options;
   return {
     ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
     ...(inject_prompt !== undefined ? { inject_prompt } : {}),
     ...(effort ? { options: options.provider === "claude" ? { effort } : { model_reasoning_effort: effort } } : {}),
   };
-}
-
-/**
- * 起動場所 (project / cwd / template) の指定が無い依頼に、拠点の workspace root を cwd として補う。
- * spawn-session は cwd 無しの起動を拒否する (project cwd is required) ため、補わないと
- * プロジェクトを名指ししない forum 投稿が拠点で必ず 400 になる。 root が空なら補わない。
- */
-export function withSiteDefaultCwd(fields: Record<string, unknown>, workspaceRoot: string): Record<string, unknown> {
-  const has = (key: string) => typeof fields[key] === "string" && (fields[key] as string).trim() !== "";
-  if (has("project") || has("cwd") || has("template") || !workspaceRoot.trim()) return fields;
-  return { ...fields, cwd: workspaceRoot.trim() };
 }
 
 /** 拠点が受け取った payload を解釈する。 知らない形・壊れた形は null (読み捨て)。 */

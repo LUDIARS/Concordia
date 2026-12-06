@@ -86,9 +86,13 @@ Concordia (Cc) は、その Cc を動かしている本人 (持ち主) の判断
 
 止めたいとき (誰にも操作させない): `CONCORDIA_OWNER_*` を空にして再起動する。
 
+連合の拠点では、上の env に加えて `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES` (本社から開いてよい作業場所のキー) を入れる。
+拠点の持ち主の Discord ID は hello で本社へ名乗られ、本社から拠点を使えるのはその人の操作だけになる
+([federation-link.md](../feature/federation-link.md) SPEC-FED-OWNER-CHECK / SPEC-FED-SITE-WORKSPACES)。
+
 ## 4. 範囲外 (別タスク)
 
 - 会話スレッドへの他者の発言の保留と採用は [conversation-hold](../feature/conversation-hold.md) (T6) で実装済み。
-- 連合 (`src/federation/`) の取り次ぎでの持ち主の照合。
+- 連合 (`src/federation/`) の取り次ぎでの持ち主の照合 → 2026-12-06 (T7) で実装 (SPEC-FED-OWNER-CHECK)。
 - 権限を外して動く実行・settings MCP・管理 API の行為者確認。
 - 相談の承認者・個人予算の調整・バグバウンティの権限者など、組織としての役職判定 (名簿の役職のまま)。

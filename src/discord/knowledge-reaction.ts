@@ -21,7 +21,6 @@ export interface DiscordKnowledgeReactionDeps {
   receive: (post: RequestedArticlePost, botUser: string | null) => void;
   /** 押した人が取り込みを指示できるか。 未注入は deny (fail-closed)。 */
   isIntakeUserAllowed?: (userId: string) => boolean;
-  recordStaffAccess?: (input: { userId: string; displayName?: string }) => void;
   log: (message: string) => void;
 }
 
@@ -50,10 +49,6 @@ export async function receiveDiscordKnowledgeReaction(
   if (reaction.emoji.id || !isKnowledgeIntakeEmoji(reaction.emoji.name ?? "")) return;
   if (reaction.message.guildId !== deps.guildId) return;
 
-  deps.recordStaffAccess?.({
-    userId: user.id,
-    displayName: user.globalName?.trim() || user.username?.trim() || "",
-  });
   if (deps.isIntakeUserAllowed?.(user.id) !== true) {
     deps.log(`knowledge reaction ignored unauthorized user=${user.id}`);
     return;

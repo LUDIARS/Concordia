@@ -3,7 +3,7 @@ import { injectReference, syncHumanInjectFragments, type HumanInject } from "./i
 import { syncInstructionFragments } from "./instruction-fragments.js";
 
 const inject: HumanInject = { sessionId: "s1", repoPath: "E:/Document/Ars/Tirocinium", repoOrigin: "https://github.com/LUDIARS/Tirocinium",
-  source: "discord:u1:thread:m1", ts: 100, authorLabel: "neco", text: "面接の評価を 3 段階で出す" };
+  source: "discord:u1:thread:m1", ts: 100, text: "面接の評価を 3 段階で出す" };
 
 it("records every human instruction into the registered Pf project", async () => {
   const posted: Array<{ project: string; content: string }> = [];
@@ -11,7 +11,11 @@ it("records every human instruction into the registered Pf project", async () =>
     sync: input => syncInstructionFragments({ project: async () => "pf-tr", post: async (project, f) => { posted.push({ project, content: f.content }); } }, input) }, inject);
   expect(result).toEqual({ state: "registered", count: 1, project_id: "pf-tr" });
   expect(posted[0]!.project).toBe("pf-tr");
-  expect(posted[0]!.content).toContain("「neco」さんの指示");
+  expect(posted[0]!.content).toContain("人からの指示");
+  // 表示名・ユーザー ID・メッセージ ID は Pf へ送らない (spec/data/log-retention.md §6.3)。
+  expect(posted[0]!.content).not.toContain("neco");
+  expect(posted[0]!.content).not.toContain("u1");
+  expect(posted[0]!.content).not.toContain("m1");
   expect(posted[0]!.content).toContain("面接の評価を 3 段階で出す");
 });
 

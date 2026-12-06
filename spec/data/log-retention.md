@@ -1,7 +1,7 @@
 ---
 type: data
-title: "ログ保持期間とアーカイブ"
-description: "concordia.db のログ系テーブル (transcript_logs / session_messages / rules_log / session_stats) の保持期間を 7 日と定め、JST 01:00–02:59 に zip へ退避して削除し、03:00 の VACUUM へつなぐ。"
+title: "データ保持: 保管庫ごとの保存期間と削除"
+description: "Concordia が人の発言・プロンプト・transcript を保存する場所を列挙し、保管庫ごとに保存期間と退避先を含めた削除を定める。本文を含むものは既定 30 日以内 (届け終えた会話の入力は 3 日)、本文を消したあとに残る platform の ID と消去の記録は 180 日。ログ系テーブルは 7 日で zip へ退避して消し、zip は中身の最古が 30 日を超えないよう 23 日で消す。Discord の発言削除に追随して本文を消し、人単位の書き出し・削除を管理 API で持つ。消した中身はファイル上でもゼロ埋めする。発言者の名簿への自動登録と、公開コードからの技術レベルの推定は廃止し、集めた値は移行で消した。期限を持たせられていない保管庫が残るので status は partial。"
 service: concordia
 domain: persistence
 tags:
@@ -10,34 +10,137 @@ tags:
   - archive
   - sweeper
   - event-loop
-status: implemented
+  - privacy
+status: partial
 related:
   - ./schema.md
   - ../feature/crash-recovery.md
-updated: 2026-08-25
+  - ../feature/staff-roster.md
+  - ../feature/participants.md
+  - ../feature/tech-consultation.md
+  - ../plan/2026-12-05-distributed-execution-design.md
+updated: 2026-12-06
 ---
 
 
-# ログ保持期間とアーカイブ
+# データ保持: 保管庫ごとの保存期間と削除
 
 ## 決定
 
-ログ系テーブルの保持期間は **7 日** (2026-08-24 に 30 日から短縮。DB は直近分だけ、過去分は zip アーカイブへ)。刈った行は削除前に **zip で残す**。退避と削除は毎日 **JST 01:00–02:59** の sweeper 走査だけで開始し、03:00 の nightly VACUUM へつなぐ。sweeper 自身は `VACUUM` を行わない。
+- 保管庫ごとに保存期間を決め、**退避先 (zip・アーカイブ・委託の指示ファイル) も期限で消す**。期間は env で変えられる。
+- 既定は **本文を含むものは 30 日以内、本文を消したあとに残る platform の ID と消去の記録は 180 日**。監査は本文を持たず、
+  時刻・種別・件数などのメタデータと参照にとどめる。
+- 消す処理は sweeper から毎晩 1 回行う (§6.1)。夜に Cc が止まっていて 24 時間を超えたら、次の周期で取り戻す。
+- 消した行の中身は DB ファイル上でもゼロ埋めする (`secure_delete`)。掃除のあとに WAL を切り詰める (§6.2)。
+- Discord で発言が消されたら、中央に保存したその発言の本文も消す。人単位で書き出す・消す手段を持つ。
+- 発言した人を名簿へ自動登録する動きと、公開コードから技術レベルを推定して依頼者メモに持つ機能は廃止し、集めた値は消す (§5)。
 
-— neco 決定 2026-08-20、保持期間改定 2026-08-24
+根拠: 分散実行設計 [v0.4](../plan/2026-12-05-distributed-execution-design.md) 第 1 部 §4.4・§7、別アカウント方針レビュー
+C7 (保存期間と削除が未定)・C9 (Discord / Slack の開発者規約)。
 
-## 背景
+Discord Developer Policy の条文 (目的の限定、利用者の profiling の禁止、利用者が消した内容への追随など) は、この変更では
+**原文を確認していない (未確認)**。本書の決定は設計 v0.4 §7 の要求に合わせたもので、規約の条文との突き合わせは別に行う。
 
-`concordia.db` は 2026-08-09 に 1,191 MB、2026-08-20 に 1,500 MB。刈り込み自体は
-sweeper に実装済みだったが、保持期間の既定が `CONCORDIA_PURGE_AFTER_DAYS` (90 日) を
-共有しており、今の生成速度に追いついていなかった。2026-08-20 時点の実測で
-`freelist_count` は 1 — purge がほとんど空きページを生んでいない、つまり事実上
-刈れていない状態だった。
+### 設計 v0.4 §7 との関係
+
+§7 は「期間が決まるまでは、保存期間の無い保管庫に新しく書き込む機能を OFF にする (案の値で刈る仕組みが入ったものは、
+その値で動かしてよい)」とする。本変更は案の値 (本文 30 日・メタデータ 180 日) で刈る仕組みを §2 の保管庫に入れたので、
+それらは書き込みを続ける。§6.3 に挙げた「期限を持たせられていない保管庫」は §7 の OFF の対象で、書き込みを止めるかどうかは
+保管庫ごとに別タスクで決める (本変更では止めていない。止めると既存機能が動かなくなるため、neco の判断を待つ)。
+
+— ログ系テーブルの 7 日と zip 退避は neco 決定 2026-08-20 / 改定 2026-08-24。保管庫全体の期間は 2026-12-06 (T8)。期間の確定は neco。
+
+## 1. 保管庫の一覧
+
+規模は 2026-12-06 時点の本体 checkout のおおよその値 (中身は開いていない)。
+
+| 保管庫 | 中身 | 本文 | 規模 (概数) | 変更前 | 変更後 (§2) |
+| --- | --- | --- | --- | --- | --- |
+| `transcript_logs` (DB) | AI セッションの transcript の複製 (人の指示を含む) | あり | 数万行 | 7 日 → zip | 同じ |
+| `session_messages` (DB) | セッションの会話 (Discord / Slack からの指示を含む。metadata に `inject_source`) | あり | 数千行 | 7 日 → zip | 同じ + 発言削除・人単位の削除 |
+| `rules_log` / `session_stats` (DB) | ルールの実行記録 / セッションの統計 | 一部 | 数千行 | 7 日 → zip | 同じ |
+| `log-archive/*.zip` | 上の 4 表から刈った行 (JSONL) | あり | 数千個 / 百数十 MB | **無期限** | 23 日 (中身は最長 30 日) |
+| `logs/channel-archives/*.md` | 消す前の Discord チャンネルの全発言 (投稿者名と本文) | あり | 数十個 | **無期限** | 30 日 |
+| `session_events` (DB) | セッションの経緯。`kind='inject'` は指示の本文と source | あり | 数千行 | 90 日 | 30 日 + 発言削除・人単位の削除 |
+| `cost_one_shot_calls` (DB) | 単発呼び出し (`src/rules/claude-runner.ts` の `recordClaudeOneShot` ほか) の記録とプロンプト全文 | あり | 万行 / 千万文字規模 | **無期限** | 本文 30 日・行 180 日 |
+| `chat_messages` (DB) | meta channel・巡回チャンネルの発言。人の行は metadata に `discord_user_id` / `slack_user_id`。AI・Bot の行も人の発言を引用する | あり | 千行規模 | **無期限** | 本文 30 日 (全行)・ID 180 日 |
+| `conversation_inputs` (DB) | 論理会話の受付 (保留中の入力を含む) | あり | — | **無期限** | 本文 30 日・届け終えたら 3 日・発言者 180 日 |
+| `delegation_runs.rendered_prompt` / `queue_payload_json` (DB) | 委託の初回指示 (人の依頼文を含むことがある) | あり | — | **無期限** | 終わった委託は 30 日 |
+| `delegation-prompts/*.md` | 委託の初回指示のファイル (`src/delegation/service.ts`) | あり | — | **無期限** | 30 日 (mtime) |
+| `subsidiary_requests` (DB) | 子会社からの依頼と判定 (`instruction` / `guard_raw` / `user_label`) | あり | — | **無期限** | 30 日 |
+| `private_consultations.intake_json` (DB) | 個別相談の受付内容 | あり | — | **無期限** | 閉じてから 30 日 |
+| `knowledge_search_requests` (DB、初回利用時に作成) | Slack のナレッジ検索の質問・試行用コンテキスト・質問者 | あり | — | **無期限** | 30 日 |
+| `chat_message_reactions` (DB) | 発言に誰がリアクションしたか | なし (ID) | — | **無期限** | 30 日で行を消す |
+| `discord_message_map` (DB) | Discord の発言 ID と `chat_messages` の対応 | なし (ID) | 数百行 | 無期限 | 30 日で行を消す |
+| `federation_outbox` (DB) | 拠点へ送れずに残った連携イベント (発言の本文を含む) | あり | — | 送信時の TTL のみ (送信の無い拠点は残る) | 30 日で行を消す |
+| `privacy_erasure_log` (DB、新設) | 消去を実行した記録 (種別・platform・件数だけ) | なし | — | — | 180 日 |
+| `slack_message_map` / `session_message_delivery` (DB) | 発言 ID と内部 ID の対応 | なし (ID) | 数百〜数千行 | 無期限 | **期限なし (§6.3)** |
+| `team_discussion_messages` (DB) | チーム討議の発言 (`author_id` / `content`) | あり | — | 無期限 | **期限なし (§6.3)**、人単位の削除は対応 |
+| `bounty_reports` / `bounty_reporters` (DB) | バグ報告の原文と報告者 | あり | — | 無期限 | **期限なし (§6.3)**、人単位の削除は対応 |
+| `hideouts` (DB) | 人だけの個別相談チャンネルの状態 (`requester_id` / `pending_json`) | 一部 | — | 無期限 | **期限なし (§6.3)**、人単位の削除は対応 |
+| `chat_knowledge_chunks` (DB) | 巡回チャットの知識。出典は LUDIARS の文書・Revisor の PR・Notion で、チャットの発言は取り込まない | 文書 | — | 取り込み直しで置換 | 対象外 (人の発言を持たない) |
+| `staff_members` (DB) | 社員名簿 (管理者が登録した行) | なし (名前) | 数行 (自動登録分は移行 173 で消去) | 無期限 | 人単位の削除 |
+| `participants` (DB) | 発言者の表示名レジストリ。書き手を削除 | なし (名前) | 0 行 (移行 173 で消去) | 無期限 | 書き込みなし |
+| `requester_profiles` / `consultation_intakes` (DB) | 依頼者メモ (本人がヒアリングで値を入れたとき・管理者が書いたときだけ作る) / 事前ヒアリング | あり (相談の題・目的) | 数行 | 無期限 | 人単位の削除 |
+| `personal_budget_people` (+ 月間使用量・台帳) (DB) | 個人の予算。依頼の受付時に行を作る (`src/personal-budget/dispatch-service.ts`) | なし (表示名) | — | 無期限 | 人単位の削除 |
+| `github_actors` (DB) | Issue 連携で、対象リポジトリに起票・ラベル付けした GitHub login の観測名簿 (`src/github/dispatch.ts`) | なし (login) | — | 無期限 | 人単位の削除 (platform `github`) |
+| 保留中の入力 (プロセスのメモリ、`src/conversation-hold/held-input-store.ts`) | 持ち主以外の発言を、持ち主が採るか捨てるまで持つ ([会話の保留](../feature/conversation-hold.md)) | あり | — | — | 24 時間 (既存、DB・ファイルに書かない)。発言削除への追随は未対応 (期限で消える) |
+| 添付の受け取り (`<tmp>/concordia-discord-{image,file}-inbox/`) | Discord の添付ファイル | あり | — | 7 日 (既存) | 同じ |
+| `logs/concordia/*.jsonl` (Vestigium) | アプリのログ (本文・ID は出さない方針、CC-DLG-INV-04) | 原則なし | 2 週間分 | Vestigium の保持期間 | 同じ |
+| Praeforma の仕様フラグメント (別サービス) | 人がセッションへ送った指示の本文 (`src/work/inject-instruction-fragments.ts`) | あり | — | Praeforma 側 | **Cc から消せない (§6.3)**。ID・表示名は送らない |
+
+目的の明記 (目的外に使わない):
+
+- `personal_budget_people`: 個人の月間予算の計算のためだけに持つ。依頼を受けた時点で行を作り、以後のセッションの消費を数える。
+  人物の評価・比較には使わない。
+- `github_actors`: Issue 連携で「信頼できる実行者」の候補を管理者に示すためだけに持つ。登録済みリポジトリで確認できた相手だけ記録し、
+  未登録リポジトリの第三者は記録しない。
+
+Concordia の外 (この文書の対象外): Lictor の `session-archive` (transcript の複製、`Lictor/src/session-archive.ts`)、
+AI 事業者側の transcript、Discord / Slack 本体。
+
+## 2. 保存期間
+
+| 保管庫 | 消し方 | 既定 | env |
+| --- | --- | --- | --- |
+| `transcript_logs` / `session_messages` / `rules_log` / `session_stats` | zip へ退避して行を消す (§3) | 7 日 | `CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS` / `CONCORDIA_RULES_LOG_RETENTION_DAYS` / `CONCORDIA_SESSION_STATS_RETENTION_DAYS` |
+| `log-archive/*.zip` | ファイルを消す。zip の時刻 (名前) から「30 日 − ログ行の保持日数」で消し、中身の最古が 30 日を超えないようにする | **30 日 (中身)** = zip は 23 日 | `CONCORDIA_LOG_ARCHIVE_RETENTION_DAYS` |
+| `logs/channel-archives/*.md` | ファイルを消す (最後の発言の日から数える) | **30 日** | `CONCORDIA_CHANNEL_ARCHIVE_RETENTION_DAYS` |
+| `session_events` | 行を消す | **30 日** (90 日から短縮) | `CONCORDIA_PURGE_AFTER_DAYS` |
+| `chat_messages` (全行)・`conversation_inputs`・`delegation_runs` の初回指示・`delegation-prompts/*.md`・`subsidiary_requests`・閉じた `private_consultations` の受付・`knowledge_search_requests` | 本文を空 / NULL にし、行は残す | **30 日** | `CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS` |
+| `chat_message_reactions`・`discord_message_map`・`federation_outbox` | 行を消す | **30 日** | 同上 |
+| 届け終えた `conversation_inputs` | 本文を NULL にする (配送の時刻から数える) | **3 日** | `CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS` |
+| `chat_messages.metadata` の platform ID (`discord_user_id` / `slack_user_id` / `discord_message_id`)・`conversation_inputs` の発言者 | ID を落とす | **180 日** | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` |
+| `privacy_erasure_log` | 行を消す | **180 日** | 同上 |
+| `cost_one_shot_calls.prompt` | 本文を空にし、文字数と消した時刻を `metadata_json` に移す | **30 日** | `CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS` |
+| `cost_one_shot_calls` の行 | 行を消す | **180 日** | `CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS` |
+
+- 期間の考え方: 本文は「障害の調査と、本人・管理者が直近のやり取りを見返す」のに要る範囲として 30 日。届け終えた会話の入力は
+  再送に使わないので 3 日。費用と実行の監査 (いつ・どのサービスが・いくら使ったか) は本文が無くても成り立つので、本文を消した行を
+  半期 (180 日) 持ち、その時点で platform の ID も落とす。
+- env は正の整数 (日)。不正な値 (NaN・0・負・小数) は起動で止める (黙って既定に戻さない)。`CONCORDIA_PURGE_AFTER_DAYS` も同じ。
+  監査の日数はプロンプトの日数より、メタデータの日数は本文の日数より短くできない。
+- ログ行の保持日数を 30 日以上にすると、zip は作った周期のうちに消える (中身の上限を優先する)。
+- 単発呼び出しの一覧 (`GET /v1/cost/...`) は本文を返さない (従来どおり)。本文を消した行は `metadata_json.prompt_chars` を文字数として返す。
+- 名簿・依頼者メモ・事前ヒアリング・個人の予算は期限では消さない (本人が使う機能の設定値のため)。人単位の削除 (§4.2) で消す。
+- `session_events` を 30 日で消すので、30 日を超えて人の指示が無いセッションでは「直近で指示した人」(`src/control/requester.ts`) が
+  引けなくなる。そのときは質問のメンションを付けない (従来の「該当なし」と同じ扱い)。人単位の削除で source を落とした行も同じ。
+- **複製・バックアップ**: DB ファイル・zip・アーカイブの複製やバックアップを取る場合は、元の保存期間より長く持たない
+  (Cc 自身はバックアップを取らない。移行の一時退避 `src/drop-obsolete-excubitor.ts` は作業後に消す)。
+
+## 3. ログ系テーブルの退避 (7 日)
+
+### 背景
+
+`concordia.db` は 2026-08-09 に 1.2 GB 前後、2026-08-20 に 1.5 GB 前後。刈り込み自体は
+sweeper に実装済みだったが、保持期間の既定が `CONCORDIA_PURGE_AFTER_DAYS` (当時 90 日) を
+共有しており、今の生成速度に追いついていなかった。2026-08-20 時点で `freelist_count` は
+ほぼ 0 — purge がほとんど空きページを生んでいない、つまり事実上刈れていない状態だった。
 
 Cc は `better-sqlite3` の同期 API を使うため、テーブル規模がそのままイベントループの
 停止時間に効く。母数を減らさない限り、非同期化を入れても再発する。
 
-## 対象と保持期間
+### 対象
 
 | テーブル | 時刻列 | 保持期間 | 環境変数 |
 | --- | --- | --- | --- |
@@ -46,25 +149,22 @@ Cc は `better-sqlite3` の同期 API を使うため、テーブル規模がそ
 | `rules_log` | `ts` | 7 日 | `CONCORDIA_RULES_LOG_RETENTION_DAYS` |
 | `session_stats` | `ts` | 7 日 | `CONCORDIA_SESSION_STATS_RETENTION_DAYS` |
 
-`session_events` は別枠で、従来どおり `CONCORDIA_PURGE_AFTER_DAYS` (既定 90 日)。
-セッションの経緯そのものなので、ログ系と同じ期間にはしない。
-
 `liveness_history` / `service_instance_logs` は Excubitor へ移管済みの旧テーブルで、
 保持期間ではなく **テーブルごと落とす**対象 (`src/db/obsolete-excubitor-cleanup.ts`)。
-サービス停止を伴うので別手順。2026-08-20 時点で未実施 (`liveness_history` に
-約 109 万行が残っている)。
+サービス停止を伴うので別手順。
 
-## アーカイブ
+### アーカイブ
 
 - 出力先は `CONCORDIA_LOG_ARCHIVE_DIR`、既定は `dirname(CONCORDIA_DB_PATH)/log-archive`。
-- ファイル名は `<table>-<YYYYMMDD-HHmmss-SSS>.zip`。追記はせず、走査ごとに 1 ファイル。
-  同一秒内に複数回退避しても衝突しないよう、ミリ秒まで含める。
+- ファイル名は `<table>-<YYYYMMDD-HHmmss-SSS>.zip` (ローカル時刻)。追記はせず、走査ごとに 1 ファイル。
+  同一秒内に複数回退避しても衝突しないよう、ミリ秒まで含める。§2 の zip の期限はこの名前の時刻から数える。
 - 中身は `<table>.jsonl` 1 エントリ。1 行 1 レコードの JSON で、DB 内部の `rowid` は
   含めない (復元にも解析にも使わないため)。
 - zip の書き出しは `src/shared/zip-writer.ts` の自前実装 (deflate)。`file:` 依存を持つ
   このワークスペースで worktree ごとのインストール差を増やさないため、依存を足さない。
+- zip は追記も部分削除もしないので、発言の削除 (§4) は zip に及ばない。zip の期限で消える。
 
-## 手順の順序
+### 手順の順序
 
 **読む → zip をディスクへ確定 → 消す**。逆にすると、退避の途中で落ちたときに行だけ
 消えて中身が残らない。zip の書き出しに失敗した周期は 1 行も消さず、次の周期へ回す
@@ -75,30 +175,159 @@ Cc は `better-sqlite3` の同期 API を使うため、テーブル規模がそ
 巻き込まないようにするため (`transcript_logs` は `insert()` が `setImmediate` で遅延
 flush するので、実際に起こりうる)。退避前に、そうしたバッファは flush しておく。
 
-## イベントループを止めない分割
+### イベントループを止めない分割
 
 - 読み取り・削除とも既定 2,000 行のチャンクに割り、チャンク間で `setImmediate` により
-  制御を返す。
-- 1 走査あたりの上限は既定 50,000 行。上限に当たった場合は `truncated` を立てて
+  制御を返す。1 走査あたりの上限は既定 50,000 行。上限に当たった場合は `truncated` を立てて
   ログに残し、残りは次の周期で刈る。
+- §2 の期限の削除も同じ考え方で、既定 500 行のチャンク・手順ごとに 1 周期 20,000 行の上限。ファイルの削除は
+  100 個ごとに制御を返す。
 
-## 夜間実行と VACUUM
+### 夜間実行
 
 zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も大きなテーブルでは
 イベントループを停止させる。このためログの退避と削除は、sweeper の走査時刻が
 **JST 01:00–02:59** に入る場合だけ行う。時刻判定はサーバのローカルタイムゾーンに依存させず、
-`src/db/nightly-vacuum.ts` の cron と同じ `Asia/Tokyo` を基準とする。日中の走査ではログ行を
-残し、次の夜間窓へ遅延する。session の lost/abandoned 判定、`session_events`、pending task の
-掃除はこの窓に制限しない。
+`src/db/nightly-vacuum.ts` の cron と同じ `Asia/Tokyo` を基準とする。§2 の期限の削除の時刻は §6.1。
 
-ディスク実サイズは `src/db/nightly-vacuum.ts` が毎日 03:00 JST に `VACUUM` して回収する。
-ログ削除を直前の窓へ集約することで、当日の削除で空いたページを続く VACUUM の対象にする。
-`src/drop-obsolete-excubitor.ts` の手動 CLI にある停止確認と quiet-hours ガードは、旧テーブルを
-DROP する別手順として引き続き適用する。
+## 4. 発言の削除への追随と、人単位の書き出し・削除
 
-## 実装
+### 4.1 Discord の発言削除 (`MessageDelete` / `MessageDeleteBulk`)
 
-- `src/db/log-archive.ts` — 退避と削除の進行制御
-- `src/shared/zip-writer.ts` — zip の書き出し
+- `src/discord/message-delete-follow.ts` が両イベントを受け、`PersonalDataRepo.redactDiscordMessages` で消す。
+  受け付けの経路 (`src/discord/ingress.ts`) とは別のファイルに置く。
+- intent の追加は要らない。削除イベントは既存の `GuildMessages` intent の範囲で、`Partials.Message` があるので
+  キャッシュに無い発言でも届く (`src/discord/gateway-pool.ts`)。
+- 消す先 (本文だけを消し、行は残す。何度届いても結果は同じ):
+  - `chat_messages` — `metadata.discord_message_id` が一致する行の本文
+  - `session_messages` — `metadata.inject_source` が消された発言を指す行の本文・埋め込み・添付 (添付だけの発言も含む)
+  - `session_events` — `kind='inject'` で source が同じ発言を指す行の `payload.text`
+  - `conversation_inputs` — Discord の会話で `platform_message_id` が一致する行の本文
+  - `discord_message_map` — 対応の行を消す
+- source の形式は 2 つ。本社の受付は `discord:<uid>:<チャンネル>:<発言>` (チャンネルまで一致させる)、拠点から転送された発言は
+  `discord:<uid>:<発言>` (`src/federation/remote-session-site.ts`。snowflake は全体で一意なので発言 ID だけで照合)。
+  走査は source の末尾 (`:<発言 ID>"`) で SQL 側を先に絞る。
+- 保存していた発言を消したときだけ、`privacy_erasure_log` に件数を残す (§4.3)。
+- 及ばないもの: `transcript_logs` (AI の transcript の中の本文は発言 ID で引けない。7 日で消える)、
+  `log-archive/*.zip` (期限で消える)、AI 事業者側・Lictor 側の transcript、添付の受け取り (7 日で消える)。
+  チャンネル全文アーカイブはチャンネルを消す直前に作るので、作ったあとに削除イベントは来ない。
+- **編集の旧い版と、Bot が止まっている間の削除**: `MessageUpdate` で書き換える前の本文は、上書きされた時点で DB の行からは消えるが、
+  zip・WAL には期限まで残りうる。Bot が止まっている間に消された発言の削除イベントは後から届かない。どちらも §2 の期限で消える。
+- **DM**: Bot への DM は受け付けの経路で扱わず保存しないので、追随の対象も無い。
+- Slack の `message_deleted` は未対応 (§6.3)。Slack の source は `slack:<uid>:<ts>` でチャンネルを含まない (Discord と形が違う)。
+  人単位の削除は `slack:<uid>` の前方一致で引くので、形の違いは影響しない。
+
+### 4.2 人単位の書き出し・削除 (`/v1/privacy`)
+
+- `GET /v1/privacy/people/:platform/:userId` — その人の発言と、その人についての行を保管庫ごとに JSON で返す
+  (`stores.<保管庫>`)。platform は `discord` / `slack` / `github`。
+- `DELETE /v1/privacy/people/:platform/:userId` (`{ "confirm": "<同じ user ID>" }`) — 1 トランザクションで:
+
+| 保管庫 | 削除での扱い |
+| --- | --- |
+| `chat_messages` | 本文・発言者名を空にし、metadata から `discord_user_id` / `slack_user_id` / `discord_message_id` を落とす |
+| `session_messages` | 本文・埋め込み・添付・発言者名を空にし、metadata から `inject_source` を落とす |
+| `session_events` | `payload.text` を空にし、`payload.source` を `redacted` にする |
+| `conversation_inputs` | 本文・発言者名を NULL、`author_id` を `redacted`、`platform_message_id` を `redacted:<行 ID>` にする |
+| `subsidiary_requests` | 依頼文・判定の生出力・表示名を空、`platform_user_id` を `redacted` にする |
+| `staff_members` / `participants` / `requester_profiles` / `consultation_intakes` | 行を消す |
+| `personal_budget_people` | 月間使用量・セッションの集計・台帳の行と一緒に消す |
+| `bounty_reporters` | 行を消す。その人の報告は原文 (`what_happened` / `repro_steps` / `intake_ref_json`) を空にし、報告者・受取人の参照を外す (修正の記録は残す) |
+| `chat_message_reactions` (Discord) | その人のリアクションの行を消す |
+| `team_discussion_messages` (Discord) | 本文を空、`author_id` を `redacted` にする |
+| `private_consultations` (Discord) | 受付内容を `{}`、`requester_user_id` を `redacted` にする |
+| `hideouts` (Discord) | `requester_id` を `redacted`、`pending_json` を NULL にする |
+| `knowledge_search_requests` (Slack) | 質問・試行用コンテキスト・質問者を消す |
+| `github_actors` (platform `github`) | 行を消す |
+
+- 何度呼んでも同じ結果になる (2 回目は対象が見つからず 0 件)。期限で先に消えていた行の「消した印」の時刻は書き換えない。
+- 応答: `{ ok, counts, not_covered }`。`not_covered` は削除が届かない保管庫と、そこから消えるまでの最長日数
+  (`src/retention/not-covered.ts`)。AI の応答・転記 (ログ行の保持日数)、zip、チャンネルアーカイブ、委託の指示、単発呼び出しの
+  プロンプト、WAL (1 日)、拠点の Cc・Praeforma・Discord / Slack 本体 (Cc から消せない = `null`)。
+- 行為者の確認: 名簿・設定の更新と同じ管理トークン (ヘッダー `x-concordia-admin-token`、Cc の env `CONCORDIA_ADMIN_TOKEN`) を
+  GET・DELETE の両方に要求する (`src/api/admin-actor-guard.ts`)。書き出しは個人データそのものなので、読み出しも更新と同じ確認にする。
+  ヘッダーが無ければ 401、一致しなければ 403、Cc 側が未設定なら 403 (誰も使えない、fail-closed)。
+  本人から求めを受けた管理者が本人確認をして実行する。Discord 上の誰でも呼べる入口は作らない。ログには件数と platform だけを出す。
+- **書き出しを本人へ渡す前の確認**: 書き出しには管理者の書いたメモ (名簿の `note`、依頼者メモの `notes` / `activities`) や、
+  他人の名前を含む本文が入りうる。本人へ渡す前に管理者が中身を確かめ、他人の情報と内部の評価に当たる記述を伏せる。
+- 名簿の行が消えたら `staff.access_changed` を出す (役職の判定が変わるため)。
+
+### 4.3 消去の記録 (`privacy_erasure_log`)
+
+発言削除への追随と人単位の削除を実行するたびに、種別 (`message_delete` / `person_erase`)・platform・保管庫ごとの件数を
+1 行残す。本文と platform のユーザー ID・発言 ID は持たない。180 日で消す。
+
+## 5. profiling に当たる機能の停止と、集めた値の削除
+
+- **公開コードから技術レベルを推定して依頼者メモに持つ機能** (`6596230`) を削除した
+  ([技術相談](../feature/tech-consultation.md) §3.2)。技術レベルは本人が書いた値 → 依頼者メモの既定値 → 聞く、に戻した。
+  移行 171 の列 (`github_url` ほか) は凍結済みの移行なので残し、コードは読み書きしない。
+  既存データ: **移行 173 (`profile-data-purge`) で値を空 (`''`、時刻は NULL) にする**。
+- **発言した人を名簿へ自動登録する動き** (`staff_members` の `touch`、inject 時の `participants` への upsert) を削除した
+  ([社員名簿](../feature/staff-roster.md) §2)。未登録の人はヒラ社員と同じ扱いなので、会話とリアクション指示の可否は変わらない。
+  `participants` の書き手 (`src/db/participants-repo.ts`) も削除した。
+  既存データ: **移行 173 で `staff_members` のうち `role='staff'` かつ `note` が空の行 (自動登録とみなす) と、`participants` の全行を消す**。
+  管理職・役員の行と、メモ付きで管理者が残した行は残る。役職なし・メモなしで管理者が手で登録した行も消えるので、必要なら登録し直す。
+- **起動しただけで依頼者メモの行を作る動き** (`requester_profiles.ensure`) を削除した。メモの行は、本人が事前ヒアリングで値を入れたとき
+  と管理者が Web UI で書いたときだけできる。
+- **委託の AI にチャンネルアーカイブを読ませる指示** (チームの観測収集の手順) を削除した。
+
+移行 173 は初回起動で 1 回だけ当たる。§2 の期限の削除も、入れた直後の夜に溜まっていた期限切れの本文をまとめて消す
+(手順ごとに 1 周期 20,000 行まで。残りは次の夜)。
+
+## 6. 実装と、まだ及んでいない所
+
+### 6.1 いつ消すか
+
+- sweeper は毎周期 `runRetentionSweep({ inNightWindow })` を呼ぶ。走らせるかは `src/retention/sweep-schedule.ts` が決める:
+  夜間窓 (JST 01:00–02:59) の中では、その夜にまだ成功していなければ走らせる (1 晩 1 回)。窓の外でも、最後の成功から
+  24 時間を超えていたら走らせる。一度も成功していなければ走らせる。失敗した直後の 1 時間は再試行しない。
+- 最後の成功時刻は `schema_meta` の `retention.last_success_at` (ms) に持つ (再起動をまたいで判定するため)。
+
+### 6.2 物理的な削除
+
+- `openDb` が接続ごとに `PRAGMA secure_delete = ON` を設定する (`src/db/index.ts`)。DELETE / UPDATE で不要になった中身を
+  ファイル上でゼロ埋めする。移行より前に設定するので、移行 173 の削除にも効く。
+- 掃除のあとに `PRAGMA wal_checkpoint(TRUNCATE)` で WAL を切り詰める (旧いページの写しが WAL に残らないように)。読み手に阻まれて
+  切り詰めきれなくても失敗にはせず、次の夜にまた試す。
+- 複製・バックアップの扱いは §2。
+
+### 6.3 期限を持たせられていない所 (unsupported)
+
+設計 v0.4 §7 の「保存期間の無い保管庫への書き込みは OFF」の対象。書き込みを止めるかは保管庫ごとに別タスクで決める。
+
+| 保管庫 | 理由 | 人単位の削除 |
+| --- | --- | --- |
+| `team_discussion_messages` (ほか `team_discussion_*`) | 時刻の列が無く、期限を数えられない (列の追加は別タスク) | 対応 |
+| `bounty_reports` の原文 | 修正の確認に原文を使う。報告の完了と結び付けた期限は別タスク | 対応 |
+| `hideouts` の `viewers_json` | 閲覧者の ID の一覧。チャンネルの開閉に使う | `requester_id` / `pending_json` のみ |
+| `slack_message_map` / `session_message_delivery` | 配達の追跡。期限の決め方は別タスク | なし (ID のみ) |
+| `knowledge_flow_*` / `daily_goal_*` ほかの業務の受付の表 | 発言 ID を持たず、本文の有無の棚卸しが済んでいない | なし |
+| Praeforma の仕様フラグメント | 別サービス。本文だけを送り、発言者の ID・表示名・発言 ID は送らない (参照は source のハッシュ) | Cc から消せない |
+| 拠点 (federation) 側の Cc | 拠点の DB。拠点の管理者に同じ削除を依頼する | Cc から消せない |
+| Lictor の `session-archive` | Lictor の保管庫 | 対象外 |
+
+ほかにまだ及んでいない所:
+
+- Slack の `message_deleted` への追随。
+- 添付の受け取りディレクトリを発言の削除で消すこと (今は 7 日の期限だけ)。
+- WebUI に人単位の書き出し・削除の画面 (今は API だけ)。
+- `transcript_logs` の本文を発言の削除で消すこと (発言 ID を持たない)。
+
+### 6.4 ファイル
+
+- `src/retention/policy.ts` — 保存期間の既定と env の解決 (純関数)
+- `src/retention/expired-files.ts` / `src/retention/file-pruner.ts` — 退避ファイルの選択 (純関数) と削除
+- `src/retention/retention-sweep.ts` / `src/retention/sweep-schedule.ts` / `src/retention/retention-runtime.ts` — 1 周期の手順、
+  走らせるかの判定 (純関数)、その組み立て
+- `src/retention/not-covered.ts` — 削除が届かない保管庫の一覧 (純関数)
+- `src/db/personal-data-repo.ts` / `src/db/personal-data-sql.ts` — 発言単位・人単位の消去と書き出しの SQL、共有の SQL 片
+- `src/db/retention-expiry-repo.ts` / `src/db/retention-state-repo.ts` — 期限の消去の SQL、最後の成功時刻
+- `src/db/cost-one-shot-calls-repo.ts` — 単発呼び出しのプロンプト本文の消去と行の削除
+- `src/db/profile-data-purge-migration.ts` — 移行 173 (自動登録・推定の値の削除、`privacy_erasure_log`)
+- `src/db/index.ts` — `secure_delete`
+- `src/discord/message-delete-follow.ts` — Discord の発言削除の受け口
+- `src/api/privacy.ts` — 人単位の書き出し・削除の API
+- `src/db/log-archive.ts` / `src/shared/zip-writer.ts` — ログ系テーブルの退避と削除
 - `src/sweeper.ts` — 対象テーブルの一覧と周期実行
-- `src/bootstrap/core.ts` — 保持期間と退避先の解決
+- `src/bootstrap/core.ts` — 保持期間と退避先の解決、配線

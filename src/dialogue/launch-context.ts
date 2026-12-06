@@ -25,7 +25,11 @@ import { buildDialogueStartupBlock, MAX_LAUNCH_CORRECTIONS } from "./startup-blo
 export interface LaunchContextPorts {
   useCase(id: string): UseCaseRow | null;
   corrections(useCaseId: string, subsidiaryId: string | null, limit: number): CorrectionRow[];
-  ensureRequester(identity: RequesterIdentity, displayName: string): RequesterProfileRow;
+  /**
+   * 依頼者メモを読む。 起動しただけではメモを作らない (spec/data/log-retention.md §5)。 メモの行は
+   * 本人が事前ヒアリングで値を入れたとき (saveRequesterDefaults) と、 管理者が Web UI で書いたときだけできる。
+   */
+  findRequester(identity: RequesterIdentity): RequesterProfileRow | null;
   /** 事前ヒアリングの技術レベル・役職を依頼者メモの既定値として保存する (tech-consultation.md §3)。 */
   saveRequesterDefaults?(identity: RequesterIdentity, fields: Pick<RequesterProfileFields, "skill_level" | "role_title">): void;
   /** 相談ごとのヒアリングを記録する。 */
@@ -47,7 +51,6 @@ export interface LaunchContext {
 }
 
 export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchContextInput): LaunchContext {
-  // 依頼者は、 ユースケースの有無にかかわらず会社ごとのメモ一覧に載せる (誰が依頼したか分かるように)。
   const identity: RequesterIdentity | null = input.requester
     ? {
         subsidiary_id: input.department.subsidiary_id,
@@ -55,7 +58,7 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
         platform_user_id: input.requester.userId,
       }
     : null;
-  let requester = identity && input.requester ? ports.ensureRequester(identity, input.requester.displayName) : null;
+  let requester = identity ? ports.findRequester(identity) : null;
   const useCase = input.department.use_case_id ? ports.useCase(input.department.use_case_id) : null;
   if (!useCase || useCase.archived_at !== null) return { block: null, readOnly: false };
 
@@ -78,7 +81,7 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
       });
     }
     // 保存直後の値でブロックを組む (技術レベルが依頼者メモ側にも並ぶため)。
-    requester = requester && input.requester ? ports.ensureRequester(identity, input.requester.displayName) : requester;
+    requester = ports.findRequester(identity) ?? requester;
   }
 
   const corrections = ports.corrections(useCase.id, input.department.subsidiary_id, MAX_LAUNCH_CORRECTIONS);
@@ -93,7 +96,7 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
     corrections,
     requester: useCase.use_requester_profile === 1 && requester
       ? {
-          displayName: requester.display_name,
+          displayName: requester.display_name || input.requester?.displayName || "",
           skillLevel: requester.skill_level,
           activities: requester.activities,
           notes: requester.notes,

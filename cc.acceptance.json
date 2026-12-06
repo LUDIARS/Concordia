@@ -6582,14 +6582,9 @@
     { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-discord-role.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     { "source": "src/departments/settings.ts", "tests": ["src/departments/settings.test.ts", "src/departments/service.test.ts"], "contracts": [] },
     { "source": "web/src/api.ts", "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"], "contracts": [] },
-    { "source": "src/consultation/github-public-material.ts", "tests": ["src/consultation/github-public-material.test.ts"], "contracts": [] },
-    { "source": "src/consultation/requester-skill-assessor.ts", "tests": ["src/consultation/requester-skill-assessor.test.ts"], "contracts": [] },
-    { "source": "src/dialogue/profile-urls.ts", "tests": ["src/dialogue/profile-urls.test.ts", "src/dialogue/intake.test.ts"], "contracts": [] },
-    { "source": "src/dialogue/skill-assessment.ts", "tests": ["src/dialogue/skill-assessment.test.ts"], "contracts": [] },
-    { "source": "src/db/requester-skill-assessment-migration.ts", "tests": ["src/db/migration-ledger.test.ts", "src/db/requester-profiles-repo.test.ts"], "contracts": [] },
+    { "source": "src/db/requester-skill-assessment-migration.ts", "tests": ["src/db/migration-ledger.test.ts"], "contracts": [] },
     { "source": "src/db/requester-profiles-repo.ts", "tests": ["src/db/requester-profiles-repo.test.ts"], "contracts": [] },
     { "source": "src/api/register-core.ts", "tests": ["src/api/requester-profiles.test.ts"], "contracts": [] },
-    { "source": "src/discord/consult-skill-level.ts", "tests": ["src/discord/consult-flow.test.ts"], "contracts": [] },
     { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-flow.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     {"source":"src/knowledge-flow/article-triggers.ts","tests":["src/discord/knowledge-reaction.test.ts","src/slack/knowledge-reaction.test.ts"],"contracts":[]},
     {"source":"src/knowledge-flow/slack-receipt.ts","tests":["src/discord/knowledge-reaction.test.ts","src/slack/knowledge-reaction.test.ts","src/knowledge-flow/slack-receipt.test.ts"],"contracts":[]},
@@ -6676,6 +6671,24 @@
     ,{"source":"web/src/pages/voice/useIoVoice.ts","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"web/src/pages/voice/AvatarFace.tsx","tests":["web/src/pages/Voice.test.tsx"],"contracts":[]}
     ,{"source":"src/config/settings/definitions/io-voice.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
-    ,{"source":"src/config/settings/definitions/index.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]}
+    ,{"source":"src/config/settings/definitions/index.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":[]},
+    {"source":"src/retention/policy.ts","tests":["src/retention/policy.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/retention/expired-files.ts","tests":["src/retention/expired-files.test.ts","src/retention/file-pruner.test.ts"],"contracts":[]},
+    {"source":"src/retention/file-pruner.ts","tests":["src/retention/file-pruner.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/retention/retention-sweep.ts","tests":["src/retention/retention-sweep.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/retention/retention-runtime.ts","tests":["src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/db/personal-data-repo.ts","tests":["src/db/personal-data-repo.test.ts","src/api/privacy.test.ts"],"contracts":[]},
+    {"source":"src/db/cost-one-shot-calls-repo.ts","tests":["src/db/cost-one-shot-calls-repo.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/db/personal-data-sql.ts","tests":["src/db/personal-data-repo.test.ts","src/db/retention-expiry-repo.test.ts"],"contracts":[]},
+    {"source":"src/db/retention-expiry-repo.ts","tests":["src/db/retention-expiry-repo.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/db/retention-state-repo.ts","tests":["src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/db/profile-data-purge-migration.ts","tests":["src/db/profile-data-purge-migration.test.ts","src/db/migration-ledger.test.ts"],"contracts":[]},
+    {"source":"src/db/index.ts","tests":["src/db/index.test.ts"],"contracts":[]},
+    {"source":"src/retention/sweep-schedule.ts","tests":["src/retention/sweep-schedule.test.ts","src/retention/retention-runtime.test.ts"],"contracts":[]},
+    {"source":"src/retention/not-covered.ts","tests":["src/api/privacy.test.ts"],"contracts":[]},
+    {"source":"src/discord/message-delete-follow.ts","tests":["src/discord/message-delete-follow.test.ts"],"contracts":[]},
+    {"source":"src/api/privacy.ts","tests":["src/api/privacy.test.ts"],"contracts":[]},
+    {"source":"src/sweeper.ts","tests":["tests/sweeper.test.ts"],"contracts":[]},
+    {"source":"src/api/sessions/relay.ts","tests":["tests/sessions-inject-api.test.ts"],"contracts":[]}
   ]
 }

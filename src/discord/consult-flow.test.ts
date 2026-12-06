@@ -141,56 +141,6 @@ describe("handleConsultModalSubmit", () => {
     expect(ctx.spawn).not.toHaveBeenCalled();
   });
 
-  const typed = (interaction: ModalSubmitInteraction, values: Record<string, string>) => {
-    (interaction.fields as { getTextInputValue(id: string): string }).getTextInputValue = (id) => values[id] ?? "";
-  };
-
-  it("judges the level from the public page when none is typed (SPEC-CONSULT-SKILL-SOURCE)", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
-    const assess = vi.fn(async () => "中級");
-    ctx.deps.skill = { defaults: () => null, assess };
-    const { interaction } = modal(ctx.guild, ctx.department.id);
-    typed(interaction, { topic: "集約", role_title: "エンジニア", profile_url: "https://github.com/someone/repo" });
-    await handleConsultModalSubmit(interaction, ctx.deps);
-    expect(assess).toHaveBeenCalledWith("111", { github: "https://github.com/someone" });
-    expect(ctx.spawn).toHaveBeenCalledWith(expect.objectContaining({
-      intake: expect.objectContaining({ skill_level: "中級" }),
-    }));
-    expect(interaction.deferReply).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks the requester for the level before creating a channel when it cannot be judged", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
-    ctx.deps.skill = { defaults: () => null, assess: vi.fn(async () => null) };
-    const { interaction, replies } = modal(ctx.guild, ctx.department.id);
-    typed(interaction, { topic: "集約", role_title: "エンジニア" });
-    await handleConsultModalSubmit(interaction, ctx.deps);
-    expect(String(replies.at(-1)?.content)).toContain("技術レベルを判定できませんでした");
-    expect(ctx.created).toHaveLength(0);
-    expect(ctx.spawn).not.toHaveBeenCalled();
-  });
-
-  it("keeps a typed level, but judges a newly added page when the pre-filled level is untouched", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
-    const assess = vi.fn(async () => "上級");
-    ctx.deps.skill = { defaults: () => ({ skill_level: "初級" }), assess };
-    const own = modal(ctx.guild, ctx.department.id).interaction;
-    typed(own, { topic: "集約", role_title: "エンジニア", skill_level: "中級" });
-    await handleConsultModalSubmit(own, ctx.deps);
-    expect(assess).not.toHaveBeenCalled();
-    expect(ctx.spawn).toHaveBeenLastCalledWith(expect.objectContaining({
-      intake: expect.objectContaining({ skill_level: "中級" }),
-    }));
-    const next = setup({ launchers: ["900", "111"] });
-    next.deps.skill = ctx.deps.skill;
-    const added = modal(next.guild, next.department.id).interaction;
-    typed(added, { topic: "集約", role_title: "エンジニア", skill_level: "初級", profile_url: "https://example.com/me" });
-    await handleConsultModalSubmit(added, next.deps);
-    expect(next.spawn).toHaveBeenLastCalledWith(expect.objectContaining({
-      intake: expect.objectContaining({ skill_level: "上級" }),
-    }));
-  });
-
   it("waits for an approver when the requester cannot launch", async () => {
     const ctx = setup();
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);

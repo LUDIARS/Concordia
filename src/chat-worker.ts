@@ -378,14 +378,6 @@ async function main(): Promise<void> {
     isKillSwitchUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
     checkDependencies,
-    recordStaffAccess: (input) => {
-      staffRepo.touch({
-        platform: "discord",
-        platformUserId: input.userId,
-        displayName: input.displayName,
-        profileName: input.profileName,
-      });
-    },
     runHeadless: runClaude,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
     powerShell: createPowerShellRuntime({
@@ -432,14 +424,6 @@ async function main(): Promise<void> {
     sessionAccount: (sessionId) => readSessionAccount(sessions.findSession(sessionId)?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
-    recordStaffAccess: (input) => {
-      staffRepo.touch({
-        platform: "slack",
-        platformUserId: input.userId,
-        displayName: input.displayName,
-        profileName: input.profileName,
-      });
-    },
     runHeadless: runClaude,
     resolveConfig: () => resolveSlackConfig(slackConfig, secretBox),
   };

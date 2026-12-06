@@ -115,12 +115,9 @@ CREATE TABLE requester_profiles (
   id TEXT PRIMARY KEY, subsidiary_id TEXT, platform TEXT NOT NULL, platform_user_id TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '', skill_level TEXT NOT NULL DEFAULT '',
   role_title TEXT NOT NULL DEFAULT '',  -- migration 116 (役職。事前ヒアリングの既定値)
+  -- migration 171 の列 (github_url / portfolio_url / assessed_level / assessment_*) は残るが、
+  -- 公開ページからの推定は廃止したので読み書きしない (tech-consultation.md §3.2)
   activities TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
-  -- migration 171: 公開ページからの技術レベル判定 (tech-consultation.md §3.2)
-  github_url TEXT NOT NULL DEFAULT '', portfolio_url TEXT NOT NULL DEFAULT '',
-  assessed_level TEXT NOT NULL DEFAULT '', assessment_strengths TEXT NOT NULL DEFAULT '',
-  assessment_concerns TEXT NOT NULL DEFAULT '', assessment_ai_assistance TEXT NOT NULL DEFAULT '',
-  assessment_basis TEXT NOT NULL DEFAULT '', assessment_source TEXT NOT NULL DEFAULT '', assessed_at INTEGER,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 -- 会社 × platform × user で一意
@@ -165,9 +162,6 @@ CREATE TABLE requester_profiles (
 - WebUI の「依頼者メモ」ページで会社ごとに一覧・編集する。部署フォーラムからの起動で未登録の
   投稿者は、空のメモ行を作っておく (誰がいるか分かるように)。表示名は投稿時点の Discord 表示名。
 - 技術レベルと役職は事前ヒアリングの答えで更新し、次の相談の既定値にする (tech-consultation.md §3)。
-- GitHub・ポートフォリオの URL と、公開ページからの技術レベル判定 (級・強み・気になる点・AI の手助けの形跡・根拠・
-  由来・時刻) を持つ (tech-consultation.md §3.2)。起動ブロックへ入るのは級 (事前ヒアリングの技術レベル) だけ。
-  別の URL に替えると古い判定は消える。WebUI の一覧は判定を表示・編集しない (API だけ)。
 - API: `GET/PUT /v1/requester-profiles` (loopback のみ)。
 
 ## 8. 検証

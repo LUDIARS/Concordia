@@ -119,52 +119,6 @@ describe("forum spawn consultation intake", () => {
     expect(vi.mocked(d.requestIntake!).mock.calls[0]?.[0].consultationQuestion).toContain("役職: (");
   });
 
-  it("uses the level judged from the poster's public page instead of asking (SPEC-CONSULT-SKILL-SOURCE)", async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify({ ok: true, pid: 7 }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const consultSkillAssessment = vi.fn(async (_user: string, _urls: unknown, onReading?: () => void) => {
-      onReading?.();
-      return "中級";
-    });
-    const d = deps({ consultSkillAssessment });
-    const body = `相談です\nGitHub: https://github.com/someone\n役職: エンジニア\n目的: 設計`;
-
-    expect(await executeForumSpawn(d, thread(), { title: "DDD", body })).toEqual({ ok: true });
-    expect(consultSkillAssessment).toHaveBeenCalledWith(
-      "123456789", { github: "https://github.com/someone" }, expect.any(Function),
-    );
-    expect(d.postToThread).toHaveBeenCalledWith(expect.anything(), expect.stringContaining("公開ページを読んで"));
-    expect(spawnBody(fetchMock)).toMatchObject({ consultation_intake: { skill_level: "中級" } });
-  });
-
-  it("does not wait for the public page when the poster states the level", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, pid: 7 }), { status: 200 })));
-    const consultSkillAssessment = vi.fn(() => new Promise<string | null>(() => undefined));
-    const d = deps({ consultSkillAssessment });
-    const body = `相談です\n技術レベル: 初級\n役職: エンジニア\n目的: 設計`;
-
-    expect(await executeForumSpawn(d, thread(), { title: "DDD", body })).toEqual({ ok: true });
-    expect(consultSkillAssessment).toHaveBeenCalledWith("123456789", {}, undefined);
-  });
-
-  it("asks for a public page or a level when nothing tells the level", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-    const d = deps({ consultSkillAssessment: vi.fn(async () => null) });
-    await executeForumSpawn(d, thread());
-    const question = vi.mocked(d.requestIntake!).mock.calls[0]?.[0].consultationQuestion ?? "";
-    expect(question).toContain("GitHub かポートフォリオ");
-    expect(question).not.toContain("判定できませんでした");
-  });
-
-  it("says the page could not be judged and asks for the level", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-    const d = deps({ consultSkillAssessment: vi.fn(async () => null) });
-    const body = `DDD を教えてください\n\n${consultIntakeReplyBlock("https://example.com/me")}`;
-    await executeForumSpawn(d, thread(), { title: "DDD", body });
-    expect(vi.mocked(d.requestIntake!).mock.calls[0]?.[0].consultationQuestion).toContain("判定できませんでした");
-  });
-
   it("does not ask when the department's use case has no intake", async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify({ ok: true, pid: 7 }), { status: 200 }));

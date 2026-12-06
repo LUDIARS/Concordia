@@ -123,7 +123,7 @@ function StaffRow({
           disabled={busy}
           onClick={onRemove}
           className="text-subtle hover:text-danger text-xs disabled:opacity-40"
-          title="名簿から削除 (次の発言で ヒラ社員 として再記録されます)"
+          title="名簿から削除 (発言しても自動では再登録されません)"
         >
           削除
         </button>
@@ -266,7 +266,7 @@ export function Staff() {
       <section className="bg-surface border border-border rounded p-3">
         {members.length === 0 ? (
           <div className="text-subtle text-sm">
-            まだ記録がありません。 Discord / Slack で誰かが発言すると自動で登録されます。
+            まだ登録がありません。 手動登録で役職を付けた人だけが載ります (発言しただけでは登録されません)。
           </div>
         ) : (
           <table className="w-full">

@@ -209,6 +209,39 @@ describe("sweeper session.lost event", () => {
     expect(transcriptLogs.countBySession("old")).toBe(1);
   });
 
+  it("passes whether the tick is inside the nightly window to the retention sweep and survives its failure", async () => {
+    const db = makeTestDb();
+    const runRetentionSweep = vi.fn(async (_input: { inNightWindow: boolean }) => { throw new Error("disk busy"); });
+    let nowDate = new Date("2026-07-12T05:00:00Z"); // JST 14:00
+    const sweeper = startSweeper({
+      repo: new SessionsRepo(db),
+      tasks: new TasksRepo(db),
+      transcriptLogs: new TranscriptLogsRepo(db),
+      sessionMessages: new SessionMessagesRepo(db),
+      rules: new RulesRepo(db),
+      stats: new StatsRepo(db),
+      intervalMs: 60_000,
+      lostAfterSec: 1_800,
+      abandonedAfterSec: 86_400,
+      lostPurgeAfterSec: 1_800,
+      purgeAfterDays: 30,
+      transcriptRetentionDays: 7,
+      rulesLogRetentionDays: 7,
+      sessionStatsRetentionDays: 7,
+      nowDate: () => nowDate,
+      runRetentionSweep,
+    });
+    cleanup.push(sweeper.stop);
+
+    await expect(sweeper.runOnce()).resolves.toBeUndefined();
+    expect(runRetentionSweep).toHaveBeenLastCalledWith({ inNightWindow: false });
+
+    nowDate = new Date("2026-07-11T17:00:00Z"); // JST 02:00
+    await expect(sweeper.runOnce()).resolves.toBeUndefined();
+    expect(runRetentionSweep).toHaveBeenLastCalledWith({ inNightWindow: true });
+    expect(runRetentionSweep).toHaveBeenCalledTimes(2);
+  });
+
   it("isWithinLogPurgeWindow: 01:00-02:59 のみ true", () => {
     expect(isWithinLogPurgeWindow(new Date("2025-12-31T15:59:59Z"))).toBe(false); // JST 00:59:59
     expect(isWithinLogPurgeWindow(new Date("2025-12-31T16:00:00Z"))).toBe(true); // JST 01:00:00

@@ -72,7 +72,7 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
     const context = buildLaunchContext({
       useCase: (id) => useCases.find(id),
       corrections: (id, company, limit) => corrections.listForLaunch(id, company, limit),
-      ensureRequester: (identity, name) => profiles.ensure(identity, name),
+      findRequester: (identity) => profiles.find(identity),
     }, { department: row, requester: { platform: "discord", userId: "planner", displayName: "プランナー" } });
     expect(context.readOnly).toBe(false);
     expect(context.block).toContain("企画調整課 / ユースケース: 企画調整 (企画調整)");

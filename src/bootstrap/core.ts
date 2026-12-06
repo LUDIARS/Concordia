@@ -42,7 +42,6 @@ import { createChildLogger } from "../shared/logger.js";
 import { openDb, closeDb } from "../db/index.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
-import { makeParticipantsRepo } from "../db/participants-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
 import { EscalationRepo } from "../db/escalation-repo.js";
 import { ingestEscalationTranscriptRecords } from "../control/escalation-transcript-intake.js";
@@ -201,6 +200,9 @@ import { startPhaseCompaction } from "../control/phase-compaction.js";
 import { deliverDirectorInstruction } from "../director/session-instruction.js";
 import { DirectorAskBridge } from "../director/ask-bridge.js";
 import { startSweeper } from "../sweeper.js";
+import { createRetentionRuntime } from "../retention/retention-runtime.js";
+import { notCoveredStores } from "../retention/not-covered.js";
+import { PersonalDataRepo } from "../db/personal-data-repo.js";
 import { startQuestionLifecycleWatch } from "../inbox/question-lifecycle-watch.js";
 import { startNightlyVacuum } from "../db/nightly-vacuum.js";
 import { startWalGuard } from "../db/wal-guard.js";
@@ -471,7 +473,7 @@ import { planApprovedInstruction } from "../taskflow/task-instructions.js";
 
 /**
  * transcript / rules / session_stats の保持期間 (日)。 session_events の
- * `CONCORDIA_PURGE_AFTER_DAYS` (90) とは別枠で、 ログ系はここで刈る。
+ * `CONCORDIA_PURGE_AFTER_DAYS` (30) とは別枠で、 ログ系はここで刈る。
  * 刈った行は zip へ退避してから消す (spec/data/log-retention.md)。
  * 30 日 → 7 日へ短縮 (neco 決定 2026-08-24): DB には直近 7 日だけ残し、
  * それより古い分は zip アーカイブ側へ寄せて concordia.db の肥大を抑える。
@@ -947,7 +949,6 @@ export async function startBackend(): Promise<BackendHandle> {
     // listener の有効化は Cc の設定 (schema_meta) で完結させる。 env は代替手段。
     settings: new SqliteSettingsStore(db),
   });
-  const participants = makeParticipantsRepo(db);
   const delegationRepo = new DelegationRepo(db);
   const modelCatalog = new ModelCatalogRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
@@ -2099,6 +2100,21 @@ export async function startBackend(): Promise<BackendHandle> {
   // 要求ごとに読むので差し替えは再起動なしで効く。 復号できなければ throw → 全部断る。
   // 鍵は全宛先 (muse / dots) で共用する (2026-11-23 neco 指示「鍵は1つでいい」)。
   const agentInstructions = createAgentInstructionsRuntime(db, process.env, () => adminState.store.get(INSTRUCTION_INTAKE_TOKEN_SETTING));
+  const logArchiveDir = process.env.CONCORDIA_LOG_ARCHIVE_DIR || join(dirname(dbPath), "log-archive");
+  // 人の発言・プロンプトを含む保管庫の保存期間 (spec/data/log-retention.md §2)。期間の env が不正なら起動で止める。
+  // チャンネルアーカイブの置き場は archiveStaleChannels (src/discord/session-channel.ts) の既定と同じ。
+  // ログ行を zip へ退避するまでの日数。 sweeper と保存期間の掃除 (zip を消す日の計算) で同じ値を使う。
+  const transcriptRetentionDays = readPositiveIntEnv("CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS", LOG_RETENTION_DAYS_DEFAULT);
+  const retention = createRetentionRuntime({
+    db,
+    env: process.env,
+    logArchiveDir,
+    channelArchiveDir: join(process.cwd(), "logs", "channel-archives"),
+    // DelegationService の promptsDir の既定と同じ (src/delegation/service.ts)。
+    delegationPromptsDir: join(process.cwd(), "delegation-prompts"),
+    logRowRetentionDays: transcriptRetentionDays,
+    log: createChildLogger("retention"),
+  });
   const sweeper = startSweeper({
     repo,
     sweepAgentInstructions: agentInstructions.sweep,
@@ -2117,12 +2133,9 @@ export async function startBackend(): Promise<BackendHandle> {
     abandonedAfterSec: cfg.abandonedAfterSec,
     lostPurgeAfterSec: cfg.lostPurgeAfterSec,
     purgeAfterDays: cfg.purgeAfterDays,
-    // ログ系は session_events の保持期間 (90 日) と別に 7 日で刈る (neco 改定 2026-08-24)。
+    // ログ系は session_events の保持期間 (30 日) と別に 7 日で刈る (neco 改定 2026-08-24)。
     // 90 日では今の生成速度に追いつかず、 concordia.db が 11 日で 1.19GB → 1.50GB まで伸びた。
-    transcriptRetentionDays: readPositiveIntEnv(
-      "CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS",
-      LOG_RETENTION_DAYS_DEFAULT,
-    ),
+    transcriptRetentionDays,
     rulesLogRetentionDays: readPositiveIntEnv(
       "CONCORDIA_RULES_LOG_RETENTION_DAYS",
       LOG_RETENTION_DAYS_DEFAULT,
@@ -2132,8 +2145,8 @@ export async function startBackend(): Promise<BackendHandle> {
       LOG_RETENTION_DAYS_DEFAULT,
     ),
     db,
-    logArchiveDir: process.env.CONCORDIA_LOG_ARCHIVE_DIR
-      || join(dirname(dbPath), "log-archive"),
+    logArchiveDir,
+    runRetentionSweep: async (input) => { await retention.tick(input); },
   });
 
   // 深夜 03:00 JST の一括 VACUUM。 sweeper の刈り込みで空いた領域を日次で回収する。
@@ -2680,15 +2693,6 @@ export async function startBackend(): Promise<BackendHandle> {
     isKillSwitchUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
     checkDependencies,
-    // LLM に触れた Discord ユーザを名簿へ記録する (サーバーでのプロファイル名も取る)。
-    recordStaffAccess: (input) => {
-      staffRepo.touch({
-        platform: "discord",
-        platformUserId: input.userId,
-        displayName: input.displayName,
-        profileName: input.profileName,
-      });
-    },
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ (リアクションと操作パネルの共通実体)。
     prOperations: discordPrOperations,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
@@ -2763,14 +2767,6 @@ export async function startBackend(): Promise<BackendHandle> {
     sessionAccount: (sessionId) => readSessionAccount(repo.findSession(sessionId)?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
-    recordStaffAccess: (input) => {
-      staffRepo.touch({
-        platform: "slack",
-        platformUserId: input.userId,
-        displayName: input.displayName,
-        profileName: input.profileName,
-      });
-    },
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ。 役職は Slack の名簿で引く (platform 束縛が違うだけ)。
     prOperations: slackPrOperations,
     skillCatalog: skillCatalogPort,
@@ -3039,7 +3035,6 @@ export async function startBackend(): Promise<BackendHandle> {
     costLimitSamples: costLimitSamplesRepo,
     costOneShots: costOneShotsRepo,
     discordConfig,
-    participants,
     delegation: delegationRepo,
     delegationService,
     sidecarRecords,
@@ -3099,6 +3094,10 @@ export async function startBackend(): Promise<BackendHandle> {
     inputAuthority: ownerInputAuthority,
     powerShellAudit: createPowerShellAudit(db),
     relayHealth: { repo: makeRelayStallRepo(db), drops: relayDropRecorder },
+    personalData: {
+      repo: new PersonalDataRepo(db),
+      notCovered: () => notCoveredStores(retention.policy, transcriptRetentionDays),
+    },
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。
     revisorLocalPrs: revisorClient ?? undefined,
     revisorServiceVersions: revisorClient

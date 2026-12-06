@@ -18,7 +18,7 @@ export function recordHumanInjectFragments(deps: Pick<SessionsApiDeps, "repo" | 
   if (!session) return;
   void syncHumanInjectFragments({ isPrivateConsultation, sync }, {
     sessionId, repoPath: session.repo_path, repoOrigin: session.repo_origin,
-    source: source.raw, ts: input.ts, authorLabel: input.authorLabel, text: input.text,
+    source: source.raw, ts: input.ts, text: input.text,
   }).then((result) => {
     if (result.state === "unavailable") log.warn({ session_id: sessionId }, "[inject-fragments] Pf への記録を確認できませんでした");
   }, (error: unknown) => {

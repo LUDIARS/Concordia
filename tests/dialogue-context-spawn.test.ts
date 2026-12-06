@@ -70,7 +70,9 @@ describe("dialogue context on department spawn", () => {
     expect(prompt).toContain("- 技術者レベル: 初級");
     expect(prompt).toContain("DDD って何が良いの");
     expect(prompt.indexOf("## 部署:")).toBeLessThan(prompt.indexOf("DDD って何が良いの"));
-    expect(env.requesterProfiles.list(null)).toMatchObject([{ platform_user_id: "123456", display_name: "neco" }]);
+    expect(prompt).toContain("- 名前: neco");
+    // 起動しただけでは依頼者メモの表示名を書き込まない (spec/data/log-retention.md §5)。
+    expect(env.requesterProfiles.list(null)).toMatchObject([{ platform_user_id: "123456", display_name: "" }]);
   });
 
   it("puts spawns without a department into the organization's default department", async () => {

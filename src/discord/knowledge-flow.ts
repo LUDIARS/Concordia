@@ -9,7 +9,7 @@ import { startThreadDelivery } from "../knowledge-flow/thread-delivery.js";
 import { parseWatchTarget, watchedChannels } from "../knowledge-flow/watched-channels.js";
 
 export type DiscordArticleFlowOptions =
-  Pick<DiscordKnowledgeReactionDeps, "subsidiary" | "isIntakeUserAllowed" | "recordStaffAccess" | "log">;
+  Pick<DiscordKnowledgeReactionDeps, "subsidiary" | "isIntakeUserAllowed" | "log">;
 
 export function discordArticleFlow(db: Database, client: Client, guild: string,
   options: DiscordArticleFlowOptions = { subsidiary: false, log: () => {} }) {

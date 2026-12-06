@@ -48,15 +48,17 @@ Cernere (認証・個人データ) との連携は将来の検討事項とし、
 
 ## 2. 記録
 
-LLM に届く経路 (Discord ingress のメッセージ / リアクション、 Slack の message /
-reaction_added) を通ったユーザを `staff_members` へ upsert する。
+**発言・リアクションをした人を自動で名簿へ載せることはしない** (2026-12-06 廃止)。名簿に載るのは、管理者が
+`POST /v1/staff` (WebUI の手動登録) で役職を付けた人だけ。
 
-- 記録時に**サーバーでのプロファイル名**を取る。 Discord は guild nickname
-  (`msg.member.nickname` → `displayName`)、 併せて global name も保持する。
-  Slack はイベントにサーバー表示名が無いので user ID のみ記録し、 表示名は WebUI で補う。
-- 記録は台帳であって権限付与ではない。 初回は必ず `role='staff'` (ヒラ社員)。
-- 再アクセス時に役職は絶対に上書きしない。 名前は「取得できたときだけ」上書きし、
-  空文字で既存の名前を潰さない。
+- 廃止の理由: 中央の Bot がすべての発言を読む形で「触った人」の台帳を作ることは、目的の限定と profiling の禁止に
+  当たる (分散実行設計 v0.4 第 1 部 §4.4・§7、[データ保持](../data/log-retention.md) §5。Discord Developer Policy の条文は未確認)。
+  権限の判定には役職の付いた人だけが要り、触った人の一覧は要らない。
+- 未登録の人はヒラ社員と同じ扱い (§3) なので、自動登録をやめても会話・リアクション指示の可否は変わらない。
+- `StaffRepo.touch` は残す (手動登録と同じ upsert 規則のテストに使う)。再アクセス時に役職を上書きしない・空の名前で
+  既存の名前を潰さない規則はそのまま。
+- 既に自動で載った行 (`role='staff'` かつ `note` が空) は移行 173 で消した ([データ保持](../data/log-retention.md) §5)。
+  役職なし・メモなしで管理者が手で登録した行も同じ条件に当たるので消える。必要なら登録し直す。
 
 ## 3. 役職 (3 段階固定)
 
@@ -125,7 +127,7 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | GET | `/v1/staff` | 名簿 + platform×役職の件数 + `has_executive` + 役職/権限の凡例 |
 | POST | `/v1/staff` | 手動登録 (まだ発言していないユーザに役職を先付け) |
 | PATCH | `/v1/staff/:platform/:userId` | 役職 / メモの更新 |
-| DELETE | `/v1/staff/:platform/:userId` | 名簿から削除 (次の発言でヒラ社員として再記録) |
+| DELETE | `/v1/staff/:platform/:userId` | 名簿から削除 (自動では再記録しない) |
 
 名簿が権限の正本なので、 更新 (POST / PATCH / DELETE) はヘッダー `x-concordia-admin-token` の管理トークンが
 `CONCORDIA_ADMIN_TOKEN` と一致したときだけ受ける。 loopback であることは本人の証明にならない

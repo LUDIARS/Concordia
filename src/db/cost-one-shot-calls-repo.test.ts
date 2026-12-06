@@ -76,6 +76,32 @@ describe("CostOneShotCallsRepo / listRecent", () => {
     });
   });
 
+  it("clears prompt bodies past the cutoff in chunks and keeps their length for the listing", () => {
+    const old1 = insert({ ts: 1000, prompt: "old prompt", metadata_json: JSON.stringify({ timeoutMs: 5 }) });
+    const old2 = insert({ ts: 1500, prompt: "older", metadata_json: "not json" });
+    const fresh = insert({ ts: 5000, prompt: "fresh" });
+
+    expect(repo.clearPromptsOlderThan(2000, 1, 9_999)).toBe(1);
+    expect(repo.clearPromptsOlderThan(2000, 10, 9_999)).toBe(1);
+    expect(repo.clearPromptsOlderThan(2000, 10, 9_999)).toBe(0);
+
+    const rows = db.prepare("SELECT id, prompt, metadata_json FROM cost_one_shot_calls ORDER BY id").all() as Array<{ id: number; prompt: string; metadata_json: string }>;
+    expect(rows.map((r) => r.prompt)).toEqual(["", "", "fresh"]);
+    expect(JSON.parse(rows[0]!.metadata_json)).toEqual({ timeoutMs: 5, prompt_chars: 10, prompt_cleared_at: 9_999 });
+    expect(JSON.parse(rows[1]!.metadata_json)).toEqual({ prompt_chars: 5, prompt_cleared_at: 9_999 });
+    const listed = new Map(repo.listRecent().map((r) => [r.id, r.prompt_chars]));
+    expect([listed.get(old1), listed.get(old2), listed.get(fresh)]).toEqual([10, 5, 5]);
+  });
+
+  it("purges whole audit rows past the audit cutoff", () => {
+    insert({ ts: 1000 });
+    insert({ ts: 1500 });
+    insert({ ts: 5000 });
+    expect(repo.purgeOlderThan(2000, 1)).toBe(1);
+    expect(repo.purgeOlderThan(2000, 10)).toBe(1);
+    expect(repo.listRecent().map((r) => r.ts)).toEqual([5000]);
+  });
+
   it("returns the newest call first and honours the limit", () => {
     insert({ ts: 1000, prompt: "old" });
     insert({ ts: 3000, prompt: "newest" });

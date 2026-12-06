@@ -18,12 +18,11 @@ describe("Slack books reaction starts the knowledge flow (KF-9)", () => {
 
   function setup(over: Partial<SlackKnowledgeReactionDeps> = {}) {
     const fetchMessages = vi.fn(async () => [posted]);
-    const recordStaffAccess = vi.fn();
     const deps: SlackKnowledgeReactionDeps = {
-      receive: createRequestedArticleInbox(db), botUserId: "BOT", fetchMessages, recordStaffAccess,
+      receive: createRequestedArticleInbox(db), botUserId: "BOT", fetchMessages,
       isIntakeUserAllowed: (id) => id !== "STAFF", log: () => {}, ...over,
     };
-    return { deps, fetchMessages, recordStaffAccess };
+    return { deps, fetchMessages };
   }
   const receipts = () => db.prepare("SELECT team,channel,message_ts,thread_ts FROM knowledge_flow_receipts").all();
 
@@ -53,10 +52,9 @@ describe("Slack books reaction starts the knowledge flow (KF-9)", () => {
     expect(db.prepare("SELECT url FROM knowledge_flow_articles").all()).toEqual([{ url: "https://example.org/a" }]);
   });
 
-  it("only records a person below manager", async () => {
-    const { deps, fetchMessages, recordStaffAccess } = setup();
+  it("ignores a person below manager without registering them anywhere", async () => {
+    const { deps, fetchMessages } = setup();
     await receiveSlackKnowledgeReaction(deps, "T", { ...event, user: "STAFF" });
-    expect(recordStaffAccess).toHaveBeenCalledWith({ userId: "STAFF" });
     expect(fetchMessages).not.toHaveBeenCalled();
     expect(receipts()).toEqual([]);
   });

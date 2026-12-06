@@ -11,15 +11,11 @@
  * 役職は Discord のロールから決まればそれを使い、 自由記述からは既知の役職語だけを取り出す
  * (consultation/consult-role.ts、 §3.1)。
  *
- * 技術レベルは本人が今回書いた値が先で、 無ければ公開ページからの判定、 依頼者メモの順 (§3.2)。
- *
  * @implements SPEC-CONSULT-INTAKE
  * @implements SPEC-CONSULT-ROLE-SOURCE
- * @implements SPEC-CONSULT-SKILL-SOURCE
  */
 
 import { findConsultRoleWord } from "../consultation/consult-role.js";
-import { extractProfileUrls, type ProfileUrls } from "./profile-urls.js";
 
 export const CONSULT_INTAKE_FIELDS = ["topic", "skill_level", "role_title", "purpose"] as const;
 export type ConsultIntakeField = typeof CONSULT_INTAKE_FIELDS[number];
@@ -39,7 +35,7 @@ export const CONSULT_INTAKE_LABELS: Readonly<Record<ConsultIntakeField, string>>
 /** 聞き返しの入力例 (空欄のままだと何を書けばよいか迷うため)。 */
 const CONSULT_INTAKE_HINTS: Readonly<Record<ConsultIntakeField, string>> = {
   topic: "例: DDD の集約をどう切るか",
-  skill_level: "GitHub かポートフォリオの公開 URL を返信してください。無ければ 初級 / 中級 / 上級、または経験年数",
+  skill_level: "例: 初級 / 中級 / 上級、または経験年数",
   role_title: "例: エンジニア / デザイナー / プランナー / サウンド / マネージャー / その他",
   purpose: "例: 設計判断の参考にしたい。知ること自体が目的でも構いません",
 };
@@ -63,10 +59,6 @@ const EMPTY_INTAKE: ConsultIntake = { topic: "", skill_level: "", role_title: ""
 export interface ConsultIntakeDefaults {
   skill_level?: string;
   role_title?: string;
-  /** 公開ページからの判定の級。 */
-  assessed_level?: string;
-  /** 依頼者メモに登録済みの公開 URL (空白区切り)。 */
-  profile_url?: string;
 }
 
 export interface ResolvedConsultIntake {
@@ -89,12 +81,10 @@ export function resolveConsultIntake(input: {
   defaults?: ConsultIntakeDefaults | null;
   /** 投稿者の Discord ロールから決まった役職。 あれば本文・返信・既定値より優先し、 聞かない。 */
   roleFromDiscord?: string | null;
-  /** 公開ページから判定した級。 本人が今回書いた値より後、 依頼者メモの既定値より先。 */
-  assessedLevel?: string | null;
 }): ResolvedConsultIntake {
-  const { original, replies } = readProfileLinks(input.body, input.defaults);
-  const intake = { ...EMPTY_INTAKE, ...readLabeledFields(original) };
-  if (!intake.topic) intake.topic = clip(input.title.trim() || firstParagraph(stripLabeledLines(original)));
+  const [original, ...replies] = input.body.split(CONSULT_INTAKE_REPLY_MARKER);
+  const intake = { ...EMPTY_INTAKE, ...readLabeledFields(original ?? "") };
+  if (!intake.topic) intake.topic = clip(input.title.trim() || firstParagraph(stripLabeledLines(original ?? "")));
   const discordRole = input.roleFromDiscord?.trim() ?? "";
   if (discordRole) intake.role_title = discordRole;
 
@@ -102,8 +92,7 @@ export function resolveConsultIntake(input: {
   // ラベル無しの返信はその項目への答えとして読む必要がある。
   const defaulted = new Map<ConsultIntakeField, string>();
   for (const field of ["skill_level", "role_title"] as const) {
-    const assessed = field === "skill_level" ? input.assessedLevel?.trim() ?? "" : "";
-    const stored = assessed || (input.defaults?.[field]?.trim() ?? "");
+    const stored = input.defaults?.[field]?.trim() ?? "";
     // 保存済みの役職も役職語だけを使う (以前の返信の全文が残っていても回答に持ち込まない)。
     const fallback = field === "role_title" ? findConsultRoleWord(stored)?.title : stored;
     if (!intake[field] && fallback) {
@@ -111,7 +100,7 @@ export function resolveConsultIntake(input: {
       defaulted.set(field, intake[field]);
     }
   }
-  for (const reply of replies) applyReply(intake, reply, defaulted);
+  for (const reply of replies) applyReply(intake, reply);
   if (discordRole) intake.role_title = discordRole;
   // 返信で直した項目は「既定値で答える」確認の対象から外す。
   const fromDefaults = [...defaulted].filter(([field, value]) => intake[field] === value).map(([field]) => field);
@@ -119,32 +108,6 @@ export function resolveConsultIntake(input: {
   const missing = REQUIRED_CONSULT_INTAKE_FIELDS.filter((field) => !intake[field]);
   if (!intake.purpose && !asked) missing.push("purpose");
   return { intake, missing, fromDefaults, asked };
-}
-
-/** 受付の文から本人の公開 URL を読む。 後の返信の URL が先の URL を置き換える。 */
-export function consultProfileUrls(body: string, defaults?: ConsultIntakeDefaults | null): ProfileUrls {
-  return readProfileLinks(body, defaults).urls;
-}
-
-/**
- * 本文は指定のある URL だけ、 返信は技術レベルを聞いていたとき (本文にも依頼者メモにも級が無い) なら
- * 指定の無い URL も本人のものとして読み、 項目の読み取りからは外す。
- */
-function readProfileLinks(body: string, defaults?: ConsultIntakeDefaults | null): {
-  original: string;
-  replies: Array<{ text: string; hadUrl: boolean }>;
-  urls: ProfileUrls;
-} {
-  const [first = "", ...rest] = body.split(CONSULT_INTAKE_REPLY_MARKER);
-  const original = extractProfileUrls(first, { unlabelled: false });
-  const askedSkill = !readLabeledFields(original.rest).skill_level && !defaults?.skill_level?.trim();
-  let urls = original.urls;
-  const replies = rest.map((reply) => {
-    const found = extractProfileUrls(reply, { unlabelled: askedSkill });
-    urls = { ...urls, ...found.urls };
-    return { text: found.rest, hadUrl: Object.keys(found.urls).length > 0 };
-  });
-  return { original: original.rest, replies, urls };
 }
 
 /** モーダル等で直接受け取った値を正規化する (空白を詰め、 長さを切る)。 */
@@ -162,17 +125,11 @@ export function isConsultIntakeComplete(intake: ConsultIntake): boolean {
 }
 
 /** 聞き返しの本文。 欠けた項目を 1 回にまとめ、 既定値で埋めた項目は確認として添える。 */
-export function buildConsultIntakeQuestion(
-  resolved: Pick<ResolvedConsultIntake, "intake" | "missing" | "fromDefaults">,
-  options: { profileUnreadable?: boolean } = {},
-): string {
+export function buildConsultIntakeQuestion(resolved: Pick<ResolvedConsultIntake, "intake" | "missing" | "fromDefaults">): string {
   const lines = [
     "回答の前提を揃えるため、次をこのスレッドに返信してください (「項目: 内容」の形で書けます)。",
     ...resolved.missing.map((field) => `${CONSULT_INTAKE_LABELS[field]}: (${CONSULT_INTAKE_HINTS[field]})`),
   ];
-  if (options.profileUnreadable && resolved.missing.includes("skill_level")) {
-    lines.push("", "公開ページからは技術レベルを判定できませんでした。級か経験年数を返信してください。");
-  }
   if (resolved.fromDefaults.length > 0) {
     const known = resolved.fromDefaults.map((field) => `${CONSULT_INTAKE_LABELS[field]}「${resolved.intake[field]}」`);
     lines.push("", `${known.join("・")} として回答します。違えば同じ返信で直してください。`);
@@ -190,27 +147,13 @@ export function consultIntakeReplyBlock(reply: string): string {
  * 技術レベル → 目的 の順に 1 行ずつ割り当てる (1 項目だけ欠けていれば返信全体をその項目に)。
  * 役職だけは割り当てず、 返信の中の役職語を取り出す。 役職語を含む部分は目的にしない
  * (2026-12-01: 役職を書いたはずだという苦情の全文が役職になった)。
- * URL を含んでいた返信の残りの文は、 級の語があるときだけ技術レベルに使う。
- * 級だけを書いた部分は、 判定や依頼者メモで埋めた技術レベルを置き換える。
  */
-function applyReply(
-  intake: ConsultIntake,
-  { text: reply, hadUrl }: { text: string; hadUrl: boolean },
-  defaulted: ReadonlyMap<ConsultIntakeField, string>,
-): void {
+function applyReply(intake: ConsultIntake, reply: string): void {
   const labeled = readLabeledFields(reply, true);
   for (const field of CONSULT_INTAKE_FIELDS) {
     if (labeled[field]) intake[field] = labeled[field];
   }
-  let rest = stripLabeledLines(reply, true).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const filled = defaulted.get("skill_level");
-  if (!labeled.skill_level && filled !== undefined && intake.skill_level === filled) {
-    const level = rest.find((line) => PURE_SKILL_LEVEL.test(line));
-    if (level) {
-      intake.skill_level = level.match(SKILL_LEVEL_WORD)![0];
-      rest = rest.filter((line) => line !== level);
-    }
-  }
+  const rest = stripLabeledLines(reply, true).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (rest.length === 0) return;
   const roleWasOpen = !intake.role_title;
   if (roleWasOpen) intake.role_title = findConsultRoleWord(rest.join("\n"))?.title ?? "";
@@ -220,10 +163,8 @@ function applyReply(
   const wanted = open.length + (roleWasOpen ? 1 : 0);
   const parts = wanted === 1 || rest.length >= wanted ? rest : split(rest);
   // 役職を聞いていた返信では、 役職を述べた部分を目的にしない。 技術レベルは級の語を含むときだけ使う。
-  const answers = (field: "skill_level" | "purpose", part: string): boolean => {
-    if (field === "skill_level" && hadUrl) return SKILL_LEVEL_WORD.test(part);
-    return !roleWasOpen || !findConsultRoleWord(part) || (field === "skill_level" && SKILL_LEVEL_WORD.test(part));
-  };
+  const answers = (field: "skill_level" | "purpose", part: string): boolean =>
+    !roleWasOpen || !findConsultRoleWord(part) || (field === "skill_level" && SKILL_LEVEL_WORD.test(part));
   if (open.length === 1) {
     const text = parts.filter((part) => answers(open[0]!, part)).join(" ");
     if (text) intake[open[0]!] = clip(text);
@@ -237,7 +178,6 @@ function applyReply(
 }
 
 const SKILL_LEVEL_WORD = /初級|中級|上級|初心者/;
-const PURE_SKILL_LEVEL = /^(?:初級|中級|上級|初心者)(?:です)?[。！!]?$/;
 
 function readLabeledFields(text: string, particle = false): Partial<ConsultIntake> {
   const found: Partial<ConsultIntake> = {};

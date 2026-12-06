@@ -41,7 +41,7 @@ Concordia backend (loopback HTTP) を立ち上げ、 複数 AI セッション�
 | `CONCORDIA_DB_PATH` | `<cwd>/concordia.db` | DB を別ボリュームに置きたいとき。 |
 | `CONCORDIA_LOST_AFTER_SEC` | `1800` | lost 判定を早めたい/遅くしたいとき。 |
 | `CONCORDIA_ABANDONED_AFTER_SEC` | `86400` | 放置判定の閾値。 |
-| `CONCORDIA_PURGE_AFTER_DAYS` | `90` | event 保持期間。 |
+| `CONCORDIA_PURGE_AFTER_DAYS` | `30` | event 保持期間 (inject の本文を含む。[データ保持](../data/log-retention.md))。 |
 | `CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS` | `7` | transcript frame / session message 保持期間。 |
 | `CONCORDIA_RULES_LOG_RETENTION_DAYS` | `7` | rule log 保持期間。 |
 | `CONCORDIA_SESSION_STATS_RETENTION_DAYS` | `7` | session stat 保持期間。 |

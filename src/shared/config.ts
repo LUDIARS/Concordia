@@ -207,7 +207,9 @@ export function loadConfig(env = process.env, probe: ConfigProbe = {}): Concordi
     lostAfterSec: Number(env.CONCORDIA_LOST_AFTER_SEC ?? "1800"),
     abandonedAfterSec: Number(env.CONCORDIA_ABANDONED_AFTER_SEC ?? "86400"),
     lostPurgeAfterSec: Number(env.CONCORDIA_LOST_PURGE_AFTER_SEC ?? "1800"),
-    purgeAfterDays: Number(env.CONCORDIA_PURGE_AFTER_DAYS ?? "90"),
+    // session_events は inject の本文と発言者の platform ID を含むので、本文の保存期間 (30 日) に揃える
+    // (spec/data/log-retention.md §2、2026-12-06 に 90 日から短縮)。
+    purgeAfterDays: readRetentionDaysEnv("CONCORDIA_PURGE_AFTER_DAYS", env.CONCORDIA_PURGE_AFTER_DAYS, 30),
     sweeperIntervalMs: Number(env.CONCORDIA_SWEEPER_INTERVAL_MS ?? "60000"),
     reaperEnabled: (env.CONCORDIA_REAPER_ENABLED ?? "1") !== "0",
     reaperIntervalMs: Number(env.CONCORDIA_REAPER_INTERVAL_MS ?? "300000"),
@@ -257,6 +259,19 @@ function readIntegerEnv(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === "") return fallback;
   const parsed = Number(raw);
   return Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
+}
+
+/**
+ * 個人データの保存期間 (日)。 未設定・空は既定値。 正の整数でなければ投げる。 NaN や 0 を黙って
+ * 受けると「消さない」「全部消す」へ化けるため、 起動を止めて気付かせる (spec/data/log-retention.md §2)。
+ */
+export function readRetentionDaysEnv(name: string, raw: string | undefined, fallback: number): number {
+  const value = raw?.trim();
+  if (!value) return fallback;
+  if (!/^\d+$/.test(value) || Number(value) <= 0) {
+    throw new Error(`${name} must be a positive integer (days): ${value}`);
+  }
+  return Number(value);
 }
 
 function readPositiveIntegerEnv(raw: string | undefined, fallback: number): number {

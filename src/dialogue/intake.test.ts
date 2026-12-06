@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildConsultIntakeQuestion,
   consultIntakeReplyBlock,
-  consultProfileUrls,
   isConsultIntakeComplete,
   MAX_CONSULT_INTAKE_FIELD_CHARS,
   normalizeConsultIntake,
@@ -157,43 +156,6 @@ describe("役職の決め方 (SPEC-CONSULT-ROLE-SOURCE)", () => {
     const body = `x\n${consultIntakeReplyBlock("中級のプランナーです")}`;
     const resolved = resolveConsultIntake({ title: "t", body });
     expect(resolved.intake).toMatchObject({ role_title: "プランナー", skill_level: "中級のプランナーです", purpose: "" });
-  });
-});
-
-describe("技術レベルと公開ページ (SPEC-CONSULT-SKILL-SOURCE)", () => {
-  const role = "役職: エンジニア";
-
-  it("公開ページからの判定は依頼者メモより先で、 本人が書いた値には負ける", () => {
-    const defaults = { skill_level: "初級" };
-    const judged = resolveConsultIntake({ title: "t", body: role, defaults, assessedLevel: "中級" });
-    expect(judged.intake.skill_level).toBe("中級");
-    expect(judged.fromDefaults).toContain("skill_level");
-    const stated = resolveConsultIntake({ title: "t", body: `${role}\n技術レベル: 上級`, defaults, assessedLevel: "中級" });
-    expect(stated.intake.skill_level).toBe("上級");
-    const replied = resolveConsultIntake({
-      title: "t", body: `${role}\n${consultIntakeReplyBlock("上級です")}`, assessedLevel: "中級",
-    });
-    expect(replied.intake.skill_level).toBe("上級");
-  });
-
-  it("本文の参考リンクは本人の URL にせず、 指定のある行だけ読む", () => {
-    expect(consultProfileUrls("この記事 https://example.com/ddd を読みました")).toEqual({});
-    expect(consultProfileUrls("ポートフォリオ: https://example.com/me")).toEqual({ portfolio: "https://example.com/me" });
-  });
-
-  it("聞き返しへの URL の返信は本人の URL にし、 技術レベルや目的の文にしない", () => {
-    const body = `${role}\n${consultIntakeReplyBlock("これです https://github.com/someone")}`;
-    expect(consultProfileUrls(body)).toEqual({ github: "https://github.com/someone" });
-    const resolved = resolveConsultIntake({ title: "t", body });
-    expect(resolved.intake.skill_level).toBe("");
-    expect(resolved.missing).toContain("skill_level");
-    expect(resolved.intake.purpose).not.toContain("github");
-  });
-
-  it("聞き返しは公開 URL を勧め、 判定できなかったときはそう伝える", () => {
-    const resolved = resolveConsultIntake({ title: "t", body: role });
-    expect(buildConsultIntakeQuestion(resolved)).toContain("GitHub かポートフォリオの公開 URL");
-    expect(buildConsultIntakeQuestion(resolved, { profileUnreadable: true })).toContain("判定できませんでした");
   });
 });
 

@@ -84,3 +84,16 @@ describe("isLoopbackHost", () => {
     }
   });
 });
+
+describe("loadConfig session event retention", () => {
+  it("defaults to 30 days and accepts a positive integer", () => {
+    expect(loadConfig({}).purgeAfterDays).toBe(30);
+    expect(loadConfig({ CONCORDIA_PURGE_AFTER_DAYS: " 14 " }).purgeAfterDays).toBe(14);
+  });
+
+  it("rejects NaN, zero, negative and fractional values instead of silently using them", () => {
+    for (const raw of ["abc", "0", "-1", "1.5", "30d"]) {
+      expect(() => loadConfig({ CONCORDIA_PURGE_AFTER_DAYS: raw })).toThrow(/CONCORDIA_PURGE_AFTER_DAYS/);
+    }
+  });
+});

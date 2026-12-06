@@ -78,7 +78,7 @@ MessageCreate (allowlist channel のみ)
 - Discord `/co-ambient on|off`、WebUI settings から allowlist を操作する。
 - allowlist 追加時は、直近の会話が中央 Haiku の判定用入力として configured provider に送られる
   ことを管理者へ明示する。DM を含め、同意・権限を確認できない channel は追加しない。
-- 発言者の識別は participants レジストリを流用する。
+- 発言者の識別は発言に付いた platform ID で行う (participants レジストリへの自動登録は 2026-12-06 に廃止。spec/data/log-retention.md §5)。
 - ring buffer はプロセス内メモリだけに置き、再起動時に破棄する。judge の結果ログには
   channel 識別子・時刻・gate/join 結果だけを残し、会話本文・生成 draft・reason を
   DB、アプリケーションログへ保存しない。one-shot cost 記録が必要な場合も、required `prompt`

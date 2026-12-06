@@ -1,7 +1,6 @@
 import type { OpenBountyEventNotice } from "../../shared/bounty-event-notice.js";
 import type { DepartmentStartupInject } from "../../departments/settings.js";
 import type { SessionsRepo } from "../../db/sessions-repo.js";
-import type { ParticipantsRepo } from "../../db/participants-repo.js";
 import type { HarnessAuditRepo } from "../../db/harness-audit-repo.js";
 import type { TasksRepo } from "../../db/tasks-repo.js";
 import type { EscalationRepo } from "../../db/escalation-repo.js";
@@ -117,7 +116,6 @@ export interface SessionsApiDeps {
   channelDirectory: ChannelDirectory;
   /** spawn で紐付いた Memoria タスクを正常終了時に完了させる口 (spec/feature/teams.md §2)。 */
   memoria?: { completeTask?(id: number): Promise<void> };
-  participants: ParticipantsRepo;
   sessionMessages: SessionMessagesRepo;
   sessionMessageReads: SessionMessageReadsRepo;
   projectSessionEvent: (event: ConcordiaEvent) => void;

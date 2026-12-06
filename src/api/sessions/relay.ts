@@ -215,22 +215,18 @@ app.post("/:id/inject", async (c) => {
       const safety = await deps.consultationSafety.check({ sessionId: id, phase: "prompt", text: parsed.data.text });
       if (safety.blocked) return c.json({ error: "consultation_policy_blocked", reason: safety.reason }, 403);
     }
-    // 人間メッセージ (source="discord:<uid>:…" / "slack:<uid>:…") なら入力者を
-    // participants レジストリに登録し、発言者名を session.inject に載せて
-    // 相手プラットフォームのミラーで「誰の発言か」を出せるようにする。
+    // 人間メッセージ (source="discord:<uid>:…" / "slack:<uid>:…") なら発言者名を session.inject に
+    // 載せて、相手プラットフォームのミラーで「誰の発言か」を出せるようにする。
+    // 発言者を名簿 (participants) へ自動登録することはしない (目的の限定。spec/data/log-retention.md §5)。
     // /enter 等の制御 inject (source 例 "discord-enter") はコロン区切りでないため除外。
     let authorLabel: string | null = null;
     // 複数名同時利用に備え、人間 inject は本文に「誰の指示か」を前置して AI に起因者を
     // 明示する。AskUserQuestion の @メンションは後追いで source(=uid 埋め込み) を読む。
     let injectText = withRevisorContinuation(src, parsed.data.text);
     const sourceInfo = parseInjectSource(src);
-    if (sourceInfo.platform && sourceInfo.userId && parsed.data.author_label) {
-      const row = deps.participants.upsert({
-        platform: sourceInfo.platform,
-        platform_user_id: sourceInfo.userId,
-        display_name: parsed.data.author_label,
-      });
-      authorLabel = row.display_name;
+    const givenAuthorLabel = parsed.data.author_label?.trim();
+    if (sourceInfo.platform && sourceInfo.userId && givenAuthorLabel) {
+      authorLabel = givenAuthorLabel;
       injectText = prefixRequesterTag(authorLabel, parsed.data.text);
     }
     eventBus.emit({

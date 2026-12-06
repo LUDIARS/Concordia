@@ -97,8 +97,6 @@ export interface ReactionsDeps {
    * 受付 / 一覧系チャンネルのリアクションは記録に留め、 何も起こさない。
    */
   subsidiary?: boolean;
-  /** リアクションした Discord ユーザを社員名簿へ記録する。 */
-  recordStaffAccess?: (input: { userId: string; displayName?: string; profileName?: string }) => void;
   /** channelId → session 解決 (WF 文脈)。 未注入なら repoPath/sessionId は null。 */
   sessionChannels?: DiscordSessionChannelsRepo;
   sessions?: SessionLookup;
@@ -124,13 +122,6 @@ export async function handleReactionAdd(
   }
   const emoji = r.emoji.name ?? r.emoji.toString();
   if (!emoji) return;
-
-  // リアクションも「指示」= LLM への入口なので、 押した人を社員名簿へ記録する。
-  // 権限が無くて弾かれた人も名簿に残り、 WebUI で役職を付けられるようにする。
-  deps.recordStaffAccess?.({
-    userId: user.id,
-    displayName: ("globalName" in user ? user.globalName?.trim() : "") || user.username?.trim() || "",
-  });
 
   // メッセージ本文をプラットフォームから取得 (partial なら fetch)。 取れなくても
   // 残作業系 WF は本文不要なので続行する。

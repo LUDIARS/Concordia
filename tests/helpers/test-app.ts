@@ -2,7 +2,7 @@
  * buildApp ベースの API テスト用ファクトリ.
  *
  * これまで各 API テストが ~30 行の repos + buildApp セットアップを逐語コピーし、
- * しかも AppDeps の必須 dep (participants / prs / delegation / modelCatalog 等) を
+ * しかも AppDeps の必須 dep (prs / delegation / modelCatalog 等) を
  * 渡し漏れていた。本 helper は AppDeps を完全に満たした app を 1 行で組み、
  * 副作用 (spawn token / delegation prompt のリポ直下書き込み) を tmpdir に隔離し、
  * 生成リソースを cleanup レジストリ経由で必ず解放する。
@@ -28,7 +28,6 @@ import { InjectManualsRepo } from "../../src/db/inject-manuals-repo.js";
 import { StaffRepo } from "../../src/db/staff-repo.js";
 import { seedInjectManuals } from "../../src/control/inject-manual-seed.js";
 import { ModelCatalogRepo } from "../../src/db/model-catalog-repo.js";
-import { makeParticipantsRepo } from "../../src/db/participants-repo.js";
 import { PrRecordsRepo } from "../../src/db/pr-records-repo.js";
 import { ProjectCodesRepo } from "../../src/db/project-codes-repo.js";
 import { ProcessesRepo } from "../../src/db/processes-repo.js";
@@ -129,7 +128,6 @@ export interface TestAppEnv {
   pendingQuestions: ReturnType<typeof makeDiscordPendingQuestionsRepo>;
   discordChannels: ReturnType<typeof makeDiscordSessionChannelsRepo>;
   discordConfig: ReturnType<typeof makeDiscordConfigRepo>;
-  participants: ReturnType<typeof makeParticipantsRepo>;
   delegation: DelegationRepo;
   delegationService: DelegationService;
   modelCatalog: ModelCatalogRepo;
@@ -198,7 +196,6 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
   const costSamples = new CostUsageSamplesRepo(db);
   const costLimitSamples = new CostLimitSamplesRepo(db);
   const costOneShots = new CostOneShotCallsRepo(db);
-  const participants = makeParticipantsRepo(db);
   const delegation = new DelegationRepo(db);
   seedDelegationTemplates(delegation);
   const modelCatalog = new ModelCatalogRepo(db);
@@ -258,7 +255,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     sessionTaskRecords, transcriptLogs, sessionMessages, sessionMessageReads, webPush, webPushService,
     projectSessionEvent,
     pendingQuestions, discordChannels, discordConfig, costSamples, costLimitSamples, costOneShots,
-    participants, delegation, delegationService, modelCatalog, injectManuals, projectCodes, adminState,
+    delegation, delegationService, modelCatalog, injectManuals, projectCodes, adminState,
     staff, subsidiary, teams, departments, departmentService,
     useCases, useCaseService, useCaseCorrections, requesterProfiles, consultationIntakes,
     taskStore,
@@ -297,7 +294,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     db, repo, controlJobs, tasks, escalations, chat, skills, rules, dayReports, processes, stats, prs,
     sessionTaskRecords, transcriptLogs, sessionMessages, sessionMessageReads, projectSessionEvent,
     pendingQuestions, discordChannels, discordConfig,
-    participants, delegation, delegationService, modelCatalog, injectManuals, adminState, projectCodes,
+    delegation, delegationService, modelCatalog, injectManuals, adminState, projectCodes,
     staff, subsidiary, teams, departments, departmentService,
     useCases, useCaseService, useCaseCorrections, requesterProfiles, consultationIntakes,
     taskflowState,

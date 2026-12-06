@@ -187,8 +187,6 @@ export interface SlackBotDeps {
   sessionAccount?: (sessionId: string) => import("../conversation-hold/hold-policy.js").SessionAccount;
   /** 保留中の入力の保存期間 (ミリ秒)。 未指定は 24 時間。 */
   heldInputTtlMs?: number;
-  /** LLM に届く発言をした Slack ユーザを社員名簿へ記録する。 */
-  recordStaffAccess?: (input: { userId: string; displayName?: string; profileName?: string }) => void;
   /**
    * 📋 list-local-prs / 📮 submit-pr / 🔀 merge-pr の実体 (Revisor local PR)。 Slack の名簿で役職を引く
    * インスタンスを渡す。 未注入なら PR 操作は実行せず理由を返す。
@@ -828,10 +826,6 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       const text = (event.text ?? "").trim();
       if (!text || text.startsWith("//")) return;
 
-      // ここから先は LLM に届く経路。 発言者を社員名簿へ記録する (Discord ingress と同じ)。
-      // Slack は guild nickname に相当する値がイベントに無いので user ID のみ記録し、
-      // 表示名は WebUI で補える扱いにする。
-      if (event.user) deps.recordStaffAccess?.({ userId: event.user });
 
       if (route.kind === "session") {
         // 単発絵文字は専用 session channel 内だけで RWF に流す。直近 chat 行が無くても
@@ -1168,7 +1162,6 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
           receive: saveRequestedArticle, botUserId,
           fetchMessages: async (channel, ts) => (await web.conversations.replies({ channel, ts, latest: ts, oldest: ts, inclusive: true, limit: 10 })).messages ?? [],
           isIntakeUserAllowed: deps.isKnowledgeIntakeUserAllowed,
-          recordStaffAccess: deps.recordStaffAccess,
           log: (message) => log.info(message),
         }, body?.team_id, event);
       } catch (error) {
@@ -1183,7 +1176,6 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       if (!reactionWorkflow) return;
       if (!event || event.item?.type !== "message") return;
       if (botUserId && event.user === botUserId) return; // bot 自身のリアクションは無視
-      if (event.user) deps.recordStaffAccess?.({ userId: event.user });
       if (!event.user || !deps.isReactionWorkflowUserAllowed?.(event.user)) {
         log.info(`reaction_added ignored unauthorized user=${event.user ?? "-"}`);
         return;

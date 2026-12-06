@@ -195,6 +195,8 @@ import { resolveTeamSessionForumId } from "./team-session-surface.js";
 import { TeamsRepo } from "../db/teams-repo.js";
 import { DepartmentsRepo, type DepartmentRow } from "../db/departments-repo.js";
 import { RequesterProfilesRepo } from "../db/requester-profiles-repo.js";
+import { PersonalDataRepo } from "../db/personal-data-repo.js";
+import { attachMessageDeleteFollow } from "./message-delete-follow.js";
 import { UseCasesRepo } from "../db/use-cases-repo.js";
 import { parseDepartmentSettings } from "../departments/settings.js";
 import { PrivateConsultationsRepo } from "../db/private-consultations-repo.js";
@@ -208,8 +210,6 @@ import { startPeriodic, type PeriodicHandle } from "../personal-budget/periodic.
 import { createConsultationClosure } from "./consult-closure-wiring.js";
 import { restoreConsultChannel } from "./consult-channel-restore.js";
 import { consultRoleTitleOfMember, departmentConsultRoles } from "./consult-discord-role.js";
-import { consultDefaultsOf } from "./consult-skill-level.js";
-import { createRequesterSkillAssessor } from "../consultation/requester-skill-assessor.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { dailySweepDay } from "../consultation/closure-policy.js";
 import { deliverUsageBudgetNotice } from "./usage-budget-notice.js";
@@ -444,15 +444,6 @@ export interface DiscordBotDeps {
   isKillSwitchUserAllowed?: (userId: string) => boolean;
   /** 兄弟サービスの設定・接続診断。 */
   checkDependencies?: DiscordCommandDeps["checkDependencies"];
-  /**
-   * LLM にアクセスした Discord ユーザを社員名簿へ記録する。 記録時にサーバーでの
-   * プロファイル名 (guild nickname) も渡す。
-   */
-  recordStaffAccess?: (input: {
-    userId: string;
-    displayName?: string;
-    profileName?: string;
-  }) => void;
   /**
    * PR 一覧 / 提出 / マージ (📋 / 📮 / 🔀 と操作パネル) の実体。 Revisor local PR の提出は
    * `POST /v1/prs/local` と同じ関数、 マージは指示者ベースの認可を通す。
@@ -748,11 +739,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const departmentsRepo = new DepartmentsRepo(deps.db);
   const useCasesRepo = new UseCasesRepo(deps.db);
   const requesterProfilesRepo = new RequesterProfilesRepo(deps.db);
-  const requesterSkillAssessor = createRequesterSkillAssessor({ profiles: requesterProfilesRepo, warn: (message) => log.warn(message) });
-  // 依頼者メモはこの Bot の会社の分だけを引く (CC-DLG-INV-01)。
-  const requesterIdentityOf = (userId: string) => ({
-    subsidiary_id: subsidiaryId ?? null, platform: "discord" as const, platform_user_id: userId,
-  });
   // プライベート相談 (tech-consultation.md §4)。 閲覧者は社員名簿から決める。 子会社 Bot は、 その会社の
   // プロジェクトを持たない相談部署だけを受ける (§6)。
   // 「プライベート」カテゴリ (相談と報告用で共通、 private-channels.md §1)。 統合前の相談カテゴリのキーも読む。
@@ -892,10 +878,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       }
       return !subsidiaryId || isDepartmentProjectlessConsult(department);
     }).map((department) => ({ id: department.id, name: department.name })),
-    requesterDefaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
-    skill: {
-      defaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
-      assess: (userId, urls) => requesterSkillAssessor.assess(requesterIdentityOf(userId), urls),
+    requesterDefaults: (userId) => {
+      const profile = requesterProfilesRepo.find({ subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId });
+      return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
     },
     memberRoleTitle: (departmentId, member) => {
       const department = departmentsRepo.find(departmentId);
@@ -2193,7 +2178,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const articles = discordArticleFlow(deps.db,client,env.guildId,{
     subsidiary: Boolean(deps.subsidiary),
     isIntakeUserAllowed: deps.isKnowledgeIntakeUserAllowed,
-    recordStaffAccess: deps.recordStaffAccess,
     log: message => log.info(message),
   });
   // 📚 はナレッジフローの起動 (KF-9)。 workflow.reaction に依らず購読し、子会社 Bot は購読しない。
@@ -2445,6 +2429,15 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   client.on(Events.MessageUpdate, onMessageUpdate);
   clientListenerCleanup.push(() => client.off(Events.MessageUpdate, onMessageUpdate));
 
+  // Discord で消された発言は、中央に保存した本文も消す (spec/data/log-retention.md §4)。
+  const personalData = new PersonalDataRepo(deps.db);
+  clientListenerCleanup.push(attachMessageDeleteFollow(client, {
+    inScope,
+    isStopped: () => gatewayClosed || stopping,
+    redact: (input) => personalData.redactDiscordMessages(input),
+    log,
+  }));
+
   const toForumSpawnThread = (thread: AnyThreadChannel): ForumSpawnThread => {
     const parent = thread.parent?.type === ChannelType.GuildForum ? thread.parent : null;
     return {
@@ -2489,10 +2482,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       sessionForumId: targetForumId,
       ...(department ? { department } : {}),
       // 事前ヒアリングの既定値は依頼者メモ (部署の会社 = この Bot の会社) から引く。
-      consultIntakeDefaults: (userId) => consultDefaultsOf(requesterProfilesRepo.find(requesterIdentityOf(userId))),
-      // 公開ページは Cc (この Bot) が読む。 相談セッションの権限は使わない (§3.2)。
-      consultSkillAssessment: (userId, urls, onReading) =>
-        requesterSkillAssessor.assess(requesterIdentityOf(userId), urls, onReading),
+      consultIntakeDefaults: (userId) => {
+        const profile = requesterProfilesRepo.find({
+          subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId,
+        });
+        return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
+      },
       ...(department ? {
         consultRoleFromDiscord: async (guildId: string, userId: string) => {
           const guild = await client.guilds.fetch(guildId);
@@ -2691,7 +2686,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         isWorkflowUserAllowed: deps.isReactionWorkflowUserAllowed,
         // 子会社はセッションスレッドのリアクションだけを操作として扱う (neco 指示 2)。
         subsidiary: Boolean(deps.subsidiary),
-        recordStaffAccess: deps.recordStaffAccess,
         sessionChannels: sessionChannelsRepo,
         sessions: deps.sessionsRepo,
         repin: deps.repinSession,

@@ -12,6 +12,7 @@ export function openDb(path: string): Database.Database {
   if (db) return db;
   mkdirSync(dirname(path), { recursive: true });
   db = new Database(path);
+  applySecureDelete(db);
   applyMigrations(db);
   // WAL ファイルの上限。 既定 (-1 = 無制限) だと、 長時間リーダーに checkpoint を阻まれた
   // 間に膨らんだ WAL (2026-09-01 実測 375MB = DB 本体と同サイズ) が checkpoint 完了後も
@@ -19,6 +20,16 @@ export function openDb(path: string): Database.Database {
   // checkpoint 完了時に 64MB まで切り詰める (spec/plan/2026-09-01-cc-event-loop-diet.md)。
   db.pragma(`journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`);
   return db;
+}
+
+/**
+ * 消した行の中身をファイル上でゼロ埋めする (spec/data/log-retention.md §6.2)。 既定のままだと
+ * DELETE / UPDATE 後も旧い値が空きページに残り、 ファイルを直接読めば取り出せる。 接続ごとの
+ * 設定なので、 この DB を開く全経路 (openDb) で有効にする。 migration の削除にも効くよう、
+ * migration より前に設定する。
+ */
+export function applySecureDelete(target: Database.Database): void {
+  target.pragma("secure_delete = ON");
 }
 
 export function currentDb(): Database.Database {

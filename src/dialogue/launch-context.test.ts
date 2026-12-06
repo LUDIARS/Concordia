@@ -19,7 +19,7 @@ function setup() {
   const ports: LaunchContextPorts = {
     useCase: (id) => useCases.find(id),
     corrections: (useCaseId, subsidiaryId, limit) => corrections.listForLaunch(useCaseId, subsidiaryId, limit),
-    ensureRequester: (identity, displayName) => profiles.ensure(identity, displayName),
+    findRequester: (identity) => profiles.find(identity),
     saveRequesterDefaults: (identity, fields) => { profiles.upsert(identity, fields); },
     recordIntake: (input) => { intakes.record(input); },
   };
@@ -32,14 +32,14 @@ function correction(useCaseId: string, subsidiaryId: string | null, text: string
 }
 
 describe("buildLaunchContext", () => {
-  it("returns no block for a department without a use case, but still lists the requester", () => {
+  it("returns no block for a department without a use case and does not create a requester memo", () => {
     const { ports, profiles } = setup();
     const context = buildLaunchContext(ports, {
       department: { name: "総務", subsidiary_id: null, use_case_id: null },
       requester: { platform: "discord", userId: "111", displayName: "neco" },
     });
     expect(context).toEqual({ block: null, readOnly: false });
-    expect(profiles.list(null)).toMatchObject([{ platform_user_id: "111", display_name: "neco" }]);
+    expect(profiles.list(null)).toEqual([]);
   });
 
   it("passes only the same company's active corrections (CC-DLG-INV-01)", () => {

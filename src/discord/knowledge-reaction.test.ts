@@ -31,12 +31,11 @@ describe("📚 starts the knowledge flow (slack-knowledge-flow.md KF-9 / KF-10)"
   afterEach(() => { db.close(); vi.useRealTimers(); });
 
   function setup(options: Partial<DiscordArticleFlowOptions> = {}, client = {} as Client) {
-    const recordStaffAccess = vi.fn();
     const flow = discordArticleFlow(db, client, guild, {
-      subsidiary: false, log: () => {}, recordStaffAccess,
+      subsidiary: false, log: () => {},
       isIntakeUserAllowed: (id) => id !== "staff", ...options,
     });
-    return { flow, recordStaffAccess };
+    return { flow };
   }
   const receipts = () => db.prepare("SELECT channel,thread_ts,duplicate FROM knowledge_flow_receipts ORDER BY rowid").all();
   const count = (table: string) => (db.prepare("SELECT COUNT(*) AS n FROM " + table).get() as { n: number }).n;
@@ -73,10 +72,9 @@ describe("📚 starts the knowledge flow (slack-knowledge-flow.md KF-9 / KF-10)"
     expect(receipts()).toEqual([{ channel: `discord:${guild}:${threadId}`, thread_ts: `thread:${threadId}`, duplicate: 0 }]);
   });
 
-  it("only records a person below manager", async () => {
-    const { flow, recordStaffAccess } = setup();
+  it("ignores a person below manager without registering them anywhere", async () => {
+    const { flow } = setup();
     await flow.react(reaction(message()), person("staff"));
-    expect(recordStaffAccess).toHaveBeenCalledWith({ userId: "staff", displayName: "staff" });
     expect(count("knowledge_flow_articles")).toBe(0);
     expect(count("knowledge_flow_notifications")).toBe(0);
   });
@@ -108,10 +106,9 @@ describe("📚 starts the knowledge flow (slack-knowledge-flow.md KF-9 / KF-10)"
 
   it("ignores subsidiary bots, other guilds and bot reactors", async () => {
     await setup({ subsidiary: true }).flow.react(reaction(message()), person());
-    const { flow, recordStaffAccess } = setup();
+    const { flow } = setup();
     await flow.react(reaction(message("https://example.org/a", { guildId: "999999999999999999" })), person());
     await flow.react(reaction(message()), person("helper", true));
-    expect(recordStaffAccess).not.toHaveBeenCalled();
     expect(count("knowledge_flow_articles")).toBe(0);
   });
 

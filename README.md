@@ -82,7 +82,7 @@ Concordia は repo・session・event を 1 つの SQLite に集約し、 各エ�
 
 - **lock しない**: 並行作業を前提とする。 worktree 自動化は提案のみ、 強制しない (lock より自由度を優先)
 - **provider 中立**: `sessions.provider` 列で agent 種別を識別、 v0.1 は Claude Code のみ実装、 Gemini / Codex は stub
-- **個人データ非保管**: session 内容は session_events に蓄積し 90 日で GC、 transcript path はパス参照のみ保持 (本体コピーしない)
+- **個人データは期限付きで最小限**: 「非保管」ではない。 Discord / Slack の発言・セッションへの指示・単発呼び出しのプロンプトは本文ごと DB と退避ファイルに入る。 保管庫ごとに保存期間を決めて消す (本文を含むものは既定 30 日以内、 本文を消したあとに残る ID と消去の記録は 180 日。 期限を持たせられていない保管庫も残っており、 一覧に書く)。 Discord で消された発言は本文を追って消し、 人単位の書き出し・削除は `/v1/privacy` (管理トークン必須)。 消した中身は DB ファイル上でもゼロ埋めする。 発言した人を名簿へ自動登録すること・公開コードから技術レベルを推定することはしない。 保管庫の一覧と期間は [spec/data/log-retention.md](spec/data/log-retention.md)
 - **ローカル運用**: loopback (127.0.0.1) bind、 認証なし。 tailnet 越え対応は将来 (`tailscale serve` 同様)
 - **LUDIARS スタック準拠**: TypeScript + Node 22 + Hono + better-sqlite3（repository 層の直 SQL）、frontend は React 19 + Vite + Foundation UI
 

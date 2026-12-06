@@ -26,7 +26,6 @@ export interface SlackKnowledgeReactionDeps {
   fetchMessages: (channel: string, ts: string) => Promise<readonly SlackReactedMessage[]>;
   /** 押した人が取り込みを指示できるか。 未注入は deny (fail-closed)。 */
   isIntakeUserAllowed?: (userId: string) => boolean;
-  recordStaffAccess?: (input: { userId: string }) => void;
   log: (message: string) => void;
 }
 
@@ -42,7 +41,6 @@ export async function receiveSlackKnowledgeReaction(
 ): Promise<void> {
   const { channel, ts } = event.item ?? {};
   if (!team || !channel || !ts || !event.user || event.user === deps.botUserId) return;
-  deps.recordStaffAccess?.({ userId: event.user });
   if (deps.isIntakeUserAllowed?.(event.user) !== true) {
     deps.log(`knowledge reaction ignored unauthorized user=${event.user}`);
     return;

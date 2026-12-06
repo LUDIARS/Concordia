@@ -56,7 +56,6 @@ import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { reportError } from "../errors.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
-import type { ParticipantsRepo } from "../db/participants-repo.js";
 import type { TasksRepo } from "../db/tasks-repo.js";
 import type { ChatRepo } from "../db/chat-repo.js";
 import type { ConcordiaConfig } from "../shared/config.js";
@@ -166,7 +165,6 @@ import { buildLaunchContext } from "../dialogue/launch-context.js";
 import { isOutputEnabled, resolveSessionOutputMode } from "../departments/output-policy.js";
 import { useCasesRouter, sessionCorrectionsRouter } from "./use-cases.js";
 import { requesterProfilesRouter } from "./requester-profiles.js";
-import { createRequesterSkillAssessor } from "../consultation/requester-skill-assessor.js";
 import { personalBudgetRouter, type PersonalBudgetApiDeps } from "./personal-budget.js";
 import type { UseCasesRepo } from "../db/use-cases-repo.js";
 import type { UseCaseCorrectionsRepo } from "../db/use-case-corrections-repo.js";
@@ -213,6 +211,7 @@ import { harnessRulesRouter } from "./harness-rules.js";
 import { staffRouter } from "./staff.js";
 import { powerShellAuditRouter } from "./powershell-audit.js";
 import { relayHealthRouter, type RelayHealthApiDeps } from "./relay-health.js";
+import { privacyRouter } from "./privacy.js";
 import { harnessSessionRouter } from "./harness-session.js";
 import { TaskBranchService } from "../harness/reliability/task-branch-service.js";
 import { nextRootCommandDrift, readRootCommandDrift, ROOT_COMMAND_DRIFT_KEY } from "../harness/reliability/root-command-drift.js";
@@ -319,7 +318,6 @@ const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
 const inquiryLog = createChildLogger("api/inquiry-context");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
 const usageBudgetLog = createChildLogger("api/usage-budget");
-const requesterSkillLog = createChildLogger("api/requester-skill");
 
 export interface CoreSessionDeps {
   repo: SessionsRepo;
@@ -346,7 +344,6 @@ export interface CoreSessionDeps {
   discordChannels: DiscordSessionChannelsRepo;
   discordConfig: DiscordConfigRepo;
   channelDirectory: ChannelDirectory;
-  participants: ParticipantsRepo;
   sessionMessages: SessionMessagesRepo;
   sessionMessageReads: SessionMessageReadsRepo;
   /** Lifecycle-owned projector used when a transcript frame is intentionally not emitted. */
@@ -444,6 +441,8 @@ export interface CoreDelegationDeps {
   powerShellAudit?: Pick<import("../db/powershell-audit.js").PowerShellAudit, "list">;
   /** Discord 配達の停止判定 (読み取りだけ)。 未注入なら /v1/discord/relay-health は生えない。 */
   relayHealth?: RelayHealthApiDeps;
+  /** 人単位の個人データの書き出し・削除 (spec/data/log-retention.md §4)。未注入なら /v1/privacy は生えない。 */
+  personalData?: Omit<import("./privacy.js").PrivacyApiDeps, "authorize">;
   /** Revisor local PR の読み取り口。 未注入なら /v1/prs/revisor は configured=false。 */
   revisorLocalPrs?: RevisorLocalPrReader;
   /** Revisor へのサービス版照会。 未注入なら /v1/service-versions は 503。 */
@@ -699,7 +698,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       transcriptLogs: deps.transcriptLogs,
       delegation: deps.delegation,
       channelDirectory: deps.channelDirectory,
-      participants: deps.participants,
       inputAuthority: deps.inputAuthority,
       sessionMessages: deps.sessionMessages,
       sessionMessageReads: deps.sessionMessageReads,
@@ -1081,6 +1079,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (deps.staff) {
     app.route("/v1/staff", staffRouter({ repo: deps.staff, authorizeWrite: authorizeAdminWrite }));
   }
+  if (deps.personalData) {
+    app.route("/v1/privacy", privacyRouter({ ...deps.personalData, authorize: authorizeAdminWrite }));
+  }
   if (deps.powerShellAudit) {
     app.route("/v1/powershell", powerShellAuditRouter(deps.powerShellAudit));
   }
@@ -1115,10 +1116,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
   }
   if (deps.requesterProfiles) {
-    const assessor = createRequesterSkillAssessor({ profiles: deps.requesterProfiles, warn: (message) => requesterSkillLog.warn(message) });
-    app.route("/v1/requester-profiles", requesterProfilesRouter({
-      repo: deps.requesterProfiles, assess: (identity) => assessor.assess(identity),
-    }));
+    app.route("/v1/requester-profiles", requesterProfilesRouter({ repo: deps.requesterProfiles }));
   }
   if (deps.personalBudget) {
     app.route("/v1/personal-budget", personalBudgetRouter(deps.personalBudget));
@@ -1476,7 +1474,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           dialogueBlock = buildLaunchContext({
             useCase: (id) => useCases.find(id),
             corrections: (useCaseId, organizationId, limit) => corrections.listForLaunch(useCaseId, organizationId, limit),
-            ensureRequester: (identity, displayName) => profiles.ensure(identity, displayName),
+            findRequester: (identity) => profiles.find(identity),
             // 事前ヒアリングの技術レベル・役職は次回の既定値、 4 項目は相談ごとの記録 (tech-consultation.md §3)。
             saveRequesterDefaults: (identity, fields) => { profiles.upsert(identity, fields); },
             ...(intakes ? { recordIntake: (input: Parameters<ConsultationIntakesRepo["record"]>[0]) => { intakes.record(input); } } : {}),

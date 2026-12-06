@@ -303,7 +303,7 @@ describe("sessions API — inject / title / title-suggestion", () => {
   });
 });
 
-describe("sessions API — inject participants upsert 分岐", () => {
+describe("sessions API — inject は発言者を名簿へ自動登録しない", () => {
   let env: TestAppEnv;
   beforeEach(() => {
     env = makeTestApp();
@@ -318,37 +318,29 @@ describe("sessions API — inject participants upsert 分岐", () => {
     });
   }
 
-  it('source="discord:123" + author_label 付きで inject → participants に 1 件 upsert される', async () => {
+  it('source="discord:123" + author_label 付きの inject は発言者名を前置するが participants には登録しない', async () => {
     await createSession("pinj1");
-    const r = await env.app.request("/v1/sessions/pinj1/inject", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "hello", source: "discord:123", author_label: "Taro" }),
+    const { eventBus } = await import("../src/events.js");
+    const captured: Array<{ text: string; author_label: string | null | undefined }> = [];
+    const unsubscribe = eventBus.subscribe(event => {
+      if (event.type === "session.inject" && event.target_session_id === "pinj1") {
+        captured.push({ text: event.text, author_label: event.author_label });
+      }
     });
-    expect(r.status).toBe(200);
-    const row = env.participants.findByPlatformUser("discord", "123");
-    expect(row).not.toBeNull();
-    expect(row!.platform).toBe("discord");
-    expect(row!.platform_user_id).toBe("123");
-    expect(row!.display_name).toBe("Taro");
-  });
-
-  it('同じ author で 2 回 inject → participants は重複せず 1 件のまま (display_name は最新値)', async () => {
-    await createSession("pinj2");
-    await env.app.request("/v1/sessions/pinj2/inject", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "first", source: "discord:456", author_label: "OldName" }),
-    });
-    await env.app.request("/v1/sessions/pinj2/inject", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "second", source: "discord:456", author_label: "NewName" }),
-    });
-    const rows = env.participants.listByCanonical("newname");
-    // upsert で canonical_name も更新されるため "newname" で 1 件のみヒット
-    expect(rows).toHaveLength(1);
-    expect(rows[0].display_name).toBe("NewName");
+    try {
+      const r = await env.app.request("/v1/sessions/pinj1/inject", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "hello", source: "discord:123", author_label: "Taro" }),
+      });
+      expect(r.status).toBe(200);
+    } finally {
+      unsubscribe();
+    }
+    expect(captured).toHaveLength(1);
+    expect(captured[0]?.author_label).toBe("Taro");
+    expect(captured[0]?.text).toContain("Taro");
+    expect((env.db.prepare('SELECT COUNT(*) AS n FROM participants').get() as { n: number }).n).toBe(0);
   });
 
   it('source="test" (コロン区切りでない) → participants は増えない', async () => {
@@ -359,11 +351,7 @@ describe("sessions API — inject participants upsert 分岐", () => {
       body: JSON.stringify({ text: "ctrl", source: "test", author_label: "Bot" }),
     });
     // participants テーブルは空のまま
-    const row = env.participants.findByPlatformUser("test" as any, "");
-    expect(row).toBeNull();
-    // listByCanonical("bot") も空
-    const rows = env.participants.listByCanonical("bot");
-    expect(rows).toHaveLength(0);
+    expect((env.db.prepare('SELECT COUNT(*) AS n FROM participants').get() as { n: number }).n).toBe(0);
   });
 });
 

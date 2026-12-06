@@ -39,7 +39,10 @@ export interface CostOneShotRow extends Required<Omit<CostOneShotInput, "ts" | "
  * 文字数だけ残す。
  */
 export interface CostOneShotListRow extends Omit<CostOneShotRow, "prompt"> {
-  /** prompt 本文の Unicode code point 数。 本文そのものは返さない。 */
+  /**
+   * prompt 本文の文字数。 本文そのものは返さない。 保存期間で本文を消した行は、 消す前に
+   * metadata_json へ残した `prompt_chars` を返す (spec/data/log-retention.md §2)。
+   */
   prompt_chars: number;
 }
 
@@ -113,7 +116,10 @@ export class CostOneShotCallsRepo {
     const n = Math.max(1, Math.min(500, Math.floor(limit)));
     return this.db
       .prepare(
-        `SELECT id, ts, service, provider, command, model, cwd, LENGTH(prompt) AS prompt_chars,
+        `SELECT id, ts, service, provider, command, model, cwd,
+                CASE WHEN prompt <> '' THEN LENGTH(prompt)
+                     WHEN json_valid(metadata_json) THEN COALESCE(json_extract(metadata_json, '$.prompt_chars'), 0)
+                     ELSE 0 END AS prompt_chars,
                 status, exit_code, duration_ms,
                 input_tokens, output_tokens, total_tokens, cost_usd, metadata_json
            FROM cost_one_shot_calls
@@ -121,6 +127,40 @@ export class CostOneShotCallsRepo {
           LIMIT ?`,
       )
       .all(n) as CostOneShotListRow[];
+  }
+
+  /**
+   * `ts < cutoffMs` の行の prompt 本文を最大 `limit` 件消す。 行 (費用・状態などのメタデータ) は残し、
+   * 文字数と消した時刻を metadata_json に移す。 消した件数を返す (0 なら対象が尽きた)。
+   * 本文を持つのは Corporate の監査に要る期間だけにする (spec/data/log-retention.md §2)。
+   */
+  clearPromptsOlderThan(cutoffMs: number, limit: number, nowMs: number = Date.now()): number {
+    const r = this.db
+      .prepare(
+        `UPDATE cost_one_shot_calls
+            SET metadata_json = json_set(
+                  CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END,
+                  '$.prompt_chars', LENGTH(prompt),
+                  '$.prompt_cleared_at', ?),
+                prompt = ''
+          WHERE id IN (
+            SELECT id FROM cost_one_shot_calls
+             WHERE ts < ? AND prompt <> ''
+             ORDER BY id LIMIT ?)`,
+      )
+      .run(Math.floor(nowMs), Math.floor(cutoffMs), Math.max(1, Math.floor(limit)));
+    return Number(r.changes ?? 0);
+  }
+
+  /** `ts < cutoffMs` の行を最大 `limit` 件消す。 消した件数を返す。 監査の保存期間を過ぎた記録に使う。 */
+  purgeOlderThan(cutoffMs: number, limit: number): number {
+    const r = this.db
+      .prepare(
+        `DELETE FROM cost_one_shot_calls
+          WHERE id IN (SELECT id FROM cost_one_shot_calls WHERE ts < ? ORDER BY id LIMIT ?)`,
+      )
+      .run(Math.floor(cutoffMs), Math.max(1, Math.floor(limit)));
+    return Number(r.changes ?? 0);
   }
 
   summarySince(sinceMs: number): CostOneShotSummaryRow[] {

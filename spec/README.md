@@ -984,7 +984,7 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 
 #### data/
 
-- [log-retention.md](data/log-retention.md) — ログ保持期間とアーカイブ
+- [log-retention.md](data/log-retention.md) — データ保持: 保管庫ごとの保存期間と削除
 - [schema.md](data/schema.md) — データスキーマ
 
 #### design/

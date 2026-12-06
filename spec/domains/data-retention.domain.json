@@ -1,0 +1,15 @@
+{
+  "name": "data-retention",
+  "description": "人の発言・プロンプトを含む保管庫ごとの保存期間と削除。期間の既定と env 解決 (純関数)、退避ファイル (log-archive の zip、Discord チャンネル全文アーカイブ、委託の初回指示ファイル) の期限削除、DB の本文と ID の期限消去の手順、夜に 1 回・24 時間超で取り戻す判定 (純関数)、削除が届かない保管庫の一覧 (純関数)。期限の SQL・発言単位と人単位の消去の SQL は persistence (src/db/retention-expiry-repo.ts / src/db/personal-data-repo.ts)、イベントの受け口は chat-platforms (src/discord/message-delete-follow.ts)、API は http-interface (src/api/privacy.ts) に置く。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)src/retention/[^/]+$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"data-retention\" domain: 保管庫ごとの保存期間と、期限・発言削除・人単位の求めによる個人データの削除。",
+  "specRefs": [
+    "spec/data/log-retention.md"
+  ]
+}

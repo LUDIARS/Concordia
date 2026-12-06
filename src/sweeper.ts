@@ -56,6 +56,12 @@ export interface SweeperOptions {
   sweepAgentInstructions?: () => void;
   /** 現在時刻の注入口。夜間窓判定のテスト用。既定 `() => new Date()`。 */
   nowDate?: () => Date;
+  /**
+   * 保存期間を過ぎた本文・ID・退避ファイルを消す (spec/data/log-retention.md §2)。 毎周期呼び、 夜間窓に
+   * 入っているかを渡す。 走らせるかは受け手が決める (夜に 1 回、 24 時間を超えて止まっていたら窓の外でも)。
+   * 未注入なら何もしない。
+   */
+  runRetentionSweep?: (input: { inNightWindow: boolean }) => Promise<void>;
 }
 
 /**
@@ -268,8 +274,15 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     // log-archive/*.zip 生成と runtime.event_loop.stall で観測)。夜間 03:00 の
     // nightly 点検 (src/db/nightly-vacuum.ts) の直前窓で刈る。空きページは再利用され、
     // 本体では VACUUM しない (2026-11-22、FS-36)。
-    if (isWithinLogPurgeWindow(nowDate())) {
-      await purgeLogTables(now);
+    const inNightWindow = isWithinLogPurgeWindow(nowDate());
+    if (inNightWindow) await purgeLogTables(now);
+    if (opts.runRetentionSweep) {
+      try {
+        await opts.runRetentionSweep({ inNightWindow });
+      } catch (error) {
+        // 保存期間の掃除の失敗で lost 判定・タスク掃除を止めない。 次の周期で受け手が再判定する。
+        log.warn({ err: (error as Error).message }, "retention sweep failed");
+      }
     }
 
     // 4. expired pending_tasks を purge

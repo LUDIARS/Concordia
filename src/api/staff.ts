@@ -4,7 +4,7 @@
  *   GET    /v1/staff                     名簿 + 役職/権限の凡例 + サマリ
  *   POST   /v1/staff                     手動登録 (まだ発言していないユーザに役職を先付け)
  *   PATCH  /v1/staff/:platform/:userId   役職 / メモの更新
- *   DELETE /v1/staff/:platform/:userId   名簿から削除 (次の発言で ヒラ社員 として再記録される)
+ *   DELETE /v1/staff/:platform/:userId   名簿から削除 (発言で自動再登録はしない)
  *
  * 名簿そのものが権限の正本なので、 更新 (POST / PATCH / DELETE) は管理トークンで行為者を
  * 確かめてから受ける (authorizeWrite、 api/admin-actor-guard.ts)。 AI セッションも同じ loopback の

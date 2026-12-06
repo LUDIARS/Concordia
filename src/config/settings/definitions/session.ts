@@ -199,7 +199,7 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
   envInteger("session.lost_after_sec", "session", "lost 判定 (秒)", "CONCORDIA_LOST_AFTER_SEC", 1800, "heartbeat 途絶からこの秒数で lost にする。 短くしすぎると作業中のセッションが lost 化する。"),
   envInteger("session.abandoned_after_sec", "session", "abandoned 判定 (秒)", "CONCORDIA_ABANDONED_AFTER_SEC", 86_400, "lost からこの秒数で abandoned にする。"),
   envInteger("session.lost_purge_after_sec", "session", "lost purge 猶予 (秒)", "CONCORDIA_LOST_PURGE_AFTER_SEC", 1800, "lost を purge するまでの猶予。"),
-  envInteger("session.purge_after_days", "session", "イベント保持 (日)", "CONCORDIA_PURGE_AFTER_DAYS", 90, "session_events を自動 purge するまでの日数。"),
+  envInteger("session.purge_after_days", "session", "イベント保持 (日)", "CONCORDIA_PURGE_AFTER_DAYS", 30, "session_events を自動 purge するまでの日数。inject の本文を含むので本文の保存期間 (30 日) に揃える。"),
   envInteger("session.sweeper_interval_ms", "session", "sweeper 周期 (ms)", "CONCORDIA_SWEEPER_INTERVAL_MS", 60_000, "lost / abandoned / purge 判定の走査間隔。"),
   envBoolean("session.reaper_enabled", "session", "孤児プロセス回収", "CONCORDIA_REAPER_ENABLED", true, "終了済みセッションの残プロセスを回収する。"),
   envInteger("session.reaper_interval_ms", "session", "回収の走査間隔 (ms)", "CONCORDIA_REAPER_INTERVAL_MS", 300_000, "reaper の走査周期。"),

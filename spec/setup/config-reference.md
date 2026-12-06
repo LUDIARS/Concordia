@@ -65,10 +65,17 @@ Concordia の **全 env 設定キー** をここに集約する。 各キーの�
 | `CONCORDIA_LOST_AFTER_SEC` | `1800` (30 分) | heartbeat 途絶からこの秒数で `status=lost` に落とす。 |
 | `CONCORDIA_ABANDONED_AFTER_SEC` | `86400` (24h) | lost からこの秒数で `abandoned`。 |
 | `CONCORDIA_LOST_PURGE_AFTER_SEC` | `1800` | lost を purge するまでの猶予秒。 |
-| `CONCORDIA_PURGE_AFTER_DAYS` | `90` | session_events の auto-purge 期間 (日)。 |
+| `CONCORDIA_PURGE_AFTER_DAYS` | `30` | session_events の auto-purge 期間 (日)。inject の本文を含む ([データ保持](../data/log-retention.md))。正の整数でなければ起動を止める。 |
 | `CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS` | `7` | transcript_logs / session_messages の保持期間 (日)。 |
 | `CONCORDIA_RULES_LOG_RETENTION_DAYS` | `7` | rules_log の保持期間 (日)。 |
 | `CONCORDIA_SESSION_STATS_RETENTION_DAYS` | `7` | session_stats の保持期間 (日)。 |
+| `CONCORDIA_LOG_ARCHIVE_RETENTION_DAYS` | `30` | 刈ったログ行の zip (`log-archive/*.zip`) の中身の最長日数。zip はこの日数からログ行の保持日数を引いた日数で消す。 |
+| `CONCORDIA_CHANNEL_ARCHIVE_RETENTION_DAYS` | `30` | Discord チャンネル全文アーカイブ (`logs/channel-archives/*.md`) を消すまでの日数 (最後の発言の日から)。 |
+| `CONCORDIA_HUMAN_MESSAGE_BODY_RETENTION_DAYS` | `30` | 人の発言・依頼文を含む本文 (chat_messages 全行・conversation_inputs・委託の初回指示・subsidiary_requests ほか) を消すまでの日数 (行は残す)。リアクション・連携キューの行もこの日数で消す。 |
+| `CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS` | `3` | 届け終えた conversation_inputs の本文を消すまでの日数 (配送の時刻から)。 |
+| `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` | `180` | 本文を消したあとに残る platform の ID と、消去の記録を消すまでの日数。本文の日数より短くできない。 |
+| `CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS` | `30` | 単発呼び出しのプロンプト本文 (cost_one_shot_calls.prompt) を消すまでの日数。 |
+| `CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS` | `180` | 単発呼び出しの記録 (本文を消したメタデータ) を消すまでの日数。プロンプトの日数より短くできない。 |
 | `CONCORDIA_SWEEPER_INTERVAL_MS` | `60000` (60 秒) | sweeper (lost/abandoned/purge 判定) の周期。 |
 | `CONCORDIA_REAPER_ENABLED` | `1` | Lictor/agent-client process reaper。`0`で無効。 |
 | `CONCORDIA_REAPER_INTERVAL_MS` | `300000` (5 分) | process reaperの走査周期。 |

@@ -14,7 +14,7 @@ tags:
   - persona
   - lifecycle
 status: implemented
-updated: 2026-06-30
+updated: 2026-12-06
 ---
 
 
@@ -36,18 +36,19 @@ updated: 2026-06-30
 canonical 名** のみで、loopback ローカル限定。Cernere ではなく Concordia ローカル
 table に置く判断(2026-06-02、ユーザ決定)。
 
-## データ ([`../../src/db/participants-repo.ts`](../../src/db/participants-repo.ts), schema v18)
-`participants(platform, platform_user_id, display_name, canonical_name, first/last_seen)`。
-`UNIQUE(platform, platform_user_id)`。`canonical_name = canonicalizeName(display_name)`
-(前後空白除去 + 小文字化)で、別PFの同名を同一人物として `listByCanonical` で引ける。
+## データ (廃止)
+`participants` の登録は 2026-12 に止めた (spec/data/log-retention.md §5)。 書き手の
+`participants-repo.ts` は削除し、 migration 173 で既存の全行を消した。 表は空のまま残る
+(凍結済みスキーマのため)。 発言者名は inject の `author_label` をその場で前置するだけで、
+保存はしない。
 
 ## フロー
 1. **ingress** (discord/ingress.ts, slack/bot.ts): session 宛て発言を
    `POST /v1/sessions/:id/inject` する際に `author_label`(表示名)を付ける。
    Slack は `users.info` で表示名を解決(キャッシュ)。
 2. **inject endpoint** (api/sessions.ts): `source`(`discord:<uid>:…` / `slack:<uid>:…`)
-   から platform+user を取り、`author_label` があれば `participants.upsert` で登録。
-   `session.inject` event に `author_label` を載せて emit。
+   から platform+user を取り、`session.inject` event に `author_label` を載せて emit する
+   (participants への登録はしない)。
 3. **mirror** (discord/bot.ts, slack/bot.ts): `session.inject` を購読し、**相手PF由来**
    (Discord は `slack:` のみ、Slack は `discord:` のみ)を自分の session channel/thread に
    `🔁 <PF> / <発言者>` 付きで転記。自PF由来は元発言が既出なので転記しない。
@@ -59,6 +60,5 @@ chitchat/consultation/報告 は既に各PF egress の「自source 以外を転�
 本 PR は session 宛て inject の穴を埋めるもの。
 
 ## フォローアップ
-- ぼやき チャット(独り言→たまにAI返信)の投稿を participants の persona 情報として
-  収集する(別PR)。それ用に `persona_notes` 等の列を後続で追加予定。
+- 発言を人物情報として集める機能は作らない (spec/data/log-retention.md §5)。
 - 別PF同名の衝突(別人が同名)時の手動リンク解除UIは未対応(ローカル運用では許容)。

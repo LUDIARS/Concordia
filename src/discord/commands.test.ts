@@ -91,9 +91,43 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("起動権限がありません"),
+      content: expect.stringContaining("持ち主だけが行えます"),
       ephemeral: true,
     }));
+  });
+
+  it.each([
+    { delivered: true, expected: "持ち主に依頼として伝えました" },
+    { delivered: false, expected: "持ち主に伝えられなかった" },
+  ])("forwards a non-owner /spawn to the owner as a request (delivered=$delivered)", async ({ delivered, expected }) => {
+    const reply = vi.fn(async () => undefined);
+    const notifyOwnerRequest = vi.fn(async () => delivered);
+    const interaction = {
+      type: 2,
+      commandName: "spawn",
+      channelId: "channel-1",
+      user: { id: "discord-other" },
+      options: { data: [{ name: "task", value: "README を直して" }] },
+      isAutocomplete: () => false,
+      isRepliable: () => true,
+      isChatInputCommand: () => true,
+      isButton: () => false,
+      isModalSubmit: () => false,
+      reply,
+    };
+    await dispatchInteraction(interaction as never, {
+      isLaunchUserAllowed: (id: string) => id === "discord-owner",
+      notifyOwnerRequest,
+      log: { info: vi.fn(), warn: vi.fn() },
+    } as never);
+    expect(notifyOwnerRequest).toHaveBeenCalledWith({
+      platform: "discord",
+      requesterId: "discord-other",
+      action: "/spawn による起動",
+      whereId: "channel-1",
+      detail: "task: README を直して",
+    });
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ content: expect.stringContaining(expected), ephemeral: true }));
   });
 
   const bountyModal = (overrides: Record<string, unknown> = {}) => ({
@@ -189,7 +223,7 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(denied).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("プロジェクトコードの登録権限がありません"),
+      content: expect.stringContaining("持ち主だけが行えます"),
       ephemeral: true,
     }));
 
@@ -218,11 +252,11 @@ describe("Discord command registration", () => {
   // 社員名簿の役職ゲート (spec/feature/staff-roster.md §3)。 capability ごとに別の判定関数を
   // 引くこと、 未注入なら deny (fail-closed) になることを固定する。
   it.each([
-    { commandName: "end-session", deny: "セッション終了権限がありません" },
-    { commandName: "co-relictor", deny: "セッション移行権限がありません" },
-    { commandName: "co-handover", deny: "セッション移行権限がありません" },
-    { commandName: "ex-run", deny: "サービス操作権限がありません" },
-    { commandName: "ex-reboot", deny: "サービス操作権限がありません" },
+    { commandName: "end-session", deny: "持ち主だけが行えます" },
+    { commandName: "co-relictor", deny: "持ち主だけが行えます" },
+    { commandName: "co-handover", deny: "持ち主だけが行えます" },
+    { commandName: "ex-run", deny: "持ち主だけが行えます" },
+    { commandName: "ex-reboot", deny: "持ち主だけが行えます" },
   ])("denies /$commandName when only spawn permission is granted", async ({ commandName, deny }) => {
     const reply = vi.fn(async () => undefined);
     await dispatchInteraction(slash(commandName, "discord-allowed", reply) as never, {
@@ -246,7 +280,7 @@ describe("Discord command registration", () => {
         log: { info: vi.fn(), warn: vi.fn() },
       } as never);
       expect(reply).toHaveBeenCalledWith(expect.objectContaining({
-        content: expect.stringContaining("セッション移行権限がありません"),
+        content: expect.stringContaining("持ち主だけが行えます"),
         ephemeral: true,
       }));
     },
@@ -294,7 +328,7 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(denied).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("執行役員のみ"),
+      content: expect.stringContaining("持ち主だけが行えます"),
     }));
   });
 
@@ -316,7 +350,7 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("セッション終了権限がありません"),
+      content: expect.stringContaining("持ち主だけが行えます"),
       ephemeral: true,
     }));
   });
@@ -339,7 +373,7 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("プラン承認・受け入れ権限"),
+      content: expect.stringContaining("持ち主だけが行えます"),
       ephemeral: true,
     }));
   });
@@ -354,7 +388,7 @@ describe("Discord command registration", () => {
       log: { info: vi.fn(), warn: vi.fn() },
     } as never);
     expect(reply).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining("effort の変更権限がありません"),
+      content: expect.stringContaining("持ち主だけが行えます"),
       ephemeral: true,
     }));
   });

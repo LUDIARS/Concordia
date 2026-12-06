@@ -58,6 +58,7 @@ import {
   type SessionCardState,
 } from "./render.js";
 import {
+  forwardSlackLaunchRequest,
   invokeDelegation,
   isSlackLaunchAuthorized,
   listDelegationTemplates,
@@ -91,11 +92,14 @@ import { listWorkdirOptions, readSlackInputValue } from "./modal.js";
 import { injectToSession, postChat } from "./router.js";
 import { createSlackInjectAck } from "./inject-ack-reaction.js";
 import { parseInjectSource } from "../shared/inject-source.js";
+import { deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
 
 const slackLog = createChildLogger("slack");
 const QUESTION_OTHER_MODAL_CALLBACK_ID = "concordia_question_other";
 const QUESTION_OTHER_BLOCK = "question_other_block";
 const QUESTION_OTHER_ACTION = "question_other_text";
+/** AI の質問への回答を持ち主以外が試したときの返事。 */
+const QUESTION_OWNER_ONLY = "AI の質問にはこの Cc の持ち主だけが回答できます。";
 const log = {
   info: (m: string) => slackLog.info(m),
   warn: (m: string) => {
@@ -159,10 +163,17 @@ export interface SlackBotDeps {
    * 誰でも押せるので、 発火可否ではなく「指示の内容が実行できるか」を見る。
    */
   hasStaffCapability?: (userId: string, capability: import("../staff/roles.js").StaffCapability) => boolean;
-  /** 社員名簿 (staff_members) の役職に基づく spawn 権限判定 (ヒラ社員から可、 未注入は deny)。 */
+  /** spawn は Cc の持ち主だけ (未注入は deny)。 */
   isLaunchUserAllowed?: (userId: string) => boolean;
-  /** 同じく end-session 権限判定 (管理職以上)。 Discord `/end-session` と同じ capability。 */
+  /** end-session も持ち主だけ。 Discord `/end-session` と同じ capability。 */
   isSessionEndUserAllowed?: (userId: string) => boolean;
+  /**
+   * Slack ユーザーが Cc の持ち主か (env だけで決まる。 owner-principal.ts)。 AI の質問への回答に
+   * 使う。 未注入なら誰も持ち主でない (fail-closed)。
+   */
+  isOwnerUser?: (userId: string) => boolean;
+  /** 持ち主の Slack ユーザー ID。 持ち主でない人の依頼を DM で伝える宛先。 */
+  ownerUserIds?: () => readonly string[];
   /** LLM に届く発言をした Slack ユーザを社員名簿へ記録する。 */
   recordStaffAccess?: (input: { userId: string; displayName?: string; profileName?: string }) => void;
   /**
@@ -220,11 +231,33 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     const single = deps.resolveWorkspaceRoot?.() || deps.workspaceRoot;
     return single ? [single] : [];
   };
+  /** AI の質問への回答は持ち主だけ。 */
+  const isOwnerUser = (userId: string | undefined): boolean => !!userId && deps.isOwnerUser?.(userId) === true;
+  /** 持ち主でない人の起動を、 持ち主への依頼として Slack の DM で伝える (届いたら true)。 */
+  const notifyOwnerRequest = (notice: OwnerRequestNotice): Promise<boolean> => deliverOwnerRequestNotice({
+    ownerIds: deps.ownerUserIds?.() ?? [],
+    send: async (ownerId, text) => {
+      await web.chat.postMessage({ channel: ownerId, text });
+    },
+    log,
+  }, notice);
+  /** 持ち主でない人が質問のボタンを押したとき、 押した人にだけ断りを返す。 */
+  const postQuestionOwnerOnly = async (body: SlackInteractionBody): Promise<void> => {
+    const channel = body.channel?.id;
+    const user = body.user?.id;
+    if (!channel || !user) return;
+    try {
+      await web.chat.postEphemeral({ channel, user, text: QUESTION_OWNER_ONLY });
+    } catch (e) {
+      log.warn(`question owner-only notice failed: ${(e as Error).message}`);
+    }
+  };
   const slashDepsFor = (actorUserId: string | undefined): SlashDeps => ({
     concordiaUrl: deps.concordiaUrl,
     actorUserId,
     isLaunchUserAllowed: deps.isLaunchUserAllowed,
     isSessionEndUserAllowed: deps.isSessionEndUserAllowed,
+    notifyOwnerRequest,
   });
 
   // リアクションワークフロー (👍=実装着手 / 📝=タスク登録 等)。Discord と同じ
@@ -900,6 +933,10 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       return;
     }
     if (body?.type === "view_submission" && body.view?.callback_id === QUESTION_OTHER_MODAL_CALLBACK_ID) {
+      if (!isOwnerUser(body.user?.id)) {
+        try { await ack({ response_action: "errors", errors: { [QUESTION_OTHER_BLOCK]: QUESTION_OWNER_ONLY } }); } catch {}
+        return;
+      }
       let meta: { session_id?: string; question_id?: number } = {};
       try { meta = JSON.parse(body.view.private_metadata ?? "{}"); } catch {}
       const text = readSlackInputValue(body.view.state?.values, QUESTION_OTHER_BLOCK, QUESTION_OTHER_ACTION);
@@ -941,6 +978,11 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         threadTs: body.message?.thread_ts ?? body.message?.ts,
       })) return;
       const other = parseOtherAnswerActionId(action.action_id);
+      const answer = other ? null : parseAnswerActionId(action.action_id);
+      if ((other || answer) && !isOwnerUser(body.user?.id)) {
+        await postQuestionOwnerOnly(body);
+        return;
+      }
       if (other) {
         const sessionRow = body.channel?.id ? channels.findByChannelId(body.channel.id) : null;
         if (!sessionRow?.session_id || !body.trigger_id) return;
@@ -950,7 +992,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         });
         return;
       }
-      const parsed = parseAnswerActionId(action.action_id);
+      const parsed = answer;
       if (!parsed) return;
       const sessionRow = body.channel?.id ? channels.findByChannelId(body.channel.id) : null;
       if (!sessionRow) return;
@@ -995,7 +1037,10 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         if ((body?.command ?? "").trim() === "/co-spawn") {
           const slashDeps = slashDepsFor(body.user_id);
           if (!isSlackLaunchAuthorized(slashDeps)) {
-            await ack({ response_type: "ephemeral", text: "このユーザーにはセッション起動権限がありません。" });
+            await ack({
+              response_type: "ephemeral",
+              text: await forwardSlackLaunchRequest(slashDeps, "/co-spawn による起動", (body?.text ?? "").trim() || null),
+            });
             return;
           }
           const args = (body?.text ?? "").trim();

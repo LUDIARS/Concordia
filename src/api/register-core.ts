@@ -437,6 +437,8 @@ export interface CoreDelegationDeps {
   harnessRules?: HarnessRulesRepo;
   /** 社員名簿 (役職権限登録リスト)。 未注入なら /v1/staff は生えない。 */
   staff?: StaffRepo;
+  /** 持ち主の判定器 (env だけから作る)。 未注入ならマージ・クローズ API は 503。 */
+  inputAuthority?: import("../staff/owner-principal.js").InputAuthorityResolver;
   /** PowerShell 実行の監査ログ。 未注入なら /v1/powershell は生えない (読み取りだけ)。 */
   powerShellAudit?: Pick<import("../db/powershell-audit.js").PowerShellAudit, "list">;
   /** Discord 配達の停止判定 (読み取りだけ)。 未注入なら /v1/discord/relay-health は生えない。 */
@@ -792,6 +794,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     submitLocalPr: deps.submitLocalPr,
     sessions: deps.repo,
     staff: deps.staff,
+    inputAuthority: deps.inputAuthority,
     revisorMerger: deps.revisorLocalPrMerger,
     revisorCloser: deps.revisorLocalPrCloser,
     revisorPromoter: deps.revisorLocalPrPromoter,

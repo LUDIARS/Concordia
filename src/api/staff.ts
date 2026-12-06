@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import type { StaffPlatform, StaffRepo } from "../db/staff-repo.js";
 import { eventBus } from "../events.js";
+import { isOwnerOnlyCapability } from "../staff/capability-authorization.js";
 import {
   CAPABILITY_LABEL,
   CAPABILITY_MIN_ROLE,
@@ -65,6 +66,8 @@ function capabilityLegend() {
     label: CAPABILITY_LABEL[capability],
     min_role: CAPABILITY_MIN_ROLE[capability],
     min_role_label: STAFF_ROLE_LABEL[CAPABILITY_MIN_ROLE[capability]],
+    // converse 以外は役職によらず Cc の持ち主だけが行える (capability-authorization.ts)。
+    owner_only: isOwnerOnlyCapability(capability),
   }));
 }
 

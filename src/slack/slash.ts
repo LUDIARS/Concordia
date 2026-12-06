@@ -5,18 +5,33 @@
 
 import { parseSlashCommand } from "./render.js";
 import type { DelegationTemplateLite } from "./delegation-modal.js";
+import {
+  OWNER_ONLY_REPLY,
+  ownerRequestReply,
+  type OwnerRequestNotice,
+} from "../staff/owner-request-notice.js";
 
 export interface SlashDeps {
   concordiaUrl: string;
   actorUserId?: string;
-  /** 社員名簿の役職に基づく spawn 権限判定 (ヒラ社員から可)。 未注入は deny (fail-closed)。 */
+  /** spawn は Cc の持ち主だけ (owner-principal.ts)。 未注入は deny (fail-closed)。 */
   isLaunchUserAllowed?: (userId: string) => boolean;
-  /** 同じく end-session 権限 (管理職以上)。 未注入は deny (fail-closed)。 */
+  /** 同じく end-session も持ち主だけ。 未注入は deny (fail-closed)。 */
   isSessionEndUserAllowed?: (userId: string) => boolean;
+  /** 持ち主でない人の起動を、 持ち主への依頼として通知する。 届いたら true。 */
+  notifyOwnerRequest?: (notice: OwnerRequestNotice) => Promise<boolean>;
 }
 
-const LAUNCH_DENIED = "このユーザーにはセッション起動権限がありません。";
-const SESSION_END_DENIED = "このユーザーにはセッション終了権限がありません (管理職以上が必要)。";
+const SESSION_END_DENIED = OWNER_ONLY_REPLY;
+
+/** 持ち主でない人の起動を断り、 持ち主へ依頼として伝える。 返り値は依頼者への返事。 */
+export async function forwardSlackLaunchRequest(deps: SlashDeps, action: string, detail: string | null): Promise<string> {
+  const requesterId = deps.actorUserId?.trim() ?? "";
+  if (!requesterId || !deps.notifyOwnerRequest) return ownerRequestReply(false);
+  const delivered = await deps.notifyOwnerRequest({ platform: "slack", requesterId, action, detail })
+    .catch(() => false);
+  return ownerRequestReply(delivered);
+}
 
 export function isSlackLaunchAuthorized(deps: SlashDeps): boolean {
   const userId = deps.actorUserId?.trim() ?? "";
@@ -84,7 +99,9 @@ const SPAWN_PROVIDERS = ["claude", "codex"] as const;
  * provider/cwd を構造化入力で受け、 /v1/admin/spawn-session に流して人間向け文を返す。
  */
 export async function spawnSession(deps: SlashDeps, providerRaw: string | undefined, cwdRaw?: string): Promise<string> {
-  if (!isSlackLaunchAuthorized(deps)) return LAUNCH_DENIED;
+  if (!isSlackLaunchAuthorized(deps)) {
+    return forwardSlackLaunchRequest(deps, "/concordia spawn による起動", [providerRaw, cwdRaw].filter(Boolean).join(" ") || null);
+  }
   const provider = (providerRaw ?? "claude").trim().toLowerCase();
   if (!SPAWN_PROVIDERS.includes(provider as (typeof SPAWN_PROVIDERS)[number])) {
     return `provider は ${SPAWN_PROVIDERS.join(" / ")} のいずれか。例: \`/concordia spawn claude\``;
@@ -116,7 +133,9 @@ export async function invokeDelegation(
   deps: SlashDeps,
   input: { call_name: string; args: Record<string, unknown>; cwd?: string; extra_prompt?: string; triggered_by?: string },
 ): Promise<string> {
-  if (!isSlackLaunchAuthorized(deps)) return LAUNCH_DENIED;
+  if (!isSlackLaunchAuthorized(deps)) {
+    return forwardSlackLaunchRequest(deps, `委託テンプレ ${input.call_name} の起動`, input.extra_prompt ?? null);
+  }
   const res = await fetch(`${deps.concordiaUrl}/v1/delegation/invoke`, {
     method: "POST",
     headers: { "content-type": "application/json" },

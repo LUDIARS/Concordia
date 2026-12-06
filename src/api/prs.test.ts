@@ -6,6 +6,7 @@ import { prsRouter, type PrsApiDeps } from "./prs.js";
 import { makeTestApp } from "../../tests/helpers/test-app.js";
 import { RevisorMergeError } from "../pr/revisor-merge-outcome.js";
 import type { RevisorLocalPr, RevisorLocalPrReader } from "../pr/revisor-client.js";
+import type { InputAuthority, InputAuthorityResolver } from "../staff/owner-principal.js";
 
 // makeTestApp は DB と全ルートを組み立てるため、審査で他ドメインと並走すると既定の 5 秒を超えることがある。
 const APP_TEST_TIMEOUT_MS = 20_000;
@@ -25,9 +26,32 @@ function addSession(env: ReturnType<typeof makeTestApp>, sessionId = "session-1"
   });
 }
 
-function addRequester(env: ReturnType<typeof makeTestApp>, role: "staff" | "manager", userId = "user-1"): void {
+/** env ごとの持ち主の判定 (owner-principal.ts)。 addRequester が登録する。 */
+const authoritiesByEnv = new WeakMap<object, Map<string, InputAuthority>>();
+
+function authoritiesOf(env: ReturnType<typeof makeTestApp>): Map<string, InputAuthority> {
+  let map = authoritiesByEnv.get(env);
+  if (!map) authoritiesByEnv.set(env, map = new Map());
+  return map;
+}
+
+function ownerAuthority(env: ReturnType<typeof makeTestApp>): InputAuthorityResolver {
+  return (_platform, userId) => authoritiesOf(env).get(userId) ?? "other";
+}
+
+/**
+ * 指示者を足す。 マージ・クローズは持ち主だけなので、 既定では指示者を持ち主として配線する。
+ * 役職は監査の記録に残るだけで、 可否は authority で決まる。
+ */
+function addRequester(
+  env: ReturnType<typeof makeTestApp>,
+  role: "staff" | "manager",
+  userId = "user-1",
+  authority: InputAuthority = "owner",
+): void {
   env.staff.touch({ platform: "discord", platformUserId: userId });
   env.staff.update("discord", userId, { role });
+  authoritiesOf(env).set(userId, authority);
   env.repo.appendEvent({
     session_id: "session-1",
     ts: 2,
@@ -59,6 +83,7 @@ function makePrsApp(
     prs: env.prs,
     sessions: env.repo,
     staff: env.staff,
+    inputAuthority: ownerAuthority(env),
     revisorMerger: { mergeLocalPr },
     revisor: revisor ?? undefined,
     managedProjects,
@@ -123,7 +148,27 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     });
   });
 
-  it("rejects a requester without merge_pr capability without merging", async () => {
+  it.each([
+    ["a manager who is not the owner", "other"],
+    ["a trusted sender (trust only skips holding the input)", "trusted"],
+  ] as const)("rejects %s without merging", async (_label, authority) => {
+    const env = makeTestApp();
+    addSession(env);
+    addRequester(env, "manager", "user-1", authority);
+    const mergeLocalPr = vi.fn(async () => undefined);
+
+    const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
+      method: "POST",
+      body: JSON.stringify({ session_id: "session-1" }),
+      headers: { "content-type": "application/json" },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "merge_not_authorized" });
+    expect(mergeLocalPr).not.toHaveBeenCalled();
+  });
+
+  it("lets the owner merge without any manager role", async () => {
     const env = makeTestApp();
     addSession(env);
     addRequester(env, "staff");
@@ -135,8 +180,32 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
       headers: { "content-type": "application/json" },
     });
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ error: "merge_not_authorized" });
+    expect(response.status).toBe(200);
+    expect(mergeLocalPr).toHaveBeenCalledWith("local-1");
+  });
+
+  it("is unavailable when no owner judge is wired (fail-closed)", async () => {
+    const env = makeTestApp();
+    addSession(env);
+    addRequester(env, "manager");
+    const mergeLocalPr = vi.fn(async () => undefined);
+    const app = new Hono();
+    app.route("/v1/prs", prsRouter({
+      prs: env.prs,
+      sessions: env.repo,
+      staff: env.staff,
+      revisorMerger: { mergeLocalPr },
+      revisor: defaultRevisorReader(),
+      managedProjects: defaultManagedProjects(),
+    }));
+
+    const response = await app.request("/v1/prs/local/local-1/merge", {
+      method: "POST",
+      body: JSON.stringify({ session_id: "session-1" }),
+      headers: { "content-type": "application/json" },
+    });
+
+    expect(response.status).toBe(503);
     expect(mergeLocalPr).not.toHaveBeenCalled();
   });
 
@@ -310,6 +379,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
       prs: env.prs,
       sessions: env.repo,
       staff: env.staff,
+      inputAuthority: ownerAuthority(env),
       revisorMerger: { mergeLocalPr },
       revisor: defaultRevisorReader(),
     }));
@@ -550,10 +620,10 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     expect(closeLocalPr.mock.calls[0]?.[1]).toHaveLength(500);
   });
 
-  it("rejects a requester without merge_pr capability without closing", async () => {
+  it("rejects a requester who is not the owner without closing, whatever the role", async () => {
     const env = makeTestApp();
     addSession(env);
-    addRequester(env, "staff");
+    addRequester(env, "manager", "user-1", "other");
     const closeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, async () => undefined, closeLocalPr)

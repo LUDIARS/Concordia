@@ -15,6 +15,7 @@
 
 import type { StaffPlatform, StaffRepo } from "../db/staff-repo.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 import type { StaffRole } from "../staff/roles.js";
 import type { RevisorLocalPrMerger } from "./revisor-client.js";
 
@@ -36,6 +37,8 @@ export interface LocalPrMergeAudit {
 export interface LocalPrMergeDeps {
   /** platform ごとの役職を live 参照する。 */
   staff: Pick<StaffRepo, "roleOf">;
+  /** 指示者が持ち主か (マージは持ち主だけ。 owner-principal.ts)。 */
+  inputAuthority: InputAuthorityResolver;
   /** Revisor の local PR マージ窓口。 */
   merger: RevisorLocalPrMerger;
   /** 成功時のみ呼ばれる監査シンク (構造化ログ + session event)。 */
@@ -72,6 +75,7 @@ export async function mergeLocalPrForRequester(
 ): Promise<LocalPrMergeResult> {
   const authorization = authorizeStaffCapability(
     deps.staff,
+    deps.inputAuthority,
     request.requester.platform,
     request.requester.userId,
     "merge_pr",

@@ -66,6 +66,8 @@ import { eventFromWsFrame, parseWsFrame } from "./shared/event-schema.js";
 import { StaffRepo } from "./db/staff-repo.js";
 import { createPowerShellRuntime } from "./powershell/runtime.js";
 import { authorizeStaffCapability } from "./staff/capability-authorization.js";
+import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "./staff/owner-principal.js";
+import { loadOwnerPrincipal } from "./staff/owner-principal-env.js";
 import { getReactionWorkflowReadiness } from "./shared/reaction-workflow-readiness.js";
 import { readChatWorkerLease, startChatWorkerLease } from "./bootstrap/chat.js";
 import { ChatMutationOutboxRepo } from "./db/chat-mutation-outbox-repo.js";
@@ -181,6 +183,10 @@ async function main(): Promise<void> {
   setWorkspaceRootsResolver(() => adminState.getWorkspaceRoots());
   // 権限判定の正本 = 社員名簿。 chat-worker は本体と同じ DB を開くので同じ名簿を読む。
   const staffRepo = new StaffRepo(db);
+  // 持ち主 (owner principal) は env だけで決める。 設定画面・API・AI セッションからは変えない。
+  // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
+  const ownerPrincipal = loadOwnerPrincipal(process.env, log);
+  const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
   const reactionWorkflowReadiness = getReactionWorkflowReadiness({
     enabled: adminState.getReactionWorkflowEnabled(),
     discordAuthorizedCount: staffRepo.countByCapability("discord", "merge_pr"),
@@ -346,18 +352,21 @@ async function main(): Promise<void> {
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "knowledge_intake").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "reaction_workflow").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, capability).allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, capability).allowed,
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "session_spawn").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_spawn").allowed,
+    // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
+    isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
+    ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "session_end").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
     isKillSwitchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "kill_switch").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
     checkDependencies,
     recordStaffAccess: (input) => {
       staffRepo.touch({
@@ -372,6 +381,7 @@ async function main(): Promise<void> {
     powerShell: createPowerShellRuntime({
       db,
       staff: staffRepo,
+      inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),
     }),
@@ -396,16 +406,19 @@ async function main(): Promise<void> {
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "knowledge_intake").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "reaction_workflow").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, capability).allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, capability).allowed,
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "session_spawn").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_spawn").allowed,
+    // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
+    isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
+    ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "session_end").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     recordStaffAccess: (input) => {
       staffRepo.touch({
         platform: "slack",

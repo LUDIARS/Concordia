@@ -11,6 +11,7 @@ import { StaffRepo } from "../db/staff-repo.js";
 import { createFederationConfigSnapshot, readHqStaffRoles } from "../federation/config-snapshot.js";
 import { parseFederationFrame } from "../federation/protocol.js";
 import { authorizeStaffCapability } from "./capability-authorization.js";
+import type { InputAuthorityResolver } from "./owner-principal.js";
 import { HQ_STAFF_ROLES_KEY, higherRole, hqRoleOf, parseHqStaffRoles, serializeHqStaffRoles } from "./hq-staff-roles.js";
 
 const NECO = "905235114026467350";
@@ -47,14 +48,17 @@ describe("site authorization with HQ roles", () => {
   const storeHqRoles = (value: string) =>
     db.prepare("INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)").run(HQ_STAFF_ROLES_KEY, value);
 
-  it("lets an HQ manager end sessions at a site where the local roster says staff", () => {
+  it("raises the site role from the HQ roster, but the role alone does not authorize operations", () => {
     const staff = new StaffRepo(db);
+    const notOwner: InputAuthorityResolver = () => "other";
+    const owner: InputAuthorityResolver = () => "owner";
     staff.touch({ platform: "discord", platformUserId: NECO, displayName: "neco" });
-    expect(authorizeStaffCapability(staff, "discord", NECO, "session_end").allowed).toBe(false);
+    expect(staff.roleOf("discord", NECO)).toBe("staff");
     storeHqRoles(serializeHqStaffRoles([{ platform: "discord", user_id: NECO, role: "manager" }]));
     expect(staff.roleOf("discord", NECO)).toBe("manager");
-    expect(authorizeStaffCapability(staff, "discord", NECO, "session_end").allowed).toBe(true);
-    expect(authorizeStaffCapability(staff, "discord", NECO, "kill_switch").allowed).toBe(false);
+    // converse 以外は持ち主かどうかで決まる (owner-principal.ts)。 役職は監査の記録に残るだけ。
+    expect(authorizeStaffCapability(staff, notOwner, "discord", NECO, "session_end").allowed).toBe(false);
+    expect(authorizeStaffCapability(staff, owner, "discord", NECO, "session_end")).toMatchObject({ allowed: true, role: "manager" });
   });
 
   it("never lowers a role raised in the site's own roster, and ignores a broken stored value", () => {

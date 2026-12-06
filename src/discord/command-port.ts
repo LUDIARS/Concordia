@@ -69,8 +69,15 @@ export interface DiscordCommandDeps {
    * 社員名簿 (staff_members) の役職に基づく権限判定。 いずれも未注入なら deny 側に倒す
    * (fail-closed) — 名簿が配線されていない環境で権限操作を通すべきではない。
    */
-  /** セッションの spawn (ヒラ社員から可。 起動の承認は廃止、 staff-roster.md §3)。 */
+  /** セッションの spawn (Cc の持ち主だけ。 owner-principal.ts)。 */
   isLaunchUserAllowed?: (userId: string) => boolean;
+  /**
+   * 押した人が Cc の持ち主か。 ツールの許可カード・AI の質問への回答に使う。
+   * 未注入なら誰も持ち主でない (fail-closed)。
+   */
+  isOwnerUser?: (userId: string) => boolean;
+  /** 持ち主でない人の起動を持ち主への依頼として通知する。 届いたら true。 */
+  notifyOwnerRequest?: (notice: import("../staff/owner-request-notice.js").OwnerRequestNotice) => Promise<boolean>;
   /**
    * 起動以外のセッション運用操作 (`session_control`, 管理職以上): effort の変更・プラン判断・
    * 訂正の登録・Test forum の実行設定・`/project-code add`。 未注入は deny (fail-closed)。

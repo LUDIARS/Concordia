@@ -131,6 +131,9 @@ function makeReadModel(): ChatReadModel {
   };
 }
 
+/** 持ち主として配線する Slack ユーザー (owner-principal.ts)。 */
+const OWNER = "UOWNER01";
+
 async function startHarness(archiveDelayMin = 30, reactionWorkflowEnabled = false) {
   const db = makeTestDb();
   const web = makeWeb();
@@ -152,6 +155,7 @@ async function startHarness(archiveDelayMin = 30, reactionWorkflowEnabled = fals
     reactionWorkflowEnabled,
     customWorkflowsPath,
     isReactionWorkflowUserAllowed: () => reactionWorkflowEnabled,
+    isOwnerUser: (userId) => userId === OWNER,
     webClient: web as unknown as WebClient,
     socketClient: socket as unknown as SocketModeClient,
   });
@@ -343,6 +347,7 @@ describe("Slack bot session-per-channel", () => {
     await interactive({
       body: {
         type: "block_actions",
+        user: { id: OWNER },
         channel: { id: "C1" },
         message: { ts: "question-ts" },
         actions: [{ action_id: "cc_answer:9:0" }],
@@ -353,6 +358,54 @@ describe("Slack bot session-per-channel", () => {
 
     eventBus.emit({ type: "session.ended", session_id: "session-1", ts: 100 });
     await vi.waitFor(() => expect(web.conversations.archive).toHaveBeenCalledWith({ channel: "C1" }));
+    await platform.stop();
+  });
+
+  it.each([
+    { label: "a non-owner", user: { id: "UOTHER01" } },
+    { label: "an unknown presser", user: undefined },
+  ])("does not let $label answer an AI question", async ({ user }) => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { platform, web, socket } = await startHarness(0);
+    await platform.ensureSessionSurface("session-1");
+    const interactive = socket.handlers.get("interactive");
+    if (!interactive) throw new Error("interactive handler missing");
+    for (const actionId of ["cc_answer:9:0", "cc_answer_other:9"]) {
+      await interactive({
+        body: { type: "block_actions", user, trigger_id: "t1", channel: { id: "C1" }, message: { ts: "q" }, actions: [{ action_id: actionId }] },
+        ack: vi.fn(async () => {}),
+      } as never);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(web.views.open).not.toHaveBeenCalled();
+    if (user) {
+      expect(web.chat.postEphemeral).toHaveBeenCalledWith(expect.objectContaining({ user: user.id, text: expect.stringContaining("持ち主だけ") }));
+    }
+    await platform.stop();
+  });
+
+  it("rejects a free-text answer submitted by a non-owner", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { platform, socket } = await startHarness(0);
+    const interactive = socket.handlers.get("interactive");
+    if (!interactive) throw new Error("interactive handler missing");
+    const ack = vi.fn(async () => {});
+    await interactive({
+      body: {
+        type: "view_submission",
+        user: { id: "UOTHER01" },
+        view: {
+          callback_id: "concordia_question_other",
+          private_metadata: JSON.stringify({ session_id: "session-1", question_id: 9 }),
+          state: { values: { question_other_block: { question_other_text: { value: "yes" } } } },
+        },
+      },
+      ack,
+    } as never);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(ack).toHaveBeenCalledWith(expect.objectContaining({ response_action: "errors" }));
     await platform.stop();
   });
 

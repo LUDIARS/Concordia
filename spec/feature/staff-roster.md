@@ -25,6 +25,11 @@ updated: 2026-08-24
 
 > 所属ドメイン: [`governance`](../domains/governance.domain.json)
 
+> **2026-12 改修**: 会話 (`converse`) 以外の操作の可否は、役職ではなく **Cc の持ち主かどうか** で決まる
+> ([`../setup/owner-principal.md`](../setup/owner-principal.md))。 持ち主は役職によらずすべての操作ができ、
+> 持ち主でない人は役職が何であっても断る。 下の役職表は、マージ監査の記録と、組織としての判定
+> (相談の承認者・個人予算の調整など) にだけ残る。
+
 ## 1. 目的
 
 Concordia の LLM に触れる platform ユーザ (Discord / Slack) を台帳に記録し、 **役職**で

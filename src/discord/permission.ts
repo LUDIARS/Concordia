@@ -182,13 +182,22 @@ export async function postPermissionRequest(
       });
 }
 
+/**
+ * 許可カードのボタン。 ツールの許可は Cc の持ち主だけが行える (owner-authority-principles.md
+ * 原則 6)。 押した人が持ち主でなければ、 応答を Cc へ送らずに断る。 判定器が未注入なら
+ * 誰も持ち主でない (fail-closed)。
+ */
 export async function dispatchPermissionInteraction(
   interaction: Interaction,
-  deps: DiscordCommandDeps,
+  deps: Pick<DiscordCommandDeps, "permissionActions" | "concordiaUrl" | "isOwnerUser">,
 ): Promise<void> {
   if (!interaction.isButton()) return;
   const parsed = parseCustomId(interaction.customId);
   if (!parsed) return;
+  if (deps.isOwnerUser?.(interaction.user.id) !== true) {
+    await interaction.reply({ content: "ツールの許可はこの Cc の持ち主だけが行えます。", ephemeral: true });
+    return;
+  }
   const store = deps.permissionActions;
   const action = store?.get(parsed.token);
   if (!store || !action) {

@@ -39,6 +39,7 @@ Concordia は多機能サービス (loopback でのセッション協調 + Disco
 |--------------|--------|-----------|
 | まず Concordia 本体を起動して session 協調を使う | [core.md](core.md) | `CONCORDIA_HOST` / `PORT` / `DB_PATH` / sweeper タイムアウト |
 | **Windows** で正しく起動する (git-bash 問題等) | [windows.md](windows.md) | `CLAUDE_CODE_GIT_BASH_PATH` / port 11111 事情 |
+| **配備の前に**持ち主を指定する (未設定だと誰も操作できない) | [owner-principal.md](owner-principal.md) | `CONCORDIA_OWNER_DISCORD_IDS` / `CONCORDIA_OWNER_SLACK_IDS` |
 | Discord で session を見る / 操作する | [discord.md](discord.md) | `CONCORDIA_DISCORD_*` + privileged intent |
 | Slack で session を見る / 操作する | [slack.md](slack.md) | `CONCORDIA_SLACK_*` + Socket Mode + `/concordia` slash |
 | サービス監視 / auto-fix (旧 Excubitor) を有効化 | [observability.md](observability.md) | `catalog/services.yaml` / `LUDIARS_ROOT` / bash path |

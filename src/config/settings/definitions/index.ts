@@ -34,6 +34,7 @@ import {
 import { GLAB_UNITY_HUB_SETTINGS } from "./glab-unity-hub.js";
 import { POWERSHELL_SETTINGS } from "./powershell.js";
 import { IO_VOICE_SETTINGS } from "./io-voice.js";
+import { OWNER_PRINCIPAL_SETTINGS } from "./owner-principal.js";
 
 const ALL: readonly SettingDefinition[] = [
   ...CORE_SETTINGS,
@@ -58,6 +59,7 @@ const ALL: readonly SettingDefinition[] = [
   ...GLAB_UNITY_HUB_SETTINGS,
   ...POWERSHELL_SETTINGS,
   ...IO_VOICE_SETTINGS,
+  ...OWNER_PRINCIPAL_SETTINGS,
 ];
 
 function validate(definitions: readonly SettingDefinition[]): readonly SettingDefinition[] {

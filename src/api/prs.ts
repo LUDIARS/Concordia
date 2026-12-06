@@ -45,6 +45,7 @@ import { findLocalPrById, isAlreadyMerged } from "../pr/revisor-merge-confirm.js
 import { decideProjectMergeAuthorization } from "../pr/project-merge-authorization.js";
 import { lastHumanRequester } from "../control/requester.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 import { createChildLogger } from "../shared/logger.js";
 
 export interface PrsApiDeps {
@@ -64,6 +65,8 @@ export interface PrsApiDeps {
   sessions?: Pick<SessionsRepo, "recentEvents" | "eventsByKind" | "appendEvent" | "findSession">;
   /** platform ごとの staff role を live 参照する。 */
   staff?: Pick<StaffRepo, "roleOf">;
+  /** 指示者が持ち主か。 マージ・クローズは持ち主だけ。 未注入なら誰も持ち主でない (fail-closed)。 */
+  inputAuthority?: InputAuthorityResolver;
   /**
    * 対象 PR のプロジェクトが Cc の管理下にあるかの読み口 (マージ認可の土台)。
    * 未注入なら管理集合を確認できないため、 マージは fail-closed で 503。
@@ -305,7 +308,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const sessions = deps.sessions;
     // 読み取り口が無い構成では PR の所属プロジェクトを確認できない。 確認できないまま
     // マージを通さない (プロジェクト一致が認可の土台なので、 これは可用性ではなく認可の問題)。
-    if (!sessions || !deps.staff || !deps.revisorMerger || !deps.revisor || !deps.managedProjects) {
+    if (!sessions || !deps.staff || !deps.inputAuthority || !deps.revisorMerger || !deps.revisor || !deps.managedProjects) {
       return c.json({ error: "local_pr_merge_unavailable" }, 503);
     }
     const localPrId = c.req.param("id").trim();
@@ -327,7 +330,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const requester = lastHumanRequester(sessions.eventsByKind(sessionId, "inject"));
     if (!requester) return c.json({ error: "merge_authorizer_unknown" }, 403);
 
-    const authorization = authorizeStaffCapability(deps.staff, requester.platform, requester.userId, "merge_pr");
+    const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
     if (!authorization.allowed) {
       return c.json({ error: "merge_not_authorized", detail: authorization.detail }, 403);
     }
@@ -428,7 +431,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
    * だけ通せないのは、 権限モデルとしても一貫しない。
    */
   app.post("/local/:id/close", async (c) => {
-    if (!deps.sessions || !deps.staff || !deps.revisorCloser) {
+    if (!deps.sessions || !deps.staff || !deps.inputAuthority || !deps.revisorCloser) {
       return c.json({ error: "local_pr_close_unavailable" }, 503);
     }
     const localPrId = c.req.param("id").trim();
@@ -446,7 +449,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const requester = lastHumanRequester(deps.sessions.recentEvents(sessionId, 100));
     if (!requester) return c.json({ error: "close_authorizer_unknown" }, 403);
 
-    const authorization = authorizeStaffCapability(deps.staff, requester.platform, requester.userId, "merge_pr");
+    const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
     if (!authorization.allowed) {
       return c.json({ error: "close_not_authorized", detail: authorization.detail }, 403);
     }

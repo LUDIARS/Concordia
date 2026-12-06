@@ -237,10 +237,8 @@ import type { DepartmentOutputItem } from "../departments/settings.js";
 import { departmentSessionForumId, ensureDepartmentForum, needsDepartmentForum, sessionForumNameFor } from "./department-forum.js";
 import { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { AutoLoopRepository } from "../auto-loop/repository.js";
-import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { answerAutoLoopQuestion, startAutoLoopDiscord } from "./auto-loop.js";
 import { answerTriageQuestion, startTriageDiscord, type TriageDiscordControls } from "./actio-triage.js";
-import { TRIAGE_QUESTION_OWNER } from "../taskflow/triage-runtime.js";
 import type { DomainReviewPostPort } from "../domain-review/service.js";
 import { createDiscordDomainReviewPoster } from "./domain-review-post.js";
 import { MemoriaClient } from "../memoria/client.js";
@@ -248,6 +246,8 @@ import { TeamMetricsRepo, localMidnightSec } from "../db/team-metrics-repo.js";
 import { renderTeamCostReport } from "./team-cost-report.js";
 import { DiscordGatewayPool } from "./gateway-pool.js";
 import type { SessionInjectEmitter } from "../shared/injection-provenance.js";
+import { OWNER_ONLY_REPLY, deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
+import { mayAnswerQuestion } from "./question-authorization.js";
 
 /**
  * スレッドタイトルに載せる作業リポ群。 Lictor が active repo を 1 本も報告して
@@ -418,11 +418,18 @@ export interface DiscordBotDeps {
    * 誰でも押せるので、 発火可否ではなく「指示の内容が実行できるか」を見る。
    */
   hasStaffCapability?: (userId: string, capability: import("../staff/roles.js").StaffCapability) => boolean;
-  /** セッションの spawn / delegation 起動 (ヒラ社員から可。 承認なし)。 */
+  /** セッションの spawn / delegation 起動 (Cc の持ち主だけ)。 */
   isLaunchUserAllowed?: (userId: string) => boolean;
+  /**
+   * Discord ユーザーが Cc の持ち主か (env だけで決まる。 owner-principal.ts)。 ツールの許可・
+   * AI の質問への回答に使う。 未注入なら誰も持ち主でない (fail-closed)。
+   */
+  isOwnerUser?: (userId: string) => boolean;
+  /** 持ち主の Discord ユーザー ID。 持ち主でない人の依頼を DM で伝える宛先。 */
+  ownerUserIds?: () => readonly string[];
   /** セッションの end-session (管理職以上)。 */
   isSessionEndUserAllowed?: (userId: string) => boolean;
-  /** キルスイッチ = Excubitor 経由のサービス起動 / 再起動 (執行役員のみ)。 */
+  /** キルスイッチ = Excubitor 経由のサービス起動 / 再起動 (Cc の持ち主だけ)。 */
   isKillSwitchUserAllowed?: (userId: string) => boolean;
   /** 兄弟サービスの設定・接続診断。 */
   checkDependencies?: DiscordCommandDeps["checkDependencies"];
@@ -579,6 +586,16 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
 
   const gatewayLease = (deps.gatewayPool ?? new DiscordGatewayPool()).acquire(env.token);
   const client = gatewayLease.client;
+  const isOwnerUser = (userId: string): boolean => deps.isOwnerUser?.(userId) === true;
+  /** 持ち主でない人の起動などを、 持ち主への依頼として DM で伝える (届いたら true)。 */
+  const notifyOwnerRequest = (notice: OwnerRequestNotice): Promise<boolean> => deliverOwnerRequestNotice({
+    ownerIds: deps.ownerUserIds?.() ?? [],
+    send: async (ownerId, text) => {
+      const user = await client.users.fetch(ownerId);
+      await user.send({ content: text.slice(0, 1900), allowedMentions: { parse: [] } });
+    },
+    log,
+  }, notice);
 
   const configRepo = makeDiscordConfigRepo(deps.db, scope);
   const sessionChannelsRepo = makeDiscordSessionChannelsRepo(deps.db, scope);
@@ -739,7 +756,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     repository: new AutoLoopRepository(deps.db),
     projects: projectCodesRepo,
     listCategories: deps.listAutoLoopCategories,
-    canManage: (userId: string) => roleAtLeast(staffRepo.roleOf("discord", userId), "manager"),
+    // 自動ループの管理と、 その質問への回答は持ち主だけ (session_control)。
+    canManage: (userId: string) => deps.hasStaffCapability?.(userId, "session_control") === true,
   };
   /** プロジェクトを持たない相談部署か (tech-consultation.md §6)。 壊れた設定は false (受けない)。 */
   const isDepartmentProjectlessConsult = (department: DepartmentRow): boolean => {
@@ -2318,7 +2336,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           if (result.authorized === false) {
             return {
               handled: true,
-              reply: "このユーザーにはレビュー回答の記録権限がありません (管理職以上が必要)。",
+              reply: OWNER_ONLY_REPLY,
             };
           }
           if (result.kind === "plan-question") {
@@ -2351,7 +2369,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           if (isSessionControlUserAllowed?.(authorId) !== true) {
             return {
               handled: true,
-              reply: "このユーザーにはプラン判断権限がありません (管理職以上が必要)。",
+              reply: OWNER_ONLY_REPLY,
             };
           }
           const code = match[1]!.toUpperCase();
@@ -2474,6 +2492,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 帰属させる (ownsSession の subsidiary-only 可視判定を壊さないため)。
       subsidiaryId,
       isLaunchUserAllowed: deps.isLaunchUserAllowed,
+      notifyOwnerRequest,
       // 起動に要る情報 (関係プロジェクト / タスク内容 / 起動テンプレ) が投稿から取れない
       // ときは、平文の拒否で終わらせずスレッド内で聞き返す (2026-09-01 neco 指示 3、
       // テンプレ (モデル) の質問は 2026-09-02 neco 指示)。
@@ -2771,14 +2790,16 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       revisor: deps.revisor,
       answerQuestion: deps.answerQuestion,
       autoLoop,
-      authorizePendingQuestion: (row, reply) => {
-        if (row.session_id === TRIAGE_QUESTION_OWNER) {
-          return !subsidiaryId && deps.actioTriage?.canRun() === true && autoLoop?.canManage(reply.user.id) === true
-            && reply.channelId === row.discord_channel_id;
-        }
-        return row.session_id !== AUTO_LOOP_QUESTION_OWNER
-          || (autoLoop?.canManage(reply.user.id) === true && reply.channelId === row.discord_channel_id);
-      },
+      // AI の質問への回答は持ち主だけ (question-authorization.ts)。 トリアージ・自動ループの質問は
+      // さらに管理者 (持ち主) が質問のチャンネルから答えたときだけ通す。
+      authorizePendingQuestion: (row, reply) => mayAnswerQuestion(
+        { questionSessionId: row.session_id, questionChannelId: row.discord_channel_id, userId: reply.user.id, channelId: reply.channelId },
+        {
+          isOwnerUser,
+          canManageAutoLoop: autoLoop?.canManage,
+          canRunTriage: () => !subsidiaryId && deps.actioTriage?.canRun() === true,
+        },
+      ),
       answerTriageQuestion: (body, actor) => deps.actioTriage
         ? answerTriageQuestion(deps.actioTriage, pendingQuestionsRepo, body, actor)
         : { ok: false, status: 404, error: "質問が見つかりません。" },
@@ -2800,6 +2821,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 拠点での起動は本社 Bot だけ (子会社 Bot は連合 listener を持たない)。
       ...(!subsidiaryId && deps.spawnSites ? { spawnSites: deps.spawnSites } : {}),
       isLaunchUserAllowed: deps.isLaunchUserAllowed,
+      isOwnerUser,
+      notifyOwnerRequest,
       isSessionControlUserAllowed,
       // プライベート相談。 子会社 Bot は自社のプロジェクトを持たない相談部署だけを扱う (tech-consultation.md §6)。
       consult: consultDeps,

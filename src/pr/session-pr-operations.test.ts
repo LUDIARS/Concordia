@@ -3,6 +3,7 @@ import { SessionPrOperations, type SessionPrOperationsDeps } from "./session-pr-
 import type { LocalPrMergeAudit } from "./local-pr-merge.js";
 import type { RevisorLocalPrSummary } from "./revisor-local-pr-client.js";
 import type { StaffRole } from "../staff/roles.js";
+import type { InputAuthority } from "../staff/owner-principal.js";
 
 const SESSION = {
   id: "sess-1",
@@ -21,6 +22,7 @@ const OPEN_PR: RevisorLocalPrSummary = {
 
 function makeOperations(options: {
   role?: StaffRole | null;
+  authority?: InputAuthority;
   pullRequests?: RevisorLocalPrSummary[];
   session?: ReturnType<SessionPrOperationsDeps["sessions"]["findSession"]>;
   submit?: Awaited<ReturnType<SessionPrOperationsDeps["submit"]>>;
@@ -39,6 +41,8 @@ function makeOperations(options: {
     listLocalPullRequests: async () => options.pullRequests ?? [OPEN_PR],
     merge: {
       staff: { roleOf: () => options.role ?? null },
+      // マージは持ち主だけ。 既定では押した人を持ち主として配線する。
+      inputAuthority: () => options.authority ?? "owner",
       merger: { mergeLocalPr },
       audit: (record) => audits.push(record),
     },
@@ -96,8 +100,8 @@ describe("SessionPrOperations.mergeLocalPr", () => {
     }]);
   });
 
-  it("refuses when the requester lacks merge_pr", async () => {
-    const { operations, audits, mergeLocalPr } = makeOperations({ role: "staff" });
+  it("refuses a requester who is not the owner, even a manager", async () => {
+    const { operations, audits, mergeLocalPr } = makeOperations({ role: "manager", authority: "other" });
     const outcome = await operations.mergeLocalPr({ sessionId: "sess-1", actor });
 
     expect(mergeLocalPr).not.toHaveBeenCalled();
@@ -106,11 +110,18 @@ describe("SessionPrOperations.mergeLocalPr", () => {
     expect((outcome as { detail: string }).detail).toContain("PR のマージ");
   });
 
-  it("refuses when the reactor is not on the staff roster", async () => {
-    const { operations, mergeLocalPr } = makeOperations({ role: null });
+  it("refuses a trusted sender: trust only skips holding the input", async () => {
+    const { operations, mergeLocalPr } = makeOperations({ role: "executive", authority: "trusted" });
     const outcome = await operations.mergeLocalPr({ sessionId: "sess-1", actor });
     expect(mergeLocalPr).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({ kind: "not_authorized" });
+  });
+
+  it("lets the owner merge without any roster role", async () => {
+    const { operations, mergeLocalPr } = makeOperations({ role: null });
+    const outcome = await operations.mergeLocalPr({ sessionId: "sess-1", actor });
+    expect(mergeLocalPr).toHaveBeenCalledWith("lpr-1");
+    expect(outcome).toMatchObject({ ok: true, kind: "merged" });
   });
 
   it("reports no_local_pr when the branch has no open local PR", async () => {

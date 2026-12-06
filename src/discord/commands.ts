@@ -69,6 +69,7 @@ import powerShellCommand from "./commands/powershell.js";
 import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
 import { backlogCommands, handleBacklogCommand } from "./actio-backlog-command.js";
 import { autoLoopCommand } from "./auto-loop.js";
+import { OWNER_ONLY_REPLY, ownerRequestReply } from "../staff/owner-request-notice.js";
 export type { DiscordCommandDeps, DiscordCommandSpec } from "./command-port.js";
 
 /** ワークフロー有効化フラグを都度解決する resolver (省略時は全て有効扱い)。 */
@@ -200,8 +201,8 @@ export async function dispatchInteraction(interaction: Interaction, deps: Discor
   }
   if (await handleBacklogCommand(interaction, deps.backlogAdmission)) return;
   const privileged = classifyPrivilegedInteraction(interaction);
-  // 起動 (/spawn) は役職の承認を待たない (staff-roster.md §3)。 session_spawn はヒラ社員から
-  // 通るので、 ここで弾かれるのは名簿の判定器が未配線 (fail-closed) か、 他の権限が要る操作だけ。
+  // converse 以外の操作は Cc の持ち主だけ (owner-principal.ts)。 持ち主でない人の起動は
+  // 実行せず、 持ち主への依頼として通知する。 判定器が未配線なら deny (fail-closed)。
   if (privileged && !isPrivilegedActorAllowed(interaction, deps, privileged)) {
     const userId = "user" in interaction ? interaction.user?.id ?? "" : "";
     deps.log.warn(
@@ -213,8 +214,11 @@ export async function dispatchInteraction(interaction: Interaction, deps: Discor
       // its own acknowledgement API instead of letting it reach the command.
       await interaction.respond([]).catch(() => { /* interaction may have expired; best-effort */ });
     } else if (interaction.isRepliable()) {
+      const content = privileged.forwardAsOwnerRequest && userId
+        ? ownerRequestReply(await forwardOwnerRequest(interaction, deps, userId))
+        : privileged.denyMessage;
       await interaction.reply({
-        content: privileged.denyMessage,
+        content,
         ephemeral: true,
       }).catch(() => { /* interaction may already be acknowledged; best-effort */ });
     }
@@ -398,22 +402,25 @@ interface PrivilegedInteraction {
   capability: "session_spawn" | "session_control" | "session_end" | "session_succession" | "kill_switch";
   /** 拒否時に本人へ返す ephemeral メッセージ。 */
   denyMessage: string;
+  /** 拒否したうえで持ち主への依頼として通知するか (起動だけ)。 */
+  forwardAsOwnerRequest?: boolean;
   check: (deps: DiscordCommandDeps) => ((userId: string) => boolean) | undefined;
 }
 
 const PRIVILEGED_SESSION_SPAWN: PrivilegedInteraction = {
   capability: "session_spawn",
-  denyMessage: "このユーザーにはセッション起動権限がありません。",
+  denyMessage: OWNER_ONLY_REPLY,
+  forwardAsOwnerRequest: true,
   check: (deps) => deps.isLaunchUserAllowed,
 };
 const PRIVILEGED_SESSION_END: PrivilegedInteraction = {
   capability: "session_end",
-  denyMessage: "このユーザーにはセッション終了権限がありません (管理職以上が必要)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => deps.isSessionEndUserAllowed,
 };
 const PRIVILEGED_SESSION_SUCCESSION: PrivilegedInteraction = {
   capability: "session_succession",
-  denyMessage: "このユーザーにはセッション移行権限がありません (起動・終了の両権限が必要)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => {
     const canLaunch = deps.isLaunchUserAllowed;
     const canEnd = deps.isSessionEndUserAllowed;
@@ -423,22 +430,22 @@ const PRIVILEGED_SESSION_SUCCESSION: PrivilegedInteraction = {
 };
 const PRIVILEGED_KILL_SWITCH: PrivilegedInteraction = {
   capability: "kill_switch",
-  denyMessage: "このユーザーにはサービス操作権限がありません (執行役員のみ)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => deps.isKillSwitchUserAllowed,
 };
 const PRIVILEGED_EFFORT_CHANGE: PrivilegedInteraction = {
   capability: "session_control",
-  denyMessage: "このユーザーには effort の変更権限がありません (管理職以上が必要)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => deps.isSessionControlUserAllowed,
 };
 const PRIVILEGED_PLAN_DECISION: PrivilegedInteraction = {
   capability: "session_control",
-  denyMessage: "このユーザーにはプラン承認・受け入れ権限がありません (管理職以上が必要)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => deps.isSessionControlUserAllowed,
 };
 const PRIVILEGED_PROJECT_BINDING: PrivilegedInteraction = {
   capability: "session_control",
-  denyMessage: "このユーザーにはプロジェクトコードの登録権限がありません (管理職以上が必要)。",
+  denyMessage: OWNER_ONLY_REPLY,
   check: (deps) => deps.isSessionControlUserAllowed,
 };
 
@@ -493,6 +500,26 @@ function classifyPrivilegedInteraction(interaction: Interaction): PrivilegedInte
     return null;
   }
   return null;
+}
+
+/** 持ち主でない人の起動を、 持ち主への依頼として通知する。 届いたら true。 */
+async function forwardOwnerRequest(
+  interaction: Interaction,
+  deps: DiscordCommandDeps,
+  userId: string,
+): Promise<boolean> {
+  if (!deps.notifyOwnerRequest) return false;
+  const command = interaction.isChatInputCommand() ? `/${interaction.commandName}` : "コントロールパネル";
+  const detail = interaction.isChatInputCommand()
+    ? interaction.options.data.map((option) => `${option.name}: ${String(option.value ?? "")}`).join("\n")
+    : null;
+  return deps.notifyOwnerRequest({
+    platform: "discord",
+    requesterId: userId,
+    action: `${command} による起動`,
+    whereId: interaction.channelId ?? null,
+    detail,
+  }).catch(() => false);
 }
 
 /** 判定関数が未注入なら deny (fail-closed)。 */

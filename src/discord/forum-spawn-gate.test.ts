@@ -59,10 +59,10 @@ function makeDeps(patch: Partial<ForumSpawnDeps> = {}): ForumSpawnDeps {
 
 describe("forum spawn launch gate + guard wiring", () => {
   // 起動の承認カードは廃止した (2026-10-03)。 名簿の判定器が拒否・未配線なら平文で断る (fail-closed)。
-  it("replies with a flat deny when the roster check refuses the owner", async () => {
+  it("does not launch when the poster is not the owner", async () => {
     const deps = makeDeps({ isLaunchUserAllowed: () => false });
     await handleForumSpawnThread(deps, makeThread());
-    expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("起動権限"));
+    expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("持ち主だけが行えます"));
   });
 
   it("stops before template selection when the subsidiary guard denies", async () => {

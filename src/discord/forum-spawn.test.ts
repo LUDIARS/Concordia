@@ -401,14 +401,26 @@ describe("forum spawn", () => {
     );
   });
 
-  it("rejects a non-allowlisted owner before the selector", async () => {
+  it("does not launch for a non-owner and says the owner could not be told when no notifier is wired", async () => {
     const deps = makeDeps({ isLaunchUserAllowed: () => false });
     await handleForumSpawnThread(deps, makeThread({ ownerId: "human-denied" }));
     expect(deps.selectTemplate).not.toHaveBeenCalled();
     expect(deps.postToThread).toHaveBeenCalledWith(
       "thread-1",
-      expect.stringContaining("起動権限がありません"),
+      expect.stringContaining("持ち主に伝えられなかった"),
     );
+  });
+
+  it("forwards a non-owner post to the owner as a launch request instead of launching", async () => {
+    const notifyOwnerRequest = vi.fn(async () => true);
+    const deps = makeDeps({ isLaunchUserAllowed: () => false, notifyOwnerRequest });
+    const thread = makeThread({ ownerId: "human-other" });
+    await handleForumSpawnThread(deps, thread);
+    expect(deps.selectTemplate).not.toHaveBeenCalled();
+    expect(notifyOwnerRequest).toHaveBeenCalledWith(expect.objectContaining({
+      platform: "discord", requesterId: "human-other", whereId: "thread-1", detail: thread.name,
+    }));
+    expect(deps.postToThread).toHaveBeenCalledWith("thread-1", expect.stringContaining("持ち主に依頼として伝えました"));
   });
 
   it("stamps the owning subsidiary on the selected template invoke", async () => {

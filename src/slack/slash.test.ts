@@ -42,7 +42,7 @@ describe("spawnSession (構造化入力 — slash と custom function 共通)", 
   ])("$label Slack user ID は fetch 前に拒否する", async ({ actorUserId }) => {
     const f = vi.spyOn(globalThis, "fetch");
     const out = await spawnSession({ ...deps, actorUserId }, "codex");
-    expect(out).toContain("起動権限がありません");
+    expect(out).toContain("持ち主だけが行えます");
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -92,8 +92,33 @@ describe("invokeDelegation launch authorization", () => {
       { ...authorizedDeps, actorUserId: "U-denied" },
       { call_name: "impl", args: {} },
     );
-    expect(out).toContain("起動権限がありません");
+    expect(out).toContain("持ち主だけが行えます");
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("non-owner launch is forwarded to the owner", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("notifies the owner instead of spawning and tells the requester", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    const notifyOwnerRequest = vi.fn(async () => true);
+    const out = await spawnSession({ ...authorizedDeps, actorUserId: "U-other", notifyOwnerRequest }, "codex", "repo");
+    expect(f).not.toHaveBeenCalled();
+    expect(notifyOwnerRequest).toHaveBeenCalledWith({
+      platform: "slack", requesterId: "U-other", action: "/concordia spawn による起動", detail: "codex repo",
+    });
+    expect(out).toContain("持ち主に依頼として伝えました");
+  });
+
+  it("does not claim to have told the owner when the notice was not delivered", async () => {
+    const notifyOwnerRequest = vi.fn(async () => false);
+    const out = await invokeDelegation(
+      { ...authorizedDeps, actorUserId: "U-other", notifyOwnerRequest },
+      { call_name: "impl", args: {}, extra_prompt: "直して" },
+    );
+    expect(notifyOwnerRequest).toHaveBeenCalledOnce();
+    expect(out).toContain("持ち主に伝えられなかった");
   });
 });
 
@@ -105,7 +130,7 @@ describe("runSlackSlash end-session authorization", () => {
   it("denies end for a user without the session_end capability", async () => {
     const f = vi.spyOn(globalThis, "fetch");
     const out = await runSlackSlash({ ...authorizedDeps, actorUserId: "U-denied" }, "end ab12cd34");
-    expect(out).toContain("セッション終了権限がありません");
+    expect(out).toContain("持ち主だけが行えます");
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -113,7 +138,7 @@ describe("runSlackSlash end-session authorization", () => {
     const f = vi.spyOn(globalThis, "fetch");
     const { isSessionEndUserAllowed: _omitted, ...deps } = authorizedDeps;
     const out = await runSlackSlash(deps, "end ab12cd34");
-    expect(out).toContain("セッション終了権限がありません");
+    expect(out).toContain("持ち主だけが行えます");
     expect(f).not.toHaveBeenCalled();
   });
 });

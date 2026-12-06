@@ -403,6 +403,8 @@ import { createBacklogAdmission } from "../platform/actio-chat-admission.js";
 import { createChatScopeCache } from "../platform/actio-chat-scope-cache.js";
 import { StaffRepo } from "../db/staff-repo.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "../staff/owner-principal.js";
+import { loadOwnerPrincipal } from "../staff/owner-principal-env.js";
 import { createFederationRuntime } from "../federation/runtime.js";
 import { getReactionWorkflowReadiness } from "../shared/reaction-workflow-readiness.js";
 import { configureLoopHaltNotifier } from "../shared/loop-bulkhead.js";
@@ -940,6 +942,10 @@ export async function startBackend(): Promise<BackendHandle> {
   const harnessRepo = new HarnessRulesRepo(db);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
   const staffRepo = new StaffRepo(db);
+  // 持ち主 (owner principal) は env だけで決める。 設定画面・API・AI セッションからは変えない。
+  // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
+  const ownerPrincipal = loadOwnerPrincipal(process.env, log);
+  const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
   const harnessAuditRepo = new HarnessAuditRepo(db);
   const harnessBlackbox = createHarnessBlackbox(db);
   const injectManualsRepo = new InjectManualsRepo(db);
@@ -1140,7 +1146,7 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     isReplyAuthorAllowed: (platform, authorId) =>
       (platform === "discord" || platform === "slack")
-      && authorizeStaffCapability(staffRepo, platform, authorId, "session_control").allowed,
+      && authorizeStaffCapability(staffRepo, ownerInputAuthority, platform, authorId, "session_control").allowed,
   });
   const workspaceRootDefault = cfg.workspaceRoot || cfg.spawnDefaultCwd;
   const adminState = new AdminState(db, {
@@ -1884,6 +1890,7 @@ export async function startBackend(): Promise<BackendHandle> {
     listReader: revisorClient,
     merge: {
       staff: staffRepo,
+      inputAuthority: ownerInputAuthority,
       merger: revisorClient,
       audit: (record) => {
         localPrLog.info(record, "local PR merged with reaction/panel requester authorization");
@@ -2634,18 +2641,21 @@ export async function startBackend(): Promise<BackendHandle> {
     // 権限は社員名簿 (staff_members) の役職で決める。 判定は毎回 live 参照 = WebUI で
     // 役職を変えたら再起動なしで効く。 未登録は ヒラ社員 相当 (会話 + リアクション発火)。
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "knowledge_intake").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "reaction_workflow").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, capability).allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, capability).allowed,
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "session_spawn").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_spawn").allowed,
+    // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
+    isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
+    ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "session_end").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
     isKillSwitchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "discord", userId, "kill_switch").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
     checkDependencies,
     // LLM に触れた Discord ユーザを名簿へ記録する (サーバーでのプロファイル名も取る)。
     recordStaffAccess: (input) => {
@@ -2662,6 +2672,7 @@ export async function startBackend(): Promise<BackendHandle> {
     powerShell: createPowerShellRuntime({
       db,
       staff: staffRepo,
+      inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),
     }),
@@ -2713,16 +2724,19 @@ export async function startBackend(): Promise<BackendHandle> {
       adminState.getReactionActionPolicies() as import("../platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     // Discord と同じく社員名簿の役職で判定する (platform=slack の行を引く)。
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "knowledge_intake").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "knowledge_intake").allowed,
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "reaction_workflow").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "reaction_workflow").allowed,
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, capability).allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, capability).allowed,
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "session_spawn").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_spawn").allowed,
+    // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
+    isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
+    ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, "slack", userId, "session_end").allowed,
+      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     recordStaffAccess: (input) => {
       staffRepo.touch({
         platform: "slack",
@@ -3055,6 +3069,7 @@ export async function startBackend(): Promise<BackendHandle> {
     subsidiary: subsidiaryRepo,
     harnessRules: harnessRepo,
     staff: staffRepo,
+    inputAuthority: ownerInputAuthority,
     powerShellAudit: createPowerShellAudit(db),
     relayHealth: { repo: makeRelayStallRepo(db), drops: relayDropRecorder },
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。

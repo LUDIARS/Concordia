@@ -9,7 +9,7 @@
  * 追加の権限を要らない。
  */
 
-import { CAPABILITY_LABEL, CAPABILITY_MIN_ROLE, STAFF_ROLE_LABEL } from "../staff/roles.js";
+import { CAPABILITY_LABEL } from "../staff/roles.js";
 import type { StaffCapability } from "../staff/roles.js";
 import type { WorkflowAction } from "./reaction-workflow-action.js";
 
@@ -117,7 +117,6 @@ const NEED_LABEL: Partial<Record<StaffCapability, string>> = {
 /** 拒否時に本人へ返す文言。 何が足りないかを名指しする (黙って無視しない)。 */
 export function workflowDenialMessage(action: WorkflowAction, capability: StaffCapability): string {
   const need = NEED_LABEL[capability] ?? CAPABILITY_LABEL[capability];
-  // 要求役職も名簿の正本から引く (roles.ts を変えたら文言も追随する)。
-  const role = STAFF_ROLE_LABEL[CAPABILITY_MIN_ROLE[capability]];
-  return `この操作 (${action}) には${need}権限が必要です。社員名簿で${role}以上の役職が要ります。`;
+  // converse 以外の操作は役職によらず Cc の持ち主だけ (capability-authorization.ts)。
+  return `この操作 (${action}) には${need}権限が必要です。この Cc の持ち主だけが行えます。`;
 }

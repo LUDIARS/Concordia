@@ -3,6 +3,7 @@ import { makeTestDb } from "../../tests/helpers/db.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
 import { StaffRepo } from "../db/staff-repo.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import { bindInputAuthority, parseOwnerPrincipal } from "../staff/owner-principal.js";
 import { createPowerShellRunner, type PowerShellRunnerDeps } from "./run-command.js";
 import { readPowerShellSettings } from "./settings.js";
 import type { PowerShellExecution, PowerShellRequest } from "./types.js";
@@ -23,10 +24,12 @@ function setup(over: Partial<PowerShellRunnerDeps> = {}, env: NodeJS.ProcessEnv 
     staff.touch({ platform: "discord", platformUserId: id });
     staff.update("discord", id, { role });
   }
+  // host_shell は持ち主だけ。 執行役員の 2 人を持ち主にし、 管理職は持ち主にしない。
+  const owners = bindInputAuthority(parseOwnerPrincipal({ ownerDiscordIds: `${OPERATOR},${OTHER_EXECUTIVE}` }));
   const audit = createPowerShellAudit(db);
   const execute = vi.fn(async () => done);
   const runner = createPowerShellRunner({
-    hasHostShellRole: (userId) => authorizeStaffCapability(staff, "discord", userId, "host_shell").allowed,
+    hasHostShellRole: (userId) => authorizeStaffCapability(staff, owners, "discord", userId, "host_shell").allowed,
     settings: () => readPowerShellSettings(env),
     defaultCwd: () => "C:\\work",
     isDirectory: async () => true,
@@ -76,7 +79,7 @@ describe("PowerShell run use case: who may run (CC-PSRUN-01)", () => {
     expect(audit.list(10)).toEqual([expect.objectContaining({ verdict: "denied", status: "not_run" })]);
   });
 
-  it("denies a designated user who is not an executive", async () => {
+  it("denies a designated user who is not the owner", async () => {
     const { runner } = setup({}, { CONCORDIA_POWERSHELL_OPERATOR_IDS: MANAGER });
     expect((await runner.run(request({ actor: { platform: "discord", userId: MANAGER } }))).kind).toBe("denied");
   });

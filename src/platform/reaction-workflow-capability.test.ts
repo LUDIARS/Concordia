@@ -61,14 +61,15 @@ describe("reaction workflow capabilities", () => {
   it("names what is missing instead of failing silently", () => {
     expect(workflowDenialMessage("merge-pr", "merge_pr")).toContain("マージ");
     expect(workflowDenialMessage("delegate-task", "session_spawn")).toContain("セッション起動");
-    expect(workflowDenialMessage("merge-pr", "merge_pr")).toContain("管理職");
+    expect(workflowDenialMessage("merge-pr", "merge_pr")).toContain("持ち主");
   });
 
-  // 要求役職は名簿の正本から引く。 どの capability でも文言が別の役職を名乗らない。
-  it("states the required role from the roster for every capability", () => {
+  // converse 以外は役職ではなく持ち主かで決まる。 文言が役職を名乗らない。
+  it("states that the operation is limited to the owner for every capability", () => {
     for (const capability of STAFF_CAPABILITIES) {
-      const expected = `${STAFF_ROLE_LABEL[CAPABILITY_MIN_ROLE[capability]]}以上`;
-      expect(workflowDenialMessage("merge-pr", capability)).toContain(expected);
+      const message = workflowDenialMessage("merge-pr", capability);
+      expect(message).toContain("持ち主だけ");
+      for (const role of Object.values(STAFF_ROLE_LABEL)) expect(message).not.toContain(role);
     }
   });
 

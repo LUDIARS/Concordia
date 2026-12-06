@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { makeTestApp } from "../../tests/helpers/test-app.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import type { InputAuthority } from "../staff/owner-principal.js";
 import {
   classifyReactionWorkflow,
   readCustomWorkflows,
@@ -73,9 +74,10 @@ describe("📚 is reserved for the knowledge flow (SPEC-RWF-KNOWLEDGE-RESERVED)"
     expect(await response.json()).toEqual({ error: "body.emoji is reserved for the knowledge flow" });
   });
 
-  it("needs a manager to start the intake", () => {
-    const allowed = (role: "staff" | "manager" | "executive" | null) =>
-      authorizeStaffCapability({ roleOf: () => role }, "discord", "u", "knowledge_intake").allowed;
-    expect([allowed(null), allowed("staff"), allowed("manager"), allowed("executive")]).toEqual([false, false, true, true]);
+  it("lets only the owner start the intake, whatever the role", () => {
+    const allowed = (authority: InputAuthority, role: "staff" | "manager" | "executive" | null) =>
+      authorizeStaffCapability({ roleOf: () => role }, () => authority, "discord", "u", "knowledge_intake").allowed;
+    expect([allowed("owner", null), allowed("owner", "staff"), allowed("owner", "executive")]).toEqual([true, true, true]);
+    expect([allowed("trusted", "executive"), allowed("other", "manager"), allowed("other", "executive")]).toEqual([false, false, false]);
   });
 });

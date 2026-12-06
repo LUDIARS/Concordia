@@ -162,6 +162,17 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 | `CONCORDIA_DISCORD_PR_QUEUE_REFRESH_MIN` | `15` (最小 10) | `discord/bot.ts:207` | PR キュー channel の更新間隔 (分)。 |
 | `CONCORDIA_DISCORD_TEST_FORUM_RECONCILE_SEC` | `30` (最小 5、`0` で停止) | `discord/bot.ts` | Revisorの `Open / Test OK` 一覧とDiscord Test Forum投稿を同期する間隔 (秒)。 |
 
+### 3.1 持ち主の識別 (Discord / Slack 共通)
+
+`src/staff/owner-principal-env.ts:readOwnerPrincipal()` が起動時に読む。 env 専用で、設定画面・API・AI セッションからは変えられない (レジストリ上は `editable: false`)。 手順は [owner-principal.md](owner-principal.md)。
+
+| キー | 既定値 | 読み出し元 | 意味 |
+|------|--------|-----------|------|
+| `CONCORDIA_OWNER_DISCORD_IDS` | 空 (誰も持ち主でない) | `staff/owner-principal-env.ts` | 持ち主の Discord ユーザー ID。 会話以外の操作・ツールの許可・AI の質問への回答は持ち主だけ。 **未設定で配備すると持ち主自身も操作できない。** |
+| `CONCORDIA_OWNER_SLACK_IDS` | 空 | `staff/owner-principal-env.ts` | 持ち主の Slack ユーザー ID。 |
+| `CONCORDIA_TRUSTED_INPUT_DISCORD_IDS` | 空 | `staff/owner-principal-env.ts` | 持ち主が許した相手の Discord ユーザー ID。 保留を飛ばせるのは組織の API キーのセッションへの入力だけ (個人契約のセッションは保留して持ち主が採る)。 操作の権限は持たない。 |
+| `CONCORDIA_TRUSTED_INPUT_SLACK_IDS` | 空 | `staff/owner-principal-env.ts` | 同じく Slack ユーザー ID。 |
+
 ---
 
 ## 3.5 Slack bot

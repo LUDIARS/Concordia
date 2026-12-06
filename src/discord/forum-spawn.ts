@@ -50,6 +50,7 @@ import {
   type ConsultIntakeDefaults,
 } from "../dialogue/intake.js";
 import type { ProfileUrls } from "../dialogue/profile-urls.js";
+import { ownerRequestReply, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
 
 const FORUM_SPAWN_TRIGGER_PREFIX = "discord-forum";
 const MAX_GUARD_ADVISORY_POST_CLAIMS = 5_000;
@@ -170,10 +171,15 @@ export interface ForumSpawnDeps {
    */
   resolveSubsidiaryProjects?: () => readonly string[];
   /**
-   * Exact Discord user ID authorization for the thread owner. 起動の役職承認は廃止済みで
-   * (staff-roster.md §3)、社員名簿の session_spawn はヒラ社員から通る。 未配線は fail-closed。
+   * Exact Discord user ID authorization for the thread owner. 起動は Cc の持ち主だけ
+   * (owner-principal.ts / capability-authorization.ts)。 未配線は fail-closed。
    */
   isLaunchUserAllowed?: (userId: string) => boolean;
+  /**
+   * 持ち主でない人の投稿を、 持ち主への起動の依頼として通知する。 届いたら true。
+   * 未配線・届かなければ「伝えた」とは返さない。
+   */
+  notifyOwnerRequest?: (notice: OwnerRequestNotice) => Promise<boolean>;
   /**
    * 子会社 Bot のみ: spawn 前に依頼本文を Sonnet ガード (subsidiary/gate.ts) へ通す。
    * 受付チャンネルと同じく「出張先からの人間の作業指示は必ずガードを通す」
@@ -250,8 +256,15 @@ export async function handleForumSpawnThread(deps: ForumSpawnDeps, thread: Forum
   }
   if (!thread.ownerId || thread.ownerId === deps.botUserId) return;
   if (deps.isLaunchUserAllowed?.(thread.ownerId) !== true) {
-    deps.log.warn(`forum-spawn unauthorized owner=${thread.ownerId} thread=${thread.id}`);
-    await reply(deps, thread, "このユーザーにはセッション起動権限がありません。");
+    deps.log.warn(`forum-spawn non-owner launch forwarded as request author=${thread.ownerId} thread=${thread.id}`);
+    const delivered = await (deps.notifyOwnerRequest?.({
+      platform: "discord",
+      requesterId: thread.ownerId,
+      action: "Session フォーラムでの起動",
+      whereId: thread.id,
+      detail: thread.name,
+    }) ?? Promise.resolve(false)).catch(() => false);
+    await reply(deps, thread, ownerRequestReply(delivered));
     return;
   }
   const previous = activeForumSpawnThreads.get(thread.id) ?? Promise.resolve();

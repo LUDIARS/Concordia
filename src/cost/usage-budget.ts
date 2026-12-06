@@ -82,7 +82,16 @@ export function evaluateBudget(consumedTokens: number, limitTokens: number): Bud
   };
 }
 
-/** 本人への知らせの文面 (起動を止めたとき・閾値に達したとき)。 数値は 1,234 形式。 */
+/**
+ * 予算切れで起動を断ったとき、 チャット (Discord / Slack) で本人へ返す文面。 数値は含めない
+ * (残量・費用は Discord/Slack に投稿せず WebUI で見る。 neco 決定 2026-12-06)。
+ */
+export function budgetRefusalChatText(subject: BudgetSubject): string {
+  const who = subject.scope === "team" ? "チーム" : "あなた";
+  return `${who}の今月の予算を使い切ったため、新しいセッションは起動できません。使用量と残りは Concordia の WebUI で確認できます。`;
+}
+
+/** 本人への知らせの文面 (WebUI など本人向けの面で使う)。 数値は 1,234 形式。 チャットには出さない。 */
 export function budgetNoticeText(subject: BudgetSubject, evaluation: BudgetEvaluation): string {
   const who = subject.scope === "team" ? "チーム" : "あなた";
   const used = `${evaluation.consumedTokens.toLocaleString("en-US")} / ${evaluation.limitTokens.toLocaleString("en-US")} トークン`;

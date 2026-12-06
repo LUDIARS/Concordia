@@ -229,11 +229,11 @@ describe("モデル/Effort 質問カード", () => {
         missing: ["template"],
         projectChoices: [],
         modelChoices: MODEL_CHOICES,
-        suggestion: { nick: "sol", effort: "medium", reason: "実装・修正 / 残枠比 Codex 9.0" },
+        suggestion: { nick: "sol", effort: "medium", reason: "実装・修正 / 残量を考慮" },
       },
     );
     const content = (postCard.mock.calls[0] as unknown as [string, string])[1];
-    expect(content).toContain("自動サジェスト: ☀️ **Sol (gpt-5.6-sol)** / effort: **medium** (実装・修正 / 残枠比 Codex 9.0)");
+    expect(content).toContain("自動サジェスト: ☀️ **Sol (gpt-5.6-sol)** / effort: **medium** (実装・修正 / 残量を考慮)");
     expect(content).toContain("選択中: ☀️ **Sol (gpt-5.6-sol)** / effort: **medium**");
     expect(store.get("thread-1")).toMatchObject({ chosenModel: "sol", chosenEffort: "medium" });
 

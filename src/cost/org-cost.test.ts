@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { collectOrgCostWindows, renderOrgCostLines, fmtTokens } from "./org-cost.js";
+import { collectOrgCostWindows } from "./org-cost.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionRow } from "../shared/types.js";
 import type { UsageWindow } from "./windowed-usage.js";
@@ -77,29 +77,5 @@ describe("collectOrgCostWindows", async () => {
     const repo = fakeRepo([sess("a", null), sess("z", null)]);
     const r = await collectOrgCostWindows(repo, [], NOW, reader({ a: { d: 0, w: 0 }, z: { d: 5, w: 5 } }));
     expect(r.daily.headOffice.tokens).toBe(5);
-  });
-});
-
-describe("renderOrgCostLines", async () => {
-  it("本日 / 週間 の 2 ブロックを出す (予算/超過/予算なし)", async () => {
-    const repo = fakeRepo([sess("a", null), sess("b", "sub-1"), sess("c", "sub-2")]);
-    const r = await collectOrgCostWindows(repo, [
-      { id: "sub-1", name: "支社A", daily_token_budget: 1000 },
-      { id: "sub-2", name: "支社B", daily_token_budget: 0 },
-    ], NOW, reader({ a: { d: 1234567, w: 2000000 }, b: { d: 1200, w: 1200 }, c: { d: 5, w: 5 } }));
-    const text = renderOrgCostLines(r).join("\n");
-    expect(text).toContain("### コスト (トークン)");
-    expect(text).toContain("**本日 (2026-06-29)**");
-    expect(text).toContain("**週間 (2026-06-23〜2026-06-29)**");
-    expect(text).toContain("🏠 本社: 1,234,567");
-    expect(text).toContain("支社A: 1,200 / 1,000 ⚠️予算超過");
-    expect(text).toContain("支社B: 5");
-  });
-});
-
-describe("fmtTokens", async () => {
-  it("3桁区切り / 負は0", async () => {
-    expect(fmtTokens(1234567)).toBe("1,234,567");
-    expect(fmtTokens(-5)).toBe("0");
   });
 });

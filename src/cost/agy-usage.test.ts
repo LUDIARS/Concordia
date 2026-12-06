@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { parseAgyUsageOutput } from "./agy-usage.js";
-import { renderGeminiUsageLines } from "./agy-usage-lines.js";
 
 // 2026-11-21 に `agy -p /usage` で実測した出力。
 const SAMPLE = [
@@ -39,18 +38,3 @@ describe("parseAgyUsageOutput (Gemini usage C-4)", () => {
   });
 });
 
-describe("renderGeminiUsageLines", () => {
-  const fmt = { at: (s: number | null) => (s === null ? "-" : `t=${s}`) };
-
-  it("shows remaining % and resets in the same shape as Codex / Claude Code", () => {
-    const lines = renderGeminiUsageLines(parseAgyUsageOutput(SAMPLE, 0), fmt);
-    expect(lines).toContain("- 5H リミット残: 92.0%");
-    expect(lines).toContain("- 週間リミット残: 98.0%");
-    expect(lines).toContain(`- 週間リセット: t=${sec("2026-11-28T08:55:11Z")}`);
-    expect(lines).toContain(`- Gemini 4 Argon (Gemini 4 Argon Weekly Limit) 残: 100.0% (リセット t=${sec("2026-11-28T09:30:06Z")})`);
-  });
-
-  it("says the fetch failed instead of showing zero", () => {
-    expect(renderGeminiUsageLines(null, fmt)).toEqual(["- 5H リミット残: - (agy /usage 取得失敗)", "- 週間リミット残: -"]);
-  });
-});

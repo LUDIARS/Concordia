@@ -15,7 +15,6 @@ window.GRAPH_DATA = {
     { id: "shared",   label: "shared",   category: "core", role: "横断ユーティリティ。runtime config / logger / quiet-hours / secret-box / 共有型 / admin auth。", files: ["config.ts", "logger.ts", "types.ts"] },
     { id: "app",      label: "app",      category: "core", role: "Hono app ファクトリ。api/* ルータを 1 つの HTTP app に配線する。", files: ["app.ts"] },
     { id: "server",   label: "server",   category: "core", role: "バックエンド entrypoint = composition root。config 読込・DB 起動・全 repo/service/scheduler/bot を生成し HTTP server を起動。", files: ["server.ts"] },
-    { id: "auth",     label: "auth",     category: "core", role: "Claude Code OAuth の rate-usage を内部 usage API から取得。token は永続化しない leaf モジュール。", files: ["anthropic-oauth-usage.ts"] },
 
     // session lifecycle
     { id: "api",        label: "api",        category: "lifecycle", role: "HTTP ルートハンドラ (Hono ルータ群)。sessions / chat / reports / PRs / cost / personas / delegation / spawn / stat / stream など外部サーフェス。", files: ["sessions.ts", "chat.ts", "stream.ts"] },
@@ -47,7 +46,7 @@ window.GRAPH_DATA = {
     { id: "mcp",      label: "mcp",      category: "platform", role: "MCP stdio サーバ (core / delegation / vestigium)。横断状態を tool としてエージェントに公開。", files: ["core-server.ts", "delegation-server.ts", "vestigium-server.ts"] },
 
     // observability
-    { id: "cost",    label: "cost",    category: "observability", role: "token 使用量トラッキング、日次予算強制、cost feed/report 集計。Claude OAuth usage を取得。", files: ["usage-tracker.ts", "cost-report.ts"] },
+    { id: "cost",    label: "cost",    category: "observability", role: "token 使用量トラッキング、日次予算強制、cost feed/report 集計。", files: ["usage-tracker.ts", "cost-report.ts"] },
     { id: "metrics", label: "metrics", category: "observability", role: "host/process パフォーマンススナップショット (CPU / RSS / lictor PID subtree によるセッション別メモリ)。", files: ["collector.ts", "process-tree.ts"] },
     { id: "daily",   label: "daily",   category: "observability", role: "日次レポートの aggregator / generator / scheduler (1 日単位のナラティブ要約)。", files: ["generator.ts", "aggregator.ts"] },
     { id: "admin",   label: "admin",   category: "observability", role: "runtime 切替の admin スイッチ (chat_muted / rules_enabled / proposer interval / workspace_root / github_org) を schema_meta に永続化。", files: ["state.ts"] },
@@ -68,13 +67,13 @@ window.GRAPH_DATA = {
     ["role","shared"],
     ["model-catalog","db"],
     ["daily","db"],["daily","shared"],["daily","rules"],
-    ["cost","shared"],["cost","db"],["cost","auth"],
+    ["cost","shared"],["cost","db"],
     ["metrics","db"],["metrics","shared"],["metrics","control"],
     ["report","shared"],["report","rules"],
     ["processes","shared"],["processes","events"],["processes","db"],
     ["providers","shared"],
     ["stat","db"],["stat","shared"],["stat","events"],
-    ["discord","db"],["discord","shared"],["discord","platform"],["discord","events"],["discord","control"],["discord","pr"],["discord","rules"],["discord","mcp"],["discord","cost"],["discord","auth"],
+    ["discord","db"],["discord","shared"],["discord","platform"],["discord","events"],["discord","control"],["discord","pr"],["discord","rules"],["discord","mcp"],["discord","cost"],
     ["slack","db"],["slack","shared"],["slack","platform"],["slack","events"],["slack","discord"],["slack","rules"],["slack","cost"],["slack","control"],
     ["platform","rules"],["platform","events"],["platform","control"],
   ].map(([from, to]) => ({ from, to })),

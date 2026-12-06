@@ -23,7 +23,7 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 4 * 60_000;
 /** windowDurationMins がこの値以下なら「5H 枠」、超えるなら「週間枠」とみなす。 */
 const FIVE_HOUR_MAX_MINS = 12 * 60;
-/** 取得失敗時に直近の成功値を返してよい上限 (anthropic-oauth-usage と同じ方針)。 */
+/** 取得失敗時に直近の成功値を返してよい上限 (旧 Claude 使用量取得と同じ方針)。 */
 const STALE_FALLBACK_MS = 30 * 60_000;
 
 interface RateWindow {

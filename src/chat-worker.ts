@@ -19,7 +19,6 @@ import { TasksRepo } from "./db/tasks-repo.js";
 import { SessionTaskRecordsRepo } from "./db/session-task-records-repo.js";
 import { PrRecordsRepo } from "./db/pr-records-repo.js";
 import { DelegationRepo } from "./db/delegation-repo.js";
-import { TranscriptLogsRepo } from "./db/transcript-logs-repo.js";
 import { DelegationService } from "./delegation/service.js";
 import { createRoleMapSource } from "./model-catalog/role-map-source.js";
 import { collectDelegationModelQuota } from "./delegation/model-tier-usage.js";
@@ -256,7 +255,6 @@ async function main(): Promise<void> {
     excubitor,
     hasRevisorWorkflowToken: () => Boolean(resolveRevisorToken()),
   });
-  const transcriptLogs = new TranscriptLogsRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(db);
   const teamsRepo = new TeamsRepo(db);
@@ -319,7 +317,6 @@ async function main(): Promise<void> {
     tasksRepo: tasks,
     escalationsRepo: new EscalationRepo(db),
     prRecordsRepo: prs,
-    usageFrames: transcriptLogs,
     hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
     delegationRepo,
   });

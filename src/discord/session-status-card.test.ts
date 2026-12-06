@@ -131,42 +131,40 @@ describe("buildSessionStatusEmbed", () => {
     expect(value.length).toBeLessThanOrEqual(1024);
   });
 
-  it("コンテキスト占有と想定コストを description に 1 行で出す", () => {
+  // 2026-12-06 (neco 決定): 想定コストは Discord に出さない (WebUI で見る)。
+  it("コンテキスト占有を description に 1 行で出す", () => {
     const e = buildSessionStatusEmbed(base({
       contextBadge: "🧠 ctx ~62% (124k)",
       contextPct: 0.62,
-      costBadge: "💰 ~$1.23",
     }));
-    expect(e.data.description).toContain("🧠 ctx ~62% (124k) · 💰 ~$1.23");
+    expect(e.data.description).toContain("🧠 ctx ~62% (124k)");
     // 閾値超え (>=0.75) は ⚠️ を添える
     const warn = buildSessionStatusEmbed(base({
       contextBadge: "🧠 ctx ~80% (160k)",
       contextPct: 0.8,
-      costBadge: "💰 ~$2.50",
     }));
-    expect(warn.data.description).toContain("⚠️ 🧠 ctx ~80% (160k) · 💰 ~$2.50");
+    expect(warn.data.description).toContain("⚠️ 🧠 ctx ~80% (160k)");
     // どちらも無ければ usage 行は出ない
     expect(buildSessionStatusEmbed(base()).data.description).not.toContain("💰");
   });
 
-  it("Anatomia キャッシュ field は cache があるときだけ出る (assumed は ~ 付き)", () => {
+  it("Anatomia キャッシュ field は cache があるときだけ出る (費用は出さない)", () => {
     const none = buildSessionStatusEmbed(base());
     expect(field(none, "Anatomia")).toBeUndefined();
 
     const withCache = buildSessionStatusEmbed(base({
-      cache: { hits: 8, gets: 12, hitRate: 8 / 12, savedUsd: 0.14, spentUsd: 0.07, basis: "assumed" },
+      cache: { hits: 8, gets: 12, hitRate: 8 / 12, basis: "assumed" },
     }));
     const f = field(withCache, "Anatomia")!;
     expect(f.value).toContain("67% hit (8/12)");
-    expect(f.value).toContain("節約 ~$0.14");
-    expect(f.value).toContain("コスト ~$0.07");
+    expect(f.value).not.toMatch(/[$]|節約|コスト/);
 
     // measured basis は ~ なし、gets=0 は省略
     const measured = buildSessionStatusEmbed(base({
-      cache: { hits: 2, gets: 10, hitRate: 0.2, savedUsd: 0.035, spentUsd: 0.14, basis: "measured" },
+      cache: { hits: 2, gets: 10, hitRate: 0.2, basis: "measured" },
     }));
-    expect(field(measured, "Anatomia")!.value).toContain("20% hit (2/10) · 節約 $0.0350 · コスト $0.14");
-    expect(field(buildSessionStatusEmbed(base({ cache: { hits: 0, gets: 0, hitRate: 0, savedUsd: 0, spentUsd: 0, basis: "assumed" } })), "Anatomia")).toBeUndefined();
+    expect(field(measured, "Anatomia")!.value).toBe("20% hit (2/10)");
+    expect(field(buildSessionStatusEmbed(base({ cache: { hits: 0, gets: 0, hitRate: 0, basis: "assumed" } })), "Anatomia")).toBeUndefined();
   });
 
   it("85% 超過通知は依頼者メンションと具体的な圧縮案を含む", () => {

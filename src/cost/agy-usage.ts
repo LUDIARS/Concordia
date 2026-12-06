@@ -2,7 +2,7 @@
  * Antigravity CLI (`agy -p /usage`) の利用枠の出力を読む (純関数)。
  *
  * 2026-11-21 neco 指示「Neon の週間使用量みたいなやつがコストに出ない」。Codex (app-server) と
- * Claude (OAuth usage) と同じく、Gemini の 5H / 週間の残量とリセット時刻をコスト面に出す。
+ * 当時の Claude (OAuth usage、 2026-12-06 撤去) と同じく、Gemini の 5H / 週間の残量とリセット時刻をコスト面に出す。
  *
  * 実測出力 (agy 1.5 系、タブ区切り・1 行 1 枠):
  *   Gemini Models\tWeekly Limit Remaining\t98%\t2026-11-28T08:55:11Z

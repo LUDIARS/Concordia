@@ -506,30 +506,36 @@ loopback の `/v1/daily-reports` と Web UI だけが読む (Discord・Tabula・
 - 非公開リポジトリの PR は公開経路に出さない (公開かどうかを判定できないリポジトリも出さない)。
 - 公開経路の実装は、この節に経路と判定の実装を追記してから行う。
 
-### 拠点のローカル Claude/Codex の週間使用量を本社のコストチャンネルに出す (2026-10-27 指示) {#SPEC-FED-SITE-USAGE}
+### 拠点のローカル Claude/Codex の週間使用量 — 撤去 (2026-12-06) {#SPEC-FED-SITE-USAGE}
 
-「各拠点でのローカルの Claude/Codex の週間使用量を本社に報告する」「本社はそれを本社のコストチャンネルに反映する」。
-拠点はそれぞれ別のサブスクリプションで Claude Code / Codex を動かしているが、本社のコストチャンネルは本社ホストの値しか出していなかった。
-タスク: Actio `actio:407ef732-f1f9-4b29-9f99-cabe9026ba19`。
+2026-10-27 の指示で、拠点が provider (`claude-code` / `codex-cli`) ごとのプラン名・週間リミットの使用率とリセット時刻・直近 7 日のトークンを
+15 分ごとに本社へ送り (`usage-report` フレーム)、本社が `federation.hq.site_usage` に保存してコストチャンネルに掲示していた。
+2026-12-06 の別アカウント方針レビュー (C2、neco 決定) で、個人契約のプラン・使用率・リセット時刻は端末の外に出さないと決めたため撤去した。
+本社に出してよいのは別アカウント (組織名義の API キー) の使用量だけで、その経路は別途設計する。
 
-| 責務 | 実装 |
-|---|---|
-| provider 別の直近 7 暦日トークン (JSONL のタイムスタンプで数える。窓は org-cost の「週間」と同じ) | `src/cost/provider-weekly-tokens.ts` |
-| 送る報告の組み立て (純関数) | `src/federation/site-usage.ts` (`buildSiteUsageReport`) |
-| 送信フレーム (`usage-report`、拠点 → 本社、応答なし) | `src/federation/protocol.ts` / `hq-listener.ts` |
-| 拠点: 15 分ごとに送る | `src/federation/site-usage-reporter.ts` / `src/bootstrap/core.ts` |
-| 本社: 拠点ごとに最新 1 件 (後着で上書き、`federation.hq.site_usage`) | `src/federation/site-usage-store.ts` / `runtime.ts` |
-| 本社のコストチャンネル本文 (Discord / Slack 共通) の「拠点の週間使用量」節 | `src/cost/site-usage-lines.ts` / `cost-report.ts` / `src/api/chat-read-models.ts` |
+1. 拠点は `usage-report` を送らない (送信の組み立て・定期送信・7 日トークン集計を削除)。
+2. 本社は古い拠点から `usage-report` が届いても捨てる。受信スキーマは `v` / `type` 以外を落とす (`RETIRED_FRAME_TYPES`、`src/federation/protocol.ts`) ので、
+   本文の値は保存・転送・ログのどこにも渡らない。接続は切らず、死活 (最終受信時刻) だけ更新する。ログには「廃止フレーム受信、拠点の更新が必要」を
+   拠点 ID と種別だけで 1 接続につき 1 回出す (`src/federation/retired-frame-notice.ts`。値は出さない。毎回は出さない)。
+3. 本社のコストチャンネル本文 (Discord / Slack 共通) に「拠点の週間使用量」節は出さない。
+4. 旧本社が保存した値 (schema_meta の `federation.hq.site_usage`) と、撤去した C1 経路で記録した Claude の利用枠 (`cost_limit_samples` の
+   `provider = claude-code`) は、DB を開くとき (`openDb`) に消す (`src/db/retired-personal-usage-purge.ts`。残っていなければ 0 件で終わる)。
+   スキーマは変えないので番号付き migration にはしない。消すときはその接続だけ `secure_delete` を有効にして消した領域を 0 で上書きし、
+   1 件以上消したら `wal_checkpoint(TRUNCATE)` で WAL を切り詰める。VACUUM は起動を長く止めるので自動ではかけない。
+5. 後方互換: 新しい拠点は送らないので、古い本社にも影響は無い。古い拠点は新しい本社へ送り続けるが、上の 2 で捨てられる。
 
-1. 拠点ロールかどうかは周期ごとに見る。拠点ロールでない Cc (本社・単独運用) は送らない。連合リンクが切れていれば送らず、次の周期で送り直す。
-2. 送る項目は provider (`claude-code` / `codex-cli`) ごとに、プラン名・週間リミットの使用率とリセット時刻・その観測時刻・直近 7 日のトークンだけ。
-   セッション・リポジトリ・transcript の中身は送らない。
-3. 使用率は拠点の cost サンプル (`cost_limit_samples`、cost-worker か埋め込みの cost runtime が記録) の provider 別最新値を使い、送信のために
-   外部 API (claude.ai OAuth usage / codex app-server) を叩かない。サンプルが無い provider は使用率を null、トークンも観測が無ければ null で送り、0 と区別する。
-4. 本社は有効な拠点からの報告だけを保存し、同じ拠点は後着で上書きする。失効・停止中の拠点はコストチャンネルに出さない。拠点名は表示時点の名前を使う。
-5. 本社のコストチャンネル本文の末尾に、拠点ごとに週間リミット残・リセット・7 日トークン・報告時刻を出す。1 時間届いていない拠点は値を残したまま
-   「報告が途絶えています」と出す。拠点の報告が 1 件も無ければ節ごと出さない (従来の本文と同じ)。
-6. 古い本社は `usage-report` を認証後の未知フレームとして読み捨てる (警告ログのみ、接続は切らない)。本社を先に更新する。
+#### 撤去後の運用作業 {#SPEC-FED-SITE-USAGE-CLEANUP}
+
+コードで消せない複製・履歴は人が確認して消す。
+
+1. 全拠点を新版へ更新する。更新漏れの拠点は本社ログの「federation retired frame received」(拠点 ID 付き) で分かる。
+2. 本社の DB の複製 (`.bak` などのバックアップ、退避コピー) を確認する。消去より前に取った複製には値が残るので、不要なら削除し、
+   残すものは新版で開いて消去を通す。
+3. 必要なら保守窓で VACUUM をかける (Cc を止めて Excubitor の peer operations で stop → VACUUM の CLI → start。nightly-vacuum.ts の手順と同じ)。
+   secure_delete で上書き済みなので必須ではない。`wal_checkpoint(TRUNCATE)` が他の読み手に阻まれた場合 (起動ログの `walCheckpointed: false`) は行う。
+4. 本社チャンネルの履歴を確認する。cost チャンネルの本文 (拠点の週間使用量・各 provider の残量・プラン・リセット)、活動チャンネルの上限接近通知、
+   チームのコスト報告、予算の DM に残量・費用が残っていれば削除する。チャンネルの保存ログ (`logs/channel-archives`) にも同じ本文があれば削除する。
+5. Slack の cost Canvas (「コスト」Canvas) が残っていれば削除する (`slack_config` の canvas_id の行は残っても害はない)。
 
 ### 本社と拠点で同じフォーラム投稿・通常セッションと同じ操作感 (2026-10-12 neco 指示) {#SPEC-FED-SITE-FORUM-PARITY}
 

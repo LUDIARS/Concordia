@@ -136,10 +136,13 @@
 **Requirement ID: `SPEC-USAGE-BUDGET-NOTICE`**
 
 - admin spawn (Session / 部署フォーラム・`/consult`・`/spawn` が通る起動口) で、帰属先の予算に残りが無ければ
-  `402 { error: "budget_exhausted: <本人向けの文面>" }` を返す。フォーラムは文面をスレッドへ返す。
+  `402 { error: "budget_exhausted: <本人向けの文面>" }` を返す。フォーラムは文面をスレッドへ返す。文面は数値を含めず
+  「予算を使い切ったため起動できない。使用量と残りは Concordia の WebUI で確認できる」とだけ書く (`budgetRefusalChatText`)。
 - `/consult` はチャンネルを作る前に `GET /v1/usage-budgets/check?user=` で確かめ、使い切っていれば本人にだけ伝えて止める。
-- Cc 本体が 10 分ごとに予算を見回り、80% / 100% に達したら `usage_budget.notice` を出す。ユーザーは本社 Bot が
-  本人へ DM、チームはチームを持つ Bot がチームのコスト面へ投稿する。
+  `notice` は Bot がそのまま返す文面なので、402 と同じく数値を含めない (`budgetRefusalChatText`)。数値は同じ応答の `consumed_tokens` 等で返す。
+- Cc 本体が 10 分ごとに予算を見回り、80% / 100% に達したら `usage_budget.notice` を出す (通知済みの記録と再開の判定に使う)。
+  **2026-12-06 (neco 決定): 残量・費用は WebUI で見る。Discord/Slack に投稿しない。** 以前は本社 Bot が本人へ DM、
+  チームを持つ Bot がチームのコスト面へ投稿していたが、Discord への配達は撤去した。
 
 ### 5.2 作業の途中で止める
 

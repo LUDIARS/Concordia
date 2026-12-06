@@ -51,7 +51,6 @@
       <tr><td><b>shared</b></td><td>横断ユーティリティ（config / logger / quiet-hours / secret-box / 型 / admin auth）</td><td><code>config.ts · logger.ts</code></td></tr>
       <tr><td><b>app</b></td><td>Hono app ファクトリ。<code>api/*</code> ルータを 1 つの HTTP app に配線</td><td><code>app.ts</code></td></tr>
       <tr><td><b>server</b></td><td>backend entrypoint = composition root。全 repo/service/scheduler/bot を生成し起動</td><td><code>server.ts</code></td></tr>
-      <tr><td><b>auth</b></td><td>Claude Code OAuth の rate-usage 取得。token は永続化しない leaf</td><td><code>anthropic-oauth-usage.ts</code></td></tr>
     </tbody></table>
 
     <h3 style="color:#34d399">Session lifecycle</h3>

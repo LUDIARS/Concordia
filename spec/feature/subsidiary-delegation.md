@@ -155,9 +155,9 @@ delegation で安全に処理する。
   設計・レビュー → Fable / Opus を effort high (常に Claude 系)、
   雑用 → Sonnet / Terra を effort low。
   Claude 系 / Codex 系は **残りコスト比 = 週間枠の残量% ÷ リセットまでの残り日数** が大きい方
-  (codex は `codex app-server` の rateLimits、claude は OAuth usage。片方しか取れなければ
+  (codex は `codex app-server` の rateLimits、claude は旧 OAuth usage — 2026-12-06 に撤去し現状は取れない。片方しか取れなければ
   取れた方、両方無ければ Claude)。 Fable は **Fable 使用量 < 70% かつ 週間使用量 > Fable 使用量**
-  のときだけ優先し、Fable 使用量が取れなければ Opus。 Fable 使用量の一次ソースは OAuth usage の
+  のときだけ優先し、Fable 使用量が取れなければ Opus。 Fable 使用量の一次ソースは旧 OAuth usage (撤去済み) の
   `limits[]` (`kind: weekly_scoped`、`scope.model.display_name: "Fable"`、2026-09-03 実測で全体 57% に
   対し Fable 90% の別枠) — Lictor の transcript_logs (raw frame) はキー名だけで model id も usage も
   持たないため、そこからは算出できない。 JSONL のトークン比率 × 週間使用率の推定 (22〜27%) も

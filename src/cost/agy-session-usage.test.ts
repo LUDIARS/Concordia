@@ -14,7 +14,6 @@ import { accumulateAgyUsageWindows, totalAgyUsage } from "./agy-usage-policy.js"
 import { CostBudgetRepo } from "./cost-budget-repo.js";
 import { makeCachedChannelCostReader } from "./channel-cost-cache.js";
 import { readSessionContextObservation } from "./context-observation-reader.js";
-import { collectProviderWeeklyTokens } from "./provider-weekly-tokens.js";
 import { estimateSessionCostUsd } from "./session-cost.js";
 import { cachedReadSessionUsage } from "./session-usage-cache.js";
 import { localDateIso, CostUsageTracker } from "./usage-tracker.js";
@@ -117,7 +116,7 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
     expect(await readAgySessionGenerations({ ...session, metadata: null }, root)).toEqual([]);
   });
 
-  it("exposes the same measured tokens to the cost views and weekly provider aggregate", async () => {
+  it("exposes the same measured tokens to the cost views", async () => {
     insert(0, generation(2, start));
     const read = readAgySessionGenerations;
     const fixture = vi.spyOn(agySessionUsage, "readAgySessionGenerations").mockImplementation((s) => read(s, root));
@@ -131,8 +130,6 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
       expect((await estimateSessionCostUsd(session))?.pricedTokens).toBe(26945);
       expect(await readSessionUsageTimeline(session)).toEqual([{ atMs: start * 1000, tokens: 26945 }]);
       expect(await makeCachedSessionWindowReader()(session, windows)).toEqual({ daily: 26945 });
-      const weekly = await collectProviderWeeklyTokens({ listSessionsSeenSince: () => [session] }, (start + 5) * 1000);
-      expect(weekly.tokens).toEqual(new Map([["antigravity-cli", 26945]]));
     } finally {
       fixture.mockRestore();
     }

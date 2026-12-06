@@ -38,11 +38,11 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       tasksRepo: new TasksRepo(db),
       prRecordsRepo: new PrRecordsRepo(db),
       delegationRepo: delegation,
-      usageFrames: transcriptLogs,
     });
   });
 
-  it("codex-sdk の codex_usage frame を状態カードのコストへ反映する", async () => {
+  // 2026-12-06 (neco 決定): 状態カード (Discord) に費用を出さない。 費用は WebUI で見る。
+  it("状態カードの snapshot に費用 (costBadge) を含めない", async () => {
     sessions.insertSession({
       id: "codex-sdk-session",
       provider: "codex-sdk",
@@ -72,7 +72,8 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
 
     const snapshot = await readModel.getSessionStatusSnapshot("codex-sdk-session", "channel-1");
 
-    expect(snapshot?.costBadge).toContain("110 tok");
+    expect(snapshot).not.toBeNull();
+    expect(snapshot).not.toHaveProperty("costBadge");
   });
 
   it("runtime model review の metadata は delegation 起動時の設定より優先する", () => {

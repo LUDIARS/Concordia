@@ -9,15 +9,7 @@ import type { SessionTaskRecordsRepo } from "../db/session-task-records-repo.js"
 import type { TasksRepo } from "../db/tasks-repo.js";
 import type { PrRecordsRepo } from "../db/pr-records-repo.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
-import type { TranscriptLogsRepo } from "../db/transcript-logs-repo.js";
 import { estimateContextTokens, formatContextBadge } from "../cost/context-estimate.js";
-import { estimateSessionCostUsd, formatCostBadge } from "../cost/session-cost.js";
-import { collectOrgCostWindows, renderOrgCostLines, type OrgCostSubsidiary } from "../cost/org-cost.js";
-import { cachedSessionWindowReader } from "../cost/windowed-usage-cache.js";
-import { cachedChannelCostReader } from "../cost/channel-cost-cache.js";
-import { collectChannelCostRows, renderChannelCostLines } from "../cost/channel-cost.js";
-import { collectCostReport, renderCostReportMarkdown, type CostTimestampFormat } from "../cost/cost-report.js";
-import type { SiteUsageEntry } from "../federation/site-usage.js";
 import { readGoalFromMetadata, formatGoalBadge } from "../control/goal.js";
 import { firstHumanRequester, lastHumanRequester } from "../control/requester.js";
 import { fetchSessionCacheStats } from "../anatomia/cache-stats-client.js";
@@ -27,7 +19,7 @@ import { buildPrQueue } from "../pr/queue.js";
 import { renderPrQueueMarkdown } from "../pr/render.js";
 import { projectDelegatedChildRun } from "../delegation/status-card-projection.js";
 import type { EscalationRepo } from "../db/escalation-repo.js";
-import type { ChatReadModel, ChatMessageMetadata, ChatMessageRelay, CostSnapshot, MonitorSnapshot, PrQueueSnapshot, SessionCardState, SessionRelayState, SessionStatusSnapshot, SlackSessionIndexEntry, WorkflowTargetSnapshot } from "../platform/chat-read-model.js";
+import type { ChatReadModel, ChatMessageMetadata, ChatMessageRelay, MonitorSnapshot, PrQueueSnapshot, SessionCardState, SessionRelayState, SessionStatusSnapshot, SlackSessionIndexEntry, WorkflowTargetSnapshot } from "../platform/chat-read-model.js";
 
 const PR_QUEUE_CONTENT_LIMIT = 2000;
 
@@ -41,16 +33,6 @@ export interface ChatReadModelDeps {
   escalationsRepo?: EscalationRepo;
   prRecordsRepo: PrRecordsRepo;
   delegationRepo: DelegationRepo;
-  /**
-   * codex-sdk は JSONL ではなく transcript frame に usage を残すため、状態カードも
-   * 同じ一次ソースを読む。cost 層を型依存に巻き込まないよう DB repo の最小面を使う。
-   */
-  usageFrames: Pick<TranscriptLogsRepo, "listUsagePayloads">;
-  oauthLog?: { warn: (m: string) => void; info?: (m: string) => void };
-  perfLog?: { warn: (m: string) => void; info?: (m: string) => void };
-  costSnapshotAllowFullScan?: boolean;
-  /** 本社: 拠点から届いた週間使用量 (SPEC-FED-SITE-USAGE)。 コスト本文の拠点節に出す。 */
-  listSiteUsage?: () => readonly SiteUsageEntry[];
   hasPendingQuestion?: (sessionId: string) => boolean;
 }
 
@@ -141,7 +123,6 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
       const cache = await fetchSessionCacheStats(sessionId).catch(() => null);
       const sufficiency = await probeProjectSufficiency(session.target_project ?? session.repo_path).catch(() => null);
       const ctx = await estimateContextTokens(session);
-      const cost = await estimateSessionCostUsd(session, deps.usageFrames);
       const requester = lastHumanRequester(deps.sessionsRepo.recentEvents(sessionId, 100));
       return {
         sessionId,
@@ -173,7 +154,6 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         sufficiency,
         contextBadge: formatContextBadge(ctx),
         contextPct: ctx?.pct ?? null,
-        costBadge: formatCostBadge(cost),
         goalBadge: formatGoalBadge(readGoalFromMetadata(session.metadata)),
         escalation: readEscalationStatus(deps, session),
         contextWarningRequesterUserId: requester?.platform === "discord" ? requester.userId : null,
@@ -204,15 +184,8 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         .listSessions({ status: "active" })
         .filter((session) => sessionOwnedBy(session.metadata, options.subsidiaryId ?? null)
           && (options.canShowSession?.(session.id) ?? false));
-      const orgCostLines = options.costSubsidiaries
-        ? renderOrgCostLines(await collectOrgCostWindows(
-          deps.sessionsRepo,
-          options.costSubsidiaries as OrgCostSubsidiary[],
-          Date.now(),
-          cachedSessionWindowReader,
-        ))
-        : [];
-      const channelRows = await collectChannelCostRows(active, options.channelForSession, cachedChannelCostReader);
+      // 組織別・チャンネル別のコスト行はモニターに載せない。 残量・費用は Discord/Slack に投稿せず、
+      // Concordia の WebUI で見る (neco 決定 2026-12-06)。
       return {
         sessions: active.flatMap(session => {
           const channelId = options.channelForSession(session.id);
@@ -227,8 +200,6 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         }),
         generatedAt: Math.floor(Date.now() / 1000),
         activeCount: active.length,
-        orgCostLines,
-        channelCostLines: renderChannelCostLines(channelRows),
       } satisfies MonitorSnapshot;
     },
     getPrQueueSnapshot(options) {
@@ -238,22 +209,8 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
       });
       return { content: truncateForDiscord(body) } satisfies PrQueueSnapshot;
     },
-    async getCostSnapshot(format: CostTimestampFormat, nowSec: number): Promise<CostSnapshot> {
-      const report = await collectCostReport(deps.sessionsRepo, {
-        oauthLog: deps.oauthLog,
-        perfLog: deps.perfLog ?? deps.oauthLog,
-        allowFullScan: deps.costSnapshotAllowFullScan,
-        listSiteUsage: deps.listSiteUsage,
-      });
-      return {
-        markdown: renderCostReportMarkdown(report, format, nowSec),
-        codexRate: {
-          used5h: report.codexRate.used5h,
-          reset5hAt: report.codexRate.reset5hAt,
-        },
-        claudeUsage: report.claudeUsage,
-      };
-    },
+    // コストの掲示用 snapshot (旧 getCostSnapshot) は撤去した。 残量・費用は Discord/Slack に投稿せず、
+    // Concordia の WebUI で見る (neco 決定 2026-12-06)。
     isSessionActive(sessionId) {
       return readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo)?.status === "active";
     },

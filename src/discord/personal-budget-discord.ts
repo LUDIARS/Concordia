@@ -1,6 +1,9 @@
 /**
- * 個人の AI 予算の Discord 側の adapter。 `/budget`・`/reward` が要る操作と、 本人への通知 (DM) を
- * Discord の語彙から use case へつなぐ。 判断は personal-budget の純関数と use case が持つ。
+ * 個人の AI 予算の Discord 側の adapter。 `/reward` (本社の調整) を Discord の語彙から use case へつなぐ。
+ * 判断は personal-budget の純関数と use case が持つ。
+ *
+ * 残量・費用は Discord/Slack に投稿しない (neco 決定 2026-12-06)。 `/budget` は数値を出さず WebUI へ案内し、
+ * `/reward` の返答にも金額・残りを書かない。 本人への DM 通知は撤去した。 予算は Concordia の WebUI で見る。
  *
  * 会社の所属は社員名簿ではなく、 その子会社の guild に在籍するかで確かめる (staff-roster.md §9)。
  * 在籍を確かめられないときは付けずに理由を返す (個人を特定できない場合の扱い、 §10)。
@@ -14,8 +17,6 @@ import type Database from "better-sqlite3";
 import type { Client } from "discord.js";
 import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { createPersonalBudget } from "../personal-budget/composition.js";
-import { formatTokens, renderBudgetView } from "../personal-budget/format.js";
-import { PersonalBudgetNotifications } from "../personal-budget/notification-service.js";
 import { guildMemberIds } from "./guild-member-ids.js";
 
 export interface RewardCommandInput {
@@ -49,8 +50,11 @@ export interface PersonalBudgetDiscordDeps {
 
 export interface PersonalBudgetDiscord {
   commands: PersonalBudgetCommandDeps;
-  notifications: PersonalBudgetNotifications;
 }
+
+/** `/budget` の返答。 予算の数値は Discord に出さない (neco 決定 2026-12-06)。 */
+export const PERSONAL_BUDGET_WEBUI_TEXT =
+  "個人の AI 予算 (月間分・報酬分・履歴) は Concordia の WebUI の「個人予算」で確認できます。Discord には表示しません。";
 
 export function createPersonalBudgetDiscord(deps: PersonalBudgetDiscordDeps): PersonalBudgetDiscord {
   const subsidiaries = new SubsidiaryRepo(deps.db);
@@ -81,10 +85,7 @@ export function createPersonalBudgetDiscord(deps: PersonalBudgetDiscordDeps): Pe
   };
 
   const commands: PersonalBudgetCommandDeps = {
-    renderBudget: (userId) => renderBudgetView(
-      budget.view.forUser({ platform: "discord", platformUserId: userId, subsidiaryId: deps.runtimeSubsidiaryId }),
-      companyName,
-    ),
+    renderBudget: () => PERSONAL_BUDGET_WEBUI_TEXT,
     reward: async (input) => {
       // 権限の無い操作者には、 対象の所属を調べる前に断る (在籍の有無を漏らさない)。
       if (!deps.isApprover(input.actorUserId)) {
@@ -121,28 +122,14 @@ export function createPersonalBudgetDiscord(deps: PersonalBudgetDiscordDeps): Pe
       }
       deps.log.info(`personal budget adjusted person=${outcome.person.id} actor=discord:${input.actorUserId}`);
       const applied = outcome.entry.tokens;
-      const note = applied !== input.tokens ? " (残高 0 までに収めました)" : "";
+      const note = applied !== input.tokens ? " (残高を超える分は減らしていません)" : "";
       return [
-        `${input.targetLabel} (${companyName(outcome.person.subsidiary_id)}) の報酬分を `
-          + `${applied >= 0 ? "+" : "-"}${formatTokens(Math.abs(applied))} しました${note}。`,
-        `報酬分の残り: ${formatTokens(outcome.rewardBalance)}`,
-        "本人へは DM で知らせます (届かなくても調整は確定です)。",
+        `${input.targetLabel} (${companyName(outcome.person.subsidiary_id)}) の報酬分を${applied >= 0 ? "増やしました" : "減らしました"}${note}。`,
+        "金額・残り・履歴は Concordia の WebUI で確認できます (Discord には表示しません)。",
       ].join("\n");
     },
     subsidiaryChoices: () => companies().map((company) => ({ id: company.id, name: company.display_name || company.name })),
   };
 
-  const notifications = new PersonalBudgetNotifications({
-    notices: budget.ledger,
-    person: (id) => budget.people.findById(id),
-    companyName,
-    send: async (person, text) => {
-      if (person.platform !== "discord") throw new Error(`unsupported platform: ${person.platform}`);
-      const user = await deps.client.users.fetch(person.platform_user_id);
-      await user.send({ content: text, allowedMentions: { parse: [] } });
-    },
-    log: deps.log,
-  });
-
-  return { commands, notifications };
+  return { commands };
 }

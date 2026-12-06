@@ -5,6 +5,7 @@ import {
   ACTIVITY_REPORT_MAX_RESULTS,
   FEDERATION_PROTOCOL_VERSION,
   parseFederationFrame,
+  RETIRED_FRAME_TYPES,
   serializeFederationFrame,
 } from "./protocol.js";
 
@@ -25,6 +26,20 @@ describe("federation protocol", () => {
       expect(parsed.ok, frame.type).toBe(true);
       if (parsed.ok) expect(parsed.frame.type).toBe(frame.type);
     }
+  });
+
+  // 2026-12-06 C2: 旧拠点の usage-report (個人契約のプラン・週間使用率・リセット時刻) は本文を落として受ける。
+  it("drops the payload of a retired usage-report from an old site", () => {
+    const raw = JSON.stringify({
+      v: FEDERATION_PROTOCOL_VERSION, type: "usage-report", generated_at: 3, window_start: 1, window_end: 2,
+      providers: [{ provider: "claude-code", plan: "max", weekly_tokens: 10, used_weekly_pct: 42, reset_weekly_at: 9, sampled_at: 3 }],
+    });
+    const parsed = parseFederationFrame(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.frame).toEqual({ v: FEDERATION_PROTOCOL_VERSION, type: "usage-report" });
+    expect(JSON.stringify(parsed.frame)).not.toMatch(/max|used_weekly_pct|reset_weekly_at|providers/);
+    expect(RETIRED_FRAME_TYPES).toContain("usage-report");
   });
 
   it("accepts a delivery report and rejects one over the cap or with fields outside the table (C5)", () => {

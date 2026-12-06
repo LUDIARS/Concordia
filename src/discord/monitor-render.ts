@@ -15,7 +15,6 @@ export function renderMonitorPages(snapshot: MonitorSnapshot, stats?: { total: n
     lines.push(`- <#${row.channelId}> · ${safe(row.task ?? "作業未確認").slice(0, 180)} · ${row.progress ? `${row.progress.percent}% (概算)` : "進捗未確認"} · G&G: ${safe(row.goalAndGo)}`);
     if (row.progress) lines.push(`  根拠: ${safe(row.progress.evidence).slice(0, 220)} · <t:${Math.floor(Date.parse(row.progress.at) / 1000)}:R>`);
   }
-  lines.push(...snapshot.orgCostLines, ...snapshot.channelCostLines);
   const pages: string[] = [];
   let kept: string[] = [];
   let size = 0;

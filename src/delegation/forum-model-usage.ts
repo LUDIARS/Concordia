@@ -5,7 +5,7 @@
  * @implements spec/feature/github-issue-workflow.md — モデル選定
  */
 
-import { fetchClaudeOAuthUsage } from "../auth/anthropic-oauth-usage.js";
+import { fetchClaudeUsage } from "../cost/claude-usage.js";
 import { fetchCodexRateLimits } from "../cost/codex-rate-limits.js";
 import type { WeeklyQuotaWindow } from "./forum-model-selection.js";
 
@@ -18,13 +18,13 @@ export interface ForumModelUsageSnapshot {
 export interface ForumModelUsageDeps {
   log: { warn: (message: string) => void; info?: (message: string) => void };
   fetchCodex?: typeof fetchCodexRateLimits;
-  fetchClaude?: typeof fetchClaudeOAuthUsage;
+  fetchClaude?: typeof fetchClaudeUsage;
 }
 
 export async function collectForumModelUsage(deps: ForumModelUsageDeps): Promise<ForumModelUsageSnapshot> {
   const [codexRate, claudeUsage] = await Promise.all([
     (deps.fetchCodex ?? fetchCodexRateLimits)({ log: deps.log }).catch(() => null),
-    (deps.fetchClaude ?? fetchClaudeOAuthUsage)({ log: deps.log }).catch(() => null),
+    (deps.fetchClaude ?? fetchClaudeUsage)({ log: deps.log }).catch(() => null),
   ]);
   return {
     codexWeekly: codexRate && codexRate.usedWeekly !== null

@@ -676,7 +676,7 @@ export async function executeForumSpawn(
     deps.log.warn(
       `forum-spawn failed thread=${thread.id} target=${spawnLabel}: ${JSON.stringify(error)}`,
     );
-    // 月次予算を使い切っていたら、 その理由だけは本人に返す (数値だけで内部情報を含まない、 usage-budgets.md §5)。
+    // 月次予算を使い切っていたら、 その理由だけは本人に返す (数値は出さず WebUI へ案内する、 usage-budgets.md §5)。
     // 会社のセッション上限に達していたときも同じく理由を返す (usage-budgets.md §9)。
     const budgetRefusal = budgetRefusalText(String(error));
     const capRefusal = budgetRefusal ? null : sessionCapRefusalText(String(error));

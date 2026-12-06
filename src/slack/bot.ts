@@ -16,7 +16,6 @@ import { httpTrialSpawner } from "../knowledge-search/trial-spawn-http.js";
 import { initializeLedger } from "../knowledge-flow/article-ledger.js";
 import { startThreadDelivery } from "../knowledge-flow/thread-delivery.js";
 import type { SlackConfigRepo } from "../db/slack-config-repo.js";
-import { upsertCostCanvas, type CostCanvasClient } from "./cost-canvas.js";
 import type { ConcordiaEvent } from "../events.js";
 import { eventBus } from "../events.js";
 import { createChildLogger } from "../shared/logger.js";
@@ -1259,27 +1258,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   });
   await sessionsCanvas.refreshNow();
 
-  // ─── cost Canvas: Discord の cost チャンネルと同じ集計を「コスト」Canvas に毎回反映 ──
-  // canvas_id は slack_config に保存し (= 親 (= Canvas) の id を持っておく)、 以後は edit で
-  // 同じ Canvas を上書きする。Discord の cost-channel と同じ refresh 間隔 (既定 10 分)。
-  const costCanvasClient: CostCanvasClient = {
-    canvases: { edit: (args) => web.canvases.edit(args as never) },
-    conversations: { canvases: { create: (args) => web.conversations.canvases.create(args as never) } },
-  };
-  const refreshCostCanvas = () =>
-    upsertCostCanvas({
-      client: costCanvasClient,
-      channelId,
-      readModel: deps.readModel,
-      configGet: (k) => deps.slackConfigRepo.get(k),
-      configSet: (k, v) => deps.slackConfigRepo.set(k, v),
-      configDelete: (k) => deps.slackConfigRepo.delete(k),
-      log: { info: (m) => log.info(`cost-canvas: ${m}`), warn: (m) => log.warn(`cost-canvas: ${m}`) },
-    }).catch((e) => log.warn(`cost canvas refresh failed: ${(e as Error).message}`));
-  void refreshCostCanvas();
-  const costMins = Math.max(10, Number(process.env.CONCORDIA_SLACK_COST_REFRESH_MIN ?? "10") || 10);
-  const costCanvasTimer: ReturnType<typeof setInterval> = setInterval(() => { void refreshCostCanvas(); }, costMins * 60 * 1000);
-  costCanvasTimer.unref?.();
+  // cost Canvas (コストの掲示) は撤去した。 残量・費用は Discord/Slack に投稿せず、 Concordia の WebUI で見る
+  // (neco 決定 2026-12-06)。
 
   let stopped = false;
   return {
@@ -1310,7 +1290,6 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       stopped = true;
       await stopLifecycle([
         { name: "knowledge article delivery", stop: async () => { await stopArticleDelivery?.(); } },
-        { name: "cost canvas timer", stop: () => clearInterval(costCanvasTimer) },
         { name: "held input sweep", stop: () => clearInterval(heldInputSweep) },
         { name: "event subscription", stop: () => unsubscribe() },
         { name: "working indicators", stop: () => {

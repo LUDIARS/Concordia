@@ -109,9 +109,9 @@ describe("suggestForumModel", () => {
     expect(suggestForumModel({ ...base, codexWeekly: codexRich, claudeWeekly: claudePoor, fableUsedPct: null }))
       .toMatchObject({ nick: "opus", effort: "high", family: "claude" });
     expect(suggestForumModel({ ...base, codexWeekly: codexRich, claudeWeekly: claudePoor, fableUsedPct: 40 }))
-      .toMatchObject({ nick: "fable", effort: "high", reason: expect.stringContaining("Fable 枠あり") });
+      .toMatchObject({ nick: "fable", effort: "high", reason: "設計・レビュー / 残量を考慮" });
     expect(suggestForumModel({ ...base, codexWeekly: codexRich, claudeWeekly: claudePoor, fableUsedPct: 85 }))
-      .toMatchObject({ nick: "opus", reason: expect.stringContaining("Fable 枠なし") });
+      .toMatchObject({ nick: "opus", reason: expect.not.stringMatching(/Fable|d/) });
   });
 
   it("雑用: Claude 系なら Sonnet、 Codex 系なら Terra、 effort は low", () => {
@@ -122,7 +122,7 @@ describe("suggestForumModel", () => {
     expect(suggestForumModel({
       title: "t", body: "README を整理して", choices: ALL_CHOICES,
       codexWeekly: null, claudeWeekly: null, fableUsedPct: null, nowSec: NOW,
-    })).toMatchObject({ nick: "sonnet", effort: "low", reason: expect.stringContaining("残枠 不明") });
+    })).toMatchObject({ nick: "sonnet", effort: "low", reason: expect.stringContaining("残量 不明") });
   });
 
   it("候補に無いモデルは次点へ倒し、どれも無ければ null", () => {

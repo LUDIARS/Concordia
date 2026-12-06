@@ -62,30 +62,3 @@ export async function collectChannelCostRows(
   );
   return rows;
 }
-
-/** トークン数を k/M のコンパクト表記に (45.2k / 1.23M / 940)。 null は「—」。 */
-export function fmtTokensCompact(n: number | null): string {
-  if (n === null || !Number.isFinite(n)) return "—";
-  const v = Math.max(0, Math.floor(n));
-  if (v < 1000) return String(v);
-  if (v < 1_000_000) return `${(v / 1000).toFixed(1)}k`;
-  return `${(v / 1_000_000).toFixed(2)}M`;
-}
-
-/**
- * モニター用 markdown 行に描く。 🧠 = コンテキストの重さ、 💰 = かかったコスト。
- * チャンネル未マッピングのセッションは session id 先頭 8 桁で表示。
- */
-export function renderChannelCostLines(rows: ChannelCostRow[], limit = 15): string[] {
-  const lines: string[] = ["### チャンネル別 コンテキスト / コスト", "🧠 コンテキスト占有 / 💰 累積コスト"];
-  if (rows.length === 0) {
-    lines.push("- (アクティブセッション無し)");
-    return lines;
-  }
-  for (const r of rows.slice(0, limit)) {
-    const label = r.channelId ? `<#${r.channelId}>` : `\`${r.sessionId.slice(0, 8)}\``;
-    lines.push(`- ${label} 🧠 ${fmtTokensCompact(r.contextTokens)} 💰 ${fmtTokensCompact(r.costTokens)}`);
-  }
-  if (rows.length > limit) lines.push(`- …他 ${rows.length - limit} 件`);
-  return lines;
-}

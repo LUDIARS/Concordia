@@ -170,34 +170,3 @@ export async function collectOrgCostWindows(
   };
   return { daily, weekly };
 }
-
-/** トークン数を人が読みやすく整形 (1,234,567 / 12k 系ではなくフル桁)。 */
-export function fmtTokens(n: number): string {
-  return new Intl.NumberFormat("en-US").format(Math.max(0, Math.floor(n)));
-}
-
-/** 1 レポートの組織行を描く (見出し + 本社 + 子会社 + 合計)。 */
-function renderReportBlock(report: OrgCostReport, heading: string): string[] {
-  const lines: string[] = [];
-  lines.push(heading);
-  lines.push(`- 🏠 本社: ${fmtTokens(report.headOffice.tokens)}`);
-  for (const r of report.subsidiaries) {
-    const budgetPart = r.budget > 0 ? ` / ${fmtTokens(r.budget)}` : "";
-    lines.push(`- 🏢 ${r.name}: ${fmtTokens(r.tokens)}${budgetPart}${r.blocked ? " ⚠️予算超過" : ""}`);
-  }
-  lines.push(`- 合計: ${fmtTokens(report.totalTokens)}`);
-  return lines;
-}
-
-/**
- * 本社/子会社別コストを Concordia モニター用の markdown 行配列に描く。
- * 「本日」「週間」の 2 ブロック。 本社 → 各子会社の順。 日次予算ありは `消費 / 予算`、 超過は ⚠️。
- */
-export function renderOrgCostLines(windows: OrgCostWindows): string[] {
-  const lines: string[] = [];
-  lines.push("### コスト (トークン)");
-  lines.push(...renderReportBlock(windows.daily, `**本日 (${windows.daily.label})**`));
-  lines.push("");
-  lines.push(...renderReportBlock(windows.weekly, `**週間 (${windows.weekly.label})**`));
-  return lines;
-}

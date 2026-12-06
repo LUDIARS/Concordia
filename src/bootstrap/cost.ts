@@ -195,7 +195,7 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
   const sampleLimitsOnce = async (): Promise<void> => {
     try {
       const nowSec = Math.floor(Date.now() / 1000);
-      const report = await (deps.collectReport ?? collectCostReport)(deps.sessionsRepo, { oauthLog: deps.log });
+      const report = await (deps.collectReport ?? collectCostReport)(deps.sessionsRepo, { usageLog: deps.log });
       const previous = limitSamplesRepo.listLatestByProvider();
       limitSamplesRepo.insertMany(collectLimitSamples(report, nowSec));
       limitSamplesRepo.pruneOlderThan(nowSec - LIMIT_SAMPLE_RETENTION_SEC);

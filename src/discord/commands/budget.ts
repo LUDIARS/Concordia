@@ -3,15 +3,15 @@ import { SlashCommandBuilder } from "discord.js";
 import type { DiscordCommandSpec } from "../command-port.js";
 
 /**
- * /budget — 自分の個人の AI 予算 (spec/feature/personal-ai-budget.md §7)。
+ * /budget — 自分の個人の AI 予算の確認先を案内する (spec/feature/personal-ai-budget.md §7)。
  *
- * 今月の月間分 (上限・使用・残り)、 報酬分の残り、 直近の履歴を本人にだけ返す (CC-PBUDGET-INV-08)。
- * 子会社 guild ではその会社の分、 本社 guild ではその人の全社分を出す。
+ * 2026-12-06 (neco 決定): 残量・費用は Discord/Slack に投稿しない。 予算の数値は出さず、
+ * Concordia の WebUI (個人予算) へ案内する文面を本人にだけ返す。
  */
 const budgetCommand: DiscordCommandSpec = {
   builder: new SlashCommandBuilder()
     .setName("budget")
-    .setDescription("自分の AI 予算 (月間分と報酬分) を確認する (本人にだけ表示)"),
+    .setDescription("自分の AI 予算の確認先 (Concordia の WebUI) を案内する (本人にだけ表示)"),
   async execute(interaction, deps) {
     const budget = deps.personalBudget;
     if (!budget) {

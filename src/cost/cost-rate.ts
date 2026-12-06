@@ -1,5 +1,5 @@
 /**
- * Codex の rate-limit (used%) とリセット時刻。 Claude は OAuth usage 側で持つ。
+ * Codex の rate-limit (used%) とリセット時刻。 Claude の利用枠は claude-usage.ts の型で持つ (現状は取得しない)。
  * cost-report (描画) と codex-rate-limits (取得) の両方から参照されるため、
  * 循環 import を避けて独立モジュールに置く。
  */

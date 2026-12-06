@@ -25,6 +25,7 @@ import { aggregateUsageTimeseries } from "../cost/usage-timeseries.js";
 import { aggregateLimitTimeseries, collectLimitSamples } from "../cost/limit-sampler.js";
 import { readGrokUsage } from "../cost/grok-usage.js";
 import { latestWeeklyQuotas } from "../cost/weekly-quota.js";
+import { withoutUnsourcedLimitSamples } from "../cost/unsourced-limit-providers.js";
 import { collectSampledCostOverview } from "../cost/sample-overview.js";
 import { createChildLogger } from "../shared/logger.js";
 import type { CompanySessionCapRow } from "../cost/company-session-cap.js";
@@ -132,7 +133,8 @@ export function costRouter(deps: CostApiDeps): Hono {
     const nowSec = Math.floor(Date.now() / 1000);
     const sinceQ = Number(c.req.query("since"));
     const sinceSec = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : nowSec - 7 * 24 * 3600;
-    const rows = deps.limitSamples.listSince(sinceSec);
+    // 取得経路を撤去した provider (Claude) の保存値は時系列にも出さない (2026-12-06 C1)。
+    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec));
     const previous = deps.limitSamples.listLatestByProvider();
     const latest = collectLimitSamples(emptyCostReport(), nowSec).map((s, i) => ({
       id: -1 - i,

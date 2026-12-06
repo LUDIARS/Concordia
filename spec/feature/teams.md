@@ -161,11 +161,9 @@ loopback の口を呼べるので、チームのルール・設定を本人の�
     ①`current_task` に登録 ②`details` を初回 prompt へ注入 ③`metadata.memoria_task_id` に記録。
   - **正常終了時のみ** Memoria タスクを done にする (`end-session-flow.ts`)。 `session.lost`
     (クラッシュ・切断) では done にしない — 落ちただけで残作業が消えるのを避ける。
-- **セッション終了時のチームコスト報告**: team 所属セッションが終了したら、 そのセッション 1 本の
-  消費と当日のチーム累計をチームの `コスト` 面へ投稿する (`src/discord/team-cost-report.ts`、
-  カード種別 `cost-session`)。 集計は `team-metrics-repo` の既存 read model を畳むだけで、
-  新しい集計正本は作らない (§0)。 チーム未所属・面未プロビジョニングなら投稿しない
-  (個人セッションのコストを無関係なチャンネルへ流さない)。
+- **セッション終了時のチームコスト報告 — 撤去 (2026-12-06)**: 以前は team 所属セッションの終了時に、 そのセッション 1 本の
+  消費と当日のチーム累計をチームの `コスト` 面へ投稿していた。 **残量・費用は WebUI で見る。Discord/Slack に投稿しない
+  (neco 決定 2026-12-06)。** チームのコストは WebUI のチームのコスト画面で見る。 カード種別 `cost-session` の面は残るが投稿しない。
 - phase-compaction の message link 索引は、 チーム面の各カードへのリンクになる
   (「不明点は Discord を遡る」の遡り先が構造化される)。
 

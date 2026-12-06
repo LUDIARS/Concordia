@@ -68,8 +68,10 @@ describe("usage budgets API", () => {
     const { app, budgets } = setup();
     expect(await (await app.request("/check?user=123456789")).json()).toMatchObject({ allowed: true });
     budgets.upsert({ scope: "user", target_id: "123456789", limit_tokens: 1_000, updated_by: null });
-    expect(await (await app.request("/check?user=123456789")).json())
-      .toMatchObject({ allowed: false, exhausted: true, notice: expect.stringContaining("使い切りました") });
+    const refused = (await (await app.request("/check?user=123456789")).json()) as { notice: string };
+    expect(refused).toMatchObject({ allowed: false, exhausted: true, notice: expect.stringContaining("使い切ったため") });
+    // Bot がチャットへ返す文面なので、 使用量・上限の数値は含めない (neco 決定 2026-12-06)。
+    expect(refused.notice).not.toMatch(/[0-9]/);
   });
 });
 

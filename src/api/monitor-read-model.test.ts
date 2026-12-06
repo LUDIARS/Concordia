@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { makeChatReadModel } from "./chat-read-models.js";
 import type { ChatReadModelDeps } from "./chat-read-models.js";
 
-vi.mock("../cost/channel-cost.js", () => ({ collectChannelCostRows: vi.fn(async () => []), renderChannelCostLines: () => [] }));
-
 describe("getMonitorSnapshot scope and report provenance", () => {
   it("filters organizations and visibility before reading any report", async () => {
     const list = vi.fn(() => [{ author_type: "assistant", content: '```cc-progress\n' + JSON.stringify({

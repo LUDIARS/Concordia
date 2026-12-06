@@ -133,8 +133,9 @@ observability の表を直接書かない。
 
 **Requirement ID: `SPEC-PBUDGET-VIEW`**
 
-- 本人: `/budget` で今月の月間分 (上限・使用・残り)、報酬分の残り、直近の履歴。応答は本人にだけ返す (CC-PBUDGET-INV-08)。
-  `bug-bounty.md` の `/bug balance` は作らず、これに一本化する。
+- **2026-12-06 (neco 決定): 残量・費用は WebUI で見る。Discord/Slack に投稿しない。** `/budget` は数値を出さず
+  WebUI (個人予算) へ案内する文面だけを本人に返す。`/reward` の返答にも金額・残りを書かない。付与・調整・取り消しの DM 通知は撤去した。
+  (以前: `/budget` で今月の月間分・報酬分の残り・直近の履歴を本人にだけ返し、調整は本人へ DM で知らせていた。)
 - 本社の WebUI「個人の AI 予算」ページ: 個人ごとの月間分と報酬分、台帳 (grant / debit / revoke / manual)、
   月間分の上限の設定、調整。一覧はページングし、台帳は個人単位で取る。
 - API: `GET /v1/personal-budget/people`、`GET /v1/personal-budget/people/:id/ledger`、

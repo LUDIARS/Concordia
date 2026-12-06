@@ -59,7 +59,7 @@ SQLite は worker thread で読み取り専用の WAL スナップショット�
 
 Neon と Argon のセッション USD は [Google Gemini Developer API の Standard 料金](https://aistudio.google.com/docs/pricing#gemini-4-neon)による換算値。Antigravity の実請求額はこの集計の対象外。価格表にないモデルはトークンを計上して単価不明として表示する。
 
-利用枠 (2026-11-21 neco 指示「Neon の週間使用量みたいなやつがコストに出ない」): Codex・Claude Code と同じく、Gemini の 5H / 週間の残量とリセット時刻をコスト面に出す。
+利用枠 (2026-11-21 neco 指示「Neon の週間使用量みたいなやつがコストに出ない」): Codex・Claude Code と同じく、Gemini の 5H / 週間の残量とリセット時刻をコスト面に出す。2026-12-06 以降は Discord/Slack には出さず、ローカル保存・WebUI・本人のモデル選定にだけ使う (下の「残量・費用の表示先」)。
 
 - **C-4 `parseAgyUsageOutput(stdout,fetchedAt)`** (`agy-usage.ts`)。`agy -p /usage` のタブ区切り出力 (グループ・枠名・残り %・リセット ISO 時刻) を読む。`Gemini Models` の `Weekly` / `Five Hour` を全体枠、それ以外 (`Claude and GPT models`、`Gemini 4 Argon` のモデル別週間枠など) を別枠として持つ。使用率は 100 − 残り。読めない行は捨て、1 行も読めなければ null。コスト本文の Gemini 節は `agy-usage-lines.ts` が Codex / Claude Code と同じ書式 (5H・週間リミット残とリセット、別枠は併記) で描き、取れなければ「取得失敗」と出す。
 - **C-5 `fetchAgyUsage()`** (`agy-usage-fetch.ts`)。agy を shell を通さず一時ディレクトリで起動する (Git Bash は `/usage` をパスに書き換えるため)。実行ファイルは Lictor と同じく `LICTOR_AGY_BIN` > `%LOCALAPPDATA%/agy/bin/agy.exe` > PATH の `agy`。`codex-rate-limits` と同じく 4 分のキャッシュ・同時取得の束ね・一時的な失敗では 30 分以内の直近の成功値を返す。API キー接続 (exit 2、アカウントの枠が無い) と出力形式の変化は直近値で隠さず null。
@@ -108,21 +108,28 @@ Actio `actio:96758f69-0691-4cb9-87e6-df9dfc1d097a`。運用担当が次に使え
 - パネルには週間残量の横バー、プラン、週間リセット日時、更新ボタンを表示する。
   20% 以下は警告色、5% 以下は危険色。未計測は空バーで示す。開閉は画面内で完結する。
 
-### rate-limit の表示と通知
+### 残量・費用の表示先 {#SPEC-COST-WEBUI-ONLY}
 
-- Gemini (Antigravity CLI) は `agy -p /usage` の 5H / 週間枠を出す (上の C-4 / C-5)。
-- Codex のコストチャンネル表示は週間枠の残量とリセット時刻だけを出す。互換用の 5H
-  フィールドは取得データに残すが表示しない。
-- Claude OAuth usage の `limits[]` にある `kind: weekly_scoped` は、モデルまたは surface
-  ごとの週間枠として全体週間枠と併記する。Fable / Mythos の枠はモデルサジェストにも使う。
-- Discord の活動チャンネルには scoped 週間枠が 80% 以上になった時点で通知する。同じ
-  リセット時刻では 1 回だけ通知し、リセット時刻が不明な場合はローカル日付を通知単位にする。
-  Discord への送信が失敗した場合は通知済みにせず、次回更新で再試行する。
-- 5H 利用率通知も送信成功後にだけ通知済みを記録する。同じ通知キーの同時送信は 1 つの
-  in-flight request に集約し、失敗した request は次回更新で再試行できる (`UX-CC-W4`, `CC-INV-06`)。
-- cost status message の fetch/edit と活動通知は別の失敗境界にする。既存 message を作り直すのは
-  Discord が `Unknown Message` を返した場合だけで、活動通知や一時的な fetch/edit 障害から
-  status message を重複作成しない。
+**残量・費用は WebUI で見る。Discord/Slack に投稿しない (neco 決定 2026-12-06)。**
+**本社ホストは運営者本人の個人契約。残量は本人のモデル選定にだけ使い、Discord/Slack に投稿しない。**
+
+- Discord の cost チャンネルへの投稿・編集と、Slack の cost Canvas は撤去した。チャンネル自体の管理 (layout) は残す。
+- Concordia モニター (monitor チャンネルの状態メッセージ) からも組織別コスト (本日・週間) とチャンネル別のコンテキスト / コスト行を外した。
+  セッション一覧・進捗・G&G の表示は残す。
+- 残量・費用の通知も出さない: 活動チャンネルへの上限接近通知 (5H 80%・モデル別週間枠 80%)、月次予算の 80% / 100% の知らせ
+  (usage-budgets.md §5.1)、個人の AI 予算の調整の DM (personal-ai-budget.md §7)、セッション終了時のチームコスト報告 (teams.md)。
+- チャットに残る返答からも数値を外す: セッション状態カードの想定コストと Anatomia キャッシュの節約額・費用、`/budget`・`/reward` の返答、
+  予算切れで起動を断る文面 (admin spawn の 402 と `GET /v1/usage-budgets/check` の `notice`)、モデル選定カードの根拠 (残枠比・Fable 枠の有無)。
+- 見る場所は Concordia の WebUI: コスト画面 (`/v1/cost/overview`・`/v1/cost/timeseries`・`/v1/cost/limit-timeseries`)、
+  管制画面の利用枠パネル (`/v1/cost/limits/latest`)、チームのコスト画面、個人予算・スタッフの月次使用量。
+- 取得 (codex app-server・`agy -p /usage`・Grok のログ) とローカルの `cost_limit_samples` への保存、プロセス内のモデル選定での利用は残す
+  (本人のセッションの選定に使う。他人起点の処理に残量を使わせない制限は別タスク)。
+- Claude の利用枠は、Claude Code の資格情報ファイルを読んで内部用の使用量 API を叩く経路を 2026-12-06 に撤去した (別アカウント方針レビュー C1)。
+  別アカウントの API 応答から取れるまで取得しない。`cost_limit_samples` に残った Claude (`claude-code`) の保存値は `/limits/latest`・
+  `/limit-timeseries`・Web の利用枠表示にも出さない (`src/cost/unsourced-limit-providers.ts`)。保存値は DB を開くときに消す
+  (federation-link.md SPEC-FED-SITE-USAGE の 4)。
+- 撤去前に投稿済みのメッセージ (cost チャンネルの本文、活動チャンネルの通知、チームのコスト報告、予算の DM、Slack の cost Canvas) は
+  コードでは消さない。運用作業は federation-link.md の SPEC-FED-SITE-USAGE-CLEANUP に従う。
 
 `codex-sdk` の frame ソースは session 終了時のレポート生成経路 (`runSessionEndFlow` →
 `generateReport` の `usageFrames`) にのみ配線済み — `DELETE /v1/sessions/:id` と

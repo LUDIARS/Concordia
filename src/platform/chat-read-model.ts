@@ -1,5 +1,3 @@
-import type { CostTimestampFormat } from "../cost/cost-report.js";
-import type { OAuthUsage } from "../auth/anthropic-oauth-usage.js";
 import type { ProjectSufficiency } from "../harness/data-sufficiency.js";
 import type { WorkPhaseView } from "../work/session-work-phase.js";
 import type { Requester } from "../control/requester.js";
@@ -124,8 +122,7 @@ export interface SessionCacheSnapshot {
   hits: number;
   hitRate: number;
   basis: "observed" | "measured" | "assumed";
-  savedUsd: number;
-  spentUsd: number;
+  /** 費用 (USD) は Discord/Slack に出さないので、 チャット向けの snapshot には持たない (neco 決定 2026-12-06)。 */
 }
 
 export interface SessionStatusSnapshot {
@@ -152,7 +149,6 @@ export interface SessionStatusSnapshot {
   sufficiency: ProjectSufficiency | null;
   contextBadge: string;
   contextPct: number | null;
-  costBadge: string;
   goalBadge: string;
   contextWarningRequesterUserId: string | null;
   /** エスカレーション中かどうか (spec/feature/escalation-mode.md §1)。 */
@@ -163,23 +159,10 @@ export interface MonitorSnapshot {
   sessions?: Array<{ channelId: string; task: string | null; progress: MonitorProgress | null; goalAndGo: string }>;
   generatedAt: number;
   activeCount: number;
-  orgCostLines: string[];
-  channelCostLines: string[];
 }
 
 export interface PrQueueSnapshot {
   content: string;
-}
-
-export interface CostRateSnapshot {
-  used5h: number | null;
-  reset5hAt: number | null;
-}
-
-export interface CostSnapshot {
-  markdown: string;
-  codexRate: CostRateSnapshot;
-  claudeUsage: OAuthUsage | null;
 }
 
 export interface WorkflowTargetSnapshot {
@@ -194,7 +177,6 @@ export interface WorkflowTargetSnapshot {
 export interface MonitorSnapshotOptions {
   canShowSession?: (sessionId: string) => boolean;
   subsidiaryId?: string | null;
-  costSubsidiaries?: Array<{ id: string; name: string; daily_token_budget: number }>;
   channelForSession(sessionId: string): string | null;
 }
 
@@ -217,7 +199,6 @@ export interface ChatReadModel {
   getSessionTitleEvent(sessionId: string): SessionTitleRelayEvent | null;
   getMonitorSnapshot(options: MonitorSnapshotOptions): Promise<MonitorSnapshot>;
   getPrQueueSnapshot(options: PrQueueSnapshotOptions): PrQueueSnapshot;
-  getCostSnapshot(format: CostTimestampFormat, nowSec: number): Promise<CostSnapshot>;
   isSessionActive(sessionId: string): boolean;
   isCodexSession(sessionId: string): boolean;
   /** session を起動した人間 (最も古い人間 inject の入力者)。 古い test adapter は未実装でもよい。 */

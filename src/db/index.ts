@@ -2,6 +2,10 @@ import Database from "better-sqlite3";
 import { dirname } from "node:path";
 import { mkdirSync } from "node:fs";
 import { applyMigrations } from "./schema.js";
+import { purgeRetiredPersonalUsage } from "./retired-personal-usage-purge.js";
+import { createChildLogger } from "../shared/logger.js";
+
+const log = createChildLogger("db");
 
 let db: Database.Database | null = null;
 
@@ -19,6 +23,14 @@ export function openDb(path: string): Database.Database {
   // 縮まず、 以降の毎コミットの自動 checkpoint 試行が数百 ms〜1 秒イベントループを止める。
   // checkpoint 完了時に 64MB まで切り詰める (spec/plan/2026-09-01-cc-event-loop-diet.md)。
   db.pragma(`journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`);
+  // 撤去した経路が残した個人契約の利用枠を消す (2026-12-06 C1・C2)。 件数だけ残し、 値は出さない。
+  const purged = purgeRetiredPersonalUsage(db);
+  if (purged.walCheckpointed !== null) {
+    log.info(
+      { siteUsageRows: purged.siteUsageRows, limitSampleRows: purged.limitSampleRows, walCheckpointed: purged.walCheckpointed },
+      "retired personal usage purged",
+    );
+  }
   return db;
 }
 

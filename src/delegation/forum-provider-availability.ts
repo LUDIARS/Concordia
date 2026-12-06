@@ -8,7 +8,7 @@ export type ForumSpawnProvider = "codex" | "claude";
  * codex は `codexRate.usedWeekly`、 claude は `claudeUsage.sevenDay.utilization`
  * (どちらも 0-100 の使用率%、 既存の cost-report と同じ指標)。 片方/両方が取得できない
  * 場合は claude を既定にする — この2値は best-effort fetch (`fetchCodexRateLimits` /
- * `fetchClaudeOAuthUsage`) で、 cost-report 表示でも同様に null-fallback を許容している。
+ * `fetchClaudeUsage`、 資格情報を読まないため現状は常に null) で、 cost-report 表示でも同様に null-fallback を許容している。
  */
 export function pickAvailableForumProvider(input: {
   codexRate: Pick<CostRate, "usedWeekly"> | null;

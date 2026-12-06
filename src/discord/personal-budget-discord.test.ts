@@ -72,8 +72,9 @@ beforeEach(() => {
 describe("/reward の実行 (SPEC-PBUDGET-ADJUST)", () => {
   it("子会社の guild に在籍する人の報酬分を増やし、 誰が・なぜを台帳に残す", async () => {
     const text = await wire().commands.reward(reward());
-    expect(text).toContain("alice (GLAB) の報酬分を +500,000 しました");
-    expect(text).toContain("報酬分の残り: 500,000");
+    expect(text).toContain("alice (GLAB) の報酬分を増やしました");
+    // 金額・残りは Discord に出さない (neco 決定 2026-12-06)。
+    expect(text).not.toMatch(/[0-9]/);
 
     const person = people.find({ subsidiaryId: glabId, platform: "discord", platformUserId: "111" })!;
     expect(ledger.listForPerson(person.id, { limit: 5, offset: 0 }).entries[0]).toMatchObject({
@@ -125,8 +126,8 @@ describe("/reward の実行 (SPEC-PBUDGET-ADJUST)", () => {
     const adapter = wire();
     await adapter.commands.reward(reward({ tokens: 300 }));
     const text = await adapter.commands.reward(reward({ tokens: -1_000, reason: "誤付与の訂正" }));
-    expect(text).toContain("-300 しました (残高 0 までに収めました)");
-    expect(text).toContain("報酬分の残り: 0");
+    expect(text).toContain("減らしました (残高を超える分は減らしていません)");
+    expect(text).not.toMatch(/[0-9]/);
   });
 
   it("理由の無い調整は受けない", async () => {
@@ -135,19 +136,12 @@ describe("/reward の実行 (SPEC-PBUDGET-ADJUST)", () => {
 });
 
 describe("/budget の本文と候補", () => {
-  it("子会社の Bot ではその会社の分だけ、 本社の Bot ではその人の全社分を出す", async () => {
-    members.get("guild-vantan")!.add("111");
+  it("予算の数値を出さず WebUI へ案内する (neco 決定 2026-12-06)", async () => {
     const hq = wire();
     await hq.commands.reward(reward({ subsidiaryId: glabId, tokens: 100 }));
-    await hq.commands.reward(reward({ subsidiaryId: vantanId, tokens: 200 }));
-
-    const all = hq.commands.renderBudget("111");
-    expect(all).toContain("GLAB");
-    expect(all).toContain("Vantan");
-    const glabOnly = wire({ runtimeSubsidiaryId: glabId }).commands.renderBudget("111");
-    expect(glabOnly).toContain("GLAB");
-    expect(glabOnly).not.toContain("Vantan");
-    expect(hq.commands.renderBudget("404")).toContain("記録はまだありません");
+    const text = hq.commands.renderBudget("111");
+    expect(text).toContain("WebUI");
+    expect(text).not.toMatch(/[0-9]/);
   });
 
   it("subsidiary の候補に本社内 desk を出さない", () => {
@@ -156,13 +150,10 @@ describe("/budget の本文と候補", () => {
 });
 
 describe("本人への通知 (DM)", () => {
-  it("調整を本人へ DM で知らせる", async () => {
+  it("予算の調整を DM で知らせない (neco 決定 2026-12-06)", async () => {
     const adapter = wire();
     await adapter.commands.reward(reward());
-    expect(await adapter.notifications.deliverPending()).toEqual({ delivered: 1, failed: 0 });
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ userId: "111" });
-    expect(sent[0]!.content).toContain("GLAB");
-    expect(sent[0]!.content).toContain("+500,000 本社の調整: 勉強会の登壇");
+    expect("notifications" in adapter).toBe(false);
+    expect(sent).toHaveLength(0);
   });
 });

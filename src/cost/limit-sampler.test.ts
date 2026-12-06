@@ -57,7 +57,7 @@ describe("collectLimitSamples", () => {
   });
 
   it("skips a provider with no limit telemetry at all", () => {
-    // 一時的な取得失敗の穴埋めは取得層 (codex-rate-limits / anthropic-oauth-usage) の
+    // 一時的な取得失敗の穴埋めは取得層 (codex-rate-limits) の
     // 「直近の成功値を 30 分まで返す」が担当する。 そこも尽きたなら記録するものは無い。
     expect(collectLimitSamples(report(), 1600)).toEqual([]);
   });

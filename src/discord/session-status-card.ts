@@ -149,7 +149,6 @@ export interface StatusEmbedInput {
   sufficiency?: ProjectSufficiency | null;
   contextBadge?: string;
   contextPct?: number | null;
-  costBadge?: string;
   goalBadge?: string;
   /** エスカレーション中かどうか (spec/feature/escalation-mode.md §1)。 */
   escalation?: EscalationStatus | null;
@@ -196,7 +195,6 @@ export function buildSessionStatusEmbed(i: StatusEmbedInput): EmbedBuilder {
   if (i.contextBadge) {
     usageBadges.push(i.contextPct != null && i.contextPct >= 0.75 ? `⚠️ ${i.contextBadge}` : i.contextBadge);
   }
-  if (i.costBadge) usageBadges.push(i.costBadge);
   if (usageBadges.length) descParts.push(usageBadges.join(" · "));
 
   const embed = new EmbedBuilder()
@@ -263,9 +261,8 @@ function formatSufficiencyField(sufficiency: ProjectSufficiency | null | undefin
 function formatCacheField(cache: SessionCacheSnapshot | null | undefined): string | null {
   if (!cache || cache.gets === 0) return null;
   const pct = `${Math.round(cache.hitRate * 100)}%`;
-  const tilde = cache.basis === "assumed" ? "~" : "";
-  const usd = (v: number) => `${tilde}$${v.toFixed(v < 0.05 ? 4 : 2)}`;
-  return `${pct} hit (${cache.hits}/${cache.gets}) · 節約 ${usd(cache.savedUsd)} · コスト ${usd(cache.spentUsd)}`;
+  // 節約額・費用 (USD) は Discord に出さない (neco 決定 2026-12-06)。 ヒット率だけを出す。
+  return `${pct} hit (${cache.hits}/${cache.gets})`;
 }
 
 function statusColor(status: string, ageSec: number | null): number {

@@ -77,7 +77,6 @@ import { upsertSessionStatusCard, deleteSessionStatusCard, reconcileLostStatusCa
 import { postDelegationThreadLink } from "./delegation-thread-link.js";
 import { takeInjectAck } from "./inject-ack.js";
 import { ccInjectMirrorPost } from "./cc-inject-mirror.js";
-import { upsertCostChannelMessage } from "./cost-channel.js";
 import { upsertMonitorChannelMessage } from "./monitor-channel.js";
 import { canShareMonitorSource } from "./monitor-visibility.js";
 import { isDiscordSilentEvent } from "./session-event-discord-policy.js";
@@ -206,13 +205,11 @@ import { PrivateConsultationService } from "../consultation/private-consultation
 import { isProjectlessConsultDepartment } from "../consultation/projectless-consult.js";
 import { guildMemberIds } from "./guild-member-ids.js";
 import { createPersonalBudgetDiscord } from "./personal-budget-discord.js";
-import { startPeriodic, type PeriodicHandle } from "../personal-budget/periodic.js";
 import { createConsultationClosure } from "./consult-closure-wiring.js";
 import { restoreConsultChannel } from "./consult-channel-restore.js";
 import { consultRoleTitleOfMember, departmentConsultRoles } from "./consult-discord-role.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { dailySweepDay } from "../consultation/closure-policy.js";
-import { deliverUsageBudgetNotice } from "./usage-budget-notice.js";
 import { deliverBudgetResumable } from "./budget-resume.js";
 import { join } from "node:path";
 import { SessionMessagesRepo } from "../db/session-messages-repo.js";
@@ -244,8 +241,6 @@ import { answerTriageQuestion, startTriageDiscord, type TriageDiscordControls } 
 import type { DomainReviewPostPort } from "../domain-review/service.js";
 import { createDiscordDomainReviewPoster } from "./domain-review-post.js";
 import { MemoriaClient } from "../memoria/client.js";
-import { TeamMetricsRepo, localMidnightSec } from "../db/team-metrics-repo.js";
-import { renderTeamCostReport } from "./team-cost-report.js";
 import { DiscordGatewayPool } from "./gateway-pool.js";
 import type { SessionInjectEmitter } from "../shared/injection-provenance.js";
 import { OWNER_ONLY_REPLY, deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
@@ -268,7 +263,6 @@ const discordLog = createChildLogger("discord");
 // formatting and the gateway response even when the local Memoria service stalls.
 const AUTOCOMPLETE_MEMORIA_TIMEOUT_MS = 2_000;
 /** 個人の AI 予算の通知 (DM) を配達する周期。 */
-const PERSONAL_BUDGET_NOTICE_INTERVAL_MS = 60_000;
 // warn/error のうち「失敗」 を表すものは reportError 経由で errors チャンネルへも転記.
 // (cost channel unavailable 等の非失敗 warn はノイズになるので looksLikeFailure で除外)
 const log = {
@@ -1035,38 +1029,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (!teamOwnedByRuntime(teamId)) return null;
     return resolveTeamCardChannel(teamsRepo, teamId, kind);
   };
-  const teamMetricsRepo = new TeamMetricsRepo(deps.db);
-  /**
-   * セッション終了時のチームコスト報告 (spec/feature/teams.md §2)。
-   *
-   * チーム未所属・コスト面未プロビジョニングなら何もしない (フォールバック投稿は
-   * しない — 個人セッションのコストを無関係なチャンネルへ流さないため)。
-   */
-  const postTeamCostReport = async (sessionId: string, nowMs: number): Promise<void> => {
-    const guild = activeGuild;
-    if (!guild) return;
-    const session = deps.sessionsRepo.findSession(sessionId);
-    const teamId = session?.team_id ?? null;
-    if (!session || !teamId || !teamOwnedByRuntime(teamId)) return;
-    const channelId = resolveTeamCardChannel(teamsRepo, teamId, "cost-session");
-    if (!channelId) return;
-    const team = teamsRepo.find(teamId);
-    if (!team) return;
-    await postToTeamSurface(guild, channelId, {
-      content: renderTeamCostReport({
-        teamName: team.name,
-        sessionLabel: session.current_task?.trim()
-          || `${session.provider} (${sessionId.slice(0, 12)})`,
-        sessionCostTokens: teamMetricsRepo.sessionCost(sessionId),
-        teamTodayCostTokens: teamMetricsRepo.teamCostToday(teamId, nowMs),
-        teamTodaySessionCount: deps.sessionsRepo.countTeamSessionsSince(
-          teamId,
-          localMidnightSec(nowMs),
-        ),
-      }),
-      allowedMentions: { parse: [] },
-    });
-  };
+  // セッション終了時のチームコスト報告 (旧 teams.md §2) は撤去した。 残量・費用は Discord/Slack に投稿せず、
+  // Concordia の WebUI (チームのコスト画面) で見る (neco 決定 2026-12-06)。
   /**
    * 既に貼ってあるカードを差し替える。 消えている / 権限が無い場合は false を返し、
    * 呼び出し側が貼り直しへ落ちる。
@@ -1191,7 +1155,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return false;
     }
   };
-  let costTimer: ReturnType<typeof setInterval> | null = null;
   let phaseTitleSync: ReturnType<typeof startForumPhaseTitleSync> | null = null;
   let choresDiscord: ChoresDiscord | null = null;
   let deskDiscord: DeskDiscord | null = null;
@@ -1217,7 +1180,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let forumReconcileTimer: ReturnType<typeof setInterval> | null = null;
   let testForumTimer: ReturnType<typeof setInterval> | null = null;
   let consultClosureTimer: ReturnType<typeof setInterval> | null = null;
-  let personalBudgetNoticeLoop: PeriodicHandle | null = null;
   let commandRegistrationWatch: CommandRegistrationWatchHandle | null = null;
   let reactionListenerTimer: ReturnType<typeof setInterval> | null = null;
   let staleChannelTimer: ReturnType<typeof setInterval> | null = null;
@@ -1404,7 +1366,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     phaseTitleSync = null;
     for (const timer of backgroundTimers) clearTimeout(timer);
     backgroundTimers.clear();
-    if (costTimer) { clearInterval(costTimer); costTimer = null; }
     if (monitorTimer) { clearInterval(monitorTimer); monitorTimer = null; }
     if (relayStallTimer) { clearInterval(relayStallTimer); relayStallTimer = null; }
     void serviceStatusDiscord?.stop();
@@ -1414,8 +1375,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (forumReconcileTimer) { clearInterval(forumReconcileTimer); forumReconcileTimer = null; }
     if (testForumTimer) { clearInterval(testForumTimer); testForumTimer = null; }
     if (consultClosureTimer) { clearInterval(consultClosureTimer); consultClosureTimer = null; }
-    personalBudgetNoticeLoop?.stop();
-    personalBudgetNoticeLoop = null;
     if (staleChannelTimer) { clearInterval(staleChannelTimer); staleChannelTimer = null; }
     if (reactionListenerTimer) { clearInterval(reactionListenerTimer); reactionListenerTimer = null; }
     if (commandRegistrationWatch) { commandRegistrationWatch.stop(); commandRegistrationWatch = null; }
@@ -1693,29 +1652,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       void excubitorProjectCache
         .get(excubitorBaseUrl(), { info: (m) => log.info(m), warn: (m) => log.warn(m) })
         .catch((e) => log.warn(`excubitor project cache warmup failed: ${(e as Error).message}`));
-      const costCh = guild.channels.cache.get(layout.costChannelId);
-      if (costCh && costCh.type === ChannelType.GuildText) {
-        const refresh = () => {
-          const activityCh = guild.channels.cache.get(layout!.activityChannelId);
-          return upsertCostChannelMessage(
-            costCh,
-            deps.readModel,
-            (k) => configRepo.get(k),
-            (k, v) => configRepo.set(k, v),
-            activityCh?.type === ChannelType.GuildText ? activityCh : null,
-          ).catch((e) => log.warn(`cost channel update failed: ${(e as Error).message}`));
-        };
-        const mins = readOptionalIntEnv("CONCORDIA_DISCORD_COST_REFRESH_MIN", 0, 1);
-        if (mins > 0) {
-          scheduleBackground("cost channel boot refresh", refresh, 1000);
-          costTimer = setInterval(() => { void refresh(); }, mins * 60 * 1000);
-          costTimer.unref?.();
-        } else {
-          log.info("cost channel refresh disabled");
-        }
-      } else {
-        log.warn(`cost channel unavailable id=${layout.costChannelId}`);
-      }
+      // コストチャンネルへの投稿・編集は撤去した。 残量・費用は Discord/Slack に投稿せず、 Concordia の WebUI で見る
+      // (neco 決定 2026-12-06)。 チャンネル自体の管理 (layout) はそのまま。
       // concordia-monitor: アクティブなセッション数 + 最終更新時間を定期更新.
       const refreshMonitor = instrumentDiscord("monitorRefresh", async () => {
         await guild.channels.fetch();
@@ -1733,7 +1671,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
               return !!id && canShareMonitorSource(guild.channels.cache.get(id), monitorCh);
             },
             subsidiaryId,
-            costSubsidiaries: deps.subsidiary ? undefined : deps.listSubsidiaries?.(),
             channelForSession: (sessionId) => sessionChannelsRepo.findBySessionId(sessionId)?.channel_id ?? null,
           }),
           (k) => configRepo.get(k),
@@ -2064,16 +2001,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           .catch((e) => log.warn(`consultation closure sweep failed: ${(e as Error).message}`));
       }, 60 * 60 * 1000);
       consultClosureTimer.unref?.();
-      // 個人の AI 予算の付与・調整を本人へ DM で知らせる (personal-ai-budget.md §4)。 配達は本社の
-      // runtime 1 つだけが回す (子会社の runtime と重ねて同じ行を二重に送らない)。
-      if (!subsidiaryId && !personalBudgetNoticeLoop) {
-        personalBudgetNoticeLoop = startPeriodic({
-          name: "personal budget notices",
-          intervalMs: PERSONAL_BUDGET_NOTICE_INTERVAL_MS,
-          run: () => personalBudgetDiscord.notifications.deliverPending(),
-          log,
-        });
-      }
+      // 個人の AI 予算の付与・調整の DM 通知は撤去した。 予算は Concordia の WebUI で見る (neco 決定 2026-12-06)。
       if (bootSyncDelayMs > 0) {
         scheduleBackground("status-card boot reconcile", () => runStatusReconcile("boot"), bootSyncDelayMs);
       } else {
@@ -3360,24 +3288,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         .catch((error) => log.warn(`private channel provision failed id=${ev.private_channel_id}: ${(error as Error).message}`));
       return;
     }
-    if (ev.type === "usage_budget.notice") {
-      // 月次予算の 80% / 100% の知らせ (usage-budgets.md §5)。
-      void deliverUsageBudgetNotice({
-        isHeadOffice: !subsidiaryId,
-        sendDirectMessage: async (userId, text) => {
-          const user = await client.users.fetch(userId);
-          await user.send({ content: text, allowedMentions: { parse: [] } });
-        },
-        teamCostChannelId: (teamId) => (teamOwnedByRuntime(teamId) ? resolveTeamCardChannel(teamsRepo, teamId, "cost-session") : null),
-        sendToChannel: async (channelId, text) => {
-          const channel = await guild.channels.fetch(channelId).catch(() => null);
-          if (!channel || channel.type !== ChannelType.GuildText) throw new Error("team cost channel unavailable");
-          await channel.send({ content: text, allowedMentions: { parse: [] } });
-        },
-        log,
-      }, ev);
-      return;
-    }
+    // 月次予算の 80% / 100% の知らせ (usage_budget.notice) は Discord へ届けない。 残量・費用は Discord/Slack に投稿せず、
+    // Concordia の WebUI で見る (neco 決定 2026-12-06)。
     if (ev.type === "discord.test_forum.purge_closed_requested") {
       // その会社の Bot だけが自社の Test フォーラムを掃除する (子会社 Bot は token を共有するので会社で絞る)。
       if (ev.subsidiary_id !== (subsidiaryId ?? null)) return;
@@ -3477,11 +3389,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // End-Session: 会話チャンネル削除 (onSessionStatusChanged) に加え、状態カードも削除する。
       void deleteSessionStatusCard({ guild, configRepo, log }, ev.session_id)
         .catch((e) => log.warn(`status-card delete on ended failed session=${ev.session_id}: ${(e as Error).message}`));
-      // チーム所属セッションなら、 1 本分の実績をチームのコスト面へ報告する。
-      // 部署の出力方針でコスト報告を止めた部署は報告しない (departments.md §9.4)。
-      if (!sessionOutputEnabled(ev.session_id, "cost_report")) return;
-      void postTeamCostReport(ev.session_id, ev.ts * 1000)
-        .catch((e) => log.warn(`team cost report failed session=${ev.session_id}: ${(e as Error).message}`));
       return;
     }
     // stat.collected での状態カード更新は撤去 (更新は 10 分毎の定期 tick のみ)。

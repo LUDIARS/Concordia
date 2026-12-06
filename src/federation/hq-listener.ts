@@ -26,9 +26,10 @@ import {
   type FederationErrorCode,
 } from "./protocol.js";
 import type { FederationConfigSnapshot } from "./protocol.js";
-import type { FederationActivityReportFrame, FederationUsageReportFrame,FederationEgressRequestFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenRequestFrame } from "./protocol.js";
+import type { FederationActivityReportFrame, FederationEgressRequestFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenRequestFrame } from "./protocol.js";
 import { isAllowedFederationRemote } from "./transport-policy.js";
 import type { FederationActor } from "./site-actor.js";
+import { createRetiredFrameNotice, isRetiredFrameType } from "./retired-frame-notice.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:3504b368 */
 import augurContract_85c790ae from './hq-listener-shutdown.contract.js'; /* augur-inject:contract-predicate:246c45a0 */
 
@@ -89,8 +90,6 @@ export interface FederationListenerDeps {
    * 本社は拠点への起動・注入・回答の前にこれと操作者を照合する。
    */
   recordSiteOwners?: (siteId: string, owners: readonly FederationActor[] | null) => void;
-  /** 拠点のローカル Claude/Codex の週間使用量を受け取る (SPEC-FED-SITE-USAGE)。 応答は返さない。 */
-  handleUsageReport?: (siteId: string, report: FederationUsageReportFrame) => void;
   /**
    * 接続元を受け付けるか (CC-FED-T2)。既定は loopback / tailnet だけ (transport-policy.ts)。
    * env CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE=1 のとき runtime が「全て許可」を渡す。
@@ -196,6 +195,8 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
   wss.on("connection", (ws, req) => {
     const remote = req.socket.remoteAddress ?? "unknown";
     let siteId: string | null = null;
+    // 廃止フレームの「拠点の更新が必要」通知は 1 接続 1 回 (拠点 ID × 種別ごと)。
+    const retiredFrameNotice = createRetiredFrameNotice();
     ws.on("error", (err) => log.warn({ remote, siteId, err: (err as Error).message }, "federation socket error"));
 
     if (closing) {
@@ -372,13 +373,13 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
         return;
       }
 
-      if (frame.type === "usage-report") {
+      if (isRetiredFrameType(frame.type)) {
+        // 廃止フレーム (例: 旧拠点の個人契約の週間使用量 usage-report、 2026-12-06 C2)。 本文は parse 時点で落ちている。
+        // 保存も転送もしない。 ログには拠点 ID と種別だけを 1 接続 1 回出し、 値は出さない。 死活の更新は他フレームと揃える。
         deps.sites.touchSeen(siteId);
         deps.connections.touch(siteId, nowSec());
-        try {
-          deps.handleUsageReport?.(siteId, frame);
-        } catch (e) {
-          log.warn({ siteId, err: (e as Error).message }, "federation usage report handling failed");
+        if (retiredFrameNotice.shouldNotify(siteId, frame.type)) {
+          log.warn({ siteId, type: frame.type }, "federation retired frame received; the site needs to be updated");
         }
         return;
       }

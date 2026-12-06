@@ -129,17 +129,9 @@ export function suggestForumModel(input: ForumModelSuggestionInput): ForumModelS
   // 優先系統の候補が無く次点へ倒れた場合、返す family も実際の provider に合わせる。
   const family: ForumProviderFamily = choice.provider === "codex" ? "codex" : "claude";
   const effort = effortForTaskKind(kind);
-  const ratioText = [
-    picked.claudeRatio !== null ? `Claude ${picked.claudeRatio.toFixed(1)}` : null,
-    picked.codexRatio !== null ? `Codex ${picked.codexRatio.toFixed(1)}` : null,
-  ].filter((part): part is string => part !== null).join(" / ");
-  const fableText = kind === "design_review"
-    ? (fablePreferred ? "Fable 枠あり" : input.fableUsedPct === null ? "Fable 使用量 不明" : "Fable 枠なし")
-    : null;
-  const reason = [
-    KIND_LABEL[kind],
-    ratioText ? `残枠比 ${ratioText}` : "残枠 不明",
-    fableText,
-  ].filter((part): part is string => part !== null).join(" / ");
+  // 根拠は Discord のカードに出るので、 残量から導いた数値 (残枠比) や Fable 枠の有無は書かない
+  // (本社ホストの CLI は運営者本人の個人契約。 残量は選定にだけ使い、 掲示しない。 2026-12-06 neco 決定)。
+  const usageKnown = picked.claudeRatio !== null || picked.codexRatio !== null;
+  const reason = [KIND_LABEL[kind], usageKnown ? "残量を考慮" : "残量 不明"].join(" / ");
   return { nick: choice.nick, effort, kind, family, reason };
 }

@@ -183,7 +183,7 @@ import { usageBudgetsRouter } from "./usage-budgets.js";
 import type { GuildRoleList } from "../cost/guild-role-list.js";
 import type { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
 import type { UsageBudgetTracker } from "../cost/usage-budget-tracker.js";
-import { budgetNoticeText } from "../cost/usage-budget.js";
+import { budgetRefusalChatText } from "../cost/usage-budget.js";
 import { UsageBudgetGate } from "../cost/usage-budget-gate.js";
 import { createCompanySessionCaps } from "../cost/company-session-cap-service.js";
 import { SESSION_CAP_ERROR_PREFIX } from "../cost/company-session-cap.js";
@@ -1573,7 +1573,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (deps.usageBudgets) {
       const budget = await deps.usageBudgets.tracker.checkLaunch({ teamId: requestedTeamId, requesterUserId: requesterDiscordUserId });
       if (!budget.allowed && budget.subject && budget.evaluation) {
-        return c.json({ error: `budget_exhausted: ${budgetNoticeText(budget.subject, budget.evaluation)}` }, 402);
+        return c.json({ error: `budget_exhausted: ${budgetRefusalChatText(budget.subject)}` }, 402);
       }
     }
     // 会社ごとの同時セッション上限 (usage-budgets.md §9): その会社で動いている数が上限以上なら起動しない。

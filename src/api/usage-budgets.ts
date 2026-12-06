@@ -21,7 +21,7 @@ import { z } from "zod";
 import type { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
 import type { UsageBudgetMultipliersRepo } from "../db/usage-budget-multipliers-repo.js";
 import type { GuildRoleList } from "../cost/guild-role-list.js";
-import { budgetNoticeText, evaluateBudget } from "../cost/usage-budget.js";
+import { budgetRefusalChatText, evaluateBudget } from "../cost/usage-budget.js";
 import { subjectKey, type UsageBudgetTracker } from "../cost/usage-budget-tracker.js";
 import { MAX_COST_MULTIPLIER } from "../cost/budget-multiplier.js";
 import type { BudgetResumeResult } from "../cost/budget-resume.js";
@@ -94,8 +94,9 @@ export function usageBudgetsRouter(deps: UsageBudgetsApiDeps): Hono {
       allowed: result.allowed,
       subject: result.subject,
       ...(result.evaluation ? toEvaluationJson(result.evaluation) : {}),
+      // notice は Bot がそのままチャットへ返す文面なので数値を含めない。 使用量と残りは WebUI で見る (neco 決定 2026-12-06)。
       ...(result.subject && result.evaluation && !result.allowed
-        ? { notice: budgetNoticeText(result.subject, result.evaluation) }
+        ? { notice: budgetRefusalChatText(result.subject) }
         : {}),
     });
   });

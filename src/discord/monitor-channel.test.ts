@@ -16,12 +16,11 @@ function channelHarness() {
   return { sent, config, channel };
 }
 
-function snapshot(activeCount: number, channelCostLines: string[]): MonitorSnapshot {
+function snapshot(activeCount: number, channelIds: string[]): MonitorSnapshot {
   return {
     generatedAt: 100,
     activeCount,
-    orgCostLines: [],
-    channelCostLines,
+    sessions: channelIds.map((channelId) => ({ channelId, task: null, progress: null, goalAndGo: "ON" })),
   };
 }
 
@@ -31,7 +30,7 @@ describe("upsertMonitorChannelMessage", () => {
 
     await upsertMonitorChannelMessage(
       h.channel as never,
-      snapshot(2, ["- <#head-office-channel>", "- <#subsidiary-channel>"]),
+      snapshot(2, ["head-office-channel", "subsidiary-channel"]),
       (key) => h.config.get(key) ?? null,
       (key, value) => { h.config.set(key, value); },
     );
@@ -47,7 +46,7 @@ describe("upsertMonitorChannelMessage", () => {
 
     await upsertMonitorChannelMessage(
       h.channel as never,
-      snapshot(1, ["- <#subsidiary-channel>"]),
+      snapshot(1, ["subsidiary-channel"]),
       (key) => h.config.get(key) ?? null,
       (key, value) => { h.config.set(key, value); },
     );

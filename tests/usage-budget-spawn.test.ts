@@ -43,7 +43,10 @@ describe("usage budget at admin spawn", () => {
     await setBudget("user", REQUESTER, 1_000);
     const refused = await spawn({ provider: "claude", cwd: env.logsDir, requester_discord_user_id: REQUESTER });
     expect(refused.status).toBe(402);
-    expect(((await refused.json()) as { error: string }).error).toMatch(/^budget_exhausted: あなたの今月の予算を使い切りました/);
+    const error = ((await refused.json()) as { error: string }).error;
+    expect(error).toMatch(/^budget_exhausted: あなたの今月の予算を使い切ったため/);
+    // チャットへ返る文面なので使用量・上限の数値は含めない (neco 決定 2026-12-06)。
+    expect(error).not.toMatch(/\d/);
     expect(spawnCalls).toHaveLength(1);
   });
 

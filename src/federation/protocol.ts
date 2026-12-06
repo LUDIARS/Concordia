@@ -16,7 +16,7 @@
  *   hq → site : error { code, message }  (close 直前の理由通知)
  *   双方向    : inquiry-request / inquiry-result (拠点間ワンショット調査、本社が中継)
  *   site → hq : activity-report { date_iso, deliveries } (本社が配送したタスクの記録、応答なし)
- *   site → hq : usage-report { window, providers } (拠点のローカル Claude/Codex の週間使用量、応答なし)
+ *   (廃止) usage-report: 旧拠点が送る個人契約の週間使用量。 本社は本文を読まずに捨てる (RETIRED_FRAME_TYPES)
  *
  * 死活は WS プロトコルレベルの ping/pong (ws ライブラリ) で行い、
  * アプリフレームには持ち込まない。
@@ -200,31 +200,17 @@ const activityReportSchema = z.object({
 );
 
 /**
- * 拠点のローカル Claude Code / Codex の週間使用量 (SPEC-FED-SITE-USAGE)。
- * 週間枠の使用率は拠点の cost サンプル (cost_limit_samples) の最新値、 トークンは直近 7 暦日の JSONL 集計。
- * 取れなかった値は null で送る (0 と区別する)。
+ * 廃止したフレーム (2026-12-06、 別アカウント方針レビュー C2)。
+ * 旧 `usage-report` は拠点の個人契約のプラン名・週間使用率・リセット時刻・7 日トークンを本社へ運んでいた。
+ * 個人契約の値は端末の外に出さないので、 拠点は送らず、 本社は古い拠点から届いても捨てる。
+ * 受信スキーマは v / type 以外を落とす (zod の strip) ので、 本文の値は検証結果・保存・ログのどこにも渡らない。
+ * 未知フレームとして拒否すると 15 分ごとに警告ログが出るため、 既知の廃止フレームとして黙って捨てる。
  */
-export const USAGE_PROVIDERS = ["claude-code", "codex-cli"] as const;
-export const usageProviderSchema = z.object({
-  provider: z.enum(USAGE_PROVIDERS),
-  plan: z.string().max(50).nullable(),
-  weekly_tokens: z.number().int().nonnegative().nullable(),
-  used_weekly_pct: z.number().min(0).max(100).nullable(),
-  reset_weekly_at: z.number().int().nonnegative().nullable(),
-  /** 使用率を観測した時刻 (cost サンプルの ts)。 */
-  sampled_at: z.number().int().nonnegative().nullable(),
-}).strict();
-export type FederationUsageProvider = z.infer<typeof usageProviderSchema>;
-
-const usageReportSchema = z.object({
+export const RETIRED_FRAME_TYPES = ["usage-report"] as const;
+const retiredUsageReportSchema = z.object({
   v: versionField,
   type: z.literal("usage-report"),
-  generated_at: z.number().int().nonnegative(),
-  /** トークン集計の窓 [window_start, window_end) (epoch 秒)。 */
-  window_start: z.number().int().nonnegative(),
-  window_end: z.number().int().nonnegative(),
-  providers: z.array(usageProviderSchema).max(USAGE_PROVIDERS.length),
-}).passthrough();
+}).strip();
 
 /**
  * 拠点間ワンショット調査 (SPEC-FED-INQUIRY)。 本社 ⇄ 拠点の双方向。 拠点同士は本社が中継する。
@@ -334,7 +320,7 @@ const frameSchemas = {
   "mirror-open-request": mirrorOpenRequestSchema,
   "mirror-open-result": mirrorOpenResultSchema,
   "activity-report": activityReportSchema,
-  "usage-report": usageReportSchema,
+  "usage-report": retiredUsageReportSchema,
 } as const;
 
 export type FederationHelloFrame = z.infer<typeof helloSchema>;
@@ -355,7 +341,8 @@ export type FederationInquiryResultFrame = z.infer<typeof inquiryResultSchema>;
 export type FederationMirrorOpenRequestFrame = z.infer<typeof mirrorOpenRequestSchema>;
 export type FederationMirrorOpenResultFrame = z.infer<typeof mirrorOpenResultSchema>;
 export type FederationActivityReportFrame = z.infer<typeof activityReportSchema>;
-export type FederationUsageReportFrame = z.infer<typeof usageReportSchema>;
+/** 廃止フレーム。 v と type しか持たない (本文は parse で捨てる)。 */
+export type FederationRetiredUsageReportFrame = z.infer<typeof retiredUsageReportSchema>;
 export type FederationFrame =
   | FederationHelloFrame
   | FederationWelcomeFrame
@@ -372,7 +359,7 @@ export type FederationFrame =
   | FederationMirrorOpenRequestFrame
   | FederationMirrorOpenResultFrame
   | FederationActivityReportFrame
-  | FederationUsageReportFrame;
+  | FederationRetiredUsageReportFrame;
 
 export type FederationFrameType = FederationFrame["type"];
 
@@ -451,8 +438,7 @@ export type FederationFrameInput =
   | { type: "inquiry-result"; request_id: string; ok: boolean; output?: string; error?: string; executed_by: string; duration_ms?: number }
   | { type: "mirror-open-request"; request_id: string; session_id: string; title: string; text: string }
   | { type: "mirror-open-result"; request_id: string; ok: boolean; guild_id?: string; channel_id?: string; error?: string }
-  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] }
-  | { type: "usage-report"; generated_at: number; window_start: number; window_end: number; providers: readonly FederationUsageProvider[] };
+  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] };
 
 export function serializeFederationFrame(frame: FederationFrameInput): string {
   return JSON.stringify({ ...frame, v: FEDERATION_PROTOCOL_VERSION });

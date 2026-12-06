@@ -1,3 +1,5 @@
+import { withAiDisplayTag } from "../shared/ai-disclosure.js";
+
 const DISCORD_WEBHOOK_USERNAME_MAX = 80;
 const TWEMOJI_BASE_URL =
   "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72";
@@ -40,11 +42,13 @@ export function buildDiscordWebhookIdentity(
     input.fallbackName,
   ]) ?? "Concordia";
   const separator = " · ";
+  // AI の発言であることを表示名の先頭で示す (設計 第 4.4 章)。
+  const modelLabel = withAiDisplayTag(modelName);
   const identityLimit = Math.max(
     1,
-    DISCORD_WEBHOOK_USERNAME_MAX - modelName.length - separator.length,
+    DISCORD_WEBHOOK_USERNAME_MAX - modelLabel.length - separator.length,
   );
-  const username = sanitizeWebhookUsername(`${modelName}${separator}${identityName.slice(0, identityLimit)}`).slice(
+  const username = sanitizeWebhookUsername(`${modelLabel}${separator}${identityName.slice(0, identityLimit)}`).slice(
     0,
     DISCORD_WEBHOOK_USERNAME_MAX,
   );

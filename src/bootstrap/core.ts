@@ -405,6 +405,8 @@ import { StaffRepo } from "../db/staff-repo.js";
 import { authorizeStaffCapability } from "../staff/capability-authorization.js";
 import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "../staff/owner-principal.js";
 import { loadOwnerPrincipal } from "../staff/owner-principal-env.js";
+import { loadHeldInputTtlMs } from "../conversation-hold/held-input-ttl-env.js";
+import { readSessionAccount } from "../conversation-hold/hold-policy.js";
 import { createFederationRuntime } from "../federation/runtime.js";
 import { getReactionWorkflowReadiness } from "../shared/reaction-workflow-readiness.js";
 import { configureLoopHaltNotifier } from "../shared/loop-bulkhead.js";
@@ -946,6 +948,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
   const ownerPrincipal = loadOwnerPrincipal(process.env, log);
   const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
+  // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
+  const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const harnessAuditRepo = new HarnessAuditRepo(db);
   const harnessBlackbox = createHarnessBlackbox(db);
   const injectManualsRepo = new InjectManualsRepo(db);
@@ -2604,6 +2608,12 @@ export async function startBackend(): Promise<BackendHandle> {
       applied_tag_names: input.appliedTagNames,
       ...(input.answer ? { answer: input.answer } : {}),
     }),
+    // 持ち主でない人の発言は拠点へ転送せず保留する。 その判定 (送らずに確かめるだけ)。
+    federationRoutesIngress: (input) => federation.wouldRouteIngress({
+      guild_id: input.guildId,
+      channel_id: input.channelId,
+      applied_tag_names: input.appliedTagNames,
+    }),
     resolveForumSiteTags: () => federation.listForumSiteTagNames(),
     routeRemoteSpawn: (input) => federation.routeForumSpawn(input),
     spawnSites: {
@@ -2652,6 +2662,9 @@ export async function startBackend(): Promise<BackendHandle> {
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
+    // セッションへの発言: 持ち主は渡す・許可した相手は別アカウントのセッションだけ・他は保留 (conversation-hold.md)。
+    inputAuthority: ownerInputAuthority,
+    heldInputTtlMs,
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
     isKillSwitchUserAllowed: (userId) =>
@@ -2735,6 +2748,9 @@ export async function startBackend(): Promise<BackendHandle> {
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
+    inputAuthority: ownerInputAuthority,
+    heldInputTtlMs,
+    sessionAccount: (sessionId) => readSessionAccount(repo.findSession(sessionId)?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     recordStaffAccess: (input) => {

@@ -84,6 +84,11 @@ export interface ChannelDirectory {
 
 export interface SessionsApiDeps {
   /**
+   * 注入の指示者の判定に使う、 持ち主の判定器 (owner-principal.ts)。 未注入なら chat の発言者は
+   * すべて other として記録する (spec/feature/conversation-hold.md §指示者の記録)。
+   */
+  inputAuthority?: import("../../staff/owner-principal.js").InputAuthorityResolver;
+  /**
    * inject を受け取れる WebSocket が今あるか。 注入されていれば、 受け手のいない
    * Lictor セッションへの inject を 409 session_not_connected で返す
    * (inject-receiver-policy.ts)。 未注入なら判定しない。

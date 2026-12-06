@@ -68,6 +68,8 @@ import { createPowerShellRuntime } from "./powershell/runtime.js";
 import { authorizeStaffCapability } from "./staff/capability-authorization.js";
 import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "./staff/owner-principal.js";
 import { loadOwnerPrincipal } from "./staff/owner-principal-env.js";
+import { loadHeldInputTtlMs } from "./conversation-hold/held-input-ttl-env.js";
+import { readSessionAccount } from "./conversation-hold/hold-policy.js";
 import { getReactionWorkflowReadiness } from "./shared/reaction-workflow-readiness.js";
 import { readChatWorkerLease, startChatWorkerLease } from "./bootstrap/chat.js";
 import { ChatMutationOutboxRepo } from "./db/chat-mutation-outbox-repo.js";
@@ -187,6 +189,8 @@ async function main(): Promise<void> {
   // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
   const ownerPrincipal = loadOwnerPrincipal(process.env, log);
   const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
+  // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
+  const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const reactionWorkflowReadiness = getReactionWorkflowReadiness({
     enabled: adminState.getReactionWorkflowEnabled(),
     discordAuthorizedCount: staffRepo.countByCapability("discord", "merge_pr"),
@@ -363,6 +367,9 @@ async function main(): Promise<void> {
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
+    // セッションへの発言: 持ち主は渡す・許可した相手は別アカウントのセッションだけ・他は保留 (conversation-hold.md)。
+    inputAuthority: ownerInputAuthority,
+    heldInputTtlMs,
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
     isKillSwitchUserAllowed: (userId) =>
@@ -417,6 +424,9 @@ async function main(): Promise<void> {
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
+    inputAuthority: ownerInputAuthority,
+    heldInputTtlMs,
+    sessionAccount: (sessionId) => readSessionAccount(sessions.findSession(sessionId)?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     recordStaffAccess: (input) => {

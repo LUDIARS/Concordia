@@ -109,6 +109,11 @@ export interface FederationRuntime {
   /** Discord ingress が担当拠点へ渡せた場合だけ true。 */
   routeIngress(input: FederationIngressInput): boolean;
   /**
+   * その発言が拠点へ渡る場所 (拠点に渡したスレッド・拠点の部署) か。 送らずに確かめるだけ。
+   * 持ち主でない人の発言を転送せず保留するときの判定に使う (spec/feature/conversation-hold.md)。
+   */
+  wouldRouteIngress(input: Pick<FederationIngressInput, "guild_id" | "channel_id" | "applied_tag_names">): boolean;
+  /**
    * Session forum の拠点タグ付き新規投稿を、その拠点での起動指示として渡す (Phase 4)。
    * 渡せたら拠点情報、拠点指定が無い・listener 停止中は null (本社で起動する)。
    */
@@ -316,6 +321,15 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     const entry = hqThreads.find(channelId);
     if (!entry?.siteId) return null;
     return sites.find(entry.siteId)?.status === "active" ? { kind: "site", siteId: entry.siteId } : null;
+  }
+
+  /**
+   * Discord の発言の転送先。 本社が拠点へ渡したスレッド (名指し起動・`/spawn site:`) は、 タグが無くても
+   * その拠点へ届ける。 それ以外は拠点タグ、 拠点の部署の順で決める。
+   */
+  function resolveIngressRoute(input: Pick<FederationIngressInput, "guild_id" | "channel_id" | "applied_tag_names">): DepartmentRoute {
+    const forumRoute = resolveForumRoute(input.channel_id, input.applied_tag_names ?? []) ?? resolveThreadRoute(input.channel_id);
+    return forumRoute ?? resolveDepartmentRoute(sites, input.guild_id);
   }
 
   /** 依頼文で名指しされた拠点。 曖昧なら本社へ退避して warn する。 */
@@ -633,12 +647,13 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       }
     },
     routeIngress(input) {
-      // 本社が拠点へ渡したスレッド (名指し起動・`/spawn site:`) は、 タグが無くてもその拠点へ届ける。
-      const forumRoute = resolveForumRoute(input.channel_id, input.applied_tag_names ?? []) ?? resolveThreadRoute(input.channel_id);
-      const route = forumRoute ?? resolveDepartmentRoute(sites, input.guild_id);
+      const route = resolveIngressRoute(input);
       if (route.kind !== "site" || !listener) return false;
       listener.enqueue(route.siteId, { type: "ingress", ...input });
       return true;
+    },
+    wouldRouteIngress(input) {
+      return resolveIngressRoute(input).kind === "site" && Boolean(listener);
     },
     routeForumSpawn(input) {
       // 拠点タグが無ければ、 依頼文の名指し (「<拠点>で ...」 / `@<拠点>`) で決める。 タグを優先する。

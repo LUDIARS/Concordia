@@ -45,6 +45,7 @@ import { createRelayStallMonitor, RELAY_STALL_TICK_MS } from "./relay-health/sta
 import { makeRelayStallRepo } from "./relay-health/stall-repo.js";
 import { buildRelayHealthSnapshot } from "./relay-health/stall-snapshot.js";
 import { handleMessage as handleIngressMessage } from "./ingress.js";
+import { createHeldInputStore, HELD_INPUT_SWEEP_INTERVAL_MS } from "../conversation-hold/held-input-store.js";
 import { discordArticleFlow } from "./knowledge-flow.js";
 import { DirectorRepo } from "../director/repo.js";
 import { renderCaseStatusCard } from "../director/step-card.js";
@@ -362,6 +363,15 @@ export interface DiscordBotDeps {
    */
   suppressQuestionMention?: (sessionId: string) => boolean;
   routeFederationIngress?: (input: { guildId: string; channelId: string; messageId: string; authorId: string; authorLabel: string; text: string; ts: number; appliedTagNames?: readonly string[]; answer?: { question_id: number; option_indexes: number[] } }) => boolean;
+  /** その発言が拠点へ転送される場所か (送らずに確かめる)。 持ち主でない人の発言を保留する判定に使う。 */
+  federationRoutesIngress?: (input: { guildId: string; channelId: string; appliedTagNames?: readonly string[] }) => boolean;
+  /**
+   * 発言者が持ち主から見て誰か (owner / trusted / other。 owner-principal.ts)。 セッションへの発言を
+   * 渡すか保留するかに使う。 未注入なら全員 other (fail-closed)。 spec/feature/conversation-hold.md。
+   */
+  inputAuthority?: import("../staff/owner-principal.js").InputAuthorityResolver;
+  /** 保留中の入力の保存期間 (ミリ秒)。 未指定は 24 時間。 */
+  heldInputTtlMs?: number;
   /** Session forum の拠点タグ付き投稿を拠点での起動へ渡す (federation-link.md §本社からのセッション起動)。 */
   routeRemoteSpawn?: import("./forum-spawn.js").ForumSpawnDeps["routeRemoteSpawn"];
   /** `/spawn site:` の拠点候補と起動の受け渡し (本社 runtime だけが渡す)。 */
@@ -689,6 +699,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
 
   // Astra With Sidecar の論理会話の受付。 判断と保存は backend (worker 構成でも同じ経路)。
   const conversationIngress = createConversationIngressPort(deps.concordiaUrl);
+  // 持ち主でない人の発言の保留 (メモリだけ。 期限で消す)。 spec/feature/conversation-hold.md。
+  const heldInputs = createHeldInputStore({ ttlMs: deps.heldInputTtlMs });
 
   // リアクションワークフロー: runner は常に構築し、 安全弁は handle() 内で live 評価。
   // → 設定 GUI トグルを bot 再起動なしで反映できる (OFF の間は handle が即 return)。
@@ -1240,6 +1252,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let gatewayClosed = false;
   let reconcileRunning = false;
   const clientListenerCleanup: Array<() => void> = [];
+  // 保留中の入力は発言が無くても期限で刈る。 Bot を止めたら刈りも止める。
+  const heldInputSweep = setInterval(() => heldInputs.sweep(), HELD_INPUT_SWEEP_INTERVAL_MS);
+  heldInputSweep.unref?.();
+  clientListenerCleanup.push(() => clearInterval(heldInputSweep));
   const detachClientListeners = (): void => {
     pushWarning?.stop();
     for (const detach of clientListenerCleanup.splice(0).reverse()) detach();
@@ -2275,6 +2291,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         sessionsRepo: deps.sessionsRepo,
         concordiaUrl: deps.concordiaUrl,
         routeFederationIngress: deps.routeFederationIngress,
+        federationRoutesIngress: deps.federationRoutesIngress,
+        // 発言者の判定と保留 (持ち主は渡す・許可した相手は別アカウントのセッションだけ・他は保留)。
+        inputAuthority: deps.inputAuthority,
+        heldInputs,
         log,
         // 単発絵文字 (🙏 / 🫡 等) をリアクションワークフローに流すための解決系。
         chatRepo: deps.chatRepo,
@@ -2293,7 +2313,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           : null,
         conversationIngress,
         isPlanDecisionUserAllowed: isSessionControlUserAllowed,
-        recordStaffAccess: deps.recordStaffAccess,
         resolveReactionMappings: deps.resolveReactionMappings,
         // 窓口: 子会社 Bot なら受付チャンネル、 本社 Bot なら desk のタスク依頼チャンネル。
         // どちらも同じガードゲートに通す (ingress は種別を知らない)。 両方は同時に持たない

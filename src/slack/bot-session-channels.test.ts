@@ -134,7 +134,14 @@ function makeReadModel(): ChatReadModel {
 /** 持ち主として配線する Slack ユーザー (owner-principal.ts)。 */
 const OWNER = "UOWNER01";
 
-async function startHarness(archiveDelayMin = 30, reactionWorkflowEnabled = false) {
+/** 許可リストの相手 (別アカウントのセッションでだけ保留を飛ばせる)。 */
+const TRUSTED = "UTRUST01";
+
+async function startHarness(
+  archiveDelayMin = 30,
+  reactionWorkflowEnabled = false,
+  sessionAccount?: (sessionId: string) => "personal" | "separate",
+) {
   const db = makeTestDb();
   const web = makeWeb();
   const socket = makeSocket();
@@ -156,6 +163,9 @@ async function startHarness(archiveDelayMin = 30, reactionWorkflowEnabled = fals
     customWorkflowsPath,
     isReactionWorkflowUserAllowed: () => reactionWorkflowEnabled,
     isOwnerUser: (userId) => userId === OWNER,
+    // セッションへの発言の保留 (conversation-hold.md): 既存の発言者 U1 も持ち主として配線する。
+    inputAuthority: (_platform, userId) => (userId === OWNER || userId === "U1" ? "owner" : userId === TRUSTED ? "trusted" : "other"),
+    ...(sessionAccount ? { sessionAccount } : {}),
     webClient: web as unknown as WebClient,
     socketClient: socket as unknown as SocketModeClient,
   });
@@ -427,6 +437,75 @@ describe("Slack bot session-per-channel", () => {
     await vi.waitFor(() => expect(channels.findBySessionId("session-1")?.archive_due_at).toBeNull());
 
     expect(web.conversations.archive).not.toHaveBeenCalled();
+    await platform.stop();
+  });
+});
+
+// 会話の保留と採用 (spec/feature/conversation-hold.md、 設計 第 4.1 章・決定 D8)。
+describe("Slack のセッションへの発言の保留と採用", () => {
+  async function harnessWithMessage(sessionAccount?: (sessionId: string) => "personal" | "separate") {
+    const fetchMock = vi.fn(async (_input: Parameters<typeof fetch>[0], _init?: Parameters<typeof fetch>[1]) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const harness = await startHarness(30, false, sessionAccount);
+    await harness.platform.ensureSessionSurface("session-1");
+    const message = harness.socket.handlers.get("message");
+    if (!message) throw new Error("message handler missing");
+    const send = (event: Record<string, unknown>) => message({ event: { type: "message", channel: "C1", ...event }, ack: vi.fn(async () => {}) } as never);
+    const injectCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/inject"));
+    const threadReplies = () => harness.web.chat.postMessage.mock.calls
+      .map(([args]) => args as Record<string, unknown>)
+      .filter((args) => typeof args.thread_ts === "string");
+    return { ...harness, send, injectCalls, threadReplies };
+  }
+
+  it("holds a message from someone who is not the owner and replies in its thread", async () => {
+    const { platform, send, injectCalls, threadReplies } = await harnessWithMessage();
+    await send({ user: "UOTHER01", ts: "20.1", text: "これを消して" });
+    expect(injectCalls()).toHaveLength(0);
+    expect(threadReplies()).toEqual([expect.objectContaining({ channel: "C1", thread_ts: "20.1", text: expect.stringContaining("保留しました") })]);
+    await platform.stop();
+  });
+
+  it("holds a trusted person's message in a personal-contract session but delivers it in a separate-account session (D8)", async () => {
+    const personal = await harnessWithMessage();
+    await personal.send({ user: TRUSTED, ts: "21.1", text: "確認して" });
+    expect(personal.injectCalls()).toHaveLength(0);
+    await personal.platform.stop();
+
+    const separate = await harnessWithMessage(() => "separate");
+    await separate.send({ user: TRUSTED, ts: "21.2", text: "確認して" });
+    expect(separate.injectCalls()).toHaveLength(1);
+    await separate.platform.stop();
+  });
+
+  it("delivers the held text in a data frame as the owner's instruction when the owner replies 採用 in the thread", async () => {
+    const { platform, send, injectCalls } = await harnessWithMessage();
+    await send({ user: "UOTHER01", ts: "22.1", text: "README を直して" });
+    await send({ user: OWNER, ts: "22.2", thread_ts: "22.1", text: "採用" });
+
+    expect(injectCalls()).toHaveLength(1);
+    const body = JSON.parse(String((injectCalls()[0][1] as RequestInit).body)) as { text: string; source: string };
+    expect(body.source).toBe(`slack:${OWNER}:22.2`);
+    expect(body.text).toContain("slack:UOTHER01");
+    expect(body.text).toContain("<<<採用した発言 ここから>>>\nREADME を直して\n<<<採用した発言 ここまで>>>");
+    // 採用は 1 回だけ。 2 回目は見つからない。
+    await send({ user: OWNER, ts: "22.3", thread_ts: "22.1", text: "採用" });
+    expect(injectCalls()).toHaveLength(1);
+    await platform.stop();
+  });
+
+  it("drops the held message when the owner replies 破棄, and ignores 採用 from someone else", async () => {
+    const { platform, send, injectCalls, threadReplies } = await harnessWithMessage();
+    await send({ user: "UOTHER01", ts: "23.1", text: "依頼" });
+    await send({ user: "UOTHER02", ts: "23.2", thread_ts: "23.1", text: "採用" });
+    expect(injectCalls()).toHaveLength(0);
+    await send({ user: OWNER, ts: "23.3", thread_ts: "23.1", text: "破棄" });
+    await send({ user: OWNER, ts: "23.4", thread_ts: "23.1", text: "採用" });
+    expect(injectCalls()).toHaveLength(0);
+    expect(threadReplies().map((args) => args.text)).toEqual(expect.arrayContaining([
+      expect.stringContaining("破棄しました"),
+      expect.stringContaining("見つかりません"),
+    ]));
     await platform.stop();
   });
 });

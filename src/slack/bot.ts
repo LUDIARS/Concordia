@@ -91,6 +91,9 @@ import type { RelayOutputPolicy } from "../platform/relay-output-filter.js";
 import { listWorkdirOptions, readSlackInputValue } from "./modal.js";
 import { injectToSession, postChat } from "./router.js";
 import { createSlackInjectAck } from "./inject-ack-reaction.js";
+import { createSlackConversationHold } from "./conversation-hold.js";
+import { withAiDisplayTag } from "../shared/ai-disclosure.js";
+import { createHeldInputStore, HELD_INPUT_SWEEP_INTERVAL_MS } from "../conversation-hold/held-input-store.js";
 import { parseInjectSource } from "../shared/inject-source.js";
 import { deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
 
@@ -174,6 +177,15 @@ export interface SlackBotDeps {
   isOwnerUser?: (userId: string) => boolean;
   /** 持ち主の Slack ユーザー ID。 持ち主でない人の依頼を DM で伝える宛先。 */
   ownerUserIds?: () => readonly string[];
+  /**
+   * 発言者が持ち主から見て誰か (owner / trusted / other)。 セッションへの発言を渡すか保留するかに使う。
+   * 未注入なら全員 other (fail-closed)。 spec/feature/conversation-hold.md。
+   */
+  inputAuthority?: import("../staff/owner-principal.js").InputAuthorityResolver;
+  /** セッションの契約の印 (personal / separate)。 未注入は personal。 */
+  sessionAccount?: (sessionId: string) => import("../conversation-hold/hold-policy.js").SessionAccount;
+  /** 保留中の入力の保存期間 (ミリ秒)。 未指定は 24 時間。 */
+  heldInputTtlMs?: number;
   /** LLM に届く発言をした Slack ユーザを社員名簿へ記録する。 */
   recordStaffAccess?: (input: { userId: string; displayName?: string; profileName?: string }) => void;
   /**
@@ -510,9 +522,13 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     deliveries: makeSessionMessageDeliveryRepo(deps.db),
     isSessionActive: (sessionId) => deps.readModel.isSessionActive(sessionId),
     ensureChannel: async (sessionId) => (await provisioner.ensure(sessionId)).channel_id,
-    authorName: (sessionId, message) => message.author_type === "summary"
-      ? "Conversation summary"
-      : formatAuthorName(null, deps.readModel.getSessionRelayState(sessionId)?.roleLabel ?? null),
+    // AI の発言であることを表示名の先頭で示す (設計 第 4.4 章)。 人間の発言の転記には付けない。
+    authorName: (sessionId, message) => {
+      const name = message.author_type === "summary"
+        ? "Conversation summary"
+        : formatAuthorName(null, deps.readModel.getSessionRelayState(sessionId)?.roleLabel ?? null);
+      return message.author_type === "user" ? name : withAiDisplayTag(name);
+    },
     relayOutputPolicy: deps.relayOutputPolicy,
     log,
   };
@@ -750,6 +766,23 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   });
 
   // ─── ingress: Slack message → Concordia inject / chat ──────────────────────
+  // 持ち主でない人の発言の保留と、 持ち主のスレッド返信による採用・破棄 (conversation-hold.md)。
+  const heldInputs = createHeldInputStore({ ttlMs: deps.heldInputTtlMs });
+  const heldInputSweep = setInterval(() => heldInputs.sweep(), HELD_INPUT_SWEEP_INTERVAL_MS);
+  heldInputSweep.unref?.();
+  const conversationHold = createSlackConversationHold({
+    store: heldInputs,
+    inputAuthority: deps.inputAuthority,
+    sessionAccount: deps.sessionAccount,
+    isSessionActive: (sessionId) => deps.readModel.isSessionActive(sessionId),
+    resolveName: resolveSlackName,
+    postThreadReply: async (channel, threadTs, text) => {
+      await web.chat.postMessage({ channel, thread_ts: threadTs, text });
+    },
+    inject: (input) => injectToSession(deps, input.sessionId, input.text, input.source, input.authorLabel),
+    onInjected: (sessionId, channel, ts) => injectAck.record(sessionId, channel, ts),
+    log,
+  });
   const articleScopes = (process.env.CC_KNOWLEDGE_SLACK_SCOPES ?? "").split(",").map(scope => scope.trim()).filter(Boolean);
   const watches = watchedChannels(deps.db);
   const watchesSlack = (team: string, channel: string) => watches.has("slack",team,channel);
@@ -771,6 +804,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       if (knowledgeSearchIngress?.onMessage(body?.team_id, event)) return;
       // ナレッジフローの監視チャンネルの投稿はナレッジフローが受け持つ。 Cc の通常の受付 (セッション振り分け・チャット) へは回さない (KF-6)。
       if (ownsArticleChannel(body?.team_id, event.channel)) return;
+      // 保留した発言のスレッドへの持ち主の「採用」「破棄」。 スレッド返信は通常の振り分けでは捨てるので先に見る。
+      if (await conversationHold.handleThreadCommand(event)) return;
       const route = routeSlackChannelMessage({
         event,
         hubChannelId: channelId,
@@ -855,6 +890,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       }
 
       if (route.kind === "session") {
+        // 持ち主は渡す・許可した相手は別アカウントのセッションだけ・他は AI に渡さず保留する。
+        if (await conversationHold.gateSessionMessage(event, route.sessionId, text) === "held") return;
         const authorName = await resolveSlackName(event.user ?? "");
         const injected = await injectToSession(deps, route.sessionId, text, `slack:${event.user}:${event.ts}`, authorName);
         if (injected && event.channel && event.ts) injectAck.record(route.sessionId, event.channel, event.ts);
@@ -1280,6 +1317,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       await stopLifecycle([
         { name: "knowledge article delivery", stop: async () => { await stopArticleDelivery?.(); } },
         { name: "cost canvas timer", stop: () => clearInterval(costCanvasTimer) },
+        { name: "held input sweep", stop: () => clearInterval(heldInputSweep) },
         { name: "event subscription", stop: () => unsubscribe() },
         { name: "working indicators", stop: () => {
           for (const session of deps.readModel.listSlackSessionIndex?.() ?? []) working.clear(session.sessionId);

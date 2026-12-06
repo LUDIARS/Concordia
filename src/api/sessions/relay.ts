@@ -8,6 +8,7 @@ import type { SessionsApiDeps } from "./deps.js";
 import type { ConcordiaEvent } from "../../events.js";
 import { eventBus, runCompaction, makeCompactionIO, collectRecentContext, generateHandoff, runClaude, resolveLictorTarget, fetchFromLictor, LICTOR_SLOW_FETCH_TIMEOUT_MS, spawnSession, claimPendingDelegationSpawn, recordPendingRelictor, claimPendingRelictor, runSessionEndFlow, stopSessionByLictorPid, isPidAlive, parseLictorPid, parseAgentClientPid, emitAutoSessionEndInject, pickSessionEndInjectText, AUTO_SESSION_END_INJECT_SOURCE, lastHumanRequester, prefixRequesterTag, parseGoalInput, readGoalFromMetadata, mergeGoalIntoMetadata, buildCollaborationContextPacket, parseInjectSource, log, PROMPT_LOG_PREVIEW_CHARS, FORCE_EXIT_GRACE_MS, RELICTOR_INJECT_SOURCE, RELICTOR_REINJECT_HEADER, StartSchema, PatchSchema, EventSchema, InjectSchema, GoalSchema, TranscriptFrameSchema, PermissionRequestSchema, PermissionResponseSchema, TitleSuggestionSchema, TitleSetSchema, PendingQuestionSchema, AnswerQuestionSchema, ForkSchema, toSpawnProvider, buildAdvisory, serializeSession, syntheticPurgedSession, proxyGet, nowSec, logInactiveTranscriptPost, safeParse, parseMeta } from "./runtime.js";
 import { withinTeardownGrace } from "../../platform/session-teardown-grace.js";
+import { resolveInstructor } from "../../staff/instructor.js";
 import { recordHumanInjectFragments } from "./inject-fragments.js";
 import { decideInjectReceiver, SESSION_NOT_CONNECTED_ERROR } from "./inject-receiver-policy.js";
 import { captureAgyUsageBinding } from "./agy-usage-binding.js";
@@ -245,7 +246,8 @@ app.post("/:id/inject", async (c) => {
       session_id: id,
       ts,
       kind: "inject",
-      payload: { text: injectText, source: src },
+      // 指示者は source の ID を持ち主の判定器で引き直して決める (表示名などの自己申告は使わない)。
+      payload: { text: injectText, source: src, instructor: resolveInstructor(src, deps.inputAuthority) },
     });
     if (sourceInfo.platform && sourceInfo.userId) {
       deps.repo.mergeMetadata(id, { [HUMAN_CONVERSATION_KEY]: true });

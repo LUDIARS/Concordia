@@ -172,6 +172,7 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 | `CONCORDIA_OWNER_SLACK_IDS` | 空 | `staff/owner-principal-env.ts` | 持ち主の Slack ユーザー ID。 |
 | `CONCORDIA_TRUSTED_INPUT_DISCORD_IDS` | 空 | `staff/owner-principal-env.ts` | 持ち主が許した相手の Discord ユーザー ID。 保留を飛ばせるのは組織の API キーのセッションへの入力だけ (個人契約のセッションは保留して持ち主が採る)。 操作の権限は持たない。 |
 | `CONCORDIA_TRUSTED_INPUT_SLACK_IDS` | 空 | `staff/owner-principal-env.ts` | 同じく Slack ユーザー ID。 |
+| `CONCORDIA_HELD_INPUT_TTL_HOURS` | `24` | `conversation-hold/held-input-ttl-env.ts` | 持ち主以外の発言を保留して持つ最長の時間 (正の数、上限 168)。 期限で本文を消す。 本文はメモリだけに持つ ([conversation-hold](../feature/conversation-hold.md))。 |
 
 ---
 

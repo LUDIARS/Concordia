@@ -693,6 +693,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       delegation: deps.delegation,
       channelDirectory: deps.channelDirectory,
       participants: deps.participants,
+      inputAuthority: deps.inputAuthority,
       sessionMessages: deps.sessionMessages,
       sessionMessageReads: deps.sessionMessageReads,
       projectSessionEvent: deps.projectSessionEvent,

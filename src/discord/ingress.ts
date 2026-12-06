@@ -27,6 +27,20 @@ import {
 import { splitMessageAttachments } from "./message-attachments.js";
 import { appendDiscordEmbedContext, extractDiscordEmbedIngress } from "./embed-ingress.js";
 import type { ConversationIngressDecision, ConversationIngressPort } from "./conversation-ingress.js";
+import type { InputAuthority, InputAuthorityResolver } from "../staff/owner-principal.js";
+import {
+  HELD_INPUT_DISCARDED_REPLY,
+  HELD_INPUT_MISSING_REPLY,
+  HELD_INPUT_REPLY,
+  HELD_INPUT_UNAVAILABLE_REPLY,
+  OWNER_ONLY_OPERATION_REPLY,
+  decideConversationInput,
+  inputAuthorityOf,
+  parseHoldCommand,
+  readSessionAccount,
+} from "../conversation-hold/hold-policy.js";
+import type { HeldInput, HeldInputStore, HeldInputTarget } from "../conversation-hold/held-input-store.js";
+import { buildAdoptedInputText } from "../conversation-hold/adopted-input-frame.js";
 
 const COMMAND_LIST_KEYWORD = "コマンドリスト";
 const ACCEPTED_INJECT_REACTION = "✅";
@@ -94,8 +108,6 @@ export interface IngressDeps {
   isConsultSession?: (sessionId: string) => boolean;
   /** Plan decisions unblock implementation/review, so require manager authority. */
   isPlanDecisionUserAllowed?: (userId: string) => boolean;
-  /** LLM に届く発言をした Discord ユーザを社員名簿へ記録する (プロファイル名付き)。 */
-  recordStaffAccess?: (input: { userId: string; displayName?: string; profileName?: string }) => void;
   /** ユーザ設定の 絵文字→アクション 上書き写像を live 解決する (単発絵文字の判定に使う)。 */
   resolveReactionMappings?: () => Record<string, WorkflowAction>;
   /**
@@ -154,7 +166,25 @@ export interface IngressDeps {
     guildId: string; channelId: string; messageId: string; authorId: string; authorLabel: string; text: string; ts: number;
     appliedTagNames?: readonly string[];
   }) => boolean;
+  /**
+   * この発言が連合の拠点へ転送される場所 (拠点に渡したスレッド・拠点の部署) か。 送らずに確かめるだけ。
+   * 持ち主でない人の発言は転送せず保留するので、 その判定に使う。 未注入なら持ち主でない人の発言は転送しない。
+   */
+  federationRoutesIngress?: (input: { guildId: string; channelId: string; appliedTagNames?: readonly string[] }) => boolean;
+  /**
+   * 発言者が持ち主から見て誰か (owner / trusted / other)。 未注入なら other (fail-closed)。
+   * spec/feature/conversation-hold.md。
+   */
+  inputAuthority?: InputAuthorityResolver;
+  /** 保留中の入力の置き場所。 未注入なら持ち主でない人の発言は渡さずに断るだけ (採用はできない)。 */
+  heldInputs?: HeldInputStore;
 }
+
+/** 持ち主の「採用」「破棄」の返信を処理した結果。 */
+type HoldCommandOutcome =
+  | { kind: "none" }
+  | { kind: "done" }
+  | { kind: "adopted"; held: HeldInput };
 
 export async function handleMessage(deps: IngressDeps, msg: Message): Promise<void> {
   if (msg.author.bot) {
@@ -174,12 +204,14 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
     deps.log.info(`ingress: skip unsupported channel type=${ChannelType[msg.channel.type] ?? msg.channel.type} channel=${msg.channelId}`);
     return;
   }
-  const text = msg.content.trim();
+  // 持ち主が保留中の発言を採用したときは、 枠に入れた本文に差し替える (下の resolveHoldCommand)。
+  let text = msg.content.trim();
   // 画像以外の添付 (PDF・文書・表・テキストなど) も受け取る。 以前は黙って捨てており、 添付だけの投稿は
   // 「空の投稿」になっていた (2026-10-23、 相談部屋で添付が届かなかった)。
   const { images: imageAttachments, files: fileAttachments } = splitMessageAttachments(msg.attachments.values());
   const embedIngress = extractDiscordEmbedIngress(msg.embeds);
   imageAttachments.push(...embedIngress.images);
+  let embedContext = embedIngress.context;
   const routeChannelId = resolveRouteChannelId(msg, deps.sessionChannelsRepo);
   const sessionRow = deps.sessionChannelsRepo.findByChannelId(routeChannelId);
   if (!text && (!sessionRow || (imageAttachments.length === 0 && fileAttachments.length === 0 && !embedIngress.context))) {
@@ -223,28 +255,45 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   }
 
   const authorLabel = msg.member?.nickname?.trim() || msg.author.username;
-  if (text && deps.routeFederationIngress?.({
-    guildId: msg.guildId,
-    channelId: msg.channelId,
-    messageId: msg.id,
-    authorId: msg.author.id,
-    authorLabel,
-    text,
-    ts: Math.floor(msg.createdTimestamp / 1000),
-    appliedTagNames: resolveAppliedForumTagNames(msg),
-  })) {
-    deps.log.info(`ingress: federation routed guild=${msg.guildId} channel=${msg.channelId}`);
-    return;
+  // 発言者は gateway が認証した ID で判定する (本文や source の自己申告は使わない)。
+  const authority = inputAuthorityOf(deps.inputAuthority, "discord", msg.author.id);
+
+  // 持ち主が保留中の発言へ「採用」「破棄」と返信した。 採用なら枠に入れた本文を持ち主の指示として流す。
+  const holdCommand = await resolveHoldCommand(deps, msg, authority, text);
+  if (holdCommand.kind === "done") return;
+  const adopted = holdCommand.kind === "adopted" ? holdCommand.held : null;
+  if (adopted) {
+    text = buildAdoptedInputText(adopted);
+    imageAttachments.length = 0;
+    fileAttachments.length = 0;
+    embedContext = "";
   }
 
-  // ここから先はメッセージが Concordia (= LLM) に届く経路。 発言者を社員名簿へ記録し、
-  // サーバーでのプロファイル名 (guild nickname) も併せて取る。 記録は「誰が触ったか」の
-  // 台帳であって権限付与ではない — 役職の既定は ヒラ社員 (会話のみ)。
-  deps.recordStaffAccess?.({
-    userId: msg.author.id,
-    displayName: msg.author.globalName?.trim() || msg.author.username,
-    profileName: msg.member?.nickname?.trim() || msg.member?.displayName?.trim() || "",
-  });
+  if (text && deps.routeFederationIngress) {
+    const appliedTagNames = resolveAppliedForumTagNames(msg);
+    if (authority !== "owner") {
+      // 持ち主でない人の発言は拠点へ転送しない。 転送先のある場所なら保留し、 持ち主の採用を待つ。
+      // 拠点のセッションの契約は本社からは分からないので、 trusted も個人契約として扱う (D8)。
+      if (deps.federationRoutesIngress?.({ guildId: msg.guildId, channelId: msg.channelId, appliedTagNames })) {
+        await holdInput(deps, msg, { kind: "federation" }, authority, authorLabel, text, imageAttachments.length + fileAttachments.length);
+        return;
+      }
+    } else if (deps.routeFederationIngress({
+      guildId: msg.guildId,
+      channelId: msg.channelId,
+      messageId: msg.id,
+      authorId: msg.author.id,
+      authorLabel,
+      text,
+      ts: Math.floor(msg.createdTimestamp / 1000),
+      appliedTagNames,
+    })) {
+      deps.log.info(`ingress: federation routed guild=${msg.guildId} channel=${msg.channelId}${adopted ? " (adopted held input)" : ""}`);
+      return;
+    }
+  }
+
+  // 発言者を社員名簿へ自動登録することはしない (目的の限定。 名簿は持ち主が登録したものだけ)。
 
   if (isControlTrigger(text)) {
     if (deps.subsidiary) {
@@ -348,14 +397,33 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       } catch {}
       return;
     }
-    const planReply = await deps.handlePlanReply?.(sessionRow.session_id, text, msg.author.id);
+    // 発言者の判定: 持ち主は渡す。 許可した相手は別アカウントのセッションだけ渡し、 個人契約なら保留 (D8)。
+    // それ以外は AI に渡さず保留する。 採用した発言は持ち主の指示なので判定済み。
+    if (!adopted) {
+      const account = readSessionAccount(deps.sessionsRepo.findSession(sessionRow.session_id)?.metadata);
+      if (decideConversationInput({ authority, account }) === "hold") {
+        await holdInput(
+          deps,
+          msg,
+          { kind: "session", sessionId: sessionRow.session_id },
+          authority,
+          authorLabel,
+          text,
+          imageAttachments.length + fileAttachments.length,
+        );
+        return;
+      }
+    }
+    const planReply = adopted ? undefined : await deps.handlePlanReply?.(sessionRow.session_id, text, msg.author.id);
     if (planReply?.handled) {
       if (planReply.reply) await msg.reply({ content: planReply.reply, allowedMentions: { parse: [], repliedUser: false } });
       return;
     }
     // 一言の「終了」は相談のセッションだけで拾う (相談以外で拾うと誤って終わらせる損害の方が大きい)。
+    // 採用した他者の発言は終了の指示として読まない。
     const consultSession = deps.isConsultSession?.(sessionRow.session_id) === true;
-    const isEndSessionRequest = detectsEndSessionRequest(text) || (consultSession && detectsConsultEndWord(text));
+    const isEndSessionRequest = !adopted
+      && (detectsEndSessionRequest(text) || (consultSession && detectsConsultEndWord(text)));
     const mayEndSession = deps.isSessionEndUserAllowed?.(msg.author.id) === true
       || (consultSession && isSessionRequester(deps.sessionsRepo, sessionRow.session_id, msg.author.id));
     if (isEndSessionRequest && !mayEndSession) {
@@ -364,7 +432,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       );
       try {
         await msg.reply({
-          content: "このユーザーにはセッション終了権限がありません (管理職以上が必要)。",
+          content: OWNER_ONLY_OPERATION_REPLY,
           allowedMentions: { parse: [], repliedUser: false },
         });
       } catch { /* denial reply is best-effort */ }
@@ -420,7 +488,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       const injectAuthor = msg.member?.nickname?.trim() || msg.author.username;
       const session = deps.sessionsRepo.findSession(targetSessionId);
       const isCodexSession = session?.provider === "codex-cli";
-      let injectText = appendDiscordEmbedContext(text, embedIngress.context);
+      let injectText = appendDiscordEmbedContext(text, embedContext);
       const consultAttachmentDir = deps.consultAttachmentDir?.(targetSessionId) ?? null;
       const inboxRoot = consultAttachmentDir ? { inboxRoot: consultAttachmentDir } : {};
       if (imageAttachments.length > 0) {
@@ -594,6 +662,70 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   } catch (e) {
     deps.log.warn(`ingress: /v1/chat failed discord_channel=${msg.channelId}: ${(e as Error).message}`);
   }
+}
+
+async function replyQuietly(deps: Pick<IngressDeps, "log">, msg: Message, content: string): Promise<void> {
+  await msg.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
+    .catch((e) => deps.log.warn(`ingress: reply failed message=${msg.id}: ${(e as Error).message}`));
+}
+
+/**
+ * 持ち主が保留中の発言へ返信で「採用」「破棄」と書いたかを見る。 持ち主でない人・返信でない発言・
+ * 他の文は none (通常の経路へ)。 返信先が保留中でなければ、 その旨を返して done。
+ */
+async function resolveHoldCommand(
+  deps: IngressDeps,
+  msg: Message,
+  authority: InputAuthority,
+  text: string,
+): Promise<HoldCommandOutcome> {
+  const referenceId = msg.reference?.messageId;
+  if (authority !== "owner" || !referenceId || !text) return { kind: "none" };
+  const command = parseHoldCommand(text);
+  if (!command) return { kind: "none" };
+  const held = deps.heldInputs?.take("discord", msg.channelId, referenceId) ?? null;
+  if (!held) {
+    deps.log.info(`ingress: hold command without held input message=${msg.id} ref=${referenceId}`);
+    await replyQuietly(deps, msg, HELD_INPUT_MISSING_REPLY);
+    return { kind: "done" };
+  }
+  if (command === "discard") {
+    deps.log.info(`ingress: held input discarded channel=${msg.channelId} ref=${referenceId}`);
+    await replyQuietly(deps, msg, HELD_INPUT_DISCARDED_REPLY);
+    return { kind: "done" };
+  }
+  deps.log.info(`ingress: held input adopted channel=${msg.channelId} ref=${referenceId} target=${held.target.kind}`);
+  return { kind: "adopted", held };
+}
+
+/** 発言を AI に渡さず保留し、 発言者へ保留したことを返す。 */
+async function holdInput(
+  deps: IngressDeps,
+  msg: Message,
+  target: HeldInputTarget,
+  authority: InputAuthority,
+  authorLabel: string,
+  text: string,
+  attachmentCount: number,
+): Promise<void> {
+  if (!deps.heldInputs) {
+    deps.log.warn(`ingress: input refused (no held-input store) channel=${msg.channelId} authority=${authority}`);
+    await replyQuietly(deps, msg, HELD_INPUT_UNAVAILABLE_REPLY);
+    return;
+  }
+  deps.heldInputs.hold({
+    platform: "discord",
+    channelId: msg.channelId,
+    messageId: msg.id,
+    target,
+    authorId: msg.author.id,
+    authorLabel,
+    authority,
+    text,
+    attachmentCount,
+  });
+  deps.log.info(`ingress: input held channel=${msg.channelId} message=${msg.id} authority=${authority} target=${target.kind}`);
+  await replyQuietly(deps, msg, HELD_INPUT_REPLY);
 }
 
 /** 起動を依頼した Discord ユーザ本人か (session metadata の discord_requester_user_id)。 */

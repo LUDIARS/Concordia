@@ -112,7 +112,7 @@ describe("bindForumSpawnSession", () => {
       "forum-1",
       "thread-1",
       expect.objectContaining({
-        username: "Fable 5 · impl-from-design",
+        username: "[AI] Fable 5 · impl-from-design",
         avatarURL: expect.stringContaining("/1f469-200d-1f4bb.png"),
         allowedMentions: { parse: [] },
       }),

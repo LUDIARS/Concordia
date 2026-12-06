@@ -15,7 +15,7 @@ describe("Discord webhook identity", () => {
       currentTask: "a less stable task summary",
       delegationEmoji: "🦸",
     })).toEqual({
-      username: "Fable 5 · impl-from-design",
+      username: "[AI] Fable 5 · impl-from-design",
       avatarURL:
         "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/1f9b8.png",
     });
@@ -26,11 +26,11 @@ describe("Discord webhook identity", () => {
       model: "gpt-5.6-sol",
       currentTask: "  Fix   the forum surface  ",
       roleLabel: "worker",
-    }).username).toBe("GPT-5.6 Sol · Fix the forum surface");
+    }).username).toBe("[AI] GPT-5.6 Sol · Fix the forum surface");
     expect(buildDiscordWebhookIdentity({
       provider: "codex-cli",
       roleLabel: "worker",
-    }).username).toBe("Codex · worker");
+    }).username).toBe("[AI] Codex · worker");
   });
 
   it("keeps the composed username within Discord's 80-character limit", () => {
@@ -39,7 +39,7 @@ describe("Discord webhook identity", () => {
       callName: "x".repeat(200),
     });
     expect(identity.username).toHaveLength(80);
-    expect(identity.username).toMatch(/^GPT-5\.6 Terra · /);
+    expect(identity.username).toMatch(/^\[AI\] GPT-5\.6 Terra · /);
   });
 
   it("uses readable names for known and generic models", () => {

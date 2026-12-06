@@ -115,13 +115,15 @@ services:
       # 受付チャンネルが Cc 再起動のたびに無反応になる (手動 start が要る)。
       CONCORDIA_DISCORD_SUBSIDIARY_AUTOSTART: "1"
       # codex-sdk (Satelles) 委託は WSL 経路の不安定性を避け、Windows native codex
-      # で走らせる。Windows 版 codex の sandbox launcher (`CreateProcessWithLogonW`)
-      # には lsass ログオンセッションをリークする upstream issue (#33356 / #35940)
-      # があるため、信頼済みローカル委託に限って sandbox 起動を外す。
-      # Concordia と Satelles の両ガードにより、danger-full-access は委託 run
-      # (CONCORDIA_DELEGATION_RUN_ID あり) かつ runtime=native のときだけ有効になる。
+      # で走らせる。
       CONCORDIA_SATELLES_CODEX_RUNTIME: native
-      SATELLES_CODEX_SANDBOX: danger-full-access
+      # SATELLES_CODEX_SANDBOX は既定で置かない (設計 v0.3 第 1 部 §2「起動時の権限の既定」)。
+      # 権限を外す danger-full-access は、持ち主が自分の端末の env で明示したときだけ効く。
+      # 置いた場合も Concordia と Satelles の両ガードにより、委託 run
+      # (CONCORDIA_DELEGATION_RUN_ID あり) / forum テンプレート起動かつ runtime=native
+      # のときだけ有効になる。外した影響: Windows 版 codex の sandbox launcher
+      # (`CreateProcessWithLogonW`) の lsass ログオンセッションリーク (upstream
+      # #33356 / #35940) と、terminal codex の shell sandbox 準備失敗を回避できなくなる。
 
   # control_jobs (durable OS-control queue) の consumer。
   #

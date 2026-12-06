@@ -724,7 +724,10 @@ Cocoiru からの報告 (分割 6) は扱わない。
 | `PATCH /v1/admin/bounty/events/:id` | 編集 (渡した項目だけ) |
 | `POST /v1/admin/bounty/events/:id/end` | 早期終了 |
 
-- 書き込みは `/v1/admin/*` の adminAuth の配下 (WebUI の管理面 = 権限者)。履歴の操作者は `webui-admin`。
+- 書き込みは `/v1/admin/*` に置く (WebUI の管理面 = 権限者)。履歴の操作者は `webui-admin`。
+  `/v1/admin/*` に共通の認証 middleware は無い (かつて書かれていた adminAuth は実体が無かった)。今の守りは loopback の
+  信頼境界だけで、AI セッションも同じ口を呼べる。管理トークン (`CONCORDIA_ADMIN_TOKEN`) で行為者を確かめているのは
+  設定・社員名簿・チームの更新だけ ([config-reference 信頼境界](../setup/config-reference.md))。企画の書き込みは未対応。
   設計 (§8.2) の `POST /v1/bounty/events`・`PATCH /v1/bounty/events/:id` は、書き込みを他の権限者の操作と同じ admin 配下に
   そろえるため上のパスにした。
 - 検証 (`validateBountyEventDraft`): 題名は 1〜100 文字、案内文は 1000 文字まで、終了は開始より後、対象プロジェクトは

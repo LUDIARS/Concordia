@@ -23,9 +23,7 @@ describe("concordia-core MCP server", () => {
     const expectedTools = [
       "concordia_create_worktree",
       "concordia_get_settings",
-      "concordia_update_settings",
       "concordia_list_teams",
-      "concordia_update_team",
       "concordia_get_conflicts",
       "concordia_get_pending_tasks",
       "concordia_get_session",

@@ -10,6 +10,7 @@ import type { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import type { DepartmentsRepo } from "../db/departments-repo.js";
 import { checkDepartmentOwnership } from "../departments/ownership.js";
 import { eventBus } from "../events.js";
+import type { AdminActorGuard } from "./admin-actor-guard.js";
 import { TEAM_CARD_POST_KINDS } from "../shared/team-cards.js";
 import { requiredTeamCardSurfaceMissing } from "../shared/team-card-routing.js";
 
@@ -94,8 +95,14 @@ export function parseTeamSettings(row: TeamRow): TeamSettings {
   return SettingsSchema.parse(JSON.parse(row.settings_json) as unknown);
 }
 
+/**
+ * @param authorizeWrite チームの作成と変更 (repos / settings / rules) の前に行為者を確かめる。
+ *   AI セッションも loopback の口を呼べるので、 ここを素通しにしない (設計 v0.3 第 1 部 §6)。
+ *   報告カード (POST /:id/cards) は朝礼などの委託が投稿する口なので掛けない。
+ */
 export function teamsRouter(
   repo: TeamsRepo,
+  authorizeWrite: AdminActorGuard,
   metrics?: TeamMetricsRepo,
   subsidiaries?: SubsidiaryRepo,
   departments?: DepartmentsRepo,
@@ -142,8 +149,8 @@ export function teamsRouter(
     });
   });
 
-  // Concordia binds to loopback and this route shares the existing admin UI trust boundary.
-  app.post("/", async (c) => {
+  // loopback は本人の証明にならないので、 管理トークンで行為者を確かめてから受ける。
+  app.post("/", authorizeWrite, async (c) => {
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_team", detail: parsed.error.flatten() }, 400);
     const subsidiaryId = parsed.data.subsidiary_id ?? null;
@@ -165,7 +172,7 @@ export function teamsRouter(
     return c.json({ team: serializeTeam(repo, row) }, 201);
   });
 
-  app.patch("/:id", async (c) => {
+  app.patch("/:id", authorizeWrite, async (c) => {
     const parsed = PatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_team", detail: parsed.error.flatten() }, 400);
     const current = repo.find(c.req.param("id"));

@@ -124,6 +124,7 @@ import { runClaude } from "../rules/claude-runner.js";
 import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
+import { takeAdminTokenFromEnv } from "../admin/admin-token-env.js";
 import { SqliteSettingsStore } from "../admin/settings-store.js";
 import {
   resolveAgentHomeCwd,
@@ -701,8 +702,13 @@ export async function startBackend(): Promise<BackendHandle> {
   // mode の正本には .env も含まれる。観測スナップショットを作る前に必ず反映する。
   loadDotEnv(join(process.cwd(), ".env"));
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない)。
-  // .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
+  // 管理トークンも同じく env から取り出して消す (AI セッションへ受け継がせない)。
+  // どちらも .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
   sealSeparateAccountKeys();
+  const adminActorToken = takeAdminTokenFromEnv();
+  if (!adminActorToken) {
+    log.warn("CONCORDIA_ADMIN_TOKEN is not set: settings and staff roster updates are rejected (fail-closed)");
+  }
   const buildStale = await detectBuildStaleness();
   // 台帳と実配線の食い違いを起動時に 1 度だけ報せる。 **起動は止めない** —
   // モードの食い違いは設定の不備だが、 止めると直す手段まで失う
@@ -2925,6 +2931,7 @@ export async function startBackend(): Promise<BackendHandle> {
     log: createChildLogger("muse-playtest-relay"),
   });
   const app = buildApp({
+    adminActorToken,
     succession: successionRuntime.succession,
     repoAgents: successionRuntime.repoAgents,
     webSso,

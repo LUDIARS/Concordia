@@ -122,6 +122,15 @@ describe("ReactionWorkflowRunner subsidiary policy", () => {
     expect(runHeadless).toHaveBeenCalled();
   });
 
+  it("headless 実行に権限を外すフラグを付けない (設計 v0.3 第 3 部)", async () => {
+    const { handle, runHeadless } = makeRunner({ subsidiary: false });
+    await handle("📝");
+    expect(runHeadless).toHaveBeenCalled();
+    for (const call of runHeadless.mock.calls as unknown as Array<[string, Record<string, unknown> | undefined]>) {
+      expect(call[1] ?? {}).not.toHaveProperty("dangerouslySkipPermissions");
+    }
+  });
+
   it("要求権限のポリシー上書き (none) で権限チェックを外せる", async () => {
     const hasCapability = vi.fn(() => false);
     const { handle, results } = makeRunner({

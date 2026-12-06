@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { makeTestApp, type TestAppEnv } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, type TestAppEnv } from "./helpers/test-app.js";
 import { capabilityAllowed } from "../src/staff/roles.js";
 
 // 社員名簿 (役職権限登録リスト) の API と権限判定の回帰テスト。
@@ -64,7 +64,7 @@ describe("staff roster API", () => {
 
     const response = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ role: "manager", note: "スプリント担当" }),
     });
     expect(response.status).toBe(200);
@@ -80,14 +80,14 @@ describe("staff roster API", () => {
 
     const badRole = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ role: "ceo" }),
     });
     expect(badRole.status).toBe(400);
 
     const missing = await env.app.request("/v1/staff/discord/nope", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ role: "manager" }),
     });
     expect(missing.status).toBe(404);
@@ -96,7 +96,7 @@ describe("staff roster API", () => {
   it("POST /v1/staff registers a member who has not spoken yet", async () => {
     const response = await env.app.request("/v1/staff", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         platform: "discord",
         platform_user_id: "future",
@@ -110,11 +110,51 @@ describe("staff roster API", () => {
   it("DELETE /v1/staff removes the member so they fall back to ヒラ社員", async () => {
     env.staff.upsertManual({ platform: "discord", platformUserId: "u1", role: "manager" });
 
-    const response = await env.app.request("/v1/staff/discord/u1", { method: "DELETE" });
+    const response = await env.app.request("/v1/staff/discord/u1", { method: "DELETE", headers: TEST_ADMIN_HEADERS });
     expect(response.status).toBe(200);
     expect(env.staff.roleOf("discord", "u1")).toBeNull();
     expect(capabilityAllowed(null, "merge_pr")).toBe(false);
     expect(capabilityAllowed(null, "converse")).toBe(true);
+  });
+
+  it("rejects roster writes without the admin token (401) or with a wrong one (403)", async () => {
+    // 設計 v0.3 第 1 部 §6: AI セッションも loopback の口を呼べるので、 行為者の確認なしに名簿を変えさせない。
+    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    const body = JSON.stringify({ role: "executive" });
+    const missing = await env.app.request("/v1/staff/discord/u1", {
+      method: "PATCH", headers: { "content-type": "application/json" }, body,
+    });
+    expect(missing.status).toBe(401);
+    const wrong = await env.app.request("/v1/staff/discord/u1", {
+      method: "PATCH", headers: { "content-type": "application/json", "x-concordia-admin-token": "wrong" }, body,
+    });
+    expect(wrong.status).toBe(403);
+    const created = await env.app.request("/v1/staff", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ platform: "discord", platform_user_id: "x", role: "executive" }),
+    });
+    expect(created.status).toBe(401);
+    const removed = await env.app.request("/v1/staff/discord/u1", { method: "DELETE" });
+    expect(removed.status).toBe(401);
+    expect(env.staff.roleOf("discord", "u1")).toBe("staff");
+    expect(env.staff.roleOf("discord", "x")).toBeNull();
+    // 読み取りは従来どおり。
+    expect((await env.app.request("/v1/staff")).status).toBe(200);
+  });
+
+  it("rejects roster writes when no admin token is configured (fail-closed)", async () => {
+    env.db.close();
+    env = makeTestApp({ adminActorToken: null });
+    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    const response = await env.app.request("/v1/staff/discord/u1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
+      body: JSON.stringify({ role: "executive" }),
+    });
+    expect(response.status).toBe(403);
+    expect((await response.json() as { error: string }).error).toBe("admin_token_not_configured");
+    expect(env.staff.roleOf("discord", "u1")).toBe("staff");
   });
 
   it("counts capability holders per platform", () => {

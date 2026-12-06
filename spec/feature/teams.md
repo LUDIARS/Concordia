@@ -117,6 +117,12 @@ CC-TEAM-NOTICE-01。Cc がリポジトリ別の署名を検証した GitHub イ�
   無いものを作る。作成時の権限はカテゴリから継承する。再処理時は Discord の一覧から照合する。
   設定から名前を外すか空配列にしてもチャンネルと投稿は残る。チャンネル自体の撤去は Discord で手動で行う。
 
+チームの作成 (`POST /v1/teams`) と変更 (`PATCH /v1/teams/:id`) は、ヘッダー `x-concordia-admin-token` の管理トークンが
+`CONCORDIA_ADMIN_TOKEN` と一致したときだけ受ける (無ければ 401、不一致は 403、Cc 側が未設定なら全て 403)。AI セッションも
+loopback の口を呼べるので、チームのルール・設定を本人の判断なしに変えさせない (設計 v0.3 第 1 部 §6、
+[config-reference 信頼境界](../setup/config-reference.md))。MCP の更新ツール (旧 `concordia_update_team`) も撤去した。
+報告カード (`POST /v1/teams/:id/cards`) と一時停止・再開は対象外。
+
 `PATCH /v1/teams/:id` に `settings` を送るとオブジェクト全体が置き換わる。更新時は現在の
 `settings` を取得し、`discord_role_names` など他の項目を含めたオブジェクトに `extra_channels`
 を加えて送る。設定を変更しない PATCH は `settings` を省略できる。

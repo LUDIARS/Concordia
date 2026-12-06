@@ -3,6 +3,7 @@
  */
 
 import { getTaskflowOverview } from './lib/taskflow-failure.js';
+import { sendWithAdminToken } from './lib/admin-token.js';
 
 const BASE = "";
 
@@ -371,6 +372,17 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 
 async function del<T>(path: string): Promise<T> {
   const r = await fetch(`${BASE}${path}`, { method: "DELETE" });
+  if (!r.ok) throw new Error(`${r.status} ${path}`);
+  return (await r.json()) as T;
+}
+
+/** 管理操作 (社員名簿の更新など)。 管理トークンを付け、 無い・違うと返されたら入力を求めて送り直す。 */
+async function adminSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const r = await sendWithAdminToken((adminHeaders) => fetch(`${BASE}${path}`, {
+    method,
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...adminHeaders },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }));
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }
@@ -807,11 +819,12 @@ export type SettingsUpdateOutcome =
  * ここだけ個別に fetch する (どのキーがなぜ拒まれたかを見せないと直せない)。
  */
 async function putSettings(updates: Record<string, unknown>): Promise<SettingsUpdateOutcome> {
-  const r = await fetch(`${BASE}/v1/admin/settings`, {
+  // 設定の更新は管理トークンで行為者を確かめる (backend src/api/admin-actor-guard.ts)。
+  const r = await sendWithAdminToken((adminHeaders) => fetch(`${BASE}/v1/admin/settings`, {
     method: "PUT",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...adminHeaders },
     body: JSON.stringify({ updates }),
-  });
+  }));
   const body = (await r.json().catch(() => null)) as
     | { sections?: SettingsSectionPayload[]; rejected?: SettingsRejection[] }
     | null;
@@ -1409,9 +1422,9 @@ export const api = {
     `/v1/teams${subsidiaryId ? `?subsidiary_id=${encodeURIComponent(subsidiaryId)}` : ""}`,
   ),
   teamCreate: (body: { name: string; slug: string; subsidiary_id?: string | null; repos?: string[]; settings?: TeamSettings; rules_text?: string }) =>
-    post<{ team: Team }>("/v1/teams", body),
+    adminSend<{ team: Team }>("POST", "/v1/teams", body),
   teamUpdate: (id: string, body: Partial<{ name: string; slug: string; repos: string[]; settings: TeamSettings; rules_text: string }>) =>
-    patch<{ team: Team }>(`/v1/teams/${encodeURIComponent(id)}`, body),
+    adminSend<{ team: Team }>("PATCH", `/v1/teams/${encodeURIComponent(id)}`, body),
   teamCost: (id: string, opts: { sinceSec?: number; bucketSec?: number } = {}) => {
     const q = new URLSearchParams();
     if (opts.sinceSec !== undefined) q.set("since", String(opts.sinceSec));
@@ -1464,17 +1477,18 @@ export const api = {
     role: StaffRole;
     display_name?: string;
     note?: string;
-  }) => post<{ member: StaffMember }>("/v1/staff", body),
+  }) => adminSend<{ member: StaffMember }>("POST", "/v1/staff", body),
   staffUpdate: (
     platform: StaffPlatform,
     userId: string,
     body: { role?: StaffRole; note?: string },
-  ) => patch<{ member: StaffMember }>(
+  ) => adminSend<{ member: StaffMember }>(
+    "PATCH",
     `/v1/staff/${platform}/${encodeURIComponent(userId)}`,
     body,
   ),
   staffDelete: (platform: StaffPlatform, userId: string) =>
-    del<{ ok: boolean }>(`/v1/staff/${platform}/${encodeURIComponent(userId)}`),
+    adminSend<{ ok: boolean }>("DELETE", `/v1/staff/${platform}/${encodeURIComponent(userId)}`),
 
   // ── Revisor (ローカル PR レビューサービス) の local PR ──
   prsRevisor: () => get<RevisorLocalPrsResult>("/v1/prs/revisor"),

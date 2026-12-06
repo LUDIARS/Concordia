@@ -127,7 +127,10 @@ reaction_added) を通ったユーザを `staff_members` へ upsert する。
 | PATCH | `/v1/staff/:platform/:userId` | 役職 / メモの更新 |
 | DELETE | `/v1/staff/:platform/:userId` | 名簿から削除 (次の発言でヒラ社員として再記録) |
 
-認証は他の `/v1` と同じ loopback 前提。 名簿が権限の正本なので、 触れるのは WebUI のみ。
+名簿が権限の正本なので、 更新 (POST / PATCH / DELETE) はヘッダー `x-concordia-admin-token` の管理トークンが
+`CONCORDIA_ADMIN_TOKEN` と一致したときだけ受ける。 loopback であることは本人の証明にならない
+(AI セッションも同じ口を呼べる)。 ヘッダー無しは 401、 不一致は 403、 Cc 側が未設定なら全て 403
+(fail-closed)。 GET は従来どおり ([config-reference 信頼境界](../setup/config-reference.md)、 設計 v0.3 第 1 部 §6)。
 
 ## 6. WebUI
 

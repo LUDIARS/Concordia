@@ -6,7 +6,8 @@
  *   PATCH /v1/admin/bounty/events/:id         編集 (渡した項目だけ)
  *   POST /v1/admin/bounty/events/:id/end      早期終了
  *
- * 書き込みは `/v1/admin/*` の adminAuth の配下 (WebUI の管理面 = 権限者)。 入力の形だけをここで検証し、
+ * 書き込みは `/v1/admin/*` に置く (WebUI の管理面 = 権限者)。 `/v1/admin/*` に共通の認証 middleware は無く、
+ * 守りは loopback の信頼境界だけ (spec/feature/bug-bounty.md §18.3)。 入力の形だけをここで検証し、
  * 期間・対象・開始済みの制約は use case (event-service.ts → event-policy.ts) が判定する。
  *
  * @implements SPEC-BOUNTY-EVENT

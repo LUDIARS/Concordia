@@ -39,7 +39,7 @@ Pf フラグメント 01M4VTCSKNDRE9TFRTW86A9ZAK (案内) / 01M4VTCSKDMVQGTC1FX7
 
 - 採用: 紐付けの判定は既存の純関数 + use case + repo の分割 (intake / project-scope) に倣った。報奨は個人の AI 予算の既存 port
   (`requestReward`) に任意の `tokensOverride` を足すだけにし、加算量の上限と一意性は予算側に残した。管理面の書き込みは既存の
-  `/v1/admin/bounty/*` (adminAuth) にそろえた。報告由来の文の無害化は `neutralizeReportText` を再利用。
+  `/v1/admin/bounty/*` にそろえた (2026-12 注: 当時 adminAuth と書いたが実体の無い middleware だった。`/v1/admin/*` に共通の認証は無い)。報告由来の文の無害化は `neutralizeReportText` を再利用。
 - 不採用: 企画の期間判定を SQL だけで行う案 (早期終了の扱いを純関数とテストで固定するため、照会は SQL・判定は純関数に分けた)。
   harness / control から bug-bounty を直接 import する案 (層を跨がないよう、案内に渡す形を `src/shared/bounty-event-notice.ts` に置いた)。
 
@@ -48,7 +48,7 @@ Pf フラグメント 01M4VTCSKNDRE9TFRTW86A9ZAK (案内) / 01M4VTCSKDMVQGTC1FX7
 - 対象が重なる企画が同時に開いていて受付口が `event_id` を渡さないとき、旧設計は「選ばせる (必須)」だったが、報告を常時受け付ける
   訂正と両立させるため「終了の早い企画」に決めた。`/bug` のモーダルには企画の選択を足していない。
 - 書き込み API は設計の `/v1/bounty/events` ではなく admin 配下 (`/v1/admin/bounty/events*`) に置いた (権限者の操作を他と同じ境界へ)。
-- 「権限者」は WebUI の管理面 (adminAuth) とした。Discord から企画を操作する経路は無い。
+- 「権限者」は WebUI の管理面とした (2026-12 注: adminAuth は実体が無く、守りは loopback の信頼境界だけ)。Discord から企画を操作する経路は無い。
 - 受付時にプロジェクト不明の報告は、仕分けがプロジェクトを推定しても企画に紐付けない (後から付け替えない)。
 - 並行の委託が migration 136 を使うと衝突する。提出時点の main (22f62329) では 135 が最新。
 

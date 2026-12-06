@@ -722,7 +722,11 @@ Linux 版で起動しこれを回避する (Satelles 側は PR#579 で実装済�
 
 サービス catalog は運用上の WSL 経路の不安定性を避けて runtime を `native` に固定する。
 上記リーク経路を避けるため `SATELLES_CODEX_SANDBOX=danger-full-access` を backend の
-継承環境として設定するが、ホスト全体の権限を渡すのは信頼済みローカル委託に限定する。
+継承環境として設定できるが、**catalog の既定には置かない** (2026-12、設計 v0.3 第 1 部 §2
+「起動時の権限の既定」)。持ち主が自分の端末の env で明示したときだけ効き、ホスト全体の権限を
+渡すのは信頼済みローカル委託に限定する。既定 (未設定) では Satelles / ターミナルの codex とも
+利用者の Codex 設定 (sandbox あり) で起動するので、上記リークと terminal codex の sandbox 準備失敗
+(`SPEC-DELEGATION-CODEX-TERMINAL-HOST-ACCESS`) の回避策は効かない。
 `buildSessionSpawnEnvironment()` は provider が `codex-sdk`、runtime が `native`、かつ内部で
 付与した `CONCORDIA_DELEGATION_RUN_ID` が spawn id と一致する場合だけこの値を Satelles へ
 渡す。それ以外の Satelles spawn は `workspace-write` へ下げ、他 provider からは変数自体を

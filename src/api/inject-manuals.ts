@@ -1,7 +1,7 @@
 /**
  * /v1/admin/inject-manuals API。 kind 別 Inject マニュアル (delegation の協調コンテキスト
  * へ差し込む作業マニュアル) の read / update。 kind は固定語彙 (追加・削除は不可)。
- * /v1/admin/* の adminAuth middleware (app.ts) に乗る。
+ * /v1/admin/* に置くが共通の認証 middleware は無い (守りは loopback の信頼境界だけ)。
  */
 
 import { Hono } from "hono";

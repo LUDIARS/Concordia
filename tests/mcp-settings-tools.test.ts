@@ -16,30 +16,29 @@ function setup() {
 }
 
 describe("settings MCP HTTP boundary", () => {
-  it("passes only the supplied settings update to the existing API", async () => {
-    const { call, tools } = setup();
-    await tools.concordia_update_settings.handler({ updates: { example: false } });
-    expect(call).toHaveBeenCalledWith("PUT", "/v1/admin/settings", { updates: { example: false } });
+  it("exposes only read tools to AI sessions", () => {
+    // 設計 v0.3 第 1 部 §6: 設定・チームのルールの変更は AI セッションから呼べない面に限る。
+    const { tools } = setup();
+    expect(Object.keys(tools).sort()).toEqual(["concordia_get_settings", "concordia_list_teams"]);
   });
 
-  it("does not clear omitted team fields and encodes the target ID", async () => {
+  it("reads settings through the existing API", async () => {
     const { call, tools } = setup();
-    await tools.concordia_update_team.handler({ team_id: "a/b", rules_text: "updated" });
-    expect(call).toHaveBeenCalledWith("PATCH", "/v1/teams/a%2Fb", { rules_text: "updated" });
+    await tools.concordia_get_settings.handler({});
+    expect(call).toHaveBeenCalledWith("GET", "/v1/admin/settings");
   });
 
-  it("rejects an empty team update before HTTP", async () => {
+  it("reads teams and encodes the subsidiary scope", async () => {
     const { call, tools } = setup();
-    expect((await tools.concordia_update_team.handler({ team_id: "a" })).isError).toBe(true);
-    expect(call).not.toHaveBeenCalled();
+    await tools.concordia_list_teams.handler({ subsidiary_id: "a/b" });
+    expect(call).toHaveBeenCalledWith("GET", "/v1/teams?subsidiary_id=a%2Fb");
   });
 
-  it("surfaces uncertain writes without retrying", async () => {
+  it("surfaces API failures as errors", async () => {
     const { call, tools } = setup();
-    call.mockResolvedValue({ ok: false, status: 0, body: { error: "timeout" } });
-    const result = await tools.concordia_update_settings.handler({ updates: { example: true } });
+    call.mockResolvedValue({ ok: false, status: 503, body: { error: "unavailable" } });
+    const result = await tools.concordia_get_settings.handler({});
     expect(result.isError).toBe(true);
-    expect(JSON.parse(result.content[0].text).guidance).toContain("unknown");
-    expect(call).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(result.content[0].text).status).toBe(503);
   });
 });

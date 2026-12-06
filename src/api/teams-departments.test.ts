@@ -7,13 +7,16 @@ import { EMPTY_DEPARTMENT_SETTINGS } from "../departments/settings.js";
 import { parseConcordiaEvent } from "../shared/event-schema.js";
 import { teamsRouter } from "./teams.js";
 
+/** 行為者の確認は admin-actor-guard 側で見る。 ここは部署の検証だけを見るので素通しにする。 */
+const allowAll = async (_c: unknown, next: () => Promise<void>) => { await next(); };
+
 // チームの所属部署 (spec/feature/departments.md §3 CC-DEPT-INV-07) と部署の変更イベントの形。
 describe("teams department assignment", () => {
   function makeApp() {
     const db = makeTestDb();
     const teams = new TeamsRepo(db);
     const departments = new DepartmentsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(teams, undefined, undefined, departments));
+    const app = new Hono().route("/v1/teams", teamsRouter(teams, allowAll, undefined, undefined, departments));
     return { app, teams, departments };
   }
   const send = (method: string, body: unknown): RequestInit => ({

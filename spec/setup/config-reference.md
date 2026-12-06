@@ -114,6 +114,22 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
   社員名簿 (`staff_members`) の役職と照合する (管理職以上)。ID 欠落・未登録・役職不足・判定関数の
   未注入は全拒否 ([staff-roster](../feature/staff-roster.md))。
 - `/v1/spawn` の repository spawn token と、spawned session の一回限り enrollment は用途が異なるため維持する。
+- **loopback は本人の証明にならない**: AI セッション (Lictor 経由の子プロセス) も同じ loopback の API を呼べる。
+  権限の正本を書き換える 設定の更新 (`PUT /v1/admin/settings`)、社員名簿の更新 (`POST` / `PATCH` / `DELETE /v1/staff`)、
+  チームの作成・変更 (`POST /v1/teams`、`PATCH /v1/teams/:id`。repos / settings / rules) は、
+  ヘッダー `x-concordia-admin-token` の管理トークンが `CONCORDIA_ADMIN_TOKEN` と一致したときだけ受ける
+  (`src/admin/admin-actor.ts`、`src/api/admin-actor-guard.ts`)。未設定なら全て断る (fail-closed、403
+  `admin_token_not_configured`)。ヘッダー無しは 401、不一致は 403。読み取り (GET) は従来どおり。
+  Cc は起動時にこの env を読んだら自分の env から消し、子プロセス (AI セッション・headless claude) へ受け継がせない。
+  WebUI は拒否されたときに入力を求め、タブの間だけ (sessionStorage) 覚える。
+  設定とチームの更新は MCP ツールとして AI セッションへ渡さない (`concordia_get_settings` / `concordia_list_teams` の読み取りのみ)。
+  チームの報告カード (`POST /v1/teams/:id/cards`、委託が投稿する) と一時停止・再開、Discord ロールの割り当ては対象外。
+  `/v1/admin/*` 全体に掛かる共通の認証 middleware は無い (旧記述の adminAuth は実体が無かった)。
+  設計 v0.3 第 1 部 §6「認可の規則」。
+
+| キー | 既定値 | 読み出し元 | 意味 |
+|------|--------|-----------|------|
+| `CONCORDIA_ADMIN_TOKEN` | 空 (= 更新を全て拒否) | `admin/admin-token-env.ts` | 設定・社員名簿・チームの更新に要求する管理トークン。持ち主だけが知る値を backend サービスにだけ渡す (catalog に平文で書かない)。 |
 
 ---
 

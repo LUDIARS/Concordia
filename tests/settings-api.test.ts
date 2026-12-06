@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { settingsRouter } from "../src/api/settings.js";
 import type { SettingsDbWriter } from "../src/config/settings/apply.js";
 import type { SettingsDbReader } from "../src/config/settings/resolve.js";
-import { makeTestApp } from "./helpers/test-app.js";
+import { adminActorGuard } from "../src/api/admin-actor-guard.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, TEST_ADMIN_TOKEN } from "./helpers/test-app.js";
 
 interface Stores {
   meta: Record<string, string>;
@@ -22,7 +23,7 @@ interface Stores {
 
 function makeApp(
   initial: Partial<Stores> = {},
-  options: { unavailableTarget?: "discord" | "slack"; failOnWrite?: "discord" | "slack" } = {},
+  options: { unavailableTarget?: "discord" | "slack"; failOnWrite?: "discord" | "slack"; adminToken?: string | null } = {},
 ) {
   const stores: Stores = { meta: {}, discord: {}, slack: {}, revisor: {}, ...initial };
   const reader: SettingsDbReader = {
@@ -67,14 +68,23 @@ function makeApp(
   };
   const changed: string[][] = [];
   const app = new Hono();
-  app.route("/v1/admin/settings", settingsRouter({ reader, writer, onChanged: (keys) => void changed.push(keys) }));
+  app.route("/v1/admin/settings", settingsRouter({
+    reader,
+    writer,
+    onChanged: (keys) => void changed.push(keys),
+    authorizeWrite: adminActorGuard(options.adminToken === undefined ? TEST_ADMIN_TOKEN : options.adminToken),
+  }));
   return { app, stores, changed };
 }
 
-async function put(app: Hono, updates: Record<string, unknown>): Promise<Response> {
+async function put(
+  app: Hono,
+  updates: Record<string, unknown>,
+  adminHeaders: Record<string, string> = TEST_ADMIN_HEADERS,
+): Promise<Response> {
   return app.request("/v1/admin/settings", {
     method: "PUT",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...adminHeaders },
     body: JSON.stringify({ updates }),
   });
 }
@@ -116,6 +126,39 @@ describe("GET /v1/admin/settings", () => {
       .flatMap((section) => section.settings)
       .find((setting) => setting.key === "discord.token");
     expect(token).toMatchObject({ value: null, set: true });
+  });
+});
+
+describe("PUT /v1/admin/settings の行為者の確認", () => {
+  // 設計 v0.3 第 1 部 §6: AI セッションも loopback の口を呼べるので、 管理トークンの無い更新は受けない。
+  it("管理トークンが無い更新は 401 で、 何も書かない", async () => {
+    const { app, stores, changed } = makeApp();
+    const res = await put(app, { "runtime.chat_muted": false }, {});
+    expect(res.status).toBe(401);
+    expect((await res.json() as { error: string }).error).toBe("admin_token_required");
+    expect(stores.meta).toEqual({});
+    expect(changed).toEqual([]);
+  });
+
+  it("管理トークンが違う更新は 403", async () => {
+    const { app, stores } = makeApp();
+    const res = await put(app, { "runtime.chat_muted": false }, { "x-concordia-admin-token": "wrong" });
+    expect(res.status).toBe(403);
+    expect((await res.json() as { error: string }).error).toBe("admin_token_mismatch");
+    expect(stores.meta).toEqual({});
+  });
+
+  it("Cc に管理トークンが設定されていなければ、 何を付けても 403 (fail-closed)", async () => {
+    const { app, stores } = makeApp({}, { adminToken: null });
+    const res = await put(app, { "runtime.chat_muted": false });
+    expect(res.status).toBe(403);
+    expect((await res.json() as { error: string }).error).toBe("admin_token_not_configured");
+    expect(stores.meta).toEqual({});
+  });
+
+  it("読み取り (GET) は管理トークンなしで通る", async () => {
+    const { app } = makeApp({}, { adminToken: null });
+    expect((await app.request("/v1/admin/settings")).status).toBe(200);
   });
 });
 

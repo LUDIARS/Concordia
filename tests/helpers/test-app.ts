@@ -70,7 +70,14 @@ import { makeTestDb, makeTestDir } from "./db.js";
 import { UsageBudgetsRepo } from "../../src/db/usage-budgets-repo.js";
 import { UsageBudgetTracker } from "../../src/cost/usage-budget-tracker.js";
 
+/** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
+export const TEST_ADMIN_TOKEN = "test-admin-token";
+/** 管理操作 (設定・名簿の更新) の要求に付けるヘッダー。 */
+export const TEST_ADMIN_HEADERS = { "x-concordia-admin-token": TEST_ADMIN_TOKEN } as const;
+
 export interface TestAppOptions {
+  /** 管理トークン。 省略時は TEST_ADMIN_TOKEN、 null で未設定 (fail-closed) を再現する。 */
+  adminActorToken?: string | null;
   /** 事前に seed 済みの DB を共有する場合に指定 (省略時は makeTestDb)。 */
   db?: Database.Database;
   /** loadConfig({}) ベースの config への上書き。 */
@@ -276,6 +283,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     repoAgents: opts.repoAgents,
     inboxItems: () => inboxItems(db),
     sweeperRunOnce: async () => {},
+    adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
     toolPath: "/abs/tools/concordia-hook.mjs",
     publicUrl: "http://127.0.0.1:11111",
     chatRoutes: opts.chatRoutes === false ? null : undefined,

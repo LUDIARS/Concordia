@@ -6,8 +6,10 @@
  *   PATCH  /v1/staff/:platform/:userId   役職 / メモの更新
  *   DELETE /v1/staff/:platform/:userId   名簿から削除 (次の発言で ヒラ社員 として再記録される)
  *
- * 認証は他の /v1 と同じ loopback 前提。 名簿そのものが権限の正本なので、 ここを
- * 触れるのは WebUI (loopback) のみという扱いにする。
+ * 名簿そのものが権限の正本なので、 更新 (POST / PATCH / DELETE) は管理トークンで行為者を
+ * 確かめてから受ける (authorizeWrite、 api/admin-actor-guard.ts)。 AI セッションも同じ loopback の
+ * 口を呼べるため、 loopback であることは本人の証明にならない (設計 v0.3 第 1 部 §6)。
+ * 読み取り (GET) は従来どおり。
  */
 
 import { Hono } from "hono";
@@ -16,6 +18,7 @@ import { z } from "zod";
 import type { StaffPlatform, StaffRepo } from "../db/staff-repo.js";
 import { eventBus } from "../events.js";
 import { isOwnerOnlyCapability } from "../staff/capability-authorization.js";
+import type { AdminActorGuard } from "./admin-actor-guard.js";
 import {
   CAPABILITY_LABEL,
   CAPABILITY_MIN_ROLE,
@@ -46,6 +49,8 @@ const PatchSchema = z.object({
 
 export interface StaffApiDeps {
   repo: StaffRepo;
+  /** 更新 (POST / PATCH / DELETE) の前に行為者を確かめる。 必須 (付け忘れで素通りにしない)。 */
+  authorizeWrite: AdminActorGuard;
 }
 
 /** 役職 → 何ができるか。 WebUI が権限表を描くための静的な凡例。 */
@@ -93,7 +98,7 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     });
   });
 
-  app.post("/", async (c) => {
+  app.post("/", deps.authorizeWrite, async (c) => {
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const member = deps.repo.upsertManual({
@@ -109,7 +114,7 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     return c.json({ member }, 201);
   });
 
-  app.patch("/:platform/:userId", async (c) => {
+  app.patch("/:platform/:userId", deps.authorizeWrite, async (c) => {
     const platform = PlatformSchema.safeParse(c.req.param("platform"));
     if (!platform.success) return c.json({ error: "invalid_platform" }, 400);
     const parsed = PatchSchema.safeParse(await c.req.json().catch(() => null));
@@ -128,7 +133,7 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     return c.json({ member });
   });
 
-  app.delete("/:platform/:userId", (c) => {
+  app.delete("/:platform/:userId", deps.authorizeWrite, (c) => {
     const platform = PlatformSchema.safeParse(c.req.param("platform"));
     if (!platform.success) return c.json({ error: "invalid_platform" }, 400);
     const removed = deps.repo.remove(

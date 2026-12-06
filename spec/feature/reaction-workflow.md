@@ -208,8 +208,11 @@ Slack では実行せず、子会社では反応しない。
   別名上書き可)。 **スキルエントリでは `--model` を必ず固定する** — 既定任せで spawn すると
   上限切れの巻き添えで即 exit する。
 - `cwd` で作業ディレクトリ (リポ / Memoria) を指定。
-- `--dangerously-skip-permissions` 付き — `-p` は非対話で権限プロンプトを出せないため、
-  file 書き込み / Memoria 連携 (relay 等) を**実際に実行**させるのに必要。
+- **権限を外すフラグ (`--dangerously-skip-permissions`) は付けない** (2026-12、 設計 v0.3 第 3 部
+  「権限を外す実行と認証情報」)。 ツールの許可は持ち主の Claude Code の設定 (allow リスト等) に従う。
+  `-p` は非対話で権限プロンプトを出せないので、 file 書き込み / Memoria 連携を headless で通したい
+  ときは持ち主が自分の Claude Code 設定で該当ツールを許可しておく。 許可されていない操作は
+  実行されずに失敗として返る。 engine の実行オプション型 (`RwfRunOptions`) にも権限を外す口は無い。
 - prompt は stdin 渡し (Windows ENAMETOOLONG 回避)、 Windows は `CLAUDE_CODE_GIT_BASH_PATH` 自動補完。
 
 プロンプトは **SKILL.md 本文 (`<skill-instructions>`) + 対象メッセージ (`<reaction-message-data>`) +

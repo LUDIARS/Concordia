@@ -27,8 +27,9 @@
  * 共存する (`CustomPromptWorkflowEntry`)。 スキル割り当ての無い絵文字だけが当たる。
  *
  * 安全弁: 既定 OFF。 enabled (CONCORDIA_REACTION_WORKFLOW=1) の時だけ実処理を走らせる。
- * headless 実行は file 書き込み / Memoria 連携を伴うので dangerouslySkipPermissions で起動する
- * (ローカル信頼自動化前提、 error-autofix と同じ運用思想)。
+ * headless 実行に権限を外すフラグ (--dangerously-skip-permissions) は付けない。 ツールの許可は
+ * 持ち主の Claude Code の設定に従う (設計 v0.3 第 3 部「権限を外す実行と認証情報」)。
+ * engine の実行オプション型からも権限を外す口を消し、 付け直せないようにしている。
  * 対象メッセージは inject / headless のどちらでも `<reaction-message-data>` で囲んだ
  * 「信頼できない外部データ」として渡す。
  */
@@ -126,7 +127,6 @@ async function pathExists(path: string): Promise<boolean> {
 export interface RwfRunOptions {
   model?: string;
   cwd?: string;
-  dangerouslySkipPermissions?: boolean;
 }
 
 /** headless 実行の結果。 engine が参照するフィールドのみ。 */
@@ -1278,7 +1278,6 @@ export class ReactionWorkflowRunner {
     const r = await this.deps.runHeadless(plan.prompt, {
       model: plan.model,
       cwd: plan.cwd,
-      dangerouslySkipPermissions: true,
     });
     if (r.ok) {
       this.deps.log.info(`reaction-workflow: ${plan.action} headless ok (${r.duration_ms}ms)`);

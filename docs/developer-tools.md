@@ -74,8 +74,8 @@ Cc 中断後に結果が保存されていないものは `outcome_unknown`。�
 | concordia_list_session_logs / concordia_get_session_log | GET /v1/session-logs、GET /v1/session-logs/:id |
 | concordia_context_packet | GET /v1/sessions/:id/context |
 | concordia_harness_context / concordia_harness_gate / concordia_harness_intent / concordia_harness_audit | /v1/harness の既存各 endpoint |
-| concordia_get_settings / concordia_update_settings | GET / PUT /v1/admin/settings |
-| concordia_list_teams / concordia_update_team | GET /v1/teams、PATCH /v1/teams/:id |
+| concordia_get_settings | GET /v1/admin/settings (読み取りのみ。設定の更新ツールは AI セッションに渡さない) |
+| concordia_list_teams | GET /v1/teams (読み取りのみ。チームの更新ツールは AI セッションに渡さない) |
 
 ## 別 MCP サーバーの有効箇所
 

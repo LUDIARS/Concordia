@@ -8,6 +8,10 @@ import { TeamsRepo, type TeamRow } from "../db/teams-repo.js";
 import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
 import { parseTeamSettings, teamsRouter } from "./teams.js";
+import { adminActorGuard } from "./admin-actor-guard.js";
+
+/** 行為者の確認は下の専用テストで見る。 それ以外のテストは素通しにする。 */
+const allowAll = async (_c: unknown, next: () => Promise<void>) => { await next(); };
 
 function teamRow(settings: unknown): TeamRow {
   return {
@@ -29,7 +33,7 @@ describe("teamsRouter read models", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(repo, new TeamMetricsRepo(db)));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(db)));
     return { app, db, repo };
   }
 
@@ -63,7 +67,7 @@ describe("teamsRouter read models", () => {
     const child = subsidiaries.create({ name: "child" });
     const headTeam = repo.create({ name: "Head", slug: "head" });
     const childTeam = repo.create({ name: "Child", slug: "child", subsidiary_id: child.id });
-    const app = new Hono().route("/v1/teams", teamsRouter(repo, undefined, subsidiaries));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, undefined, subsidiaries));
 
     const head = await (await app.request("/v1/teams")).json() as { teams: TeamRow[] };
     const scoped = await (await app.request(`/v1/teams?subsidiary_id=${child.id}`)).json() as { teams: TeamRow[] };
@@ -78,7 +82,7 @@ describe("teamsRouter card posting", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(repo, new TeamMetricsRepo(db)));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(db)));
     return { app, db, repo };
   }
 
@@ -256,7 +260,7 @@ it("PATCH persists extra channels alongside the supplied role settings and emits
   const repo = new TeamsRepo(db);
   const settings = { discord_role_names: ["連絡担当"], discord_member_tags: { "連絡担当": ["ClickerA"] } };
   const team = repo.create({ name: "Team", slug: "team", settings });
-  const app = new Hono().route("/v1/teams", teamsRouter(repo));
+  const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll));
   const events: ConcordiaEvent[] = [];
   const unsubscribe = eventBus.subscribe((event) => events.push(event));
   try {
@@ -301,7 +305,7 @@ describe("teamsRouter suspend/resume", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(repo));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll));
     return { app, db, repo };
   }
 
@@ -337,5 +341,44 @@ describe("teamsRouter suspend/resume", () => {
     expect((await app.request("/v1/teams/unknown/suspend", { method: "POST" })).status).toBe(404);
     expect((await app.request("/v1/teams/unknown/resume", { method: "POST" })).status).toBe(404);
     db.close();
+  });
+});
+
+describe("teams 更新の行為者の確認 (設計 v0.3 第 1 部 §6)", () => {
+  function makeGuardedApp(token: string | null) {
+    const db = new Database(":memory:");
+    applyMigrations(db);
+    const repo = new TeamsRepo(db);
+    const team = repo.create({ name: "Team", slug: "team" });
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, adminActorGuard(token)));
+    return { app, repo, team };
+  }
+  const json = (method: string, body: unknown, headers: Record<string, string> = {}): RequestInit => ({
+    method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
+  });
+
+  it("管理トークンの無いチームの変更・作成は 401 で、 何も書かない", async () => {
+    const { app, repo, team } = makeGuardedApp("admin-token");
+    const patched = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "AI が書いたルール" }));
+    expect(patched.status).toBe(401);
+    expect(repo.find(team.id)?.rules_text ?? "").not.toContain("AI が書いたルール");
+    const created = await app.request("/v1/teams", json("POST", { name: "New", slug: "new" }));
+    expect(created.status).toBe(401);
+    expect(repo.findByIdOrSlug("new")).toBeFalsy();
+  });
+
+  it("管理トークンが違えば 403、 一致すれば通る", async () => {
+    const { app, team } = makeGuardedApp("admin-token");
+    const wrong = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "wrong" }));
+    expect(wrong.status).toBe(403);
+    const ok = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "admin-token" }));
+    expect(ok.status).toBe(200);
+  });
+
+  it("Cc に管理トークンが未設定なら変更は全て 403 (fail-closed)、 読み取りは通る", async () => {
+    const { app, team } = makeGuardedApp(null);
+    const res = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "anything" }));
+    expect(res.status).toBe(403);
+    expect((await app.request("/v1/teams")).status).toBe(200);
   });
 });

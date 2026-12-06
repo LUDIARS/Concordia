@@ -5,6 +5,10 @@
  * secret は **値を返さず** `set: true|false` だけを返す (redaction は resolve 層で行う)。
  *
  * 受け付けられない更新は黙って無視せず 400 で理由を返す。 「保存したのに効かない」 を作らない。
+ *
+ * PUT は管理トークンで行為者を確かめてから受ける (authorizeWrite、 api/admin-actor-guard.ts)。
+ * AI セッションも同じ loopback の口を呼べるため、 loopback であることは本人の証明にならない
+ * (設計 v0.3 第 1 部 §6「設定と名簿の更新に行為者の確認を入れる」)。
  */
 
 import { Hono } from "hono";
@@ -19,6 +23,7 @@ import {
 } from "../config/settings/apply.js";
 import { listSettingsBySection } from "../config/settings/registry.js";
 import type { SettingsDbReader } from "../config/settings/resolve.js";
+import type { AdminActorGuard } from "./admin-actor-guard.js";
 import { separateAccountKeyPresenceEnv } from "../rules/separate-account-key.js";
 
 /** 設定の解決に使う env。 起動時に env から外した別アカウントのキーは「設定済みか」だけを重ねる。 */
@@ -31,6 +36,8 @@ export interface SettingsApiDeps {
   writer: SettingsDbWriter;
   /** 変更を即座に効かせたい消費者へ通知する (購読の張り替え等)。 省略可。 */
   onChanged?: (keys: string[]) => void;
+  /** 更新 (PUT) の前に行為者を確かめる。 必須 (付け忘れで素通りにしない)。 */
+  authorizeWrite: AdminActorGuard;
 }
 
 const UpdateSchema = z.object({
@@ -44,7 +51,7 @@ export function settingsRouter(deps: SettingsApiDeps): Hono {
 
   app.get("/", (c) => c.json({ sections: listSettingsBySection(deps.reader, settingsEnv()) }));
 
-  app.put("/", async (c) => {
+  app.put("/", deps.authorizeWrite, async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = UpdateSchema.safeParse(body);
     if (!parsed.success) {

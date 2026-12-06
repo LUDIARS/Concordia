@@ -103,6 +103,7 @@ import type { CostBudgetStatus } from "../cost/usage-tracker.js";
 import type { SecretBox } from "../shared/secret-box.js";
 import type { SlackConfigRepo } from "../db/slack-config-repo.js";
 import { settingsRouter } from "./settings.js";
+import { adminActorGuard } from "./admin-actor-guard.js";
 import { githubRouter, type GithubRouterDeps } from "./github.js";
 import { enqueueGlabSpecDraft } from "../glab-unity-hub/adapters/module-store.js";
 import { githubAdminRouter, type GithubAdminRouterDeps } from "./github-admin.js";
@@ -516,6 +517,11 @@ export interface CoreRuntimeDeps {
   toolPath: string;
   publicUrl: string;
   secretBox?: SecretBox;
+  /**
+   * 設定の更新と社員名簿の更新に要求する管理トークン (src/admin/admin-actor.ts)。
+   * 起動時に env から取り出して渡す。 未設定 (null / 省略) なら更新は全て断る (fail-closed)。
+   */
+  adminActorToken?: string | null;
   /** 設定レジストリが Slack 設定を読み書きするために使う。 未注入なら Slack 設定は env / 既定のみ。 */
   slackConfig?: SlackConfigRepo;
   taskStore: TaskStore;
@@ -575,6 +581,7 @@ function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) 
 }
 
 export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
+  const authorizeAdminWrite = adminActorGuard(deps.adminActorToken ?? null);
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status));
   if (deps.taskflowTriage) app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
   app.route("/v1/orbis", orbisRouter(createOrbisRuntime(deps.repo)));
@@ -882,6 +889,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       settingsRouter({
         reader: createSettingsDbReader(bindings),
         writer: createSettingsDbWriter(bindings),
+        authorizeWrite: authorizeAdminWrite,
         onChanged: (keys) => {
           if (keys.some((key) => key === "delegation.invoice_skill_command"
             || key === "delegation.partner_display_name")) {
@@ -1071,7 +1079,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   }
   // 社員名簿 (役職権限登録リスト)。 spawn / end-session / キルスイッチの権限判定の正本。
   if (deps.staff) {
-    app.route("/v1/staff", staffRouter({ repo: deps.staff }));
+    app.route("/v1/staff", staffRouter({ repo: deps.staff, authorizeWrite: authorizeAdminWrite }));
   }
   if (deps.powerShellAudit) {
     app.route("/v1/powershell", powerShellAuditRouter(deps.powerShellAudit));
@@ -1083,7 +1091,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     app.route("/v1/teams", teamDiscussionAttachmentsRouter(deps.teamDiscussionAttachments));
   }
   if (deps.teams) {
-    app.route("/v1/teams", teamsRouter(deps.teams, deps.teamMetrics, deps.subsidiary, deps.departments));
+    app.route("/v1/teams", teamsRouter(deps.teams, authorizeAdminWrite, deps.teamMetrics, deps.subsidiary, deps.departments));
     app.route("/v1/teams", teamRoleAssignmentRouter(deps.teams, deps.assignTeamRole, deps.assignTeamRoleByTag));
   }
   if (deps.useCases && deps.useCaseService && deps.useCaseCorrections) {
@@ -1201,7 +1209,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
   }
   // kind 別 Inject マニュアル (delegation 協調コンテキストへ差し込む作業マニュアル)。
-  // /v1/admin/* なので app.ts の adminAuth middleware に乗る。
+  // /v1/admin/* だが共通の認証 middleware は無い (loopback の信頼境界のみ)。
   if (deps.injectManuals) {
     app.route("/v1/admin/inject-manuals", injectManualsRouter({ repo: deps.injectManuals }));
   }

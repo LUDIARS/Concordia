@@ -51,7 +51,5 @@ const CORE_TOOLS = [
   ["concordia_harness_intent", "POST /v1/harness/intent"],
   ["concordia_harness_audit", "GET /v1/harness/audit"],
   ["concordia_get_settings", "GET /v1/admin/settings"],
-  ["concordia_update_settings", "PUT /v1/admin/settings"],
   ["concordia_list_teams", "GET /v1/teams"],
-  ["concordia_update_team", "PATCH /v1/teams/:id"],
 ] as const;

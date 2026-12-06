@@ -7,7 +7,8 @@
  *
  * @implements spec/feature/runtime-function-metrics.md — イベントループ停止中のスタック採取
  */
-import { isMainThread, Worker } from "node:worker_threads";
+import { isMainThread } from "node:worker_threads";
+import { startModuleWorker } from "./module-worker.js";
 import type { RuntimeResourceProbe } from "./runtime-resource-probe.js";
 import type { StallStackRecord } from "./stall-stack-policy.js";
 import type {
@@ -48,8 +49,6 @@ export function startStallStackWatchdog(opts: StallStackWatchdogOptions): StallS
   const writeBeat = (): void => { Atomics.store(beat, 0, BigInt(Date.now())); };
   writeBeat();
 
-  const source = import.meta.url.endsWith(".ts");
-  const entry = source ? "./stall-stack-worker.ts" : "./stall-stack-worker.js";
   const workerData: StallStackWorkerData = {
     heartbeat,
     thresholdMs: opts.thresholdMs,
@@ -57,10 +56,8 @@ export function startStallStackWatchdog(opts: StallStackWatchdogOptions): StallS
     pendingAfterMs: opts.pendingAfterMs ?? 3_000,
     outputPath: opts.outputPath,
   };
-  const worker = new Worker(new URL(entry, import.meta.url), {
-    workerData,
-    ...(source ? { execArgv: ["--import", "tsx"] } : {}),
-  });
+  // source (tsx) でも dist でも worker 内の import が解決されるように起こす (module-worker.ts)。
+  const worker = startModuleWorker(import.meta.url, "./stall-stack-worker", { workerData });
   const beatTimer = setInterval(writeBeat, opts.beatMs ?? 100);
   beatTimer.unref();
 

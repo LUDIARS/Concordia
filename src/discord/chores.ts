@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, type Guild, type Message, type Interaction, type TextChannel, type ThreadChannel } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { canChooseChore, type Chore } from "../chores/domain.js";
@@ -67,7 +68,7 @@ export async function startChoresDiscord(input: {
   let delivering = false;
   const call = async <T>(path: string, body?: unknown): Promise<T> => {
     const response = await fetch(`${input.baseUrl}/v1/chores${path}`, {
-      method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json" },
+      method: body === undefined ? "GET" : "POST", headers: { "content-type": "application/json", ...internalActorHeaders() },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
     });
     const result = await response.json() as T & { error?: string };
@@ -139,7 +140,11 @@ export async function startChoresDiscord(input: {
       }
       await interaction.deferUpdate();
       try {
-        const { run } = await call<{ run: Chore }>(`/${match[1]}/choice`, { action: match[2] });
+        const { run } = await call<{ run: Chore }>(`/${match[1]}/choice`, {
+          action: match[2],
+          // 押した人。Cc が持ち主の判定で引き直し、Continue の起動の起点を決める (personal-contract-auto-stop.md)。
+          requester_discord_user_id: interaction.user.id,
+        });
         if (stopped) return; // The use case has already saved the selection; stop only prevents more Discord I/O.
         await interaction.editReply(choreCard(run));
         await forum.mirror(run);

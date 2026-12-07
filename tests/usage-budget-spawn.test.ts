@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 
 const REQUESTER = "123456789012";
 
@@ -14,7 +14,9 @@ describe("usage budget at admin spawn", () => {
 
   beforeEach(() => {
     spawnCalls = [];
+    // 依頼者は持ち主 (個人契約では持ち主の起動だけが通る。spec/feature/personal-contract-auto-stop.md)。
     env = makeTestApp({
+      inputAuthority: (platform, userId) => (platform === "discord" && userId === REQUESTER ? "owner" : "other"),
       usageBudgets: { readUsage: async () => ({ total: 1_000 }) },
       sessionSpawn: (request) => {
         spawnCalls.push(request);
@@ -31,7 +33,8 @@ describe("usage budget at admin spawn", () => {
   }, 30_000);
 
   const spawn = (body: Record<string, unknown>) => Promise.resolve(env.app.request("/v1/admin/spawn-session", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    // Discord の Bot が押した人を添える要求 (内部トークン付き)。
+    method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS }, body: JSON.stringify(body),
   }));
   const setBudget = (scope: string, id: string, limit: number) => Promise.resolve(env.app.request(`/v1/usage-budgets/${scope}/${id}`, {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ limit_tokens: limit }),

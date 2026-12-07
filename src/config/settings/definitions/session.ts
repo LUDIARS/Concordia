@@ -5,6 +5,7 @@
  * DB 上書きがあるもの (委託の同時実行数・watchdog 等) は `editable: true`。
  */
 
+import { personalContractStoppedSetting } from "../../../personal-contract/launch-origin.js";
 import type { SettingDefinition } from "../types.js";
 import { DEFAULT_UNSTARTED_SEC } from "../../../delegation/unstarted-run.js";
 import { DEFAULT_ZOMBIE_GRACE_MS } from "../../../delegation/zombie-run-detect.js";
@@ -258,8 +259,13 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     kind: "boolean",
     envName: null,
     dbKey: "admin.goal_stop_question_guard_enabled",
-    defaultValue: true,
+    // 既定 OFF: 無人の入力は個人契約のセッションへ渡さない (spec/feature/personal-contract-auto-stop.md)。
+    defaultValue: false,
     editable: true,
+    // DB に ON が残っていても、別アカウントの経路ができるまでは動かない。実効値を OFF と表示する。
+    effectiveOverride: () => personalContractStoppedSetting(
+      "個人契約では無人の回答を渡さないため、別アカウントで動かす経路ができるまで OFF (spec/feature/personal-contract-auto-stop.md)",
+    ),
   },
   {
     key: "session.control_session_enabled",
@@ -302,12 +308,16 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     section: "session",
     label: "依頼窓口で新しい依頼を受け付ける",
     description:
-      "Web の /desk と Discord の「依頼窓口」チャンネルで依頼を受け付け、作業セッションを起動する (既定 ON)。OFF で新規受付だけを止める。受付済みの依頼と起動したセッションは影響を受けない (spec/feature/request-desk.md)。",
+      "Web の /desk と Discord の「依頼窓口」チャンネルで依頼を受け付け、作業セッションを起動する (既定 OFF)。OFF で新規受付だけを止める。受付済みの依頼と起動したセッションは影響を受けない (spec/feature/request-desk.md)。依頼窓口からの起動は他人起点なので、別アカウントで起動する経路ができるまでは ON にしても起動しない (spec/feature/personal-contract-auto-stop.md)。",
     kind: "boolean",
     envName: null,
     dbKey: "admin.desk_enabled",
-    defaultValue: true,
+    defaultValue: false,
     editable: true,
+    // DB に ON が残っていても、別アカウントの経路ができるまでは起動しない。実効値を OFF と表示する。
+    effectiveOverride: () => personalContractStoppedSetting(
+      "依頼窓口からの起動は他人起点なので、別アカウントで起動する経路ができるまで OFF (spec/feature/personal-contract-auto-stop.md)",
+    ),
   },
   {
     key: "desk.department_id",
@@ -332,7 +342,7 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     defaultValue: true,
     editable: true,
   },
-  envBoolean("session.stall_nudge_enabled", "session", "停止セッションの続行 nudge", "CONCORDIA_STALL_NUDGE_ENABLED", true, "停止したセッションに続行を促す。"),
+  envBoolean("session.stall_nudge_enabled", "session", "停止セッションの続行 nudge", "CONCORDIA_STALL_NUDGE_ENABLED", false, "停止したセッションに続行を促す。既定 OFF: 停滞時の注入は無人の入力で、個人契約のセッションには渡さない (spec/feature/personal-contract-auto-stop.md)。"),
   envInteger("session.stall_nudge_interval_ms", "session", "停止 nudge の走査間隔 (ms)", "CONCORDIA_STALL_NUDGE_INTERVAL_MS", 600_000, "停止判定の走査周期。"),
   envInteger("session.stall_idle_sec", "session", "停止とみなす無更新 (秒)", "CONCORDIA_STALL_IDLE_SEC", 600, "transcript がこの秒数更新されなければ停止とみなす。 既定は巡回間隔と同じ 10 分 (2026-08-09 指示)。"),
   envInteger("session.stall_nudge_cooldown_sec", "session", "停止 nudge の cooldown (秒)", "CONCORDIA_STALL_NUDGE_COOLDOWN_SEC", 600, "一度 nudge したら次まで空ける秒数。 既定は停止判定と同じ。"),

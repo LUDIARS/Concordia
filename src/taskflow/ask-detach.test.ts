@@ -5,7 +5,8 @@ import { makeDiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus } from "../events.js";
 import { readTeardownLadder } from "./teardown-ladder.js";
-import { startAskDetachWatch } from "./ask-detach.js";
+import { askResumeOrigin, startAskDetachWatch } from "./ask-detach.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 
 function makeRun(overrides: Partial<DelegationRunRow> = {}): DelegationRunRow {
   return {
@@ -28,7 +29,11 @@ function makeRun(overrides: Partial<DelegationRunRow> = {}): DelegationRunRow {
   } as DelegationRunRow;
 }
 
-function setup(run: DelegationRunRow) {
+const OWNER = "111111111";
+const ownerAuthority: InputAuthorityResolver = (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other");
+const ownerAnswer = { answerer: { platform: "discord" as const, user_id: OWNER } };
+
+function setup(run: DelegationRunRow, childLaunchOrigin: string | null = "self") {
   const db = makeTestDb();
   const sessions = new SessionsRepo(db);
   const questions = makeDiscordPendingQuestionsRepo(db);
@@ -42,7 +47,7 @@ function setup(run: DelegationRunRow) {
     started_at: 1,
     last_seen_at: 1,
     transcript_path: null,
-    metadata: null,
+    metadata: childLaunchOrigin ? JSON.stringify({ launch_origin: childLaunchOrigin }) : null,
   });
   const runs = {
     listActiveRuns: vi.fn(() => (["launching", "spawned", "running"].includes(run.status) ? [run] : [])),
@@ -72,6 +77,7 @@ describe("startAskDetachWatch", () => {
       runs: runs as any,
       questions,
       service: service as any,
+      inputAuthority: ownerAuthority,
       detachSec: 1800,
       intervalMs: 1000,
       nowSec,
@@ -102,6 +108,7 @@ describe("startAskDetachWatch", () => {
       runs: runs as any,
       questions,
       service: service as any,
+      inputAuthority: ownerAuthority,
       detachSec: 1800,
       intervalMs: 1000,
       nowSec: () => question.ts + 60,
@@ -128,6 +135,7 @@ describe("startAskDetachWatch", () => {
       runs: runs as any,
       questions,
       service: service as any,
+      inputAuthority: ownerAuthority,
       detachSec: 1800,
       intervalMs: 60_000,
     });
@@ -138,6 +146,7 @@ describe("startAskDetachWatch", () => {
         question_id: 7,
         answer_index: 0,
         answer_text: "B 案で進めて",
+        ...ownerAnswer,
         ts: 100,
       });
       expect(service.invoke).toHaveBeenCalledOnce();
@@ -166,6 +175,7 @@ describe("startAskDetachWatch", () => {
       runs: runs as any,
       questions,
       service: service as any,
+      inputAuthority: ownerAuthority,
       detachSec: 1800,
       intervalMs: 60_000,
     });
@@ -196,6 +206,7 @@ describe("startAskDetachWatch", () => {
       runs: runs as any,
       questions,
       service: service as any,
+      inputAuthority: ownerAuthority,
       detachSec: 1800,
       intervalMs: 60_000,
     });
@@ -206,6 +217,7 @@ describe("startAskDetachWatch", () => {
         question_id: 7,
         answer_index: 0,
         answer_text: "OK",
+        ...ownerAnswer,
         ts: 100,
       });
       expect(service.invoke).toHaveBeenCalledOnce();
@@ -214,5 +226,50 @@ describe("startAskDetachWatch", () => {
     } finally {
       watch.stop();
     }
+  });
+
+  it.each([
+    ["持ち主でない人の回答", "self", { answerer: { platform: "discord" as const, user_id: "222222222" } }],
+    ["回答者の分からない回答", "self", {}],
+    ["Genius の自動回答", "self", { answered_by: "genius" as const, ...ownerAnswer }],
+    ["元の run が無人の起動", "self-automation", ownerAnswer],
+    ["元の起点が記録されていない run", null, ownerAnswer],
+  ])("%s では個人契約で再開しない (spec/feature/personal-contract-auto-stop.md)", (_name, childOrigin, extra) => {
+    const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
+    const { sessions, questions, runs, service } = setup(run, childOrigin);
+    const watch = startAskDetachWatch({
+      sessions, runs: runs as any, questions, service: service as any, inputAuthority: ownerAuthority,
+      detachSec: 1800, intervalMs: 60_000,
+    });
+    try {
+      eventBus.emit({ type: "question.answered", target_session_id: "child-1", question_id: 7, answer_index: 0, answer_text: "OK", ...extra, ts: 100 });
+      expect(service.invoke).not.toHaveBeenCalled();
+    } finally {
+      watch.stop();
+    }
+  });
+
+  it("再開した run には self を渡す", () => {
+    const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
+    const { sessions, questions, runs, service } = setup(run);
+    const watch = startAskDetachWatch({
+      sessions, runs: runs as any, questions, service: service as any, inputAuthority: ownerAuthority,
+      detachSec: 1800, intervalMs: 60_000,
+    });
+    try {
+      eventBus.emit({ type: "question.answered", target_session_id: "child-1", question_id: 7, answer_index: 0, answer_text: "OK", ...ownerAnswer, ts: 100 });
+      expect(service.invoke.mock.calls[0]![0]!.origin).toBe("self");
+    } finally {
+      watch.stop();
+    }
+  });
+});
+
+describe("askResumeOrigin", () => {
+  it("元が self で回答者が持ち主のときだけ self", () => {
+    const answerer = { platform: "discord" as const, user_id: OWNER };
+    expect(askResumeOrigin({ childLaunchOrigin: "self", answeredBy: undefined, answerer, authority: ownerAuthority })).toBe("self");
+    expect(askResumeOrigin({ childLaunchOrigin: "self", answeredBy: undefined, answerer, authority: undefined })).toBe("self-automation");
+    expect(askResumeOrigin({ childLaunchOrigin: "other", answeredBy: undefined, answerer, authority: ownerAuthority })).toBe("self-automation");
   });
 });

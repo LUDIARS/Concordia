@@ -1,5 +1,6 @@
 import type { ChoresRepository } from "./repository.js";
 import { canChooseChore, CHORE_TIMEOUT_MS, validateChoreInput, type Chore, type ChoreProvider } from "./domain.js";
+import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
 
 export interface ChorePorts {
   now: () => number;
@@ -7,7 +8,12 @@ export interface ChorePorts {
   cwd: (id: string) => string;
   isBlocked: () => boolean;
   execute: (run: Chore, signal: AbortSignal) => Promise<{ ok: boolean; output: string; error: string | null }>;
-  continue: (run: Chore) => Promise<{ ok: true } | { ok: false; error: string }>;
+  continue: (run: Chore, origin: LaunchOrigin) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /**
+   * 個人契約で AI を起動してよいか (起動してよければ null、断るなら理由)。キューの雑務は依頼者が分からないので
+   * other、Continue は押した人の起点で判定する (spec/feature/personal-contract-auto-stop.md)。
+   */
+  launchRefusal: (origin: LaunchOrigin) => string | null;
   logError: (error: unknown) => void;
 }
 
@@ -42,6 +48,12 @@ export class ChoresService {
     if (this.ports.isBlocked()) return;
     const row = this.repo.claim(this.ports.now());
     if (!row) return;
+    // キューに残った雑務は依頼者 (持ち主か) を確かめられないので other。個人契約では CLI を起動せずに失敗にする。
+    const refusal = this.ports.launchRefusal("other");
+    if (refusal) {
+      this.repo.transition(row, "failed", this.ports.now(), { error: refusal });
+      return;
+    }
     this.abort = new AbortController();
     this.active = this.runClaimedChore(row, this.abort.signal).catch(this.ports.logError).finally(() => {
       this.active = null;
@@ -56,24 +68,28 @@ export class ChoresService {
       this.repo.transition(row, "failed", this.ports.now(), { error: error instanceof Error ? error.message : String(error) });
     }
   }
-  choose(id: string, action: "ok" | "continue"): Promise<Chore> {
-    const pending = this.chooseOnce(id, action);
+  choose(id: string, action: "ok" | "continue", origin: LaunchOrigin): Promise<Chore> {
+    const pending = this.chooseOnce(id, action, origin);
     this.continuations.add(pending);
     void pending.then(() => this.continuations.delete(pending), () => this.continuations.delete(pending));
     return pending;
   }
-  private async chooseOnce(id: string, action: "ok" | "continue"): Promise<Chore> {
+  private async chooseOnce(id: string, action: "ok" | "continue", origin: LaunchOrigin): Promise<Chore> {
     if (this.stopping) throw new Error("雑務の受付を停止しています。");
     const row = this.repo.find(id);
     if (!row) throw new Error("雑務が見つかりません。");
     if (!canChooseChore(row.status, action)) return row;
     if (action === "continue" && this.ports.isBlocked()) throw new Error("コスト上限のため継続起動を停止しています。");
+    if (action === "continue") {
+      const refusal = this.ports.launchRefusal(origin);
+      if (refusal) throw new Error(refusal);
+    }
     const next = this.repo.transition(row, action === "ok" ? "acknowledged" : "continuing", this.ports.now(),
       action === "continue" ? { spawn_id: this.ports.id() } : {});
     if (!next) return this.repo.find(id) ?? row;
     if (action === "ok") return next;
     try {
-      const result = await this.ports.continue(next);
+      const result = await this.ports.continue(next, origin);
       return this.repo.transition(next, result.ok ? "continued" : row.status, this.ports.now(),
         result.ok ? { error: null } : { error: result.error, spawn_id: null }) ?? next;
     } catch (error) {

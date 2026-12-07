@@ -15,6 +15,7 @@ import type { SessionRow } from "../../shared/types.js";
 import type { Goal } from "../goal.js";
 import type { PendingRelictorKind } from "../pending-relictor.js";
 import type { SpawnProvider, SpawnRequest, SpawnResult } from "../spawner.js";
+import { personalContractLaunchRefusal, type LaunchOrigin } from "../../personal-contract/launch-origin.js";
 
 export type SuccessionKind = Extract<PendingRelictorKind, "relictor" | "handover">;
 
@@ -57,9 +58,13 @@ export interface SessionSuccessionPorts {
   log: { info(message: string): void; warn(message: string): void };
 }
 
+/**
+ * 起点 (origin) は必須。後継セッションを起動するので、持ち主本人の直接の操作 (self) 以外は個人契約では
+ * 起動しない (spec/feature/personal-contract-auto-stop.md)。自動引き継ぎ監視は self-automation を渡す。
+ */
 export interface SessionSuccessionService {
-  relictor(sessionId: string): Promise<SuccessionResult>;
-  handover(sessionId: string, options?: HandoverOptions): Promise<SuccessionResult>;
+  relictor(sessionId: string, origin: LaunchOrigin): Promise<SuccessionResult>;
+  handover(sessionId: string, origin: LaunchOrigin, options?: HandoverOptions): Promise<SuccessionResult>;
   isInProgress(sessionId: string): boolean;
 }
 
@@ -95,6 +100,7 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
     target: CheckedTarget,
     handoff: string,
     kind: SuccessionKind,
+    origin: LaunchOrigin,
   ): Promise<SuccessionResult> => {
     const { session } = target;
     const spawnId = ports.newSpawnId();
@@ -104,6 +110,7 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
     });
     const result = await ports.spawn({
       provider: target.spawnProvider,
+      origin,
       cwd: session.repo_path,
       mode: "tab",
       title: session.current_task ?? undefined,
@@ -142,9 +149,13 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
   const runExclusive = async (
     sessionId: string,
     kind: SuccessionKind,
+    origin: LaunchOrigin,
     makeHandoff: (session: SessionRow) => Promise<string>,
     heading: string,
   ): Promise<SuccessionResult> => {
+    // 引継ぎ資料を書かせる前に断る (旧セッションへの依頼も、後継の起動もしない)。
+    const refusal = personalContractLaunchRefusal(origin);
+    if (refusal) return { ok: false, status: 409, error: refusal };
     const checked = checkTarget(sessionId);
     if ("ok" in checked) return checked;
     if (inProgress.has(sessionId)) return { ok: false, status: 409, error: "session succession already in progress" };
@@ -152,17 +163,17 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
     try {
       const handoff = await makeHandoff(checked.session);
       await postBestEffort(sessionId, `${heading}\n\n${handoff}`, kind);
-      return await spawnSuccessorAndEnd(checked, handoff, kind);
+      return await spawnSuccessorAndEnd(checked, handoff, kind, origin);
     } finally {
       inProgress.delete(sessionId);
     }
   };
 
   return {
-    relictor: (sessionId) =>
-      runExclusive(sessionId, "relictor", (session) => ports.generateDetachedHandoff(session), RELICTOR_HEADING),
-    handover: (sessionId, options) =>
-      runExclusive(sessionId, "handover", (session) => ports.authorHandoffBySession(session), handoverHeading(options)),
+    relictor: (sessionId, origin) =>
+      runExclusive(sessionId, "relictor", origin, (session) => ports.generateDetachedHandoff(session), RELICTOR_HEADING),
+    handover: (sessionId, origin, options) =>
+      runExclusive(sessionId, "handover", origin, (session) => ports.authorHandoffBySession(session), handoverHeading(options)),
     isInProgress: (sessionId) => inProgress.has(sessionId),
   };
 }

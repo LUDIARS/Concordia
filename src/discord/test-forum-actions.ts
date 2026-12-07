@@ -105,6 +105,8 @@ export async function requestTestSpawn(
   surface: DiscordTestSurfaceRow,
   deps: Pick<TestForumActionDeps, "concordiaUrl" | "workspaceRoots" | "surfaces">,
   instruction?: string,
+  /** 起動を求めた人 (Discord が認証した ID)。Cc が持ち主の判定で引き直し、起動の起点を決める。 */
+  requesterDiscordUserId?: string,
 ): Promise<{ ok: true; pid: number | null } | { ok: false; error: string }> {
   if (surface.check_status !== "test_ok") {
     return { ok: false, error: "この候補は Test OK ではないため操作できません。" };
@@ -151,6 +153,7 @@ export async function requestTestSpawn(
           : { model_reasoning_effort: surface.effort },
         test_surface_id: surface.id,
         prompt,
+        ...(requesterDiscordUserId ? { requester_discord_user_id: requesterDiscordUserId } : {}),
       },
     );
     if ("error" in result || !result.ok) {
@@ -186,7 +189,7 @@ async function startTest(
     return;
   }
   await interaction.deferUpdate();
-  const result = await requestTestSpawn(surface, deps);
+  const result = await requestTestSpawn(surface, deps, undefined, interaction.user.id);
   if (!result.ok) {
     deps.log.warn(`test-forum start failed surface=${surface.id}: ${result.error}`);
     await interaction.followUp({ content: `テスト開始に失敗しました: ${result.error}`, ephemeral: true });

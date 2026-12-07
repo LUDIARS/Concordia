@@ -42,7 +42,7 @@ describe("Fable delegation reasoning effort", () => {
     spawnCalls = [];
     seedDelegationTemplates(repo);
 
-    const service = new DelegationService({
+    const service = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: (request) => {

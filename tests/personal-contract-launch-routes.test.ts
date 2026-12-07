@@ -1,0 +1,252 @@
+/**
+ * 個人契約での起動・入力の受け口 (spec/feature/personal-contract-auto-stop.md) の結合確認。
+ *
+ * - `/v1/admin/spawn-session`: ルートは自分で self を付けない。管理トークン (WebUI) か、持ち主と引き直せた
+ *   行為者だけが self。行為者の無い要求は self-automation、持ち主でない行為者と連合の起動は other で、断る。
+ * - `/:id/fork`: 管理トークンが一致したときだけ通す。
+ * - `/:id/inject` の `web-ui` 出所: 管理トークンが一致したときだけ名乗れる。持ち主の発言 (`discord:`/`slack:`) と
+ *   プロセス内の出所は内部トークン (Bot の adapter) が要り、Enter キーの出所は本文が Enter キーのときだけ。
+ * - 行為者 (押した人の ID) は内部トークンを付けた要求からだけ受ける。
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import type { SpawnRequest } from "../src/control/spawner.js";
+import { FEDERATION_LAUNCH_VIA } from "../src/personal-contract/launch-actor.js";
+import { ENTER_KEY_TEXT } from "../src/platform/enter-key.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
+
+const OWNER = "111111111111";
+const STRANGER = "222222222222";
+
+describe("personal contract launch routes", () => {
+  let env: ReturnType<typeof makeTestApp>;
+  let spawnCalls: SpawnRequest[];
+
+  beforeEach(() => {
+    spawnCalls = [];
+    env = makeTestApp({
+      inputAuthority: (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other"),
+      sessionSpawn: (request) => {
+        spawnCalls.push(request);
+        return { ok: true, pid: 1, command: ["wt.exe"] };
+      },
+    });
+    env.adminState.setWorkspaceRoot(env.logsDir);
+  }, 30_000);
+
+  const spawn = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+    Promise.resolve(env.app.request("/v1/admin/spawn-session", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }));
+
+  describe("POST /v1/admin/spawn-session", () => {
+    it("管理トークンが一致した WebUI の起動は self で通す", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir }, TEST_ADMIN_HEADERS);
+      expect(res.status).toBe(200);
+      expect(spawnCalls.map((call) => call.origin)).toEqual(["self"]);
+    });
+
+    it("行為者もトークンも無い起動は self-automation として断る (WebUI がトークンを求め直せる 401)", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir });
+      expect(res.status).toBe(401);
+      expect(((await res.json()) as { error: string }).error).toBe("admin_token_required");
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("トークンが違えば 403 で断る", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir }, { "x-concordia-admin-token": "wrong" });
+      expect(res.status).toBe(403);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("持ち主と引き直せた行為者は self、持ち主でない行為者は other として断る", async () => {
+      expect((await spawn({ provider: "claude", cwd: env.logsDir, requester_discord_user_id: OWNER }, TEST_INTERNAL_HEADERS)).status).toBe(200);
+      expect(spawnCalls.map((call) => call.origin)).toEqual(["self"]);
+      const refused = await spawn({ provider: "claude", cwd: env.logsDir, requester_discord_user_id: STRANGER }, TEST_INTERNAL_HEADERS);
+      expect(refused.status).toBe(403);
+      expect(((await refused.json()) as { error: string }).error).toMatch(/personal_contract/);
+      expect(spawnCalls).toHaveLength(1);
+    });
+
+    it("内部トークンの無い要求の行為者は受けない (持ち主の ID を名乗っても起動しない)", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir, requester_discord_user_id: OWNER });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toBe("internal_actor_token_required");
+      const wrong = await spawn(
+        { provider: "claude", cwd: env.logsDir, requester_discord_user_id: OWNER },
+        { "x-concordia-internal-token": "wrong" },
+      );
+      expect(wrong.status).toBe(403);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("内部トークンが設定されていない構成では行為者を受けない (fail-closed)", async () => {
+      const closed = makeTestApp({
+        internalActorToken: null,
+        inputAuthority: (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other"),
+        sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 1, command: ["wt.exe"] }; },
+      });
+      closed.adminState.setWorkspaceRoot(closed.logsDir);
+      const res = await closed.app.request("/v1/admin/spawn-session", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS },
+        body: JSON.stringify({ provider: "claude", cwd: closed.logsDir, requester_discord_user_id: OWNER }),
+      });
+      expect(res.status).toBe(403);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("連合の拠点の起動は、トークンや持ち主の行為者があっても other として断る", async () => {
+      const res = await spawn(
+        { provider: "claude", cwd: env.logsDir, launch_via: FEDERATION_LAUNCH_VIA, requester_discord_user_id: OWNER },
+        { ...TEST_ADMIN_HEADERS, ...TEST_INTERNAL_HEADERS },
+      );
+      expect(res.status).toBe(403);
+      expect(spawnCalls).toHaveLength(0);
+    });
+  });
+
+  describe("POST /v1/admin/spawn-session の判定の順", () => {
+    it("断る要求では依頼者の既定値・事前ヒアリングを書かない (判定は部署を解決した直後)", async () => {
+      const subsidiaryId = env.subsidiary.create({ name: "sub", platform: "discord" }).id;
+      const work = env.useCases.create({
+        name: "改修", slug: "fix-with-intake", format: "chores", summary: "", work_mode: "edit", pre_data: "",
+        use_requester_profile: false, intake_enabled: true,
+      });
+      const dept = env.departmentService.create({ subsidiary_id: subsidiaryId, name: "改修課", slug: "fixing", settings: {}, use_case_id: work.id });
+      if (!dept.ok) throw new Error("department setup failed");
+      const body = {
+        department: dept.department.id, subsidiary_id: subsidiaryId, provider: "claude", prompt: "Q",
+        requester_discord_user_id: STRANGER,
+        consultation_intake: { topic: "設計", skill_level: "中級", role_title: "エンジニア", purpose: "", source: "modal" },
+      };
+      expect((await spawn(body, TEST_INTERNAL_HEADERS)).status).toBe(403);
+      expect(env.requesterProfiles.list(subsidiaryId)).toEqual([]);
+      // 持ち主の操作 (管理トークン) なら同じ依頼で起動し、依頼者の既定値を記録する (上の空が判定の順のおかげだと確かめる)。
+      expect((await spawn(body, { ...TEST_INTERNAL_HEADERS, ...TEST_ADMIN_HEADERS })).status).toBe(200);
+      expect(env.requesterProfiles.list(subsidiaryId)).not.toEqual([]);
+    });
+  });
+
+  describe("POST /v1/sessions/:id/fork", () => {
+    beforeEach(() => {
+      env.repo.insertSession({
+        id: "parent", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
+        started_at: Math.floor(Date.now() / 1000), last_seen_at: Math.floor(Date.now() / 1000), transcript_path: null,
+        metadata: null,
+      });
+    });
+
+    it("管理トークンの無い fork は断り、起動しない", async () => {
+      const res = await env.app.request("/v1/sessions/parent/fork", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ claude_uuid: "uuid-1" }),
+      });
+      expect(res.status).toBe(401);
+      expect(spawnCalls).toHaveLength(0);
+    });
+  });
+
+  describe("POST /v1/sessions/:id/inject (source web-ui)", () => {
+    beforeEach(() => {
+      env.repo.insertSession({
+        id: "target", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
+        started_at: Math.floor(Date.now() / 1000), last_seen_at: Math.floor(Date.now() / 1000), transcript_path: null,
+        metadata: null,
+      });
+    });
+
+    it("web-ui は管理トークンが無ければ名乗れない", async () => {
+      const missing = await env.app.request("/v1/sessions/target/inject", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "hello", source: "web-ui" }),
+      });
+      expect(missing.status).toBe(401);
+      const mismatch = await env.app.request("/v1/sessions/target/inject", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-concordia-admin-token": "wrong" },
+        body: JSON.stringify({ text: "hello", source: "web-ui" }),
+      });
+      expect(mismatch.status).toBe(403);
+    });
+
+    const inject = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+      Promise.resolve(env.app.request("/v1/sessions/target/inject", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }));
+
+    it("持ち主の発言の出所 (discord:/slack:) は内部トークンが無ければ名乗れない", async () => {
+      for (const source of [`discord:${OWNER}:chan:msg`, "slack:U0OWNER:C1"]) {
+        const res = await inject({ text: "hello", source });
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { error: string }).error).toBe("internal_actor_token_required");
+        expect([401, 403]).not.toContain((await inject({ text: "hello", source }, TEST_INTERNAL_HEADERS)).status);
+      }
+    });
+
+    it("プロセス内だけの出所は HTTP から名乗れない (内部トークンを付けた chat-worker の取り次ぎを除く)", async () => {
+      for (const source of [
+        "cc-session-work-policy", "cc-project-rules", "delegation-prompt", "auto:launch-brief", "auto:session-end",
+        "auto:handover-handoff", "auto:goal-and-go", "handover-handoff-request", "handover-handoff-request-enter",
+      ]) {
+        const res = await inject({ text: "hello", source });
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { error: string }).error).toBe("process_only_inject_source");
+      }
+    });
+
+    it("Enter キーの出所は、内部トークンを付けた要求で、本文が Enter キーそのもののときだけ受ける", async () => {
+      const res = await inject({ text: "rm -rf", source: "discord-enter" }, TEST_INTERNAL_HEADERS);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe("enter_source_requires_enter_key");
+      const unsigned = await inject({ text: ENTER_KEY_TEXT, source: "discord-enter" });
+      expect(unsigned.status).toBe(403);
+      expect(((await unsigned.json()) as { error: string }).error).toBe("internal_actor_token_required");
+      expect([400, 401, 403]).not.toContain((await inject({ text: ENTER_KEY_TEXT, source: "discord-enter" }, TEST_INTERNAL_HEADERS)).status);
+    });
+
+    it("管理トークンが一致すれば受け口を通る", async () => {
+      const res = await env.app.request("/v1/sessions/target/inject", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
+        body: JSON.stringify({ text: "hello", source: "web-ui" }),
+      });
+      expect([401, 403]).not.toContain(res.status);
+    });
+  });
+
+  describe("POST /v1/sessions/:id/answer-question の回答者", () => {
+    it("回答者は内部トークンを付けた Bot の要求からだけ受ける (無ければ回答だけ受けて回答者は捨てる)", async () => {
+      const { eventBus } = await import("../src/events.js");
+      const answered: Array<{ answerer?: unknown }> = [];
+      const unsubscribe = eventBus.subscribe((event) => {
+        if (event.type === "question.answered") answered.push({ answerer: (event as { answerer?: unknown }).answerer });
+      });
+      try {
+        for (const [id, headers] of [["aq-unsigned", {}], ["aq-signed", TEST_INTERNAL_HEADERS]] as const) {
+          await env.app.request("/v1/sessions", {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id, provider: "claude-code", repo_path: "/x", host: "h" }),
+          });
+          const question = await (await env.app.request(`/v1/sessions/${id}/pending-question`, {
+            method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ question: "Pick", options: ["A", "B"] }),
+          })).json() as { question_id: number };
+          const res = await env.app.request(`/v1/sessions/${id}/answer-question`, {
+            method: "POST", headers: { "content-type": "application/json", ...headers },
+            body: JSON.stringify({ question_id: question.question_id, answer_index: 0, answerer: { platform: "discord", user_id: OWNER } }),
+          });
+          expect(res.status).toBe(200);
+        }
+      } finally {
+        unsubscribe();
+      }
+      expect(answered).toEqual([{ answerer: undefined }, { answerer: { platform: "discord", user_id: OWNER } }]);
+    });
+  });
+});

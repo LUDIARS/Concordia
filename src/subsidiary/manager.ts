@@ -70,6 +70,8 @@ export type SubsidiaryBotStarter = (
 ) => Promise<SubsidiaryBotHandle | null>;
 
 export interface SubsidiaryManagerDeps {
+  /** ゲートへ渡す起動の判定 (SubsidiaryGateDeps.launchRefusal)。省略時は個人契約の判定で断る。 */
+  launchRefusal?: () => string | null;
   subsidiaryRepo: SubsidiaryRepo;
   harnessRepo: HarnessRulesRepo;
   delegationRepo: DelegationRepo;
@@ -129,6 +131,7 @@ export class SubsidiaryBotManager {
 
   private gateDeps(): SubsidiaryGateDeps {
     return {
+      ...(this.deps.launchRefusal ? { launchRefusal: this.deps.launchRefusal } : {}),
       subsidiaryRepo: this.deps.subsidiaryRepo,
       harnessRepo: this.deps.harnessRepo,
       delegationRepo: this.deps.delegationRepo,

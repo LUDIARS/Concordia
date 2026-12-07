@@ -13,7 +13,7 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
   let remaining: number | null;
   let quotaCalls: number;
   const spawnCalls: Array<{ provider: string; args?: string[] }> = [];
-  const service = () => new DelegationService({
+  const service = () => new DelegationService({ refuseLaunch: () => null,
     repo, promptsDir,
     agyClaudeRemainingPct: async () => { quotaCalls += 1; return remaining; },
     spawn: (req) => { spawnCalls.push(req); return { ok: true, pid: 1, command: ["stub"] }; },
@@ -31,7 +31,7 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
   afterEach(() => rmSync(promptsDir, { recursive: true, force: true }));
 
   it("launches the separate agy template (its call_name / emoji) while Claude quota remains", async () => {
-    const result = await service().invoke({ call_name: "opus", args: args() });
+    const result = await service().invoke({ origin: "self", call_name: "opus", args: args() });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const agyTemplate = repo.findTemplateByCallName("opus-gemini")!;
@@ -41,7 +41,7 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
   });
 
   it("maps a requested effort onto the agy model", async () => {
-    const result = await service().invoke({ call_name: "opus", args: args(), overrides: { reasoning_effort: "high" } });
+    const result = await service().invoke({ origin: "self", call_name: "opus", args: args(), overrides: { reasoning_effort: "high" } });
     expect(result.ok && result.run.effective_model).toBe("claude-opus-5-5-high");
   });
 
@@ -50,27 +50,27 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
     ["quota unknown", { remaining: null }],
   ])("keeps the Opus template when %s", async (_label, state) => {
     remaining = state.remaining;
-    const result = await service().invoke({ call_name: "opus", args: args() });
+    const result = await service().invoke({ origin: "self", call_name: "opus", args: args() });
     expect(result.ok && result.run.call_name).toBe("opus");
     expect(spawnCalls[0]).toMatchObject({ provider: "claude" });
   });
 
   it.each(["xhigh", "max"])("keeps Opus for effort %s without asking agy", async (effort) => {
-    const result = await service().invoke({ call_name: "opus", args: args(), options: { effort } });
+    const result = await service().invoke({ origin: "self", call_name: "opus", args: args(), options: { effort } });
     expect(result.ok && result.run.call_name).toBe("opus");
     expect(quotaCalls).toBe(0);
   });
 
   it("does not reroute explicit provider/model choices or other templates", async () => {
-    await service().invoke({ call_name: "opus", args: args(), overrides: { model: "claude-opus-5-5" } });
-    await service().invoke({ call_name: "sonnet", args: args() });
+    await service().invoke({ origin: "self", call_name: "opus", args: args(), overrides: { model: "claude-opus-5-5" } });
+    await service().invoke({ origin: "self", call_name: "sonnet", args: args() });
     expect(spawnCalls.every((c) => c.provider === "claude")).toBe(true);
     expect(quotaCalls).toBe(0);
   });
 
   it("keeps Opus when the agy template is disabled", async () => {
     repo.updateTemplate(repo.findTemplateByCallName("opus-gemini")!.id, { is_active: false });
-    const result = await service().invoke({ call_name: "opus", args: args() });
+    const result = await service().invoke({ origin: "self", call_name: "opus", args: args() });
     expect(result.ok && result.run.call_name).toBe("opus");
   });
 });

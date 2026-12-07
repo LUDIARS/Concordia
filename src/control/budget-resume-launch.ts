@@ -40,7 +40,7 @@ export interface BudgetResumePending {
 }
 
 export type BudgetResumeLaunchPlan =
-  | { ok: true; spawn: Omit<SpawnRequest, "spawnId">; pending: BudgetResumePending }
+  | { ok: true; spawn: Omit<SpawnRequest, "spawnId" | "origin">; pending: BudgetResumePending }
   | { ok: false; error: string };
 
 /** 相談部署のセッションは CLI で再開しない (個人のログインへ落とさない)。 */

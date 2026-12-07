@@ -29,7 +29,7 @@ describe("DelegationService.invoke — explicit worktree (Actio 31556a85)", () =
     initGitRepo(repoRoot);
     spawnCalls.length = 0;
     worktrees.length = 0;
-    svc = new DelegationService({
+    svc = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: (req) => {

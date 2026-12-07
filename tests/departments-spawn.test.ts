@@ -4,14 +4,14 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
 type Env = ReturnType<typeof makeTestApp>;
 
 function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(env.app.request("/v1/admin/spawn-session", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
     body: JSON.stringify(body),
   }));
 }

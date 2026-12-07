@@ -1,3 +1,4 @@
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 import type Database from "better-sqlite3";
 import type { ConfirmIntakeDeps } from "../release/confirm-intake.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
@@ -47,6 +48,8 @@ export interface TaskflowRuntimeDeps {
   endSession?: (session: SessionRow, reason: string) => Promise<unknown>;
   pendingQuestions?: DiscordPendingQuestionsRepo;
   delegationService?: DelegationService;
+  /** 持ち主の判定器。質問待ちで切り離した委託を回答で再開してよいかに使う。未注入なら再開しない。 */
+  inputAuthority?: InputAuthorityResolver;
 }
 
 export class TaskflowRuntime {
@@ -94,7 +97,7 @@ export class TaskflowRuntime {
     });
     const ladder = this.deps.endSession ? startTeardownLadderWatch({ sessions: this.deps.sessions, endSession: this.deps.endSession }) : null;
     const askDetach = this.deps.pendingQuestions && this.deps.delegationService
-      ? startAskDetachWatch({ sessions: this.deps.sessions, runs: this.deps.delegation, questions: this.deps.pendingQuestions, service: this.deps.delegationService }) : null;
+      ? startAskDetachWatch({ sessions: this.deps.sessions, runs: this.deps.delegation, questions: this.deps.pendingQuestions, service: this.deps.delegationService, inputAuthority: this.deps.inputAuthority }) : null;
     return { stop: () => { unsubscribe(); ladder?.stop(); askDetach?.stop(); } };
   }
 

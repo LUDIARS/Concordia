@@ -97,3 +97,11 @@ describe("loadConfig session event retention", () => {
     }
   });
 });
+
+describe("loadConfig stallNudgeEnabled (spec/feature/personal-contract-auto-stop.md)", () => {
+  it("停滞時の注入は既定 OFF、env=1 のときだけ ON", () => {
+    expect(loadConfig({}).stallNudgeEnabled).toBe(false);
+    expect(loadConfig({ CONCORDIA_STALL_NUDGE_ENABLED: "1" }).stallNudgeEnabled).toBe(true);
+    expect(loadConfig({ CONCORDIA_STALL_NUDGE_ENABLED: "0" }).stallNudgeEnabled).toBe(false);
+  });
+});

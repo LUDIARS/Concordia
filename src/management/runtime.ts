@@ -100,8 +100,10 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
       departmentId: mission.department_id,
       startupInjectText: prompt,
     });
+    // 経営 (management) の依頼による起動は組織起点 (origin=other)。個人契約では起動しない。
     const result = await spawnSession({
       provider: "claude",
+      origin: "other",
       cwd: project.repo_path,
       cwdProvided: true,
       spawnId,

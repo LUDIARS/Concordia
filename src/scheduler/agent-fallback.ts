@@ -92,7 +92,7 @@ export function startAgentFallbackLoop(deps: AgentFallbackDeps, intervalMs: numb
 export interface OriginalInvokerDeps {
   jobs: readonly CronJobDefinition[];
   delegation: {
-    invoke(input: { call_name: string; args: Record<string, unknown>; cwd?: string; triggered_by: string; options?: Record<string, unknown> }):
+    invoke(input: { call_name: string; args: Record<string, unknown>; cwd?: string; triggered_by: string; origin?: import("../personal-contract/launch-origin.js").LaunchOrigin; options?: Record<string, unknown> }):
       Promise<{ ok: true; run: { id: string } } | { ok: false; error: unknown }>;
   };
   resolveCallNameOverride?: (jobName: string) => string | null;
@@ -108,6 +108,7 @@ export function createOriginalInvoker(deps: OriginalInvokerDeps): (params: CronI
       call_name: callName,
       args: params.args,
       ...(job.cwd ? { cwd: job.cwd } : {}),
+      origin: "self-automation",
       triggered_by: `cron:${job.name}${params.target ? `:${params.target}` : ""}:agent-fallback`,
       ...(params.options ? { options: params.options } : {}),
     });

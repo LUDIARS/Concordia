@@ -76,7 +76,10 @@ export function knowledgeSearchSlack(deps: {
       if (input.actionId !== KNOWLEDGE_TRIAL_ACTION_ID) return false;
       const requestId = parseTrialValue(input.value);
       if (!requestId || !input.channelId || !input.userId) return true;
-      const outcome = await deps.runtime.trial({ requestId, authorized: deps.isLaunchAllowed(input.userId) }, deps.spawner);
+      // 押した人を起動要求に載せる (Cc が持ち主の判定で引き直す。personal-contract-auto-stop.md)。
+      const userId = input.userId;
+      const spawner = { spawn: (prompt: string) => deps.spawner.spawn(prompt, { platform: "slack" as const, userId }) };
+      const outcome = await deps.runtime.trial({ requestId, authorized: deps.isLaunchAllowed(userId) }, spawner);
       try {
         await deps.client.chat.postEphemeral({ channel: input.channelId, user: input.userId, text: outcome.text, ...(input.threadTs ? { thread_ts: input.threadTs } : {}) });
       } catch (error) {

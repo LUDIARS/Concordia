@@ -29,7 +29,7 @@ async function fixture() {
   const remote = new Map<string, RemoteTaskStatus>();
   const ports: CloudBatchPorts = { store: new FileCloudBatchStore(join(root, "batches")), targets: s => runtime.targets(s),
     authorizeTask: vi.fn(async () => {}), authorizeKick: vi.fn(async () => {}),
-    submit: (s, input) => runtime.submit(s, input), journal: (s, id) => runtime.attemptJournal(s, id),
+    submit: (s, input) => runtime.submit(s, input, "self"), journal: (s, id) => runtime.attemptJournal(s, id),
     observe: vi.fn(async (_target, wanted: ReadonlySet<string>) => new Map([...remote].filter(([id]) => wanted.has(id)))),
     now: () => 1000 };
   return { kicker: new CloudBatchKicker(ports), ports, submit, remote, target };

@@ -53,7 +53,7 @@ export async function advanceStage<T>(cc: CcRequest, request: StageRequest<T>, c
     // cwd は Cc が記事 task の照会で返す作業ディレクトリ (/v1/knowledge-flow の repo_path)。
     const response = invoked.parse(await cc("/v1/delegation/invoke", "POST", {
         call_name: request.callName, args: request.args, spawn: true, cwd,
-        triggered_by: "knowledge-flow", request_key: request.key,
+        origin: "self-automation", triggered_by: "knowledge-flow", request_key: request.key,
     }));
     if (!response.reused) return null;
     if (response.terminal) {

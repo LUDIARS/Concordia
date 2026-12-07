@@ -12,7 +12,7 @@ import { ConsultationPublicationsRepo } from "../src/db/consultation-publication
 import { resetSeparateAccountKeysForTest } from "../src/rules/separate-account-key.js";
 import { SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV, SEPARATE_ACCOUNT_OPENAI_KEY_ENV } from "../src/rules/separate-account-auth.js";
 import { makeTestDir } from "./helpers/db.js";
-import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 import { ConsultIntakeVouchersRepo } from "../src/db/consult-intake-repo.js";
 
 type Env = ReturnType<typeof makeTestApp>;
@@ -23,7 +23,7 @@ const FAKE_ANTHROPIC_KEY = "test-anthropic-placeholder-0001";
 function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(env.app.request("/v1/admin/spawn-session", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
     body: JSON.stringify(body),
   }));
 }
@@ -158,6 +158,23 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(JSON.stringify(call.body.messages)).toContain("DDD の利点は?");
   });
 
+  it("持ち主でない依頼者の相談も、API で動かす相談 (個人契約ではない) として起動する。相談でない部署への同じ依頼は個人契約の起点で断る (personal-contract-auto-stop.md)", async () => {
+    const outsider = "777777777777777777";
+    // 管理トークンを持たない Discord の Bot の要求 (内部トークン付き)。
+    const viaBot = (body: Record<string, unknown>) => Promise.resolve(env.app.request("/v1/admin/spawn-session", {
+      method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS }, body: JSON.stringify(body),
+    }));
+    const consult = await viaBot({ department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, outsider, subsidiaryId) });
+    expect(consult.status).toBe(200);
+    expect(spawnCalls).toHaveLength(0);
+    const { session_id } = await consult.json() as { session_id: string };
+    await waitForAssistant(env, session_id);
+    const edit = await viaBot({ department: editDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", requester_discord_user_id: outsider });
+    expect(edit.status).toBe(403);
+    expect(((await edit.json()) as { error: string }).error).toMatch(/^personal_contract_unattended_launch_refused: origin=other/);
+    expect(spawnCalls).toHaveLength(0);
+  });
+
   it("accepts an outside requester verified by the subsidiary's intake (organization key, subsidiary scope)", async () => {
     const outsider = "777777777777777777";
     const response = await spawnSession(env, {
@@ -235,7 +252,8 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: "consult_requester_blocked" });
     const inject = await env.app.request(`/v1/sessions/${session_id}/inject`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Q2", source: `discord:${REQUESTER}` }),
+      // Discord の Bot の取り次ぎ (内部トークン付き。personal-contract-auto-stop.md)。
+      method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS }, body: JSON.stringify({ text: "Q2", source: `discord:${REQUESTER}` }),
     });
     expect(inject.status).toBeLessThan(300);
     for (let i = 0; i < 100; i += 1) {

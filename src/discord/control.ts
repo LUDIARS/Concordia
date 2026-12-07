@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -79,7 +80,7 @@ export async function postControlPanel(
 
 async function callConcordia(baseUrl: string, method: string, path: string, body?: unknown): Promise<{ ok: boolean; error?: string; body?: any }> {
   try {
-    const headers: Record<string, string> = { "content-type": "application/json" };
+    const headers: Record<string, string> = { "content-type": "application/json", ...internalActorHeaders() };
     const res = await fetch(`${baseUrl}${path}`, {
       method,
       headers,
@@ -180,7 +181,10 @@ export async function handleControlModalSubmit(
     const argsRaw = (interaction as ModalSubmitInteraction).fields.getTextInputValue("args");
     const args = argsRaw ? argsRaw.split(/\s+/).filter(Boolean) : [];
     deps.log?.info(`control spawn submit provider=${provider} has_cwd=${cwd ? 1 : 0} args_count=${args.length}`);
-    const r = await callConcordia(deps.concordiaUrl, "POST", "/v1/admin/spawn-session", { provider, cwd, args });
+    // 押した人。Cc が持ち主の判定で引き直して起動の起点を決める (personal-contract-auto-stop.md)。
+    const r = await callConcordia(deps.concordiaUrl, "POST", "/v1/admin/spawn-session", {
+      provider, cwd, args, requester_discord_user_id: interaction.user.id,
+    });
     if (r.ok) {
       deps.log?.info(`control spawn submit ok provider=${provider}`);
     } else {

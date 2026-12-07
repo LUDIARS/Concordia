@@ -324,6 +324,7 @@ const eventSchemas = {
     answer_index: z.number(),
     answer_text: z.string(),
     answered_by: z.literal("genius").optional(),
+    answerer: z.object({ platform: z.enum(["discord", "slack"]), user_id: z.string() }).optional(),
     ts: z.number(),
   }).passthrough(),
   "question.resolved": z.object({

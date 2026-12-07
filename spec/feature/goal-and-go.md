@@ -22,6 +22,8 @@ related:
 
 # ゴールアンドゴー (goal-and-go 自走継続)
 
+> **2026-12-06 (T9a)**: Goal & Go の自動継続は、個人契約 (この PC の CLI ログイン) では止めている。別アカウントで起動する経路ができたら再開する。[個人契約での自動起動の停止](personal-contract-auto-stop.md)
+
 > 所属ドメイン: [`session-coordination`](../domains/session-coordination.domain.json) · [`autonomous-continuation`](../domains/autonomous-continuation.domain.json) · [`daily-goal-run`](../domains/daily-goal-run.domain.json) · [`delegation-provider`](../domains/delegation-provider.domain.json)
 
 `idle-nudge`の最終回答後待機判定を土台に、待機を人間への催促だけでなく、AIセッション

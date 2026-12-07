@@ -18,7 +18,7 @@ describe("DelegationService role-named templates", () => {
   let repo: DelegationRepo;
   let promptsDir: string;
   const spawnCalls: Array<{ provider: string; args?: string[] }> = [];
-  const service = (withMap = true) => new DelegationService({
+  const service = (withMap = true) => new DelegationService({ refuseLaunch: () => null,
     repo, promptsDir, ...(withMap ? { roleMap: () => roles } : {}),
     spawn: (req) => { spawnCalls.push(req); return { ok: true, pid: 1, command: ["stub"] }; },
   });

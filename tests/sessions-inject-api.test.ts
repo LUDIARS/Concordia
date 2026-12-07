@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 import type { TestAppEnv } from "./helpers/test-app.js";
 
 function buildTestApp() {
@@ -330,7 +330,7 @@ describe("sessions API — inject は発言者を名簿へ自動登録しない"
     try {
       const r = await env.app.request("/v1/sessions/pinj1/inject", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS },
         body: JSON.stringify({ text: "hello", source: "discord:123", author_label: "Taro" }),
       });
       expect(r.status).toBe(200);
@@ -380,7 +380,7 @@ describe("sessions API — inject to a Lictor session without a live WebSocket",
 
       wsReceivers.opened("lictor-offline");
       const delivered = await app.request("/v1/sessions/lictor-offline/inject", {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS },
         body: JSON.stringify({ text: "hello again", source: "discord:1:2:4" }),
       });
       expect(delivered.status).toBe(200);

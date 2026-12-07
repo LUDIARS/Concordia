@@ -51,7 +51,7 @@ export function createDeskDelegationPorts(deps: DeskDelegationDeps) {
             retry ? "前回の委託の状態と既存の作業を確認して、同じ Actio タスクを続けてください。" : "依頼窓口の既存 Actio タスクを進めてください。",
             "依頼の完了条件を満たしたら、既存の taskflow の状態更新で Actio に結果を反映してください。",
           ].join("\n") },
-        triggered_by: trigger(request.id, retry), spawn: true, worktree: true,
+        origin: "other", triggered_by: trigger(request.id, retry), spawn: true, worktree: true,
         ...(previous?.spawn_branch ? { branch: previous.spawn_branch } : {}),
       });
       return outcome.ok;

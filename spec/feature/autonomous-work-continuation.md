@@ -237,7 +237,7 @@ neco 指示「管制というからにはちゃんと管理させたい」「止
 終了可否を質問して待機する。
 
 ### 設定 (env)
-- `CONCORDIA_STALL_NUDGE_ENABLED` (既定 `1`)
+- `CONCORDIA_STALL_NUDGE_ENABLED` (既定 `0` = OFF。`1` で ON。個人契約では ON でも注入は inject の関所で止まる。[個人契約での自動起動の停止](personal-contract-auto-stop.md))
 - `CONCORDIA_STALL_NUDGE_INTERVAL_MS` (既定 `600000` = 10 分)
 - `CONCORDIA_STALL_IDLE_SEC` (既定 `600` = 10 分)
 - `CONCORDIA_STALL_NUDGE_COOLDOWN_SEC` (既定 `CONCORDIA_STALL_IDLE_SEC` と同じ)

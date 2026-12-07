@@ -4,6 +4,7 @@
 // HTTP API に戻す。Hub + public Bot-only session-per-channel 方式。
 // spec/feature/slack-platform.md が正本。
 
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import type { Database } from "better-sqlite3";
 import { WebClient } from "@slack/web-api";
 import { SocketModeClient } from "@slack/socket-mode";
@@ -919,7 +920,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         return;
       }
     }
-    // `/co-spawn` モーダル送信 → 選んだテンプレを /v1/delegation/invoke {spawn:true} で起動。
+    // `/co-spawn` モーダル送信 → 選んだテンプレを、押した人を添えて /v1/admin/spawn-session のテンプレ起動で起こす
+    // (持ち主と引き直せたときだけ起動する。spec/feature/personal-contract-auto-stop.md)。
     // ack() でモーダルを閉じ、 結果はチャンネルに通知 (view_submission は response_url を持たない)。
     if (body?.type === "view_submission" && body.view?.callback_id === DELEGATION_MODAL_CALLBACK_ID) {
       const parsed = parseDelegationModalSubmit(body.view);
@@ -987,8 +989,12 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
           `${deps.concordiaUrl}/v1/sessions/${encodeURIComponent(meta.session_id)}/answer-question`,
           {
             method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ question_id: questionId, other_text: text }),
+            headers: { "content-type": "application/json", ...internalActorHeaders() },
+            body: JSON.stringify({
+              question_id: questionId,
+              other_text: text,
+              ...(body.user?.id ? { answerer: { platform: "slack", user_id: body.user.id } } : {}),
+            }),
           },
         );
         if (!res.ok) {
@@ -1032,8 +1038,13 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         `${deps.concordiaUrl}/v1/sessions/${encodeURIComponent(sessionRow.session_id)}/answer-question`,
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ question_id: parsed.questionId, answer_index: parsed.answerIndex }),
+          headers: { "content-type": "application/json", ...internalActorHeaders() },
+          body: JSON.stringify({
+            question_id: parsed.questionId,
+            answer_index: parsed.answerIndex,
+            // 回答者 (Slack が認証した ID)。質問待ちで切り離した委託の再開で、持ち主の回答かを引き直す。
+            ...(body.user?.id ? { answerer: { platform: "slack", user_id: body.user.id } } : {}),
+          }),
         },
       );
       if (!res.ok) {

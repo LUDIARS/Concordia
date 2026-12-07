@@ -6,6 +6,8 @@ import { eventBus, runCompaction, makeCompactionIO, collectRecentContext, genera
 import { isSessionEndPending, SESSION_END_PENDING_AT_KEY, stopCompletedSessionProcesses } from "../../control/session-end-process.js";
 import { wireSessionSuccessionService } from "../../control/succession/session-succession-wiring.js";
 import type { SuccessionResult } from "../../control/succession/session-succession-service.js";
+import { requestLaunchOrigin } from "../launch-origin-request.js";
+import type { LaunchOrigin } from "../../personal-contract/launch-origin.js";
 
 export function registerEndRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.post("/:id/compact", async (c) => {
@@ -34,13 +36,21 @@ export function registerEndRoutes(app: Hono, deps: SessionsApiDeps): void {
   const respond = (c: Context, result: SuccessionResult) =>
     result.ok ? c.json({ ok: true, spawn: result.spawnCommand }) : c.json({ error: result.error }, result.status);
 
-  app.post("/:id/relictor", async (c) => respond(c, await succession.relictor(c.req.param("id"))));
+  // 起点: 入口 (Discord の /co-relictor・/co-handover) が渡す押した人を持ち主の判定で引き直すか、
+  // WebUI の管理トークンが一致したときだけ self。それ以外は個人契約では後継を起動しない
+  // (spec/feature/personal-contract-auto-stop.md)。
+  const successionOrigin = async (c: Context): Promise<LaunchOrigin> => {
+    const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
+    return requestLaunchOrigin(c, body, deps).origin;
+  };
+
+  app.post("/:id/relictor", async (c) => respond(c, await succession.relictor(c.req.param("id"), await successionOrigin(c))));
 
   /**
    * POST /:id/handover — このセッションの作業を次のセッションへ移行する。 handoff はセッション
    * 自身に書かせ、 捕捉に失敗したら切り離し生成へフォールバックする。
    */
-  app.post("/:id/handover", async (c) => respond(c, await succession.handover(c.req.param("id"))));
+  app.post("/:id/handover", async (c) => respond(c, await succession.handover(c.req.param("id"), await successionOrigin(c))));
 
 app.post("/:id/request-stat", (c) => {
     const id = c.req.param("id");

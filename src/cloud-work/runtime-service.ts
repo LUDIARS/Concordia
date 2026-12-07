@@ -10,6 +10,13 @@ import type { CloudReceipt } from "./submission.js";
 import { verifyCloudArtifacts } from "./artifact-verification.js";
 import type { AttemptJournal } from "./batch-policy.js";
 import type { ScheduledCloudOrigin } from "./eligibility.js";
+import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
+
+/**
+ * 個人契約で投入を断ったときのエラー (公開してよい語彙。public-error.ts)。
+ * spec/feature/personal-contract-auto-stop.md
+ */
+export const CLOUD_PERSONAL_CONTRACT_REFUSED = "cloud_personal_contract_refused";
 
 export interface CloudScope { repositoryKey: string; subsidiaryId: string | null }
 export interface CloudWorkInput {
@@ -19,6 +26,11 @@ export interface CloudWorkInput {
 }
 interface StoredRun extends CloudSubmission { targetId: string; work?: CloudWorkPlan; inputWorkHash?: string; transferMode?: CloudTarget["transferMode"]; configurationKey: string; computeReason: string; llmReason: string; createdAt: number }
 export interface CloudRuntimePorts {
+  /**
+   * 定時投入 (self-automation) を断る判定。省略時は個人契約の判定 (別アカウントの経路ができるまで常に断る)。
+   * spec/feature/personal-contract-auto-stop.md
+   */
+  scheduledLaunchRefusal?: () => string | null;
   root: string;
   targets(): Promise<CloudEnvironment[]>;
   repositoryKey(path: string): Promise<string>;
@@ -81,7 +93,13 @@ export class CloudWorkRuntime {
     return target;
   }
 
-  async submit(scope: CloudScope, input: CloudWorkInput): Promise<unknown> {
+  /**
+   * 起点 (origin) は必須。クラウドの実行は個人契約の CLI で動く作業なので、持ち主本人の直接の操作 (self) 以外は
+   * 投入しない (spec/feature/personal-contract-auto-stop.md)。バッチの定期 kick とセッション (AI) が API で
+   * 求める投入は self-automation として断る。
+   */
+  async submit(scope: CloudScope, input: CloudWorkInput, origin: LaunchOrigin): Promise<unknown> {
+    if (personalContractLaunchRefusal(origin)) throw new Error(CLOUD_PERSONAL_CONTRACT_REFUSED);
     return this.submitWork(scope, input);
   }
 
@@ -90,6 +108,10 @@ export class CloudWorkRuntime {
     scope: CloudScope, input: CloudWorkInput, mayLaunch: () => boolean, origin: ScheduledCloudOrigin = "kaizen-daily",
   ): Promise<unknown> {
     if (scope.subsidiaryId !== null) throw new Error("cloud_target_not_found");
+    // 定時のクラウド投入は self-automation。クラウド実行は本人だけが起動する本人の作業なので、個人契約では
+    // 定時に投入しない (spec/feature/personal-contract-auto-stop.md)。
+    const refusal = (this.ports.scheduledLaunchRefusal ?? (() => personalContractLaunchRefusal("self-automation")))();
+    if (refusal) throw new Error(CLOUD_PERSONAL_CONTRACT_REFUSED);
     return this.submitWork(scope, input, origin, mayLaunch);
   }
 

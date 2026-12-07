@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import { ENTER_KEY_TEXT } from "./enter-key.js";
 
 export type SessionInjectResult =
@@ -22,7 +23,7 @@ export async function injectSession(input: SessionInjectInput): Promise<SessionI
   try {
     const response = await fetchImpl(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...internalActorHeaders() },
       body: JSON.stringify({
         text: input.text.slice(0, 4000),
         source: input.source,
@@ -38,7 +39,7 @@ export async function injectSession(input: SessionInjectInput): Promise<SessionI
       try {
         await fetchImpl(url, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", ...internalActorHeaders() },
           body: JSON.stringify({ text: ENTER_KEY_TEXT, source: input.enterFallbackSource }),
         });
       } catch {

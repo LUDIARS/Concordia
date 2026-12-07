@@ -108,6 +108,7 @@ export async function requeuePartialRun(input: {
     // 既存 worktree を引き継ぐ。新規 worktree を同じ branch に作ろうとしない。
     worktree: false,
     parent_session_id: input.run.parent_session_id,
+    origin: "self-automation",
     triggered_by: `partial-requeue:${input.run.id}`,
     ...inheritDelegationRuntime(input.run),
     extra_prompt: extraPrompt,

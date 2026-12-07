@@ -1,4 +1,6 @@
 import { CONSULT_API_METADATA_KEY } from "../../consultation/api/consult-api-session.js";
+import { LAUNCH_ORIGIN_METADATA_KEY } from "../../personal-contract/launch-origin.js";
+import { SESSION_ACCOUNT_METADATA_KEY } from "../../conversation-hold/hold-policy.js";
 import { z } from "zod";
 import type { SessionRow } from "../../shared/types.js";
 import { fetchFromLictor } from "../../control/lictor-proxy.js";
@@ -58,7 +60,10 @@ const WritableMetadataSchema = z.record(z.unknown()).refine(
   (metadata) => !Object.prototype.hasOwnProperty.call(metadata, WORK_PHASE_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, SESSION_TASK_LINKS_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, HUMAN_WAIT_KEY)
-    && !Object.prototype.hasOwnProperty.call(metadata, CONSULT_API_METADATA_KEY),
+    && !Object.prototype.hasOwnProperty.call(metadata, CONSULT_API_METADATA_KEY)
+    // 起動の起点と契約の印は Cc が決める。セッション側からは書けない (spec/feature/personal-contract-auto-stop.md)。
+    && !Object.prototype.hasOwnProperty.call(metadata, LAUNCH_ORIGIN_METADATA_KEY)
+    && !Object.prototype.hasOwnProperty.call(metadata, SESSION_ACCOUNT_METADATA_KEY),
   "protected session metadata must use its dedicated API",
 );
 
@@ -195,6 +200,8 @@ export const AnswerQuestionSchema = z
     answer_index: z.number().int().min(0).max(24).optional(),
     answer_indices: z.array(z.number().int().min(0).max(24)).min(1).max(25).optional(),
     other_text: z.string().min(1).max(2000).optional(),
+    /** 回答者 (Discord・Slack の入口が gateway の認証済み ID を渡す)。 */
+    answerer: z.object({ platform: z.enum(["discord", "slack"]), user_id: z.string().min(1).max(64) }).optional(),
   })
   .refine(
     (d) => d.answer_index !== undefined || d.answer_indices !== undefined || d.other_text !== undefined,

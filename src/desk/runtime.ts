@@ -9,6 +9,7 @@ import type Database from "better-sqlite3";
 import { interactiveSpawnEnvironment } from "../control/interactive-spawn-env.js";
 import { forgetPendingDelegationSpawnBySpawnId, recordPendingDelegationSpawn } from "../control/pending-delegation-spawns.js";
 import { spawnSession } from "../control/spawner.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { createChildLogger } from "../shared/logger.js";
 import { buildDeskStartupPrompt, type DeskRequest } from "./desk-request-policy.js";
 import { DeskDispatcher, type DeskLaunchResult } from "./dispatcher.js";
@@ -17,6 +18,9 @@ import { DeskService } from "./service.js";
 import { DeskRoutingDispatcher } from "./routing-dispatcher.js";
 import { projectControlStartup } from "./project-control-prompt.js";
 import { createDeskRoutingPorts, PROJECT_CONTROL_ROLE, type DeskRoutingRuntimeDeps } from "./routing-runtime.js";
+
+/** 依頼窓口の依頼から起動するセッションの起点。依頼者は持ち主とは限らず、キューと再試行を挟む。 */
+const DESK_LAUNCH_ORIGIN = "other" as const;
 
 export const DESK_TICK_MS = 2_000;
 const ENDED_STATUSES = new Set(["ended", "lost"]);
@@ -61,6 +65,9 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
   const logError = (error: unknown) => log.error({ err: error }, "desk dispatch failed");
 
   const launch = async (request: DeskRequest, spawnId: string): Promise<DeskLaunchResult> => {
+    // 依頼窓口からの起動は他人起点 (origin=other)。個人契約の AI では起動しない (spec/feature/personal-contract-auto-stop.md)。
+    const refusal = personalContractLaunchRefusal(DESK_LAUNCH_ORIGIN);
+    if (refusal) return { ok: false, error: refusal };
     const cwd = deps.workspaceRoot();
     if (!cwd) return { ok: false, error: "Castra root (workspace root) が設定されていません" };
     const prompt = buildDeskStartupPrompt(request, deps.concordiaUrl);
@@ -69,7 +76,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
       cwd, spawnId, callName: "desk", departmentId: deps.departmentId(), startupInjectText: prompt,
     });
     const result = await spawn({
-      provider: request.provider, cwd, cwdProvided: true, spawnId,
+      provider: request.provider, origin: DESK_LAUNCH_ORIGIN, cwd, cwdProvided: true, spawnId,
       title: `依頼 ${request.id.slice(0, 8)}`, env: interactiveSpawnEnvironment(request.provider, promptFile),
     });
     if (!result.ok) {
@@ -98,12 +105,14 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
     now: Date.now, id: randomUUID, isCostBlocked: deps.isCostBlocked, findSessionBySpawnId, logError,
     onChange: (request) => listener?.(request),
     async launch(request, project, spawnId) {
+      const refusal = personalContractLaunchRefusal(DESK_LAUNCH_ORIGIN);
+      if (refusal) return { ok: false, error: refusal };
       const cwd = project.repoPath;
       const prompt = projectControlStartup(project.code);
       const promptFile = await deps.writePrompt(prompt);
       recordPendingDelegationSpawn({ cwd, spawnId, callName: PROJECT_CONTROL_ROLE, project: project.code,
         departmentId: deps.departmentId(), startupInjectText: prompt, goalAndGo: false });
-      const result = await spawn({ provider: request.provider, cwd, cwdProvided: true, spawnId,
+      const result = await spawn({ provider: request.provider, origin: DESK_LAUNCH_ORIGIN, cwd, cwdProvided: true, spawnId,
         title: `${project.code} プロジェクト管制`, env: interactiveSpawnEnvironment(request.provider, promptFile) });
       if (!result.ok) forgetPendingDelegationSpawnBySpawnId(spawnId);
       return result.ok ? { ok: true } : { ok: false, error: result.error };

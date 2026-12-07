@@ -56,6 +56,8 @@ export async function launchDelegationProcess(input: {
   const spawner = resolveDelegationSpawner(input.spawner);
   const request: SpawnRequest = {
     provider: input.spawnProvider,
+    // 起点を spawnSession まで運び、キューから後で起動する run も同じ判定を通す (未指定は other)。
+    origin: input.invocation.origin ?? "other",
     mode: "window",
     cwd: input.cwd,
     args: input.spawnArgs.length > 0 ? input.spawnArgs : undefined,
@@ -102,6 +104,7 @@ export async function launchDelegationProcess(input: {
     memoriaTaskTitle: typeof input.invocation.memoria_task_title === "string"
       ? input.invocation.memoria_task_title
       : null,
+    launchOrigin: input.invocation.origin ?? "other",
   });
   const result = await spawner(request);
   if (result.ok) {

@@ -1,8 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 import { ENTER_KEY_TEXT } from "./enter-key.js";
 import { injectSession } from "./session-inject.js";
+import { INTERNAL_ACTOR_TOKEN_HEADER, setOutboundInternalActorToken } from "../shared/internal-actor-token.js";
 
 describe("injectSession", () => {
+  it("本体の inject にも Enter の補助にも内部トークンを付ける (personal-contract-auto-stop.md)", async () => {
+    setOutboundInternalActorToken("internal");
+    try {
+      const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response("ok"));
+      await injectSession({
+        concordiaUrl: "http://127.0.0.1:11111",
+        sessionId: "s1",
+        text: "hello",
+        source: "discord:1",
+        enterFallbackSource: "discord-enter-fallback",
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      for (const call of fetchMock.mock.calls) {
+        expect((call[1]?.headers as Record<string, string>)[INTERNAL_ACTOR_TOKEN_HEADER]).toBe("internal");
+      }
+    } finally {
+      setOutboundInternalActorToken(null);
+    }
+  });
+
   it("posts the main inject and Codex Enter fallback through one policy", async () => {
     const fetchMock = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response("ok"));
     const fetchImpl = fetchMock as unknown as typeof fetch;

@@ -1,28 +1,20 @@
 /**
- * Issue 経路のモデル選定に必要な I/O (テンプレ一覧 + 週間残量) を集めて
- * dispatch の `selectModel` に差せる形にする。
+ * Issue 経路のモデル選定に必要な I/O (テンプレ一覧) を集めて dispatch の `selectModel` に差せる形にする。
  *
- * 判断そのものは issue-model-selection.ts の純関数。 ここは「今のテンプレ」と
- * 「今の残量」を渡すだけに保つ (テストは純関数側で書く)。
+ * 判断そのものは issue-model-selection.ts の純関数。Issue からの起動は他人起点 (origin=other) なので、
+ * 個人契約の週間残量では振り分けない。本文のモデル指定だけを採り、無ければテンプレ既定 (null) にする
+ * (neco 決定 2026-12-06、spec/feature/personal-contract-auto-stop.md)。
  *
  * @implements spec/feature/github-issue-workflow.md — モデル選定
  */
 
 import type { DelegationTemplateRow } from "../db/delegation-repo.js";
 import { forumModelChoices } from "../delegation/forum-model-selection.js";
-import { collectForumModelUsage } from "../delegation/forum-model-usage.js";
-import {
-  selectIssueBodyModel,
-  selectIssueFixModel,
-  type IssueModelSelection,
-} from "./issue-model-selection.js";
+import { selectIssueBodyModel, type IssueModelSelection } from "./issue-model-selection.js";
 
 export interface IssueModelResolverDeps {
   listTemplates: () => readonly DelegationTemplateRow[];
   log: { warn: (message: string) => void; info?: (message: string) => void };
-  /** テスト差し替え用。 */
-  collectUsage?: typeof collectForumModelUsage;
-  nowSec?: () => number;
 }
 
 /**
@@ -44,15 +36,6 @@ export function createIssueModelResolver(
       })),
     );
     if (choices.length === 0) return null;
-    const explicit = selectIssueBodyModel(issueBody, choices);
-    if (explicit) return explicit;
-    const usage = await (deps.collectUsage ?? collectForumModelUsage)({ log: deps.log });
-    return selectIssueFixModel({
-      issueBody,
-      choices,
-      codexWeekly: usage.codexWeekly,
-      claudeWeekly: usage.claudeWeekly,
-      nowSec: deps.nowSec ? deps.nowSec() : Math.floor(Date.now() / 1000),
-    });
+    return selectIssueBodyModel(issueBody, choices);
   };
 }

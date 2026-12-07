@@ -78,6 +78,8 @@ beforeEach(() => {
     subsidiaryRepo: subRepo,
     harnessRepo,
     delegationRepo,
+    // 個人の予算の判定を確かめるため、個人契約の停止 (既定) は外す。
+    launchRefusal: () => null,
     delegationService: { invokeDefinition: invoke } as unknown as SubsidiaryGateDeps["delegationService"],
     runClaude: runClaude as unknown as SubsidiaryGateDeps["runClaude"],
   };

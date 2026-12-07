@@ -26,6 +26,12 @@
       "pathPattern": "(^|/)src/rules/[^/]+$"
     },
     {
+      "pathPattern": "(^|/)src/personal-contract/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)tests/personal-contract-[^/]+$"
+    },
+    {
       "pathPattern": "(^|/)src/role/[^/]+$"
     },
     {
@@ -104,6 +110,7 @@
     "spec/feature/pr-queue.md",
     "spec/feature/session-contract.md",
     "spec/feature/staff-roster.md",
-    "spec/feature/vibes-mode.md"
+    "spec/feature/vibes-mode.md",
+    "spec/feature/personal-contract-auto-stop.md"
   ]
 }

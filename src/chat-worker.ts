@@ -4,11 +4,13 @@
  * Interactive acknowledgement and read-model rendering stay in this process.
  * The backend WS is asynchronous event input only; SQLite WAL is the read-model boundary.
  */
+import { setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "./shared/internal-actor-token.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { loadConfig, isLoopbackHost } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
+import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDb, closeDb } from "./db/index.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
@@ -153,6 +155,8 @@ async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
+  // 内部トークン: Bot の adapter が Cc へ送る要求に付ける (env から取り出して消す。spec/feature/personal-contract-auto-stop.md)。
+  setOutboundInternalActorToken(takeInternalActorTokenFromEnv());
   process.env.CONCORDIA_CHAT_PROCESS_ROLE = "worker";
   const cfg = loadConfig();
   const db = openDb(cfg.dbPath);
@@ -258,7 +262,7 @@ async function main(): Promise<void> {
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(db);
   const teamsRepo = new TeamsRepo(db);
-  const delegationService = new DelegationService({
+  const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
     roleMap: createRoleMapSource(db),

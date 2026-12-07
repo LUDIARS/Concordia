@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -142,7 +142,7 @@ describe("DelegationService.invoke", () => {
     repo = new DelegationRepo(db);
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-test-"));
     spawnCalls.length = 0;
-    svc = new DelegationService({
+    svc = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: (req) => {
@@ -184,11 +184,11 @@ describe("DelegationService.invoke", () => {
     repo.createTemplate({ call_name: "astra", title: "Astra", target_provider: "codex",
       model: "gpt-6.2-astra", prompt_template: "${msg}", input_schema: [] });
     const quota = (used: number) => [{ used, reset: null }, { used, reset: null }];
-    const service = new DelegationService({ repo, promptsDir,
+    const service = new DelegationService({ refuseLaunch: () => null, repo, promptsDir,
       modelQuota: async () => ({ claude: quota(100), codex: quota(10) }),
       spawn: req => { spawnCalls.push(req); return { ok: true, pid: 999, command: ["stub"] }; },
     });
-    const result = await service.invoke({ call_name: "echo", args: { msg: "continue" },
+    const result = await service.invoke({ origin: "self", call_name: "echo", args: { msg: "continue" },
       overrides: { provider: "claude", model: "claude-opus-5-5" } });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -197,12 +197,43 @@ describe("DelegationService.invoke", () => {
     expect(spawnCalls[0]).toMatchObject({ provider: "codex" });
   });
 
-  it("refuses an unavailable tier before creating a process", async () => {
+  it("持ち主本人の作業でない起動は、個人契約の残量で振り分けない (neco 決定 2026-12-06)", async () => {
+    const modelQuota = vi.fn(async () => ({ claude: [{ used: 100, reset: null }], codex: [{ used: 10, reset: null }] }));
+    const service = new DelegationService({ refuseLaunch: () => null, repo, promptsDir, modelQuota,
+      spawn: req => { spawnCalls.push(req); return { ok: true, pid: 999, command: ["stub"] }; },
+    });
+    const result = await service.invoke({ origin: "self-automation", call_name: "echo", args: { msg: "continue" },
+      overrides: { provider: "claude", model: "claude-opus-5-5" } });
+    expect(result.ok).toBe(true);
+    expect(modelQuota).not.toHaveBeenCalled();
+    expect(spawnCalls[0]).toMatchObject({ provider: "claude", origin: "self-automation" });
+  });
+
+  it("refuseLaunch が断った起動は run を作らず spawn もしない。spawn:false (prompt だけ) は通す", async () => {
+    const seen: Array<string | undefined> = [];
     const service = new DelegationService({ repo, promptsDir,
+      refuseLaunch: (input) => { seen.push(input.origin); return input.origin === "self" ? null : "refused-for-test"; },
+      spawn: req => { spawnCalls.push(req); return { ok: true, pid: 999, command: ["stub"] }; },
+    });
+    expect(await service.invoke({ origin: "other", call_name: "echo", args: { msg: "x" } }))
+      .toEqual({ ok: false, error: "refused-for-test" });
+    expect(await service.invoke({ call_name: "echo", args: { msg: "x" } }))
+      .toEqual({ ok: false, error: "refused-for-test" });
+    expect(spawnCalls).toHaveLength(0);
+    expect(repo.recentRuns(10)).toHaveLength(0);
+    expect((await service.invoke({ origin: "other", call_name: "echo", args: { msg: "x" }, spawn: false })).ok).toBe(true);
+    expect((await service.invoke({ origin: "self", call_name: "echo", args: { msg: "x" } })).ok).toBe(true);
+    expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0]).toMatchObject({ origin: "self" });
+    expect(seen).toEqual(["other", undefined, "self"]);
+  });
+
+  it("refuses an unavailable tier before creating a process", async () => {
+    const service = new DelegationService({ refuseLaunch: () => null, repo, promptsDir,
       modelQuota: async () => ({ claude: [], codex: [] }),
       spawn: req => { spawnCalls.push(req); return { ok: true, pid: 999, command: ["stub"] }; },
     });
-    expect(await service.invoke({ call_name: "echo", args: { msg: "continue" }, model_tier: "ultra" }))
+    expect(await service.invoke({ origin: "self", call_name: "echo", args: { msg: "continue" }, model_tier: "ultra" }))
       .toMatchObject({ ok: false, error: "model_quota_unavailable:ultra" });
     expect(spawnCalls).toHaveLength(0);
   });
@@ -230,7 +261,7 @@ describe("DelegationService.invoke", () => {
     mkdirSync(join(otherRepo, "spec"), { recursive: true });
     const designPath = join(otherRepo, "spec", "design.md");
     writeFileSync(designPath, "# 外部設計\n\n契約を先に書く。", "utf8");
-    const service = new DelegationService({
+    const service = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: (req) => ({ ok: true, pid: 999, command: ["stub", req.provider] }),
@@ -307,7 +338,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("enforces team ownership before creating an organization-scoped run", async () => {
-    const scoped = new DelegationService({
+    const scoped = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -341,7 +372,7 @@ describe("DelegationService.invoke", () => {
 
   it("injectManual dep: kind 別マニュアルが prompt file の協調コンテキストに差し込まれる", async () => {
     const requestedKinds: string[] = [];
-    const svcWithManual = new DelegationService({
+    const svcWithManual = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -361,7 +392,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("injectManual が null を返す kind ではマニュアル節を差し込まない", async () => {
-    const svcWithManual = new DelegationService({
+    const svcWithManual = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -374,7 +405,7 @@ describe("DelegationService.invoke", () => {
 
   it("commandPatterns に render 済み task を渡して prompt file に注入する", async () => {
     const requestedTasks: string[] = [];
-    const svcWithPatterns = new DelegationService({
+    const svcWithPatterns = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -392,7 +423,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("commandPatterns の失敗は委託を止めない", async () => {
-    const svcWithPatterns = new DelegationService({
+    const svcWithPatterns = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -600,7 +631,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("uses the growth blackbox when configured", async () => {
-    const blackboxService = new DelegationService({
+    const blackboxService = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       effortBlackbox: new DelegationEffortBlackbox(db, async () => ({
@@ -636,7 +667,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("records spawn_failed when spawner returns error", async () => {
-    const failing = new DelegationService({
+    const failing = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: false, error: "wt.exe not found" }),
@@ -792,7 +823,7 @@ describe("DelegationService.invoke", () => {
       create: async (input: unknown) => { created.push(input); throw new Error("must not create"); },
       read: async (_repo: string, reference: string) => { reads.push(reference); return {}; },
     };
-    const sealed = new DelegationService({
+    const sealed = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
@@ -836,7 +867,7 @@ describe("DelegationService.invoke", () => {
       read: async (_repo: string, reference: string) => { reads.push(reference); return {}; },
     };
     let spawned = 0;
-    const sealed = new DelegationService({
+    const sealed = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => { spawned += 1; return { ok: true, pid: 1, command: ["stub"] }; },
@@ -878,7 +909,7 @@ describe("DelegationService.invoke", () => {
       },
     };
     let spawned = 0;
-    const sealed = new DelegationService({
+    const sealed = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => { spawned += 1; return { ok: true, pid: 1, command: ["stub"] }; },
@@ -925,7 +956,7 @@ describe("DelegationService.invoke — parttimer", () => {
     repo = new DelegationRepo(makeTestDb());
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-pt-"));
     memoriaCalls = 0;
-    svc = new DelegationService({
+    svc = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       concordiaUrl: "http://127.0.0.1:11111",
@@ -1019,7 +1050,7 @@ describe("DelegationService.invokeDefinition", () => {
     repo = new DelegationRepo(db);
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-defn-test-"));
     spawnCalls.length = 0;
-    svc = new DelegationService({
+    svc = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: (req) => {

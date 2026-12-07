@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../../shared/internal-actor-token.js";
 import type { ChatInputCommandInteraction } from "discord.js";
 import type { DiscordSessionChannelsRepo } from "../../db/discord-repo.js";
 
@@ -28,7 +29,8 @@ export async function callConcordia<T>(
   extraHeaders?: Record<string, string>,
 ): Promise<T | { error: string }> {
   try {
-    const headers: Record<string, string> = { ...extraHeaders, "content-type": "application/json" };
+    // 内部トークン: Bot の要求だけが行為者 (押した人の ID) を名乗れる (spec/feature/personal-contract-auto-stop.md)。
+    const headers: Record<string, string> = { ...extraHeaders, ...internalActorHeaders(), "content-type": "application/json" };
     const res = await fetch(`${baseUrl}${path}`, {
       method,
       headers,

@@ -6,6 +6,9 @@ import { eventBus } from "../events.js";
 import { scheduleTeardownLadder } from "./teardown-ladder.js";
 import { createChildLogger } from "../shared/logger.js";
 import { inheritDelegationRuntime } from "../delegation/continuation-runtime.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
+import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
+import { LAUNCH_ORIGIN_METADATA_KEY } from "../personal-contract/launch-origin.js";
 
 const log = createChildLogger("ask-detach");
 
@@ -20,7 +23,33 @@ function args(raw: string): Record<string, unknown> {
   }
 }
 
-async function resume(run: DelegationRunRow, answer: string, service: DelegationService): Promise<void> {
+/**
+ * 回答での再開の起点 (spec/feature/personal-contract-auto-stop.md)。元の run が持ち主本人の起動 (self) で、
+ * 回答者が持ち主と引き直せたときだけ self。それ以外 (元が無人・他人起点、Genius の自動回答、回答者不明、
+ * 持ち主でない人の回答) は self-automation で、個人契約では再開しない。
+ */
+export function askResumeOrigin(input: {
+  childLaunchOrigin: unknown;
+  answeredBy: string | undefined;
+  answerer: { platform: "discord" | "slack"; user_id: string } | undefined;
+  authority: InputAuthorityResolver | undefined;
+}): LaunchOrigin {
+  if (input.childLaunchOrigin !== "self") return "self-automation";
+  if (input.answeredBy !== undefined || !input.answerer) return "self-automation";
+  return input.authority?.(input.answerer.platform, input.answerer.user_id) === "owner" ? "self" : "self-automation";
+}
+
+function readLaunchOrigin(metadata: string | null | undefined): unknown {
+  if (!metadata) return null;
+  try {
+    const parsed = JSON.parse(metadata) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>)[LAUNCH_ORIGIN_METADATA_KEY] ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resume(run: DelegationRunRow, answer: string, service: DelegationService, origin: LaunchOrigin): Promise<void> {
   const result = await service.invoke({
     call_name: run.call_name,
     args: args(run.args_json),
@@ -28,13 +57,14 @@ async function resume(run: DelegationRunRow, answer: string, service: Delegation
     cwd: run.spawn_worktree_path ?? run.spawn_cwd ?? undefined,
     branch: run.spawn_branch ?? undefined,
     worktree: false,
+    origin,
     triggered_by: `ask-resume:${run.id}`,
     ...inheritDelegationRuntime(run),
     extra_prompt: `前 run ${run.id} は質問待ちで切り離されました。回答を初回文脈として再開してください。\n\n回答: ${answer}`,
   });
   if (!result.ok) throw new Error(result.error);
 }
-export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: DelegationRepo; questions: DiscordPendingQuestionsRepo; service: DelegationService; detachSec?: number; intervalMs?: number; nowSec?: () => number }): { stop(): void } {
+export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: DelegationRepo; questions: DiscordPendingQuestionsRepo; service: DelegationService; inputAuthority?: InputAuthorityResolver; detachSec?: number; intervalMs?: number; nowSec?: () => number }): { stop(): void } {
   const detachSec = input.detachSec ?? Number(process.env.CONCORDIA_ASK_DETACH_SEC ?? 1800);
   if (!Number.isFinite(detachSec) || detachSec <= 0) throw new Error("invalid ask detach interval");
   const nowSec = input.nowSec ?? (() => Math.floor(Date.now() / 1000));
@@ -56,7 +86,19 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
   const unsubscribe = eventBus.subscribe((event) => {
     if (event.type !== "question.answered") return;
     const run = input.runs.recentRuns(500).find((candidate) => candidate.status === "blocked" && candidate.child_session_id === event.target_session_id && candidate.error === `awaiting_question:${event.question_id}`);
-    if (run) void resume(run, event.answer_text, input.service).catch((error) => log.warn({ error, run_id: run.id }, "ask detach resume failed"));
+    if (!run) return;
+    const origin = askResumeOrigin({
+      childLaunchOrigin: readLaunchOrigin(input.sessions.findSession(event.target_session_id)?.metadata),
+      answeredBy: event.answered_by,
+      answerer: event.answerer,
+      authority: input.inputAuthority,
+    });
+    // self 以外は委託側 (refuseLaunch) でも断るが、ここで先に止めて run を作らない。
+    if (origin !== "self") {
+      log.info({ run_id: run.id, origin }, "ask detach resume skipped (personal contract)");
+      return;
+    }
+    void resume(run, event.answer_text, input.service, origin).catch((error) => log.warn({ error, run_id: run.id }, "ask detach resume failed"));
   });
   const timer = setInterval(scan, input.intervalMs ?? 30_000); timer.unref?.();
   return { stop: () => { clearInterval(timer); unsubscribe(); } };

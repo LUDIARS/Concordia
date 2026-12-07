@@ -80,9 +80,9 @@ describe("buildSuccessionRuntime", () => {
   it("handover は前提を満たさなければ spawn せずに理由を返す (route と同じサービス)", async () => {
     const { runtime, insert } = setup();
     insert("plain", "E:/Document/Ars/Concordia");
-    expect(await runtime.succession.handover("plain")).toEqual({
+    expect(await runtime.succession.handover("plain", "self")).toEqual({
       ok: false, status: 400, error: "not lictor-wrapped: session has no metadata — was it lictor-wrapped?",
     });
-    expect(await runtime.succession.relictor("missing")).toEqual({ ok: false, status: 404, error: "not_found" });
+    expect(await runtime.succession.relictor("missing", "self")).toEqual({ ok: false, status: 404, error: "not_found" });
   });
 });

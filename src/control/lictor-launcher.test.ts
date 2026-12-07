@@ -61,7 +61,7 @@ describe("resolveLictorLauncher", () => {
 
 describe("buildWtArgs launcher injection", () => {
   it("default launcher is lictor", () => {
-    const args = buildWtArgs({ provider: "claude" });
+    const args = buildWtArgs({ origin: "self", provider: "claude" });
     // トークンは escapeCmdArg でエスケープされるため、 素の "lictor claude" ではなく
     // 引用符 + caret エスケープされた形で cmd 文字列に現れる。
     expect(args.join(" ")).toContain(
@@ -70,7 +70,7 @@ describe("buildWtArgs launcher injection", () => {
   });
 
   it("custom launcher replaces the lictor token", () => {
-    const args = buildWtArgs({ provider: "codex", cwd: "E:\\x" }, ["node", "E:\\Lictor\\bin\\lictor.mjs"]);
+    const args = buildWtArgs({ origin: "self", provider: "codex", cwd: "E:\\x" }, ["node", "E:\\Lictor\\bin\\lictor.mjs"]);
     // launcher + provider は cmd string に結合されるため、 join 後の単一要素で確認する
     const cmdStr = args.find((a) => a.includes("node"));
     expect(cmdStr).toBeDefined();
@@ -103,7 +103,7 @@ describe("escapeCmdArg (CWE-78 cmd.exe メタ文字対策)", () => {
   });
 
   it("buildWtArgs はメタ文字を含む args を単一コマンドの追加要素として実行させない", () => {
-    const args = buildWtArgs({ provider: "claude", args: ["--prompt", "a & calc.exe & echo pwned"] });
+    const args = buildWtArgs({ origin: "self", provider: "claude", args: ["--prompt", "a & calc.exe & echo pwned"] });
     const cmdStr = args[args.length - 1];
     expect(cmdStr.endsWith("& exit 0")).toBe(true);
     // 末尾の意図した "& exit 0" (exit code 握り潰し用) を除いた本体部分には、

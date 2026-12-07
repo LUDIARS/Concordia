@@ -7,6 +7,7 @@ import type { DelegationRuntimeOptions } from "../control/provider-preset.js";
 import type { DelegationRunRow } from "../db/delegation-repo.js";
 import type { EffortTaskBucket } from "./effort-policy.js";
 import type { SpawnWorktreeState } from "../control/spawn-target.js";
+import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
 
 export interface DelegationDefinition {
   template_id: string | null;
@@ -58,6 +59,11 @@ export interface InvokeInput {
   extra_prompt?: string;
   memory_links?: string[];
   triggered_by?: string;
+  /**
+   * 起点 (設計 v0.4 §6)。呼び出し側のコードが決める値で、HTTP の body からは受け取らない。
+   * 未指定は other として扱い、個人契約では起動しない (spec/feature/personal-contract-auto-stop.md)。
+   */
+  origin?: LaunchOrigin;
   spawn?: boolean;
   options?: DelegationRuntimeOptions;
   overrides?: {

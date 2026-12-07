@@ -88,6 +88,16 @@ export interface SessionsApiDeps {
    */
   inputAuthority?: import("../../staff/owner-principal.js").InputAuthorityResolver;
   /**
+   * 管理トークン (T5)。起動を伴う操作 (fork・引継ぎ) で、持ち主の WebUI の操作かを確かめる
+   * (spec/feature/personal-contract-auto-stop.md)。未設定なら誰の要求も持ち主の操作とみなさない。
+   */
+  adminActorToken?: string | null;
+  /**
+   * 内部トークン (src/shared/internal-actor-token.ts)。行為者 (押した人・回答者) と `discord:` / `slack:` の出所、
+   * プロセス内の出所は、これを付けた要求 (Bot の adapter・chat-worker) からだけ受ける。未設定なら受けない。
+   */
+  internalActorToken?: string | null;
+  /**
    * inject を受け取れる WebSocket が今あるか。 注入されていれば、 受け手のいない
    * Lictor セッションへの inject を 409 session_not_connected で返す
    * (inject-receiver-policy.ts)。 未注入なら判定しない。

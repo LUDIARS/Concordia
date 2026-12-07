@@ -114,6 +114,7 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
           cwd: input.cwd,
           project: input.project,
           ...(input.branch ? { branch: input.branch } : {}),
+          origin: "other",
           triggered_by: "bug-bounty",
           spawn: true,
           // Actio のタスクは bug-bounty が作って渡す。 委託側で新しいタスクを封印しない。

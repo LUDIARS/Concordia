@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSession, type SpawnRequest } from "./spawner.js";
 import {
   buildHeadlessCmdArgs,
   buildDirectSpawnCommand,
@@ -43,19 +44,19 @@ describe("macOS Terminal.app spawn builders", () => {
     expect(() => currentMacSpawnMode({ CONCORDIA_MAC_SPAWN: "other" })).toThrow("CONCORDIA_MAC_SPAWN");
   });
   it("builds only the explicit Terminal environment delta", async () => {
-    const delta = buildSpawnEnvDelta({ provider: "codex", cwd: "/tmp/repo", env: { LICTOR_X: "yes", NOPE: "no", CONCORDIA_REVISOR_TOKEN: "secret" } }, "spawn-1");
+    const delta = buildSpawnEnvDelta({ origin: "self", provider: "codex", cwd: "/tmp/repo", env: { LICTOR_X: "yes", NOPE: "no", CONCORDIA_REVISOR_TOKEN: "secret" } }, "spawn-1");
     expect(delta).toMatchObject({ LICTOR_X: "yes", CONCORDIA_SPAWN_ID: "spawn-1", CONCORDIA_SPAWN_CWD_MODE: "provided" });
     expect(delta).not.toHaveProperty("NOPE");
     expect(delta).not.toHaveProperty("CONCORDIA_REVISOR_TOKEN");
   });
   it("composes title, cwd, environment and launcher", async () => {
-    const command = buildMacTerminalShellCommand({ provider: "codex", title: "Work", cwd: "/tmp/repo", args: ["--model", "x"] }, ["node", "/tool/lictor.mjs"], { LICTOR_X: "yes" });
+    const command = buildMacTerminalShellCommand({ origin: "self", provider: "codex", title: "Work", cwd: "/tmp/repo", args: ["--model", "x"] }, ["node", "/tool/lictor.mjs"], { LICTOR_X: "yes" });
     expect(command).toContain("printf '\\033]0;%s\\007' 'Work'");
     expect(command).toContain("cd '/tmp/repo'");
     expect(command).toContain("env LICTOR_X='yes' 'node' '/tool/lictor.mjs' 'codex' '--model' 'x'");
-    expect(() => buildMacTerminalShellCommand({ provider: "codex", args: ["bad\narg"] })).toThrow("unsafe");
-    expect(() => buildMacTerminalShellCommand({ provider: "codex", title: "bad\u001b]52;c;payload\u0007" })).toThrow("control character");
-    expect(() => buildMacTerminalShellCommand({ provider: "codex" }, ["lictor"], { "BAD-KEY": "x" })).toThrow("environment key");
+    expect(() => buildMacTerminalShellCommand({ origin: "self", provider: "codex", args: ["bad\narg"] })).toThrow("unsafe");
+    expect(() => buildMacTerminalShellCommand({ origin: "self", provider: "codex", title: "bad\u001b]52;c;payload\u0007" })).toThrow("control character");
+    expect(() => buildMacTerminalShellCommand({ origin: "self", provider: "codex" }, ["lictor"], { "BAD-KEY": "x" })).toThrow("environment key");
   });
   it("passes a fixed AppleScript and shell command as argv", async () => {
     expect(buildMacTerminalSpawnArgs("echo ok")).toEqual(["-e", "on run argv", "-e", "tell application \"Terminal\" to do script (item 1 of argv)", "-e", "tell application \"Terminal\" to activate", "-e", "end run", "echo ok"]);
@@ -154,6 +155,7 @@ describe("buildSessionSpawnEnvironment", () => {
     };
     const environment = buildSessionSpawnEnvironment(
       {
+        origin: "self",
         provider: "codex",
         env: {
           CONCORDIA_REVISOR_WORKFLOW_TOKEN: "explicit-workflow-secret",
@@ -176,7 +178,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + runtime既定(native): SATELLES_* を一切注入しない (完全後方互換)", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk" },
+      { origin: "self", provider: "codex-sdk" },
       { KEEP: "yes" } as unknown as NodeJS.ProcessEnv,
       "spawn-native",
     );
@@ -189,6 +191,7 @@ describe("buildSessionSpawnEnvironment", () => {
   it("codex-sdk: operator の sandbox 制約を継承し、request からの権限上書きを拒否する", async () => {
     const environment = buildSessionSpawnEnvironment(
       {
+        origin: "self",
         provider: "codex-sdk",
         env: { SATELLES_CODEX_SANDBOX: "danger-full-access" },
       },
@@ -202,6 +205,7 @@ describe("buildSessionSpawnEnvironment", () => {
     const environment = buildSessionSpawnEnvironment(
       {
         provider: "codex-sdk",
+        origin: "self",
         env: { CONCORDIA_DELEGATION_RUN_ID: "run-1" },
       },
       {
@@ -213,9 +217,21 @@ describe("buildSessionSpawnEnvironment", () => {
     expect(environment.SATELLES_CODEX_SANDBOX).toBe("danger-full-access");
   });
 
+  it("持ち主本人の操作でない委託 run には danger-full-access を渡さない (spec/feature/personal-contract-auto-stop.md)", () => {
+    for (const origin of ["self-automation", "other"] as const) {
+      const environment = buildSessionSpawnEnvironment(
+        { provider: "codex-sdk", origin, env: { CONCORDIA_DELEGATION_RUN_ID: "run-1" } },
+        { CONCORDIA_SATELLES_CODEX_RUNTIME: "native", SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
+        "run-1",
+      );
+      expect(environment.SATELLES_CODEX_SANDBOX).toBe("workspace-write");
+    }
+  });
+
   it("codex-sdk: delegation run id と spawn id が違う場合は workspace-write に下げる", async () => {
     const environment = buildSessionSpawnEnvironment(
       {
+        origin: "self",
         provider: "codex-sdk",
         env: { CONCORDIA_DELEGATION_RUN_ID: "run-1" },
       },
@@ -227,7 +243,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk: delegation marker がない danger-full-access は workspace-write に下げる", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk" },
+      { origin: "self", provider: "codex-sdk" },
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
       "spawn-native-ad-hoc",
     );
@@ -236,7 +252,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + native forum session: 内部フラグがあれば danger-full-access を許可する", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk", forumSessionHostAccess: true },
+      { origin: "self", provider: "codex-sdk", forumSessionHostAccess: true },
       {
         CONCORDIA_SATELLES_CODEX_RUNTIME: "native",
         SATELLES_CODEX_SANDBOX: "danger-full-access",
@@ -248,7 +264,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + runtime=wsl: forum session でも danger-full-access は workspace-write に下げる", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk", forumSessionHostAccess: true },
+      { origin: "self", provider: "codex-sdk", forumSessionHostAccess: true },
       {
         CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl",
         SATELLES_CODEX_SANDBOX: "danger-full-access",
@@ -261,6 +277,7 @@ describe("buildSessionSpawnEnvironment", () => {
   it("codex-sdk + runtime=wsl: delegation でも danger-full-access は workspace-write に下げる", async () => {
     const environment = buildSessionSpawnEnvironment(
       {
+        origin: "self",
         provider: "codex-sdk",
         env: { CONCORDIA_DELEGATION_RUN_ID: "run-1" },
       },
@@ -275,7 +292,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk 以外には ambient SATELLES_CODEX_SANDBOX を渡さない", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "claude" },
+      { origin: "self", provider: "claude" },
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
       "spawn-claude",
     );
@@ -284,7 +301,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex (terminal) delegation: LICTOR_CODEX_SANDBOX=danger-full-access を渡す", () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex", env: { CONCORDIA_DELEGATION_RUN_ID: "run-9" } },
+      { provider: "codex", origin: "self", env: { CONCORDIA_DELEGATION_RUN_ID: "run-9" } },
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
       "run-9",
     );
@@ -294,7 +311,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex (terminal) forum session: 内部フラグがあれば LICTOR_CODEX_SANDBOX を渡す", () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex", forumSessionHostAccess: true },
+      { origin: "self", provider: "codex", forumSessionHostAccess: true },
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
       "spawn-forum-codex",
     );
@@ -303,7 +320,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex (terminal): 信頼できない起動・operator 未設定では渡さず、request / ambient の値も消す", () => {
     const adHoc = buildSessionSpawnEnvironment(
-      { provider: "codex", env: { LICTOR_CODEX_SANDBOX: "danger-full-access", CONCORDIA_DELEGATION_RUN_ID: "run-1" } },
+      { origin: "self", provider: "codex", env: { LICTOR_CODEX_SANDBOX: "danger-full-access", CONCORDIA_DELEGATION_RUN_ID: "run-1" } },
       {
         SATELLES_CODEX_SANDBOX: "danger-full-access",
         lictor_codex_sandbox: "danger-full-access",
@@ -313,14 +330,14 @@ describe("buildSessionSpawnEnvironment", () => {
     expect(Object.keys(adHoc).filter((k) => k.toUpperCase() === LICTOR_CODEX_SANDBOX_ENV)).toEqual([]);
 
     const notConfigured = buildSessionSpawnEnvironment(
-      { provider: "codex", env: { CONCORDIA_DELEGATION_RUN_ID: "run-2" } },
+      { origin: "self", provider: "codex", env: { CONCORDIA_DELEGATION_RUN_ID: "run-2" } },
       { SATELLES_CODEX_SANDBOX: "workspace-write" } as unknown as NodeJS.ProcessEnv,
       "run-2",
     );
     expect(notConfigured).not.toHaveProperty(LICTOR_CODEX_SANDBOX_ENV);
 
     const otherProvider = buildSessionSpawnEnvironment(
-      { provider: "claude", forumSessionHostAccess: true },
+      { origin: "self", provider: "claude", forumSessionHostAccess: true },
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
       "spawn-claude-forum",
     );
@@ -329,13 +346,13 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex (terminal) on macOS: env delta も同じ判定で LICTOR_CODEX_SANDBOX を決める", () => {
     const trusted = buildSpawnEnvDelta(
-      { provider: "codex", env: { CONCORDIA_DELEGATION_RUN_ID: "run-mac" } },
+      { provider: "codex", origin: "self", env: { CONCORDIA_DELEGATION_RUN_ID: "run-mac" } },
       "run-mac",
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
     );
     expect(trusted[LICTOR_CODEX_SANDBOX_ENV]).toBe("danger-full-access");
     const forged = buildSpawnEnvDelta(
-      { provider: "codex", env: { LICTOR_CODEX_SANDBOX: "danger-full-access" } },
+      { origin: "self", provider: "codex", env: { LICTOR_CODEX_SANDBOX: "danger-full-access" } },
       "spawn-mac",
       { SATELLES_CODEX_SANDBOX: "danger-full-access" } as unknown as NodeJS.ProcessEnv,
     );
@@ -344,7 +361,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + runtime=wsl: SATELLES_* 4変数を子envに注入する", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk" },
+      { origin: "self", provider: "codex-sdk" },
       {
         CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl",
         CONCORDIA_SATELLES_WSL_DISTRO: "Debian",
@@ -363,7 +380,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + runtime=wsl: 大文字小文字の異なる継承値で明示設定を上書きさせない", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk" },
+      { origin: "self", provider: "codex-sdk" },
       {
         CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl",
         CONCORDIA_SATELLES_WSL_USER: "configured-user",
@@ -377,7 +394,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk + runtime=wsl + 既定値: distro/user/binary は既定にフォールバック", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "codex-sdk" },
+      { origin: "self", provider: "codex-sdk" },
       { CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl" } as unknown as NodeJS.ProcessEnv,
       "spawn-wsl-defaults",
     );
@@ -391,7 +408,7 @@ describe("buildSessionSpawnEnvironment", () => {
 
   it("codex-sdk 以外の provider は runtime=wsl でも SATELLES_* を混入しない", async () => {
     const environment = buildSessionSpawnEnvironment(
-      { provider: "claude" },
+      { origin: "self", provider: "claude" },
       { CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl" } as unknown as NodeJS.ProcessEnv,
       "spawn-claude",
     );
@@ -404,7 +421,7 @@ describe("buildSessionSpawnEnvironment", () => {
   it("不正な CONCORDIA_SATELLES_CODEX_RUNTIME は spawn env 構築時に例外", async () => {
     expect(() =>
       buildSessionSpawnEnvironment(
-        { provider: "codex-sdk" },
+        { origin: "self", provider: "codex-sdk" },
         { CONCORDIA_SATELLES_CODEX_RUNTIME: "linux" } as unknown as NodeJS.ProcessEnv,
         "spawn-bad-runtime",
       ),
@@ -414,7 +431,7 @@ describe("buildSessionSpawnEnvironment", () => {
   it("不正な distro/user/codex binary は spawn env 構築時に例外", async () => {
     expect(() =>
       buildSessionSpawnEnvironment(
-        { provider: "codex-sdk" },
+        { origin: "self", provider: "codex-sdk" },
         {
           CONCORDIA_SATELLES_CODEX_RUNTIME: "wsl",
           CONCORDIA_SATELLES_WSL_DISTRO: "Ubuntu & calc.exe",
@@ -451,6 +468,7 @@ describe("codex-sdk (Satelles headless) spawn plumbing", () => {
     expect(
       buildSatellesArgs(
         {
+          origin: "self",
           provider: "codex-sdk",
           args: ["--model", "gpt-5.6-sol", "--effort", "xhigh"],
           env: { CONCORDIA_DELEGATION_PROMPT_FILE: "E:/tmp/prompt.md" },
@@ -459,7 +477,7 @@ describe("codex-sdk (Satelles headless) spawn plumbing", () => {
       ),
     ).toEqual(["satelles", "run", "--model", "gpt-5.6-sol", "--effort", "xhigh"]);
     expect(
-      buildSatellesArgs({ provider: "codex-sdk", args: ["--model", "gpt-5.6"] }, ["satelles"]),
+      buildSatellesArgs({ origin: "self", provider: "codex-sdk", args: ["--model", "gpt-5.6"] }, ["satelles"]),
     ).toEqual(["satelles", "serve", "--model", "gpt-5.6"]);
   });
 
@@ -529,7 +547,7 @@ describe("macOS direct spawn plumbing", () => {
   it("keeps launcher, provider, and user args as separate argv tokens", async () => {
     expect(
       buildDirectSpawnCommand(
-        { provider: "codex", args: ["--model", "gpt-5.6-sol", "a & b"] },
+        { origin: "self", provider: "codex", args: ["--model", "gpt-5.6-sol", "a & b"] },
         ["/usr/local/bin/node", "/workspace/Lictor/bin/lictor.mjs"],
       ),
     ).toEqual([
@@ -540,5 +558,25 @@ describe("macOS direct spawn plumbing", () => {
       "gpt-5.6-sol",
       "a & b",
     ]);
+  });
+});
+
+describe("spawnSession の個人契約の判定 (spec/feature/personal-contract-auto-stop.md)", () => {
+  it("self 以外の起点は、cwd の検証やプロセス起動より前に断る", async () => {
+    for (const origin of ["self-automation", "other"] as const) {
+      const result = await spawnSession({ provider: "claude", origin, cwd: "Z:/does-not-exist" });
+      expect(result.ok).toBe(false);
+      expect(result.ok ? "" : result.error).toContain(`personal_contract_unattended_launch_refused: origin=${origin}`);
+    }
+  });
+
+  it("持ち主の起動 (origin=self) は判定を素通りし、以降の検証に進む", async () => {
+    const result = await spawnSession({ origin: "self", provider: "claude", cwd: "Z:/does-not-exist" });
+    expect(result.ok ? "" : result.error).not.toContain("personal_contract_unattended_launch_refused");
+  });
+
+  it("起点の無い要求 (型をすり抜けた呼び出し) は other として断る (fail-closed)", async () => {
+    const result = await spawnSession({ provider: "claude", cwd: "Z:/does-not-exist" } as unknown as SpawnRequest);
+    expect(result.ok ? "" : result.error).toContain("personal_contract_unattended_launch_refused: origin=other");
   });
 });

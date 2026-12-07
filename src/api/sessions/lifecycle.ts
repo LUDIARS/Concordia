@@ -1,5 +1,7 @@
 import type { Hono } from "hono";
 import { sessionCategory } from "./category.js";
+import { launchRefusalResponse, requestLaunchOrigin } from "../launch-origin-request.js";
+import { LAUNCH_ORIGIN_METADATA_KEY, personalContractLaunchRefusal } from "../../personal-contract/launch-origin.js";
 import { pathExists } from "../../shared/fs-async.js";
 import type { ProcessManager } from "../../processes/manager.js";
 import type { DelegationRunRow } from "../../db/delegation-repo.js";
@@ -165,6 +167,8 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       }
       if (claimed?.emoji) meta.delegation_emoji = claimed.emoji;
       if (claimed?.callName) meta.delegation_call_name = claimed.callName;
+      // 起動の起点 (personal-contract-auto-stop.md)。質問待ちで切り離した委託の再開で「元が self か」を見る。
+      if (claimed?.launchOrigin) meta[LAUNCH_ORIGIN_METADATA_KEY] = claimed.launchOrigin;
       const delegationRunId = resolveDelegationRunIdForSession({
         metadataRunId: meta.delegation_run_id,
         pendingRunId: claimed?.runId ?? null,
@@ -592,8 +596,14 @@ app.post("/:id/fork", async (c) => {
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const cwd = parsed.data.cwd ?? parent.repo_path;
     const mode = parsed.data.mode ?? "tab";
+    // fork は WebUI の操作。管理トークンが一致したときだけ持ち主の操作 (self) とし、それ以外は個人契約では
+    // 起動しない (spec/feature/personal-contract-auto-stop.md)。
+    const launchOrigin = requestLaunchOrigin(c, null, deps, { acceptActor: false });
+    const refusal = personalContractLaunchRefusal(launchOrigin.origin);
+    if (refusal) return launchRefusalResponse(c, launchOrigin, refusal);
     const result = await spawnSession({
       provider: "claude",
+      origin: launchOrigin.origin,
       mode,
       cwd,
       args: ["--resume", parsed.data.claude_uuid],

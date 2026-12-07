@@ -62,7 +62,7 @@ updated: 2026-10-18
 | CC-PATROL-07 | 返信・追投稿は上限と hard cap を越えない | `canReply` / `evaluateFollowup`、`PATROL_HARD_CAPS` |
 | CC-PATROL-08 | 編集は revision を増やし、実行は取得時の版を固定。無効化は固定版より優先 | `updateWithRevision`、run.rule_revision、送信前の現在値再読 |
 | CC-PATROL-09 | 素材なし・素材元エラー・生成失敗・投稿・配達・結果不明を別状態で残す | `RunStatus`、error_code、画面の状態名 |
-| CC-PATROL-10 | 雑談の生成先を週間残量で選び、使用量不明を残量ありと推測しない | `patrol-model-policy.ts`、`patrol-text-runner.ts` |
+| CC-PATROL-10 | 雑談の生成先を別アカウントのキーの有無で選ぶ (Anthropic のキーがあれば Haiku、OpenAI だけなら Luna high)。巡回は Cc 自身の推論なので個人契約の週間残量では振り分けない ([個人契約での自動起動の停止](personal-contract-auto-stop.md)) | `patrol-text-runner.ts` |
 
 ### 雑談の生成モデル (2026-10-20 neco 指示)
 

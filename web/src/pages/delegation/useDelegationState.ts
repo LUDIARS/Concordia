@@ -3,6 +3,7 @@ import type { ModelTierChoice } from "./ModelTierSelect.js";
 import { Link } from "react-router-dom";
 import { fmtTs, api, statusBadge, type ModelCatalogItem, type SessionRow } from "../../api.js";
 import { RuntimeOptionsBuilder } from "../../components/RuntimeOptionsBuilder.js";
+import { sendWithAdminToken } from "../../lib/admin-token.js";
 import { EMPTY_FORM, getJson, mutate, type DelegationOptionSuggestion, type FormMode, type FormState, type InputSchemaItem, type QueueState, type RunRow, type Template } from "./model.js";
 
 export function useDelegationState() {
@@ -314,14 +315,22 @@ export function useDelegationState() {
         options = parsed as Record<string, unknown>;
       }
       const hasOptions = Object.keys(options).length > 0;
-      const r = await mutate("POST", "/v1/delegation/invoke", {
-        call_name: invokeFor.call_name,
+      // 持ち主の操作として起動する。委託の HTTP API (/v1/delegation/invoke) は AI セッションも呼ぶので個人契約では
+      // 起動しない。管理トークンを付けて spawn-session のテンプレ起動 (prompt 注入あり) に流す
+      // (spec/feature/personal-contract-auto-stop.md)。
+      const body = JSON.stringify({
+        template: invokeFor.call_name,
+        inject_prompt: true,
         args,
         cwd: invokeCwd.trim() || undefined,
-        triggered_by: "web-ui",
         model_tier: invokeTier || undefined,
         options: hasOptions ? options : undefined,
       });
+      const r = await sendWithAdminToken((adminHeaders) => fetch("/v1/admin/spawn-session", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...adminHeaders },
+        body,
+      }));
       const data = await r.json();
       setInvokeResult(data);
       await refresh();

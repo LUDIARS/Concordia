@@ -72,8 +72,9 @@ export function createConfluxLaunch(deps: {
         sourceDiscordChannelId: destination.kind === "discord" ? destination.address.channel_id : undefined,
         confluxSlackChannelId: destination.kind === "slack" ? destination.address.channel_id : undefined,
       });
+      // Conflux からの実装依頼は他人・組織起点 (origin=other)。個人契約では起動しない。
       const result = await spawnSession({
-        provider: "claude", cwd: target.cwd, cwdProvided: true, spawnId: enrollment,
+        provider: "claude", origin: "other", cwd: target.cwd, cwdProvided: true, spawnId: enrollment,
         title: "Conflux", env: interactiveSpawnEnvironment("claude", promptFile),
       });
       if (!result.ok) forgetPendingDelegationSpawnBySpawnId(enrollment);

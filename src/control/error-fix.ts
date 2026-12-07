@@ -107,7 +107,7 @@ export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixD
     const now = nowSec();
     if (now - lastSpawnAt < SPAWN_COOLDOWN_SEC) return null;
     lastSpawnAt = now;
-    void spawnSession({ provider: "codex", mode: "tab", cwd: fixerCwd, title: "[error-fixer]" }).then((r) => {
+    void spawnSession({ provider: "codex", origin: "self-automation", mode: "tab", cwd: fixerCwd, title: "[error-fixer]" }).then((r) => {
       if (r.ok) log.info(`spawned error-fixer Codex at ${fixerCwd} (pid=${r.pid})`);
       else log.warn(`error-fixer spawn failed: ${r.error}`);
     }, (err: unknown) => log.warn(`error-fixer spawn failed: ${(err as Error).message}`));

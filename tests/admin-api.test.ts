@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 import type { SpawnRequest } from "../src/control/spawner.js";
 
 function buildTestApp() {
@@ -20,7 +20,7 @@ describe("admin API", () => {
   it("POST /v1/admin/spawn-session rejects unknown provider", async () => {
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ provider: "ghost" }),
     });
     expect(r.status).toBe(400);
@@ -33,7 +33,7 @@ describe("admin API", () => {
 
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         provider: "claude",
         subsidiary_id: other.id,
@@ -63,7 +63,7 @@ describe("admin API", () => {
 
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         template: "codex-runtime-options",
         inject_prompt: true,
@@ -101,12 +101,12 @@ describe("admin API", () => {
 
     const templateResponse = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ template: "opus-direct-session", args: { task: "x" } }),
     });
     const directResponse = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         provider: "claude",
         model: "claude-opus-5",
@@ -145,7 +145,7 @@ describe("admin API", () => {
 
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         template: "failed-template-spawn",
         inject_prompt: true,
@@ -177,7 +177,7 @@ describe("admin API", () => {
 
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ template: "template-needs-project", args: { task: "cross-repository work" } }),
     });
 
@@ -206,7 +206,7 @@ describe("admin API", () => {
 
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         template: "codex-default-effort",
         inject_prompt: true,
@@ -246,7 +246,7 @@ describe("admin API", () => {
     try {
       const r = await env.app.request("/v1/admin/spawn-session", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
         body: JSON.stringify({
           template: "claude-branch-wt",
           inject_prompt: true,

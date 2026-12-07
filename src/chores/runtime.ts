@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Database } from "better-sqlite3";
 import { spawnSession } from "../control/spawner.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { recordPendingDelegationSpawn, forgetPendingDelegationSpawnBySpawnId } from "../control/pending-delegation-spawns.js";
 import { createChildLogger } from "../shared/logger.js";
 import { ChoresRepository } from "./repository.js";
@@ -15,7 +16,8 @@ export function createChoresRuntime(db: Database, workspaceRoot: () => string, i
     now: Date.now, id: randomUUID, cwd: (id) => join(workspaceRoot(), ".concordia-chores", id), isBlocked,
     execute: executeChoreCli,
     logError: (error) => log.error({ err: error }, "chore operation failed"),
-    continue: async (run) => {
+    launchRefusal: (origin) => personalContractLaunchRefusal(origin),
+    continue: async (run, origin) => {
       if (!run.spawn_id) return { ok: false, error: "継続起動IDがありません。" };
       // Preparation failures are known not to have launched anything.
       try {
@@ -27,7 +29,7 @@ export function createChoresRuntime(db: Database, workspaceRoot: () => string, i
         ].join("\n\n"), "utf8");
       } catch (error) { return { ok: false, error: String(error) }; }
       recordPendingDelegationSpawn({ cwd: run.cwd, spawnId: run.spawn_id, callName: "chore-continue" });
-      const result = await spawnSession({ provider: run.provider, cwd: run.cwd, cwdProvided: true,
+      const result = await spawnSession({ provider: run.provider, origin, cwd: run.cwd, cwdProvided: true,
         spawnId: run.spawn_id, title: "雑務の続き", args: ["continuation.mdを読み、元の雑務の続きを進めてください。"] });
       if (!result.ok) forgetPendingDelegationSpawnBySpawnId(run.spawn_id);
       return result.ok ? { ok: true } : result;

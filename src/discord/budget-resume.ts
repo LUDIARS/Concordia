@@ -7,6 +7,7 @@
  * @implements SPEC-USAGE-BUDGET-SUSPEND
  */
 
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type ButtonInteraction } from "discord.js";
 
 export const BUDGET_RESUME_PREFIX = "budget:resume:";
@@ -52,7 +53,7 @@ export async function handleBudgetResumeButton(
   const url = `${deps.concordiaUrl.replace(/\/$/, "")}/v1/usage-budgets/suspensions/${encodeURIComponent(sessionId)}/resume`;
   const response = await doFetch(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...internalActorHeaders() },
     body: JSON.stringify({ actor_user_id: interaction.user.id }),
   }).catch(() => null);
   const payload = response ? await response.json().catch(() => ({})) as { error?: string } : { error: "concordia_unreachable" };

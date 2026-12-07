@@ -1,5 +1,6 @@
 // @spec 初期ポリシーの版と照合
 import { expect, it, vi } from "vitest";
+import { createRepositorySearchGuidance } from "../../control/repo-search-capabilities.js";
 import { Hono } from "hono";
 import { makeTestDb } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
@@ -195,11 +196,14 @@ it("adds bounded search guidance only after selecting a registered repository", 
     expect(unknown.policy.fields.searchCapabilities).toBe("");
     deps.projectCodes.register({ code: "Search", project: "Search", repoPath: root, repoOrigin: null, addedBy: "fixture" });
     repo.patchSession("policy-fixture", { target_project: "Search", repo_path: root });
-    const selected = await resolveStartupPolicy(deps, repo.findSession("policy-fixture")!);
+    // vitest は isolate: false で動くので、プロセス共通の観測器は別のテストの観測で枠が埋まりうる。
+    // このテストは自分専用の観測器を使い、全体実行の負荷に合わせて上限も伸ばす。
+    const searchGuidance = createRepositorySearchGuidance({ inspectionTimeoutMs: 15_000 });
+    const selected = await resolveStartupPolicy({ ...deps, searchGuidance, searchObservationTimeoutMs: 18_000 }, repo.findSession("policy-fixture")!);
     expect(selected.policy.fields.searchCapabilities).toContain("typescript");
     expect(selected.policy.fields.searchCapabilities).toContain("作業先端末の実行可否は未確認");
   } finally { await rm(root, { recursive: true, force: true }); }
-}, 20_000); // 確定したリポジトリでは Cc ホストの検索手段を実際に調べる。全体実行の負荷では既定の 5 秒を超える。
+}, 30_000); // 確定したリポジトリでは Cc ホストの検索手段を実際に調べる。全体実行の負荷では既定の 5 秒を超える。
 
 it("discards a resolution when only the work target changed while lookup was pending", async () => {
   const { deps, repo } = fixture();

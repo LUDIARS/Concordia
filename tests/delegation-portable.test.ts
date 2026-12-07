@@ -13,7 +13,7 @@ import {
 function makeApp() {
   const db = makeTestDb();
   const repo = new DelegationRepo(db);
-  const service = new DelegationService({ repo, spawn: () => ({ ok: true, pid: 1, command: [] }) });
+  const service = new DelegationService({ refuseLaunch: () => null, repo, spawn: () => ({ ok: true, pid: 1, command: [] }) });
   const app = new Hono();
   app.route("/v1/delegation", delegationRouter({ repo, service }));
   return { app, repo };

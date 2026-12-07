@@ -14,7 +14,8 @@ const MAX_INFLIGHT = 4;
 const INSPECTION_TIMEOUT_MS = 5_000;
 
 /** Coalesce bounded host inspections; key by registered root, provider, and checkout identity. */
-export function createRepositorySearchService(port: RepositorySearchPort) {
+export function createRepositorySearchService(port: RepositorySearchPort, options: { inspectionTimeoutMs?: number } = {}) {
+  const inspectionTimeoutMs = options.inspectionTimeoutMs ?? INSPECTION_TIMEOUT_MS;
   const cache = new Map<string, { value: RepositorySearchCapabilities; expires: number }>();
   const inflight = new Map<string, Promise<RepositorySearchCapabilities>>();
   return async (root: string, provider: string): Promise<RepositorySearchCapabilities> => {
@@ -32,7 +33,7 @@ export function createRepositorySearchService(port: RepositorySearchPort) {
     });
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error("repository search inspection timed out")), INSPECTION_TIMEOUT_MS);
+      timeout = setTimeout(() => reject(new Error("repository search inspection timed out")), inspectionTimeoutMs);
     });
     const bounded = Promise.race([work, deadline]).finally(() => { if (timeout) clearTimeout(timeout); });
     inflight.set(key, bounded);
@@ -42,8 +43,12 @@ export function createRepositorySearchService(port: RepositorySearchPort) {
   };
 }
 
-const inspect = createRepositorySearchService({ identity: repositorySearchIdentity, inspect: readRepositorySearchSnapshot, now: Date.now });
+export type RepositorySearchGuidance = (root: string, provider: string) => Promise<string>;
 
-export async function repositorySearchGuidance(root: string, provider: string): Promise<string> {
-  return formatRepositorySearchGuidance(await inspect(root, provider));
+/** Build a guidance reader with its own cache and in-flight slots (the process-wide one is shared). */
+export function createRepositorySearchGuidance(options: { inspectionTimeoutMs?: number } = {}): RepositorySearchGuidance {
+  const inspect = createRepositorySearchService({ identity: repositorySearchIdentity, inspect: readRepositorySearchSnapshot, now: Date.now }, options);
+  return async (root, provider) => formatRepositorySearchGuidance(await inspect(root, provider));
 }
+
+export const repositorySearchGuidance: RepositorySearchGuidance = createRepositorySearchGuidance();

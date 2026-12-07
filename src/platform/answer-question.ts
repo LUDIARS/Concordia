@@ -7,10 +7,20 @@
  * として callback 注入する。
  */
 
-export type AnswerQuestionBody =
+/**
+ * 人が答えたときの回答者 (Discord・Slack の gateway が認証した ID)。質問待ちで切り離した委託を回答で
+ * 再開するとき、持ち主の回答かを引き直すのに使う (spec/feature/personal-contract-auto-stop.md)。
+ */
+export interface QuestionAnswerer {
+  platform: "discord" | "slack";
+  user_id: string;
+}
+
+export type AnswerQuestionBody = (
   | { question_id: number; answer_index: number }
   | { question_id: number; answer_indices: number[] }
-  | { question_id: number; other_text: string };
+  | { question_id: number; other_text: string }
+) & { answerer?: QuestionAnswerer };
 
 /**
  * 人以外が答えたときの回答者。人がボタン・自由入力・WebUI で答えたときは付けない。

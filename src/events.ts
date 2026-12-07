@@ -261,6 +261,8 @@ type ConcordiaEventPayload =
       answer_text: string;
       /** 人以外の回答者 (Genius の自動回答など)。人の回答では省略。 */
       answered_by?: "genius";
+      /** 人が答えたときの回答者 (入口が gateway の認証済み ID を渡したときだけ)。 */
+      answerer?: { platform: "discord" | "slack"; user_id: string };
       ts: number;
     }
   // picker がローカル回答で解決し、リモート回答なしに失効した（Lictor 通知）。

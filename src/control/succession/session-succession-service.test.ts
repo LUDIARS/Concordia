@@ -62,7 +62,7 @@ function harness(options: { session?: SessionRow | null; spawn?: (req: SpawnRequ
 describe("SessionSuccessionService (§2.2)", () => {
   it("handover: 自筆 handoff → 投稿 → spawn ID で登録 → spawn → 旧セッション ended → force-exit → 保険 kill の順", async () => {
     const h = harness();
-    const result = await createSessionSuccessionService(h.ports).handover("s1");
+    const result = await createSessionSuccessionService(h.ports).handover("s1", "self");
     expect(result).toEqual({ ok: true, spawnCommand: ["lictor"] });
     expect(h.calls).toEqual(["author", "record", "spawn", "appendEvent", "emitEnded", "forceExit", "insurance"]);
     expect(h.recorded).toEqual([{ cwd: "E:/Document/Ars/Concordia/.wt-a", spawnId: "spawn-1", handoff: "自筆の資料", goal: null, kind: "handover" }]);
@@ -71,22 +71,38 @@ describe("SessionSuccessionService (§2.2)", () => {
     expect(h.posts[0]).toBe("🤝 **次セッション引き継ぎ資料 (handover)**\n\n自筆の資料");
   });
 
-  it("自動起動の見出しは契機を示す", async () => {
-    const h = harness();
-    await createSessionSuccessionService(h.ports).handover("s1", { autoLabel: "ctx 72%" });
-    expect(h.posts[0]?.startsWith("🤝 **次セッション引き継ぎ資料 (自動: ctx 72%)**")).toBe(true);
+  it("自動起動の見出しは契機を示す", () => {
+    expect(handoverHeading({ autoLabel: "ctx 72%" })).toBe("🤝 **次セッション引き継ぎ資料 (自動: ctx 72%)**");
     expect(handoverHeading()).toBe("🤝 **次セッション引き継ぎ資料 (handover)**");
+  });
+
+  it.each(["self-automation", "other"] as const)("起点が %s の引継ぎ・再起動は、資料を書かせる前に断り後継を起動しない (spec/feature/personal-contract-auto-stop.md)", async (origin) => {
+    const h = harness();
+    const service = createSessionSuccessionService(h.ports);
+    for (const result of [await service.handover("s1", origin, { autoLabel: "ctx 72%" }), await service.relictor("s1", origin)]) {
+      expect(result.ok).toBe(false);
+      expect(result.ok ? "" : result.error).toContain("personal_contract_unattended_launch_refused");
+    }
+    expect(h.calls).toEqual([]);
+    expect(h.spawns).toEqual([]);
+    expect(h.posts).toEqual([]);
+  });
+
+  it("持ち主の引継ぎ (self) は後継に起点を渡して起動する", async () => {
+    const h = harness();
+    expect((await createSessionSuccessionService(h.ports).handover("s1", "self")).ok).toBe(true);
+    expect(h.spawns[0]).toMatchObject({ origin: "self" });
   });
 
   it("後継は旧セッションと同じ provider で立てる (Codex → codex)", async () => {
     const h = harness({ session: session({ provider: "codex-cli" }) });
-    await createSessionSuccessionService(h.ports).handover("s1");
+    await createSessionSuccessionService(h.ports).handover("s1", "self");
     expect(h.spawns[0]?.provider).toBe("codex");
   });
 
   it("spawn 失敗は 500 で pending を破棄し、 旧セッションを畳まない (回帰)", async () => {
     const h = harness({ spawn: async () => ({ ok: false, error: "boom" }) });
-    const result = await createSessionSuccessionService(h.ports).handover("s1");
+    const result = await createSessionSuccessionService(h.ports).handover("s1", "self");
     expect(result).toEqual({ ok: false, status: 500, error: "spawn failed: boom" });
     expect(h.forgotten).toEqual(["spawn-1"]);
     expect(h.statuses).toEqual([]);
@@ -96,10 +112,10 @@ describe("SessionSuccessionService (§2.2)", () => {
   it("同じセッションの継承が進行中なら 409 (回帰)", async () => {
     const h = harness();
     const service = createSessionSuccessionService(h.ports);
-    const first = service.relictor("s1");
+    const first = service.relictor("s1", "self");
     await Promise.resolve();
     expect(service.isInProgress("s1")).toBe(true);
-    expect(await service.handover("s1")).toEqual({ ok: false, status: 409, error: "session succession already in progress" });
+    expect(await service.handover("s1", "self")).toEqual({ ok: false, status: 409, error: "session succession already in progress" });
     h.release();
     expect((await first).ok).toBe(true);
     expect(service.isInProgress("s1")).toBe(false);
@@ -113,14 +129,14 @@ describe("SessionSuccessionService (§2.2)", () => {
     ["not lictor", { lictor: false }, 400, "not lictor-wrapped: no port"],
   ] as const)("前提を満たさなければ拒否する (%s)", async (_name, options, status, error) => {
     const h = harness(options);
-    expect(await createSessionSuccessionService(h.ports).handover("s1")).toEqual({ ok: false, status, error });
+    expect(await createSessionSuccessionService(h.ports).handover("s1", "self")).toEqual({ ok: false, status, error });
     expect(h.calls).toEqual([]);
   });
 
   it("投稿が失敗しても移行は続ける", async () => {
     const h = harness();
     h.ports.postHandoff = async () => { throw new Error("chat down"); };
-    expect((await createSessionSuccessionService(h.ports).handover("s1")).ok).toBe(true);
+    expect((await createSessionSuccessionService(h.ports).handover("s1", "self")).ok).toBe(true);
   });
 });
 

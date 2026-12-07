@@ -74,10 +74,17 @@ import { UsageBudgetTracker } from "../../src/cost/usage-budget-tracker.js";
 export const TEST_ADMIN_TOKEN = "test-admin-token";
 /** 管理操作 (設定・名簿の更新) の要求に付けるヘッダー。 */
 export const TEST_ADMIN_HEADERS = { "x-concordia-admin-token": TEST_ADMIN_TOKEN } as const;
+/** 内部トークン (Bot の adapter だけが持つ。行為者と discord:/slack: の出所を名乗るのに要る)。 */
+export const TEST_INTERNAL_TOKEN = "test-internal-actor-token";
+export const TEST_INTERNAL_HEADERS = { "x-concordia-internal-token": TEST_INTERNAL_TOKEN } as const;
 
 export interface TestAppOptions {
   /** 管理トークン。 省略時は TEST_ADMIN_TOKEN、 null で未設定 (fail-closed) を再現する。 */
   adminActorToken?: string | null;
+  /** 内部トークン。 省略時は TEST_INTERNAL_TOKEN、 null で未設定 (行為者を受けない) を再現する。 */
+  internalActorToken?: string | null;
+  /** 持ち主の判定器 (起動の起点の判定に使う)。 省略時は持ち主なし。 */
+  inputAuthority?: import("../../src/staff/owner-principal.js").InputAuthorityResolver;
   /** 事前に seed 済みの DB を共有する場合に指定 (省略時は makeTestDb)。 */
   db?: Database.Database;
   /** loadConfig({}) ベースの config への上書き。 */
@@ -229,7 +236,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
   // 副作用の隔離: logsDir / spawn token / delegation prompt を全て tmpdir に向ける。
   const logsDir = makeTestDir("concordia-test-logs-");
 
-  const delegationService = new DelegationService({
+  const delegationService = new DelegationService({ refuseLaunch: () => null,
     repo: delegation,
     promptsDir: join(logsDir, "delegation-prompts"),
     spawn: opts.delegationSpawn ?? (() => ({ ok: true, pid: null, command: [] })),
@@ -290,6 +297,8 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     inboxItems: () => inboxItems(db),
     sweeperRunOnce: async () => {},
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
+    inputAuthority: opts.inputAuthority,
+    internalActorToken: opts.internalActorToken === undefined ? TEST_INTERNAL_TOKEN : opts.internalActorToken,
     toolPath: "/abs/tools/concordia-hook.mjs",
     publicUrl: "http://127.0.0.1:11111",
     chatRoutes: opts.chatRoutes === false ? null : undefined,

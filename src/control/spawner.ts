@@ -16,6 +16,10 @@ import { withInternalAgentSettings } from "./internal-agent-settings.js";
 import { LICTOR_INITIAL_PROMPT_FILE_ENV } from "./launch-brief/launch-argument.js";
 import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
+import {
+  personalContractLaunchRefusal,
+  type LaunchOrigin,
+} from "../personal-contract/launch-origin.js";
 
 const log = createChildLogger("spawner");
 
@@ -51,6 +55,12 @@ export interface SpawnRequest {
   /** Internal only: prepared by spawnSession, never taken from HTTP/env input. */
   gitHooksDirectory?: string;
   provider: SpawnProvider;
+  /**
+   * Internal only: 起点 (設計 v0.4 §6)。HTTP / env からは受け取らない。必須で、self 以外は個人契約
+   * (この PC の CLI ログイン) では起動しない。呼び出し側は起点を必ず決めて渡す
+   * (spec/feature/personal-contract-auto-stop.md)。
+   */
+  origin: LaunchOrigin;
   args?: string[];
   cwd?: string;
   /**
@@ -589,10 +599,12 @@ export const LICTOR_CODEX_SANDBOX_ENV = "LICTOR_CODEX_SANDBOX";
 /**
  * A delegation run whose internally supplied run id matches the spawn identity,
  * or a Cc-managed forum template launch. Request env cannot forge either.
+ * 委託 run は持ち主本人の直接の操作 (origin=self) で起動したものだけ。無人・他人起点の run へ
+ * 操作者の danger-full-access を渡さない (spec/feature/personal-contract-auto-stop.md)。
  */
 function isTrustedCodexHostLaunch(req: SpawnRequest, spawnId: string): boolean {
   const runId = req.env?.CONCORDIA_DELEGATION_RUN_ID?.trim();
-  const isDelegationRun = Boolean(runId && runId === spawnId);
+  const isDelegationRun = Boolean(runId && runId === spawnId) && req.origin === "self";
   return isDelegationRun || req.forumSessionHostAccess === true;
 }
 
@@ -849,6 +861,9 @@ function spawnMacTerminalSession(req: SpawnRequest, launcher: string[]): SpawnRe
 }
 
 export async function spawnSession(req: SpawnRequest): Promise<SpawnResult> {
+  // 起点は必須。型をすり抜けた未指定 (JS からの呼び出し・古い記録) は other として断る (fail-closed)。
+  const refusal = personalContractLaunchRefusal(req.origin ?? "other");
+  if (refusal) return { ok: false, error: refusal };
   const isHeadless = HEADLESS_SPAWN_PROVIDERS.has(req.provider);
   if (!isHeadless && !isInteractiveSpawnPlatformSupported()) {
     return { ok: false, error: "interactive spawn currently requires Windows or macOS" };

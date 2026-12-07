@@ -120,12 +120,22 @@ export interface SettingDefinition {
    * `editable: false` の項目が 「なぜここで編集できないか」 を UI が説明できるようにする。
    */
   managedBy?: string;
+  /**
+   * 保存値によらず実効値を固定する条件。返り値があれば、その値が実効値になる (保存値は storedValue に残す)。
+   * 個人契約で止めた機能 (依頼窓口・Genius の自動回答) が、DB に ON が残っていても動かないことを表示に出す
+   * (spec/feature/personal-contract-auto-stop.md)。
+   */
+  effectiveOverride?: () => { value: SettingValue; note: string } | null;
 }
 
 /** 定義 + 現在値 + 出所。 API がこの形で返す。 */
-export interface ResolvedSetting extends SettingDefinition {
+export interface ResolvedSetting extends Omit<SettingDefinition, "effectiveOverride"> {
   /** 現在の実効値。 secret 系は常に null (値を返さない)。 */
   value: SettingValue;
+  /** effectiveOverride で実効値を固定したときの保存値。 */
+  storedValue?: SettingValue;
+  /** effectiveOverride で実効値を固定した理由。 */
+  effectiveNote?: string;
   /** secret 系のみ: 値が設定済みか。 secret 以外では undefined。 */
   set?: boolean;
   source: SettingSource;

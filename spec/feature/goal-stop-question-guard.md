@@ -33,7 +33,7 @@ Haiku の分類だけで答えていたため、「誰を招待するか」「Vi
 
 | 順 | 見るもの | 外れる条件 |
 |---|---|---|
-| 1 | 設定 `session.goal_stop_question_guard_enabled` (既定 ON) | 無効 |
+| 1 | 設定 `session.goal_stop_question_guard_enabled` (既定 OFF。2026-12-06 に ON から変更。無人の入力なので個人契約のセッションには渡さず、別アカウントのセッションができるまでは ON でも判定に進まない: [個人契約での自動起動の停止](personal-contract-auto-stop.md)) | 無効 |
 | 2 | 質問の種類・委託 | ask 以外 (plan_approval など)、委託の子の質問 (一次受けは親) |
 | 3 | セッションの状態 | active でない |
 | 4 | 前段の絞り込み (SPEC-GOAL-STOP-Q-01、純関数) | 破壊的操作・取り返しのつかない操作の語がある (削除・force push・本番・課金・公開・資格情報など)。「進める / 止める / 許可 / 見送る」を選ばせる形でない |

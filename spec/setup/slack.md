@@ -182,8 +182,10 @@ manifest で**作れないもの**は手動で残す:
    持てる)。
 2. テンプレを選ぶと `block_actions` が届き、`views.update` で **そのテンプレの `input_schema`
    入力欄**を追加(`target_repo` は作業ディレクトリ選択が兼ねるので描画しない)。
-3. 送信(`view_submission`)を **既存の Socket Mode 接続**で受け、`/v1/delegation/invoke` に
-   `{spawn:true, cwd, args(target_repo=作業ディレクトリ), extra_prompt=初回プロンプト}` で流す。
+3. 送信(`view_submission`)を **既存の Socket Mode 接続**で受け、`/v1/admin/spawn-session` のテンプレ起動に
+   `{template, inject_prompt:true, cwd, args(target_repo=作業ディレクトリ), prompt=初回プロンプト, requester_slack_user_id}` で流す。
+   Concordia は押した人を持ち主の判定で引き直し、持ち主のときだけ個人契約で起動する (委託の HTTP API は AI セッションも
+   呼ぶので個人契約では起動しない。[個人契約での自動起動の停止](../feature/personal-contract-auto-stop.md))。
    結果(`✅ 委託起動: <call_name> pid=…`)は運用チャンネルに通知。
 
 spawn / delegation と `/concordia end` は Socket Mode payload の Slack user ID を社員名簿
@@ -201,7 +203,7 @@ Workflow Builder の `function_executed` が actor ID を含まない構成で�
 実装は `src/slack/delegation-modal.ts`(view 組み立て/選択・送信パース、純粋)+
 `src/slack/slash.ts`(`listDelegationTemplates` / `invokeDelegation`)+ `src/slack/bot.ts` の
 `slash_commands` / `interactive`(`block_actions` の views.update と `view_submission`)+
-`src/delegation/service.ts`(`extra_prompt` 追記)。
+`src/api/register-core.ts`(テンプレ起動と初回プロンプトの追記)。
 
 > アクティブなテンプレが無い場合は ephemeral で案内。`/co-spawn claude [cwd]`(引数あり)は
 > 従来どおり **素のセッション**を即 spawn するフォールバックとして残る。

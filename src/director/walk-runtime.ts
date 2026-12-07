@@ -42,6 +42,7 @@ export interface CuriosityWalkDeps {
       args: Record<string, unknown>;
       cwd: string;
       triggered_by?: string;
+      origin?: import("../personal-contract/launch-origin.js").LaunchOrigin;
       options?: Record<string, unknown>;
     }): Promise<{ ok: true; run: { id: string; status: string } } | { ok: false; error: string }>;
   };
@@ -117,6 +118,7 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
         material_b: `${pair.b.label} — ${pair.b.detail}`,
         team_label: team ? team.name : "",
       },
+      origin: "self-automation",
       triggered_by: `curiosity-walk:${walk.id}`,
       // 投稿先は本社「ぼやき」1 本なので session/run は本社帰属にする。選ばれた
       // チームとの対応は curiosity_walks.team_id/subsidiary_id が正本として保持する。

@@ -94,7 +94,7 @@ describe("spawn arg builder", () => {
   // escapeCmdArg で個別にエスケープしてから結合される (継続レビュー指摘)。
   // 期待値も同じ関数で組み立て、 エスケープ形式そのものへの依存を避ける。
   it("default tab mode", async () => {
-    expect(buildWtArgs({ provider: "claude" })).toEqual([
+    expect(buildWtArgs({ origin: "self", provider: "claude" })).toEqual([
       "--window",
       "0",
       "new-tab",
@@ -109,6 +109,7 @@ describe("spawn arg builder", () => {
   it("window mode + codex + title + cwd + extra args", async () => {
     expect(
       buildWtArgs({
+        origin: "self",
         provider: "codex",
         mode: "window",
         title: "[Cx] test",
@@ -132,7 +133,7 @@ describe("spawn arg builder", () => {
   });
 
   it("gemini provider produces `lictor gemini` argv", async () => {
-    expect(buildWtArgs({ provider: "gemini", mode: "tab" })).toEqual([
+    expect(buildWtArgs({ origin: "self", provider: "gemini", mode: "tab" })).toEqual([
       "--window",
       "0",
       "new-tab",

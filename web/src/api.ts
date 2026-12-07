@@ -794,6 +794,9 @@ export interface SettingItem {
   value: unknown;
   set?: boolean;
   source: SettingSource;
+  /** 実効値が保存値と違うとき (個人契約で止めた機能など) の保存値と、その理由。 */
+  storedValue?: unknown;
+  effectiveNote?: string;
 }
 
 export interface SettingsSectionPayload {
@@ -940,8 +943,10 @@ export const api = {
   metrics: () => get<{ snapshot: HostSnapshot | null }>("/v1/monitor/metrics"),
   session: (id: string) =>
     get<{ session: SessionRow; events: SessionEvent[] }>(`/v1/sessions/${encodeURIComponent(id)}`),
+  // WebUI の入力 (source "web-ui") は持ち主の入力として個人契約のセッションへ届くので、管理トークンを付ける
+  // (spec/feature/personal-contract-auto-stop.md)。
   sessionInject: (id: string, text: string, source?: string) =>
-    post<{ ok: boolean; ts: number }>(`/v1/sessions/${encodeURIComponent(id)}/inject`, {
+    adminSend<{ ok: boolean; ts: number }>("POST", `/v1/sessions/${encodeURIComponent(id)}/inject`, {
       text,
       ...(source ? { source } : {}),
     }),
@@ -971,8 +976,10 @@ export const api = {
   sessionRename: (id: string, text: string) => post<{ ok: true }>(`/v1/sessions/${encodeURIComponent(id)}/title`, { text }),
   pushPublicKey: () => get<{ public_key: string }>("/v1/push/vapid-public-key"),
   pushSubscribe: (clientId: string, subscription: PushSubscriptionJSON) => post<{ ok: true }>("/v1/push/subscriptions", { client_id: clientId, subscription }),
+  // fork は新しいセッションを起動する。持ち主の操作であることを管理トークンで示す。
   sessionFork: (id: string, body: { claude_uuid: string; cwd?: string; mode?: "tab" | "window" }) =>
-    post<{ ok: boolean; pid: number | null; command: string[] }>(
+    adminSend<{ ok: boolean; pid: number | null; command: string[] }>(
+      "POST",
       `/v1/sessions/${encodeURIComponent(id)}/fork`,
       body,
     ),
@@ -1135,7 +1142,9 @@ export const api = {
     /** 自由テキストの初回プロンプト */
     prompt?: string;
   }) =>
-    post<{
+    // WebUI からの起動は持ち主の操作。管理トークンが一致したときだけ個人契約で起動する
+    // (spec/feature/personal-contract-auto-stop.md)。
+    adminSend<{
       ok: boolean;
       pid: number | null;
       command: string[];
@@ -1148,6 +1157,7 @@ export const api = {
       worktree_created?: boolean;
       error?: string;
     }>(
+      "POST",
       "/v1/admin/spawn-session",
       body,
     ),

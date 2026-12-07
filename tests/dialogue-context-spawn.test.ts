@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
 type Env = ReturnType<typeof makeTestApp>;
 
@@ -54,7 +54,7 @@ describe("dialogue context on department spawn", () => {
 
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({
         department: department.id,
         cwd: env.logsDir,
@@ -81,7 +81,7 @@ describe("dialogue context on department spawn", () => {
 
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ provider: "claude", cwd: env.logsDir }),
     });
     expect(response.status).toBe(200);
@@ -104,7 +104,7 @@ describe("dialogue context on department spawn", () => {
     const text = "Fg 再審査\r\nClaude Cloud への引き継ぎ";
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ provider: "claude", department: department.id, cwd: env.logsDir,
         prompt: { value: text, PSPath: "FileSystem::unused.md", ReadCount: 1 } }),
     });
@@ -119,7 +119,7 @@ describe("dialogue context on department spawn", () => {
   it("rejects an unreadable prompt before launching a session", async () => {
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ provider: "claude", cwd: env.logsDir, prompt: { PSPath: "unused.md" } }),
     });
     expect(response.status).toBe(400);
@@ -135,7 +135,7 @@ describe("dialogue context on department spawn", () => {
 
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ department: general.department.id, provider: "claude", cwd: env.logsDir, prompt: "敵の出現数を減らして" }),
     });
     expect(response.status).toBe(200);
@@ -148,7 +148,7 @@ describe("dialogue context on department spawn", () => {
     const department = qaDepartment();
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
       body: JSON.stringify({ department: department.id, cwd: env.logsDir, prompt: "DDD って何が良いの" }),
     });
     expect(response.status).toBe(200);

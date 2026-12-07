@@ -8,7 +8,7 @@ import { buildStartupPolicy, readStartupPolicy, startupPolicyDelta, STARTUP_POLI
 import { SESSION_WORK_POLICY_SOURCE } from "../../control/session-work-policy.js";
 import { selectStartupPolicyProject } from "../../control/startup-policy-project.js";
 import { createChildLogger } from "../../shared/logger.js";
-import { repositorySearchGuidance } from "../../control/repo-search-capabilities.js";
+import { repositorySearchGuidance, type RepositorySearchGuidance } from "../../control/repo-search-capabilities.js";
 import { isWorkspaceRootCwd } from "../../control/session-work-policy.js";
 import { createProjectResolver } from "../../projects/project-resolver.js";
 import { contextEvidenceKey, hasConfirmedContextPresence } from "../../control/inject-context-presence.js";
@@ -16,7 +16,13 @@ import { resolveMajorInjectText } from "../../control/major-inject-resolver.js";
 import { selectContextScope } from "../../control/inject-context-scope.js";
 import { deliverProjectRules } from "../../control/project-rules-delivery.js";
 
-export type PolicyDeps = Pick<SessionsApiDeps, "repo" | "projectCodes" | "resolveProjectStartupWorkflow" | "resolveWorkspaceRoots" | "majorInject" | "resolveContextLinks" | "departmentStartupInject" | "openBountyEvents">;
+export type PolicyDeps = Pick<SessionsApiDeps, "repo" | "projectCodes" | "resolveProjectStartupWorkflow" | "resolveWorkspaceRoots" | "majorInject" | "resolveContextLinks" | "departmentStartupInject" | "openBountyEvents"> & {
+  /** Upper bound for observing the Cc host's search tools. Tests under heavy load pass a longer bound. */
+  searchObservationTimeoutMs?: number;
+  /** Reader of the Cc host's search tools. Defaults to the process-wide reader, whose in-flight slots are shared. */
+  searchGuidance?: RepositorySearchGuidance;
+};
+const DEFAULT_SEARCH_OBSERVATION_TIMEOUT_MS = 5_500;
 const log = createChildLogger("startup-policy");
 const samePath = (a: string, b: string) => a.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() === b.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
@@ -32,7 +38,7 @@ export async function resolveStartupPolicy(deps: PolicyDeps, session: Pick<Sessi
     : { praeforma: "", anatomia: "" };
   const scope = selectContextScope(contextPresence, project ? project.ddd_enabled === 1 : null, links);
   const searchCapabilitiesText = includeSearch && confirmedRepo
-    ? await boundedSearchGuidance(session.repo_path, session.provider).catch(() => "[Cc search environment] 確定済みリポジトリのCcホスト観測を取得できませんでした。作業先端末で検索手段を確認してください。")
+    ? await boundedSearchGuidance(deps.searchGuidance ?? repositorySearchGuidance, session.repo_path, session.provider, deps.searchObservationTimeoutMs ?? DEFAULT_SEARCH_OBSERVATION_TIMEOUT_MS).catch(() => "[Cc search environment] 確定済みリポジトリのCcホスト観測を取得できませんでした。作業先端末で検索手段を確認してください。")
     : "";
   return buildStartupPolicy({ repoPath: session.repo_path, repoOrigin: session.repo_origin, observedBranch: session.branch,
     provider: session.provider, pendingSpawn: requestedBranch ? { branch: requestedBranch, project: null } : null,
@@ -45,12 +51,12 @@ export async function resolveStartupPolicy(deps: PolicyDeps, session: Pick<Sessi
     anatomiaContext: scope.anatomia ? resolveMajorInjectText("session.context.anatomia", deps.majorInject, { url: scope.anatomia }) : "" });
 }
 
-async function boundedSearchGuidance(root: string, provider: string): Promise<string> {
+async function boundedSearchGuidance(guidance: RepositorySearchGuidance, root: string, provider: string, timeoutMs: number): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      repositorySearchGuidance(root, provider),
-      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("search observation timed out")), 5_500); }),
+      guidance(root, provider),
+      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("search observation timed out")), timeoutMs); }),
     ]);
   } finally { if (timer) clearTimeout(timer); }
 }

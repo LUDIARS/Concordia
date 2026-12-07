@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
+import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDb, closeDb } from "./db/index.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
@@ -87,7 +88,7 @@ async function main(): Promise<void> {
   // (seed は main プロセスの boot が担う。 ここは read-only)。
   const injectManualsRepo = new InjectManualsRepo(db);
   const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
-  const service = new DelegationService({
+  const service = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
     roleMap: createRoleMapSource(db),

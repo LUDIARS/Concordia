@@ -36,25 +36,16 @@ const log = { warn: () => {} };
 describe("createIssueModelResolver", () => {
   // SQLite の is_active は number。 boolean へ寄せ損ねると候補が 0 件になり、
   // 「常にテンプレ既定」に黙って落ちる。
-  it("resolves candidates from the delegation templates", async () => {
-    const resolve = createIssueModelResolver({
-      listTemplates: () => TEMPLATES,
-      log,
-      collectUsage: async () => ({
-        codexWeekly: { usedPct: 10, resetAtSec: null },
-        claudeWeekly: { usedPct: 99, resetAtSec: null },
-        fableUsedPct: null,
-      }),
-    });
-    const picked = await resolve({ issueBody: "直して" });
-    expect(picked).toMatchObject({ nick: "sol", model: "gpt-5.6-sol", source: "usage_balance" });
+  // Issue からの起動は他人起点。個人契約の残量では振り分けず、本文の指定が無ければテンプレ既定 (null)。
+  it("does not balance by personal-contract usage when the body names no model", async () => {
+    const resolve = createIssueModelResolver({ listTemplates: () => TEMPLATES, log });
+    expect(await resolve({ issueBody: "直して" })).toBeNull();
   });
 
   it("keeps the issue body's own choice", async () => {
     const resolve = createIssueModelResolver({
       listTemplates: () => TEMPLATES,
       log,
-      collectUsage: async () => { throw new Error("usage must not be fetched for an explicit choice"); },
     });
     const picked = await resolve({ issueBody: "model: opus\n\n直して" });
     expect(picked).toMatchObject({ nick: "opus", model: "claude-opus-5", source: "issue_body" });
@@ -64,7 +55,6 @@ describe("createIssueModelResolver", () => {
     const resolve = createIssueModelResolver({
       listTemplates: () => [template({ call_name: "opus-mid", is_active: 0 })],
       log,
-      collectUsage: async () => ({ codexWeekly: null, claudeWeekly: null, fableUsedPct: null }),
     });
     expect(await resolve({ issueBody: "b" })).toBeNull();
   });

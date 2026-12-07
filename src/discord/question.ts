@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -320,7 +321,7 @@ export async function sendAnswerForQuestion(
     try {
       const res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...internalActorHeaders() },
         body: JSON.stringify(body),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: unknown; answer_text?: unknown };
@@ -398,7 +399,7 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
     const result = await sendAnswerForQuestion(
       answerDeps(row.session_id),
       row.session_id,
-      { question_id: questionId, other_text: text } satisfies AnswerBody,
+      { question_id: questionId, other_text: text, answerer: { platform: "discord", user_id: interaction.user.id } } satisfies AnswerBody,
     );
     if (!result.ok) {
       await interaction.editReply({ content: `Answer failed: ${result.error}` });
@@ -449,6 +450,8 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
     return;
   }
   await interaction.deferUpdate();
+  // 回答者 (gateway が認証した ID)。質問待ちで切り離した委託の再開で、持ち主の回答かを引き直す。
+  body = { ...body, answerer: { platform: "discord", user_id: interaction.user.id } };
   const result = await sendAnswerForQuestion(answerDeps(row.session_id), row.session_id, body);
   if (!result.ok) {
     await interaction.followUp({ content: `Answer failed: ${result.error}`, ephemeral: true });

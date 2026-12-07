@@ -78,6 +78,7 @@ export function createConversationServicePorts(deps: {
         branch: pkg.branch,
         worktree: true,
         task_binding: "caller",
+        origin: "self-automation", // 引継ぎ後の後継の自動起動
         triggered_by: deps.buildThreadTrigger(conversation.guild_id, conversation.thread_id),
         spawn: true,
         parent_session_id: null,

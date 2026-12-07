@@ -92,6 +92,8 @@ describe("SubsidiaryBotManager: 個人の予算の port をゲートへ渡す", 
     const seen: unknown[] = [];
     let guardCalls = 0;
     const manager = new SubsidiaryBotManager({
+      // 個人の予算の判定を確かめるため、個人契約の停止 (既定) は外す。
+      launchRefusal: () => null,
       subsidiaryRepo: repo,
       harnessRepo: { list: () => [] } as never,
       delegationRepo: new DelegationRepo(db),

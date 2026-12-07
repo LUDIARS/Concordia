@@ -4,6 +4,7 @@
  *
  * @implements spec/feature/federation-link.md §本社からのセッション起動
  */
+import { FEDERATION_LAUNCH_VIA } from "../personal-contract/launch-actor.js";
 import type { SettingsStore } from "../admin/settings-store.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus } from "../events.js";
@@ -101,6 +102,8 @@ export function startRemoteSessionSite(input: {
           ...remoteSpawnRequestFields(request.options),
           cwd: request.cwd,
           prompt: request.prompt,
+          // 連合の拠点の起動は other (spec/feature/personal-contract-auto-stop.md)。個人契約では起動しない。
+          launch_via: FEDERATION_LAUNCH_VIA,
           source_discord_guild_id: request.guildId,
           source_discord_channel_id: request.channelId,
           ...(request.authorId ? { requester_discord_user_id: request.authorId } : {}),

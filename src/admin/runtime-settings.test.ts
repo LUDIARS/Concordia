@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { DEFAULT_MAIN_PUSH_ALLOWLIST, MAIN_PUSH_ALLOWLIST_ENV } from "../harness/main-push-allowlist.js";
 import { RuntimeSettingsStore } from "./runtime-settings.js";
+import { getSetting } from "../config/settings/registry.js";
 import type { SettingsStore } from "./settings-store.js";
 
 /** in-memory な SettingsStore (DB 不要 — 解決順だけを検証する)。 */
@@ -95,5 +96,39 @@ describe("RuntimeSettingsStore.getLanguageGuardEnabled", () => {
     expect(settings.getLanguageGuardEnabled()).toBe(false);
     store.set("admin.language_guard_enabled", "true");
     expect(settings.getLanguageGuardEnabled()).toBe(true);
+  });
+});
+
+describe("RuntimeSettingsStore の無人処理の既定 (spec/feature/personal-contract-auto-stop.md)", () => {
+  it("Genius の自動回答と依頼窓口は既定 OFF。DB に ON が残っていても、別アカウントの経路ができるまで実効値は OFF", () => {
+    const store = makeStore();
+    const settings = new RuntimeSettingsStore(store);
+    expect(settings.getGoalStopQuestionGuardEnabled()).toBe(false);
+    expect(settings.getDeskEnabled()).toBe(false);
+    store.set("admin.goal_stop_question_guard_enabled", "1");
+    store.setBoolean("admin.desk_enabled", true);
+    expect(settings.getGoalStopQuestionGuardEnabled()).toBe(false);
+    expect(settings.getDeskEnabled()).toBe(false);
+  });
+});
+
+describe("設定画面の実効値 (spec/feature/personal-contract-auto-stop.md)", () => {
+  const db = (meta: Record<string, string>) => ({
+    readMeta: (key: string) => meta[key] ?? null,
+    readDiscord: () => null,
+    readSlack: () => null,
+    readRevisor: () => null,
+    readGithub: () => null,
+  });
+
+  it("DB に ON が残っていても、依頼窓口と Genius の自動回答は実効値 OFF を表示し、保存値と理由を添える", () => {
+    const stored = db({ "admin.desk_enabled": "1", "admin.goal_stop_question_guard_enabled": "1" });
+    for (const key of ["desk.enabled", "session.goal_stop_question_guard_enabled"]) {
+      const resolved = getSetting(key, stored, {});
+      expect(resolved?.value).toBe(false);
+      expect(resolved?.storedValue).toBe(true);
+      expect(resolved?.effectiveNote).toMatch(/別アカウント/);
+      expect(resolved).not.toHaveProperty("effectiveOverride");
+    }
   });
 });

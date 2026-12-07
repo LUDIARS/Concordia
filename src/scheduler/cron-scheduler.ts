@@ -132,6 +132,7 @@ export function startCronScheduler(
           args,
           // 未指定なら テンプレートの default_cwd が使われる (caller cwd は default_cwd より優先される)。
           cwd: job.cwd,
+          origin: "self-automation",
           triggered_by,
           ...(target.options ? { options: target.options } : {}),
         });

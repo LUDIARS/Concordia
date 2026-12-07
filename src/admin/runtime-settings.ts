@@ -1,3 +1,4 @@
+import { personalContractStoppedFlag } from "../personal-contract/launch-origin.js";
 import {
   DEFAULT_MAIN_PUSH_ALLOWLIST,
   MAIN_PUSH_ALLOWLIST_ENV,
@@ -157,13 +158,15 @@ export class RuntimeSettingsStore {
   }
 
   /**
-   * ゴールを止めるだけの質問に Cc が「推奨案で進めて」と答えるか (既定 ON — 2026-11-12 neco 指示)。
-   * 解決順は DB (WebUI 設定) → 既定。
+   * ゴールを止めるだけの質問に Cc が「推奨案で進めて」と答えるか。解決順は DB (WebUI 設定) → 既定。
+   * 既定 OFF: Genius の自動回答は無人の入力で、別アカウントのセッションにだけ渡す
+   * (設計 v0.4 §5.1、spec/feature/personal-contract-auto-stop.md。旧既定 ON は 2026-11-12 neco 指示)。
    */
   getGoalStopQuestionGuardEnabled(): boolean {
     const raw = this.store.get(KEYS.goalStopQuestionGuard);
-    if (raw !== null && raw.trim() !== "") return raw === "1" || raw === "true";
-    return true;
+    const stored = raw !== null && raw.trim() !== "" ? raw === "1" || raw === "true" : false;
+    // 個人契約では無人の回答を渡さない。DB に ON が残っていても実効値は OFF (personal-contract-auto-stop.md)。
+    return personalContractStoppedFlag(stored);
   }
 
   /**
@@ -189,7 +192,9 @@ export class RuntimeSettingsStore {
   /** Cc 内の管制セッション本体を起動するか (Cc v5 は既定 OFF、spec/feature/control-session.md §1)。 */
   getControlSessionBodyEnabled(): boolean { return this.flag(KEYS.controlSessionBody, false); }
   /** 依頼窓口の新規受付 (既定 ON、spec/feature/request-desk.md)。 */
-  getDeskEnabled(): boolean { return this.flag(KEYS.deskEnabled, true); }
+  /** 既定 OFF: 依頼窓口からの起動は他人起点で、別アカウントへ移すまで止める (spec/feature/personal-contract-auto-stop.md)。 */
+  /** 依頼窓口からの起動は他人起点。DB に ON が残っていても実効値は OFF (personal-contract-auto-stop.md)。 */
+  getDeskEnabled(): boolean { return personalContractStoppedFlag(this.flag(KEYS.deskEnabled, false)); }
   /** 依頼から起動するセッションの部署。空は部署なし。 */
   getDeskDepartmentId(): string | null { return this.store.get(KEYS.deskDepartment)?.trim() || null; }
   /** 管制カードの捌きを dots に頼むか (既定 ON、spec/feature/control-cards.md)。 */

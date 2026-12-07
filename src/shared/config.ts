@@ -63,7 +63,7 @@ export interface ConcordiaConfig {
    * env `CONCORDIA_REAPER_SESSION_END_GRACE_SEC` (既定 300)。
    */
   reaperSessionEndGraceSec: number;
-  /** 停止セッションの続行 nudge の有効/無効。 env `CONCORDIA_STALL_NUDGE_ENABLED` (既定 ON)。 */
+  /** 停止セッションの続行 nudge の有効/無効。 env `CONCORDIA_STALL_NUDGE_ENABLED` (既定 OFF、spec/feature/personal-contract-auto-stop.md)。 */
   stallNudgeEnabled: boolean;
   /** 停止 nudge の走査間隔 (ms)。 env `CONCORDIA_STALL_NUDGE_INTERVAL_MS` (既定 10 分)。 */
   stallNudgeIntervalMs: number;
@@ -216,7 +216,7 @@ export function loadConfig(env = process.env, probe: ConfigProbe = {}): Concordi
     reaperMinAgeSec: Number(env.CONCORDIA_REAPER_MIN_AGE_SEC ?? "180"),
     reaperLostGraceSec: Number(env.CONCORDIA_REAPER_LOST_GRACE_SEC ?? "300"),
     reaperSessionEndGraceSec: Number(env.CONCORDIA_REAPER_SESSION_END_GRACE_SEC ?? "300"),
-    stallNudgeEnabled: (env.CONCORDIA_STALL_NUDGE_ENABLED ?? "1") !== "0",
+    stallNudgeEnabled: env.CONCORDIA_STALL_NUDGE_ENABLED === "1",
     stallNudgeIntervalMs: Number(env.CONCORDIA_STALL_NUDGE_INTERVAL_MS ?? "600000"),
     // 10 分。 巡回間隔 (stallNudgeIntervalMs) と揃えて「ゴールへ進んでいないセッションを
     // 10 分ごとに確認する」を成立させる (2026-08-09 neco 指示)。 1 時間では、 止まっている

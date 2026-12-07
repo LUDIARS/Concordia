@@ -16,6 +16,7 @@
  * @implements SPEC-USAGE-BUDGET-API
  */
 
+import { INTERNAL_ACTOR_TOKEN_HEADER, internalActorVerified } from "../shared/internal-actor-token.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
@@ -58,6 +59,11 @@ export interface UsageBudgetsApiDeps {
   listSuspended?: () => SessionRow[];
   /** 中断したセッションの再開。 未注入なら再開の API は無い。 */
   resume?: (sessionId: string, actorUserId: string) => Promise<BudgetResumeResult>;
+  /**
+   * 内部トークン (src/shared/internal-actor-token.ts)。再開の `actor_user_id` は、これを付けた Bot の要求からだけ受ける。
+   * 未設定なら再開を断る (fail-closed。spec/feature/personal-contract-auto-stop.md)。
+   */
+  internalActorToken?: string | null;
 }
 
 export function usageBudgetsRouter(deps: UsageBudgetsApiDeps): Hono {
@@ -144,6 +150,9 @@ export function usageBudgetsRouter(deps: UsageBudgetsApiDeps): Hono {
     app.post("/suspensions/:sessionId/resume", async (c) => {
       const body = ResumeSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "invalid_resume" }, 400);
+      if (!internalActorVerified(c.req.header(INTERNAL_ACTOR_TOKEN_HEADER), deps.internalActorToken)) {
+        return c.json({ error: "internal_actor_token_required" }, 403);
+      }
       const result = await resume(c.req.param("sessionId"), body.data.actor_user_id);
       if (!result.ok) return c.json({ error: result.error }, result.status);
       return c.json({ ok: true, pid: result.pid });

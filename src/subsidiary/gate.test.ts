@@ -4,7 +4,8 @@ import { SubsidiaryRepo, type SubsidiaryRow } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { seedHarnessRules } from "./harness-seed.js";
-import { processSubsidiaryRequest, type SubsidiaryGateDeps } from "./gate.js";
+import { processSubsidiaryRequest, SUBSIDIARY_PERSONAL_CONTRACT_REPLY, type SubsidiaryGateDeps } from "./gate.js";
+import { PERSONAL_CONTRACT_REFUSED } from "../personal-contract/launch-origin.js";
 
 let db: ReturnType<typeof makeTestDb>;
 let subRepo: SubsidiaryRepo;
@@ -31,6 +32,8 @@ function makeDeps(runClaudeOut: string | { ok: boolean; stdout: string; stderr: 
     // 最小スタブ: gate は所有 delegation を invokeDefinition で起動する。
     delegationService: { invokeDefinition: invoke } as unknown as SubsidiaryGateDeps["delegationService"],
     runClaude,
+    // 以降のテストは別アカウントで起動できる前提でゲートの中身を確かめる。個人契約の既定は末尾の describe。
+    launchRefusal: () => null,
   };
   return { deps, invoke };
 }
@@ -209,5 +212,25 @@ describe("processSubsidiaryRequest", () => {
       subsidiary: sub, platform: "discord", userId: "u1", userLabel: "alice", instruction: "x",
     });
     expect(r.outcome).toBe("spawn_failed");
+  });
+});
+
+describe("processSubsidiaryRequest 個人契約での停止 (spec/feature/personal-contract-auto-stop.md)", () => {
+  it("既定では他人起点の依頼として、ガード・予算・委託のどれにも進まず断る", async () => {
+    const { deps, invoke } = makeDeps(
+      '{"decision":"allow","reason":"ok","matched_call_name":"fix-content","violations":[],"lock_user":false}',
+    );
+    delete deps.launchRefusal;
+    const status = vi.fn(async () => ({ todayTokens: 0, budget: 100_000, blocked: false, dateIso: "2026-06-26" }));
+    deps.budget = { status };
+    const r = await processSubsidiaryRequest(deps, {
+      subsidiary: sub, platform: "discord", userId: "u1", userLabel: "alice", instruction: "README誤字直して",
+    });
+    expect(r.outcome).toBe("denied");
+    expect(r.reason).toContain(PERSONAL_CONTRACT_REFUSED);
+    expect(r.replyText).toBe(SUBSIDIARY_PERSONAL_CONTRACT_REPLY);
+    expect(deps.runClaude).not.toHaveBeenCalled();
+    expect(status).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

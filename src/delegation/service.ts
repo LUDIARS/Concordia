@@ -44,6 +44,7 @@ import {
 import { buildParttimerInject } from "./parttimer-inject.js";
 import { createDelegationMemoriaTask, type DelegationMemoriaPort } from "./memoria-task.js";
 import { createChildLogger } from "../shared/logger.js";
+import { personalQuotaRoutingAllowed } from "../personal-contract/launch-origin.js";
 import { baselineEffort, classifyTaskEffort, supportsAutomaticEffort, type EffortTaskBucket } from "./effort-policy.js";
 import type { DelegationEffortBlackbox } from "./effort-blackbox.js";
 import { buildInvocationPlan } from "./plan.js";
@@ -137,6 +138,12 @@ export interface InvokeResultErr {
 export type InvokeResult = InvokeResultOk | InvokeResultErr;
 
 export interface DelegationServiceDeps {
+  /**
+   * 起動の前に起点 (`input.origin`) を見て断る判定。断るなら理由、通すなら null を返す。
+   * 本番の配線で付け忘れないよう必須にする (本番は personalContractDelegationGate)。
+   * spec/feature/personal-contract-auto-stop.md
+   */
+  refuseLaunch: (input: InvokeInput) => string | null;
   modelQuota?: () => Promise<ModelQuota>;
   /**
    * agy (Antigravity CLI) の Claude 枠の残り % (取得失敗は null)。 注入されたときだけ、 Opus の起動要求を
@@ -270,7 +277,7 @@ export class DelegationService {
     findAgyDefinition: () => DelegationDefinition | null,
   ): Promise<DelegationDefinition> {
     const remainingPct = this.deps.agyClaudeRemainingPct;
-    if (!remainingPct) return def;
+    if (!remainingPct || !personalQuotaRoutingAllowed(input.origin)) return def;
     const result = await rerouteOpusToAgy({ def, input, findAgyDefinition, remainingPct });
     if (!result.rerouted) {
       if (result.reason !== "not_opus") log.info({ call_name: def.call_name, reason: result.reason }, "opus kept (agy reroute skipped)");
@@ -292,6 +299,15 @@ export class DelegationService {
   }
 
   private async runDefinition(def: DelegationDefinition, input: InvokeInput): Promise<InvokeResult> {
+    // 個人契約で起動してよいのは持ち主本人の直接の操作 (origin=self) だけ。prompt を作るだけ (spawn:false) は対象外。
+    if (input.spawn !== false) {
+      const refusal = this.deps.refuseLaunch(input);
+      if (refusal) {
+        log.warn({ call_name: input.call_name, origin: input.origin ?? null, triggered_by: input.triggered_by ?? null },
+          "delegation launch refused (personal contract)");
+        return { ok: false, error: refusal };
+      }
+    }
     if (input.pending_task_queue && (!this.queue || !this.deps.taskStore || !input.reserved_run_id || !input.expected_task_revision || input.spawn === false
       || resolveManualKind(def) !== IMPLEMENTATION_MANUAL_KIND || typeof input.args.taskflow_reference !== "string")) {
       return { ok: false, error: "Scheduled implementation requires the delegation queue and an Actio task reservation" };
@@ -583,7 +599,9 @@ export class DelegationService {
     let provider = applyDelegationProviderPolicy(requestedProvider);
     let modelInput = input.overrides?.model !== undefined ? input.overrides.model : def.model;
     let tierEffort: string | undefined;
-    if (shouldSpawn && (this.deps.modelQuota || input.model_tier) && (input.model_tier || modelTier(modelInput))) {
+    // 個人契約の残量での振り分けは、持ち主本人の作業 (origin=self) の中だけ (neco 決定 2026-12-06)。
+    if (shouldSpawn && personalQuotaRoutingAllowed(input.origin)
+      && (this.deps.modelQuota || input.model_tier) && (input.model_tier || modelTier(modelInput))) {
       if (!this.deps.modelQuota) return { ok: false, error: "delegation_model_quota_adapter_required" };
       const candidates: ModelCandidate[] = this.deps.repo.listTemplates({ includeInactive: false })
         .filter(t => (t.target_provider === "claude" || t.target_provider === "codex") && t.model)

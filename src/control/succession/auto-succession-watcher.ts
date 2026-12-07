@@ -91,7 +91,8 @@ export function createAutoSuccessionWatcher(ports: AutoSuccessionWatcherPorts): 
     ports.recordAttempt(session.id, autoHandoverRecordPatch({ attempted_at: ports.now(), measure: decision.measure }));
     const label = describeHandoverMeasure(decision.measure);
     ports.log.info(`auto-handover: 開始 session=${session.id} ${label} tokens=${decision.measure.tokens}`);
-    const result = await ports.succession.handover(session.id, { autoLabel: label });
+    // トークン閾値などで自動に起こす引継ぎは self-automation (個人契約では後継を起動しない)。
+    const result = await ports.succession.handover(session.id, "self-automation", { autoLabel: label });
     if (result.ok) ports.log.info(`auto-handover: 完了 session=${session.id}`);
     else ports.log.warn(`auto-handover: 失敗 session=${session.id} status=${result.status} error=${result.error} (再送しない)`);
   };

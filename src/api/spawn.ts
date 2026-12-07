@@ -37,11 +37,19 @@ import {
 import type { TeamsRepo } from "../db/teams-repo.js";
 import { SESSION_CAP_ERROR_PREFIX, type CompanySessionCapDecision } from "../cost/company-session-cap.js";
 
+import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
+
 const log = createChildLogger("api/spawn");
 
 export interface SpawnApiDeps {
   /** cwd Concordia was started in — used for token storage. */
   cwd?: string;
+  /**
+   * 管理トークン (T5)。spawn token はワークスペースのファイルにあり AI セッションも読めるので、
+   * 持ち主の操作とみなすのは管理トークンが一致したときだけ (spec/feature/personal-contract-auto-stop.md)。
+   */
+  adminActorToken?: string | null;
   /**
    * Workspace-root resolver used only by the central forbidden-root guard and
    * legacy info response. Omitting body.cwd no longer launches in this path;
@@ -125,6 +133,11 @@ export function spawnRouter(deps: SpawnApiDeps = {}): Hono {
     if (requestedTeam?.subsidiary_id) {
       return c.json({ error: "team_not_owned_by_head_office" }, 400);
     }
+    // 起点: 管理トークンが一致したときだけ self。行為者の自己申告は受けない。それ以外は self-automation で、
+    // 個人契約では起動しない (spec/feature/personal-contract-auto-stop.md)。
+    const launchOrigin = requestLaunchOrigin(c, body, { adminActorToken: deps.adminActorToken ?? null }, { acceptActor: false });
+    const launchRefusal = personalContractLaunchRefusal(launchOrigin.origin);
+    if (launchRefusal) return launchRefusalResponse(c, launchOrigin, launchRefusal);
     const mode: SpawnMode = body.mode === "window" ? "window" : "tab";
     const target = await prepareSpawnTarget({
       cwd: await resolveAgentHomeCwd(provider, body.cwd, deps.resolveDefaultCwd?.()),
@@ -134,6 +147,7 @@ export function spawnRouter(deps: SpawnApiDeps = {}): Hono {
     if (!target.ok) return c.json({ error: target.error }, 400);
     const request: SpawnRequest = {
       provider,
+      origin: launchOrigin.origin,
       mode,
       args: Array.isArray(body.args)
         ? (body.args as unknown[]).filter((x): x is string => typeof x === "string")

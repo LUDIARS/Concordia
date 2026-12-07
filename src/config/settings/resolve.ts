@@ -123,9 +123,10 @@ export function resolveSetting(
     : definition.defaultValue !== null ? "default"
     : "none";
 
+  const { effectiveOverride, ...plain } = definition;
   if (definition.kind === "secret") {
     // 実値は返さない。 「設定済みか」 だけを見せる。
-    return { ...definition, value: null, set: dbRaw !== null || envRaw !== undefined, source };
+    return { ...plain, value: null, set: dbRaw !== null || envRaw !== undefined, source };
   }
 
   const value =
@@ -133,5 +134,7 @@ export function resolveSetting(
     : envRaw !== undefined ? parseStored(definition, envRaw)
     : definition.defaultValue;
 
-  return { ...definition, value, source };
+  const override = effectiveOverride?.();
+  if (override) return { ...plain, value: override.value, storedValue: value, effectiveNote: override.note, source };
+  return { ...plain, value, source };
 }

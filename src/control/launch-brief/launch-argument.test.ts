@@ -37,11 +37,11 @@ describe("起動引数で渡す依頼文の env", () => {
   it("spawn の env allowlist を通り、 Cc の環境に残った値は子へ引き継がない", () => {
     const inherited = { PATH: "x", lictor_initial_prompt_file: "/stale.md" };
     const withRequest = buildSessionSpawnEnvironment(
-      { provider: "claude", env: { LICTOR_INITIAL_PROMPT_FILE: "/new.md" } }, inherited,
+      { origin: "self", provider: "claude", env: { LICTOR_INITIAL_PROMPT_FILE: "/new.md" } }, inherited,
     );
     expect(withRequest.LICTOR_INITIAL_PROMPT_FILE).toBe("/new.md");
     expect(withRequest.lictor_initial_prompt_file).toBeUndefined();
-    const without = buildSessionSpawnEnvironment({ provider: "claude" }, inherited);
+    const without = buildSessionSpawnEnvironment({ origin: "self", provider: "claude" }, inherited);
     expect(without.LICTOR_INITIAL_PROMPT_FILE).toBeUndefined();
     expect(without.lictor_initial_prompt_file).toBeUndefined();
   });
@@ -109,7 +109,7 @@ describe("後継セッションの起動", () => {
     async (kind) => {
       recordPendingRelictor({ cwd: "/workspace/Concordia", spawnId: `spawn-${kind}`, handoff: "## 依頼文\nA を直す", kind });
       const h = setup(async () => OK);
-      await h.successorSpawn({ provider: "claude", cwd: "/workspace/Concordia", spawnId: `spawn-${kind}` });
+      await h.successorSpawn({ origin: "self", provider: "claude", cwd: "/workspace/Concordia", spawnId: `spawn-${kind}` });
       const path = h.requests[0]!.env!.LICTOR_INITIAL_PROMPT_FILE!;
       expect(readFileSync(path, "utf8")).toBe(buildSuccessorBrief(kind, "## 依頼文\nA を直す").text);
       expect(takeStagedLaunchBrief(`spawn-${kind}`)).toBe(path);
@@ -120,7 +120,7 @@ describe("後継セッションの起動", () => {
   it("起動に失敗したらファイルを消す", async () => {
     recordPendingRelictor({ cwd: "/workspace/Concordia", spawnId: "spawn-fail", handoff: "h" });
     const h = setup(async () => ({ ok: false, error: "boom" }));
-    await h.successorSpawn({ provider: "claude", cwd: "/workspace/Concordia", spawnId: "spawn-fail" });
+    await h.successorSpawn({ origin: "self", provider: "claude", cwd: "/workspace/Concordia", spawnId: "spawn-fail" });
     expect(existsSync(h.requests[0]!.env!.LICTOR_INITIAL_PROMPT_FILE!)).toBe(false);
     expect(takeStagedLaunchBrief("spawn-fail")).toBeNull();
   });
@@ -128,8 +128,8 @@ describe("後継セッションの起動", () => {
   it("claude 以外と依頼の無い起動はそのまま起動する", async () => {
     recordPendingRelictor({ cwd: "/workspace/Concordia", spawnId: "spawn-codex", handoff: "h" });
     const h = setup(async () => OK);
-    await h.successorSpawn({ provider: "codex", cwd: "/workspace/Concordia", spawnId: "spawn-codex" });
-    await h.successorSpawn({ provider: "claude", cwd: "/workspace/Concordia", spawnId: "unknown" });
+    await h.successorSpawn({ origin: "self", provider: "codex", cwd: "/workspace/Concordia", spawnId: "spawn-codex" });
+    await h.successorSpawn({ origin: "self", provider: "claude", cwd: "/workspace/Concordia", spawnId: "unknown" });
     expect(h.requests.map((request) => request.env)).toEqual([undefined, undefined]);
   });
 
@@ -142,7 +142,7 @@ describe("後継セッションの起動", () => {
       warn: (message) => warnings.push(message),
       spawn: async (request) => { requests.push(request); return OK; },
     });
-    expect(await successorSpawn({ provider: "claude", spawnId: "spawn-io" })).toEqual(OK);
+    expect(await successorSpawn({ origin: "self", provider: "claude", spawnId: "spawn-io" })).toEqual(OK);
     expect(requests[0]!.env).toBeUndefined();
     expect(warnings).toHaveLength(1);
   });

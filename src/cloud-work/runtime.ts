@@ -47,7 +47,8 @@ export function createCloudBatchKicker(input: { root: string; tasks: TaskStore; 
     targets: scope => input.runtime.targets(scope),
     authorizeTask: cloudTaskAuthorizer(input.tasks),
     authorizeKick: input.authorizeKick,
-    submit: (scope, request) => input.runtime.submit(scope, request),
+    // バッチの定期 kick は無人 (self-automation)。個人契約では投入しない (personal-contract-auto-stop.md)。
+    submit: (scope, request) => input.runtime.submit(scope, request, "self-automation"),
     journal: (scope, attemptId) => input.runtime.attemptJournal(scope, attemptId),
     observe: (target, wanted) => observeCodexCloudTasks({ executable: target.codexExecutable!, cwd: target.repoPath,
       environmentId: target.environmentId, wanted }),

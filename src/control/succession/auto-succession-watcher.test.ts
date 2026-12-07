@@ -28,7 +28,9 @@ function harness(sessions: SessionRow[], tokens: Record<string, number | null>, 
     recordAttempt: (id, patch) => { calls.push(`record:${id}`); metadata.set(id, { ...(metadata.get(id) ?? {}), ...patch }); },
     succession: {
       isInProgress: () => false,
-      handover: async (id, options) => {
+      handover: async (id, origin, options) => {
+        // 自動の引継ぎは self-automation (個人契約では後継を起動しない)。
+        expect(origin).toBe("self-automation");
         calls.push(`handover:${id}:${options?.autoLabel}`);
         if (holdHandover) await new Promise<void>((resolve) => { resolveHandover = resolve; });
         return { ok: true, spawnCommand: [] };

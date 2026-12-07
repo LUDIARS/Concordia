@@ -90,6 +90,7 @@ interface PatrolDelegationService {
     call_name: string;
     args: Record<string, unknown>;
     triggered_by?: string;
+    origin?: import("../personal-contract/launch-origin.js").LaunchOrigin;
     options?: Record<string, unknown>;
   }): Promise<{ ok: true; run: { id: string } } | { ok: false; error: string }>;
 }
@@ -283,6 +284,7 @@ export function startDirectorPatrol(deps: DirectorPatrolDeps): DirectorPatrolHan
         task: renderTask(view.case, step),
         target_repo: targetRepo,
       },
+      origin: "self-automation",
       triggered_by: triggeredBy,
       options: { team: team.id, goal_and_go: true },
     });

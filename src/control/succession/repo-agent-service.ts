@@ -192,8 +192,9 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
       repoAgent: link,
     });
     // INV-7: 担当は親と同じ provider で立てる。
+    // リポ担当は親セッションの停止・分岐を引き金に Cc が立てる (連鎖 = self-automation)。個人契約では起動しない。
     const result = await ports.spawn({
-      provider, cwd: row.checkout, mode: "tab", title: buildChildTitle(row.project_code, brief), spawnId,
+      provider, origin: "self-automation", cwd: row.checkout, mode: "tab", title: buildChildTitle(row.project_code, brief), spawnId,
     });
     if (result.ok) {
       ports.log.info(`repo-agent: spawned parent=${parent.id} checkout=${row.checkout}`);

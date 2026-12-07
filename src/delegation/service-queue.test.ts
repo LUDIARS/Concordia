@@ -34,7 +34,7 @@ describe("delegation queue × service", () => {
     });
     spawnCalls = 0;
     maxConcurrency = 1;
-    service = new DelegationService({
+    service = new DelegationService({ refuseLaunch: () => null,
       repo,
       promptsDir,
       spawn: () => {
@@ -80,7 +80,7 @@ describe("delegation queue × service", () => {
 
   it("queues scheduled Actio implementation with a stable run ID even while the queue has capacity", async () => {
     const document = { repoPath: promptsDir, path: "actio:task", runtime: { status: "pending" } } as TaskDocument;
-    const scheduled = new DelegationService({
+    const scheduled = new DelegationService({ refuseLaunch: () => null,
       repo, promptsDir, spawn: () => { throw new Error("queue must own spawning"); },
       taskStore: (): TaskStore => ({
         read: async () => document,
@@ -162,13 +162,13 @@ describe("delegation queue × service", () => {
       model: "gpt-6-astra", prompt_template: "${task}", input_schema: [] });
     let claudeUsed = 0;
     const windows = (used: number) => [{ used, reset: null }, { used, reset: null }];
-    service = new DelegationService({ repo, promptsDir,
+    service = new DelegationService({ refuseLaunch: () => null, repo, promptsDir,
       modelQuota: async () => ({ claude: windows(claudeUsed), codex: windows(0) }),
       spawn: () => ({ ok: true, pid: 4242, command: ["stub"] }),
     });
     service.setQueue(queue);
     await service.invoke({ call_name: "impl-from-design", args: { task: "A" } });
-    const queued = await service.invoke({ call_name: "impl-from-design", args: { task: "B" },
+    const queued = await service.invoke({ origin: "self", call_name: "impl-from-design", args: { task: "B" },
       overrides: { provider: "claude", model: "claude-opus-5-5" } });
     expect(queued.ok && queued.queued).toBe(true);
     if (!queued.ok) return;

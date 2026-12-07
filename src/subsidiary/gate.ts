@@ -20,8 +20,14 @@ import type { RunClaudeFn } from "../rules/claude-runner.js";
 import { buildSubsidiaryIntentInjection } from "./intent-inject.js";
 import { isProjectNameInScope } from "./project-scope.js";
 import { renderDispatchStop, type PersonalBudgetDispatchPort } from "../personal-budget/dispatch-service.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 
 export interface SubsidiaryGateDeps {
+  /**
+   * 他人起点 (origin=other) の起動を断る判定。断るなら理由、通すなら null。省略時は個人契約の判定
+   * (personalContractLaunchRefusal、別アカウントの経路ができるまで常に断る)。テストと、別アカウントの経路ができたときの配線用。
+   */
+  launchRefusal?: () => string | null;
   subsidiaryRepo: SubsidiaryRepo;
   harnessRepo: HarnessRulesRepo;
   delegationRepo: DelegationRepo;
@@ -60,6 +66,10 @@ export interface GateResult {
   /** 出張先へ返す日本語文面。 */
   replyText: string;
 }
+
+/** 個人契約で止めている間に依頼者へ返す文面。 */
+export const SUBSIDIARY_PERSONAL_CONTRACT_REPLY =
+  "⛔ この窓口からの依頼で AI セッションを起動する機能は、組織の別アカウントへ移すまで止めています。依頼は担当者へ直接伝えてください。";
 
 const GUARD_TIMEOUT_MS = Number(process.env.CONCORDIA_SUBSIDIARY_GUARD_TIMEOUT_MS ?? "60000") || 60000;
 
@@ -256,6 +266,18 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
   const { subsidiary: sub, platform, userId, userLabel, instruction } = input;
   const log = deps.log;
 
+  // 子会社の受付・desk からの依頼は他人起点 (origin=other)。個人契約の AI では起動しない。ガード判定や
+  // 個人 AI 予算の消費より前に断る。別アカウントで起動する経路ができたら再開する
+  // (spec/feature/personal-contract-auto-stop.md)。
+  const refusal = (deps.launchRefusal ?? (() => personalContractLaunchRefusal("other")))();
+  if (refusal) {
+    log?.info(`subsidiary gate: refused (personal contract) sub=${sub.name} platform=${platform}`);
+    return {
+      outcome: "denied", reason: refusal,
+      replyText: SUBSIDIARY_PERSONAL_CONTRACT_REPLY,
+    };
+  }
+
   const evaluation = await evaluateSubsidiaryRequest(deps, input, { requireOwnedCall: true });
   if (!evaluation.ok) return evaluation.result;
   const { verdict, raw, effectiveCall } = evaluation;
@@ -333,6 +355,7 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
     {
       args: {},
       extra_prompt: extraPrompt,
+      origin: "other",
       triggered_by: `subsidiary:${sub.name}:${platform}:${userId}`,
       subsidiary_id: sub.id,
       // DelegationService → pending spawn → session.team_id → Discord team surface まで

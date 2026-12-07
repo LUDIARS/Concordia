@@ -98,7 +98,7 @@ describe("受け取られない指令の戻し (agent-fallback)", () => {
     expect(await invokeOriginal({ job: "standup", target: "alpha", callName: "override-tpl", args: { team_id: "t1" }, options: { team: "t1" }, dedupeKey: "cron:x" }))
       .toEqual({ ok: true, runId: "run-9" });
     expect(invoke).toHaveBeenCalledWith({
-      call_name: "override-tpl", args: { team_id: "t1" }, cwd: "C:/work", triggered_by: "cron:standup:alpha:agent-fallback", options: { team: "t1" },
+      call_name: "override-tpl", args: { team_id: "t1" }, cwd: "C:/work", triggered_by: "cron:standup:alpha:agent-fallback", origin: "self-automation", options: { team: "t1" },
     });
     expect(await invokeOriginal({ job: "missing", target: "", callName: null, args: {}, options: null, dedupeKey: "cron:y" }))
       .toEqual({ ok: false, error: "unknown cron job: missing" });

@@ -61,7 +61,8 @@ describe("spawnSession (構造化入力 — slash と custom function 共通)", 
     expect(out).toContain("✅ spawn 起動");
     expect(out).toContain("4242");
     const body = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string);
-    expect(body).toEqual({ provider: "claude", cwd: "E:/Document/Ars/Cernere" });
+    // 押した人を添え、Concordia が持ち主の判定で引き直す (spec/feature/personal-contract-auto-stop.md)。
+    expect(body).toEqual({ provider: "claude", cwd: "E:/Document/Ars/Cernere", requester_slack_user_id: "U-allowed" });
   });
 
   it("空 cwd は body に載せない", async () => {
@@ -70,7 +71,7 @@ describe("spawnSession (構造化入力 — slash と custom function 共通)", 
     );
     await spawnSession(deps, "codex", "  ");
     const body = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string);
-    expect(body).toEqual({ provider: "codex" });
+    expect(body).toEqual({ provider: "codex", requester_slack_user_id: "U-allowed" });
   });
 });
 

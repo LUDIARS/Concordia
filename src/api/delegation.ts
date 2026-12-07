@@ -198,6 +198,13 @@ function resolveCallName(repo: DelegationRepo, raw: string | undefined, title: s
   return `tpl-${randomUUID().slice(0, 8)}`;
 }
 
+/**
+ * HTTP の委託 API から来た起動の起点。呼び出し元は AI セッションの MCP ツール・スキル・ナレッジフローなどで、
+ * 人間の操作を API の上で確かめる手段が無い (利用者ごとの認証は C8 で未着手)。body の自己申告は使わず、
+ * 連鎖 (self-automation) として扱う。個人契約では起動しない (spec/feature/personal-contract-auto-stop.md)。
+ */
+const HTTP_DELEGATION_ORIGIN = "self-automation" as const;
+
 const InvokeSchema = z.object({
   model_tier: z.enum(["ultra", "high", "medium", "low"]).optional(),
   call_name: z.string().regex(CALL_NAME_RE),
@@ -804,7 +811,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
             organization:readSubsidiaryId(residentParent.metadata) ?? "",model:guarded.input.overrides!.model! }); }
           catch (error) { return c.json({ error:error instanceof Error ? error.message : "resident_reservation_failed" },409); }
         }
-        const sidecarResult = await deps.service.invoke({ ...guarded.input, budget_requester: budgetRequester,
+        const sidecarResult = await deps.service.invoke({ ...guarded.input, origin: HTTP_DELEGATION_ORIGIN, budget_requester: budgetRequester,
           ...(reserved ? { reserved_run_id:reserved.receipt.run_id,
             extra_prompt:`Resident child generation ${reserved.child.generation}: report this run, then remain available; do not end the session after reporting.` } : {}) });
         recordSidecarLaunch(deps.sidecar, {
@@ -862,6 +869,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       extra_prompt: parsed.data.extra_prompt,
       memory_links: parsed.data.memory_links,
       triggered_by: parsed.data.triggered_by,
+      origin: HTTP_DELEGATION_ORIGIN,
       spawn: parsed.data.spawn,
       options: parsed.data.options,
       overrides: contract ? { ...parsed.data.overrides, ...contractModel } : parsed.data.overrides,

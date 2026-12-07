@@ -71,7 +71,8 @@ export function cloudWorkRouter(deps: {
     const owner = await scope(parsed.data.session_id);
     if (!owner) return c.json({ error: "cloud_active_session_required" }, 403);
     await deps.authorizeSubmit?.(parsed.data.session_id, owner);
-    return c.json(await deps.runtime.submit(owner, parsed.data), 202);
+    // セッション (AI) が API で求める投入は self-automation。個人契約では投入しない (personal-contract-auto-stop.md)。
+    return c.json(await deps.runtime.submit(owner, parsed.data, "self-automation"), 202);
   });
   app.get("/runs", async c => {
     const owner = await scope(c.req.query("session_id"));

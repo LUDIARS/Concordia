@@ -47,6 +47,7 @@ interface InquiryDelegationPort {
     call_name: string;
     args: Record<string, unknown>;
     triggered_by?: string;
+    origin?: import("../personal-contract/launch-origin.js").LaunchOrigin;
     options?: Record<string, unknown>;
   }): Promise<{ ok: true; run: { id: string } } | { ok: false; error: string }>;
 }
@@ -242,6 +243,7 @@ export function createInquiryRuntime(deps: InquiryRuntimeDeps): InquiryRuntime {
     const result = await deps.delegationService.invoke({
       call_name: deps.askCallName,
       args: { task, ...(targetRepo ? { target_repo: targetRepo } : {}) },
+      origin: "self-automation",
       triggered_by: triggeredBy,
       options: { team: team.id, goal_and_go: false },
     });

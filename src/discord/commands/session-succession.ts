@@ -30,6 +30,8 @@ export function createSessionSuccessionCommand(
         deps.concordiaUrl,
         "POST",
         `/v1/sessions/${sessionId}/${options.endpoint}`,
+        // 押した人。Cc が持ち主の判定で引き直し、後継の起動の起点を決める (personal-contract-auto-stop.md)。
+        { requester_discord_user_id: interaction.user.id },
       );
       if ("error" in response) {
         await interaction.followUp({ content: `⚠️ 失敗: ${response.error}`, ephemeral: true });

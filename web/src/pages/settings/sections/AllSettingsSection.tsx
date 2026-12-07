@@ -172,6 +172,11 @@ function SettingRow(props: {
         onChange={props.onChange}
       />
       {props.rejection ? <div className="text-xs text-warn">保存できませんでした: {props.rejection}</div> : null}
+      {setting.effectiveNote ? (
+        <div className="text-xs text-warn">
+          実効値: {String(setting.value)} (保存値: {String(setting.storedValue)}) — {setting.effectiveNote}
+        </div>
+      ) : null}
 
       <div className="text-[11px] text-subtle flex flex-wrap gap-x-3 gap-y-0.5">
         <span className="font-mono">{setting.key}</span>

@@ -16,9 +16,9 @@ describe("chore runtime handoff", () => {
     try {
       const run = runtime.service.submit("human", "元の依頼", "codex");
       runtime.service.repo.transition(run, "succeeded", Date.now(), { output: "保存された結果" });
-      const continued = await runtime.service.choose(run.id, "continue");
+      const continued = await runtime.service.choose(run.id, "continue", "self");
       expect(continued.status).toBe("continued");
-      expect(spawnSession).toHaveBeenCalledWith(expect.objectContaining({ provider: "codex", cwd: run.cwd, spawnId: continued.spawn_id }));
+      expect(spawnSession).toHaveBeenCalledWith(expect.objectContaining({ provider: "codex", origin: "self", cwd: run.cwd, spawnId: continued.spawn_id }));
       const handoff = await readFile(join(run.cwd, "continuation.md"), "utf8");
       expect(handoff).toContain("元の依頼"); expect(handoff).toContain("保存された結果");
     } finally { await runtime.stop(); db.close(); await rm(root, { recursive: true, force: true }); }

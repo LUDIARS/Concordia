@@ -1,3 +1,4 @@
+import { INTERNAL_ACTOR_TOKEN_HEADER, internalActorVerified } from "../../shared/internal-actor-token.js";
 import type { Hono } from "hono";
 import type { ProcessManager } from "../../processes/manager.js";
 import type { ProviderName, SessionStatus } from "../../shared/types.js";
@@ -184,12 +185,16 @@ app.post("/:id/answer-question", async (c) => {
     const parsed = AnswerQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // 回答確定の実体は control/answer-question.ts (embedded Discord bot と共有)。
+    // 回答者 (押した人) は、内部トークンを付けた Bot の要求からだけ受ける。無ければ捨てる (回答そのものは受ける。
+    // 回答者の無い回答では、質問待ちの委託を持ち主の操作として再開しない。spec/feature/personal-contract-auto-stop.md)。
+    const answererTrusted = internalActorVerified(c.req.header(INTERNAL_ACTOR_TOKEN_HEADER), deps.internalActorToken);
+    const answerer = parsed.data.answerer && answererTrusted ? { answerer: parsed.data.answerer } : {};
     const normalized: AnswerQuestionBody =
       parsed.data.other_text !== undefined
-        ? { question_id: parsed.data.question_id, other_text: parsed.data.other_text }
+        ? { question_id: parsed.data.question_id, other_text: parsed.data.other_text, ...answerer }
         : parsed.data.answer_indices !== undefined
-          ? { question_id: parsed.data.question_id, answer_indices: parsed.data.answer_indices }
-          : { question_id: parsed.data.question_id, answer_index: parsed.data.answer_index! };
+          ? { question_id: parsed.data.question_id, answer_indices: parsed.data.answer_indices, ...answerer }
+          : { question_id: parsed.data.question_id, answer_index: parsed.data.answer_index!, ...answerer };
     const result = answerPendingQuestion(
       { sessions: deps.repo, questions: deps.channelDirectory, now: nowSec },
       id,

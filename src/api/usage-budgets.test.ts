@@ -123,9 +123,18 @@ describe("usage budgets API — role multipliers and suspensions", () => {
       metadata: JSON.stringify({ budget_suspension: { suspended_at: 1, scope: "user", target_id: "123456789", conversation_id: null, cwd: null, participants: [] } }),
     } as unknown as SessionRow;
     const resume = vi.fn(async () => ({ ok: false as const, status: 403 as const, error: "resume_not_allowed" }));
-    const { app } = setupWith({ listSuspended: () => [suspended], resume });
+    const { app } = setupWith({ listSuspended: () => [suspended], resume, internalActorToken: "internal" });
     expect(await (await app.request("/suspensions")).json()).toMatchObject({ suspensions: [{ session_id: "s9", target_id: "123456789" }] });
-    const res = await app.request("/suspensions/s9/resume", { method: "POST", ...json({ actor_user_id: "987654321" }) });
+    // 押した人の ID は、内部トークンを付けた Bot の要求からだけ受ける (spec/feature/personal-contract-auto-stop.md)。
+    const unsigned = await app.request("/suspensions/s9/resume", { method: "POST", ...json({ actor_user_id: "987654321" }) });
+    expect(unsigned.status).toBe(403);
+    expect(((await unsigned.json()) as { error: string }).error).toBe("internal_actor_token_required");
+    expect(resume).not.toHaveBeenCalled();
+    const res = await app.request("/suspensions/s9/resume", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-concordia-internal-token": "internal" },
+      body: JSON.stringify({ actor_user_id: "987654321" }),
+    });
     expect(res.status).toBe(403);
     expect(resume).toHaveBeenCalledWith("s9", "987654321");
     expect((await app.request("/suspensions/s9/resume", { method: "POST", ...json({}) })).status).toBe(400);

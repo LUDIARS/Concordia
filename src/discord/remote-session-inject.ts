@@ -1,3 +1,4 @@
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import type { SessionInjectEmitter } from "../shared/injection-provenance.js";
 
 interface RemoteInjectLog {
@@ -13,7 +14,7 @@ export function createRemoteSessionInject(
   return (sessionId, text, source, provenance) => {
     void fetchImpl(`${concordiaUrl}/v1/sessions/${encodeURIComponent(sessionId)}/inject`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...internalActorHeaders() },
       body: JSON.stringify({ text, source, ...(provenance ? { provenance } : {}) }),
     }).then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

@@ -65,7 +65,7 @@ export function buildTrialPrompt(context: string): string {
 
 export interface TrialSpawnPort {
   /** セッションを起動する。 成功なら pid (不明なら null)、 失敗なら理由。 */
-  spawn(prompt: string): Promise<{ ok: true; pid: number | null } | { ok: false; error: string }>;
+  spawn(prompt: string, actor?: { platform: "slack" | "discord"; userId: string }): Promise<{ ok: true; pid: number | null } | { ok: false; error: string }>;
 }
 
 export type TrialOutcome =

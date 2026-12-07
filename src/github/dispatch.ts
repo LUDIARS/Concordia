@@ -193,6 +193,7 @@ export async function startIssueFix(
       branch: run.branch,
       worktree: true,
       project: projectName,
+      origin: "other",
       triggered_by: issueDelegationTrigger(run),
       // モデルを決められた run だけ上書きする。 決められなかった run は
       // テンプレ既定 (provider の CLI 既定) のまま起動する。

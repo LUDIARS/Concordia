@@ -148,6 +148,7 @@ export function answerPendingQuestion(
     answer_index: answerIndex,
     answer_text: answerText,
     ...(opts.answeredBy ? { answered_by: opts.answeredBy } : {}),
+    ...(body.answerer ? { answerer: body.answerer } : {}),
     ts,
   });
   deps.sessions.appendEvent({

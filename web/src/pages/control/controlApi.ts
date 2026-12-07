@@ -3,6 +3,8 @@
  * 画面は表示だけを持ち、ここで fetch する。
  */
 
+import { sendWithAdminToken } from "../../lib/admin-token.js";
+
 export interface DeskRequestView {
   id: string;
   request_key: string;
@@ -105,12 +107,16 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-async function call<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
-  const response = await fetch(path, {
+async function call<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal; adminToken?: boolean }): Promise<T> {
+  const send = (adminHeaders: Record<string, string>) => fetch(path, {
     method: init?.method ?? "GET",
     ...(init?.signal ? { signal: init.signal } : {}),
-    ...(init?.body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(init.body) }),
+    ...(init?.body === undefined
+      ? (init?.adminToken ? { headers: adminHeaders } : {})
+      : { headers: { "content-type": "application/json", ...adminHeaders }, body: JSON.stringify(init.body) }),
   });
+  // 起動を伴う操作 (雑務の Continue) は管理トークンを付けて持ち主の操作であることを示す (personal-contract-auto-stop.md)。
+  const response = init?.adminToken ? await sendWithAdminToken(send) : await send({});
   if (!response.ok) {
     const data = await response.json().catch(() => null) as { error?: unknown } | null;
     throw new ApiError(typeof data?.error === "string" ? data.error : `HTTP ${response.status}`, response.status);
@@ -126,7 +132,7 @@ export interface ChoreView {
 
 export const choresApi = {
   list: (signal?: AbortSignal) => call<{ runs: ChoreView[] }>("/v1/chores", { signal }),
-  choose: (id: string, action: "ok" | "continue") => call<{ run: ChoreView }>(`/v1/chores/${encodeURIComponent(id)}/choice`, { method: "POST", body: { action } }),
+  choose: (id: string, action: "ok" | "continue") => call<{ run: ChoreView }>(`/v1/chores/${encodeURIComponent(id)}/choice`, { method: "POST", body: { action }, adminToken: true }),
 };
 
 export const controlApi = {

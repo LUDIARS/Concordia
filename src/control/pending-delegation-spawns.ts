@@ -10,6 +10,7 @@
 // 想定なので in-memory で十分（再起動で失っても既定アイコンに戻るだけ）。
 
 import type { ConfluxSelection } from "../harness/reliability/conflux-policy.js";
+import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
 
 const TTL_MS = 5 * 60 * 1000; // 5 分でexpire（取り違え防止）
 
@@ -56,6 +57,11 @@ export interface PendingDelegationSpawn {
   memoriaTaskTitle: string | null;
   /** Discord TestWorkflow surface that requested this direct session spawn. */
   testSurfaceId: number | null;
+  /**
+   * 起動の起点 (spec/feature/personal-contract-auto-stop.md)。session.started で metadata.launch_origin へ焼き、
+   * 質問待ちで切り離した委託を回答で再開するときに「元が self か」を確かめる。
+   */
+  launchOrigin?: LaunchOrigin;
   at: number;
 }
 
@@ -87,6 +93,7 @@ export function recordPendingDelegationSpawn(
     testSurfaceId?: number | null;
     memoriaTaskId?: number | null;
     memoriaTaskTitle?: string | null;
+    launchOrigin?: LaunchOrigin;
   },
   now = Date.now(),
 ): void {
@@ -124,6 +131,7 @@ export function recordPendingDelegationSpawn(
         ? input.memoriaTaskId
         : null,
     memoriaTaskTitle: (input.memoriaTaskTitle ?? "").trim() || null,
+    ...(input.launchOrigin ? { launchOrigin: input.launchOrigin } : {}),
     at: now,
   });
   prune(now);

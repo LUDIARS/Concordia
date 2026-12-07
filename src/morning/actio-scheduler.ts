@@ -41,6 +41,7 @@ export function startActioMorningScheduler(deps: {
             call_name: "morning-tasks", cwd: first.repoPath,
             subsidiary_id: first.runtime!.subsidiary_id,
             args: { task_list: tasks.map((task) => task.path).join("\n"), date: today },
+            origin: "self-automation",
             triggered_by: "morning-scheduler-actio",
           });
           if (!result.ok) log.warn("Actio morning delegation rejected; inspect intake before retry");

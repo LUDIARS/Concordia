@@ -25,6 +25,7 @@ import { StampedeConfirmation, type AppendTaskNote } from "../auto-loop/stampede
 import { StampedeCutoff } from "../auto-loop/stampede-cutoff.js";
 import { createStampedePreflightInspector } from "../auto-loop/stampede-preflight-inspection.js";
 import { createAutoLoopStallObserver } from "./auto-loop-stall-observer.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 
 function candidate(project: string, task: TaskDocument): Candidate {
   return {
@@ -131,7 +132,7 @@ export function createAutoLoopRuntime(deps: {
     async invoke(task, runId, answer, version) {
       const result = await deps.delegation.invoke({
         call_name: "sol", cwd: task.repoPath, project: task.repoPath, spawn: true, worktree: true,
-        reserved_run_id: runId, pending_task_queue: true, expected_task_revision: version, triggered_by: `auto-loop:${task.reference}`,
+        reserved_run_id: runId, pending_task_queue: true, expected_task_revision: version, origin: "self-automation", triggered_by: `auto-loop:${task.reference}`,
         args: { target_repo: task.repoPath, taskflow_reference: task.reference, task: "Actio の参照を取得して合意済みの範囲を実装する。" },
         extra_prompt: [
           "オートループによる依頼です。変更と Revisor local PR 提出まで進めてください。",
@@ -161,5 +162,15 @@ export function createAutoLoopRuntime(deps: {
     now: Date.now,
     warn: deps.warn,
   });
-  return { repository, status, start: () => startAutoLoopScheduler(tick, (error) => deps.warn("tick", error)) };
+  return { repository, status, start: () => {
+    // オートループ (スタンピード・承認待ちなしの委託を含む) は共有バックログを無人で消化する (self-automation)。
+    // 個人契約では動かさない。別アカウントで起動する経路ができるまで巡回を始めない
+    // (spec/feature/personal-contract-auto-stop.md)。
+    const refusal = personalContractLaunchRefusal("self-automation");
+    if (refusal) {
+      deps.warn("personal-contract-stopped", new Error(refusal));
+      return { async stop() { /* 巡回を始めていない */ } };
+    }
+    return startAutoLoopScheduler(tick, (error) => deps.warn("tick", error));
+  } };
 }

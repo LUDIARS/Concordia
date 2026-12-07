@@ -3,6 +3,7 @@
 // (stat / prs / help)。spawn/end 等の副作用系はフォローアップ。
 // 宛先は Discord コマンドと同じ Concordia HTTP API。
 
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import { parseSlashCommand } from "./render.js";
 import type { DelegationTemplateLite } from "./delegation-modal.js";
 import {
@@ -109,8 +110,10 @@ export async function spawnSession(deps: SlashDeps, providerRaw: string | undefi
   const cwd = (cwdRaw ?? "").trim() || undefined;
   const res = await fetch(`${deps.concordiaUrl}/v1/admin/spawn-session`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ provider, ...(cwd ? { cwd } : {}) }),
+    headers: { "content-type": "application/json", ...internalActorHeaders() },
+    // 押した人 (Slack が認証した ID)。Cc が持ち主の判定で引き直して起動の起点を決める
+    // (spec/feature/personal-contract-auto-stop.md)。
+    body: JSON.stringify({ provider, ...(cwd ? { cwd } : {}), requester_slack_user_id: deps.actorUserId?.trim() ?? "" }),
   });
   const json = (await res.json().catch(() => ({}))) as { error?: string; pid?: number };
   if (!res.ok) return `spawn 失敗: ${json.error ?? `HTTP ${res.status}`}`;
@@ -126,8 +129,10 @@ export async function listDelegationTemplates(deps: SlashDeps): Promise<Delegati
 }
 
 /**
- * delegation テンプレを spawn 付きで invoke する（/co-spawn モーダル submit）。
- * /v1/delegation/invoke に {spawn:true} で流し、人間向けの結果文を返す。
+ * delegation テンプレを spawn 付きで起動する（/co-spawn モーダル submit）。
+ * 持ち主の操作として起動するため、委託の HTTP API (`/v1/delegation/invoke`。AI セッションも呼ぶので
+ * 個人契約では起動しない) ではなく、押した人を渡して `/v1/admin/spawn-session` のテンプレ起動 (prompt 注入あり)
+ * に流す。Cc が持ち主の判定を引き直す (spec/feature/personal-contract-auto-stop.md)。
  */
 export async function invokeDelegation(
   deps: SlashDeps,
@@ -136,30 +141,28 @@ export async function invokeDelegation(
   if (!isSlackLaunchAuthorized(deps)) {
     return forwardSlackLaunchRequest(deps, `委託テンプレ ${input.call_name} の起動`, input.extra_prompt ?? null);
   }
-  const res = await fetch(`${deps.concordiaUrl}/v1/delegation/invoke`, {
+  const res = await fetch(`${deps.concordiaUrl}/v1/admin/spawn-session`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...internalActorHeaders() },
     body: JSON.stringify({
-      call_name: input.call_name,
+      template: input.call_name,
+      inject_prompt: true,
       args: input.args,
       ...(input.cwd ? { cwd: input.cwd } : {}),
-      ...(input.extra_prompt ? { extra_prompt: input.extra_prompt } : {}),
-      triggered_by: input.triggered_by ?? "slack",
-      spawn: true,
+      ...(input.extra_prompt ? { prompt: input.extra_prompt } : {}),
+      requester_slack_user_id: deps.actorUserId?.trim() ?? "",
     }),
   });
   const json = (await res.json().catch(() => ({}))) as {
     error?: string;
     detail?: unknown;
-    run?: { status?: string };
-    spawn_pid?: number;
+    pid?: number | null;
   };
   if (!res.ok) {
     const detail = json.detail ? ` (${JSON.stringify(json.detail)})` : "";
     return `委託起動 失敗: ${json.error ?? `HTTP ${res.status}`}${detail}`;
   }
-  if (json.run?.status === "spawn_failed") return `委託テンプレ \`${input.call_name}\` の spawn に失敗しました。`;
-  return `✅ 委託起動: \`${input.call_name}\` pid=${json.spawn_pid ?? "?"}`;
+  return `✅ 委託起動: \`${input.call_name}\` pid=${json.pid ?? "?"}`;
 }
 
 /** `/concordia spawn <provider> [cwd]` の引数文字列を構造化して spawnSession に渡す。 */

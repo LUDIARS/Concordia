@@ -115,6 +115,7 @@ export function startMorningScheduler(
       call_name: "morning-tasks",
       args: { task_list: taskList, date: today },
       cwd: "E:\\Document\\Ars",
+      origin: "self-automation",
       triggered_by: "morning-scheduler",
     });
 

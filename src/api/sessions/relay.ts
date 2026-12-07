@@ -1,3 +1,7 @@
+import { ADMIN_TOKEN_HEADER, decideAdminActor } from "../../admin/admin-actor.js";
+import { httpInjectSourceRefusal, WEB_UI_INJECT_SOURCE } from "../../personal-contract/inject-origin.js";
+import { INTERNAL_ACTOR_TOKEN_HEADER, internalActorVerified } from "../../shared/internal-actor-token.js";
+import { ENTER_KEY_TEXT } from "../../platform/enter-key.js";
 import type { Hono } from "hono";
 import { HUMAN_CONVERSATION_KEY } from "../../control/inject-context-presence.js";
 import { withRevisorContinuation } from "../../shared/revisor-terminal-notice.js";
@@ -211,6 +215,25 @@ app.post("/:id/inject", async (c) => {
     }
     const ts = nowSec();
     const src = parsed.data.source ?? null;
+    // WebUI の入力 (source "web-ui") は個人契約のセッションへ持ち主の入力として届く出所なので、管理トークンが
+    // 一致したときだけ名乗れる (spec/feature/personal-contract-auto-stop.md)。
+    if (src === WEB_UI_INJECT_SOURCE) {
+      const token = decideAdminActor(c.req.header(ADMIN_TOKEN_HEADER)?.trim() || null, deps.adminActorToken ?? null);
+      if (!token.allowed) {
+        if (token.reason === "missing") return c.json({ error: "admin_token_required" }, 401);
+        if (token.reason === "mismatch") return c.json({ error: "admin_token_mismatch" }, 403);
+        return c.json({ error: "admin_token_not_configured" }, 403);
+      }
+    }
+    // 出所の自己申告を塞ぐ (spec/feature/personal-contract-auto-stop.md)。Enter キー・持ち主の発言 (discord:/slack:)・
+    // プロセス内の出所は、内部トークンを付けた Bot・chat-worker の要求だけが名乗れる。Enter キーは本文が Enter キーのときだけ。
+    const sourceRefusal = httpInjectSourceRefusal({
+      source: src,
+      text: parsed.data.text,
+      enterKeyText: ENTER_KEY_TEXT,
+      internalActorVerified: internalActorVerified(c.req.header(INTERNAL_ACTOR_TOKEN_HEADER), deps.internalActorToken),
+    });
+    if (sourceRefusal) return c.json({ error: sourceRefusal.error }, sourceRefusal.status);
     if (deps.consultationSafety) {
       const safety = await deps.consultationSafety.check({ sessionId: id, phase: "prompt", text: parsed.data.text });
       if (safety.blocked) return c.json({ error: "consultation_policy_blocked", reason: safety.reason }, 403);

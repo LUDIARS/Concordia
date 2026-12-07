@@ -15,6 +15,8 @@ updated: 2026-11-25
 
 # 依頼窓口 (Cc v5)
 
+> **2026-12-06 (T9a)**: 依頼窓口からの起動は、個人契約 (この PC の CLI ログイン) では止めている。別アカウントで起動する経路ができたら再開する。[個人契約での自動起動の停止](personal-contract-auto-stop.md)
+
 > 所属ドメイン: [`request-desk`](../domains/request-desk.domain.json)。設計の正本は [Cc v5 計画](../plan/2026-11-24-control-session-to-dots.md) (実装メモ 1〜13 が優先)。Actio `5075ba3e-56f7-4f53-a732-af3fda910879`。
 
 ## Actio による依頼の割り当て

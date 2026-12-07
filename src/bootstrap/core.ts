@@ -1,4 +1,6 @@
 // @spec ハーネス信頼性の実装境界
+import { isConsultApiSession } from "../consultation/api/consult-api-runner.js";
+import { setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "../shared/internal-actor-token.js";
 import { createChoresRuntime } from "../chores/runtime.js";
 import { MeetingLinkStore } from "../meeting-links/store.js";
 import { watchedChannels } from "../knowledge-flow/watched-channels.js";
@@ -39,6 +41,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { appendFile, access, mkdir } from "node:fs/promises";
 import { loadConfig, isLoopbackHost } from "../shared/config.js";
 import { createChildLogger } from "../shared/logger.js";
+import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
+import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { openDb, closeDb } from "../db/index.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
@@ -711,6 +715,13 @@ export async function startBackend(): Promise<BackendHandle> {
   if (!adminActorToken) {
     log.warn("CONCORDIA_ADMIN_TOKEN is not set: settings and staff roster updates are rejected (fail-closed)");
   }
+  // 内部トークン: 同じプロセスの Bot の adapter が送る要求に付け、受け口で行為者 (押した人の ID) を受けてよいかを確かめる。
+  // 無い構成では行為者を受けない (fail-closed。spec/feature/personal-contract-auto-stop.md)。
+  const internalActorToken = takeInternalActorTokenFromEnv();
+  setOutboundInternalActorToken(internalActorToken);
+  if (!internalActorToken) {
+    log.warn("CONCORDIA_INTERNAL_ACTOR_TOKEN is not set: Discord/Slack actors are not accepted, so their launches and answers are refused (fail-closed)");
+  }
   const buildStale = await detectBuildStaleness();
   // 台帳と実配線の食い違いを起動時に 1 度だけ報せる。 **起動は止めない** —
   // モードの食い違いは設定の不備だが、 止めると直す手段まで失う
@@ -1208,7 +1219,7 @@ export async function startBackend(): Promise<BackendHandle> {
     return value === null ? "unknown" : value;
   };
 
-  const delegationService = new DelegationService({
+  const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
     roleMap: createRoleMapSource(db),
@@ -1735,6 +1746,8 @@ export async function startBackend(): Promise<BackendHandle> {
     ),
     pendingQuestions,
     delegationService,
+    // 質問待ちで切り離した委託の再開は、回答者が持ち主のときだけ (personal-contract-auto-stop.md)。
+    inputAuthority: ownerInputAuthority,
   });
 
   // spawn の Lictor launcher を AdminState 設定から live 解決する (dev/prod/auto)。
@@ -2436,7 +2449,8 @@ export async function startBackend(): Promise<BackendHandle> {
       return true;
     },
     spawn: async ({ spawnId, cwd, title, prompt }) => {
-      const result = await spawnSession({ provider: "claude", cwd, cwdProvided: true, spawnId, title, args: [prompt] });
+      // 管制セッション本体は巡回が起動する (self-automation)。個人契約では起動しない。
+      const result = await spawnSession({ provider: "claude", origin: "self-automation", cwd, cwdProvided: true, spawnId, title, args: [prompt] });
       return result.ok ? { ok: true as const } : { ok: false as const, error: result.error };
     },
     // chores と同じく spawn 前に enrollment を記録する (Lictor の登録と workspace trust の seed の前提)。
@@ -2928,6 +2942,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const app = buildApp({
     adminActorToken,
+    internalActorToken,
     succession: successionRuntime.succession,
     repoAgents: successionRuntime.repoAgents,
     webSso,
@@ -3218,6 +3233,23 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // エラー自動修正: error.reported を購読し、 常駐 error-fixer Codex に修正依頼を inject.
   // env CONCORDIA_ERROR_AUTOFIX=1 の時だけ稼働 (既定 OFF).
+  // 個人契約のセッションへは、持ち主本人の発言・操作 (origin=self) の inject だけを渡す (許可リスト。
+  // spec/feature/personal-contract-auto-stop.md)。HTTP の受付より前に登録し、listen 直後の inject も漏らさない。
+  // 関所は個人契約の CLI セッションにだけ掛ける。API で動かす相談 (consult-api。T9b、組織名義のキー) と、Cc が
+  // 別アカウントの印 (metadata.account = separate) を付けたセッションは個人契約ではないので通す。consult-api への
+  // 続きの発言は T9b の仕組み (登録した相談依頼者の発言だけを API へ渡す。consult-api-runner) が絞る。
+  // 宛先が見つからないときは個人契約として扱う (fail-closed)。
+  const removePersonalContractGate = eventBus.registerInjectGate((event) => {
+    const target = repo.findSession(event.target_session_id);
+    const allowed = personalContractInjectAllowed({
+      source: event.source,
+      authority: ownerInputAuthority,
+      targetRunsOnSeparateAccount: target !== null && target !== undefined
+        && (isConsultApiSession(target) || readSessionAccount(target.metadata) === "separate"),
+    });
+    if (!allowed) log.debug({ session_id: event.target_session_id, source: event.source }, "inject refused (personal contract)");
+    return allowed;
+  });
   const server = serve({
     fetch: app.fetch,
     hostname: cfg.host,
@@ -3253,7 +3285,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 埋もれていた (二重起動時に「起動したのに落ちる」 ように見える原因)。
   let shuttingDown = false;
   let postListenStartup: Promise<void> = Promise.resolve();
-  const postListenHandles: StoppableHandle[] = [];
+  const postListenHandles: StoppableHandle[] = [{ stop: removePersonalContractGate }];
 
   function trackPostListenHandle<T extends StoppableHandle>(handle: T): T {
     postListenHandles.push(handle);
@@ -3427,7 +3459,12 @@ export async function startBackend(): Promise<BackendHandle> {
     // (spec/feature/separate-account-one-shot.md §6)。 runner が無い間は依頼に「受けられない」と答える。
     // 有効にしても、 受け付けるのは持ち主が操作した依頼だけ (AI セッション・API 発は断る)。 さらに別アカウントで
     // 動かせるまでは個人ログインで Claude を動かさないため全部断る (separateAccountReady: false)。 受付は記録する。
-    if (process.env.CONCORDIA_FEDERATION_INQUIRY_ACCEPT === "1") {
+    // 他の拠点からの調査は他人起点 (origin=other)。個人契約 (この PC の CLI ログイン) では受けない。env を 1 にしても、
+    // 別アカウントで起動する経路ができるまでは runner を付けない (spec/feature/personal-contract-auto-stop.md)。
+    const inquiryRefusal = personalContractLaunchRefusal("other");
+    if (process.env.CONCORDIA_FEDERATION_INQUIRY_ACCEPT === "1" && inquiryRefusal) {
+      log.warn("federation inquiry runner disabled: personal contract (separate account route not wired)");
+    } else if (process.env.CONCORDIA_FEDERATION_INQUIRY_ACCEPT === "1") {
       const inquiryLog = createChildLogger("federation-inquiry");
       federation.setInquiryRunner(createInquiryRunner({
         resolveWorkspace: resolveSiteWorkspace,
@@ -3671,7 +3708,10 @@ export async function startBackend(): Promise<BackendHandle> {
     trackPostListenHandle(
       startGoalStopQuestionGuard({
         isEnabled: () => adminState.getGoalStopQuestionGuardEnabled(),
-        isActiveSession: (sessionId) => repo.findSession(sessionId)?.status === "active",
+        // Genius の自動回答は無人の入力 (self-automation)。個人契約のセッションには渡さない。別アカウントの
+        // セッションはまだ無い (相談の API 化 (T9b) の後も、対話セッション・委託は個人契約のまま) ので、今は判定まで進めない (spec/feature/personal-contract-auto-stop.md)。
+        isActiveSession: (sessionId) => repo.findSession(sessionId)?.status === "active"
+          && unattendedInputAllowed({ targetRunsOnSeparateAccount: false }),
         recentEvents: (sessionId) => repo.recentEvents(sessionId, 50),
         // 自動回答は Genius のカードで判断できる質問だけ (2026-11-16 neco)。
         evidence: geniusEvidenceLookup(new CatalogGeniusClient(excubitorClient), () => cfg.inquiryScoreMin),

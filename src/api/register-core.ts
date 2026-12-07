@@ -107,6 +107,9 @@ import type { SecretBox } from "../shared/secret-box.js";
 import type { SlackConfigRepo } from "../db/slack-config-repo.js";
 import { settingsRouter } from "./settings.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
+import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
+import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
+import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
 import { githubRouter, type GithubRouterDeps } from "./github.js";
 import { enqueueGlabSpecDraft } from "../glab-unity-hub/adapters/module-store.js";
 import { githubAdminRouter, type GithubAdminRouterDeps } from "./github-admin.js";
@@ -538,6 +541,11 @@ export interface CoreRuntimeDeps {
    * 起動時に env から取り出して渡す。 未設定 (null / 省略) なら更新は全て断る (fail-closed)。
    */
   adminActorToken?: string | null;
+  /**
+   * 内部トークン (src/shared/internal-actor-token.ts)。Bot の adapter の要求だけが行為者
+   * (requester_*_user_id・actor_user_id・answerer・discord:/slack: の出所) を名乗れる。未設定なら行為者を受けない。
+   */
+  internalActorToken?: string | null;
   /** 設定レジストリが Slack 設定を読み書きするために使う。 未注入なら Slack 設定は env / 既定のみ。 */
   slackConfig?: SlackConfigRepo;
   taskStore: TaskStore;
@@ -610,7 +618,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (deps.controlSession) app.route("/v1/control", controlSessionRouter(deps.controlSession));
   if (deps.desk) app.route("/v1/desk", deskRouter(deps.desk));
   if (deps.ioVoice) app.route("/v1/io", ioVoiceRouter(deps.ioVoice));
-  if (deps.chores) app.route("/v1/chores", choresRouter(deps.chores));
+  if (deps.chores) {
+    app.route("/v1/chores", choresRouter(deps.chores, { adminActorToken: deps.adminActorToken ?? null, internalActorToken: deps.internalActorToken ?? null, inputAuthority: deps.inputAuthority }));
+  }
   if (deps.management) {
     app.route("/v1/management", managementRouter(deps.management));
     app.route("/v1/admin/management", managementAdminRouter(deps.management));
@@ -860,6 +870,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       delegation: deps.delegation,
       channelDirectory: deps.channelDirectory,
       inputAuthority: deps.inputAuthority,
+      adminActorToken: deps.adminActorToken ?? null,
+      internalActorToken: deps.internalActorToken ?? null,
       sessionMessages: deps.sessionMessages,
       sessionMessageReads: deps.sessionMessageReads,
       projectSessionEvent: deps.projectSessionEvent,
@@ -1119,6 +1131,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       isCostBlocked: () => deps.costStatus?.().blocked ?? false,
       checkSessionCap: () => sessionCaps.check(null),
       teams: deps.teams,
+      adminActorToken: deps.adminActorToken ?? null,
     }),
   );
   app.route("/v1/machines", machinesRouter({ repo: deps.repo }));
@@ -1307,6 +1320,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       return isProjectlessConsultDepartment({ projects, useCase });
     };
     app.route("/v1/usage-budgets", usageBudgetsRouter({
+      internalActorToken: deps.internalActorToken ?? null,
       budgets: usageBudgets.repo,
       tracker: usageBudgets.tracker,
       ...(usageBudgets.multipliers ? { multipliers: usageBudgets.multipliers } : {}),
@@ -1328,9 +1342,18 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             consultDepartment: department !== null && isConsultDepartment(department),
           });
           if (!plan.ok) return plan;
+          // 押した人 (actor_user_id は Discord の gateway が認証した ID を入口が渡す) を持ち主の判定で引き直す。
+          // 持ち主の再開だけ self、それ以外は other (spec/feature/personal-contract-auto-stop.md)。
+          const resumeOrigin: LaunchOrigin = deps.inputAuthority?.("discord", actorUserId) === "owner" ? "self" : "other";
+          const refusal = personalContractLaunchRefusal(resumeOrigin);
+          if (refusal) return { ok: false, error: refusal };
           const spawnId = randomUUID();
           recordPendingDelegationSpawn({ ...plan.pending, spawnId });
-          const result = await sessionSpawn({ ...plan.spawn, spawnId });
+          const result = await sessionSpawn({
+            ...plan.spawn,
+            spawnId,
+            origin: resumeOrigin,
+          });
           if (!result.ok) {
             forgetPendingDelegationSpawnBySpawnId(spawnId);
             return { ok: false, error: result.error };
@@ -1543,6 +1566,16 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // /v1/spawn と違って bearer token 不要 — Concordia の loopback 信頼境界に
   // 乗っかる (他の /v1/admin/* と同じ扱い). 同一プラットフォーム / 同一マシン
   // 用 — 他マシンへの spawn は将来 daemon-relay で扱う.
+  // プロジェクトを持たない相談部署か (API で直接動かす相談。tech-consultation.md §6)。副作用は無い。
+  const isProjectlessConsultDepartmentRow = (department: DepartmentRow): boolean => {
+    try {
+      const projects = parseDepartmentSettings(department.settings_json).projects;
+      const useCase = department.use_case_id ? deps.useCases?.find(department.use_case_id) ?? null : null;
+      return isProjectlessConsultDepartment({ projects, useCase });
+    } catch {
+      return false;
+    }
+  };
   app.post("/v1/admin/spawn-session", async (c) => {
     let body: Record<string, unknown>;
     try {
@@ -1605,6 +1638,16 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }
     let requestedDepartmentId: string | null = null;
     let dialogueBlock: string | null = null;
+    // 起点 (spec/feature/personal-contract-auto-stop.md): ルートは自分で self を付けない。入口が渡した行為者
+    // (Discord・Slack の ID。内部トークンを付けた Bot の要求だけ) を持ち主の判定で引き直すか、WebUI の管理トークンが
+    // 一致したときだけ self。連合の拠点の起動は other、行為者の分からない要求は self-automation。
+    // 個人契約では self 以外を起動しない。判定は部署を解決した直後に行い、断る要求では依頼者の記録・事前ヒアリングを書かない。
+    // 技術相談は T9b で API の直接呼び出しへ移した (組織名義のキーで動く consult-api のセッション。個人契約ではない)。
+    // 相談部署への起動は、相談として API で起動するか (下の projectlessConsult) が決まってから判定する。API で起動しない
+    // (CLI に落ちる) 要求は、ほかの起動と同じく起点で断る。依頼者は T9b の受付の控え (voucher) で確かめる。
+    const launchOrigin = requestLaunchOrigin(c, body, deps);
+    const launchRefusal = personalContractLaunchRefusal(launchOrigin.origin);
+    let consultApiCandidate = false;
     if (deps.departments) {
       const department = resolveDepartmentLaunch(deps.departments, {
         departmentId: requestedDepartmentValue,
@@ -1618,6 +1661,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       if (!department.ok) {
         return c.json({ error: department.error }, department.error === "department_not_found" ? 404 : 400);
       }
+      consultApiCandidate = department.department !== null && isProjectlessConsultDepartmentRow(department.department);
+      if (launchRefusal && !consultApiCandidate) return launchRefusalResponse(c, launchOrigin, launchRefusal);
       if (department.department) {
         body = applySpawnLaunch(body, department.launch);
         requestedDepartmentId = department.department.id;
@@ -1650,6 +1695,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         const audienceBlock = audienceGuidanceBlock(parseDepartmentSettings(department.department.settings_json).audience);
         if (audienceBlock) dialogueBlock = [dialogueBlock, audienceBlock].filter(Boolean).join("\n\n");
       }
+    }
+    {
+      // 部署の登録が無い構成でも、ここまでに起点で断る (下の処理は記録や作業場所を作る)。
+      if (launchRefusal && !consultApiCandidate) return launchRefusalResponse(c, launchOrigin, launchRefusal);
     }
     if (requestedDepartmentId && consultationSafety) {
       const safety = await consultationSafety.check({ sessionId: `department:${requestedDepartmentId}`, phase: "prompt",
@@ -1702,6 +1751,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       })
       : { kind: "none" as const };
     if (projectlessConsult.kind === "error") return c.json({ error: projectlessConsult.error }, projectlessConsult.status);
+    // 相談として API で起動するもの (consult-api のセッション) は個人契約の起動ではない。それ以外は起点で断る。
+    if (launchRefusal && projectlessConsult.kind !== "consult-workspace") return launchRefusalResponse(c, launchOrigin, launchRefusal);
     // 月次予算 (spec/feature/usage-budgets.md §5): チームで起動するならチーム、 それ以外は依頼者の予算に残りが無ければ起動しない。
     if (deps.usageBudgets) {
       const budget = await deps.usageBudgets.tracker.checkLaunch({ teamId: requestedTeamId, requesterUserId: requesterDiscordUserId });
@@ -1795,7 +1846,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           cwd: cwdOverride,
           branch: requestedBranch,
           worktree: typeof requestedWorktree === "boolean" ? requestedWorktree : undefined,
+          // 上で決めた起点 (持ち主と確かめた要求だけ self)。相談はこの経路を通らない (projectless_consult_scope_fixed)。
+          origin: launchOrigin.origin,
           triggered_by: "web-spawn",
+          ...(isModelTier(body.model_tier) ? { model_tier: body.model_tier } : {}),
           spawn: true,
           options: runtimeOptions,
           overrides: {
@@ -1904,9 +1958,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         departmentId: requestedDepartmentId,
         memoriaTaskId: memoriaTask.task?.id ?? null,
         memoriaTaskTitle: memoriaTask.task?.title ?? null,
+        launchOrigin: launchOrigin.origin,
       });
       const result = await sessionSpawn({
         provider: spawn.provider,
+        origin: launchOrigin.origin,
         mode,
         args: spawnArgs.length > 0 ? spawnArgs : undefined,
         cwd: spawnTarget.cwd,
@@ -2011,9 +2067,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       departmentId: requestedDepartmentId,
       memoriaTaskId: memoriaTask.task?.id ?? null,
       memoriaTaskTitle: memoriaTask.task?.title ?? null,
+      launchOrigin: launchOrigin.origin,
     });
     const result = await sessionSpawn({
       provider: resolved.provider,
+      origin: launchOrigin.origin,
       mode,
       args: [...resolved.args, ...runtimeArgs, ...userArgs],
       cwd: directTarget.cwd,
@@ -2414,6 +2472,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     return c.json({ ok: true, message: "restarting (child spawning, parent will exit in ~300ms)" });
   });
 
+}
+
+function isModelTier(value: unknown): value is ModelTier {
+  return typeof value === "string" && (MODEL_TIERS as readonly string[]).includes(value);
 }
 
 function isPlainObject(x: unknown): x is Record<string, unknown> {

@@ -1060,7 +1060,7 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 | [2026-10-16-title-context-preserve.md](plan/2026-10-16-title-context-preserve.md) | 文脈不明時の自動タイトル維持 | — |
 | [2026-10-16-tokyo2070-cloud-trial.md](plan/2026-10-16-tokyo2070-cloud-trial.md) | Tokyo2070 hosted Blender modelling trial | — |
 | [2026-10-22-inquiry-journal-boundaries.md](plan/2026-10-22-inquiry-journal-boundaries.md) | 学習日記と連合調査の境界修正 (draft) | — |
-| [2026-12-05-distributed-execution-design.md](plan/2026-12-05-distributed-execution-design.md) | Concordia 分散実行・中央指令管制 — 設計案 v0.4 とレビュー | draft |
+| [2026-12-05-distributed-execution-design.md](plan/2026-12-05-distributed-execution-design.md) | Concordia 分散実行・中央指令管制 — 設計案 v0.5 とレビュー | draft |
 | [2026-12-05-owner-authority-review.md](plan/2026-12-05-owner-authority-review.md) | Concordia 現在地レビュー — 本人の権限と判断で動く AI ハーモナイザーへ | draft |
 | [cc-stability-analysis.md](plan/cc-stability-analysis.md) | Cc セッション安定性解析 — 「よく落ちる」の原因分解と改修ポイント | — |
 | [followup-no-progress-limit.md](plan/followup-no-progress-limit.md) | Bound automatic followups without progress | — |

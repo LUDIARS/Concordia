@@ -21,6 +21,7 @@ import type { RevisorRepositoryAdmin } from "../pr/revisor-repository-client.js"
 import { createRevisorRepositorySnapshot } from "../pr/revisor-repository-snapshot.js";
 import { findRevisorRecord, listRevisorRepositories, ownerRepoFromOrigin } from "./project-revisor-record.js";
 import { projectRevisorTestsRouter } from "./project-revisor-tests.js";
+import { projectCodeOriginRouter } from "./project-code-origin.js";
 
 export { ownerRepoFromOrigin };
 
@@ -368,6 +369,9 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     deps.repo.setRevisorWorkflow(row.code, parsed.data.workflow);
     return c.json({ ok: true, workflow: parsed.data.workflow });
   });
+
+  // 登録元の照会 (読み取り専用。Revisor の Praesidium が使う)。
+  app.route("/", projectCodeOriginRouter({ repo: deps.repo }));
 
   // 登録テストの一覧・追加・削除 (Revisor 登録の round-trip)。
   if (deps.revisor) {

@@ -4,7 +4,7 @@ title: "Project code registry — Cc 所有の空初期レジストリ"
 service: concordia
 domain: project-code-registry
 status: implemented
-updated: 2026-09-02
+updated: 2026-12-07
 ---
 
 # Project code registry
@@ -32,6 +32,18 @@ session title、forum routing の正本には使わない。
 - `POST /v1/project-codes { code, repo_path, project?, repo_origin?, added_by? }` — 検証済み登録。
 - `/project-code add code:<code> repo:<absolute-path>` — 管理職向け Discord command。
 - `/project-code list` と `/projects` — 現在の DB 正本を表示。
+
+### 登録元の照会 (CC-PCR-ORIGIN-01)
+
+他のサービスが Concordia の DB を直接開かずに、project code の登録元 (GitHub の URL) を確かめるための
+読み取り専用の口。Revisor の Praesidium が Structor のヘッダの出所を確かめるのに使う。
+
+- `GET /v1/project-codes/:code/origin` — `{ code, repo_origin }` だけを返す。code は大文字小文字を区別する。
+- `repo_origin` は資格情報を含まない GitHub の URL のときだけ返し、未設定や GitHub の形でない保存値は `null` にする。
+  パス・監査項目・通知設定・所属は返さない。
+- code の形が違えば 400 `invalid_project_code`、登録が無ければ 404 `project_code_not_found`。
+- 書き込みはしない。ほかの `/v1` の読み取り (`GET /v1/project-codes/admin` など) と同じく loopback の
+  信頼境界に置き、管理トークンは求めない (管理トークンは書き込みの口だけに付ける)。
 
 ### 管理 UI
 

@@ -15,6 +15,7 @@
     { "pathPattern": "(^|/)src/db/(schema|migration-ledger)\\.ts$" },
     { "pathPattern": "(^|/)src/projects/project-resolver(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/api/project-codes(-admin)?(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/api/project-code-origin(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/api/project-notification-preferences(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/api/(register-core|sessions/(deps|lifecycle|title-goal))\\.ts$" },
     { "pathPattern": "(^|/)src/bootstrap/core\\.ts$" },

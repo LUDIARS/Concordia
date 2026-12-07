@@ -8,8 +8,27 @@ import { answerPendingQuestion, type AnswerQuestionBody } from "../../control/an
 import { buildDelegationQuestionRelayText } from "../../delegation/coordination.js";
 import { escalateQuestionToHuman } from "../../control/question-escalation.js";
 import { normalizeHumanAction } from "../../control-cards/human-action.js";
+import { ADMIN_TOKEN_HEADER } from "../../admin/admin-actor.js";
+import { sessionRunsOnPersonalContract } from "../../personal-contract/session-contract.js";
+import { qaActorRefusal } from "./qa-actor.js";
+import type { Context } from "hono";
+import type { SessionRow } from "../../shared/types.js";
 
 export function registerQaRoutes(app: Hono, deps: SessionsApiDeps): void {
+  // 許可応答と回答は、WebUI (管理トークン) か Bot (内部トークン) の要求だけを受ける。個人契約のセッションへの Bot の要求は、
+  // 押した人が持ち主のときだけ (spec/feature/personal-contract-auto-stop.md §許可応答と回答の受け口)。
+  const refuseActor = (c: Context, session: SessionRow, actor: { platform: "discord" | "slack"; user_id: string } | undefined) => {
+    const refusal = qaActorRefusal({
+      adminToken: c.req.header(ADMIN_TOKEN_HEADER)?.trim() || null,
+      adminActorToken: deps.adminActorToken ?? null,
+      internalToken: c.req.header(INTERNAL_ACTOR_TOKEN_HEADER) ?? null,
+      internalActorToken: deps.internalActorToken,
+      targetRunsOnPersonalContract: sessionRunsOnPersonalContract(session),
+      actor: actor ?? null,
+      authority: deps.inputAuthority,
+    });
+    return refusal ? c.json({ error: refusal.error }, refusal.status) : null;
+  };
   // Inspect structured questions/permissions before their contents reach DB or another session.
   for (const route of ["permission-request", "pending-question", "answer-question", "escalate-question"]) {
     app.use(`/:id/${route}`, async (c, next) => {
@@ -52,6 +71,11 @@ app.post("/:id/permission-response", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = PermissionResponseSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    const session = deps.repo.findSession(id);
+    if (!session) return c.json({ error: "not_found" }, 404);
+    const actorRefused = refuseActor(c, session, parsed.data.actor);
+    if (actorRefused) return actorRefused;
+    const { actor: _actor, ...lictorBody } = parsed.data;
     const target = resolveLictorTarget(deps.repo, id);
     if ("error" in target) return c.json({ error: target.error }, 404);
     let upstream: Response;
@@ -59,7 +83,7 @@ app.post("/:id/permission-response", async (c) => {
       upstream = await fetchFromLictor(target.port, "/v1/internal/permission-response", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify(lictorBody),
       });
     } catch (err) {
       return c.json({ error: `lictor unreachable: ${(err as Error).message}` }, 502);
@@ -184,6 +208,10 @@ app.post("/:id/answer-question", async (c) => {
     }
     const parsed = AnswerQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    const session = deps.repo.findSession(id);
+    if (!session) return c.json({ error: "not_found" }, 404);
+    const actorRefused = refuseActor(c, session, parsed.data.answerer);
+    if (actorRefused) return actorRefused;
     // 回答確定の実体は control/answer-question.ts (embedded Discord bot と共有)。
     // 回答者 (押した人) は、内部トークンを付けた Bot の要求からだけ受ける。無ければ捨てる (回答そのものは受ける。
     // 回答者の無い回答では、質問待ちの委託を持ち主の操作として再開しない。spec/feature/personal-contract-auto-stop.md)。

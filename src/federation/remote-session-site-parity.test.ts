@@ -2,7 +2,7 @@
  * SPEC-FED-SITE-FORUM-PARITY: 拠点のセッションを本社と拠点で同じ会話として見せ、 通常セッションと同じ操作感にする。
  */
 import { describe, expect, it, vi } from "vitest";
-import { createRemoteSessionSite, type RemoteEgressRequest } from "./remote-session-site.js";
+import { createRemoteSessionSite, SITE_HQ_INPUT_REFUSED, type RemoteEgressRequest } from "./remote-session-site.js";
 import { buildRemoteSpawnPayload } from "./remote-session-payload.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
 
@@ -16,7 +16,7 @@ function memoryStore() {
   return { get: (key: string) => values.get(key) ?? null, set: (key: string, value: string) => { values.set(key, value); } };
 }
 
-function setup(over: { answer?: { ok: true } | { ok: false; error: string } } = {}) {
+function setup(over: { answer?: { ok: true } | { ok: false; error: string }; personalContract?: boolean } = {}) {
   const registry = createRemoteThreadRegistry(memoryStore(), "k");
   const inject = vi.fn();
   const echo = vi.fn();
@@ -30,6 +30,8 @@ function setup(over: { answer?: { ok: true } | { ok: false; error: string } } = 
     inputAuthority: (platform, userId) => (platform === "discord" && userId === USER ? "owner" : "other"),
     findSessionByChannel: () => "sess-1",
     channelOfSession: (sessionId) => (sessionId === "sess-1" ? THREAD : sessionId === "local" ? "999999999999999999" : null),
+    // 別アカウントのセッション (個人契約ではない) として、本社からの返信・回答を受ける場合の見た目を確かめる。
+    runsOnPersonalContract: () => over.personalContract ?? false,
     inject,
     requestEgress: async (input) => { egress.push(input); return { ok: true }; },
     identityOf: () => ({ username: "Opus 5.5 · opus-5-5", avatarUrl: "https://example.com/a.png" }),
@@ -122,6 +124,41 @@ describe("HQ replies and answers reach the site session", () => {
     h.egress.length = 0;
     await h.site.handleEvent(reply({ answer: { question_id: 5, option_indexes: [0] } }));
     expect(h.egress[0]?.text).toContain("already_answered");
+  });
+});
+
+describe("the site refuses HQ input to personal-contract sessions (J7, until W3)", () => {
+  async function personalSpawned() {
+    const h = setup({ personalContract: true });
+    await h.site.handleEvent(buildRemoteSpawnPayload({ guildId: GUILD, channelId: THREAD, authorId: USER, title: "t", body: "b", runtimeRules: [], actor: { platform: "discord", user_id: USER }, ts: 1 }));
+    h.egress.length = 0;
+    return h;
+  }
+
+  it("does not inject an HQ reply from the site owner, and tells HQ why once", async () => {
+    const h = await personalSpawned();
+    await h.site.handleEvent(reply());
+    await h.site.handleEvent(reply({ message_id: "555555555555555555", text: "まだ？" }));
+    expect(h.inject).not.toHaveBeenCalled();
+    expect(h.echo).not.toHaveBeenCalled();
+    expect(h.egress).toEqual([{ guildId: GUILD, channelId: THREAD, text: SITE_HQ_INPUT_REFUSED }]);
+    expect(SITE_HQ_INPUT_REFUSED).toContain("W3 まで");
+  });
+
+  it("does not pass an HQ question answer either", async () => {
+    const h = await personalSpawned();
+    await h.site.handleEvent(reply({ text: "A", answer: { question_id: 5, option_indexes: [0] } }));
+    await h.site.handleEvent(reply({ message_id: "555555555555555555", text: "A", answer: { question_id: 6, option_indexes: [0] } }));
+    expect(h.answerQuestion).not.toHaveBeenCalled();
+    expect(h.inject).not.toHaveBeenCalled();
+    expect(h.egress).toEqual([{ guildId: GUILD, channelId: THREAD, text: SITE_HQ_INPUT_REFUSED }]);
+  });
+
+  it("refuses by the federation route, whatever source the reply would carry", async () => {
+    // 出所は self と判定される discord:<持ち主> の形でも、 連合の経路から来たので断る。
+    const h = await personalSpawned();
+    await h.site.handleEvent(reply({ author_id: USER, actor: { platform: "discord", user_id: USER } }));
+    expect(h.inject).not.toHaveBeenCalled();
   });
 });
 

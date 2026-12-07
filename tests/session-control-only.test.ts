@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { eventBus } from "../src/events.js";
-import { makeTestApp, type TestAppEnv } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, type TestAppEnv } from "./helpers/test-app.js";
 import { WORKFLOW_KEYS } from "../src/workflow/keys.js";
 
 const SESSION_ID = "session-control-only";
@@ -130,10 +130,12 @@ describe("セッションコントロールのみ構成 (全ワークフロー�
     expect(posted.status).toBe(200);
     const { question_id: questionId } = await posted.json() as { question_id: number };
 
-    const answered = await env.app.request(...jsonPost(`/v1/sessions/${SESSION_ID}/answer-question`, {
+    // WebUI の回答は管理トークンを付ける (src/api/sessions/qa-actor.ts)。
+    const [answerPath, answerInit] = jsonPost(`/v1/sessions/${SESSION_ID}/answer-question`, {
       question_id: questionId,
       answer_index: 1,
-    }));
+    });
+    const answered = await env.app.request(answerPath, { ...answerInit, headers: { ...(answerInit.headers as Record<string, string>), ...TEST_ADMIN_HEADERS } });
     expect(answered.status).toBe(200);
     expect(await answered.json()).toMatchObject({ ok: true, answer_text: "B 案" });
   });

@@ -220,33 +220,67 @@ describe("personal contract launch routes", () => {
     });
   });
 
-  describe("POST /v1/sessions/:id/answer-question の回答者", () => {
-    it("回答者は内部トークンを付けた Bot の要求からだけ受ける (無ければ回答だけ受けて回答者は捨てる)", async () => {
+  describe("許可応答と回答の受け口の行為者 (qa-actor)", () => {
+    const createSession = async (id: string) => {
+      await env.app.request("/v1/sessions", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id, provider: "claude-code", repo_path: "/x", host: "h" }),
+      });
+    };
+    const postQuestion = async (id: string) => (await (await env.app.request(`/v1/sessions/${id}/pending-question`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: "Pick", options: ["A", "B"] }),
+    })).json() as { question_id: number }).question_id;
+    const answer = (id: string, body: Record<string, unknown>, headers: Record<string, string>) => env.app.request(`/v1/sessions/${id}/answer-question`, {
+      method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
+    });
+
+    it("回答は WebUI (管理トークン) か、内部トークン付きで持ち主が押した Bot の要求だけを受ける", async () => {
       const { eventBus } = await import("../src/events.js");
       const answered: Array<{ answerer?: unknown }> = [];
       const unsubscribe = eventBus.subscribe((event) => {
         if (event.type === "question.answered") answered.push({ answerer: (event as { answerer?: unknown }).answerer });
       });
       try {
-        for (const [id, headers] of [["aq-unsigned", {}], ["aq-signed", TEST_INTERNAL_HEADERS]] as const) {
-          await env.app.request("/v1/sessions", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ id, provider: "claude-code", repo_path: "/x", host: "h" }),
-          });
-          const question = await (await env.app.request(`/v1/sessions/${id}/pending-question`, {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ question: "Pick", options: ["A", "B"] }),
-          })).json() as { question_id: number };
-          const res = await env.app.request(`/v1/sessions/${id}/answer-question`, {
-            method: "POST", headers: { "content-type": "application/json", ...headers },
-            body: JSON.stringify({ question_id: question.question_id, answer_index: 0, answerer: { platform: "discord", user_id: OWNER } }),
-          });
-          expect(res.status).toBe(200);
-        }
+        await createSession("aq-1");
+        const q1 = await postQuestion("aq-1");
+        const owner = { platform: "discord", user_id: OWNER };
+        expect((await answer("aq-1", { question_id: q1, answer_index: 0, answerer: owner }, {})).status).toBe(401);
+        expect((await answer("aq-1", { question_id: q1, answer_index: 0 }, { "x-concordia-admin-token": "wrong" })).status).toBe(403);
+        expect((await answer("aq-1", { question_id: q1, answer_index: 0, answerer: owner }, { "x-concordia-internal-token": "wrong" })).status).toBe(403);
+        const stranger = await answer("aq-1", { question_id: q1, answer_index: 0, answerer: { platform: "discord", user_id: STRANGER } }, TEST_INTERNAL_HEADERS);
+        expect(stranger.status).toBe(403);
+        expect(await stranger.json()).toEqual({ error: "personal_contract_actor_not_owner" });
+        const anonymous = await answer("aq-1", { question_id: q1, answer_index: 0 }, TEST_INTERNAL_HEADERS);
+        expect(await anonymous.json()).toEqual({ error: "personal_contract_actor_required" });
+        expect((await answer("aq-1", { question_id: q1, answer_index: 0, answerer: owner }, TEST_INTERNAL_HEADERS)).status).toBe(200);
+
+        // WebUI は管理トークンで受ける。名乗った回答者は内部トークンが無いので捨てる。
+        await createSession("aq-2");
+        const q2 = await postQuestion("aq-2");
+        expect((await answer("aq-2", { question_id: q2, answer_index: 0, answerer: owner }, TEST_ADMIN_HEADERS)).status).toBe(200);
       } finally {
         unsubscribe();
       }
-      expect(answered).toEqual([{ answerer: undefined }, { answerer: { platform: "discord", user_id: OWNER } }]);
+      expect(answered).toEqual([{ answerer: { platform: "discord", user_id: OWNER } }, { answerer: undefined }]);
+    });
+
+    it("許可応答も同じ。断った要求は Lictor へ渡さない", async () => {
+      await createSession("pr-1");
+      const respond = (body: Record<string, unknown>, headers: Record<string, string>) => env.app.request("/v1/sessions/pr-1/permission-response", {
+        method: "POST", headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ request_id: "r1", decision: "allow", ...body }),
+      });
+      expect((await respond({}, {})).status).toBe(401);
+      expect((await respond({ actor: { platform: "discord", user_id: STRANGER } }, TEST_INTERNAL_HEADERS)).status).toBe(403);
+      expect((await respond({}, TEST_INTERNAL_HEADERS)).status).toBe(403);
+      // 関所を通った要求は Lictor の宛先の解決へ進む (テストには Lictor が無いので 404)。
+      expect((await respond({ actor: { platform: "discord", user_id: OWNER } }, TEST_INTERNAL_HEADERS)).status).toBe(404);
+      expect((await respond({}, TEST_ADMIN_HEADERS)).status).toBe(404);
+      expect((await env.app.request("/v1/sessions/missing/permission-response", {
+        method: "POST", headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
+        body: JSON.stringify({ request_id: "r1", decision: "allow" }),
+      })).status).toBe(404);
     });
   });
 });

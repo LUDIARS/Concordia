@@ -1,5 +1,4 @@
 // @spec ハーネス信頼性の実装境界
-import { isConsultApiSession } from "../consultation/api/consult-api-runner.js";
 import { setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "../shared/internal-actor-token.js";
 import { createChoresRuntime } from "../chores/runtime.js";
 import { MeetingLinkStore } from "../meeting-links/store.js";
@@ -43,6 +42,7 @@ import { loadConfig, isLoopbackHost } from "../shared/config.js";
 import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
+import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
 import { openDb, closeDb } from "../db/index.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
@@ -3244,8 +3244,7 @@ export async function startBackend(): Promise<BackendHandle> {
     const allowed = personalContractInjectAllowed({
       source: event.source,
       authority: ownerInputAuthority,
-      targetRunsOnSeparateAccount: target !== null && target !== undefined
-        && (isConsultApiSession(target) || readSessionAccount(target.metadata) === "separate"),
+      targetRunsOnSeparateAccount: !sessionRunsOnPersonalContract(target),
     });
     if (!allowed) log.debug({ session_id: event.target_session_id, source: event.source }, "inject refused (personal contract)");
     return allowed;

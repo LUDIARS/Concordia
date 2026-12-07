@@ -110,7 +110,7 @@ Concordia 自身の推論 (投稿のガード、分類、要約、題名付け�
 | 相談セッション・作業セッション (対話) | `src/consultation/`、`src/control/spawner.ts` | 対話セッションで hooks・スキルが要る。`--bare` は使えない |
 | クラウド実行 | `src/cloud-work/` | claude.ai / ChatGPT のログインが前提で API キーへ移せない。「本人だけが起動できる」経路として据え置き |
 | 使用量・モデル一覧の取得 | `src/cost/codex-rate-limits.ts`、`src/cost/agy-usage-fetch.ts`、`src/model-catalog/codex-provider.ts` | 推論ではなく個人契約の残量・一覧の読み取り。残量の収集そのものの扱いは別の改修で決める |
-| 巡回の文章生成の振り分け | `src/rules/patrol-text-runner.ts` | 起動そのものは本仕様の `runClaude` / `runTextCodex` を通る (キーが無ければ止まる)。ただし振り分けは個人契約の残量で決めたまま。キーの有無で決める形への変更は別の改修で |
+| 巡回の文章生成の振り分け | `src/rules/patrol-text-runner.ts` | 起動そのものは本仕様の `runClaude` / `runTextCodex` を通る (キーが無ければ止まる)。振り分けは個人契約の残量を読まず、別アカウントのキーの有無だけで Haiku / Luna を選ぶ (`separateAccountTextModel`、CC-PATROL-10。T9a [個人契約での自動起動の停止](personal-contract-auto-stop.md) §残量による振り分け) |
 
 ## 8. 実機での確認
 

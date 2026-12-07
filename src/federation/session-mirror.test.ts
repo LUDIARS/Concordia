@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { createHqSessionMirror } from "./hq-session-mirror.js";
-import { createRemoteSessionSite, SITE_MIRROR_STARTER } from "./remote-session-site.js";
+import { createRemoteSessionSite, SITE_HQ_INPUT_REFUSED, SITE_MIRROR_STARTER } from "./remote-session-site.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
 import { clearSessionMirrors, createSessionMirrorStore, SITE_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
 import { mirrorTitleOf } from "./remote-session-wiring.js";
@@ -75,7 +75,7 @@ describe("HQ session mirror", () => {
 });
 
 describe("site session mirror", () => {
-  function site(over: { source?: { channelId: string; title: string } | null; active?: boolean; open?: { ok: boolean; guildId?: string; channelId?: string; error?: string } } = {}) {
+  function site(over: { source?: { channelId: string; title: string } | null; active?: boolean; open?: { ok: boolean; guildId?: string; channelId?: string; error?: string }; personalContract?: boolean; answerQuestion?: () => Promise<{ ok: true }> } = {}) {
     const registry = createRemoteThreadRegistry(memoryStore(), "threads");
     const store = createSessionMirrorStore(memoryStore(), "mirrors");
     const requestOpen = vi.fn(async () => over.open ?? { ok: true, guildId: HQ_GUILD, channelId: HQ_POST });
@@ -89,6 +89,8 @@ describe("site session mirror", () => {
       inputAuthority: (platform, userId) => (platform === "discord" && userId === "333333333333333333" ? "owner" : "other"),
       findSessionByChannel: () => null,
       channelOfSession: () => SITE_THREAD,
+      runsOnPersonalContract: () => over.personalContract ?? false,
+      ...(over.answerQuestion ? { answerQuestion: over.answerQuestion } : {}),
       inject,
       requestEgress: async (input) => { egress.push(input); return { ok: true }; },
       mirror: {
@@ -120,6 +122,20 @@ describe("site session mirror", () => {
     expect(inject).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "sess-9", text: "ありがとう" }));
   });
 
+  it("only shows a personal-contract session at HQ: HQ replies and answers are refused once (J7, until W3)", async () => {
+    const answerQuestion = vi.fn(async () => ({ ok: true as const }));
+    const { remote, inject, egress } = site({ personalContract: true, answerQuestion });
+    await remote.mirrorSession("sess-9");
+    await remote.relaySessionMessage({ sessionId: "sess-9", authorType: "assistant", content: "直しました" });
+    expect(egress).toEqual([{ guildId: HQ_GUILD, channelId: HQ_POST, text: "直しました" }]);
+
+    await remote.handleEvent(ingress("ありがとう"));
+    await remote.handleEvent({ ...ingress("A"), message_id: "888888888888888888", answer: { question_id: 3, option_indexes: [0] } });
+    expect(inject).not.toHaveBeenCalled();
+    expect(answerQuestion).not.toHaveBeenCalled();
+    expect(egress.slice(1)).toEqual([{ guildId: HQ_GUILD, channelId: HQ_POST, text: SITE_HQ_INPUT_REFUSED }]);
+  });
+
   it("does not mirror twice, nor sessions without a source thread or started from an HQ thread", async () => {
     const twice = site();
     await twice.remote.mirrorSession("sess-9");
@@ -148,6 +164,7 @@ describe("site session mirror", () => {
       inputAuthority: (platform, userId) => (platform === "discord" && userId === "333333333333333333" ? "owner" : "other"),
       findSessionByChannel: () => null,
       channelOfSession: () => SITE_THREAD,
+      runsOnPersonalContract: () => false,
       inject: () => undefined,
       requestEgress: async () => ({ ok: true }),
       mirror: {

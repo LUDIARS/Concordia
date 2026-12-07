@@ -5,6 +5,7 @@
  * @implements spec/feature/federation-link.md §本社からのセッション起動
  */
 import { FEDERATION_LAUNCH_VIA } from "../personal-contract/launch-actor.js";
+import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
 import type { SettingsStore } from "../admin/settings-store.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus } from "../events.js";
@@ -118,6 +119,8 @@ export function startRemoteSessionSite(input: {
     findSessionByChannel: (channelId) =>
       input.sessions.findAllActive().find((session) => readSourceChannel(session.metadata) === channelId)?.id ?? null,
     channelOfSession: (sessionId) => readSourceChannel(input.sessions.findSession(sessionId)?.metadata ?? null),
+    // 本社から届いた返信・回答は、 個人契約のセッションへ渡さない (J7、 W3 まで)。 宛先が見つからなければ個人契約扱い。
+    runsOnPersonalContract: (sessionId) => sessionRunsOnPersonalContract(input.sessions.findSession(sessionId)),
     inject: ({ sessionId, text, source }) => {
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, ts: Math.floor(Date.now() / 1000) });
     },

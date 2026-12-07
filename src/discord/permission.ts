@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { internalActorHeaders } from "../shared/internal-actor-token.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -208,11 +209,13 @@ export async function dispatchPermissionInteraction(
   await interaction.deferUpdate();
   const res = await fetch(`${deps.concordiaUrl}/v1/sessions/${action.sessionId}/permission-response`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    // 押した人は内部トークン付きで渡す。個人契約のセッションでは持ち主のときだけ受ける (src/api/sessions/qa-actor.ts)。
+    headers: { "content-type": "application/json", ...internalActorHeaders() },
     body: JSON.stringify({
       request_id: action.requestId,
       decision: parsed.decision,
       reason: `discord:${interaction.user.id}`,
+      actor: { platform: "discord", user_id: interaction.user.id },
     }),
   });
   const json = await res.json().catch(() => ({})) as { error?: unknown };

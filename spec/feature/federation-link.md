@@ -283,6 +283,28 @@ Villa `GET /api/state` の `state.pcs[].name` を使う。対応は PC 名 → `
 9. forum の聞き返し (不足情報の質問) からの再開では、答えた人を操作者にする。起動先 (拠点) を聞いている質問には依頼者本人だけが答えられる。
    タグの付け替え (スレッドの更新) からの再開は拠点へ渡さない (「タグの変更では拠点へ渡さない」と返す)。
 
+### 本社からの操作の停止 (2026-12-06、持ち主の判断 J7) {#SPEC-FED-SITE-HQ-INPUT-REFUSED}
+
+持ち主の判断 (J7): **W3 (署名付きの認可) を入れるまで、本社の Discord から拠点を動かす操作は認めない。拠点は自分の端末からだけ起動する。**
+
+- 起動: 拠点は本社からの起動を `other` (`launch_via: "federation"`) として断る ([個人契約での自動起動の停止](personal-contract-auto-stop.md))。
+- 返信・回答: 拠点は、本社から届いた `ingress` (スレッドへの返信の注入・質問カードへの回答) を、個人契約で動くセッションへ渡さない。
+  - 判定は、出所の文字列 (`discord:<ID>:…`) ではなく、連合の経路 (`ingress`) から来たという事実で行う。拠点は本社の返信を `discord:<ID>` の出所で注入していたため、
+    出所で判定すると、持ち主の ID を載せた本社の返信が拠点の inject の関所を `self` として通ってしまう。
+  - 対象は、拠点の inject の関所と同じ「個人契約のセッション」(`sessionRunsOnPersonalContract`。consult-api と `account=separate` 以外。宛先が見つからなければ個人契約)。
+  - 本社から起動したセッション (この停止より前に起動したものを含む) と、拠点のセッションを映した投稿 (SPEC-FED-SITE-SESSION-MIRROR、`CONCORDIA_FEDERATION_SITE_MIRROR=1`) への返信の両方で止まる。映した投稿は「映すだけ」になり、本社からの入力は受けない。
+  - 質問カードへの回答は inject の関所を通らない (`answerQuestion` を直接呼ぶ) ので、関所ではなくこの受け口で止める。
+  - 本社のスレッドへは「拠点は本社からの操作を受け付けません（W3 まで）」の文を、1 セッションにつき 1 回だけ返す。2 回目以降は拠点のログにだけ残す。
+  - 照合 (SPEC-FED-OWNER-CHECK) で断った指令は、従来どおり照合の理由を返す。照合を通った持ち主本人の返信・回答もここで止まる。
+- 拠点のセッションの発言を本社へ映す流れ (egress) は変えない。本社では見えるが、本社からは操作できない。
+- 再開の条件は W3 (拠点の持ち主が署名した認可) と、拠点のセッションの別アカウント化。
+
+| 責務 | 実装 |
+|---|---|
+| 本社からの返信・回答を個人契約のセッションへ渡さない・断りの文を 1 回返す | `src/federation/remote-session-site.ts` (`runsOnPersonalContract`、`SITE_HQ_INPUT_REFUSED`) |
+| 個人契約のセッションかの判定 (拠点の inject の関所と共通) | `src/personal-contract/session-contract.ts` |
+| 判定の配線 | `src/federation/remote-session-wiring.ts` |
+
 ### 作業場所の許可リスト (2026-12-06、別アカウント方針レビュー C4) {#SPEC-FED-SITE-WORKSPACES}
 
 本社は拠点の作業ディレクトリを指定できない。本社が送るのは許可リストのキー (`options.project`、調査の `project`) だけで、
@@ -558,6 +580,7 @@ loopback の `/v1/daily-reports` と Web UI だけが読む (Discord・Tabula・
     runtime の executor 呼出し前に必ず除去する。本社台帳から `requesterMentionFor` が返した ID だけを付ける。
     `mention_requester` が無い・false・台帳に依頼者が無い場合は、配送オブジェクトにこのキーを含めない。
     元の受信フレームと他の未知フィールドは維持する。関連: [修正・検証記録](../tasks/2026-10-13-federation-egress-mention.md)。
+  - (2026-12-06 J7) 拠点の個人契約のセッションへは、本社で書かれた返信・回答を渡さない (SPEC-FED-SITE-HQ-INPUT-REFUSED)。以下の返信・回答の受け渡しは、個人契約ではないセッションだけに残る。
   - 本社で書かれた返信は、 拠点のセッションに注入すると同時に、 拠点のフォーラム投稿へ「<名前> (本社)」で出る。
     拠点の Discord で書かれた人の発言は「<名前> (<拠点>)」で本社へ出る。 本社から届いた返信の写しは本社へ送り返さない (注入 source で区別)。
   - 本社で書かれた返信には、 拠点のセッションがそれを読み込んだ (注入 source を持つ user 発言になった) 時点で、 本社のメッセージに ✅ が付く

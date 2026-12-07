@@ -61,6 +61,7 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 |---|---|---|
 | `POST /v1/admin/spawn-session` (Session フォーラム・`/spawn`・Slack の起動・`/co-spawn`・WebUI の起動と委託ページ・Test フォーラムの起動ボタン・コントロールパネル・ナレッジ検索の試行) | `resolveLaunchOrigin`。Discord・Slack は押した人の ID を内部トークン付きで、WebUI は管理トークンを付ける | `src/api/register-core.ts`、`src/api/launch-origin-request.ts` |
 | 連合の拠点の起動 (`remote-session-wiring`) | `other` (`launch_via: "federation"`)。T7 の照合が入っても、別アカウント化までは個人契約で起動しない | `src/federation/remote-session-wiring.ts` |
+| 連合の拠点への本社からの返信・回答 (`ingress`) | 連合の経路から来たという事実で断る (出所の `discord:<ID>` では判定しない)。J7: W3 までは本社から拠点を操作しない | `src/federation/remote-session-site.ts` |
 | `POST /v1/spawn` (トークン付きのローカル起動) | 管理トークンが一致したときだけ `self`。行為者の自己申告は受けない。それ以外は `self-automation` で断る | `src/api/spawn.ts` |
 | `POST /v1/sessions/:id/fork` (WebUI) | 管理トークンが一致したときだけ `self`。子の metadata に `launch_origin` を残す (`launch_origin`・`account` はセッションの開始・更新の API から書けない保護キー) | `src/api/sessions/lifecycle.ts` |
 | `POST /v1/sessions/:id/handover`・`/relictor` | `resolveLaunchOrigin` (WebUI はトークン、Discord の `/handover`・`/relictor` は押した人)。後継の起動の前に断る | `src/api/sessions/end.ts`、`SessionSuccessionService` |
@@ -97,6 +98,18 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 
 渡さないもの (例): `auto:goal-and-go`・`auto:stall-nudge`・`auto:delegation-watchdog`・言語ガード・管制・お伺い・`delegation:*`・`taskflow:*`・コンパクションの文脈の再注入 (`phase-compaction:*`)・`relay-human:*`・Revisor の通知・`reaction-workflow`・`bug-bounty`・経営・エラー自動修正・テスト交通整備・スキルの配信 (`discord:cc-skill`)・出所の無い inject。
 
+### 許可応答と回答の受け口
+
+`POST /v1/sessions/:id/permission-response` (ツールの許可) と `POST /v1/sessions/:id/answer-question` (質問への回答) は、AI の実行を先へ進める操作なので、行為者を確かめる (`qaActorRefusal`、`src/api/sessions/qa-actor.ts`)。
+
+| 要求 | 扱い |
+|---|---|
+| 管理トークンが一致する (WebUI) | 持ち主の操作として受ける。WebUI (`web/src/api.ts`) は管理トークンを付け、無い・違うと言われたら入力を求めて送り直す |
+| 内部トークンが一致する (Discord・Slack の Bot) | 宛先が個人契約のセッションなら、押した人 (許可応答は `actor`、回答は `answerer`) が持ち主のときだけ受ける。押した人が無ければ `personal_contract_actor_required`、持ち主でなければ `personal_contract_actor_not_owner` (403)。個人契約ではないセッション (consult-api・`account=separate`) は押した人を問わない |
+| どちらも無い | 401 `admin_token_required`。トークンが違えば 403 (`admin_token_mismatch` / `internal_actor_token_required`) |
+
+送り手: Discord の許可ボタン (`src/discord/permission.ts`) と回答 (`src/discord/question.ts`)、Slack の回答 (`src/slack/bot.ts`) は内部トークンと押した人を付ける。Discord の Bot が本体に埋め込まれているときの回答は HTTP を通らない (`answerPendingQuestion` を直接呼ぶ)。
+
 ## 止めた機能の一覧
 
 再開の条件はすべて **別アカウント化** (T9b で別アカウントの対話セッション・委託の起動経路を作り、`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED` を外して、`separate-account` の振り分けを各起動側に配線すること)。それまでは設定を ON にしても起動しない。
@@ -122,6 +135,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 | Test フォーラムの QA (PR を見つけたときの自動の確認) | self-automation | 委託の HTTP API を使うので起動しない。持ち主が押す起動ボタンは `/v1/admin/spawn-session` で `self` | `src/discord/test-forum-qa.ts` |
 | 拠点間の調査 (宛先の PC の `claude -p`) | other | `CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` でも runner を付けない | `core.ts` の調査 runner の配線 |
 | 連合の拠点からのセッションの起動 | other | `/v1/admin/spawn-session` で断る | `launch_via: "federation"` |
+| 連合の拠点への本社からの返信の注入・質問への回答 | other (連合の経路) | 拠点の受け口で個人契約のセッションへ渡さず、本社へ「拠点は本社からの操作を受け付けません（W3 まで）」を 1 回だけ返す | `runsOnPersonalContract` (`src/federation/remote-session-site.ts`)。再開の条件は W3 (署名付きの認可) |
 | AI セッションからの委託 (MCP の `delegation_invoke`・委託スキル) | self-automation | HTTP の委託 API で断る (下の「委託の扱い」) | `HTTP_DELEGATION_ORIGIN` |
 
 止めた設定 (依頼窓口・Genius の自動回答) は、設定画面で実効値 (OFF) を表示し、保存値と理由を添える (`SettingDefinition.effectiveOverride`、`ResolvedSetting.storedValue` / `effectiveNote`)。
@@ -165,7 +179,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 ## まだやっていないこと
 
 - 別アカウントで対話セッション・委託を起動する経路 (相談以外)。T9b は相談を API で動かす形にしたが、対話セッション・委託の別アカウント化は残る (`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED` は `false` のまま)。
-- 連合の拠点の起動・返信の注入・許可応答の照合 (T7)。T9a では拠点からの起動は `other` として断る。
+- Lictor が端末で答えた回答を Cc に記録する要求 (`postAnswerQuestion`) と、委託の親 (AI のセッション) が子の質問に答える要求は、管理トークン・内部トークンを持たないので、回答の受け口で断られる。Lictor の側は回答の記録をあきらめて「解決」だけを送る (従来の代替の動き)。委託の親は 401 を受けるので、`escalate-question` で人へ上げるしかない (親へ送る案内の文 `buildDelegationQuestionRelayText` は、まだ `answer-question` を先に案内している)。Lictor にトークンを持たせるか、案内の文を直すかは別に決める。
 - 利用者ごとの認証 (C8)。T9a では内部トークンで「Bot の adapter の要求か」までを確かめる。内部トークンを持つプロセス (backend 本体・chat-worker) の中の不具合で別人の ID を付けることは防げない。
 - 個人 AI 予算・会社ごとのセッション上限は、別アカウントの予算として作り直す (別タスク)。
 - オートループの設定画面・API は今も ON にできる (巡回は始まらない)。
@@ -178,6 +192,9 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 - `tests/personal-contract-launch-routes.test.ts`: `/v1/admin/spawn-session` は管理トークン・内部トークン付きの持ち主の行為者だけ通し、行為者の無い要求 (401)・内部トークンの無い行為者・持ち主でない人・連合の起動を断る。fork と `web-ui` の inject は管理トークン、`discord:`/`slack:` の出所は内部トークンが要り、プロセス内の出所は HTTP から名乗れず、Enter キーの出所は内部トークンが要り本文が Enter キーのときだけ。
 - `tests/projectless-consult-spawn.test.ts`: 持ち主でない依頼者の相談も API の相談として起動し、相談でない部署への同じ依頼は起点で断る。
 - `tests/personal-contract-launch-routes.test.ts`: 断った要求は依頼者の記録を書かない。
+- `src/federation/remote-session-site-parity.test.ts`・`src/personal-contract/session-contract.test.ts`: 本社からの返信・回答は、持ち主の ID の出所でも個人契約のセッションへ渡らず、断りは 1 回だけ返る。consult-api と別アカウントのセッションは個人契約ではない。
+- `src/api/sessions/qa-actor.test.ts`・`tests/personal-contract-launch-routes.test.ts`: 許可応答と回答は、管理トークンか、内部トークン付きで持ち主が押した要求だけを受ける。
+- `src/federation/session-mirror.test.ts`: 映した投稿への本社からの返信・回答も、個人契約のセッションへは渡らない。
 - `src/api/usage-budgets.test.ts`: 再開の `actor_user_id` は内部トークン付きの要求だけ。
 - `src/delegation/service.test.ts`・`tests/personal-contract-delegation-api.test.ts`: 委託の関所と HTTP の委託 API。
 - `src/control/spawner.test.ts`: `self` 以外と `origin` の無い要求を断る。`self` 以外の委託 run に `danger-full-access` を渡さない。

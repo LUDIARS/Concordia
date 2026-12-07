@@ -22,6 +22,8 @@ function setup(over: {
   inputAuthority?: typeof OWNER_ONLY | null;
   workspace?: { ok: true; key: string; cwd: string } | { ok: false; error: string };
   now?: number;
+  /** 宛先が個人契約のセッションか (既定は別アカウント = false)。 */
+  personalContract?: boolean;
 } = {}) {
   const registry = createRemoteThreadRegistry(memoryStore(), "k");
   const spawn = vi.fn(async () => (over.spawnOk === false ? { ok: false, error: "x" } : { ok: true }));
@@ -36,6 +38,7 @@ function setup(over: {
     ...(over.inputAuthority === null ? {} : { inputAuthority: over.inputAuthority ?? OWNER_ONLY }),
     findSessionByChannel: () => (over.sessionId === undefined ? "sess-1" : over.sessionId),
     channelOfSession: (sessionId) => (sessionId === "sess-1" ? THREAD : null),
+    runsOnPersonalContract: () => over.personalContract ?? false,
     inject,
     requestEgress: async (input) => { egress.push(input); return { ok: true }; },
     log: { info: () => undefined, warn: () => undefined },

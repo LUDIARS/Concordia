@@ -151,6 +151,8 @@ export const PermissionResponseSchema = z.object({
   request_id: z.string().min(1).max(128),
   decision: z.enum(["allow", "deny", "ask"]),
   reason: z.string().max(2000).optional(),
+  /** 押した人 (Bot が内部トークン付きで付ける)。個人契約のセッションでは持ち主のときだけ受ける (qa-actor.ts)。 */
+  actor: z.object({ platform: z.enum(["discord", "slack"]), user_id: z.string().min(1).max(64) }).optional(),
 });
 
 /**

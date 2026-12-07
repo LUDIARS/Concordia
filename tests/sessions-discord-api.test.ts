@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestApp } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
 function buildTestApp() {
   return makeTestApp();
@@ -107,7 +107,7 @@ describe("sessions API — pending-question / discord-channels", () => {
       const q = await qRes.json() as any;
       const r1 = await env.app.request("/v1/sessions/aq/answer-question", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
         body: JSON.stringify({ question_id: q.question_id, answer_index: 1 }),
       });
       expect(r1.status).toBe(200);
@@ -116,7 +116,7 @@ describe("sessions API — pending-question / discord-channels", () => {
 
       const r2 = await env.app.request("/v1/sessions/aq/answer-question", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
         body: JSON.stringify({ question_id: q.question_id, answer_index: 0 }),
       });
       expect(r2.status).toBe(409);

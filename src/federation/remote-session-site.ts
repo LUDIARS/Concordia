@@ -42,6 +42,12 @@ export type RemoteAnswerResult = { ok: true } | { ok: false; error: string };
 /** 本社からの返信を注入したときの inject source を覚えておく件数 (拠点の Discord 発言との区別に使う)。 */
 const HQ_INJECT_SOURCE_LIMIT = 500;
 
+/**
+ * 本社から届いた返信・回答を、 拠点の個人契約のセッションへ渡さないときに本社へ返す文
+ * (2026-12-06 持ち主の判断 J7。 spec/feature/federation-link.md §本社からの操作の停止)。
+ */
+export const SITE_HQ_INPUT_REFUSED = "拠点は本社からの操作を受け付けません（W3 まで）。このセッションへの返信と回答は、拠点の端末から行ってください。";
+
 /** 映した投稿の最初の本文。 */
 export const SITE_MIRROR_STARTER = "拠点のフォーラムで起動したセッションを映しています。この投稿への返信はそのセッションに届きます。";
 
@@ -68,6 +74,11 @@ export interface RemoteSessionSiteDeps {
   /** セッション metadata の起動元スレッド。無ければ null。 */
   channelOfSession(sessionId: string): string | null;
   inject(input: { sessionId: string; text: string; source: string }): void;
+  /**
+   * セッションが個人契約 (CLI ログイン) で動いているか。 個人契約のセッションへは、 本社から届いた返信・回答を渡さない
+   * (W3 の署名付きの認可まで。 J7)。 判定は出所の文字列ではなく、 連合の経路 (ingress) から来たという事実で行う。
+   */
+  runsOnPersonalContract(sessionId: string): boolean;
   requestEgress(input: RemoteEgressRequest): Promise<{ ok: boolean; error?: string }>;
   /** セッションの webhook 名・アイコン (SPEC-FED-SITE-FORUM-PARITY)。 未注入なら従来どおり本社の既定名で出る。 */
   identityOf?(sessionId: string): RemoteRelayIdentity | null;
@@ -152,6 +163,8 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     if (!actor.ok) return actor;
     return isRemoteCommandExpired(payload.expires_at, nowSec()) ? { ok: false, reason: "expired" } : actor;
   };
+  /** 本社からの操作を断ったセッション。 断りは 1 セッションにつき 1 回だけ本社へ返す。 */
+  const hqInputRefusedSessions = new Set<string>();
   /** 断った発言 (本社 message id)。 再送で同じ断りを何度も返さない。 */
   const deniedIngress = new Set<string>();
   /** 本社からの返信を注入したときの source。 拠点の Discord で書かれた発言だけを本社へ映すために区別する。 */
@@ -252,6 +265,16 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     const sessionId = mirroredSessionOf(payload.channel_id) ?? deps.findSessionByChannel(payload.channel_id);
     if (!sessionId) {
       await notify(payload.guild_id, payload.channel_id, "拠点のセッションがまだ準備中か、終了しています。少し待ってから送り直してください。");
+      return;
+    }
+    // 拠点は本社からの操作を受け付けない (J7、 W3 まで)。 連合の経路から来た返信・回答は、 出所の名乗りによらず
+    // 個人契約のセッションへ渡さない。 #183 より前に本社から起動したセッションへの返信もここで止まる。
+    if (deps.runsOnPersonalContract(sessionId)) {
+      deps.log.warn(`remote ingress refused (personal contract) session=${sessionId} channel=${payload.channel_id} message=${payload.message_id}`);
+      if (hqInputRefusedSessions.has(sessionId)) return;
+      hqInputRefusedSessions.add(sessionId);
+      if (hqInputRefusedSessions.size > HQ_INJECT_SOURCE_LIMIT) hqInputRefusedSessions.delete(hqInputRefusedSessions.values().next().value!);
+      await notify(payload.guild_id, payload.channel_id, SITE_HQ_INPUT_REFUSED);
       return;
     }
     if (payload.answer && deps.answerQuestion) {

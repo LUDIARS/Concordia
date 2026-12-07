@@ -1241,8 +1241,9 @@ export const api = {
       `/v1/sessions/${encodeURIComponent(id)}/request-title`,
       {},
     ),
+  // 許可応答と回答は管理トークンで持ち主の操作かを確かめる (backend src/api/sessions/qa-actor.ts)。
   permissionRespond: (id: string, body: { request_id: string; decision: "allow" | "deny" | "ask"; reason?: string }) =>
-    post<{ ok: boolean }>(`/v1/sessions/${encodeURIComponent(id)}/permission-response`, body),
+    adminSend<{ ok: boolean }>("POST", `/v1/sessions/${encodeURIComponent(id)}/permission-response`, body),
   answerQuestion: (
     id: string,
     body:
@@ -1250,7 +1251,7 @@ export const api = {
       | { question_id: number; answer_indices: number[] }
       | { question_id: number; other_text: string },
   ) =>
-    post<{ ok: boolean; ts: number }>(`/v1/sessions/${encodeURIComponent(id)}/answer-question`, body),
+    adminSend<{ ok: boolean; ts: number }>("POST", `/v1/sessions/${encodeURIComponent(id)}/answer-question`, body),
   resolveQuestion: (id: string, questionId: number) =>
     post<{ ok: boolean }>(
       `/v1/sessions/${encodeURIComponent(id)}/pending-question/${encodeURIComponent(String(questionId))}/resolve`,

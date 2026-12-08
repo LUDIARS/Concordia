@@ -6631,5 +6631,18 @@
     {"source":"src/api/privacy.ts","tests":["src/api/privacy.test.ts"],"contracts":[]},
     {"source":"src/sweeper.ts","tests":["tests/sweeper.test.ts"],"contracts":[]},
     {"source":"src/api/sessions/relay.ts","tests":["tests/sessions-inject-api.test.ts"],"contracts":[]}
+    ,{"source":"src/session-plan/progress-status-document.ts","tests":["src/session-plan/progress-status-document.test.ts","src/api/sessions/shared.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"src/session-plan/progress-status-policy.ts","tests":["src/session-plan/progress-status-policy.test.ts","src/api/sessions/session-plan-event.test.ts","src/control-session/runtime.test.ts"],"contracts":["CC-PROGRESS-STATUS-02"]}
+    ,{"source":"src/session-plan/plan-state.ts","tests":["src/session-plan/progress-status-document.test.ts","src/session-plan/plan-state.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"src/api/sessions/session-plan-event.ts","tests":["src/api/sessions/session-plan-event.test.ts","tests/session-plan-event-api.test.ts"],"contracts":["CC-PROGRESS-STATUS-02"]}
+    ,{"source":"src/api/sessions/shared.ts","tests":["src/api/sessions/shared.test.ts","tests/session-plan-event-api.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"src/discord/bot.ts","tests":["src/session-plan/progress-status-policy.test.ts"],"contracts":["CC-PROGRESS-STATUS-02"]}
+    ,{"source":"src/control-session/runtime.ts","tests":["src/control-session/runtime.test.ts"],"contracts":["CC-PROGRESS-STATUS-02"]}
+    ,{"source":"web/src/pages/session-logs/ProgressStatusPanel.tsx","tests":["web/src/pages/session-logs/ProgressStatusPanel.test.tsx"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"web/src/pages/session-logs/SessionLogs.tsx","tests":["web/src/pages/session-logs/ProgressStatusPanel.test.tsx"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"tools/session-plan.mjs","tests":["tools/session-plan.test.mjs"],"contracts":["CC-PROGRESS-STATUS-02"]}
+    ,{"source":"src/session-plan/progress-status-event.ts","tests":["src/api/sessions/session-plan-event.test.ts","src/api/sessions/work-phase.test.ts","tests/session-plan-event-api.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"src/work/update-session-work-phase.ts","tests":["src/api/sessions/work-phase.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"web/src/pages/session-detail/SessionModals.tsx","tests":["web/src/pages/session-logs/ProgressStatusPanel.test.tsx"],"contracts":["CC-PROGRESS-STATUS-01"]}
   ]
 }

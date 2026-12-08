@@ -68,7 +68,7 @@ describe("control runtime wiring", () => {
       const reply = await runtime.handleChannelPost({ actorLabel: "neco", allowed: true, content: "一括: 状況を報告して" });
       expect(reply).toContain("届けた: 1 件");
       expect(emitted.map((e) => e.target_session_id)).toEqual(["w1"]);
-      expect(posts.filter((p) => p.includes("[管制まとめ]"))).toHaveLength(1);
+      expect(posts.filter((p) => p.includes("[管制まとめ]"))).toHaveLength(0);
       expect(posts.find((p) => p.includes("neco の指示を届けました"))).toContain("neco の指示を届けました: w1");
       expect(await runtime.handleChannelPost({ actorLabel: "neco", allowed: true, content: "何が動いてる？" })).toBe("1 件動いています");
 
@@ -85,14 +85,14 @@ describe("control runtime wiring", () => {
 });
 
 describe("control runtime hourly summary", () => {
-  it("posts once per hour while ON with a ready channel, retries after a failed post, and forgets the time when OFF", async () => {
+  it("builds the hourly summary without posting it to Discord, and forgets the time when OFF", async () => {
     const root = await mkdtemp(join(tmpdir(), "cc-control-sum-"));
     try {
       const values = new Map<string, string>();
       let enabled = true;
       let nowMs = Date.UTC(2026, 10, 16, 3, 0, 0);
       const posts: string[] = [];
-      let failNext = false;
+      const logs: string[] = [];
       const runtime = createControlRuntime({
         db: makeTestDb(),
         settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
@@ -113,41 +113,33 @@ describe("control runtime hourly summary", () => {
         concordiaUrl: "http://127.0.0.1:1",
         runOneShot: async () => ({ ok: true, stdout: "" }),
         now: () => nowMs,
-        log: { info: () => {}, warn: () => {} },
+        log: { info: (message) => { logs.push(message); }, warn: () => {} },
       });
       runtime.attachChannel({
         ensure: async () => {},
-        post: async (text) => {
-          if (failNext) { failNext = false; throw new Error("discord down"); }
-          posts.push(text);
-        },
+        post: async (text) => { posts.push(text); },
       });
 
       await runtime.tick();
-      expect(posts).toHaveLength(1);
-      expect(posts[0]).toContain("[管制まとめ] 2026-11-16 12:00 JST — 動いているセッション 1 件");
+      expect(posts).toHaveLength(0);
+      expect(logs.join("\n")).toContain("[管制まとめ] 2026-11-16 12:00 JST — 動いているセッション 1 件");
+      expect(logs.join("\n")).toContain("reason=progress_status");
       expect(values.get(CONTROL_SUMMARY_POSTED_KEY)).toBe(String(nowMs));
 
       nowMs += 60 * 1000;
       await runtime.tick();
-      expect(posts).toHaveLength(1);
+      expect(posts).toHaveLength(0);
+      expect(logs.filter((line) => line.startsWith("control hourly summary withheld"))).toHaveLength(1);
 
       nowMs += CONTROL_SUMMARY_INTERVAL_MS;
-      failNext = true;
-      const before = values.get(CONTROL_SUMMARY_POSTED_KEY);
       await runtime.tick();
-      expect(posts).toHaveLength(1);
-      expect(values.get(CONTROL_SUMMARY_POSTED_KEY)).toBe(before);
-
-      nowMs += 60 * 1000;
-      await runtime.tick();
-      expect(posts).toHaveLength(2);
+      expect(posts).toHaveLength(0);
       expect(values.get(CONTROL_SUMMARY_POSTED_KEY)).toBe(String(nowMs));
 
       enabled = false;
       await runtime.tick();
       expect(values.has(CONTROL_SUMMARY_POSTED_KEY)).toBe(false);
-      expect(posts).toHaveLength(2);
+      expect(posts).toHaveLength(0);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

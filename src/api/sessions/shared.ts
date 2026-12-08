@@ -8,6 +8,7 @@ import type { SpawnProvider } from "../../control/spawner.js";
 import { createChildLogger } from "../../shared/logger.js";
 import { REACTION_WORKFLOW_SOURCE } from "../../shared/injection-provenance.js";
 import { InjectionProvenanceSchema } from "../../shared/injection-provenance-schema.js";
+import { buildProgressStatusDocument } from "../../session-plan/progress-status-document.js";
 import { readSessionWorkPhase, WORK_PHASE_KEY } from "../../work/session-work-phase.js";
 import { SESSION_TASK_LINKS_KEY } from "../../work/session-task-links.js";
 import { HUMAN_WAIT_KEY } from "../../control/human-wait.js";
@@ -238,6 +239,8 @@ export function buildAdvisory(session: SessionRow, peers: SessionRow[]) {
 }
 
 export function serializeSession(s: SessionRow) {
+  const workPhase = readSessionWorkPhase(s);
+  const metadata = s.metadata ? safeParse(s.metadata) : null;
   return {
     id: s.id,
     provider: s.provider,
@@ -253,9 +256,10 @@ export function serializeSession(s: SessionRow) {
     status: s.status,
     last_seen_at: s.last_seen_at,
     current_task: s.current_task,
-    work_phase: readSessionWorkPhase(s),
+    work_phase: workPhase,
+    progress_status: buildProgressStatusDocument(metadata, workPhase),
     escalation_mode: (s.escalation_mode ?? 0) === 1,
-    metadata: s.metadata ? safeParse(s.metadata) : null,
+    metadata,
   };
 }
 

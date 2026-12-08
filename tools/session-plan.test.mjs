@@ -61,6 +61,14 @@ test("fails with a reason when there is no session, the session is not active or
   assert.match(down.out.stderr, /接続できませんでした/);
 });
 
+test("says the plan was saved when Discord delivery is withheld", async () => {
+  const { fetchImpl } = backend({ respond: () => ({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" } }) });
+  const io = capture();
+  const code = await runSessionPlanCli({ argv: ["update", `--json=${PLAN_JSON}`], env: { CONCORDIA_SESSION_ID: "s1" }, fetchImpl, ...io });
+  assert.equal(code, 0);
+  assert.match(io.out.stdout, /保存しました。Discord には出しません/);
+});
+
 test("fails when Concordia could not read the plan, and rejects bad arguments before sending", async () => {
   const { calls, fetchImpl } = backend({ respond: () => ({ ok: true, plan: null }) });
   const io = capture();

@@ -16,6 +16,7 @@ import { CONTROL_START_PROMPT, prepareControlWorkspace } from "./charter.js";
 import type { ClassifyFactPorts } from "./classify-facts.js";
 import { createEndedLog } from "./ended-log.js";
 import { ControlHolderStore } from "./holder-store.js";
+import { deliverProgressStatusToDiscord, PROGRESS_STATUS_DROP_REASON } from "../session-plan/progress-status-policy.js";
 import { CONTROL_SUMMARY_POSTED_KEY, isSummaryDue, parseSummaryPostedAt, renderHourlySummary } from "./hourly-summary.js";
 import { readDotsStatusSafely, renderDotsStatusLines, type DotsStatusReader } from "./dots-status.js";
 import { renderExternalBridgeLines, type ExternalBridgeReader } from "./external-bridge-status.js";
@@ -204,14 +205,21 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
     return report;
   }
 
-  /** ボードだけを読み、1 時間に 1 回まとめを投げる。投稿に成功したときだけ時刻を残す (CC-CTL-INV-07)。 */
+  /** ボードだけを読み、1 時間に 1 回まとめを組み立てる。Discord へは送らない。 */
   async function postHourlySummary(target: ControlChannelSurface): Promise<void> {
     const nowMs = now();
     if (!isSummaryDue(parseSummaryPostedAt(deps.settings.get(CONTROL_SUMMARY_POSTED_KEY)), nowMs)) return;
     try {
       const dotsLines = renderDotsStatusLines(readDotsStatusSafely(deps.dotsStatus, deps.log), nowMs);
       const bridgeLines = renderExternalBridgeLines(deps.externalBridges?.() ?? []);
-      await target.post(renderHourlySummary(board.list(), nowMs, endedLog.list(), linkOf, [...dotsLines, ...bridgeLines]));
+      const text = renderHourlySummary(board.list(), nowMs, endedLog.list(), linkOf, [...dotsLines, ...bridgeLines]);
+      if (!deliverProgressStatusToDiscord()) {
+        deps.log.info(`control hourly summary withheld reason=${PROGRESS_STATUS_DROP_REASON} ${text}`);
+        deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
+        endedLog.clear();
+        return;
+      }
+      await target.post(text);
       deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
       endedLog.clear();
     } catch (error) {

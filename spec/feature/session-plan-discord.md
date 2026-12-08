@@ -42,15 +42,14 @@ updated: 2026-11-21
 
 ## 投稿 (`src/session-plan/plan-posts.ts`)
 
-- 状態が変わったとき (プランが出た・進行中のステップが変わった・ステップの中身が変わった) に、 プラン全体を
-  セッションのスレッドへ投稿する。 変わらない更新は投稿しない。
-- サマリ (`wrap_up`) は毎回投稿する。 要約・済んだステップ・人への質問と選択肢を出す。
-- 投稿は `session_id` 付きの system 投稿。 egress がセッションのスレッドへ送る。
-- 作者ラベルはセッションの provider で決める: `antigravity-cli` は `agy プラン`、`grok-cli` は `grok プラン`、それ以外は `Claude プラン` (従来どおり)。
+本文の組み立ては残す。 Discord への配達は [進捗と状態は Discord に出さない](discord-progress-status-silence.md) が止める。
+変わった更新は保存し、応答は `posted: false` と `drop_reason: "progress_status"`。 WebUI の session-logs は `progress_status` イベントの JSON を読む。
+
+- 作者ラベルはセッションの provider で決める: `antigravity-cli` は `agy プラン`、`grok-cli` は `grok プラン`、それ以外は `Claude プラン` (従来どおり)。配達を戻したとき、このラベルを使う。
 
 ## 応答
 
-- `kind: "desktop_plan"` のときだけ、 応答に反映の結果 `plan: { status, posted }` を足す。 payload の形が違って
+- `kind: "desktop_plan"` のときだけ、 応答に反映の結果 `plan: { status, posted, drop_reason }` を足す。 payload の形が違って
   反映できなかったときは `plan: null` (送り手が失敗として扱えるように)。 他の kind の応答は `{ ok: true }` のまま。
 
 ## 送り口の CLI (`tools/session-plan.mjs`)

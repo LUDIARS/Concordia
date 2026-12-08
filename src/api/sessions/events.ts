@@ -106,8 +106,8 @@ app.post("/:id/event", async (c) => {
         });
       }
     }
-    // セッションのプラン更新 (デスクトップの Claude アプリの hook・agy の CLI が届ける)。 状態を保存し、
-    // 変わったらスレッドへ投稿する (SPEC-SESSION-PLAN-DISCORD)。 結果は送り手が成否を判断できるよう返す。
+    // セッションのプラン更新 (デスクトップの Claude アプリの hook・agy の CLI が届ける)。 状態を保存する。
+    // Discord へは出さず、変わった更新は progress_status イベントを足す。WebUI がその JSON を読む。
     let plan: ReturnType<typeof applySessionPlanEvent> | undefined;
     if (parsed.data.kind === SESSION_PLAN_EVENT_KIND) {
       plan = applySessionPlanEvent({

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtTs, statusBadge } from "../../api.js";
-import type { SessionEvent, SessionRow } from "../../api.js";
+import type { ProgressStatusDocument, SessionEvent, SessionRow } from "../../api.js";
 import { useLiveQuery, useWsEvent } from "../../hooks/useWsEvent.js";
 import { projectCodeFor, repoBasename } from "../../project-codes.js";
 import { labelWithOptionCode } from "../../lib/option-code.js";
@@ -385,4 +385,32 @@ function unansweredQuestionsFromEvents(events: SessionEvent[]): PendingQuestionU
   }
   for (const qid of closed) questions.delete(qid);
   return mergeQuestions([], Array.from(questions.values()));
+}
+
+/** 質問の unansweredQuestionsFromEvents と同じく、イベント JSON の最新を読む。並びは新しい順でも古い順でも同じ結果。 */
+export function progressStatusFromEvents(events: SessionEvent[]): ProgressStatusDocument | null {
+  let chosen: ProgressStatusDocument | null = null;
+  let chosenTs = Number.NEGATIVE_INFINITY;
+  let chosenId = Number.NEGATIVE_INFINITY;
+  for (const ev of events) {
+    if (ev.kind !== "progress_status") continue;
+    const doc = progressStatusDocument(ev.payload);
+    if (!doc) continue;
+    const id = typeof ev.id === "number" ? ev.id : 0;
+    if (ev.ts > chosenTs || (ev.ts === chosenTs && id > chosenId)) {
+      chosen = doc;
+      chosenTs = ev.ts;
+      chosenId = id;
+    }
+  }
+  return chosen;
+}
+
+function progressStatusDocument(payload: unknown): ProgressStatusDocument | null {
+  if (!payload || typeof payload !== "object") return null;
+  const doc = payload as ProgressStatusDocument;
+  if (doc.kind !== "progress_status") return null;
+  if (!doc.work_phase || typeof doc.work_phase.label !== "string") return null;
+  if (doc.plan !== null && (typeof doc.plan !== "object" || Array.isArray(doc.plan))) return null;
+  return doc;
 }

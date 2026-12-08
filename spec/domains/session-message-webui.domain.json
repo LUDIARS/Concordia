@@ -36,6 +36,7 @@
   ],
   "specRefs": [
     "spec/feature/taskflow-failure-visibility.md#CC-TF-ERROR-01",
+    "spec/feature/discord-progress-status-silence.md",
     "spec/feature/session-work-phases.md",
     "spec/feature/session-message-webui-chat.md#5-添付の閲覧とモバイル入力",
     "spec/feature/session-message-webui-chat.md#11-ルーティング-確定",

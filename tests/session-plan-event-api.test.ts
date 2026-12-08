@@ -19,17 +19,27 @@ describe("POST /v1/sessions/:id/event kind=desktop_plan", () => {
   it("saves an agy plan, mirrors its steps as tasks, posts it as the agy plan and returns the result", async () => {
     const { env, send } = await start("antigravity-cli");
     const plan = { tool: "update_plan", input: { items: [{ content: "調べる", status: "in_progress" }, { content: "直す", status: "pending" }] } };
-    expect(await send(plan)).toEqual({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: true } });
-    expect(await send(plan)).toEqual({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: false } });
-    expect(await send({ tool: "wrap_up", input: { recap: "直しました。" } })).toEqual({ ok: true, plan: { status: "完了", posted: true } });
+    expect(await send(plan)).toEqual({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" } });
+    expect(await send(plan)).toEqual({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: false, drop_reason: null } });
+    expect(await send({ tool: "wrap_up", input: { recap: "直しました。" } })).toEqual({ ok: true, plan: { status: "完了", posted: false, drop_reason: "progress_status" } });
 
     const metadata = JSON.parse(env.repo.findSession("agy1")!.metadata ?? "{}");
     expect(metadata.desktop_plan).toMatchObject({ phase: "summary", status: "完了" });
     const tasks = await (await env.app.request("/v1/sessions/agy1/tasks")).json() as { items: Array<{ task_text: string; status: string }> };
     expect(tasks.items.map((task) => [task.task_text, task.status])).toEqual([["調べる", "completed"], ["直す", "completed"]]);
-    const latest = env.chat.latestForSession("agy1");
-    expect(latest).toMatchObject({ channel: "system", author_label: "agy プラン" });
-    expect(latest?.text).toContain("直しました。");
+    const detail = await (await env.app.request("/v1/sessions/agy1")).json() as {
+      session: { progress_status: { plan: { status: string } } };
+      events: Array<{ id: number; ts: number; kind: string; payload: { plan?: { status?: string } | null } }>;
+    };
+    expect(detail.session.progress_status.plan.status).toBe("完了");
+    const progress = detail.events.filter((event) => event.kind === "progress_status");
+    const latest = progress.reduce((best, event) => (
+      !best || event.ts > best.ts || (event.ts === best.ts && event.id > best.id) ? event : best
+    ));
+    expect(latest.payload.plan?.status).toBe("完了");
+    expect(progress.filter((event) => event.payload.plan?.status === "作業中 (1/2): 調べる")).toHaveLength(1);
+    expect(detail.events.some((event) => event.kind === "pending_question")).toBe(false);
+    expect(env.chat.latestForSession("agy1")).toBeNull();
   });
 
   it("returns plan null for a payload it cannot read, so the sender can fail", async () => {

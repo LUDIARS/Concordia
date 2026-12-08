@@ -78,6 +78,27 @@ export interface SessionWorkPhase {
   updated_at: number | null;
 }
 
+/** 質問の payload と同じく、進捗と状態を 1 つの JSON で持つ。Discord には出さない。 */
+export interface ProgressStatusDocument {
+  kind: "progress_status";
+  plan: {
+    phase: "working" | "summary" | "waiting";
+    status: string | null;
+    steps: Array<{ content: string; status: "pending" | "in_progress" | "completed" }>;
+    summary: { recap: string; ask: string | null; choices: string[]; blocked: boolean } | null;
+    updated_at: number;
+  } | null;
+  work_phase: {
+    phase: string;
+    label: string;
+    revision: number;
+    design_summary: string;
+    reason: string;
+    approval_reference: string | null;
+    updated_at: number | null;
+  };
+}
+
 export interface SessionRow {
   category?: "taskflow" | "conversation";
   id: string;
@@ -96,6 +117,7 @@ export interface SessionRow {
   last_seen_at: number;
   current_task: string | null;
   work_phase?: SessionWorkPhase;
+  progress_status?: ProgressStatusDocument;
   metadata: Record<string, any> | null;
   /**
    * 一覧応答で metadata から落としたキー (プロンプト全文級)。

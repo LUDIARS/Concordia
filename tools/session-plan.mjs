@@ -68,7 +68,10 @@ export async function runSessionPlanCli({
   // 受け付けたが解釈できなかった (plan が null) のは、 送り直しても同じなので入力の誤りとして返す。
   const plan = result.body?.plan;
   if (!plan) { stderr(`[session-plan] ${REASONS.invalid_plan}\n`); return 2; }
-  stdout(`[session-plan] ${plan.status ?? "プランなし"}${plan.posted ? " (投稿しました)" : " (変化なし・投稿なし)"}\n`);
+  const note = plan.posted ? " (投稿しました)"
+    : plan.drop_reason === "progress_status" ? " (保存しました。Discord には出しません)"
+    : " (変化なし・投稿なし)";
+  stdout(`[session-plan] ${plan.status ?? "プランなし"}${note}\n`);
   return 0;
 }
 

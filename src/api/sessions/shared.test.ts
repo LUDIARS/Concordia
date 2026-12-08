@@ -49,6 +49,24 @@ describe("serializeSession", () => {
       target_project: null,
     });
   });
+
+  it("exposes progress and work phase as one JSON document", () => {
+    const view = serializeSession(session({
+      metadata: JSON.stringify({
+        desktop_plan: {
+          phase: "working",
+          steps: [{ content: "調べる", status: "in_progress" }],
+          summary: null,
+          updated_at: 5,
+        },
+      }),
+    }));
+    expect(view.progress_status).toMatchObject({
+      kind: "progress_status",
+      plan: { status: "作業中 (1/1): 調べる", steps: [{ content: "調べる", status: "in_progress" }] },
+      work_phase: { phase: "unknown", label: "未確認" },
+    });
+  });
 });
 
 describe("PatchSchema", () => {

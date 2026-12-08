@@ -13,6 +13,7 @@
   "cardTemplate": "Explain which generation of the control session is live and why it was (re)spawned, what the progress board holds for each session, which stalled sessions were summarized to the control session, which instructions were delivered or skipped and why, and whether the feature is enabled.",
   "specRefs": [
     "spec/feature/control-session.md",
+    "spec/feature/discord-progress-status-silence.md",
     "spec/feature/autonomous-work-continuation.md",
     "spec/ux/session-coordination.md",
     "spec/ux/product.md",

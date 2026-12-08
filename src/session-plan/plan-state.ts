@@ -63,12 +63,17 @@ export function parseSessionPlanCall(payload: unknown): SessionPlanCall | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** 保存済みプランの値を読む。 無い・壊れているなら null。 */
+export function readSessionPlanValue(value: unknown): SessionPlanState | null {
+  const parsed = planStateSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 /** セッションの metadata (JSON 文字列) から保存済みのプランを読む。 無い・壊れているなら null。 */
 export function readSessionPlan(metadata: string | null): SessionPlanState | null {
   if (!metadata) return null;
   try {
-    const parsed = planStateSchema.safeParse((JSON.parse(metadata) as Record<string, unknown>)[SESSION_PLAN_METADATA_KEY]);
-    return parsed.success ? parsed.data : null;
+    return readSessionPlanValue((JSON.parse(metadata) as Record<string, unknown>)[SESSION_PLAN_METADATA_KEY]);
   } catch {
     return null;
   }

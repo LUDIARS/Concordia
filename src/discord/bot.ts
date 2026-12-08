@@ -74,6 +74,7 @@ import { ChannelWorkState, classifySessionMessageWorkSignal } from "./channel-wo
 import { WORKING_POST_TEXT, WorkingPost } from "./working-post.js";
 import type { SessionRelayState } from "../platform/chat-read-model.js";
 import { replayPersistedTranscript, type TranscriptReplaySource } from "./transcript-replay.js";
+import { deliverProgressStatusToDiscord, monitorRefreshMinutes, PROGRESS_STATUS_DROP_REASON } from "../session-plan/progress-status-policy.js";
 import { upsertSessionStatusCard, deleteSessionStatusCard, reconcileLostStatusCards, getStatusChannelId } from "./session-status-card.js";
 import { postDelegationThreadLink } from "./delegation-thread-link.js";
 import { takeInjectAck } from "./inject-ack.js";
@@ -1001,12 +1002,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }, sessionId, item),
     true,
   );
-  // 状態カード: 部署の出力方針で止めた部署は作らず、 既にあれば取り下げる (departments.md §9.4)。
+  // 状態カード: 進捗と状態は Discord に出さない。部署の on より優先し、次の更新で既存カードを取り下げる。
   const upsertStatusCardForSession = async (
     ...args: Parameters<typeof upsertSessionStatusCard>
   ): Promise<void> => {
     const [cardDeps, sessionId] = args;
-    if (sessionOutputEnabled(sessionId, "status_card")) {
+    if (deliverProgressStatusToDiscord() && sessionOutputEnabled(sessionId, "status_card")) {
       await upsertSessionStatusCard(...args);
       return;
     }
@@ -1686,13 +1687,16 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           },
         );
       });
-      const monitorMins = readOptionalIntEnv("CONCORDIA_DISCORD_MONITOR_REFRESH_MIN", 10, 1);
+      const configuredMonitorMins = readOptionalIntEnv("CONCORDIA_DISCORD_MONITOR_REFRESH_MIN", 10, 1);
+      const monitorMins = monitorRefreshMinutes(configuredMonitorMins);
       if (monitorMins > 0) {
         scheduleBackground("monitor channel boot refresh", refreshMonitor, 1000);
         monitorTimer = setInterval(() => {
           void refreshMonitor().catch((e) => log.warn(`monitor channel update failed: ${(e as Error).message}`));
         }, monitorMins * 60 * 1000);
         monitorTimer.unref?.();
+      } else if (!deliverProgressStatusToDiscord()) {
+        log.info(`monitor channel refresh withheld reason=${PROGRESS_STATUS_DROP_REASON}`);
       } else {
         log.info("monitor channel refresh disabled");
       }
@@ -2058,11 +2062,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         log.info("stale-channel periodic sweep disabled");
       }
       // Forum の状態タグで作業中を表し、 summary / final_answer が実際に投稿されるまで保持する。
-      // 同じ契機で「🔄 作業中…」を 1 通だけ出す (部署の出力方針 working_post、 エンジニア課は出さない。
-      // working-indicator.md、 2026-10-10 neco 指示)。 進捗ごとの再投稿はしない。
+      // 「🔄 作業中…」の本文は出さない (discord-progress-status-silence.md)。タグとチャンネル名は残す。
       workingPost = new WorkingPost({
         log: (m) => log.warn(`working-post: ${m}`),
-        enabled: (sessionId) => sessionOutputEnabled(sessionId, "working_post"),
+        enabled: (sessionId) => deliverProgressStatusToDiscord() && sessionOutputEnabled(sessionId, "working_post"),
         post: async (sessionId) => {
           const client = webhooks ? await webhooks.getForSession(sessionId) : null;
           if (!client || !webhooks) return null;

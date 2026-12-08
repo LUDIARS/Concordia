@@ -31,7 +31,12 @@ describe("work phase reporting API", () => {
     const read = await (await app.request("/phase-test/work-phase")).json();
     expect(read.work_phase).toMatchObject({ phase: "confirmation", revision: 1, approval_reference: null });
     expect(JSON.parse(repo.findSession(session.id)!.metadata!).unrelated).toBe("keep");
-    expect(repo.recentEvents(session.id, 10)).toHaveLength(1);
+    const events = repo.recentEvents(session.id, 10);
+    expect(events.map((event) => event.kind).sort()).toEqual(["progress_status", "work_phase_changed"]);
+    expect(JSON.parse(events.find((event) => event.kind === "progress_status")!.payload)).toMatchObject({
+      kind: "progress_status",
+      work_phase: { phase: "confirmation", label: "確認", revision: 1 },
+    });
   });
 
   it("rejects implementation without a human instruction reference", async () => {

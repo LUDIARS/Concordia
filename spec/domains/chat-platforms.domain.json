@@ -81,6 +81,7 @@
     "test-forum-controls"
   ],
   "specRefs": [
+    "spec/feature/discord-progress-status-silence.md",
     "spec/feature/session-progress-monitor.md",
     "spec/feature/goal-stop-question-guard.md",
     "spec/feature/company-pin-sharing.md",

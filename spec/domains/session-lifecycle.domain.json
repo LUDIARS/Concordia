@@ -63,6 +63,7 @@
     "spec/feature/session-prompt-title.md",
     "spec/feature/desktop-plan-discord.md",
     "spec/feature/session-plan-discord.md",
+    "spec/feature/discord-progress-status-silence.md",
     "spec/feature/phase-compaction.md",
     "spec/feature/session-end-request.md",
     "spec/feature/lictor-inject-notice.md",

@@ -19,7 +19,8 @@ related:
   - ../feature/participants.md
   - ../feature/tech-consultation.md
   - ../plan/2026-12-05-distributed-execution-design.md
-updated: 2026-12-06
+  - ../feature/org-key-budget.md
+updated: 2026-12-09
 ---
 
 
@@ -82,7 +83,7 @@ Discord Developer Policy の条文 (目的の限定、利用者の profiling の
 | `staff_members` (DB) | 社員名簿 (管理者が登録した行) | なし (名前) | 数行 (自動登録分は移行 173 で消去) | 無期限 | 人単位の削除 |
 | `participants` (DB) | 発言者の表示名レジストリ。書き手を削除 | なし (名前) | 0 行 (移行 173 で消去) | 無期限 | 書き込みなし |
 | `requester_profiles` / `consultation_intakes` (DB) | 依頼者メモ (本人がヒアリングで値を入れたとき・管理者が書いたときだけ作る) / 事前ヒアリング | あり (相談の題・目的) | 数行 | 無期限 | 人単位の削除 |
-| `personal_budget_people` (+ 月間使用量・台帳) (DB) | 個人の予算。依頼の受付時に行を作る (`src/personal-budget/dispatch-service.ts`) | なし (表示名) | — | 無期限 | 人単位の削除 |
+| `personal_budget_people` (+ 月間使用量・台帳) (DB) | 個人の予算。依頼の受付時に行を作る (`src/personal-budget/dispatch-service.ts`)。**廃止予定** (§7) | なし (表示名) | — | 無期限 | 人単位の削除 |
 | `github_actors` (DB) | Issue 連携で、対象リポジトリに起票・ラベル付けした GitHub login の観測名簿 (`src/github/dispatch.ts`) | なし (login) | — | 無期限 | 人単位の削除 (platform `github`) |
 | 保留中の入力 (プロセスのメモリ、`src/conversation-hold/held-input-store.ts`) | 持ち主以外の発言を、持ち主が採るか捨てるまで持つ ([会話の保留](../feature/conversation-hold.md)) | あり | — | — | 24 時間 (既存、DB・ファイルに書かない)。発言削除への追随は未対応 (期限で消える) |
 | 添付の受け取り (`<tmp>/concordia-discord-{image,file}-inbox/`) | Discord の添付ファイル | あり | — | 7 日 (既存) | 同じ |
@@ -331,3 +332,21 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - `src/db/log-archive.ts` / `src/shared/zip-writer.ts` — ログ系テーブルの退避と削除
 - `src/sweeper.ts` — 対象テーブルの一覧と周期実行
 - `src/bootstrap/core.ts` — 保持期間と退避先の解決、配線
+
+## 7. 予定: 組織キー予算 (F18、2026-12-09)
+
+[組織キー予算](../feature/org-key-budget.md) を作るとき (B9) に、この文書へ次を足す。期間と削除の詳細は組織キー予算の §10.3・§10.4 が正本。
+
+- 足す保管庫: `org_budget_people`・`org_budget_person_links`・`org_budget_limits` (人の上書き)・`org_budget_usage`・
+  `org_budget_reservations`・`org_budget_ledger`・`org_budget_refusals`・`org_budget_notices`・`org_budget_admin_log`。
+  どれも本文を持たず、依頼者は管制ごとの鍵の HMAC だけで持つ (生の platform ID を持たない)。
+- 目的の明記: 予算の表は組織キーの使用の上限の判定と費用の監査のためだけに持つ。人物の評価・比較・人事の判断には使わない。
+- 保存期間: 台帳・止めた記録・知らせの記録は 180 日。人の段の集計は日 35 日・月 180 日、会社・組織の段の月は 13 か月。
+  管理の記録は 1 年 (対象の人の印は 180 日で `redacted`)。依頼者の行とひも付けは最後の使用から 180 日で消す。
+  個人の予算と違い、依頼者の行も期限で消す (§2 の「個人の予算は期限では消さない」は、組織キー予算には当てはめない)。
+- `sessions.metadata` の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`、相談 API のセッション) を 180 日で落とす。
+- 止めた依頼者 (`consult_requester_blocks`) は HMAC へ移し、規約違反の印だけを止めた日から 1 年残す (人単位の削除の後も残す例外)。
+  ほかの理由の印は人単位の削除で消す。env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は廃止する。
+- 人単位の削除 (§4.2) の応答に `retained` (残したもの・理由の種類・消える日) を足す。`not_covered` に、AI 事業者の側の記録、
+  事業者へ送った仮名の ID、事業者の管理画面の使用量の記録、廃止した鍵の版の行 (期限まで) を足す。
+- 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets`) は B10 で書き出さずに消す (持ち主の判断 D11)。

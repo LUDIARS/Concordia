@@ -112,6 +112,8 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 - 管理 API (`x-concordia-admin-token` が要る): `GET /v1/admin/consult-blocks`、`POST /v1/admin/consult-blocks`
   `{platform, requester_id, reason?}`、`DELETE /v1/admin/consult-blocks/:platform/:requester_id`。表は `consult_requester_blocks`。
 - env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` (カンマ・空白区切り。`discord:<id>` / `slack:<id>`、素の ID は Discord)。
+  **廃止予定**: [組織キー予算](org-key-budget.md) §7.3 で止める口を管理 API に一本化し、表は生の ID ではなく HMAC で持つ (F18 の B9)。
+  止めた印は規約違反のものだけを期限付き (1 年) で残す (持ち主の判断 D12)。18 歳未満と分かった依頼者もここで止める (D13)。
 - 止めた依頼者は起動で 403 `consult_requester_blocked`。動いている相談でも次の発言から API を呼ばず、定型文
   「この相談はお受けできません。」だけを返す (発言の本文は残さない)。
 
@@ -233,6 +235,13 @@ metadata に依頼者の印 (`requester` = `platform:ID` の SHA-256 の先頭 3
   同じ期間に計上できないターンがあれば、費用の上限を判定できないので呼ばない (OpenAI の単価が未設定のまま開けた場合など)。
   費用台帳を読めないときも呼ばない。
 
+> **置き換え予定 (2026-12-09、F18)**: この節の上限と記録は [組織キー予算](org-key-budget.md) に置き換える (B4)。
+> - 判定は組織・会社・人の 3 段になり、1 ターンに 1 回ではなく API を呼ぶたびに最大の費用を予約して実額で精算する (並行しても超えない)。
+> - 日は UTC ではなく日本時間で区切り、月の上限を足す。上の env の値は初期値としてだけ読み、値は WebUI から変える。
+> - 相談の行は `cost_one_shot_calls` に書くのをやめ、組織キー予算の台帳を正本にする。依頼者の印は SHA-256 ではなく管制ごとの鍵の HMAC にする。
+> - OpenAI の単価は env から `src/cost/price-table.ts` へ移す。
+> - 事業者へ依頼者ごとの仮名の ID (`metadata.user_id` / `safety_identifier`) を送る (持ち主の判断 D14)。
+
 ## 9. CLI の相談から外したもの
 
 - 相談の CLI 起動 (テンプレート・provider 直指定の両方)、相談専用の Claude 設定フォルダの準備・信頼の書き込み・ログインの確認
@@ -252,6 +261,8 @@ metadata に依頼者の印 (`requester` = `platform:ID` の SHA-256 の先頭 3
 - OpenAI Responses API の要求・応答の形は公式の資料での確認をしていない (Anthropic は claude-api スキルで確認)。このため既定で閉じる。
 - サーバー側の Web 検索・取得は 1 回ずつの判定を通せない (Anthropic・OpenAI の側で実行される)。依頼本文と回答は判定を通す。
 - 予算の途中停止 (`UsageBudgetGate`) はフックの道具の呼び出しで掛かるので、API の相談には効かない。起動時の予算の確認と、§8 の上限は効く。
+  起動時の予算の確認 (月次予算・個人 AI 予算) は CLI のログを数えるため、相談 API のセッションは 0 として数えられる。
+  組織キーの使用を人ごとに抑える仕組みは [組織キー予算](org-key-budget.md) (F18) で作り直す。
 - 部署の `consult_tools: all` は API の相談では何も広げない。
 - 相談者ごとのデータフォルダ (`CONCORDIA_CONSULT_DATA_DIR`) は使わなくなった。
 - 本社が作業領域 (プロジェクト・cwd・チームなど) を明示して相談部署で起動した場合は、相談ではなく通常の作業セッションとして CLI で起動する (従来どおり)。

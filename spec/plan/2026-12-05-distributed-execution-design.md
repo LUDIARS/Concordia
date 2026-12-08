@@ -190,7 +190,7 @@ flowchart TD
 | 事業者 | 入口 (別アカウント) | 認証の固定 | 状態 | 確認日 | 出典 |
 |---|---|---|---|---|---|
 | Anthropic | Console の API キー (Commercial Terms)。`claude -p --bare`、Agent SDK、専用の設定フォルダの Claude Code | 起動ごとの `ANTHROPIC_API_KEY`。対話は専用 `CLAUDE_CONFIG_DIR` + API キー。env の遮断 (第 2 章) | 条件付き: 起点となる人が契約者 (組織) の own authorized users である処理に限る。組織外の依頼者が起点の処理は下記 | 2026-12-06 | https://www.anthropic.com/legal/commercial-terms ・ https://code.claude.com/docs/en/legal-and-compliance (「Authentication and credential use」節、「Can customers offer Claude Code in their products?」節) ・ https://code.claude.com/docs/en/headless |
-| OpenAI | OpenAI API キー (Services Agreement)。`codex exec`、専用 `CODEX_HOME` の Codex | `codex login --with-api-key`。`forced_login_method = "api"` は文書に記載あり、実機未検証 | 条件付き (ログイン方式の固定を実機で確かめるまで登録しない) | 2026-12-05 (Codex の文書の一部のみ) | https://openai.com/policies/services-agreement/ (未確認) ・ https://learn.chatgpt.com/docs/auth |
+| OpenAI | OpenAI API キー (Services Agreement)。`codex exec`、専用 `CODEX_HOME` の Codex | `codex login --with-api-key`。`forced_login_method = "api"` は文書に記載あり、実機未検証 | 条件付き (ログイン方式の固定を実機で確かめるまで登録しない) | 2026-12-09 (Services Agreement)、2026-12-05 (Codex の文書の一部のみ) | https://openai.com/policies/services-agreement/ (発効 2026-01-01。§1.4・§3.1・§3.2・§3.3・§8.1 を確認) ・ https://openai.com/policies/usage-policies/ (発効 2026-11-20。model-access intermediary の条件) ・ https://learn.chatgpt.com/docs/auth |
 | xAI | API キー | 未確認 | 登録しない | — | 一次情報を未確認 (第 2 部 R9) |
 | Google | Gemini API キー | 未確認 | 登録しない | — | 一次情報を未確認 (第 2 部 R9) |
 
@@ -975,7 +975,7 @@ J2 で、第 8 章の未確認事項「本社 PC の CLI ログインが、ど�
 | F15 | Discord の MessageContent intent で読むチャンネルを絞る (C9) | 中央の Bot は MessageContent intent (`src/discord/gateway-pool.ts`) で、Bot が入るチャンネルの本文を読む。表明した機能に要るチャンネルに絞る実装は無い。Developer Policy の確認 (F13) と合わせて、読む範囲を設定で限る | 実装 | 中 |
 | F16 | Lictor の transcript の複製 (`Lictor/src/session-archive.ts`) の保存期間 (C7) | T8 は Concordia の保管庫に期間を入れたが、Lictor 側の複製は対象外。元の transcript と揃えた保存期間と削除を入れる | 実装 (Lictor) | 中 |
 | F17 | 他人が割り当てた Issue を通知だけにする配線と、Actio の claim の制限 (D4) | T9a は他人起点の起動を断るだけで、「通知だけ」の配線は無い。Actio の claim の同時数・1 日の件数・期限の強制 (第 3 部「Actio の制限」) も未着手 | 実装 (Concordia・Actio) | 中 |
-| F18 | 個人 AI 予算の作り直しと、オートループの設定 | 個人 AI 予算・会社ごとのセッション上限は、別アカウントの予算として作り直す (第 5.1 章)。オートループの設定画面・API は今も ON にできる (T9a のマージ後は巡回が始まらないが、画面では ON に見える) | 実装 | 低 |
+| F18 | 個人 AI 予算の作り直しと、オートループの設定 | 個人 AI 予算・会社ごとのセッション上限は、別アカウントの予算として作り直す (第 5.1 章)。オートループの設定画面・API は今も ON にできる (T9a のマージ後は巡回が始まらないが、画面では ON に見える)。**2026-12-09**: 設計と持ち主の判断 (D1〜D14) を [組織キー予算](../feature/org-key-budget.md) に置いた。実装はそこの §11 の B2〜B12 | 実装 | 低 |
 | F19 | Lictor の回答の送信と、委託の親から答える経路に、内部トークンと行為者を付ける | F14 (#187) で `answer-question` と `permission-response` がトークンを求めるようになった。Lictor の `postAnswerQuestion` と、委託の親から子の質問に答える経路はトークンを付けておらず、403 で断られる。トークンを Lictor にどう渡すか (AI セッションから読めない置き場) を含めて決める | 判断・実装 | 高 |
 
 ### 4.1 F5 相談 API の残り
@@ -987,7 +987,7 @@ J2 で、第 8 章の未確認事項「本社 PC の CLI ログインが、ど�
 | F5c | inject の source による依頼者の判定 | 続きの発言が依頼者のものかは、inject の `source` (`discord:<ID>`) で決める (`isConsultRequesterSource`)。main では、ローカル HTTP API から誰でもこの source を名乗れる。T9a (#183) で、`discord:` / `slack:` の source を HTTP から送るには内部トークンが要る形になる。残りは F2 と同じ | 実装 | 高 (#183 で大部分を閉じる) |
 | F5d | web_fetch の許可ドメインを運用で設定する | `CONCORDIA_CONSULT_WEB_FETCH_ALLOWED_DOMAINS` が未設定だと、ドメインを絞らない (本社の相談だけに付く)。運用で env か Console の設定で絞る | 運用者 | 高 (配備前) |
 | F5e | SDK・ストリーミングへの移行 | 今は fetch の手書き (`consult-api-http.ts`)。公式 SDK への移行 (L1・L2) と、長い回答のための stream と `max_tokens` の見直し (L4) が残る | 実装 | 低 |
-| F5f | 有効なキーでの実機確認 | テスト用の fetch、キー無し、仮のキーでの起動拒否までしか確かめていない。OpenAI の経路は既定で閉じている (`CONCORDIA_CONSULT_OPENAI_ENABLED`)。Responses API の形も公式の資料で確かめていない | 運用者・実装 | 高 (有効にする前) |
+| F5f | 有効なキーでの実機確認 | テスト用の fetch、キー無し、仮のキーでの起動拒否までしか確かめていない。OpenAI の経路は既定で閉じている (`CONCORDIA_CONSULT_OPENAI_ENABLED`)。Responses API の形も公式の資料で確かめていない。**2026-12-09 追加**: OpenAI の経路を開ける前に、相談 API が OpenAI Usage Policies の model-access intermediary (事前の承認が要る) に当たらないこと (依頼者がモデルに直接アクセスできず、Cc の相談の機能のためにモデルを組み込んでいるだけであること) を確かめる ([組織キー予算](../feature/org-key-budget.md) §9) | 運用者・実装 | 高 (有効にする前) |
 | F5g | Slack の受付の控え | Slack には受付の控えを作る受け口が無いので、Slack からの相談は受けない。続きの発言の例外も Slack には無い | 実装 | 低 |
 
 ## 5. 配備の手順

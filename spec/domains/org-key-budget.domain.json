@@ -1,0 +1,21 @@
+{
+  "name": "org-key-budget",
+  "description": "組織キー予算: 組織名義の API キーで動かす起動 (相談 API・Cc 自身のワンショット) に、組織・会社・人 (または Cc 自身) の 3 段の上限 (USD と回数、日と月、セッション) を持つ。呼び出しごとの予約と精算、必須の上限と取り置きの検証、同時セッション数と新しい依頼者の数、依頼者の HMAC と鍵の版、止めた記録、管理の API と画面、保存期間と人ごとの削除への組み込みを持つ。個人契約の使用量は数えない。単価の正本は cost、依頼者の受付は consultation が持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    { "pathPattern": "(^|/)src/org-budget/[^/]+$" },
+    { "pathPattern": "(^|/)src/db/org-budget-[^/]+-repo(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/api/org-budgets?[^/]*\\.ts$" },
+    { "pathPattern": "(^|/)web/src/pages/OrgBudget[^/]*\\.tsx?$" },
+    { "pathPattern": "(^|/)tests/org-budget[^/]*\\.test\\.ts$" }
+  ],
+  "cardTemplate": "Summarise the org-key-budget domain: org, company and person (or Concordia itself) limits in USD and turns per Asia/Tokyo day and month and per session, applied only to calls on the organisation's API keys; per-call worst-case reservation and settlement in one transaction; mandatory org and subsidiary limits with a head-office reserve; concurrency and new-requester caps; requesters held only as per-control-plane HMACs with key versions; refusal records without bodies or amounts; admin-token-only management APIs; retention and per-person deletion.",
+  "specRefs": [
+    "spec/feature/org-key-budget.md",
+    "spec/feature/separate-account-session.md",
+    "spec/data/log-retention.md",
+    "spec/architecture/owner-authority-principles.md"
+  ],
+  "rationale": "組織キーの使用量の配分は、個人契約の起動の停止 (T9a) とも、相談の受付 (consultation) とも、単価 (cost) とも別の理由で変わる。予約と精算・段の上限・依頼者の同定を 1 か所に閉じ、相談 API と Cc 自身のワンショットの両方へ port で答える。旧の personal-ai-budget ドメインは B10 で外す。支援ドメイン (運用・組織) であり、コアではない。"
+}

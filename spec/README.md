@@ -826,9 +826,17 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 - 設計・契約: [model-catalog-port.md](interface/model-catalog-port.md) · [ddd.md](architecture/ddd.md)
 - 不変条件 ID: — (feature 内に定義なし。横断の CC-INV-* は下表)
 
+#### `org-key-budget`
+
+[domain.json](domains/org-key-budget.domain.json) — 組織キー予算: 組織名義の API キーで動かす起動に、組織・会社・人の 3 段の上限 (USD と回数、日と月) を持ち、呼び出しごとに予約と精算をする。
+
+- feature:
+  - [org-key-budget.md](feature/org-key-budget.md) — 組織キー予算 — 組織名義の API キーの使用量を人ごとに配分する (draft)
+- 不変条件 ID: `CC-OKB-INV-01〜13`
+
 #### `personal-ai-budget`
 
-[domain.json](domains/personal-ai-budget.domain.json) — 個人の AI 予算: 子会社の個人ごとに月間分と報酬分のトークン予算を持ち、月間分から先に消費する。
+[domain.json](domains/personal-ai-budget.domain.json) — 個人の AI 予算: 子会社の個人ごとに月間分と報酬分のトークン予算を持ち、月間分から先に消費する。[組織キー予算](feature/org-key-budget.md) に置き換えて外す予定 (F18 の B10)。
 
 - feature:
   - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分

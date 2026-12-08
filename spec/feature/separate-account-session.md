@@ -29,7 +29,7 @@ CLI・個人の契約は使わない。依頼者の範囲と止め方・上限�
 
 **Usage Policy の責任**: 組織のキーで受けた相談は、依頼者が組織外でも、Anthropic・OpenAI の利用規約と Usage Policy の上では
 組織 (キーの持ち主) の利用として扱われる。依頼者の違反は組織の違反になる。このため、相談の情報保護の判定 (§2 の
-CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3) を外さない。違反の疑いがあれば、まず依頼者を止める。
+CC-CONSULT-API-07)・組織キー予算 (§8)・止める仕組み (§4.3) を外さない。違反の疑いがあれば、まず依頼者を止める。
 
 ## 2. 不変条件
 
@@ -42,14 +42,17 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
   依頼者だけを起動する。HTTP の起動要求に書かれた依頼者 ID は認可に使わない。控えが無い・使えない・食い違うなら 403
   `consult_intake_unverified`、範囲の外なら 403 `consult_requester_unverified`、止めた依頼者なら 403 `consult_requester_blocked`。
 - **CC-CONSULT-API-08** 相談の情報保護の判定 (`consultationSafety`) が無ければ、相談 API は起動しない (503 `consult_safety_unavailable`)。
-- **CC-CONSULT-API-09** 依頼者ごとの 1 日の回数・費用と、セッションごとの回数・費用の上限を超えたら API を呼ばない (§8)。
-  費用を計上できないターン (単価の無いモデル) があれば、上限を判定できないので呼ばない。
+- **CC-CONSULT-API-09** API を呼ぶたびに、[組織キー予算](org-key-budget.md) で最大の費用を予約し、応答のあとで精算する (§8)。
+  予約が通らなければ API を呼ばない。費用を確かめられない呼び出し (単価の無いモデル・回数に上限の無い道具) は予約が通らない。
+  予算の口が無ければ相談 API は起動しない (503 `org_budget_unavailable`)。
 - **CC-CONSULT-API-10** 相談者には定型文だけを見せる。env の名前・エラーの詳細・応答の本文の断片はログにだけ出す。
 - **CC-CONSULT-API-04** 相談に渡す道具はサーバー側の Web 検索・Web 取得と、Cc 側の公開リンク取得 (`fetch_link`) だけ。
   ローカルのファイル・シェルには触れさせない。サーバー側の道具は `allowed_callers: ["direct"]`、Web 取得は
   `url_sources.client_tool_results: none` で、子会社・組織外の相談には Web 取得を渡さない (§7)。
 - **CC-CONSULT-API-05** 回答はキーの伏せ字 (`redactSecrets`) を通し、transcript-frame の受け口 (相談の情報保護の判定・保存・中継) を通して返す。
-  1 ターンごとに費用台帳 (`cost_one_shot_calls`) へ記録する。
+  費用は組織キー予算の台帳 (`org_budget_ledger`) に呼び出しごとに残す (`cost_one_shot_calls` には書かない)。
+- **CC-CONSULT-API-11** 最初の回答より前に、相談の始めの通知 (AI が作ること・自分で確かめること・AI 事業者へ送ること・
+  技術相談に限ること・18 歳未満は受けないこと) を 1 度だけ出す ([組織キー予算](org-key-budget.md) §8.2)。出せなければ答えない。
 - **CC-CONSULT-API-07** 相談者の発言は API へ渡す前に相談の情報保護の判定 (phase `prompt`) を通す (起動時の依頼本文は admin spawn の判定、
   続きの発言は進行役の判定。CLI の相談ではフック `tools/consultation-harness.mjs` が担っていた)。止めた発言は API に渡さず、
   transcript にも本文を残さない (代わりの印だけを残し、相談者には決まった文面で知らせる)。
@@ -63,8 +66,13 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 | 受付の控え・止めた依頼者の表 | `src/db/consult-intake-repo.ts` (migration 174 `consult-intake-migration.ts`) | adapter |
 | 受付の控えを作る (Discord) | `src/discord/consult-intake-voucher.ts` | adapter |
 | 止めた依頼者の管理 API | `src/api/consult-blocks.ts` (`/v1/admin/consult-blocks`) | adapter |
-| 設定 (上限・Web 取得のドメイン・OpenAI の開閉と単価) | `src/consultation/api/consult-api-config.ts` | adapter (env) |
-| 上限の判定・履歴の切り詰め | `src/consultation/api/consult-api-limits.ts` | 純関数 |
+| 設定 (履歴の長さ・Web 取得のドメイン・OpenAI の開閉、読むのをやめた env) | `src/consultation/api/consult-api-config.ts` | adapter (env) |
+| 履歴の切り詰め | `src/consultation/api/consult-api-limits.ts` | 純関数 |
+| 見積もりの部品 (要求本文から文・画像・PDF のページ数) | `src/consultation/api/consult-api-estimate.ts` | 純関数 |
+| 見積もりの単価・道具の回数の段 | `src/consultation/api/consult-api-call-estimate.ts` | 純関数 |
+| 呼び出しごとの予約と精算 (meter) | `src/consultation/api/consult-api-meter.ts` | application |
+| 起動前の判定・ターンの予算の口・仮名の ID | `src/consultation/api/consult-api-budget.ts` | application |
+| 始めの通知 | `src/consultation/api/consult-api-notice.ts` | 純関数 |
 | 呼び出し先 (API・モデル・effort) | `src/consultation/api/consult-api-model.ts` | 純関数 |
 | 履歴の組み立て | `src/consultation/api/consult-api-history.ts` | 純関数 |
 | 添付の読み込み | `src/consultation/api/consult-api-attachments.ts` (+ `consult-api-attachment-text.ts`) | adapter |
@@ -73,10 +81,9 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 | Anthropic Messages API | `src/consultation/api/anthropic-consult-client.ts` | adapter |
 | OpenAI Responses API | `src/consultation/api/openai-consult-client.ts` | adapter |
 | 公開リンク取得の道具 | `src/consultation/api/consult-fetch-link-tool.ts` (中身は `tools/consult-fetch-bridge.mjs`) | adapter |
-| 費用台帳の 1 行 | `src/consultation/api/consult-api-cost.ts` | 純関数 |
 | セッションの登録 | `src/consultation/api/consult-api-session.ts` | application |
 | ターンの進行 | `src/consultation/api/consult-api-runner.ts` | application |
-| 部品の結線 | `src/consultation/api/consult-api-runtime.ts`、`src/api/register-core.ts` | composition |
+| 部品の結線 | `src/consultation/api/consult-api-runtime.ts`、`src/api/register-core.ts`、`src/bootstrap/org-budget-runtime.ts` | composition |
 
 キーは `src/rules/separate-account-key.ts` が Cc の起動時に env から外して持つ。読むのは `consult-api-runtime.ts` と、
 起動の可否を見る `separateAccountKeyPresence()` だけ。
@@ -111,10 +118,10 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 
 - 管理 API (`x-concordia-admin-token` が要る): `GET /v1/admin/consult-blocks`、`POST /v1/admin/consult-blocks`
   `{platform, requester_id, reason?}`、`DELETE /v1/admin/consult-blocks/:platform/:requester_id`。表は `consult_requester_blocks`。
-- env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` (カンマ・空白区切り。`discord:<id>` / `slack:<id>`、素の ID は Discord)。
-  **廃止予定**: [組織キー予算](org-key-budget.md) §7.3 で止める口を管理 API に一本化し、表は生の ID ではなく HMAC で持つ (F18 の B9)。
+- env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は **廃止した** (F18 の B4、2026-12-09)。読まない。設定されていれば起動時に警告だけ出す。
+  止める口は管理 API に一本化した。表を生の ID ではなく HMAC で持つ形は [組織キー予算](org-key-budget.md) §7.3 (F18 の B9)。
   止めた印は規約違反のものだけを期限付き (1 年) で残す (持ち主の判断 D12)。18 歳未満と分かった依頼者もここで止める (D13)。
-- 止めた依頼者は起動で 403 `consult_requester_blocked`。動いている相談でも次の発言から API を呼ばず、定型文
+- 止めた依頼者は、起動前の組織キー予算の判定 (停止スイッチの次) で 403 `consult_requester_blocked` (止めた記録を残す)。動いている相談でも次の発言から API を呼ばず、定型文
   「この相談はお受けできません。」だけを返す (発言の本文は残さない)。
 
 ## 5. API とモデル
@@ -176,7 +183,9 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 |---|---|---|
 | `transcript_logs` (Cc) | 相談者の発言・最終回答 (情報保護の判定で止めた発言は本文を残さない) | 7 日で zip へ退避し、zip は 23 日で消す ([log-retention.md](../data/log-retention.md)、T8) |
 | `sessions.metadata.discord_startup_task` (Cc) | 初回指示の全文 (相談部屋へ依頼として写す) | transcript と同じ 7 日で消す (sweeper が `json_remove`) |
-| `cost_one_shot_calls` (Cc) | トークン数・費用・依頼者 ID のハッシュ。本文は持たない | 費用台帳の保存期間 |
+| `org_budget_ledger` ほか組織キー予算の表 (Cc) | 呼び出しごとのトークン数・費用・依頼者の HMAC。本文は持たない | [組織キー予算](org-key-budget.md) §10.3 |
+| `sessions.metadata` の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`) | 受付が確かめた生の ID (続きの発言の判定に使う) | 終わったセッションから 180 日で落とす (`CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS`、保存期間の掃除の `consult-api-requester-ids`) |
+| `sessions.metadata.consult_api.org_budget` | 予算の人と会社の行の ID (生の ID ではない。同時セッション数を数える) | セッションと同じ |
 | `consult_intake_vouchers` (Cc) | 依頼者 ID・子会社・相談部屋。本文は持たない | 期限 (10 分) から 1 日 |
 | Anthropic | 要求・応答 | 契約で決まる (DPA・ZDR の有無)。`allowed_callers: ["direct"]` にしてあり、Web 検索・取得は ZDR の対象になれる形 |
 | OpenAI | 要求・応答 | `store: false` でも悪用監視のログが最大 30 日残る。残さないには ZDR の契約が要る。Web 検索の検索語にはモデルが相談の内容から作った語が出る |
@@ -215,32 +224,34 @@ CC-CONSULT-API-07)・依頼者ごとの上限 (§8)・止める仕組み (§4.3)
 
 ## 8. 費用と上限
 
-1 ターンごとに `cost_one_shot_calls` へ 1 行 (`provider = anthropic-api | openai-api`、`prompt` は空。本文を写さない。`ts` はミリ秒)。
-metadata に依頼者の印 (`requester` = `platform:ID` の SHA-256 の先頭 32 桁) を残す。
+[組織キー予算](org-key-budget.md) (F18) の判定で行う (B4、2026-12-09)。この節は相談 API の側から見た形だけを書く。
 
-- USD: Claude は `src/cost/price-table.ts` の単価、OpenAI は env の単価 (`CONCORDIA_CONSULT_OPENAI_INPUT_USD_PER_MTOK` /
-  `_CACHED_INPUT_USD_PER_MTOK` / `_OUTPUT_USD_PER_MTOK`、Web 検索は `CONCORDIA_CONSULT_OPENAI_WEB_SEARCH_USD_PER_1K`)。
-  Anthropic の Web 検索は 1,000 回 10 USD を足す (Web 取得はトークン代だけ)。単価が無ければ 0 で `priced: false` (計上できない)。
-- 上限 (env、既定値):
-
-| env | 既定 | 意味 |
-|---|---|---|
-| `CONCORDIA_CONSULT_DAILY_TURN_LIMIT` | 50 | 依頼者ごとの 1 日 (UTC) の回数 |
-| `CONCORDIA_CONSULT_DAILY_USD_LIMIT` | 5 | 依頼者ごとの 1 日 (UTC) の費用 (USD) |
-| `CONCORDIA_CONSULT_SESSION_TURN_LIMIT` | 30 | セッションごとの回数 |
-| `CONCORDIA_CONSULT_SESSION_USD_LIMIT` | 3 | セッションごとの費用 (USD) |
-| `CONCORDIA_CONSULT_HISTORY_MAX_TOKENS` | 60000 | 履歴の推定トークン数の上限 (§6.2) |
-
-- 判定は毎ターン、API を呼ぶ前に費用台帳から読む。上限に達したら、依頼者に定型文 (1 日の上限 / この相談の上限) を返して呼ばない。
-  同じ期間に計上できないターンがあれば、費用の上限を判定できないので呼ばない (OpenAI の単価が未設定のまま開けた場合など)。
-  費用台帳を読めないときも呼ばない。
-
-> **置き換え予定 (2026-12-09、F18)**: この節の上限と記録は [組織キー予算](org-key-budget.md) に置き換える (B4)。
-> - 判定は組織・会社・人の 3 段になり、1 ターンに 1 回ではなく API を呼ぶたびに最大の費用を予約して実額で精算する (並行しても超えない)。
-> - 日は UTC ではなく日本時間で区切り、月の上限を足す。上の env の値は初期値としてだけ読み、値は WebUI から変える。
-> - 相談の行は `cost_one_shot_calls` に書くのをやめ、組織キー予算の台帳を正本にする。依頼者の印は SHA-256 ではなく管制ごとの鍵の HMAC にする。
-> - OpenAI の単価は env から `src/cost/price-table.ts` へ移す。
-> - 事業者へ依頼者ごとの仮名の ID (`metadata.user_id` / `safety_identifier`) を送る (持ち主の判断 D14)。
+- **起動前** (§6.1 の順番): 受付の控え → 受ける範囲 → 呼び出し先 → キーの後に、停止スイッチ → 止めた依頼者 → 依頼者の行
+  (無ければ新しい依頼者の数が上限未満のときだけ作る) → 単価 → 必須の上限・各段の今日と今月・人と会社の同時セッション数。
+  断れば止めた記録を残し、`402 budget_exhausted: <決まった文>` / `429 session_cap_reached: <決まった文>` / `403 consult_requester_blocked`。
+  予約はしない。通ればセッションの metadata の `consult_api.org_budget` に予算の人と会社を書く (同時セッション数を数えるため)。
+- **ターンごと**: 依頼者の行を引き直して予算の口 (meter) を作る。止めた依頼者・鍵が無いなどで引けなければ、決まった文だけを返して呼ばない。
+- **API を呼ぶたび**: client が要求本文から最大の費用を見積もって予約し、応答の usage (その 1 回の分) で精算する。
+  - 見積もり: 入力 (要求本文の文を今の推定の 2 倍、画像 1 枚 10,000、PDF 1 ページ 10,000 でページ数が分からなければ 100 ページ。
+    文脈の上限 1,000,000 で抑える)、出力 (`max_tokens` 16,000 を全部)、道具 (Web 検索・Web 取得の `max_uses` を全部。Web 取得は
+    `max_content_tokens` 10,000)、呼び出しの中で道具を回すたびの読み直し。単価は呼ぶモデルとサーバー側の切り替え先
+    (`claude-opus-5-5`・`claude-opus-5`・`claude-opus-4-8`) の高い方。キャッシュは 5 分しか書かないので、書き込みは 5 分の単価で数える。
+  - ターンの最初の呼び出しだけ、予算に収まらなければ道具の回数を半分ずつ減らした段 ((5, 5) → (2, 2) → (1, 1) → (1, 0) → (0, 0)) で
+    予約する。決めた回数はそのターンの中では変えない (道具の定義を途中で変えない)。
+  - 予約が通らなければ、そこでターンを止めて決まった文だけを返す (金額を出さない)。
+  - 応答が得られない (通信の失敗・HTTP の失敗) 呼び出しは usage 無しで精算する (見積もり額のまま `estimated`)。ターンが例外で
+    抜けても、精算していない予約はターンの終わりに同じく閉じる。
+  - 実額が予約を上回ったら、見積もりの見直しのため警告をログに出す。
+- 回数はターンの最初の予約で 1 回分。情報保護の判定で止めた発言も 1 回分として数える (費用 0。F5b)。
+- OpenAI: Web 検索の回数に上限を付けられず、OpenAI の単価表 (`src/cost/price-table.ts`) も空なので、予約が通らず呼ばない (fail-closed)。
+  単価の env (`CONCORDIA_CONSULT_OPENAI_*_USD_*`) は読まない。
+- 事業者へ依頼者ごとの仮名の ID を送る (Anthropic `metadata.user_id`、OpenAI `safety_identifier`。§6.5)。
+- 費用は組織キー予算の台帳 (`org_budget_ledger`) を正本にする。`cost_one_shot_calls` には書かない。
+- 履歴の長さ: `CONCORDIA_CONSULT_HISTORY_MAX_TOKENS` (既定 60,000、§6.2)。
+- 読むのをやめた env (設定されていれば起動時に警告だけ出す): `CONCORDIA_CONSULT_DAILY_TURN_LIMIT`・`_DAILY_USD_LIMIT`・
+  `_SESSION_TURN_LIMIT`・`_SESSION_USD_LIMIT` (既定値 50 回・5 USD・30 回・3 USD は §5.4 の初期値と同じ。上限は WebUI で変える)、
+  `CONCORDIA_CONSULT_BLOCKED_REQUESTERS`、`CONCORDIA_CONSULT_OPENAI_INPUT_USD_PER_MTOK`・`_CACHED_INPUT_USD_PER_MTOK`・
+  `_OUTPUT_USD_PER_MTOK`・`_WEB_SEARCH_USD_PER_1K`。
 
 ## 9. CLI の相談から外したもの
 
@@ -260,9 +271,10 @@ metadata に依頼者の印 (`requester` = `platform:ID` の SHA-256 の先頭 3
 - 有効なキーでの実機確認はしていない。確認はテスト用の fetch と、キー無し・仮のキーでの起動拒否まで。
 - OpenAI Responses API の要求・応答の形は公式の資料での確認をしていない (Anthropic は claude-api スキルで確認)。このため既定で閉じる。
 - サーバー側の Web 検索・取得は 1 回ずつの判定を通せない (Anthropic・OpenAI の側で実行される)。依頼本文と回答は判定を通す。
-- 予算の途中停止 (`UsageBudgetGate`) はフックの道具の呼び出しで掛かるので、API の相談には効かない。起動時の予算の確認と、§8 の上限は効く。
-  起動時の予算の確認 (月次予算・個人 AI 予算) は CLI のログを数えるため、相談 API のセッションは 0 として数えられる。
-  組織キーの使用を人ごとに抑える仕組みは [組織キー予算](org-key-budget.md) (F18) で作り直す。
+- 予算の途中停止 (`UsageBudgetGate`) はフックの道具の呼び出しで掛かるので、API の相談には効かない。起動時の予算の確認と、§8 の組織キー予算は効く。
+  起動時の予算の確認 (月次予算・個人 AI 予算) は CLI のログを数えるため、相談 API のセッションは 0 として数えられる (B10 で外す)。
+- Web 取得の `max_content_tokens` は文の中身だけにかかり、PDF などの文字でない中身にはかからない。取得した PDF が大きいと、
+  1 回の呼び出しの実額が予約を上回りうる (台帳は実額で残り、警告がログに出る)。
 - 部署の `consult_tools: all` は API の相談では何も広げない。
 - 相談者ごとのデータフォルダ (`CONCORDIA_CONSULT_DATA_DIR`) は使わなくなった。
 - 本社が作業領域 (プロジェクト・cwd・チームなど) を明示して相談部署で起動した場合は、相談ではなく通常の作業セッションとして CLI で起動する (従来どおり)。
@@ -280,8 +292,9 @@ metadata に依頼者の印 (`requester` = `platform:ID` の SHA-256 の先頭 3
 - 情報保護の判定が無ければ 503 `consult_safety_unavailable`、キーが無ければ 503 で、API を呼ばない。
 - OpenAI の経路は既定で閉じ、Astra の役職も Anthropic で動く。
 - 本社の相談の Web 取得は `allowed_callers: ["direct"]`・`url_sources.client_tool_results: none`、子会社の相談には Web 取得が無い。
-- 上限に達した・計上できないときは API を呼ばない。履歴は上限で古い方から落ち、添付は最新の発言だけに添える。
+- 予約が通らない・費用を確かめられないときは API を呼ばない。呼び出しごとに予約と精算が 1 回ずつ。履歴は上限で古い方から落ち、添付は最新の発言だけに添える。
+- 始めの通知が最初の回答より前に 1 度だけ出て、履歴には入らない。事業者へ仮名の ID を送る。
 - 切り替えの後の送り直しで、最後の fallback より前の thinking・tool_use・対の無い server_tool_use が落ちる。
-- 回答にキーが出ない。費用台帳に 1 行残る。人の発言だけで次のターンが進み、履歴が transcript から組み立てられる
+- 回答にキーが出ない。組織キー予算の台帳に呼び出しごとに 1 行残り、`cost_one_shot_calls` には書かない。人の発言だけで次のターンが進み、履歴が transcript から組み立てられる
   (`src/consultation/api/*.test.ts`)。
 - 相談部署のセッションを `--resume` で再開しない (`src/control/budget-resume-launch.test.ts`)。

@@ -73,6 +73,7 @@ function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] 
     { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
     { name: "chat-ids", days: metadata, run: (cutoff, limit) => expiry.stripChatIds(cutoff, limit) },
     { name: "conversation-authors", days: metadata, run: (cutoff, limit) => expiry.stripConversationAuthors(cutoff, limit) },
+    { name: "consult-api-requester-ids", days: metadata, run: (cutoff, limit) => expiry.stripConsultApiRequesterIds(cutoff, limit) },
     { name: "erasure-log", days: metadata, run: (cutoff, limit) => expiry.deleteErasureLog(cutoff, limit) },
     // 組織キー予算 (spec/feature/org-key-budget.md §10.3。 持ち主の判断「管理の記録の保存期間は 1 年」)。 期間は spec で決めた値で、 env では変えない。
     { name: "org-budget-admin-log", days: () => ORG_BUDGET_ADMIN_LOG_DAYS, run: (cutoff, limit) => orgBudgetAdminLog.purgeOlderThan(cutoff, limit) },

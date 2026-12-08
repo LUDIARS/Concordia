@@ -8,6 +8,9 @@
  * 依頼者 (受付の控えで確かめた人) と受ける範囲 (本社・子会社) は `consult_api` の印に入れる。 この印は Cc だけが書き、
  * PATCH /v1/sessions/:id/metadata では変えられない (api/sessions/shared.ts)。 続きの発言を通す判定 (D8) はこの印を見る。
  * 初回指示の全文 (`discord_startup_task`。 相談部屋に依頼として写す) は transcript と同じ保存期間で消す (sweeper)。
+ * 組織キー予算の人と会社 (`consult_api.org_budget`。 生の ID ではなく予算の人の行の ID) も同じ印に入れ、 同時セッション数を数える。
+ * 依頼者の生の ID (`consult_api.requester`・`discord_requester_user_id`) は、 終わったセッションから個人のメタデータの
+ * 保存期間 (180 日、 spec org-key-budget §10.3) で落とす (retention の consult-api-requester-ids)。
  *
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §6
  */
@@ -16,6 +19,7 @@ import { hostname } from "node:os";
 import type { SessionsRepo } from "../../db/sessions-repo.js";
 import type { ConcordiaEvent } from "../../events.js";
 import type { ConsultApiTarget } from "./consult-api-model.js";
+import type { ConsultOrgBudgetMark } from "./consult-api-budget.js";
 
 export const CONSULT_API_PROVIDER = "consult-api" as const;
 /** metadata に残す、 相談を動かす API の印 (vendor・モデルの表示と、 再起動後の呼び出し先の復元に使う)。 */
@@ -43,6 +47,8 @@ export interface ConsultApiSessionInput {
   sourceDiscordChannelId: string | null;
   /** 初回指示 (Discord の相談部屋に依頼として写す)。 */
   startupTaskText: string | null;
+  /** 起動前の判定で決めた予算の人と会社。 */
+  orgBudget?: ConsultOrgBudgetMark | null;
 }
 
 export interface ConsultApiSessionPorts {
@@ -58,7 +64,7 @@ export function consultApiSessionMetadata(input: ConsultApiSessionInput): Record
     vendor: input.target.vendor, model: input.target.model, effort: input.target.effort, scope: input.scope, requester: input.requester,
   };
   return {
-    [CONSULT_API_METADATA_KEY]: consult,
+    [CONSULT_API_METADATA_KEY]: input.orgBudget ? { ...consult, org_budget: input.orgBudget } : consult,
     model: input.target.model,
     effort: input.target.effort,
     ...(input.subsidiaryId ? { subsidiary_id: input.subsidiaryId } : {}),
@@ -82,6 +88,17 @@ export function readConsultApiMetadata(metadata: string | null | undefined): Con
       ? { platform: r.platform as "discord" | "slack", id: r.id } : null;
     // 範囲の印が無い・壊れているときは狭い方 (子会社と同じ扱い = Web 取得を渡さない) にする。
     return { vendor: v.vendor, model: v.model, effort: v.effort, scope: v.scope === "head-office" ? "head-office" : "subsidiary", requester };
+  } catch {
+    return null;
+  }
+}
+
+/** metadata の子会社 (本社なら null)。 */
+export function readConsultSubsidiaryId(metadata: string | null | undefined): string | null {
+  if (!metadata) return null;
+  try {
+    const value = (JSON.parse(metadata) as Record<string, unknown> | null)?.subsidiary_id;
+    return typeof value === "string" && value.trim() ? value.trim() : null;
   } catch {
     return null;
   }

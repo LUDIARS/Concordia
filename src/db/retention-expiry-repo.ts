@@ -49,6 +49,23 @@ export class RetentionExpiryRepo {
     ).run(toSec(cutoffMs), limit));
   }
 
+  /**
+   * 相談 API のセッション (provider=consult-api) の metadata に残る依頼者の生の ID (`discord_requester_user_id`・
+   * `consult_api.requester`)。 メタデータの保存期間で落とす (spec/feature/org-key-budget.md §10.3)。 動いているセッションは
+   * 続きの発言の判定に使うので対象にしない。 予算の人の印 (`consult_api.org_budget`) は生の ID ではないので残す。
+   */
+  stripConsultApiRequesterIds(cutoffMs: number, limit: number): number {
+    return changes(this.db.prepare(
+      `UPDATE sessions SET metadata = json_remove(metadata, '$.discord_requester_user_id', '$.consult_api.requester')
+        WHERE id IN (
+          SELECT id FROM sessions
+           WHERE provider = 'consult-api' AND status <> 'active' AND started_at < ? AND json_valid(metadata)
+             AND (json_extract(metadata, '$.discord_requester_user_id') IS NOT NULL
+               OR json_extract(metadata, '$.consult_api.requester') IS NOT NULL)
+           LIMIT ?)`,
+    ).run(toSec(cutoffMs), limit));
+  }
+
   /** conversation_inputs の本文 (受付からの期限)。 */
   redactConversationBodies(cutoffMs: number, limit: number): number {
     return changes(this.db.prepare(

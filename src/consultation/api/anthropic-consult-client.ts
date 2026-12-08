@@ -15,7 +15,14 @@
  *   切り替えの後に応答を送り直すときは、 公式の手順どおり最後の `fallback` ブロックより前の thinking / redacted_thinking /
  *   tool_use と、 対になっていない server_tool_use を落とす (echoableAssistantBlocks)。
  * - 回答は最後の呼び出しの文だけを使う (道具の前置きの文は回答に入れない)。 応答は stream しない (max_tokens 16,000)。
- * - プロンプトキャッシュは最上位の `cache_control` (自動) を使う。
+ * - プロンプトキャッシュは最上位の `cache_control` (自動、 5 分) を使う。 1 時間のキャッシュは使わない。
+ * - 組織キー予算 (spec org-key-budget §6.2): 呼び出しのたびに、 要求本文から最大の費用を見積もって予約し (meter.reserve)、
+ *   応答の usage (その 1 回の分) で精算する (meter.settle)。 予約が通らなければ、 そこでターンを止める (kind budget)。
+ *   応答が得られなかった呼び出しは usage 無しで精算する (見積もり額のまま estimated)。
+ *   道具の回数 (`max_uses`) はターンの最初の予約で決め、 同じターンの中では変えない (道具の定義を途中で変えない)。
+ *   予算が足りなければ、 最初の予約だけ道具の回数を減らした形で取る。
+ * - Web 取得に `max_content_tokens` を付けて、 取得した本文の上限を決める (見積もりに使う)。
+ * - 依頼者の仮名の ID を `metadata.user_id` に送る (spec org-key-budget §6.5)。
  * SDK (`@anthropic-ai/sdk`) を足すと共有の node_modules を変えるため、 このリポジトリの既存の呼び出し
  * (cloud-work/claude-adapter.ts) と同じく fetch で呼ぶ。
  *
@@ -23,7 +30,9 @@
  */
 import { consultAttachmentText } from "./consult-api-attachment-text.js";
 import { consultHttpErrorDetail, postConsultJson, type ConsultFetch } from "./consult-api-http.js";
+import { requestEstimateParts } from "./consult-api-estimate.js";
 import {
+  addConsultUsage,
   emptyUsage,
   type ConsultCcTool,
   type ConsultModelClient,
@@ -39,7 +48,25 @@ export const ANTHROPIC_VERSION = "2023-06-01";
 export const ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01";
 /** 1 ターンの API 呼び出しの上限 (pause_turn の再開・Cc 側の道具の往復を含む)。 */
 export const ANTHROPIC_MAX_REQUESTS_PER_TURN = 8;
-const MAX_TOKENS = 16_000;
+/** `max_tokens` (見積もりでは全部使ったとして数える)。 */
+export const ANTHROPIC_MAX_TOKENS = 16_000;
+/** Web 検索・Web 取得の 1 回の呼び出しの `max_uses`。 */
+export const ANTHROPIC_WEB_SEARCH_MAX_USES = 5;
+export const ANTHROPIC_WEB_FETCH_MAX_USES = 5;
+/** Web 取得の本文の上限 (`max_content_tokens`)。 PDF などの文字でない中身にはかからない (API の仕様)。 */
+export const CONSULT_WEB_FETCH_MAX_CONTENT_TOKENS = 10_000;
+const MAX_TOKENS = ANTHROPIC_MAX_TOKENS;
+
+/** サーバー側の道具の回数 (0 なら渡さない)。 */
+export interface ServerToolAllowance {
+  webSearch: number;
+  webFetch: number;
+}
+
+/** 道具の設定から、 回数を減らす前の回数を決める。 */
+export function fullAllowance(serverTools: ConsultServerTools): ServerToolAllowance {
+  return { webSearch: ANTHROPIC_WEB_SEARCH_MAX_USES, webFetch: serverTools.webFetch ? ANTHROPIC_WEB_FETCH_MAX_USES : 0 };
+}
 
 type Block = Record<string, unknown> & { type: string };
 interface MessageParam { role: "user" | "assistant"; content: string | Block[] }
@@ -64,13 +91,18 @@ export function anthropicContentOf(turn: ConsultTurn): string | Block[] {
 }
 
 /** 道具の一覧 (純関数)。 サーバー側の道具は宣言だけで、 実行は Anthropic 側。 */
-export function anthropicTools(ccTools: readonly ConsultCcTool[], serverTools: ConsultServerTools): Record<string, unknown>[] {
+export function anthropicTools(
+  ccTools: readonly ConsultCcTool[],
+  serverTools: ConsultServerTools,
+  allowance: ServerToolAllowance = fullAllowance(serverTools),
+): Record<string, unknown>[] {
   return [
-    { type: "web_search_20260318", name: "web_search", max_uses: 5, allowed_callers: ["direct"] },
-    ...(serverTools.webFetch ? [{
+    ...(allowance.webSearch > 0 ? [{ type: "web_search_20260318", name: "web_search", max_uses: allowance.webSearch, allowed_callers: ["direct"] }] : []),
+    ...(serverTools.webFetch && allowance.webFetch > 0 ? [{
       type: "web_fetch_20260318",
       name: "web_fetch",
-      max_uses: 5,
+      max_uses: allowance.webFetch,
+      max_content_tokens: CONSULT_WEB_FETCH_MAX_CONTENT_TOKENS,
       allowed_callers: ["direct"],
       url_sources: { client_tool_results: { type: "none" } },
       ...(serverTools.webFetchAllowedDomains ? { allowed_domains: [...serverTools.webFetchAllowedDomains] } : {}),
@@ -86,6 +118,8 @@ export function anthropicRequestBody(input: {
   messages: readonly MessageParam[];
   ccTools: readonly ConsultCcTool[];
   serverTools: ConsultServerTools;
+  allowance?: ServerToolAllowance;
+  endUserId?: string | null;
 }): Record<string, unknown> {
   return {
     model: input.model,
@@ -95,7 +129,8 @@ export function anthropicRequestBody(input: {
     output_config: { effort: input.effort },
     cache_control: { type: "ephemeral" },
     fallbacks: "default",
-    tools: anthropicTools(input.ccTools, input.serverTools),
+    tools: anthropicTools(input.ccTools, input.serverTools, input.allowance),
+    ...(input.endUserId ? { metadata: { user_id: input.endUserId } } : {}),
     messages: input.messages,
   };
 }
@@ -129,18 +164,25 @@ export function echoableAssistantBlocks(blocks: readonly Block[]): Block[] {
   return [...kept, ...blocks.slice(boundary)];
 }
 
-function addUsage(total: ConsultUsage, usage: unknown): void {
-  total.requests += 1;
-  if (!usage || typeof usage !== "object") return;
+/** 1 回の呼び出しの応答の usage (純関数)。 usage が無い・壊れていれば null。 */
+export function anthropicUsageOf(usage: unknown): ConsultUsage | null {
+  if (!usage || typeof usage !== "object") return null;
   const u = usage as Record<string, unknown>;
-  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-  total.inputTokens += num(u.input_tokens);
-  total.outputTokens += num(u.output_tokens);
-  total.cacheReadTokens += num(u.cache_read_input_tokens);
-  total.cacheWriteTokens += num(u.cache_creation_input_tokens);
+  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
   const server = u.server_tool_use && typeof u.server_tool_use === "object" ? u.server_tool_use as Record<string, unknown> : {};
-  total.webSearchRequests += num(server.web_search_requests);
-  total.webFetchRequests += num(server.web_fetch_requests);
+  const creation = u.cache_creation && typeof u.cache_creation === "object" ? u.cache_creation as Record<string, unknown> : {};
+  const cacheWrite = num(u.cache_creation_input_tokens);
+  return {
+    inputTokens: num(u.input_tokens),
+    outputTokens: num(u.output_tokens),
+    cacheReadTokens: num(u.cache_read_input_tokens),
+    cacheWriteTokens: cacheWrite,
+    // 内訳が無ければ 5 分として数える (要求は 5 分のキャッシュしか使わない)。
+    cacheWrite1hTokens: Math.min(cacheWrite, num(creation.ephemeral_1h_input_tokens)),
+    webSearchRequests: num(server.web_search_requests),
+    webFetchRequests: num(server.web_fetch_requests),
+    requests: 1,
+  };
 }
 
 function blocksOf(body: unknown): Block[] {
@@ -179,27 +221,44 @@ export function createAnthropicConsultClient(config: {
       const usage = emptyUsage();
       const messages: MessageParam[] = request.turns.map((turn) => ({ role: turn.role, content: anthropicContentOf(turn) }));
       let servedBy = config.model;
+      // 道具の回数はターンの最初の予約で決め、 ターンの中では変えない。
+      let allowance: ServerToolAllowance = fullAllowance(request.serverTools);
+      const bodyFor = (current: ServerToolAllowance) => anthropicRequestBody({
+        model: config.model, effort: config.effort, system: request.system, messages, ccTools: request.tools, serverTools: request.serverTools,
+        allowance: current, endUserId: request.endUserId,
+      });
       for (let i = 0; i < ANTHROPIC_MAX_REQUESTS_PER_TURN; i += 1) {
+        const reservation = await request.meter.reserve({
+          parts: await requestEstimateParts(bodyFor(allowance)),
+          maxOutputTokens: MAX_TOKENS,
+          webSearchUses: allowance.webSearch,
+          webFetch: allowance.webFetch > 0 ? { uses: allowance.webFetch, maxContentTokens: CONSULT_WEB_FETCH_MAX_CONTENT_TOKENS } : null,
+          reducible: i === 0,
+        });
+        if (!reservation.ok) return { kind: "budget", reason: reservation.reason, usage, model: servedBy };
+        allowance = { webSearch: reservation.webSearchUses, webFetch: reservation.webFetchUses };
         let result;
         try {
           result = await postConsultJson({
             url: ANTHROPIC_MESSAGES_URL,
             headers,
-            body: anthropicRequestBody({
-              model: config.model, effort: config.effort, system: request.system, messages, ccTools: request.tools, serverTools: request.serverTools,
-            }),
+            body: bodyFor(allowance),
             signal: request.signal,
             ...(config.fetcher ? { fetcher: config.fetcher } : {}),
           });
         } catch (error) {
+          await request.meter.settle(reservation.ticket, { usage: null, model: servedBy });
           return { kind: "error", detail: request.signal.aborted ? "aborted" : `network:${(error as Error).name}`, usage, model: servedBy };
         }
         if (result.status < 200 || result.status >= 300) {
+          await request.meter.settle(reservation.ticket, { usage: null, model: servedBy });
           return { kind: "error", detail: consultHttpErrorDetail(result), usage, model: servedBy };
         }
         const body = result.body as { stop_reason?: unknown; usage?: unknown; model?: unknown };
-        addUsage(usage, body.usage);
         if (typeof body.model === "string") servedBy = body.model;
+        const callUsage = anthropicUsageOf(body.usage);
+        await request.meter.settle(reservation.ticket, { usage: callUsage, model: servedBy });
+        addConsultUsage(usage, callUsage ?? { ...emptyUsage(), requests: 1 });
         const blocks = blocksOf(body);
         if (body.stop_reason === "refusal") return { kind: "refusal", usage, model: servedBy };
         if (body.stop_reason === "pause_turn") {

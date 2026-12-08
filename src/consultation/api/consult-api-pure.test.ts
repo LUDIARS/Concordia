@@ -4,15 +4,15 @@ import {
   CONSULT_REQUESTER_BLOCKED,
   CONSULT_REQUESTER_UNVERIFIED,
   consultAcceptance,
-  parseBlockedRequesters,
   rosterEntryCurated,
 } from "./consult-api-requester.js";
-import { consultTurnAllowed, CONSULT_API_DEFAULT_LIMITS, estimateTokens, startOfUtcDayMs, trimConsultHistory } from "./consult-api-limits.js";
+import { CONSULT_API_DEFAULT_HISTORY_MAX_TOKENS, estimateTokens, trimConsultHistory } from "./consult-api-limits.js";
 import {
-  consultApiLimitsFromEnv,
+  consultHistoryMaxTokensFromEnv,
   consultOpenAiEnabledFromEnv,
   consultWebFetchAllowedDomainsFromEnv,
-  openAiConsultPriceFromEnv,
+  RETIRED_CONSULT_ENV,
+  retiredConsultEnvSet,
 } from "./consult-api-config.js";
 import {
   CONSULT_ANTHROPIC_DEFAULT_MODEL,
@@ -23,9 +23,7 @@ import {
   resolveConsultApiTarget,
 } from "./consult-api-model.js";
 import { attachmentPathsInText, consultHistoryFromTranscript } from "./consult-api-history.js";
-import { consultApiCostEntry, consultRequesterHash, consultTurnCostUsd } from "./consult-api-cost.js";
-import { consultApiSessionMetadata, readConsultApiMetadata, registerConsultApiSession } from "./consult-api-session.js";
-import { emptyUsage } from "./consult-api-types.js";
+import { consultApiSessionMetadata, readConsultApiMetadata, readConsultSubsidiaryId, registerConsultApiSession } from "./consult-api-session.js";
 import { buildConsultApiSystemPrompt, consultApiRestriction } from "./consult-api-prompt.js";
 
 describe("consultAcceptance (受ける範囲)", () => {
@@ -60,11 +58,6 @@ describe("consultAcceptance (受ける範囲)", () => {
       .toEqual({ ok: false, error: CONSULT_REQUESTER_BLOCKED });
   });
 
-  it("env の止めた依頼者の一覧を読む (素の ID は discord)", () => {
-    expect([...parseBlockedRequesters("111, slack:U1\n discord:222")]).toEqual(["discord:111", "slack:U1", "discord:222"]);
-    expect(parseBlockedRequesters(undefined).size).toBe(0);
-  });
-
   it("名簿は人が手を入れた行だけ数える (発言で自動に載った行は数えない)", () => {
     expect(rosterEntryCurated(roster())).toBe(false);
     expect(rosterEntryCurated(roster({ note: "外部講師" }))).toBe(true);
@@ -76,22 +69,14 @@ describe("consultAcceptance (受ける範囲)", () => {
 });
 
 describe("consult API limits", () => {
-  const zero = { turns: 0, usd: 0, unpriced: 0 };
-  const limits = CONSULT_API_DEFAULT_LIMITS;
-
-  it("1 日・セッションの回数と費用の上限に達したら呼ばない。 計上できないターンがあれば呼ばない", () => {
-    expect(consultTurnAllowed({ limits, daily: zero, session: zero })).toEqual({ ok: true });
-    expect(consultTurnAllowed({ limits, daily: { ...zero, turns: limits.dailyTurns }, session: zero })).toEqual({ ok: false, reason: "daily_turns" });
-    expect(consultTurnAllowed({ limits, daily: { ...zero, usd: limits.dailyUsd }, session: zero })).toEqual({ ok: false, reason: "daily_usd" });
-    expect(consultTurnAllowed({ limits, daily: zero, session: { ...zero, turns: limits.sessionTurns } })).toEqual({ ok: false, reason: "session_turns" });
-    expect(consultTurnAllowed({ limits, daily: zero, session: { ...zero, usd: limits.sessionUsd } })).toEqual({ ok: false, reason: "session_usd" });
-    expect(consultTurnAllowed({ limits, daily: { ...zero, unpriced: 1 }, session: zero })).toEqual({ ok: false, reason: "uncountable" });
-  });
-
-  it("env で上限を変えられ、 不正な値は既定に戻す", () => {
-    expect(consultApiLimitsFromEnv({})).toEqual(limits);
-    expect(consultApiLimitsFromEnv({ CONCORDIA_CONSULT_DAILY_TURN_LIMIT: "3", CONCORDIA_CONSULT_DAILY_USD_LIMIT: "-1" }))
-      .toMatchObject({ dailyTurns: 3, dailyUsd: limits.dailyUsd });
+  it("回数・費用の env の上限は読まない (組織キー予算へ移した)。 設定されていれば名前だけを返す", () => {
+    expect(RETIRED_CONSULT_ENV).toContain("CONCORDIA_CONSULT_BLOCKED_REQUESTERS");
+    expect(RETIRED_CONSULT_ENV).toContain("CONCORDIA_CONSULT_DAILY_USD_LIMIT");
+    expect(retiredConsultEnvSet({ CONCORDIA_CONSULT_DAILY_TURN_LIMIT: "3", CONCORDIA_CONSULT_OPENAI_INPUT_USD_PER_MTOK: " ", OTHER: "x" }))
+      .toEqual(["CONCORDIA_CONSULT_DAILY_TURN_LIMIT"]);
+    expect(consultHistoryMaxTokensFromEnv({})).toBe(CONSULT_API_DEFAULT_HISTORY_MAX_TOKENS);
+    expect(consultHistoryMaxTokensFromEnv({ CONCORDIA_CONSULT_HISTORY_MAX_TOKENS: "500" })).toBe(500);
+    expect(consultHistoryMaxTokensFromEnv({ CONCORDIA_CONSULT_HISTORY_MAX_TOKENS: "-1" })).toBe(CONSULT_API_DEFAULT_HISTORY_MAX_TOKENS);
   });
 
   it("履歴は推定トークン数の上限まで古い方から落とし、 先頭を相談者の発言にそろえる", () => {
@@ -102,18 +87,14 @@ describe("consult API limits", () => {
     expect(trimmed.dropped).toBe(2);
     expect(trimConsultHistory([t("user", "x".repeat(10_000))], 10).turns).toHaveLength(1);
     expect(estimateTokens("abcd日本")).toBe(3);
-    expect(startOfUtcDayMs(86_400_000 * 3 + 5)).toBe(86_400_000 * 3);
   });
 
-  it("OpenAI は既定で閉じ、 Web 取得のドメインと OpenAI の単価は env で決める", () => {
+  it("OpenAI は既定で閉じ、 Web 取得のドメインは env で決める", () => {
     expect(consultOpenAiEnabledFromEnv({})).toBe(false);
     expect(consultOpenAiEnabledFromEnv({ CONCORDIA_CONSULT_OPENAI_ENABLED: "true" })).toBe(true);
     expect(consultWebFetchAllowedDomainsFromEnv({})).toBeNull();
     expect(consultWebFetchAllowedDomainsFromEnv({ CONCORDIA_CONSULT_WEB_FETCH_ALLOWED_DOMAINS: "Example.com, bad domain, docs.example.org" }))
       .toEqual(["example.com", "docs.example.org"]);
-    expect(openAiConsultPriceFromEnv({ CONCORDIA_CONSULT_OPENAI_INPUT_USD_PER_MTOK: "1" })).toBeNull();
-    expect(openAiConsultPriceFromEnv({ CONCORDIA_CONSULT_OPENAI_INPUT_USD_PER_MTOK: "1", CONCORDIA_CONSULT_OPENAI_OUTPUT_USD_PER_MTOK: "4" }))
-      .toEqual({ inputPerMtok: 1, cachedInputPerMtok: 1, outputPerMtok: 4, webSearchPer1k: null });
   });
 });
 
@@ -179,40 +160,6 @@ describe("consultHistoryFromTranscript", () => {
   });
 });
 
-describe("consultApiCostEntry", () => {
-  it("トークンと概算の USD を記録し、 相談の本文は写さない", () => {
-    const usage = { ...emptyUsage(), inputTokens: 1_000_000, outputTokens: 0, requests: 2, webSearchRequests: 1 };
-    const entry = consultApiCostEntry({
-      sessionId: "s1", vendor: "anthropic", outcome: { kind: "answer", text: "秘密の回答", usage, model: "claude-opus-5-5" },
-      startedAtMs: 10_000, durationMs: 5, cwd: "/cw/engineer", requester: "hash-1", openAiPrice: null,
-    });
-    expect(entry).toMatchObject({ ts: 10_000, provider: "anthropic-api", model: "claude-opus-5-5", prompt: "", status: "ok", input_tokens: 1_000_000 });
-    // 入力 100 万トークンの代金に、 Web 検索 1 回 (0.01 USD) を足す。
-    expect(entry.cost_usd).toBeCloseTo(consultTurnCostUsd({ vendor: "anthropic", outcome: { kind: "answer", text: "", usage: { ...usage, webSearchRequests: 0 }, model: "claude-opus-5-5" }, openAiPrice: null })! + 0.01, 6);
-    expect(JSON.stringify(entry)).not.toContain("秘密の回答");
-    expect(JSON.parse(entry.metadata_json!)).toMatchObject({
-      kind: "consult-api", session_id: "s1", requester: "hash-1", requests: 2, web_search_requests: 1, priced: true,
-    });
-    expect(consultRequesterHash("discord:1")).toMatch(/^[0-9a-f]{32}$/);
-  });
-
-  it("OpenAI は env の単価で概算し、 検索単価が無いのに検索したターンは計上できない", () => {
-    const usage = { ...emptyUsage(), inputTokens: 1_000_000, outputTokens: 1_000_000 };
-    const price = { inputPerMtok: 1, cachedInputPerMtok: 0.1, outputPerMtok: 4, webSearchPer1k: null };
-    expect(consultTurnCostUsd({ vendor: "openai", outcome: { kind: "answer", text: "", usage, model: "gpt-x" }, openAiPrice: price })).toBeCloseTo(5);
-    expect(consultTurnCostUsd({ vendor: "openai", outcome: { kind: "answer", text: "", usage: { ...usage, webSearchRequests: 1 }, model: "gpt-x" }, openAiPrice: price })).toBeNull();
-  });
-
-  it("単価の無いモデルは 0 USD で priced=false、 失敗は error として残す", () => {
-    const entry = consultApiCostEntry({
-      sessionId: "s1", vendor: "openai", outcome: { kind: "error", detail: "http_500:server", usage: emptyUsage(), model: "gpt-x" },
-      startedAtMs: 10, durationMs: 5, cwd: "/cw", requester: null, openAiPrice: null,
-    });
-    expect(entry).toMatchObject({ provider: "openai-api", status: "error", cost_usd: 0 });
-    expect(JSON.parse(entry.metadata_json!)).toMatchObject({ priced: false, error: "http_500:server" });
-  });
-});
-
 describe("consult API session", () => {
   const input = {
     cwd: "/cw/engineer",
@@ -237,6 +184,14 @@ describe("consult API session", () => {
       .toMatchObject({ scope: "subsidiary", requester: null });
     expect(readConsultApiMetadata("{")).toBeNull();
     expect(readConsultApiMetadata(JSON.stringify({ consult_api: { vendor: "x" } }))).toBeNull();
+    expect(readConsultSubsidiaryId(JSON.stringify(metadata))).toBe("sub");
+    expect(readConsultSubsidiaryId(JSON.stringify({}))).toBeNull();
+  });
+
+  it("予算の人と会社の印 (生の ID ではない) を consult_api.org_budget に書く", () => {
+    const metadata = consultApiSessionMetadata({ ...input, orgBudget: { person_id: "p-1", company_id: "sub" } });
+    expect(metadata.consult_api).toMatchObject({ org_budget: { person_id: "p-1", company_id: "sub" } });
+    expect(consultApiSessionMetadata(input).consult_api).not.toHaveProperty("org_budget");
   });
 
   it("consult-api の行を作り、 start を残して session.started を出す", () => {
@@ -265,5 +220,7 @@ describe("consult API prompt", () => {
     expect(prompt).toContain("## 役職の指示");
     expect(prompt).toContain("## 地図");
     expect(buildConsultApiSystemPrompt({ restriction, roleGuidance: null, knowledgeContext: null })).not.toContain("## 地図");
+    // 技術相談に限り、 法律・医療・金融の個別の助言はしない (spec org-key-budget §8.2)。
+    expect(restriction).toContain("法律・医療・金融");
   });
 });

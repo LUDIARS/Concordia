@@ -25,6 +25,7 @@ const ALLOWED: Record<string, { max: number; reason: string }> = {
   "bootstrap/core.ts": { max: 2, reason: "loadDotEnv reads .env once at startup" },
   "shared/config.ts": { max: 1, reason: "loadConfig reads the config file once at startup" },
   "shared/secret-box.ts": { max: 5, reason: "secret key create/read once at startup (wx exclusive create)" },
+  "org-budget/budget-key-file.ts": { max: 11, reason: "org budget key files are read/created (DPAPI via powershell, icacls) once at startup" },
   "db/index.ts": { max: 1, reason: "openDb creates the DB directory once at startup" },
   "control/token.ts": { max: 7, reason: "spawn token file is prepared once while auth initialises" },
   "api/skills.ts": { max: 1, reason: "skill md is read once and memoised in the module" },

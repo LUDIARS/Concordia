@@ -112,6 +112,7 @@ AI 事業者側の transcript、Discord / Slack 本体。
 | `chat_message_reactions`・`discord_message_map`・`federation_outbox` | 行を消す | **30 日** | 同上 |
 | 届け終えた `conversation_inputs` | 本文を NULL にする (配送の時刻から数える) | **3 日** | `CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS` |
 | `chat_messages.metadata` の platform ID (`discord_user_id` / `slack_user_id` / `discord_message_id`)・`conversation_inputs` の発言者 | ID を落とす | **180 日** | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` |
+| `sessions.metadata` の相談 API の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`。動いているセッションと、始まって日が浅いものは残す) | ID を落とす (掃除の `consult-api-requester-ids`) | **180 日** | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` |
 | `privacy_erasure_log` | 行を消す | **180 日** | 同上 |
 | `cost_one_shot_calls.prompt` | 本文を空にし、文字数と消した時刻を `metadata_json` に移す | **30 日** | `CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS` |
 | `cost_one_shot_calls` の行 | 行を消す | **180 日** | `CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS` |
@@ -344,7 +345,7 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - 保存期間: 台帳・止めた記録・知らせの記録は 180 日。人の段の集計は日 35 日・月 180 日、会社・組織の段の月は 13 か月。
   管理の記録は 1 年 (対象の人の印は 180 日で `redacted`)。依頼者の行とひも付けは最後の使用から 180 日で消す。
   個人の予算と違い、依頼者の行も期限で消す (§2 の「個人の予算は期限では消さない」は、組織キー予算には当てはめない)。
-- `sessions.metadata` の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`、相談 API のセッション) を 180 日で落とす。
+- `sessions.metadata` の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`、相談 API のセッション) を 180 日で落とす (B4 で実装済み)。
 - 止めた依頼者 (`consult_requester_blocks`) は HMAC へ移し、規約違反の印だけを止めた日から 1 年残す (人単位の削除の後も残す例外)。
   ほかの理由の印は人単位の削除で消す。env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は廃止する。
 - 人単位の削除 (§4.2) の応答に `retained` (残したもの・理由の種類・消える日) を足す。`not_covered` に、AI 事業者の側の記録、

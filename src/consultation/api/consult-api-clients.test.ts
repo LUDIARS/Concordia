@@ -8,7 +8,7 @@ import {
 } from "./anthropic-consult-client.js";
 import { createOpenAiConsultClient, openAiInputOf, OPENAI_RESPONSES_URL } from "./openai-consult-client.js";
 import { decodeTextAttachment, looksLikePdf, readConsultAttachments, sniffImageType } from "./consult-api-attachments.js";
-import type { ConsultCcTool, ConsultTurn } from "./consult-api-types.js";
+import type { ConsultCallMeter, ConsultCallPlan, ConsultCcTool, ConsultTurn, ConsultUsage } from "./consult-api-types.js";
 
 const KEY = "test-placeholder-key-0001";
 
@@ -25,6 +25,26 @@ function scripted(responses: { status?: number; body: unknown }[]) {
     return new Response(JSON.stringify(next.body), { status: next.status ?? 200, headers: { "content-type": "application/json" } });
   });
   return { requests, fetcher };
+}
+
+/** 予約を記録して通す (refuseAt 回目の予約で断る) 予算の口。 */
+function recordingMeter(options: { refuseAt?: number; grant?: { webSearch: number; webFetch: number } } = {}) {
+  const plans: ConsultCallPlan[] = [];
+  const settled: { ticket: string; usage: ConsultUsage | null; model: string }[] = [];
+  const meter: ConsultCallMeter & { plans: typeof plans; settled: typeof settled } = {
+    plans,
+    settled,
+    async reserve(plan) {
+      plans.push(plan);
+      if (options.refuseAt !== undefined && plans.length >= options.refuseAt) return { ok: false, reason: "person_day" };
+      return {
+        ok: true, ticket: `r${plans.length}`,
+        webSearchUses: options.grant?.webSearch ?? plan.webSearchUses, webFetchUses: options.grant?.webFetch ?? plan.webFetch?.uses ?? 0,
+      };
+    },
+    async settle(ticket, result) { settled.push({ ticket, ...result }); },
+  };
+  return meter;
 }
 
 const turns: ConsultTurn[] = [{ role: "user", text: "質問", attachments: [] }];
@@ -49,7 +69,7 @@ describe("anthropic consult client", () => {
     ]);
     const tool = fetchTool();
     const client = createAnthropicConsultClient({ apiKey: KEY, model: "claude-opus-5-5", effort: "medium", fetcher: api.fetcher });
-    const outcome = await client.runTurn({ system: "sys", turns, tools: [tool], serverTools, signal: signal() });
+    const outcome = await client.runTurn({ system: "sys", turns, tools: [tool], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null });
     expect(outcome).toMatchObject({ kind: "answer", text: "答え", model: "claude-opus-5-5" });
     expect(outcome.usage).toMatchObject({ requests: 3, inputTokens: 6, outputTokens: 6, cacheReadTokens: 7, webSearchRequests: 1 });
     expect(api.requests[0]).toMatchObject({ url: ANTHROPIC_MESSAGES_URL, headers: { "x-api-key": KEY, "anthropic-version": "2023-06-01" } });
@@ -66,11 +86,66 @@ describe("anthropic consult client", () => {
     const tools = anthropicTools([], { webFetch: true, webFetchAllowedDomains: ["example.com"] });
     expect(tools[0]).toMatchObject({ type: "web_search_20260318", allowed_callers: ["direct"] });
     expect(tools[1]).toEqual({
-      type: "web_fetch_20260318", name: "web_fetch", max_uses: 5, allowed_callers: ["direct"],
+      type: "web_fetch_20260318", name: "web_fetch", max_uses: 5, max_content_tokens: 10_000, allowed_callers: ["direct"],
       url_sources: { client_tool_results: { type: "none" } }, allowed_domains: ["example.com"],
     });
     expect(anthropicTools([], { webFetch: true, webFetchAllowedDomains: null })[1]).not.toHaveProperty("allowed_domains");
     expect(anthropicTools([], { webFetch: false, webFetchAllowedDomains: ["example.com"] }).map((t) => t.name)).toEqual(["web_search"]);
+  });
+
+  it("呼び出しのたびに予約し、 その 1 回の usage で精算する。 仮名の ID を metadata.user_id に送る", async () => {
+    const api = scripted([
+      { body: { stop_reason: "pause_turn", content: [], usage: { input_tokens: 3, output_tokens: 1, cache_creation_input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: 4 }, server_tool_use: { web_search_requests: 2 } } } },
+      { body: { stop_reason: "end_turn", model: "claude-opus-5", content: [{ type: "text", text: "答え" }], usage: { input_tokens: 1, output_tokens: 4 } } },
+    ]);
+    const meter = recordingMeter();
+    const outcome = await createAnthropicConsultClient({ apiKey: KEY, model: "claude-opus-5-5", effort: "medium", fetcher: api.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter, endUserId: "a".repeat(64) });
+    expect(outcome).toMatchObject({ kind: "answer", model: "claude-opus-5" });
+    expect(meter.plans.map((p) => p.reducible)).toEqual([true, false]);
+    expect(meter.plans[0]).toMatchObject({ maxOutputTokens: 16_000, webSearchUses: 5, webFetch: { uses: 5, maxContentTokens: 10_000 } });
+    expect(meter.plans[0]!.parts.some((part) => part.kind === "text" && part.text.includes("質問"))).toBe(true);
+    expect(meter.settled.map((s) => s.ticket)).toEqual(["r1", "r2"]);
+    expect(meter.settled[0]!.usage).toMatchObject({ inputTokens: 3, cacheWriteTokens: 10, cacheWrite1hTokens: 4, webSearchRequests: 2, requests: 1 });
+    expect(meter.settled[1]).toMatchObject({ model: "claude-opus-5", usage: { inputTokens: 1, outputTokens: 4 } });
+    expect(api.requests[0]!.body.metadata).toEqual({ user_id: "a".repeat(64) });
+  });
+
+  it("予約で減らした道具の回数をそのターンの呼び出しに使い、 回数 0 の道具は渡さない", async () => {
+    const api = scripted([{ body: { stop_reason: "end_turn", content: [{ type: "text", text: "答え" }], usage: {} } }]);
+    const meter = recordingMeter({ grant: { webSearch: 1, webFetch: 0 } });
+    await createAnthropicConsultClient({ apiKey: KEY, model: "claude-opus-5-5", effort: "medium", fetcher: api.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter, endUserId: null });
+    const tools = api.requests[0]!.body.tools as { name: string; max_uses?: number }[];
+    expect(tools).toEqual([expect.objectContaining({ name: "web_search", max_uses: 1 })]);
+    expect(api.requests[0]!.body).not.toHaveProperty("metadata");
+  });
+
+  it("予約が通らなければ API を呼ばずに予算の結果を返す (ターンの途中でも止める)", async () => {
+    const first = scripted([]);
+    const refused = await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: first.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: recordingMeter({ refuseAt: 1 }), endUserId: null });
+    expect(refused).toMatchObject({ kind: "budget", reason: "person_day" });
+    expect(first.fetcher).not.toHaveBeenCalled();
+    const midway = scripted([{ body: { stop_reason: "pause_turn", content: [], usage: {} } }]);
+    const meter = recordingMeter({ refuseAt: 2 });
+    expect(await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: midway.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter, endUserId: null })).toMatchObject({ kind: "budget" });
+    expect(midway.fetcher).toHaveBeenCalledTimes(1);
+    expect(meter.settled.map((s) => s.ticket)).toEqual(["r1"]);
+  });
+
+  it("応答が得られない呼び出しは usage 無しで精算する", async () => {
+    const failed = scripted([{ status: 500, body: { type: "error" } }]);
+    const meter = recordingMeter();
+    await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: failed.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter, endUserId: null });
+    expect(meter.settled).toEqual([{ ticket: "r1", usage: null, model: "m" }]);
+    const network = vi.fn(async () => { throw new TypeError("fetch failed"); });
+    const meter2 = recordingMeter();
+    expect(await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: network })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: meter2, endUserId: null })).toMatchObject({ kind: "error" });
+    expect(meter2.settled).toEqual([{ ticket: "r1", usage: null, model: "m" }]);
   });
 
   it("回答は最後の呼び出しの文だけを使う (道具の前の前置きは入れない)", async () => {
@@ -79,7 +154,7 @@ describe("anthropic consult client", () => {
       { body: { stop_reason: "end_turn", content: [{ type: "text", text: "答え" }], usage: {} } },
     ]);
     const outcome = await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: api.fetcher })
-      .runTurn({ system: "s", turns, tools: [fetchTool()], serverTools, signal: signal() });
+      .runTurn({ system: "s", turns, tools: [fetchTool()], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null });
     expect(outcome).toMatchObject({ kind: "answer", text: "答え" });
   });
 
@@ -115,7 +190,7 @@ describe("anthropic consult client", () => {
     ]);
     const tool = fetchTool();
     await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: api.fetcher })
-      .runTurn({ system: "s", turns, tools: [tool], serverTools, signal: signal() });
+      .runTurn({ system: "s", turns, tools: [tool], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null });
     expect(tool.run).toHaveBeenCalledTimes(1);
     expect(tool.run).toHaveBeenCalledWith({ url: "https://after.test" }, expect.anything());
     const resent = api.requests[1]!.body.messages as { role: string; content: { type: string; id?: string }[] }[];
@@ -126,10 +201,10 @@ describe("anthropic consult client", () => {
   it("refusal は拒否、 HTTP の失敗はキーを含まない識別子で返す", async () => {
     const refusal = scripted([{ body: { stop_reason: "refusal", content: [], usage: {} } }]);
     expect(await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: refusal.fetcher })
-      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal() })).toMatchObject({ kind: "refusal" });
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null })).toMatchObject({ kind: "refusal" });
     const failed = scripted([{ status: 401, body: { type: "error", error: { type: "authentication_error", message: `bad key ${KEY}` } } }]);
     const outcome = await createAnthropicConsultClient({ apiKey: KEY, model: "m", effort: "medium", fetcher: failed.fetcher })
-      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal() });
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null });
     expect(outcome).toMatchObject({ kind: "error" });
     expect(JSON.stringify(outcome)).not.toContain(KEY);
   });
@@ -158,7 +233,7 @@ describe("openai consult client", () => {
     ]);
     const tool = fetchTool();
     const outcome = await createOpenAiConsultClient({ apiKey: KEY, model: "gpt-x", effort: "medium", fetcher: api.fetcher })
-      .runTurn({ system: "sys", turns, tools: [tool], serverTools, signal: signal() });
+      .runTurn({ system: "sys", turns, tools: [tool], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null });
     expect(outcome).toMatchObject({ kind: "answer", text: "答え" });
     expect(outcome.usage).toMatchObject({ requests: 2, inputTokens: 6, cacheReadTokens: 3, outputTokens: 3, webSearchRequests: 1 });
     expect(api.requests[0]).toMatchObject({ url: OPENAI_RESPONSES_URL, headers: { authorization: `Bearer ${KEY}` } });
@@ -166,13 +241,28 @@ describe("openai consult client", () => {
     expect((api.requests[1]!.body.input as { type?: string }[]).at(-1)).toEqual({ type: "function_call_output", call_id: "c1", output: "ページの本文" });
   });
 
+  it("Web 検索の回数に上限が無いので見積もれない (unbounded) と予約に伝え、 仮名の ID を safety_identifier に送る", async () => {
+    const refused = scripted([]);
+    const meter = recordingMeter({ refuseAt: 1 });
+    expect(await createOpenAiConsultClient({ apiKey: KEY, model: "gpt-x", effort: "medium", fetcher: refused.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter, endUserId: null })).toMatchObject({ kind: "budget" });
+    expect(meter.plans[0]).toMatchObject({ unbounded: true, reducible: false });
+    expect(refused.fetcher).not.toHaveBeenCalled();
+    const api = scripted([{ body: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "答え" }] }], usage: { input_tokens: 1, output_tokens: 1 } } }]);
+    const meter2 = recordingMeter();
+    await createOpenAiConsultClient({ apiKey: KEY, model: "gpt-x", effort: "medium", fetcher: api.fetcher })
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: meter2, endUserId: "b".repeat(64) });
+    expect(api.requests[0]!.body.safety_identifier).toBe("b".repeat(64));
+    expect(meter2.settled[0]).toMatchObject({ usage: { inputTokens: 1, outputTokens: 1, requests: 1 } });
+  });
+
   it("refusal は拒否、 failed は失敗", async () => {
     const refusal = scripted([{ body: { status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "no" }] }] } }]);
     expect(await createOpenAiConsultClient({ apiKey: KEY, model: "gpt-x", effort: "medium", fetcher: refusal.fetcher })
-      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal() })).toMatchObject({ kind: "refusal" });
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null })).toMatchObject({ kind: "refusal" });
     const failed = scripted([{ body: { status: "failed", output: [] } }]);
     expect(await createOpenAiConsultClient({ apiKey: KEY, model: "gpt-x", effort: "medium", fetcher: failed.fetcher })
-      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal() })).toMatchObject({ kind: "error", detail: "response_failed" });
+      .runTurn({ system: "s", turns, tools: [], serverTools, signal: signal(), meter: recordingMeter(), endUserId: null })).toMatchObject({ kind: "error", detail: "response_failed" });
   });
 
   it("画像は data URL、 PDF は input_file で渡す", () => {

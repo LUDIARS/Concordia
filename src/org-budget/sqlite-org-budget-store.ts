@@ -21,13 +21,13 @@ import { OrgBudgetUsageRepo, type UsageCellTotals } from "../db/org-budget-usage
 import { ZERO_AMOUNT, type BudgetAmount } from "./budget-amount.js";
 import { decideReservation, newRequesterAllowed, type TierUsage } from "./budget-admission.js";
 import { ORG_BUDGET_DEFAULTS } from "./budget-defaults.js";
-import { maxNewRequestersPerDay, newcomerPersonConfig, resolveSubjectLimits, type LimitResolution } from "./budget-limits.js";
+import { maxNewRequestersPerDay, maxSessionsPerPerson, newcomerPersonConfig, resolveSubjectLimits, type LimitResolution } from "./budget-limits.js";
 import { budgetPeriodKeys, type BudgetPeriodKeys } from "./budget-period.js";
 import { actualCallCostMicroUsd, settleExpiredReservation, settleReservation } from "./budget-settlement.js";
 import { budgetTierKey, ORG_BUDGET_VENDORS, subjectCompanyId, subjectTiers, type BudgetSubject, type OrgBudgetVendor } from "./budget-tier.js";
 import { usageCellId, usageCells, type UsageCell } from "./budget-usage-cells.js";
 import type {
-  ExpireResult, OrgBudgetStore, ReconcileResult, RefusalInput, RequesterResolution, ReserveInput, ReserveResult, SettleInput, SettleResult, UsageSnapshot,
+  ExpireResult, LaunchLimits, OrgBudgetStore, ReconcileResult, RefusalInput, RequesterResolution, ReserveInput, ReserveResult, SettleInput, SettleResult, UsageSnapshot,
 } from "./org-budget-store.js";
 import { planKeyVersions, type RequesterHmacKeyring, type RequesterPlatform } from "./requester-hmac.js";
 
@@ -77,6 +77,11 @@ export class SqliteOrgBudgetStore implements OrgBudgetStore {
   /** 書き込みのトランザクション (`BEGIN IMMEDIATE`)。 */
   private write<T>(fn: () => T): T {
     return this.db.transaction(fn).immediate();
+  }
+
+  /** DB に鍵の版が 1 つでもあるか (もう鍵を使ったことがあるか。 鍵ファイルを作ってよいかの判定に使う)。 */
+  hasKeyVersions(): boolean {
+    return this.keys.list().length > 0;
   }
 
   /** 読んだ鍵の版を「有効」として台帳に足す (起動時に 1 回)。 足した版を返す。 */
@@ -282,6 +287,11 @@ export class SqliteOrgBudgetStore implements OrgBudgetStore {
 
   async isStopped(): Promise<boolean> {
     return this.config.isStopped();
+  }
+
+  async launchLimits(companyId: string): Promise<LaunchLimits> {
+    const company = this.config.getCompany(companyId);
+    return { maxSessionsPerPerson: maxSessionsPerPerson(company), maxSessions: company?.maxSessions ?? null };
   }
 
   async setStopped(input: { nowMs: number; stopped: boolean; reason: string }): Promise<void> {

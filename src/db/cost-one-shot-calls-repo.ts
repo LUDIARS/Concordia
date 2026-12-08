@@ -182,24 +182,4 @@ export class CostOneShotCallsRepo {
       )
       .all(Math.floor(sinceMs)) as CostOneShotSummaryRow[];
   }
-  /**
-   * API で動かした相談 (metadata の kind = consult-api) の、 指定時刻以降の回数・費用 (相談 API の上限の判定に使う)。
-   * 依頼者は metadata の requester (依頼者 ID のハッシュ)、 セッションは session_id で絞る。
-   */
-  consultApiUsageSince(input: { sinceMs: number; requester?: string; sessionId?: string }): { turns: number; usd: number; unpriced: number } {
-    const row = this.db
-      .prepare(
-        `SELECT COUNT(*) AS turns,
-                COALESCE(SUM(cost_usd), 0) AS usd,
-                COALESCE(SUM(CASE WHEN json_extract(metadata_json, '$.priced') = 0 THEN 1 ELSE 0 END), 0) AS unpriced
-           FROM cost_one_shot_calls
-          WHERE ts >= ? AND service = 'concordia' AND json_valid(metadata_json)
-            AND json_extract(metadata_json, '$.kind') = 'consult-api'
-            AND (? IS NULL OR json_extract(metadata_json, '$.requester') = ?)
-            AND (? IS NULL OR json_extract(metadata_json, '$.session_id') = ?)`,
-      )
-      .get(Math.floor(input.sinceMs), input.requester ?? null, input.requester ?? null, input.sessionId ?? null, input.sessionId ?? null) as
-        { turns: number; usd: number; unpriced: number };
-    return { turns: Number(row.turns), usd: Number(row.usd), unpriced: Number(row.unpriced) };
-  }
 }

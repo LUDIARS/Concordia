@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { CONSULT_INTAKE_VOUCHER_TTL_SEC, ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "./consult-intake-repo.js";
-import { CostOneShotCallsRepo } from "./cost-one-shot-calls-repo.js";
 import { SessionsRepo } from "./sessions-repo.js";
 
 let db: ReturnType<typeof makeTestDb>;
@@ -42,22 +41,6 @@ describe("ConsultRequesterBlocksRepo", () => {
     expect(repo.list()).toEqual([{ platform: "discord", requester_id: "111", reason: "again", created_at: 1 }]);
     expect(repo.remove("discord", "111")).toBe(true);
     expect(repo.has("discord", "111")).toBe(false);
-  });
-});
-
-describe("CostOneShotCallsRepo.consultApiUsageSince", () => {
-  it("相談 API の行だけを、 依頼者・セッションで絞って数える (計上できない行も数える)", () => {
-    const repo = new CostOneShotCallsRepo(db);
-    const row = (ts: number, meta: Record<string, unknown>, cost = 0.5) => repo.insert({
-      ts, service: "concordia", provider: "anthropic-api", prompt: "", status: "ok", cost_usd: cost, metadata_json: JSON.stringify(meta),
-    });
-    row(100, { kind: "consult-api", session_id: "s1", requester: "r1", priced: true });
-    row(200, { kind: "consult-api", session_id: "s2", requester: "r1", priced: false }, 0);
-    row(300, { kind: "consult-api", session_id: "s3", requester: "r2", priced: true });
-    row(300, { kind: "other", session_id: "s1", requester: "r1" });
-    expect(repo.consultApiUsageSince({ sinceMs: 0, requester: "r1" })).toEqual({ turns: 2, usd: 0.5, unpriced: 1 });
-    expect(repo.consultApiUsageSince({ sinceMs: 150, requester: "r1" })).toEqual({ turns: 1, usd: 0, unpriced: 1 });
-    expect(repo.consultApiUsageSince({ sinceMs: 0, sessionId: "s1" })).toEqual({ turns: 1, usd: 0.5, unpriced: 0 });
   });
 });
 

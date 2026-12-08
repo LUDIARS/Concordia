@@ -1001,7 +1001,7 @@ T3〜T9 は、env が入っていないと止まる側 (fail-closed) に倒し�
 | `CONCORDIA_OWNER_DISCORD_IDS` / `CONCORDIA_OWNER_SLACK_IDS` (任意で `CONCORDIA_TRUSTED_INPUT_*`) | 本体と chat-worker。連合ではワーカー (拠点) にも | 誰も持ち主にならず、起動・承認・回答・マージが止まる | T4、T7 |
 | `CONCORDIA_ADMIN_TOKEN` | 本体 (backend) だけ | 設定・名簿・チームの更新、`/v1/privacy`、相談の止め方の API が 403 | T5 |
 | `CONCORDIA_ANTHROPIC_API_KEY` / `CONCORDIA_OPENAI_API_KEY` | 本体と、ワンショットを起動する各 worker (chat-worker、control-worker、cost-worker、workflow-worker など。起動の先頭でキーを env から外す) | Cc 自身のワンショット推論 (日報・レポート・題名付けなど) と相談が止まる | T3、T9b |
-| `CONCORDIA_INTERNAL_ACTOR_TOKEN` | 本体と chat-worker に同じ値 | Discord・Slack からの起動・再開・引継ぎ・Continue が断られる | T9a (#183。マージ後) |
+| `CONCORDIA_INTERNAL_ACTOR_TOKEN` | 本体だけで動かすなら設定不要 (本体が起動時に乱数で作る)。chat-worker を別に動かすときだけ、本体と chat-worker に同じ値 | 本体だけなら困らない。別に動かす chat-worker に値が無い・違うと、そこからの Discord・Slack の起動・再開・引継ぎ・Continue が断られ、chat-worker の起動ログに警告が出る | T9a (#183) |
 | 連合: 管制 (本社) 側 `CONCORDIA_FEDERATION_LISTEN` など、ワーカー (拠点) 側 `CONCORDIA_FEDERATION_HQ_URL` / `_SITE_ID` / `_SITE_TOKEN` / `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES` (任意で `_SITE_MIRROR`) | 連合を使う Cc の本体 | 許可リストが無いと拠点で起動しない。ミラーは OFF。F14 (#187) より前の版では `_SITE_MIRROR` を入れない (ミラーで映したセッションに本社の返信が届くため) | T7 |
 | 相談の運用値: `CONCORDIA_CONSULT_WEB_FETCH_ALLOWED_DOMAINS`、上限 (`CONCORDIA_CONSULT_*_LIMIT`)、`CONCORDIA_CONSULT_BLOCKED_REQUESTERS` | 本体 | ドメインを絞らない。上限は既定値 | T9b |
 | 保存期間 (`spec/data/log-retention.md` の env) | 本体 | 既定値 (本文 30 日、記録 180 日)。値が不正なら起動しない | T8 |
@@ -1010,15 +1010,15 @@ T3〜T9 は、env が入っていないと止まる側 (fail-closed) に倒し�
 
 ### 5.2 順番
 
-1. 秘密の値 (管理トークン、組織キー、内部トークン、連合のトークン) を、Excubitor の秘密の置き場など、ワークスペースの外に用意する。リポジトリの `.env` には置かない (chat-worker は作業ディレクトリの `.env` を読むので、AI セッションから読めてしまう)。catalog に平文で書かない。
+1. 秘密の値 (管理トークン、組織キー、連合のトークン、chat-worker を別に動かすときの内部トークン) を、Excubitor の秘密の置き場など、ワークスペースの外に用意する。リポジトリの `.env` には置かない (chat-worker は作業ディレクトリの `.env` を読むので、AI セッションから読めてしまう)。catalog に平文で書かない。
 2. 組織キーには事業者側で上限を設定する。キーは用途ごと (本社の推論・相談・ワーカーごと) に分け、個別に失効できるようにする。
 3. 連合を使うなら、先にワーカー (拠点) 側へ持ち主の ID と作業場所の許可リストを入れる。**ワーカー (拠点) を F14 (#187) 以降の版に揃えるまで、管制から拠点を使う操作とミラーを有効にしない** (J7。拠点の起動は T9a で断られ、返信・回答・ingress は F14 で断られる。W3 までは、どちらも拠点で断られる)。
 4. 管制 (本社) の本体と chat-worker に、持ち主の ID を入れる。
 5. 本体に管理トークンを入れる。
 6. 本体と各 worker に組織キーを入れる。相談の運用値 (Web 取得のドメイン、上限) もここで入れる。
-7. T9a (#183) を配備するときは、本体と chat-worker に同じ内部トークンを入れる。
+7. 内部トークンは、本体だけで動かすなら入れない (本体が起動時に乱数で作る)。chat-worker を別のプロセスで動かすときだけ、本体と chat-worker に同じ値を入れる。
 8. 管制とワーカーを同じ版に更新し、Excubitor 経由で再起動する。版が揃うまで、管制からワーカーを使う操作は止まる。
-9. 起動ログで、持ち主・管理トークン・組織キー・内部トークンの未設定の警告 (`owner principal: ... are unset`、`CONCORDIA_ADMIN_TOKEN is not set`、`separate_account_unconfigured`、`CONCORDIA_INTERNAL_ACTOR_TOKEN is not set`) が出ていないことを確かめる。
+9. 起動ログで、持ち主・管理トークン・組織キーの未設定の警告 (`owner principal: ... are unset`、`CONCORDIA_ADMIN_TOKEN is not set`、`separate_account_unconfigured`) が出ていないことを確かめる。本体には `internal actor token ready source=...` が出る。chat-worker を別に動かすときは、chat-worker に `CONCORDIA_INTERNAL_ACTOR_TOKEN is not set for chat-worker` が出ていないことを確かめる。
 10. 持ち主が WebUI で設定・名簿・チームを更新すると、初回は拒否されて管理トークンの入力を求められる。持ち主が手順 5 の値を入れる (タブを閉じるまで覚え、拒否された要求を 1 回送り直す)。Cc 側でトークンが未設定のときは尋ねない。
 11. 人の作業 (F13): サーバーのルールとチャンネルの説明への告知、投稿済みの残量・費用のメッセージの削除、本社 DB の古い写しの削除。相談専用の設定フォルダ (`.claude-config`、`.codex-home`) に残るログインと、過去の相談の transcript を消す (T9b で使わなくなった)。
 

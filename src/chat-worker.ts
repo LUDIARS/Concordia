@@ -4,7 +4,7 @@
  * Interactive acknowledgement and read-model rendering stay in this process.
  * The backend WS is asynchronous event input only; SQLite WAL is the read-model boundary.
  */
-import { setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "./shared/internal-actor-token.js";
+import { chatWorkerInternalActorTokenWarning, setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "./shared/internal-actor-token.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -156,7 +156,11 @@ async function main(): Promise<void> {
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
   // 内部トークン: Bot の adapter が Cc へ送る要求に付ける (env から取り出して消す。spec/feature/personal-contract-auto-stop.md)。
-  setOutboundInternalActorToken(takeInternalActorTokenFromEnv());
+  // 自分では作らない: 本体が作る乱数とは一致しないので、無ければ行為者は本体で断られる。何が起きるかを起動ログに残す。
+  const internalActorToken = takeInternalActorTokenFromEnv();
+  setOutboundInternalActorToken(internalActorToken);
+  const internalActorTokenWarning = chatWorkerInternalActorTokenWarning(internalActorToken);
+  if (internalActorTokenWarning) log.warn(internalActorTokenWarning);
   process.env.CONCORDIA_CHAT_PROCESS_ROLE = "worker";
   const cfg = loadConfig();
   const db = openDb(cfg.dbPath);

@@ -137,7 +137,7 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 | キー | 既定値 | 読み出し元 | 意味 |
 |------|--------|-----------|------|
 | `CONCORDIA_ADMIN_TOKEN` | 空 (= 更新を全て拒否) | `admin/admin-token-env.ts` | 設定・社員名簿・チームの更新に要求する管理トークン。持ち主だけが知る値を backend サービスにだけ渡す (catalog に平文で書かない)。値は AI セッションから読めないワークスペースの外に置く。 |
-| `CONCORDIA_INTERNAL_ACTOR_TOKEN` | 空 (= 行為者を受けない) | `shared/internal-actor-token.ts` | Bot の adapter (backend 本体と chat-worker) だけが持つ内部トークン。起動・回答・inject の要求に付く行為者 (押した人の ID) と `discord:` / `slack:` の出所は、ヘッダー `x-concordia-internal-token` にこの値を付けた要求からだけ受ける。backend と chat-worker の 2 つのサービスにだけ同じ値を渡し、起動時に env から消す。未設定なら Discord・Slack からの起動・再開・回答の再開は断る (fail-closed)。値は AI セッションから読めないワークスペースの外に置く。[個人契約での自動起動の停止](../feature/personal-contract-auto-stop.md) |
+| `CONCORDIA_INTERNAL_ACTOR_TOKEN` | 空 (= 本体が起動時に乱数で作る) | `shared/internal-actor-token.ts` | Bot の adapter (backend 本体と chat-worker) だけが持つ内部トークン。起動・回答・inject の要求に付く行為者 (押した人の ID) と `discord:` / `slack:` の出所は、ヘッダー `x-concordia-internal-token` にこのトークンを付けた要求からだけ受ける。**本体だけで動かすなら設定不要**: 未設定なら本体が起動時に 32 バイトの乱数を作り、同じプロセスの Bot と受け口で使う (書き出さず、ログにも env にも出さない)。**chat-worker を別に動かすときだけ**、backend と chat-worker の両方に同じ値を渡す (起動時に env から消す)。chat-worker に値が無い・値が違うと、Discord・Slack からの起動・再開・回答の再開は断られ (fail-closed)、chat-worker は起動ログで警告する。値を入れるときは AI セッションから読めないワークスペースの外に置く。[個人契約での自動起動の停止](../feature/personal-contract-auto-stop.md) |
 
 ---
 

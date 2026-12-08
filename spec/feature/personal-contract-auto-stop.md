@@ -41,10 +41,13 @@
 
 Cc のローカル HTTP API は AI セッションからも呼べる。行為者 (押した人・回答者の ID) を body の自己申告のまま受けると、AI セッションが持ち主の ID を名乗って起動できてしまう。そこで行為者は **内部トークン** を付けた要求からだけ受ける。
 
-- 内部トークンは Bot の adapter (backend 本体の Discord・Slack Bot と chat-worker) だけが持つ。env `CONCORDIA_INTERNAL_ACTOR_TOKEN` に backend と chat-worker の 2 つのサービスにだけ同じ値を与え、各プロセスが起動時に取り出して env から消す (管理トークンと同じ。Cc が起動する AI セッションへ受け継がせない)。送る側はヘッダー `x-concordia-internal-token` を付ける (`src/shared/internal-actor-token.ts` の `internalActorHeaders`)。
-- トークンが無い構成では行為者を受けない (fail-closed)。Discord・Slack からの起動・再開・引継ぎ・雑務の Continue は断り、回答者は捨てる (回答は受けるが、質問待ちの委託を持ち主の操作として再開しない)。
+- 内部トークンは Bot の adapter (backend 本体の Discord・Slack Bot と chat-worker) だけが持つ。送る側はヘッダー `x-concordia-internal-token` を付ける (`src/shared/internal-actor-token.ts` の `internalActorHeaders`)。
+- **本体だけで動かすなら設定は要らない。** env `CONCORDIA_INTERNAL_ACTOR_TOKEN` が無ければ、本体が起動時に乱数のトークン (`crypto.randomBytes` の 32 バイト) を作り、受け口の照合と、同じプロセスの Bot の adapter が送る要求の両方に使う (`resolveInternalActorToken`)。作った値はどこにも書き出さず、ログにも env にも出さない (Cc が起動する AI セッションは env を受け継ぐため)。起動ごとに値は変わる。起動ログには出所 (`internal actor token ready source=generated` または `source=env`) だけを出す。
+- **chat-worker を別のプロセスで動かすときだけ**、env `CONCORDIA_INTERNAL_ACTOR_TOKEN` に本体と chat-worker の両方へ同じ値を与える。各プロセスは起動時に取り出して env から消す (管理トークンと同じ)。
+- chat-worker は自分ではトークンを作らない。env の値なしで動いた chat-worker の要求は本体のトークンと一致しないので、行為者は断られる (fail-closed)。このとき chat-worker は起動ログに `CONCORDIA_INTERNAL_ACTOR_TOKEN is not set for chat-worker` の警告を出す。本体と chat-worker の値が違うときも同じく断られる。
+- トークンが一致しない要求の行為者は受けない (fail-closed)。Discord・Slack からの起動・再開・引継ぎ・雑務の Continue は断り、回答者は捨てる (回答は受けるが、質問待ちの委託を持ち主の操作として再開しない)。
 - 対象: `/v1/admin/spawn-session` (`requester_discord_user_id` / `requester_slack_user_id`)、`/v1/sessions/:id/handover`・`/relictor`、`/v1/chores/:id/continue`、`/v1/usage-budgets/suspensions/:id/resume` (`actor_user_id`)、`/v1/sessions/:id/answer-question` (`answerer`)、`/v1/sessions/:id/inject` (`discord:` / `slack:` の出所)。
-- 管理トークン・内部トークンの値は、AI セッションから読めないワークスペースの外に置く (例: Excubitor の秘密の置き場。catalog やリポジトリの `.env` に平文で書かない)。配備の手順は [config-reference](../setup/config-reference.md) の `CONCORDIA_ADMIN_TOKEN`・`CONCORDIA_INTERNAL_ACTOR_TOKEN`。
+- 管理トークンと、chat-worker を別に動かすときの内部トークンの値は、AI セッションから読めないワークスペースの外に置く (例: Excubitor の秘密の置き場。catalog やリポジトリの `.env` に平文で書かない)。配備の手順は [config-reference](../setup/config-reference.md) の `CONCORDIA_ADMIN_TOKEN`・`CONCORDIA_INTERNAL_ACTOR_TOKEN`。
 
 ## 止める場所 (共通の関所)
 
@@ -195,6 +198,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 - `src/federation/remote-session-site-parity.test.ts`・`src/personal-contract/session-contract.test.ts`: 本社からの返信・回答は、持ち主の ID の出所でも個人契約のセッションへ渡らず、断りは 1 回だけ返る。consult-api と別アカウントのセッションは個人契約ではない。
 - `src/api/sessions/qa-actor.test.ts`・`tests/personal-contract-launch-routes.test.ts`: 許可応答と回答は、管理トークンか、内部トークン付きで持ち主が押した要求だけを受ける。
 - `src/federation/session-mirror.test.ts`: 映した投稿への本社からの返信・回答も、個人契約のセッションへは渡らない。
+- `src/shared/internal-actor-token.test.ts`: env が無ければ本体は 32 バイトの乱数でトークンを作り env に入れない。作った値で同じプロセスの Bot の要求が照合を通る。env があればそれを使って env から消す。env の値なしの chat-worker は照合に落ち、起動ログの警告で分かる。
 - `src/api/usage-budgets.test.ts`: 再開の `actor_user_id` は内部トークン付きの要求だけ。
 - `src/delegation/service.test.ts`・`tests/personal-contract-delegation-api.test.ts`: 委託の関所と HTTP の委託 API。
 - `src/control/spawner.test.ts`: `self` 以外と `origin` の無い要求を断る。`self` 以外の委託 run に `danger-full-access` を渡さない。

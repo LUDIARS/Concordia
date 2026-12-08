@@ -1,5 +1,5 @@
 // @spec ハーネス信頼性の実装境界
-import { setOutboundInternalActorToken, takeInternalActorTokenFromEnv } from "../shared/internal-actor-token.js";
+import { resolveInternalActorToken, setOutboundInternalActorToken } from "../shared/internal-actor-token.js";
 import { createChoresRuntime } from "../chores/runtime.js";
 import { MeetingLinkStore } from "../meeting-links/store.js";
 import { watchedChannels } from "../knowledge-flow/watched-channels.js";
@@ -716,12 +716,12 @@ export async function startBackend(): Promise<BackendHandle> {
     log.warn("CONCORDIA_ADMIN_TOKEN is not set: settings and staff roster updates are rejected (fail-closed)");
   }
   // 内部トークン: 同じプロセスの Bot の adapter が送る要求に付け、受け口で行為者 (押した人の ID) を受けてよいかを確かめる。
-  // 無い構成では行為者を受けない (fail-closed。spec/feature/personal-contract-auto-stop.md)。
-  const internalActorToken = takeInternalActorTokenFromEnv();
+  // env に値が無ければ起動時に乱数で作る (本体だけで動かすなら設定不要)。作った値は書き出さず、ログにも env にも出さない
+  // (AI セッションは env を受け継ぐ)。chat-worker を別に動かすときだけ、両方に同じ値を env で与える
+  // (spec/feature/personal-contract-auto-stop.md)。
+  const { token: internalActorToken, source: internalActorTokenSource } = resolveInternalActorToken();
   setOutboundInternalActorToken(internalActorToken);
-  if (!internalActorToken) {
-    log.warn("CONCORDIA_INTERNAL_ACTOR_TOKEN is not set: Discord/Slack actors are not accepted, so their launches and answers are refused (fail-closed)");
-  }
+  log.info(`internal actor token ready source=${internalActorTokenSource} (generated: in-process Bot adapters only; a separate chat-worker needs the same CONCORDIA_INTERNAL_ACTOR_TOKEN on both)`);
   const buildStale = await detectBuildStaleness();
   // 台帳と実配線の食い違いを起動時に 1 度だけ報せる。 **起動は止めない** —
   // モードの食い違いは設定の不備だが、 止めると直す手段まで失う

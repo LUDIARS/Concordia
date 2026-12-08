@@ -13,12 +13,12 @@
  */
 import { createHash } from "node:crypto";
 import type { CostOneShotInput } from "../../db/cost-one-shot-calls-repo.js";
-import { CACHE_READ_MULTIPLIER, CACHE_WRITE_5M_MULTIPLIER, priceForModel } from "../../cost/price-table.js";
+import { ANTHROPIC_WEB_SEARCH_USD_PER_CALL, CACHE_READ_MULTIPLIER, CACHE_WRITE_5M_MULTIPLIER, priceForModel } from "../../cost/price-table.js";
 import type { OpenAiConsultPrice } from "./consult-api-config.js";
 import type { ConsultTurnOutcome } from "./consult-api-types.js";
 
-/** Anthropic の Web 検索の料金 (USD / 1 回。 1,000 回 10 USD)。 */
-export const ANTHROPIC_WEB_SEARCH_USD_PER_CALL = 10 / 1000;
+/** Anthropic の Web 検索の料金 (単価表 price-table.ts が正本)。 */
+export { ANTHROPIC_WEB_SEARCH_USD_PER_CALL };
 
 /** 台帳に残す依頼者の印 (platform:ID の SHA-256 の先頭 32 桁)。 */
 export function consultRequesterHash(requesterKey: string): string {

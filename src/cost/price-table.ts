@@ -17,6 +17,8 @@
  * 混ぜず明示する (無言で 0 円扱いにしない = no-silent-fallback)。
  */
 
+import { createHash } from "node:crypto";
+
 /** 1 モデルの入出力単価 (USD / 100万トークン)。 */
 export interface ModelPrice {
   inputPerMtok: number;
@@ -77,4 +79,67 @@ export function geminiStandardPrice(model: string | null, atMs: number | null): 
   return atMs < Date.UTC(2026, 11, 1)
     ? { inputPerMtok: 2, cachedInputPerMtok: 0.10, outputPerMtok: 10 }
     : { inputPerMtok: 4, cachedInputPerMtok: 0.20, outputPerMtok: 20 };
+}
+
+/** Anthropic の Web 検索の料金 (USD / 1 回。 1,000 回 10 USD)。 Web 取得はトークン代だけ。 */
+export const ANTHROPIC_WEB_SEARCH_USD_PER_CALL = 10 / 1000;
+
+/**
+ * 組織キー (組織名義の API キー) で呼ぶときの単価 (USD / 100 万トークン、 道具は USD / 1 回)。
+ * spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §5.4: 単価の無いモデルは呼ばない。
+ */
+export interface OrgKeyPrice {
+  inputPerMtok: number;
+  outputPerMtok: number;
+  cacheReadPerMtok: number;
+  cacheWrite5mPerMtok: number;
+  cacheWrite1hPerMtok: number;
+  /** Web 検索 1 回の料金。 null は単価が無い (検索を使う呼び出しは費用を確かめられない)。 */
+  webSearchUsdPerCall: number | null;
+}
+
+export type OrgKeyVendor = "anthropic" | "openai";
+
+/**
+ * OpenAI の組織キーの単価 (USD / 100 万トークン)。 権威ある単価を確かめたモデルだけを載せる。
+ * まだ 1 件も確かめていないので空 = OpenAI の経路は単価が無く、 組織キーでは呼ばない (fail-closed)。
+ * 相談の env の単価 (CONCORDIA_CONSULT_OPENAI_*) は B4 で初期値として読み、 ここへ移す。
+ */
+const OPENAI_TABLE: Array<readonly [RegExp, Omit<OrgKeyPrice, "cacheWrite5mPerMtok" | "cacheWrite1hPerMtok">]> = [];
+
+/** 組織キーで呼ぶモデルの単価。 単価が無ければ null (呼ばない)。 */
+export function orgKeyPrice(vendor: OrgKeyVendor, model: string | null | undefined): OrgKeyPrice | null {
+  if (!model) return null;
+  if (vendor === "anthropic") {
+    const price = priceForModel(model);
+    if (!price) return null;
+    return {
+      inputPerMtok: price.inputPerMtok,
+      outputPerMtok: price.outputPerMtok,
+      cacheReadPerMtok: price.inputPerMtok * CACHE_READ_MULTIPLIER,
+      cacheWrite5mPerMtok: price.inputPerMtok * CACHE_WRITE_5M_MULTIPLIER,
+      cacheWrite1hPerMtok: price.inputPerMtok * CACHE_WRITE_1H_MULTIPLIER,
+      webSearchUsdPerCall: ANTHROPIC_WEB_SEARCH_USD_PER_CALL,
+    };
+  }
+  const m = model.toLowerCase();
+  for (const [re, price] of OPENAI_TABLE) {
+    // OpenAI はキャッシュ書き込みの割増が無い (入力と同額)。
+    if (re.test(m)) return { ...price, cacheWrite5mPerMtok: price.inputPerMtok, cacheWrite1hPerMtok: price.inputPerMtok };
+  }
+  return null;
+}
+
+/**
+ * 単価表の版 (内容の SHA-256 の先頭 16 桁)。 組織キーの台帳の行に残し、 どの単価で計上したかを後から確かめられるようにする。
+ * 表・係数・道具の料金のどれかが変われば値が変わる。
+ */
+export function priceTableVersion(): string {
+  const canonical = JSON.stringify({
+    anthropic: TABLE.map(([re, price]) => [re.source, price.inputPerMtok, price.outputPerMtok]),
+    openai: OPENAI_TABLE.map(([re, price]) => [re.source, price]),
+    multipliers: [CACHE_READ_MULTIPLIER, CACHE_WRITE_5M_MULTIPLIER, CACHE_WRITE_1H_MULTIPLIER],
+    anthropicWebSearchUsdPerCall: ANTHROPIC_WEB_SEARCH_USD_PER_CALL,
+  });
+  return createHash("sha256").update(canonical, "utf8").digest("hex").slice(0, 16);
 }

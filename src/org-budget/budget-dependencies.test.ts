@@ -11,7 +11,7 @@ const sources = readdirSync(DIR)
 /** 判定の純関数 (B2)。 I/O・env・DB に触れない。 */
 const PURE = new Set([
   "budget-amount.ts", "budget-tier.ts", "budget-period.ts", "budget-defaults.ts", "budget-limits.ts", "budget-config-validation.ts",
-  "budget-estimate.ts", "budget-settlement.ts", "budget-admission.ts", "budget-refusal.ts", "budget-thresholds.ts",
+  "budget-estimate.ts", "budget-settlement.ts", "budget-admission.ts", "budget-refusal.ts", "budget-thresholds.ts", "budget-usage-cells.ts",
 ]);
 
 describe("org-budget の依存 (spec §8.1 の 1)", () => {
@@ -19,6 +19,14 @@ describe("org-budget の依存 (spec §8.1 の 1)", () => {
     for (const { name, text } of sources) {
       expect(text, name).not.toMatch(/log-usage|usage-timeline|personal-budget|usage-budget/);
     }
+  });
+
+  it("DB に触れるのは SQLite の adapter だけ。 鍵は env の引数から取り出し、 process.env を直接読まない", () => {
+    for (const { name, text } of sources) {
+      if (name === "sqlite-org-budget-store.ts") continue;
+      expect(text, name).not.toMatch(/better-sqlite3|from "\.\.\/db\//);
+    }
+    for (const { name, text } of sources) expect(text, name).not.toMatch(/process\.env/);
   });
 
   it("判定の純関数は I/O・env・DB・時計に触れない", () => {

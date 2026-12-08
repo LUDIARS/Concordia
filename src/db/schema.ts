@@ -33,8 +33,9 @@ import { teamDiscussionDailyMigration } from "./team-discussion-daily-migration.
 import { hideoutMigration } from "./hideout-migration.js";
 import { teamDiscussionAnswerMigration } from "./team-discussion-answer-migration.js";
 import { consultIntakeMigration } from "./consult-intake-migration.js";
+import { orgBudgetMigration } from "./org-budget-migration.js";
 
-export const SCHEMA_VERSION = 174;
+export const SCHEMA_VERSION = 175;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3943,6 +3944,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   hideoutMigration,
   profileDataPurgeMigration,
   consultIntakeMigration,
+  orgBudgetMigration,
 ];
 
 /**

@@ -9,6 +9,7 @@ describe("決まった文 (CC-OKB-INV-08)", () => {
     expect(orgBudgetRefusalText("person_concurrency")).toBe(ORG_BUDGET_TEXT.personConcurrency);
     expect(orgBudgetRefusalText("stopped")).toBe("いまは相談を受け付けられません。管理者に連絡してください。");
     expect(orgBudgetRefusalText("blocked_requester")).toBe("この相談はお受けできません。");
+    expect(orgBudgetRefusalText("requester_key_unavailable")).toBe(ORG_BUDGET_TEXT.unavailable);
   });
 
   it("会社・組織の段・Cc 自身の枠・会社の同時数・新しい依頼者の数では「上限」と言わない", () => {

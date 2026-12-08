@@ -13,6 +13,7 @@ export type OrgBudgetRefusalReason =
   | "blocked_requester"
   | "required_limit_missing"
   | "uncountable"
+  | "requester_key_unavailable"
   | "new_requester_cap"
   | "org_tier"
   | "company_tier"
@@ -24,7 +25,7 @@ export type OrgBudgetRefusalReason =
   | "company_concurrency";
 
 export const ORG_BUDGET_REFUSAL_REASONS: readonly OrgBudgetRefusalReason[] = [
-  "stopped", "blocked_requester", "required_limit_missing", "uncountable", "new_requester_cap", "org_tier", "company_tier",
+  "stopped", "blocked_requester", "required_limit_missing", "uncountable", "requester_key_unavailable", "new_requester_cap", "org_tier", "company_tier",
   "self_tier", "person_day", "person_month", "session", "person_concurrency", "company_concurrency",
 ];
 
@@ -55,6 +56,8 @@ export function orgBudgetRefusalText(reason: OrgBudgetRefusalReason): string {
     case "stopped":
     case "uncountable":
     case "required_limit_missing":
+    // 依頼者の鍵が読めない (照合すべき版の鍵が無い) ときは、 同じ人を新しい依頼者として数えないよう受けない (fail-closed)。
+    case "requester_key_unavailable":
       return ORG_BUDGET_TEXT.unavailable;
     case "blocked_requester":
       return ORG_BUDGET_TEXT.blocked;

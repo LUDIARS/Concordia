@@ -9,6 +9,8 @@
 import type Database from "better-sqlite3";
 
 import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
+import { OrgBudgetAdminLogRepo } from "../db/org-budget-admin-log-repo.js";
+import { OrgBudgetNoticesRepo } from "../db/org-budget-notices-repo.js";
 import { RetentionExpiryRepo } from "../db/retention-expiry-repo.js";
 import { RetentionStateRepo } from "../db/retention-state-repo.js";
 import { pruneExpiredArchiveFiles } from "./file-pruner.js";
@@ -45,9 +47,15 @@ export interface RetentionRuntime {
   readonly run: () => Promise<RetentionSweepResult>;
 }
 
+/** 組織キー予算の管理の記録の保存期間 (1 年) と、 対象の人の印・知らせの印の期間 (180 日)。 */
+export const ORG_BUDGET_ADMIN_LOG_DAYS = 365;
+export const ORG_BUDGET_PERSON_MARK_DAYS = 180;
+
 function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] {
   const expiry = new RetentionExpiryRepo(db);
   const oneShots = new CostOneShotCallsRepo(db);
+  const orgBudgetAdminLog = new OrgBudgetAdminLogRepo(db);
+  const orgBudgetNotices = new OrgBudgetNoticesRepo(db);
   const body = (policy: RetentionPolicy) => policy.humanMessageBodyDays;
   const metadata = (policy: RetentionPolicy) => policy.personalMetadataDays;
   return [
@@ -66,6 +74,10 @@ function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] 
     { name: "chat-ids", days: metadata, run: (cutoff, limit) => expiry.stripChatIds(cutoff, limit) },
     { name: "conversation-authors", days: metadata, run: (cutoff, limit) => expiry.stripConversationAuthors(cutoff, limit) },
     { name: "erasure-log", days: metadata, run: (cutoff, limit) => expiry.deleteErasureLog(cutoff, limit) },
+    // 組織キー予算 (spec/feature/org-key-budget.md §10.3。 持ち主の判断「管理の記録の保存期間は 1 年」)。 期間は spec で決めた値で、 env では変えない。
+    { name: "org-budget-admin-log", days: () => ORG_BUDGET_ADMIN_LOG_DAYS, run: (cutoff, limit) => orgBudgetAdminLog.purgeOlderThan(cutoff, limit) },
+    { name: "org-budget-admin-log-targets", days: () => ORG_BUDGET_PERSON_MARK_DAYS, run: (cutoff, limit) => orgBudgetAdminLog.redactPersonTargetsOlderThan(cutoff, limit) },
+    { name: "org-budget-notices", days: () => ORG_BUDGET_PERSON_MARK_DAYS, run: (cutoff, limit) => orgBudgetNotices.purgeOlderThan(cutoff, limit) },
   ];
 }
 

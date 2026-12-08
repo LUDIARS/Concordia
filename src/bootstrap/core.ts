@@ -203,6 +203,7 @@ import { deliverDirectorInstruction } from "../director/session-instruction.js";
 import { DirectorAskBridge } from "../director/ask-bridge.js";
 import { startSweeper } from "../sweeper.js";
 import { createRetentionRuntime } from "../retention/retention-runtime.js";
+import { createOrgBudgetRuntime } from "./org-budget-runtime.js";
 import { notCoveredStores } from "../retention/not-covered.js";
 import { PersonalDataRepo } from "../db/personal-data-repo.js";
 import { startQuestionLifecycleWatch } from "../inbox/question-lifecycle-watch.js";
@@ -2134,6 +2135,15 @@ export async function startBackend(): Promise<BackendHandle> {
   // チャンネルアーカイブの置き場は archiveStaleChannels (src/discord/session-channel.ts) の既定と同じ。
   // ログ行を zip へ退避するまでの日数。 sweeper と保存期間の掃除 (zip を消す日の計算) で同じ値を使う。
   const transcriptRetentionDays = readPositiveIntEnv("CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS", LOG_RETENTION_DAYS_DEFAULT);
+  // 組織キー予算 (spec/feature/org-key-budget.md)。 管制の HMAC の鍵を env から取り出すのはここだけ (取り出したら env から消す)。
+  // 管理の口 (/v1/admin/budgets) と、 会社・組織の段の 80%・100% の知らせ (本社の Bot が持ち主へ DM、 数値なし) を受け持つ。
+  const orgBudget = createOrgBudgetRuntime({
+    db,
+    env: process.env,
+    subsidiaries: () => subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
+    notifyOwner: (notice) => eventBus.emit({ type: "org_budget.owner_notice", event_id: randomUUID(), text: notice.text, ts: Math.floor(Date.now() / 1000) }),
+    log: createChildLogger("org-budget"),
+  });
   const retention = createRetentionRuntime({
     db,
     env: process.env,
@@ -2942,6 +2952,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const app = buildApp({
     adminActorToken,
+    orgBudgetAdmin: orgBudget.admin,
     internalActorToken,
     succession: successionRuntime.succession,
     repoAgents: successionRuntime.repoAgents,
@@ -4226,6 +4237,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("taskflow status reconcile", () => taskStatusReconcile.stop());
   resources.own("personal budget consumption", () => personalBudgetConsumptionLoop.stop());
   resources.own("bug bounty", () => bountyLoop.stop());
+  resources.own("org budget", () => orgBudget.stop());
   resources.own("discord restart timer", () => clearDiscordBotAutoRestart());
   resources.own("post-listen startup", () => postListenStartup.catch(() => {}));
   resources.own("discord bot", () => stopDiscordBotManaged());

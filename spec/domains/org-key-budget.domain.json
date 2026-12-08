@@ -8,6 +8,8 @@
     { "pathPattern": "(^|/)src/db/org-budget-[^/]+-repo(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/db/org-budget-migration\\.ts$" },
     { "pathPattern": "(^|/)src/api/org-budgets?[^/]*\\.ts$" },
+    { "pathPattern": "(^|/)src/api/legacy-budget-write-guard(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/bootstrap/org-budget-runtime\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/OrgBudget[^/]*\\.tsx?$" },
     { "pathPattern": "(^|/)tests/org-budget[^/]*\\.test\\.ts$" }
   ],

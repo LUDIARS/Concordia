@@ -15,6 +15,11 @@ export type { SessionMessagePayload } from "./shared/session-message-types.js";
  */
 type ConcordiaEventPayload =
   | { type: "consultation.safety_blocked"; audit_id: string; ts: number }
+  /**
+   * 組織キー予算の会社・組織の段が上限の 80%・100% に達した知らせ (spec/feature/org-key-budget.md §6.4)。
+   * 本社の Discord Bot が持ち主へ DM で送る。 文に金額・割合・人の名前を持たない (CC-OKB-INV-08)。
+   */
+  | { type: "org_budget.owner_notice"; event_id: string; text: string; ts: number }
   | { type: "session.started";  session_id: string; provider: string; repo_path: string; branch: string | null; ts: number }
   | { type: "session.lost";     session_id: string; ts: number }
   | { type: "session.ended";    session_id: string; ts: number }
@@ -289,6 +294,7 @@ type ConcordiaEventPayload =
 
 type ChatEventType =
   | "consultation.safety_blocked"
+  | "org_budget.owner_notice"
   | "chat.posted"
   | "operational.claim.opened"
   | "operational.claim.released"

@@ -192,7 +192,7 @@ admin spawn の相談部署の経路で、今の順番 (情報保護の判定 �
 | 止めた依頼者 (未成年を含む) | この相談はお受けできません。 |
 
 - 止めた記録 (`org_budget_refusals`): 時刻・理由の符号・段・会社・依頼者の HMAC・セッション・どこで止めたか。本文と数値は持たない。同じ依頼者・同じ理由は 1 時間に 1 行にまとめて件数を数える。
-- 会社・組織の段が 80%・100% に達したら、持ち主へ DM で 1 回だけ知らせる (「〈会社名〉の相談の予算が上限に近づきました／達しました。WebUI で確かめてください。」)。金額・割合・人の名前は出さない。
+- 会社・組織の段が 80%・100% に達したら (精算済みの額で、日と月のそれぞれ)、持ち主 (本社の Discord Bot から、持ち主の Discord の ID) へ DM で 1 回だけ知らせる (`org_budget_notices` の印で重ねない。同時に 2 つ越えたら大きい方だけ。5 分ごとに見回る) (「〈会社名〉の相談の予算が上限に近づきました／達しました。WebUI で確かめてください。」)。金額・割合・人の名前は出さない。
 
 ### 6.5 事業者へ送る仮名の ID
 
@@ -214,14 +214,17 @@ admin spawn の相談部署の経路で、今の順番 (情報保護の判定 �
 | GET / PUT | `/v1/admin/budgets/companies[/:companyId]` | 会社の段の上限、人の既定 (確認済み・新しい依頼者)、同時セッション上限、新しい依頼者の数の上限 |
 | GET | `/v1/admin/budgets/people` | 人の一覧 (持ち主が付けた表示名、ひも付けの数、確認済みか、使用額、上限) |
 | PUT | `/v1/admin/budgets/people/:id/limits` | 人ごとの上書きと「確認済み」 |
-| POST / DELETE | `/v1/admin/budgets/people/:id/links[/:linkId]` | ひも付け (ID は本文で受け、HMAC にして保存) |
-| POST | `/v1/admin/budgets/people/merge` | 行をまとめる (`{ from, into, reason }`) |
-| GET | `/v1/admin/budgets/ledger` / `/refusals` | 台帳 (本文なし) / 止めた記録 |
+| GET / PUT | `/v1/admin/budgets/self` | Cc 自身の枠の上限 (任意) と今日・今月の使用額 |
+| GET / POST / DELETE | `/v1/admin/budgets/people/:id/links[/:linkId]` | ひも付けの一覧 (platform と鍵の版だけ) と付け外し (ID は本文で受け、HMAC にして保存) |
+| POST | `/v1/admin/budgets/people/:id/links/:linkId/split` | ひも付け 1 つを新しい行へ分ける (分けた行は新しい依頼者の低い既定で始める。最後のひも付けは分けない) |
+| POST | `/v1/admin/budgets/people/merge` | 行をまとめる (`{ from, into, reason }`。同じ会社の行だけ。ひも付け・集計・台帳の枠を into へ移す) |
+| GET | `/v1/admin/budgets/ledger` / `/refusals` / `/log` | 台帳 (本文なし) / 止めた記録 / 管理の記録 |
 | GET / PUT | `/v1/admin/budgets/stop` | 組織の停止スイッチ |
 | GET / POST | `/v1/admin/budgets/hmac-keys` | 鍵の版の状態 (鍵の値は返さない)、追加・廃止・漏えいの印 |
 
 保存のときに、負の値・必須の上限の欠け・会社の既定が組織の上限を超えること・CC-OKB-INV-04 を断る。
-操作は `org_budget_admin_log` に残す (時刻・種類・対象・前後の値・理由)。Cc に利用者ごとの認証が無いので、「誰が」は「管理トークンを持つ人」までしか分からない (F2)。
+保存のときの「必須の上限の欠け」は、保存しようとした段の分だけを見る (ほかの子会社がまだ未設定でも、組織の段は先に入れられる。未設定の子会社は `required_missing` で示し、組織キーでは呼ばない)。
+操作は `org_budget_admin_log` に残す (時刻・種類・対象・前後の値・理由)。対象の人は内部の行 ID で書き、生の ID・表示名は書かない。Cc に利用者ごとの認証が無いので、「誰が」は「管理トークンを持つ人」までしか分からない (F2)。
 
 ### 7.2 本人が残りを見る口
 

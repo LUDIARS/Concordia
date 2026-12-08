@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
-import { makeTestApp, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_TOKEN, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 
 const REQUESTER = "123456789012";
 
@@ -37,7 +37,8 @@ describe("usage budget at admin spawn", () => {
     method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS }, body: JSON.stringify(body),
   }));
   const setBudget = (scope: string, id: string, limit: number) => Promise.resolve(env.app.request(`/v1/usage-budgets/${scope}/${id}`, {
-    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ limit_tokens: limit }),
+    // 旧の予算の書き込みは管理トークンを求める (org-key-budget.md §2・D9)。
+    method: "PUT", headers: { "content-type": "application/json", "x-concordia-admin-token": TEST_ADMIN_TOKEN }, body: JSON.stringify({ limit_tokens: limit }),
   }));
 
   it("launches while the requester has budget left and refuses once it is used up", async () => {

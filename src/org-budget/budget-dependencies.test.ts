@@ -21,9 +21,9 @@ describe("org-budget の依存 (spec §8.1 の 1)", () => {
     }
   });
 
-  it("DB に触れるのは SQLite の adapter だけ。 鍵は env の引数から取り出し、 process.env を直接読まない", () => {
+  it("DB に触れるのは SQLite の adapter (sqlite-*.ts) だけ。 鍵は env の引数から取り出し、 process.env を直接読まない", () => {
     for (const { name, text } of sources) {
-      if (name === "sqlite-org-budget-store.ts") continue;
+      if (name.startsWith("sqlite-")) continue;
       expect(text, name).not.toMatch(/better-sqlite3|from "\.\.\/db\//);
     }
     for (const { name, text } of sources) expect(text, name).not.toMatch(/process\.env/);

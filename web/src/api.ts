@@ -399,7 +399,7 @@ async function del<T>(path: string): Promise<T> {
 }
 
 /** 管理操作 (社員名簿の更新など)。 管理トークンを付け、 無い・違うと返されたら入力を求めて送り直す。 */
-async function adminSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+async function adminSend<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const r = await sendWithAdminToken((adminHeaders) => fetch(`${BASE}${path}`, {
     method,
     headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...adminHeaders },
@@ -925,11 +925,11 @@ export interface KnowledgeChannelSettings {
 export const api = {
   autoLoopStatus: () => get<AutoLoopStatus>("/v1/admin/auto-loop"),
   setAutoLoopProject: (code: string, enabled: boolean) =>
-    put<{ code: string; enabled: boolean }>(`/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
+    adminSend<{ code: string; enabled: boolean }>("PUT", `/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
   setAutoLoopCategory: (label: string, enabled: boolean) =>
-    put<{ label: string; enabled: boolean }>("/v1/admin/auto-loop/categories/toggle", { label, enabled }),
+    adminSend<{ label: string; enabled: boolean }>("PUT", "/v1/admin/auto-loop/categories/toggle", { label, enabled }),
   setAutoLoopStampede: (enabled: boolean) =>
-    put<{ stampede: boolean }>("/v1/admin/auto-loop/mode/stampede", { enabled }),
+    adminSend<{ stampede: boolean }>("PUT", "/v1/admin/auto-loop/mode/stampede", { enabled }),
   knowledgeChannels: () => get<KnowledgeChannelSettings>("/v1/admin/knowledge-channels"),
   knowledgeChannelSet: (target:string,enabled:boolean) => post<KnowledgeChannelSettings>("/v1/admin/knowledge-channels",{target,enabled}),
   knowledgeAutoReceiveSet: (enabled:boolean) => put<KnowledgeChannelSettings>("/v1/admin/knowledge-channels/auto-receive",{enabled}),
@@ -1419,8 +1419,8 @@ export const api = {
       `/v1/personal-budget/people/${encodeURIComponent(personId)}/ledger?limit=${query.limit}&offset=${query.offset}`,
     ),
   personalBudgetSetMonthlyLimit: (personId: string, monthlyTokenLimit: number | null) =>
-    put<{ person: { id: string } }>(
-      `/v1/personal-budget/people/${encodeURIComponent(personId)}/monthly-limit`,
+    adminSend<{ person: { id: string } }>(
+      "PUT", `/v1/personal-budget/people/${encodeURIComponent(personId)}/monthly-limit`,
       { monthly_token_limit: monthlyTokenLimit },
     ),
   personalBudgetAdjust: (body: PersonalBudgetAdjustment) => postPersonalBudgetAdjustment(body),
@@ -1492,15 +1492,15 @@ export const api = {
   usageBudgets: () => get<{ budgets: UsageBudget[] }>("/v1/usage-budgets"),
   usageBudgetUsers: () => get<{ month: string; users: UserMonthlyUsage[] }>("/v1/usage-budgets/users"),
   usageBudgetSet: (scope: UsageBudgetScope, targetId: string, limitTokens: number) =>
-    put<{ budget: UsageBudget }>(`/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`, { limit_tokens: limitTokens }),
+    adminSend<{ budget: UsageBudget }>("PUT", `/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`, { limit_tokens: limitTokens }),
   usageBudgetRemove: (scope: UsageBudgetScope, targetId: string) =>
-    del<{ removed: boolean }>(`/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`),
+    adminSend<{ removed: boolean }>("DELETE", `/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`),
   usageBudgetRoleMultipliers: () => get<{ multipliers: UsageBudgetRoleMultiplier[] }>("/v1/usage-budgets/role-multipliers"),
   usageBudgetDiscordRoles: () => get<{ guilds: UsageBudgetDiscordRoleGuild[] }>("/v1/usage-budgets/discord-roles"),
   usageBudgetRoleMultiplierSet: (roleId: string, guildId: string, multiplier: number) =>
-    put<{ multiplier: UsageBudgetRoleMultiplier }>(`/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`, { guild_id: guildId, multiplier }),
+    adminSend<{ multiplier: UsageBudgetRoleMultiplier }>("PUT", `/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`, { guild_id: guildId, multiplier }),
   usageBudgetRoleMultiplierRemove: (roleId: string) =>
-    del<{ removed: boolean }>(`/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`),
+    adminSend<{ removed: boolean }>("DELETE", `/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`),
 
   // ── 社員名簿 (役職権限登録リスト) ──
   staffList: () => get<StaffListResult>("/v1/staff"),
@@ -1995,11 +1995,11 @@ async function sendBountyEvent(method: "POST" | "PATCH", path: string, body: unk
 }
 
 async function postPersonalBudgetAdjustment(body: PersonalBudgetAdjustment): Promise<{ person_id: string; reward_balance: number }> {
-  const r = await fetch(`${BASE}/v1/personal-budget/adjustments`, {
+  const r = await sendWithAdminToken((adminHeaders) => fetch(`${BASE}/v1/personal-budget/adjustments`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...adminHeaders },
     body: JSON.stringify(body),
-  });
+  }));
   const json = await r.json().catch(() => null) as { message?: unknown; error?: unknown; person_id?: string; reward_balance?: number } | null;
   if (!r.ok) {
     const detail = typeof json?.message === "string" ? json.message : typeof json?.error === "string" ? json.error : "";

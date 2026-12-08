@@ -107,6 +107,9 @@ import type { SecretBox } from "../shared/secret-box.js";
 import type { SlackConfigRepo } from "../db/slack-config-repo.js";
 import { settingsRouter } from "./settings.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
+import { requireAdminForLegacyBudgetWrites } from "./legacy-budget-write-guard.js";
+import { orgBudgetsRouter } from "./org-budgets.js";
+import type { OrgBudgetAdmin } from "../org-budget/org-budget-admin.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
 import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
@@ -541,6 +544,8 @@ export interface CoreRuntimeDeps {
    * 起動時に env から取り出して渡す。 未設定 (null / 省略) なら更新は全て断る (fail-closed)。
    */
   adminActorToken?: string | null;
+  /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
+  orgBudgetAdmin?: OrgBudgetAdmin;
   /**
    * 内部トークン (src/shared/internal-actor-token.ts)。Bot の adapter の要求だけが行為者
    * (requester_*_user_id・actor_user_id・answerer・discord:/slack: の出所) を名乗れる。未設定なら行為者を受けない。
@@ -606,6 +611,10 @@ function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) 
 
 export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   const authorizeAdminWrite = adminActorGuard(deps.adminActorToken ?? null);
+  // 旧の予算の口とオートループの設定の書き込みに管理トークンを求める (org-key-budget.md §2・D9。 旧の口を外すのは B10)。
+  requireAdminForLegacyBudgetWrites(app, authorizeAdminWrite);
+  // 組織キー予算の持ち主の口。 読み出しを含めて管理トークンを求める (CC-OKB-INV-09)。
+  if (deps.orgBudgetAdmin) app.route("/v1/admin/budgets", orgBudgetsRouter({ admin: deps.orgBudgetAdmin, authorize: authorizeAdminWrite }));
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status));
   if (deps.taskflowTriage) app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
   app.route("/v1/orbis", orbisRouter(createOrbisRuntime(deps.repo)));

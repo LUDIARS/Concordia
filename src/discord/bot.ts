@@ -2901,6 +2901,18 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       });
       return;
     }
+    if (ev.type === "org_budget.owner_notice") {
+      // 組織キー予算のしきい値の知らせ (org-key-budget.md §6.4)。 本社の Bot だけが持ち主へ DM で送る。 文は数値を持たない (J4)。
+      if (subsidiaryId !== null) return;
+      const owners = deps.ownerUserIds?.() ?? [];
+      if (owners.length === 0) log.warn("org budget owner notice not delivered: no discord owner configured");
+      for (const ownerId of owners) {
+        void client.users.fetch(ownerId)
+          .then((user) => user.send({ content: ev.text.slice(0, 1900), allowedMentions: { parse: [] } }))
+          .catch((error) => log.warn(`org budget owner notice failed owner=${ownerId}: ${(error as Error).message}`));
+      }
+      return;
+    }
     if (ev.type === "delegation.templates_changed") {
       log.info(
         `delegation template cache invalidated action=${ev.action} ` +

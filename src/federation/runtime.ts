@@ -32,6 +32,7 @@ import { createFederationConnections } from "./hq-connections.js";
 import { createFederationConfigSnapshot, readHqStaffRoles } from "./config-snapshot.js";
 import { HQ_STAFF_ROLES_KEY, serializeHqStaffRoles, type HqStaffRole } from "../staff/hq-staff-roles.js";
 import { startFederationListener, type FederationListenerHandle } from "./hq-listener.js";
+import { createTaskLedger } from "./task-ledger.js";
 import { startFederationSiteClient, type FederationSiteClientHandle } from "./site-client.js";
 import { authorizeEgressRequest, resolveDepartmentRoute } from "./department-routing.js";
 import { resolveExplicitSite, resolveSiteFromForumTags, resolveSiteFromSiteNameTags, resolveSiteFromText, siteNameTagsOf, sitesForProject, spawnSiteChoices } from "./forum-site-routing.js";
@@ -208,6 +209,9 @@ export interface FederationRuntimeOptions {
   siteOwnerIds?: () => readonly FederationActor[];
 }
 
+/** 台帳の期限切れの見回りの間隔。 貸出の長さ (5 分) より十分短くする。 */
+const TASK_TICK_MS = 5_000;
+
 export function createFederationRuntime(opts: FederationRuntimeOptions): FederationRuntime {
   const env = opts.env ?? readFederationEnv(process.env, {
     // listener の port は DB が補えるため、複合検証は解決後に行う。
@@ -220,6 +224,15 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   });
   const connections = createFederationConnections();
   let listener: FederationListenerHandle | null = null;
+  /** 管制のタスク台帳 (SPEC-FED-TASK-ASSIGN)。 プロセス内のメモリに置く (永続化は後続)。 */
+  const dedicatedRunners = new Set(env.dedicatedRunnerIds ?? []);
+  const taskLedger = createTaskLedger({
+    send: (siteId, frame) => listener?.send(siteId, frame) ?? false,
+    // 専用ランナーは管制が登録した拠点だけ。 失効・停止中の拠点は専用として扱わない。
+    isDedicatedRunner: (siteId) => dedicatedRunners.has(siteId) && sites.find(siteId)?.status === "active",
+  });
+  const taskTick = setInterval(() => taskLedger.tick(), TASK_TICK_MS);
+  taskTick.unref?.();
   /** 実際に待ち受けている bind 先 (未起動なら null)。 設定との差分判定に使う。 */
   let listenerBinding: { host: string; port: number } | null = null;
   let listenerPoll: ReturnType<typeof setInterval> | null = null;
@@ -432,6 +445,15 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         },
         handleInquiryRequest: (siteId, request) => inquiries.onSiteRequest(siteId, request),
         handleInquiryResult: (siteId, result) => inquiries.onSiteResult(siteId, result),
+        handleTaskFrame: (siteId, frame) => {
+          // 失効・停止中の拠点からのタスクのフレームは台帳へ入れない。
+          if (!activeSiteName(siteId)) {
+            log.warn(`federation task frame ignored for inactive site=${siteId} type=${frame.type}`);
+            return;
+          }
+          taskLedger.handleFrame(siteId, frame);
+        },
+        onSiteDetached: (siteId) => taskLedger.detach(siteId),
       });
       if (stopped) {
         started.close();
@@ -621,6 +643,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       },
       redistributeConfig: (siteId) => listener?.sendConfigUpdate(siteId) ?? false,
       requestInquiry: (input) => inquiries.request(input),
+      tasks: taskLedger,
       listenerStatus: () => ({ config: currentListenerConfig(), running: listenerBinding }),
       siteStatus: () => {
         const { token: _token, tokenDecryptionFailed: _tokenError, ...config } = currentSiteConfig();
@@ -820,6 +843,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       stopped = true;
       inquiries.failAll("federation runtime stopped");
       if (listenerPoll) { clearInterval(listenerPoll); listenerPoll = null; }
+      clearInterval(taskTick);
       stopSiteClient();
       stopListener();
     },

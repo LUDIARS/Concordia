@@ -5,6 +5,7 @@ import { makeFederationSitesRepo, type FederationSitesRepo } from "../db/federat
 import { makeFederationOutboxRepo } from "../db/federation-outbox-repo.js";
 import { SecretBox } from "../shared/secret-box.js";
 import { createFederationConnections } from "../federation/hq-connections.js";
+import { createTaskLedger } from "../federation/task-ledger.js";
 import { federationRouter } from "./federation.js";
 
 describe("federation management API", () => {
@@ -163,5 +164,42 @@ describe("federation management API", () => {
     expect(response.status).toBe(200);
     expect(body).not.toContain("private-test-token");
     expect(body).toContain('"hasToken":true');
+  });
+  it("タスク台帳: 投入は 201、 一覧と 1 件の取得、 待ちの理由、 不正な投入は 400、 台帳なしは 503", async () => {
+    const sent: unknown[] = [];
+    const ledger = createTaskLedger({ send: (_id, frame) => { sent.push(frame); return true; }, newId: () => "t-1" });
+    const base = {
+      sites,
+      outbox: makeFederationOutboxRepo(db, { maxRows: 10, ttlSec: 60 }),
+      connections: createFederationConnections(),
+      listenerEnabled: true,
+    };
+    const app = federationRouter({ ...base, tasks: ledger });
+    const post = (target: typeof app, body: unknown) => target.request("http://local/tasks", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    const created = await post(app, { project: "demo", provider: "claude", data_class: "internal", untrusted_input: false, brief: "直して" });
+    expect(created.status).toBe(201);
+    const body = await created.json();
+    expect(body.ok).toBe(true);
+    expect(body.task).toMatchObject({ taskId: "t-1", state: "queued", stage: "review", project: "demo" });
+    expect(JSON.stringify(body)).not.toContain("直して");
+
+    const list = await (await app.request("http://local/tasks")).json();
+    expect(list.tasks).toHaveLength(1);
+    expect(list.runners).toEqual([]);
+    const one = await app.request("http://local/tasks/t-1");
+    expect(one.status).toBe(200);
+    expect((await one.json()).runners).toEqual([]);
+    expect((await app.request("http://local/tasks/nope")).status).toBe(404);
+
+    expect((await post(app, { project: "demo", provider: "claude", data_class: "secret", untrusted_input: false, brief: "x" })).status).toBe(400);
+    expect((await post(app, { project: "demo", provider: "claude", data_class: "internal", untrusted_input: false, brief: "x", extra: 1 })).status).toBe(400);
+    expect((await post(app, { project: "demo", provider: "claude", data_class: "internal", untrusted_input: false, brief: "x".repeat(8001) })).status).toBe(400);
+    expect((await post(federationRouter(base), { project: "demo", provider: "claude", data_class: "internal", untrusted_input: false, brief: "x" })).status).toBe(503);
+    expect(sent).toEqual([]);
   });
 });

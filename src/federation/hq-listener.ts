@@ -30,6 +30,7 @@ import type { FederationActivityReportFrame, FederationEgressRequestFrame, Feder
 import { isAllowedFederationRemote } from "./transport-policy.js";
 import type { FederationActor } from "./site-actor.js";
 import { createRetiredFrameNotice, isRetiredFrameType } from "./retired-frame-notice.js";
+import { isTaskSiteFrameType, type FederationTaskSiteFrame } from "./task-ledger.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:3504b368 */
 import augurContract_85c790ae from './hq-listener-shutdown.contract.js'; /* augur-inject:contract-predicate:246c45a0 */
 
@@ -90,6 +91,10 @@ export interface FederationListenerDeps {
    * 本社は拠点への起動・注入・回答の前にこれと操作者を照合する。
    */
   recordSiteOwners?: (siteId: string, owners: readonly FederationActor[] | null) => void;
+  /** ランナー (拠点) からのタスクのフレーム (SPEC-FED-TASK-ASSIGN)。 応答は台帳が send で返す。 */
+  handleTaskFrame?: (siteId: string, frame: FederationTaskSiteFrame) => void;
+  /** 拠点の接続が切れた (close / 本社からの切断)。 台帳がランナーを未接続にする。 */
+  onSiteDetached?: (siteId: string) => void;
   /**
    * 接続元を受け付けるか (CC-FED-T2)。既定は loopback / tailnet だけ (transport-policy.ts)。
    * env CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE=1 のとき runtime が「全て許可」を渡す。
@@ -400,6 +405,17 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
         return;
       }
 
+      if (isTaskSiteFrameType(frame.type)) {
+        deps.sites.touchSeen(siteId);
+        deps.connections.touch(siteId, nowSec());
+        try {
+          deps.handleTaskFrame?.(siteId, frame as FederationTaskSiteFrame);
+        } catch (e) {
+          log.warn({ siteId, type: frame.type, err: (e as Error).message }, "federation task frame handling failed");
+        }
+        return;
+      }
+
       if (frame.type === "ack") {
         // 送っていない seq を ack させない。そのまま信じると、認証済みの拠点が
         // (バグでも故意でも) 大きな seq を投げるだけで未配送分を outbox から
@@ -434,6 +450,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       if (socket && socket.ws === ws) {
         sockets.delete(siteId);
         deps.connections.detach(siteId);
+        deps.onSiteDetached?.(siteId);
         eventBus.emit({ type: "federation.site.disconnected", site_id: siteId, ts: nowSec() });
         log.info({ siteId }, "federation site disconnected");
       }
@@ -483,6 +500,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       // close ハンドラは sockets を引けなくなるので、切断イベントはここで出す。
       sockets.delete(siteId);
       deps.connections.detach(siteId);
+      deps.onSiteDetached?.(siteId);
       eventBus.emit({ type: "federation.site.disconnected", site_id: siteId, ts: nowSec() });
       log.info({ siteId, code }, "federation site disconnected by hq");
       try { socket.ws.close(1000, code); } catch { /* already closing */ }

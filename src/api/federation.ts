@@ -27,6 +27,8 @@ import type {
 } from "../federation/listener-settings.js";
 import { reportError } from "../errors.js";
 import type { SiteProjectsStore } from "../federation/site-projects.js";
+import { pendingReasons, type TaskLedger } from "../federation/task-ledger.js";
+import { TASK_DATA_CLASSES, TASK_STAGES } from "../federation/task-assignment-policy.js";
 
 const CreateSiteSchema = z.object({
   site_id: z.string().regex(SITE_ID_PATTERN, "site_id must match [a-z0-9][a-z0-9-]{1,63}"),
@@ -40,6 +42,14 @@ const InquirySchema = z.object({
   prompt: z.string().trim().min(1).max(INQUIRY_MAX_PROMPT),
   project: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
   timeout_sec: z.number().int().min(INQUIRY_MIN_TIMEOUT_SEC).max(INQUIRY_MAX_TIMEOUT_SEC).optional(),
+}).strict();
+const SubmitTaskSchema = z.object({
+  project: z.string().trim().min(1).max(100),
+  provider: z.string().trim().min(1).max(100),
+  data_class: z.enum(TASK_DATA_CLASSES),
+  untrusted_input: z.boolean(),
+  brief: z.string().trim().min(1).max(8_000),
+  stage: z.enum(TASK_STAGES).optional(),
 }).strict();
 const VillaPcSchema = z.object({ villa_pc_id: z.string().min(1).max(200).nullable() });
 const ProjectsSchema = z.object({ projects: z.array(z.string().trim().min(1).max(100)).max(200) }).strict();
@@ -55,6 +65,8 @@ const ListenerSchema = z.object({
 }).strict();
 
 export interface FederationApiDeps {
+  /** 管制のタスク台帳 (SPEC-FED-TASK-ASSIGN)。 未注入なら /tasks は 503。 */
+  tasks?: Pick<TaskLedger, "submit" | "get" | "list" | "runners">;
   sites: FederationSitesRepo;
   /** 拠点ごとの担当プロジェクト (`/spawn` の自動振り分け)。 未注入なら設定 API は 503。 */
   siteProjects?: Pick<SiteProjectsStore, "get" | "set">;
@@ -227,6 +239,36 @@ export function federationRouter(deps: FederationApiDeps): Hono {
       error: outcome.error,
       duration_ms: outcome.durationMs,
     }, outcome.ok ? 200 : 502);
+  });
+
+  // 管制のタスク台帳 (SPEC-FED-TASK-ASSIGN)。 管制は LLM を動かさず、 接続中のランナーへ組織キーのタスクを貸し出す。
+  // 本文 (brief) は登録の応答にも一覧にも出さない (台帳の外へ写しを増やさない)。
+  app.post("/tasks", async (c) => {
+    if (!deps.tasks) return c.json({ error: "task ledger is unavailable" }, 503);
+    const parsed = SubmitTaskSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
+    const task = deps.tasks.submit({
+      project: parsed.data.project,
+      provider: parsed.data.provider,
+      dataClass: parsed.data.data_class,
+      untrustedInput: parsed.data.untrusted_input,
+      brief: parsed.data.brief,
+      ...(parsed.data.stage ? { stage: parsed.data.stage } : {}),
+    });
+    return c.json({ ok: true, task }, 201);
+  });
+
+  app.get("/tasks", (c) => {
+    if (!deps.tasks) return c.json({ error: "task ledger is unavailable" }, 503);
+    return c.json({ tasks: deps.tasks.list(), runners: deps.tasks.runners() });
+  });
+
+  app.get("/tasks/:id", (c) => {
+    if (!deps.tasks) return c.json({ error: "task ledger is unavailable" }, 503);
+    const task = deps.tasks.get(c.req.param("id"));
+    if (!task) return c.json({ error: "task_not_found" }, 404);
+    // 待ち行列にある理由 (ランナーごとに、 配布の判断と同じ規則で)。
+    return c.json({ task, runners: task.state === "queued" ? pendingReasons(deps.tasks, task) : [] });
   });
 
   app.get("/sites/:id/projects", (c) => {

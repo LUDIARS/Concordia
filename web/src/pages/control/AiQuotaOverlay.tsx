@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { controlApi, type AiWeeklyQuota } from "./controlApi.js";
+import { ownerClaudeLocalUi, setOwnerClaudeViewToken } from "../../lib/owner-claude-view.js";
 
 const resetFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "short", timeStyle: "short" });
 
 /** @implements CC-COST-QUOTA-INV-01 */
 export function AiQuotaOverlay({ onClose }: { onClose: () => void }) {
   const [providers, setProviders] = useState<AiWeeklyQuota[]>([]);
+  const [ownerToken, setOwnerToken] = useState("");
+  const [ownerTokenError, setOwnerTokenError] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -20,12 +24,12 @@ export function AiQuotaOverlay({ onClose }: { onClose: () => void }) {
         onClose();
       }
       if (event.key === "Tab") {
+        const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? []);
+        if (!focusable.length) return;
+        const index = focusable.indexOf(document.activeElement as HTMLElement);
+        const next = event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index + 1) % focusable.length;
         event.preventDefault();
-        if (document.activeElement === closeButton.current && !refreshButton.current?.disabled) {
-          refreshButton.current?.focus();
-        } else {
-          closeButton.current?.focus();
-        }
+        focusable[next]?.focus();
       }
     }
     document.addEventListener("keydown", handleKey);
@@ -55,6 +59,7 @@ export function AiQuotaOverlay({ onClose }: { onClose: () => void }) {
 
   return <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 p-4" onClick={onClose}>
     <section
+      ref={panelRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="ai-quota-title"
@@ -68,6 +73,21 @@ export function AiQuotaOverlay({ onClose }: { onClose: () => void }) {
           <button ref={closeButton} type="button" className="px-2 py-1" onClick={onClose} aria-label="AI 残量を閉じる">×</button>
         </div>
       </div>
+      {ownerClaudeLocalUi() && <form className="mt-3 flex flex-wrap items-center gap-2 text-sm" onSubmit={(event) => {
+        event.preventDefault();
+        const ok = setOwnerClaudeViewToken(ownerToken.trim());
+        setOwnerTokenError(!ok);
+        if (ok) { setOwnerToken(""); setProviders([]); refresh(); }
+      }}>
+        <label htmlFor="owner-claude-token">Claude 本人表示</label>
+        <input id="owner-claude-token" type="password" autoComplete="off" className="rounded border border-border bg-surface px-2 py-1" value={ownerToken} onChange={event => setOwnerToken(event.target.value)} placeholder="ローカル表示キー" />
+        <button type="submit" disabled={loading || !ownerToken.trim()} className="rounded border border-border px-2 py-1">接続</button>
+        <button type="button" disabled={loading} className="rounded border border-border px-2 py-1" onClick={() => {
+          const ok = setOwnerClaudeViewToken(""); setOwnerTokenError(!ok);
+          if (ok) { setOwnerToken(""); setProviders([]); refresh(); }
+        }}>解除</button>
+        {ownerTokenError && <span role="alert">表示キーを確認してください。</span>}
+      </form>}
       {loading && <p role="status" className="mt-2 text-sm text-subtle">取得中…</p>}
       {error && <p role="alert" className="mt-2 text-sm text-danger">週間残量を取得できませんでした。</p>}
       <ul className="mt-4 space-y-4">

@@ -4,6 +4,7 @@
  */
 
 import { sendWithAdminToken } from "../../lib/admin-token.js";
+import { ownerClaudeHeaders } from "../../lib/owner-claude-view.js";
 
 export interface DeskRequestView {
   id: string;
@@ -107,13 +108,14 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-async function call<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal; adminToken?: boolean }): Promise<T> {
+async function call<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal; adminToken?: boolean; headers?: Record<string, string>; cache?: RequestCache }): Promise<T> {
   const send = (adminHeaders: Record<string, string>) => fetch(path, {
     method: init?.method ?? "GET",
     ...(init?.signal ? { signal: init.signal } : {}),
+    ...(init?.cache ? { cache: init.cache } : {}),
     ...(init?.body === undefined
-      ? (init?.adminToken ? { headers: adminHeaders } : {})
-      : { headers: { "content-type": "application/json", ...adminHeaders }, body: JSON.stringify(init.body) }),
+      ? (init?.adminToken || init?.headers ? { headers: { ...adminHeaders, ...init?.headers } } : {})
+      : { headers: { "content-type": "application/json", ...adminHeaders, ...init?.headers }, body: JSON.stringify(init.body) }),
   });
   // 起動を伴う操作 (雑務の Continue) は管理トークンを付けて持ち主の操作であることを示す (personal-contract-auto-stop.md)。
   const response = init?.adminToken ? await sendWithAdminToken(send) : await send({});
@@ -136,7 +138,7 @@ export const choresApi = {
 };
 
 export const controlApi = {
-  latestQuotas: (signal?: AbortSignal) => call<{ providers: AiWeeklyQuota[] }>("/v1/cost/limits/latest", { signal }),
+  latestQuotas: (signal?: AbortSignal) => call<{ providers: AiWeeklyQuota[] }>("/v1/cost/limits/latest", { signal, headers: ownerClaudeHeaders(), cache: "no-store" }),
   deskRequests: (signal?: AbortSignal) => call<{ requests: DeskRequestView[] }>("/v1/desk/requests", { signal }),
   deskRequest: (id: string, signal?: AbortSignal) => call<{ request: DeskRequestView; gen5Stage: { label: string; messageId: number } | null; projects?: Array<{ code: string; name: string }>; cards: Array<Pick<ControlCardView, "id" | "card_kind" | "summary" | "state" | "priority">> }>(`/v1/desk/requests/${encodeURIComponent(id)}`, { signal }),
   selectDeskProject: (id: string, project: string) =>

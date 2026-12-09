@@ -25,6 +25,8 @@ import { aggregateLimitTimeseries, collectLimitSamples } from "../cost/limit-sam
 import { readGrokUsage } from "../cost/grok-usage.js";
 import { latestWeeklyQuotas } from "../cost/weekly-quota.js";
 import { withoutUnsourcedLimitSamples } from "../cost/unsourced-limit-providers.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER, readOwnerClaudeLimitSample } from "../cost/claude-owner-statusline.js";
+import { ownerClaudeViewAuthorized } from "./owner-claude-view.js";
 import { collectSampledCostOverview } from "../cost/sample-overview.js";
 import { createChildLogger } from "../shared/logger.js";
 
@@ -102,10 +104,12 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/limits/latest", async (c) => {
+    c.header("cache-control", "private, no-store");
     const samples = deps.limitSamples.listLatestByProvider();
     const nowSec = Math.floor(Date.now() / 1000);
     const grok = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
-    return c.json({ providers: latestWeeklyQuotas(samples, grok, nowSec) });
+    const ownerClaude = await ownerClaudeViewAuthorized(c) ? await readOwnerClaudeLimitSample(nowSec) : null;
+    return c.json({ providers: latestWeeklyQuotas(samples, grok, nowSec, ownerClaude) });
   });
 
   app.get("/timeseries", (c) => {
@@ -121,17 +125,22 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/limit-timeseries", async (c) => {
+    c.header("cache-control", "private, no-store");
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
     const sinceSec = integerQuery(c.req.query("since"), nowSec - 7 * 24 * 3600, 0);
-    // 取得経路を撤去した provider (Claude) の保存値は時系列にも出さない (2026-12-06 C1)。
-    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec));
-    const previous = deps.limitSamples.listLatestByProvider();
-    const latest = collectLimitSamples(emptyCostReport(), nowSec).map((s, i) => ({
-      id: -1 - i,
-      ...s,
-    }));
-    const body = aggregateLimitTimeseries([...rows, ...latest]);
+    const authorized = await ownerClaudeViewAuthorized(c);
+    // Legacy rows always stay hidden. New owner-only rows are never returned to shared clients.
+    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec))
+      .filter(s => authorized || s.provider !== OWNER_CLAUDE_LIMIT_PROVIDER);
+    const grokUsage = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
+    const current = collectLimitSamples({ ...emptyCostReport(), grokUsage }, nowSec);
+    const ownerClaude = authorized ? await readOwnerClaudeLimitSample(nowSec) : null;
+    if (ownerClaude) current.push(ownerClaude);
+    const latest = current.filter(s => s.ts >= sinceSec && s.ts <= nowSec &&
+      !rows.some(r => r.provider === s.provider && r.ts >= s.ts)).map((s, i) => ({ id: -1 - i, ...s }));
+    const body = aggregateLimitTimeseries([...rows, ...latest].map(s =>
+      s.provider === OWNER_CLAUDE_LIMIT_PROVIDER ? { ...s, provider: "claude-code" } : s));
     logTiming("/limit-timeseries", started, { rows: rows.length, latest: latest.length, points: body.points.length });
     return c.json(body);
   });

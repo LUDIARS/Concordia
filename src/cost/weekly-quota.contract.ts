@@ -2,6 +2,7 @@ import type { CostLimitSampleInput } from "../db/cost-limit-samples-repo.js";
 import type { GrokUsage } from "./grok-usage.js";
 import type { WeeklyQuota } from "./weekly-quota.js";
 import { isUnsourcedLimitProvider } from "./unsourced-limit-providers.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER } from "./claude-owner-statusline.js";
 
 const identities = [
   ["chatgpt", "codex-cli", "ChatGPT"],
@@ -11,10 +12,12 @@ const identities = [
 ] as const;
 
 export default {
-  post(result: WeeklyQuota[], samples: readonly CostLimitSampleInput[], grok: GrokUsage | null, nowSec: number): boolean {
+  post(result: WeeklyQuota[], samples: readonly CostLimitSampleInput[], grok: GrokUsage | null, nowSec: number, ownerClaude: CostLimitSampleInput | null = null): boolean {
     return result.length === identities.length && identities.every(([key, provider, label], index) => {
       const row = result[index];
-      const saved = isUnsourcedLimitProvider(provider) ? undefined : samples.find((sample) => sample.provider === provider);
+      const saved = key === "claude"
+        ? (ownerClaude?.provider === OWNER_CLAUDE_LIMIT_PROVIDER ? ownerClaude : undefined)
+        : isUnsourcedLimitProvider(provider) ? undefined : samples.find((sample) => sample.provider === provider);
       const live = key === "grok" && grok && (!saved || grok.observedAtSec > saved.ts) ? grok : null;
       const reset = live ? live.resetWeeklyAt : saved?.reset_weekly_at ?? null;
       const used = reset !== null && reset <= nowSec ? null : live ? live.usedWeeklyPct : saved?.used_weekly_pct ?? null;

@@ -139,7 +139,8 @@ function cacheTtlMs(pathname: string): number | null {
   if (pathname.startsWith("/v1/work/conversations")) return 750;
   if (pathname.startsWith("/v1/library")) return 10_000;
   if (pathname.startsWith("/v1/cost/timeseries")) return 5_000;
-  if (pathname.startsWith("/v1/cost/limit-timeseries")) return 5_000;
+  // Owner-only Claude data must never enter shared L1/Redis caches.
+  if (pathname === "/v1/cost/limits/latest" || pathname.startsWith("/v1/cost/limit-timeseries")) return null;
   if (pathname.startsWith("/v1/cost/overview")) return 1_000;
   if (pathname.startsWith("/v1/cost/one-shots")) return 1_000;
   if (pathname.startsWith("/v1/monitor")) return 500;

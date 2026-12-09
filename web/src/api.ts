@@ -4,6 +4,7 @@
 
 import { getTaskflowOverview } from './lib/taskflow-failure.js';
 import { sendWithAdminToken } from './lib/admin-token.js';
+import { ownerClaudeHeaders } from './lib/owner-claude-view.js';
 
 const BASE = "";
 
@@ -356,8 +357,8 @@ async function revisorTestsRequest<T>(
   return json as T;
 }
 
-async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`${BASE}${path}`);
+async function get<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await (init ? fetch(`${BASE}${path}`, init) : fetch(`${BASE}${path}`));
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return (await r.json()) as T;
 }
@@ -907,7 +908,7 @@ export const api = {
     const q = new URLSearchParams();
     if (opts?.sinceSec !== undefined) q.set("since", String(opts.sinceSec));
     const qs = q.toString();
-    return get<LimitTimeseries>(`/v1/cost/limit-timeseries${qs ? "?" + qs : ""}`);
+    return get<LimitTimeseries>(`/v1/cost/limit-timeseries${qs ? "?" + qs : ""}`, { headers: ownerClaudeHeaders(), cache: "no-store" });
   },
   monitor: () => get<MonitorPayload>("/v1/monitor"),
   relayHealth: () => get<RelayHealthPayload>("/v1/discord/relay-health"),

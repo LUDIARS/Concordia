@@ -15,24 +15,24 @@ import type { SessionsApiDeps } from "./deps.js";
 const SubmitSchema = z.object({ text: z.string().min(1).max(64_000) });
 
 export function registerRepoAgentRoutes(app: Hono, deps: SessionsApiDeps): void {
-  app.get("/:id/repo-agents", (c) => {
+  app.get("/:id/repo-agents", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
-    const rows = deps.repoAgents?.list(id) ?? [];
+    const rows = await deps.repoAgents?.list(id) ?? [];
     return c.json({
       session_id: id,
       repo_agent_of: readRepoAgentOf(parseSessionMetadata(session.metadata)),
-      agents: rows.map((row) => ({
+      agents: await Promise.all(rows.map(async (row) => ({
         ...row,
-        child_status: row.child_session_id ? deps.repo.findSession(row.child_session_id)?.status ?? null : null,
-      })),
+        child_status: row.child_session_id ? (await deps.repo.findSession(row.child_session_id))?.status ?? null : null,
+      }))),
     });
   });
 
   app.post("/:id/repo-agents", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (!deps.repoAgents) return c.json({ error: "repo_agents_unavailable" }, 503);
     const parsed = SubmitSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);

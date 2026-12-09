@@ -7,6 +7,9 @@
 import type { SessionMessagePayload } from "./shared/session-message-types.js";
 import type { TeamCardEventKind } from "./shared/team-cards.js";
 import type { InjectionProvenance } from "./shared/injection-provenance.js";
+import { createChildLogger } from "./shared/logger.js";
+
+const log = createChildLogger("events");
 export type { SessionMessagePayload } from "./shared/session-message-types.js";
 
 /**
@@ -327,11 +330,13 @@ export function eventSessionId(event: ConcordiaEvent): string | null {
   }
 }
 
-type Listener = (ev: ConcordiaEvent) => void;
+// 戻り値は捨てる。 Promise が返れば reject だけ記録する (emit 参照)。
+type Listener = (ev: ConcordiaEvent) => unknown;
 
 class EventBus {
   private listeners = new Set<Listener>();
   private injectGates = new Set<(event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean>();
+  private pending = new Set<Promise<void>>();
 
   registerInjectGate(gate: (event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean): () => void {
     this.injectGates.add(gate);
@@ -344,8 +349,26 @@ class EventBus {
   }
   emit(ev: ConcordiaEvent): void {
     for (const l of this.listeners) {
-      try { l(ev); } catch { /* swallow */ }
+      try {
+        // DB の口が非同期になったので、 購読側が Promise を返すことがある。 reject は記録だけして、
+        // 未処理の reject でプロセスを落とさない (同期の例外は従来どおり握りつぶす)。
+        const result: unknown = l(ev);
+        if (result instanceof Promise) {
+          const tracked: Promise<void> = result
+            .then(() => undefined, (error: unknown) => { log.warn({ err: (error as Error)?.message, type: ev.type }, "async event listener failed"); })
+            .finally(() => { this.pending.delete(tracked); });
+          this.pending.add(tracked);
+        }
+      } catch { /* swallow */ }
     }
+  }
+
+  /**
+   * いま走っている非同期の購読側が終わるまで待つ。 購読側が続けて emit したものも待つ。
+   * emit は待たずに返るので、 「emit の結果を確かめる」テストや停止の前の片付けで使う。
+   */
+  async whenIdle(): Promise<void> {
+    while (this.pending.size > 0) await Promise.all([...this.pending]);
   }
 
   subscribe(l: Listener): () => void {

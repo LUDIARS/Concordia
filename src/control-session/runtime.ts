@@ -33,6 +33,7 @@ import { createChildReaper, type ChildReaperDeps } from "./reaper.js";
 import { safeLinkResolver, withSessionLinks, type ControlBoardRowWithLink, type SessionLinkResolver } from "./session-link.js";
 import { createSideDialogue, type OneShotRunner } from "./side-dialogue.js";
 import { createControlSupervisor, type ControlTickReport } from "./supervisor.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const CONTROL_TICK_MS = 60 * 1000;
 
@@ -44,15 +45,15 @@ export interface ControlRuntimeDeps {
   isEnabled(): boolean;
   /** Cc 内の管制セッション本体を動かすか (v5 の既定 false)。未注入は true。 */
   isBodyEnabled?(): boolean;
-  sessions: { findAllActive(): SessionRow[]; findSession(id: string): SessionRow | null };
+  sessions: { findAllActive(): Awaitable<SessionRow[]>; findSession(id: string): Awaitable<SessionRow | null> };
   projectOf(session: SessionRow): string;
   latestStat(sessionId: string): { ts: number; payload: string } | null;
-  lastActivitySec(sessionId: string): number | null;
+  lastActivitySec(sessionId: string): Awaitable<number | null>;
   /** 管制以外の待ちの判定 (管制セッション自身の判定はここで足す)。 */
   probes: Omit<EligibilityProbes, "isControlSession">;
   inject: InjectPort;
   /** 管制セッション本体への案内・要約 (source は巡回用)。 */
-  injectToSession(sessionId: string, text: string): boolean;
+  injectToSession(sessionId: string, text: string): Awaitable<boolean>;
   spawn(input: { spawnId: string; cwd: string; title: string; prompt: string }): Promise<{ ok: true } | { ok: false; error: string }>;
   /**
    * spawn ID を Cc 起動の登録 (enrollment) として先に記録する / 取り消す。記録が無いと起動した Lictor の
@@ -87,14 +88,14 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
   let loop: SupervisedIntervalHandle | null = null;
 
   // 巡回と一括指示へ渡す照会。repo のメソッドを裸で渡すと this が外れる (SessionsRepo は this.db を読む) ので受け手ごと包む。
-  const findSession = (sessionId: string): SessionRow | null => deps.sessions.findSession(sessionId);
+  const findSession = async (sessionId: string): Promise<SessionRow | null> => await deps.sessions.findSession(sessionId);
 
   // 管制セッション自身かは supervisor が知っているので、判定は遅延で結ぶ。
   let isControl: (session: Pick<SessionRow, "metadata">) => boolean = () => false;
   const probes: EligibilityProbes = {
     ...deps.probes,
-    isControlSession: (sessionId) => {
-      const session = findSession(sessionId);
+    isControlSession: async (sessionId) => {
+      const session = await findSession(sessionId);
       return !!session && isControl(session);
     },
   };
@@ -190,11 +191,11 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       return report;
     }
     if (patrol) {
-      const targets = deps.sessions.findAllActive().filter((session) => !supervisor.isControlSession(session));
+      const targets = (await deps.sessions.findAllActive()).filter((session) => !supervisor.isControlSession(session));
       await patrol.runOnce(targets).catch((error) => deps.log.warn(`control patrol failed: ${String(error)}`));
     }
     if (reaper) {
-      const reaped = await reaper.runOnce(deps.sessions.findAllActive())
+      const reaped = await reaper.runOnce(await deps.sessions.findAllActive())
         .catch((error) => { deps.log.warn(`control reaper failed: ${String(error)}`); return null; });
       const nowSec = Math.floor(now() / 1000);
       endedLog.append((reaped?.endedDetail ?? []).map((item) => ({

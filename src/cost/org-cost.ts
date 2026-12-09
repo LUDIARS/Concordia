@@ -101,7 +101,7 @@ export async function collectOrgCostWindows(
     { key: "w", startSec: weekStartSec, endSec: nowSec + 1 },
   ];
 
-  const sessions = sessionsRepo.listSessionsSeenSince(weekStartSec);
+  const sessions = await sessionsRepo.listSessionsSeenSince(weekStartSec);
   const known = new Set(subsidiaries.map((s) => s.id));
   const slowReadMs = options.slowReadMs ?? 250;
   const profile: OrgCostProfile = { sessions: sessions.length, readMs: 0, slowReads: [] };

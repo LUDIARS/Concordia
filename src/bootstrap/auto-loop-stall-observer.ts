@@ -11,13 +11,14 @@ import { observeGitActivity } from "../control/session-activity-observe.js";
 import { isSessionEndPending } from "../control/session-end-request-state.js";
 import { defaultGitRunner } from "../control/ws-cleanup.js";
 import { redactSecrets } from "../shared/redact-secrets.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export function createAutoLoopStallObserver(deps: {
   runs: Pick<DelegationRepo, "findRun">;
   sessions: Pick<SessionsRepo, "findSession" | "recentEvents">;
   questions: Pick<DiscordPendingQuestionsRepo, "findLatestUnanswered">;
   transcriptLogs: Pick<TranscriptLogsRepo, "listBySession" | "tsSpan">;
-  submittedPr(sessionId: string, branch: string): string | null;
+  submittedPr(sessionId: string, branch: string): Awaitable<string | null>;
   endSession(sessionId: string): Promise<void>;
 }): Pick<StampedeCutoffPorts, "observe" | "stopState" | "stop"> {
   const runFor = async (row: LoopTask) => {
@@ -27,7 +28,7 @@ export function createAutoLoopStallObserver(deps: {
   };
   const stopState: StampedeCutoffPorts["stopState"] = async row => {
     const run = await runFor(row);
-    const session = run?.child_session_id && deps.sessions.findSession(run.child_session_id);
+    const session = run?.child_session_id && await deps.sessions.findSession(run.child_session_id);
     if (!session || !run) return "unknown";
     if (isSessionEndPending(session.metadata)) return "pending";
     if (session.status === "ended") return "stopped";
@@ -37,24 +38,24 @@ export function createAutoLoopStallObserver(deps: {
   const observe = async (row: LoopTask): Promise<CutoffObservation | null> => {
     const run = await runFor(row);
     const id = run?.child_session_id;
-    const session = id && deps.sessions.findSession(id);
+    const session = id && await deps.sessions.findSession(id);
     if (!run || !id || !session) return null;
-    const observeBlocker = () => {
-      const current = deps.sessions.findSession(id);
+    const observeBlocker = async () => {
+      const current = await deps.sessions.findSession(id);
       if (!current) return null;
       return observeSessionBlocker(deps.questions.findLatestUnanswered(id), readHumanWait(current.metadata),
-        deps.sessions.recentEvents(id, 50), deps.transcriptLogs.listBySession(id, { limit: 50, tail: true }));
+        await deps.sessions.recentEvents(id, 50), await deps.transcriptLogs.listBySession(id, { limit: 50, tail: true }));
     };
-    const first = observeBlocker();
+    const first = await observeBlocker();
     if (!first) return null;
     const worktree = run.spawn_worktree_path ?? run.spawn_cwd ?? session.repo_path;
     const git = await observeGitActivity(defaultGitRunner, { repo_path: worktree });
     // Refresh the session and transcript after Git I/O before returning evidence for a stop.
-    const blocker = observeBlocker();
+    const blocker = await observeBlocker();
     if (!blocker || blocker.key !== first.key) return null;
-    const progressAt = Math.max(session.started_at, deps.transcriptLogs.tsSpan(id)?.last_ts ?? 0) * 1000;
+    const progressAt = Math.max(session.started_at, (await deps.transcriptLogs.tsSpan(id))?.last_ts ?? 0) * 1000;
     const branch = run.spawn_branch ?? session.branch;
-    const pr = branch ? deps.submittedPr(id, branch) : null;
+    const pr = branch ? await deps.submittedPr(id, branch) : null;
     const fingerprint = activityFingerprint({
       conversation: blocker.key, ...git, prs: pr ? [pr] : [], delegations: [run.status], sideReportedAt: null,
     });

@@ -24,6 +24,7 @@ import type {
   DiscordSessionChannelsRepo,
   PendingQuestionOption,
 } from "../db/discord-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** AskUserQuestion の操作面が使う customId 接頭辞 (単一・複数選択 / その他 / modal)。 */
 export const QUESTION_CUSTOM_ID_PREFIXES = ["q:", "qsel:", "qmul:", "qoth:", "qothm:"] as const;
@@ -83,18 +84,18 @@ export async function postQuestion(
     pendingQuestionsRepo: DiscordPendingQuestionsRepo;
     log: { warn: (m: string) => void };
     /** relay 状態まで見た活性判定 (bot の isActiveDiscordSession)。 未注入なら面の有無だけで判定。 */
-    isActiveSession?: (sessionId: string) => boolean;
+    isActiveSession?: (sessionId: string) => Awaitable<boolean>;
     /**
      * チーム面ルーティング (team-card-routing.ts)。 対象セッションの team が確定していて
      * direction 面がある場合にその channel_id を返す。 null / 未注入なら現行どおり
      * セッションチャンネルへ出す。
      */
-    resolveTeamChannelId?: (sessionId: string) => string | null;
+    resolveTeamChannelId?: (sessionId: string) => Awaitable<string | null>;
     /**
      * 投稿した設問カードの message id をセッション metadata へ記録する
      * (フェーズ文脈索引 — phase-compaction §2 参照層)。 未注入なら記録しない。
      */
-    recordQuestionMessageId?: (sessionId: string, messageId: string) => void;
+    recordQuestionMessageId?: (sessionId: string, messageId: string) => void | Promise<void>;
   },
   ev: {
     target_session_id: string;
@@ -113,12 +114,12 @@ export async function postQuestion(
 ): Promise<void> {
   // 子セッションの面が無い/非アクティブな場合は親 (委託元) の面へフォールバックする。
   // 従来は無言で捨てており、 委託子の質問が誰にも見えない「主人不在の Question」になっていた。
-  const childActive = input.isActiveSession ? input.isActiveSession(ev.target_session_id) : true;
+  const childActive = input.isActiveSession ? await input.isActiveSession(ev.target_session_id) : true;
   const row = (childActive ? input.sessionChannelsRepo.findBySessionId(ev.target_session_id) : null)
     ?? (ev.parent_session_id ? input.sessionChannelsRepo.findBySessionId(ev.parent_session_id) : null);
   // チーム面 (direction) が引ければそちらへ出す。 面の fetch 失敗はセッションチャンネルへ
   // フォールバック (投稿先は setDiscordMessageId で保存されるため解決フローは追従する)。
-  const teamChannelId = input.resolveTeamChannelId?.(ev.target_session_id) ?? null;
+  const teamChannelId = await input.resolveTeamChannelId?.(ev.target_session_id) ?? null;
   const teamChannel = teamChannelId ? await input.guild.channels.fetch(teamChannelId).catch(() => null) : null;
   const routedTeamChannel =
     teamChannel && (teamChannel.type === ChannelType.GuildText || teamChannel.type === ChannelType.PublicThread)
@@ -204,7 +205,7 @@ export async function postQuestion(
   // ではなくこの値で辿る。
   input.pendingQuestionsRepo.setDiscordMessageId(ev.question_id, msg.id, tc.id);
   // フェーズ文脈索引: 最新の設問カード message id をセッション metadata に残す。
-  input.recordQuestionMessageId?.(ev.target_session_id, msg.id);
+  await input.recordQuestionMessageId?.(ev.target_session_id, msg.id);
 }
 
 /** 質問カードを地の文の後に出すための遅延 (ms)。 env CONCORDIA_QUESTION_POST_DELAY_MS で上書き。 */

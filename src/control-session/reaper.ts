@@ -23,6 +23,7 @@ import {
   classifyChildLookingUp,
   type ReapVerdict,
 } from "./reaper-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const CONTROL_REAPER_SOURCE = "auto:control-reaper";
 
@@ -44,11 +45,11 @@ const LONG_IDLE_WAITS_NOTE = "作業が終わってから 2 時間動きが無�
 export interface ChildReaperDeps extends ReaperFactPorts {
   isEnabled(): boolean;
   findRun: ReapRunLookup;
-  isResidentChild(sessionId: string): boolean;
+  isResidentChild(sessionId: string): Awaitable<boolean>;
   isControlSession(session: SessionRow): boolean;
-  updateMetadata(sessionId: string, update: (current: Record<string, unknown>) => Record<string, unknown>): void;
+  updateMetadata(sessionId: string, update: (current: Record<string, unknown>) => Record<string, unknown>): void | Promise<void>;
   /** 子・親への案内 (届かなければ false)。 */
-  inject(sessionId: string, text: string): boolean;
+  inject(sessionId: string, text: string): Awaitable<boolean>;
   /** 既存のセッション終了経路 (DELETE /v1/sessions/:id)。プロセスを直接 kill しない。 */
   endSession(sessionId: string): Promise<void>;
   /** 管制チャンネルへの通知 (件数と対象だけ)。無ければ送らない。 */
@@ -79,22 +80,22 @@ function metadataOf(session: SessionRow): Record<string, unknown> {
 }
 
 export function createChildReaper(deps: ChildReaperDeps) {
-  function writeState(sessionId: string, patch: Record<string, unknown>): void {
-    deps.updateMetadata(sessionId, (current) => ({
+  async function writeState(sessionId: string, patch: Record<string, unknown>): Promise<void> {
+    await deps.updateMetadata(sessionId, (current) => ({
       ...current,
       [REAP_STATE_METADATA_KEY]: { ...(current[REAP_STATE_METADATA_KEY] as Record<string, unknown> | undefined ?? {}), ...patch },
     }));
   }
 
-  function toParent(parentId: string | null, text: string): void {
-    if (parentId) deps.inject(parentId, text);
+  async function toParent(parentId: string | null, text: string): Promise<void> {
+    if (parentId) await deps.inject(parentId, text);
   }
 
   /** 閉じない理由を記録する (なぜ閉じられていないかを後から追えるように)。変わったときだけ書く。 */
-  function recordSkip(session: SessionRow, metadata: Record<string, unknown>, reason: string, nowSec: number): void {
+  async function recordSkip(session: SessionRow, metadata: Record<string, unknown>, reason: string, nowSec: number): Promise<void> {
     const current = metadata[REAP_STATE_METADATA_KEY] as Record<string, unknown> | undefined;
     if (current?.last_skip_reason === reason) return;
-    writeState(session.id, { last_skip_reason: reason, last_skip_at: nowSec });
+    await writeState(session.id, { last_skip_reason: reason, last_skip_at: nowSec });
     deps.log.info(`control reaper: keep session=${session.id} reason=${reason}`);
   }
 
@@ -104,16 +105,16 @@ export function createChildReaper(deps: ChildReaperDeps) {
   }
 
   async function end(session: SessionRow, parentId: string | null, reason: string, nowSec: number): Promise<boolean> {
-    toParent(parentId, `[管制] 子セッション ${session.id} を閉じます (${reason})。`);
+    await toParent(parentId, `[管制] 子セッション ${session.id} を閉じます (${reason})。`);
     // 結果が分からなくても再送しないよう、試みる前に記録する。
-    writeState(session.id, { end_attempted_at: nowSec });
+    await writeState(session.id, { end_attempted_at: nowSec });
     try {
       await deps.endSession(session.id);
-      toParent(parentId, `[管制] 子セッション ${session.id} を閉じました。`);
+      await toParent(parentId, `[管制] 子セッション ${session.id} を閉じました。`);
       return true;
     } catch (error) {
       deps.log.warn(`control reaper: end failed session=${session.id}: ${String(error)}`);
-      toParent(parentId, `[管制] 子セッション ${session.id} の終了結果が分かりません。再送はしません。状態を確かめてください。`);
+      await toParent(parentId, `[管制] 子セッション ${session.id} の終了結果が分かりません。再送はしません。状態を確かめてください。`);
       return false;
     }
   }
@@ -127,7 +128,7 @@ export function createChildReaper(deps: ChildReaperDeps) {
     let openPrs: ReturnType<ChildReaperDeps["listOpenLocalPrs"]> | null = null;
     const ports: ChildReaperDeps = { ...deps, listOpenLocalPrs: () => (openPrs ??= deps.listOpenLocalPrs()) };
     for (const session of active) {
-      if (deps.isControlSession(session) || deps.isResidentChild(session.id)) continue;
+      if (deps.isControlSession(session) || await deps.isResidentChild(session.id)) continue;
       const metadata = metadataOf(session);
       const child = await classifyChildLookingUp({ sessionId: session.id, metadata, findRun: deps.findRun });
       const link: ReapTarget | null = child
@@ -137,19 +138,19 @@ export function createChildReaper(deps: ChildReaperDeps) {
       const state = parseReapState(metadata[REAP_STATE_METADATA_KEY]);
       if (state?.end_attempted_at) continue;
       // 会話がまだ新しい子は、どの条件にも当たらないので照会しない (git / Revisor を叩かない)。
-      const last = deps.lastActivitySec(session.id);
+      const last = await deps.lastActivitySec(session.id);
       if (last !== null && nowSec - last < REAP_DONE_IDLE_SEC) continue;
       const verdict = decideReap(await gatherReapInput(ports, session, link, nowSec));
       const step = nextReapStep(verdict, state, nowSec, last);
       if (!verdict.eligible) {
-        recordSkip(session, metadata, verdict.reason, nowSec);
+        await recordSkip(session, metadata, verdict.reason, nowSec);
         continue;
       }
       const reason = reasonText(verdict);
       if (step === "notice") {
-        if (!deps.inject(session.id, CONTROL_REAPER_NOTICE)) continue;
-        writeState(session.id, { noticed_at: nowSec, reason: verdict.reason, end_attempted_at: null, last_skip_reason: null });
-        toParent(link.parentSessionId, `[管制] 子セッション ${session.id} に終了を案内しました (${reason})。10 分後も反応が無ければ閉じます。`);
+        if (!await deps.inject(session.id, CONTROL_REAPER_NOTICE)) continue;
+        await writeState(session.id, { noticed_at: nowSec, reason: verdict.reason, end_attempted_at: null, last_skip_reason: null });
+        await toParent(link.parentSessionId, `[管制] 子セッション ${session.id} に終了を案内しました (${reason})。10 分後も反応が無ければ閉じます。`);
         report.noticed.push(session.id);
         noticedDetail.push(`${session.id} (${reason})`);
       } else if (step === "end") {

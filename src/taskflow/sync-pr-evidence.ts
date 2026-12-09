@@ -15,7 +15,7 @@ export async function syncSessionPrEvidence(input: {
   revisor?: RevisorLocalPrReader; store: TaskStore; now?: () => Date;
 }): Promise<void> {
   if (!input.store.setPrEvidence) return;
-  const session = input.sessions.findSession(input.sessionId);
+  const session = await input.sessions.findSession(input.sessionId);
   if (!session?.repo_origin || !session.branch) return;
   const repository = normalizeRepoOrigin(session.repo_origin).toLowerCase();
   const subsidiary = readSubsidiaryId(session.metadata);
@@ -26,7 +26,7 @@ export async function syncSessionPrEvidence(input: {
   if (!owned.length) return;
   const snapshots: TaskPrEvidence[] = [];
   const observed = (input.now?.() ?? new Date()).toISOString();
-  const gh = findSessionPr(input);
+  const gh = await findSessionPr(input);
   if (gh && normalizeRepoOrigin(gh.repo_origin).toLowerCase() === repository && gh.head_branch === session.branch) {
     snapshots.push({ provider: "github", repository, id: String(gh.number), number: gh.number, url: gh.url,
       head_sha: gh.head_sha ?? null, reviewed_head_sha: null, state: gh.state,

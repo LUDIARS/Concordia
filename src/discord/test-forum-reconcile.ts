@@ -8,6 +8,7 @@ import type {
   RevisorLocalPrDetail,
   RevisorOpenLocalPr,
 } from "../pr/revisor-test-workflow-client.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface TestForumCandidate {
   repoOrigin: string;
@@ -154,15 +155,15 @@ function hasTestControls(candidate: TestForumCandidate): boolean {
  * 新規掲載の直前にだけメンションを解決した候補を返す。
  * resolver が無い / セッション紐づけが無い候補はそのまま (メンション無しで掲載)。
  */
-function withResolvedMentions(
+async function withResolvedMentions(
   candidate: TestForumCandidate,
   resolvedMentions: Map<string, readonly string[]>,
-  resolveMentions?: (sessionId: string) => readonly string[],
-): TestForumCandidate {
+  resolveMentions?: (sessionId: string) => Awaitable<readonly string[]>,
+): Promise<TestForumCandidate> {
   if (!resolveMentions || !candidate.sessionId) return candidate;
   let mentionUserIds = resolvedMentions.get(candidate.sessionId);
   if (!mentionUserIds) {
-    mentionUserIds = resolveMentions(candidate.sessionId);
+    mentionUserIds = await resolveMentions(candidate.sessionId);
     resolvedMentions.set(candidate.sessionId, mentionUserIds);
   }
   return { ...candidate, mentionUserIds };
@@ -200,7 +201,7 @@ export async function reconcileTestForum(input: {
    * 呼ばれるのは実際に投稿を作るときだけなので、 掲載済みばかりの周期では 1 度も走らない。
    * 省略時は候補が持つ `mentionUserIds` をそのまま使う。
    */
-  resolveMentions?: (sessionId: string) => readonly string[];
+  resolveMentions?: (sessionId: string) => Awaitable<readonly string[]>;
   /**
    * 子会社の関連プロジェクトの範囲か。 範囲外になった PR (関連プロジェクトから外したもの) の投稿は、 終局の
    * 確認や報告を待たずにそのまま閉じる。 範囲外の PR の詳細を子会社へ載せないため報告は出さない
@@ -384,7 +385,7 @@ export async function reconcileTestForum(input: {
     const key = prKey(candidate.repoOrigin, candidate.prNumber);
     if (keptKeys.has(key)) continue;
     await isolate(key, async () => {
-      const posted = withResolvedMentions(candidate, resolvedMentions, input.resolveMentions);
+      const posted = await withResolvedMentions(candidate, resolvedMentions, input.resolveMentions);
       const createdSurface = await input.adapter.create(posted);
       const row = input.surfaces.create({
         repoOrigin: candidate.repoOrigin,

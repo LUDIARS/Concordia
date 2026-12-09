@@ -47,39 +47,40 @@ let stop: (() => void) | null = null;
 afterEach(() => { stop?.(); stop = null; });
 
 describe("buildSuccessionRuntime", () => {
-  it("ゲート契機の行を実 repo の metadata に書き、 一覧で読める", () => {
+  it("ゲート契機の行を実 repo の metadata に書き、 一覧で読める", async () => {
     const { runtime, sessions, insert } = setup();
-    insert("parent", "E:/Document/Ars");
+    await insert("parent", "E:/Document/Ars");
     const text = runtime.repoAgents.onGateDenied({
       sessionId: "parent", hits: [{ rule: "task-branch", decision: "deny" }], cwd: CHECKOUT, filePath: null,
     });
-    expect(text).toContain("```repo-brief");
-    const metadata = JSON.parse(sessions.findSession("parent")!.metadata ?? "{}") as Record<string, unknown>;
+    expect(await text).toContain("```repo-brief");
+    const metadata = JSON.parse((await sessions.findSession("parent"))!.metadata ?? "{}") as Record<string, unknown>;
     expect(readRepoAgents(metadata)).toMatchObject([{ checkout: CHECKOUT, status: "requested" }]);
-    expect(runtime.repoAgents.list("parent")).toHaveLength(1);
+    expect(await runtime.repoAgents.list("parent")).toHaveLength(1);
   });
 
-  it("start 後は子の session.ended で親の行が ended になり、 stop で購読をやめる", () => {
+  it("start 後は子の session.ended で親の行が ended になり、 stop で購読をやめる", async () => {
     const { runtime, sessions, transcriptLogs, insert } = setup();
-    insert("parent", "E:/Document/Ars", {
+    await insert("parent", "E:/Document/Ars", {
       repo_agents: [{ checkout: CHECKOUT, project_code: "Cc", trigger: "gate", rule: null, status: "active", at: 1,
         updated_at: 1, spawn_id: "s", child_session_id: "child", pending_brief: null, note: null }],
     });
-    insert("child", CHECKOUT, { repo_agent_of: { parent_session_id: "parent", checkout: CHECKOUT, project_code: "Cc" } });
+    await insert("child", CHECKOUT, { repo_agent_of: { parent_session_id: "parent", checkout: CHECKOUT, project_code: "Cc" } });
     transcriptLogs.insert({ session_id: "child", seq: 1, ts: 2, kind: "text", payload: { role: "assistant", text: "PR #5 を出しました" } });
     const handle = runtime.start();
     stop = () => handle.stop();
 
     eventBus.emit({ type: "session.ended", session_id: "child", ts: 3 });
-    const rows = readRepoAgents(JSON.parse(sessions.findSession("parent")!.metadata ?? "{}") as Record<string, unknown>);
+    await eventBus.whenIdle();
+    const rows = readRepoAgents(JSON.parse((await sessions.findSession("parent"))!.metadata ?? "{}") as Record<string, unknown>);
     expect(rows[0]?.status).toBe("ended");
-    const injected = sessions.eventsByKind("parent", "inject").map((event) => JSON.parse(event.payload) as { text: string });
+    const injected = (await sessions.eventsByKind("parent", "inject")).map((event) => JSON.parse(event.payload) as { text: string });
     expect(injected.at(-1)?.text).toContain("PR: #5");
   });
 
   it("handover は前提を満たさなければ spawn せずに理由を返す (route と同じサービス)", async () => {
     const { runtime, insert } = setup();
-    insert("plain", "E:/Document/Ars/Concordia");
+    await insert("plain", "E:/Document/Ars/Concordia");
     expect(await runtime.succession.handover("plain", "self")).toEqual({
       ok: false, status: 400, error: "not lictor-wrapped: session has no metadata — was it lictor-wrapped?",
     });

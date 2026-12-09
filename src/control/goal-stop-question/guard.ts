@@ -32,6 +32,7 @@ import type { GeniusEvidenceLookup } from "./genius-evidence.js";
 import { recentHumanInstructions } from "./human-instructions.js";
 import type { GeniusAnswer, GeniusAnswerJudge } from "./judge.js";
 import { prefilterGoalStopQuestion, type AskedQuestion } from "./prefilter.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const GOAL_STOP_GUARD_SOURCE = "auto:goal-stop-question-guard";
 /** 回答の根拠。session event と回答本文に残す。 */
@@ -62,15 +63,15 @@ export interface PostedQuestion {
 
 export interface GoalStopGuardDeps {
   isEnabled(): boolean;
-  isActiveSession(sessionId: string): boolean;
-  recentEvents(sessionId: string): SessionEventRow[];
+  isActiveSession(sessionId: string): Awaitable<boolean>;
+  recentEvents(sessionId: string): Awaitable<SessionEventRow[]>;
   /** Genius のカードを引いて、答えてよい根拠に絞る。 */
   evidence: GeniusEvidenceLookup;
   /** カードを質問へ当てはめて回答を選ぶ。 */
   judge: GeniusAnswerJudge;
   /** 回答者 genius として答える (チャット面のカードも回答済みになる)。 */
-  answer(sessionId: string, questionId: number, text: string): AnswerQuestionResult;
-  record(sessionId: string, payload: Record<string, unknown>): void;
+  answer(sessionId: string, questionId: number, text: string): Awaitable<AnswerQuestionResult>;
+  record(sessionId: string, payload: Record<string, unknown>): Awaitable<void>;
   log?: { info: (message: string) => void };
 }
 
@@ -80,10 +81,10 @@ export function createGoalStopQuestionGuard(deps: GoalStopGuardDeps) {
   return {
     async onQuestionPosted(posted: PostedQuestion): Promise<GoalStopOutcome> {
       if (!deps.isEnabled() || posted.kind !== "question" || posted.hasParent) return "skipped";
-      if (!deps.isActiveSession(posted.sessionId)) return "skipped";
+      if (!await deps.isActiveSession(posted.sessionId)) return "skipped";
       const asked: AskedQuestion = { question: posted.question, options: posted.options };
       if (!prefilterGoalStopQuestion(asked).candidate) return "skipped";
-      const instructions = recentHumanInstructions(deps.recentEvents(posted.sessionId));
+      const instructions = recentHumanInstructions(await deps.recentEvents(posted.sessionId));
       if (instructions.length === 0) return "skipped";
       const evidence = await deps.evidence(asked, instructions);
       if (!evidence.ok) {
@@ -93,10 +94,10 @@ export function createGoalStopQuestionGuard(deps: GoalStopGuardDeps) {
       const verdict = await deps.judge(evidence.cards, instructions, asked);
       if (!verdict.answered) return "skipped";
       const { answer } = verdict;
-      const result = deps.answer(posted.sessionId, posted.questionId, goalStopAnswerText(answer, posted.options, evidence.cards));
+      const result = await deps.answer(posted.sessionId, posted.questionId, goalStopAnswerText(answer, posted.options, evidence.cards));
       if (!result.ok) return "skipped";  // 人間が先に答えた、閉じられた
       const used = evidence.cards.filter((card) => answer.cardIds.includes(card.id));
-      deps.record(posted.sessionId, {
+      await deps.record(posted.sessionId, {
         question_id: posted.questionId,
         source: GOAL_STOP_GUARD_SOURCE,
         answered_by: GOAL_STOP_ANSWER_ORIGIN,
@@ -130,7 +131,7 @@ export function startGoalStopQuestionGuard(opts: GoalStopGuardDeps): { stop(): v
   const unsubscribe = eventBus.subscribe((ev) => {
     const posted = postedQuestionOf(ev);
     if (!posted) return;
-    void guard.onQuestionPosted(posted).catch(() => undefined);
+    return guard.onQuestionPosted(posted).catch(() => undefined);
   });
   opts.log?.info("goal-stop question guard started");
   return { stop: unsubscribe };

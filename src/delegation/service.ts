@@ -91,6 +91,7 @@ import { buildRoleMap, type RoleMap } from "../model-catalog/role-map.js";
 import { resolveTemplateModel } from "../model-catalog/template-model-role.js";
 import { rerouteOpusToAgy } from "./opus-agy-reroute.js";
 import { OPUS_AGY_TEMPLATE_IDENTITY } from "./opus-agy-identity.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /// 静的文字列内の `${var}` を args から埋める (fallback 構文 `${var:fb}` 対応)。
 /// renderTemplate と違って schema チェックや missing 追跡はしない (cwd 用)。
@@ -152,7 +153,7 @@ export interface DelegationServiceDeps {
   agyClaudeRemainingPct?: () => Promise<number | null>;
   /** テンプレートの役割名を解決する role map (model-catalog/role-map.ts)。 */
   roleMap?: () => RoleMap["roles"];
-  allowDomainPreamble?: (parentSessionId: string | null | undefined, targetRepo: string | null) => Promise<{ projectId: string; baseUrl: string; isCurrent: () => boolean } | null>;
+  allowDomainPreamble?: (parentSessionId: string | null | undefined, targetRepo: string | null) => Promise<{ projectId: string; baseUrl: string; isCurrent: () => boolean | Promise<boolean> } | null>;
   /** Resolves editable major Inject prose from a composition-root owned store. */
   majorInject?: import("../control/major-inject-resolver.js").MajorInjectResolver;
   taskStore?: () => TaskStore;
@@ -528,7 +529,7 @@ export class DelegationService {
     try {
       const preamble = await buildDomainPreamble({ task, targetRepo,
         registeredProjectId: verifiedAnatomia.projectId, baseUrl: verifiedAnatomia.baseUrl });
-      if (!verifiedAnatomia.isCurrent()) return renderedPrompt;
+      if (!(await verifiedAnatomia.isCurrent())) return renderedPrompt;
       if (preamble.text) {
         log.info(
           { call_name: def.call_name, project: preamble.project, source: preamble.source },

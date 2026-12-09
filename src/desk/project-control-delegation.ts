@@ -3,12 +3,13 @@ import type { InvokeInput } from "../delegation/contracts.js";
 import type { InvokeResult } from "../delegation/service.js";
 import type { DeskRequest } from "./desk-request-policy.js";
 import type { DeskProject } from "./routing-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface DeskDelegationDeps {
   findRun(trigger: string): DelegationRunRow | null;
   findRunByChild(sessionId: string): DelegationRunRow | null;
   invoke(input: InvokeInput): Promise<InvokeResult>;
-  childStopped(sessionId: string): boolean;
+  childStopped(sessionId: string): Awaitable<boolean>;
 }
 
 export interface DeskDelegationRun {
@@ -29,12 +30,12 @@ export function createDeskDelegationPorts(deps: DeskDelegationDeps) {
       const run = deps.findRunByChild(sessionId);
       return /^desk-request:([^:]+):(?:initial|retry)$/u.exec(run?.triggered_by ?? "")?.[1] ?? null;
     },
-    delegationRun(requestId: string): DeskDelegationRun | null {
+    async delegationRun(requestId: string): Promise<DeskDelegationRun | null> {
       const run = read(requestId);
       if (!run) return null;
       const failed = run.status === "failed" || run.status === "spawn_failed";
       const isRetry = run.triggered_by === trigger(requestId, true);
-      const childStopped = run.child_session_id ? deps.childStopped(run.child_session_id) : run.status === "spawn_failed" && !run.spawn_pid;
+      const childStopped = run.child_session_id ? await deps.childStopped(run.child_session_id) : run.status === "spawn_failed" && !run.spawn_pid;
       return {
         id: run.id, childSessionId: run.child_session_id,
         state: run.status === "completed" ? "completed" : failed ? (childStopped ? "retryable" : "failed") : "active",

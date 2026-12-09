@@ -16,11 +16,12 @@
  */
 
 import type { SessionRow } from "../../shared/types.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export interface AwaitingHumanPorts {
   hasUnansweredQuestion(sessionId: string): boolean;
-  isHumanWaitActive(sessionId: string): boolean;
-  isWaitingForHumanResponse(sessionId: string): boolean;
+  isHumanWaitActive(sessionId: string): Awaitable<boolean>;
+  isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   /** transcript 末尾。 読めなければ null。 */
   readTranscriptTail(session: SessionRow): Promise<string | null>;
   /** 末尾の最後の assistant 発言が ask マーカーで、 その後に user 発言が無いか。 */
@@ -29,7 +30,7 @@ export interface AwaitingHumanPorts {
 
 export async function isSessionAwaitingHuman(ports: AwaitingHumanPorts, session: SessionRow): Promise<boolean> {
   if (ports.hasUnansweredQuestion(session.id)) return true;
-  if (ports.isHumanWaitActive(session.id)) return true;
-  if (ports.isWaitingForHumanResponse(session.id)) return true;
+  if (await ports.isHumanWaitActive(session.id)) return true;
+  if (await ports.isWaitingForHumanResponse(session.id)) return true;
   return ports.isAskMarkerPending(await ports.readTranscriptTail(session));
 }

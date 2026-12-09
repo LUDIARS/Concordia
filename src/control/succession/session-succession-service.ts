@@ -16,6 +16,7 @@ import type { Goal } from "../goal.js";
 import type { PendingRelictorKind } from "../pending-relictor.js";
 import type { SpawnProvider, SpawnRequest, SpawnResult } from "../spawner.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../../personal-contract/launch-origin.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export type SuccessionKind = Extract<PendingRelictorKind, "relictor" | "handover">;
 
@@ -30,13 +31,13 @@ export interface HandoverOptions {
 
 export interface SessionSuccessionPorts {
   sessions: {
-    findSession(id: string): SessionRow | null;
-    setStatus(id: string, status: "ended", ts: number, endedAt: number): void;
-    appendEvent(input: { session_id: string; ts: number; kind: string; payload: object }): void;
+    findSession(id: string): Awaitable<SessionRow | null>;
+    setStatus(id: string, status: "ended", ts: number, endedAt: number): void | Promise<void>;
+    appendEvent(input: { session_id: string; ts: number; kind: string; payload: object }): void | Promise<void>;
   };
   toSpawnProvider(provider: string): SpawnProvider | null;
   /** force-exit 先の Lictor port。 Lictor ラップでなければ error。 */
-  resolveLictorPort(sessionId: string): { port: number } | { error: string };
+  resolveLictorPort(sessionId: string): Awaitable<{ port: number } | { error: string }>;
   /** 旧セッション自身に handoff を書かせる (捕捉失敗時のフォールバックも含む)。 */
   authorHandoffBySession(session: SessionRow): Promise<string>;
   /** 切り離し生成の handoff (relictor 用)。 */
@@ -84,14 +85,14 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
   // 継承は単一 Concordia プロセスの route / 監視からしか起動しない。
   const inProgress = new Set<string>();
 
-  const checkTarget = (sessionId: string): CheckedTarget | Extract<SuccessionResult, { ok: false }> => {
-    const session = ports.sessions.findSession(sessionId);
+  const checkTarget = async (sessionId: string): Promise<CheckedTarget | Extract<SuccessionResult, { ok: false }>> => {
+    const session = await ports.sessions.findSession(sessionId);
     if (!session) return { ok: false, status: 404, error: "not_found" };
     if (session.status !== "active") return { ok: false, status: 400, error: `session is ${session.status}` };
     const spawnProvider = ports.toSpawnProvider(session.provider);
     if (!spawnProvider) return { ok: false, status: 400, error: `provider ${session.provider} is not spawnable` };
     // lictor_port が無いと旧セッションを確実に畳めないので拒否する。
-    const target = ports.resolveLictorPort(sessionId);
+    const target = await ports.resolveLictorPort(sessionId);
     if ("error" in target) return { ok: false, status: 400, error: `not lictor-wrapped: ${target.error}` };
     return { session, spawnProvider, lictorPort: target.port };
   };
@@ -123,8 +124,8 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
     }
     // 移行なので runSessionEndFlow は回さず軽量に畳む。
     const now = ports.now();
-    ports.sessions.setStatus(session.id, "ended", now, now);
-    ports.sessions.appendEvent({
+    await ports.sessions.setStatus(session.id, "ended", now, now);
+    await ports.sessions.appendEvent({
       session_id: session.id, ts: now, kind: "end",
       payload: { reason: kind, duration_sec: now - session.started_at },
     });
@@ -156,11 +157,12 @@ export function createSessionSuccessionService(ports: SessionSuccessionPorts): S
     // 引継ぎ資料を書かせる前に断る (旧セッションへの依頼も、後継の起動もしない)。
     const refusal = personalContractLaunchRefusal(origin);
     if (refusal) return { ok: false, status: 409, error: refusal };
-    const checked = checkTarget(sessionId);
-    if ("ok" in checked) return checked;
+    // 対象の読み出しが DB の await を挟むので、 読む前に進行中の印を付ける (並んだ 2 つの依頼が両方通らないように)。
     if (inProgress.has(sessionId)) return { ok: false, status: 409, error: "session succession already in progress" };
     inProgress.add(sessionId);
     try {
+      const checked = await checkTarget(sessionId);
+      if ("ok" in checked) return checked;
       const handoff = await makeHandoff(checked.session);
       await postBestEffort(sessionId, `${heading}\n\n${handoff}`, kind);
       return await spawnSuccessorAndEnd(checked, handoff, kind, origin);

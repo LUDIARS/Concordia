@@ -31,21 +31,21 @@ export function createLaunchBriefRuntime(deps: LaunchBriefRuntimeDeps): LaunchBr
   const files = createLaunchBriefFiles();
   const now = () => Math.floor(Date.now() / 1000);
 
-  const inject = (sessionId: string, text: string, source: string): void => {
+  const inject = async (sessionId: string, text: string, source: string): Promise<void> => {
     const ts = now();
-    deps.repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+    await deps.repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
     eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, author_label: null, ts });
   };
 
   return createLaunchBriefWatch({
-    userTexts: (sessionId) => deps.transcriptLogs.listBySession(sessionId, { limit: SCAN_FRAMES })
+    userTexts: async (sessionId) => (await deps.transcriptLogs.listBySession(sessionId, { limit: SCAN_FRAMES }))
       .map((frame) => userText(frame.kind, frame.payload))
       .filter((text): text is string => text !== null),
-    isEnded: (sessionId) => {
-      const session = deps.repo.findSession(sessionId);
+    isEnded: async (sessionId) => {
+      const session = await deps.repo.findSession(sessionId);
       return !session || session.status === "ended";
     },
-    isActive: (sessionId) => deps.repo.findSession(sessionId)?.status === "active",
+    isActive: async (sessionId) => (await deps.repo.findSession(sessionId))?.status === "active",
     readPromptFile: (path) => readFile(path, "utf8").catch(() => null),
     removeFile: (path) => files.remove(path),
     postThread: (sessionId, text) => {
@@ -61,8 +61,8 @@ export function createLaunchBriefRuntime(deps: LaunchBriefRuntimeDeps): LaunchBr
     injectParent: (parentId, text) => inject(parentId, text, LAUNCH_BRIEF_PARENT_INJECT_SOURCE),
     // 再送も受信相手を待つ。 接続が切れている間に流すと、 唯一の再送が消える。
     resend: (sessionId, text, source) => scheduleStartupDelivery({
-      metadata: (id) => deps.repo.findSession(id)?.metadata ?? null,
-      isActive: (id) => deps.repo.findSession(id)?.status === "active",
+      metadata: async (id) => (await deps.repo.findSession(id))?.metadata ?? null,
+      isActive: async (id) => (await deps.repo.findSession(id))?.status === "active",
       ...(deps.injectReceivers ? { hasReceiver: (id: string) => deps.injectReceivers!.has(id) } : {}),
       warn: (message) => log.warn(message),
     }, sessionId, [() => inject(sessionId, text, source)]),

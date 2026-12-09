@@ -44,7 +44,7 @@ export function createConsultationClosure(deps: ConsultClosureWiringDeps): Consu
     store: deps.consultations,
     publications: (consultationId) => deps.publications.listForConsultation(consultationId),
     stopSession: (sessionId) => succeeded(`/v1/admin/stop-session/${encodeURIComponent(sessionId)}`, {}),
-    transcript: (sessionId) => consultationTranscript(deps.sessionMessages, sessionId),
+    transcript: async (sessionId) => await consultationTranscript(deps.sessionMessages, sessionId),
     judge: async (prompt) => {
       const result = await deps.runHeadless(prompt, { timeoutMs: JUDGE_TIMEOUT_MS, conversationOnly: true });
       if (!result.ok) throw new Error(`judge exited ${result.exit_code ?? "?"}`);
@@ -71,8 +71,8 @@ export function createConsultationClosure(deps: ConsultClosureWiringDeps): Consu
 }
 
 /** 相談者の発言 (Discord から入ったもの) と回答 (最終回答) だけを並べる。 指令や途中の発言は渡さない。 */
-export function consultationTranscript(messages: Pick<SessionMessagesRepo, "list">, sessionId: string): TranscriptLine[] {
-  return messages.list(sessionId, { limit: TRANSCRIPT_MESSAGES }).flatMap((message): TranscriptLine[] => {
+export async function consultationTranscript(messages: Pick<SessionMessagesRepo, "list">, sessionId: string): Promise<TranscriptLine[]> {
+  return (await messages.list(sessionId, { limit: TRANSCRIPT_MESSAGES })).flatMap((message): TranscriptLine[] => {
     if (message.author_type === "user" && message.author_platform === "discord") return [{ role: "user", text: message.content }];
     if (message.author_type === "assistant" && message.metadata?.phase === "final_answer") {
       return [{ role: "assistant", text: message.content }];

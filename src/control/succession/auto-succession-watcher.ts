@@ -19,18 +19,19 @@ import type { SessionSuccessionService } from "./session-succession-service.js";
 import { isSessionIdle, type LastTranscriptFrame } from "./session-idle.js";
 import type { SpawnBudget } from "./spawn-budget.js";
 import type { SuccessionSettings } from "./succession-settings.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const DEFAULT_WATCH_INTERVAL_MS = 120_000;
 
 export interface AutoSuccessionWatcherPorts {
-  listActiveSessions(): SessionRow[];
+  listActiveSessions(): Awaitable<SessionRow[]>;
   /** 観測した占有トークン。 観測できなければ null。 */
   readContextTokens(session: SessionRow): Promise<number | null>;
-  lastFrame(sessionId: string): LastTranscriptFrame | null;
+  lastFrame(sessionId: string): Awaitable<LastTranscriptFrame | null>;
   /** 人間の返事待ち (質問カード・human-wait・確認待ち・ask マーカー)。 awaiting-human.ts。 */
   isAwaitingHuman(session: SessionRow): Promise<boolean>;
   isSessionEnding(metadataJson: string | null): boolean;
-  recordAttempt(sessionId: string, patch: Record<string, unknown>): void;
+  recordAttempt(sessionId: string, patch: Record<string, unknown>): void | Promise<void>;
   succession: Pick<SessionSuccessionService, "handover" | "isInProgress">;
   repoAgents: Pick<RepoAgentService, "sweep">;
   spawnBudget: SpawnBudget;
@@ -88,7 +89,7 @@ export function createAutoSuccessionWatcher(ports: AutoSuccessionWatcherPorts): 
       ports.log.info(`auto-handover: spawn 上限のため次の走査へ session=${session.id}`);
       return;
     }
-    ports.recordAttempt(session.id, autoHandoverRecordPatch({ attempted_at: ports.now(), measure: decision.measure }));
+    await ports.recordAttempt(session.id, autoHandoverRecordPatch({ attempted_at: ports.now(), measure: decision.measure }));
     const label = describeHandoverMeasure(decision.measure);
     ports.log.info(`auto-handover: 開始 session=${session.id} ${label} tokens=${decision.measure.tokens}`);
     // トークン閾値などで自動に起こす引継ぎは self-automation (個人契約では後継を起動しない)。
@@ -98,7 +99,7 @@ export function createAutoSuccessionWatcher(ports: AutoSuccessionWatcherPorts): 
   };
 
   const visit = async (session: SessionRow, settings: SuccessionSettings): Promise<void> => {
-    const idle = isSessionIdle(ports.lastFrame(session.id), ports.now(), settings.quietSec);
+    const idle = isSessionIdle(await ports.lastFrame(session.id), ports.now(), settings.quietSec);
     await ports.repoAgents.sweep(session, idle);
     await maybeHandover(session, idle, settings);
   };
@@ -109,7 +110,7 @@ export function createAutoSuccessionWatcher(ports: AutoSuccessionWatcherPorts): 
       running = true;
       try {
         const settings = ports.settings();
-        for (const session of ports.listActiveSessions()) {
+        for (const session of await ports.listActiveSessions()) {
           try {
             await visit(session, settings);
           } catch (error) {

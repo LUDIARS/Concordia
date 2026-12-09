@@ -15,10 +15,11 @@ import { decideSidecarInvoke, type SidecarChildRunFacts } from "./gate.js";
 import { parseSidecarPacket, renderSidecarPacket, type PacketIssue, type SidecarPacket } from "./packet.js";
 import { ASTRA_WITH_SIDECAR_PROFILE, isSidecarParentMetadata } from "./profile.js";
 import type { SidecarInvokeEventRow, SidecarRecordsRepo } from "./records-repo.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export interface SidecarInvokeGuardPorts {
   resolveChildSpec?: () => import("./profile.js").SidecarModelSpec | Promise<import("./profile.js").SidecarModelSpec>;
-  findSession: (sessionId: string) => { metadata: string | null; branch: string | null } | null;
+  findSession: (sessionId: string) => Awaitable<{ metadata: string | null; branch: string | null } | null>;
   findTemplateByCallName: (callName: string) => Promise<DelegationTemplateRow | null>;
   listRunsByParentSession: (sessionId: string) => Promise<DelegationRunRow[]>;
   records: Pick<SidecarRecordsRepo, "recordInvokeEvent" | "listInvokeEvents">;
@@ -43,7 +44,7 @@ export type SidecarInvokeGuardResult =
 export async function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request: SidecarInvokeRequest): Promise<SidecarInvokeGuardResult> {
   const parentId = request.parent_session_id;
   if (!parentId) return { kind: "not_sidecar" };
-  const parent = ports.findSession(parentId);
+  const parent = await ports.findSession(parentId);
   if (!parent || !isSidecarParentMetadata(parent.metadata)) return { kind: "not_sidecar" };
 
   const reject = (status: 400 | 409, code: string, detail: string, extra: Partial<Extract<SidecarInvokeGuardResult, { kind: "reject" }>> = {}) => {

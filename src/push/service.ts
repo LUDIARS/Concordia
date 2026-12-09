@@ -24,7 +24,7 @@ export class WebPushService {
 
   start(): () => void {
     return eventBus.subscribe((event) => {
-      void this.notifyFor(event).catch(() => {
+      return this.notifyFor(event).catch(() => {
         // Subscription credentials are intentionally omitted from this event.
         eventBus.emit({
           type: "error.reported",

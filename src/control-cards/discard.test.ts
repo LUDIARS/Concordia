@@ -65,7 +65,7 @@ function setup() {
   session.run("ended", "ended");
   let ownershipFails = false;
   const sync = (readings: SourceReading[]) => syncControlCards({
-    repo, sources: { read: () => readings }, sessionEnded: () => false,
+    repo, sources: { read: async () => readings }, sessionEnded: () => false,
     ownership: () => { if (ownershipFails) throw new Error("db busy"); return readCardOwnership(db); },
     now: () => NOW, id: () => `card-${++seq}`, onChange: (change) => changes.push(change), log,
   });
@@ -86,35 +86,35 @@ function confirmRun(db: ReturnType<typeof makeTestDb>, id: string, prNumber: num
 }
 
 describe("同期での破棄 (実装メモ 14、CC-V5-INV-08)", () => {
-  it("keeps a sessionless kaizen judgment open until human resolution and does not reopen it", () => {
+  it("keeps a sessionless kaizen judgment open until human resolution and does not reopen it", async () => {
     const h = setup();
     const input = { key: "kaizen-1", project: "Cc", summary: "対象外の改善案" };
     const card = h.service.openKaizenJudgment(input);
-    h.sync([]);
+    await h.sync([]);
     expect(h.repo.listOpen()).toContainEqual(expect.objectContaining({ id: card.id, card_kind: "human_judgment" }));
     expect(h.service.markDone(card.id, "tester")).toMatchObject({ kind: "updated", card: { state: "closed" } });
     expect(h.service.openKaizenJudgment(input)).toMatchObject({ id: card.id, state: "closed" });
   });
-  it("discards open judgment cards whose session ended, keeps active ones, and never reopens them", () => {
+  it("discards open judgment cards whose session ended, keeps active ones, and never reopens them", async () => {
     const h = setup();
     const readings: SourceReading[] = [{ kind: "ask-card", readable: true, items: [item("ask-card", "q-alive", "alive"), item("ask-card", "q-ended", "ended")] }];
     // 破棄の判定が読めない巡回では開いたまま作る (何も捨てない)。
     h.failOwnership(true);
-    h.sync(readings);
+    await h.sync(readings);
     expect(h.repo.listOpen().map((card) => card.source_key).sort()).toEqual(["q-alive", "q-ended"]);
     h.failOwnership(false);
-    h.sync(readings);
+    await h.sync(readings);
     expect(h.repo.listOpen().map((card) => card.source_key)).toEqual(["q-alive"]);
     expect(h.repo.findBySource("ask-card", "q-ended")).toMatchObject({ state: "discarded", discard_reason: "session_inactive", discarded_at: NOW, remind_at: null });
     // 出所がまだ開いていても開き直さない。
-    h.sync(readings);
-    h.sync(readings);
+    await h.sync(readings);
+    await h.sync(readings);
     expect(h.repo.findBySource("ask-card", "q-ended")?.state).toBe("discarded");
     // 破棄は依頼窓口へ知らせない。
     expect(h.changes.map((change) => `${change.kind}:${change.card.source_key}`)).toEqual(["opened:q-alive", "opened:q-ended"]);
   });
 
-  it("creates new sources of inactive owners as discarded from the start, judging session-less confirm-pending by the PR author", () => {
+  it("creates new sources of inactive owners as discarded from the start, judging session-less confirm-pending by the PR author", async () => {
     const h = setup();
     confirmRun(h.db, "r-alive", 1, "alive");
     confirmRun(h.db, "r-ended", 2, "ended");
@@ -123,7 +123,7 @@ describe("同期での破棄 (実装メモ 14、CC-V5-INV-08)", () => {
       { kind: "confirm-pending", readable: true, items: ["r-alive", "r-ended", "r-unknown"].map((id) => item("confirm-pending", `confirm-pending:${id}`, null)) },
       { kind: "management-waiting-human", readable: true, items: [item("management-waiting-human", "management:1", null)] },
     ];
-    h.sync(readings);
+    await h.sync(readings);
     expect(h.repo.listOpen().map((card) => card.source_key).sort()).toEqual(["confirm-pending:r-alive", "management:1"]);
     expect(h.repo.findBySource("confirm-pending", "confirm-pending:r-ended")).toMatchObject({ state: "discarded", discard_reason: "session_inactive" });
     expect(h.repo.findBySource("confirm-pending", "confirm-pending:r-unknown")).toMatchObject({ state: "discarded", discard_reason: "session_unresolved" });
@@ -132,15 +132,15 @@ describe("同期での破棄 (実装メモ 14、CC-V5-INV-08)", () => {
     expect(h.changes.map((change) => change.card.source_key).sort()).toEqual(["confirm-pending:r-alive", "management:1"]);
   });
 
-  it("leaves human action cards of ended sessions to their own rules", () => {
+  it("leaves human action cards of ended sessions to their own rules", async () => {
     const h = setup();
-    h.sync([{ kind: "session-unresponsive", readable: true, items: [item("session-unresponsive", "unresponsive:ended", "ended")] }]);
+    await h.sync([{ kind: "session-unresponsive", readable: true, items: [item("session-unresponsive", "unresponsive:ended", "ended")] }]);
     expect(h.repo.findBySource("session-unresponsive", "unresponsive:ended")?.state).toBe("open");
   });
 
   it("keeps discarded cards out of triage, reminders, the default listing and the per-session summary", async () => {
     const h = setup();
-    h.sync([{ kind: "ask-card", readable: true, items: [item("ask-card", "q-alive", "alive"), item("ask-card", "q-ended", "ended")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [item("ask-card", "q-alive", "alive"), item("ask-card", "q-ended", "ended")] }]);
     const discarded = h.repo.findBySource("ask-card", "q-ended")!;
     // 催促の時刻が来ていても出さない。
     h.db.prepare("UPDATE control_cards SET remind_at = ?").run(NOW - 1);

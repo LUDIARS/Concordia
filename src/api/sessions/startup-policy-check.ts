@@ -62,8 +62,26 @@ async function boundedSearchGuidance(guidance: RepositorySearchGuidance, root: s
 }
 
 /** Registration and hook checks share one resolver; hook observations never rebind a session. */
-export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promise<{ revision: string | null; changed: boolean; delivery: "unconfirmed"; stale?: boolean }> {
-  const session = deps.repo.findSession(id);
+type RefreshResult = { revision: string | null; changed: boolean; delivery: "unconfirmed"; stale?: boolean };
+
+/**
+ * 同じセッションへの点検が重なったら、走っている点検の結果を共有する。
+ * 読み出しと書き込みの間に DB の await が挟まるので、並べて走らせると両方が古い基準で差分を送ってしまう。
+ */
+const inFlightRefresh = new Map<string, Promise<RefreshResult>>();
+
+export function refreshStartupPolicy(deps: PolicyDeps, id: string): Promise<RefreshResult> {
+  const running = inFlightRefresh.get(id);
+  if (running) return running;
+  const started = runStartupPolicyRefresh(deps, id).finally(() => {
+    if (inFlightRefresh.get(id) === started) inFlightRefresh.delete(id);
+  });
+  inFlightRefresh.set(id, started);
+  return started;
+}
+
+async function runStartupPolicyRefresh(deps: PolicyDeps, id: string): Promise<RefreshResult> {
+  const session = await deps.repo.findSession(id);
   if (!session) return { revision: null, changed: false, delivery: "unconfirmed" };
   const baseline = readStartupPolicy(session.metadata);
   // 起動時の注入を「初期だけ」にした部署は、 作業ポリシーの更新もプロジェクト規則も送らない (departments.md §9.5)。
@@ -71,7 +89,7 @@ export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promis
     return { revision: baseline?.revision ?? null, changed: false, delivery: "unconfirmed" };
   }
   const { policy } = await resolveStartupPolicy(deps, session, baseline?.fields.requestedBranch || null);
-  const current = deps.repo.findSession(id);
+  const current = await deps.repo.findSession(id);
   if (!current || current.repo_path !== session.repo_path || current.branch !== session.branch
     || current.repo_origin !== session.repo_origin || current.target_project !== session.target_project
     || current.provider !== session.provider
@@ -84,15 +102,15 @@ export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promis
   // 配送は deliverScheduledStartupPolicy が 1 回だけ行い、プロジェクト規則もその後に届ける。
   if (baseline?.delivery === "scheduled") {
     if (baseline.revision !== policy.revision) {
-      deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [STARTUP_POLICY_KEY]: { ...policy, delivery: "scheduled" } }));
+      await deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [STARTUP_POLICY_KEY]: { ...policy, delivery: "scheduled" } }));
     }
     return { revision: policy.revision, changed: baseline.revision !== policy.revision, delivery: "unconfirmed" };
   }
   const text = startupPolicyDelta(baseline, policy);
   if (text) {
     const ts = Math.floor(Date.now() / 1000);
-    deps.repo.appendEvent({ session_id: id, ts, kind: "inject", payload: { source: SESSION_WORK_POLICY_SOURCE, text, revision: policy.revision } });
-    deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [STARTUP_POLICY_KEY]: policy }));
+    await deps.repo.appendEvent({ session_id: id, ts, kind: "inject", payload: { source: SESSION_WORK_POLICY_SOURCE, text, revision: policy.revision } });
+    await deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [STARTUP_POLICY_KEY]: policy }));
     eventBus.emit({ type: "session.inject", target_session_id: id, text, source: SESSION_WORK_POLICY_SOURCE, ts });
   }
   // 登録が確定したプロジェクト (と触った別リポのプロジェクト) の実装ポリシー / ルール本文を届ける。
@@ -111,7 +129,7 @@ export async function refreshStartupPolicy(deps: PolicyDeps, id: string): Promis
  */
 export async function deliverScheduledStartupPolicy(deps: PolicyDeps, id: string, loggedRevision: string | null): Promise<string | null> {
   let delivered: StartupPolicySnapshot | null = null;
-  deps.repo.updateMetadata(id, (metadata) => {
+  await deps.repo.updateMetadata(id, (metadata) => {
     const current = readStartupPolicy(JSON.stringify(metadata));
     if (current?.delivery !== "scheduled") return metadata;
     delivered = current;
@@ -122,7 +140,7 @@ export async function deliverScheduledStartupPolicy(deps: PolicyDeps, id: string
   const ts = Math.floor(Date.now() / 1000);
   // 登録時に記録した版と違う版を送るときだけ、実際に送った本文を記録する。
   if (policy.revision !== loggedRevision) {
-    deps.repo.appendEvent({ session_id: id, ts, kind: "inject", payload: { source: SESSION_WORK_POLICY_SOURCE, text: policy.text, revision: policy.revision } });
+    await deps.repo.appendEvent({ session_id: id, ts, kind: "inject", payload: { source: SESSION_WORK_POLICY_SOURCE, text: policy.text, revision: policy.revision } });
   }
   eventBus.emit({ type: "session.inject", target_session_id: id, text: policy.text, source: SESSION_WORK_POLICY_SOURCE, ts });
   await deliverProjectRules({
@@ -140,7 +158,7 @@ export function requestStartupPolicyRefresh(deps: PolicyDeps, id: string): void 
 
 export function registerStartupPolicyCheck(app: Hono, deps: PolicyDeps): void {
   app.post("/:id/startup-policy-check", async (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+    const session = await deps.repo.findSession(c.req.param("id"));
     if (!session || session.status !== "active") return c.json({ ok: false, reason: "active_session_required" }, 404);
     const parsed = z.object({ cwd: z.string().min(1).max(4096), branch: z.string().max(256).nullable(),
       provider: z.string().max(80) }).strict().safeParse(await c.req.json().catch(() => null));

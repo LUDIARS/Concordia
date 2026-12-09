@@ -34,7 +34,7 @@ const ReadSchema = z.object({
 export function registerMessagesRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.get("/:id/links", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (!deps.delegation) return c.json({ error: "delegation_unavailable" }, 503);
 
     const parents = (await deps.delegation.listRunsByChildSession(id))
@@ -56,41 +56,41 @@ export function registerMessagesRoutes(app: Hono, deps: SessionsApiDeps): void {
     return c.json({ parents, children });
   });
 
-  app.get("/:id/messages", (c) => {
+  app.get("/:id/messages", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const query = ListQuerySchema.safeParse(c.req.query());
     if (!query.success) return c.json({ error: query.error.message }, 400);
-    const messages = deps.sessionMessages.list(id, query.data);
+    const messages = await deps.sessionMessages.list(id, query.data);
     // Current state must survive pagination/history growth and a browser reconnect.
     if (query.data.before === undefined && query.data.after === undefined) {
-      const turn = deps.sessionMessages.currentTurn(id);
+      const turn = await deps.sessionMessages.currentTurn(id);
       if (turn && !messages.some((message) => message.id === turn.id)) messages.push(turn);
     }
     return c.json({ messages });
   });
 
-  app.get("/:id/messages/unread", (c) => {
+  app.get("/:id/messages/unread", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const query = UnreadQuerySchema.safeParse({ client_id: c.req.query("client_id") });
     if (!query.success) return c.json({ error: query.error.message }, 400);
-    const read = deps.sessionMessageReads.get(query.data.client_id, id);
+    const read = await deps.sessionMessageReads.get(query.data.client_id, id);
     const lastReadId = read?.last_read_id ?? 0;
-    const unread = deps.sessionMessages.countAfter(id, lastReadId);
+    const unread = await deps.sessionMessages.countAfter(id, lastReadId);
     return c.json({ last_read_id: lastReadId, unread });
   });
 
   app.post("/:id/messages/read", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = ReadSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const latestId = deps.sessionMessages.latest(id)?.id ?? 0;
+    const latestId = (await deps.sessionMessages.latest(id))?.id ?? 0;
     const lastReadId = Math.min(parsed.data.last_read_id, latestId);
-    deps.sessionMessageReads.upsert(parsed.data.client_id, id, lastReadId, nowSec());
-    const stored = deps.sessionMessageReads.get(parsed.data.client_id, id);
+    await deps.sessionMessageReads.upsert(parsed.data.client_id, id, lastReadId, nowSec());
+    const stored = await deps.sessionMessageReads.get(parsed.data.client_id, id);
     return c.json({ ok: true, last_read_id: stored?.last_read_id ?? 0 });
   });
 }

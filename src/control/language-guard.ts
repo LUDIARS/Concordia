@@ -18,6 +18,7 @@ import { eventBus, type ConcordiaEvent } from "../events.js";
 import { judgeLanguageDrift, isJapaneseProse } from "./language-drift.js";
 import { allowAutoInject, type PendingQuestionProbe } from "./pending-question-blocker.js";
 import { parseRequesterSource } from "./requester.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const LANGUAGE_GUARD_SOURCE = "auto:language-guard";
 /** 同じセッションへ補正を入れる最短間隔 (秒)。日英が交互に出ても補正を連打しない。 */
@@ -39,16 +40,16 @@ interface SessionLanguageState {
 
 export interface LanguageGuardDeps {
   isEnabled(): boolean;
-  isActiveSession(sessionId: string): boolean;
+  isActiveSession(sessionId: string): Awaitable<boolean>;
   hasPendingQuestion?: PendingQuestionProbe;
-  inject(sessionId: string, text: string, at: number): void;
+  inject(sessionId: string, text: string, at: number): Awaitable<void>;
   now(): number;
   log?: { info: (message: string) => void };
 }
 
 export interface LanguageGuard {
   /** assistant の発言を 1 つ見る。 frameTs は frame の時刻 (秒)。 */
-  onAssistantText(sessionId: string, text: string, frameTs: number): void;
+  onAssistantText(sessionId: string, text: string, frameTs: number): Promise<void>;
   /** 人間の発言が届いた (新しい指示なので補正の機会を戻す)。 */
   onHumanInject(sessionId: string): void;
   forget(sessionId: string): void;
@@ -66,7 +67,7 @@ export function createLanguageGuard(deps: LanguageGuardDeps): LanguageGuard {
   };
 
   return {
-    onAssistantText(sessionId, text, frameTs) {
+    async onAssistantText(sessionId, text, frameTs) {
       if (!deps.isEnabled()) return;
       const now = deps.now();
       if (now - frameTs > LANGUAGE_GUARD_STALE_FRAME_SEC) return;
@@ -75,13 +76,16 @@ export function createLanguageGuard(deps: LanguageGuardDeps): LanguageGuard {
         if (state.corrected && isJapaneseProse(text)) state.corrected = false;
         return;
       }
-      if (state.corrected) return;
-      if (state.lastInjectedAt !== null && now - state.lastInjectedAt < LANGUAGE_GUARD_COOLDOWN_SEC) return;
-      if (!deps.isActiveSession(sessionId)) return;
+      const blocked = (): boolean => state.corrected
+        || (state.lastInjectedAt !== null && now - state.lastInjectedAt < LANGUAGE_GUARD_COOLDOWN_SEC);
+      if (blocked()) return;
+      if (!(await deps.isActiveSession(sessionId))) return;
+      // 問い合わせを待つ間に別の frame が補正を済ませていれば、 重ねて送らない。
+      if (blocked()) return;
       if (!allowAutoInject({ probe: deps.hasPendingQuestion, sessionId, source: LANGUAGE_GUARD_SOURCE, log: deps.log })) return;
-      deps.inject(sessionId, LANGUAGE_GUARD_TEXT, now);
       state.corrected = true;
       state.lastInjectedAt = now;
+      await deps.inject(sessionId, LANGUAGE_GUARD_TEXT, now);
       deps.log?.info(`language guard injected session=${sessionId}`);
     },
     onHumanInject(sessionId) {
@@ -119,19 +123,22 @@ export interface StartLanguageGuardOptions {
 export function startLanguageGuard(opts: StartLanguageGuardOptions): { stop(): void } {
   const guard = createLanguageGuard({
     isEnabled: opts.isEnabled,
-    isActiveSession: (sessionId) => opts.repo.findSession(sessionId)?.status === "active",
+    isActiveSession: async (sessionId) => (await opts.repo.findSession(sessionId))?.status === "active",
     hasPendingQuestion: opts.hasPendingQuestion,
     now: opts.now ?? (() => Math.floor(Date.now() / 1000)),
     log: opts.log,
-    inject: (sessionId, text, at) => {
-      opts.repo.appendEvent({ session_id: sessionId, ts: at, kind: "inject", payload: { text, source: LANGUAGE_GUARD_SOURCE } });
+    inject: async (sessionId, text, at) => {
+      await opts.repo.appendEvent({ session_id: sessionId, ts: at, kind: "inject", payload: { text, source: LANGUAGE_GUARD_SOURCE } });
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source: LANGUAGE_GUARD_SOURCE, ts: at });
     },
   });
   const unsubscribe = eventBus.subscribe((ev) => {
     if (ev.type === "transcript.frame") {
       const text = assistantTextOf(ev);
-      if (text) guard.onAssistantText(ev.target_session_id, text, ev.ts);
+      if (text) {
+        return guard.onAssistantText(ev.target_session_id, text, ev.ts)
+          .catch((error) => opts.log?.info(`language guard failed session=${ev.target_session_id}: ${String(error)}`));
+      }
       return;
     }
     if (ev.type === "session.inject") {

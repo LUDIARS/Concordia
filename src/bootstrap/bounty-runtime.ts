@@ -35,6 +35,7 @@ import { startPeriodic, type PeriodicHandle } from "./periodic.js";
 import { resolveSubsidiaryBotToken } from "../deploy/service-deployed-runtime.js";
 import type { InvokeInput } from "../delegation/contracts.js";
 import type { InvokeResult } from "../delegation/service.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const BOUNTY_TICK_MS = 2 * 60_000;
 
@@ -57,7 +58,7 @@ export interface BountyRuntimeDeps {
   /** バウンティ企画 (§0 §18)。 企画の管理 API が使う。 */
   events: BountyEventService;
   sessions: {
-    find(id: string): { status: string; ended_at: number | null } | null;
+    find(id: string): Awaitable<{ status: string; ended_at: number | null } | null>;
     inject(sessionId: string, text: string): void;
   };
   meta: { get(key: string): string | null; set(key: string, value: string): void; delete(key: string): void };
@@ -89,8 +90,8 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
   const project = (code: string) => deps.projectCodes.findByCode(code);
   const hotfixDailyLimit = () => parseBountyHotfixDailyLimit(deps.readSetting(BOUNTY_HOTFIX_DAILY_LIMIT_KEY));
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const sessionActive = (id: string) => {
-    const row = deps.sessions.find(id);
+  const sessionActive = async (id: string) => {
+    const row = await deps.sessions.find(id);
     return !!row && row.ended_at === null && !INACTIVE.has(row.status);
   };
 
@@ -151,8 +152,8 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
         });
         if (!response.ok) throw new Error(`Discord rejected the bounty notice (${response.status})`);
       },
-      injectSession: (sessionId, text) => {
-        if (!sessionActive(sessionId)) return false;
+      injectSession: async (sessionId, text) => {
+        if (!await sessionActive(sessionId)) return false;
         deps.sessions.inject(sessionId, text);
         return true;
       },

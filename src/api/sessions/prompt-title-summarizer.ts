@@ -1,13 +1,14 @@
 import type { RunClaudeFn } from "../../rules/claude-runner.js";
 import { decidePromptTitle, normalizeSummarizedTitle, type PromptTitleDecision } from "./prompt-title.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 /** 人の指示本文を 1 行タイトルへ要約する口。 失敗・使えない出力は null。 */
 export type PromptTitleSummarizer = (body: string, previous?: string | null) => Promise<string | null>;
 
 /** current_task の読み書きだけを要求する (session-lifecycle の SessionsRepo が満たす)。 */
 export interface PromptTitleStore {
-  findSession(id: string): { current_task: string | null } | undefined | null;
-  patchSession(id: string, patch: { current_task: string }): void;
+  findSession(id: string): Awaitable<{ current_task: string | null } | undefined | null>;
+  patchSession(id: string, patch: { current_task: string }): void | Promise<void>;
 }
 
 export interface ApplyPromptTitleInput {
@@ -36,7 +37,7 @@ const pendingTitles = new WeakMap<PromptTitleStore, Map<string, symbol>>();
  * 2. 人の指示でも、要約で文脈を確認するまでは既存タイトルを維持する。
  * 3. 最新の依頼であり、手動変更も無いときだけ確定した要約を反映する。
  */
-export function applyPromptTitle(input: ApplyPromptTitleInput): ApplyPromptTitleResult {
+export async function applyPromptTitle(input: ApplyPromptTitleInput): Promise<ApplyPromptTitleResult> {
   const decision = decidePromptTitle(input.text);
   if (decision.kind === "control") return { decision, summarized: Promise.resolve() };
   let pending = pendingTitles.get(input.store);
@@ -45,17 +46,17 @@ export function applyPromptTitle(input: ApplyPromptTitleInput): ApplyPromptTitle
   pending.delete(input.sessionId);
   const summarize = input.summarize;
   if (!summarize) return { decision, summarized: Promise.resolve() };
-  const session = input.store.findSession(input.sessionId);
+  const session = await input.store.findSession(input.sessionId);
   if (!session) return { decision, summarized: Promise.resolve() };
   const previous = session.current_task;
   const token = Symbol();
   pending.set(input.sessionId, token);
   const summarized = Promise.resolve().then(() => summarize(decision.body, previous))
-    .then((title) => {
+    .then(async (title) => {
       if (!title || title === previous || pending.get(input.sessionId) !== token) return;
       // 要約待ちの間に次の指示や手動 rename が入ったら、 新しい方を残す。
-      if (input.store.findSession(input.sessionId)?.current_task !== previous) return;
-      input.store.patchSession(input.sessionId, { current_task: title });
+      if ((await input.store.findSession(input.sessionId))?.current_task !== previous) return;
+      await input.store.patchSession(input.sessionId, { current_task: title });
       input.onSummarized?.(input.sessionId, title);
     })
     .catch(() => { /* Optional naming must preserve the established title on failure. */ })

@@ -42,7 +42,7 @@ export async function captureAgyUsageBinding(
   request = fetchFromLictor,
   resolvePath = trustedAgyPath,
 ): Promise<void> {
-  const target = resolveLictorTarget(repo, session.id);
+  const target = await resolveLictorTarget(repo, session.id);
   if ("error" in target || !Number.isInteger(target.port) || target.port <= 0 || target.port > 65535) return;
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const metaResponse = await request(target.port, "/v1/meta", { signal, redirect: "error" });
@@ -57,11 +57,11 @@ export async function captureAgyUsageBinding(
   const path = await readBoundPath(await request(target.port, "/v1/transcript?limit=1", { signal, redirect: "error" }));
   const trusted = path ? await resolvePath(path) : null;
   if (!trusted) return;
-  const current = repo.findSession(session.id);
+  const current = await repo.findSession(session.id);
   if (current?.provider !== "antigravity-cli" || current.started_at !== session.started_at) return;
   const binding = { id: basename(trusted, ".db").toLowerCase(), startedAtMs };
   if (agyBindingsForSession(current).some(({ id }) => id === binding.id)) return;
-  repo.updateMetadata(session.id, (data) => ({
+  await repo.updateMetadata(session.id, (data) => ({
     ...data,
     [AGY_USAGE_BINDINGS]: rememberAgyBinding(data[AGY_USAGE_BINDINGS], binding),
   }));

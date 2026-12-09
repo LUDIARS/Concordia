@@ -42,6 +42,7 @@ import {
   type BountyReporterIdentity,
 } from "./reporter.js";
 import { decideBountyTransition, type BountyReportStatus } from "./report-state.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface BountyReportStore {
   create(
@@ -89,7 +90,7 @@ export interface BountyIntakeDeps {
   projects(): ReadonlyArray<BountyProject>;
   /** 会社 (子会社) の関係プロジェクト。 会社が無ければ null。 */
   companyProjects(companyId: string): readonly string[] | null;
-  session(sessionId: string): BountySessionView | null;
+  session(sessionId: string): Awaitable<BountySessionView | null>;
   /** バウンティ企画 (§0)。 未配線なら報告は企画に紐付かない。 */
   events?: BountyEventLookup;
   now?: () => number;
@@ -180,8 +181,8 @@ export class BountyIntakeService {
     this.now = deps.now ?? Date.now;
   }
 
-  submit(input: BountySubmitInput): BountySubmitResult {
-    const actor = this.resolveActor(input.actor);
+  async submit(input: BountySubmitInput): Promise<BountySubmitResult> {
+    const actor = await this.resolveActor(input.actor);
     if (!actor.ok) return actor;
     const fields = normalizeBountyIntake({
       project: input.project,
@@ -250,8 +251,8 @@ export class BountyIntakeService {
   }
 
   /** 取り下げ。 採用前の報告者本人だけ (§9)。 */
-  withdraw(input: { reportId: string; actor: BountyActor }): BountyChangeResult {
-    const allowed = this.reporterOwnChange(input.reportId, input.actor, "withdrawn", "already_decided");
+  async withdraw(input: { reportId: string; actor: BountyActor }): Promise<BountyChangeResult> {
+    const allowed = await this.reporterOwnChange(input.reportId, input.actor, "withdrawn", "already_decided");
     if (!allowed.ok) return allowed;
     const now = this.now();
     const changed = this.deps.reports.transition({
@@ -268,8 +269,8 @@ export class BountyIntakeService {
    * 追記。 情報不足 (needs_info) の報告へ報告者本人が書き足し、 仕分けへ戻す (§9)。
    * 書き足した本文は原文の後ろへ足す (元の報告を消さない)。
    */
-  amend(input: { reportId: string; actor: BountyActor; whatHappened: string; reproSteps: string }): BountyChangeResult {
-    const allowed = this.reporterOwnChange(input.reportId, input.actor, "received", "not_awaiting_info");
+  async amend(input: { reportId: string; actor: BountyActor; whatHappened: string; reproSteps: string }): Promise<BountyChangeResult> {
+    const allowed = await this.reporterOwnChange(input.reportId, input.actor, "received", "not_awaiting_info");
     if (!allowed.ok) return allowed;
     const added = normalizeBountyIntake({ what_happened: input.whatHappened, repro_steps: input.reproSteps });
     if (!added.what_happened && !added.repro_steps) return { ok: false, error: "amendment_empty" };
@@ -340,15 +341,15 @@ export class BountyIntakeService {
   }
 
   /** 報告者本人による、 採用前の報告への変更 (取り下げ・追記) の可否。 */
-  private reporterOwnChange(
+  private async reporterOwnChange(
     reportId: string,
     actorInput: BountyActor,
     to: BountyReportStatus,
     transitionError: BountyIntakeError,
   ):
-    | { ok: true; report: BountyReportRow; eventActor: Pick<BountyReportEventInput, "actor_kind" | "actor_id"> }
-    | { ok: false; error: BountyIntakeError } {
-    const actor = this.resolveActor(actorInput);
+    Promise<| { ok: true; report: BountyReportRow; eventActor: Pick<BountyReportEventInput, "actor_kind" | "actor_id"> }
+    | { ok: false; error: BountyIntakeError }> {
+    const actor = await this.resolveActor(actorInput);
     if (!actor.ok) return actor;
     const report = this.deps.reports.find(reportId);
     if (!report) return { ok: false, error: "report_not_found" };
@@ -376,9 +377,9 @@ export class BountyIntakeService {
     return { ok: true, receipt: this.receiptOf(this.deps.reports.find(reportId)!) };
   }
 
-  private resolveActor(actor: BountyActor): { ok: true; value: ResolvedActor } | { ok: false; error: BountyIntakeError } {
+  private async resolveActor(actor: BountyActor): Promise<{ ok: true; value: ResolvedActor } | { ok: false; error: BountyIntakeError }> {
     if (actor.kind === "session") {
-      const session = this.deps.session(actor.sessionId);
+      const session = await this.deps.session(actor.sessionId);
       if (!session || !session.active) return { ok: false, error: "invalid_session" };
       const recipient = session.companyUnreadable ? null : resolveSessionRecipient({
         requesterDiscordUserId: session.requesterDiscordUserId,

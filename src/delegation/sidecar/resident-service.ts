@@ -7,6 +7,7 @@ import { ResidentSidecarRepo, type ResidentReceipt } from "./lifecycle-repo.js";
 import { sidecarRequestKey, type SidecarPacket } from "./packet.js";
 import type { InvokeInput } from "../contracts.js";
 import { readSubsidiaryId } from "../../shared/subsidiary-id.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 export interface ResidentSidecarPorts {
   residents: ResidentSidecarRepo; runs: DelegationRepo; sessions: SessionsRepo;
   deliver(sessionId: string, text: string, requestId: string): Promise<"delivered" | "unknown">;
@@ -22,13 +23,13 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
   if (previous) return previous;
   const child = ports.residents.findByParent(input.parentId);
   if (!child) return null;
-  const session = child.child_session_id ? ports.sessions.findSession(child.child_session_id) : null;
+  const session = child.child_session_id ? await ports.sessions.findSession(child.child_session_id) : null;
   const marker = readResidentMarker(session?.metadata ?? null);
   const reason = decideResidentReuse(child,{ parentId:input.parentId,repoPath:input.packet.repo_path,
     organization:input.organization,branch:input.packet.child_branch,childActive:session?.status === "active",
     generationMatches: marker?.generation === child.generation && marker.id === child.id });
   if (reason) throw new Error(reason);
-  const parent = ports.sessions.findSession(input.parentId);
+  const parent = await ports.sessions.findSession(input.parentId);
   if (!parent || parent.status !== "active") throw new Error("resident_parent_not_active");
   const parentBinding = {repoPath:parent.repo_path,origin:parent.repo_origin,branch:parent.branch,
     subsidiary:readSubsidiaryId(parent.metadata),task:parent.current_task,targetProject:parent.target_project};
@@ -63,7 +64,7 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
   }
   const text = prepared.text;
   // Recheck ownership immediately before external I/O. No automatic reissue on error.
-  const latestParent = ports.sessions.findSession(input.parentId);
+  const latestParent = await ports.sessions.findSession(input.parentId);
   if (!latestParent || latestParent.status !== "active" || latestParent.repo_path !== parentBinding.repoPath
     || latestParent.repo_origin !== parentBinding.origin || latestParent.branch !== parentBinding.branch
     || readSubsidiaryId(latestParent.metadata) !== parentBinding.subsidiary
@@ -75,7 +76,7 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
     ports.residents.failRequest(input.parentId,key,"resident_parent_binding_changed");
     throw new Error("resident_parent_binding_changed");
   }
-  const latest = ports.sessions.findSession(session.id);
+  const latest = await ports.sessions.findSession(session.id);
   const latestMarker = readResidentMarker(latest?.metadata ?? null);
   if (latest?.status !== "active" || latestMarker?.generation !== child.generation
     || latestMarker.id !== child.id || latestMarker.parentId !== child.parent_id) {
@@ -85,7 +86,7 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
   // pointer; historical run rows remain unchanged and late reports retain IDs.
   await ports.runs.claimChildSession(runId,session.id);
   await ports.runs.reuseRunWorkspace(runId,old);
-  ports.sessions.mergeMetadata(session.id,{delegation_run_id:runId,
+  await ports.sessions.mergeMetadata(session.id,{delegation_run_id:runId,
     delegation_parent_session_id:child.parent_id,delegation_call_name:input.invocation.call_name});
   let delivered: "delivered" | "unknown" = "unknown";
   try { delivered = await ports.deliver(session.id,text,runId); }

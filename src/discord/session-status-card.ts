@@ -470,7 +470,7 @@ export async function reconcileLostStatusCards(
     if (!value) continue;
     scanned += 1;
     const sessionId = key.slice(STATUS_CHANNEL_KEY_PREFIX.length);
-    if (deps.readModel.isSessionActive(sessionId)) continue;
+    if (await deps.readModel.isSessionActive(sessionId)) continue;
     await deleteSessionStatusCard(deps, sessionId);
     removed += 1;
   }

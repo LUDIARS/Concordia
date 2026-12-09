@@ -91,6 +91,10 @@ C-2〜C-5 が終わるまで、同期の repo と口が **同じ better-sqlite3 
   口のトランザクションが開いていないときは何もしない (org-budget の予約の `BEGIN IMMEDIATE` などの動きは変わらない)。
 - 例外: SQLite に固有の凍結した migration (`up(db)`) は、口のトランザクションの中で `withSqliteNative(tx, fn)` を通して生の接続を同期で使う。ほかでは使わない。
 
+- BEGIN の時機: SQLite の driver は口のトランザクションの `BEGIN` を、頼まれた場ではなくイベントループの新しい回 (`setImmediate`) の頭で出す。
+  そこではマイクロタスクの列が空なので、トランザクションの間に走るのはそのトランザクションの続きと、それが起こしたものだけになる。
+  頼まれた場で出していた C-1 の版では、先に口の読み取りを await していた別の処理の続きが、開いたトランザクションの間に同期の repo を呼んで見張りに止められた (C-2 で見つけて直した)。
+
 §3 の `yielded` の検査があるので、口のトランザクションの間にタイマーやネットワークの続きから同期の repo が走ることは起きない
 (起きたらトランザクションの側が失敗する)。残るのは、同じマイクロタスクの並びの中で別の処理が同期の repo を呼ぶ場合で、これを見張りが止める。
 つまり **ひとまとまりの処理 (同じトランザクションに入る書き込み) は、まとめて口へ移す** 。半分だけ移すと見張りに止められる。
@@ -206,3 +210,37 @@ C-5 の 4 本目でまだ同期のまま残した所:
 - `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`: 2 本目に書いたとおり C-2 の後。
 
 移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。
+
+## 10. C-2 (セッション系) で移したもの
+
+口へ移した repo (コンストラクタは `DbQueryable`、メソッドは async):
+
+| repo | 表 |
+|---|---|
+| `SessionsRepo` | `sessions`・`session_events`・`session_reports` (読み直して書く所は `transaction()` / `updateMetadata()` で 1 つの書き込みのトランザクション) |
+| `SessionMessagesRepo`・`SessionMessageReadsRepo`・`makeSessionMessageDeliveryRepo` | `session_messages`・既読・配送 |
+| `SessionTaskRecordsRepo` | `session_task_records` |
+| `EscalationRepo` | `escalation_events` と `sessions.escalation_mode` (セッションの状態として C-2 に入れた) |
+| `TranscriptLogsRepo` | `transcript_logs` (書き込みの列は従来どおり。`flushSync` は無くなり `flush()` を await する) |
+
+- 書き換えと読み直しを分けると間に別の書き込みが挟まる所 (`ws_clients` の増減など) は、1 文の `RETURNING` にした。
+- `inWriteTransaction(db, run)` (`src/db/port/write-transaction.ts`): repo のメソッドが、口なら書き込みのトランザクションを開き、呼ぶ側の書き込みのトランザクションの口ならその中で行う。
+- 型 `Awaitable<T>` (`src/shared/awaitable.ts`): 呼ぶ側へ値を渡す口 (ports) の型を `T | Promise<T>` に広げ、同期の偽物 (テスト) もそのまま渡せるようにした。
+
+呼ぶ側を非同期にするときに踏んだ落とし穴と、その形:
+
+- Promise を値として使う (`if (repo.findSession(id))`、`c.json({ count: repo.count() })`、`array.filter(async …)`) は型で止まらないことがある。真偽・比較・JSON の値・配列の述語に渡す前に await する。
+- `void` を返す口に async 関数を渡すと、待たれずに失敗が消える。口の型を `void | Promise<void>` に広げて呼ぶ側で await するか、待てない所 (イベントの購読など) では `.catch` で記録する。`eventBus.emit` は購読側が返した Promise の reject を記録して握る。
+- イベントの購読が async になると、同じセッションの event の投影の順が崩れる。`SessionMessageService` はセッションごとの待ち行列で 1 件ずつ投影する。
+- 周期の処理 (setInterval) が DB を待つ間に次の回が重なる。走っている間は次の回を飛ばす (または 1 回にまとめる)。
+- 同期の legacy トランザクション (desk の受付、委託キューの claim、taskflow の受け入れ) の中では await できない。必要な値 (常駐の空き・席の数・セッションの状態) を前に読んでから同期のトランザクションへ入る。
+- `updateMetadata(id, update)` の `update` はトランザクションの中で後から走る。結果を変数に受けて読む所は、呼び出しを await してから読む。
+- WS の接続: 確認と `ws_clients` の加算を待つ間に socket が切れうる。`error` の受け手と切断の検知は await の前に同期で付け、加算の後に切れていたら減算を戻す。
+- 「確かめてから印を付ける」が await をまたぐと、並んだ 2 つの依頼が両方通る。印 (進行中の集合・走っている Promise の表) は最初の await の前に付ける (セッションの継承、起動ポリシーの点検)。
+- `eventBus.emit` は購読側を待たずに返る。購読側の結果を確かめるテストや停止前の片付けは `eventBus.whenIdle()` で待つ。購読側は待たせたい Promise を `void` で捨てずに返す。
+
+同期のまま残した所 (次の段で移す):
+
+- セッション系の表を生の SQL で読む所: pending-question のライフサイクル、個人データの repo、conflux・委託の管理の読み取り、管制カードの human-wait の読み取り。いずれも口のトランザクションの外で同期に読む。
+- `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
+- 組織キーの予算 (`src/org-budget/*`) は移さない。

@@ -8,14 +8,15 @@
  */
 
 import { decideInjectReceiver } from "./inject-receiver-policy.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const STARTUP_DELIVERY_MIN_DELAY_MS = 1_500;
 export const STARTUP_DELIVERY_POLL_MS = 500;
 export const STARTUP_DELIVERY_MAX_WAIT_MS = 60_000;
 
 export interface StartupDeliveryPorts {
-  metadata(sessionId: string): string | null;
-  isActive(sessionId: string): boolean;
+  metadata(sessionId: string): Awaitable<string | null>;
+  isActive(sessionId: string): Awaitable<boolean>;
   /** 未注入なら受信相手を確かめずに最短の待ちで送る。 */
   hasReceiver?: (sessionId: string) => boolean;
   warn(message: string): void;
@@ -45,22 +46,24 @@ export function scheduleStartupDelivery(
   const attempt = (delayMs: number): void => {
     setTimer(() => {
       waitedMs += delayMs;
-      try {
-        // Shutdown can close the repository before this delayed delivery runs.
-        if (!ports.isActive(sessionId)) return;
-        const waiting = ports.hasReceiver !== undefined && decideInjectReceiver({
-          metadata: ports.metadata(sessionId), hasReceiver: ports.hasReceiver(sessionId),
-        }) === "not_connected";
-        if (waiting && waitedMs < STARTUP_DELIVERY_MAX_WAIT_MS) {
-          attempt(STARTUP_DELIVERY_POLL_MS);
+      void (async () => {
+        try {
+          // Shutdown can close the repository before this delayed delivery runs.
+          if (!await ports.isActive(sessionId)) return;
+          const waiting = ports.hasReceiver !== undefined && decideInjectReceiver({
+            metadata: await ports.metadata(sessionId), hasReceiver: ports.hasReceiver(sessionId),
+          }) === "not_connected";
+          if (waiting && waitedMs < STARTUP_DELIVERY_MAX_WAIT_MS) {
+            attempt(STARTUP_DELIVERY_POLL_MS);
+            return;
+          }
+          if (waiting) ports.warn(`startup delivery without a receiver session=${sessionId} waited_ms=${waitedMs}`);
+        } catch (error) {
+          ports.warn(`startup delivery skipped session=${sessionId}: ${(error as Error).message}`);
           return;
         }
-        if (waiting) ports.warn(`startup delivery without a receiver session=${sessionId} waited_ms=${waitedMs}`);
-      } catch (error) {
-        ports.warn(`startup delivery skipped session=${sessionId}: ${(error as Error).message}`);
-        return;
-      }
-      void send();
+        await send();
+      })();
     }, delayMs);
   };
 

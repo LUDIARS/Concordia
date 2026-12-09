@@ -1,6 +1,7 @@
 import { isPidAlive, stopSessionByLictorPid, type StopResult } from "./stop-session.js";
 import { scanAgentProcesses, type RunningAgentProc } from "./agent-process-scan.js";
 import { matchesObservedProcessGeneration, parseAgentClientPid, parseLictorPid } from "./session-process-metadata.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export { SESSION_END_PENDING_AT_KEY, isSessionEndPending, isSessionEndPendingOlderThan, sessionEndPendingAt } from "./session-end-request-state.js";
 
@@ -17,7 +18,7 @@ export interface CompletedSessionStopDeps {
   scanProcesses?: () => Promise<RunningAgentProc[]>;
   nowSec?: () => number;
   /** Recheck the durable request after process observation and before each stop. */
-  isStillOwned?: () => boolean;
+  isStillOwned?: () => Awaitable<boolean>;
 }
 
 /**
@@ -38,7 +39,7 @@ export async function stopCompletedSessionProcesses(
   const nowSec = (deps.nowSec ?? (() => Date.now() / 1000))();
 
   for (const pid of pids) {
-    if (deps.isStillOwned && !deps.isStillOwned()) {
+    if (deps.isStillOwned && !await deps.isStillOwned()) {
       result.failed.push({ pid, error: "session-end request ownership changed" });
       continue;
     }
@@ -51,8 +52,8 @@ export async function stopCompletedSessionProcesses(
       result.failed.push({ pid, error: "process generation does not match session ownership" });
       continue;
     }
-    const stopped = await stopOnce(pid, () => {
-      if (deps.isStillOwned && !deps.isStillOwned()) {
+    const stopped = await stopOnce(pid, async () => {
+      if (deps.isStillOwned && !await deps.isStillOwned()) {
         return Promise.resolve({ ok: false, error: "session-end request ownership changed" });
       }
       return stopProcess(pid);

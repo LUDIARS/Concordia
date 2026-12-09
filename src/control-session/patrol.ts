@@ -28,11 +28,12 @@ import {
   type PatrolNudgeState,
 } from "./patrol-nudge-policy.js";
 import { nextReviewLookupStreak } from "./review-status-source.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ControlPatrolDeps {
   board: Pick<ControlBoardRepo, "find" | "saveClassification">;
   facts: ClassifyFactPorts;
-  findSession(sessionId: string): SessionRow | null;
+  findSession(sessionId: string): Awaitable<SessionRow | null>;
   probes: EligibilityProbes;
   inject: InjectPort;
   /** 管制チャンネルへの投稿。チャンネルが無い・失敗なら false。 */

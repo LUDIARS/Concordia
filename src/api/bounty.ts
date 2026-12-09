@@ -129,7 +129,7 @@ export function bountyRouter(deps: BountyApiDeps): Hono {
     const actor = readActor(parsed.data);
     if (!actor) return c.json({ error: "invalid_actor" }, 400);
     if (!operatorAllowed(actor, (name) => c.req.header(name), deps.verifyOperator)) return c.json(OPERATOR_UNAUTHORIZED, 403);
-    const result = deps.intake.submit({
+    const result = await deps.intake.submit({
       actor,
       clientKey: parsed.data.client_key ?? null,
       project: parsed.data.project ?? null,
@@ -152,7 +152,7 @@ export function bountyRouter(deps: BountyApiDeps): Hono {
     const actor = parsed.success ? readActor(parsed.data) : null;
     if (!actor) return c.json({ error: "invalid_actor" }, 400);
     if (!operatorAllowed(actor, (name) => c.req.header(name), deps.verifyOperator)) return c.json(OPERATOR_UNAUTHORIZED, 403);
-    const result = deps.intake.withdraw({ reportId: c.req.param("id"), actor });
+    const result = await deps.intake.withdraw({ reportId: c.req.param("id"), actor });
     if (!result.ok) return c.json(refuse(result.error), STATUS[result.error]);
     return c.json(receiptBody(result.receipt));
   });
@@ -163,7 +163,7 @@ export function bountyRouter(deps: BountyApiDeps): Hono {
     const actor = readActor(parsed.data);
     if (!actor) return c.json({ error: "invalid_actor" }, 400);
     if (!operatorAllowed(actor, (name) => c.req.header(name), deps.verifyOperator)) return c.json(OPERATOR_UNAUTHORIZED, 403);
-    const result = deps.intake.amend({
+    const result = await deps.intake.amend({
       reportId: c.req.param("id"),
       actor,
       whatHappened: parsed.data.what_happened ?? "",

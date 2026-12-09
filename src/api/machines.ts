@@ -20,8 +20,8 @@ export interface MachinesApiDeps {
 export function machinesRouter(deps: MachinesApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
-    const machines = deps.repo.listMachines();
+  app.get("/", async (c) => {
+    const machines = await deps.repo.listMachines();
     return c.json({ machines });
   });
 

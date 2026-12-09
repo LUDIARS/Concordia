@@ -52,11 +52,11 @@ function pad(n: number): string {
   return n < 10 ? "0" + n : String(n);
 }
 
-export function aggregateDay(
+export async function aggregateDay(
   date_iso: string,
   sessions: SessionRow[],
-  sessionsRepo: SessionsRepo,
-): DayBullets {
+  sessionsRepo: Pick<SessionsRepo, "allEvents">,
+): Promise<DayBullets> {
   const bullets: DayBullets = {
     date_iso,
     session_count: sessions.length,
@@ -92,7 +92,7 @@ export function aggregateDay(
     else if (s.repo_path) repos.add(s.repo_path);
 
     let evCount = 0;
-    const events = sessionsRepo.allEvents(s.id);
+    const events = await sessionsRepo.allEvents(s.id);
     for (const ev of events) {
       bullets.events[ev.kind] = (bullets.events[ev.kind] ?? 0) + 1;
       evCount++;

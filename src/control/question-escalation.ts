@@ -20,6 +20,7 @@ import { eventBus } from "../events.js";
 import { lastHumanRequester } from "./requester.js";
 import type { SessionEventRow } from "../shared/types.js";
 import { createChildLogger } from "../shared/logger.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("question-escalation");
 
@@ -166,7 +167,7 @@ export function makeQuestionEscalationDeps(
         parent_session_id: row.parent_session_id,
         multi_select: row.multi_select === 1,
       })),
-    escalate: (row) => escalateQuestionToHuman(escalateDeps, row, null),
+    escalate: async (row) => await escalateQuestionToHuman(escalateDeps, row, null),
     graceSec: wiring.graceSec,
   };
 }
@@ -174,8 +175,8 @@ export function makeQuestionEscalationDeps(
 /** {@link escalateQuestionToHuman} が触る最小の依存。 */
 export interface EscalateDeps {
   repo: {
-    recentEvents(sessionId: string, limit: number): SessionEventRow[];
-    appendEvent(e: { session_id: string; ts: number; kind: string; payload: unknown }): void;
+    recentEvents(sessionId: string, limit: number): Awaitable<SessionEventRow[]>;
+    appendEvent(e: { session_id: string; ts: number; kind: string; payload: unknown }): void | Promise<void>;
   };
   questions: {
     markEscalated(id: number): boolean;
@@ -222,9 +223,9 @@ export async function escalateQuestionToHuman(
   const ts = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
   // 宛先は子 → 親の順で直近の human requester を引く (委託子の inject source は
   // delegation:* で人間として解決できないため、 親の履歴へフォールバックする)。
-  const requester = lastHumanRequester(deps.repo.recentEvents(row.session_id, 50))
+  const requester = lastHumanRequester(await deps.repo.recentEvents(row.session_id, 50))
     ?? (row.parent_session_id
-      ? lastHumanRequester(deps.repo.recentEvents(row.parent_session_id, 50))
+      ? lastHumanRequester(await deps.repo.recentEvents(row.parent_session_id, 50))
       : null);
   // 親が「なぜ裁けないか」を書いていれば本文に足す。 人間は委託の文脈を知らないので、
   // 上がってきた理由が無いと判断材料が足りない。
@@ -244,7 +245,7 @@ export async function escalateQuestionToHuman(
     requester_user_id: requester?.userId,
     ts,
   });
-  deps.repo.appendEvent({
+  await deps.repo.appendEvent({
     session_id: row.session_id,
     ts,
     kind: "question_escalated",

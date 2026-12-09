@@ -61,14 +61,14 @@ export function inquiryRouter(deps: {
   const genius = deps.genius ?? new CatalogGeniusClient(new ExcubitorClient());
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
 
-  const injectTaskInstruction = (record: InquiryRecord): boolean => {
+  const injectTaskInstruction = async (record: InquiryRecord): Promise<boolean> => {
     if (record.category !== "タスク" || !allowAutoInject({
       probe: deps.hasPendingQuestion,
       sessionId: record.session_id,
       source: "auto:inquiry",
     })) return false;
     const ts = now();
-    if (!eventBus.canDeliverInject({type:"session.inject",target_session_id:record.session_id,
+    if (!await eventBus.canDeliverInject({type:"session.inject",target_session_id:record.session_id,
       text:record.instruction,source:"auto:inquiry",ts})) return false;
     eventBus.emit({
       type: "session.inject",
@@ -77,7 +77,7 @@ export function inquiryRouter(deps: {
       source: "auto:inquiry",
       ts,
     });
-    deps.sessions.appendEvent({
+    await deps.sessions.appendEvent({
       session_id: record.session_id,
       ts,
       kind: "inject",
@@ -92,7 +92,7 @@ export function inquiryRouter(deps: {
     const category = parsed.data.category;
     if (!isInquiryCategory(category)) return c.json({ error: "invalid_inquiry" }, 400);
     const input = parsed.data;
-    const session = deps.sessions.findSession(input.session_id);
+    const session = await deps.sessions.findSession(input.session_id);
     if (!session) return c.json({ error: "not_found" }, 404);
 
     // 同一 (session, category) の再送はキャッシュで畳む (spec §3)。
@@ -102,7 +102,7 @@ export function inquiryRouter(deps: {
       // 最初の問い合わせが未回答質問に block された場合、回答後の再送で一度だけ配信する。
       // この判定なしでは cache expiry まで instruction が永久に未送信になる。
       if (!cached.instructionInjected) {
-        cached.instructionInjected = injectTaskInstruction(cached.record);
+        cached.instructionInjected = await injectTaskInstruction(cached.record);
       }
       return c.json(cached.record);
     }
@@ -155,7 +155,7 @@ export function inquiryRouter(deps: {
     for (const [cacheKey, entry] of cache) {
       if (entry.expires <= now()) cache.delete(cacheKey);
     }
-    deps.sessions.appendEvent({
+    await deps.sessions.appendEvent({
       session_id: input.session_id,
       ts: now(),
       kind: "inquiry",
@@ -174,7 +174,7 @@ export function inquiryRouter(deps: {
     // idle の clear 契機にならない。
     // 未回答の質問が残っているセッションへは「進め」を返さない。 record は返すので
     // 呼び出し側は判断結果を読めるが、 pty へは流さない (回答するまで止まる)。
-    cacheEntry.instructionInjected = injectTaskInstruction(record);
+    cacheEntry.instructionInjected = await injectTaskInstruction(record);
     return c.json(record);
   });
 

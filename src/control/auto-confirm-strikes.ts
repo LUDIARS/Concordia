@@ -35,12 +35,12 @@ export function isAutoConfirmStruckOut(metadata: string | null): boolean {
 }
 
 /** 自動確認を 1 回送ったことを記録し、記録後の回数を返す。 */
-export function recordAutoConfirmStrike(
+export async function recordAutoConfirmStrike(
   repo: Pick<SessionsRepo, "updateMetadata">,
   sessionId: string,
-): number {
+): Promise<number> {
   let count = 0;
-  repo.updateMetadata(sessionId, (metadata) => {
+  await repo.updateMetadata(sessionId, (metadata) => {
     const current = metadata[AUTO_CONFIRM_STRIKES_KEY];
     count = (typeof current === "number" && Number.isInteger(current) && current > 0 ? current : 0) + 1;
     return { ...metadata, [AUTO_CONFIRM_STRIKES_KEY]: count };
@@ -84,12 +84,12 @@ export function renderAiWorkContinuation(): string[] {
 export function startAutoConfirmStrikeReset(
   repo: Pick<SessionsRepo, "findSession" | "updateMetadata">,
 ): { stop(): void } {
-  const unsubscribe = eventBus.subscribe((event) => {
+  const unsubscribe = eventBus.subscribe(async (event) => {
     const sessionId = humanResponseSession(event);
     if (!sessionId) return;
-    const session = repo.findSession(sessionId);
+    const session = await repo.findSession(sessionId);
     if (!session || readAutoConfirmStrikes(session.metadata) === 0) return;
-    repo.updateMetadata(sessionId, (metadata) => ({ ...metadata, [AUTO_CONFIRM_STRIKES_KEY]: 0 }));
+    await repo.updateMetadata(sessionId, (metadata) => ({ ...metadata, [AUTO_CONFIRM_STRIKES_KEY]: 0 }));
   });
   return { stop: unsubscribe };
 }

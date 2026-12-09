@@ -1,6 +1,7 @@
 import type { AppendTaskNote } from "./stampede-confirmation.js";
 import { stalledReason, type StallBlocker } from "./stampede-stall-policy.js";
 import type { AutoLoopRepository, LoopTask } from "./repository.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface CutoffObservation {
   sessionId: string;

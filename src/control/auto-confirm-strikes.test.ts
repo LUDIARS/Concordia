@@ -28,6 +28,7 @@ function fakeRepo(active: SessionRow[]): SessionsRepo {
     if (row) row.metadata = JSON.stringify(fn(JSON.parse(row.metadata ?? "{}")));
   };
   return {
+    transaction(run: (tx: unknown) => unknown) { return run(this); },
     findAllActive: () => active,
     findSession: (id: string) => active.find((row) => row.id === id) ?? null,
     updateMetadata: update,
@@ -36,13 +37,13 @@ function fakeRepo(active: SessionRow[]): SessionsRepo {
 }
 
 describe("auto-confirm strikes (3 アウト)", () => {
-  it("回数を数え、壊れた値は 0 とみなす", () => {
+  it("回数を数え、壊れた値は 0 とみなす", async () => {
     const row = fakeSession("s");
     const repo = fakeRepo([row]);
     expect(readAutoConfirmStrikes("not json")).toBe(0);
     expect(readAutoConfirmStrikes(JSON.stringify({ cc_auto_confirm_strikes: -2 }))).toBe(0);
-    expect(recordAutoConfirmStrike(repo, "s")).toBe(1);
-    expect(recordAutoConfirmStrike(repo, "s")).toBe(2);
+    expect(await recordAutoConfirmStrike(repo, "s")).toBe(1);
+    expect(await recordAutoConfirmStrike(repo, "s")).toBe(2);
     expect(readAutoConfirmStrikes(row.metadata)).toBe(2);
   });
 
@@ -51,14 +52,16 @@ describe("auto-confirm strikes (3 アウト)", () => {
     expect(renderStrikeOutNotice(AUTO_CONFIRM_STRIKE_LIMIT).join("\n")).toContain("自動確認を送りません");
   });
 
-  it("来歴付きの人間入力で 0 に戻し、自動注入では戻さない", () => {
+  it("来歴付きの人間入力で 0 に戻し、自動注入では戻さない", async () => {
     const row = fakeSession("s");
     row.metadata = JSON.stringify({ cc_auto_confirm_strikes: 3 });
     const watch = startAutoConfirmStrikeReset(fakeRepo([row]));
     try {
       eventBus.emit({ type: "session.inject", target_session_id: "s", text: "x", source: "auto:stall-nudge", ts: 1 });
+      await eventBus.whenIdle();
       expect(readAutoConfirmStrikes(row.metadata)).toBe(3);
       eventBus.emit({ type: "question.answered", target_session_id: "s", question_id: 1, answer_index: 0, answer_text: "OK", ts: 2 });
+      await eventBus.whenIdle();
       expect(readAutoConfirmStrikes(row.metadata)).toBe(0);
     } finally {
       watch.stop();
@@ -323,6 +326,7 @@ describe("AI が進められる作業の継続誘導 (2026-10-08 neco 指示)", 
     try {
       expect(await h.runOnce()).toEqual([]);
       eventBus.emit({ type: "session.inject", target_session_id: "resume", source: "revisor", text: "review complete", ts: 1 });
+      await eventBus.whenIdle();
       injected.length = 0;
       expect(await h.runOnce()).toEqual(["resume"]);
       expect(readAutoConfirmStrikes(row.metadata)).toBe(1);

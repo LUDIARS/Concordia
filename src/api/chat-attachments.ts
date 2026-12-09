@@ -23,10 +23,10 @@ export function chatAttachmentsRouter(deps: {
   chat: ChatRepo; sessions: Pick<SessionsRepo, "findSession">; workspaceRoots: () => string[];
 }): Hono {
   const app = new Hono();
-  app.get("/:id/chat-attachments", (c) => {
+  app.get("/:id/chat-attachments", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const id = c.req.param("id");
-    if (!deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
     const messages = deps.chat.list({ sessionId: id, attachmentsOnly: true, limit: 200 }).flatMap((row) => {
       const paths = attachmentPaths(row.metadata);
       return paths.length ? [{ id: row.id, ts: row.ts, author_label: row.author_label, content: row.text,
@@ -38,7 +38,7 @@ export function chatAttachmentsRouter(deps: {
     c.header("Cache-Control", "private, no-store");
     c.header("X-Content-Type-Options", "nosniff");
     const id = c.req.param("id");
-    if (!deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (!/^\d+$/.test(c.req.param("messageId")) || !/^\d$/.test(c.req.param("index"))) return c.json({ error: "invalid_id" }, 400);
     const row = deps.chat.findById(Number(c.req.param("messageId")));
     if (!row || row.session_id !== id) return c.json({ error: "not_found" }, 404);

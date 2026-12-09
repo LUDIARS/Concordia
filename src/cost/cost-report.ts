@@ -64,7 +64,7 @@ export async function collectCostReport(
     else opts?.perfLog?.info?.(msg);
   };
   let startedAt = Date.now();
-  const active = sessionsRepo.listSessions({ status: "active" });
+  const active = await sessionsRepo.listSessions({ status: "active" });
   logStep("list-active-sessions", startedAt, ` sessions=${active.length}`);
   await yieldToEventLoop();
   startedAt = Date.now();

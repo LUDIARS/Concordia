@@ -3,6 +3,7 @@
 // chat_message_reactions の最小 CRUD を提供する.
 
 import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
 
@@ -313,15 +314,23 @@ export function makeDiscordSessionChannelsRepo(db: Database, scope = ""): Discor
  * sessions の終了・削除と同じ transaction で Discord 側の束縛を閉じる。
  * Discord API の archive は次回 reconcile が行うため、DB の整合性だけをここで保証する。
  */
-export function endDiscordSessionChannels(db: Database, sessionIds: readonly string[]): void {
-  if (sessionIds.length === 0) return;
-  const placeholders = sessionIds.map(() => "?").join(",");
-  db.prepare(
-    `UPDATE discord_session_channels
+function endDiscordSessionChannelsSql(count: number): string {
+  const placeholders = Array.from({ length: count }, () => "?").join(",");
+  return `UPDATE discord_session_channels
         SET status = 'ended', display_state = 'ended'
       WHERE session_id IN (${placeholders})
-        AND (status <> 'ended' OR display_state <> 'ended')`,
-  ).run(...sessionIds);
+        AND (status <> 'ended' OR display_state <> 'ended')`;
+}
+
+export function endDiscordSessionChannels(db: Database, sessionIds: readonly string[]): void {
+  if (sessionIds.length === 0) return;
+  db.prepare(endDiscordSessionChannelsSql(sessionIds.length)).run(...sessionIds);
+}
+
+/** endDiscordSessionChannels の口の版 (セッションの掃除のトランザクションの中で使う。 spec/design/db-port.md)。 */
+export async function endDiscordSessionChannelsOn(db: DbQueryable, sessionIds: readonly string[]): Promise<void> {
+  if (sessionIds.length === 0) return;
+  await db.exec(endDiscordSessionChannelsSql(sessionIds.length), sessionIds);
 }
 
 // ─── discord_message_map (Discord message_id → chat_messages.id) ─────────

@@ -10,10 +10,11 @@
  */
 
 import type { CorrectionCreateInput, CorrectionRow, CorrectionSource } from "../db/use-case-corrections-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface CorrectionLookupPort {
   /** セッションの所属部署 id。 セッションが無ければ undefined、 未配属なら null。 */
-  sessionDepartmentId(sessionId: string): string | null | undefined;
+  sessionDepartmentId(sessionId: string): Awaitable<string | null | undefined>;
   department(id: string): { id: string; subsidiary_id: string | null; use_case_id: string | null } | null;
   useCase(id: string): { id: string; archived_at: number | null } | null;
 }
@@ -32,11 +33,11 @@ export type CorrectionRegisterResult =
   | { ok: true; correction: CorrectionRow }
   | { ok: false; error: CorrectionRegisterError };
 
-export function registerSessionCorrection(
+export async function registerSessionCorrection(
   deps: { lookup: CorrectionLookupPort; store: CorrectionStorePort; now?: () => number },
   input: { sessionId: string; question: string; correction: string; author: string; source: CorrectionSource },
-): CorrectionRegisterResult {
-  const departmentId = deps.lookup.sessionDepartmentId(input.sessionId);
+): Promise<CorrectionRegisterResult> {
+  const departmentId = await deps.lookup.sessionDepartmentId(input.sessionId);
   if (departmentId === undefined) return { ok: false, error: "session_not_found" };
   if (departmentId === null) return { ok: false, error: "session_has_no_department" };
   const department = deps.lookup.department(departmentId);

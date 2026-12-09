@@ -110,7 +110,7 @@ async function fillRestoredChannel(
     ].join("\n"),
     allowedMentions: none,
   });
-  const lines = consultation.session_id ? consultationTranscript(deps.sessionMessages, consultation.session_id) : [];
+  const lines = consultation.session_id ? await consultationTranscript(deps.sessionMessages, consultation.session_id) : [];
   for (const post of restoredTranscriptPosts(lines)) await channel.send({ content: post, allowedMentions: none });
   if (lines.length === 0) await channel.send({ content: "(再掲できる会話の記録はありませんでした)", allowedMentions: none });
   deps.log.info(`private consultation transcript reposted consultation=${consultation.id} posts=${lines.length}`);

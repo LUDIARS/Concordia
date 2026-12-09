@@ -20,7 +20,7 @@ export async function handleContextCompactButton(
 ): Promise<void> {
   const doFetch = deps.fetchImpl ?? fetch;
   const sessionId = interaction.customId.slice(CONTEXT_COMPACT_PREFIX.length).trim();
-  if (!sessionId || !deps.sessionsRepo.findSession(sessionId)) {
+  if (!sessionId || !(await deps.sessionsRepo.findSession(sessionId))) {
     await interaction.reply({ content: "対象セッションが見つかりません。", ephemeral: true });
     return;
   }
@@ -35,7 +35,7 @@ const contextCommand: DiscordCommandSpec = {
   async execute(interaction, deps) {
     const link = await requireSessionChannel(interaction, deps.sessionChannelsRepo);
     if (!link) return;
-    const session = deps.sessionsRepo.findSession(link.sessionId);
+    const session = await deps.sessionsRepo.findSession(link.sessionId);
     if (!session) {
       await interaction.reply({ content: "対象セッションが見つかりません。", ephemeral: true });
       return;

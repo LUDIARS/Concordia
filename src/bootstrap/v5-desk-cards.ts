@@ -22,6 +22,7 @@ import { readLinkedTaskViews, readSessionTaskLinks } from "../work/session-task-
 import type { SprintDialoguesRepository } from "../sprint-dialogues/repository.js";
 import type { SessionWithProgress } from "../control-session/session-progress-view.js";
 import type { DeskRoutingRuntimeDeps } from "../desk/routing-runtime.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface V5Deps {
   db: Database.Database;
@@ -39,7 +40,7 @@ export interface V5Deps {
   isCostBlocked: () => boolean;
   workspaceRoot: () => string;
   writePrompt: (text: string) => Promise<string>;
-  projectOf: (sessionId: string) => string | null;
+  projectOf: (sessionId: string) => Awaitable<string | null>;
   sessionDiscordUrl: (sessionId: string) => string | null;
   instructions: { service: InstructionService; subscribe: (listener: InstructionEventListener) => () => void };
   postToControlChannel: (text: string) => Promise<boolean>;

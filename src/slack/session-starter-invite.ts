@@ -12,6 +12,7 @@
 import type { Requester } from "../control/requester.js";
 import { resolveSlackInvitee, type SlackMemberMapEntry } from "./member-map.js";
 import { slackApiErrorCode } from "./session-channel-provisioner.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface SlackInviteClient {
   conversations: {
@@ -22,7 +23,7 @@ export interface SlackInviteClient {
 export interface SlackSessionStarterInviterDeps {
   client: SlackInviteClient;
   /** DB 上の起動者。 最初の inject がまだ永続化されていなければ null。 */
-  resolveStarter: (sessionId: string) => Requester | null;
+  resolveStarter: (sessionId: string) => Awaitable<Requester | null>;
   /** 招待のたびに読む (設定変更を再起動なしで反映する)。 */
   resolveMemberMap: () => SlackMemberMapEntry[];
   log?: { info: (message: string) => void; warn: (message: string) => void };
@@ -43,7 +44,7 @@ export class SlackSessionStarterInviter {
    */
   async invite(sessionId: string, channelId: string, hint: Requester | null = null): Promise<void> {
     if (this.done.has(sessionId)) return;
-    const starter = this.deps.resolveStarter(sessionId) ?? hint;
+    const starter = await this.deps.resolveStarter(sessionId) ?? hint;
     if (!starter) return;
     const slackUserId = resolveSlackInvitee(starter, this.deps.resolveMemberMap());
     if (!slackUserId) {

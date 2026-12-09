@@ -44,24 +44,24 @@ export function statRouter(deps: StatApiDeps): Hono {
   const app = new Hono();
 
   // 全 session の latest stat (フラットチーム閲覧入口)
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const rows = deps.stats.latestPerSession();
-    const enriched = rows.map((r) => {
-      const session = deps.sessions.findSession(r.session_id);
+    const enriched = await Promise.all(rows.map(async (r) => {
+      const session = await deps.sessions.findSession(r.session_id);
       return {
         session_id: r.session_id,
         latest_ts: r.latest_ts,
         payload: safeParse(r.payload),
         session: session ? serializeSession(session) : null,
       };
-    });
+    }));
     return c.json({ items: enriched });
   });
 
   // 指定 session の latest + 履歴
-  app.get("/:session_id", (c) => {
+  app.get("/:session_id", async (c) => {
     const sessionId = c.req.param("session_id");
-    const session = deps.sessions.findSession(sessionId);
+    const session = await deps.sessions.findSession(sessionId);
     if (!session) return c.json({ error: "session not found" }, 404);
     const latest = deps.stats.latest(sessionId);
     const history = deps.stats.history(sessionId, 50);
@@ -75,14 +75,14 @@ export function statRouter(deps: StatApiDeps): Hono {
   // session が自身の stat を POST
   app.post("/:session_id", async (c) => {
     const sessionId = c.req.param("session_id");
-    const session = deps.sessions.findSession(sessionId);
+    const session = await deps.sessions.findSession(sessionId);
     if (!session) return c.json({ error: "session not found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PostStatSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
 
     if (session.status === "active") {
-      deps.sessions.updateHeartbeat(sessionId, Math.floor(Date.now() / 1000));
+      await deps.sessions.updateHeartbeat(sessionId, Math.floor(Date.now() / 1000));
     }
 
     const row = deps.stats.insert({

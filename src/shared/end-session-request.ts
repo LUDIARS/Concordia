@@ -27,10 +27,10 @@ export function readEndSessionRequestedAt(metadata: string | null): number | nul
   }
 }
 
-export function markEndSessionRequested(
+export async function markEndSessionRequested(
   sessions: Pick<SessionsRepo, "mergeMetadata">,
   sessionId: string,
   nowSec = Math.floor(Date.now() / 1000),
-): void {
-  sessions.mergeMetadata(sessionId, { [END_SESSION_REQUESTED_AT_KEY]: nowSec });
+): Promise<void> {
+  await sessions.mergeMetadata(sessionId, { [END_SESSION_REQUESTED_AT_KEY]: nowSec });
 }

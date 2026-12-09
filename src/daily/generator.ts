@@ -23,8 +23,8 @@ export async function generateDayReport(
 ): Promise<DayReportRow> {
   const date = parseISODate(date_iso);
   const range = dayRange(date);
-  const sessions = sessionsRepo.listSessionsInRange(range.startTs, range.endTs);
-  const bullets = aggregateDay(date_iso, sessions, sessionsRepo);
+  const sessions = await sessionsRepo.listSessionsInRange(range.startTs, range.endTs);
+  const bullets = await aggregateDay(date_iso, sessions, sessionsRepo);
   // 本社が拠点へ配送したタスクは、 本社の日報に拠点ごとの欄として載せる (SPEC-FED-SITE-ACTIVITY)。
   const sites = summarizeSiteActivity(siteActivity);
   if (sites.length) bullets.sites = sites;

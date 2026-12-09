@@ -23,9 +23,9 @@ export interface ReportsApiDeps {
 export function reportsRouter(deps: ReportsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/:session_id", (c) => {
+  app.get("/:session_id", async (c) => {
     const id = c.req.param("session_id");
-    const r = deps.repo.findReport(id);
+    const r = await deps.repo.findReport(id);
     if (!r) return c.json({ error: "not_found" }, 404);
     return c.json({
       session_id: r.session_id,
@@ -38,11 +38,11 @@ export function reportsRouter(deps: ReportsApiDeps): Hono {
 
   app.post("/:session_id/regenerate", async (c) => {
     const id = c.req.param("session_id");
-    const s = deps.repo.findSession(id);
+    const s = await deps.repo.findSession(id);
     if (!s) return c.json({ error: "not_found" }, 404);
-    const events = deps.repo.allEvents(id);
+    const events = await deps.repo.allEvents(id);
     const report = await generateReport(s, events, { questionState: deps.questionState });
-    deps.repo.upsertReport(report);
+    await deps.repo.upsertReport(report);
     return c.json({
       session_id: report.session_id,
       generated_at: report.generated_at,
@@ -54,7 +54,7 @@ export function reportsRouter(deps: ReportsApiDeps): Hono {
 
   app.post("/:session_id/append", async (c) => {
     const id = c.req.param("session_id");
-    const r = deps.repo.findReport(id);
+    const r = await deps.repo.findReport(id);
     if (!r) return c.json({ error: "report_not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = AppendSchema.safeParse(body);
@@ -63,22 +63,22 @@ export function reportsRouter(deps: ReportsApiDeps): Hono {
     const heading = parsed.data.role ? `## 今日の${parsed.data.role}より` : `## 感想`;
     const sep = r.summary_md.endsWith("\n") ? "\n" : "\n\n";
     const updated = `${r.summary_md}${sep}${heading}\n\n${parsed.data.monologue}\n`;
-    deps.repo.upsertReport({ ...r, summary_md: updated });
+    await deps.repo.upsertReport({ ...r, summary_md: updated });
     return c.json({ ok: true });
   });
 
   // DELETE /v1/reports/:session_id — 単発削除 (human 操作)
-  app.delete("/:session_id", (c) => {
+  app.delete("/:session_id", async (c) => {
     const id = c.req.param("session_id");
-    const ok = deps.repo.deleteReport(id);
+    const ok = await deps.repo.deleteReport(id);
     if (!ok) return c.json({ error: "not_found" }, 404);
     return c.json({ ok: true });
   });
 
   // GET /v1/reports — list 全レポート (Web UI 用)
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const limit = Number(c.req.query("limit") ?? "30");
-    const list = deps.repo.listReports(limit);
+    const list = await deps.repo.listReports(limit);
     return c.json({
       reports: list.map((r) => ({
         session_id: r.session_id,

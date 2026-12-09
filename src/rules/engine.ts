@@ -191,7 +191,7 @@ export async function startRuleEngine(deps: EngineDeps): Promise<EngineHandle> {
       return;
     }
 
-    const active = deps.sessions.listSessions({ status: "active" });
+    const active = await deps.sessions.listSessions({ status: "active" });
     const decision = decideRuleFire(rule, {
       nowSec: Math.floor(Date.now() / 1000),
       activeSessionCount: active.length,

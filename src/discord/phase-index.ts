@@ -10,16 +10,16 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 type MetadataSessions = Pick<SessionsRepo, "mergeMetadata">;
 type PhaseIndexLog = { warn: (message: string) => void };
 
-function recordCardMessageId(
+async function recordCardMessageId(
   sessions: MetadataSessions,
   sessionId: string,
   metadataKey: "discord_plan_message_id" | "discord_question_message_id",
   messageId: string | null | undefined,
   log: PhaseIndexLog,
-): void {
+): Promise<void> {
   if (!messageId) return;
   try {
-    sessions.mergeMetadata(sessionId, { [metadataKey]: messageId });
+    await sessions.mergeMetadata(sessionId, { [metadataKey]: messageId });
   } catch (error) {
     // カード投稿は既に成功している。補助索引の失敗で投稿済み処理を reject させない。
     log.warn(`phase-index: metadata record failed session=${sessionId} key=${metadataKey}: ${(error as Error).message}`);
@@ -27,21 +27,21 @@ function recordCardMessageId(
 }
 
 /** プランカード投稿後に message id を best-effort で記録する。 */
-export function recordPlanCardMessageId(
+export async function recordPlanCardMessageId(
   sessions: MetadataSessions,
   sessionId: string,
   messageId: string | null | undefined,
   log: PhaseIndexLog,
-): void {
-  recordCardMessageId(sessions, sessionId, "discord_plan_message_id", messageId, log);
+): Promise<void> {
+  await recordCardMessageId(sessions, sessionId, "discord_plan_message_id", messageId, log);
 }
 
 /** 設問カード (契約カード含む) 投稿後に message id を best-effort で記録する。 */
-export function recordQuestionCardMessageId(
+export async function recordQuestionCardMessageId(
   sessions: MetadataSessions,
   sessionId: string,
   messageId: string | null | undefined,
   log: PhaseIndexLog,
-): void {
-  recordCardMessageId(sessions, sessionId, "discord_question_message_id", messageId, log);
+): Promise<void> {
+  await recordCardMessageId(sessions, sessionId, "discord_question_message_id", messageId, log);
 }

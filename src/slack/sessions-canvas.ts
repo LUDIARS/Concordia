@@ -1,4 +1,5 @@
 import type { SlackSessionIndexEntry } from "../platform/chat-read-model.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const SESSIONS_CANVAS_KEY = "sessions_canvas_id";
 export const SESSIONS_CANVAS_TITLE = "Cc Sessions";
@@ -31,7 +32,7 @@ export interface SessionsCanvasClient {
 export interface SessionsCanvasDeps {
   client: SessionsCanvasClient;
   hubChannelId: string;
-  getSessions: () => SlackSessionIndexEntry[];
+  getSessions: () => Awaitable<SlackSessionIndexEntry[]>;
   channelForSession: (sessionId: string) => string | null;
   configGet: (key: string) => string | null;
   configSet: (key: string, value: string) => void;
@@ -121,7 +122,7 @@ export class SessionsCanvasController {
   }
 
   private async apply(): Promise<void> {
-    const markdown = renderSessionsCanvas(this.deps.getSessions(), this.deps.channelForSession);
+    const markdown = renderSessionsCanvas(await this.deps.getSessions(), this.deps.channelForSession);
     const stored = this.deps.configGet(SESSIONS_CANVAS_KEY);
     if (stored) {
       try {

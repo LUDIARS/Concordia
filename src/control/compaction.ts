@@ -65,16 +65,16 @@ const REINJECT_HEADER =
   "資料に無い細部は、 このチャンネル / Slack スレッドの履歴を上に遡って確認できます。\n\n";
 
 /** 直近 transcript を読みやすい文字列に畳む (handoff LLM の入力)。 */
-export function collectRecentContext(
+export async function collectRecentContext(
   transcriptLogs: TranscriptLogsRepo,
   sessionId: string,
   maxChars = 12000,
   maxFrames = 60,
-): string {
+): Promise<string> {
   let entries: Array<{ kind: string; payload: unknown }> = [];
   try {
     // listBySession は古い順。 直近 maxFrames フレームが欲しいので末尾を取る。
-    const all = transcriptLogs.listBySession(sessionId, { limit: 1000 });
+    const all = await transcriptLogs.listBySession(sessionId, { limit: 1000 });
     entries = all.slice(Math.max(0, all.length - maxFrames));
   } catch {
     return "";
@@ -266,7 +266,7 @@ export async function elicitHandoffFromSession(
     await sleep(pollMs);
     let entries: Array<{ id: number; payload: unknown; kind: string }> = [];
     try {
-      entries = deps.transcriptLogs.listBySession(sessionId, { since_id: sinceId, limit: 1000 });
+      entries = await deps.transcriptLogs.listBySession(sessionId, { since_id: sinceId, limit: 1000 });
     } catch (e) {
       deps.log?.warn(`compaction: elicit transcript 取得失敗 session=${sessionId}: ${(e as Error).message}`);
       continue;
@@ -312,7 +312,7 @@ export async function generateHandoff(
  * コンパクションを実行する。 生成 → 投稿 → /clear → 再投入。
  */
 export async function runCompaction(deps: CompactionDeps, sessionId: string): Promise<CompactionResult> {
-  const session = deps.sessions.findSession(sessionId);
+  const session = await deps.sessions.findSession(sessionId);
   if (!session) return { ok: false, error: "session not found" };
   if (session.status !== "active") return { ok: false, error: `session is ${session.status}` };
   const previous = session.metadata ? JSON.parse(session.metadata) : {};
@@ -328,7 +328,7 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
   let handoff = "";
   let watermark = 0;
   try {
-    watermark = deps.transcriptLogs.maxId(sessionId);
+    watermark = await deps.transcriptLogs.maxId(sessionId);
   } catch (e) {
     deps.log?.warn(`compaction: watermark 取得失敗 session=${sessionId}: ${(e as Error).message}`);
   }
@@ -342,7 +342,7 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
   // フォールバック (無言で空にしない): 捕捉失敗時は従来の切り離し生成に切替える。
   if (!handoff) {
     deps.log?.warn(`compaction: セッション自筆 handoff の捕捉失敗 → 切り離し生成にフォールバック session=${sessionId}`);
-    const recent = collectRecentContext(deps.transcriptLogs, sessionId);
+    const recent = await collectRecentContext(deps.transcriptLogs, sessionId);
     handoff = await generateHandoff(deps, currentTask, recent);
   }
 
@@ -350,9 +350,9 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
   handoff = redactSecrets(handoff).slice(0, 48000);
   if (!handoff.trim()) return { ok: false, error: "empty handoff; clear not sent" };
   try {
-    deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
+    await deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
       compaction_recovery: { state: "saved", at: Date.now(), handoff } }));
-    const saved = JSON.parse(deps.sessions.findSession(sessionId)?.metadata ?? "{}");
+    const saved = JSON.parse((await deps.sessions.findSession(sessionId))?.metadata ?? "{}");
     if (saved.compaction_recovery?.handoff !== handoff) throw new Error("handoff readback mismatch");
   } catch {
     return { ok: false, handoff, error: "handoff persistence failed; clear not sent" };
@@ -366,7 +366,7 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
   }
 
   // 2) /clear を inject (TUI スラッシュコマンド + Enter)。
-  deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
+  await deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
     compaction_recovery: { state: "clear_requested", at: Date.now(), handoff } }));
   const clearedOk = await deps.inject(sessionId, "/clear", "compaction-clear");
   if (!clearedOk) {
@@ -380,7 +380,7 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
   if (wait > 0) await (deps.sleep ?? defaultSleep)(wait);
 
   // 4) 引き継ぎを読んで続行するよう再投入 (資料本文も冗長化のため同梱)。
-  deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
+  await deps.sessions.updateMetadata(sessionId, (metadata) => ({ ...metadata,
     compaction_recovery: { state: "reinject_requested", at: Date.now(), handoff } }));
   const reinjected = await deps.inject(sessionId, `${REINJECT_HEADER}${handoff}`, "compaction-reinject");
   if (!reinjected) {
@@ -391,7 +391,7 @@ export async function runCompaction(deps: CompactionDeps, sessionId: string): Pr
 
   // Keep a handoff reference, but do not reset context usage without a native acknowledgement.
   try {
-    deps.sessions.mergeMetadata(sessionId, {
+    await deps.sessions.mergeMetadata(sessionId, {
       last_handoff: handoff.slice(0, LAST_HANDOFF_METADATA_LIMIT),
     });
   } catch (e) {
@@ -416,7 +416,7 @@ export function makeCompactionIO(deps: { sessions: SessionsRepo; chat: ChatRepo 
     inject: async (sessionId, text, source) => {
       const ts = nowSec();
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, author_label: null, ts });
-      deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+      await deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
       return true;
     },
     postHandoff: async (sessionId, markdown) => {

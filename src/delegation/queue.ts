@@ -31,6 +31,7 @@ import { createChildLogger } from "../shared/logger.js";
 import { randomUUID } from "node:crypto";
 import { delegationQueueClaim, QUEUE_CLAIM_LEASE_MS } from "./lease.js";
 import { emitDelegationRunChanged } from "./run-events.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("delegation/queue");
 
@@ -46,7 +47,7 @@ const TICK_MS = 20_000;
 export interface DelegationQueueDeps {
   repo: DelegationRepo;
   /** 子セッションが生きているかの判定に使う (status='active' のみ生存扱い)。 */
-  sessions: { findSession: (id: string) => { status: string } | null };
+  sessions: { findSession: (id: string) => Awaitable<{ status: string } | null> };
   /** 同時実行上限を live 解決する (AdminState 由来。 0 = 無制限)。 */
   resolveMaxConcurrency: () => number;
   /** queued run を実際に spawn する (DelegationService が注入)。 */
@@ -88,7 +89,11 @@ export class DelegationQueue {
   /** スロットを占有している run (stale を除く)。 */
   async activeRuns(): Promise<DelegationRunRow[]> {
     const now = this.now;
-    return (await this.deps.repo.listSlotOccupyingRuns()).filter((run) => !this.isStale(run, now));
+    const active: DelegationRunRow[] = [];
+    for (const run of await this.deps.repo.listSlotOccupyingRuns()) {
+      if (!await this.isStale(run, now)) active.push(run);
+    }
+    return active;
   }
 
   async activeCount(): Promise<number> {
@@ -133,6 +138,9 @@ export class DelegationQueue {
     // このパスで払い出した run は stale 除外を免除して数える (`countOccupiedSlots`)。
     const claimedHere = new Set<string>();
     while (this.accepting) {
+      // 占有数は子セッションの状態を読むので claim の前に数える (claim 自体は同期の書き込み)。
+      const activeCount = max > 0 ? await this.countOccupiedSlots(claimedHere) : 0;
+      if (!this.accepting) break;
       const run = await this.deps.repo.claimNextQueuedRun({
         owner: this.owner,
         now: this.now,
@@ -141,7 +149,7 @@ export class DelegationQueue {
         // 上限 0 (無制限) のとき claim 側は activeCount を見ないので、 数え直しの
         // クエリ自体を省く (backlog 全件を流す経路で 1 件ごとに全 active 行を
         // 読み直さない)。
-        activeCount: max > 0 ? await this.countOccupiedSlots(claimedHere) : 0,
+        activeCount,
       });
       if (!run) break;
       claimedHere.add(run.id);
@@ -204,19 +212,21 @@ export class DelegationQueue {
    */
   private async countOccupiedSlots(claimedHere: ReadonlySet<string>): Promise<number> {
     const now = this.now;
-    return (await this.deps.repo.listSlotOccupyingRuns())
-      .filter((run) => claimedHere.has(run.id) || !this.isStale(run, now))
-      .length;
+    let occupied = 0;
+    for (const run of await this.deps.repo.listSlotOccupyingRuns()) {
+      if (claimedHere.has(run.id) || !await this.isStale(run, now)) occupied++;
+    }
+    return occupied;
   }
 
   /**
    * その run がもうスロットを占有していないとみなせるか。
    * 子セッションが終了済み / 紐付かないまま TTL 超過 の 2 パターン。
    */
-  private isStale(run: DelegationRunRow, now: number): boolean {
+  private async isStale(run: DelegationRunRow, now: number): Promise<boolean> {
     if (run.status === "blocked" && run.error === PARTIAL_REQUEUE_CLAIM_ERROR) return false;
     if (run.child_session_id) {
-      const session = this.deps.sessions.findSession(run.child_session_id);
+      const session = await this.deps.sessions.findSession(run.child_session_id);
       return !session || session.status !== "active";
     }
     return now - run.created_at > this.staleMs;

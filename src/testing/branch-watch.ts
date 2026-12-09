@@ -48,10 +48,10 @@ export function startBranchWatch(deps: BranchWatchDeps): { stop(): void } {
   const lastBranch = new Map<string, string>();
   const lastNotifiedAt = new Map<string, number>();
 
-  const tick = (): void => {
-    let active: ReturnType<SessionsRepo["listSessions"]>;
+  const tick = async (): Promise<void> => {
+    let active: Awaited<ReturnType<SessionsRepo["listSessions"]>>;
     try {
-      active = deps.sessions.listSessions({ status: "active" });
+      active = await deps.sessions.listSessions({ status: "active" });
     } catch (e) {
       deps.log?.warn(`branch-watch list failed: ${(e as Error).message}`);
       return;

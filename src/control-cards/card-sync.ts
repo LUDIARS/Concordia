@@ -39,8 +39,8 @@ function readOwnership(ports: CardSyncPorts): CardOwnership | null {
   }
 }
 
-export function syncControlCards(ports: CardSyncPorts): CardSyncResult {
-  const readings = ports.sources.read();
+export async function syncControlCards(ports: CardSyncPorts): Promise<CardSyncResult> {
+  const readings = await ports.sources.read();
   const openCards = ports.repo.listOpen();
   const synced = planCardSync({ readings, openCards, sessionEnded: ports.sessionEnded });
   for (const kind of synced.unreadable) ports.log.warn(`control card source unreadable: ${kind}; its cards stay open`);

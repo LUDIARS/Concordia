@@ -10,7 +10,7 @@ import { checkNewBranchCommand, requiresTaskBranchCheck } from "../../src/harnes
 import { evaluateCachedAction, type LocalPolicySnapshot } from "../../src/harness/supervisor-policy.js";
 import { ReliabilityHookService } from "../../src/harness/reliability/hook-service.js";
 import { makeReliabilityFixture } from "./fixture.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 import { SessionsRepo } from "../../src/db/sessions-repo.js";
 import { StatsRepo } from "../../src/db/stats-repo.js";
 import { PrRecordsRepo } from "../../src/db/pr-records-repo.js";
@@ -62,14 +62,14 @@ describe("task branch adapters", () => {
   }, 60_000);
 
   it("runs the branch check for human ingress, not an automatic followup or duplicate hook", async () => {
-    const f = makeReliabilityFixture();
+    const f = await makeReliabilityFixture();
     const check = vi.fn(() => "branch warning");
     const service = new ReliabilityHookService({ sessions: f.sessions, messages: f.messages, store: f.store,
       pendingQuestions: () => [], acceptanceManifest: () => null, notify: f.notify, assess: f.assess,
       now: f.now, random: () => 0.9, checkTaskBranch: check });
     await service.handle(f.id, { event: "prompt", event_id: "auto", prompt: "[automatic] continue" });
     expect(check).not.toHaveBeenCalled();
-    f.messages.upsert({ session_id: f.id, ts: f.now() / 1000, author_type: "user", author_label: "human",
+    await f.messages.upsert({ session_id: f.id, ts: f.now() / 1000, author_type: "user", author_label: "human",
       author_platform: "discord", content: "Change UI colors" });
     const input = { event: "prompt" as const, event_id: "human", prompt: "Change UI colors" };
     expect((await service.handle(f.id, input)).context).toContain("branch warning");
@@ -77,26 +77,26 @@ describe("task branch adapters", () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
-  it("records only the matching GitHub PR and does not reset on repeated ingestion", () => {
+  it("records only the matching GitHub PR and does not reset on repeated ingestion", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(db), stats = new StatsRepo(db), prs = new PrRecordsRepo(db);
-    sessions.insertSession({ id: "pr-test", provider: "claude-code", repo_path: resolve("fixture"),
+    await sessions.insertSession({ id: "pr-test", provider: "claude-code", repo_path: resolve("fixture"),
       repo_origin: "https://github.com/owner/game.git", branch: "feature/game", host: "test",
       started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
-    sessions.patchSession("pr-test", { current_task: "game" });
+    await sessions.patchSession("pr-test", { current_task: "game" });
     const watcher = startPrIngestWatcher({ sessions, stats, prs });
     try {
       stats.insert({ session_id: "pr-test", ts: 2, payload: { open_prs: [
         { repo: "owner/other", number: 1, branch: "feature/game" },
         { repo: "owner/game", number: 2, branch: "feature/game" },
       ] } });
-      watcher.handle({ type: "stat.collected", session_id: "pr-test", stat_id: 1, ts: 2 });
+      await watcher.handle({ type: "stat.collected", session_id: "pr-test", stat_id: 1, ts: 2 });
       const service = new TaskBranchService(sessions);
-      expect(service.read("pr-test")?.pr).toBe("https://github.com/owner/game/pull/2");
-      const expected = service.beginClassification("pr-test");
-      service.classify("pr-test", expected, "same-task");
-      watcher.handle({ type: "stat.collected", session_id: "pr-test", stat_id: 1, ts: 3 });
-      expect(service.read("pr-test")?.relation).toBe("same-task");
+      expect((await service.read("pr-test"))?.pr).toBe("https://github.com/owner/game/pull/2");
+      const expected = (await service.beginClassification("pr-test"))!;
+      await service.classify("pr-test", expected, "same-task");
+      await watcher.handle({ type: "stat.collected", session_id: "pr-test", stat_id: 1, ts: 3 });
+      expect((await service.read("pr-test"))?.relation).toBe("same-task");
     } finally { watcher.stop(); db.close(); }
   });
 });

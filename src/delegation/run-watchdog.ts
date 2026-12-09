@@ -35,6 +35,7 @@ import {
   shouldReinjectUnstarted,
   UNSTARTED_SCAN_INTERVAL_MS,
 } from "./unstarted-run.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("delegation-watchdog");
 
@@ -53,17 +54,17 @@ export interface RunWatchdogRunsRepo {
 export const ORPHAN_CHILD_ENDED_ERROR = "child_ended_without_status_report";
 
 export interface RunWatchdogSessionsRepo {
-  findSession(id: string): SessionRow | null;
-  appendEvent(event: { session_id: string; ts: number; kind: string; payload: unknown }): void;
+  findSession(id: string): Awaitable<SessionRow | null>;
+  appendEvent(event: { session_id: string; ts: number; kind: string; payload: unknown }): void | Promise<void>;
 }
 
 export interface DelegationRunWatchdogOptions {
   /** Share a contact slot with periodic progress / stall nudge; false consumes no watchdog attempt. */
-  claimChildContact?: (child: SessionRow, activityMs: number, nowMs: number) => boolean;
+  claimChildContact?: (child: SessionRow, activityMs: number, nowMs: number) => Awaitable<boolean>;
   runs: RunWatchdogRunsRepo;
   sessions: RunWatchdogSessionsRepo;
   /** 子セッションの最終活動時刻 (epoch-秒)。 transcript_logs の MAX(ts)。 null = 計測不能。 */
-  lastActivitySec(sessionId: string): number | null;
+  lastActivitySec(sessionId: string): Awaitable<number | null>;
   /** 有効/無効・閾値は毎 tick live 評価する (WebUI 設定が再起動なしで効く)。 */
   resolveEnabled(): boolean;
   resolveIdleSec(): number;
@@ -141,7 +142,7 @@ export function startDelegationRunWatchdog(
     const text = buildEscalationText(run, reason, run.watchdog_nudge_count ?? 0);
     if (run.parent_session_id) {
       // 親が生きていれば status 通知 (api/delegation.ts) と同じ 3 点セットで届ける。
-      opts.sessions.appendEvent({
+      await opts.sessions.appendEvent({
         session_id: run.parent_session_id,
         ts: nowSec,
         kind: "inject",
@@ -171,9 +172,9 @@ export function startDelegationRunWatchdog(
   }
 
   /** 子セッションへの自動確認を届ける (イベント永続化 + 配信は 1 箇所に閉じる)。 */
-  function deliverNudge(childSessionId: string, text: string, nowMs: number): void {
+  async function deliverNudge(childSessionId: string, text: string, nowMs: number): Promise<void> {
     const ts = Math.floor(nowMs / 1000);
-    opts.sessions.appendEvent({
+    await opts.sessions.appendEvent({
       session_id: childSessionId,
       ts,
       kind: "inject",
@@ -201,7 +202,7 @@ export function startDelegationRunWatchdog(
       if (!run.child_session_id) continue;
       await opts.runs.recordWatchdogCheck(run.id, nowMs);
 
-      const child = opts.sessions.findSession(run.child_session_id);
+      const child = await opts.sessions.findSession(run.child_session_id);
       if (!child) {
         if (await escalate(run, "child_missing", nowMs)) actions.push({ runId: run.id, action: "escalated" });
         continue;
@@ -217,8 +218,8 @@ export function startDelegationRunWatchdog(
         continue;
       }
 
-      const lastSec = opts.lastActivitySec(run.child_session_id);
-      if (!eventBus.canDeliverInject({type:"session.inject",target_session_id:run.child_session_id,
+      const lastSec = await opts.lastActivitySec(run.child_session_id);
+      if (!await eventBus.canDeliverInject({type:"session.inject",target_session_id:run.child_session_id,
         text:"",source:DELEGATION_WATCHDOG_SOURCE,ts:Math.floor(nowMs/1000)})) continue;
       if (lastSec == null) {
         // transcript が 1 行も無い = ターンが 1 度も回っていない = 委託プロンプトが
@@ -245,7 +246,7 @@ export function startDelegationRunWatchdog(
           continue;
         }
         await opts.runs.recordWatchdogNudge(run.id, nowMs, run.created_at);
-        deliverNudge(run.child_session_id, buildUnstartedInjectText(run), nowMs);
+        await deliverNudge(run.child_session_id, buildUnstartedInjectText(run), nowMs);
         actions.push({ runId: run.id, action: "nudged" });
         log.warn(
           {
@@ -289,15 +290,15 @@ export function startDelegationRunWatchdog(
         continue;
       }
 
-      if (!eventBus.canDeliverInject({type:"session.inject",target_session_id:run.child_session_id,
+      if (!await eventBus.canDeliverInject({type:"session.inject",target_session_id:run.child_session_id,
         text:"",source:DELEGATION_WATCHDOG_SOURCE,ts:Math.floor(nowMs/1000)})) continue;
-      const latest = opts.sessions.findSession(child.id);
+      const latest = await opts.sessions.findSession(child.id);
       if (!latest || latest.status !== "active" || latest.metadata !== child.metadata
         || latest.repo_path !== child.repo_path || latest.repo_origin !== child.repo_origin
         || latest.branch !== child.branch || latest.current_task !== child.current_task) continue;
-      if (opts.claimChildContact && !opts.claimChildContact(latest, lastActivityMs, nowMs)) continue;
+      if (opts.claimChildContact && !await opts.claimChildContact(latest, lastActivityMs, nowMs)) continue;
       await opts.runs.recordWatchdogNudge(run.id, nowMs, lastActivityMs);
-      deliverNudge(run.child_session_id, buildChildNudgeText(run, Math.round(idleMs / 60_000)), nowMs);
+      await deliverNudge(run.child_session_id, buildChildNudgeText(run, Math.round(idleMs / 60_000)), nowMs);
       actions.push({ runId: run.id, action: "nudged" });
       log.info(
         { run_id: run.id, child_session_id: run.child_session_id, idle_sec: Math.round(idleMs / 1000) },

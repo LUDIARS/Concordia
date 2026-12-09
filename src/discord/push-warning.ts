@@ -4,6 +4,7 @@ import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, type C
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import type { PushWarningBridge, PushWarningDecision, PushWarningPrompt } from "../platform/push-warning.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const PREFIX = "push-warning:";
 const TTL_MS = 10 * 60 * 1000;
@@ -21,7 +22,7 @@ export function createDiscordPushWarning(deps: {
   sessions: SessionsRepo;
   channels: DiscordSessionChannelsRepo;
   bridge: PushWarningBridge;
-  owns(sessionId: string): boolean;
+  owns(sessionId: string): Awaitable<boolean>;
   isAllowed(userId: string): boolean;
   warn(message: string): void;
 }): { start(): void; handles(interaction: Interaction): boolean; handle(interaction: Interaction): Promise<void>; stop(): void } {
@@ -32,7 +33,7 @@ export function createDiscordPushWarning(deps: {
     if (stopped || !deps.client.isReady()) return "unavailable";
     if ([...pending.values()].some((entry) => entry.prompt.sessionId === prompt.sessionId)) return "busy";
     const row = deps.channels.findBySessionId(prompt.sessionId);
-    const requester = deps.bridge.requester(prompt.sessionId);
+    const requester = await deps.bridge.requester(prompt.sessionId);
     if (!row || row.status !== "active" || requester?.platform !== "discord" || !deps.isAllowed(requester.userId)) return "unavailable";
     const token = randomUUID();
     const answer = new Promise<PushWarningDecision>((resolve) => {
@@ -63,7 +64,7 @@ export function createDiscordPushWarning(deps: {
             new ButtonBuilder().setCustomId(`${PREFIX}deny:${token}`).setLabel("拒否").setStyle(ButtonStyle.Secondary))] });
         if (!pending.has(token)) { await message.edit({ components: [], content: "WARNING: expired / unavailable" }); return; }
         entry.message = message;
-        deps.sessions.appendEvent({ session_id: prompt.sessionId, ts: Math.floor(Date.now() / 1000),
+        await deps.sessions.appendEvent({ session_id: prompt.sessionId, ts: Math.floor(Date.now() / 1000),
           kind: "push_warning_discord_delivered", payload: { token, channel_id: row.channel_id, message_id: message.id } });
       } catch {
         pending.get(token)?.finish("unavailable");
@@ -81,14 +82,14 @@ export function createDiscordPushWarning(deps: {
       const entry = match ? pending.get(match[2]) : null;
       if (!match || !entry || entry.expires <= Date.now() || entry.message?.id !== interaction.message.id
         || entry.channelId !== interaction.channelId || entry.requester !== interaction.user.id
-        || interaction.user.bot || !deps.isAllowed(interaction.user.id) || !deps.owns(entry.prompt.sessionId)
+        || interaction.user.bot || !deps.isAllowed(interaction.user.id) || !await deps.owns(entry.prompt.sessionId)
         || deps.channels.findBySessionId(entry.prompt.sessionId)?.channel_id !== entry.channelId
         || deps.channels.findBySessionId(entry.prompt.sessionId)?.status !== "active") {
         await interaction.reply({ content: "期限切れ、対象不一致、または承認権限がありません。", ephemeral: true });
         return;
       }
       // Before the first await: duplicate Gateway events cannot spend approval twice.
-      deps.sessions.appendEvent({ session_id: entry.prompt.sessionId, ts: Math.floor(Date.now() / 1000),
+      await deps.sessions.appendEvent({ session_id: entry.prompt.sessionId, ts: Math.floor(Date.now() / 1000),
         kind: "push_warning_discord_answer", payload: { token: match[2], user_id: interaction.user.id,
           guild_id: interaction.guildId, channel_id: interaction.channelId, message_id: interaction.message.id, decision: match[1] } });
       entry.finish(match[1] === "allow" ? "approved" : "denied");

@@ -58,7 +58,7 @@ export function startContractQuestionAnswers(input: {
     if (event.type !== "question.answered") return;
     const row = input.questions.findById(event.question_id);
     if (!row || row.session_id !== event.target_session_id) return;
-    const session = input.sessions.findSession(event.target_session_id);
+    const session = await input.sessions.findSession(event.target_session_id);
     const contract = parseContractMetadata(session?.metadata ?? null);
     if (!session || !contract) return;
     const human = <T>(value: T, rationale: string) => ({
@@ -71,10 +71,10 @@ export function startContractQuestionAnswers(input: {
     if (row.question.startsWith(TEAM_PREFIX)) {
       const teamId = input.resolveTeam?.(session.repo_origin ?? session.repo_path, event.answer_text) ?? null;
       if (!teamId) return;
-      input.sessions.patchSession(event.target_session_id, { team_id: teamId });
+      await input.sessions.patchSession(event.target_session_id, { team_id: teamId });
       const teamSettings = input.resolveTeamSettings?.(teamId) ?? null;
       const workLocation = resolveTeamWorkLocation(teamSettings);
-      const updated = saveContract(
+      const updated = await saveContract(
         input.sessions,
         event.target_session_id,
         {
@@ -97,7 +97,7 @@ export function startContractQuestionAnswers(input: {
   };
   return {
     stop: eventBus.subscribe((event) => {
-      void answer(event).catch((error) => log.warn({ error }, "contract question answer failed"));
+      return answer(event).catch((error) => log.warn({ error }, "contract question answer failed"));
     }),
   };
 }

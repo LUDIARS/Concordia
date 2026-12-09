@@ -34,7 +34,7 @@ export async function applyContractModelEffort(input: {
   const effort = input.contract.effort;
   if (!model || !effort) return { applied: false };
   if (model.decided_by === "seed" && effort.decided_by === "seed") return { applied: false };
-  const row = input.sessions.findSession(input.sessionId);
+  const row = await input.sessions.findSession(input.sessionId);
   if (!row) return { applied: false };
   const currentModel = readRuntimeModel(row.metadata);
   const currentEffort = readRuntimeEffort(row.metadata);

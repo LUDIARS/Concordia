@@ -81,7 +81,7 @@ export function startEndSessionRequestWatch(deps: EndSessionRequestWatchDeps): {
   const tick = async (): Promise<void> => {
     let active: SessionRow[];
     try {
-      active = deps.sessions.listSessions({ status: "active" });
+      active = await deps.sessions.listSessions({ status: "active" });
     } catch (error) {
       log.warn(`end-session request scan failed: ${(error as Error).message}`);
       return;

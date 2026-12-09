@@ -8,7 +8,7 @@ export async function applyRuntimeModelReview(
   input: { sessionId: string; model: string; effort: string },
 ): Promise<RuntimeModelReviewApplyResult> {
   // Lictor (lictor_port) と Satelles (satelles_sidecar_port) の両方の sidecar に届ける。
-  const target = resolveRuntimeSwitchTarget(sessions, input.sessionId);
+  const target = await resolveRuntimeSwitchTarget(sessions, input.sessionId);
   if ("error" in target) return { ok: false, message: `切替できません: ${target.error}` };
   try {
     const response = await fetchFromLictor(target.port, "/v1/runtime/model-effort", {
@@ -20,7 +20,7 @@ export async function applyRuntimeModelReview(
     if (!response.ok) {
       return { ok: false, message: body.message ?? body.error ?? `切替に失敗しました (${response.status})` };
     }
-    sessions.mergeMetadata(input.sessionId, { model: input.model, effort: input.effort });
+    await sessions.mergeMetadata(input.sessionId, { model: input.model, effort: input.effort });
     return {
       ok: true,
       message: body.message ?? `model=${input.model}, effort=${input.effort} へ切り替えました。`,

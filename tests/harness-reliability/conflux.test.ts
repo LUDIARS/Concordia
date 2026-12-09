@@ -17,7 +17,7 @@ async function fixture() {
   const repo = resolve("fixture-conflux");
   await projects.register({ code: "KD", project: "Fixture", repoPath: repo, repoOrigin: "LUDIARS/Fixture", addedBy: "fixture" });
   await projects.setRevisorWorkflow("KD", "github"); await projects.update("KD", { confluxFlow: true });
-  sessions.insertSession({ id: "cf", provider: "claude-code", repo_path: repo, repo_origin: "LUDIARS/Fixture",
+  await sessions.insertSession({ id: "cf", provider: "claude-code", repo_path: repo, repo_origin: "LUDIARS/Fixture",
     branch: "feature/old", host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: '{}' });
   const state: ConfluxGitState = { repo, branch: "feature/old", dedicated: true, dirty: false, baseExists: true, workExists: false, descends: false };
   const inspect = vi.fn(async () => ({ ...state }));
@@ -31,40 +31,40 @@ describe("Conflux work isolation", () => {
     expect(f.projects.findByCode("KD")?.revisor_workflow).toBe("github");
     expect((await f.service.gate("cf", f.action)).hit?.decision).toBe("deny");
     expect(f.change).not.toHaveBeenCalled();
-    expect(() => f.service.select("cf", { ...selection, projectCode: "Mp" })).toThrow();
+    await expect(f.service.select("cf", { ...selection, projectCode: "Mp" })).rejects.toThrow();
     await f.projects.update("KD", { confluxFlow: false });
     expect((await f.service.gate("cf", f.action)).active).toBe(false);
     expect(f.projects.findByCode("KD")?.revisor_workflow).toBe("github");
   });
   it("switches a clean dedicated worktree and blocks the original edit for retry", async () => {
-    const f = await fixture(); f.service.select("cf", selection);
+    const f = await fixture(); await f.service.select("cf", selection);
     expect((await f.service.gate("cf", f.action)).hit?.decision).toBe("deny");
     expect(f.change).toHaveBeenCalledOnce();
-    expect(f.sessions.findSession("cf")?.branch).toBe(selection.workBranch);
+    expect((await f.sessions.findSession("cf"))?.branch).toBe(selection.workBranch);
     expect((await f.service.gate("cf", f.action)).hit).toBeNull();
   });
   it.each([{ dirty: true }, { dedicated: false }, { baseExists: false }, { workExists: true, descends: false }])("preserves an unsafe checkout %j", async patch => {
-    const f = await fixture(); Object.assign(f.state, patch); f.service.select("cf", selection);
+    const f = await fixture(); Object.assign(f.state, patch); await f.service.select("cf", selection);
     expect((await f.service.gate("cf", f.action)).hit?.decision).toBe("deny");
     expect(f.change).not.toHaveBeenCalled();
-    expect(f.sessions.findSession("cf")?.branch).toBe("feature/old");
+    expect((await f.sessions.findSession("cf"))?.branch).toBe("feature/old");
   });
   it("does not switch another active session's checkout", async () => {
-    const f = await fixture(); f.service.select("cf", selection);
-    f.sessions.insertSession({ id: "peer", provider: "claude-code", repo_path: f.state.repo, repo_origin: "LUDIARS/Fixture",
+    const f = await fixture(); await f.service.select("cf", selection);
+    await f.sessions.insertSession({ id: "peer", provider: "claude-code", repo_path: f.state.repo, repo_origin: "LUDIARS/Fixture",
       branch: "feature/old", host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: '{}' });
     expect((await f.service.gate("cf", f.action)).hit?.decision).toBe("deny"); expect(f.change).not.toHaveBeenCalled();
   });
   it("does not grant edit permission when switching fails", async () => {
-    const f = await fixture(); f.service.select("cf", selection); f.change.mockRejectedValueOnce(new Error("used elsewhere"));
+    const f = await fixture(); await f.service.select("cf", selection); f.change.mockRejectedValueOnce(new Error("used elsewhere"));
     expect((await f.service.gate("cf", f.action)).hit?.decision).toBe("deny");
-    expect(f.sessions.findSession("cf")?.branch).toBe("feature/old");
+    expect((await f.sessions.findSession("cf"))?.branch).toBe("feature/old");
   });
   it("preserves the submitted task boundary after successful flow matching", async () => {
-    const f = await fixture(); f.service.select("cf", selection); await f.service.gate("cf", f.action);
+    const f = await fixture(); await f.service.select("cf", selection); await f.service.gate("cf", f.action);
     const tasks = new TaskBranchService(f.sessions, async () => ({ repo: f.state.repo, branch: f.state.branch, mainExists: true }), (id, action) => f.service.gate(id, action));
-    tasks.submitted("cf", { repo: f.state.repo, branch: f.state.branch }, "pr-1");
-    f.sessions.patchSession("cf", { current_task: "unrelated work" });
+    await tasks.submitted("cf", { repo: f.state.repo, branch: f.state.branch }, "pr-1");
+    await f.sessions.patchSession("cf", { current_task: "unrelated work" });
     expect((await tasks.gate("cf", f.action))?.rule).toBe("submitted-task-boundary");
   });
   it("offers selection through the harness API without claiming checkout success", async () => {

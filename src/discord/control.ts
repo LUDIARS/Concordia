@@ -21,11 +21,11 @@ import { readJsonObject } from "../shared/json-object.js";
 
 const TRIGGERS = new Set(["control", "/control", "コントロール"]);
 
-function activeSessionLines(
+async function activeSessionLines(
   sessionsRepo: SessionsRepo,
   channelsRepo: DiscordSessionChannelsRepo,
-): string[] {
-  const sessions = sessionsRepo.listSessions({ status: "active" }).slice(0, 5);
+): Promise<string[]> {
+  const sessions = (await sessionsRepo.listSessions({ status: "active" })).slice(0, 5);
   if (sessions.length === 0) return ["(none)"];
   return sessions.map((s) => {
     let role = "-";
@@ -37,11 +37,11 @@ function activeSessionLines(
   });
 }
 
-function buildControlPayload(
+async function buildControlPayload(
   sessionsRepo: SessionsRepo,
   channelsRepo: DiscordSessionChannelsRepo,
-): { embeds: any[]; components: any[] } {
-  const lines = activeSessionLines(sessionsRepo, channelsRepo).join("\n");
+): Promise<{ embeds: any[]; components: any[] }> {
+  const lines = (await activeSessionLines(sessionsRepo, channelsRepo)).join("\n");
   const embed = {
     title: "🛠 Concordia Control",
     description: "Use buttons to spawn/end/rename/refresh sessions.",
@@ -74,7 +74,7 @@ export async function postControlPanel(
   sessionsRepo: SessionsRepo,
   channelsRepo: DiscordSessionChannelsRepo,
 ): Promise<void> {
-  const payload = buildControlPayload(sessionsRepo, channelsRepo);
+  const payload = await buildControlPayload(sessionsRepo, channelsRepo);
   await channel.send(payload);
 }
 
@@ -93,8 +93,8 @@ async function callConcordia(baseUrl: string, method: string, path: string, body
   }
 }
 
-function sessionOptions(sessionsRepo: SessionsRepo): Array<{ label: string; value: string }> {
-  return sessionsRepo.listSessions({ status: "active" }).slice(0, 25).map((s) => ({
+async function sessionOptions(sessionsRepo: SessionsRepo): Promise<Array<{ label: string; value: string }>> {
+  return (await sessionsRepo.listSessions({ status: "active" })).slice(0, 25).map((s) => ({
     label: `${s.id.slice(0, 8)} (${s.branch ?? "-"})`,
     value: s.id,
   }));
@@ -114,7 +114,7 @@ export async function handleControlInteraction(
     if (!id.startsWith("ctrl:")) return;
     deps.log?.info(`control interaction button id=${id} channel=${interaction.channelId ?? "-"} user=${interaction.user.id}`);
     if (id === "ctrl:refresh") {
-      await interaction.update(buildControlPayload(deps.sessionsRepo, deps.sessionChannelsRepo));
+      await interaction.update(await buildControlPayload(deps.sessionsRepo, deps.sessionChannelsRepo));
       return;
     }
     if (id.startsWith("ctrl:spawn:")) {
@@ -128,7 +128,7 @@ export async function handleControlInteraction(
       return;
     }
     if (id === "ctrl:end-session" || id === "ctrl:rename") {
-      const options = sessionOptions(deps.sessionsRepo);
+      const options = await sessionOptions(deps.sessionsRepo);
       if (options.length === 0) {
         await interaction.reply({ content: "No active sessions.", ephemeral: true });
         return;

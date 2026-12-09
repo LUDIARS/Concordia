@@ -12,7 +12,7 @@ import type { LaunchOrigin } from "../../personal-contract/launch-origin.js";
 export function registerEndRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.post("/:id/compact", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const io = makeCompactionIO({ sessions: deps.repo, chat: deps.chat });
     const result = await runCompaction(
       { sessions: deps.repo, transcriptLogs: deps.transcriptLogs, runClaude, ...io },
@@ -52,9 +52,9 @@ export function registerEndRoutes(app: Hono, deps: SessionsApiDeps): void {
    */
   app.post("/:id/handover", async (c) => respond(c, await succession.handover(c.req.param("id"), await successionOrigin(c))));
 
-app.post("/:id/request-stat", (c) => {
+app.post("/:id/request-stat", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (deps.tasks.hasUndelivered(id, "stat-collect")) {
       return c.json({ ok: true, enqueued: false, reason: "already_pending" });
     }
@@ -73,9 +73,9 @@ app.post("/:id/request-stat", (c) => {
     return c.json({ ok: true, enqueued: true });
   });
 
-app.post("/:id/request-title", (c) => {
+app.post("/:id/request-title", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (deps.tasks.hasUndelivered(id, "title-suggest")) {
       return c.json({ ok: true, enqueued: false, reason: "already_pending" });
     }
@@ -96,7 +96,7 @@ app.post("/:id/request-title", (c) => {
 
 app.post("/:id/session-end-done", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     if (!isSessionEndPending(session.metadata)) {
       return c.json({ ok: true, ignored: true, reason: "session-end not pending" });
@@ -106,8 +106,8 @@ app.post("/:id/session-end-done", async (c) => {
       log.warn({ session_id: id, failed: stop.failed }, "session-end completed but process stop failed");
       return c.json({ ok: false, error: "process_stop_failed", stop }, 500);
     }
-    deps.repo.mergeMetadata(id, { [SESSION_END_PENDING_AT_KEY]: null });
-    if (session.status === "lost") deps.repo.setStatus(id, "ended", nowSec(), nowSec());
+    await deps.repo.mergeMetadata(id, { [SESSION_END_PENDING_AT_KEY]: null });
+    if (session.status === "lost") await deps.repo.setStatus(id, "ended", nowSec(), nowSec());
     log.info({ session_id: id, stopped: stop.stopped, already_stopped: stop.alreadyStopped }, "session-end completed — processes stopped");
     return c.json({ ok: true, stop });
   });

@@ -167,7 +167,7 @@ export function sessionCorrectionsRouter(deps: {
   app.post("/:id/corrections", async (c) => {
     const parsed = SessionCorrectionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_correction", detail: parsed.error.flatten() }, 400);
-    const result = registerSessionCorrection({ lookup: deps.lookup, store: deps.corrections }, {
+    const result = await registerSessionCorrection({ lookup: deps.lookup, store: deps.corrections }, {
       sessionId: c.req.param("id"),
       ...parsed.data,
     });

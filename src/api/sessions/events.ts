@@ -14,24 +14,24 @@ import { applyLictorInjectNoticeEvent } from "./lictor-inject-notice-event.js";
 import { SESSION_PLAN_EVENT_KIND } from "../../session-plan/plan-state.js";
 
 export function registerEventsRoutes(app: Hono, deps: SessionsApiDeps): void {
-  app.get("/:id/tasks", (c) => {
+  app.get("/:id/tasks", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
-    const items = deps.sessionTaskRecords.listBySession(id);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    const items = await deps.sessionTaskRecords.listBySession(id);
     const remaining = items.filter((t) => t.status !== "completed");
     const completed = items.filter((t) => t.completed_at !== null);
-    const counts = deps.sessionTaskRecords.countBySessionStatus(id);
+    const counts = await deps.sessionTaskRecords.countBySessionStatus(id);
     return c.json({ items, remaining, completed, counts });
   });
 
-app.get("/:id/pending-tasks", (c) => {
+app.get("/:id/pending-tasks", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     // Lictor はこの endpoint を短間隔でポーリングするので、通常の /event 投稿が
     // 途絶えている無入力中セッションでも heartbeat が更新される (= 誤って lost 判定
     // されない) ようにここでも updateHeartbeat する。
-    if (session.status === "active") deps.repo.updateHeartbeat(id, nowSec());
+    if (session.status === "active") await deps.repo.updateHeartbeat(id, nowSec());
     const list = deps.tasks.pull(id, 20);
     return c.json({
       tasks: list.map((t) => ({
@@ -46,27 +46,27 @@ app.get("/:id/pending-tasks", (c) => {
 
 app.post("/:id/event", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = EventSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const ts = parsed.data.ts ?? nowSec();
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts,
       kind: parsed.data.kind,
       payload: parsed.data.payload ?? {},
     });
-    deps.repo.updateHeartbeat(id, ts);
-    reviveIfLost(deps.repo, session, ts);
+    await deps.repo.updateHeartbeat(id, ts);
+    await reviveIfLost(deps.repo, session, ts);
     if (parsed.data.kind === "lictor.task.changed") {
       const payload = parsed.data.payload ?? {};
       const source = payload.source;
       const reportedBranch = payload.branch;
       const workspaceRoots = deps.resolveWorkspaceRoots?.() ?? [];
       if (source === "explicit" && typeof reportedBranch === "string" && reportedBranch.trim()) {
-        deps.repo.mergeMetadata(id, { [EXPLICIT_WORKING_BRANCH_METADATA_KEY]: reportedBranch.trim() });
+        await deps.repo.mergeMetadata(id, { [EXPLICIT_WORKING_BRANCH_METADATA_KEY]: reportedBranch.trim() });
       }
       if (source === "auto" && isCastraSessionBinding({
         repoPath: session.repo_path,
@@ -75,7 +75,7 @@ app.post("/:id/event", async (c) => {
       }, workspaceRoots)) {
         const explicitBranch = readExplicitWorkingBranch(session.metadata);
         if (explicitBranch && session.branch !== explicitBranch) {
-          deps.repo.patchSession(id, { branch: explicitBranch });
+          await deps.repo.patchSession(id, { branch: explicitBranch });
           eventBus.emit({ type: "session.event", session_id: id, kind: "branch_changed", ts });
         }
       }
@@ -85,7 +85,7 @@ app.post("/:id/event", async (c) => {
     if (parsed.data.kind === "prompt") {
       const summary = (parsed.data.payload as { summary?: unknown } | undefined)?.summary;
       if (typeof summary === "string") {
-        applyPromptTitle({
+        await applyPromptTitle({
           sessionId: id,
           text: summary,
           store: deps.repo,
@@ -99,7 +99,7 @@ app.post("/:id/event", async (c) => {
     if (parsed.data.kind === "task_update") {
       const todos = (parsed.data.payload as { todos?: unknown } | undefined)?.todos;
       if (Array.isArray(todos)) {
-        deps.sessionTaskRecords.applyTaskUpdate({
+        await deps.sessionTaskRecords.applyTaskUpdate({
           session_id: id,
           todos: todos as Array<{ content?: unknown; activeForm?: unknown; status?: unknown }>,
           nowSec: ts,
@@ -108,9 +108,9 @@ app.post("/:id/event", async (c) => {
     }
     // セッションのプラン更新 (デスクトップの Claude アプリの hook・agy の CLI が届ける)。 状態を保存する。
     // Discord へは出さず、変わった更新は progress_status イベントを足す。WebUI がその JSON を読む。
-    let plan: ReturnType<typeof applySessionPlanEvent> | undefined;
+    let plan: Awaited<ReturnType<typeof applySessionPlanEvent>> | undefined;
     if (parsed.data.kind === SESSION_PLAN_EVENT_KIND) {
-      plan = applySessionPlanEvent({
+      plan = await applySessionPlanEvent({
         repo: deps.repo,
         sessionTaskRecords: deps.sessionTaskRecords,
         chat: deps.chat,
@@ -123,7 +123,7 @@ app.post("/:id/event", async (c) => {
     // Lictor の inject 不達・起動保留はスレッドへ短く知らせる (spec/feature/lictor-inject-notice.md)。
     // 通知の失敗で event の記録 (送り手への ok) を落とさない。
     try {
-      applyLictorInjectNoticeEvent({
+      await applyLictorInjectNoticeEvent({
         repo: deps.repo,
         chat: deps.chat,
         announce: (message) => eventBus.emit({
@@ -136,7 +136,7 @@ app.post("/:id/event", async (c) => {
     }
     // 起動時の依頼文に関する喪失・引数渡しの失敗は、 配送の監視へ渡す (spec/feature/launch-brief-delivery.md §2)。
     try {
-      deps.launchBrief?.onEvent(id, parsed.data.kind, parsed.data.payload ?? {});
+      await deps.launchBrief?.onEvent(id, parsed.data.kind, parsed.data.payload ?? {});
     } catch (error) {
       log.warn(`launch brief event handling failed session=${id}: ${(error as Error).message}`);
     }

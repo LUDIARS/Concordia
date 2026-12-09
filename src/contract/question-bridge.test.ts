@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeDiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus } from "../events.js";
@@ -25,9 +25,9 @@ function makeSession(id: string, metadata: string | null = null): SessionRow {
   } as SessionRow;
 }
 
-function insertSeeded(sessions: SessionsRepo, session: SessionRow, extraMetadata: Record<string, unknown> = {}): void {
+async function insertSeeded(sessions: SessionsRepo, session: SessionRow, extraMetadata: Record<string, unknown> = {}): Promise<void> {
   const contract = seedSessionContract(session, "small fix", "discord:1");
-  sessions.insertSession({
+  await sessions.insertSession({
     ...session,
     active_repos: [],
     metadata: JSON.stringify({ ...extraMetadata, contract }),
@@ -35,11 +35,11 @@ function insertSeeded(sessions: SessionsRepo, session: SessionRow, extraMetadata
 }
 
 describe("startContractQuestionAnswers", () => {
-  it("別セッション宛のチーム回答は取り込まない", () => {
+  it("別セッション宛のチーム回答は取り込まない", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(db);
     const questions = makeDiscordPendingQuestionsRepo(db);
-    for (const id of ["session-a", "session-b"]) insertSeeded(sessions, makeSession(id));
+    for (const id of ["session-a", "session-b"]) await insertSeeded(sessions, makeSession(id));
     const question = questions.insert({
       session_id: "session-a",
       question: `${TEAM_PREFIX}: Unity=team-unity`,
@@ -62,23 +62,24 @@ describe("startContractQuestionAnswers", () => {
         answer_text: "Unity",
         ts: 2,
       });
+      await eventBus.whenIdle();
 
-      expect(sessions.findSession("session-b")?.team_id ?? null).toBeNull();
-      expect(parseContractMetadata(sessions.findSession("session-b")?.metadata ?? null)?.team?.value).toBeNull();
+      expect((await sessions.findSession("session-b"))?.team_id ?? null).toBeNull();
+      expect(parseContractMetadata((await sessions.findSession("session-b"))?.metadata ?? null)?.team?.value).toBeNull();
       expect(completed).not.toHaveBeenCalled();
     } finally {
       handle.stop();
     }
   });
 
-  it("seed 済みの mode に対して team settings の repo-root-only を後から効かせる", () => {
+  it("seed 済みの mode に対して team settings の repo-root-only を後から効かせる", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(db);
     const questions = makeDiscordPendingQuestionsRepo(db);
     const session = makeSession("session-team-order");
-    insertSeeded(sessions, session);
+    await insertSeeded(sessions, session);
     // seed のタスク文は repo-root で見る内容ではないので worktree。 チーム回答で repo-root に固定される。
-    expect(parseContractMetadata(sessions.findSession(session.id)?.metadata ?? null)?.work_location?.value)
+    expect(parseContractMetadata((await sessions.findSession(session.id))?.metadata ?? null)?.work_location?.value)
       .toBe("worktree");
     const teamQuestion = questions.insert({
       session_id: session.id,
@@ -101,7 +102,8 @@ describe("startContractQuestionAnswers", () => {
         answer_text: "Unity",
         ts: 3,
       });
-      const updated = parseContractMetadata(sessions.findSession(session.id)?.metadata ?? null);
+      await eventBus.whenIdle();
+      const updated = parseContractMetadata((await sessions.findSession(session.id))?.metadata ?? null);
       expect(updated?.team?.value).toBe("team-unity");
       expect(updated?.work_location?.value).toBe("repo-root");
     } finally {
@@ -124,7 +126,7 @@ describe("startContractQuestionAnswers", () => {
       rationale: "review result",
       genius_card_ids: ["card-1"],
     };
-    sessions.insertSession({
+    await sessions.insertSession({
       ...session,
       active_repos: [],
       metadata: JSON.stringify({ model: "gpt-5-codex", effort_level: "medium", contract }),
@@ -151,6 +153,7 @@ describe("startContractQuestionAnswers", () => {
         answer_text: "Unity",
         ts: 2,
       });
+      await eventBus.whenIdle();
       await vi.waitFor(() => {
         expect(apply).toHaveBeenCalledWith({
           sessionId: session.id,

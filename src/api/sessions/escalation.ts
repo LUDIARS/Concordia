@@ -22,14 +22,14 @@ const ReleaseSchema = z.object({
 export function registerEscalationRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.post("/:id/escalation", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
 
     const parsed = StartSchema.safeParse(await c.req.json().catch(() => null));
     // reason 無し / 空白のみは 400。 理由の無い記録は監査として成立しない。
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
 
-    const result = startEscalation(
+    const result = await startEscalation(
       { sessions: deps.repo, escalations: deps.escalations, tasks: deps.tasks },
       {
         session_id: id,
@@ -39,7 +39,7 @@ export function registerEscalationRoutes(app: Hono, deps: SessionsApiDeps): void
       },
     );
 
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts: result.event.started_at,
       kind: "escalation_started",
@@ -58,19 +58,19 @@ export function registerEscalationRoutes(app: Hono, deps: SessionsApiDeps): void
 
   app.delete("/:id/escalation", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
 
     // 解除は body なしを許す (note は任意)。 壊れた JSON だけ弾く。
     const raw = await c.req.json().catch(() => ({}));
     const parsed = ReleaseSchema.safeParse(raw ?? {});
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
 
-    const result = endEscalation(
+    const result = await endEscalation(
       { sessions: deps.repo, escalations: deps.escalations, tasks: deps.tasks },
       { session_id: id, note: parsed.data.note ?? null },
     );
 
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts: result.event?.ended_at ?? Math.floor(Date.now() / 1000),
       kind: "escalation_ended",
@@ -87,13 +87,13 @@ export function registerEscalationRoutes(app: Hono, deps: SessionsApiDeps): void
     });
   });
 
-  app.get("/:id/escalation", (c) => {
+  app.get("/:id/escalation", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     return c.json({
-      active: deps.escalations.isEscalated(id),
-      open: deps.escalations.findOpen(id),
-      history: deps.escalations.listBySession(id),
+      active: await deps.escalations.isEscalated(id),
+      open: await deps.escalations.findOpen(id),
+      history: await deps.escalations.listBySession(id),
     });
   });
 }

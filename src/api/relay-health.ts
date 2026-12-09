@@ -21,10 +21,10 @@ export interface RelayHealthApiDeps {
 
 export function relayHealthRouter(deps: RelayHealthApiDeps): Hono {
   const app = new Hono();
-  app.get("/relay-health", (c) => {
+  app.get("/relay-health", async (c) => {
     const nowSec = Math.floor((deps.now ?? Date.now)() / 1000);
     c.header("Cache-Control", "no-store");
-    return c.json(buildRelayHealthSnapshot({ repo: deps.repo, drops: deps.drops, nowSec }));
+    return c.json(await buildRelayHealthSnapshot({ repo: deps.repo, drops: deps.drops, nowSec }));
   });
   return app;
 }

@@ -37,8 +37,8 @@ export interface AnswerQuestionStore {
 
 /** セッション存在確認 + イベント台帳の必要最小形 (SessionsRepo が構造的に満たす)。 */
 export interface AnswerQuestionSessions {
-  findSession(id: string): unknown | null;
-  appendEvent(e: { session_id: string; ts: number; kind: string; payload: unknown }): void;
+  findSession(id: string): unknown | null | Promise<unknown | null>;
+  appendEvent(e: { session_id: string; ts: number; kind: string; payload: unknown }): void | Promise<void>;
 }
 
 /**
@@ -85,14 +85,16 @@ export interface AnswerQuestionDeps {
  * 回答 3 形態 (単一 index / 複数 indices / 自由文) を answer_text に正規化して確定し、
  * `question.answered` を emit する。Lictor はこの text / index を picker へ注入する。
  */
-export function answerPendingQuestion(
+export async function answerPendingQuestion(
   deps: AnswerQuestionDeps,
   sessionId: string,
   body: AnswerQuestionBody,
   /** 人以外が答えるとき (Genius など) の回答者。event と session event に残し、チャット面の表示に使う。 */
   opts: { answeredBy?: QuestionAnsweredBy } = {},
-): AnswerQuestionResult {
-  if (!deps.sessions.findSession(sessionId)) {
+): Promise<AnswerQuestionResult> {
+  // セッション確認だけ先に await する。question 行の確認 → 確定 (markAnswered*) は
+  // 同期 repo で await を挟まないため、二重回答の check-then-act は従来どおり原子的。
+  if (!(await deps.sessions.findSession(sessionId))) {
     return { ok: false, status: 404, error: "not_found" };
   }
   const row = deps.questions.findById(body.question_id);
@@ -151,7 +153,7 @@ export function answerPendingQuestion(
     ...(body.answerer ? { answerer: body.answerer } : {}),
     ts,
   });
-  deps.sessions.appendEvent({
+  await deps.sessions.appendEvent({
     session_id: sessionId,
     ts,
     kind: "question_answered",

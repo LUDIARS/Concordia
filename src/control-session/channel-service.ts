@@ -10,6 +10,7 @@ import { parseBulkCommand } from "./bulk-command.js";
 import { INELIGIBLE_REASON_LABEL } from "./instruction-eligibility.js";
 import type { DispatchResult, InstructionOrigin } from "./instruction-dispatch.js";
 import type { SideDialogueResult } from "./side-dialogue.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ControlChannelPost {
   actorLabel: string;
@@ -20,7 +21,7 @@ export interface ControlChannelPost {
 
 export interface ControlChannelDeps {
   isEnabled(): boolean;
-  activeSessions(): SessionRow[];
+  activeSessions(): Awaitable<SessionRow[]>;
   projectOf(session: SessionRow): string;
   isControlSession(session: SessionRow): boolean;
   boardRows(): ControlBoardRowWithLink[];
@@ -48,7 +49,7 @@ export async function handleControlChannelPost(deps: ControlChannelDeps, post: C
   const bulk = parseBulkCommand(content);
   if (bulk) {
     const wanted = new Set(bulk.projectCodes.map((code) => code.toLowerCase()));
-    const targets = deps.activeSessions()
+    const targets = (await deps.activeSessions())
       .filter((s) => !deps.isControlSession(s))
       .filter((s) => wanted.size === 0 || wanted.has(deps.projectOf(s).toLowerCase()))
       .map((s) => s.id);

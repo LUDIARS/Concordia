@@ -16,6 +16,7 @@ import type { RemoteWorkspaceResolver } from "./remote-session-site.js";
 import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 import { createRemoteThreadRegistry, type RemoteThreadRegistry } from "./remote-thread-registry.js";
 import { clearSessionMirrors, createSessionMirrorStore, SITE_SESSION_MIRRORS_KEY } from "./session-mirror-store.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** runtime.ts を import しないための最小ポート (module-runtime-composition-only)。 */
 export interface RemoteSessionFederationPort {
@@ -76,7 +77,7 @@ export function startRemoteSessionSite(input: {
    */
   mirrorSessions?: boolean;
   /** 通常セッションと同じ webhook 名・アイコン (SPEC-FED-SITE-FORUM-PARITY)。 */
-  identityOf?(sessionId: string): RemoteRelayIdentity | null;
+  identityOf?(sessionId: string): Awaitable<RemoteRelayIdentity | null>;
   /** 拠点の表示名 (拠点で書かれた人の発言に添える)。 */
   siteLabel?(): string;
   /** 拠点の質問へ回答する (通常の質問カードと同じ回答処理)。 */
@@ -84,7 +85,7 @@ export function startRemoteSessionSite(input: {
   /** 本社で書かれた返信を拠点のセッション面に出す。 */
   echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): void;
   log: { info(message: string): void; warn(message: string): void };
-}): { stop(): void; isHqLaunched(sessionId: string): boolean } {
+}): { stop(): void; isHqLaunched(sessionId: string): Awaitable<boolean> } {
   if (!input.mirrorSessions) {
     // 映すのを止めているなら、 以前に映した投稿の台帳を捨てる (本社側の投稿は配備手順で消す)。
     const cleared = clearSessionMirrors(input.settings, SITE_SESSION_MIRRORS_KEY);
@@ -116,11 +117,11 @@ export function startRemoteSessionSite(input: {
         .then((json) => (json as { error?: unknown }).error, () => undefined);
       return { ok: false, error: `spawn-session HTTP ${response.status}${typeof reason === "string" ? `: ${reason}` : ""}` };
     },
-    findSessionByChannel: (channelId) =>
-      input.sessions.findAllActive().find((session) => readSourceChannel(session.metadata) === channelId)?.id ?? null,
-    channelOfSession: (sessionId) => readSourceChannel(input.sessions.findSession(sessionId)?.metadata ?? null),
+    findSessionByChannel: async (channelId) =>
+      (await input.sessions.findAllActive()).find((session) => readSourceChannel(session.metadata) === channelId)?.id ?? null,
+    channelOfSession: async (sessionId) => readSourceChannel((await input.sessions.findSession(sessionId))?.metadata ?? null),
     // 本社から届いた返信・回答は、 個人契約のセッションへ渡さない (J7、 W3 まで)。 宛先が見つからなければ個人契約扱い。
-    runsOnPersonalContract: (sessionId) => sessionRunsOnPersonalContract(input.sessions.findSession(sessionId)),
+    runsOnPersonalContract: async (sessionId) => sessionRunsOnPersonalContract(await input.sessions.findSession(sessionId)),
     inject: ({ sessionId, text, source }) => {
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, ts: Math.floor(Date.now() / 1000) });
     },
@@ -131,12 +132,12 @@ export function startRemoteSessionSite(input: {
     ...(input.echoToSiteSurface ? { echoToSiteSurface: input.echoToSiteSurface } : {}),
     ...(input.mirrorSessions ? { mirror: {
       store: createSessionMirrorStore(input.settings, SITE_SESSION_MIRRORS_KEY),
-      sourceOf: (sessionId) => {
-        const session = input.sessions.findSession(sessionId);
+      sourceOf: async (sessionId) => {
+        const session = await input.sessions.findSession(sessionId);
         const channelId = readSourceChannel(session?.metadata ?? null);
         return session && channelId ? { channelId, title: mirrorTitleOf(session) } : null;
       },
-      isActive: (sessionId) => input.sessions.findAllActive().some((session) => session.id === sessionId),
+      isActive: async (sessionId) => (await input.sessions.findAllActive()).some((session) => session.id === sessionId),
       requestOpen: (request) => input.federation.requestMirrorOpen(request),
     } } : {}),
     log: input.log,
@@ -161,7 +162,7 @@ export function startRemoteSessionSite(input: {
     }
     if (event.type !== "session.message" || event.op !== "create") return;
     const injectSource = event.message.metadata?.inject_source;
-    void site.relaySessionMessage({
+    return site.relaySessionMessage({
       sessionId: event.target_session_id,
       authorType: event.message.author_type,
       content: event.message.content,
@@ -175,6 +176,6 @@ export function startRemoteSessionSite(input: {
       unsubscribe();
       input.federation.setSiteEventHandler(null);
     },
-    isHqLaunched: (sessionId) => input.federation.isSiteRole() && site.isHqLaunched(sessionId),
+    isHqLaunched: async (sessionId) => input.federation.isSiteRole() && await site.isHqLaunched(sessionId),
   };
 }

@@ -57,9 +57,9 @@ export async function reapLostLictorProcesses(
       .filter((process) => process.kind === "lictor")
       .map((process) => [process.pid, process] as const),
   );
-  const protectedPids = collectProtectedPids(deps.repo, opts);
-  const candidates = deps.repo
-    .listSessions({ status: "lost" })
+  const protectedPids = await collectProtectedPids(deps.repo, opts);
+  const candidates = (await deps.repo
+    .listSessions({ status: "lost" }))
     .map((session) => candidateFor(session, processByPid, protectedPids, opts))
     .filter((candidate): candidate is LostLictorCandidate => candidate !== null);
   const result: LostLictorReapResult = { candidates, killed: [], skipped: [], failed: [] };
@@ -69,9 +69,9 @@ export async function reapLostLictorProcesses(
   for (const candidate of candidates) {
     // scan後にheartbeat/WS再接続が届く可能性がある。spawn/taskkillを発行する直前に
     // authoritative rowを同期再取得し、active復帰・PID差替え・WS再接続なら見送る。
-    const current = deps.repo.findSession(candidate.sessionId);
+    const current = await deps.repo.findSession(candidate.sessionId);
     const refreshed = current ? candidateFor(current, processByPid, new Set(), opts) : null;
-    const nowProtected = collectProtectedPids(deps.repo, opts, candidate.sessionId);
+    const nowProtected = await collectProtectedPids(deps.repo, opts, candidate.sessionId);
     if (!refreshed || refreshed.pid !== candidate.pid || nowProtected.has(candidate.pid)) {
       result.skipped.push(candidate);
       continue;
@@ -102,21 +102,21 @@ function candidateFor(
 }
 
 /** active/ended、または復帰猶予内/WS接続中のlost rowが参照するPIDはPID再利用とみなして保護する。 */
-function collectProtectedPids(
+async function collectProtectedPids(
   repo: LostSessionRepo,
   opts: Pick<LostLictorReapOptions, "nowSec" | "graceSec">,
   excludeSessionId?: string,
-): Set<number> {
+): Promise<Set<number>> {
   const protectedPids = new Set<number>();
   const addPid = (session: Pick<SessionRow, "id" | "metadata">): void => {
     if (session.id === excludeSessionId) return;
     const pid = parseLictorPid(session.metadata);
     if (pid !== null) protectedPids.add(pid);
   };
-  for (const session of repo.listSessions({ status: "active" })) addPid(session);
-  for (const session of repo.listSessions({ status: "ended" })) addPid(session);
+  for (const session of await repo.listSessions({ status: "active" })) addPid(session);
+  for (const session of await repo.listSessions({ status: "ended" })) addPid(session);
   const cutoff = lostCutoff(opts.nowSec, opts.graceSec);
-  for (const session of repo.listSessions({ status: "lost" })) {
+  for (const session of await repo.listSessions({ status: "lost" })) {
     if (cutoff === null || session.ws_clients > 0 || session.last_seen_at > cutoff) addPid(session);
   }
   return protectedPids;

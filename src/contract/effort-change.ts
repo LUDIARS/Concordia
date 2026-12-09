@@ -69,7 +69,7 @@ export function buildEffortChangeNotice(input: {
 }
 
 export async function changeSessionEffort(deps: EffortChangeDeps, input: EffortChangeInput): Promise<EffortChangeResult> {
-  const row = deps.sessions.findSession(input.sessionId);
+  const row = await deps.sessions.findSession(input.sessionId);
   if (!row) return { ok: false, status: 404, error: "session_not_found" };
   if (row.status !== "active") return { ok: false, status: 409, error: "session_not_active" };
   const reason = input.reason.trim();
@@ -90,7 +90,7 @@ export async function changeSessionEffort(deps: EffortChangeDeps, input: EffortC
 
   // 適用できた後で契約を更新する (runtime と契約を食い違わせない)。
   if (contract) {
-    saveContract(deps.sessions as SessionsRepo, input.sessionId, {
+    await saveContract(deps.sessions as SessionsRepo, input.sessionId, {
       ...contract,
       effort: {
         value: effort,
@@ -100,7 +100,7 @@ export async function changeSessionEffort(deps: EffortChangeDeps, input: EffortC
       },
     }, input.actor === "human" ? "effort-change-human" : "effort-change-session", Math.floor((deps.now?.() ?? Date.now()) / 1000));
   }
-  deps.sessions.mergeMetadata(input.sessionId, { effort });
+  await deps.sessions.mergeMetadata(input.sessionId, { effort });
   deps.notify({
     sessionId: input.sessionId,
     text: buildEffortChangeNotice({ previous, effort, actor: input.actor, reason, requestedBy: input.requestedBy ?? null }),

@@ -189,7 +189,7 @@ export async function generateAndPostReport(
   // report 用の構造化集計 (+ dispatcher.onSessionEnd は no-op: 独白は report 経路)
   let bullets: object = {};
   try {
-    const events = deps.repo.allEvents(id);
+    const events = await deps.repo.allEvents(id);
     bullets = aggregateBullets(endedSession, events);
   } catch (err) {
     log.warn({ session_id: id, err: (err as Error).message }, "aggregateBullets failed");
@@ -198,13 +198,13 @@ export async function generateAndPostReport(
   // 3. generateReport — claude CLI を叩くので落ちうる. 失敗時は report=null で続行.
   let report: SessionReportRow | null = null;
   try {
-    const events = deps.repo.allEvents(id);
+    const events = await deps.repo.allEvents(id);
     report = await generateReport(endedSession, events, {
       harnessAudit: deps.harnessAudit,
       usageFrames: deps.usageFrames,
       questionState: deps.questionState,
     });
-    deps.repo.upsertReport(report);
+    await deps.repo.upsertReport(report);
   } catch (err) {
     log.warn(
       { session_id: id, err: (err as Error).message },
@@ -215,14 +215,14 @@ export async function generateAndPostReport(
   // 4. 独白を #報告 channel に投稿 (report が生成できた時だけ)。 部署の出力方針で止めたセッション
   //    (相談) は投稿しない。 report 自体は残す (session-end-output.ts)。
   let postedMessageId: number | null = null;
-  if (report && sessionEndOutputEnabled(id)) {
+  if (report && await sessionEndOutputEnabled(id)) {
     const monologue = extractMonologue(report.summary_md);
     if (monologue) {
       try {
         const role = parseSessionRole(endedSession);
         // ④ 人間確認事項 (needsHuman) があれば、 起因者 (直近で指示した人間) を @メンションして
         // 独白の冒頭に通知を被せる (Discord)。 report.metadata に summary_flags が入る。
-        const text = withNeedsHumanNotice(monologue, report, deps.repo.recentEvents(id, 50));
+        const text = withNeedsHumanNotice(monologue, report, await deps.repo.recentEvents(id, 50));
         const msg = deps.chat.insert({
           channel: "報告",
           session_id: id,

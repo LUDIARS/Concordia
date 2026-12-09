@@ -35,18 +35,18 @@ export type WrappedSessionStopResult =
 /** セッションを ended にして end event を残し、 session-end フローを確定する。 */
 async function endWithFlow(
   deps: WrappedSessionStopDeps,
-  session: NonNullable<ReturnType<SessionsRepo["findSession"]>>,
+  session: NonNullable<Awaited<ReturnType<SessionsRepo["findSession"]>>>,
   stoppedBy: string,
 ): Promise<void> {
   const now = (deps.nowSec ?? (() => Math.floor(Date.now() / 1000)))();
-  deps.repo.setStatus(session.id, "ended", now, now);
-  deps.repo.appendEvent({
+  await deps.repo.setStatus(session.id, "ended", now, now);
+  await deps.repo.appendEvent({
     session_id: session.id,
     ts: now,
     kind: "end",
     payload: { stopped_by: stoppedBy, duration_sec: now - session.started_at },
   });
-  await runSessionEndFlow(deps.endFlow, deps.repo.findSession(session.id)!);
+  await runSessionEndFlow(deps.endFlow, (await deps.repo.findSession(session.id))!);
 }
 
 export async function stopWrappedSession(
@@ -54,7 +54,7 @@ export async function stopWrappedSession(
   id: string,
   input: { stoppedBy: string; source: string },
 ): Promise<WrappedSessionStopResult> {
-  const session = deps.repo.findSession(id);
+  const session = await deps.repo.findSession(id);
   if (!session) return { ok: false, status: 404, error: "not_found" };
   if (session.provider === "consult-api") {
     if (session.status === "active") await endWithFlow(deps, session, input.stoppedBy);

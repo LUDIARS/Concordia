@@ -38,7 +38,7 @@ const REPIN_EMOJI = "📌";
 
 /** session の作業ディレクトリ / 状態を引く最小インタフェース (SessionsRepo の部分)。 */
 export interface SessionLookup {
-  findSession(sessionId: string): { repo_path: string; status: string } | null;
+  findSession(sessionId: string): Promise<{ repo_path: string; status: string } | null> | { repo_path: string; status: string } | null;
 }
 
 /** channelId から解決した RWF の実行文脈。 */
@@ -52,10 +52,10 @@ export interface ReactionSessionContext {
 /**
  * channelId → session 文脈 (chat_messages に無くても引ける)。
  */
-export function resolveReactionSessionContext(
+export async function resolveReactionSessionContext(
   deps: { sessionChannels?: DiscordSessionChannelsRepo; sessions?: SessionLookup },
   channelId: string | null | undefined,
-): ReactionSessionContext {
+): Promise<ReactionSessionContext> {
   const empty: ReactionSessionContext = {
     sessionId: null,
     repoPath: null,
@@ -65,7 +65,7 @@ export function resolveReactionSessionContext(
   if (!channelId || !deps.sessionChannels || !deps.sessions) return empty;
   const channel = deps.sessionChannels.findByChannelId(channelId);
   if (!channel) return empty;
-  const session = deps.sessions.findSession(channel.session_id);
+  const session = await deps.sessions.findSession(channel.session_id);
   return {
     sessionId: channel.session_id,
     repoPath: session?.repo_path ?? null,
@@ -135,7 +135,7 @@ export async function handleReactionAdd(
   const channelId = message.channelId;
 
   // channelId → session 解決 (chat_messages に無くても文脈が取れる)。
-  const { sessionId, repoPath, sessionActive, isSessionThread } = resolveReactionSessionContext(deps, channelId);
+  const { sessionId, repoPath, sessionActive, isSessionThread } = await resolveReactionSessionContext(deps, channelId);
 
   // 子会社はセッションスレッド以外のリアクションで何も起こさない (記録だけ残す)。
   const operable = !deps.subsidiary || isSessionThread;

@@ -14,6 +14,7 @@
 import type { BountyReportRow } from "../db/bounty-reports-repo.js";
 import type { BountyReporterRow } from "../db/bounty-reporters-repo.js";
 import type { BountyNotifierPort } from "./ports.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const SNOWFLAKE = /^\d{5,32}$/u;
 
@@ -22,7 +23,7 @@ export interface BountyNotifierDeps {
   /** Discord のチャンネルへ投稿する。 `mentionUserId` だけを mention として許す。 */
   postDiscord(input: { channelId: string; subsidiaryId: string | null; content: string; mentionUserId: string | null }): Promise<void>;
   /** 生きているセッションへ inject する。 届けたら true。 */
-  injectSession(sessionId: string, text: string): boolean;
+  injectSession(sessionId: string, text: string): Awaitable<boolean>;
   /** 権限者へ知らせる本社のチャンネル。 未設定なら null。 */
   authorityChannel(): string | null;
   log?: { warn: (message: string) => void };

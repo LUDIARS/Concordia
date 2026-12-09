@@ -41,8 +41,8 @@ export interface DeskApiDeps {
   sessionLinks?: (sessionId: string) => { discord: string | null; web: string };
 }
 
-function requestCards(deps: DeskApiDeps, request: DeskRequest): DeskCardSummary[] {
-  const childSession = request.task_reference ? deps.service.delegationRun(request.id)?.childSessionId : null;
+async function requestCards(deps: DeskApiDeps, request: DeskRequest): Promise<DeskCardSummary[]> {
+  const childSession = request.task_reference ? (await deps.service.delegationRun(request.id))?.childSessionId : null;
   return [
     ...(deps.cardsForRequest?.(request.id) ?? []),
     ...(request.session_id && (!request.routing_enabled || request.delivery === "claimed")
@@ -51,8 +51,8 @@ function requestCards(deps: DeskApiDeps, request: DeskRequest): DeskCardSummary[
   ];
 }
 
-function view(deps: DeskApiDeps, request: DeskRequest) {
-  const run = request.task_reference ? deps.service.delegationRun(request.id) : null;
+async function view(deps: DeskApiDeps, request: DeskRequest) {
+  const run = request.task_reference ? await deps.service.delegationRun(request.id) : null;
   return {
     id: request.id, request_key: request.request_key, origin: request.origin, requester: request.requester,
     provider: request.provider, body: request.body, state: request.state, spawn_id: request.spawn_id,
@@ -61,7 +61,7 @@ function view(deps: DeskApiDeps, request: DeskRequest) {
     revision: request.revision, project_code: request.project_code, task_reference: request.task_reference,
     routing_issue: request.routing_issue, delivery: request.delivery,
     ...(run ? { delegation_run_id: run.id, child_session_id: run.childSessionId } : {}),
-    open_cards: requestCards(deps, request).filter((card) => card.state === "open").length,
+    open_cards: (await requestCards(deps, request)).filter((card) => card.state === "open").length,
     links: request.session_id ? deps.sessionLinks?.(request.session_id) ?? { discord: null, web: `/sessions/${request.session_id}` } : null,
   };
 }
@@ -80,24 +80,24 @@ export function deskRouter(deps: DeskApiDeps): Hono {
       ...(project === undefined ? {} : { project }) });
     if (outcome.kind === "invalid") return c.json({ error: "invalid_request", detail: [outcome.problem] }, 400);
     if (outcome.kind === "disabled") return c.json({ error: "desk_disabled" }, 503);
-    if (outcome.kind === "conflict") return c.json({ error: "request_key_reused", request: view(deps, outcome.request) }, 409);
-    return c.json({ request: view(deps, outcome.request), existing: outcome.kind === "existing" }, outcome.kind === "created" ? 202 : 200);
+    if (outcome.kind === "conflict") return c.json({ error: "request_key_reused", request: await view(deps, outcome.request) }, 409);
+    return c.json({ request: await view(deps, outcome.request), existing: outcome.kind === "existing" }, outcome.kind === "created" ? 202 : 200);
   });
 
-  app.get("/requests", (c) => {
+  app.get("/requests", async (c) => {
     const limit = Number(c.req.query("limit") ?? 50);
     const rows = deps.service.list(Number.isInteger(limit) ? limit : 50);
-    return c.json({ requests: rows.map((row) => view(deps, row)) });
+    return c.json({ requests: await Promise.all(rows.map((row) => view(deps, row))) });
   });
 
-  app.get("/requests/:id", (c) => {
+  app.get("/requests/:id", async (c) => {
     const request = deps.service.get(c.req.param("id"));
     if (!request) return c.json({ error: "not_found" }, 404);
     return c.json({
-      request: view(deps, request),
+      request: await view(deps, request),
       gen5Stage: request.session_id ? deps.service.repo.gen5Stage(request.session_id) : null,
       projects: request.routing_issue === "project" ? deps.service.projects() : [],
-      cards: requestCards(deps, request),
+      cards: await requestCards(deps, request),
     });
   });
 
@@ -105,18 +105,18 @@ export function deskRouter(deps: DeskApiDeps): Hono {
     const parsed = z.object({ project: z.string().trim().min(1).max(100) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_project" }, 400);
     const request = deps.service.selectProject(c.req.param("id"), parsed.data.project);
-    return request ? c.json({ request: view(deps, request) }) : c.json({ error: "project_selection_unavailable" }, 409);
+    return request ? c.json({ request: await view(deps, request) }) : c.json({ error: "project_selection_unavailable" }, 409);
   });
 
-  app.post("/requests/:id/retry-launch", (c) => {
+  app.post("/requests/:id/retry-launch", async (c) => {
     const request = deps.service.retryLaunch(c.req.param("id"));
-    return request ? c.json({ request: view(deps, request) }) : c.json({ error: "launch_retry_unavailable" }, 409);
+    return request ? c.json({ request: await view(deps, request) }) : c.json({ error: "launch_retry_unavailable" }, 409);
   });
 
   app.post("/requests/:id/claim", async (c) => {
     const parsed = z.object({ session_id: z.string().trim().min(1).max(200) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_session" }, 400);
-    const request = deps.service.claim(c.req.param("id"), parsed.data.session_id);
+    const request = await deps.service.claim(c.req.param("id"), parsed.data.session_id);
     return request ? c.json({ task_reference: request.task_reference }) : c.json({ error: "claim_unavailable" }, 409);
   });
 

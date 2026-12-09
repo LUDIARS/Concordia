@@ -57,19 +57,19 @@ export function testingRouter(deps: TestingApiDeps): Hono {
     const { claim, conflicts } = openTestingClaim(deps.claims, {
       service,
       sessionId: session_id,
-      branch: branch ?? deps.sessions.findSession(session_id)?.branch ?? null,
+      branch: branch ?? (await deps.sessions.findSession(session_id))?.branch ?? null,
       note,
       now: nowSec(),
     });
     if (conflicts.length > 0) {
       // 交通整備: 双方に相手の存在を知らせる (advisory — 強制ロックはしない)。
       const holders = conflicts.map((x) => `${x.session_id} (${x.note || "note なし"})`).join(", ");
-      injectTestingNotice(
+      await injectTestingNotice(
         deps.sessions, session_id,
         `⚠️ テスト交通整備: サービス「${service}」は現在 ${holders} もテスト中です。競合しないよう調整してください。`,
       );
       for (const other of conflicts) {
-        injectTestingNotice(
+        await injectTestingNotice(
           deps.sessions, other.session_id,
           `⚠️ テスト交通整備: サービス「${service}」のテストを ${session_id} も開始しました (${note || "note なし"})。競合しないよう調整してください。`,
         );

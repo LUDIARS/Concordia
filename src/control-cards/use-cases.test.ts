@@ -26,7 +26,7 @@ function setup() {
   });
   const service = new ControlCardsService(repo, humanCommands, () => now);
   const sync = (readings: SourceReading[], ended: (id: string) => boolean | null = () => false) => syncControlCards({
-    repo, sources: { read: () => readings }, sessionEnded: ended, now: () => now, id: () => `card-${++seq}`, onChange: (change) => changes.push(change), log,
+    repo, sources: { read: async () => readings }, sessionEnded: ended, now: () => now, id: () => `card-${++seq}`, onChange: (change) => changes.push(change), log,
   });
   return { db, repo, service, humanCommands, sync, changes, advance: (ms: number) => { now += ms; }, now: () => now };
 }
@@ -34,19 +34,19 @@ function setup() {
 const ask = (key: string) => ({ source_kind: "ask-card" as const, source_key: key, summary: `質問 ${key}`, raised_at: NOW, session_id: "s1", project: "Cc", link: null });
 
 describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
-  it("opens a card per unresolved source item, closes it when resolved and does not close on an unreadable patrol", () => {
+  it("opens a card per unresolved source item, closes it when resolved and does not close on an unreadable patrol", async () => {
     const h = setup();
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     const [opened] = h.repo.listOpen();
     expect(opened).toMatchObject({ source_kind: "ask-card", source_key: "q1", card_kind: "human_judgment", priority: "normal", remind_at: NOW + 86_400_000 });
-    h.sync([{ kind: "ask-card", readable: false, error: "busy" }]);
+    await h.sync([{ kind: "ask-card", readable: false, error: "busy" }]);
     expect(h.repo.find(opened!.id)?.state).toBe("open");
-    h.sync([{ kind: "ask-card", readable: true, items: [] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [] }]);
     expect(h.repo.find(opened!.id)).toMatchObject({ state: "closed", close_reason: "source_resolved" });
     expect(h.changes.map((change) => change.kind)).toEqual(["opened", "closed"]);
   });
 
-  it("reads the existing sources without writing them (human-wait, board unresponsive, management, ask cards)", () => {
+  it("reads the existing sources without writing them (human-wait, board unresponsive, management, ask cards)", async () => {
     const h = setup();
     h.db.prepare(`INSERT INTO sessions (id, provider, repo_path, host, started_at, status, last_seen_at, metadata)
       VALUES ('s1', 'claude', 'E:/x', 'h', 1, 'active', 1, ?)`).run(JSON.stringify({ cc_human_wait: {
@@ -54,12 +54,12 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
     } }));
     h.db.prepare(`INSERT INTO control_progress_board (session_id, project, updated_at, status, status_reason, classified_at)
       VALUES ('s1', 'Cc', 1, 'unresponsive', '反応なし', 100)`).run();
-    const readings = createCardSources(h.db, { projectOf: () => "Cc", webUrl: (path) => path }).read();
+    const readings = await createCardSources(h.db, { projectOf: () => "Cc", webUrl: (path) => path }).read();
     const byKind = Object.fromEntries(readings.map((reading) => [reading.kind, reading]));
     expect(readings.every((reading) => reading.readable)).toBe(true);
     expect(byKind["human-wait"]).toMatchObject({ items: [{ source_key: `human-wait:s1:${NOW}`, summary: "人間待ち: 承認待ち", raised_at: NOW }] });
     expect(byKind["session-unresponsive"]).toMatchObject({ items: [{ source_key: "unresponsive:s1", raised_at: 100_000 }] });
-    h.sync(readings);
+    await h.sync(readings);
     expect(h.repo.listOpen().map((row) => row.source_kind).sort()).toEqual(["human-wait", "session-unresponsive"]);
     expect(h.repo.listOpen().find(row => row.source_kind === "human-wait")?.human_action).toBe("反映を承認する");
     expect(h.db.prepare("SELECT status FROM control_progress_board WHERE session_id = 's1'").get()).toEqual({ status: "unresponsive" });
@@ -69,23 +69,23 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
 describe("人間依頼のカード (実装メモ 6)", () => {
   const marker = "やってください\n```human-command\n{\"description\":\"ログイン\",\"command\":\"gh auth login\"}\n```";
 
-  it("creates one card per marker, ignores redelivery and closes only by done / OK", () => {
+  it("creates one card per marker, ignores redelivery and closes only by done / OK", async () => {
     const h = setup();
     const message = { sessionId: "s1", messageId: 42, authorType: "assistant", content: marker };
-    expect(h.humanCommands.onSessionMessage(message)).toHaveLength(1);
-    expect(h.humanCommands.onSessionMessage(message)).toHaveLength(0);
-    expect(h.humanCommands.onSessionMessage({ ...message, authorType: "user" })).toHaveLength(0);
+    expect(await h.humanCommands.onSessionMessage(message)).toHaveLength(1);
+    expect(await h.humanCommands.onSessionMessage(message)).toHaveLength(0);
+    expect(await h.humanCommands.onSessionMessage({ ...message, authorType: "user" })).toHaveLength(0);
     const [card] = h.repo.listOpen();
     expect(card).toMatchObject({ source_kind: "human-command", source_key: "42:0", card_kind: "human_action" });
     // 出所を読む巡回では閉じない。
-    h.sync([]);
+    await h.sync([]);
     expect(h.repo.find(card!.id)?.state).toBe("open");
     expect(h.service.markHumanCommandDone(42, 0, "discord:1")).toMatchObject({ state: "closed", close_reason: "done_by:discord:1" });
   });
 
-  it("refuses to close a source-owned card from the card (CC-V5-INV-02) but lets humans triage it", () => {
+  it("refuses to close a source-owned card from the card (CC-V5-INV-02) but lets humans triage it", async () => {
     const h = setup();
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     const [card] = h.repo.listOpen();
     expect(h.service.markDone(card!.id, "web")).toEqual({ kind: "not_owned" });
     const updated = h.service.triage(card!.id, { priority: "high", assignee: "neco" }, "web");
@@ -111,10 +111,10 @@ describe("dots への捌きの指令", () => {
   it("registers one card_triage for dots and waits for it before the next one", async () => {
     const h = setup();
     const t = triage(h);
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     expect(await t.dispatch.tick()).toEqual({ kind: "register" });
     expect(t.registered[0]).toMatchObject({ agent: "dots", type: "card_triage" });
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1"), ask("q2")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1"), ask("q2")] }]);
     h.advance(11 * 60_000);
     expect(await t.dispatch.tick()).toMatchObject({ reason: "previous_unfinished" });
     t.statuses.set("inst:dots:1", "done");
@@ -125,7 +125,7 @@ describe("dots への捌きの指令", () => {
   it("applies only the latest own instruction's done result, records dots:<id> and drops out-of-scope entries (CC-V5-INV-04)", async () => {
     const h = setup();
     const t = triage(h);
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     await t.dispatch.tick();
     const [card] = h.repo.listOpen();
     const detail = JSON.stringify({ cards: [{ card_id: card!.id, priority: "high" }, { card_id: "unknown", priority: "low" }] });
@@ -141,7 +141,7 @@ describe("dots への捌きの指令", () => {
   it("does nothing while dots triage is off; cards keep the default triage", async () => {
     const h = setup();
     const t = triage(h, false);
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     expect(await t.dispatch.tick()).toMatchObject({ reason: "disabled" });
     expect(t.registered).toHaveLength(0);
     expect(h.repo.listOpen()[0]).toMatchObject({ priority: "normal", remind_at: NOW + 86_400_000 });
@@ -152,7 +152,7 @@ describe("dots への捌きの指令", () => {
     const t = triage(h);
     const item = ask("q1");
     const sync = (source: typeof item & { human_action?: string }) => h.sync([{ kind: "ask-card", readable: true, items: [source] }]);
-    sync(item);
+    await sync(item);
     await t.dispatch.tick();
     const [card] = h.repo.listOpen();
     const finished = {
@@ -160,9 +160,9 @@ describe("dots への捌きの指令", () => {
       detail: JSON.stringify({ cards: [{ card_id: card!.id, human_action: "申請を確認する" }] }), finishedAt: "",
     };
     t.dispatch.onInstructionEvent(finished);
-    sync({ ...item, summary: "更新した要旨" });
+    await sync({ ...item, summary: "更新した要旨" });
     expect(h.repo.find(card!.id)?.human_action).toBe("申請を確認する");
-    sync({ ...item, summary: "更新した要旨", human_action: "反映を承認する" });
+    await sync({ ...item, summary: "更新した要旨", human_action: "反映を承認する" });
     t.dispatch.onInstructionEvent(finished);
     expect(h.repo.find(card!.id)?.human_action).toBe("反映を承認する");
   });
@@ -171,7 +171,7 @@ describe("dots への捌きの指令", () => {
 describe("催促の送信 (CC-V5-INV-05)", () => {
   it("sends once when due, records it, waits 30 minutes and skips quiet hours", async () => {
     const h = setup();
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     const [card] = h.repo.listOpen();
     h.repo.triage(card!.id, { remind_at: NOW, assignee: "123456789012345678" }, "human:web", NOW);
     const sent: Array<{ text: string; mention: string | null }> = [];
@@ -196,7 +196,7 @@ describe("催促の送信 (CC-V5-INV-05)", () => {
 
   it("does not record a reminder that could not be delivered", async () => {
     const h = setup();
-    h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
+    await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     const [card] = h.repo.listOpen();
     h.repo.triage(card!.id, { remind_at: NOW }, "human:web", NOW);
     await runReminders({ repo: h.repo, now: h.now, isQuietHours: () => false, log, delivery: { deliver: async () => null } });

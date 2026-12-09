@@ -13,7 +13,7 @@ const post = (body: unknown): RequestInit => ({
 
 describe("consultationDriveRouter", () => {
   it("returns the service account address to share with, and links the requester's folder", async () => {
-    const guide = vi.fn(() => ({ ok: true as const, serviceAccountEmail: "cc@p.iam.gserviceaccount.com" }));
+    const guide = vi.fn(async () => ({ ok: true as const, serviceAccountEmail: "cc@p.iam.gserviceaccount.com" }));
     const link = vi.fn(async () => ({ ok: true as const, folder: { id: "f", url: "https://drive/f" }, relinked: false }));
     const app = makeApp({ guide, link });
     const guided = await app.request("/v1/consultations/pc_1/drive/guide", post({ actor_user_id: "11111" }));
@@ -27,7 +27,7 @@ describe("consultationDriveRouter", () => {
 
   it("reports an unconfigured transfer as 503, unusable folders as 409 and Drive failures with their code", async () => {
     const app = makeApp({
-      guide: vi.fn(() => ({ ok: false as const, error: "drive_not_configured" as const })),
+      guide: vi.fn(async () => ({ ok: false as const, error: "drive_not_configured" as const })),
       link: vi.fn(async () => ({ ok: false as const, error: "folder_read_only" as const })),
       sync: vi.fn(async () => ({ ok: false as const, error: "drive_failed" as const, detail: "unauthorized" as const })),
     });

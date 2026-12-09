@@ -116,7 +116,7 @@ export async function addSessionTaskLink(input: {
   if (!instructionRef.trim() || instructionRef.length > 256 || !ACTIO_REFERENCE.test(taskReference)) {
     throw new Error("invalid_task_link");
   }
-  const before = sessions.findSession(sessionId);
+  const before = await sessions.findSession(sessionId);
   if (!before || before.status !== "active") return { kind: "not_found" };
   const allPrior = readSessionTaskLinks(before.metadata);
   const prior = allPrior.filter((link) => scopedTo(link, before));
@@ -139,14 +139,14 @@ export async function addSessionTaskLink(input: {
     }
   }
   if (taskRepoPath === null) {
-    if (!sameBinding(before, sessions.findSession(sessionId))) return { kind: "stale_binding" };
+    if (!sameBinding(before, await sessions.findSession(sessionId))) return { kind: "stale_binding" };
     // The automatic followup shows this once instead of repeating a bare "unknown" (task-link-failures.ts).
     if (failure !== "task_unavailable") {
-      recordTaskLinkFailure(sessions, sessionId, { task_reference: taskReference, reason: failure, at: input.now?.() ?? Date.now() });
+      await recordTaskLinkFailure(sessions, sessionId, { task_reference: taskReference, reason: failure, at: input.now?.() ?? Date.now() });
     }
     return { kind: failure };
   }
-  const latest = sessions.findSession(sessionId);
+  const latest = await sessions.findSession(sessionId);
   if (!sameBinding(before, latest)) return { kind: "stale_binding" };
   const allLatestLinks = readSessionTaskLinks(latest!.metadata);
   const latestLinks = allLatestLinks.filter((item) => scopedTo(item, latest!));
@@ -156,7 +156,7 @@ export async function addSessionTaskLink(input: {
   const link = { instruction_ref: instructionRef, task_reference: taskReference, linked_at: input.now?.() ?? Date.now(),
     repo_path: taskRepoPath, repo_origin: before.repo_origin, target_project: before.target_project ?? null,
     subsidiary_id: readSubsidiaryId(before.metadata) };
-  sessions.updateMetadata(sessionId, (metadata) => clearTaskLinkFailure({ ...metadata,
+  await sessions.updateMetadata(sessionId, (metadata) => clearTaskLinkFailure({ ...metadata,
     [SESSION_TASK_LINKS_KEY]: [...allLatestLinks, link],
   }, taskReference));
   return { kind: "linked", link };
@@ -167,7 +167,7 @@ export async function readLinkedTaskViews(input: {
   tasks: Pick<TaskStore, "read" | "readReference">;
   sessionId: string;
 }): Promise<{ kind: "current" | "stale_binding" | "not_found"; links: LinkedTaskView[] }> {
-  const before = input.sessions.findSession(input.sessionId);
+  const before = await input.sessions.findSession(input.sessionId);
   if (!before) return { kind: "not_found", links: [] };
   const links = readSessionTaskLinks(before.metadata).filter((link) => scopedTo(link, before));
   const result: LinkedTaskView[] = [];
@@ -188,7 +188,7 @@ export async function readLinkedTaskViews(input: {
       result.push(unknownView(link, taskReadFailure(error), error instanceof Error ? error.message : "non-error thrown"));
     }
   }
-  if (!sameBinding(before, input.sessions.findSession(input.sessionId))) {
+  if (!sameBinding(before, await input.sessions.findSession(input.sessionId))) {
     return { kind: "stale_binding", links: [] };
   }
   return { kind: "current", links: result };

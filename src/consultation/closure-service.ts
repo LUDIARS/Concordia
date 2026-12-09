@@ -27,6 +27,7 @@ import {
   renderConsultationTranscript,
   type TranscriptLine,
 } from "./closure-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ConsultationClosurePorts {
   store: Pick<PrivateConsultationsRepo,
@@ -34,7 +35,7 @@ export interface ConsultationClosurePorts {
   publications(consultationId: string): ConsultationPublicationRow[];
   /** 相談のセッションを止める。 止まれば session.ended で closeConsultation が呼ばれる。 */
   stopSession(sessionId: string): Promise<boolean>;
-  transcript(sessionId: string): TranscriptLine[];
+  transcript(sessionId: string): Awaitable<TranscriptLine[]>;
   /** ヘッドレスの判定 (claude -p)。 標準出力を返す。 失敗は例外。 */
   judge(prompt: string): Promise<string>;
   /** 公開候補に残っていてはいけない語 (秘匿語辞書 + Cc のプロジェクト名)。 */
@@ -114,7 +115,7 @@ export class ConsultationClosureService {
 
   /** 共有候補 (公開できる) / null (共有しない) / retry (判定できなかった)。 */
   private async judgeShare(consultation: PrivateConsultationRow): Promise<ShareCandidate | null | "retry"> {
-    const lines = consultation.session_id ? this.ports.transcript(consultation.session_id) : [];
+    const lines = consultation.session_id ? await this.ports.transcript(consultation.session_id) : [];
     const transcript = renderConsultationTranscript(lines);
     if (!transcript) return null;
     let stdout: string;

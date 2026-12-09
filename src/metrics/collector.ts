@@ -63,7 +63,7 @@ export async function collectHostSnapshot(
     // 「セッション数 × 全プロセス数」 になり、 毎 tick の GC 負荷にもなる。
     const index = buildProcessIndex(procList);
     for (const status of ["active", "lost"] as const) {
-      for (const s of repo.listSessions({ status })) {
+      for (const s of await repo.listSessions({ status })) {
         const pid = parseLictorPid(s.metadata);
         if (pid == null) continue;
         const tree = sumTreeRssIndexed(index, pid);

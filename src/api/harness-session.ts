@@ -47,6 +47,7 @@ import { describeSubmittedTask, taskStartWarning } from "../harness/reliability/
 import { isRepoMismatchDenial } from "../control/succession/repo-agent-policy.js";
 import { createChildLogger } from "../shared/logger.js";
 import { vgWrite, type VgLevel } from "../shared/vestigium.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const hlog = createChildLogger("harness");
 
@@ -146,7 +147,7 @@ export interface HarnessSessionApiDeps {
    * 無ければ登録時 `repo_path` の順で返す。 未注入 / 不明なら null (= スコープ強制なし)。
    * gate ハンドラがこれを {@link HarnessAction.targetProject} に注入する。
    */
-  sessionScope?: (sessionId: string) => string | null;
+  sessionScope?: (sessionId: string) => Awaitable<string | null>;
   sessionContext?: (sessionId: string) => HarnessSessionContext | null | Promise<HarnessSessionContext | null>;
   /** 部署の自然文ルール (rules_text) の読出し。 未注入なら部署層は harness_rules の行だけ。 */
   departmentRules?: (departmentId: string) => DepartmentRuleSource | null;
@@ -165,14 +166,14 @@ export interface HarnessSessionApiDeps {
    * cwd と作業先のずれによる deny なら担当を準備して、 依頼文の書き方 (または既存担当の案内) を返す。
    * 未注入・対象外なら null で、 deny 応答は従来どおり。
    */
-  repoAgentGuidance?: (input: RepoAgentGateInput) => string | null;
+  repoAgentGuidance?: (input: RepoAgentGateInput) => Awaitable<string | null>;
   /**
    * TB-ROOT-CMD (spec/feature/task-branch-harness.md): この root 配下のシェルコマンドは、作業境界のずれ系
    * rule の deny を warn へ下げる。未注入・空なら従来どおり。都度呼ぶ (WebUI の変更を再起動なしで反映)。
    */
   workspaceRootCommandRelaxRoots?: () => readonly string[];
   /** TB-ROOT-DRIFT: TB-ROOT-CMD で止めずに通したずれの記録先。未注入なら記録しない。 */
-  recordRootCommandDrift?: (sessionId: string, input: { repo: string; branch: string | null; rules: string[] }) => void;
+  recordRootCommandDrift?: (sessionId: string, input: { repo: string; branch: string | null; rules: string[] }) => void | Promise<void>;
 }
 
 export interface RepoAgentGateInput {
@@ -186,14 +187,14 @@ export interface RepoAgentGateInput {
  * cwd と作業先のずれによる deny に、 リポ担当への受け渡しの案内を載せる。 deny 自体は変えない
  * (INV-6: 担当への受け渡しで deny を回避しない)。 モデルは拒否理由を受け取るので reason にも併記する。
  */
-function attachRepoAgentGuidance(
+async function attachRepoAgentGuidance(
   verdict: { reason: string; hits: Array<{ rule: string; decision: string; suggestion?: string }> },
-  guidance: (input: RepoAgentGateInput) => string | null,
+  guidance: (input: RepoAgentGateInput) => Awaitable<string | null>,
   input: RepoAgentGateInput,
-): void {
+): Promise<void> {
   let text: string | null = null;
   try {
-    text = guidance(input);
+    text = await guidance(input);
   } catch (e) {
     // 案内の失敗でゲートの判定 (deny) を変えない。 失敗はログで観測する。
     hlog.warn({ err: (e as Error).message, session_id: input.sessionId }, "repo-agent guidance failed");
@@ -281,7 +282,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     // 作業対象スコープ (outside-scope 述語用)。 hook が action.project を明示していればそれを
     // 優先し、 無ければ session の target_project / repo_path を Concordia 側で解決する
     // (hook は薄い腕に保つ = セッション状態源は Concordia)。
-    const targetProject = action.project ?? (session_id ? deps.sessionScope?.(session_id) ?? undefined : undefined);
+    const targetProject = action.project ?? (session_id ? await deps.sessionScope?.(session_id) ?? undefined : undefined);
 
     const sessionContext = session_id ? (await deps.sessionContext?.(session_id)) ?? null : null;
     const enrichedAction: HarnessAction = {
@@ -387,12 +388,12 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       if (verdict !== before && session_id && action.cwd && deps.recordRootCommandDrift) {
         const rules = before.hits.filter((hit) => hit.decision === "deny" && WORKSPACE_ROOT_RELAXABLE_RULES.has(hit.rule))
           .map((hit) => hit.rule);
-        try { deps.recordRootCommandDrift(session_id, { repo: action.cwd, branch: action.branch ?? null, rules }); }
+        try { await deps.recordRootCommandDrift(session_id, { repo: action.cwd, branch: action.branch ?? null, rules }); }
         catch (e) { hlog.warn({ err: (e as Error).message, session_id }, "root command drift record failed"); }
       }
     }
     if (verdict.decision === "deny" && session_id && deps.repoAgentGuidance) {
-      attachRepoAgentGuidance(verdict, deps.repoAgentGuidance, {
+      await attachRepoAgentGuidance(verdict, deps.repoAgentGuidance, {
         sessionId: session_id, hits: verdict.hits, cwd: action.cwd ?? null, filePath: action.filePath ?? null,
       });
     }
@@ -493,7 +494,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
 
     const rules: IntentHarnessRule[] = await sessionRules(session_id);
     const gates = DEFAULT_PREDICATES.map((p) => p.name);
-    const submittedTask = session_id ? deps.taskBranches?.beginClassification(session_id, prompt) ?? null : null;
+    const submittedTask = session_id ? await deps.taskBranches?.beginClassification(session_id, prompt) ?? null : null;
     const intentContext: PromptIntentContext = { prompt, project, branch, rules, gates,
       submittedTask: submittedTask ? describeSubmittedTask(submittedTask) : undefined };
     const mode = promptAnalyzerMode();
@@ -505,7 +506,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     const { raw, analysis, source } = analyzed;
     // 決定的に same-task と確定した指示は、分類器の結果で上書きしない。
     const taskRelation = submittedTask?.decided ? "same-task" : analysis.task_relation ?? "unknown";
-    if (session_id && !submittedTask?.decided) deps.taskBranches?.classify(session_id, submittedTask, taskRelation);
+    if (session_id && !submittedTask?.decided) await deps.taskBranches?.classify(session_id, submittedTask, taskRelation);
     const workflowGuides = workflowGuidance(prompt, analysis.search_tags, {
       openBountyEvents: deps.openBountyEvents?.() ?? [], project: project ?? null,
     });

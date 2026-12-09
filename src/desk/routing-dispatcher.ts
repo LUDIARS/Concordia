@@ -4,6 +4,7 @@ import type { DeskLaunchResult } from "./dispatcher.js";
 import type { DeskDelegationRun } from "./project-control-delegation.js";
 import type { DeskRepository, DeskRequestPatch } from "./repository.js";
 import { canOfferDeskRequest, resolveDeskProject, type DeskProject, type ProjectControlSession } from "./routing-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const WAIT_MS = 10_000;
 const POLL_MS = 60_000;
@@ -18,14 +19,15 @@ export interface DeskRoutingPorts {
   createTask(request: DeskRequest, repoPath: string): Promise<TaskDocument>;
   readTask(repoPath: string, reference: string): Promise<TaskDocument>;
   assign(repoPath: string, reference: string, sessionId: string | null, expected: string | null): Promise<void>;
-  projectControl(project: DeskProject): ProjectControlSession | null;
-  isProjectControl(sessionId: string): boolean;
-  delegationRun(requestId: string): DeskDelegationRun | null;
+  projectControl(project: DeskProject): Awaitable<ProjectControlSession | null>;
+  isProjectControl(sessionId: string): Awaitable<boolean>;
+  delegationRun(requestId: string): Awaitable<DeskDelegationRun | null>;
   delegate(request: DeskRequest, project: DeskProject, retry: boolean): Promise<boolean>;
   launch(request: DeskRequest, project: DeskProject, spawnId: string): Promise<DeskLaunchResult>;
   findSessionBySpawnId(spawnId: string): string | null;
-  hasResidentCapacity(projectCode: string): boolean;
-  canDeliver(sessionId: string, requestId: string, reference: string): boolean;
+  /** 受付のトランザクションの前に呼び、 中では返した判定関数を同期に使う。 */
+  residentCapacity(): Promise<(projectCode: string) => boolean>;
+  canDeliver(sessionId: string, requestId: string, reference: string): Awaitable<boolean>;
   deliver(sessionId: string, requestId: string, reference: string): void;
   onChange(request: DeskRequest): void;
   logError(error: unknown): void;
@@ -72,7 +74,7 @@ export class DeskRoutingDispatcher {
     const current = request.routing_repo ? request : this.update(request, { project_code: project.code, routing_repo: project.repoPath });
     if (!current) return;
     if (current.state === "launching" || current.state === "launch_unknown") {
-      this.confirmLaunch(current, project);
+      await this.confirmLaunch(current, project);
       return;
     }
     const task = current.task_reference
@@ -89,8 +91,8 @@ export class DeskRoutingDispatcher {
     else await this.assignOrLaunch(routed, project);
   }
 
-  private confirmLaunch(request: DeskRequest, project: DeskProject): void {
-    if (this.ports.projectControl(project)?.spawnId === request.spawn_id) {
+  private async confirmLaunch(request: DeskRequest, project: DeskProject): Promise<void> {
+    if ((await this.ports.projectControl(project))?.spawnId === request.spawn_id) {
       this.update(request, { state: "accepted", error: null, retry_at: 0 });
     } else if ((request.launch_deadline_at ?? 0) <= this.ports.now()) {
       this.launchFailed(request, this.ports.findSessionBySpawnId(request.spawn_id ?? "")
@@ -100,16 +102,17 @@ export class DeskRoutingDispatcher {
 
   private async assignOrLaunch(request: DeskRequest, project: DeskProject): Promise<void> {
     if (this.ports.isCostBlocked()) { this.defer(request); return; }
-    const selected = this.ports.projectControl(project);
+    const selected = await this.ports.projectControl(project);
     if (selected) {
       this.update(request, { state: "running", session_id: selected.id, delivery: "waiting", error: null, retry_at: 0 });
       return;
     }
     const spawnId = this.ports.id();
+    const hasResidentCapacity = await this.ports.residentCapacity();
     const launching = this.repo.transaction(() => {
       const pending = this.repo.pendingLaunches(project.code);
       const last = this.repo.projectLaunch(project.code);
-      if (pending.forProject || pending.total >= MAX_PENDING_LAUNCHES || !this.ports.hasResidentCapacity(project.code)
+      if (pending.forProject || pending.total >= MAX_PENDING_LAUNCHES || !hasResidentCapacity(project.code)
         || last?.state === "launch_failed") return null;
       return this.repo.transition(request, { state: "launching", spawn_id: spawnId,
         launch_deadline_at: Math.max(this.ports.now() + DESK_LAUNCH_CONFIRM_WINDOW_MS, (last?.launch_deadline_at ?? 0) + 1),
@@ -130,9 +133,9 @@ export class DeskRoutingDispatcher {
   private async observeAssignment(request: DeskRequest, project: DeskProject, task: TaskDocument, worker: string | null): Promise<void> {
     const sessionId = request.session_id;
     if (!sessionId) return;
-    const controller = this.ports.projectControl(project);
-    const run = this.ports.delegationRun(request.id);
-    if (request.delivery === "claimed" && !run && !this.ports.isProjectControl(sessionId)) {
+    const controller = await this.ports.projectControl(project);
+    const run = await this.ports.delegationRun(request.id);
+    if (request.delivery === "claimed" && !run && !await this.ports.isProjectControl(sessionId)) {
       this.deliveryIssue(request, "旧方式で着手済みの依頼です。作業結果を確認してください。");
       return;
     }
@@ -171,21 +174,22 @@ export class DeskRoutingDispatcher {
       } else this.defer(request);
       return;
     }
-    if (this.stopping || this.ports.isCostBlocked() || !controller.idle || !this.ports.canDeliver(sessionId, request.id, task.path)) {
+    if (this.stopping || this.ports.isCostBlocked() || !controller.idle || !await this.ports.canDeliver(sessionId, request.id, task.path)) {
       this.defer(request);
       return;
     }
-    if (!run && !assignedWorker && canOfferDeskRequest(this.occupiedSlots(project.code, request.id))) {
+    if (!run && !assignedWorker && canOfferDeskRequest(await this.occupiedSlots(project.code, request.id))) {
       await this.ports.assign(project.repoPath, task.path, sessionId, null);
     }
-    if (this.stopping || this.ports.projectControl(project)?.id !== sessionId) { this.defer(request); return; }
-    this.offer(request, project, task.path, sessionId, run);
+    if (this.stopping || (await this.ports.projectControl(project))?.id !== sessionId) { this.defer(request); return; }
+    await this.offer(request, project, task.path, sessionId, run);
   }
 
-  private offer(request: DeskRequest, project: DeskProject, reference: string, sessionId: string, run: DeskDelegationRun | null): void {
+  private async offer(request: DeskRequest, project: DeskProject, reference: string, sessionId: string, run: DeskDelegationRun | null): Promise<void> {
+    const occupiedSlots = await this.slotCounter(project.code);
     // Persist intent before notifying so a late claim still competes with reassignment by revision.
     const sending = this.repo.transaction(() => {
-      if (run?.state !== "active" && !canOfferDeskRequest(this.occupiedSlots(project.code, request.id))) return null;
+      if (run?.state !== "active" && !canOfferDeskRequest(occupiedSlots(request.id))) return null;
       return this.repo.transition(request, { delivery: "sending", delivery_at: this.ports.now(), retry_at: 0 }, this.ports.now());
     });
     if (!sending) { this.defer(request); return; }
@@ -213,7 +217,7 @@ export class DeskRoutingDispatcher {
       return;
     }
     if ((worker && worker !== request.session_id) || this.stopping || this.ports.isCostBlocked()
-      || !canOfferDeskRequest(this.occupiedSlots(project.code, request.id))) {
+      || !canOfferDeskRequest(await this.occupiedSlots(project.code, request.id))) {
       this.defer(request, POLL_MS);
       return;
     }
@@ -223,7 +227,7 @@ export class DeskRoutingDispatcher {
     if (!reserved) return;
     // The delegation lifecycle assigns the child using a compare-and-set from null.
     if (worker) await this.ports.assign(project.repoPath, task.path, null, worker);
-    if (this.stopping || this.ports.projectControl(project)?.id !== request.session_id) {
+    if (this.stopping || (await this.ports.projectControl(project))?.id !== request.session_id) {
       this.update(reserved, { routing_issue: null, error: null, retry_at: 0 });
       return;
     }
@@ -232,13 +236,29 @@ export class DeskRoutingDispatcher {
     else this.deliveryIssue(reserved, DELEGATION_UNCONFIRMED);
   }
 
-  private occupiedSlots(projectCode: string, requestId: string): number {
-    return this.repo.offeredRequests(projectCode).filter((other) => {
+  private async occupiedSlots(projectCode: string, requestId: string): Promise<number> {
+    return (await this.slotCounter(projectCode))(requestId);
+  }
+
+  /**
+   * 埋まっている枠を数える関数を返す。 委託 run と管制セッションの判定は非同期の読み口なので先に読み、
+   * 受付の書き込みのトランザクションの中では返した関数を同期に使う。
+   */
+  private async slotCounter(projectCode: string): Promise<(requestId: string) => number> {
+    const runs = new Map<string, DeskDelegationRun | null>();
+    const controls = new Map<string, boolean>();
+    for (const other of this.repo.offeredRequests(projectCode)) {
+      runs.set(other.id, await this.ports.delegationRun(other.id));
+      if (other.session_id !== null && !controls.has(other.session_id)) {
+        controls.set(other.session_id, await this.ports.isProjectControl(other.session_id));
+      }
+    }
+    return (requestId) => this.repo.offeredRequests(projectCode).filter((other) => {
       if (other.id === requestId) return false;
-      const run = this.ports.delegationRun(other.id);
+      const run = runs.get(other.id) ?? null;
       if (run?.state === "active" || other.error === DELEGATION_UNCONFIRMED) return true;
       if (other.delivery === "sending" || other.delivery === "sent") return true;
-      return other.delivery === "claimed" && !run && other.session_id !== null && this.ports.isProjectControl(other.session_id);
+      return other.delivery === "claimed" && !run && other.session_id !== null && controls.get(other.session_id) === true;
     }).length;
   }
 

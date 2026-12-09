@@ -263,13 +263,13 @@ const activeForumSpawnThreads = new Map<string, Promise<unknown>>();
 /** 本社の持ち主でない人の本社での起動を、 持ち主への依頼として断る。 */
 async function forwardNonOwnerLaunch(deps: ForumSpawnDeps, thread: ForumSpawnThread, requesterId: string): Promise<void> {
   deps.log.warn(`forum-spawn non-owner launch forwarded as request author=${requesterId} thread=${thread.id}`);
-  const delivered = await (deps.notifyOwnerRequest?.({
+  const delivered = await (async () => (await deps.notifyOwnerRequest?.({
     platform: "discord",
     requesterId,
     action: "Session フォーラムでの起動",
     whereId: thread.id,
     detail: thread.name,
-  }) ?? Promise.resolve(false)).catch(() => false);
+  })) ?? false)().catch(() => false);
   await reply(deps, thread, ownerRequestReply(delivered));
 }
 

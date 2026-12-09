@@ -74,8 +74,8 @@ export function createDailyGoalRuntime(deps: DailyGoalRuntimeDeps): DailyGoalRun
     judge: deps.judge ?? createLlmProgressJudge((prompt, opts) => runClaude(prompt, opts), { model: "sonnet" }),
     journal: deps.journal ?? createMemoriaJournalHttp({ baseUrl: memoriaBaseUrl() }),
     evidence: createEvidenceAdapter({
-      session: (id) => {
-        const row = sessions.findSession(id);
+      session: async (id) => {
+        const row = await sessions.findSession(id);
         return row ? { repo_path: row.repo_path, repo_origin: row.repo_origin, branch: row.branch } : null;
       },
       prsBySession: (id) => deps.prs.list({ author_session_id: id, limit: 100 }),

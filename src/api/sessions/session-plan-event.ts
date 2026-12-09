@@ -42,12 +42,12 @@ export interface SessionPlanEventResult {
 }
 
 /** プラン更新 1 件を反映する。 payload の形が違えば何もせず null。 */
-export function applySessionPlanEvent(
+export async function applySessionPlanEvent(
   deps: SessionPlanEventDeps,
   session: Pick<SessionRow, "id" | "metadata" | "provider"> & Partial<Pick<SessionRow, "repo_path" | "branch" | "current_task">>,
   payload: unknown,
   nowSec: number,
-): SessionPlanEventResult | null {
+): Promise<SessionPlanEventResult | null> {
   const call = parseSessionPlanCall(payload);
   if (!call) return null;
   const previous = readSessionPlan(session.metadata);
@@ -55,9 +55,9 @@ export function applySessionPlanEvent(
   const status = sessionPlanStatus(next);
   const metadata = metadataRecord(session.metadata);
   metadata[SESSION_PLAN_METADATA_KEY] = { ...next, status };
-  deps.repo.mergeMetadata(session.id, { [SESSION_PLAN_METADATA_KEY]: metadata[SESSION_PLAN_METADATA_KEY] });
+  await deps.repo.mergeMetadata(session.id, { [SESSION_PLAN_METADATA_KEY]: metadata[SESSION_PLAN_METADATA_KEY] });
   if (next.steps.length > 0) {
-    deps.sessionTaskRecords.applyTaskUpdate({
+    await deps.sessionTaskRecords.applyTaskUpdate({
       session_id: session.id,
       todos: next.steps.map((step) => ({ content: step.content, activeForm: step.content, status: step.status })),
       nowSec,
@@ -65,7 +65,7 @@ export function applySessionPlanEvent(
   }
   const text = sessionPlanPost(previous, next);
   if (text === null) return { status, posted: false, drop_reason: null };
-  appendProgressStatusEvent(deps.repo, {
+  await appendProgressStatusEvent(deps.repo, {
     sessionId: session.id,
     now: nowSec,
     metadata,

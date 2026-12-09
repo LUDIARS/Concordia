@@ -4,15 +4,15 @@ import { eventBus } from "../events.js";
 type InstructionSessions = Pick<SessionsRepo, "appendEvent">;
 
 /** Persist a Director instruction before attempting live WS delivery. */
-export function deliverDirectorInstruction(input: {
+export async function deliverDirectorInstruction(input: {
   sessions: InstructionSessions;
   sessionId: string;
   text: string;
   source: string;
   ts?: number;
-}): void {
+}): Promise<void> {
   const ts = input.ts ?? Math.floor(Date.now() / 1000);
-  input.sessions.appendEvent({
+  await input.sessions.appendEvent({
     session_id: input.sessionId,
     ts,
     kind: "inject",

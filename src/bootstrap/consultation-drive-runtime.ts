@@ -14,6 +14,7 @@ import { createGoogleDriveClient } from "../consultation/google-drive-client.js"
 import { createServiceAccountTokenSource, type AccessTokenSource } from "../consultation/google-service-account-token.js";
 import { consultPersonalDataDir, isInConsultWorkspace } from "../consultation/projectless-consult.js";
 import { nodeTransferFiles } from "../consultation/transfer-files-node.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const DRIVE_SERVICE_ACCOUNT_SETTING = "services.google_drive_service_account";
 
@@ -21,7 +22,7 @@ export interface ConsultationDriveRuntimeDeps {
   consultations: Pick<PrivateConsultationsRepo, "find" | "members">;
   /** 設定画面の値 (復号できなければ null)。 */
   readSetting(key: string): string | null;
-  findSession(id: string): { repo_path: string | null } | null;
+  findSession(id: string): Awaitable<{ repo_path: string | null } | null>;
   workspaceRoot: string | null;
 }
 
@@ -37,8 +38,8 @@ export function createConsultationDrive(deps: ConsultationDriveRuntimeDeps): Dri
     consultations: deps.consultations,
     config: () => readDriveTransferConfig({ serviceAccountJson: deps.readSetting(DRIVE_SERVICE_ACCOUNT_SETTING) }),
     drive: (config) => createGoogleDriveClient(tokenSource(config.serviceAccount)),
-    dataDir: (consultation) => {
-      const session = consultation.session_id ? deps.findSession(consultation.session_id) : null;
+    dataDir: async (consultation) => {
+      const session = consultation.session_id ? await deps.findSession(consultation.session_id) : null;
       const cwd = session?.repo_path ?? null;
       if (!cwd || !isInConsultWorkspace(cwd, deps.workspaceRoot)) return null;
       return consultPersonalDataDir(cwd, consultation.requester_user_id);

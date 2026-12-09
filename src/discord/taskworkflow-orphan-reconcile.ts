@@ -1,12 +1,13 @@
 import { ChannelType, type Guild } from "discord.js";
 import type { DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import { readTaskWorkflowStarter, shouldArchiveTaskWorkflowOrphan, TASKWORKFLOW_ORPHAN_GRACE_MS } from "./taskworkflow-orphan-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 interface TaskWorkflowOrphanDeps {
   guild: Guild;
   forumId: string;
   bindings: Pick<DiscordSessionChannelsRepo, "findByChannelId" | "findBySessionId">;
-  findSession: (id: string) => { status: string } | null;
+  findSession: (id: string) => Awaitable<{ status: string } | null>;
   findRun: (id: string) => { child_session_id: string | null } | null | Promise<{ child_session_id: string | null } | null>;
   log: { info: (message: string) => void; warn: (message: string) => void };
   dryRun: () => boolean;
@@ -55,7 +56,7 @@ export function createTaskWorkflowOrphanReconciler(deps: TaskWorkflowOrphanDeps)
           trustedStarter,
           identity,
           runChildSessionId,
-          sessionStatus: deps.findSession(identity.sessionId)?.status ?? null,
+          sessionStatus: (await deps.findSession(identity.sessionId))?.status ?? null,
           hasChannelBinding: Boolean(deps.bindings.findByChannelId(thread.id)),
           hasSessionBinding: Boolean(deps.bindings.findBySessionId(identity.sessionId)),
           createdAtMs: thread.createdTimestamp,

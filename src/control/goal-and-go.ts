@@ -164,15 +164,15 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     return generation;
   };
 
-  const saveStatus = (sessionId: string, status: GoalAndGoStatus): void => {
-    const session = opts.repo.findSession(sessionId);
+  const saveStatus = async (sessionId: string, status: GoalAndGoStatus): Promise<void> => {
+    const session = await opts.repo.findSession(sessionId);
     if (!session) return;
-    opts.repo.setMetadata(sessionId, mergeGoalAndGoStatus(session.metadata, status));
+    await opts.repo.setMetadata(sessionId, mergeGoalAndGoStatus(session.metadata, status));
   };
 
   /** 人間の入力で呼ぶ。指示を受けた印を付け、自走の回数・時間予算をリセットする。 */
-  const resetProgress = (sessionId: string): void => {
-    const session = opts.repo.findSession(sessionId);
+  const resetProgress = async (sessionId: string): Promise<void> => {
+    const session = await opts.repo.findSession(sessionId);
     if (!session) return;
     const status = readGoalAndGoStatus(session.metadata);
     if (!status.enabled) return;
@@ -183,16 +183,16 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
       status.last_continued_at === null &&
       status.stopped_reason === null
     ) return;
-    saveStatus(sessionId, { ...DEFAULT_STATUS, enabled: true, instructed: true });
+    await saveStatus(sessionId, { ...DEFAULT_STATUS, enabled: true, instructed: true });
   };
 
-  const markStopped = (
+  const markStopped = async (
     sessionId: string,
     status: GoalAndGoStatus,
     reason: NonNullable<GoalAndGoStatus["stopped_reason"]>,
-  ): void => {
-    saveStatus(sessionId, { ...status, stopped_reason: reason });
-    opts.repo.appendEvent({
+  ): Promise<void> => {
+    await saveStatus(sessionId, { ...status, stopped_reason: reason });
+    await opts.repo.appendEvent({
       session_id: sessionId,
       ts: now(),
       kind: "goal_and_go_stopped",
@@ -201,8 +201,8 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     opts.log?.warn(`goal-and-go stopped session=${sessionId} reason=${reason}`);
   };
 
-  const continueSession = (sessionId: string): void => {
-    const session = opts.repo.findSession(sessionId);
+  const continueSession = async (sessionId: string): Promise<void> => {
+    const session = await opts.repo.findSession(sessionId);
     if (!session) return;
     const generation = nextContinuationGeneration(sessionId);
     if (session.status !== "active") return;
@@ -212,7 +212,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     if (status.instructed !== true && !readExplicitGoal(session.metadata)) return;
     if (opts.isAutoCheckDisabled?.(session)) return;
     // 人間の回答待ちなら自走しない。continuation_count も消費せず、回答後の継続を残す。
-    if (isHumanWaitActive(opts.repo, sessionId) || !allowAutoInject({
+    if (await isHumanWaitActive(opts.repo, sessionId) || !allowAutoInject({
       probe: opts.hasPendingQuestion,
       sessionId,
       source: GOAL_AND_GO_SOURCE,
@@ -220,21 +220,21 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     })) return;
     const at = now();
     if (status.continuation_count >= maxContinuations) {
-      markStopped(sessionId, status, "continuation_limit");
+      await markStopped(sessionId, status, "continuation_limit");
       return;
     }
     if (status.started_at !== null && at - status.started_at >= maxRuntimeSec) {
-      markStopped(sessionId, status, "runtime_limit");
+      await markStopped(sessionId, status, "runtime_limit");
       return;
     }
 
-    const inject = (currentTask: string | null): void => {
-      const latest = opts.repo.findSession(sessionId);
+    const inject = async (currentTask: string | null): Promise<void> => {
+      const latest = await opts.repo.findSession(sessionId);
       if (!latest || latest.status !== "active" || latest.repo_path !== session.repo_path
         || latest.repo_origin !== session.repo_origin || latest.branch !== session.branch
         || latest.target_project !== session.target_project
         || readSubsidiaryId(latest.metadata) !== readSubsidiaryId(session.metadata)
-        || isHumanWaitActive(opts.repo, sessionId)
+        || await isHumanWaitActive(opts.repo, sessionId)
         || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       const next: GoalAndGoStatus = {
         ...status,
@@ -242,14 +242,14 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
         started_at: status.started_at ?? at,
         last_continued_at: at,
       };
-      saveStatus(sessionId, next);
+      await saveStatus(sessionId, next);
       const text = buildGoalAndGoPrompt({
         metadata: session.metadata,
         currentTask,
         attempt: next.continuation_count,
         maxContinuations,
       });
-      opts.repo.appendEvent({
+      await opts.repo.appendEvent({
         session_id: sessionId,
         ts: at,
         kind: "inject",
@@ -267,7 +267,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
 
     const taskPath = extractTaskMdPath(session.current_task);
     if (!opts.taskStore || !taskPath) {
-      inject(session.current_task);
+      await inject(session.current_task);
       return;
     }
     void resolveCurrentTaskForPrompt({
@@ -277,7 +277,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
       taskStore: opts.taskStore,
     }).then(async (resolution) => {
       if (opts.taskStore?.canContinue && !await opts.taskStore.canContinue(sessionWorkingRepoPath(session), taskPath, readSubsidiaryId(session.metadata), sessionId)) return;
-      const current = opts.repo.findSession(sessionId);
+      const current = await opts.repo.findSession(sessionId);
       if (
         stopped
         || continuationGenerations.get(sessionId) !== generation
@@ -289,34 +289,34 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
         || readSubsidiaryId(current.metadata) !== readSubsidiaryId(session.metadata)
         || current.metadata !== session.metadata
       ) return;
-      if (isHumanWaitActive(opts.repo, sessionId)
+      if (await isHumanWaitActive(opts.repo, sessionId)
         || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       if (resolution.dropReason) {
-        opts.repo.patchSession(sessionId, { current_task: null });
-        opts.repo.appendEvent({
+        await opts.repo.patchSession(sessionId, { current_task: null });
+        await opts.repo.appendEvent({
           session_id: sessionId,
           ts: at,
           kind: "goal_and_go_current_task_dropped",
           payload: { path: taskPath, reason: resolution.dropReason },
         });
       }
-      inject(resolution.currentTask);
+      await inject(resolution.currentTask);
     }).catch(() => {
       // Event callbacks cannot await this best-effort validation; never leave a rejected promise unhandled.
       opts.log?.warn(`goal-and-go continuation aborted session=${sessionId}`);
     });
   };
 
-  const unsubscribe = eventBus.subscribe((event) => {
+  const unsubscribe = eventBus.subscribe(async (event) => {
     if (!globallyEnabled) return;
     if (event.type === "taskflow.continue_requested") {
-      const session = opts.repo.findSession(event.target_session_id);
-      if (!session || isHumanWaitActive(opts.repo, event.target_session_id)
+      const session = await opts.repo.findSession(event.target_session_id);
+      if (!session || await isHumanWaitActive(opts.repo, event.target_session_id)
         || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId: event.target_session_id,
           source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       // 残作業 sweep が見つけた次タスク (event.text) はセッションの外から来た、指示されていない
       // タスクなので current_task に持ち込まない (2026-10-07 neco 指示)。セッション自身の作業だけを続ける。
-      continueSession(event.target_session_id);
+      await continueSession(event.target_session_id);
       return;
     }
     // arm 相当 (idle 経過での自走継続) は お伺い側へ移譲済み (feature/inquiry.md §8)。
@@ -328,7 +328,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
           return;
         }
         nextContinuationGeneration(sessionId);
-        resetProgress(sessionId);
+        void resetProgress(sessionId).catch(() => opts.log?.warn(`goal-and-go progress reset failed session=${sessionId}`));
       },
     });
   });

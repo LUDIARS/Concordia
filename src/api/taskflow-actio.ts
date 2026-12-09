@@ -28,7 +28,7 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     const parsed = Import.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_task_import" }, 400);
     const input = parsed.data;
-    const session = deps.sessions.findSession(input.session_id);
+    const session = await deps.sessions.findSession(input.session_id);
     if (!session) return c.json({ error: "session_not_found" }, 404);
     const task = await deps.store.create({
       repoPath: sessionWorkingRepoPath(session), subsidiaryId: readSubsidiaryId(session.metadata),
@@ -42,7 +42,7 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     const parsed = Create.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_task_input" }, 400);
     const input = parsed.data;
-    const session = deps.sessions.findSession(input.session_id);
+    const session = await deps.sessions.findSession(input.session_id);
     if (!session) return c.json({ error: "session_not_found" }, 404);
     const task = await deps.store.create({
       repoPath: sessionWorkingRepoPath(session), subsidiaryId: readSubsidiaryId(session.metadata),
@@ -58,7 +58,7 @@ export function registerActioTaskRoutes(app: Hono, deps: {
     const sessionId = c.req.query("session_id");
     const reference = c.req.query("reference");
     if (!sessionId || !reference) return c.json({ error: "session_id and reference required" }, 400);
-    const session = deps.sessions.findSession(sessionId);
+    const session = await deps.sessions.findSession(sessionId);
     if (!session) return c.json({ error: "session_not_found" }, 404);
     const task = await deps.store.read(sessionWorkingRepoPath(session), reference, readSubsidiaryId(session.metadata));
     return c.json({ reference: task.path, title: task.title, body: task.body, memory_links: task.frontmatter.memory_links, status: task.runtime?.status,
@@ -68,7 +68,7 @@ export function registerActioTaskRoutes(app: Hono, deps: {
   app.post("/tasks/article-block", async c => {
     const input = z.object({session_id:z.string(),reference:z.string().startsWith("actio:")}).safeParse(await c.req.json().catch(()=>null));
     if(!input.success) return c.json({error:"invalid_article"},400);
-    const session=deps.sessions.findSession(input.data.session_id);
+    const session=await deps.sessions.findSession(input.data.session_id);
     if(!session || !deps.store.read || !deps.store.blockArticle) return c.json({error:"article_task_unavailable"},503);
     const repo=sessionWorkingRepoPath(session), org=readSubsidiaryId(session.metadata);
     const task=await deps.store.read(repo,input.data.reference,org);

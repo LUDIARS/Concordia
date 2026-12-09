@@ -38,10 +38,10 @@ function failuresOf(metadata: Record<string, unknown>): TaskLinkFailure[] {
 }
 
 /** 同じ参照の記録は最新の理由で置き換える。 */
-export function recordTaskLinkFailure(
+export async function recordTaskLinkFailure(
   sessions: Pick<SessionsRepo, "updateMetadata">, sessionId: string, failure: TaskLinkFailure,
-): void {
-  sessions.updateMetadata(sessionId, (metadata) => ({
+): Promise<void> {
+  await sessions.updateMetadata(sessionId, (metadata) => ({
     ...metadata,
     [SESSION_TASK_LINK_FAILURES_KEY]: [
       ...failuresOf(metadata).filter((item) => item.task_reference !== failure.task_reference), failure,

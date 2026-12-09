@@ -33,6 +33,7 @@ import {
   type TransferFileRejection,
 } from "./drive-transfer-policy.js";
 import { DriveTransferError, type DriveFolder, type DriveTransferPort } from "./drive-transfer-port.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export type DriveTransferErrorCode =
   | "consultation_not_found"
@@ -73,7 +74,7 @@ export interface DriveTransferServiceDeps {
   config(): DriveTransferConfig | null;
   drive(config: DriveTransferConfig): DriveTransferPort;
   /** 相談者のデータフォルダ (相談の置き場所で動くセッションだけ)。 求まらなければ null。 */
-  dataDir(consultation: PrivateConsultationRow): string | null;
+  dataDir(consultation: PrivateConsultationRow): Awaitable<string | null>;
   files: TransferFiles;
 }
 
@@ -81,13 +82,13 @@ export class DriveTransferService {
   constructor(private readonly deps: DriveTransferServiceDeps) {}
 
   /** 共有の案内に使うサービスアカウントのメールアドレス (相談者本人だけ)。 */
-  guide(input: { consultationId: string; actorUserId: string }): { ok: true; serviceAccountEmail: string } | DriveTransferFailure {
+  async guide(input: { consultationId: string; actorUserId: string }): Promise<{ ok: true; serviceAccountEmail: string } | DriveTransferFailure> {
     const consultation = this.deps.consultations.find(input.consultationId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     if (consultation.requester_user_id !== input.actorUserId) return { ok: false, error: "not_requester" };
     const config = this.deps.config();
     if (!config) return { ok: false, error: "drive_not_configured" };
-    if (!this.deps.dataDir(consultation)) return { ok: false, error: "transfer_unavailable" };
+    if (!await this.deps.dataDir(consultation)) return { ok: false, error: "transfer_unavailable" };
     return { ok: true, serviceAccountEmail: config.serviceAccount.clientEmail };
   }
 
@@ -103,7 +104,7 @@ export class DriveTransferService {
     if (consultation.requester_user_id !== input.actorUserId) return { ok: false, error: "not_requester" };
     const config = this.deps.config();
     if (!config) return { ok: false, error: "drive_not_configured" };
-    if (!this.deps.dataDir(consultation)) return { ok: false, error: "transfer_unavailable" };
+    if (!await this.deps.dataDir(consultation)) return { ok: false, error: "transfer_unavailable" };
     const folderId = parseDriveFolderId(input.folder);
     if (!folderId) return { ok: false, error: "invalid_folder" };
     return this.guard(async () => {
@@ -132,7 +133,7 @@ export class DriveTransferService {
     if (!actor || (actor.reason !== "requester" && actor.reason !== "approver")) return { ok: false, error: "not_allowed" };
     const config = this.deps.config();
     if (!config) return { ok: false, error: "drive_not_configured" };
-    const dataDir = this.deps.dataDir(consultation);
+    const dataDir = await this.deps.dataDir(consultation);
     if (!dataDir) return { ok: false, error: "transfer_unavailable" };
     return this.guard(async () => {
       const drive = this.deps.drive(config);

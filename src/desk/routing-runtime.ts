@@ -9,6 +9,7 @@ import type { ActioTaskStore } from "../taskflow/actio-store.js";
 import type { DeskRepository } from "./repository.js";
 import { createDeskDelegationPorts, type DeskDelegationDeps } from "./project-control-delegation.js";
 import { currentProjectControl, deskTaskTitle, type DeskProject } from "./routing-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const SOURCE = "auto:desk-actio";
 export const PROJECT_CONTROL_ROLE = "desk-project-control";
@@ -32,11 +33,11 @@ function controlSpawnId(metadata: string | null): string | null {
 export interface DeskRoutingRuntimeDeps {
   projects(): Array<DeskProject & { repoOrigin: string | null }>;
   taskStore: Pick<ActioTaskStore, "create" | "read" | "setWorkingSession">;
-  activeSessions(): SessionRow[];
-  session(sessionId: string): SessionRow | null;
+  activeSessions(): Awaitable<SessionRow[]>;
+  session(sessionId: string): Awaitable<SessionRow | null>;
   excludeSession(session: SessionRow): boolean;
   isStalled(sessionId: string): boolean;
-  lastFrame(sessionId: string): LastTranscriptFrame | null;
+  lastFrame(sessionId: string): Awaitable<LastTranscriptFrame | null>;
   delegation: DeskDelegationDeps;
 }
 
@@ -47,8 +48,8 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
   const matchesRepo = (session: SessionRow, project: DeskProject) =>
     repositoryKey(session.repo_path) === repositoryKey(project.repoPath);
   const runList = (sessionId: string) => `${base}/v1/delegation/runs?parent_session=${encodeURIComponent(sessionId)}`;
-  const event = (sessionId: string, requestId: string, reference: string) => {
-    const run = delegation.delegationRun(requestId);
+  const event = async (sessionId: string, requestId: string, reference: string) => {
+    const run = await delegation.delegationRun(requestId);
     return {
       type: "session.inject" as const, target_session_id: sessionId, source: SOURCE, ts: Math.floor(Date.now() / 1000),
       text: [
@@ -70,38 +71,43 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
     assign: (repoPath: string, reference: string, sessionId: string | null, expected: string | null) =>
       deps.taskStore.setWorkingSession(repoPath, reference, sessionId, null, expected),
     ...delegation,
-    isProjectControl: (sessionId: string) => controlSpawnId(deps.session(sessionId)?.metadata ?? null) !== null,
-    projectControl(project: DeskProject) {
+    isProjectControl: async (sessionId: string) => controlSpawnId((await deps.session(sessionId))?.metadata ?? null) !== null,
+    async projectControl(project: DeskProject) {
       const reservation = repo.projectLaunch(project.code);
       if (!reservation?.spawn_id || reservation.state === "launch_failed") return null;
       const registration = deps.projects().find(({ code }) => code === project.code);
       const origin = registration?.repoOrigin ? normalizeRepoOrigin(registration.repoOrigin).toLowerCase() : null;
-      const sessions = deps.activeSessions().flatMap((session) => {
+      const sessions: Array<{ id: string; spawnId: string; idle: boolean }> = [];
+      for (const session of await deps.activeSessions()) {
         const spawnId = controlSpawnId(session.metadata);
         if (spawnId !== reservation.spawn_id || readSubsidiaryId(session.metadata) !== null || !matchesRepo(session, project)
-          || deps.excludeSession(session)) return [];
+          || deps.excludeSession(session)) continue;
         const workingRepo = sessionWorkingRepoPath(session);
         if (workingRepo !== session.repo_path && repositoryKey(workingRepo) !== repositoryKey(project.repoPath)
-          && ![project.code, project.name].some((name) => name.toLowerCase() === workingRepo.toLowerCase())) return [];
-        if (session.repo_origin && origin && normalizeRepoOrigin(session.repo_origin).toLowerCase() !== origin) return [];
-        const last = deps.lastFrame(session.id);
+          && ![project.code, project.name].some((name) => name.toLowerCase() === workingRepo.toLowerCase())) continue;
+        if (session.repo_origin && origin && normalizeRepoOrigin(session.repo_origin).toLowerCase() !== origin) continue;
+        const last = await deps.lastFrame(session.id);
         const idle = !!last && last.ts * 1000 > repo.latestDelivery(session.id)
           && isSessionIdle(last, Math.floor(Date.now() / 1000), 2);
-        if (deps.isStalled(session.id) && (!idle || repo.hasOutstandingDelivery(session.id))) return [];
-        return [{ id: session.id, spawnId, idle }];
-      });
+        if (deps.isStalled(session.id) && (!idle || repo.hasOutstandingDelivery(session.id))) continue;
+        sessions.push({ id: session.id, spawnId, idle });
+      }
       return currentProjectControl(sessions, reservation.spawn_id);
     },
-    hasResidentCapacity: (replacingProject: string) => deps.projects().filter((project) => {
+    // 受付の書き込みのトランザクションの中で同期に判定できるよう、 稼働中セッションは先に読む。
+    residentCapacity: async () => {
+      const active = await deps.activeSessions();
+      return (replacingProject: string) => deps.projects().filter((project) => {
       if (project.code === replacingProject) return false;
       const reservation = repo.projectLaunch(project.code);
       if (!reservation?.spawn_id || reservation.state === "launch_failed" || reservation.state === "launching"
         || reservation.state === "launch_unknown") return false;
-      return deps.activeSessions().some((session) => controlSpawnId(session.metadata) === reservation.spawn_id
+      return active.some((session) => controlSpawnId(session.metadata) === reservation.spawn_id
         && matchesRepo(session, project) && !deps.excludeSession(session));
-    }).length + repo.pendingLaunches("").total < 8,
-    retireSuperseded(): void {
-      const sessions = deps.activeSessions();
+    }).length + repo.pendingLaunches("").total < 8;
+    },
+    async retireSuperseded(): Promise<void> {
+      const sessions = await deps.activeSessions();
       const activeIds = new Set(sessions.map((session) => session.id));
       for (const id of retiredNotices) if (!activeIds.has(id)) retiredNotices.delete(id);
       for (const project of deps.projects()) {
@@ -116,15 +122,15 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
             type: "session.inject" as const, target_session_id: old.id, source: SOURCE, ts: Math.floor(Date.now() / 1000),
             text: "プロジェクト管制は次の世代へ引き継がれました。子の作業は保持し、この管制セッションは session-end してください。",
           };
-          if (!eventBus.canDeliverInject(notice)) continue;
+          if (!await eventBus.canDeliverInject(notice)) continue;
           eventBus.emit(notice);
           retiredNotices.add(old.id);
         }
       }
     },
-    canDeliver: (sessionId: string, requestId: string, reference: string) =>
-      deps.activeSessions().some((session) => session.id === sessionId && session.ws_clients > 0)
-        && eventBus.canDeliverInject(event(sessionId, requestId, reference)),
-    deliver: (sessionId: string, requestId: string, reference: string) => eventBus.emit(event(sessionId, requestId, reference)),
+    canDeliver: async (sessionId: string, requestId: string, reference: string) =>
+      (await deps.activeSessions()).some((session) => session.id === sessionId && session.ws_clients > 0)
+        && await eventBus.canDeliverInject(await event(sessionId, requestId, reference)),
+    deliver: async (sessionId: string, requestId: string, reference: string) => eventBus.emit(await event(sessionId, requestId, reference)),
   };
 }

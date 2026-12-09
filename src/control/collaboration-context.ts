@@ -103,7 +103,7 @@ export async function buildCollaborationContextPacket(
   const escalation = deps.escalation && (session.escalation_mode ?? 0) === 1 ? deps.escalation : null;
   const peers = findConflictPeers(
     session,
-    repo.listSessions({ status: "active" }),
+    await repo.listSessions({ status: "active" }),
     deps.workspaceRoots ?? [],
   );
   const conflicts = peers.filter((p) => (p.branch ?? null) === (session.branch ?? null));

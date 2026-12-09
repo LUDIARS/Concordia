@@ -54,16 +54,16 @@ export class ImplementationToolsService {
   constructor(private readonly deps: ImplementationToolsDeps) {}
 
   async switchBranch(input: CreateWorktreeInput) {
-    this.requireSession(input.sessionId);
+    await this.requireSession(input.sessionId);
     const cwd = await selectOwnedWorktree(input, this.deps.projectCodes.list(), this.deps.resolveWorkspaceRoots());
     await this.bind({ sessionId: input.sessionId, cwd, task: input.task });
     return { ok: true, cwd, branch: input.branch };
   }
 
   async createWorktree(input: CreateWorktreeInput) {
-    const session = this.requireSession(input.sessionId);
+    const session = await this.requireSession(input.sessionId);
     if (!this.deps.resolveActioBinding) throw new Error("Actio project resolver is unavailable");
-    return createImplementationWorktree(input, {
+    return await createImplementationWorktree(input, {
       projects: this.deps.projectCodes.list(), workspaceRoots: this.deps.resolveWorkspaceRoots(),
       subsidiaryId: readSubsidiaryId(session.metadata), resolveActio: this.deps.resolveActioBinding,
       bind: value => this.bind(value),
@@ -71,7 +71,7 @@ export class ImplementationToolsService {
   }
 
   async bind(input: { sessionId: string; cwd: string; task: string }) {
-    const session = this.deps.sessions.findSession(input.sessionId);
+    const session = await this.deps.sessions.findSession(input.sessionId);
     if (!session) throw new ImplementationBindFailure("session", "session_not_found");
     if (session.status !== "active") throw new ImplementationBindFailure("session", "session_inactive");
     const task = input.task.trim();
@@ -114,7 +114,7 @@ export class ImplementationToolsService {
         : {}),
     };
     const committed = await bindingStep("persistence", "persistence_failed", async () =>
-      this.deps.sessions.commitImplementationBinding({ expected: session, patch, metadata,
+      await this.deps.sessions.commitImplementationBinding({ expected: session, patch, metadata,
         event: { ts: nowSec(), payload: { project_code: projectCode, task: claimedTask, branch: context.branch } } }));
     if (!committed) throw new ImplementationBindFailure("persistence", "stale_session");
     let notificationDeferred = false;
@@ -149,7 +149,7 @@ export class ImplementationToolsService {
     action: ServiceAction;
     note?: string;
   }) {
-    const session = this.requireSession(input.sessionId);
+    const session = await this.requireSession(input.sessionId);
     const serviceCode = input.serviceCode.trim();
     if (!serviceCode) throw new Error("service_code is required");
     const opened = openTestingClaim(this.deps.claims, {
@@ -173,7 +173,7 @@ export class ImplementationToolsService {
 
   /** セッションの作業範囲をコミットする。 判定は委託 run と同じ guard を通る。 */
   async commitWork(input: { sessionId: string; message: string; paths?: readonly string[] }) {
-    const session = this.requireSession(input.sessionId);
+    const session = await this.requireSession(input.sessionId);
     return await this.deps.work.commit(session, {
       message: input.message,
       ...(input.paths ? { paths: input.paths } : {}),
@@ -187,9 +187,9 @@ export class ImplementationToolsService {
 
   /** セッションの repo の提出経路を解く。 */
   async submissionRoute(sessionId: string) {
-    const session = this.requireSession(sessionId);
+    const session = await this.requireSession(sessionId);
     if (!session.repo_path) throw new Error("session has no repo_path; bind the session first");
-    return this.deps.work.routeForRepo(session.repo_path);
+    return await this.deps.work.routeForRepo(session.repo_path);
   }
 
   /**
@@ -199,7 +199,7 @@ export class ImplementationToolsService {
   async submitWork(sessionId: string, { fastLane = false } = {}) {
     const route = await this.submissionRoute(sessionId);
     if (route.route === "github-pr") {
-      const result = await this.deps.work.submitGithubPr(this.requireSession(sessionId));
+      const result = await this.deps.work.submitGithubPr(await this.requireSession(sessionId));
       return { route, ...result };
     }
     if (route.route !== "revisor-local-pr") {
@@ -210,12 +210,12 @@ export class ImplementationToolsService {
   }
 
   async submitReview(sessionId: string, { fastLane = false } = {}) {
-    this.requireSession(sessionId);
+    await this.requireSession(sessionId);
     return this.deps.submitLocalPr(sessionId, { fastLane });
   }
 
-  private requireSession(sessionId: string) {
-    const session = this.deps.sessions.findSession(sessionId);
+  private async requireSession(sessionId: string) {
+    const session = await this.deps.sessions.findSession(sessionId);
     if (!session) throw new Error(`session not found: ${sessionId}`);
     if (session.status !== "active") throw new Error("implementation tools require an active session");
     return session;

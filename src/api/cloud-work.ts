@@ -54,7 +54,7 @@ export function cloudWorkRouter(deps: {
   });
   async function scope(id: string | undefined): Promise<CloudScope | null> {
     if (!id) return null;
-    const session = deps.sessions.findSession(id);
+    const session = await deps.sessions.findSession(id);
     if (!session || !["active", "blocked"].includes(session.status) || !session.repo_path) return null;
     return { repositoryKey: await (deps.repositoryKey ?? mainRepositoryKey)(session.repo_path), subsidiaryId: readSubsidiaryId(session.metadata) };
   }

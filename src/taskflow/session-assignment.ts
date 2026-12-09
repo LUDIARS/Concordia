@@ -14,7 +14,7 @@ export async function syncTaskSessionAssignment(input: {
     await store.releaseWorkingSession?.(sessionId);
     return;
   }
-  const session = input.sessions.findSession(sessionId);
+  const session = await input.sessions.findSession(sessionId);
   if (!session) return;
   const subsidiary = readSubsidiaryId(session.metadata);
   const run = await input.delegation.findRunByChildSession(sessionId);
@@ -30,7 +30,7 @@ export async function syncTaskSessionAssignment(input: {
   if (task.runtime?.delegation_run_id !== run.id) throw new Error("Actio task ownership mismatch");
   await store.setWorkingSession(repo, reference, sessionId, subsidiary, null);
   // An end event can arrive during remote I/O. Re-read lifecycle before returning.
-  if (input.sessions.findSession(sessionId)?.status === "ended") {
+  if ((await input.sessions.findSession(sessionId))?.status === "ended") {
     await store.setWorkingSession(repo, reference, null, subsidiary, sessionId);
   }
 }

@@ -135,7 +135,7 @@ export function readUsageFrames(payloads: readonly unknown[]): Totals | null {
 
 /** frame からセッション使用量を読むための最小依存 (テストで差し替える)。 */
 export interface UsageFrameSource {
-  listUsagePayloads(sessionId: string, limit?: number): unknown[];
+  listUsagePayloads(sessionId: string, limit?: number): unknown[] | Promise<unknown[]>;
 }
 
 /**
@@ -158,7 +158,7 @@ export async function readSessionUsage(
     return p ? readClaudeUsage(p) : null;
   }
   if (s.provider === "codex-sdk") {
-    return frames ? readUsageFrames(frames.listUsagePayloads(s.id)) : null;
+    return frames ? readUsageFrames(await frames.listUsagePayloads(s.id)) : null;
   }
   return null;
 }

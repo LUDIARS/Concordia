@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 /** @implements spec/feature/danger-command-approval.md — transport-neutral contract */
 export interface PushWarning {
   remoteName: "origin";
@@ -12,11 +13,11 @@ export interface PushWarningPrompt {
 }
 export type PushWarningDecision = "approved" | "denied" | "unavailable" | "busy";
 export interface PushWarningChannel {
-  owns(sessionId: string): boolean;
+  owns(sessionId: string): Awaitable<boolean>;
   request(prompt: PushWarningPrompt): Promise<PushWarningDecision>;
 }
 export interface PushWarningBridge {
   register(channel: PushWarningChannel): () => void;
   format(prompt: PushWarningPrompt): string;
-  requester(sessionId: string): { platform: "discord" | "slack"; userId: string } | null;
+  requester(sessionId: string): Awaitable<{ platform: "discord" | "slack"; userId: string } | null>;
 }

@@ -53,7 +53,7 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
     projectControl, isProjectControl: (sessionId) => controllers.has(sessionId),
     launch, findSessionBySpawnId: (spawnId) => sessions.find((session) => session.spawnId === spawnId)?.id ?? null,
     delegationRun: (requestId) => runs.get(requestId) ?? null, delegate,
-    hasResidentCapacity: () => true, canDeliver: () => true, deliver, onChange: () => {}, logError: () => {},
+    residentCapacity: async () => () => true, canDeliver: () => true, deliver, onChange: () => {}, logError: () => {},
   });
   const submit = (body: string, key = "web:abcdefgh") => {
     const outcome = service.submit({ requestKey: key, requester: "author", provider: "claude", body });
@@ -153,8 +153,8 @@ describe("Actio 依頼のルーティング", () => {
     await h.tick(10_000);
     expect(h.deliver).toHaveBeenCalledWith("control", request, "actio:task-1");
     expect(h.delegate).not.toHaveBeenCalled();
-    expect(h.service.claim(request, "other")).toBeNull();
-    expect(h.service.claim(request, "control")?.delivery).toBe("claimed");
+    expect(await h.service.claim(request, "other")).toBeNull();
+    expect((await h.service.claim(request, "control"))?.delivery).toBe("claimed");
     await h.tick(60_000);
     expect(h.delegate).toHaveBeenCalledWith(expect.objectContaining({ id: request, session_id: "control" }), project, false);
   });
@@ -168,11 +168,11 @@ describe("Actio 依頼のルーティング", () => {
     await h.tick();
     await h.tick();
     expect(h.deliver).toHaveBeenCalledWith("old", request, "actio:task-1");
-    expect(h.service.claim(request, "old")?.delivery).toBe("claimed");
+    expect((await h.service.claim(request, "old"))?.delivery).toBe("claimed");
     await h.tick(60_000);
     h.sessions.length = 0;
     await h.tick(60_000);
-    expect(h.service.claim(request, "old")).toBeNull();
+    expect(await h.service.claim(request, "old")).toBeNull();
     await h.tick();
     h.register("new");
     h.sessions.push(old);
@@ -181,7 +181,7 @@ describe("Actio 依頼のルーティング", () => {
     await h.tick();
     expect(h.launch).toHaveBeenCalledTimes(2);
     expect(h.deliver).toHaveBeenLastCalledWith("new", request, "actio:task-1");
-    expect(h.service.claim(request, "new")?.delivery).toBe("claimed");
+    expect((await h.service.claim(request, "new"))?.delivery).toBe("claimed");
     await h.tick(60_000);
     expect(h.delegate).toHaveBeenCalledOnce();
   });
@@ -213,7 +213,7 @@ describe("Actio 依頼のルーティング", () => {
     await h.tick(10_000);
     await h.tick();
     await h.tick();
-    h.service.claim(request, "control");
+    await h.service.claim(request, "control");
     await h.tick(60_000);
     h.runs.get(request)!.state = "failed";
     await h.tick(60_000);

@@ -320,17 +320,17 @@ export function nowSec(): number {
  * 連鎖で殺されていた。 traffic があれば生きている証拠なので、 ここで復帰させて連鎖を断つ。
  * (ended / abandoned は意図的な状態なので対象外。 lost のみ復帰させる。)
  */
-export function reviveIfLost(
+export async function reviveIfLost(
   repo: {
-    setStatus: (id: string, status: "active", ts: number) => void;
-    appendEvent: (ev: { session_id: string; ts: number; kind: string; payload: Record<string, unknown> }) => void;
+    setStatus: (id: string, status: "active", ts: number) => void | Promise<void>;
+    appendEvent: (ev: { session_id: string; ts: number; kind: string; payload: Record<string, unknown> }) => void | Promise<void>;
   },
   session: Pick<SessionRow, "id" | "status">,
   ts: number,
-): boolean {
+): Promise<boolean> {
   if (session.status !== "lost") return false;
-  repo.setStatus(session.id, "active", ts);
-  repo.appendEvent({
+  await repo.setStatus(session.id, "active", ts);
+  await repo.appendEvent({
     session_id: session.id,
     ts,
     kind: "revive",

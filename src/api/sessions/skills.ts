@@ -12,7 +12,7 @@ const SkillSchema = z.object({ name: z.string().min(1).max(64) });
 
 export function registerSkillRoutes(app: Hono, deps: SessionsApiDeps): void {
   app.get("/:id/skills", async (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+    const session = await deps.repo.findSession(c.req.param("id"));
     if (!session) return c.json({ error: "not_found" }, 404);
     const branch = await syncWorkingBranch(deps, session.id, session.repo_path, session.branch);
     const requestedBranch = readRequestedBranch(session.metadata);
@@ -29,7 +29,7 @@ export function registerSkillRoutes(app: Hono, deps: SessionsApiDeps): void {
 
   app.post("/:id/skill", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const parsed = SkillSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
@@ -47,7 +47,7 @@ export function registerSkillRoutes(app: Hono, deps: SessionsApiDeps): void {
     if (!skill) return c.json({ error: `skill not found in current worktree: ${parsed.data.name}` }, 404);
     if ("error" in skill) return c.json({ error: skill.error }, 400);
 
-    const target = resolveLictorTarget(deps.repo, id);
+    const target = await resolveLictorTarget(deps.repo, id);
     if ("error" in target) return c.json({ error: target.error }, 409);
     let sidecarLoaded = false;
     let sidecarWarning: string | null = null;
@@ -71,7 +71,7 @@ export function registerSkillRoutes(app: Hono, deps: SessionsApiDeps): void {
       "",
       skill.content,
     ].join("\n");
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts,
       kind: "skill_invoked",
@@ -120,9 +120,9 @@ async function syncWorkingBranch(
 ): Promise<string | null> {
   const actual = await readWorkingBranch(repoPath);
   if (!actual || actual === registeredBranch) return actual ?? registeredBranch;
-  deps.repo.patchSession(sessionId, { branch: actual });
+  await deps.repo.patchSession(sessionId, { branch: actual });
   const ts = nowSec();
-  deps.repo.appendEvent({
+  await deps.repo.appendEvent({
     session_id: sessionId,
     ts,
     kind: "branch_registered",

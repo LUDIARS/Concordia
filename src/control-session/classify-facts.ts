@@ -16,6 +16,7 @@ import { classifyChildLookingUp, type ReapRunLookup } from "./reaper-policy.js";
 import { openPrForSession, reviewLookupGiveUpNote, reviewLookupGivenUp } from "./review-status-source.js";
 import type { ConfirmationActivity } from "../control/human-response-activity-release.js";
 import { observeConfirmationActivity } from "./confirmation-activity.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ClassifyFactPorts {
   probes: Omit<EligibilityProbes, "isControlSession">;
@@ -33,7 +34,7 @@ export interface ClassifyFactPorts {
    * 人間の応答待ちの確認を、観測された動き (確認後のコミット・PR の提出/更新) で解く。
    * 解いたら理由、据え置きなら null (human-response-activity-release.ts)。
    */
-  releaseConfirmationOnActivity?(sessionId: string, observed: ConfirmationActivity, nowSec: number): string | null;
+  releaseConfirmationOnActivity?(sessionId: string, observed: ConfirmationActivity, nowSec: number): Awaitable<string | null>;
 }
 
 const BASE_BRANCHES = new Set(["main", "master", "develop"]);
@@ -54,8 +55,8 @@ export async function humanWaitReason(
   try {
     if (probes.isAutoCheckDisabled(session)) return INELIGIBLE_REASON_LABEL.auto_check_off;
     if (probes.hasPendingQuestion(session.id)) return INELIGIBLE_REASON_LABEL.pending_question;
-    if (probes.isHumanWaitActive(session.id)) return INELIGIBLE_REASON_LABEL.human_wait;
-    if (probes.isWaitingForHumanResponse(session.id)) return INELIGIBLE_REASON_LABEL.awaiting_human_response;
+    if (await probes.isHumanWaitActive(session.id)) return INELIGIBLE_REASON_LABEL.human_wait;
+    if (await probes.isWaitingForHumanResponse(session.id)) return INELIGIBLE_REASON_LABEL.awaiting_human_response;
     if (!includeAsk) return null;
     const ask = await probes.isAwaitingAsk(session);
     if (ask === null) return INELIGIBLE_REASON_LABEL.state_unavailable;
@@ -126,9 +127,9 @@ async function releaseConfirmationIfMoved(input: {
   const { ports, session } = input;
   if (!ports.releaseConfirmationOnActivity) return;
   try {
-    if (!ports.probes.isWaitingForHumanResponse(session.id)) return;
+    if (!await ports.probes.isWaitingForHumanResponse(session.id)) return;
     const observed = await observeConfirmationActivity(ports.git, session, await input.openPrs());
-    ports.releaseConfirmationOnActivity(session.id, observed, input.nowSec);
+    await ports.releaseConfirmationOnActivity(session.id, observed, input.nowSec);
   } catch {
     // 解けなければ従来どおり待ちのまま (humanWaitReason が読む)。
   }

@@ -19,6 +19,7 @@ import { stopSessionByLictorPid, type StopResult } from "../control/stop-session
 import { createChildLogger } from "../shared/logger.js";
 import { startSupervisedInterval, type SupervisedIntervalHandle } from "../shared/loop-bulkhead.js";
 import { findZombieRuns, type ZombieRun } from "./zombie-run-detect.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("delegation-finished-reaper");
 
@@ -30,7 +31,7 @@ export interface FinishedRunReaperRunsRepo {
 }
 
 export interface FinishedRunReaperSessionsRepo {
-  findSession(id: string): SessionRow | null;
+  findSession(id: string): Awaitable<SessionRow | null>;
 }
 
 export interface ReapResult {
@@ -79,6 +80,20 @@ export interface FinishedRunReaperOptions {
   onReaped?(results: ReapResult[]): void;
 }
 
+/** 判定は同期の純関数なので、 子セッションの行は先にまとめて読んでおく。 */
+async function loadChildSessions(
+  sessions: FinishedRunReaperSessionsRepo,
+  runs: ReadonlyArray<{ child_session_id: string | null }>,
+): Promise<Map<string, SessionRow | null>> {
+  const rows = new Map<string, SessionRow | null>();
+  for (const run of runs) {
+    if (run.child_session_id && !rows.has(run.child_session_id)) {
+      rows.set(run.child_session_id, await sessions.findSession(run.child_session_id));
+    }
+  }
+  return rows;
+}
+
 /**
  * 走査を 1 回だけ回す。 interval から呼ばれるが、 API から手動で叩けるように
  * 公開しておく (「いま掃除して」 に応えられる形)。
@@ -87,9 +102,11 @@ export async function scanFinishedRuns(options: FinishedRunReaperOptions): Promi
   if (!options.resolveEnabled()) return [];
   const nowMs = (options.nowMs ?? Date.now)();
   const processes = await (options.scanProcesses ?? scanAgentProcesses)();
+  const runs = await options.runs.listFinishedRunsWithChildSession();
+  const sessionsById = await loadChildSessions(options.sessions, runs);
   const zombies = findZombieRuns({
-    runs: await options.runs.listFinishedRunsWithChildSession(),
-    findSession: (id) => options.sessions.findSession(id),
+    runs,
+    findSession: (id) => sessionsById.get(id) ?? null,
     processes,
     nowMs,
     graceMs: options.resolveGraceMs?.(),
@@ -105,9 +122,11 @@ export async function scanFinishedRuns(options: FinishedRunReaperOptions): Promi
   if (options.resolveAutoReap()) {
     // 検出と kill の間に session metadata / PID 世代が変わり得る。破壊的操作の直前に
     // authoritative row と process snapshot を取り直し、現在も所有権が一致するものだけ止める。
+    const confirmedRuns = await options.runs.listFinishedRunsWithChildSession();
+    const confirmedSessions = await loadChildSessions(options.sessions, confirmedRuns);
     const confirmed = findZombieRuns({
-      runs: await options.runs.listFinishedRunsWithChildSession(),
-      findSession: (id) => options.sessions.findSession(id),
+      runs: confirmedRuns,
+      findSession: (id) => confirmedSessions.get(id) ?? null,
       processes: await (options.scanProcesses ?? scanAgentProcesses)(),
       nowMs: (options.nowMs ?? Date.now)(),
       graceMs: options.resolveGraceMs?.(),

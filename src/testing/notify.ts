@@ -8,10 +8,10 @@ import { eventBus } from "../events.js";
 
 export const TESTING_INJECT_SOURCE = "testing-traffic";
 
-export function injectTestingNotice(repo: SessionsRepo, sessionId: string, text: string): void {
+export async function injectTestingNotice(repo: SessionsRepo, sessionId: string, text: string): Promise<void> {
   const ts = Math.floor(Date.now() / 1000);
   try {
-    repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source: TESTING_INJECT_SOURCE } });
+    await repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source: TESTING_INJECT_SOURCE } });
   } catch {
     /* 監査記録は best-effort (通知本体は eventBus 側) */
   }

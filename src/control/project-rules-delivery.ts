@@ -63,7 +63,7 @@ export function projectRulesTargets(
 }
 
 export async function deliverProjectRules(deps: ProjectRulesDeliveryDeps, sessionId: string): Promise<string[]> {
-  const session = deps.repo.findSession(sessionId);
+  const session = await deps.repo.findSession(sessionId);
   if (!session || session.status !== "active") return [];
   const targets = projectRulesTargets(deps.projects(), session, deps.workspaceRoots());
   if (targets.length === 0) return [];
@@ -71,7 +71,7 @@ export async function deliverProjectRules(deps: ProjectRulesDeliveryDeps, sessio
   const bundles = await Promise.all(targets.map((target) => collectProjectRules(target, readText)));
 
   // 読み込み中に別の再計算が届けていれば、その結果を尊重する。
-  const latest = deps.repo.findSession(sessionId);
+  const latest = await deps.repo.findSession(sessionId);
   if (!latest || latest.status !== "active") return [];
   const delivered = readDeliveredProjectRules(latest.metadata);
   const pending = selectUndelivered(bundles, delivered);
@@ -79,10 +79,10 @@ export async function deliverProjectRules(deps: ProjectRulesDeliveryDeps, sessio
   for (const bundle of pending) {
     const text = buildProjectRulesText(bundle, delivered[bundle.code] ? "updated" : "registered");
     const ts = Math.floor((deps.now?.() ?? Date.now()) / 1000);
-    deps.repo.appendEvent({ session_id: sessionId, ts, kind: "inject",
+    await deps.repo.appendEvent({ session_id: sessionId, ts, kind: "inject",
       payload: { source: PROJECT_RULES_INJECT_SOURCE, text, project: bundle.code, hash: bundle.hash } });
     eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source: PROJECT_RULES_INJECT_SOURCE, ts });
-    deps.repo.updateMetadata(sessionId, (metadata) => ({
+    await deps.repo.updateMetadata(sessionId, (metadata) => ({
       ...metadata,
       [PROJECT_RULES_METADATA_KEY]: { ...readDeliveredFromObject(metadata), [bundle.code]: bundle.hash },
     }));

@@ -44,14 +44,14 @@ export function createConversationServicePorts(deps: {
   return {
     repo: deps.conversations,
     now,
-    isSidecarParent: (sessionId) => isSidecarParentMetadata(deps.sessions.findSession(sessionId)?.metadata ?? null),
-    sessionActive: (sessionId) => {
-      const session = deps.sessions.findSession(sessionId);
+    isSidecarParent: async (sessionId) => isSidecarParentMetadata((await deps.sessions.findSession(sessionId))?.metadata ?? null),
+    sessionActive: async (sessionId) => {
+      const session = await deps.sessions.findSession(sessionId);
       return session ? session.status === "active" : null;
     },
     blockerFacts: async ({ sessionId }) => {
       const childRuns = await deps.delegation.listRunsByParentSession(sessionId, 200);
-      const session = deps.sessions.findSession(sessionId);
+      const session = await deps.sessions.findSession(sessionId);
       return {
         ownerUnknown: session?.status !== "active",
         unansweredQuestions: deps.pendingQuestions.listUnanswered(sessionId).length,
@@ -60,10 +60,10 @@ export function createConversationServicePorts(deps: {
       };
     },
     deliver: async ({ sessionId, text, source, authorLabel }) => {
-      const session = deps.sessions.findSession(sessionId);
+      const session = await deps.sessions.findSession(sessionId);
       if (!session || session.status !== "active") return "failed";
       const ts = Math.floor(now() / 1000);
-      deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+      await deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
       eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, author_label: authorLabel, ts });
       return "delivered";
     },

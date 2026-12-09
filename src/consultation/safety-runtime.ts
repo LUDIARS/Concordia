@@ -23,21 +23,21 @@ export function createConsultationSafety(deps: {
   /** 分類器 (テストで差し替える。 既定は Sonnet の会話だけの呼び出し)。 */
   classify?: (prompt: string) => Promise<string>;
 }): ConsultationSafetyService {
-  const requesterOf = (id: string): string | null => requesterFromSessionMetadata(deps.sessions.findSession(id)?.metadata);
-  const departmentOf = (id: string) => {
-    const departmentId = id.startsWith("department:") ? id.slice(11) : deps.sessions.findSession(id)?.department_id;
+  const requesterOf = async (id: string): Promise<string | null> => requesterFromSessionMetadata((await deps.sessions.findSession(id))?.metadata);
+  const departmentOf = async (id: string) => {
+    const departmentId = id.startsWith("department:") ? id.slice(11) : (await deps.sessions.findSession(id))?.department_id;
     return { departmentId, department: departmentId ? deps.departments?.find(departmentId) ?? null : null };
   };
   return new ConsultationSafetyService({
     // 相談者の添付の置き場所 (Discord の受け取り側 src/discord/ingress.ts と同じ OS の一時フォルダの下)。
-    attachmentDir: id => consultAttachmentDir(deps.attachmentTempRoot ?? tmpdir(), requesterOf(id)),
+    attachmentDir: async id => consultAttachmentDir(deps.attachmentTempRoot ?? tmpdir(), await requesterOf(id)),
     // 壊れた設定・見つからない部署は制限側に倒す (例外は呼び出し側で guard_unavailable になる)。
-    toolsUnrestricted: id => {
-      const { department } = departmentOf(id);
+    toolsUnrestricted: async id => {
+      const { department } = await departmentOf(id);
       return department ? parseDepartmentSettings(department.settings_json).consult_tools === "all" : false;
     },
-    isConsultation: id => {
-      const { departmentId, department } = departmentOf(id);
+    isConsultation: async id => {
+      const { departmentId, department } = await departmentOf(id);
       if (departmentId && !department) throw new Error("consultation_department_unavailable");
       if (!department?.use_case_id) return false;
       // A broken assigned department must not silently disable the safety boundary.

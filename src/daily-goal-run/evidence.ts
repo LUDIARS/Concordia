@@ -15,6 +15,7 @@ import { parseSpawnBranch } from "../control/spawn-target.js";
 import type { DailyGoal, EvidenceItem, EvidenceSnapshot } from "./domain.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:a65ddcaa */
 import augurContract_38dc75bb from './evidence-git-args.contract.js'; /* augur-inject:contract-predicate:5eed0e14 */
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface EvidencePort {
   /** since (epoch ms) 以降の証跡を累積で返す。 */
@@ -26,7 +27,7 @@ export interface EvidencePr { repo_origin: string; number: number; state: string
 export interface EvidenceRevisorPr { id: string; number: number; status: string; checkStatus: string; title: string; updatedAt: string }
 
 export interface EvidenceAdapterDeps {
-  session(sessionId: string): EvidenceSession | null;
+  session(sessionId: string): Awaitable<EvidenceSession | null>;
   prsBySession(sessionId: string): EvidencePr[];
   revisorByBranch?(repository: string, branch: string): Promise<EvidenceRevisorPr | null>;
   /** プロジェクトの repo (repoPath) の origin (owner/repo)。 未登録なら null。 */
@@ -116,7 +117,7 @@ export function createEvidenceAdapter(deps: EvidenceAdapterDeps): EvidencePort {
       const unavailable: string[] = [];
       const taskStatuses: Record<string, string> = {};
       if (!goal.sessionId) await collectRepo(goal, since, items, unavailable);
-      const session = goal.sessionId ? deps.session(goal.sessionId) : null;
+      const session = goal.sessionId ? await deps.session(goal.sessionId) : null;
       if (session?.branch) {
         try {
           const args = evidenceGitArgs(session.branch, since);

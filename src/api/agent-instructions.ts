@@ -106,7 +106,7 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!deps.deskIntake) return fail(c, 404, NOT_FOUND);
     const read = await readJson(c);
     if (!read.ok) return fail(c, 400, NOT_JSON);
-    const outcome = deps.deskIntake(read.body, deps.access.origin(header(c)) === "public");
+    const outcome = await deps.deskIntake(read.body, deps.access.origin(header(c)) === "public");
     return c.json(outcome.body, outcome.status);
   });
 

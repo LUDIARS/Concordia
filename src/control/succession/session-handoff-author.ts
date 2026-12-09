@@ -12,13 +12,14 @@
 import type { SessionRow } from "../../shared/types.js";
 import { buildSessionHandoverPrompt } from "../compaction.js";
 import { ENTER_KEY_TEXT } from "../enter-key.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const HANDOVER_REQUEST_SOURCE = "handover-handoff-request";
 export const HANDOVER_REQUEST_ENTER_SOURCE = "handover-handoff-request-enter";
 
 export interface SessionHandoffAuthorPorts {
   /** inject 前の transcript 最大 id (watermark)。 */
-  transcriptMaxId(sessionId: string): number;
+  transcriptMaxId(sessionId: string): Awaitable<number>;
   inject(sessionId: string, text: string, source: string): Promise<boolean>;
   /** watermark 以降の assistant 地の文を捕捉する。 得られなければ null。 */
   elicit(sessionId: string, watermark: number): Promise<string | null>;
@@ -30,7 +31,7 @@ export interface SessionHandoffAuthorPorts {
 export async function authorHandoffBySession(ports: SessionHandoffAuthorPorts, session: SessionRow): Promise<string> {
   let watermark = 0;
   try {
-    watermark = ports.transcriptMaxId(session.id);
+    watermark = await ports.transcriptMaxId(session.id);
   } catch (error) {
     // watermark 0 は「全 frame を対象に捕捉」になるだけで、 誤った handoff にはならない。
     ports.log.warn(`handover: watermark 取得失敗 session=${session.id}: ${(error as Error).message}`);

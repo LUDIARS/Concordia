@@ -27,6 +27,7 @@ import { createStampedePreflightInspector } from "../auto-loop/stampede-prefligh
 import { createAutoLoopStallObserver } from "./auto-loop-stall-observer.js";
 import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { autoLoopEffectiveState, type AutoLoopBudgetState, type AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 function candidate(project: string, task: TaskDocument): Candidate {
   return {
@@ -51,7 +52,7 @@ export function createAutoLoopRuntime(deps: {
   sessions: Parameters<typeof createAutoLoopStallObserver>[0]["sessions"];
   transcriptLogs: Pick<TranscriptLogsRepo, "listBySession" | "tsSpan">;
   endSession(sessionId: string): Promise<void>;
-  submittedPr(sessionId: string, branch: string): string | null;
+  submittedPr(sessionId: string, branch: string): Awaitable<string | null>;
   queue: Pick<DelegationQueue, "activeCount" | "maxConcurrency" | "queuedCount">;
   research: ResearchTools;
   /**
@@ -152,10 +153,10 @@ export function createAutoLoopRuntime(deps: {
       const run = await deps.runs.findRun(runId);
       if (!run) return null;
       const submitted = run.child_session_id && run.spawn_branch
-        ? deps.submittedPr(run.child_session_id, run.spawn_branch) : null;
+        ? await deps.submittedPr(run.child_session_id, run.spawn_branch) : null;
       if (run.status === "completed") return { phase: "completed", detail: submitted ?? `委託完了 ${runId}` };
       if (run.status === "failed" || run.status === "spawn_failed"
-        || (run.child_session_id && deps.sessions.findSession(run.child_session_id)?.status === "ended")) {
+        || (run.child_session_id && (await deps.sessions.findSession(run.child_session_id))?.status === "ended")) {
         return { phase: "failed", detail: submitted ? `委託失敗。提出済み PR ${submitted}` : `委託が完了を報告せず終了 ${runId}` };
       }
       if (submitted) return { phase: "pr_submitted", detail: submitted };

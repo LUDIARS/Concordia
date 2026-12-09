@@ -76,18 +76,18 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
       if (!question || now - question.ts < detachSec) continue;
       input.questions.appendQuestionNotice(question.id, "回答すると新しい run で再開します");
       await input.runs.updateRunStatus(run.id, "blocked", `awaiting_question:${question.id}`);
-      const session = input.sessions.findSession(run.child_session_id);
+      const session = await input.sessions.findSession(run.child_session_id);
       if (!session) continue;
-      input.sessions.mergeMetadata(session.id, { ask_detached_run_id: run.id, ask_detached_question_id: question.id });
-      input.sessions.appendEvent({ session_id: session.id, ts: now, kind: "ask_detached", payload: { run_id: run.id, question_id: question.id, note: "回答すると新しい run で再開します" } });
-      scheduleTeardownLadder(input.sessions, session, `ask-detach:${run.id}`, now);
+      await input.sessions.mergeMetadata(session.id, { ask_detached_run_id: run.id, ask_detached_question_id: question.id });
+      await input.sessions.appendEvent({ session_id: session.id, ts: now, kind: "ask_detached", payload: { run_id: run.id, question_id: question.id, note: "回答すると新しい run で再開します" } });
+      await scheduleTeardownLadder(input.sessions, session, `ask-detach:${run.id}`, now);
     }
   };
   const onAnswered = async (event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> => {
     const run = (await input.runs.recentRuns(500)).find((candidate) => candidate.status === "blocked" && candidate.child_session_id === event.target_session_id && candidate.error === `awaiting_question:${event.question_id}`);
     if (!run) return;
     const origin = askResumeOrigin({
-      childLaunchOrigin: readLaunchOrigin(input.sessions.findSession(event.target_session_id)?.metadata),
+      childLaunchOrigin: readLaunchOrigin((await input.sessions.findSession(event.target_session_id))?.metadata),
       answeredBy: event.answered_by,
       answerer: event.answerer,
       authority: input.inputAuthority,
@@ -101,7 +101,7 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
   };
   const unsubscribe = eventBus.subscribe((event) => {
     if (event.type !== "question.answered") return;
-    void onAnswered(event).catch((error) => log.warn({ error, question_id: event.question_id }, "ask detach resume failed"));
+    return onAnswered(event).catch((error) => log.warn({ error, question_id: event.question_id }, "ask detach resume failed"));
   });
   // 前の走査が DB 待ちで終わっていなければ重ねて回さない。
   let scanning = false;

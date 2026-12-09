@@ -5,6 +5,7 @@ import type { AutoLoopRepository, LoopTask } from "./repository.js";
 import { orderStampedeCandidates } from "./stampede-policy.js";
 import type { StampedeConfirmation } from "./stampede-confirmation.js";
 import type { StampedeCutoff } from "./stampede-cutoff.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface TaskForInspection extends Candidate {
   body: string;

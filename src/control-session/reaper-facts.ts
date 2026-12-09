@@ -16,6 +16,7 @@ import {
   type ReapKind,
   type ReapRunLookup,
 } from "./reaper-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const BASE_BRANCHES = new Set(["main", "master", "develop"]);
 
@@ -32,11 +33,11 @@ export type ReaperGitRunner = (cwd: string, args: string[]) => Promise<ReaperGit
 export interface ReaperFactPorts {
   /** 親の記録に、委託 run の終端 (completed / partial / failed) の通知が届いているか。 */
   parentReceivedRunTerminal(parentSessionId: string, runId: string): boolean;
-  lastActivitySec(sessionId: string): number | null;
+  lastActivitySec(sessionId: string): Awaitable<number | null>;
   unchangedCount(session: SessionRow): number;
   hasPendingQuestion(sessionId: string): boolean;
-  isHumanWaitActive(sessionId: string): boolean;
-  isWaitingForHumanResponse(sessionId: string): boolean;
+  isHumanWaitActive(sessionId: string): Awaitable<boolean>;
+  isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   isAwaitingAsk(session: SessionRow): Promise<boolean>;
   hasTestingClaim(sessionId: string, nowSec: number): boolean;
   listOpenLocalPrs(): Promise<RevisorLocalPr[]>;
@@ -161,12 +162,12 @@ export async function gatherReapInput(
   link: ChildLink | ReapTarget,
   nowSec: number,
 ): Promise<ReapInput> {
-  const last = sync(() => ports.lastActivitySec(session.id));
+  const last = await sync(() => ports.lastActivitySec(session.id));
   const open = await settle(() => ports.listOpenLocalPrs());
   const blockers: ReapBlockers = {
-    humanWait: sync(() => ports.isHumanWaitActive(session.id)),
+    humanWait: await sync(() => ports.isHumanWaitActive(session.id)),
     pendingQuestion: sync(() => ports.hasPendingQuestion(session.id)),
-    waitingHumanResponse: sync(() => ports.isWaitingForHumanResponse(session.id)),
+    waitingHumanResponse: await sync(() => ports.isWaitingForHumanResponse(session.id)),
     askMarker: await settle(() => ports.isAwaitingAsk(session)),
     openReviewPr: open === null ? null : hasOpenReviewPr(open, session),
     testingClaim: sync(() => ports.hasTestingClaim(session.id, nowSec)),

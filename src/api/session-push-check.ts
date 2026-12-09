@@ -23,7 +23,7 @@ export function sessionPushCheckRouter(deps: {
 }): Hono {
   const app = new Hono();
   app.post("/:id/push-check", async (c) => {
-    const session = deps.sessions.findSession(c.req.param("id"));
+    const session = await deps.sessions.findSession(c.req.param("id"));
     if (!session || session.status !== "active") return c.json({ allowed: false, reason: "Active session required" });
     const parsed = z.object({ cwd: z.string().min(1).max(4096), push: z.unknown().optional() })
       .strict().safeParse(await c.req.json().catch(() => null));
@@ -48,15 +48,15 @@ export function sessionPushCheckRouter(deps: {
           if (workflow === "revisor" && push && isWarningRemoteAllowed(push.remoteUrl, repo.repoOrigin)) {
             const prompt = { sessionId: session.id, repoPath: repo.repoPath, branch: repo.branch, push };
             const requestId = randomUUID();
-            deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000),
+            await deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000),
               kind: "push_warning_requested", payload: { requestId, ...prompt } });
             const decision = await (deps.requestWarning ?? requestDiscordPushWarning)(prompt);
-            deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000),
+            await deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000),
               kind: "push_warning_decided", payload: { requestId, ...prompt, decision } });
             reason = `WARNING: ${decision}; push blocked`;
             if (decision === "approved") {
               // Human wait is an asynchronous boundary: never authorize a rebound/ended session.
-              const current = deps.sessions.findSession(session.id);
+              const current = await deps.sessions.findSession(session.id);
               const checkout = await inspectImplementationRepo(parsed.data.cwd);
               const roots = deps.workspaceRoots();
               const sameBinding = current?.status === "active" && current.branch === session.branch
@@ -72,7 +72,7 @@ export function sessionPushCheckRouter(deps: {
         }
       }
     } catch { /* Never turn an unavailable policy service into push permission. */ }
-    deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000), kind: "push_hook_decision",
+    await deps.sessions.appendEvent({ session_id: session.id, ts: Math.floor(Date.now() / 1000), kind: "push_hook_decision",
       payload: { allowed, reason, workflow } });
     // 通知は push の可否に影響させない。控えが無ければ何もしないので、既存リポでは走らない。
     if (allowed && repoOrigin) {

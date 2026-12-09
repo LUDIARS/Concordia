@@ -1,4 +1,5 @@
 import { consultationToolAllowed, parseSafetyVerdict, safetyDecision, type ConsultationSafetyDecision } from "./safety-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ConsultationSafetyInput {
   sessionId: string;
@@ -7,14 +8,14 @@ export interface ConsultationSafetyInput {
   tool?: string;
 }
 export interface ConsultationSafetyPorts {
-  isConsultation(sessionId: string): boolean;
+  isConsultation(sessionId: string): Awaitable<boolean>;
   /**
    * ツール制限を外した部署の相談か (部署の consult_tools=all、 2026-10-06 neco 指示)。 真ならツールの判定を飛ばし、
    * 内容の判定 (秘匿語・個人情報・機密) だけを行う。 省略時は false (制限する)。
    */
-  toolsUnrestricted?(sessionId: string): boolean;
+  toolsUnrestricted?(sessionId: string): Awaitable<boolean>;
   /** 相談者の添付の置き場所 (consult-attachments.ts)。 この中のファイルを開くツールだけ通す。 省略時・null は開かせない。 */
-  attachmentDir?(sessionId: string): string | null;
+  attachmentDir?(sessionId: string): Awaitable<string | null>;
   confidentialTerms(): Promise<readonly string[]>;
   classify(prompt: string): Promise<string>;
   record(input: Omit<ConsultationSafetyInput, "text">, result: ConsultationSafetyDecision): string;
@@ -27,10 +28,10 @@ export class ConsultationSafetyService {
   async check(input: ConsultationSafetyInput): Promise<ConsultationSafetyDecision> {
     let verdict: ConsultationSafetyDecision;
     try {
-      if (!this.ports.isConsultation(input.sessionId)) return safetyDecision(null);
+      if (!await this.ports.isConsultation(input.sessionId)) return safetyDecision(null);
       if (input.text.length > 50_000) verdict = safetyDecision("guard_unavailable");
-      else if (input.phase === "tool" && !this.ports.toolsUnrestricted?.(input.sessionId)
-        && !consultationToolAllowed(input.tool ?? "", input.text, this.attachmentDirOf(input.sessionId))) {
+      else if (input.phase === "tool" && !await this.ports.toolsUnrestricted?.(input.sessionId)
+        && !consultationToolAllowed(input.tool ?? "", input.text, await this.attachmentDirOf(input.sessionId))) {
         verdict = safetyDecision("unsafe_tool");
       } else {
         const terms = await this.ports.confidentialTerms();
@@ -52,16 +53,16 @@ export class ConsultationSafetyService {
     if (verdict.blocked) {
       // No content, query, URL, private name or matched dictionary term is persisted in the incident.
       const auditId = this.ports.record({ sessionId: input.sessionId, phase: input.phase,
-        tool: input.tool && consultationToolAllowed(input.tool, input.text, this.attachmentDirOf(input.sessionId))
+        tool: input.tool && consultationToolAllowed(input.tool, input.text, await this.attachmentDirOf(input.sessionId))
           ? input.tool : undefined }, verdict);
       this.ports.notify(auditId);
     }
     return verdict;
   }
 
-  private attachmentDirOf(sessionId: string): string | null {
+  private async attachmentDirOf(sessionId: string): Promise<string | null> {
     try {
-      return this.ports.attachmentDir?.(sessionId) ?? null;
+      return (await this.ports.attachmentDir?.(sessionId)) ?? null;
     } catch {
       return null;
     }

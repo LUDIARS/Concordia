@@ -17,6 +17,7 @@ import { authorityNotice, triageReplyMessage } from "./messages.js";
 import type { BountyLedger, BountyNotifierPort } from "./ports.js";
 import { decideBountyTransition, type BountyReportStatus } from "./report-state.js";
 import { resolveDuplicateRoot } from "./triage-result.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const MAX_APPEAL_REASON_CHARS = 1000;
 const APPEALABLE: readonly BountyReportStatus[] = ["rejected", "duplicate", "needs_info"];
@@ -52,7 +53,7 @@ export interface BountyJudgementChange {
 export interface BountyJudgementDeps {
   ledger: BountyLedger;
   reporters: { findByKey(key: BountyReporterKey): BountyReporterRow | null };
-  sessionActive(sessionId: string): boolean;
+  sessionActive(sessionId: string): Awaitable<boolean>;
   notifier: BountyNotifierPort;
   /** 採用へ変わった報告の後続 (Actio タスク・hotfix)。 */
   onAccepted(reportId: string): Promise<void>;
@@ -72,7 +73,7 @@ export class BountyJudgementService {
   async appeal(input: { reportId: string; actor: BountyAppealActor; reason: string }): Promise<Result> {
     const report = this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
-    if (!this.isReporter(report, input.actor)) return { ok: false, error: "not_reporter" };
+    if (!await this.isReporter(report, input.actor)) return { ok: false, error: "not_reporter" };
     if (!APPEALABLE.includes(report.status)) return { ok: false, error: "not_appealable" };
     if (report.appeal_requested_at !== null) return { ok: false, error: "appeal_used" };
     const reason = input.reason.trim().slice(0, MAX_APPEAL_REASON_CHARS);
@@ -173,10 +174,10 @@ export class BountyJudgementService {
     return { ok: true };
   }
 
-  private isReporter(report: BountyReportRow, actor: BountyAppealActor): boolean {
+  private async isReporter(report: BountyReportRow, actor: BountyAppealActor): Promise<boolean> {
     if (actor.kind === "session") {
       return report.reporter_kind === "session" && report.reporter_session_id === actor.sessionId
-        && this.deps.sessionActive(actor.sessionId);
+        && await this.deps.sessionActive(actor.sessionId);
     }
     const person = this.deps.reporters.findByKey(actor.key);
     return !!person && report.reporter_kind === "person" && report.reporter_id === person.id;

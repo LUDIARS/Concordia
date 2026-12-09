@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 /**
  * WorkingPost — Discord のセッションスレッドに「🔄 作業中…」を 1 通だけ出す。
  *
@@ -16,7 +17,7 @@ export const WORKING_POST_TEXT = "🔄 **作業中…**";
 
 export interface WorkingPostDeps {
   /** このセッションで「作業中…」を出すか (部署の出力方針)。 */
-  enabled: (sessionId: string) => boolean;
+  enabled: (sessionId: string) => Awaitable<boolean>;
   /** スレッドへ投稿し message id を返す (失敗は null)。 */
   post: (sessionId: string) => Promise<string | null>;
   /** 投稿済みの「作業中…」を消す。 */
@@ -42,7 +43,7 @@ export class WorkingPost {
     const st = this.ensure(sessionId);
     return this.enqueue(st, async () => {
       if (working) {
-        if (st.messageId || !this.deps.enabled(sessionId)) return;
+        if (st.messageId || !await this.deps.enabled(sessionId)) return;
         st.messageId = await this.deps.post(sessionId);
       } else {
         await this.removeCurrent(sessionId, st);

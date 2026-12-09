@@ -34,7 +34,7 @@ export function registerQaRoutes(app: Hono, deps: SessionsApiDeps): void {
     app.use(`/:id/${route}`, async (c, next) => {
       if (c.req.method !== "POST" || !deps.consultationSafety) return next();
       const id = c.req.param("id");
-      if (!id || !deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+      if (!id || !await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
       const body: unknown = await c.req.json().catch(() => null);
       const decision = await deps.consultationSafety.check({ sessionId: id,
         phase: route === "answer-question" ? "prompt" : "output", text: JSON.stringify(body) });
@@ -45,14 +45,14 @@ export function registerQaRoutes(app: Hono, deps: SessionsApiDeps): void {
   }
   app.post("/:id/permission-request", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PermissionRequestSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // Store the transition only. Tool input may contain credentials.
-    deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_requested",
+    await deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_requested",
       payload: { request_id: parsed.data.request_id } });
-    const requester = lastHumanRequester(deps.repo.recentEvents(id, 50));
+    const requester = lastHumanRequester(await deps.repo.recentEvents(id, 50));
     eventBus.emit({
       type: "session.permission_request",
       target_session_id: id,
@@ -71,12 +71,12 @@ app.post("/:id/permission-response", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = PermissionResponseSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const actorRefused = refuseActor(c, session, parsed.data.actor);
     if (actorRefused) return actorRefused;
     const { actor: _actor, ...lictorBody } = parsed.data;
-    const target = resolveLictorTarget(deps.repo, id);
+    const target = await resolveLictorTarget(deps.repo, id);
     if ("error" in target) return c.json({ error: target.error }, 404);
     let upstream: Response;
     try {
@@ -92,7 +92,7 @@ app.post("/:id/permission-response", async (c) => {
     let json: unknown;
     try { json = JSON.parse(text); } catch { json = { raw: text }; }
     if (upstream.ok && json && typeof json === "object" && "ok" in json && json.ok === true) {
-      deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_answered",
+      await deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "permission_answered",
         payload: { request_id: parsed.data.request_id } });
     }
     return c.json(json as Record<string, unknown>, upstream.status as 200);
@@ -100,7 +100,7 @@ app.post("/:id/permission-response", async (c) => {
 
   app.post("/:id/pending-question", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PendingQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
@@ -139,7 +139,7 @@ app.post("/:id/permission-response", async (c) => {
       multiSelect: parsed.data.multi_select === true,
       parentSessionId: parentSessionId ?? null,
     });
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts,
       kind: "pending_question",
@@ -157,8 +157,8 @@ app.post("/:id/permission-response", async (c) => {
     // 委託子は inject source が delegation:* で人間として解決できないため、 親側の
     // 履歴からもフォールバック解決する (無メンションカードを作らない)。 親がいる質問では
     // 即時配信しないが、 エスカレーション時の宛先として同じ解決を使う。
-    const requester = lastHumanRequester(deps.repo.recentEvents(id, 50))
-      ?? (parentSessionId ? lastHumanRequester(deps.repo.recentEvents(parentSessionId, 50)) : null);
+    const requester = lastHumanRequester(await deps.repo.recentEvents(id, 50))
+      ?? (parentSessionId ? lastHumanRequester(await deps.repo.recentEvents(parentSessionId, 50)) : null);
     // 親がいれば人間向け配信 (Discord カード) はしない。 親が裁けないときだけ
     // POST /:id/escalate-question で人間へ上げる。
     if (!parentSessionId) {
@@ -189,7 +189,7 @@ app.post("/:id/permission-response", async (c) => {
         options: parsed.data.options.map((o) => (typeof o === "string" ? o : o.label)),
       });
       const source = `delegation:${run.id}:question`;
-      deps.repo.appendEvent({ session_id: run.parent_session_id, ts, kind: "inject", payload: { text, source } });
+      await deps.repo.appendEvent({ session_id: run.parent_session_id, ts, kind: "inject", payload: { text, source } });
       eventBus.emit({ type: "session.inject", target_session_id: run.parent_session_id, text, source, ts });
     }
     return c.json({ ok: true, question_id: row.id, ts });
@@ -208,7 +208,7 @@ app.post("/:id/answer-question", async (c) => {
     }
     const parsed = AnswerQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const actorRefused = refuseActor(c, session, parsed.data.answerer);
     if (actorRefused) return actorRefused;
@@ -223,7 +223,7 @@ app.post("/:id/answer-question", async (c) => {
         : parsed.data.answer_indices !== undefined
           ? { question_id: parsed.data.question_id, answer_indices: parsed.data.answer_indices, ...answerer }
           : { question_id: parsed.data.question_id, answer_index: parsed.data.answer_index!, ...answerer };
-    const result = answerPendingQuestion(
+    const result = await answerPendingQuestion(
       { sessions: deps.repo, questions: deps.channelDirectory, now: nowSec },
       id,
       normalized,
@@ -254,7 +254,7 @@ app.post("/:id/answer-question", async (c) => {
  */
 app.post("/:id/escalate-question", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = EscalateQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
@@ -270,9 +270,9 @@ app.post("/:id/escalate-question", async (c) => {
     return c.json({ ok: true, question_id: row.id, escalated });
   });
 
-app.post("/:id/pending-question/:qid/resolve", (c) => {
+app.post("/:id/pending-question/:qid/resolve", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const qid = Number(c.req.param("qid"));
     if (!Number.isInteger(qid)) return c.json({ error: "invalid_qid" }, 400);
     const row = deps.channelDirectory.findById(qid);
@@ -281,7 +281,7 @@ app.post("/:id/pending-question/:qid/resolve", (c) => {
     deps.channelDirectory.markResolvedLocally(row.id);
     const ts = nowSec();
     eventBus.emit({ type: "question.resolved", target_session_id: id, question_id: row.id, ts });
-    deps.repo.appendEvent({ session_id: id, ts, kind: "question_resolved", payload: { question_id: row.id } });
+    await deps.repo.appendEvent({ session_id: id, ts, kind: "question_resolved", payload: { question_id: row.id } });
     return c.json({ ok: true });
   });
 }

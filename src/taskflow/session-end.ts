@@ -14,7 +14,7 @@ export function shouldEndAutonomousTaskflow(input: {
     && input.residualOutcome === "none";
 }
 
-export function finishAutonomousTaskflow(input: {
+export async function finishAutonomousTaskflow(input: {
   sessionId: string;
   sessions: SessionsRepo;
   /** TaskWorkflow の正本となる delegation run。一般セッションは終了対象にしない。 */
@@ -24,9 +24,9 @@ export function finishAutonomousTaskflow(input: {
   nowSec?: () => number;
   /** 未回答の質問があるセッションには終了 ladder を予約しない (blocker)。 */
   hasPendingQuestion?: PendingQuestionProbe;
-}): boolean {
+}): Promise<boolean> {
   if (input.taskflowRun.child_session_id !== input.sessionId) return false;
-  const session = input.sessions.findSession(input.sessionId);
+  const session = await input.sessions.findSession(input.sessionId);
   if (!session || !shouldEndAutonomousTaskflow({
     goalOutcome: input.goalOutcome,
     residualOutcome: input.residualOutcome,

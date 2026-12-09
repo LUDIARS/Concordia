@@ -14,6 +14,7 @@ import type { FederationEgressQuestion } from "./protocol.js";
 import { checkSiteActor, isRemoteCommandExpired, siteActorDenialMessage, type SiteActorDecision } from "./site-actor.js";
 import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 import { redactFederationText as redactSecrets } from "./federation-redact.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** 拠点の作業場所の解決 (許可リストのキー → 実在するディレクトリ)。 site-workspace-env.ts の resolver と同じ形。 */
 export type RemoteWorkspaceResolver = (requestedKey: string | undefined) => Promise<{ ok: true; key: string; cwd: string } | { ok: false; error: string }>;
@@ -70,18 +71,18 @@ export interface RemoteSessionSiteDeps {
   /** 作業場所を拠点の許可リストから選ぶ。 */
   resolveWorkspace: RemoteWorkspaceResolver;
   /** そのスレッドから起動した稼働中セッション。無ければ null。 */
-  findSessionByChannel(channelId: string): string | null;
+  findSessionByChannel(channelId: string): Awaitable<string | null>;
   /** セッション metadata の起動元スレッド。無ければ null。 */
-  channelOfSession(sessionId: string): string | null;
+  channelOfSession(sessionId: string): Awaitable<string | null>;
   inject(input: { sessionId: string; text: string; source: string }): void;
   /**
    * セッションが個人契約 (CLI ログイン) で動いているか。 個人契約のセッションへは、 本社から届いた返信・回答を渡さない
    * (W3 の署名付きの認可まで。 J7)。 判定は出所の文字列ではなく、 連合の経路 (ingress) から来たという事実で行う。
    */
-  runsOnPersonalContract(sessionId: string): boolean;
+  runsOnPersonalContract(sessionId: string): Awaitable<boolean>;
   requestEgress(input: RemoteEgressRequest): Promise<{ ok: boolean; error?: string }>;
   /** セッションの webhook 名・アイコン (SPEC-FED-SITE-FORUM-PARITY)。 未注入なら従来どおり本社の既定名で出る。 */
-  identityOf?(sessionId: string): RemoteRelayIdentity | null;
+  identityOf?(sessionId: string): Awaitable<RemoteRelayIdentity | null>;
   /** 拠点の表示名。 拠点の Discord で書かれた人の発言を本社へ映すときの名前に添える。 */
   siteLabel?(): string;
   /** 本社の質問カードで選ばれた回答を拠点の質問へ渡す。 未注入なら選択肢名を返信として注入する。 */
@@ -92,8 +93,8 @@ export interface RemoteSessionSiteDeps {
   mirror?: {
     store: SessionMirrorStore;
     /** 映す題名。 起動元スレッドを持たないセッションは null (映さない)。 */
-    sourceOf(sessionId: string): { channelId: string; title: string } | null;
-    isActive(sessionId: string): boolean;
+    sourceOf(sessionId: string): Awaitable<{ channelId: string; title: string } | null>;
+    isActive(sessionId: string): Awaitable<boolean>;
     requestOpen(input: { sessionId: string; title: string; text: string }): Promise<{ ok: boolean; guildId?: string; channelId?: string; error?: string }>;
     now?: () => number;
   };
@@ -110,7 +111,7 @@ export interface RemoteSessionSite {
    * 本社から起動したセッションか。 メンションは起動した側にだけ付けるため、 拠点の Discord では
    * このセッションの依頼者をメンションしない (本社の投稿で本社がメンションする)。
    */
-  isHqLaunched(sessionId: string): boolean;
+  isHqLaunched(sessionId: string): Awaitable<boolean>;
   /**
    * 拠点自身のフォーラムで起動したセッションを本社の Session フォーラムへ映す
    * (2026-10-11 neco「MELPOT側のフォーラムでspawnしていた。本社側でも投稿できるようにしてほしい」)。
@@ -186,15 +187,15 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     if (!result.ok) deps.log.warn(`remote session egress failed channel=${request.channelId}: ${result.error ?? "unknown"}`);
   };
   const notify = (guildId: string, channelId: string, text: string): Promise<void> => send({ guildId, channelId, text });
-  const identityFields = (sessionId: string): Pick<RemoteEgressRequest, "username" | "avatarUrl"> => {
-    const identity = deps.identityOf?.(sessionId) ?? null;
+  const identityFields = async (sessionId: string): Promise<Pick<RemoteEgressRequest, "username" | "avatarUrl">> => {
+    const identity = await deps.identityOf?.(sessionId) ?? null;
     if (!identity) return {};
     return { username: identity.username, ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}) };
   };
 
   /** 発言を返す本社の投稿。 本社から起動したスレッド → 映した投稿の順に引く。 */
-  const relayTargetOf = (sessionId: string): { guildId: string; channelId: string } | null => {
-    const channelId = deps.channelOfSession(sessionId);
+  const relayTargetOf = async (sessionId: string): Promise<{ guildId: string; channelId: string } | null> => {
+    const channelId = await deps.channelOfSession(sessionId);
     const entry = channelId ? deps.registry.find(channelId) : null;
     if (channelId && entry) return { guildId: entry.guildId, channelId };
     const mirrored = deps.mirror?.store.find(sessionId);
@@ -202,9 +203,9 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
   };
 
   /** 映した投稿への返信を受けるセッション (稼働中だけ)。 */
-  const mirroredSessionOf = (channelId: string): string | null => {
+  const mirroredSessionOf = async (channelId: string): Promise<string | null> => {
     const sessionId = deps.mirror?.store.keyOfChannel(channelId) ?? null;
-    return sessionId && deps.mirror?.isActive(sessionId) ? sessionId : null;
+    return sessionId && await deps.mirror?.isActive(sessionId) ? sessionId : null;
   };
 
   const spawn = async (payload: RemoteSpawnPayload): Promise<void> => {
@@ -262,14 +263,14 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       await notify(payload.guild_id, payload.channel_id, siteActorDenialMessage(actor.reason, payload.answer ? "質問への回答" : "返信の受け渡し"));
       return;
     }
-    const sessionId = mirroredSessionOf(payload.channel_id) ?? deps.findSessionByChannel(payload.channel_id);
+    const sessionId = (await mirroredSessionOf(payload.channel_id)) ?? await deps.findSessionByChannel(payload.channel_id);
     if (!sessionId) {
       await notify(payload.guild_id, payload.channel_id, "拠点のセッションがまだ準備中か、終了しています。少し待ってから送り直してください。");
       return;
     }
     // 拠点は本社からの操作を受け付けない (J7、 W3 まで)。 連合の経路から来た返信・回答は、 出所の名乗りによらず
     // 個人契約のセッションへ渡さない。 #183 より前に本社から起動したセッションへの返信もここで止まる。
-    if (deps.runsOnPersonalContract(sessionId)) {
+    if (await deps.runsOnPersonalContract(sessionId)) {
       deps.log.warn(`remote ingress refused (personal contract) session=${sessionId} channel=${payload.channel_id} message=${payload.message_id}`);
       if (hqInputRefusedSessions.has(sessionId)) return;
       hqInputRefusedSessions.add(sessionId);
@@ -301,10 +302,10 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       else await ingress(payload);
     },
     async relaySessionMessage(message) {
-      const target = relayTargetOf(message.sessionId);
+      const target = await relayTargetOf(message.sessionId);
       if (!target) return;
       if (message.authorType === "assistant") {
-        const identity = identityFields(message.sessionId);
+        const identity = await identityFields(message.sessionId);
         // 本社へ出す本文は秘密情報を伏せる (トークン・鍵がセッションの発言に混ざっても本社の Discord に残さない)。
         for (const chunk of splitForRelay(redactSecrets(message.content))) await send({ ...target, text: chunk, ...identity });
         return;
@@ -325,13 +326,13 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       for (const chunk of splitForRelay(redactSecrets(message.content))) await send({ ...target, text: chunk, username });
     },
     async relayQuestion({ sessionId, question }) {
-      const target = relayTargetOf(sessionId);
+      const target = await relayTargetOf(sessionId);
       if (!target) return;
       const redacted = redactQuestion(question);
-      await send({ ...target, text: redacted.prompt, ...identityFields(sessionId), mentionRequester: true, question: redacted });
+      await send({ ...target, text: redacted.prompt, ...(await identityFields(sessionId)), mentionRequester: true, question: redacted });
     },
-    isHqLaunched(sessionId) {
-      const channelId = deps.channelOfSession(sessionId);
+    async isHqLaunched(sessionId) {
+      const channelId = await deps.channelOfSession(sessionId);
       return Boolean(channelId && deps.registry.find(channelId));
     },
     async mirrorSession(sessionId) {
@@ -340,7 +341,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       const pending = mirrorInFlight.get(sessionId);
       if (pending) return pending;
       const operation = (async (): Promise<void> => {
-        const source = mirror.sourceOf(sessionId);
+        const source = await mirror.sourceOf(sessionId);
         // 本社から渡されたスレッドで起動したものは本社に投稿がある。
         if (!source || deps.registry.find(source.channelId)) return;
         const result = await mirror.requestOpen({ sessionId, title: redactSecrets(source.title), text: SITE_MIRROR_STARTER })

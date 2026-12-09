@@ -33,10 +33,11 @@ import {
   type LocalPrMergeDeps,
 } from "./local-pr-merge.js";
 import type { RevisorLocalPrSummary } from "./revisor-local-pr-client.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** マージ対象の同定に必要なセッション情報だけ (SessionsRepo の部分)。 */
 export interface SessionPrLookup {
-  findSession(sessionId: string): { id: string; repo_origin: string | null; branch: string | null } | null;
+  findSession(sessionId: string): Awaitable<{ id: string; repo_origin: string | null; branch: string | null } | null>;
 }
 
 export interface SessionPrOperationsDeps {
@@ -95,7 +96,7 @@ export class SessionPrOperations implements SessionPrPort {
    * 対象が無い場合は `no_local_pr` を返す — 呼び出し側が GitHub 経路へ落とす判断に使う。
    */
   async mergeLocalPr(input: { sessionId: string; actor: RwfPrActor }): Promise<RwfPrMergeOutcome> {
-    const session = this.deps.sessions.findSession(input.sessionId);
+    const session = await this.deps.sessions.findSession(input.sessionId);
     if (!session) {
       return { ok: false, kind: "unavailable", detail: "対象セッションが Concordia に見つかりません" };
     }
@@ -113,7 +114,7 @@ export class SessionPrOperations implements SessionPrPort {
       };
     }
 
-    return this.authorizeAndMerge(session.id, target, input.actor);
+    return await this.authorizeAndMerge(session.id, target, input.actor);
   }
 
   /**
@@ -124,7 +125,7 @@ export class SessionPrOperations implements SessionPrPort {
     if (!this.deps.listReader) {
       return { ok: false, kind: "unavailable", detail: "Revisor の読み取り口がこの構成では有効になっていません" };
     }
-    const session = input.sessionId ? this.deps.sessions.findSession(input.sessionId) : null;
+    const session = input.sessionId ? await this.deps.sessions.findSession(input.sessionId) : null;
     if (input.sessionId && !session) {
       return { ok: false, kind: "unavailable", detail: "対象セッションが Concordia に見つかりません" };
     }
@@ -146,7 +147,7 @@ export class SessionPrOperations implements SessionPrPort {
   }
 
   async listOpenLocalPrs(sessionId: string): Promise<RevisorLocalPrSummary[]> {
-    const session = this.deps.sessions.findSession(sessionId);
+    const session = await this.deps.sessions.findSession(sessionId);
     if (!session) return [];
     return listOpenLocalPrsForRepository(session.repo_origin, await this.deps.listLocalPullRequests());
   }
@@ -156,7 +157,7 @@ export class SessionPrOperations implements SessionPrPort {
     localPrId: string;
     actor: RwfPrActor;
   }): Promise<RwfPrMergeOutcome> {
-    const session = this.deps.sessions.findSession(input.sessionId);
+    const session = await this.deps.sessions.findSession(input.sessionId);
     if (!session) {
       return { ok: false, kind: "unavailable", detail: "対象セッションが Concordia に見つかりません" };
     }
@@ -174,7 +175,7 @@ export class SessionPrOperations implements SessionPrPort {
         detail: "選択された local PR はこのセッションのリポジトリで open ではありません",
       };
     }
-    return this.authorizeAndMerge(session.id, target, input.actor);
+    return await this.authorizeAndMerge(session.id, target, input.actor);
   }
 
   /** 認可 → マージ → 監査 (共通ヘルパー) を呼び、 結果を操作面の語彙へ写す。 */

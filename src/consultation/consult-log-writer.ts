@@ -25,6 +25,7 @@ import {
 } from "./consult-log-markdown.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:f3b91c33 */
 import augurContract_f3e62cc9 from './consult-log-writer.contract.js'; /* augur-inject:contract-predicate:6d0182bb */
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ConsultLogSession {
   id: string;
@@ -94,7 +95,7 @@ function toMs(ts: number): number {
 }
 
 export interface ConsultLogWriterPorts {
-  findSession(sessionId: string): ConsultLogSession | null;
+  findSession(sessionId: string): Awaitable<ConsultLogSession | null>;
   isConsultDepartment(departmentId: string): boolean;
   departmentName(departmentId: string): string | null;
   /** 事前ヒアリング (受付チャンネルの最新)。 無ければ null。 */
@@ -147,11 +148,11 @@ export class ConsultLogWriter {
   }
 
   /** eventBus の購読口。 発言は作成・更新のどちらで届いても最初の 1 回だけ書く (最終回答は更新で印が付くことがある)。 */
-  handleEvent(event: ConcordiaEvent): void {
+  async handleEvent(event: ConcordiaEvent): Promise<void> {
     if (event.type === "session.message") {
       void this.recordMessage(event.target_session_id, event.message);
     } else if (event.type === "session.ended") {
-      const metadata = this.ports.findSession(event.session_id)?.metadata ?? null;
+      const metadata = (await this.ports.findSession(event.session_id))?.metadata ?? null;
       const spoken = readEndSessionRequestedAt(metadata) !== null;
       void this.recordEnd(event.session_id, event.ts, spoken ? "終了の指示 (発言)" : "セッションの終了");
     } else if (event.type === "session.lost") {
@@ -159,8 +160,8 @@ export class ConsultLogWriter {
     }
   }
 
-  private resolveTarget(sessionId: string): { target: ConsultLogTarget; session: ConsultLogSession } | null {
-    const session = this.ports.findSession(sessionId);
+  private async resolveTarget(sessionId: string): Promise<{ target: ConsultLogTarget; session: ConsultLogSession } | null> {
+    const session = await this.ports.findSession(sessionId);
     if (!session) return null;
     if (!this.targets.has(sessionId)) {
       const departmentId = session.department_id ?? null;
@@ -194,9 +195,9 @@ export class ConsultLogWriter {
   ): Promise<void> {
     const previous = this.queues.get(sessionId) ?? Promise.resolve();
     const next = previous.then(async () => {
-      let resolved: ReturnType<ConsultLogWriter["resolveTarget"]>;
+      let resolved: Awaited<ReturnType<ConsultLogWriter["resolveTarget"]>>;
       try {
-        resolved = this.resolveTarget(sessionId);
+        resolved = await this.resolveTarget(sessionId);
       } catch (error) {
         this.ports.log.warn(`consult-log: resolve failed session=${sessionId}: ${(error as Error).message}`);
         return;

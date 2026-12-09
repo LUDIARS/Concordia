@@ -22,6 +22,7 @@ import type {
   BountyProjectsPort,
 } from "./ports.js";
 import { BountyTriageService } from "./triage-service.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface BountyFlowDeps {
   ledger: BountyLedger;
@@ -31,7 +32,7 @@ export interface BountyFlowDeps {
   actio: BountyActioPort;
   prs: BountyPrLookupPort;
   notifier: BountyNotifierPort;
-  sessionActive(sessionId: string): boolean;
+  sessionActive(sessionId: string): Awaitable<boolean>;
   hotfixDailyLimit(): number;
   log?: { info: (message: string) => void; warn: (message: string) => void };
 }

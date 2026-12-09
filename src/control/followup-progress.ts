@@ -84,12 +84,12 @@ export function nextFollowupProgress(
 }
 
 /** 自動確認を送った回の動きを記録し、前回から変わったかを返す。 */
-export function recordFollowupProgress(
+export async function recordFollowupProgress(
   repo: Pick<SessionsRepo, "updateMetadata">, sessionId: string, fingerprint: string, nowMs: number,
   state?: SessionFollowupState,
-): { changed: boolean; unchangedCount: number } {
+): Promise<{ changed: boolean; unchangedCount: number }> {
   let next: FollowupProgressRecord = { fingerprint, unchanged_count: 0, last_checked_at: nowMs, last_changed_at: nowMs };
-  repo.updateMetadata(sessionId, (metadata) => {
+  await repo.updateMetadata(sessionId, (metadata) => {
     next = nextFollowupProgress(readFollowupProgress(JSON.stringify(metadata)), fingerprint, nowMs);
     if (state) next = { ...next, state };
     return { ...metadata, [FOLLOWUP_PROGRESS_KEY]: next };

@@ -22,6 +22,7 @@ import type { SidecarRecordsRepo } from "../delegation/sidecar/records-repo.js";
 import { summarizeSidecarObservation } from "../delegation/sidecar/observation.js";
 import type { ConversationService } from "../control/conversation/service.js";
 import type { ConversationRepo } from "../control/conversation/repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const RouteSchema = z.object({
   parent_session_id: z.string().trim().min(1).max(200),
@@ -69,7 +70,7 @@ export interface DelegationSidecarApiDeps {
   listRunsByParentSession: (sessionId: string) => Promise<DelegationRunRow[]>;
   conversations?: { service: ConversationService; repo: ConversationRepo };
   /** 会話の組織 (子会社 id、本社は "")。 送信側の申告ではなく担当セッションの記録から決める。 */
-  resolveScope?: (sessionId: string) => string;
+  resolveScope?: (sessionId: string) => Awaitable<string>;
   now: () => number;
 }
 
@@ -116,7 +117,7 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     const input = parsed.data;
     return c.json(await deps.conversations.service.accept({
       platform: input.platform,
-      scope: deps.resolveScope?.(input.bound_session_id) ?? input.scope,
+      scope: await deps.resolveScope?.(input.bound_session_id) ?? input.scope,
       guildId: input.guild_id,
       threadId: input.thread_id,
       messageId: input.message_id,

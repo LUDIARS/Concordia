@@ -74,7 +74,7 @@ export interface ErrorFixDispatcherDeps {
 export interface ErrorFixDispatcherHandle {
   stop: () => void;
   /** テスト用: event を直接食わせる. */
-  handle: (ev: ConcordiaEvent) => void;
+  handle: (ev: ConcordiaEvent) => void | Promise<void>;
 }
 
 export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixDispatcherHandle {
@@ -96,13 +96,13 @@ export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixD
   }
 
   /** fixer の active codex-cli セッション (repo_path===fixerCwd) を返す. 無ければ null. */
-  function findFixer(): SessionRow | null {
-    const actives = deps.sessions.listSessions({ status: "active" });
+  async function findFixer(): Promise<SessionRow | null> {
+    const actives = await deps.sessions.listSessions({ status: "active" });
     return actives.find((s) => s.provider === "codex-cli" && s.repo_path === fixerCwd) ?? null;
   }
 
-  function ensureFixer(): SessionRow | null {
-    const existing = findFixer();
+  async function ensureFixer(): Promise<SessionRow | null> {
+    const existing = await findFixer();
     if (existing) return existing;
     const now = nowSec();
     if (now - lastSpawnAt < SPAWN_COOLDOWN_SEC) return null;
@@ -114,10 +114,10 @@ export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixD
     return null; // 起動直後は未登録. 次の drain で拾う.
   }
 
-  function tryInject(): void {
+  async function tryInject(): Promise<void> {
     if (queue.length === 0) return;
     if (nowSec() - lastInjectAt < MIN_INJECT_INTERVAL_SEC) return;
-    const fixer = ensureFixer();
+    const fixer = await ensureFixer();
     if (!fixer) return;
     const rec = queue.shift()!;
     eventBus.emit({
@@ -131,7 +131,7 @@ export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixD
     log.info(`injected fix request to fixer ${fixer.id.slice(0, 8)} for ${rec.source}`);
   }
 
-  function handle(ev: ConcordiaEvent): void {
+  async function handle(ev: ConcordiaEvent): Promise<void> {
     if (ev.type !== "error.reported") return;
     if (!shouldFixError(ev.source, ev.message)) return;
     const key = `${ev.source}|${ev.message}`;
@@ -141,7 +141,7 @@ export function startErrorFixDispatcher(deps: ErrorFixDispatcherDeps): ErrorFixD
     lastSeen.set(key, now);
     if (queue.length >= MAX_QUEUE) queue.shift();
     queue.push({ source: ev.source, message: ev.message, detail: ev.detail });
-    tryInject();
+    await tryInject();
   }
 
   const unsub = eventBus.subscribe(handle);

@@ -89,7 +89,7 @@ export function taskflowRouter(input: {
         subsidiaryId: resolveTaskflowSubsidiaryId({
           run: runId ? await input.delegation.findRun(runId) : null,
           runtime: document.runtime ?? null,
-          session: sessionId ? input.sessions.findSession(sessionId) : null,
+          session: sessionId ? await input.sessions.findSession(sessionId) : null,
         }),
       };
     };
@@ -163,7 +163,7 @@ export function taskflowRouter(input: {
       }
       const sessionId = patch.source_session === undefined ? current.source_session : patch.source_session;
       if (sessionId) {
-        const session = input.sessions.findSession(sessionId);
+        const session = await input.sessions.findSession(sessionId);
         if (patch.source_session && session?.status === "ended") return c.json({ error: "working_session_ended" }, 409);
         if (patch.source_session && session && await mainRepositoryKey(session.repo_path) !== await mainRepositoryKey(repoPath)) {
           return c.json({ error: "working_session_repository_mismatch" }, 409);
@@ -217,10 +217,10 @@ export function taskflowRouter(input: {
     const scan: TaskOverviewScan = input.store.scanForOverview
       ? await input.store.scanForOverview(selection)
       : { documents: await input.store.scan(selection) };
-    const overview = buildTaskflowOverview({
+    const overview = await buildTaskflowOverview({
       documents: scan.documents,
       relativePath: (document) => input.store.relativePath(document),
-      sessions: input.sessions.listSessions({}),
+      sessions: await input.sessions.listSessions({}),
       runs: await input.delegation.recentRuns(1000),
       prs: input.prs.list({ limit: 500 }),
       loadTails: input.transcripts

@@ -23,7 +23,7 @@ export async function collectSampledCostOverview(deps: SampledCostOverviewDeps):
   const todayStartSec = localMidnightSec(nowMs);
   const weekStartSec = localWeekStartSec(nowMs);
   const rows = await deps.samples.listSince(weekStartSec);
-  const active = deps.sessions.listSessions({ status: "active" });
+  const active = await deps.sessions.listSessions({ status: "active" });
 
   return {
     windows: {
@@ -100,7 +100,7 @@ function buildReport(input: {
 }
 
 function buildChannelRows(
-  active: ReturnType<SessionsRepo["listSessions"]>,
+  active: Awaited<ReturnType<SessionsRepo["listSessions"]>>,
   samples: CostUsageSampleRow[],
   channelOf: (sessionId: string) => string | null,
 ): ChannelCostRow[] {

@@ -13,17 +13,17 @@ const WaitSchema = z.object({
 }).strict();
 
 export function registerHumanWaitRoutes(app: Hono, deps: Pick<SessionsApiDeps, "repo">): void {
-  app.get("/:id/human-wait", (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+  app.get("/:id/human-wait", async (c) => {
+    const session = await deps.repo.findSession(c.req.param("id"));
     return session ? c.json({ human_wait: readHumanWait(session.metadata) }) : c.json({ error: "not_found" }, 404);
   });
   app.post("/:id/human-wait", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session || session.status !== "active") return c.json({ error: "active_session_required" }, 404);
     const parsed = WaitSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_human_wait", detail: parsed.error.flatten() }, 400);
-    const latest = deps.repo.findSession(id);
+    const latest = await deps.repo.findSession(id);
     if (!latest || latest.status !== "active" || latest.repo_path !== session.repo_path
       || latest.repo_origin !== session.repo_origin || latest.branch !== session.branch
       || latest.target_project !== session.target_project
@@ -34,7 +34,7 @@ export function registerHumanWaitRoutes(app: Hono, deps: Pick<SessionsApiDeps, "
     const state = { active: true, summary: parsed.data.summary,
       ...(humanAction ? { human_action: humanAction } : {}),
       task_references: [...new Set(parsed.data.task_references)], since: Date.now() };
-    deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [HUMAN_WAIT_KEY]: state }));
+    await deps.repo.updateMetadata(id, (metadata) => ({ ...metadata, [HUMAN_WAIT_KEY]: state }));
     return c.json({ human_wait: state });
   });
 }

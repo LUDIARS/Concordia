@@ -8,6 +8,7 @@ import type { DiscordTestSurfacesRepo } from "../db/discord-test-surfaces-repo.j
 import { buildDiscordFileInjectText, publicDiscordFileError, storeDiscordFiles } from "./attachment-inbox.js";
 import { buildDiscordImageInjectText, publicDiscordImageError, storeDiscordImages } from "./image-inbox.js";
 import { splitMessageAttachments } from "./message-attachments.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface TestForumMessageDeps {
   testForumId: string;
@@ -17,7 +18,7 @@ export interface TestForumMessageDeps {
   /** テスト開始ボタンと同じ権限 (session_spawn、 ヒラ社員から可)。 未注入は deny。 */
   isLaunchUserAllowed?: (userId: string) => boolean;
   /** 生きているセッションか (sessions repo の status で判定)。 */
-  isSessionAlive: (sessionId: string) => boolean;
+  isSessionAlive: (sessionId: string) => Awaitable<boolean>;
   /** 生きているセッションへユーザ投稿を指示として届ける。 */
   injectToSession: (sessionId: string, text: string, source: string) => void;
   /** テスト用の差し替え口。 未注入なら ingress と同じ保存処理を使う。 */
@@ -52,7 +53,7 @@ export async function handleTestForumMessage(
 
   // Reports and ordinary discussion are the primary UX. Only the explicit test
   // control may start a session; an already-started session still receives replies.
-  if (!surface.session_id || !deps.isSessionAlive(surface.session_id)) return true;
+  if (!surface.session_id || !await deps.isSessionAlive(surface.session_id)) return true;
 
   const sessionId = surface.session_id;
   let injectText = text;

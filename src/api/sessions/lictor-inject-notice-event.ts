@@ -24,16 +24,16 @@ export interface LictorInjectNoticeDeps {
 }
 
 /** 知らせたら true。 対象外の kind・抑止期間内なら false。 */
-export function applyLictorInjectNoticeEvent(
+export async function applyLictorInjectNoticeEvent(
   deps: LictorInjectNoticeDeps,
   sessionId: string,
   kind: string,
   payload: Record<string, unknown>,
   nowSec: number,
-): boolean {
+): Promise<boolean> {
   if (!isLictorInjectNoticeKind(kind)) return false;
   let claimed = false;
-  deps.repo.updateMetadata(sessionId, (current) => {
+  await deps.repo.updateMetadata(sessionId, (current) => {
     const next = claimLictorInjectNotice(current, kind, nowSec);
     if (!next) return current;
     claimed = true;

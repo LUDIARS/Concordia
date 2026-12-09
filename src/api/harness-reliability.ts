@@ -43,8 +43,8 @@ export function harnessReliabilityRouter(deps: {
   const store = new ReliabilityStore(deps.repo);
   const taskBranches = new TaskBranchService(deps.repo);
   const branchLog = createChildLogger("task-branch-harness");
-  const notify = (id: string, text: string, commonSystem = false): number => {
-    const session = deps.repo.findSession(id);
+  const notify = async (id: string, text: string, commonSystem = false): Promise<number> => {
+    const session = await deps.repo.findSession(id);
     if (!session) throw new Error("session not found");
     // The common SYSTEM surface is headquarters-only; do not cross team boundaries.
     if (session.team_id) throw new Error("Scoped advisory delivery is not configured for this team");
@@ -57,19 +57,19 @@ export function harnessReliabilityRouter(deps: {
   };
   const advisor = new PromptAdvisor({ store, now: Date.now,
     run: deps.run ?? (async () => ({ ok: false, stdout: "", stderr: "Classifier unavailable" })),
-    notify: (id, text) => notify(id, text, true) });
+    notify: async (id, text) => await notify(id, text, true) });
   const service = new ReliabilityHookService({ sessions: deps.repo, messages: deps.messages, store,
     acceptanceManifest: readAcceptanceManifest,
     observeSubmission: (id, input) => taskBranches.observeSubmission(id, input),
-    checkTaskBranch: (id, prompt) => {
-      const current = deps.repo.findSession(id);
-      const submitted = taskBranches.beginClassification(id, prompt);
+    checkTaskBranch: async (id, prompt) => {
+      const current = await deps.repo.findSession(id);
+      const submitted = await taskBranches.beginClassification(id, prompt);
       // 指示が提出済み PR を番号か branch で直接指していれば、その場で same-task が確定している。
       if (submitted && !submitted.decided) {
         // Invalidate synchronously; failed or slow classification leaves the gate unresolved.
         void analyzePromptWithLocalLlm({ prompt, submittedTask: describeSubmittedTask(submitted),
           branch: current?.branch ?? undefined, rules: [], gates: ["submitted-task-boundary"] })
-          .then(result => taskBranches.classify(id, submitted, result.analysis.task_relation ?? "unknown"))
+          .then(async result => await taskBranches.classify(id, submitted, result.analysis.task_relation ?? "unknown"))
           .catch(() => branchLog.warn({ session_id: id }, "Task classification unavailable; branch gate remains unresolved"));
       }
       return taskStartWarning(current?.branch ?? undefined);
@@ -84,15 +84,15 @@ export function harnessReliabilityRouter(deps: {
   });
   app.use("*", bodyLimit({ maxSize: 65536 }));
   app.use("/:id/*", async (c, next) => {
-    if (!deps.repo.findSession(c.req.param("id")!)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(c.req.param("id")!)) return c.json({ error: "not_found" }, 404);
     await next();
   });
-  app.get("/:id/status", (c) => {
+  app.get("/:id/status", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id)!;
+    const session = (await deps.repo.findSession(id))!;
     const project = (session.repo_origin ? deps.projectCodes.findByRepoOrigin(session.repo_origin) : null) ?? deps.projectCodes.findByRepoPath(session.repo_path);
-    const state = store.read(id);
-    const completion = deps.repo.recentEvents(id, 100).find((event) => event.kind === "completion.evidence");
+    const state = await store.read(id);
+    const completion = (await deps.repo.recentEvents(id, 100)).find((event) => event.kind === "completion.evidence");
     if (completion) {
       const payload = JSON.parse(completion.payload);
       state.observations.completion = { at: completion.ts * 1000, status: payload.acceptance,
@@ -110,9 +110,9 @@ export function harnessReliabilityRouter(deps: {
       coverage: "未観測は正常を意味しません。MCP監視はクライアントが通知するフック経路のみ。",
     });
   });
-  app.get("/:id/checkpoint", (c) => c.json({ checkpoint: store.read(c.req.param("id")).checkpoints.at(-1) ?? null }));
+  app.get("/:id/checkpoint", async (c) => c.json({ checkpoint: (await store.read(c.req.param("id"))).checkpoints.at(-1) ?? null }));
   app.get("/:id/acceptance", async (c) => {
-    const session = deps.repo.findSession(c.req.param("id"))!;
+    const session = (await deps.repo.findSession(c.req.param("id")))!;
     const project = (session.repo_origin ? deps.projectCodes.findByRepoOrigin(session.repo_origin) : null) ?? deps.projectCodes.findByRepoPath(session.repo_path);
     return c.json(await inspectCodeAcceptance(session.repo_path, { ddd: project?.ddd_enabled === 1, contract: project?.contract_enabled === 1,
       testsRequired: project?.tests_required === 1, ontimeTestsRequired: project?.ontime_tests_required === 1 }));
@@ -121,7 +121,7 @@ export function harnessReliabilityRouter(deps: {
     const parsed = z.object({ decisions: z.string().max(4000), next_action: z.string().max(2000),
       unresolved: z.string().max(2000), artifacts: z.string().max(2000) }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_notes" }, 400);
-    deps.repo.updateMetadata(c.req.param("id"), (metadata) => ({ ...metadata,
+    await deps.repo.updateMetadata(c.req.param("id"), (metadata) => ({ ...metadata,
       harness_notes: { ...Object.fromEntries(Object.entries(parsed.data).map(([key, value]) => [key, redactSecrets(value)])), at: Date.now() } }));
     return c.json({ ok: true });
   });
@@ -131,15 +131,15 @@ export function harnessReliabilityRouter(deps: {
       auto_compact_limit: z.number().positive().optional(), hook_events: z.array(z.string().max(60)).max(30).optional(),
       uses_deprecated_codex_hooks: z.boolean().optional() }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_configuration_snapshot" }, 400);
-    const session = deps.repo.findSession(c.req.param("id"))!;
+    const session = (await deps.repo.findSession(c.req.param("id")))!;
     if (parsed.data.provider !== session.provider) return c.json({ error: "provider_mismatch" }, 409);
     const advice = configurationAdvice(parsed.data);
-    const previous = store.read(session.id).observations.official_config;
-    store.update(session.id, (state) => { state.observations.official_config = { at: Date.now(), status: advice.length ? "advisory" : "no_known_mismatch",
+    const previous = (await store.read(session.id)).observations.official_config;
+    await store.update(session.id, (state) => { state.observations.official_config = { at: Date.now(), status: advice.length ? "advisory" : "no_known_mismatch",
       reason: advice.join(" ") || "Only supplied configuration was checked; unreported settings and exact model support remain unknown" }; });
     if (advice.length && previous?.reason !== advice.join(" ")) {
-      try { notify(session.id, `公式設定の助言（${GUIDANCE_REVISION}確認）\n${advice.join("\n")}`); }
-      catch { store.update(session.id, (state) => { state.observations.notification = { at: Date.now(), status: "failed", reason: "Configuration advisory saved; notification unavailable" }; }); }
+      try { await notify(session.id, `公式設定の助言（${GUIDANCE_REVISION}確認）\n${advice.join("\n")}`); }
+      catch { await store.update(session.id, (state) => { state.observations.notification = { at: Date.now(), status: "failed", reason: "Configuration advisory saved; notification unavailable" }; }); }
     }
     return c.json({ advice, revision: GUIDANCE_REVISION, sources: [session.provider === "claude-code" ? "https://code.claude.com/docs/en/hooks" : "https://learn.chatgpt.com/docs/hooks"] });
   });
@@ -153,9 +153,9 @@ export function harnessReliabilityRouter(deps: {
     } catch { return c.json({ error: "hook_observation_or_notification_failed" }, 503); }
   });
   app.post("/:id/approach", async (c) => {
-    if (deps.repo.findSession(c.req.param("id"))?.team_id) return c.json({ error: "scoped_system_delivery_unavailable" }, 409);
+    if ((await deps.repo.findSession(c.req.param("id")))?.team_id) return c.json({ error: "scoped_system_delivery_unavailable" }, 409);
     try { return c.json(await advisor.report(c.req.param("id"))); }
-    catch { return c.json({ error: "report_unavailable_or_budget_exhausted", state: store.read(c.req.param("id")).report ?? null }, 409); }
+    catch { return c.json({ error: "report_unavailable_or_budget_exhausted", state: (await store.read(c.req.param("id"))).report ?? null }, 409); }
   });
   return app;
 }

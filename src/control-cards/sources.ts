@@ -20,10 +20,11 @@ import type { DeskRequest } from "../desk/desk-request-policy.js";
 import type { CardSourceItem, CardSourceKind } from "./card-domain.js";
 import type { SourceReading } from "./card-sync-policy.js";
 import { normalizeHumanAction } from "./human-action.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface CardSourcePorts {
   /** セッションのプロジェクト (project code)。分からなければ null。 */
-  projectOf: (sessionId: string) => string | null;
+  projectOf: (sessionId: string) => Awaitable<string | null>;
   /** Web 画面のパスを開ける URL にする。 */
   webUrl: (path: string) => string;
   deskIssues?: () => DeskRequest[];
@@ -36,42 +37,45 @@ function inboxLink(item: InboxItem): string {
 }
 
 export function createCardSources(db: Database.Database, ports: CardSourcePorts) {
-  const fromInbox = (kind: CardSourceKind, read: () => InboxItem[]) => (): CardSourceItem[] => read().map((item) => ({
+  const fromInbox = (kind: CardSourceKind, read: () => InboxItem[]) => (): Promise<CardSourceItem[]> => Promise.all(read().map(async (item) => ({
     source_kind: kind,
     source_key: item.key,
     summary: item.summary,
     human_action: normalizeHumanAction(item.humanAction),
     raised_at: item.raisedAt,
     session_id: item.sessionId ?? null,
-    project: item.sessionId ? ports.projectOf(item.sessionId) : null,
+    project: item.sessionId ? await ports.projectOf(item.sessionId) : null,
     link: ports.webUrl(inboxLink(item)),
-  }));
+  })));
 
-  const readers: Array<[CardSourceKind, () => CardSourceItem[]]> = [
+  const readers: Array<[CardSourceKind, () => Awaitable<CardSourceItem[]>]> = [
     ["ask-card", fromInbox("ask-card", () => askCardItems(db))],
     ["inquiry-ask-human", fromInbox("inquiry-ask-human", () => inquiryAskHumanItems(db))],
     ["director-blocked", fromInbox("director-blocked", () => directorBlockedItems(db))],
     ["confirm-pending", fromInbox("confirm-pending", () => confirmPendingItems(db))],
     ["github-issue-approval", fromInbox("github-issue-approval", () => githubIssueApprovalItems(db))],
-    ["design-plan-approval", () => pendingPlans(db).map((plan) => ({
+    ["design-plan-approval", () => Promise.all(pendingPlans(db).map(async (plan) => ({
       source_kind: "design-plan-approval" as const,
       source_key: `design-plan-approval:${plan.id}`,
       summary: `Design plan v${plan.version}: ${plan.title}`,
       raised_at: plan.raisedAt,
       session_id: plan.sessionId ?? null,
-      project: plan.sessionId ? ports.projectOf(plan.sessionId) : null,
+      project: plan.sessionId ? await ports.projectOf(plan.sessionId) : null,
       link: ports.webUrl("/inbox"),
-    }))],
-    ["human-wait", () => (db.prepare("SELECT id, metadata FROM sessions WHERE status = 'active'").all() as Array<{ id: string; metadata: string | null }>)
-      .flatMap((row) => {
+    })))],
+    ["human-wait", async () => {
+      const items: CardSourceItem[] = [];
+      for (const row of db.prepare("SELECT id, metadata FROM sessions WHERE status = 'active'").all() as Array<{ id: string; metadata: string | null }>) {
         const wait = readHumanWait(row.metadata);
-        return wait ? [{
+        if (wait) items.push({
           source_kind: "human-wait" as const, source_key: `human-wait:${row.id}:${wait.since}`,
           summary: `人間待ち: ${wait.summary}`, human_action: normalizeHumanAction(wait.human_action),
           raised_at: wait.since < 1e12 ? wait.since * 1000 : wait.since,
-          session_id: row.id, project: ports.projectOf(row.id), link: ports.webUrl(`/sessions/${row.id}`),
-        }] : [];
-      })],
+          session_id: row.id, project: await ports.projectOf(row.id), link: ports.webUrl(`/sessions/${row.id}`),
+        });
+      }
+      return items;
+    }],
     ["management-waiting-human", () => (db.prepare(
       "SELECT id, kind, project_code, purpose, session_id, updated_at FROM management_requests WHERE state = 'waiting_human' ORDER BY updated_at ASC",
     ).all() as Array<{ id: string; kind: string; project_code: string; purpose: string; session_id: string | null; updated_at: number }>)
@@ -105,14 +109,16 @@ export function createCardSources(db: Database.Database, ports: CardSourcePorts)
   }
 
   return {
-    read(): SourceReading[] {
-      return readers.map(([kind, read]): SourceReading => {
+    async read(): Promise<SourceReading[]> {
+      const readings: SourceReading[] = [];
+      for (const [kind, read] of readers) {
         try {
-          return { kind, readable: true, items: read() };
+          readings.push({ kind, readable: true, items: await read() });
         } catch (error) {
-          return { kind, readable: false, error: error instanceof Error ? error.message : String(error) };
+          readings.push({ kind, readable: false, error: error instanceof Error ? error.message : String(error) });
         }
-      });
+      }
+      return readings;
     },
   };
 }

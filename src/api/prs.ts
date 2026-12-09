@@ -228,7 +228,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     }
     if (body?.fast_lane === true) {
       if (!deps.sessions) return c.json({ error: "local_pr_fast_lane_unavailable" }, 503);
-      if (deps.sessions.findSession(sessionId)?.status !== "active") {
+      if ((await deps.sessions.findSession(sessionId))?.status !== "active") {
         return c.json({ error: "local_pr_fast_lane_session_inactive" }, 403);
       }
     }
@@ -256,7 +256,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const body = await c.req.json().catch(() => null) as { session_id?: unknown } | null;
     const sessionId = typeof body?.session_id === "string" ? body.session_id.trim() : "";
     if (!sessionId) return c.json({ error: "session_id (string) required" }, 400);
-    if (deps.sessions.findSession(sessionId)?.status !== "active") {
+    if ((await deps.sessions.findSession(sessionId))?.status !== "active") {
       return c.json({ error: "local_pr_fast_lane_session_inactive" }, 403);
     }
 
@@ -283,7 +283,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
       by_submitter: target.sessionId === sessionId,
     };
     log.info(audit, "local PR promoted to fast lane");
-    deps.sessions.appendEvent({
+    await deps.sessions.appendEvent({
       session_id: sessionId,
       ts: Math.floor(Date.now() / 1000),
       kind: "pr-fast-lane",
@@ -320,14 +320,14 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     // session_events は sessions への外部キーを持たない。session 行の実在を先に確かめないと、
     // 孤立イベントや任意 ID に追加された inject だけで認可者を名乗れてしまう。
     // repo_origin は参照せず、ここでは要求主体となる session の存在だけを確認する。
-    if (!sessions.findSession(sessionId)) {
+    if (!await sessions.findSession(sessionId)) {
       return c.json({ error: "merge_authorizer_unknown" }, 403);
     }
 
     // 人間の指示があったことが前提。 直近 100 件では、 長いセッションで最後の人間 inject が
     // 窓から押し出され、 同じセッションでもマージできたりできなかったりしていた。
     // inject だけを全期間から引き、 「指示が無い」と「窓から溢れた」を混同しない。
-    const requester = lastHumanRequester(sessions.eventsByKind(sessionId, "inject"));
+    const requester = lastHumanRequester(await sessions.eventsByKind(sessionId, "inject"));
     if (!requester) return c.json({ error: "merge_authorizer_unknown" }, 403);
 
     const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
@@ -351,7 +351,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
       );
       return c.json({ error: "merge_project_scope_denied", reason: scope.reason, detail: scope.detail }, 403);
     }
-    const merged = (outcome: "merged" | "already_merged" | "timed_out") => {
+    const merged = async (outcome: "merged" | "already_merged" | "timed_out") => {
       const ts = Math.floor(Date.now() / 1000);
       const audit = {
         local_pr_id: localPrId,
@@ -362,7 +362,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
         authorizer: { platform: requester.platform, user_id: requester.userId, role: authorization.role },
       };
       log.info(audit, "local PR merge request completed with session requester authorization");
-      sessions.appendEvent({ session_id: sessionId, ts, kind: "pr-merged", payload: audit });
+      await sessions.appendEvent({ session_id: sessionId, ts, kind: "pr-merged", payload: audit });
       return c.json({
         merged: true,
         local_pr_id: localPrId,
@@ -446,7 +446,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
       ? body.reason.trim().slice(0, MAX_CLOSE_REASON_LENGTH)
       : undefined;
 
-    const requester = lastHumanRequester(deps.sessions.recentEvents(sessionId, 100));
+    const requester = lastHumanRequester(await deps.sessions.recentEvents(sessionId, 100));
     if (!requester) return c.json({ error: "close_authorizer_unknown" }, 403);
 
     const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
@@ -468,7 +468,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
       authorizer: { platform: requester.platform, user_id: requester.userId, role: authorization.role },
     };
     log.info(audit, "local PR closed with session requester authorization");
-    deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "pr-closed", payload: audit });
+    await deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "pr-closed", payload: audit });
     return c.json({ closed: true, local_pr_id: localPrId });
   });
 
@@ -504,7 +504,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     }
     if (body?.fast_lane === true) {
       if (!deps.sessions) return c.json({ error: "local_pr_fast_lane_unavailable" }, 503);
-      if (deps.sessions.findSession(sessionId as string)?.status !== "active") {
+      if ((await deps.sessions.findSession(sessionId as string))?.status !== "active") {
         return c.json({ error: "local_pr_fast_lane_session_inactive" }, 403);
       }
     }

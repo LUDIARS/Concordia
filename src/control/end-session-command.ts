@@ -54,10 +54,10 @@ export async function endSessionNow(
   // watcher と HTTP DELETE が同じ session を同時に拾っても、先に ended 化した側だけが
   // inject / end event / report を実行する。DB 操作までは await が無いため、この再取得で
   // 同一 Node プロセス内の呼び出しを直列化できる。
-  const session = deps.repo.findSession(requestedSession.id);
+  const session = await deps.repo.findSession(requestedSession.id);
   if (!session) throw new Error(`session not found while ending: ${requestedSession.id}`);
   if (session.status === "ended") {
-    return { session, report: deps.repo.findReport(session.id) };
+    return { session, report: await deps.repo.findReport(session.id) };
   }
   const now = nowSec();
   // Persist the request before the best-effort delivery. A restart can recover it
@@ -69,7 +69,7 @@ export async function endSessionNow(
   const withoutAgent = session.provider === "consult-api";
   const alreadyPending = isSessionEndPending(session.metadata);
   if (!alreadyPending && !withoutAgent) {
-    deps.repo.mergeMetadata(session.id, { [SESSION_END_PENDING_AT_KEY]: now });
+    await deps.repo.mergeMetadata(session.id, { [SESSION_END_PENDING_AT_KEY]: now });
   }
   // fire-and-forget: Lictor WS が無い / failure でも report 生成は続行。
   // Report visibility cannot suppress lifecycle execution. Internal inject visibility
@@ -77,7 +77,7 @@ export async function endSessionNow(
   if (!withoutAgent) try {
     const injected = emitAutoSessionEndInject(session);
     if (injected) {
-      deps.repo.appendEvent({
+      await deps.repo.appendEvent({
         session_id: session.id,
         ts: now,
         kind: "inject",
@@ -89,14 +89,14 @@ export async function endSessionNow(
       });
     }
   } catch { /* swallow — best effort */ }
-  deps.repo.setStatus(session.id, "ended", now, now);
-  deps.repo.appendEvent({
+  await deps.repo.setStatus(session.id, "ended", now, now);
+  await deps.repo.appendEvent({
     session_id: session.id,
     ts: now,
     kind: "end",
     payload: { duration_sec: now - session.started_at },
   });
-  const ended = deps.repo.findSession(session.id)!;
+  const ended = (await deps.repo.findSession(session.id))!;
   const { report } = await runSessionEndFlow(
     {
       repo: deps.repo,

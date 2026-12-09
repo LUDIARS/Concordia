@@ -15,13 +15,14 @@ import type { SessionPr } from "../daily/site-activity-prs.js";
 import type { SessionRow } from "../shared/types.js";
 import { createChildLogger } from "../shared/logger.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("federation/site-activity");
 export const SITE_ACTIVITY_INTERVAL_MS = 30 * 60 * 1000;
 
 export interface SiteActivityReporterDeps {
   isSiteRole: () => boolean;
-  listSessionsInRange: (startTs: number, endTs: number) => SessionRow[];
+  listSessionsInRange: (startTs: number, endTs: number) => Awaitable<SessionRow[]>;
   /** 本社が配送したセッションなら配送 ID (本社のスレッド ID)、 そうでなければ null (送らない)。 */
   deliveryIdOf: (session: SessionRow) => string | null;
   /** セッションごとの提出 PR。 未注入・失敗のときは結果の参照なしで送る (記録の送信は止めない)。 */
@@ -54,10 +55,10 @@ export async function reportSiteActivityOnce(deps: SiteActivityReporterDeps): Pr
   const now = deps.now?.() ?? new Date();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const days = [dayRange(now), dayRange(yesterday)].map((day) => ({
-    day,
-    delivered: deliveredSessionsOf(deps.listSessionsInRange(day.startTs, day.endTs), deps.deliveryIdOf),
-  }));
+  const days = [];
+  for (const day of [dayRange(now), dayRange(yesterday)]) {
+    days.push({ day, delivered: deliveredSessionsOf(await deps.listSessionsInRange(day.startTs, day.endTs), deps.deliveryIdOf) });
+  }
   const prs = await sessionPrsOf(deps, days.flatMap(({ delivered }) => delivered.map((d) => d.session.id)));
   const sent: string[] = [];
   for (const { day, delivered } of days) {

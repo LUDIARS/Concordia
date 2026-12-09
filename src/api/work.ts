@@ -51,7 +51,7 @@ export function workRouter(deps: WorkApiDeps): Hono {
     return c.json(result);
   });
 
-  app.get("/conversations", (c) => {
+  app.get("/conversations", async (c) => {
     const q = c.req.query();
     const repoPath = (q.repo_path ?? "").trim();
     const repoOrigin = (q.repo_origin ?? "").trim();
@@ -62,7 +62,7 @@ export function workRouter(deps: WorkApiDeps): Hono {
     const maxSessions = clamp(Number(q.max_sessions ?? String(defaultMaxSessions)), 1, 100, defaultMaxSessions);
 
     // 1. 母集団 — status filter は repo に依存しないので前段で適用
-    let pool = deps.sessions.listSessions(
+    let pool = await deps.sessions.listSessions(
       status && ["active", "blocked", "ended", "lost", "abandoned"].includes(status)
         ? { status: status as "active" | "blocked" | "ended" | "lost" | "abandoned" }
         : {},
@@ -77,17 +77,18 @@ export function workRouter(deps: WorkApiDeps): Hono {
     filtered = filtered.slice(0, maxSessions);
 
     // 4. 各 session について conversation (text + user/assistant) を抽出
-    const sessions = filtered.map((s) => {
-      const entries = deps.transcriptLogs.listBySession(s.id, { limit: limitPerSession });
+    const sessions = [];
+    for (const s of filtered) {
+      const entries = await deps.transcriptLogs.listBySession(s.id, { limit: limitPerSession });
       const conversation = entries.filter(isConversationEntry);
-      return { session: serializeSession(s), conversation };
-    });
+      sessions.push({ session: serializeSession(s), conversation });
+    }
 
     // 5. repo chip 用に「全 status を通した repo 一覧」 を作る
     //    repo filter 適用前の pool は status filter で絞られているので、
     //    chip としては「ステータス問わない全 repo」 を出したい. そのため
     //    listSessions({}) を別途引く.
-    const allForChips = deps.sessions.listSessions({});
+    const allForChips = await deps.sessions.listSessions({});
     const repoCounts = new Map<string, { repo_path: string; repo_origin: string | null; session_count: number }>();
     for (const s of allForChips) {
       const key = s.repo_path;

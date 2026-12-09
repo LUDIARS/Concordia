@@ -193,7 +193,7 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
 
   const sampleUsage = async (): Promise<void> => {
     try {
-      const active = deps.sessionsRepo.listSessions({ status: "active" });
+      const active = await deps.sessionsRepo.listSessions({ status: "active" });
       const nowSec = Math.floor(Date.now() / 1000);
       await usageSamplesRepo.insertMany(await collectUsageSamples(active, nowSec, cachedChannelCostReader));
       await usageSamplesRepo.pruneOlderThan(nowSec - USAGE_SAMPLE_RETENTION_SEC);

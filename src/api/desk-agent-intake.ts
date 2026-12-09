@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { DESK_BODY_MAX_CHARS, webRequestKey } from "../desk/desk-request-policy.js";
 import type { DeskService } from "../desk/service.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const RequestSchema = z.object({
   request_id: z.string().trim().min(1).max(100),
@@ -11,12 +12,12 @@ const RequestSchema = z.object({
   session_id: z.string().trim().min(1).max(200).optional(),
 }).strict();
 
-export function createDeskAgentIntake(service: DeskService, isControlSession: (id: string) => boolean) {
-  return (body: unknown, publicRequest: boolean) => {
+export function createDeskAgentIntake(service: DeskService, isControlSession: (id: string) => Awaitable<boolean>) {
+  return async (body: unknown, publicRequest: boolean) => {
     const parsed = RequestSchema.safeParse(body);
     if (!parsed.success) return { status: 400 as const, body: { error: "invalid_desk_request" } };
     const { request_id, project, session_id, provider, body: text } = parsed.data;
-    if (session_id && (publicRequest || !isControlSession(session_id))) {
+    if (session_id && (publicRequest || !await isControlSession(session_id))) {
       return { status: 403 as const, body: { error: "control_session_required" } };
     }
     const requester = session_id ?? "dots";

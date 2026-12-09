@@ -18,6 +18,7 @@ import { isKnowledgeArticleCallName } from "../delegation/knowledge-article-temp
 import { requestKeyRunId } from "../delegation/request-key.js";
 import { emitDelegationRunChanged } from "../delegation/run-events.js";
 import type { CompletedSessionStopResult } from "../control/session-end-process.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** まだ終わっていない run の状態。 queued も閉じる (結果が揃った・捨てた試行を後から起動しない)。 */
 const OPEN_STATUSES: ReadonlySet<string> = new Set(["queued", "launching", "spawned", "running"]);
@@ -31,9 +32,9 @@ export interface KnowledgeFlowRunDeps {
   findRun(id: string): Promise<DelegationRunRow | null>;
   closeRun(id: string, outcome: KnowledgeRunOutcome): Promise<DelegationRunRow | null>;
   /** 子セッションの metadata (Lictor / agent-client の PID を持つ)。 セッションが無ければ undefined。 */
-  childMetadata(sessionId: string): string | null | undefined;
+  childMetadata(sessionId: string): Awaitable<string | null | undefined>;
   /** 子セッションの開始時刻 (epoch ミリ秒)。 セッションが無ければ null。 */
-  childStartedAt(sessionId: string): number | null;
+  childStartedAt(sessionId: string): Awaitable<number | null>;
   stopProcesses(metadata: string | null): Promise<CompletedSessionStopResult>;
   emitChanged?: (run: DelegationRunRow) => void;
 }
@@ -49,7 +50,7 @@ export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
     if (!key.success) return c.json({ error: "invalid_request_key" }, 400);
     const run = await deps.findRun(requestKeyRunId(key.data));
     if (run && !isKnowledgeArticleCallName(run.call_name)) return c.json({ error: "scope_mismatch" }, 403);
-    return c.json({ started_at: run?.child_session_id ? deps.childStartedAt(run.child_session_id) : null });
+    return c.json({ started_at: run?.child_session_id ? await deps.childStartedAt(run.child_session_id) : null });
   });
   /** 受け入れた段階 (completed)・捨てた試行 (failed) の run を閉じる。 同じキーを何度送っても結果は変わらない。 */
   app.post("/runs/complete", async (c) => {
@@ -61,7 +62,7 @@ export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
     if (!OPEN_STATUSES.has(run.status)) return c.json({ ok: true, closed: false, reason: "not_active", status: run.status });
     const closed = await deps.closeRun(run.id, input.data.outcome);
     if (closed) (deps.emitChanged ?? emitDelegationRunChanged)(closed);
-    const metadata = run.child_session_id ? deps.childMetadata(run.child_session_id) : undefined;
+    const metadata = run.child_session_id ? await deps.childMetadata(run.child_session_id) : undefined;
     const stop = metadata === undefined ? null : await deps.stopProcesses(metadata);
     return c.json({ ok: true, closed: true, status: closed?.status ?? null,
       stopped: stop?.stopped ?? [], stop_failed: stop?.failed ?? [] });

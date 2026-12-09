@@ -317,7 +317,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const child = deps.residents?.residents.findByParent(c.req.param("parent"));
     if (!child || !deps.residents) return c.json({error:"resident_not_found"},404);
     if (body.data.generation !== child.generation) return c.json({error:"generation_conflict"},409);
-    closeResidentSidecar(deps.residents,child,"explicit_stop");
+    await closeResidentSidecar(deps.residents,child,"explicit_stop");
     return c.json({ok:true,state:"closing"},202);
   });
   app.route("/internal-agent-selection", internalAgentSelectionRouter(deps.repo));
@@ -473,7 +473,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       args: safeJsonParse<Record<string, unknown>>(row.args_json, {}),
     }));
     // 表示する run の分の session だけを索引で引く (全 session の走査をしない、 FS-13)。
-    const sessions = deps.sessions?.listDelegationSessionsForRuns(runsWithArgs.map(({ row, args }) => ({
+    const sessions = await deps.sessions?.listDelegationSessionsForRuns(runsWithArgs.map(({ row, args }) => ({
       id: row.id,
       child_session_id: row.child_session_id,
       call_name: row.call_name,
@@ -517,7 +517,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   app.get("/runs/:id", async (c) => {
     const row = await deps.repo.findRun(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
-    const sessions = deps.sessions?.listDelegationSessionsForRun({
+    const sessions = await deps.sessions?.listDelegationSessionsForRun({
       runId: row.id,
       childSessionId: row.child_session_id,
       callName: row.call_name,
@@ -731,7 +731,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       if (existingRun) return c.json({ ok: true, reused: true, run: await serializeRun(existingRun), ...describeRunStatusForQuery(existingRun) });
     }
     const parentSessionId = resolveParentSessionId(c.req, parsed.data.parent_session_id);
-    const residentParent = parentSessionId ? deps.sessions?.findSession(parentSessionId) : null;
+    const residentParent = parentSessionId ? await deps.sessions?.findSession(parentSessionId) : null;
     const isResident = residentParent && isSidecarParentMetadata(residentParent.metadata);
     if (keyedRunId && isResident) return c.json({ error: "request_key_not_supported_for_sidecar" }, 400);
     if (isResident && deps.residents) {
@@ -815,7 +815,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         });
       }
     }
-    const parentSession = parentSessionId && deps.sessions ? deps.sessions.findSession(parentSessionId) : null;
+    const parentSession = parentSessionId && deps.sessions ? await deps.sessions.findSession(parentSessionId) : null;
     // 呼び出し側が親の作業リポ外の cwd を明示した委託には、 親の作業契約を持ち込まない (Actio 442bd0cc)。
     const contract = parentSession && contractAppliesToDelegation(parentSession.repo_path, parsed.data.cwd)
       ? parseContractMetadata(parentSession.metadata ?? null) : null;
@@ -898,7 +898,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const graceSec = deps.adminState?.getDelegationFinishedRunGraceSec?.();
     const zombies = await scanFinishedRuns({
       runs: deps.repo,
-      sessions: { findSession: (id) => sessions.findSession(id) },
+      sessions: { findSession: async (id) => await sessions.findSession(id) },
       resolveEnabled: () => true,
       resolveAutoReap: () => reap,
       resolveGraceMs: graceSec === undefined ? undefined : () => graceSec * 1000,
@@ -922,7 +922,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
     const status = normalizeDelegationStatus(parsed.data.status);
     if (!status) return c.json({ error: "invalid_status" }, 400);
-    const parentMetadata = row.parent_session_id ? deps.sidecar?.findSession(row.parent_session_id)?.metadata ?? null : null;
+    const parentMetadata = row.parent_session_id ? (await deps.sidecar?.findSession(row.parent_session_id))?.metadata ?? null : null;
     if (status !== "running" && isSidecarParentMetadata(parentMetadata)) {
       // 親が差分と証拠で採否を決められるよう、返却項目の欠けと失敗の種類を通知へ載せる。
       const review = reviewSidecarReturn(status, parsed.data.sidecar_return);
@@ -939,9 +939,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       statusLogger.warn({ run_id: id, fields: garbledFields }, "delegation status report is garbled; rejected");
       return c.json({ error: "garbled_report", fields: garbledFields, detail: GARBLED_REPORT_HINT }, 400);
     }
-    const recordEvidence = (evidence: CompletionEvidenceVerdict) => {
+    const recordEvidence = async (evidence: CompletionEvidenceVerdict) => {
       for (const sessionId of new Set([row.child_session_id, row.parent_session_id].filter((value): value is string => !!value))) {
-        deps.sessions?.appendEvent({ session_id: sessionId, ts: nowSec(), kind: "completion.evidence",
+        await deps.sessions?.appendEvent({ session_id: sessionId, ts: nowSec(), kind: "completion.evidence",
           payload: { run_id: row.id, ok: evidence.ok, checked: evidence.ok ? evidence.checked : true,
             acceptance: evidence.ok ? evidence.acceptance ?? "not_checked" : "rejected", reason: evidence.ok ? null : evidence.reason } });
         eventBus.emit({ type: "session.event", session_id: sessionId, kind: "completion.evidence", ts: nowSec() });
@@ -963,7 +963,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         acceptanceReport: parsed.data.acceptance_report ?? null,
         workspaceRoots: deps.workspaceRoots?.() ?? [],
       });
-      recordEvidence(evidence);
+      await recordEvidence(evidence);
       if (!evidence.ok) return c.json({ error: "completed_without_evidence", reason: evidence.reason, retryable: true }, 409);
       if (evidence.checked) acceptanceItems = evidence.acceptanceItems ?? [];
     }
@@ -974,7 +974,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         acceptanceReport: parsed.data.acceptance_report ?? null,
         workspaceRoots: deps.workspaceRoots?.() ?? [],
       });
-      recordEvidence(evidence);
+      await recordEvidence(evidence);
       // 共有 checkout (workspace root / 再利用した main) で起動した run は、 別リポの
       // worktree と PR で成果を出すので起動 checkout に branch 証跡が残らない。 その場合は
       // この run の子セッションが提出してマージされた PR を証跡にする (Actio f096debe / 0a1f4613)。
@@ -996,7 +996,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
           const text = buildDelegationStatusNotification(rejected, { ...parsed.data, status: "failed", detail: error });
           const ts = nowSec();
           const source = `delegation:${rejected.id}:status`;
-          deps.sessions?.appendEvent({ session_id: rejected.parent_session_id, ts, kind: "inject", payload: { text, source } });
+          await deps.sessions?.appendEvent({ session_id: rejected.parent_session_id, ts, kind: "inject", payload: { text, source } });
           eventBus.emit({ type: "session.inject", target_session_id: rejected.parent_session_id, text, source, ts });
           eventBus.emit({ type: "delegation.mirror", target_session_id: rejected.parent_session_id, run_id: rejected.id, child_session_id: rejected.child_session_id, text, ts });
         }
@@ -1036,8 +1036,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const waitOnlyPartial = isWaitOnlyPartial({
       status, remainingCount: effectiveRemaining.length, workRemainingCount: workRemaining.length,
     });
-    const residentMarker = readResidentMarker(row.child_session_id ? deps.sessions?.findSession(row.child_session_id)?.metadata ?? null : null);
-    const continuation = isPartial ? (residentMarker ? "in-session" : readRunContinuation(deps.sessions, row.child_session_id)) : "requeue";
+    const residentMarker = readResidentMarker(row.child_session_id ? (await deps.sessions?.findSession(row.child_session_id))?.metadata ?? null : null);
+    const continuation = isPartial ? (residentMarker ? "in-session" : await readRunContinuation(deps.sessions, row.child_session_id)) : "requeue";
     let requeuedRun = null;
     let partialRequeueClaimed = false;
     let partialFailureError: string | null = null;
@@ -1099,7 +1099,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
           const text = `残作業を Actio から取得して同一セッションで継続してください。\n${remainingReferences.join("\n")}`;
           const ts = nowSec();
           const source = `delegation:${row.id}:continue`;
-          deps.sessions?.appendEvent({
+          await deps.sessions?.appendEvent({
             session_id: row.child_session_id,
             ts,
             kind: "inject",
@@ -1143,7 +1143,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         : isPartial
           ? (continuation === "in-session" ? { kind: "in-session" } : { kind: "requeued", runId: requeuedRun?.id ?? null })
           : undefined);
-      deps.sessions?.appendEvent({
+      await deps.sessions?.appendEvent({
         session_id: updated.parent_session_id,
         ts: nowSec(),
         kind: "inject",
@@ -1215,12 +1215,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
    * の間は書き込み先が無く inject が静かに消えるため、 無条件に ok:true を返さない
    * (設定不備/未接続の無言フォールバック禁止 — coding-conventions §6)。
    */
-  function checkChildInjectable(
+  async function checkChildInjectable(
     row: DelegationRunRow,
-  ): { ok: true; childSessionId: string } | { ok: false; status: 404 | 409; error: string; detail?: string } {
+  ): Promise<{ ok: true; childSessionId: string } | { ok: false; status: 404 | 409; error: string; detail?: string }> {
     if (!row.child_session_id) return { ok: false, status: 409, error: "child_session_not_claimed" };
     if (deps.sessions) {
-      const childSession = deps.sessions.findSession(row.child_session_id);
+      const childSession = await deps.sessions.findSession(row.child_session_id);
       if (!childSession) return { ok: false, status: 404, error: "child_session_not_found" };
       if (childSession.ws_clients <= 0) {
         return {
@@ -1235,10 +1235,10 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   }
 
   /** 子セッションへ 1 通 inject し、 親セッションへ写す (parent / followup 共通)。 */
-  function injectToChild(row: DelegationRunRow, childSessionId: string, rawText: string, source: string): number {
+  async function injectToChild(row: DelegationRunRow, childSessionId: string, rawText: string, source: string): Promise<number> {
     const text = buildDelegationInjectText({ runId: row.id, text: rawText });
     const ts = nowSec();
-    deps.sessions?.appendEvent({
+    await deps.sessions?.appendEvent({
       session_id: childSessionId,
       ts,
       kind: "inject",
@@ -1268,12 +1268,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const id = c.req.param("id");
     const row = await deps.repo.findRun(id);
     if (!row) return c.json({ error: "not_found" }, 404);
-    const target = checkChildInjectable(row);
+    const target = await checkChildInjectable(row);
     if (!target.ok) return c.json({ error: target.error, detail: target.detail }, target.status);
     const body = await c.req.json().catch(() => null);
     const parsed = RunInjectSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const ts = injectToChild(row, target.childSessionId, parsed.data.text, "parent");
+    const ts = await injectToChild(row, target.childSessionId, parsed.data.text, "parent");
     return c.json({ ok: true, target_session_id: target.childSessionId, ts });
   });
 
@@ -1322,9 +1322,9 @@ function nowSec(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-function readRunContinuation(sessions: SessionsRepo | undefined, childSessionId: string | null): "requeue" | "in-session" {
+async function readRunContinuation(sessions: SessionsRepo | undefined, childSessionId: string | null): Promise<"requeue" | "in-session"> {
   if (!sessions || !childSessionId) return "requeue";
-  const contract = parseContractMetadata(sessions.findSession(childSessionId)?.metadata ?? null);
+  const contract = parseContractMetadata((await sessions.findSession(childSessionId))?.metadata ?? null);
   return contract?.continuation?.value === "in-session" ? "in-session" : "requeue";
 }
 
@@ -1345,7 +1345,7 @@ async function sweepCommitRequest(run: DelegationRunRow, deps: DelegationApiDeps
       : `[delegation ${run.id}] コミット代行に失敗: ${outcome.code} — ${outcome.detail}`;
     commitLogger.info({ runId: run.id, outcome }, "delegation commit sweep");
     if (!run.parent_session_id) return;
-    deps.sessions?.appendEvent({
+    await deps.sessions?.appendEvent({
       session_id: run.parent_session_id,
       ts: nowSec(),
       kind: "inject",

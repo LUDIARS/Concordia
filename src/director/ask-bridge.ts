@@ -53,7 +53,7 @@ export class DirectorAskBridge {
       step: DirectorStep,
       answers: AskBundleAnswer[],
       resumed: boolean,
-    ) => void;
+    ) => void | Promise<void>;
   }) {}
 
   /** ask_human decision を束ね窓へ積む。カード面が無い (session 無し) case は監査のみ。 */
@@ -213,7 +213,9 @@ export class DirectorAskBridge {
     // terminal step は回答の監査保存のみ。未回答が残る場合は回答を注入するが、
     // 再開指示は出さず blocked を維持する。
     if (step && step.status !== "completed" && step.status !== "cancelled") {
-      this.deps.onAnswered?.(directorCase, step, changed, !hasUnanswered && step.status === "active");
+      // 通知はセッション台帳への記録を伴い非同期になりうる。 束ねの確定 (同期) は済んでいるので待たない。
+      void Promise.resolve(this.deps.onAnswered?.(directorCase, step, changed, !hasUnanswered && step.status === "active"))
+        .catch((error: unknown) => this.deps.log?.warn(`director ask answered notice failed: ${(error as Error).message}`));
     }
   }
 }

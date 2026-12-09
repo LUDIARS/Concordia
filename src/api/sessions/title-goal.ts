@@ -8,16 +8,16 @@ import { createProjectResolver } from "../../projects/project-resolver.js";
 import { mayInferTargetProjectFromText } from "../../control/target-inference-policy.js";
 
 export function registerTitleGoalRoutes(app: Hono, deps: SessionsApiDeps): void {
-  app.post("/:id/impl-unlock", (c) => {
+  app.post("/:id/impl-unlock", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
-    deps.repo.mergeMetadata(id, { impl_unlocked: true });
+    await deps.repo.mergeMetadata(id, { impl_unlocked: true });
     return c.json({ ok: true, session_id: id, impl_unlocked: true });
   });
   app.post("/:id/title", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = TitleSetSchema.safeParse(body);
@@ -27,27 +27,27 @@ export function registerTitleGoalRoutes(app: Hono, deps: SessionsApiDeps): void 
     // Slack ライブカードは session.current_task を読むため、 ここを書かないと rename が
     // Slack カードに反映されない (📌 がセッション id 先頭8桁のまま固まる)。
     const inferredTargetProject = inferTargetProject(deps, session.repo_path, parsed.data.text);
-    deps.repo.patchSession(id, {
+    await deps.repo.patchSession(id, {
       current_task: parsed.data.text.slice(0, 200),
       ...(inferredTargetProject ? { target_project: inferredTargetProject } : {}),
     });
-    deps.repo.appendEvent({ session_id: id, ts: now, kind: "title_renamed", payload: { text: parsed.data.text } });
+    await deps.repo.appendEvent({ session_id: id, ts: now, kind: "title_renamed", payload: { text: parsed.data.text } });
     eventBus.emit({ type: "session.event", session_id: id, kind: "title_renamed", ts: now });
     return c.json({ ok: true, ts: now });
   });
 
 app.post("/:id/title-suggestion", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = TitleSuggestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const inferredTargetProject = inferTargetProject(deps, session.repo_path, parsed.data.text);
     if (inferredTargetProject) {
-      deps.repo.patchSession(id, { target_project: inferredTargetProject });
+      await deps.repo.patchSession(id, { target_project: inferredTargetProject });
     }
-    const target = resolveLictorTarget(deps.repo, id);
+    const target = await resolveLictorTarget(deps.repo, id);
     if ("error" in target) return c.json({ error: target.error }, 404);
     let upstream: Response;
     try {
@@ -62,7 +62,7 @@ app.post("/:id/title-suggestion", async (c) => {
     // 応答済 title-suggest を retry 対象から外す.
     deps.tasks.markResponded(id, ["title-suggest"]);
     const now = nowSec();
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts: now,
       kind: "title_renamed",
@@ -80,43 +80,43 @@ app.post("/:id/title-suggestion", async (c) => {
     );
   });
 
-app.get("/:id/goal", (c) => {
-    const s = deps.repo.findSession(c.req.param("id"));
+app.get("/:id/goal", async (c) => {
+    const s = await deps.repo.findSession(c.req.param("id"));
     if (!s) return c.json({ error: "not_found" }, 404);
     return c.json({ goal: readGoalFromMetadata(s.metadata) });
   });
 
 app.post("/:id/goal", async (c) => {
     const id = c.req.param("id");
-    const s = deps.repo.findSession(id);
+    const s = await deps.repo.findSession(id);
     if (!s) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = GoalSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const goal = parseGoalInput({ mode: parsed.data.mode, text: parsed.data.text });
-    deps.repo.setMetadata(id, mergeGoalIntoMetadata(s.metadata, goal));
-    deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "goal", payload: { goal } });
+    await deps.repo.setMetadata(id, mergeGoalIntoMetadata(s.metadata, goal));
+    await deps.repo.appendEvent({ session_id: id, ts: nowSec(), kind: "goal", payload: { goal } });
     return c.json({ ok: true, goal });
   });
 
-app.get("/:id/goal-and-go", (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+app.get("/:id/goal-and-go", async (c) => {
+    const session = await deps.repo.findSession(c.req.param("id"));
     if (!session) return c.json({ error: "not_found" }, 404);
     return c.json({ goal_and_go: readGoalAndGoStatus(session.metadata) });
   });
 
 app.post("/:id/goal-and-go", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body.enabled !== "boolean") {
       return c.json({ error: "body.enabled (boolean) required" }, 400);
     }
     const metadata = setGoalAndGoEnabled(session.metadata, body.enabled);
-    deps.repo.setMetadata(id, metadata);
+    await deps.repo.setMetadata(id, metadata);
     const status = readGoalAndGoStatus(metadata);
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts: nowSec(),
       kind: "goal_and_go",

@@ -27,6 +27,7 @@ import {
   type ConversationRepo,
   type ConversationRow,
 } from "./repo.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 /** 1 入力の上限。 これを超える入力は保存せず、分割を求める。 */
 export const MAX_CONVERSATION_INPUT_CHARS = 16_000;
@@ -51,9 +52,9 @@ export interface ConversationServicePorts {
   repo: ConversationRepo;
   now: () => number;
   /** セッションが Astra With Sidecar の親か (会話を持つ対象か)。 */
-  isSidecarParent: (sessionId: string) => boolean;
+  isSidecarParent: (sessionId: string) => Awaitable<boolean>;
   /** セッションが稼働中か。 不明は null。 */
-  sessionActive: (sessionId: string) => boolean | null;
+  sessionActive: (sessionId: string) => Awaitable<boolean | null>;
   blockerFacts: (input: { sessionId: string; conversationId: string }) => BlockerFacts | Promise<BlockerFacts>;
   /** セッションへ入力を渡す。 送信の成否が分からない場合は uncertain を返す。 */
   deliver: (input: { sessionId: string; text: string; source: string; authorLabel: string | null }) => Promise<DeliveryOutcome>;
@@ -66,7 +67,7 @@ export interface ConversationServicePorts {
   /** 起動済み run の照合 (結果不明の起動を二重に行わないため)。 */
   findSuccessorRun: (handoff: ConversationHandoffRow) => SuccessorRunFacts | null | Promise<SuccessorRunFacts | null>;
   /** 旧担当に終了を要求する (ターンが静かになってから終わる)。 */
-  requestSessionEnd: (sessionId: string) => void;
+  requestSessionEnd: (sessionId: string) => void | Promise<void>;
 }
 
 export type IngressDecision =
@@ -102,7 +103,7 @@ export class ConversationService {
   /** Discord などの人間入力を受け付け、配達先または保留を決める。 */
   async accept(input: ConversationIngressInput): Promise<IngressDecision> {
     const now = this.ports.now();
-    const conversation = this.resolveConversation(input, now);
+    const conversation = await this.resolveConversation(input, now);
     if (!conversation) return { action: "passthrough" };
     if (input.text.length > MAX_CONVERSATION_INPUT_CHARS) {
       return { action: "reject", reply: `入力が長すぎます (${MAX_CONVERSATION_INPUT_CHARS} 文字まで)。分けて送ってください。` };
@@ -268,7 +269,7 @@ export class ConversationService {
       this.returnToPredecessor(handoff, `successor_run_${run.status}`, "fail");
       return true;
     }
-    if (!run.childSessionId || this.ports.sessionActive(run.childSessionId) !== true) {
+    if (!run.childSessionId || await this.ports.sessionActive(run.childSessionId) !== true) {
       if (now - handoff.updated_at > SUCCESSOR_START_TIMEOUT_MS && !run.childSessionId) {
         this.returnToPredecessor(handoff, "successor_session_not_started", "fail");
         return true;
@@ -304,12 +305,12 @@ export class ConversationService {
       this.repo.transitionInput(switched.trigger_input_id, ["delivering"], "delivered", { error: null }, now);
     }
     await this.deliverHeld(switched.conversation_id, switched.id, switched.to_session_id!);
-    this.ports.requestSessionEnd(switched.from_session_id);
+    await this.ports.requestSessionEnd(switched.from_session_id);
     return true;
   }
 
-  private drainPredecessor(handoff: ConversationHandoffRow, now: number): boolean {
-    if (this.ports.sessionActive(handoff.from_session_id) === true) return false;
+  private async drainPredecessor(handoff: ConversationHandoffRow, now: number): Promise<boolean> {
+    if (await this.ports.sessionActive(handoff.from_session_id) === true) return false;
     return this.repo.transitionHandoff(handoff.id, "routing_switched",
       this.transition("routing_switched", "predecessor_drained"), { drained_at: now }, now) !== null;
   }
@@ -417,10 +418,10 @@ export class ConversationService {
     }
   }
 
-  private resolveConversation(input: ConversationIngressInput, now: number): ConversationRow | null {
+  private async resolveConversation(input: ConversationIngressInput, now: number): Promise<ConversationRow | null> {
     const existing = this.repo.findConversation(buildConversationId(input));
     if (existing) return existing;
-    if (!this.ports.isSidecarParent(input.boundSessionId)) return null;
+    if (!await this.ports.isSidecarParent(input.boundSessionId)) return null;
     return this.repo.ensureConversation({
       platform: input.platform,
       scope: input.scope,

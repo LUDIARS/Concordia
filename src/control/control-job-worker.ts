@@ -168,7 +168,7 @@ async function validateStopTarget(
   if (!payload.sessionId) {
     return { ok: false, retryable: false, error: "session stop job has no session id" };
   }
-  const session = sessions.findSession(payload.sessionId);
+  const session = await sessions.findSession(payload.sessionId);
   if (!session) {
     return { ok: false, retryable: false, error: "session disappeared; refusing to stop unverified PID" };
   }

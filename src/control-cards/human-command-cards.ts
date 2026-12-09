@@ -8,6 +8,7 @@
 import { clipText, CARD_SUMMARY_MAX_CHARS, type ControlCard } from "./card-domain.js";
 import { notify, type CardChange } from "./card-sync.js";
 import type { ControlCardsRepository } from "./repository.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** 発言本文から人間依頼を取り出す (実体は src/discord/human-command-marker.ts の parseHumanCommandRequests)。 */
 export type HumanCommandParser = (text: string) => Array<{ description: string; command: string }>;
@@ -18,7 +19,7 @@ export interface HumanCommandCardPorts {
   parse: HumanCommandParser;
   now: () => number;
   id: () => string;
-  projectOf: (sessionId: string) => string | null;
+  projectOf: (sessionId: string) => Awaitable<string | null>;
   webUrl: (path: string) => string;
   onChange?: (change: CardChange) => void;
   log: { warn(message: string): void };
@@ -31,17 +32,20 @@ export function humanCommandSourceKey(messageId: number, index: number): string 
 export function createHumanCommandCards(ports: HumanCommandCardPorts) {
   return {
     /** AI の発言 1 件からカードを作る。同じ発言の更新の再配送では作り直さない (同一性は出所キー)。 */
-    onSessionMessage(message: { sessionId: string; messageId: number; authorType: string; content: string }): ControlCard[] {
+    async onSessionMessage(message: { sessionId: string; messageId: number; authorType: string; content: string }): Promise<ControlCard[]> {
       if (message.authorType !== "assistant") return [];
       const requests = ports.parse(message.content);
       const opened: ControlCard[] = [];
+      if (requests.length === 0) return opened;
+      // 出所キーの確認と作成の間に await を挟まないよう、 project は先に解決しておく。
+      const project = await ports.projectOf(message.sessionId);
       requests.forEach((request, index) => {
         const key = humanCommandSourceKey(message.messageId, index);
         if (ports.repo.findBySource("human-command", key)) return;
         const card = ports.repo.open(ports.id(), {
           source_kind: "human-command", source_key: key,
           summary: clipText(`人間依頼: ${request.description || "コマンドの実行"} — ${request.command}`, CARD_SUMMARY_MAX_CHARS),
-          raised_at: ports.now(), session_id: message.sessionId, project: ports.projectOf(message.sessionId),
+          raised_at: ports.now(), session_id: message.sessionId, project,
           link: ports.webUrl(`/sessions/${message.sessionId}`),
         }, ports.now());
         opened.push(card);

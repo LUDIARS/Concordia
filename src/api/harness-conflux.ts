@@ -8,7 +8,7 @@ export function harnessConfluxRouter(service: ConfluxService): Hono {
   app.post("/select", async c => {
     const body = Schema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_selection" }, 400);
-    try { service.select(body.data.session_id, body.data.selection); }
+    try { await service.select(body.data.session_id, body.data.selection); }
     catch (e) { return c.json({ error: e instanceof Error ? e.message : "selection_failed" }, 409); }
     return c.json({ selected: true, checked: false });
   });

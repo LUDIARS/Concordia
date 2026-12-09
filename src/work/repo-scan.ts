@@ -212,7 +212,7 @@ export async function scanRepos(rootDir: string, sessionsRepo: SessionsRepo): Pr
   } catch {
     return [];
   }
-  const allSessions = sessionsRepo.listSessions({});
+  const allSessions = await sessionsRepo.listSessions({});
   const candidates = entries.map((name) => ({ name, path: join(rootDir, name) }));
   const isRepo = await mapLimit(candidates, SCAN_CONCURRENCY, (d) => pathExists(join(d.path, ".git")));
   const repoDirs = candidates.filter((_, index) => isRepo[index]);

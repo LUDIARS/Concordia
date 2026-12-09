@@ -84,7 +84,7 @@ export function startPhaseCompaction(input: {
   contextSources?: PhaseContextSources;
 }): PhaseCompactionHandle {
   const run = async (id: string, trigger: PhaseTrigger) => {
-    const session = input.sessions.findSession(id);
+    const session = await input.sessions.findSession(id);
     if (!session || session.status !== "active") return;
     let context: string;
     try {
@@ -95,7 +95,7 @@ export function startPhaseCompaction(input: {
       context = buildPhaseContext(session, trigger);
     }
     const ts = Math.floor(Date.now() / 1000);
-    input.sessions.appendEvent({ session_id: id, ts, kind: "inject", payload: { text: context, source: `phase-compaction:${trigger}` } });
+    await input.sessions.appendEvent({ session_id: id, ts, kind: "inject", payload: { text: context, source: `phase-compaction:${trigger}` } });
     eventBus.emit({ type: "session.inject", target_session_id: id, text: context, source: `phase-compaction:${trigger}`, ts });
   };
   const stop = eventBus.subscribe((event) => {
@@ -112,7 +112,7 @@ export function startPhaseCompaction(input: {
       trigger = "taskflow:residual-sweep";
     }
     if (id && trigger) {
-      void run(id, trigger).catch((error: unknown) => log.warn({ error, session_id: id, trigger }, "phase boundary failed"));
+      return run(id, trigger).catch((error: unknown) => log.warn({ error, session_id: id, trigger }, "phase boundary failed"));
     }
   });
   return { stop, runOnce: run };

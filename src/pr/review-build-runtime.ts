@@ -14,7 +14,7 @@ interface ReviewBuildDeps {
     Promise<SavedBuildRequest & { expiresAt: string }>;
   dispatch(requestId: string): Promise<BuildDispatchResult>;
   reconcile(requestId: string): Promise<BuildDispatchResult>;
-  notify(sessionId: string | null, text: string): void;
+  notify(sessionId: string | null, text: string): void | Promise<void>;
   warn(message: string): void;
   now?: () => number;
 }
@@ -33,7 +33,7 @@ export function createReviewBuildRuntime(deps: ReviewBuildDeps) {
   let controller: AbortController | undefined;
 
   async function finish(id: string, build: PendingReviewBuild, result: BuildDispatchResult | { status: "expired_result_unknown" }) {
-    deps.notify(build.sessionId, buildResultText(build, result));
+    await deps.notify(build.sessionId, buildResultText(build, result));
     await deps.store.finish(id);
   }
 
@@ -89,7 +89,7 @@ export function createReviewBuildRuntime(deps: ReviewBuildDeps) {
         }
       } catch {
         deps.warn("OS build export or dispatch failed");
-        if (!signal.aborted) deps.notify(pr.sessionId ?? null, `PR #${pr.number} ${headSha.slice(0, 12)} の ${profile.os} ビルドで依頼の作成または配送に失敗しました。`);
+        if (!signal.aborted) await deps.notify(pr.sessionId ?? null, `PR #${pr.number} ${headSha.slice(0, 12)} の ${profile.os} ビルドで依頼の作成または配送に失敗しました。`);
       } finally {
         active.delete(id);
       }

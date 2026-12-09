@@ -6,7 +6,8 @@ export function registerPushWarningChannel(channel: PushWarningChannel): () => v
   return () => { channels.delete(channel); };
 }
 export async function requestDiscordPushWarning(prompt: PushWarningPrompt): Promise<PushWarningDecision> {
-  const owners = [...channels].filter((channel) => channel.owns(prompt.sessionId));
+  const owners: PushWarningChannel[] = [];
+  for (const channel of channels) if (await channel.owns(prompt.sessionId)) owners.push(channel);
   // Ambiguous ownership and unavailable bots never fall back to a hidden desktop.
   if (owners.length !== 1) return "unavailable";
   return owners[0].request(prompt);

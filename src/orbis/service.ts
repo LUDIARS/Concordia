@@ -10,7 +10,7 @@ export interface OrbisService {
 }
 
 export function createOrbisService(deps: {
-  findSession: (id: string) => { status: string } | null | undefined;
+  findSession: (id: string) => Promise<{ status: string } | null | undefined> | { status: string } | null | undefined;
   token: () => string | undefined;
   discover: () => Promise<OrbisEndpoint>;
   call?: (request: OrbisRequest, connection: OrbisConnection) => Promise<CallToolResult>;
@@ -19,17 +19,17 @@ export function createOrbisService(deps: {
     async execute(sessionId, operation, input) {
       if (!OrbisClientId.safeParse(sessionId).success) throw new OrbisError("orbis_invalid_request");
       const request = parseOrbisRequest(operation, input);
-      const authorize = (): void => {
-        const denied = authorizeOrbisRequest(deps.findSession(sessionId), operation);
+      const authorize = async (): Promise<void> => {
+        const denied = authorizeOrbisRequest(await deps.findSession(sessionId), operation);
         if (denied) throw new OrbisError(denied);
       };
-      authorize();
+      await authorize();
       const token = deps.token();
       if (!token) throw new OrbisError("orbis_token_missing");
       if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new OrbisError("orbis_unauthorized");
       const endpoint = await deps.discover();
       // Discovery is asynchronous: do not start a new browser operation after session ownership ends.
-      authorize();
+      await authorize();
       return (deps.call ?? callOrbisTool)(request, { ...endpoint, token, clientId: sessionId });
     },
   };

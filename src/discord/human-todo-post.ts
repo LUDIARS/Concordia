@@ -67,14 +67,14 @@ export function resolveHumanTodoMention(input: {
 
 /** 投稿できたら true。送れなかった report は記録を戻して false を返す。 */
 export async function postHumanTodoChange(deps: HumanTodoPostDeps, ev: HumanTodoChange): Promise<boolean> {
-  const session = deps.sessions.findSession(ev.target_session_id);
+  const session = await deps.sessions.findSession(ev.target_session_id);
   if (!session) return false;
-  const release = () => {
-    if (ev.change === "report" && ev.digest) releaseHumanTodoReport(deps.sessions, ev.target_session_id, ev.digest);
+  const release = async () => {
+    if (ev.change === "report" && ev.digest) await releaseHumanTodoReport(deps.sessions, ev.target_session_id, ev.digest);
   };
   const client = await deps.webhooks.getForSession(ev.target_session_id);
   if (!client) {
-    release();
+    await release();
     return false;
   }
   let configured: string | null = null;
@@ -90,7 +90,7 @@ export async function postHumanTodoChange(deps: HumanTodoPostDeps, ev: HumanTodo
     allowedMentions: mention ? { parse: [], users: [mention] } : { parse: [] },
   });
   if (!sent) {
-    release();
+    await release();
     deps.log.warn(`human todo post failed session=${ev.target_session_id} change=${ev.change}`);
     return false;
   }
@@ -107,6 +107,6 @@ export async function postHumanTodoChange(deps: HumanTodoPostDeps, ev: HumanTodo
     if (pinned && channelId) next = { channel_id: channelId, message_id: sent.id };
     else deps.log.warn(`human todo pin failed session=${ev.target_session_id} message=${sent.id}`);
   }
-  deps.sessions.updateMetadata(ev.target_session_id, (metadata) => ({ ...metadata, [DISCORD_HUMAN_TODO_PIN_KEY]: next }));
+  await deps.sessions.updateMetadata(ev.target_session_id, (metadata) => ({ ...metadata, [DISCORD_HUMAN_TODO_PIN_KEY]: next }));
   return true;
 }

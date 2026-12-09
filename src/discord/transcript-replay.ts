@@ -15,6 +15,7 @@
 import type { ConcordiaEvent } from "../events.js";
 import { eventBus } from "../events.js";
 import type { TranscriptLogEntry } from "../db/transcript-logs-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /**
  * egress が実際に Discord へ投稿する kind のみ再放流する (text / summary。
@@ -30,7 +31,7 @@ export interface TranscriptReplaySource {
   listBySession(
     session_id: string,
     opts?: { limit?: number; tail?: boolean },
-  ): TranscriptLogEntry[];
+  ): Awaitable<TranscriptLogEntry[]>;
 }
 
 export interface TranscriptReplayDeps {
@@ -49,14 +50,14 @@ export interface TranscriptReplayDeps {
  *   までの短い窓でライブ配信済み frame が混ざり得るが、 損失より重複を許容する。)
  * @returns 再放流した frame 数。
  */
-export function replayPersistedTranscript(
+export async function replayPersistedTranscript(
   deps: TranscriptReplayDeps,
   sessionId: string,
   upToId: number,
-): number {
+): Promise<number> {
   if (upToId <= 0) return 0;
   const emit = deps.emit ?? ((ev: ConcordiaEvent) => eventBus.emit(ev));
-  const entries = deps.transcriptLogs.listBySession(sessionId, {
+  const entries = await deps.transcriptLogs.listBySession(sessionId, {
     limit: REPLAY_MAX_FRAMES,
     tail: true,
   });

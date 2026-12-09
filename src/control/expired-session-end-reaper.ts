@@ -60,27 +60,27 @@ export async function reapExpiredSessionEnds(
   // instead of treating every pending marker as expired.
   if (!Number.isFinite(opts.nowSec) || !Number.isFinite(opts.graceSec) || opts.graceSec < 0) return result;
   const cutoff = opts.nowSec - opts.graceSec;
-  for (const row of deps.repo.findEndedWithPendingMarkerOlderThan(cutoff, SESSION_END_PENDING_AT_KEY)) {
+  for (const row of await deps.repo.findEndedWithPendingMarkerOlderThan(cutoff, SESSION_END_PENDING_AT_KEY)) {
     if (!hasSessionEndRecoveryExpired(row, opts.nowSec, opts.graceSec)) continue;
     result.candidates.push(row.id);
     if (opts.dryRun) continue;
     // A connected wrapper is entitled to a longer save window, not an infinite exemption.
-    const current = deps.repo.findSession(row.id);
+    const current = await deps.repo.findSession(row.id);
     if (
       !current
       || !isSameSessionEndRecoveryRequest(row, current)
       || !hasSessionEndRecoveryExpired(current, opts.nowSec, opts.graceSec)
     ) continue;
-    const isStillOwned = (): boolean => {
-      const latest = deps.repo.findSession(row.id);
+    const isStillOwned = async (): Promise<boolean> => {
+      const latest = await deps.repo.findSession(row.id);
       return isSameSessionEndRecoveryRequest(current, latest)
         && latest !== null && hasSessionEndRecoveryExpired(latest, opts.nowSec, opts.graceSec)
-        && (deps.stopDeps?.isStillOwned?.() ?? true);
+        && (await deps.stopDeps?.isStillOwned?.() ?? true);
     };
     const stop = await stopCompletedSessionProcesses(current.metadata, { ...deps.stopDeps, isStillOwned });
     if (stop.ok) {
       // Another request may have been issued while the OS stop was awaiting its response.
-      if (isStillOwned()) deps.repo.mergeMetadata(row.id, { [SESSION_END_PENDING_AT_KEY]: null });
+      if (await isStillOwned()) await deps.repo.mergeMetadata(row.id, { [SESSION_END_PENDING_AT_KEY]: null });
       result.stopped.push({ sessionId: row.id, stop });
     } else {
       result.failed.push({ sessionId: row.id, stop });

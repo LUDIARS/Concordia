@@ -25,6 +25,7 @@ import type { StatsRepo } from "../db/stats-repo.js";
 import type { TasksRepo } from "../db/tasks-repo.js";
 import { createChildLogger } from "../shared/logger.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("stat-scheduler");
 
@@ -44,13 +45,13 @@ export interface StatSchedulerDeps {
   /** テスト用. tick 間隔をテスト時短縮する場合に上書き. */
   tickMs?: number;
   /** 現況報告を求めないセッション (管制セッション自身。spec/feature/control-session.md §1)。 */
-  skipSession?: (session: ReturnType<SessionsRepo["listSessions"]>[number]) => boolean;
+  skipSession?: (session: Awaited<ReturnType<SessionsRepo["listSessions"]>>[number]) => boolean;
 }
 
 export interface StatSchedulerHandle {
   stop: () => void;
   /** その瞬間のチェックを 1 度走らせる. enqueue した task の数を返す. */
-  runOnce: () => number;
+  runOnce: () => Awaitable<number>;
 }
 
 export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle {
@@ -58,7 +59,7 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
   const tickMs = deps.tickMs ?? SCHEDULER_TICK_MS;
   let stopped = false;
 
-  function runOnce(): number {
+  async function runOnce(): Promise<number> {
     if (stopped) return 0;
     const t = now();
     const cutoff = t - STAT_POLL_INTERVAL_SEC;
@@ -67,7 +68,7 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
     let intervalEnqueued = 0;
     let idleEnqueued = 0;
 
-    const active = deps.sessions.listSessions({ status: "active" });
+    const active = await deps.sessions.listSessions({ status: "active" });
     for (const s of active) {
       if (deps.skipSession?.(s)) continue;
       const intervalEligible =
@@ -86,7 +87,7 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
       }
 
       // idle トリガ: 最後の user prompt から 5 分以上、 かつ lastPrompt 以降に stat-collect 未投入
-      const lastPrompt = deps.sessions.lastEventTsByKind(s.id, "prompt") ?? s.started_at;
+      const lastPrompt = await deps.sessions.lastEventTsByKind(s.id, "prompt") ?? s.started_at;
       if (lastPrompt <= idleCutoff && !deps.tasks.hasTaskSince(s.id, "stat-collect", lastPrompt)) {
         enqueueStatCollect(s, "idle", t);
         idleEnqueued++;
@@ -100,7 +101,7 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
     return enqueued;
   }
 
-  function enqueueStatCollect(s: ReturnType<SessionsRepo["listSessions"]>[number], trigger: "interval" | "idle", atNow: number): void {
+  function enqueueStatCollect(s: Awaited<ReturnType<SessionsRepo["listSessions"]>>[number], trigger: "interval" | "idle", atNow: number): void {
     const role = parseRole(s.metadata);
     deps.tasks.enqueue({
       session_id: s.id,

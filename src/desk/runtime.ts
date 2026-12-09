@@ -53,7 +53,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
   const routingPorts = createDeskRoutingPorts(deps.routing, repo, deps.concordiaUrl);
   const service = new DeskService(repo, {
     now: Date.now, id: randomUUID, isEnabled: deps.isEnabled, projects: deps.routing.projects,
-    canClaim: (id, project) => routingPorts.projectControl(project)?.id === id,
+    canClaim: async (id, project) => (await routingPorts.projectControl(project))?.id === id,
     delegationRun: routingPorts.delegationRun,
     requestForChildSession: routingPorts.requestForChildSession,
   });
@@ -127,7 +127,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
       const now = Date.now();
       if (now >= nextRetirementCheck) {
         nextRetirementCheck = now + 60_000;
-        routingPorts.retireSuperseded();
+        void routingPorts.retireSuperseded().catch((error) => log.error({ err: error }, "desk retirement check failed"));
       }
     } catch (error) { log.error({ err: error }, "desk tick failed"); }
   }, DESK_TICK_MS);

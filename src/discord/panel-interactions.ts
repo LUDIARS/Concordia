@@ -20,13 +20,15 @@ import {
 import type { SessionLookup } from "./reactions.js";
 
 /** マージ対象の同定に必要なセッション行 (SessionsRepo の部分)。 */
+interface PanelSessionRow {
+  repo_path: string;
+  status: string;
+  repo_origin: string | null;
+  branch: string | null;
+}
+
 export interface PanelSessionLookup extends SessionLookup {
-  findSession(sessionId: string): {
-    repo_path: string;
-    status: string;
-    repo_origin: string | null;
-    branch: string | null;
-  } | null;
+  findSession(sessionId: string): Promise<PanelSessionRow | null> | PanelSessionRow | null;
 }
 
 export interface PanelInteractionDeps {
@@ -106,7 +108,7 @@ async function loadPrPanelState(
   deps: PanelInteractionDeps,
   sessionId: string,
 ): Promise<Omit<PrPanelState, "result">> {
-  const session = deps.sessionsRepo?.findSession(sessionId) ?? null;
+  const session = (await deps.sessionsRepo?.findSession(sessionId)) ?? null;
   let openPullRequests: PrPanelState["openPullRequests"] = [];
   try {
     openPullRequests = (await operations.listOpenLocalPrs(sessionId)).map((pr) => ({

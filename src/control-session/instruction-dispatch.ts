@@ -9,6 +9,7 @@ import {
   type EligibilityProbes,
   type IneligibleReason,
 } from "./instruction-eligibility.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const CONTROL_INJECT_SOURCE = "auto:control";
 
@@ -18,7 +19,7 @@ export type InstructionOrigin =
   | { kind: "human"; label: string };
 
 export interface InjectPort {
-  canDeliver(event: ControlInjectEvent): boolean;
+  canDeliver(event: ControlInjectEvent): Awaitable<boolean>;
   emit(event: ControlInjectEvent): void;
 }
 
@@ -54,7 +55,7 @@ export async function dispatchControlInstruction(input: {
   targets: readonly string[];
   text: string;
   origin: InstructionOrigin;
-  findSession(sessionId: string): SessionRow | null;
+  findSession(sessionId: string): Awaitable<SessionRow | null>;
   probes: EligibilityProbes;
   inject: InjectPort;
   nowMs: number;
@@ -62,7 +63,7 @@ export async function dispatchControlInstruction(input: {
   const result: DispatchResult = { delivered: [], skipped: [] };
   const body = renderInstructionText(input.origin, input.text);
   for (const sessionId of [...new Set(input.targets)]) {
-    const eligibility = await checkInstructionEligibility(input.findSession(sessionId), input.probes);
+    const eligibility = await checkInstructionEligibility(await input.findSession(sessionId), input.probes);
     if (!eligibility.ok) {
       result.skipped.push({ session_id: sessionId, reason: eligibility.reason });
       continue;
@@ -72,7 +73,7 @@ export async function dispatchControlInstruction(input: {
       source: CONTROL_INJECT_SOURCE, ts: Math.floor(input.nowMs / 1000),
     };
     // 届けられない (WS 未接続など) ものは送信済みにしない。
-    if (!input.inject.canDeliver(event)) {
+    if (!await input.inject.canDeliver(event)) {
       result.skipped.push({ session_id: sessionId, reason: "undeliverable" });
       continue;
     }

@@ -4,6 +4,14 @@ import type { GeniusCard, GeniusClient } from "../inquiry/genius-client.js";
 import { DirectorRepo } from "./repo.js";
 import { DEFAULT_PATROL_LIMITS } from "./patrol.js";
 import { emitStepChanged } from "./step-events.js";
+import { createChildLogger } from "../shared/logger.js";
+
+const log = createChildLogger("director");
+
+/** 工程確定後の通知 (セッション台帳への記録を伴い非同期になりうる)。 確定は済んでいるので待たず、 失敗は記録する。 */
+function notifyAfterCommit(label: string, result: void | Promise<void> | undefined): void {
+  void Promise.resolve(result).catch((error: unknown) => log.warn({ err: (error as Error).message }, `director ${label} notice failed`));
+}
 import type {
   CreateDirectorCaseInput,
   CreateDirectorStepInput,
@@ -28,14 +36,14 @@ export class DirectorService {
     genius: GeniusClient;
     scoreMin: number;
     now?: () => number;
-    onPlanApproved?: (directorCase: DirectorCase, step: DirectorStep, plan: DirectorDecisionRecord) => void;
+    onPlanApproved?: (directorCase: DirectorCase, step: DirectorStep, plan: DirectorDecisionRecord) => void | Promise<void>;
     onPlanRevisionRequested?: (
       directorCase: DirectorCase,
       step: DirectorStep,
       plan: DirectorDecisionRecord,
       instruction: string,
-    ) => void;
-    onPlanDiscarded?: (directorCase: DirectorCase, step: DirectorStep, plan: DirectorDecisionRecord) => void;
+    ) => void | Promise<void>;
+    onPlanDiscarded?: (directorCase: DirectorCase, step: DirectorStep, plan: DirectorDecisionRecord) => void | Promise<void>;
     /**
      * Decision Request が ask_human で確定し工程を止めたときに呼ぶ (設問カード束ね投稿用)。
      * plan 提出由来の ask_human (設計カード経路) では呼ばない。
@@ -255,7 +263,7 @@ export class DirectorService {
         handoff_note: "plan-discarded",
         plan_answer: { decisionId: plan.id, answer: "discard" },
       });
-      this.deps.onPlanDiscarded?.(directorCase, updated, plan);
+      notifyAfterCommit("plan discarded", this.deps.onPlanDiscarded?.(directorCase, updated, plan));
       return updated;
     }
     if (input.action === "revise") {
@@ -268,7 +276,7 @@ export class DirectorService {
         handoff_note: instruction,
         plan_answer: { decisionId: plan.id, answer: `revise: ${instruction}` },
       });
-      this.deps.onPlanRevisionRequested?.(directorCase, updated, plan, instruction);
+      notifyAfterCommit("plan revision", this.deps.onPlanRevisionRequested?.(directorCase, updated, plan, instruction));
       return updated;
     }
     const updated = this.updateStep({
@@ -278,7 +286,7 @@ export class DirectorService {
       handoff_note: "plan-approved",
       plan_answer: { decisionId: plan.id, answer: "approve" },
     });
-    this.deps.onPlanApproved?.(directorCase, updated, plan);
+    notifyAfterCommit("plan approved", this.deps.onPlanApproved?.(directorCase, updated, plan));
     return updated;
   }
 

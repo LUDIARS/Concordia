@@ -3,6 +3,7 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { ChatPlatformPost } from "../platform/chat-platform.js";
 import type { SessionEventRow } from "../shared/types.js";
 import { parseRequesterSource, type Requester } from "./requester.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface IdleNudgeTimerHandle {
   unref?: () => void;
@@ -105,8 +106,8 @@ export function buildIdleNudgeText(requesters: readonly Requester[], seconds: nu
 }
 
 export interface IdleNudgeNotifyDeps {
-  listEvents(sessionId: string): SessionEventRow[];
-  isActiveSession(sessionId: string): boolean;
+  listEvents(sessionId: string): Awaitable<SessionEventRow[]>;
+  isActiveSession(sessionId: string): Awaitable<boolean>;
   postToSession(input: ChatPlatformPost): Promise<void>;
   seconds: number;
   /**
@@ -117,8 +118,8 @@ export interface IdleNudgeNotifyDeps {
 }
 
 export async function notifyIdleNudge(deps: IdleNudgeNotifyDeps, sessionId: string): Promise<void> {
-  if (!deps.isActiveSession(sessionId)) return;
-  const requesters = collectIdleNudgeRequesters(deps.listEvents(sessionId));
+  if (!await deps.isActiveSession(sessionId)) return;
+  const requesters = collectIdleNudgeRequesters(await deps.listEvents(sessionId));
   const supervisor = deps.supervisor;
   if (supervisor && !requesters.some((r) => r.platform === supervisor.platform && r.userId === supervisor.userId)) {
     requesters.push(supervisor);
@@ -145,16 +146,16 @@ export interface StartIdleNudgeHandle {
 
 export function startIdleNudge(opts: StartIdleNudgeOptions): StartIdleNudgeHandle {
   const enabled = Math.floor(opts.seconds) > 0;
-  const isActiveSession = (sessionId: string): boolean =>
-    opts.repo.findSession(sessionId)?.status === "active";
+  const isActiveSession = async (sessionId: string): Promise<boolean> =>
+    (await opts.repo.findSession(sessionId))?.status === "active";
   const supervisors = new Map<string, Requester>();
   const idle = createIdleNudge({
     seconds: opts.seconds,
     keepTimersRefed: opts.keepTimersRefed,
     log: opts.log,
-    notify: (sessionId) =>
-      notifyIdleNudge({
-        listEvents: (id) => opts.repo.eventsByKind(id, "inject"),
+    notify: async (sessionId) =>
+      await notifyIdleNudge({
+        listEvents: async (id) => await opts.repo.eventsByKind(id, "inject"),
         isActiveSession,
         postToSession: opts.postToSession,
         seconds: opts.seconds,
@@ -162,9 +163,13 @@ export function startIdleNudge(opts: StartIdleNudgeOptions): StartIdleNudgeHandl
       }, sessionId),
   });
 
+  // 判定に DB を待つ event があるので、 arm と clear が届いた順に効くよう 1 件ずつ処理する。
+  let chain: Promise<void> = Promise.resolve();
   const unsubscribe = eventBus.subscribe((ev) => {
     if (!enabled) return;
-    handleIdleNudgeEvent(idle, isActiveSession, supervisors, ev);
+    chain = chain
+      .then(() => handleIdleNudgeEvent(idle, isActiveSession, supervisors, ev))
+      .catch((error) => opts.log?.warn(`idle nudge event handling failed: ${(error as Error).message}`));
   });
   opts.log?.info(enabled
     ? `idle nudge started (${Math.floor(opts.seconds)}s)`
@@ -184,12 +189,12 @@ export function shouldClearIdleNudgeFromFrame(ev: Extract<ConcordiaEvent, { type
   return payload?.role === "user";
 }
 
-function handleIdleNudgeEvent(
+async function handleIdleNudgeEvent(
   idle: IdleNudgeHandle,
-  isActiveSession: (sessionId: string) => boolean,
+  isActiveSession: (sessionId: string) => Awaitable<boolean>,
   supervisors: Map<string, Requester>,
   ev: ConcordiaEvent,
-): void {
+): Promise<void> {
   if (ev.type === "transcript.frame") {
     if (shouldClearIdleNudgeFromFrame(ev)) {
       idle.clear(ev.target_session_id);
@@ -198,7 +203,7 @@ function handleIdleNudgeEvent(
     return;
   }
   if (ev.type === "inquiry.resolved") {
-    if (ev.decision === "ask_human" && isActiveSession(ev.target_session_id)) {
+    if (ev.decision === "ask_human" && await isActiveSession(ev.target_session_id)) {
       if (ev.supervisor_user_id) supervisors.set(ev.target_session_id, { platform: "discord", userId: ev.supervisor_user_id });
       idle.arm(ev.target_session_id);
     } else {

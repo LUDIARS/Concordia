@@ -21,6 +21,7 @@ import { ControlCardsRepository } from "./repository.js";
 import { ControlCardsService } from "./service.js";
 import { createCardSources } from "./sources.js";
 import type { DeskRequest } from "../desk/desk-request-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const CONTROL_CARDS_TICK_MS = 60 * 1000;
 const ENDED_STATUSES = new Set(["ended", "lost"]);
@@ -31,7 +32,7 @@ export interface ControlCardsRuntimeDeps {
   isEnabled: () => boolean;
   isDotsTriageEnabled: () => boolean;
   settings: { get(key: string): string | null; set(key: string, value: string): void };
-  projectOf: (sessionId: string) => string | null;
+  projectOf: (sessionId: string) => Awaitable<string | null>;
   webUrl: (path: string) => string;
   instructions: {
     register: (input: RegisterInput) => Promise<{ id: string }>;
@@ -79,7 +80,7 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
 
   async function tick(): Promise<void> {
     if (!deps.isEnabled()) return;
-    syncControlCards({ repo, sources, sessionEnded, ownership: () => readCardOwnership(deps.db), now: Date.now, id: randomUUID, onChange, log: deps.log });
+    await syncControlCards({ repo, sources, sessionEnded, ownership: () => readCardOwnership(deps.db), now: Date.now, id: randomUUID, onChange, log: deps.log });
     try { await triage.tick(); } catch (error) { deps.log.warn(`card_triage dispatch failed: ${String(error)}`); }
     await runReminders({ repo, delivery, now: Date.now, isQuietHours: (ms) => isQuietHours(new Date(ms)), log: deps.log });
   }
@@ -87,12 +88,10 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
   const unsubscribeMessages = eventBus.subscribe((event) => {
     // 本文は更新で後から届くことがあるので create / update の両方を見る (出所キーで 1 件にまとまる)。
     if (event.type !== "session.message") return;
-    try {
-      humanCommands.onSessionMessage({
-        sessionId: event.target_session_id, messageId: event.message.id,
-        authorType: event.message.author_type, content: event.message.content,
-      });
-    } catch (error) { deps.log.warn(`human-command card failed: ${String(error)}`); }
+    return humanCommands.onSessionMessage({
+      sessionId: event.target_session_id, messageId: event.message.id,
+      authorType: event.message.author_type, content: event.message.content,
+    }).catch((error) => deps.log.warn(`human-command card failed: ${String(error)}`));
   });
   const unsubscribeInstructions = deps.instructions.subscribe((event: InstructionEvent) => {
     triage.onInstructionEvent(event);

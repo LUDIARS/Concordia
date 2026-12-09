@@ -2,6 +2,7 @@ import { ChannelType, MessageFlags, MessageType, PermissionFlagsBits,
   type Client, type GuildBasedChannel, type Message } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { canSharePinnedContent, isSharedSaveAction, sharedContent } from "./company-pin-sharing-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 interface ShareSource { channelId: string; messageId: string }
 export interface CompanyPinSharingDeps {
@@ -9,7 +10,7 @@ export interface CompanyPinSharingDeps {
   config: Pick<DiscordConfigRepo, "compareAndSwap">;
   target: () => { guildId: string; channelId: string } | null;
   isStopped: () => boolean;
-  isPrivateOrForeign: (channelId: string) => boolean;
+  isPrivateOrForeign: (channelId: string) => Awaitable<boolean>;
   log: { warn(message: string): void };
 }
 
@@ -59,7 +60,7 @@ export class CompanyPinSharing {
       this.deps.log.warn("company-pin-sharing: company chitchat is not configured");
       return;
     }
-    if (source.channelId === target.channelId || this.deps.isPrivateOrForeign(source.channelId)) return;
+    if (source.channelId === target.channelId || await this.deps.isPrivateOrForeign(source.channelId)) return;
     const channel = await this.deps.client.channels.fetch(source.channelId, { force: true });
     const destination = await this.deps.client.channels.fetch(target.channelId, { force: true });
     if (!channel || !destination || channel.isDMBased() || destination.isDMBased()
@@ -91,7 +92,7 @@ export class CompanyPinSharing {
     // Recheck lifetime and runtime binding after reads, before claiming the external side effect.
     const current = this.deps.target();
     if (this.deps.isStopped() || current?.guildId !== target.guildId || current.channelId !== target.channelId
-      || this.deps.isPrivateOrForeign(source.channelId)) return;
+      || await this.deps.isPrivateOrForeign(source.channelId)) return;
     const key = `company-pin-share:${target.guildId}:${source.channelId}:${source.messageId}`;
     const sending = JSON.stringify({ state: "sending", channelId: target.channelId });
     if (!this.deps.config.compareAndSwap(key, null, sending)) return;

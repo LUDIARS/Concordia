@@ -24,11 +24,11 @@ export interface LictorTarget {
  * Returns the lictor sidecar port for a session, or an error string
  * describing why it isn't reachable.
  */
-export function resolveLictorTarget(
+export async function resolveLictorTarget(
   repo: SessionsRepo,
   sessionId: string,
-): LictorTarget | { error: string } {
-  const s = repo.findSession(sessionId);
+): Promise<LictorTarget | { error: string }> {
+  const s = await repo.findSession(sessionId);
   if (!s) return { error: "session not found" };
   if (s.status !== "active") return { error: `session is ${s.status}` };
   if (!s.metadata) return { error: "session has no metadata — was it lictor-wrapped?" };

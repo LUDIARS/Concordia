@@ -19,6 +19,7 @@ import {
   LAUNCH_BRIEF_RESEND_HEADER,
   type LaunchBriefNotice,
 } from "./delivery-policy.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const LAUNCH_BRIEF_POLL_MS = 5_000;
 
@@ -35,15 +36,15 @@ export interface LaunchBrief {
 }
 
 export interface LaunchBriefWatchPorts {
-  userTexts(sessionId: string): string[];
+  userTexts(sessionId: string): Awaitable<string[]>;
   /** 子が終了したか (終了した子の監視は通知せずに終える)。 */
-  isEnded(sessionId: string): boolean;
+  isEnded(sessionId: string): Awaitable<boolean>;
   /** 親へ inject できるか。 */
-  isActive(sessionId: string): boolean;
+  isActive(sessionId: string): Awaitable<boolean>;
   readPromptFile(path: string): Promise<string | null>;
   removeFile(path: string): Promise<void>;
   postThread(sessionId: string, text: string): void;
-  injectParent(parentSessionId: string, text: string): void;
+  injectParent(parentSessionId: string, text: string): void | Promise<void>;
   resend(sessionId: string, text: string, source: string): void;
   /** epoch 秒。 */
   now(): number;
@@ -54,7 +55,7 @@ export interface LaunchBriefWatchPorts {
 
 export interface LaunchBriefWatch {
   track(brief: LaunchBrief): void;
-  onEvent(sessionId: string, kind: string, payload: Record<string, unknown>): void;
+  onEvent(sessionId: string, kind: string, payload: Record<string, unknown>): void | Promise<void>;
   sweep(): Promise<void>;
   isTracking(sessionId: string): boolean;
 }
@@ -87,7 +88,7 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
     }
   };
 
-  const notify = (entry: Tracked, notice: LaunchBriefNotice): void => {
+  const notify = async (entry: Tracked, notice: LaunchBriefNotice): Promise<void> => {
     // 片方の通知の失敗で、 もう片方と再送を止めない。
     try {
       ports.postThread(entry.sessionId, buildLaunchBriefThreadText(notice));
@@ -95,22 +96,22 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
       ports.warn(`launch brief thread notice failed session=${entry.sessionId}: ${String(error)}`);
     }
     const parent = entry.parentSessionId;
-    if (!parent || !ports.isActive(parent)) return;
+    if (!parent || !await ports.isActive(parent)) return;
     try {
-      ports.injectParent(parent, buildLaunchBriefParentText(entry.sessionId, notice));
+      await ports.injectParent(parent, buildLaunchBriefParentText(entry.sessionId, notice));
     } catch (error) {
       ports.warn(`launch brief parent notice failed parent=${parent}: ${String(error)}`);
     }
   };
 
   const judge = async (entry: Tracked): Promise<void> => {
-    if (ports.isEnded(entry.sessionId)) return finish(entry);
+    if (await ports.isEnded(entry.sessionId)) return finish(entry);
     const fullText = entry.promptFilePath ? await ports.readPromptFile(entry.promptFilePath) : null;
     // ファイルを読む間に event で監視が終わった / 差し替わった場合は何もしない。
     if (tracked.get(entry.sessionId) !== entry) return;
     const lossReason = entry.lossReason;
     const verdict = judgeLaunchBrief({
-      userTexts: ports.userTexts(entry.sessionId),
+      userTexts: await ports.userTexts(entry.sessionId),
       briefTexts: fullText ? [entry.text, fullText] : [entry.text],
       now: ports.now(),
       dueAt: entry.dueAt,
@@ -119,19 +120,19 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
     if (verdict === "wait") return;
     if (verdict === "arrived") return finish(entry);
     if (verdict === "unconfirmed") {
-      notify(entry, { kind: "unconfirmed" });
+      await notify(entry, { kind: "unconfirmed" });
       return finish(entry);
     }
     const reason = lossReason ?? "user 発言なし";
     if (entry.resent) {
-      notify(entry, { kind: "gave_up", reason });
+      await notify(entry, { kind: "gave_up", reason });
       return finish(entry);
     }
     // 記録先行: 送る前に再送済みにして、 次の走査で重ねて送らない。
     entry.resent = true;
     entry.lossReason = null;
     entry.dueAt = ports.now() + LAUNCH_BRIEF_DEADLINE_SEC;
-    notify(entry, { kind: "resending", reason });
+    await notify(entry, { kind: "resending", reason });
     ports.resend(entry.sessionId, `${LAUNCH_BRIEF_RESEND_HEADER}${fullText ?? entry.text}`, entry.source);
   };
 
@@ -162,7 +163,7 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
       });
       stopTimer ??= ports.every(LAUNCH_BRIEF_POLL_MS, () => void sweep());
     },
-    onEvent(sessionId, kind, payload) {
+    async onEvent(sessionId, kind, payload) {
       const entry = tracked.get(sessionId);
       if (!entry) return;
       const signal = classifyLaunchBriefEvent(kind, payload, {
@@ -179,14 +180,14 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
         case "fallback":
           // Lictor はファイルを読み終えている。
           releaseFile(entry);
-          if (signal.notify) notify(entry, { kind: "fallback", reason: signal.reason });
+          if (signal.notify) await notify(entry, { kind: "fallback", reason: signal.reason });
           return;
         case "lost":
           entry.lossReason = signal.reason;
           entry.dueAt = Math.min(entry.dueAt, ports.now() + LAUNCH_BRIEF_LOSS_GRACE_SEC);
           return;
         case "abandoned":
-          notify(entry, { kind: "gave_up", reason: signal.reason });
+          await notify(entry, { kind: "gave_up", reason: signal.reason });
           return finish(entry);
       }
     },

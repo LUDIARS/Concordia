@@ -15,6 +15,7 @@
 
 import { eventBus, type ConcordiaEvent } from "../events.js";
 import { createChildLogger } from "../shared/logger.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("parttimer-clockout");
 const DEFAULT_GRACE_MS = 90_000;
@@ -23,7 +24,7 @@ export interface ParttimerClockoutDeps {
   runs: { findRun(id: string): Promise<ClockoutRun | null> | ClockoutRun | null };
   /** call_name → 雇用形態カテゴリ。テンプレートが無ければ null。 */
   categoryOf: (callName: string) => Promise<string | null> | string | null;
-  sessions: { findSession(id: string): { id: string; status: string } | null };
+  sessions: { findSession(id: string): Awaitable<{ id: string; status: string } | null> };
   /** セッションを終了させる (loopback DELETE /v1/sessions/:id を bootstrap が配線)。 */
   endSession: (sessionId: string) => Promise<void>;
   graceMs?: number;
@@ -59,18 +60,22 @@ export function startParttimerClockout(deps: ParttimerClockoutDeps): ParttimerCl
     if (await deps.categoryOf(run.call_name) !== "parttimer") return;
     if (stopped || scheduled.has(event.run_id)) return;
     const childSessionId = run.child_session_id;
-    if (deps.sessions.findSession(childSessionId)?.status !== "active") return;
+    if ((await deps.sessions.findSession(childSessionId))?.status !== "active") return;
+    // セッション確認を待つ間に同じ run の通知が重なりうる。 タイマーは run 1 件につき 1 本に保つ。
+    if (stopped || scheduled.has(event.run_id)) return;
 
-    const timer = setTimer(() => {
+    const timer = setTimer(() => void (async () => {
       scheduled.delete(event.run_id);
       if (stopped) return;
       // 猶予中に自分で退勤 (Lictor shutdown) していれば何もしない。
-      if (deps.sessions.findSession(childSessionId)?.status !== "active") return;
+      if ((await deps.sessions.findSession(childSessionId))?.status !== "active") return;
       log.info({ run_id: event.run_id, session_id: childSessionId }, "parttimer clock-out: ending lingering session");
       void deps.endSession(childSessionId).catch((error) => {
         log.warn({ run_id: event.run_id, session_id: childSessionId, err: (error as Error).message }, "parttimer clock-out failed");
       });
-    }, graceMs);
+    })().catch((error) => {
+      log.warn({ run_id: event.run_id, session_id: childSessionId, err: (error as Error).message }, "parttimer clock-out check failed");
+    }), graceMs);
     scheduled.set(event.run_id, timer);
   };
 

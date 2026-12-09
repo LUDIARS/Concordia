@@ -14,13 +14,13 @@ import { resolveLictorTarget, type LictorTarget } from "./lictor-proxy.js";
 
 export const SATELLES_SIDECAR_PORT_KEY = "satelles_sidecar_port";
 
-export function resolveRuntimeSwitchTarget(
+export async function resolveRuntimeSwitchTarget(
   repo: Pick<SessionsRepo, "findSession">,
   sessionId: string,
-): LictorTarget | { error: string } {
-  const lictor = resolveLictorTarget(repo as SessionsRepo, sessionId);
+): Promise<LictorTarget | { error: string }> {
+  const lictor = await resolveLictorTarget(repo as SessionsRepo, sessionId);
   if (!("error" in lictor)) return lictor;
-  const row = repo.findSession(sessionId);
+  const row = await repo.findSession(sessionId);
   if (!row || row.status !== "active" || !row.metadata) return lictor;
   let meta: Record<string, unknown>;
   try {

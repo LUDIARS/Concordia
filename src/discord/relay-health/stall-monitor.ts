@@ -9,12 +9,13 @@
 
 import { createStallNoticeLedger, formatStallNotice, type StallNoticeLedger } from "./stall-notice.js";
 import type { RelayHealthSnapshot } from "./stall-snapshot.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 /** 判定の周期。 猶予 (180 秒) より十分短ければよい。 */
 export const RELAY_STALL_TICK_MS = 60 * 1000;
 
 export interface RelayStallMonitorPorts {
-  snapshot(nowSec: number): RelayHealthSnapshot;
+  snapshot(nowSec: number): Awaitable<RelayHealthSnapshot>;
   /** 報告チャンネルへ投稿する。 投稿できたかを返す。 */
   post(text: string): Promise<boolean>;
   now?: () => number;
@@ -32,7 +33,7 @@ export function createRelayStallMonitor(ports: RelayStallMonitorPorts): RelaySta
   return {
     async tick() {
       const nowSec = Math.floor(now() / 1000);
-      const snapshot = ports.snapshot(nowSec);
+      const snapshot = await ports.snapshot(nowSec);
       const stalled = snapshot.sessions.filter((session) => session.state === "stalled");
       const targets = new Set(ledger.select(stalled.map((session) => session.sessionId)));
       const toNotify = stalled.filter((session) => targets.has(session.sessionId));

@@ -142,7 +142,7 @@ export interface StalledSessionNudgeOptions {
    * idle・3 アウト・人間待ちに関係なく毎周呼ぶ — 人間向け通知の要否は報告側が
    * 前回からの変化で決めるので、AI への確認を止めている間も人間への報告は続く。
    */
-  reportHumanTodos?: (session: SessionRow) => void;
+  reportHumanTodos?: (session: SessionRow) => void | Promise<void>;
   /** 作業ツリーの HEAD と未コミット変更 (動きの指紋に使う)。未指定・失敗なら null。 */
   observeGit?: (session: SessionRow) => Promise<ObservedGitActivity | null>;
   /** サイドチャンネル現況の最終報告時刻 (epoch-sec)。未指定なら null。 */
@@ -381,7 +381,7 @@ export function startStalledSessionNudge(
   async function runOnce(): Promise<string[]> {
     if (!enabled) return [];
     const nowMs = now();
-    const active = opts.repo.findAllActive();
+    const active = await opts.repo.findAllActive();
     const activeIds = new Set(active.map((s) => s.id));
     // 消えた session の cooldown 記録を掃除。
     for (const id of lastNudge.keys()) {
@@ -395,7 +395,7 @@ export function startStalledSessionNudge(
       if (readResidentMarker(s.metadata) && !scope) continue; // Busy residents are tracked by their live run.
       if (opts.isAutoCheckDisabled?.(s)) continue;
       try {
-        opts.reportHumanTodos?.(s);
+        await opts.reportHumanTodos?.(s);
       } catch (e) {
         // 報告の失敗で AI への自動確認や他セッションの巡回を止めない。
         log.warn({ session_id: s.id, err: (e as Error).message }, "human todo report failed");
@@ -427,20 +427,20 @@ export function startStalledSessionNudge(
         continue;
       }
       // Cc の質問カード待ちは DB 1 本で判る。 transcript 末尾読みより安いので先に見る。
-      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || isHumanWaitActive(opts.repo, s.id)) {
-        skip(s.id, "pending_question_or_human_wait");
+      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
+        await skip(s.id, "pending_question_or_human_wait");
         continue;
       }
       const tail = await readTail(s);
       if (isAwaitingHumanInput(tail)) {
-        skip(s.id, "awaiting_human_input_ask");
+        await skip(s.id, "awaiting_human_input_ask");
         continue;
       }
       // 前回の自動確認が transcript 末尾に未応答のまま残っている = 反応が無い。
       // in-memory の lastNudge が消えていて (Cc 再起動後など) 活動時刻ゲートを
       // 素通りした場合も、 ここで再確認を止める。
       if (isUnansweredNudge(tail) && progressMs <= activityMs) {
-        skip(s.id, "previous_nudge_unanswered");
+        await skip(s.id, "previous_nudge_unanswered");
         continue;
       }
       // Progress is assessed by the assigned agent; no external state scan is needed for a report request.
@@ -449,36 +449,36 @@ export function startStalledSessionNudge(
       const aiWork = !!workState && isAiWorkInProgress(followupState);
       // 状態照会がある構成では unknown を含むどの状態でも 3 アウトで止めない (2026-11-16 neco 指示)。
       const strikeExempt = !scope && !!opts.resolveWorkState;
-      if (struckOut && !strikeExempt) { skip(s.id, "struck_out"); continue; }
+      if (struckOut && !strikeExempt) { await skip(s.id, "struck_out"); continue; }
       // The registry request may outlive the user's transition to a question card.
-      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || isHumanWaitActive(opts.repo, s.id)) {
-        skip(s.id, "pending_question_or_human_wait");
+      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
+        await skip(s.id, "pending_question_or_human_wait");
         continue;
       }
       // 委託 run は DB の口から読む (await)。 セッションの読み直しより前に済ませ、
       // 読み直しから inject までの間に await を挟まない。
       const latestRunId = scope ? (await opts.activeDelegationRunId?.(s)) ?? null : null;
-      const latest = opts.repo.findSession(s.id);
+      const latest = await opts.repo.findSession(s.id);
       if (!latest || latest.status !== "active") continue;
       if (latest.repo_path !== s.repo_path || latest.repo_origin !== s.repo_origin
         || latest.branch !== s.branch || latest.target_project !== s.target_project
         || readSubsidiaryId(latest.metadata) !== readSubsidiaryId(s.metadata)
-        || latest.current_task !== s.current_task) { skip(s.id, "session_changed"); continue; }
-      if (isWaitingForHumanResponse(opts.repo,s.id)) { skip(s.id, "awaiting_human_response"); continue; }
-      if (!strikeExempt && isAutoConfirmStruckOut(latest.metadata)) { skip(s.id, "struck_out"); continue; }
+        || latest.current_task !== s.current_task) { await skip(s.id, "session_changed"); continue; }
+      if (await isWaitingForHumanResponse(opts.repo,s.id)) { await skip(s.id, "awaiting_human_response"); continue; }
+      if (!strikeExempt && isAutoConfirmStruckOut(latest.metadata)) { await skip(s.id, "struck_out"); continue; }
       if (scope && (progressScope(latest.metadata, latestRunId) !== scope
         || !canRequestProgress(latest.metadata, nowMs, intervalMs,
           opts.progressLimits ?? { maxContinuations: 6, maxRuntimeSec: 7200 }))) continue;
       const text = scope ? buildProgressReportGuidance() : buildNudgeText(s.provider, workState);
       const injection = { type: "session.inject" as const, target_session_id: s.id,
         text, source: STALL_NUDGE_SOURCE, ts: Math.floor(nowMs / 1000) };
-      if (!eventBus.canDeliverInject(injection)) { skip(s.id, "undeliverable"); continue; }
-      if (!claimNudgeDelivery(opts.repo,s.id,activityMs,nowMs, scope ? intervalMs : 0)) { skip(s.id, "delivery_claim_lost"); continue; }
+      if (!await eventBus.canDeliverInject(injection)) { await skip(s.id, "undeliverable"); continue; }
+      if (!await claimNudgeDelivery(opts.repo,s.id,activityMs,nowMs, scope ? intervalMs : 0)) { await skip(s.id, "delivery_claim_lost"); continue; }
       lastNudge.set(s.id, nowMs);
-      const strikes = recordAutoConfirmStrike(opts.repo, s.id);
+      const strikes = await recordAutoConfirmStrike(opts.repo, s.id);
       // 観測された動きが前回と同じかを記録する。状態照会が無い構成・委託の定期進捗は比べない。
       const progress = !scope && opts.resolveWorkState
-        ? recordFollowupProgress(opts.repo, s.id, followupActivityFingerprint({
+        ? await recordFollowupProgress(opts.repo, s.id, followupActivityFingerprint({
           tail, lastActivityMs: activityMs, nudgeSentinel: STALL_NUDGE_SENTINEL,
           git: await opts.observeGit?.(s).catch(() => null) ?? null,
           snapshot: workState,

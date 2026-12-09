@@ -17,6 +17,7 @@ import type { DispatchResult, InstructionOrigin } from "../control-session/instr
 import type { ExternalBridgeReader } from "../control-session/external-bridge-status.js";
 import type { MergeReturnView } from "../conflux/merge-return-progress.js";
 import type { SessionWithProgress } from "../control-session/session-progress-view.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const InstructionSchema = z.object({
   from_session_id: z.string().min(1),
@@ -27,7 +28,7 @@ const InstructionSchema = z.object({
 export interface ControlSessionApiDeps {
   isEnabled(): boolean;
   holder(): ControlHolder | null;
-  currentControlSessionId(): string | null;
+  currentControlSessionId(): Awaitable<string | null>;
   boardRows(): ControlBoardRowWithLink[];
   externalBridges?: ExternalBridgeReader;
   mergeReturns?: () => Promise<MergeReturnView[]>;
@@ -39,13 +40,13 @@ export interface ControlSessionApiDeps {
 export function controlSessionRouter(deps: ControlSessionApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/status", (c) => {
+  app.get("/status", async (c) => {
     const holder = deps.holder();
     return c.json({
       enabled: deps.isEnabled(),
       generation: holder?.generation ?? null,
       spawned_at: holder?.spawned_at ?? null,
-      control_session_id: deps.isEnabled() ? deps.currentControlSessionId() : null,
+      control_session_id: deps.isEnabled() ? await deps.currentControlSessionId() : null,
     });
   });
 
@@ -67,7 +68,7 @@ export function controlSessionRouter(deps: ControlSessionApiDeps): Hono {
     if (!deps.isEnabled()) return c.json({ error: "control_disabled" }, 409);
     const parsed = InstructionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request", detail: parsed.error.issues.map((i) => i.message) }, 400);
-    const controlId = deps.currentControlSessionId();
+    const controlId = await deps.currentControlSessionId();
     const holder = deps.holder();
     // 追加指示は現在の管制セッションからだけ受け付ける (CC-CTL-INV-06)。
     if (!controlId || !holder || parsed.data.from_session_id !== controlId) {

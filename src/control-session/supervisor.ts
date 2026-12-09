@@ -11,6 +11,7 @@ import { nextControlHolder, type ControlHolderStore } from "./holder-store.js";
 import { checkInstructionEligibility, type EligibilityProbes } from "./instruction-eligibility.js";
 import { decideControlSingleton, spawnIdOf } from "./singleton-policy.js";
 import { CONTROL_DIGEST_LIMIT, digestKey, renderStallDigest, selectStalledRows } from "./stall-digest.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const CONTROL_SUPERVISOR_SOURCE = "auto:control-supervisor";
 /** 起動を待つ上限。超えたら失敗として巡回を続ける (保持者は記録済みなので猶予内に重ねて起動しない)。 */
@@ -25,19 +26,19 @@ export interface ControlSupervisorDeps {
    * ボードの更新は isEnabled だけで決まる。未注入は true (v4 までの動き)。
    */
   isBodyEnabled?(): boolean;
-  sessions: { findAllActive(): SessionRow[] };
+  sessions: { findAllActive(): Awaitable<SessionRow[]> };
   holders: ControlHolderStore;
   board: ControlBoardRepo;
   projectOf(session: SessionRow): string;
   latestStat(sessionId: string): { ts: number; payload: string } | null;
-  lastActivitySec(sessionId: string): number | null;
+  lastActivitySec(sessionId: string): Awaitable<number | null>;
   /** 管制セッションを起動する。spawnId は保持者へ先に記録済み。 */
   spawnControl(input: { spawnId: string; generation: number }): Promise<{ ok: true } | { ok: false; error: string }>;
   newSpawnId(): string;
   /** spawnControl を待つ上限 (既定 CONTROL_SPAWN_TIMEOUT_MS)。 */
   spawnTimeoutMs?: number;
   /** 管制セッションへの案内・要約。届けられなければ false。 */
-  injectToControl(sessionId: string, text: string): boolean;
+  injectToControl(sessionId: string, text: string): Awaitable<boolean>;
   probes: EligibilityProbes;
   now(): number;
   log: { info(message: string): void; warn(message: string): void };
@@ -64,16 +65,16 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     return !!holder && (holder.spawn_id === spawnId || holder.retired.some((r) => r.spawn_id === spawnId));
   }
 
-  function currentControlSessionId(): string | null {
+  async function currentControlSessionId(): Promise<string | null> {
     const holder = deps.holders.read();
-    return holder ? liveBySpawnId(deps.sessions.findAllActive(), holder.spawn_id)?.id ?? null : null;
+    return holder ? liveBySpawnId(await deps.sessions.findAllActive(), holder.spawn_id)?.id ?? null : null;
   }
 
-  function retire(active: readonly SessionRow[], options: { keepBoard: boolean } = { keepBoard: false }): void {
+  async function retire(active: readonly SessionRow[], options: { keepBoard: boolean } = { keepBoard: false }): Promise<void> {
     const holder = deps.holders.read();
     if (!holder) return;
     const live = liveBySpawnId(active, holder.spawn_id);
-    if (live) deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE);
+    if (live) await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE);
     deps.holders.clear();
     if (!options.keepBoard) deps.board.clear();
     deps.log.info(options.keepBoard ? "control session body disabled: holder cleared, board kept" : "control session disabled: holder cleared");
@@ -112,22 +113,22 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     return { id: null, spawned: result.ok };
   }
 
-  function notifyRetired(active: readonly SessionRow[]): void {
+  async function notifyRetired(active: readonly SessionRow[]): Promise<void> {
     const holder = deps.holders.read();
     for (const retired of holder?.retired ?? []) {
       if (retired.notified) continue;
       const live = liveBySpawnId(active, retired.spawn_id);
-      if (live && deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE)) deps.holders.markRetiredNotified(retired.spawn_id);
+      if (live && await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE)) deps.holders.markRetiredNotified(retired.spawn_id);
     }
   }
 
-  function refreshBoard(active: readonly SessionRow[], nowMs: number): number {
+  async function refreshBoard(active: readonly SessionRow[], nowMs: number): Promise<number> {
     const targets = active.filter((s) => !isControlSession(s));
     const nowSec = Math.floor(nowMs / 1000);
     for (const session of targets) {
       deps.board.upsert(projectBoardEntry({
         session, project: deps.projectOf(session), sideStat: deps.latestStat(session.id),
-        lastActivitySec: deps.lastActivitySec(session.id), nowSec,
+        lastActivitySec: await deps.lastActivitySec(session.id), nowSec,
       }));
     }
     deps.board.retainOnly(targets.map((s) => s.id));
@@ -143,29 +144,29 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
       if (check.ok) eligible.push(row);
     }
     if (!eligible.length) return [];
-    if (!deps.injectToControl(controlId, renderStallDigest(eligible))) return [];
+    if (!await deps.injectToControl(controlId, renderStallDigest(eligible))) return [];
     for (const row of eligible) deps.board.markDigested(row.session_id, digestKey(row));
     return eligible.map((row) => row.session_id);
   }
 
   async function runOnce(): Promise<ControlTickReport> {
-    const active = deps.sessions.findAllActive();
+    const active = await deps.sessions.findAllActive();
     if (!deps.isEnabled()) {
-      retire(active);
+      await retire(active);
       return { enabled: false, controlSessionId: null, spawned: false, boardRows: 0, digested: [] };
     }
     const nowMs = deps.now();
     if (deps.isBodyEnabled?.() === false) {
       // v5: 判断の担い手は dots (カードの捌き) と巡回。本体は起動せず、ボード・巡回・まとめは今のまま (実装メモ 8)。
       // 保持者を消すと退役世代の記録も消えるので、先に退役世代へ案内してから現役の保持者へ終了を案内する。
-      notifyRetired(active);
-      retire(active, { keepBoard: true });
-      const boardRows = refreshBoard(active, nowMs);
+      await notifyRetired(active);
+      await retire(active, { keepBoard: true });
+      const boardRows = await refreshBoard(active, nowMs);
       return { enabled: true, controlSessionId: null, spawned: false, boardRows, digested: [] };
     }
     const singleton = await ensureSingleton(active, nowMs);
-    notifyRetired(active);
-    const boardRows = refreshBoard(active, nowMs);
+    await notifyRetired(active);
+    const boardRows = await refreshBoard(active, nowMs);
     const digested = singleton.id ? await sendDigest(singleton.id, active) : [];
     return { enabled: true, controlSessionId: singleton.id, spawned: singleton.spawned, boardRows, digested };
   }

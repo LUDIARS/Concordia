@@ -29,7 +29,7 @@ export async function repinSession(
   sessionId: string,
   fetchImpl: LictorFetch = fetchFromLictor,
 ): Promise<RepinResult> {
-  const target = resolveLictorTarget(repo, sessionId);
+  const target = await resolveLictorTarget(repo, sessionId);
   if ("error" in target) return { ok: false, error: target.error };
   try {
     const res = await fetchImpl(target.port, "/v1/repin", { method: "POST" });

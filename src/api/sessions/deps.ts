@@ -18,6 +18,7 @@ import type { ProjectCodesRepo } from "../../db/project-codes-repo.js";
 import type { MajorInjectResolver } from "../../control/major-inject-resolver.js";
 import type { TaskStore } from "../../taskflow/store.js";
 import type { ContextLinks } from "../../control/inject-context-links.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export type ChannelDirectoryMetaKind = "chitchat" | "consultation" | "houkoku" | "system" | "genius";
 
@@ -128,11 +129,11 @@ export interface SessionsApiDeps {
   memoria?: { completeTask?(id: number): Promise<void> };
   sessionMessages: SessionMessagesRepo;
   sessionMessageReads: SessionMessageReadsRepo;
-  projectSessionEvent: (event: ConcordiaEvent) => void;
+  projectSessionEvent: (event: ConcordiaEvent) => void | Promise<void>;
   /** Cc 所有の project-code 正本。未注入時は空 registry として扱う。 */
   projectCodes?: ProjectCodesRepo;
   /** thinking frame を Concordia の表示・中継面へ流すか。未注入時は OFF。 部署の出力方針で上書きされる。 */
-  isThinkingEnabled?: (sessionId: string) => boolean;
+  isThinkingEnabled?: (sessionId: string) => Awaitable<boolean>;
   resolveWorkspaceRoots?: () => string[];
   /** 宣言済み作業対象の外へ repo_path / branch を移す cwd 由来更新の判定 I/O。 未注入はローカル checkout を読む。 */
   declaredTargetIo?: import("../../control/session-working-repo.js").DeclaredTargetIo;

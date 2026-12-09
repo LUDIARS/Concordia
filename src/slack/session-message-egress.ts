@@ -19,6 +19,7 @@ import { isRelayableCanonicalMessage } from "../platform/session-message-relay.j
 import { shouldRelaySessionMessage, type RelayOutputPolicy } from "../platform/relay-output-filter.js";
 import { wrapTablesInCode } from "../shared/message-blocks.js";
 import { sanitizeSlackMentions, truncateForSlack } from "./render.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** Slack が流すユーザー入力の出所。 */
 export const SLACK_RELAYED_USER_ORIGINS = ["web"] as const;
@@ -35,12 +36,12 @@ export interface SlackSessionMessageClient {
 export interface SlackSessionMessageDeps {
   client: SlackSessionMessageClient;
   deliveries: SessionMessageDeliveryRepo;
-  isSessionActive(sessionId: string): boolean;
+  isSessionActive(sessionId: string): Awaitable<boolean>;
   /** session channel を用意して ID を返す。 */
   ensureChannel(sessionId: string): Promise<string>;
   /** 投稿者名 (Slack の username)。 */
-  authorName(sessionId: string, message: SessionMessagePayload): string;
-  relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy;
+  authorName(sessionId: string, message: SessionMessagePayload): Awaitable<string>;
+  relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy | Promise<RelayOutputPolicy>;
   log: { warn: (m: string) => void; info: (m: string) => void };
 }
 
@@ -78,10 +79,10 @@ export async function relaySessionMessageToSlack(
   ev: Extract<ConcordiaEvent, { type: "session.message" }>,
 ): Promise<SlackSessionMessageResult> {
   const sessionId = ev.target_session_id;
-  if (!deps.isSessionActive(sessionId)) return { posted: false };
-  if (!isSlackRelayableSessionMessage(ev.message, deps.relayOutputPolicy?.(sessionId))) return { posted: false };
+  if (!await deps.isSessionActive(sessionId)) return { posted: false };
+  if (!isSlackRelayableSessionMessage(ev.message, await deps.relayOutputPolicy?.(sessionId))) return { posted: false };
   const text = formatSlackSessionMessage(ev.message);
-  const existing = deps.deliveries.findExternalId(ev.message.id, "slack");
+  const existing = await deps.deliveries.findExternalId(ev.message.id, "slack");
   if (existing) {
     const target = ev.op === "update" ? parseExternalId(existing) : null;
     if (target) {
@@ -95,9 +96,9 @@ export async function relaySessionMessageToSlack(
   }
   const channelId = await deps.ensureChannel(sessionId);
   try {
-    const r = await deps.client.chat.postMessage({ channel: channelId, text, username: deps.authorName(sessionId, ev.message) });
+    const r = await deps.client.chat.postMessage({ channel: channelId, text, username: await deps.authorName(sessionId, ev.message) });
     if (typeof r.ts !== "string") return { posted: false };
-    deps.deliveries.put({ message_id: ev.message.id, platform: "slack", external_id: externalId(channelId, r.ts), ts: ev.ts });
+    await deps.deliveries.put({ message_id: ev.message.id, platform: "slack", external_id: externalId(channelId, r.ts), ts: ev.ts });
     deps.log.info(`[verbose-slack-egress] session.message → channel session=${sessionId} message=${ev.message.id} type=${ev.message.author_type}`);
     return { posted: true, channelId, ts: r.ts, message: ev.message };
   } catch (e) {

@@ -43,6 +43,7 @@ import {
 import type { HeldInput, HeldInputStore, HeldInputTarget } from "../conversation-hold/held-input-store.js";
 import { buildAdoptedInputText } from "../conversation-hold/adopted-input-frame.js";
 import { hqSiteRouteDenialMessage, type FederationIngressRouteResult } from "../federation/site-actor.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const COMMAND_LIST_KEYWORD = "コマンドリスト";
 const ACCEPTED_INJECT_REACTION = "✅";
@@ -76,7 +77,7 @@ export interface IngressDeps {
    * 相談部屋のセッションなら、 相談者の添付の置き場所 (src/consultation/consult-attachments.ts)。 相談セッションが
    * 開けるのはこの中だけなので、 画像も画像以外もここへ保存する。 相談でなければ null (既定の置き場所)。
    */
-  consultAttachmentDir?: (sessionId: string) => string | null;
+  consultAttachmentDir?: (sessionId: string) => Awaitable<string | null>;
   /** standalone 絵文字 (🙏 等) を「直前メッセージへのリアクション」として扱うための解決系。 */
   chatRepo?: ChatRepo;
   /**
@@ -84,7 +85,7 @@ export interface IngressDeps {
    * 「人間が戻ってきた」の唯一の検知点で、 未回答質問の通知はここを起点にする
    * (spec/feature/approval-inbox.md §3.2)。 失敗しても inject の成否には影響させない。
    */
-  onHumanReturn?: (sessionId: string, channelId: string, userId: string) => void;
+  onHumanReturn?: (sessionId: string, channelId: string, userId: string) => void | Promise<void>;
   messageMap?: DiscordMessageMapRepo;
   /** 巡回の投稿先チャンネルなら、 その会話を記録する chat channel (返信でない会話も取り込む)。 */
   patrolChannelFor?: (discordChannelId: string) => Promise<string | null>;
@@ -107,7 +108,7 @@ export interface IngressDeps {
    * プロジェクトを持たない相談部署のセッションか (tech-consultation.md §6)。 相談では一言の「終了」も
    * 終了の指示として読み、 相談者本人も自分の相談を終えられる。 未注入は相談として扱わない。
    */
-  isConsultSession?: (sessionId: string) => boolean;
+  isConsultSession?: (sessionId: string) => Awaitable<boolean>;
   /** Plan decisions unblock implementation/review, so require manager authority. */
   isPlanDecisionUserAllowed?: (userId: string) => boolean;
   /** ユーザ設定の 絵文字→アクション 上書き写像を live 解決する (単発絵文字の判定に使う)。 */
@@ -443,7 +444,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
     // それ以外は AI に渡さず保留する。 採用した発言は持ち主の指示なので判定済み。
     // 相談 API のセッションは、 Cc が起動のときに登録した依頼者の続きの発言を渡す。
     if (!adopted) {
-      const sessionMetadata = deps.sessionsRepo.findSession(sessionRow.session_id)?.metadata;
+      const sessionMetadata = (await deps.sessionsRepo.findSession(sessionRow.session_id))?.metadata;
       const account = readSessionAccount(sessionMetadata);
       const registeredConsultRequester = isRegisteredConsultRequester(sessionMetadata, "discord", msg.author.id);
       if (decideConversationInput({ authority, account, registeredConsultRequester }) === "hold") {
@@ -466,11 +467,11 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
     }
     // 一言の「終了」は相談のセッションだけで拾う (相談以外で拾うと誤って終わらせる損害の方が大きい)。
     // 採用した他者の発言は終了の指示として読まない。
-    const consultSession = deps.isConsultSession?.(sessionRow.session_id) === true;
+    const consultSession = await deps.isConsultSession?.(sessionRow.session_id) === true;
     const isEndSessionRequest = !adopted
       && (detectsEndSessionRequest(text) || (consultSession && detectsConsultEndWord(text)));
     const mayEndSession = deps.isSessionEndUserAllowed?.(msg.author.id) === true
-      || (consultSession && isSessionRequester(deps.sessionsRepo, sessionRow.session_id, msg.author.id));
+      || (consultSession && await isSessionRequester(deps.sessionsRepo, sessionRow.session_id, msg.author.id));
     if (isEndSessionRequest && !mayEndSession) {
       deps.log.warn(
         `ingress: spoken session-end rejected unauthorized session=${sessionRow.session_id}`,
@@ -531,10 +532,10 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       // Session channel の通常発言は /inject と等価に扱う。
       // author_label を付けて Concordia に participants 登録 + 相手PFミラーの発言者明示に使う。
       const injectAuthor = msg.member?.nickname?.trim() || msg.author.username;
-      const session = deps.sessionsRepo.findSession(targetSessionId);
+      const session = await deps.sessionsRepo.findSession(targetSessionId);
       const isCodexSession = session?.provider === "codex-cli";
       let injectText = appendDiscordEmbedContext(text, embedContext);
-      const consultAttachmentDir = deps.consultAttachmentDir?.(targetSessionId) ?? null;
+      const consultAttachmentDir = await deps.consultAttachmentDir?.(targetSessionId) ?? null;
       const inboxRoot = consultAttachmentDir ? { inboxRoot: consultAttachmentDir } : {};
       if (imageAttachments.length > 0) {
         try {
@@ -606,7 +607,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       // 残り続けることがあるため。
       if (isEndSessionRequest) {
         try {
-          markEndSessionRequested(deps.sessionsRepo, targetSessionId);
+          await markEndSessionRequested(deps.sessionsRepo, targetSessionId);
           deps.log.info(`ingress: session-end requested by speech session=${targetSessionId}`);
         } catch (error) {
           deps.log.warn(`ingress: session-end mark failed session=${targetSessionId}: ${(error as Error).message}`);
@@ -628,7 +629,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       }
       deps.log.info(`ingress: inject ok session=${targetSessionId} channel=${msg.channelId} user=${msg.author.id}`);
       try {
-        deps.onHumanReturn?.(targetSessionId, msg.channelId, msg.author.id);
+        await deps.onHumanReturn?.(targetSessionId, msg.channelId, msg.author.id);
       } catch (e) {
         deps.log.warn(`ingress: human-return notice failed session=${targetSessionId}: ${(e as Error).message}`);
       }
@@ -774,8 +775,8 @@ async function holdInput(
 }
 
 /** 起動を依頼した Discord ユーザ本人か (session metadata の discord_requester_user_id)。 */
-function isSessionRequester(sessions: SessionsRepo, sessionId: string, userId: string): boolean {
-  const metadata = sessions.findSession(sessionId)?.metadata;
+async function isSessionRequester(sessions: SessionsRepo, sessionId: string, userId: string): Promise<boolean> {
+  const metadata = (await sessions.findSession(sessionId))?.metadata;
   if (!metadata) return false;
   try {
     const requester = (JSON.parse(metadata) as Record<string, unknown>).discord_requester_user_id;
@@ -836,7 +837,7 @@ async function tryEmojiWorkflow(
   // chat.posted は別経路なので、DB に直近行が無いセッションでも単独絵文字は有効であるべき。
   const target = resolveEmojiTarget(deps, msg, sessionRow.session_id);
   const targetDiscordId = target && deps.messageMap?.findDiscordId(target.id);
-  const session = deps.sessionsRepo.findSession(sessionRow.session_id);
+  const session = await deps.sessionsRepo.findSession(sessionRow.session_id);
   deps.log.info(
     `ingress: emoji "${emoji}" → reaction-workflow ` +
     `session=${sessionRow.session_id} target=${target?.id ?? "session-context"} channel=${msg.channelId}`,

@@ -35,16 +35,16 @@ export interface NudgeSkipRecord {
   at: number;
 }
 
-export function recordNudgeSkip(
+export async function recordNudgeSkip(
   repo: Pick<SessionsRepo, "updateMetadata">,
   log: { info(obj: Record<string, unknown>, message: string): void },
   sessionId: string,
   reason: NudgeSkipReason,
   nowMs: number,
-): void {
+): Promise<void> {
   log.info({ session_id: sessionId, reason }, "stall nudge skipped");
   try {
-    repo.updateMetadata(sessionId, (metadata) => ({
+    await repo.updateMetadata(sessionId, (metadata) => ({
       ...metadata,
       [NUDGE_SKIP_METADATA_KEY]: { reason, at: Math.floor(nowMs / 1000) } satisfies NudgeSkipRecord,
     }));

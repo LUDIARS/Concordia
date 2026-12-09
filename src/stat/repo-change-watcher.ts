@@ -11,23 +11,23 @@ const log = createChildLogger("title-watcher");
 export interface RepoChangeWatcherDeps { sessions: SessionsRepo }
 export interface RepoChangeWatcherHandle {
   stop: () => void;
-  handle: (ev: ConcordiaEvent) => void;
+  handle: (ev: ConcordiaEvent) => void | Promise<void>;
   peekCache: () => { lastRepoPath: Map<string, string> };
 }
 
 export function startRepoChangeWatcher(deps: RepoChangeWatcherDeps): RepoChangeWatcherHandle {
   const lastRepoPath = new Map<string, string>();
   const lastTitle = new Map<string, string>();
-  function handle(ev: ConcordiaEvent): void {
+  async function handle(ev: ConcordiaEvent): Promise<void> {
     if (ev.type !== "stat.collected") return;
-    const session = deps.sessions.findSession(ev.session_id);
+    const session = await deps.sessions.findSession(ev.session_id);
     if (!session) return;
     lastRepoPath.set(session.id, session.repo_path);
     const title = (session.current_task ?? "").trim();
     if (!title || lastTitle.get(session.id) === title) return;
     lastTitle.set(session.id, title);
     const ts = Math.floor(Date.now() / 1000);
-    deps.sessions.appendEvent({ session_id: session.id, ts, kind: "title_renamed", payload: { text: title } });
+    await deps.sessions.appendEvent({ session_id: session.id, ts, kind: "title_renamed", payload: { text: title } });
     eventBus.emit({ type: "session.event", session_id: session.id, kind: "title_renamed", ts });
     log.info({ session_id: session.id, task: title.slice(0, 40) }, "current_task changed — channel rename emitted");
   }

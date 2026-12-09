@@ -5,14 +5,14 @@ import { readState, type ReliabilityState, type PromptSample } from "./state.js"
 export class ReliabilityStore {
   constructor(private readonly sessions: SessionsRepo) {}
 
-  read(id: string): ReliabilityState {
-    const row = this.sessions.findSession(id);
+  async read(id: string): Promise<ReliabilityState> {
+    const row = await this.sessions.findSession(id);
     if (!row) throw new Error("session not found");
     return readState(row.metadata ? JSON.parse(row.metadata) : {});
   }
 
-  update(id: string, change: (state: ReliabilityState) => void): ReliabilityState {
-    this.sessions.updateMetadata(id, (metadata) => {
+  async update(id: string, change: (state: ReliabilityState) => void): Promise<ReliabilityState> {
+    await this.sessions.updateMetadata(id, (metadata) => {
       const state = readState(metadata);
       change(state);
       return { ...metadata, harness_reliability: state };
@@ -21,15 +21,18 @@ export class ReliabilityStore {
   }
 
   /** On-demand history only, scoped to one recorded user, repository and team. */
-  history(id: string, since: number): PromptSample[] {
-    const session = this.sessions.findSession(id);
+  async history(id: string, since: number): Promise<PromptSample[]> {
+    const session = await this.sessions.findSession(id);
     if (!session) return [];
-    const latest = this.read(id).samples.at(-1);
+    const latest = (await this.read(id)).samples.at(-1);
     if (!latest) return [];
-    if (!latest.user_key) return this.read(id).samples.filter((item) => item.user_label === latest.user_label && !item.user_key && item.at >= since).slice(-32);
-    const sessions = this.sessions.listSessions({ limit: 200, ...(session.repo_origin ? { repo_origin: session.repo_origin } : {}) });
-    const samples = sessions.filter((row) => row.team_id === session.team_id && (session.repo_origin ? row.repo_origin === session.repo_origin : row.repo_path === session.repo_path))
-      .flatMap((row) => this.read(row.id).samples.filter((item) => item.user_key === latest.user_key && item.at >= since));
+    if (!latest.user_key) return (await this.read(id)).samples.filter((item) => item.user_label === latest.user_label && !item.user_key && item.at >= since).slice(-32);
+    const sessions = await this.sessions.listSessions({ limit: 200, ...(session.repo_origin ? { repo_origin: session.repo_origin } : {}) });
+    const scoped = sessions.filter((row) => row.team_id === session.team_id && (session.repo_origin ? row.repo_origin === session.repo_origin : row.repo_path === session.repo_path));
+    const samples: PromptSample[] = [];
+    for (const row of scoped) {
+      samples.push(...(await this.read(row.id)).samples.filter((item) => item.user_key === latest.user_key && item.at >= since));
+    }
     return samples.sort((a, b) => a.at - b.at).slice(-32);
   }
 }

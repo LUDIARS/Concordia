@@ -24,6 +24,7 @@ import { DomainReviewNoteDelivery, type NoteChoiceResult, type NoteDeliveryOutco
 import { appendPlanReviewAnswer, readLatestPlan, readPlan } from "./plan-file.js";
 import { buildDomainReviewReport, type DomainReviewPlanInput } from "./report.js";
 import type { DomainReviewReport, DomainReviewTarget, DomainReviewTrigger } from "./types.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** 投稿を見送った理由。 API 応答とログにそのまま出す。 */
 export type DomainReviewSkipReason =
@@ -79,7 +80,7 @@ export interface DomainReviewServiceDeps {
   /** 画像添付を無効化する (既定は有効、 失敗しても投稿は続く)。 */
   imagesEnabled?: () => boolean;
   /** HTTP 発火の session_id を、Cc 台帳にある checkout と origin へ解決する。 */
-  resolveSession?: (sessionId: string) => { repoPath: string; repoOrigin: string | null } | null;
+  resolveSession?: (sessionId: string) => Awaitable<{ repoPath: string; repoOrigin: string | null } | null>;
   /** plan ファイルを更新できる回答者か。未配線は fail-closed。 */
   isReplyAuthorAllowed?: (platform: string, authorId: string) => boolean;
 }
@@ -109,7 +110,7 @@ export class DomainReviewService {
     const target: DomainReviewTarget = {
       code: row.code,
       project: row.project,
-      repoPath: this.resolveTargetRepoPath(input, row),
+      repoPath: await this.resolveTargetRepoPath(input, row),
     };
 
     // sibling worktree は workspace root の Anatomia project に包含されることがある。
@@ -372,11 +373,11 @@ export class DomainReviewService {
     return null;
   }
 
-  private resolveTargetRepoPath(input: DomainReviewRequest, row: ProjectCodeRow): string {
+  private async resolveTargetRepoPath(input: DomainReviewRequest, row: ProjectCodeRow): Promise<string> {
     const trustedPath = input.repoPath?.trim();
     if (trustedPath) return trustedPath;
     const sessionId = input.sessionId?.trim();
-    const session = sessionId ? this.deps.resolveSession?.(sessionId) : null;
+    const session = sessionId ? await this.deps.resolveSession?.(sessionId) : null;
     if (!session?.repoOrigin) return row.repo_path;
     const sessionProject = this.deps.projectCodes.findByRepoOrigin(session.repoOrigin);
     const sessionPath = session.repoPath.trim();

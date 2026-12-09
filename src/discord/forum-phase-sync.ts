@@ -5,6 +5,7 @@ import { eventBus, type ConcordiaEvent } from "../events.js";
 import { readSessionWorkPhase } from "../work/session-work-phase.js";
 import { fetchForumSessionThread } from "./forum-session.js";
 import { withForumWorkPhase } from "./forum-title.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const RECONCILE_MS = 60_000;
 const PHASE_EVENTS = new Set(["work_phase_changed", "branch_changed", "lictor.active_repo.changed", "task_update", "title_renamed"]);
@@ -19,18 +20,18 @@ export function startForumPhaseTitleSync(deps: {
   guild: Guild;
   channels: Pick<DiscordSessionChannelsRepo, "findBySessionId" | "listActive">;
   sessions: Pick<SessionsRepo, "findSession">;
-  ownsSession: (sessionId: string) => boolean;
+  ownsSession: (sessionId: string) => Awaitable<boolean>;
   log: { warn: (message: string) => void };
 }): { refresh(sessionId: string): Promise<void>; reconcile(): Promise<void>; stop(): void } {
   let stopped = false;
   let running: Promise<void> | null = null;
   const pending = new Set<string>();
-  const eligible = (id: string): boolean => {
+  const eligible = async (id: string): Promise<boolean> => {
     const channel = deps.channels.findBySessionId(id);
     // Reject inactive surfaces before ownership/consultation lookups. Those lookups
     // read several repositories and must not scale with retained session history.
     return channel?.channel_kind === "thread" && channel.status === "active"
-      && deps.sessions.findSession(id)?.status === "active" && deps.ownsSession(id);
+      && (await deps.sessions.findSession(id))?.status === "active" && await deps.ownsSession(id);
   };
   const drain = (): Promise<void> => {
     if (running) return running;
@@ -40,13 +41,13 @@ export function startForumPhaseTitleSync(deps: {
         const id = pending.values().next().value!;
         pending.delete(id);
         try {
-          if (!eligible(id)) continue;
+          if (!await eligible(id)) continue;
           const channelId = deps.channels.findBySessionId(id)!.channel_id;
           const thread = await fetchForumSessionThread(deps.guild, channelId);
-          if (stopped || !thread || thread.archived || !eligible(id)
+          if (stopped || !thread || thread.archived || !await eligible(id)
             || deps.channels.findBySessionId(id)?.channel_id !== channelId) continue;
           // Read the latest scoped phase after the asynchronous fetch, never the event payload.
-          const session = deps.sessions.findSession(id)!;
+          const session = (await deps.sessions.findSession(id))!;
           const name = withForumWorkPhase(thread.name, readSessionWorkPhase(session).phase);
           if (name !== thread.name) await thread.setName(name, "Concordia work phase updated");
         } catch {
@@ -57,17 +58,17 @@ export function startForumPhaseTitleSync(deps: {
     }).finally(() => { running = null; });
     return running;
   };
-  const refresh = (id: string): Promise<void> => {
-    if (stopped || !eligible(id)) return Promise.resolve();
+  const refresh = async (id: string): Promise<void> => {
+    if (stopped || !await eligible(id)) return Promise.resolve();
     pending.add(id);
     return drain();
   };
-  const reconcile = (): Promise<void> => {
+  const reconcile = async (): Promise<void> => {
     if (stopped) return Promise.resolve();
     // The repository keeps this list within the current Bot's scope. Recheck
     // eligibility here and after fetch so closure/rebinding cannot revive a thread.
     for (const row of deps.channels.listActive()) {
-      if (eligible(row.session_id)) pending.add(row.session_id);
+      if (await eligible(row.session_id)) pending.add(row.session_id);
     }
     return drain();
   };

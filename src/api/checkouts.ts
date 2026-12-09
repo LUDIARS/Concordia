@@ -40,7 +40,7 @@ const nowSec = (): number => Math.floor(Date.now() / 1000);
 export function checkoutsRouter(deps: CheckoutsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/lock", (c) => {
+  app.get("/lock", async (c) => {
     const repoPath = (c.req.query("repo_path") ?? "").trim();
     const branch = (c.req.query("branch") ?? "").trim();
     if (!repoPath || !branch) {
@@ -65,7 +65,7 @@ export function checkoutsRouter(deps: CheckoutsApiDeps): Hono {
       const now = nowSec();
       const result = evaluateCheckoutLock({
         query: { repo_origin: origin.origin, repo_path: repoPath, branch },
-        sessions: deps.sessions.findAllActive(),
+        sessions: await deps.sessions.findAllActive(),
         claims: deps.claims.listActive(now),
         workspaceRoots: deps.resolveWorkspaceRoots(),
       });

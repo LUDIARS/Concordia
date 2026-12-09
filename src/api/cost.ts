@@ -86,7 +86,7 @@ export function costRouter(deps: CostApiDeps): Hono {
       },
     });
     t = mark("collectOrgCostWindowsMs", t);
-    const active = deps.sessions.listSessions({ status: "active" });
+    const active = await deps.sessions.listSessions({ status: "active" });
     t = mark("listActiveSessionsMs", t);
     // context/cost も memo + tail/増分読み (旧: findCodexLog 全走査 ×2 + 全行読みで
     // active 12 セッション ≈ 16 秒のイベントループ停止)。

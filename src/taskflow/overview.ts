@@ -80,7 +80,7 @@ export function countTaskflowRows(tasks: readonly TaskflowOverviewRow[]): Taskfl
   };
 }
 
-export function buildTaskflowOverview(input: {
+export async function buildTaskflowOverview(input: {
   documents: readonly TaskDocument[];
   relativePath: (document: TaskDocument) => string;
   sessions: readonly SessionRow[];
@@ -90,9 +90,9 @@ export function buildTaskflowOverview(input: {
    * 実装担当セッションの transcript 最新行を一括で引く。 組み立て中に 1 回だけ、 実際に表示する
    * 行の担当セッション id で呼ぶ。 未指定なら応答・tool は null。
    */
-  loadTails?: (sessionIds: readonly string[]) => ReadonlyMap<string, TranscriptTail>;
+  loadTails?: (sessionIds: readonly string[]) => ReadonlyMap<string, TranscriptTail> | Promise<ReadonlyMap<string, TranscriptTail>>;
   now?: number;
-}): TaskflowOverview {
+}): Promise<TaskflowOverview> {
   const sessionsById = new Map(input.sessions.map((session) => [session.id, session]));
   const runsById = new Map(input.runs.map((run) => [run.id, run]));
 
@@ -143,7 +143,7 @@ export function buildTaskflowOverview(input: {
     .filter((draft) => draft.workerId)
     .sort((left, right) => Number(isLive(right.worker)) - Number(isLive(left.worker)))
     .map((draft) => draft.workerId!);
-  const tails = input.loadTails && workerIds.length > 0 ? input.loadTails(workerIds) : null;
+  const tails = input.loadTails && workerIds.length > 0 ? await input.loadTails(workerIds) : null;
   const tasks = drafts.map(({ row, run, pr, worker, workerId }): TaskflowOverviewRow => ({
     ...row,
     execution: buildTaskExecutionView({

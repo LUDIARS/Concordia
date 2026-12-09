@@ -39,7 +39,7 @@ export function consultationDriveRouter(deps: { drive: DriveTransferService }): 
   app.post("/:id/drive/guide", async (c) => {
     const parsed = ActorSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    const result = deps.drive.guide({ consultationId: c.req.param("id"), actorUserId: parsed.data.actor_user_id });
+    const result = await deps.drive.guide({ consultationId: c.req.param("id"), actorUserId: parsed.data.actor_user_id });
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ service_account_email: result.serviceAccountEmail });
   });

@@ -66,6 +66,7 @@ import {
 } from "./repo-agent-report.js";
 import type { RepoAgentSettings } from "./succession-settings.js";
 import type { SpawnBudget } from "./spawn-budget.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export const REPO_AGENT_INJECT_SOURCE = "auto:repo-agent";
 export const REPO_AGENT_BRIEF_INJECT_SOURCE = "auto:repo-agent-brief";
@@ -74,8 +75,8 @@ export const REPO_AGENT_SPAWNING_TIMEOUT_SEC = 5 * 60;
 
 export interface RepoAgentServicePorts {
   sessions: {
-    findSession(id: string): SessionRow | null;
-    updateMetadata(id: string, update: (current: Record<string, unknown>) => Record<string, unknown>): void;
+    findSession(id: string): Awaitable<SessionRow | null>;
+    updateMetadata(id: string, update: (current: Record<string, unknown>) => Record<string, unknown>): void | Promise<void>;
   };
   settings(): RepoAgentSettings;
   registeredRepos(): readonly string[];
@@ -83,13 +84,13 @@ export interface RepoAgentServicePorts {
   projectCodeFor(repo: string): string | null;
   toSpawnProvider(provider: string): SpawnProvider | null;
   isSessionEnding(metadataJson: string | null): boolean;
-  inject(sessionId: string, text: string, source: string): void;
+  inject(sessionId: string, text: string, source: string): void | Promise<void>;
   /** 親スレッドへの 1 行投稿 (best-effort)。 */
   postLine(sessionId: string, text: string): void;
   /** 子のスレッド表記 (Discord チャンネル mention 等)。 未作成なら null。 */
   childThread(childSessionId: string): string | null;
   /** 子の最後の assistant 発言と時刻 (終了通知の抜粋と、 待機報告の鍵に使う)。 */
-  lastAssistantFrame(sessionId: string): AssistantFrame | null;
+  lastAssistantFrame(sessionId: string): Awaitable<AssistantFrame | null>;
   /** 人間 (親) の返事を待っているか (awaiting-human と同じ判定)。 */
   isAwaitingHuman(session: SessionRow): Promise<boolean>;
   recordPending(input: { cwd: string; spawnId: string; handoff: string; repoAgent: PendingRepoAgentLink }): void;
@@ -110,14 +111,14 @@ export interface GateDeniedInput {
 
 export interface RepoAgentService {
   /** deny 応答に載せる案内。 契機でなければ null。 */
-  onGateDenied(input: GateDeniedInput): string | null;
+  onGateDenied(input: GateDeniedInput): Awaitable<string | null>;
   onAssistantText(sessionId: string, text: string): Promise<void>;
   /** 手動 (02c): POST /v1/sessions/:id/repo-agents。 */
   submitBriefs(sessionId: string, text: string): Promise<{ accepted: number; rejected: number }>;
-  onChildRegistered(link: PendingRepoAgentLink, childSessionId: string): void;
-  onSessionEnded(sessionId: string): void;
+  onChildRegistered(link: PendingRepoAgentLink, childSessionId: string): Promise<void>;
+  onSessionEnded(sessionId: string): Promise<void>;
   sweep(session: SessionRow, idle: boolean): Promise<void>;
-  list(sessionId: string): RepoAgentRow[];
+  list(sessionId: string): Awaitable<RepoAgentRow[]>;
 }
 
 function pathOfAction(cwd: string | null, filePath: string | null): string | null {
@@ -128,12 +129,13 @@ function pathOfAction(cwd: string | null, filePath: string | null): string | nul
 
 export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentService {
   /** 親の行を現在値に対して更新する。 結果 (成否) を返す。 */
-  const updateRows = (
+  const updateRows = async (
     parentId: string,
     change: (rows: RepoAgentRow[]) => RowsResult,
-  ): RowsResult => {
+  ): Promise<RowsResult> => {
     let result: RowsResult = { ok: false, reason: "not_found" };
-    ports.sessions.updateMetadata(parentId, (current) => {
+    // update は書き込みトランザクションの中で後から呼ばれる。 result を読むのは await の後。
+    await ports.sessions.updateMetadata(parentId, (current) => {
       result = change(readRepoAgents(current));
       return result.ok ? { ...current, [REPO_AGENTS_METADATA_KEY]: result.rows } : current;
     });
@@ -155,12 +157,12 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     }, ports.settings());
   };
 
-  const request = (
+  const request = async (
     parent: SessionRow,
     target: ResolvedCheckout,
     trigger: RepoAgentTrigger,
     rule: string | null,
-  ): RowsResult => updateRows(parent.id, (rows) => addRequestedRow(rows, {
+  ): Promise<RowsResult> => updateRows(parent.id, (rows) => addRequestedRow(rows, {
     checkout: target.checkout,
     project_code: ports.projectCodeFor(target.repo),
     trigger,
@@ -173,12 +175,12 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     if (!provider) return;
     if (!ports.spawnBudget.tryTake()) {
       // 上限超過は requested のまま依頼文を保留し、 次の走査で立てる (§3.2)。
-      updateRows(parent.id, (rows) => patchRepoAgent(rows, row.checkout, { pending_brief: brief }));
+      await updateRows(parent.id, (rows) => patchRepoAgent(rows, row.checkout, { pending_brief: brief }));
       ports.log.info(`repo-agent: spawn 上限のため保留 parent=${parent.id} checkout=${row.checkout}`);
       return;
     }
     const spawnId = ports.newSpawnId();
-    const moved = updateRows(parent.id, (rows) => transitionRepoAgent(rows, row.checkout, "spawning", ports.now(),
+    const moved = await updateRows(parent.id, (rows) => transitionRepoAgent(rows, row.checkout, "spawning", ports.now(),
       { spawn_id: spawnId, pending_brief: null }));
     if (!moved.ok) {
       ports.log.warn(`repo-agent: spawning へ遷移できません parent=${parent.id} checkout=${row.checkout}: ${moved.reason}`);
@@ -201,20 +203,20 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
       return;
     }
     ports.forgetPending(spawnId);
-    updateRows(parent.id, (rows) => transitionRepoAgent(rows, row.checkout, "spawn_failed", ports.now(),
+    await updateRows(parent.id, (rows) => transitionRepoAgent(rows, row.checkout, "spawn_failed", ports.now(),
       { note: result.error.slice(0, 300) }));
-    ports.inject(parent.id, `【リポ担当を立てられませんでした】${row.checkout}: ${result.error}`, REPO_AGENT_INJECT_SOURCE);
+    await ports.inject(parent.id, `【リポ担当を立てられませんでした】${row.checkout}: ${result.error}`, REPO_AGENT_INJECT_SOURCE);
   };
 
   const acceptBrief = async (parent: SessionRow, brief: RepoBrief): Promise<boolean> => {
     const existing = findRepoAgent(rowsOf(parent), brief.target.checkout);
     if (existing && existing.status === "active" && existing.child_session_id) {
       // §3.5: 担当がいる checkout への repo-brief は追加依頼として子へ渡す。
-      ports.inject(existing.child_session_id, buildChildFollowupText(parent.id, brief.brief), REPO_AGENT_BRIEF_INJECT_SOURCE);
+      await ports.inject(existing.child_session_id, buildChildFollowupText(parent.id, brief.brief), REPO_AGENT_BRIEF_INJECT_SOURCE);
       return true;
     }
     if (existing && existing.status === "spawning") {
-      ports.inject(parent.id, buildAlreadyAssignedText(existing.checkout, null), REPO_AGENT_INJECT_SOURCE);
+      await ports.inject(parent.id, buildAlreadyAssignedText(existing.checkout, null), REPO_AGENT_INJECT_SOURCE);
       return false;
     }
     if (existing && existing.status === "requested") {
@@ -226,21 +228,21 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     if (decision.action === "skip") {
       ports.log.info(`repo-agent: 手動依頼を見送り parent=${parent.id} checkout=${brief.target.checkout} reason=${decision.reason}`);
       if (decision.reason === "agent_limit") {
-        ports.inject(parent.id, `【リポ担当の上限】担当は ${ports.settings().maxAgentsPerParent} までです。${brief.target.checkout} は立てませんでした。`, REPO_AGENT_INJECT_SOURCE);
+        await ports.inject(parent.id, `【リポ担当の上限】担当は ${ports.settings().maxAgentsPerParent} までです。${brief.target.checkout} は立てませんでした。`, REPO_AGENT_INJECT_SOURCE);
       }
       return false;
     }
-    const requested = request(parent, decision.target, "manual", null);
+    const requested = await request(parent, decision.target, "manual", null);
     if (!requested.ok) return false;
     await spawnFromRow(parent, requested.row, brief.brief);
     return true;
   };
 
   const submitBriefs = async (sessionId: string, text: string): Promise<{ accepted: number; rejected: number }> => {
-    const parent = ports.sessions.findSession(sessionId);
+    const parent = await ports.sessions.findSession(sessionId);
     if (!parent || parent.status !== "active" || !ports.settings().enabled) return { accepted: 0, rejected: 0 };
     const parsed = parseRepoBriefs(text, (path) => resolveCheckout(path, ports.registeredRepos()));
-    if (parsed.rejected.length > 0) ports.inject(sessionId, buildRejectedBriefText(parsed.rejected), REPO_AGENT_INJECT_SOURCE);
+    if (parsed.rejected.length > 0) await ports.inject(sessionId, buildRejectedBriefText(parsed.rejected), REPO_AGENT_INJECT_SOURCE);
     let accepted = 0;
     for (const brief of parsed.briefs) {
       if (await acceptBrief(parent, brief)) accepted++;
@@ -248,14 +250,14 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     return { accepted, rejected: parsed.rejected.length };
   };
 
-  const expire = (parent: SessionRow): void => {
+  const expire = async (parent: SessionRow): Promise<void> => {
     const settings = ports.settings();
     const expired = expiredRepoAgents(rowsOf(parent), ports.now(), {
       briefTimeoutSec: settings.briefTimeoutSec, spawningTimeoutSec: REPO_AGENT_SPAWNING_TIMEOUT_SEC,
     });
     for (const item of expired) {
       const note = item.to === "brief_missing" ? "brief timeout" : "child did not register (pending expired)";
-      const moved = updateRows(parent.id, (rows) => transitionRepoAgent(rows, item.checkout, item.to, ports.now(), { note }));
+      const moved = await updateRows(parent.id, (rows) => transitionRepoAgent(rows, item.checkout, item.to, ports.now(), { note }));
       if (moved.ok) ports.log.info(`repo-agent: ${item.checkout} → ${item.to} parent=${parent.id}`);
     }
   };
@@ -272,32 +274,32 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     const metadata = parseSessionMetadata(child.metadata);
     const of = readRepoAgentOf(metadata);
     if (!of) return;
-    const parent = ports.sessions.findSession(of.parent_session_id);
+    const parent = await ports.sessions.findSession(of.parent_session_id);
     // 完了境界の最終回答が ask マーカーのこともあるので、 待機中でも判断待ちかを確かめて見出しを決める。
     const decision = decideChildReport({
       childActive: child.status === "active",
       parentActive: parent?.status === "active",
       idle,
       awaitingHuman: await ports.isAwaitingHuman(child),
-      lastFrame: ports.lastAssistantFrame(child.id),
+      lastFrame: await ports.lastAssistantFrame(child.id),
       lastReportedKey: readLastReportedKey(metadata),
     });
     if (decision.action !== "report" || !parent) return;
     // 記録先行 (INV-1): 鍵を書けたときだけ送る。 別経路が先に同じ鍵を書いていれば送らない。
     let claimed = false;
-    ports.sessions.updateMetadata(child.id, (current) => {
+    await ports.sessions.updateMetadata(child.id, (current) => {
       if (readLastReportedKey(current) === decision.key) return current;
       claimed = true;
       return { ...current, [REPO_AGENT_REPORT_METADATA_KEY]: reportMetadata(decision.key, decision.kind, ports.now()) };
     });
     if (!claimed) return;
-    ports.inject(parent.id, buildChildWaitingNoticeText({
+    await ports.inject(parent.id, buildChildWaitingNoticeText({
       childSessionId: child.id, checkout: of.checkout, kind: decision.kind, message: decision.text,
     }), REPO_AGENT_INJECT_SOURCE);
     ports.log.info(`repo-agent: 子の ${decision.kind} を親へ報告 parent=${parent.id} child=${child.id}`);
   };
 
-  const proposeBranches = (parent: SessionRow): void => {
+  const proposeBranches = async (parent: SessionRow): Promise<void> => {
     const candidates = branchedCheckouts({
       launchCheckout: launchCheckoutOf(parent.repo_path, ports.registeredRepos()),
       activeRepos: parseActiveRepos(parent.active_repos),
@@ -307,21 +309,21 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
     const requested: string[] = [];
     for (const target of candidates) {
       // 行を書くたびに親を読み直す: 直前の行が上限・重複の判定に効くように。
-      const latest = ports.sessions.findSession(parent.id);
+      const latest = await ports.sessions.findSession(parent.id);
       if (!latest) return;
       if (findRepoAgent(rowsOf(latest), target.checkout)) continue; // 一度提案した checkout は重ねない (INV-1)
       if (decide(latest, target).action !== "assign") continue;
-      if (request(latest, target, "branch", null).ok) requested.push(target.checkout);
+      if ((await request(latest, target, "branch", null)).ok) requested.push(target.checkout);
     }
-    if (requested.length > 0) ports.inject(parent.id, buildBranchBriefRequestText(requested), REPO_AGENT_INJECT_SOURCE);
+    if (requested.length > 0) await ports.inject(parent.id, buildBranchBriefRequestText(requested), REPO_AGENT_INJECT_SOURCE);
   };
 
   return {
-    onGateDenied(input) {
+    async onGateDenied(input) {
       if (!ports.settings().enabled) return null;
       const hit = input.hits.find(isRepoMismatchDenial);
       if (!hit) return null;
-      const parent = ports.sessions.findSession(input.sessionId);
+      const parent = await ports.sessions.findSession(input.sessionId);
       const path = pathOfAction(input.cwd, input.filePath);
       if (!parent || !path) return null;
       const target = resolveCheckout(path, ports.registeredRepos());
@@ -332,7 +334,7 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
         return buildAlreadyAssignedText(target.checkout, row?.child_session_id ?? null);
       }
       // 記録先行 (INV-1): 案内を返す前に requested 行を書く。
-      const requested = request(parent, decision.target, "gate", hit.rule);
+      const requested = await request(parent, decision.target, "gate", hit.rule);
       if (!requested.ok) return null;
       ports.log.info(`repo-agent: gate deny を契機に requested parent=${parent.id} checkout=${decision.target.checkout} rule=${hit.rule}`);
       return buildBriefRequestText(decision.target.checkout);
@@ -345,15 +347,15 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
 
     submitBriefs,
 
-    onChildRegistered(link, childSessionId) {
-      const moved = updateRows(link.parentSessionId, (rows) =>
+    async onChildRegistered(link, childSessionId) {
+      const moved = await updateRows(link.parentSessionId, (rows) =>
         transitionRepoAgent(rows, link.checkout, "active", ports.now(), { child_session_id: childSessionId }));
       if (!moved.ok) {
         ports.log.warn(`repo-agent: 子の登録を親へ結べません parent=${link.parentSessionId} child=${childSessionId}: ${moved.reason}`);
         return;
       }
       const thread = ports.childThread(childSessionId);
-      ports.inject(link.parentSessionId, buildAssignedNoticeText({
+      await ports.inject(link.parentSessionId, buildAssignedNoticeText({
         childSessionId, checkout: link.checkout, projectCode: link.projectCode, childThread: thread,
       }), REPO_AGENT_INJECT_SOURCE);
       ports.postLine(link.parentSessionId, buildAssignmentLine({
@@ -361,20 +363,20 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
       }));
     },
 
-    onSessionEnded(sessionId) {
-      const child = ports.sessions.findSession(sessionId);
+    async onSessionEnded(sessionId) {
+      const child = await ports.sessions.findSession(sessionId);
       if (!child) return;
       const of = readRepoAgentOf(parseSessionMetadata(child.metadata));
       if (!of) return;
-      const moved = updateRows(of.parent_session_id, (rows) =>
+      const moved = await updateRows(of.parent_session_id, (rows) =>
         transitionRepoAgent(rows, of.checkout, "ended", ports.now()));
       if (!moved.ok) return;
-      const parent = ports.sessions.findSession(of.parent_session_id);
+      const parent = await ports.sessions.findSession(of.parent_session_id);
       // 親が畳まれていれば何もしない (結果は子のチャンネルに残る)。
       if (!parent || parent.status !== "active") return;
-      const last = ports.lastAssistantFrame(sessionId);
+      const last = await ports.lastAssistantFrame(sessionId);
       const reportedKey = readLastReportedKey(parseSessionMetadata(child.metadata));
-      ports.inject(parent.id, buildChildEndedNoticeText({
+      await ports.inject(parent.id, buildChildEndedNoticeText({
         childSessionId: sessionId, checkout: of.checkout, lastMessage: last?.text ?? null,
         alreadyReported: last !== null && reportKeyOf(last) === reportedKey,
       }), REPO_AGENT_INJECT_SOURCE);
@@ -388,15 +390,15 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
       if (session.status !== "active") return;
       // 子として親へ約束した報告は、 設定で新規の担当を止めていても届ける。
       await reportChildWaiting(session, idle);
-      expire(session);
+      await expire(session);
       if (!ports.settings().enabled) return;
       await retryPending(session);
       // INV-3: 副契機の依頼 inject は待機中だけ。
-      if (idle) proposeBranches(session);
+      if (idle) await proposeBranches(session);
     },
 
-    list(sessionId) {
-      const session = ports.sessions.findSession(sessionId);
+    async list(sessionId) {
+      const session = await ports.sessions.findSession(sessionId);
       return session ? rowsOf(session) : [];
     },
   };

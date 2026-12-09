@@ -245,7 +245,7 @@ export function startPrReconciler(deps: PrReconcileDeps): PrReconcileHandle {
   async function runOnce(): Promise<{ scanned: number; updated: number }> {
     if (!enabled) return { scanned: 0, updated: 0 };
     const origins = new Set<string>(deps.prs.distinctActiveOrigins().filter(isOwnerRepo));
-    const activeSessions = deps.sessions.listSessions({ status: "active" });
+    const activeSessions = await deps.sessions.listSessions({ status: "active" });
     for (const s of activeSessions) {
       const byMeta = normalizeRepoOrigin(s.repo_origin ?? "");
       if (isOwnerRepo(byMeta)) {

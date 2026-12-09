@@ -15,6 +15,7 @@ import {
 import type { DeskRepository } from "./repository.js";
 import type { DeskDelegationRun } from "./project-control-delegation.js";
 import type { DeskProject } from "./routing-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface SubmitDeskInput {
   requestKey: string;
@@ -35,8 +36,8 @@ export interface DeskServicePorts {
   id: () => string;
   isEnabled: () => boolean;
   projects?: () => DeskProject[];
-  canClaim?: (sessionId: string, project: DeskProject) => boolean;
-  delegationRun?: (requestId: string) => DeskDelegationRun | null;
+  canClaim?: (sessionId: string, project: DeskProject) => Awaitable<boolean>;
+  delegationRun?: (requestId: string) => Awaitable<DeskDelegationRun | null>;
   requestForChildSession?: (sessionId: string) => string | null;
 }
 
@@ -83,11 +84,11 @@ export class DeskService {
     }, this.ports.now());
   }
 
-  claim(id: string, sessionId: string): DeskRequest | null {
+  async claim(id: string, sessionId: string): Promise<DeskRequest | null> {
     const request = this.repo.find(id);
     if (request?.state !== "running" || request.session_id !== sessionId || !request.task_reference) return null;
     const project = this.project(request.project_code ?? "");
-    if (!project || project.repoPath !== request.routing_repo || !this.ports.canClaim?.(sessionId, project)) return null;
+    if (!project || project.repoPath !== request.routing_repo || !await this.ports.canClaim?.(sessionId, project)) return null;
     if (request.delivery === "claimed") return request;
     if (request.delivery !== "sending" && request.delivery !== "sent") return null;
     return this.repo.transition(request, { delivery: "claimed", routing_issue: null, error: null }, this.ports.now());
@@ -105,8 +106,8 @@ export class DeskService {
     return this.repo.find(id);
   }
 
-  delegationRun(id: string): DeskDelegationRun | null {
-    return this.ports.delegationRun?.(id) ?? null;
+  async delegationRun(id: string): Promise<DeskDelegationRun | null> {
+    return await this.ports.delegationRun?.(id) ?? null;
   }
 
   findBySession(sessionId: string): DeskRequest | null {

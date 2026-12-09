@@ -119,12 +119,12 @@ export function classifyOrphans(
  * active + lost + ended は常に live。ended の停止はsession-end完了通知だけが担当し、
  * generic reaperは経過時間を根拠に終了処理へ割り込まない。
  */
-export function liveSetsFromRepo(
-  repo: SessionsRepo,
-): {
+export async function liveSetsFromRepo(
+  repo: Pick<SessionsRepo, "listSessions">,
+): Promise<{
   lictorPids: Set<number>;
   sessionIds: Set<string>;
-} {
+}> {
   const lictorPids = new Set<number>();
   const sessionIds = new Set<string>();
   const addLive = (s: { id: string; metadata: string | null }): void => {
@@ -133,7 +133,7 @@ export function liveSetsFromRepo(
     if (pid != null) lictorPids.add(pid);
   };
   for (const status of ["active", "lost", "ended"] as const) {
-    for (const s of repo.listSessions({ status })) addLive(s);
+    for (const s of await repo.listSessions({ status })) addLive(s);
   }
   return { lictorPids, sessionIds };
 }
@@ -196,7 +196,7 @@ export async function reapOrphans(
       graceSec: opts.sessionEndGraceSec ?? DEFAULT_SESSION_END_GRACE_SEC,
     },
   );
-  const { lictorPids, sessionIds } = liveSetsFromRepo(deps.repo);
+  const { lictorPids, sessionIds } = await liveSetsFromRepo(deps.repo);
   const orphans = classifyOrphans(procs, lictorPids, sessionIds, opts.minAgeSec);
 
   const queued: ReapResult["queued"] = [];

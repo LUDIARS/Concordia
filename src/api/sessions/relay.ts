@@ -28,7 +28,7 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
   const agyBindingRequests = new Set<string>();
   app.post("/:id/transcript-frame", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = TranscriptFrameSchema.safeParse(body);
@@ -52,9 +52,9 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
     }
     // thinking は既定で Concordia の DB / WebUI / 中継へ載せない。保持先は provider
     // 自身のローカル transcript に限り、設定を明示的に有効化したときだけ流通させる。
-    const relayThinking = parsed.data.kind !== "thinking" || deps.isThinkingEnabled?.(id) === true;
+    const relayThinking = parsed.data.kind !== "thinking" || await deps.isThinkingEnabled?.(id) === true;
     const ts = nowSec();
-    if (session.status === "active") deps.repo.updateHeartbeat(id, ts);
+    if (session.status === "active") await deps.repo.updateHeartbeat(id, ts);
     const discordRow = deps.channelDirectory.findSessionChannel(id);
     // teardown 猶予: DELETE /v1/sessions/:id は status を即 "ended" にするが、
     // 子プロセス exit 直後の最終応答 frame はその数秒後に届く。 厳密 active 判定だと
@@ -110,7 +110,8 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
     if (!activeRelayTarget) {
       // External relay suppression must not suppress the canonical internal work stream.
       // Active relay targets reach the same projector through eventBus below.
-      if (relayThinking) deps.projectSessionEvent(transcriptEvent);
+      // 投影し終えてから応答する (同じセッションの後続 frame と順序が入れ替わらないように)。
+      if (relayThinking) await deps.projectSessionEvent(transcriptEvent);
       logInactiveTranscriptPost(id, parsed.data.seq, parsed.data.kind, {
         sessionStatus: session.status,
         discordStatus: discordRow?.status ?? null,
@@ -136,9 +137,9 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
     return c.json({ ok: true, persisted, suppressed: !relayThinking });
   });
 
-app.get("/:id/discord-channels", (c) => {
+app.get("/:id/discord-channels", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const row = deps.channelDirectory.findSessionChannel(id);
     const meta = deps.channelDirectory.listMetaChannels();
     return c.json({
@@ -149,20 +150,20 @@ app.get("/:id/discord-channels", (c) => {
     });
   });
 
-app.get("/:id/transcript", (c) => {
+app.get("/:id/transcript", async (c) => {
     const id = c.req.param("id");
     const q = c.req.query();
     const sinceId = q.since_id ? Number(q.since_id) : undefined;
     const hasSince = Number.isFinite(sinceId);
-    const total = deps.transcriptLogs.countBySession(id);
-    if (!deps.repo.findSession(id) && total === 0) {
+    const total = await deps.transcriptLogs.countBySession(id);
+    if (!await deps.repo.findSession(id) && total === 0) {
       return c.json({ error: "not_found" }, 404);
     }
     const limit = q.limit ? Number(q.limit) : undefined;
     // tail は opt-in. 数千 frame あるセッションを開いたとき先頭(起動直後の raw)ではなく
     // 直近を見せたい viewer が ?tail=1 を付ける. since_id 指定時は前方ページングなので無効.
     const tail = !hasSince && (q.tail === "1" || q.tail === "true");
-    const entries = deps.transcriptLogs.listBySession(id, {
+    const entries = await deps.transcriptLogs.listBySession(id, {
       since_id: hasSince ? sinceId : undefined,
       limit: Number.isFinite(limit) ? limit : undefined,
       tail,
@@ -177,22 +178,22 @@ app.get("/:id/transcript", (c) => {
   });
 
 app.get("/:id/fs/read", async (c) => {
-    const target = resolveLictorTarget(deps.repo, c.req.param("id"));
+    const target = await resolveLictorTarget(deps.repo, c.req.param("id"));
     if ("error" in target) return c.json({ error: target.error }, 404);
-    return proxyGet(c, target.port, `/v1/fs/read?${c.req.url.split("?")[1] ?? ""}`);
+    return await proxyGet(c, target.port, `/v1/fs/read?${c.req.url.split("?")[1] ?? ""}`);
   });
 
 app.get("/:id/fs/list", async (c) => {
-    const target = resolveLictorTarget(deps.repo, c.req.param("id"));
+    const target = await resolveLictorTarget(deps.repo, c.req.param("id"));
     if ("error" in target) return c.json({ error: target.error }, 404);
-    return proxyGet(c, target.port, `/v1/fs/list?${c.req.url.split("?")[1] ?? ""}`);
+    return await proxyGet(c, target.port, `/v1/fs/list?${c.req.url.split("?")[1] ?? ""}`);
   });
 
 app.get("/:id/fs/grep", async (c) => {
-    const target = resolveLictorTarget(deps.repo, c.req.param("id"));
+    const target = await resolveLictorTarget(deps.repo, c.req.param("id"));
     if ("error" in target) return c.json({ error: target.error }, 404);
     // grep は ripgrep が大きな木を走ることがあるので既定より長く取る。
-    return proxyGet(
+    return await proxyGet(
       c,
       target.port,
       `/v1/fs/grep?${c.req.url.split("?")[1] ?? ""}`,
@@ -202,7 +203,7 @@ app.get("/:id/fs/grep", async (c) => {
 
 app.post("/:id/inject", async (c) => {
     const id = c.req.param("id");
-    const target = deps.repo.findSession(id);
+    const target = await deps.repo.findSession(id);
     if (!target) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = InjectSchema.safeParse(body);
@@ -261,7 +262,7 @@ app.post("/:id/inject", async (c) => {
       ...(parsed.data.provenance ? { provenance: parsed.data.provenance } : {}),
       ts,
     });
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts,
       kind: "inject",
@@ -269,10 +270,10 @@ app.post("/:id/inject", async (c) => {
       payload: { text: injectText, source: src, instructor: resolveInstructor(src, deps.inputAuthority) },
     });
     if (sourceInfo.platform && sourceInfo.userId) {
-      deps.repo.mergeMetadata(id, { [HUMAN_CONVERSATION_KEY]: true });
+      await deps.repo.mergeMetadata(id, { [HUMAN_CONVERSATION_KEY]: true });
       requestStartupPolicyRefresh(deps, id);
     }
-    recordHumanInjectFragments(deps, id, { source: src, ts, authorLabel, text: parsed.data.text });
+    await recordHumanInjectFragments(deps, id, { source: src, ts, authorLabel, text: parsed.data.text });
     return c.json({ ok: true, ts });
   });
 }

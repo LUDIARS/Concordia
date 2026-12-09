@@ -50,9 +50,9 @@ export interface SessionSuccessionWiringDeps {
 
 export function wireSessionSuccessionService(deps: SessionSuccessionWiringDeps): SessionSuccessionService {
   const io = makeCompactionIO({ sessions: deps.sessions, chat: deps.chat });
-  const generateDetached = (session: SessionRow): Promise<string> =>
+  const generateDetached = async (session: SessionRow): Promise<string> =>
     generateHandoff({ runClaude: deps.runClaude, log: deps.log }, session.current_task ?? "",
-      collectRecentContext(deps.transcriptLogs, session.id));
+      await collectRecentContext(deps.transcriptLogs, session.id));
 
   const scheduleInsuranceKill = (session: SessionRow, kind: SuccessionKind): void => {
     // force-exit は Windows/ConPTY で不発になりやすい。 猶予後に生存していれば確定 kill。
@@ -78,12 +78,12 @@ export function wireSessionSuccessionService(deps: SessionSuccessionWiringDeps):
   return createSessionSuccessionService({
     sessions: deps.sessions,
     toSpawnProvider: deps.toSpawnProvider,
-    resolveLictorPort: (sessionId) => {
-      const target = resolveLictorTarget(deps.sessions, sessionId);
+    resolveLictorPort: async (sessionId) => {
+      const target = await resolveLictorTarget(deps.sessions, sessionId);
       return "error" in target ? target : { port: target.port };
     },
     authorHandoffBySession: (session) => authorHandoffBySession({
-      transcriptMaxId: (id) => deps.transcriptLogs.maxId(id),
+      transcriptMaxId: async (id) => await deps.transcriptLogs.maxId(id),
       inject: io.inject,
       elicit: (id, watermark) => elicitHandoffFromSession({ transcriptLogs: deps.transcriptLogs, log: deps.log }, id, watermark),
       generateDetached,

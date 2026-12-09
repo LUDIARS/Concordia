@@ -84,10 +84,10 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
   // 自動引き継ぎとリポ担当で 1 つの spawn 枠を共有する (§3.2)。
   const spawnBudget = createSpawnBudget(now);
 
-  const inject = (sessionId: string, text: string, source: string): void => {
+  const inject = async (sessionId: string, text: string, source: string): Promise<void> => {
     const ts = now();
     eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, author_label: null, ts });
-    deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+    await deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
   };
 
   const postLine = (sessionId: string, text: string): void => {
@@ -106,8 +106,8 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
     }
   };
 
-  const lastAssistantFrame = (sessionId: string): { ts: number; text: string } | null => {
-    const frames = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: LAST_MESSAGE_SCAN_FRAMES });
+  const lastAssistantFrame = async (sessionId: string): Promise<{ ts: number; text: string } | null> => {
+    const frames = await deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: LAST_MESSAGE_SCAN_FRAMES });
     for (let i = frames.length - 1; i >= 0; i--) {
       const text = frames[i].kind === "text" ? assistantText(frames[i].payload) : null;
       if (text) return { ts: frames[i].ts, text };
@@ -118,8 +118,8 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
   // 自動引き継ぎの awaiting_human と、 リポ担当の判断待ち報告 (§3.4 の 5) で同じ判定を使う。
   const isAwaitingHuman = (session: SessionRow): Promise<boolean> => isSessionAwaitingHuman({
     hasUnansweredQuestion: deps.hasUnansweredQuestion,
-    isHumanWaitActive: (sessionId) => isHumanWaitActive(deps.sessions, sessionId),
-    isWaitingForHumanResponse: (sessionId) => isWaitingForHumanResponse(deps.sessions, sessionId),
+    isHumanWaitActive: async (sessionId) => await isHumanWaitActive(deps.sessions, sessionId),
+    isWaitingForHumanResponse: async (sessionId) => await isWaitingForHumanResponse(deps.sessions, sessionId),
     readTranscriptTail: deps.readTranscriptTail ?? readSessionTranscriptTail,
     isAskMarkerPending: isAwaitingHumanInput,
   }, session);
@@ -154,10 +154,10 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
   });
 
   const watcher = createAutoSuccessionWatcher({
-    listActiveSessions: () => deps.sessions.listSessions({ status: "active", limit: MAX_SCANNED_SESSIONS }),
+    listActiveSessions: async () => await deps.sessions.listSessions({ status: "active", limit: MAX_SCANNED_SESSIONS }),
     readContextTokens: deps.readContextTokens,
-    lastFrame: (sessionId) => {
-      const [last] = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: 1 });
+    lastFrame: async (sessionId) => {
+      const [last] = await deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: 1 });
       return last ? { ts: last.ts, kind: last.kind, payload: last.payload } : null;
     },
     isAwaitingHuman,
@@ -177,12 +177,10 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
     start() {
       const unsubscribe = eventBus.subscribe((event) => {
         if (event.type !== "session.ended") return;
-        try {
-          repoAgents.onSessionEnded(event.session_id);
-        } catch (error) {
-          // 購読者の失敗で他の購読者・発行元を止めない。
+        // 購読者の失敗で他の購読者・発行元を止めない。
+        return repoAgents.onSessionEnded(event.session_id).catch((error: unknown) => {
           deps.log.warn(`repo-agent: 終了処理失敗 session=${event.session_id}: ${(error as Error).message}`);
-        }
+        });
       });
       const handle = startAutoSuccessionWatcher(watcher, deps.intervalMs ?? DEFAULT_WATCH_INTERVAL_MS, deps.log);
       deps.log.info("auto-succession watcher started");

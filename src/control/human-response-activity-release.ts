@@ -66,11 +66,11 @@ export function decideConfirmationRelease(
  * 判定を metadata に適用する。解いたら true。判定と書き込みは 1 回の updateMetadata の中で行う
  * (その間に人間の回答や新しい確認が入っても上書きしない)。
  */
-export function releaseConfirmationOnActivity(
+export async function releaseConfirmationOnActivity(
   repo: Pick<SessionsRepo, "updateMetadata">, sessionId: string, observed: ConfirmationActivity, nowSec: number,
-): string | null {
+): Promise<string | null> {
   let released: string | null = null;
-  repo.updateMetadata(sessionId, (metadata) => {
+  await repo.updateMetadata(sessionId, (metadata) => {
     const decision = decideConfirmationRelease(metadata, observed);
     if (decision.kind === "baseline") return { ...metadata, [CONFIRMATION_BASELINE_KEY]: decision.baseline };
     if (decision.kind === "keep") return metadata;

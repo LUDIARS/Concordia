@@ -22,25 +22,25 @@ export function serializeRegistration(session: { repo_path: string; branch: stri
 }
 
 export function registerWorkingTargetsRoutes(app: Hono, deps: Pick<SessionsApiDeps, "repo">): void {
-  app.get("/:id/working-targets", (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+  app.get("/:id/working-targets", async (c) => {
+    const session = await deps.repo.findSession(c.req.param("id"));
     if (!session) return c.json({ error: "not_found" }, 404);
     return c.json(serializeRegistration(session));
   });
 
   app.patch("/:id/working-targets", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const parsed = WorkingTargetsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_working_targets", detail: parsed.error.flatten() }, 400);
     const { add, remove } = parsed.data;
-    deps.repo.updateMetadata(id, (current) => {
+    await deps.repo.updateMetadata(id, (current) => {
       let list = readWorkingTargets(JSON.stringify(current));
       if (remove) list = removeWorkingTarget(list, remove.repo);
       if (add) list = upsertWorkingTarget(list, { repo: add.repo, branch: add.branch, source: "explicit", registered_at: nowSec() });
       return { ...current, [WORKING_TARGETS_METADATA_KEY]: list };
     });
-    const stored = deps.repo.findSession(id);
+    const stored = await deps.repo.findSession(id);
     if (!stored) return c.json({ error: "not_found" }, 404);
     return c.json({ ok: true, registration: serializeRegistration(stored) });
   });

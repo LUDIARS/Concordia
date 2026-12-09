@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { consultationTranscript, createConsultationClosure } from "./consult-closure-wiring.js";
 
 describe("consultationTranscript", () => {
-  it("相談者の発言 (Discord) と最終回答だけを並べ、 指令や途中の発言は渡さない", () => {
+  it("相談者の発言 (Discord) と最終回答だけを並べ、 指令や途中の発言は渡さない", async () => {
     const messages = {
       list: vi.fn(() => [
         { author_type: "user", author_platform: "discord", content: "Q", metadata: null },
@@ -12,7 +12,7 @@ describe("consultationTranscript", () => {
         { author_type: "assistant", author_platform: null, content: "A", metadata: { phase: "final_answer" } },
       ]),
     };
-    expect(consultationTranscript(messages as never, "sess-1")).toEqual([
+    expect(await consultationTranscript(messages as never, "sess-1")).toEqual([
       { role: "user", text: "Q" },
       { role: "assistant", text: "A" },
     ]);

@@ -28,7 +28,7 @@ export interface PrIngestDeps {
 export interface PrIngestHandle {
   stop: () => void;
   /** テスト用: event を直接食わせる. */
-  handle: (ev: ConcordiaEvent) => void;
+  handle: (ev: ConcordiaEvent) => void | Promise<void>;
 }
 
 function safeParse(s: string): unknown {
@@ -40,9 +40,9 @@ function safeParse(s: string): unknown {
 }
 
 export function startPrIngestWatcher(deps: PrIngestDeps): PrIngestHandle {
-  function handle(ev: ConcordiaEvent): void {
+  async function handle(ev: ConcordiaEvent): Promise<void> {
     if (ev.type !== "stat.collected") return;
-    const session = deps.sessions.findSession(ev.session_id);
+    const session = await deps.sessions.findSession(ev.session_id);
     if (!session) return;
     const latest = deps.stats.latest(ev.session_id);
     if (!latest) return;
@@ -68,7 +68,7 @@ export function startPrIngestWatcher(deps: PrIngestDeps): PrIngestHandle {
         inserted += 1;
         if (pr.head_branch && pr.head_branch === session.branch && session.repo_origin
           && normalizeRepoOrigin(session.repo_origin) === pr.repo_origin) {
-          new TaskBranchService(deps.sessions).submitted(session.id, {
+          await new TaskBranchService(deps.sessions).submitted(session.id, {
             repo: session.repo_path, branch: pr.head_branch,
             label: `${pr.repo_origin}#${pr.number} ${pr.title ?? ""}`.trim(),
           }, pr.url || pr.repo_origin + "#" + pr.number);

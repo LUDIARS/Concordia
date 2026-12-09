@@ -32,7 +32,7 @@ export type ReaperGitRunner = (cwd: string, args: string[]) => Promise<ReaperGit
 
 export interface ReaperFactPorts {
   /** 親の記録に、委託 run の終端 (completed / partial / failed) の通知が届いているか。 */
-  parentReceivedRunTerminal(parentSessionId: string, runId: string): boolean;
+  parentReceivedRunTerminal(parentSessionId: string, runId: string): Awaitable<boolean>;
   lastActivitySec(sessionId: string): Awaitable<number | null>;
   unchangedCount(session: SessionRow): number;
   hasPendingQuestion(sessionId: string): boolean;
@@ -182,7 +182,7 @@ export async function gatherReapInput(
     idleSec: last === null ? null : Math.max(0, nowSec - last),
     unchangedCount: sync(() => ports.unchangedCount(session)) ?? 0,
     delegationDone: link.kind === "delegation" && link.runId && link.parentSessionId
-      ? sync(() => ports.parentReceivedRunTerminal(link.parentSessionId!, link.runId!))
+      ? await settle(async () => ports.parentReceivedRunTerminal(link.parentSessionId!, link.runId!))
       : null,
     repoAgentPrMerged: link.kind === "delegation" ? null : prMerged,
     runSettled: terminal === null || prSettled === null ? null : terminal && prSettled,

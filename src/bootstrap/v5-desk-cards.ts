@@ -47,7 +47,7 @@ export interface V5Deps {
   /** 人間依頼マーカーの解釈 (src/discord/human-command-marker.ts、core.ts から渡す)。 */
   parseHumanCommands: HumanCommandParser;
   boardRows: () => ControlBoardRowWithLink[];
-  sessions: Pick<SessionsRepo, "findSession">;
+  sessions: Pick<SessionsRepo, "findSession" | "findAllActive">;
   taskStore: Pick<TaskStore, "read" | "readReference">;
   deskRouting: DeskRoutingRuntimeDeps;
   sprints: SprintDialoguesRepository;
@@ -94,6 +94,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     postToControlChannel: deps.postToControlChannel,
     parseHumanCommands: deps.parseHumanCommands,
     deskIssues: () => desk.service.repo.routingIssues(),
+    activeSessions: () => deps.sessions.findAllActive(),
     log: deps.log,
   });
   const sessionLinks = (sessionId: string) => ({ discord: deps.sessionDiscordUrl(sessionId), web: webUrl(`/sessions/${sessionId}`) });

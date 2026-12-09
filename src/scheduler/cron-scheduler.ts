@@ -7,6 +7,7 @@
  */
 
 import { Cron } from "croner";
+import type { Awaitable } from "../shared/awaitable.js";
 import type { DelegationService } from "../delegation/service.js";
 import { createChildLogger } from "../shared/logger.js";
 import type { AgentDispatchInput, AgentDispatchOutcome } from "./agent-dispatch.js";
@@ -31,7 +32,7 @@ export interface CronSchedulerDeps {
    * `fanout` 付きジョブの対象列挙 (チームごとの朝礼・定例など)。 DB を引くため
    * 呼び出し側 (bootstrap) が渡す。 resolver が無い戦略のジョブは起動しない。
    */
-  fanoutResolvers?: Partial<Record<CronJobFanout, () => CronFanoutTarget[]>>;
+  fanoutResolvers?: Partial<Record<CronJobFanout, () => Awaitable<CronFanoutTarget[]>>>;
   /** 拠点ロールなら `hqOnly` のジョブを発火しない。 発火時点で判定する (連合設定は再起動なしで変わる)。 */
   isSiteRole?: () => boolean;
   /**
@@ -57,7 +58,7 @@ export function startCronScheduler(
    * fanout 付きジョブの対象を解決する。 resolver 未登録なら null を返して起動を見送る
    * (対象不明のまま 1 本だけ起動すると、 チーム宛のはずの朝礼が宛先無しで走ってしまう)。
    */
-  function resolveTargets(job: CronJobDefinition): CronFanoutTarget[] | null {
+  async function resolveTargets(job: CronJobDefinition): Promise<CronFanoutTarget[] | null> {
     if (!job.fanout) return SINGLE_TARGET;
     const resolver = deps.fanoutResolvers?.[job.fanout];
     if (!resolver) {
@@ -105,7 +106,7 @@ export function startCronScheduler(
       log.info({ job: job.name }, "cron job is HQ-only; skipping on a site");
       return;
     }
-    const targets = resolveTargets(job);
+    const targets = await resolveTargets(job);
     if (!targets) return;
     if (targets.length === 0) {
       log.info({ job: job.name, fanout: job.fanout }, "cron job has no fanout targets; skipping");

@@ -12,7 +12,7 @@ it("accepts a pending question action and exposes it through the ask card source
   });
   expect(response.status).toBe(200);
   const { question_id } = await response.json();
-  const sources = createCardSources(db, { projectOf: () => "Cc", webUrl: path => path });
+  const sources = createCardSources(db, { projectOf: () => "Cc", webUrl: path => path, activeSessions: () => repo.findAllActive() });
   const ask = (await sources.read()).find(source => source.kind === "ask-card");
   expect(ask).toMatchObject({ readable: true, items: [{ source_key: `ask-card:${question_id}`, human_action: "#4194 を通すか決める" }] });
 });

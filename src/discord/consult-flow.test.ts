@@ -1,7 +1,7 @@
 import { ChannelType } from "discord.js";
 import type { ButtonInteraction, ChatInputCommandInteraction, ModalSubmitInteraction } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { testDbPort, makeTestDb } from "../../tests/helpers/db.js";
 import { PrivateConsultationService } from "../consultation/private-consultation-service.js";
 import { DepartmentsRepo } from "../db/departments-repo.js";
 import { PrivateConsultationsRepo } from "../db/private-consultations-repo.js";
@@ -15,11 +15,11 @@ import {
   type ConsultFlowDeps,
 } from "./consult-flow.js";
 
-function setup(options: { launchers?: string[]; createFails?: boolean } = {}) {
+async function setup(options: { launchers?: string[]; createFails?: boolean } = {}) {
   const db = makeTestDb();
-  const departments = new DepartmentsRepo(db);
+  const departments = new DepartmentsRepo(testDbPort(db));
   const store = new PrivateConsultationsRepo(db);
-  const department = departments.create({
+  const department = await departments.create({
     subsidiary_id: null,
     name: "技術相談課",
     slug: "tech-consulting",
@@ -87,7 +87,7 @@ function modal(guild: unknown, departmentId: string, userId = "111") {
 
 describe("handleConsultModalSubmit", () => {
   it("creates a closed channel and launches when the requester may launch", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);
     await handleConsultModalSubmit(interaction, ctx.deps);
 
@@ -119,7 +119,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("replaces the typed role with the one from the requester's Discord roles (SPEC-CONSULT-ROLE-SOURCE)", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     const memberRoleTitle = vi.fn(() => "プランナー");
     ctx.deps.memberRoleTitle = memberRoleTitle;
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
@@ -130,7 +130,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("refuses an unreadable typed role before creating a channel", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);
     (interaction.fields as { getTextInputValue(id: string): string }).getTextInputValue = (id) =>
       ({ topic: "評価の伝え方", skill_level: "初級", role_title: "ロボット" })[id] ?? "";
@@ -142,7 +142,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("waits for an approver when the requester cannot launch", async () => {
-    const ctx = setup();
+    const ctx = await setup();
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);
     await handleConsultModalSubmit(interaction, ctx.deps);
     expect(ctx.spawn).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("answers only to the requester when the department refuses", async () => {
-    const ctx = setup();
+    const ctx = await setup();
     const { interaction, replies } = modal(ctx.guild, "dept_missing");
     await handleConsultModalSubmit(interaction, ctx.deps);
     expect(replies[0]).toMatchObject({ ephemeral: true, content: "部署が見つかりません。" });
@@ -159,7 +159,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("drops approvers who are not in the guild before creating the channel (subsidiary guild)", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     ctx.deps.viewerCandidates = vi.fn(async () => []);
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
     const channelRequest = ctx.created.find((c) => c.type === ChannelType.GuildText)!;
@@ -168,7 +168,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("refuses without creating a channel when the guild members cannot be checked", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     ctx.deps.viewerCandidates = vi.fn(async () => { throw new Error("rate limited"); });
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);
     await handleConsultModalSubmit(interaction, ctx.deps);
@@ -178,7 +178,7 @@ describe("handleConsultModalSubmit", () => {
   });
 
   it("closes the consultation when the channel cannot be created", async () => {
-    const ctx = setup({ createFails: true });
+    const ctx = await setup({ createFails: true });
     const { interaction, replies } = modal(ctx.guild, ctx.department.id);
     await handleConsultModalSubmit(interaction, ctx.deps);
     expect(String(replies.at(-1)?.content)).toContain("チャンネルを作れませんでした");
@@ -188,7 +188,7 @@ describe("handleConsultModalSubmit", () => {
 
 describe("handleConsultApproval", () => {
   it("launches after an approver with launch rights presses the button", async () => {
-    const ctx = setup();
+    const ctx = await setup();
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
     const consultation = ctx.store.findByChannel("chan-1")!;
     const button = {
@@ -207,7 +207,7 @@ describe("handleConsultApproval", () => {
 
 describe("handleConsultMembership", () => {
   it("invites through the requester and rejects outsiders (CC-CONSULT-INV-02)", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
     const command = (actorId: string) => {
       const replies: Array<Record<string, unknown>> = [];
@@ -244,7 +244,7 @@ describe("handleConsultWrap", () => {
   }
 
   it("asks the running session for a proposal on behalf of the requester or an approver", async () => {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     const requestProposal = vi.fn(async () => ({ ok: true as const }));
     ctx.deps.requestProposal = requestProposal;
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
@@ -268,7 +268,7 @@ describe("handleConsultWrap", () => {
 
 describe("handleConsultLifecycle (2026-10-06 neco 指示: チャンネルは残し、本人が再開・削除する)", () => {
   async function closedConsultation() {
-    const ctx = setup({ launchers: ["900", "111"] });
+    const ctx = await setup({ launchers: ["900", "111"] });
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
     const consultation = ctx.store.findByChannel("chan-1")!;
     ctx.deps.service.close(consultation.id);

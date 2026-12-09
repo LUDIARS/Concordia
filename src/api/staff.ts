@@ -79,7 +79,7 @@ function capabilityLegend() {
 export function staffRouter(deps: StaffApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const platformQuery = c.req.query("platform");
     const platform = PlatformSchema.safeParse(platformQuery);
     // 未知の platform を黙って「全件」に落とすと、 絞り込んだつもりの一覧に他 platform の
@@ -87,9 +87,9 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     if (platformQuery !== undefined && !platform.success) {
       return c.json({ error: "invalid_platform" }, 400);
     }
-    const counts = deps.repo.counts();
+    const counts = await deps.repo.counts();
     return c.json({
-      members: deps.repo.list(platform.success ? { platform: platform.data } : {}),
+      members: await deps.repo.list(platform.success ? { platform: platform.data } : {}),
       counts,
       // 執行役員が 0 人だとキルスイッチを誰も踏めない。 WebUI で警告を出すための旗。
       has_executive: counts.discord.executive + counts.slack.executive > 0,
@@ -101,7 +101,7 @@ export function staffRouter(deps: StaffApiDeps): Hono {
   app.post("/", deps.authorizeWrite, async (c) => {
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const member = deps.repo.upsertManual({
+    const member = await deps.repo.upsertManual({
       platform: parsed.data.platform,
       platformUserId: parsed.data.platform_user_id,
       displayName: parsed.data.display_name,
@@ -121,7 +121,7 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     // Hono は path param を既にデコード済み。 ここで再度デコードすると `%` を含む ID が
     // 壊れ、 不正な escape (`%zz`) では URIError で 500 になる。
-    const member = deps.repo.update(
+    const member = await deps.repo.update(
       platform.data as StaffPlatform,
       c.req.param("userId"),
       parsed.data,
@@ -133,10 +133,10 @@ export function staffRouter(deps: StaffApiDeps): Hono {
     return c.json({ member });
   });
 
-  app.delete("/:platform/:userId", deps.authorizeWrite, (c) => {
+  app.delete("/:platform/:userId", deps.authorizeWrite, async (c) => {
     const platform = PlatformSchema.safeParse(c.req.param("platform"));
     if (!platform.success) return c.json({ error: "invalid_platform" }, 400);
-    const removed = deps.repo.remove(
+    const removed = await deps.repo.remove(
       platform.data as StaffPlatform,
       c.req.param("userId"),
     );

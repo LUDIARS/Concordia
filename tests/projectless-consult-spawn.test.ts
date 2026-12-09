@@ -114,7 +114,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     });
     env.adminState.setWorkspaceRoot(env.logsDir);
     // 名簿で人が確かめた利用者 (メモ付き)。 C1: 組織の利用者と確かめられた依頼者だけ相談を起動する。
-    env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     subsidiaryId = env.subsidiary.create({ name: "glab", platform: "discord" }).id;
     const qa = env.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
@@ -124,13 +124,13 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       name: "雑用", slug: "chores", format: "chores", summary: "", work_mode: "edit", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const consult = env.departmentService.create({
+    const consult = await env.departmentService.create({
       subsidiary_id: subsidiaryId, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id,
     });
-    const edit = env.departmentService.create({
+    const edit = await env.departmentService.create({
       subsidiary_id: subsidiaryId, name: "総務", slug: "general", settings: {}, use_case_id: chores.id,
     });
-    const headOffice = env.departmentService.create({
+    const headOffice = await env.departmentService.create({
       subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id,
     });
     if (!consult.ok || !edit.ok || !headOffice.ok) throw new Error("department setup failed");
@@ -194,7 +194,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       name: "技術相談 2", slug: "tech-qa-2", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const dept = env.departmentService.create({ subsidiary_id: unset, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    const dept = await env.departmentService.create({ subsidiary_id: unset, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     // 子会社の会社の段の上限が無ければ組織キーでは呼ばない (CC-OKB-INV-03)。
     const missing = await spawnSession(env, { department: dept.department.id, subsidiary_id: unset, prompt: "Q", ...asRequester(env, REQUESTER, unset) });
@@ -226,9 +226,9 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const dept = withoutBudget.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    const dept = await withoutBudget.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
-    withoutBudget.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
+    await withoutBudget.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     const refused = await spawnSession(withoutBudget, { department: dept.department.id, prompt: "Q", ...asRequester(withoutBudget, REQUESTER, null) });
     expect(refused.status).toBe(503);
     expect(await refused.json()).toEqual({ error: "org_budget_unavailable" });
@@ -291,7 +291,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(unknown.status).toBe(403);
     expect(await unknown.json()).toEqual({ error: "consult_requester_unverified" });
     // 発言しただけで名簿に自動で載った行 (役職 staff・メモ無し・未更新) は確かめた利用者ではない。
-    env.staff.touch({ platform: "discord", platformUserId: "888888888888888888" });
+    await env.staff.touch({ platform: "discord", platformUserId: "888888888888888888" });
     const touched = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...asRequester(env, "888888888888888888", null) });
     expect(touched.status).toBe(403);
     expect(env.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE provider = 'consult-api'").get()).toEqual({ n: 0 });
@@ -355,9 +355,9 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const dept = bare.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    const dept = await bare.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
-    bare.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
+    await bare.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     const response = await spawnSession(bare, { department: dept.department.id, prompt: "Q", ...asRequester(bare, REQUESTER, null) });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "consult_safety_unavailable" });
@@ -409,7 +409,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const dept = opened.departmentService.create({ subsidiary_id: sub, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    const dept = await opened.departmentService.create({ subsidiary_id: sub, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     const response = await spawnSession(opened, {
       department: dept.department.id, subsidiary_id: sub, prompt: "Q", ...asRequester(opened, REQUESTER, sub),

@@ -23,10 +23,10 @@ export interface ClassifyFactPorts {
   /** 審査中 (open) の Revisor PR。1 巡回で 1 回だけ読む想定 (呼び出し側でまとめる)。 */
   listOpenLocalPrs(): Promise<RevisorLocalPr[]>;
   /** このセッションが親として待っている実行中の委託 run id。 */
-  runningDelegations(sessionId: string): string[];
+  runningDelegations(sessionId: string): Awaitable<string[]>;
   findLocalPrByBranch(repository: string, branch: string): Promise<RevisorLocalPr | null>;
   findRun: ReapRunLookup;
-  parentReceivedRunTerminal(parentSessionId: string, runId: string): boolean;
+  parentReceivedRunTerminal(parentSessionId: string, runId: string): Awaitable<boolean>;
   /** transcript 末尾に目印が入っているか。読めなければ null。 */
   transcriptContains(session: SessionRow, token: string): Promise<boolean | null>;
   git: ReaperGitRunner;
@@ -53,7 +53,7 @@ export async function humanWaitReason(
   session: SessionRow, probes: ClassifyFactPorts["probes"], includeAsk: boolean,
 ): Promise<string | null> {
   try {
-    if (probes.isAutoCheckDisabled(session)) return INELIGIBLE_REASON_LABEL.auto_check_off;
+    if (await probes.isAutoCheckDisabled(session)) return INELIGIBLE_REASON_LABEL.auto_check_off;
     if (probes.hasPendingQuestion(session.id)) return INELIGIBLE_REASON_LABEL.pending_question;
     if (await probes.isHumanWaitActive(session.id)) return INELIGIBLE_REASON_LABEL.human_wait;
     if (await probes.isWaitingForHumanResponse(session.id)) return INELIGIBLE_REASON_LABEL.awaiting_human_response;
@@ -96,7 +96,7 @@ async function workDoneReason(ports: ClassifyFactPorts, session: SessionRow): Pr
   try {
     const link = await classifyChildLookingUp({ sessionId: session.id, metadata: metadataOf(session), findRun: ports.findRun });
     if (link?.kind === "delegation" && link.runId && link.parentSessionId
-      && ports.parentReceivedRunTerminal(link.parentSessionId, link.runId)) {
+      && await ports.parentReceivedRunTerminal(link.parentSessionId, link.runId)) {
       return "依頼完了 (委託 run の終了を親が受信済み)";
     }
     if (!session.repo_origin || !session.branch || BASE_BRANCHES.has(session.branch)) return null;
@@ -161,7 +161,7 @@ export async function gatherClassifyInput(input: {
   if (!idle || base.humanWait) return base;
   let running: string[] = [];
   try {
-    running = ports.runningDelegations(session.id);
+    running = await ports.runningDelegations(session.id);
   } catch {
     running = [];
   }

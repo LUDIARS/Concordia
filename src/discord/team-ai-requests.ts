@@ -6,16 +6,53 @@ import { resolveTeamDeskProject, type TeamDeskProject } from "../desk/team-proje
 import { TEAM_AI_REQUEST } from "./team-surface-names.js";
 
 export interface TeamAiRequests {
-  teams: Pick<TeamsRepo, "find" | "findBySurfaceChannelId" | "repos" | "surfaceChannelId">;
+  teams: Pick<TeamsRepo, "find" | "findBySurfaceChannelId" | "repos" | "surfaceChannelId" | "listSurfaceBindings">;
   projects(): readonly TeamDeskProject[];
   transaction<T>(write: () => T): T;
 }
 
-export function teamAiRequestOwner(settings: TeamAiRequests, guildId: string, message: Message): string | null {
+/** チームの AI 依頼チャンネルか (本社チームの面で、 そのチームのカテゴリの中)。 */
+function ownsRequestChannel(
+  binding: { subsidiary_id: string | null; discord_category_id: string | null },
+  parentId: string | null,
+): boolean {
+  return binding.subsidiary_id === null && !!binding.discord_category_id && binding.discord_category_id === parentId;
+}
+
+/** 投稿を受け持つチーム (DB を読んで決める)。 受け持たなければ null。 */
+export async function teamAiRequestOwner(settings: TeamAiRequests, guildId: string, message: Message): Promise<string | null> {
   if (message.guildId !== guildId || message.channel.type !== ChannelType.GuildText) return null;
-  const team = settings.teams.findBySurfaceChannelId(message.channelId);
-  if (!team || team.subsidiary_id !== null || !team.discord_category_id || team.discord_category_id !== message.channel.parentId) return null;
-  return settings.teams.surfaceChannelId(team.id, TEAM_AI_REQUEST) === message.channelId ? team.id : null;
+  const team = await settings.teams.findBySurfaceChannelId(message.channelId);
+  if (!team || !ownsRequestChannel(team, message.channel.parentId)) return null;
+  return await settings.teams.surfaceChannelId(team.id, TEAM_AI_REQUEST) === message.channelId ? team.id : null;
+}
+
+/**
+ * 受信の振り分け (`handlesMessage`) は同期で決めるため、 AI 依頼チャンネルの一覧を決まった間隔で読み直して持つ
+ * (spec/design/db-port.md §9)。 受け持つかの最終の判断は `teamAiRequestOwner` が DB を読んで行う。
+ */
+export interface TeamAiRequestChannels {
+  /** 写しの上で、 投稿が AI 依頼チャンネルのものか。 */
+  handles(guildId: string, message: Message): boolean;
+  refresh(): Promise<void>;
+}
+
+export function createTeamAiRequestChannels(settings: TeamAiRequests): TeamAiRequestChannels {
+  let parentByChannel = new Map<string, string | null>();
+  return {
+    handles(guildId, message) {
+      if (message.guildId !== guildId || message.channel.type !== ChannelType.GuildText) return false;
+      if (!parentByChannel.has(message.channelId)) return false;
+      return parentByChannel.get(message.channelId) === message.channel.parentId;
+    },
+    async refresh() {
+      const next = new Map<string, string | null>();
+      for (const binding of await settings.teams.listSurfaceBindings(TEAM_AI_REQUEST)) {
+        if (ownsRequestChannel(binding, binding.discord_category_id)) next.set(binding.channel_id, binding.discord_category_id);
+      }
+      parentByChannel = next;
+    },
+  };
 }
 
 export async function handleTeamAiRequest(input: {
@@ -33,7 +70,7 @@ export async function handleTeamAiRequest(input: {
     await reply("依頼にはセッション起動権限が必要です。");
     return;
   }
-  const project = resolveTeamDeskProject(input.settings.teams.repos(input.teamId), input.settings.projects());
+  const project = resolveTeamDeskProject(await input.settings.teams.repos(input.teamId), input.settings.projects());
   if (!project) {
     await reply("依頼先を確定できません。チームのリポジトリ割り当てを確認してください。");
     return;

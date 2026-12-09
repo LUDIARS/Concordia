@@ -38,6 +38,8 @@ import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
 import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
+import { parentReceivedRunTerminal } from "../db/delegation-parent-notice.js";
+import { queryOne } from "../db/port/db-port.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
 import { EscalationRepo } from "../db/escalation-repo.js";
@@ -400,7 +402,7 @@ import { readChatDestinations, destinationMatches } from "../platform/actio-chat
 import { createBacklogAdmission } from "../platform/actio-chat-admission.js";
 import { createChatScopeCache } from "../platform/actio-chat-scope-cache.js";
 import { StaffRepo } from "../db/staff-repo.js";
-import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import { isStaffCapabilityAllowed } from "../staff/capability-authorization.js";
 import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "../staff/owner-principal.js";
 import { loadOwnerPrincipal } from "../staff/owner-principal-env.js";
 import { loadHeldInputTtlMs } from "../conversation-hold/held-input-ttl-env.js";
@@ -880,7 +882,7 @@ export async function startBackend(): Promise<BackendHandle> {
     isFinalOnly: async (sessionId) => !isOutputEnabled(await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
       sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
-      departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
+      departmentSettingsJson: async (id) => (await departmentsRepo.find(id))?.settings_json ?? null,
     }, sessionId, "intermediate"), true),
     // 部署の出力方針で全体設定を上書きする (spec/feature/departments.md §9.4)。 departmentsRepo も
     // adminState と同じく後方で作るが、 イベントが流れ始めるのは初期化後なので TDZ にはならない。
@@ -888,7 +890,7 @@ export async function startBackend(): Promise<BackendHandle> {
       await resolveSessionOutputMode({
         departmentIdentity: (id) => departmentsRepo.find(id),
         sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
-        departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
+        departmentSettingsJson: async (id) => (await departmentsRepo.find(id))?.settings_json ?? null,
       }, sessionId, "thinking"),
       adminState.getThinkingMessagesEnabled(),
     ),
@@ -936,7 +938,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(dbPort);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
-  const staffRepo = new StaffRepo(db);
+  const staffRepo = new StaffRepo(dbPort);
   // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
   const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const harnessAuditRepo = new HarnessAuditRepo(db);
@@ -951,11 +953,11 @@ export async function startBackend(): Promise<BackendHandle> {
   const contextLinks = createContextLinkResolver(excubitorClient);
   // Genius command-pattern の push 注入用クライアント (inquiry と同じ catalog 解決)。
   const commandPatternGenius = new CatalogGeniusClient(excubitorClient);
-  const teamsRepo = new TeamsRepo(db);
+  const teamsRepo = new TeamsRepo(dbPort);
   const teamRoleGuilds: TeamRoleGuildDirectory = new Map();
   const teamRoleLog = createChildLogger("team-role-assignment");
-  const findTeamRoleSettings = (teamId: string): TeamRoleSettings | null => {
-    const team = teamsRepo.find(teamId);
+  const findTeamRoleSettings = async (teamId: string): Promise<TeamRoleSettings | null> => {
+    const team = await teamsRepo.find(teamId);
     if (!team) return null;
     const settings = parseTeamSettings(team);
     return { subsidiaryId: team.subsidiary_id, roleNames: settings.discord_role_names ?? [], memberTags: settings.discord_member_tags };
@@ -971,7 +973,7 @@ export async function startBackend(): Promise<BackendHandle> {
     assign: assignTeamRole,
   });
   // 部署 (spec/feature/departments.md)。 部署行を書くのは DepartmentService だけ。
-  const departmentsRepo = new DepartmentsRepo(db);
+  const departmentsRepo = new DepartmentsRepo(dbPort);
   // 相談の作業ディレクトリの置き場所 (tech-consultation.md §6)。 既定は Castra の外の E:/Document/Consult
   // (Concordia はワークスペース直下で動くので 2 つ上)。 相談は専用の設定フォルダで動き transcript もその下に書くので、
   // 予算・コスト報告の集計で読めるようにログ親として登録する。
@@ -985,13 +987,13 @@ export async function startBackend(): Promise<BackendHandle> {
     await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
       sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
-      departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
+      departmentSettingsJson: async (id) => (await departmentsRepo.find(id))?.settings_json ?? null,
     }, sessionId, "session_end_report"),
     true,
   ));
   // 部署が自動確認を止めていれば (相談課、 departments.md §9.6)、 停止確認と Goal & Go の継続確認を送らない。
-  const isSessionAutoCheckDisabled = (session: { department_id?: string | null }): boolean => {
-    const department = session.department_id ? departmentsRepo.find(session.department_id) : null;
+  const isSessionAutoCheckDisabled = async (session: { department_id?: string | null }): Promise<boolean> => {
+    const department = session.department_id ? await departmentsRepo.find(session.department_id) : null;
     if (!department) return false;
     try {
       return parseDepartmentSettings(department.settings_json).auto_check === "off";
@@ -1019,7 +1021,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const consultationPublications = new PublicationService({
     publications: consultationPublicationsRepo,
     consultations: new PrivateConsultationsRepo(db),
-    departmentName: (id) => departmentsRepo.find(id)?.name ?? null,
+    departmentName: async (id) => (await departmentsRepo.find(id))?.name ?? null,
     tabulaConnection: () => readTabulaConnection({
       url: readMetaSetting("services.tabula_url"),
       token: readMetaSetting("services.tabula_import_token"),
@@ -1035,8 +1037,8 @@ export async function startBackend(): Promise<BackendHandle> {
     workspaceRoot: consultWorkspaceRoot,
   });
   // 相談ログ (tech-consultation.md §6.2): 相談者の発言と最終回答を相談者のデータフォルダの logs/ へ追記する。
-  const isConsultDepartmentId = (departmentId: string): boolean => {
-    const department = departmentsRepo.find(departmentId);
+  const isConsultDepartmentId = async (departmentId: string): Promise<boolean> => {
+    const department = await departmentsRepo.find(departmentId);
     if (!department) return false;
     try {
       const projects = parseDepartmentSettings(department.settings_json).projects;
@@ -1049,7 +1051,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const consultLogWriter = new ConsultLogWriter({
     findSession: async (id) => await repo.findSession(id),
     isConsultDepartment: isConsultDepartmentId,
-    departmentName: (id) => departmentsRepo.find(id)?.name ?? null,
+    departmentName: async (id) => (await departmentsRepo.find(id))?.name ?? null,
     // 事前ヒアリングは起動前に受付チャンネルで記録される (session id ではなくチャンネルで辿る)。
     intake: (session) => {
       let channelId: unknown = null;
@@ -1137,7 +1139,7 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     isReplyAuthorAllowed: (platform, authorId) =>
       (platform === "discord" || platform === "slack")
-      && authorizeStaffCapability(staffRepo, ownerInputAuthority, platform, authorId, "session_control").allowed,
+      && isStaffCapabilityAllowed(ownerInputAuthority, platform, authorId, "session_control"),
   });
   const workspaceRootDefault = cfg.workspaceRoot || cfg.spawnDefaultCwd;
   const adminState = new AdminState(db, {
@@ -1186,8 +1188,8 @@ export async function startBackend(): Promise<BackendHandle> {
     // (弱いモデルの処理ばらつき対策。 spec/feature/genius-command-patterns.md)。
     commandPatterns: (taskText) =>
       buildCommandPatternBlock({ genius: commandPatternGenius, scoreMin: cfg.inquiryScoreMin }, taskText),
-    teamRules: (value) => {
-      const team = teamsRepo.findByIdOrSlug(value);
+    teamRules: async (value) => {
+      const team = await teamsRepo.findByIdOrSlug(value);
       return team ? {
         id: team.id,
         team: team.name,
@@ -1197,8 +1199,8 @@ export async function startBackend(): Promise<BackendHandle> {
       } : null;
     },
     departments: departmentsRepo,
-    teamPrRules: (value) => {
-      const team = teamsRepo.findByIdOrSlug(value);
+    teamPrRules: async (value) => {
+      const team = await teamsRepo.findByIdOrSlug(value);
       return team ? parseTeamSettings(team).pr_rules ?? null : null;
     },
     // 実装委託の追跡タスク起票先。 memoriaClient はこの後で組むので遅延解決にする。
@@ -1230,8 +1232,8 @@ export async function startBackend(): Promise<BackendHandle> {
 
   const reactionWorkflowReadiness = getReactionWorkflowReadiness({
     enabled: adminState.getReactionWorkflowEnabled(),
-    discordAuthorizedCount: staffRepo.countByCapability("discord", "merge_pr"),
-    slackAuthorizedCount: staffRepo.countByCapability("slack", "merge_pr"),
+    discordAuthorizedCount: await staffRepo.countByCapability("discord", "merge_pr"),
+    slackAuthorizedCount: await staffRepo.countByCapability("slack", "merge_pr"),
   });
   if (reactionWorkflowReadiness.issues.length > 0) {
     log.warn(
@@ -1248,7 +1250,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // スロットが空き次第 FIFO で起動する。 service ⇄ queue は相互依存なので setQueue で繋ぐ。
   const delegationQueue = new DelegationQueue({
     repo: delegationRepo,
-    sessions: repo,
+    // 占有数は claim のトランザクションの中で数えるので、 渡された tx の上で読む。
+    sessions: { findSession: (id, on) => (on ? new SessionsRepo(on) : repo).findSession(id) },
     resolveMaxConcurrency: () => adminState.getDelegationMaxConcurrency(),
     spawnQueued: (run) => delegationService.spawnQueuedRun(run),
     producerOnly: () => workflowMode === "worker" || hasLiveWorkflowWorkerLease(),
@@ -1662,7 +1665,8 @@ export async function startBackend(): Promise<BackendHandle> {
     actioBindings,
     actioWorkflowClient,
     taskflowState,
-    (runId) => isDelegationRunOver(dbPort, runId),
+    // 引き継ぎのトランザクションの中で読む (state-store.ts claimActioExecution)。
+    (runId, on) => isDelegationRunOver(on, runId),
   );
   // taskflow_task_state.status は Actio のキャッシュ。定期的に Actio に合わせる (読むだけ)。
   const taskStatusReconcile = startTaskStatusReconcile(taskStore, taskflowState);
@@ -1819,11 +1823,6 @@ export async function startBackend(): Promise<BackendHandle> {
       { ...localPrDeps, resolveWorkspaceRoots: () => adminState.getWorkspaceRoots() },
       request,
     );
-  };
-  const resolveSessionTeam = (session: { team_id?: string | null; repo_origin: string | null; repo_path: string }) => {
-    if (session.team_id) return teamsRepo.find(session.team_id) ?? undefined;
-    const teams = teamsRepo.forRepo(session.repo_origin ?? session.repo_path);
-    return teams.length === 1 ? teams[0] : undefined;
   };
   const submitLocalPrForSession = async (
     sessionId: string,
@@ -2011,7 +2010,7 @@ export async function startBackend(): Promise<BackendHandle> {
     secretBox,
     hqBotToken: () => resolveDiscordConfig(discordConfig, secretBox).token ?? null,
     authorityChannel: () => readDiscordSetting(discordConfig, secretBox, "bounty_authority_channel_id"),
-    isAuthority: (platform, userId) => roleAtLeast(staffRepo.roleOf(platform, userId), "manager"),
+    isAuthority: async (platform, userId) => roleAtLeast(await staffRepo.roleOf(platform, userId), "manager"),
     readSetting: readMetaSetting,
     log: createChildLogger("bug-bounty"),
   });
@@ -2430,12 +2429,10 @@ export async function startBackend(): Promise<BackendHandle> {
     reaper: {
       isEnabled: () => adminState.getControlSessionReaperEnabled(),
       findRun: (runId) => delegationRepo.findRun(runId),
-      isResidentChild: async (sessionId) => isDeskResident((await repo.findSession(sessionId))?.metadata ?? null) || !!db.prepare(
-        "SELECT 1 FROM resident_sidecars WHERE child_session_id = ? AND state != 'closed' LIMIT 1",
-      ).get(sessionId),
-      parentReceivedRunTerminal: (parentSessionId, runId) => !!db.prepare(
-        "SELECT 1 FROM session_events WHERE session_id = ? AND kind = 'inject' AND json_extract(payload, '$.source') = ? LIMIT 1",
-      ).get(parentSessionId, `delegation:${runId}:status`),
+      isResidentChild: async (sessionId) => isDeskResident((await repo.findSession(sessionId))?.metadata ?? null) || !!await queryOne(
+        dbPort, "SELECT 1 FROM resident_sidecars WHERE child_session_id = ? AND state != 'closed' LIMIT 1", [sessionId],
+      ),
+      parentReceivedRunTerminal: (parentSessionId, runId) => parentReceivedRunTerminal(dbPort, parentSessionId, runId),
       lastActivitySec: async (sessionId) => (await transcriptLogs.tsSpan(sessionId))?.last_ts ?? null,
       unchangedCount: (session) => readFollowupProgress(session.metadata)?.unchanged_count ?? 0,
       hasPendingQuestion: (sessionId) => isBlockedByPendingQuestion(pendingQuestionProbe(pendingQuestions), sessionId),
@@ -2470,15 +2467,14 @@ export async function startBackend(): Promise<BackendHandle> {
     // 観測された動きによる分類と停止への追加指示 (spec/feature/control-session.md §2 §4)。
     patrol: {
       listOpenLocalPrs: () => controlOpenPrs.read(),
-      runningDelegations: (sessionId) => (db.prepare(
+      runningDelegations: async (sessionId) => (await dbPort.query<{ id: string }>(
         `SELECT id FROM delegation_runs WHERE parent_session_id = ?
           AND status IN ('queued', 'launching', 'pending', 'spawned', 'running', 'blocked') ORDER BY created_at`,
-      ).all(sessionId) as Array<{ id: string }>).map((row) => row.id),
+        [sessionId],
+      )).map((row) => row.id),
       findLocalPrByBranch: (repository, branch) => revisorClient.findLocalPrByBranch(repository, branch),
       findRun: (runId) => delegationRepo.findRun(runId),
-      parentReceivedRunTerminal: (parentSessionId, runId) => !!db.prepare(
-        "SELECT 1 FROM session_events WHERE session_id = ? AND kind = 'inject' AND json_extract(payload, '$.source') = ? LIMIT 1",
-      ).get(parentSessionId, `delegation:${runId}:status`),
+      parentReceivedRunTerminal: (parentSessionId, runId) => parentReceivedRunTerminal(dbPort, parentSessionId, runId),
       transcriptContains: async (session, token) => {
         const tail = await readSessionTranscriptTail(session);
         return tail === null || tail === undefined ? null : tail.includes(token);
@@ -2551,8 +2547,8 @@ export async function startBackend(): Promise<BackendHandle> {
     log: { info: (message) => controlLog.info(message), warn: (message) => controlLog.warn(message) },
   });
   // 管制セッション自身へは停止確認・Goal & Go・現況報告を送らない (管制の文脈を汚さない)。
-  const isAutoCheckSuppressed = (session: SessionRow): boolean =>
-    isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
+  const isAutoCheckSuppressed = async (session: SessionRow): Promise<boolean> =>
+    controlRuntime.isControlSession(session) || isDeskResident(session.metadata) || await isSessionAutoCheckDisabled(session);
   discordBotDeps = {
     dbPort,
     projectCodes: projectCodesRepo,
@@ -2647,14 +2643,14 @@ export async function startBackend(): Promise<BackendHandle> {
     // 権限は社員名簿 (staff_members) の役職で決める。 判定は毎回 live 参照 = WebUI で
     // 役職を変えたら再起動なしで効く。 未登録は ヒラ社員 相当 (会話 + リアクション発火)。
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "knowledge_intake").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "knowledge_intake"),
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "reaction_workflow").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "reaction_workflow"),
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, capability).allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, capability),
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_spawn").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "session_spawn"),
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
@@ -2662,16 +2658,15 @@ export async function startBackend(): Promise<BackendHandle> {
     inputAuthority: ownerInputAuthority,
     heldInputTtlMs,
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "session_end"),
     isKillSwitchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "kill_switch"),
     checkDependencies,
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ (リアクションと操作パネルの共通実体)。
     prOperations: discordPrOperations,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
     powerShell: createPowerShellRuntime({
       db,
-      staff: staffRepo,
       inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),
@@ -2705,7 +2700,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // 部署の出力方針 (途中の発言・Cc の指令の転記、 departments.md §9.4)。 Discord と同じ解決で出し分ける。
     relayOutputPolicy: (sessionId) => resolveRelayOutputPolicy({
       sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
-      departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
+      departmentSettingsJson: async (id) => (await departmentsRepo.find(id))?.settings_json ?? null,
       departmentIdentity: (id) => departmentsRepo.find(id),
       onBrokenSettings: (id) => log.warn(`department output policy unreadable department=${id}`),
     }, sessionId),
@@ -2725,14 +2720,14 @@ export async function startBackend(): Promise<BackendHandle> {
       adminState.getReactionActionPolicies() as import("../platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     // Discord と同じく社員名簿の役職で判定する (platform=slack の行を引く)。
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "knowledge_intake").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "knowledge_intake"),
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "reaction_workflow").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "reaction_workflow"),
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, capability).allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, capability),
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_spawn").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "session_spawn"),
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
@@ -2740,7 +2735,7 @@ export async function startBackend(): Promise<BackendHandle> {
     heldInputTtlMs,
     sessionAccount: async (sessionId) => readSessionAccount((await repo.findSession(sessionId))?.metadata),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "session_end"),
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ。 役職は Slack の名簿で引く (platform 束縛が違うだけ)。
     prOperations: slackPrOperations,
     skillCatalog: skillCatalogPort,
@@ -2940,8 +2935,8 @@ export async function startBackend(): Promise<BackendHandle> {
     actioChat: {
       secret: () => actioChatSharedSecret,
       scopeCache: createChatScopeCache(),
-      credentials: input => {
-          const team = teamsRepo.find(input.teamId);
+      credentials: async input => {
+          const team = await teamsRepo.find(input.teamId);
           if (!team) return null;
           const binding = chatDestinations.find(row => row.teamId === team.id);
           if (binding) {
@@ -3355,13 +3350,13 @@ export async function startBackend(): Promise<BackendHandle> {
         return normalized ? new ModelReviewContractAdapter(modelReview, normalized) : undefined;
       },
       applyModelEffort: (input) => applyRuntimeModelReview(repo, input),
-      resolveTeams: (repoOrigin) => teamsRepo.forRepo(repoOrigin).map((team) => ({
+      resolveTeams: async (repoOrigin) => (await teamsRepo.forRepo(repoOrigin)).map((team) => ({
         id: team.id,
         name: team.name,
         settings: parseTeamSettings(team),
       })),
-      resolveTeamSettings: (teamId) => {
-        const team = teamsRepo.find(teamId);
+      resolveTeamSettings: async (teamId) => {
+        const team = await teamsRepo.find(teamId);
         return team ? parseTeamSettings(team) : null;
       },
     }));
@@ -3560,7 +3555,7 @@ export async function startBackend(): Promise<BackendHandle> {
         runs: delegationRepo,
         sessions: repo,
         claimChildContact: async (child, activityMs, nowMs) => {
-          if (cfg.goalAndGoIdleSec <= 0 || isSessionAutoCheckDisabled(child) || !canRequestProgress(child.metadata, nowMs, cfg.stallNudgeIntervalMs,
+          if (cfg.goalAndGoIdleSec <= 0 || await isSessionAutoCheckDisabled(child) || !canRequestProgress(child.metadata, nowMs, cfg.stallNudgeIntervalMs,
             { maxContinuations: cfg.goalAndGoMaxContinuations, maxRuntimeSec: cfg.goalAndGoMaxRuntimeSec })
             || !await claimNudgeDelivery(repo, child.id, activityMs, nowMs, cfg.stallNudgeIntervalMs)) return false;
           await recordAutoConfirmStrike(repo, child.id);
@@ -3739,7 +3734,7 @@ export async function startBackend(): Promise<BackendHandle> {
     workflowBindings.register(
       createCuriosityWalkBinding(() => startCuriosityWalk({
         teams: {
-          listActive: () => teamsRepo.listActive().map((team) => ({
+          listActive: async () => (await teamsRepo.listActive()).map((team) => ({
             id: team.id,
             name: team.name,
             slug: team.slug,
@@ -3819,7 +3814,7 @@ export async function startBackend(): Promise<BackendHandle> {
           // 朝礼 / 定例はチームごとに 1 本ずつ起動する。 対象はその時点の稼働中チーム。
           // 本社 scheduler は本社チームだけを fanout する。子会社チームは子会社所有の
           // delegation から起動し、subsidiary_id と default team を一緒に運ぶ。
-          fanoutResolvers: { teams: () => buildTeamFanoutTargets(teamsRepo.listActiveForSubsidiary(null)) },
+          fanoutResolvers: { teams: async () => buildTeamFanoutTargets(await teamsRepo.listActiveForSubsidiary(null)) },
           // LUDIARS ダッシュボードの日報 (hqOnly) は拠点では発火しない。
           isSiteRole: () => federation.isSiteRole(),
         });

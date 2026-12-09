@@ -74,10 +74,10 @@ describe("📚 is reserved for the knowledge flow (SPEC-RWF-KNOWLEDGE-RESERVED)"
     expect(await response.json()).toEqual({ error: "body.emoji is reserved for the knowledge flow" });
   });
 
-  it("lets only the owner start the intake, whatever the role", () => {
-    const allowed = (authority: InputAuthority, role: "staff" | "manager" | "executive" | null) =>
-      authorizeStaffCapability({ roleOf: () => role }, () => authority, "discord", "u", "knowledge_intake").allowed;
-    expect([allowed("owner", null), allowed("owner", "staff"), allowed("owner", "executive")]).toEqual([true, true, true]);
-    expect([allowed("trusted", "executive"), allowed("other", "manager"), allowed("other", "executive")]).toEqual([false, false, false]);
+  it("lets only the owner start the intake, whatever the role", async () => {
+    const allowed = async (authority: InputAuthority, role: "staff" | "manager" | "executive" | null) =>
+      (await authorizeStaffCapability({ roleOf: async () => role }, () => authority, "discord", "u", "knowledge_intake")).allowed;
+    expect(await Promise.all([allowed("owner", null), allowed("owner", "staff"), allowed("owner", "executive")])).toEqual([true, true, true]);
+    expect(await Promise.all([allowed("trusted", "executive"), allowed("other", "manager"), allowed("other", "executive")])).toEqual([false, false, false]);
   });
 });

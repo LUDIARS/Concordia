@@ -26,7 +26,7 @@ export function createConsultationSafety(deps: {
   const requesterOf = async (id: string): Promise<string | null> => requesterFromSessionMetadata((await deps.sessions.findSession(id))?.metadata);
   const departmentOf = async (id: string) => {
     const departmentId = id.startsWith("department:") ? id.slice(11) : (await deps.sessions.findSession(id))?.department_id;
-    return { departmentId, department: departmentId ? deps.departments?.find(departmentId) ?? null : null };
+    return { departmentId, department: departmentId ? (await deps.departments?.find(departmentId)) ?? null : null };
   };
   return new ConsultationSafetyService({
     // 相談者の添付の置き場所 (Discord の受け取り側 src/discord/ingress.ts と同じ OS の一時フォルダの下)。

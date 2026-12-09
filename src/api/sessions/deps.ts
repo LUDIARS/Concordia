@@ -141,7 +141,7 @@ export interface SessionsApiDeps {
   summarizePromptTitle?: import("./prompt-title-summarizer.js").PromptTitleSummarizer;
   resolveCcWorkflowEnabled?: () => boolean;
   /** 部署の起動時の注入方針 (departments.md §9.5)。 未注入・部署なしは全部送る。 */
-  departmentStartupInject?: (departmentId: string) => DepartmentStartupInject;
+  departmentStartupInject?: (departmentId: string) => Awaitable<DepartmentStartupInject>;
   /** 実行中セッションへの model/effort 反映。 未注入なら Lictor へ直接切替を送る (runtime-switch)。 */
   applyModelEffort?: import("../../contract/runtime-apply.js").ApplyModelEffortFn;
   /** session-end ??????????????????????????????????????? (??????*/

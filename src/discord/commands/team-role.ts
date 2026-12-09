@@ -25,7 +25,7 @@ const teamRoleCommand: DiscordCommandSpec = {
       await interaction.reply({ content: "このサーバーの「ロールの管理」権限が必要です。", ephemeral: true });
       return;
     }
-    const team = deps.teams?.findByIdOrSlug(interaction.options.getString("team", true));
+    const team = await deps.teams?.findByIdOrSlug(interaction.options.getString("team", true));
     if (!team || team.subsidiary_id !== (deps.subsidiaryId ?? null)) {
       await interaction.reply({ content: "このサーバーのチームが見つかりません。", ephemeral: true });
       return;

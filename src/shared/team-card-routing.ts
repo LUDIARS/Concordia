@@ -47,7 +47,7 @@ export const TEAM_CARD_SURFACE: Record<TeamCardKind, string> = {
 };
 
 export interface TeamSurfaceSource {
-  surfaceChannelId(teamId: string, surface: string): string | null;
+  surfaceChannelId(teamId: string, surface: string): Promise<string | null>;
 }
 
 const REQUIRED_TEAM_CARD_SURFACE_KINDS: ReadonlySet<TeamCardKind> = new Set<TeamCardKind>([
@@ -59,11 +59,11 @@ const REQUIRED_TEAM_CARD_SURFACE_KINDS: ReadonlySet<TeamCardKind> = new Set<Team
  * カード種別と team_id から投稿先チャンネルを決める。
  * null = チーム面へは送らない (現行チャンネルへフォールバック)。
  */
-export function resolveTeamCardChannel(
+export async function resolveTeamCardChannel(
   source: TeamSurfaceSource,
   teamId: string | null | undefined,
   kind: TeamCardKind,
-): string | null {
+): Promise<string | null> {
   if (!teamId) return null;
   return source.surfaceChannelId(teamId, TEAM_CARD_SURFACE[kind]);
 }
@@ -74,11 +74,11 @@ export function resolveTeamCardChannel(
  * delay / adjust は権限者限定の management 面以外へフォールバックできないため、 面が
  * 無い場合は受理しない。 既存 kind は未プロビジョニング時にスキップする従来動作を保つ。
  */
-export function requiredTeamCardSurfaceMissing(
+export async function requiredTeamCardSurfaceMissing(
   source: TeamSurfaceSource,
   teamId: string,
   kind: TeamCardKind,
-): boolean {
+): Promise<boolean> {
   return REQUIRED_TEAM_CARD_SURFACE_KINDS.has(kind)
-    && resolveTeamCardChannel(source, teamId, kind) === null;
+    && (await resolveTeamCardChannel(source, teamId, kind)) === null;
 }

@@ -44,6 +44,7 @@
  * SRP: 判定のみ。DB / Revisor / HTTP アクセスは呼び出し側。
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { isOwnerRepo, normalizeRepoOrigin } from "./normalize.js";
 
 export type ProjectMergeDenial =
@@ -65,7 +66,7 @@ export interface ProjectMergeAuthorizationInput {
   /** `project_codes` に repo_origin として登録されているか。 */
   isRegisteredProject(repoOrigin: string): boolean;
   /** いずれかの team に repo_origin が割り当てられているか。 */
-  isTeamRepo?(repoOrigin: string): boolean;
+  isTeamRepo?(repoOrigin: string): Awaitable<boolean>;
 }
 
 /**
@@ -77,9 +78,9 @@ export interface ProjectMergeAuthorizationInput {
  * うえ Windows 側の記録は大小文字が揺れるため、表記差を「別プロジェクト」と誤判定すると
  * 直したいときに限ってマージできない、という元の不安定さに戻る。
  */
-export function decideProjectMergeAuthorization(
+export async function decideProjectMergeAuthorization(
   input: ProjectMergeAuthorizationInput,
-): ProjectMergeAuthorization {
+): Promise<ProjectMergeAuthorization> {
   const project = normalizeMergeProject(input.localPrRepository);
   if (!project) {
     return {
@@ -91,7 +92,7 @@ export function decideProjectMergeAuthorization(
   if (input.isRegisteredProject(project)) {
     return { allowed: true, project, via: "project_codes" };
   }
-  if (input.isTeamRepo?.(project)) {
+  if (await input.isTeamRepo?.(project)) {
     return { allowed: true, project, via: "team_repos" };
   }
   return {

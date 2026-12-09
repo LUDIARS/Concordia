@@ -65,7 +65,7 @@ import { eventBus } from "./events.js";
 import { eventFromWsFrame, parseWsFrame } from "./shared/event-schema.js";
 import { StaffRepo } from "./db/staff-repo.js";
 import { createPowerShellRuntime } from "./powershell/runtime.js";
-import { authorizeStaffCapability } from "./staff/capability-authorization.js";
+import { isStaffCapabilityAllowed } from "./staff/capability-authorization.js";
 import { bindInputAuthority, isOwnerBy, ownerIdsOf } from "./staff/owner-principal.js";
 import { loadOwnerPrincipal } from "./staff/owner-principal-env.js";
 import { loadHeldInputTtlMs } from "./conversation-hold/held-input-ttl-env.js";
@@ -195,7 +195,7 @@ async function main(): Promise<void> {
   }, secretBox);
   setWorkspaceRootsResolver(() => adminState.getWorkspaceRoots());
   // 権限判定の正本 = 社員名簿。 chat-worker は本体と同じ DB を開くので同じ名簿を読む。
-  const staffRepo = new StaffRepo(db);
+  const staffRepo = new StaffRepo(dbPort);
   // 持ち主 (owner principal) は env だけで決める。 設定画面・API・AI セッションからは変えない。
   // 未設定なら誰も持ち主にならず、 converse 以外の操作はすべて止まる (spec/setup/owner-principal.md)。
   const ownerPrincipal = loadOwnerPrincipal(process.env, log);
@@ -204,8 +204,8 @@ async function main(): Promise<void> {
   const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const reactionWorkflowReadiness = getReactionWorkflowReadiness({
     enabled: adminState.getReactionWorkflowEnabled(),
-    discordAuthorizedCount: staffRepo.countByCapability("discord", "merge_pr"),
-    slackAuthorizedCount: staffRepo.countByCapability("slack", "merge_pr"),
+    discordAuthorizedCount: await staffRepo.countByCapability("discord", "merge_pr"),
+    slackAuthorizedCount: await staffRepo.countByCapability("slack", "merge_pr"),
   });
   if (reactionWorkflowReadiness.issues.length > 0) {
     log.warn(
@@ -275,7 +275,7 @@ async function main(): Promise<void> {
   });
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(dbPort);
-  const teamsRepo = new TeamsRepo(db);
+  const teamsRepo = new TeamsRepo(dbPort);
   const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
@@ -292,8 +292,8 @@ async function main(): Promise<void> {
       readFederationEnv(process.env, { deferListenerPortValidation: true }),
     ),
     effortBlackbox: new DelegationEffortBlackbox(db, runClaude),
-    teamRules: (value) => {
-      const team = teamsRepo.findByIdOrSlug(value);
+    teamRules: async (value) => {
+      const team = await teamsRepo.findByIdOrSlug(value);
       return team ? {
         id: team.id,
         team: team.name,
@@ -303,9 +303,9 @@ async function main(): Promise<void> {
       } : null;
     },
     // 委託の department 指定を本体と同じく検証する (spec/feature/departments.md §5)。
-    departments: new DepartmentsRepo(db),
-    teamPrRules: (value) => {
-      const team = teamsRepo.findByIdOrSlug(value);
+    departments: new DepartmentsRepo(dbPort),
+    teamPrRules: async (value) => {
+      const team = await teamsRepo.findByIdOrSlug(value);
       return team ? parseTeamSettings(team).pr_rules ?? null : null;
     },
   });
@@ -357,14 +357,14 @@ async function main(): Promise<void> {
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "knowledge_intake").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "knowledge_intake"),
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "reaction_workflow").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "reaction_workflow"),
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, capability).allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, capability),
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_spawn").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "session_spawn"),
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "discord", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "discord"),
@@ -372,15 +372,14 @@ async function main(): Promise<void> {
     inputAuthority: ownerInputAuthority,
     heldInputTtlMs,
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "session_end").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "session_end"),
     isKillSwitchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "discord", userId, "kill_switch").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "discord", userId, "kill_switch"),
     checkDependencies,
     runHeadless: runClaude,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
     powerShell: createPowerShellRuntime({
       db,
-      staff: staffRepo,
       inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),
@@ -407,14 +406,14 @@ async function main(): Promise<void> {
     resolveReactionActionPolicies: () =>
       adminState.getReactionActionPolicies() as import("./platform/reaction-workflow-capability.js").WorkflowActionPolicies,
     isKnowledgeIntakeUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "knowledge_intake").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "knowledge_intake"),
     isReactionWorkflowUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "reaction_workflow").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "reaction_workflow"),
     // 発火は誰でもできる。 指示の中身が要求する権限だけをここで判定する。
     hasStaffCapability: (userId, capability) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, capability).allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, capability),
     isLaunchUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_spawn").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "session_spawn"),
     // ツールの許可・AI の質問への回答は持ち主だけ。 持ち主でない人の起動は持ち主へ依頼として DM する。
     isOwnerUser: (userId) => isOwnerBy(ownerInputAuthority, "slack", userId),
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
@@ -422,7 +421,7 @@ async function main(): Promise<void> {
     heldInputTtlMs,
     sessionAccount: async (sessionId) => readSessionAccount((await sessions.findSession(sessionId))?.metadata),
     isSessionEndUserAllowed: (userId) =>
-      authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
+      isStaffCapabilityAllowed(ownerInputAuthority, "slack", userId, "session_end"),
     runHeadless: runClaude,
     resolveConfig: () => resolveSlackConfig(slackConfig, secretBox),
   };

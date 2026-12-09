@@ -46,7 +46,7 @@ async function fixture() {
   const assign = createAssignTeamRole({ findTeam, guildFor: () => guild, startAudit, recordResult });
   const assignByTag = createAssignTeamRoleByTag({ findTeam, listMembers, assign });
   const { app, teams } = await makeTestApp({ webSso, assignTeamRoleByTag: assignByTag });
-  const row = teams.create({ name: "Clickers", slug: "clickers" });
+  const row = await teams.create({ name: "Clickers", slug: "clickers" });
   const submit = (body: object = request, authorization = "authorized-admin") =>
     app.request(`/v1/teams/${row.id}/role-assignments/by-tag`, {
       method: "POST", body: JSON.stringify(body), headers: { authorization, "content-type": "application/json" },

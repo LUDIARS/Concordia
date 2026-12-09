@@ -1,4 +1,5 @@
 import type { AssignTeamRole, AssignmentError, TeamRoleSettings } from "./assign.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import { matchMemberTag, type MemberNames } from "./member-tags.js";
 import { summarizeTagAssignment, type TagAssignmentSummary } from "./tag-assignment-summary.js";
 
@@ -19,12 +20,12 @@ export type AssignTeamRoleByTag = (input: AssignByTagInput) => Promise<
 >;
 
 export function createAssignTeamRoleByTag(ports: {
-  findTeam(teamId: string): TeamRoleSettings | null;
+  findTeam(teamId: string): Awaitable<TeamRoleSettings | null>;
   listMembers: ListTeamRoleMembers;
   assign: AssignTeamRole;
 }): AssignTeamRoleByTag {
   return async ({ teamId, actor, request }) => {
-    const team = ports.findTeam(teamId);
+    const team = await ports.findTeam(teamId);
     if (!team) return { error: "team_not_found" };
     if (!team.roleNames.includes(request.role_name)) return { error: "role_not_configured" };
     const tags = team.memberTags ?? {};

@@ -1,15 +1,17 @@
+import type { Awaitable } from "../shared/awaitable.js";
+
 export interface TeamSessionSurfaceSource {
-  surfaceChannelId(teamId: string, surface: string): string | null;
+  surfaceChannelId(teamId: string, surface: string): Awaitable<string | null>;
 }
 
 /** Pick the team's matching forum, retaining the global forum as a safe fallback. */
-export function resolveTeamSessionForumId(
+export async function resolveTeamSessionForumId(
   source: TeamSessionSurfaceSource,
   teamId: string | null | undefined,
   kind: "session" | "task",
   fallbackForumId: string,
-): string {
+): Promise<string> {
   if (!teamId) return fallbackForumId;
-  return source.surfaceChannelId(teamId, kind === "task" ? "タスク" : "セッション")
+  return await source.surfaceChannelId(teamId, kind === "task" ? "タスク" : "セッション")
     ?? fallbackForumId;
 }

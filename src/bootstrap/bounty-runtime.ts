@@ -66,7 +66,7 @@ export interface BountyRuntimeDeps {
   hqBotToken(): string | null;
   authorityChannel(): string | null;
   /** 本社の社員名簿で管理職以上か。 */
-  isAuthority(platform: "discord", userId: string): boolean;
+  isAuthority(platform: "discord", userId: string): Awaitable<boolean>;
   readSetting(key: string): string | null;
   fetchImpl?: typeof fetch;
   log: { info: (message: string) => void; warn: (message: string) => void };

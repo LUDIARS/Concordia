@@ -25,6 +25,7 @@
  * 認証は loopback 想定で無し (他 /v1 と同じ).
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono } from "hono";
 import type { PrRecordsRepo, PrState } from "../db/pr-records-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
@@ -76,7 +77,7 @@ export interface PrsApiDeps {
     /** project_codes に repo_origin として登録されているか。 */
     isRegisteredProject(repoOrigin: string): boolean;
     /** いずれかの team に repo が割り当てられているか。 */
-    isTeamRepo?(repoOrigin: string): boolean;
+    isTeamRepo?(repoOrigin: string): Awaitable<boolean>;
   };
   /** Revisor local PR の変更操作。未注入時は fail-closed。 */
   revisorMerger?: RevisorLocalPrMerger;
@@ -330,7 +331,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const requester = lastHumanRequester(await sessions.eventsByKind(sessionId, "inject"));
     if (!requester) return c.json({ error: "merge_authorizer_unknown" }, 403);
 
-    const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
+    const authorization = await authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
     if (!authorization.allowed) {
       return c.json({ error: "merge_not_authorized", detail: authorization.detail }, 403);
     }
@@ -339,7 +340,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     // 要求する。 どの project の PR かは Revisor が正本。 管理集合 (project_codes /
     // team_repos) はセッション行の自己申告とは別に管理される運用データ。
     const targetPr = await findLocalPrById(deps.revisor, localPrId);
-    const scope = decideProjectMergeAuthorization({
+    const scope = await decideProjectMergeAuthorization({
       localPrRepository: targetPr?.repository ?? null,
       isRegisteredProject: (origin) => deps.managedProjects!.isRegisteredProject(origin),
       isTeamRepo: (origin) => deps.managedProjects!.isTeamRepo?.(origin) ?? false,
@@ -449,7 +450,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const requester = lastHumanRequester(await deps.sessions.recentEvents(sessionId, 100));
     if (!requester) return c.json({ error: "close_authorizer_unknown" }, 403);
 
-    const authorization = authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
+    const authorization = await authorizeStaffCapability(deps.staff, deps.inputAuthority, requester.platform, requester.userId, "merge_pr");
     if (!authorization.allowed) {
       return c.json({ error: "close_not_authorized", detail: authorization.detail }, 403);
     }

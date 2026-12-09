@@ -49,8 +49,8 @@ async function addRequester(
   userId = "user-1",
   authority: InputAuthority = "owner",
 ): Promise<void> {
-  env.staff.touch({ platform: "discord", platformUserId: userId });
-  env.staff.update("discord", userId, { role });
+  await env.staff.touch({ platform: "discord", platformUserId: userId });
+  await env.staff.update("discord", userId, { role });
   authoritiesOf(env).set(userId, authority);
   await env.repo.appendEvent({
     session_id: "session-1",

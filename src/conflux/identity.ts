@@ -3,7 +3,7 @@ import type { StaffRepo } from "../db/staff-repo.js";
 import { roleAtLeast } from "../staff/roles.js";
 import type { ConfluxConfig } from "./config.js";
 
-export function confluxIdentity(
+export async function confluxIdentity(
   token: string,
   actors: ConfluxConfig["actors"],
   staff: Pick<StaffRepo, "roleOf">,
@@ -12,7 +12,7 @@ export function confluxIdentity(
   const hash = createHash("sha256").update(token).digest();
   const actor = actors.find((candidate) => timingSafeEqual(hash, Buffer.from(candidate.sha256, "hex")));
   if (!actor || !organizationExists(actor.organizationId)) return null;
-  const role = staff.roleOf(actor.platform, actor.userId);
+  const role = await staff.roleOf(actor.platform, actor.userId);
   if (!role) return null;
   const isManager = roleAtLeast(role, "manager");
   return {

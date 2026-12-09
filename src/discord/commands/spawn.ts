@@ -76,7 +76,7 @@ const spawnCommand: DiscordCommandSpec = {
     const ix = target.ix;
     if (!await guardSubsidiarySpawn(interaction, deps, { project })) return;
 
-    const team = resolveSpawnTeam(interaction, deps);
+    const team = await resolveSpawnTeam(interaction, deps);
     deps.log.info(
       `spawn command execute template=${template} project=${project ?? "-"} team=${team ?? "-"} ` +
       `subsidiary=${deps.subsidiaryId ?? "-"} guild=${interaction.guildId ?? "-"} channel=${interaction.channelId}`,

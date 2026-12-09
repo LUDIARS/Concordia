@@ -5,7 +5,7 @@ import { matchesActioBindingScope, type ActioBindingReader, type ActioBindingSco
 import { workflowStatus, type ActioWorkflowClient, type ActioWorkflowTask } from "./actio-task-client.js";
 import { ActioTeamCandidatesError, selectActioTeam } from "./actio-team-selection.js";
 import { mainRepositoryKey } from "./repository-identity.js";
-import type { TaskflowStateStore } from "./state-store.js";
+import type { RunOverProbe, TaskflowStateStore } from "./state-store.js";
 import type { RemainingTasksInput, TaskCreateInput, TaskOverviewScan, TaskRunStart, TaskScanLimit, TaskScanScope, TaskStore } from "./store.js";
 import type { TaskDocument, TaskStatus } from "./types.js";
 import { taskSessionMetadata } from "./session-metadata.js";
@@ -25,7 +25,7 @@ export class ActioTaskStore implements TaskStore {
     private readonly client: ActioWorkflowClient,
     private readonly state: TaskflowStateStore,
     /** 前の run がもう作業していないか。終わっていれば新しい run が同じ task を引き継ぐ。 */
-    private readonly isRunOver: (runId: string) => Promise<boolean> = async () => false,
+    private readonly isRunOver: RunOverProbe = async () => false,
     private readonly now: () => Date = () => new Date(),
   ) {}
 

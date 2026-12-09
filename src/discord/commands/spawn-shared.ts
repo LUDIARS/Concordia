@@ -12,7 +12,7 @@
 import { ChannelType, type PublicThreadChannel } from "discord.js";
 import type { DiscordCommandDeps, DiscordCommandSpec } from "../command-port.js";
 import { chooseSpawnTarget, decideSpawnTarget, HQ_SPAWN_TARGET, type SiteSpawnForum, type SpawnResponder } from "./spawn-site.js";
-import { resolveTeamFromChannel, type SpawnChannelChain } from "../team-channel-binding.js";
+import { resolveTeamFromChannel, type ResolvedTeamBinding, type SpawnChannelChain } from "../team-channel-binding.js";
 import { markForumThreadAsConcordiaManaged, type EditableForumThread } from "../forum-system-tag.js";
 import { checkSubsidiarySpawnTarget, subsidiarySpawnDenialMessage } from "../../subsidiary/spawn-scope.js";
 
@@ -107,10 +107,10 @@ export async function guardSubsidiarySpawn(
  * 突き合わせ規則は team-channel-binding.ts の純関数に置く。
  * teams 未注入・ギルド外・一致なしはすべて null (チーム未所属)。
  */
-export function resolveSpawnChannelTeam(
+export async function resolveSpawnChannelTeam(
   interaction: SpawnInteraction,
   deps: DiscordCommandDeps,
-): ReturnType<typeof resolveTeamFromChannel> {
+): Promise<ResolvedTeamBinding | null> {
   const teams = deps.teams;
   if (!teams) return null;
   const channel = interaction.channel;
@@ -125,13 +125,13 @@ export function resolveSpawnChannelTeam(
 }
 
 /** チームの明示指定が無ければ、どのチーム面で実行したかから補う (spec/feature/teams.md §2)。 */
-export function resolveSpawnTeam(
+export async function resolveSpawnTeam(
   interaction: SpawnInteraction,
   deps: DiscordCommandDeps,
   requestedTeam?: string,
-): string | undefined {
+): Promise<string | undefined> {
   if (requestedTeam) return requestedTeam;
-  const channelTeam = resolveSpawnChannelTeam(interaction, deps);
+  const channelTeam = await resolveSpawnChannelTeam(interaction, deps);
   if (channelTeam) {
     deps.log.info(`spawn team resolved from channel team=${channelTeam.teamId} via=${channelTeam.via} channel=${interaction.channelId}`);
   }

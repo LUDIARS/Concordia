@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
-import { StaffRepo } from "../db/staff-repo.js";
-import { authorizeStaffCapability } from "../staff/capability-authorization.js";
+import { isStaffCapabilityAllowed } from "../staff/capability-authorization.js";
 import { bindInputAuthority, parseOwnerPrincipal } from "../staff/owner-principal.js";
 import { createPowerShellRunner, type PowerShellRunnerDeps } from "./run-command.js";
 import { readPowerShellSettings } from "./settings.js";
@@ -19,17 +18,12 @@ const done: PowerShellExecution = {
 
 function setup(over: Partial<PowerShellRunnerDeps> = {}, env: NodeJS.ProcessEnv = { CONCORDIA_POWERSHELL_OPERATOR_IDS: OPERATOR }) {
   const db = makeTestDb();
-  const staff = new StaffRepo(db);
-  for (const [id, role] of [[OPERATOR, "executive"], [OTHER_EXECUTIVE, "executive"], [MANAGER, "manager"]] as const) {
-    staff.touch({ platform: "discord", platformUserId: id });
-    staff.update("discord", id, { role });
-  }
-  // host_shell は持ち主だけ。 執行役員の 2 人を持ち主にし、 管理職は持ち主にしない。
+  // host_shell は持ち主だけ (名簿の役職は効かない)。 2 人を持ち主にし、 MANAGER は持ち主にしない。
   const owners = bindInputAuthority(parseOwnerPrincipal({ ownerDiscordIds: `${OPERATOR},${OTHER_EXECUTIVE}` }));
   const audit = createPowerShellAudit(db);
   const execute = vi.fn(async () => done);
   const runner = createPowerShellRunner({
-    hasHostShellRole: (userId) => authorizeStaffCapability(staff, owners, "discord", userId, "host_shell").allowed,
+    hasHostShellRole: (userId) => isStaffCapabilityAllowed(owners, "discord", userId, "host_shell"),
     settings: () => readPowerShellSettings(env),
     defaultCwd: () => "C:\\work",
     isDirectory: async () => true,

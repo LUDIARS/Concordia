@@ -26,7 +26,7 @@ export function startTeamDiscussionFacilitation(input: {
   warn: (message: string) => void;
 }) {
   const repo = new DiscussionFacilitationRepository(input.dbPort, input.guild.id, input.subsidiaryId);
-  const teamsRepo = new TeamsRepo(input.db);
+  const teamsRepo = new TeamsRepo(input.dbPort);
   const ownerOf = (channel: string, category: string | null) => discussionOwner(input.db, channel, category);
   const evidence = {
     readLink: createDiscussionLinkReader(),
@@ -41,8 +41,8 @@ export function startTeamDiscussionFacilitation(input: {
     ownerOf,
     daily: new DiscussionDailyRepository(input.dbPort, input.guild.id),
     noticeChannelId: teamId => teamsRepo.surfaceChannelId(teamId, "AI通知"),
-    noticeOwnerOf: (channel, category) => {
-      const team = teamsRepo.findBySurfaceChannelId(channel);
+    noticeOwnerOf: async (channel, category) => {
+      const team = await teamsRepo.findBySurfaceChannelId(channel);
       return category && team?.discord_category_id === category ? team.id : null;
     },
   });

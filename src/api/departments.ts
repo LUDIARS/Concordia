@@ -57,18 +57,18 @@ export interface DepartmentsApiDeps {
 export function departmentsRouter(deps: DepartmentsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const includeArchived = c.req.query("include_archived") === "1";
     // all_organizations=1 は組織セッション画面用 (本社と全子会社を 1 回で引く)。
     // それ以外は /v1/teams と同じく、 無指定 = 本社、 子会社は明示 query のみ。
     const rows = c.req.query("all_organizations") === "1"
-      ? deps.repo.listAll({ includeArchived })
-      : deps.repo.listForOrganization(c.req.query("subsidiary_id")?.trim() || null, { includeArchived });
+      ? await deps.repo.listAll({ includeArchived })
+      : await deps.repo.listForOrganization(c.req.query("subsidiary_id")?.trim() || null, { includeArchived });
     return c.json({ departments: rows.map(row => serializeDepartment(row, deps.globalOutput?.())) });
   });
 
-  app.get("/:id", (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+  app.get("/:id", async (c) => {
+    const row = await deps.repo.find(c.req.param("id"));
     if (!row) return c.json({ error: "department_not_found" }, 404);
     return c.json({ department: serializeDepartment(row, deps.globalOutput?.()) });
   });
@@ -78,7 +78,7 @@ export function departmentsRouter(deps: DepartmentsApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_department", detail: parsed.error.flatten() }, 400);
     const launchError = await validateLaunch(deps, parsed.data.settings);
     if (launchError) return c.json(launchError, 400);
-    return respond(c, deps.service.create({ ...parsed.data, subsidiary_id: parsed.data.subsidiary_id ?? null }), 201);
+    return respond(c, await deps.service.create({ ...parsed.data, subsidiary_id: parsed.data.subsidiary_id ?? null }), 201);
   });
 
   app.patch("/:id", async (c) => {
@@ -88,11 +88,11 @@ export function departmentsRouter(deps: DepartmentsApiDeps): Hono {
       const launchError = await validateLaunch(deps, parsed.data.settings);
       if (launchError) return c.json(launchError, 400);
     }
-    return respond(c, deps.service.update(c.req.param("id"), parsed.data), 200);
+    return respond(c, await deps.service.update(c.req.param("id"), parsed.data), 200);
   });
 
-  app.post("/:id/archive", (c) => respond(c, deps.service.setArchived(c.req.param("id"), true), 200));
-  app.post("/:id/restore", (c) => respond(c, deps.service.setArchived(c.req.param("id"), false), 200));
+  app.post("/:id/archive", async (c) => respond(c, await deps.service.setArchived(c.req.param("id"), true), 200));
+  app.post("/:id/restore", async (c) => respond(c, await deps.service.setArchived(c.req.param("id"), false), 200));
 
   return app;
 }

@@ -10,7 +10,7 @@ export function teamRoleAssignmentRouter(teams: TeamsRepo, assign?: AssignTeamRo
   app.post("/:id/role-assignments", async (c) => {
     const request = TeamRoleAssignmentRequest.safeParse(await c.req.json().catch(() => null));
     if (!request.success) return c.json({ error: "invalid_role_assignment", detail: request.error.flatten() }, 400);
-    const team = teams.find(c.req.param("id"));
+    const team = await teams.find(c.req.param("id"));
     if (!team) return c.json({ error: "team_not_found" }, 404);
     if (!assign) return c.json({ error: "discord_unavailable" }, 503);
     const identity = c.get("concordiaWebIdentity");
@@ -27,7 +27,7 @@ export function teamRoleAssignmentRouter(teams: TeamsRepo, assign?: AssignTeamRo
   app.post("/:id/role-assignments/by-tag", async (c) => {
     const request = TeamRoleAssignmentByTagRequest.safeParse(await c.req.json().catch(() => null));
     if (!request.success) return c.json({ error: "invalid_role_assignment" }, 400);
-    const team = teams.find(c.req.param("id"));
+    const team = await teams.find(c.req.param("id"));
     if (!team) return c.json({ error: "team_not_found" }, 404);
     if (!assignByTag) return c.json({ error: "members_unavailable", reason: "guild_unavailable" }, 503);
     const identity = c.get("concordiaWebIdentity");

@@ -114,7 +114,7 @@ describe("personal contract launch routes", () => {
         name: "改修", slug: "fix-with-intake", format: "chores", summary: "", work_mode: "edit", pre_data: "",
         use_requester_profile: false, intake_enabled: true,
       });
-      const dept = env.departmentService.create({ subsidiary_id: subsidiaryId, name: "改修課", slug: "fixing", settings: {}, use_case_id: work.id });
+      const dept = await env.departmentService.create({ subsidiary_id: subsidiaryId, name: "改修課", slug: "fixing", settings: {}, use_case_id: work.id });
       if (!dept.ok) throw new Error("department setup failed");
       const body = {
         department: dept.department.id, subsidiary_id: subsidiaryId, provider: "claude", prompt: "Q",

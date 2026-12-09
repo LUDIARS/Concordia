@@ -607,8 +607,9 @@ export class DelegationRepo {
   }
 
   /** Queue capacity also remains occupied while a partial replacement is being launched. */
-  async listSlotOccupyingRuns(): Promise<DelegationRunRow[]> {
-    return this.db.query<DelegationRunRow>(
+  /** `db` を渡すと、 その接続 (claim のトランザクション) の上で読む。 */
+  async listSlotOccupyingRuns(db: DbQueryable = this.db): Promise<DelegationRunRow[]> {
+    return db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs
        WHERE status IN ('launching', 'spawned', 'running')
           OR (status = 'blocked' AND error = ?)
@@ -690,16 +691,17 @@ export class DelegationRepo {
    * が active 扱いになり、上限 4 を超えて完全に停止した)。占有判定は子セッション
    * の生死を知る queue 側にしか行えないので、判定は一箇所に寄せて値だけ受け取る。
    *
-   * その代わり activeCount は transaction の外で数えた値になる。 払い出す drain は
-   * workflow worker lease で 1 プロセスに絞られている前提 (bootstrap の producerOnly)
-   * なので、 上限は最終的に lease が守る。 spec/feature/delegation-coordination.md §6。
+   * `activeCount` に関数を渡すと、 claim と同じトランザクションの中で数える (数えてから払い出すまでの
+   * 間に別の claim が挟まらない)。 関数は tx の上で DB だけを読み、 DB 以外を待たない。
+   * 払い出す drain は workflow worker lease で 1 プロセスに絞られている前提 (bootstrap の producerOnly) も
+   * 変わらない。 spec/feature/delegation-coordination.md §6。
    */
   async claimNextQueuedRun(input: {
     owner: string;
     now: number;
     leaseMs: number;
     maxConcurrency: number;
-    activeCount: number;
+    activeCount: number | ((tx: DbQueryable) => Promise<number>);
   }): Promise<DelegationRunRow | null> {
     return this.db.transaction(async (tx) => {
       let candidate = await queryOne<{ id: string }>(
@@ -711,7 +713,10 @@ export class DelegationRepo {
       );
 
       if (!candidate) {
-        if (input.maxConcurrency > 0 && input.activeCount >= input.maxConcurrency) return null;
+        if (input.maxConcurrency > 0) {
+          const activeCount = typeof input.activeCount === "number" ? input.activeCount : await input.activeCount(tx);
+          if (activeCount >= input.maxConcurrency) return null;
+        }
         candidate = await queryOne<{ id: string }>(
           tx,
           `SELECT id FROM delegation_runs WHERE status = 'queued'

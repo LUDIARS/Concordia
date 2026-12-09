@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
+import { SessionsRepo } from "../db/sessions-repo.js";
 import { syncControlCards, type CardChange } from "./card-sync.js";
 import { createTriageDispatch, TRIAGE_STATE_KEY } from "./card-triage-dispatch.js";
 import type { SourceReading } from "./card-sync-policy.js";
@@ -54,7 +55,10 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
     } }));
     h.db.prepare(`INSERT INTO control_progress_board (session_id, project, updated_at, status, status_reason, classified_at)
       VALUES ('s1', 'Cc', 1, 'unresponsive', '反応なし', 100)`).run();
-    const readings = await createCardSources(h.db, { projectOf: () => "Cc", webUrl: (path) => path }).read();
+    const readings = await createCardSources(h.db, {
+      projectOf: () => "Cc", webUrl: (path) => path,
+      activeSessions: () => new SessionsRepo(testDbPort(h.db)).findAllActive(),
+    }).read();
     const byKind = Object.fromEntries(readings.map((reading) => [reading.kind, reading]));
     expect(readings.every((reading) => reading.readable)).toBe(true);
     expect(byKind["human-wait"]).toMatchObject({ items: [{ source_key: `human-wait:s1:${NOW}`, summary: "人間待ち: 承認待ち", raised_at: NOW }] });

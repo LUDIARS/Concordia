@@ -140,19 +140,19 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     return c.json({ muted: deps.adminState.getChatMuted() });
   });
 
-  const reactionWorkflowStatus = () => {
+  const reactionWorkflowStatus = async () => {
     const enabled = deps.adminState.getReactionWorkflowEnabled();
     return {
       enabled,
       readiness: getReactionWorkflowReadiness({
         enabled,
-        discordAuthorizedCount: deps.staff?.countByCapability("discord", "merge_pr") ?? 0,
-        slackAuthorizedCount: deps.staff?.countByCapability("slack", "merge_pr") ?? 0,
+        discordAuthorizedCount: (await deps.staff?.countByCapability("discord", "merge_pr")) ?? 0,
+        slackAuthorizedCount: (await deps.staff?.countByCapability("slack", "merge_pr")) ?? 0,
       }),
     };
   };
 
-  app.get("/v1/admin/reaction-workflow", (c) => c.json(reactionWorkflowStatus()));
+  app.get("/v1/admin/reaction-workflow", async (c) => c.json(await reactionWorkflowStatus()));
   app.put("/v1/admin/reaction-workflow", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = ReactionWorkflowUpdateSchema.safeParse(body);
@@ -161,7 +161,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     }
     deps.adminState.setReactionWorkflowEnabled(parsed.data.enabled);
 
-    const status = reactionWorkflowStatus();
+    const status = await reactionWorkflowStatus();
     if (status.readiness.issues.length > 0) {
       reactionWorkflowLog.warn(
         {

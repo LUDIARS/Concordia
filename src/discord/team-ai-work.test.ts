@@ -33,8 +33,8 @@ describe("team AI forum projection", () => {
       guild: { id: "1", channels: { fetch: async (id: string) => id === forum.id ? forum : thread } } as unknown as Guild,
       config,
       settings: {
-        teams: { find: () => team, findBySurfaceChannelId: () => team, repos: () => ["LUDIARS/Concordia"],
-          surfaceChannelId: () => forum.id },
+        teams: { find: async () => team, findBySurfaceChannelId: async () => team, repos: async () => ["LUDIARS/Concordia"],
+          surfaceChannelId: async () => forum.id, listSurfaceBindings: async () => [] },
         projects: () => [{ code: "Cc", repoOrigin: "LUDIARS/Concordia", repoPath: "/work/Cc" }],
         transaction: <T>(write: () => T) => write(),
       },

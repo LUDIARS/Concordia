@@ -7,7 +7,9 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 import type { DepartmentSettings } from "../departments/settings.js";
 
 export interface DepartmentRow {
@@ -56,123 +58,141 @@ export interface DepartmentPatchInput {
 const ORDER = "ORDER BY sort_order ASC, name ASC, id ASC";
 
 export class DepartmentsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** 本社 (null) または指定子会社が所有する部署。 */
-  listForOrganization(subsidiaryId: string | null, options: { includeArchived?: boolean } = {}): DepartmentRow[] {
+  async listForOrganization(subsidiaryId: string | null, options: { includeArchived?: boolean } = {}): Promise<DepartmentRow[]> {
     const archived = options.includeArchived ? "" : "AND archived_at IS NULL";
-    return this.db.prepare(
+    return this.db.query<DepartmentRow>(
       `SELECT * FROM departments WHERE subsidiary_id IS ? ${archived} ${ORDER}`,
-    ).all(subsidiaryId) as DepartmentRow[];
+      [subsidiaryId],
+    );
   }
 
   /** 全会社の部署。 組織セッション画面が会社カードごとに振り分ける。 */
-  listAll(options: { includeArchived?: boolean } = {}): DepartmentRow[] {
+  async listAll(options: { includeArchived?: boolean } = {}): Promise<DepartmentRow[]> {
     const archived = options.includeArchived ? "" : "WHERE archived_at IS NULL";
-    return this.db.prepare(`SELECT * FROM departments ${archived} ${ORDER}`).all() as DepartmentRow[];
+    return this.db.query<DepartmentRow>(`SELECT * FROM departments ${archived} ${ORDER}`);
   }
 
-  find(id: string): DepartmentRow | null {
-    return (this.db.prepare("SELECT * FROM departments WHERE id = ?").get(id) as DepartmentRow | undefined) ?? null;
+  async find(id: string): Promise<DepartmentRow | null> {
+    return findDepartment(this.db, id);
   }
 
   /** 会社の既定部署 (稼働中のものだけ)。 */
-  findDefault(subsidiaryId: string | null): DepartmentRow | null {
-    return (this.db.prepare(
+  async findDefault(subsidiaryId: string | null): Promise<DepartmentRow | null> {
+    return queryOne<DepartmentRow>(
+      this.db,
       "SELECT * FROM departments WHERE subsidiary_id IS ? AND is_default = 1 AND archived_at IS NULL",
-    ).get(subsidiaryId) as DepartmentRow | undefined) ?? null;
+      [subsidiaryId],
+    );
   }
 
   /** 部署フォーラムの channel id から部署を引く (投稿からの起動の入口)。 */
-  findByForumId(forumId: string): DepartmentRow | null {
+  async findByForumId(forumId: string): Promise<DepartmentRow | null> {
     if (!forumId) return null;
-    return (this.db.prepare("SELECT * FROM departments WHERE discord_forum_id = ?").get(forumId) as DepartmentRow | undefined) ?? null;
+    return queryOne<DepartmentRow>(this.db, "SELECT * FROM departments WHERE discord_forum_id = ?", [forumId]);
   }
 
   /** slug は会社ごとに一意。 本社と子会社で同じ slug を使える。 */
-  findBySlug(subsidiaryId: string | null, slug: string): DepartmentRow | null {
-    return (this.db.prepare(
+  async findBySlug(subsidiaryId: string | null, slug: string): Promise<DepartmentRow | null> {
+    return queryOne<DepartmentRow>(
+      this.db,
       "SELECT * FROM departments WHERE subsidiary_id IS ? AND slug = ?",
-    ).get(subsidiaryId, slug) as DepartmentRow | undefined) ?? null;
+      [subsidiaryId, slug],
+    );
   }
 
-  create(input: DepartmentCreateInput, now: number = Date.now()): DepartmentRow {
+  async create(input: DepartmentCreateInput, now: number = Date.now()): Promise<DepartmentRow> {
     const id = `dept_${randomUUID().replace(/-/g, "")}`;
-    this.db.prepare(`
-      INSERT INTO departments(
-        id, subsidiary_id, name, slug, description, settings_json, rules_text,
-        sort_order, use_case_id, archived_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-    `).run(
-      id,
-      input.subsidiary_id,
-      input.name,
-      input.slug,
-      input.description ?? "",
-      JSON.stringify(input.settings),
-      input.rules_text ?? "",
-      input.sort_order ?? 0,
-      input.use_case_id ?? null,
-      now,
-      now,
-    );
-    return this.find(id)!;
+    return inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`
+        INSERT INTO departments(
+          id, subsidiary_id, name, slug, description, settings_json, rules_text,
+          sort_order, use_case_id, archived_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+      `, [
+        id,
+        input.subsidiary_id,
+        input.name,
+        input.slug,
+        input.description ?? "",
+        JSON.stringify(input.settings),
+        input.rules_text ?? "",
+        input.sort_order ?? 0,
+        input.use_case_id ?? null,
+        now,
+        now,
+      ]);
+      return (await findDepartment(tx, id))!;
+    });
   }
 
-  patch(id: string, input: DepartmentPatchInput, now: number = Date.now()): DepartmentRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    this.db.prepare(`
-      UPDATE departments
-      SET name = ?, slug = ?, description = ?, settings_json = ?, rules_text = ?, sort_order = ?,
-          use_case_id = ?, updated_at = ?
-      WHERE id = ?
-    `).run(
-      input.name ?? row.name,
-      input.slug ?? row.slug,
-      input.description ?? row.description,
-      input.settings === undefined ? row.settings_json : JSON.stringify(input.settings),
-      input.rules_text ?? row.rules_text,
-      input.sort_order ?? row.sort_order,
-      input.use_case_id === undefined ? row.use_case_id : input.use_case_id,
-      now,
-      id,
-    );
-    return this.find(id);
+  async patch(id: string, input: DepartmentPatchInput, now: number = Date.now()): Promise<DepartmentRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await findDepartment(tx, id);
+      if (!row) return null;
+      await tx.exec(`
+        UPDATE departments
+        SET name = ?, slug = ?, description = ?, settings_json = ?, rules_text = ?, sort_order = ?,
+            use_case_id = ?, updated_at = ?
+        WHERE id = ?
+      `, [
+        input.name ?? row.name,
+        input.slug ?? row.slug,
+        input.description ?? row.description,
+        input.settings === undefined ? row.settings_json : JSON.stringify(input.settings),
+        input.rules_text ?? row.rules_text,
+        input.sort_order ?? row.sort_order,
+        input.use_case_id === undefined ? row.use_case_id : input.use_case_id,
+        now,
+        id,
+      ]);
+      return findDepartment(tx, id);
+    });
   }
 
   /**
    * 既定部署を切り替える。 同じ会社の他の既定を外してから立てる (1 トランザクション)。
    * isDefault=false はこの部署の既定だけを外す。
    */
-  setDefault(id: string, isDefault: boolean, now: number = Date.now()): DepartmentRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    const apply = this.db.transaction(() => {
+  async setDefault(id: string, isDefault: boolean, now: number = Date.now()): Promise<DepartmentRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await findDepartment(tx, id);
+      if (!row) return null;
       if (isDefault) {
-        this.db.prepare("UPDATE departments SET is_default = 0, updated_at = ? WHERE subsidiary_id IS ? AND is_default = 1 AND id <> ?")
-          .run(now, row.subsidiary_id, id);
+        await tx.exec(
+          "UPDATE departments SET is_default = 0, updated_at = ? WHERE subsidiary_id IS ? AND is_default = 1 AND id <> ?",
+          [now, row.subsidiary_id, id],
+        );
       }
-      this.db.prepare("UPDATE departments SET is_default = ?, updated_at = ? WHERE id = ?").run(isDefault ? 1 : 0, now, id);
+      await tx.exec("UPDATE departments SET is_default = ?, updated_at = ? WHERE id = ?", [isDefault ? 1 : 0, now, id]);
+      return findDepartment(tx, id);
     });
-    apply.immediate();
-    return this.find(id);
   }
 
   /** 部署フォーラムの channel id を記録する (Bot の用意結果)。 */
-  setDiscordForum(id: string, forumId: string | null, now: number = Date.now()): void {
-    this.db.prepare("UPDATE departments SET discord_forum_id = ?, updated_at = ? WHERE id = ?").run(forumId, now, id);
+  async setDiscordForum(id: string, forumId: string | null, now: number = Date.now()): Promise<void> {
+    await this.db.exec("UPDATE departments SET discord_forum_id = ?, updated_at = ? WHERE id = ?", [forumId, now, id]);
   }
 
   /** 廃止 / 復帰。 既に同じ状態なら何もしない (冪等)。 部署が無ければ null。 */
-  setArchived(id: string, archived: boolean, now: number = Date.now()): DepartmentRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    if ((row.archived_at !== null) === archived) return row;
-    // 廃止した部署は既定から外す。 廃止済みの既定部署が残ると、 部署未指定の起動が
-    // 全部「廃止済み」で止まる。
-    this.db.prepare("UPDATE departments SET archived_at = ?, is_default = CASE WHEN ? THEN 0 ELSE is_default END, updated_at = ? WHERE id = ?")
-      .run(archived ? now : null, archived ? 1 : 0, now, id);
-    return this.find(id);
+  async setArchived(id: string, archived: boolean, now: number = Date.now()): Promise<DepartmentRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await findDepartment(tx, id);
+      if (!row) return null;
+      if ((row.archived_at !== null) === archived) return row;
+      // 廃止した部署は既定から外す。 廃止済みの既定部署が残ると、 部署未指定の起動が
+      // 全部「廃止済み」で止まる。
+      await tx.exec(
+        "UPDATE departments SET archived_at = ?, is_default = CASE WHEN ? THEN 0 ELSE is_default END, updated_at = ? WHERE id = ?",
+        [archived ? now : null, archived ? 1 : 0, now, id],
+      );
+      return findDepartment(tx, id);
+    });
   }
+}
+
+function findDepartment(db: DbQueryable, id: string): Promise<DepartmentRow | null> {
+  return queryOne<DepartmentRow>(db, "SELECT * FROM departments WHERE id = ?", [id]);
 }

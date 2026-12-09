@@ -61,13 +61,13 @@ function renderCard(input: TeamAuditCardInput): { embeds: EmbedBuilder[] } {
  */
 export async function postTeamAuditCard(deps: TeamAuditCardDeps, input: TeamAuditCardInput): Promise<void> {
   const dedupeKey = dedupeKeyFor(input);
-  const channelId = deps.teamsRepo.surfaceChannelId(input.teamId, "AI通知");
+  const channelId = await deps.teamsRepo.surfaceChannelId(input.teamId, "AI通知");
   if (!channelId) {
     deps.log.info(`team-audit-card: AI通知 surface missing for team=${input.teamId}, skip`);
     return;
   }
 
-  if (!deps.teamsRepo.claimAuditPost(dedupeKey, input.teamId)) {
+  if (!(await deps.teamsRepo.claimAuditPost(dedupeKey, input.teamId))) {
     deps.log.info(`team-audit-card: skip duplicate ${dedupeKey}`);
     return;
   }

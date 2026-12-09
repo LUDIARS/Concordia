@@ -10,6 +10,7 @@
  */
 
 import { createChildLogger } from "../shared/logger.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import { nextWalkDelayMs, type WalkScheduleOpts } from "./walk-scheduler.js";
 import { sampleWalkPair, type WalkMaterial } from "./walk-materials.js";
 import type { WalkRow } from "../db/walks-repo.js";
@@ -27,8 +28,8 @@ export interface WalkTeamView {
 
 export interface CuriosityWalkDeps {
   teams: {
-    listActive(): WalkTeamView[];
-    repos(teamId: string): string[];
+    listActive(): Awaitable<WalkTeamView[]>;
+    repos(teamId: string): Awaitable<string[]>;
   };
   walks: {
     insert(input: Omit<WalkRow, "id" | "created_at">): WalkRow;
@@ -80,7 +81,7 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
     if (stopped) return;
     // チームは「稼働中 (suspended でない)」の本社 + 子会社所有すべてから 1 つ引く。
     // チームが無くても散歩自体は成立する (チーム未所属のグローバル散歩)。
-    const teams = deps.teams.listActive();
+    const teams = await deps.teams.listActive();
     const team = teams.length > 0
       ? teams[Math.min(teams.length - 1, Math.floor(rand() * teams.length))]!
       : null;
@@ -88,8 +89,10 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
     const materials = await deps.materials();
     // workflow OFF が素材収集中に入った場合、その tick から新しい run を起動しない。
     if (stopped) return;
+    const biasRepos = team ? await deps.teams.repos(team.id) : [];
+    if (stopped) return;
     const pair = sampleWalkPair(materials, {
-      biasRepos: team ? deps.teams.repos(team.id) : [],
+      biasRepos,
       recentCombos: deps.walks.recentComboKeys(RECENT_COMBO_WINDOW_MS),
       rand,
     });

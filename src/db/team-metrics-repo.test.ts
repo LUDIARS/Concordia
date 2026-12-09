@@ -53,7 +53,7 @@ function seedSample(db: Database.Database, sessionId: string, ts: number, costTo
 describe("TeamMetricsRepo", () => {
   it("collects goal / active case / active session counts per team", async () => {
     const db = makeDb();
-    const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
+    const team = await new TeamsRepo(testDbPort(db)).create({ name: "T", slug: "t" });
     await seedSession(db, "s-active", team.id);
     await seedSession(db, "s-ended", team.id, "ended");
     await seedSession(db, "s-other", null);
@@ -73,7 +73,7 @@ describe("TeamMetricsRepo", () => {
 
   it("sums today's positive cumulative deltas per team session", async () => {
     const db = makeDb();
-    const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
+    const team = await new TeamsRepo(testDbPort(db)).create({ name: "T", slug: "t" });
     await seedSession(db, "s1", team.id);
     await seedSession(db, "s2", team.id);
     await seedSession(db, "outsider", null);
@@ -95,7 +95,7 @@ describe("TeamMetricsRepo", () => {
 
   it("does not overcount today's cost when a session counter resets", async () => {
     const db = makeDb();
-    const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
+    const team = await new TeamsRepo(testDbPort(db)).create({ name: "T", slug: "t" });
     await seedSession(db, "s1", team.id);
     const nowMs = new Date(2026, 0, 15, 12).getTime();
     const today = localMidnightSec(nowMs) + 60;
@@ -122,7 +122,7 @@ describe("TeamMetricsRepo", () => {
 
   it("builds the team cost series from per-session deltas", async () => {
     const db = makeDb();
-    const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
+    const team = await new TeamsRepo(testDbPort(db)).create({ name: "T", slug: "t" });
     await seedSession(db, "s1", team.id);
     seedSample(db, "s1", 3600, 100);
     seedSample(db, "s1", 4200, 250);
@@ -138,7 +138,7 @@ describe("TeamMetricsRepo", () => {
 
   it("uses the last pre-window sample as the cost-series baseline", async () => {
     const db = makeDb();
-    const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
+    const team = await new TeamsRepo(testDbPort(db)).create({ name: "T", slug: "t" });
     await seedSession(db, "s1", team.id);
     seedSample(db, "s1", 3500, 100);
     seedSample(db, "s1", 4200, 250);

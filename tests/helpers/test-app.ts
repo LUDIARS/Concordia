@@ -210,10 +210,10 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const modelCatalog = new ModelCatalogRepo(db);
   const injectManuals = new InjectManualsRepo(testDbPort(db));
   await seedInjectManuals(injectManuals);
-  const staff = new StaffRepo(db);
+  const staff = new StaffRepo(port);
   const subsidiary = new SubsidiaryRepo(db);
-  const teams = new TeamsRepo(db);
-  const departments = new DepartmentsRepo(db);
+  const teams = new TeamsRepo(port);
+  const departments = new DepartmentsRepo(port);
   const useCases = new UseCasesRepo(db);
   const useCaseService = new UseCaseService({ repo: useCases });
   const useCaseCorrections = new UseCaseCorrectionsRepo(db);
@@ -240,8 +240,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     promptsDir: join(logsDir, "delegation-prompts"),
     spawn: opts.delegationSpawn ?? (() => ({ ok: true, pid: null, command: [] })),
     ...(opts.delegationWorkspaceRoots ? { workspaceRoots: () => opts.delegationWorkspaceRoots ?? [] } : {}),
-    teamRules: (value) => {
-      const team = teams.findByIdOrSlug(value);
+    teamRules: async (value) => {
+      const team = await teams.findByIdOrSlug(value);
       return team ? {
         id: team.id,
         team: team.name,

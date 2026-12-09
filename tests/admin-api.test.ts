@@ -29,7 +29,7 @@ describe("admin API", () => {
   it("POST /v1/admin/spawn-session rejects a team outside the requested organization", async () => {
     const child = env.subsidiary.create({ name: "child", platform: "discord" });
     const other = env.subsidiary.create({ name: "other", platform: "discord" });
-    const childTeam = env.teams.create({ name: "Child", slug: "child", subsidiary_id: child.id });
+    const childTeam = await env.teams.create({ name: "Child", slug: "child", subsidiary_id: child.id });
 
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
@@ -429,9 +429,9 @@ describe("admin API", () => {
     env.adminState.setReactionWorkflowEnabled(true);
     // 発火自体は誰でもできるが、 件数は「権限を要する指示 (spawn / merge) を実行できる
     // 社員 = 管理職以上」なので、 ヒラ社員は人数に入らない。
-    env.staff.touch({ platform: "discord", platformUserId: "discord-plain" });
-    env.staff.upsertManual({ platform: "discord", platformUserId: "discord-operator", role: "manager" });
-    env.staff.upsertManual({ platform: "slack", platformUserId: "slack-operator", role: "executive" });
+    await env.staff.touch({ platform: "discord", platformUserId: "discord-plain" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: "discord-operator", role: "manager" });
+    await env.staff.upsertManual({ platform: "slack", platformUserId: "slack-operator", role: "executive" });
 
     const response = await env.app.request("/v1/admin/reaction-workflow");
     const body = await response.json() as {

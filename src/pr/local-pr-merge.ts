@@ -73,7 +73,7 @@ export async function mergeLocalPrForRequester(
   deps: LocalPrMergeDeps,
   request: LocalPrMergeRequest,
 ): Promise<LocalPrMergeResult> {
-  const authorization = authorizeStaffCapability(
+  const authorization = await authorizeStaffCapability(
     deps.staff,
     deps.inputAuthority,
     request.requester.platform,

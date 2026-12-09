@@ -28,6 +28,8 @@ export interface CardSourcePorts {
   /** Web 画面のパスを開ける URL にする。 */
   webUrl: (path: string) => string;
   deskIssues?: () => DeskRequest[];
+  /** active なセッションの id と metadata (人間待ちの出所)。口から読む。 */
+  activeSessions: () => Promise<ReadonlyArray<{ id: string; metadata: string | null }>>;
 }
 
 function inboxLink(item: InboxItem): string {
@@ -65,7 +67,7 @@ export function createCardSources(db: Database.Database, ports: CardSourcePorts)
     })))],
     ["human-wait", async () => {
       const items: CardSourceItem[] = [];
-      for (const row of db.prepare("SELECT id, metadata FROM sessions WHERE status = 'active'").all() as Array<{ id: string; metadata: string | null }>) {
+      for (const row of await ports.activeSessions()) {
         const wait = readHumanWait(row.metadata);
         if (wait) items.push({
           source_kind: "human-wait" as const, source_key: `human-wait:${row.id}:${wait.since}`,

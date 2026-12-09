@@ -54,7 +54,7 @@ export function truncateCardBody(body: string, max: number = MAX_BODY): string {
  * 面の準備前に走っても cron 全体を落とさないため。
  */
 export async function postTeamCard(deps: TeamPostCardDeps, input: TeamPostCardInput): Promise<boolean> {
-  const channelId = resolveTeamCardChannel(deps.teamsRepo, input.teamId, input.kind);
+  const channelId = await resolveTeamCardChannel(deps.teamsRepo, input.teamId, input.kind);
   if (!channelId) {
     deps.log.info(`team-post-card: surface missing for team=${input.teamId} kind=${input.kind}, skip`);
     return false;

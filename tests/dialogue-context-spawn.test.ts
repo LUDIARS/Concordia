@@ -30,14 +30,14 @@ describe("dialogue context on department spawn", () => {
     return readFileSync(path, "utf8");
   }
 
-  function qaDepartment() {
+  async function qaDepartment() {
     const useCase = env.useCaseService.create({ name: "技術相談", slug: "tech-qa", format: "qa" });
     if (!useCase.ok) throw new Error("setup failed");
     env.useCaseCorrections.create({
       use_case_id: useCase.useCase.id, subsidiary_id: null, department_id: null, session_id: null,
       source: "webui", question: "DDD の利点", correction: "境界づけられた文脈で用語を揃えられる", author: "",
     });
-    const department = env.departmentService.create({
+    const department = await env.departmentService.create({
       subsidiary_id: null, name: "技術相談課", slug: "qa", use_case_id: useCase.useCase.id,
       settings: { launch: { provider: "claude" } },
     });
@@ -46,7 +46,7 @@ describe("dialogue context on department spawn", () => {
   }
 
   it("puts the use case, corrections and requester notes into the startup prompt", async () => {
-    const department = qaDepartment();
+    const department = await qaDepartment();
     env.requesterProfiles.upsert(
       { subsidiary_id: null, platform: "discord", platform_user_id: "123456" },
       { skill_level: "初級", activities: "Unity のゲーム開発" },
@@ -76,7 +76,7 @@ describe("dialogue context on department spawn", () => {
   });
 
   it("puts spawns without a department into the organization's default department", async () => {
-    const general = env.departmentService.create({ subsidiary_id: null, name: "総務", slug: "general", is_default: true });
+    const general = await env.departmentService.create({ subsidiary_id: null, name: "総務", slug: "general", is_default: true });
     if (!general.ok) throw new Error("setup failed");
 
     const response = await env.app.request("/v1/admin/spawn-session", {
@@ -100,7 +100,7 @@ describe("dialogue context on department spawn", () => {
   });
 
   it("delivers the inline PowerShell file text alongside department guidance", async () => {
-    const department = qaDepartment();
+    const department = await qaDepartment();
     const text = "Fg 再審査\r\nClaude Cloud への引き継ぎ";
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
@@ -128,7 +128,7 @@ describe("dialogue context on department spawn", () => {
 
   // departments.md §9.8: 非エンジニア向けの部署は、 ユースケースが無くても話し方の節が初回指示に入る。
   it("adds the non-engineer guidance to a department without a use case", async () => {
-    const general = env.departmentService.create({
+    const general = await env.departmentService.create({
       subsidiary_id: null, name: "総務", slug: "general", settings: { audience: "non-engineer" },
     });
     if (!general.ok) throw new Error("setup failed");
@@ -145,7 +145,7 @@ describe("dialogue context on department spawn", () => {
   });
 
   it("keeps the standard startup prompt for departments without the audience setting", async () => {
-    const department = qaDepartment();
+    const department = await qaDepartment();
     const response = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
       headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
@@ -156,7 +156,7 @@ describe("dialogue context on department spawn", () => {
   });
 
   it("registers a correction from a department session", async () => {
-    const department = qaDepartment();
+    const department = await qaDepartment();
     await env.repo.insertSession({
       id: "qa-session", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
       started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, department_id: department.id,

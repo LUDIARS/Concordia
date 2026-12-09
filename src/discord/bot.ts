@@ -195,6 +195,7 @@ import { postTeamCard } from "./team-post-card.js";
 import { resolveTeamCardChannel, type TeamCardKind } from "../shared/team-card-routing.js";
 import { resolveTeamSessionForumId } from "./team-session-surface.js";
 import { TeamsRepo } from "../db/teams-repo.js";
+import { createTeamOwnershipSnapshot } from "./team-ownership-snapshot.js";
 import { DepartmentsRepo, type DepartmentRow } from "../db/departments-repo.js";
 import { RequesterProfilesRepo } from "../db/requester-profiles-repo.js";
 import { PersonalDataRepo } from "../db/personal-data-repo.js";
@@ -546,6 +547,9 @@ export interface DiscordBotDeps {
 }
 export type DiscordBotHandle = ChatPlatform;
 
+/** 自社のチームの写しを読み直す間隔。 */
+const TEAM_OWNERSHIP_REFRESH_MS = 5_000;
+
 export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatform | null> {
   const meetingLinks = new MeetingLinkStore(deps.db);
   const env = deps.resolveConfig ? deps.resolveConfig() : readDiscordEnv();
@@ -653,7 +657,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     sessionForumTemplates: await delegationRepo.listTemplates(),
     sessionForumSiteTags: await deps.resolveForumSiteTags?.() ?? [],
     // 既定部署の名前に揃える (departments.md §9.2)。 無ければ「Session」。
-    sessionForumName: sessionForumNameFor(departmentsRepo.findDefault(subsidiaryId ?? null), subsidiaryId ?? null),
+    sessionForumName: sessionForumNameFor(await departmentsRepo.findDefault(subsidiaryId ?? null), subsidiaryId ?? null),
   });
   // このセッションがこの Bot の可視範囲 (subsidiary-only / 本社) に属するか。
   // 子会社 Bot は metadata.subsidiary_id 一致のみ、 本社 Bot は subsidiary_id 無しのみ写す。
@@ -740,13 +744,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   });
   const measuredHandleIngressMessage = instrumentDiscord("ingressMessage", handleIngressMessage);
   const ingressDirectorRepo = new DirectorRepo(deps.db);
-  const teamsRepo = new TeamsRepo(deps.db);
-  const teamOwnedByRuntime = (teamId: string | null | undefined): boolean => {
-    if (!teamId) return false;
-    return teamsRepo.find(teamId)?.subsidiary_id === subsidiaryId;
-  };
+  const teamsRepo = new TeamsRepo(deps.dbPort);
+  // 自社のチームの写し。 同期の振り分けは写しを、 await できる所は ownsNow を使う。
+  const teamOwnership = createTeamOwnershipSnapshot(teamsRepo, subsidiaryId);
+  const teamOwnedByRuntime = (teamId: string | null | undefined): boolean => teamOwnership.owns(teamId);
   // 部署 (spec/feature/departments.md §9)。 論理 runtime は自社所有の部署だけを扱う。
-  const departmentsRepo = new DepartmentsRepo(deps.db);
+  const departmentsRepo = new DepartmentsRepo(deps.dbPort);
   const useCasesRepo = new UseCasesRepo(deps.db);
   const requesterProfilesRepo = new RequesterProfilesRepo(deps.db);
   // プライベート相談 (tech-consultation.md §4)。 閲覧者は社員名簿から決める。 子会社 Bot は、 その会社の
@@ -761,7 +764,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const privateChannelsRepo = new PrivateChannelsRepo(deps.db);
   let privateChannelProvisioner: PrivateChannelProvisioner | null = null;
   const consultationPublicationsRepo = new ConsultationPublicationsRepo(deps.db);
-  const staffRepo = new StaffRepo(deps.db);
+  const staffRepo = new StaffRepo(deps.dbPort);
   const autoLoop = subsidiaryId ? undefined : {
     repository: new AutoLoopRepository(deps.db),
     projects: projectCodesRepo,
@@ -783,11 +786,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   /** プロジェクトを持たない相談部署に所属するセッションか。 部署が見つからない・壊れた設定は false。 */
   const isProjectlessConsultSession = async (sessionId: string): Promise<boolean> => {
     const departmentId = (await deps.sessionsRepo.findSession(sessionId))?.department_id;
-    const department = departmentId ? departmentsRepo.find(departmentId) : null;
+    const department = departmentId ? await departmentsRepo.find(departmentId) : null;
     return department ? isDepartmentProjectlessConsult(department) : false;
   };
   /** 相談の権限者になりうる名簿の人 (管理職以上)。 部署ごとの最低役職はサービスがさらに絞る。 */
-  const approverRosterIds = (minRole: "manager" | "executive" = "manager"): string[] => staffRepo.list({ platform: "discord" })
+  const approverRosterIds = async (minRole: "manager" | "executive" = "manager"): Promise<string[]> => (await staffRepo.list({ platform: "discord" }))
     .filter((member) => roleAtLeast(member.role, minRole))
     .map((member) => member.platform_user_id);
   const hideoutRepo = new HideoutRepo(deps.db);
@@ -797,8 +800,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       categoryId: () => configRepo.get(HIDEOUT_CATEGORY_KEY),
       setCategoryId: id => configRepo.set(HIDEOUT_CATEGORY_KEY, id),
     },
-    rosterIds: () => {
-      const departments = departmentsRepo.listForOrganization(subsidiaryId ?? null)
+    rosterIds: async () => {
+      const departments = (await departmentsRepo.listForOrganization(subsidiaryId ?? null))
         .filter(department => !subsidiaryId || isDepartmentProjectlessConsult(department));
       return approverRosterIds(hideoutApproverRole(departments));
     },
@@ -807,7 +810,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const privateConsultations = new PrivateConsultationService({
     store: privateConsultationsRepo,
     department: (id) => departmentsRepo.find(id),
-    approvers: approverRosterIds,
+    approvers: (minRole) => approverRosterIds(minRole),
     canLaunch: (userId) => deps.isLaunchUserAllowed?.(userId) === true,
     isProjectless: (department) => isDepartmentProjectlessConsult(department),
   });
@@ -858,7 +861,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     categoryStore: privateCategoryStore,
     // 社員名簿は会社の所属を持たないので、 閲覧者 (とメンション) はその guild に在籍する権限者だけにする
     // (staff-roster.md §9)。 居ない人の overwrite はチャンネル作成ごと失敗させる。
-    viewerCandidates: (guild: Guild) => guildMemberIds(guild, approverRosterIds()),
+    viewerCandidates: async (guild: Guild) => guildMemberIds(guild, await approverRosterIds()),
     spawn: async ({ consultation, intake, guildId, channelId, requesterDisplayName }) => {
       const result = await callConcordia<{ ok: boolean }>(deps.concordiaUrl, "POST", "/v1/admin/spawn-session", {
         prompt: privateConsultPrompt(intake),
@@ -876,7 +879,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       });
       return "error" in result ? { ok: false, error: result.error } : { ok: true };
     },
-    privateDepartments: () => departmentsRepo.listForOrganization(subsidiaryId ?? null).filter((department) => {
+    privateDepartments: async () => (await departmentsRepo.listForOrganization(subsidiaryId ?? null)).filter((department) => {
       try {
         if (!parseDepartmentSettings(department.settings_json).private.enabled) return false;
       } catch {
@@ -889,8 +892,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const profile = requesterProfilesRepo.find({ subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId });
       return profile ? { skill_level: profile.skill_level, role_title: profile.role_title } : null;
     },
-    memberRoleTitle: (departmentId, member) => {
-      const department = departmentsRepo.find(departmentId);
+    memberRoleTitle: async (departmentId, member) => {
+      const department = await departmentsRepo.find(departmentId);
       if (!department || department.subsidiary_id !== (subsidiaryId ?? null)) return null;
       return consultRoleTitleOfMember(member, departmentConsultRoles(department));
     },
@@ -954,8 +957,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     void consultationClosure.closeConsultation(consultation.id)
       .catch((error) => log.warn(`consultation closure failed consultation=${consultation.id}: ${(error as Error).message}`));
   };
-  const departmentForumContext = (forumId: string): ForumSpawnDepartment | null => {
-    const department = departmentsRepo.findByForumId(forumId);
+  const departmentForumContext = async (forumId: string): Promise<ForumSpawnDepartment | null> => {
+    const department = await departmentsRepo.findByForumId(forumId);
     if (!department || department.subsidiary_id !== subsidiaryId || department.is_default === 1) return null;
     let projects: string[] = [];
     let hasLaunchDefault = false;
@@ -982,7 +985,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   // セッションのスレッド置き場: チームの面 → 部署のフォーラム → 既定 (Session フォーラム)。
   const sessionDepartmentForumId = async (sessionId: string, fallbackForumId: string): Promise<string> => {
     const departmentId = (await deps.sessionsRepo.findSession(sessionId))?.department_id ?? null;
-    const department = departmentId ? departmentsRepo.find(departmentId) : null;
+    const department = departmentId ? await departmentsRepo.find(departmentId) : null;
     return departmentSessionForumId(department, subsidiaryId ?? null, fallbackForumId);
   };
   // 部署の出力方針 (departments.md §9.4)。 全体設定は既定で出す項目なので true を渡す。
@@ -990,7 +993,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
       sessionDepartmentId: async (id) => (await deps.sessionsRepo.findSession(id))?.department_id ?? null,
-      departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
+      departmentSettingsJson: async (id) => (await departmentsRepo.find(id))?.settings_json ?? null,
       onBrokenSettings: (id) => log.warn(`department output policy unreadable department=${id}`),
     }, sessionId, item),
     true,
@@ -1025,7 +1028,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   // 投稿先チャンネルを引く。会社所有権が一致しない team は別 guild へ漏らさない。
   const teamCardChannelForSession = async (sessionId: string, kind: TeamCardKind): Promise<string | null> => {
     const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
-    if (!teamOwnedByRuntime(teamId)) return null;
+    if (!teamId || !await teamOwnership.ownsNow(teamId)) return null;
     return resolveTeamCardChannel(teamsRepo, teamId, kind);
   };
   // セッション終了時のチームコスト報告 (旧 teams.md §2) は撤去した。 残量・費用は Discord/Slack に投稿せず、
@@ -1069,8 +1072,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     const directorCase = ingressDirectorRepo.findCase(caseId);
     if (!directorCase) return;
     const teamId = directorCase.team_id;
-    if (!teamId || !teamOwnedByRuntime(teamId)) return;
-    const channelId = resolveTeamCardChannel(teamsRepo, teamId, "director-plan");
+    if (!teamId || !await teamOwnership.ownsNow(teamId)) return;
+    const channelId = await resolveTeamCardChannel(teamsRepo, teamId, "director-plan");
     if (!channelId) return;
 
     const card = renderCaseStatusCard({
@@ -1192,7 +1195,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const isPublicConsultTitleSession = async (sessionId: string): Promise<boolean> => {
     const row = sessionChannelsRepo.findBySessionId(sessionId);
     const session = await deps.sessionsRepo.findSession(sessionId);
-    const department = session?.department_id ? departmentsRepo.find(session.department_id) : null;
+    const department = session?.department_id ? await departmentsRepo.find(session.department_id) : null;
     const useCase = department?.use_case_id ? useCasesRepo.find(department.use_case_id) : null;
     return publicConsultationTitleEligible({ thread: row?.channel_kind === "thread",
       departmentActive: department?.archived_at === null, useCaseActive: useCase?.archived_at === null,
@@ -1210,6 +1213,23 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const heldInputSweep = setInterval(() => heldInputs.sweep(), HELD_INPUT_SWEEP_INTERVAL_MS);
   heldInputSweep.unref?.();
   clientListenerCleanup.push(() => clearInterval(heldInputSweep));
+  // 自社のチームの写しを起動時に読み、 以後は一定間隔で読み直す。 読み直しが走っている間は次の回を飛ばす。
+  let teamOwnershipRefreshing = false;
+  const refreshTeamOwnership = async (): Promise<void> => {
+    if (teamOwnershipRefreshing) return;
+    teamOwnershipRefreshing = true;
+    try {
+      await teamOwnership.refresh();
+    } catch (error) {
+      log.warn(`team ownership refresh failed: ${(error as Error).message}`);
+    } finally {
+      teamOwnershipRefreshing = false;
+    }
+  };
+  await refreshTeamOwnership();
+  const teamOwnershipTimer = setInterval(() => { void refreshTeamOwnership(); }, TEAM_OWNERSHIP_REFRESH_MS);
+  teamOwnershipTimer.unref?.();
+  clientListenerCleanup.push(() => clearInterval(teamOwnershipTimer));
   const detachClientListeners = (): void => {
     pushWarning?.stop();
     for (const detach of clientListenerCleanup.splice(0).reverse()) detach();
@@ -1497,7 +1517,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         }
       }
       // 物理 Client は共有しても、各論理 runtime は自社所有チームだけを自 guild に作る。
-      const teams = teamsRepo.listForSubsidiary(subsidiaryId);
+      const teams = await teamsRepo.listForSubsidiary(subsidiaryId);
+      // ready 時点の自社チームで写しも揃える (議論の担当判定が写しを読むため)。
+      await refreshTeamOwnership();
       const recoveringDiscussions = new Set(teams.map(team => team.id));
       if (!gatewayClosed && !stopping) {
         teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, dbPort: deps.dbPort, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
@@ -1526,7 +1548,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
       }
       // 部署フォーラム (departments.md §9.3)。 自社所有・既定でない・稼働中の部署だけ。
-      for (const department of departmentsRepo.listForOrganization(subsidiaryId ?? null)) {
+      for (const department of await departmentsRepo.listForOrganization(subsidiaryId ?? null)) {
         await provisionDepartmentForum(guild, department)
           .catch((error) => log.warn(`department forum reconcile failed department=${department.id}: ${(error as Error).message}`));
       }
@@ -1765,7 +1787,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         }
         await upsertTeamAdminPanelMessage(
           ch,
-          buildTeamAdminPanel(teamsRepo.listForSubsidiary(subsidiaryId)),
+          buildTeamAdminPanel(await teamsRepo.listForSubsidiary(subsidiaryId)),
           (k) => configRepo.get(k),
           (k, v) => configRepo.set(k, v),
         );
@@ -1829,10 +1851,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
             if (privateConsultationsRepo.findBySession(sessionId)) return;
             const surface = resolveForumSessionSurface(lay, state.delegationRunId);
             const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
-            const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
+            const runtimeTeamId = await teamOwnership.ownsNow(teamId) ? teamId : null;
             const surfaceLayout = {
               ...lay,
-              sessionForumId: resolveTeamSessionForumId(
+              sessionForumId: await resolveTeamSessionForumId(
                 teamsRepo,
                 runtimeTeamId,
                 surface.label === "TaskWorkflow" ? "task" : "session",
@@ -2410,12 +2432,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   // ThreadCreate と不足情報の回答からの spawn 続行が共有する deps。
   // forumId 無指定は Session フォーラム。 部署フォーラム (departments.md §9.3) なら、 自社所有で
   // 既定でない部署のフォーラムだけを受け付け、 その部署の文脈とフォーラムの webhook を使う。
-  const forumSpawnDepsNow = (forumId?: string | null): ForumSpawnDeps | null => {
+  const forumSpawnDepsNow = async (forumId?: string | null): Promise<ForumSpawnDeps | null> => {
     const forumLayout = layout;
     const forumWebhooks = webhooks;
     if (!forumLayout?.forumMode || !forumWebhooks) return null;
     const isDepartmentForum = Boolean(forumId) && forumId !== forumLayout.sessionForumId;
-    const department = isDepartmentForum ? departmentForumContext(forumId!) : null;
+    const department = isDepartmentForum ? await departmentForumContext(forumId!) : null;
     if (isDepartmentForum && !department) return null;
     const targetForumId = department ? forumId! : forumLayout.sessionForumId;
     return {
@@ -2433,7 +2455,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           const guild = await client.guilds.fetch(guildId);
           // 付け替えた直後のロールを使うため、 キャッシュではなく取り直す。
           const member = await guild.members.fetch({ user: userId, force: true });
-          return consultRoleTitleOfMember(member, departmentConsultRoles(departmentsRepo.find(department.id)));
+          const current = await departmentsRepo.find(department.id);
+          return current ? consultRoleTitleOfMember(member, departmentConsultRoles(current)) : null;
         },
       } : {}),
       resolveUserDisplayName: async (guildId, userId) => {
@@ -2556,7 +2579,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   /** Session forum スレッドへの通常返信 (Cc の返信はすべて親 Forum webhook 経由)。 */
   const replyToForumThread = async (threadId: string, content: string): Promise<void> => {
     const ch = await client.channels.fetch(threadId).catch(() => null);
-    const forumDeps = forumSpawnDepsNow(ch?.isThread() ? ch.parentId : null);
+    const forumDeps = await forumSpawnDepsNow(ch?.isThread() ? ch.parentId : null);
     if (!forumDeps) throw new Error("Session forum is not ready");
     await forumDeps.postToThread(threadId, content);
   };
@@ -2579,7 +2602,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   ): Promise<void> => {
     const ch = await client.channels.fetch(threadId).catch(() => null);
     if (!ch?.isThread()) throw new Error("thread not found");
-    const forumDeps = forumSpawnDepsNow(ch.parentId);
+    const forumDeps = await forumSpawnDepsNow(ch.parentId);
     if (!forumDeps) throw new Error("Session forum is not ready");
     // 本社で起動してよいかは答えた人で決める (拠点行きは拠点の持ち主の照合で決まる)。
     await executeForumSpawn(forumDeps, toForumSpawnThread(ch), content, {
@@ -2594,9 +2617,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       void choresDiscord.thread(thread).catch(error => log.warn(`chores forum intake failed thread=${thread.id}: ${String(error)}`));
       return;
     }
-    const forumDeps = forumSpawnDepsNow(thread.parentId);
-    if (!forumDeps) return;
-    void handleForumSpawnThread(forumDeps, toForumSpawnThread(thread)).catch((error) => {
+    void (async () => {
+      const forumDeps = await forumSpawnDepsNow(thread.parentId);
+      if (!forumDeps) return;
+      await handleForumSpawnThread(forumDeps, toForumSpawnThread(thread));
+    })().catch((error) => {
       log.warn(`forum-spawn handler failed thread=${thread.id}: ${(error as Error).message}`);
     });
   });
@@ -2606,13 +2631,15 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const onDiscussionTypeUpdate = (before: AnyThreadChannel, after: AnyThreadChannel): void => {
     if (gatewayClosed || stopping || !inScope(after.guildId)) return;
     if (isHideoutChannel(hideoutRepo, after.guildId, after)) return;
-    const deps = forumSpawnDepsNow(after.parentId);
-    if (!deps) return;
     const current = toForumSpawnThread(after);
     const previous = { appliedTags: before.appliedTags, availableTags: current.availableTags };
     if (!shouldResumeForumSpawn(previous, current)) return;
     // タグの付け替えは誰が行ったかを確かめられないので、 この再開では拠点へ起動を渡さない (SPEC-FED-OWNER-CHECK)。
-    void handleForumSpawnThread(deps, current, { allowSiteRoute: false }).catch(error => {
+    void (async () => {
+      const deps = await forumSpawnDepsNow(after.parentId);
+      if (!deps) return;
+      await handleForumSpawnThread(deps, current, { allowSiteRoute: false });
+    })().catch(error => {
       log.warn(`forum-spawn type selection failed thread=${after.id}: ${String(error)}`);
     });
   };
@@ -3067,10 +3094,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           } else {
             const surface = resolveForumSessionSurface(layout, delegationRun?.id);
             const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
-            const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
+            const runtimeTeamId = await teamOwnership.ownsNow(teamId) ? teamId : null;
             const surfaceLayout = {
               ...layout,
-              sessionForumId: resolveTeamSessionForumId(
+              sessionForumId: await resolveTeamSessionForumId(
                 teamsRepo,
                 runtimeTeamId,
                 surface.label === "TaskWorkflow" ? "task" : "session",
@@ -3232,8 +3259,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // プラン設計カードはチームの目標面へ (teams.md §2)。 case の team_id を正とし、
         // 未設定ならセッションの team_id で引く。 どちらも無ければ現行どおりセッション面へ。
         const candidateTeamId = ingressDirectorRepo.findCase(ev.case_id)?.team_id ?? null;
-        const caseTeamId = teamOwnedByRuntime(candidateTeamId) ? candidateTeamId : null;
-        const channelId = (caseTeamId ? resolveTeamCardChannel(teamsRepo, caseTeamId, "director-plan") : null)
+        const caseTeamId = await teamOwnership.ownsNow(candidateTeamId) ? candidateTeamId : null;
+        const channelId = (caseTeamId ? await resolveTeamCardChannel(teamsRepo, caseTeamId, "director-plan") : null)
           ?? await teamCardChannelForSession(ev.target_session_id, "director-plan");
         // フェーズ文脈索引: プランカードの message id を metadata に残す (探索なしで索引を組む)。
         const teamMessageId = await postToTeamSurface(guild, channelId, { ...card, allowedMentions: { parse: [] } });
@@ -3248,10 +3275,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       })().catch(error => log.warn(`plan card failed: ${(error as Error).message}`));
       return;
     }
-    if (ev.type === "team.created" && teamOwnedByRuntime(ev.team_id)) {
-      // パネル更新をチーム面 provisioning / 監査投稿の成否に依存させない。
-      teamAdminRefresh?.();
+    if (ev.type === "team.created") {
       void (async () => {
+        // 新しいチームは写しにまだ無いので DB で所有を確かめる (確かめた結果は写しへ入る)。
+        if (!await teamOwnership.ownsNow(ev.team_id)) return;
+        // パネル更新をチーム面 provisioning / 監査投稿の成否に依存させない。
+        teamAdminRefresh?.();
         await ensureTeamDiscordLayout({
           guild,
           db: deps.db,
@@ -3259,17 +3288,18 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           name: ev.name,
         });
         await postTeamAuditCard(
-          { guild, teamsRepo: new TeamsRepo(deps.db), log, subsidiary: Boolean(deps.subsidiary) },
+          { guild, teamsRepo, log, subsidiary: Boolean(deps.subsidiary) },
           { kind: "created", eventId: ev.event_id, teamId: ev.team_id, name: ev.name, slug: ev.slug, ts: ev.ts },
         );
       })().catch((error) => log.warn(`team provision failed: ${(error as Error).message}`));
       return;
     }
-    if (ev.type === "team.changed" && teamOwnedByRuntime(ev.team_id)) {
-      // suspended_at の反映を、無関係なチーム面 provisioning の完了まで待たせない。
-      teamAdminRefresh?.();
+    if (ev.type === "team.changed") {
       void (async () => {
-        const team = new TeamsRepo(deps.db).find(ev.team_id);
+        if (!await teamOwnership.ownsNow(ev.team_id)) return;
+        // suspended_at の反映を、無関係なチーム面 provisioning の完了まで待たせない。
+        teamAdminRefresh?.();
+        const team = await teamsRepo.find(ev.team_id);
         if (team) {
           await ensureTeamDiscordLayout({
             guild,
@@ -3279,7 +3309,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           });
         }
         await postTeamAuditCard(
-          { guild, teamsRepo: new TeamsRepo(deps.db), log, subsidiary: Boolean(deps.subsidiary) },
+          { guild, teamsRepo, log, subsidiary: Boolean(deps.subsidiary) },
           { kind: "changed", eventId: ev.event_id, teamId: ev.team_id, fields: ev.fields, ts: ev.ts },
         );
       })().catch((error) => log.warn(`team provision update failed team=${ev.team_id}: ${(error as Error).message}`));
@@ -3334,9 +3364,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       })().catch((error) => log.warn(`session forum name sync failed department=${ev.department_id}: ${(error as Error).message}`));
       // 作成・改名・復帰で部署フォーラムを用意し直す。 廃止はフォーラムを残すだけ。
       if (ev.action === "archived") return;
-      const department = departmentsRepo.find(ev.department_id);
-      if (!department) return;
-      void provisionDepartmentForum(guild, department)
+      void (async () => {
+        const department = await departmentsRepo.find(ev.department_id);
+        if (department) await provisionDepartmentForum(guild, department);
+      })()
         .catch((error) => log.warn(`department forum provision failed department=${ev.department_id}: ${(error as Error).message}`));
       return;
     }
@@ -3344,7 +3375,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 名簿の昇格・降格・削除を、再起動を待たず全所属チームへ反映する。
       // 1 チームの Discord 障害で他チームの権限同期まで止めない。
       managementAccessSyncQueue = managementAccessSyncQueue.then(async () => {
-        await Promise.all(teamsRepo.listForSubsidiary(subsidiaryId).map((team) =>
+        await Promise.all((await teamsRepo.listForSubsidiary(subsidiaryId)).map((team) =>
           ensureTeamDiscordLayout({
             guild,
             db: deps.db,
@@ -3359,11 +3390,14 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       ));
       return;
     }
-    if (ev.type === "team.card_requested" && teamOwnedByRuntime(ev.team_id)) {
-      void postTeamCard(
-        { guild, teamsRepo: new TeamsRepo(deps.db), log, subsidiary: Boolean(deps.subsidiary) },
-        { teamId: ev.team_id, kind: ev.kind, title: ev.title, body: ev.body },
-      ).catch((error) => log.warn(`team card post failed team=${ev.team_id}: ${(error as Error).message}`));
+    if (ev.type === "team.card_requested") {
+      void (async () => {
+        if (!await teamOwnership.ownsNow(ev.team_id)) return;
+        await postTeamCard(
+          { guild, teamsRepo, log, subsidiary: Boolean(deps.subsidiary) },
+          { teamId: ev.team_id, kind: ev.kind, title: ev.title, body: ev.body },
+        );
+      })().catch((error) => log.warn(`team card post failed team=${ev.team_id}: ${(error as Error).message}`));
       return;
     }
     if (ev.type === "session.lost") {
@@ -3759,10 +3793,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const state = await deps.readModel.getSessionRelayState(sessionId);
       const surface = resolveForumSessionSurface(layout, state?.delegationRunId ?? null);
       const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
-      const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
+      const runtimeTeamId = await teamOwnership.ownsNow(teamId) ? teamId : null;
       const surfaceLayout = {
         ...layout,
-        sessionForumId: resolveTeamSessionForumId(
+        sessionForumId: await resolveTeamSessionForumId(
           teamsRepo,
           runtimeTeamId,
           surface.label === "TaskWorkflow" ? "task" : "session",

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { testDbPort, makeTestDb } from "../../tests/helpers/db.js";
 import { departmentsRouter } from "../api/departments.js";
 import { useCasesRouter } from "../api/use-cases.js";
 import { DepartmentsRepo } from "../db/departments-repo.js";
@@ -16,7 +16,7 @@ function setup() {
   const db = makeTestDb();
   const useCases = new UseCasesRepo(db);
   const corrections = new UseCaseCorrectionsRepo(db);
-  const departments = new DepartmentsRepo(db);
+  const departments = new DepartmentsRepo(testDbPort(db));
   const profiles = new RequesterProfilesRepo(db);
   const service = new UseCaseService({ repo: useCases });
   const app = new Hono()
@@ -59,8 +59,8 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
     expect(created.status).toBe(201);
     const { department } = await created.json() as { department: { id: string; settings: unknown } };
     expect(department.settings).toMatchObject({ startup_inject: "full", output: { intermediate: "on" } });
-    expect(departments.findDefault(null)).toBeNull();
-    const row = departments.find(department.id);
+    expect(await departments.findDefault(null)).toBeNull();
+    const row = await departments.find(department.id);
     if (!row) throw new Error("created department missing");
     profiles.upsert({ subsidiary_id: null, platform: "discord", platform_user_id: "planner" }, {
       skill_level: "非エンジニア", activities: "Ludellus のプランナー",

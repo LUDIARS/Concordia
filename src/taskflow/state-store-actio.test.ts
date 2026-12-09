@@ -30,6 +30,19 @@ describe("TaskflowStateStore.claimActioExecution", () => {
     expect(await state.find(KEY)).toMatchObject({ delegation_run_id: "run-2", source_session: "s2" });
   });
 
+  it("asks whether the previous run is over inside the claim's write transaction", async () => {
+    const state = await store();
+    await state.claimActioExecution(KEY, "run-1", null);
+    const handles: unknown[] = [];
+    expect(await state.claimActioExecution(KEY, "run-2", null, async (_runId, on) => {
+      handles.push(on);
+      await on.query("SELECT 1");
+      return true;
+    })).toBe(true);
+    expect(handles).toHaveLength(1);
+    expect(handles[0]).toHaveProperty("mode", "write");
+  });
+
   it("refuses an unregistered reference", async () => {
     expect(await (await store()).claimActioExecution({ ...KEY, taskPath: "actio:other" }, "run-1", null, async () => true)).toBe(false);
   });

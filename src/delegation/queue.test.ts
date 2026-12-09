@@ -190,6 +190,39 @@ describe("DelegationQueue", () => {
     }))?.id).toBe(waiting.id);
   });
 
+  it("claim は関数で渡された占有数を claim のトランザクションの中で数える", async () => {
+    const waiting = await makeRun(repo, "queued", { queue_payload_json: "{}" });
+    const seen: unknown[] = [];
+    expect(await repo.claimNextQueuedRun({
+      owner: "worker-a", now, leaseMs: 1_000, maxConcurrency: 1,
+      activeCount: async (tx) => {
+        seen.push(tx);
+        return (await repo.listSlotOccupyingRuns(tx)).length + 1;
+      },
+    })).toBeNull();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toHaveProperty("mode", "write");
+    expect((await repo.findRun(waiting.id))?.status).toBe("queued");
+  });
+
+  it("drain は子セッションの状態を claim のトランザクションの上で読む", async () => {
+    const reads: Array<unknown> = [];
+    sessions = {
+      findSession: (id: string, on?: unknown) => {
+        reads.push(on);
+        return id === "session-live" ? { status: "active" } : null;
+      },
+    } as typeof sessions;
+    const queue = makeQueue(1);
+    await makeRun(repo, "running", { child_session_id: "session-live" });
+    const waiting = await makeRun(repo, "queued", { queue_payload_json: "{}" });
+    await queue.drain();
+    expect(spawned).toEqual([]);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((on) => on !== undefined)).toBe(true);
+    expect((await repo.findRun(waiting.id))?.status).toBe("queued");
+  });
+
   // 2026-07-31 の実障害の回帰テスト。spawn 後にプロセスが落ちても status は
   // 'running' のまま残るので、claim が status を生に数えていた頃は死んだ run が
   // 枠を食い続け、queued が二度と払い出されなくなった (実稼働 2 本に対し DB 上

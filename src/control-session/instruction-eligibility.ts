@@ -19,7 +19,7 @@ export type IneligibleReason =
 
 export interface EligibilityProbes {
   isControlSession(sessionId: string): Awaitable<boolean>;
-  isAutoCheckDisabled(session: SessionRow): boolean;
+  isAutoCheckDisabled(session: SessionRow): Awaitable<boolean>;
   hasPendingQuestion(sessionId: string): boolean;
   isHumanWaitActive(sessionId: string): Awaitable<boolean>;
   isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
@@ -35,7 +35,7 @@ export async function checkInstructionEligibility(
   if (!session || session.status !== "active") return { ok: false, reason: "not_active" };
   try {
     if (await probes.isControlSession(session.id)) return { ok: false, reason: "control_session" };
-    if (probes.isAutoCheckDisabled(session)) return { ok: false, reason: "auto_check_off" };
+    if (await probes.isAutoCheckDisabled(session)) return { ok: false, reason: "auto_check_off" };
     if (probes.hasPendingQuestion(session.id)) return { ok: false, reason: "pending_question" };
     if (await probes.isHumanWaitActive(session.id)) return { ok: false, reason: "human_wait" };
     if (await probes.isWaitingForHumanResponse(session.id)) return { ok: false, reason: "awaiting_human_response" };

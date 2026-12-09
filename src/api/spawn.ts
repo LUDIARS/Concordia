@@ -113,7 +113,7 @@ export function spawnRouter(deps: SpawnApiDeps = {}): Hono {
       );
     }
     const requestedTeamValue = typeof body.team === "string" ? body.team.trim() : "";
-    const requestedTeam = requestedTeamValue ? deps.teams?.findByIdOrSlug(requestedTeamValue) ?? null : null;
+    const requestedTeam = requestedTeamValue ? (await deps.teams?.findByIdOrSlug(requestedTeamValue)) ?? null : null;
     if (requestedTeamValue && !deps.teams) {
       return c.json({ error: "team registry unavailable" }, 503);
     }

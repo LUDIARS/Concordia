@@ -23,6 +23,7 @@ import type {
 } from "../db/private-consultations-repo.js";
 import { parseDepartmentSettings, type DepartmentPrivateConsultation } from "../departments/settings.js";
 import { isConsultIntakeComplete, normalizeConsultIntake, type ConsultIntake } from "../dialogue/intake.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export type PrivateConsultationStore = Pick<PrivateConsultationsRepo,
   "create" | "find" | "findByChannel" | "findBySession" | "setChannel" | "markOpen" | "setSession" | "markClosed"
@@ -30,9 +31,9 @@ export type PrivateConsultationStore = Pick<PrivateConsultationsRepo,
 
 export interface PrivateConsultationPorts {
   store: PrivateConsultationStore;
-  department(id: string): DepartmentRow | null;
+  department(id: string): Awaitable<DepartmentRow | null>;
   /** 社員名簿で role 以上の Discord ユーザー。 */
-  approvers(minRole: DepartmentPrivateConsultation["approver_min_role"]): readonly string[];
+  approvers(minRole: DepartmentPrivateConsultation["approver_min_role"]): Awaitable<readonly string[]>;
   /** 起動権限 (社員名簿の session_spawn)。 */
   canLaunch(userId: string): boolean;
   /** プロジェクトを持たない相談部署か (projectless-consult.ts)。 子会社の部署はこれが真のときだけ受ける。 */
@@ -77,7 +78,7 @@ export class PrivateConsultationService {
   }
 
   /** `/consult start` の受付。 チャンネルを作る前に部署と閲覧者を確定する。 */
-  start(input: {
+  async start(input: {
     departmentId: string;
     /** この Bot (論理 runtime) の会社。 本社なら null。 */
     runtimeSubsidiaryId: string | null;
@@ -88,11 +89,13 @@ export class PrivateConsultationService {
      * 名簿の権限者に無い人はここに挙げても足されない。
      */
     viewerCandidates?: readonly string[];
-  }): Result<StartedConsultation> {
-    const checked = this.privateDepartment(input.departmentId, input.runtimeSubsidiaryId);
+  }): Promise<Result<StartedConsultation>> {
+    const checked = await this.privateDepartment(input.departmentId, input.runtimeSubsidiaryId);
     if (!checked.ok) return checked;
     const intake = normalizeConsultIntake(input.intake);
     if (!isConsultIntakeComplete(intake)) return { ok: false, error: "intake_incomplete" };
+    // 名簿は書き込みの前に読む (以下の書き込みは await を挟まない)。
+    const approvers = await this.ports.approvers(checked.settings.approver_min_role);
     const now = this.now();
     const launchable = this.ports.canLaunch(input.requesterUserId);
     // いったん承認待ちで作り、 本人が起動権限を持てば本人の承認として開く (承認者と時刻を必ず残す)。
@@ -106,7 +109,7 @@ export class PrivateConsultationService {
     if (launchable) this.ports.store.markOpen(consultation.id, input.requesterUserId, now);
     this.addMember(consultation.id, input.requesterUserId, "requester", input.requesterUserId, now);
     const candidates = input.viewerCandidates ? new Set(input.viewerCandidates) : null;
-    for (const approver of this.ports.approvers(checked.settings.approver_min_role)) {
+    for (const approver of approvers) {
       if (approver === input.requesterUserId || (candidates && !candidates.has(approver))) continue;
       this.addMember(consultation.id, approver, "approver", "system", now);
     }
@@ -156,11 +159,11 @@ export class PrivateConsultationService {
    * 閉じた相談を相談者本人が再開する (2026-10-06 neco 指示「技術相談についてはセッション再開可能にする」)。
    * 開き直した相談を返す。 セッションの起動は呼び出し側 (consult-flow) が同じチャンネルへ行う。
    */
-  reopen(consultationId: string, actorUserId: string): Result<{ consultation: PrivateConsultationRow }> {
+  async reopen(consultationId: string, actorUserId: string): Promise<Result<{ consultation: PrivateConsultationRow }>> {
     const owned = this.requesterAction(consultationId, actorUserId);
     if (!owned.ok) return owned;
     if (owned.consultation.status !== "closed") return { ok: false, error: "consultation_open" };
-    const department = this.ports.department(owned.consultation.department_id);
+    const department = await this.ports.department(owned.consultation.department_id);
     if (!department) return { ok: false, error: "department_not_found" };
     if (department.archived_at !== null) return { ok: false, error: "department_archived" };
     if (!this.ports.store.reopen(consultationId, this.now())) return { ok: false, error: "channel_deleted" };
@@ -197,10 +200,10 @@ export class PrivateConsultationService {
     }
   }
 
-  private privateDepartment(departmentId: string, runtimeSubsidiaryId: string | null):
+  private async privateDepartment(departmentId: string, runtimeSubsidiaryId: string | null): Promise<
     | { ok: true; department: DepartmentRow; settings: DepartmentPrivateConsultation }
-    | { ok: false; error: PrivateConsultationError } {
-    const department = this.ports.department(departmentId);
+    | { ok: false; error: PrivateConsultationError }> {
+    const department = await this.ports.department(departmentId);
     if (!department) return { ok: false, error: "department_not_found" };
     // 部署は Bot の会社のものだけ (他社の部署の相談チャンネルを作らない)。
     if (department.subsidiary_id !== runtimeSubsidiaryId) return { ok: false, error: "department_other_organization" };

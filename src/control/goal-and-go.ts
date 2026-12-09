@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionRow } from "../shared/types.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
@@ -47,7 +48,7 @@ export interface StartGoalAndGoOptions {
    */
   hasPendingQuestion?: PendingQuestionProbe;
   /** 自動確認を送らないセッション (部署の auto_check が off、 departments.md §9.6)。 */
-  isAutoCheckDisabled?: (session: SessionRow) => boolean;
+  isAutoCheckDisabled?: (session: SessionRow) => Awaitable<boolean>;
   seconds: number;
   maxContinuations: number;
   maxRuntimeSec: number;
@@ -210,7 +211,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     if (!status.enabled || status.stopped_reason !== null) return;
     // 人間の指示を一度も受けていないセッションは自走させない (明示ゴールは指示として扱う)。
     if (status.instructed !== true && !readExplicitGoal(session.metadata)) return;
-    if (opts.isAutoCheckDisabled?.(session)) return;
+    if (await opts.isAutoCheckDisabled?.(session)) return;
     // 人間の回答待ちなら自走しない。continuation_count も消費せず、回答後の継続を残す。
     if (await isHumanWaitActive(opts.repo, sessionId) || !allowAutoInject({
       probe: opts.hasPendingQuestion,

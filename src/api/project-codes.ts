@@ -86,11 +86,11 @@ export interface ProjectCodesRouterDeps {
   resolveWorkspaceRoots: () => string[];
   /** 所属チーム表示/変更 (未注入なら teams 欄は常に空 / 変更 503)。 */
   teams?: {
-    list: () => Array<{ id: string; name: string }>;
-    find: (id: string) => { id: string; name: string } | null;
-    listRepoAssignments: () => Array<{ team_id: string; repo_origin: string }>;
-    assignRepoToTeams: (repoOrigin: string, teamIds: readonly string[]) => void;
-    moveRepoAssignment: (fromOrigin: string, toOrigin: string) => void;
+    list: () => Promise<Array<{ id: string; name: string }>>;
+    find: (id: string) => Promise<{ id: string; name: string } | null>;
+    listRepoAssignments: () => Promise<Array<{ team_id: string; repo_origin: string }>>;
+    assignRepoToTeams: (repoOrigin: string, teamIds: readonly string[]) => Promise<void>;
+    moveRepoAssignment: (fromOrigin: string, toOrigin: string) => Promise<void>;
   };
   /** 関係会社表示/変更 (未注入なら subsidiaries 欄は常に空 / 変更 503)。 */
   subsidiaries?: {
@@ -141,7 +141,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
   app.get("/admin", async (c) => {
     const rows = deps.repo.list();
     const teamsByRepo = groupAssignments(
-      deps.teams?.listRepoAssignments() ?? [],
+      (await deps.teams?.listRepoAssignments()) ?? [],
       (row) => row.repo_origin.toLowerCase(),
       (row) => row.team_id,
     );
@@ -150,7 +150,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
       (row) => row.project.toLowerCase(),
       (row) => row.subsidiary_id,
     );
-    const teams = deps.teams?.list() ?? [];
+    const teams = (await deps.teams?.list()) ?? [];
     const teamName = new Map(teams.map((team) => [team.id, team.name]));
     const subsidiaries = (deps.subsidiaries?.list() ?? [])
       // 通知設定の個別選択に使うので有効フラグだけ足す。 Bot token など配送の秘密は返さない。
@@ -293,8 +293,8 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
       if (!row) return c.json({ error: "project_code_not_found" }, 404);
       if (deps.teams && current.repo_origin
         && current.repo_origin.toLowerCase() !== row.repo_origin?.toLowerCase()) {
-        if (row.repo_origin) deps.teams.moveRepoAssignment(current.repo_origin, row.repo_origin);
-        else deps.teams.assignRepoToTeams(current.repo_origin, []);
+        if (row.repo_origin) await deps.teams.moveRepoAssignment(current.repo_origin, row.repo_origin);
+        else await deps.teams.assignRepoToTeams(current.repo_origin, []);
       }
       if (deps.subsidiaries && current.project.toLowerCase() !== row.project.toLowerCase()) {
         deps.subsidiaries.moveProjectAssignment(current.project, row.project);
@@ -316,7 +316,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     if (!current) return c.json({ error: "project_code_not_found" }, 404);
     const removed = await deps.repo.remove(current.code);
     if (!removed) return c.json({ error: "project_code_not_found" }, 404);
-    if (deps.teams && current.repo_origin) deps.teams.assignRepoToTeams(current.repo_origin, []);
+    if (deps.teams && current.repo_origin) await deps.teams.assignRepoToTeams(current.repo_origin, []);
     if (deps.subsidiaries) deps.subsidiaries.assignProjectToSubsidiaries(current.project, []);
     return c.json({ ok: true });
   });
@@ -331,10 +331,12 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     // 紐付け先が無いので、 先に GitHub URL を設定してもらう。
     if (!row.repo_origin) return c.json({ error: "repo_origin_required_for_team" }, 400);
     const teamIds = [...new Set(parsed.data.team_ids)];
-    if (teamIds.some((id) => !deps.teams!.find(id))) {
+    const teams = deps.teams;
+    const found = await Promise.all(teamIds.map((id) => teams.find(id)));
+    if (found.some((team) => !team)) {
       return c.json({ error: "team_not_found" }, 404);
     }
-    deps.teams.assignRepoToTeams(row.repo_origin, teamIds);
+    await teams.assignRepoToTeams(row.repo_origin, teamIds);
     return c.json({ ok: true, team_ids: teamIds });
   });
 

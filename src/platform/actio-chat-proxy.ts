@@ -4,14 +4,14 @@ import { allowedChatRequest, type ChatProxyRequest } from "./actio-chat-policy.j
 import type { ChatScopeCache } from "./actio-chat-scope-cache.js";
 export interface ChatProxyCredentials { token: string; workspaceId?: string }
 export interface ChatProxyDeps {
-  credentials(input: ChatProxyRequest): ChatProxyCredentials | null;
+  credentials(input: ChatProxyRequest): ChatProxyCredentials | null | Promise<ChatProxyCredentials | null>;
   request?: typeof fetch;
   /** 確認済みの所属を覚える。無ければ毎回確認する。 */
   scopeCache?: ChatScopeCache;
 }
 export async function proxyChat(input: ChatProxyRequest, deps: ChatProxyDeps, signal: AbortSignal): Promise<Response> {
   if (!allowedChatRequest(input)) return Response.json({ error: "unsupported chat operation" }, { status: 400 });
-  const credentials = deps.credentials(input);
+  const credentials = await deps.credentials(input);
   if (!credentials?.token) return Response.json({ error: "chat credentials or team scope unavailable" }, { status: 403 });
   const request = deps.request ?? fetch;
   const cache = deps.scopeCache;

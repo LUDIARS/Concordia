@@ -140,14 +140,18 @@ export async function handleTeamAdminInteraction(
     });
     return;
   }
-  const before = deps.teams.find(control.teamId);
+  const before = await deps.teams.find(control.teamId);
   if (!before) {
     await interaction.reply({ content: "このチームは既に存在しません。", ephemeral: true });
     return;
   }
   const suspend = control.action === "suspend";
   const changed = (before.suspended_at !== null) !== suspend;
-  const row = deps.teams.setSuspended(control.teamId, suspend)!;
+  const row = await deps.teams.setSuspended(control.teamId, suspend);
+  if (!row) {
+    await interaction.reply({ content: "このチームは既に存在しません。", ephemeral: true });
+    return;
+  }
   if (changed) {
     eventBus.emit({
       type: "team.changed",

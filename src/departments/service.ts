@@ -10,17 +10,18 @@
  */
 
 import type { DepartmentCreateInput, DepartmentPatchInput, DepartmentRow } from "../db/departments-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import { checkDepartmentProjects } from "./project-scope.js";
 import { DepartmentSettingsSchema, type DepartmentSettings, type DepartmentSettingsInput } from "./settings.js";
 
 /** 部署の状態所有者が要求する保存操作。 実装は DepartmentsRepo (SQLite)。 */
 export interface DepartmentStorePort {
-  find(id: string): DepartmentRow | null;
-  findBySlug(subsidiaryId: string | null, slug: string): DepartmentRow | null;
-  create(input: DepartmentCreateInput, now: number): DepartmentRow;
-  patch(id: string, input: DepartmentPatchInput, now: number): DepartmentRow | null;
-  setArchived(id: string, archived: boolean, now: number): DepartmentRow | null;
-  setDefault(id: string, isDefault: boolean, now: number): DepartmentRow | null;
+  find(id: string): Awaitable<DepartmentRow | null>;
+  findBySlug(subsidiaryId: string | null, slug: string): Awaitable<DepartmentRow | null>;
+  create(input: DepartmentCreateInput, now: number): Awaitable<DepartmentRow>;
+  patch(id: string, input: DepartmentPatchInput, now: number): Awaitable<DepartmentRow | null>;
+  setArchived(id: string, archived: boolean, now: number): Awaitable<DepartmentRow | null>;
+  setDefault(id: string, isDefault: boolean, now: number): Awaitable<DepartmentRow | null>;
 }
 
 export interface DepartmentOrganizationPort {
@@ -85,7 +86,7 @@ export class DepartmentService {
     this.now = deps.now ?? Date.now;
   }
 
-  create(request: DepartmentCreateRequest): DepartmentServiceResult {
+  async create(request: DepartmentCreateRequest): Promise<DepartmentServiceResult> {
     const organizationId = request.subsidiary_id ?? null;
     if (organizationId !== null && !this.deps.organizations.exists(organizationId)) {
       return { ok: false, error: "subsidiary_not_found" };
@@ -96,11 +97,11 @@ export class DepartmentService {
     if (scope) return scope;
     const useCase = this.checkUseCase(request.use_case_id);
     if (useCase) return useCase;
-    if (this.deps.repo.findBySlug(organizationId, request.slug)) {
+    if (await this.deps.repo.findBySlug(organizationId, request.slug)) {
       return { ok: false, error: "department_slug_taken" };
     }
     const now = this.now();
-    let department = this.deps.repo.create({
+    let department = await this.deps.repo.create({
       subsidiary_id: organizationId,
       name: request.name,
       slug: request.slug,
@@ -110,13 +111,13 @@ export class DepartmentService {
       sort_order: request.sort_order,
       use_case_id: request.use_case_id ?? null,
     }, now);
-    if (request.is_default) department = this.deps.repo.setDefault(department.id, true, now) ?? department;
+    if (request.is_default) department = (await this.deps.repo.setDefault(department.id, true, now)) ?? department;
     this.deps.onChange?.({ department, action: "created", fields: Object.keys(request) });
     return { ok: true, department };
   }
 
-  update(id: string, request: DepartmentUpdateRequest): DepartmentServiceResult {
-    const current = this.deps.repo.find(id);
+  async update(id: string, request: DepartmentUpdateRequest): Promise<DepartmentServiceResult> {
+    const current = await this.deps.repo.find(id);
     if (!current) return { ok: false, error: "department_not_found" };
     let settings: DepartmentSettings | undefined;
     if (request.settings !== undefined) {
@@ -129,26 +130,26 @@ export class DepartmentService {
     const useCase = this.checkUseCase(request.use_case_id);
     if (useCase) return useCase;
     if (request.slug && request.slug !== current.slug) {
-      const holder = this.deps.repo.findBySlug(current.subsidiary_id, request.slug);
+      const holder = await this.deps.repo.findBySlug(current.subsidiary_id, request.slug);
       if (holder && holder.id !== id) return { ok: false, error: "department_slug_taken" };
     }
     // 廃止した部署を既定にすると、 部署未指定の起動が全部「廃止済み」で止まる。
     if (request.is_default && current.archived_at !== null) return { ok: false, error: "department_archived" };
     const now = this.now();
     const { is_default: isDefault, settings: _settings, ...fields } = request;
-    let department = this.deps.repo.patch(id, { ...fields, ...(settings ? { settings } : {}) }, now);
+    let department = await this.deps.repo.patch(id, { ...fields, ...(settings ? { settings } : {}) }, now);
     if (!department) return { ok: false, error: "department_not_found" };
-    if (isDefault !== undefined) department = this.deps.repo.setDefault(id, isDefault, now) ?? department;
+    if (isDefault !== undefined) department = (await this.deps.repo.setDefault(id, isDefault, now)) ?? department;
     this.deps.onChange?.({ department, action: "updated", fields: Object.keys(request) });
     return { ok: true, department };
   }
 
   /** 廃止 / 復帰。 同じ状態への要求は変更なしで成功する (冪等)。 廃止は既定からも外す。 */
-  setArchived(id: string, archived: boolean): DepartmentServiceResult {
-    const current = this.deps.repo.find(id);
+  async setArchived(id: string, archived: boolean): Promise<DepartmentServiceResult> {
+    const current = await this.deps.repo.find(id);
     if (!current) return { ok: false, error: "department_not_found" };
     const changed = (current.archived_at !== null) !== archived;
-    const department = this.deps.repo.setArchived(id, archived, this.now());
+    const department = await this.deps.repo.setArchived(id, archived, this.now());
     if (!department) return { ok: false, error: "department_not_found" };
     if (changed) {
       this.deps.onChange?.({ department, action: archived ? "archived" : "restored", fields: ["archived_at"] });

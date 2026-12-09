@@ -53,6 +53,7 @@
  * fire-and-forget: WS 未接続なら inject は silent drop。 status 変更は行わない。
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { open, stat } from "node:fs/promises";
 import { renderSessionFollowup, type SessionFollowupSnapshot } from "./session-followup-state.js";
 import type { WorkPhaseView } from "../work/session-work-phase.js";
@@ -119,7 +120,7 @@ export interface StalledSessionNudgeOptions {
   /** OFF なら何もしない。 既定 ON。 */
   enabled?: boolean;
   /** 自動確認を送らないセッション (部署の auto_check が off、 departments.md §9.6)。 */
-  isAutoCheckDisabled?: (session: SessionRow) => boolean;
+  isAutoCheckDisabled?: (session: SessionRow) => Awaitable<boolean>;
   /** epoch-ms を返す注入可能クロック (テスト用)。 既定 Date.now。 */
   now?: () => number;
   /**
@@ -393,7 +394,7 @@ export function startStalledSessionNudge(
     for (const s of active) {
       const scope = progressScope(s.metadata, (await opts.activeDelegationRunId?.(s)) ?? null);
       if (readResidentMarker(s.metadata) && !scope) continue; // Busy residents are tracked by their live run.
-      if (opts.isAutoCheckDisabled?.(s)) continue;
+      if (await opts.isAutoCheckDisabled?.(s)) continue;
       try {
         await opts.reportHumanTodos?.(s);
       } catch (e) {

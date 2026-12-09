@@ -38,8 +38,8 @@ export interface SessionOutputPorts {
   /** セッションの所属部署。 セッションが無い・未配属は null。 */
   sessionDepartmentId(sessionId: string): Awaitable<string | null>;
   /** 部署の settings_json。 部署が無ければ null。 */
-  departmentSettingsJson(departmentId: string): string | null;
-  departmentIdentity?(departmentId: string): DepartmentOutputIdentity | null;
+  departmentSettingsJson(departmentId: string): Awaitable<string | null>;
+  departmentIdentity?(departmentId: string): Awaitable<DepartmentOutputIdentity | null>;
   /** 保存済み設定が壊れていたときの通知 (全体設定へ倒したことを観測可能にする)。 */
   onBrokenSettings?(departmentId: string): void;
 }
@@ -51,10 +51,11 @@ export async function resolveSessionOutputMode(
 ): Promise<DepartmentOutputMode> {
   const departmentId = await ports.sessionDepartmentId(sessionId);
   if (!departmentId) return "inherit";
-  const settingsJson = ports.departmentSettingsJson(departmentId);
+  const settingsJson = await ports.departmentSettingsJson(departmentId);
   if (settingsJson === null) return "inherit";
+  const identity = await ports.departmentIdentity?.(departmentId);
   try {
-    return departmentOutputMode(parseDepartmentSettings(settingsJson).output[item], item, ports.departmentIdentity?.(departmentId));
+    return departmentOutputMode(parseDepartmentSettings(settingsJson).output[item], item, identity);
   } catch {
     // 出力方針は表示の出し分けだけで、 起動や権限には効かない。 壊れた行で中継を
     // 止めるより全体設定に従わせ、 その事実を通知側で記録する。

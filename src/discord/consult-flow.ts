@@ -11,6 +11,7 @@
  * @implements SPEC-CONSULT-MEMBERS
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import type {
   ButtonInteraction,
   ChatInputCommandInteraction,
@@ -63,7 +64,7 @@ export interface ConsultFlowDeps {
    * 操作した本人の Discord ロールから決まる役職 (tech-consultation.md §3.1)。 決まらなければ null。
    * member は interaction.member をそのまま渡す。 未指定ならロールから決めない。
    */
-  memberRoleTitle?(departmentId: string, member: unknown): string | null;
+  memberRoleTitle?(departmentId: string, member: unknown): Awaitable<string | null>;
   /** 部署のセッションを起動する (admin spawn)。 */
   spawn(input: ConsultSpawnInput): Promise<{ ok: true } | { ok: false; error: string }>;
   now?: () => Date;
@@ -118,7 +119,7 @@ export async function handleConsultModalSubmit(interaction: ModalSubmitInteracti
   // 役職は本人の Discord ロールが先。 決まらなければ入力欄の役職語だけを使う (§3.1)。
   const intake = consultModalIntake(
     submitted.intake,
-    deps.memberRoleTitle?.(submitted.departmentId, interaction.member) ?? null,
+    (await deps.memberRoleTitle?.(submitted.departmentId, interaction.member)) ?? null,
   );
   if (!intake) {
     await interaction.reply({
@@ -126,7 +127,7 @@ export async function handleConsultModalSubmit(interaction: ModalSubmitInteracti
     });
     return;
   }
-  const started = deps.service.start({
+  const started = await deps.service.start({
     departmentId: submitted.departmentId,
     runtimeSubsidiaryId: deps.runtimeSubsidiaryId,
     requesterUserId: interaction.user.id,
@@ -236,7 +237,7 @@ export async function handleConsultLifecycle(interaction: ButtonInteraction, dep
       deps.log.warn(`consult channel delete failed consultation=${parsed.consultationId}: ${(error as Error).message}`));
     return;
   }
-  const reopened = deps.service.reopen(parsed.consultationId, interaction.user.id);
+  const reopened = await deps.service.reopen(parsed.consultationId, interaction.user.id);
   if (!reopened.ok) {
     await interaction.reply({ content: consultErrorMessage(reopened.error), ephemeral: true });
     return;

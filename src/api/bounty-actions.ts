@@ -13,6 +13,7 @@
  * @implements SPEC-BOUNTY-CLOSE
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { BountyCloseService } from "../bounty/close-service.js";
@@ -70,7 +71,7 @@ export interface BountyActionsApiDeps {
   close: BountyCloseService;
   verifyOperator?: BountyOperatorVerifier;
   /** 本社の社員名簿で管理職以上か。 子会社 guild の操作者は権限者として扱わない。 */
-  isAuthority(platform: "discord", userId: string): boolean;
+  isAuthority(platform: "discord", userId: string): Awaitable<boolean>;
 }
 
 export function bountyActionsRouter(deps: BountyActionsApiDeps): Hono {
@@ -114,7 +115,7 @@ export function bountyActionsRouter(deps: BountyActionsApiDeps): Hono {
       return c.json(OPERATOR_UNAUTHORIZED, 403);
     }
     // 権限者は本社の管理職以上。 子会社 guild の利用者は閉じられない。
-    if ((parsed.data.actor.subsidiary_id ?? null) !== null || !deps.isAuthority("discord", parsed.data.actor.user_id)) {
+    if ((parsed.data.actor.subsidiary_id ?? null) !== null || !(await deps.isAuthority("discord", parsed.data.actor.user_id))) {
       return c.json({ error: "not_authority" }, 403);
     }
     const result = await deps.close.manualClose({

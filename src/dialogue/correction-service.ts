@@ -15,7 +15,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 export interface CorrectionLookupPort {
   /** セッションの所属部署 id。 セッションが無ければ undefined、 未配属なら null。 */
   sessionDepartmentId(sessionId: string): Awaitable<string | null | undefined>;
-  department(id: string): { id: string; subsidiary_id: string | null; use_case_id: string | null } | null;
+  department(id: string): Awaitable<{ id: string; subsidiary_id: string | null; use_case_id: string | null } | null>;
   useCase(id: string): { id: string; archived_at: number | null } | null;
 }
 
@@ -40,7 +40,7 @@ export async function registerSessionCorrection(
   const departmentId = await deps.lookup.sessionDepartmentId(input.sessionId);
   if (departmentId === undefined) return { ok: false, error: "session_not_found" };
   if (departmentId === null) return { ok: false, error: "session_has_no_department" };
-  const department = deps.lookup.department(departmentId);
+  const department = await deps.lookup.department(departmentId);
   if (!department?.use_case_id) return { ok: false, error: "department_has_no_use_case" };
   const useCase = deps.lookup.useCase(department.use_case_id);
   if (!useCase) return { ok: false, error: "department_has_no_use_case" };

@@ -20,6 +20,7 @@ import type {
 } from "../db/consultation-publications-repo.js";
 import type { PrivateConsultationRow, PrivateConsultationsRepo } from "../db/private-consultations-repo.js";
 import type { TabulaConnection, TabulaImportInput, TabulaImportResult } from "./tabula-client.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const MAX_PUBLICATION_TITLE_CHARS = 200;
 export const MAX_PUBLICATION_SUMMARY_CHARS = 20_000;
@@ -45,7 +46,7 @@ export interface PublicationPorts {
   publications: Pick<ConsultationPublicationsRepo,
     "create" | "find" | "setCardMessage" | "markPublished" | "markClosed" | "recordError">;
   consultations: Pick<PrivateConsultationsRepo, "find" | "findBySession" | "members">;
-  departmentName(departmentId: string): string | null;
+  departmentName(departmentId: string): Awaitable<string | null>;
   tabulaConnection(): TabulaConnection | null;
   importPage(connection: TabulaConnection, input: TabulaImportInput): Promise<TabulaImportResult>;
   now?: () => number;
@@ -113,7 +114,7 @@ export class PublicationService {
     if (!connection) return { ok: false, error: "tabula_not_configured" };
     const text = input.editedSummary?.trim() || target.publication.summary;
     if (text.length > MAX_PUBLICATION_SUMMARY_CHARS) return { ok: false, error: "invalid_proposal" };
-    const departmentName = this.ports.departmentName(target.consultation.department_id);
+    const departmentName = await this.ports.departmentName(target.consultation.department_id);
     let page: TabulaImportResult;
     try {
       page = await this.ports.importPage(connection, {

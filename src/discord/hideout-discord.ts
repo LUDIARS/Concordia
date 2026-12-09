@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import type { Guild } from "discord.js";
 import type { HideoutChannelPort } from "../consultation/hideout/service.js";
 import { guildMemberIds } from "./guild-member-ids.js";
@@ -6,13 +7,13 @@ import { grantPrivateViewer, lockPrivateChannel, revokePrivateViewer, type Priva
 
 export interface HideoutDiscordOptions {
   categoryStore: PrivateCategoryStore;
-  rosterIds(): readonly string[];
+  rosterIds(): Awaitable<readonly string[]>;
   log: { info(message: string): void; warn(message: string): void };
 }
 
 export function hideoutDiscord(guild: Guild, deps: HideoutDiscordOptions): HideoutChannelPort {
   return {
-    approvers: () => guildMemberIds(guild, deps.rosterIds().filter(id => id !== guild.client.user?.id)),
+    approvers: async () => guildMemberIds(guild, (await deps.rosterIds()).filter(id => id !== guild.client.user?.id)),
     async provision(room, mayCreate) {
       const result = await provisionHideoutChannel(guild, deps.categoryStore, room, mayCreate);
       return result ? { id: result.channel.id, sendGuidance: () => sendHideoutGuidance(result.channel, room.id, result.created) } : null;

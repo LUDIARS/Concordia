@@ -33,14 +33,14 @@ describe("teamsRouter read models", () => {
   function makeApp(): { app: Hono; db: Database.Database; repo: TeamsRepo } {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new TeamsRepo(db);
+    const repo = new TeamsRepo(testDbPort(db));
     const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(testDbPort(db))));
     return { app, db, repo };
   }
 
   it("returns card metrics with each team", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "T", slug: "t" });
+    const team = await repo.create({ name: "T", slug: "t" });
     db.prepare(`
       INSERT INTO director_cases(id, title, goal, project, session_id, team_id, created_at, updated_at)
       VALUES ('c1', 'case', 'goal', 'repo', NULL, ?, 1, 1)
@@ -63,11 +63,11 @@ describe("teamsRouter read models", () => {
   it("returns subsidiary teams only through an explicit organization scope", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new TeamsRepo(db);
+    const repo = new TeamsRepo(testDbPort(db));
     const subsidiaries = new SubsidiaryRepo(db);
     const child = subsidiaries.create({ name: "child" });
-    const headTeam = repo.create({ name: "Head", slug: "head" });
-    const childTeam = repo.create({ name: "Child", slug: "child", subsidiary_id: child.id });
+    const headTeam = await repo.create({ name: "Head", slug: "head" });
+    const childTeam = await repo.create({ name: "Child", slug: "child", subsidiary_id: child.id });
     const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, undefined, subsidiaries));
 
     const head = await (await app.request("/v1/teams")).json() as { teams: TeamRow[] };
@@ -82,7 +82,7 @@ describe("teamsRouter card posting", () => {
   function makeApp(): { app: Hono; db: Database.Database; repo: TeamsRepo } {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new TeamsRepo(db);
+    const repo = new TeamsRepo(testDbPort(db));
     const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(testDbPort(db))));
     return { app, db, repo };
   }
@@ -99,7 +99,7 @@ describe("teamsRouter card posting", () => {
 
   it("検証済みのカードイベントを発行し、team_id と kind を返す", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
     const received: ConcordiaEvent[] = [];
     const unsubscribe = eventBus.subscribe((event) => received.push(event));
 
@@ -124,7 +124,7 @@ describe("teamsRouter card posting", () => {
 
   it("slug でも引ける (cron が渡すのは id だが人手の呼び出しを許す)", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
 
     const response = await postCard(app, "samplelab", CARD);
 
@@ -135,7 +135,7 @@ describe("teamsRouter card posting", () => {
 
   it("課題仮説カードを API で受理する", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "Scout", slug: "scout" });
+    const team = await repo.create({ name: "Scout", slug: "scout" });
 
     const response = await postCard(app, team.id, {
       kind: "issue-hypothesis",
@@ -157,7 +157,7 @@ describe("teamsRouter card posting", () => {
 
   it("面へのルーティングが定義されていない種別は弾く", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
 
     const response = await postCard(app, team.id, { ...CARD, kind: "decision-log" });
 
@@ -167,7 +167,7 @@ describe("teamsRouter card posting", () => {
 
   it("Actio 由来の 3 種 (review / delay / adjust) を受理する", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
     db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'management', 'chan-management')")
       .run(team.id);
 
@@ -183,7 +183,7 @@ describe("teamsRouter card posting", () => {
     // 受理してから bot 側でスキップすると、 投げた側には 202 が返るのにカードは
     // どこにも出ない。 黙って消えるより理由の分かるエラーを返す。
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
     const received: ConcordiaEvent[] = [];
     const unsubscribe = eventBus.subscribe((event) => received.push(event));
 
@@ -208,7 +208,7 @@ describe("teamsRouter card posting", () => {
   });
   it("空本文・未知フィールドを弾く", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "SampleLab", slug: "samplelab" });
+    const team = await repo.create({ name: "SampleLab", slug: "samplelab" });
 
     expect((await postCard(app, team.id, { ...CARD, body: "  " })).status).toBe(400);
     expect((await postCard(app, team.id, { ...CARD, channel_id: "1" })).status).toBe(400);
@@ -258,9 +258,9 @@ describe("parseTeamSettings", () => {
 it("PATCH persists extra channels alongside the supplied role settings and emits team.changed", async () => {
   const db = new Database(":memory:");
   applyMigrations(db);
-  const repo = new TeamsRepo(db);
+  const repo = new TeamsRepo(testDbPort(db));
   const settings = { discord_role_names: ["連絡担当"], discord_member_tags: { "連絡担当": ["ClickerA"] } };
-  const team = repo.create({ name: "Team", slug: "team", settings });
+  const team = await repo.create({ name: "Team", slug: "team", settings });
   const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll));
   const events: ConcordiaEvent[] = [];
   const unsubscribe = eventBus.subscribe((event) => events.push(event));
@@ -271,7 +271,7 @@ it("PATCH persists extra channels alongside the supplied role settings and emits
       body: JSON.stringify({ settings: { ...settings, extra_channels: [" 連絡 "] } }),
     });
     expect(response.status).toBe(200);
-    expect(parseTeamSettings(repo.find(team.id)!)).toEqual({ ...settings, extra_channels: ["連絡"] });
+    expect(parseTeamSettings((await repo.find(team.id))!)).toEqual({ ...settings, extra_channels: ["連絡"] });
     expect(events).toContainEqual(expect.objectContaining({
       type: "team.changed", team_id: team.id, fields: ["settings"],
     }));
@@ -305,14 +305,14 @@ describe("teamsRouter suspend/resume", () => {
   function makeApp(): { app: Hono; db: Database.Database; repo: TeamsRepo } {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new TeamsRepo(db);
+    const repo = new TeamsRepo(testDbPort(db));
     const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll));
     return { app, db, repo };
   }
 
   it("一時停止 → 再開が team.changed を 1 回ずつ流し、suspended を返す", async () => {
     const { app, db, repo } = makeApp();
-    const team = repo.create({ name: "IdleTeam", slug: "idle-team" });
+    const team = await repo.create({ name: "IdleTeam", slug: "idle-team" });
     const events: ConcordiaEvent[] = [];
     const unsubscribe = eventBus.subscribe((ev) => {
       if (ev.type === "team.changed") events.push(ev);
@@ -346,11 +346,11 @@ describe("teamsRouter suspend/resume", () => {
 });
 
 describe("teams 更新の行為者の確認 (設計 v0.3 第 1 部 §6)", () => {
-  function makeGuardedApp(token: string | null) {
+  async function makeGuardedApp(token: string | null) {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Team", slug: "team" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Team", slug: "team" });
     const app = new Hono().route("/v1/teams", teamsRouter(repo, adminActorGuard(token)));
     return { app, repo, team };
   }
@@ -359,17 +359,17 @@ describe("teams 更新の行為者の確認 (設計 v0.3 第 1 部 §6)", () => 
   });
 
   it("管理トークンの無いチームの変更・作成は 401 で、 何も書かない", async () => {
-    const { app, repo, team } = makeGuardedApp("admin-token");
+    const { app, repo, team } = await makeGuardedApp("admin-token");
     const patched = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "AI が書いたルール" }));
     expect(patched.status).toBe(401);
-    expect(repo.find(team.id)?.rules_text ?? "").not.toContain("AI が書いたルール");
+    expect((await repo.find(team.id))?.rules_text ?? "").not.toContain("AI が書いたルール");
     const created = await app.request("/v1/teams", json("POST", { name: "New", slug: "new" }));
     expect(created.status).toBe(401);
-    expect(repo.findByIdOrSlug("new")).toBeFalsy();
+    expect(await repo.findByIdOrSlug("new")).toBeFalsy();
   });
 
   it("管理トークンが違えば 403、 一致すれば通る", async () => {
-    const { app, team } = makeGuardedApp("admin-token");
+    const { app, team } = await makeGuardedApp("admin-token");
     const wrong = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "wrong" }));
     expect(wrong.status).toBe(403);
     const ok = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "admin-token" }));
@@ -377,7 +377,7 @@ describe("teams 更新の行為者の確認 (設計 v0.3 第 1 部 §6)", () => 
   });
 
   it("Cc に管理トークンが未設定なら変更は全て 403 (fail-closed)、 読み取りは通る", async () => {
-    const { app, team } = makeGuardedApp(null);
+    const { app, team } = await makeGuardedApp(null);
     const res = await app.request(`/v1/teams/${team.id}`, json("PATCH", { rules_text: "x" }, { "x-concordia-admin-token": "anything" }));
     expect(res.status).toBe(403);
     expect((await app.request("/v1/teams")).status).toBe(200);

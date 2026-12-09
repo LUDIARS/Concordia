@@ -1,4 +1,5 @@
 import { ChannelType, type Message } from "discord.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import type { StaffRole } from "../staff/roles.js";
 import { isWorkPostChannel, type WorkPost } from "../taskflow/project-work-actions.js";
 import { dispatchWorkPost } from "../taskflow/project-work-dispatch.js";
@@ -27,7 +28,7 @@ workPostFromMessage = contract(workPostFromMessage, { ...augurContract_3f13e187,
 
 export async function receiveProjectWorkPost(
   message: WorkMessage,
-  rosterRole: (userId: string) => StaffRole | null,
+  rosterRole: (userId: string) => Awaitable<StaffRole | null>,
 ): Promise<void> {
   if (!isWorkPostChannel(message.guildId, message.channelId)) return;
   const post = workPostFromMessage(message);
@@ -35,6 +36,6 @@ export async function receiveProjectWorkPost(
   await dispatchWorkPost(post, async () => {
     const member = await message.guild?.members.fetch({ user: message.author.id, force: true });
     const discordRoles = member ? [...member.roles.cache.keys()].filter(id => id !== post.guild) : [];
-    return { role: rosterRole(message.author.id), discordRoles };
+    return { role: await rosterRole(message.author.id), discordRoles };
   });
 }

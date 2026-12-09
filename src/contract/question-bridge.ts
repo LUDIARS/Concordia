@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import type { DiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
@@ -49,8 +50,8 @@ export function postTeamQuestion(input: {
 export function startContractQuestionAnswers(input: {
   sessions: SessionsRepo;
   questions: DiscordPendingQuestionsRepo;
-  resolveTeam?: (repo: string, name: string) => string | null;
-  resolveTeamSettings?: (teamId: string) => TeamContractSettings | null;
+  resolveTeam?: (repo: string, name: string) => Awaitable<string | null>;
+  resolveTeamSettings?: (teamId: string) => Awaitable<TeamContractSettings | null>;
   applyModelEffort?: ApplyModelEffortFn;
   onCompleted?: (sessionId: string, contract: SessionContract) => void;
 }): { stop(): void } {
@@ -69,10 +70,10 @@ export function startContractQuestionAnswers(input: {
     });
 
     if (row.question.startsWith(TEAM_PREFIX)) {
-      const teamId = input.resolveTeam?.(session.repo_origin ?? session.repo_path, event.answer_text) ?? null;
+      const teamId = (await input.resolveTeam?.(session.repo_origin ?? session.repo_path, event.answer_text)) ?? null;
       if (!teamId) return;
       await input.sessions.patchSession(event.target_session_id, { team_id: teamId });
-      const teamSettings = input.resolveTeamSettings?.(teamId) ?? null;
+      const teamSettings = (await input.resolveTeamSettings?.(teamId)) ?? null;
       const workLocation = resolveTeamWorkLocation(teamSettings);
       const updated = await saveContract(
         input.sessions,

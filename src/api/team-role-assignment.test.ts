@@ -14,7 +14,7 @@ async function fixture() {
     close: () => undefined,
   };
   const { app, teams } = await makeTestApp({ webSso, assignTeamRole });
-  const team = teams.create({ name: "Clickers", slug: "clickers" });
+  const team = await teams.create({ name: "Clickers", slug: "clickers" });
   return { app, assignTeamRole, path: `/v1/teams/${team.id}`, team };
 }
 

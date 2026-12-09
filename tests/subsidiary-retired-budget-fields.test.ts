@@ -18,7 +18,7 @@ function makeApp() {
     delegationRepo: new DelegationRepo(testDbPort(db)),
     manager: { isRunning: () => false, stop: async () => ({ ok: true }) } as never,
     secretBox: { encrypt: (s: string) => s, decrypt: (s: string) => s } as never,
-    teams: new TeamsRepo(db),
+    teams: new TeamsRepo(testDbPort(db)),
   }));
   return { app, db };
 }

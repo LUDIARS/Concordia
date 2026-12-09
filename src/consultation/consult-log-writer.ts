@@ -96,8 +96,8 @@ function toMs(ts: number): number {
 
 export interface ConsultLogWriterPorts {
   findSession(sessionId: string): Awaitable<ConsultLogSession | null>;
-  isConsultDepartment(departmentId: string): boolean;
-  departmentName(departmentId: string): string | null;
+  isConsultDepartment(departmentId: string): Awaitable<boolean>;
+  departmentName(departmentId: string): Awaitable<string | null>;
   /** 事前ヒアリング (受付チャンネルの最新)。 無ければ null。 */
   intake(session: ConsultLogSession): ConsultLogIntake | null;
   workspaceRoot: string | undefined;
@@ -165,11 +165,15 @@ export class ConsultLogWriter {
     if (!session) return null;
     if (!this.targets.has(sessionId)) {
       const departmentId = session.department_id ?? null;
-      this.targets.set(sessionId, resolveConsultLogTarget({
-        session,
-        isConsultDepartment: departmentId !== null && this.ports.isConsultDepartment(departmentId),
-        workspaceRoot: this.ports.workspaceRoot,
-      }));
+      const isConsultDepartment = departmentId !== null && await this.ports.isConsultDepartment(departmentId);
+      // 部署を読む間に別の発言が先に決めていれば、 その結果を使う。
+      if (!this.targets.has(sessionId)) {
+        this.targets.set(sessionId, resolveConsultLogTarget({
+          session,
+          isConsultDepartment,
+          workspaceRoot: this.ports.workspaceRoot,
+        }));
+      }
     }
     const target = this.targets.get(sessionId);
     return target ? { target, session } : null;
@@ -178,10 +182,11 @@ export class ConsultLogWriter {
   private async ensureHeader(target: ConsultLogTarget, session: ConsultLogSession): Promise<void> {
     if (await this.ports.fileExists(target.filePath)) return;
     const departmentId = session.department_id ?? null;
+    const departmentName = departmentId ? await this.ports.departmentName(departmentId) : null;
     await this.ports.append(target.filePath, renderConsultLogHeader({
       sessionId: session.id,
       startedAtMs: target.startedAtMs,
-      departmentName: departmentId ? this.ports.departmentName(departmentId) : null,
+      departmentName,
       roleFolder: target.roleFolder,
       model: target.model,
       intake: this.ports.intake(session),

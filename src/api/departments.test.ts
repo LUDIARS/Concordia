@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DepartmentsRepo } from "../db/departments-repo.js";
 import { applyMigrations } from "../db/schema.js";
 import { DepartmentService } from "../departments/service.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 import { departmentsRouter } from "./departments.js";
 
 const open: Database.Database[] = [];
@@ -13,7 +14,7 @@ function makeApp(): { app: Hono; db: Database.Database; repo: DepartmentsRepo } 
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const repo = new DepartmentsRepo(db);
+  const repo = new DepartmentsRepo(testDbPort(db));
   const service = new DepartmentService({
     repo,
     organizations: { exists: (id) => id === "glab", projects: () => ["glab-web"] },
@@ -89,7 +90,7 @@ describe("departmentsRouter", () => {
     expect(outside.status).toBe(400);
     expect(await outside.json()).toEqual({ error: "department_projects_outside_subsidiary_scope", outside: ["Concordia"] });
     expect((await post(app, "/v1/departments", { name: "a", slug: "a", subsidiary_id: "nope" })).status).toBe(404);
-    expect(repo.listAll()).toEqual([]);
+    expect(await repo.listAll()).toEqual([]);
   });
 
   it("returns 409 for a duplicate slug in the same organization", async () => {

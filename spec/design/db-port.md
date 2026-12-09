@@ -207,7 +207,39 @@ C-5 の 4 本目でまだ同期のまま残した所:
 - `AdminState`・設定 (`SettingsStore`、`schema_meta` の行): 4 つのプロセスが読み書きし、読んで書き戻す同期のトランザクションが
   C-4 の範囲 (federation の受け口の設定、Discord のチームの AI 依頼。後者は依頼窓口の同期の repo と同じトランザクション) にある。
   写しで返す形では別のプロセスとの排他が崩れるため、C-4 で呼ぶ側を async にするときに一緒に移す。
-- `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`: 2 本目に書いたとおり C-2 の後。
+- `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`: 2 本目に書いたとおり C-2 の後 (5 本目で移した)。
+
+C-5 の 5 本目 (チーム・名簿・部署と、C-2 が残した読み取りと隙間) で口へ移したもの:
+
+- `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`。読んで確かめてから書く所 (一時停止・作成・更新・repo の割り当てと付け替え・
+  名簿の登録と更新・部署の既定と廃止) は `inWriteTransaction` で 1 つの書き込みのトランザクションにした。
+  呼ぶ側 (API・サービス・chat-worker・Discord の bot と各面・相談・委託の組み立て・PR のマージの認可・conflux の利用者の確認) も
+  await に直した。
+- capability の可否: 役職は可否に効かない (`converse` の最低の役職は staff、未登録も staff 相当。それ以外は持ち主だけ)。
+  同期で決める述語 (Discord・Slack の入口、PowerShell) は名簿を読まない `decideStaffCapability`・`isStaffCapabilityAllowed` を使い、
+  監査に役職を残す所だけが `authorizeStaffCapability` を await する。持ち主でなくてよい capability の最低の役職が staff のままで
+  あることはテストで確かめる。
+- Discord の bot の同期の振り分け:
+  - 自社のチームか (`teams.subsidiary_id` は作成の後に変わらない) は写し (`createTeamOwnershipSnapshot`) で答える。写しは起動時と
+    guild の準備の時に読み、以後 5 秒ごとに読み直す (走っている間は次の回を飛ばす)。イベントの処理やカードの宛先のように
+    await できる所は `ownsNow` で DB を読み直し、結果を写しへ入れる (作られたばかりのチームも取りこぼさない)。
+  - チームの AI 依頼チャンネル (依頼窓口の受信の振り分け) は、チャンネルの一覧を 5 秒ごとに読み直して持つ。受け持つかの最後の判断は
+    DB を読んで行う。
+- 管制カードの人間待ちの出所: active なセッションの metadata を口から読む (`activeSessions`)。
+- 管制の片付けと分類が読む委託の管理の値 (親が run の終わりを受け取ったか・親が待っている run・常駐の子か) を口から読む
+  (`parentReceivedRunTerminal` ほか)。
+- 委託キューの払い出し: 枠の占有数 (子セッションの生死を含む) を、払い出しと同じ書き込みのトランザクションの中で数える
+  (`claimNextQueuedRun` の `activeCount` に関数を渡す)。数えてから払い出すまでの隙間が無くなった。
+- taskflow の受け入れ (`claimActioExecution`): 前の run の読み取り・終わりの判定・書き込みを 1 つの書き込みのトランザクションで行う。
+  終わりの判定 (`isDelegationRunOver`) は渡された tx の上で読む。
+
+C-5 の 5 本目でまだ同期のまま残した所:
+
+- Discord のチームの面の生の SQL (`team-provision`・`team-discussion` の振り分け・`team-retire-empty`・`team-management-access` の
+  名簿の読み取り) と、連合の設定の写し (`federation/config-snapshot`) の名簿の読み取り: Discord・連合の同期の経路の中にあるので C-4。
+- 管制カードの持ち主の判定 (`card-owner-sessions`) とセッションの終わりの判定 (`control-cards/runtime` の `sessionEnded`)、
+  進捗の読み取り (`control-session/session-progress-reader`): 管制カードの表 (`ControlCardsRepository`) と一緒に移す。
+- `SubsidiaryRepo`・`UseCasesRepo` などチーム・部署の周りの同期の repo (部署の作成の検査や相談の判定から同期で読む)。
 
 移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。
 
@@ -233,7 +265,7 @@ C-5 の 4 本目でまだ同期のまま残した所:
 - `void` を返す口に async 関数を渡すと、待たれずに失敗が消える。口の型を `void | Promise<void>` に広げて呼ぶ側で await するか、待てない所 (イベントの購読など) では `.catch` で記録する。`eventBus.emit` は購読側が返した Promise の reject を記録して握る。
 - イベントの購読が async になると、同じセッションの event の投影の順が崩れる。`SessionMessageService` はセッションごとの待ち行列で 1 件ずつ投影する。
 - 周期の処理 (setInterval) が DB を待つ間に次の回が重なる。走っている間は次の回を飛ばす (または 1 回にまとめる)。
-- 同期の legacy トランザクション (desk の受付、委託キューの claim、taskflow の受け入れ) の中では await できない。必要な値 (常駐の空き・席の数・セッションの状態) を前に読んでから同期のトランザクションへ入る。
+- 同期の legacy トランザクション (desk の受付) の中では await できない。必要な値 (常駐の空き・席の数・セッションの状態) を前に読んでから同期のトランザクションへ入る。委託キューの claim と taskflow の受け入れは C-5 の 5 本目で口のトランザクションの中へ入れた (§9)。
 - `updateMetadata(id, update)` の `update` はトランザクションの中で後から走る。結果を変数に受けて読む所は、呼び出しを await してから読む。
 - WS の接続: 確認と `ws_clients` の加算を待つ間に socket が切れうる。`error` の受け手と切断の検知は await の前に同期で付け、加算の後に切れていたら減算を戻す。
 - 「確かめてから印を付ける」が await をまたぐと、並んだ 2 つの依頼が両方通る。印 (進行中の集合・走っている Promise の表) は最初の await の前に付ける (セッションの継承、起動ポリシーの点検)。
@@ -241,6 +273,6 @@ C-5 の 4 本目でまだ同期のまま残した所:
 
 同期のまま残した所 (次の段で移す):
 
-- セッション系の表を生の SQL で読む所: pending-question のライフサイクル、個人データの repo、conflux・委託の管理の読み取り、管制カードの human-wait の読み取り。いずれも口のトランザクションの外で同期に読む。
+- セッション系の表を生の SQL で読む所: pending-question のライフサイクル、個人データの repo。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
 - `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
 - 組織キーの予算 (`src/org-budget/*`) は移さない。

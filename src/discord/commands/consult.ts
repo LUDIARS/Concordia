@@ -75,7 +75,7 @@ const consultCommand: DiscordCommandSpec = {
       return;
     }
     const departmentId = interaction.options.getString("department", true);
-    const department = consult.privateDepartments().find((candidate) => candidate.id === departmentId);
+    const department = (await consult.privateDepartments()).find((candidate) => candidate.id === departmentId);
     if (!department) {
       await interaction.reply({ content: "プライベート相談を受け付けている部署から選んでください。", ephemeral: true });
       return;
@@ -86,12 +86,12 @@ const consultCommand: DiscordCommandSpec = {
       departmentName: department.name,
       defaults: consult.requesterDefaults(interaction.user.id),
       // ロールから役職が決まる人には役職を聞かない (§3.1)。
-      roleFromDiscord: consult.memberRoleTitle?.(department.id, interaction.member) ?? null,
+      roleFromDiscord: (await consult.memberRoleTitle?.(department.id, interaction.member)) ?? null,
     }));
   },
   async autocomplete(interaction, deps) {
     const query = interaction.options.getFocused().toString().trim();
-    const departments = deps.consult?.privateDepartments() ?? [];
+    const departments = (await deps.consult?.privateDepartments()) ?? [];
     await interaction.respond(departments
       .filter((department) => !query || department.name.includes(query))
       .slice(0, MAX_CHOICES)

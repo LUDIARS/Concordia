@@ -1,4 +1,5 @@
 // @spec チーム相談のファシリテーション
+import type { Awaitable } from "../shared/awaitable.js";
 import { createHash } from "node:crypto";
 import { ChannelType, type Guild, type MessageCreateOptions } from "discord.js";
 import { DiscussionDeliveryRejected, DiscussionDeliveryRetryable, type DiscussionDeliver } from "../team-discussion-conversation/conversation.js";
@@ -25,8 +26,8 @@ discussionPostOptions = contract(discussionPostOptions, { ...augurContract_8daa9
 export function discordDiscussionDelivery(input: {
   guild: Guild;
   ownerOf: (channel: string, category: string | null) => string | null;
-  noticeChannelId: (teamId: string) => string | null;
-  noticeOwnerOf: (channel: string, category: string | null) => string | null;
+  noticeChannelId: (teamId: string) => Awaitable<string | null>;
+  noticeOwnerOf: (channel: string, category: string | null) => Awaitable<string | null>;
   ownsTeam: (teamId: string) => boolean;
   daily: DiscussionDailyRepository;
   now?: () => number;
@@ -48,7 +49,7 @@ export function discordDiscussionDelivery(input: {
       throw new DiscussionDeliveryRejected("Discussion scope no longer matches");
     }
 
-    const noticeId = input.noticeChannelId(job.teamId);
+    const noticeId = await input.noticeChannelId(job.teamId);
     if (!noticeId || noticeId === channel.id || noticeId === surface.id) {
       throw new DiscussionDeliveryRejected("The team AI notice surface is unavailable");
     }
@@ -62,11 +63,11 @@ export function discordDiscussionDelivery(input: {
     if (notice?.type !== ChannelType.GuildText || !notice.isSendable()) {
       throw new DiscussionDeliveryRejected("The team AI notice channel is unavailable");
     }
-    const isAllowed = () => input.noticeChannelId(job.teamId) === notice.id && canDeliverDiscussionNotice(
-      job.teamId, input.ownerOf(surface.id, surface.parentId), input.noticeOwnerOf(notice.id, notice.parentId),
+    const isAllowed = async (): Promise<boolean> => await input.noticeChannelId(job.teamId) === notice.id && canDeliverDiscussionNotice(
+      job.teamId, input.ownerOf(surface.id, surface.parentId), await input.noticeOwnerOf(notice.id, notice.parentId),
       input.ownsTeam(job.teamId),
     );
-    if (!isAllowed()) {
+    if (!(await isAllowed())) {
       throw new DiscussionDeliveryRejected("The team AI notice scope no longer matches");
     }
 

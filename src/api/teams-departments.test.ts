@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { testDbPort, makeTestDb } from "../../tests/helpers/db.js";
 import { DepartmentsRepo } from "../db/departments-repo.js";
 import { TeamsRepo } from "../db/teams-repo.js";
 import { EMPTY_DEPARTMENT_SETTINGS } from "../departments/settings.js";
@@ -14,8 +14,8 @@ const allowAll = async (_c: unknown, next: () => Promise<void>) => { await next(
 describe("teams department assignment", () => {
   function makeApp() {
     const db = makeTestDb();
-    const teams = new TeamsRepo(db);
-    const departments = new DepartmentsRepo(db);
+    const teams = new TeamsRepo(testDbPort(db));
+    const departments = new DepartmentsRepo(testDbPort(db));
     const app = new Hono().route("/v1/teams", teamsRouter(teams, allowAll, undefined, undefined, departments));
     return { app, teams, departments };
   }
@@ -25,7 +25,7 @@ describe("teams department assignment", () => {
 
   it("assigns a team to an active department of the same organization", async () => {
     const { app, departments } = makeApp();
-    const dev = departments.create({ subsidiary_id: null, name: "開発部", slug: "dev", settings: EMPTY_DEPARTMENT_SETTINGS });
+    const dev = await departments.create({ subsidiary_id: null, name: "開発部", slug: "dev", settings: EMPTY_DEPARTMENT_SETTINGS });
     const created = await app.request("/v1/teams", send("POST", { name: "Cc", slug: "cc", department_id: dev.id }));
     expect(created.status).toBe(201);
     const { team } = await created.json() as { team: { id: string; department_id: string } };
@@ -37,9 +37,9 @@ describe("teams department assignment", () => {
 
   it("rejects departments from another organization, archived or unknown", async () => {
     const { app, departments } = makeApp();
-    const child = departments.create({ subsidiary_id: "glab", name: "開発部", slug: "dev", settings: EMPTY_DEPARTMENT_SETTINGS });
-    const old = departments.create({ subsidiary_id: null, name: "旧部", slug: "old", settings: EMPTY_DEPARTMENT_SETTINGS });
-    departments.setArchived(old.id, true);
+    const child = await departments.create({ subsidiary_id: "glab", name: "開発部", slug: "dev", settings: EMPTY_DEPARTMENT_SETTINGS });
+    const old = await departments.create({ subsidiary_id: null, name: "旧部", slug: "old", settings: EMPTY_DEPARTMENT_SETTINGS });
+    await departments.setArchived(old.id, true);
 
     const foreign = await app.request("/v1/teams", send("POST", { name: "a", slug: "a", department_id: child.id }));
     expect(await foreign.json()).toEqual({ error: "department_not_owned_by_requested_organization" });

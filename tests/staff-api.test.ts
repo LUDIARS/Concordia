@@ -12,37 +12,37 @@ describe("staff roster API", () => {
   beforeEach(async () => { env = await makeTestApp(); });
   afterEach(() => { env.db.close(); });
 
-  it("records LLM access as ヒラ社員 with the server profile name", () => {
-    env.staff.touch({
+  it("records LLM access as ヒラ社員 with the server profile name", async () => {
+    await env.staff.touch({
       platform: "discord",
       platformUserId: "u1",
       displayName: "global-name",
       profileName: "サーバー表示名",
     });
 
-    const member = env.staff.find("discord", "u1");
+    const member = await env.staff.find("discord", "u1");
     expect(member?.role).toBe("staff");
     expect(member?.profile_name).toBe("サーバー表示名");
     expect(member?.display_name).toBe("global-name");
   });
 
-  it("never downgrades a role or clears a known name on re-access", () => {
-    env.staff.upsertManual({
+  it("never downgrades a role or clears a known name on re-access", async () => {
+    await env.staff.upsertManual({
       platform: "discord",
       platformUserId: "u1",
       profileName: "初回名",
       role: "executive",
     });
-    env.staff.touch({ platform: "discord", platformUserId: "u1", profileName: "" });
+    await env.staff.touch({ platform: "discord", platformUserId: "u1", profileName: "" });
 
-    const member = env.staff.find("discord", "u1");
+    const member = await env.staff.find("discord", "u1");
     expect(member?.role).toBe("executive");
     expect(member?.profile_name).toBe("初回名");
   });
 
   it("GET /v1/staff returns members, counts and the capability legend", async () => {
-    env.staff.touch({ platform: "discord", platformUserId: "plain" });
-    env.staff.upsertManual({ platform: "discord", platformUserId: "boss", role: "executive" });
+    await env.staff.touch({ platform: "discord", platformUserId: "plain" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: "boss", role: "executive" });
 
     const response = await env.app.request("/v1/staff");
     expect(response.status).toBe(200);
@@ -60,7 +60,7 @@ describe("staff roster API", () => {
   });
 
   it("PATCH /v1/staff promotes an existing member", async () => {
-    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    await env.staff.touch({ platform: "discord", platformUserId: "u1" });
 
     const response = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",
@@ -68,7 +68,7 @@ describe("staff roster API", () => {
       body: JSON.stringify({ role: "manager", note: "スプリント担当" }),
     });
     expect(response.status).toBe(200);
-    const member = env.staff.find("discord", "u1")!;
+    const member = (await env.staff.find("discord", "u1"))!;
     expect(member.role).toBe("manager");
     expect(member.note).toBe("スプリント担当");
     expect(capabilityAllowed(member.role, "session_spawn")).toBe(true);
@@ -76,7 +76,7 @@ describe("staff roster API", () => {
   });
 
   it("PATCH /v1/staff rejects unknown roles and missing members", async () => {
-    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    await env.staff.touch({ platform: "discord", platformUserId: "u1" });
 
     const badRole = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",
@@ -104,22 +104,22 @@ describe("staff roster API", () => {
       }),
     });
     expect(response.status).toBe(201);
-    expect(env.staff.roleOf("discord", "future")).toBe("manager");
+    expect(await env.staff.roleOf("discord", "future")).toBe("manager");
   });
 
   it("DELETE /v1/staff removes the member so they fall back to ヒラ社員", async () => {
-    env.staff.upsertManual({ platform: "discord", platformUserId: "u1", role: "manager" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: "u1", role: "manager" });
 
     const response = await env.app.request("/v1/staff/discord/u1", { method: "DELETE", headers: TEST_ADMIN_HEADERS });
     expect(response.status).toBe(200);
-    expect(env.staff.roleOf("discord", "u1")).toBeNull();
+    expect(await env.staff.roleOf("discord", "u1")).toBeNull();
     expect(capabilityAllowed(null, "merge_pr")).toBe(false);
     expect(capabilityAllowed(null, "converse")).toBe(true);
   });
 
   it("rejects roster writes without the admin token (401) or with a wrong one (403)", async () => {
     // 設計 v0.3 第 1 部 §6: AI セッションも loopback の口を呼べるので、 行為者の確認なしに名簿を変えさせない。
-    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    await env.staff.touch({ platform: "discord", platformUserId: "u1" });
     const body = JSON.stringify({ role: "executive" });
     const missing = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH", headers: { "content-type": "application/json" }, body,
@@ -137,8 +137,8 @@ describe("staff roster API", () => {
     expect(created.status).toBe(401);
     const removed = await env.app.request("/v1/staff/discord/u1", { method: "DELETE" });
     expect(removed.status).toBe(401);
-    expect(env.staff.roleOf("discord", "u1")).toBe("staff");
-    expect(env.staff.roleOf("discord", "x")).toBeNull();
+    expect(await env.staff.roleOf("discord", "u1")).toBe("staff");
+    expect(await env.staff.roleOf("discord", "x")).toBeNull();
     // 読み取りは従来どおり。
     expect((await env.app.request("/v1/staff")).status).toBe(200);
   });
@@ -146,7 +146,7 @@ describe("staff roster API", () => {
   it("rejects roster writes when no admin token is configured (fail-closed)", async () => {
     env.db.close();
     env = await makeTestApp({ adminActorToken: null });
-    env.staff.touch({ platform: "discord", platformUserId: "u1" });
+    await env.staff.touch({ platform: "discord", platformUserId: "u1" });
     const response = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",
       headers: { "content-type": "application/json", ...TEST_ADMIN_HEADERS },
@@ -154,17 +154,17 @@ describe("staff roster API", () => {
     });
     expect(response.status).toBe(403);
     expect((await response.json() as { error: string }).error).toBe("admin_token_not_configured");
-    expect(env.staff.roleOf("discord", "u1")).toBe("staff");
+    expect(await env.staff.roleOf("discord", "u1")).toBe("staff");
   });
 
-  it("counts capability holders per platform", () => {
-    env.staff.touch({ platform: "discord", platformUserId: "plain" });
-    env.staff.upsertManual({ platform: "discord", platformUserId: "mgr", role: "manager" });
-    env.staff.upsertManual({ platform: "discord", platformUserId: "exec", role: "executive" });
-    env.staff.upsertManual({ platform: "slack", platformUserId: "s-mgr", role: "manager" });
+  it("counts capability holders per platform", async () => {
+    await env.staff.touch({ platform: "discord", platformUserId: "plain" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: "mgr", role: "manager" });
+    await env.staff.upsertManual({ platform: "discord", platformUserId: "exec", role: "executive" });
+    await env.staff.upsertManual({ platform: "slack", platformUserId: "s-mgr", role: "manager" });
 
-    expect(env.staff.countByCapability("discord", "merge_pr")).toBe(2);
-    expect(env.staff.countByCapability("discord", "kill_switch")).toBe(1);
-    expect(env.staff.countByCapability("slack", "kill_switch")).toBe(0);
+    expect(await env.staff.countByCapability("discord", "merge_pr")).toBe(2);
+    expect(await env.staff.countByCapability("discord", "kill_switch")).toBe(1);
+    expect(await env.staff.countByCapability("slack", "kill_switch")).toBe(0);
   });
 });

@@ -13,7 +13,7 @@ import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { discordRequestKey, parseDeskMessage, type DeskRequest } from "../desk/desk-request-policy.js";
 import type { DeskDiscordPort } from "../desk/discord-port.js";
 import { acceptedNotice, cardNotice, DESK_CHANNEL_NAME, DESK_CHANNEL_TOPIC, deskThreadName, stateNotice } from "./desk-notices.js";
-import { handleTeamAiRequest, teamAiRequestOwner, type TeamAiRequests } from "./team-ai-requests.js";
+import { createTeamAiRequestChannels, handleTeamAiRequest, teamAiRequestOwner, type TeamAiRequests } from "./team-ai-requests.js";
 import { startTeamAiWork } from "./team-ai-work.js";
 
 export type { DeskDiscordPort } from "../desk/discord-port.js";
@@ -25,6 +25,8 @@ export interface DeskDiscord {
 }
 
 const NONE = { parse: [] as [] };
+/** AI 依頼チャンネルの写しを読み直す間隔。 */
+const TEAM_CHANNEL_REFRESH_MS = 5_000;
 
 export async function startDeskDiscord(input: {
   guild: Guild;
@@ -48,6 +50,23 @@ export async function startDeskDiscord(input: {
   let stopped = false;
   const teamRequests = input.teamRequests;
   const teamAiWork = teamRequests && startTeamAiWork({ ...input, settings: teamRequests });
+  // 振り分けは同期なので、 AI 依頼チャンネルの一覧を写して持つ (起動時に読み、 以後は決まった間隔で読み直す)。
+  const teamChannels = teamRequests ? createTeamAiRequestChannels(teamRequests) : null;
+  let teamChannelsRefreshing = false;
+  const refreshTeamChannels = async (): Promise<void> => {
+    if (!teamChannels || teamChannelsRefreshing || stopped) return;
+    teamChannelsRefreshing = true;
+    try {
+      await teamChannels.refresh();
+    } catch (error) {
+      input.log.warn(`team AI request channel refresh failed: ${String(error)}`);
+    } finally {
+      teamChannelsRefreshing = false;
+    }
+  };
+  await refreshTeamChannels();
+  const teamChannelsTimer = teamChannels ? setInterval(() => { void refreshTeamChannels(); }, TEAM_CHANNEL_REFRESH_MS) : null;
+  teamChannelsTimer?.unref?.();
 
   const threadOf = async (request: DeskRequest | null): Promise<ThreadChannel | null> => {
     if (!request?.discord_thread_id) return null;
@@ -98,14 +117,14 @@ export async function startDeskDiscord(input: {
 
   const isDeskMessage = (message: Message): boolean => message.guildId === guild.id && message.channelId === channel.id && !message.channel.isThread();
   const handlesMessage = (message: Message): boolean => isDeskMessage(message)
-    || (!!teamRequests && teamAiRequestOwner(teamRequests, guild.id, message) !== null);
+    || (!!teamChannels && teamChannels.handles(guild.id, message));
 
   return {
     handlesMessage,
     async message(message) {
       if (stopped || message.author.bot || message.webhookId) return;
       if (teamRequests && teamAiWork) {
-        const teamId = teamAiRequestOwner(teamRequests, guild.id, message);
+        const teamId = await teamAiRequestOwner(teamRequests, guild.id, message);
         if (teamId) {
           await handleTeamAiRequest({ settings: teamRequests, teamId, message, allowed: input.allowed, port, track: teamAiWork.track });
           return;
@@ -137,6 +156,7 @@ export async function startDeskDiscord(input: {
     stop() {
       stopped = true;
       teamAiWork?.stop();
+      if (teamChannelsTimer) clearInterval(teamChannelsTimer);
       port.attachRequestListener(null);
       port.attachCardListener(null);
       port.attachReminder(null);

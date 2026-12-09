@@ -1,6 +1,7 @@
 import { queryOne } from "../db/port/db-port.js";
 import { isAbsolute, relative, sep } from "node:path";
 import type { DbQueryable, DbValue } from "../db/port/types.js";
+import { inWriteTransaction } from "../db/port/write-transaction.js";
 import { isTaskStatus, type TaskDocument, type TaskRuntimeState, type TaskStatus } from "./types.js";
 
 export type { TaskRuntimeState } from "./types.js";
@@ -8,6 +9,9 @@ export type { TaskRuntimeState } from "./types.js";
 type TaskRuntimeRow = Omit<TaskRuntimeState, "memoria_registration_state"> & {
   memoria_registration_state: TaskRuntimeState["memoria_registration_state"];
 };
+
+/** 前の run が終わったかを、渡された接続 (引き継ぎのトランザクション) の上で読む。 */
+export type RunOverProbe = (runId: string, db: DbQueryable) => Promise<boolean>;
 
 /** state 行の同定キー。 repo は絶対パス、 task は repo からの相対パス。 */
 export interface TaskStateKey {
@@ -54,19 +58,28 @@ export class TaskflowStateStore {
   /**
    * 1 つの task は同時に 1 run (spec/feature/task-workflow-v3.md §run と task)。
    * 前の run が終わっていれば (`isRunOver`) 新しい run がその task を引き継ぐ。
-   * 書き込みは読んだ前の run を条件にするので、同時に 2 つの run が引き継ぐことはない。
+   * 前の run の読み取り・終わりの判定・書き込みを 1 つの書き込みのトランザクションで行う。`isRunOver` は
+   * 渡された tx の上で DB だけを読む。書き込みは読んだ前の run も条件にするので、同時に 2 つの run が
+   * 引き継ぐことはない。
    */
-  async claimActioExecution(key: TaskStateKey, runId: string, sessionId: string | null, isRunOver: (runId: string) => Promise<boolean> = async () => false): Promise<boolean> {
+  async claimActioExecution(
+    key: TaskStateKey,
+    runId: string,
+    sessionId: string | null,
+    isRunOver: RunOverProbe = async () => false,
+  ): Promise<boolean> {
     const repoPath = normalizePath(key.repoPath);
-    const current = await queryOne<{ delegation_run_id: string | null }>(this.db, `SELECT delegation_run_id FROM taskflow_task_state
-      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL`, [repoPath, key.taskPath]);
-    if (!current) return false;
-    const previous = current.delegation_run_id;
-    if (previous !== null && previous !== runId && !(await isRunOver(previous))) return false;
-    const result = await this.db.exec(`UPDATE taskflow_task_state
-      SET delegation_run_id = ?, source_session = ?, updated_at = ?
-      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS ?`, [runId, sessionId, this.now(), repoPath, key.taskPath, previous]);
-    return result.changes === 1;
+    return inWriteTransaction(this.db, async (tx) => {
+      const current = await queryOne<{ delegation_run_id: string | null }>(tx, `SELECT delegation_run_id FROM taskflow_task_state
+        WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL`, [repoPath, key.taskPath]);
+      if (!current) return false;
+      const previous = current.delegation_run_id;
+      if (previous !== null && previous !== runId && !(await isRunOver(previous, tx))) return false;
+      const result = await tx.exec(`UPDATE taskflow_task_state
+        SET delegation_run_id = ?, source_session = ?, updated_at = ?
+        WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS ?`, [runId, sessionId, this.now(), repoPath, key.taskPath, previous]);
+      return result.changes === 1;
+    });
   }
 
   async releaseActioExecution(runId: string): Promise<void> {

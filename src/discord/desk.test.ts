@@ -125,12 +125,17 @@ describe("Discord の依頼窓口 (Cc v5)", () => {
   it("routes only an authorized team AI request through the existing desk with the registered project", async () => {
     const h = harness();
     const team = { id: "team", subsidiary_id: null, discord_category_id: "project-category" } as TeamRow;
-    const find = vi.fn(() => team);
+    const find = vi.fn(async () => team);
     const config = memoryConfig({ chores_channel_id: "window" });
     const surface = await startDeskDiscord({
       guild: h.guild, config, port: h.port, allowed: id => id === "human", log: { warn: vi.fn() },
       teamRequests: {
-        teams: { find, findBySurfaceChannelId: find, repos: () => ["LUDIARS/Concordia"], surfaceChannelId: () => "intake" },
+        teams: {
+          find, findBySurfaceChannelId: find, repos: async () => ["LUDIARS/Concordia"], surfaceChannelId: async () => "intake",
+          listSurfaceBindings: async () => [
+            { team_id: "team", channel_id: "intake", discord_category_id: "project-category", subsidiary_id: null },
+          ],
+        },
         projects: () => [{ code: "Cc", repoOrigin: "https://github.com/LUDIARS/Concordia", repoPath: "/work/Concordia" }],
         transaction: write => write(),
       },

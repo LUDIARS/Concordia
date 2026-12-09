@@ -16,8 +16,8 @@ const log = createChildLogger("session-contract");
 
 type TeamCandidate = { id: string; name: string; settings: TeamContractSettings };
 
-type ResolveTeams = (repo: string) => TeamCandidate[];
-type ResolveTeamSettings = (teamId: string) => TeamContractSettings | null;
+type ResolveTeams = (repo: string) => Awaitable<TeamCandidate[]>;
+type ResolveTeamSettings = (teamId: string) => Awaitable<TeamContractSettings | null>;
 
 interface ContractLifecycleInput {
   sessions: SessionsRepo;
@@ -47,10 +47,10 @@ export async function ensureSessionContract(
   const row = await sessions.findSession(sessionId); if (!row) return;
   const existing = parseContractMetadata(row.metadata);
   // human override は常に最優先。task change でも同じフィールドを seed で上書きしない。
-  const teams=resolveTeams?.(row.repo_origin??row.repo_path)??[];
+  const teams = (await resolveTeams?.(row.repo_origin ?? row.repo_path)) ?? [];
   const selectedTeamId = row.team_id ?? (teams.length === 1 ? teams[0]!.id : null);
   const selectedTeamSettings = selectedTeamId
-    ? resolveTeamSettings?.(selectedTeamId) ?? teams.find((team) => team.id === selectedTeamId)?.settings ?? null
+    ? (await resolveTeamSettings?.(selectedTeamId)) ?? teams.find((team) => team.id === selectedTeamId)?.settings ?? null
     : null;
   const seeded = seedSessionContract(row, task, supervisor, selectedTeamId, selectedTeamSettings);
   if (!selectedTeamId && teams.length > 1) seeded.team = null;
@@ -130,7 +130,7 @@ export async function startContractLifecycle(input: ContractLifecycleInput): Pro
   const answers = input.questions ? startContractQuestionAnswers({
     sessions: input.sessions,
     questions: input.questions,
-    resolveTeam: (repo, name) => input.resolveTeams?.(repo).find((team) => team.name === name)?.id ?? null,
+    resolveTeam: async (repo, name) => (await input.resolveTeams?.(repo))?.find((team) => team.name === name)?.id ?? null,
     resolveTeamSettings: input.resolveTeamSettings,
     applyModelEffort: input.applyModelEffort,
     onCompleted: input.onCompleted,

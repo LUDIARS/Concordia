@@ -211,7 +211,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       // 初回指示 (前提データと依頼本文) だけを渡す (技術相談課、 departments.md §9.5)。
       const sessionDepartmentId = claimed?.departmentId ?? claimedDelegationRun?.department_id ?? null;
       const initialInjectOnly = sessionDepartmentId !== null
-        && deps.departmentStartupInject?.(sessionDepartmentId) === "initial-only";
+        && (await deps.departmentStartupInject?.(sessionDepartmentId)) === "initial-only";
       if (initialInjectOnly) sessionWorkPolicyText = null;
       const startupTaskText = claimed?.startupInjectText?.trim();
       if (startupTaskText) meta.discord_startup_task = startupTaskText;

@@ -85,7 +85,7 @@ async function runStartupPolicyRefresh(deps: PolicyDeps, id: string): Promise<Re
   if (!session) return { revision: null, changed: false, delivery: "unconfirmed" };
   const baseline = readStartupPolicy(session.metadata);
   // 起動時の注入を「初期だけ」にした部署は、 作業ポリシーの更新もプロジェクト規則も送らない (departments.md §9.5)。
-  if (session.department_id && deps.departmentStartupInject?.(session.department_id) === "initial-only") {
+  if (session.department_id && (await deps.departmentStartupInject?.(session.department_id)) === "initial-only") {
     return { revision: baseline?.revision ?? null, changed: false, delivery: "unconfirmed" };
   }
   const { policy } = await resolveStartupPolicy(deps, session, baseline?.fields.requestedBranch || null);

@@ -32,6 +32,7 @@ import { randomUUID } from "node:crypto";
 import { delegationQueueClaim, QUEUE_CLAIM_LEASE_MS } from "./lease.js";
 import { emitDelegationRunChanged } from "./run-events.js";
 import type { Awaitable } from "../shared/awaitable.js";
+import type { DbQueryable } from "../db/port/types.js";
 
 const log = createChildLogger("delegation/queue");
 
@@ -46,8 +47,11 @@ const TICK_MS = 20_000;
 
 export interface DelegationQueueDeps {
   repo: DelegationRepo;
-  /** 子セッションが生きているかの判定に使う (status='active' のみ生存扱い)。 */
-  sessions: { findSession: (id: string) => Awaitable<{ status: string } | null> };
+  /**
+   * 子セッションが生きているかの判定に使う (status='active' のみ生存扱い)。
+   * `db` を渡されたら、 その接続 (claim のトランザクション) の上で読む。
+   */
+  sessions: { findSession: (id: string, db?: DbQueryable) => Awaitable<{ status: string } | null> };
   /** 同時実行上限を live 解決する (AdminState 由来。 0 = 無制限)。 */
   resolveMaxConcurrency: () => number;
   /** queued run を実際に spawn する (DelegationService が注入)。 */
@@ -138,18 +142,16 @@ export class DelegationQueue {
     // このパスで払い出した run は stale 除外を免除して数える (`countOccupiedSlots`)。
     const claimedHere = new Set<string>();
     while (this.accepting) {
-      // 占有数は子セッションの状態を読むので claim の前に数える (claim 自体は同期の書き込み)。
-      const activeCount = max > 0 ? await this.countOccupiedSlots(claimedHere) : 0;
       if (!this.accepting) break;
       const run = await this.deps.repo.claimNextQueuedRun({
         owner: this.owner,
         now: this.now,
         leaseMs: QUEUE_CLAIM_LEASE_MS,
         maxConcurrency: max,
-        // 上限 0 (無制限) のとき claim 側は activeCount を見ないので、 数え直しの
-        // クエリ自体を省く (backlog 全件を流す経路で 1 件ごとに全 active 行を
-        // 読み直さない)。
-        activeCount,
+        // 占有数は claim と同じトランザクションの中で数える (子セッションの状態も tx の上で読む)。
+        // 上限 0 (無制限) のとき claim 側は数えないので、 backlog 全件を流す経路で 1 件ごとに
+        // 全 active 行を読み直さない。
+        activeCount: (tx) => this.countOccupiedSlots(claimedHere, tx),
       });
       if (!run) break;
       claimedHere.add(run.id);
@@ -210,11 +212,11 @@ export class DelegationQueue {
    * 無条件に 1 枠と数えると、 spawn 失敗が続く backlog が 1 drain あたり上限本ずつしか
    * 流れなくなる (executeQueuedRun は payload 欠損などを throw せず spawn_failed に倒す)。
    */
-  private async countOccupiedSlots(claimedHere: ReadonlySet<string>): Promise<number> {
+  private async countOccupiedSlots(claimedHere: ReadonlySet<string>, db: DbQueryable): Promise<number> {
     const now = this.now;
     let occupied = 0;
-    for (const run of await this.deps.repo.listSlotOccupyingRuns()) {
-      if (claimedHere.has(run.id) || !await this.isStale(run, now)) occupied++;
+    for (const run of await this.deps.repo.listSlotOccupyingRuns(db)) {
+      if (claimedHere.has(run.id) || !await this.isStale(run, now, db)) occupied++;
     }
     return occupied;
   }
@@ -223,10 +225,10 @@ export class DelegationQueue {
    * その run がもうスロットを占有していないとみなせるか。
    * 子セッションが終了済み / 紐付かないまま TTL 超過 の 2 パターン。
    */
-  private async isStale(run: DelegationRunRow, now: number): Promise<boolean> {
+  private async isStale(run: DelegationRunRow, now: number, db?: DbQueryable): Promise<boolean> {
     if (run.status === "blocked" && run.error === PARTIAL_REQUEUE_CLAIM_ERROR) return false;
     if (run.child_session_id) {
-      const session = await this.deps.sessions.findSession(run.child_session_id);
+      const session = await this.deps.sessions.findSession(run.child_session_id, db);
       return !session || session.status !== "active";
     }
     return now - run.created_at > this.staleMs;

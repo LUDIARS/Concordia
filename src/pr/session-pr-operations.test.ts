@@ -40,7 +40,7 @@ function makeOperations(options: {
     submit,
     listLocalPullRequests: async () => options.pullRequests ?? [OPEN_PR],
     merge: {
-      staff: { roleOf: () => options.role ?? null },
+      staff: { roleOf: async () => options.role ?? null },
       // マージは持ち主だけ。 既定では押した人を持ち主として配線する。
       inputAuthority: () => options.authority ?? "owner",
       merger: { mergeLocalPr },

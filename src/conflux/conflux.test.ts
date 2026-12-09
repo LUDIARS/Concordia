@@ -12,7 +12,7 @@ import { ConfluxRequests } from "./requests.js";
 import { startConfluxWorker } from "./worker.js";
 
 const databases: Database.Database[] = [];
-afterEach(() => { for (const db of databases.splice(0)) db.close(); });
+afterEach(async () => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture() {
   const db = new Database(":memory:");
@@ -25,7 +25,7 @@ function fixture() {
   const requests = new ConfluxRequests(repo, {
     canSpawn: () => null, launch, canBuild: (code: string) => code === "Cc", spawnWaitMs: 0,
   });
-  const app = confluxRouter({ requests, identity: () => null, isLocalPeer: () => true });
+  const app = confluxRouter({ requests, identity: async () => null, isLocalPeer: () => true });
   const request = (path: string, body?: object, headers: Record<string, string> = {}) => app.request(path, {
     method: body ? "POST" : "GET",
     headers: { host: "127.0.0.1:11111", "content-type": "application/json", ...headers },
@@ -78,15 +78,15 @@ describe("Conflux HTTP and durable receipts", () => {
     expect(launch).not.toHaveBeenCalled();
     const actors = [{ sha256: createHash("sha256").update("test-token").digest("hex"), platform: "discord" as const, userId: "u", organizationId: "hq" }];
     const staff = { roleOf: vi.fn().mockReturnValue("executive") };
-    expect(confluxIdentity("test-token", actors, staff, () => true))
+    expect(await confluxIdentity("test-token", actors, staff, () => true))
       .toMatchObject({ actor_id: "discord:u", organization_id: "hq", roles: ["executive", "manager"], is_manager: true });
-    expect(confluxIdentity("invalid", actors, staff, () => true)).toBeNull();
-    expect(confluxIdentity("test-token", actors, staff, () => false)).toBeNull();
+    expect(await confluxIdentity("invalid", actors, staff, () => true)).toBeNull();
+    expect(await confluxIdentity("test-token", actors, staff, () => false)).toBeNull();
     expect(isConfluxLocalPeer({ incoming: { socket: { remoteAddress: "100.64.0.2" } } })).toBe(false);
     expect(isConfluxLocalPeer({ server: { incoming: { socket: { remoteAddress: "::ffff:127.0.0.1" } } } })).toBe(true);
   });
 
-  it("keeps hook delivery disabled without both a trusted URL and token", () => {
+  it("keeps hook delivery disabled without both a trusted URL and token", async () => {
     expect(readConfluxConfig({ CONFLUX_URL: "http://127.0.0.1:3001" }).hook).toBeNull();
     expect(readConfluxConfig({ CONFLUX_HOOK_TOKEN: "fixture" }).hook).toBeNull();
     expect(() => readConfluxConfig({ CONFLUX_URL: "http://public.example", CONFLUX_HOOK_TOKEN: "fixture" })).toThrow("Invalid CONFLUX_URL");

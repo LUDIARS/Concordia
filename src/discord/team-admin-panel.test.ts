@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "../db/schema.js";
 import { TeamsRepo } from "../db/teams-repo.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 import {
   buildTeamAdminControlId,
   buildTeamAdminPanel,
@@ -17,7 +18,7 @@ const noopLog = { info: () => {}, warn: () => {} };
 function makeRepo(): { db: Database.Database; repo: TeamsRepo } {
   const db = new Database(":memory:");
   applyMigrations(db);
-  return { db, repo: new TeamsRepo(db) };
+  return { db, repo: new TeamsRepo(testDbPort(db)) };
 }
 
 function fakeButton(customId: string, userId = "user-1"): ButtonInteraction & { replies: unknown[] } {
@@ -52,13 +53,13 @@ describe("parseTeamAdminControlId", () => {
 });
 
 describe("buildTeamAdminPanel", () => {
-  it("稼働中は一時停止ボタン、停止中は再開ボタンを出す", () => {
+  it("稼働中は一時停止ボタン、停止中は再開ボタンを出す", async () => {
     const { db, repo } = makeRepo();
-    const running = repo.create({ name: "Running", slug: "running" });
-    const stopped = repo.create({ name: "Stopped", slug: "stopped" });
-    repo.setSuspended(stopped.id, true);
+    const running = await repo.create({ name: "Running", slug: "running" });
+    const stopped = await repo.create({ name: "Stopped", slug: "stopped" });
+    await repo.setSuspended(stopped.id, true);
 
-    const panel = buildTeamAdminPanel(repo.list());
+    const panel = buildTeamAdminPanel(await repo.list());
     const embed = panel.embeds[0].toJSON();
     expect(embed.description).toContain("🟢 **Running**");
     expect(embed.description).toContain("⏸ **Stopped**");
@@ -126,7 +127,7 @@ describe("handleTeamAdminInteraction", () => {
 
   it("権限があれば一時停止し、team.changed を流す", async () => {
     const { db, repo } = makeRepo();
-    const team = repo.create({ name: "IdleTeam", slug: "idle-team" });
+    const team = await repo.create({ name: "IdleTeam", slug: "idle-team" });
     const interaction = fakeButton(buildTeamAdminControlId("suspend", team.id));
 
     await handleTeamAdminInteraction(interaction, {
@@ -135,7 +136,7 @@ describe("handleTeamAdminInteraction", () => {
       log: noopLog,
     });
 
-    expect(repo.find(team.id)?.suspended_at).toEqual(expect.any(Number));
+    expect((await repo.find(team.id))?.suspended_at).toEqual(expect.any(Number));
     expect(events).toHaveLength(1);
     expect((interaction.replies[0] as { content: string }).content).toContain("一時停止しました");
     db.close();
@@ -143,7 +144,7 @@ describe("handleTeamAdminInteraction", () => {
 
   it("権限が無い / 未注入なら deny (fail-closed) で状態を変えない", async () => {
     const { db, repo } = makeRepo();
-    const team = repo.create({ name: "IdleTeam", slug: "idle-team" });
+    const team = await repo.create({ name: "IdleTeam", slug: "idle-team" });
 
     const denied = fakeButton(buildTeamAdminControlId("suspend", team.id));
     await handleTeamAdminInteraction(denied, {
@@ -154,7 +155,7 @@ describe("handleTeamAdminInteraction", () => {
     const uninjected = fakeButton(buildTeamAdminControlId("suspend", team.id));
     await handleTeamAdminInteraction(uninjected, { teams: repo, log: noopLog });
 
-    expect(repo.find(team.id)?.suspended_at).toBeNull();
+    expect((await repo.find(team.id))?.suspended_at).toBeNull();
     expect(events).toHaveLength(0);
     expect((denied.replies[0] as { content: string }).content).toContain("session_end 権限");
     expect((uninjected.replies[0] as { content: string }).content).toContain("session_end 権限");
@@ -163,8 +164,8 @@ describe("handleTeamAdminInteraction", () => {
 
   it("既に同じ状態なら team.changed を流さない (冪等)", async () => {
     const { db, repo } = makeRepo();
-    const team = repo.create({ name: "IdleTeam", slug: "idle-team" });
-    repo.setSuspended(team.id, true);
+    const team = await repo.create({ name: "IdleTeam", slug: "idle-team" });
+    await repo.setSuspended(team.id, true);
     const interaction = fakeButton(buildTeamAdminControlId("suspend", team.id));
 
     await handleTeamAdminInteraction(interaction, {
@@ -174,7 +175,7 @@ describe("handleTeamAdminInteraction", () => {
     });
 
     expect(events).toHaveLength(0);
-    expect(repo.find(team.id)?.suspended_at).toEqual(expect.any(Number));
+    expect((await repo.find(team.id))?.suspended_at).toEqual(expect.any(Number));
     db.close();
   });
 

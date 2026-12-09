@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb, makeTestDir } from "../../tests/helpers/db.js";
+import { testDbPort, makeTestDb, makeTestDir } from "../../tests/helpers/db.js";
 import { readFederationConfigCache, writeFederationConfigCache } from "../federation/config-cache.js";
 import { StaffRepo } from "../db/staff-repo.js";
 import { createFederationConfigSnapshot, readHqStaffRoles } from "../federation/config-snapshot.js";
@@ -48,27 +48,27 @@ describe("site authorization with HQ roles", () => {
   const storeHqRoles = (value: string) =>
     db.prepare("INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)").run(HQ_STAFF_ROLES_KEY, value);
 
-  it("raises the site role from the HQ roster, but the role alone does not authorize operations", () => {
-    const staff = new StaffRepo(db);
+  it("raises the site role from the HQ roster, but the role alone does not authorize operations", async () => {
+    const staff = new StaffRepo(testDbPort(db));
     const notOwner: InputAuthorityResolver = () => "other";
     const owner: InputAuthorityResolver = () => "owner";
-    staff.touch({ platform: "discord", platformUserId: NECO, displayName: "neco" });
-    expect(staff.roleOf("discord", NECO)).toBe("staff");
+    await staff.touch({ platform: "discord", platformUserId: NECO, displayName: "neco" });
+    expect(await staff.roleOf("discord", NECO)).toBe("staff");
     storeHqRoles(serializeHqStaffRoles([{ platform: "discord", user_id: NECO, role: "manager" }]));
-    expect(staff.roleOf("discord", NECO)).toBe("manager");
+    expect(await staff.roleOf("discord", NECO)).toBe("manager");
     // converse 以外は持ち主かどうかで決まる (owner-principal.ts)。 役職は監査の記録に残るだけ。
-    expect(authorizeStaffCapability(staff, notOwner, "discord", NECO, "session_end").allowed).toBe(false);
-    expect(authorizeStaffCapability(staff, owner, "discord", NECO, "session_end")).toMatchObject({ allowed: true, role: "manager" });
+    expect((await authorizeStaffCapability(staff, notOwner, "discord", NECO, "session_end")).allowed).toBe(false);
+    expect(await authorizeStaffCapability(staff, owner, "discord", NECO, "session_end")).toMatchObject({ allowed: true, role: "manager" });
   });
 
-  it("never lowers a role raised in the site's own roster, and ignores a broken stored value", () => {
-    const staff = new StaffRepo(db);
-    staff.touch({ platform: "discord", platformUserId: NECO });
-    staff.update("discord", NECO, { role: "executive" });
+  it("never lowers a role raised in the site's own roster, and ignores a broken stored value", async () => {
+    const staff = new StaffRepo(testDbPort(db));
+    await staff.touch({ platform: "discord", platformUserId: NECO });
+    await staff.update("discord", NECO, { role: "executive" });
     storeHqRoles(serializeHqStaffRoles([{ platform: "discord", user_id: NECO, role: "manager" }]));
-    expect(staff.roleOf("discord", NECO)).toBe("executive");
+    expect(await staff.roleOf("discord", NECO)).toBe("executive");
     storeHqRoles("not json");
-    expect(staff.roleOf("discord", "123456789012345678")).toBeNull();
+    expect(await staff.roleOf("discord", "123456789012345678")).toBeNull();
   });
 });
 
@@ -87,12 +87,12 @@ describe("offline cache keeps the HQ roles", () => {
 });
 
 describe("HQ snapshot carries the roster's roles", () => {
-  it("sends only IDs and roles of managers and above, and the frame stays valid", () => {
+  it("sends only IDs and roles of managers and above, and the frame stays valid", async () => {
     const db = makeTestDb();
-    const staff = new StaffRepo(db);
-    staff.touch({ platform: "discord", platformUserId: NECO, displayName: "neco" });
-    staff.update("discord", NECO, { role: "executive", note: "秘密のメモ" });
-    staff.touch({ platform: "discord", platformUserId: "111111111111111111", displayName: "hira" });
+    const staff = new StaffRepo(testDbPort(db));
+    await staff.touch({ platform: "discord", platformUserId: NECO, displayName: "neco" });
+    await staff.update("discord", NECO, { role: "executive", note: "秘密のメモ" });
+    await staff.touch({ platform: "discord", platformUserId: "111111111111111111", displayName: "hira" });
     expect(readHqStaffRoles(db)).toEqual([{ platform: "discord", user_id: NECO, role: "executive" }]);
     const snapshot = createFederationConfigSnapshot(db, []);
     expect(JSON.stringify(snapshot)).not.toContain("秘密のメモ");

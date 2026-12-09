@@ -43,6 +43,8 @@ export interface ControlCardsRuntimeDeps {
   postToControlChannel: (text: string) => Promise<boolean>;
   parseHumanCommands: HumanCommandParser;
   deskIssues?: () => DeskRequest[];
+  /** active なセッションの id と metadata (人間待ちのカードの出所)。 */
+  activeSessions: () => Promise<ReadonlyArray<{ id: string; metadata: string | null }>>;
   log: { info(message: string): void; warn(message: string): void };
 }
 
@@ -58,7 +60,7 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
     repo, parse: deps.parseHumanCommands, now: Date.now, id: randomUUID, projectOf: deps.projectOf, webUrl: deps.webUrl, onChange, log: deps.log,
   });
   const service = new ControlCardsService(repo, humanCommands, Date.now);
-  const sources = createCardSources(deps.db, { projectOf: deps.projectOf, webUrl: deps.webUrl,
+  const sources = createCardSources(deps.db, { projectOf: deps.projectOf, webUrl: deps.webUrl, activeSessions: deps.activeSessions,
     ...(deps.deskIssues ? { deskIssues: deps.deskIssues } : {}) });
   const triage = createTriageDispatch({
     repo, isEnabled: deps.isDotsTriageEnabled, state: deps.settings,

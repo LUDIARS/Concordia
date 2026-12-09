@@ -8,28 +8,29 @@
 
 import { CHANNEL_TOPIC } from "./post-replies.js";
 import type { GoalActor } from "./domain.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import type { DailyGoalRunService } from "./service.js";
 import type { DailyGoalSurfacePort, SurfaceActor } from "./surface-port.js";
 
 export function createDailyGoalSurface(service: DailyGoalRunService, opts: {
-  roleOf: (userId: string) => GoalActor["role"];
+  roleOf: (userId: string) => Awaitable<GoalActor["role"]>;
   isEnabled: () => boolean;
   now?: () => number;
 }): DailyGoalSurfacePort {
   const now = opts.now ?? Date.now;
-  const actor = (input: SurfaceActor): GoalActor => ({ platform: "discord", ...input, role: opts.roleOf(input.userId) });
+  const actor = async (input: SurfaceActor): Promise<GoalActor> => ({ platform: "discord", ...input, role: await opts.roleOf(input.userId) });
   const { repo, alerts } = service.deps;
   return {
     isEnabled: opts.isEnabled,
     channelTopic: () => CHANNEL_TOPIC,
     intake: {
-      post: (input) => service.intake.intakePost({ text: input.text, messageId: input.messageId, actor: actor(input.actor), now: now() }),
-      edited: (input) => service.intake.postEdited({ text: input.text, messageId: input.messageId, actor: actor(input.actor), now: now() }),
-      threadReply: async (input) => service.intake.supplementDraft({ threadId: input.threadId, text: input.text, actor: actor(input.actor), now: now() }),
+      post: async (input) => service.intake.intakePost({ text: input.text, messageId: input.messageId, actor: await actor(input.actor), now: now() }),
+      edited: async (input) => service.intake.postEdited({ text: input.text, messageId: input.messageId, actor: await actor(input.actor), now: now() }),
+      threadReply: async (input) => service.intake.supplementDraft({ threadId: input.threadId, text: input.text, actor: await actor(input.actor), now: now() }),
       attachThread: async (draftId, threadId) => service.intake.attachThread(draftId, threadId, now()),
     },
-    stop: async (goalId, input) => service.stopByHuman(goalId, actor(input), now()),
-    resendSummary: (date, input) => service.resendSummary(date, actor(input), now()),
+    stop: async (goalId, input) => service.stopByHuman(goalId, await actor(input), now()),
+    resendSummary: async (date, input) => service.resendSummary(date, await actor(input), now()),
     cards: {
       pending: async (at) => repo.pendingCards(at),
       unknown: async () => repo.unknownCards(),

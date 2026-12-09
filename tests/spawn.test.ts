@@ -20,7 +20,7 @@ import {
 } from "../src/control/spawner.js";
 import { spawnRouter } from "../src/api/spawn.js";
 import { TeamsRepo } from "../src/db/teams-repo.js";
-import { makeTestDb } from "./helpers/db.js";
+import { testDbPort, makeTestDb } from "./helpers/db.js";
 
 describe("spawn token", () => {
   let cwd: string;
@@ -315,8 +315,8 @@ describe("spawn router (Hono)", () => {
   it("POST / rejects subsidiary-owned teams from the head-office endpoint", async () => {
     const db = makeTestDb();
     try {
-      const teams = new TeamsRepo(db);
-      const team = teams.create({ name: "Child", slug: "child", subsidiary_id: "sub-child" });
+      const teams = new TeamsRepo(testDbPort(db));
+      const team = await teams.create({ name: "Child", slug: "child", subsidiary_id: "sub-child" });
       const app = spawnRouter({ cwd, teams });
       const token = readFileSync(join(cwd, ".spawn.token"), "utf8").trim();
 

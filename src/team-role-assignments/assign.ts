@@ -1,6 +1,7 @@
 import { decideMemberChange, selectAssignableRole } from "./policy.js";
 import type { AssignmentRole, MemberChangeStatus, RoleAssignmentAction, RoleSelectionError } from "./policy.js";
 import type { MemberTags } from "./member-tags.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface RoleAssignmentRequest {
   role_name: string;
@@ -53,7 +54,7 @@ export interface TeamRoleSettings {
 }
 
 interface AssignmentPorts {
-  findTeam(teamId: string): TeamRoleSettings | null;
+  findTeam(teamId: string): Awaitable<TeamRoleSettings | null>;
   guildFor(subsidiaryId: string | null): TeamRoleGuild | null;
   startAudit(audit: AssignmentAudit): Promise<string>;
   recordResult(auditId: string, result: MemberResult): Promise<void>;
@@ -62,7 +63,7 @@ interface AssignmentPorts {
 export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
   const pendingByGuild = new Map<string, Promise<void>>();
   return async ({ teamId, actor, request, selectionGuard }) => {
-    const team = ports.findTeam(teamId);
+    const team = await ports.findTeam(teamId);
     if (!team) return { error: "team_not_found" };
     const guild = ports.guildFor(team.subsidiaryId);
     if (!guild) return { error: "discord_unavailable" };
@@ -71,7 +72,7 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
 
     const previous = pendingByGuild.get(guild.id) ?? Promise.resolve();
     const work = previous.then(async (): Promise<AssignmentOutcome> => {
-      const current = ports.findTeam(teamId);
+      const current = await ports.findTeam(teamId);
       if (!current || current.subsidiaryId !== team.subsidiaryId) return { error: "team_not_found" };
       if (selectionGuard && !selectionGuard.isCurrent(current)) return { error: "role_changed" };
       const audit: AssignmentAudit = {
@@ -95,8 +96,8 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
       const auditId = await ports.startAudit(audit);
       const results: MemberResult[] = [];
       for (const userId of audit.userIds) {
-        const result = await assignMember(guild, userId, selection.roleId, request.role_name, audit, auditId, () => {
-          const latest = ports.findTeam(teamId);
+        const result = await assignMember(guild, userId, selection.roleId, request.role_name, audit, auditId, async () => {
+          const latest = await ports.findTeam(teamId);
           return latest !== null && latest.subsidiaryId === team.subsidiaryId &&
             latest.roleNames.includes(request.role_name) && (!selectionGuard || selectionGuard.isCurrent(latest));
         });
@@ -118,14 +119,14 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
 
 async function assignMember(
   guild: TeamRoleGuild, userId: string, roleId: string, roleName: string,
-  audit: AssignmentAudit, auditId: string, stillConfigured: () => boolean,
+  audit: AssignmentAudit, auditId: string, stillConfigured: () => Promise<boolean>,
 ): Promise<MemberResult> {
   const discord_user_id = userId;
   const member = await guild.readMember(userId, roleId);
   if ("error" in member) return memberFailure(discord_user_id, member.error);
   const decision = decideMemberChange(audit.action, member.hasRole, audit.dryRun);
   if (decision.mutate) {
-    if (!stillConfigured()) return memberFailure(discord_user_id, "role_changed");
+    if (!(await stillConfigured())) return memberFailure(discord_user_id, "role_changed");
     const error = await guild.changeMember(userId, roleId, roleName, audit.action, auditId);
     if (error) return memberFailure(discord_user_id, error);
   }

@@ -46,13 +46,13 @@ export function startTeamAiWork(input: {
 
   async function reconcile(key: string, teamId: string): Promise<void> {
     const request = input.port.get(key.slice(prefix.length));
-    const team = teams.find(teamId);
+    const team = await teams.find(teamId);
     if (!request?.task_reference || request.task_reference.length > 100 || !ACTIO_REFERENCE.test(request.task_reference)
       || !team?.discord_category_id || team.subsidiary_id !== null) return;
-    const project = resolveTeamDeskProject(teams.repos(teamId), settings.projects());
+    const project = resolveTeamDeskProject(await teams.repos(teamId), settings.projects());
     if (!project || project.code.toLowerCase() !== request.requested_project || project.code !== request.project_code
       || !request.routing_repo || repositoryKey(project.repoPath) !== repositoryKey(request.routing_repo)) return;
-    const forumId = teams.surfaceChannelId(teamId, TEAM_AI_WORK);
+    const forumId = await teams.surfaceChannelId(teamId, TEAM_AI_WORK);
     if (!forumId) return;
     const receiptKey = `team_ai_work_receipt:${guild.id}:${request.task_reference}`;
     const marker = request.task_reference;

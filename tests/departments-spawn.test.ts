@@ -16,14 +16,14 @@ function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response
   }));
 }
 
-function createDepartment(env: Env, input: {
+async function createDepartment(env: Env, input: {
   name: string;
   slug: string;
   subsidiary_id?: string | null;
   launch?: Record<string, string>;
   projects?: string[];
 }) {
-  const result = env.departmentService.create({
+  const result = await env.departmentService.create({
     subsidiary_id: input.subsidiary_id ?? null,
     name: input.name,
     slug: input.slug,
@@ -49,7 +49,7 @@ describe("department-aware spawn", () => {
   }, 30_000);
 
   it("applies department defaults and records the department on the spawned session", async () => {
-    const ops = createDepartment(env, {
+    const ops = await createDepartment(env, {
       name: "運用部", slug: "ops", launch: { provider: "codex", reasoning_effort: "high" },
     });
 
@@ -79,7 +79,7 @@ describe("department-aware spawn", () => {
   });
 
   it("keeps an explicit provider over the department default (CC-DEPT-INV-05)", async () => {
-    const ops = createDepartment(env, { name: "運用部", slug: "ops", launch: { provider: "codex" } });
+    const ops = await createDepartment(env, { name: "運用部", slug: "ops", launch: { provider: "codex" } });
     const response = await spawnSession(env, { department: ops.id, provider: "claude", cwd: env.logsDir });
     expect(response.status).toBe(200);
     expect(spawnCalls[0]?.provider).toBe("claude");
@@ -87,9 +87,9 @@ describe("department-aware spawn", () => {
 
   it("rejects unknown, archived and foreign departments before spawning", async () => {
     const child = env.subsidiary.create({ name: "child", platform: "discord" });
-    const headOffice = createDepartment(env, { name: "開発部", slug: "dev" });
-    const archived = createDepartment(env, { name: "旧部", slug: "old" });
-    env.departmentService.setArchived(archived.id, true);
+    const headOffice = await createDepartment(env, { name: "開発部", slug: "dev" });
+    const archived = await createDepartment(env, { name: "旧部", slug: "old" });
+    await env.departmentService.setArchived(archived.id, true);
 
     const unknown = await spawnSession(env, { department: "dept_missing", cwd: env.logsDir });
     expect(unknown.status).toBe(404);
@@ -102,7 +102,7 @@ describe("department-aware spawn", () => {
   });
 
   it("refuses a raw cwd for a department with assigned projects (CC-DEPT-INV-04)", async () => {
-    const dev = createDepartment(env, { name: "開発部", slug: "dev", projects: ["Concordia"] });
+    const dev = await createDepartment(env, { name: "開発部", slug: "dev", projects: ["Concordia"] });
     const response = await spawnSession(env, { department: dev.id, cwd: env.logsDir });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "department_cwd_not_allowed" });
@@ -110,9 +110,9 @@ describe("department-aware spawn", () => {
   });
 
   it("infers the department from a team and rejects a conflicting department (CC-DEPT-INV-07)", async () => {
-    const dev = createDepartment(env, { name: "開発部", slug: "dev" });
-    const ops = createDepartment(env, { name: "運用部", slug: "ops" });
-    const team = env.teams.create({ name: "Cc", slug: "cc", department_id: dev.id });
+    const dev = await createDepartment(env, { name: "開発部", slug: "dev" });
+    const ops = await createDepartment(env, { name: "運用部", slug: "ops" });
+    const team = await env.teams.create({ name: "Cc", slug: "cc", department_id: dev.id });
 
     const conflicting = await spawnSession(env, { team: team.id, department: ops.id, cwd: env.logsDir });
     expect(await conflicting.json()).toEqual({ error: "team_department_mismatch" });
@@ -174,7 +174,7 @@ describe("department-aware delegation invoke", () => {
   }
 
   it("records the department on the run", async () => {
-    const created = env.departmentService.create({
+    const created = await env.departmentService.create({
       subsidiary_id: null, name: "開発部", slug: "dev", settings: { launch: {}, projects: [] },
     });
     if (!created.ok) throw new Error("setup failed");
@@ -187,7 +187,7 @@ describe("department-aware delegation invoke", () => {
 
   it("rejects a department owned by another organization", async () => {
     const child = env.subsidiary.create({ name: "child", platform: "discord" });
-    const created = env.departmentService.create({
+    const created = await env.departmentService.create({
       subsidiary_id: child.id, name: "開発部", slug: "dev", settings: { launch: {}, projects: [] },
     });
     if (!created.ok) throw new Error("setup failed");

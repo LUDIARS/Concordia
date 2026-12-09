@@ -71,7 +71,7 @@ const spawnPlainCommand: DiscordCommandSpec = {
     const focused = String(focusedOption.value ?? "").toLowerCase();
     if (focusedOption.name === "team") {
       // 子会社 guild で本社 / 他社の team 名を補完候補に出さない。
-      const teams = deps.subsidiaryId ? deps.teams?.listForSubsidiary(deps.subsidiaryId) ?? [] : deps.teams?.list() ?? [];
+      const teams = (deps.subsidiaryId ? await deps.teams?.listForSubsidiary(deps.subsidiaryId) : await deps.teams?.list()) ?? [];
       await interaction.respond(toTeamChoices(teams, focused));
       return;
     }
@@ -125,7 +125,7 @@ const spawnPlainCommand: DiscordCommandSpec = {
     const ix = target.ix;
     if (!await guardSubsidiarySpawn(interaction, deps, { project, cwd, task })) return;
 
-    const team = resolveSpawnTeam(interaction, deps, requestedTeam);
+    const team = await resolveSpawnTeam(interaction, deps, requestedTeam);
     if (!project && !cwd && !team) {
       await ix.reply({
         content: "作業対象プロジェクトを特定できません。`project`、個別リポジトリの `cwd`、または `team` を指定してください。Castra 直下では起動しません。",

@@ -12,14 +12,15 @@
  */
 
 import type { DepartmentRow } from "../db/departments-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import { applyDepartmentLaunchDefaults, type DepartmentLaunchDenial, type DepartmentLaunchRequest, type ResolvedDepartmentLaunch } from "./launch-defaults.js";
 import { checkDepartmentOwnership, reconcileTeamDepartment, type DepartmentOwnershipDenial } from "./ownership.js";
 import { parseDepartmentSettings } from "./settings.js";
 
 export interface DepartmentLookupPort {
-  find(id: string): DepartmentRow | null;
+  find(id: string): Awaitable<DepartmentRow | null>;
   /** 会社の稼働中の既定部署 (spec/feature/departments.md §9.2)。 */
-  findDefault?(subsidiaryId: string | null): DepartmentRow | null;
+  findDefault?(subsidiaryId: string | null): Awaitable<DepartmentRow | null>;
 }
 
 export interface DepartmentLaunchInput {
@@ -53,16 +54,16 @@ export type DepartmentLaunchResolution =
   | { ok: true; department: DepartmentRow | null; launch: ResolvedDepartmentLaunch }
   | { ok: false; error: DepartmentLaunchError };
 
-export function resolveDepartmentLaunch(
+export async function resolveDepartmentLaunch(
   departments: DepartmentLookupPort,
   input: DepartmentLaunchInput,
-): DepartmentLaunchResolution {
+): Promise<DepartmentLaunchResolution> {
   const reconciled = reconcileTeamDepartment(input.teamDepartmentId, input.departmentId);
   if (!reconciled.ok) return { ok: false, error: reconciled.denial };
   const passthrough = asResolved(input.request);
   const department = reconciled.departmentId
-    ? departments.find(reconciled.departmentId)
-    : input.useOrganizationDefault ? departments.findDefault?.(input.organizationId) ?? null : null;
+    ? await departments.find(reconciled.departmentId)
+    : input.useOrganizationDefault ? (await departments.findDefault?.(input.organizationId)) ?? null : null;
   if (!reconciled.departmentId && !department) return { ok: true, department: null, launch: passthrough };
   if (!department) return { ok: false, error: "department_not_found" };
   const ownership = checkDepartmentOwnership(department, input.organizationId);

@@ -150,7 +150,7 @@ export interface HarnessSessionApiDeps {
   sessionScope?: (sessionId: string) => Awaitable<string | null>;
   sessionContext?: (sessionId: string) => HarnessSessionContext | null | Promise<HarnessSessionContext | null>;
   /** 部署の自然文ルール (rules_text) の読出し。 未注入なら部署層は harness_rules の行だけ。 */
-  departmentRules?: (departmentId: string) => DepartmentRuleSource | null;
+  departmentRules?: (departmentId: string) => Awaitable<DepartmentRuleSource | null>;
   projectPolicy?: (cwd: string) => Promise<ProjectHarnessPolicy>;
   strongImplModels?: () => string[];
   /**
@@ -242,7 +242,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
   const sessionRules = async (sessionId: string | undefined): Promise<IntentHarnessRule[]> => {
     const context = sessionId ? (await deps.sessionContext?.(sessionId)) ?? null : null;
     const scope = { teamId: context?.teamId ?? null, departmentId: context?.departmentId ?? null };
-    const department = scope.departmentId ? deps.departmentRules?.(scope.departmentId) ?? null : null;
+    const department = scope.departmentId ? (await deps.departmentRules?.(scope.departmentId)) ?? null : null;
     return layerSessionRules(await deps.rules.listForScope(scope), scope, department);
   };
 

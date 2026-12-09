@@ -180,18 +180,18 @@ export interface DelegationServiceDeps {
    * task 文面に一致した定型手順ブロックを返す。 不在・不一致・失敗は null (fail-soft)。
    */
   commandPatterns?: (taskText: string) => Promise<string | null>;
-  teamRules?: (teamIdOrSlug: string) => {
+  teamRules?: (teamIdOrSlug: string) => Awaitable<{
     id: string;
     team: string;
     rules: string;
     subsidiaryId: string | null;
     /** チームの所属部署。 無所属は null (spec/feature/departments.md §3)。 */
     departmentId?: string | null;
-  } | null;
+  } | null>;
   /** 部署の照会。 department 指定の委託で所有・廃止を検証する。 */
   departments?: DepartmentLookupPort;
   /** team settings `pr_rules` (teams §3.1)。 委託 brief の base branch 案内へ反映する。 */
-  teamPrRules?: (teamIdOrSlug: string) => { base: string; push: "revisor" } | null;
+  teamPrRules?: (teamIdOrSlug: string) => Awaitable<{ base: string; push: "revisor" } | null>;
   /**
    * 実装委託の追跡タスクを起票する Memoria の口。 composition root で遅延解決するため
    * 関数で受ける。 未注入・失敗は fail-soft (委託は止めず、 未起票を本文へ書く)。
@@ -323,7 +323,7 @@ export class DelegationService {
     }
     input = { ...input, subsidiary_id: subsidiaryId };
     const requestedTeamValue = typeof input.options?.team === "string" ? input.options.team.trim() : "";
-    const requestedTeam = requestedTeamValue ? this.deps.teamRules?.(requestedTeamValue) ?? null : null;
+    const requestedTeam = requestedTeamValue ? (await this.deps.teamRules?.(requestedTeamValue)) ?? null : null;
     if (requestedTeamValue && !requestedTeam) {
       return { ok: false, error: `unknown team: ${requestedTeamValue}` };
     }
@@ -340,7 +340,7 @@ export class DelegationService {
       return { ok: false, error: "department registry unavailable" };
     }
     if (this.deps.departments) {
-      const department = resolveDepartmentLaunch(this.deps.departments, {
+      const department = await resolveDepartmentLaunch(this.deps.departments, {
         departmentId: requestedDepartment,
         organizationId: subsidiaryId,
         teamDepartmentId: requestedTeam?.departmentId ?? null,
@@ -763,12 +763,13 @@ export class DelegationService {
     }
     // パートタイマーの協調文脈は parttimer-inject が本文内に必要分だけ持つので、
     // 前置きの Concordia コンテキストは載せない。
+    const contextTeam = typeof effectiveOptions.team === "string" ? effectiveOptions.team : null;
     const contextBlock = articleBrief || isParttimer ? "" : buildDelegationContext(
       this.deps.concordiaUrl,
       manualContent ? { kind: manualKind, content: manualContent } : null,
       commandPatternBlock,
-      typeof effectiveOptions.team === "string" ? this.deps.teamRules?.(effectiveOptions.team) ?? null : null,
-      typeof effectiveOptions.team === "string" ? this.deps.teamPrRules?.(effectiveOptions.team) ?? null : null,
+      contextTeam !== null ? (await this.deps.teamRules?.(contextTeam)) ?? null : null,
+      contextTeam !== null ? (await this.deps.teamPrRules?.(contextTeam)) ?? null : null,
       resolveMajorInjectContent("delegation.persona_context", this.deps.majorInject),
     );
     // 実装委託は 1 通で全部渡す (段階注入は 2026-08-21 に廃止)。 why + タスク本文 +

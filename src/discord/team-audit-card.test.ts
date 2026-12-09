@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "../db/schema.js";
 import { TeamsRepo } from "../db/teams-repo.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 import { postTeamAuditCard } from "./team-audit-card.js";
 
 function makeDb() {
@@ -25,8 +26,8 @@ describe("postTeamAuditCard", () => {
   it("posts aggregate role assignment outcomes without team or member names or target IDs", async () => {
     const db = makeDb();
     try {
-      const repo = new TeamsRepo(db);
-      const team = repo.create({ name: "private-person-name", slug: "private-person-slug" });
+      const repo = new TeamsRepo(testDbPort(db));
+      const team = await repo.create({ name: "private-person-name", slug: "private-person-slug" });
       db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'notice')").run(team.id);
       const send = vi.fn(async (_payload: unknown) => undefined);
       const guild = makeGuild({ send });
@@ -45,8 +46,8 @@ describe("postTeamAuditCard", () => {
   });
   it("posts once to the team's AI通知 surface", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Alpha", slug: "alpha" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Alpha", slug: "alpha" });
     db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'chan-AI通知')").run(team.id);
     const send = vi.fn(async () => undefined);
     const guild = makeGuild({ send });
@@ -63,8 +64,8 @@ describe("postTeamAuditCard", () => {
 
   it("does not repost the same event on redelivery/restart (idempotent)", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Beta", slug: "beta" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Beta", slug: "beta" });
     db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'chan-AI通知')").run(team.id);
     const send = vi.fn(async () => undefined);
     const guild = makeGuild({ send });
@@ -79,8 +80,8 @@ describe("postTeamAuditCard", () => {
 
   it("posts distinct same-second changes with the same fields", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Beta", slug: "beta" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Beta", slug: "beta" });
     db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'chan-AI通知')").run(team.id);
     const send = vi.fn(async () => undefined);
     const guild = makeGuild({ send });
@@ -100,8 +101,8 @@ describe("postTeamAuditCard", () => {
 
   it("skips safely without throwing when the AI通知 surface is not provisioned", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Gamma", slug: "gamma" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Gamma", slug: "gamma" });
     const send = vi.fn(async () => undefined);
     const guild = makeGuild({ send });
 
@@ -117,8 +118,8 @@ describe("postTeamAuditCard", () => {
 
   it("does not consume the dedupe claim when the surface is missing, so a later provision can still post", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Delta", slug: "delta" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Delta", slug: "delta" });
     const send = vi.fn(async () => undefined);
 
     await postTeamAuditCard(
@@ -139,8 +140,8 @@ describe("postTeamAuditCard", () => {
 
   it("posts an owned team audit from a subsidiary runtime after caller scope validation", async () => {
     const db = makeDb();
-    const repo = new TeamsRepo(db);
-    const team = repo.create({ name: "Epsilon", slug: "epsilon" });
+    const repo = new TeamsRepo(testDbPort(db));
+    const team = await repo.create({ name: "Epsilon", slug: "epsilon" });
     db.prepare("INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, 'AI通知', 'chan-AI通知')").run(team.id);
     const send = vi.fn(async () => undefined);
     const guild = makeGuild({ send });

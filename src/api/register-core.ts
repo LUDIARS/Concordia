@@ -738,7 +738,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       // 止めた依頼者は組織キー予算の起動前の判定で断る (止めた記録を残すため)。
       blocked: false,
       authority: deps.inputAuthority ? deps.inputAuthority(requester.platform, requester.id) : null,
-      roster: deps.staff?.find(requester.platform, requester.id) ?? null,
+      roster: (await deps.staff?.find(requester.platform, requester.id)) ?? null,
     });
     if (!acceptance.ok) return { ok: false, error: acceptance.error, status: 403 };
     const target = await resolveConsultApiLaunchTarget(body);
@@ -876,16 +876,16 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       isThinkingEnabled: async (sessionId) => isOutputEnabled(
         await resolveSessionOutputMode({
           sessionDepartmentId: async (id) => (await deps.repo.findSession(id))?.department_id ?? null,
-          departmentSettingsJson: (id) => deps.departments?.find(id)?.settings_json ?? null,
-          departmentIdentity: (id) => deps.departments?.find(id) ?? null,
+          departmentSettingsJson: async (id) => (await deps.departments?.find(id))?.settings_json ?? null,
+          departmentIdentity: async (id) => (await deps.departments?.find(id)) ?? null,
         }, sessionId, "thinking"),
         deps.adminState.getThinkingMessagesEnabled(),
       ),
       resolveCcWorkflowEnabled: () => deps.adminState.getCcWorkflowEnabled(),
       summarizePromptTitle: deps.harnessRunClaude ? createHaikuPromptTitleSummarizer((prompt, options) => runAvailableText(prompt, { tier: "low", timeoutMs: options?.timeoutMs })) : undefined,
       // 部署の起動時の注入方針 (departments.md §9.5)。 壊れた設定は全部送る側へ倒す (表示の出し分けだけで権限には効かない)。
-      departmentStartupInject: (departmentId) => {
-        const department = deps.departments?.find(departmentId);
+      departmentStartupInject: async (departmentId) => {
+        const department = await deps.departments?.find(departmentId);
         if (!department) return "full";
         try {
           return parseDepartmentSettings(department.settings_json).startup_inject;
@@ -979,18 +979,18 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // (spec/feature/local-pr-merge-authorization.md)。
     managedProjects: {
       isRegisteredProject: (repoOrigin) => deps.projectCodes.findByRepoOrigin(repoOrigin) !== null,
-      isTeamRepo: (repoOrigin) => {
+      isTeamRepo: async (repoOrigin) => {
         const target = normalizeRepoOrigin(repoOrigin).toLowerCase();
         if (!target) return false;
-        return (deps.teams?.listRepoAssignments() ?? [])
+        return ((await deps.teams?.listRepoAssignments()) ?? [])
           .some((row) => normalizeRepoOrigin(row.repo_origin).toLowerCase() === target);
       },
     },
   }));
   if (deps.githubIssueWorkflow) {
     const github = deps.githubIssueWorkflow;
-    app.route("/v1/github", githubRouter({ ...github, notifyTeamUpdate: (repo, event, action) => {
-      for (const row of deps.teams?.listRepoAssignments() ?? []) {
+    app.route("/v1/github", githubRouter({ ...github, notifyTeamUpdate: async (repo, event, action) => {
+      for (const row of (await deps.teams?.listRepoAssignments()) ?? []) {
         if (normalizeRepoOrigin(row.repo_origin).toLowerCase() !== repo.toLowerCase()) continue;
         eventBus.emit({ type: "team.card_requested", team_id: row.team_id, kind: "github-update",
           title: "GitHub 更新", body: [repo, event, action].filter(Boolean).join(" · "), ts: Math.floor(Date.now() / 1000) });
@@ -1278,7 +1278,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           const session = await deps.repo.findSession(sessionId);
           return session ? session.department_id ?? null : undefined;
         },
-        department: (id) => departments?.find(id) ?? null,
+        department: async (id) => (await departments?.find(id)) ?? null,
         useCase: (id) => useCases.find(id),
       },
     }));
@@ -1336,9 +1336,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     app.route("/v1/harness/conflux", harnessConfluxRouter(conflux));
     // 部署のユースケースが read-only なら編集と git の書き込みを止める
     // (spec/feature/dialogue-context.md §3)。 廃止したユースケースは強制しない。
-    const isSessionUseCaseReadOnly = (departmentId: string | null): boolean => {
+    const isSessionUseCaseReadOnly = async (departmentId: string | null): Promise<boolean> => {
       if (!departmentId) return false;
-      const department = deps.departments?.find(departmentId);
+      const department = await deps.departments?.find(departmentId);
       const useCase = department?.use_case_id ? deps.useCases?.find(department.use_case_id) : null;
       return Boolean(useCase && useCase.archived_at === null && useCase.work_mode === "read-only");
     };
@@ -1363,8 +1363,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         runClaude: deps.harnessRunClaude,
         blackbox: deps.harnessBlackbox,
         // 部署の自然文ルール (spec/feature/departments.md §6)。 廃止済みでも所属セッションには渡す。
-        departmentRules: (id) => {
-          const department = deps.departments?.find(id);
+        departmentRules: async (id) => {
+          const department = await deps.departments?.find(id);
           return department ? { id: department.id, name: department.name, rules_text: department.rules_text } : null;
         },
         // outside-scope 述語のスコープ源: target_project (明示) → repo_path (暗黙) の leaf。
@@ -1383,7 +1383,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           const projectPolicyRow = s.repo_origin ? deps.projectCodes.findByRepoOrigin(s.repo_origin) :
             deps.projectCodes.list().find((entry) => entry.repo_path.replace(/\\/g, "/").toLowerCase() === s.repo_path?.replace(/\\/g, "/").toLowerCase());
           const teamId = contract?.team?.value ?? s.team_id ?? null;
-          const teamRow = teamId ? deps.teams?.find(teamId) ?? null : null;
+          const teamRow = teamId ? (await deps.teams?.find(teamId)) ?? null : null;
           const teamSettings = teamRow ? parseTeamSettings(teamRow) : null;
           const inquiryRun = await deps.delegation.findRun(
             typeof metadata.delegation_run_id === "string" ? metadata.delegation_run_id : "",
@@ -1438,7 +1438,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             contractScopeDirs: contract?.scope_dirs?.value,
             teamId,
             departmentId: s.department_id ?? null,
-            useCaseReadOnly: isSessionUseCaseReadOnly(s.department_id ?? null),
+            useCaseReadOnly: await isSessionUseCaseReadOnly(s.department_id ?? null),
             teamTestPolicy: teamSettings?.test_policy,
             teamWorktreePolicy: teamSettings?.worktree,
             teamVisibility: teamSettings?.visibility,
@@ -1549,7 +1549,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         ? body.source_discord_channel_id.trim()
         : null;
     const requestedTeamValue = typeof body.team === "string" && body.team.trim() ? body.team.trim() : null;
-    const requestedTeam = requestedTeamValue ? deps.teams?.findByIdOrSlug(requestedTeamValue) ?? null : null;
+    const requestedTeam = requestedTeamValue ? (await deps.teams?.findByIdOrSlug(requestedTeamValue)) ?? null : null;
     if (requestedTeamValue && !deps.teams) {
       return c.json({ error: "team_registry_unavailable" }, 503);
     }
@@ -1582,7 +1582,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const launchRefusal = personalContractLaunchRefusal(launchOrigin.origin);
     let consultApiCandidate = false;
     if (deps.departments) {
-      const department = resolveDepartmentLaunch(deps.departments, {
+      const department = await resolveDepartmentLaunch(deps.departments, {
         departmentId: requestedDepartmentValue,
         organizationId: subsidiaryId,
         teamDepartmentId: requestedTeam?.department_id ?? null,
@@ -1667,7 +1667,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const projectlessConsult = deps.departments && requestedDepartmentId
       ? resolveProjectlessConsultLaunch({
         subsidiaryId,
-        department: deps.departments.find(requestedDepartmentId),
+        department: await deps.departments.find(requestedDepartmentId),
         specifiedScope: [
           ...(projectName ? ["project"] : []),
           ...(explicitCwd ? ["cwd"] : []),
@@ -1704,7 +1704,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (requestedTeam && !projectCwd && !explicitCwd) {
       const resolvedTeamCwd = await resolveTeamSpawnCwd({
         teamName: requestedTeam.name,
-        repoOrigins: deps.teams!.repos(requestedTeam.id),
+        repoOrigins: await deps.teams!.repos(requestedTeam.id),
         workspaceRoots: deps.adminState.getWorkspaceRoots(),
       });
       if (!resolvedTeamCwd.ok) return c.json({ error: resolvedTeamCwd.error }, 400);

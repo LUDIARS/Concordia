@@ -30,7 +30,7 @@ const buildRequest = z.object({
 
 export function confluxRouter(deps: {
   requests: Pick<ConfluxRequests, "spawn" | "lookup" | "build">;
-  identity: (token: string) => { actor_id: string; roles: string[] } | null;
+  identity: (token: string) => Promise<{ actor_id: string; roles: string[] } | null>;
   publicHost?: string;
   isLocalPeer?: (env: unknown) => boolean;
 }): Hono {
@@ -64,9 +64,9 @@ export function confluxRouter(deps: {
     const result = await deps.requests.build(parsed.data);
     return "error" in result ? c.json({ error: result.error }, result.status) : c.json(result, 202);
   });
-  app.get("/identity", (c) => {
+  app.get("/identity", async (c) => {
     const token = /^Bearer ([^\s,]{1,512})$/i.exec(c.req.header("authorization") ?? "")?.[1];
-    const identity = token && deps.identity(token);
+    const identity = token ? await deps.identity(token) : null;
     return identity ? c.json(identity) : c.json({ error: "unauthenticated" }, 401);
   });
   return app;

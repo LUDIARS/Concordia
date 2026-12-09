@@ -109,11 +109,11 @@ function safeJsonParse<T>(s: string, fallback: T): T {
   try { return JSON.parse(s) as T; } catch { return fallback; }
 }
 
-function serializeSubsidiaryTeam(repo: TeamsRepo, row: TeamRow) {
+async function serializeSubsidiaryTeam(repo: TeamsRepo, row: TeamRow) {
   return {
     ...row,
     settings: safeJsonParse(row.settings_json, {} as Record<string, unknown>),
-    repos: repo.repos(row.id),
+    repos: await repo.repos(row.id),
     suspended: row.suspended_at !== null,
   };
 }
@@ -165,7 +165,9 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
       delegations: deps.repo.listDelegations(row.id).map(serializeOwnedDelegation),
       locks: deps.repo.listLocks(row.id),
       requests: deps.repo.recentRequests(row.id, 50),
-      teams: teams?.listForSubsidiary(row.id).map((team) => serializeSubsidiaryTeam(teams, team)) ?? [],
+      teams: teams
+        ? await Promise.all((await teams.listForSubsidiary(row.id)).map((team) => serializeSubsidiaryTeam(teams, team)))
+        : [],
     });
   });
 
@@ -255,7 +257,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     const parsed = PatchSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     if (parsed.data.default_team_id) {
-      const team = deps.teams?.find(parsed.data.default_team_id);
+      const team = await deps.teams?.find(parsed.data.default_team_id);
       if (!team || team.subsidiary_id !== id) {
         return c.json({ error: "default_team_not_owned_by_subsidiary" }, 400);
       }
@@ -293,7 +295,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
 
   app.delete("/:id", async (c) => {
     const id = c.req.param("id");
-    if ((deps.teams?.listForSubsidiary(id).length ?? 0) > 0) {
+    if (((await deps.teams?.listForSubsidiary(id))?.length ?? 0) > 0) {
       return c.json({ error: "subsidiary_has_teams" }, 409);
     }
     await deps.manager.stop(id);

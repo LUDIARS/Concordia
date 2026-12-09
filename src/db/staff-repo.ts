@@ -9,7 +9,9 @@
  * (spec/feature/staff-roster.md §7 残課題)。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 import {
   STAFF_ROLES,
@@ -57,106 +59,82 @@ function toRow(raw: Record<string, unknown> | undefined): StaffMemberRow | null 
 }
 
 export class StaffRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /**
    * LLM アクセスを検知したときの記録。 初回は role=staff (ヒラ社員) で作り、 以降は
    * 表示名・プロファイル名・最終アクセス時刻だけを更新する。 プロファイル名は取得できた
    * ときだけ上書きし、 空文字で既存の名前を潰さない。
    */
-  touch(input: TouchStaffMemberInput): StaffMemberRow | null {
+  async touch(input: TouchStaffMemberInput): Promise<StaffMemberRow | null> {
     const userId = input.platformUserId.trim();
     if (!userId) return null;
-    const now = Date.now();
-    const displayName = (input.displayName ?? "").trim();
-    const profileName = (input.profileName ?? "").trim();
-    this.db.prepare(`
-      INSERT INTO staff_members(
-        platform, platform_user_id, display_name, profile_name,
-        role, note, first_seen_at, last_seen_at, updated_at
-      )
-      VALUES (?, ?, ?, ?, 'staff', '', ?, ?, ?)
-      ON CONFLICT(platform, platform_user_id) DO UPDATE SET
-        display_name  = CASE WHEN excluded.display_name  <> '' THEN excluded.display_name  ELSE display_name  END,
-        profile_name  = CASE WHEN excluded.profile_name  <> '' THEN excluded.profile_name  ELSE profile_name  END,
-        last_seen_at  = excluded.last_seen_at
-    `).run(input.platform, userId, displayName, profileName, now, now, now);
-    return this.find(input.platform, userId);
+    return inWriteTransaction(this.db, async (tx) => {
+      await touchOn(tx, input.platform, userId, input);
+      return findOn(tx, input.platform, userId);
+    });
   }
 
-  find(platform: StaffPlatform, platformUserId: string): StaffMemberRow | null {
-    const userId = platformUserId.trim();
-    if (!userId) return null;
-    return toRow(this.db.prepare(
-      `SELECT * FROM staff_members WHERE platform = ? AND platform_user_id = ?`,
-    ).get(platform, userId) as Record<string, unknown> | undefined);
+  async find(platform: StaffPlatform, platformUserId: string): Promise<StaffMemberRow | null> {
+    return findOn(this.db, platform, platformUserId);
   }
 
   /**
    * 権限判定の唯一の入口。 未登録は null (= ヒラ社員相当) を返す。
    * 拠点では本社から配られた役職 (SPEC-FED-STAFF-ROLES) と比べて高いほうを返す。
    */
-  roleOf(platform: StaffPlatform, platformUserId: string): StaffRole | null {
-    const local = this.find(platform, platformUserId)?.role ?? null;
-    return higherRole(local, hqRoleOf(this.hqStaffRoles(), platform, platformUserId.trim()));
+  async roleOf(platform: StaffPlatform, platformUserId: string): Promise<StaffRole | null> {
+    const local = (await this.find(platform, platformUserId))?.role ?? null;
+    return higherRole(local, hqRoleOf(await this.hqStaffRoles(), platform, platformUserId.trim()));
   }
 
   /** 本社から配られた役職 (拠点だけが持つ。 本社自身・連合なしでは空)。 */
-  private hqStaffRoles() {
-    const row = this.db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get(HQ_STAFF_ROLES_KEY) as
-      { value: string } | undefined;
+  private async hqStaffRoles() {
+    const row = await queryOne<{ value: string }>(this.db, `SELECT value FROM schema_meta WHERE key = ?`, [HQ_STAFF_ROLES_KEY]);
     return parseHqStaffRoles(row?.value);
   }
 
-  list(options: { platform?: StaffPlatform } = {}): StaffMemberRow[] {
+  async list(options: { platform?: StaffPlatform } = {}): Promise<StaffMemberRow[]> {
     const rows = options.platform
-      ? this.db.prepare(
-        `SELECT * FROM staff_members WHERE platform = ? ORDER BY last_seen_at DESC`,
-      ).all(options.platform)
-      : this.db.prepare(`SELECT * FROM staff_members ORDER BY last_seen_at DESC`).all();
-    return (rows as Record<string, unknown>[]).map((raw) => toRow(raw)!);
+      ? await this.db.query(`SELECT * FROM staff_members WHERE platform = ? ORDER BY last_seen_at DESC`, [options.platform])
+      : await this.db.query(`SELECT * FROM staff_members ORDER BY last_seen_at DESC`);
+    return rows.map((raw) => toRow(raw)!);
   }
 
   /** 役職 / メモの更新 (人間の操作)。 存在しない行は作らない。 */
-  update(
+  async update(
     platform: StaffPlatform,
     platformUserId: string,
     patch: UpdateStaffMemberInput,
-  ): StaffMemberRow | null {
-    const current = this.find(platform, platformUserId);
-    if (!current) return null;
-    this.db.prepare(`
-      UPDATE staff_members SET role = ?, note = ?, updated_at = ?
-      WHERE platform = ? AND platform_user_id = ?
-    `).run(
-      patch.role ?? current.role,
-      patch.note ?? current.note,
-      Date.now(),
-      platform,
-      current.platform_user_id,
-    );
-    return this.find(platform, current.platform_user_id);
+  ): Promise<StaffMemberRow | null> {
+    return inWriteTransaction(this.db, (tx) => updateOn(tx, platform, platformUserId, patch));
   }
 
   /**
    * 名簿への手動追加。 まだ発言していないユーザに先に役職を与えるための入口
    * (Discord user ID を直接入力する)。 既存行があれば役職だけ更新する。
    */
-  upsertManual(input: TouchStaffMemberInput & { role: StaffRole; note?: string }): StaffMemberRow | null {
-    const created = this.touch(input);
-    if (!created) return null;
-    return this.update(input.platform, created.platform_user_id, {
-      role: input.role,
-      note: input.note ?? created.note,
+  async upsertManual(input: TouchStaffMemberInput & { role: StaffRole; note?: string }): Promise<StaffMemberRow | null> {
+    const userId = input.platformUserId.trim();
+    if (!userId) return null;
+    return inWriteTransaction(this.db, async (tx) => {
+      await touchOn(tx, input.platform, userId, input);
+      const created = await findOn(tx, input.platform, userId);
+      if (!created) return null;
+      return updateOn(tx, input.platform, created.platform_user_id, {
+        role: input.role,
+        note: input.note ?? created.note,
+      });
     });
   }
 
-  remove(platform: StaffPlatform, platformUserId: string): boolean {
+  async remove(platform: StaffPlatform, platformUserId: string): Promise<boolean> {
     const userId = platformUserId.trim();
     if (!userId) return false;
-    const result = this.db.prepare(
+    const result = await this.db.exec(
       `DELETE FROM staff_members WHERE platform = ? AND platform_user_id = ?`,
-    ).run(platform, userId);
+      [platform, userId],
+    );
     return result.changes > 0;
   }
 
@@ -164,8 +142,8 @@ export class StaffRepo {
    * ある操作を実行できる社員の人数 (platform 別)。 リアクションワークフローの
    * 「実行可能ユーザーなし」判定に使う。
    */
-  countByCapability(platform: StaffPlatform, capability: StaffCapability): number {
-    const byRole = this.counts()[platform];
+  async countByCapability(platform: StaffPlatform, capability: StaffCapability): Promise<number> {
+    const byRole = (await this.counts())[platform];
     return STAFF_ROLES.reduce(
       (total, role) => total + (capabilityAllowed(role, capability) ? byRole[role] : 0),
       0,
@@ -173,15 +151,15 @@ export class StaffRepo {
   }
 
   /** platform / 役職ごとの件数 (WebUI のサマリと「執行役員が未登録」警告に使う)。 */
-  counts(): Record<StaffPlatform, Record<StaffRole, number>> {
+  async counts(): Promise<Record<StaffPlatform, Record<StaffRole, number>>> {
     const empty = (): Record<StaffRole, number> => ({ staff: 0, manager: 0, executive: 0 });
     const out: Record<StaffPlatform, Record<StaffRole, number>> = {
       discord: empty(),
       slack: empty(),
     };
-    const rows = this.db.prepare(
+    const rows = await this.db.query<{ platform: string; role: string; n: number }>(
       `SELECT platform, role, COUNT(*) AS n FROM staff_members GROUP BY platform, role`,
-    ).all() as Array<{ platform: string; role: string; n: number }>;
+    );
     for (const row of rows) {
       if (row.platform !== "discord" && row.platform !== "slack") continue;
       if (!isStaffRole(row.role)) continue;
@@ -189,4 +167,52 @@ export class StaffRepo {
     }
     return out;
   }
+}
+
+async function findOn(db: DbQueryable, platform: StaffPlatform, platformUserId: string): Promise<StaffMemberRow | null> {
+  const userId = platformUserId.trim();
+  if (!userId) return null;
+  return toRow(await queryOne<Record<string, unknown>>(
+    db,
+    `SELECT * FROM staff_members WHERE platform = ? AND platform_user_id = ?`,
+    [platform, userId],
+  ) ?? undefined);
+}
+
+async function touchOn(db: DbQueryable, platform: StaffPlatform, userId: string, input: TouchStaffMemberInput): Promise<void> {
+  const now = Date.now();
+  const displayName = (input.displayName ?? "").trim();
+  const profileName = (input.profileName ?? "").trim();
+  await db.exec(`
+    INSERT INTO staff_members(
+      platform, platform_user_id, display_name, profile_name,
+      role, note, first_seen_at, last_seen_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, 'staff', '', ?, ?, ?)
+    ON CONFLICT(platform, platform_user_id) DO UPDATE SET
+      display_name  = CASE WHEN excluded.display_name  <> '' THEN excluded.display_name  ELSE display_name  END,
+      profile_name  = CASE WHEN excluded.profile_name  <> '' THEN excluded.profile_name  ELSE profile_name  END,
+      last_seen_at  = excluded.last_seen_at
+  `, [platform, userId, displayName, profileName, now, now, now]);
+}
+
+async function updateOn(
+  db: DbQueryable,
+  platform: StaffPlatform,
+  platformUserId: string,
+  patch: UpdateStaffMemberInput,
+): Promise<StaffMemberRow | null> {
+  const current = await findOn(db, platform, platformUserId);
+  if (!current) return null;
+  await db.exec(`
+    UPDATE staff_members SET role = ?, note = ?, updated_at = ?
+    WHERE platform = ? AND platform_user_id = ?
+  `, [
+    patch.role ?? current.role,
+    patch.note ?? current.note,
+    Date.now(),
+    platform,
+    current.platform_user_id,
+  ]);
+  return findOn(db, platform, current.platform_user_id);
 }

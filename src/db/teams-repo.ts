@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 export interface TeamRow {
   id: string;
@@ -33,190 +35,218 @@ export interface TeamWriteInput {
   rules_text?: string;
 }
 
-export class TeamsRepo {
-  constructor(private readonly db: Database.Database) {}
+export interface TeamSurfaceBinding {
+  team_id: string;
+  channel_id: string;
+  discord_category_id: string | null;
+  subsidiary_id: string | null;
+}
 
-  list(): TeamRow[] {
-    return this.db.prepare("SELECT * FROM teams ORDER BY name").all() as TeamRow[];
+export class TeamsRepo {
+  constructor(private readonly db: DbQueryable) {}
+
+  async list(): Promise<TeamRow[]> {
+    return this.db.query<TeamRow>("SELECT * FROM teams ORDER BY name");
   }
 
   /** 本社 (null) または指定子会社が所有するチームだけ。 */
-  listForSubsidiary(subsidiaryId: string | null): TeamRow[] {
-    return this.db.prepare(
-      "SELECT * FROM teams WHERE subsidiary_id IS ? ORDER BY name",
-    ).all(subsidiaryId) as TeamRow[];
+  async listForSubsidiary(subsidiaryId: string | null): Promise<TeamRow[]> {
+    return this.db.query<TeamRow>("SELECT * FROM teams WHERE subsidiary_id IS ? ORDER BY name", [subsidiaryId]);
   }
 
   /**
    * 一時停止中でないチームだけ。 定時 fanout の対象列挙に使う。
    * @implements spec/feature/teams.md §4.5
    */
-  listActive(): TeamRow[] {
-    return this.db.prepare("SELECT * FROM teams WHERE suspended_at IS NULL ORDER BY name").all() as TeamRow[];
+  async listActive(): Promise<TeamRow[]> {
+    return this.db.query<TeamRow>("SELECT * FROM teams WHERE suspended_at IS NULL ORDER BY name");
   }
 
-  listActiveForSubsidiary(subsidiaryId: string | null): TeamRow[] {
-    return this.db.prepare(
+  async listActiveForSubsidiary(subsidiaryId: string | null): Promise<TeamRow[]> {
+    return this.db.query<TeamRow>(
       "SELECT * FROM teams WHERE subsidiary_id IS ? AND suspended_at IS NULL ORDER BY name",
-    ).all(subsidiaryId) as TeamRow[];
+      [subsidiaryId],
+    );
   }
 
   /**
    * 一時停止 / 再開。 既に同じ状態なら何もしない (冪等)。
    * 戻り値は更新後の行。 チームが無ければ null。
    */
-  setSuspended(id: string, suspended: boolean): TeamRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    const alreadySuspended = row.suspended_at !== null;
-    if (alreadySuspended === suspended) return row;
-    const now = Date.now();
-    this.db.prepare("UPDATE teams SET suspended_at = ?, updated_at = ? WHERE id = ?")
-      .run(suspended ? now : null, now, id);
-    return this.find(id);
+  async setSuspended(id: string, suspended: boolean): Promise<TeamRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await findTeam(tx, id);
+      if (!row) return null;
+      const alreadySuspended = row.suspended_at !== null;
+      if (alreadySuspended === suspended) return row;
+      const now = Date.now();
+      await tx.exec("UPDATE teams SET suspended_at = ?, updated_at = ? WHERE id = ?", [suspended ? now : null, now, id]);
+      return findTeam(tx, id);
+    });
   }
 
-  find(id: string): TeamRow | null {
-    return (this.db.prepare("SELECT * FROM teams WHERE id = ?").get(id) as TeamRow | undefined) ?? null;
+  async find(id: string): Promise<TeamRow | null> {
+    return findTeam(this.db, id);
   }
 
-  findByIdOrSlug(value: string): TeamRow | null {
-    return (this.db.prepare("SELECT * FROM teams WHERE id = ? OR slug = ? LIMIT 1").get(value, value) as TeamRow | undefined) ?? null;
+  async findByIdOrSlug(value: string): Promise<TeamRow | null> {
+    return queryOne<TeamRow>(this.db, "SELECT * FROM teams WHERE id = ? OR slug = ? LIMIT 1", [value, value]);
   }
 
-  create(input: TeamWriteInput): TeamRow {
+  async create(input: TeamWriteInput): Promise<TeamRow> {
     const now = Date.now();
     const id = `team_${randomUUID().replace(/-/g, "")}`;
-    this.db.prepare(`
-      INSERT INTO teams(id, name, slug, subsidiary_id, department_id, settings_json, rules_text, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      input.name,
-      input.slug,
-      input.subsidiary_id ?? null,
-      input.department_id ?? null,
-      JSON.stringify(input.settings ?? {}),
-      input.rules_text ?? "",
-      now,
-      now,
-    );
-    return this.find(id)!;
-  }
-
-  patch(id: string, input: Partial<TeamWriteInput>): TeamRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    this.db.prepare(`
-      UPDATE teams
-      SET name = ?, slug = ?, department_id = ?, settings_json = ?, rules_text = ?, updated_at = ?
-      WHERE id = ?
-    `).run(
-      input.name ?? row.name,
-      input.slug ?? row.slug,
-      input.department_id === undefined ? row.department_id ?? null : input.department_id,
-      input.settings === undefined ? row.settings_json : JSON.stringify(input.settings),
-      input.rules_text ?? row.rules_text,
-      Date.now(),
-      id,
-    );
-    return this.find(id);
-  }
-
-  setRepos(id: string, repos: readonly string[]): void {
-    const update = this.db.transaction(() => {
-      this.db.prepare("DELETE FROM team_repos WHERE team_id = ?").run(id);
-      const insert = this.db.prepare("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)");
-      for (const repo of repos) insert.run(id, repo);
+    return inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`
+        INSERT INTO teams(id, name, slug, subsidiary_id, department_id, settings_json, rules_text, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        id,
+        input.name,
+        input.slug,
+        input.subsidiary_id ?? null,
+        input.department_id ?? null,
+        JSON.stringify(input.settings ?? {}),
+        input.rules_text ?? "",
+        now,
+        now,
+      ]);
+      return (await findTeam(tx, id))!;
     });
-    update();
   }
 
-  repos(id: string): string[] {
-    return (this.db.prepare(`
-      SELECT repo_origin FROM team_repos WHERE team_id = ? ORDER BY repo_origin
-    `).all(id) as Array<{ repo_origin: string }>).map((row) => row.repo_origin);
+  async patch(id: string, input: Partial<TeamWriteInput>): Promise<TeamRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await findTeam(tx, id);
+      if (!row) return null;
+      await tx.exec(`
+        UPDATE teams
+        SET name = ?, slug = ?, department_id = ?, settings_json = ?, rules_text = ?, updated_at = ?
+        WHERE id = ?
+      `, [
+        input.name ?? row.name,
+        input.slug ?? row.slug,
+        input.department_id === undefined ? row.department_id ?? null : input.department_id,
+        input.settings === undefined ? row.settings_json : JSON.stringify(input.settings),
+        input.rules_text ?? row.rules_text,
+        Date.now(),
+        id,
+      ]);
+      return findTeam(tx, id);
+    });
+  }
+
+  async setRepos(id: string, repos: readonly string[]): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec("DELETE FROM team_repos WHERE team_id = ?", [id]);
+      for (const repo of repos) await tx.exec("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)", [id, repo]);
+    });
+  }
+
+  async repos(id: string): Promise<string[]> {
+    const rows = await this.db.query<{ repo_origin: string }>(
+      "SELECT repo_origin FROM team_repos WHERE team_id = ? ORDER BY repo_origin",
+      [id],
+    );
+    return rows.map((row) => row.repo_origin);
   }
 
   /** 全チームの repo 割当を一括で返す (project registry の所属表示用)。 */
-  listRepoAssignments(): Array<{ team_id: string; repo_origin: string }> {
-    return this.db.prepare("SELECT team_id, repo_origin FROM team_repos ORDER BY team_id")
-      .all() as Array<{ team_id: string; repo_origin: string }>;
+  async listRepoAssignments(): Promise<Array<{ team_id: string; repo_origin: string }>> {
+    return this.db.query<{ team_id: string; repo_origin: string }>(
+      "SELECT team_id, repo_origin FROM team_repos ORDER BY team_id",
+    );
   }
 
   /** repo_origin の所属チーム集合を置き換える (空配列で無所属)。 */
-  assignRepoToTeams(repoOrigin: string, teamIds: readonly string[]): void {
-    const run = this.db.transaction(() => {
-      this.db.prepare("DELETE FROM team_repos WHERE lower(repo_origin) = lower(?)").run(repoOrigin);
-      const insert = this.db.prepare("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)");
-      for (const teamId of new Set(teamIds)) insert.run(teamId, repoOrigin);
+  async assignRepoToTeams(repoOrigin: string, teamIds: readonly string[]): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec("DELETE FROM team_repos WHERE lower(repo_origin) = lower(?)", [repoOrigin]);
+      for (const teamId of new Set(teamIds)) {
+        await tx.exec("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)", [teamId, repoOrigin]);
+      }
     });
-    run.immediate();
   }
 
   /** repo origin の編集時に、既存の所属を新しい origin へ原子的に引き継ぐ。 */
-  moveRepoAssignment(fromOrigin: string, toOrigin: string): void {
-    const run = this.db.transaction(() => {
-      const current = this.db.prepare(
+  async moveRepoAssignment(fromOrigin: string, toOrigin: string): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      const current = await tx.query<{ team_id: string }>(
         "SELECT DISTINCT team_id FROM team_repos WHERE lower(repo_origin) IN (lower(?), lower(?))",
-      ).all(fromOrigin, toOrigin) as Array<{ team_id: string }>;
-      this.db.prepare("DELETE FROM team_repos WHERE lower(repo_origin) IN (lower(?), lower(?))")
-        .run(fromOrigin, toOrigin);
-      const insert = this.db.prepare("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)");
-      for (const row of current) insert.run(row.team_id, toOrigin);
+        [fromOrigin, toOrigin],
+      );
+      await tx.exec("DELETE FROM team_repos WHERE lower(repo_origin) IN (lower(?), lower(?))", [fromOrigin, toOrigin]);
+      for (const row of current) {
+        await tx.exec("INSERT INTO team_repos(team_id, repo_origin) VALUES (?, ?)", [row.team_id, toOrigin]);
+      }
     });
-    run.immediate();
   }
 
-  forRepo(repoOrigin: string, subsidiaryId: string | null = null): TeamRow[] {
-    return this.db.prepare(`
+  async forRepo(repoOrigin: string, subsidiaryId: string | null = null): Promise<TeamRow[]> {
+    return this.db.query<TeamRow>(`
       SELECT teams.*
       FROM teams
       JOIN team_repos ON team_repos.team_id = teams.id
       WHERE lower(team_repos.repo_origin) = lower(?)
         AND teams.subsidiary_id IS ?
       ORDER BY teams.name
-    `).all(repoOrigin, subsidiaryId) as TeamRow[];
+    `, [repoOrigin, subsidiaryId]);
   }
 
   /**
    * Discord のカテゴリ id からチームを引く。 spawn がチャンネル起点でチームを
    * 決めるときの入口 (spec/feature/teams.md §2)。
    */
-  findByDiscordCategoryId(categoryId: string): TeamRow | null {
+  async findByDiscordCategoryId(categoryId: string): Promise<TeamRow | null> {
     if (!categoryId) return null;
-    return (this.db.prepare(
-      "SELECT * FROM teams WHERE discord_category_id = ? LIMIT 1",
-    ).get(categoryId) as TeamRow | undefined) ?? null;
+    return queryOne<TeamRow>(this.db, "SELECT * FROM teams WHERE discord_category_id = ? LIMIT 1", [categoryId]);
   }
 
   /**
    * チーム面 (team_surfaces) の channel_id からチームを引く。 カテゴリ配下でなく
    * 面そのもので spawn された場合に使う。
    */
-  findBySurfaceChannelId(channelId: string): TeamRow | null {
+  async findBySurfaceChannelId(channelId: string): Promise<TeamRow | null> {
     if (!channelId) return null;
-    return (this.db.prepare(`
+    return queryOne<TeamRow>(this.db, `
       SELECT teams.*
       FROM teams
       JOIN team_surfaces ON team_surfaces.team_id = teams.id
       WHERE team_surfaces.channel_id = ?
       LIMIT 1
-    `).get(channelId) as TeamRow | undefined) ?? null;
+    `, [channelId]);
   }
 
-  surfaceChannelId(teamId: string, surface: string): string | null {
-    const row = this.db.prepare(
+  async surfaceChannelId(teamId: string, surface: string): Promise<string | null> {
+    const row = await queryOne<{ channel_id: string }>(
+      this.db,
       "SELECT channel_id FROM team_surfaces WHERE team_id = ? AND surface = ?",
-    ).get(teamId, surface) as { channel_id: string } | undefined;
+      [teamId, surface],
+    );
     return row?.channel_id ?? null;
   }
 
+  /** ある種類の面 (surface) を持つチームと、 その面の channel・チームのカテゴリ・所有会社の一覧。 */
+  async listSurfaceBindings(surface: string): Promise<TeamSurfaceBinding[]> {
+    return this.db.query<TeamSurfaceBinding>(`
+      SELECT team_surfaces.team_id, team_surfaces.channel_id, teams.discord_category_id, teams.subsidiary_id
+      FROM team_surfaces
+      JOIN teams ON teams.id = team_surfaces.team_id
+      WHERE team_surfaces.surface = ?
+      ORDER BY team_surfaces.team_id
+    `, [surface]);
+  }
+
   /** dedupe_key を初回だけ記録する。true = 初回 (投稿してよい)、false = 既出 (skip)。 */
-  claimAuditPost(dedupeKey: string, teamId: string): boolean {
-    const result = this.db.prepare(
+  async claimAuditPost(dedupeKey: string, teamId: string): Promise<boolean> {
+    const result = await this.db.exec(
       "INSERT INTO team_audit_posts(dedupe_key, team_id, posted_at) VALUES (?, ?, ?) ON CONFLICT(dedupe_key) DO NOTHING",
-    ).run(dedupeKey, teamId, Date.now());
+      [dedupeKey, teamId, Date.now()],
+    );
     return result.changes > 0;
   }
+}
+
+function findTeam(db: DbQueryable, id: string): Promise<TeamRow | null> {
+  return queryOne<TeamRow>(db, "SELECT * FROM teams WHERE id = ?", [id]);
 }

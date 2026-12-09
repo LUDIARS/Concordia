@@ -34,28 +34,52 @@ export function isOwnerOnlyCapability(capability: StaffCapability): boolean {
 }
 
 /**
- * capability を判定する。 役職は監査の記録用に名簿を live 参照するだけで、
- * `converse` 以外の可否は持ち主かどうかで決める。
+ * capability の可否だけを決める (名簿を読まない)。 `converse` 以外は持ち主かどうかで、 `converse` は
+ * 誰でも (最低の役職が staff で、 未登録も staff 相当) 行える。 役職は可否に効かないので、 同期で決まる
+ * 判定 (Discord・Slack の入口の述語) はこれを使い、 DB を待たない。
  */
-export function authorizeStaffCapability(
+export function decideStaffCapability(
+  inputAuthority: InputAuthorityResolver,
+  platform: StaffPlatform,
+  userId: string,
+  capability: StaffCapability,
+): Omit<StaffCapabilityAuthorization, "role"> {
+  if (!isOwnerOnlyCapability(capability)) {
+    // 役職を問わない操作だけがここへ来る (CAPABILITY_MIN_ROLE が staff であることをテストで確かめる)。
+    return capabilityAllowed(null, capability)
+      ? { allowed: true, detail: "authorized" }
+      : { allowed: false, detail: `${CAPABILITY_LABEL[capability]} is not allowed` };
+  }
+  if (inputAuthority(platform, userId) === "owner") {
+    return { allowed: true, detail: "authorized (owner)" };
+  }
+  return {
+    allowed: false,
+    detail: `${CAPABILITY_LABEL[capability]} is limited to the owner of this Concordia; requester is not the owner`,
+  };
+}
+
+/** `decideStaffCapability` の可否が許すか (同期の述語用)。 */
+export function isStaffCapabilityAllowed(
+  inputAuthority: InputAuthorityResolver,
+  platform: StaffPlatform,
+  userId: string,
+  capability: StaffCapability,
+): boolean {
+  return decideStaffCapability(inputAuthority, platform, userId, capability).allowed;
+}
+
+/**
+ * capability を判定し、 監査の記録用に役職を名簿から live 参照して添える。
+ * 可否は `decideStaffCapability` と同じ (役職は可否に効かない)。
+ */
+export async function authorizeStaffCapability(
   staff: Pick<StaffRepo, "roleOf">,
   inputAuthority: InputAuthorityResolver,
   platform: StaffPlatform,
   userId: string,
   capability: StaffCapability,
-): StaffCapabilityAuthorization {
-  const role = staff.roleOf(platform, userId);
-  if (!isOwnerOnlyCapability(capability)) {
-    return capabilityAllowed(role, capability)
-      ? { allowed: true, role, detail: "authorized" }
-      : { allowed: false, role, detail: `${CAPABILITY_LABEL[capability]} is not allowed` };
-  }
-  if (inputAuthority(platform, userId) === "owner") {
-    return { allowed: true, role, detail: "authorized (owner)" };
-  }
-  return {
-    allowed: false,
-    role,
-    detail: `${CAPABILITY_LABEL[capability]} is limited to the owner of this Concordia; requester is not the owner`,
-  };
+): Promise<StaffCapabilityAuthorization> {
+  const role = await staff.roleOf(platform, userId);
+  return { ...decideStaffCapability(inputAuthority, platform, userId, capability), role };
 }

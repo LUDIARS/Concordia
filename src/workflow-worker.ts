@@ -117,7 +117,8 @@ async function main(): Promise<void> {
   });
   const queue = new DelegationQueue({
     repo: delegationRepo,
-    sessions,
+    // 占有数は claim のトランザクションの中で数えるので、 渡された tx の上で読む。
+    sessions: { findSession: (id, on) => (on ? new SessionsRepo(on) : sessions).findSession(id) },
     resolveMaxConcurrency: () => adminState.getDelegationMaxConcurrency(),
     spawnQueued: (run) => service.spawnQueuedRun(run),
     keepAlive: true,

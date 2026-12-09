@@ -17,7 +17,7 @@ function makeApp(options: {
   const db = makeTestDb();
   const repo = new SubsidiaryRepo(db);
   const delegationRepo = new DelegationRepo(testDbPort(db));
-  const teams = new TeamsRepo(db);
+  const teams = new TeamsRepo(testDbPort(db));
   const manager = { isRunning: () => false, stop: async () => ({ ok: true }) } as never;
   const secretBox = { encrypt: (s: string) => s, decrypt: (s: string) => s } as never;
   const app = new Hono();
@@ -45,10 +45,10 @@ async function json(app: Hono, method: string, path: string, body?: unknown) {
 describe("SubsidiaryRepo owned delegations", () => {
   let repo: SubsidiaryRepo;
   let subId: string;
-  beforeEach(() => {
+  beforeEach(async () => {
     const db = makeTestDb();
     repo = new SubsidiaryRepo(db);
-    subId = repo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g" }).id;
+    subId = (await repo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g" })).id;
   });
 
   it("upsert → find → update (cwd/project は所有側で保持)", () => {
@@ -89,10 +89,10 @@ describe("subsidiary owned-delegation API", () => {
   let repo: SubsidiaryRepo;
   let delegationRepo: DelegationRepo;
   let subId: string;
-  beforeEach(() => {
+  beforeEach(async () => {
     const m = makeApp();
     app = m.app; repo = m.repo; delegationRepo = m.delegationRepo;
-    subId = repo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g" }).id;
+    subId = (await repo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g" })).id;
   });
 
   it("clone: グローバルテンプレを所有 delegation に複製する", async () => {
@@ -150,10 +150,10 @@ describe("subsidiary owned-delegation API", () => {
 describe("subsidiary team ownership API", () => {
   it("accepts only an owned team as default and blocks deletion while teams remain", async () => {
     const { app, repo, teams } = makeApp();
-    const child = repo.create({ name: "child", platform: "discord" });
-    const other = repo.create({ name: "other", platform: "discord" });
-    const ownedTeam = teams.create({ name: "Owned", slug: "owned", subsidiary_id: child.id });
-    const otherTeam = teams.create({ name: "Other", slug: "other", subsidiary_id: other.id });
+    const child = await repo.create({ name: "child", platform: "discord" });
+    const other = await repo.create({ name: "other", platform: "discord" });
+    const ownedTeam = await teams.create({ name: "Owned", slug: "owned", subsidiary_id: child.id });
+    const otherTeam = await teams.create({ name: "Other", slug: "other", subsidiary_id: other.id });
 
     const rejected = await json(app, "PATCH", `/v1/subsidiaries/${child.id}`, {
       default_team_id: otherTeam.id,
@@ -185,7 +185,7 @@ describe("subsidiary Discord read API", () => {
       readMessages: async () => { calls += 1; return []; },
     };
     const { app, repo } = makeApp({ discordRead });
-    const sub = repo.create({ name: "co", platform: "discord", guild_id: guildId });
+    const sub = await repo.create({ name: "co", platform: "discord", guild_id: guildId });
     const result = await json(app, "GET", `/v1/subsidiaries/${sub.id}/discord/channels/not-a-snowflake/messages`);
     expect(result).toMatchObject({ status: 400, body: { error: "invalid_discord_id" } });
     expect(calls).toBe(0);
@@ -197,7 +197,7 @@ describe("subsidiary Discord read API", () => {
       readMessages: async () => [],
     };
     const { app, repo } = makeApp({ discordRead });
-    const sub = repo.create({ name: "co", platform: "discord", guild_id: guildId });
+    const sub = await repo.create({ name: "co", platform: "discord", guild_id: guildId });
     const result = await json(app, "GET", `/v1/subsidiaries/${sub.id}/discord/channels`);
     expect(result).toEqual({ status: 502, body: { error: "discord_api_error" } });
   });
@@ -208,7 +208,7 @@ describe("subsidiary Discord read API", () => {
       readMessages: async () => { throw new DiscordChannelGuildMismatchError(); },
     };
     const { app, repo } = makeApp({ discordRead });
-    const sub = repo.create({ name: "co", platform: "discord", guild_id: guildId });
+    const sub = await repo.create({ name: "co", platform: "discord", guild_id: guildId });
     const result = await json(app, "GET", `/v1/subsidiaries/${sub.id}/discord/channels/${channelId}/messages`);
     expect(result).toMatchObject({ status: 403, body: { error: "channel_not_in_subsidiary_guild" } });
   });

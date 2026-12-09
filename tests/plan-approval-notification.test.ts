@@ -25,7 +25,7 @@ describe("typed plan approval", () => {
       expect(other.question_id).not.toBe(first.question_id);
       expect(events.filter(e=>e.type === "question.posted")).toHaveLength(3);
       expect(events).toContainEqual(expect.objectContaining({type:"question.posted",kind:"plan_approval",provider_request_id:"req-1"}));
-      expect(env.pendingQuestions.findByProviderRequest("plan-a","req-1")?.answer_text).toBe("approve");
+      expect((await env.pendingQuestions.findByProviderRequest("plan-a","req-1"))?.answer_text).toBe("approve");
     } finally {stop();}
   });
   it("requires identity and rejects reuse with changed content", async () => {

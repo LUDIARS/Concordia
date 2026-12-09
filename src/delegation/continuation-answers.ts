@@ -4,7 +4,7 @@ import type { DiscordPendingQuestionRow } from "../db/discord-repo.js";
 /** Read ports owned by the run ledger and question lifecycle respectively. */
 export interface ContinuationAnswerSource {
   findRun(id: string): Promise<DelegationRunRow | null>;
-  listAnsweredBySession(sessionId: string, limit: number): DiscordPendingQuestionRow[];
+  listAnsweredBySession(sessionId: string, limit: number): Promise<DiscordPendingQuestionRow[]>;
 }
 
 interface ResolvedAnswer {
@@ -31,7 +31,7 @@ export async function continuationAnswerContext(
     visited.add(current.id);
     if (current.child_session_id) {
       // The repository's default is ten. A continuation must not lose older decisions.
-      for (const row of source.listAnsweredBySession(current.child_session_id, -1)) {
+      for (const row of await source.listAnsweredBySession(current.child_session_id, -1)) {
         if (row.session_id !== current.child_session_id || row.answered_at === null
           || row.ts < Math.floor(current.created_at / 1000)
           || row.ts > Math.floor(beforeMs / 1000)

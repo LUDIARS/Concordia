@@ -41,7 +41,7 @@ function harness() {
     attachRequestListener: (listener) => { listeners.request = listener; },
     attachCardListener: (listener) => { listeners.card = listener; },
     attachReminder: (deliver) => { listeners.reminder = deliver; },
-    sessionLinks: (id) => ({ discord: `https://discord.com/channels/1/${id}`, web: `http://cc/sessions/${id}` }),
+    sessionLinks: async (id) => ({ discord: `https://discord.com/channels/1/${id}`, web: `http://cc/sessions/${id}` }),
     webUrl: (path) => `http://cc${path}`,
   };
   return { guild, channel, thread, threadSends, port, listeners, setStored: (next: DeskRequest) => { stored = next; } };

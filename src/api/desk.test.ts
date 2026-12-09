@@ -11,7 +11,7 @@ function setup(enabled = true) {
   const app = deskRouter({
     service,
     cardsForSession: () => [{ id: "c1", card_kind: "human_judgment", summary: "判断", state: "open", priority: "normal", raised_at: 1, closed_at: null }],
-    sessionLinks: (id) => ({ discord: null, web: `http://cc/sessions/${id}` }),
+    sessionLinks: async (id) => ({ discord: null, web: `http://cc/sessions/${id}` }),
   });
   const post = (body: unknown) => app.request("/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { app, post, service };

@@ -67,7 +67,7 @@ describe("rule engine patrol separation (spec/feature/patrol-chat.md §5)", () =
     };
     const sessions = { listSessions: vi.fn(() => []) };
     const patrol = {
-      runs: { listStale: vi.fn(() => []), listAwaitingDelivery: vi.fn(() => []) },
+      runs: { listStale: vi.fn(async () => []), listAwaitingDelivery: vi.fn(() => []) },
       conversations: { closeExpired: vi.fn(() => 0) },
       events: { ignoreOlderThan: vi.fn(() => 0) },
       nowMs: () => Date.now(),

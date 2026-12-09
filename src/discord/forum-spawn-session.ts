@@ -72,7 +72,7 @@ export async function bindForumSpawnSession(
   deps: ForumSpawnSessionDeps,
   input: BindForumSpawnSessionInput,
 ): Promise<"created" | "existing"> {
-  const existing = deps.repo.findBySessionId(input.sessionId);
+  const existing = await deps.repo.findBySessionId(input.sessionId);
   if (existing?.surface_message_id && existing.webhook_id && existing.webhook_token) {
     deps.log.info(
       `forum-spawn session already bound session=${input.sessionId} thread=${existing.channel_id}`,
@@ -117,7 +117,7 @@ export async function bindForumSpawnSession(
   );
   if (!surface) throw new Error("Session forum webhook status surface create failed");
 
-  deps.repo.upsert({
+  await deps.repo.upsert({
     session_id: input.sessionId,
     channel_id: thread.id,
     channel_kind: "thread",
@@ -128,7 +128,7 @@ export async function bindForumSpawnSession(
     delegation_emoji: input.state?.delegationEmoji ?? null,
     surface_message_id: surface.messageId,
   });
-  deps.repo.setWebhook(input.sessionId, surface.webhookId, surface.webhookToken);
+  await deps.repo.setWebhook(input.sessionId, surface.webhookId, surface.webhookToken);
   await updateForumSessionState(thread, "active");
   deps.log.info(
     `forum-spawn ${existing ? "repaired" : "bound"} session=${input.sessionId} thread=${thread.id} run=${input.state?.delegationRunId ?? "null"}`,

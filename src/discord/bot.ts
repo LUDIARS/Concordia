@@ -10,6 +10,7 @@ import { handleMeetingLinkInteraction, isMeetingLinkInteraction } from "../meeti
 import { startChoresDiscord, type ChoresDiscord } from "./chores.js";
 import { startDeskDiscord, type DeskDiscord, type DeskDiscordPort } from "./desk.js";
 import { createChatRelaySurface } from "./chat-relay-surface.js";
+import { createSessionChannelIdSnapshot } from "./session-channel-ids.js";
 import type { DiscordChatRelayService } from "../discord-chat-relay/relay-service.js";
 import { startHumanRequestDiscord, type HumanRequestDiscord } from "./human-request.js";
 import { startManagementDiscord, type ManagementDiscord } from "./management.js";
@@ -25,7 +26,6 @@ import type { Database } from "better-sqlite3";
 import type { ChatRepo } from "../db/chat-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
-import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { filterByProjectScope } from "../subsidiary/project-scope.js";
 import type { ConcordiaEvent } from "../events.js";
@@ -550,6 +550,8 @@ export type DiscordBotHandle = ChatPlatform;
 
 /** 自社のチームの写しを読み直す間隔。 */
 const TEAM_OWNERSHIP_REFRESH_MS = 5_000;
+/** セッション中継に割り当て済みのチャンネルの写しを読み直す間隔。 */
+const SESSION_CHANNEL_IDS_REFRESH_MS = 5_000;
 
 export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatform | null> {
   const meetingLinks = new MeetingLinkStore(deps.db);
@@ -613,12 +615,15 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   }, notice);
 
   const configRepo = makeDiscordConfigRepo(deps.dbPort, scope);
-  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(deps.db, scope);
+  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(deps.dbPort, scope);
+  // 受信の振り分けは同期で決めるので、 割り当て済みのチャンネルは写しから答え、 中継の直前に DB で確かめ直す。
+  const sessionChannelIds = createSessionChannelIdSnapshot(sessionChannelsRepo, log);
   const chatRelaySurface = deps.discordChatRelay
     ? createChatRelaySurface({
       service: deps.discordChatRelay,
       // セッション中継に割り当て済みのチャンネル・スレッドは中継しない (DCR-INV-02)。
-      isSessionRelayChannel: (channelId) => sessionChannelsRepo.findByChannelId(channelId) !== null,
+      isSessionRelayChannel: (channelId) => sessionChannelIds.has(channelId),
+      confirmSessionRelayChannel: async (channelId) => (await sessionChannelsRepo.findByChannelId(channelId)) !== null,
       botUserId: () => client.user?.id ?? null,
       log,
     })
@@ -651,8 +656,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     },
   };
   const delegationRepo = deps.delegation;
-  // 同期のイベント振り分け (routeEvent) の中で読む分だけ同期の読み口を使う (C-4 で口へ移す)。
-  const delegationRunSync = new DelegationRunSyncReader(deps.db);
   const resolveLayoutOpts = async (): Promise<EnsureLayoutOptions> => ({
     ...layoutOpts,
     sessionForumTemplates: await delegationRepo.listTemplates(),
@@ -668,13 +671,13 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   };
   const isActiveDiscordSession = async (sessionId: string): Promise<boolean> => {
     const session = await deps.readModel.getSessionRelayState(sessionId);
-    const row = sessionChannelsRepo.findBySessionId(sessionId);
+    const row = await sessionChannelsRepo.findBySessionId(sessionId);
     return isActiveRelayTarget(session?.status ?? null, row?.status ?? null);
   };
-  const messageMap = makeDiscordMessageMapRepo(deps.db);
+  const messageMap = makeDiscordMessageMapRepo(deps.dbPort);
   const sessionMessageDeliveryRepo = makeSessionMessageDeliveryRepo(deps.dbPort);
-  const reactionsRepo = makeChatMessageReactionsRepo(deps.db);
-  const pendingQuestionsRepo = makeDiscordPendingQuestionsRepo(deps.db);
+  const reactionsRepo = makeChatMessageReactionsRepo(deps.dbPort);
+  const pendingQuestionsRepo = makeDiscordPendingQuestionsRepo(deps.dbPort);
   const permissionActions: PermissionActionStore = new Map();
   const pushWarning = deps.pushWarningBridge ? createDiscordPushWarning({ client, sessions: deps.sessionsRepo, channels: sessionChannelsRepo,
     bridge: deps.pushWarningBridge,
@@ -1118,7 +1121,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       if (isHideoutChannel(hideoutRepo, env.guildId ?? null, channel ?? null)) return true;
       const privateCategoryId = privateCategoryStore.categoryId();
       if (privateCategoryId && channel && "parentId" in channel && channel.parentId === privateCategoryId) return true;
-      const session = sessionChannelsRepo.findByChannelId(channelId);
+      const session = await sessionChannelsRepo.findByChannelId(channelId);
       if (!session) return false;
       const state = await deps.readModel.getSessionRelayState(session.session_id);
       return !state || (state.subsidiaryId ?? null) !== subsidiaryId;
@@ -1194,7 +1197,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const isConsultationSession = async (sessionId: string): Promise<boolean> =>
     await isPublicConsultTitleSession(sessionId) || Boolean(privateConsultationsRepo.findBySession(sessionId));
   const isPublicConsultTitleSession = async (sessionId: string): Promise<boolean> => {
-    const row = sessionChannelsRepo.findBySessionId(sessionId);
+    const row = await sessionChannelsRepo.findBySessionId(sessionId);
     const session = await deps.sessionsRepo.findSession(sessionId);
     const department = session?.department_id ? await departmentsRepo.find(session.department_id) : null;
     const useCase = department?.use_case_id ? useCasesRepo.find(department.use_case_id) : null;
@@ -1228,6 +1231,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
   };
   await refreshTeamOwnership();
+  if (chatRelaySurface) {
+    await sessionChannelIds.refresh();
+    const sessionChannelIdsTimer = setInterval(() => { void sessionChannelIds.refresh(); }, SESSION_CHANNEL_IDS_REFRESH_MS);
+    sessionChannelIdsTimer.unref?.();
+    clientListenerCleanup.push(() => clearInterval(sessionChannelIdsTimer));
+  }
   const teamOwnershipTimer = setInterval(() => { void refreshTeamOwnership(); }, TEAM_OWNERSHIP_REFRESH_MS);
   teamOwnershipTimer.unref?.();
   clientListenerCleanup.push(() => clearInterval(teamOwnershipTimer));
@@ -1446,8 +1455,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 人間依頼チャンネルは本社・子会社とも自 guild に持つ。作れなくても Bot 起動は止めない。
       humanRequestDiscord?.stop();
       humanRequestDiscord = await startHumanRequestDiscord({ guild, config: configRepo, parentId: layout.statusCategoryId,
-        sessionUrl: (sessionId) => {
-          const row = sessionChannelsRepo.findBySessionId(sessionId);
+        sessionUrl: async (sessionId) => {
+          const row = await sessionChannelsRepo.findBySessionId(sessionId);
           return row ? `https://discord.com/channels/${guild.id}/${row.channel_id}` : null;
         },
         allowed: isSessionControlUserAllowed, log,
@@ -1689,12 +1698,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         await upsertMonitorChannelMessage(
           monitorCh,
           await deps.readModel.getMonitorSnapshot({
-            canShowSession: (sessionId) => {
-              const id = sessionChannelsRepo.findBySessionId(sessionId)?.channel_id;
+            canShowSession: async (sessionId) => {
+              const id = (await sessionChannelsRepo.findBySessionId(sessionId))?.channel_id;
               return !!id && canShareMonitorSource(guild.channels.cache.get(id), monitorCh);
             },
             subsidiaryId,
-            channelForSession: (sessionId) => sessionChannelsRepo.findBySessionId(sessionId)?.channel_id ?? null,
+            channelForSession: async (sessionId) => (await sessionChannelsRepo.findBySessionId(sessionId))?.channel_id ?? null,
           }),
           (k) => configRepo.get(k),
           (k, v) => configRepo.set(k, v),
@@ -1754,9 +1763,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         }
         await upsertPrQueueChannelMessage(
           prQueueCh,
-          deps.readModel.getPrQueueSnapshot({
-            channelForSession: (sessionId) => {
-              const ch = sessionChannelsRepo.findBySessionId(sessionId);
+          await deps.readModel.getPrQueueSnapshot({
+            channelForSession: async (sessionId) => {
+              const ch = await sessionChannelsRepo.findBySessionId(sessionId);
               if (!ch || ch.status === "ended") return null;
               return ch.channel_id;
             },
@@ -1980,7 +1989,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         try {
           const lost = await reconcileLostStatusCards({ guild, configRepo, readModel: deps.readModel, log });
           log.info(`status-card ${reason} reconcile: scanned=${lost.scanned} removed=${lost.removed}`);
-          const activeRows = sessionChannelsRepo.listActive();
+          const activeRows = await sessionChannelsRepo.listActive();
           await runWithConcurrency(activeRows, statusSyncConcurrency, async (row) => {
             await upsertStatusCardForSession({
               guild, layout: lay, configRepo, sessionChannelsRepo,
@@ -2558,7 +2567,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         if (await delegationRepo.findRunByTriggeredBy(triggeredBy) !== null) return true;
         const parsed = parseForumSpawnTrigger(triggeredBy);
         if (!parsed) return false;
-        const bound = sessionChannelsRepo.findByChannelId(parsed.threadId);
+        const bound = await sessionChannelsRepo.findByChannelId(parsed.threadId);
         return bound?.status === "active";
       },
       postToThread: async (threadId, content) => {
@@ -2980,7 +2989,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const sessionId = ev.session_id;
       const testSurfaceId = readTestSurfaceId((await deps.sessionsRepo.findSession(sessionId))?.metadata ?? null);
       const testSurface = testSurfaceId ? testSurfacesRepo.findOpen(testSurfaceId) : null;
-      const delegationRun = state?.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
+      const delegationRun = state?.delegationRunId ? await delegationRepo.findRun(state.delegationRunId) : null;
       const forumSpawn = parseForumSpawnTrigger(delegationRun?.triggered_by);
       if (delegationRun && !layout.forumMode && (!forumSpawn || forumSpawn.guildId !== guild.id)) {
         log.info(
@@ -3130,7 +3139,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
               log.info(`task-workflow bound session=${sessionId} run=${delegationRun.id}`);
             }
           }
-          const sessionSurface = sessionChannelsRepo.findBySessionId(sessionId);
+          const sessionSurface = await sessionChannelsRepo.findBySessionId(sessionId);
           const needsStartupTaskPost = Boolean(state?.startupTaskText && !state.taskPosted);
           const needsStartupContextPost = !state?.startupContextPosted;
           const startupTaskText = state?.startupTaskText;
@@ -3217,7 +3226,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           // 状態カード作成後、セッションチャンネルの topic を状態カードリンクにする。
           const statusChannelId = getStatusChannelId(configRepo, sessionId);
           if (statusChannelId) {
-            const sessionRow = sessionChannelsRepo.findBySessionId(sessionId);
+            const sessionRow = await sessionChannelsRepo.findBySessionId(sessionId);
             if (sessionRow) {
               await updateSessionSurfaceMetadata(
                 { guild, layout, repo: sessionChannelsRepo, log, webhooks },
@@ -3557,7 +3566,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 指令を受け付けた = 作業開始。出力が来る前から「作業中」タグを付ける。
       const prompt = await deps.readModel.getSessionPromptEvent(ev.session_id);
       if (!prompt) return;
-      const row = sessionChannelsRepo.findBySessionId(ev.session_id);
+      const row = await sessionChannelsRepo.findBySessionId(ev.session_id);
       if (!isActiveRelayTarget(prompt.status, row?.status ?? null)) return;
       channelWorkState?.noteProgress(ev.session_id);
       const source = prompt.source;
@@ -3605,7 +3614,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (ev.type === "session.event" && ev.kind === "branch_changed") {
       const state = await deps.readModel.getSessionRelayState(ev.session_id);
       if (!state) return;
-      const delegationRun = state.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
+      const delegationRun = state.delegationRunId ? await delegationRepo.findRun(state.delegationRunId) : null;
       void updateSessionSurfaceMetadata(
         { guild, layout, repo: sessionChannelsRepo, log, webhooks },
         {
@@ -3681,7 +3690,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       void postHumanTodoChange({
         webhooks,
         sessions: deps.sessionsRepo,
-        channelIdForSession: (sessionId) => sessionChannelsRepo.findBySessionId(sessionId)?.channel_id ?? null,
+        channelIdForSession: async (sessionId) => (await sessionChannelsRepo.findBySessionId(sessionId))?.channel_id ?? null,
         pin: pinChannelMessage,
         unpin: unpinChannelMessage,
         resolveMentionUserId: deps.resolveMentionUserId,
@@ -3698,7 +3707,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       if (delegationKind) {
         if (!await isActiveDiscordSession(ev.target_session_id)) return;
         if (!await sessionOutputEnabled(ev.target_session_id, "inject_transcript")) return;
-        const surface = sessionChannelsRepo.findBySessionId(ev.target_session_id);
+        const surface = await sessionChannelsRepo.findBySessionId(ev.target_session_id);
         if (!surface || !webhooks) return;
         const webhookPool = webhooks;
         void queueSessionTaskPost(ev.target_session_id, async () => {

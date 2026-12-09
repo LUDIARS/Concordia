@@ -43,7 +43,7 @@ export interface LaunchBriefWatchPorts {
   isActive(sessionId: string): Awaitable<boolean>;
   readPromptFile(path: string): Promise<string | null>;
   removeFile(path: string): Promise<void>;
-  postThread(sessionId: string, text: string): void;
+  postThread(sessionId: string, text: string): Promise<void>;
   injectParent(parentSessionId: string, text: string): void | Promise<void>;
   resend(sessionId: string, text: string, source: string): void;
   /** epoch 秒。 */
@@ -91,7 +91,7 @@ export function createLaunchBriefWatch(ports: LaunchBriefWatchPorts): LaunchBrie
   const notify = async (entry: Tracked, notice: LaunchBriefNotice): Promise<void> => {
     // 片方の通知の失敗で、 もう片方と再送を止めない。
     try {
-      ports.postThread(entry.sessionId, buildLaunchBriefThreadText(notice));
+      await ports.postThread(entry.sessionId, buildLaunchBriefThreadText(notice));
     } catch (error) {
       ports.warn(`launch brief thread notice failed session=${entry.sessionId}: ${String(error)}`);
     }

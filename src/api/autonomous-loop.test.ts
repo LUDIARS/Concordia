@@ -11,7 +11,7 @@ const run = { run_id: "integrate-81", project_code: "Cf", target_key: "variant/1
 function appFixture() {
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(makeTestDb())), {
     now: () => 100, isCostBlocked: () => false, countManagedRuns: async () => 0,
-    postAlert: async () => false, sessionLink: () => null,
+    postAlert: async () => false, sessionLink: async () => null,
   });
   const app = new Hono();
   app.route("/v1/autonomous-loop", autonomousLoopRouter(breaker));

@@ -32,12 +32,13 @@ function stubMessage(overrides: Partial<ChatRelaySurfaceMessage> = {}, thread = 
   return { msg, reply };
 }
 
-function setup(outcome: RelayOutcome, sessionChannels: string[] = []) {
+function setup(outcome: RelayOutcome, sessionChannels: string[] = [], confirmedSessionChannels?: string[]) {
   const send = vi.fn(async (_input: RelayInput) => outcome);
   const log = { info: vi.fn(), warn: vi.fn() };
   const surface = createChatRelaySurface({
     service: createDiscordChatRelayService({ targets: () => [target], relayToken: () => TOKEN, send }),
     isSessionRelayChannel: (id) => sessionChannels.includes(id),
+    ...(confirmedSessionChannels ? { confirmSessionRelayChannel: async (id: string) => confirmedSessionChannels.includes(id) } : {}),
     botUserId: () => BOT,
     log,
   });
@@ -84,6 +85,26 @@ describe("createChatRelaySurface", () => {
     const { surface, log } = setup(replied({ replies: [] }), [FAMILY]);
     expect(surface.handlesMessage(stubMessage().msg)).toBe(false);
     expect(log.warn).toHaveBeenCalledWith("discord chat relay target=mf failure=session_channel_conflict");
+  });
+
+  it.each([
+    ["チャンネル", false],
+    ["スレッドの親", true],
+  ])("写しが古くても、DB でセッション中継に割り当て済みの%sなら転送しない", async (_label, thread) => {
+    const { surface, send, log } = setup(replied({ replies: [] }), [], [FAMILY]);
+    const { msg, reply } = stubMessage({}, thread);
+    expect(surface.handlesMessage(msg)).toBe(true);
+    await surface.message(msg);
+    expect(send).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith("discord chat relay target=mf failure=session_channel_conflict");
+  });
+
+  it("DB で確かめて割り当てが無ければそのまま転送する", async () => {
+    const { surface, send } = setup(replied({ replies: [] }), [], []);
+    const { msg } = stubMessage();
+    await surface.message(msg);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("本文が空の発言は受け持つが転送しない", async () => {

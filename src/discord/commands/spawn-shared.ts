@@ -191,8 +191,8 @@ function adaptForumThread(thread: PublicThreadChannel<true>): EditableForumThrea
 }
 
 /** スポーン前のアクティブセッション ID。 起動後に新しいセッションチャンネルを見分けるために使う。 */
-export function knownSessionIds(deps: DiscordCommandDeps): Set<string> {
-  return new Set(deps.sessionChannelsRepo.listActive().map((r) => r.session_id));
+export async function knownSessionIds(deps: DiscordCommandDeps): Promise<Set<string>> {
+  return new Set((await deps.sessionChannelsRepo.listActive()).map((r) => r.session_id));
 }
 
 /**
@@ -208,7 +208,7 @@ export async function waitForSessionChannel(
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     await new Promise<void>((r) => setTimeout(r, intervalMs));
-    for (const row of sessionChannelsRepo.listActive()) {
+    for (const row of await sessionChannelsRepo.listActive()) {
       if (!knownIds.has(row.session_id) && row.channel_id) return `<#${row.channel_id}>`;
     }
   }

@@ -24,7 +24,7 @@ export interface ControlChannelDeps {
   activeSessions(): Awaitable<SessionRow[]>;
   projectOf(session: SessionRow): string;
   isControlSession(session: SessionRow): boolean;
-  boardRows(): ControlBoardRowWithLink[];
+  boardRows(): Promise<ControlBoardRowWithLink[]>;
   dispatch(input: { targets: string[]; text: string; origin: InstructionOrigin }): Promise<DispatchResult>;
   answer(input: { rows: ControlBoardRowWithLink[]; question: string; nowSec: number }): Promise<SideDialogueResult>;
   nowSec(): number;
@@ -57,7 +57,7 @@ export async function handleControlChannelPost(deps: ControlChannelDeps, post: C
     const result = await deps.dispatch({ targets, text: bulk.text, origin: { kind: "human", label: post.actorLabel } });
     return ["一括指示を送りました。", renderDispatchSummary(result)].join("\n");
   }
-  const answer = await deps.answer({ rows: deps.boardRows(), question: content, nowSec: deps.nowSec() });
+  const answer = await deps.answer({ rows: await deps.boardRows(), question: content, nowSec: deps.nowSec() });
   if (answer.ok) return answer.reply;
   return answer.reason === "busy"
     ? "いま別の確認に答えています。少し待ってからもう一度投稿してください。"

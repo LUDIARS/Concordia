@@ -62,7 +62,7 @@ export function inquiryRouter(deps: {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
 
   const injectTaskInstruction = async (record: InquiryRecord): Promise<boolean> => {
-    if (record.category !== "タスク" || !allowAutoInject({
+    if (record.category !== "タスク" || !await allowAutoInject({
       probe: deps.hasPendingQuestion,
       sessionId: record.session_id,
       source: "auto:inquiry",

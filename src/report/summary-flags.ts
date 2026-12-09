@@ -121,12 +121,12 @@ export function renderSummaryFlagsMarkdown(f: SummaryFlags): string[] {
 }
 
 /** 質問の正本状態を含む、summary classifier 用 prompt を組み立てる。 */
-export function buildSummaryFlagsPrompt(
+export async function buildSummaryFlagsPrompt(
   session: SessionRow,
   events: SessionEventRow[],
   opts: { questionState?: SummaryQuestionStateReader } = {},
-): string {
-  const compact = buildSummaryEventExcerpt(events, { questionState: opts.questionState });
+): Promise<string> {
+  const compact = await buildSummaryEventExcerpt(events, { questionState: opts.questionState });
   const completedQuestions = compact.filter((event) => event.kind === "question_completed");
   const ordinaryEvents = compact.filter((event) => event.kind !== "question_completed");
 
@@ -176,7 +176,7 @@ export async function detectSummaryFlags(
 ): Promise<SummaryFlags> {
   if (isClaudeDisabled()) return EMPTY_FLAGS;
 
-  const prompt = buildSummaryFlagsPrompt(session, events, opts);
+  const prompt = await buildSummaryFlagsPrompt(session, events, opts);
 
   const r = await runClaude(prompt, { model: "sonnet" });
   if (!r.ok) {

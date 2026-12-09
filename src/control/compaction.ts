@@ -420,7 +420,7 @@ export function makeCompactionIO(deps: { sessions: SessionsRepo; chat: ChatRepo 
       return true;
     },
     postHandoff: async (sessionId, markdown) => {
-      const msg = deps.chat.insert({
+      const msg = await deps.chat.insert({
         channel: "system", session_id: sessionId, author_label: "Concordia (compaction)",
         text: markdown, in_reply_to: null, is_actionable: false, metadata: null,
       });

@@ -11,7 +11,7 @@ function makeDeps(overrides: { channels?: Record<string, string> } = {}) {
     deps: {
       guildId: "9",
       sessionChannelsRepo: {
-        findBySessionId: (sessionId: string) =>
+        findBySessionId: async (sessionId: string) =>
           channels[sessionId] ? { channel_id: channels[sessionId] } : null,
       },
       configRepo: {
@@ -54,8 +54,7 @@ describe("postDelegationThreadLink", () => {
 
     const first = postDelegationThreadLink(deps, input);
     const second = postDelegationThreadLink(deps, { ...input, status: "active" });
-    await Promise.resolve();
-    expect(post).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     releasePost?.();
 
     expect(await Promise.all([first, second])).toEqual([true, false]);

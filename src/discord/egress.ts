@@ -102,7 +102,7 @@ export function handleEvent(deps: EgressDeps, ev: ConcordiaEvent): void {
 }
 
 async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { type: "chat.posted" }>): Promise<void> {
-  const row = deps.readModel.getChatMessage(ev.message_id);
+  const row = await deps.readModel.getChatMessage(ev.message_id);
   if (!row) {
     drop(deps, "chat.posted", ev.session_id, "chat_row_missing", ev.message_id);
     deps.log.warn(`egress.handleChatPosted row missing message_id=${ev.message_id}`);
@@ -120,7 +120,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   const sessionId = row.sessionId;
   // Final-only departments retain explicit own-surface artifact delivery.
   const chatPolicy = sessionId ? await deps.relayOutputPolicy?.(sessionId) : undefined;
-  const sessionRow = sessionId ? deps.sessionChannelsRepo.findBySessionId(sessionId) : null;
+  const sessionRow = sessionId ? await deps.sessionChannelsRepo.findBySessionId(sessionId) : null;
   const session = sessionId ? await deps.readModel.getSessionRelayState(sessionId) : null;
   const chatPost = {
     channel: row.channel,
@@ -204,7 +204,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   // File I/O can outlive the session or its surface. Never route this exception
   // to a replacement channel or create a late artifact in the teardown window.
   if (artifactOnly && sessionId) {
-    const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
+    const currentSurface = await deps.sessionChannelsRepo.findBySessionId(sessionId);
     const currentSession = await deps.readModel.getSessionRelayState(sessionId);
     if (currentSession?.status !== "active" || currentSurface?.status !== "active"
       || currentSurface.channel_id !== channelId) {
@@ -222,7 +222,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   }
   // Webhook lookup is asynchronous too; its completion grants no new lifetime.
   if (artifactOnly && sessionId) {
-    const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
+    const currentSurface = await deps.sessionChannelsRepo.findBySessionId(sessionId);
     if ((await deps.readModel.getSessionRelayState(sessionId))?.status !== "active"
       || currentSurface?.status !== "active" || currentSurface.channel_id !== channelId) {
       drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
@@ -259,7 +259,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     ...(attachFiles.length > 0 ? { files: attachFiles } : {}),
   });
   if (res) {
-    deps.messageMap.put(res.id, row.id);
+    await deps.messageMap.put(res.id, row.id);
     return;
   }
   drop(deps, "chat.posted", sessionId, "send_failed", row.id, deps.webhooks.lastSendFailureDetail?.(client));
@@ -271,7 +271,7 @@ async function handleSessionMessage(
   ev: Extract<ConcordiaEvent, { type: "session.message" }>,
 ): Promise<void> {
   const session = await deps.readModel.getSessionRelayState(ev.target_session_id);
-  const sessionRow = deps.sessionChannelsRepo.findBySessionId(ev.target_session_id);
+  const sessionRow = await deps.sessionChannelsRepo.findBySessionId(ev.target_session_id);
   const terminalTurn = ev.message.metadata?.response_turn === true
     && ["completed", "interrupted", "failed"].includes(String(ev.message.metadata.turn_status));
   // A lost/ended session must still clear a status post it already delivered.

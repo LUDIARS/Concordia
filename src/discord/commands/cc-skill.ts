@@ -31,7 +31,7 @@ const ccSkillCommand: DiscordCommandSpec = {
         .setAutocomplete(true)),
 
   async autocomplete(interaction, deps) {
-    const row = deps.sessionChannelsRepo.findByChannelId(interaction.channelId);
+    const row = await deps.sessionChannelsRepo.findByChannelId(interaction.channelId);
     if (!row) {
       await interaction.respond([]);
       return;

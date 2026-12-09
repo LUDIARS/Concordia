@@ -20,7 +20,7 @@ function setup() {
   const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
   const runtime = buildSuccessionRuntime({
     sessions,
-    chat: new ChatRepo(db),
+    chat: new ChatRepo(testDbPort(db)),
     transcriptLogs,
     controlJobs: new ControlJobsRepo(testDbPort(db)),
     runClaude: async () => ({ ok: true, stdout: "要約", stderr: "" }),
@@ -29,8 +29,8 @@ function setup() {
     registeredRepos: () => ["E:/Document/Ars/Concordia"],
     projectCodeFor: () => "Cc",
     workspaceRoots: () => ["E:/Document/Ars"],
-    childThread: () => null,
-    hasUnansweredQuestion: () => false,
+    childThread: async () => null,
+    hasUnansweredQuestion: async () => false,
     readContextTokens: async () => null,
     env: {},
     intervalMs: 60_000,

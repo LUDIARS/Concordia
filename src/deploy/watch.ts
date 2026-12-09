@@ -83,7 +83,7 @@ async function handle(
 ): Promise<void> {
   try {
     const outcome = await deployAfterCheckoutPublish(deps, input);
-    recordDeployOutcome(deps, outcome);
+    await recordDeployOutcome(deps, outcome);
   } catch (e) {
     // deploy 経路の想定外の失敗は、checkout 前進やマージへ波及させない。
     log.error({ err: (e as Error).message, repo: input.repository }, "checkout 前進後の deploy 経路で例外");

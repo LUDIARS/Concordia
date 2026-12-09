@@ -40,7 +40,7 @@ export function isHumanMessage(msg: ChatMessageRow): boolean {
 }
 
 export async function acceptInbound(ports: Pick<PatrolPorts, "chat" | "conversations" | "nowMs">, messageId: number): Promise<InboundResult> {
-  const msg = ports.chat.findById(messageId);
+  const msg = await ports.chat.findById(messageId);
   if (!msg) return { accepted: false, reason: "message not found" };
   if (msg.in_reply_to === null) return { accepted: false, reason: "not a reply" };
   if (!isHumanMessage(msg)) return { accepted: false, reason: "not a human message" };
@@ -50,7 +50,7 @@ export async function acceptInbound(ports: Pick<PatrolPorts, "chat" | "conversat
   if (conv.status !== "open" || now >= conv.expires_at) return { accepted: false, reason: "conversation closed" };
   if (conv.channel !== msg.channel) return { accepted: false, reason: "different destination" };
   // 個別チャンネルの会話には、 そのチャンネルでの返信だけを受ける (本社と子会社の発言を混ぜない)。
-  if (externalChannelOfMessage(msg) !== externalChannelOfMessage(ports.chat.findById(conv.root_chat_id))) {
+  if (externalChannelOfMessage(msg) !== externalChannelOfMessage(await ports.chat.findById(conv.root_chat_id))) {
     return { accepted: false, reason: "different destination" };
   }
   if (!await ports.conversations.recordInbound(msg.id, conv.conversation_id, now)) {

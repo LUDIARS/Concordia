@@ -460,7 +460,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   }
 
   async function handleChatPosted(ev: Extract<ConcordiaEvent, { type: "chat.posted" }>): Promise<void> {
-    const row = deps.readModel.getChatMessage(ev.message_id);
+    const row = await deps.readModel.getChatMessage(ev.message_id);
     if (!row) return;
     // Slack ingress 由来の chat は既に Slack 上に表示済 → 自己ループ防止。
     if (row.metadata.source === "slack") {

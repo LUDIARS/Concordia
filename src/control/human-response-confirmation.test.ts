@@ -97,7 +97,7 @@ describe("human response confirmation", () => {
 
   it("pending questions suppress both decomposition and its phase handoff without claiming", async () => {
     const h = harness();
-    const input = { sessionId: "session", sessions: h.repo, store: { findForProject: async () => [] } as unknown as TaskMdStore, hasPendingQuestion: () => true };
+    const input = { sessionId: "session", sessions: h.repo, store: { findForProject: async () => [] } as unknown as TaskMdStore, hasPendingQuestion: async () => true };
     expect(await checkResidual(input)).toBe("waiting");
     expect(h.events).toHaveLength(0);
     expect(await claimHumanResponseConfirmation(h.repo, "session")).toBe(true);

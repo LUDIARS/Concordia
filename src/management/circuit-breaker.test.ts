@@ -13,7 +13,7 @@ function setup() {
   const isCostBlocked = vi.fn(() => false);
   const countManagedRuns = vi.fn(async () => 0);
   const ports = { now: () => now, isCostBlocked, countManagedRuns, postAlert,
-    sessionLink: () => "https://discord.com/channels/123/456/789" };
+    sessionLink: async () => "https://discord.com/channels/123/456/789" };
   return { service: new CircuitBreakerService(repo, ports), postAlert, isCostBlocked, countManagedRuns,
     restart: () => new CircuitBreakerService(repo, ports), advance: (ms: number) => { now += ms; } };
 }

@@ -8,7 +8,7 @@ import { eventBus } from "../events.js";
 
 const SESSION = "lictor-test-session";
 
-function makeDeps(rowOverrides: Partial<ReturnType<AnswerQuestionStore["findById"]>> = {}): {
+function makeDeps(rowOverrides: Partial<NonNullable<Awaited<ReturnType<AnswerQuestionStore["findById"]>>>> = {}): {
   deps: AnswerQuestionDeps;
   calls: { marked: unknown[]; events: unknown[] };
 } {
@@ -28,10 +28,10 @@ function makeDeps(rowOverrides: Partial<ReturnType<AnswerQuestionStore["findById
       appendEvent: (e) => { calls.events.push(e); },
     },
     questions: {
-      findById: (id) => (id === row.id ? row : null),
-      markAnswered: (...a) => calls.marked.push(["single", ...a]),
-      markAnsweredMulti: (...a) => calls.marked.push(["multi", ...a]),
-      markAnsweredOther: (...a) => calls.marked.push(["other", ...a]),
+      findById: async (id) => (id === row.id ? row : null),
+      markAnswered: async (...a) => { calls.marked.push(["single", ...a]); },
+      markAnsweredMulti: async (...a) => { calls.marked.push(["multi", ...a]); },
+      markAnsweredOther: async (...a) => { calls.marked.push(["other", ...a]); },
     },
     now: () => 1_000,
   };

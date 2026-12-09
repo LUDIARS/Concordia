@@ -20,7 +20,7 @@ function makeFixture() {
   const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(port) });
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
     now: () => 1, isCostBlocked: () => false, countManagedRuns: async () => 0,
-    postAlert: async () => true, sessionLink: () => null,
+    postAlert: async () => true, sessionLink: async () => null,
   });
   const service = new MergeReturnService({
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }

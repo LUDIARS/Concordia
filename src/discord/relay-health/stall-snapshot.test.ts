@@ -10,12 +10,12 @@ const NOW = 1_800_000_000;
 
 function seed() {
   const db = makeTestDb();
-  const channels = makeDiscordSessionChannelsRepo(db);
+  const channels = makeDiscordSessionChannelsRepo(testDbPort(db));
   const deliveries = makeSessionMessageDeliveryRepo(testDbPort(db));
-  const addSession = (id: string, status = "active", channelStatus: DiscordSessionStatus = "active") => {
+  const addSession = async (id: string, status = "active", channelStatus: DiscordSessionStatus = "active"): Promise<void> => {
     db.prepare("INSERT INTO sessions(id, provider, repo_path, host, started_at, status, last_seen_at) VALUES (?, 'claude-code', 'r', 'h', 1, ?, 1)")
       .run(id, status);
-    channels.upsert({ session_id: id, channel_id: `ch-${id}`, status: channelStatus });
+    await channels.upsert({ session_id: id, channel_id: `ch-${id}`, status: channelStatus });
   };
   const addMessage = async (sessionId: string, ts: number, over: { type?: string; metadata?: unknown; content?: string; delivered?: boolean } = {}): Promise<number> => {
     const metadata = over.metadata === undefined ? { phase: "final_answer" } : over.metadata;
@@ -32,7 +32,7 @@ function seed() {
 describe("relay stall repo and snapshot (from stored messages and delivery records only)", () => {
   it("reports ok for a session whose final answers were all delivered", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 1000, { delivered: true });
     const snapshot = await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW });
     expect(snapshot.summary).toEqual({ ok: 1, pending: 0, stalled: 0 });
@@ -40,7 +40,7 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("reproduces the incident: stored final answers never delivered => stalled, with the unknown reason when nothing was recorded", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 90_000, { delivered: true, metadata: { phase: "commentary" } });
     for (let i = 0; i < 5; i += 1) await addMessage("s1", NOW - 3000 + i * 100);
     const snapshot = await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW });
@@ -52,7 +52,7 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("names the recorded failure reasons for a stalled session", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 2000);
     const drops = createRelayDropRecorder();
     drops.record({ sessionId: "s1", reason: "not_relayable", path: "session.message" });
@@ -64,14 +64,14 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("is pending inside the grace period", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 30);
     expect((await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW })).sessions[0]!.state).toBe("pending");
   });
 
   it("does not expect commentary, tool, user or echo-style messages", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 2000, { metadata: { phase: "commentary" } });
     await addMessage("s1", NOW - 2000, { type: "tool", metadata: { phase: "final_answer" } });
     await addMessage("s1", NOW - 2000, { type: "user", metadata: { phase: "final_answer" } });
@@ -82,8 +82,8 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("ignores sessions without an active Discord surface and ended sessions", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("ended", "ended");
-    addSession("nochannel", "active", "ended");
+    await addSession("ended", "ended");
+    await addSession("nochannel", "active", "ended");
     await addMessage("ended", NOW - 2000);
     await addMessage("nochannel", NOW - 2000);
     expect((await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW })).sessions).toEqual([]);
@@ -91,11 +91,11 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("orders stalled sessions first and honors the include filter", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("fine");
+    await addSession("fine");
     await addMessage("fine", NOW - 1000, { delivered: true });
-    addSession("broken");
+    await addSession("broken");
     await addMessage("broken", NOW - 2000);
-    addSession("other");
+    await addSession("other");
     await addMessage("other", NOW - 2000);
     const all = await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW });
     expect(all.sessions.map((s) => s.state)).toEqual(["stalled", "stalled", "ok"]);
@@ -105,7 +105,7 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("gives the same verdict after a restart because it reads only the database (empty drop recorder)", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 2000);
     const before = await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW });
     const after = await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW });
@@ -114,7 +114,7 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
 
   it("never exposes message content", async () => {
     const { addSession, addMessage, repo } = seed();
-    addSession("s1");
+    await addSession("s1");
     await addMessage("s1", NOW - 2000, { content: "TOP-SECRET-BODY" });
     const json = JSON.stringify(await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW }));
     expect(json).not.toContain("TOP-SECRET-BODY");

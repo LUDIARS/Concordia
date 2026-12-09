@@ -53,8 +53,8 @@ export interface SuccessionRuntimeDeps {
   projectCodeFor(repo: string): string | null;
   workspaceRoots(): readonly string[];
   /** 子のスレッド表記 (Discord チャンネル等)。 */
-  childThread(sessionId: string): string | null;
-  hasUnansweredQuestion(sessionId: string): boolean;
+  childThread(sessionId: string): Promise<string | null>;
+  hasUnansweredQuestion(sessionId: string): Promise<boolean>;
   /** transcript 末尾 (ask マーカー判定用)。 未指定なら stalled-session-nudge の既定実装。 */
   readTranscriptTail?(session: SessionRow): Promise<string | null>;
   /** 観測した占有トークン (cost 層の estimateContextTokens)。 */
@@ -90,9 +90,9 @@ export function buildSuccessionRuntime(deps: SuccessionRuntimeDeps): SuccessionR
     await deps.sessions.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
   };
 
-  const postLine = (sessionId: string, text: string): void => {
+  const postLine = async (sessionId: string, text: string): Promise<void> => {
     try {
-      const msg = deps.chat.insert({
+      const msg = await deps.chat.insert({
         channel: "system", session_id: sessionId, author_label: "Concordia (repo-agent)",
         text, in_reply_to: null, is_actionable: false, metadata: null,
       });

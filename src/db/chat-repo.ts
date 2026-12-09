@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable, DbValue } from "./port/types.js";
 
 /**
  * チャット channel:
@@ -25,79 +26,81 @@ export interface ChatMessageRow {
   metadata: string | null;
 }
 
-export class ChatRepo {
-  constructor(private readonly db: Database.Database) {}
+export interface ChatMessageInsert {
+  channel: ChatChannel;
+  session_id: string | null;
+  author_label: string;
+  text: string;
+  in_reply_to: number | null;
+  is_actionable: boolean;
+  metadata?: string | null;
+}
 
-  insert(input: {
-    channel: ChatChannel;
-    session_id: string | null;
-    author_label: string;
-    text: string;
-    in_reply_to: number | null;
-    is_actionable: boolean;
-    metadata?: string | null;
-  }): ChatMessageRow {
-    const ts = Math.floor(Date.now() / 1000);
-    const r = this.db
-      .prepare(
-        `INSERT INTO chat_messages(channel, session_id, author_label, ts, text, in_reply_to, is_actionable, metadata)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+/**
+ * chat_messages の読み書き (非同期の DB の口、spec/design/db-port.md)。 口 (DbPort) でも、呼ぶ側の
+ * トランザクションの口 (DbTransaction) でも作れる。 巡回の投稿は run の確定と同じトランザクションで
+ * `new ChatRepo(tx).insert(...)` を呼ぶ (rule-runs-repo.ts の commitChat)。
+ */
+export class ChatRepo {
+  constructor(private readonly db: DbQueryable) {}
+
+  async insert(input: ChatMessageInsert, nowSec = Math.floor(Date.now() / 1000)): Promise<ChatMessageRow> {
+    const row = await queryOne<ChatMessageRow>(
+      this.db,
+      `INSERT INTO chat_messages(channel, session_id, author_label, ts, text, in_reply_to, is_actionable, metadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING *`,
+      [
         input.channel,
         input.session_id,
         input.author_label,
-        ts,
+        nowSec,
         input.text,
         input.in_reply_to,
         input.is_actionable ? 1 : 0,
         input.metadata ?? null,
-      );
-    return this.findById(Number(r.lastInsertRowid))!;
+      ],
+    );
+    if (!row) throw new Error("chat message insert returned no row");
+    return row;
   }
 
-  findById(id: number): ChatMessageRow | null {
-    return (
-      (this.db
-        .prepare(`SELECT * FROM chat_messages WHERE id = ?`)
-        .get(id) as ChatMessageRow | undefined) ?? null
-    );
+  findById(id: number): Promise<ChatMessageRow | null> {
+    return queryOne<ChatMessageRow>(this.db, `SELECT * FROM chat_messages WHERE id = ?`, [id]);
   }
 
   /**
    * 指定セッションが書いた直近のメッセージ 1 件。 standalone 絵文字 (🙏 等) を
    * 「直前のメッセージへのリアクション」として扱うときの対象解決に使う。
    */
-  latestForSession(sessionId: string): ChatMessageRow | null {
-    return (
-      (this.db
-        .prepare(`SELECT * FROM chat_messages WHERE session_id = ? ORDER BY ts DESC, id DESC LIMIT 1`)
-        .get(sessionId) as ChatMessageRow | undefined) ?? null
+  latestForSession(sessionId: string): Promise<ChatMessageRow | null> {
+    return queryOne<ChatMessageRow>(
+      this.db,
+      `SELECT * FROM chat_messages WHERE session_id = ? ORDER BY ts DESC, id DESC LIMIT 1`,
+      [sessionId],
     );
   }
 
   /**
-   * 同じ channel で afterId より後に来た人間の発言数。 Discord ingress (bot 除外済み) か明示の
-   * human origin だけを数え、 巡回・bot・system の自動発言は数えない (spec/feature/patrol-chat.md §7)。
+   * 同じ宛先で afterId より後の人間の発言数。 Discord ingress (bot 除外済み) か明示の human origin だけを数え、
+   * 巡回・bot・system の自動発言は数えない (spec/feature/patrol-chat.md §7)。 externalChannelId は巡回の
+   * 個別チャンネル (Discord channel ID): 指定すればそのチャンネルの発言だけ、 null なら個別チャンネルの発言を
+   * 除いた本社の発言だけを数える。
    */
-  /**
-   * 同じ宛先で afterId より後の人間の発言数。 externalChannelId は巡回の個別チャンネル (Discord channel ID):
-   * 指定すればそのチャンネルの発言だけ、 null なら個別チャンネルの発言を除いた本社の発言だけを数える。
-   */
-  countHumanAfter(channel: string, afterId: number, externalChannelId: string | null = null): number {
-    const row = this.db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM chat_messages
-         WHERE channel = ? AND id > ?
-           AND json_valid(metadata)
-           AND (
-             (json_extract(metadata, '$.source') = 'discord' AND COALESCE(json_extract(metadata, '$.discord_user_id'), '') <> '')
-             OR json_extract(metadata, '$.origin') = 'human'
-           )
-           AND COALESCE(json_extract(metadata, '$.patrol_discord_channel_id'), '') = ?`,
-      )
-      .get(channel, afterId, externalChannelId ?? "") as { n: number };
-    return row.n;
+  async countHumanAfter(channel: string, afterId: number, externalChannelId: string | null = null): Promise<number> {
+    const row = await queryOne<{ n: number }>(
+      this.db,
+      `SELECT COUNT(*) AS n FROM chat_messages
+       WHERE channel = ? AND id > ?
+         AND json_valid(metadata)
+         AND (
+           (json_extract(metadata, '$.source') = 'discord' AND COALESCE(json_extract(metadata, '$.discord_user_id'), '') <> '')
+           OR json_extract(metadata, '$.origin') = 'human'
+         )
+         AND COALESCE(json_extract(metadata, '$.patrol_discord_channel_id'), '') = ?`,
+      [channel, afterId, externalChannelId ?? ""],
+    );
+    return Number(row?.n ?? 0);
   }
 
   list(filter: {
@@ -106,9 +109,9 @@ export class ChatRepo {
     attachmentsOnly?: boolean;
     since?: number;
     limit?: number;
-  }): ChatMessageRow[] {
+  }): Promise<ChatMessageRow[]> {
     const where: string[] = [];
-    const args: unknown[] = [];
+    const args: DbValue[] = [];
     if (filter.sessionId) { where.push("session_id = ?"); args.push(filter.sessionId); }
     // metadata は JSON テキスト。 LIKE の '%' / '_' を含む値は無いキー名なので
     // エスケープ不要だが、 key 名そのものを探して添付なしの行を絞り込む。
@@ -120,6 +123,6 @@ export class ChatRepo {
       `${where.length ? "WHERE " + where.join(" AND ") : ""} ` +
       `ORDER BY ts DESC, id DESC LIMIT ?`;
     args.push(filter.limit ?? 50);
-    return this.db.prepare(sql).all(...args) as ChatMessageRow[];
+    return this.db.query<ChatMessageRow>(sql, args);
   }
 }

@@ -39,7 +39,7 @@ export interface DeskServicePorts {
   projects?: () => DeskProject[];
   canClaim?: (sessionId: string, project: DeskProject) => Awaitable<boolean>;
   delegationRun?: (requestId: string) => Awaitable<DeskDelegationRun | null>;
-  requestForChildSession?: (sessionId: string) => string | null;
+  requestForChildSession?: (sessionId: string) => Promise<string | null>;
 }
 
 export class DeskService {
@@ -124,7 +124,7 @@ export class DeskService {
   }
 
   async findBySession(sessionId: string): Promise<DeskRequest | null> {
-    const requestId = this.ports.requestForChildSession?.(sessionId);
+    const requestId = await this.ports.requestForChildSession?.(sessionId);
     return (requestId ? await this.repo.find(requestId) : null) ?? await this.repo.findBySession(sessionId);
   }
 

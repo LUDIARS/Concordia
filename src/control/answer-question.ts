@@ -21,7 +21,7 @@ export type { AnswerQuestionBody, AnswerQuestionResult, QuestionAnsweredBy } fro
 
 /** 回答対象 question 行の必要最小形 (DiscordPendingQuestionsRepo が構造的に満たす)。 */
 export interface AnswerQuestionStore {
-  findById(id: number): {
+  findById(id: number): Promise<{
     id: number;
     session_id: string;
     options: Array<{ label: string; description?: string }>;
@@ -29,10 +29,11 @@ export interface AnswerQuestionStore {
     closed_at?: number | null;
     answer_index: number | null;
     answer_text: string | null;
-  } | null;
-  markAnswered(id: number, answerIndex: number, answerText: string): void;
-  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): void;
-  markAnsweredOther(id: number, answerText: string): void;
+  } | null>;
+  /** 未回答・未クローズの行だけを確定する。 確定できなければ投げる (二重回答をここで止める)。 */
+  markAnswered(id: number, answerIndex: number, answerText: string): Promise<void>;
+  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): Promise<void>;
+  markAnsweredOther(id: number, answerText: string): Promise<void>;
 }
 
 /** セッション存在確認 + イベント台帳の必要最小形 (SessionsRepo が構造的に満たす)。 */
@@ -48,8 +49,8 @@ export interface AnswerQuestionSessions {
  */
 export function questionStoreFromRepo(repo: DiscordPendingQuestionsRepo): AnswerQuestionStore {
   return {
-    findById(id) {
-      const row = repo.findById(id);
+    async findById(id) {
+      const row = await repo.findById(id);
       if (!row) return null;
       let options: Array<{ label: string; description?: string }> = [];
       try {
@@ -92,12 +93,12 @@ export async function answerPendingQuestion(
   /** 人以外が答えるとき (Genius など) の回答者。event と session event に残し、チャット面の表示に使う。 */
   opts: { answeredBy?: QuestionAnsweredBy } = {},
 ): Promise<AnswerQuestionResult> {
-  // セッション確認だけ先に await する。question 行の確認 → 確定 (markAnswered*) は
-  // 同期 repo で await を挟まないため、二重回答の check-then-act は従来どおり原子的。
+  // 行の確認と確定の間に await が挟まるので、 二重回答は確定の UPDATE の条件
+  // (未回答・未クローズのときだけ) で止める。 確定できなければ行を読み直して 409 を返す。
   if (!(await deps.sessions.findSession(sessionId))) {
     return { ok: false, status: 404, error: "not_found" };
   }
-  const row = deps.questions.findById(body.question_id);
+  const row = await deps.questions.findById(body.question_id);
   if (!row || row.session_id !== sessionId) {
     return { ok: false, status: 404, error: "not_found" };
   }
@@ -121,9 +122,11 @@ export async function answerPendingQuestion(
 
   let answerText: string;
   let answerIndex = -1; // picker fallback 用 (Other は -1)
+  let confirm: () => Promise<void>;
   if ("other_text" in body) {
     answerText = body.other_text;
-    deps.questions.markAnsweredOther(row.id, answerText);
+    const text = answerText;
+    confirm = () => deps.questions.markAnsweredOther(row.id, text);
   } else if ("answer_indices" in body) {
     const idxs = body.answer_indices;
     const labels = idxs.map((i) => options[i]?.label);
@@ -132,14 +135,20 @@ export async function answerPendingQuestion(
     }
     answerText = labels.join(", ");
     answerIndex = idxs[0]!;
-    deps.questions.markAnsweredMulti(row.id, idxs, answerText);
+    const text = answerText;
+    confirm = () => deps.questions.markAnsweredMulti(row.id, idxs, text);
   } else {
     const single = body.answer_index;
     const label = options[single]?.label;
     if (!label) return { ok: false, status: 400, error: "answer_index_out_of_range" };
     answerText = label;
     answerIndex = single;
-    deps.questions.markAnswered(row.id, single, answerText);
+    confirm = () => deps.questions.markAnswered(row.id, single, label);
+  }
+  try {
+    await confirm();
+  } catch {
+    return await lostAnswerRace(deps.questions, row.id);
   }
 
   const ts = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
@@ -165,4 +174,17 @@ export async function answerPendingQuestion(
     },
   });
   return { ok: true, answer_text: answerText };
+}
+
+/** 確定の UPDATE が通らなかった (確認の後に別の回答・クローズが入った) ときの 409。 */
+async function lostAnswerRace(questions: AnswerQuestionStore, id: number): Promise<AnswerQuestionResult> {
+  const row = await questions.findById(id);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+  if (row.answered_at === null) return { ok: false, status: 409, error: "question_closed" };
+  return {
+    ok: false,
+    status: 409,
+    error: "already_answered",
+    answered: { answered_at: row.answered_at, answer_index: row.answer_index, answer_text: row.answer_text },
+  };
 }

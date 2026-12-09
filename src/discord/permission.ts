@@ -157,7 +157,7 @@ export async function postPermissionRequest(
     requester_user_id?: string;
   },
 ): Promise<void> {
-  const row = input.sessionChannelsRepo.findBySessionId(ev.target_session_id);
+  const row = await input.sessionChannelsRepo.findBySessionId(ev.target_session_id);
   if (!row || row.status !== "active") return;
   const channel = await input.guild.channels.fetch(row.channel_id);
   if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.PublicThread)) return;

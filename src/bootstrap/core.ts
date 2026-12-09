@@ -35,7 +35,6 @@ import { personalContractInjectAllowed, unattendedInputAllowed } from "../person
 import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
 import { openDbPort, closeDb } from "../db/index.js";
 import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
-import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { parentReceivedRunTerminal } from "../db/delegation-parent-notice.js";
@@ -768,7 +767,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // sessions.ws_clients を 0 にリセットして整合性を保つ.
   const tasks = new TasksRepo(db);
   const escalations = new EscalationRepo(dbPort);
-  const chat = new ChatRepo(db);
+  const chat = new ChatRepo(dbPort);
   const skills = new SkillsRepo(dbPort);
   const rules = new RulesRepo(dbPort);
   // 巡回チャットの子会社ごとの既定値 (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md §2)。
@@ -828,7 +827,6 @@ export async function startBackend(): Promise<BackendHandle> {
   knowledgeSearchTagTimer.unref?.();
   const patrolRuntime = buildPatrolRuntime({
     db: dbPort,
-    legacyDb: db,
     chat,
     rules,
     knowledge: chatKnowledge,
@@ -902,10 +900,10 @@ export async function startBackend(): Promise<BackendHandle> {
     ),
   });
   const stopMessageService = messageService.start();
-  const pendingQuestions = makeDiscordPendingQuestionsRepo(db);
+  const pendingQuestions = makeDiscordPendingQuestionsRepo(dbPort);
   // Discord channel/config repos は bot 起動とは独立に (bot OFF でも) Lictor の
   // discord-channels lookup / egress 明示 routing で使うので app 層にも渡す.
-  const discordChannels = makeDiscordSessionChannelsRepo(db);
+  const discordChannels = makeDiscordSessionChannelsRepo(dbPort);
   const discordConfig = makeDiscordConfigRepo(dbPort);
   await discordConfig.ready;
   hasLiveChatWorkerLease = () => readChatWorkerLease(discordConfig) !== null;
@@ -940,8 +938,6 @@ export async function startBackend(): Promise<BackendHandle> {
   await sweepSiteActivityRetention();
   setInterval(() => { void sweepSiteActivityRetention(); }, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(dbPort);
-  // 同期の表示面 (チャットの読みモデル・依頼窓口) が読む委託の run (C-4 で口へ移す)。
-  const delegationRunSync = new DelegationRunSyncReader(db);
   const modelCatalog = new ModelCatalogRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(dbPort);
@@ -1663,7 +1659,7 @@ export async function startBackend(): Promise<BackendHandle> {
     repositories: () => projectCodesRepo.list(), registered: registeredActioProjects });
   const readAutoLoopCategories = () => listActioCategories(actioTransport);
   const actioWorkflowClient = new ActioWorkflowClient(actioTransport);
-  const triageRepository = new TriageRepository(db);
+  const triageRepository = new TriageRepository(dbPort);
   const canRunTriage = () => !federation.isSiteRole();
   const taskflowTriage = createTriageRuntime({
     repository: triageRepository, client: actioWorkflowClient, bindings: actioBindings,
@@ -2049,7 +2045,7 @@ export async function startBackend(): Promise<BackendHandle> {
     logsDir: join(process.cwd(), "logs"),
   });
 
-  const questionLifecycle = startQuestionLifecycleWatch(db);
+  const questionLifecycle = startQuestionLifecycleWatch(dbPort);
   // 外部エージェント (Muse) 向けの指令ブリッジ (spec/feature/agent-instructions-bridge.md)。
   // 公開経由の鍵は設定 > 実行環境で人間が入れ、 schema_meta に secret-box で暗号化して置く (API は値を返さない)。
   // 要求ごとに読むので差し替えは再起動なしで効く。 復号できなければ throw → 全部断る。
@@ -2225,10 +2221,10 @@ export async function startBackend(): Promise<BackendHandle> {
     start: () => startInboxNotifier({
       db,
       notices: new InboxNoticeRepo(db),
-      post: (text) => {
+      post: async (text) => {
         // insert しただけでは live な購読者へ届かない。 deploy 記録と同じく
         // chat.posted を出して初めて Discord / WebUI まで届く。
-        const msg = chat.insert({
+        const msg = await chat.insert({
           channel: "system",
           session_id: null,
           author_label: "Concordia inbox",
@@ -2267,8 +2263,8 @@ export async function startBackend(): Promise<BackendHandle> {
     tasksRepo: tasks,
     escalationsRepo: escalations,
     prRecordsRepo: prs,
-    hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
-    delegationRepo: delegationRunSync,
+    hasPendingQuestion: async (sessionId) => (await pendingQuestions.findLatestUnanswered(sessionId)) !== null,
+    delegationRepo,
   });
 
   // observability (サービス監視 / catalog / auto-fix) は Excubitor (port 17332) に
@@ -2280,7 +2276,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const returnNotices = new InboxNoticeRepo(db);
   const notifyHumanReturn = async (sessionId: string, channelId: string, userId: string): Promise<void> => {
     const session = await repo.findSession(sessionId);
-    const unanswered = pendingQuestions.listUnanswered(sessionId);
+    const unanswered = await pendingQuestions.listUnanswered(sessionId);
     const plans = pendingPlans(db, sessionId);
     const noticeKey = `return:${sessionId}`;
     const nowMs = Date.now();
@@ -2310,7 +2306,7 @@ export async function startBackend(): Promise<BackendHandle> {
       owner: { platform: "discord", userId },
       adminDiscordUserId: adminState.getMentionUserId(),
     });
-    const msg = chat.insert({
+    const msg = await chat.insert({
       channel: "system",
       session_id: sessionId,
       author_label: "Concordia inbox",
@@ -2451,7 +2447,7 @@ export async function startBackend(): Promise<BackendHandle> {
       listOpenLocalPrs: () => controlOpenPrs.read(),
       findLocalPrByBranch: (repository, branch) => revisorClient.findLocalPrByBranch(repository, branch),
       findLocalPrBySession: (repository, sessionId) => revisorClient.findLocalPrBySession(repository, sessionId),
-      latestUnansweredQuestionTs: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId)?.ts ?? null,
+      latestUnansweredQuestionTs: async (sessionId) => (await pendingQuestions.findLatestUnanswered(sessionId))?.ts ?? null,
       // 紐付く Actio タスクの完了も終わった根拠にする (spec/feature/control-session.md §9、2026-11-21)。
       linkedTasksDone: async (sessionId) => linkedTasksAllDone(await readLinkedTaskViews({ sessions: repo, tasks: taskStore, sessionId })),
       git: async (cwd, args) => {
@@ -2517,10 +2513,10 @@ export async function startBackend(): Promise<BackendHandle> {
     isCostBlocked,
     workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
-    projectOf: (sessionId) => controlRuntime.api.boardRows().find((row) => row.session_id === sessionId)?.project
+    projectOf: (sessionId) => controlRuntime.api.board().find((row) => row.session_id === sessionId)?.project
       ?? (async () => { const session = await repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
-    sessionDiscordUrl: (sessionId) => {
-      const channel = discordChannels.findBySessionId(sessionId);
+    sessionDiscordUrl: async (sessionId) => {
+      const channel = await discordChannels.findBySessionId(sessionId);
       const guildId = resolveDiscordConfig(discordConfig, secretBox).guildId;
       return channel && guildId ? `https://discord.com/channels/${guildId}/${channel.channel_id}` : null;
     },
@@ -2539,15 +2535,14 @@ export async function startBackend(): Promise<BackendHandle> {
       session: async (id) => await repo.findSession(id),
       excludeSession: (session) => controlRuntime.isControlSession(session)
         || isSessionEndPending(session.metadata)
-        || controlRuntime.api.boardRows().some((row) => row.session_id === session.id
+        || controlRuntime.api.board().some((row) => row.session_id === session.id
           && row.status === "unresponsive")
         || (session.ws_clients === 0 && Date.now() / 1000 - session.last_seen_at > 120),
-      isStalled: (id) => controlRuntime.api.boardRows().some((row) => row.session_id === id && row.status === "stalled"),
+      isStalled: (id) => controlRuntime.api.board().some((row) => row.session_id === id && row.status === "stalled"),
       lastFrame: async (id) => (await transcriptLogs.listBySession(id, { tail: true, limit: 1 }))[0] ?? null,
       delegation: {
-        // 依頼窓口のカード・Discord は同期で読むので同期の読み口 (C-4 で口へ移す)。
-        findRun: (trigger) => delegationRunSync.findRunByTriggeredBy(trigger),
-        findRunByChild: (id) => delegationRunSync.findRunByChildSession(id),
+        findRun: (trigger) => delegationRepo.findRunByTriggeredBy(trigger),
+        findRunByChild: (id) => delegationRepo.findRunByChildSession(id),
         invoke: (input) => delegationService.invoke(input),
         childStopped: async (id) => (await repo.findSession(id))?.status === "ended",
       },
@@ -2873,11 +2868,11 @@ export async function startBackend(): Promise<BackendHandle> {
     registeredRepos: () => projectCodesRepo.list().map((row) => row.repo_path),
     projectCodeFor: (repoPath) => projectCodesRepo.findByRepoPath(repoPath)?.code ?? null,
     workspaceRoots: () => adminState.getWorkspaceRoots(),
-    childThread: (sessionId) => {
-      const channel = discordChannels.findBySessionId(sessionId);
+    childThread: async (sessionId) => {
+      const channel = await discordChannels.findBySessionId(sessionId);
       return channel ? `<#${channel.channel_id}>` : null;
     },
-    hasUnansweredQuestion: (sessionId) => pendingQuestions.listUnanswered(sessionId).length > 0,
+    hasUnansweredQuestion: async (sessionId) => (await pendingQuestions.listUnanswered(sessionId)).length > 0,
     readContextTokens: async (session) => (await estimateContextTokens(session))?.tokens ?? null,
     log: { info: (message) => successionLog.info(message), warn: (message) => successionLog.warn(message) },
   });
@@ -3265,7 +3260,7 @@ export async function startBackend(): Promise<BackendHandle> {
       if (!isAutomaticContinuationSource(event.source) && !isNewConfirmation) return true;
       const session = await repo.findSession(event.target_session_id);
       let pending:boolean | "unknown" = "unknown";
-      try { pending = pendingQuestions.findLatestUnanswered(event.target_session_id) !== null; }
+      try { pending = (await pendingQuestions.findLatestUnanswered(event.target_session_id)) !== null; }
       catch { /* Explicit unknown is suppressed, never human approval. */ }
       const marker = readResidentMarker(session?.metadata ?? null);
       const resident = marker ? residentSidecars.residents.findByParent(marker.parentId) : null;
@@ -3373,7 +3368,7 @@ export async function startBackend(): Promise<BackendHandle> {
       sessions: repo,
       // 索引 (参照層): 設問回答は pending question 基盤が正本 (契約カード回答含む)。
       contextSources: {
-        answeredQuestions: (sessionId) => pendingQuestions.listAnsweredBySession(sessionId).map((row) => ({
+        answeredQuestions: async (sessionId) => (await pendingQuestions.listAnsweredBySession(sessionId)).map((row) => ({
           question: row.question,
           answer_text: row.answer_text,
           discord_message_id: row.discord_message_id,
@@ -3467,8 +3462,8 @@ export async function startBackend(): Promise<BackendHandle> {
         );
         return result.ok ? { ok: true } : { ok: false, error: result.error };
       },
-      echoToSiteSurface: ({ sessionId, authorLabel, text }) => {
-        const msg = chat.insert({
+      echoToSiteSurface: async ({ sessionId, authorLabel, text }) => {
+        const msg = await chat.insert({
           channel: "system",
           session_id: sessionId,
           author_label: authorLabel,
@@ -3538,15 +3533,20 @@ export async function startBackend(): Promise<BackendHandle> {
           await reportHumanTodos({
             repo,
             // 質問カードへのリンクを添える (位置・guild が引けない質問はリンク無し)。
-            listUnansweredQuestions: (sessionId) => pendingQuestions.listUnanswered(sessionId).map((question) => ({
-              id: question.id,
-              question: question.question,
-              link: humanTodoQuestionLink({
-                sessionChannel: (id) => discordChannels.findBySessionId(id),
-                hqGuildId: () => resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
-                subsidiaryGuildId: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null,
-              }, question),
-            })),
+            listUnansweredQuestions: async (sessionId) => {
+              const questions = await pendingQuestions.listUnanswered(sessionId);
+              // 対応表の行は先に読み、 リンクの組み立ては純関数のまま使う。
+              const channel = questions.length ? await discordChannels.findBySessionId(sessionId) : null;
+              return questions.map((question) => ({
+                id: question.id,
+                question: question.question,
+                link: humanTodoQuestionLink({
+                  sessionChannel: (id) => (id === sessionId ? channel : null),
+                  hqGuildId: () => resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
+                  subsidiaryGuildId: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null,
+                }, question),
+              }));
+            },
           }, session);
         },
       }),
@@ -3592,10 +3592,10 @@ export async function startBackend(): Promise<BackendHandle> {
         // admin.mention_user_id だけ (neco 指示 2026-09-05)。 対象 run には元の指示者や
         // supervisor が紐づくが、 1 回の掃除で無関係な人をまとめて呼ばないため足さない。
         // 本文へ <@id> は書かず mention_user_ids で渡す (egress は parse: [] で送る)。
-        onReaped: (results) => {
+        onReaped: async (results) => {
           const text = buildZombieReapNotice(results);
           if (!text) return;
-          const msg = chat.insert({
+          const msg = await chat.insert({
             channel: "system",
             session_id: null,
             author_label: "Concordia reaper",
@@ -4153,7 +4153,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("web push", () => stopWebPushService());
   resources.own("settings refresh", () => stopSettingsRefresh());
   resources.own("sweeper", () => sweeper.stop());
-  resources.own("question-lifecycle", () => questionLifecycle.stop());
+  resources.own("question-lifecycle", async () => { questionLifecycle.stop(); await questionLifecycle.idle(); });
   resources.own("nightly vacuum", () => nightlyVacuum.stop());
   resources.own("wal guard", () => walGuard.stop());
   const autoLoopScheduler = autoLoopRuntime.start();

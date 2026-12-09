@@ -83,7 +83,7 @@ export function startRemoteSessionSite(input: {
   /** 拠点の質問へ回答する (通常の質問カードと同じ回答処理)。 */
   answerQuestion?(input: { sessionId: string; questionId: number; optionIndexes: number[] }): Promise<RemoteAnswerResult>;
   /** 本社で書かれた返信を拠点のセッション面に出す。 */
-  echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): void;
+  echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): Promise<void>;
   log: { info(message: string): void; warn(message: string): void };
 }): { stop(): void; isHqLaunched(sessionId: string): Awaitable<boolean> } {
   if (!input.mirrorSessions) {

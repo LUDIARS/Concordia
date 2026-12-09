@@ -8,10 +8,9 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
-import { insertChatMessage } from "../db/chat-message-insert.js";
+import { ChatRepo } from "../db/chat-repo.js";
 import type { DbPort } from "../db/port/types.js";
-import type { ChatChannel, ChatMessageRow, ChatRepo } from "../db/chat-repo.js";
+import type { ChatChannel, ChatMessageRow } from "../db/chat-repo.js";
 import { makeChatMessageReactionsRepo, makeDiscordMessageMapRepo } from "../db/discord-repo.js";
 import { RuleConversationsRepo } from "../db/rule-conversations-repo.js";
 import { RuleRunsRepo } from "../db/rule-runs-repo.js";
@@ -117,7 +116,7 @@ export function ownerSubsidiaryOf(metadata: string | null): string | null {
 
 export async function deliverExternal(
   poster: ExternalChannelPoster | null,
-  messageMap: { put(discordMessageId: string, chatMessageId: number): void },
+  messageMap: { put(discordMessageId: string, chatMessageId: number): Promise<void> },
   msg: ChatMessageRow,
   channelId: string,
   log?: { warn: (msg: string) => void },
@@ -141,7 +140,7 @@ export async function deliverExternal(
     const { messageId } = await poster({
       channelId, content: msg.text, username: usernameOf(msg), ...(allowedGuildIds ? { allowedGuildIds } : {}),
     });
-    messageMap.put(messageId, msg.id);
+    await messageMap.put(messageId, msg.id);
     return true;
   } catch (err) {
     log?.warn(`patrol: external channel delivery failed (chat #${msg.id} → ${channelId}): ${(err as Error).message}`);
@@ -152,11 +151,6 @@ export async function deliverExternal(
 export function buildPatrolRuntime(deps: {
   /** 巡回チャットの台帳 (rules・runs・会話・学習) の DB の口。 */
   db: DbPort;
-  /**
-   * まだ口へ移していないチャットの反応と Discord の対応表 (C-4 の範囲) が使う同じ接続。
-   * C-4 で口へ移したら消す (spec/design/db-port.md §9)。
-   */
-  legacyDb: Database.Database;
   chat: ChatRepo;
   rules: RulesRepo;
   tendentiaUrl: string | null;
@@ -177,8 +171,8 @@ export function buildPatrolRuntime(deps: {
   const events = new RuleServiceEventsRepo(deps.db);
   const versions = new RuleVersionsRepo(deps.db);
   const sources = buildMaterialRegistry({ tendentiaUrl: deps.tendentiaUrl });
-  const reactions = makeChatMessageReactionsRepo(deps.legacyDb);
-  const messageMap = makeDiscordMessageMapRepo(deps.legacyDb);
+  const reactions = makeChatMessageReactionsRepo(deps.db);
+  const messageMap = makeDiscordMessageMapRepo(deps.db);
   const learningRepo = new PatrolLearningRepo(deps.db);
   const ports: Omit<PatrolPorts, "runtimeDisabled"> = {
     ...(deps.owners ? { owners: deps.owners } : {}),
@@ -198,7 +192,7 @@ export function buildPatrolRuntime(deps: {
     events,
     sources,
     chat: {
-      insert: (tx, input) => insertChatMessage(tx, {
+      insert: (tx, input) => new ChatRepo(tx).insert({
         channel: input.channel as ChatChannel,
         session_id: null,
         author_label: input.author_label ?? PATROL_AUTHOR_LABEL,

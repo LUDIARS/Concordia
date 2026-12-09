@@ -7,7 +7,8 @@
 import type { ControlBoardRow } from "./board-repo.js";
 import type { EndedSessionRecord } from "./ended-log.js";
 import { formatJstClock } from "./jst-clock.js";
-import type { SessionLinkResolver } from "./session-link.js";
+/** 先に引いておいたリンクを返す (まとめの組み立ては同期の純関数のまま)。 */
+type LinkOf = (sessionId: string) => string | null;
 import { SESSION_STATUS_LABEL, SESSION_STATUS_ORDER, type SessionActivityStatus } from "../control/session-classify.js";
 
 export const CONTROL_SUMMARY_INTERVAL_MS = 60 * 60 * 1000;
@@ -66,7 +67,7 @@ function countByStatus(rows: readonly ControlBoardRow[]): string {
   return parts.join(" / ");
 }
 
-function rowLine(row: ControlBoardRow, nowMs: number, linkOf: SessionLinkResolver): string {
+function rowLine(row: ControlBoardRow, nowMs: number, linkOf: LinkOf): string {
   const parts = [`- ${row.project} ${row.session_id}`];
   if (row.last_activity_at !== null) parts.push(`無活動 ${Math.max(0, Math.floor((nowMs / 1000 - row.last_activity_at) / 60))} 分`);
   parts.push(row.status_reason ?? "理由不明");
@@ -94,7 +95,7 @@ function taskHead(task: string | null): string | null {
 
 export function renderHourlySummary(
   rows: readonly ControlBoardRow[], nowMs: number, ended: readonly EndedSessionRecord[] = [],
-  linkOf: SessionLinkResolver = () => null,
+  linkOf: LinkOf = () => null,
   /** 末尾に載せる外部連携の状況 (§11 dots)。 */
   externalLines: readonly string[] = [],
 ): string {

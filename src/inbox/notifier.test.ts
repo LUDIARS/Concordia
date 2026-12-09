@@ -36,11 +36,11 @@ function addCard(db: Database.Database, question: string, tsSec: number): void {
 }
 
 describe("ダイジェスト本文", () => {
-  it("0 件なら出さない", () => {
+  it("0 件なら出さない", async () => {
     expect(buildDigestText([], 0)).toBeNull();
   });
 
-  it("件数・種別内訳・最古 3 件を載せる", () => {
+  it("件数・種別内訳・最古 3 件を載せる", async () => {
     const now = 10 * DAY;
     const items = [
       item({ key: "a:1", summary: "いちばん古い", raisedAt: now - 3 * DAY }),
@@ -60,7 +60,7 @@ describe("ダイジェスト本文", () => {
     expect(text).toContain("ほか 1 件");
   });
 
-  it("未信頼の要旨に含まれる platform mention を無効化する", () => {
+  it("未信頼の要旨に含まれる platform mention を無効化する", async () => {
     const text = buildDigestText([item({ summary: "@everyone <@123456789012345678> <!channel>" })], DAY) ?? "";
     expect(text).not.toContain("@everyone");
     expect(text).not.toContain("<@123456789012345678>");
@@ -68,7 +68,7 @@ describe("ダイジェスト本文", () => {
     expect(text).toContain("＠everyone");
   });
 
-  it("経過時間は分・時間・日で丸める", () => {
+  it("経過時間は分・時間・日で丸める", async () => {
     expect(formatElapsed(90_000)).toBe("1分");
     expect(formatElapsed(5 * HOUR)).toBe("5時間");
     expect(formatElapsed(3 * DAY + HOUR)).toBe("3日");
@@ -79,21 +79,21 @@ describe("ダイジェストの窓", () => {
   const last = (morning: number | null, evening: number | null) =>
     new Map<DigestWindow, number | null>([["morning", morning], ["evening", evening]]);
 
-  it("窓が開く前は出さない", () => {
+  it("窓が開く前は出さない", async () => {
     expect(pendingDigestWindows(localTime(1, 8), last(null, null))).toEqual([]);
   });
 
-  it("その窓で 1 度出したら再度出さない", () => {
+  it("その窓で 1 度出したら再度出さない", async () => {
     const at = localTime(1, 9, 30);
     expect(pendingDigestWindows(at, last(null, null))).toEqual(["morning"]);
     expect(pendingDigestWindows(at, last(localTime(1, 9, 5), null))).toEqual([]);
   });
 
-  it("前日に出していても翌日の同じ窓では出す", () => {
+  it("前日に出していても翌日の同じ窓では出す", async () => {
     expect(pendingDigestWindows(localTime(2, 9, 30), last(localTime(1, 9, 5), null))).toEqual(["morning"]);
   });
 
-  it("Cc が落ちて窓を跨いだら復帰時にまとめて出す", () => {
+  it("Cc が落ちて窓を跨いだら復帰時にまとめて出す", async () => {
     // 取りこぼすより、 まとめて 1 回ずつ出すほうがよい。
     expect(pendingDigestWindows(localTime(1, 20), last(null, null))).toEqual(["morning", "evening"]);
   });
@@ -106,7 +106,7 @@ describe("常駐部", () => {
     const notifier = startInboxNotifier({
       db,
       notices: new InboxNoticeRepo(db),
-      post: (text) => {
+      post: async (text) => {
         posted.push(text);
       },
       now: () => at,
@@ -117,42 +117,42 @@ describe("常駐部", () => {
     return { db, posted, notifier };
   }
 
-  it("未回答 0 件なら窓が開いていても投稿しない", () => {
+  it("未回答 0 件なら窓が開いていても投稿しない", async () => {
     const h = harness(localTime(1, 9, 30));
-    expect(h.notifier.runOnce()).toEqual([]);
+    expect(await h.notifier.runOnce()).toEqual([]);
   });
 
-  it("0 件で消化した窓は、その後に増えても同じ窓で蒸し返さない", () => {
+  it("0 件で消化した窓は、その後に増えても同じ窓で蒸し返さない", async () => {
     // 消化しないと、 朝の 0 件が「朝の分」として夕方前に出てしまう。
     const at = localTime(1, 9, 30);
     const h = harness(at);
-    h.notifier.runOnce();
+    await h.notifier.runOnce();
     addCard(h.db, "あとから増えた", Math.floor(at / 1000));
-    expect(h.notifier.runOnce()).toEqual([]);
+    expect(await h.notifier.runOnce()).toEqual([]);
   });
 
-  it("未回答があればダイジェストを 1 度だけ出す", () => {
+  it("未回答があればダイジェストを 1 度だけ出す", async () => {
     const at = localTime(1, 9, 30);
     const h = harness(at);
     addCard(h.db, "答えて", Math.floor((at - 2 * HOUR) / 1000));
 
-    expect(h.notifier.runOnce()).toHaveLength(1);
+    expect(await h.notifier.runOnce()).toHaveLength(1);
     expect(h.posted[0]).toContain("未回答 1 件");
-    expect(h.notifier.runOnce()).toEqual([]);
+    expect(await h.notifier.runOnce()).toEqual([]);
   });
 
-  it("経過時間では催促しない (時間駆動の催促は撤去した)", () => {
+  it("経過時間では催促しない (時間駆動の催促は撤去した)", async () => {
     // 溜まった項目を再起動後に一斉投稿しない。1 通ごとの管理職全員 mention も撤去した。
     // 置き換え先は「人間がそのセッションのチャンネルへ戻ってきたら、そのセッションの分だけ
     // 担当者 1 人へ」(src/inbox/session-return-notice.ts)。
     const at = localTime(2, 14);
     const h = harness(at);
     addCard(h.db, "放置されている", Math.floor((at - 30 * HOUR) / 1000));
-    const posted = h.notifier.runOnce();
+    const posted = await h.notifier.runOnce();
     expect(posted.filter((text) => text.includes("放置されています"))).toEqual([]);
   });
 
-  it("ダイジェスト投稿失敗時は窓を消化しない", () => {
+  it("ダイジェスト投稿失敗時は窓を消化しない", async () => {
     const at = localTime(1, 9, 30);
     const db = makeDb();
     addCard(db, "答えて", Math.floor((at - 2 * HOUR) / 1000));
@@ -166,22 +166,22 @@ describe("常駐部", () => {
     });
     notifier.stop();
 
-    expect(() => notifier.runOnce()).toThrow("post failed");
+    await expect(notifier.runOnce()).rejects.toThrow("post failed");
     expect(notices.lastAt("digest:morning")).toBeNull();
   });
 
-  it("深夜帯でもダイジェストの窓は消化する (催促が無くなったので夜だけの分岐は無い)", () => {
+  it("深夜帯でもダイジェストの窓は消化する (催促が無くなったので夜だけの分岐は無い)", async () => {
     const at = localTime(2, 2);
     const h = harness(at);
     addCard(h.db, "放置されている", Math.floor((at - 30 * HOUR) / 1000));
 
-    expect(h.notifier.runOnce().filter((t) => t.includes("放置されています"))).toEqual([]);
+    expect((await h.notifier.runOnce()).filter((t) => t.includes("放置されています"))).toEqual([]);
   });
 
-  it("無効なら何も出さない", () => {
+  it("無効なら何も出さない", async () => {
     const at = localTime(1, 9, 30);
     const h = harness(at, { enabled: false });
     addCard(h.db, "答えて", Math.floor(at / 1000));
-    expect(h.notifier.runOnce()).toEqual([]);
+    expect(await h.notifier.runOnce()).toEqual([]);
   });
 });

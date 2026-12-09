@@ -34,7 +34,7 @@ function ports(patch: Partial<ReaperFactPorts> = {}): ReaperFactPorts {
     parentReceivedRunTerminal: () => true,
     lastActivitySec: () => NOW - 4000,
     unchangedCount: () => 3,
-    hasPendingQuestion: () => false,
+    hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
@@ -122,11 +122,11 @@ describe("gatherReapInput", () => {
 
   it("marks a question card as stale only when the session kept working after it", async () => {
     const asked = NOW - 4000 - 11 * 60;
-    expect((await gatherReapInput(ports({ hasPendingQuestion: () => true, latestUnansweredQuestionTs: () => asked }), session(), delegation, NOW))
+    expect((await gatherReapInput(ports({ hasPendingQuestion: async () => true, latestUnansweredQuestionTs: async () => asked }), session(), delegation, NOW))
       .staleQuestionOnly).toBe(true);
-    expect((await gatherReapInput(ports({ hasPendingQuestion: () => true, latestUnansweredQuestionTs: () => NOW - 4000 }), session(), delegation, NOW))
+    expect((await gatherReapInput(ports({ hasPendingQuestion: async () => true, latestUnansweredQuestionTs: async () => NOW - 4000 }), session(), delegation, NOW))
       .staleQuestionOnly).toBe(false);
-    expect((await gatherReapInput(ports({ latestUnansweredQuestionTs: () => asked }), session(), delegation, NOW)).staleQuestionOnly).toBe(false);
+    expect((await gatherReapInput(ports({ latestUnansweredQuestionTs: async () => asked }), session(), delegation, NOW)).staleQuestionOnly).toBe(false);
   });
 });
 

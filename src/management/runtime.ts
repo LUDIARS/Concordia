@@ -24,7 +24,7 @@ export interface ManagementRuntimeDeps {
   concordiaUrl: string;
   isBlocked: () => boolean;
   postAlert: (text: string) => Promise<boolean>;
-  sessionLink: (sessionId: string) => string | null;
+  sessionLink: (sessionId: string) => Promise<string | null>;
   /** project code → 登録済みの本体 checkout。 未登録は null。 */
   projectByCode: (code: string) => { project: string; repo_path: string | null } | null;
   departmentExists: (id: string) => Promise<boolean>;

@@ -34,7 +34,7 @@ export async function finishAutonomousTaskflow(input: {
   const runKey = `delegation:${input.taskflowRun.id}`;
   // 終了判断とは別の未回答質問があるなら、その回答を捨てる即時 teardown はしない。
   // 回答後の次周回で同じ確定済みゴールを再評価し、ladder を予約する。
-  if (!allowAutoInject({
+  if (!await allowAutoInject({
     probe: input.hasPendingQuestion,
     sessionId: input.sessionId,
     source: AUTO_SESSION_END_INJECT_SOURCE,

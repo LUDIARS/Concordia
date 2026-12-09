@@ -35,7 +35,7 @@ export interface ReaperFactPorts {
   parentReceivedRunTerminal(parentSessionId: string, runId: string): Awaitable<boolean>;
   lastActivitySec(sessionId: string): Awaitable<number | null>;
   unchangedCount(session: SessionRow): number;
-  hasPendingQuestion(sessionId: string): boolean;
+  hasPendingQuestion(sessionId: string): Promise<boolean>;
   isHumanWaitActive(sessionId: string): Awaitable<boolean>;
   isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   isAwaitingAsk(session: SessionRow): Promise<boolean>;
@@ -51,7 +51,7 @@ export interface ReaperFactPorts {
   /** 委託 run (終端かどうかを読む)。無ければ run の終端は照会できない扱い。 */
   findRun?: ReapRunLookup;
   /** 最新の未回答の質問カードを出した時刻 (秒)。無ければ null。 */
-  latestUnansweredQuestionTs?(sessionId: string): number | null;
+  latestUnansweredQuestionTs?(sessionId: string): Promise<number | null>;
   /** 紐付く Actio タスクがすべて完了 (done / cancelled) か。紐付けが無い・照会できなければ null。 */
   linkedTasksDone?(sessionId: string): Promise<boolean | null>;
   git: ReaperGitRunner;
@@ -150,9 +150,9 @@ async function runTerminal(ports: ReaperFactPorts, runId: string | null): Promis
 }
 
 /** 未回答の質問カードを出した後も、セッションが作業を続けたか (古いカード)。 */
-function staleQuestionOnly(ports: ReaperFactPorts, sessionId: string, lastActivity: number | null): boolean {
+async function staleQuestionOnly(ports: ReaperFactPorts, sessionId: string, lastActivity: number | null): Promise<boolean> {
   if (!ports.latestUnansweredQuestionTs || lastActivity === null) return false;
-  const askedAt = sync(() => ports.latestUnansweredQuestionTs!(sessionId));
+  const askedAt = await settle(() => ports.latestUnansweredQuestionTs!(sessionId));
   return askedAt !== null && lastActivity >= askedAt + REAP_STALE_QUESTION_ACTIVITY_SEC;
 }
 
@@ -166,7 +166,7 @@ export async function gatherReapInput(
   const open = await settle(() => ports.listOpenLocalPrs());
   const blockers: ReapBlockers = {
     humanWait: await sync(() => ports.isHumanWaitActive(session.id)),
-    pendingQuestion: sync(() => ports.hasPendingQuestion(session.id)),
+    pendingQuestion: await settle(() => ports.hasPendingQuestion(session.id)),
     waitingHumanResponse: await sync(() => ports.isWaitingForHumanResponse(session.id)),
     askMarker: await settle(() => ports.isAwaitingAsk(session)),
     openReviewPr: open === null ? null : hasOpenReviewPr(open, session),
@@ -187,7 +187,7 @@ export async function gatherReapInput(
     repoAgentPrMerged: link.kind === "delegation" ? null : prMerged,
     runSettled: terminal === null || prSettled === null ? null : terminal && prSettled,
     linkedTasksDone: ports.linkedTasksDone ? await settle(() => ports.linkedTasksDone!(session.id)) : null,
-    staleQuestionOnly: blockers.pendingQuestion === true && staleQuestionOnly(ports, session.id, last),
+    staleQuestionOnly: blockers.pendingQuestion === true && await staleQuestionOnly(ports, session.id, last),
     blockers,
   };
 }

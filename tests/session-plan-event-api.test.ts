@@ -39,7 +39,7 @@ describe("POST /v1/sessions/:id/event kind=desktop_plan", () => {
     expect(latest.payload.plan?.status).toBe("完了");
     expect(progress.filter((event) => event.payload.plan?.status === "作業中 (1/2): 調べる")).toHaveLength(1);
     expect(detail.events.some((event) => event.kind === "pending_question")).toBe(false);
-    expect(env.chat.latestForSession("agy1")).toBeNull();
+    expect(await env.chat.latestForSession("agy1")).toBeNull();
   });
 
   it("returns plan null for a payload it cannot read, so the sender can fail", async () => {

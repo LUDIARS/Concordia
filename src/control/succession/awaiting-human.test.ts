@@ -15,7 +15,7 @@ const ANSWERED_TAIL = `${ASK_TAIL}\n${JSON.stringify({ type: "user", message: { 
 function ports(overrides: Partial<AwaitingHumanPorts> & { tail?: string | null } = {}): AwaitingHumanPorts & { reads: number } {
   const state = { reads: 0 };
   return Object.assign(state, {
-    hasUnansweredQuestion: () => false,
+    hasUnansweredQuestion: async () => false,
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     readTranscriptTail: async () => { state.reads++; return overrides.tail ?? null; },
@@ -35,7 +35,7 @@ describe("isSessionAwaitingHuman (session-auto-succession.md §2.1 awaiting_huma
   });
 
   it.each([
-    ["質問カード", { hasUnansweredQuestion: () => true }],
+    ["質問カード", { hasUnansweredQuestion: async () => true }],
     ["human-wait", { isHumanWaitActive: () => true }],
     ["確認待ち", { isWaitingForHumanResponse: () => true }],
   ] as const)("%s が立っていれば transcript を読まずに待ちとみなす", async (_label, override) => {

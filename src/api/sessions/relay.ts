@@ -55,7 +55,7 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
     const relayThinking = parsed.data.kind !== "thinking" || await deps.isThinkingEnabled?.(id) === true;
     const ts = nowSec();
     if (session.status === "active") await deps.repo.updateHeartbeat(id, ts);
-    const discordRow = deps.channelDirectory.findSessionChannel(id);
+    const discordRow = await deps.channelDirectory.findSessionChannel(id);
     // teardown 猶予: DELETE /v1/sessions/:id は status を即 "ended" にするが、
     // 子プロセス exit 直後の最終応答 frame はその数秒後に届く。 厳密 active 判定だと
     // ユーザから見て「返事が来ない」になるため、 ended 直後は broadcast を許す
@@ -140,7 +140,7 @@ export function registerRelayRoutes(app: Hono, deps: SessionsApiDeps): void {
 app.get("/:id/discord-channels", async (c) => {
     const id = c.req.param("id");
     if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
-    const row = deps.channelDirectory.findSessionChannel(id);
+    const row = await deps.channelDirectory.findSessionChannel(id);
     const meta = deps.channelDirectory.listMetaChannels();
     return c.json({
       ok: true,

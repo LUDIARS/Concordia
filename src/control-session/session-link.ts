@@ -22,21 +22,28 @@ const SUBSIDIARY_SCOPE_PREFIX = "sub:";
 
 export type ControlBoardRowWithLink = ControlBoardRow & { link?: string | null };
 
-export interface ControlSessionLinkDeps extends HumanTodoQuestionLinkDeps {
+/** チャンネル/スレッドの対応表の行 (scope: '' = 本社、`sub:<id>` = 子会社)。 */
+type SessionChannelRef = { channel_id: string; scope: string };
+
+export interface ControlSessionLinkDeps extends Omit<HumanTodoQuestionLinkDeps, "sessionChannel"> {
   /** そのセッションの最新の未回答の質問カード (無ければ null)。 */
-  latestUnansweredQuestion: (sessionId: string) => HumanTodoQuestionCard | null;
+  latestUnansweredQuestion: (sessionId: string) => Promise<HumanTodoQuestionCard | null>;
+  /** セッションの Discord チャンネル/スレッドと、その scope。 */
+  sessionChannel: (sessionId: string) => Promise<SessionChannelRef | null>;
 }
 
-export type SessionLinkResolver = (sessionId: string) => string | null;
+export type SessionLinkResolver = (sessionId: string) => Promise<string | null>;
 
 /** 質問カードのメッセージ URL を優先し、無ければセッションのチャンネル/スレッドの URL。 */
-export function controlSessionLink(deps: ControlSessionLinkDeps, sessionId: string): string | null {
-  const card = deps.latestUnansweredQuestion(sessionId);
+export async function controlSessionLink(deps: ControlSessionLinkDeps, sessionId: string): Promise<string | null> {
+  const card = await deps.latestUnansweredQuestion(sessionId);
   if (card) {
-    const cardLink = humanTodoQuestionLink(deps, card);
+    // カードの組み立ては純関数のまま、 対応表の行だけ先に読んで渡す。
+    const cardChannel = await deps.sessionChannel(card.session_id);
+    const cardLink = humanTodoQuestionLink({ ...deps, sessionChannel: () => cardChannel }, card);
     if (cardLink) return cardLink;
   }
-  const channel = deps.sessionChannel(sessionId);
+  const channel = await deps.sessionChannel(sessionId);
   if (!channel) return null;
   const guildId = channel.scope.startsWith(SUBSIDIARY_SCOPE_PREFIX)
     ? deps.subsidiaryGuildId(channel.scope.slice(SUBSIDIARY_SCOPE_PREFIX.length))
@@ -50,10 +57,10 @@ export function safeLinkResolver(
   resolve: SessionLinkResolver | undefined,
   log: { warn(message: string): void },
 ): SessionLinkResolver {
-  if (!resolve) return () => null;
-  return (sessionId) => {
+  if (!resolve) return async () => null;
+  return async (sessionId) => {
     try {
-      return resolve(sessionId) ?? null;
+      return (await resolve(sessionId)) ?? null;
     } catch (error) {
       log.warn(`control session link failed (${sessionId}): ${String(error)}`);
       return null;
@@ -62,8 +69,8 @@ export function safeLinkResolver(
 }
 
 /** ボードの行にリンクを添える。リンクが引けない行は link: null。 */
-export function withSessionLinks(rows: readonly ControlBoardRow[], linkOf: SessionLinkResolver): ControlBoardRowWithLink[] {
-  return rows.map((row) => ({ ...row, link: linkOf(row.session_id) }));
+export async function withSessionLinks(rows: readonly ControlBoardRow[], linkOf: SessionLinkResolver): Promise<ControlBoardRowWithLink[]> {
+  return await Promise.all(rows.map(async (row) => ({ ...row, link: await linkOf(row.session_id) })));
 }
 
 function isSnowflake(value: string | null | undefined): value is string {

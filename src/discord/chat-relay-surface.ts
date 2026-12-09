@@ -40,8 +40,13 @@ export interface ChatRelaySurface {
 
 export interface ChatRelaySurfaceDeps {
   service: DiscordChatRelayService;
-  /** セッション中継 (Lictor relay) に割り当て済みのチャンネル・スレッドか (DCR-INV-02)。 */
+  /**
+   * セッション中継 (Lictor relay) に割り当て済みのチャンネル・スレッドか (DCR-INV-02)。
+   * 受信の振り分けは同期で決めるので写しから答える (session-channel-ids.ts)。
+   */
   isSessionRelayChannel: (channelId: string) => boolean;
+  /** 中継する直前に DB で確かめ直す。 写しが古くても割り当て済みのチャンネルを中継しない。 */
+  confirmSessionRelayChannel?: (channelId: string) => Promise<boolean>;
   /** bot 自身のユーザ ID (mentionsBot の判定)。 ready 前は null。 */
   botUserId: () => string | null;
   log: { info: (message: string) => void; warn: (message: string) => void };
@@ -61,6 +66,13 @@ export function createChatRelaySurface(deps: ChatRelaySurfaceDeps): ChatRelaySur
     return deps.service.route(placeOf(message), deps.isSessionRelayChannel);
   };
 
+  const assignedToSession = async (message: ChatRelaySurfaceMessage): Promise<boolean> => {
+    if (!deps.confirmSessionRelayChannel) return false;
+    const place = placeOf(message);
+    if (await deps.confirmSessionRelayChannel(place.channelId)) return true;
+    return place.parentId !== null && await deps.confirmSessionRelayChannel(place.parentId);
+  };
+
   return {
     handlesMessage(message) {
       if (!message.guildId) return false;
@@ -75,6 +87,10 @@ export function createChatRelaySurface(deps: ChatRelaySurfaceDeps): ChatRelaySur
     async message(message) {
       const route = routeOf(message);
       if (route.kind !== "relay" || !message.guildId) return;
+      if (await assignedToSession(message)) {
+        deps.log.warn(`discord chat relay target=${route.target.name} failure=session_channel_conflict`);
+        return;
+      }
       if (isNotice(message)) {
         await relayDiscordNotice({ service: deps.service, log: deps.log }, message, route);
         return;

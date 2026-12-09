@@ -103,14 +103,14 @@ export function createAutoLoopRuntime(deps: {
     const current = candidate(item.project, task);
     return { ...current, body: task.body, assigned: current.assigned ?? false };
   };
-  const createQuestion = (task: Candidate, requestId: string, details: string): number =>
-    (deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId) ?? deps.questions.insert({
+  const createQuestion = async (task: Candidate, requestId: string, details: string): Promise<number> =>
+    ((await deps.questions.findByProviderRequest(AUTO_LOOP_QUESTION_OWNER, requestId)) ?? (await deps.questions.insert({
       session_id: AUTO_LOOP_QUESTION_OWNER, providerRequestId: requestId,
       question: `オートループ [${task.project}] ${task.title.slice(0, 250)} (${task.reference})\n${details}`,
       options: [],
-    })).id;
-  const decision = (row: { questionId: number | null }) => {
-    const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
+    }))).id;
+  const decision = async (row: { questionId: number | null }) => {
+    const question = row.questionId === null ? null : await deps.questions.findById(row.questionId);
     return question?.session_id === AUTO_LOOP_QUESTION_OWNER && question.answered_at !== null && question.answer_text
       ? { text: question.answer_text, at: question.answered_at * 1000 } : null;
   };
@@ -135,7 +135,7 @@ export function createAutoLoopRuntime(deps: {
       return (await deps.tasks.listForAutoLoop(project.repo_path))
         .filter(task => task.status === "pending").map(task => ({ ...task, project: code }));
     },
-    read, inspect, createQuestion, answer: row => decision(row)?.text ?? null,
+    read, inspect, createQuestion, answer: async row => (await decision(row))?.text ?? null,
     async invoke(task, runId, answer, version) {
       const result = await deps.delegation.invoke({
         call_name: "sol", cwd: task.repoPath, project: task.repoPath, spawn: true, worktree: true,

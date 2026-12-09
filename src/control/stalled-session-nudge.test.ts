@@ -479,7 +479,7 @@ describe("startStalledSessionNudge.runOnce", () => {
         tailReads++;
         return jsonl({ role: "assistant", content: "どうしますか。" });
       },
-      hasPendingQuestion: () => true,
+      hasPendingQuestion: async () => true,
       intervalMs: 1_000_000,
     });
     expect(await h.runOnce()).toEqual([]);
@@ -495,7 +495,7 @@ describe("startStalledSessionNudge.runOnce", () => {
       now: () => NOW,
       transcriptMtimeMs: async () => NOW - 7_200_000,
       readTranscriptTail: async () => jsonl({ role: "assistant", content: "完了。" }),
-      hasPendingQuestion: () => false,
+      hasPendingQuestion: async () => false,
       intervalMs: 1_000_000,
     });
     expect(await h.runOnce()).toEqual(["card-answered"]);
@@ -509,7 +509,7 @@ describe("startStalledSessionNudge.runOnce", () => {
       now: () => NOW,
       transcriptMtimeMs: async () => NOW - 7_200_000,
       readTranscriptTail: async () => jsonl({ role: "assistant", content: "完了。" }),
-      hasPendingQuestion: (sessionId) => {
+      hasPendingQuestion: async (sessionId) => {
         if (sessionId === "lookup-failed") throw new Error("question lookup failed");
         return false;
       },

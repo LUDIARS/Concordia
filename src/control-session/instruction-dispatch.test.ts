@@ -17,7 +17,7 @@ const sessions: Record<string, SessionRow> = {
 const probes: EligibilityProbes = {
   isControlSession: () => false,
   isAutoCheckDisabled: () => false,
-  hasPendingQuestion: (id) => id === "q",
+  hasPendingQuestion: async (id) => id === "q",
   isHumanWaitActive: () => false,
   isWaitingForHumanResponse: () => false,
   isAwaitingAsk: async () => false,

@@ -36,7 +36,7 @@ afterEach(() => off());
 describe("自動確認ごとの人間のやること報告", () => {
   it("初回は報告し、同じ内容の次の巡回では通知しない", async () => {
     const row = session({ [HUMAN_WAIT_KEY]: { active: true, summary: "担当を決める", task_references: [], since: 1 } });
-    const deps = { repo: repoOf(row), listUnansweredQuestions: () => [{ id: 1, question: "進めますか?" }], now: () => 5_000 };
+    const deps = { repo: repoOf(row), listUnansweredQuestions: async () => [{ id: 1, question: "進めますか?" }], now: () => 5_000 };
 
     expect((await reportHumanTodos(deps, row)).kind).toBe("report");
     expect((await reportHumanTodos(deps, row)).kind).toBe("unchanged");
@@ -52,7 +52,7 @@ describe("自動確認ごとの人間のやること報告", () => {
   it("内容が変わったら再報告し、無くなったら解消を 1 回だけ知らせる", async () => {
     const row = session();
     let questions = [{ id: 1, question: "A?" }];
-    const deps = { repo: repoOf(row), listUnansweredQuestions: () => questions };
+    const deps = { repo: repoOf(row), listUnansweredQuestions: async () => questions };
     await reportHumanTodos(deps, row);
     questions = [{ id: 1, question: "A?" }, { id: 2, question: "B?" }];
     expect((await reportHumanTodos(deps, row)).kind).toBe("report");
@@ -65,7 +65,7 @@ describe("自動確認ごとの人間のやること報告", () => {
 
   it("終了したセッションには何もしない", async () => {
     const row = { ...session(), status: "ended" } as SessionRow;
-    expect((await reportHumanTodos({ repo: repoOf(row), listUnansweredQuestions: () => [{ id: 1, question: "A?" }] }, row)).kind).toBe("none");
+    expect((await reportHumanTodos({ repo: repoOf(row), listUnansweredQuestions: async () => [{ id: 1, question: "A?" }] }, row)).kind).toBe("none");
     expect(changes).toHaveLength(0);
   });
 

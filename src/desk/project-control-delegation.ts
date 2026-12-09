@@ -6,8 +6,8 @@ import type { DeskProject } from "./routing-policy.js";
 import type { Awaitable } from "../shared/awaitable.js";
 
 export interface DeskDelegationDeps {
-  findRun(trigger: string): DelegationRunRow | null;
-  findRunByChild(sessionId: string): DelegationRunRow | null;
+  findRun(trigger: string): Promise<DelegationRunRow | null>;
+  findRunByChild(sessionId: string): Promise<DelegationRunRow | null>;
   invoke(input: InvokeInput): Promise<InvokeResult>;
   childStopped(sessionId: string): Awaitable<boolean>;
 }
@@ -24,14 +24,14 @@ function trigger(requestId: string, retry: boolean): string {
 }
 
 export function createDeskDelegationPorts(deps: DeskDelegationDeps) {
-  const read = (requestId: string) => deps.findRun(trigger(requestId, true)) ?? deps.findRun(trigger(requestId, false));
+  const read = async (requestId: string) => await deps.findRun(trigger(requestId, true)) ?? await deps.findRun(trigger(requestId, false));
   return {
-    requestForChildSession(sessionId: string): string | null {
-      const run = deps.findRunByChild(sessionId);
+    async requestForChildSession(sessionId: string): Promise<string | null> {
+      const run = await deps.findRunByChild(sessionId);
       return /^desk-request:([^:]+):(?:initial|retry)$/u.exec(run?.triggered_by ?? "")?.[1] ?? null;
     },
     async delegationRun(requestId: string): Promise<DeskDelegationRun | null> {
-      const run = read(requestId);
+      const run = await read(requestId);
       if (!run) return null;
       const failed = run.status === "failed" || run.status === "spawn_failed";
       const isRetry = run.triggered_by === trigger(requestId, true);
@@ -44,7 +44,7 @@ export function createDeskDelegationPorts(deps: DeskDelegationDeps) {
     },
     async delegate(request: DeskRequest, project: DeskProject, retry: boolean): Promise<boolean> {
       if (!request.task_reference || !request.session_id) return false;
-      const previous = retry ? read(request.id) : null;
+      const previous = retry ? await read(request.id) : null;
       const outcome = await deps.invoke({
         call_name: "sol", cwd: project.repoPath, project: project.code, parent_session_id: request.session_id,
         args: { target_repo: project.repoPath, taskflow_reference: request.task_reference,

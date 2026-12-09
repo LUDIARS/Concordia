@@ -86,9 +86,9 @@ export interface RepoAgentServicePorts {
   isSessionEnding(metadataJson: string | null): boolean;
   inject(sessionId: string, text: string, source: string): void | Promise<void>;
   /** 親スレッドへの 1 行投稿 (best-effort)。 */
-  postLine(sessionId: string, text: string): void;
+  postLine(sessionId: string, text: string): Promise<void>;
   /** 子のスレッド表記 (Discord チャンネル mention 等)。 未作成なら null。 */
-  childThread(childSessionId: string): string | null;
+  childThread(childSessionId: string): Promise<string | null>;
   /** 子の最後の assistant 発言と時刻 (終了通知の抜粋と、 待機報告の鍵に使う)。 */
   lastAssistantFrame(sessionId: string): Awaitable<AssistantFrame | null>;
   /** 人間 (親) の返事を待っているか (awaiting-human と同じ判定)。 */
@@ -354,11 +354,11 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
         ports.log.warn(`repo-agent: 子の登録を親へ結べません parent=${link.parentSessionId} child=${childSessionId}: ${moved.reason}`);
         return;
       }
-      const thread = ports.childThread(childSessionId);
+      const thread = await ports.childThread(childSessionId);
       await ports.inject(link.parentSessionId, buildAssignedNoticeText({
         childSessionId, checkout: link.checkout, projectCode: link.projectCode, childThread: thread,
       }), REPO_AGENT_INJECT_SOURCE);
-      ports.postLine(link.parentSessionId, buildAssignmentLine({
+      await ports.postLine(link.parentSessionId, buildAssignmentLine({
         projectCode: link.projectCode, checkout: link.checkout, childThread: thread, childSessionId, ended: false,
       }));
     },
@@ -380,8 +380,9 @@ export function createRepoAgentService(ports: RepoAgentServicePorts): RepoAgentS
         childSessionId: sessionId, checkout: of.checkout, lastMessage: last?.text ?? null,
         alreadyReported: last !== null && reportKeyOf(last) === reportedKey,
       }), REPO_AGENT_INJECT_SOURCE);
-      ports.postLine(parent.id, buildAssignmentLine({
-        projectCode: of.project_code, checkout: of.checkout, childThread: ports.childThread(sessionId),
+      const childThread = await ports.childThread(sessionId);
+      await ports.postLine(parent.id, buildAssignmentLine({
+        projectCode: of.project_code, checkout: of.checkout, childThread,
         childSessionId: sessionId, ended: true,
       }));
     },

@@ -29,7 +29,7 @@ export interface ControlSessionApiDeps {
   isEnabled(): boolean;
   holder(): ControlHolder | null;
   currentControlSessionId(): Awaitable<string | null>;
-  boardRows(): ControlBoardRowWithLink[];
+  boardRows(): Promise<ControlBoardRowWithLink[]>;
   externalBridges?: ExternalBridgeReader;
   mergeReturns?: () => Promise<MergeReturnView[]>;
   /** ボードの行 + プランと進捗 (Cc v5 実装メモ 13)。無ければ /sessions は 404。 */
@@ -52,7 +52,7 @@ export function controlSessionRouter(deps: ControlSessionApiDeps): Hono {
 
   app.get("/board", async (c) => {
     if (!deps.isEnabled()) return c.json({ error: "control_disabled" }, 409);
-    return c.json({ items: deps.boardRows(), external_bridges: await deps.externalBridges?.() ?? [] });
+    return c.json({ items: await deps.boardRows(), external_bridges: await deps.externalBridges?.() ?? [] });
   });
 
   app.get("/sessions", async (c) => {

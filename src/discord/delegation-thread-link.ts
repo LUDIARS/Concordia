@@ -60,8 +60,8 @@ export async function postDelegationThreadLink(
   try {
     // lock 取得前に別 handler が完了している可能性があるため、永続 marker を再確認する。
     if (deps.configRepo.get(key)) return false;
-    const parent = deps.sessionChannelsRepo.findBySessionId(input.parentSessionId);
-    const child = deps.sessionChannelsRepo.findBySessionId(input.childSessionId);
+    const parent = await deps.sessionChannelsRepo.findBySessionId(input.parentSessionId);
+    const child = await deps.sessionChannelsRepo.findBySessionId(input.childSessionId);
     // 子の面がまだ無いだけなら、次の status 変化でまた試す (フラグは立てない)。
     if (!parent || !child) return false;
 

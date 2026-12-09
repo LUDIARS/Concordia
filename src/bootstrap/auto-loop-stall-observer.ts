@@ -43,7 +43,7 @@ export function createAutoLoopStallObserver(deps: {
     const observeBlocker = async () => {
       const current = await deps.sessions.findSession(id);
       if (!current) return null;
-      return observeSessionBlocker(deps.questions.findLatestUnanswered(id), readHumanWait(current.metadata),
+      return observeSessionBlocker(await deps.questions.findLatestUnanswered(id), readHumanWait(current.metadata),
         await deps.sessions.recentEvents(id, 50), await deps.transcriptLogs.listBySession(id, { limit: 50, tail: true }));
     };
     const first = await observeBlocker();

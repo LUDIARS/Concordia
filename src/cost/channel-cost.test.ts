@@ -34,7 +34,7 @@ describe("collectChannelCostRows", () => {
   it("コンテキスト降順 (null は末尾)、 同点はコスト降順で並べる", async () => {
     const rows = await collectChannelCostRows(
       [sess("a"), sess("b"), sess("c")],
-      (id) => (id === "c" ? null : `chan-${id}`),
+      async (id) => (id === "c" ? null : `chan-${id}`),
       reader,
     );
     expect(rows.map((r) => r.sessionId)).toEqual(["b", "a", "c"]);
@@ -48,7 +48,7 @@ describe("collectChannelCostRows", () => {
       context: async () => 1000,
       cost: async (s) => (s.id === "hi" ? 999 : 111),
     };
-    const rows = await collectChannelCostRows([sess("lo"), sess("hi")], () => null, r2);
+    const rows = await collectChannelCostRows([sess("lo"), sess("hi")], async () => null, r2);
     expect(rows.map((r) => r.sessionId)).toEqual(["hi", "lo"]);
   });
 });

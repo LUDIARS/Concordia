@@ -89,7 +89,7 @@ describe("injectDecompositionWhenMissing", () => {
     const target = run();
 
     expect(await injectDecompositionWhenMissing({
-      run: target, sessions, store, hasPendingQuestion: () => true,
+      run: target, sessions, store, hasPendingQuestion: async () => true,
     })).toBe(false);
     // Not marked as injected: it is sent once the question is answered.
     expect(await injectDecompositionWhenMissing({ run: target, sessions, store })).toBe(true);

@@ -31,7 +31,7 @@ function harness(initial: SessionRow[], patch: Partial<ControlSupervisorDeps> = 
   const spawned: Array<{ spawnId: string; generation: number }> = [];
   const injected: Array<{ sessionId: string; text: string }> = [];
   const probes: EligibilityProbes = {
-    isControlSession: () => false, isAutoCheckDisabled: () => false, hasPendingQuestion: () => false,
+    isControlSession: () => false, isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false, isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
   };
   const board = new ControlBoardRepo(makeTestDb());
@@ -117,7 +117,7 @@ describe("control supervisor", () => {
   it("does not report stalled sessions that wait for a human (CC-CTL-INV-05)", async () => {
     const h = harness([stalled("w1"), session("ctl", { concordia_spawn_id: "spawn-1" })], {
       probes: {
-        isControlSession: () => false, isAutoCheckDisabled: () => false, hasPendingQuestion: () => true,
+        isControlSession: () => false, isAutoCheckDisabled: () => false, hasPendingQuestion: async () => true,
         isHumanWaitActive: () => false, isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
       },
     });

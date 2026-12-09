@@ -81,7 +81,7 @@ const spawnCommand: DiscordCommandSpec = {
       `spawn command execute template=${template} project=${project ?? "-"} team=${team ?? "-"} ` +
       `subsidiary=${deps.subsidiaryId ?? "-"} guild=${interaction.guildId ?? "-"} channel=${interaction.channelId}`,
     );
-    const knownIds = knownSessionIds(deps);
+    const knownIds = await knownSessionIds(deps);
     await ix.deferReply({ ephemeral: false });
     if (!await markExplicitSpawnThread(ix, deps)) return;
 

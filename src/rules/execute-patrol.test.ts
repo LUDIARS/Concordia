@@ -1,7 +1,6 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatRepo } from "../db/chat-repo.js";
-import { insertChatMessage } from "../db/chat-message-insert.js";
 import { makeChatMessageReactionsRepo, makeDiscordMessageMapRepo } from "../db/discord-repo.js";
 import { RuleConversationsRepo } from "../db/rule-conversations-repo.js";
 import { RuleRunsRepo } from "../db/rule-runs-repo.js";
@@ -43,13 +42,13 @@ async function harness(opts: {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const chat = new ChatRepo(db);
+  const chat = new ChatRepo(testDbPort(db));
   const rules = new RulesRepo(testDbPort(db));
   const runs = new RuleRunsRepo(testDbPort(db));
   const conversations = new RuleConversationsRepo(testDbPort(db));
   const events = new RuleServiceEventsRepo(testDbPort(db));
-  const reactions = makeChatMessageReactionsRepo(db);
-  const messageMap = makeDiscordMessageMapRepo(db);
+  const reactions = makeChatMessageReactionsRepo(testDbPort(db));
+  const messageMap = makeDiscordMessageMapRepo(testDbPort(db));
   const source: MaterialSource = {
     list: vi.fn(async () => {
       if (opts.sourceError) throw opts.sourceError;
@@ -71,7 +70,7 @@ async function harness(opts: {
     ...(opts.owners ? { owners: opts.owners } : {}),
     rules, runs, conversations, events, sources,
     chat: {
-      insert: (tx, input) => insertChatMessage(tx, {
+      insert: (tx, input) => new ChatRepo(tx).insert({
         channel: input.channel as "chitchat", session_id: null, author_label: input.author_label ?? "巡回チャット", text: input.text,
         in_reply_to: input.in_reply_to, is_actionable: false, metadata: JSON.stringify(input.metadata),
       }),
@@ -129,7 +128,7 @@ describe("patrol pick (CC-PATROL-01/02/03)", () => {
     expect(run).toMatchObject({ status: "delivery_pending", action_kind: "pick", rule_revision: 1, seed: expect.any(Number) });
     expect(JSON.parse(run.decision!).candidateCount).toBe(2);
     expect(h.posted).toEqual([run.chat_message_id]);
-    const msg = h.chat.findById(run.chat_message_id!)!;
+    const msg = (await h.chat.findById(run.chat_message_id!))!;
     expect(JSON.parse(msg.metadata!)).toMatchObject({ source: "patrol", rule_id: "patrol", run_id: run.run_id });
     expect((await h.conversations.findByBotMessage(msg.id))?.root_chat_id).toBe(msg.id);
     expect(h.render).toHaveBeenCalledTimes(1);
@@ -145,7 +144,7 @@ describe("patrol pick (CC-PATROL-01/02/03)", () => {
     });
     await h.tick();
     const [run] = (await h.runs.list({})).runs;
-    const msg = h.chat.findById(run.chat_message_id!)!;
+    const msg = (await h.chat.findById(run.chat_message_id!))!;
     expect(JSON.parse(msg.metadata!)).toMatchObject({
       source: "patrol", patrol_discord_channel_id: "1546109590930853962", webhook_username: "噂坂 聞 (巡回)",
     });
@@ -157,7 +156,7 @@ describe("patrol pick (CC-PATROL-01/02/03)", () => {
     const [run] = (await h.runs.list({})).runs;
     expect(h.render.mock.calls[0][0].persona).toBeNull();
     expect(JSON.parse(run.decision!)).toMatchObject({ persona: "噂坂 聞", candidateCount: 2 });
-    const msg = h.chat.findById(run.chat_message_id!)!;
+    const msg = (await h.chat.findById(run.chat_message_id!))!;
     expect(msg.author_label).toBe("噂坂 聞 (巡回)");
     expect(JSON.parse(msg.metadata!)).toMatchObject({ patrol_persona: "噂坂 聞", webhook_username: "噂坂 聞 (巡回)" });
   });
@@ -237,7 +236,7 @@ describe("patrol pick (CC-PATROL-01/02/03)", () => {
     await h.tick();
     const [run] = (await h.runs.list({})).runs;
     expect(run).toMatchObject({ status: "skipped", rendered_text: "生成済み", chat_message_id: null });
-    expect(h.chat.list({})).toHaveLength(0);
+    expect(await h.chat.list({})).toHaveLength(0);
   });
 
   it("does not start when runtime is disabled and advances the due time", async () => {
@@ -260,19 +259,19 @@ describe("patrol replies and followups (CC-PATROL-04/07)", () => {
 
   it("answers a direct human reply once, without waiting for the tick", async () => {
     const { h, root } = await posted();
-    const reply = h.humanPost("それ気になる", root);
+    const reply = await h.humanPost("それ気になる", root);
     expect(await acceptInbound(h.ports, reply.id)).toMatchObject({ accepted: true });
     expect(await acceptInbound(h.ports, reply.id)).toMatchObject({ accepted: false, reason: "already received" });
     const r = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(r).toMatchObject({ kind: "acted", action: "reply", outcome: { status: "posted" } });
     const replyRun = (await h.runs.list({})).runs[0];
-    expect(h.chat.findById(replyRun.chat_message_id!)!.in_reply_to).toBe(reply.id);
+    expect((await h.chat.findById(replyRun.chat_message_id!))!.in_reply_to).toBe(reply.id);
     expect(h.render.mock.calls.at(-1)![0]).toMatchObject({ kind: "reply", replies: ["それ気になる"], persona: "噂坂 聞" });
     // 会話の人格も引き継ぐ (最初の投稿で seed から選んだもの)
     const rootCharacter = h.render.mock.calls[0][0].character;
     expect(rootCharacter).toBeTruthy();
     expect(h.render.mock.calls.at(-1)![0].character).toEqual(rootCharacter);
-    expect(h.chat.findById(replyRun.chat_message_id!)!.author_label).toBe("噂坂 聞 (巡回)");
+    expect((await h.chat.findById(replyRun.chat_message_id!))!.author_label).toBe("噂坂 聞 (巡回)");
     // 同じ返信へ二度応答しない。
     const again = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(again.kind).toBe("idle");
@@ -280,14 +279,14 @@ describe("patrol replies and followups (CC-PATROL-04/07)", () => {
 
   it("ignores its own output, bots and other destinations as replies", async () => {
     const { h, root } = await posted();
-    const own = h.chat.insert({
+    const own = await h.chat.insert({
       channel: "chitchat", session_id: null, author_label: "巡回チャット", text: "self", in_reply_to: root,
       is_actionable: false, metadata: JSON.stringify({ source: "patrol" }),
     });
     expect(await acceptInbound(h.ports, own.id)).toMatchObject({ accepted: false, reason: "not a human message" });
-    const sessionBot = h.chat.insert({ channel: "chitchat", session_id: "s1", author_label: "claude", text: "ai", in_reply_to: root, is_actionable: false });
+    const sessionBot = await h.chat.insert({ channel: "chitchat", session_id: "s1", author_label: "claude", text: "ai", in_reply_to: root, is_actionable: false });
     expect((await acceptInbound(h.ports, sessionBot.id)).accepted).toBe(false);
-    const elsewhere = h.chat.insert({
+    const elsewhere = await h.chat.insert({
       channel: "ぼやき", session_id: null, author_label: "human", text: "x", in_reply_to: root, is_actionable: false,
       metadata: JSON.stringify({ source: "discord", discord_user_id: "u1" }),
     });
@@ -314,7 +313,7 @@ describe("patrol replies and followups (CC-PATROL-04/07)", () => {
 
   it("counts later human posts but not its own or bot posts", async () => {
     const { h, root } = await posted();
-    h.chat.insert({ channel: "chitchat", session_id: "s", author_label: "ai", text: "bot", in_reply_to: null, is_actionable: false });
+    await h.chat.insert({ channel: "chitchat", session_id: "s", author_label: "ai", text: "bot", in_reply_to: null, is_actionable: false });
     h.humanPost("one", null, "u1");
     h.clock.ms += 700_000;
     let r = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
@@ -348,13 +347,13 @@ describe("patrol quiet hours", () => {
     expect(held).toEqual({ kind: "idle", reason: "quiet hours (新規投稿しない時間帯)" });
     expect((await h.runs.list({})).runs.filter((r) => r.action_kind === "pick")).toHaveLength(1);
     // 返信には応える
-    const reply = h.humanPost("夜だけど気になる", root);
+    const reply = await h.humanPost("夜だけど気になる", root);
     expect(await acceptInbound(h.ports, reply.id)).toMatchObject({ accepted: true });
     const answered = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(answered).toMatchObject({ kind: "acted", action: "reply", outcome: { status: "posted" } });
   });
 
-  it("has no window for head-office rules and inherits the owner's window otherwise", () => {
+  it("has no window for head-office rules and inherits the owner's window otherwise", async () => {
     // 本社は時間帯なし、 GLab / VOB は子会社の既定値で 22:00〜09:30 (neco 2026-10-15)。
     const raw = { kind: "material-chat", source_ids: ["fake"], scope_key: "public" };
     const hq = parseActionConfig(raw);
@@ -388,18 +387,18 @@ describe("patrol individual channel replies", () => {
 
   it("answers a reply received in the individual channel", async () => {
     const { h, root, channelPost } = await externalPost();
-    const reply = channelPost("それ気になる", root);
+    const reply = await channelPost("それ気になる", root);
     expect(await acceptInbound(h.ports, reply.id)).toMatchObject({ accepted: true });
     const r = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(r).toMatchObject({ kind: "acted", action: "reply", outcome: { status: "posted" } });
-    const answer = h.chat.findById((await h.runs.list({})).runs[0].chat_message_id!)!;
+    const answer = (await h.chat.findById((await h.runs.list({})).runs[0].chat_message_id!))!;
     expect(JSON.parse(answer.metadata!)).toMatchObject({ patrol_discord_channel_id: GLAB_CHANNEL });
   });
 
   it("does not mix HQ and individual-channel messages in replies or follow-up counts", async () => {
     const { h, root } = await externalPost();
     // 本社の発言は、 個別チャンネルの会話への返信として受けない
-    const hqReply = h.humanPost("本社から", root);
+    const hqReply = await h.humanPost("本社から", root);
     expect(await acceptInbound(h.ports, hqReply.id)).toMatchObject({ accepted: false, reason: "different destination" });
     // 本社の雑談がいくら続いても、 個別チャンネルの投稿へ追投稿しない
     h.humanPost("one", null, "u1");
@@ -408,8 +407,8 @@ describe("patrol individual channel replies", () => {
     h.clock.ms += 700_000;
     const r = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(r.kind === "acted" && r.action).not.toBe("followup");
-    expect(h.chat.countHumanAfter("chitchat", root, GLAB_CHANNEL)).toBe(0);
-    expect(h.chat.countHumanAfter("chitchat", root, null)).toBe(4);
+    expect(await h.chat.countHumanAfter("chitchat", root, GLAB_CHANNEL)).toBe(0);
+    expect(await h.chat.countHumanAfter("chitchat", root, null)).toBe(4);
   });
 });
 
@@ -428,7 +427,7 @@ describe("patrol rules owned by a subsidiary", () => {
     const h = await owned({ persona_hint: "学校らしく", discord_channel_id: "1546109590930853962" });
     await h.tick();
     expect(h.render.mock.calls[0][0]).toMatchObject({ personaHint: "学校らしく" });
-    const msg = h.chat.findById((await h.runs.list({})).runs[0].chat_message_id!)!;
+    const msg = (await h.chat.findById((await h.runs.list({})).runs[0].chat_message_id!))!;
     expect(JSON.parse(msg.metadata!)).toMatchObject({ patrol_subsidiary_id: SUB, patrol_discord_channel_id: "1546109590930853962" });
   });
 
@@ -471,7 +470,7 @@ describe("patrol knowledge (spec/feature/patrol-chat.md 知識)", () => {
     await h.tick();
     const pickCalls = spy.mock.calls.length;
     const root = (await h.runs.list({})).runs[0]!.chat_message_id!;
-    const reply = h.humanPost("社内メモの続きが知りたい", root);
+    const reply = await h.humanPost("社内メモの続きが知りたい", root);
     expect(await acceptInbound(h.ports, reply.id)).toMatchObject({ accepted: true });
     const r = await runPatrolCycle(h.ports, await h.current(), { frequency: 1 });
     expect(r).toMatchObject({ kind: "acted", action: "reply" });
@@ -561,7 +560,7 @@ describe("patrol recovery and delivery (CC-PATROL-02/03/09)", () => {
     expect(report).toEqual({ failed: 1, committed: 1, skipped: 0 });
     expect(h.render).not.toHaveBeenCalled();
     const committed = (await h.runs.find("stale"))!;
-    expect(h.chat.findById(committed.chat_message_id!)!).toMatchObject({ text: "保存済み本文", author_label: "拾井 種 (巡回)" });
+    expect((await h.chat.findById(committed.chat_message_id!))).toMatchObject({ text: "保存済み本文", author_label: "拾井 種 (巡回)" });
     expect(await h.runs.find("rendering")).toMatchObject({ status: "failed", error_code: "render_interrupted" });
     expect(PATROL_LEASE_SEC).toBeGreaterThan(30);
   });

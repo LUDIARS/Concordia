@@ -140,9 +140,9 @@ C-3 (委託・control・cost) で口へ移したもの:
 
 | 仮の口 | 使う所 | 消す段 |
 |---|---|---|
-| `DelegationRunSyncReader` (`delegation_runs` の同期の読み取り) | チャットの読みモデル、依頼窓口 (desk) のカード、Discord の `routeEvent` の同期の判定 | C-4 |
-| `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (`ChatRepo` を移すときにそちらへ寄せる) |
-| 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 |
+| `DelegationRunSyncReader` (`delegation_runs` の同期の読み取り) | チャットの読みモデル、依頼窓口 (desk) のカード、Discord の `routeEvent` の同期の判定 | C-4 (2 本目で消した。§11) |
+| `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (2 本目で消した。`new ChatRepo(tx).insert` に寄せた) |
+| 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 (2 本目で消した) |
 
 組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない。
 
@@ -192,7 +192,7 @@ C-5 の 3 本目 (注入元と taskflow の状態) で口へ移したもの:
 C-5 の 3 本目でまだ同期のまま残した所:
 
 - `ActioTriageRepository`: 提案のカードの確保と回答の記録が、Discord の質問の行 (`questions`、C-4) と 1 つの同期のトランザクションに入る。
-  C-4 で質問の repo を移すときに一緒に移す。
+  C-4 で質問の repo を移すときに一緒に移す。(C-4 の 2 本目で移した。§11)
 
 C-5 の 4 本目 (project code の登録) で口へ移したもの:
 
@@ -274,7 +274,7 @@ C-5 の 5 本目でまだ同期のまま残した所:
 
 同期のまま残した所 (次の段で移す):
 
-- セッション系の表を生の SQL で読む所: pending-question のライフサイクル、個人データの repo。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
+- セッション系の表を生の SQL で読む所: pending-question のライフサイクル (C-4 の 2 本目で移した)、個人データの repo。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
 - `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
 - 組織キーの予算 (`src/org-budget/*`) は移さない。
 
@@ -317,3 +317,36 @@ federation:
 - 連合の設定の写し (`federation/config-snapshot`) の名簿の読み取り (`readHqStaffRoles`) も口から読む。
 
 worker の lease: `WorkerLeaseHandle.stop()` は async にし、DB を閉じる前に待つ (手放す CAS が閉じた DB に当たらないように)。
+
+### 2 本目: チャット・Discord の質問とセッションの中継・巡回
+
+口へ移した repo:
+
+| repo | 表 |
+|---|---|
+| `ChatRepo` | `chat_messages` |
+| `makeDiscordSessionChannelsRepo` ほか `src/db/discord-repo.ts` の repo | `discord_session_channels` (改名の間隔を含む)・`discord_pending_questions`・`discord_message_map`・`chat_message_reactions` |
+| `TriageRepository` (`src/taskflow/triage-repository.ts`) | `actio_triage_*` (表は `lazySchema` で作る) |
+| pending-question のライフサイクル (`reconcilePendingQuestionLifecycle`) | `discord_pending_questions` と `sessions` の読み取り |
+
+- 仮の口 `DelegationRunSyncReader`・`insertChatMessage`・巡回の `legacyDb` を消した (§9 の表)。巡回の投稿は
+  `RuleRunsRepo.commitChat` の tx で `new ChatRepo(tx).insert` を呼ぶ。
+- 質問の作成は `INSERT … RETURNING *` で行を受け取る。チャンネルの改名の間隔の確保 (`tryClaimRename`) は、前の改名からの経過を条件にした
+  1 文の UPDATE で決める。質問の行への通知の追記は読み取りと書き込みを 1 つの書き込みのトランザクションで行う。
+- 回答の記録 (`markAnswered`・`markAnsweredMulti`・`markAnsweredOther`) は「未回答で閉じていない」を条件にした UPDATE にし、0 行なら投げる。
+  `answerPendingQuestion` は読んでから書くまでの間に別の回答が入った場合を 409 (`already_answered`) で返す。
+- Actio の棚卸し (`TriageRepository`): カードの確保 (`claimCard`) と人間の判断 (`decide`) は口の書き込みのトランザクションを開き、
+  渡す関数 (`createQuestion(tx)`・`recordAnswer(tx)`) で Discord の質問の行を同じトランザクションに書く。
+- 質問のライフサイクルの見張り (`startQuestionLifecycleWatch`) は、走っている間に来た起こしを 1 回にまとめる。止めるときは走っている回を待つ (`idle`)。
+- Discord の受信の振り分け (`handlesMessage`) は同期で決めるため、セッションの中継に割り当て済みのチャンネルの ID を
+  5 秒ごとに読み直した写し (`src/discord/session-channel-ids.ts`) で答える。写しは古くなりうるので、チャットの中継 (`chat-relay-surface`) は
+  転送の直前に DB で確かめ直し (`confirmSessionRelayChannel`)、割り当て済みなら転送しない。
+- 同期で答える関数のうち、契約で包んだ純粋な判定 (`humanTodoQuestionLink` など) は同期のまま残し、呼ぶ側が必要な値を先に await して渡す。
+  管制カードの行のリンク (`withSessionLinks`)・未回答の質問の有無 (`PendingQuestionProbe`)・チャンネルの解決 (`ChannelDirectory`) は Promise を返す。
+- 管制の盤面の同期の読み取り (プロジェクトの割り当て・止まっているかの判定) は、リンクを付けない `board()` を使う。
+- director の ask の束ね (`DirectorAskBridge`): カードの発行と回答の反映は裏で走らせ、失敗は warn に落とす。起動時の回収は `recovery`、
+  裏の書き込みは `idle()` で待てる。
+
+2 本目でまだ同期のまま残した所 (3 本目で移す): `chat_mutation_outbox`、PR の審査レポートの受領、Discord の試験の面の repo、
+muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、Discord のチームの面の生の SQL、Slack のセッションの中継の repo、
+個人データの repo と `/v1/privacy`。

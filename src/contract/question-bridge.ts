@@ -16,14 +16,14 @@ interface TeamChoice {
   name: string;
 }
 
-export function postTeamQuestion(input: {
+export async function postTeamQuestion(input: {
   questions: DiscordPendingQuestionsRepo;
   sessionId: string;
   teams: TeamChoice[];
-}): void {
+}): Promise<void> {
   const question = `${TEAM_PREFIX}: ${input.teams.map((team) => `${team.name}=${team.id}`).join(", ")}`;
-  if (input.questions.findUnansweredByQuestion(input.sessionId, question)) return;
-  const row = input.questions.insert({
+  if (await input.questions.findUnansweredByQuestion(input.sessionId, question)) return;
+  const row = await input.questions.insert({
     session_id: input.sessionId,
     question,
     options: input.teams.map((team) => ({ label: team.name, description: team.id })),
@@ -57,7 +57,7 @@ export function startContractQuestionAnswers(input: {
 }): { stop(): void } {
   const answer = async (event: ConcordiaEvent): Promise<void> => {
     if (event.type !== "question.answered") return;
-    const row = input.questions.findById(event.question_id);
+    const row = await input.questions.findById(event.question_id);
     if (!row || row.session_id !== event.target_session_id) return;
     const session = await input.sessions.findSession(event.target_session_id);
     const contract = parseContractMetadata(session?.metadata ?? null);

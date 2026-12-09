@@ -74,7 +74,7 @@ describe("human request posts", () => {
     const h = fakeGuild();
     const onDone = vi.fn();
     const surface = await startHumanRequestDiscord({
-      guild: h.guild, config: h.config, parentId: "cat", sessionUrl: () => "https://discord.com/channels/1/2",
+      guild: h.guild, config: h.config, parentId: "cat", sessionUrl: async () => "https://discord.com/channels/1/2",
       allowed: (userId) => userId === "neco", log: { warn: () => undefined }, onDone,
     });
     const message = { sessionId: "s", messageId: 7, authorType: "assistant", content: fence('{"description":"理由","command":"!gh auth login"}') };

@@ -63,7 +63,7 @@ export async function resolveReactionSessionContext(
     isSessionThread: false,
   };
   if (!channelId || !deps.sessionChannels || !deps.sessions) return empty;
-  const channel = deps.sessionChannels.findByChannelId(channelId);
+  const channel = await deps.sessionChannels.findByChannelId(channelId);
   if (!channel) return empty;
   const session = await deps.sessions.findSession(channel.session_id);
   return {
@@ -201,10 +201,10 @@ export async function handleReactionAdd(
   }
 
   // chat_message_reactions 記録: Concordia 投稿 (= message-map に在る) ものだけ。
-  const chatId = deps.messageMap.findChatId(discordMessageId);
+  const chatId = await deps.messageMap.findChatId(discordMessageId);
   if (chatId != null) {
     const kind = classifyEmoji(emoji);
-    deps.reactionsRepo.add({ message_id: chatId, discord_user_id: user.id, kind });
+    await deps.reactionsRepo.add({ message_id: chatId, discord_user_id: user.id, kind });
     deps.log.info(`reactions: ${user.id} reacted ${kind} on chat_messages.id=${chatId}`);
   }
 }
@@ -222,9 +222,9 @@ export async function handleReactionRemove(
   const emoji = r.emoji.name ?? r.emoji.toString();
   if (!emoji) return;
 
-  const chatId = deps.messageMap.findChatId(r.message.id);
+  const chatId = await deps.messageMap.findChatId(r.message.id);
   if (chatId == null) return;
-  deps.reactionsRepo.remove({
+  await deps.reactionsRepo.remove({
     message_id: chatId,
     discord_user_id: user.id,
     kind: classifyEmoji(emoji),

@@ -347,7 +347,7 @@ describe("startGoalAndGo", () => {
     });
     const handle = startGoalAndGo({
       repo: env.repo,
-      hasPendingQuestion: () => true,
+      hasPendingQuestion: async () => true,
       seconds: 1,
       maxContinuations: 6,
       maxRuntimeSec: 3600,

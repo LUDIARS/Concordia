@@ -123,7 +123,7 @@ function makeReadModel(): ChatReadModel {
     getSessionPromptEvent: () => null,
     getSessionTitleEvent: () => null,
     getMonitorSnapshot: async () => ({ generatedAt: 0, activeCount: 0 }),
-    getPrQueueSnapshot: () => ({ content: "" }),
+    getPrQueueSnapshot: async () => ({ content: "" }),
     isSessionActive: () => true,
     isCodexSession: () => false,
   };

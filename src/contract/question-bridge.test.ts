@@ -38,9 +38,9 @@ describe("startContractQuestionAnswers", () => {
   it("別セッション宛のチーム回答は取り込まない", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const questions = makeDiscordPendingQuestionsRepo(db);
+    const questions = makeDiscordPendingQuestionsRepo(testDbPort(db));
     for (const id of ["session-a", "session-b"]) await insertSeeded(sessions, makeSession(id));
-    const question = questions.insert({
+    const question = await questions.insert({
       session_id: "session-a",
       question: `${TEAM_PREFIX}: Unity=team-unity`,
       options: [{ label: "Unity", description: "team-unity" }],
@@ -75,13 +75,13 @@ describe("startContractQuestionAnswers", () => {
   it("seed 済みの mode に対して team settings の repo-root-only を後から効かせる", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const questions = makeDiscordPendingQuestionsRepo(db);
+    const questions = makeDiscordPendingQuestionsRepo(testDbPort(db));
     const session = makeSession("session-team-order");
     await insertSeeded(sessions, session);
     // seed のタスク文は repo-root で見る内容ではないので worktree。 チーム回答で repo-root に固定される。
     expect(parseContractMetadata((await sessions.findSession(session.id))?.metadata ?? null)?.work_location?.value)
       .toBe("worktree");
-    const teamQuestion = questions.insert({
+    const teamQuestion = await questions.insert({
       session_id: session.id,
       question: `${TEAM_PREFIX}: Unity=team-unity`,
       options: [{ label: "Unity", description: "team-unity" }],
@@ -114,7 +114,7 @@ describe("startContractQuestionAnswers", () => {
   it("チーム回答で契約が揃ったら model/effort 決定を runtime へ反映する", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const questions = makeDiscordPendingQuestionsRepo(db);
+    const questions = makeDiscordPendingQuestionsRepo(testDbPort(db));
     const session = makeSession(
       "session-runtime-apply",
       JSON.stringify({ model: "gpt-5-codex", effort_level: "medium" }),
@@ -131,7 +131,7 @@ describe("startContractQuestionAnswers", () => {
       active_repos: [],
       metadata: JSON.stringify({ model: "gpt-5-codex", effort_level: "medium", contract }),
     });
-    const question = questions.insert({
+    const question = await questions.insert({
       session_id: session.id,
       question: `${TEAM_PREFIX}: Unity=team-unity`,
       options: [{ label: "Unity", description: "team-unity" }],

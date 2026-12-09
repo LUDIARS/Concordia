@@ -17,7 +17,7 @@ function setup(options: { enabled?: boolean; active?: boolean; pending?: boolean
   const guard = createLanguageGuard({
     isEnabled: () => options.enabled ?? true,
     isActiveSession: () => options.active ?? true,
-    hasPendingQuestion: () => options.pending ?? false,
+    hasPendingQuestion: async () => options.pending ?? false,
     inject,
     now: () => now,
   });

@@ -220,8 +220,8 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   const embedIngress = extractDiscordEmbedIngress(msg.embeds);
   imageAttachments.push(...embedIngress.images);
   let embedContext = embedIngress.context;
-  const routeChannelId = resolveRouteChannelId(msg, deps.sessionChannelsRepo);
-  const sessionRow = deps.sessionChannelsRepo.findByChannelId(routeChannelId);
+  const routeChannelId = await resolveRouteChannelId(msg, deps.sessionChannelsRepo);
+  const sessionRow = await deps.sessionChannelsRepo.findByChannelId(routeChannelId);
   if (!text && (!sessionRow || (imageAttachments.length === 0 && fileAttachments.length === 0 && !embedIngress.context))) {
     deps.log.info(`ingress: skip empty content channel=${msg.channelId}`);
     return;
@@ -645,7 +645,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   if (!kind) {
     // 個別チャンネル (子会社 guild 等) の巡回投稿への返信だけを受け取る (spec/feature/patrol-chat.md)。
     const patrolReply = text
-      ? resolvePatrolChannelReply(deps, { channelId: msg.channelId, referenceMessageId: msg.reference?.messageId })
+      ? await resolvePatrolChannelReply(deps, { channelId: msg.channelId, referenceMessageId: msg.reference?.messageId })
       : null;
     // 巡回の投稿先チャンネルの返信でない会話も取り込む (即応はしない。 追投稿の観測と学習に使う)。
     const patrolChannel = !patrolReply && text ? await deps.patrolChannelFor?.(msg.channelId) ?? null : null;
@@ -687,7 +687,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
   const author = authorLabel;
   // Discord の返信 (reference) は既知の chat 行へ結び付ける。 巡回チャットの直接返信判定に使う
   // (spec/feature/patrol-chat.md §7)。 対応が無ければ従来どおり単独の発言として送る。
-  const inReplyTo = resolveMetaReplyTarget(deps, msg);
+  const inReplyTo = await resolveMetaReplyTarget(deps, msg);
   try {
     const res = await fetch(`${deps.concordiaUrl}/v1/chat`, {
       method: "POST",
@@ -795,7 +795,7 @@ function resolveAppliedForumTagNames(msg: Message): string[] {
   });
 }
 
-function resolveRouteChannelId(msg: Message, sessions: DiscordSessionChannelsRepo): string {
+async function resolveRouteChannelId(msg: Message, sessions: DiscordSessionChannelsRepo): Promise<string> {
   if (
     msg.channel.type === ChannelType.PublicThread ||
     msg.channel.type === ChannelType.PrivateThread ||
@@ -803,7 +803,7 @@ function resolveRouteChannelId(msg: Message, sessions: DiscordSessionChannelsRep
   ) {
     // Forum mode stores the thread id itself in discord_session_channels. Legacy
     // text-channel child threads still route through their parent channel.
-    if (sessions.findByChannelId(msg.channelId)?.channel_kind === "thread") return msg.channelId;
+    if ((await sessions.findByChannelId(msg.channelId))?.channel_kind === "thread") return msg.channelId;
     return msg.channel.parentId ?? msg.channelId;
   }
   return msg.channelId;
@@ -830,13 +830,13 @@ async function tryEmojiWorkflow(
   routeChannelId: string,
 ): Promise<boolean> {
   if (!deps.workflow) return false;
-  const sessionRow = deps.sessionChannelsRepo.findByChannelId(routeChannelId);
+  const sessionRow = await deps.sessionChannelsRepo.findByChannelId(routeChannelId);
   if (sessionRow?.channel_kind !== "thread") return false;
 
   // chat_messages は直前投稿の本文を補うだけで、発火条件にはしない。transcript relay と
   // chat.posted は別経路なので、DB に直近行が無いセッションでも単独絵文字は有効であるべき。
-  const target = resolveEmojiTarget(deps, msg, sessionRow.session_id);
-  const targetDiscordId = target && deps.messageMap?.findDiscordId(target.id);
+  const target = await resolveEmojiTarget(deps, msg, sessionRow.session_id);
+  const targetDiscordId = target ? await deps.messageMap?.findDiscordId(target.id) : null;
   const session = await deps.sessionsRepo.findSession(sessionRow.session_id);
   deps.log.info(
     `ingress: emoji "${emoji}" → reaction-workflow ` +
@@ -878,21 +878,21 @@ async function tryEmojiWorkflow(
 }
 
 /** meta channel の Discord 返信先を chat_messages.id へ解決する。 解決できなければ null。 */
-export function resolveMetaReplyTarget(deps: Pick<IngressDeps, "messageMap">, msg: Pick<Message, "reference">): number | null {
+export async function resolveMetaReplyTarget(deps: Pick<IngressDeps, "messageMap">, msg: Pick<Message, "reference">): Promise<number | null> {
   const refId = msg.reference?.messageId;
   if (!refId || !deps.messageMap) return null;
-  return deps.messageMap.findChatId(refId);
+  return await deps.messageMap.findChatId(refId);
 }
 
 /** 単発絵文字の対象メッセージ: 返信先 → session の直近の順で補助的に解決する。 */
-function resolveEmojiTarget(deps: IngressDeps, msg: Message, sessionId: string) {
+async function resolveEmojiTarget(deps: IngressDeps, msg: Message, sessionId: string) {
   // 1. 返信メッセージなら参照先を対象に取る (リアクションと同義の最も明示的な指定)。
   const refId = msg.reference?.messageId;
   if (refId && deps.messageMap && deps.chatRepo) {
-    const id = deps.messageMap.findChatId(refId);
+    const id = await deps.messageMap.findChatId(refId);
     if (id != null) return deps.chatRepo.findById(id);
   }
-  return deps.chatRepo?.latestForSession(sessionId) ?? null;
+  return (await deps.chatRepo?.latestForSession(sessionId)) ?? null;
 }
 
 export function resolveMetaKind(configRepo: DiscordConfigRepo, channelId: string): MetaChannelKind | null {

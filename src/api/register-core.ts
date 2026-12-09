@@ -1158,7 +1158,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if ((await deps.costStatus?.())?.blocked) {
       throw new Error("cloud_budget_exhausted");
     }
-    if (hasPendingQuestion(sessionId)) throw new Error("cloud_pending_human_question");
+    if (await hasPendingQuestion(sessionId)) throw new Error("cloud_pending_human_question");
   };
   const cloudRoot = join(dirname(deps.config.dbPath), "cloud-work");
   const cloudRuntime = createCloudWorkRuntime({ root: cloudRoot, tasks: deps.taskStore, submitLocalPr: deps.submitDirectLocalPr });

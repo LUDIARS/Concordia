@@ -12,8 +12,8 @@ export interface StampedeConfirmationPorts {
   repository: AutoLoopRepository;
   read(candidate: Candidate): Promise<TaskForInspection>;
   inspect(task: TaskForInspection): Promise<string | null>;
-  createQuestion(task: Candidate, requestId: string, details: string): number;
-  decision(row: LoopTask): { text: string; at: number } | null;
+  createQuestion(task: Candidate, requestId: string, details: string): Promise<number>;
+  decision(row: LoopTask): Promise<{ text: string; at: number } | null>;
   appendNote: AppendTaskNote;
   now(): number;
   warn(context: string, error: unknown): void;
@@ -26,7 +26,7 @@ export class StampedeConfirmation {
     const { repository, decision, appendNote, now, warn } = this.ports;
     for (const row of repository.tasks("preconfirm")) {
       if (!ownsWork()) return;
-      const answer = decision(row);
+      const answer = await decision(row);
       if (!answer) continue;
       try {
         const text = redactSecrets(answer.text);
@@ -57,7 +57,7 @@ export class StampedeConfirmation {
       if (item.status === "rejected") { warn("stampede preflight", item.reason); continue; }
       const { task, result } = item.value;
       if (result) {
-        try { this.record(task, result); }
+        try { await this.record(task, result); }
         catch (error) { warn(`stampede preflight ${task.reference}`, error); }
       }
     }
@@ -85,7 +85,7 @@ export class StampedeConfirmation {
     return { version, previous, question };
   }
 
-  private record(task: TaskForInspection, result: { version: string; previous: LoopTask | undefined; question: string | null }): void {
+  private async record(task: TaskForInspection, result: { version: string; previous: LoopTask | undefined; question: string | null }): Promise<void> {
     const { repository, createQuestion, now } = this.ports;
     const { version, previous, question } = result;
     if (question === null) {
@@ -98,7 +98,7 @@ export class StampedeConfirmation {
     }
     const row = repository.task(task.reference);
     const requestId = `stampede:${task.reference}:${version}:${(row?.attempt ?? 0) + 1}`;
-    const id = createQuestion(task, requestId, `${question}\n今回は着手を保留する場合は「見送り」と回答してください。`);
+    const id = await createQuestion(task, requestId, `${question}\n今回は着手を保留する場合は「見送り」と回答してください。`);
     repository.record(task, version, "preconfirm", question, now(), id);
   }
 }

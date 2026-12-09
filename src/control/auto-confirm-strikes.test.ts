@@ -144,7 +144,7 @@ describe("AI が進められる作業の継続誘導 (2026-10-08 neco 指示)", 
 
   async function runLoop(
     snapshot: SessionFollowupSnapshot | SessionFollowupSnapshot[] | null, rounds: number,
-    extra: { hasPendingQuestion?: (sessionId: string) => boolean; metadata?: Record<string, unknown> } = {},
+    extra: { hasPendingQuestion?: (sessionId: string) => Promise<boolean>; metadata?: Record<string, unknown> } = {},
   ) {
     let clock = 10_000_000;
     let mtime = 0;
@@ -298,7 +298,7 @@ describe("AI が進められる作業の継続誘導 (2026-10-08 neco 指示)", 
 
   it("unknown でも質問カード待ち・human-wait は従来どおり止める", async () => {
     const unknown: SessionFollowupSnapshot = { workflow: "revisor", tasks: [{ status: "unknown" }], delegations: [], prs: [] };
-    expect((await runLoop(unknown, 3, { hasPendingQuestion: () => true })).injected).toEqual([]);
+    expect((await runLoop(unknown, 3, { hasPendingQuestion: async () => true })).injected).toEqual([]);
     const waiting = await runLoop(unknown, 3, {
       metadata: { cc_human_wait: { active: true, summary: "判断待ち", task_references: [], since: 1 } },
     });

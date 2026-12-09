@@ -44,14 +44,14 @@ const defaultReader: ChannelCostReader = {
  */
 export async function collectChannelCostRows(
   sessions: SessionRow[],
-  channelOf: (sessionId: string) => string | null,
+  channelOf: (sessionId: string) => Promise<string | null>,
   reader: ChannelCostReader = defaultReader,
 ): Promise<ChannelCostRow[]> {
   const rows: ChannelCostRow[] = [];
   for (const s of sessions) {
     rows.push({
       sessionId: s.id,
-      channelId: channelOf(s.id),
+      channelId: await channelOf(s.id),
       provider: s.provider,
       contextTokens: await reader.context(s),
       costTokens: await reader.cost(s),

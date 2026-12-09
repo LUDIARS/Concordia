@@ -31,7 +31,7 @@ function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection
     return { ok: true };
   });
   let questionId = 0;
-  const createQuestion = vi.fn(() => ++questionId);
+  const createQuestion = vi.fn(async () => ++questionId);
   const capacity = { limit: 3, globalLimit: 4, globalUsed: 0 };
   const warn = vi.fn();
   const read = async (candidate: Candidate) => tasks.find((task) => task.reference === candidate.reference)!;
@@ -43,13 +43,13 @@ function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection
   });
   const confirmation = new StampedeConfirmation({
     repository, read, inspect: preflight, createQuestion, appendNote,
-    decision: row => answers.has(row.questionId!) ? { text: answers.get(row.questionId!)!, at: NOW } : null,
+    decision: async row => answers.has(row.questionId!) ? { text: answers.get(row.questionId!)!, at: NOW } : null,
     now: () => NOW, warn,
   });
   const makeTick = () => new AutoLoopTick({
     repository, list, linkedProjects: async () => ["Cc", "Ai"], read, confirmation,
     cutoff: { reconcile: async () => undefined },
-    inspect, invoke, createQuestion, answer: (row) => answers.get(row.questionId!) ?? null,
+    inspect, invoke, createQuestion, answer: async (row) => answers.get(row.questionId!) ?? null,
     runOutcome: (id) => runs.has(id) ? { phase: runs.get(id)!, detail: id } : null,
     capacity: () => ({ ...capacity, globalUsed: capacity.globalUsed + [...runs.values()].filter((phase) => phase === "delegated").length }),
     now: () => NOW, warn,

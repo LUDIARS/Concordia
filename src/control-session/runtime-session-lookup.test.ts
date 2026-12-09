@@ -59,7 +59,7 @@ function buildRuntime(root: string, opts: { repo: ThisBoundSessionsRepo; idleSec
       return idle === undefined ? null : nowSec - idle;
     },
     probes: {
-      isAutoCheckDisabled: () => false, hasPendingQuestion: () => false,
+      isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false,
       isHumanWaitActive: (id) => opts.humanWait?.has(id) ?? false,
       isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
     },

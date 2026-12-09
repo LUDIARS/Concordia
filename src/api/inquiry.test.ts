@@ -77,7 +77,7 @@ describe("POST /v1/inquiry", () => {
   it("does not inject an automatic inquiry while a question is unanswered", async () => {
     const app = appWith({
       genius: { query: async () => null },
-      hasPendingQuestion: () => true,
+      hasPendingQuestion: async () => true,
     });
     const injected: string[] = [];
     const unsubscribe = eventBus.subscribe((event) => {
@@ -95,7 +95,7 @@ describe("POST /v1/inquiry", () => {
     let calls = 0;
     const app = appWith({
       genius: { query: async () => { calls += 1; return null; } },
-      hasPendingQuestion: () => blocked,
+      hasPendingQuestion: async () => blocked,
       now: () => 100,
     });
     const injected: string[] = [];

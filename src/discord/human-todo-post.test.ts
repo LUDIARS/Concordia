@@ -40,7 +40,7 @@ function harness(input: { metadata?: Record<string, unknown>; sendOk?: boolean; 
       },
     },
     sessions,
-    channelIdForSession: () => "thread",
+    channelIdForSession: async () => "thread",
     pin: async (_channel, message) => { pins.push(message); return true; },
     unpin: async (_channel, message) => { unpins.push(message); return true; },
     resolveMentionUserId: () => input.configured ?? null,

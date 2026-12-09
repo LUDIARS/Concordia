@@ -32,7 +32,7 @@ export interface DeployRecordDeps {
  *
  * @implements spec/feature/checkout-published-deploy.md §4 (`SPEC-CHECKOUT-PUBLISHED-DEPLOY-RECORD`) — 記録
  */
-export function recordDeployOutcome(deps: DeployRecordDeps, outcome: DeployOutcome): string {
+export async function recordDeployOutcome(deps: DeployRecordDeps, outcome: DeployOutcome): Promise<string> {
   const line = describeDeployOutcome(outcome);
   const fields = {
     kind: outcome.kind,
@@ -45,7 +45,7 @@ export function recordDeployOutcome(deps: DeployRecordDeps, outcome: DeployOutco
   if (outcome.kind === "skipped" && QUIET_SKIPS.has(outcome.reason)) return line;
 
   try {
-    const msg = deps.chat?.insert({
+    const msg = await deps.chat?.insert({
       channel: "system",
       session_id: null,
       author_label: "Concordia deploy",

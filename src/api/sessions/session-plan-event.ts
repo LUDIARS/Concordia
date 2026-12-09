@@ -31,7 +31,7 @@ export interface SessionPlanEventDeps {
   sessionTaskRecords: Pick<SessionTaskRecordsRepo, "applyTaskUpdate">;
   chat: Pick<ChatRepo, "insert">;
   /** 保存した system 投稿を配る (session_id 付きの system 投稿は egress がセッションのスレッドへ送る)。 */
-  announce(message: ReturnType<ChatRepo["insert"]>): void;
+  announce(message: Awaited<ReturnType<ChatRepo["insert"]>>): void;
 }
 
 export interface SessionPlanEventResult {
@@ -77,7 +77,7 @@ export async function applySessionPlanEvent(
     }),
   });
   if (!deliverProgressStatusToDiscord()) return { status, posted: false, drop_reason: PROGRESS_STATUS_DROP_REASON };
-  deps.announce(deps.chat.insert({
+  deps.announce(await deps.chat.insert({
     channel: "system",
     session_id: session.id,
     author_label: sessionPlanAuthorLabel(session.provider),

@@ -59,7 +59,7 @@ export async function upsertSessionStatusCard(
   sessionId: string,
   opts: UpsertStatusCardOptions = {},
 ): Promise<void> {
-  const sessionChannelRow = deps.sessionChannelsRepo.findBySessionId(sessionId);
+  const sessionChannelRow = await deps.sessionChannelsRepo.findBySessionId(sessionId);
   if (!sessionChannelRow) return;
   const snapshot = await deps.readModel.getSessionStatusSnapshot(sessionId, sessionChannelRow.channel_id);
   if (!snapshot) return;

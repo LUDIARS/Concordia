@@ -44,12 +44,12 @@ describe("GET /v1/control/sessions (実装メモ 13)", () => {
     records.run("s1", "調べる", "completed", 1, 1);
     records.run("s1", "直す", "pending", 2, 2);
     const reader = createSessionProgressReader({
-      db, boardRows: () => [row("s1"), row("s2")], readTaskLinks, taskLinksCache: { waitMs: 50 },
+      db, boardRows: async () => [row("s1"), row("s2")], readTaskLinks, taskLinksCache: { waitMs: 50 },
       hasTaskLinks: (metadata) => (metadata ?? "").includes("cc_task_links"),
     });
     let enabled = true;
     const app = new Hono().route("/v1/control", controlSessionRouter({
-      isEnabled: () => enabled, holder: () => null, currentControlSessionId: () => null, boardRows: () => [],
+      isEnabled: () => enabled, holder: () => null, currentControlSessionId: () => null, boardRows: async () => [],
       dispatch: async () => ({ delivered: [], skipped: [] }) as never, sessionProgress: () => reader.read(),
     }));
     return { app, disable: () => { enabled = false; } };
@@ -88,7 +88,7 @@ describe("GET /v1/control/sessions (実装メモ 13)", () => {
       const gate = new Promise<void>((resolve) => { release = resolve; });
       const readTaskLinks = vi.fn(async () => { await gate; return [{ reference: "actio:1", status: "open", state: "current" as const }]; });
       const reader = createSessionProgressReader({
-        db, boardRows: () => ids.map(row), readTaskLinks, hasTaskLinks: () => true, taskLinksCache: { waitMs: 20 },
+        db, boardRows: async () => ids.map(row), readTaskLinks, hasTaskLinks: () => true, taskLinksCache: { waitMs: 20 },
       });
       const prepare = vi.spyOn(db, "prepare");
       const started = Date.now();

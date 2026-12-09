@@ -18,23 +18,23 @@ const rows = new Map<number, ChatMessageRow>([
 ]);
 const discordToChat = new Map<string, number>([["d-glab", 10], ["d-hq", 11], ["d-human", 12]]);
 const deps = {
-  messageMap: { findChatId: (id: string) => discordToChat.get(id) ?? null },
-  chatRepo: { findById: (id: number) => rows.get(id) ?? null },
+  messageMap: { findChatId: async (id: string) => discordToChat.get(id) ?? null },
+  chatRepo: { findById: async (id: number) => rows.get(id) ?? null },
 };
 
 describe("resolvePatrolChannelReply", () => {
-  it("accepts a Discord reply to a patrol post sent to the same individual channel", () => {
-    expect(resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" }))
+  it("accepts a Discord reply to a patrol post sent to the same individual channel", async () => {
+    expect(await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" }))
       .toEqual({ chatId: 10, channel: "chitchat", discordChannelId: GLAB_CHANNEL });
   });
 
-  it("ignores non-replies, replies to other messages and posts for another destination", () => {
-    expect(resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: null })).toBeNull();
-    expect(resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "unknown" })).toBeNull();
-    expect(resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-hq" })).toBeNull();
-    expect(resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-human" })).toBeNull();
-    expect(resolvePatrolChannelReply(deps, { channelId: "999999999999999999", referenceMessageId: "d-glab" })).toBeNull();
-    expect(resolvePatrolChannelReply({}, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" })).toBeNull();
+  it("ignores non-replies, replies to other messages and posts for another destination", async () => {
+    expect(await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: null })).toBeNull();
+    expect(await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "unknown" })).toBeNull();
+    expect(await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-hq" })).toBeNull();
+    expect(await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-human" })).toBeNull();
+    expect(await resolvePatrolChannelReply(deps, { channelId: "999999999999999999", referenceMessageId: "d-glab" })).toBeNull();
+    expect(await resolvePatrolChannelReply({}, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" })).toBeNull();
   });
 
   it("records non-reply talk in a patrol channel without a reply target (no immediate answer)", () => {
@@ -46,8 +46,8 @@ describe("resolvePatrolChannelReply", () => {
     });
   });
 
-  it("records the reply as a human Discord message tied to the individual channel", () => {
-    const target = resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" })!;
+  it("records the reply as a human Discord message tied to the individual channel", async () => {
+    const target = (await resolvePatrolChannelReply(deps, { channelId: GLAB_CHANNEL, referenceMessageId: "d-glab" }))!;
     expect(patrolReplyChatBody(target, { text: "それ気になる", authorLabel: "部員A", discordUserId: "u1", discordMessageId: "m1" })).toEqual({
       channel: "chitchat",
       text: "それ気になる",

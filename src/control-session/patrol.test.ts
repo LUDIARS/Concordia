@@ -37,7 +37,7 @@ function harness(opts: { probes?: Partial<EligibilityProbes>; facts?: Partial<Cl
   const probes: EligibilityProbes = {
     isControlSession: () => false,
     isAutoCheckDisabled: () => false,
-    hasPendingQuestion: () => false,
+    hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
@@ -95,7 +95,7 @@ describe("control patrol (CC-CTL-INV-09)", () => {
 
   it("does not nudge human waits or sessions awaiting review, but records the reason", async () => {
     const h = harness({
-      probes: { hasPendingQuestion: (id) => id === "q" },
+      probes: { hasPendingQuestion: async (id) => id === "q" },
       facts: {
         listOpenLocalPrs: async () => [{ id: "p", number: 42, repository: "LUDIARS/Concordia", headRef: "feat/r", status: "open", checkStatus: "running", sessionId: "r" } as never],
       },

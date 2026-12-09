@@ -2,7 +2,8 @@
 // 4 table: discord_config / discord_session_channels / discord_message_map /
 // chat_message_reactions の最小 CRUD を提供する.
 
-import type { Database } from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 import type { DbQueryable } from "./port/types.js";
 import { kvConfigTable, type KvConfigOps } from "./kv-config-table.js";
 
@@ -129,8 +130,10 @@ export interface DiscordSessionChannelRow {
 }
 
 export interface DiscordSessionChannelsRepo {
-  findBySessionId(sessionId: string): DiscordSessionChannelRow | null;
-  findByChannelId(channelId: string): DiscordSessionChannelRow | null;
+  findBySessionId(sessionId: string): Promise<DiscordSessionChannelRow | null>;
+  findByChannelId(channelId: string): Promise<DiscordSessionChannelRow | null>;
+  /** 束縛のあるチャンネル・スレッドの ID (scope 横断。 受信の振り分けの写しに使う)。 */
+  listChannelIds(): Promise<string[]>;
   upsert(input: {
     session_id: string;
     channel_id: string;
@@ -143,40 +146,40 @@ export interface DiscordSessionChannelsRepo {
     name_body?: string | null;
     delegation_emoji?: string | null;
     surface_message_id?: string | null;
-  }): void;
-  setWebhook(sessionId: string, webhookId: string, webhookToken: string): void;
+  }): Promise<void>;
+  setWebhook(sessionId: string, webhookId: string, webhookToken: string): Promise<void>;
   /** session 行の webhook_id / webhook_token を NULL に戻す (webhook 削除時)。 */
-  clearWebhook(sessionId: string): void;
-  setStatus(sessionId: string, status: DiscordSessionStatus): void;
+  clearWebhook(sessionId: string): Promise<void>;
+  setStatus(sessionId: string, status: DiscordSessionStatus): Promise<void>;
   /**
    * /ch_name 用。 name_body を固定値に更新し name_locked=1 を立てる。
    * 以後 setDisplayState(nameBody) / title 由来の name_body 上書きを抑止する。
    */
-  setNameLock(sessionId: string, nameBody: string): void;
+  setNameLock(sessionId: string, nameBody: string): Promise<void>;
   /** display_state / agent_type / name_body をまとめて更新する。 */
   setDisplayState(
     sessionId: string,
     displayState: ChannelDisplayState,
     agentType?: string | null,
     nameBody?: string | null,
-  ): void;
+  ): Promise<void>;
   /**
    * channel rename 直前に呼び、 5 分以内に rename 済なら false を返す
    * (rate limit guard)。 真を返したら ts も更新する。
    */
-  tryClaimRename(sessionId: string, cooldownSec: number, now?: number): boolean;
-  listActive(): DiscordSessionChannelRow[];
-  listAll(): DiscordSessionChannelRow[];
+  tryClaimRename(sessionId: string, cooldownSec: number, now?: number): Promise<boolean>;
+  listActive(): Promise<DiscordSessionChannelRow[]>;
+  listAll(): Promise<DiscordSessionChannelRow[]>;
   /**
    * scope 内で、 束縛行の status は X でないのに sessions 側は既に X になっている session_id を返す。
    * lost / ended の照合が行ごとに sessions.metadata を読み直していた (本社で 1 回 1.9 秒の停止) のを、
    * 1 回の JOIN で済ませるため (spec/plan/2026-11-21-cc-full-scan-elimination.md FS-16)。
    * sessions 行が無い束縛は返さない (行ごとの判定でも偽だった。 それは findOrphanedSessionChannels の担当)。
    */
-  listSessionStatusDrift(status: "lost" | "ended"): string[];
+  listSessionStatusDrift(status: "lost" | "ended"): Promise<string[]>;
   /** sessions 行を失った active channel を scope 内で返す。 */
-  findOrphanedSessionChannels(): DiscordSessionChannelRow[];
-  deleteBySessionId(sessionId: string): void;
+  findOrphanedSessionChannels(): Promise<DiscordSessionChannelRow[]>;
+  deleteBySessionId(sessionId: string): Promise<void>;
 }
 
 /**
@@ -184,32 +187,28 @@ export interface DiscordSessionChannelsRepo {
  * scope で絞り、 upsert は行に scope を刻む。 find 系/delete 系は session_id/channel_id が
  * 全 scope 横断で一意なため scope 非依存 (1 セッションは 1 scope にしか属さない)。
  */
-export function makeDiscordSessionChannelsRepo(db: Database, scope = ""): DiscordSessionChannelsRepo {
+export function makeDiscordSessionChannelsRepo(db: DbQueryable, scope = ""): DiscordSessionChannelsRepo {
   return {
-    findBySessionId(sessionId) {
+    async findBySessionId(sessionId) {
       return (
-        (db
-          .prepare("SELECT * FROM discord_session_channels WHERE session_id = ?")
-          .get(sessionId) as DiscordSessionChannelRow | undefined) ?? null
+        (await queryOne<DiscordSessionChannelRow>(db, "SELECT * FROM discord_session_channels WHERE session_id = ?", [sessionId])) ?? null
       );
     },
-    findByChannelId(channelId) {
+    async listChannelIds() {
+      return (await db.query<{ channel_id: string }>("SELECT DISTINCT channel_id FROM discord_session_channels")).map((row) => row.channel_id);
+    },
+    async findByChannelId(channelId) {
       // channel_id は歴史的に UNIQUE でなく、 チャンネル再利用で同一 channel_id の行が
       // 複数残りうる。 旧実装 (無 ORDER BY の .get) は任意の 1 行を返し、 受信メッセージが
       // 別セッションへ inject される混入の温床だった。 「最新の active 束縛が勝つ」 を
       // 決定論として固定する。
       return (
-        (db
-          .prepare(
-            `SELECT * FROM discord_session_channels WHERE channel_id = ?
-             ORDER BY (status = 'active') DESC, ts DESC, rowid DESC LIMIT 1`,
-          )
-          .get(channelId) as DiscordSessionChannelRow | undefined) ?? null
+        (await queryOne<DiscordSessionChannelRow>(db, `SELECT * FROM discord_session_channels WHERE channel_id = ?
+             ORDER BY (status = 'active') DESC, ts DESC, rowid DESC LIMIT 1`, [channelId])) ?? null
       );
     },
-    upsert(input) {
-      db.prepare(
-        `INSERT INTO discord_session_channels
+    async upsert(input) {
+      await db.exec(`INSERT INTO discord_session_channels
            (session_id, channel_id, channel_kind, webhook_id, webhook_token, status,
              display_state, agent_type, name_body, delegation_emoji, surface_message_id, last_rename_ts, scope, ts)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
@@ -222,9 +221,7 @@ export function makeDiscordSessionChannelsRepo(db: Database, scope = ""): Discor
            name_body        = COALESCE(excluded.name_body,        discord_session_channels.name_body),
            delegation_emoji = COALESCE(excluded.delegation_emoji, discord_session_channels.delegation_emoji),
            surface_message_id = COALESCE(excluded.surface_message_id, discord_session_channels.surface_message_id),
-           ts               = excluded.ts`,
-      ).run(
-        input.session_id,
+           ts               = excluded.ts`, [input.session_id,
         input.channel_id,
         input.channel_kind ?? "channel",
         input.webhook_id ?? null,
@@ -236,92 +233,61 @@ export function makeDiscordSessionChannelsRepo(db: Database, scope = ""): Discor
         input.delegation_emoji ?? null,
         input.surface_message_id ?? null,
         scope,
-        nowSec(),
-      );
+        nowSec()]);
     },
-    setWebhook(sessionId, webhookId, webhookToken) {
-      db.prepare(
-        `UPDATE discord_session_channels SET webhook_id = ?, webhook_token = ? WHERE session_id = ?`,
-      ).run(webhookId, webhookToken, sessionId);
+    async setWebhook(sessionId, webhookId, webhookToken) {
+      await db.exec(`UPDATE discord_session_channels SET webhook_id = ?, webhook_token = ? WHERE session_id = ?`, [webhookId, webhookToken, sessionId]);
     },
-    clearWebhook(sessionId) {
-      db.prepare(
-        `UPDATE discord_session_channels SET webhook_id = NULL, webhook_token = NULL WHERE session_id = ?`,
-      ).run(sessionId);
+    async clearWebhook(sessionId) {
+      await db.exec(`UPDATE discord_session_channels SET webhook_id = NULL, webhook_token = NULL WHERE session_id = ?`, [sessionId]);
     },
-    setStatus(sessionId, status) {
-      db.prepare(
-        `UPDATE discord_session_channels SET status = ? WHERE session_id = ?`,
-      ).run(status, sessionId);
+    async setStatus(sessionId, status) {
+      await db.exec(`UPDATE discord_session_channels SET status = ? WHERE session_id = ?`, [status, sessionId]);
     },
-    setNameLock(sessionId, nameBody) {
-      db.prepare(
-        `UPDATE discord_session_channels SET name_body = ?, name_locked = 1 WHERE session_id = ?`,
-      ).run(nameBody, sessionId);
+    async setNameLock(sessionId, nameBody) {
+      await db.exec(`UPDATE discord_session_channels SET name_body = ?, name_locked = 1 WHERE session_id = ?`, [nameBody, sessionId]);
     },
-    setDisplayState(sessionId, displayState, agentType, nameBody) {
+    async setDisplayState(sessionId, displayState, agentType, nameBody) {
       if (agentType !== undefined && nameBody !== undefined) {
-        db.prepare(
-          `UPDATE discord_session_channels
+        await db.exec(`UPDATE discord_session_channels
            SET display_state = ?, agent_type = ?, name_body = ?
-           WHERE session_id = ?`,
-        ).run(displayState, agentType ?? null, nameBody ?? null, sessionId);
+           WHERE session_id = ?`, [displayState, agentType ?? null, nameBody ?? null, sessionId]);
       } else if (agentType !== undefined) {
-        db.prepare(
-          `UPDATE discord_session_channels SET display_state = ?, agent_type = ? WHERE session_id = ?`,
-        ).run(displayState, agentType ?? null, sessionId);
+        await db.exec(`UPDATE discord_session_channels SET display_state = ?, agent_type = ? WHERE session_id = ?`, [displayState, agentType ?? null, sessionId]);
       } else if (nameBody !== undefined) {
-        db.prepare(
-          `UPDATE discord_session_channels SET display_state = ?, name_body = ? WHERE session_id = ?`,
-        ).run(displayState, nameBody ?? null, sessionId);
+        await db.exec(`UPDATE discord_session_channels SET display_state = ?, name_body = ? WHERE session_id = ?`, [displayState, nameBody ?? null, sessionId]);
       } else {
-        db.prepare(
-          `UPDATE discord_session_channels SET display_state = ? WHERE session_id = ?`,
-        ).run(displayState, sessionId);
+        await db.exec(`UPDATE discord_session_channels SET display_state = ? WHERE session_id = ?`, [displayState, sessionId]);
       }
     },
-    tryClaimRename(sessionId, cooldownSec, now = nowSec()) {
-      const row = db
-        .prepare("SELECT last_rename_ts FROM discord_session_channels WHERE session_id = ?")
-        .get(sessionId) as { last_rename_ts: number } | undefined;
-      if (!row) return false;
-      if (now - row.last_rename_ts < cooldownSec) return false;
-      db.prepare(
-        `UPDATE discord_session_channels SET last_rename_ts = ? WHERE session_id = ?`,
-      ).run(now, sessionId);
-      return true;
+    async tryClaimRename(sessionId, cooldownSec, now = nowSec()) {
+      // 読んでから書くと並んだ二つが両方通るので、条件付きの UPDATE 一つで取り合う。
+      const result = await db.exec(
+        `UPDATE discord_session_channels SET last_rename_ts = ?
+          WHERE session_id = ? AND ? - last_rename_ts >= ?`,
+        [now, sessionId, now, cooldownSec],
+      );
+      return result.changes > 0;
     },
-    listActive() {
-      return db
-        .prepare("SELECT * FROM discord_session_channels WHERE status = 'active' AND scope = ?")
-        .all(scope) as DiscordSessionChannelRow[];
+    async listActive() {
+      return await db.query<DiscordSessionChannelRow>("SELECT * FROM discord_session_channels WHERE status = 'active' AND scope = ?", [scope]);
     },
-    listAll() {
-      return db
-        .prepare("SELECT * FROM discord_session_channels WHERE scope = ?")
-        .all(scope) as DiscordSessionChannelRow[];
+    async listAll() {
+      return await db.query<DiscordSessionChannelRow>("SELECT * FROM discord_session_channels WHERE scope = ?", [scope]);
     },
-    listSessionStatusDrift(status) {
-      const rows = db
-        .prepare(
-          `SELECT c.session_id AS session_id
+    async listSessionStatusDrift(status) {
+      const rows = await db.query<{ session_id: string }>(`SELECT c.session_id AS session_id
              FROM discord_session_channels c
              JOIN sessions s ON s.id = c.session_id
-            WHERE c.scope = ? AND c.status <> ? AND s.status = ?`,
-        )
-        .all(scope, status, status) as Array<{ session_id: string }>;
+            WHERE c.scope = ? AND c.status <> ? AND s.status = ?`, [scope, status, status]);
       return rows.map((row) => row.session_id);
     },
-    findOrphanedSessionChannels() {
-      return db
-        .prepare(
-          `SELECT * FROM discord_session_channels
-           WHERE status = 'active' AND session_id NOT IN (SELECT id FROM sessions) AND scope = ?`,
-        )
-        .all(scope) as DiscordSessionChannelRow[];
+    async findOrphanedSessionChannels() {
+      return await db.query<DiscordSessionChannelRow>(`SELECT * FROM discord_session_channels
+           WHERE status = 'active' AND session_id NOT IN (SELECT id FROM sessions) AND scope = ?`, [scope]);
     },
-    deleteBySessionId(sessionId) {
-      db.prepare("DELETE FROM discord_session_channels WHERE session_id = ?").run(sessionId);
+    async deleteBySessionId(sessionId) {
+      await db.exec("DELETE FROM discord_session_channels WHERE session_id = ?", [sessionId]);
     },
   };
 }
@@ -338,12 +304,7 @@ function endDiscordSessionChannelsSql(count: number): string {
         AND (status <> 'ended' OR display_state <> 'ended')`;
 }
 
-export function endDiscordSessionChannels(db: Database, sessionIds: readonly string[]): void {
-  if (sessionIds.length === 0) return;
-  db.prepare(endDiscordSessionChannelsSql(sessionIds.length)).run(...sessionIds);
-}
-
-/** endDiscordSessionChannels の口の版 (セッションの掃除のトランザクションの中で使う。 spec/design/db-port.md)。 */
+/** セッションの掃除のトランザクションの中で Discord の束縛を閉じる (spec/design/db-port.md)。 */
 export async function endDiscordSessionChannelsOn(db: DbQueryable, sessionIds: readonly string[]): Promise<void> {
   if (sessionIds.length === 0) return;
   await db.exec(endDiscordSessionChannelsSql(sessionIds.length), sessionIds);
@@ -353,31 +314,25 @@ export async function endDiscordSessionChannelsOn(db: DbQueryable, sessionIds: r
 
 export interface DiscordMessageMapRepo {
   /** Discord に投稿成功後に呼ぶ. 既知の chat_messages.id を紐付ける. */
-  put(discordMessageId: string, chatMessageId: number): void;
+  put(discordMessageId: string, chatMessageId: number): Promise<void>;
   /** Reaction 受信時に chat_messages.id を逆引きする. */
-  findChatId(discordMessageId: string): number | null;
+  findChatId(discordMessageId: string): Promise<number | null>;
   /** chat_messages.id から Discord に届いた message_id を引く (配達の照合用)。 未送信 / 不明は null。 */
-  findDiscordId(chatMessageId: number): string | null;
+  findDiscordId(chatMessageId: number): Promise<string | null>;
 }
 
-export function makeDiscordMessageMapRepo(db: Database): DiscordMessageMapRepo {
+export function makeDiscordMessageMapRepo(db: DbQueryable): DiscordMessageMapRepo {
   return {
-    put(discordMessageId, chatMessageId) {
-      db.prepare(
-        `INSERT INTO discord_message_map (discord_message_id, chat_message_id, ts) VALUES (?, ?, ?)
-         ON CONFLICT(discord_message_id) DO UPDATE SET chat_message_id = excluded.chat_message_id`,
-      ).run(discordMessageId, chatMessageId, nowSec());
+    async put(discordMessageId, chatMessageId) {
+      await db.exec(`INSERT INTO discord_message_map (discord_message_id, chat_message_id, ts) VALUES (?, ?, ?)
+         ON CONFLICT(discord_message_id) DO UPDATE SET chat_message_id = excluded.chat_message_id`, [discordMessageId, chatMessageId, nowSec()]);
     },
-    findChatId(discordMessageId) {
-      const row = db
-        .prepare("SELECT chat_message_id FROM discord_message_map WHERE discord_message_id = ?")
-        .get(discordMessageId) as { chat_message_id: number } | undefined;
+    async findChatId(discordMessageId) {
+      const row = await queryOne<{ chat_message_id: number }>(db, "SELECT chat_message_id FROM discord_message_map WHERE discord_message_id = ?", [discordMessageId]);
       return row?.chat_message_id ?? null;
     },
-    findDiscordId(chatMessageId) {
-      const row = db
-        .prepare("SELECT discord_message_id FROM discord_message_map WHERE chat_message_id = ? ORDER BY ts DESC LIMIT 1")
-        .get(chatMessageId) as { discord_message_id: string } | undefined;
+    async findDiscordId(chatMessageId) {
+      const row = await queryOne<{ discord_message_id: string }>(db, "SELECT discord_message_id FROM discord_message_map WHERE chat_message_id = ? ORDER BY ts DESC LIMIT 1", [chatMessageId]);
       return row?.discord_message_id ?? null;
     },
   };
@@ -402,38 +357,30 @@ export function classifyEmoji(emoji: string): ReactionKind {
 }
 
 export interface ChatMessageReactionsRepo {
-  add(input: { message_id: number; discord_user_id: string; kind: ReactionKind }): void;
-  remove(input: { message_id: number; discord_user_id: string; kind: ReactionKind }): void;
-  countByMessage(messageId: number): { fine: number; bad: number; other: number };
+  add(input: { message_id: number; discord_user_id: string; kind: ReactionKind }): Promise<void>;
+  remove(input: { message_id: number; discord_user_id: string; kind: ReactionKind }): Promise<void>;
+  countByMessage(messageId: number): Promise<{ fine: number; bad: number; other: number }>;
   /**
    * 反応したユーザー数 (kind ごとではなく人数)。 同じ人の複数絵文字で閾値を越えないよう、
    * 巡回チャットの追投稿判定はこちらを使う (spec/feature/patrol-chat.md §7)。 remove 済みは数えない。
    */
-  reactorsByMessage(messageId: number): { distinct: number; fine: number; bad: number };
+  reactorsByMessage(messageId: number): Promise<{ distinct: number; fine: number; bad: number }>;
 }
 
-export function makeChatMessageReactionsRepo(db: Database): ChatMessageReactionsRepo {
+export function makeChatMessageReactionsRepo(db: DbQueryable): ChatMessageReactionsRepo {
   return {
-    add(input) {
-      db.prepare(
-        `INSERT INTO chat_message_reactions (message_id, discord_user_id, kind, ts)
+    async add(input) {
+      await db.exec(`INSERT INTO chat_message_reactions (message_id, discord_user_id, kind, ts)
          VALUES (?, ?, ?, ?)
-         ON CONFLICT(message_id, discord_user_id, kind) DO NOTHING`,
-      ).run(input.message_id, input.discord_user_id, input.kind, nowSec());
+         ON CONFLICT(message_id, discord_user_id, kind) DO NOTHING`, [input.message_id, input.discord_user_id, input.kind, nowSec()]);
     },
-    remove(input) {
-      db.prepare(
-        `DELETE FROM chat_message_reactions
-         WHERE message_id = ? AND discord_user_id = ? AND kind = ?`,
-      ).run(input.message_id, input.discord_user_id, input.kind);
+    async remove(input) {
+      await db.exec(`DELETE FROM chat_message_reactions
+         WHERE message_id = ? AND discord_user_id = ? AND kind = ?`, [input.message_id, input.discord_user_id, input.kind]);
     },
-    countByMessage(messageId) {
-      const rows = db
-        .prepare(
-          `SELECT kind, COUNT(*) as n FROM chat_message_reactions
-           WHERE message_id = ? GROUP BY kind`,
-        )
-        .all(messageId) as { kind: string; n: number }[];
+    async countByMessage(messageId) {
+      const rows = await db.query<{ kind: string; n: number }>(`SELECT kind, COUNT(*) as n FROM chat_message_reactions
+           WHERE message_id = ? GROUP BY kind`, [messageId]);
       let fine = 0;
       let bad = 0;
       let other = 0;
@@ -444,17 +391,13 @@ export function makeChatMessageReactionsRepo(db: Database): ChatMessageReactions
       }
       return { fine, bad, other };
     },
-    reactorsByMessage(messageId) {
-      const row = db
-        .prepare(
-          `SELECT
+    async reactorsByMessage(messageId) {
+      const row = await queryOne<{ distinct_users: number; fine_users: number; bad_users: number }>(db, `SELECT
              COUNT(DISTINCT discord_user_id) AS distinct_users,
              COUNT(DISTINCT CASE WHEN kind = 'fine' THEN discord_user_id END) AS fine_users,
              COUNT(DISTINCT CASE WHEN kind = 'bad' THEN discord_user_id END) AS bad_users
-           FROM chat_message_reactions WHERE message_id = ?`,
-        )
-        .get(messageId) as { distinct_users: number; fine_users: number; bad_users: number };
-      return { distinct: row.distinct_users, fine: row.fine_users, bad: row.bad_users };
+           FROM chat_message_reactions WHERE message_id = ?`, [messageId]);
+      return { distinct: row?.distinct_users ?? 0, fine: row?.fine_users ?? 0, bad: row?.bad_users ?? 0 };
     },
   };
 }
@@ -500,7 +443,7 @@ export interface PendingQuestionOption {
 }
 
 export interface DiscordPendingQuestionsRepo {
-  findByProviderRequest(sessionId: string, requestId: string): DiscordPendingQuestionRow | null;
+  findByProviderRequest(sessionId: string, requestId: string): Promise<DiscordPendingQuestionRow | null>;
   insert(input: {
     kind?: "question" | "plan_approval";
     providerRequestId?: string | null;
@@ -511,43 +454,43 @@ export interface DiscordPendingQuestionsRepo {
     multiSelect?: boolean;
     /** 委託子の質問なら親 (委託元) の session id。 人間へは配信しない印。 */
     parentSessionId?: string | null;
-  }): DiscordPendingQuestionRow;
+  }): Promise<DiscordPendingQuestionRow>;
   /**
    * 親が裁けない質問を人間へ上げる。 二重配信を防ぐため、 未回答かつ未
    * エスカレーションの行だけを更新して true を返す。
    */
-  markEscalated(id: number): boolean;
+  markEscalated(id: number): Promise<boolean>;
   /**
    * 親へ一次配信したまま `olderThanTs` より前から放置されている質問を返す
    * (未回答 / 未エスカレーション)。 タイムアウト自動エスカレーションが引く。
    */
-  listStaleParentRelayed(olderThanTs: number, limit: number): DiscordPendingQuestionRow[];
-  setDiscordMessageId(id: number, discordMessageId: string, discordChannelId?: string): void;
-  appendQuestionNotice(id: number, notice: string): DiscordPendingQuestionRow | null;
-  markAnswered(id: number, answerIndex: number, answerText: string): void;
+  listStaleParentRelayed(olderThanTs: number, limit: number): Promise<DiscordPendingQuestionRow[]>;
+  setDiscordMessageId(id: number, discordMessageId: string, discordChannelId?: string): Promise<void>;
+  appendQuestionNotice(id: number, notice: string): Promise<DiscordPendingQuestionRow | null>;
+  markAnswered(id: number, answerIndex: number, answerText: string): Promise<void>;
   /** 複数選択回答。answer_index には先頭 index、answer_indices_json に全 index を記録。 */
-  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): void;
+  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): Promise<void>;
   /** 自由文 (Other) 回答。answer_index は null、answer_text に本文。 */
-  markAnsweredOther(id: number, answerText: string): void;
+  markAnsweredOther(id: number, answerText: string): Promise<void>;
   /**
    * picker がローカル（端末キーボード）で回答され、リモート回答なしに解決した場合に
    * 呼ぶ。answered_at を立てて以後の answer-question / ボタン押下を弾く（stray 注入防止）。
    * answer_index は null（リモート選択ではないため）。
    */
-  markResolvedLocally(id: number): void;
-  findById(id: number): DiscordPendingQuestionRow | null;
-  findLatestUnanswered(sessionId: string): DiscordPendingQuestionRow | null;
+  markResolvedLocally(id: number): Promise<void>;
+  findById(id: number): Promise<DiscordPendingQuestionRow | null>;
+  findLatestUnanswered(sessionId: string): Promise<DiscordPendingQuestionRow | null>;
   /**
    * そのセッションの未回答質問を古い順に返す。 人間が戻ってきたときの通知
    * (spec/feature/approval-inbox.md §3.2) が全件を一覧にするために使う。
    */
-  listUnanswered(sessionId: string): DiscordPendingQuestionRow[];
+  listUnanswered(sessionId: string): Promise<DiscordPendingQuestionRow[]>;
   /**
    * 同一 session で同じ question 文の **未回答** 行があれば返す (冪等化用)。
    * AskUserQuestion は picker-open 時 (PreToolUse hook) と transcript-tail
    * (回答後) の 2 経路から POST され得るので、 2 度目を重複投稿させないために使う。
    */
-  findUnansweredByQuestion(sessionId: string, question: string): DiscordPendingQuestionRow | null;
+  findUnansweredByQuestion(sessionId: string, question: string): Promise<DiscordPendingQuestionRow | null>;
   /**
    * 同一 session で同じ question 文の **最近回答済** 行があれば返す (冪等化用)。
    * picker-open での早期投稿 → 回答 → その後に transcript-tail が遅れて同じ
@@ -559,12 +502,12 @@ export interface DiscordPendingQuestionsRepo {
     sessionId: string,
     question: string,
     sinceTs: number,
-  ): DiscordPendingQuestionRow | null;
+  ): Promise<DiscordPendingQuestionRow | null>;
   /**
    * 回答済み設問を新しい順に返す (フェーズ文脈索引 — phase-compaction §2 参照層)。
    * 契約カードも同じ pending question 基盤に載るため、契約回答もここに含まれる。
    */
-  listAnsweredBySession(sessionId: string, limit?: number): DiscordPendingQuestionRow[];
+  listAnsweredBySession(sessionId: string, limit?: number): Promise<DiscordPendingQuestionRow[]>;
 }
 
 /** options_json を `PendingQuestionOption[]` にパースする (旧形式 string[] も対応). */
@@ -597,24 +540,21 @@ export function parsePendingQuestionOptions(optionsJson: string): PendingQuestio
   return out;
 }
 
-export function makeDiscordPendingQuestionsRepo(db: Database): DiscordPendingQuestionsRepo {
+export function makeDiscordPendingQuestionsRepo(db: DbQueryable): DiscordPendingQuestionsRepo {
   return {
-    findByProviderRequest(sessionId, requestId) {
-      return db.prepare("SELECT * FROM discord_pending_questions WHERE session_id = ? AND provider_request_id = ?")
-        .get(sessionId, requestId) as DiscordPendingQuestionRow | undefined ?? null;
+    async findByProviderRequest(sessionId, requestId) {
+      return await queryOne<DiscordPendingQuestionRow>(db, "SELECT * FROM discord_pending_questions WHERE session_id = ? AND provider_request_id = ?", [sessionId, requestId]) ?? null;
     },
-    insert(input) {
+    async insert(input) {
       const ts = nowSec();
       // 旧形式 string も新形式 {label, description?} も受け入れ、 保存時に正規化する.
       const normalized: PendingQuestionOption[] = input.options
         .map((o) => (typeof o === "string" ? ({ label: o } as PendingQuestionOption) : o))
         .filter((o) => typeof o.label === "string" && o.label.trim().length > 0);
-      const info = db.prepare(
-        `INSERT INTO discord_pending_questions
+      const row = await queryOne<DiscordPendingQuestionRow>(db, `INSERT INTO discord_pending_questions
            (session_id, question, options_json, multi_select, parent_session_id, ts, kind, provider_request_id, human_action)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        input.session_id,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING *`, [input.session_id,
         input.question,
         JSON.stringify(normalized),
         input.multiSelect ? 1 : 0,
@@ -622,133 +562,95 @@ export function makeDiscordPendingQuestionsRepo(db: Database): DiscordPendingQue
         ts,
         input.kind ?? "question",
         input.providerRequestId ?? null,
-        input.human_action ?? null,
-      );
-      return this.findById(Number(info.lastInsertRowid))!;
+        input.human_action ?? null]);
+      if (!row) throw new Error("discord_pending_question_insert_failed");
+      return row;
     },
-    setDiscordMessageId(id, discordMessageId, discordChannelId) {
-      db.prepare(
-        `UPDATE discord_pending_questions SET discord_message_id = ?, discord_channel_id = ? WHERE id = ?`,
-      ).run(discordMessageId, discordChannelId ?? null, id);
+    async setDiscordMessageId(id, discordMessageId, discordChannelId) {
+      await db.exec(`UPDATE discord_pending_questions SET discord_message_id = ?, discord_channel_id = ? WHERE id = ?`, [discordMessageId, discordChannelId ?? null, id]);
     },
-    appendQuestionNotice(id, notice) {
-      const row = this.findById(id);
+    async appendQuestionNotice(id, notice) {
+      const row = await this.findById(id);
       if (!row) return null;
       const question = row.question.includes(notice) ? row.question : `${row.question}\n\n${notice}`;
-      db.prepare("UPDATE discord_pending_questions SET question = ? WHERE id = ?").run(question, id);
+      await db.exec("UPDATE discord_pending_questions SET question = ? WHERE id = ?", [question, id]);
       return this.findById(id);
     },
-    markAnswered(id, answerIndex, answerText) {
-      const result = db.prepare(
-        `UPDATE discord_pending_questions
+    async markAnswered(id, answerIndex, answerText) {
+      const result = await db.exec(`UPDATE discord_pending_questions
          SET answered_at = ?, answer_index = ?, answer_text = ?
-         WHERE id = ? AND closed_at IS NULL`,
-      ).run(nowSec(), answerIndex, answerText, id);
+         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL`, [nowSec(), answerIndex, answerText, id]);
       if (result.changes === 0) throw new Error("question_closed_or_missing");
     },
-    markAnsweredMulti(id, answerIndices, answerText) {
-      const result = db.prepare(
-        `UPDATE discord_pending_questions
+    async markAnsweredMulti(id, answerIndices, answerText) {
+      const result = await db.exec(`UPDATE discord_pending_questions
          SET answered_at = ?, answer_index = ?, answer_indices_json = ?, answer_text = ?
-         WHERE id = ? AND closed_at IS NULL`,
-      ).run(nowSec(), answerIndices[0] ?? null, JSON.stringify(answerIndices), answerText, id);
+         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL`, [nowSec(), answerIndices[0] ?? null, JSON.stringify(answerIndices), answerText, id]);
       if (result.changes === 0) throw new Error("question_closed_or_missing");
     },
-    markAnsweredOther(id, answerText) {
-      const result = db.prepare(
-        `UPDATE discord_pending_questions
+    async markAnsweredOther(id, answerText) {
+      const result = await db.exec(`UPDATE discord_pending_questions
          SET answered_at = ?, answer_index = NULL, answer_text = ?
-         WHERE id = ? AND closed_at IS NULL`,
-      ).run(nowSec(), answerText, id);
+         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL`, [nowSec(), answerText, id]);
       if (result.changes === 0) throw new Error("question_closed_or_missing");
     },
-    markEscalated(id) {
+    async markEscalated(id) {
       // 未回答かつ未エスカレーションのときだけ立てる。 changes で「今回上げた」を判定し、
       // 明示エスカレーションと自動エスカレーションの競合で二重配信しない。
-      const info = db.prepare(
-        `UPDATE discord_pending_questions
+      const info = await db.exec(`UPDATE discord_pending_questions
          SET escalated_at = ?
-         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL AND escalated_at IS NULL`,
-      ).run(nowSec(), id);
+         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL AND escalated_at IS NULL`, [nowSec(), id]);
       return Number(info.changes) > 0;
     },
-    listStaleParentRelayed(olderThanTs, limit) {
-      return db
-        .prepare(
-          `SELECT * FROM discord_pending_questions
+    async listStaleParentRelayed(olderThanTs, limit) {
+      return await db.query<DiscordPendingQuestionRow>(`SELECT * FROM discord_pending_questions
            WHERE parent_session_id IS NOT NULL
              AND answered_at IS NULL AND closed_at IS NULL
              AND escalated_at IS NULL
              AND ts <= ?
-           ORDER BY ts ASC LIMIT ?`,
-        )
-        .all(olderThanTs, limit) as DiscordPendingQuestionRow[];
+           ORDER BY ts ASC LIMIT ?`, [olderThanTs, limit]);
     },
-    markResolvedLocally(id) {
-      db.prepare(
-        `UPDATE discord_pending_questions
+    async markResolvedLocally(id) {
+      await db.exec(`UPDATE discord_pending_questions
          SET answered_at = ?, answer_index = NULL, answer_text = '(resolved locally)'
-         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL`,
-      ).run(nowSec(), id);
+         WHERE id = ? AND answered_at IS NULL AND closed_at IS NULL`, [nowSec(), id]);
     },
-    findById(id) {
+    async findById(id) {
       return (
-        (db
-          .prepare("SELECT * FROM discord_pending_questions WHERE id = ?")
-          .get(id) as DiscordPendingQuestionRow | undefined) ?? null
+        (await queryOne<DiscordPendingQuestionRow>(db, "SELECT * FROM discord_pending_questions WHERE id = ?", [id])) ?? null
       );
     },
-    findLatestUnanswered(sessionId) {
+    async findLatestUnanswered(sessionId) {
       return (
-        (db
-          .prepare(
-            `SELECT * FROM discord_pending_questions
+        (await queryOne<DiscordPendingQuestionRow>(db, `SELECT * FROM discord_pending_questions
              WHERE session_id = ? AND answered_at IS NULL AND closed_at IS NULL
-             ORDER BY id DESC LIMIT 1`,
-          )
-          .get(sessionId) as DiscordPendingQuestionRow | undefined) ?? null
+             ORDER BY id DESC LIMIT 1`, [sessionId])) ?? null
       );
     },
-    listUnanswered(sessionId) {
-      return db
-        .prepare(
-          `SELECT * FROM discord_pending_questions
+    async listUnanswered(sessionId) {
+      return await db.query<DiscordPendingQuestionRow>(`SELECT * FROM discord_pending_questions
            WHERE session_id = ? AND answered_at IS NULL AND closed_at IS NULL
-           ORDER BY id ASC`,
-        )
-        .all(sessionId) as DiscordPendingQuestionRow[];
+           ORDER BY id ASC`, [sessionId]);
     },
-    findUnansweredByQuestion(sessionId, question) {
+    async findUnansweredByQuestion(sessionId, question) {
       return (
-        (db
-          .prepare(
-            `SELECT * FROM discord_pending_questions
+        (await queryOne<DiscordPendingQuestionRow>(db, `SELECT * FROM discord_pending_questions
              WHERE session_id = ? AND question = ? AND answered_at IS NULL AND closed_at IS NULL
-             ORDER BY id DESC LIMIT 1`,
-          )
-          .get(sessionId, question) as DiscordPendingQuestionRow | undefined) ?? null
+             ORDER BY id DESC LIMIT 1`, [sessionId, question])) ?? null
       );
     },
-    findRecentlyAnsweredByQuestion(sessionId, question, sinceTs) {
+    async findRecentlyAnsweredByQuestion(sessionId, question, sinceTs) {
       return (
-        (db
-          .prepare(
-            `SELECT * FROM discord_pending_questions
+        (await queryOne<DiscordPendingQuestionRow>(db, `SELECT * FROM discord_pending_questions
              WHERE session_id = ? AND question = ?
                AND answered_at IS NOT NULL AND answered_at >= ?
-             ORDER BY id DESC LIMIT 1`,
-          )
-          .get(sessionId, question, sinceTs) as DiscordPendingQuestionRow | undefined) ?? null
+             ORDER BY id DESC LIMIT 1`, [sessionId, question, sinceTs])) ?? null
       );
     },
-    listAnsweredBySession(sessionId, limit = 10) {
-      return db
-        .prepare(
-          `SELECT * FROM discord_pending_questions
+    async listAnsweredBySession(sessionId, limit = 10) {
+      return await db.query<DiscordPendingQuestionRow>(`SELECT * FROM discord_pending_questions
            WHERE session_id = ? AND answered_at IS NOT NULL
-           ORDER BY answered_at DESC, id DESC LIMIT ?`,
-        )
-        .all(sessionId, limit) as DiscordPendingQuestionRow[];
+           ORDER BY answered_at DESC, id DESC LIMIT ?`, [sessionId, limit]);
     },
   };
 }

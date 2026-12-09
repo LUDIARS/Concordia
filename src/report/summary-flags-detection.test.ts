@@ -38,7 +38,7 @@ function eventRow(
 }
 
 describe("detectSummaryFlags question completion input", () => {
-  it("長い通常イベントを切り詰めても解決済み証跡を入力末尾に保持する", () => {
+  it("長い通常イベントを切り詰めても解決済み証跡を入力末尾に保持する", async () => {
     const events = [
       eventRow(1, "prompt", { text: `質問 #1190 は未回答 ${"x".repeat(20_000)}` }, 100),
       eventRow(2, "pending_question", { question_id: 1190 }, 110),
@@ -48,7 +48,7 @@ describe("detectSummaryFlags question completion input", () => {
       }, 120),
     ];
 
-    const prompt = buildSummaryFlagsPrompt(sessionRow(), events);
+    const prompt = await buildSummaryFlagsPrompt(sessionRow(), events);
     expect(prompt).toContain("質問 #1190 は未回答");
     expect(prompt).toContain("## 解決済み質問");
     expect(prompt).toContain('"question_id": "1190"');

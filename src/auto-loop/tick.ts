@@ -18,8 +18,8 @@ interface TickPorts {
   list(project: string): Promise<Candidate[]>;
   read(candidate: Candidate): Promise<TaskForInspection>;
   inspect(task: TaskForInspection, answer: string | undefined): Promise<Inspection>;
-  createQuestion(task: Candidate, requestId: string, details: string): number;
-  answer(row: LoopTask): string | null;
+  createQuestion(task: Candidate, requestId: string, details: string): Promise<number>;
+  answer(row: LoopTask): Promise<string | null>;
   invoke(task: Candidate, runId: string, humanAnswer: string | undefined, expectedRevision: string): Promise<{ ok: boolean; error?: string }>;
   runOutcome(runId: string): RunOutcome | null | Promise<RunOutcome | null>;
   capacity(): LoopCapacity | Promise<LoopCapacity>;
@@ -82,7 +82,7 @@ export class AutoLoopTick {
       }
     }
     for (const row of repository.tasks("unclear")) {
-      const answer = this.ports.answer(row);
+      const answer = await this.ports.answer(row);
       if (answer) repository.answer(row, answer);
     }
   }
@@ -116,7 +116,7 @@ export class AutoLoopTick {
         repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());
       } else if (inspection.kind === "unclear") {
         const requestId = `${task.reference}:${version}:${(row?.attempt ?? 0) + 1}`;
-        const questionId = this.ports.createQuestion(task, requestId, inspection.question);
+        const questionId = await this.ports.createQuestion(task, requestId, inspection.question);
         repository.record(task, version, "unclear", inspection.question, now(), questionId, answer);
       }
       return;

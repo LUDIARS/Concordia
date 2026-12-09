@@ -7,7 +7,7 @@ function app(patch: Partial<ControlSessionApiDeps> = {}) {
     isEnabled: () => true,
     holder: () => ({ spawn_id: "sp", generation: 4, spawned_at: 10, retired: [] }),
     currentControlSessionId: () => "ctl",
-    boardRows: () => [],
+    boardRows: async () => [],
     dispatch: async (input) => { dispatched.push(input); return { delivered: input.targets, skipped: [] }; },
     ...patch,
   });

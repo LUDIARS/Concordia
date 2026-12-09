@@ -38,7 +38,7 @@ export interface DomainReviewPosterDeps {
 export function createDiscordDomainReviewPoster(deps: DomainReviewPosterDeps): DomainReviewPostPort {
   return {
     async post(input) {
-      const channelId = resolveChannelId(deps, input.channelId, input.sessionId);
+      const channelId = await resolveChannelId(deps, input.channelId, input.sessionId);
       if (!channelId) {
         deps.log.info(
           `domain-review: 投稿先が決まらないため見送る code=${input.report.target.code} `
@@ -78,14 +78,14 @@ export function createDiscordDomainReviewPoster(deps: DomainReviewPosterDeps): D
 }
 
 /** 明示指定 → セッション面 → houkoku の順。 どれも無ければ null。 */
-export function resolveChannelId(
+export async function resolveChannelId(
   deps: Pick<DomainReviewPosterDeps, "sessionChannels" | "resolveHoukokuChannelId">,
   explicitChannelId: string | null,
   sessionId: string | null,
-): string | null {
+): Promise<string | null> {
   if (explicitChannelId) return explicitChannelId;
   if (sessionId) {
-    const row = deps.sessionChannels.findBySessionId(sessionId);
+    const row = await deps.sessionChannels.findBySessionId(sessionId);
     // 終了したセッションのスレッドへ後から投げても読まれない (アーカイブされる)。
     if (row && row.status === "active") return row.channel_id;
   }

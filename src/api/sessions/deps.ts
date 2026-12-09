@@ -55,7 +55,7 @@ export interface ChannelDirectoryQuestionRow {
 }
 
 export interface ChannelDirectory {
-  findSessionChannel(sessionId: string): ChannelDirectorySessionChannel | null;
+  findSessionChannel(sessionId: string): Promise<ChannelDirectorySessionChannel | null>;
   listMetaChannels(): Record<ChannelDirectoryMetaKind, string | null>;
   insert(input: {
     kind?: "question" | "plan_approval";
@@ -67,19 +67,19 @@ export interface ChannelDirectory {
     multiSelect?: boolean;
     /** 委託子の質問なら親 (委託元) の session id。 人間へは配信しない印。 */
     parentSessionId?: string | null;
-  }): ChannelDirectoryQuestionRow;
+  }): Promise<ChannelDirectoryQuestionRow>;
   /** 親が裁けない質問を人間へ上げる。 未回答かつ未エスカレーションのときだけ true。 */
-  markEscalated(id: number): boolean;
+  markEscalated(id: number): Promise<boolean>;
   /** 親へ預けたまま放置されている質問 (未回答 / 未エスカレーション)。 */
-  listStaleParentRelayed(olderThanTs: number, limit: number): ChannelDirectoryQuestionRow[];
-  findById(id: number): ChannelDirectoryQuestionRow | null;
-  findByProviderRequest(sessionId: string, requestId: string): ChannelDirectoryQuestionRow | null;
-  findUnansweredByQuestion(sessionId: string, question: string): ChannelDirectoryQuestionRow | null;
-  findRecentlyAnsweredByQuestion(sessionId: string, question: string, sinceTs: number): ChannelDirectoryQuestionRow | null;
-  markAnswered(id: number, answerIndex: number, answerText: string): void;
-  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): void;
-  markAnsweredOther(id: number, answerText: string): void;
-  markResolvedLocally(id: number): void;
+  listStaleParentRelayed(olderThanTs: number, limit: number): Promise<ChannelDirectoryQuestionRow[]>;
+  findById(id: number): Promise<ChannelDirectoryQuestionRow | null>;
+  findByProviderRequest(sessionId: string, requestId: string): Promise<ChannelDirectoryQuestionRow | null>;
+  findUnansweredByQuestion(sessionId: string, question: string): Promise<ChannelDirectoryQuestionRow | null>;
+  findRecentlyAnsweredByQuestion(sessionId: string, question: string, sinceTs: number): Promise<ChannelDirectoryQuestionRow | null>;
+  markAnswered(id: number, answerIndex: number, answerText: string): Promise<void>;
+  markAnsweredMulti(id: number, answerIndices: number[], answerText: string): Promise<void>;
+  markAnsweredOther(id: number, answerText: string): Promise<void>;
+  markResolvedLocally(id: number): Promise<void>;
 }
 
 export interface SessionsApiDeps {

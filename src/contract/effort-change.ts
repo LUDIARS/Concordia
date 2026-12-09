@@ -39,7 +39,7 @@ export type EffortChangeResult =
 export interface EffortChangeDeps {
   sessions: Pick<SessionsRepo, "findSession" | "mergeMetadata" | "appendEvent">;
   apply: ApplyModelEffortFn;
-  notify: (input: { sessionId: string; text: string }) => void;
+  notify: (input: { sessionId: string; text: string }) => Promise<void>;
   now?: () => number;
 }
 
@@ -101,7 +101,7 @@ export async function changeSessionEffort(deps: EffortChangeDeps, input: EffortC
     }, input.actor === "human" ? "effort-change-human" : "effort-change-session", Math.floor((deps.now?.() ?? Date.now()) / 1000));
   }
   await deps.sessions.mergeMetadata(input.sessionId, { effort });
-  deps.notify({
+  await deps.notify({
     sessionId: input.sessionId,
     text: buildEffortChangeNotice({ previous, effort, actor: input.actor, reason, requestedBy: input.requestedBy ?? null }),
   });

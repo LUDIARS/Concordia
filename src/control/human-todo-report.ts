@@ -28,7 +28,7 @@ export const HUMAN_TODO_REPORT_SOURCE = "auto:human-todo-report";
 export interface HumanTodoReportDeps {
   repo: Pick<SessionsRepo, "findSession" | "updateMetadata">;
   /** そのセッションの未回答質問カード (古い順)。 */
-  listUnansweredQuestions: (sessionId: string) => readonly HumanTodoQuestion[];
+  listUnansweredQuestions: (sessionId: string) => Promise<readonly HumanTodoQuestion[]>;
   now?: () => number;
 }
 
@@ -37,7 +37,7 @@ export async function reportHumanTodos(deps: HumanTodoReportDeps, session: Sessi
   if (!latest || latest.status !== "active") return { kind: "none" };
   const items = collectHumanTodos({
     humanWait: readHumanWait(latest.metadata),
-    questions: deps.listUnansweredQuestions(latest.id),
+    questions: await deps.listUnansweredQuestions(latest.id),
   });
   const decision = decideHumanTodoReport({ items, last: readHumanTodoReport(latest.metadata) });
   const nowMs = (deps.now ?? Date.now)();

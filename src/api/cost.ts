@@ -34,7 +34,7 @@ const log = createChildLogger("cost-api");
 
 export interface CostApiDeps {
   sessions: SessionsRepo;
-  resolveSessionChannelId: (sessionId: string) => string | null;
+  resolveSessionChannelId: (sessionId: string) => Promise<string | null>;
   samples: CostUsageSamplesRepo;
   limitSamples: CostLimitSamplesRepo;
   readGrokUsage?: typeof readGrokUsage;

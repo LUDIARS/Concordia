@@ -23,11 +23,11 @@ export function createTriageRuntime(deps: {
   let stopped = false;
   const bindings = async () => (await deps.bindings()).filter(binding => binding.subsidiaryId === null);
   const day = () => jstMinute(new Date(deps.now())).slice(0, 10);
-  function run() {
+  async function run(): Promise<string | null> {
     if (stopped || !deps.canRun()) return null;
     const now = deps.now();
     const date = jstMinute(new Date(now)).slice(0, 10);
-    if (!scanning && deps.repository.reserve(date, now)) {
+    if (!scanning && await deps.repository.reserve(date, now)) {
       scanning = scanTriage({ date, now, bindings, list: (binding, signal) => deps.client.listForTriage(binding, signal) })
         .then(({ report, proposals }) => deps.repository.save(report, proposals))
         .catch(() => deps.warn("Actio 棚卸しの保存を確認できませんでした。"))
@@ -37,29 +37,29 @@ export function createTriageRuntime(deps: {
   }
 
   async function apply({ plan, actor, results }: StoredProposal): Promise<void> {
-    if (!actor || !deps.repository.claimApplication(plan.id)) return;
+    if (!actor || !(await deps.repository.claimApplication(plan.id))) return;
     const targets = await withinTriageBudget(bindings).catch(() => [] as readonly ActioBinding[]);
     const matches = targets.filter(binding => triageBindingKey(binding) === plan.bindingKey);
     const binding = matches.length === 1 ? matches[0] : undefined;
     const marker = `Concordia 棚卸し ${plan.date} / ${plan.id} (Discord 承認者 ${actor})`;
     for (const item of plan.items) {
       if (stopped || !deps.canRun()) return;
-      const result = binding && deps.repository.claimWrite(plan.bindingKey, item.task)
+      const result = binding && await deps.repository.claimWrite(plan.bindingKey, item.task)
         ? await withActingFor({ platform: "discord", userId: actor },
           () => deps.client.cancelTriagedTask(binding, item, marker)).catch(() => "unknown" as const)
         : "unknown";
-      if (result === "changed") deps.repository.releaseUnchangedWrite(plan.bindingKey, item.task);
+      if (result === "changed") await deps.repository.releaseUnchangedWrite(plan.bindingKey, item.task);
       results[item.task.id] = result;
-      deps.repository.recordResults(plan.id, results, false);
+      await deps.repository.recordResults(plan.id, results, false);
     }
-    deps.repository.recordResults(plan.id, results, true);
+    await deps.repository.recordResults(plan.id, results, true);
   }
 
   function processApprovals(): Promise<void> | null {
     if (stopped || !deps.canRun()) return null;
     if (applying) return applying;
     applying = (async () => {
-      for (const proposal of deps.repository.approved()) {
+      for (const proposal of await deps.repository.approved()) {
         if (stopped || !deps.canRun()) break;
         await apply(proposal);
       }
@@ -67,11 +67,11 @@ export function createTriageRuntime(deps: {
     return applying;
   }
 
-  function read(date?: string) {
+  async function read(date?: string) {
     if (!deps.canRun()) return null;
-    const saved = deps.repository.day(date);
+    const saved = await deps.repository.day(date);
     if (!saved) return null;
-    const proposals = deps.repository.proposals(saved.date).map(({ plan, decision, results, cardClaimed, resultClaimed }) => {
+    const proposals = (await deps.repository.proposals(saved.date)).map(({ plan, decision, results, cardClaimed, resultClaimed }) => {
       const outcomes = Object.values(results);
       return {
         id: plan.id, project: plan.project, label: plan.label, decision, cardClaimed, resultClaimed,
@@ -95,7 +95,7 @@ export function createTriageRuntime(deps: {
     day, read, run,
     start() {
       const scheduler = startSupervisedInterval("actio-triage", async () => {
-        if (jstMinute(new Date(deps.now())).slice(11) >= "08:00") run();
+        if (jstMinute(new Date(deps.now())).slice(11) >= "08:00") await run();
         await processApprovals();
       }, { intervalMs: 30_000, initialDelayMs: 5_000, log: { warn: deps.warn } });
       return async () => { stopped = true; scheduler.stop(); await Promise.allSettled([applying, scanning]); };

@@ -13,7 +13,6 @@ import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDbPort, closeDb } from "./db/index.js";
 import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
-import { DelegationRunSyncReader } from "./db/delegation-run-sync-reader.js";
 import { DelegationTemplatePromptRepo } from "./db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
@@ -167,7 +166,7 @@ async function main(): Promise<void> {
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(dbPort);
-  const chat = new ChatRepo(db);
+  const chat = new ChatRepo(dbPort);
   const tasks = new TasksRepo(db);
   const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
   const prs = new PrRecordsRepo(db);
@@ -234,10 +233,10 @@ async function main(): Promise<void> {
     repo: new ChatMutationOutboxRepo(db),
     log,
   });
-  const channels = makeDiscordSessionChannelsRepo(db);
-  const pendingQuestions = makeDiscordPendingQuestionsRepo(db);
+  const channels = makeDiscordSessionChannelsRepo(dbPort);
+  const pendingQuestions = makeDiscordPendingQuestionsRepo(dbPort);
   const reconcileMissedSessions = async (): Promise<void> => {
-    const known = new Set(channels.listActive().map((row) => row.session_id));
+    const known = new Set((await channels.listActive()).map((row) => row.session_id));
     for (const session of await sessions.listSessions({ status: "active" })) {
       if (known.has(session.id)) continue;
       eventBus.emit({
@@ -321,8 +320,8 @@ async function main(): Promise<void> {
     tasksRepo: tasks,
     escalationsRepo: new EscalationRepo(dbPort),
     prRecordsRepo: prs,
-    hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
-    delegationRepo: new DelegationRunSyncReader(db),
+    hasPendingQuestion: async (sessionId) => (await pendingQuestions.findLatestUnanswered(sessionId)) !== null,
+    delegationRepo,
   });
 
   const discordGatewayPool = new DiscordGatewayPool();

@@ -67,7 +67,7 @@ export interface InboxNotifierDeps {
   db: Database.Database;
   notices: InboxNoticeRepo;
   /** meta channel への投稿。 実配線は chat 挿入 + chat.posted。 */
-  post: (text: string) => void;
+  post: (text: string) => Promise<void>;
   intervalMs?: number;
   digestHours?: Record<DigestWindow, number>;
   now?: () => number;
@@ -78,7 +78,7 @@ export interface InboxNotifierDeps {
 export interface InboxNotifierHandle {
   stop: () => void;
   /** 1 周分を即実行 (テスト・手動用)。 出した投稿の本文を返す。 */
-  runOnce: () => string[];
+  runOnce: () => Promise<string[]>;
 }
 
 /** @implements spec/feature/approval-inbox.md §3.1 */
@@ -87,7 +87,7 @@ export function startInboxNotifier(deps: InboxNotifierDeps): InboxNotifierHandle
   const hours = deps.digestHours ?? DEFAULT_DIGEST_HOURS;
 
   /** @implements spec/feature/approval-inbox.md §3.1 */
-  function runOnce(): string[] {
+  async function runOnce(): Promise<string[]> {
     const posted: string[] = [];
     if (deps.enabled === false) return posted;
     const at = now();
@@ -111,7 +111,7 @@ export function startInboxNotifier(deps: InboxNotifierDeps): InboxNotifierHandle
         deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
         continue;
       }
-      deps.post(text);
+      await deps.post(text);
       // 投稿が失敗した場合は窓を消化せず、次の tick で再試行する。
       deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
       posted[posted.length] = text;
@@ -131,8 +131,8 @@ export function startInboxNotifier(deps: InboxNotifierDeps): InboxNotifierHandle
   }
 
   /** @implements spec/feature/approval-inbox.md §3.1 */
-  function runScheduled(): void {
-    runOnce();
+  async function runScheduled(): Promise<void> {
+    await runOnce();
   }
 
   const supervised = startSupervisedInterval("inbox-notifier", runScheduled, {

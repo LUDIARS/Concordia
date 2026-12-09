@@ -20,6 +20,6 @@ export interface DeskDiscordPort {
   attachCardListener(listener: ((change: CardChange) => void) | null): void;
   attachReminder(deliver: ReminderDelivery["deliver"] | null): void;
   /** セッションの Discord チャンネル URL と Web チャットの URL。 */
-  sessionLinks(sessionId: string): { discord: string | null; web: string };
+  sessionLinks(sessionId: string): Promise<{ discord: string | null; web: string }>;
   webUrl(path: string): string;
 }

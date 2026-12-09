@@ -16,8 +16,8 @@ const EffortSchema = z.object({
 }).strict();
 
 /** 変更通知はセッションの Discord スレッドへ (session_id 付き system 投稿は egress がスレッドへ送る)。 */
-function notifySessionThread(deps: SessionsApiDeps, input: { sessionId: string; text: string }): void {
-  const message = deps.chat.insert({
+async function notifySessionThread(deps: SessionsApiDeps, input: { sessionId: string; text: string }): Promise<void> {
+  const message = await deps.chat.insert({
     channel: "system", session_id: input.sessionId, author_label: "Concordia effort",
     text: input.text, in_reply_to: null, is_actionable: false,
   });

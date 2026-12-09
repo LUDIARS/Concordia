@@ -23,7 +23,7 @@ it("reports all bridge states, queue counts and failure evidence in JSON and Mar
     playtest_review: () => ({ configured, ...review.read() }),
   }, () => {});
   const router = controlSessionRouter({
-    isEnabled: () => true, holder: () => null, currentControlSessionId: () => null, boardRows: () => [],
+    isEnabled: () => true, holder: () => null, currentControlSessionId: () => null, boardRows: async () => [],
     dispatch: async () => { throw new Error("no dispatch in this scenario"); },
     externalBridges,
   });

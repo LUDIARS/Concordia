@@ -83,7 +83,7 @@ export async function onSessionRegistered(
     webhookAvatarUrl?: string | null;
   },
 ): Promise<void> {
-  const existing = deps.repo.findBySessionId(input.sessionId);
+  const existing = await deps.repo.findBySessionId(input.sessionId);
   if (existing) {
     if (existing.status !== "active") {
       await onSessionStatusChanged(deps, { sessionId: input.sessionId, status: "active" });
@@ -124,7 +124,7 @@ export async function onSessionRegistered(
         webhookName: identity.username,
         webhookAvatarUrl: identity.avatarURL ?? input.webhookAvatarUrl ?? null,
       });
-      deps.repo.upsert({
+      await deps.repo.upsert({
         session_id: input.sessionId,
         channel_id: created.thread.id,
         channel_kind: "thread",
@@ -135,7 +135,7 @@ export async function onSessionRegistered(
         delegation_emoji: input.delegationEmoji ?? null,
         surface_message_id: created.starterMessageId,
       });
-      deps.repo.setWebhook(input.sessionId, created.webhookId, created.webhookToken);
+      await deps.repo.setWebhook(input.sessionId, created.webhookId, created.webhookToken);
       deps.log.info(`session-forum: created ${created.thread.name} via webhook for ${input.sessionId}`);
       await ensureEagerWebhook(deps, input.sessionId);
       return;
@@ -146,7 +146,7 @@ export async function onSessionRegistered(
       parent: deps.layout.sessionsCategoryId,
       topic: `session ${input.sessionId}`,
     });
-    deps.repo.upsert({
+    await deps.repo.upsert({
       session_id: input.sessionId,
       channel_id: created.id,
       channel_kind: "channel",
@@ -215,8 +215,8 @@ async function reconcileSessionStatusChannels(
 ): Promise<SessionStatusReconcileResult> {
   await deps.guild.channels.fetch().catch(() => null);
   const activeThreadsKnown = await prefetchActiveThreads(deps);
-  const rows = deps.repo.listAll();
-  const drifted = new Set(deps.repo.listSessionStatusDrift(status));
+  const rows = await deps.repo.listAll();
+  const drifted = new Set(await deps.repo.listSessionStatusDrift(status));
   let reconciled = 0;
   for (const row of rows) {
     if (row.status !== status && !drifted.has(row.session_id)) continue;
@@ -237,7 +237,7 @@ export async function reconcileEndedSessionChannels(
 export async function reconcileOrphanedSessionChannels(
   deps: SessionChannelDeps & { dryRun?: boolean },
 ): Promise<{ scanned: number; reconciled: number; channel_ids: string[] }> {
-  const rows = deps.repo.findOrphanedSessionChannels();
+  const rows = await deps.repo.findOrphanedSessionChannels();
   const channelIds = rows.map((row) => row.channel_id);
   if (deps.dryRun) {
     deps.log.info(`session-channel: orphan reconcile dry-run scanned=${rows.length} channel_ids=${channelIds.join(",")}`);
@@ -261,7 +261,7 @@ export async function reconcileActiveSessionForumThreads(
     listActiveSessionIds?: () => Awaitable<readonly string[]>;
   },
 ): Promise<{ scanned: number; reconciled: number }> {
-  const rows = deps.repo.listActive().filter((row) => row.channel_kind === "thread");
+  const rows = (await deps.repo.listActive()).filter((row) => row.channel_kind === "thread");
   let reconciled = 0;
   for (const row of rows) {
     let thread: ForumSessionThread | null;
@@ -278,15 +278,15 @@ export async function reconcileActiveSessionForumThreads(
       }
       continue;
     }
-    deps.repo.deleteBySessionId(row.session_id);
+    await deps.repo.deleteBySessionId(row.session_id);
     try {
       await deps.restoreMissing(row.session_id);
-      if (!deps.repo.findBySessionId(row.session_id)) {
+      if (!await deps.repo.findBySessionId(row.session_id)) {
         throw new Error("replacement surface was not persisted");
       }
       reconciled += 1;
     } catch (error) {
-      deps.repo.upsert({
+      await deps.repo.upsert({
         session_id: row.session_id,
         channel_id: row.channel_id,
         channel_kind: row.channel_kind,
@@ -304,10 +304,10 @@ export async function reconcileActiveSessionForumThreads(
   }
   const activeSessionIds = [...new Set(await deps.listActiveSessionIds?.() ?? rows.map((row) => row.session_id))];
   for (const sessionId of activeSessionIds) {
-    if (deps.repo.findBySessionId(sessionId)) continue;
+    if (await deps.repo.findBySessionId(sessionId)) continue;
     try {
       await deps.restoreMissing(sessionId);
-      if (!deps.repo.findBySessionId(sessionId)) {
+      if (!await deps.repo.findBySessionId(sessionId)) {
         throw new Error("replacement surface was not persisted");
       }
       reconciled += 1;
@@ -340,8 +340,8 @@ async function closePrivateConsultChannel(
   row: DiscordSessionChannelRow,
   status: "ended" | "lost",
 ): Promise<void> {
-  deps.repo.setStatus(row.session_id, status);
-  deps.repo.setDisplayState(row.session_id, status);
+  await deps.repo.setStatus(row.session_id, status);
+  await deps.repo.setDisplayState(row.session_id, status);
   const ch = await fetchSessionTextChannel(deps, row.channel_id);
   if (ch) {
     try {
@@ -354,7 +354,7 @@ async function closePrivateConsultChannel(
   if (status === "ended" && deps.webhooks && (row.webhook_id || row.webhook_token)) {
     try {
       await deps.webhooks.purgeChannel(row.channel_id);
-      deps.repo.clearWebhook(row.session_id);
+      await deps.repo.clearWebhook(row.session_id);
     } catch (e) {
       deps.log.warn(`session-channel: webhook purge failed for ${row.session_id}: ${(e as Error).message}`);
     }
@@ -422,14 +422,14 @@ export async function onSessionStatusChanged(
   deps: SessionChannelDeps,
   input: { sessionId: string; status: DiscordSessionStatus },
 ): Promise<void> {
-  const row = deps.repo.findBySessionId(input.sessionId);
+  const row = await deps.repo.findBySessionId(input.sessionId);
   if (!row) return;
   if (row.status === input.status && input.status === "active") return;
 
   if (row.channel_kind === "thread") {
     const displayState: ChannelDisplayState = input.status === "active" ? "active" : input.status;
-    deps.repo.setStatus(input.sessionId, input.status);
-    deps.repo.setDisplayState(input.sessionId, displayState);
+    await deps.repo.setStatus(input.sessionId, input.status);
+    await deps.repo.setDisplayState(input.sessionId, displayState);
     try {
       const thread = await fetchForumSessionThread(deps.guild, row.channel_id);
       if (!thread) {
@@ -457,8 +457,8 @@ export async function onSessionStatusChanged(
   // ended は archive カテゴリへ移動 (削除しない / rename cooldown を経由しない).
   // DB row は status=ended で残す — 会話チャンネルと対応を保持し続ける.
   if (input.status === "ended") {
-    deps.repo.setStatus(input.sessionId, "ended");
-    deps.repo.setDisplayState(input.sessionId, "ended");
+    await deps.repo.setStatus(input.sessionId, "ended");
+    await deps.repo.setDisplayState(input.sessionId, "ended");
     const ch = await fetchSessionTextChannel(deps, row.channel_id);
     if (ch) {
       try {
@@ -483,7 +483,7 @@ export async function onSessionStatusChanged(
     if (deps.webhooks && (row.webhook_id || row.webhook_token)) {
       try {
         const purged = await deps.webhooks.purgeChannel(row.channel_id);
-        deps.repo.clearWebhook(input.sessionId);
+        await deps.repo.clearWebhook(input.sessionId);
         if (purged > 0) {
           deps.log.info(`session-channel: purged ${purged} webhook(s) on archived channel ${row.channel_id}`);
         }
@@ -496,8 +496,8 @@ export async function onSessionStatusChanged(
 
   // lost は archive カテゴリへ移動 (削除しない / rename cooldown を経由しない).
   if (input.status === "lost") {
-    deps.repo.setStatus(input.sessionId, "lost");
-    deps.repo.setDisplayState(input.sessionId, "lost");
+    await deps.repo.setStatus(input.sessionId, "lost");
+    await deps.repo.setDisplayState(input.sessionId, "lost");
     const ch = await fetchSessionTextChannel(deps, row.channel_id);
     if (ch) {
       try {
@@ -523,11 +523,11 @@ export async function onSessionStatusChanged(
 
   // active への復帰は emoji rename + sessions カテゴリへ戻す.
   const newDisplayState: ChannelDisplayState = input.status; // "active"
-  deps.repo.setStatus(input.sessionId, input.status);
-  deps.repo.setDisplayState(input.sessionId, newDisplayState);
+  await deps.repo.setStatus(input.sessionId, input.status);
+  await deps.repo.setDisplayState(input.sessionId, newDisplayState);
 
   // rename rate limit guard
-  if (!deps.repo.tryClaimRename(input.sessionId, RENAME_COOLDOWN_SEC)) {
+  if (!await deps.repo.tryClaimRename(input.sessionId, RENAME_COOLDOWN_SEC)) {
     deps.log.info(
       `session-channel: rename deferred for ${input.sessionId} (cooldown < ${RENAME_COOLDOWN_SEC}s)`,
     );
@@ -593,7 +593,7 @@ export async function pruneStatusCategoryChannels(
     (c) => c.parentId === deps.layout.statusCategoryId,
   );
   const knownChannelIds = new Set<string>(
-    deps.repo.listAll().map((r) => r.channel_id),
+    (await deps.repo.listAll()).map((r) => r.channel_id),
   );
   knownChannelIds.add(deps.layout.costChannelId);
   // 運用チャンネルは sweep 削除対象から除外する。
@@ -641,7 +641,7 @@ export async function archiveStaleChannels(
   await deps.guild.channels.fetch().catch(() => null);
   const targetCategories = new Set([deps.layout.sessionsCategoryId, deps.layout.archiveCategoryId]);
   const activeChannelIds = new Set(
-    deps.repo.listActive().map((r) => r.channel_id),
+    (await deps.repo.listActive()).map((r) => r.channel_id),
   );
   const baseDir = path.join(deps.logsDir ?? path.join(process.cwd(), "logs"), "channel-archives");
   const now = Date.now();
@@ -724,7 +724,7 @@ export async function onSessionTitleChanged(
   deps: SessionChannelDeps,
   input: { sessionId: string; title: string; agentType: string | null; forceRename?: boolean; projectCode?: string | null; projectCodes?: string[] },
 ): Promise<void> {
-  const row = deps.repo.findBySessionId(input.sessionId);
+  const row = await deps.repo.findBySessionId(input.sessionId);
   if (!row) return;
   if (row.channel_kind === "thread") {
     if (row.name_locked === 1) return;
@@ -739,7 +739,7 @@ export async function onSessionTitleChanged(
         row.delegation_emoji,
         await deps.readWorkPhase?.(input.sessionId) ?? forumWorkPhase(thread.name ?? ""),
       );
-      deps.repo.setDisplayState(input.sessionId, row.display_state, input.agentType, newBody);
+      await deps.repo.setDisplayState(input.sessionId, row.display_state, input.agentType, newBody);
       deps.log.info(`session-forum: title updated for ${input.sessionId} name=${nextName}`);
     } catch (e) {
       deps.log.warn(`session-forum: title update failed for ${input.sessionId}: ${(e as Error).message}`);
@@ -769,7 +769,7 @@ export async function onSessionTitleChanged(
     }
     await ch.edit(patch);
     if (input.forceRename && !locked) {
-      deps.repo.setDisplayState(input.sessionId, state as ChannelDisplayState, input.agentType, newBody);
+      await deps.repo.setDisplayState(input.sessionId, state as ChannelDisplayState, input.agentType, newBody);
       deps.log.info(
         `session-channel: title+name updated for ${input.sessionId} topic=ok name=${nextName}`,
       );
@@ -793,7 +793,7 @@ export async function onSessionWorkState(
   deps: SessionChannelDeps,
   input: { sessionId: string; working: boolean },
 ): Promise<void> {
-  const row = deps.repo.findBySessionId(input.sessionId);
+  const row = await deps.repo.findBySessionId(input.sessionId);
   if (!row || row.status !== "active") return;
   const desired: ChannelDisplayState = input.working ? "working" : "active";
   if ((row.display_state ?? "active") === desired) return; // 既にその状態
@@ -802,7 +802,7 @@ export async function onSessionWorkState(
       const thread = await fetchForumSessionThread(deps.guild, row.channel_id);
       if (!thread) return;
       await updateForumSessionState(thread, desired);
-      deps.repo.setDisplayState(input.sessionId, desired);
+      await deps.repo.setDisplayState(input.sessionId, desired);
       deps.log.info(`session-forum: ${input.sessionId} work-state=${desired}`);
     } catch (e) {
       deps.log.warn(`session-forum: work-state update failed for ${input.sessionId}: ${(e as Error).message}`);
@@ -813,11 +813,11 @@ export async function onSessionWorkState(
   if (!ch || ch.type !== ChannelType.GuildText) return;
   if (isPrivateConsultChannel(deps, ch)) {
     // プライベート相談のチャンネル名は変えない (状態だけ記録する)。
-    deps.repo.setDisplayState(input.sessionId, desired);
+    await deps.repo.setDisplayState(input.sessionId, desired);
     return;
   }
   // rename rate limit guard — cooldown 内は skip (= 次の状態変化/title で収束)。
-  if (!deps.repo.tryClaimRename(input.sessionId, RENAME_COOLDOWN_SEC)) {
+  if (!await deps.repo.tryClaimRename(input.sessionId, RENAME_COOLDOWN_SEC)) {
     deps.log.info(
       `session-channel: work-state rename deferred for ${input.sessionId} (cooldown)`,
     );
@@ -827,7 +827,7 @@ export async function onSessionWorkState(
     // DB に保存済みの agent_type / name_body から再構築 — チャンネル名パース不要。
     const newName = buildSessionChannelName(desired, row.agent_type, row.name_body ?? "session", row.delegation_emoji);
     await ch.edit({ name: newName, reason: `session ${input.sessionId} work-state=${desired}` });
-    deps.repo.setDisplayState(input.sessionId, desired);
+    await deps.repo.setDisplayState(input.sessionId, desired);
     deps.log.info(`session-channel: ${input.sessionId} work-state → #${newName}`);
   } catch (e) {
     deps.log.warn(`session-channel: work-state rename failed for ${input.sessionId}: ${(e as Error).message}`);
@@ -846,14 +846,14 @@ export async function onSessionChannelNameLocked(
   deps: SessionChannelDeps,
   input: { sessionId: string; name: string; agentType: string | null },
 ): Promise<{ ok: boolean; name?: string; reason?: string }> {
-  const row = deps.repo.findBySessionId(input.sessionId);
+  const row = await deps.repo.findBySessionId(input.sessionId);
   if (!row) return { ok: false, reason: "not_a_session_channel" };
   if (row.channel_kind === "thread") {
     const body = titleToChannelBase(input.name);
     try {
       const thread = await fetchForumSessionThread(deps.guild, row.channel_id);
       if (!thread) return { ok: false, reason: "channel_missing" };
-      deps.repo.setNameLock(input.sessionId, body);
+      await deps.repo.setNameLock(input.sessionId, body);
       const projectCode = /(?:^|\s)\[([^\]]+)]\s*/.exec(thread.name)?.[1] ?? "Session";
       const lockedName = buildForumThreadTitle(
         projectCode,
@@ -873,7 +873,7 @@ export async function onSessionChannelNameLocked(
 
   const body = titleToChannelBase(input.name);
   // DB を先に固定 — 以降の自動リネームを確実に抑止する (rename API が失敗しても lock は残す)。
-  deps.repo.setNameLock(input.sessionId, body);
+  await deps.repo.setNameLock(input.sessionId, body);
 
   const state = row.status === "active" ? (row.display_state ?? "active") : row.status;
   const agentType = input.agentType ?? row.agent_type;
@@ -905,7 +905,7 @@ export async function updateSessionSurfaceMetadata(
     delegationRunId?: string | null;
   },
 ): Promise<void> {
-  const row = deps.repo.findBySessionId(input.sessionId);
+  const row = await deps.repo.findBySessionId(input.sessionId);
   if (!row || row.channel_kind !== "thread") return;
   const thread = await fetchForumSessionThread(deps.guild, row.channel_id);
   if (!thread) return;

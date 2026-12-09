@@ -120,7 +120,7 @@ export async function runLearningPass(deps: LearningLoopDeps): Promise<LearningP
 
   // 2. 会話の断片 (決定的)
   for (const conv of await deps.repo.closedConversations(since, 20)) {
-    const r = deps.reactions?.reactorsByMessage(conv.root_chat_id) ?? { distinct: 0, fine: 0, bad: 0 };
+    const r = await deps.reactions?.reactorsByMessage(conv.root_chat_id) ?? { distinct: 0, fine: 0, bad: 0 };
     const signal: ConversationSignal = {
       replies: conv.reply_count, followups: conv.unprompted_count, reactors: r.distinct, fine: r.fine, bad: r.bad,
       title: conv.material_title ?? null,

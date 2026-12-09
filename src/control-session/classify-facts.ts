@@ -54,7 +54,7 @@ export async function humanWaitReason(
 ): Promise<string | null> {
   try {
     if (await probes.isAutoCheckDisabled(session)) return INELIGIBLE_REASON_LABEL.auto_check_off;
-    if (probes.hasPendingQuestion(session.id)) return INELIGIBLE_REASON_LABEL.pending_question;
+    if (await probes.hasPendingQuestion(session.id)) return INELIGIBLE_REASON_LABEL.pending_question;
     if (await probes.isHumanWaitActive(session.id)) return INELIGIBLE_REASON_LABEL.human_wait;
     if (await probes.isWaitingForHumanResponse(session.id)) return INELIGIBLE_REASON_LABEL.awaiting_human_response;
     if (!includeAsk) return null;

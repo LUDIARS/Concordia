@@ -27,7 +27,7 @@ export function startForumPhaseTitleSync(deps: {
   let running: Promise<void> | null = null;
   const pending = new Set<string>();
   const eligible = async (id: string): Promise<boolean> => {
-    const channel = deps.channels.findBySessionId(id);
+    const channel = await deps.channels.findBySessionId(id);
     // Reject inactive surfaces before ownership/consultation lookups. Those lookups
     // read several repositories and must not scale with retained session history.
     return channel?.channel_kind === "thread" && channel.status === "active"
@@ -42,10 +42,10 @@ export function startForumPhaseTitleSync(deps: {
         pending.delete(id);
         try {
           if (!await eligible(id)) continue;
-          const channelId = deps.channels.findBySessionId(id)!.channel_id;
+          const channelId = (await deps.channels.findBySessionId(id))!.channel_id;
           const thread = await fetchForumSessionThread(deps.guild, channelId);
           if (stopped || !thread || thread.archived || !await eligible(id)
-            || deps.channels.findBySessionId(id)?.channel_id !== channelId) continue;
+            || (await deps.channels.findBySessionId(id))?.channel_id !== channelId) continue;
           // Read the latest scoped phase after the asynchronous fetch, never the event payload.
           const session = (await deps.sessions.findSession(id))!;
           const name = withForumWorkPhase(thread.name, readSessionWorkPhase(session).phase);
@@ -67,7 +67,7 @@ export function startForumPhaseTitleSync(deps: {
     if (stopped) return Promise.resolve();
     // The repository keeps this list within the current Bot's scope. Recheck
     // eligibility here and after fetch so closure/rebinding cannot revive a thread.
-    for (const row of deps.channels.listActive()) {
+    for (const row of await deps.channels.listActive()) {
       if (await eligible(row.session_id)) pending.add(row.session_id);
     }
     return drain();

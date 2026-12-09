@@ -25,10 +25,10 @@ export interface SummaryEventExcerpt {
 }
 
 export interface SummaryQuestionStateReader {
-  findById(id: number): {
+  findById(id: number): Promise<{
     session_id: string;
     answered_at: number | null;
-  } | null;
+  } | null>;
 }
 
 export interface BuildSummaryEventExcerptOptions {
@@ -96,10 +96,10 @@ function stableEventOrder(a: SessionEventRow, b: SessionEventRow): number {
  * question_completed を合成する。古い prompt/inject に「未回答」と残っていても、
  * classifier が後続の完了証跡を優先できるようにするため。
  */
-export function buildSummaryEventExcerpt(
+export async function buildSummaryEventExcerpt(
   events: SessionEventRow[],
   opts: BuildSummaryEventExcerptOptions = {},
-): SummaryEventExcerpt[] {
+): Promise<SummaryEventExcerpt[]> {
   const referenceTimeSeconds = opts.referenceTimeSeconds ?? nowSec();
   const maxEvents = Math.max(0, Math.floor(opts.maxEvents ?? DEFAULT_MAX_EVENTS));
   const maxCompletedQuestions = Math.max(
@@ -150,7 +150,7 @@ export function buildSummaryEventExcerpt(
         completions.delete(questionId);
         continue;
       }
-      const row = opts.questionState.findById(numericId);
+      const row = await opts.questionState.findById(numericId);
       const sessionIds = pendingSessionIds.get(questionId);
       const ownsQuestion = row !== null
         && sessionIds?.size === 1

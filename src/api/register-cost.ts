@@ -35,7 +35,7 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
     "/v1/cost",
     costRouter({
       sessions: deps.repo,
-      resolveSessionChannelId: (sessionId) => deps.discordChannels.findBySessionId(sessionId)?.channel_id ?? null,
+      resolveSessionChannelId: async (sessionId) => (await deps.discordChannels.findBySessionId(sessionId))?.channel_id ?? null,
       samples: deps.costSamples,
       limitSamples: deps.costLimitSamples,
       oneShots: deps.costOneShots,

@@ -82,7 +82,7 @@ export function createLanguageGuard(deps: LanguageGuardDeps): LanguageGuard {
       if (!(await deps.isActiveSession(sessionId))) return;
       // 問い合わせを待つ間に別の frame が補正を済ませていれば、 重ねて送らない。
       if (blocked()) return;
-      if (!allowAutoInject({ probe: deps.hasPendingQuestion, sessionId, source: LANGUAGE_GUARD_SOURCE, log: deps.log })) return;
+      if (!await allowAutoInject({ probe: deps.hasPendingQuestion, sessionId, source: LANGUAGE_GUARD_SOURCE, log: deps.log })) return;
       state.corrected = true;
       state.lastInjectedAt = now;
       await deps.inject(sessionId, LANGUAGE_GUARD_TEXT, now);

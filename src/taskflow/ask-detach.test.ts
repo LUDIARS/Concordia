@@ -39,7 +39,7 @@ const ownerAnswer = { answerer: { platform: "discord" as const, user_id: OWNER }
 async function setup(run: DelegationRunRow, childLaunchOrigin: string | null = "self") {
   const db = makeTestDb();
   const sessions = new SessionsRepo(testDbPort(db));
-  const questions = makeDiscordPendingQuestionsRepo(db);
+  const questions = makeDiscordPendingQuestionsRepo(testDbPort(db));
   await sessions.insertSession({
     id: "child-1",
     provider: "claude-code",
@@ -72,7 +72,7 @@ describe("startAskDetachWatch", () => {
   it("detachSec を超えて未回答の質問を持つ run を blocked に切り離す", async () => {
     vi.useFakeTimers();
     const { sessions, questions, runs, service, run } = await setup(makeRun());
-    const question = questions.insert({ session_id: "child-1", question: "どちらにしますか?", options: ["A", "B"] });
+    const question = await questions.insert({ session_id: "child-1", question: "どちらにしますか?", options: ["A", "B"] });
     // 質問の保存時刻を基準に、scan の時計を切り離し時刻まで進める。
     const nowSec = () => question.ts + 1800;
     const watch = startAskDetachWatch({
@@ -93,7 +93,7 @@ describe("startAskDetachWatch", () => {
       });
       expect(run.status).toBe("blocked");
       expect(run.error).toBe(`awaiting_question:${question.id}`);
-      expect(questions.findById(question.id)?.question).toContain("回答すると新しい run で再開します");
+      expect((await questions.findById(question.id))?.question).toContain("回答すると新しい run で再開します");
       const session = (await sessions.findSession("child-1"))!;
       const metadata = JSON.parse(session.metadata ?? "{}") as Record<string, unknown>;
       expect(metadata.ask_detached_run_id).toBe("run-1");
@@ -109,7 +109,7 @@ describe("startAskDetachWatch", () => {
   it("detachSec 未満の未回答質問では切り離さない", async () => {
     vi.useFakeTimers();
     const { sessions, questions, runs, service, run } = await setup(makeRun());
-    const question = questions.insert({ session_id: "child-1", question: "確認です", options: ["A"] });
+    const question = await questions.insert({ session_id: "child-1", question: "確認です", options: ["A"] });
     const watch = startAskDetachWatch({
       sessions,
       runs: runs as any,

@@ -75,7 +75,7 @@ export async function ensureSessionContract(
   const stillUndecided = undecidedFields(merged);
   if (stillUndecided.length > 0) log.warn({ session_id: sessionId, fields: stillUndecided }, "contract left undecided after finalize");
   if (questions && !selectedTeamId && teams.length > 1) {
-    postTeamQuestion({ questions, sessionId, teams });
+    await postTeamQuestion({ questions, sessionId, teams });
   }
 }
 

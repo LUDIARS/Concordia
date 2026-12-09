@@ -8,7 +8,7 @@ interface BreakerPorts {
   /** 走っている管理の依頼の数。 遮断器のトランザクションの口 (db) で数える。 */
   countManagedRuns: (db: DbQueryable) => Promise<number>;
   postAlert: (text: string) => Promise<boolean>;
-  sessionLink: (sessionId: string) => string | null;
+  sessionLink: (sessionId: string) => Promise<string | null>;
 }
 
 type ExternalError = "run_id_conflict" | "run_already_finished" | "run_not_found";
@@ -104,7 +104,7 @@ export class CircuitBreakerService {
   private async deliverAlert(): Promise<void> {
     const alert = await this.repo.nextAlert();
     if (!alert) return;
-    const link = alert.target?.session_id ? this.ports.sessionLink(alert.target.session_id) : null;
+    const link = alert.target?.session_id ? await this.ports.sessionLink(alert.target.session_id) : null;
     if (await this.ports.postAlert(formatBreakerAlert(alert.reason, alert.target, link))) {
       await this.repo.markAlertDelivered(alert.id, this.ports.now());
     }

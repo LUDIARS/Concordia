@@ -25,7 +25,7 @@ function makeFixture(options: { canBuild?: boolean } = {}) {
   const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(port) });
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
     now: () => 1, isCostBlocked: () => false, countManagedRuns: async () => 0,
-    postAlert: async () => true, sessionLink: () => null,
+    postAlert: async () => true, sessionLink: async () => null,
   });
   /** register: 登録を差し替える (失敗させる・記録する)。 inner は本物の登録 (同じトランザクション)。 */
   type Register = (input: RegisterInput, inner: (input: RegisterInput) => Promise<RegisterResult>) => Promise<RegisterResult>;

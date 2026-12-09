@@ -223,7 +223,7 @@ export async function generateAndPostReport(
         // ④ 人間確認事項 (needsHuman) があれば、 起因者 (直近で指示した人間) を @メンションして
         // 独白の冒頭に通知を被せる (Discord)。 report.metadata に summary_flags が入る。
         const text = withNeedsHumanNotice(monologue, report, await deps.repo.recentEvents(id, 50));
-        const msg = deps.chat.insert({
+        const msg = await deps.chat.insert({
           channel: "報告",
           session_id: id,
           author_label: role,

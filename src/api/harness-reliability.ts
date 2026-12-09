@@ -48,7 +48,7 @@ export function harnessReliabilityRouter(deps: {
     if (!session) throw new Error("session not found");
     // The common SYSTEM surface is headquarters-only; do not cross team boundaries.
     if (session.team_id) throw new Error("Scoped advisory delivery is not configured for this team");
-    const message = deps.chat.insert({ channel: "system", session_id: commonSystem ? null : id,
+    const message = await deps.chat.insert({ channel: "system", session_id: commonSystem ? null : id,
       author_label: "Concordia advisory", text, in_reply_to: null, is_actionable: false,
       metadata: JSON.stringify({ kind: "harness_advisory", source_session_id: id, delivery: "unconfirmed" }) });
     eventBus.emit({ type: "chat.posted", message_id: message.id, channel: message.channel,
@@ -74,7 +74,7 @@ export function harnessReliabilityRouter(deps: {
       }
       return taskStartWarning(current?.branch ?? undefined);
     },
-    pendingQuestions: (id) => deps.questions.listUnanswered(id).map((question) => ({ id: question.id, question: question.question })),
+    pendingQuestions: async (id) => (await deps.questions.listUnanswered(id)).map((question) => ({ id: question.id, question: question.question })),
     notify, now: Date.now, random: Math.random,
     ...(deps.openBountyEvents ? { openBountyEvents: deps.openBountyEvents } : {}),
     assess: (id, sampleId) => { void advisor.assess(id, sampleId).catch(() => {

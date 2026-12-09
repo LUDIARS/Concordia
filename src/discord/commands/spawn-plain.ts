@@ -138,7 +138,7 @@ const spawnPlainCommand: DiscordCommandSpec = {
       `project=${project ?? "-"} branch=${branch ?? "-"} has_cwd=${cwd ? 1 : 0} subsidiary=${deps.subsidiaryId ?? "-"} ` +
       `guild=${interaction.guildId ?? "-"} channel=${interaction.channelId}`,
     );
-    const knownIds = knownSessionIds(deps);
+    const knownIds = await knownSessionIds(deps);
     await ix.deferReply({ ephemeral: false });
     if (!await markExplicitSpawnThread(ix, deps)) return;
 

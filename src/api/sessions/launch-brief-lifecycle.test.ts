@@ -66,7 +66,7 @@ describe("起動時の依頼文 (登録から配送の監視まで)", () => {
     await vi.advanceTimersByTimeAsync(190_000);
     expect(h.noticesToParent()).toHaveLength(1);
     expect(h.toChild().filter((item) => item.text === `${LAUNCH_BRIEF_RESEND_HEADER}${BRIEF}`)).toHaveLength(1);
-    expect(h.env.chat.list({ sessionId: "late-child", limit: 50 }).some((message) =>
+    expect((await h.env.chat.list({ sessionId: "late-child", limit: 50 })).some((message) =>
       message.text.includes("届いていません"))).toBe(true);
   });
 

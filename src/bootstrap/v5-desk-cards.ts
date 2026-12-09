@@ -43,12 +43,12 @@ export interface V5Deps {
   workspaceRoot: () => string;
   writePrompt: (text: string) => Promise<string>;
   projectOf: (sessionId: string) => Awaitable<string | null>;
-  sessionDiscordUrl: (sessionId: string) => string | null;
+  sessionDiscordUrl: (sessionId: string) => Promise<string | null>;
   instructions: { service: InstructionService; subscribe: (listener: InstructionEventListener) => () => void };
   postToControlChannel: (text: string) => Promise<boolean>;
   /** 人間依頼マーカーの解釈 (src/discord/human-command-marker.ts、core.ts から渡す)。 */
   parseHumanCommands: HumanCommandParser;
-  boardRows: () => ControlBoardRowWithLink[];
+  boardRows: () => Promise<ControlBoardRowWithLink[]>;
   sessions: Pick<SessionsRepo, "findSession" | "findAllActive">;
   taskStore: Pick<TaskStore, "read" | "readReference">;
   deskRouting: DeskRoutingRuntimeDeps;
@@ -99,7 +99,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     activeSessions: () => deps.sessions.findAllActive(),
     log: deps.log,
   });
-  const sessionLinks = (sessionId: string) => ({ discord: deps.sessionDiscordUrl(sessionId), web: webUrl(`/sessions/${sessionId}`) });
+  const sessionLinks = async (sessionId: string) => ({ discord: await deps.sessionDiscordUrl(sessionId), web: webUrl(`/sessions/${sessionId}`) });
   const cardSummary = (card: ControlCard) => ({
     id: card.id, card_kind: card.card_kind, summary: card.summary, state: card.state, priority: card.priority,
     raised_at: card.raised_at, closed_at: card.closed_at,

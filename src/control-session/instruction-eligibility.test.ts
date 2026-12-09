@@ -8,7 +8,7 @@ function probes(patch: Partial<EligibilityProbes> = {}): EligibilityProbes {
   return {
     isControlSession: () => false,
     isAutoCheckDisabled: () => false,
-    hasPendingQuestion: () => false,
+    hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
@@ -24,7 +24,7 @@ describe("checkInstructionEligibility (CC-CTL-INV-05)", () => {
   const refusals: Array<[IneligibleReason, Partial<EligibilityProbes>]> = [
     ["control_session", { isControlSession: () => true }],
     ["auto_check_off", { isAutoCheckDisabled: () => true }],
-    ["pending_question", { hasPendingQuestion: () => true }],
+    ["pending_question", { hasPendingQuestion: async () => true }],
     ["human_wait", { isHumanWaitActive: () => true }],
     ["awaiting_human_response", { isWaitingForHumanResponse: () => true }],
     ["ask_marker", { isAwaitingAsk: async (): Promise<boolean | null> => true }],
@@ -40,7 +40,7 @@ describe("checkInstructionEligibility (CC-CTL-INV-05)", () => {
   });
 
   it("does not send when a wait probe fails", async () => {
-    const failing = probes({ hasPendingQuestion: () => { throw new Error("db down"); } });
+    const failing = probes({ hasPendingQuestion: async () => { throw new Error("db down"); } });
     expect(await checkInstructionEligibility(active, failing)).toEqual({ ok: false, reason: "state_unavailable" });
   });
 });

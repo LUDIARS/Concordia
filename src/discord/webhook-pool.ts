@@ -160,7 +160,7 @@ export class WebhookPool {
   }
 
   private async resolveSessionWebhook(sessionId: string): Promise<WebhookClient | null> {
-    const row = this.repo.findBySessionId(sessionId);
+    const row = await this.repo.findBySessionId(sessionId);
     if (!row) {
       whLog.warn({ sessionId }, "webhook-pool.getForSession no session-channel row");
       return null;
@@ -188,7 +188,7 @@ export class WebhookPool {
     if (!base) return null;
     const token = webhookToken(base);
     if (!token) return null;
-    this.repo.setWebhook(sessionId, base.id, token);
+    await this.repo.setWebhook(sessionId, base.id, token);
     if (!target.threadId) return base;
     const client = new WebhookClient({ id: base.id, token });
     this.sessionClients.set(sessionId, client);

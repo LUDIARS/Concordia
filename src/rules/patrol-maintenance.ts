@@ -95,7 +95,7 @@ export async function reconcileDeliveries(ports: PatrolPorts): Promise<{ deliver
   let unknown = 0;
   for (const run of await ports.runs.listAwaitingDelivery(now)) {
     if (run.chat_message_id === null) continue;
-    const external = ports.delivery?.findExternalId(run.chat_message_id) ?? null;
+    const external = (await ports.delivery?.findExternalId(run.chat_message_id)) ?? null;
     if (external) {
       if (await ports.runs.markDelivery(run.run_id, "delivered", `discord:${external}`, now)) delivered++;
     } else if (run.status === "delivery_pending" && now - run.updated_at >= DELIVERY_UNKNOWN_AFTER_SEC) {

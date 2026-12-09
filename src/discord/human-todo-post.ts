@@ -28,7 +28,7 @@ export interface HumanTodoPin {
 export interface HumanTodoPostDeps {
   webhooks: Pick<WebhookPool, "getForSession" | "send">;
   sessions: Pick<SessionsRepo, "findSession" | "updateMetadata">;
-  channelIdForSession: (sessionId: string) => string | null;
+  channelIdForSession: (sessionId: string) => Promise<string | null>;
   pin: (channelId: string, messageId: string) => Promise<boolean>;
   unpin: (channelId: string, messageId: string) => Promise<boolean>;
   /** 管理画面で設定した通知先。未設定なら依頼者へメンションする。 */
@@ -102,7 +102,7 @@ export async function postHumanTodoChange(deps: HumanTodoPostDeps, ev: HumanTodo
   }
   let next: HumanTodoPin | null = null;
   if (ev.change === "report") {
-    const channelId = sent.channelId ?? deps.channelIdForSession(ev.target_session_id);
+    const channelId = sent.channelId ?? await deps.channelIdForSession(ev.target_session_id);
     const pinned = channelId ? await deps.pin(channelId, sent.id).catch(() => false) : false;
     if (pinned && channelId) next = { channel_id: channelId, message_id: sent.id };
     else deps.log.warn(`human todo pin failed session=${ev.target_session_id} message=${sent.id}`);

@@ -23,34 +23,34 @@ function activeSession(): SessionRow {
 }
 
 describe("buildPhaseContext", () => {
-  it("keeps durable phase references in the machine-readable handoff", () => {
+  it("keeps durable phase references in the machine-readable handoff", async () => {
     const session = activeSession();
-    const result = buildPhaseContext(session, "taskflow:plan-approved");
+    const result = await buildPhaseContext(session, "taskflow:plan-approved");
     expect(result).toContain('"plan_version": 3');
     expect(result).toContain("spec/tasks/example.md");
     expect(result).toContain("Implement the approved plan");
   });
 
-  it("indexes recorded card message ids from session metadata", () => {
+  it("indexes recorded card message ids from session metadata", async () => {
     const session = activeSession();
     session.metadata = JSON.stringify({
       plan_version: 3,
       discord_plan_message_id: "msg-plan-1",
       discord_question_message_id: "msg-question-1",
     });
-    const result = buildPhaseContext(session, "taskflow:plan-approved");
+    const result = await buildPhaseContext(session, "taskflow:plan-approved");
     expect(result).toContain('"discord_plan_message_id": "msg-plan-1"');
     expect(result).toContain('"discord_question_message_id": "msg-question-1"');
   });
 
-  it("includes answered questions and the latest handoff in the index", () => {
+  it("includes answered questions and the latest handoff in the index", async () => {
     const session = activeSession();
     session.metadata = JSON.stringify({
       plan_version: 3,
       last_handoff: "### 現在のタスク\n残タスク B から再開",
     });
-    const result = buildPhaseContext(session, "taskflow:next-task", {
-      answeredQuestions: () => [
+    const result = await buildPhaseContext(session, "taskflow:next-task", {
+      answeredQuestions: async () => [
         { question: "どの DB を使う?\n(複数行)", answer_text: "SQLite", discord_message_id: "msg-q-9" },
         { question: "命名は?", answer_text: null, discord_message_id: null },
       ],
@@ -62,8 +62,8 @@ describe("buildPhaseContext", () => {
     expect(result).toContain("残タスク B から再開");
   });
 
-  it("renders empty index sections as None without card lookups", () => {
-    const result = buildPhaseContext(activeSession(), "taskflow:residual-sweep");
+  it("renders empty index sections as None without card lookups", async () => {
+    const result = await buildPhaseContext(activeSession(), "taskflow:residual-sweep");
     expect(result).toContain("## Answered questions\n\nNone");
     expect(result).toContain("## Latest handoff\n\nNone");
   });
@@ -73,7 +73,7 @@ describe("buildPhaseContext", () => {
     const handle = startPhaseCompaction({
       sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
-        answeredQuestions: () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
+        answeredQuestions: async () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
       },
     });
 
@@ -95,7 +95,7 @@ describe("buildPhaseContext", () => {
     const handle = startPhaseCompaction({
       sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
-        answeredQuestions: () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
+        answeredQuestions: async () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
       },
     });
 
@@ -117,7 +117,7 @@ describe("buildPhaseContext", () => {
     const handle = startPhaseCompaction({
       sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
-        answeredQuestions: () => { throw new Error("db unavailable"); },
+        answeredQuestions: async () => { throw new Error("db unavailable"); },
       },
     });
 

@@ -54,7 +54,7 @@ export async function injectDecompositionWhenMissing(input: {
     return false;
   }
   // 回答待ちの間は送らない。injectedRuns にも入れないので、回答後に改めて送られる。
-  if (!allowAutoInject({
+  if (!await allowAutoInject({
     probe: input.hasPendingQuestion,
     sessionId: target,
     source: `taskflow:${input.run.id}:decompose`,

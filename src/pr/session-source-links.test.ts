@@ -34,7 +34,7 @@ describe("resolveSessionSourceLinks", () => {
 
   it("does not persist a non-Slack permalink returned by the integration", async () => {
     const links = await resolveSessionSourceLinks({
-      discordChannels: { findBySessionId: () => null },
+      discordChannels: { findBySessionId: async () => null },
       slackChannels: {
         findBySessionId: () => ({ channel_id: "C2", header_ts: "1234.00" }),
       },

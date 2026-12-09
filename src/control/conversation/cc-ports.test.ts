@@ -26,7 +26,7 @@ function build() {
       findRunByTriggeredBy: (trigger: string) => runs.filter((run) => run.triggered_by === trigger).at(-1) ?? null,
     } as unknown as DelegationRepo,
     delegationService: { invoke } as never,
-    pendingQuestions: { listUnanswered: (id: string) => (id === "s1" ? [{} as never] : []) },
+    pendingQuestions: { listUnanswered: async (id: string) => (id === "s1" ? [{} as never] : []) },
     prs: { list: () => [{} as never, {} as never] },
     buildThreadTrigger: (guild, thread) => `discord-forum:${guild}:${thread}`,
     now: () => 5_000,

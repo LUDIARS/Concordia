@@ -6,7 +6,7 @@ export async function requireSessionChannel(
   interaction: ChatInputCommandInteraction,
   sessionChannelsRepo: DiscordSessionChannelsRepo,
 ): Promise<{ sessionId: string; channelId: string } | null> {
-  const row = sessionChannelsRepo.findByChannelId(interaction.channelId);
+  const row = await sessionChannelsRepo.findByChannelId(interaction.channelId);
   if (!row) {
     const content = "This command is only available in a session channel.";
     if (interaction.deferred || interaction.replied) {

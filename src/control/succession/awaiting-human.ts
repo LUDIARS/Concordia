@@ -19,7 +19,7 @@ import type { SessionRow } from "../../shared/types.js";
 import type { Awaitable } from "../../shared/awaitable.js";
 
 export interface AwaitingHumanPorts {
-  hasUnansweredQuestion(sessionId: string): boolean;
+  hasUnansweredQuestion(sessionId: string): Promise<boolean>;
   isHumanWaitActive(sessionId: string): Awaitable<boolean>;
   isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   /** transcript 末尾。 読めなければ null。 */
@@ -29,7 +29,7 @@ export interface AwaitingHumanPorts {
 }
 
 export async function isSessionAwaitingHuman(ports: AwaitingHumanPorts, session: SessionRow): Promise<boolean> {
-  if (ports.hasUnansweredQuestion(session.id)) return true;
+  if (await ports.hasUnansweredQuestion(session.id)) return true;
   if (await ports.isHumanWaitActive(session.id)) return true;
   if (await ports.isWaitingForHumanResponse(session.id)) return true;
   return ports.isAskMarkerPending(await ports.readTranscriptTail(session));

@@ -27,7 +27,7 @@ export function chatAttachmentsRouter(deps: {
     c.header("Cache-Control", "private, no-store");
     const id = c.req.param("id");
     if (!await deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
-    const messages = deps.chat.list({ sessionId: id, attachmentsOnly: true, limit: 200 }).flatMap((row) => {
+    const messages = (await deps.chat.list({ sessionId: id, attachmentsOnly: true, limit: 200 })).flatMap((row) => {
       const paths = attachmentPaths(row.metadata);
       return paths.length ? [{ id: row.id, ts: row.ts, author_label: row.author_label, content: row.text,
         files: paths.map((p, index) => ({ index, name: path.basename(p) })) }] : [];
@@ -40,7 +40,7 @@ export function chatAttachmentsRouter(deps: {
     const id = c.req.param("id");
     if (!await deps.sessions.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (!/^\d+$/.test(c.req.param("messageId")) || !/^\d$/.test(c.req.param("index"))) return c.json({ error: "invalid_id" }, 400);
-    const row = deps.chat.findById(Number(c.req.param("messageId")));
+    const row = await deps.chat.findById(Number(c.req.param("messageId")));
     if (!row || row.session_id !== id) return c.json({ error: "not_found" }, 404);
     const file = attachmentPaths(row.metadata)[Number(c.req.param("index"))];
     if (!file) return c.json({ error: "not_found" }, 404);

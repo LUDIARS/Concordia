@@ -20,7 +20,7 @@ export const LICTOR_INJECT_NOTICE_AUTHOR = "Concordia (inject)";
 export interface LictorInjectNoticeDeps {
   repo: Pick<SessionsRepo, "updateMetadata">;
   chat: Pick<ChatRepo, "insert">;
-  announce(message: ReturnType<ChatRepo["insert"]>): void;
+  announce(message: Awaited<ReturnType<ChatRepo["insert"]>>): void;
 }
 
 /** 知らせたら true。 対象外の kind・抑止期間内なら false。 */
@@ -40,7 +40,7 @@ export async function applyLictorInjectNoticeEvent(
     return next;
   });
   if (!claimed) return false;
-  deps.announce(deps.chat.insert({
+  deps.announce(await deps.chat.insert({
     channel: "system",
     session_id: sessionId,
     author_label: LICTOR_INJECT_NOTICE_AUTHOR,

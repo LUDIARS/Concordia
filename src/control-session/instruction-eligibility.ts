@@ -20,7 +20,7 @@ export type IneligibleReason =
 export interface EligibilityProbes {
   isControlSession(sessionId: string): Awaitable<boolean>;
   isAutoCheckDisabled(session: SessionRow): Awaitable<boolean>;
-  hasPendingQuestion(sessionId: string): boolean;
+  hasPendingQuestion(sessionId: string): Promise<boolean>;
   isHumanWaitActive(sessionId: string): Awaitable<boolean>;
   isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   /** transcript 末尾が ask マーカーで人間の入力を待っているか。読めなければ null。 */
@@ -36,7 +36,7 @@ export async function checkInstructionEligibility(
   try {
     if (await probes.isControlSession(session.id)) return { ok: false, reason: "control_session" };
     if (await probes.isAutoCheckDisabled(session)) return { ok: false, reason: "auto_check_off" };
-    if (probes.hasPendingQuestion(session.id)) return { ok: false, reason: "pending_question" };
+    if (await probes.hasPendingQuestion(session.id)) return { ok: false, reason: "pending_question" };
     if (await probes.isHumanWaitActive(session.id)) return { ok: false, reason: "human_wait" };
     if (await probes.isWaitingForHumanResponse(session.id)) return { ok: false, reason: "awaiting_human_response" };
     const ask = await probes.isAwaitingAsk(session);

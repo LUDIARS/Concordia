@@ -22,8 +22,8 @@ function fixture(count = 1) {
     fetchWebhooks: vi.fn(async () => new Map([["cc-hook", { id: "cc-hook", owner: { id: "cc-bot" } }]])),
   };
   const bindings = {
-    findByChannelId: vi.fn((_id: string): ReturnType<DiscordSessionChannelsRepo["findByChannelId"]> => null),
-    findBySessionId: vi.fn((_id: string): ReturnType<DiscordSessionChannelsRepo["findBySessionId"]> => null),
+    findByChannelId: vi.fn(async (_id: string): ReturnType<DiscordSessionChannelsRepo["findByChannelId"]> => null),
+    findBySessionId: vi.fn(async (_id: string): ReturnType<DiscordSessionChannelsRepo["findBySessionId"]> => null),
   };
   const findSession = vi.fn((): { status: string } | null => null);
   const run = { child_session_id: "child", status: "running" };
@@ -56,7 +56,7 @@ describe("TaskWorkflow reverse reconciliation", () => {
     await f.reconcile();
     expect(f.threads[0].setArchived).not.toHaveBeenCalled();
     f.findSession.mockReturnValue(null);
-    f.bindings.findBySessionId.mockReturnValue({ channel_id: "replacement" } as ReturnType<DiscordSessionChannelsRepo["findBySessionId"]>);
+    f.bindings.findBySessionId.mockResolvedValue({ channel_id: "replacement" } as NonNullable<Awaited<ReturnType<DiscordSessionChannelsRepo["findBySessionId"]>>>);
     await f.reconcile();
     expect(f.threads[0].setArchived).not.toHaveBeenCalled();
   });
@@ -65,7 +65,7 @@ describe("TaskWorkflow reverse reconciliation", () => {
     const f = fixture(3);
     f.threads[0].createdTimestamp = f.now;
     f.threads[1].parentId = "other-forum";
-    f.bindings.findByChannelId.mockImplementation((id: string) => id === "003" ? { channel_id: id } as NonNullable<ReturnType<DiscordSessionChannelsRepo["findByChannelId"]>> : null);
+    f.bindings.findByChannelId.mockImplementation(async (id: string) => id === "003" ? { channel_id: id } as NonNullable<Awaited<ReturnType<DiscordSessionChannelsRepo["findByChannelId"]>>> : null);
     await f.reconcile();
     for (const thread of f.threads) expect(thread.fetchStarterMessage).not.toHaveBeenCalled();
   });

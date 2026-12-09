@@ -30,7 +30,7 @@ function message(over: Partial<SessionMessagePayload> = {}): SessionMessagePaylo
 
 function setup(over: { sessionStatus?: string; chatRow?: unknown; channelStatus?: DiscordSessionStatus } = {}) {
   const db = makeTestDb();
-  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(db);
+  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(testDbPort(db));
   sessionChannelsRepo.upsert({ session_id: SESSION_ID, channel_id: "ch-session", status: over.channelStatus ?? "active" });
   const webhooks = {
     getForSession: vi.fn(async () => ({ id: "wh" }) as unknown),
@@ -52,7 +52,7 @@ function setup(over: { sessionStatus?: string; chatRow?: unknown; channelStatus?
       getChatMessage: () => over.chatRow ?? null,
     } as never,
     sessionChannelsRepo,
-    messageMap: makeDiscordMessageMapRepo(db),
+    messageMap: makeDiscordMessageMapRepo(testDbPort(db)),
     deliveryRepo,
     drops: (event) => drops.push(event),
     log: { warn: vi.fn() },

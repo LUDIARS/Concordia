@@ -30,7 +30,7 @@ async function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (ru
   open.push(db);
   applyMigrations(db);
   const rules = new RulesRepo(testDbPort(db));
-  const chat = new ChatRepo(db);
+  const chat = new ChatRepo(testDbPort(db));
   const conversations = new RuleConversationsRepo(testDbPort(db));
   const versions = new RuleVersionsRepo(testDbPort(db));
   const repo = new PatrolLearningRepo(testDbPort(db));
@@ -49,7 +49,7 @@ async function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (ru
   })));
   let seq = 0;
   const deps: LearningLoopDeps = {
-    repo, rules, versions, reactions: { reactorsByMessage: () => ({ distinct: 2, fine: 2, bad: 0 }) },
+    repo, rules, versions, reactions: { reactorsByMessage: async () => ({ distinct: 2, fine: 2, bad: 0 }) },
     runner,
     validate: async (r) => opts.validate?.(r) ?? { ok: true },
     inherit: async () => null,
@@ -59,9 +59,9 @@ async function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (ru
   };
   /** 巡回の投稿 + 人間の返信 1 件 + 返信でない会話 1 件。 */
   const conversation = async (n: number) => {
-    const root = chat.insert({ channel: "chitchat", session_id: null, author_label: "噂坂 聞 (巡回)", text: "話題", in_reply_to: null, is_actionable: false, metadata: JSON.stringify({ source: "patrol", patrol_discord_channel_id: CHANNEL }) });
+    const root = await chat.insert({ channel: "chitchat", session_id: null, author_label: "噂坂 聞 (巡回)", text: "話題", in_reply_to: null, is_actionable: false, metadata: JSON.stringify({ source: "patrol", patrol_discord_channel_id: CHANNEL }) });
     await conversations.open({ conversation_id: `c${n}`, rule_id: "glab", rule_revision: 1, root_chat_id: root.id, channel: "chitchat", scope_key: "public", source_ref: null, expires_at: clock.sec + 60, now: clock.sec });
-    const reply = chat.insert({ channel: "chitchat", session_id: null, author_label: "部員", text: `秘密の本文 ${n}`, in_reply_to: root.id, is_actionable: false, metadata: JSON.stringify({ source: "discord", discord_user_id: "u1", patrol_discord_channel_id: CHANNEL }) });
+    const reply = await chat.insert({ channel: "chitchat", session_id: null, author_label: "部員", text: `秘密の本文 ${n}`, in_reply_to: root.id, is_actionable: false, metadata: JSON.stringify({ source: "discord", discord_user_id: "u1", patrol_discord_channel_id: CHANNEL }) });
     await conversations.recordInbound(reply.id, `c${n}`, clock.sec);
     chat.insert({ channel: "chitchat", session_id: null, author_label: "部員", text: `雑談 ${n}`, in_reply_to: null, is_actionable: false, metadata: JSON.stringify({ source: "discord", discord_user_id: "u2", patrol_discord_channel_id: CHANNEL }) });
   };

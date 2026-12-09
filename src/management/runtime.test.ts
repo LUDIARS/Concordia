@@ -14,7 +14,7 @@ function setup() {
     concordiaUrl: "http://127.0.0.1:11111",
     isBlocked: () => false,
     postAlert: async () => true,
-    sessionLink: () => null,
+    sessionLink: async () => null,
     projectByCode: (code) => (code === "Cf" ? { project: "Conflux", repo_path: "E:/Document/Ars/Conflux" } : null),
     departmentExists: async () => true,
     writePrompt: vi.fn(async () => "/tmp/prompt.md"),

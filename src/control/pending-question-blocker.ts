@@ -31,7 +31,7 @@
  * `DiscordPendingQuestionsRepo.findLatestUnanswered` で、ここは repo 型に依存しない
  * ための注入点 (control 層が db 層を直接引き込まない)。
  */
-export type PendingQuestionProbe = (sessionId: string) => boolean;
+export type PendingQuestionProbe = (sessionId: string) => Promise<boolean>;
 
 /**
  * `discord_pending_questions` を正本に probe を作る。 表示上の状態や transcript の
@@ -39,19 +39,19 @@ export type PendingQuestionProbe = (sessionId: string) => boolean;
  * 経路で出した質問でも同じ判定になる。
  */
 export function pendingQuestionProbe(
-  repo: { findLatestUnanswered(sessionId: string): unknown },
+  repo: { findLatestUnanswered(sessionId: string): Promise<unknown> },
 ): PendingQuestionProbe {
-  return (sessionId) => repo.findLatestUnanswered(sessionId) !== null;
+  return async (sessionId) => (await repo.findLatestUnanswered(sessionId)) !== null;
 }
 
 /** 未回答の質問があるか。probe 未注入 (テスト・部分構成) は「無い」扱いで従来動作。 */
-export function isBlockedByPendingQuestion(
+export async function isBlockedByPendingQuestion(
   probe: PendingQuestionProbe | undefined,
   sessionId: string,
-): boolean {
+): Promise<boolean> {
   if (!probe) return false;
   try {
-    return probe(sessionId);
+    return await probe(sessionId);
   } catch {
     // 未回答の有無を確認できない間は送らない。ここで通すと DB 障害中だけ
     // 質問待ちのセッションへ自動 inject でき、blocker の安全契約を破ってしまう。
@@ -63,14 +63,14 @@ export function isBlockedByPendingQuestion(
  * 自動 inject を送ってよいか。送らない場合は理由を 1 行ログに残す
  * (「何も起きない」を無言にしないため)。
  */
-export function allowAutoInject(input: {
+export async function allowAutoInject(input: {
   probe: PendingQuestionProbe | undefined;
   sessionId: string;
   /** ログに出す inject の出どころ (`auto:goal-and-go` 等)。 */
   source: string;
   log?: { info: (message: string) => void };
-}): boolean {
-  if (!isBlockedByPendingQuestion(input.probe, input.sessionId)) return true;
+}): Promise<boolean> {
+  if (!(await isBlockedByPendingQuestion(input.probe, input.sessionId))) return true;
   input.log?.info(
     `auto inject skipped: unanswered question blocks session=${input.sessionId} source=${input.source}`,
   );

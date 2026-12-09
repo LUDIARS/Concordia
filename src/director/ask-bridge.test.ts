@@ -8,6 +8,7 @@ import { DirectorAskBridge, type AskBundleAnswer } from "./ask-bridge.js";
 import { DirectorRepo } from "./repo.js";
 import { DirectorService } from "./service.js";
 import type { DirectorCase, DirectorStep } from "./types.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const SESSION_ID = "sess-ask-1";
 const BUNDLE_DELAY_MS = 50;
@@ -27,7 +28,7 @@ function makeHarness(): Harness {
   const db = new Database(":memory:");
   applyMigrations(db);
   const repo = new DirectorRepo(db);
-  const questions = makeDiscordPendingQuestionsRepo(db);
+  const questions = makeDiscordPendingQuestionsRepo(testDbPort(db));
   const onAnswered = vi.fn();
   // service ⇄ bridge は bootstrap と同じく相互参照 (onAskHuman → enqueue / unblockStep → updateStep)。
   const bridge: DirectorAskBridge = new DirectorAskBridge({
@@ -110,9 +111,10 @@ describe("DirectorAskBridge", () => {
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "スコープを広げるか", options: ["広げる", "維持"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
 
     expect(h.posted).toHaveLength(1);
-    const card = h.questions.findById(h.posted[0]!.question_id)!;
+    const card = (await h.questions.findById(h.posted[0]!.question_id))!;
     expect(card.session_id).toBe(SESSION_ID);
     expect(card.multi_select).toBe(1);
     expect(card.question).toContain("Q1. push してよいか");
@@ -128,8 +130,9 @@ describe("DirectorAskBridge", () => {
     const { directorCase, step } = makeBlockedCase(h);
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
 
-    const card = h.questions.findById(h.posted[0]!.question_id)!;
+    const card = (await h.questions.findById(h.posted[0]!.question_id))!;
     expect(card.multi_select).toBe(0);
     expect((JSON.parse(card.options_json) as Array<{ label: string }>).map((option) => option.label))
       .toEqual(["push する", "待つ"]);
@@ -160,6 +163,7 @@ describe("DirectorAskBridge", () => {
       markdown: "# plan\n## 受け入れ条件\n- green",
     });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
 
     expect(h.posted).toHaveLength(0);
   });
@@ -168,6 +172,7 @@ describe("DirectorAskBridge", () => {
     const { directorCase, step } = makeBlockedCase(h);
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
 
     const result = await answerPendingQuestion(
@@ -175,6 +180,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: questionId, answer_index: 1 },
     );
+    await h.bridge.idle();
     expect(result.ok).toBe(true);
 
     const decision = h.repo.listDecisions(directorCase.id)[0]!;
@@ -191,6 +197,7 @@ describe("DirectorAskBridge", () => {
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "スコープを広げるか", options: ["広げる", "維持"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
 
     const result = await answerPendingQuestion(
@@ -198,6 +205,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: questionId, answer_indices: [1, 2] },
     );
+    await h.bridge.idle();
     expect(result.ok).toBe(true);
 
     const decisions = h.repo.listDecisions(directorCase.id);
@@ -210,6 +218,7 @@ describe("DirectorAskBridge", () => {
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "スコープを広げるか", options: ["広げる", "維持"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
 
     await answerPendingQuestion(
@@ -217,6 +226,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: questionId, other_text: "push は保留。スコープは維持で。" },
     );
+    await h.bridge.idle();
 
     const decisions = h.repo.listDecisions(directorCase.id);
     expect(decisions.map((decision) => decision.human_answer))
@@ -234,8 +244,10 @@ describe("DirectorAskBridge", () => {
       caseId: directorCase.id, stepId: step.id, question: "次の判断", options: secondOptions,
     });
     // 26 選択肢目で Discord の 25 件上限を超えるため、先行分は即時 flush される。
+    await h.bridge.idle();
     expect(h.posted).toHaveLength(1);
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     expect(h.posted).toHaveLength(2);
 
     const firstResult = await answerPendingQuestion(
@@ -243,6 +255,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: h.posted[0]!.question_id, answer_index: 0 },
     );
+    await h.bridge.idle();
     expect(firstResult.ok).toBe(true);
     expect(h.service.getCase(directorCase.id)?.steps[0]?.status).toBe("blocked");
     expect(h.onAnswered).toHaveBeenLastCalledWith(
@@ -257,6 +270,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: h.posted[1]!.question_id, answer_index: 0 },
     );
+    await h.bridge.idle();
     expect(secondResult.ok).toBe(true);
     expect(h.service.getCase(directorCase.id)?.steps[0]?.status).toBe("active");
     expect(h.onAnswered).toHaveBeenLastCalledWith(
@@ -286,7 +300,9 @@ describe("DirectorAskBridge", () => {
     });
     const started = restarted.start();
     h.stops.push(() => started.stop());
+    await restarted.recovery;
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await restarted.idle();
 
     expect(h.posted).toHaveLength(1);
     expect(h.repo.listDecisions(directorCase.id)[0]?.pending_question_id)
@@ -299,6 +315,7 @@ describe("DirectorAskBridge", () => {
       caseId: directorCase.id, stepId: step.id, question: "回答反映前に停止したか", options: ["続行する", "待つ"],
     });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
     h.stops[1]!();
     const answer = await answerPendingQuestion(
@@ -306,6 +323,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: questionId, answer_index: 0 },
     );
+    await h.bridge.idle();
     expect(answer.ok).toBe(true);
     expect(h.repo.listDecisions(directorCase.id)[0]?.human_answer).toBeNull();
 
@@ -321,6 +339,8 @@ describe("DirectorAskBridge", () => {
     });
     const started = restarted.start();
     h.stops.push(() => started.stop());
+    await restarted.recovery;
+    await restarted.idle();
 
     expect(h.repo.listDecisions(directorCase.id)[0]?.human_answer).toBe("続行する");
     expect(h.service.getCase(directorCase.id)?.steps[0]?.status).toBe("active");
@@ -336,6 +356,7 @@ describe("DirectorAskBridge", () => {
     const { directorCase, step } = makeBlockedCase(h);
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
 
     const result = answerPendingQuestion(
@@ -357,6 +378,7 @@ describe("DirectorAskBridge", () => {
       caseId: directorCase.id, stepId: step.id, question: "終了後も回答を記録するか", options: ["記録する", "破棄する"],
     });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     h.service.updateStep({ case_id: directorCase.id, step_id: step.id, status: "cancelled" });
 
     const result = await answerPendingQuestion(
@@ -364,6 +386,7 @@ describe("DirectorAskBridge", () => {
       SESSION_ID,
       { question_id: h.posted[0]!.question_id, answer_index: 0 },
     );
+    await h.bridge.idle();
 
     expect(result.ok).toBe(true);
     expect(h.repo.listDecisions(directorCase.id)[0]?.human_answer).toBe("記録する");
@@ -375,31 +398,36 @@ describe("DirectorAskBridge", () => {
     const { directorCase, step } = makeBlockedCase(h);
     await requestAskHuman(h, { caseId: directorCase.id, stepId: step.id, question: "push してよいか", options: ["push する", "待つ"] });
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
+    await h.bridge.idle();
     const questionId = h.posted[0]!.question_id;
 
     eventBus.emit({
       type: "question.answered", target_session_id: SESSION_ID,
       question_id: questionId + 999, answer_index: 0, answer_text: "無関係", ts: 1,
     });
+    await h.bridge.idle();
     expect(h.repo.listDecisions(directorCase.id)[0]!.human_answer).toBeNull();
 
     eventBus.emit({
       type: "question.answered", target_session_id: SESSION_ID,
       question_id: questionId, answer_index: 0, answer_text: "未確定イベント", ts: 1,
     });
+    await h.bridge.idle();
     expect(h.repo.listDecisions(directorCase.id)[0]!.human_answer).toBeNull();
 
-    h.questions.markAnswered(questionId, 0, "push する");
+    await h.questions.markAnswered(questionId, 0, "push する");
     eventBus.emit({
       type: "question.answered", target_session_id: "another-session",
       question_id: questionId, answer_index: 0, answer_text: "push する", ts: 1,
     });
+    await h.bridge.idle();
     expect(h.repo.listDecisions(directorCase.id)[0]!.human_answer).toBeNull();
 
     eventBus.emit({
       type: "question.answered", target_session_id: SESSION_ID,
       question_id: questionId, answer_index: 0, answer_text: "push する", ts: 1,
     });
+    await h.bridge.idle();
     eventBus.emit({
       type: "question.answered", target_session_id: SESSION_ID,
       question_id: questionId, answer_index: 1, answer_text: "待つ", ts: 2,

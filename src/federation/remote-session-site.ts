@@ -88,7 +88,7 @@ export interface RemoteSessionSiteDeps {
   /** 本社の質問カードで選ばれた回答を拠点の質問へ渡す。 未注入なら選択肢名を返信として注入する。 */
   answerQuestion?(input: { sessionId: string; questionId: number; optionIndexes: number[] }): Promise<RemoteAnswerResult>;
   /** 本社で書かれた返信を拠点のセッション面 (拠点のフォーラム投稿) にも出す。 */
-  echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): void;
+  echoToSiteSurface?(input: { sessionId: string; authorLabel: string; text: string }): Promise<void>;
   /** 拠点のセッションを映す投稿 (SPEC-FED-SITE-SESSION-MIRROR)。 未注入なら映さない。 */
   mirror?: {
     store: SessionMirrorStore;
@@ -291,7 +291,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     rememberHqInject(source, { guildId: payload.guild_id, channelId: payload.channel_id, messageId: payload.message_id });
     deps.inject({ sessionId, text: payload.text, source });
     // 本社で書かれた返信を拠点のフォーラム投稿にも残し、 両方で同じ会話に見せる。
-    deps.echoToSiteSurface?.({ sessionId, authorLabel: payload.author_label, text: payload.text });
+    await deps.echoToSiteSurface?.({ sessionId, authorLabel: payload.author_label, text: payload.text });
   };
 
   return {

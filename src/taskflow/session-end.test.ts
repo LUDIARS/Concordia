@@ -177,7 +177,7 @@ describe("finishAutonomousTaskflow", () => {
       taskflowRun: taskflowRun(row.id),
       goalOutcome: "merged",
       residualOutcome: "none",
-      hasPendingQuestion: () => true,
+      hasPendingQuestion: async () => true,
     })).toBe(false);
     expect(emitted).toHaveLength(0);
     expect(sessions.appendEvent).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ describe("finishAutonomousTaskflow", () => {
       taskflowRun: taskflowRun(row.id),
       goalOutcome: "merged",
       residualOutcome: "none",
-      hasPendingQuestion: () => false,
+      hasPendingQuestion: async () => false,
     })).toBe(true);
     expect(emitted).toHaveLength(1);
     unsubscribe();

@@ -14,7 +14,7 @@ async function setup(overrides: Partial<DispatchPorts> = {}) {
   let now = 1_000_000;
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
     now: () => now, isCostBlocked: overrides.isBlocked ?? (() => false), countManagedRuns: (tx) => new ManagementRepository(tx).countRunning(),
-    postAlert: async () => false, sessionLink: () => null,
+    postAlert: async () => false, sessionLink: async () => null,
   });
   const service = new ManagementService(repo, {
     now: () => now, id: () => `id-${++sequence}`, newToken: () => `t-${++sequence}`, hashToken: (t) => `h:${t}`,

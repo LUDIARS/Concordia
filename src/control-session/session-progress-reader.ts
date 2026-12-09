@@ -16,7 +16,7 @@ import { createTaskLinksCache, type TaskLinksCacheOptions } from "./task-links-c
 
 export interface SessionProgressReaderDeps {
   db: Database.Database;
-  boardRows: () => ControlBoardRowWithLink[];
+  boardRows: () => Promise<ControlBoardRowWithLink[]>;
   /** 紐付いた Actio タスクの状態 (GET /v1/sessions/:id/task-links と同じ読み口)。読めなければ throw / null。 */
   readTaskLinks: (sessionId: string) => Promise<LinkedTaskState[] | null>;
   /** 紐付けがあるか (無ければ Actio を引かない)。 */
@@ -44,7 +44,7 @@ export function createSessionProgressReader(deps: SessionProgressReaderDeps) {
 
   return {
     async read(): Promise<SessionWithProgress[]> {
-      const rows = deps.boardRows();
+      const rows = await deps.boardRows();
       if (!rows.length) return [];
       const ids = rows.map((row) => row.session_id);
       const marks = ids.map(() => "?").join(",");

@@ -32,7 +32,7 @@ export function createDiscordPushWarning(deps: {
   const channelPort = { owns: deps.owns, request: async (prompt: PushWarningPrompt): Promise<PushWarningDecision> => {
     if (stopped || !deps.client.isReady()) return "unavailable";
     if ([...pending.values()].some((entry) => entry.prompt.sessionId === prompt.sessionId)) return "busy";
-    const row = deps.channels.findBySessionId(prompt.sessionId);
+    const row = await deps.channels.findBySessionId(prompt.sessionId);
     const requester = await deps.bridge.requester(prompt.sessionId);
     if (!row || row.status !== "active" || requester?.platform !== "discord" || !deps.isAllowed(requester.userId)) return "unavailable";
     const token = randomUUID();
@@ -83,8 +83,8 @@ export function createDiscordPushWarning(deps: {
       if (!match || !entry || entry.expires <= Date.now() || entry.message?.id !== interaction.message.id
         || entry.channelId !== interaction.channelId || entry.requester !== interaction.user.id
         || interaction.user.bot || !deps.isAllowed(interaction.user.id) || !await deps.owns(entry.prompt.sessionId)
-        || deps.channels.findBySessionId(entry.prompt.sessionId)?.channel_id !== entry.channelId
-        || deps.channels.findBySessionId(entry.prompt.sessionId)?.status !== "active") {
+        || (await deps.channels.findBySessionId(entry.prompt.sessionId))?.channel_id !== entry.channelId
+        || (await deps.channels.findBySessionId(entry.prompt.sessionId))?.status !== "active") {
         await interaction.reply({ content: "期限切れ、対象不一致、または承認権限がありません。", ephemeral: true });
         return;
       }

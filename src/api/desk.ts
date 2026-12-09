@@ -38,7 +38,7 @@ export interface DeskApiDeps {
   cardsForSession?: (sessionId: string) => DeskCardSummary[];
   cardsForRequest?: (requestId: string) => DeskCardSummary[];
   /** セッションの Discord チャンネル URL と Web チャットのパス。 */
-  sessionLinks?: (sessionId: string) => { discord: string | null; web: string };
+  sessionLinks?: (sessionId: string) => Promise<{ discord: string | null; web: string }>;
 }
 
 async function requestCards(deps: DeskApiDeps, request: DeskRequest): Promise<DeskCardSummary[]> {
@@ -62,7 +62,7 @@ async function view(deps: DeskApiDeps, request: DeskRequest) {
     routing_issue: request.routing_issue, delivery: request.delivery,
     ...(run ? { delegation_run_id: run.id, child_session_id: run.childSessionId } : {}),
     open_cards: (await requestCards(deps, request)).filter((card) => card.state === "open").length,
-    links: request.session_id ? deps.sessionLinks?.(request.session_id) ?? { discord: null, web: `/sessions/${request.session_id}` } : null,
+    links: request.session_id ? (await deps.sessionLinks?.(request.session_id)) ?? { discord: null, web: `/sessions/${request.session_id}` } : null,
   };
 }
 

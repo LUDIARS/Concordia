@@ -13,7 +13,7 @@ export interface SampledCostOverviewDeps {
   sessions: SessionsRepo;
   samples: CostUsageSamplesRepo;
   subsidiaries: OrgCostSubsidiary[];
-  resolveSessionChannelId: (sessionId: string) => string | null;
+  resolveSessionChannelId: (sessionId: string) => Promise<string | null>;
   nowMs?: number;
 }
 
@@ -42,7 +42,7 @@ export async function collectSampledCostOverview(deps: SampledCostOverviewDeps):
         label: `${localDateIso(weekStartSec * 1000)} - ${localDateIso(nowMs)}`,
       }),
     },
-    channels: buildChannelRows(active, rows, deps.resolveSessionChannelId),
+    channels: buildChannelRows(active, rows, await channelIdsOf(active, deps.resolveSessionChannelId)),
   };
 }
 
@@ -97,6 +97,16 @@ function buildReport(input: {
     totalTokens: total,
     label: input.label,
   };
+}
+
+/** セッションごとのチャンネルを先に引く (行の組み立ては同期のまま)。 */
+async function channelIdsOf(
+  active: Awaited<ReturnType<SessionsRepo["listSessions"]>>,
+  resolve: (sessionId: string) => Promise<string | null>,
+): Promise<(sessionId: string) => string | null> {
+  const ids = new Map<string, string | null>();
+  for (const s of active) ids.set(s.id, await resolve(s.id));
+  return (sessionId) => ids.get(sessionId) ?? null;
 }
 
 function buildChannelRows(

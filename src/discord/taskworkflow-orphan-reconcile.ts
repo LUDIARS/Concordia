@@ -29,11 +29,15 @@ export function createTaskWorkflowOrphanReconciler(deps: TaskWorkflowOrphanDeps)
     if (forum?.type !== ChannelType.GuildForum) return;
     const botId = deps.guild.client.user.id;
     const { threads } = await deps.guild.channels.fetchActiveThreads();
-    const candidates = [...threads.values()].filter((thread) =>
+    const aged = [...threads.values()].filter((thread) =>
       thread.type === ChannelType.PublicThread && thread.parentId === forum.id && !thread.archived
-      && thread.createdTimestamp !== null && now() - thread.createdTimestamp >= TASKWORKFLOW_ORPHAN_GRACE_MS
-      && !deps.bindings.findByChannelId(thread.id),
-    ).sort((a, b) => a.id.localeCompare(b.id));
+      && thread.createdTimestamp !== null && now() - thread.createdTimestamp >= TASKWORKFLOW_ORPHAN_GRACE_MS,
+    );
+    const candidates = [];
+    for (const thread of aged) {
+      if (!await deps.bindings.findByChannelId(thread.id)) candidates.push(thread);
+    }
+    candidates.sort((a, b) => a.id.localeCompare(b.id));
     if (!candidates.length) return;
     const start = candidates.findIndex((thread) => thread.id > cursor);
     const offset = start < 0 ? 0 : start;
@@ -57,8 +61,8 @@ export function createTaskWorkflowOrphanReconciler(deps: TaskWorkflowOrphanDeps)
           identity,
           runChildSessionId,
           sessionStatus: (await deps.findSession(identity.sessionId))?.status ?? null,
-          hasChannelBinding: Boolean(deps.bindings.findByChannelId(thread.id)),
-          hasSessionBinding: Boolean(deps.bindings.findBySessionId(identity.sessionId)),
+          hasChannelBinding: Boolean(await deps.bindings.findByChannelId(thread.id)),
+          hasSessionBinding: Boolean(await deps.bindings.findBySessionId(identity.sessionId)),
           createdAtMs: thread.createdTimestamp,
           nowMs: now(),
         });

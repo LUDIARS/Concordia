@@ -16,7 +16,7 @@ describe("sessions API — pending-question / discord-channels", () => {
         body: JSON.stringify({ id: "closed-q", provider: "claude-code", repo_path: "/x", host: "h" }),
       });
       expect(created.status).toBe(200);
-      const question = env.pendingQuestions.insert({ session_id: "closed-q", question: "Choose", options: ["A"] });
+      const question = await env.pendingQuestions.insert({ session_id: "closed-q", question: "Choose", options: ["A"] });
       const send = (answer: Record<string, unknown>) => env.app.request("/v1/sessions/closed-q/answer-question", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ question_id: question.id, ...answer }),
@@ -29,7 +29,7 @@ describe("sessions API — pending-question / discord-channels", () => {
         expect(response.status).toBe(409);
         expect(await response.json()).toEqual({ error: "question_closed" });
       }
-      expect(env.pendingQuestions.findById(question.id)).toMatchObject({ closed_at: 123, answered_at: null, answer_text: null });
+      expect(await env.pendingQuestions.findById(question.id)).toMatchObject({ closed_at: 123, answered_at: null, answer_text: null });
     });
 
     it("POST /v1/sessions は goal inject ではなく collaboration context packet を返す", async () => {

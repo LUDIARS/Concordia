@@ -13,7 +13,7 @@ function setup(now = () => 1_000) {
   const repo = new ManagementRepository(testDbPort(db));
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
     now: () => 1_000, isCostBlocked: () => false, countManagedRuns: (tx) => new ManagementRepository(tx).countRunning(),
-    postAlert: async () => false, sessionLink: () => null,
+    postAlert: async () => false, sessionLink: async () => null,
   });
   const service = new ManagementService(repo, {
     now, id: () => `id-${++sequence}`, newToken: () => `tok-${++sequence}`, hashToken: (t) => `h:${t}`,

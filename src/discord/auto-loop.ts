@@ -90,7 +90,7 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
       deliver(deps, key, marker, post, () => stopped)
         .catch(() => deps.warn(`オートループの配達を確認できませんでした (${key})`));
     for (const row of deps.repository.tasks("unclear", "preconfirm")) {
-      const question = row.questionId === null ? null : deps.questions.findById(row.questionId);
+      const question = row.questionId === null ? null : await deps.questions.findById(row.questionId);
       if (!question || question.answered_at !== null || question.discord_message_id) continue;
       await send(`question:${question.id}`, `question_id=${question.id}`, async (channel) => {
         await postQuestion({
@@ -101,11 +101,11 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
           question: question.question, options: JSON.parse(question.options_json),
           immediate: true,
         });
-        return deps.questions.findById(question.id)?.discord_message_id ?? null;
+        return (await deps.questions.findById(question.id))?.discord_message_id ?? null;
       });
       const delivery = deps.repository.delivery(`question:${question.id}`);
-      if (delivery?.messageId && !deps.questions.findById(question.id)?.discord_message_id) {
-        deps.questions.setDiscordMessageId(question.id, delivery.messageId, delivery.channelId);
+      if (delivery?.messageId && !(await deps.questions.findById(question.id))?.discord_message_id) {
+        await deps.questions.setDiscordMessageId(question.id, delivery.messageId, delivery.channelId);
       }
     }
     for (const row of deps.repository.tasks("implemented")) {
@@ -140,9 +140,9 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
   return { async stop() { stopped = true; clearInterval(timer); await running; } };
 }
 
-export function answerAutoLoopQuestion(questions: DiscordPendingQuestionsRepo, repository: AutoLoopRepository,
-  body: AnswerQuestionBody): AnswerQuestionResult {
-  const question = questions.findById(body.question_id);
+export async function answerAutoLoopQuestion(questions: DiscordPendingQuestionsRepo, repository: AutoLoopRepository,
+  body: AnswerQuestionBody): Promise<AnswerQuestionResult> {
+  const question = await questions.findById(body.question_id);
   if (question?.session_id !== AUTO_LOOP_QUESTION_OWNER || !repository.ownsQuestion(body.question_id)) {
     return { ok: false, status: 404, error: "質問が見つかりません。" };
   }
@@ -152,11 +152,11 @@ export function answerAutoLoopQuestion(questions: DiscordPendingQuestionsRepo, r
   const options = JSON.parse(question.options_json) as Array<{ label: string }>;
   if ("answer_index" in body && options[body.answer_index]) {
     const answer = options[body.answer_index]!.label;
-    questions.markAnswered(question.id, body.answer_index, answer);
+    await questions.markAnswered(question.id, body.answer_index, answer);
     return { ok: true, answer_text: answer };
   }
   if ("other_text" in body && options.length === 0 && body.other_text.trim()) {
-    questions.markAnsweredOther(question.id, body.other_text);
+    await questions.markAnsweredOther(question.id, body.other_text);
     return { ok: true, answer_text: body.other_text };
   }
   return { ok: false, status: 400, error: "カードの選択肢を選ぶか、要件の回答を入力してください。" };

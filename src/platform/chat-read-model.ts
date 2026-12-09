@@ -176,17 +176,17 @@ export interface WorkflowTargetSnapshot {
 }
 
 export interface MonitorSnapshotOptions {
-  canShowSession?: (sessionId: string) => boolean;
+  canShowSession?: (sessionId: string) => Awaitable<boolean>;
   subsidiaryId?: string | null;
-  channelForSession(sessionId: string): string | null;
+  channelForSession(sessionId: string): Awaitable<string | null>;
 }
 
 export interface PrQueueSnapshotOptions {
-  channelForSession(sessionId: string): string | null;
+  channelForSession(sessionId: string): Awaitable<string | null>;
 }
 
 export interface ChatReadModel {
-  getChatMessage(messageId: number): ChatMessageRelay | null;
+  getChatMessage(messageId: number): Awaitable<ChatMessageRelay | null>;
   getWorkflowTarget(chatId: number): Awaitable<WorkflowTargetSnapshot | null>;
   getLatestWorkflowTargetForSession(sessionId: string): Awaitable<WorkflowTargetSnapshot | null>;
   getLatestWorkflowTargetForChannel(channel: string): Awaitable<WorkflowTargetSnapshot | null>;
@@ -199,7 +199,7 @@ export interface ChatReadModel {
   getSessionPromptEvent(sessionId: string): Awaitable<SessionPromptRelayEvent | null>;
   getSessionTitleEvent(sessionId: string): Awaitable<SessionTitleRelayEvent | null>;
   getMonitorSnapshot(options: MonitorSnapshotOptions): Promise<MonitorSnapshot>;
-  getPrQueueSnapshot(options: PrQueueSnapshotOptions): PrQueueSnapshot;
+  getPrQueueSnapshot(options: PrQueueSnapshotOptions): Promise<PrQueueSnapshot>;
   isSessionActive(sessionId: string): Awaitable<boolean>;
   isCodexSession(sessionId: string): Awaitable<boolean>;
   /** session を起動した人間 (最も古い人間 inject の入力者)。 古い test adapter は未実装でもよい。 */

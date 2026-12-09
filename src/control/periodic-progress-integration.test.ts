@@ -69,7 +69,7 @@ describe("progress through the existing ten-minute tick", () => {
     const removeGate = eventBus.registerInjectGate(() => blocker !== "gate");
     const handle = startStalledSessionNudge({ repo, activeDelegationRunId: () => run,
       now: () => 1_000_000, lastActivityMs: () => 999_999,
-      hasPendingQuestion: () => blocker === "question",
+      hasPendingQuestion: async () => blocker === "question",
       readTranscriptTail: async () => {
         if (blocker === "binding") row.branch = "other";
         if (blocker === "scope") run = "different-run";

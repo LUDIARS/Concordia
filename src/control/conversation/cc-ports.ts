@@ -54,7 +54,7 @@ export function createConversationServicePorts(deps: {
       const session = await deps.sessions.findSession(sessionId);
       return {
         ownerUnknown: session?.status !== "active",
-        unansweredQuestions: deps.pendingQuestions.listUnanswered(sessionId).length,
+        unansweredQuestions: (await deps.pendingQuestions.listUnanswered(sessionId)).length,
         unfinishedChildRuns: childRuns.filter((run) => !TERMINAL_RUN_STATUSES.has(run.status)).length,
         openPullRequests: deps.prs.list({ author_session_id: sessionId, states: ["draft", "open"], limit: 50 }).length,
       };

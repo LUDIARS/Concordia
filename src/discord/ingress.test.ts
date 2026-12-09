@@ -709,12 +709,12 @@ describe("論理会話 (Astra With Sidecar) の受付", () => {
 });
 
 describe("meta channel reply reference (spec/feature/patrol-chat.md §7)", () => {
-  it("resolves a Discord reply to the known chat message, or null", () => {
-    const messageMap = { findChatId: vi.fn((id: string) => (id === "d-root" ? 42 : null)) } as unknown as IngressDeps["messageMap"];
-    expect(resolveMetaReplyTarget({ messageMap }, { reference: { messageId: "d-root" } } as unknown as Message)).toBe(42);
-    expect(resolveMetaReplyTarget({ messageMap }, { reference: { messageId: "d-other" } } as unknown as Message)).toBeNull();
-    expect(resolveMetaReplyTarget({ messageMap }, { reference: null } as unknown as Message)).toBeNull();
-    expect(resolveMetaReplyTarget({ messageMap: undefined }, { reference: { messageId: "d-root" } } as unknown as Message)).toBeNull();
+  it("resolves a Discord reply to the known chat message, or null", async () => {
+    const messageMap = { findChatId: vi.fn(async (id: string) => (id === "d-root" ? 42 : null)) } as unknown as IngressDeps["messageMap"];
+    expect(await resolveMetaReplyTarget({ messageMap }, { reference: { messageId: "d-root" } } as unknown as Message)).toBe(42);
+    expect(await resolveMetaReplyTarget({ messageMap }, { reference: { messageId: "d-other" } } as unknown as Message)).toBeNull();
+    expect(await resolveMetaReplyTarget({ messageMap }, { reference: null } as unknown as Message)).toBeNull();
+    expect(await resolveMetaReplyTarget({ messageMap: undefined }, { reference: { messageId: "d-root" } } as unknown as Message)).toBeNull();
   });
 });
 

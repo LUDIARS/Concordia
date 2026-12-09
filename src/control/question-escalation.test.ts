@@ -40,7 +40,7 @@ function makeDeps(over: Partial<EscalateDeps> = {}): {
       appendEvent: (e) => { events.push({ session_id: e.session_id, kind: e.kind, payload: e.payload }); },
     },
     questions: {
-      markEscalated: (id) => {
+      markEscalated: async (id) => {
         // 実装と同じく「未回答かつ未エスカレーションのときだけ true」を模す。
         if (escalatedIds.includes(id)) return false;
         escalatedIds.push(id);
@@ -139,7 +139,7 @@ describe("sweepStaleParentQuestions", () => {
   it("猶予を過ぎた質問だけを人間へ上げる", async () => {
     const seen: number[] = [];
     const escalated = await sweepStaleParentQuestions({
-      listStale: (olderThanTs) => {
+      listStale: async (olderThanTs) => {
         seen.push(olderThanTs);
         return [ROW];
       },
@@ -155,7 +155,7 @@ describe("sweepStaleParentQuestions", () => {
   it("猶予 0 以下なら何もしない (親一次受けを無効化しない)", async () => {
     let called = false;
     const escalated = await sweepStaleParentQuestions({
-      listStale: () => {
+      listStale: async () => {
         called = true;
         return [ROW];
       },
@@ -170,7 +170,7 @@ describe("sweepStaleParentQuestions", () => {
   it("1 件が失敗しても残りを止めない", async () => {
     const second = { ...ROW, id: 43 };
     const escalated = await sweepStaleParentQuestions({
-      listStale: () => [ROW, second],
+      listStale: async () => [ROW, second],
       escalate: (row) => {
         if (row.id === 42) throw new Error("boom");
         return true;
@@ -183,7 +183,7 @@ describe("sweepStaleParentQuestions", () => {
 
   it("既に上げてある行は件数に数えない", async () => {
     const escalated = await sweepStaleParentQuestions({
-      listStale: () => [ROW],
+      listStale: async () => [ROW],
       escalate: () => false,
       graceSec: () => 300,
       now: () => 10_000,
@@ -193,7 +193,7 @@ describe("sweepStaleParentQuestions", () => {
 });
 
 describe("makeQuestionEscalationDeps", () => {
-  it("DB 行 (options_json / multi_select=1) を配信で使う形へ正規化する", () => {
+  it("DB 行 (options_json / multi_select=1) を配信で使う形へ正規化する", async () => {
     // 配線は bootstrap ではなくこの層が持つ。正規化を落とすと人間向けカードの
     // 選択肢が空になったり、複数選択が単一選択に化ける。
     const deps = makeQuestionEscalationDeps({
@@ -202,8 +202,8 @@ describe("makeQuestionEscalationDeps", () => {
         appendEvent: () => {},
       },
       pendingQuestions: {
-        markEscalated: () => true,
-        listStaleParentRelayed: () => [
+        markEscalated: async () => true,
+        listStaleParentRelayed: async () => [
           {
             id: 7,
             session_id: "child",
@@ -217,7 +217,7 @@ describe("makeQuestionEscalationDeps", () => {
       parseOptions: (json) => JSON.parse(json) as Array<{ label: string }>,
       graceSec: () => 300,
     });
-    expect(deps.listStale(0, 10)).toEqual([
+    expect(await deps.listStale(0, 10)).toEqual([
       {
         id: 7,
         session_id: "child",

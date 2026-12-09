@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ChatRepo } from "../db/chat-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
-import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
 import { SessionTaskRecordsRepo } from "../db/session-task-records-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -33,12 +32,12 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
     delegation = new DelegationRepo(testDbPort(db));
     transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     readModel = makeChatReadModel({
-      chatRepo: new ChatRepo(db),
+      chatRepo: new ChatRepo(testDbPort(db)),
       sessionsRepo: sessions,
       sessionTaskRecordsRepo: new SessionTaskRecordsRepo(testDbPort(db)),
       tasksRepo: new TasksRepo(db),
       prRecordsRepo: new PrRecordsRepo(db),
-      delegationRepo: new DelegationRunSyncReader(db),
+      delegationRepo: new DelegationRepo(testDbPort(db)),
     });
   });
 

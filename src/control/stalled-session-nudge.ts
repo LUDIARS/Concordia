@@ -428,7 +428,7 @@ export function startStalledSessionNudge(
         continue;
       }
       // Cc の質問カード待ちは DB 1 本で判る。 transcript 末尾読みより安いので先に見る。
-      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
+      if (await isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
         await skip(s.id, "pending_question_or_human_wait");
         continue;
       }
@@ -452,7 +452,7 @@ export function startStalledSessionNudge(
       const strikeExempt = !scope && !!opts.resolveWorkState;
       if (struckOut && !strikeExempt) { await skip(s.id, "struck_out"); continue; }
       // The registry request may outlive the user's transition to a question card.
-      if (isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
+      if (await isBlockedByPendingQuestion(opts.hasPendingQuestion, s.id) || await isHumanWaitActive(opts.repo, s.id)) {
         await skip(s.id, "pending_question_or_human_wait");
         continue;
       }

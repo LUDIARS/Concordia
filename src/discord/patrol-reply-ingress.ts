@@ -11,8 +11,8 @@
 import type { ChatMessageRow } from "../db/chat-repo.js";
 
 export interface PatrolReplyLookup {
-  messageMap?: { findChatId(discordMessageId: string): number | null };
-  chatRepo?: { findById(id: number): ChatMessageRow | null };
+  messageMap?: { findChatId(discordMessageId: string): Promise<number | null> };
+  chatRepo?: { findById(id: number): Promise<ChatMessageRow | null> };
 }
 
 export interface PatrolReplyTarget {
@@ -34,14 +34,14 @@ function metaOf(row: ChatMessageRow): Record<string, unknown> {
 }
 
 /** Discord の返信が、 このチャンネルへ出した巡回投稿への返信なら、 その対象を返す。 */
-export function resolvePatrolChannelReply(
+export async function resolvePatrolChannelReply(
   deps: PatrolReplyLookup,
   msg: { channelId: string; referenceMessageId: string | null | undefined },
-): PatrolReplyTarget | null {
+): Promise<PatrolReplyTarget | null> {
   if (!msg.referenceMessageId || !deps.messageMap || !deps.chatRepo) return null;
-  const chatId = deps.messageMap.findChatId(msg.referenceMessageId);
+  const chatId = await deps.messageMap.findChatId(msg.referenceMessageId);
   if (chatId == null) return null;
-  const row = deps.chatRepo.findById(chatId);
+  const row = await deps.chatRepo.findById(chatId);
   if (!row) return null;
   const meta = metaOf(row);
   if (meta.source !== "patrol" || meta.patrol_discord_channel_id !== msg.channelId) return null;

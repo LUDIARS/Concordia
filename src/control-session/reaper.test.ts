@@ -26,7 +26,7 @@ function harness(patch: Partial<ChildReaperDeps> = {}) {
     parentReceivedRunTerminal: () => true,
     lastActivitySec: () => Math.floor(nowMs / 1000) - 2 * 60 * 60,
     unchangedCount: () => 0,
-    hasPendingQuestion: () => false,
+    hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
@@ -193,16 +193,16 @@ describe("child reaper (CC-CTL-INV-08)", () => {
 
   it("treats a stale question card as answered only when the work is done, and records why it keeps a session", async () => {
     const asked = Math.floor(10_000_000_000 / 1000) - 5 * 60 * 60;
-    const stale = harness({ hasPendingQuestion: () => true, latestUnansweredQuestionTs: () => asked });
+    const stale = harness({ hasPendingQuestion: async () => true, latestUnansweredQuestionTs: async () => asked });
     stale.put(child());
     expect((await stale.tick()).noticed).toEqual(["child"]);
     expect(stale.injected[1].text).toContain("古いもの");
 
     // 終わってから 2 時間未満なら、新しい質問カードは待ちとして閉じない (2 時間以上は §9.3 で閉じる)。
     const fresh = harness({
-      hasPendingQuestion: () => true,
+      hasPendingQuestion: async () => true,
       lastActivitySec: () => Math.floor(10_000_000_000 / 1000) - 3600,
-      latestUnansweredQuestionTs: () => Math.floor(10_000_000_000 / 1000) - 3600,
+      latestUnansweredQuestionTs: async () => Math.floor(10_000_000_000 / 1000) - 3600,
     });
     fresh.put(child());
     expect((await fresh.tick()).noticed).toEqual([]);
@@ -210,15 +210,15 @@ describe("child reaper (CC-CTL-INV-08)", () => {
 
     // 終わってから 2 時間以上動きが無ければ、新しい質問カード・人間の応答待ちがあっても閉じる候補にし、理由を書く (§9.3)。
     const longIdle = harness({
-      hasPendingQuestion: () => true, isWaitingForHumanResponse: () => true,
-      latestUnansweredQuestionTs: () => Math.floor(10_000_000_000 / 1000) - 7200,
+      hasPendingQuestion: async () => true, isWaitingForHumanResponse: () => true,
+      latestUnansweredQuestionTs: async () => Math.floor(10_000_000_000 / 1000) - 7200,
     });
     longIdle.put(child());
     expect((await longIdle.tick()).noticed).toEqual(["child"]);
     expect(longIdle.injected[1].text).toContain("2 時間動きが無い");
 
     const unresponsive = harness({
-      hasPendingQuestion: () => true, latestUnansweredQuestionTs: () => asked, unchangedCount: () => 5,
+      hasPendingQuestion: async () => true, latestUnansweredQuestionTs: async () => asked, unchangedCount: () => 5,
     });
     unresponsive.put(session("spawned", { delegation_parent_session_id: "parent" }));
     expect((await unresponsive.tick()).noticed).toEqual([]);

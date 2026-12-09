@@ -13,11 +13,11 @@ it("既存の Actio 参照を Sol と専任管制に結び付け、再委託は�
   const invoke = vi.fn<DeskDelegationDeps["invoke"]>(async () => ({ ok: false, error: "fake result" }));
   const childStopped = vi.fn(() => false);
   const ports = createDeskDelegationPorts({
-    findRun: (trigger) => trigger === prior.triggered_by ? prior : null,
-    findRunByChild: (id) => id === "child" ? prior : null,
+    findRun: async (trigger) => trigger === prior.triggered_by ? prior : null,
+    findRunByChild: async (id) => id === "child" ? prior : null,
     invoke, childStopped,
   });
-  expect(ports.requestForChildSession("child")).toBe("request");
+  expect(await ports.requestForChildSession("child")).toBe("request");
   expect((await ports.delegationRun(request.id))?.state).toBe("failed");
   childStopped.mockReturnValue(true);
   expect((await ports.delegationRun(request.id))?.state).toBe("retryable");

@@ -115,8 +115,8 @@ export async function postQuestion(
   // 子セッションの面が無い/非アクティブな場合は親 (委託元) の面へフォールバックする。
   // 従来は無言で捨てており、 委託子の質問が誰にも見えない「主人不在の Question」になっていた。
   const childActive = input.isActiveSession ? await input.isActiveSession(ev.target_session_id) : true;
-  const row = (childActive ? input.sessionChannelsRepo.findBySessionId(ev.target_session_id) : null)
-    ?? (ev.parent_session_id ? input.sessionChannelsRepo.findBySessionId(ev.parent_session_id) : null);
+  const row = (childActive ? await input.sessionChannelsRepo.findBySessionId(ev.target_session_id) : null)
+    ?? (ev.parent_session_id ? await input.sessionChannelsRepo.findBySessionId(ev.parent_session_id) : null);
   // チーム面 (direction) が引ければそちらへ出す。 面の fetch 失敗はセッションチャンネルへ
   // フォールバック (投稿先は setDiscordMessageId で保存されるため解決フローは追従する)。
   const teamChannelId = await input.resolveTeamChannelId?.(ev.target_session_id) ?? null;
@@ -203,7 +203,7 @@ export async function postQuestion(
   const msg = await tc.send(payload);
   // 投稿先チャンネルも保存する — 親面フォールバック時、 解決 (ボタン除去) は子の面
   // ではなくこの値で辿る。
-  input.pendingQuestionsRepo.setDiscordMessageId(ev.question_id, msg.id, tc.id);
+  await input.pendingQuestionsRepo.setDiscordMessageId(ev.question_id, msg.id, tc.id);
   // フェーズ文脈索引: 最新の設問カード message id をセッション metadata に残す。
   await input.recordQuestionMessageId?.(ev.target_session_id, msg.id);
 }
@@ -230,11 +230,11 @@ export async function resolveQuestionMessage(
   },
   ev: { target_session_id: string; question_id: number },
 ): Promise<void> {
-  const row = input.pendingQuestionsRepo.findById(ev.question_id);
+  const row = await input.pendingQuestionsRepo.findById(ev.question_id);
   if (!row || !row.discord_message_id) return;
   // 投稿時に保存した実チャンネルを優先する (親面フォールバック時は子の面と異なる)。
   const channelId = row.discord_channel_id
-    ?? input.sessionChannelsRepo.findBySessionId(ev.target_session_id)?.channel_id;
+    ?? (await input.sessionChannelsRepo.findBySessionId(ev.target_session_id))?.channel_id;
   if (!channelId) return;
   try {
     const channel = await input.guild.channels.fetch(channelId);
@@ -264,10 +264,10 @@ export async function markQuestionMessageAnswered(
   ev: { target_session_id: string; question_id: number; answer_text: string; answered_by?: QuestionAnsweredBy },
 ): Promise<boolean> {
   if (!ev.answered_by) return false;
-  const row = input.pendingQuestionsRepo.findById(ev.question_id);
+  const row = await input.pendingQuestionsRepo.findById(ev.question_id);
   if (!row || !row.discord_message_id) return false;
   const channelId = row.discord_channel_id
-    ?? input.sessionChannelsRepo.findBySessionId(ev.target_session_id)?.channel_id;
+    ?? (await input.sessionChannelsRepo.findBySessionId(ev.target_session_id))?.channel_id;
   if (!channelId) return false;
   try {
     const channel = await input.guild.channels.fetch(channelId);
@@ -351,7 +351,7 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
   // 「その他」ボタン → Modal を開くだけ。HTTP なし・同期処理のみなので defer 不要。
   if (interaction.isButton() && interaction.customId.startsWith("qoth:")) {
     const qid = Number(interaction.customId.slice("qoth:".length));
-    const row = deps.pendingQuestionsRepo.findById(qid);
+    const row = await deps.pendingQuestionsRepo.findById(qid);
     if (!row || (row.answered_at !== null || row.closed_at != null)) {
       await interaction.reply({ content: "This question is answered, closed, or no longer available.", ephemeral: true });
       return;
@@ -383,7 +383,7 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
       await interaction.reply({ content: "空の回答は送れません。", ephemeral: true });
       return;
     }
-    const row = deps.pendingQuestionsRepo.findById(questionId);
+    const row = await deps.pendingQuestionsRepo.findById(questionId);
     if (!row) {
       await interaction.reply({ content: "Question not found.", ephemeral: true });
       return;
@@ -437,7 +437,7 @@ export async function dispatchQuestionInteraction(interaction: Interaction, deps
     return;
   }
 
-  const row = deps.pendingQuestionsRepo.findById(questionId);
+  const row = await deps.pendingQuestionsRepo.findById(questionId);
   if (!row) {
     await interaction.reply({ content: "Question not found.", ephemeral: true });
     return;

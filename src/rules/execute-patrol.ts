@@ -367,8 +367,8 @@ export async function executeEvent(ctx: RunContext, ev: ServiceEventRow): Promis
 
 /** 会話の最初の投稿の名乗り (返信・追投稿で引き継ぐ)。 */
 /** 会話の最初の投稿の人格 (返信・追投稿で引き継ぐ)。 */
-function conversationCharacter(ctx: RunContext, conv: RuleConversationRow): PatrolCharacter | null {
-  const meta = ctx.ports.chat.findById(conv.root_chat_id)?.metadata ?? null;
+async function conversationCharacter(ctx: RunContext, conv: RuleConversationRow): Promise<PatrolCharacter | null> {
+  const meta = (await ctx.ports.chat.findById(conv.root_chat_id))?.metadata ?? null;
   try {
     return characterById((JSON.parse(meta ?? "{}") as { patrol_character?: string }).patrol_character);
   } catch {
@@ -376,8 +376,8 @@ function conversationCharacter(ctx: RunContext, conv: RuleConversationRow): Patr
   }
 }
 
-function conversationPersona(ctx: RunContext, conv: RuleConversationRow): string | null {
-  return personaOfChatMetadata(ctx.ports.chat.findById(conv.root_chat_id)?.metadata ?? null);
+async function conversationPersona(ctx: RunContext, conv: RuleConversationRow): Promise<string | null> {
+  return personaOfChatMetadata((await ctx.ports.chat.findById(conv.root_chat_id))?.metadata ?? null);
 }
 
 async function conversationMaterial(ctx: RunContext, conv: RuleConversationRow): Promise<RenderMaterial | null> {
@@ -406,18 +406,20 @@ export async function executeReply(ctx: RunContext, conv: RuleConversationRow, i
     await ports.conversations.settleInbound(inboundIds, "dropped", run.run_id, ok.reason);
     return finish(ctx, run, "skipped", ok.reason, null);
   }
-  const replies = inboundIds
-    .map((id) => ports.chat.findById(id)?.text)
-    .filter((t): t is string => typeof t === "string");
+  const replies: string[] = [];
+  for (const id of inboundIds) {
+    const text = (await ports.chat.findById(id))?.text;
+    if (typeof text === "string") replies.push(text);
+  }
   await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected",
     { reason: `reply to ${inboundIds.length} message(s)`, decision: JSON.stringify({ inboundIds }) }, now);
   const committed = await renderAndCommit(ctx, run, {
     kind: "reply",
     material: await conversationMaterial(ctx, conv),
     replies,
-    previousBotText: ports.chat.findById(conv.last_bot_message_id)?.text ?? null,
-    persona: conversationPersona(ctx, conv),
-    character: conversationCharacter(ctx, conv),
+    previousBotText: (await ports.chat.findById(conv.last_bot_message_id))?.text ?? null,
+    persona: await conversationPersona(ctx, conv),
+    character: await conversationCharacter(ctx, conv),
   }, { inReplyTo: inboundIds[inboundIds.length - 1], conversationId: conv.conversation_id });
   if (!committed.ok) {
     // 生成失敗・停止でも同じ返信へ自動で何度も挑まない (結果は run に残る)。
@@ -441,9 +443,9 @@ export async function executeFollowup(ctx: RunContext, conv: RuleConversationRow
     kind: "followup",
     material: await conversationMaterial(ctx, conv),
     replies: [],
-    previousBotText: ports.chat.findById(conv.last_bot_message_id)?.text ?? null,
-    persona: conversationPersona(ctx, conv),
-    character: conversationCharacter(ctx, conv),
+    previousBotText: (await ports.chat.findById(conv.last_bot_message_id))?.text ?? null,
+    persona: await conversationPersona(ctx, conv),
+    character: await conversationCharacter(ctx, conv),
   }, { inReplyTo: conv.last_bot_message_id, conversationId: conv.conversation_id });
   if (!committed.ok) return committed.outcome;
   await ports.conversations.recordBotTurn(conv.conversation_id, committed.chat.id, "followup", nowSecOf(ports));
@@ -454,7 +456,7 @@ export async function executeFollowup(ctx: RunContext, conv: RuleConversationRow
 export async function observeFollowup(ctx: RunContext, conv: RuleConversationRow): Promise<{ ok: boolean; reason: string }> {
   const { ports } = ctx;
   const latest = await ports.conversations.find(conv.conversation_id) ?? conv;
-  const reactors = ports.reactions?.reactorsByMessage(latest.last_bot_message_id) ?? { distinct: 0, fine: 0, bad: 0 };
+  const reactors = await ports.reactions?.reactorsByMessage(latest.last_bot_message_id) ?? { distinct: 0, fine: 0, bad: 0 };
   return evaluateFollowup(
     {
       status: latest.status,
@@ -469,8 +471,8 @@ export async function observeFollowup(ctx: RunContext, conv: RuleConversationRow
       fineReactors: reactors.fine,
       badReactors: reactors.bad,
       // 個別チャンネルの会話はそのチャンネルの発言だけを数える (本社の雑談で子会社へ追投稿しない)。
-      laterHumanMessages: ports.chat.countHumanAfter(
-        latest.channel, latest.last_bot_message_id, externalChannelOfMessage(ports.chat.findById(latest.root_chat_id)),
+      laterHumanMessages: await ports.chat.countHumanAfter(
+        latest.channel, latest.last_bot_message_id, externalChannelOfMessage(await ports.chat.findById(latest.root_chat_id)),
       ),
     },
     ctx.config.followup,

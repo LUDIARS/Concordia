@@ -431,7 +431,7 @@ function makeSessionMessageDeps(opts: { messageOptimizationEnabled?: boolean } =
 } {
   const db = makeTestDb();
   const sessionId = "s1";
-  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(db);
+  const sessionChannelsRepo = makeDiscordSessionChannelsRepo(testDbPort(db));
   sessionChannelsRepo.upsert({ session_id: sessionId, channel_id: "ch-session", status: "active" });
   const webhooks = {
     getForSession: vi.fn(async () => ({ id: "wh-session" })),
@@ -445,7 +445,7 @@ function makeSessionMessageDeps(opts: { messageOptimizationEnabled?: boolean } =
     webhooks: webhooks as unknown as WebhookPool,
     readModel: { getSessionRelayState: () => ({ sessionId, provider: "claude-code", status: "active", roleLabel: "Claude Code", model: null, currentTask: null, webhookName: null, webhookAvatarUrl: null, delegationEmoji: null }) } as never,
     sessionChannelsRepo,
-    messageMap: makeDiscordMessageMapRepo(db),
+    messageMap: makeDiscordMessageMapRepo(testDbPort(db)),
     deliveryRepo: makeSessionMessageDeliveryRepo(testDbPort(db)),
     messageOptimizationEnabled: opts.messageOptimizationEnabled,
     log: { warn: vi.fn() },

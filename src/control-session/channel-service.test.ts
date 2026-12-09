@@ -14,7 +14,7 @@ function deps(patch: Partial<ControlChannelDeps> = {}) {
     activeSessions: () => sessions,
     projectOf: (s) => s.repo_path,
     isControlSession: (s) => s.id === "ctl",
-    boardRows: () => [],
+    boardRows: async () => [],
     dispatch: async (input) => { dispatched.push(input); return { delivered: input.targets.slice(0, 1), skipped: input.targets.slice(1).map((id) => ({ session_id: id, reason: "human_wait" as const })) }; },
     answer: async (input) => { asked.push(input.question); return { ok: true, reply: "2 件動いています" }; },
     nowSec: () => 0,

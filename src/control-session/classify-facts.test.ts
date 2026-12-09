@@ -19,7 +19,7 @@ function ports(patch: Partial<ClassifyFactPorts> = {}): ClassifyFactPorts & { ca
     calls,
     probes: {
       isAutoCheckDisabled: () => false,
-      hasPendingQuestion: () => false,
+      hasPendingQuestion: async () => false,
       isHumanWaitActive: () => false,
       isWaitingForHumanResponse: () => false,
       isAwaitingAsk: async () => { calls.push("ask"); return false; },
@@ -68,7 +68,7 @@ describe("classify facts", () => {
 
   it("falls back to waiting when the wait state or the review list cannot be read", async () => {
     const broken = ports().probes;
-    expect(await humanWaitReason(session(), { ...broken, hasPendingQuestion: () => { throw new Error("db"); } }, false)).toBe("待ちの状態を確認できない");
+    expect(await humanWaitReason(session(), { ...broken, hasPendingQuestion: async () => { throw new Error("db"); } }, false)).toBe("待ちの状態を確認できない");
     expect(await humanWaitReason(session(), { ...broken, isAwaitingAsk: async () => null }, true)).toBe("待ちの状態を確認できない");
     expect(await humanWaitReason(session(), { ...broken, isAwaitingAsk: async () => true }, true)).toBe("ask で人間の入力待ち");
     expect(awaitingResultReason(session(), null, [])).toBe("審査状況を確認できない");

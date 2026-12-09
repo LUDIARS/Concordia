@@ -25,7 +25,7 @@ export interface AnsweredQuestionRef {
 
 /** 索引の組み立てに使う正本参照群。 未注入の項目は索引から省く (探索はしない)。 */
 export interface PhaseContextSources {
-  answeredQuestions?: (sessionId: string) => AnsweredQuestionRef[];
+  answeredQuestions?: (sessionId: string) => Promise<AnsweredQuestionRef[]>;
 }
 
 const ANSWERED_QUESTION_TEXT_LIMIT = 200;
@@ -35,11 +35,11 @@ function oneLine(text: string, limit: number): string {
   return text.replace(/\s+/g, " ").trim().slice(0, limit);
 }
 
-export function buildPhaseContext(
+export async function buildPhaseContext(
   session: SessionRow | null,
   trigger: PhaseTrigger,
   sources?: PhaseContextSources,
-): string {
+): Promise<string> {
   if (!session) return "";
   const contract = parseContractMetadata(session.metadata);
   let metadata: Record<string, unknown> = {};
@@ -50,7 +50,7 @@ export function buildPhaseContext(
     discord_plan_message_id: metadata.discord_plan_message_id ?? null,
     discord_question_message_id: metadata.discord_question_message_id ?? null,
   };
-  const answered = sources?.answeredQuestions?.(session.id) ?? [];
+  const answered = (await sources?.answeredQuestions?.(session.id)) ?? [];
   const answeredSection = answered.length === 0
     ? "None"
     : answered
@@ -88,11 +88,11 @@ export function startPhaseCompaction(input: {
     if (!session || session.status !== "active") return;
     let context: string;
     try {
-      context = buildPhaseContext(session, trigger, input.contextSources);
+      context = await buildPhaseContext(session, trigger, input.contextSources);
     } catch (error) {
       // 回答索引は補助層。取得失敗で契約・タスクの再投入まで失わせない。
       log.warn({ error, session_id: id, trigger }, "phase context source failed; using metadata only");
-      context = buildPhaseContext(session, trigger);
+      context = await buildPhaseContext(session, trigger);
     }
     const ts = Math.floor(Date.now() / 1000);
     await input.sessions.appendEvent({ session_id: id, ts, kind: "inject", payload: { text: context, source: `phase-compaction:${trigger}` } });

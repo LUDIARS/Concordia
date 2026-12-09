@@ -35,7 +35,7 @@ const RELAY_POLL_MS = 500;
 export interface ConsultApiRuntimeDeps {
   repo: Pick<SessionsRepo, "findSession">;
   transcriptLogs: Pick<TranscriptLogsRepo, "listBySession">;
-  channelDirectory: { findSessionChannel(sessionId: string): { status: string } | null };
+  channelDirectory: { findSessionChannel(sessionId: string): Promise<{ status: string } | null> };
   /** 相談の情報保護の判定 (相談 API は判定が無ければ起動しない)。 */
   consultationSafety: ConsultationSafetyService;
   /** 組織キー予算の口。 無ければ答えない (fail-closed)。 */
@@ -123,7 +123,7 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
     historyRetentionSec: deps.transcriptRetentionDays * 86_400,
     waitForRelayTarget: async (sessionId) => {
       for (let waited = 0; waited < (deps.relayWaitMs ?? RELAY_WAIT_MS); waited += RELAY_POLL_MS) {
-        if (deps.channelDirectory.findSessionChannel(sessionId)?.status === "active") return;
+        if ((await deps.channelDirectory.findSessionChannel(sessionId))?.status === "active") return;
         if ((await deps.repo.findSession(sessionId))?.status !== "active") return;
         await sleep(RELAY_POLL_MS);
       }

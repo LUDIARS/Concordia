@@ -69,7 +69,7 @@ export async function startHumanRequestDiscord(input: {
   config: DiscordConfigRepo;
   parentId: string;
   /** セッションの Discord 投稿 (スレッド / チャンネル) の URL。 無ければ null。 */
-  sessionUrl: (sessionId: string) => string | null;
+  sessionUrl: (sessionId: string) => Promise<string | null>;
   allowed?: (userId: string) => boolean;
   /** OK を押した人間依頼 (発言 ID と発言内の順番) を管制カードへ伝える (Cc v5、実装メモ 9)。失敗しても OK は済ませる。 */
   onDone?: (input: { sessionMessageId: number; index: number; userId: string }) => void;
@@ -89,7 +89,7 @@ export async function startHumanRequestDiscord(input: {
     const target = await channel();
     if (!target || stopped) return;
     const none = { parse: [] as [] };
-    await target.send({ content: humanRequestHeader(request, input.sessionUrl(sessionId)), allowedMentions: none });
+    await target.send({ content: humanRequestHeader(request, await input.sessionUrl(sessionId)), allowedMentions: none });
     const commandMessage = await target.send({ content: humanRequestCommandBlock(request.command), allowedMentions: none });
     await input.config.set(cardKey(commandMessage.id), `${source.messageId}:${source.index}`);
     await target.send({

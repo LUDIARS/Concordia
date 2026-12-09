@@ -27,14 +27,14 @@ async function activeSessionLines(
 ): Promise<string[]> {
   const sessions = (await sessionsRepo.listSessions({ status: "active" })).slice(0, 5);
   if (sessions.length === 0) return ["(none)"];
-  return sessions.map((s) => {
+  return await Promise.all(sessions.map(async (s) => {
     let role = "-";
     const meta = readJsonObject(s.metadata);
     role = typeof meta.role_label === "string" ? meta.role_label : "-";
-    const ch = channelsRepo.findBySessionId(s.id);
+    const ch = await channelsRepo.findBySessionId(s.id);
     const channelLabel = ch ? `<#${ch.channel_id}>` : "(no-channel)";
     return `• ${formatAuthorName(role, null)} • ${channelLabel} (${s.status})`;
-  });
+  }));
 }
 
 async function buildControlPayload(

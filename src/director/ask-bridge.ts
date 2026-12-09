@@ -69,21 +69,35 @@ export class DirectorAskBridge {
       }
       // Discord の 1 カード 25 選択肢上限または本文上限を超える場合は、
       // 先行分を確定して次カードへ分ける。step は全カード回答まで blocked を保つ。
-      this.flush(step.id);
+      // flush は束を表から外してから書くので、 ここで待たずに次の束を作ってよい。
+      this.flushInBackground(step.id);
     }
-    const timer = setTimeout(() => {
-      try {
-        this.flush(step.id);
-      } catch (error) {
-        this.deps.log?.warn(`director ask bundle flush failed step=${step.id}: ${(error as Error).message}`);
-      }
-    }, this.deps.bundleDelayMs ?? DEFAULT_BUNDLE_DELAY_MS);
+    const timer = setTimeout(() => this.flushInBackground(step.id), this.deps.bundleDelayMs ?? DEFAULT_BUNDLE_DELAY_MS);
     timer.unref?.();
     this.bundles.set(step.id, { directorCase, step, decisions: [decision], timer });
   }
 
+  private flushInBackground(stepId: string): void {
+    this.track(this.flush(stepId), `bundle flush failed step=${stepId}`);
+  }
+
+  /** 裏で走らせる書き込み (カード発行・回答の反映) を記録し、 失敗は warn に落とす。 */
+  private track(work: Promise<void>, failure: string): void {
+    const running: Promise<void> = work.catch((error: unknown) => {
+      this.deps.log?.warn(`director ask ${failure}: ${(error as Error).message}`);
+    }).finally(() => this.background.delete(running));
+    this.background.add(running);
+  }
+
+  private readonly background = new Set<Promise<void>>();
+
+  /** 裏で走っているカード発行と回答の反映を待つ。 テストが使う。 */
+  async idle(): Promise<void> {
+    while (this.background.size > 0) await Promise.all([...this.background]);
+  }
+
   /** 束ね窓を閉じ、設問カード 1 枚として pending question を発行する。 */
-  private flush(stepId: string): void {
+  private async flush(stepId: string): Promise<void> {
     const bundle = this.bundles.get(stepId);
     if (!bundle) return;
     this.bundles.delete(stepId);
@@ -92,7 +106,7 @@ export class DirectorAskBridge {
     if (!sessionId) return;
     const multi = bundle.decisions.length > 1;
     const options = flattenOptions(bundle.decisions);
-    const row = this.deps.questions.insert({
+    const row = await this.deps.questions.insert({
       session_id: sessionId,
       question: renderBundleQuestion(bundle.directorCase, bundle.step, bundle.decisions),
       options,
@@ -114,19 +128,31 @@ export class DirectorAskBridge {
   start(): { stop(): void } {
     const unsubscribe = eventBus.subscribe((event) => {
       if (event.type !== "question.answered") return;
-      try {
-        this.applyAnswer(event);
-      } catch (error) {
-        this.deps.log?.warn(`director ask answer apply failed qid=${event.question_id}: ${(error as Error).message}`);
-      }
+      this.track(this.applyAnswer(event), `answer apply failed qid=${event.question_id}`);
     });
+    this.recovery = this.recover().catch((error: unknown) => {
+      this.deps.log?.warn(`director ask recovery failed: ${(error as Error).message}`);
+    });
+    return {
+      stop: () => {
+        unsubscribe();
+        for (const bundle of this.bundles.values()) clearTimeout(bundle.timer);
+        this.bundles.clear();
+      },
+    };
+  }
+
+  /** 起動時の回収 (start が裏で回す)。 テストは待てるよう保持する。 */
+  recovery: Promise<void> = Promise.resolve();
+
+  private async recover(): Promise<void> {
     // pending question への回答保存後、decision 反映前に停止した場合は
     // question.answered が再送されないため、保存行から同じ処理を再適用する。
     for (const questionId of this.deps.repo.listPendingQuestionIdsAwaitingAnswerApplication()) {
-      const row = this.deps.questions.findById(questionId);
+      const row = await this.deps.questions.findById(questionId);
       if (!row || row.answered_at == null || row.answer_text == null) continue;
       try {
-        this.applyAnswer({
+        await this.applyAnswer({
           type: "question.answered",
           target_session_id: row.session_id,
           question_id: row.id,
@@ -157,19 +183,12 @@ export class DirectorAskBridge {
         }
       }
     }
-    return {
-      stop: () => {
-        unsubscribe();
-        for (const bundle of this.bundles.values()) clearTimeout(bundle.timer);
-        this.bundles.clear();
-      },
-    };
   }
 
-  private applyAnswer(event: Extract<ConcordiaEvent, { type: "question.answered" }>): void {
+  private async applyAnswer(event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> {
     // event payload は通知に過ぎない。回答済みの保存行と session 一致を正本とし、
     // 別 session のqidや未確定イベントで decision を進めない。
-    const row = this.deps.questions.findById(event.question_id);
+    const row = await this.deps.questions.findById(event.question_id);
     if (
       !row
       || row.session_id !== event.target_session_id

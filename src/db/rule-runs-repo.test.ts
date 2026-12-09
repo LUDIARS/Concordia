@@ -2,7 +2,6 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { RuleRunsRepo, type ClaimInput } from "./rule-runs-repo.js";
 import { ChatRepo } from "./chat-repo.js";
-import { insertChatMessage } from "./chat-message-insert.js";
 import type { DbTransaction } from "./port/types.js";
 import { applyMigrations } from "./schema.js";
 import { testDbPort } from "../../tests/helpers/db.js";
@@ -14,7 +13,7 @@ function setup() {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  return { db, runs: new RuleRunsRepo(testDbPort(db)), chat: new ChatRepo(db) };
+  return { db, runs: new RuleRunsRepo(testDbPort(db)), chat: new ChatRepo(testDbPort(db)) };
 }
 
 const claim = (over: Partial<ClaimInput> = {}): ClaimInput => ({
@@ -53,12 +52,12 @@ describe("RuleRunsRepo", () => {
     await runs.claim(claim());
     await runs.transition("run-1", "owner-a", ["claimed"], "rendered", { rendered_text: "hello" }, 101);
     const insert = async (tx: DbTransaction, text: string) =>
-      (await insertChatMessage(tx, { channel: "chitchat", session_id: null, author_label: "p", text, in_reply_to: null, is_actionable: false })).id;
+      (await new ChatRepo(tx).insert({ channel: "chitchat", session_id: null, author_label: "p", text, in_reply_to: null, is_actionable: false })).id;
     const chatId = await runs.commitChat("run-1", "owner-a", 102, insert);
     expect(chatId).not.toBeNull();
     expect(await runs.find("run-1")).toMatchObject({ status: "delivery_pending", chat_message_id: chatId });
     expect(await runs.commitChat("run-1", "owner-a", 103, insert)).toBeNull();
-    expect(chat.list({ channel: "chitchat" })).toHaveLength(1);
+    expect(await chat.list({ channel: "chitchat" })).toHaveLength(1);
   });
 
   it("does not insert chat when the lease is lost", async () => {
@@ -66,9 +65,9 @@ describe("RuleRunsRepo", () => {
     await runs.claim(claim());
     await runs.transition("run-1", "owner-a", ["claimed"], "rendered", { rendered_text: "hello" }, 101);
     const r = await runs.commitChat("run-1", "owner-b", 102, async (tx, text) =>
-      (await insertChatMessage(tx, { channel: "chitchat", session_id: null, author_label: "p", text, in_reply_to: null, is_actionable: false })).id);
+      (await new ChatRepo(tx).insert({ channel: "chitchat", session_id: null, author_label: "p", text, in_reply_to: null, is_actionable: false })).id);
     expect(r).toBeNull();
-    expect(chat.list({})).toHaveLength(0);
+    expect(await chat.list({})).toHaveLength(0);
   });
 
   it("finds stale in-flight runs and lets a new owner adopt them", async () => {

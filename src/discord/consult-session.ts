@@ -36,7 +36,7 @@ export async function bindPrivateConsultSession(deps: BindPrivateConsultDeps, in
     deps.log.warn(`private consultation channel missing session=${input.sessionId} channel=${input.channelId}`);
     return false;
   }
-  deps.repo.upsert({
+  await deps.repo.upsert({
     session_id: input.sessionId,
     channel_id: input.channelId,
     channel_kind: "channel",

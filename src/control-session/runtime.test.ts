@@ -39,7 +39,7 @@ describe("control runtime wiring", () => {
         latestStat: () => null,
         lastActivitySec: () => null,
         probes: {
-          isAutoCheckDisabled: () => false, hasPendingQuestion: () => false, isHumanWaitActive: () => false,
+          isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
           isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
         },
         inject: { canDeliver: () => true, emit: (event) => { emitted.push(event); } },
@@ -103,7 +103,7 @@ describe("control runtime hourly summary", () => {
         latestStat: () => null,
         lastActivitySec: () => null,
         probes: {
-          isAutoCheckDisabled: () => false, hasPendingQuestion: () => false, isHumanWaitActive: () => false,
+          isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
           isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
         },
         inject: { canDeliver: () => true, emit: () => {} },
@@ -162,7 +162,7 @@ describe("control runtime spawn enrollment", () => {
         latestStat: () => null,
         lastActivitySec: () => null,
         probes: {
-          isAutoCheckDisabled: () => false, hasPendingQuestion: () => false, isHumanWaitActive: () => false,
+          isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
           isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
         },
         inject: { canDeliver: () => true, emit: () => {} },
@@ -204,7 +204,7 @@ describe("control runtime child reaper wiring", () => {
         latestStat: () => null,
         lastActivitySec: () => null,
         probes: {
-          isAutoCheckDisabled: () => false, hasPendingQuestion: () => false, isHumanWaitActive: () => false,
+          isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
           isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
         },
         inject: { canDeliver: () => true, emit: () => {} },
@@ -221,7 +221,7 @@ describe("control runtime child reaper wiring", () => {
           parentReceivedRunTerminal: () => false,
           lastActivitySec: () => Math.floor(nowMs / 1000) - 2 * 60 * 60,
           unchangedCount: () => 3,
-          hasPendingQuestion: () => false,
+          hasPendingQuestion: async () => false,
           isHumanWaitActive: () => false,
           isWaitingForHumanResponse: () => false,
           isAwaitingAsk: async () => false,

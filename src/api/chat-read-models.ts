@@ -8,7 +8,7 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionTaskRecordsRepo } from "../db/session-task-records-repo.js";
 import type { TasksRepo } from "../db/tasks-repo.js";
 import type { PrRecordsRepo } from "../db/pr-records-repo.js";
-import type { DelegationRunSyncReads } from "../db/delegation-run-sync-reader.js";
+import type { DelegationRepo } from "../db/delegation-repo.js";
 import { estimateContextTokens, formatContextBadge } from "../cost/context-estimate.js";
 import { readGoalFromMetadata, formatGoalBadge } from "../control/goal.js";
 import { firstHumanRequester, lastHumanRequester } from "../control/requester.js";
@@ -32,9 +32,8 @@ export interface ChatReadModelDeps {
   /** エスカレーション中の宣言を状態カードへ出すための読み口。 未注入なら非表示。 */
   escalationsRepo?: EscalationRepo;
   prRecordsRepo: PrRecordsRepo;
-  /** C-4 まで同期の読み口を使う (db/delegation-run-sync-reader.ts)。 */
-  delegationRepo: DelegationRunSyncReads;
-  hasPendingQuestion?: (sessionId: string) => boolean;
+  delegationRepo: Pick<DelegationRepo, "findRun" | "listRunsByParentSession">;
+  hasPendingQuestion?: (sessionId: string) => Promise<boolean>;
 }
 
 export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
@@ -58,17 +57,17 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
   };
 
   return {
-    getChatMessage(messageId) {
-      return toChatRelay(deps.chatRepo.findById(messageId));
+    async getChatMessage(messageId) {
+      return toChatRelay(await deps.chatRepo.findById(messageId));
     },
-    getWorkflowTarget(chatId) {
-      return workflowTarget(deps.chatRepo.findById(chatId));
+    async getWorkflowTarget(chatId) {
+      return workflowTarget(await deps.chatRepo.findById(chatId));
     },
-    getLatestWorkflowTargetForSession(sessionId) {
-      return workflowTarget(deps.chatRepo.latestForSession(sessionId));
+    async getLatestWorkflowTargetForSession(sessionId) {
+      return workflowTarget(await deps.chatRepo.latestForSession(sessionId));
     },
-    getLatestWorkflowTargetForChannel(channel) {
-      return workflowTarget(deps.chatRepo.list({ channel: channel as never, limit: 1 })[0] ?? null);
+    async getLatestWorkflowTargetForChannel(channel) {
+      return workflowTarget((await deps.chatRepo.list({ channel: channel as never, limit: 1 }))[0] ?? null);
     },
     getSessionRelayState(sessionId) {
       return readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
@@ -107,7 +106,7 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
           currentTask: session.current_task,
           roleLabel: state?.roleLabel ?? null,
           updatedAt: session.last_seen_at,
-          waiting: deps.hasPendingQuestion?.(session.id) ?? false,
+          waiting: (await deps.hasPendingQuestion?.(session.id)) ?? false,
         } satisfies SlackSessionIndexEntry;
       }));
     },
@@ -148,8 +147,7 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
           .map((t) => ({ task_text: t.task_text })),
         doneCount: taskRows.filter((t) => t.status === "completed").length,
         concordiaPending: deps.tasksRepo.countUndeliveredForSession(sessionId),
-        delegatedChildren: deps.delegationRepo
-          .listRunsByParentSession(sessionId, 8)
+        delegatedChildren: (await deps.delegationRepo.listRunsByParentSession(sessionId, 8))
           .map(projectDelegatedChildRun),
         cache,
         sufficiency,
@@ -181,26 +179,31 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
       return { sessionId, provider: state.provider, status: state.status, title, source };
     },
     async getMonitorSnapshot(options) {
-      const active = (await deps.sessionsRepo
-        .listSessions({ status: "active" }))
-        .filter((session) => sessionOwnedBy(session.metadata, options.subsidiaryId ?? null)
-          && (options.canShowSession?.(session.id) ?? false));
+      const active: Awaited<ReturnType<SessionsRepo["listSessions"]>> = [];
+      for (const session of await deps.sessionsRepo.listSessions({ status: "active" })) {
+        if (sessionOwnedBy(session.metadata, options.subsidiaryId ?? null)
+          && ((await options.canShowSession?.(session.id)) ?? false)) active.push(session);
+      }
       // 組織別・チャンネル別のコスト行はモニターに載せない。 残量・費用は Discord/Slack に投稿せず、
       // Concordia の WebUI で見る (neco 決定 2026-12-06)。
       const recentMessages = new Map<string, Awaited<ReturnType<SessionMessagesRepo["list"]>>>();
+      const pendingQuestion = new Set<string>();
+      const channels = new Map<string, string | null>();
       for (const session of active) {
-        if (deps.sessionMessages && options.channelForSession(session.id)) {
+        channels.set(session.id, await options.channelForSession(session.id));
+        if (deps.sessionMessages && channels.get(session.id)) {
           recentMessages.set(session.id, await deps.sessionMessages.list(session.id, { limit: 50 }));
         }
+        if (await deps.hasPendingQuestion?.(session.id)) pendingQuestion.add(session.id);
       }
       return {
         sessions: active.flatMap(session => {
-          const channelId = options.channelForSession(session.id);
+          const channelId = channels.get(session.id) ?? null;
           if (!channelId) return [];
           const message = recentMessages.get(session.id)?.slice().reverse()
             .find(row => row.author_type === "assistant" && row.content.includes("```cc-progress"));
           const go = readGoalAndGoStatus(session.metadata);
-          const waiting = readHumanWait(session.metadata) || deps.hasPendingQuestion?.(session.id);
+          const waiting = readHumanWait(session.metadata) || pendingQuestion.has(session.id);
           return [{ channelId, task: session.current_task,
             progress: message ? readMonitorProgress(message.content, session.current_task, Date.now()) : null,
             goalAndGo: `${!go.enabled ? "OFF" : go.stopped_reason ? `上限停止 (${go.stopped_reason})` : "ON"}${waiting ? " · 回答待ち" : ""}` }];
@@ -209,10 +212,17 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         activeCount: active.length,
       } satisfies MonitorSnapshot;
     },
-    getPrQueueSnapshot(options) {
+    async getPrQueueSnapshot(options) {
       const queue = buildPrQueue(deps.prRecordsRepo);
+      // 描画は同期のまま、 作成者のチャンネルだけ先に引く。
+      const channels = new Map<string, string | null>();
+      for (const row of [...queue.queue, ...queue.grouped.merged_recent]) {
+        if (row.author_session_id && !channels.has(row.author_session_id)) {
+          channels.set(row.author_session_id, await options.channelForSession(row.author_session_id));
+        }
+      }
       const body = renderPrQueueMarkdown(queue, {
-        mentionFor: (row) => row.author_session_id ? mentionFor(options.channelForSession(row.author_session_id)) : null,
+        mentionFor: (row) => row.author_session_id ? mentionFor(channels.get(row.author_session_id) ?? null) : null,
       });
       return { content: truncateForDiscord(body) } satisfies PrQueueSnapshot;
     },
@@ -237,13 +247,13 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
 async function readSessionRelay(
   sessionId: string,
   sessionsRepo: SessionsRepo,
-  delegationRepo: DelegationRunSyncReads,
+  delegationRepo: Pick<DelegationRepo, "findRun">,
 ): Promise<SessionRelayState | null> {
   const session = await sessionsRepo.findSession(sessionId);
   if (!session) return null;
   const meta = readSessionMeta(session.metadata);
   const delegationRunId = stringOrNull(meta.delegation_run_id);
-  const delegationRun = delegationRunId ? delegationRepo.findRun(delegationRunId) : null;
+  const delegationRun = delegationRunId ? await delegationRepo.findRun(delegationRunId) : null;
   const workingRepoPath = session.target_project ?? session.repo_path;
   return {
     sessionId,

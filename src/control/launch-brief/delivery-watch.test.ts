@@ -34,7 +34,7 @@ function harness(overrides: Partial<LaunchBrief> = {}) {
     isActive: () => state.parentActive,
     readPromptFile: async (path) => (path === "/prompts/full.md" ? "委託の全文\n報告の手順" : null),
     removeFile: async (path) => { state.removed.push(path); },
-    postThread: (_id, text) => { state.threads.push(text); },
+    postThread: async (_id, text) => { state.threads.push(text); },
     injectParent: (_id, text) => { state.parents.push(text); },
     resend: (_id, text, source) => { state.resends.push({ text, source }); },
     now: () => state.now,

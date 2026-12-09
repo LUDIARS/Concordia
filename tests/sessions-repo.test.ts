@@ -182,14 +182,14 @@ describe("SessionsRepo", () => {
   it("ends the Discord channel row when purgeStale deletes its session", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const channels = makeDiscordSessionChannelsRepo(db);
+    const channels = makeDiscordSessionChannelsRepo(testDbPort(db));
     await sessions.insertSession({
       id: "stale", provider: "codex-cli", repo_path: "/x", repo_origin: null,
       branch: null, host: "h", started_at: 1, last_seen_at: 1,
       transcript_path: null, metadata: null,
     });
     await sessions.setStatus("stale", "lost", 1);
-    channels.upsert({
+    await channels.upsert({
       session_id: "stale",
       channel_id: "c-stale",
       status: "ended",
@@ -199,19 +199,19 @@ describe("SessionsRepo", () => {
     expect(await sessions.purgeStale(2)).toBe(1);
 
     expect(await sessions.findSession("stale")).toBeNull();
-    expect(channels.findBySessionId("stale")).toMatchObject({ status: "ended", display_state: "ended" });
+    expect(await channels.findBySessionId("stale")).toMatchObject({ status: "ended", display_state: "ended" });
   });
 
   it("ends all Discord channel rows when all sessions are truncated", async () => {
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const channels = makeDiscordSessionChannelsRepo(db);
+    const channels = makeDiscordSessionChannelsRepo(testDbPort(db));
     await sessions.insertSession({
       id: "active", provider: "codex-cli", repo_path: "/x", repo_origin: null,
       branch: null, host: "h", started_at: 1, last_seen_at: 1,
       transcript_path: null, metadata: null,
     });
-    channels.upsert({
+    await channels.upsert({
       session_id: "active",
       channel_id: "c-active",
       status: "ended",
@@ -221,6 +221,6 @@ describe("SessionsRepo", () => {
     expect(await sessions.truncateAllSessions()).toBe(1);
 
     expect(await sessions.findSession("active")).toBeNull();
-    expect(channels.findBySessionId("active")).toMatchObject({ status: "ended", display_state: "ended" });
+    expect(await channels.findBySessionId("active")).toMatchObject({ status: "ended", display_state: "ended" });
   });
 });

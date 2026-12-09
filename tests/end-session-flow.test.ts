@@ -51,7 +51,7 @@ function makeEnv() {
   const db = makeTestDb();
   const repo = new SessionsRepo(testDbPort(db));
   const tasks = new TasksRepo(db);
-  const chat = new ChatRepo(db);
+  const chat = new ChatRepo(testDbPort(db));
   // template renderer = LLM 非使用 (テストで実 API/CLI を叩かない).
   const config = { ...loadConfig({}) };
   return { db, repo, tasks, chat, config };
@@ -122,7 +122,7 @@ describe("runSessionEndFlow", () => {
     const result = await generateAndPostReport(env, ended);
     unsubscribe();
     expect(result.postedMessageId).not.toBeNull();
-    const msgs = env.chat.list({ channel: "報告", limit: 10 });
+    const msgs = await env.chat.list({ channel: "報告", limit: 10 });
     expect(msgs.length).toBeGreaterThanOrEqual(1);
     const m = msgs.find((x) => x.session_id === "s2");
     expect(m).toBeTruthy();
@@ -142,7 +142,7 @@ describe("runSessionEndFlow", () => {
     } finally {
       setSessionEndOutputResolver(null);
     }
-    expect(env.chat.list({ channel: "報告", limit: 10 }).some((m) => m.session_id === "s-consult")).toBe(false);
+    expect((await env.chat.list({ channel: "報告", limit: 10 })).some((m) => m.session_id === "s-consult")).toBe(false);
     expect(await env.repo.findReport("s-consult")).not.toBeNull();
   });
 

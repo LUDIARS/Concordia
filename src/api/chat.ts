@@ -85,7 +85,7 @@ export function chatRouter(deps: ChatApiDeps): Hono {
     const actionable = isActionableSuggestion(parsed.data.text);
     const scope = parsed.data.scope ?? "world";
     const metadataJson = buildMeta(parsed.data, scope);
-    const msg = deps.chat.insert({
+    const msg = await deps.chat.insert({
       channel: parsed.data.channel as ChatChannel,
       session_id: parsed.data.session_id ?? null,
       author_label: parsed.data.author_label,
@@ -110,17 +110,17 @@ export function chatRouter(deps: ChatApiDeps): Hono {
     return c.json({ message: serialize(msg), ...(admin ? { mention_admin_resolved: true } : {}) });
   });
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const q = c.req.query();
     const channel = q.channel as ChatChannel | undefined;
     const since = q.since ? Number(q.since) : undefined;
     const limit = q.limit ? Number(q.limit) : 50;
-    const list = deps.chat.list({ channel, since, limit });
+    const list = await deps.chat.list({ channel, since, limit });
     return c.json({ messages: list.map(serialize) });
   });
 
   app.post("/:id/reply", async (c) => {
-    const target = deps.chat.findById(Number(c.req.param("id")));
+    const target = await deps.chat.findById(Number(c.req.param("id")));
     if (!target) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     if (body?.mention_admin === true) return c.json({ error: "use_system_chat_for_admin_mention" }, 400);
@@ -135,7 +135,7 @@ export function chatRouter(deps: ChatApiDeps): Hono {
     const actionable = isActionableSuggestion(parsed.data.text);
     const scope = parsed.data.scope ?? "world";
     const metadataJson = buildMeta(parsed.data, scope);
-    const msg = deps.chat.insert({
+    const msg = await deps.chat.insert({
       channel: parsed.data.channel as ChatChannel,
       session_id: parsed.data.session_id ?? null,
       author_label: parsed.data.author_label,

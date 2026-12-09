@@ -85,14 +85,15 @@ export async function startDeskDiscord(input: {
     return true;
   };
 
-  const onRequest = (request: DeskRequest) => {
-    const text = stateNotice(request, request.session_id ? port.sessionLinks(request.session_id) : null);
-    if (!text) return;
+  const onRequest = (request: DeskRequest): void => {
     const event = request.routing_enabled
       ? [request.state, request.routing_issue, request.session_id, request.spawn_id].join(":")
       : request.state;
-    void threadOf(request).then((thread) => postOnce(`desk_notice:${request.id}:${event}`, thread, text))
-      .catch((error) => input.log.warn(`desk notice failed request=${request.id}: ${String(error)}`));
+    void (async () => {
+      const text = stateNotice(request, request.session_id ? await port.sessionLinks(request.session_id) : null);
+      if (!text) return;
+      await postOnce(`desk_notice:${request.id}:${event}`, await threadOf(request), text);
+    })().catch((error) => input.log.warn(`desk notice failed request=${request.id}: ${String(error)}`));
   };
   const onCard = (change: CardChange) => {
     const fromDesk = change.card.source_kind === "desk-project-selection" || change.card.source_kind === "desk-routing-issue";

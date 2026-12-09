@@ -18,8 +18,8 @@ function eventRow(
 }
 
 describe("buildSummaryEventExcerpt", () => {
-  it("回答済み pending question を完了証跡へ置き換える", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("回答済み pending question を完了証跡へ置き換える", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", {
           question_id: 1190,
@@ -53,8 +53,8 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("ローカル解決済み pending question も完了証跡へ置き換える", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("ローカル解決済み pending question も完了証跡へ置き換える", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", { question_id: 42 }, 100),
         eventRow(2, "question_resolved", { question_id: 42 }, 150),
@@ -75,8 +75,8 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("未回答の pending question は要約入力へ残す", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("未回答の pending question は要約入力へ残す", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [eventRow(1, "pending_question", { question_id: 43 }, 100)],
       { referenceTimeSeconds: 300 },
     );
@@ -90,11 +90,11 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("正本行が回答済みなら completion event 欠落時も完了扱いにする", () => {
-    const findById = vi.fn((id: number) => (
+  it("正本行が回答済みなら completion event 欠落時も完了扱いにする", async () => {
+    const findById = vi.fn(async (id: number) => (
       id === 44 ? { session_id: "session-1", answered_at: 180 } : null
     ));
-    const excerpt = buildSummaryEventExcerpt(
+    const excerpt = await buildSummaryEventExcerpt(
       [eventRow(1, "pending_question", { question_id: 44 }, 100)],
       {
         referenceTimeSeconds: 300,
@@ -116,8 +116,8 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("古い未回答文言より後ろに完了証跡を置く", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("古い未回答文言より後ろに完了証跡を置く", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "prompt", { text: "質問 #45 はまだ未回答" }, 100),
         eventRow(2, "pending_question", { question_id: 45 }, 110),
@@ -136,8 +136,8 @@ describe("buildSummaryEventExcerpt", () => {
     });
   });
 
-  it("正本が未回答なら completion event があっても pending を残す", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("正本が未回答なら completion event があっても pending を残す", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", { question_id: 50 }, 100),
         eventRow(2, "question_answered", { question_id: 50 }, 110),
@@ -145,7 +145,7 @@ describe("buildSummaryEventExcerpt", () => {
       {
         referenceTimeSeconds: 300,
         questionState: {
-          findById: () => ({ session_id: "session-1", answered_at: null }),
+          findById: async () => ({ session_id: "session-1", answered_at: null }),
         },
       },
     );
@@ -159,8 +159,8 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("別 session の正本行では pending を完了扱いにしない", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("別 session の正本行では pending を完了扱いにしない", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", { question_id: 51 }, 100),
         eventRow(2, "question_answered", { question_id: 51 }, 110),
@@ -168,7 +168,7 @@ describe("buildSummaryEventExcerpt", () => {
       {
         referenceTimeSeconds: 300,
         questionState: {
-          findById: () => ({ session_id: "other-session", answered_at: 120 }),
+          findById: async () => ({ session_id: "other-session", answered_at: 120 }),
         },
       },
     );
@@ -176,8 +176,8 @@ describe("buildSummaryEventExcerpt", () => {
     expect(excerpt.map((entry) => entry.kind)).toEqual(["pending_question"]);
   });
 
-  it("回答済みと未回答が混在しても未回答だけ pending として残す", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("回答済みと未回答が混在しても未回答だけ pending として残す", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", { question_id: 46 }, 100),
         eventRow(2, "pending_question", { question_id: 47 }, 110),
@@ -194,7 +194,7 @@ describe("buildSummaryEventExcerpt", () => {
     expect(excerpt[1]?.payload).toMatchObject({ question_id: "46" });
   });
 
-  it("60件境界より古い completion event も全履歴から照合する", () => {
+  it("60件境界より古い completion event も全履歴から照合する", async () => {
     const events = [
       eventRow(1, "pending_question", { question_id: 48 }, 1),
       eventRow(2, "question_answered", { question_id: 48 }, 2),
@@ -202,7 +202,7 @@ describe("buildSummaryEventExcerpt", () => {
         eventRow(index + 3, "task_update", { index }, index + 3)
       )),
     ];
-    const excerpt = buildSummaryEventExcerpt(events, {
+    const excerpt = await buildSummaryEventExcerpt(events, {
       referenceTimeSeconds: 100,
       maxEvents: 60,
     });
@@ -215,11 +215,11 @@ describe("buildSummaryEventExcerpt", () => {
     });
   });
 
-  it("同一 ts は event id で安定整列して末尾を選ぶ", () => {
+  it("同一 ts は event id で安定整列して末尾を選ぶ", async () => {
     const events = Array.from({ length: 61 }, (_, index) => (
       eventRow(index + 1, "task_update", { index }, 100)
     )).reverse();
-    const excerpt = buildSummaryEventExcerpt(events, {
+    const excerpt = await buildSummaryEventExcerpt(events, {
       referenceTimeSeconds: 200,
       maxEvents: 60,
     });
@@ -228,8 +228,8 @@ describe("buildSummaryEventExcerpt", () => {
     expect(excerpt.at(-1)?.payload).toEqual({ index: 60 });
   });
 
-  it("completion が pending より前でも照合し number/string ID を同一視する", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("completion が pending より前でも照合し number/string ID を同一視する", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "question_answered", { question_id: "0049" }, 100),
         eventRow(2, "pending_question", { question_id: 49 }, 110),
@@ -250,7 +250,7 @@ describe("buildSummaryEventExcerpt", () => {
     ]);
   });
 
-  it("完了質問が60件あっても blocker と未回答質問の枠を消費しない", () => {
+  it("完了質問が60件あっても blocker と未回答質問の枠を消費しない", async () => {
     const events = Array.from({ length: 60 }, (_, index) => {
       const questionId = index + 1;
       return [
@@ -261,7 +261,7 @@ describe("buildSummaryEventExcerpt", () => {
     events.push(eventRow(121, "lost", { reason: "current blocker" }, 200));
     events.push(eventRow(122, "pending_question", { question_id: 999 }, 201));
 
-    const excerpt = buildSummaryEventExcerpt(events, {
+    const excerpt = await buildSummaryEventExcerpt(events, {
       referenceTimeSeconds: 300,
     });
 
@@ -279,8 +279,8 @@ describe("buildSummaryEventExcerpt", () => {
     expect(excerpt.filter((entry) => entry.kind === "question_completed")).toHaveLength(60);
   });
 
-  it("完了marker上限0ではmarkerだけを省き通常イベントを保持する", () => {
-    const excerpt = buildSummaryEventExcerpt(
+  it("完了marker上限0ではmarkerだけを省き通常イベントを保持する", async () => {
+    const excerpt = await buildSummaryEventExcerpt(
       [
         eventRow(1, "pending_question", { question_id: 1000 }, 100),
         eventRow(2, "question_answered", { question_id: 1000 }, 110),

@@ -26,8 +26,8 @@ describe("delegation completed evidence", () => {
     async (status) => {
       const db = makeTestDb();
       const repo = new DelegationRepo(testDbPort(db));
-      const channels = makeDiscordSessionChannelsRepo(db);
-      channels.upsert({ session_id: "child-session", channel_id: "child-channel" });
+      const channels = makeDiscordSessionChannelsRepo(testDbPort(db));
+      await channels.upsert({ session_id: "child-session", channel_id: "child-channel" });
       await repo.createRun({
         id: "source-run", template_id: null, call_name: "impl", target_provider: "codex", parent_session_id: null,
         args: {}, rendered_prompt: "prompt", prompt_file_path: "prompt.md", spawn_pid: 1,
@@ -36,17 +36,17 @@ describe("delegation completed evidence", () => {
 
       await repo.updateRunStatus("source-run", status);
 
-      expect(channels.findBySessionId("child-session")).toMatchObject({ status: "ended", display_state: "ended" });
+      expect(await channels.findBySessionId("child-session")).toMatchObject({ status: "ended", display_state: "ended" });
     },
   );
 
   it("closes a legacy child session channel found through session metadata", async () => {
     const db = makeTestDb();
     const repo = new DelegationRepo(testDbPort(db));
-    const channels = makeDiscordSessionChannelsRepo(db);
+    const channels = makeDiscordSessionChannelsRepo(testDbPort(db));
     db.prepare(`INSERT INTO sessions(id, provider, repo_path, host, started_at, status, last_seen_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run("legacy-child", "codex", "repo", "host", 1, "active", 1, JSON.stringify({ delegation_run_id: "source-run" }));
-    channels.upsert({ session_id: "legacy-child", channel_id: "legacy-channel" });
+    await channels.upsert({ session_id: "legacy-child", channel_id: "legacy-channel" });
     await repo.createRun({
       id: "source-run", template_id: null, call_name: "impl", target_provider: "codex", parent_session_id: null,
       args: {}, rendered_prompt: "prompt", prompt_file_path: "prompt.md", spawn_pid: 1,
@@ -55,7 +55,7 @@ describe("delegation completed evidence", () => {
 
     await repo.updateRunStatus("source-run", "completed");
 
-    expect(channels.findBySessionId("legacy-child")).toMatchObject({ status: "ended", display_state: "ended" });
+    expect(await channels.findBySessionId("legacy-child")).toMatchObject({ status: "ended", display_state: "ended" });
   });
 
   it("keeps completed behavior for runs without checkout metadata", async () => {

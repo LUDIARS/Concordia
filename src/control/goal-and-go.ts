@@ -213,7 +213,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     if (status.instructed !== true && !readExplicitGoal(session.metadata)) return;
     if (await opts.isAutoCheckDisabled?.(session)) return;
     // 人間の回答待ちなら自走しない。continuation_count も消費せず、回答後の継続を残す。
-    if (await isHumanWaitActive(opts.repo, sessionId) || !allowAutoInject({
+    if (await isHumanWaitActive(opts.repo, sessionId) || !await allowAutoInject({
       probe: opts.hasPendingQuestion,
       sessionId,
       source: GOAL_AND_GO_SOURCE,
@@ -236,7 +236,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
         || latest.target_project !== session.target_project
         || readSubsidiaryId(latest.metadata) !== readSubsidiaryId(session.metadata)
         || await isHumanWaitActive(opts.repo, sessionId)
-        || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
+        || !await allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       const next: GoalAndGoStatus = {
         ...status,
         continuation_count: status.continuation_count + 1,
@@ -291,7 +291,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
         || current.metadata !== session.metadata
       ) return;
       if (await isHumanWaitActive(opts.repo, sessionId)
-        || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
+        || !await allowAutoInject({ probe: opts.hasPendingQuestion, sessionId, source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       if (resolution.dropReason) {
         await opts.repo.patchSession(sessionId, { current_task: null });
         await opts.repo.appendEvent({
@@ -313,7 +313,7 @@ export function startGoalAndGo(opts: StartGoalAndGoOptions): GoalAndGoHandle {
     if (event.type === "taskflow.continue_requested") {
       const session = await opts.repo.findSession(event.target_session_id);
       if (!session || await isHumanWaitActive(opts.repo, event.target_session_id)
-        || !allowAutoInject({ probe: opts.hasPendingQuestion, sessionId: event.target_session_id,
+        || !await allowAutoInject({ probe: opts.hasPendingQuestion, sessionId: event.target_session_id,
           source: GOAL_AND_GO_SOURCE, log: opts.log })) return;
       // 残作業 sweep が見つけた次タスク (event.text) はセッションの外から来た、指示されていない
       // タスクなので current_task に持ち込まない (2026-10-07 neco 指示)。セッション自身の作業だけを続ける。

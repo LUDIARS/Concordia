@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import type { SettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { startSupervisedInterval, type SupervisedIntervalHandle } from "../shared/loop-bulkhead.js";
-import { ControlBoardRepo } from "./board-repo.js";
+import { ControlBoardRepo, type ControlBoardRow } from "./board-repo.js";
 import type { ControlChannelSurface } from "./channel-surface.js";
 import { handleControlChannelPost, renderDispatchSummary, type ControlChannelPost } from "./channel-service.js";
 import { CONTROL_START_PROMPT, prepareControlWorkspace } from "./charter.js";
@@ -132,7 +132,7 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
   const side = createSideDialogue(deps.runOneShot);
   const endedLog = createEndedLog(deps.settings);
   const linkOf = safeLinkResolver(deps.sessionLink, deps.log);
-  const linkedBoardRows = (): ControlBoardRowWithLink[] => withSessionLinks(board.list(), linkOf);
+  const linkedBoardRows = (): Promise<ControlBoardRowWithLink[]> => withSessionLinks(board.list(), linkOf);
 
   async function postAlert(text: string): Promise<boolean> {
     if (!surface) return false;
@@ -213,7 +213,9 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
     try {
       const dotsLines = renderDotsStatusLines(await readDotsStatusSafely(deps.dotsStatus, deps.log), nowMs);
       const bridgeLines = renderExternalBridgeLines(await deps.externalBridges?.() ?? []);
-      const text = renderHourlySummary(board.list(), nowMs, endedLog.list(), linkOf, [...dotsLines, ...bridgeLines]);
+      const linked = await linkedBoardRows();
+      const links = new Map(linked.map((row) => [row.session_id, row.link ?? null]));
+      const text = renderHourlySummary(linked, nowMs, endedLog.list(), (sessionId) => links.get(sessionId) ?? null, [...dotsLines, ...bridgeLines]);
       if (!deliverProgressStatusToDiscord()) {
         deps.log.info(`control hourly summary withheld reason=${PROGRESS_STATUS_DROP_REASON} ${text}`);
         await deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
@@ -260,6 +262,8 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       holder: () => holders.read(),
       currentControlSessionId: () => supervisor.currentControlSessionId(),
       boardRows: linkedBoardRows,
+      /** リンク無しのボードの行 (同期。 状態だけを見る判定用)。 */
+      board: (): ControlBoardRow[] => board.list(),
       dispatch,
     },
     injectSource: CONTROL_INJECT_SOURCE,

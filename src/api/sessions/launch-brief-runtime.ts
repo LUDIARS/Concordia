@@ -48,8 +48,8 @@ export function createLaunchBriefRuntime(deps: LaunchBriefRuntimeDeps): LaunchBr
     isActive: async (sessionId) => (await deps.repo.findSession(sessionId))?.status === "active",
     readPromptFile: (path) => readFile(path, "utf8").catch(() => null),
     removeFile: (path) => files.remove(path),
-    postThread: (sessionId, text) => {
-      const message = deps.chat.insert({
+    postThread: async (sessionId, text) => {
+      const message = await deps.chat.insert({
         channel: "system", session_id: sessionId, author_label: LAUNCH_BRIEF_NOTICE_AUTHOR,
         text, in_reply_to: null, is_actionable: false,
       });

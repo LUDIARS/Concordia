@@ -114,9 +114,9 @@ app.post("/:id/permission-response", async (c) => {
     //     ケースを弾く。 これが無いと「回答したのに未回答カードが新規に生える」事故になる
     //     (回答は既に確定しているのに重複カードのせいで未送信に見える)。
     const existing = parsed.data.provider_request_id
-      ? deps.channelDirectory.findByProviderRequest(id, parsed.data.provider_request_id)
-      : deps.channelDirectory.findUnansweredByQuestion(id, parsed.data.question) ??
-        deps.channelDirectory.findRecentlyAnsweredByQuestion(id, parsed.data.question, ts - 600);
+      ? await deps.channelDirectory.findByProviderRequest(id, parsed.data.provider_request_id)
+      : (await deps.channelDirectory.findUnansweredByQuestion(id, parsed.data.question)) ??
+        (await deps.channelDirectory.findRecentlyAnsweredByQuestion(id, parsed.data.question, ts - 600));
     if (existing) {
       if (parsed.data.provider_request_id && (existing.kind !== (parsed.data.kind ?? "question")
         || existing.question !== parsed.data.question)) return c.json({ error: "provider_request_conflict" }, 409);
@@ -129,7 +129,7 @@ app.post("/:id/permission-response", async (c) => {
     // 弾かれる状態だった。 委託の自律性が成立しない。
     const run = await deps.delegation?.findRunByChildSession(id) ?? null;
     const parentSessionId = run?.parent_session_id ?? undefined;
-    const row = deps.channelDirectory.insert({
+    const row = await deps.channelDirectory.insert({
       session_id: id,
       kind: parsed.data.kind,
       providerRequestId: parsed.data.provider_request_id,
@@ -201,7 +201,7 @@ app.post("/:id/answer-question", async (c) => {
     // A retired question cannot accept any answer. Resolve that lifecycle conflict
     // before validating a stale client's answer shape, without exposing other sessions.
     if (body && typeof body === "object" && Number.isSafeInteger(body.question_id) && body.question_id > 0) {
-      const question = deps.channelDirectory.findById(body.question_id);
+      const question = await deps.channelDirectory.findById(body.question_id);
       if (question?.session_id === id && question.closed_at != null) {
         return c.json({ error: "question_closed" }, 409);
       }
@@ -258,7 +258,7 @@ app.post("/:id/escalate-question", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = EscalateQuestionSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const row = deps.channelDirectory.findById(parsed.data.question_id);
+    const row = await deps.channelDirectory.findById(parsed.data.question_id);
     if (!row || row.session_id !== id) return c.json({ error: "not_found" }, 404);
     if (row.closed_at != null) return c.json({ error: "question_closed" }, 409);
     if (row.answered_at !== null) return c.json({ error: "already_answered" }, 409);
@@ -275,10 +275,10 @@ app.post("/:id/pending-question/:qid/resolve", async (c) => {
     if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const qid = Number(c.req.param("qid"));
     if (!Number.isInteger(qid)) return c.json({ error: "invalid_qid" }, 400);
-    const row = deps.channelDirectory.findById(qid);
+    const row = await deps.channelDirectory.findById(qid);
     if (!row || row.session_id !== id) return c.json({ error: "not_found" }, 404);
     if ((row.answered_at !== null || row.closed_at != null)) return c.json({ ok: true, already: true });
-    deps.channelDirectory.markResolvedLocally(row.id);
+    await deps.channelDirectory.markResolvedLocally(row.id);
     const ts = nowSec();
     eventBus.emit({ type: "question.resolved", target_session_id: id, question_id: row.id, ts });
     await deps.repo.appendEvent({ session_id: id, ts, kind: "question_resolved", payload: { question_id: row.id } });

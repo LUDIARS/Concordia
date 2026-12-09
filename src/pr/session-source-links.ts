@@ -51,7 +51,7 @@ export async function resolveSessionSourceLinks(
   sessionId: string,
 ): Promise<PrSourceLink[]> {
   const links: PrSourceLink[] = [];
-  const discord = deps.discordChannels.findBySessionId(sessionId);
+  const discord = await deps.discordChannels.findBySessionId(sessionId);
   const guildId = deps.resolveDiscordGuildId();
   if (discord?.surface_message_id && guildId) {
     links.push({

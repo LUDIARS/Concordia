@@ -41,8 +41,8 @@ export function makeDiscordChannelDirectory(deps: DiscordChannelDirectoryDeps): 
   };
 
   return {
-    findSessionChannel(sessionId) {
-      const row = deps.sessionChannels.findBySessionId(sessionId);
+    async findSessionChannel(sessionId) {
+      const row = await deps.sessionChannels.findBySessionId(sessionId);
       return row ? { channel_id: row.channel_id, status: row.status } : null;
     },
     listMetaChannels() {
@@ -59,40 +59,38 @@ export function makeDiscordChannelDirectory(deps: DiscordChannelDirectoryDeps): 
       }
       return meta;
     },
-    insert(input) {
-      return toQuestion(deps.pendingQuestions.insert(input))!;
+    async insert(input) {
+      return toQuestion(await deps.pendingQuestions.insert(input))!;
     },
-    markEscalated(id) {
-      return deps.pendingQuestions.markEscalated(id);
+    async markEscalated(id) {
+      return await deps.pendingQuestions.markEscalated(id);
     },
-    listStaleParentRelayed(olderThanTs, limit) {
-      return deps.pendingQuestions
-        .listStaleParentRelayed(olderThanTs, limit)
-        .map((row) => toQuestion(row)!);
+    async listStaleParentRelayed(olderThanTs, limit) {
+      return (await deps.pendingQuestions.listStaleParentRelayed(olderThanTs, limit)).map((row) => toQuestion(row)!);
     },
-    findById(id) {
-      return toQuestion(deps.pendingQuestions.findById(id));
+    async findById(id) {
+      return toQuestion(await deps.pendingQuestions.findById(id));
     },
-    findByProviderRequest(sessionId, requestId) {
-      return toQuestion(deps.pendingQuestions.findByProviderRequest(sessionId, requestId));
+    async findByProviderRequest(sessionId, requestId) {
+      return toQuestion(await deps.pendingQuestions.findByProviderRequest(sessionId, requestId));
     },
-    findUnansweredByQuestion(sessionId, question) {
-      return toQuestion(deps.pendingQuestions.findUnansweredByQuestion(sessionId, question));
+    async findUnansweredByQuestion(sessionId, question) {
+      return toQuestion(await deps.pendingQuestions.findUnansweredByQuestion(sessionId, question));
     },
-    findRecentlyAnsweredByQuestion(sessionId, question, sinceTs) {
-      return toQuestion(deps.pendingQuestions.findRecentlyAnsweredByQuestion(sessionId, question, sinceTs));
+    async findRecentlyAnsweredByQuestion(sessionId, question, sinceTs) {
+      return toQuestion(await deps.pendingQuestions.findRecentlyAnsweredByQuestion(sessionId, question, sinceTs));
     },
-    markAnswered(id, answerIndex, answerText) {
-      deps.pendingQuestions.markAnswered(id, answerIndex, answerText);
+    async markAnswered(id, answerIndex, answerText) {
+      await deps.pendingQuestions.markAnswered(id, answerIndex, answerText);
     },
-    markAnsweredMulti(id, answerIndices, answerText) {
-      deps.pendingQuestions.markAnsweredMulti(id, answerIndices, answerText);
+    async markAnsweredMulti(id, answerIndices, answerText) {
+      await deps.pendingQuestions.markAnsweredMulti(id, answerIndices, answerText);
     },
-    markAnsweredOther(id, answerText) {
-      deps.pendingQuestions.markAnsweredOther(id, answerText);
+    async markAnsweredOther(id, answerText) {
+      await deps.pendingQuestions.markAnsweredOther(id, answerText);
     },
-    markResolvedLocally(id) {
-      deps.pendingQuestions.markResolvedLocally(id);
+    async markResolvedLocally(id) {
+      await deps.pendingQuestions.markResolvedLocally(id);
     },
   };
 }

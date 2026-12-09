@@ -72,9 +72,9 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
     const now = nowSec();
     for (const run of await input.runs.listActiveRuns()) {
       if (!run.child_session_id) continue;
-      const question = input.questions.findLatestUnanswered(run.child_session_id);
+      const question = await input.questions.findLatestUnanswered(run.child_session_id);
       if (!question || now - question.ts < detachSec) continue;
-      input.questions.appendQuestionNotice(question.id, "回答すると新しい run で再開します");
+      await input.questions.appendQuestionNotice(question.id, "回答すると新しい run で再開します");
       await input.runs.updateRunStatus(run.id, "blocked", `awaiting_question:${question.id}`);
       const session = await input.sessions.findSession(run.child_session_id);
       if (!session) continue;

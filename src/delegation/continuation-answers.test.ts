@@ -34,7 +34,7 @@ function source(runs: any[], questions: any[]) {
   const byId = new Map(runs.map((r) => [r.id, r]));
   return {
     findRun: async (id: string) => byId.get(id) ?? null,
-    listAnsweredBySession: (sessionId: string, _limit: number) =>
+    listAnsweredBySession: async (sessionId: string, _limit: number) =>
       questions.filter((q) => q.session_id === sessionId),
   };
 }
@@ -58,7 +58,7 @@ describe("continuationAnswerContext", () => {
   });
 
   it("requests every answered question rather than the repository's display default", async () => {
-    const listAnsweredBySession = vi.fn(() => []);
+    const listAnsweredBySession = vi.fn(async () => []);
     await continuationAnswerContext(run("solo"), { findRun: async () => null, listAnsweredBySession });
 
     expect(listAnsweredBySession).toHaveBeenCalledWith("sess-solo", -1);

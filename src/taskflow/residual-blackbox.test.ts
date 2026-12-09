@@ -9,7 +9,7 @@ function waitFixture(metadata = "{}") {
   const row={id:"session",status:"active",repo_path:"repo",repo_origin:"origin",branch:"feature",metadata} as SessionRow;
   const sessions={transaction(run: (tx: unknown) => unknown) { return run(this); }, findSession:()=>row,mergeMetadata:vi.fn((_id:string,patch:object)=>{row.metadata=JSON.stringify({...JSON.parse(row.metadata ?? "{}"),...patch});}),appendEvent:vi.fn()};
   const store={findForProject:vi.fn(async()=>[] as Array<{path:string}>),nextExecutable:vi.fn(async()=>({path:"actio:next"})),relativePath:(task:{path:string})=>task.path};
-  const input={sessionId:row.id,sessions,store,hasPendingQuestion:()=>false} as unknown as Parameters<typeof checkResidual>[0];
+  const input={sessionId:row.id,sessions,store,hasPendingQuestion: async ()=>false} as unknown as Parameters<typeof checkResidual>[0];
   return {row,sessions,store,input};
 }
 
@@ -76,7 +76,7 @@ describe("Actio residual continuation", () => {
   });
   it("keeps unanswered human questions ahead of candidate selection", async () => {
     const { input, nextExecutable } = fixture();
-    input.hasPendingQuestion = () => true;
+    input.hasPendingQuestion = async () => true;
     expect(await checkResidual(input)).toBe("waiting");
     expect(nextExecutable).not.toHaveBeenCalled();
   });

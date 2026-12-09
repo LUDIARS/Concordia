@@ -29,7 +29,7 @@ const DEFAULT_BATCH_LIMIT = 10;
 
 export interface QuestionEscalationDeps {
   /** 親へ預けたまま `olderThanTs` 以前から放置されている未回答質問。 */
-  listStale(olderThanTs: number, limit: number): EscalatableQuestionRow[];
+  listStale(olderThanTs: number, limit: number): Promise<EscalatableQuestionRow[]>;
   /** 1 件を人間へ上げる。 既に上げてある / 回答済みなら false。 */
   escalate(question: EscalatableQuestionRow): boolean | Promise<boolean>;
   /** 猶予 (秒)。 呼ぶたびに読むので設定変更が再起動なしで効く。 */
@@ -63,7 +63,7 @@ export async function sweepStaleParentQuestions(
   // 猶予が 0 以下 = 自動エスカレーション無効。 「即座に全部上げる」ではない
   // (親一次受けの意味が消えるため)。
   if (!(grace > 0)) return 0;
-  const rows = deps.listStale(now - grace, batchLimit);
+  const rows = await deps.listStale(now - grace, batchLimit);
   let escalated = 0;
   for (const row of rows) {
     try {
@@ -123,7 +123,7 @@ export interface QuestionEscalationWiring {
     listStaleParentRelayed(
       olderThanTs: number,
       limit: number,
-    ): Array<{
+    ): Promise<Array<{
       id: number;
       session_id: string;
       question: string;
@@ -132,7 +132,7 @@ export interface QuestionEscalationWiring {
       provider_request_id?: string | null;
       parent_session_id: string | null;
       multi_select: number;
-    }>;
+    }>>;
   };
   delegation?: EscalateDeps["delegation"];
   /** `options_json` を配信で使う形へ直す (db 層の parser をそのまま渡す)。 */
@@ -156,8 +156,8 @@ export function makeQuestionEscalationDeps(
     delegation: wiring.delegation,
   };
   return {
-    listStale: (olderThanTs, limit) =>
-      wiring.pendingQuestions.listStaleParentRelayed(olderThanTs, limit).map((row) => ({
+    listStale: async (olderThanTs, limit) =>
+      (await wiring.pendingQuestions.listStaleParentRelayed(olderThanTs, limit)).map((row) => ({
         id: row.id,
         session_id: row.session_id,
         question: row.question,
@@ -179,7 +179,7 @@ export interface EscalateDeps {
     appendEvent(e: { session_id: string; ts: number; kind: string; payload: unknown }): void | Promise<void>;
   };
   questions: {
-    markEscalated(id: number): boolean;
+    markEscalated(id: number): Promise<boolean>;
   };
   delegation?: { findRunByChildSession(sessionId: string): Promise<{ id: string } | null> } | undefined;
   now?: () => number;
@@ -218,7 +218,7 @@ export async function escalateQuestionToHuman(
   row: EscalatableQuestionRow,
   note: string | null,
 ): Promise<boolean> {
-  if (!deps.questions.markEscalated(row.id)) return false;
+  if (!(await deps.questions.markEscalated(row.id))) return false;
   const run = (await deps.delegation?.findRunByChildSession(row.session_id)) ?? null;
   const ts = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
   // 宛先は子 → 親の順で直近の human requester を引く (委託子の inject source は

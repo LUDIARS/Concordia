@@ -35,21 +35,21 @@ export interface PatrolChatPort {
     author_label?: string;
     metadata: Record<string, unknown>;
   }): Promise<ChatMessageRow>;
-  findById(id: number): ChatMessageRow | null;
+  findById(id: number): Promise<ChatMessageRow | null>;
   /**
    * 同じ宛先で afterId より後の人間の発言数 (bot / system / 巡回自身を除く)。
    * externalChannelId を指定すればその個別チャンネルの発言だけ、 null なら本社の発言だけ。
    */
-  countHumanAfter(channel: string, afterId: number, externalChannelId: string | null): number;
+  countHumanAfter(channel: string, afterId: number, externalChannelId: string | null): Promise<number>;
 }
 
 export interface PatrolReactionsPort {
-  reactorsByMessage(messageId: number): { distinct: number; fine: number; bad: number };
+  reactorsByMessage(messageId: number): Promise<{ distinct: number; fine: number; bad: number }>;
 }
 
 export interface PatrolDeliveryPort {
   /** 外部 (Discord) に届いた message の ID。 未記録なら null。 */
-  findExternalId(chatMessageId: number): string | null;
+  findExternalId(chatMessageId: number): Promise<string | null>;
 }
 
 /** rule の持ち主 (子会社) の既定値と稼働状態。 spec/plan/2026-10-15-patrol-subsidiary-rules-design.md §2。 */

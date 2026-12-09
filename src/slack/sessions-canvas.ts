@@ -33,7 +33,7 @@ export interface SessionsCanvasDeps {
   client: SessionsCanvasClient;
   hubChannelId: string;
   getSessions: () => Awaitable<SlackSessionIndexEntry[]>;
-  channelForSession: (sessionId: string) => string | null;
+  channelForSession: (sessionId: string) => Awaitable<string | null>;
   configGet: (key: string) => string | null;
   configSet: (key: string, value: string) => Promise<void>;
   configDelete: (key: string) => Promise<void>;
@@ -122,7 +122,11 @@ export class SessionsCanvasController {
   }
 
   private async apply(): Promise<void> {
-    const markdown = renderSessionsCanvas(await this.deps.getSessions(), this.deps.channelForSession);
+    const sessions = await this.deps.getSessions();
+    // 描画は同期なので、 セッションのチャンネルを先に読んでおく。
+    const channels = new Map<string, string | null>();
+    for (const session of sessions) channels.set(session.sessionId, await this.deps.channelForSession(session.sessionId));
+    const markdown = renderSessionsCanvas(sessions, (sessionId) => channels.get(sessionId) ?? null);
     const stored = this.deps.configGet(SESSIONS_CANVAS_KEY);
     if (stored) {
       try {

@@ -15,6 +15,7 @@
  * @implements spec/feature/agent-instructions-bridge.md — 受け口
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { InstructionAccessGate } from "../agent-instructions/public-access.js";
@@ -32,7 +33,7 @@ export interface AgentInstructionsDeps {
   deskIntake?: ReturnType<typeof createDeskAgentIntake>;
   access: InstructionAccessGate;
   /** 一覧の行に添える後追いの状態 (Muse の試遊結果の中継)。 無ければ添えない。 */
-  annotate?: (id: string) => Record<string, unknown> | null;
+  annotate?: (id: string) => Awaitable<Record<string, unknown> | null>;
   log?: { info: (detail: Record<string, unknown>, message: string) => void; warn: (detail: Record<string, unknown>, message: string) => void };
 }
 
@@ -153,10 +154,11 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
   app.get("/history", localOnly, async (c) => {
     const parsed = parseHistoryQuery((name) => c.req.query(name));
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const instructions = (await deps.service.history(parsed.value)).map((record) => {
-      const relay = deps.annotate?.(record.id) ?? null;
-      return relay ? { ...record, relay } : record;
-    });
+    const instructions = [];
+    for (const record of await deps.service.history(parsed.value)) {
+      const relay = (await deps.annotate?.(record.id)) ?? null;
+      instructions.push(relay ? { ...record, relay } : record);
+    }
     return c.json({ data: { instructions } }, 200);
   });
 

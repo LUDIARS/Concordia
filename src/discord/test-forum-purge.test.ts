@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DiscordAPIError, type Guild } from "discord.js";
 import Database from "better-sqlite3";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeDiscordTestSurfacesRepo } from "../db/discord-test-surfaces-repo.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { testForumAdminRouter } from "../api/test-forum-admin.js";
@@ -12,25 +12,25 @@ function unknownChannel(): DiscordAPIError {
   return new DiscordAPIError({ code: 10003, message: "Unknown Channel" }, 10003, 404, "GET", "/channels/x", {});
 }
 
-function seed(db: Database.Database, scope: string) {
-  const repo = makeDiscordTestSurfacesRepo(db, scope);
+async function seed(db: Database.Database, scope: string) {
+  const repo = makeDiscordTestSurfacesRepo(testDbPort(db), scope);
   const ids: number[] = [];
   for (const [index, threadId] of ["t-deleted", "t-missing", "t-failed", "t-open"].entries()) {
-    const row = repo.create({
+    const row = await repo.create({
       repoOrigin: "LUDIARS/Concordia", prNumber: 100 + index, headSha: "a".repeat(40), repoRootPath: "E:/Concordia",
       headBranch: `feat/${index}`, worktreePath: null, threadId, contentHash: null, checkStatus: null,
     });
     ids.push(row.id);
   }
-  for (const id of ids.slice(0, 3)) repo.close(id, "merged");
+  for (const id of ids.slice(0, 3)) await repo.close(id, "merged");
   return repo;
 }
 
 describe("purgeClosedTestThreads", () => {
   it("deletes only closed threads of its own scope and counts missing / failed ones", async () => {
     const db = makeTestDb();
-    const repo = seed(db, "sub:glab");
-    seed(db, "sub:other");
+    const repo = await seed(db, "sub:glab");
+    await seed(db, "sub:other");
     const deleted: string[] = [];
     const guild = {
       channels: {
@@ -46,7 +46,7 @@ describe("purgeClosedTestThreads", () => {
     expect(result).toEqual({ deleted: 1, missing: 1, failed: 1 });
     expect(deleted).toEqual(["t-deleted"]);
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Missing Permissions"));
-    expect(repo.listOpen().map((row) => row.thread_id)).toEqual(["t-open"]);
+    expect((await repo.listOpen()).map((row) => row.thread_id)).toEqual(["t-open"]);
   });
 });
 

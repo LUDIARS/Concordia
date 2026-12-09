@@ -35,7 +35,7 @@ export interface MergeReturnRelayState {
 export interface MergeReturnProgressLookups {
   buildStatus(buildKey: string): Promise<string | null>;
   instruction(id: string): Promise<MergeReturnInstructionLookup | null>;
-  relay?: ((instructionId: string) => MergeReturnRelayLookup | null) | undefined;
+  relay?: ((instructionId: string) => MergeReturnRelayLookup | null | Promise<MergeReturnRelayLookup | null>) | undefined;
 }
 
 export type MergeReturnView = MergeReturnRecord & {
@@ -62,13 +62,6 @@ export function mergeReturnInstructionState(
 // @ts-expect-error augur-inject
 mergeReturnInstructionState = contract(mergeReturnInstructionState, { ...augurContract_0edbaa77, contractId: 'gen5-return-C-5', mode: 'observe', sample: 1, where: 'src/conflux/merge-return-progress.ts:53', rule: 'contract-wrap', id: '0edbaa77' }); /* augur-inject:contract-wrap:0edbaa77 */
 
-function safely<T>(read: () => T): T | null {
-  try {
-    return read();
-  } catch {
-    return null;
-  }
-}
 
 /** 読めなければ null (同期に投げても、 reject しても)。 */
 async function safelyAwait<T>(read: () => Promise<T>): Promise<T | null> {
@@ -83,7 +76,7 @@ export async function projectMergeReturn(record: MergeReturnRecord, lookups: Mer
   const id = record.instruction_id;
   const instruction = id ? await safelyAwait(() => lookups.instruction(id)) : null;
   const state = mergeReturnInstructionState(id, instruction);
-  const relayRow = id && state === "done" && lookups.relay ? safely(() => lookups.relay!(id)) : null;
+  const relayRow = id && state === "done" && lookups.relay ? await safelyAwait(async () => await lookups.relay!(id)) : null;
   return {
     ...record,
     build_mode: mergeReturnBuildMode(record),

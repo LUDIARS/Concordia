@@ -32,7 +32,7 @@ export async function handleTestForumControl(
   control: { action: TestControlAction; surfaceId: number },
   deps: TestForumActionDeps,
 ): Promise<void> {
-  const surface = deps.surfaces.findOpen(control.surfaceId);
+  const surface = await deps.surfaces.findOpen(control.surfaceId);
   if (!surface) {
     await interaction.reply({ content: "このテスト候補は既に閉じられたため操作できません。", ephemeral: true });
     return;
@@ -84,14 +84,14 @@ async function updateConfig(
     // provider を跨ぐと effort 語彙も変わる。 新 provider で無効な値は、 その
     // provider の既定へ寄せる (無効値のまま spawn 引数へ渡さない)。
     const effort = isEffortSupported(config.provider, surface.effort) ? surface.effort : config.effort;
-    deps.surfaces.updateRunConfig(surface.id, { provider: config.provider, model: config.model, effort });
+    await deps.surfaces.updateRunConfig(surface.id, { provider: config.provider, model: config.model, effort });
   } else if (isEffortSupported(surface.provider, value)) {
-    deps.surfaces.updateRunConfig(surface.id, { provider: surface.provider, model: surface.model, effort: value });
+    await deps.surfaces.updateRunConfig(surface.id, { provider: surface.provider, model: surface.model, effort: value });
   } else {
     await interaction.reply({ content: "未知の effort 値のため設定を変更しませんでした。", ephemeral: true });
     return;
   }
-  const updated = deps.surfaces.findOpen(surface.id);
+  const updated = await deps.surfaces.findOpen(surface.id);
   if (!updated) throw new Error(`test surface disappeared while updating: ${surface.id}`);
   await interaction.update(renderTestForumControls(updated));
 }
@@ -121,7 +121,7 @@ export async function requestTestSpawn(
   // session.started より先に別のスレッド投稿が届くと、 session_id はまだ null のため
   // 旧実装は同じ surface から二重 spawn できた。DB の条件付き更新を起動要求の mutex
   // とし、プロセス内 Set では塞げない再起動・複数 Bot 間の競合も閉じる。
-  if (!deps.surfaces.markStarting(surface.id)) {
+  if (!await deps.surfaces.markStarting(surface.id)) {
     return { ok: false, error: "テストセッションは既に起動中または起動済みです。" };
   }
   const targetDirectory = surface.worktree_path || surface.repo_root_path;
@@ -157,12 +157,12 @@ export async function requestTestSpawn(
       },
     );
     if ("error" in result || !result.ok) {
-      deps.surfaces.resetStarting(surface.id);
+      await deps.surfaces.resetStarting(surface.id);
       return { ok: false, error: ("error" in result ? result.error : undefined) ?? "unknown" };
     }
     return { ok: true, pid: result.pid ?? null };
   } catch (error) {
-    deps.surfaces.resetStarting(surface.id);
+    await deps.surfaces.resetStarting(surface.id);
     return { ok: false, error: (error as Error).message };
   }
 }
@@ -197,7 +197,7 @@ async function startTest(
   }
   // session_id は Lictor の session.started 到着後に確定する。それまでは starting を
   // 描画して二重操作を抑え、同期 spawn 失敗時だけ requestTestSpawn が candidate へ戻す。
-  const starting = deps.surfaces.findOpen(surface.id);
+  const starting = await deps.surfaces.findOpen(surface.id);
   if (starting) {
     await interaction.editReply(renderTestForumControls(starting)).catch((error: unknown) => {
       deps.log.warn(`test-forum starting controls refresh failed surface=${surface.id}: ${(error as Error).message}`);

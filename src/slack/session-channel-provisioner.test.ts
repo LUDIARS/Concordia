@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeSlackSessionChannelsRepo } from "./session-channels-repo.js";
 import {
   buildSessionChannelNames,
@@ -27,7 +27,7 @@ const describeSession = () => ({
 });
 
 describe("Slack session channel provisioning", () => {
-  it("names the channel cc-<title> like the Discord channel body, then adds the session id and a hash", () => {
+  it("names the channel cc-<title> like the Discord channel body, then adds the session id and a hash", async () => {
     const names = buildSessionChannelNames("ABCDEF12-3456-7890", " 日本語 Hello___WORLD [Slack] " + "x".repeat(100));
     expect(names).toHaveLength(3);
     expect(names[0]).toMatch(/^cc-日本語-hello-world-slack-x+$/);
@@ -38,13 +38,13 @@ describe("Slack session channel provisioning", () => {
     expect(buildSessionChannelNames("session-1", "task")[0]).toBe("cc-task");
   });
 
-  it("falls back to the session id when there is no title", () => {
+  it("falls back to the session id when there is no title", async () => {
     expect(buildSessionChannelNames("s1", null)[0]).toBe("cc-s1-session");
     expect(buildSessionChannelNames("s1", "!!!")[0]).toBe("cc-s1-session");
   });
 
   it("coalesces concurrent ensure calls into one public channel", async () => {
-    const repo = makeSlackSessionChannelsRepo(makeTestDb(), () => 10);
+    const repo = makeSlackSessionChannelsRepo(testDbPort(makeTestDb()), () => 10);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const create = vi.fn(async () => {
@@ -67,7 +67,7 @@ describe("Slack session channel provisioning", () => {
   });
 
   it("uses the longer id after name_taken without falling back to a thread", async () => {
-    const repo = makeSlackSessionChannelsRepo(makeTestDb());
+    const repo = makeSlackSessionChannelsRepo(testDbPort(makeTestDb()));
     const create = vi.fn()
       .mockRejectedValueOnce({ data: { error: "name_taken" } })
       .mockResolvedValueOnce({ channel: { id: "C2", name: "cc-設計書から-slack-sessions-を実装-abcdef12-345" } });
@@ -79,16 +79,16 @@ describe("Slack session channel provisioning", () => {
   });
 
   it("retries persistence before creating another channel after a DB failure", async () => {
-    const baseRepo = makeSlackSessionChannelsRepo(makeTestDb());
+    const baseRepo = makeSlackSessionChannelsRepo(testDbPort(makeTestDb()));
     let shouldFail = true;
     const repo = {
       ...baseRepo,
-      upsert(input: Parameters<typeof baseRepo.upsert>[0]) {
+      async upsert(input: Parameters<typeof baseRepo.upsert>[0]) {
         if (shouldFail) {
           shouldFail = false;
           throw new Error("db unavailable");
         }
-        baseRepo.upsert(input);
+        await baseRepo.upsert(input);
       },
     };
     const create = vi.fn(async () => ({ channel: { id: "C1", name: "cc-task" } }));
@@ -108,8 +108,8 @@ describe("Slack session channel provisioning", () => {
   });
 
   it("renames the channel to the new title and moves on when the name is taken", async () => {
-    const repo = makeSlackSessionChannelsRepo(makeTestDb());
-    repo.upsert({ session_id: "s1", channel_id: "C1", channel_name: "cc-s1-session" });
+    const repo = makeSlackSessionChannelsRepo(testDbPort(makeTestDb()));
+    await repo.upsert({ session_id: "s1", channel_id: "C1", channel_name: "cc-s1-session" });
     const client = makeClient(vi.fn());
     const rename = vi.mocked(client.conversations.rename)
       .mockRejectedValueOnce({ data: { error: "name_taken" } });
@@ -118,24 +118,24 @@ describe("Slack session channel provisioning", () => {
     await provisioner.rename("s1", "録画と感想");
 
     expect(rename.mock.calls.map(([args]) => args.name)).toEqual(["cc-録画と感想", "cc-録画と感想-s1"]);
-    expect(repo.findBySessionId("s1")?.channel_name).toBe("cc-録画と感想-s1");
+    expect((await repo.findBySessionId("s1"))?.channel_name).toBe("cc-録画と感想-s1");
     await provisioner.rename("s1", "録画と感想");
     expect(rename).toHaveBeenCalledTimes(2);
   });
 
   it("does not rename an archived channel and keeps the name when Slack refuses", async () => {
-    const repo = makeSlackSessionChannelsRepo(makeTestDb());
-    repo.upsert({ session_id: "s1", channel_id: "C1", channel_name: "cc-s1-session" });
+    const repo = makeSlackSessionChannelsRepo(testDbPort(makeTestDb()));
+    await repo.upsert({ session_id: "s1", channel_id: "C1", channel_name: "cc-s1-session" });
     const client = makeClient(vi.fn());
     vi.mocked(client.conversations.rename).mockRejectedValueOnce({ data: { error: "missing_scope" } });
     const warn = vi.fn();
     const provisioner = new SlackSessionChannelProvisioner({ repo, client, describeSession, log: { info: vi.fn(), warn, error: vi.fn() } });
 
     await provisioner.rename("s1", "題");
-    expect(repo.findBySessionId("s1")?.channel_name).toBe("cc-s1-session");
+    expect((await repo.findBySessionId("s1"))?.channel_name).toBe("cc-s1-session");
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("missing_scope"));
 
-    repo.markArchived("s1", 5);
+    await repo.markArchived("s1", 5);
     await provisioner.rename("s1", "別の題");
     expect(client.conversations.rename).toHaveBeenCalledTimes(1);
   });

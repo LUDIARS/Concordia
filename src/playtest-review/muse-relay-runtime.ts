@@ -5,7 +5,7 @@
  * @implements spec/feature/playtest-review-notify.md — Muse の結果の中継
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { InstructionEventListener } from "../agent-instructions/instruction-events.js";
 import { SqliteMusePlaytestRelayStore } from "../db/muse-playtest-relays-repo.js";
 import { MusePlaytestRelay, type MuseRelayDeps } from "./muse-relay.js";
@@ -15,12 +15,13 @@ import { saveVoluptasReview } from "./voluptas-client.js";
 export const MUSE_RELAY_TICK_MS = 60_000;
 
 export interface MuseRelayRuntime {
-  viewOf: (id: string) => RelayView | null;
-  stop: () => void;
+  viewOf: (id: string) => Promise<RelayView | null>;
+  /** 周期と購読を止め、 走っている回を待つ。 */
+  stop: () => Promise<void>;
 }
 
 export function startMusePlaytestRelay(input: Omit<MuseRelayDeps, "store" | "save"> & {
-  db: Database.Database;
+  db: DbQueryable;
   subscribe: (listener: InstructionEventListener) => () => void;
   save?: MuseRelayDeps["save"];
   tickMs?: number;
@@ -31,12 +32,28 @@ export function startMusePlaytestRelay(input: Omit<MuseRelayDeps, "store" | "sav
     save: input.save ?? ((connection, runId, body) => saveVoluptasReview(connection, runId, body)),
   });
   const warn = (error: unknown) => input.log.warn({ error: error instanceof Error ? error.message : String(error) }, "muse playtest relay tick failed");
-  const unsubscribe = input.subscribe((event) => { relay.handle(event).catch(warn); });
-  relay.resume().catch(warn);
-  const timer = setInterval(() => { relay.tick().catch(warn); }, input.tickMs ?? MUSE_RELAY_TICK_MS);
+  const running = new Set<Promise<void>>();
+  const track = (work: Promise<void>): void => {
+    const settled: Promise<void> = work.catch(warn).finally(() => running.delete(settled));
+    running.add(settled);
+  };
+  // 前の回 (DB と外部への送信を待つ) が終わっていなければ次の回を飛ばす。
+  let ticking: Promise<void> | null = null;
+  const tick = (): void => {
+    if (ticking) return;
+    ticking = relay.tick().catch(warn).finally(() => { ticking = null; });
+    track(ticking);
+  };
+  const unsubscribe = input.subscribe((event) => { track(relay.handle(event)); });
+  track(relay.resume());
+  const timer = setInterval(tick, input.tickMs ?? MUSE_RELAY_TICK_MS);
   timer.unref?.();
   return {
     viewOf: (id) => relay.view(id),
-    stop: () => { clearInterval(timer); unsubscribe(); },
+    stop: async () => {
+      clearInterval(timer);
+      unsubscribe();
+      while (running.size > 0) await Promise.all([...running]);
+    },
   };
 }

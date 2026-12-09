@@ -8,11 +8,13 @@
  * @implements CC-RLYH-03
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "../../db/port/db-port.js";
+import type { DbQueryable } from "../../db/port/types.js";
 import { isFinalAnswerMessage } from "../../platform/relay-output-filter.js";
 import { isRelayableCanonicalMessage } from "../../platform/session-message-relay.js";
 import type { SessionMessagePayload } from "../../shared/session-message-types.js";
 import type { ExpectedRelayMessage } from "./stall-policy.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export interface RelayBoundSession {
   sessionId: string;
@@ -21,11 +23,11 @@ export interface RelayBoundSession {
 
 export interface RelayStallRepo {
   /** Discord の面が有効で、 セッションも有効なもの。 */
-  listBoundSessions(): RelayBoundSession[];
+  listBoundSessions(): Awaitable<RelayBoundSession[]>;
   /** `sinceSec` 以降の、 配達を期待する発言と配達記録。 */
-  expectedMessages(sessionId: string, sinceSec: number): ExpectedRelayMessage[];
+  expectedMessages(sessionId: string, sinceSec: number): Awaitable<ExpectedRelayMessage[]>;
   /** このセッションで最後に Discord へ配達された発言の時刻。 */
-  lastDeliveredTs(sessionId: string): number | null;
+  lastDeliveredTs(sessionId: string): Awaitable<number | null>;
 }
 
 const EXPECTED_SCAN_LIMIT = 200;
@@ -51,31 +53,28 @@ function readMetadata(raw: string | null): Record<string, unknown> | null {
   }
 }
 
-export function makeRelayStallRepo(db: Database.Database): RelayStallRepo {
-  const bound = db.prepare(
-    `SELECT sc.session_id AS sessionId, sc.channel_id AS channelId
+const BOUND_SQL = `SELECT sc.session_id AS sessionId, sc.channel_id AS channelId
        FROM discord_session_channels sc
        JOIN sessions s ON s.id = sc.session_id
-      WHERE sc.status = 'active' AND s.status = 'active'`,
-  );
-  const messages = db.prepare(
-    `SELECT m.id, m.ts, m.author_type, m.author_platform, m.content, m.metadata,
+      WHERE sc.status = 'active' AND s.status = 'active'`;
+
+const MESSAGES_SQL = `SELECT m.id, m.ts, m.author_type, m.author_platform, m.content, m.metadata,
             d.ts AS delivered_ts
        FROM session_messages m
        LEFT JOIN session_message_delivery d ON d.message_id = m.id AND d.platform = 'discord'
       WHERE m.session_id = ? AND m.author_type = 'assistant' AND m.ts >= ?
-      ORDER BY m.id DESC LIMIT ${EXPECTED_SCAN_LIMIT}`,
-  );
-  const lastDelivered = db.prepare(
-    `SELECT MAX(d.ts) AS ts
+      ORDER BY m.id DESC LIMIT ${EXPECTED_SCAN_LIMIT}`;
+
+const LAST_DELIVERED_SQL = `SELECT MAX(d.ts) AS ts
        FROM session_message_delivery d
        JOIN session_messages m ON m.id = d.message_id
-      WHERE m.session_id = ? AND d.platform = 'discord'`,
-  );
+      WHERE m.session_id = ? AND d.platform = 'discord'`;
+
+export function makeRelayStallRepo(db: DbQueryable): RelayStallRepo {
   return {
-    listBoundSessions: () => bound.all() as RelayBoundSession[],
-    expectedMessages(sessionId, sinceSec) {
-      const rows = messages.all(sessionId, sinceSec) as MessageRow[];
+    listBoundSessions: async () => await db.query<RelayBoundSession>(BOUND_SQL),
+    async expectedMessages(sessionId, sinceSec) {
+      const rows = await db.query<MessageRow>(MESSAGES_SQL, [sessionId, sinceSec]);
       const expected: ExpectedRelayMessage[] = [];
       for (const row of rows) {
         const metadata = readMetadata(row.metadata);
@@ -92,8 +91,8 @@ export function makeRelayStallRepo(db: Database.Database): RelayStallRepo {
       }
       return expected;
     },
-    lastDeliveredTs(sessionId) {
-      const row = lastDelivered.get(sessionId) as { ts: number | null } | undefined;
+    async lastDeliveredTs(sessionId) {
+      const row = await queryOne<{ ts: number | null }>(db, LAST_DELIVERED_SQL, [sessionId]);
       return row?.ts ?? null;
     },
   };

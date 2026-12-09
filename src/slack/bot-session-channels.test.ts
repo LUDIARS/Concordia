@@ -425,15 +425,15 @@ describe("Slack bot session-per-channel", () => {
     // その間に resume (session.started) が来たケースを再現する。
     const { platform, web, socket, db } = await startHarness();
     const { makeSlackSessionChannelsRepo } = await import("./session-channels-repo.js");
-    const channels = makeSlackSessionChannelsRepo(db);
+    const channels = makeSlackSessionChannelsRepo(testDbPort(db));
     await platform.ensureSessionSurface("session-1");
     void socket; // ハンドラは使わないが harness の型を揃えるため参照だけ保持
 
     eventBus.emit({ type: "session.ended", session_id: "session-1", ts: 100 });
-    await vi.waitFor(() => expect(channels.findBySessionId("session-1")?.archive_due_at).not.toBeNull());
+    await vi.waitFor(async () => expect((await channels.findBySessionId("session-1"))?.archive_due_at).not.toBeNull());
 
     eventBus.emit({ type: "session.started", session_id: "session-1", provider: "codex-cli", repo_path: "E:/repo", branch: null, ts: 101 });
-    await vi.waitFor(() => expect(channels.findBySessionId("session-1")?.archive_due_at).toBeNull());
+    await vi.waitFor(async () => expect((await channels.findBySessionId("session-1"))?.archive_due_at).toBeNull());
 
     expect(web.conversations.archive).not.toHaveBeenCalled();
     await platform.stop();

@@ -26,7 +26,7 @@ function seed() {
     if (over.delivered) await deliveries.put({ message_id: id, platform: "discord", external_id: `d${id}`, ts });
     return id;
   };
-  return { db, addSession, addMessage, repo: makeRelayStallRepo(db), deliveries };
+  return { db, addSession, addMessage, repo: makeRelayStallRepo(testDbPort(db)), deliveries };
 }
 
 describe("relay stall repo and snapshot (from stored messages and delivery records only)", () => {

@@ -27,7 +27,7 @@ export async function purgeClosedTestThreads(deps: {
   log: { info(message: string): void; warn(message: string): void };
 }): Promise<TestForumPurgeResult> {
   const result: TestForumPurgeResult = { deleted: 0, missing: 0, failed: 0 };
-  for (const surface of deps.surfaces.listClosed()) {
+  for (const surface of await deps.surfaces.listClosed()) {
     try {
       const thread = await deps.guild.channels.fetch(surface.thread_id).catch((error: unknown) => {
         if (error instanceof DiscordAPIError && error.code === UNKNOWN_CHANNEL) return null;

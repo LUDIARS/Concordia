@@ -15,7 +15,7 @@ interface SlackSessionSourceChannel {
 export interface SessionSourceLinkDeps {
   discordChannels: Pick<DiscordSessionChannelsRepo, "findBySessionId">;
   slackChannels: {
-    findBySessionId(sessionId: string): SlackSessionSourceChannel | null;
+    findBySessionId(sessionId: string): SlackSessionSourceChannel | null | Promise<SlackSessionSourceChannel | null>;
   };
   resolveDiscordGuildId(): string | null;
   resolveSlackBotToken(): string | null;
@@ -61,7 +61,7 @@ export async function resolveSessionSourceLinks(
     });
   }
 
-  const slack = deps.slackChannels.findBySessionId(sessionId);
+  const slack = await deps.slackChannels.findBySessionId(sessionId);
   const token = deps.resolveSlackBotToken();
   if (slack?.header_ts && token) {
     try {

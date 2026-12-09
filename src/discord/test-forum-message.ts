@@ -45,7 +45,7 @@ export async function handleTestForumMessage(
     return false;
   }
   if (channel.parentId !== deps.testForumId) return false;
-  const surface = deps.surfaces.listOpen().find((row) => row.thread_id === channel.id);
+  const surface = (await deps.surfaces.listOpen()).find((row) => row.thread_id === channel.id);
   if (!surface) return false;
   const text = msg.content.trim();
   const { images, files } = splitMessageAttachments(msg.attachments?.values() ?? []);

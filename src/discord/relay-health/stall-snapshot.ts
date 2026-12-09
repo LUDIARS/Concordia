@@ -45,12 +45,12 @@ export async function buildRelayHealthSnapshot(input: {
   include?: (sessionId: string) => Awaitable<boolean>;
 }): Promise<RelayHealthSnapshot> {
   const sessions: RelaySessionHealth[] = [];
-  for (const bound of input.repo.listBoundSessions()) {
+  for (const bound of await input.repo.listBoundSessions()) {
     if (input.include && !await input.include(bound.sessionId)) continue;
-    const lastDeliveredTs = input.repo.lastDeliveredTs(bound.sessionId);
+    const lastDeliveredTs = await input.repo.lastDeliveredTs(bound.sessionId);
     const judgement = judgeRelayStall({
       nowSec: input.nowSec,
-      expected: input.repo.expectedMessages(bound.sessionId, input.nowSec - RELAY_STALL_WINDOW_SEC),
+      expected: await input.repo.expectedMessages(bound.sessionId, input.nowSec - RELAY_STALL_WINDOW_SEC),
       lastDeliveredTs,
     });
     const drops = input.drops.forSession(bound.sessionId);

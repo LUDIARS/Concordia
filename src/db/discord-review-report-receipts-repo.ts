@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/db-port.js";
 
 /**
  * Test Forum 詳細レポートの配送受領台帳 (migration 107)。
@@ -15,75 +16,79 @@ export interface DiscordReviewReportReceiptRow {
 }
 
 export interface DiscordReviewReportReceiptsRepo {
-  list(threadId: string): DiscordReviewReportReceiptRow[];
+  list(threadId: string): Promise<DiscordReviewReportReceiptRow[]>;
   /** 旧版 footer 受領印の取り込みを完了したスレッドか。 */
-  hasImportedLegacyReceipts(threadId: string): boolean;
+  hasImportedLegacyReceipts(threadId: string): Promise<boolean>;
   /** 旧受領印で配送済みと確認した鍵と取り込み完了を 1 transaction で記録する。 */
-  importLegacyReceipts(threadId: string, reportKeys: readonly string[]): void;
+  importLegacyReceipts(threadId: string, reportKeys: readonly string[]): Promise<void>;
   /** 送信直前の記録。 配送済みの行は pending へ戻さない。 */
-  markPending(threadId: string, reportKey: string, attemptedAtMs: number): void;
-  markDelivered(threadId: string, reportKey: string, messageId: string | null): void;
+  markPending(threadId: string, reportKey: string, attemptedAtMs: number): Promise<void>;
+  markDelivered(threadId: string, reportKey: string, messageId: string | null): Promise<void>;
   /** 届いていないと照合できた pending を捨てる。 配送済みの行は消さない。 */
-  forgetPending(threadId: string, reportKey: string): void;
+  forgetPending(threadId: string, reportKey: string): Promise<void>;
 }
 
-export function makeDiscordReviewReportReceiptsRepo(
-  db: Database.Database,
-  scope = "",
-  nowMs: () => number = () => Date.now(),
-): DiscordReviewReportReceiptsRepo {
-  const insertDelivered = db.prepare(
-    `INSERT INTO discord_review_report_receipts
+const INSERT_DELIVERED = `INSERT INTO discord_review_report_receipts
        (scope, thread_id, report_key, state, message_id, attempted_at)
      VALUES (?, ?, ?, 'delivered', ?, ?)
      ON CONFLICT(scope, thread_id, report_key) DO UPDATE
        SET state = 'delivered',
-           message_id = COALESCE(excluded.message_id, discord_review_report_receipts.message_id)`,
-  );
-  const importLegacy = db.transaction((threadId: string, reportKeys: readonly string[]) => {
-    const at = nowMs();
-    for (const reportKey of reportKeys) insertDelivered.run(scope, threadId, reportKey, null, at);
-    db.prepare(
-      `INSERT INTO discord_review_report_threads (scope, thread_id, legacy_receipts_imported_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(scope, thread_id) DO NOTHING`,
-    ).run(scope, threadId, at);
-  });
+           message_id = COALESCE(excluded.message_id, discord_review_report_receipts.message_id)`;
+
+export function makeDiscordReviewReportReceiptsRepo(
+  db: DbQueryable,
+  scope = "",
+  nowMs: () => number = () => Date.now(),
+): DiscordReviewReportReceiptsRepo {
   return {
-    list(threadId) {
-      return db.prepare(
+    async list(threadId) {
+      return await db.query<DiscordReviewReportReceiptRow>(
         `SELECT report_key, state, message_id, attempted_at
            FROM discord_review_report_receipts
           WHERE scope = ? AND thread_id = ?
           ORDER BY attempted_at, report_key`,
-      ).all(scope, threadId) as DiscordReviewReportReceiptRow[];
+        [scope, threadId],
+      );
     },
-    hasImportedLegacyReceipts(threadId) {
-      return !!db.prepare(
-        "SELECT 1 FROM discord_review_report_threads WHERE scope = ? AND thread_id = ?",
-      ).get(scope, threadId);
+    async hasImportedLegacyReceipts(threadId) {
+      const rows = await db.query(
+        "SELECT 1 AS found FROM discord_review_report_threads WHERE scope = ? AND thread_id = ?",
+        [scope, threadId],
+      );
+      return rows.length > 0;
     },
-    importLegacyReceipts(threadId, reportKeys) {
-      importLegacy(threadId, reportKeys);
+    async importLegacyReceipts(threadId, reportKeys) {
+      const at = nowMs();
+      await inWriteTransaction(db, async (tx) => {
+        for (const reportKey of reportKeys) await tx.exec(INSERT_DELIVERED, [scope, threadId, reportKey, null, at]);
+        await tx.exec(
+          `INSERT INTO discord_review_report_threads (scope, thread_id, legacy_receipts_imported_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(scope, thread_id) DO NOTHING`,
+          [scope, threadId, at],
+        );
+      });
     },
-    markPending(threadId, reportKey, attemptedAtMs) {
-      db.prepare(
+    async markPending(threadId, reportKey, attemptedAtMs) {
+      await db.exec(
         `INSERT INTO discord_review_report_receipts
            (scope, thread_id, report_key, state, message_id, attempted_at)
          VALUES (?, ?, ?, 'pending', NULL, ?)
          ON CONFLICT(scope, thread_id, report_key) DO UPDATE
            SET attempted_at = excluded.attempted_at
          WHERE discord_review_report_receipts.state = 'pending'`,
-      ).run(scope, threadId, reportKey, attemptedAtMs);
+        [scope, threadId, reportKey, attemptedAtMs],
+      );
     },
-    markDelivered(threadId, reportKey, messageId) {
-      insertDelivered.run(scope, threadId, reportKey, messageId, nowMs());
+    async markDelivered(threadId, reportKey, messageId) {
+      await db.exec(INSERT_DELIVERED, [scope, threadId, reportKey, messageId, nowMs()]);
     },
-    forgetPending(threadId, reportKey) {
-      db.prepare(
+    async forgetPending(threadId, reportKey) {
+      await db.exec(
         `DELETE FROM discord_review_report_receipts
           WHERE scope = ? AND thread_id = ? AND report_key = ? AND state = 'pending'`,
-      ).run(scope, threadId, reportKey);
+        [scope, threadId, reportKey],
+      );
     },
   };
 }

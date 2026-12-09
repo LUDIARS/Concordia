@@ -628,8 +628,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       log,
     })
     : null;
-  const testSurfacesRepo = makeDiscordTestSurfacesRepo(deps.db, scope);
-  const reviewReportReceiptsRepo = makeDiscordReviewReportReceiptsRepo(deps.db, scope);
+  const testSurfacesRepo = makeDiscordTestSurfacesRepo(deps.dbPort, scope);
+  const reviewReportReceiptsRepo = makeDiscordReviewReportReceiptsRepo(deps.dbPort, scope);
   // reconcile close / スレッド投稿が共有するテスト・QA hooks。 close 時は旧経路の
   // delegation run (qa_run_id) に加え、 テスト開始で紐付いた session_id も畳む
   // (マージ等で投稿が閉じたら関連セッションも終わらせる)。
@@ -1729,7 +1729,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 配達の停止判定 (spec/feature/discord-relay-health.md)。 本社のボットだけが、 本社のセッションを見て
       // 報告チャンネルへ知らせる。 読み取りと投稿だけで、 配達の再送や修復はしない。
       if (!subsidiaryId && !relayStallTimer) {
-        const relayStallRepo = makeRelayStallRepo(deps.db);
+        const relayStallRepo = makeRelayStallRepo(deps.dbPort);
         const relayStallMonitor = createRelayStallMonitor({
           snapshot: async (nowSec) => await buildRelayHealthSnapshot({
             repo: relayStallRepo,
@@ -2988,7 +2988,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const state = await deps.readModel.getSessionRelayState(ev.session_id);
       const sessionId = ev.session_id;
       const testSurfaceId = readTestSurfaceId((await deps.sessionsRepo.findSession(sessionId))?.metadata ?? null);
-      const testSurface = testSurfaceId ? testSurfacesRepo.findOpen(testSurfaceId) : null;
+      const testSurface = testSurfaceId ? await testSurfacesRepo.findOpen(testSurfaceId) : null;
       const delegationRun = state?.delegationRunId ? await delegationRepo.findRun(state.delegationRunId) : null;
       const forumSpawn = parseForumSpawnTrigger(delegationRun?.triggered_by);
       if (delegationRun && !layout.forumMode && (!forumSpawn || forumSpawn.guildId !== guild.id)) {
@@ -3054,8 +3054,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
                 state,
               },
             );
-            testSurfacesRepo.markTesting(testSurface.id, sessionId, repoPath);
-            const updated = testSurfacesRepo.findOpen(testSurface.id);
+            await testSurfacesRepo.markTesting(testSurface.id, sessionId, repoPath);
+            const updated = await testSurfacesRepo.findOpen(testSurface.id);
             // 操作面の描き替えに失敗しても、 セッション自体の登録 (transcript replay /
             // 状態カード) は続ける。 次の reconcile で操作面は貼り直される。
             if (updated?.controls_message_id) {

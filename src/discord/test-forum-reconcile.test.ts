@@ -86,10 +86,10 @@ function surface(overrides: Partial<DiscordTestSurfaceRow> = {}): DiscordTestSur
 function harness(open: DiscordTestSurfaceRow[] = []) {
   const rows = [...open];
   const surfaces: DiscordTestSurfacesRepo = {
-    listRecordedPrKeys: vi.fn(() => rows.map((row) => ({ repoOrigin: row.repo_origin, prNumber: row.pr_number }))),
-    listOpen: vi.fn(() => rows.filter((row) => row.status === "open")),
-    listClosed: vi.fn(() => rows.filter((row) => row.status === "closed")),
-    create: vi.fn((input) => {
+    listRecordedPrKeys: vi.fn(async () => rows.map((row) => ({ repoOrigin: row.repo_origin, prNumber: row.pr_number }))),
+    listOpen: vi.fn(async () => rows.filter((row) => row.status === "open")),
+    listClosed: vi.fn(async () => rows.filter((row) => row.status === "closed")),
+    create: vi.fn(async (input) => {
       const row = surface({
         id: rows.length + 10,
         head_sha: input.headSha,
@@ -103,7 +103,7 @@ function harness(open: DiscordTestSurfaceRow[] = []) {
       rows.push(row);
       return row;
     }),
-    updateContent: vi.fn((id, input) => {
+    updateContent: vi.fn(async (id, input) => {
       const row = rows.find((entry) => entry.id === id);
       if (row) {
         row.head_sha = input.headSha;
@@ -111,31 +111,31 @@ function harness(open: DiscordTestSurfaceRow[] = []) {
         row.check_status = input.checkStatus;
       }
     }),
-    setQaRun: vi.fn((id, qaRunId) => {
+    setQaRun: vi.fn(async (id, qaRunId) => {
       const row = rows.find((entry) => entry.id === id);
       if (row) row.qa_run_id = qaRunId;
     }),
-    close: vi.fn((id, reason) => {
+    close: vi.fn(async (id, reason) => {
       const row = rows.find((entry) => entry.id === id);
       if (row) {
         row.status = "closed";
         row.close_reason = reason;
       }
     }),
-    findOpen: vi.fn((id) => rows.find((entry) => entry.id === id && entry.status === "open") ?? null),
+    findOpen: vi.fn(async (id) => rows.find((entry) => entry.id === id && entry.status === "open") ?? null),
     updateRunConfig: vi.fn(),
-    markStarting: vi.fn(() => true),
+    markStarting: vi.fn(async () => true),
     resetStarting: vi.fn(),
     markTesting: vi.fn(),
     setLocalPrId: vi.fn(),
-    claimMerge: vi.fn(() => false),
+    claimMerge: vi.fn(async () => false),
     releaseMerge: vi.fn(),
     markMerged: vi.fn(),
-    setControlsMessageId: vi.fn((id, messageId) => {
+    setControlsMessageId: vi.fn(async (id, messageId) => {
       const row = rows.find((entry) => entry.id === id);
       if (row) row.controls_message_id = messageId;
     }),
-    clearControlsMessageId: vi.fn((id) => {
+    clearControlsMessageId: vi.fn(async (id) => {
       const row = rows.find((entry) => entry.id === id);
       if (row) row.controls_message_id = null;
     }),
@@ -493,7 +493,7 @@ describe("reconcileTestForum", () => {
       content_hash: built.contentHash, check_status: "test_ok", run_state: "merging", session_id: "sess-1",
     })]);
     // 周期の始めに読んだ行はまだ testing (受付はその後に DB へ書かれた)。
-    h.surfaces.listOpen = vi.fn(() => h.rows.map((row) => ({ ...row, run_state: "testing" as const })));
+    h.surfaces.listOpen = vi.fn(async () => h.rows.map((row) => ({ ...row, run_state: "testing" as const })));
 
     await reconcileTestForum({ candidates: [built], ...h });
 

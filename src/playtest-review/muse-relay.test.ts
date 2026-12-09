@@ -55,7 +55,7 @@ function setup(options: {
   const pending: Array<Promise<void>> = [];
   const connection = options.connection === undefined ? { url: "http://voluptas.lan:3000", token: TOKEN } : options.connection;
   const makeRelay = () => new MusePlaytestRelay({
-    store: new SqliteMusePlaytestRelayStore(db),
+    store: new SqliteMusePlaytestRelayStore(testDbPort(db)),
     instructionType: async (id) => (await service.get(id))?.type ?? null,
     enabled: () => options.enabled ?? true,
     voluptas: () => {
@@ -83,7 +83,7 @@ function setup(options: {
     if (input.wait === false) { pending.length = 0; await new Promise((resolve) => setTimeout(resolve, 20)); } else await settle();
     return id;
   };
-  const store = new SqliteMusePlaytestRelayStore(db);
+  const store = new SqliteMusePlaytestRelayStore(testDbPort(db));
   return {
     db, clock, logs, saves, announced, notes, store, finish, settle,
     relay: () => relay,
@@ -116,7 +116,7 @@ describe("detail.review の検証 (CC-MUSE-RELAY-INV-02)", () => {
     const id = await env.finish({ detail: { note: "no review" } });
     expect(env.saves).toHaveLength(0);
     expect(env.announced).toHaveLength(0);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "skipped", announceState: "skipped", error: expect.stringContaining("review_missing") });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "skipped", announceState: "skipped", error: expect.stringContaining("review_missing") });
     expect(env.notes).toEqual([{ id, text: expect.stringContaining("review_missing") }]);
   });
 
@@ -125,7 +125,7 @@ describe("detail.review の検証 (CC-MUSE-RELAY-INV-02)", () => {
     const id = await env.finish({ detail: { review: { ...review, bad: [] } } });
     expect(env.saves).toHaveLength(0);
     expect(env.announced).toHaveLength(0);
-    expect(env.relay().view(id)?.error).toContain("review_invalid: bad");
+    expect((await env.relay().view(id))?.error).toContain("review_invalid: bad");
   });
 });
 
@@ -145,7 +145,7 @@ describe("Voluptas への保存と告知 (CC-MUSE-RELAY-INV-03 / 04)", () => {
       "persona", "reflection", "run_id", "screen", "source", "summary", "ticks", "turns",
     ]);
     expect(env.announced).toEqual([{ ...review, voluptasId: "aipt_0001" }]);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "saved", voluptasId: "aipt_0001", announceState: "delivered" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "saved", voluptasId: "aipt_0001", announceState: "delivered" });
     expect(env.notes).toEqual([{ id, text: "中継: Voluptas 保存 aipt_0001 / 告知 1 件" }]);
     await env.relay().tick();
     expect(env.announced).toHaveLength(1);
@@ -156,17 +156,17 @@ describe("Voluptas への保存と告知 (CC-MUSE-RELAY-INV-03 / 04)", () => {
     const env = setup({ save: async () => answers.shift()! });
     const id = await env.finish({ detail: { review } });
     expect(env.announced).toHaveLength(0);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "pending", announceState: "pending", attempts: 1 });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "pending", announceState: "pending", attempts: 1 });
     await env.relay().tick();
     expect(env.saves).toHaveLength(1);
     env.clock.now += 60_000;
     await env.relay().tick();
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "pending", attempts: 2 });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "pending", attempts: 2 });
     expect(env.announced).toHaveLength(0);
     env.clock.now += 120_000;
     await env.relay().tick();
     expect(env.announced).toEqual([{ ...review, voluptasId: "aipt_0002" }]);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "saved", attempts: 3, announceState: "delivered" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "saved", attempts: 3, announceState: "delivered" });
   });
 
   it("gives up after the retry limit and announces without a record id", async () => {
@@ -177,7 +177,7 @@ describe("Voluptas への保存と告知 (CC-MUSE-RELAY-INV-03 / 04)", () => {
       await env.relay().tick();
     }
     expect(env.saves).toHaveLength(MUSE_RELAY_MAX_ATTEMPTS);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "failed", announceState: "delivered" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "failed", announceState: "delivered" });
     expect(env.announced).toEqual([{ ...review, voluptasId: null }]);
   });
 
@@ -187,7 +187,7 @@ describe("Voluptas への保存と告知 (CC-MUSE-RELAY-INV-03 / 04)", () => {
     env.clock.now += 6 * 60 * 60 * 1000;
     await env.relay().tick();
     expect(env.saves).toHaveLength(1);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "failed", announceState: "delivered" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "failed", announceState: "delivered" });
     expect(env.announced).toEqual([{ ...review, voluptasId: null }]);
     expect(env.notes[0]!.text).toContain("Voluptas 保存失敗");
   });
@@ -197,20 +197,20 @@ describe("Voluptas への保存と告知 (CC-MUSE-RELAY-INV-03 / 04)", () => {
     const id = await env.finish({ detail: { review } });
     expect(env.saves).toHaveLength(0);
     expect(env.announced).toEqual([{ ...review, voluptasId: null }]);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "skipped", announceState: "delivered" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "skipped", announceState: "delivered" });
   });
 
   it("retries when the key cannot be read instead of skipping the save", async () => {
     const env = setup({ connection: "unreadable" });
     const id = await env.finish({ detail: { review } });
     expect(env.announced).toHaveLength(0);
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "pending", error: expect.stringContaining("鍵を読めません") });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "pending", error: expect.stringContaining("鍵を読めません") });
   });
 
   it("records an announcement that reached no destination as failed", async () => {
     const env = setup({ announce: async () => ({ ...delivered, delivered: [], failed: [{ target: { kind: "cc-channel", target: "" }, error: "HTTP 500" }] }) });
     const id = await env.finish({ detail: { review } });
-    expect(env.relay().view(id)).toMatchObject({ announceState: "failed", error: expect.stringContaining("announce_failed") });
+    expect(await env.relay().view(id)).toMatchObject({ announceState: "failed", error: expect.stringContaining("announce_failed") });
   });
 
   it("does not record the same instruction twice", async () => {
@@ -226,18 +226,18 @@ describe("再起動を跨いだ二重告知の止め (CC-MUSE-RELAY-INV-04)", ()
   it("marks an interrupted announcement as unknown and never resends it", async () => {
     const env = setup({ announce: () => new Promise(() => {}) });
     const id = await env.finish({ detail: { review }, wait: false });
-    expect(env.relay().view(id)).toMatchObject({ voluptasState: "saved", announceState: "announcing" });
+    expect(await env.relay().view(id)).toMatchObject({ voluptasState: "saved", announceState: "announcing" });
     const restarted = env.restart();
     await restarted.resume();
-    expect(restarted.view(id)).toMatchObject({ announceState: "failed", error: ANNOUNCE_UNKNOWN_ON_RESTART });
+    expect(await restarted.view(id)).toMatchObject({ announceState: "failed", error: ANNOUNCE_UNKNOWN_ON_RESTART });
     await restarted.tick();
     expect(env.announced).toHaveLength(1);
   });
 
   it("resumes a saved row whose announcement had not started", async () => {
     const env = setup();
-    env.store.insertIfAbsent({ instructionId: "inst:muse:20261124T000000Z:aaaaaa", runId: review.runId, finishedAt: "2026-11-24T00:00:00Z", reviewJson: JSON.stringify(review), voluptasState: "pending", announceState: "pending", error: null }, env.clock.now);
-    env.store.recordSave("inst:muse:20261124T000000Z:aaaaaa", { state: "saved", voluptasId: "aipt_0009", error: null, attempts: 1, nextAttemptAt: null }, env.clock.now);
+    await env.store.insertIfAbsent({ instructionId: "inst:muse:20261124T000000Z:aaaaaa", runId: review.runId, finishedAt: "2026-11-24T00:00:00Z", reviewJson: JSON.stringify(review), voluptasState: "pending", announceState: "pending", error: null }, env.clock.now);
+    await env.store.recordSave("inst:muse:20261124T000000Z:aaaaaa", { state: "saved", voluptasId: "aipt_0009", error: null, attempts: 1, nextAttemptAt: null }, env.clock.now);
     await env.restart().resume();
     expect(env.saves).toHaveLength(0);
     expect(env.announced).toEqual([{ ...review, voluptasId: "aipt_0009" }]);

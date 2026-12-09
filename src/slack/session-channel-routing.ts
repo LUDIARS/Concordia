@@ -18,7 +18,7 @@ export async function routeSlackChannelMessage(input: {
   event: SlackChannelMessage;
   hubChannelId: string;
   botUserId: string | null;
-  sessionForChannel: (channelId: string) => string | null;
+  sessionForChannel: (channelId: string) => Awaitable<string | null>;
   /**
    * session の現在の状態 (active かどうか) を確認する。 未指定なら従来どおり状態を
    * 確認せずルーティングする (呼び出し側が未対応のときの後方互換)。 終了済み
@@ -32,7 +32,7 @@ export async function routeSlackChannelMessage(input: {
   if (event.subtype) return { kind: "ignore", reason: "subtype" };
   if (event.bot_id || (input.botUserId && event.user === input.botUserId)) return { kind: "ignore", reason: "bot" };
   if (event.thread_ts) return { kind: "ignore", reason: "thread_reply" };
-  const sessionId = input.sessionForChannel(event.channel);
+  const sessionId = await input.sessionForChannel(event.channel);
   if (sessionId) {
     // 終了済み (archive 待ち等でチャンネルがまだ残っている) session への投稿は
     // inject 扱いにしない。 session 状態を検査せず素通しすると、 もう応答しない

@@ -5,7 +5,7 @@
  */
 import type Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeDiscordTestSurfacesRepo } from "../db/discord-test-surfaces-repo.js";
 import type { RevisorLocalPrDetail } from "../pr/revisor-test-workflow-client.js";
 import { reconcileTestForum, type TestForumSurfaceAdapter, type TestForumTerminalPr } from "./test-forum-reconcile.js";
@@ -38,14 +38,14 @@ function terminal(repoOrigin: string, prNumber: number): TestForumTerminalPr {
 }
 
 /** 投稿済み (閉じた) の PR を n 件記録する。 */
-function seedClosed(db: Database.Database, origin: string, count: number): void {
-  const repo = makeDiscordTestSurfacesRepo(db);
+async function seedClosed(db: Database.Database, origin: string, count: number): Promise<void> {
+  const repo = makeDiscordTestSurfacesRepo(testDbPort(db));
   for (let number = 1; number <= count; number++) {
-    const row = repo.create({
+    const row = await repo.create({
       repoOrigin: origin, prNumber: number, headSha: "a".repeat(40), repoRootPath: "E:/Concordia",
       headBranch: `feat/${number}`, worktreePath: null, threadId: `t-${number}`, contentHash: null, checkStatus: null,
     });
-    repo.close(row.id, "merged");
+    await repo.close(row.id, "merged");
   }
 }
 
@@ -53,7 +53,7 @@ describe("terminal PR backfill reads recorded PRs once", () => {
   it("does not issue more SQL as the number of recorded terminal PRs grows", async () => {
     const countPrepares = async (recorded: number): Promise<{ prepares: number; fetched: string[] }> => {
       const db = makeTestDb();
-      seedClosed(db, "LUDIARS/Concordia", recorded);
+      await seedClosed(db, "LUDIARS/Concordia", recorded);
       const terminals = [
         ...Array.from({ length: recorded }, (_, index) => terminal("LUDIARS/Concordia", index + 1)),
         terminal("LUDIARS/Concordia", 999),
@@ -62,7 +62,7 @@ describe("terminal PR backfill reads recorded PRs once", () => {
       const prepare = vi.spyOn(db, "prepare");
       await reconcileTestForum({
         candidates: [], terminalPullRequests: terminals, getTerminalDetail,
-        surfaces: makeDiscordTestSurfacesRepo(db), adapter: adapter(),
+        surfaces: makeDiscordTestSurfacesRepo(testDbPort(db)), adapter: adapter(),
       });
       return { prepares: prepare.mock.calls.length, fetched: getTerminalDetail.mock.calls.map(([id]) => String(id)) };
     };
@@ -76,11 +76,11 @@ describe("terminal PR backfill reads recorded PRs once", () => {
 
   it("matches recorded PRs case-insensitively on the origin, like the old lower() lookup", async () => {
     const db = makeTestDb();
-    seedClosed(db, "ludiars/concordia", 1);
+    await seedClosed(db, "ludiars/concordia", 1);
     const getTerminalDetail = vi.fn(async () => finalDetail());
     const result = await reconcileTestForum({
       candidates: [], terminalPullRequests: [terminal("LUDIARS/Concordia", 1)], getTerminalDetail,
-      surfaces: makeDiscordTestSurfacesRepo(db), adapter: adapter(),
+      surfaces: makeDiscordTestSurfacesRepo(testDbPort(db)), adapter: adapter(),
     });
     expect(getTerminalDetail).not.toHaveBeenCalled();
     expect(result.created).toBe(0);
@@ -88,11 +88,11 @@ describe("terminal PR backfill reads recorded PRs once", () => {
 
   it("only sees PRs recorded in its own scope", async () => {
     const db = makeTestDb();
-    seedClosed(db, "LUDIARS/Concordia", 1);
+    await seedClosed(db, "LUDIARS/Concordia", 1);
     const getTerminalDetail = vi.fn(async () => finalDetail());
     const result = await reconcileTestForum({
       candidates: [], terminalPullRequests: [terminal("LUDIARS/Concordia", 1)], getTerminalDetail,
-      surfaces: makeDiscordTestSurfacesRepo(db, "sub:child"), adapter: adapter(),
+      surfaces: makeDiscordTestSurfacesRepo(testDbPort(db), "sub:child"), adapter: adapter(),
     });
     expect(getTerminalDetail).toHaveBeenCalledOnce();
     expect(result.created).toBe(1);
@@ -105,7 +105,7 @@ describe("terminal PR backfill reads recorded PRs once", () => {
       candidates: [],
       terminalPullRequests: [terminal("LUDIARS/Concordia", 7), terminal("ludiars/concordia", 7)],
       getTerminalDetail,
-      surfaces: makeDiscordTestSurfacesRepo(db), adapter: adapter(),
+      surfaces: makeDiscordTestSurfacesRepo(testDbPort(db)), adapter: adapter(),
     });
     expect(getTerminalDetail).toHaveBeenCalledOnce();
     expect(result.created).toBe(1);
@@ -113,8 +113,8 @@ describe("terminal PR backfill reads recorded PRs once", () => {
 
   it("does not read recorded PRs when there is no terminal PR to check", async () => {
     const db = makeTestDb();
-    const repo = makeDiscordTestSurfacesRepo(db);
-    const listRecordedPrKeys = vi.fn(() => repo.listRecordedPrKeys?.() ?? []);
+    const repo = makeDiscordTestSurfacesRepo(testDbPort(db));
+    const listRecordedPrKeys = vi.fn(async () => (await repo.listRecordedPrKeys?.()) ?? []);
     const surfaces = { ...repo, listRecordedPrKeys };
     await reconcileTestForum({ candidates: [], terminalPullRequests: [], getTerminalDetail: vi.fn(), surfaces, adapter: adapter() });
     expect(listRecordedPrKeys).not.toHaveBeenCalled();

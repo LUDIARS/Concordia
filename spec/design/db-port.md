@@ -350,3 +350,26 @@ worker の lease: `WorkerLeaseHandle.stop()` は async にし、DB を閉じる�
 2 本目でまだ同期のまま残した所 (3 本目で移す): `chat_mutation_outbox`、PR の審査レポートの受領、Discord の試験の面の repo、
 muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、Discord のチームの面の生の SQL、Slack のセッションの中継の repo、
 個人データの repo と `/v1/privacy`。
+
+### 3 本目: Slack の中継・Discord の試験の面・中継の周りの台帳
+
+口へ移した repo:
+
+| repo | 表 |
+|---|---|
+| `makeSlackSessionChannelsRepo`・`makeSlackSessionThreadsRepo`・`makeSlackMessageMapRepo` | `slack_session_channels`・`slack_session_threads`・`slack_message_map` |
+| `makeDiscordTestSurfacesRepo` | `discord_test_surfaces` (作成は `RETURNING *`) |
+| `makeDiscordReviewReportReceiptsRepo` | `discord_review_report_receipts`・`discord_review_report_threads` (旧受領印の取り込みは 1 つの書き込みのトランザクション) |
+| `ChatMutationOutboxRepo` | `chat_mutation_outbox` (chat-worker) |
+| `SqliteMusePlaytestRelayStore` | `muse_playtest_relays` (告知の途中で止まった行の片付けは 1 つの書き込みのトランザクション) |
+| `makeRelayStallRepo` | 中継の滞留の判定の読み取り (`discord_session_channels`・`session_messages`・配達の記録) |
+
+- Slack のチャンネルの用意 (`SlackSessionChannelProvisioner.ensure`) は、DB を読む前に進行中の表へ入れる (並んだ 2 つの要求が両方チャンネルを作らないように)。
+- Sessions Canvas の描画とチャンネルの振り分けは同期の関数のまま、セッションのチャンネルを先に読んで渡す。
+- PR の出典のリンク (`resolveSessionSourceLinks`) が Slack のチャンネルの行を待たずに読んでいた所を直した。
+- chat-worker の書き込みの退避 (`installChatMutationOutbox`) と muse の試遊の中継の周期は、前の回が終わっていなければ次の回を飛ばす。
+  止めるときは走っている回を待つ (DB を閉じる前に)。
+- 審査レポートの受領の台帳 (`ThreadReceiptLedger`)・中継の滞留の口 (`RelayStallRepo`)・muse の中継の見え方 (`viewOf`)・指令の履歴の注記 (`annotate`)・
+  merge return の中継の読み取りは Promise を返す。
+
+3 本目でまだ同期のまま残した所 (4 本目で移す): Discord のチームの面の生の SQL、個人データの repo と `/v1/privacy`。

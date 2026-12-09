@@ -74,7 +74,7 @@ async function readBotPosts(thread: AnyThreadChannel, notBeforeMs: number): Prom
 
 function threadLedger(repo: DiscordReviewReportReceiptsRepo, threadId: string): ThreadReceiptLedger {
   return {
-    list: () => repo.list(threadId).map((row) => ({
+    list: async () => (await repo.list(threadId)).map((row) => ({
       key: row.report_key,
       state: row.state,
       messageId: row.message_id,
@@ -97,14 +97,14 @@ export async function postReviewDocuments(
   const ledger = threadLedger(receipts, thread.id);
   await deliverReviewDocuments(documents, {
     readReceipts: async (messages) => {
-      const recorded = ledger.list();
-      const legacyImported = ledger.legacyImported();
+      const recorded = await ledger.list();
+      const legacyImported = await ledger.legacyImported();
       const window = receiptHistoryWindow(recorded, legacyImported);
       const history = window ? await readBotPosts(thread, window.notBeforeMs) : null;
       return await settleReceipts({ messages, receipts: recorded, legacyImported, history, ledger });
     },
     send: async (message) => {
-      ledger.markPending(message.key, nowMs());
+      await ledger.markPending(message.key, nowMs());
       const sent = await thread.send({
         content: message.content,
         allowedMentions: NO_MENTIONS,
@@ -115,7 +115,7 @@ export async function postReviewDocuments(
           Buffer.from(message.attachment.text, "utf8"), { name: message.attachment.name },
         )] } : {}),
       });
-      ledger.markDelivered(message.key, sent.id);
+      await ledger.markDelivered(message.key, sent.id);
     },
   });
 }

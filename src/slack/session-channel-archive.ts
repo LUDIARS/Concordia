@@ -51,15 +51,15 @@ export class SlackSessionArchiveLifecycle {
    */
   async scheduleStale(): Promise<void> {
     const due = this.now() + this.deps.delaySeconds;
-    for (const row of this.deps.repo.listStaleUnscheduled()) {
-      this.deps.repo.scheduleArchive(row.session_id, due);
+    for (const row of await this.deps.repo.listStaleUnscheduled()) {
+      await this.deps.repo.scheduleArchive(row.session_id, due);
       this.deps.log?.info(`Slack session channel archive scheduled for a finished session session=${row.session_id} channel=${row.channel_id}`);
     }
   }
 
   async schedule(sessionId: string): Promise<void> {
     const now = this.now();
-    this.deps.repo.scheduleArchive(sessionId, now + this.deps.delaySeconds);
+    await this.deps.repo.scheduleArchive(sessionId, now + this.deps.delaySeconds);
     if (this.deps.delaySeconds === 0) await this.sweep();
   }
 
@@ -69,8 +69,8 @@ export class SlackSessionArchiveLifecycle {
    * 予約が立った後、 archived_at が付く前に再開されたら、 このキャンセルをしないと
    * 次の sweep でアクティブなチャンネルが誤って archive されてしまう。
    */
-  cancel(sessionId: string): void {
-    this.deps.repo.cancelArchive(sessionId);
+  async cancel(sessionId: string): Promise<void> {
+    await this.deps.repo.cancelArchive(sessionId);
   }
 
   sweep(): Promise<void> {
@@ -91,14 +91,14 @@ export class SlackSessionArchiveLifecycle {
   }
 
   private async runSweep(): Promise<void> {
-    this.deps.repo.cancelRevivedArchives();
+    await this.deps.repo.cancelRevivedArchives();
     await this.scheduleStale();
-    for (const row of this.deps.repo.listDueForArchive(this.now())) {
+    for (const row of await this.deps.repo.listDueForArchive(this.now())) {
       try {
         const result = await this.archive(row.channel_id);
         if (result.ok === false) throw new Error("conversations.archive returned ok=false");
         const archivedAt = this.now();
-        this.deps.repo.markArchived(row.session_id, archivedAt);
+        await this.deps.repo.markArchived(row.session_id, archivedAt);
         this.deps.log?.info(`Slack session channel archived session=${row.session_id} channel=${row.channel_id}`);
         await this.deps.onArchived?.(row.session_id);
       } catch (error) {

@@ -218,7 +218,7 @@ export async function reconcileTestForum(input: {
   // キーは candidatesByPr と同じ prKey で作る (SQL の lower() は ASCII しか畳まないので混ぜない)。
   // 照合中にこの Set が古くなることはない: 終局ループでは行を作らず、 同じ scope の照合は直列に走る。
   const recordedKeys = terminals.length > 0 && input.getTerminalDetail && input.surfaces.listRecordedPrKeys
-    ? new Set(input.surfaces.listRecordedPrKeys().map((row) => prKey(row.repoOrigin, row.prNumber)))
+    ? new Set((await input.surfaces.listRecordedPrKeys()).map((row) => prKey(row.repoOrigin, row.prNumber)))
     : null;
   const candidateKeys = new Set(candidates.map((candidate) => prKey(candidate.repoOrigin, candidate.prNumber)));
   // A quick review can merge between open-list polls. Only fetch new report-capable
@@ -253,7 +253,7 @@ export async function reconcileTestForum(input: {
     prKey(pullRequest.repoOrigin, pullRequest.prNumber),
     pullRequest,
   ]));
-  const existing = input.surfaces.listOpen();
+  const existing = await input.surfaces.listOpen();
   const keptKeys = new Set<string>();
   let closed = 0;
   let updated = 0;
@@ -276,12 +276,12 @@ export async function reconcileTestForum(input: {
    */
   const renderControls = async (surfaceId: number): Promise<void> => {
     if (!input.adapter.render) return;
-    const current = input.surfaces.findOpen(surfaceId);
+    const current = await input.surfaces.findOpen(surfaceId);
     if (!current || current.controls_message_id) return;
     const renderedRunState = current.run_state;
     const rendered = await input.adapter.render(current);
-    input.surfaces.setControlsMessageId(surfaceId, rendered.controlsMessageId);
-    const latest = input.surfaces.findOpen(surfaceId);
+    await input.surfaces.setControlsMessageId(surfaceId, rendered.controlsMessageId);
+    const latest = await input.surfaces.findOpen(surfaceId);
     if (latest && latest.run_state !== renderedRunState && input.adapter.refreshControls) {
       await input.adapter.refreshControls(latest);
     }
@@ -295,7 +295,7 @@ export async function reconcileTestForum(input: {
         await isolate(key, async () => {
           await input.adapter.close(surface, "candidate-unavailable");
           if (input.qa) await input.qa.end(surface);
-          input.surfaces.close(surface.id, "candidate-unavailable");
+          await input.surfaces.close(surface.id, "candidate-unavailable");
           closed += 1;
         });
         continue;
@@ -328,7 +328,7 @@ export async function reconcileTestForum(input: {
         if (terminal?.status === "merged") await input.adapter.postMerged(surface, terminal);
         await input.adapter.close(surface, closeReason);
         if (input.qa) await input.qa.end(surface);
-        input.surfaces.close(surface.id, closeReason);
+        await input.surfaces.close(surface.id, closeReason);
         closed += 1;
       });
       continue;
@@ -337,7 +337,7 @@ export async function reconcileTestForum(input: {
       await isolate(key, async () => {
         await input.adapter.close(surface, "spawn-target-updated");
         if (input.qa) await input.qa.end(surface);
-        input.surfaces.close(surface.id, "spawn-target-updated");
+        await input.surfaces.close(surface.id, "spawn-target-updated");
         closed += 1;
       });
       continue;
@@ -350,7 +350,7 @@ export async function reconcileTestForum(input: {
     if (surface.controls_message_id && !hasTestControls(candidate) && input.adapter.clearControls) {
       await isolate(`${key}:clear-controls`, async () => {
         await input.adapter.clearControls!(surface);
-        input.surfaces.clearControlsMessageId(surface.id);
+        await input.surfaces.clearControlsMessageId(surface.id);
       });
     }
     // 操作面の導入前に立った投稿 (controls_message_id 未設定) には、 head が変わるまで
@@ -366,9 +366,9 @@ export async function reconcileTestForum(input: {
         await input.adapter.postReviewReport?.(surface, candidate);
         if (isAnnouncedTransition(surface.check_status, candidate.checkStatus)) {
           // 通知に添えるマージボタンは、送る直前の受付状態で出し分ける。
-          await input.adapter.postStatusChange(input.surfaces.findOpen(surface.id) ?? surface, candidate);
+          await input.adapter.postStatusChange(await input.surfaces.findOpen(surface.id) ?? surface, candidate);
         }
-        input.surfaces.updateContent(surface.id, {
+        await input.surfaces.updateContent(surface.id, {
           headSha: candidate.headSha,
           contentHash: candidate.contentHash,
           checkStatus: candidate.checkStatus,
@@ -387,7 +387,7 @@ export async function reconcileTestForum(input: {
     await isolate(key, async () => {
       const posted = await withResolvedMentions(candidate, resolvedMentions, input.resolveMentions);
       const createdSurface = await input.adapter.create(posted);
-      const row = input.surfaces.create({
+      const row = await input.surfaces.create({
         repoOrigin: candidate.repoOrigin,
         prNumber: candidate.prNumber,
         headSha: candidate.headSha,
@@ -405,7 +405,7 @@ export async function reconcileTestForum(input: {
       if (isAnnouncedStatus(posted.checkStatus)) {
         await input.adapter.postStatusChange(row, posted);
       }
-      input.surfaces.updateContent(row.id, {
+      await input.surfaces.updateContent(row.id, {
         headSha: candidate.headSha,
         contentHash: candidate.contentHash,
         checkStatus: candidate.checkStatus,

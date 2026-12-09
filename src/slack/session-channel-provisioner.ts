@@ -105,15 +105,17 @@ export class SlackSessionChannelProvisioner {
   ensure(sessionId: string): Promise<SlackSessionChannelRow> {
     const pending = this.inFlight.get(sessionId);
     if (pending) return pending;
-    const existing = this.deps.repo.findBySessionId(sessionId);
-    const task = (existing ? this.ensureHeader(existing) : this.provision(sessionId))
-      .finally(() => this.inFlight.delete(sessionId));
+    // 印は await の前に付ける (並んだ 2 つの要求が両方チャンネルを作らないように)。
+    const task = (async () => {
+      const existing = await this.deps.repo.findBySessionId(sessionId);
+      return existing ? await this.ensureHeader(existing) : await this.provision(sessionId);
+    })().finally(() => this.inFlight.delete(sessionId));
     this.inFlight.set(sessionId, task);
     return task;
   }
 
   async refreshMetadata(sessionId: string, topic?: string): Promise<void> {
-    const row = this.deps.repo.findBySessionId(sessionId);
+    const row = await this.deps.repo.findBySessionId(sessionId);
     if (!row) return;
     const description = await this.deps.describeSession(sessionId);
     await this.setMetadata(row.channel_id, sessionId, topic ?? description.topic);
@@ -124,7 +126,7 @@ export class SlackSessionChannelProvisioner {
    * 既にその名前なら何もしない。 他の channel と名前が重なれば次の候補へ進む。 失敗は warn に残す。
    */
   async rename(sessionId: string, title: string): Promise<void> {
-    const row = this.deps.repo.findBySessionId(sessionId);
+    const row = await this.deps.repo.findBySessionId(sessionId);
     if (!row || row.archived_at !== null) return;
     const names = buildSessionChannelNames(sessionId, title);
     if (names.includes(row.channel_name)) return;
@@ -132,7 +134,7 @@ export class SlackSessionChannelProvisioner {
       try {
         const renamed = await this.deps.client.conversations.rename({ channel: row.channel_id, name });
         const channelName = renamed.channel?.name ?? name;
-        this.deps.repo.upsert({ session_id: sessionId, channel_id: row.channel_id, channel_name: channelName });
+        await this.deps.repo.upsert({ session_id: sessionId, channel_id: row.channel_id, channel_name: channelName });
         this.deps.log?.info(`Slack session channel renamed session=${sessionId} channel=${row.channel_id} name=${channelName}`);
         return;
       } catch (error) {
@@ -147,7 +149,7 @@ export class SlackSessionChannelProvisioner {
   private async provision(sessionId: string): Promise<SlackSessionChannelRow> {
     const unpersisted = this.unpersistedChannels.get(sessionId);
     if (unpersisted) {
-      this.persistCreatedChannel(unpersisted);
+      await this.persistCreatedChannel(unpersisted);
       this.unpersistedChannels.delete(sessionId);
       return this.ensureHeader(unpersisted);
     }
@@ -185,7 +187,7 @@ export class SlackSessionChannelProvisioner {
       };
       await this.setMetadata(channelId, sessionId, description.topic);
       try {
-        this.persistCreatedChannel(row);
+        await this.persistCreatedChannel(row);
       } catch (error) {
         this.unpersistedChannels.set(sessionId, row);
         this.deps.log?.error(
@@ -199,8 +201,8 @@ export class SlackSessionChannelProvisioner {
     throw new Error(`Slack session channel names exhausted after name_taken session=${sessionId}`);
   }
 
-  private persistCreatedChannel(row: SlackSessionChannelRow): void {
-    this.deps.repo.upsert({
+  private async persistCreatedChannel(row: SlackSessionChannelRow): Promise<void> {
+    await this.deps.repo.upsert({
       session_id: row.session_id,
       channel_id: row.channel_id,
       channel_name: row.channel_name,
@@ -213,7 +215,7 @@ export class SlackSessionChannelProvisioner {
     if (row.header_ts) return row;
     const pendingHeader = this.unpersistedHeaders.get(row.session_id);
     if (pendingHeader) {
-      this.deps.repo.setHeaderTs(row.session_id, pendingHeader);
+      await this.deps.repo.setHeaderTs(row.session_id, pendingHeader);
       this.unpersistedHeaders.delete(row.session_id);
       return { ...row, header_ts: pendingHeader };
     }
@@ -226,7 +228,7 @@ export class SlackSessionChannelProvisioner {
     });
     if (!posted.ts) throw new Error(`Slack session header returned no ts session=${row.session_id}`);
     try {
-      this.deps.repo.setHeaderTs(row.session_id, posted.ts);
+      await this.deps.repo.setHeaderTs(row.session_id, posted.ts);
     } catch (error) {
       this.unpersistedHeaders.set(row.session_id, posted.ts);
       this.deps.log?.error(

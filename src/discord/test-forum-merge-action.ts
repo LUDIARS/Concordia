@@ -88,7 +88,7 @@ async function runMerge(surface: DiscordTestSurfaceRow, deps: TestForumMergeDeps
   if (!target) {
     return { kind: "failed", detail: "Revisor の local PR を repo と PR 番号から解決できませんでした。マージは要求していません。" };
   }
-  if (!surface.local_pr_id) deps.surfaces.setLocalPrId(surface.id, target.id);
+  if (!surface.local_pr_id) await deps.surfaces.setLocalPrId(surface.id, target.id);
   if (target.status === "merged") return { kind: "merged", how: "already_merged" };
   if (target.status !== "open") {
     return { kind: "failed", detail: "Revisor でこの local PR は open ではないため、マージは要求していません。" };
@@ -127,22 +127,22 @@ export async function mergeTest(
   }
   // 受付は DB の条件付き更新で 1 件に絞る。 同時クリック・操作面と通知の両方のボタン・
   // 同期中の再押下でも、Revisor へのマージ要求は 1 回しか出ない。
-  if (!deps.surfaces.claimMerge(surface.id)) {
-    const current = deps.surfaces.findOpen(surface.id);
+  if (!await deps.surfaces.claimMerge(surface.id)) {
+    const current = await deps.surfaces.findOpen(surface.id);
     await interaction.reply({
       content: stateRejection(current) ?? "この候補は現在マージを受け付けられません。",
       ephemeral: true,
     });
     return;
   }
-  const claimed = deps.surfaces.findOpen(surface.id) ?? { ...surface, run_state: "merging" as const };
+  const claimed = await deps.surfaces.findOpen(surface.id) ?? { ...surface, run_state: "merging" as const };
   const pressedControls = interaction.message.id === claimed.controls_message_id;
   try {
     // 受付応答そのものでボタンを外す。 通知の投稿は審査結果の記録なので、ボタンだけを外す。
     await interaction.update(pressedControls ? renderTestForumControls(claimed) : { components: [] });
   } catch (error) {
     // Revisor へはまだ何も要求していない。 受付を示せなかった操作は実行せず、再操作できるよう戻す。
-    deps.surfaces.releaseMerge(surface.id);
+    await deps.surfaces.releaseMerge(surface.id);
     deps.log.warn(`test-forum merge acknowledgement failed surface=${surface.id}: ${(error as Error).message}`);
     return;
   }
@@ -169,9 +169,9 @@ export async function mergeTest(
 
   if (outcome.kind === "merged") {
     // マージの記録を先に確定させる。 以降の Discord 更新の失敗はマージ結果を変えない。
-    deps.surfaces.markMerged(surface.id);
+    await deps.surfaces.markMerged(surface.id);
     deps.log.info(`test-forum merge completed surface=${surface.id} outcome=${outcome.how}`);
-    const merged = deps.surfaces.findOpen(surface.id);
+    const merged = await deps.surfaces.findOpen(surface.id);
     if (ui) {
       await bestEffort("completion notice", () =>
         ui.postNotice(merged ?? claimed, mergeSucceededNotice(surface.pr_number, userId, outcome.how)));
@@ -188,8 +188,8 @@ export async function mergeTest(
     }
     return;
   }
-  deps.surfaces.releaseMerge(surface.id);
-  const released = deps.surfaces.findOpen(surface.id) ?? claimed;
+  await deps.surfaces.releaseMerge(surface.id);
+  const released = await deps.surfaces.findOpen(surface.id) ?? claimed;
   if (ui) {
     await bestEffort("failure notice", () =>
       ui.postNotice(released, mergeFailedNotice(surface.pr_number, userId, outcome.detail)));

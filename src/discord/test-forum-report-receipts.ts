@@ -10,6 +10,7 @@
  * 受領印を投稿へ表示しないため、nonce による短期の重複抑止だけに頼らない。
  * @implements SPEC-DISCORD-REVIEW-REPORT
  */
+import type { Awaitable } from "../shared/awaitable.js";
 import type { ReviewReportMessage } from "./test-forum-report-delivery.js";
 
 export interface ReportReceipt {
@@ -38,14 +39,14 @@ export interface ThreadReportPost {
 }
 
 export interface ThreadReceiptLedger {
-  list(): ReportReceipt[];
+  list(): Awaitable<ReportReceipt[]>;
   /** 旧版 footer 受領印の取り込みを完了したスレッドか。 */
-  legacyImported(): boolean;
+  legacyImported(): Awaitable<boolean>;
   /** 旧受領印で配送済みと確認した鍵と、取り込み完了を原子的に記録する。 */
-  importLegacy(keys: readonly string[]): void;
-  markPending(key: string, attemptedAtMs: number): void;
-  markDelivered(key: string, messageId: string | null): void;
-  forget(key: string): void;
+  importLegacy(keys: readonly string[]): Awaitable<void>;
+  markPending(key: string, attemptedAtMs: number): Awaitable<void>;
+  markDelivered(key: string, messageId: string | null): Awaitable<void>;
+  forget(key: string): Awaitable<void>;
 }
 
 /** 送信直前に記録した時刻と Discord の投稿時刻のずれの許容幅。 */
@@ -82,19 +83,19 @@ async function isSamePost(post: ThreadReportPost, message: ReviewReportMessage):
   return await attachment.readText() === message.attachment.text;
 }
 
-function importLegacyReceipts(
+async function importLegacyReceipts(
   messages: readonly ReviewReportMessage[],
   history: readonly ThreadReportPost[],
   delivered: Set<string>,
   ledger: ThreadReceiptLedger,
-): void {
+): Promise<void> {
   const footers = new Set(history.flatMap((post) => (post.legacyReceiptKey ? [post.legacyReceiptKey] : [])));
   const imported = messages
     .filter((message) => !delivered.has(message.key)
       && message.legacyKeys.length > 0
       && message.legacyKeys.every((key) => footers.has(key)))
     .map((message) => message.key);
-  ledger.importLegacy(imported);
+  await ledger.importLegacy(imported);
   for (const key of imported) delivered.add(key);
 }
 
@@ -111,7 +112,7 @@ export async function settleReceipts(input: {
     .map((receipt) => receipt.key));
   const history = input.history;
   if (!history) return delivered;
-  if (!input.legacyImported) importLegacyReceipts(input.messages, history, delivered, input.ledger);
+  if (!input.legacyImported) await importLegacyReceipts(input.messages, history, delivered, input.ledger);
   const messagesByKey = new Map(input.messages.map((message) => [message.key, message]));
   // 別の受領に結び付いた投稿を、同じ本文の別文書の証拠として二重に使わない。
   const claimedPosts = new Set(input.receipts.flatMap((receipt) => (receipt.messageId ? [receipt.messageId] : [])));
@@ -128,11 +129,11 @@ export async function settleReceipts(input: {
     }
     if (matched) {
       claimedPosts.add(matched.id);
-      input.ledger.markDelivered(receipt.key, matched.id);
+      await input.ledger.markDelivered(receipt.key, matched.id);
       delivered.add(receipt.key);
     } else {
       // 投稿は届いていない (または今の文書に含まれない)。 送るなら pending からやり直す。
-      input.ledger.forget(receipt.key);
+      await input.ledger.forget(receipt.key);
     }
   }
   return delivered;

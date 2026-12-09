@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface ChatMutationOutboxRow {
   id: number;
@@ -12,31 +13,35 @@ export interface ChatMutationOutboxRow {
 }
 
 export class ChatMutationOutboxRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  enqueue(input: { method: string; path: string; bodyJson: string | null }, now = Date.now()): number {
-    const result = this.db.prepare(
+  async enqueue(input: { method: string; path: string; bodyJson: string | null }, now = Date.now()): Promise<number> {
+    const row = await queryOne<{ id: number }>(this.db,
       `INSERT INTO chat_mutation_outbox(method, path, body_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    ).run(input.method, input.path, input.bodyJson, now, now);
-    return Number(result.lastInsertRowid);
+       VALUES (?, ?, ?, ?, ?) RETURNING id`,
+      [input.method, input.path, input.bodyJson, now, now],
+    );
+    if (!row) throw new Error("chat_mutation_outbox insert returned no row");
+    return Number(row.id);
   }
 
-  list(limit = 50): ChatMutationOutboxRow[] {
-    return this.db.prepare(
+  async list(limit = 50): Promise<ChatMutationOutboxRow[]> {
+    return await this.db.query<ChatMutationOutboxRow>(
       `SELECT * FROM chat_mutation_outbox ORDER BY created_at ASC, id ASC LIMIT ?`,
-    ).all(Math.max(1, Math.min(500, limit))) as ChatMutationOutboxRow[];
+      [Math.max(1, Math.min(500, limit))],
+    );
   }
 
-  remove(id: number): void {
-    this.db.prepare(`DELETE FROM chat_mutation_outbox WHERE id = ?`).run(id);
+  async remove(id: number): Promise<void> {
+    await this.db.exec(`DELETE FROM chat_mutation_outbox WHERE id = ?`, [id]);
   }
 
-  markAttempt(id: number, error: string, now = Date.now()): void {
-    this.db.prepare(
+  async markAttempt(id: number, error: string, now = Date.now()): Promise<void> {
+    await this.db.exec(
       `UPDATE chat_mutation_outbox
        SET attempts = attempts + 1, last_error = ?, updated_at = ?
        WHERE id = ?`,
-    ).run(error.slice(0, 1000), now, id);
+      [error.slice(0, 1000), now, id],
+    );
   }
 }

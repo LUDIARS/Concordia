@@ -913,7 +913,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 鍵は DB の外 (env CONCORDIA_SECRET_KEY、 無ければ cwd の concordia.secret.key) に置く。
   const slackConfig = makeSlackConfigRepo(dbPort);
   await slackConfig.ready;
-  const slackChannels = makeSlackSessionChannelsRepo(db);
+  const slackChannels = makeSlackSessionChannelsRepo(dbPort);
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,
     keyFile: join(process.cwd(), "concordia.secret.key"),
@@ -2886,7 +2886,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // LAN 内の Voluptas へ保存してから既存の告知を内部呼び出しする。 公開経路は増やさない (CC-MUSE-RELAY-INV-06)。
   // Voluptas の接続先と鍵は設定画面の 1 系統 (schema_meta、鍵は secret-box)。 鍵を読めないときは throw → 再試行に回す。
   const musePlaytestRelay = startMusePlaytestRelay({
-    db,
+    db: dbPort,
     subscribe: agentInstructions.subscribeEvents,
     instructionType: async (id) => (await agentInstructions.routes.service.get(id))?.type ?? null,
     enabled: () => readMetaSetting("playtest_notify.muse_relay_enabled") !== "false" && readMetaSetting("playtest_notify.muse_relay_enabled") !== "0",
@@ -2911,7 +2911,7 @@ export async function startBackend(): Promise<BackendHandle> {
         const session = await repo.findSession(id);
         return session?.status === "active" && controlRuntime.isControlSession(session);
       }),
-      annotate: (id) => { const view = musePlaytestRelay.viewOf(id); return view ? { ...view } : null; },
+      annotate: async (id) => { const view = await musePlaytestRelay.viewOf(id); return view ? { ...view } : null; },
     },
     lineWebhook: {
       targets: () => readLineWebhookTargets(readMetaSetting("services.line_webhook_targets")),
@@ -3054,7 +3054,7 @@ export async function startBackend(): Promise<BackendHandle> {
     staff: staffRepo,
     inputAuthority: ownerInputAuthority,
     powerShellAudit: createPowerShellAudit(db),
-    relayHealth: { repo: makeRelayStallRepo(db), drops: relayDropRecorder },
+    relayHealth: { repo: makeRelayStallRepo(dbPort), drops: relayDropRecorder },
     personalData: {
       // 組織キー予算の表と止めた依頼者の印は HMAC で持つので、 本人の ID から持っている全部の鍵の版で HMAC を作って引く (§10.4)。
       repo: new PersonalDataRepo(db, {
@@ -4150,6 +4150,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   resources.own("developer tool tests", async () => { toolAugur.close(); await toolTestJobs.close(); });
   resources.own("workflow bindings", () => workflowBindings.stop());
+  resources.own("muse playtest relay", () => musePlaytestRelay.stop());
   resources.own("web push", () => stopWebPushService());
   resources.own("settings refresh", () => stopSettingsRefresh());
   resources.own("sweeper", () => sweeper.stop());

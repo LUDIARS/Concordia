@@ -2,7 +2,8 @@
 // session_id ↔ (channel_id, thread_ts) を保持し、egress は thread に投稿、
 // ingress は thread 返信 → session 逆引きに使う。schema.ts が table の正本。
 
-import type { Database } from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
 
@@ -17,44 +18,34 @@ export interface SlackSessionThreadRow {
 }
 
 export interface SlackSessionThreadsRepo {
-  findBySessionId(sessionId: string): SlackSessionThreadRow | null;
-  findByThreadTs(channelId: string, threadTs: string): SlackSessionThreadRow | null;
-  upsert(input: { session_id: string; channel_id: string; thread_ts: string; status?: SlackThreadStatus }): void;
-  setStatus(sessionId: string, status: SlackThreadStatus): void;
+  findBySessionId(sessionId: string): Promise<SlackSessionThreadRow | null>;
+  findByThreadTs(channelId: string, threadTs: string): Promise<SlackSessionThreadRow | null>;
+  upsert(input: { session_id: string; channel_id: string; thread_ts: string; status?: SlackThreadStatus }): Promise<void>;
+  setStatus(sessionId: string, status: SlackThreadStatus): Promise<void>;
 }
 
-export function makeSlackSessionThreadsRepo(db: Database): SlackSessionThreadsRepo {
+export function makeSlackSessionThreadsRepo(db: DbQueryable): SlackSessionThreadsRepo {
   return {
-    findBySessionId(sessionId) {
-      const row = db
-        .prepare("SELECT * FROM slack_session_threads WHERE session_id = ?")
-        .get(sessionId) as SlackSessionThreadRow | undefined;
-      return row ?? null;
+    async findBySessionId(sessionId) {
+      return await queryOne<SlackSessionThreadRow>(db, "SELECT * FROM slack_session_threads WHERE session_id = ?", [sessionId]);
     },
-    findByThreadTs(channelId, threadTs) {
-      const row = db
-        .prepare("SELECT * FROM slack_session_threads WHERE channel_id = ? AND thread_ts = ?")
-        .get(channelId, threadTs) as SlackSessionThreadRow | undefined;
-      return row ?? null;
+    async findByThreadTs(channelId, threadTs) {
+      return await queryOne<SlackSessionThreadRow>(db,
+        "SELECT * FROM slack_session_threads WHERE channel_id = ? AND thread_ts = ?", [channelId, threadTs]);
     },
-    upsert(input) {
-      db.prepare(
+    async upsert(input) {
+      await db.exec(
         `INSERT INTO slack_session_threads (session_id, channel_id, thread_ts, status, ts)
-         VALUES (@session_id, @channel_id, @thread_ts, @status, @ts)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(session_id) DO UPDATE SET
            channel_id = excluded.channel_id,
            thread_ts  = excluded.thread_ts,
            status     = excluded.status`,
-      ).run({
-        session_id: input.session_id,
-        channel_id: input.channel_id,
-        thread_ts: input.thread_ts,
-        status: input.status ?? "active",
-        ts: nowSec(),
-      });
+        [input.session_id, input.channel_id, input.thread_ts, input.status ?? "active", nowSec()],
+      );
     },
-    setStatus(sessionId, status) {
-      db.prepare("UPDATE slack_session_threads SET status = ? WHERE session_id = ?").run(status, sessionId);
+    async setStatus(sessionId, status) {
+      await db.exec("UPDATE slack_session_threads SET status = ? WHERE session_id = ?", [status, sessionId]);
     },
   };
 }

@@ -230,7 +230,7 @@ async function main(): Promise<void> {
   const wsUrl = `ws://${backendHost}:${cfg.port}/ws`;
   const mutationOutbox = installChatMutationOutbox({
     baseUrl: concordiaUrl,
-    repo: new ChatMutationOutboxRepo(db),
+    repo: new ChatMutationOutboxRepo(dbPort),
     log,
   });
   const channels = makeDiscordSessionChannelsRepo(dbPort);
@@ -464,7 +464,7 @@ async function main(): Promise<void> {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
       clearInterval(reconcileTimer);
-      mutationOutbox.stop();
+      await mutationOutbox.stop();
       bridge.stop();
       await subsidiaryManager.stopAll().catch(() => {});
       if (discordBot) await discordBot.stop().catch(() => {});

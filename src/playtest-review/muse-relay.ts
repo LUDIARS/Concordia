@@ -97,17 +97,17 @@ export class MusePlaytestRelay {
     const extraction = extractMuseReview(event.detail);
     const now = this.now();
     if (!extraction.ok) {
-      const inserted = this.deps.store.insertIfAbsent({
+      const inserted = await this.deps.store.insertIfAbsent({
         instructionId: event.id, runId: null, finishedAt: event.finishedAt, reviewJson: null,
         voluptasState: "skipped", announceState: "skipped", error: extraction.reason,
       }, now);
       if (inserted) {
         this.deps.log.warn({ id: event.id, reason: extraction.reason }, "muse playtest result was not relayed");
-        this.report(event.id, event.agent);
+        await this.report(event.id, event.agent);
       }
       return Promise.resolve();
     }
-    const inserted = this.deps.store.insertIfAbsent({
+    const inserted = await this.deps.store.insertIfAbsent({
       instructionId: event.id, runId: extraction.review.runId, finishedAt: event.finishedAt, reviewJson: JSON.stringify(extraction.review),
       voluptasState: "pending", announceState: "pending", error: null,
     }, now);
@@ -116,9 +116,9 @@ export class MusePlaytestRelay {
 
   /** 起動時に 1 回。 告知の途中で止まった行を結果不明にし、 残りを進める。 */
   async resume(): Promise<void> {
-    for (const row of this.deps.store.abandonAnnouncing(ANNOUNCE_UNKNOWN_ON_RESTART, this.now())) {
+    for (const row of await this.deps.store.abandonAnnouncing(ANNOUNCE_UNKNOWN_ON_RESTART, this.now())) {
       this.deps.log.warn({ id: row.instruction_id, runId: row.run_id }, "muse playtest announcement result is unknown after restart; not resending");
-      this.report(row.instruction_id, "muse");
+      await this.report(row.instruction_id, "muse");
     }
     await this.tick();
   }
@@ -126,11 +126,11 @@ export class MusePlaytestRelay {
   /** 周期で呼ぶ。 再試行の時刻が来た行と、 告知が未着手の行を進める。 */
   async tick(): Promise<void> {
     if (!this.deps.enabled()) return;
-    for (const row of this.deps.store.listDue(this.now(), DUE_BATCH)) await this.advance(row.instruction_id);
+    for (const row of await this.deps.store.listDue(this.now(), DUE_BATCH)) await this.advance(row.instruction_id);
   }
 
-  view(id: string): RelayView | null {
-    const row = this.deps.store.find(id);
+  async view(id: string): Promise<RelayView | null> {
+    const row = await this.deps.store.find(id);
     return row ? relayView(row) : null;
   }
 
@@ -138,11 +138,11 @@ export class MusePlaytestRelay {
     if (this.inflight.has(id)) return;
     this.inflight.add(id);
     try {
-      const row = this.deps.store.find(id);
+      const row = await this.deps.store.find(id);
       if (!row || row.review_json === null) return;
       const review = JSON.parse(row.review_json) as MusePlaytestReview;
       if (row.voluptas_state === "pending" && !(await this.save(row, review))) return;
-      const settled = this.deps.store.find(id);
+      const settled = await this.deps.store.find(id);
       if (settled && settled.announce_state === "pending") await this.announce(settled, review);
     } catch (error) {
       this.deps.log.warn({ id, error: error instanceof Error ? error.message : String(error) }, "muse playtest relay step failed");
@@ -162,13 +162,13 @@ export class MusePlaytestRelay {
       attempt = { kind: "unavailable", reason: "Voluptas の鍵を読めません" };
     }
     if (connection === null && attempt === null) {
-      this.deps.store.recordSave(row.instruction_id, { state: "skipped", voluptasId: null, error: null, attempts: row.attempts, nextAttemptAt: null }, this.now());
+      await this.deps.store.recordSave(row.instruction_id, { state: "skipped", voluptasId: null, error: null, attempts: row.attempts, nextAttemptAt: null }, this.now());
       return true;
     }
     if (connection !== null) attempt = await this.deps.save(connection, review.runId, toVoluptasReview(review, row.finished_at));
     const attempts = row.attempts + 1;
     const decision = decideSave(attempt as VoluptasAttempt, attempts, this.now());
-    this.deps.store.recordSave(row.instruction_id, { state: decision.state, voluptasId: decision.voluptasId, error: decision.error, attempts, nextAttemptAt: decision.nextAttemptAt }, this.now());
+    await this.deps.store.recordSave(row.instruction_id, { state: decision.state, voluptasId: decision.voluptasId, error: decision.error, attempts, nextAttemptAt: decision.nextAttemptAt }, this.now());
     const detail = { id: row.instruction_id, runId: review.runId, state: decision.state, attempts, ...(decision.voluptasId ? { voluptasId: decision.voluptasId } : {}), ...(decision.error ? { error: decision.error } : {}) };
     if (decision.state === "saved") this.deps.log.info(detail, "muse playtest review saved to Voluptas");
     else this.deps.log.warn(detail, decision.state === "pending" ? "muse playtest review save will be retried" : "muse playtest review could not be saved");
@@ -176,23 +176,23 @@ export class MusePlaytestRelay {
   }
 
   private async announce(row: MusePlaytestRelayRow, review: MusePlaytestReview): Promise<void> {
-    if (!this.deps.store.beginAnnounce(row.instruction_id, this.now())) return;
+    if (!await this.deps.store.beginAnnounce(row.instruction_id, this.now())) return;
     const voluptasId = row.voluptas_state === "saved" ? row.voluptas_id : null;
     try {
       const summary = summarize(await this.deps.announce(toAnnouncement(review, voluptasId)));
       const state = decideAnnounce(summary);
-      this.deps.store.finishAnnounce(row.instruction_id, {
+      await this.deps.store.finishAnnounce(row.instruction_id, {
         state, result: JSON.stringify(summary), error: state === "failed" ? "announce_failed: どの宛先にも届きませんでした" : null,
       }, this.now());
     } catch (error) {
       this.deps.log.warn({ id: row.instruction_id, error: error instanceof Error ? error.message : String(error) }, "muse playtest announcement failed with unknown result");
-      this.deps.store.finishAnnounce(row.instruction_id, { state: "failed", result: null, error: ANNOUNCE_UNKNOWN_ON_ERROR }, this.now());
+      await this.deps.store.finishAnnounce(row.instruction_id, { state: "failed", result: null, error: ANNOUNCE_UNKNOWN_ON_ERROR }, this.now());
     }
-    this.report(row.instruction_id, "muse");
+    await this.report(row.instruction_id, "muse");
   }
 
-  private report(id: string, agent: string): void {
-    const view = this.view(id);
+  private async report(id: string, agent: string): Promise<void> {
+    const view = await this.view(id);
     if (!view) return;
     try { this.deps.note(id, agent, relayNote(view)); } catch { /* 投稿は後追い。 受け手側で warn する */ }
   }

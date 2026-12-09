@@ -207,8 +207,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const delegation = new DelegationRepo(port);
   await seedDelegationTemplates(delegation);
   const modelCatalog = new ModelCatalogRepo(db);
-  const injectManuals = new InjectManualsRepo(db);
-  seedInjectManuals(injectManuals);
+  const injectManuals = new InjectManualsRepo(testDbPort(db));
+  await seedInjectManuals(injectManuals);
   const staff = new StaffRepo(db);
   const subsidiary = new SubsidiaryRepo(db);
   const teams = new TeamsRepo(db);
@@ -226,7 +226,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
       projects: (subsidiaryId) => subsidiary.listProjects(subsidiaryId),
     },
   });
-  const taskflowState = new TaskflowStateStore(db);
+  const taskflowState = new TaskflowStateStore(testDbPort(db));
   const fallbackTasks = new CcTaskRepository(db);
   // API テストは実ワークスペースを走査しない。空 root resolver で taskflow I/O を隔離する。
   const taskStore = new TaskMdStore(() => [], undefined, taskflowState);

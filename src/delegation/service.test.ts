@@ -376,7 +376,7 @@ describe("DelegationService.invoke", () => {
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
-      injectManual: (kind) => {
+      injectManual: async (kind) => {
         requestedKinds.push(kind);
         return kind === "実装" ? "実装マニュアル本文 (worktree を生成してから作業)" : null;
       },
@@ -396,7 +396,7 @@ describe("DelegationService.invoke", () => {
       repo,
       promptsDir,
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
-      injectManual: () => null,
+      injectManual: async () => null,
     });
     const r = await svcWithManual.invoke({ call_name: "echo", args: { msg: "hi" } });
     if (!r.ok) throw new Error("expected ok");
@@ -961,7 +961,7 @@ describe("DelegationService.invoke — parttimer", () => {
       promptsDir,
       concordiaUrl: "http://127.0.0.1:11111",
       spawn: () => ({ ok: true, pid: 1, command: ["stub"] }),
-      injectManual: (kind) => (kind === "雑用" ? "読み取りだけなら git 操作は不要。" : "worktree を生成 → PR"),
+      injectManual: async (kind) => (kind === "雑用" ? "読み取りだけなら git 操作は不要。" : "worktree を生成 → PR"),
       mentionUserId: () => "999888777",
       commandPatterns: async () => "## 定型手順" + String.fromCharCode(10) + "- pattern block",
       memoria: () => {

@@ -48,10 +48,10 @@ describe("isDelegationRunOver", () => {
     await run("working", { child: "alive" });
     await run("ended", { child: "gone" });
     await run("done", { status: "completed" });
-    expect(isDelegationRunOver(db, "working")).toBe(false);
-    expect(isDelegationRunOver(db, "ended")).toBe(true);
-    expect(isDelegationRunOver(db, "done")).toBe(true);
+    expect(await isDelegationRunOver(testDbPort(db), "working")).toBe(false);
+    expect(await isDelegationRunOver(testDbPort(db), "ended")).toBe(true);
+    expect(await isDelegationRunOver(testDbPort(db), "done")).toBe(true);
     // 封印直後で行がまだ無い run は作業中として扱い、排他を保つ。
-    expect(isDelegationRunOver(db, "missing")).toBe(false);
+    expect(await isDelegationRunOver(testDbPort(db), "missing")).toBe(false);
   });
 });

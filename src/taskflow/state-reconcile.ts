@@ -18,18 +18,18 @@ export interface StatusReconcilePorts {
   /** Actio の task 一覧。runtime.status が Actio の現状態。 */
   scan(): Promise<TaskDocument[]>;
   /** Cc に残っている写し。行が無ければ null。 */
-  cached(repoPath: string, reference: string): TaskStatus | null;
-  write(drift: StatusDrift): void;
+  cached(repoPath: string, reference: string): Promise<TaskStatus | null>;
+  write(drift: StatusDrift): Promise<void>;
 }
 
-export function findStatusDrift(
+export async function findStatusDrift(
   documents: readonly TaskDocument[], cached: StatusReconcilePorts["cached"],
-): StatusDrift[] {
+): Promise<StatusDrift[]> {
   const drift: StatusDrift[] = [];
   for (const document of documents) {
     const to = document.runtime?.status;
     if (!to || !document.path.startsWith("actio:")) continue;
-    const from = cached(document.repoPath, document.path);
+    const from = await cached(document.repoPath, document.path);
     if (from !== to) drift.push({ repoPath: document.repoPath, reference: document.path, from, to });
   }
   return drift;
@@ -40,7 +40,7 @@ export async function reconcileTaskStatuses(
   ports: StatusReconcilePorts, options: { apply: boolean },
 ): Promise<{ checked: number; drift: StatusDrift[]; applied: boolean }> {
   const documents = await ports.scan();
-  const drift = findStatusDrift(documents, ports.cached);
-  if (options.apply) for (const item of drift) ports.write(item);
+  const drift = await findStatusDrift(documents, ports.cached);
+  if (options.apply) for (const item of drift) await ports.write(item);
   return { checked: documents.length, drift, applied: options.apply };
 }

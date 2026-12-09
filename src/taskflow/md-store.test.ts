@@ -14,6 +14,7 @@ import { TaskflowStateStore } from "./state-store.js";
 import { applyMigrations } from "../db/schema.js";
 import { reconcileTaskDocuments } from "./reconcile.js";
 import { TaskCreationError } from "./backend.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 // vitest は `isolate: false` で module registry を共有するため、 別のテストが先に
 // md-store を読み込んでいると `vi.mock("../shared/logger.js")` は効かない。
@@ -90,10 +91,10 @@ describe("TaskMdStore.scan", () => {
     await writeFile(taskPath, validTaskMarkdown(), "utf8");
     const db = new Database(":memory:");
     applyMigrations(db);
-    const state = new TaskflowStateStore(db);
+    const state = new TaskflowStateStore(testDbPort(db));
     const store = new TaskMdStore(() => [root], { warn }, state);
     await store.scan();
-    state.update({ repoPath, taskPath: "spec/tasks/current.md" }, { status: "done" });
+    await state.update({ repoPath, taskPath: "spec/tasks/current.md" }, { status: "done" });
 
     expect(await store.findByRelativePath(repoPath, "spec/tasks/current.md")).toEqual({ status: "done" });
     expect(await store.findByRelativePath(repoPath, "spec/tasks/../outside.md")).toBeNull();
@@ -119,7 +120,7 @@ describe("TaskMdStore.scan", () => {
     await writeFile(taskPath, original, "utf8");
     const db = new Database(":memory:");
     applyMigrations(db);
-    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(db));
+    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(testDbPort(db)));
 
     await reconcileTaskDocuments(store, { createTask: async () => ({ id: 77 }) });
 
@@ -131,7 +132,7 @@ describe("TaskMdStore.scan", () => {
     await writeFile(join(tasksDir, "retry.md"), validTaskMarkdown(), "utf8");
     const db = new Database(":memory:");
     applyMigrations(db);
-    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(db));
+    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(testDbPort(db)));
 
     await reconcileTaskDocuments(store, {
       createTask: async () => { throw new TaskCreationError("not-created", new Error("connection refused")); },
@@ -146,7 +147,7 @@ describe("TaskMdStore.scan", () => {
     await writeFile(join(tasksDir, "unknown.md"), validTaskMarkdown(), "utf8");
     const db = new Database(":memory:");
     applyMigrations(db);
-    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(db));
+    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(testDbPort(db)));
     const createTask = vi.fn()
       .mockRejectedValueOnce(new Error("response lost"))
       .mockResolvedValueOnce({ id: 79 });
@@ -170,7 +171,7 @@ describe("TaskMdStore.scan", () => {
     await writeFile(join(tasksDir, "db-failure.md"), validTaskMarkdown(), "utf8");
     const db = new Database(":memory:");
     applyMigrations(db);
-    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(db));
+    const store = new TaskMdStore(() => [root], { warn }, new TaskflowStateStore(testDbPort(db)));
     db.close();
 
     await expect(store.scan()).rejects.toThrow();

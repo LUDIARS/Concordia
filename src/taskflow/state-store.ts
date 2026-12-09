@@ -1,5 +1,6 @@
+import { queryOne } from "../db/port/db-port.js";
 import { isAbsolute, relative, sep } from "node:path";
-import type Database from "better-sqlite3";
+import type { DbQueryable, DbValue } from "../db/port/types.js";
 import { isTaskStatus, type TaskDocument, type TaskRuntimeState, type TaskStatus } from "./types.js";
 
 export type { TaskRuntimeState } from "./types.js";
@@ -31,20 +32,19 @@ export interface TaskRuntimePatch {
  */
 export class TaskflowStateStore {
   constructor(
-    private readonly db: Database.Database,
+    private readonly db: DbQueryable,
     // updated_at は挙動の一部 (再試行の順序判定に使う) なので、 テストから固定できる seam に
     // しておく。 実行時は既定の Date.now をそのまま使う。
     private readonly now: () => number = Date.now,
   ) {}
 
   /** v3 execution ledger: only identity and associations, never task content. */
-  registerActioReference(repoPath: string, reference: string, id: string, subsidiaryId: string | null): TaskRuntimeState {
+  async registerActioReference(repoPath: string, reference: string, id: string, subsidiaryId: string | null): Promise<TaskRuntimeState> {
     const key = { repoPath: normalizePath(repoPath), taskPath: reference };
-    this.db.prepare(`INSERT INTO taskflow_task_state(
+    await this.db.exec(`INSERT INTO taskflow_task_state(
       repo_path, task_path, task_slug, status, subsidiary_id, actio_task_id, memoria_registration_state, updated_at
-    ) VALUES (?, ?, ?, 'pending', ?, ?, 'idle', ?) ON CONFLICT(repo_path, task_path) DO NOTHING`)
-      .run(key.repoPath, reference, id, subsidiaryId, id, this.now());
-    const state = this.read(key);
+    ) VALUES (?, ?, ?, 'pending', ?, ?, 'idle', ?) ON CONFLICT(repo_path, task_path) DO NOTHING`, [key.repoPath, reference, id, subsidiaryId, id, this.now()]);
+    const state = await this.read(key);
     if (!state || state.actio_task_id !== id || state.subsidiary_id !== subsidiaryId) {
       throw new Error("Actio execution reference ownership mismatch");
     }
@@ -56,44 +56,42 @@ export class TaskflowStateStore {
    * 前の run が終わっていれば (`isRunOver`) 新しい run がその task を引き継ぐ。
    * 書き込みは読んだ前の run を条件にするので、同時に 2 つの run が引き継ぐことはない。
    */
-  claimActioExecution(key: TaskStateKey, runId: string, sessionId: string | null, isRunOver: (runId: string) => boolean = () => false): boolean {
+  async claimActioExecution(key: TaskStateKey, runId: string, sessionId: string | null, isRunOver: (runId: string) => Promise<boolean> = async () => false): Promise<boolean> {
     const repoPath = normalizePath(key.repoPath);
-    const current = this.db.prepare(`SELECT delegation_run_id FROM taskflow_task_state
-      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL`).get(repoPath, key.taskPath) as
-      { delegation_run_id: string | null } | undefined;
+    const current = await queryOne<{ delegation_run_id: string | null }>(this.db, `SELECT delegation_run_id FROM taskflow_task_state
+      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL`, [repoPath, key.taskPath]);
     if (!current) return false;
     const previous = current.delegation_run_id;
-    if (previous !== null && previous !== runId && !isRunOver(previous)) return false;
-    const result = this.db.prepare(`UPDATE taskflow_task_state
+    if (previous !== null && previous !== runId && !(await isRunOver(previous))) return false;
+    const result = await this.db.exec(`UPDATE taskflow_task_state
       SET delegation_run_id = ?, source_session = ?, updated_at = ?
-      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS ?`)
-      .run(runId, sessionId, this.now(), repoPath, key.taskPath, previous);
+      WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS ?`, [runId, sessionId, this.now(), repoPath, key.taskPath, previous]);
     return result.changes === 1;
   }
 
-  releaseActioExecution(runId: string): void {
-    this.db.prepare(`UPDATE taskflow_task_state SET delegation_run_id = NULL, updated_at = ?
-      WHERE actio_task_id IS NOT NULL AND delegation_run_id = ?`).run(this.now(), runId);
+  async releaseActioExecution(runId: string): Promise<void> {
+    await this.db.exec(`UPDATE taskflow_task_state SET delegation_run_id = NULL, updated_at = ?
+      WHERE actio_task_id IS NOT NULL AND delegation_run_id = ?`, [this.now(), runId]);
   }
 
   /** 状態の写しの照合 (taskflow/state-reconcile.ts) が読む v3 行。status は Actio のキャッシュ。 */
-  actioReferences(): Array<{ repo_path: string; task_path: string; status: TaskStatus; subsidiary_id: string | null }> {
-    return this.db.prepare(`SELECT repo_path, task_path, status, subsidiary_id FROM taskflow_task_state
-      WHERE actio_task_id IS NOT NULL ORDER BY repo_path, task_path`).all() as Array<{
+  async actioReferences(): Promise<Array<{ repo_path: string; task_path: string; status: TaskStatus; subsidiary_id: string | null }>> {
+    return await this.db.query<{
         repo_path: string; task_path: string; status: TaskStatus; subsidiary_id: string | null;
-      }>;
+      }>(`SELECT repo_path, task_path, status, subsidiary_id FROM taskflow_task_state
+      WHERE actio_task_id IS NOT NULL ORDER BY repo_path, task_path`);
   }
 
-  assignmentsForSession(sessionId: string): Array<{ repo_path: string; task_path: string; subsidiary_id: string | null }> {
-    return this.db.prepare(`SELECT repo_path, task_path, subsidiary_id FROM taskflow_task_state
-      WHERE source_session = ? AND actio_task_id IS NOT NULL`).all(sessionId) as Array<{
+  async assignmentsForSession(sessionId: string): Promise<Array<{ repo_path: string; task_path: string; subsidiary_id: string | null }>> {
+    return await this.db.query<{
         repo_path: string; task_path: string; subsidiary_id: string | null;
-      }>;
+      }>(`SELECT repo_path, task_path, subsidiary_id FROM taskflow_task_state
+      WHERE source_session = ? AND actio_task_id IS NOT NULL`, [sessionId]);
   }
 
-  readOrMigrate(document: TaskDocument): TaskRuntimeState {
+  async readOrMigrate(document: TaskDocument): Promise<TaskRuntimeState> {
     const key = taskKey(document);
-    const existing = this.read(key);
+    const existing = await this.read(key);
     if (existing) return existing;
 
     // rename / 移動で task_path が変わっただけなら、同じリポの同じ slug の行を引き継ぐ。
@@ -101,23 +99,23 @@ export class TaskflowStateStore {
     // 同じタスクが Memoria へ二重登録される (旧実装は memoria_task_id が md と一緒に
     // 移動していたので起きなかった後退)。
     const slug = taskSlug(document);
-    if (slug && this.rekeyBySlug(key, slug)) {
-      const carried = this.read(key);
+    if (slug && await this.rekeyBySlug(key, slug)) {
+      const carried = await this.read(key);
       if (carried) return carried;
     }
 
     const legacy = legacyRuntime(document.frontmatter);
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO taskflow_task_state(
         repo_path, task_path, task_slug, status, subsidiary_id, source_session, assignee, owner, delegation_run_id,
         pr_number, memoria_task_id, actio_task_id, memoria_registration_state, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(repo_path, task_path) DO NOTHING
-    `).run(
+    `, [
       key.repoPath, key.taskPath, slug, legacy.status, legacy.subsidiary_id, legacy.source_session, legacy.assignee, legacy.owner,
       legacy.delegation_run_id, legacy.pr_number, legacy.memoria_task_id, legacy.actio_task_id,
       legacy.memoria_task_id ? "created" : "idle", this.now(),
-    );
+    ]);
     return this.readOrMigrate(document);
   }
 
@@ -130,34 +128,34 @@ export class TaskflowStateStore {
    *
    * 渡されなかったフィールドは変更しない。 行が無ければ false。
    */
-  update(key: TaskStateKey, patch: TaskRuntimePatch): boolean {
+  async update(key: TaskStateKey, patch: TaskRuntimePatch): Promise<boolean> {
     const columns: string[] = [];
-    const values: unknown[] = [];
+    const values: DbValue[] = [];
     for (const [column, value] of Object.entries(patch)) {
       if (value === undefined) continue;
       columns.push(`${column} = ?`);
       values.push(value);
     }
     if (columns.length === 0) return false;
-    const result = this.db.prepare(`
+    const result = await this.db.exec(`
       UPDATE taskflow_task_state
          SET ${columns.join(", ")}, updated_at = ?
        WHERE repo_path = ? AND task_path = ?
-    `).run(...values, this.now(), normalizePath(key.repoPath), normalizeTaskPath(key.taskPath));
+    `, [...values, this.now(), normalizePath(key.repoPath), normalizeTaskPath(key.taskPath)]);
     return result.changes > 0;
   }
 
   /** 更新後の値を読み直す (API の応答用)。 */
-  find(key: TaskStateKey): TaskRuntimeState | null {
+  async find(key: TaskStateKey): Promise<TaskRuntimeState | null> {
     return this.read({ repoPath: normalizePath(key.repoPath), taskPath: normalizeTaskPath(key.taskPath) });
   }
 
-  private read(key: { repoPath: string; taskPath: string }): TaskRuntimeState | null {
-    const row = this.db.prepare(`
+  private async read(key: { repoPath: string; taskPath: string }): Promise<TaskRuntimeState | null> {
+    const row = await queryOne<TaskRuntimeRow>(this.db, `
       SELECT status, subsidiary_id, source_session, assignee, owner, delegation_run_id, pr_number,
              memoria_task_id, actio_task_id, memoria_registration_state
         FROM taskflow_task_state WHERE repo_path = ? AND task_path = ?
-    `).get(key.repoPath, key.taskPath) as TaskRuntimeRow | undefined;
+    `, [key.repoPath, key.taskPath]);
     return row ?? null;
   }
 
@@ -167,29 +165,29 @@ export class TaskflowStateStore {
    * 候補が複数あるときは触らない — どれが移動元か決められない状態で引き継ぐと、
    * 別タスクの memoria_task_id を奪ってしまう。
    */
-  private rekeyBySlug(key: { repoPath: string; taskPath: string }, slug: string): boolean {
-    const rows = this.db.prepare(`
+  private async rekeyBySlug(key: { repoPath: string; taskPath: string }, slug: string): Promise<boolean> {
+    const rows = await this.db.query<{ task_path: string }>(`
       SELECT task_path FROM taskflow_task_state WHERE repo_path = ? AND task_slug = ?
-    `).all(key.repoPath, slug) as Array<{ task_path: string }>;
+    `, [key.repoPath, slug]);
     if (rows.length !== 1) return false;
     const from = rows[0]!.task_path;
     if (from === key.taskPath) return false;
-    const result = this.db.prepare(`
+    const result = await this.db.exec(`
       UPDATE taskflow_task_state SET task_path = ?, updated_at = ?
        WHERE repo_path = ? AND task_path = ?
-    `).run(key.taskPath, this.now(), key.repoPath, from);
+    `, [key.taskPath, this.now(), key.repoPath, from]);
     return result.changes > 0;
   }
 
-  claimMemoriaCreation(document: TaskDocument): boolean {
+  async claimMemoriaCreation(document: TaskDocument): Promise<boolean> {
     const key = taskKey(document);
-    this.readOrMigrate(document);
-    const result = this.db.prepare(`
+    await this.readOrMigrate(document);
+    const result = await this.db.exec(`
       UPDATE taskflow_task_state
          SET memoria_registration_state = 'creating', updated_at = ?
        WHERE repo_path = ? AND task_path = ?
          AND memoria_task_id IS NULL AND memoria_registration_state = 'idle'
-    `).run(this.now(), key.repoPath, key.taskPath);
+    `, [this.now(), key.repoPath, key.taskPath]);
     return result.changes === 1;
   }
 
@@ -199,30 +197,30 @@ export class TaskflowStateStore {
    * これが無いと、 一度失敗した task は `creating` のまま残り、 以後 `claimMemoriaCreation`
    * が永久に false を返して二度と登録されない (再起動でも直らない — 状態は DB にある)。
    */
-  releaseMemoriaCreation(document: TaskDocument): void {
+  async releaseMemoriaCreation(document: TaskDocument): Promise<void> {
     const key = taskKey(document);
-    this.db.prepare(`
+    await this.db.exec(`
       UPDATE taskflow_task_state
          SET memoria_registration_state = 'idle', updated_at = ?
        WHERE repo_path = ? AND task_path = ?
          AND memoria_task_id IS NULL AND memoria_registration_state = 'creating'
-    `).run(this.now(), key.repoPath, key.taskPath);
+    `, [this.now(), key.repoPath, key.taskPath]);
   }
 
   /**
    * ID の記録は claim を取った側だけが行える。 claim を持たない書き込みを通すと、
    * release 済み (別 tick が取り直した) の task へ古い ID を上書きしてしまう。
    */
-  recordMemoriaTaskId(document: TaskDocument, id: string | number): void {
+  async recordMemoriaTaskId(document: TaskDocument, id: string | number): Promise<void> {
     const key = taskKey(document);
     const normalizedId = externalId(id);
     if (normalizedId === null) throw new Error("Memoria task ID must be a non-empty string or positive integer");
-    const result = this.db.prepare(`
+    const result = await this.db.exec(`
       UPDATE taskflow_task_state
          SET memoria_task_id = ?, memoria_registration_state = 'created', updated_at = ?
        WHERE repo_path = ? AND task_path = ?
          AND memoria_task_id IS NULL AND memoria_registration_state = 'creating'
-    `).run(normalizedId, this.now(), key.repoPath, key.taskPath);
+    `, [normalizedId, this.now(), key.repoPath, key.taskPath]);
     if (result.changes !== 1) {
       throw new Error(`Memoria task ID cannot be recorded because the claim is not active: ${key.taskPath}`);
     }

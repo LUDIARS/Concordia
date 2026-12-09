@@ -25,7 +25,7 @@ export class ActioTaskStore implements TaskStore {
     private readonly client: ActioWorkflowClient,
     private readonly state: TaskflowStateStore,
     /** 前の run がもう作業していないか。終わっていれば新しい run が同じ task を引き継ぐ。 */
-    private readonly isRunOver: (runId: string) => boolean = () => false,
+    private readonly isRunOver: (runId: string) => Promise<boolean> = async () => false,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -33,7 +33,7 @@ export class ActioTaskStore implements TaskStore {
     if (limit) return this.scanLimited(scope, limit);
     const documents: TaskDocument[] = [];
     for (const binding of await this.scanBindings(scope)) {
-      for (const task of await this.client.list(binding)) documents.push(this.document(binding, task));
+      for (const task of await this.client.list(binding)) documents.push(await this.document(binding, task));
     }
     return documents;
   }
@@ -43,7 +43,7 @@ export class ActioTaskStore implements TaskStore {
     for (const binding of await this.scanBindings(scope)) {
       for await (const page of this.client.listPages(binding)) {
         for (const task of page) {
-          const document = this.document(binding, task);
+          const document = await this.document(binding, task);
           if (!(await limit.matches(document))) continue;
           documents.push(document);
           if (documents.length >= limit.count) return documents;
@@ -58,10 +58,10 @@ export class ActioTaskStore implements TaskStore {
     const scan = await this.overviewCache.read(project, () => this.loadOverview(project ? { project } : undefined));
     return {
       ...scan,
-      documents: scan.documents.map((document) => {
-        const runtime = this.state.find({ repoPath: document.repoPath, taskPath: document.path });
+      documents: await Promise.all(scan.documents.map(async (document) => {
+        const runtime = await this.state.find({ repoPath: document.repoPath, taskPath: document.path });
         return runtime && document.runtime ? { ...document, runtime: { ...runtime, status: document.runtime.status } } : document;
-      }),
+      })),
     };
   }
 
@@ -69,7 +69,7 @@ export class ActioTaskStore implements TaskStore {
     const documents: TaskDocument[] = [];
     for (const binding of await this.scanBindings(scope)) {
       const { tasks, partialReason } = await this.client.listForOverview(binding);
-      for (const task of tasks) documents.push(this.overviewDocument(this.document(binding, task)));
+      for (const task of tasks) documents.push(this.overviewDocument(await this.document(binding, task)));
       if (partialReason) return { documents, partialReason };
     }
     return { documents };
@@ -83,7 +83,7 @@ export class ActioTaskStore implements TaskStore {
 
   async findForProject(project: string, statuses?: readonly TaskStatus[], subsidiaryId?: string | null): Promise<TaskDocument[]> {
     const binding = await this.binding(project, subsidiaryId);
-    return (await this.client.list(binding)).map((task) => this.document(binding, task))
+    return (await Promise.all((await this.client.list(binding)).map((task) => this.document(binding, task))))
       .filter((task) => !statuses || statuses.includes(task.runtime!.status));
   }
 
@@ -93,15 +93,15 @@ export class ActioTaskStore implements TaskStore {
     priority: string | null; createdAt: string; category: string | null; assigned: boolean;
   }>> {
     const binding = await this.binding(repoPath, null);
-    return (await this.client.list(binding)).map(task => {
+    return await Promise.all((await this.client.list(binding)).map(async (task) => {
       const reference = `actio:${task.id}`;
-      const local = this.state.find({ repoPath: binding.repoPath, taskPath: reference });
+      const local = await this.state.find({ repoPath: binding.repoPath, taskPath: reference });
       return {
         reference, repoPath: binding.repoPath, title: task.title, status: workflowStatus(task.status),
         priority: task.priority ?? null, createdAt: task.createdAt, category: task.category ?? null,
         assigned: !!(taskSessionMetadata(task.pluginPayload).working_session_id || local?.source_session || local?.delegation_run_id),
       };
-    });
+    }));
   }
 
   relativePath(document: TaskDocument): string { return document.path; }
@@ -109,7 +109,7 @@ export class ActioTaskStore implements TaskStore {
   async nextExecutable(repoPath: string, subsidiaryId: string | null): Promise<TaskDocument | null> {
     const binding = await this.binding(repoPath, subsidiaryId);
     const selected = selectContinuationTask(await this.client.planning(binding));
-    return selected ? this.document(binding, await this.client.get(binding, selected.id)) : null;
+    return selected ? await this.document(binding, await this.client.get(binding, selected.id)) : null;
   }
 
   async canContinue(repoPath: string, reference: string, subsidiaryId: string | null, sessionId?: string): Promise<boolean> {
@@ -128,9 +128,9 @@ export class ActioTaskStore implements TaskStore {
     return this.client.appendTaskNote(await this.binding(repoPath, null), this.id(reference), note, ownsWork, expectedRevision);
   }
 
-  associate(document: TaskDocument, runId: string, sessionId: string | null): void {
+  async associate(document: TaskDocument, runId: string, sessionId: string | null): Promise<void> {
     const worker = taskSessionMetadata(document.frontmatter).working_session_id ?? sessionId;
-    if (!this.state.claimActioExecution({ repoPath: document.repoPath, taskPath: document.path }, runId, worker, this.isRunOver)) {
+    if (!await this.state.claimActioExecution({ repoPath: document.repoPath, taskPath: document.path }, runId, worker, this.isRunOver)) {
       throw new Error("Actio task already associated with a delegation; inspect that run before retry");
     }
   }
@@ -145,7 +145,7 @@ export class ActioTaskStore implements TaskStore {
     await this.client.recordRunEnd(binding, this.id(reference), { runId, reason, at: this.now().toISOString() });
   }
 
-  releaseExecution(runId: string): void { this.state.releaseActioExecution(runId); }
+  async releaseExecution(runId: string): Promise<void> { await this.state.releaseActioExecution(runId); }
 
   async findByRelativePath(repoPath: string, reference: string): Promise<{ status: string } | null> {
     if (!ACTIO_REFERENCE.test(reference)) throw new Error("Legacy task file references require explicit Actio migration");
@@ -183,7 +183,7 @@ export class ActioTaskStore implements TaskStore {
       if (binding.teamId !== null || !binding.teamCandidates?.length || !(error instanceof Error)) throw error;
       throw new ActioTeamCandidatesError(error.message, binding.teamCandidates);
     }
-    const document = this.document(binding, result.task);
+    const document = await this.document(binding, result.task);
     this.overviewCache.record(this.overviewDocument(document));
     return document;
   }
@@ -191,13 +191,13 @@ export class ActioTaskStore implements TaskStore {
   async updateStatus(repoPath: string, reference: string, status: TaskStatus, subsidiaryId: string | null): Promise<void> {
     const binding = await this.binding(repoPath, subsidiaryId);
     const task = await this.client.setStatus(binding, this.id(reference), status);
-    this.overviewCache.record(this.overviewDocument(this.document(binding, task)));
+    this.overviewCache.record(this.overviewDocument(await this.document(binding, task)));
   }
 
   async blockArticle(repoPath: string, reference: string, subsidiaryId: string | null): Promise<void> {
     const binding = await this.binding(repoPath, subsidiaryId);
     const task = await this.client.setStatus(binding, this.id(reference), "blocked");
-    this.overviewCache.record(this.overviewDocument(this.document(binding, task)));
+    this.overviewCache.record(this.overviewDocument(await this.document(binding, task)));
   }
 
   async setWorkingSession(repoPath: string, reference: string, sessionId: string | null, subsidiaryId: string | null, expected?: string | null): Promise<void> {
@@ -209,9 +209,9 @@ export class ActioTaskStore implements TaskStore {
       // A failed predecessor reports its own error; subsequent reconciliation still runs.
       await previous?.catch(() => undefined);
       const task = await this.client.setWorkingSession(binding, id, sessionId, expected);
-      this.state.registerActioReference(binding.repoPath, reference, id, subsidiaryId);
-      this.state.update({ repoPath: binding.repoPath, taskPath: reference }, { source_session: sessionId });
-      this.overviewCache.record(this.overviewDocument(this.document(binding, task)));
+      await this.state.registerActioReference(binding.repoPath, reference, id, subsidiaryId);
+      await this.state.update({ repoPath: binding.repoPath, taskPath: reference }, { source_session: sessionId });
+      this.overviewCache.record(this.overviewDocument(await this.document(binding, task)));
     })();
     this.assignments.set(key, operation);
     try { await operation; }
@@ -219,7 +219,7 @@ export class ActioTaskStore implements TaskStore {
   }
 
   async releaseWorkingSession(sessionId: string): Promise<void> {
-    for (const row of this.state.assignmentsForSession(sessionId)) {
+    for (const row of await this.state.assignmentsForSession(sessionId)) {
       const task = await this.read(row.repo_path, row.task_path, row.subsidiary_id);
       if (task.frontmatter.working_session_id !== sessionId) continue;
       await this.setWorkingSession(row.repo_path, row.task_path, null, row.subsidiary_id, sessionId);
@@ -239,7 +239,7 @@ export class ActioTaskStore implements TaskStore {
         body: [item.note ?? "", "", "## 完了条件", item.title, "", "## スコープ", ...(item.scope_dirs ?? [])].join("\n"),
         kind: "実装", memoryLinks: [],
       });
-      const document = this.document(binding, created.task);
+      const document = await this.document(binding, created.task);
       this.overviewCache.record(this.overviewDocument(document));
       result[created.existed ? "existed" : "created"].push(document.path);
     }
@@ -268,9 +268,9 @@ export class ActioTaskStore implements TaskStore {
     return { ...document, body: "", frontmatter: { task, project, kind, created, issued_by_session_id, working_session_id } };
   }
 
-  private document(binding: ActioBinding, task: ActioWorkflowTask): TaskDocument {
+  private async document(binding: ActioBinding, task: ActioWorkflowTask): Promise<TaskDocument> {
     const reference = `actio:${task.id}`;
-    const runtime = this.state.registerActioReference(binding.repoPath, reference, task.id, binding.subsidiaryId);
+    const runtime = await this.state.registerActioReference(binding.repoPath, reference, task.id, binding.subsidiaryId);
     const memory = task.pluginPayload?.memory_links;
     return {
       path: reference, repoPath: binding.repoPath, title: task.title,

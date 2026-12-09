@@ -36,7 +36,7 @@ import { sessionRunsOnPersonalContract } from "../personal-contract/session-cont
 import { openDbPort, closeDb } from "../db/index.js";
 import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
 import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
-import { DelegationTemplatePromptSyncStore } from "../db/delegation-template-prompt-sync-store.js";
+import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
@@ -941,8 +941,11 @@ export async function startBackend(): Promise<BackendHandle> {
   const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
   const harnessAuditRepo = new HarnessAuditRepo(db);
   const harnessBlackbox = createHarnessBlackbox(db);
-  const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
+  const injectManualsRepo = new InjectManualsRepo(dbPort);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(dbPort), injectManualsRepo, new DelegationTemplatePromptRepo(dbPort));
+  // 上書きの写しを読んでからプロンプトを組み立てる (起動時の移し替えもここで済ませる)。 別のプロセスの編集は 15 秒おきに読み直す。
+  await majorInjectEditor.ready;
+  majorInjectEditor.startOverrideRefresh(15_000, (message) => log.warn(message));
   const publicUrlForDelegation = `http://${cfg.host}:${cfg.port}`;
   const excubitorClient = new ExcubitorClient();
   const contextLinks = createContextLinkResolver(excubitorClient);
@@ -1173,7 +1176,7 @@ export async function startBackend(): Promise<BackendHandle> {
     siteId: () => federation.apiDeps.siteStatus().config.siteId,
     effortBlackbox: new DelegationEffortBlackbox(db, runClaude),
     // kind 別 Inject マニュアル (WebUI /manuals で調整) を協調コンテキストへ差し込む。
-    injectManual: (kind) => injectManualsRepo.get(kind)?.content ?? null,
+    injectManual: async (kind) => (await injectManualsRepo.get(kind))?.content ?? null,
     majorInject: majorInjectEditor.resolve,
     allowDomainPreamble: (parentSessionId, targetRepo) => allowDelegationDomainPreamble({
       sessions: repo, projectCodes: projectCodesRepo, resolveLinks: contextLinks,
@@ -1640,7 +1643,7 @@ export async function startBackend(): Promise<BackendHandle> {
     excubitor: excubitorClient,
     hasRevisorWorkflowToken: () => Boolean(resolveRevisorToken()),
   });
-  const taskflowState = new TaskflowStateStore(db);
+  const taskflowState = new TaskflowStateStore(dbPort);
   const actioTransport = new ActioTransport(excubitorClient, (name) => process.env[name]);
   // タスクの読み書きのたびに取り直していた Actio のプロジェクト登録を短時間使い回す。
   const registeredActioProjects = cachedActioProjects(() => listLocalActioProjects(actioTransport));
@@ -1658,7 +1661,7 @@ export async function startBackend(): Promise<BackendHandle> {
     actioBindings,
     actioWorkflowClient,
     taskflowState,
-    (runId) => isDelegationRunOver(db, runId),
+    (runId) => isDelegationRunOver(dbPort, runId),
   );
   // taskflow_task_state.status は Actio のキャッシュ。定期的に Actio に合わせる (読むだけ)。
   const taskStatusReconcile = startTaskStatusReconcile(taskStore, taskflowState);
@@ -3902,7 +3905,7 @@ export async function startBackend(): Promise<BackendHandle> {
         run: async () => {
           await seedDefaultRules(rules);
           const delegationIdentifiers = adminState.getDelegationIdentifiers();
-          majorInjectEditor.migrateKnownSeedTemplates(delegationIdentifiers);
+          await majorInjectEditor.migrateKnownSeedTemplates(delegationIdentifiers);
           await seedDelegationTemplates(delegationRepo, delegationIdentifiers);
           adminState.migrateCronJobOverride(
             "ludiars-review-daily",
@@ -3912,7 +3915,7 @@ export async function startBackend(): Promise<BackendHandle> {
           );
           seedModelCatalog(modelCatalog);
           await seedHarnessRules(harnessRepo);
-          seedInjectManuals(injectManualsRepo);
+          await seedInjectManuals(injectManualsRepo);
         },
       },
       {

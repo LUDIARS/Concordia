@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { inWriteTransaction, queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 import { MajorInjectHistoryRepo } from "./major-inject-history-repo.js";
 
 export interface MajorInjectOverride {
@@ -10,26 +11,30 @@ export interface MajorInjectOverride {
 /** Only catalog-approved IDs reach this repository. Business validation lives above storage. */
 export class MajorInjectRepo {
   readonly history: MajorInjectHistoryRepo;
-  constructor(private readonly db: Database.Database) { this.history = new MajorInjectHistoryRepo(db); }
+  constructor(private readonly db: DbQueryable) { this.history = new MajorInjectHistoryRepo(db); }
 
-  get(targetId: string): MajorInjectOverride | null {
-    return this.db.prepare("SELECT target_id, content, updated_at FROM major_inject_overrides WHERE target_id = ?")
-      .get(targetId) as MajorInjectOverride | null ?? null;
+  get(targetId: string): Promise<MajorInjectOverride | null> {
+    return queryOne<MajorInjectOverride>(this.db, "SELECT target_id, content, updated_at FROM major_inject_overrides WHERE target_id = ?", [targetId]);
   }
 
-  set(targetId: string, content: string): MajorInjectOverride {
+  /** 上書きの全件 (エディタが同期で引く写しを作る)。 */
+  all(): Promise<MajorInjectOverride[]> {
+    return this.db.query<MajorInjectOverride>("SELECT target_id, content, updated_at FROM major_inject_overrides");
+  }
+
+  async set(targetId: string, content: string): Promise<MajorInjectOverride> {
     const now = Date.now();
-    this.db.prepare(`INSERT INTO major_inject_overrides(target_id, content, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(target_id) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at`)
-      .run(targetId, content, now);
-    return this.get(targetId)!;
+    await this.db.exec(`INSERT INTO major_inject_overrides(target_id, content, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(target_id) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at`, [targetId, content, now]);
+    return (await this.get(targetId))!;
   }
 
-  delete(targetId: string): void {
-    this.db.prepare("DELETE FROM major_inject_overrides WHERE target_id = ?").run(targetId);
+  async delete(targetId: string): Promise<void> {
+    await this.db.exec("DELETE FROM major_inject_overrides WHERE target_id = ?", [targetId]);
   }
 
-  transaction<T>(work: () => T): T {
-    return this.db.transaction(work)();
+  /** 書き込みのトランザクション。 work には tx の上の repo (history も同じ tx) を渡す。 */
+  transaction<T>(work: (repo: MajorInjectRepo, tx: DbQueryable) => Promise<T>): Promise<T> {
+    return inWriteTransaction(this.db, (tx) => work(tx === this.db ? this : new MajorInjectRepo(tx), tx));
   }
 }

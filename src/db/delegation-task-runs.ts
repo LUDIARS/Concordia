@@ -2,12 +2,10 @@
  * 引き継ぎ判定の入力 (delegation/handoff-task.ts) を delegation_runs と sessions から読む。
  * 読むだけで、run の状態は変えない。
  *
- * 引き継ぎの候補は非同期の口 (spec/design/db-port.md) 越しに読む。 isDelegationRunOver は taskflow の
- * 同期の受け入れ判定 (TaskflowStateRepo.claimActioExecution のトランザクションの中) から呼ばれるので、
- * その repo を口へ移す段まで同期のまま残す。
+ * 引き継ぎの候補と run の終わりの判定は非同期の口 (spec/design/db-port.md) 越しに読む。
  */
-import type Database from "better-sqlite3";
 import { isRunOver, type HandoffCandidate } from "../delegation/handoff-task.js";
+import { queryOne } from "./port/db-port.js";
 import type { DbQueryable } from "./port/types.js";
 
 interface Row {
@@ -39,9 +37,8 @@ export async function listTaskRunsOnBranch(db: DbQueryable, branch: string, limi
  * 前の run がもう作業していないか (多対 1 の run 受け入れ判定)。
  * 記録が無い run は封印直後で行がまだ無いだけかもしれないので、作業中として扱い排他を保つ。
  */
-export function isDelegationRunOver(db: Database.Database, runId: string): boolean {
-  const row = db.prepare(`SELECT r.status, s.status AS session_status FROM delegation_runs r
-      LEFT JOIN sessions s ON s.id = r.child_session_id WHERE r.id = ?`).get(runId) as
-      { status: string; session_status: string | null } | undefined;
+export async function isDelegationRunOver(db: DbQueryable, runId: string): Promise<boolean> {
+  const row = await queryOne<{ status: string; session_status: string | null }>(db, `SELECT r.status, s.status AS session_status FROM delegation_runs r
+      LEFT JOIN sessions s ON s.id = r.child_session_id WHERE r.id = ?`, [runId]);
   return row ? isRunOver({ runStatus: row.status, sessionStatus: row.session_status }) : false;
 }

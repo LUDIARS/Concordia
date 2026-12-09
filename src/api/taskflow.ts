@@ -144,7 +144,7 @@ export function taskflowRouter(input: {
     };
     if (body && "working_session_id" in body) patch.source_session = (body.working_session_id as string | null)?.trim() ?? null;
     const key = { repoPath, taskPath };
-    const current = input.state.find(key);
+    const current = await input.state.find(key);
     if (!current) return c.json({ error: "not_found" }, 404);
     const ownershipTouched = !!body && (
       "subsidiary_id" in body || "source_session" in body || "working_session_id" in body || "delegation_run_id" in body
@@ -198,10 +198,10 @@ export function taskflowRouter(input: {
       await input.store.setWorkingSession(repoPath, taskPath, patch.source_session, current.subsidiary_id,
         body?.expected_working_session_id as string | null | undefined);
     }
-    if (!input.state.update(key, patch)) {
+    if (!await input.state.update(key, patch)) {
       return c.json({ error: "no_changes" }, 404);
     }
-    return c.json({ ok: true, state: input.state.find(key) });
+    return c.json({ ok: true, state: await input.state.find(key) });
   });
   app.get("/overview", async (c) => {
     const project = c.req.query("project")?.trim().toLowerCase();

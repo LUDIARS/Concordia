@@ -129,7 +129,7 @@ export class TaskMdStore {
             continue;
           }
           const document = { ...parsed, repoPath };
-          documents.push(this.state ? { ...document, runtime: this.state.readOrMigrate(document) } : document);
+          documents.push(this.state ? { ...document, runtime: await this.state.readOrMigrate(document) } : document);
           this.warnedPaths.delete(path); // 直ったら次の失敗はまた報告する
         }
       }
@@ -168,24 +168,24 @@ export class TaskMdStore {
     }
     const document = parseTaskMarkdown(content, path);
     if (!document) return null;
-    const status = this.state?.find({ repoPath, taskPath: relativePath })?.status
+    const status = (await this.state?.find({ repoPath, taskPath: relativePath }))?.status
       ?? (isTaskStatus(document.frontmatter.status) ? document.frontmatter.status : "pending");
     return { status };
   }
 
-  claimMemoriaCreation(document: TaskDocument): boolean {
+  async claimMemoriaCreation(document: TaskDocument): Promise<boolean> {
     if (!this.state) throw new Error("taskflow runtime state store is required for reconciliation");
     return this.state.claimMemoriaCreation(document);
   }
 
-  releaseMemoriaCreation(document: TaskDocument): void {
+  async releaseMemoriaCreation(document: TaskDocument): Promise<void> {
     if (!this.state) throw new Error("taskflow runtime state store is required for reconciliation");
-    this.state.releaseMemoriaCreation(document);
+    await this.state.releaseMemoriaCreation(document);
   }
 
-  recordMemoriaTaskId(document: TaskDocument, id: string | number): void {
+  async recordMemoriaTaskId(document: TaskDocument, id: string | number): Promise<void> {
     if (!this.state) throw new Error("taskflow runtime state store is required for reconciliation");
-    this.state.recordMemoriaTaskId(document, id);
+    await this.state.recordMemoriaTaskId(document, id);
   }
 
   relativePath(document: TaskDocument): string {

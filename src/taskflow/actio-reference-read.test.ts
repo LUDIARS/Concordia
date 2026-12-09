@@ -1,7 +1,7 @@
 /** @implements CC-TASK-LINKED-FOLLOWUP — 参照専用の読み込み (client.getReference / store.readReference) */
 
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { ActioBinding } from "./actio-binding.js";
 import { ActioTaskStore } from "./actio-store.js";
 import { ACTIO_WORKFLOW_SOURCE, ActioWorkflowClient, type ActioWorkflowTask } from "./actio-task-client.js";
@@ -62,7 +62,7 @@ describe("ActioWorkflowClient.getReference", () => {
 
 describe("ActioTaskStore.readReference", () => {
   function store(response: ActioWorkflowTask) {
-    const state = new TaskflowStateStore(makeTestDb());
+    const state = new TaskflowStateStore(testDbPort(makeTestDb()));
     const register = vi.spyOn(state, "registerActioReference");
     const getReference = vi.fn(async () => ({ task: response, legacy: response.source !== ACTIO_WORKFLOW_SOURCE }));
     const get = vi.fn();

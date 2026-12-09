@@ -26,7 +26,7 @@ describe("inject-manuals API", () => {
     const body = (await r.json()) as { manual: { kind: string; content: string; updated_at: number } };
     expect(body.manual.kind).toBe("レビュー");
     expect(body.manual.content).toBe("main 最新の上で読む。git 操作はしない。");
-    expect(env.injectManuals.get("レビュー")?.content).toBe("main 最新の上で読む。git 操作はしない。");
+    expect((await env.injectManuals.get("レビュー"))?.content).toBe("main 最新の上で読む。git 操作はしない。");
   });
 
   it("PUT 未知 kind は 400", async () => {

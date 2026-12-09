@@ -1,7 +1,7 @@
 /** @implements spec/feature/task-workflow-v3.md — Actio content authority, Cc keeps references only */
 
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { ActioBinding } from "./actio-binding.js";
 import { ActioTaskStore } from "./actio-store.js";
 import { ACTIO_WORKFLOW_SOURCE, type ActioWorkflowClient, type ActioWorkflowTask } from "./actio-task-client.js";
@@ -30,7 +30,7 @@ function task(overrides: Partial<ActioWorkflowTask> = {}): ActioWorkflowTask {
 type CreateInput = Parameters<ActioWorkflowClient["create"]>[1];
 
 function fixture(bindings: ActioBinding[] = [HQ], override: Partial<ActioWorkflowClient> = {}) {
-  const state = new TaskflowStateStore(makeTestDb());
+  const state = new TaskflowStateStore(testDbPort(makeTestDb()));
   const list = vi.fn(async (_binding: ActioBinding) => [task()]);
   const get = vi.fn(async (_binding: ActioBinding, _id: string) => task());
   const create = vi.fn(async (_binding: ActioBinding, _input: CreateInput) => ({ task: task(), existed: false }));
@@ -73,7 +73,7 @@ describe("ActioTaskStore", () => {
       expect.objectContaining({ reference: "actio:task-1", category, status: "pending", assigned: false }),
       expect.objectContaining({ reference: "actio:assigned", category: "運用", status: "delegated", assigned: true }),
     ]);
-    expect(state.find({ repoPath: HQ.repoPath, taskPath: "actio:task-1" })).toBeNull();
+    expect(await state.find({ repoPath: HQ.repoPath, taskPath: "actio:task-1" })).toBeNull();
     expect((await store.read(HQ.repoPath, "actio:task-1", null)).frontmatter.category).toBe(category);
   });
 
@@ -260,12 +260,11 @@ describe("ActioTaskStore", () => {
     const { store } = fixture();
     const [document] = await store.scan();
 
-    store.associate(document!, "run-1", "session-1");
-    expect(() => store.associate(document!, "run-2", "session-2"))
-      .toThrow("Actio task already associated with a delegation; inspect that run before retry");
+    await store.associate(document!, "run-1", "session-1");
+    await expect(store.associate(document!, "run-2", "session-2")).rejects.toThrow("Actio task already associated with a delegation; inspect that run before retry");
 
-    store.releaseExecution("run-1");
-    expect(() => store.associate(document!, "run-2", "session-2")).not.toThrow();
+    await store.releaseExecution("run-1");
+    await expect(store.associate(document!, "run-2", "session-2")).resolves.not.toThrow();
   });
 
   it("derives a stable identity per remaining item so a retry does not duplicate it", async () => {

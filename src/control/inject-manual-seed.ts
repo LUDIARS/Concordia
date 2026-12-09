@@ -24,8 +24,8 @@ export const DEFAULT_MANUALS: Record<InjectManualKind, string> = {
   雑用: PARTTIMER_CHORE_MANUAL,
 };
 
-export function seedInjectManuals(repo: InjectManualsRepo, now = Date.now()): void {
+export async function seedInjectManuals(repo: InjectManualsRepo, now = Date.now()): Promise<void> {
   for (const [kind, content] of Object.entries(DEFAULT_MANUALS)) {
-    repo.ensureDefault(kind, content, now);
+    await repo.ensureDefault(kind, content, now);
   }
 }

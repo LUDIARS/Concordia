@@ -12,8 +12,8 @@ const ResolveFileSchema = RestoreSchema.extend({ operation_id: z.string().uuid()
 export function injectSourcesRouter(editor: MajorInjectEditor): Hono {
   const app = new Hono();
   app.use("*", bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: "request_too_large" }, 413) }));
-  app.get("/", (c) => {
-    const sources = editor.list();
+  app.get("/", async (c) => {
+    const sources = await editor.list();
     const labels: Record<string, string> = {
       session: "セッション", delegation: "委託", rules: "関連ルール",
       startup: "起動", normal: "通常", escalation: "エスカレーション",

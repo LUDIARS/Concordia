@@ -173,7 +173,7 @@ export interface DelegationServiceDeps {
    * kind 別 Inject マニュアルの解決 (inject_manuals から引く)。 未注入なら差し込まない。
    * kind は resolveManualKind (manual-kind.ts) がテンプレから解決する。
    */
-  injectManual?: (kind: string) => string | null;
+  injectManual?: (kind: string) => Promise<string | null>;
   /**
    * Genius command-pattern の push 注入 (delegation/command-patterns.ts)。
    * task 文面に一致した定型手順ブロックを返す。 不在・不一致・失敗は null (fail-soft)。
@@ -742,7 +742,7 @@ export class DelegationService {
     // 初期プロンプト冒頭に注入する (spec/delegation.md §4)。
     // kind 別 Inject マニュアル (inject_manuals) をテンプレから解決して差し込む。
     const manualKind = resolveManualKind({ call_name: def.call_name, title: def.title, category: def.category });
-    const manualContent = this.deps.injectManual?.(manualKind) ?? null;
+    const manualContent = (await this.deps.injectManual?.(manualKind)) ?? null;
     // パートタイマーは実装委託と別書式で渡す。 タスク本文を先頭にそのまま置き、
     // Concordia が足すのは「本文が全文」「迷っても止まらない」「終わり方」の 3 点だけ。
     // 経緯は delegation/parttimer-inject.ts 冒頭 (2026-09-03 neco 指示)。

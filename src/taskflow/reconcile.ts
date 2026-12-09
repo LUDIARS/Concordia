@@ -11,7 +11,7 @@ export async function reconcileTaskDocuments(store: TaskMdStore, backend: TaskBa
     const runtime = document.runtime;
     if (!runtime) throw new Error("taskflow runtime state store is required for reconciliation");
     if (runtime.status !== "pending" || runtime.memoria_task_id !== null) continue;
-    if (!store.claimMemoriaCreation(document)) continue;
+    if (!await store.claimMemoriaCreation(document)) continue;
     let task: { id: string | number };
     try {
       task = await backend.createTask({
@@ -21,7 +21,7 @@ export async function reconcileTaskDocuments(store: TaskMdStore, backend: TaskBa
       });
     } catch (error) {
       if (error instanceof TaskCreationError && error.outcome === "not-created") {
-        store.releaseMemoriaCreation(document);
+        await store.releaseMemoriaCreation(document);
         log.warn({ path: document.path, error: error.message }, "task reconcile failed before reaching Memoria; released creation claim for retry");
         continue;
       }
@@ -29,7 +29,7 @@ export async function reconcileTaskDocuments(store: TaskMdStore, backend: TaskBa
       continue;
     }
     try {
-      store.recordMemoriaTaskId(document, task.id);
+      await store.recordMemoriaTaskId(document, task.id);
       created += 1;
     } catch (error) {
       log.warn({ path: document.path, error: errorMessage(error) }, "Memoria task was created but its ID could not be persisted; preserving creation claim");

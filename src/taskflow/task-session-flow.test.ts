@@ -41,7 +41,7 @@ function fixture() {
     return { task: structuredClone(task) };
   });
   const binding = { repoPath: REPO, project: "Concordia", projectId: "Cc", ownerId: "local-owner", tokenEnv: "TOKEN", teamId: null, subsidiaryId: null };
-  const state = new TaskflowStateStore(db);
+  const state = new TaskflowStateStore(testDbPort(db));
   const store = new ActioTaskStore(() => [binding], new ActioWorkflowClient({ request } as unknown as ActioTransport), state);
   const delegation = new DelegationRepo(testDbPort(db));
   const app = taskflowRouter({ store, state, sessions, delegation, prs: new PrRecordsRepo(db) });
@@ -75,7 +75,7 @@ describe("task session provenance across API and Actio", () => {
     expect((await f.patch({ working_session_id: null, expected_working_session_id: "worker" })).status).toBe(409);
     const content = await f.app.request("/tasks/content?session_id=issuer&reference=actio:t1");
     expect(await content.json()).toMatchObject({ issued_by_session_id: "issuer", working_session_id: "successor" });
-    expect(f.state.find({ repoPath: REPO, taskPath: "actio:t1" })?.source_session).toBe("successor");
+    expect((await f.state.find({ repoPath: REPO, taskPath: "actio:t1" }))?.source_session).toBe("successor");
     const overview = await f.app.request("/overview?head_office=1");
     expect((await overview.json()).tasks[0]).toMatchObject({ issued_by_session_id: "issuer", working_session_id: "successor" });
     await f.store.releaseWorkingSession("worker");
@@ -88,8 +88,8 @@ describe("task session provenance across API and Actio", () => {
     const f = fixture();
     await f.create({ issuedBySessionId: "issuer" });
     await f.store.setWorkingSession(REPO, "actio:t1", "worker", null);
-    f.store.associate(await f.store.read(REPO, "actio:t1", null), "run1", null);
-    expect(f.state.find({ repoPath: REPO, taskPath: "actio:t1" })?.source_session).toBe("worker");
+    await f.store.associate(await f.store.read(REPO, "actio:t1", null), "run1", null);
+    expect((await f.state.find({ repoPath: REPO, taskPath: "actio:t1" }))?.source_session).toBe("worker");
     await f.create({ issuedBySessionId: "successor" });
     expect(f.task().pluginPayload).toMatchObject({ issued_by_session_id: "issuer", working_session_id: "worker" });
     const payload = { version: 3, kind: "implementation", memory_links: [], custom: { keep: true } };
@@ -129,20 +129,20 @@ describe("task session provenance across API and Actio", () => {
     expect(f.beforePatch).toHaveBeenCalledOnce();
     expect(f.task().pluginPayload).toMatchObject({ working_session_id: winner });
 
-    const localWorker = () => f.state.find({ repoPath: REPO, taskPath: "actio:t1" })?.source_session;
-    expect(localWorker()).toBe(winner);
+    const localWorker = async () => (await f.state.find({ repoPath: REPO, taskPath: "actio:t1" }))?.source_session;
+    expect(await localWorker()).toBe(winner);
     f.beforePatch.mockImplementationOnce(() => { throw new Error("Actio task request outcome unknown"); });
     await expect(f.store.setWorkingSession(REPO, "actio:t1", next, null, winner)).rejects.toThrow("outcome unknown");
     expect(f.beforePatch).toHaveBeenCalledTimes(2);
-    expect(localWorker()).toBe(winner);
+    expect(await localWorker()).toBe(winner);
     await f.store.setWorkingSession(REPO, "actio:t1", next, null, winner);
     expect(f.task().pluginPayload).toMatchObject({ working_session_id: next });
-    expect(localWorker()).toBe(next);
+    expect(await localWorker()).toBe(next);
   });
 
   it("assigns the registered delegation child rather than its issuing parent, and releases on end", async () => {
     const f = fixture(); const task = await f.create({ issuedBySessionId: "issuer" });
-    f.store.associate(task, "run1", null);
+    await f.store.associate(task, "run1", null);
     const run = { id: "run1", child_session_id: "worker", subsidiary_id: null, spawn_cwd: REPO,
       spawn_worktree_path: null, args_json: JSON.stringify({ taskflow_reference: "actio:t1" }) } as DelegationRunRow;
     vi.spyOn(f.delegation, "findRunByChildSession").mockResolvedValue(run);

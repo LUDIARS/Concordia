@@ -24,8 +24,8 @@ export interface InjectManualsApiDeps {
 export function injectManualsRouter(deps: InjectManualsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
-    return c.json({ manuals: deps.repo.list() });
+  app.get("/", async (c) => {
+    return c.json({ manuals: await deps.repo.list() });
   });
 
   app.put("/:kind", async (c) => {
@@ -41,7 +41,7 @@ export function injectManualsRouter(deps: InjectManualsApiDeps): Hono {
     if (Buffer.byteLength(parsed.data.content, "utf8") > MAX_CONTENT_BYTES) {
       return c.json({ error: "content_too_large", max_bytes: MAX_CONTENT_BYTES }, 400);
     }
-    const manual = deps.repo.upsert(kind, parsed.data.content, Date.now());
+    const manual = await deps.repo.upsert(kind, parsed.data.content, Date.now());
     return c.json({ manual });
   });
 

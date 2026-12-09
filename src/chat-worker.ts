@@ -14,7 +14,7 @@ import { personalContractDelegationGate } from "./personal-contract/launch-origi
 import { openDbPort, closeDb } from "./db/index.js";
 import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
 import { DelegationRunSyncReader } from "./db/delegation-run-sync-reader.js";
-import { DelegationTemplatePromptSyncStore } from "./db/delegation-template-prompt-sync-store.js";
+import { DelegationTemplatePromptRepo } from "./db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
 import { createContextLinkResolver } from "./control/inject-context-links.js";
@@ -253,8 +253,11 @@ async function main(): Promise<void> {
   reconcileTimer.unref?.();
 
   const delegationRepo = new DelegationRepo(dbPort);
-  const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
+  const injectManualsRepo = new InjectManualsRepo(dbPort);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(dbPort), injectManualsRepo, new DelegationTemplatePromptRepo(dbPort));
+  // 上書きの写しを読んでからプロンプトを組み立てる (起動時の移し替えもここで済ませる)。 別のプロセスの編集は 15 秒おきに読み直す。
+  await majorInjectEditor.ready;
+  majorInjectEditor.startOverrideRefresh(15_000, (message) => log.warn(message));
   const federationSettings = new SqliteSettingsStore(db);
   const excubitor = new ExcubitorClient();
   const actioTransport = new ActioTransport(excubitor, () => undefined);
@@ -272,7 +275,7 @@ async function main(): Promise<void> {
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
     roleMap: createRoleMapSource(db),
     repo: delegationRepo,
-    injectManual: (kind) => injectManualsRepo.get(kind)?.content ?? null,
+    injectManual: async (kind) => (await injectManualsRepo.get(kind))?.content ?? null,
     majorInject: majorInjectEditor.resolve,
     allowDomainPreamble: (parentSessionId, targetRepo) => allowDelegationDomainPreamble({
       sessions, projectCodes: contextProjectCodes, resolveLinks: contextLinks,

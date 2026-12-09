@@ -6,7 +6,7 @@ import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDbPort, closeDb } from "./db/index.js";
 import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
-import { DelegationTemplatePromptSyncStore } from "./db/delegation-template-prompt-sync-store.js";
+import { DelegationTemplatePromptRepo } from "./db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
 import { ExcubitorClient } from "./excubitor/client.js";
@@ -91,8 +91,11 @@ async function main(): Promise<void> {
   const concordiaUrl = `http://${cfg.host}:${cfg.port}`;
   // キュー払い出しの launch でも main プロセスと同じ kind 別マニュアルを差し込む
   // (seed は main プロセスの boot が担う。 ここは read-only)。
-  const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
+  const injectManualsRepo = new InjectManualsRepo(dbPort);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(dbPort), injectManualsRepo, new DelegationTemplatePromptRepo(dbPort));
+  // 上書きの写しを読んでからプロンプトを組み立てる (起動時の移し替えもここで済ませる)。 別のプロセスの編集は 15 秒おきに読み直す。
+  await majorInjectEditor.ready;
+  majorInjectEditor.startOverrideRefresh(15_000, (message) => log.warn(message));
   const service = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
@@ -104,7 +107,7 @@ async function main(): Promise<void> {
       readFederationEnv(process.env, { deferListenerPortValidation: true }),
     ),
     effortBlackbox: new DelegationEffortBlackbox(db, runClaude),
-    injectManual: (kind) => injectManualsRepo.get(kind)?.content ?? null,
+    injectManual: async (kind) => (await injectManualsRepo.get(kind))?.content ?? null,
     majorInject: majorInjectEditor.resolve,
     allowDomainPreamble: (parentSessionId, targetRepo) => allowDelegationDomainPreamble({
       sessions, projectCodes, resolveLinks: contextLinks,

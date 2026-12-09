@@ -137,8 +137,6 @@ C-3 (委託・control・cost) で口へ移したもの:
 | 仮の口 | 使う所 | 消す段 |
 |---|---|---|
 | `DelegationRunSyncReader` (`delegation_runs` の同期の読み取り) | チャットの読みモデル、依頼窓口 (desk) のカード、Discord の `routeEvent` の同期の判定 | C-4 |
-| `isDelegationRunOver` (`delegation_runs` と `sessions` の同期の読み取り) | taskflow の受け入れ判定 (`TaskflowStateRepo.claimActioExecution` の同期のトランザクションの中) | taskflow の状態の repo を移す段 |
-| `DelegationTemplatePromptSyncStore` (テンプレ本文の同期の読み書き) | 注入元エディタ。本文の書き換えと編集履歴 (`MajorInjectRepo`) を 1 つの同期のトランザクションで書くため | C-5 |
 | `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (`ChatRepo` を移すときにそちらへ寄せる) |
 | 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 |
 
@@ -175,5 +173,21 @@ better-sqlite3 の名前付きの引数 (`@name`) で書いていた SQL は `?`
 
 C-5 の 2 本目でまだ同期のまま残した所: `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`。Discord の bot (C-2 と同じファイル) の
 同期の判定 (権限・承認者の名簿・部署の表示) から多く呼ばれるため、C-2 が入ってから C-5 の 3 本目で移す。
+
+C-5 の 3 本目 (注入元と taskflow の状態) で口へ移したもの:
+
+- 注入元: `MajorInjectRepo`・`MajorInjectHistoryRepo`・`InjectManualsRepo`、テンプレ本文の読み書き (`DelegationTemplatePromptRepo`。
+  仮の口 `DelegationTemplatePromptSyncStore` を置き換えた)。本文の書き換えと編集履歴は口の 1 つのトランザクションで書く。
+  委託の組み立て (`MajorInjectEditor.resolve`) は同期のまま読むため、上書きの写しを持つ。写しは起動時に読み、自分の書き込みの
+  コミットの後に直し、別のプロセス (chat-worker・workflow-worker) の書き込みは決まった間隔 (15 秒) で読み直して拾う。
+- taskflow の状態: `TaskflowStateStore` と run の終わりの判定 (`isDelegationRunOver`)。受け入れ (`claimActioExecution`) は
+  トランザクションを使わず、前の run を条件にした 1 文の UPDATE で決める (読んだ後に別の run が入れば 0 行になり負ける)。
+  run の「終わった」は戻らないので、判定と UPDATE の間に挟まる変化で誤って引き継ぐことはない。
+  状態の写しの照合 (`StatusReconcilePorts`) も非同期にした。
+
+C-5 の 3 本目でまだ同期のまま残した所:
+
+- `ActioTriageRepository`: 提案のカードの確保と回答の記録が、Discord の質問の行 (`questions`、C-4) と 1 つの同期のトランザクションに入る。
+  C-4 で質問の repo を移すときに一緒に移す。
 
 移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。

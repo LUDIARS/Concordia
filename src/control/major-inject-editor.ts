@@ -5,10 +5,10 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { parseInputSchema } from "../db/delegation-repo.js";
-import type { DelegationTemplatePromptStore } from "../db/delegation-template-prompt-sync-store.js";
+import type { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import type { InjectManualsRepo, InjectManualKind } from "../db/inject-manuals-repo.js";
 import type { MajorInjectRepo } from "../db/major-inject-repo.js";
-import type { InjectHistoryVersion } from "../db/major-inject-history-repo.js";
+import type { InjectHistoryVersion, MajorInjectHistoryRepo } from "../db/major-inject-history-repo.js";
 import { DEFAULT_MANUALS } from "./inject-manual-seed.js";
 import { migrateKnownContextFragment } from "./inject-context-migration.js";
 import { LEGACY_ANATOMIA_SEED_CALL_NAMES, plannedSeedTemplates, stripKnownSeedAnatomiaBlock, upgradeCodexImplementationPrompt,
@@ -76,27 +76,69 @@ function revision(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
+/** 1 つのトランザクション (または口) の上の、 エディタが使う repo の組。 */
+interface InjectStores {
+  overrides: MajorInjectRepo;
+  history: MajorInjectHistoryRepo;
+  manuals: InjectManualsRepo;
+  templates: DelegationTemplatePromptRepo;
+}
+
 /** Bounded, explicit catalog; template IDs are resolved only through existing DB rows. */
 export class MajorInjectEditor {
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  /** builder の上書きの写し。 プロンプトを組み立てる側は同期で引く (`resolve`)。 */
+  private overrideSnapshot = new Map<string, string>();
+  /** 起動時の移し替え (既知の文脈の書き換え) と写しの読み込み。 */
+  readonly ready: Promise<void>;
   constructor(
     private readonly overrides: MajorInjectRepo,
     private readonly manuals: InjectManualsRepo,
-    /** 編集履歴と同じ同期のトランザクションで書くため、 同期の口を受け取る (C-5 で一緒に移す)。 */
-    private readonly templates: DelegationTemplatePromptStore,
+    /** 編集履歴と同じトランザクションで書くため、 tx に乗れる口を受け取る。 */
+    private readonly templates: DelegationTemplatePromptRepo,
     private readonly fileRoot: string = PROJECT_ROOT,
-  ) { this.migrateKnownOverrides(); }
+  ) { this.ready = this.migrateKnownOverrides().then(async () => this.refreshOverrides()); }
 
-  private migrateKnownOverrides(): void {
+  private get base(): InjectStores {
+    return { overrides: this.overrides, history: this.overrides.history, manuals: this.manuals, templates: this.templates };
+  }
+
+  private async transaction<T>(work: (stores: InjectStores) => Promise<T>): Promise<T> {
+    return this.overrides.transaction((repo, tx) => work({
+      overrides: repo, history: repo.history, manuals: this.manuals.on(tx), templates: this.templates.on(tx),
+    }));
+  }
+
+  /** builder の上書きを DB から読み直す。 別のプロセスの編集もここで写しに入る。 */
+  async refreshOverrides(): Promise<void> {
+    const rows = await this.overrides.all();
+    this.overrideSnapshot = new Map(rows.map((row) => [row.target_id, row.content]));
+  }
+
+  /** 写しを決まった間隔で読み直す (別のプロセスのエディタの編集を拾う)。 止める関数を返す。 */
+  startOverrideRefresh(intervalMs = 15_000, warn: (message: string) => void = () => undefined): () => void {
+    let running = false;
+    const timer = setInterval(() => {
+      if (running) return;
+      running = true;
+      void this.refreshOverrides()
+        .catch((error: unknown) => warn(`major inject overrides could not be refreshed: ${String(error)}`))
+        .finally(() => { running = false; });
+    }, intervalMs);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+
+  private async migrateKnownOverrides(): Promise<void> {
     for (const id of ["session.work_policy", "session.workflow.normal", "session.process_guidance", "delegation.persona_context"]) {
-      this.overrides.transaction(() => {
-        const row = this.overrides.get(id);
+      await this.transaction(async (s) => {
+        const row = await s.overrides.get(id);
         if (!row) return;
         const after = migrateKnownContextFragment(id, row.content);
         if (after === null || after === row.content) return;
-        const parent = this.captureCurrent(id, row.content);
-        this.overrides.set(id, after);
-        this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+        const parent = await this.captureCurrent(s, id, row.content);
+        await s.overrides.set(id, after);
+        await s.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(after), content: after, actor: "system", change_kind: "context_migration",
           created_at: Date.now(), operation_id: null });
       });
@@ -104,11 +146,11 @@ export class MajorInjectEditor {
   }
 
   /** Called immediately before boot seed, while old seed-owned template bodies still exist. */
-  migrateKnownSeedTemplates(identifiers: SeedIdentifiers): void {
+  async migrateKnownSeedTemplates(identifiers: SeedIdentifiers): Promise<void> {
     for (const planned of plannedSeedTemplates(identifiers)) {
-      this.overrides.transaction(() => {
-        const row = this.templates.findTemplateByCallName(planned.call_name);
-        if (!row || this.templates.isTemplatePromptEdited(row.id)) return;
+      await this.transaction(async (s) => {
+        const row = await s.templates.findTemplateByCallName(planned.call_name);
+        if (!row || await s.templates.isTemplatePromptEdited(row.id)) return;
         const id = `delegation.template.${row.id}`;
         if (row.prompt_template === planned.prompt_template) return;
         const withoutAnatomia = LEGACY_ANATOMIA_SEED_CALL_NAMES.has(planned.call_name)
@@ -119,13 +161,13 @@ export class MajorInjectEditor {
         if (after === null) {
           // An unrecognized body may be a manual edit made before edit markers existed.
           // Capture it before seed runs, then prevent seed from replacing it.
-          this.captureCurrent(id, row.prompt_template);
-          this.templates.markTemplatePromptEdited(row.id);
+          await this.captureCurrent(s, id, row.prompt_template);
+          await s.templates.markTemplatePromptEdited(row.id);
           return;
         }
-        const parent = this.captureCurrent(id, row.prompt_template);
-        this.templates.updatePromptTemplate(row.id, after, { markPromptEdited: false });
-        this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+        const parent = await this.captureCurrent(s, id, row.prompt_template);
+        await s.templates.updatePromptTemplate(row.id, after, { markPromptEdited: false });
+        await s.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(after), content: after, actor: "system", change_kind: "context_migration",
           created_at: Date.now(), operation_id: null });
       });
@@ -134,10 +176,10 @@ export class MajorInjectEditor {
 
   resolve = (id: string): string | null => {
     if (!majorInjectDefinition(id)) return null;
-    return this.overrides.get(id)?.content ?? null;
+    return this.overrideSnapshot.get(id) ?? null;
   };
 
-  list(): InjectSourceSummary[] {
+  async list(): Promise<InjectSourceSummary[]> {
     return [
       ...MAJOR_INJECT_DEFINITIONS.map((definition): InjectSourceSummary => ({
         id: definition.id, label: definition.label, workflow: definition.workflow, case: definition.case,
@@ -156,7 +198,7 @@ export class MajorInjectEditor {
         target_kind: "manual", origin: "inject_manuals", apply_scope: "next_delegation_launch",
         placeholders: [], required_placeholders: [], max_bytes: MAX_BYTES, restorable: true,
       })),
-      ...this.templates.listTemplateSummaries().map((template): InjectSourceSummary => ({
+      ...(await this.templates.listTemplateSummaries()).map((template): InjectSourceSummary => ({
         id: `delegation.template.${template.id}`, label: template.title, workflow: "delegation", case: "template",
         target_kind: "template", origin: "delegation_templates", apply_scope: "next_delegation_launch",
         placeholders: parseInputSchema(template.input_schema).map((item) => item.name),
@@ -166,44 +208,44 @@ export class MajorInjectEditor {
   }
 
   async get(id: string): Promise<InjectSource> {
-    const summary = this.summary(id);
+    const summary = await this.summary(id);
     if (!summary) throw new InjectSourceError("unknown_target", 404);
-    if (summary.target_kind !== "file") return this.getDbSource(summary);
+    if (summary.target_kind !== "file") return this.getDbSource(this.base, summary);
     const file = FILES.find((item) => item.id === id)!;
     const path = await this.safeFilePath(file.path);
     const stat = await lstat(path);
     if (stat.size > MAX_BYTES) throw new InjectSourceError("content_too_large", 400, { max_bytes: MAX_BYTES });
     const content = await readFile(path, "utf8");
     return { ...summary, content, revision: revision(content),
-      history_version_id: this.overrides.history.latest(id)?.version_id ?? null };
+      history_version_id: (await this.overrides.history.latest(id))?.version_id ?? null };
   }
 
-  private getDbSource(summary: InjectSourceSummary): InjectSource {
+  private async getDbSource(s: InjectStores, summary: InjectSourceSummary): Promise<InjectSource> {
     const id = summary.id;
     if (summary.target_kind === "builder") {
       const definition = majorInjectDefinition(id)!;
-      const row = this.overrides.get(id);
+      const row = await s.overrides.get(id);
       const content = row?.content ?? definition.default_content;
       return { ...summary, content, revision: revision(content), updated_at: row?.updated_at,
-        history_version_id: this.overrides.history.latest(id)?.version_id ?? null };
+        history_version_id: (await s.history.latest(id))?.version_id ?? null };
     }
     if (summary.target_kind === "manual") {
       const kind = MANUAL_IDS.find(([key]) => id === `delegation.manual.${key}`)![1];
-      const row = this.manuals.get(kind);
+      const row = await s.manuals.get(kind);
       const content = row?.content ?? DEFAULT_MANUALS[kind];
       return { ...summary, content, revision: revision(content), updated_at: row?.updated_at,
-        history_version_id: this.overrides.history.latest(id)?.version_id ?? null };
+        history_version_id: (await s.history.latest(id))?.version_id ?? null };
     }
     if (summary.target_kind === "template") {
-      const row = this.templates.findTemplate(id.slice("delegation.template.".length));
+      const row = await s.templates.findTemplate(id.slice("delegation.template.".length));
       if (!row) throw new InjectSourceError("unknown_target", 404);
       return { ...summary, content: row.prompt_template, revision: revision(row.prompt_template), updated_at: row.updated_at,
-        history_version_id: this.overrides.history.latest(id)?.version_id ?? null };
+        history_version_id: (await s.history.latest(id))?.version_id ?? null };
     }
     throw new InjectSourceError("unknown_target", 404);
   }
 
-  private summary(id: string): InjectSourceSummary | null {
+  private async summary(id: string): Promise<InjectSourceSummary | null> {
     const definition = majorInjectDefinition(id);
     if (definition) return {
       id, label: definition.label, workflow: definition.workflow, case: definition.case,
@@ -225,7 +267,7 @@ export class MajorInjectEditor {
       max_bytes: MAX_BYTES, restorable: true,
     };
     if (!id.startsWith("delegation.template.")) return null;
-    const template = this.templates.findTemplate(id.slice("delegation.template.".length));
+    const template = await this.templates.findTemplate(id.slice("delegation.template.".length));
     return template ? {
       id, label: template.title, workflow: "delegation", case: "template", target_kind: "template",
       origin: "delegation_templates", apply_scope: "next_delegation_launch",
@@ -234,10 +276,10 @@ export class MajorInjectEditor {
     } : null;
   }
 
-  private captureCurrent(id: string, content: string): InjectHistoryVersion {
-    const history = this.overrides.history;
+  private async captureCurrent(s: InjectStores, id: string, content: string): Promise<InjectHistoryVersion> {
+    const history = s.history;
     const currentRevision = revision(content);
-    const latest = history.latest(id);
+    const latest = await history.latest(id);
     if (!latest) return history.ensureBaseline(id, content, currentRevision);
     if (latest.revision === currentRevision && latest.content === content) return latest;
     return history.append({ target_id: id, parent_version_id: latest.version_id, revision: currentRevision,
@@ -252,13 +294,13 @@ export class MajorInjectEditor {
 
   async history(id: string, before: number | null = null, limit = 20): Promise<InjectHistoryPage> {
     return this.serial(id, async () => {
-      const summary = this.summary(id);
+      const summary = await this.summary(id);
       if (!summary) throw new InjectSourceError("unknown_target", 404);
       if (summary.target_kind === "file") await this.reconcileFile(id);
-      else this.overrides.transaction(() => this.captureCurrent(id, this.getDbSource(summary).content));
+      else await this.transaction(async (s) => this.captureCurrent(s, id, (await this.getDbSource(s, summary)).content));
       const bounded = Math.min(50, Math.max(1, limit));
-      const versions = this.overrides.history.list(id, before, bounded);
-      const pending = this.overrides.history.pending(id);
+      const versions = await this.overrides.history.list(id, before, bounded);
+      const pending = await this.overrides.history.pending(id);
       return { versions: versions.map(({ content: _content, ...version }) => version),
         next_before: versions.length === bounded ? versions.at(-1)!.version_id : null,
         pending: pending ? { operation_id: pending.operation_id, status: pending.status,
@@ -268,50 +310,48 @@ export class MajorInjectEditor {
 
   async historyVersion(id: string, versionId: number): Promise<{ version: InjectHistoryVersion; parent: InjectHistoryVersion | null }> {
     await this.history(id, null, 1);
-    const version = this.overrides.history.version(id, versionId);
+    const version = await this.overrides.history.version(id, versionId);
     if (!version) throw new InjectSourceError("unknown_version", 404);
     return { version, parent: version.parent_version_id === null ? null
-      : this.overrides.history.version(id, version.parent_version_id) };
+      : await this.overrides.history.version(id, version.parent_version_id) };
   }
 
   async put(id: string, content: string, expectedRevision: string, options: InjectChangeOptions = {}): Promise<InjectSource> {
     return this.serial(id, async () => {
       if (Buffer.byteLength(content, "utf8") > MAX_BYTES) throw new InjectSourceError("content_too_large", 400, { max_bytes: MAX_BYTES });
-      const summary = this.summary(id);
+      const summary = await this.summary(id);
       if (!summary) throw new InjectSourceError("unknown_target", 404);
       if (summary.target_kind === "file") {
         await this.reconcileFile(id);
-        if (this.overrides.history.pending(id)) throw new InjectSourceError("file_outcome_unknown", 409, await this.get(id));
+        if (await this.overrides.history.pending(id)) throw new InjectSourceError("file_outcome_unknown", 409, await this.get(id));
         const current = await this.get(id);
         if (current.revision !== expectedRevision) throw new InjectSourceError("revision_conflict", 409, current);
-        const parent = this.overrides.history.transaction(() => this.captureCurrent(id, current.content));
+        const parent = await this.transaction(async (s) => this.captureCurrent(s, id, current.content));
         this.checkVersion(options.expectedVersionId, parent, { ...current, history_version_id: parent.version_id });
         if (content === current.content && options.changeKind !== "restore_version") {
           return { ...current, history_version_id: parent.version_id };
         }
         const file = FILES.find((item) => item.id === id)!;
         const operationId = randomUUID();
-        await this.atomicSave(file.path, content, expectedRevision, () => {
-          this.overrides.history.transaction(() => {
-            const latest = this.overrides.history.latest(id);
-            if (latest?.version_id !== parent.version_id) throw new InjectSourceError("revision_conflict", 409, current);
-            this.overrides.history.addOperation({ operation_id: operationId, target_id: id,
-              parent_version_id: parent.version_id, expected_revision: expectedRevision,
-              desired_revision: revision(content), content, actor: options.actor ?? "unknown",
-              change_kind: options.changeKind ?? "edit", created_at: Date.now() });
-          });
-        });
-        this.overrides.history.transaction(() => {
-          this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+        await this.atomicSave(file.path, content, expectedRevision, () => this.transaction(async (s) => {
+          const latest = await s.history.latest(id);
+          if (latest?.version_id !== parent.version_id) throw new InjectSourceError("revision_conflict", 409, current);
+          await s.history.addOperation({ operation_id: operationId, target_id: id,
+            parent_version_id: parent.version_id, expected_revision: expectedRevision,
+            desired_revision: revision(content), content, actor: options.actor ?? "unknown",
+            change_kind: options.changeKind ?? "edit", created_at: Date.now() });
+        }));
+        await this.transaction(async (s) => {
+          await s.history.append({ target_id: id, parent_version_id: parent.version_id,
             revision: revision(content), content, actor: options.actor ?? "unknown",
             change_kind: options.changeKind ?? "edit", created_at: Date.now(), operation_id: operationId });
-          this.overrides.history.setOperationStatus(operationId, "applied");
+          await s.history.setOperationStatus(operationId, "applied");
         });
         return this.get(id);
       }
-      const outcome = this.overrides.transaction(() => {
-        const current = this.getDbSource(summary);
-        const parent = this.captureCurrent(id, current.content);
+      const outcome = await this.transaction(async (s): Promise<{ conflict: InjectSource } | { source: InjectSource }> => {
+        const current = await this.getDbSource(s, summary);
+        const parent = await this.captureCurrent(s, id, current.content);
         const observed = { ...current, history_version_id: parent.version_id };
         if (current.revision !== expectedRevision
           || (options.expectedVersionId != null && parent.version_id !== options.expectedVersionId)) {
@@ -324,37 +364,38 @@ export class MajorInjectEditor {
         if (definition) {
           const errors = validateMajorInjectTemplate(definition, content);
           if (errors.unknown.length || errors.missing.length) throw new InjectSourceError("invalid_placeholders", 400, errors);
-          this.overrides.set(id, content);
+          await s.overrides.set(id, content);
         } else if (summary.target_kind === "manual") {
           const kind = MANUAL_IDS.find(([key]) => id === `delegation.manual.${key}`)![1];
-          this.manuals.upsert(kind, content);
+          await s.manuals.upsert(kind, content);
         } else {
           const templateId = id.slice("delegation.template.".length);
-          const template = this.templates.findTemplate(templateId)!;
+          const template = (await s.templates.findTemplate(templateId))!;
           const known = new Set(parseInputSchema(template.input_schema).map((item) => item.name));
           const found = [...content.matchAll(/\$\{([a-zA-Z_][a-zA-Z0-9_]*)(?::[^}]*)?\}/g)].map((match) => match[1]);
           const unknown = [...new Set(found.filter((name) => !known.has(name)))];
           if (unknown.length) throw new InjectSourceError("invalid_placeholders", 400, { unknown, missing: [] });
-          this.templates.updatePromptTemplate(templateId, content);
+          await s.templates.updatePromptTemplate(templateId, content);
         }
-        this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+        await s.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(content), content, actor: options.actor ?? "unknown",
           change_kind: options.changeKind ?? "edit", created_at: Date.now(), operation_id: null });
-        return { source: this.getDbSource(summary) };
+        return { source: await this.getDbSource(s, summary) };
       });
       if ("conflict" in outcome) throw new InjectSourceError("revision_conflict", 409, outcome.conflict);
+      if (summary.target_kind === "builder") this.overrideSnapshot.set(id, content);
       return outcome.source;
     });
   }
 
   async restore(id: string, expectedRevision: string, expectedVersionId?: number | null): Promise<InjectSource> {
     return this.serial(id, async () => {
-      const summary = this.summary(id);
+      const summary = await this.summary(id);
       if (!summary) throw new InjectSourceError("unknown_target", 404);
       if (!summary.restorable) throw new InjectSourceError("restore_unavailable", 400);
-      const outcome = this.overrides.transaction(() => {
-        const current = this.getDbSource(summary);
-        const parent = this.captureCurrent(id, current.content);
+      const outcome = await this.transaction(async (s): Promise<{ conflict: InjectSource } | { source: InjectSource }> => {
+        const current = await this.getDbSource(s, summary);
+        const parent = await this.captureCurrent(s, id, current.content);
         const observed = { ...current, history_version_id: parent.version_id };
         if (current.revision !== expectedRevision
           || (expectedVersionId != null && parent.version_id !== expectedVersionId)) {
@@ -363,17 +404,18 @@ export class MajorInjectEditor {
         const defaultContent = summary.target_kind === "builder"
           ? majorInjectDefinition(id)!.default_content
           : DEFAULT_MANUALS[MANUAL_IDS.find(([key]) => id === `delegation.manual.${key}`)![1]];
-        if (summary.target_kind === "builder") this.overrides.delete(id);
+        if (summary.target_kind === "builder") await s.overrides.delete(id);
         else {
           const kind = MANUAL_IDS.find(([key]) => id === `delegation.manual.${key}`)![1];
-          this.manuals.upsert(kind, DEFAULT_MANUALS[kind]);
+          await s.manuals.upsert(kind, DEFAULT_MANUALS[kind]);
         }
-        this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+        await s.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(defaultContent), content: defaultContent, actor: "unknown",
           change_kind: "restore_default", created_at: Date.now(), operation_id: null });
-        return { source: this.getDbSource(summary) };
+        return { source: await this.getDbSource(s, summary) };
       });
       if ("conflict" in outcome) throw new InjectSourceError("revision_conflict", 409, outcome.conflict);
+      if (summary.target_kind === "builder") this.overrideSnapshot.delete(id);
       return outcome.source;
     });
   }
@@ -387,7 +429,7 @@ export class MajorInjectEditor {
   async resolveFileOutcome(id: string, operationId: string, expectedRevision: string,
     expectedVersionId?: number | null): Promise<InjectSource> {
     return this.serial(id, async () => {
-      const summary = this.summary(id);
+      const summary = await this.summary(id);
       if (!summary) throw new InjectSourceError("unknown_target", 404);
       if (summary.target_kind !== "file") throw new InjectSourceError("file_target_required", 400);
       const file = FILES.find((item) => item.id === id)!;
@@ -399,26 +441,26 @@ export class MajorInjectEditor {
       catch { throw new InjectSourceError("target_busy", 409, await this.get(id)); }
       try {
         await lock.writeFile(JSON.stringify({ pid: process.pid, created_at: Date.now() }));
-        const pending = this.overrides.history.pending(id);
+        const pending = await this.overrides.history.pending(id);
         if (!pending || pending.operation_id !== operationId) {
           throw new InjectSourceError("operation_not_pending", 409, await this.get(id));
         }
         const current = await this.get(id);
-        const outcome = this.overrides.history.transaction(() => {
-          const parent = this.captureCurrent(id, current.content);
+        const outcome = await this.transaction(async (s) => {
+          const parent = await this.captureCurrent(s, id, current.content);
           const observed = { ...current, history_version_id: parent.version_id };
           if (current.revision !== expectedRevision
             || (expectedVersionId != null && parent.version_id !== expectedVersionId)) {
             return { conflict: observed };
           }
-          this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
+          await s.history.append({ target_id: id, parent_version_id: parent.version_id,
             revision: current.revision, content: current.content, actor: "unknown",
             change_kind: "resolve_file_outcome", created_at: Date.now(), operation_id: null });
-          this.overrides.history.setOperationStatus(operationId, "resolved", "current_file_accepted_by_admin");
+          await s.history.setOperationStatus(operationId, "resolved", "current_file_accepted_by_admin");
           return { conflict: null };
         });
         if (outcome.conflict) throw new InjectSourceError("revision_conflict", 409, outcome.conflict);
-        return this.get(id);
+        return await this.get(id);
       } finally {
         await lock.close();
         await unlink(lockPath).catch(() => undefined);
@@ -442,9 +484,9 @@ export class MajorInjectEditor {
     const file = FILES.find((item) => item.id === id)!;
     const path = await this.safeFilePath(file.path);
     const content = await readFile(path, "utf8");
-    const pending = this.overrides.history.pending(id);
+    const pending = await this.overrides.history.pending(id);
     if (!pending) {
-      this.overrides.history.transaction(() => this.captureCurrent(id, content));
+      await this.transaction(async (s) => this.captureCurrent(s, id, content));
       return;
     }
     // A live writer can run longer than the grace period. Never classify its operation
@@ -462,18 +504,18 @@ export class MajorInjectEditor {
       } else if (Date.now() - lock.mtimeMs < 5 * 60_000) return;
     }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    this.overrides.history.transaction(() => {
-      const latest = this.overrides.history.latest(id);
+    await this.transaction(async (s) => {
+      const latest = await s.history.latest(id);
       if (latest?.operation_id === pending.operation_id
         && latest.parent_version_id === pending.parent_version_id
         && latest.revision === pending.desired_revision
         && latest.content === pending.content) {
-        this.overrides.history.setOperationStatus(pending.operation_id, "applied");
-        this.captureCurrent(id, content);
+        await s.history.setOperationStatus(pending.operation_id, "applied");
+        await this.captureCurrent(s, id, content);
       } else {
         // Neither old nor desired bytes prove whether rename ran before a later external write.
-        this.overrides.history.setOperationStatus(pending.operation_id, "uncertain", "file_outcome_unconfirmed");
-        this.captureCurrent(id, content);
+        await s.history.setOperationStatus(pending.operation_id, "uncertain", "file_outcome_unconfirmed");
+        await this.captureCurrent(s, id, content);
       }
     });
   }
@@ -509,7 +551,7 @@ export class MajorInjectEditor {
   }
 
   private async atomicSave(relativePath: string, content: string, expectedRevision: string,
-    prepared: () => void): Promise<void> {
+    prepared: () => Promise<void>): Promise<void> {
     const path = await this.safeFilePath(relativePath);
     const lockPath = `${path}.cc-inject.lock`;
     const deadline = Date.now() + 2_000;
@@ -535,7 +577,7 @@ export class MajorInjectEditor {
         throw new InjectSourceError("revision_conflict", 409,
           await this.get(FILES.find((item) => item.path === relativePath)!.id));
       }
-      prepared();
+      await prepared();
       await rename(temp, path);
     } finally {
       await unlink(temp).catch(() => undefined);

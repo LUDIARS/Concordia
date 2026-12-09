@@ -4,9 +4,9 @@ import { rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { MajorInjectEditor } from "../control/major-inject-editor.js";
-import { DelegationTemplatePromptSyncStore } from "../db/delegation-template-prompt-sync-store.js";
+import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { InjectManualsRepo } from "../db/inject-manuals-repo.js";
 import { MajorInjectRepo } from "../db/major-inject-repo.js";
 import { injectSourcesRouter } from "./inject-sources.js";
@@ -15,7 +15,7 @@ describe("major inject source API", () => {
   it("returns catalog and detail, then rejects stale revision with current source", async () => {
     const db = makeTestDb();
     const app = injectSourcesRouter(new MajorInjectEditor(
-      new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db),
+      new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)),
     ));
     const catalog = await app.request("/");
     expect(catalog.status).toBe(200);
@@ -35,13 +35,13 @@ describe("major inject source API", () => {
 
   it("recovers from a conflict after a read-only source GET without opening history first", async () => {
     const db = makeTestDb();
-    const manuals = new InjectManualsRepo(db);
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), manuals, new DelegationTemplatePromptSyncStore(db));
+    const manuals = new InjectManualsRepo(testDbPort(db));
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), manuals, new DelegationTemplatePromptRepo(testDbPort(db)));
     const app = injectSourcesRouter(editor);
     const id = "delegation.manual.review";
     const initial = (await (await app.request(`/${id}`)).json()).source;
     expect(initial.history_version_id).toBeNull();
-    manuals.upsert("レビュー", "外部編集");
+    await manuals.upsert("レビュー", "外部編集");
     const write = (content: string, source: { revision: string; history_version_id: number | null }) =>
       app.request(`/${id}`, { method: "PUT", headers: { "content-type": "application/json" },
         body: JSON.stringify({ content, expected_revision: source.revision,
@@ -60,7 +60,7 @@ describe("major inject source API", () => {
 
   it("returns an imported baseline and a parent diff, then restores by adding a version", async () => {
     const db = makeTestDb();
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db));
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)));
     const app = injectSourcesRouter(editor);
     const id = "delegation.manual.review";
     const initial = (await (await app.request(`/${id}`)).json()).source;
@@ -90,13 +90,13 @@ describe("major inject source API", () => {
       const file = join(root, "rule", "session-work.md");
       await writeFile(file, "original", "utf8");
       const db = makeTestDb();
-      const repo = new MajorInjectRepo(db);
-      const editor = new MajorInjectEditor(repo, new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db), root);
+      const repo = new MajorInjectRepo(testDbPort(db));
+      const editor = new MajorInjectEditor(repo, new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)), root);
       const app = injectSourcesRouter(editor);
       const id = "rules.session_work";
       const baseline = (await editor.history(id)).versions[0]!;
       const operationId = randomUUID();
-      repo.history.addOperation({ operation_id: operationId, target_id: id,
+      await repo.history.addOperation({ operation_id: operationId, target_id: id,
         parent_version_id: baseline.version_id, expected_revision: baseline.revision,
         desired_revision: createHash("sha256").update("external current").digest("hex"),
         content: "external current", actor: "unknown", change_kind: "edit", created_at: 1 });
@@ -129,7 +129,7 @@ describe("major inject source API", () => {
       await rm(lockPath);
       const response = await request();
       expect(response.status).toBe(200);
-      expect(repo.history.operation(operationId)?.status).toBe("resolved");
+      expect((await repo.history.operation(operationId))?.status).toBe("resolved");
       expect((await (await app.request(`/${id}/history`)).json()).versions[0].change_kind).toBe("resolve_file_outcome");
       expect(await readFile(file, "utf8")).toBe("external current");
     } finally {

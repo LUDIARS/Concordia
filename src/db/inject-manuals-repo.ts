@@ -1,10 +1,11 @@
+import { queryOne } from "./port/db-port.js";
 /**
  * kind 別 Inject マニュアル repository。 delegation invoke の協調コンテキストへ
  * 差し込む「作業マニュアル」を kind ごとに 1 行で持ち、 WebUI (/manuals) から編集する。
  * kind 語彙は spec/feature/task-workflow.md §2.1 の kind (forum タグ) と同語彙。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
 export const INJECT_MANUAL_KINDS = ["設計相談", "実装", "レビュー", "テスト", "雑用"] as const;
 export type InjectManualKind = (typeof INJECT_MANUAL_KINDS)[number];
@@ -34,37 +35,36 @@ export interface InjectManualRow {
 }
 
 export class InjectManualsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
+
+  /** 同じ読み書きを tx の上で行う写し (注入元エディタのトランザクション用)。 */
+  on(tx: DbQueryable): InjectManualsRepo {
+    return tx === this.db ? this : new InjectManualsRepo(tx);
+  }
 
   /** 全マニュアル。 kind の固定語彙順 (設計相談 → 実装 → レビュー → テスト → 雑用) で返す。 */
-  list(): InjectManualRow[] {
-    const rows = this.db.prepare(`SELECT * FROM inject_manuals`).all() as InjectManualRow[];
+  async list(): Promise<InjectManualRow[]> {
+    const rows = await this.db.query<InjectManualRow>(`SELECT * FROM inject_manuals`);
     const order = new Map<string, number>(INJECT_MANUAL_KINDS.map((k, i) => [k, i]));
     return rows.sort(
       (a, b) => (order.get(a.kind) ?? INJECT_MANUAL_KINDS.length) - (order.get(b.kind) ?? INJECT_MANUAL_KINDS.length),
     );
   }
 
-  get(kind: string): InjectManualRow | null {
+  async get(kind: string): Promise<InjectManualRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM inject_manuals WHERE kind = ?`).get(kind) as InjectManualRow | undefined) ?? null
+      (await queryOne<InjectManualRow>(this.db, `SELECT * FROM inject_manuals WHERE kind = ?`, [kind])) ?? null
     );
   }
 
-  upsert(kind: string, content: string, now = Date.now()): InjectManualRow {
-    this.db
-      .prepare(
-        `INSERT INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(kind) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`,
-      )
-      .run(kind, content, now);
-    return this.get(kind)!;
+  async upsert(kind: string, content: string, now = Date.now()): Promise<InjectManualRow> {
+    await this.db.exec(`INSERT INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(kind) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`, [kind, content, now]);
+    return (await this.get(kind))!;
   }
 
   /** 既定マニュアルの冪等 seed 用。 既存行があれば content を上書きしない (ユーザ編集尊重)。 */
-  ensureDefault(kind: string, content: string, now = Date.now()): void {
-    this.db
-      .prepare(`INSERT OR IGNORE INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?)`)
-      .run(kind, content, now);
+  async ensureDefault(kind: string, content: string, now = Date.now()): Promise<void> {
+    await this.db.exec(`INSERT OR IGNORE INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?)`, [kind, content, now]);
   }
 }

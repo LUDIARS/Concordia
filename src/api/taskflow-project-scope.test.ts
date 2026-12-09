@@ -1,6 +1,6 @@
 /** @implements spec/feature/task-workflow-v3.md CC-AT-SCOPE-01 / CC-AT-TEAM-02 */
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { ActioBinding } from "../taskflow/actio-binding.js";
 import { createActioBindingReader } from "../taskflow/actio-project-binding.js";
 import { ActioTaskStore } from "../taskflow/actio-store.js";
@@ -26,7 +26,7 @@ function fixture(partialReason?: string) {
     status: "open", source: ACTIO_WORKFLOW_SOURCE, sourceRef: "confirm-pr",
     pluginId: ACTIO_WORKFLOW_SOURCE, pluginPayload: { version: 3 }, createdAt: "2026-09-27T00:00:00Z",
   }]);
-  const state = new TaskflowStateStore(makeTestDb());
+  const state = new TaskflowStateStore(testDbPort(makeTestDb()));
   const listForOverview = async (binding: ActioBinding) => ({ tasks: await list(binding), partialReason });
   const store = new ActioTaskStore(read, { list, listForOverview } as unknown as ActioWorkflowClient, state);
   const app = taskflowRouter({

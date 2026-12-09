@@ -2,7 +2,7 @@
 
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { TaskflowStateStore } from "../taskflow/state-store.js";
 import type { TaskCreateInput, TaskStore } from "../taskflow/store.js";
@@ -30,10 +30,10 @@ function fixture(override: Partial<TaskStore> = {}) {
     id: "s1", provider: "claude-code", repo_path: REPO, repo_origin: null, branch: "main", host: "h",
     started_at: 1, last_seen_at: 1, transcript_path: null, metadata: JSON.stringify({ subsidiary_id: "sub-1" }),
   });
-  const state = new TaskflowStateStore(db);
+  const state = new TaskflowStateStore(testDbPort(db));
   // The real store registers the execution reference while building the document.
-  const register = (): TaskDocument => {
-    state.registerActioReference(REPO, "actio:task-1", "task-1", null);
+  const register = async (): Promise<TaskDocument> => {
+    await state.registerActioReference(REPO, "actio:task-1", "task-1", null);
     return document();
   };
   const create = vi.fn(async (_input: TaskCreateInput) => register());
@@ -63,7 +63,7 @@ describe("POST /tasks", () => {
       repoPath: REPO, subsidiaryId: "sub-1", title: "タイトル", body: "本文", kind: "実装", memoryLinks: ["mem-1"],
     });
     expect(create.mock.calls[0]![0].issuedBySessionId).toBe("s1");
-    expect(state.find({ repoPath: REPO, taskPath: "actio:task-1" })?.source_session).toBeNull();
+    expect((await state.find({ repoPath: REPO, taskPath: "actio:task-1" }))?.source_session).toBeNull();
   });
 
   /** The same request ID must reach Actio unchanged so a retry deduplicates there. */

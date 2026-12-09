@@ -14,9 +14,9 @@ export const STATE_RECONCILE_INTERVAL_MS = 10 * 60 * 1000;
 export function taskStatusReconcilePorts(store: TaskStore, state: TaskflowStateStore): StatusReconcilePorts {
   return {
     scan: () => store.scan(),
-    cached: (repoPath: string, reference: string) => state.find({ repoPath, taskPath: reference })?.status ?? null,
-    write: (drift: StatusDrift) => {
-      state.update({ repoPath: drift.repoPath, taskPath: drift.reference }, { status: drift.to });
+    cached: async (repoPath: string, reference: string) => (await state.find({ repoPath, taskPath: reference }))?.status ?? null,
+    write: async (drift: StatusDrift) => {
+      await state.update({ repoPath: drift.repoPath, taskPath: drift.reference }, { status: drift.to });
     },
   };
 }

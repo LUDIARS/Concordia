@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
-import { DelegationTemplatePromptSyncStore } from "../db/delegation-template-prompt-sync-store.js";
+import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { InjectManualsRepo } from "../db/inject-manuals-repo.js";
 import { MajorInjectRepo } from "../db/major-inject-repo.js";
@@ -10,7 +10,7 @@ import { InjectSourceError, MajorInjectEditor } from "./major-inject-editor.js";
 
 function fixture() {
   const db = makeTestDb();
-  return new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db));
+  return new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)));
 }
 
 const legacyCodexTestInstruction =
@@ -23,8 +23,8 @@ function legacyCodexPrompt(plannedPrompt: string): string {
 describe("major Inject editing", () => {
   it("exposes basic and additive extension metadata in both catalog and source detail", async () => {
     const editor = fixture();
-    const basic = editor.list().find((item) => item.id === "session.work_policy");
-    const extension = editor.list().find((item) => item.id === "session.context.ddd_report");
+    const basic = (await editor.list()).find((item) => item.id === "session.work_policy");
+    const extension = (await editor.list()).find((item) => item.id === "session.context.ddd_report");
     expect(basic?.scope_kind).toBe("basic");
     expect(extension?.scope_kind).toBe("extension");
     expect(extension?.apply_when).toContain("DDD=true");
@@ -64,9 +64,9 @@ describe("major Inject editing", () => {
 
   it("captures an existing manual as baseline and restores an older version as a new descendant", async () => {
     const db = makeTestDb();
-    const manuals = new InjectManualsRepo(db);
-    manuals.upsert("レビュー", "既存の人間編集");
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), manuals, new DelegationTemplatePromptSyncStore(db));
+    const manuals = new InjectManualsRepo(testDbPort(db));
+    await manuals.upsert("レビュー", "既存の人間編集");
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), manuals, new DelegationTemplatePromptRepo(testDbPort(db)));
     const initial = await editor.get("delegation.manual.review");
     expect(initial.history_version_id).toBeNull();
     const baseline = (await editor.history(initial.id)).versions[0]!;
@@ -96,12 +96,12 @@ describe("major Inject editing", () => {
 
   it("commits an externally changed DB source before returning a usable conflict version", async () => {
     const db = makeTestDb();
-    const manuals = new InjectManualsRepo(db);
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), manuals, new DelegationTemplatePromptSyncStore(db));
+    const manuals = new InjectManualsRepo(testDbPort(db));
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), manuals, new DelegationTemplatePromptRepo(testDbPort(db)));
     const id = "delegation.manual.review";
     const initial = await editor.get(id);
     const baseline = (await editor.history(id)).versions[0]!;
-    manuals.upsert("レビュー", "外部で更新された本文");
+    await manuals.upsert("レビュー", "外部で更新された本文");
     const conflict = await editor.put(id, "自分の本文", initial.revision,
       { expectedVersionId: baseline.version_id }).then(() => null, (error: unknown) => error as InjectSourceError);
     expect(conflict?.code).toBe("revision_conflict");
@@ -115,7 +115,7 @@ describe("major Inject editing", () => {
     const saved = await editor.put(id, "採用後の本文", current.revision,
       { expectedVersionId: current.history_version_id });
     expect(saved.content).toBe("採用後の本文");
-    manuals.upsert("レビュー", "再度の外部更新");
+    await manuals.upsert("レビュー", "再度の外部更新");
     const restoreConflict = await editor.restore(id, saved.revision, saved.history_version_id)
       .then(() => null, (error: unknown) => error as InjectSourceError);
     expect(restoreConflict?.code).toBe("revision_conflict");
@@ -128,29 +128,29 @@ describe("major Inject editing", () => {
 
   it("records same-content restoration and removes a builtin override to resume default tracking", async () => {
     const db = makeTestDb();
-    const overrides = new MajorInjectRepo(db);
-    const editor = new MajorInjectEditor(overrides, new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db));
+    const overrides = new MajorInjectRepo(testDbPort(db));
+    const editor = new MajorInjectEditor(overrides, new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)));
     const initial = await editor.get("session.work_policy");
     const changed = await editor.put(initial.id, "temporary", initial.revision);
     const backToDefault = await editor.put(initial.id, initial.content, changed.revision);
-    expect(overrides.get(initial.id)?.content).toBe(initial.content);
+    expect((await overrides.get(initial.id))?.content).toBe(initial.content);
     const restored = await editor.restore(initial.id, backToDefault.revision, backToDefault.history_version_id);
-    expect(overrides.get(initial.id)).toBeNull();
+    expect(await overrides.get(initial.id)).toBeNull();
     expect(restored.history_version_id).not.toBe(backToDefault.history_version_id);
     expect((await editor.history(initial.id)).versions[0]?.change_kind).toBe("restore_default");
   });
 
   it("migrates only an untouched known seed prompt and retains its old text as baseline", async () => {
     const db = makeTestDb();
-    const templates = new DelegationTemplatePromptSyncStore(db);
+    const templates = new DelegationTemplatePromptRepo(testDbPort(db));
     const repo = new DelegationRepo(testDbPort(db));
     const planned = plannedSeedTemplates().find((item) => LEGACY_ANATOMIA_SEED_CALL_NAMES.has(item.call_name))!;
     const oldPrompt = planned.prompt_template + LEGACY_ANATOMIA_SEED_BLOCK;
     const row = await repo.upsertTemplate({ ...planned, prompt_template: oldPrompt });
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
-    editor.migrateKnownSeedTemplates({});
-    expect(templates.findTemplate(row.id)?.prompt_template).toBe(planned.prompt_template);
-    expect(templates.isTemplatePromptEdited(row.id)).toBe(false);
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), templates);
+    await editor.migrateKnownSeedTemplates({});
+    expect((await templates.findTemplate(row.id))?.prompt_template).toBe(planned.prompt_template);
+    expect(await templates.isTemplatePromptEdited(row.id)).toBe(false);
     const versions = (await editor.history(`delegation.template.${row.id}`)).versions;
     expect(versions.map((item) => item.change_kind)).toEqual(["context_migration", "baseline"]);
     expect((await editor.historyVersion(`delegation.template.${row.id}`, versions[1]!.version_id)).version.content)
@@ -159,30 +159,30 @@ describe("major Inject editing", () => {
 
   it("leaves a manually edited seed template untouched", async () => {
     const db = makeTestDb();
-    const templates = new DelegationTemplatePromptSyncStore(db);
+    const templates = new DelegationTemplatePromptRepo(testDbPort(db));
     const repo = new DelegationRepo(testDbPort(db));
     const planned = plannedSeedTemplates().find((item) => LEGACY_ANATOMIA_SEED_CALL_NAMES.has(item.call_name))!;
     const row = await repo.upsertTemplate({ ...planned, prompt_template: planned.prompt_template + LEGACY_ANATOMIA_SEED_BLOCK });
     await repo.updateTemplate(row.id, { prompt_template: `${row.prompt_template}\nuser note` });
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
-    editor.migrateKnownSeedTemplates({});
-    expect(templates.findTemplate(row.id)?.prompt_template).toBe(`${row.prompt_template}\nuser note`);
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), templates);
+    await editor.migrateKnownSeedTemplates({});
+    expect((await templates.findTemplate(row.id))?.prompt_template).toBe(`${row.prompt_template}\nuser note`);
     expect((await editor.history(`delegation.template.${row.id}`)).versions[0]?.change_kind).toBe("baseline");
   });
 
   it("protects an unmarked legacy or manual prompt that matches neither known seed version", async () => {
     const db = makeTestDb();
-    const templates = new DelegationTemplatePromptSyncStore(db);
+    const templates = new DelegationTemplatePromptRepo(testDbPort(db));
     const repo = new DelegationRepo(testDbPort(db));
     const planned = plannedSeedTemplates().find((item) => LEGACY_ANATOMIA_SEED_CALL_NAMES.has(item.call_name))!;
     const content = `${planned.prompt_template}\nOlder human wording`;
     const row = await repo.createTemplate({ ...planned, prompt_template: content });
-    expect(templates.isTemplatePromptEdited(row.id)).toBe(false);
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
-    editor.migrateKnownSeedTemplates({});
+    expect(await templates.isTemplatePromptEdited(row.id)).toBe(false);
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), templates);
+    await editor.migrateKnownSeedTemplates({});
     await seedDelegationTemplates(repo, {});
-    expect(templates.isTemplatePromptEdited(row.id)).toBe(true);
-    expect(templates.findTemplate(row.id)?.prompt_template).toBe(content);
+    expect(await templates.isTemplatePromptEdited(row.id)).toBe(true);
+    expect((await templates.findTemplate(row.id))?.prompt_template).toBe(content);
     const baseline = (await editor.history(`delegation.template.${row.id}`)).versions[0]!;
     expect(baseline.change_kind).toBe("baseline");
     expect((await editor.historyVersion(`delegation.template.${row.id}`, baseline.version_id)).version.content)
@@ -195,23 +195,23 @@ describe("major Inject editing", () => {
     ["luna-xhigh", LEGACY_ANATOMIA_SEED_BLOCK],
   ])("updates the previous %s default once and records its baseline", async (callName, suffix) => {
     const db = makeTestDb();
-    const templates = new DelegationTemplatePromptSyncStore(db);
+    const templates = new DelegationTemplatePromptRepo(testDbPort(db));
     const repo = new DelegationRepo(testDbPort(db));
     const planned = plannedSeedTemplates().find((item) => item.call_name === callName)!;
     const previous = legacyCodexPrompt(planned.prompt_template) + suffix;
     const saved = await repo.createTemplate({ ...planned, prompt_template: previous });
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), templates);
 
     for (let boot = 0; boot < 2; boot += 1) {
-      editor.migrateKnownSeedTemplates({});
+      await editor.migrateKnownSeedTemplates({});
       await seedDelegationTemplates(repo);
     }
 
-    expect(templates.findTemplateByCallName(callName)).toMatchObject({
+    expect(await templates.findTemplateByCallName(callName)).toMatchObject({
       id: saved.id,
       prompt_template: planned.prompt_template,
     });
-    expect(templates.isTemplatePromptEdited(saved.id)).toBe(false);
+    expect(await templates.isTemplatePromptEdited(saved.id)).toBe(false);
     const targetId = `delegation.template.${saved.id}`;
     const versions = (await editor.history(targetId)).versions;
     expect(versions.map((item) => item.change_kind)).toEqual(["context_migration", "baseline"]);
@@ -220,7 +220,7 @@ describe("major Inject editing", () => {
 
   it("keeps manually edited Codex prompts even if the old instruction is still present", async () => {
     const db = makeTestDb();
-    const templates = new DelegationTemplatePromptSyncStore(db);
+    const templates = new DelegationTemplatePromptRepo(testDbPort(db));
     const repo = new DelegationRepo(testDbPort(db));
     const planned = plannedSeedTemplates();
     const luna = planned.find((item) => item.call_name === "luna")!;
@@ -230,13 +230,33 @@ describe("major Inject editing", () => {
     const marked = await repo.createTemplate(sol);
     const intentionallyRestored = legacyCodexPrompt(sol.prompt_template);
     await repo.updateTemplate(marked.id, { prompt_template: intentionallyRestored });
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), templates);
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), templates);
 
-    editor.migrateKnownSeedTemplates({});
+    await editor.migrateKnownSeedTemplates({});
     await seedDelegationTemplates(repo);
 
-    expect(templates.findTemplate(unmarked.id)?.prompt_template).toBe(customPrompt);
-    expect(templates.isTemplatePromptEdited(unmarked.id)).toBe(true);
-    expect(templates.findTemplate(marked.id)?.prompt_template).toBe(intentionallyRestored);
+    expect((await templates.findTemplate(unmarked.id))?.prompt_template).toBe(customPrompt);
+    expect(await templates.isTemplatePromptEdited(unmarked.id)).toBe(true);
+    expect((await templates.findTemplate(marked.id))?.prompt_template).toBe(intentionallyRestored);
+  });
+
+  it("resolves builder overrides synchronously from a snapshot that follows edits and other processes", async () => {
+    const db = makeTestDb();
+    const editor = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)));
+    const other = new MajorInjectEditor(new MajorInjectRepo(testDbPort(db)), new InjectManualsRepo(testDbPort(db)), new DelegationTemplatePromptRepo(testDbPort(db)));
+    await Promise.all([editor.ready, other.ready]);
+    const id = "session.work_policy";
+    expect(editor.resolve(id)).toBeNull();
+    const initial = await editor.get(id);
+    const changed = await editor.put(id, "上書きした本文", initial.revision);
+    // 書いたプロセスはコミットの後すぐ写しに入る。
+    expect(editor.resolve(id)).toBe("上書きした本文");
+    // 別のプロセスは読み直すまで前の写しのまま。
+    expect(other.resolve(id)).toBeNull();
+    await other.refreshOverrides();
+    expect(other.resolve(id)).toBe("上書きした本文");
+    await editor.restore(id, changed.revision, changed.history_version_id);
+    expect(editor.resolve(id)).toBeNull();
+    expect(editor.resolve("not.a.catalog.id")).toBeNull();
   });
 });

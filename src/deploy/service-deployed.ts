@@ -14,7 +14,7 @@ export interface DeploymentLookup {
   /** 本社の無条件宛先。 project registry に行が無いサービスでも本社には反映を知らせる (CC-INV-06)。 */
   hqTargets?(): DeployNotifyTarget[];
   /**
-   * このデプロイで反映したバグ報告 (bug-bounty の port、 spec/feature/bug-bounty.md §7)。 反映確認と報奨は
+   * このデプロイで反映したバグ報告 (bug-bounty の port、 spec/feature/bug-bounty.md §7)。 反映確認は
    * 呼ばれた側が行い、 ここは通知に載せる行だけを受け取る。 Revisor の変更一覧を取れたデプロイだけで呼ぶ。
    */
   resolvedBountyReports?(input: { code: string; currentHash: string; pullRequests: readonly number[] }): Promise<DeployedBountyReport[]>;

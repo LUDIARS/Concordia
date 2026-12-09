@@ -1,6 +1,5 @@
 import { readGoalAndGoStatus } from "./goal-and-go.js";
 import { isAutoConfirmStruckOut } from "./auto-confirm-strikes.js";
-import { isSuspended, readSuspension } from "../cost/budget-suspension.js";
 import { shouldRequestProgress } from "./periodic-progress-policy.js";
 
 export interface ProgressLimits { maxContinuations: number; maxRuntimeSec: number }
@@ -16,7 +15,7 @@ export function canRequestProgress(metadata: string | null, nowMs: number, inter
   } catch { /* Invalid metadata has no recorded contact; the owners still apply their defaults. */ }
   return !isAutoConfirmStruckOut(metadata) && shouldRequestProgress({
     hasScope: true, enabled: status.enabled, stopped: status.stopped_reason !== null,
-    budgetSuspended: isSuspended(readSuspension(metadata)), continuationCount: status.continuation_count,
+    continuationCount: status.continuation_count,
     maxContinuations: limits.maxContinuations, startedAtSec: status.started_at,
     maxRuntimeSec: limits.maxRuntimeSec, lastContactMs, nowMs, intervalMs,
   });

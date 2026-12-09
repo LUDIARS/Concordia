@@ -89,7 +89,6 @@ export async function launchDelegationProcess(input: {
     subsidiaryId: input.invocation.subsidiary_id ?? null,
     project: input.invocation.project ?? null,
     requesterDiscordUserId: input.invocation.requester_discord_user_id ?? null,
-    budgetRequester: input.invocation.budget_requester ?? null,
     startupInjectText: input.startupInjectText,
     promptFilePath: input.promptPath,
     sourceDiscordGuildId: input.invocation.source_discord_guild_id ?? null,

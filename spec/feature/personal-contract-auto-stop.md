@@ -46,7 +46,7 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 - **chat-worker を別のプロセスで動かすときだけ**、env `CONCORDIA_INTERNAL_ACTOR_TOKEN` に本体と chat-worker の両方へ同じ値を与える。各プロセスは起動時に取り出して env から消す (管理トークンと同じ)。
 - chat-worker は自分ではトークンを作らない。env の値なしで動いた chat-worker の要求は本体のトークンと一致しないので、行為者は断られる (fail-closed)。このとき chat-worker は起動ログに `CONCORDIA_INTERNAL_ACTOR_TOKEN is not set for chat-worker` の警告を出す。本体と chat-worker の値が違うときも同じく断られる。
 - トークンが一致しない要求の行為者は受けない (fail-closed)。Discord・Slack からの起動・再開・引継ぎ・雑務の Continue は断り、回答者は捨てる (回答は受けるが、質問待ちの委託を持ち主の操作として再開しない)。
-- 対象: `/v1/admin/spawn-session` (`requester_discord_user_id` / `requester_slack_user_id`)、`/v1/sessions/:id/handover`・`/relictor`、`/v1/chores/:id/continue`、`/v1/usage-budgets/suspensions/:id/resume` (`actor_user_id`)、`/v1/sessions/:id/answer-question` (`answerer`)、`/v1/sessions/:id/inject` (`discord:` / `slack:` の出所)。
+- 対象: `/v1/admin/spawn-session` (`requester_discord_user_id` / `requester_slack_user_id`)、`/v1/sessions/:id/handover`・`/relictor`、`/v1/chores/:id/continue`、`/v1/sessions/:id/answer-question` (`answerer`)、`/v1/sessions/:id/inject` (`discord:` / `slack:` の出所)。
 - 管理トークンと、chat-worker を別に動かすときの内部トークンの値は、AI セッションから読めないワークスペースの外に置く (例: Excubitor の秘密の置き場。catalog やリポジトリの `.env` に平文で書かない)。配備の手順は [config-reference](../setup/config-reference.md) の `CONCORDIA_ADMIN_TOKEN`・`CONCORDIA_INTERNAL_ACTOR_TOKEN`。
 
 ## 止める場所 (共通の関所)
@@ -69,7 +69,6 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 | `POST /v1/sessions/:id/fork` (WebUI) | 管理トークンが一致したときだけ `self`。子の metadata に `launch_origin` を残す (`launch_origin`・`account` はセッションの開始・更新の API から書けない保護キー) | `src/api/sessions/lifecycle.ts` |
 | `POST /v1/sessions/:id/handover`・`/relictor` | `resolveLaunchOrigin` (WebUI はトークン、Discord の `/handover`・`/relictor` は押した人)。後継の起動の前に断る | `src/api/sessions/end.ts`、`SessionSuccessionService` |
 | 自動の引継ぎ (トークン閾値) | `self-automation`。`SessionSuccessionService.relictor`/`handover` は起点を必須の引数に取る | `src/control/succession/auto-succession-watcher.ts` |
-| 予算超過で止めたセッションの再開 (Discord のボタン・`/v1/usage-budgets` の `actor_user_id`) | 行為者を持ち主の判定で引き直し、持ち主なら `self`、それ以外は `other` で断る | `src/api/register-core.ts` (budget resume) |
 | `ask-resume` (委託の子の質問への回答で再開) | 元の run が `self` で、かつ回答者が持ち主のときだけ `self` で再開する。回答者は `question.answered` の `answerer` (Discord・Slack が付ける) | `src/taskflow/ask-detach.ts` (`askResumeOrigin`) |
 | 雑務 (chores) の Continue | 押した人 (WebUI はトークン、Discord は ID) の起点で判定し、起動の前に断る | `src/api/chores.ts`、`src/chores/service.ts` |
 | キューの雑務の実行 | 依頼者を確かめられないので `other`。CLI を起動する前に run を失敗にする | `ChoresService.tick` |
@@ -200,7 +199,6 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 - `src/api/sessions/qa-actor.test.ts`・`tests/personal-contract-launch-routes.test.ts`: 許可応答と回答は、管理トークンか、内部トークン付きで持ち主が押した要求だけを受ける。
 - `src/federation/session-mirror.test.ts`: 映した投稿への本社からの返信・回答も、個人契約のセッションへは渡らない。
 - `src/shared/internal-actor-token.test.ts`: env が無ければ本体は 32 バイトの乱数でトークンを作り env に入れない。作った値で同じプロセスの Bot の要求が照合を通る。env があればそれを使って env から消す。env の値なしの chat-worker は照合に落ち、起動ログの警告で分かる。
-- `src/api/usage-budgets.test.ts`: 再開の `actor_user_id` は内部トークン付きの要求だけ。
 - `src/delegation/service.test.ts`・`tests/personal-contract-delegation-api.test.ts`: 委託の関所と HTTP の委託 API。
 - `src/control/spawner.test.ts`: `self` 以外と `origin` の無い要求を断る。`self` 以外の委託 run に `danger-full-access` を渡さない。
 - `src/taskflow/ask-detach.test.ts`: 元の run と回答者で `ask-resume` の起点が決まる。

@@ -47,8 +47,8 @@ describe("POST /v1/bounty/reports (bug-bounty.md §3)", () => {
     expect(res.status).toBe(201);
     const body = await res.json() as { report_id: string; created: boolean; message: string };
     expect(body).toMatchObject({
-      // sess-1 は本社のセッション: 依頼者は居るが本社所属なので報奨の対象外 (has_recipient は false)。
-      status: "received", project: "Cc", missing: [], created: true, has_recipient: false, reward_ineligible: "headquarters",
+      // sess-1 は本社のセッション: 依頼者 (受取人) は居る。 報奨 (AI の利用枠) は外したので、 その有無は返さない。
+      status: "received", project: "Cc", missing: [], created: true, has_recipient: true,
     });
     expect(body.message.startsWith(BOUNTY_RECEIVED_MESSAGE)).toBe(true);
     expect(JSON.stringify(body)).not.toContain("スレッドが作られない");
@@ -176,13 +176,12 @@ describe("operator route keys (CC-BOUNTY-INV-10)", () => {
     expect(reports.findByIntakeKey("discord:i-1")).toBeNull();
   });
 
-  it("tells the reporter at intake that a head-office report earns no reward", async () => {
+  it("does not mention a reward at intake (org-key-budget.md D5)", async () => {
     const { app } = makeApp();
     const res = await app.request("/v1/bounty/reports", post({ ...discord, client_key: "i-hq", ...text }));
     expect(res.status).toBe(201);
-    const body = await res.json() as { has_recipient: boolean; reward_ineligible: string | null; message: string };
-    expect(body.has_recipient).toBe(false);
-    expect(body.reward_ineligible).toBe("headquarters");
-    expect(body.message).toContain("報奨の対象外");
+    const body = await res.json() as Record<string, unknown> & { message: string };
+    expect(body).not.toHaveProperty("reward_ineligible");
+    expect(body.message).not.toContain("報奨");
   });
 });

@@ -172,37 +172,6 @@ describe("processSubsidiaryRequest", () => {
     expect(r.outcome).toBe("denied");
   });
 
-  it("予算超過 → ガードを呼ばず budget_exceeded で deny 記録 (ロックはしない)", async () => {
-    const { deps, invoke } = makeDeps("(should not be called)");
-    deps.budget = {
-      status: async () => ({ todayTokens: 120_000, budget: 100_000, blocked: true, dateIso: "2026-06-26" }),
-    };
-    const r = await processSubsidiaryRequest(deps, {
-      subsidiary: sub, platform: "discord", userId: "u1", userLabel: "alice", instruction: "直して",
-    });
-    expect(r.outcome).toBe("budget_exceeded");
-    expect(deps.runClaude).not.toHaveBeenCalled();
-    expect(invoke).not.toHaveBeenCalled();
-    expect(subRepo.isLocked(sub.id, "discord", "u1")).toBe(false);
-    const reqs = subRepo.recentRequests(sub.id);
-    expect(reqs[0].decision).toBe("deny");
-    expect(reqs[0].violations_json).toContain("budget_exceeded");
-  });
-
-  it("予算内 (blocked=false) → ガードに進む", async () => {
-    const { deps } = makeDeps(
-      '{"decision":"allow","reason":"ok","matched_call_name":"fix-content","violations":[],"lock_user":false}',
-    );
-    deps.budget = {
-      status: async () => ({ todayTokens: 10_000, budget: 100_000, blocked: false, dateIso: "2026-06-26" }),
-    };
-    const r = await processSubsidiaryRequest(deps, {
-      subsidiary: sub, platform: "discord", userId: "u1", userLabel: "alice", instruction: "README誤字直して",
-    });
-    expect(r.outcome).toBe("allowed");
-    expect(deps.runClaude).toHaveBeenCalledOnce();
-  });
-
   it("allow だが spawn 失敗 → spawn_failed", async () => {
     const { deps } = makeDeps(
       '{"decision":"allow","reason":"ok","matched_call_name":"fix-content","violations":[],"lock_user":false}',
@@ -216,13 +185,11 @@ describe("processSubsidiaryRequest", () => {
 });
 
 describe("processSubsidiaryRequest 個人契約での停止 (spec/feature/personal-contract-auto-stop.md)", () => {
-  it("既定では他人起点の依頼として、ガード・予算・委託のどれにも進まず断る", async () => {
+  it("既定では他人起点の依頼として、ガード・委託のどれにも進まず断る", async () => {
     const { deps, invoke } = makeDeps(
       '{"decision":"allow","reason":"ok","matched_call_name":"fix-content","violations":[],"lock_user":false}',
     );
     delete deps.launchRefusal;
-    const status = vi.fn(async () => ({ todayTokens: 0, budget: 100_000, blocked: false, dateIso: "2026-06-26" }));
-    deps.budget = { status };
     const r = await processSubsidiaryRequest(deps, {
       subsidiary: sub, platform: "discord", userId: "u1", userLabel: "alice", instruction: "README誤字直して",
     });
@@ -230,7 +197,6 @@ describe("processSubsidiaryRequest 個人契約での停止 (spec/feature/person
     expect(r.reason).toContain(PERSONAL_CONTRACT_REFUSED);
     expect(r.replyText).toBe(SUBSIDIARY_PERSONAL_CONTRACT_REPLY);
     expect(deps.runClaude).not.toHaveBeenCalled();
-    expect(status).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
   });
 });

@@ -111,13 +111,14 @@ describe("handleBountyModalSubmit (bug-bounty.md §3)", () => {
     expect(deps.log.warn).toHaveBeenCalledWith(expect.stringContaining("bounty announcement failed report=br_abc"));
   });
 
-  it("tells the reporter when no recipient could be identified", async () => {
+  it("does not mention a reward even when no recipient could be identified (org-key-budget.md D5)", async () => {
     const deps = setup({
       submit: vi.fn(async () => ({ ok: true as const, receipt: { ...receipt, project: null, has_recipient: false }, created: true })),
     });
     const { interaction, replies, sent } = modal();
     await handleBountyModalSubmit(interaction, deps);
-    expect(replies[0]!.content).toContain("受取人を特定できていません");
+    expect(replies[0]!.content).toContain("受け付けました");
+    expect(replies[0]!.content).not.toContain("報奨");
     expect(sent[0]!.content).toBe("バグ報告 `br_abc` を受け付けました (対象: 未特定)。");
   });
 

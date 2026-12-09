@@ -192,8 +192,7 @@
   Tabula の秘密は Cc 本体だけが持ち、Bot へは渡さない (公開は Cc の API を通す)。
 - 未設定なら公開系のボタンを出さず、理由をカードに添える (無言で押せない状態にしない)。
 - 投稿に失敗したら候補を「提案」のまま残し、理由 (`last_error`) を記録して本人に伝える。もう一度押せば再試行できる。
-- 公開できたら、相談者へ種類 `tabula` の報奨を個人の AI 予算の口へ依頼する (根拠は公開候補の id、
-  [個人の AI 予算](personal-ai-budget.md) §4・§15)。付くかどうか (本社所属は対象外など) は予算側が決め、付かなくても公開は取り消さない。
+- 公開に報奨は付けない (個人の AI 予算の報酬分は外した。[組織キー予算](org-key-budget.md) §11.1 の B10・D5)。
 
 状態所有者: 候補・判断・投稿結果 = `consultation_publications` (consultation)。
 
@@ -306,7 +305,7 @@
     - 残すもの: 個人情報・機密の内容判定 (秘匿語辞書・分類器)、利用者の MCP を読ませない (`--strict-mcp-config` /
       `mcp_servers={}`)、プラグイン無効、自動メモリ無効、上位フォルダの指示ファイルを読ませない (`claudeMdExcludes` /
       `project_root_markers=[]`)、作業ディレクトリを役職フォルダに固定。
-    - 予算切れからの再開 (`src/control/budget-resume-launch.ts`) は制限付きの引数のまま (安全側。未対応)。
+    - 予算切れからの再開は外した (2026-12-09、[組織キー予算](org-key-budget.md) §11.1 の B10)。
     - 役職フォルダの settings.local.json は起動のたびに書き直すので、同じ役職を制限あり・なしの部署で共有すると、後に
       起動した部署の設定になる。
   - ブランチ切替の案内 (`src/testing/branch-watch.ts` の「⚠️ ブランチ切替を検知しました」) は相談のセッションに出さない
@@ -326,7 +325,7 @@
       `-p consult` で起動し、`consult.config.toml` を基本の `config.toml` に重ねる。`config.toml` は codex が書く (フックの信頼
       `[hooks.state]`・フォルダの信頼 `[projects]`) ので Cc は触らない。2026-10-03 まで Cc が `config.toml` を起動ごとに
       書き直しており、フックを信頼しても次の起動で記録が消えていた。
-      - `hooks.json`: PreToolUse → Cc のハーネス判定 (`POST /v1/harness/gate`。予算切れの `usage-budget` を含む deny を
+      - `hooks.json`: PreToolUse → Cc のハーネス判定 (`POST /v1/harness/gate` の deny を
         `hookSpecificOutput.permissionDecision: "deny"` で返す)、SessionStart → transcript_path を Cc のセッションへ報告
         (`PATCH /v1/sessions/:id`)。相談の共通 MCP は外すので、予算フックは command 型で `tools/consult-codex-hook.mjs` を呼ぶ。
         Cc のセッション id は起動 env の `CONCORDIA_SESSION_ID`。Cc に届かない・判定に失敗したときはツールを止めない。
@@ -565,7 +564,7 @@ neco 指示 (2026-10-18)「クロール終わってマップとまとめを作�
 - 対象外: 相談者ごとのデータフォルダの `transfer/incoming/` (§6.4) は相談フォルダの中なので、制限のある相談は引き続き開けない。
 
 状態所有者: 置き場所と開く許可の判断 = `src/consultation/consult-attachments.ts`、ハーネス判定 = `src/consultation/safety-policy.ts`、
-起動引数 = `src/consultation/projectless-consult-launch.ts` / `src/control/budget-resume-launch.ts`、受け取りと保存 =
+起動引数 = `src/consultation/projectless-consult-launch.ts`、受け取りと保存 =
 `src/discord/ingress.ts` / `src/discord/attachment-inbox.ts` (画像は `image-inbox.ts`)。
 
 ### 6.7 相談の範囲と始めの通知 (F18、2026-12-09 実装)

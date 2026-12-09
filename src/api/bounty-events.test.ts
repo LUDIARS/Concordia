@@ -40,7 +40,7 @@ function setup() {
 
 const body = {
   title: "秋のバグ探し", starts_at: T0 + HOUR, ends_at: T0 + 3 * HOUR, projects: ["Cc"], channels: ["session", "discord"],
-  guidance: "通知まわりを重点的に", reward_override: { s1: 3_000_000 },
+  guidance: "通知まわりを重点的に",
 };
 
 describe("bounty events API (bug-bounty.md §18.3)", () => {
@@ -49,11 +49,14 @@ describe("bounty events API (bug-bounty.md §18.3)", () => {
     const created = await t.send("POST", "/v1/admin/bounty/events", body);
     expect(created.status).toBe(201);
     const { event } = await created.json() as { event: { id: string } };
-    expect(event).toMatchObject({ title: "秋のバグ探し", phase: "scheduled", channels: ["discord", "session"], reward_override: { s1: 3_000_000 } });
+    expect(event).toMatchObject({ title: "秋のバグ探し", phase: "scheduled", channels: ["discord", "session"] });
+    expect(event).not.toHaveProperty("reward_override");
 
     expect((await (await t.send("GET", "/v1/bounty/events")).json() as { events: unknown[] }).events).toHaveLength(1);
     expect(await (await t.send("POST", "/v1/admin/bounty/events", { ...body, projects: ["Zz"] })).json()).toEqual({ error: "unknown_project" });
     expect((await t.send("POST", "/v1/admin/bounty/events", { ...body, extra: 1 })).status).toBe(400);
+    // 報奨の上書きは外した (org-key-budget.md D5)。 送られても受けない。
+    expect((await t.send("POST", "/v1/admin/bounty/events", { ...body, reward_override: { s1: 1 } })).status).toBe(400);
 
     t.at(T0 + 2 * HOUR);
     const reduced = await t.send("PATCH", `/v1/admin/bounty/events/${event.id}`, { projects: ["At"] });

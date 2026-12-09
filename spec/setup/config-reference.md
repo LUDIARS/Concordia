@@ -174,7 +174,7 @@ Concordia の管理・変更 API (`/v1/admin/*`、`/v1/sweeper/run`、session in
 | `CONCORDIA_CONSULT_OPENAI_OUTPUT_USD_PER_MTOK` | (廃止) | — (読まない。`consultation/api/consult-api-config.ts` の `RETIRED_CONSULT_ENV`) | **廃止 (2026-12-09、F18 の B4)**。設定されていれば起動時に警告だけ出す。上限・止めた依頼者・単価は組織キー予算 ([org-key-budget](../feature/org-key-budget.md)) で決める。 |
 | `CONCORDIA_CONSULT_OPENAI_WEB_SEARCH_USD_PER_1K` | (廃止) | — (読まない。`consultation/api/consult-api-config.ts` の `RETIRED_CONSULT_ENV`) | **廃止 (2026-12-09、F18 の B4)**。設定されていれば起動時に警告だけ出す。上限・止めた依頼者・単価は組織キー予算 ([org-key-budget](../feature/org-key-budget.md)) で決める。 |
 
-`CONCORDIA_TEAM_ID` はCc自身が読む設定ではなく、spawn/予算再開で子プロセスへ渡す対象チーム識別子。
+`CONCORDIA_TEAM_ID` はCc自身が読む設定ではなく、spawn で子プロセスへ渡す対象チーム識別子。
 設定として登録せず、coverageの既存書き出し専用識別子群で扱う。
 
 > **runtime スイッチ (env ではない)**: chat 投稿 / rule engine の通常 ON/OFF は env ではなく

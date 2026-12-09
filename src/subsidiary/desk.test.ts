@@ -23,7 +23,6 @@ function makeManager(repo: SubsidiaryRepo, started: string[]) {
       messageOptimizationEnabled: false,
     }),
     runClaude: (() => {}) as never,
-    budgetTracker: {} as never,
     baseDiscordDeps: () => ({}),
     startBot: async (deps) => {
       started.push((deps as { subsidiary: { id: string } }).subsidiary.id);

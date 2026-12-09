@@ -3,7 +3,6 @@
  *
  * 上段: Discord の「Concordia Monitor」「コスト」チャンネルと同じ内容を WebUI でも詳細表示。
  *   - 本社/子会社別 (本日・週間) トークン
- *   - 本社/子会社別の同時セッション数 / 上限 (spec/feature/usage-budgets.md §9)
  *   - チャンネル (セッション) 別の現在の 🧠 コンテキスト占有 / 💰 累積コスト
  *   - 10 分毎サンプルの時系列グラフ (使用量 / コンテキスト / セッション数)
  * 下段: 他サービス (Discutere 等) が POST /v1/cost-feed で push した横断コスト。
@@ -54,11 +53,8 @@ function OrgBlock({ report, heading }: { report: OrgCostReport; heading: string 
           </tr>
           {report.subsidiaries.map((s) => (
             <tr key={s.id ?? s.name} className="border-t border-border/50">
-              <td className="py-1 text-text">🏢 {s.name}{s.blocked ? " ⚠️" : ""}</td>
-              <td className="py-1 text-right text-text">
-                {tok(s.tokens)}
-                {s.budget > 0 && <span className="text-subtle text-xs"> / {tok(s.budget)}</span>}
-              </td>
+              <td className="py-1 text-text">🏢 {s.name}</td>
+              <td className="py-1 text-right text-text">{tok(s.tokens)}</td>
             </tr>
           ))}
           <tr className="border-t border-border">

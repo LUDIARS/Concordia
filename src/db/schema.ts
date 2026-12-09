@@ -35,8 +35,9 @@ import { teamDiscussionAnswerMigration } from "./team-discussion-answer-migratio
 import { consultIntakeMigration } from "./consult-intake-migration.js";
 import { orgBudgetMigration } from "./org-budget-migration.js";
 import { consultRequesterBlockMarksMigration } from "./consult-requester-block-marks-migration.js";
+import { legacyBudgetRetirementMigration } from "./legacy-budget-retirement-migration.js";
 
-export const SCHEMA_VERSION = 176;
+export const SCHEMA_VERSION = 180;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3947,6 +3948,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   consultIntakeMigration,
   orgBudgetMigration,
   consultRequesterBlockMarksMigration,
+  legacyBudgetRetirementMigration,
 ];
 
 /**

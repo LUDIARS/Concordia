@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionRow } from "../shared/types.js";
 import { AGY_USAGE_BINDINGS } from "./agy-usage-binding.js";
-import { agyUsagePoints, readAgySessionGenerations } from "./agy-session-usage.js";
+import { readAgySessionGenerations } from "./agy-session-usage.js";
 import * as agySessionUsage from "./agy-session-usage.js";
 import { estimateAgyCost } from "./agy-session-cost.js";
 import { readRecentAgyBudgetUsage } from "./agy-recent-usage.js";
@@ -17,7 +17,6 @@ import { readSessionContextObservation } from "./context-observation-reader.js";
 import { estimateSessionCostUsd } from "./session-cost.js";
 import { cachedReadSessionUsage } from "./session-usage-cache.js";
 import { localDateIso, CostUsageTracker } from "./usage-tracker.js";
-import { readSessionUsageTimeline } from "./usage-timeline.js";
 import { makeCachedSessionWindowReader } from "./windowed-usage-cache.js";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -102,10 +101,6 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
     insert(3, generation(5, start + 10));
     insert(4, generation(6));
     const rows = await readAgySessionGenerations(session, root);
-    expect(agyUsagePoints(rows)).toEqual([
-      { atMs: start * 1000, tokens: 26945, turnEnd: true },
-      { atMs: (start + 5) * 1000, tokens: 26945 },
-    ]);
     expect(accumulateAgyUsageWindows(rows, [
       { key: "before", startSec: start - 5, endSec: start },
       { key: "first", startSec: start, endSec: start + 5 },
@@ -128,7 +123,6 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
       expect(await readSessionContextObservation(session)).toEqual({ tokens: 26317, windowTokens: null });
       expect((await cachedReadSessionUsage(session))?.total).toBe(26945);
       expect((await estimateSessionCostUsd(session))?.pricedTokens).toBe(26945);
-      expect(await readSessionUsageTimeline(session)).toEqual([{ atMs: start * 1000, tokens: 26945 }]);
       expect(await makeCachedSessionWindowReader()(session, windows)).toEqual({ daily: 26945 });
     } finally {
       fixture.mockRestore();

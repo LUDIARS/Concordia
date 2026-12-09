@@ -19,7 +19,7 @@ const VERDICTS = [
 const EVENT_LABEL: Record<string, string> = {
   received: "受付", amended: "追記", withdrawn: "取り下げ", triage_result: "仕分け", verdict_changed: "判定の変更",
   appeal: "再審", task_created: "タスク作成", hotfix_started: "hotfix", pr_recorded: "PR 記録", deployed: "反映",
-  reward: "報奨", notified: "通知",
+  reward: "報奨 (旧)", notified: "通知",
 };
 
 export function BountyDetailPanel({ reportId, onChanged, onClose }: { reportId: string; onChanged: () => void; onClose: () => void }) {
@@ -113,8 +113,6 @@ export function BountyDetailPanel({ reportId, onChanged, onClose }: { reportId: 
           <div>修正の PR: {report.fix_pr ? `#${report.fix_pr}` : "—"}</div>
           <div>反映: {formatTime(report.deployed_at)}{report.deploy.code ? ` (${report.deploy.code} @ ${report.deploy.hash?.slice(0, 12)})` : ""}
             {report.deploy.evidence ? ` 手動: ${report.deploy.evidence} (${report.deploy.closed_by})` : ""}</div>
-          <div>報奨: {report.reward.state ?? "未依頼"}{report.reward.tokens !== null ? ` ${report.reward.tokens.toLocaleString("en-US")} トークン` : ""}
-            {report.reward.note ? ` (${report.reward.note})` : ""} — 残高は <Link className="underline" to="/personal-budget">個人の AI 予算</Link></div>
           {report.appeal.requested_at !== null && (
             <div>再審: {formatTime(report.appeal.requested_at)} 「{report.appeal.reason}」 {report.appeal.decided_at ? `決定済み ${formatTime(report.appeal.decided_at)}` : "決定待ち"}</div>
           )}

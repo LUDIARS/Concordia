@@ -142,8 +142,6 @@ describe("PersonalDataRepo export / erase", () => {
       `INSERT INTO consultation_intakes (id, department_id, platform, platform_user_id, source, topic, skill_level, role_title, created_at)
        VALUES ('ci1', 'd1', 'discord', ?, 'forum', '相談の題', '初級', 'デザイナー', 1)`,
     ).run(ALICE);
-    db.prepare(`INSERT INTO personal_budget_people (id, subsidiary_id, platform, platform_user_id, created_at, updated_at) VALUES ('pb1', 'glab', 'discord', ?, 1, 1)`).run(ALICE);
-    db.prepare(`INSERT INTO personal_budget_monthly_usage (person_id, period, used_tokens, updated_at) VALUES ('pb1', '2026-12', 10, 1)`).run();
     db.prepare(`INSERT INTO bounty_reporters (id, platform, platform_user_id, created_at, updated_at) VALUES ('br1', 'discord', ?, 1, 1)`).run(ALICE);
     db.prepare(
       `INSERT INTO bounty_reports (id, reporter_kind, reporter_id, what_happened, intake_platform, intake_key, status, received_at, updated_at)
@@ -174,7 +172,7 @@ describe("PersonalDataRepo export / erase", () => {
     expect(stores.session_messages.map((row) => row.content)).toEqual(["Alice の指示"]);
     expect(stores.session_events).toHaveLength(1);
     expect(stores.conversation_inputs.map((row) => row.text)).toEqual(["Alice の入力"]);
-    for (const store of ["staff_members", "participants", "requester_profiles", "consultation_intakes", "personal_budget_people",
+    for (const store of ["staff_members", "participants", "requester_profiles", "consultation_intakes",
       "bounty_reporters", "subsidiary_requests", "private_consultations", "hideouts", "chat_message_reactions", "team_discussion_messages"] as const) {
       expect(stores[store], store).toHaveLength(1);
     }
@@ -185,7 +183,7 @@ describe("PersonalDataRepo export / erase", () => {
     expect(counts).toMatchObject({
       chat_messages: 1, session_messages: 1, session_events: 1, conversation_inputs: 1,
       staff_members: 1, participants: 1, requester_profiles: 1, consultation_intakes: 1,
-      personal_budget_people: 1, bounty_reporters: 1, subsidiary_requests: 1, private_consultations: 1, hideouts: 1,
+      bounty_reporters: 1, subsidiary_requests: 1, private_consultations: 1, hideouts: 1,
       chat_message_reactions: 1, team_discussion_messages: 1,
     });
     // 本文に加えて platform の ID も落とすので、 その人の行はもう引けない。
@@ -202,7 +200,6 @@ describe("PersonalDataRepo export / erase", () => {
     expect(input).toEqual({ author_id: "redacted", platform_message_id: expect.stringMatching(/^redacted:/), text: null });
     expect(one<{ what_happened: string; reporter_id: string | null }>(`SELECT what_happened, reporter_id FROM bounty_reports`))
       .toEqual({ what_happened: "", reporter_id: null });
-    expect(one<{ c: number }>(`SELECT COUNT(*) c FROM personal_budget_monthly_usage`).c).toBe(0);
     const audit = one<{ kind: string; counts_json: string }>(`SELECT kind, counts_json FROM privacy_erasure_log`);
     expect(audit.kind).toBe("person_erase");
     expect(audit.counts_json).not.toContain(ALICE);

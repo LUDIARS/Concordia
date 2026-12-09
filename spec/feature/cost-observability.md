@@ -116,12 +116,11 @@ Actio `actio:96758f69-0691-4cb9-87e6-df9dfc1d097a`。運用担当が次に使え
 - Discord の cost チャンネルへの投稿・編集と、Slack の cost Canvas は撤去した。チャンネル自体の管理 (layout) は残す。
 - Concordia モニター (monitor チャンネルの状態メッセージ) からも組織別コスト (本日・週間) とチャンネル別のコンテキスト / コスト行を外した。
   セッション一覧・進捗・G&G の表示は残す。
-- 残量・費用の通知も出さない: 活動チャンネルへの上限接近通知 (5H 80%・モデル別週間枠 80%)、月次予算の 80% / 100% の知らせ
-  (usage-budgets.md §5.1)、個人の AI 予算の調整の DM (personal-ai-budget.md §7)、セッション終了時のチームコスト報告 (teams.md)。
-- チャットに残る返答からも数値を外す: セッション状態カードの想定コストと Anatomia キャッシュの節約額・費用、`/budget`・`/reward` の返答、
-  予算切れで起動を断る文面 (admin spawn の 402 と `GET /v1/usage-budgets/check` の `notice`)、モデル選定カードの根拠 (残枠比・Fable 枠の有無)。
+- 残量・費用の通知も出さない: 活動チャンネルへの上限接近通知 (5H 80%・モデル別週間枠 80%)、セッション終了時のチームコスト報告 (teams.md)。
+- チャットに残る返答からも数値を外す: セッション状態カードの想定コストと Anatomia キャッシュの節約額・費用、`/budget` の返答 (管理者に問い合わせる案内だけ)、
+  モデル選定カードの根拠 (残枠比・Fable 枠の有無)。
 - 見る場所は Concordia の WebUI: コスト画面 (`/v1/cost/overview`・`/v1/cost/timeseries`・`/v1/cost/limit-timeseries`)、
-  管制画面の利用枠パネル (`/v1/cost/limits/latest`)、チームのコスト画面、個人予算・スタッフの月次使用量。
+  管制画面の利用枠パネル (`/v1/cost/limits/latest`)、チームのコスト画面、組織キー予算の画面。
 - 取得 (codex app-server・`agy -p /usage`・Grok のログ) とローカルの `cost_limit_samples` への保存、プロセス内のモデル選定での利用は残す
   (本人のセッションの選定に使う。他人起点の処理に残量を使わせない制限は別タスク)。
 - Claude の利用枠は、Claude Code の資格情報ファイルを読んで内部用の使用量 API を叩く経路を 2026-12-06 に撤去した (別アカウント方針レビュー C1)。
@@ -187,19 +186,12 @@ admin path は app の admin auth middleware 配下にある。
 budget 超過時の dispatch 停止は runtime の `costStatus.blocked` を各 chat/delegation 経路が参照して
 実施する。本 API は状態の設定・表示面であり、個々の kill-switch 判定を再実装しない。
 
-### 個人の AI 予算との関係
+### 旧の予算との関係
 
-全体と子会社の日次 budget は本機能 (observability) が所有する。個人の月間分と報酬分は
-[個人の AI 予算](./personal-ai-budget.md) が所有し、本機能の table を書かない。
-
-- 子会社の受付 (`src/subsidiary/gate.ts`) は、子会社の日次 budget の超過と依頼者を個人の予算の port へ渡し、
-  「通してよいか・どこから引くか」を受け取る。個人の予算が効いていない依頼者 (月間分の上限が 0 かつ報酬分が 0、
-  本社、依頼者なし) は、全体が超過していない限り従来どおり子会社の日次 budget だけで決まる。
-- 子会社が超過中でも、報酬分が残っている個人は通す。その間の消費は報酬分から引く。
-- 全体の日次 budget (`costStatus.blocked`) は port へ「超過中か」だけを渡す。全体が超過中なら、個人の予算が
-  効いているかに関わらず全員を通さない (停止スイッチ、CC-PBUDGET-INV-03)。
-- 個人の消費の計上は、本機能と同じ provider ログの累積 (`readSessionUsage`) を読み、baseline は
-  個人の予算の側 (`personal_budget_session_seen`) が持つ。
+個人の AI 予算・月次予算・子会社の日次 budget は外した (2026-12-09、[組織キー予算](./org-key-budget.md) §11.1 の B10)。
+全体の日次 budget は本機能が持ち続ける。個人契約を含む全体の消費 (運用者本人の記録) を見て、超えたら Concordia 発の命令を止める。
+子会社の受付 (`src/subsidiary/gate.ts`) の判定には使わない (他人の起動の判定には使わない。[組織キー予算](./org-key-budget.md) §2)。
+組織名義の API キーの使用の上限は [組織キー予算](./org-key-budget.md) が持つ。
 
 ## 永続データ
 

@@ -1,12 +1,10 @@
 /**
- * 周期実行の小さな枠。 消費の計上と通知の配達が使う。
+ * 周期実行の小さな枠。 バグバウンティの周期処理が使う (もとは個人の AI 予算の部品。 予算を外したときにここへ移した)。
  *
  * 前の周期が終わっていなければ次を重ねない。 停止は重ねて呼んでも安全で、 停止後は新しい周期を
  * 始めない。 寿命は生成した composition root が所有する。
  *
- * @implements spec/feature/personal-ai-budget.md §10
- * @implements SPEC-PBUDGET-CONSUME
- * @implements SPEC-PBUDGET-REWARD
+ * @implements spec/feature/bug-bounty.md
  */
 
 export interface PeriodicHandle {

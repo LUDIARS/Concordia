@@ -22,7 +22,6 @@ export {
 import type { ForumProjectTarget } from "./forum-project-code.js";
 import { isProjectNameInScope } from "../subsidiary/project-scope.js";
 import { canonicalTemplateCallName } from "../delegation/template-call-names.js";
-import { budgetRefusalText } from "./usage-budget-notice.js";
 import { sessionCapRefusalText } from "../cost/company-session-cap.js";
 import { SESSION_RUNTIME_RULE_TAG_NAMES } from "./forum-template-tags.js";
 import { callConcordia } from "./commands/_util.js";
@@ -681,14 +680,12 @@ export async function executeForumSpawn(
     deps.log.warn(
       `forum-spawn failed thread=${thread.id} target=${spawnLabel}: ${JSON.stringify(error)}`,
     );
-    // 月次予算を使い切っていたら、 その理由だけは本人に返す (数値は出さず WebUI へ案内する、 usage-budgets.md §5)。
-    // 会社のセッション上限に達していたときも同じく理由を返す (usage-budgets.md §9)。
-    const budgetRefusal = budgetRefusalText(String(error));
-    const capRefusal = budgetRefusal ? null : sessionCapRefusalText(String(error));
-    await reply(deps, thread, budgetRefusal ?? capRefusal ?? "セッション起動に失敗しました。Bot のログを確認してください。");
+    // 会社のセッション上限に達していたときは、 その理由だけは本人に返す (usage-budgets.md §9)。
+    const capRefusal = sessionCapRefusalText(String(error));
+    await reply(deps, thread, capRefusal ?? "セッション起動に失敗しました。Bot のログを確認してください。");
     return {
       ok: false,
-      error: budgetRefusal ? "budget exhausted" : capRefusal ? "session cap reached" : "session spawn failed",
+      error: capRefusal ? "session cap reached" : "session spawn failed",
     };
   }
   deps.log.info(

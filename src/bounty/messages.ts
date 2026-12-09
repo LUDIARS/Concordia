@@ -10,7 +10,6 @@
  */
 
 import type { BountyReportRow } from "../db/bounty-reports-repo.js";
-import { BOUNTY_REWARD_SKIP_LABEL, type BountyRewardSkip } from "./reward-decision.js";
 
 const ZERO_WIDTH_SPACE = "​";
 const MAX_QUOTED_CHARS = 500;
@@ -49,21 +48,8 @@ export function triageReplyMessage(report: Pick<BountyReportRow, "id" | "verdict
 }
 
 /** 反映を確認したことを受付口へ返す文。 */
-export function deployedReplyMessage(input: {
-  reportId: string;
-  title: string | null;
-  rewardTokens: number | null;
-  rewardSkip: BountyRewardSkip | null;
-}): string {
-  const lines = [`バグ報告 \`${input.reportId}\` の修正が反映されました: ${neutralizeReportText(input.title ?? "(題名なし)", 120)}`];
-  if (input.rewardTokens !== null) lines.push(`報奨として ${input.rewardTokens.toLocaleString("en-US")} トークンを報酬分へ加算しました。`);
-  else if (input.rewardSkip) lines.push(`報奨なし: ${BOUNTY_REWARD_SKIP_LABEL[input.rewardSkip]}。`);
-  return lines.join("\n");
-}
-
-/** 受付の応答に添える、報奨の対象外の知らせ。 対象になりうるなら null。 */
-export function rewardIneligibilityNotice(skip: BountyRewardSkip | null): string | null {
-  return skip ? `この報告は報奨の対象外です (${BOUNTY_REWARD_SKIP_LABEL[skip]})。` : null;
+export function deployedReplyMessage(input: { reportId: string; title: string | null }): string {
+  return `バグ報告 \`${input.reportId}\` の修正が反映されました: ${neutralizeReportText(input.title ?? "(題名なし)", 120)}`;
 }
 
 /** 権限者への知らせ。 本文は入れず、報告 id と事実だけ。 */

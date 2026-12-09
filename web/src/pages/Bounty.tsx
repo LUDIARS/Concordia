@@ -77,7 +77,7 @@ export function Bounty() {
         <h1 className="text-lg font-semibold">バグバウンティ</h1>
         <p className="text-subtle text-sm mt-1">
           受け付けたバグ報告の一覧と詳細。AI の仕分け結果を見て、判定の変更・再審の決定・Actio タスク作成の再試行・
-          手動クローズを行えます。報奨の残高と台帳は <Link className="underline" to="/personal-budget">個人の AI 予算</Link> にあります。
+          手動クローズを行えます。
           hotfix の 1 日の上限 (プロジェクトごと): {hotfixLimit ?? "—"} 件 (<Link className="underline" to="/settings">設定</Link> の
           「バグ報告の hotfix の 1 日の上限」で変えられます)。
         </p>

@@ -206,13 +206,11 @@ import { roleAtLeast } from "../staff/roles.js";
 import { PrivateConsultationService } from "../consultation/private-consultation-service.js";
 import { isProjectlessConsultDepartment } from "../consultation/projectless-consult.js";
 import { guildMemberIds } from "./guild-member-ids.js";
-import { createPersonalBudgetDiscord } from "./personal-budget-discord.js";
 import { createConsultationClosure } from "./consult-closure-wiring.js";
 import { restoreConsultChannel } from "./consult-channel-restore.js";
 import { consultRoleTitleOfMember, departmentConsultRoles } from "./consult-discord-role.js";
 import { purgeClosedTestThreads } from "./test-forum-purge.js";
 import { dailySweepDay } from "../consultation/closure-policy.js";
-import { deliverBudgetResumable } from "./budget-resume.js";
 import { join } from "node:path";
 import { SessionMessagesRepo } from "../db/session-messages-repo.js";
 import type { ConsultCommandDeps } from "./commands/consult.js";
@@ -264,7 +262,6 @@ const discordLog = createChildLogger("discord");
 // Discord autocomplete must acknowledge within three seconds. Leave time for
 // formatting and the gateway response even when the local Memoria service stalls.
 const AUTOCOMPLETE_MEMORIA_TIMEOUT_MS = 2_000;
-/** 個人の AI 予算の通知 (DM) を配達する周期。 */
 // warn/error のうち「失敗」 を表すものは reportError 経由で errors チャンネルへも転記.
 // (cost channel unavailable 等の非失敗 warn はノイズになるので looksLikeFailure で除外)
 const log = {
@@ -352,7 +349,7 @@ export interface DiscordBotDeps {
    * 子会社一覧を live 解決する (本社モニターの「本社/子会社別コスト」用)。 本社 Bot のみ
    * 渡され、 子会社 Bot には渡さない (subsidiary モードでは無視 = 他子会社の漏洩防止)。
    */
-  listSubsidiaries?: () => Array<{ id: string; name: string; daily_token_budget: number }>;
+  listSubsidiaries?: () => Array<{ id: string; name: string }>;
   concordiaUrl: string;
   /**
    * 拠点: 本社から起動したセッションの質問カードでは依頼者をメンションしない (SPEC-FED-SITE-FORUM-PARITY)。
@@ -848,13 +845,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     store: privateConsultationsRepo,
     runtimeSubsidiaryId: subsidiaryId ?? null,
     categoryStore: privateCategoryStore,
-    // 相談者の月次予算に残りが無ければ始めない (usage-budgets.md §5)。
-    budgetCheck: async (requesterUserId) => {
-      const result = await callConcordia<{ allowed: boolean; notice?: string }>(
-        deps.concordiaUrl, "GET", `/v1/usage-budgets/check?user=${encodeURIComponent(requesterUserId)}`,
-      );
-      return "error" in result ? { allowed: true } : result;
-    },
     // 社員名簿は会社の所属を持たないので、 閲覧者 (とメンション) はその guild に在籍する権限者だけにする
     // (staff-roster.md §9)。 居ない人の overwrite はチャンネル作成ごと失敗させる。
     viewerCandidates: (guild: Guild) => guildMemberIds(guild, approverRosterIds()),
@@ -943,14 +933,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     publicNameOf: (userId) => bountyReportersRepo.findByKey({
       subsidiary_id: subsidiaryId ?? null, platform: "discord", platform_user_id: userId,
     })?.public_name ?? null,
-    log,
-  });
-  // 個人の AI 予算 (personal-ai-budget.md §6 / §7)。 調整できるのは社員名簿の管理職以上。
-  const personalBudgetDiscord = createPersonalBudgetDiscord({
-    db: deps.db,
-    client,
-    runtimeSubsidiaryId: subsidiaryId ?? null,
-    isApprover: (userId) => roleAtLeast(staffRepo.roleOf("discord", userId), "manager"),
     log,
   });
   /** セッションの終了・消失で相談を閉じる (チャンネルの lock は session-channel.ts が行う)。 */
@@ -2793,7 +2775,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       hideout: { service: hideoutService, channelPort: hideoutChannelPort },
       // バグバウンティの報告。 本社・子会社の両方で受ける (bug-bounty.md §3)。
       bounty: bountyDeps,
-      personalBudget: personalBudgetDiscord.commands,
       isSessionEndUserAllowed: deps.isSessionEndUserAllowed,
       isKillSwitchUserAllowed: deps.isKillSwitchUserAllowed,
       // guild 側に残った登録から実行されうるので dispatch でも同じ判定を通す。
@@ -2947,20 +2928,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           messageId: ev.type === "session.message" ? ev.message.id : ev.message_id,
         });
       }
-      return;
-    }
-
-    if (ev.type === "usage_budget.resumable") {
-      // 予算が戻った中断セッションのスレッドへ「再開」ボタンを出す (usage-budgets.md §5.3)。
-      void deliverBudgetResumable({
-        channelIdForSession: (sessionId) => sessionChannelsRepo.findBySessionId(sessionId)?.channel_id ?? null,
-        send: async (channelId, message) => {
-          const channel = await guild.channels.fetch(channelId).catch(() => null);
-          if (!channel || !channel.isTextBased()) throw new Error("session channel unavailable");
-          await channel.send(message);
-        },
-        log,
-      }, ev);
       return;
     }
 
@@ -3308,8 +3275,6 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         .catch((error) => log.warn(`private channel provision failed id=${ev.private_channel_id}: ${(error as Error).message}`));
       return;
     }
-    // 月次予算の 80% / 100% の知らせ (usage_budget.notice) は Discord へ届けない。 残量・費用は Discord/Slack に投稿せず、
-    // Concordia の WebUI で見る (neco 決定 2026-12-06)。
     if (ev.type === "discord.test_forum.purge_closed_requested") {
       // その会社の Bot だけが自社の Test フォーラムを掃除する (子会社 Bot は token を共有するので会社で絞る)。
       if (ev.subsidiary_id !== (subsidiaryId ?? null)) return;

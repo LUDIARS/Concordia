@@ -7,15 +7,9 @@ import {
   type StaffMember,
   type StaffPlatform,
   type StaffRole,
-  type UsageBudget,
-  type UserMonthlyUsage,
 } from "../api.js";
-import { UsageBudgetEditor } from "../components/UsageBudgetEditor.js";
-import { UserMonthlyUsageCell } from "./staff/UserMonthlyUsageCell.js";
 import { StaffAddForm } from "./staff/StaffAddForm.js";
 import { StaffRoleLegend } from "./staff/StaffRoleLegend.js";
-import { BudgetRoleMultipliers } from "./staff/BudgetRoleMultipliers.js";
-import { LegacyBudgetNotice } from "../components/LegacyBudgetNotice.js";
 
 // 社員 (役職権限登録リスト) ページ。
 //
@@ -47,15 +41,9 @@ function StaffRow({
   onRoleChange,
   onNoteCommit,
   onRemove,
-  budget,
-  usage,
-  onBudgetChanged,
 }: {
   member: StaffMember;
   busy: boolean;
-  budget: UsageBudget | null;
-  usage: UserMonthlyUsage | null;
-  onBudgetChanged: () => void;
   onRoleChange: (role: StaffRole) => void;
   onNoteCommit: (note: string) => void;
   onRemove: () => void;
@@ -104,17 +92,6 @@ function StaffRow({
           className="foundation-form text-sm w-full min-w-32"
         />
       </td>
-      <td className="py-1.5 pr-2">
-        {/* 月次予算は Discord の依頼者で数える (spec/feature/usage-budgets.md)。 */}
-        {member.platform === "discord"
-          ? <UsageBudgetEditor scope="user" targetId={member.platform_user_id} budget={budget} onChanged={onBudgetChanged} />
-          : <span className="text-[11px] text-subtle">-</span>}
-      </td>
-      <td className="py-1.5 pr-2">
-        {member.platform === "discord"
-          ? <UserMonthlyUsageCell usage={usage} />
-          : <span className="text-[11px] text-subtle">-</span>}
-      </td>
       <td className="py-1.5 pr-2 text-[11px] text-subtle whitespace-nowrap">
         {fmtTs(member.last_seen_at)}
       </td>
@@ -138,18 +115,10 @@ export function Staff() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [platformFilter, setPlatformFilter] = useState<StaffPlatform | "all">("all");
-  const [budgets, setBudgets] = useState<UsageBudget[]>([]);
-  const [usages, setUsages] = useState<UserMonthlyUsage[]>([]);
 
   async function refresh() {
     try {
-      const [staff, usage, users] = await Promise.all([
-        api.staffList(),
-        api.usageBudgets().catch(() => ({ budgets: [] })),
-        api.usageBudgetUsers().catch(() => ({ users: [] })),
-      ]);
-      setBudgets(usage.budgets);
-      setUsages(users.users);
+      const staff = await api.staffList();
       setData(staff);
       setError(null);
     } catch (e) {
@@ -231,10 +200,6 @@ export function Staff() {
 
       {data && <StaffRoleLegend data={data} />}
 
-      <LegacyBudgetNotice name="月次予算 (月の予算・倍率)" />
-
-      <BudgetRoleMultipliers />
-
       <StaffAddForm
         busy={busyId === "create"}
         onSubmit={(input) => run("create", () => api.staffCreate(input))}
@@ -279,8 +244,6 @@ export function Staff() {
                 <th className="pb-1 font-normal">現在の役職</th>
                 <th className="pb-1 font-normal">変更</th>
                 <th className="pb-1 font-normal">メモ</th>
-                <th className="pb-1 font-normal">月の予算 (トークン)</th>
-                <th className="pb-1 font-normal">今月の消費 (倍率込み)</th>
                 <th className="pb-1 font-normal">最終アクセス</th>
                 <th />
               </tr>
@@ -293,9 +256,6 @@ export function Staff() {
                     key={key}
                     member={member}
                     busy={busyId === key}
-                    budget={budgets.find((b) => b.scope === "user" && b.target_id === member.platform_user_id) ?? null}
-                    usage={usages.find((u) => u.user_id === member.platform_user_id) ?? null}
-                    onBudgetChanged={() => void refresh()}
                     onRoleChange={(role) => void run(
                       key,
                       () => api.staffUpdate(member.platform, member.platform_user_id, { role }),

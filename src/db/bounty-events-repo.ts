@@ -7,7 +7,7 @@
 
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import type { BountyEvent, BountyEventChannel, BountyEventFields, BountyRewardOverride } from "../bounty/event-policy.js";
+import type { BountyEvent, BountyEventChannel, BountyEventFields } from "../bounty/event-policy.js";
 
 interface BountyEventRow {
   id: string;
@@ -17,6 +17,7 @@ interface BountyEventRow {
   projects_json: string;
   channels_json: string;
   guidance: string;
+  /** 報奨の上書き (外した。 新しい行は NULL。 古い行の値は読まない)。 */
   reward_override_json: string | null;
   created_by: string;
   ended_early_at: number | null;
@@ -43,7 +44,7 @@ export class BountyEventsRepo {
         reward_override_json, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, fields.title, fields.startsAt, fields.endsAt, JSON.stringify(fields.projects), JSON.stringify(fields.channels),
-      fields.guidance, fields.rewardOverride ? JSON.stringify(fields.rewardOverride) : null, createdBy, now, now);
+      fields.guidance, null, createdBy, now, now);
     return this.find(id)!;
   }
 
@@ -74,7 +75,7 @@ export class BountyEventsRepo {
         reward_override_json = ?, updated_at = ?
       WHERE id = ? AND updated_at = ? AND ended_early_at IS NULL
     `).run(fields.title, fields.startsAt, fields.endsAt, JSON.stringify(fields.projects), JSON.stringify(fields.channels),
-      fields.guidance, fields.rewardOverride ? JSON.stringify(fields.rewardOverride) : null, now, id, expectUpdatedAt).changes > 0;
+      fields.guidance, null, now, id, expectUpdatedAt).changes > 0;
   }
 
   /** 早期終了。 まだ早期終了しておらず、 終了時刻前のときだけ書く。 */
@@ -95,7 +96,6 @@ function toRecord(row: BountyEventRow): BountyEventRecord {
     projects: parseList(row.projects_json),
     channels: parseList(row.channels_json) as BountyEventChannel[],
     guidance: row.guidance,
-    rewardOverride: parseOverride(row.reward_override_json),
     endedEarlyAt: row.ended_early_at,
     createdBy: row.created_by,
     endedBy: row.ended_by,
@@ -110,22 +110,5 @@ function parseList(raw: string): string[] {
     return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
   } catch {
     return [];
-  }
-}
-
-function parseOverride(raw: string | null): BountyRewardOverride | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const result: BountyRewardOverride = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (["s1", "s2", "s3", "s4"].includes(key) && Number.isInteger(value) && (value as number) >= 0) {
-        result[key as keyof BountyRewardOverride] = value as number;
-      }
-    }
-    return Object.keys(result).length > 0 ? result : null;
-  } catch {
-    return null;
   }
 }

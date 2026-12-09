@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   bountyEventPhase,
-  bountyEventRewardOverride,
   matchBountyEvent,
   validateBountyEventDraft,
   type BountyEvent,
@@ -18,7 +17,6 @@ const event = (overrides: Partial<BountyEvent> = {}): BountyEvent => ({
   projects: ["Cc", "Ar"],
   channels: ["discord", "session"],
   guidance: "通知まわりを重点的に",
-  rewardOverride: { s1: 2_000_000 },
   endedEarlyAt: null,
   ...overrides,
 });
@@ -67,7 +65,7 @@ describe("validateBountyEventDraft (bug-bounty.md §18.3)", () => {
   const registeredCodes = ["Cc", "Ar", "At"];
   const draft = {
     title: " 秋のバグ探し ", startsAt: NOW + HOUR, endsAt: NOW + 2 * HOUR, projects: ["Cc", "Cc", "Ar"],
-    channels: ["session", "discord"], guidance: "通知まわり", rewardOverride: { s2: 300 },
+    channels: ["session", "discord"], guidance: "通知まわり",
   };
 
   it("normalizes a valid draft", () => {
@@ -75,7 +73,7 @@ describe("validateBountyEventDraft (bug-bounty.md §18.3)", () => {
       ok: true,
       value: {
         title: "秋のバグ探し", startsAt: NOW + HOUR, endsAt: NOW + 2 * HOUR, projects: ["Cc", "Ar"],
-        channels: ["discord", "session"], guidance: "通知まわり", rewardOverride: { s2: 300 },
+        channels: ["discord", "session"], guidance: "通知まわり",
       },
     });
   });
@@ -89,8 +87,6 @@ describe("validateBountyEventDraft (bug-bounty.md §18.3)", () => {
     [{ projects: ["Zz"] }, "unknown_project"],
     [{ channels: [] }, "channels_invalid"],
     [{ channels: ["slack"] }, "channels_invalid"],
-    [{ rewardOverride: { s1: -1 } }, "reward_override_invalid"],
-    [{ rewardOverride: { s5: 1 } }, "reward_override_invalid"],
   ])("refuses %j with %s", (change, error) => {
     expect(validateBountyEventDraft({ draft: { ...draft, ...change }, current: null, registeredCodes, now: NOW }))
       .toEqual({ ok: false, error });
@@ -103,26 +99,15 @@ describe("validateBountyEventDraft (bug-bounty.md §18.3)", () => {
     expect(validateBountyEventDraft({ draft: { startsAt: NOW - 2 * HOUR }, current: started, registeredCodes, now: NOW }))
       .toEqual({ ok: false, error: "event_started" });
     expect(validateBountyEventDraft({ draft: { projects: ["Cc", "Ar", "At"], endsAt: NOW + 5 * HOUR }, current: started, registeredCodes, now: NOW }))
-      .toMatchObject({ ok: true, value: { projects: ["Cc", "Ar", "At"], endsAt: NOW + 5 * HOUR, rewardOverride: { s1: 2_000_000 } } });
+      .toMatchObject({ ok: true, value: { projects: ["Cc", "Ar", "At"], endsAt: NOW + 5 * HOUR } });
     expect(validateBountyEventDraft({ draft: { title: "延長" }, current: event({ endsAt: NOW }), registeredCodes, now: NOW }))
       .toEqual({ ok: false, error: "event_ended" });
   });
 
-  it("lets a scheduled event change its start and drop projects, and clears the override with null", () => {
+  it("lets a scheduled event change its start and drop projects", () => {
     const scheduled = event({ startsAt: NOW + HOUR, endsAt: NOW + 2 * HOUR });
     expect(validateBountyEventDraft({
-      draft: { startsAt: NOW + 30 * 60_000, projects: ["Cc"], rewardOverride: null }, current: scheduled, registeredCodes, now: NOW,
-    })).toMatchObject({ ok: true, value: { startsAt: NOW + 30 * 60_000, projects: ["Cc"], rewardOverride: null } });
-  });
-});
-
-describe("bountyEventRewardOverride (bug-bounty.md §18.4)", () => {
-  it("returns the override for the report's severity and null otherwise", () => {
-    expect(bountyEventRewardOverride(event(), "s1")).toBe(2_000_000);
-    expect(bountyEventRewardOverride(event(), "s2")).toBeNull();
-    expect(bountyEventRewardOverride(event(), null)).toBeNull();
-    expect(bountyEventRewardOverride(event({ rewardOverride: null }), "s1")).toBeNull();
-    expect(bountyEventRewardOverride(null, "s1")).toBeNull();
-    expect(bountyEventRewardOverride(event({ rewardOverride: { s3: 0 } }), "s3")).toBe(0);
+      draft: { startsAt: NOW + 30 * 60_000, projects: ["Cc"] }, current: scheduled, registeredCodes, now: NOW,
+    })).toMatchObject({ ok: true, value: { startsAt: NOW + 30 * 60_000, projects: ["Cc"] } });
   });
 });

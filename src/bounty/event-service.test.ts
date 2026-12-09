@@ -30,7 +30,7 @@ function setup() {
 
 const draft = {
   title: "秋のバグ探し", startsAt: T0 + HOUR, endsAt: T0 + 3 * HOUR, projects: ["Cc"], channels: ["discord", "session"],
-  guidance: "通知まわりを重点的に", rewardOverride: { s2: 700_000 },
+  guidance: "通知まわりを重点的に",
 };
 
 describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
@@ -38,7 +38,7 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     const { events, at } = setup();
     const created = events.create(draft, "webui-admin");
     if (!created.ok) throw new Error(created.error);
-    expect(created.event).toMatchObject({ title: "秋のバグ探し", phase: "scheduled", createdBy: "webui-admin", rewardOverride: { s2: 700_000 } });
+    expect(created.event).toMatchObject({ title: "秋のバグ探し", phase: "scheduled", createdBy: "webui-admin" });
     expect(events.openAt()).toEqual([]);
 
     at(T0 + 2 * HOUR);

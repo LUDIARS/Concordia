@@ -29,7 +29,6 @@ function makeManager(
     delegationService: {} as never,
     headOfficeDiscord: () => headOffice,
     runClaude: async () => ({ ok: true, stdout: "{}", stderr: "" }),
-    budgetTracker: { status: () => ({ todayTokens: 0, budget: 0, blocked: false, dateIso: "2026-06-26" }) } as never,
     baseDiscordDeps: () => ({}) as unknown as BaseDiscordDeps,
     startBot,
   });

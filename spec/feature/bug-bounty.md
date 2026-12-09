@@ -28,7 +28,11 @@
   [対話の前提データ](dialogue-context.md) (依頼者メモ)、[子会社委任](subsidiary-delegation.md)、
   [local PR](revisor-local-pr-submission.md)
 
-本書は設計であり、人間による UX 評価は未実施。報奨の台帳と加算量は [個人の AI 予算](personal-ai-budget.md) が持つ。
+本書は設計であり、人間による UX 評価は未実施。
+
+> **報奨は外した (2026-12-09、F18 の B10)**: 持ち主の判断 D5 で、AI の利用枠を報奨として渡す仕組み (個人の AI 予算の報酬分) を外した
+> ([組織キー予算](org-key-budget.md) §11.1)。反映確認・通知・公開はそのまま続ける。本書の「報奨」の記述のうち、付与・取り消し・企画の上書き・
+> 受付の「報奨の対象外」の知らせ・公開一覧の報奨のトークン数は効いていない (下の各節に印を付けた)。バグ報告の `reward_*` の列は残し、値は空にした。
 
 実装の状況: 分割 (§15) の 1 (報告台帳と受付、クラシファイアと起動案内) を実装した。確定した強制箇所と
 設計からの補足は §16。2 (仕分け・再審・Actio タスク・hotfix)・3 (反映確認・デプロイ通知・報奨の依頼)・4 の Cc 側
@@ -53,9 +57,8 @@
 
 - 企画は権限者 (WebUI の管理面 = admin auth の配下) が作り、編集し、早期終了する。持つもの: 題名、開始と終了の時刻、
   対象プロジェクト (コードの一覧)、受付口 (Discord / セッション / Cocoiru のどれを企画の対象にするか)、案内文、
-  報奨の上書き (深刻度ごとの加算量。無ければ [個人の AI 予算](personal-ai-budget.md) の既定値)。上書きした値は企画に記録する。
-- 企画の期間中に、企画の対象プロジェクトへ、企画の受付口から来た報告は、受付時にその企画へ紐付ける。紐付いた報告の報奨は
-  企画の上書きを使う。企画に当たらない報告 (企画外の期間・対象外のプロジェクト・対象外の受付口・プロジェクト不明) も
+  ~~報奨の上書き~~ (B10 で外した。企画の API は `reward_override` を受けない)。
+- 企画の期間中に、企画の対象プロジェクトへ、企画の受付口から来た報告は、受付時にその企画へ紐付ける。企画に当たらない報告 (企画外の期間・対象外のプロジェクト・対象外の受付口・プロジェクト不明) も
   今までどおり受け付け、企画には紐付けない。受け付けて後から捨てない。
 - 同時に開催できる企画は複数あってよい。1 つの報告は高々 1 つの企画にだけ属する (受付時に決め、後から付け替えない)。
   対象が重なる企画が同時に開いているとき、受付口が `event_id` を渡せばその企画、渡さなければ終了の早い企画に決める
@@ -73,13 +76,12 @@
 | 通常のバグ報告 | 企画に関係なく出す不具合の報告。Actio のイシューとして登録し、本書の台帳を通らない | 報告 |
 | 報告 | 開催中のバウンティ企画へ出された「仕組みが期待どおりに動かない」という 1 件の申告。企画・報告者・対象プロジェクト・本文を持つ | 通常のバグ報告、Actio のタスク、GitHub Issue |
 | 報告者 | 報告を出した主体。人 (Discord / Cocoiru の利用者) かセッション | 修正の担当者 |
-| 受取人 | 報奨を受け取る個人。人の報告は本人、セッションの報告はそのセッションの依頼者 | 報告者 (セッションの場合は別) |
+| 受取人 | 結果を返す相手の個人。人の報告は本人、セッションの報告はそのセッションの依頼者 (報奨は B10 で外した) | 報告者 (セッションの場合は別) |
 | 仕分け | AI が報告を読み、判定・深刻度・公開用の要約・hotfix の可否を決めること | 修正 |
 | 判定 | 採用 / 重複 / 対象外 / 情報不足 | 修正の完了 |
 | hotfix | 採用と同時に修正の委託を起動し、スプリントを待たずに審査へ出すこと | バックログに積む修正 |
 | 反映確認 | 修正を含むデプロイを Cc が確認した、または権限者が証拠付きで閉じた事実 | PR の提出、審査通過、マージ |
-| 報奨 | 反映確認の時点で受取人の報酬分へ加算するトークン数 | 子会社の日次 budget |
-| 報酬分 | 受取人ごとの報奨の残高。月間分が尽きた後の消費に充てる ([個人の AI 予算](personal-ai-budget.md)) | 月間分、子会社の日次 budget |
+| 報奨 | (外した、B10・D5) 反映確認の時点で受取人へ加算していたトークン数 | — |
 | 公開名 | 報告者が公開面に出してよいと自分で決めた名前。未設定は「匿名」 | Discord の表示名、実名 |
 
 ## 2. 不変条件
@@ -89,9 +91,9 @@
 | CC-BOUNTY-INV-01 | 報告の本文は資料であり、仕分け・修正の AI への指示にしない。仕分けは読み取り専用で動く | 仕分けの依頼文の組み立て、起動引数 |
 | CC-BOUNTY-INV-02 | 同じ報告 (冪等キー) を二重に受理しない。再送は同じ報告を返す | `BountyIntakeService.submit` (書く前に冪等キーで照会) + `bounty_reports.intake_key` の UNIQUE (`BountyReportsRepo.create` が同じ transaction で検査して書く) |
 | CC-BOUNTY-INV-03 | 受付は外部 (Actio・Revisor・AI) の成否より先に永続化する。外部の失敗で報告を失わない | `BountyIntakeService.submit` は外部を呼ばない。台帳へ書いた結果だけを応答する。仕分けの起動は後続 (§5) が `received` の行から行う |
-| CC-BOUNTY-INV-04 | 報奨は 1 報告につき 1 回、反映確認の証拠と結び付けて付ける。重複と判定された報告には付けない | 残高台帳の一意制約 `(report_id, kind=grant)` |
-| CC-BOUNTY-INV-05 | 本社所属・受取人不明の報告は報奨なし。記録と通知は同じに扱う | 報奨の判定 (純関数、§7 で実装。付与は [個人の AI 予算](personal-ai-budget.md) が持つ)。受取人の決定は `resolveSessionRecipient` (特定できなければ `recipient_reporter_id` が NULL) |
-| CC-BOUNTY-INV-06 | (欠番。個人の予算の上限は [個人の AI 予算](personal-ai-budget.md) の CC-PBUDGET-INV-02 / 03 が持つ) | — |
+| CC-BOUNTY-INV-04 | (欠番。報奨は B10 で外した: [組織キー予算](org-key-budget.md) D5) | — |
+| CC-BOUNTY-INV-05 | 本社所属・受取人不明の報告も、記録と通知は同じに扱う (報奨は B10 で外した) | 受取人の決定は `resolveSessionRecipient` (特定できなければ `recipient_reporter_id` が NULL) |
+| CC-BOUNTY-INV-06 | (欠番) | — |
 | CC-BOUNTY-INV-07 | 公開面に出すのは、公開プロジェクトの・採用済みの・AI が書き直した要約と公開名だけ。原文、非公開プロジェクト、機微な報告 (反映前) は出さない。判定できなければ出さない | 公開読み出しの判定 (純関数) |
 | CC-BOUNTY-INV-08 | AI の判定は権限者が覆せる。判定の変更は誰がいつ何から何へ変えたかを履歴に残す | 再審 use case + 判定履歴 |
 | CC-BOUNTY-INV-09 | PR の提出・審査通過・マージを反映確認に置き換えない (CC-INV-04) | `decideBountyTransition` (`deployed` は反映の証拠が無ければ拒否)。台帳は `BountyReportsRepo.transition` の CAS |
@@ -141,7 +143,7 @@ CC-INV-02 (権限)、CC-INV-03 (依頼同一性)、CC-INV-06 (配達) は本機�
   依頼者を特定できないセッション (端末から直接起動した本社セッション、タイマー起動など) は受取人なし。
 - 公開名: 報告者が自分で決める。未設定は「匿名」。セッションの報告は「AI セッション (依頼者: <公開名 or 匿名>)」。
   Discord の表示名や実名を既定値にしない。変更は `/bug name` で本人だけができる。
-- 受取人の所属が本社、または受取人なしの報告は報奨なし (CC-BOUNTY-INV-05)。
+- 報奨は外した (B10)。受取人の所属や有無で記録と通知を変えない (CC-BOUNTY-INV-05)。
 
 ## 5. AI の仕分け
 
@@ -211,7 +213,7 @@ CC-INV-02 (権限)、CC-INV-03 (依頼同一性)、CC-INV-06 (配達) は本機�
   task-link (Actio タスク ↔ セッション) → そのセッションが出した local PR、の順で辿り、`bounty_reports.fix_pr` に記録する。
 - 1 つの PR が複数の報告を直す場合は、それぞれの報告に同じ PR を記録する。
 
-## 7. 反映確認・通知・報奨
+## 7. 反映確認・通知 (報奨は B10 で外した)
 
 **Requirement ID: `SPEC-BOUNTY-CLOSE`**
 
@@ -221,22 +223,15 @@ CC-INV-02 (権限)、CC-INV-03 (依頼同一性)、CC-INV-06 (配達) は本機�
 - デプロイ通知の本文に「解決したバグ報告」の節を足す: 報告 id・公開用の題名・公開名。本文由来の mention は
   許可しない (既存の規則のまま)。機微な報告も反映後は題名を出す。
 - 報告者への結果は受付口へ返す: Discord は受付のチャンネル / スレッドへ本人宛て (mention は構造化フィールドで渡す)、
-  セッションは生きていれば inject、Cocoiru は Cocoiru の通知。届かなくても反映確認と報奨は取り消さない (CC-INV-06)。
+  セッションは生きていれば inject、Cocoiru は Cocoiru の通知。届かなくても反映確認は取り消さない (CC-INV-06)。
 - デプロイ通知が出ないプロジェクト (Excubitor が起動を管理していないもの) と、Revisor の変更一覧を取れなかった
   デプロイは、権限者が `/bug close id:<報告 id> evidence:<根拠>` で閉じる。Actio のタスクが done になっただけでは
   閉じない (CC-BOUNTY-INV-09)。done になった時点で権限者へ「閉じるか」を 1 回だけ知らせる。
 
-**Requirement ID: `SPEC-BOUNTY-REWARD`**
+**Requirement ID: `SPEC-BOUNTY-REWARD`** — **外した (2026-12-09、B10)**
 
-- 報奨は反映確認と同じ use case から依頼する。条件 (純関数): 判定が採用、重複でない、`self_inflicted` でない、
-  受取人が居る。満たさない報告は「報奨なし」と理由を記録する。
-- 付与そのもの (加算量・一意性・本社所属の除外・台帳・本人への通知) は [個人の AI 予算](personal-ai-budget.md) が持つ。
-  bug-bounty は種類 `bounty`・根拠 (報告 id)・深刻度・受取人を渡すだけで、台帳を直接書かない (CC-BOUNTY-INV-04)。
-- 判定が後から覆って採用でなくなった場合は、同じ port へ取り消しを依頼する。
-
-個人の予算は月間分と報酬分に分かれ、月間分から先に消費する (2026-10-02 neco 指示)。消費の順序、子会社と全体の
-上限との関係、残高の確認 (`/budget`)、本社の調整 (`/reward`)、加算量の既定値は [個人の AI 予算](personal-ai-budget.md) を
-正本とする。本書では持たない (`/bug balance` と `bounty_balance_ledger`、設定 `bounty.reward_tokens.*` は作らない)。
+- 報奨 (AI の利用枠の加算) は持ち主の判断 D5 で外した ([組織キー予算](org-key-budget.md) §11.1)。反映確認は報奨を依頼せず、
+  報告者への結果の知らせに報奨の量や理由を書かない。`/reward` と `/budget` の残高の表示も無い (`/budget` は管理者に問い合わせる案内だけ)。
 
 ## 8. 公開面 — Actio の「パブリックイシュー」
 
@@ -250,7 +245,7 @@ Actio の認証なしの領域に「パブリックイシュー」を置く。�
 
 | 種類 | 出どころ | 表示する項目 |
 |---|---|---|
-| バウンティのイシュー | 採用済みのバグ報告 (Cc)。対応する Actio タスク (`source: concordia.bounty.v1`) の状態を添える | 公開用の題名と要約、深刻度、状態、公開名 (報告者)、報奨のトークン数、受付と反映の時刻 |
+| バウンティのイシュー | 採用済みのバグ報告 (Cc)。対応する Actio タスク (`source: concordia.bounty.v1`) の状態を添える | 公開用の題名と要約、深刻度、状態、公開名 (報告者)、受付と反映の時刻 (報奨のトークン数は B10 で外した) |
 | バウンティのないイシュー | Actio のタスクのうち種別がイシュー (`kind: "issue"`。バグ・不具合・改善要望など) のもの。通常のバグ報告 (§0、スキル `bug-report`) はここに並ぶ | 題名、公開用の要約 (あれば)、状態、優先度、作成と完了の時刻 |
 
 - 公開プロジェクトかどうかは Cc の `project_codes.public_issues` (0 / 1、既定 0) で決める。`/projects` で人が設定する。
@@ -310,10 +305,10 @@ Cc の WebUI に「バグバウンティ」ページを置く。運用担当の�
 - 詳細: 原文、仕分けの結果と根拠、履歴 (`bounty_report_events`)、Actio タスクと PR へのリンク、反映の証拠。
   権限者の操作: 判定・深刻度・自己起因の変更、再審の決定、タスク作成の再試行、手動クローズ。操作は §5・§7 の
   use case を呼び、画面が状態を直接書かない。
-- 企画: 一覧 (開催中・予定・終了)、作成と編集 (題名・期間・対象プロジェクト・受付口・案内文・報奨の上書き)、
+- 企画: 一覧 (開催中・予定・終了)、作成と編集 (題名・期間・対象プロジェクト・受付口・案内文)、
   早期終了。権限者だけが操作できる。開始済みの企画の対象プロジェクトは減らせない (受付済みの報告と食い違うため)。
   報告の一覧は企画で絞り込める。API: 読み出しは `GET /v1/bounty/events`、操作は admin の配下の `POST /v1/admin/bounty/events`・`PATCH /v1/admin/bounty/events/:id`・`POST /v1/admin/bounty/events/:id/end` (§18.3)。
-- 残高と台帳は「個人の AI 予算」ページ ([個人の AI 予算](personal-ai-budget.md) §7) が持つ。報告の詳細からそこへリンクする。
+- 報奨の残高と台帳の画面は外した (B10)。報告の詳細に報奨の行は無い。
 - 設定: hotfix の 1 日の上限は既存の設定画面に足す。`public_issues` は `/projects` に足す。
 - API: `GET /v1/bounty/reports` (絞り込み・ページング・原文なし)、`GET /v1/bounty/reports/:id`。
 
@@ -393,9 +388,7 @@ src/harness/reliability/workflow-guidance.ts  クラシファイアの種別追�
 - ~~Revisor の変更一覧 (`/v1/repositories/:id/changes`) が PR の識別子を返すか。~~ 確認済み (2026-10-14):
   Revisor の `collectRepositoryChanges` (src/repository-changes.mjs) は範囲内でマージされた local PR を
   `pullRequests[].number` で返す。反映確認は自動 (§7) と手動クローズの両方を実装した (§17.4)。
-- 子会社の日次 budget の判定が 1 か所に集まっているか。複数経路なら、残高の判定を足す箇所を実装時に洗い出す。
 - Cocoiru 側の報告フォームと通知の形。Cocoiru のコードは本設計では読んでいない。
-- 深刻度ごとの加算量は提案値 ([個人の AI 予算](personal-ai-budget.md) §5)。
 - Actio が `source: "concordia.bounty.v1"` を受けるか (現状は `concordia.taskflow.v3` を明示的に受ける)。
 
 ## 15. 分割
@@ -440,7 +433,7 @@ src/harness/reliability/workflow-guidance.ts  クラシファイアの種別追�
 | `src/harness/reliability/workflow-guidance.ts` / `src/control/shared-startup-context.ts` | クラシファイアの種別 `bug-bounty`、起動時の共通案内の 1 行 |
 
 データは migration 123 (`bug-bounty-ledger`) の `bounty_reports` / `bounty_report_events` / `bounty_reporters`。
-報奨の台帳は [個人の AI 予算](personal-ai-budget.md) が持つ (本書の表は作らない)。公開の印は §8 の実装で `project_codes.public_issues` として足した (§17.5)。
+報奨の台帳は持たない (報奨は B10 で外した)。公開の印は §8 の実装で `project_codes.public_issues` として足した (§17.5)。
 
 ### 16.2 受付 API
 
@@ -573,7 +566,7 @@ src/harness/reliability/workflow-guidance.ts  クラシファイアの種別追�
 
 データは migration 135 (`bug-bounty-triage-to-close`): `bounty_reports` に仕分け (`triage_run_id` / `triage_started_at` /
 `triage_failures` / `triage_escalated_at` / `info_requested_at`)、再審 (`appeal_*`)、Actio の試行 (`actio_task_attempted_at`)、
-hotfix (`hotfix_run_id` / `hotfix_started_at`)、報奨の依頼の結果 (`reward_state` / `reward_note` / `reward_tokens`)、
+hotfix (`hotfix_run_id` / `hotfix_started_at`)、報奨の依頼の結果 (`reward_state` / `reward_note` / `reward_tokens`。B10 で報奨を外し、値は空にした)、
 Actio done の知らせ (`actio_done_notified_at`) を足し、`project_codes.public_issues` (既定 0) を足した。
 
 ### 17.2 仕分け (§5)
@@ -613,7 +606,7 @@ Actio done の知らせ (`actio_done_notified_at`) を足し、`project_codes.pu
   出した PR を、Cc の PR 記録 (`pr_records`) から対象プロジェクトのリポジトリで引き、番号を `fix_pr` に記録して
   `fix_submitted` にする。PR の提出は反映ではない。
 
-### 17.4 反映確認・報奨 (§7)
+### 17.4 反映確認 (§7)
 
 - 自動: `service.deployed` の処理が Revisor の変更一覧を取れたときだけ、`pullRequests[].number` を bug-bounty の port
   (`DeploymentLookup.resolvedBountyReports`) へ渡す。`fix_pr` が当たる `fix_pending` / `fixing` / `fix_submitted` の報告を
@@ -622,12 +615,8 @@ Actio done の知らせ (`actio_done_notified_at`) を足し、`project_codes.pu
   service-deployed-notify (`composeResolvedBountySection`)。題名・公開名の mention・リンクは無効化する。
 - 手動: 権限者が `/bug close id evidence` (Discord、本社の管理職以上) か WebUI で根拠付きで閉じる。`accepted` (タスク未作成) は
   閉じられない (先にタスクを作る)。Actio のタスクが done になっても閉じず、権限者へ 1 回だけ知らせる。
-- 報奨の依頼は反映確認と同じ流れ。条件 (`decideBountyRewardRequest`): 採用・重複でない・自己起因でない・受取人が居る・
-  受取人が本社所属でない。満たせば個人の AI 予算の `requestReward` (種類 `bounty`・報告 id・深刻度・受取人) を呼び、結果を
-  `reward_state` に記録する。権限者が自己起因・判定を変えて条件を外れたら `revokeReward` を依頼する。Cocoiru の受取人は
-  個人の AI 予算が識別できる経路 (Discord / Slack) でないので予算側が理由付きで見送る。
-- 受付の応答の `has_recipient` は「報奨を受け取れる個人が居るか」に揃え、本社の人では false にした。理由は
-  `reward_ineligible` (`headquarters` / `no_recipient`) と `message` で伝える。
+- 報奨の依頼 (`decideBountyRewardRequest`・`requestReward`・`revokeReward`) は B10 で外した。`reward_state` は書かない。
+- 受付の応答の `has_recipient` は「結果を返せる個人が居るか」。報奨の対象外の理由 (`reward_ineligible`) は返さない。
 
 ### 17.5 公開読み出し API (§8、Cc 側)
 
@@ -646,7 +635,7 @@ Actio done の知らせ (`actio_done_notified_at`) を足し、`project_codes.pu
     "project": "Cc",
     "reports": [{
       "report_id": "br_5f0c…", "project": "Cc", "title": "スレッドが作られない", "summary": "spawn 後にスレッドが無い",
-      "severity": "s3", "status": "deployed", "reporter": "neco", "reward_tokens": 500000,
+      "severity": "s3", "status": "deployed", "reporter": "neco",
       "received_at": 1791962394000, "deployed_at": 1791999999000, "actio_source_ref": "br_5f0c…"
     }]
   }
@@ -664,9 +653,8 @@ Actio done の知らせ (`actio_done_notified_at`) を足し、`project_codes.pu
 ### 17.7 WebUI と権限者 (§8.2)
 
 - 「バグバウンティ」ページ (`/bounty`、ナビの「チーム」): 一覧 (状態 / プロジェクト / 会社で絞り込み、50 件ずつ、原文なし)、
-  行を開くと詳細 (原文・仕分けの根拠・履歴・Actio タスク・PR・反映の証拠・報奨)。権限者の操作は判定・深刻度・自己起因の
-  変更、再審の決定、タスク作成の再試行、手動クローズで、どれも use case の API (`/v1/admin/bounty/...`) を呼ぶ。残高は
-  「個人の AI 予算」ページへリンクする。設定 `bounty.hotfix_daily_limit` は設定画面 (runtime) に出る。
+  行を開くと詳細 (原文・仕分けの根拠・履歴・Actio タスク・PR・反映の証拠)。権限者の操作は判定・深刻度・自己起因の
+  変更、再審の決定、タスク作成の再試行、手動クローズで、どれも use case の API (`/v1/admin/bounty/...`) を呼ぶ。設定 `bounty.hotfix_daily_limit` は設定画面 (runtime) に出る。
 - 一覧・詳細は `GET /v1/bounty/reports(/:id)`、操作は `/v1/admin/bounty/*` (loopback の管理面)。WebUI からの操作は
   履歴に `webui-admin` として残る。
 - 権限者への知らせ (仕分けの 3 回失敗・再審の申し出・Actio done・hotfix の失敗) は Discord 設定
@@ -731,19 +719,15 @@ Cocoiru からの報告 (分割 6) は扱わない。
   設計 (§8.2) の `POST /v1/bounty/events`・`PATCH /v1/bounty/events/:id` は、書き込みを他の権限者の操作と同じ admin 配下に
   そろえるため上のパスにした。
 - 検証 (`validateBountyEventDraft`): 題名は 1〜100 文字、案内文は 1000 文字まで、終了は開始より後、対象プロジェクトは
-  project registry に登録済みのコードを 1〜50 件、受付口は 1 件以上、報奨の上書きは深刻度 (`s1`〜`s4`) ごとの 0 以上の整数
-  (個人の AI 予算の 1 件の上限を超えない)。題名と案内文の改行・バッククォートは受けない (起動案内の 1 行に載るため)。
+  project registry に登録済みのコードを 1〜50 件、受付口は 1 件以上 (報奨の上書きは B10 で外した)。題名と案内文の改行・バッククォートは受けない (起動案内の 1 行に載るため)。
 - 開始済みの企画: 対象プロジェクトは減らせない (`event_projects_reduced`)、開始時刻は変えられない (`event_started`)。
   終了した企画は編集も早期終了もできない (`event_ended`)。早期終了は開始前の企画にもでき、その場合は開催されずに終わる。
 - 報告の一覧 `GET /v1/bounty/reports` に `event` の絞り込みを足した (`event=<id>`、企画外は `event=none`)。一覧の各行に
   `event_id` を載せる。
 
-### 18.4 報奨の上書き
+### 18.4 報奨の上書き — 外した (B10)
 
-- 反映確認で報奨を依頼するとき (`BountyCloseService`)、報告が企画に紐付き、企画がその深刻度の上書きを持っていれば、
-  個人の AI 予算の `requestReward` に `tokensOverride` を渡す。予算側は段 (深刻度) が決まるときだけ上書きを使い、
-  1 件の上限で頭打ちにする。0 は「付けない」として尊重する (既定値の設定と同じ扱い)。
-- 上書きの値は企画に記録し、付与した量は従来どおり報告の `reward_tokens` と予算の台帳に残る。
+- 企画の `reward_override` は受けない (送ると 400)。保存していた値は移行 180 で空にした。
 
 ### 18.5 案内 (§8.1)
 

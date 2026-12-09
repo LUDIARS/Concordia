@@ -22,7 +22,7 @@ import {
   MAX_BOUNTY_TEXT_CHARS,
 } from "../bounty/intake.js";
 import type { BountyIntakeError, BountyIntakeService, BountyReceipt } from "../bounty/intake-service.js";
-import { neutralizeReportText, rewardIneligibilityNotice } from "../bounty/messages.js";
+import { neutralizeReportText } from "../bounty/messages.js";
 import { BOUNTY_OPERATOR_HEADER } from "../bounty/operator-auth.js";
 import {
   ActorShape,
@@ -108,17 +108,15 @@ function receiptBody(receipt: BountyReceipt): Record<string, unknown> {
     missing: receipt.missing,
     reporter: receipt.reporter,
     has_recipient: receipt.has_recipient,
-    reward_ineligible: receipt.reward_ineligible,
     event: receipt.event,
   };
 }
 
-/** 受付の応答の文。 報奨の対象外 (本社所属・受取人なし) はその場で伝える。 */
+/** 受付の応答の文。 */
 function receiptMessage(receipt: BountyReceipt): string {
   const head = receipt.missing.length > 0 ? BOUNTY_NEEDS_INFO_MESSAGE : BOUNTY_RECEIVED_MESSAGE;
   const event = receipt.event ? `バグバウンティ企画「${neutralizeReportText(receipt.event.title, 100)}」の報告として扱います。` : "";
-  const notice = rewardIneligibilityNotice(receipt.reward_ineligible);
-  return `${head}${event}${notice ?? ""}`;
+  return `${head}${event}`;
 }
 
 export function bountyRouter(deps: BountyApiDeps): Hono {

@@ -161,11 +161,6 @@ export interface HarnessSessionApiDeps {
   /** 開催中のバウンティ企画 (bug-bounty.md §18.5)。 未注入なら企画なし。 */
   openBountyEvents?: () => OpenBountyEventNotice[];
   /**
-   * 月次予算の判定 (spec/feature/usage-budgets.md §5.2)。 その時点の消費を引き受ける帰属先の予算が尽きていれば deny。
-   * 未注入なら判定しない。 判定の失敗はツールを止めない (集計の不調で全作業を止めない)。
-   */
-  budgetGate?: (sessionId: string) => Promise<{ deny: false } | { deny: true; reason: string }>;
-  /**
    * リポ担当への受け渡し (spec/feature/session-auto-succession.md §3.1 02a)。 deny 後に呼び、
    * cwd と作業先のずれによる deny なら担当を準備して、 依頼文の書き方 (または既存担当の案内) を返す。
    * 未注入・対象外なら null で、 deny 応答は従来どおり。
@@ -361,18 +356,6 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       deterministic.decision = "deny";
       deterministic.blocked = true;
       deterministic.reason += ` / ${DDD_INSTRUCTION}`;
-    }
-    if (session_id && deps.budgetGate) {
-      const budget = await deps.budgetGate(session_id).catch((e: unknown) => {
-        hlog.warn({ err: (e as Error).message, session_id }, "usage budget gate failed");
-        return { deny: false as const };
-      });
-      if (budget.deny) {
-        deterministic.hits.push({ rule: "usage-budget", decision: "deny", reason: budget.reason });
-        deterministic.decision = "deny";
-        deterministic.blocked = true;
-        deterministic.reason += ` / ${budget.reason}`;
-      }
     }
     let verdict = deterministic;
     let blackbox: Awaited<ReturnType<HarnessBlackboxService["decideGate"]>> | undefined;

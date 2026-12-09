@@ -5,7 +5,6 @@ export interface ProgressRequestInput {
   hasScope: boolean;
   enabled: boolean;
   stopped: boolean;
-  budgetSuspended: boolean;
   continuationCount: number;
   maxContinuations: number;
   startedAtSec: number | null;
@@ -17,7 +16,7 @@ export interface ProgressRequestInput {
 
 /** Activity determines acknowledgement elsewhere; it never estimates completion. */
 export function shouldRequestProgress(input: ProgressRequestInput): boolean {
-  if (!input.hasScope || !input.enabled || input.stopped || input.budgetSuspended) return false;
+  if (!input.hasScope || !input.enabled || input.stopped) return false;
   if (input.continuationCount >= input.maxContinuations) return false;
   if (input.startedAtSec !== null && input.nowMs / 1000 - input.startedAtSec >= input.maxRuntimeSec) return false;
   return input.lastContactMs === null || input.nowMs - input.lastContactMs >= input.intervalMs;

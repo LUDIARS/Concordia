@@ -31,8 +31,7 @@ import type { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { ActioBinding } from "../taskflow/actio-binding.js";
 import type { ActioBindingScope } from "../taskflow/actio-binding-scope.js";
-import { startPeriodic, type PeriodicHandle } from "../personal-budget/periodic.js";
-import type { PersonalBudgetRewardPort } from "../personal-budget/reward-service.js";
+import { startPeriodic, type PeriodicHandle } from "./periodic.js";
 import { resolveSubsidiaryBotToken } from "../deploy/service-deployed-runtime.js";
 import type { InvokeInput } from "../delegation/contracts.js";
 import type { InvokeResult } from "../delegation/service.js";
@@ -55,8 +54,7 @@ export interface BountyRuntimeDeps {
     bindings(scope?: ActioBindingScope): Promise<readonly ActioBinding[]>;
     transport: { request(binding: ActioBinding, method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<unknown> };
   };
-  rewards: PersonalBudgetRewardPort;
-  /** バウンティ企画 (§0 §18)。 報奨の上書きと企画の管理 API が使う。 */
+  /** バウンティ企画 (§0 §18)。 企画の管理 API が使う。 */
   events: BountyEventService;
   sessions: {
     find(id: string): { status: string; ended_at: number | null } | null;
@@ -161,10 +159,8 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
       authorityChannel: deps.authorityChannel,
       log: deps.log,
     }),
-    rewards: deps.rewards,
     sessionActive,
     hotfixDailyLimit,
-    events: deps.events,
     log: deps.log,
   });
 

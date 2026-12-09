@@ -1,5 +1,5 @@
 /**
- * Lictor で包んだセッションを通常の終了手順で止める (admin stop-session と予算切れの中断が共有する)。
+ * Lictor で包んだセッションを通常の終了手順で止める (admin stop-session が使う)。
  *
  * 1. session row の metadata.lictor_pid を確かめる
  * 2. session を ended にして end event を残す (stopped_by は呼び出し元が決める)
@@ -8,8 +8,6 @@
  *
  * API で動かす相談 (provider=consult-api) は止めるプロセスが無いので、 1〜3 だけ行う
  * (spec/feature/separate-account-session.md)。
- *
- * @implements spec/feature/usage-budgets.md §5.2
  */
 
 import type { SessionsRepo } from "../db/sessions-repo.js";

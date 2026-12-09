@@ -15,7 +15,6 @@ import type { SessionPrPort } from "../pr/session-pr-operations.js";
 import type { ConsultCommandDeps } from "./commands/consult-deps.js";
 import type { HideoutChannelPort, HideoutService } from "../consultation/hideout/service.js";
 import type { BountyFlowDeps } from "./bounty-flow.js";
-import type { PersonalBudgetCommandDeps } from "./personal-budget-discord.js";
 import type { SpawnSitePort } from "./spawn-site-port.js";
 import type { GlabUnityTokenCommandPort } from "../glab-unity-hub/application/token-service.js";
 import type { AssignTeamRole } from "../team-role-assignments/assign.js";
@@ -88,8 +87,6 @@ export interface DiscordCommandDeps {
   hideout?: { service: HideoutService; channelPort(guild: Guild): HideoutChannelPort };
   /** バグバウンティの報告 (spec/feature/bug-bounty.md §3)。 本社・子会社の Bot に配線する。 */
   bounty?: BountyFlowDeps;
-  /** 個人の AI 予算の `/budget`・`/reward` (spec/feature/personal-ai-budget.md §6 / §7)。 */
-  personalBudget?: PersonalBudgetCommandDeps;
   /** セッションの end-session (管理職以上)。 */
   isSessionEndUserAllowed?: (userId: string) => boolean;
   /** PR のマージ (`merge_pr`, 管理職以上)。 spawn 権限とは別の capability。 */

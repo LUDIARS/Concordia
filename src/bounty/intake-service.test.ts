@@ -44,8 +44,8 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     });
     expect(result).toMatchObject({
       ok: true, created: true,
-      // 本社の人は報奨の対象外: has_recipient は「報奨を受け取れる個人が居るか」(bug-bounty 3/5)。
-      receipt: { status: "received", project: "Cc", missing: [], reporter: "neco", has_recipient: false, reward_ineligible: "headquarters" },
+      // has_recipient は「結果を返せる個人が居るか」(報奨は無い: org-key-budget.md D5)。
+      receipt: { status: "received", project: "Cc", missing: [], reporter: "neco", has_recipient: true },
     });
     if (!result.ok) throw new Error("unreachable");
     expect(JSON.stringify(result.receipt)).not.toContain("スレッドが作られない");
@@ -157,7 +157,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     expect(service.submit({ actor: session("sess-broken"), clientKey: "b1", ...report }))
       .toEqual({ ok: false, error: "project_outside_company_scope" });
     expect(service.submit({ actor: session("sess-broken"), clientKey: "b2", ...report, project: null }))
-      .toMatchObject({ ok: true, receipt: { project: null, has_recipient: false, reward_ineligible: "no_recipient" } });
+      .toMatchObject({ ok: true, receipt: { project: null, has_recipient: false } });
   });
 
   it("refuses an unknown or ended session", () => {

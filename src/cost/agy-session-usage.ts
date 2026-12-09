@@ -4,7 +4,6 @@ import { AGY_CONVERSATIONS, agyBindingsForSession, trustedAgyPath } from "./agy-
 import { agyUsageDatabase } from "./agy-usage-database.js";
 import type { AgyGeneration } from "./agy-usage-metadata.js";
 import { agySessionGenerations } from "./agy-usage-policy.js";
-import type { UsagePoint } from "./usage-timeline.js";
 
 type SessionGeneration = AgyGeneration & { conversationId: string };
 
@@ -29,14 +28,4 @@ export async function readAgySessionGenerations(
     }
   }
   return generations.sort((a, b) => (a.atMs ?? 0) - (b.atMs ?? 0));
-}
-
-export function agyUsagePoints(generations: readonly SessionGeneration[]): UsagePoint[] {
-  return generations.flatMap((row, index) => {
-    if (row.atMs === null) return [];
-    const next = generations[index + 1];
-    const turnEnd = row.turnIndex !== null && next?.turnIndex != null
-      && (next.turnIndex !== row.turnIndex || next.conversationId !== row.conversationId);
-    return [{ atMs: row.atMs, tokens: row.total, ...(turnEnd ? { turnEnd } : {}) }];
-  });
 }

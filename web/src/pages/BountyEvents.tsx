@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, type BountyEvent, type BountyEventInput } from "../api.js";
 
 // バウンティ企画 (spec/feature/bug-bounty.md §0 §8.2 §18)。 企画は報告の受付条件ではなく催し: 期間中に対象プロジェクトへ
-// 対象の受付口から来た報告が企画に紐付き、報奨の上書きが効く。 企画外の報告もいつもどおり受け付ける。
+// 対象の受付口から来た報告が企画に紐付く (報奨は外した: org-key-budget.md D5)。 企画外の報告もいつもどおり受け付ける。
 // 作成・編集・早期終了は admin の配下の API を呼ぶ (検証は Cc の use case が行う)。
 
 export const BOUNTY_EVENT_PHASE_LABEL: Record<BountyEvent["phase"], string> = {
@@ -19,7 +19,6 @@ const CHANNELS: Array<{ value: BountyEvent["channels"][number]; label: string }>
   { value: "session", label: "セッション" },
   { value: "cocoiru", label: "Cocoiru" },
 ];
-const SEVERITIES = ["s1", "s2", "s3", "s4"] as const;
 
 const ERROR_LABEL: Record<string, string> = {
   title_invalid: "題名は 1〜100 文字で、改行とバッククォートを含められません。",
@@ -28,7 +27,6 @@ const ERROR_LABEL: Record<string, string> = {
   projects_invalid: "対象プロジェクトを 1〜50 件指定してください。",
   unknown_project: "登録されていないプロジェクトコードがあります。",
   channels_invalid: "受付口を 1 つ以上選んでください。",
-  reward_override_invalid: "報奨の上書きは 0 以上の整数にしてください。",
   event_projects_reduced: "開始済みの企画の対象プロジェクトは減らせません。",
   event_started: "開始済みの企画の開始時刻は変えられません。",
   event_ended: "終了した企画は変えられません。",
@@ -42,7 +40,6 @@ interface Form {
   projects: string;
   channels: Array<BountyEvent["channels"][number]>;
   guidance: string;
-  override: Record<(typeof SEVERITIES)[number], string>;
 }
 
 /** datetime-local の値 (端末のローカル時刻) とミリ秒の変換。 */
@@ -53,7 +50,6 @@ export function toLocalInput(ms: number): string {
 
 const emptyForm = (): Form => ({
   title: "", starts: "", ends: "", projects: "", channels: ["discord", "session"], guidance: "",
-  override: { s1: "", s2: "", s3: "", s4: "" },
 });
 
 function formOf(event: BountyEvent): Form {
@@ -64,20 +60,11 @@ function formOf(event: BountyEvent): Form {
     projects: event.projects.join(", "),
     channels: [...event.channels],
     guidance: event.guidance,
-    override: {
-      s1: String(event.reward_override?.s1 ?? ""), s2: String(event.reward_override?.s2 ?? ""),
-      s3: String(event.reward_override?.s3 ?? ""), s4: String(event.reward_override?.s4 ?? ""),
-    },
   };
 }
 
-/** 画面の入力を API の形へ。 数値にならない上書きは送らず、上書きが 1 つも無ければ null。 */
+/** 画面の入力を API の形へ。 */
 export function toEventInput(form: Form): BountyEventInput {
-  const override: Partial<Record<(typeof SEVERITIES)[number], number>> = {};
-  for (const severity of SEVERITIES) {
-    const raw = form.override[severity].trim();
-    if (raw !== "") override[severity] = Number(raw);
-  }
   return {
     title: form.title.trim(),
     starts_at: new Date(form.starts).getTime(),
@@ -85,7 +72,6 @@ export function toEventInput(form: Form): BountyEventInput {
     projects: form.projects.split(/[\s,、]+/).map((code) => code.trim()).filter(Boolean),
     channels: form.channels,
     guidance: form.guidance.trim(),
-    reward_override: Object.keys(override).length > 0 ? override : null,
   };
 }
 
@@ -144,7 +130,7 @@ export function BountyEvents({ events, onChanged }: { events: BountyEvent[]; onC
         </button>
       </div>
       <p className="text-xs text-subtle">
-        期間中に対象プロジェクトへ、選んだ受付口から来た報告が企画に紐付き、報奨の上書きが効きます。企画外の報告もいつもどおり
+        期間中に対象プロジェクトへ、選んだ受付口から来た報告が企画に紐付きます。企画外の報告もいつもどおり
         受け付けます。開催中の企画は作業中のエージェントへの案内にも載ります。
       </p>
 
@@ -158,7 +144,6 @@ export function BountyEvents({ events, onChanged }: { events: BountyEvent[]; onC
               <th className="py-1 pr-2">期間</th>
               <th className="py-1 pr-2">対象</th>
               <th className="py-1 pr-2">受付口</th>
-              <th className="py-1 pr-2">報奨の上書き</th>
               <th className="py-1 pr-2" />
             </tr>
           </thead>
@@ -176,11 +161,6 @@ export function BountyEvents({ events, onChanged }: { events: BountyEvent[]; onC
                 </td>
                 <td className="py-1.5 pr-2">{event.projects.join(", ")}</td>
                 <td className="py-1.5 pr-2">{event.channels.join(", ")}</td>
-                <td className="py-1.5 pr-2">
-                  {event.reward_override
-                    ? SEVERITIES.filter((s) => event.reward_override?.[s] !== undefined).map((s) => `${s}: ${event.reward_override?.[s]}`).join(" / ")
-                    : "既定値"}
-                </td>
                 <td className="py-1.5 pr-2 whitespace-nowrap">
                   {event.phase !== "ended" && (
                     <>
@@ -231,16 +211,6 @@ export function BountyEvents({ events, onChanged }: { events: BountyEvent[]; onC
             <span className="text-subtle block">案内文 (1 行、作業中のエージェントへの案内にも載ります)</span>
             <input className="foundation-form text-xs w-full" value={form.guidance} onChange={(e) => setForm({ ...form, guidance: e.target.value })} />
           </label>
-          <fieldset className="flex flex-wrap gap-2">
-            <legend className="text-subtle">報奨の上書き (トークン数、空欄は個人の AI 予算の既定値)</legend>
-            {SEVERITIES.map((severity) => (
-              <label key={severity} className="flex items-center gap-1">
-                {severity}
-                <input inputMode="numeric" className="foundation-form text-xs w-28" value={form.override[severity]}
-                  onChange={(e) => setForm({ ...form, override: { ...form.override, [severity]: e.target.value } })} />
-              </label>
-            ))}
-          </fieldset>
           <div className="flex gap-2">
             <button type="button" className="px-2 py-1 rounded border border-border" onClick={() => void save()}>保存</button>
             <button type="button" className="px-2 py-1 rounded border border-border" onClick={() => setEditing(null)}>やめる</button>

@@ -46,9 +46,9 @@ describe("relaxWorkspaceRootCommand (TB-ROOT-CMD)", () => {
     expect(out.blocked).toBe(false);
   });
 
-  it("keeps safety denies (main push, hazards, service start, read-only, budget, acceptance) blocking", () => {
+  it("keeps safety denies (main push, hazards, service start, read-only, acceptance) blocking", () => {
     for (const rule of ["no-main-push", "bash-known-hazards", "no-service-start-in-session", "inquiry-read-only",
-      "use-case-read-only", "usage-budget", "code-acceptance", "ddd-evidence", "consultation-secret"]) {
+      "use-case-read-only", "code-acceptance", "ddd-evidence", "consultation-secret"]) {
       const out = relaxWorkspaceRootCommand(verdict([
         { rule: "task-branch", decision: "deny", reason: "mismatch" },
         { rule, decision: "deny", reason: "safety" },

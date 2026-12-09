@@ -422,9 +422,39 @@ admin spawn の相談部署の経路で、今の順番 (情報保護の判定 �
 | B7 | 管理の画面 | B6 |
 | B8 | 本人の閲覧の案内 (`/budget` の文を「管理者に問い合わせる」に直す。本人の口は F2・F7) — **済 (2026-12-09)**。持ち主が ID で人の行を探す口 (§7.1・§7.2) も入れた | B6 |
 | B9 | 保存期間と人ごとの削除 (§10.3・§10.4、止めた依頼者の HMAC への移行、env の止めた依頼者の廃止) | B3 |
-| B10 | 旧の仕組みを外す (個人 AI 予算・月次予算・倍率・中断と再開・子会社の日次 budget・`/reward`・報奨の口。報酬の残りがあれば消す前に持ち主へ見せる。書き出さずに消す) | B4、B6、B7 |
+| B10 | 旧の仕組みを外す (個人 AI 予算・月次予算・倍率・中断と再開・子会社の日次 budget・`/reward`・報奨の口。報酬の残りがあれば消す前に持ち主へ見せる。書き出さずに消す) — **済 (2026-12-09)**。§11.1 | B4、B6、B7 |
 | B11 | 同時セッション上限の置き換えと、オートループの画面 (実効値と理由、管理トークン) | B6 |
 | B12 | Postgres への載せ替え (行ロックでの予約、KVS の印) | Postgres への移行の基盤、B3 |
+
+### 11.1 B10 で外したものと残したもの
+
+外したもの (サーバ・WebUI・仕様・テスト):
+
+- 個人の AI 予算 (月間分と報酬分、払い出しの判定、消費の計上、DM の通知、`/v1/personal-budget`、WebUI の「個人の AI 予算」)。
+- ユーザーとチームの月次予算 (`/v1/usage-budgets`、起動前の判定と HTTP 402、作業の途中で止める判定、80%・100% の知らせ、社員名簿とチームの画面の予算の列)。
+- 部署・Discord のロールの倍率 (部署の設定の `budget.cost_multiplier`、名簿の倍率の画面)。保存済みの部署の設定に倍率が残っていても読めるように受け取り、解決した設定からは落とす。
+- 中断と再開 (中断の印、再開のボタン、再開の起動)。
+- 子会社の日次 budget と個人の月間分の既定値 (子会社の設定・応答の `daily_token_budget`・`personal_monthly_token_budget`・`usage_today_tokens`・`budget_blocked`、子会社のゲートの予算の口、費用の画面の子会社の予算)。
+- `/reward` と報奨の口 (バグ報告の報奨の付与と取り消し、企画の報奨の上書き、Tabula 公開の報奨、受付の「報奨の対象外」の知らせ、公開一覧の報奨のトークン数)。
+- `/budget` の数の表示 (B8 の案内に置き換えた)。
+- 委託の子へ依頼者を引き継ぐ仕組み (`budget_requester`。個人の AI 予算の帰属にだけ使っていた)。
+- B7 の「置き換え予定」の知らせと、サイドバーの「(置き換え予定)」の項目。
+
+データ (移行 180 `retire-legacy-budgets`、書き出さずに消す。D11):
+
+- 旧の表 (`usage_budgets`・`usage_budget_notices`・`usage_budget_role_multipliers`・`personal_budget_*`) を消す。外した時点で、どの表にも行は無く、報酬の残りも無かった (D5 の例外は当たらなかった)。
+- 子会社の行の `daily_token_budget`・`personal_monthly_token_budget`・`max_sessions` (B11 で使わなくなった同時セッション上限) の列を消す。
+- バグ報告の `reward_state`・`reward_note`・`reward_tokens` と企画の `reward_override_json` は CHECK を持つ列なので残し、値を空にする。報奨の履歴の行 (`bounty_report_events` の `reward`) は消す。
+- セッションの metadata から、中断の印 (`budget_suspension`) と引き継いだ依頼者 (`personal_budget_requester`、生の platform ID) を外す。
+- 報奨の加算量の設定 (`personal_budget.reward.*`) を消す。
+
+残したもの:
+
+- 全体の日次 budget (`admin.daily_token_budget`、[コスト観測](cost-observability.md))。個人契約を含む全体の消費を見て、超えたら Concordia 発の命令を止める。子会社のゲートでは使わない (他人の起動の判定には使わない)。
+- オートループの設定の書き込みに管理トークンを求める確認 (D9。`src/api/auto-loop-write-guard.ts`)。
+- 組織キーの同時セッション上限 (B11)。
+- 作業中のセッションを止める共通の処理 (`stopWrappedSession`。個人契約の停止 T9a などが使う)。
+- バグ報告の報奨の列 (値は空。列を消すには表を作り直す必要がある)。
 
 ## 12. 持ち主の判断 (2026-12-09)
 

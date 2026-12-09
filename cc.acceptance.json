@@ -819,7 +819,7 @@
       "tests": ["src/control/startup-policy.test.ts"],
       "contracts": []
     },
-    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session-budget.test.ts","src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
+    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
     {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {
@@ -2611,8 +2611,8 @@
     {"source":"src/discord/bot.ts","tests":["src/discord/working-post.test.ts"],"contracts":["SPEC-DEPT-OUTPUT"]},
     {"source":"src/discord/webhook-pool.ts","tests":["src/discord/webhook-pool.test.ts"],"contracts":["SPEC-DEPT-OUTPUT"]},
     {"source":"src/departments/settings.ts","tests":["src/departments/settings.test.ts","src/departments/service.test.ts"],"contracts":["SPEC-DEPT-OUTPUT"]},
-    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.budget.test.tsx"],"contracts":["SPEC-DEPT-OUTPUT"]},
-    {"source":"web/src/api.ts","tests":["web/src/pages/departments/DepartmentEditor.budget.test.tsx"],"contracts":["SPEC-DEPT-OUTPUT"]},
+    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.test.tsx"],"contracts":["SPEC-DEPT-OUTPUT"]},
+    {"source":"web/src/api.ts","tests":["web/src/pages/departments/DepartmentEditor.test.tsx"],"contracts":["SPEC-DEPT-OUTPUT"]},
     {
       "source": "src/discord/cc-inject-mirror.contract.ts",
       "tests": ["src/discord/cc-inject-mirror.test.ts"],
@@ -2703,16 +2703,8 @@
       "tests": ["tests/dialogue-context-spawn.test.ts"],
       "contracts": ["SPEC-DEPT-AUDIENCE"]
     },
-    {
-      "source": "web/src/pages/departments/DepartmentEditor.tsx",
-      "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"],
-      "contracts": ["SPEC-DEPT-AUDIENCE"]
-    },
-    {
-      "source": "web/src/api.ts",
-      "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"],
-      "contracts": ["SPEC-DEPT-AUDIENCE"]
-    },
+    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.test.tsx"],"contracts":["SPEC-DEPT-AUDIENCE"]},
+    {"source":"web/src/api.ts","tests":["web/src/pages/departments/DepartmentEditor.test.tsx"],"contracts":["SPEC-DEPT-AUDIENCE"]},
     {
       "source": "src/control/human-todo-digest.ts",
       "tests": ["src/control/human-todo-digest.test.ts"],
@@ -3161,7 +3153,7 @@
       ],
       "contracts": []
     },
-    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session-budget.test.ts","src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
+    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
     {"source":"src/api/register-core.ts","tests":["tests/projectless-consult-spawn.test.ts","tests/harness-reliability/task-branch.test.ts","tests/harness-reliability/conflux.test.ts","src/api/chores.test.ts","tests/chores-wiring.test.ts","src/api/sprint-dialogues.test.ts","src/api/developer-tools.test.ts","src/platform/actio-chat-policy.test.ts","src/api/sessions/startup-policy-check.test.ts","src/api/developer-tools-catalog.test.ts","src/api/inject-sources.test.ts","tests/departments-spawn.test.ts","tests/dialogue-context-spawn.test.ts"],"contracts":["CC-CONSULT-INV-11","CC-CHORES-01","CC-SD-01","CC-SD-02","CC-SD-03","CC-SD-04","CC-SD-05","CC-SD-06","CC-TOOLS-01","CC-TOOLS-02","CC-TOOLS-03","CC-ACTIO-CHAT-01","CC-COMMAND-CATALOG-01"]},
     {"source":"src/delegation/service.ts","tests":["src/delegation/service.test.ts","src/api/delegation-invoke-team.test.ts","src/api/delegation-partial.test.ts","tests/departments-spawn.test.ts"],"contracts":["CC-AT-TEAM-02"]},
     {
@@ -3301,7 +3293,7 @@
       ],
       "contracts": []
     },
-    {"source":"src/db/sessions-repo.ts","tests":["src/cost/budget-resume.test.ts","tests/departments-spawn.test.ts"],"contracts":[]},
+    {"source":"src/db/sessions-repo.ts","tests":["tests/departments-spawn.test.ts"],"contracts":[]},
     {
       "source": "src/db/teams-repo.ts",
       "tests": [
@@ -3376,7 +3368,7 @@
       ],
       "contracts": []
     },
-    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.budget.test.tsx","web/src/pages/Departments.test.tsx"],"contracts":[]},
+    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.test.tsx","web/src/pages/Departments.test.tsx"],"contracts":[]},
     {
       "source": "web/src/pages/RequesterProfiles.tsx",
       "tests": [
@@ -3542,10 +3534,8 @@
       ],
       "contracts": []
     },
-    { "source": "src/consultation/publication-service.ts", "tests": ["src/consultation/publication-service.test.ts"], "contracts": ["SPEC-PBUDGET-REWARD", "consult-reward-C-1"] },
-    { "source": "src/consultation/publication-reward.ts", "tests": ["src/consultation/publication-reward.test.ts", "src/consultation/publication-service.test.ts"], "contracts": ["SPEC-PBUDGET-REWARD", "consult-reward-C-1"] },
-    { "source": "src/consultation/publication-reward.contract.ts", "tests": ["src/consultation/publication-reward.test.ts"], "contracts": ["consult-reward-C-1"] },
-    { "source": "src/bootstrap/core.ts", "tests": ["src/consultation/publication-service.test.ts"], "contracts": ["SPEC-PBUDGET-REWARD"] },
+    {"source":"src/consultation/publication-service.ts","tests":["src/consultation/publication-service.test.ts"],"contracts":[]},
+    {"source":"src/bootstrap/core.ts","tests":["src/consultation/publication-service.test.ts"],"contracts":[]},
     {
       "source": "src/consultation/tabula-client.ts",
       "tests": [
@@ -4414,64 +4404,6 @@
     },
     {"source":"src/api/prs.ts","tests":["tests/blocks/revisor-local-pr/direct-submission.block.test.ts","src/api/prs.test.ts"],"contracts":["CC-RV-LIST-SCOPE-01"]},
     {
-      "source": "src/cost/usage-budget.ts",
-      "tests": [
-        "src/cost/usage-budget.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/usage-budget-tracker.ts",
-      "tests": [
-        "src/cost/usage-budget-tracker.test.ts",
-        "tests/usage-budget-spawn.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/db/usage-budgets-repo.ts",
-      "tests": [
-        "src/db/usage-budgets-repo.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/api/usage-budgets.ts",
-      "tests": [
-        "src/api/usage-budgets.test.ts",
-        "tests/usage-budget-spawn.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/discord/usage-budget-notice.ts",
-      "tests": [
-        "src/discord/usage-budget-notice.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/components/UsageBudgetEditor.tsx",
-      "tests": [
-        "web/src/components/UsageBudgetEditor.test.tsx"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/pages/Staff.tsx",
-      "tests": [
-        "web/src/pages/usage-budget-pages.test.tsx"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/pages/teams/TeamCost.tsx",
-      "tests": [
-        "web/src/pages/usage-budget-pages.test.tsx"
-      ],
-      "contracts": []
-    },
-    {
       "source": "src/cost/log-usage.ts",
       "tests": [
         "src/cost/log-usage.test.ts"
@@ -4529,115 +4461,6 @@
       "contracts": []
     },
     {
-      "source": "src/cost/budget-multiplier.ts",
-      "tests": [
-        "src/cost/budget-multiplier.test.ts",
-        "src/cost/usage-budget-tracker.test.ts"
-      ],
-      "contracts": [
-        "budget-C-1"
-      ]
-    },
-    {
-      "source": "src/cost/usage-timeline.ts",
-      "tests": [
-        "src/cost/usage-timeline.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/usage-attribution.ts",
-      "tests": [
-        "src/cost/usage-attribution.test.ts",
-        "src/cost/usage-budget-tracker.test.ts"
-      ],
-      "contracts": [
-        "budget-C-2"
-      ]
-    },
-    {
-      "source": "src/cost/budget-suspension.ts",
-      "tests": [
-        "src/cost/budget-suspension.test.ts",
-        "src/cost/usage-budget-gate.test.ts"
-      ],
-      "contracts": [
-        "budget-C-3",
-        "budget-C-4",
-        "budget-C-5"
-      ]
-    },
-    {
-      "source": "src/cost/conversation-launch.ts",
-      "tests": [
-        "src/cost/conversation-launch.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/usage-budget-gate.ts",
-      "tests": [
-        "src/cost/usage-budget-gate.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-resume.ts",
-      "tests": [
-        "src/cost/budget-resume.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/ontime-runtime.ts",
-      "tests": [
-        "src/cost/budget-multiplier.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-multiplier.contract.ts",
-      "tests": [
-        "src/cost/budget-multiplier.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/usage-attribution.contract.ts",
-      "tests": [
-        "src/cost/usage-attribution.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-gate.contract.ts",
-      "tests": [
-        "src/cost/budget-suspension.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-resume-permission.contract.ts",
-      "tests": [
-        "src/cost/budget-suspension.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-resumable.contract.ts",
-      "tests": [
-        "src/cost/budget-suspension.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/control/budget-resume-launch.ts",
-      "tests": [
-        "src/control/budget-resume-launch.test.ts"
-      ],
-      "contracts": []
-    },
-    {
       "source": "src/control/wrapped-session-stop.ts",
       "tests": [
         "src/control/wrapped-session-stop.test.ts",
@@ -4645,30 +4468,9 @@
       ],
       "contracts": []
     },
-    {
-      "source": "src/db/usage-budget-multipliers-repo.ts",
-      "tests": [
-        "src/db/usage-budget-multipliers-repo.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/discord/budget-resume.ts",
-      "tests": [
-        "src/discord/budget-resume.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/pages/staff/BudgetRoleMultipliers.tsx",
-      "tests": [
-        "web/src/pages/staff/BudgetRoleMultipliers.test.tsx"
-      ],
-      "contracts": []
-    },
-    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session-budget.test.ts","src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
-    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.budget.test.tsx","web/src/pages/Departments.test.tsx"],"contracts":[]},
-    {"source":"src/db/sessions-repo.ts","tests":["src/cost/budget-resume.test.ts","tests/departments-spawn.test.ts"],"contracts":[]},
+    {"source":"src/api/harness-session.ts","tests":["src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
+    {"source":"web/src/pages/departments/DepartmentEditor.tsx","tests":["web/src/pages/departments/DepartmentEditor.test.tsx","web/src/pages/Departments.test.tsx"],"contracts":[]},
+    {"source":"src/db/sessions-repo.ts","tests":["tests/departments-spawn.test.ts"],"contracts":[]},
     {
       "source": "tools/concordia-codex-worker.mjs",
       "tests": ["tools/concordia-codex-worker-events.test.mjs"],
@@ -4680,28 +4482,6 @@
       "contracts": []
     },
     {"source":"web/src/rootTestSetup.ts","tests":["web/src/pages/session-chat/ChatMarkdown.test.tsx"],"contracts":[]},
-    {
-      "source": "src/cost/budget-role-multiplier.ts",
-      "tests": [
-        "src/cost/budget-role-multiplier.test.ts",
-        "src/cost/usage-budget-tracker.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/budget-role-multiplier.contract.ts",
-      "tests": [
-        "src/cost/budget-role-multiplier.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/discord/member-roles.ts",
-      "tests": [
-        "src/discord/member-roles.test.ts"
-      ],
-      "contracts": []
-    },
     {
       "source": "src/discord/gateway-pool.ts",
       "tests": [
@@ -4739,49 +4519,6 @@
       ],
       "contracts": []
     },
-    {
-      "source": "src/cost/instruction-split.ts",
-      "tests": [
-        "src/cost/instruction-split.test.ts",
-        "src/cost/usage-attribution.test.ts"
-      ],
-      "contracts": [
-        "budget-C-6"
-      ]
-    },
-    {
-      "source": "src/cost/instruction-split.contract.ts",
-      "tests": [
-        "src/cost/instruction-split.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/cost/user-monthly-usage.ts",
-      "tests": [
-        "src/cost/user-monthly-usage.test.ts",
-        "src/api/usage-budgets.test.ts"
-      ],
-      "contracts": [
-        "budget-C-7"
-      ]
-    },
-    {
-      "source": "src/cost/user-monthly-usage.contract.ts",
-      "tests": [
-        "src/cost/user-monthly-usage.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/pages/staff/UserMonthlyUsageCell.tsx",
-      "tests": [
-        "web/src/pages/staff/UserMonthlyUsageCell.test.tsx",
-        "web/src/pages/usage-budget-pages.test.tsx"
-      ],
-      "contracts": []
-    }
-  ,
 {
     "source":  "src/model-catalog/http-port.ts",
     "tests":  [
@@ -5030,9 +4767,9 @@
       "contracts": []
     },
     {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
-    {"source":"src/api/subsidiary.ts","tests":["tests/subsidiary-delegation.test.ts","tests/personal-budget-subsidiary-api.test.ts"],"contracts":[]},
-    {"source":"src/db/subsidiary-repo.ts","tests":["src/db/subsidiary-repo.test.ts","src/db/personal-budget-people-repo.test.ts"],"contracts":[]},
-    {"source":"web/src/pages/subsidiaries/SubsidiariesSection.tsx","tests":["web/src/pages/subsidiaries/SubsidiariesSection.test.tsx","web/src/pages/PersonalBudgetSubsidiaryDefault.test.tsx"],"contracts":[]},
+    {"source":"src/api/subsidiary.ts","tests":["tests/subsidiary-delegation.test.ts","tests/subsidiary-retired-budget-fields.test.ts"],"contracts":[]},
+    {"source":"src/db/subsidiary-repo.ts","tests":["src/db/subsidiary-repo.test.ts"],"contracts":[]},
+    {"source":"web/src/pages/subsidiaries/SubsidiariesSection.tsx","tests":["web/src/pages/subsidiaries/SubsidiariesSection.test.tsx"],"contracts":[]},
     {
       "source": "src/staff/roles.ts",
       "tests": [
@@ -5084,7 +4821,7 @@
       ],
       "contracts": []
     },
-    {"source":"src/subsidiary/gate.ts","tests":["src/subsidiary/gate.test.ts","src/subsidiary/gate-forum.test.ts","tests/personal-budget-gate.test.ts"],"contracts":[]},
+    {"source":"src/subsidiary/gate.ts","tests":["src/subsidiary/gate.test.ts","src/subsidiary/gate-forum.test.ts"],"contracts":[]},
     {
       "source": "web/src/pages/settings/sections/ReactionWorkflowSection.tsx",
       "tests": [
@@ -5125,42 +4862,9 @@
     {"source":"src/work/instruction-fragments-client.ts","tests":["src/work/instruction-fragments-client.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"src/work/inject-instruction-fragments.ts","tests":["src/work/inject-instruction-fragments.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
     {"source":"src/api/sessions/inject-fragments.ts","tests":["src/work/inject-instruction-fragments.test.ts"],"contracts":["SPEC-CC-WORKPLACE"]},
-    {"source":"src/personal-budget/types.ts","tests":["src/personal-budget/allocation.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/allocation.ts","tests":["src/personal-budget/allocation.test.ts","src/personal-budget/consumption-service.test.ts"],"contracts":["pbudget-C-1","pbudget-C-2"]},
-    {"source":"src/personal-budget/dispatch-policy.ts","tests":["src/personal-budget/dispatch-policy.test.ts","tests/personal-budget-gate.test.ts"],"contracts":["pbudget-C-3"]},
-    {"source":"src/personal-budget/person-resolution.ts","tests":["src/personal-budget/person-resolution.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/session-facts.ts","tests":["src/personal-budget/person-resolution.test.ts","tests/personal-budget-delegation-attribution.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/requester-inheritance.ts","tests":["src/personal-budget/requester-inheritance.test.ts","tests/personal-budget-delegation-attribution.test.ts","src/api/delegation-invoke-requester.test.ts"],"contracts":["pbudget-C-6"]},
-    {"source":"src/personal-budget/requester-inheritance.contract.ts","tests":["src/personal-budget/requester-inheritance.test.ts"],"contracts":["pbudget-C-6"]},
-    {"source":"src/personal-budget/dispatch-policy.contract.ts","tests":["src/personal-budget/dispatch-policy.test.ts"],"contracts":["pbudget-C-3"]},
-    {"source":"src/api/delegation.ts","tests":["src/api/delegation-invoke-requester.test.ts"],"contracts":["pbudget-C-6"]},
-    {"source":"src/delegation/contracts.ts","tests":["src/api/delegation-invoke-requester.test.ts"],"contracts":[]},
-    {"source":"src/delegation/launcher.ts","tests":["tests/personal-budget-delegation-attribution.test.ts"],"contracts":[]},
-    {"source":"src/control/pending-delegation-spawns.ts","tests":["src/control/pending-delegation-spawns.test.ts","tests/personal-budget-delegation-attribution.test.ts"],"contracts":[]},
-    {"source":"src/api/sessions/lifecycle.ts","tests":["tests/personal-budget-delegation-attribution.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/reward-settings.ts","tests":["src/personal-budget/reward-policy.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/reward-policy.ts","tests":["src/personal-budget/reward-policy.test.ts","src/personal-budget/reward-service.test.ts"],"contracts":["pbudget-C-4"]},
-    {"source":"src/personal-budget/adjustment-policy.ts","tests":["src/personal-budget/adjustment-policy.test.ts","src/personal-budget/adjustment-service.test.ts"],"contracts":["pbudget-C-5"]},
-    {"source":"src/personal-budget/ports.ts","tests":["src/personal-budget/view-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/consumption-service.ts","tests":["src/personal-budget/consumption-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/dispatch-service.ts","tests":["src/personal-budget/dispatch-service.test.ts","tests/personal-budget-gate.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/reward-service.ts","tests":["src/personal-budget/reward-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/adjustment-service.ts","tests":["src/personal-budget/adjustment-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/view-service.ts","tests":["src/personal-budget/view-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/format.ts","tests":["src/personal-budget/view-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/notification-service.ts","tests":["src/personal-budget/notification-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/periodic.ts","tests":["src/personal-budget/notification-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/composition.ts","tests":["src/personal-budget/dispatch-service.test.ts","src/personal-budget/reward-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/ontime-runtime.ts","tests":["src/personal-budget/allocation.test.ts"],"contracts":[]},
-    {"source":"src/db/personal-budget-people-repo.ts","tests":["src/db/personal-budget-people-repo.test.ts"],"contracts":[]},
-    {"source":"src/db/personal-budget-ledger-repo.ts","tests":["src/db/personal-budget-ledger-repo.test.ts"],"contracts":[]},
-    {"source":"src/db/personal-budget-usage-repo.ts","tests":["src/db/personal-budget-usage-repo.test.ts"],"contracts":[]},
-    {"source":"src/api/personal-budget.ts","tests":["src/api/personal-budget.test.ts"],"contracts":[]},
+    {"source":"src/control/pending-delegation-spawns.ts","tests":["src/control/pending-delegation-spawns.test.ts"],"contracts":[]},
     {"source":"src/discord/commands/budget.ts","tests":["src/discord/commands/budget.test.ts"],"contracts":[]},
-    {"source":"src/discord/commands/reward.ts","tests":["src/discord/commands/reward.test.ts"],"contracts":[]},
-    {"source":"src/discord/personal-budget-discord.ts","tests":["src/discord/personal-budget-discord.test.ts"],"contracts":[]},
-    {"source":"web/src/pages/PersonalBudget.tsx","tests":["web/src/pages/PersonalBudget.test.tsx"],"contracts":[]},
-    {"source":"src/subsidiary/manager.ts","tests":["src/subsidiary/manager.test.ts","tests/personal-budget-subsidiary-api.test.ts"],"contracts":[]},
+    {"source":"src/subsidiary/manager.ts","tests":["src/subsidiary/manager.test.ts","tests/subsidiary-retired-budget-fields.test.ts"],"contracts":[]},
     {"source":"src/messages/turn-status.ts","tests":["src/messages/turn-status.test.ts"],"contracts":["SPEC-CONSULTATION-TURN-STATUS"]},
     {"source":"src/messages/service.ts","tests":["src/messages/turn-status.test.ts","src/messages/service.test.ts"],"contracts":["SPEC-CONSULTATION-TURN-STATUS"]},
     {"source":"src/db/session-messages-repo.ts","tests":["src/messages/turn-status.test.ts"],"contracts":["SPEC-CONSULTATION-TURN-STATUS"]},
@@ -5249,7 +4953,6 @@
     {"source":"src/discord/commands/consult-deps.ts","tests":["src/discord/commands/consult.test.ts"],"contracts":[]},
     {"source":"src/dialogue/format-types.ts","tests":["src/dialogue/planning-adjustment.test.ts","src/dialogue/use-case-service.test.ts","src/api/use-cases.test.ts"],"contracts":[]},
     {"source":"src/consultation/role-guidance-text.ts","tests":["src/consultation/role-guidance.test.ts"],"contracts":[]},
-    {"source":"src/cost/guild-role-list.ts","tests":["src/api/usage-budgets.test.ts","src/discord/member-roles.test.ts"],"contracts":[]},
     {"source":"src/shared/human-todo-report-record.ts","tests":["src/control/human-todo-report.test.ts","src/discord/human-todo-post.test.ts"],"contracts":[]},
     {"source":"src/federation/protocol.ts","tests":["src/federation/protocol.test.ts"],"contracts":[]},
     {"source":"src/pr/local-pr-lookup.ts","tests":["src/pr/local-pr-submission.test.ts","src/pr/submission-reconcile.test.ts"],"contracts":[]},
@@ -5401,8 +5104,6 @@
     {"source": "src/bounty/fix-task.ts", "tests": ["src/bounty/messages.test.ts", "src/bounty/flow.test.ts"], "contracts": ["CC-BOUNTY-INV-01"]},
     {"source": "src/bounty/hotfix-settings.ts", "tests": ["src/bounty/decisions.test.ts"], "contracts": []},
     {"source": "src/bounty/close-service.ts", "tests": ["src/bounty/flow.test.ts", "src/api/bounty-flow-api.test.ts"], "contracts": ["CC-BOUNTY-INV-04", "CC-BOUNTY-INV-09", "CC-INV-06"]},
-    {"source": "src/bounty/reward-decision.ts", "tests": ["src/bounty/decisions.test.ts", "src/bounty/flow.test.ts"], "contracts": ["CC-BOUNTY-INV-05"]},
-    {"source": "src/bounty/reward-decision.contract.ts", "tests": ["src/bounty/decisions.test.ts"], "contracts": []},
     {"source": "src/bounty/judgement-service.ts", "tests": ["src/bounty/flow.test.ts", "src/api/bounty-flow-api.test.ts"], "contracts": ["CC-BOUNTY-INV-08"]},
     {"source": "src/bounty/public-view.ts", "tests": ["src/bounty/decisions.test.ts", "src/api/bounty-flow-api.test.ts"], "contracts": ["CC-BOUNTY-INV-07"]},
     {"source": "src/bounty/public-view.contract.ts", "tests": ["src/bounty/decisions.test.ts"], "contracts": []},
@@ -5478,10 +5179,9 @@
     {"source":"src/shared/zip-writer.ts","tests":["src/shared/zip-writer.test.ts"],"contracts":[]},
     {"source":"src/work/repo-scan.ts","tests":["src/work/repo-scan.test.ts"],"contracts":[]},
     {"source":"src/shared/fs-async.ts","tests":["src/shared/fs-async.test.ts","tests/runtime-sync-io.test.ts"],"contracts":[]},
-    {"source":"src/bounty/event-policy.ts","tests":["src/bounty/event-policy.test.ts","src/bounty/event-service.test.ts"],"contracts":["bounty-event-C-1","bounty-event-C-2","bounty-event-C-3","CC-BOUNTY-INV-11"]},
+    {"source":"src/bounty/event-policy.ts","tests":["src/bounty/event-policy.test.ts","src/bounty/event-service.test.ts"],"contracts":["bounty-event-C-1","bounty-event-C-2","CC-BOUNTY-INV-11"]},
     {"source":"src/bounty/event-match.contract.ts","tests":["src/bounty/event-policy.test.ts"],"contracts":["bounty-event-C-1"]},
     {"source":"src/bounty/event-draft.contract.ts","tests":["src/bounty/event-policy.test.ts"],"contracts":["bounty-event-C-2"]},
-    {"source":"src/bounty/event-reward.contract.ts","tests":["src/bounty/event-policy.test.ts"],"contracts":["bounty-event-C-3"]},
     {"source":"src/bounty/event-service.ts","tests":["src/bounty/event-service.test.ts","src/api/bounty-events.test.ts"],"contracts":["CC-BOUNTY-INV-11"]},
     {"source":"src/bounty/event-notice.ts","tests":["src/bounty/event-service.test.ts"],"contracts":[]},
     {"source":"src/shared/bounty-event-notice.ts","tests":["tests/bounty-guidance.test.ts"],"contracts":[]},
@@ -5498,8 +5198,6 @@
     {"source":"src/bounty/ports.ts","tests":["src/bounty/flow.test.ts"],"contracts":[]},
     {"source":"src/bootstrap/bounty-runtime.ts","tests":["src/bounty/flow.test.ts"],"contracts":[]},
     {"source":"src/bootstrap/core.ts","tests":["src/bounty/event-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/reward-service.ts","tests":["src/personal-budget/reward-service.test.ts"],"contracts":[]},
-    {"source":"src/personal-budget/reward-policy.ts","tests":["src/personal-budget/reward-service.test.ts"],"contracts":[]},
     {"source":"src/harness/reliability/workflow-guidance.ts","tests":["tests/bounty-guidance.test.ts"],"contracts":["bounty-event-C-4"]},
     {"source":"src/harness/reliability/contracts/workflow-bug-report.contract.ts","tests":["tests/bounty-guidance.test.ts"],"contracts":["bounty-event-C-4"]},
     {"source":"src/harness/reliability/hook-service.ts","tests":["tests/bounty-guidance.test.ts"],"contracts":[]},
@@ -5818,7 +5516,6 @@
     {"source":"src/consultation/safety-policy.ts","tests":["src/consultation/consult-attachments.test.ts","src/consultation/safety-service.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/consultation/consult-fetch-link.ts","tests":["src/consultation/consult-fetch-link.test.ts","src/consultation/projectless-consult.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/consultation/projectless-consult-launch.ts","tests":["src/consultation/projectless-consult-launch.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
-    {"source":"src/control/budget-resume-launch.ts","tests":["src/control/budget-resume-launch.test.ts"],"contracts":["CC-CONSULT-INV-12"]},
     {"source":"src/discord/attachment-inbox.ts","tests":["src/discord/attachment-inbox.test.ts","src/discord/ingress.test.ts"],"contracts":["SPEC-CONSULT-ATTACHMENTS"]},
     {"source":"src/discord/ingress.ts","tests":["src/discord/ingress.test.ts"],"contracts":["SPEC-CONSULT-ATTACHMENTS"]},
     {"source":"src/control/succession/context-handover-policy.ts","tests":["src/control/succession/context-handover-policy.test.ts"],"contracts":[]},
@@ -5920,7 +5617,6 @@
     {"source":"src/delegation/contracts.ts","tests":["src/delegation/service-auto-branch.test.ts"],"contracts":[]},
     {"source":"src/control/spawn-target.ts","tests":["src/control/spawn-target.test.ts","src/delegation/service-auto-branch.test.ts"],"contracts":[]},
     {"source":"src/api/delegation.ts","tests":["src/contract/delegation-explicit-target.test.ts","src/delegation/auto-branch-name.test.ts"],"contracts":[]},
-    {"source":"src/cost/ended-session-charge-memo.ts","tests":["src/cost/usage-budget-tracker.test.ts"],"contracts":[]},
     {"source":"tools/agy-hook.mjs","tests":["tools/agy-hook.test.mjs"],"contracts":[]},
     {"source":"tools/agy-hook-mapping.mjs","tests":["tools/agy-hook.test.mjs"],"contracts":[]},
     {"source":"tools/grok-hook.mjs","tests":["tools/grok-hook.test.mjs"],"contracts":["GHK-01","GHK-02"]},
@@ -5988,9 +5684,6 @@
     { "source": "src/harness/blackbox-decision-index.ts", "tests": ["src/harness/blackbox-decision-index.test.ts"], "contracts": [] },
     { "source": "src/harness/blackbox-engine.ts", "tests": ["src/harness/blackbox-decision-index.test.ts"], "contracts": [] },
     { "source": "src/api/harness-session.ts", "tests": ["src/api/harness-session.context-stats.test.ts"], "contracts": [] },
-    { "source": "src/api/usage-budgets.ts", "tests": ["src/api/usage-budgets.test.ts"], "contracts": [] },
-    { "source": "src/cost/usage-budget-gate.ts", "tests": ["src/cost/usage-budget-gate.test.ts"], "contracts": [] },
-    { "source": "src/cost/usage-budget-tracker.ts", "tests": ["src/cost/usage-budget-tracker.test.ts"], "contracts": [] },
     { "source": "src/db/discord-repo.ts", "tests": ["src/discord/session-channel-status-drift.test.ts"], "contracts": [] },
     { "source": "src/db/discord-test-surfaces-repo.ts", "tests": ["src/discord/test-forum-recorded-keys.test.ts"], "contracts": [] },
     { "source": "src/db/nightly-vacuum.ts", "tests": ["src/db/nightly-vacuum.test.ts"], "contracts": [] },
@@ -6441,7 +6134,7 @@
     { "source": "src/discord/forum-spawn.ts", "tests": ["src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     { "source": "src/discord/bot.ts", "tests": ["src/discord/consult-discord-role.test.ts", "src/discord/forum-spawn-consult-intake.test.ts"], "contracts": [] },
     { "source": "src/departments/settings.ts", "tests": ["src/departments/settings.test.ts", "src/departments/service.test.ts"], "contracts": [] },
-    { "source": "web/src/api.ts", "tests": ["web/src/pages/departments/DepartmentEditor.budget.test.tsx"], "contracts": [] },
+    {"source":"web/src/api.ts","tests":["web/src/pages/departments/DepartmentEditor.test.tsx"],"contracts":[]},
     { "source": "src/db/requester-skill-assessment-migration.ts", "tests": ["src/db/migration-ledger.test.ts"], "contracts": [] },
     { "source": "src/db/requester-profiles-repo.ts", "tests": ["src/db/requester-profiles-repo.test.ts"], "contracts": [] },
     { "source": "src/api/register-core.ts", "tests": ["src/api/requester-profiles.test.ts"], "contracts": [] },

@@ -108,7 +108,7 @@ import type { SecretBox } from "../shared/secret-box.js";
 import type { SlackConfigRepo } from "../db/slack-config-repo.js";
 import { settingsRouter } from "./settings.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
-import { requireAdminForLegacyBudgetWrites } from "./legacy-budget-write-guard.js";
+import { requireAdminForAutoLoopWrites } from "./auto-loop-write-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 import type { OrgBudgetAdmin } from "../org-budget/org-budget-admin.js";
 import type { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
@@ -177,7 +177,6 @@ import { buildLaunchContext } from "../dialogue/launch-context.js";
 import { isOutputEnabled, resolveSessionOutputMode } from "../departments/output-policy.js";
 import { useCasesRouter, sessionCorrectionsRouter } from "./use-cases.js";
 import { requesterProfilesRouter } from "./requester-profiles.js";
-import { personalBudgetRouter, type PersonalBudgetApiDeps } from "./personal-budget.js";
 import type { UseCasesRepo } from "../db/use-cases-repo.js";
 import type { UseCaseCorrectionsRepo } from "../db/use-case-corrections-repo.js";
 import type { RequesterProfilesRepo } from "../db/requester-profiles-repo.js";
@@ -191,17 +190,6 @@ import type { BountyIntakeService } from "../bounty/intake-service.js";
 import { mountBountyRoutes, type BountyFlowRoutesDeps } from "./bounty-routes.js";
 import type { BountyOperatorVerifier } from "./bounty-actor.js";
 import type { OpenBountyEventNotice } from "../shared/bounty-event-notice.js";
-import { usageBudgetsRouter } from "./usage-budgets.js";
-import type { GuildRoleList } from "../cost/guild-role-list.js";
-import type { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
-import type { UsageBudgetTracker } from "../cost/usage-budget-tracker.js";
-import { budgetRefusalChatText } from "../cost/usage-budget.js";
-import { UsageBudgetGate } from "../cost/usage-budget-gate.js";
-import { readConversationLaunch } from "../cost/conversation-launch.js";
-import type { UsageBudgetMultipliersRepo } from "../db/usage-budget-multipliers-repo.js";
-import { resumeSuspendedSession } from "../cost/budget-resume.js";
-import { BUDGET_SUSPENSION_KEY } from "../cost/budget-suspension.js";
-import { planBudgetResumeLaunch } from "../control/budget-resume-launch.js";
 import { isProjectlessConsultDepartment } from "../consultation/projectless-consult.js";
 import type { DepartmentRow } from "../db/departments-repo.js";
 import type { PrivateChannelsRepo } from "../db/private-channels-repo.js";
@@ -239,7 +227,6 @@ import type { HarnessBlackboxService } from "../harness/blackbox-engine.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
 import { createHaikuPromptTitleSummarizer } from "./sessions/prompt-title-summarizer.js";
 import type { SubsidiaryRepo } from "../db/subsidiary-repo.js";
-import type { SubsidiaryBudgetTracker } from "../subsidiary/budget.js";
 import type { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import type { StaffRepo } from "../db/staff-repo.js";
 import type {
@@ -327,7 +314,6 @@ const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
 const inquiryLog = createChildLogger("api/inquiry-context");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
 const consultApiLog = createChildLogger("api/consult-api");
-const usageBudgetLog = createChildLogger("api/usage-budget");
 
 export interface CoreSessionDeps {
   repo: SessionsRepo;
@@ -384,8 +370,6 @@ export interface CoreDelegationDeps {
   useCaseService?: UseCaseService;
   useCaseCorrections?: UseCaseCorrectionsRepo;
   requesterProfiles?: RequesterProfilesRepo;
-  /** 個人の AI 予算 (spec/feature/personal-ai-budget.md §7)。 未注入なら API は生えない。 */
-  personalBudget?: PersonalBudgetApiDeps;
   /** 事前ヒアリングの記録 (spec/feature/tech-consultation.md §3)。 未注入なら記録だけを省く。 */
   consultationIntakes?: ConsultationIntakesRepo;
   /**
@@ -416,16 +400,6 @@ export interface CoreDelegationDeps {
    * 未注入なら相談 API は起動しない (fail-closed。 bootstrap/org-budget-runtime.ts が作る)。
    */
   orgBudget?: ConsultBudget | null;
-  /** ユーザー / チームの月次予算 (spec/feature/usage-budgets.md)。 未注入なら API も起動時の判定も無い。 */
-  usageBudgets?: {
-    repo: UsageBudgetsRepo;
-    tracker: UsageBudgetTracker;
-    multipliers?: UsageBudgetMultipliersRepo;
-    /** 倍率を変えたときに捨てる、 人の Discord のロールのキャッシュ。 */
-    invalidateRoleCache?: () => void;
-    /** 倍率を設定できる Discord のロール (Bot が在籍する guild ごと)。 */
-    discordRoles?: () => GuildRoleList[];
-  };
   /** プライベート相談の公開候補 (spec/feature/tech-consultation.md §5)。 未注入なら /v1/consultations は生えない。 */
   consultationPublications?: ConsultationPublicationService;
   /** 相談のファイル受け渡し (spec/feature/tech-consultation.md §6.4)。 未注入なら /v1/consultations/:id/drive は生えない。 */
@@ -502,7 +476,6 @@ export interface CoreDelegationDeps {
   harnessRunClaude?: RunClaudeFn;
   harnessBlackbox?: HarnessBlackboxService;
   subsidiaryManager?: SubsidiaryBotManager;
-  subsidiaryBudget?: SubsidiaryBudgetTracker;
   /** 子会社 Discord の読み取り (REST)。 未注入なら /discord/* は 503。 */
   subsidiaryDiscordRead?: SubsidiaryDiscordReader;
   /** セクションチャンネルの添付の取り直し (discord-notion-sync 用)。 未注入なら経路ごと出さない。 */
@@ -623,8 +596,8 @@ function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) 
 
 export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   const authorizeAdminWrite = adminActorGuard(deps.adminActorToken ?? null);
-  // 旧の予算の口とオートループの設定の書き込みに管理トークンを求める (org-key-budget.md §2・D9。 旧の口を外すのは B10)。
-  requireAdminForLegacyBudgetWrites(app, authorizeAdminWrite);
+  // オートループの設定の書き込みに管理トークンを求める (org-key-budget.md §2・D9)。
+  requireAdminForAutoLoopWrites(app, authorizeAdminWrite);
   // 組織キー予算の持ち主の口。 読み出しを含めて管理トークンを求める (CC-OKB-INV-09)。
   if (deps.orgBudgetAdmin) app.route("/v1/admin/budgets", orgBudgetsRouter({
     admin: deps.orgBudgetAdmin, authorize: authorizeAdminWrite,
@@ -659,7 +632,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     questions: deps.pendingQuestions, projectCodes: deps.projectCodes, chat: deps.chat, run: deps.harnessRunClaude,
     ...(deps.openBountyEvents ? { openBountyEvents: deps.openBountyEvents } : {}) }));
   const sessionSpawn = deps.sessionSpawn ?? spawnSession;
-  // Lictor で包んだセッションの通常の終了 (admin stop と予算切れの中断が共有する)。
+  // Lictor で包んだセッションの通常の終了 (admin stop が使う)。
   const wrappedSessionStopDeps: WrappedSessionStopDeps = {
     repo: deps.repo,
     controlJobs: deps.controlJobs,
@@ -676,20 +649,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // 会社ごとの同時セッション上限は、 組織キーのセッションだけを数える形に置き換えた (spec/feature/org-key-budget.md §6.1・
   // 持ち主の判断 D8)。 判定は組織キーで起動する経路 (相談 API の起動前の判定) だけが行い、 個人契約の起動 (admin spawn の CLI・
   // /v1/spawn・委託・cloud) は組織の上限で止めない。
-  // 月次予算を使い切ったら作業の途中でもツールを止め、 中断を記録して終了する (usage-budgets.md §5.2)。
-  const usageBudgetGate = deps.usageBudgets
-    ? new UsageBudgetGate({
-      tracker: deps.usageBudgets.tracker,
-      findSession: (id) => deps.repo.findSession(id),
-      mergeMetadata: (id, partial) => deps.repo.mergeMetadata(id, partial),
-      readConversation: readConversationLaunch,
-      endSession: async (id) => {
-        const stopped = await stopWrappedSession(wrappedSessionStopDeps, id, { stoppedBy: "budget", source: "budget-exhausted" });
-        if (!stopped.ok) throw new Error(stopped.error);
-      },
-      log: usageBudgetLog,
-    })
-    : null;
   // 未回答の質問は blocker: 回答が来るまで自動 inject を出さない。
   const hasPendingQuestion = pendingQuestionProbe(deps.pendingQuestions);
   const consultationSafety = deps.harnessAudit ? createConsultationSafety({
@@ -1196,7 +1155,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
   }
   const authorizeCloudSubmit = async (sessionId: string, scope: { subsidiaryId: string | null }): Promise<void> => {
-    if (deps.costStatus?.().blocked || (usageBudgetGate && (await usageBudgetGate.check(sessionId)).deny)) {
+    if (deps.costStatus?.().blocked) {
       throw new Error("cloud_budget_exhausted");
     }
     if (hasPendingQuestion(sessionId)) throw new Error("cloud_pending_human_question");
@@ -1327,9 +1286,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (deps.requesterProfiles) {
     app.route("/v1/requester-profiles", requesterProfilesRouter({ repo: deps.requesterProfiles }));
   }
-  if (deps.personalBudget) {
-    app.route("/v1/personal-budget", personalBudgetRouter(deps.personalBudget));
-  }
   // Test フォーラムの閉じたスレッドの一括削除 (削除は会社ごとの Bot がイベントで行う)。
   app.route("/v1/discord/test-forum", testForumAdminRouter({ emit: (event) => eventBus.emit(event) }));
   if (deps.privateChannels) {
@@ -1339,63 +1295,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       // 閲覧者を省略したときは管理者 (設定の mention user) 1 名。
       adminUserId: () => deps.adminState.getMentionUserId(),
       emit: (event) => eventBus.emit(event),
-    }));
-  }
-  if (deps.usageBudgets) {
-    const usageBudgets = deps.usageBudgets;
-    // プロジェクトを持たない相談部署 (API で動かす相談。 CLI で再開しない、 tech-consultation.md §6)。
-    const isConsultDepartment = (department: DepartmentRow): boolean => {
-      let projects: readonly string[];
-      try {
-        projects = parseDepartmentSettings(department.settings_json).projects;
-      } catch {
-        return false;
-      }
-      const useCase = department.use_case_id ? deps.useCases?.find(department.use_case_id) ?? null : null;
-      return isProjectlessConsultDepartment({ projects, useCase });
-    };
-    app.route("/v1/usage-budgets", usageBudgetsRouter({
-      internalActorToken: deps.internalActorToken ?? null,
-      budgets: usageBudgets.repo,
-      tracker: usageBudgets.tracker,
-      ...(usageBudgets.multipliers ? { multipliers: usageBudgets.multipliers } : {}),
-      ...(usageBudgets.invalidateRoleCache ? { invalidateRoleCache: usageBudgets.invalidateRoleCache } : {}),
-      ...(usageBudgets.discordRoles ? { discordRoles: usageBudgets.discordRoles } : {}),
-      listSuspended: () => deps.repo.listWithMetadataKey(BUDGET_SUSPENSION_KEY),
-      // 中断したセッションを `claude --resume` で起動し直す (usage-budgets.md §5.3)。 管理者 = 執行役員。
-      resume: (sessionId, actorUserId) => resumeSuspendedSession({
-        findSession: (id) => deps.repo.findSession(id),
-        status: (subject) => usageBudgets.tracker.status(subject),
-        isAdmin: (userId) => deps.staff?.roleOf("discord", userId) === "executive",
-        mergeMetadata: (id, partial) => deps.repo.mergeMetadata(id, partial),
-        launch: async (session, suspension) => {
-          const department = session.department_id ? deps.departments?.find(session.department_id) ?? null : null;
-          const plan = planBudgetResumeLaunch({
-            session,
-            conversationId: suspension.conversation_id ?? "",
-            cwd: suspension.cwd ?? session.repo_path,
-            consultDepartment: department !== null && isConsultDepartment(department),
-          });
-          if (!plan.ok) return plan;
-          // 押した人 (actor_user_id は Discord の gateway が認証した ID を入口が渡す) を持ち主の判定で引き直す。
-          // 持ち主の再開だけ self、それ以外は other (spec/feature/personal-contract-auto-stop.md)。
-          const resumeOrigin: LaunchOrigin = deps.inputAuthority?.("discord", actorUserId) === "owner" ? "self" : "other";
-          const refusal = personalContractLaunchRefusal(resumeOrigin);
-          if (refusal) return { ok: false, error: refusal };
-          const spawnId = randomUUID();
-          recordPendingDelegationSpawn({ ...plan.pending, spawnId });
-          const result = await sessionSpawn({
-            ...plan.spawn,
-            spawnId,
-            origin: resumeOrigin,
-          });
-          if (!result.ok) {
-            forgetPendingDelegationSpawnBySpawnId(spawnId);
-            return { ok: false, error: result.error };
-          }
-          return { ok: true, pid: result.pid };
-        },
-      }, sessionId, actorUserId),
     }));
   }
   if (deps.consultationPublications) {
@@ -1463,7 +1362,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         rules: deps.harnessRules,
         runClaude: deps.harnessRunClaude,
         blackbox: deps.harnessBlackbox,
-        ...(usageBudgetGate ? { budgetGate: (id: string) => usageBudgetGate.check(id) } : {}),
         // 部署の自然文ルール (spec/feature/departments.md §6)。 廃止済みでも所属セッションには渡す。
         departmentRules: (id) => {
           const department = deps.departments?.find(id);
@@ -1580,7 +1478,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
     app.route(
       "/v1/subsidiaries",
-      subsidiaryRouter({ repo: deps.subsidiary, delegationRepo: deps.delegation, manager: deps.subsidiaryManager, secretBox: deps.secretBox, budget: deps.subsidiaryBudget, runClaude: deps.harnessRunClaude, log: createChildLogger("subsidiary-api"), teams: deps.teams, discordRead: deps.subsidiaryDiscordRead }),
+      subsidiaryRouter({ repo: deps.subsidiary, delegationRepo: deps.delegation, manager: deps.subsidiaryManager, secretBox: deps.secretBox, runClaude: deps.harnessRunClaude, log: createChildLogger("subsidiary-api"), teams: deps.teams, discordRead: deps.subsidiaryDiscordRead }),
     );
   }
   } }]);
@@ -1788,13 +1686,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (projectlessConsult.kind === "error") return c.json({ error: projectlessConsult.error }, projectlessConsult.status);
     // 相談として API で起動するもの (consult-api のセッション) は個人契約の起動ではない。それ以外は起点で断る。
     if (launchRefusal && projectlessConsult.kind !== "consult-workspace") return launchRefusalResponse(c, launchOrigin, launchRefusal);
-    // 月次予算 (spec/feature/usage-budgets.md §5): チームで起動するならチーム、 それ以外は依頼者の予算に残りが無ければ起動しない。
-    if (deps.usageBudgets) {
-      const budget = await deps.usageBudgets.tracker.checkLaunch({ teamId: requestedTeamId, requesterUserId: requesterDiscordUserId });
-      if (!budget.allowed && budget.subject && budget.evaluation) {
-        return c.json({ error: `budget_exhausted: ${budgetRefusalChatText(budget.subject)}` }, 402);
-      }
-    }
     if (projectlessConsult.kind === "consult-workspace") {
       const launched = await launchConsultApiSession({
         body,

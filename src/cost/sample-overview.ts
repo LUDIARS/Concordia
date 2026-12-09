@@ -33,7 +33,6 @@ export function collectSampledCostOverview(deps: SampledCostOverviewDeps): Sampl
         startSec: todayStartSec,
         endSec: nowSec + 1,
         label: localDateIso(nowMs),
-        withBudget: true,
       }),
       weekly: buildReport({
         rows,
@@ -41,7 +40,6 @@ export function collectSampledCostOverview(deps: SampledCostOverviewDeps): Sampl
         startSec: weekStartSec,
         endSec: nowSec + 1,
         label: `${localDateIso(weekStartSec * 1000)} - ${localDateIso(nowMs)}`,
-        withBudget: false,
       }),
     },
     channels: buildChannelRows(active, rows, deps.resolveSessionChannelId),
@@ -64,7 +62,6 @@ function buildReport(input: {
   startSec: number;
   endSec: number;
   label: string;
-  withBudget: boolean;
 }): OrgCostReport {
   const knownSubs = new Set(input.subsidiaries.map((s) => s.id));
   const bySession = groupBySession(input.rows);
@@ -91,18 +88,12 @@ function buildReport(input: {
   }
 
   return {
-    headOffice: { id: null, name: "本社", tokens: headOffice, budget: 0, blocked: false },
-    subsidiaries: input.subsidiaries.map((sub) => {
-      const tokens = bySub.get(sub.id) ?? 0;
-      const budget = input.withBudget ? Math.max(0, Math.floor(sub.daily_token_budget || 0)) : 0;
-      return {
-        id: sub.id,
-        name: sub.name,
-        tokens,
-        budget,
-        blocked: budget > 0 && tokens >= budget,
-      } satisfies OrgCostRow;
-    }),
+    headOffice: { id: null, name: "本社", tokens: headOffice },
+    subsidiaries: input.subsidiaries.map((sub) => ({
+      id: sub.id,
+      name: sub.name,
+      tokens: bySub.get(sub.id) ?? 0,
+    }) satisfies OrgCostRow),
     totalTokens: total,
     label: input.label,
   };

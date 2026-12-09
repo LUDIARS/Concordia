@@ -297,4 +297,4 @@ CC-CONSULT-API-07)・組織キー予算 (§8)・止める仕組み (§4.3) を�
 - 切り替えの後の送り直しで、最後の fallback より前の thinking・tool_use・対の無い server_tool_use が落ちる。
 - 回答にキーが出ない。組織キー予算の台帳に呼び出しごとに 1 行残り、`cost_one_shot_calls` には書かない。人の発言だけで次のターンが進み、履歴が transcript から組み立てられる
   (`src/consultation/api/*.test.ts`)。
-- 相談部署のセッションを `--resume` で再開しない (`src/control/budget-resume-launch.test.ts`)。
+- 相談部署のセッションを `--resume` で再開しない (予算切れからの再開は B10 で外した)。

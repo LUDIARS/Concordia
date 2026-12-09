@@ -4,7 +4,7 @@
  * - 報告者は判定 (対象外・重複・情報不足) に 1 回だけ再審を求められる。 AI には再判定させず、権限者が決める。
  * - 権限者は再審が無くても判定・深刻度・自己起因を変えられる。 変更は誰がいつ何から何へを履歴に残す
  *   (CC-BOUNTY-INV-08)。 判定の状態は遷移表 (report-state.ts) の CAS で書く。
- * - 採用へ変われば修正の後続 (Actio タスク・hotfix) へ、採用でなくなれば報奨を見直す。
+ * - 採用へ変われば修正の後続 (Actio タスク・hotfix) へ進める。
  *
  * 権限 (社員名簿の管理職以上 / WebUI の管理面) の確認は呼び出し側 (API) が行い、ここは actor を記録する。
  *
@@ -56,8 +56,6 @@ export interface BountyJudgementDeps {
   notifier: BountyNotifierPort;
   /** 採用へ変わった報告の後続 (Actio タスク・hotfix)。 */
   onAccepted(reportId: string): Promise<void>;
-  /** 判定が変わった報告の報奨の見直し。 */
-  reconcileReward(reportId: string, reason: string): void;
   now?: () => number;
 }
 
@@ -172,7 +170,6 @@ export class BountyJudgementService {
     }
     if (!changed) return { ok: false, error: "state_changed" };
     if (target === "accepted") await this.deps.onAccepted(report.id);
-    this.deps.reconcileReward(report.id, reason);
     return { ok: true };
   }
 

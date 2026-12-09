@@ -637,8 +637,6 @@ export interface OrgCostRow {
   id: string | null;
   name: string;
   tokens: number;
-  budget: number;
-  blocked: boolean;
 }
 export interface OrgCostReport {
   headOffice: OrgCostRow;
@@ -845,44 +843,6 @@ async function putSettings(updates: Record<string, unknown>): Promise<SettingsUp
     | null;
   if (r.ok && body?.sections) return { ok: true, sections: body.sections };
   return { ok: false, rejected: body?.rejected ?? [{ code: "invalid_value", key: "", detail: `${r.status}` }] };
-}
-
-/** 月次予算 (spec/feature/usage-budgets.md)。 消費は今月に始まったセッションの累積トークン。 */
-export type UsageBudgetScope = "user" | "team";
-export interface UsageBudget {
-  scope: UsageBudgetScope;
-  target_id: string;
-  limit_tokens: number;
-  consumed_tokens: number;
-  ratio: number;
-  exhausted: boolean;
-  updated_at: number;
-}
-
-/** ユーザーごとの今月の消費 (usage-budgets.md §6)。 倍率込み。 team_tokens = うちチーム予算から引いたぶん。 */
-export interface UserMonthlyUsage {
-  user_id: string;
-  consumed_tokens: number;
-  team_tokens: number;
-  /** ユーザー予算があるときだけ (consumed_tokens はユーザー予算から引いた額)。 */
-  budget: { limit_tokens: number; consumed_tokens: number; ratio: number; exhausted: boolean } | null;
-}
-
-/** 月次予算の役職ごとのコスト倍率 (usage-budgets.md §3.1)。 行が無い役職は 1。 */
-/** 月次予算の属性 (Discord のロール) ごとのコスト倍率 (spec/feature/usage-budgets.md §3.1)。 */
-export interface UsageBudgetRoleMultiplier {
-  role_id: string;
-  guild_id: string;
-  multiplier: number;
-  updated_by: string | null;
-  updated_at: number;
-}
-
-/** 倍率を設定できる Discord のロール (Bot が在籍する guild ごと)。 */
-export interface UsageBudgetDiscordRoleGuild {
-  guild_id: string;
-  guild_name: string;
-  roles: Array<{ id: string; name: string }>;
 }
 
 export interface AutoLoopCounts {
@@ -1405,23 +1365,6 @@ export const api = {
   requesterProfileSave: (body: RequesterProfileWrite) => put<{ profile: RequesterProfile }>("/v1/requester-profiles", body),
   requesterProfileDelete: (id: string) => del<{ ok: boolean }>(`/v1/requester-profiles/${encodeURIComponent(id)}`),
 
-  // ── 個人の AI 予算 (月間分と報酬分) ──
-  personalBudgetPeople: (query: { subsidiaryId?: string | null; limit: number; offset: number }) =>
-    get<PersonalBudgetPeoplePage>(
-      `/v1/personal-budget/people?limit=${query.limit}&offset=${query.offset}`
-        + (query.subsidiaryId ? `&subsidiary_id=${encodeURIComponent(query.subsidiaryId)}` : ""),
-    ),
-  personalBudgetLedger: (personId: string, query: { limit: number; offset: number }) =>
-    get<PersonalBudgetLedgerPage>(
-      `/v1/personal-budget/people/${encodeURIComponent(personId)}/ledger?limit=${query.limit}&offset=${query.offset}`,
-    ),
-  personalBudgetSetMonthlyLimit: (personId: string, monthlyTokenLimit: number | null) =>
-    adminSend<{ person: { id: string } }>(
-      "PUT", `/v1/personal-budget/people/${encodeURIComponent(personId)}/monthly-limit`,
-      { monthly_token_limit: monthlyTokenLimit },
-    ),
-  personalBudgetAdjust: (body: PersonalBudgetAdjustment) => postPersonalBudgetAdjustment(body),
-
   // ── バグバウンティ (spec/feature/bug-bounty.md §8.2) ──
   bountyReports: (query: { status?: string; project?: string; company?: string; event?: string; limit: number; offset: number }) => {
     const params = new URLSearchParams({ limit: String(query.limit), offset: String(query.offset) });
@@ -1484,20 +1427,6 @@ export const api = {
     patch<{ rule: HarnessRule }>(`/v1/harness-rules/${encodeURIComponent(id)}`, body),
   harnessRuleDelete: (id: string) =>
     del<{ ok: boolean; error?: string }>(`/v1/harness-rules/${encodeURIComponent(id)}`),
-
-  // ── 月次予算 (spec/feature/usage-budgets.md §6) ──
-  usageBudgets: () => get<{ budgets: UsageBudget[] }>("/v1/usage-budgets"),
-  usageBudgetUsers: () => get<{ month: string; users: UserMonthlyUsage[] }>("/v1/usage-budgets/users"),
-  usageBudgetSet: (scope: UsageBudgetScope, targetId: string, limitTokens: number) =>
-    adminSend<{ budget: UsageBudget }>("PUT", `/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`, { limit_tokens: limitTokens }),
-  usageBudgetRemove: (scope: UsageBudgetScope, targetId: string) =>
-    adminSend<{ removed: boolean }>("DELETE", `/v1/usage-budgets/${scope}/${encodeURIComponent(targetId)}`),
-  usageBudgetRoleMultipliers: () => get<{ multipliers: UsageBudgetRoleMultiplier[] }>("/v1/usage-budgets/role-multipliers"),
-  usageBudgetDiscordRoles: () => get<{ guilds: UsageBudgetDiscordRoleGuild[] }>("/v1/usage-budgets/discord-roles"),
-  usageBudgetRoleMultiplierSet: (roleId: string, guildId: string, multiplier: number) =>
-    adminSend<{ multiplier: UsageBudgetRoleMultiplier }>("PUT", `/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`, { guild_id: guildId, multiplier }),
-  usageBudgetRoleMultiplierRemove: (roleId: string) =>
-    adminSend<{ removed: boolean }>("DELETE", `/v1/usage-budgets/role-multipliers/${encodeURIComponent(roleId)}`),
 
   // ── 社員名簿 (役職権限登録リスト) ──
   staffList: () => get<StaffListResult>("/v1/staff"),
@@ -1817,8 +1746,6 @@ export interface DepartmentSettings {
     & Partial<Record<DepartmentOutputItem, DepartmentOutputMode>>;
   /** プライベート相談 (tech-consultation.md §4)。 古い保存値には無い。 */
   private?: { enabled: boolean; approver_min_role: "manager" | "executive" };
-  /** 月次予算の数え方 (usage-budgets.md §3.1)。 消費 × cost_multiplier を予算から引く。 古い保存値には無い。 */
-  budget?: { cost_multiplier: number };
   /** 人に向けた話し方 (departments.md §9.8)。 古い保存値には無い (= standard)。 */
   audience?: DepartmentAudience;
   /** 相談者の Discord ロール名と役職の対応 (tech-consultation.md §3.1)。 画面の項目は無く、 保存時はそのまま残す。 */
@@ -1926,83 +1853,12 @@ export interface RequesterProfileWrite {
   notes?: string;
 }
 
-/** 個人の AI 予算の 1 人ぶん (spec/feature/personal-ai-budget.md §7)。 */
-export interface PersonalBudgetPerson {
-  id: string;
-  subsidiary_id: string;
-  platform: "discord" | "slack";
-  platform_user_id: string;
-  display_name: string;
-  /** 月間分の上限の上書き。 null = 子会社の既定値。 */
-  monthly_token_limit_override: number | null;
-  period: string;
-  /** 効いている月間分の上限。 0 = 上限なし。 */
-  monthly_limit: number;
-  monthly_used: number;
-  monthly_remaining: number | null;
-  reward_balance: number;
-}
-
-export interface PersonalBudgetPeoplePage {
-  people: PersonalBudgetPerson[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
-export interface PersonalBudgetLedgerEntry {
-  id: string;
-  entry_type: "grant" | "debit" | "revoke" | "manual";
-  /** 報酬分の増減 (符号付き)。 */
-  tokens: number;
-  reward_kind: "bounty" | "tabula" | "manual" | null;
-  source_ref: string | null;
-  session_id: string | null;
-  period: string | null;
-  actor: string | null;
-  reason: string | null;
-  notify_state: "none" | "pending" | "delivered" | "failed";
-  created_at: number;
-  updated_at: number;
-}
-
-export interface PersonalBudgetLedgerPage {
-  entries: PersonalBudgetLedgerEntry[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
-export interface PersonalBudgetAdjustment {
-  person_id?: string;
-  subsidiary_id?: string;
-  platform?: "discord" | "slack";
-  platform_user_id?: string;
-  tokens: number;
-  reason: string;
-}
-
-/** 調整は断られた理由 (理由なし・減額できない等) を人へ見せるので、 応答の message を拾う。 */
 /** 企画の書き込み。 拒否の理由 (error の code) をそのまま投げ、画面が文に直す。 */
 async function sendBountyEvent(method: "POST" | "PATCH", path: string, body: unknown): Promise<{ event: BountyEvent }> {
   const r = await fetch(`${BASE}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const json = await r.json().catch(() => null) as { error?: unknown; event?: BountyEvent } | null;
   if (!r.ok || !json?.event) throw new Error(typeof json?.error === "string" ? json.error : `${r.status} ${path}`);
   return { event: json.event };
-}
-
-async function postPersonalBudgetAdjustment(body: PersonalBudgetAdjustment): Promise<{ person_id: string; reward_balance: number }> {
-  const r = await sendWithAdminToken((adminHeaders) => fetch(`${BASE}/v1/personal-budget/adjustments`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...adminHeaders },
-    body: JSON.stringify(body),
-  }));
-  const json = await r.json().catch(() => null) as { message?: unknown; error?: unknown; person_id?: string; reward_balance?: number } | null;
-  if (!r.ok) {
-    const detail = typeof json?.message === "string" ? json.message : typeof json?.error === "string" ? json.error : "";
-    throw new Error(detail || `${r.status} /v1/personal-budget/adjustments`);
-  }
-  return { person_id: json?.person_id ?? "", reward_balance: json?.reward_balance ?? 0 };
 }
 
 export interface Team {
@@ -2158,9 +2014,6 @@ export interface SubsidiarySummary {
   guard_model: string;
   guard_scope: string;
   home_cwd: string | null;
-  daily_token_budget: number;
-  /** 個人の月間分の既定値 (0 = 上限なし)。 */
-  personal_monthly_token_budget?: number;
   /** 子会社ごとのデプロイ反映通知先 (GET /v1/subsidiaries/:id が同梱、一覧では省略されることがある)。 */
   deploy_notify?: Array<{ kind: "discord" | "slack" | "subsidiary-channel"; target: string; enabled: boolean }>;
   /** 通知対象 project (デプロイ / リリース通知の配送判定にだけ使う。関係 project とは別)。 */
@@ -2171,8 +2024,6 @@ export interface SubsidiarySummary {
   bot_token_set: boolean;
   app_token_set: boolean;
   running: boolean;
-  usage_today_tokens?: number;
-  budget_blocked?: boolean;
   delegations?: SubsidiaryDelegation[];
   lock_count?: number;
   /** 直近 24h にガードが処理した依頼の decision 別件数 (一覧 GET のみ)。 */
@@ -2192,8 +2043,6 @@ export interface SubsidiaryInput {
   app_token?: string | null;
   guard_model?: string;
   guard_scope?: string;
-  daily_token_budget?: number;
-  personal_monthly_token_budget?: number;
   default_team_id?: string | null;
   /** 丸ごと置換。 省略 = 据え置き、 [] = 未設定 (掲載なし) に戻す。 */
   projects?: string[];
@@ -2294,7 +2143,6 @@ export interface BountyEvent {
   projects: string[];
   channels: Array<"discord" | "session" | "cocoiru">;
   guidance: string;
-  reward_override: Partial<Record<"s1" | "s2" | "s3" | "s4", number>> | null;
   ended_early_at: number | null;
   ended_by: string | null;
   created_by: string;
@@ -2303,7 +2151,7 @@ export interface BountyEvent {
   phase: "scheduled" | "open" | "ended";
 }
 
-export type BountyEventInput = Pick<BountyEvent, "title" | "starts_at" | "ends_at" | "projects" | "channels" | "guidance" | "reward_override">;
+export type BountyEventInput = Pick<BountyEvent, "title" | "starts_at" | "ends_at" | "projects" | "channels" | "guidance">;
 
 export interface BountyReportsPage {
   reports: BountyReportSummary[];
@@ -2338,7 +2186,6 @@ export interface BountyReportDetail extends BountyReportSummary {
   triage: { run_id: string | null; failures: number; escalated_at: number | null; triaged_at: number | null };
   appeal: { requested_at: number | null; reason: string | null; decided_at: number | null };
   hotfix: { run_id: string | null; started_at: number | null };
-  reward: { state: string | null; tokens: number | null; note: string | null };
   events: BountyReportEvent[];
 }
 

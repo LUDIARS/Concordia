@@ -457,7 +457,6 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [human-request-channel.md](feature/human-request-channel.md) — 人間依頼チャンネル (draft)
   - [meeting-respondent-handoff.md](feature/meeting-respondent-handoff.md) — 組織内の予定回答者リンク (draft)
   - [participants.md](feature/participants.md) — participants — 人間入力者の identity レジストリ + クロスプラットフォーム・ミラー (implemented)
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
   - [private-channels.md](feature/private-channels.md) — プライベートチャンネル — 指定した人だけが見られる Discord チャンネル
   - [reaction-workflow.md](feature/reaction-workflow.md) — Reaction Workflow — リアクション駆動の処理ディスパッチ (implemented)
   - [service-status-channel.md](feature/service-status-channel.md) — 子会社別のサービス稼働チャンネル (draft)
@@ -472,7 +471,7 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [test-forum-controls.md](feature/test-forum-controls.md) — テストフォーラムの操作面 — テスト開始 / マージ (active)
   - [working-indicator.md](feature/working-indicator.md) — 「作業中」インジケータ (implemented)
 - UX: [meeting-respondent-handoff.md](ux/meeting-respondent-handoff.md)
-- 不変条件 ID: `CC-DEPT-INV-01〜09`, `CC-INV-02`, `CC-INV-04`, `CC-ML-INV-01〜05`, `CC-PBUDGET-INV-01〜08`, `CC-PRIVCH-INV-01〜03`
+- 不変条件 ID: `CC-DEPT-INV-01〜09`, `CC-INV-02`, `CC-INV-04`, `CC-ML-INV-01〜05`, `CC-PRIVCH-INV-01〜03`
 
 #### `http-interface`
 
@@ -487,7 +486,6 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [inject-context-gating.md](feature/inject-context-gating.md) — 対象と会話の確証に応じた主要 Inject (implementation)
   - [major-inject-editor.md](feature/major-inject-editor.md) — 主要 Inject 文面の編集と適用 (implementation)
   - [orbis-vinculum-client.md](feature/orbis-vinculum-client.md) — Orbis Vinculum クライアント (draft)
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
   - [planning-adjustment.md](feature/planning-adjustment.md) — 企画調整課 — 体験の言葉で相談から調整まで進める (draft)
   - [revisor-risk-notice.md](feature/revisor-risk-notice.md) — Rv高スコアsystem通知
   - [shared-available-one-shot.md](feature/shared-available-one-shot.md) — Provider-neutral text generation (draft)
@@ -499,7 +497,6 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [webui-manuals-page.md](feature/webui-manuals-page.md) — マニュアルページ統合と WebUI ページ整理 (implemented)
 - UX: [product.md](ux/product.md)
 - 設計・契約: [model-catalog-port.md](interface/model-catalog-port.md) · [service-schema.md](interface/service-schema.md) · [runtime-boundaries.md](interface/runtime-boundaries.md)
-- 不変条件 ID: `CC-PBUDGET-INV-01〜08`
 
 #### `session-message-webui`
 
@@ -530,12 +527,10 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [implementation-worktree.md](feature/implementation-worktree.md) — Ccが作成する作業worktreeとActio参照 (draft)
   - [inject-context-gating.md](feature/inject-context-gating.md) — 対象と会話の確証に応じた主要 Inject (implementation)
   - [module-manifest.md](feature/module-manifest.md) — モジュール台帳 — サービスモジュールの宣言的 manifest と ON/OFF 操作面 (planned)
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
   - [sidecar-lifecycle-model-refresh.md](feature/sidecar-lifecycle-model-refresh.md) — 常駐サイドカー・待機判定・モデル更新 (draft)
   - [sprint-dialogues.md](feature/sprint-dialogues.md) — スプリントの人間判断と会話 (draft)
   - [worker-leases.md](feature/worker-leases.md) — Fenced worker leases (implemented)
 - 設計・契約: [nodejs-service-principles.md](architecture/nodejs-service-principles.md)
-- 不変条件 ID: `CC-PBUDGET-INV-01〜08`
 
 #### `persistence`
 
@@ -544,21 +539,17 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
 - feature:
   - [github-issue-workflow.md](feature/github-issue-workflow.md) — GitHub Issue ワークフロー — Cc ラベル起点の対応 → 審査 → GitHub PR (implemented)
   - [major-inject-editor.md](feature/major-inject-editor.md) — 主要 Inject 文面の編集と適用 (implementation)
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
   - [task-branch-harness.md](feature/task-branch-harness.md) — 作業境界とブランチの二重確認 (draft)
   - [transcript-frame-async-persist.md](feature/transcript-frame-async-persist.md) — transcript-frame の非同期永続化 (implemented)
 - 設計・契約: [schema.md](data/schema.md)
-- 不変条件 ID: `CC-PBUDGET-INV-01〜08`
 
 #### `configuration`
 
 [domain.json](domains/configuration.domain.json) — 実行時設定の正本層。
 
 - feature:
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
   - [settings-mcp.md](feature/settings-mcp.md) — Cc 設定の MCP 操作
 - 設計・契約: [ddd.md](architecture/ddd.md)
-- 不変条件 ID: `CC-PBUDGET-INV-01〜08`
 
 #### `revisor-credentials`
 
@@ -834,15 +825,13 @@ UX シナリオ ID (`UX-CC-*`) は各 UX 文書が定義する。
   - [org-key-budget.md](feature/org-key-budget.md) — 組織キー予算 — 組織名義の API キーの使用量を人ごとに配分する (draft)
 - 不変条件 ID: `CC-OKB-INV-01〜13`
 
-#### `personal-ai-budget`
+#### `personal-ai-budget` (外した)
 
-[domain.json](domains/personal-ai-budget.domain.json) — 個人の AI 予算: 子会社の個人ごとに月間分と報酬分のトークン予算を持ち、月間分から先に消費する。[組織キー予算](feature/org-key-budget.md) に置き換えて外す予定 (F18 の B10)。
+旧の個人の AI 予算と月次予算のドメインは [組織キー予算](feature/org-key-budget.md) §11.1 の B10 で外した (2026-12-09)。
 
 - feature:
-  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 月間分と報酬分
-  - [usage-budgets.md](feature/usage-budgets.md) — ユーザーとチームの月次予算
-- UX: [product.md](ux/product.md)
-- 不変条件 ID: `CC-BUDGET-INV-01〜08`, `CC-PBUDGET-INV-01〜08`
+  - [personal-ai-budget.md](feature/personal-ai-budget.md) — 個人の AI 予算 — 外した (2026-12-09)
+  - [usage-budgets.md](feature/usage-budgets.md) — ユーザーとチームの月次予算 — 外した (2026-12-09)
 
 #### `plan-approval-notification`
 

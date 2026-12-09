@@ -102,8 +102,6 @@ export async function handleBountyModalSubmit(interaction: ModalSubmitInteractio
     content: [
       `報告 \`${receipt.report_id}\` を受け付けました (対象: ${receipt.project ?? "未特定"})。仕分け結果はこのチャンネルへ返します。`,
       `公開名: ${receipt.reporter}`,
-      // has_recipient は「報奨を受け取れる個人が居るか」。 本社所属でも false (CC-BOUNTY-INV-05)。
-      receipt.has_recipient ? "" : "この報告は報奨の対象外です (本社所属、または報奨の受取人を特定できていません)。",
       "取り下げは `/bug withdraw`、公開名の変更は `/bug name` でできます。",
     ].filter(Boolean).join("\n"),
   });

@@ -68,12 +68,10 @@ import { registerCleanup } from "./cleanup.js";
 import { ConsultationPublicationsRepo } from "../../src/db/consultation-publications-repo.js";
 import { RequesterHmacKeyring } from "../../src/org-budget/requester-hmac.js";
 import { makeTestDb, makeTestDir } from "./db.js";
-import { UsageBudgetsRepo } from "../../src/db/usage-budgets-repo.js";
 import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js";
 import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
 import { SqliteOrgBudgetStore } from "../../src/org-budget/sqlite-org-budget-store.js";
 import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
-import { UsageBudgetTracker } from "../../src/cost/usage-budget-tracker.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
 export const TEST_ADMIN_TOKEN = "test-admin-token";
@@ -109,8 +107,6 @@ export interface TestAppOptions {
    * null なら渡さない (相談 API は起動しない)。 上限はテストが OrgBudgetConfigRepo で入れる。
    */
   orgBudget?: ConsultBudget | null;
-  /** 月次予算を組み込む。 readUsage はセッションごとの消費トークン (spec/feature/usage-budgets.md)。 */
-  usageBudgets?: { readUsage: (session: import("../../src/shared/types.js").SessionRow) => Promise<{ total: number } | null> };
   chatRoutes?: boolean;
   costRoutes?: boolean;
   costOverviewSource?: "live" | "samples";
@@ -173,19 +169,6 @@ export interface TestAppEnv {
 export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
   const db = opts.db ?? makeTestDb();
   const repo = new SessionsRepo(db);
-  const usageBudgets = opts.usageBudgets
-    ? (() => {
-      const budgetsRepo = new UsageBudgetsRepo(db);
-      return {
-        repo: budgetsRepo,
-        tracker: new UsageBudgetTracker({
-          budgets: budgetsRepo,
-          sessionsInRange: (startMs, endMs) => repo.listSessionsInRange(Math.floor(startMs / 1000), Math.floor(endMs / 1000)),
-          readUsage: opts.usageBudgets!.readUsage,
-        }),
-      };
-    })()
-    : null;
   const controlJobs = new ControlJobsRepo(db);
   const tasks = new TasksRepo(db);
   const escalations = new EscalationRepo(db);
@@ -295,7 +278,6 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
       ? { orgBudget: opts.orgBudget }
       : opts.consultApi ? { orgBudget: testOrgBudget(db) } : {}),
     publishedConsultations: new ConsultationPublicationsRepo(db),
-    ...(usageBudgets ? { usageBudgets } : {}),
     spawnTokenCwd: logsDir,
     onTaskflowCompleted: async () => {},
     costOverviewSource: opts.costOverviewSource,

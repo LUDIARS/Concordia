@@ -171,11 +171,11 @@ describe("migration ledger", () => {
   it("adds personal budget at 129 without changing an applied 128 ledger or usage budget", () => {
     const db = new Database(":memory:");
     try {
+      const upTo129 = MIGRATIONS.filter((entry) => entry.version <= 129);
       runMigrations(db, MIGRATIONS.filter((entry) => entry.version <= 128), 128);
       db.prepare("INSERT INTO usage_budgets(scope,target_id,limit_tokens,updated_at) VALUES ('user','prior-user',123,1)").run();
       const before = db.prepare("SELECT version,name,checksum FROM schema_migrations ORDER BY version").all();
-      runMigrations(db, MIGRATIONS, SCHEMA_VERSION);
-      expect(db.prepare("SELECT value FROM schema_meta WHERE key='version'").get()).toEqual({ value: String(SCHEMA_VERSION) });
+      runMigrations(db, upTo129, 129);
       expect(db.prepare("SELECT version,name,checksum FROM schema_migrations WHERE version <= 128 ORDER BY version").all()).toEqual(before);
       expect(db.prepare("SELECT limit_tokens FROM usage_budgets WHERE target_id='prior-user'").get()).toEqual({ limit_tokens: 123 });
       expect(db.prepare("SELECT name FROM schema_migrations WHERE version=129").get()).toEqual({ name: "personal-ai-budget" });
@@ -184,8 +184,47 @@ describe("migration ledger", () => {
       }
       const columns = db.prepare("PRAGMA table_info(subsidiaries)").all() as Array<{ name: string; dflt_value: string | null }>;
       expect(columns.find((column) => column.name === "personal_monthly_token_budget")?.dflt_value).toBe("0");
-      runMigrations(db, MIGRATIONS, SCHEMA_VERSION);
+      runMigrations(db, upTo129, 129);
       expect(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version=129").get()).toEqual({ count: 1 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("retires the legacy budgets at 180 without touching earlier ledgers (org-key-budget.md B10)", () => {
+    const db = new Database(":memory:");
+    try {
+      runMigrations(db, MIGRATIONS.filter((entry) => entry.version <= 176), 176);
+      const before = db.prepare("SELECT version,name,checksum FROM schema_migrations ORDER BY version").all();
+      db.exec(`
+        INSERT INTO usage_budgets(scope,target_id,limit_tokens,updated_at) VALUES ('user','prior-user',123,1);
+        INSERT INTO subsidiaries(id,name,daily_token_budget,personal_monthly_token_budget,max_sessions,created_at,updated_at)
+          VALUES ('sub_a','glab',10,20,3,1,1);
+        INSERT INTO sessions(id,provider,repo_path,host,started_at,last_seen_at,status,metadata) VALUES
+          ('s1','claude','/w','h',1,1,'ended','{"budget_suspension":{"at":1},"personal_budget_requester":{"subsidiaryId":"sub_a","discordUserId":"111"},"subsidiary_id":"sub_a"}'),
+          ('s2','claude','/w','h',1,1,'ended','{"subsidiary_id":"sub_a"}'),
+          ('s3','claude','/w','h',1,1,'ended',NULL);
+        INSERT INTO schema_meta(key,value) VALUES ('personal_budget.reward.bounty.s1','5'),('admin.daily_token_budget','100');
+      `);
+      runMigrations(db, MIGRATIONS, SCHEMA_VERSION);
+      runMigrations(db, MIGRATIONS, SCHEMA_VERSION);
+      expect(db.prepare("SELECT version,name,checksum FROM schema_migrations WHERE version <= 176 ORDER BY version").all()).toEqual(before);
+      expect(db.prepare("SELECT name FROM schema_migrations WHERE version=180").get()).toEqual({ name: "retire-legacy-budgets" });
+      for (const name of ["usage_budgets", "usage_budget_notices", "usage_budget_role_multipliers", "personal_budget_people",
+        "personal_budget_monthly_usage", "personal_budget_session_seen", "personal_budget_ledger"]) {
+        expect(db.prepare("SELECT name FROM sqlite_master WHERE name=?").get(name)).toBeUndefined();
+      }
+      const columns = (db.prepare("PRAGMA table_info(subsidiaries)").all() as Array<{ name: string }>).map((column) => column.name);
+      expect(columns).not.toContain("daily_token_budget");
+      expect(columns).not.toContain("personal_monthly_token_budget");
+      expect(columns).not.toContain("max_sessions");
+      expect(db.prepare("SELECT name FROM subsidiaries WHERE id='sub_a'").get()).toEqual({ name: "glab" });
+      const metadata = (id: string) => (db.prepare("SELECT metadata FROM sessions WHERE id=?").get(id) as { metadata: string | null }).metadata;
+      expect(JSON.parse(metadata("s1")!)).toEqual({ subsidiary_id: "sub_a" });
+      expect(JSON.parse(metadata("s2")!)).toEqual({ subsidiary_id: "sub_a" });
+      expect(metadata("s3")).toBeNull();
+      expect(db.prepare("SELECT key FROM schema_meta WHERE key IN ('personal_budget.reward.bounty.s1','admin.daily_token_budget') ORDER BY key").all())
+        .toEqual([{ key: "admin.daily_token_budget" }]);
     } finally {
       db.close();
     }

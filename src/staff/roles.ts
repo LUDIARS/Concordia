@@ -88,7 +88,7 @@ export const CAPABILITY_MIN_ROLE: Record<StaffCapability, StaffRole> = {
   // 例: 🔀 (merge-pr) は merge_pr、 🤝 (delegate-task) は session_spawn を別途要求する。
   reaction_workflow: "staff",
   // 起動は承認なしでヒラ社員から行える (2026-10-03 neco 指示: AI 予算の導入に伴い spawn の
-  // 権限承認を不要にする)。 費用は月次予算 (usage-budgets.md) で抑える。 会社ごとの同時セッション上限は組織キーの
+  // 権限承認を不要にする)。 旧の月次予算 (usage-budgets.md) は外した (org-key-budget.md §11 の B10)。 会社ごとの同時セッション上限は組織キーの
   // セッションだけを数える形に移した (org-key-budget.md §6.1 の 5・D8)。
   session_spawn: "staff",
   session_control: "manager",

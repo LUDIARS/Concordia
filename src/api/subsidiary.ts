@@ -11,7 +11,6 @@ import { z } from "zod";
 import type { SubsidiaryDelegationRow, SubsidiaryRepo, SubsidiaryRow } from "../db/subsidiary-repo.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
 import type { SubsidiaryBotManager } from "../subsidiary/manager.js";
-import type { SubsidiaryBudgetTracker } from "../subsidiary/budget.js";
 import type { SecretBox } from "../shared/secret-box.js";
 import { ownedToPortable, parsePortable, templateToPortable } from "../delegation/portable.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
@@ -40,9 +39,6 @@ const CreateSchema = z.object({
   app_token: z.string().max(200).nullable().optional(),
   guard_model: z.string().max(64).optional(),
   guard_scope: z.string().max(8000).optional(),
-  daily_token_budget: z.number().int().min(0).max(1_000_000_000).optional(),
-  // 個人の月間分の既定値 (0 = 上限なし)。 spec/feature/personal-ai-budget.md §3。
-  personal_monthly_token_budget: z.number().int().min(0).max(1_000_000_000).optional(),
   default_team_id: z.string().trim().min(1).max(120).nullable().optional(),
   // 関係 project (project_codes.project と同じ表記)。 Test forum の掲載と run 起動範囲を決める。
   // 省略 = 据え置き / [] = 未設定 (1 件も載せず、起動もしない)。 spec §3.4。
@@ -80,8 +76,6 @@ export interface SubsidiaryApiDeps {
   delegationRepo: DelegationRepo;
   manager: SubsidiaryBotManager;
   secretBox: SecretBox;
-  /** 子会社の日次トークン予算トラッカー (当日消費を serialize に載せる)。 省略可。 */
-  budget?: SubsidiaryBudgetTracker;
   /** name 自動正規化で日本語等をローマ字 slug 化する Haiku (claude CLI)。 省略時は決定的経路のみ。 */
   runClaude?: RunClaudeFn;
   /** 自動正規化の fallback を記録する logger。 省略可。 */
@@ -127,12 +121,10 @@ function serializeSubsidiaryTeam(repo: TeamsRepo, row: TeamRow) {
 export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   const app = new Hono();
 
-  /** token を伏せて返す (set 済みかだけ)。 当日のコスト消費 / 予算 / block も載せる。 */
+  /** token を伏せて返す (set 済みかだけ)。 */
   async function serialize(row: SubsidiaryRow) {
-    // max_sessions は旧の同時セッション上限の列 (使わない)。 上限は組織キー予算の会社の段へ移した
-    // (spec/feature/org-key-budget.md §6.1 の 5・持ち主の判断 D8)。 列は DB に残るが、 応答には出さない。
-    const { bot_token_enc, app_token_enc, max_sessions: _retiredMaxSessions, ...rest } = row as SubsidiaryRow & { max_sessions?: unknown };
-    const usage = await deps.budget?.status(row);
+    // 旧の同時セッション上限の列 (max_sessions) は移行 180 で外した (上限は組織キー予算の会社の段: org-key-budget.md D8)。
+    const { bot_token_enc, app_token_enc, ...rest } = row;
     return {
       ...rest,
       projects: deps.repo.listProjects(row.id),
@@ -142,8 +134,6 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
       bot_token_set: !!bot_token_enc,
       app_token_set: !!app_token_enc,
       running: deps.manager.isRunning(row.id),
-      usage_today_tokens: usage?.todayTokens ?? 0,
-      budget_blocked: usage?.blocked ?? false,
     };
   }
 

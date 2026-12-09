@@ -74,7 +74,6 @@ export function DepartmentEditor({
   const [projects, setProjects] = useState(initial.projects.join(", "));
   const [output, setOutput] = useState(initial.output);
   const [privateConsult, setPrivateConsult] = useState(initial.private ?? { enabled: false, approver_min_role: "manager" as const });
-  const [costMultiplier, setCostMultiplier] = useState(String(initial.budget?.cost_multiplier ?? 1));
   const [audience, setAudience] = useState<DepartmentAudience>(initial.audience ?? "standard");
   const [rulesText, setRulesText] = useState(department.rules_text);
   const [busy, setBusy] = useState(false);
@@ -94,16 +93,10 @@ export function DepartmentEditor({
     projects: projects.split(",").map((value) => value.trim()).filter(Boolean),
     output,
     private: privateConsult,
-    budget: { cost_multiplier: Number(costMultiplier) },
     audience,
   });
 
   const save = async () => {
-    const multiplier = Number(costMultiplier);
-    if (!Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 10) {
-      setMessage({ ok: false, text: "予算のコスト倍率は 0 より大きく 10 以下で入力してください" });
-      return;
-    }
     setBusy(true);
     setMessage(null);
     const body: DepartmentWrite = {
@@ -239,20 +232,6 @@ export function DepartmentEditor({
             <option value="manager">管理職以上</option>
             <option value="executive">執行役員のみ</option>
           </select>
-        </Labeled>
-      </fieldset>
-
-      <fieldset className="border border-border rounded p-2 space-y-2">
-        <legend className="text-xs text-subtle px-1">月次予算</legend>
-        <Labeled label="コスト倍率 (この部署のセッションの消費 × 倍率を予算から引く。既定 1)">
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label="予算のコスト倍率"
-            className="foundation-form w-24"
-            value={costMultiplier}
-            onChange={(e) => setCostMultiplier(e.target.value)}
-          />
         </Labeled>
       </fieldset>
 

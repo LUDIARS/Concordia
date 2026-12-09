@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { OrgBudgetApiError, type OkbCompany, type OkbPerson, type OkbUsage, type OrgBudgetClient } from "../lib/org-budget-api.js";
-import { LegacyBudgetNotice } from "../components/LegacyBudgetNotice.js";
 import { OrgBudget } from "./OrgBudget.js";
 
 // 組織キー予算の管理の画面 (spec/feature/org-key-budget.md §7.1・§7.2 D7・§10.2、 タスク B7)。
@@ -216,12 +215,5 @@ describe("組織キー予算の画面", () => {
     expect(await screen.findByText("person_month_exhausted")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "管理の記録" })); });
     expect(await screen.findByText("点検")).toBeTruthy();
-  });
-});
-
-describe("旧の予算の画面の知らせ", () => {
-  it("置き換える予定であることを示す", () => {
-    render(<LegacyBudgetNotice name="個人の AI 予算" />);
-    expect(screen.getByTestId("legacy-budget-notice").textContent).toContain("個人の AI 予算は組織キー予算に置き換える予定です。");
   });
 });

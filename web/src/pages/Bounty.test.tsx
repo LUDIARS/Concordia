@@ -15,7 +15,7 @@ const summary = {
 };
 const bountyEvent = {
   id: "be_a", title: "秋のバグ探し", starts_at: 1_790_000_000_000, ends_at: 1_790_600_000_000, projects: ["Cc"],
-  channels: ["discord", "session"], guidance: "", reward_override: { s1: 3_000_000 }, ended_early_at: null, ended_by: null,
+  channels: ["discord", "session"], guidance: "", ended_early_at: null, ended_by: null,
   created_by: "webui-admin", created_at: 1, updated_at: 1, phase: "open",
 };
 const detail = {
@@ -25,7 +25,6 @@ const detail = {
   triage: { run_id: null, failures: 0, escalated_at: null, triaged_at: 1_790_000_000_100 },
   appeal: { requested_at: null, reason: null, decided_at: null },
   hotfix: { run_id: null, started_at: null },
-  reward: { state: null, tokens: null, note: null },
   events: [{ id: 1, kind: "received", from_value: null, to_value: "received", actor_kind: "human", actor_id: "bp_1", created_at: 1_790_000_000_000 }],
 };
 
@@ -65,7 +64,7 @@ describe("Bounty page (bug-bounty.md §8.2)", () => {
     expect(view.container.textContent).toContain("5 件");
     // 企画の一覧と、報告の行の企画名 (bug-bounty.md §18)。
     expect(view.container.textContent).toContain("企画: 秋のバグ探し");
-    expect(view.container.textContent).toContain("s1: 3000000");
+    expect(view.container.textContent).not.toContain("報奨");
 
     const eventFilter = [...view.container.querySelectorAll("select")].find((select) => select.textContent?.includes("企画外"))!;
     await act(async () => {

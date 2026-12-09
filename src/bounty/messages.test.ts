@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorityNotice, deployedReplyMessage, neutralizeReportText, rewardIneligibilityNotice, triageReplyMessage } from "./messages.js";
+import { authorityNotice, deployedReplyMessage, neutralizeReportText, triageReplyMessage } from "./messages.js";
 import { buildBountyFixTask } from "./fix-task.js";
 
 describe("bounty messages (bug-bounty.md §5 §7)", () => {
@@ -19,10 +19,12 @@ describe("bounty messages (bug-bounty.md §5 §7)", () => {
       .toContain("/bug amend");
   });
 
-  it("states the reward or why there is none", () => {
-    expect(deployedReplyMessage({ reportId: "br_1", title: "t", rewardTokens: 1_000_000, rewardSkip: null })).toContain("1,000,000");
-    expect(deployedReplyMessage({ reportId: "br_1", title: "t", rewardTokens: null, rewardSkip: "headquarters" })).toContain("本社");
-    expect(rewardIneligibilityNotice(null)).toBeNull();
+  it("tells the reporter the fix was deployed without mentioning a reward (org-key-budget.md D5)", () => {
+    const message = deployedReplyMessage({ reportId: "br_1", title: "t @here" });
+    expect(message).toContain("br_1");
+    expect(message).toContain("反映");
+    expect(message).not.toContain("@here");
+    expect(message).not.toMatch(/報奨|トークン|\d{1,3}(,\d{3})+/u);
     expect(authorityNotice("actio_done", "br_1")).toContain("自動では閉じません");
   });
 

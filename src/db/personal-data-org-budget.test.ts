@@ -26,7 +26,6 @@ beforeEach(() => {
     requesterHmacs: (platform, userId) => requesterDigestsForAllVersions(keyring, platform, userId).map((digest) => digest.hmac),
   });
   session("s-alice", { discord_requester_user_id: ALICE, consult_api: { vendor: "anthropic", requester: { platform: "discord", id: ALICE } }, subsidiary_id: "sub" });
-  session("s-inherit", { personal_budget_requester: { subsidiaryId: "sub", discordUserId: ALICE } });
   session("s-bob", { discord_requester_user_id: BOB });
   db.prepare(`INSERT INTO consult_intake_vouchers (id, platform, requester_id, created_at, expires_at) VALUES ('v1', 'discord', ?, 1, 2), ('v2', 'discord', ?, 1, 2)`).run(ALICE, BOB);
   // 予算の依頼者は版 1 の HMAC でひも付いている (書き出しと削除は全部の版で引く)。
@@ -42,7 +41,6 @@ describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表
     expect(out.incomplete).toEqual([]);
     expect(out.stores.sessions).toEqual([
       { session_id: "s-alice", started_at: 10, keys: ["discord_requester_user_id", "consult_api.requester"] },
-      { session_id: "s-inherit", started_at: 10, keys: ["personal_budget_requester"] },
     ]);
     expect(out.stores.consult_intake_vouchers).toHaveLength(1);
     expect(out.stores.consult_requester_blocks).toEqual([{ reason_kind: "policy_violation", created_at: 1_000, erased_at: null }]);
@@ -54,10 +52,9 @@ describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表
     const report = repo.erasePersonWithReport("discord", ALICE, 5_000);
     expect(report.incomplete).toEqual([]);
     expect(report.retained).toEqual([{ reason_kind: "policy_violation", created_at: 1_000 }]);
-    expect(report.counts).toMatchObject({ sessions: 2, consult_intake_vouchers: 1, consult_requester_blocks: 1, org_budget_person_links: 1, org_budget_people: 1 });
+    expect(report.counts).toMatchObject({ sessions: 1, consult_intake_vouchers: 1, consult_requester_blocks: 1, org_budget_person_links: 1, org_budget_people: 1 });
     const meta = (id: string) => JSON.parse((db.prepare(`SELECT metadata FROM sessions WHERE id = ?`).get(id) as { metadata: string }).metadata);
     expect(meta("s-alice")).toEqual({ consult_api: { vendor: "anthropic" }, subsidiary_id: "sub" });
-    expect(meta("s-inherit")).toEqual({});
     expect(meta("s-bob")).toEqual({ discord_requester_user_id: BOB });
     expect(db.prepare(`SELECT requester_id FROM consult_intake_vouchers`).all()).toEqual([{ requester_id: BOB }]);
     expect(db.prepare(`SELECT reason, erased_at FROM consult_requester_block_marks`).all()).toEqual([{ reason: "", erased_at: 5_000 }]);
@@ -74,7 +71,7 @@ describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表
     expect(keyless.exportPerson("discord", ALICE).incomplete).toContain("org_budget_people");
     const report = keyless.erasePersonWithReport("discord", ALICE, 5_000);
     expect(report.incomplete).toContain("org_budget_person_links");
-    expect(report.counts.sessions).toBe(2);
+    expect(report.counts.sessions).toBe(1);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM org_budget_people`).get()).toEqual({ n: 1 });
   });
 });

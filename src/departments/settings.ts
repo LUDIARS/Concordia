@@ -9,7 +9,6 @@
  * @implements SPEC-DEPT-LAUNCH
  * @implements SPEC-DEPT-OUTPUT
  * @implements SPEC-CONSULT-PRIVATE
- * @implements SPEC-USAGE-BUDGET-MULTIPLIER
  * @implements SPEC-DEPT-AUDIENCE
  * @implements SPEC-CONSULT-ROLE-SOURCE
  */
@@ -94,14 +93,6 @@ const PrivateConsultationSchema = z.object({
 }).strict();
 
 /**
- * 月次予算の数え方 (spec/feature/usage-budgets.md §3.1、 2026-10-02 neco 指示)。 この部署のセッションの消費は
- * 本来のトークン × cost_multiplier で予算から引く (例: モデル固定の相談部署は 0.25)。 既定 1。
- */
-const BudgetSettingsSchema = z.object({
-  cost_multiplier: z.number().gt(0).max(10).default(1),
-}).strict();
-
-/**
  * 相談者の Discord ロール名と役職フォルダの対応 (spec/feature/tech-consultation.md §3.1)。
  * 空ならロール名の役職語から読む。
  */
@@ -117,7 +108,9 @@ export const DepartmentSettingsSchema = z.object({
   private: PrivateConsultationSchema.default({}),
   startup_inject: StartupInjectSchema.default("full"),
   auto_check: AutoCheckSchema.default("on"),
-  budget: BudgetSettingsSchema.default({}),
+  // 旧の月次予算の部署の倍率 (外した: spec/feature/org-key-budget.md §11 の B10)。 保存済みの値が残っていても
+  // 読めるように受け取り、 解決した設定からは落とす。
+  budget: z.unknown().optional(),
   consult_tools: ConsultToolsSchema.default("restricted"),
   audience: AudienceSchema.default("standard"),
   consult_roles: ConsultRolesSchema.default([]),
@@ -143,7 +136,7 @@ export const DepartmentSettingsSchema = z.object({
       message: "launch.project must be one of projects",
     });
   }
-});
+}).transform(({ budget: _retiredBudget, ...settings }) => settings);
 
 export type DepartmentSettings = z.infer<typeof DepartmentSettingsSchema>;
 /** 書き込み入力の形 (既定値で埋まる前)。 検証は DepartmentService が行う。 */
@@ -155,7 +148,6 @@ export type DepartmentOutputMode = DepartmentOutputPolicy[DepartmentOutputItem];
 export type DepartmentPrivateConsultation = DepartmentSettings["private"];
 export type DepartmentStartupInject = DepartmentSettings["startup_inject"];
 export type DepartmentAutoCheck = DepartmentSettings["auto_check"];
-export type DepartmentBudgetSettings = DepartmentSettings["budget"];
 export type DepartmentConsultTools = DepartmentSettings["consult_tools"];
 export type DepartmentAudience = DepartmentSettings["audience"];
 
@@ -175,7 +167,6 @@ export const DEFAULT_OUTPUT_POLICY: DepartmentOutputPolicy = {
 
 export const EMPTY_DEPARTMENT_SETTINGS: DepartmentSettings = {
   launch: {}, projects: [], output: DEFAULT_OUTPUT_POLICY, private: DEFAULT_PRIVATE_CONSULTATION, startup_inject: "full", auto_check: "on",
-  budget: { cost_multiplier: 1 },
   consult_tools: "restricted",
   audience: "standard",
   consult_roles: [],

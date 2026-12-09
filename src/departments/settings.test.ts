@@ -11,7 +11,6 @@ describe("DepartmentSettingsSchema", () => {
       private: { enabled: false, approver_min_role: "manager" },
       startup_inject: "full",
       auto_check: "on",
-      budget: { cost_multiplier: 1 },
       consult_tools: "restricted",
       audience: "standard",
       consult_roles: [],
@@ -43,7 +42,7 @@ describe("DepartmentSettingsSchema", () => {
 
   it("rejects unknown keys instead of silently dropping them", () => {
     expect(DepartmentSettingsSchema.safeParse({ launch: { cwd: "C:/" } }).success).toBe(false);
-    expect(DepartmentSettingsSchema.safeParse({ budget: 1 }).success).toBe(false);
+    expect(DepartmentSettingsSchema.safeParse({ budgets: 1 }).success).toBe(false);
   });
 });
 
@@ -53,11 +52,11 @@ describe("parseDepartmentSettings", () => {
     expect(() => parseDepartmentSettings(JSON.stringify({ launch: { template: "a", provider: "b" } }))).toThrow();
   });
 
-  it("defaults the budget cost multiplier to 1 and keeps it within (0, 10]", () => {
-    expect(DepartmentSettingsSchema.parse({}).budget).toEqual({ cost_multiplier: 1 });
-    expect(DepartmentSettingsSchema.parse({ budget: { cost_multiplier: 0.25 } }).budget.cost_multiplier).toBe(0.25);
-    expect(DepartmentSettingsSchema.safeParse({ budget: { cost_multiplier: 0 } }).success).toBe(false);
-    expect(DepartmentSettingsSchema.safeParse({ budget: { cost_multiplier: 11 } }).success).toBe(false);
+  it("reads a stored row that still has the retired budget multiplier and drops it (org-key-budget.md B10)", () => {
+    const stored = parseDepartmentSettings(JSON.stringify({ budget: { cost_multiplier: 0.25 }, startup_inject: "initial-only" }));
+    expect(stored).not.toHaveProperty("budget");
+    expect(stored.startup_inject).toBe("initial-only");
+    expect(DepartmentSettingsSchema.parse({})).not.toHaveProperty("budget");
   });
 
   it("accepts a private consultation setting and rejects an unknown approver role", () => {

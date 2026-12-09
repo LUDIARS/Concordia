@@ -21,7 +21,6 @@ import { readSessionWindowedTotals, type SessionWindowReader } from "./windowed-
 export interface OrgCostSubsidiary {
   id: string;
   name: string;
-  daily_token_budget: number;
 }
 
 /** 1 組織 (本社 or 子会社) のコスト行。 */
@@ -32,10 +31,6 @@ export interface OrgCostRow {
   name: string;
   /** ウィンドウ内の消費トークン。 */
   tokens: number;
-  /** 日次予算 (トークン)。 0 = 無制限。 週間集計では常に 0。 */
-  budget: number;
-  /** 予算超過中か (budget>0 かつ tokens>=budget)。 週間集計では常に false。 */
-  blocked: boolean;
 }
 
 export interface OrgCostReport {
@@ -149,22 +144,18 @@ export async function collectOrgCostWindows(
   profile.slowReads.sort((a, b) => b.ms - a.ms);
   options.onProfile?.(profile);
 
-  const buildSubs = (m: Map<string, number>, withBudget: boolean): OrgCostRow[] =>
-    subsidiaries.map((sub) => {
-      const tokens = m.get(sub.id) ?? 0;
-      const budget = withBudget ? Math.max(0, Math.floor(sub.daily_token_budget || 0)) : 0;
-      return { id: sub.id, name: sub.name, tokens, budget, blocked: budget > 0 && tokens >= budget };
-    });
+  const buildSubs = (m: Map<string, number>): OrgCostRow[] =>
+    subsidiaries.map((sub) => ({ id: sub.id, name: sub.name, tokens: m.get(sub.id) ?? 0 }));
 
   const daily: OrgCostReport = {
-    headOffice: { id: null, name: "本社", tokens: dailyHead, budget: 0, blocked: false },
-    subsidiaries: buildSubs(dailyBySub, true),
+    headOffice: { id: null, name: "本社", tokens: dailyHead },
+    subsidiaries: buildSubs(dailyBySub),
     totalTokens: dailyTotal,
     label: localDateIso(nowMs),
   };
   const weekly: OrgCostReport = {
-    headOffice: { id: null, name: "本社", tokens: weeklyHead, budget: 0, blocked: false },
-    subsidiaries: buildSubs(weeklyBySub, false),
+    headOffice: { id: null, name: "本社", tokens: weeklyHead },
+    subsidiaries: buildSubs(weeklyBySub),
     totalTokens: weeklyTotal,
     label: `${localDateIso(weekStartSec * 1000)}〜${localDateIso(nowMs)}`,
   };

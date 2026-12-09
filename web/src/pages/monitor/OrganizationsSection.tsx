@@ -15,11 +15,6 @@ import { useLiveQuery } from "../../hooks/useWsEvent.js";
 import { DelegationSpawnForm } from "../../components/DelegationSpawnForm.js";
 import { groupSessionsByDepartment } from "./organization-groups.js";
 
-function fmtTokens(n: number): string {
-  if (n >= 1000) return `${Math.round(n / 1000).toLocaleString("en-US")}k`;
-  return n.toLocaleString("en-US");
-}
-
 type ConnectionState = "loading" | "running" | "stopped" | "missing" | "disabled" | "error";
 type PlatformConnection = {
   label: "Discord" | "Slack";
@@ -316,9 +311,6 @@ function OrganizationCard({
   headSlackStatus: SlackConfigStatus | null | undefined;
 }) {
   const isHeadOffice = !subsidiary;
-  const budget = subsidiary?.daily_token_budget ?? 0;
-  const used = subsidiary?.usage_today_tokens ?? 0;
-  const pct = budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : 0;
   const deny = subsidiary?.requests_24h?.deny ?? 0;
   const allow = subsidiary?.requests_24h?.allow ?? 0;
   const locks = subsidiary?.lock_count ?? 0;
@@ -355,25 +347,6 @@ function OrganizationCard({
       </div>
 
       <PlatformConnections items={connections} />
-
-      {subsidiary && (
-        <div className="mt-2 text-[11px]">
-          <div className="flex items-center gap-1 text-subtle">
-            <span className={subsidiary.budget_blocked ? "text-danger" : ""}>
-              {subsidiary.budget_blocked ? "💸 " : ""}予算 {fmtTokens(used)}/{budget > 0 ? fmtTokens(budget) : "∞"}
-            </span>
-            {budget > 0 && <span className="ml-auto">{pct}%</span>}
-          </div>
-          {budget > 0 && (
-            <div className="mt-1 h-1 bg-muted rounded overflow-hidden">
-              <div
-                className={`h-full ${subsidiary.budget_blocked || pct >= 100 ? "bg-danger" : pct >= 80 ? "bg-warn" : "bg-accent"}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          )}
-        </div>
-      )}
 
       <DelegationSpawnForm
         subsidiaryId={subsidiary?.id ?? null}

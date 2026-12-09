@@ -49,7 +49,6 @@ export interface BountyAdminDetail extends BountyAdminSummary {
   triage: { run_id: string | null; failures: number; escalated_at: number | null; triaged_at: number | null };
   appeal: { requested_at: number | null; reason: string | null; decided_at: number | null };
   hotfix: { run_id: string | null; started_at: number | null };
-  reward: { state: string | null; tokens: number | null; note: string | null };
   events: BountyReportEventRow[];
 }
 
@@ -111,7 +110,6 @@ export function toBountyAdminDetail(row: BountyReportRow, events: BountyReportEv
     triage: { run_id: row.triage_run_id, failures: row.triage_failures, escalated_at: row.triage_escalated_at, triaged_at: row.triaged_at },
     appeal: { requested_at: row.appeal_requested_at, reason: row.appeal_reason, decided_at: row.appeal_decided_at },
     hotfix: { run_id: row.hotfix_run_id, started_at: row.hotfix_started_at },
-    reward: { state: row.reward_state, tokens: row.reward_tokens, note: row.reward_note },
     events,
   };
 }

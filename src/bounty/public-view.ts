@@ -42,7 +42,6 @@ export interface BountyPublicReport {
   severity: string | null;
   status: BountyReportStatus;
   reporter: string;
-  reward_tokens: number | null;
   received_at: number;
   deployed_at: number | null;
   /** Actio のタスク (`source: concordia.bounty.v1`) の `sourceRef`。 報告 id と同じ。 */
@@ -58,7 +57,6 @@ export function toBountyPublicReport(row: {
   status: BountyReportStatus;
   received_at: number;
   deployed_at: number | null;
-  reward_tokens: number | null;
 }, reporter: string): BountyPublicReport {
   return {
     report_id: row.id,
@@ -68,7 +66,6 @@ export function toBountyPublicReport(row: {
     severity: row.severity,
     status: row.status,
     reporter,
-    reward_tokens: row.reward_tokens,
     received_at: row.received_at,
     deployed_at: row.deployed_at,
     actio_source_ref: row.id,

@@ -12,7 +12,7 @@ import type { AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
  *
  * - 読み出しは保存値 (ON/OFF) と並べて、 実効値 (`effective`: いま巡回しているか) と止まっている理由を返す
  *   (spec/feature/org-key-budget.md §12 の D9)。 保存値が ON でも、 巡回していなければ画面は OFF と理由を出す。
- * - 書き込みの管理トークンは、 このルートより前に置く legacy-budget-write-guard.ts が求める。
+ * - 書き込みの管理トークンは、 このルートより前に置く auto-loop-write-guard.ts が求める。
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §2・§12 (D9)
  */

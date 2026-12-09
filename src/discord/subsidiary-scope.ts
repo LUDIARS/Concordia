@@ -18,8 +18,7 @@
  *  - `/hideout` (人同士の個人相談) は出す。閲覧者は操作を受けた guild の在籍者から選ぶ。
  *  - `/bug` (バグバウンティの報告) は出す (2026-10-02 neco 指示: Cc (Discord) から気軽に)。 対象にできるのは
  *    その子会社の関係プロジェクトだけで、 範囲は受付 use case が確かめる (bug-bounty.md §3)。
- *  - `/budget` (個人の AI 予算) は出す。 個人の予算の対象は子会社の個人で、 応答は本人にだけ返る
- *    (personal-ai-budget.md §7)。 `/reward` (本社の調整) は出さない。
+ *  - `/budget` (予算の確認先の案内) は出す。 応答は本人にだけ返り、 数値は出さない (org-key-budget.md §12 の D7)。
  *
  * @implements spec/feature/subsidiary-delegation.md §3.1
  */
@@ -32,7 +31,6 @@ import { isPermissionInteraction } from "./permission.js";
 import { isForumSpawnIntakeInteraction } from "./forum-spawn-intake.js";
 import { CONSULT_APPROVE_PREFIX, CONSULT_DELETE_PREFIX, CONSULT_MODAL_PREFIX, CONSULT_RESUME_PREFIX } from "./consult-modal.js";
 import { BOUNTY_CUSTOM_ID_PREFIX } from "./bounty-modal.js";
-import { BUDGET_RESUME_PREFIX } from "./budget-resume.js";
 
 /**
  * 子会社 guild へ登録する slash command。
@@ -87,7 +85,5 @@ export function isSubsidiarySessionSurface(interaction: Interaction): boolean {
     || interaction.customId.startsWith(CONSULT_RESUME_PREFIX)
     || interaction.customId.startsWith(CONSULT_DELETE_PREFIX)
     // バグ報告の受付モーダル (bug-bounty.md §3)。
-    || interaction.customId.startsWith(BOUNTY_CUSTOM_ID_PREFIX)
-    // 予算切れで中断したセッションの「再開」 (usage-budgets.md §5.3)。 子会社のセッションも再開できる。
-    || interaction.customId.startsWith(BUDGET_RESUME_PREFIX);
+    || interaction.customId.startsWith(BOUNTY_CUSTOM_ID_PREFIX);
 }

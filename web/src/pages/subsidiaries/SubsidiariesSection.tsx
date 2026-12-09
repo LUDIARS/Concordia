@@ -32,8 +32,6 @@ const EMPTY_FORM: SubsidiaryInput = {
   channel_id: "",
   guard_model: "sonnet",
   guard_scope: "",
-  daily_token_budget: 0,
-  personal_monthly_token_budget: 0,
   default_team_id: null,
   projects: [],
 };
@@ -79,8 +77,6 @@ export function SubsidiariesSection() {
       channel_id: r.subsidiary.channel_id ?? "",
       guard_model: r.subsidiary.guard_model,
       guard_scope: r.subsidiary.guard_scope,
-      daily_token_budget: r.subsidiary.daily_token_budget ?? 0,
-      personal_monthly_token_budget: r.subsidiary.personal_monthly_token_budget ?? 0,
       default_team_id: r.subsidiary.default_team_id ?? null,
       projects: r.subsidiary.projects ?? [],
     });
@@ -249,10 +245,6 @@ export function SubsidiariesSection() {
               </div>
               <div className="text-xs text-subtle truncate">
                 {s.mode === "desk" ? "guild=本社" : `guild=${s.guild_id ?? "-"}`} · 受付={s.channel_id ?? "auto"} · deleg={(s.delegations?.length ?? 0)} · lock={s.lock_count ?? 0}
-                {" · "}
-                <span className={s.budget_blocked ? "text-red-400" : ""}>
-                  {s.budget_blocked ? "💸 " : ""}予算 {fmtTokens(s.usage_today_tokens ?? 0)}/{s.daily_token_budget ? fmtTokens(s.daily_token_budget) : "∞"}
-                </span>
               </div>
             </div>
             <div className="flex gap-2 shrink-0 text-xs">
@@ -287,31 +279,9 @@ export function SubsidiariesSection() {
           <LabeledInput label="guild_id / team (出張先)" value={form.guild_id ?? ""} onChange={(v) => setForm({ ...form, guild_id: v })} />
           <LabeledInput label="受付チャンネル id (空=自動作成)" value={form.channel_id ?? ""} onChange={(v) => setForm({ ...form, channel_id: v })} />
           <LabeledInput label="guard model" value={form.guard_model ?? ""} onChange={(v) => setForm({ ...form, guard_model: v })} />
-          <label className="flex flex-col">
-            <span className="text-[10px] text-subtle">日次トークン予算 (0 = 無制限)</span>
-            <input
-              className="foundation-form"
-              type="number"
-              min={0}
-              step={10000}
-              value={form.daily_token_budget ?? 0}
-              onChange={(e) => setForm({ ...form, daily_token_budget: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-            />
-          </label>
-          <label className="flex flex-col">
-            <span className="text-[10px] text-subtle">個人の月間トークン予算の既定値 (0 = 上限なし)</span>
-            <input
-              className="foundation-form"
-              type="number"
-              min={0}
-              step={10000}
-              value={form.personal_monthly_token_budget ?? 0}
-              onChange={(e) => setForm({ ...form, personal_monthly_token_budget: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-            />
-          </label>
         </div>
         <p className="text-[10px] text-subtle" data-testid="subsidiary-session-cap-moved">
-          同時セッション上限は「組織キー予算」の画面の会社の設定で決めます (組織キーのセッションだけを数えます)。
+          同時セッション上限と AI の利用の上限は「組織キー予算」の画面の会社の設定で決めます (組織キーのセッションだけを数えます)。
         </p>
         <SubsidiaryProjectsField
           value={form.projects ?? []}
@@ -494,12 +464,6 @@ export function SubsidiariesSection() {
       </div>
     </section>
   );
-}
-
-/** トークン数を人が読みやすい桁 (1,234k / 1,234) に整形する。 */
-function fmtTokens(n: number): string {
-  if (n >= 1000) return `${Math.round(n / 1000).toLocaleString("en-US")}k`;
-  return n.toLocaleString("en-US");
 }
 
 function LabeledInput(props: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; type?: string }) {

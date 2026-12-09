@@ -94,8 +94,8 @@ Cernere (認証・個人データ) との連携は将来の検討事項とし、
 (`src/discord/spawn-approval.ts`)、Session forum の投稿に管理職が押す承認カード
 (`src/discord/forum-spawn-approval.ts`) を出していたが、どちらも削除した。`session_spawn` の最低役職はヒラ社員で、起動を待たせる・役職で弾く
 経路は無い (判定器が未配線なら fail-closed で断るのは他の capability と同じ)。
-費用は月次予算 ([usage-budgets.md §5](usage-budgets.md)) と会社ごとの同時セッション上限
-([usage-budgets.md §9](usage-budgets.md)) で抑える。
+旧の月次予算は外した ([組織キー予算](org-key-budget.md) §11.1 の B10)。会社ごとの同時セッション上限は組織キーのセッションだけを
+数える形に移した ([組織キー予算](org-key-budget.md) §6.1 の 5)。
 
 起動以外のセッション運用操作 (effort の変更・プラン判断・訂正・`/project-code add`・Test forum の
 実行設定・ドメインレビュー回答・管理面) は、以前は `session_spawn` に相乗りしていた。起動を開いたときに

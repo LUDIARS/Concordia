@@ -18,7 +18,6 @@ import projectCodeCommand from "./commands/project-code.js";
 import chNameCommand from "./commands/ch-name.js";
 import compactionCommand from "./commands/compaction.js";
 import contextCommand, { CONTEXT_COMPACT_PREFIX, handleContextCompactButton } from "./commands/context.js";
-import { BUDGET_RESUME_PREFIX, handleBudgetResumeButton } from "./budget-resume.js";
 import goalCommand from "./commands/goal.js";
 import correctCommand from "./commands/correct.js";
 import consultCommand from "./commands/consult.js";
@@ -28,7 +27,6 @@ import { handleBountyModalSubmit } from "./bounty-flow.js";
 import { BOUNTY_AMEND_MODAL_PREFIX, handleBountyAmendSubmit } from "./bounty-followup.js";
 import { BOUNTY_CUSTOM_ID_PREFIX } from "./bounty-modal.js";
 import budgetCommand from "./commands/budget.js";
-import rewardCommand from "./commands/reward.js";
 import { handleConsultApproval, handleConsultLifecycle, handleConsultModalSubmit } from "./consult-flow.js";
 import { CONSULT_APPROVE_PREFIX, CONSULT_MODAL_PREFIX, parseConsultLifecycle } from "./consult-modal.js";
 import {
@@ -108,7 +106,6 @@ const COMMANDS: DiscordCommandSpec[] = [
   hideoutCommand,
   bugCommand,
   budgetCommand,
-  rewardCommand,
   effortCommand,
   relictorCommand,
   handoverCommand,
@@ -351,11 +348,6 @@ export async function dispatchInteraction(interaction: Interaction, deps: Discor
     if(interaction.isButton()&&interaction.customId.startsWith(PLAN_PREFIX)){await handlePlanButton(interaction,deps.concordiaUrl);return;}
     if (interaction.isButton() && interaction.customId.startsWith(CONTEXT_COMPACT_PREFIX)) {
       await handleContextCompactButton(interaction, { sessionsRepo: deps.sessionsRepo, concordiaUrl: deps.concordiaUrl });
-      return;
-    }
-    // 予算切れで中断したセッションの「再開」(usage-budgets.md §5.3)。 押せる人の判定は Concordia が持つ。
-    if (interaction.isButton() && interaction.customId.startsWith(BUDGET_RESUME_PREFIX)) {
-      await handleBudgetResumeButton(interaction, { concordiaUrl: deps.concordiaUrl });
       return;
     }
     const control = parseTestControlId(interaction.customId);

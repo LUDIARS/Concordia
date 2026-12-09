@@ -22,19 +22,9 @@ import { readWebSsoConfig } from "../web-sso/config.js";
 import { createWebSsoGate } from "../web-sso/http-gate.js";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { parseDepartmentSettings } from "../departments/settings.js";
-import { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
-import { UsageBudgetTracker } from "../cost/usage-budget-tracker.js";
-import { budgetNoticeText } from "../cost/usage-budget.js";
 import { readSessionUsage, setExtraClaudeProjectRoots, setExtraCodexSessionRoots } from "../cost/log-usage.js";
 import { consultClaudeConfigDir, consultCodexHome, isInConsultWorkspace, isProjectlessConsultDepartment } from "../consultation/projectless-consult.js";
 import { ConsultLogWriter } from "../consultation/consult-log-writer.js";
-import { UsageBudgetMultipliersRepo } from "../db/usage-budget-multipliers-repo.js";
-import { readSessionUsageTimeline } from "../cost/usage-timeline.js";
-import { departmentCostMultiplier } from "../cost/budget-multiplier.js";
-import { DiscordRoleMultiplierResolver } from "../cost/budget-role-multiplier.js";
-import { listGuildRoles, memberRoleIds, type RoleClientLike } from "../discord/member-roles.js";
-import { offerBudgetResumes } from "../cost/budget-resume.js";
-import { BUDGET_SUSPENSION_KEY } from "../cost/budget-suspension.js";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { appendFile, access, mkdir } from "node:fs/promises";
@@ -118,11 +108,6 @@ import { registerPushWarningChannel } from "../control/push-warning-dispatch.js"
 import { pushWarningText } from "../control/push-warning.js";
 import { lastHumanRequester } from "../control/requester.js";
 import { SubsidiaryBotManager } from "../subsidiary/manager.js";
-import { SubsidiaryBudgetTracker } from "../subsidiary/budget.js";
-import { createPersonalBudget } from "../personal-budget/composition.js";
-import { PersonalBudgetConsumption } from "../personal-budget/consumption-service.js";
-import { consumptionSessionOf } from "../personal-budget/session-facts.js";
-import { startPeriodic } from "../personal-budget/periodic.js";
 import { runClaude } from "../rules/claude-runner.js";
 import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
@@ -176,7 +161,6 @@ import { createBountyRuntime, type BountyRuntime } from "./bounty-runtime.js";
 import { roleAtLeast } from "../staff/roles.js";
 import { matchProjectRow } from "../deploy/service-code-match.js";
 import { PublicationService } from "../consultation/publication-service.js";
-import type { ConsultationRewardPort } from "../consultation/publication-reward.js";
 import { importSharedPage, readTabulaConnection } from "../consultation/tabula-client.js";
 import { createConsultationDrive } from "./consultation-drive-runtime.js";
 import { UseCaseService } from "../dialogue/use-case-service.js";
@@ -493,10 +477,6 @@ import { planApprovedInstruction } from "../taskflow/task-instructions.js";
  */
 const LOG_RETENTION_DAYS_DEFAULT = 7;
 
-/** 個人の AI 予算の消費を数える周期と、 対象にする「最近動いたセッション」の窓。 */
-const PERSONAL_BUDGET_SAMPLE_INTERVAL_MS = 2 * 60 * 1000;
-const PERSONAL_BUDGET_SESSION_WINDOW_SEC = 2 * 24 * 60 * 60;
-
 const log = createChildLogger("server");
 
 let discordBotHandle: DiscordBotHandle | null = null;
@@ -769,59 +749,6 @@ export async function startBackend(): Promise<BackendHandle> {
   if (retiredConsultEnv.length > 0) {
     log.warn(`retired consult env is set and ignored (limits moved to the organization key budget): ${retiredConsultEnv.join(", ")}`);
   }
-  // ユーザー / チームの月次予算 (spec/feature/usage-budgets.md)。 消費はその月に始まったセッションの provider ログ累積。
-  const usageBudgetsRepo = new UsageBudgetsRepo(db);
-  const usageBudgetMultipliersRepo = new UsageBudgetMultipliersRepo(db);
-  // 属性の倍率は Discord のロールで決める (usage-budgets.md §3.1)。 人のロールは Bot (本社・子会社) の guild member から
-  // 引き、 5 分キャッシュする。 cost 層は Discord を import しないのでここで差し込む。 gateway pool はこの後で作るので
-  // 呼ばれた時点で引く。
-  const discordRoleClients = () => discordGatewayPool.readyClients() as unknown as RoleClientLike[];
-  const roleMultiplierResolver = new DiscordRoleMultiplierResolver({
-    memberRoleIds: (userId) => memberRoleIds(discordRoleClients(), userId),
-    multipliers: () => new Map(usageBudgetMultipliersRepo.list().map((row) => [row.role_id, row.multiplier])),
-  });
-  const usageBudgetTracker = new UsageBudgetTracker({
-    budgets: usageBudgetsRepo,
-    // sessions.started_at は epoch 秒。
-    sessionsInRange: (startMs, endMs) => repo.listSessionsInRange(Math.floor(startMs / 1000), Math.floor(endMs / 1000)),
-    readUsage: (session) => readSessionUsage(session),
-    // 人の指示ごとの帰属と倍率 (usage-budgets.md §3)。 部署・社員名簿の repo はこの後で作るので、 呼ばれた時点で引く。
-    readTimeline: (session) => readSessionUsageTimeline(session),
-    sessionEvents: (sessionId) => repo.eventsByKind(sessionId, "inject"),
-    departmentMultiplier: (departmentId) =>
-      departmentCostMultiplier(departmentId ? departmentsRepo.find(departmentId)?.settings_json ?? null : null),
-    roleMultiplier: (userId) => roleMultiplierResolver.multiplierFor(userId),
-  });
-  // 80% / 100% の知らせを 10 分ごとに見回る (月・閾値ごとに 1 回)。 配送は Bot が担う。
-  const usageBudgetNoticeTimer = setInterval(() => {
-    void usageBudgetTracker.sweepNotices(async (notice) => {
-      eventBus.emit({
-        type: "usage_budget.notice",
-        event_id: randomUUID(),
-        scope: notice.subject.scope,
-        target_id: notice.subject.targetId,
-        threshold: notice.threshold,
-        text: budgetNoticeText(notice.subject, notice.evaluation),
-        ts: Math.floor(Date.now() / 1000),
-      });
-      return true;
-    })
-      // 予算が戻った中断に「再開」ボタンを出す (usage-budgets.md §5.3)。 集計は直前の見回りのキャッシュを使う。
-      .then(() => offerBudgetResumes({
-        listSuspended: () => repo.listWithMetadataKey(BUDGET_SUSPENSION_KEY),
-        status: (subject) => usageBudgetTracker.cachedStatus(subject),
-        mergeMetadata: (id, partial) => repo.mergeMetadata(id, partial),
-        offer: (sessionId, text) => eventBus.emit({
-          type: "usage_budget.resumable",
-          event_id: randomUUID(),
-          session_id: sessionId,
-          text,
-          ts: Math.floor(Date.now() / 1000),
-        }),
-      }))
-      .catch((err) => log.warn({ err }, "usage budget notice sweep failed"));
-  }, 10 * 60 * 1000);
-  usageBudgetNoticeTimer.unref?.();
   const controlJobs = new ControlJobsRepo(db);
   // プロセス再起動時は in-memory の WS 接続が全部消えているので、
   // sessions.ws_clients を 0 にリセットして整合性を保つ.
@@ -1007,9 +934,6 @@ export async function startBackend(): Promise<BackendHandle> {
   const harnessBlackbox = createHarnessBlackbox(db);
   const injectManualsRepo = new InjectManualsRepo(db);
   const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
-  // 子会社の日次トークン予算トラッカー。 subsidiary_id タグ付きセッションの当日消費を
-  // ログから直接合算する (グローバル予算と違い delta 累積は不要 = 冪等)。
-  const subsidiaryBudget = new SubsidiaryBudgetTracker({ sessionsRepo: repo });
   const publicUrlForDelegation = `http://${cfg.host}:${cfg.port}`;
   const excubitorClient = new ExcubitorClient();
   const contextLinks = createContextLinkResolver(excubitorClient);
@@ -1080,8 +1004,6 @@ export async function startBackend(): Promise<BackendHandle> {
     }
   };
   const consultationPublicationsRepo = new ConsultationPublicationsRepo(db);
-  // 公開の報奨 (personal-ai-budget.md §4 の `tabula`) は個人の AI 予算の後で組み立てるので、 公開時に遅延して参照する。
-  let consultationRewards: ConsultationRewardPort | null = null;
   const consultationPublications = new PublicationService({
     publications: consultationPublicationsRepo,
     consultations: new PrivateConsultationsRepo(db),
@@ -1091,7 +1013,6 @@ export async function startBackend(): Promise<BackendHandle> {
       token: readMetaSetting("services.tabula_import_token"),
     }),
     importPage: (connection, input) => importSharedPage(connection, input),
-    rewards: () => consultationRewards,
     log,
   });
   // 相談のファイル受け渡し (tech-consultation.md §6.4)。 Drive の鍵と親フォルダは設定画面で schema_meta に置く (Tabula と同じ 1 系統)。
@@ -1165,10 +1086,10 @@ export async function startBackend(): Promise<BackendHandle> {
   const projectCodesRepo = new ProjectCodesRepo(db);
   // バグ報告の受付 (bug-bounty.md §3)。 台帳へ書いてから応答し、 受付では外部を呼ばない。
   const bountyReportsRepo = new BountyReportsRepo(db);
-  // 受付より後段は個人の AI 予算の後で組み立てる (デプロイ通知からは遅延して参照する)。
+  // 受付より後段は後で組み立てる (デプロイ通知からは遅延して参照する)。
   let bountyRuntime: BountyRuntime | null = null;
   const bountyReportersRepo = new BountyReportersRepo(db);
-  // バウンティ企画 (§0 §18)。 受付の紐付け・報奨の上書き・案内 (クラシファイアと起動案内) が開催中の企画を読む。
+  // バウンティ企画 (§0 §18)。 受付の紐付け・案内 (クラシファイアと起動案内) が開催中の企画を読む。
   const bountyEvents = new BountyEventService({
     events: new BountyEventsRepo(db),
     projectCodes: () => projectCodesRepo.list().map((row) => row.code),
@@ -1529,7 +1450,7 @@ export async function startBackend(): Promise<BackendHandle> {
     log: createChildLogger("service-deployed"),
   };
   // デプロイで反映したバグ報告を閉じ、通知に「解決したバグ報告」の節を載せる (bug-bounty.md §7)。
-  // bug-bounty の組み立ては個人の AI 予算より後なので、ここでは遅延して参照する。
+  // bug-bounty の組み立てはここより後なので、遅延して参照する。
   serviceDeployed.lookup.resolvedBountyReports = async ({ code, currentHash, pullRequests }) => {
     const row = projectCodesRepo.findByCode(code) ?? matchProjectRow(projectCodesRepo.list(), code);
     if (!row || !bountyRuntime) return [];
@@ -2046,40 +1967,6 @@ export async function startBackend(): Promise<BackendHandle> {
   const costOneShotsRepo = costRuntime.oneShotsRepo;
   const isCostBlocked = () => (costMode === "off" ? false : costRuntime.tracker.isBlocked());
 
-  // 個人の AI 予算 (spec/feature/personal-ai-budget.md)。 全体・子会社の日次 budget は observability が
-  // 持ち、 ここへは「超過中か」だけを渡す。 消費の計上は Cc 本体だけが周期で回す (baseline は DB)。
-  const personalBudget = createPersonalBudget({
-    db,
-    subsidiaryMonthlyDefault: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.personal_monthly_token_budget ?? null,
-    isGlobalOver: isCostBlocked,
-    readSetting: readMetaSetting,
-    log,
-  });
-  consultationRewards = personalBudget.rewards;
-  const personalBudgetConsumption = new PersonalBudgetConsumption({
-    sessions: () => repo
-      .listSessionsSeenSince(Math.floor(Date.now() / 1000) - PERSONAL_BUDGET_SESSION_WINDOW_SEC)
-      .map(consumptionSessionOf),
-    readTotal: async (sessionId) => {
-      const session = repo.findSession(sessionId);
-      if (!session) return null;
-      return (await readSessionUsage(session, transcriptLogs))?.total ?? null;
-    },
-    people: personalBudget.people,
-    usage: personalBudget.usage,
-    monthlyLimit: personalBudget.monthlyLimit,
-    isSubsidiaryOver: async (subsidiaryId) => {
-      const subsidiary = subsidiaryRepo.find(subsidiaryId);
-      return subsidiary ? subsidiaryBudget.isOverBudget(subsidiary) : false;
-    },
-    log,
-  });
-  const personalBudgetConsumptionLoop = startPeriodic({
-    name: "personal budget consumption",
-    intervalMs: PERSONAL_BUDGET_SAMPLE_INTERVAL_MS,
-    run: () => personalBudgetConsumption.sampleOnce(),
-    log,
-  });
   // バグバウンティの受付より後段 (仕分け・再審・修正・反映確認・管理面・公開面、bug-bounty.md §5-§8.2)。
   bountyRuntime = createBountyRuntime({
     db,
@@ -2093,7 +1980,6 @@ export async function startBackend(): Promise<BackendHandle> {
       bindings: actioBindings,
       transport: actioTransport,
     },
-    rewards: personalBudget.rewards,
     events: bountyEvents,
     sessions: {
       find: (id) => repo.findSession(id),
@@ -2679,7 +2565,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // 本社モニターの「本社/子会社別コスト」用。 子会社 Bot は manager が baseDiscordDeps を
     // そのまま使うが、 monitor 側で subsidiary モード時は無視するので渡しても害は無い。
     listSubsidiaries: () =>
-      subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name, daily_token_budget: s.daily_token_budget })),
+      subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
     concordiaUrl: publicUrl,
     suppressQuestionMention: (sessionId) => remoteSessionSite?.isHqLaunched(sessionId) === true,
     routeFederationIngress: (input) => federation.routeIngress({
@@ -2855,8 +2741,6 @@ export async function startBackend(): Promise<BackendHandle> {
     // 子会社 Bot は本社と同じ application_id / bot token を使う (同一 Bot を別 guild に招待)。
     headOfficeDiscord: () => resolveDiscordConfig(discordConfig, secretBox),
     runClaude,
-    budgetTracker: subsidiaryBudget,
-    personalBudget: personalBudget.dispatch,
     baseDiscordDeps: () => {
       // resolveConfig / subsidiary は manager が差し替える。本社の runtime state と再訪通知
       // callback は子会社へ渡さない (別 guild の投稿で本社向け通知を発火させないため)。
@@ -3115,13 +2999,6 @@ export async function startBackend(): Promise<BackendHandle> {
     useCaseService,
     useCaseCorrections: useCaseCorrectionsRepo,
     requesterProfiles: requesterProfilesRepo,
-    personalBudget: {
-      people: personalBudget.people,
-      ledger: personalBudget.ledger,
-      view: personalBudget.view,
-      adjustments: personalBudget.adjustments,
-      subsidiaryExists: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.mode === "subsidiary",
-    },
     consultationIntakes: consultationIntakesRepo,
     orgBudget: orgBudget.budget,
     // プロジェクトを持たない相談部署の作業ディレクトリ (tech-consultation.md §6)。 役職ごとのフォルダを置く場所で、
@@ -3134,13 +3011,6 @@ export async function startBackend(): Promise<BackendHandle> {
     consultationDrive,
     privateConsultations: new PrivateConsultationsRepo(db),
     publishedConsultations: consultationPublicationsRepo,
-    usageBudgets: {
-      repo: usageBudgetsRepo,
-      tracker: usageBudgetTracker,
-      multipliers: usageBudgetMultipliersRepo,
-      invalidateRoleCache: () => roleMultiplierResolver.invalidate(),
-      discordRoles: () => listGuildRoles(discordRoleClients()),
-    },
     privateChannels: new PrivateChannelsRepo(db),
     bountyIntake,
     openBountyEvents: () => openBountyEventNotices(bountyEvents),
@@ -3224,7 +3094,6 @@ export async function startBackend(): Promise<BackendHandle> {
     harnessRunClaude: runClaude,
     harnessBlackbox,
     subsidiaryManager,
-    subsidiaryBudget,
     subsidiaryDiscordRead,
     teamDiscussionAttachments: { db, fetcher: teamAttachmentFetcher },
     adminState,
@@ -4283,7 +4152,6 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   resources.own("cost runtime", () => costRuntime.stop());
   resources.own("taskflow status reconcile", () => taskStatusReconcile.stop());
-  resources.own("personal budget consumption", () => personalBudgetConsumptionLoop.stop());
   resources.own("bug bounty", () => bountyLoop.stop());
   resources.own("org budget", () => orgBudget.stop());
   resources.own("org key one-shot budget", () => installOrgKeyOneShotBudget(null));

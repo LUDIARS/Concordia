@@ -137,24 +137,6 @@ type ConcordiaEventPayload =
       tabula_ready: boolean;
       ts: number;
     }
-  /**
-   * 月次予算の閾値 (80 / 100%) に達した知らせ (spec/feature/usage-budgets.md §5)。
-   * ユーザーは本社 Bot が本人へ DM、 チームはチームを持つ Bot がチームのコスト面へ投稿する。
-   */
-  | {
-      type: "usage_budget.notice";
-      event_id: string;
-      scope: "user" | "team";
-      target_id: string;
-      threshold: 80 | 100;
-      text: string;
-      ts: number;
-    }
-  /**
-   * 予算切れで中断したセッションの予算が戻った (spec/feature/usage-budgets.md §5.3)。
-   * そのセッションを持つ Bot が、 セッションのスレッドへ「再開」ボタンを出す。
-   */
-  | { type: "usage_budget.resumable"; event_id: string; session_id: string; text: string; ts: number }
   /** 報告用プライベートチャンネルの作成依頼 (spec/feature/private-channels.md §2)。 本社 Bot が作る。 */
   | { type: "discord.private_channel.requested"; event_id: string; private_channel_id: string; ts: number }
   /** Test フォーラムの閉じたスレッドの一括削除 (revisor-test-forum-sync.md)。 その会社 (本社 = null) の Bot だけが処理する。 */
@@ -323,7 +305,6 @@ export function eventSessionId(event: ConcordiaEvent): string | null {
     case "session.ended":
     case "session.event":
     case "session.task_changed":
-    case "usage_budget.resumable":
       return event.session_id;
     case "transcript.frame":
     case "session.inject":

@@ -37,7 +37,6 @@ function setup() {
     actio: { createIssueTask: async () => ({ ok: true, taskRef: "actio:t1" }), taskStatus: async () => "open" },
     prs: { prOfSession: () => null, sessionsOfTask: () => [] },
     notifier: { replyToReporter: async () => true, notifyAuthority: async () => true },
-    rewards: { requestReward: () => ({ status: "granted", entry: { tokens: 500_000 } }), revokeReward: () => ({ status: "not_granted" }) },
     sessionActive: () => true,
     hotfixDailyLimit: () => 5,
   });
@@ -172,7 +171,7 @@ describe("public read API (bug-bounty.md §8, CC-BOUNTY-INV-07)", () => {
     expect(body.reports.map((row) => row.report_id)).toEqual([visible.id]);
     expect(body.reports[0]).toEqual({
       report_id: visible.id, project: "Cc", title: "スレッドが作られない", summary: "spawn 後にスレッドが無い", severity: "s3",
-      status: "fix_pending", reporter: "匿名", reward_tokens: null, received_at: expect.any(Number), deployed_at: null,
+      status: "fix_pending", reporter: "匿名", received_at: expect.any(Number), deployed_at: null,
       actio_source_ref: visible.id,
     });
     const text = JSON.stringify(body);

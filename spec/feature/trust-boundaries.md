@@ -29,9 +29,9 @@ adapters. Gateway / Socket Mode supplies the triggering platform user ID.
 Spawn and delegation require that user ID to hold the `session_spawn`
 capability in the staff roster (`staff_members`, see
 [staff-roster.md](staff-roster.md)). Since 2026-10-03 its minimum role is
-ヒラ社員, so any identified user may launch without approval; spending is bounded
-by the monthly budgets and the per-company concurrent-session cap
-([usage-budgets.md](usage-budgets.md) §5 / §9). A missing ID or an uninjected
+ヒラ社員, so any identified user may launch without approval. The monthly budgets were
+removed (B10); organisation-key spending and concurrent sessions are bounded by
+[org-key-budget.md](org-key-budget.md). A missing ID or an uninjected
 permission checker still denies the launch (fail-closed). The reaction workflow switch does not bypass
 or disable this launch check.
 

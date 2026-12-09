@@ -9,7 +9,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const openEvent: BountyEvent = {
   id: "be_a", title: "秋のバグ探し", starts_at: 1_790_000_000_000, ends_at: 1_790_600_000_000, projects: ["Cc", "Ar"],
-  channels: ["discord", "session"], guidance: "通知まわり", reward_override: { s2: 700_000 }, ended_early_at: null, ended_by: null,
+  channels: ["discord", "session"], guidance: "通知まわり", ended_early_at: null, ended_by: null,
   created_by: "webui-admin", created_at: 1, updated_at: 1, phase: "open",
 };
 
@@ -22,16 +22,15 @@ async function type(input: HTMLInputElement, value: string) {
 }
 
 describe("BountyEvents (bug-bounty.md §8.2 §18)", () => {
-  it("converts the form to the API shape and leaves blank overrides to the defaults", () => {
+  it("converts the form to the API shape without a reward override (org-key-budget.md D5)", () => {
     const starts = toLocalInput(1_790_000_000_000);
     expect(new Date(starts).getTime()).toBe(1_790_000_000_000 - (1_790_000_000_000 % 60_000));
     expect(toEventInput({
       title: " 秋 ", starts, ends: toLocalInput(1_790_600_000_000), projects: "Cc, Ar、At", channels: ["discord"], guidance: " g ",
-      override: { s1: "", s2: "700000", s3: " ", s4: "" },
-    })).toMatchObject({ title: "秋", projects: ["Cc", "Ar", "At"], channels: ["discord"], guidance: "g", reward_override: { s2: 700_000 } });
-    expect(toEventInput({
-      title: "x", starts, ends: starts, projects: "Cc", channels: ["session"], guidance: "", override: { s1: "", s2: "", s3: "", s4: "" },
-    }).reward_override).toBeNull();
+    })).toEqual({
+      title: "秋", starts_at: new Date(starts).getTime(), ends_at: 1_790_600_000_000 - (1_790_600_000_000 % 60_000),
+      projects: ["Cc", "Ar", "At"], channels: ["discord"], guidance: "g",
+    });
   });
 
   it("lists events, creates one through the admin API and shows the refusal reason", async () => {
@@ -49,7 +48,7 @@ describe("BountyEvents (bug-bounty.md §8.2 §18)", () => {
     await act(async () => { root.render(<BountyEvents events={[openEvent]} onChanged={onChanged} />); });
     expect(container.textContent).toContain("秋のバグ探し");
     expect(container.textContent).toContain("開催中");
-    expect(container.textContent).toContain("s2: 700000");
+    expect(container.textContent).not.toContain("報奨");
 
     const button = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label)!;
     await act(async () => { button("企画を作る").click(); });
@@ -61,7 +60,7 @@ describe("BountyEvents (bug-bounty.md §8.2 §18)", () => {
     await act(async () => { button("保存").click(); });
     expect(calls.at(-1)).toMatchObject({
       url: "/v1/admin/bounty/events", method: "POST",
-      body: { title: "冬のバグ探し", projects: ["Zz"], channels: ["discord", "session"], reward_override: null },
+      body: { title: "冬のバグ探し", projects: ["Zz"], channels: ["discord", "session"] },
     });
     expect(container.textContent).toContain("登録されていないプロジェクトコードがあります。");
     expect(onChanged).not.toHaveBeenCalled();

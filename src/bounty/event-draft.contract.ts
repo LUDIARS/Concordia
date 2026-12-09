@@ -1,7 +1,7 @@
 /** @implements SPEC-BOUNTY-EVENT */
 /**
  * C-2: an event draft is refused when the period is empty or reversed, there is no target project, a target
- * code is not registered, there is no intake channel, or a reward override is negative. Editing a started
+ * code is not registered, or there is no intake channel. Editing a started
  * event cannot drop a target project, and an ended event cannot be edited (spec/feature/bug-bounty.md §8.2 §18.3).
  */
 interface Draft {
@@ -9,7 +9,6 @@ interface Draft {
   endsAt?: unknown;
   projects?: unknown;
   channels?: unknown;
-  rewardOverride?: unknown;
 }
 
 interface Current {
@@ -25,7 +24,7 @@ export default {
     input: { draft?: Draft; current?: Current | null; registeredCodes?: readonly string[]; now?: unknown } | undefined,
   ): boolean {
     if (!result || typeof result !== "object" || !input || typeof input.now !== "number") return false;
-    const outcome = result as { ok?: unknown; value?: { startsAt: number; endsAt: number; projects: string[]; channels: string[]; rewardOverride: Record<string, number> | null } };
+    const outcome = result as { ok?: unknown; value?: { startsAt: number; endsAt: number; projects: string[]; channels: string[] } };
     const current = input.current ?? null;
     const now = input.now;
     if (current) {
@@ -36,11 +35,9 @@ export default {
     const value = outcome.value;
     if (!value) return false;
     const registered = new Set(input.registeredCodes ?? []);
-    const overrides = value.rewardOverride ? Object.values(value.rewardOverride) : [];
     const valid = value.startsAt < value.endsAt
       && value.projects.length > 0 && value.projects.every((code) => registered.has(code))
-      && value.channels.length > 0
-      && overrides.every((tokens) => Number.isInteger(tokens) && tokens >= 0);
+      && value.channels.length > 0;
     if (!valid) return false;
     if (current && current.startsAt <= now) {
       return current.projects.every((code) => value.projects.includes(code)) && value.startsAt === current.startsAt;

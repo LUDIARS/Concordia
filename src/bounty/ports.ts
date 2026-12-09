@@ -1,7 +1,7 @@
 /**
  * bug-bounty の use case が他ドメインを使う口 (spec/feature/bug-bounty.md §12)。
  *
- * Actio・Revisor・委託の起動・個人の AI 予算・通知は port 越しに使い、bug-bounty から他ドメインの表を
+ * Actio・Revisor・委託の起動・通知は port 越しに使い、bug-bounty から他ドメインの表を
  * 直接書かない。 実装 (adapter) は bootstrap が組み立てる。
  *
  * @implements SPEC-BOUNTY-TRIAGE
@@ -119,24 +119,6 @@ export interface BountyNotifierPort {
   replyToReporter(report: BountyReportRow, message: string): Promise<boolean>;
   /** 権限者へ知らせる。 */
   notifyAuthority(message: string): Promise<boolean>;
-}
-
-/** 個人の AI 予算の報奨の口 (personal-budget/reward-service.ts の PersonalBudgetRewardPort と同じ形)。 */
-export interface BountyRewardPort {
-  requestReward(request: {
-    kind: "bounty";
-    sourceRef: string;
-    /** 個人の AI 予算が識別できるのは Discord / Slack の人だけ。 それ以外は null で渡し、予算側が理由付きで見送る。 */
-    recipient: { subsidiaryId: string | null; platform: "discord" | "slack" | null; platformUserId: string | null };
-    severity?: "s1" | "s2" | "s3" | "s4" | null;
-    /** 報告が紐付いた企画の報奨の上書き (bug-bounty.md §18.4)。 無ければ予算側の既定値。 */
-    tokensOverride?: number | null;
-  }):
-    | { status: "granted" | "existing"; entry: { tokens: number } }
-    | { status: "skipped"; reason: string; detail: string };
-  revokeReward(request: { kind: "bounty"; sourceRef: string; reason: string }):
-    | { status: "revoked" | "existing"; entry: { tokens: number } }
-    | { status: "not_granted" };
 }
 
 /** 委託の run が終わったか。 */

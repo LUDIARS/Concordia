@@ -50,8 +50,8 @@ describe("子会社 guild で使えるコマンド", () => {
     expect(isSubsidiarySessionSurface(surface("bounty:modal:report", { button: false }))).toBe(true);
   });
 
-  it("予算切れで中断したセッションの「再開」ボタンは通す", () => {
-    expect(isSubsidiarySessionSurface(surface("budget:resume:lictor-1"))).toBe(true);
+  it("予算切れの「再開」ボタンは外したので通さない (org-key-budget.md §11.1 の B10)", () => {
+    expect(isSubsidiarySessionSurface(surface("budget:resume:lictor-1"))).toBe(false);
   });
 
   it("コマンド interaction はコマンド名で判定する", () => {

@@ -29,7 +29,6 @@ import type { BountyEventError, BountyEventService, BountyEventView } from "../b
 const ADMIN_ACTOR = "webui-admin";
 
 const Time = z.number().int().positive();
-const Override = z.record(z.enum(["s1", "s2", "s3", "s4"]), z.number().int().min(0)).nullable();
 
 const EventSchema = z.object({
   title: z.string().max(MAX_BOUNTY_EVENT_TITLE_CHARS * 2),
@@ -38,7 +37,6 @@ const EventSchema = z.object({
   projects: z.array(z.string().max(64)).max(MAX_BOUNTY_EVENT_PROJECTS * 2),
   channels: z.array(z.enum(BOUNTY_EVENT_CHANNELS as unknown as [string, ...string[]])).max(BOUNTY_EVENT_CHANNELS.length),
   guidance: z.string().max(MAX_BOUNTY_EVENT_GUIDANCE_CHARS * 2).optional(),
-  reward_override: Override.optional(),
 }).strict();
 
 const EventPatchSchema = EventSchema.partial().strict();
@@ -50,7 +48,6 @@ const STATUS: Readonly<Record<BountyEventError, 400 | 404 | 409>> = {
   projects_invalid: 400,
   unknown_project: 400,
   channels_invalid: 400,
-  reward_override_invalid: 400,
   event_projects_reduced: 409,
   event_started: 409,
   event_ended: 409,
@@ -72,7 +69,6 @@ export function bountyEventBody(event: BountyEventView): Record<string, unknown>
     projects: event.projects,
     channels: event.channels,
     guidance: event.guidance,
-    reward_override: event.rewardOverride,
     ended_early_at: event.endedEarlyAt,
     ended_by: event.endedBy,
     created_by: event.createdBy,
@@ -90,7 +86,6 @@ function toDraft(input: z.infer<typeof EventPatchSchema>): BountyEventDraft {
     ...(input.projects !== undefined ? { projects: input.projects } : {}),
     ...(input.channels !== undefined ? { channels: input.channels } : {}),
     ...(input.guidance !== undefined ? { guidance: input.guidance } : {}),
-    ...(input.reward_override !== undefined ? { rewardOverride: input.reward_override } : {}),
   };
 }
 

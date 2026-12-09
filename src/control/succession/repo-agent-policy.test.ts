@@ -22,7 +22,7 @@ describe("isRepoMismatchDenial (§3.1, INV-6)", () => {
     expect(isRepoMismatchDenial({ rule: "outside-scope", decision: "warn" })).toBe(false);
   });
 
-  it.each(["no-main-push", "consultation-secret", "bash-known-hazard", "inquiry-read-only", "usage-budget", "strong-model-impl"])(
+  it.each(["no-main-push", "consultation-secret", "bash-known-hazard", "inquiry-read-only", "strong-model-impl"])(
     "安全上の rule %s は契機にしない", (rule) => {
       expect(isRepoMismatchDenial({ rule, decision: "deny" })).toBe(false);
     },

@@ -37,10 +37,6 @@ export interface SubsidiaryRow {
   guard_model: string;
   guard_scope: string;
   home_cwd: string | null;
-  /** 日次トークン予算 (0 = 無制限)。 当日の子会社消費がこれ以上なら受付を止める。 */
-  daily_token_budget: number;
-  /** 個人の月間分の既定値 (0 = 上限なし)。 spec/feature/personal-ai-budget.md §3。 */
-  personal_monthly_token_budget: number;
   /** 子会社が起動する delegation の既定チーム。NULL はチーム未指定。 */
   default_team_id: string | null;
   created_at: number;
@@ -129,8 +125,6 @@ export interface CreateSubsidiaryInput {
   app_token_enc?: string | null;
   guard_model?: string;
   guard_scope?: string;
-  daily_token_budget?: number;
-  personal_monthly_token_budget?: number;
   default_team_id?: string | null;
 }
 
@@ -148,8 +142,6 @@ export interface UpdateSubsidiaryInput {
   app_token_enc?: string | null;
   guard_model?: string;
   guard_scope?: string;
-  daily_token_budget?: number;
-  personal_monthly_token_budget?: number;
   default_team_id?: string | null;
 }
 
@@ -178,9 +170,9 @@ export class SubsidiaryRepo {
       INSERT INTO subsidiaries(
         id, name, display_name, description, platform, mode, enabled,
         guild_id, application_id, channel_id, bot_token_enc, app_token_enc,
-        guard_model, guard_scope, daily_token_budget, personal_monthly_token_budget, default_team_id,
+        guard_model, guard_scope, default_team_id,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       input.name,
@@ -196,8 +188,6 @@ export class SubsidiaryRepo {
       input.app_token_enc ?? null,
       input.guard_model?.trim() || "sonnet",
       input.guard_scope ?? "",
-      sanitizeBudget(input.daily_token_budget),
-      sanitizeBudget(input.personal_monthly_token_budget),
       input.default_team_id ?? null,
       now,
       now,
@@ -222,8 +212,6 @@ export class SubsidiaryRepo {
         app_token_enc  = ?,
         guard_model    = ?,
         guard_scope    = ?,
-        daily_token_budget = ?,
-        personal_monthly_token_budget = ?,
         default_team_id = ?,
         updated_at     = ?
       WHERE id = ?
@@ -240,10 +228,6 @@ export class SubsidiaryRepo {
       patch.app_token_enc !== undefined ? patch.app_token_enc : cur.app_token_enc,
       patch.guard_model?.trim() || cur.guard_model,
       patch.guard_scope ?? cur.guard_scope,
-      patch.daily_token_budget !== undefined ? sanitizeBudget(patch.daily_token_budget) : cur.daily_token_budget,
-      patch.personal_monthly_token_budget !== undefined
-        ? sanitizeBudget(patch.personal_monthly_token_budget)
-        : cur.personal_monthly_token_budget,
       patch.default_team_id !== undefined ? patch.default_team_id : cur.default_team_id,
       Date.now(),
       id,
@@ -574,10 +558,4 @@ export class SubsidiaryRepo {
     }
     return out;
   }
-}
-
-/** 予算値を 0 以上の整数に丸める (負値・NaN・少数は 0 扱いに正規化)。 */
-function sanitizeBudget(v: number | undefined): number {
-  if (v === undefined || !Number.isFinite(v) || v <= 0) return 0;
-  return Math.floor(v);
 }

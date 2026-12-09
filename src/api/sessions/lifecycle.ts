@@ -49,7 +49,6 @@ import { takeStagedLaunchBrief } from "../../control/launch-brief/successor-spaw
 import { isLictorWrapped } from "./inject-receiver-policy.js";
 import { scheduleStartupDelivery } from "./startup-delivery.js";
 import type { LaunchBrief } from "../../control/launch-brief/delivery-watch.js";
-import { INHERITED_REQUESTER_METADATA_KEY } from "../../personal-budget/session-facts.js";
 
 /** 依頼文の到達を transcript の user 発言で確認できる provider。 */
 const LAUNCH_BRIEF_PROVIDERS: ReadonlySet<string> = new Set(["claude-code", "codex-cli"]);
@@ -197,11 +196,6 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       if (claimed?.memoriaTaskId) meta.memoria_task_id = claimed.memoriaTaskId;
       if (claimed?.requesterDiscordUserId) {
         meta.discord_requester_user_id = claimed.requesterDiscordUserId;
-      }
-      // 委託の親から引き継いだ依頼者は帰属専用の別キーへ焼く。 discord_requester_user_id へ
-      // 書くと起動通知などのメンションが飛ぶため混ぜない (spec/feature/personal-ai-budget.md §3)。
-      if (claimed?.budgetRequester) {
-        meta[INHERITED_REQUESTER_METADATA_KEY] = { ...claimed.budgetRequester };
       }
       if (claimed?.sourceDiscordGuildId) {
         meta.discord_source_guild_id = claimed.sourceDiscordGuildId;

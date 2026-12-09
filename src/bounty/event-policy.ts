@@ -1,28 +1,22 @@
 /**
  * バグバウンティ企画の判断 (spec/feature/bug-bounty.md §0 §8.2 §18)。 純関数。
  *
- * 企画は「報告の受付条件」ではなく、期間・対象プロジェクト・受付口・案内文・報奨の上書きを持つ催し
+ * 企画は「報告の受付条件」ではなく、期間・対象プロジェクト・受付口・案内文を持つ催し
  * (2026-10-04 訂正「報告は常時できる」を維持)。 開催中の企画に当たる報告だけを受付時に企画へ紐付ける。
  *
+ * 報奨の上書き (AI の利用枠の加算量) は、個人の AI 予算の報酬分と一緒に外した (spec/feature/org-key-budget.md §12 の D5)。
+ *
  * @implements SPEC-BOUNTY-EVENT
- * @implements SPEC-BOUNTY-REWARD
  */
 
-import type { BountySeverity } from "../db/bounty-reports-repo.js";
 import { BOUNTY_INTAKE_PLATFORMS, type BountyIntakePlatform } from "./intake.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:cb9ebb77 */
 import augurContract_e4d0e09b from './event-match.contract.js'; /* augur-inject:contract-predicate:1185b9d5 */
 import augurContract_ffb59e76 from './event-draft.contract.js'; /* augur-inject:contract-predicate:4d3d4a09 */
-import augurContract_5f996d38 from './event-reward.contract.js'; /* augur-inject:contract-predicate:1c966cb4 */
 
 /** 企画の対象にできる受付口。 受付の platform と同じ値。 */
 export type BountyEventChannel = BountyIntakePlatform;
 export const BOUNTY_EVENT_CHANNELS: readonly BountyEventChannel[] = BOUNTY_INTAKE_PLATFORMS;
-
-const SEVERITIES: readonly BountySeverity[] = ["s1", "s2", "s3", "s4"];
-
-/** 深刻度ごとの報奨の加算量の上書き。 無い深刻度は個人の AI 予算の既定値を使う。 */
-export type BountyRewardOverride = Partial<Record<BountySeverity, number>>;
 
 export interface BountyEvent {
   id: string;
@@ -33,7 +27,6 @@ export interface BountyEvent {
   projects: readonly string[];
   channels: readonly BountyEventChannel[];
   guidance: string;
-  rewardOverride: BountyRewardOverride | null;
   /** 早期終了した時刻。 終了を前倒しする。 */
   endedEarlyAt: number | null;
 }
@@ -43,8 +36,6 @@ export type BountyEventPhase = "scheduled" | "open" | "ended";
 export const MAX_BOUNTY_EVENT_TITLE_CHARS = 100;
 export const MAX_BOUNTY_EVENT_GUIDANCE_CHARS = 1000;
 export const MAX_BOUNTY_EVENT_PROJECTS = 50;
-/** 個人の AI 予算の 1 件の上限 (personal-budget の MAX_TOKENS_PER_ENTRY) と同じ。 予算側でも頭打ちにする。 */
-export const MAX_BOUNTY_EVENT_REWARD_TOKENS = 1_000_000_000;
 
 /** 早期終了を考えた実際の終了時刻。 */
 export function bountyEventEnd(event: Pick<BountyEvent, "endsAt" | "endedEarlyAt">): number {
@@ -101,7 +92,6 @@ export interface BountyEventDraft {
   projects?: readonly string[];
   channels?: readonly string[];
   guidance?: string;
-  rewardOverride?: Readonly<Record<string, number>> | null;
 }
 
 export interface BountyEventDraftInput {
@@ -120,7 +110,6 @@ export type BountyEventDraftError =
   | "projects_invalid"
   | "unknown_project"
   | "channels_invalid"
-  | "reward_override_invalid"
   | "event_projects_reduced"
   | "event_started"
   | "event_ended";
@@ -158,38 +147,14 @@ export function validateBountyEventDraft(input: BountyEventDraftInput): BountyEv
   }
   const channels = BOUNTY_EVENT_CHANNELS.filter((channel) => channelInput.includes(channel));
   if (channels.length === 0) return { ok: false, error: "channels_invalid" };
-  const override = draft.rewardOverride === undefined ? current?.rewardOverride ?? null : normalizeOverride(draft.rewardOverride);
-  if (override === "invalid") return { ok: false, error: "reward_override_invalid" };
   if (current && current.startsAt <= now) {
     if (startsAt !== current.startsAt) return { ok: false, error: "event_started" };
     if (!current.projects.every((code) => projects.includes(code))) return { ok: false, error: "event_projects_reduced" };
   }
-  return { ok: true, value: { title, startsAt, endsAt, projects, channels, guidance, rewardOverride: override } };
+  return { ok: true, value: { title, startsAt, endsAt, projects, channels, guidance } };
 }
 // @ts-expect-error augur-inject
 validateBountyEventDraft = contract(validateBountyEventDraft, { ...augurContract_ffb59e76, contractId: 'bounty-event-C-2', mode: 'observe', sample: 1, where: 'src/bounty/event-policy.ts:135', rule: 'contract-wrap', id: 'ffb59e76' }); /* augur-inject:contract-wrap:ffb59e76 */
-
-/** 報告の深刻度に対する企画の報奨の上書き。 無ければ null (個人の AI 予算の既定値を使う)。 */
-export function bountyEventRewardOverride(
-  event: Pick<BountyEvent, "rewardOverride"> | null,
-  severity: BountySeverity | null,
-): number | null {
-  if (!event?.rewardOverride || !severity) return null;
-  return event.rewardOverride[severity] ?? null;
-}
-// @ts-expect-error augur-inject
-bountyEventRewardOverride = contract(bountyEventRewardOverride, { ...augurContract_5f996d38, contractId: 'bounty-event-C-3', mode: 'observe', sample: 1, where: 'src/bounty/event-policy.ts:165', rule: 'contract-wrap', id: '5f996d38' }); /* augur-inject:contract-wrap:5f996d38 */
-
-function normalizeOverride(raw: Readonly<Record<string, number>> | null): BountyRewardOverride | null | "invalid" {
-  if (raw === null) return null;
-  const result: BountyRewardOverride = {};
-  for (const [key, tokens] of Object.entries(raw)) {
-    if (!(SEVERITIES as readonly string[]).includes(key)) return "invalid";
-    if (!Number.isInteger(tokens) || tokens < 0 || tokens > MAX_BOUNTY_EVENT_REWARD_TOKENS) return "invalid";
-    result[key as BountySeverity] = tokens;
-  }
-  return Object.keys(result).length > 0 ? result : null;
-}
 
 function isTime(value: number | undefined): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;

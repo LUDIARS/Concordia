@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
-import { BountyEventsRepo } from "../db/bounty-events-repo.js";
 import { BountyReportsRepo } from "../db/bounty-reports-repo.js";
 import { createBountyFlow } from "./composition.js";
 import type { BountyActioPort, BountyRunStatus } from "./ports.js";
@@ -13,7 +12,6 @@ function setup(options: { companyId?: string | null; revisorWorkflow?: string | 
   const db = makeTestDb();
   const reports = new BountyReportsRepo(db);
   const reporters = new BountyReportersRepo(db);
-  const events = new BountyEventsRepo(db);
   const companyId = options.companyId === undefined ? "sub_a" : options.companyId;
   const reporter = reporters.findOrCreate({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, 1);
   reporters.setPublicName({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, "neco", 1);
@@ -35,10 +33,6 @@ function setup(options: { companyId?: string | null; revisorWorkflow?: string | 
   const prBySession = new Map<string, string>();
   const replies: Array<{ id: string; message: string }> = [];
   const authority: string[] = [];
-  const rewards = {
-    requestReward: vi.fn(() => ({ status: "granted" as const, entry: { tokens: 1_000_000 } })),
-    revokeReward: vi.fn(() => ({ status: "revoked" as const, entry: { tokens: 1_000_000 } })),
-  };
   const flow = createBountyFlow({
     ledger: reports,
     reporters,
@@ -55,10 +49,8 @@ function setup(options: { companyId?: string | null; revisorWorkflow?: string | 
       replyToReporter: async (report, message) => { replies.push({ id: report.id, message }); return true; },
       notifyAuthority: async (message) => { authority.push(message); return true; },
     },
-    rewards,
     sessionActive: () => true,
     hotfixDailyLimit: () => options.hotfixLimit ?? 5,
-    events,
   });
   const submit = (key: string, project: string | null = "Cc", eventId: string | null = null) => reports.create({
     subsidiary_id: companyId, project_code: project, reporter_kind: "person", reporter_id: reporter.id,
@@ -66,7 +58,7 @@ function setup(options: { companyId?: string | null; revisorWorkflow?: string | 
     repro_steps: "/spawn", intake_platform: "discord", intake_key: `discord:${key}`,
     intake_ref_json: JSON.stringify({ channel_id: "55555" }), status: "received", event_id: eventId,
   }, { actor_kind: "human", actor_id: reporter.id }).row;
-  return { db, events, reports, reporters, reporter, flow, runs, launches, delegation, actio, actioState, prBySession, replies, authority, rewards, submit };
+  return { db, reports, reporters, reporter, flow, runs, launches, delegation, actio, actioState, prBySession, replies, authority, submit };
 }
 
 const acceptedResult = {
@@ -74,7 +66,7 @@ const acceptedResult = {
   public_title: "スレッドが作られない", public_summary: "spawn 後にスレッドが無い", reason: "再現した",
 };
 
-describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy → reward", () => {
+describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", () => {
   it("launches a read-only triage, accepts the result only from that run's session, and carries the report to deployment", async () => {
     const t = setup();
     const report = t.submit("1");
@@ -101,47 +93,24 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy �
     await t.flow.tick();
     expect(t.reports.find(report.id)).toMatchObject({ status: "fix_submitted", fix_pr: "42" });
 
-    // デプロイの変更に PR が含まれたら反映済みにし、報奨を依頼する。
+    // デプロイの変更に PR が含まれたら反映済みにし、報告者に知らせる (報奨は無い: org-key-budget.md D5)。
     const resolved = await t.flow.resolveDeployment({ project: "Cc", code: "concordia", hash: "abcdef1234567", pullRequests: [41, 42] });
     expect(resolved).toEqual([{ reportId: report.id, title: "スレッドが作られない", reporter: "neco" }]);
-    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", deploy_code: "concordia", reward_state: "granted", reward_tokens: 1_000_000 });
-    expect(t.rewards.requestReward).toHaveBeenCalledWith(expect.objectContaining({
-      kind: "bounty", sourceRef: report.id, severity: "s2",
-      recipient: { subsidiaryId: "sub_a", platform: "discord", platformUserId: USER },
-    }));
-    expect(t.replies.at(-1)!.message).toContain("1,000,000");
+    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", deploy_code: "concordia", reward_state: null, reward_tokens: null });
+    expect(t.replies.at(-1)!.message).toContain("反映");
+    expect(t.replies.at(-1)!.message).not.toContain("報奨");
     // 同じデプロイの再送では何も起きない。
     expect(await t.flow.resolveDeployment({ project: "Cc", code: "concordia", hash: "abcdef1234567", pullRequests: [42] })).toEqual([]);
   });
 
-  it("passes the bounty event's reward override for the report's severity (bug-bounty.md §18.4)", async () => {
-    const t = setup();
-    const event = t.events.create({
-      title: "秋のバグ探し", startsAt: 1, endsAt: Date.now() + 3_600_000, projects: ["Cc"], channels: ["discord"], guidance: "",
-      rewardOverride: { s2: 750_000 },
-    }, "webui-admin", 1);
-    const linked = t.submit("ev", "Cc", event.id);
-    await t.flow.tick();
-    await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: linked.id, raw: { ...acceptedResult, hotfix_eligible: false } });
-    expect(await t.flow.close.manualClose({ reportId: linked.id, actor: "webui-admin", evidence: "本番で確認" })).toEqual({ ok: true });
-    expect(t.rewards.requestReward).toHaveBeenLastCalledWith(expect.objectContaining({ sourceRef: linked.id, severity: "s2", tokensOverride: 750_000 }));
-
-    const outside = t.submit("plain");
-    await t.flow.tick();
-    await t.flow.triage.acceptResult({ sessionId: "child-2", reportId: outside.id, raw: { ...acceptedResult, hotfix_eligible: false } });
-    await t.flow.close.manualClose({ reportId: outside.id, actor: "webui-admin", evidence: "本番で確認" });
-    expect(t.rewards.requestReward).toHaveBeenLastCalledWith(expect.objectContaining({ sourceRef: outside.id, tokensOverride: null }));
-  });
-
-  it("does not grant a reward to a head-office reporter and records why", async () => {
+  it("closes a head-office report by hand without recording a reward (org-key-budget.md D5)", async () => {
     const t = setup({ companyId: null });
     const report = t.submit("hq");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { ...acceptedResult, hotfix_eligible: false } });
     expect(t.reports.find(report.id)!.status).toBe("fix_pending");
     expect(await t.flow.close.manualClose({ reportId: report.id, actor: "webui-admin", evidence: "本番で確認" })).toEqual({ ok: true });
-    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", reward_state: "skipped", reward_note: "headquarters", close_evidence: "本番で確認" });
-    expect(t.rewards.requestReward).not.toHaveBeenCalled();
+    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", reward_state: null, reward_note: null, close_evidence: "本番で確認" });
   });
 
   it("counts invalid results and lost runs, and hands the report to an authority after three failures", async () => {
@@ -237,18 +206,5 @@ describe("bug-bounty judgement (SPEC-BOUNTY-APPEAL, CC-BOUNTY-INV-08)", () => {
     const changed = t.reports.events(report.id).find((event) => event.kind === "verdict_changed" && event.from_value?.startsWith("{"));
     expect(JSON.parse(changed!.from_value!)).toMatchObject({ verdict: "rejected" });
     expect(JSON.parse(changed!.to_value!)).toMatchObject({ verdict: "accepted", severity: "s3", reason: "再現した" });
-  });
-
-  it("revokes a granted reward when an authority marks the report self-inflicted", async () => {
-    const t = setup({ revisorWorkflow: "github" });
-    const report = t.submit("8");
-    await t.flow.tick();
-    await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
-    await t.flow.close.manualClose({ reportId: report.id, actor: "webui-admin", evidence: "確認" });
-    expect(t.reports.find(report.id)!.reward_state).toBe("granted");
-    expect(await t.flow.judgement.change({ reportId: report.id, authority: "webui-admin", change: { selfInflicted: true, reason: "本人の変更が原因" } }))
-      .toEqual({ ok: true });
-    expect(t.rewards.revokeReward).toHaveBeenCalledWith(expect.objectContaining({ kind: "bounty", sourceRef: report.id }));
-    expect(t.reports.find(report.id)!.reward_state).toBe("revoked");
   });
 });

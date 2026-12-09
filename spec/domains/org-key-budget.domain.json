@@ -9,11 +9,12 @@
     { "pathPattern": "(^|/)src/db/org-budget-migration\\.ts$" },
     { "pathPattern": "(^|/)src/bootstrap/org-budget-runtime(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/api/org-budgets?[^/]*\\.ts$" },
-    { "pathPattern": "(^|/)src/api/legacy-budget-write-guard(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/api/auto-loop-write-guard(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/discord/commands/budget(\\.test)?\\.ts$" },
+    { "pathPattern": "(^|/)src/db/legacy-budget-retirement-migration\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/OrgBudget[^/]*\\.tsx?$" },
     { "pathPattern": "(^|/)web/src/pages/org-budget/[^/]+$" },
     { "pathPattern": "(^|/)web/src/lib/org-budget-[^/]+$" },
-    { "pathPattern": "(^|/)web/src/components/LegacyBudgetNotice\\.tsx$" },
     { "pathPattern": "(^|/)tests/org-budget[^/]*\\.test\\.ts$" }
   ],
   "cardTemplate": "Summarise the org-key-budget domain: org, company and person (or Concordia itself) limits in USD and turns per Asia/Tokyo day and month and per session, applied only to calls on the organisation's API keys; per-call worst-case reservation and settlement in one transaction; mandatory org and subsidiary limits with a head-office reserve; concurrency and new-requester caps; requesters held only as per-control-plane HMACs with key versions; refusal records without bodies or amounts; admin-token-only management APIs; retention and per-person deletion.",
@@ -23,5 +24,5 @@
     "spec/data/log-retention.md",
     "spec/architecture/owner-authority-principles.md"
   ],
-  "rationale": "組織キーの使用量の配分は、個人契約の起動の停止 (T9a) とも、相談の受付 (consultation) とも、単価 (cost) とも別の理由で変わる。予約と精算・段の上限・依頼者の同定を 1 か所に閉じ、相談 API と Cc 自身のワンショットの両方へ port で答える。旧の personal-ai-budget ドメインは B10 で外す。支援ドメイン (運用・組織) であり、コアではない。"
+  "rationale": "組織キーの使用量の配分は、個人契約の起動の停止 (T9a) とも、相談の受付 (consultation) とも、単価 (cost) とも別の理由で変わる。予約と精算・段の上限・依頼者の同定を 1 か所に閉じ、相談 API と Cc 自身のワンショットの両方へ port で答える。旧の personal-ai-budget ドメインは B10 で外した。支援ドメイン (運用・組織) であり、コアではない。"
 }

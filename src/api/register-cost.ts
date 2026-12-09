@@ -44,7 +44,7 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
         deps.subsidiary
           ? deps.subsidiary
               .list()
-              .map((s) => ({ id: s.id, name: s.display_name || s.name, daily_token_budget: s.daily_token_budget }))
+              .map((s) => ({ id: s.id, name: s.display_name || s.name }))
           : [],
     }),
   );

@@ -91,7 +91,7 @@ export interface BountyReportRow {
   event_id: string | null;
 }
 
-/** 報奨の依頼の結果。 付与そのものは個人の AI 予算の台帳が持つ。 */
+/** 旧の報奨の状態 (報奨は外した: spec/feature/org-key-budget.md D5。 列は残し、 値は書かない)。 */
 export type BountyRewardState = "granted" | "skipped" | "revoked";
 
 /** 一覧の 1 行。 原文 (what_happened / repro_steps) と受付口の参照を含めない (§8.2)。 */

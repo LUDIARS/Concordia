@@ -83,7 +83,6 @@ export const ENV_COVERAGE_EXCLUSIONS: Readonly<Record<string, string>> = {
 
   // 子プロセスへ**書き出す**変数。 Concordia が読む設定ではない。
   CONCORDIA_SESSION_ID: "spawn する子へ注入する識別子 (書き出し専用)",
-  CONCORDIA_TEAM_ID: "spawn・予算再開で対象チームを子へ注入する識別子 (書き出し専用)。 Concordia が読む設定ではない",
   CONCORDIA_HOOK: "hook プロセスへ注入する識別子 (書き出し専用)",
   CLAUDE_SESSION_ID: "エージェント側が持つ識別子 (書き出し専用)",
   CODEX_SESSION_ID: "エージェント側が持つ識別子 (書き出し専用)",

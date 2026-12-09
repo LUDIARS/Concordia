@@ -14,12 +14,10 @@ import type { SubsidiaryRepo, SubsidiaryRow } from "../db/subsidiary-repo.js";
 import type { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import type { DelegationProvider, DelegationRepo } from "../db/delegation-repo.js";
 import type { DelegationService } from "../delegation/service.js";
-import type { SubsidiaryBudgetStatus } from "./budget.js";
 import { runGuard, type GuardVerdict } from "./guard.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
 import { buildSubsidiaryIntentInjection } from "./intent-inject.js";
 import { isProjectNameInScope } from "./project-scope.js";
-import { renderDispatchStop, type PersonalBudgetDispatchPort } from "../personal-budget/dispatch-service.js";
 import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 
 export interface SubsidiaryGateDeps {
@@ -33,13 +31,6 @@ export interface SubsidiaryGateDeps {
   delegationRepo: DelegationRepo;
   delegationService: DelegationService;
   runClaude: RunClaudeFn;
-  /** 子会社の日次トークン予算判定 (省略時は予算チェックを行わない = 無制限)。 */
-  budget?: { status: (sub: { id: string; daily_token_budget: number }) => Promise<SubsidiaryBudgetStatus> };
-  /**
-   * 個人の AI 予算の払い出し判定 (spec/feature/personal-ai-budget.md §3)。 省略時は従来どおり
-   * 子会社の日次 budget だけで決める。 全体の日次 budget の停止スイッチもこの port 経由で効く。
-   */
-  personalBudget?: PersonalBudgetDispatchPort;
   log?: { info: (m: string) => void; warn: (m: string) => void };
 }
 
@@ -51,7 +42,7 @@ export interface GateInput {
   instruction: string;
 }
 
-export type GateOutcome = "locked" | "denied" | "allowed" | "spawn_failed" | "budget_exceeded";
+export type GateOutcome = "locked" | "denied" | "allowed" | "spawn_failed";
 
 export interface GateResult {
   outcome: GateOutcome;
@@ -73,13 +64,7 @@ export const SUBSIDIARY_PERSONAL_CONTRACT_REPLY =
 
 const GUARD_TIMEOUT_MS = Number(process.env.CONCORDIA_SUBSIDIARY_GUARD_TIMEOUT_MS ?? "60000") || 60000;
 
-/** トークン数を人が読みやすい桁 (1,234k / 1,234) に整形する。 */
-function fmtTokens(n: number): string {
-  if (n >= 1000) return `${Math.round(n / 1000).toLocaleString("en-US")}k`;
-  return n.toLocaleString("en-US");
-}
-
-/** 評価フェーズ (ロック/予算/ガード/deny 記録) の結果。 allow 時は verdict を持ち帰る。 */
+/** 評価フェーズ (ロック/ガード/deny 記録) の結果。 allow 時は verdict を持ち帰る。 */
 export type GateEvaluation =
   | { ok: false; result: GateResult }
   | {
@@ -92,7 +77,7 @@ export type GateEvaluation =
   };
 
 /**
- * ロック → 予算 → Sonnet ガード → (deny なら記録 + ロック) までの評価フェーズ。
+ * ロック → Sonnet ガード → (deny なら記録 + ロック) までの評価フェーズ。
  * spawn は行わない。 受付チャンネル (processSubsidiaryRequest) と forum spawn
  * (guardSubsidiaryForumSpawn) が共有する。
  *
@@ -104,7 +89,7 @@ export type GateEvaluation =
  * セッション起動の判断は権限を持つ人間が行う (2026-09-02 neco 指示) — forum spawn は
  * 社員名簿の session_spawn (ヒラ社員から可、 起動の承認は廃止) を通った依頼者の起動で、
  * ガード所見で人間の判断を上書きしない。ガード実行・解釈失敗は所見ではないため、
- * ロック済みユーザと予算超過と同様に fail-closed で停止する。
+ * ロック済みユーザと同様に fail-closed で停止する。
  */
 export async function evaluateSubsidiaryRequest(
   deps: SubsidiaryGateDeps,
@@ -125,57 +110,6 @@ export async function evaluateSubsidiaryRequest(
     return {
       ok: false,
       result: { outcome: "locked", reason: "locked", replyText: "🔒 あなたはこの窓口でロックされています。 管理者に連絡してください。" },
-    };
-  }
-
-  // 1.5) コスト予算超過チェック。 ロックは無いが当日のトークン予算を使い切っていれば
-  //      ガード (= Sonnet 呼び出しで更にトークンを使う) より前で止める。 ユーザの責ではない
-  //      のでロックはしない。 予算未設定 (0) や budget 未注入なら素通り。
-  const budgetStatus = await deps.budget?.status(sub);
-  // 1.6) 個人の AI 予算 (月間分 → 報酬分)。 本社内 desk の依頼者は本社メンバーなので対象外
-  //      (CC-PBUDGET-INV-07)。 全体の日次 budget の超過 (停止スイッチ) は誰であっても止める
-  //      (CC-PBUDGET-INV-03)。 それ以外で個人の予算が効いていない人は下の従来の分岐がそのまま決める。
-  const personal = deps.personalBudget?.admit({
-    subsidiaryId: sub.mode === "desk" ? null : sub.id,
-    platform,
-    userId,
-    userLabel,
-    subsidiaryOver: budgetStatus?.blocked === true,
-  }) ?? null;
-  if (personal && !personal.allow && (personal.inEffect || personal.reason === "global_over")) {
-    deps.subsidiaryRepo.recordRequest({
-      subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
-      instruction, decision: "deny",
-      // 残高は監査記録にもログにも載せない (CC-PBUDGET-INV-08)。 理由だけを残す。
-      reason: `personal budget: ${personal.reason}`,
-      violations: ["budget_exceeded"], locked: false, guard_model: sub.guard_model,
-    });
-    log?.info(`subsidiary gate: personal budget stop sub=${sub.name} reason=${personal.reason}`);
-    return {
-      ok: false,
-      result: {
-        outcome: "budget_exceeded",
-        reason: `personal budget: ${personal.reason}`,
-        replyText: renderDispatchStop(personal.reason),
-      },
-    };
-  }
-  // 子会社が上限でも、 報酬分が残っている個人は通す (その間の消費は報酬分から引く)。
-  if (budgetStatus?.blocked && !personal?.allow) {
-    deps.subsidiaryRepo.recordRequest({
-      subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
-      instruction, decision: "deny",
-      reason: `daily budget exceeded (${budgetStatus.todayTokens}/${budgetStatus.budget} tokens)`,
-      violations: ["budget_exceeded"], locked: false, guard_model: sub.guard_model,
-    });
-    log?.info(`subsidiary gate: budget exceeded sub=${sub.name} ${budgetStatus.todayTokens}/${budgetStatus.budget}`);
-    return {
-      ok: false,
-      result: {
-        outcome: "budget_exceeded",
-        reason: "daily budget exceeded",
-        replyText: `💸 本日のコスト予算 (${fmtTokens(budgetStatus.budget)} トークン) を使い切りました。 明日の予算リセットまでお待ちください。`,
-      },
     };
   }
 
@@ -266,8 +200,7 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
   const { subsidiary: sub, platform, userId, userLabel, instruction } = input;
   const log = deps.log;
 
-  // 子会社の受付・desk からの依頼は他人起点 (origin=other)。個人契約の AI では起動しない。ガード判定や
-  // 個人 AI 予算の消費より前に断る。別アカウントで起動する経路ができたら再開する
+  // 子会社の受付・desk からの依頼は他人起点 (origin=other)。個人契約の AI では起動しない。ガード判定より前に断る。別アカウントで起動する経路ができたら再開する
   // (spec/feature/personal-contract-auto-stop.md)。
   const refusal = (deps.launchRefusal ?? (() => personalContractLaunchRefusal("other")))();
   if (refusal) {
@@ -405,13 +338,13 @@ export interface ForumSpawnGuardResult {
 }
 
 /**
- * 子会社 forum spawn 用のガード入口。 評価フェーズ (ロック/予算/ガード) を通し、
+ * 子会社 forum spawn 用のガード入口。 評価フェーズ (ロック/ガード) を通し、
  * allow は監査記録だけ残して spawn は呼び出し側 (forum-spawn.ts の template selector +
  * /v1/delegation/invoke) に委ねる。 spec/feature/subsidiary-delegation.md §3.1。
  *
  * Sonnet ガードの有効な deny は advisory (2026-09-02 neco 指示): 起動判断は権限を持つ人間の
  * ものなので、所見をスレッド注記 + 監査記録に残して起動は継続する。停止するのは
- * ロック済みユーザ、予算超過、ガード実行・解釈失敗。
+ * ロック済みユーザ、ガード実行・解釈失敗。
  */
 export async function guardSubsidiaryForumSpawn(
   deps: SubsidiaryGateDeps,

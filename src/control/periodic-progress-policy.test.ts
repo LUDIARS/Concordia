@@ -5,7 +5,7 @@ import { buildProgressReportGuidance } from "./periodic-progress-guidance.js";
 import { readMonitorProgress } from "../platform/monitor-progress.js";
 
 const input: ProgressRequestInput = {
-  hasScope: true, enabled: true, stopped: false, budgetSuspended: false,
+  hasScope: true, enabled: true, stopped: false,
   continuationCount: 0, maxContinuations: 6, startedAtSec: null, maxRuntimeSec: 7200,
   lastContactMs: null, nowMs: 1_000_000, intervalMs: 600_000,
 };
@@ -19,7 +19,7 @@ describe("periodic progress policy", () => {
     expect(progressScope(null, "live-run")).toBe("run:live-run");
   });
   it.each([
-    { hasScope: false }, { enabled: false }, { stopped: true }, { budgetSuspended: true },
+    { hasScope: false }, { enabled: false }, { stopped: true },
     { continuationCount: 6 }, { startedAtSec: 0, nowMs: 7_200_000 },
     { lastContactMs: 400_001 },
   ])("does not bypass a stop or a contact slot: %j", (patch) => {
@@ -31,7 +31,6 @@ describe("periodic progress policy", () => {
   it.each([
     { goal_and_go: false }, { goal_and_go: { stopped_reason: "runtime_limit" } },
     { cc_auto_confirm_strikes: 3 },
-    { budget_suspension: { suspended_at: 1, scope: "user", target_id: "user" } },
   ])("respects persisted controller state without mutating it: %j", (metadata) => {
     const saved = JSON.stringify(metadata);
     expect(canRequestProgress(saved, input.nowMs, input.intervalMs,

@@ -36,8 +36,8 @@ describe("設定レジストリのカバレッジ", () => {
   });
 
   it("TEAM_ID is only child launch context; real model settings are registered", () => {
-    expect(scanned.envNames.has("CONCORDIA_TEAM_ID")).toBe(true);
-    expect(ENV_COVERAGE_EXCLUSIONS.CONCORDIA_TEAM_ID).toContain("書き出し専用");
+    // CONCORDIA_TEAM_ID は子へ渡す env の object のキーとしてだけ書く (予算の再開で代入していた箇所は B10 で外した)。
+    expect(scanned.envNames.has("CONCORDIA_TEAM_ID")).toBe(false);
     expect(registeredEnvNames().has("CONCORDIA_TEAM_ID")).toBe(false);
     for (const name of ["CONCORDIA_CODEX_MODEL_CATALOG_EXECUTABLE", "CONCORDIA_CONSULT_ASTRA_TEMPLATE", "CONCORDIA_CONSULT_OPUS_TEMPLATE"]) {
       expect(registeredEnvNames().has(name)).toBe(true);

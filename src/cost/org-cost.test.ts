@@ -28,8 +28,8 @@ describe("collectOrgCostWindows", async () => {
   it("本社/子会社別に 本日・週間 を時間帯集計する", async () => {
     const repo = fakeRepo([sess("a", null), sess("b", "sub-1"), sess("c", "sub-1"), sess("d", "sub-2")]);
     const r = await collectOrgCostWindows(repo, [
-      { id: "sub-1", name: "支社A", daily_token_budget: 1000 },
-      { id: "sub-2", name: "支社B", daily_token_budget: 0 },
+      { id: "sub-1", name: "支社A" },
+      { id: "sub-2", name: "支社B" },
     ], NOW, reader({
       a: { d: 100, w: 700 },
       b: { d: 300, w: 1000 },
@@ -48,14 +48,11 @@ describe("collectOrgCostWindows", async () => {
     expect(r.weekly.totalTokens).toBe(2250);
   });
 
-  it("本日は予算/超過を持つ、 週間は予算概念なし", async () => {
+  it("会社の行は消費だけを持ち、 日次の予算と超過を持たない (子会社の日次 budget は外した)", async () => {
     const repo = fakeRepo([sess("a", "sub-1")]);
-    const r = await collectOrgCostWindows(repo, [{ id: "sub-1", name: "A", daily_token_budget: 1000 }], NOW,
-      reader({ a: { d: 1200, w: 5000 } }));
-    expect(r.daily.subsidiaries[0].blocked).toBe(true);
-    expect(r.daily.subsidiaries[0].budget).toBe(1000);
-    expect(r.weekly.subsidiaries[0].blocked).toBe(false);
-    expect(r.weekly.subsidiaries[0].budget).toBe(0);
+    const r = await collectOrgCostWindows(repo, [{ id: "sub-1", name: "A" }], NOW, reader({ a: { d: 1200, w: 5000 } }));
+    expect(r.daily.subsidiaries[0]).toEqual({ id: "sub-1", name: "A", tokens: 1200 });
+    expect(r.weekly.subsidiaries[0]).toEqual({ id: "sub-1", name: "A", tokens: 5000 });
   });
 
   it("未知の subsidiary_id は本社に混ぜず total のみ反映", async () => {

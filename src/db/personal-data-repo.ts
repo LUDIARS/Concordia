@@ -4,10 +4,10 @@
  * 対象は Cc 本体の DB (spec/data/log-retention.md §1 の表のうち DB の行):
  * - 発言の本文: `chat_messages` / `session_messages` (inject) / `session_events` (inject) / `conversation_inputs`
  * - 人についての行: `staff_members` / `participants` / `requester_profiles` / `consultation_intakes` /
- *   `personal_budget_people` (+ 月間使用量・台帳) / `bounty_reporters` (+ その人の報告の原文) /
+ *   `bounty_reporters` (+ その人の報告の原文) /
  *   `subsidiary_requests` / `private_consultations` / `hideouts` / `chat_message_reactions` /
  *   `team_discussion_messages` / `knowledge_search_requests` / `github_actors`
- * - 相談の依頼者の ID: `sessions.metadata` (`discord_requester_user_id` / `consult_api.requester` / `personal_budget_requester`)、
+ * - 相談の依頼者の ID: `sessions.metadata` (`discord_requester_user_id` / `consult_api.requester`)、
  *   `consult_intake_vouchers`、 止めた依頼者の印 (`consult_requester_blocks` / `consult_requester_block_marks`)
  * - 組織キー予算の表 (`org_budget_*`、 org-budget-personal-data-repo)。 依頼者を HMAC でしか持たないので、
  *   本人の ID から全部の鍵の版で作った HMAC (`requesterHmacs`) で引く (spec/feature/org-key-budget.md §10.4)。
@@ -95,7 +95,6 @@ export const PERSON_STORES = [
   "participants",
   "requester_profiles",
   "consultation_intakes",
-  "personal_budget_people",
   "bounty_reporters",
   "private_consultations",
   "hideouts",
@@ -128,8 +127,6 @@ function sessionRequesterPaths(metadata: Record<string, unknown> | null, platfor
   if (!metadata) return [];
   const paths: string[] = [];
   if (platform === "discord" && metadata.discord_requester_user_id === userId) paths.push("$.discord_requester_user_id");
-  const inherited = metadata.personal_budget_requester as Record<string, unknown> | undefined;
-  if (platform === "discord" && inherited && typeof inherited === "object" && inherited.discordUserId === userId) paths.push("$.personal_budget_requester");
   const consult = metadata.consult_api as Record<string, unknown> | undefined;
   const requester = consult && typeof consult === "object" ? consult.requester as Record<string, unknown> | undefined : undefined;
   if (requester && typeof requester === "object" && requester.platform === platform && requester.id === userId) paths.push("$.consult_api.requester");
@@ -230,13 +227,6 @@ export class PersonalDataRepo {
         WHERE platform = ? AND platform_user_id = ? ORDER BY created_at`,
     ).all(platform, userId) as Array<Record<string, unknown>>;
     for (const table of PLATFORM_KEYED_TABLES) stores[table] = this.rowsOf(table, platform, userId);
-    stores.personal_budget_people = this.db.prepare(
-      `SELECT p.*, (SELECT json_group_array(json_object('period', u.period, 'used_tokens', u.used_tokens))
-                      FROM personal_budget_monthly_usage u WHERE u.person_id = p.id) AS monthly_usage,
-              (SELECT json_group_array(json_object('entry_type', l.entry_type, 'tokens', l.tokens, 'reason', l.reason, 'created_at', l.created_at))
-                 FROM personal_budget_ledger l WHERE l.person_id = p.id) AS ledger
-         FROM personal_budget_people p WHERE p.platform = ? AND p.platform_user_id = ?`,
-    ).all(platform, userId) as Array<Record<string, unknown>>;
     stores.bounty_reporters = this.db.prepare(
       `SELECT r.*, (SELECT json_group_array(json_object('id', b.id, 'what_happened', b.what_happened, 'repro_steps', b.repro_steps,
                                                        'status', b.status, 'received_at', b.received_at))
@@ -313,7 +303,6 @@ export class PersonalDataRepo {
           WHERE platform = ? AND platform_user_id = ?`,
       ).run(platform, userId));
       for (const table of PLATFORM_KEYED_TABLES) counts[table] = this.deleteRowsOf(table, platform, userId);
-      counts.personal_budget_people = this.erasePersonalBudget(platform, userId);
       counts.bounty_reporters = this.eraseBountyReporter(platform, userId);
       if (platform === "discord") {
         counts.chat_message_reactions = changes(this.db.prepare(`DELETE FROM chat_message_reactions WHERE discord_user_id = ?`).run(userId));
@@ -359,18 +348,6 @@ export class PersonalDataRepo {
       .all(`%${userId}%`) as Array<{ id: string; started_at: number; metadata: string | null }>)
       .map((row) => ({ id: row.id, started_at: row.started_at, paths: sessionRequesterPaths(parseJson(row.metadata), platform, userId) }))
       .filter((row) => row.paths.length > 0);
-  }
-
-  private erasePersonalBudget(platform: PersonPlatform, userId: string): number {
-    const people = this.db.prepare(`SELECT id FROM personal_budget_people WHERE platform = ? AND platform_user_id = ?`)
-      .all(platform, userId) as Array<{ id: string }>;
-    for (const { id } of people) {
-      this.db.prepare(`DELETE FROM personal_budget_monthly_usage WHERE person_id = ?`).run(id);
-      this.db.prepare(`DELETE FROM personal_budget_session_seen WHERE person_id = ?`).run(id);
-      this.db.prepare(`DELETE FROM personal_budget_ledger WHERE person_id = ?`).run(id);
-      this.db.prepare(`DELETE FROM personal_budget_people WHERE id = ?`).run(id);
-    }
-    return people.length;
   }
 
   private eraseBountyReporter(platform: PersonPlatform, userId: string): number {

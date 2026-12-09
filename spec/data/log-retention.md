@@ -83,7 +83,6 @@ Discord Developer Policy の条文 (目的の限定、利用者の profiling の
 | `staff_members` (DB) | 社員名簿 (管理者が登録した行) | なし (名前) | 数行 (自動登録分は移行 173 で消去) | 無期限 | 人単位の削除 |
 | `participants` (DB) | 発言者の表示名レジストリ。書き手を削除 | なし (名前) | 0 行 (移行 173 で消去) | 無期限 | 書き込みなし |
 | `requester_profiles` / `consultation_intakes` (DB) | 依頼者メモ (本人がヒアリングで値を入れたとき・管理者が書いたときだけ作る) / 事前ヒアリング | あり (相談の題・目的) | 数行 | 無期限 | 人単位の削除 |
-| `personal_budget_people` (+ 月間使用量・台帳) (DB) | 個人の予算。依頼の受付時に行を作る (`src/personal-budget/dispatch-service.ts`)。**廃止予定** (§7) | なし (表示名) | — | 無期限 | 人単位の削除 |
 | `github_actors` (DB) | Issue 連携で、対象リポジトリに起票・ラベル付けした GitHub login の観測名簿 (`src/github/dispatch.ts`) | なし (login) | — | 無期限 | 人単位の削除 (platform `github`) |
 | 保留中の入力 (プロセスのメモリ、`src/conversation-hold/held-input-store.ts`) | 持ち主以外の発言を、持ち主が採るか捨てるまで持つ ([会話の保留](../feature/conversation-hold.md)) | あり | — | — | 24 時間 (既存、DB・ファイルに書かない)。発言削除への追随は未対応 (期限で消える) |
 | 添付の受け取り (`<tmp>/concordia-discord-{image,file}-inbox/`) | Discord の添付ファイル | あり | — | 7 日 (既存) | 同じ |
@@ -92,8 +91,6 @@ Discord Developer Policy の条文 (目的の限定、利用者の profiling の
 
 目的の明記 (目的外に使わない):
 
-- `personal_budget_people`: 個人の月間予算の計算のためだけに持つ。依頼を受けた時点で行を作り、以後のセッションの消費を数える。
-  人物の評価・比較には使わない。
 - `github_actors`: Issue 連携で「信頼できる実行者」の候補を管理者に示すためだけに持つ。登録済みリポジトリで確認できた相手だけ記録し、
   未登録リポジトリの第三者は記録しない。
 
@@ -233,7 +230,6 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 | `conversation_inputs` | 本文・発言者名を NULL、`author_id` を `redacted`、`platform_message_id` を `redacted:<行 ID>` にする |
 | `subsidiary_requests` | 依頼文・判定の生出力・表示名を空、`platform_user_id` を `redacted` にする |
 | `staff_members` / `participants` / `requester_profiles` / `consultation_intakes` | 行を消す |
-| `personal_budget_people` | 月間使用量・セッションの集計・台帳の行と一緒に消す |
 | `bounty_reporters` | 行を消す。その人の報告は原文 (`what_happened` / `repro_steps` / `intake_ref_json`) を空にし、報告者・受取人の参照を外す (修正の記録は残す) |
 | `chat_message_reactions` (Discord) | その人のリアクションの行を消す |
 | `team_discussion_messages` (Discord) | 本文を空、`author_id` を `redacted` にする |
@@ -380,7 +376,7 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 | `org_budget_reservations` / `org_budget_ledger` | 時刻・費用・モデル | 依頼者の印を `redacted`、人の段を外す (`redacted`。会社・組織の額は残す) |
 | `org_budget_refusals` | 理由・段階・件数・時刻 | 依頼者の印を `redacted:<行 ID>`、人の段を `redacted` |
 | `org_budget_admin_log` | その人を対象にした操作の種類と時刻 | 対象の印を `redacted` (まとめ・分けの行はその人の分だけ) |
-| `sessions.metadata` | セッション・時刻・項目名 | `discord_requester_user_id`・`consult_api.requester`・`personal_budget_requester` を落とす |
+| `sessions.metadata` | セッション・時刻・項目名 | `discord_requester_user_id`・`consult_api.requester` を落とす (`personal_budget_requester` は移行 180 で全部の行から外した) |
 | `consult_intake_vouchers` | 控えの時刻 | 行を消す |
 | `consult_requester_blocks` (HMAC の印と、移行 174 の生の ID の表) | 理由の種類と時刻 | 規約違反の印だけを、HMAC と理由の種類を残して理由の文を消す。ほかは消す |
 
@@ -389,7 +385,7 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - 人の段を外した (`redacted`) 予約・台帳の行は、精算・夜の照合で会社・組織の升目だけを数える (`usageCells`)。
 - 応答: `{ ok, counts, retained, incomplete, not_covered }`。`retained` は残したもの (`store`・`kept`)・理由の種類 (`reason_kind`)・
   消える日 (`expires_at` = 止めた日 + 規約違反の印の期間)。
-- `sessions.metadata` に依頼者の生の ID を持つ項目は上の 3 つ (B9 で洗い出した。`subsidiary_requests` ほかの表の ID は §4.2)。
+- `sessions.metadata` に依頼者の生の ID を持つ項目は上の 2 つ (B9 で洗い出した 3 つのうち、委託の子へ引き継いだ依頼者 `personal_budget_requester` は B10 で書かなくなり、移行 180 で外した。`subsidiary_requests` ほかの表の ID は §4.2)。
 - `not_covered` に足したもの: 組織キー予算の台帳 (依頼者の印を外した行が 180 日残る)、廃止した鍵の版の行 (期限まで)、
   SQLite の空き領域 (`secure_delete` でゼロ埋め = 0 日)、複製とバックアップ (Cc は取らない。取る側が消す)、AI 事業者の側の記録、
   事業者へ送った仮名の ID、事業者の管理画面の使用量の記録 (いずれも Cc から消せない)。
@@ -403,4 +399,4 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
   依頼者を止める (fail-closed)。持ち主は `DELETE /v1/admin/consult-blocks/marks/:id` で印を確かめて消す。
 - 止める口 (`POST /v1/admin/consult-blocks`) に `reason_kind` (`policy_violation` / `other`) を足した。鍵が無ければ 503。
 - env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は B4 で廃止した (読まない。設定されていれば起動時に警告だけ出す)。
-- 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets`) は B10 で書き出さずに消す (持ち主の判断 D11)。
+- 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets` ほか) は B10 の移行 180 で書き出さずに消した (持ち主の判断 D11)。

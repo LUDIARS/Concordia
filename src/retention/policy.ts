@@ -27,6 +27,11 @@ export interface RetentionPolicy {
   readonly oneShotPromptDays: number;
   /** 単発呼び出しの記録そのもの (本文を消したあとのメタデータ)。期限で行を消す。 */
   readonly oneShotAuditDays: number;
+  /**
+   * 規約違反で止めた依頼者の印 (HMAC と理由の種類) を、 止めた日から残す日数。 人ごとの削除の後も残す例外
+   * (spec/feature/org-key-budget.md §10.3・持ち主の判断 D12)。
+   */
+  readonly policyViolationBlockDays: number;
 }
 
 export const DEFAULT_RETENTION_POLICY: RetentionPolicy = {
@@ -37,6 +42,7 @@ export const DEFAULT_RETENTION_POLICY: RetentionPolicy = {
   personalMetadataDays: 180,
   oneShotPromptDays: 30,
   oneShotAuditDays: 180,
+  policyViolationBlockDays: 365,
 };
 
 /** env 名と既定値の対応。spec の表と同じ並び。 */
@@ -48,6 +54,7 @@ export const RETENTION_ENV: Readonly<Record<keyof RetentionPolicy, string>> = {
   personalMetadataDays: "CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS",
   oneShotPromptDays: "CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS",
   oneShotAuditDays: "CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS",
+  policyViolationBlockDays: "CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS",
 };
 
 export class RetentionPolicyError extends Error {}

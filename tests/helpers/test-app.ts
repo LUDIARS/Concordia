@@ -66,6 +66,7 @@ import { CcTaskRepository } from "../../src/fallback-tasks/repository.js";
 import { inboxItems } from "../../src/inbox/read-model.js";
 import { registerCleanup } from "./cleanup.js";
 import { ConsultationPublicationsRepo } from "../../src/db/consultation-publications-repo.js";
+import { RequesterHmacKeyring } from "../../src/org-budget/requester-hmac.js";
 import { makeTestDb, makeTestDir } from "./db.js";
 import { UsageBudgetsRepo } from "../../src/db/usage-budgets-repo.js";
 import { UsageBudgetTracker } from "../../src/cost/usage-budget-tracker.js";
@@ -279,6 +280,8 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
       safetyClassify: async () => JSON.stringify({ decision: "allow", category: "none" }),
       ...opts.consultApi,
     }, harnessAudit: new HarnessAuditRepo(db) } : {}),
+    // 止めた依頼者の印は組織キー予算の鍵の HMAC で持つ (架空の鍵)。
+    orgBudgetKeyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]),
     publishedConsultations: new ConsultationPublicationsRepo(db),
     ...(usageBudgets ? { usageBudgets } : {}),
     spawnTokenCwd: logsDir,

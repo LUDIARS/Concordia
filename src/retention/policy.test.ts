@@ -7,7 +7,7 @@ describe("resolveRetentionPolicy", () => {
     expect(resolveRetentionPolicy({})).toEqual(DEFAULT_RETENTION_POLICY);
     expect(DEFAULT_RETENTION_POLICY).toEqual({
       logArchiveDays: 30, channelArchiveDays: 30, humanMessageBodyDays: 30, deliveredInputBodyDays: 3, personalMetadataDays: 180,
-      oneShotPromptDays: 30, oneShotAuditDays: 180,
+      oneShotPromptDays: 30, oneShotAuditDays: 180, policyViolationBlockDays: 365,
     });
   });
 
@@ -20,9 +20,10 @@ describe("resolveRetentionPolicy", () => {
       CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS: "90",
       CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS: "1",
       CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS: "60",
+      CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS: "730",
     })).toEqual({
       logArchiveDays: 14, channelArchiveDays: 7, humanMessageBodyDays: 30, deliveredInputBodyDays: 1, personalMetadataDays: 60,
-      oneShotPromptDays: 10, oneShotAuditDays: 90,
+      oneShotPromptDays: 10, oneShotAuditDays: 90, policyViolationBlockDays: 730,
     });
   });
 

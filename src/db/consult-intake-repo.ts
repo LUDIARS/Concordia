@@ -1,5 +1,5 @@
 /**
- * 相談の受付の控え (consult_intake_vouchers) と、 相談を止めた依頼者 (consult_requester_blocks) の読み書き。
+ * 相談の受付の控え (consult_intake_vouchers) の読み書き。 止めた依頼者の印は consult-requester-blocks-repo。
  * 判定 (使えるか・止めているか) は呼び出し側の純関数が行い、 ここは行の出し入れだけをする。
  *
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §4
@@ -64,33 +64,13 @@ export class ConsultIntakeVouchersRepo {
   }
 }
 
-export interface ConsultRequesterBlock {
-  platform: ConsultIntakePlatform;
-  requester_id: string;
-  reason: string;
-  created_at: number;
-}
-
-export class ConsultRequesterBlocksRepo {
-  constructor(private readonly db: Database.Database) {}
-
-  list(): ConsultRequesterBlock[] {
-    return this.db.prepare(`SELECT * FROM consult_requester_blocks ORDER BY created_at DESC`).all() as ConsultRequesterBlock[];
-  }
-
-  has(platform: ConsultIntakePlatform, requesterId: string): boolean {
-    return this.db.prepare(`SELECT 1 FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`)
-      .get(platform, requesterId) !== undefined;
-  }
-
-  add(input: { platform: ConsultIntakePlatform; requesterId: string; reason: string; nowSec: number }): void {
-    this.db.prepare(`INSERT INTO consult_requester_blocks (platform, requester_id, reason, created_at) VALUES (?, ?, ?, ?)
-      ON CONFLICT(platform, requester_id) DO UPDATE SET reason = excluded.reason`)
-      .run(input.platform, input.requesterId, input.reason, input.nowSec);
-  }
-
-  remove(platform: ConsultIntakePlatform, requesterId: string): boolean {
-    return this.db.prepare(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`)
-      .run(platform, requesterId).changes > 0;
-  }
-}
+/**
+ * 止めた依頼者は HMAC の印で持つ (移行 176、 spec/feature/org-key-budget.md §10.3・D12)。 読み書きは consult-requester-blocks-repo。
+ * 呼び出し側の import を変えないため、 ここからも出す。
+ */
+export {
+  ConsultRequesterBlocksRepo,
+  ConsultRequesterBlocksUnavailableError,
+  type ConsultBlockReasonKind,
+  type ConsultRequesterBlockView,
+} from "./consult-requester-blocks-repo.js";

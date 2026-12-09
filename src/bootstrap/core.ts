@@ -204,6 +204,8 @@ import { DirectorAskBridge } from "../director/ask-bridge.js";
 import { startSweeper } from "../sweeper.js";
 import { createRetentionRuntime } from "../retention/retention-runtime.js";
 import { createOrgBudgetRuntime } from "./org-budget-runtime.js";
+import { ConsultRequesterBlocksRepo } from "../db/consult-requester-blocks-repo.js";
+import { requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 import { notCoveredStores } from "../retention/not-covered.js";
 import { PersonalDataRepo } from "../db/personal-data-repo.js";
 import { startQuestionLifecycleWatch } from "../inbox/question-lifecycle-watch.js";
@@ -2144,6 +2146,13 @@ export async function startBackend(): Promise<BackendHandle> {
     notifyOwner: (notice) => eventBus.emit({ type: "org_budget.owner_notice", event_id: randomUUID(), text: notice.text, ts: Math.floor(Date.now() / 1000) }),
     log: createChildLogger("org-budget"),
   });
+  // 生の ID で持っていた止めた依頼者 (移行 174 の表) を HMAC の印へ移す。 鍵が無ければ移さない (印の照合は旧い表も見る)。
+  try {
+    const movedBlocks = new ConsultRequesterBlocksRepo(db, orgBudget.keyring).migrateLegacy();
+    if (movedBlocks > 0) log.info(`consult requester blocks moved to hmac marks: ${movedBlocks}`);
+  } catch (error) {
+    log.warn(`consult requester blocks migration failed: ${(error as Error).message}`);
+  }
   const retention = createRetentionRuntime({
     db,
     env: process.env,
@@ -2953,6 +2962,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const app = buildApp({
     adminActorToken,
     orgBudgetAdmin: orgBudget.admin,
+    orgBudgetKeyring: orgBudget.keyring,
     internalActorToken,
     succession: successionRuntime.succession,
     repoAgents: successionRuntime.repoAgents,
@@ -3121,8 +3131,14 @@ export async function startBackend(): Promise<BackendHandle> {
     powerShellAudit: createPowerShellAudit(db),
     relayHealth: { repo: makeRelayStallRepo(db), drops: relayDropRecorder },
     personalData: {
-      repo: new PersonalDataRepo(db),
+      // 組織キー予算の表と止めた依頼者の印は HMAC で持つので、 本人の ID から持っている全部の鍵の版で HMAC を作って引く (§10.4)。
+      repo: new PersonalDataRepo(db, {
+        requesterHmacs: (platform, userId) => (orgBudget.keyring
+          ? requesterDigestsForAllVersions(orgBudget.keyring, platform, userId).map((digest) => digest.hmac)
+          : null),
+      }),
       notCovered: () => notCoveredStores(retention.policy, transcriptRetentionDays),
+      policyViolationBlockDays: () => retention.policy.policyViolationBlockDays,
     },
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。
     revisorLocalPrs: revisorClient ?? undefined,

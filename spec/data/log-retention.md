@@ -333,20 +333,72 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - `src/sweeper.ts` — 対象テーブルの一覧と周期実行
 - `src/bootstrap/core.ts` — 保持期間と退避先の解決、配線
 
-## 7. 予定: 組織キー予算 (F18、2026-12-09)
+## 7. 組織キー予算 (F18 B9、2026-12-09)
 
-[組織キー予算](../feature/org-key-budget.md) を作るとき (B9) に、この文書へ次を足す。期間と削除の詳細は組織キー予算の §10.3・§10.4 が正本。
+[組織キー予算](../feature/org-key-budget.md) の表の保存期間と人単位の削除。期間と削除の詳細は組織キー予算の §10.3・§10.4 が正本。
 
-- 足す保管庫: `org_budget_people`・`org_budget_person_links`・`org_budget_limits` (人の上書き)・`org_budget_usage`・
-  `org_budget_reservations`・`org_budget_ledger`・`org_budget_refusals`・`org_budget_notices`・`org_budget_admin_log`。
+- 保管庫: `org_budget_people`・`org_budget_person_links`・`org_budget_limits` (人の上書き)・`org_budget_usage`・
+  `org_budget_reservations`・`org_budget_ledger`・`org_budget_refusals`・`org_budget_notices`・`org_budget_admin_log`、
+  止めた依頼者の印 `consult_requester_block_marks` (移行 176)。
   どれも本文を持たず、依頼者は管制ごとの鍵の HMAC だけで持つ (生の platform ID を持たない)。
-- 目的の明記: 予算の表は組織キーの使用の上限の判定と費用の監査のためだけに持つ。人物の評価・比較・人事の判断には使わない。
-- 保存期間: 台帳・止めた記録・知らせの記録は 180 日。人の段の集計は日 35 日・月 180 日、会社・組織の段の月は 13 か月。
-  管理の記録は 1 年 (対象の人の印は 180 日で `redacted`)。依頼者の行とひも付けは最後の使用から 180 日で消す。
-  個人の予算と違い、依頼者の行も期限で消す (§2 の「個人の予算は期限では消さない」は、組織キー予算には当てはめない)。
-- `sessions.metadata` の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`、相談 API のセッション) を 180 日で落とす。
-- 止めた依頼者 (`consult_requester_blocks`) は HMAC へ移し、規約違反の印だけを止めた日から 1 年残す (人単位の削除の後も残す例外)。
-  ほかの理由の印は人単位の削除で消す。env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は廃止する。
-- 人単位の削除 (§4.2) の応答に `retained` (残したもの・理由の種類・消える日) を足す。`not_covered` に、AI 事業者の側の記録、
-  事業者へ送った仮名の ID、事業者の管理画面の使用量の記録、廃止した鍵の版の行 (期限まで) を足す。
+- 目的: 予算の表は組織キーの使用の上限の判定と費用の監査のためだけに持つ。人物の評価・比較・人事の判断には使わない。
+
+### 7.1 保存期間 (掃除の手順は `src/retention/org-budget-retention-steps.ts`)
+
+| 保管庫 | 消し方 | 期間 | 手順 |
+| --- | --- | --- | --- |
+| `org_budget_ledger` | 行を消す (時刻から) | 180 日 | `org-budget-ledger` |
+| `org_budget_refusals` | 行を消す (最後に止めた時刻から) | 180 日 | `org-budget-refusals` |
+| `org_budget_notices` | 行を消す | 180 日 | `org-budget-notices` (B6) |
+| `org_budget_usage` の日 (全部の段) | 行を消す (日の鍵で比べ、期限を含む日は残す) | 35 日 | `org-budget-day-usage` |
+| `org_budget_usage` の人の段の月 | 行を消す (月の鍵で比べ、期限を含む月は残す) | 180 日 | `org-budget-person-month-usage` |
+| `org_budget_usage` の会社・組織・Cc 自身の段の月 | 同上 | 13 か月 (396 日) | `org-budget-tier-month-usage` |
+| `org_budget_usage` の人のセッション | 行を消す (最後に動いた時刻から) | 180 日 | `org-budget-session-usage` |
+| `org_budget_people`・`_person_links`・人の上書き・人の段の集計 | 依頼者の行ごと消す (最後の使用から) | 180 日 | `org-budget-people` |
+| `org_budget_admin_log` | 行を消す / 対象の人の印を `redacted` | 1 年 / 180 日 | `org-budget-admin-log` / `-targets` (B6) |
+| `org_budget_reservations` | 予約の期限 (数十分) で台帳へ移す | — | 予算の見回り (B4) |
+| `consult_requester_block_marks` の規約違反の印 | 行を消す (止めた日から) | 365 日 (`CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS`) | `consult-policy-violation-blocks` |
+
+- 期間は spec で決めた値で、env では変えない。規約違反の印の期間だけは持ち主が env で変えられる (持ち主の判断 D12。正の整数、不正なら起動で止める)。
+- 個人の予算と違い、依頼者の行も期限で消す (§2 の「個人の予算は期限では消さない」は、組織キー予算には当てはめない)。
+- `sessions.metadata` の相談 API の依頼者の ID を 180 日で落とす手順は B4 (相談 API への配線) が持つ (§2 の表)。
+
+### 7.2 人単位の削除 (`/v1/privacy`) に足したもの
+
+予算の表と止めた印は HMAC でしか依頼者を持たないので、本人の ID から **持っている全部の鍵の版** で HMAC を作って引く
+(`src/db/org-budget-personal-data-repo.ts`・`src/db/consult-requester-blocks-repo.ts`)。鍵が読み込まれていない起動では
+これらの表に届かないので、書き出し・削除の応答の `incomplete` に保管庫を挙げる。
+
+| 保管庫 | 書き出し | 削除 |
+| --- | --- | --- |
+| `org_budget_person_links` | platform・鍵の版・時刻 (HMAC は出さない) | 行を消す |
+| `org_budget_people` | 会社・表示名・確認済み・時刻 | ほかのひも付けが無ければ消す。残るなら表示名を消す |
+| `org_budget_limits` の人の上書き | 値 | 依頼者の行を消したときに消す |
+| `org_budget_usage` の人の段 | 期間ごとの額 | 依頼者の行を消したときに消す |
+| `org_budget_reservations` / `org_budget_ledger` | 時刻・費用・モデル | 依頼者の印を `redacted`、人の段を外す (`redacted`。会社・組織の額は残す) |
+| `org_budget_refusals` | 理由・段階・件数・時刻 | 依頼者の印を `redacted:<行 ID>`、人の段を `redacted` |
+| `org_budget_admin_log` | その人を対象にした操作の種類と時刻 | 対象の印を `redacted` (まとめ・分けの行はその人の分だけ) |
+| `sessions.metadata` | セッション・時刻・項目名 | `discord_requester_user_id`・`consult_api.requester`・`personal_budget_requester` を落とす |
+| `consult_intake_vouchers` | 控えの時刻 | 行を消す |
+| `consult_requester_blocks` (HMAC の印と、移行 174 の生の ID の表) | 理由の種類と時刻 | 規約違反の印だけを、HMAC と理由の種類を残して理由の文を消す。ほかは消す |
+
+- 依頼者の行が別の platform のひも付けで残る (持ち主が同じ人とまとめた) ときは、その行の予算の判定を保つため、上書き・集計・
+  台帳の人の段は残す (消すのはその ID のひも付け・表示名・HMAC の印)。
+- 人の段を外した (`redacted`) 予約・台帳の行は、精算・夜の照合で会社・組織の升目だけを数える (`usageCells`)。
+- 応答: `{ ok, counts, retained, incomplete, not_covered }`。`retained` は残したもの (`store`・`kept`)・理由の種類 (`reason_kind`)・
+  消える日 (`expires_at` = 止めた日 + 規約違反の印の期間)。
+- `sessions.metadata` に依頼者の生の ID を持つ項目は上の 3 つ (B9 で洗い出した。`subsidiary_requests` ほかの表の ID は §4.2)。
+- `not_covered` に足したもの: 組織キー予算の台帳 (依頼者の印を外した行が 180 日残る)、廃止した鍵の版の行 (期限まで)、
+  SQLite の空き領域 (`secure_delete` でゼロ埋め = 0 日)、複製とバックアップ (Cc は取らない。取る側が消す)、AI 事業者の側の記録、
+  事業者へ送った仮名の ID、事業者の管理画面の使用量の記録 (いずれも Cc から消せない)。
+
+### 7.3 止めた依頼者の印の HMAC への移行
+
+- 移行 176 で `consult_requester_block_marks` (platform・HMAC・鍵の版・理由の種類・理由・止めた時刻・削除の時刻) を作る。
+- 生の ID で持っていた移行 174 の `consult_requester_blocks` の行は、鍵がある起動のときに HMAC の印 (理由の種類は `other`) へ移して消す
+  (移行の中では鍵を読めないため)。鍵が無い間は旧い表もそのまま照合する。
+- 照合は照合に使える全部の版で行い、古い版で当たったら書き込みの版へ書き直す。照合できない版の印が残っていれば、その platform の
+  依頼者を止める (fail-closed)。持ち主は `DELETE /v1/admin/consult-blocks/marks/:id` で印を確かめて消す。
+- 止める口 (`POST /v1/admin/consult-blocks`) に `reason_kind` (`policy_violation` / `other`) を足した。鍵が無ければ 503。
+- env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` の廃止は B4 (相談 API への配線) が持つ。
 - 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets`) は B10 で書き出さずに消す (持ち主の判断 D11)。

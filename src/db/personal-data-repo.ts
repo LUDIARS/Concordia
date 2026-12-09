@@ -7,6 +7,10 @@
  *   `personal_budget_people` (+ 月間使用量・台帳) / `bounty_reporters` (+ その人の報告の原文) /
  *   `subsidiary_requests` / `private_consultations` / `hideouts` / `chat_message_reactions` /
  *   `team_discussion_messages` / `knowledge_search_requests` / `github_actors`
+ * - 相談の依頼者の ID: `sessions.metadata` (`discord_requester_user_id` / `consult_api.requester` / `personal_budget_requester`)、
+ *   `consult_intake_vouchers`、 止めた依頼者の印 (`consult_requester_blocks` / `consult_requester_block_marks`)
+ * - 組織キー予算の表 (`org_budget_*`、 org-budget-personal-data-repo)。 依頼者を HMAC でしか持たないので、
+ *   本人の ID から全部の鍵の版で作った HMAC (`requesterHmacs`) で引く (spec/feature/org-key-budget.md §10.4)。
  *
  * 発言単位の削除 (Discord で消された発言への追随) は本文だけを消し、 行と参照は残す。
  * 人単位の削除は本文に加えて platform のユーザー ID・メッセージ ID も行から落とし、 人についての行は消す。
@@ -17,6 +21,9 @@
  */
 
 import type Database from "better-sqlite3";
+
+import { ConsultRequesterBlocksRepo, type RetainedBlockMark } from "./consult-requester-blocks-repo.js";
+import { ORG_BUDGET_PERSON_STORES, OrgBudgetPersonalDataRepo } from "./org-budget-personal-data-repo.js";
 
 import {
   assertPersonId,
@@ -50,7 +57,29 @@ export interface PersonDataExport {
   platform_user_id: string;
   exported_at: string;
   stores: Record<PersonStore, Array<Record<string, unknown>>>;
+  /** 引けなかった保管庫 (HMAC の鍵が読み込まれていないときの組織キー予算の表と止めた依頼者の印)。 */
+  incomplete: string[];
 }
+
+/** 人単位の削除の結果。 */
+export interface PersonEraseReport {
+  counts: PersonEraseCounts;
+  /** 削除の後も残した印 (規約違反で止めた依頼者の HMAC と理由の種類。 持ち主の判断 D12)。 */
+  retained: RetainedBlockMark[];
+  /** 届かなかった保管庫 (HMAC の鍵が読み込まれていないとき)。 */
+  incomplete: string[];
+}
+
+export interface PersonalDataRepoOptions {
+  /**
+   * 本人の ID から、 持っている全部の鍵の版で作った依頼者の HMAC (spec/feature/org-key-budget.md §10.2)。
+   * 受付の ID の形でなければ空。 鍵が読み込まれていなければ null (組織キー予算の表は引けない)。
+   */
+  requesterHmacs?: (platform: "discord" | "slack", userId: string) => string[] | null;
+}
+
+/** 鍵が無くて HMAC の行を引けない保管庫。 */
+const HMAC_STORES = ["consult_requester_blocks (HMAC の印)", ...ORG_BUDGET_PERSON_STORES] as const;
 
 /** 人単位で書き出し・削除する保管庫。 並びは spec/data/log-retention.md §4.2 の表と同じ。 */
 export const PERSON_STORES = [
@@ -71,6 +100,10 @@ export const PERSON_STORES = [
   "private_consultations",
   "hideouts",
   "github_actors",
+  "sessions",
+  "consult_intake_vouchers",
+  "consult_requester_blocks",
+  ...ORG_BUDGET_PERSON_STORES,
 ] as const;
 export type PersonStore = (typeof PERSON_STORES)[number];
 
@@ -90,8 +123,21 @@ function emptyExport(): Record<PersonStore, Array<Record<string, unknown>>> {
   return Object.fromEntries(PERSON_STORES.map((store) => [store, []])) as unknown as Record<PersonStore, Array<Record<string, unknown>>>;
 }
 
+/** sessions.metadata のうち、 依頼者の生の ID を持つ項目 (spec/feature/org-key-budget.md §10.4・§13)。 */
+function sessionRequesterPaths(metadata: Record<string, unknown> | null, platform: "discord" | "slack", userId: string): string[] {
+  if (!metadata) return [];
+  const paths: string[] = [];
+  if (platform === "discord" && metadata.discord_requester_user_id === userId) paths.push("$.discord_requester_user_id");
+  const inherited = metadata.personal_budget_requester as Record<string, unknown> | undefined;
+  if (platform === "discord" && inherited && typeof inherited === "object" && inherited.discordUserId === userId) paths.push("$.personal_budget_requester");
+  const consult = metadata.consult_api as Record<string, unknown> | undefined;
+  const requester = consult && typeof consult === "object" ? consult.requester as Record<string, unknown> | undefined : undefined;
+  if (requester && typeof requester === "object" && requester.platform === platform && requester.id === userId) paths.push("$.consult_api.requester");
+  return paths;
+}
+
 export class PersonalDataRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly options: PersonalDataRepoOptions = {}) {}
 
   /**
    * Discord で消された発言 (同じチャンネルの 1 件以上) の本文を消す。何度呼んでも同じ結果になる。
@@ -163,7 +209,7 @@ export class PersonalDataRepo {
     const stores = emptyExport();
     if (platform === "github") {
       stores.github_actors = this.db.prepare(`SELECT * FROM github_actors WHERE login = ?`).all(userId) as Array<Record<string, unknown>>;
-      return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores };
+      return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores, incomplete: [] };
     }
     stores.chat_messages = this.db.prepare(
       `SELECT id, channel, session_id, author_label, ts, text, in_reply_to, metadata FROM chat_messages
@@ -215,7 +261,15 @@ export class PersonalDataRepo {
         `SELECT id, channel, query, state, received_at FROM knowledge_search_requests WHERE user_id = ? ORDER BY id`,
       ).all(userId) as Array<Record<string, unknown>>;
     }
-    return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores };
+    stores.sessions = this.personSessions(platform, userId)
+      .map((row) => ({ session_id: row.id, started_at: row.started_at, keys: row.paths.map((path) => path.slice(2)) }));
+    stores.consult_intake_vouchers = this.db.prepare(
+      `SELECT created_at, expires_at, redeemed_at FROM consult_intake_vouchers WHERE platform = ? AND requester_id = ? ORDER BY created_at`,
+    ).all(platform, userId) as Array<Record<string, unknown>>;
+    const hmacs = this.requesterHmacs(platform, userId);
+    stores.consult_requester_blocks = new ConsultRequesterBlocksRepo(this.db).exportForPerson(platform, userId, hmacs ?? []);
+    Object.assign(stores, new OrgBudgetPersonalDataRepo(this.db).exportByHmacs(hmacs ?? []));
+    return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores, incomplete: hmacs === null ? [...HMAC_STORES] : [] };
   }
 
   /**
@@ -224,14 +278,19 @@ export class PersonalDataRepo {
    * (2 回目は対象が見つからず 0 件。 消した印の時刻は最初のまま)。
    */
   erasePerson(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): PersonEraseCounts {
+    return this.erasePersonWithReport(platform, userId, nowMs).counts;
+  }
+
+  /** erasePerson に、 削除の後も残した印と、 届かなかった保管庫を足して返す (`/v1/privacy` の応答に使う)。 */
+  erasePersonWithReport(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): PersonEraseReport {
     assertPersonId(platform, userId);
     const now = Math.floor(nowMs);
-    return this.db.transaction((): PersonEraseCounts => {
+    return this.db.transaction((): PersonEraseReport => {
       const counts = emptyCounts();
       if (platform === "github") {
         counts.github_actors = changes(this.db.prepare(`DELETE FROM github_actors WHERE login = ?`).run(userId));
         this.recordErasure("person_erase", platform, counts, now);
-        return counts;
+        return { counts, retained: [], incomplete: [] };
       }
       counts.chat_messages = changes(this.db.prepare(
         `UPDATE chat_messages SET text = '', author_label = '', metadata = ${markRedacted("metadata", CHAT_ID_PATHS)}
@@ -273,9 +332,33 @@ export class PersonalDataRepo {
           `UPDATE knowledge_search_requests SET query = '', trial_context = NULL, user_id = NULL WHERE user_id = ?`,
         ).run(userId));
       }
+      for (const row of this.personSessions(platform, userId)) {
+        counts.sessions += changes(this.db.prepare(
+          `UPDATE sessions SET metadata = json_remove(metadata, ${row.paths.map(() => "?").join(", ")}) WHERE id = ?`,
+        ).run(...row.paths, row.id));
+      }
+      counts.consult_intake_vouchers = changes(this.db.prepare(
+        `DELETE FROM consult_intake_vouchers WHERE platform = ? AND requester_id = ?`,
+      ).run(platform, userId));
+      const hmacs = this.requesterHmacs(platform, userId);
+      const blocks = new ConsultRequesterBlocksRepo(this.db).eraseForPerson(platform, userId, hmacs ?? [], now);
+      counts.consult_requester_blocks = blocks.changed;
+      Object.assign(counts, new OrgBudgetPersonalDataRepo(this.db).eraseByHmacs(hmacs ?? []));
       this.recordErasure("person_erase", platform, counts, now);
-      return counts;
+      return { counts, retained: blocks.retained, incomplete: hmacs === null ? [...HMAC_STORES] : [] };
     })();
+  }
+
+  private requesterHmacs(platform: "discord" | "slack", userId: string): string[] | null {
+    return this.options.requesterHmacs ? this.options.requesterHmacs(platform, userId) : null;
+  }
+
+  /** 依頼者の生の ID を metadata に持つセッション。 ID は英数字だけと検証済みなので LIKE で先に絞る。 */
+  private personSessions(platform: "discord" | "slack", userId: string): Array<{ id: string; started_at: number; paths: string[] }> {
+    return (this.db.prepare(`SELECT id, started_at, metadata FROM sessions WHERE metadata LIKE ? ORDER BY started_at`)
+      .all(`%${userId}%`) as Array<{ id: string; started_at: number; metadata: string | null }>)
+      .map((row) => ({ id: row.id, started_at: row.started_at, paths: sessionRequesterPaths(parseJson(row.metadata), platform, userId) }))
+      .filter((row) => row.paths.length > 0);
   }
 
   private erasePersonalBudget(platform: PersonPlatform, userId: string): number {

@@ -8,10 +8,14 @@ import { notCoveredStores } from "../retention/not-covered.js";
 import { ADMIN_TOKEN_HEADER } from "../admin/admin-actor.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
 import { privacyRouter } from "./privacy.js";
+import { ConsultRequesterBlocksRepo } from "../db/consult-requester-blocks-repo.js";
+import { RequesterHmacKeyring, requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 
 const ALICE = "100000000000000001";
 // 架空の管理トークン。
 const TOKEN = "test-admin-token";
+
+const KEYRING = new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 3) }]);
 
 function makeApp(configuredToken: string | null = TOKEN) {
   const db = makeTestDb();
@@ -20,9 +24,12 @@ function makeApp(configuredToken: string | null = TOKEN) {
   db.prepare(`INSERT INTO staff_members (platform, platform_user_id, first_seen_at, last_seen_at, updated_at) VALUES ('discord', ?, 1, 1, 1)`)
     .run(ALICE);
   const app = new Hono().route("/v1/privacy", privacyRouter({
-    repo: new PersonalDataRepo(db),
+    repo: new PersonalDataRepo(db, {
+      requesterHmacs: (platform, userId) => requesterDigestsForAllVersions(KEYRING, platform, userId).map((digest) => digest.hmac),
+    }),
     authorize: adminActorGuard(configuredToken),
     notCovered: () => notCoveredStores(DEFAULT_RETENTION_POLICY, 7),
+    policyViolationBlockDays: () => 365,
   }));
   // 既定では管理トークンを付けて呼ぶ。 付けない・違う値は第 3 引数で渡す。
   const request = (path: string, init: RequestInit = {}, token: string | null = TOKEN) => {
@@ -60,6 +67,23 @@ describe("privacyRouter", () => {
     expect(erased.not_covered).toContainEqual(expect.objectContaining({ store: "log-archive/*.zip", max_days: 30 }));
     expect(erased.not_covered.some((entry) => entry.max_days === null)).toBe(true);
     expect((db.prepare(`SELECT text FROM chat_messages`).get() as { text: string }).text).toBe("");
+  });
+
+  it("規約違反で止めた印は残し、 残したもの・理由の種類・消える日を返す (D12)", async () => {
+    const { app, db } = makeApp();
+    new ConsultRequesterBlocksRepo(db, KEYRING).add({
+      platform: "discord", requesterId: ALICE, reason: "詳細", reasonKind: "policy_violation", nowMs: Date.UTC(2026, 11, 1),
+    });
+    const res = await app.request(`/v1/privacy/people/discord/${ALICE}`, erase(ALICE));
+    const body = await res.json() as { retained: unknown[]; incomplete: string[]; not_covered: Array<{ store: string }> };
+    expect(body.retained).toEqual([{
+      store: "consult_requester_blocks", kept: expect.any(String), reason_kind: "policy_violation", expires_at: "2027-12-01T00:00:00.000Z",
+    }]);
+    expect(body.incomplete).toEqual([]);
+    expect(body.not_covered.map((entry) => entry.store)).toEqual(expect.arrayContaining([
+      expect.stringContaining("仮名の ID"), expect.stringContaining("組織キー予算の台帳"), expect.stringContaining("バックアップ"), expect.stringContaining("空き領域"),
+    ]));
+    expect(JSON.stringify(body)).not.toContain(ALICE);
   });
 
   it("rejects unknown platforms and ids with wildcard characters", async () => {

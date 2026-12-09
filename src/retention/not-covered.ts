@@ -49,6 +49,41 @@ export function notCoveredStores(policy: RetentionPolicy, logRowRetentionDays: n
       note: "消した行の旧いページが WAL に残る。 毎晩の掃除のあとに切り詰める。",
     },
     {
+      store: "org_budget_ledger / org_budget_reservations (組織キー予算の台帳)",
+      max_days: 180,
+      note: "依頼者の印と人の段は外すが、 1 呼び出しの行 (時刻・会社と組織の段・モデル・費用) は会社・組織の額の監査のために残る。 台帳の保存期間で消える。",
+    },
+    {
+      store: "org_budget_* の廃止した鍵の版の行",
+      max_days: 180,
+      note: "照合できなくなった鍵の版の HMAC を持つ行は、 本人の ID から引けない。 それぞれの表の期限 (依頼者の行は最後の使用から) で消える。",
+    },
+    {
+      store: "SQLite の空き領域",
+      max_days: 0,
+      note: "secure_delete で、 消した行のページはその場でゼロ埋めする。 空き領域には残らない。",
+    },
+    {
+      store: "DB・zip・アーカイブの複製とバックアップ",
+      max_days: null,
+      note: "Cc 自身はバックアップを取らない。 取る場合は元の保存期間より長く持たない運用とし、 削除はその複製の持ち主が行う。",
+    },
+    {
+      store: "AI 事業者の側の記録 (Anthropic・OpenAI)",
+      max_days: null,
+      note: "相談の要求と応答は事業者の保存期間に従って事業者の側に残る。 Cc から消せない。",
+    },
+    {
+      store: "AI 事業者へ送った仮名の ID (metadata.user_id / safety_identifier)",
+      max_days: null,
+      note: "依頼者の HMAC から別の鍵で作った値。 事業者の側に残り、 Cc から消せない (事業者の値から Cc の台帳は引けない)。",
+    },
+    {
+      store: "AI 事業者の管理画面の使用量の記録 (Console など)",
+      max_days: null,
+      note: "組織のキーの使用量の記録は事業者の側にある。 Cc から消せない。",
+    },
+    {
       store: "拠点 (federation) 側の Cc",
       max_days: null,
       note: "拠点へ転送した発言は拠点の DB にある。 拠点の管理者に同じ削除を依頼する。",

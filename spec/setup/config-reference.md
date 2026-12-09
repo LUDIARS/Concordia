@@ -76,6 +76,7 @@ Concordia の **全 env 設定キー** をここに集約する。 各キーの�
 | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` | `180` | 本文を消したあとに残る platform の ID と、消去の記録を消すまでの日数。本文の日数より短くできない。 |
 | `CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS` | `30` | 単発呼び出しのプロンプト本文 (cost_one_shot_calls.prompt) を消すまでの日数。 |
 | `CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS` | `180` | 単発呼び出しの記録 (本文を消したメタデータ) を消すまでの日数。プロンプトの日数より短くできない。 |
+| `CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS` | `365` | 規約違反で止めた依頼者の印 (HMAC と理由の種類) を、止めた日から残す日数。人ごとの削除の後も残す例外 (spec/feature/org-key-budget.md D12)。 |
 | `CONCORDIA_SWEEPER_INTERVAL_MS` | `60000` (60 秒) | sweeper (lost/abandoned/purge 判定) の周期。 |
 | `CONCORDIA_REAPER_ENABLED` | `1` | Lictor/agent-client process reaper。`0`で無効。 |
 | `CONCORDIA_REAPER_INTERVAL_MS` | `300000` (5 分) | process reaperの走査周期。 |

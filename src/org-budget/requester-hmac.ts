@@ -132,3 +132,12 @@ export function planKeyVersions(states: readonly KeyVersionState[], loaded: read
     missingVersions: matchable.filter((row) => !have.has(row.version)).map((row) => row.version).sort((a, b) => a - b),
   };
 }
+
+/**
+ * 持っている全部の版で HMAC を作る (人ごとの削除・書き出しで、 どの版で書いた行も引けるようにする。 §10.2 の「照合は全部の版」)。
+ * 受付の ID の形でなければ空 (その形の ID は HMAC の行を持ちえない)。
+ */
+export function requesterDigestsForAllVersions(keyring: RequesterHmacKeyring, platform: RequesterPlatform, id: string): RequesterDigest[] {
+  if (!isValidRequesterId(platform, id)) return [];
+  return keyring.versions().map((version) => keyring.digest(version, platform, id));
+}

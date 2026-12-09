@@ -3,6 +3,7 @@ import { makeTestDb } from "../../tests/helpers/db.js";
 import { CONSULT_INTAKE_VOUCHER_TTL_SEC, ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "./consult-intake-repo.js";
 import { CostOneShotCallsRepo } from "./cost-one-shot-calls-repo.js";
 import { SessionsRepo } from "./sessions-repo.js";
+import { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
 
 let db: ReturnType<typeof makeTestDb>;
 
@@ -32,16 +33,17 @@ describe("ConsultIntakeVouchersRepo", () => {
   });
 });
 
-describe("ConsultRequesterBlocksRepo", () => {
-  it("止める・一覧・やめる", () => {
-    const repo = new ConsultRequesterBlocksRepo(db);
-    repo.add({ platform: "discord", requesterId: "111", reason: "abuse", nowSec: 1 });
-    repo.add({ platform: "discord", requesterId: "111", reason: "again", nowSec: 2 });
-    expect(repo.has("discord", "111")).toBe(true);
-    expect(repo.has("slack", "111")).toBe(false);
-    expect(repo.list()).toEqual([{ platform: "discord", requester_id: "111", reason: "again", created_at: 1 }]);
-    expect(repo.remove("discord", "111")).toBe(true);
-    expect(repo.has("discord", "111")).toBe(false);
+describe("ConsultRequesterBlocksRepo (consult-intake-repo からの再輸出)", () => {
+  it("止める・一覧・やめる (依頼者は HMAC で持ち、 一覧に ID を出さない)", () => {
+    const repo = new ConsultRequesterBlocksRepo(db, new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 7) }]));
+    repo.add({ platform: "discord", requesterId: "11111", reason: "abuse", nowSec: 1 });
+    repo.add({ platform: "discord", requesterId: "11111", reason: "again", nowSec: 2 });
+    expect(repo.has("discord", "11111")).toBe(true);
+    expect(repo.has("slack", "11111")).toBe(false);
+    expect(repo.list()).toEqual([expect.objectContaining({ platform: "discord", reason: "again", reason_kind: "other", created_at: 1000 })]);
+    expect(JSON.stringify(repo.list())).not.toContain("11111");
+    expect(repo.remove("discord", "11111")).toBe(true);
+    expect(repo.has("discord", "11111")).toBe(false);
   });
 });
 

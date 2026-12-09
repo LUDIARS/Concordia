@@ -351,7 +351,7 @@ admin spawn の相談部署の経路で、今の順番 (情報保護の判定 �
 | `consult_requester_blocks` | 止めた理由の種類 | 規約違反の印だけを期限付きで残し、ほかは消す |
 | `consult_intake_vouchers` | 控えの時刻 | 消す |
 
-- `DELETE` の応答に `retained` (残したもの・理由の種類・消える日) を足す。
+- `DELETE` の応答に `retained` (残したもの・理由の種類・消える日) を足す。規約違反の印の期間は持ち主が env `CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS` (既定 365 日) で変えられる (D12)。実装の詳細は [データ保持](../data/log-retention.md) §7。
 - `not_covered` に足す: AI 事業者の側の記録、事業者へ送った仮名の ID、Console の使用量の記録、廃止した鍵の版の行 (期限まで)。
 
 ## 11. 実装のタスク
@@ -400,5 +400,5 @@ admin spawn の相談部署の経路で、今の順番 (情報保護の判定 �
 - Console の組織で workspace ごとの月の上限が使えるか (Admin API の spend limit は Console の組織では early-access preview とされる)。OpenAI のプロジェクトごとの上限。
 - `web_fetch_20260318` の `max_content_tokens` は claude-api の資料で確かめた (公式の頁は B4 で確かめる)。
 - 相談 API の 1 ターンの途中で例外が出たとき、途中までの費用が今の台帳に残るか (B4 で確かめて直す)。
-- `sessions.metadata` に依頼者の生の ID を持つ項目がほかにも無いか (B9 で洗い出す)。
+- ~~`sessions.metadata` に依頼者の生の ID を持つ項目がほかにも無いか~~ (B9 で洗い出した: `discord_requester_user_id`・`consult_api.requester`・`personal_budget_requester`。[データ保持](../data/log-retention.md) §7.2)。
 - 本人の口 (F2・F7) で、組織の外の依頼者が届く入口をどこに置くか。

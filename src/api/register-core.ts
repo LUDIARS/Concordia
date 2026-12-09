@@ -110,6 +110,7 @@ import { adminActorGuard } from "./admin-actor-guard.js";
 import { requireAdminForLegacyBudgetWrites } from "./legacy-budget-write-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 import type { OrgBudgetAdmin } from "../org-budget/org-budget-admin.js";
+import type { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
 import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
@@ -547,6 +548,11 @@ export interface CoreRuntimeDeps {
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
   /**
+   * 組織キー予算の管制の HMAC の鍵 (spec/feature/org-key-budget.md §10.2)。 止めた依頼者の印を HMAC で引くのに使う。
+   * 無ければ (null / 省略) 止める操作は 503 で、 印が 1 つでもあれば依頼者を止める (fail-closed)。
+   */
+  orgBudgetKeyring?: RequesterHmacKeyring | null;
+  /**
    * 内部トークン (src/shared/internal-actor-token.ts)。Bot の adapter の要求だけが行為者
    * (requester_*_user_id・actor_user_id・answerer・discord:/slack: の出所) を名乗れる。未設定なら行為者を受けない。
    */
@@ -695,7 +701,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     try { return currentDb(); } catch { return null; }
   };
   const consultEnv = () => deps.consultApi?.env ?? process.env;
-  const consultBlocks = () => { const db = consultDb(); return db ? new ConsultRequesterBlocksRepo(db) : null; };
+  const consultBlocks = () => { const db = consultDb(); return db ? new ConsultRequesterBlocksRepo(db, deps.orgBudgetKeyring ?? null) : null; };
   app.route("/v1/admin/consult-blocks", consultBlocksRouter({ blocks: consultBlocks, authorize: authorizeAdminWrite }));
   // 相談の情報保護の判定が無ければ、 相談 API は動かさない (起動は 503)。
   const consultApi = consultationSafety ? createConsultApiRuntime({

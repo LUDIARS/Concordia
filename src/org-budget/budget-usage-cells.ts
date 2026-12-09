@@ -24,9 +24,16 @@ export interface CellSource {
   sessionId: string | null;
 }
 
+/**
+ * 人ごとの削除で人の段を外した予約・台帳の行の枠 (§10.4 の「人の段を外す」)。 この枠の升目は数えない
+ * (会社・組織の額は残し、 消した人の升目を作り直さない)。
+ */
+export const REDACTED_SUBJECT_TIER = "redacted";
+
 export function usageCells(source: CellSource): UsageCell[] {
   const cells: UsageCell[] = [];
-  for (const tierKey of [source.orgTier, source.companyTier, source.subjectTier]) {
+  const tiers = source.subjectTier === REDACTED_SUBJECT_TIER ? [source.orgTier, source.companyTier] : [source.orgTier, source.companyTier, source.subjectTier];
+  for (const tierKey of tiers) {
     cells.push({ tierKey, periodKind: "day", periodKey: source.dayKey }, { tierKey, periodKind: "month", periodKey: source.monthKey });
   }
   if (source.subjectTier.startsWith("person:") && source.sessionId) {

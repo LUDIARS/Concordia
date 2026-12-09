@@ -594,6 +594,11 @@ export const RUNTIME_SETTINGS: readonly SettingDefinition[] = [
     defaultValue: null,
     editable: false,
   },
+  // 本人専用の Claude 利用枠 (spec/feature/cost-observability.md)。 どちらも絶対パスで、 両方そろったときだけ有効。 起動時に読む。
+  envString("cost.owner_claude_statusline_file", "runtime", "本人の Claude 利用枠 (statusLine) ファイル", "CONCORDIA_OWNER_CLAUDE_STATUSLINE_FILE", null,
+    "本人の端末で公式 Claude Code の statusLine が書き出す 5H / 週間枠のスナップショット (JSON) の絶対パス。 秘密は含まない。 CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE と両方を絶対パスで設定したときだけ有効。 未設定なら未計測。"),
+  envString("cost.owner_claude_view_token_file", "runtime", "本人の Claude 利用枠の表示トークンファイル", "CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE", null,
+    "本人の Claude 利用枠を表示する loopback 要求の認証トークン (64 桁の hex) を保存したファイルの絶対パス。 ファイルの中身は秘密で、 値そのものは設定にも API にも出さない。 本人以外が読める権限にしない。 未設定なら表示しない。"),
   // クラウド実行 (spec/feature/cloud-work-runtime.md / cloud-work-git-return.md / cloud-observation.md)。
   // 配備時に env で渡す。 起動時に読むので変更には再起動が要る。
   envString("runtime.cloud_config_file", "runtime", "クラウド実行の設定ファイル", "CONCORDIA_CLOUD_CONFIG_FILE", null,

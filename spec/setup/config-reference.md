@@ -340,6 +340,8 @@ Concordia の分離 worker:
 | `CONCORDIA_CHAT_MODE` | `embedded` | `worker` で core 内 Discord/Slack を止め、`npm run chat:worker` が SQLite read-model + 非同期 WS events を所有。lease 消失時は embedded mode なら自動復帰。`off` で無効。 |
 | `CONCORDIA_WORKFLOW_MODE` | `embedded` | `worker` で delegation invoke を producer-only SQLite queue にし、`npm run workflow:worker` が消化。lease 消失時は embedded mode なら自動復帰。 |
 | `CONCORDIA_COST_MODE` | `embedded` | `worker` で `npm run cost:worker` が cost sampling を所有。`off` で無効。 |
+| `CONCORDIA_OWNER_CLAUDE_STATUSLINE_FILE` | 未設定 (= 未計測) | 本人の端末で公式 Claude Code の statusLine が書き出す 5H / 週間枠のスナップショット (JSON) の絶対パス。 `CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE` と両方が絶対パスのときだけ有効。 spec/feature/cost-observability.md。 |
+| `CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE` | 未設定 (= 表示しない) | 本人の Claude 利用枠を loopback で表示する要求のトークン (64 桁 hex) を入れたファイルの絶対パス。 **中身は秘密**。 設定にも API にも値は出さず、 本人以外が読める権限にしない。 |
 
 chat-worker は core 停止中の副作用 HTTP を `chat_mutation_outbox` に保存し、復旧後に
 at-least-once 再送する。認証 token は outbox に保存せず、再送時に env から付与する。

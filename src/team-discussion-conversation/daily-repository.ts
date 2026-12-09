@@ -1,4 +1,6 @@
-import type { Database } from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import { argsOf } from "../db/port/named-args.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { DiscussionScope } from "./repository.js";
 
 type Range = DiscussionScope & { day: string; through: string };
@@ -10,53 +12,53 @@ interface DailyPart {
 }
 
 export class DiscussionDailyRepository {
-  constructor(private readonly db: Database, private readonly guild: string) {}
+  constructor(private readonly db: DbQueryable, private readonly guild: string) {}
 
-  accumulate(range: Range, delta: string): string {
+  async accumulate(range: Range, delta: string): Promise<string> {
     const key = { ...range, guild: this.guild, delta };
-    this.db.prepare(`
-      INSERT INTO team_discussion_daily_ranges VALUES (@guild,@teamId,@channelId,@day,@through,@delta)
+    await this.db.exec(`
+      INSERT INTO team_discussion_daily_ranges VALUES (?,?,?,?,?,?)
       ON CONFLICT DO NOTHING
-    `).run(key);
-    const rows = this.db.prepare(`
+    `, argsOf(key, "guild", "teamId", "channelId", "day", "through", "delta"));
+    const rows = (await this.db.query(`
       SELECT delta FROM team_discussion_daily_ranges
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@day
-        AND (length(through_id), through_id) <= (length(@through), @through)
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND day=?
+        AND (length(through_id), through_id) <= (length(?), ?)
       ORDER BY length(through_id), through_id
-    `).all(key) as { delta: string }[];
+    `, argsOf(key, "guild", "teamId", "channelId", "day", "through", "through"))) as { delta: string }[];
     return rows.map(row => row.delta).join("\n\n");
   }
 
-  discard(range: Range): void {
-    this.db.prepare(`
+  async discard(range: Range): Promise<void> {
+    await this.db.exec(`
       DELETE FROM team_discussion_daily_ranges
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@day AND through_id=@through
-    `).run({ ...range, guild: this.guild });
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND day=? AND through_id=?
+    `, argsOf({ ...range, guild: this.guild }, "guild", "teamId", "channelId", "day", "through"));
   }
 
-  part(part: PartKey): DailyPart | undefined {
-    return this.db.prepare(`
+  async part(part: PartKey): Promise<DailyPart | undefined> {
+    return (await queryOne<DailyPart>(this.db, `
       SELECT generation, started_at AS startedAt, message_id AS messageId FROM team_discussion_daily_parts
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@day
-        AND part=@part AND notice_id=@noticeId
-    `).get({ ...part, guild: this.guild }) as DailyPart | undefined;
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND day=?
+        AND part=? AND notice_id=?
+    `, argsOf({ ...part, guild: this.guild }, "guild", "teamId", "channelId", "day", "part", "noticeId"))) ?? undefined;
   }
 
-  begin(part: PartKey, previous: DailyPart | undefined, startedAt: number): DailyPart {
+  async begin(part: PartKey, previous: DailyPart | undefined, startedAt: number): Promise<DailyPart> {
     const generation = previous ? previous.generation + 1 : 0;
-    this.db.prepare(`
-      INSERT INTO team_discussion_daily_parts VALUES (@guild,@teamId,@channelId,@day,@part,@noticeId,@generation,@startedAt,NULL)
+    await this.db.exec(`
+      INSERT INTO team_discussion_daily_parts VALUES (?,?,?,?,?,?,?,?,NULL)
       ON CONFLICT DO UPDATE SET generation=excluded.generation, started_at=excluded.started_at, message_id=NULL
-    `).run({ ...part, guild: this.guild, generation, startedAt });
+    `, argsOf({ ...part, guild: this.guild, generation, startedAt }, "guild", "teamId", "channelId", "day", "part", "noticeId", "generation", "startedAt"));
     return { generation, startedAt, messageId: null };
   }
 
-  receive(part: PartKey, generation: number, messageId: string): void {
-    const result = this.db.prepare(`
-      UPDATE team_discussion_daily_parts SET message_id=@messageId
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@day
-        AND part=@part AND notice_id=@noticeId AND generation=@generation
-    `).run({ ...part, guild: this.guild, generation, messageId });
+  async receive(part: PartKey, generation: number, messageId: string): Promise<void> {
+    const result = (await this.db.exec(`
+      UPDATE team_discussion_daily_parts SET message_id=?
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND day=?
+        AND part=? AND notice_id=? AND generation=?
+    `, argsOf({ ...part, guild: this.guild, generation, messageId }, "messageId", "guild", "teamId", "channelId", "day", "part", "noticeId", "generation")));
     if (result.changes !== 1) throw new Error("Daily discussion part changed before receipt");
   }
 }

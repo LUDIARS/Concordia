@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { CircuitBreakerRepository } from "../management/circuit-breaker-repo.js";
 import { CircuitBreakerService } from "../management/circuit-breaker-service.js";
 import { autonomousLoopRouter } from "./autonomous-loop.js";
@@ -9,8 +9,8 @@ const BASE = "/v1/autonomous-loop/circuit-breaker";
 const run = { run_id: "integrate-81", project_code: "Cf", target_key: "variant/1" };
 
 function appFixture() {
-  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(makeTestDb()), {
-    now: () => 100, isCostBlocked: () => false, countManagedRuns: () => 0,
+  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(makeTestDb())), {
+    now: () => 100, isCostBlocked: () => false, countManagedRuns: async () => 0,
     postAlert: async () => false, sessionLink: () => null,
   });
   const app = new Hono();

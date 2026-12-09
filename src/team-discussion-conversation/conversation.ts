@@ -34,13 +34,14 @@ export function discussionFacilitator(input: {
   const retryAfter = new Map<string, number>();
   const now = input.now ?? Date.now;
   let active: Promise<void> | undefined;
-  repo.recover();
+  // 途中で止まった行の戻しは最初の tick の前に済ませる (口は非同期なので組み立ての中では待たない)。
+  const recovered = repo.recover().catch(() => input.warn("team discussion facilitation recovery could not be saved"));
 
   async function evaluate(job: DiscussionCandidate): Promise<void> {
-    if (!repo.claim(job)) return;
+    if (!await repo.claim(job)) return;
     let result: Awaited<ReturnType<DiscussionRunner>> | undefined;
     try {
-      const evidence = await prepareEvaluationEvidence(job, repo.posts(job), input.evidence, abort.signal, input.ownsTeam);
+      const evidence = await prepareEvaluationEvidence(job, await repo.posts(job), input.evidence, abort.signal, input.ownsTeam);
       const options = { conversationOnly: true, recordPrompt: false, signal: abort.signal, timeoutMs: 90_000 } as const;
       result = await input.run(discussionEvaluationPrompt(job.currentSummary, evidence.posts),
         evidence.images.length ? { ...options, images: evidence.images } : options);
@@ -52,37 +53,38 @@ export function discussionFacilitator(input: {
     }
     const decision = parseDiscussionDecision(result?.stdout ?? "", result?.ok === true
       && !abort.signal.aborted && input.ownsTeam(job.teamId));
-    repo.saveDecision(job, decision);
+    await repo.saveDecision(job, decision);
     if (!decision) input.warn(`team discussion evaluation failed for channel ${job.channelId}`);
   }
 
   async function deliver(job: DiscussionCandidate): Promise<void> {
     if (job.delta === null || job.proposedSummary === null) throw new Error("Ready discussion is missing its decision");
     const part = (JSON.parse(job.receiptIds) as string[]).length;
-    if (!repo.claimDelivery(job)) return;
+    if (!await repo.claimDelivery(job)) return;
     let receipt: DiscussionReceipt | null;
     try {
-      const day = part === 0 || repo.hasDailyRange(job) ? job.day.date : undefined;
+      const day = part === 0 || await repo.hasDailyRange(job) ? job.day.date : undefined;
       receipt = await input.deliver({ ...job, through: job.latestId, delta: job.delta, part, day }, abort.signal);
     } catch (error) {
       if (error instanceof DiscussionDeliveryRetryable) {
-        repo.saveDelivery(job, null, null, "ready");
+        await repo.saveDelivery(job, null, null, "ready");
         retryAfter.set(job.channelId, now() + 30_000);
         input.warn(`team discussion daily delivery will retry for channel ${job.channelId}`);
         return;
       }
-      const state = error instanceof DiscussionDeliveryRejected && part === 0 && !repo.hasDailyRange(job) ? "failed" : "unknown";
-      repo.saveDelivery(job, null, null, state);
+      const state = error instanceof DiscussionDeliveryRejected && part === 0 && !await repo.hasDailyRange(job) ? "failed" : "unknown";
+      await repo.saveDelivery(job, null, null, state);
       input.warn(`team discussion delivery ${state} for channel ${job.channelId}`);
       return;
     }
     const checkpoint = discussionCheckpoint(job.latestId, job.proposedSummary, receipt);
-    repo.saveDelivery(job, receipt, checkpoint, checkpoint ? "done" : "ready");
+    await repo.saveDelivery(job, receipt, checkpoint, checkpoint ? "done" : "ready");
   }
 
   async function processNext(): Promise<void> {
+    await recovered;
     const at = now();
-    const job = repo.candidates().find(candidate => input.ownsTeam(candidate.teamId) && input.historyReady(candidate.teamId)
+    const job = (await repo.candidates()).find(candidate => input.ownsTeam(candidate.teamId) && input.historyReady(candidate.teamId)
       && (candidate.state === "ready" ? (retryAfter.get(candidate.channelId) ?? 0) <= at : discussionIsQuiet(candidate.lastPostAt, at)));
     if (!job) return;
     retryAfter.delete(job.channelId);

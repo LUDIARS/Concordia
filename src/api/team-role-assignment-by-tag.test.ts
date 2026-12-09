@@ -40,8 +40,8 @@ async function fixture() {
     changeMember: vi.fn<TeamRoleGuild["changeMember"]>(async () => null),
     publish: vi.fn<TeamRoleGuild["publish"]>(async () => {}),
   } satisfies TeamRoleGuild;
-  const startAudit = vi.fn(() => "audit-1");
-  const recordResult = vi.fn();
+  const startAudit = vi.fn(async () => "audit-1");
+  const recordResult = vi.fn(async () => {});
   const findTeam = vi.fn(() => team);
   const assign = createAssignTeamRole({ findTeam, guildFor: () => guild, startAudit, recordResult });
   const assignByTag = createAssignTeamRoleByTag({ findTeam, listMembers, assign });

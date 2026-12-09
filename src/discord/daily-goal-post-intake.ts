@@ -74,7 +74,7 @@ export function createDailyGoalPostIntake(input: {
     let threadId = result.threadId;
     if (!threadId) {
       const thread = source.thread ?? await source.startThread({ name: "デイリーゴールの読み取り", autoArchiveDuration: 1440 });
-      port.intake.attachThread(result.draftId, thread.id);
+      await port.intake.attachThread(result.draftId, thread.id);
       threadId = thread.id;
     }
     const thread = await guild.channels.fetch(threadId).catch(() => null);

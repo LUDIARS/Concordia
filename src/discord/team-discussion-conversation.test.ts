@@ -15,6 +15,7 @@ import { discussionDay } from "../team-discussion-conversation/daily-window.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
 import { discordDiscussionDelivery, discussionPostOptions } from "./team-discussion-delivery.js";
 import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const firstAt = 1_800_000_000_000;
 const surface = { id: "ideas", parentId: "category", type: ChannelType.GuildText, isThread: () => false };
@@ -55,10 +56,10 @@ function setup(ports: Partial<EvaluationEvidencePorts> = {}) {
   const ownsTeam = (id: string) => id === "team";
   const run = vi.fn<DiscussionRunner>().mockResolvedValue(diff);
   const deliver = vi.fn<DiscussionDeliver>().mockResolvedValue({ id: "discord-1", last: true });
-  const repo = new DiscussionFacilitationRepository(db, "guild", null);
-  const newWorker = () => discussionFacilitator({
+  const repo = new DiscussionFacilitationRepository(testDbPort(db), "guild", null);
+  const newWorker = async () => discussionFacilitator({
     repo, ownsTeam, historyReady: () => recovered, now: () => now,
-    evidence: { readLink: vi.fn().mockResolvedValue({ status: "unverified", reason: "test" }), cache: discussionLinkCache(db), ...ports },
+    evidence: { readLink: vi.fn().mockResolvedValue({ status: "unverified", reason: "test" }), cache: discussionLinkCache(testDbPort(db)), ...ports },
     run, deliver, warn: vi.fn(),
   });
   return { run, deliver, newWorker, setNow: (value: number) => { now = value; },
@@ -68,7 +69,7 @@ function setup(ports: Partial<EvaluationEvidencePorts> = {}) {
 
 it("waits five minutes from the latest human post, claims once and publishes once", async () => {
   const h = setup();
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("9"));
   h.collect(message("10", firstAt + 1000));
   h.setNow(firstAt + 1000 + DISCUSSION_QUIET_MS - 1);
@@ -86,7 +87,7 @@ it("waits five minutes from the latest human post, claims once and publishes onc
     evaluated_through: "10", receipt_ids: '["discord-1"]' });
   h.collect(message("10", firstAt + 1000, { editedTimestamp: firstAt + 90_000 }));
   await worker.stop();
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(h.run).toHaveBeenCalledTimes(1);
   expect(h.deliver).toHaveBeenCalledTimes(1);
 });
@@ -94,7 +95,7 @@ it("waits five minutes from the latest human post, claims once and publishes onc
 it("waits for history and evaluates recovered posts together in the original public thread", async () => {
   const h = setup();
   h.setRecovered(false);
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   const thread = { id: "topic", parent: surface, parentId: "ideas", type: ChannelType.PublicThread, isThread: () => true,
     messages: { fetch: vi.fn().mockResolvedValue(new Map()) } };
   thread.messages.fetch.mockResolvedValue(new Map([
@@ -117,7 +118,7 @@ it("waits for history and evaluates recovered posts together in the original pub
 
 it("evaluates a no-diff range once and keeps the last delivered checkpoint for later discussion", async () => {
   const h = setup();
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("1"));
   await worker.tick();
   await worker.tick();
@@ -146,7 +147,7 @@ it("excludes bots, webhooks, system posts, private threads and channels owned by
   expect(collectTeamMessage(db, id => id === "other", message("100", firstAt, {
     channel: { ...surface, id: "other-ideas", parentId: "other-category" } as unknown as Message["channel"],
   }))).toBe(true);
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(h.run).not.toHaveBeenCalled();
 });
 
@@ -155,7 +156,7 @@ it.each([
   { ok: true, stdout: 'not JSON' },
 ])("preserves the checkpoint after unsuccessful generation", async result => {
   const h = setup();
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("1"));
   await worker.tick();
   await worker.tick();
@@ -180,7 +181,7 @@ it("validates the decision structure and reports no delta for ambiguous output",
 
 it("keeps a partially sent result unconfirmed and does not retry an uncertain send", async () => {
   const h = setup();
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("1"));
   h.deliver.mockResolvedValueOnce({ id: "first-part", last: false }).mockRejectedValueOnce(new Error("transport timeout"));
   await worker.tick();
@@ -189,14 +190,14 @@ it("keeps a partially sent result unconfirmed and does not retry an uncertain se
   await worker.tick();
   await worker.stop();
   h.collect(message("2"));
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(h.deliver).toHaveBeenCalledTimes(2);
   expect(state(db)).toMatchObject({ state: "unknown", current_summary: "", delivered_through: "", receipt_ids: '["first-part"]' });
 });
 
 it("saves interrupted generation and preserves an acknowledged send during graceful shutdown", async () => {
   const h = setup();
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("1"));
   let startRun!: () => void;
   const started = new Promise<void>(resolve => { startRun = resolve; });
@@ -210,7 +211,7 @@ it("saves interrupted generation and preserves an acknowledged send during grace
   await worker.stop();
   await interrupted;
   expect(state(db)).toMatchObject({ state: "failed", delivered_through: "" });
-  const resumed = h.newWorker();
+  const resumed = await h.newWorker();
   h.collect(message("2"));
   await resumed.tick();
   let confirmSend!: () => void;
@@ -218,6 +219,7 @@ it("saves interrupted generation and preserves an acknowledged send during grace
     confirmSend = () => resolve({ id: "stop-receipt", last: true });
   }));
   const sending = resumed.tick();
+  await vi.waitFor(() => expect(confirmSend).toBeTypeOf("function"));
   const stopping = resumed.stop();
   confirmSend();
   await Promise.all([sending, stopping]);
@@ -233,7 +235,7 @@ it("gives the runner both a link-only post's text and an image-only post's image
   h.collect(message("2", firstAt, { content: "", attachments: new Collection([
     ["a1", { id: "a1", name: "plan.jpg", contentType: "image/jpeg", size: 5 }],
   ]) as Message["attachments"] }));
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(readLink).toHaveBeenCalledExactlyOnceWith("https://example.org/plan?key=shared", expect.any(AbortSignal));
   expect(readImages).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ channelId: "ideas" }), "2", ["a1"], expect.any(AbortSignal));
   const [prompt, options] = h.run.mock.calls[0]!;
@@ -249,7 +251,7 @@ it("gives the runner both a link-only post's text and an image-only post's image
 it("reuses an unverified receipt after a failed evaluation and marks images unreadable when the runner lacks vision", async () => {
   const readLink = vi.fn<EvaluationEvidencePorts["readLink"]>().mockResolvedValue({ status: "unverified", reason: "認証が必要です" });
   const h = setup({ readLink });
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   h.collect(message("1", firstAt, { content: "https://example.org/shared" }));
   h.run.mockResolvedValueOnce({ ok: false, stdout: "" });
   await worker.tick();
@@ -258,7 +260,7 @@ it("reuses an unverified receipt after a failed evaluation and marks images unre
   h.collect(message("2", firstAt, { content: "", attachments: new Collection([
     ["a2", { id: "a2", name: "plan.jpg", contentType: "image/jpeg", size: 5 }],
   ]) as Message["attachments"] }));
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(readLink).toHaveBeenCalledTimes(1);
   const [prompt, options] = h.run.mock.calls[1]!;
   expect(prompt).toContain("認証が必要です");
@@ -273,7 +275,7 @@ it("tells the model an image is unverified when the runner rejects its image cap
     ["a1", { id: "a1", name: "plan.jpg", contentType: "image/jpeg", size: 5 }],
   ]) as Message["attachments"] }));
   h.run.mockResolvedValueOnce({ ok: false, stdout: "", imageInputUnavailable: true });
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(h.run).toHaveBeenCalledTimes(2);
   expect(h.run.mock.calls[0]?.[1].images).toEqual([image]);
   expect(h.run.mock.calls[1]?.[0]).toContain("評価ランナーが画像入力に対応していません");
@@ -285,7 +287,7 @@ it.each([["running", "failed"], ["sending", "unknown"]])("recovers %s as %s with
   h.collect(message("1"));
   db.prepare(`INSERT INTO team_discussion_facilitation(guild_id, team_id, channel_id, surface_id, attempt_through, state)
     VALUES ('guild','team','ideas','ideas','1',?)`).run(from);
-  await h.newWorker().tick();
+  await (await h.newWorker()).tick();
   expect(state(db)).toMatchObject({ state: expected, delivered_through: "" });
   expect(h.run).not.toHaveBeenCalled();
   expect(h.deliver).not.toHaveBeenCalled();
@@ -307,7 +309,7 @@ function noticeDelivery() {
   const noticeChannelId = vi.fn<() => string | null>().mockReturnValue("notice");
   const noticeOwnerOf = vi.fn<() => string | null>().mockReturnValue("team");
   const adapter = discordDiscussionDelivery({ guild, noticeChannelId, noticeOwnerOf,
-    daily: new DiscussionDailyRepository(db, "guild"), now: () => firstAt,
+    daily: new DiscussionDailyRepository(testDbPort(db), "guild"), now: () => firstAt,
     ownerOf: (id, category) => discussionOwner(db, id, category), ownsTeam: id => id === "team" });
   return { adapter, send, sourceSend, fetch, channels, noticeChannelId, noticeOwnerOf, edit, history, canReadHistory };
 }
@@ -323,7 +325,7 @@ it("edits the existing daily summary and starts a new one for the first post at 
   const { adapter, send, edit, sourceSend } = noticeDelivery();
   h.deliver.mockImplementation(adapter);
   send.mockResolvedValueOnce({ id: "day-one" }).mockResolvedValueOnce({ id: "day-two" });
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   const cutoff = Date.parse("2026-11-29T19:00:00Z");
   h.collect(message("1", cutoff - 120_000));
   h.setNow(cutoff + DISCUSSION_QUIET_MS);
@@ -366,7 +368,7 @@ it("recovers a Discord send without a local receipt after a multipart delivery i
     throw new Error("response lost");
   });
   h.collect(message("1"));
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   await worker.tick();
   await worker.tick();
   await worker.tick();
@@ -376,7 +378,7 @@ it("recovers a Discord send without a local receipt after a multipart delivery i
   await worker.stop();
   // Model a process stopping after persisting the intent and before recording the outcome.
   db.prepare("UPDATE team_discussion_facilitation SET state='sending'").run();
-  const restarted = h.newWorker();
+  const restarted = await h.newWorker();
   canReadHistory.mockReturnValueOnce(false);
   await restarted.tick();
   expect(history).not.toHaveBeenCalled();
@@ -459,7 +461,7 @@ it.each(["missing", "fetch rejected", "other team", "source ownership lost"] as 
     db.prepare(`INSERT INTO team_discussion_facilitation(guild_id, team_id, channel_id, surface_id, attempt_through,
       state, delta, proposed_summary) VALUES ('guild','team','ideas','ideas','1','ready','要約','全体')`).run();
     h.deliver.mockImplementation(adapter);
-    await h.newWorker().tick();
+    await (await h.newWorker()).tick();
     expect(state(db)).toMatchObject({ state: "failed", delivered_through: "", receipt_ids: "[]" });
     expect(send).not.toHaveBeenCalled();
     expect(sourceSend).not.toHaveBeenCalled();
@@ -474,7 +476,7 @@ it("resumes at the next part and retains the legacy receipt and checkpoint", asy
   db.prepare(`INSERT INTO team_discussion_facilitation(guild_id, team_id, channel_id, surface_id, attempt_through,
     state, delta, proposed_summary, receipt_ids) VALUES ('guild','team','ideas','ideas','1','ready',?, '全体', '["legacy"]')`).run(delta);
   h.deliver.mockImplementation(adapter);
-  const worker = h.newWorker();
+  const worker = await h.newWorker();
   await worker.tick();
   await worker.tick();
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({

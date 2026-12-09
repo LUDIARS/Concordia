@@ -1,5 +1,7 @@
 // @spec チーム相談のファシリテーション
-import type { Database } from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import { argsOf } from "../db/port/named-args.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { DiscussionDecision, DiscussionReceipt } from "./policy.js";
 import type { DiscussionPost } from "./evidence-policy.js";
 import { discussionDay, type DiscussionDay } from "./daily-window.js";
@@ -27,10 +29,10 @@ type Checkpoint = { through: string; summary: string };
 type CandidateRow = Omit<DiscussionCandidate, "day"> & { attemptAt: number | null; nextAfter: string };
 
 export class DiscussionFacilitationRepository {
-  constructor(private readonly db: Database, private readonly guildId: string, private readonly subsidiaryId: string | null) {}
+  constructor(private readonly db: DbQueryable, private readonly guildId: string, private readonly subsidiaryId: string | null) {}
 
-  candidates(): DiscussionCandidate[] {
-    const rows = this.db.prepare(`
+  async candidates(): Promise<DiscussionCandidate[]> {
+    const rows = await this.db.query<CandidateRow>(`
       WITH posts AS (
         SELECT m.guild_id, m.team_id, m.channel_id, m.surface_id, m.message_id, m.created_at, row_number() OVER (
           PARTITION BY m.team_id, m.channel_id ORDER BY length(m.message_id) DESC, m.message_id DESC
@@ -57,88 +59,90 @@ export class DiscussionFacilitationRepository {
           OR (f.state IN ('done', 'failed') AND (length(p.message_id), p.message_id) >
               (length(f.attempt_through), f.attempt_through)))
       ORDER BY f.state = 'ready' DESC, p.created_at, p.message_id
-    `).all(this.guildId, this.subsidiaryId) as CandidateRow[];
-    return rows.flatMap(row => {
-      if (row.state === "ready") return [{ ...row, day: discussionDay(row.attemptAt ?? row.lastPostAt) }];
+    `, [this.guildId, this.subsidiaryId]);
+    const candidates: DiscussionCandidate[] = [];
+    for (const row of rows) {
+      if (row.state === "ready") { candidates.push({ ...row, day: discussionDay(row.attemptAt ?? row.lastPostAt) }); continue; }
       const scope = { ...row, guild: this.guildId };
-      const first = this.db.prepare(`
+      const first = (await queryOne(this.db, `
         SELECT created_at AS postedAt FROM team_discussion_messages
-        WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
-          AND created_at IS NOT NULL AND (length(message_id), message_id) > (length(@nextAfter), @nextAfter)
+        WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
+          AND created_at IS NOT NULL AND (length(message_id), message_id) > (length(?), ?)
         ORDER BY length(message_id), message_id LIMIT 1
-      `).get(scope) as { postedAt: number } | undefined;
-      if (!first) return [];
+      `, argsOf(scope, "guild", "teamId", "channelId", "surfaceId", "nextAfter", "nextAfter"))) as { postedAt: number } | undefined;
+      if (!first) continue;
       const day = discussionDay(first.postedAt);
-      const last = this.db.prepare(`
+      const last = (await queryOne(this.db, `
         SELECT message_id AS id FROM team_discussion_messages
-        WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
-          AND created_at >= @start AND created_at < @end
+        WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
+          AND created_at >= ? AND created_at < ?
         ORDER BY length(message_id) DESC, message_id DESC LIMIT 1
-      `).get({ ...scope, ...day }) as { id: string };
-      return [{ ...row, latestId: last.id, day }];
-    });
+      `, argsOf({ ...scope, ...day }, "guild", "teamId", "channelId", "surfaceId", "start", "end"))) as { id: string };
+      candidates.push({ ...row, latestId: last.id, day });
+    }
+    return candidates;
   }
 
-  claim(job: DiscussionCandidate): boolean {
-    return this.db.prepare(`
+  async claim(job: DiscussionCandidate): Promise<boolean> {
+    return (await this.db.exec(`
       INSERT INTO team_discussion_facilitation(guild_id, team_id, channel_id, surface_id, attempt_through, state)
-      SELECT @guild, @teamId, @channelId, @surfaceId, @latestId, 'running'
+      SELECT ?, ?, ?, ?, ?, 'running'
       WHERE NOT EXISTS (
         SELECT 1 FROM team_discussion_messages
-        WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
-          AND created_at >= @start AND created_at < @end
-          AND (length(message_id), message_id) > (length(@latestId), @latestId))
+        WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
+          AND created_at >= ? AND created_at < ?
+          AND (length(message_id), message_id) > (length(?), ?))
       ON CONFLICT(guild_id, team_id, channel_id) DO UPDATE SET state='running',
         attempt_through=excluded.attempt_through, delta=NULL, proposed_summary=NULL, receipt_ids='[]'
-      WHERE state IN ('done', 'failed') AND attempt_through IS @previousAttempt
-    `).run(this.key(job)).changes === 1;
+      WHERE state IN ('done', 'failed') AND attempt_through IS ?
+    `, argsOf(this.key(job), "guild", "teamId", "channelId", "surfaceId", "latestId", "guild", "teamId", "channelId", "surfaceId", "start", "end", "latestId", "latestId", "previousAttempt"))).changes === 1;
   }
 
-  posts(job: DiscussionCandidate): DiscussionPost[] {
-    return this.db.prepare(`
+  async posts(job: DiscussionCandidate): Promise<DiscussionPost[]> {
+    return (await this.db.query(`
       SELECT message_id AS id, content, attachments_json AS attachmentsJson FROM team_discussion_messages
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND surface_id=@surfaceId
-        AND created_at >= @start AND created_at < @end
-        AND (length(message_id), message_id) > (length(@evaluatedThrough), @evaluatedThrough)
-        AND (length(message_id), message_id) <= (length(@latestId), @latestId)
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
+        AND created_at >= ? AND created_at < ?
+        AND (length(message_id), message_id) > (length(?), ?)
+        AND (length(message_id), message_id) <= (length(?), ?)
       ORDER BY length(message_id), message_id
-    `).all(this.key(job)) as DiscussionPost[];
+    `, argsOf(this.key(job), "guild", "teamId", "channelId", "surfaceId", "start", "end", "evaluatedThrough", "evaluatedThrough", "latestId", "latestId"))) as DiscussionPost[];
   }
 
-  saveDecision(job: DiscussionCandidate, decision: DiscussionDecision | null): void {
+  async saveDecision(job: DiscussionCandidate, decision: DiscussionDecision | null): Promise<void> {
     const state = !decision ? "failed" : decision.has_diff ? "ready" : "done";
-    this.db.prepare(`
-      UPDATE team_discussion_facilitation SET state=@state, delta=@delta, proposed_summary=@proposed,
-        evaluated_through=CASE WHEN @state='done' THEN @latestId ELSE evaluated_through END
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND attempt_through=@latestId AND state='running'
-    `).run({ ...this.key(job), state, delta: decision?.has_diff ? decision.summary : null,
-      proposed: decision?.has_diff ? decision.current_summary : null });
+    await this.db.exec(`
+      UPDATE team_discussion_facilitation SET state=?, delta=?, proposed_summary=?,
+        evaluated_through=CASE WHEN ?='done' THEN ? ELSE evaluated_through END
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND attempt_through=? AND state='running'
+    `, argsOf({ ...this.key(job), state, delta: decision?.has_diff ? decision.summary : null,
+      proposed: decision?.has_diff ? decision.current_summary : null }, "state", "delta", "proposed", "state", "latestId", "guild", "teamId", "channelId", "latestId"));
   }
 
-  claimDelivery(job: DiscussionCandidate): boolean {
-    return this.db.prepare(`
+  async claimDelivery(job: DiscussionCandidate): Promise<boolean> {
+    return (await this.db.exec(`
       UPDATE team_discussion_facilitation SET state='sending'
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND attempt_through=@latestId
-        AND state='ready' AND receipt_ids=@receiptIds
-    `).run(this.key(job)).changes === 1;
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND attempt_through=?
+        AND state='ready' AND receipt_ids=?
+    `, argsOf(this.key(job), "guild", "teamId", "channelId", "latestId", "receiptIds"))).changes === 1;
   }
 
-  saveDelivery(job: DiscussionCandidate, receipt: DiscussionReceipt | null, checkpoint: Checkpoint | null,
-    state: "ready" | "done" | "failed" | "unknown"): void {
+  async saveDelivery(job: DiscussionCandidate, receipt: DiscussionReceipt | null, checkpoint: Checkpoint | null,
+    state: "ready" | "done" | "failed" | "unknown"): Promise<void> {
     const ids = JSON.parse(job.receiptIds) as string[];
     if (receipt) ids.push(receipt.id);
-    this.db.prepare(`
-      UPDATE team_discussion_facilitation SET state=@state, receipt_ids=@ids,
-        current_summary=coalesce(@summary,current_summary),
-        delivered_through=coalesce(@through,delivered_through),
-        evaluated_through=coalesce(@through,evaluated_through)
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND attempt_through=@latestId AND state='sending'
-    `).run({ ...this.key(job), state, ids: JSON.stringify(ids), summary: checkpoint?.summary ?? null,
-      through: checkpoint?.through ?? null });
+    await this.db.exec(`
+      UPDATE team_discussion_facilitation SET state=?, receipt_ids=?,
+        current_summary=coalesce(?,current_summary),
+        delivered_through=coalesce(?,delivered_through),
+        evaluated_through=coalesce(?,evaluated_through)
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND attempt_through=? AND state='sending'
+    `, argsOf({ ...this.key(job), state, ids: JSON.stringify(ids), summary: checkpoint?.summary ?? null,
+      through: checkpoint?.through ?? null }, "state", "ids", "summary", "through", "through", "guild", "teamId", "channelId", "latestId"));
   }
 
-  recover(): void {
-    this.db.prepare(`
+  async recover(): Promise<void> {
+    await this.db.exec(`
       UPDATE team_discussion_facilitation AS f SET state=CASE
         WHEN state='running' THEN 'failed'
         WHEN EXISTS (SELECT 1 FROM team_discussion_daily_ranges d WHERE d.guild_id=f.guild_id
@@ -146,14 +150,14 @@ export class DiscussionFacilitationRepository {
         ELSE 'unknown' END
       WHERE guild_id=? AND state IN ('running','sending')
         AND EXISTS (SELECT 1 FROM teams t WHERE t.id=team_id AND t.subsidiary_id IS ?)
-    `).run(this.guildId, this.subsidiaryId);
+    `, [this.guildId, this.subsidiaryId]);
   }
 
-  hasDailyRange(job: DiscussionCandidate): boolean {
-    return Boolean(this.db.prepare(`
+  async hasDailyRange(job: DiscussionCandidate): Promise<boolean> {
+    return Boolean((await queryOne(this.db, `
       SELECT 1 FROM team_discussion_daily_ranges
-      WHERE guild_id=@guild AND team_id=@teamId AND channel_id=@channelId AND day=@date AND through_id=@latestId
-    `).get(this.key(job)));
+      WHERE guild_id=? AND team_id=? AND channel_id=? AND day=? AND through_id=?
+    `, argsOf(this.key(job), "guild", "teamId", "channelId", "date", "latestId"))));
   }
 
   private key(job: DiscussionCandidate) {

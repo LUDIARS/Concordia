@@ -10,18 +10,18 @@ export function definiteDiscordRejection(error: unknown): boolean {
   return typeof status === "number" && status >= 400 && status < 500 && status !== 408;
 }
 export async function sprintForum(guild: Guild, parentId: string, repo: SprintDialoguesRepository, stopped: () => boolean): Promise<ForumChannel> {
-  const saved = repo.surface(guild.id);
+  const saved = await repo.surface(guild.id);
   const all = await guild.channels.fetch();
   const candidates = [...all.values()].filter((c): c is ForumChannel => c?.type === ChannelType.GuildForum && c.topic === forumMarker);
   if (candidates.length > 1) throw new Error("スプリントフォーラムが複数あります。管理者による照合が必要です。");
   const known = saved.forumId ? all.get(saved.forumId) : candidates[0];
-  if (known?.type === ChannelType.GuildForum && known.topic === forumMarker) { repo.saveForum(guild.id, known.id); return known; }
-  if (stopped() || saved.forumId || saved.intent || !repo.claimForum(guild.id)) throw new Error("フォーラム作成結果が不明です。既存のConcordia sprint dialogues v1面を確認してください。");
+  if (known?.type === ChannelType.GuildForum && known.topic === forumMarker) { await repo.saveForum(guild.id, known.id); return known; }
+  if (stopped() || saved.forumId || saved.intent || !await repo.claimForum(guild.id)) throw new Error("フォーラム作成結果が不明です。既存のConcordia sprint dialogues v1面を確認してください。");
   try {
     const forum = await guild.channels.create({ type: ChannelType.GuildForum, name: "スプリント", parent: parentId, topic: forumMarker });
-    repo.saveForum(guild.id, forum.id);
+    await repo.saveForum(guild.id, forum.id);
     return forum;
-  } catch (error) { if (definiteDiscordRejection(error)) repo.forumRejected(guild.id); throw error; }
+  } catch (error) { if (definiteDiscordRejection(error)) await repo.forumRejected(guild.id); throw error; }
 }
 async function findThread(forum: ForumChannel, marker: string): Promise<ThreadChannel | null> {
   const active = await forum.threads.fetchActive();
@@ -53,17 +53,17 @@ export async function sprintThread(forum: ForumChannel, dialogue: Dialogue, repo
   if (found) {
     const starter = await found.fetchStarterMessage();
     if (!starter || starter.webhookId || starter.author.id !== forum.client.user.id || !starter.content.endsWith(`sprint-dialogue:${dialogue.id}`)) throw new Error("既存スレッドの作成者と受付IDを確認できません。");
-    repo.saveThread(dialogue.id, forum.guild.id, found.id);
+    await repo.saveThread(dialogue.id, forum.guild.id, found.id);
     if (found.archived && !stopped()) await found.setArchived(false);
     return found;
   }
-  if (stopped() || dialogue.threadIntent || !repo.claimThread(dialogue.id)) throw new Error("スレッド作成結果が不明です。同じ受付IDのスレッドを確認してください。");
+  if (stopped() || dialogue.threadIntent || !await repo.claimThread(dialogue.id)) throw new Error("スレッド作成結果が不明です。同じ受付IDのスレッドを確認してください。");
   try {
     const created = await forum.threads.create({ name: `${dialogue.projection.sprintName.slice(0, 65)} ${marker}`,
       message: sprintCard(dialogue, origin) });
-    repo.saveThread(dialogue.id, forum.guild.id, created.id);
+    await repo.saveThread(dialogue.id, forum.guild.id, created.id);
     return created;
-  } catch (error) { if (definiteDiscordRejection(error)) repo.threadRejected(dialogue.id); throw error; }
+  } catch (error) { if (definiteDiscordRejection(error)) await repo.threadRejected(dialogue.id); throw error; }
 }
 export async function findPosted(thread: ThreadChannel, marker: string): Promise<Message | null> {
   let before: string | undefined;

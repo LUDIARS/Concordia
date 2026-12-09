@@ -17,17 +17,17 @@ function request(missionId: string, state: RequestState): ManagementRequest {
 
 function repo(missions: Mission[], requests: ManagementRequest[], decisions: Record<string, Decision[]> = {}): StatusSnapshotRepo {
   return {
-    listMissions: () => missions,
-    acknowledgedSeq: (id) => (id === "m1" ? 4 : 0),
-    pendingSeqs: (projects, after) => (projects.length ? [3, 5, 6, 7].filter((seq) => seq > after) : []),
-    recentDecisions: (id, limit) => (decisions[id] ?? []).slice(0, limit),
-    listRequestsByStates: (states) => requests.filter((r) => states.includes(r.state)),
+    listMissions: async () => missions,
+    acknowledgedSeq: async (id) => (id === "m1" ? 4 : 0),
+    pendingSeqs: async (projects, after) => (projects.length ? [3, 5, 6, 7].filter((seq) => seq > after) : []),
+    recentDecisions: async (id, limit) => (decisions[id] ?? []).slice(0, limit),
+    listRequestsByStates: async (states) => requests.filter((r) => states.includes(r.state)),
   };
 }
 
 describe("dots mission status snapshot (spec/feature/control-session.md §11)", () => {
-  it("counts pending changes after the acknowledged position and requests per mission", () => {
-    const snapshots = readMissionStatusSnapshots(repo(
+  it("counts pending changes after the acknowledged position and requests per mission", async () => {
+    const snapshots = await readMissionStatusSnapshots(repo(
       [mission("m1"), mission("m2", { status: "stopped", review_interval_minutes: 60 })],
       [
         request("m1", "waiting_human"), request("m1", "launch_failed"), request("m1", "dispatched"),
@@ -41,7 +41,7 @@ describe("dots mission status snapshot (spec/feature/control-session.md §11)", 
     ]);
   });
 
-  it("returns no rows when there are no missions", () => {
-    expect(readMissionStatusSnapshots(repo([], []))).toEqual([]);
+  it("returns no rows when there are no missions", async () => {
+    expect(await readMissionStatusSnapshots(repo([], []))).toEqual([]);
   });
 });

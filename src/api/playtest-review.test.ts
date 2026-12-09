@@ -3,7 +3,7 @@ import { playtestReviewRouter } from "./playtest-review.js";
 import { createPlaytestReviewTargets } from "../playtest-review/playtest-review-targets.js";
 import { createRecentRunLedger } from "../playtest-review/recent-run-ledger.js";
 import { decidePlaytestReviewAuth, type PlaytestReviewAuthDecision } from "../playtest-review/playtest-review-auth.js";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ManagementRepository } from "../management/repository.js";
 import { ManagementService } from "../management/service.js";
 
@@ -48,19 +48,19 @@ function app(authorize = byToken, recordManagementEvent?: Parameters<typeof play
 
 describe("POST /v1/events/playtest-review", () => {
   it("records the accepted review in the management feed once across intake restarts", async () => {
-    const repo = new ManagementRepository(makeTestDb());
+    const repo = new ManagementRepository(testDbPort(makeTestDb()));
     const management = new ManagementService(repo, {
       now: () => 1, id: () => "", newToken: () => "", hashToken: () => "",
-      departmentExists: () => false, liveSessions: () => [], inject: () => false,
+      departmentExists: async () => false, liveSessions: async () => [], inject: () => false,
     });
-    const record: Parameters<typeof app>[1] = (event) => management.recordPlaytestReview(event);
+    const record: Parameters<typeof app>[1] = async (event) => management.recordPlaytestReview(event);
     const first = app(byToken, record);
     expect((await first.post(BODY, "wrong")).status).toBe(401);
-    expect(repo.eventsForProjects(["sample"], 0, 100)).toEqual([]);
+    expect(await repo.eventsForProjects(["sample"], 0, 100)).toEqual([]);
     expect((await first.post(BODY)).status).toBe(202);
     expect((await first.post({ ...BODY, summary: "書き換え" })).status).toBe(200);
     expect((await app(byToken, record).post(BODY)).status).toBe(202);
-    expect(repo.eventsForProjects(["sample"], 0, 100)).toEqual([expect.objectContaining({
+    expect(await repo.eventsForProjects(["sample"], 0, 100)).toEqual([expect.objectContaining({
       event_key: `ig:playtest-review:${BODY.runId}`, project_code: "sample", target_key: "game/sample",
       source: "ig", kind: "playtest-review", origin: "ai",
       summary: "Sample / success\n総評\n良い点 良い\n悪い点 悪い\n迷った点 なし",

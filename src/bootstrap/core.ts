@@ -850,14 +850,14 @@ export async function startBackend(): Promise<BackendHandle> {
       ? subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null
       : resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
   });
-  const dayReports = new DayReportsRepo(db);
+  const dayReports = new DayReportsRepo(dbPort);
   // 拠点の作業記録の保存期間 (180 日) を、 本社の台帳と日報の拠点欄の両方に掛ける。 起動時に 1 回 (旧形式もここで消える)、
   // 以後は日次 (SPEC-FED-SITE-ACTIVITY-DELIVERIES)。
-  const sweepSiteActivityRetention = (): void => {
+  const sweepSiteActivityRetention = async (): Promise<void> => {
     try {
       const removed = federation.sweepSiteActivity();
       const cutoff = new Date(Date.now() - SITE_ACTIVITY_RETENTION_SEC * 1000).toISOString().slice(0, 10);
-      const pruned = dayReports.pruneSiteSections(cutoff, rewriteSummaryWithoutSites);
+      const pruned = await dayReports.pruneSiteSections(cutoff, rewriteSummaryWithoutSites);
       if (removed || pruned) log.info(`site activity retention swept store=${removed} day_reports=${pruned}`);
     } catch (error) {
       log.warn(`site activity retention sweep failed: ${String(error)}`);
@@ -927,7 +927,7 @@ export async function startBackend(): Promise<BackendHandle> {
     settings: new SqliteSettingsStore(db),
     siteOwnerIds: () => siteOwnerIdsOf(ownerPrincipal),
   });
-  sweepSiteActivityRetention();
+  await sweepSiteActivityRetention();
   setInterval(sweepSiteActivityRetention, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(dbPort);
   // 同期の表示面 (チャットの読みモデル・依頼窓口) が読む委託の run (C-4 で口へ移す)。
@@ -960,7 +960,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const assignTeamRole = createAssignTeamRole({
     findTeam: findTeamRoleSettings,
     guildFor: (subsidiaryId) => teamRoleGuild(() => teamRoleGuilds.get(subsidiaryId)?.() ?? null, teamsRepo, teamRoleLog),
-    ...createTeamRoleAssignmentAudit(db),
+    ...createTeamRoleAssignmentAudit(dbPort),
   });
   const assignTeamRoleByTag = createAssignTeamRoleByTag({
     findTeam: findTeamRoleSettings,
@@ -1091,7 +1091,7 @@ export async function startBackend(): Promise<BackendHandle> {
     }),
   });
   const discordGatewayPool = new DiscordGatewayPool();
-  const teamMetricsRepo = new TeamMetricsRepo(db);
+  const teamMetricsRepo = new TeamMetricsRepo(dbPort);
   const projectCodesRepo = new ProjectCodesRepo(db);
   // バグ報告の受付 (bug-bounty.md §3)。 台帳へ書いてから応答し、 受付では外部を呼ばない。
   const bountyReportsRepo = new BountyReportsRepo(db);
@@ -2323,7 +2323,7 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // デイリーゴール (spec/feature/daily-goal-run.md)。 scheduler は workflow.daily_goal に従って張り替える。
   const dailyGoalRuntime = createDailyGoalRuntime({
-    db,
+    db: dbPort,
     sessions: repo,
     prs,
     projectCodes: projectCodesRepo,
@@ -2419,7 +2419,7 @@ export async function startBackend(): Promise<BackendHandle> {
       subsidiaryGuildId: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null,
     }, sessionId),
     // 管制まとめに載せる dots の連携状況 (spec/feature/control-session.md §11)。読むだけ。
-    dotsStatus: () => readMissionStatusSnapshots(new ManagementRepository(db)),
+    dotsStatus: async () => readMissionStatusSnapshots(new ManagementRepository(dbPort)),
     externalBridges,
     // 作業指示で起動した子セッションの片付け (spec/feature/control-session.md §9)。
     reaper: {
@@ -2542,7 +2542,7 @@ export async function startBackend(): Promise<BackendHandle> {
         childStopped: (id) => repo.findSession(id)?.status === "ended",
       },
     },
-    sprints: new SprintDialoguesRepository(db),
+    sprints: new SprintDialoguesRepository(dbPort),
     log: { info: (message) => controlLog.info(message), warn: (message) => controlLog.warn(message) },
   });
   // 管制セッション自身へは停止確認・Goal & Go・現況報告を送らない (管制の文脈を汚さない)。
@@ -2816,7 +2816,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const choresRuntime = createChoresRuntime(db, () => adminState.getWorkspaceRoot(), isCostBlocked);
   // CDGD マネジメント層 (dots サイドカー)。 任務・依頼・変更列は Cc が所有する (spec/feature/cdgd-management.md)。
   const managementRuntime = createManagementRuntime({
-    db,
+    db: dbPort,
     concordiaUrl: publicUrl,
     isBlocked: isCostBlocked,
     postAlert: controlRuntime.postAlert,
@@ -2825,7 +2825,7 @@ export async function startBackend(): Promise<BackendHandle> {
       const row = projectCodesRepo.findByCode(code);
       return row ? { project: row.project, repo_path: row.repo_path } : null;
     },
-    departmentExists: (id) => departmentsRepo.find(id) !== null,
+    departmentExists: async (id) => departmentsRepo.find(id) !== null,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
   });
   // dots 専用の入口 (CC-MGMT-07)。 既定 OFF、 失敗しても Cc 本体は止めない。
@@ -2838,7 +2838,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const conflux = await createConfluxRuntime({
     db: dbPort, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
     revisor: revisorClient, publicHost: webSsoConfig?.publicHost,
-    breaker: () => managementRuntime.breaker.snapshot(),
+    breaker: async () => managementRuntime.breaker.snapshot(),
     instructions: agentInstructions.routes.service,
     // 会社の同時セッション上限は組織キーのセッションだけを数える (org-key-budget.md §6.1・D8)。 Conflux の起動は個人契約なので見ない。
     canLaunch: () => !isCostBlocked(),
@@ -2873,7 +2873,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 変更列の project_code は任務と同じ登録コードで持つ (gameId `ice` → 登録 `ICE`、 1 件に決まるときだけ)。
   const playtestAnnounce = {
     ...playtestReview,
-    recordManagementEvent: (event: Parameters<typeof managementRuntime.service.recordPlaytestReview>[0]) =>
+    recordManagementEvent: async (event: Parameters<typeof managementRuntime.service.recordPlaytestReview>[0]) =>
       managementRuntime.service.recordPlaytestReview({ ...event, project_code: resolvePlaytestProjectCode(event.project_code, projectCodesRepo.list()) }),
   };
   // Muse の試遊結果の中継 (spec/feature/playtest-review-notify.md — Muse の結果の中継)。 指令ブリッジの finished を受け、
@@ -2922,7 +2922,7 @@ export async function startBackend(): Promise<BackendHandle> {
     bindKaizenCloud: (cloud) => { kaizenCloud = cloud; },
     meetingLinks: new MeetingLinkStore(db),
     articleChannels: watchedChannels(db),
-    sprintDialogues: new SprintDialoguesRepository(db),
+    sprintDialogues: new SprintDialoguesRepository(dbPort),
     dailyGoals: dailyGoalRuntime.service,
     autoLoop: autoLoopRuntime,
     taskflowTriage,

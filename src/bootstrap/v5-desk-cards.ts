@@ -118,7 +118,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
       cardsForSession: (id) => cards.service.bySession(id).map(cardSummary),
       cardsForRequest: (id) => cards.service.byDeskRequest(id).map(cardSummary),
     },
-    cardsApi: { service: cards.service, sprints: () => deps.sprints.list() },
+    cardsApi: { service: cards.service, sprints: async () => deps.sprints.list() },
     deskDiscord: {
       submit: (input) => desk.service.submit(input),
       attachThread: (id, threadId) => desk.service.attachThread(id, threadId),

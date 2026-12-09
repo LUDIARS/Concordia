@@ -31,14 +31,14 @@ export class DailyGoalDayCloser {
   constructor(
     private readonly deps: DailyGoalServiceDeps,
     private readonly finisher: DayCloseFinisher,
-    private readonly touchSummaryCard: (date: string) => void,
+    private readonly touchSummaryCard: (date: string) => Promise<void>,
   ) {}
 
   /** 締切を過ぎた業務日を 1 段ずつ進める。 */
   async closeDue(now: number): Promise<void> {
-    for (const goal of this.deps.repo.listByStatus(["confirmed", "running"])) this.deps.days.ensure(goal.date, now);
-    for (const date of this.deps.drafts.openDates()) this.deps.days.ensure(date, now);
-    for (const day of this.deps.days.unfinished()) {
+    for (const goal of await this.deps.repo.listByStatus(["confirmed", "running"])) await this.deps.days.ensure(goal.date, now);
+    for (const date of await this.deps.drafts.openDates()) await this.deps.days.ensure(date, now);
+    for (const day of await this.deps.days.unfinished()) {
       try { await this.advance(day.businessDate, now); }
       catch (error) { this.deps.log?.warn(`daily goal day close failed date=${day.businessDate}: ${String(error)}`); }
     }
@@ -47,18 +47,18 @@ export class DailyGoalDayCloser {
   private async advance(date: string, now: number): Promise<void> {
     const { dayBoundary } = this.deps.config();
     if (!isPastDeadline(date, now, dayBoundary)) return;
-    if (this.day(date).closeState === "none") this.deps.days.advanceClose(date, "none", "stopping", now);
-    if (this.day(date).closeState === "stopping") {
-      for (const goal of goalsPastDeadline(this.deps.repo.onDate(date), now, dayBoundary)) await this.finisher.stopByDeadline(goal.id, now);
-      this.deps.drafts.expireOn(date, now);
-      this.deps.days.saveSummary(date, buildDaySummary(this.summaryInput(date)), now);
+    if ((await this.day(date)).closeState === "none") await this.deps.days.advanceClose(date, "none", "stopping", now);
+    if ((await this.day(date)).closeState === "stopping") {
+      for (const goal of goalsPastDeadline(await this.deps.repo.onDate(date), now, dayBoundary)) await this.finisher.stopByDeadline(goal.id, now);
+      await this.deps.drafts.expireOn(date, now);
+      await this.deps.days.saveSummary(date, buildDaySummary(await this.summaryInput(date)), now);
     }
-    const day = this.day(date);
+    const day = await this.day(date);
     if (day.closeState === "summarized" || day.closeState === "journaled" || day.closeState === "posted") await this.journal(day, now);
-    const after = this.day(date);
+    const after = await this.day(date);
     if (after.closeState === "summarized" && SETTLED.has(after.diaryState) && SETTLED.has(after.noteState)) {
       // 記載を 1 回試したら投稿する。 未記載は投稿のカードに出し、 再送は続ける。
-      if (this.deps.days.advanceClose(date, "summarized", "journaled", now)) this.touchSummaryCard(date);
+      if (await this.deps.days.advanceClose(date, "summarized", "journaled", now)) await this.touchSummaryCard(date);
     }
   }
 
@@ -67,25 +67,26 @@ export class DailyGoalDayCloser {
     if (actor.isBot || actor.isWebhook || !actor.userId || !capabilityAllowed(actor.role, "session_control")) {
       throw new DailyGoalConflict("まとめの再送は管理職以上の本人操作でだけ行えます。", "forbidden");
     }
-    if (!this.deps.days.resetJournal(date, now)) throw new DailyGoalConflict(`${date} のまとめはまだ記載の段に達していません。`, "not_ready");
-    await this.journal(this.day(date), now);
-    this.touchSummaryCard(date);
+    if (!await this.deps.days.resetJournal(date, now)) throw new DailyGoalConflict(`${date} のまとめはまだ記載の段に達していません。`, "not_ready");
+    await this.journal(await this.day(date), now);
+    await this.touchSummaryCard(date);
     return this.day(date);
   }
 
-  private day(date: string): DailyGoalDay {
-    return this.deps.days.get(date) ?? this.deps.days.ensure(date, Date.now());
+  private async day(date: string): Promise<DailyGoalDay> {
+    return await this.deps.days.get(date) ?? await this.deps.days.ensure(date, Date.now());
   }
 
-  private summaryInput(date: string) {
-    const day = this.day(date);
-    const goals: SummaryGoalInput[] = this.deps.repo.onDate(date).map((goal) => {
-      const checkpoints = this.deps.repo.checkpoints(goal.id);
+  private async summaryInput(date: string) {
+    const day = await this.day(date);
+    const goals: SummaryGoalInput[] = [];
+    for (const goal of await this.deps.repo.onDate(date)) {
+      const checkpoints = await this.deps.repo.checkpoints(goal.id);
       const lastEvidence = [...checkpoints].reverse().find((cp) => cp.kind !== "skipped_waiting");
       const lastJudged = [...checkpoints].reverse().find((cp) => cp.kind === "judgment" || cp.kind === "judge_failed");
-      return { goal, evidence: lastEvidence?.evidence.items ?? [], lastJudgment: lastJudged?.judgment ?? null };
-    });
-    return { date, goals, drafts: this.deps.drafts.onDate(date, ["open", "expired"]), noGoal: day.noGoalAt !== undefined };
+      goals.push({ goal, evidence: lastEvidence?.evidence.items ?? [], lastJudgment: lastJudged?.judgment ?? null });
+    }
+    return { date, goals, drafts: await this.deps.drafts.onDate(date, ["open", "expired"]), noGoal: day.noGoalAt !== undefined };
   }
 
   /** 日記の節とノートを記載する。 結果不明は照合してから再送する。 */
@@ -97,32 +98,32 @@ export class DailyGoalDayCloser {
       if (state === "written" || state === "skipped") continue;
       if (target === "diary" && (state === "intent" || state === "unknown")) {
         const check = await this.deps.journal.getDiarySection(day.businessDate, DAILY_GOAL_JOURNAL_SOURCE);
-        if (!check.ok) { this.failed(day.businessDate, target, check, now); changed = true; continue; }
+        if (!check.ok) { await this.failed(day.businessDate, target, check, now); changed = true; continue; }
         if (check.value.exists) {
-          this.deps.days.journalWritten(day.businessDate, target, { ...(check.value.url ? { url: check.value.url } : {}) }, now);
+          await this.deps.days.journalWritten(day.businessDate, target, { ...(check.value.url ? { url: check.value.url } : {}) }, now);
           changed = true;
           continue;
         }
       }
-      if (!this.deps.days.claimJournal(day.businessDate, target, now)) continue;
+      if (!await this.deps.days.claimJournal(day.businessDate, target, now)) continue;
       const body = { title: day.summaryTitle, markdown: day.summaryMarkdown };
       if (target === "diary") {
         const result = await this.deps.journal.putDiarySection(day.businessDate, DAILY_GOAL_JOURNAL_SOURCE, body);
-        if (result.ok) this.deps.days.journalWritten(day.businessDate, target, { ...(result.value.url ? { url: result.value.url } : {}) }, now);
-        else this.failed(day.businessDate, target, result, now);
+        if (result.ok) await this.deps.days.journalWritten(day.businessDate, target, { ...(result.value.url ? { url: result.value.url } : {}) }, now);
+        else await this.failed(day.businessDate, target, result, now);
       } else {
         const result = await this.deps.journal.createNote({ external_id: dailyGoalNoteExternalId(day.businessDate), source: DAILY_GOAL_JOURNAL_SOURCE, ...body });
-        if (result.ok) this.deps.days.journalWritten(day.businessDate, target, { noteId: result.value.id, ...(result.value.url ? { url: result.value.url } : {}) }, now);
-        else this.failed(day.businessDate, target, result, now);
+        if (result.ok) await this.deps.days.journalWritten(day.businessDate, target, { noteId: result.value.id, ...(result.value.url ? { url: result.value.url } : {}) }, now);
+        else await this.failed(day.businessDate, target, result, now);
       }
       changed = true;
     }
-    const current = this.day(day.businessDate);
-    if (changed && (current.closeState === "journaled" || current.closeState === "posted")) this.touchSummaryCard(day.businessDate);
+    const current = await this.day(day.businessDate);
+    if (changed && (current.closeState === "journaled" || current.closeState === "posted")) await this.touchSummaryCard(day.businessDate);
   }
 
-  private failed(date: string, target: JournalTarget, result: Extract<JournalCallResult<unknown>, { ok: false }>, now: number): void {
-    this.deps.days.journalFailed(date, target, result.kind === "unknown" ? "unknown" : "unwritten", result.error, now + JOURNAL_RETRY_MS, now);
+  private async failed(date: string, target: JournalTarget, result: Extract<JournalCallResult<unknown>, { ok: false }>, now: number): Promise<void> {
+    await this.deps.days.journalFailed(date, target, result.kind === "unknown" ? "unknown" : "unwritten", result.error, now + JOURNAL_RETRY_MS, now);
     this.deps.log?.warn(`daily goal ${target} not written date=${date}: ${result.error}`);
   }
 }

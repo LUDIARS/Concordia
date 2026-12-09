@@ -57,7 +57,7 @@ export class DailyGoalRunService {
   private readonly reminder: DailyGoalReminder;
 
   constructor(readonly deps: DailyGoalServiceDeps) {
-    const touch = (goalId: string, line?: string): void => this.touch(goalId, line);
+    const touch = async (goalId: string, line?: string): Promise<void> => this.touch(goalId, line);
     this.finisher = new DailyGoalFinisher(deps, touch);
     this.checkpointer = new DailyGoalCheckpointer(deps, touch, this.finisher);
     this.closer = new DailyGoalDayCloser(deps, this.finisher, (date) => deps.repo.touchCard(summaryCardId(date), "summary", date));
@@ -66,9 +66,9 @@ export class DailyGoalRunService {
   }
 
   /** カードの版を上げ、 必要ならタイムラインに 1 行足す。 */
-  private touch(goalId: string, line?: string): void {
-    if (line) this.deps.repo.addTimeline(goalId, Date.now(), line);
-    this.deps.repo.touchCard(goalCardId(goalId), "goal", goalId);
+  private async touch(goalId: string, line?: string): Promise<void> {
+    if (line) await this.deps.repo.addTimeline(goalId, Date.now(), line);
+    await this.deps.repo.touchCard(goalCardId(goalId), "goal", goalId);
   }
 
   /**
@@ -76,9 +76,9 @@ export class DailyGoalRunService {
    * id は投稿 (message id) から決め、 同じ投稿の再送は同じゴールを返す (CC-DG-INV-02)。
    * 登録した時点で見守り中にする。 セッションは起動しない (CC-DG-INV-01)。
    */
-  registerGoal(input: RegisterGoalInput): { goal: DailyGoal; created: boolean } {
+  async registerGoal(input: RegisterGoalInput): Promise<{ goal: DailyGoal; created: boolean }> {
     const id = createHash("sha256").update(`${input.actor.platform}:${input.actor.guildId}:post:${input.sourceMessageId}`).digest("hex").slice(0, 24);
-    const { goal, created } = this.deps.repo.create({
+    const { goal, created } = await this.deps.repo.create({
       id, date: input.businessDate, ...input.goal, sourceMessageId: input.sourceMessageId,
       confirmedBy: {
         platform: "discord", userId: input.actor.userId, guildId: input.actor.guildId, channelId: input.actor.channelId,
@@ -86,7 +86,7 @@ export class DailyGoalRunService {
       },
       confirmedAt: input.now, createdAt: input.now,
     });
-    if (created) this.touch(goal.id, `<@${input.actor.userId}> の投稿でゴールを登録しました。1 時間ごとに進み具合を確認します`);
+    if (created) await this.touch(goal.id, `<@${input.actor.userId}> の投稿でゴールを登録しました。1 時間ごとに進み具合を確認します`);
     return { goal, created };
   }
 
@@ -94,58 +94,58 @@ export class DailyGoalRunService {
   async tick(now: number): Promise<void> {
     await this.closer.closeDue(now);
     await this.checkpointer.runDue(now);
-    this.reminder.notifyIfDue(now);
+    await this.reminder.notifyIfDue(now);
   }
 
   runCheckpoint(goalId: string, now: number): Promise<CheckpointOutcome> { return this.checkpointer.run(goalId, now); }
-  stopByHuman(goalId: string, actor: GoalActor, now: number): DailyGoal { return this.finisher.stopByHuman(goalId, actor, now); }
+  async stopByHuman(goalId: string, actor: GoalActor, now: number): Promise<DailyGoal> { return this.finisher.stopByHuman(goalId, actor, now); }
   resendSummary(date: string, actor: GoalActor, now: number): Promise<DailyGoalDay> { return this.closer.resend(date, actor, now); }
 
-  list(date?: string): DailyGoal[] { return this.deps.repo.list(date ? { date } : {}); }
-  detail(goalId: string): DailyGoalDetail | null {
-    const goal = this.deps.repo.byId(goalId);
+  async list(date?: string): Promise<DailyGoal[]> { return this.deps.repo.list(date ? { date } : {}); }
+  async detail(goalId: string): Promise<DailyGoalDetail | null> {
+    const goal = await this.deps.repo.byId(goalId);
     if (!goal) return null;
     return {
-      goal, checkpoints: this.deps.repo.checkpoints(goalId), timeline: this.deps.repo.timeline(goalId),
-      card: this.deps.repo.card(goalCardId(goalId)), alerts: this.deps.alerts.byGoal(goalId),
+      goal, checkpoints: await this.deps.repo.checkpoints(goalId), timeline: await this.deps.repo.timeline(goalId),
+      card: await this.deps.repo.card(goalCardId(goalId)), alerts: await this.deps.alerts.byGoal(goalId),
     };
   }
-  dayDetail(date: string): DailyGoalDayDetail {
-    return { day: this.deps.days.get(date), goals: this.deps.repo.onDate(date), drafts: this.deps.drafts.onDate(date) };
+  async dayDetail(date: string): Promise<DailyGoalDayDetail> {
+    return { day: await this.deps.days.get(date), goals: await this.deps.repo.onDate(date), drafts: await this.deps.drafts.onDate(date) };
   }
 
   /** 配達側が描画するカードの中身。 撤廃した候補カードなど知らない種類は null (配達しない)。 */
-  cardContent(card: DailyGoalCard, now: number): DailyGoalCardContent {
+  async cardContent(card: DailyGoalCard, now: number): Promise<DailyGoalCardContent> {
     if (card.kind === "reminder") return { kind: "reminder", date: card.refId, view: buildReminderView(card.refId) };
     if (card.kind === "summary") {
-      const day = this.deps.days.get(card.refId);
-      return day ? { kind: "summary", date: card.refId, view: buildDaySummaryCard(day, this.deps.repo.onDate(card.refId)) } : null;
+      const day = await this.deps.days.get(card.refId);
+      return day ? { kind: "summary", date: card.refId, view: buildDaySummaryCard(day, await this.deps.repo.onDate(card.refId)) } : null;
     }
     if (card.kind !== "goal") return null;
-    const goal = this.deps.repo.byId(card.refId);
+    const goal = await this.deps.repo.byId(card.refId);
     if (!goal) return null;
     return { kind: "goal", goalId: goal.id, view: buildGoalCard({
-      goal, checkpoints: this.deps.repo.checkpoints(goal.id), timeline: this.deps.repo.timeline(goal.id), now,
+      goal, checkpoints: await this.deps.repo.checkpoints(goal.id), timeline: await this.deps.repo.timeline(goal.id), now,
       dayBoundary: this.deps.config().dayBoundary,
     }) };
   }
 
   /** 不調の通知の配達先と本文。 ゴールが消えていれば null (配達しない)。 */
-  alertContent(alert: DailyGoalAlert): DailyGoalAlertContent | null {
-    const goal = this.deps.repo.byId(alert.goalId);
+  async alertContent(alert: DailyGoalAlert): Promise<DailyGoalAlertContent | null> {
+    const goal = await this.deps.repo.byId(alert.goalId);
     if (!goal) return null;
-    const draft = goal.sourceMessageId ? this.deps.drafts.bySourceMessage(goal.sourceMessageId) : null;
+    const draft = goal.sourceMessageId ? await this.deps.drafts.bySourceMessage(goal.sourceMessageId) : null;
     return {
       text: alert.text, mentionUserId: alert.mentionUserId,
-      threadId: draft?.threadId ?? null, cardMessageId: this.deps.repo.card(goalCardId(goal.id))?.messageId ?? null,
+      threadId: draft?.threadId ?? null, cardMessageId: (await this.deps.repo.card(goalCardId(goal.id)))?.messageId ?? null,
     };
   }
 
   /** カードの配達を記録する。 通知・まとめの投稿は業務日の状態にも反映する。 */
-  cardDelivered(cardId: string, revision: number, channelId: string, messageId: string, now: number): void {
-    this.deps.repo.saveCard(cardId, revision, channelId, messageId);
-    const card = this.deps.repo.card(cardId);
-    if (card?.kind === "reminder") this.deps.days.reminderPosted(card.refId, messageId, now);
-    if (card?.kind === "summary") this.deps.days.advanceClose(card.refId, "journaled", "posted", now);
+  async cardDelivered(cardId: string, revision: number, channelId: string, messageId: string, now: number): Promise<void> {
+    await this.deps.repo.saveCard(cardId, revision, channelId, messageId);
+    const card = await this.deps.repo.card(cardId);
+    if (card?.kind === "reminder") await this.deps.days.reminderPosted(card.refId, messageId, now);
+    if (card?.kind === "summary") await this.deps.days.advanceClose(card.refId, "journaled", "posted", now);
   }
 }

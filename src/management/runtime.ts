@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { Database } from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbPort } from "../db/port/types.js";
 import { spawnSession } from "../control/spawner.js";
 import { forgetPendingDelegationSpawnBySpawnId, recordPendingDelegationSpawn } from "../control/pending-delegation-spawns.js";
 import { interactiveSpawnEnvironment } from "../control/interactive-spawn-env.js";
@@ -19,14 +20,14 @@ import { ManagementService } from "./service.js";
  */
 
 export interface ManagementRuntimeDeps {
-  db: Database;
+  db: DbPort;
   concordiaUrl: string;
   isBlocked: () => boolean;
   postAlert: (text: string) => Promise<boolean>;
   sessionLink: (sessionId: string) => string | null;
   /** project code → 登録済みの本体 checkout。 未登録は null。 */
   projectByCode: (code: string) => { project: string; repo_path: string | null } | null;
-  departmentExists: (id: string) => boolean;
+  departmentExists: (id: string) => Promise<boolean>;
   writePrompt: (text: string) => Promise<string>;
 }
 
@@ -49,18 +50,11 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(deps.db), {
     now: Date.now,
     isCostBlocked: deps.isBlocked,
-    countManagedRuns: () => repo.countRunning(),
+    countManagedRuns: async (db) => new ManagementRepository(db).countRunning(),
     postAlert: deps.postAlert,
     sessionLink: deps.sessionLink,
   });
-  const findSessionBySpawnId = deps.db.prepare(
-    "SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1",
-  );
-  const sessionStatus = deps.db.prepare("SELECT status FROM sessions WHERE id = ?");
-  const liveSessions = deps.db.prepare(
-    `SELECT id, target_project AS project, branch, current_task FROM sessions
-      WHERE status = 'active' AND (repo_path = @path OR repo_path LIKE @inside) ORDER BY last_seen_at DESC LIMIT 20`,
-  );
+  type LiveSession = { id: string; project: string | null; branch: string | null; current_task: string | null };
 
   const service = new ManagementService(repo, {
     now: Date.now,
@@ -77,12 +71,17 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
         ts: Math.floor(Date.now() / 1000),
       });
     },
-    liveSessions: (projects) => projects.flatMap((code) => {
-      const path = deps.projectByCode(code)?.repo_path?.replace(/\\/g, "/");
-      if (!path) return [];
-      return (liveSessions.all({ path, inside: `${path}/%` }) as Array<{ id: string; project: string | null; branch: string | null; current_task: string | null }>)
-        .map((row) => ({ ...row, project: row.project ?? code, current_task: row.current_task?.slice(0, 300) ?? null }));
-    }),
+    liveSessions: async (projects) => {
+      const found: LiveSession[] = [];
+      for (const code of projects) {
+        const path = deps.projectByCode(code)?.repo_path?.replace(/\\/g, "/");
+        if (!path) continue;
+        const rows = await deps.db.query<LiveSession>(`SELECT id, target_project AS project, branch, current_task FROM sessions
+          WHERE status = 'active' AND (repo_path = ? OR repo_path LIKE ?) ORDER BY last_seen_at DESC LIMIT 20`, [path, `${path}/%`]);
+        found.push(...rows.map((row) => ({ ...row, project: row.project ?? code, current_task: row.current_task?.slice(0, 300) ?? null })));
+      }
+      return found;
+    },
     departmentExists: deps.departmentExists,
   }, breaker);
 
@@ -122,9 +121,10 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
     id: randomUUID,
     isBlocked: deps.isBlocked,
     launch,
-    findSessionBySpawnId: (spawnId) => (findSessionBySpawnId.get(spawnId) as { id: string } | undefined) ?? null,
-    isSessionEnded: (sessionId) => {
-      const row = sessionStatus.get(sessionId) as { status: string } | undefined;
+    findSessionBySpawnId: (spawnId) => queryOne<{ id: string }>(deps.db,
+      "SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1", [spawnId]),
+    isSessionEnded: async (sessionId) => {
+      const row = await queryOne<{ status: string }>(deps.db, "SELECT status FROM sessions WHERE id = ?", [sessionId]);
       return row ? ENDED_STATUSES.has(row.status) : null;
     },
     logError: (error) => log.error({ err: error }, "management dispatch failed"),
@@ -132,7 +132,7 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
 
   let alertDelivery: Promise<void> | null = null;
   const timer = setInterval(() => {
-    try { dispatcher.tick(); } catch (error) { log.error({ err: error }, "management tick failed"); }
+    dispatcher.tick().catch((error) => { log.error({ err: error }, "management tick failed"); });
     alertDelivery ??= breaker.flushAlerts().catch((error) => {
       log.error({ err: error }, "management breaker alert failed");
     }).finally(() => { alertDelivery = null; });

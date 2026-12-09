@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { CircuitBreakerRepository } from "../management/circuit-breaker-repo.js";
 import { CircuitBreakerService } from "../management/circuit-breaker-service.js";
 import { ManagementRepository } from "../management/repository.js";
@@ -10,14 +10,14 @@ import { managementAdminRouter, managementRemoteApp, managementRouter } from "./
 function setup(now = () => 1_000) {
   let sequence = 0;
   const db = makeTestDb();
-  const repo = new ManagementRepository(db);
-  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(db), {
-    now: () => 1_000, isCostBlocked: () => false, countManagedRuns: () => repo.countRunning(),
+  const repo = new ManagementRepository(testDbPort(db));
+  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
+    now: () => 1_000, isCostBlocked: () => false, countManagedRuns: (tx) => new ManagementRepository(tx).countRunning(),
     postAlert: async () => false, sessionLink: () => null,
   });
   const service = new ManagementService(repo, {
     now, id: () => `id-${++sequence}`, newToken: () => `tok-${++sequence}`, hashToken: (t) => `h:${t}`,
-    inject: vi.fn(), liveSessions: () => [], departmentExists: () => true,
+    inject: vi.fn(), liveSessions: async () => [], departmentExists: async () => true,
   }, breaker);
   const app = new Hono();
   app.route("/v1/management", managementRouter(service));
@@ -70,8 +70,8 @@ describe("management HTTP", () => {
     expect(submitted.status).toBe(201);
     expect((await call("POST", "/v1/management/requests", body, token)).status).toBe(200);
     const { request } = await submitted.json() as { request: { id: string } };
-    const row = service.repo.findRequest(request.id)!;
-    service.repo.transition(row, { state: "dispatched", session_id: "sess-1" }, 2);
+    const row = (await service.repo.findRequest(request.id))!;
+    await service.repo.transition(row, { state: "dispatched", session_id: "sess-1" }, 2);
     const outcome = await call("POST", `/v1/management/requests/${request.id}/outcome`, { session_id: "sess-1", summary: "済み" });
     expect(outcome.status).toBe(200);
     const accepted = await call("POST", `/v1/admin/management/requests/${request.id}/accept`, { actor: "neco" });
@@ -151,8 +151,8 @@ describe("management HTTP", () => {
     const { call, service, breaker } = setup();
     const { token, mission } = await createMission(call, { requires_effect_check: true, human_gate_kinds: ["spec_change"] });
     const other = await createMission(call, { autonomous_evaluation: true });
-    const seq = service.ingestEvent({ event_key: "ai", source: "cf", kind: "comment", project_code: "Cf", origin: "ai", summary: "s" }).event.seq;
-    const foreign = service.ingestEvent({ event_key: "other", source: "cf", kind: "comment", project_code: "Di", origin: "human", summary: "s" }).event.seq;
+    const seq = (await service.ingestEvent({ event_key: "ai", source: "cf", kind: "comment", project_code: "Cf", origin: "ai", summary: "s" })).event.seq;
+    const foreign = (await service.ingestEvent({ event_key: "other", source: "cf", kind: "comment", project_code: "Di", origin: "human", summary: "s" })).event.seq;
     const submit = (body: Record<string, unknown>) => call("POST", "/v1/management/requests", {
       request_key: "r1", kind: "discussion", project_code: "Cf", target_key: "variant/1",
       purpose: "p", completion_criteria: "c", evidence_seqs: [seq], rationale: "r", ...body,
@@ -176,30 +176,30 @@ describe("management HTTP", () => {
     expect((await evaluation("gated", "accept", token)).status).toBe(403);
     expect((await evaluation("gated", "approve", token)).status).toBe(400);
 
-    service.repo.transition(service.repo.findRequest(id)!, { state: "dispatched", session_id: "sess-1" }, 2);
+    await service.repo.transition((await service.repo.findRequest(id))!, { state: "dispatched", session_id: "sess-1" }, 2);
     await call("POST", `/v1/management/requests/${id}/outcome`, { session_id: "sess-1", summary: "done" });
-    expect(service.deliveries().map((item) => item.request.state)).toEqual(["waiting_human"]);
-    breaker.recordFailure({ project_code: "Cf", target_key: "variant/1", session_id: "sess-1" });
+    expect((await service.deliveries()).map((item) => item.request.state)).toEqual(["waiting_human"]);
+    await breaker.recordFailure({ project_code: "Cf", target_key: "variant/1", session_id: "sess-1" });
     const accepted = await evaluation("r1", "accept", token);
     expect(await accepted.json()).toMatchObject({ request: { state: "accepted", human_note: "[ai:dots] accept" } });
-    expect(breaker.snapshot().consecutive_failures).toBe(1);
+    expect((await breaker.snapshot()).consecutive_failures).toBe(1);
     expect((await evaluation("r1", "effect_confirmed", token)).status).toBe(400);
     expect((await evaluation("r1", "effect_confirmed", token, [foreign])).status).toBe(409);
     const effect = await evaluation("r1", "effect_confirmed", token, [seq]);
     expect(await effect.json()).toMatchObject({ request: { state: "effect_confirmed", human_note: expect.stringContaining("[ai:dots] effect_confirmed (evidence_seqs=1)") } });
-    expect(service.changes(service.authenticate(token), 0, 100).events).toContainEqual(expect.objectContaining({
+    expect((await service.changes(await service.authenticate(token), 0, 100)).events).toContainEqual(expect.objectContaining({
       kind: "request_effect_confirmed", origin: "ai", parent_request_id: id,
     }));
-    expect(breaker.snapshot().consecutive_failures).toBe(0);
+    expect((await breaker.snapshot()).consecutive_failures).toBe(0);
 
     const second = await submit({ request_key: "r2", target_key: "variant/2" });
     const secondId = ((await second.json()) as { request: { id: string } }).request.id;
-    service.repo.transition(service.repo.findRequest(secondId)!, { state: "dispatched", session_id: "sess-2" }, 2);
+    await service.repo.transition((await service.repo.findRequest(secondId))!, { state: "dispatched", session_id: "sess-2" }, 2);
     await call("POST", `/v1/management/requests/${secondId}/outcome`, { session_id: "sess-2", summary: "done" });
     await evaluation("r2", "accept", token);
-    breaker.configure({ consecutive_failures: 1 });
+    await breaker.configure({ consecutive_failures: 1 });
     expect((await evaluation("r2", "effect_not_met", token, [seq])).status).toBe(200);
-    expect(breaker.snapshot()).toMatchObject({ status: "OPEN", reason: "consecutive_failures", target: { session_id: "sess-2" } });
+    expect(await breaker.snapshot()).toMatchObject({ status: "OPEN", reason: "consecutive_failures", target: { session_id: "sess-2" } });
   });
 
   it("serves card deliveries and request actions to the human surfaces", async () => {

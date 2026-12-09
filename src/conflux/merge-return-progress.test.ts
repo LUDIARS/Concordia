@@ -18,14 +18,14 @@ function makeFixture() {
   const buildRepo = new ConfluxRepository(port);
   const returnRepo = new MergeReturnRepository(port);
   const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(port) });
-  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(db), {
-    now: () => 1, isCostBlocked: () => false, countManagedRuns: () => 0,
+  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
+    now: () => 1, isCostBlocked: () => false, countManagedRuns: async () => 0,
     postAlert: async () => true, sessionLink: () => null,
   });
   const service = new MergeReturnService({
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }
       : project === "Ai" ? { platforms: ["mac"], agent: "muse", build: false } : undefined,
-    breaker: () => breaker.snapshot(),
+    breaker: (tx) => breaker.on(tx).snapshot(),
     requests: new ConfluxRequests(buildRepo, { canSpawn: () => null, launch: async () => false, canBuild: () => true }),
     instructions,
   });

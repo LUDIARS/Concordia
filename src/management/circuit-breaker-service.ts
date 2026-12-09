@@ -1,10 +1,12 @@
 import { breakerReason, canCooldown, formatBreakerAlert, type BreakerConfig, type BreakerTarget } from "./circuit-breaker.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { BreakerSnapshot, CircuitBreakerRepository } from "./circuit-breaker-repo.js";
 
 interface BreakerPorts {
   now: () => number;
   isCostBlocked: () => boolean;
-  countManagedRuns: () => number;
+  /** 走っている管理の依頼の数。 遮断器のトランザクションの口 (db) で数える。 */
+  countManagedRuns: (db: DbQueryable) => Promise<number>;
   postAlert: (text: string) => Promise<boolean>;
   sessionLink: (sessionId: string) => string | null;
 }
@@ -17,74 +19,80 @@ export class CircuitBreakerService {
 
   constructor(private readonly repo: CircuitBreakerRepository, private readonly ports: BreakerPorts) {}
 
-  snapshot(): BreakerSnapshot {
-    return this.repo.transaction(() => this.readCurrent(this.ports.now()));
+  /** 呼ぶ側のトランザクションの中で使う版 (管理の依頼の払い出しなど)。 */
+  on(tx: DbQueryable): CircuitBreakerService {
+    return new CircuitBreakerService(this.repo.on(tx), this.ports);
   }
 
-  check(runId: string, target: BreakerTarget): ExternalResult {
-    return this.repo.transaction(() => {
+  async snapshot(): Promise<BreakerSnapshot> {
+    return this.repo.transaction(async (repo) => this.readCurrent(repo, this.ports.now()));
+  }
+
+  async check(runId: string, target: BreakerTarget): Promise<ExternalResult> {
+    return this.repo.transaction(async (repo): Promise<ExternalResult> => {
       const now = this.ports.now();
-      const state = this.readCurrent(now);
+      const state = await this.readCurrent(repo, now);
       if (state.status === "OPEN") return { breaker: state };
-      const existing = this.repo.startOf(runId);
+      const existing = await repo.startOf(runId);
       if (existing) {
         if (existing.project_code !== target.project_code || existing.target_key !== target.target_key) return { error: "run_id_conflict" };
-        if (this.repo.resultOf(runId)) return { error: "run_already_finished" };
+        if (await repo.resultOf(runId)) return { error: "run_already_finished" };
         return { breaker: state };
       }
-      const breaker = this.checkStart(target, state, now);
-      if (breaker.status === "CLOSED") this.repo.recordStart("external_start", target, now, runId);
+      const breaker = await this.checkStart(repo, target, state, now);
+      if (breaker.status === "CLOSED") await repo.recordStart("external_start", target, now, runId);
       return { breaker };
     });
   }
 
-  admitManaged<T>(target: BreakerTarget, claim: () => T | null): T | null {
-    return this.repo.transaction(() => {
+  /** claim は遮断器と同じトランザクションの中で呼ぶ (on(tx) で作った版から呼ぶこと)。 */
+  async admitManaged<T>(target: BreakerTarget, claim: () => Promise<T | null>): Promise<T | null> {
+    return this.repo.transaction(async (repo) => {
       const now = this.ports.now();
-      if (this.checkStart(target, this.readCurrent(now), now).status === "OPEN") return null;
-      const claimed = claim();
-      if (claimed !== null) this.repo.recordStart("managed_start", target, now);
+      if ((await this.checkStart(repo, target, await this.readCurrent(repo, now), now)).status === "OPEN") return null;
+      const claimed = await claim();
+      if (claimed !== null) await repo.recordStart("managed_start", target, now);
       return claimed;
     });
   }
 
-  report(runId: string, result: "failure" | "success", sessionId: string | null): ExternalResult {
-    return this.repo.transaction(() => {
-      const target = this.repo.startOf(runId);
+  async report(runId: string, result: "failure" | "success", sessionId: string | null): Promise<ExternalResult> {
+    return this.repo.transaction(async (repo): Promise<ExternalResult> => {
+      const target = await repo.startOf(runId);
       if (!target) return { error: "run_not_found" };
-      const prior = this.repo.resultOf(runId);
-      if (prior === result) return { breaker: this.readCurrent(this.ports.now()) };
+      const prior = await repo.resultOf(runId);
+      if (prior === result) return { breaker: await this.readCurrent(repo, this.ports.now()) };
       if (prior) return { error: "run_already_finished" };
-      return { breaker: this.recordResult(result, { ...target, session_id: sessionId ?? target.session_id }, runId) };
+      return { breaker: await this.recordResult(repo, result, { ...target, session_id: sessionId ?? target.session_id }, runId) };
     });
   }
 
-  recordFailure(target: BreakerTarget): void {
-    this.repo.transaction(() => this.recordResult("failure", target));
+  async recordFailure(target: BreakerTarget): Promise<void> {
+    await this.repo.transaction(async (repo) => this.recordResult(repo, "failure", target));
   }
 
-  recordSuccess(target: BreakerTarget): void {
-    this.repo.transaction(() => this.recordResult("success", target));
+  async recordSuccess(target: BreakerTarget): Promise<void> {
+    await this.repo.transaction(async (repo) => this.recordResult(repo, "success", target));
   }
 
-  trip(target: BreakerTarget | null): BreakerSnapshot {
-    return this.repo.transaction(() => {
-      this.repo.trip("manual", target, this.ports.now());
-      return this.repo.snapshot();
+  async trip(target: BreakerTarget | null): Promise<BreakerSnapshot> {
+    return this.repo.transaction(async (repo) => {
+      await repo.trip("manual", target, this.ports.now());
+      return repo.snapshot();
     });
   }
 
-  reset(): BreakerSnapshot {
-    return this.repo.transaction(() => {
-      this.repo.reset(this.ports.now());
-      return this.repo.snapshot();
+  async reset(): Promise<BreakerSnapshot> {
+    return this.repo.transaction(async (repo) => {
+      await repo.reset(this.ports.now());
+      return repo.snapshot();
     });
   }
 
-  configure(patch: Partial<BreakerConfig>): BreakerSnapshot {
-    return this.repo.transaction(() => {
-      this.repo.updateConfig({ ...this.repo.snapshot().config, ...patch });
-      return this.readCurrent(this.ports.now());
+  async configure(patch: Partial<BreakerConfig>): Promise<BreakerSnapshot> {
+    return this.repo.transaction(async (repo) => {
+      await repo.updateConfig({ ...(await repo.snapshot()).config, ...patch });
+      return this.readCurrent(repo, this.ports.now());
     });
   }
 
@@ -94,43 +102,46 @@ export class CircuitBreakerService {
   }
 
   private async deliverAlert(): Promise<void> {
-    const alert = this.repo.nextAlert();
+    const alert = await this.repo.nextAlert();
     if (!alert) return;
     const link = alert.target?.session_id ? this.ports.sessionLink(alert.target.session_id) : null;
     if (await this.ports.postAlert(formatBreakerAlert(alert.reason, alert.target, link))) {
-      this.repo.markAlertDelivered(alert.id, this.ports.now());
+      await this.repo.markAlertDelivered(alert.id, this.ports.now());
     }
   }
 
-  private checkStart(target: BreakerTarget, state: BreakerSnapshot, now: number): BreakerSnapshot {
+  private async checkStart(repo: CircuitBreakerRepository, target: BreakerTarget, state: BreakerSnapshot, now: number): Promise<BreakerSnapshot> {
     if (state.status === "OPEN") return state;
     const reason = breakerReason(state.config, {
       costBlocked: this.ports.isCostBlocked(),
       failures: state.consecutive_failures,
-      start: { ...this.repo.startCounts(target, now), active: this.ports.countManagedRuns() + this.repo.activeExternalRuns() },
+      start: {
+        ...await repo.startCounts(target, now),
+        active: await this.ports.countManagedRuns(repo.queryable) + await repo.activeExternalRuns(),
+      },
     });
     if (!reason) return state;
-    this.repo.trip(reason, target, now);
-    return this.repo.snapshot();
+    await repo.trip(reason, target, now);
+    return repo.snapshot();
   }
 
-  private recordResult(result: "failure" | "success", target: BreakerTarget, runId?: string): BreakerSnapshot {
+  private async recordResult(repo: CircuitBreakerRepository, result: "failure" | "success", target: BreakerTarget, runId?: string): Promise<BreakerSnapshot> {
     const now = this.ports.now();
-    this.readCurrent(now);
-    this.repo.recordResult(result, target, now, runId);
-    const state = this.repo.snapshot();
+    await this.readCurrent(repo, now);
+    await repo.recordResult(result, target, now, runId);
+    const state = await repo.snapshot();
     const reason = breakerReason(state.config, { costBlocked: false, failures: state.consecutive_failures, start: null });
     if (reason && state.status === "CLOSED") {
-      this.repo.trip(reason, target, now);
-      return this.repo.snapshot();
+      await repo.trip(reason, target, now);
+      return repo.snapshot();
     }
     return state;
   }
 
-  private readCurrent(now: number): BreakerSnapshot {
-    const state = this.repo.snapshot();
+  private async readCurrent(repo: CircuitBreakerRepository, now: number): Promise<BreakerSnapshot> {
+    const state = await repo.snapshot();
     if (!canCooldown(state.opened_at, state.config.cooldown_ms, now)) return state;
-    this.repo.reset(now);
-    return this.repo.snapshot();
+    await repo.reset(now);
+    return repo.snapshot();
   }
 }

@@ -23,8 +23,8 @@ function makeFixture(options: { canBuild?: boolean } = {}) {
   const buildRepo = new ConfluxRepository(port);
   const returnRepo = new MergeReturnRepository(port);
   const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(port) });
-  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(db), {
-    now: () => 1, isCostBlocked: () => false, countManagedRuns: () => 0,
+  const breaker = new CircuitBreakerService(new CircuitBreakerRepository(testDbPort(db)), {
+    now: () => 1, isCostBlocked: () => false, countManagedRuns: async () => 0,
     postAlert: async () => true, sessionLink: () => null,
   });
   /** register: 登録を差し替える (失敗させる・記録する)。 inner は本物の登録 (同じトランザクション)。 */
@@ -32,7 +32,7 @@ function makeFixture(options: { canBuild?: boolean } = {}) {
   const service = (register?: Register) => new MergeReturnService({
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }
       : project === "Ai" ? { platforms: ["mac"], agent: "muse", build: false } : undefined,
-    breaker: () => breaker.snapshot(),
+    breaker: (tx) => breaker.on(tx).snapshot(),
     requests: new ConfluxRequests(buildRepo, { canSpawn: () => null, launch: async () => false, canBuild: () => options.canBuild ?? true }),
     instructions: {
       registerInTransaction: (work) => instructions.registerInTransaction((tx, inner) =>
@@ -85,7 +85,7 @@ it("uses the confirmed merge observation without a Conflux hook and suppresses d
 
 it("persists a breaker trip reason and disabled observations without a build or instruction", async () => {
   const { buildRepo, returnRepo, instructions, breaker, service } = makeFixture();
-  breaker.trip(null);
+  await breaker.trip(null);
   const mergeReturn = service();
   expect(await mergeReturn.observe("closed", target)).toBe("breaker_open");
   expect(await mergeReturn.observe("disabled", { ...target, project_code: "Other" })).toBe("disabled");
@@ -172,7 +172,7 @@ it("keeps the iMac instructions scoped to Amicii's Muse self-build playtest", ()
 
 it("skips both the build and the instruction for build:false projects while the breaker is open", async () => {
   const { buildRepo, returnRepo, instructions, breaker, service } = makeFixture({ canBuild: false });
-  breaker.trip(null);
+  await breaker.trip(null);
   expect(await service().observe("one", agentTarget, "LUDIARS/Amicii")).toBe("breaker_open");
   expect(await returnRepo.recent()).toEqual([expect.objectContaining({ status: "breaker_open", reason: "manual" })]);
   expect(await buildRepo.claimBuild()).toBeNull();

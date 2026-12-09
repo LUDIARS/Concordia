@@ -13,7 +13,7 @@ describe("createDailyGoalSurface", () => {
     const surface = createDailyGoalSurface(service, { roleOf: () => roles[call++] ?? null, isEnabled: () => true, now: () => 7 });
     const actor = { userId: "u", guildId: "g", channelId: "c", isBot: false, isWebhook: false };
     await surface.intake.post({ text: "目標", messageId: "m1", actor });
-    surface.stop("g", actor);
+    await surface.stop("g", actor);
     await surface.resendSummary("2026-10-10", actor);
     expect(intakePost).toHaveBeenCalledWith({ text: "目標", messageId: "m1", actor: { platform: "discord", ...actor, role: "staff" }, now: 7 });
     expect(stopByHuman).toHaveBeenCalledWith("g", { platform: "discord", ...actor, role: "manager" }, 7);

@@ -391,12 +391,12 @@ it("classifies each post immediately and sends in order even when a later answer
 
   const firstReceipt = worker.receive(first.message);
   const ordinaryReceipt = worker.receive(ordinary.message);
-  expect(worker.run).toHaveBeenCalledTimes(2);
+  await expect.poll(() => worker.run.mock.calls.length).toBe(2);
   await ordinaryReceipt;
   expect(ordinary.react).not.toHaveBeenCalled();
   const lastReceipt = worker.receive(last.message);
   try {
-    expect(worker.run).toHaveBeenCalledTimes(3);
+    await expect.poll(() => worker.run.mock.calls.length).toBeGreaterThanOrEqual(3);
     await expect.poll(() => worker.run.mock.calls.length).toBe(5);
     expect(last.react).toHaveBeenCalledExactlyOnceWith("🤖");
     expect(last.fetch).not.toHaveBeenCalled();
@@ -437,7 +437,7 @@ it("reacts to a live question during cooldown while another channel can send", a
 
   const pending = worker.receive(waiting.message);
   try {
-    expect(worker.run).toHaveBeenCalledTimes(1);
+    await expect.poll(() => worker.run.mock.calls.length).toBeGreaterThanOrEqual(1);
     await expect.poll(() => vi.mocked(sleep).mock.calls[0]?.[0]).toBe(59_000);
     expect(waiting.react).toHaveBeenCalledExactlyOnceWith("🤖");
     expect(waiting.fetch).not.toHaveBeenCalled();
@@ -497,6 +497,7 @@ it("stops during classification without starting a Notion read", async () => {
   const worker = fixture({ run });
   const source = post("17");
   const receive = worker.receive(source.message);
+  await expect.poll(() => run.mock.calls.length).toBe(1);
   const stop = worker.stop();
   expect(run.mock.calls[0]?.[1].signal?.aborted).toBe(true);
   finish(successful("ai"));

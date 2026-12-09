@@ -17,8 +17,8 @@ export interface EvaluationEvidencePorts {
   readImages?: (scope: DiscussionScope, postId: string, ids: readonly string[], signal: AbortSignal) =>
     Promise<ReadonlyMap<string, ImageRead>>;
   cache: {
-    get(teamId: string, postId: string, target: string): LinkRead | undefined;
-    put(teamId: string, postId: string, target: string, value: LinkRead): LinkRead;
+    get(teamId: string, postId: string, target: string): Promise<LinkRead | undefined>;
+    put(teamId: string, postId: string, target: string, value: LinkRead): Promise<LinkRead>;
   };
 }
 
@@ -44,12 +44,12 @@ export async function prepareEvaluationEvidence(
       else {
         linksRemaining--;
         assertActive();
-        const cached = ports.cache.get(scope.teamId, post.id, target);
+        const cached = await ports.cache.get(scope.teamId, post.id, target);
         if (cached) result = cached;
         else {
           const receipt = await ports.readLink(target, signal);
           assertActive();
-          result = ports.cache.put(scope.teamId, post.id, target, receipt);
+          result = await ports.cache.put(scope.teamId, post.id, target, receipt);
         }
       }
       links.push({ url, ...result });

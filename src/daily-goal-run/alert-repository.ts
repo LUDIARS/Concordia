@@ -7,7 +7,8 @@
  * intent を戻して再試行する。 結果不明 (unknown) は再送しない。 文面は判定の時点の写しを持つ。
  */
 
-import type { Database } from "better-sqlite3";
+import { execStatements, lazySchema } from "../db/port/lazy-schema.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { ProgressVerdict } from "./domain.js";
 
 export type AlertDeliveryStatus = "pending" | "unknown" | "sent" | "failed";
@@ -34,13 +35,22 @@ interface AlertRow {
 
 const RETRY_MS = 60_000;
 
-export class DailyGoalAlertRepository {
-  constructor(private readonly db: Database) {
-    db.exec(`CREATE TABLE IF NOT EXISTS daily_goal_alerts (
+async function ensureAlertTable(db: DbQueryable): Promise<void> {
+  await execStatements(db, [
+    `CREATE TABLE IF NOT EXISTS daily_goal_alerts (
       id TEXT PRIMARY KEY, goal_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, verdict TEXT NOT NULL,
       text TEXT NOT NULL, mention_user_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', intent INTEGER NOT NULL DEFAULT 0,
       message_id TEXT, last_error TEXT, next_attempt_at INTEGER NOT NULL DEFAULT 0
-    ); CREATE INDEX IF NOT EXISTS daily_goal_alerts_goal ON daily_goal_alerts(goal_id, at);`);
+    )`,
+    `CREATE INDEX IF NOT EXISTS daily_goal_alerts_goal ON daily_goal_alerts(goal_id, at)`
+  ]);
+}
+
+export class DailyGoalAlertRepository {
+  private readonly schema: () => Promise<void>;
+
+  constructor(private readonly db: DbQueryable) {
+    this.schema = lazySchema(db, ensureAlertTable);
   }
 
   private decode(raw: unknown): DailyGoalAlert {
@@ -49,39 +59,43 @@ export class DailyGoalAlertRepository {
       status: r.status, messageId: r.message_id, lastError: r.last_error };
   }
 
-  add(alert: Pick<DailyGoalAlert, "id" | "goalId" | "at" | "kind" | "verdict" | "text" | "mentionUserId">): void {
-    this.db.prepare("INSERT OR IGNORE INTO daily_goal_alerts (id,goal_id,at,kind,verdict,text,mention_user_id) VALUES (?,?,?,?,?,?,?)")
-      .run(alert.id, alert.goalId, alert.at, alert.kind, alert.verdict, alert.text.slice(0, 1500), alert.mentionUserId);
+  async add(alert: Pick<DailyGoalAlert, "id" | "goalId" | "at" | "kind" | "verdict" | "text" | "mentionUserId">): Promise<void> {
+    await this.schema();
+    await this.db.exec("INSERT OR IGNORE INTO daily_goal_alerts (id,goal_id,at,kind,verdict,text,mention_user_id) VALUES (?,?,?,?,?,?,?)", [alert.id, alert.goalId, alert.at, alert.kind, alert.verdict, alert.text.slice(0, 1500), alert.mentionUserId]);
   }
 
-  byGoal(goalId: string): DailyGoalAlert[] {
-    return this.db.prepare("SELECT * FROM daily_goal_alerts WHERE goal_id=? ORDER BY at, rowid").all(goalId).map((r) => this.decode(r));
+  async byGoal(goalId: string): Promise<DailyGoalAlert[]> {
+    await this.schema();
+    return (await this.db.query("SELECT * FROM daily_goal_alerts WHERE goal_id=? ORDER BY at, rowid", [goalId])).map((r) => this.decode(r));
   }
 
   /** 配達待ち (未送信・再試行の時刻を過ぎた失敗)。 */
-  pending(now: number): DailyGoalAlert[] {
-    return this.db.prepare(`SELECT * FROM daily_goal_alerts WHERE status IN ('pending','failed') AND intent=0 AND next_attempt_at<=?
-      ORDER BY rowid LIMIT 20`).all(now).map((r) => this.decode(r));
+  async pending(now: number): Promise<DailyGoalAlert[]> {
+    await this.schema();
+    return (await this.db.query(`SELECT * FROM daily_goal_alerts WHERE status IN ('pending','failed') AND intent=0 AND next_attempt_at<=?
+      ORDER BY rowid LIMIT 20`, [now])).map((r) => this.decode(r));
   }
 
   /** 送る直前の intent。 1 回だけ通る (以後の結果不明は再送しない)。 */
-  claim(id: string): boolean {
-    return this.db.prepare("UPDATE daily_goal_alerts SET intent=1, status='unknown' WHERE id=? AND intent=0 AND status IN ('pending','failed')")
-      .run(id).changes === 1;
+  async claim(id: string): Promise<boolean> {
+    await this.schema();
+    return (await this.db.exec("UPDATE daily_goal_alerts SET intent=1, status='unknown' WHERE id=? AND intent=0 AND status IN ('pending','failed')", [id])).changes === 1;
   }
 
-  sent(id: string, messageId: string): void {
-    this.db.prepare("UPDATE daily_goal_alerts SET status='sent', message_id=?, last_error=NULL WHERE id=?").run(messageId, id);
+  async sent(id: string, messageId: string): Promise<void> {
+    await this.schema();
+    await this.db.exec("UPDATE daily_goal_alerts SET status='sent', message_id=?, last_error=NULL WHERE id=?", [messageId, id]);
   }
 
   /** Discord が明確に拒否した (作られていない) ときだけ intent を戻し、 後で再試行する。 */
-  rejected(id: string, error: string, now: number): void {
-    this.db.prepare("UPDATE daily_goal_alerts SET intent=0, status='failed', last_error=?, next_attempt_at=? WHERE id=? AND message_id IS NULL")
-      .run(error.slice(0, 2000), now + RETRY_MS, id);
+  async rejected(id: string, error: string, now: number): Promise<void> {
+    await this.schema();
+    await this.db.exec("UPDATE daily_goal_alerts SET intent=0, status='failed', last_error=?, next_attempt_at=? WHERE id=? AND message_id IS NULL", [error.slice(0, 2000), now + RETRY_MS, id]);
   }
 
   /** 結果不明。 unknown のまま残し、 再送しない。 */
-  unknownResult(id: string, error: string): void {
-    this.db.prepare("UPDATE daily_goal_alerts SET status='unknown', last_error=? WHERE id=?").run(error.slice(0, 2000), id);
+  async unknownResult(id: string, error: string): Promise<void> {
+    await this.schema();
+    await this.db.exec("UPDATE daily_goal_alerts SET status='unknown', last_error=? WHERE id=?", [error.slice(0, 2000), id]);
   }
 }

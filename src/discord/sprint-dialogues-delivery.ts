@@ -10,26 +10,26 @@ export function sprintDelivery(input: { guild: Guild; parentId: string; repo: Sp
   const threadById = async (id: string | null): Promise<ThreadChannel> => {
     if (!id) throw new Error("スプリントスレッドが未配達です。");
     const c = await input.guild.channels.fetch(id);
-    if (!c?.isThread() || c.parentId !== repo.surface(input.guild.id).forumId) throw new Error("スプリントスレッドを確認できません。");
+    if (!c?.isThread() || c.parentId !== (await repo.surface(input.guild.id)).forumId) throw new Error("スプリントスレッドを確認できません。");
     if (c.archived && !input.stopped()) await c.setArchived(false);
     return c;
   };
-  const postOnce = async (thread: ThreadChannel, marker: string, text: string, claim: () => boolean, delivered: () => void, rejected: () => void): Promise<void> => {
-    if (await findPosted(thread, marker)) { delivered(); return; }
+  const postOnce = async (thread: ThreadChannel, marker: string, text: string, claim: () => Promise<boolean>, delivered: () => Promise<void>, rejected: () => Promise<void>): Promise<void> => {
+    if (await findPosted(thread, marker)) { await delivered(); return; }
     if (input.stopped()) return;
-    if (!claim()) throw new Error("配達結果が不明です。受付IDの投稿を照合してから復旧してください。");
+    if (!await claim()) throw new Error("配達結果が不明です。受付IDの投稿を照合してから復旧してください。");
     try {
       await thread.send({ content: `${text.slice(0, 1700)}\n\n${marker}`, allowedMentions: { parse: [] },
         ...(text.length > 1700 ? { files: [{ attachment: Buffer.from(text, "utf8"), name: "sprint-reply.txt" }] } : {}),
         nonce: BigInt(`0x${createHash("sha256").update(marker).digest("hex").slice(0, 16)}`).toString(), enforceNonce: true });
-    } catch (error) { if (definiteDiscordRejection(error)) rejected(); throw error; }
-    delivered();
+    } catch (error) { if (definiteDiscordRejection(error)) await rejected(); throw error; }
+    await delivered();
   };
   return async (): Promise<void> => {
     if (busy || input.stopped()) return;
     busy = true;
     try {
-      for (const d of repo.pending()) {
+      for (const d of await repo.pending()) {
         if (input.stopped()) break;
         try {
           const origin = await input.origin();
@@ -41,37 +41,37 @@ export function sprintDelivery(input: { guild: Guild; parentId: string; repo: Sp
           if (input.stopped()) break;
           if (!card || card.webhookId || card.author.id !== input.guild.client.user.id) throw new Error("保存済み確認カードを取得できません。");
           await card.edit(sprintCard(d, origin));
-          repo.saveCard(d.id, d.projection.revision, card.id);
-        } catch (error) { repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
+          await repo.saveCard(d.id, d.projection.revision, card.id);
+        } catch (error) { await repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
       }
-      for (const n of repo.noticeDeliveries()) {
+      for (const n of await repo.noticeDeliveries()) {
         if (input.stopped()) break;
-        const d = repo.byId(n.dialogueId);
-        if (!d || !repo.deliveryReady(d.id)) continue;
+        const d = await repo.byId(n.dialogueId);
+        if (!d || !await repo.deliveryReady(d.id)) continue;
         try {
           const thread = await threadById(d.threadId);
           await postOnce(thread, `sprint-phase:${n.id}`, phaseNoticeText(n.projection, await input.origin()),
             () => repo.claimNotice(n.id), () => repo.noticeDelivered(n.id), () => repo.noticeRejected(n.id));
-        } catch (error) { repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
+        } catch (error) { await repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
       }
-      for (const r of repo.resultDeliveries()) {
+      for (const r of await repo.resultDeliveries()) {
         if (input.stopped()) break;
-        const d = repo.find(r.event.dialogueKey);
-        if (!d || !repo.deliveryReady(d.id)) continue;
+        const d = await repo.find(r.event.dialogueKey);
+        if (!d || !await repo.deliveryReady(d.id)) continue;
         try {
           const thread = await threadById(d.threadId);
           await postOnce(thread, `sprint-result:${r.event.eventId}`, `**${r.acknowledgement!.outcome === 'applied' ? '回答を反映しました' : '回答を反映できませんでした'} / 版 ${r.event.revision}**\n${r.acknowledgement!.reason}`,
             () => repo.claimResult(r.event.eventId), () => repo.resultDelivered(r.event.eventId), () => repo.resultRejected(r.event.eventId));
-        } catch (error) { repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
+        } catch (error) { await repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
       }
-      for (const c of repo.conversationDeliveries()) {
+      for (const c of await repo.conversationDeliveries()) {
         if (input.stopped()) break;
-        const d = repo.byId(c.dialogueId);
-        if (!d || !repo.deliveryReady(d.id)) continue;
+        const d = await repo.byId(c.dialogueId);
+        if (!d || !await repo.deliveryReady(d.id)) continue;
         try {
           const thread = await threadById(d.threadId);
           await postOnce(thread, `sprint-conversation:${c.id}`, c.output, () => repo.claimConversationDelivery(c.id), () => repo.conversationDelivered(c.id), () => repo.conversationRejected(c.id));
-        } catch (error) { repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
+        } catch (error) { await repo.deliveryError(d.id, definiteDiscordRejection(error) ? 'failed' : 'unknown', String(error)); }
       }
     } catch (error) { if (!input.stopped()) input.log.warn(`sprint dialogue delivery failed: ${String(error)}`); }
     finally { busy = false; }

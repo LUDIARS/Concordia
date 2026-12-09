@@ -71,7 +71,7 @@ export function discordDiscussionDelivery(input: {
     }
 
     const range = job.day ? { ...job, day: job.day } : null;
-    const chunks = chunkForDiscord(range ? input.daily.accumulate(range, job.delta) : job.delta, 2000);
+    const chunks = chunkForDiscord(range ? await input.daily.accumulate(range, job.delta) : job.delta, 2000);
     const content = chunks[job.part];
     if (!content) throw new DiscussionDeliveryRejected("The saved summary part is missing");
     if (range) {
@@ -82,7 +82,7 @@ export function discordDiscussionDelivery(input: {
         return id ? { id, last: job.part === chunks.length - 1 } : null;
       } catch (error) {
         if (definiteDiscordRejection(error) && job.part === 0 && (error as { status: number }).status !== 429) {
-          input.daily.discard(range);
+          await input.daily.discard(range);
           throw new DiscussionDeliveryRejected("Discord rejected the daily discussion summary", { cause: error });
         }
         throw new DiscussionDeliveryRetryable("Daily discussion delivery will be reconciled", { cause: error });

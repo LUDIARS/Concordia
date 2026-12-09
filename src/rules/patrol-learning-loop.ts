@@ -186,7 +186,7 @@ async function learnRule(deps: LearningLoopDeps, rule: RuleRow, day: string, now
   let output: string;
   try {
     const res = await deps.runner(buildLearningPrompt(digest, current, related.map((c) => ({ title: c.title, body: c.body }))), { model: "haiku", timeoutMs: LEARN_TIMEOUT_MS, conversationOnly: true });
-    if (!res.ok) return record("failed", `learning render failed: ${res.stderr.slice(0, 160)}`);
+    if (!res.ok) return await record("failed", `learning render failed: ${res.stderr.slice(0, 160)}`);
     output = res.stdout;
   } catch (err) {
     return record("failed", `learning render failed: ${(err as Error).message}`);

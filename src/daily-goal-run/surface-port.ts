@@ -37,26 +37,26 @@ export interface DailyGoalSurfacePort {
     /** 聞き返しスレッドでの返信。 */
     threadReply(input: { threadId: string; text: string; actor: SurfaceActor }): Promise<IntakeResult>;
     /** 操作面が作ったスレッドを下書きに結び付ける。 */
-    attachThread(draftId: string, threadId: string): void;
+    attachThread(draftId: string, threadId: string): Promise<void>;
   };
-  stop(goalId: string, actor: SurfaceActor): DailyGoal;
+  stop(goalId: string, actor: SurfaceActor): Promise<DailyGoal>;
   resendSummary(date: string, actor: SurfaceActor): Promise<DailyGoalDay>;
   cards: {
-    pending(now: number): DailyGoalCard[];
-    unknown(): DailyGoalCard[];
-    content(card: DailyGoalCard, now: number): SurfaceCardContent;
-    claim(cardId: string, channelId: string): boolean;
-    saved(cardId: string, revision: number, channelId: string, messageId: string): void;
-    rejected(cardId: string, error: string, now: number): void;
-    unknownResult(cardId: string, error: string): void;
+    pending(now: number): Promise<DailyGoalCard[]>;
+    unknown(): Promise<DailyGoalCard[]>;
+    content(card: DailyGoalCard, now: number): Promise<SurfaceCardContent>;
+    claim(cardId: string, channelId: string): Promise<boolean>;
+    saved(cardId: string, revision: number, channelId: string, messageId: string): Promise<void>;
+    rejected(cardId: string, error: string, now: number): Promise<void>;
+    unknownResult(cardId: string, error: string): Promise<void>;
   };
   /** 不調の通知の配達。 claim (intent) してから送り、 結果不明は再送しない。 */
   alerts: {
-    pending(now: number): DailyGoalAlert[];
-    content(alert: DailyGoalAlert): DailyGoalAlertContent | null;
-    claim(alertId: string): boolean;
-    sent(alertId: string, messageId: string): void;
-    rejected(alertId: string, error: string, now: number): void;
-    unknownResult(alertId: string, error: string): void;
+    pending(now: number): Promise<DailyGoalAlert[]>;
+    content(alert: DailyGoalAlert): Promise<DailyGoalAlertContent | null>;
+    claim(alertId: string): Promise<boolean>;
+    sent(alertId: string, messageId: string): Promise<void>;
+    rejected(alertId: string, error: string, now: number): Promise<void>;
+    unknownResult(alertId: string, error: string): Promise<void>;
   };
 }

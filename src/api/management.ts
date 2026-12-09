@@ -50,7 +50,7 @@ export function managementRouter(service: ManagementService): Hono {
   // 変更の受付口 (サービス → Cc)。 loopback 信頼境界。
   app.post("/events", async (c) => {
     try {
-      const result = service.ingestEvent(await readBody(c));
+      const result = await service.ingestEvent(await readBody(c));
       return c.json(result, result.created ? 201 : 200);
     } catch (error) { return handle(c, error); }
   });
@@ -58,7 +58,7 @@ export function managementRouter(service: ManagementService): Hono {
   // 担当セッションの成果記録。 本人照合は service が session_id で行う。
   app.post("/requests/:id/outcome", async (c) => {
     try {
-      return c.json({ request: service.recordOutcome(c.req.param("id"), await readBody(c)) });
+      return c.json({ request: await service.recordOutcome(c.req.param("id"), await readBody(c)) });
     } catch (error) { return handle(c, error); }
   });
 
@@ -78,65 +78,65 @@ export interface DotsAuthGuard {
  * dots 専用の入口の両方がこれだけを共有する。
  */
 export function registerDotsRoutes(app: Hono, service: ManagementService, guard?: DotsAuthGuard): void {
-  const authenticate = (c: Context) => {
+  const authenticate = async (c: Context) => {
     if (guard?.isLimited(c)) throw new ManagementError("rate_limited", "認証失敗が多すぎます。しばらく待ってください", 429);
     try {
-      return service.authenticate(bearer(c));
+      return await service.authenticate(bearer(c));
     } catch (error) {
       if (error instanceof ManagementError && error.code === "unauthorized") guard?.recordFailure(c);
       throw error;
     }
   };
 
-  app.get("/context", (c) => {
+  app.get("/context", async (c) => {
     try {
-      return c.json(service.context(authenticate(c)));
+      return c.json(await service.context(await authenticate(c)));
     } catch (error) { return handle(c, error); }
   });
 
-  app.get("/changes", (c) => {
+  app.get("/changes", async (c) => {
     try {
-      const mission = authenticate(c);
+      const mission = await authenticate(c);
       const after = intQuery(c.req.query("after"), null, 0, Number.MAX_SAFE_INTEGER);
       const limit = intQuery(c.req.query("limit"), 100, 1, 500)!;
-      return c.json(service.changes(mission, after, limit));
+      return c.json(await service.changes(mission, after, limit));
     } catch (error) { return handle(c, error); }
   });
 
   app.post("/decisions", async (c) => {
     try {
-      const mission = authenticate(c);
-      const result = service.recordDecision(mission, await readBody(c));
+      const mission = await authenticate(c);
+      const result = await service.recordDecision(mission, await readBody(c));
       return c.json(result, result.created ? 201 : 200);
     } catch (error) { return handle(c, error); }
   });
 
   app.post("/requests", async (c) => {
     try {
-      const mission = authenticate(c);
-      const result = service.submitRequest(mission, await readBody(c));
+      const mission = await authenticate(c);
+      const result = await service.submitRequest(mission, await readBody(c));
       return c.json(result, result.created ? 201 : 200);
     } catch (error) { return handle(c, error); }
   });
 
-  app.get("/requests/:key", (c) => {
+  app.get("/requests/:key", async (c) => {
     try {
-      const mission = authenticate(c);
-      return c.json({ request: service.getRequest(mission, c.req.param("key")) });
+      const mission = await authenticate(c);
+      return c.json({ request: await service.getRequest(mission, c.req.param("key")) });
     } catch (error) { return handle(c, error); }
   });
 
   app.post("/requests/:key/evaluate", async (c) => {
     try {
-      const mission = authenticate(c);
-      return c.json({ request: service.evaluateRequest(mission, c.req.param("key"), await readBody(c)) });
+      const mission = await authenticate(c);
+      return c.json({ request: await service.evaluateRequest(mission, c.req.param("key"), await readBody(c)) });
     } catch (error) { return handle(c, error); }
   });
 
   app.post("/acknowledge", async (c) => {
     try {
-      const mission = authenticate(c);
-      return c.json(service.acknowledge(mission, await readBody(c)));
+      const mission = await authenticate(c);
+      return c.json(await service.acknowledge(mission, await readBody(c)));
     } catch (error) { return handle(c, error); }
   });
 }
@@ -184,11 +184,11 @@ export function managementAdminRouter(service: ManagementService): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => { c.header("cache-control", "no-store"); await next(); });
 
-  app.get("/missions", (c) => c.json({ missions: service.repo.listMissions().map(publicMission) }));
+  app.get("/missions", async (c) => c.json({ missions: (await service.repo.listMissions()).map(publicMission) }));
 
   app.post("/missions", async (c) => {
     try {
-      const { mission, token } = service.createMission(await readBody(c));
+      const { mission, token } = await service.createMission(await readBody(c));
       // トークン平文はこの応答でだけ返す。
       return c.json({ mission: publicMission(mission), token }, 201);
     } catch (error) { return handle(c, error); }
@@ -196,47 +196,47 @@ export function managementAdminRouter(service: ManagementService): Hono {
 
   app.patch("/missions/:id", async (c) => {
     try {
-      return c.json({ mission: publicMission(service.updateMission(c.req.param("id"), await readBody(c))) });
+      return c.json({ mission: publicMission(await service.updateMission(c.req.param("id"), await readBody(c))) });
     } catch (error) { return handle(c, error); }
   });
 
-  app.post("/missions/:id/stop", (c) => {
+  app.post("/missions/:id/stop", async (c) => {
     try {
-      return c.json({ mission: publicMission(service.setMissionStatus(c.req.param("id"), "stopped")) });
+      return c.json({ mission: publicMission(await service.setMissionStatus(c.req.param("id"), "stopped")) });
     } catch (error) { return handle(c, error); }
   });
 
-  app.post("/missions/:id/resume", (c) => {
+  app.post("/missions/:id/resume", async (c) => {
     try {
-      return c.json({ mission: publicMission(service.setMissionStatus(c.req.param("id"), "active")) });
+      return c.json({ mission: publicMission(await service.setMissionStatus(c.req.param("id"), "active")) });
     } catch (error) { return handle(c, error); }
   });
 
-  app.post("/missions/:id/token", (c) => {
+  app.post("/missions/:id/token", async (c) => {
     try {
-      const { mission, token } = service.rotateToken(c.req.param("id"));
+      const { mission, token } = await service.rotateToken(c.req.param("id"));
       return c.json({ mission: publicMission(mission), token });
     } catch (error) { return handle(c, error); }
   });
 
-  app.get("/requests", (c) => {
+  app.get("/requests", async (c) => {
     try {
       const missionId = c.req.query("mission_id")?.trim() || null;
       const limit = intQuery(c.req.query("limit"), 100, 1, 500)!;
-      const items = service.listRequestsWithActions(missionId, limit);
+      const items = await service.listRequestsWithActions(missionId, limit);
       return c.json({ requests: items.map((item) => ({ ...item.request, mission_name: item.mission_name, actions: item.actions })) });
     } catch (error) { return handle(c, error); }
   });
 
   // 人間向けカードの配達 (CC-MGMT-06)。 Discord 配達側が読み、 送った revision を返す。
-  app.get("/deliveries", (c) => {
-    const items = service.deliveries();
+  app.get("/deliveries", async (c) => {
+    const items = await service.deliveries();
     return c.json({ deliveries: items.map((item) => ({ ...item.request, mission_name: item.mission_name, actions: item.actions })) });
   });
 
   app.post("/requests/:id/delivery", async (c) => {
     try {
-      return c.json({ request: service.recordDelivery(c.req.param("id"), await readBody(c)) });
+      return c.json({ request: await service.recordDelivery(c.req.param("id"), await readBody(c)) });
     } catch (error) { return handle(c, error); }
   });
 
@@ -244,7 +244,7 @@ export function managementAdminRouter(service: ManagementService): Hono {
     try {
       const action = c.req.param("action");
       if (!isHumanAction(action)) return c.json({ error: "unknown_action" }, 404);
-      return c.json({ request: service.humanAction(c.req.param("id"), action, await readBody(c)) });
+      return c.json({ request: await service.humanAction(c.req.param("id"), action, await readBody(c)) });
     } catch (error) { return handle(c, error); }
   });
 

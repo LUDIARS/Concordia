@@ -9,6 +9,7 @@ import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
 import { parseTeamSettings, teamsRouter } from "./teams.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 /** 行為者の確認は下の専用テストで見る。 それ以外のテストは素通しにする。 */
 const allowAll = async (_c: unknown, next: () => Promise<void>) => { await next(); };
@@ -33,7 +34,7 @@ describe("teamsRouter read models", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(db)));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(testDbPort(db))));
     return { app, db, repo };
   }
 
@@ -82,7 +83,7 @@ describe("teamsRouter card posting", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(db);
-    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(db)));
+    const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, new TeamMetricsRepo(testDbPort(db))));
     return { app, db, repo };
   }
 

@@ -1,6 +1,7 @@
 // @spec チーム相談のファシリテーション
 import type { Database } from "better-sqlite3";
 import type { Guild } from "discord.js";
+import type { DbQueryable } from "../db/port/types.js";
 import { TeamsRepo } from "../db/teams-repo.js";
 import { discussionFacilitator, type DiscussionRunner } from "../team-discussion-conversation/conversation.js";
 import { DiscussionFacilitationRepository } from "../team-discussion-conversation/repository.js";
@@ -15,6 +16,7 @@ import { discussionOwner } from "./team-discussion.js";
 
 export function startTeamDiscussionFacilitation(input: {
   db: Database;
+  dbPort: DbQueryable;
   guild: Guild;
   subsidiaryId: string | null;
   ownsTeam: (teamId: string) => boolean;
@@ -23,12 +25,12 @@ export function startTeamDiscussionFacilitation(input: {
   supportsImageInput?: boolean;
   warn: (message: string) => void;
 }) {
-  const repo = new DiscussionFacilitationRepository(input.db, input.guild.id, input.subsidiaryId);
+  const repo = new DiscussionFacilitationRepository(input.dbPort, input.guild.id, input.subsidiaryId);
   const teamsRepo = new TeamsRepo(input.db);
   const ownerOf = (channel: string, category: string | null) => discussionOwner(input.db, channel, category);
   const evidence = {
     readLink: createDiscussionLinkReader(),
-    cache: discussionLinkCache(input.db),
+    cache: discussionLinkCache(input.dbPort),
     readImages: input.supportsImageInput ? readDiscordEvaluationImages(createTeamAttachmentFetcher({
       reader: teamAttachmentReaderForRest(input.guild.client.rest),
       log: { warn: input.warn },
@@ -37,7 +39,7 @@ export function startTeamDiscussionFacilitation(input: {
   const deliver = discordDiscussionDelivery({
     ...input,
     ownerOf,
-    daily: new DiscussionDailyRepository(input.db, input.guild.id),
+    daily: new DiscussionDailyRepository(input.dbPort, input.guild.id),
     noticeChannelId: teamId => teamsRepo.surfaceChannelId(teamId, "AI通知"),
     noticeOwnerOf: (channel, category) => {
       const team = teamsRepo.findBySurfaceChannelId(channel);

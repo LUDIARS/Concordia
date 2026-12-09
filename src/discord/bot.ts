@@ -1449,7 +1449,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           channelId: () => configRepo.all().houkoku_channel_id ?? null, warn: log.warn,
         }) : null;
         sprintDialoguesDiscord?.stop();
-        sprintDialoguesDiscord = startSprintDialogues({ guild, db: deps.db, parentId: layout.metaCategoryId,
+        sprintDialoguesDiscord = startSprintDialogues({ guild, db: deps.dbPort, parentId: layout.metaCategoryId,
           workspaceRoot: workspaceRoots[0] ?? process.cwd(), allowed: isSessionControlUserAllowed, reply: deps.runHeadless, log });
         choresDiscord?.stopChores();
         // 雑務課・cdgd管理・デイリーゴールはカテゴリを持たないチャンネル (2026-10-10 neco 指示)。
@@ -1518,7 +1518,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         ).catch(() => log.warn(`team discussion reply recovery failed team=${team.id}`));
       }
       if (!gatewayClosed && !stopping) {
-        teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, subsidiaryId,
+        teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, dbPort: deps.dbPort, subsidiaryId,
           historyReady: teamId => !recoveringDiscussions.has(teamId), ownsTeam: teamOwnedByRuntime,
           run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
       }

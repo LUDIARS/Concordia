@@ -15,7 +15,7 @@ function setup() {
   const ask = repo.open("ask-1", { source_kind: "ask-card", source_key: "ask-card:1", summary: "質問", raised_at: 1, session_id: "s1", project: "Cc", link: "/sessions/s1" }, 1);
   humanCommands.onSessionMessage({ sessionId: "s1", messageId: 7, authorType: "assistant", content: "`! gh auth login` を打ってください" });
   const sprint = { projection: { dialogueKey: "actio:t:s", teamId: "t", sprintId: "s", sprintName: "Sprint 1", phase: "planning", held: false, closed: false, taskIds: ["a", "b"], summary: "要約", actioPath: "/tasks/planning", revision: 2 } } as unknown as Dialogue;
-  const app = controlCardsRouter({ service, sprints: () => [sprint] });
+  const app = controlCardsRouter({ service, sprints: async () => [sprint] });
   const patch = (id: string, body: unknown) => app.request(`/cards/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { app, patch, ask, repo };
 }

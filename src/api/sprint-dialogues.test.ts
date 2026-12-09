@@ -2,9 +2,10 @@ import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SprintDialoguesRepository } from '../sprint-dialogues/repository.js';
 import { sprintDialoguesRouter } from './sprint-dialogues.js';
+import { testDbPort } from "../../tests/helpers/db.js";
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
-function setup(local = true) { const db = new Database(':memory:'); databases.push(db); return sprintDialoguesRouter(new SprintDialoguesRepository(db), () => local); }
+function setup(local = true) { const db = new Database(':memory:'); databases.push(db); return sprintDialoguesRouter(new SprintDialoguesRepository(testDbPort(db)), () => local); }
 const value = { version: 1, dialogueKey: 'actio:t:s', teamId: 't', sprintId: 's', sprintName: 'Sprint', phase: 'planning', revision: 1,
   sourceFingerprint: 'a'.repeat(64), held: false, closed: false, reason: '計画', summary: '確認', taskIds: ['task'], actioPath: '/tasks/planning?team=t&sprint=s' };
 describe('sprint service API', () => {

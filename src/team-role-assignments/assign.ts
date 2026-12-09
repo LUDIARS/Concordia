@@ -55,8 +55,8 @@ export interface TeamRoleSettings {
 interface AssignmentPorts {
   findTeam(teamId: string): TeamRoleSettings | null;
   guildFor(subsidiaryId: string | null): TeamRoleGuild | null;
-  startAudit(audit: AssignmentAudit): string;
-  recordResult(auditId: string, result: MemberResult): void;
+  startAudit(audit: AssignmentAudit): Promise<string>;
+  recordResult(auditId: string, result: MemberResult): Promise<void>;
 }
 
 export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
@@ -78,8 +78,8 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
         teamId, guildId: guild.id, actor: `${actor.source}:${actor.id}`, roleId: null,
         action: request.action, dryRun: request.dry_run ?? false, userIds: [...new Set(request.discord_user_ids)], error: null,
       };
-      const reject = (error: AssignmentError): AssignmentOutcome => {
-        ports.startAudit({ ...audit, error });
+      const reject = async (error: AssignmentError): Promise<AssignmentOutcome> => {
+        await ports.startAudit({ ...audit, error });
         return { error };
       };
       if (!current.roleNames.includes(request.role_name)) return reject("role_not_configured");
@@ -92,7 +92,7 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
         return reject("actor_cannot_manage_role");
       }
 
-      const auditId = ports.startAudit(audit);
+      const auditId = await ports.startAudit(audit);
       const results: MemberResult[] = [];
       for (const userId of audit.userIds) {
         const result = await assignMember(guild, userId, selection.roleId, request.role_name, audit, auditId, () => {
@@ -100,7 +100,7 @@ export function createAssignTeamRole(ports: AssignmentPorts): AssignTeamRole {
           return latest !== null && latest.subsidiaryId === team.subsidiaryId &&
             latest.roleNames.includes(request.role_name) && (!selectionGuard || selectionGuard.isCurrent(latest));
         });
-        ports.recordResult(auditId, result);
+        await ports.recordResult(auditId, result);
         results.push(result);
       }
       if (!audit.dryRun && results.length > 0) await guild.publish(auditId, audit, results);

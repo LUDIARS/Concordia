@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface DayReportRow {
   date_iso: string;
@@ -11,12 +12,10 @@ export interface DayReportRow {
 }
 
 export class DayReportsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  upsert(row: DayReportRow): void {
-    this.db
-      .prepare(
-        `INSERT INTO day_reports(date_iso, generated_at, summary_md, bullets, session_count, total_duration_sec, metadata)
+  async upsert(row: DayReportRow): Promise<void> {
+    await this.db.exec(`INSERT INTO day_reports(date_iso, generated_at, summary_md, bullets, session_count, total_duration_sec, metadata)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(date_iso) DO UPDATE SET
            generated_at = excluded.generated_at,
@@ -24,9 +23,7 @@ export class DayReportsRepo {
            bullets = excluded.bullets,
            session_count = excluded.session_count,
            total_duration_sec = excluded.total_duration_sec,
-           metadata = excluded.metadata`,
-      )
-      .run(
+           metadata = excluded.metadata`, [
         row.date_iso,
         row.generated_at,
         row.summary_md,
@@ -34,12 +31,12 @@ export class DayReportsRepo {
         row.session_count,
         row.total_duration_sec,
         row.metadata,
-      );
+    ]);
   }
 
-  find(date_iso: string): DayReportRow | null {
+  async find(date_iso: string): Promise<DayReportRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM day_reports WHERE date_iso = ?`).get(date_iso) as DayReportRow | undefined) ??
+      (await queryOne<DayReportRow>(this.db, `SELECT * FROM day_reports WHERE date_iso = ?`, [date_iso])) ??
       null
     );
   }
@@ -49,14 +46,11 @@ export class DayReportsRepo {
    * 持つ `sessions`) の行から外し、 本文 (summary_md) も `rewriteSummary` で拠点の段落なしに書き換える。
    * 外した行数を返す (SPEC-FED-SITE-ACTIVITY-DELIVERIES)。
    */
-  pruneSiteSections(
+  async pruneSiteSections(
     cutoffDateIso: string,
     rewriteSummary: (summaryMd: string, bulletsWithoutSites: Record<string, unknown>, siteNames: string[]) => string,
-  ): number {
-    const rows = this.db
-      .prepare(`SELECT date_iso, bullets, summary_md FROM day_reports WHERE bullets LIKE '%"sites"%'`)
-      .all() as Array<{ date_iso: string; bullets: string; summary_md: string }>;
-    const update = this.db.prepare(`UPDATE day_reports SET bullets = ?, summary_md = ? WHERE date_iso = ?`);
+  ): Promise<number> {
+    const rows = await this.db.query<{ date_iso: string; bullets: string; summary_md: string }>(`SELECT date_iso, bullets, summary_md FROM day_reports WHERE bullets LIKE '%"sites"%'`);
     let pruned = 0;
     for (const row of rows) {
       let bullets: Record<string, unknown>;
@@ -69,15 +63,13 @@ export class DayReportsRepo {
         .map((site) => (site && typeof site === "object" ? (site as { site_name?: unknown }).site_name : undefined))
         .filter((name): name is string => typeof name === "string");
       delete bullets.sites;
-      update.run(JSON.stringify(bullets), rewriteSummary(row.summary_md, bullets, siteNames), row.date_iso);
+      await this.db.exec(`UPDATE day_reports SET bullets = ?, summary_md = ? WHERE date_iso = ?`, [JSON.stringify(bullets), rewriteSummary(row.summary_md, bullets, siteNames), row.date_iso]);
       pruned += 1;
     }
     return pruned;
   }
 
-  list(limit = 30): DayReportRow[] {
-    return this.db
-      .prepare(`SELECT * FROM day_reports ORDER BY date_iso DESC LIMIT ?`)
-      .all(limit) as DayReportRow[];
+  async list(limit = 30): Promise<DayReportRow[]> {
+    return await this.db.query<DayReportRow>(`SELECT * FROM day_reports ORDER BY date_iso DESC LIMIT ?`, [limit]);
   }
 }

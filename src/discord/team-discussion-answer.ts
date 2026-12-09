@@ -25,7 +25,7 @@ export function discordDiscussionAnswers(input: {
   let stopped = false;
   const sourcesForTeam = (teamId: string) => discussionNotionSources(input.getConfig(DISCUSSION_NOTION_PAGES_KEY), teamId);
   const worker = answerDiscussionQuestions({
-    repo: discussionAnswerRepository(input.db),
+    repo: discussionAnswerRepository(input.dbPort),
     sourcesForTeam,
     readLocal: async (sources, question) => readDiscussionLocalMaterial(input.dbPort, question, sources),
     readNotion: (sources, question, signal, stillEligible) => readDiscussionNotionMaterial(sources, question,

@@ -4,6 +4,7 @@ import { applyMigrations } from "./schema.js";
 import { SessionsRepo } from "./sessions-repo.js";
 import { TeamsRepo } from "./teams-repo.js";
 import { TeamMetricsRepo, bucketTeamCostSeries, localMidnightSec } from "./team-metrics-repo.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 function makeDb(): Database.Database {
   const db = new Database(":memory:");
@@ -50,7 +51,7 @@ function seedSample(db: Database.Database, sessionId: string, ts: number, costTo
 }
 
 describe("TeamMetricsRepo", () => {
-  it("collects goal / active case / active session counts per team", () => {
+  it("collects goal / active case / active session counts per team", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
     seedSession(db, "s-active", team.id);
@@ -60,7 +61,7 @@ describe("TeamMetricsRepo", () => {
     seedCase(db, "c-done", team.id, ["completed"]);
     seedCase(db, "c-unassigned", null, ["pending"]);
 
-    const metrics = new TeamMetricsRepo(db).collect();
+    const metrics = await new TeamMetricsRepo(testDbPort(db)).collect();
     expect(metrics.get(team.id)).toEqual({
       goal_count: 2,
       active_case_count: 1,
@@ -70,7 +71,7 @@ describe("TeamMetricsRepo", () => {
     db.close();
   });
 
-  it("sums today's positive cumulative deltas per team session", () => {
+  it("sums today's positive cumulative deltas per team session", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
     seedSession(db, "s1", team.id);
@@ -87,12 +88,12 @@ describe("TeamMetricsRepo", () => {
     seedSample(db, "s1", Math.floor(nowMs / 1000) + 60, 99_999);
     seedSample(db, "outsider", today, 9999);
 
-    const metrics = new TeamMetricsRepo(db).collect(nowMs);
+    const metrics = await new TeamMetricsRepo(testDbPort(db)).collect(nowMs);
     expect(metrics.get(team.id)?.today_cost_tokens).toBe(600);
     db.close();
   });
 
-  it("does not overcount today's cost when a session counter resets", () => {
+  it("does not overcount today's cost when a session counter resets", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
     seedSession(db, "s1", team.id);
@@ -102,12 +103,12 @@ describe("TeamMetricsRepo", () => {
     seedSample(db, "s1", today + 600, 100);
     seedSample(db, "s1", today + 1200, 300);
 
-    const metrics = new TeamMetricsRepo(db).collect(nowMs);
+    const metrics = await new TeamMetricsRepo(testDbPort(db)).collect(nowMs);
     expect(metrics.get(team.id)?.today_cost_tokens).toBe(200);
     db.close();
   });
 
-  it("uses reset-safe positive deltas for a single session cost", () => {
+  it("uses reset-safe positive deltas for a single session cost", async () => {
     const db = makeDb();
     seedSession(db, "s1", null);
     seedSample(db, "s1", 100, 1000);
@@ -115,11 +116,11 @@ describe("TeamMetricsRepo", () => {
     seedSample(db, "s1", 300, 100);
     seedSample(db, "s1", 400, 250);
 
-    expect(new TeamMetricsRepo(db).sessionCost("s1")).toBe(350);
+    expect(await new TeamMetricsRepo(testDbPort(db)).sessionCost("s1")).toBe(350);
     db.close();
   });
 
-  it("builds the team cost series from per-session deltas", () => {
+  it("builds the team cost series from per-session deltas", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
     seedSession(db, "s1", team.id);
@@ -127,7 +128,7 @@ describe("TeamMetricsRepo", () => {
     seedSample(db, "s1", 4200, 250);
     seedSample(db, "s1", 7300, 400);
 
-    const points = new TeamMetricsRepo(db).costSeries(team.id, 0, 3600);
+    const points = await new TeamMetricsRepo(testDbPort(db)).costSeries(team.id, 0, 3600);
     expect(points).toEqual([
       { ts: 3600, cost_tokens: 150 },
       { ts: 7200, cost_tokens: 150 },
@@ -135,14 +136,14 @@ describe("TeamMetricsRepo", () => {
     db.close();
   });
 
-  it("uses the last pre-window sample as the cost-series baseline", () => {
+  it("uses the last pre-window sample as the cost-series baseline", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
     seedSession(db, "s1", team.id);
     seedSample(db, "s1", 3500, 100);
     seedSample(db, "s1", 4200, 250);
 
-    const points = new TeamMetricsRepo(db).costSeries(team.id, 3600, 3600);
+    const points = await new TeamMetricsRepo(testDbPort(db)).costSeries(team.id, 3600, 3600);
     expect(points).toEqual([{ ts: 3600, cost_tokens: 150 }]);
     db.close();
   });

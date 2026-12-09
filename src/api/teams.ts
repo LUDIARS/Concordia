@@ -119,8 +119,8 @@ export function teamsRouter(
     return ownership.ok ? null : ownership.denial;
   };
 
-  app.get("/", (c) => {
-    const byTeam = metrics?.collect() ?? null;
+  app.get("/", async (c) => {
+    const byTeam = await metrics?.collect() ?? null;
     // 無指定は従来の本社スコープ。子会社チームは明示 query でだけ返す。
     const requestedSubsidiaryId = c.req.query("subsidiary_id")?.trim();
     const rows = requestedSubsidiaryId
@@ -135,7 +135,7 @@ export function teamsRouter(
   });
 
   // チーム詳細タブのコストグラフ用時系列 (cost_usage_samples の read model)。
-  app.get("/:id/cost", (c) => {
+  app.get("/:id/cost", async (c) => {
     if (!metrics) return c.json({ error: "metrics_unavailable" }, 503);
     const team = repo.find(c.req.param("id"));
     if (!team) return c.json({ error: "not_found" }, 404);
@@ -145,7 +145,7 @@ export function teamsRouter(
     return c.json({
       team_id: team.id,
       bucketSec: bucket,
-      points: metrics.costSeries(team.id, since, bucket),
+      points: await metrics.costSeries(team.id, since, bucket),
     });
   });
 

@@ -8,7 +8,7 @@
  * 使わない) で 1 回ずつ行い、 日のまとめの記載先は Memoria (接続先はサービス URL `memoria`)。
  */
 
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { PrRecordsRepo } from "../db/pr-records-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
@@ -33,7 +33,7 @@ import type { DailyGoalSurfacePort } from "../daily-goal-run/surface-port.js";
 import type { RevisorLocalPr } from "../pr/revisor-client.js";
 
 export interface DailyGoalRuntimeDeps {
-  db: Database;
+  db: DbQueryable;
   sessions: Pick<SessionsRepo, "findSession">;
   prs: Pick<PrRecordsRepo, "list">;
   projectCodes: Pick<ProjectCodesRepo, "findByCode" | "list">;

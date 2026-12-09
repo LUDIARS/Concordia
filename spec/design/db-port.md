@@ -141,7 +141,6 @@ C-3 (委託・control・cost) で口へ移したもの:
 | `DelegationTemplatePromptSyncStore` (テンプレ本文の同期の読み書き) | 注入元エディタ。本文の書き換えと編集履歴 (`MajorInjectRepo`) を 1 つの同期のトランザクションで書くため | C-5 |
 | `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (`ChatRepo` を移すときにそちらへ寄せる) |
 | 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 |
-| merge return の受付で遮断器をトランザクションの前に読む | `MergeReturnService.observe`。遮断器の repo (`CircuitBreakerRepository`) がまだ同期のため | management を移す段 (C-5 の続き) |
 
 組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない。
 
@@ -156,5 +155,25 @@ C-5 の 1 本目 (rules・knowledge と、同じトランザクションに入�
 - Conflux: `ConfluxRepository`・`MergeReturnRepository`。merge return の受付 (記録・build の予約・指令の登録) を 1 つのトランザクションで書く。
 - 定期の仕事: `startSupervisedInterval` は前の回 (Promise を返す tick) が終わっていなければ次の回を飛ばす (同期から非同期に変わった仕事が重ならないように)。
 
+C-5 の 2 本目 (management・daily・team の周り) で口へ移したもの:
+
+- management: `ManagementRepository`・`CircuitBreakerRepository`、`ManagementService`・`CircuitBreakerService`・dispatcher・
+  状態の写し (status-snapshot、dots-status)。dispatcher の tick は非同期にし、前の回が終わっていなければ次の回を飛ばす。
+  遮断器は `on(tx)` で呼ぶ側のトランザクションに乗る。merge return の受付は遮断器を同じトランザクションの中で読み直す
+  (1 本目で前へ出していた読み取りを戻した)。
+- デイリーゴール: `DailyGoalRepository`・`DailyGoalDayRepository`・`DailyGoalDraftRepository`・`DailyGoalAlertRepository`、
+  use case (確認・締め・通知・受付) と Discord の受け口 (`DailyGoalSurfacePort`)。
+- 日報: `DayReportsRepo` (scheduler・API・チャットの日報の経路)。
+- チーム: `TeamMetricsRepo`、ロールの付け外しの監査 (`createTeamRoleAssignmentAudit`)、チームの相談の
+  `DiscussionFacilitationRepository`・`DiscussionDailyRepository`・回答の受付 (`discussionAnswerRepository`)・リンクの写し。
+- スプリントの対話: `SprintDialoguesRepository` (Discord の配達・受付・相談の列・管制カードの API)。
+  Discord の受信の振り分け (`handlesMessage`) は同期のまま決めるため、対話のスレッドの一覧を配達の周期 (3 秒) で読み直して持つ。
+
+初回の利用で作る表 (constructor で DDL を流していた repo) は `lazySchema` (`src/db/port/lazy-schema.ts`) で最初の読み書きの前に
+1 回だけ流す。列の有無は `columnNames` (`schema-introspection.ts`) で調べる。DDL を migration へ移すのは C-7。
+better-sqlite3 の名前付きの引数 (`@name`) で書いていた SQL は `?` に直し、引数は `argsOf` (`src/db/port/named-args.ts`) で並べる。
+
+C-5 の 2 本目でまだ同期のまま残した所: `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`。Discord の bot (C-2 と同じファイル) の
+同期の判定 (権限・承認者の名簿・部署の表示) から多く呼ばれるため、C-2 が入ってから C-5 の 3 本目で移す。
+
 移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。
-merge return の受付は、遮断器を読むところで止められると何も書かずに失敗し、次の観測 (60 秒後) でやり直す。

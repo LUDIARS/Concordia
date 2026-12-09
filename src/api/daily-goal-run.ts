@@ -34,18 +34,18 @@ export function dailyGoalRunRouter(service: DailyGoalRunService, opts: { isEnabl
     ? c.json({ error: error.message, code: error.code }, STATUS_BY_CODE[error.code] ?? 409)
     : c.json({ error: "daily goal operation failed" }, 500));
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const date = c.req.query("date");
     if (date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "date must be YYYY-MM-DD" }, 400);
-    return c.json({ goals: service.list(date) });
+    return c.json({ goals: await service.list(date) });
   });
-  app.get("/days/:date", (c) => {
+  app.get("/days/:date", async (c) => {
     const date = c.req.param("date");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return c.json({ error: "date must be YYYY-MM-DD" }, 400);
-    return c.json(service.dayDetail(date));
+    return c.json(await service.dayDetail(date));
   });
-  app.get("/:id", (c) => {
-    const detail = service.detail(c.req.param("id"));
+  app.get("/:id", async (c) => {
+    const detail = await service.detail(c.req.param("id"));
     return detail ? c.json(detail) : c.json({ error: "daily goal not found" }, 404);
   });
   return app;

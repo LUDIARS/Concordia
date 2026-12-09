@@ -14,23 +14,23 @@ import type { DailyGoalServiceDeps } from "./ports.js";
 export function reminderCardId(date: string): string { return `reminder-${date}`; }
 
 export class DailyGoalReminder {
-  constructor(private readonly deps: DailyGoalServiceDeps, private readonly touchReminderCard: (date: string) => void) {}
+  constructor(private readonly deps: DailyGoalServiceDeps, private readonly touchReminderCard: (date: string) => Promise<void>) {}
 
-  notifyIfDue(now: number): boolean {
+  async notifyIfDue(now: number): Promise<boolean> {
     const { dayBoundary, reminderTime } = this.deps.config();
     const date = businessDateOf(now, dayBoundary);
-    const day = this.deps.days.get(date);
+    const day = await this.deps.days.get(date);
     const decision = decideReminder({
       now,
       reminderAt: localTimeOn(date, reminderTime),
       deadlineAt: deadlineOf(date, dayBoundary),
       reminderState: day?.reminderState ?? "none",
-      hasGoal: this.deps.repo.onDate(date).length > 0,
-      hasDraft: this.deps.drafts.onDate(date).length > 0,
+      hasGoal: (await this.deps.repo.onDate(date)).length > 0,
+      hasDraft: (await this.deps.drafts.onDate(date)).length > 0,
       noGoal: day?.noGoalAt !== undefined,
     });
-    if (decision !== "notify" || !this.deps.days.claimReminder(date, now)) return false;
-    this.touchReminderCard(date);
+    if (decision !== "notify" || !await this.deps.days.claimReminder(date, now)) return false;
+    await this.touchReminderCard(date);
     return true;
   }
 }

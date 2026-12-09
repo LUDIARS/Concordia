@@ -1,4 +1,4 @@
-import type { DbPort } from "../db/port/types.js";
+import type { DbPort, DbQueryable } from "../db/port/types.js";
 import type { StaffRepo } from "../db/staff-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { RevisorClient } from "../pr/revisor-client.js";
@@ -25,7 +25,7 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
   staff: StaffRepo;
   revisor: Pick<RevisorClient, "getLocalPrDetail" | "listMergedLocalPrFactsSince">;
   projects: Pick<ProjectCodesRepo, "findByCode" | "findByRepoOrigin" | "list">;
-  breaker: () => { status: "OPEN" | "CLOSED"; reason: string | null };
+  breaker: (tx: DbQueryable) => Promise<{ status: "OPEN" | "CLOSED"; reason: string | null }>;
   instructions: Pick<InstructionService, "registerInTransaction" | "get">;
   publicHost?: string;
 }) {

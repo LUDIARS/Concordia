@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import { inWriteTransaction } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 import type { AssignmentAudit, MemberResult } from "../team-role-assignments/assign.js";
 import type { NumberedMigration } from "./migrator.js";
 
@@ -21,27 +22,27 @@ export const teamRoleAssignmentAuditMigration: NumberedMigration = {
   },
 };
 
-export function createTeamRoleAssignmentAudit(db: Database.Database) {
-  const startAudit = db.transaction((input: AssignmentAudit): string => {
-    const id = randomUUID();
-    db.prepare(`INSERT INTO team_role_assignment_audits
-      (id, team_id, guild_id, actor, role_id, action, dry_run, error, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, input.teamId, input.guildId, input.actor, input.roleId, input.action, Number(input.dryRun), input.error, Date.now());
-    const insert = db.prepare(`INSERT INTO team_role_assignment_outcomes
-      (audit_id, discord_user_id, status, reason) VALUES (?, ?, ?, ?)`);
-    for (const userId of input.userIds) {
-      insert.run(id, userId, input.error ? "rejected" : "pending", input.error);
-    }
-    return id;
-  });
-
+export function createTeamRoleAssignmentAudit(db: DbQueryable) {
   return {
-    startAudit,
-    recordResult(auditId: string, result: MemberResult): void {
-      db.prepare(`UPDATE team_role_assignment_outcomes SET status = ?, reason = ?
-        WHERE audit_id = ? AND discord_user_id = ?`)
-        .run(result.status, result.status === "failed" ? result.reason : null, auditId, result.discord_user_id);
+    /** 依頼と人ごとの結果の行を 1 つのトランザクションで書く。 */
+    startAudit(input: AssignmentAudit): Promise<string> {
+      return inWriteTransaction(db, async (tx) => {
+        const id = randomUUID();
+        await tx.exec(`INSERT INTO team_role_assignment_audits
+      (id, team_id, guild_id, actor, role_id, action, dry_run, error, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, input.teamId, input.guildId, input.actor, input.roleId, input.action, Number(input.dryRun), input.error, Date.now()]);
+        for (const userId of input.userIds) {
+          await tx.exec(`INSERT INTO team_role_assignment_outcomes
+      (audit_id, discord_user_id, status, reason) VALUES (?, ?, ?, ?)`, [id, userId, input.error ? "rejected" : "pending", input.error]);
+        }
+        return id;
+      });
+    },
+    async recordResult(auditId: string, result: MemberResult): Promise<void> {
+      await db.exec(`UPDATE team_role_assignment_outcomes SET status = ?, reason = ?
+        WHERE audit_id = ? AND discord_user_id = ?`,
+        [result.status, result.status === "failed" ? result.reason : null, auditId, result.discord_user_id]);
     },
   };
 }

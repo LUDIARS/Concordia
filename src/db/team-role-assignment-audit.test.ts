@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { createTeamRoleAssignmentAudit } from "./team-role-assignment-audit.js";
 
 describe("team role assignment audit", () => {
-  it("records IDs and each outcome before publishing any summary", () => {
+  it("records IDs and each outcome before publishing any summary", async () => {
     const db = makeTestDb();
-    const audit = createTeamRoleAssignmentAudit(db);
-    const id = audit.startAudit({ teamId: "team", guildId: "guild", actor: "discord:operator-id",
+    const audit = createTeamRoleAssignmentAudit(testDbPort(db));
+    const id = await audit.startAudit({ teamId: "team", guildId: "guild", actor: "discord:operator-id",
       roleId: "role", action: "add", dryRun: false, userIds: ["user-a", "user-b"], error: null });
     const outcomes = () => db.prepare(`SELECT discord_user_id, status, reason FROM team_role_assignment_outcomes
       WHERE audit_id = ? ORDER BY discord_user_id`).all(id);
@@ -14,8 +14,8 @@ describe("team role assignment audit", () => {
       { discord_user_id: "user-a", status: "pending", reason: null },
       { discord_user_id: "user-b", status: "pending", reason: null },
     ]);
-    audit.recordResult(id, { discord_user_id: "user-a", status: "added" });
-    audit.recordResult(id, { discord_user_id: "user-b", status: "failed", reason: "discord_denied" });
+    await audit.recordResult(id, { discord_user_id: "user-a", status: "added" });
+    await audit.recordResult(id, { discord_user_id: "user-b", status: "failed", reason: "discord_denied" });
     expect(outcomes()).toEqual([
       { discord_user_id: "user-a", status: "added", reason: null },
       { discord_user_id: "user-b", status: "failed", reason: "discord_denied" },

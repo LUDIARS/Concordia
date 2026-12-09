@@ -19,7 +19,7 @@ import type { DailyGoalServiceDeps } from "./ports.js";
 export type CheckpointOutcome = "on_track" | "behind" | "stalled" | "reached" | "failed" | "not_active";
 
 export interface CheckpointFinisher {
-  markReached(goalId: string, now: number): boolean;
+  markReached(goalId: string, now: number): Promise<boolean>;
 }
 
 export class DailyGoalCheckpointer {
@@ -28,15 +28,15 @@ export class DailyGoalCheckpointer {
 
   constructor(
     private readonly deps: DailyGoalServiceDeps,
-    private readonly touch: (goalId: string, line?: string) => void,
+    private readonly touch: (goalId: string, line?: string) => Promise<void>,
     private readonly finisher: CheckpointFinisher,
   ) {}
 
   /** 期限が来た見守り中のゴールを確認する。 */
   async runDue(now: number): Promise<void> {
     const { checkpointMinutes } = this.deps.config();
-    for (const goal of this.deps.repo.listByStatus(ACTIVE_GOAL_STATUSES)) {
-      const last = this.deps.repo.lastCheckpoint(goal.id);
+    for (const goal of await this.deps.repo.listByStatus(ACTIVE_GOAL_STATUSES)) {
+      const last = await this.deps.repo.lastCheckpoint(goal.id);
       if (!isCheckpointDue(goal, last?.at ?? null, now, checkpointMinutes)) continue;
       try { await this.run(goal.id, now); }
       catch (error) { this.deps.log?.warn(`daily goal checkpoint failed goal=${goal.id}: ${String(error)}`); }
@@ -51,9 +51,9 @@ export class DailyGoalCheckpointer {
   }
 
   private async check(goalId: string, now: number): Promise<CheckpointOutcome> {
-    const goal = this.deps.repo.byId(goalId);
+    const goal = await this.deps.repo.byId(goalId);
     if (!goal || !isActiveGoal(goal)) return "not_active";
-    const previous = this.deps.repo.lastCheckpoint(goal.id, ["judgment", "judge_failed", "progress", "completion"]);
+    const previous = await this.deps.repo.lastCheckpoint(goal.id, ["judgment", "judge_failed", "progress", "completion"]);
     const evidence = await this.collect(goal);
     const result = await this.deps.judge.judge({
       goalText: goal.goalText, acceptance: goal.acceptance, evidence,
@@ -61,7 +61,7 @@ export class DailyGoalCheckpointer {
       remainingMinutes: (deadlineOf(goal.date, this.deps.config().dayBoundary) - now) / 60_000,
     });
     // 判定の間に停止・締切で止まっていれば何もしない。
-    const latest = this.deps.repo.byId(goal.id);
+    const latest = await this.deps.repo.byId(goal.id);
     if (!latest || !isActiveGoal(latest)) return "not_active";
     const id = (this.deps.newId ?? randomUUID)();
     const known = new Set(previous?.evidence.items.map((item) => item.key) ?? []);
@@ -69,30 +69,30 @@ export class DailyGoalCheckpointer {
     const judgment = result.ok ? normalizeJudgment(result.raw, goal.acceptance, evidence) : null;
     if (!judgment) {
       const error = result.ok ? "判定の結果を解釈できませんでした" : result.error;
-      this.deps.repo.addCheckpoint({ id, goalId: goal.id, at: now, kind: "judge_failed", evidence, progress, report: error.slice(0, 500), decision: "go", judgment: null });
-      this.touch(goal.id, `確認: 判定できず (${error.slice(0, 80)})。通知せず、次の確認でまた試します`);
+      await this.deps.repo.addCheckpoint({ id, goalId: goal.id, at: now, kind: "judge_failed", evidence, progress, report: error.slice(0, 500), decision: "go", judgment: null });
+      await this.touch(goal.id, `確認: 判定できず (${error.slice(0, 80)})。通知せず、次の確認でまた試します`);
       return "failed";
     }
     const reached = reachedByJudgment(goal, judgment);
-    this.deps.repo.setAcceptanceProgress(goal.id, reached.progress, now);
-    this.deps.repo.addCheckpoint({ id, goalId: goal.id, at: now, kind: "judgment", evidence, progress, report: null, decision: reached.reached ? "reached" : "go", judgment });
+    await this.deps.repo.setAcceptanceProgress(goal.id, reached.progress, now);
+    await this.deps.repo.addCheckpoint({ id, goalId: goal.id, at: now, kind: "judgment", evidence, progress, report: null, decision: reached.reached ? "reached" : "go", judgment });
     const unavailable = evidence.unavailable.length ? ` (未取得: ${evidence.unavailable.join(", ")})` : "";
     if (reached.reached) {
-      this.touch(goal.id, `確認: 受入条件の全項目に到達の証跡があります${unavailable}`);
-      this.finisher.markReached(goal.id, now);
+      await this.touch(goal.id, `確認: 受入条件の全項目に到達の証跡があります${unavailable}`);
+      await this.finisher.markReached(goal.id, now);
       return "reached";
     }
-    this.touch(goal.id, `確認: ${VERDICT_LABELS[judgment.verdict]} — ${judgment.reason.slice(0, 120)}${unavailable}`);
+    await this.touch(goal.id, `確認: ${VERDICT_LABELS[judgment.verdict]} — ${judgment.reason.slice(0, 120)}${unavailable}`);
     const state = { streakSince: latest.alertStreakSince ?? null, count: latest.alertCount };
     const decision = decideProgressAlert(state, judgment.verdict, now);
     const changed = decision.next.streakSince !== state.streakSince || decision.next.count !== state.count;
-    if (changed && !this.deps.repo.setAlertState(goal.id, state, decision.next, now)) return judgment.verdict;
+    if (changed && !await this.deps.repo.setAlertState(goal.id, state, decision.next, now)) return judgment.verdict;
     if (decision.notify) {
-      this.deps.alerts.add({
+      await this.deps.alerts.add({
         id: (this.deps.newId ?? randomUUID)(), goalId: goal.id, at: now, kind: decision.kind, verdict: judgment.verdict,
         text: buildAlertText(latest, judgment, decision.kind), mentionUserId: goal.confirmedBy.userId,
       });
-      this.touch(goal.id, decision.kind === "repeat" ? "不調が 3 時間続いたため、投稿者に再通知します" : "進み具合が芳しくないため、投稿者に通知します");
+      await this.touch(goal.id, decision.kind === "repeat" ? "不調が 3 時間続いたため、投稿者に再通知します" : "進み具合が芳しくないため、投稿者に通知します");
     }
     return judgment.verdict;
   }

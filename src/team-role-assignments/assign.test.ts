@@ -25,8 +25,8 @@ function fixture() {
     publish: vi.fn(async () => undefined),
   };
   const guildFor = vi.fn(() => guild);
-  const startAudit = vi.fn(() => "audit");
-  const recordResult = vi.fn();
+  const startAudit = vi.fn(async () => "audit");
+  const recordResult = vi.fn(async () => {});
   const assign = createAssignTeamRole({
     guildFor, startAudit, recordResult,
     findTeam: () => ({ subsidiaryId: "company", roleNames: ["Clicker"] }),

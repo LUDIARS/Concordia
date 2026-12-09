@@ -16,25 +16,25 @@ export function sprintDialoguesRouter(repo: SprintDialoguesRepository, localRequ
     await next();
   });
   app.onError((error, c) => c.json({ error: error instanceof DialogueConflict ? error.message : "Sprint dialogue operation failed" }, error instanceof DialogueConflict ? 409 : 500));
-  app.get("/events", (c) => {
+  app.get("/events", async (c) => {
     const n = Number(c.req.query("limit") ?? 100);
-    return c.json({ events: repo.pendingEvents(Number.isInteger(n) ? Math.max(1, Math.min(n, 100)) : 100) });
+    return c.json({ events: await repo.pendingEvents(Number.isInteger(n) ? Math.max(1, Math.min(n, 100)) : 100) });
   });
   app.post("/events/:id/ack", async c => {
     const value = acknowledgementSchema.safeParse(await c.req.json().catch(() => null));
     if (!value.success) return c.json({ error: "invalid acknowledgement" }, 400);
-    if (!repo.event(c.req.param("id"))) return c.json({ error: "event not found" }, 404);
-    repo.acknowledge(c.req.param("id"), value.data);
+    if (!await repo.event(c.req.param("id"))) return c.json({ error: "event not found" }, 404);
+    await repo.acknowledge(c.req.param("id"), value.data);
     return c.json({ ok: true });
   });
-  app.get("/:key", c => {
-    const dialogue = repo.find(c.req.param("key"));
+  app.get("/:key", async c => {
+    const dialogue = await repo.find(c.req.param("key"));
     return dialogue ? c.json({ dialogue: dialogueReceipt(dialogue) }) : c.json({ error: "dialogue not found" }, 404);
   });
   app.put("/:key", async c => {
     const value = projectionSchema.safeParse(await c.req.json().catch(() => null));
     if (!value.success || value.data.dialogueKey !== c.req.param("key")) return c.json({ error: "invalid sprint projection" }, 400);
-    return c.json({ dialogue: dialogueReceipt(repo.publish(value.data)) });
+    return c.json({ dialogue: dialogueReceipt(await repo.publish(value.data)) });
   });
   return app;
 }

@@ -41,7 +41,7 @@ export async function deliverDailyDiscussionPart(input: {
 }): Promise<string | null> {
   const { repo, key, notice, embed, signal } = input;
   if (signal.aborted || !input.isAllowed()) return null;
-  const previous = repo.part(key);
+  const previous = await repo.part(key);
   if (previous?.messageId) {
     try {
       const edited = await notice.messages.edit(previous.messageId, { embeds: [{
@@ -53,7 +53,7 @@ export async function deliverDailyDiscussionPart(input: {
     }
   }
   if (signal.aborted || !input.isAllowed()) return null;
-  const pending = previous && !previous.messageId ? previous : repo.begin(key, previous, input.now());
+  const pending = previous && !previous.messageId ? previous : await repo.begin(key, previous, input.now());
   const marker = markerFor(key, pending.generation);
   const recovered = pending === previous ? await findUnacknowledged(notice, marker, pending.startedAt, signal) : null;
   if (signal.aborted || !input.isAllowed()) return null;
@@ -68,7 +68,7 @@ export async function deliverDailyDiscussionPart(input: {
     if (!previous && definiteDiscordRejection(error) && (error as { status: number }).status !== 429) throw error;
     throw new Error("Daily discussion delivery could not be confirmed", { cause: error });
   }
-  repo.receive(key, pending.generation, messageId);
+  await repo.receive(key, pending.generation, messageId);
   return messageId;
 }
 

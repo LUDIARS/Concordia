@@ -1,5 +1,5 @@
 import type { Guild } from "discord.js";
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { SprintDialoguesRepository } from "../sprint-dialogues/repository.js";
 import { sprintConversationQueue, type SprintReply } from "../sprint-dialogues/conversation.js";
 import { readSprintActioOrigin } from "../sprint-dialogues/actio-origin.js";
@@ -7,7 +7,7 @@ import { sprintDialogueInput } from "./sprint-dialogues-input.js";
 import { sprintDelivery } from "./sprint-dialogues-delivery.js";
 
 /** Owned by the head-office Discord runtime; no resources are created until a projection is pending. */
-export function startSprintDialogues(input: { guild: Guild; db: Database; parentId: string; workspaceRoot: string;
+export function startSprintDialogues(input: { guild: Guild; db: DbQueryable; parentId: string; workspaceRoot: string;
   allowed?: (userId: string) => boolean; reply: SprintReply; log: { warn(message: string): void } }) {
   const repo = new SprintDialoguesRepository(input.db);
   const abort = new AbortController();
@@ -19,12 +19,15 @@ export function startSprintDialogues(input: { guild: Guild; db: Database; parent
   };
   const deliver = sprintDelivery({ ...input, repo, stopped, origin });
   const converse = sprintConversationQueue(repo, input.reply, abort.signal);
+  const surface = sprintDialogueInput({ repo, guildId: input.guild.id, botId: input.guild.client.user.id, allowed: input.allowed, stopped });
+  const refresh = () => surface.refreshThreads().catch(error => input.log.warn(`sprint dialogue threads could not be read: ${String(error)}`));
+  void refresh();
   const timer = setInterval(() => {
-    void deliver();
+    void deliver().then(refresh);
     void converse().catch(error => input.log.warn(`sprint conversation failed: ${String(error)}`));
   }, 3000);
   timer.unref();
-  return { ...sprintDialogueInput({ repo, guildId: input.guild.id, botId: input.guild.client.user.id, allowed: input.allowed, stopped }),
+  return { ...surface,
     stop: () => { clearInterval(timer); abort.abort(); } };
 }
 export type SprintDialoguesDiscord = ReturnType<typeof startSprintDialogues>;

@@ -6,7 +6,7 @@
  * 累積 cost_tokens の正の差分をセッション毎に畳み、 team へ合算する。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
 export interface TeamMetrics {
   /** director_cases (目標) の総数。 */
@@ -104,10 +104,10 @@ function sumPositiveCostDeltas(samples: readonly SessionCostSampleRow[]): number
 }
 
 export class TeamMetricsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** 全チーム分のメトリクスを 1 度に返す (GET /v1/teams のカード用)。 */
-  collect(nowMs: number = Date.now()): Map<string, TeamMetrics> {
+  async collect(nowMs: number = Date.now()): Promise<Map<string, TeamMetrics>> {
     const metrics = new Map<string, TeamMetrics>();
     const entry = (teamId: string): TeamMetrics => {
       const found = metrics.get(teamId);
@@ -117,34 +117,34 @@ export class TeamMetricsRepo {
       return created;
     };
 
-    const goals = this.db.prepare(`
+    const goals = await this.db.query<{ team_id: string; n: number }>(`
       SELECT team_id, COUNT(*) AS n FROM director_cases WHERE team_id IS NOT NULL GROUP BY team_id
-    `).all() as Array<{ team_id: string; n: number }>;
+    `);
     for (const row of goals) entry(row.team_id).goal_count = row.n;
 
-    const activeCases = this.db.prepare(`
+    const activeCases = await this.db.query<{ team_id: string; n: number }>(`
       SELECT c.team_id AS team_id, COUNT(DISTINCT c.id) AS n
         FROM director_cases c
         JOIN director_steps s ON s.case_id = c.id
        WHERE c.team_id IS NOT NULL AND s.status IN ('pending', 'active', 'blocked')
        GROUP BY c.team_id
-    `).all() as Array<{ team_id: string; n: number }>;
+    `);
     for (const row of activeCases) entry(row.team_id).active_case_count = row.n;
 
-    const activeSessions = this.db.prepare(`
+    const activeSessions = await this.db.query<{ team_id: string; n: number }>(`
       SELECT team_id, COUNT(*) AS n FROM sessions
        WHERE team_id IS NOT NULL AND status = 'active' GROUP BY team_id
-    `).all() as Array<{ team_id: string; n: number }>;
+    `);
     for (const row of activeSessions) entry(row.team_id).active_session_count = row.n;
 
-    const todaySamples = this.db.prepare(`
+    const todaySamples = await this.db.query<TeamDailySampleRow>(`
       SELECT s.team_id AS team_id, c.session_id AS session_id, c.ts AS ts,
              c.cost_tokens AS cost_tokens
         FROM cost_usage_samples c
         JOIN sessions s ON s.id = c.session_id
        WHERE s.team_id IS NOT NULL AND c.ts >= ? AND c.ts <= ?
        ORDER BY c.session_id, c.ts ASC, c.id ASC
-    `).all(localMidnightSec(nowMs), Math.floor(nowMs / 1000)) as TeamDailySampleRow[];
+    `, [localMidnightSec(nowMs), Math.floor(nowMs / 1000)]);
     for (const [teamId, tokens] of sumTeamCostByTeam(todaySamples)) {
       entry(teamId).today_cost_tokens = tokens;
     }
@@ -158,32 +158,32 @@ export class TeamMetricsRepo {
    * cost_usage_samples.cost_tokens は累積値なので、 時系列の正の差分を足す。
    * カウンタ巻き戻りを跨いでも collect() と同じ規則になり、サンプル 1 件以下なら 0。
    */
-  sessionCost(sessionId: string): number {
-    const samples = this.db.prepare(`
+  async sessionCost(sessionId: string): Promise<number> {
+    const samples = await this.db.query<SessionCostSampleRow>(`
       SELECT cost_tokens FROM cost_usage_samples
        WHERE session_id = ?
        ORDER BY ts ASC, id ASC
-    `).all(sessionId) as SessionCostSampleRow[];
+    `, [sessionId]);
     return sumPositiveCostDeltas(samples);
   }
 
   /** 当日 (local 00:00〜) のチーム合計。 collect() と同じ差分規則を使う。 */
-  teamCostToday(teamId: string, nowMs: number = Date.now()): number {
-    const samples = this.db.prepare(`
+  async teamCostToday(teamId: string, nowMs: number = Date.now()): Promise<number> {
+    const samples = await this.db.query<TeamDailySampleRow>(`
       SELECT s.team_id AS team_id, c.session_id AS session_id, c.ts AS ts,
              c.cost_tokens AS cost_tokens
         FROM cost_usage_samples c
         JOIN sessions s ON s.id = c.session_id
        WHERE s.team_id = ? AND c.ts >= ? AND c.ts <= ?
        ORDER BY c.session_id, c.ts ASC, c.id ASC
-    `).all(teamId, localMidnightSec(nowMs), Math.floor(nowMs / 1000)) as TeamDailySampleRow[];
+    `, [teamId, localMidnightSec(nowMs), Math.floor(nowMs / 1000)]);
     return sumTeamCostByTeam(samples).get(teamId) ?? 0;
   }
 
   /** 1 チームのコスト時系列 (チーム詳細タブのグラフ用)。 */
-  costSeries(teamId: string, sinceSec: number, bucketSec: number): TeamCostPoint[] {
+  async costSeries(teamId: string, sinceSec: number, bucketSec: number): Promise<TeamCostPoint[]> {
     const since = Math.floor(sinceSec);
-    const samples = this.db.prepare(`
+    const samples = await this.db.query<StoredTeamSampleRow>(`
       SELECT c.id AS sample_id, c.session_id AS session_id, c.ts AS ts,
              c.cost_tokens AS cost_tokens
         FROM cost_usage_samples c
@@ -202,7 +202,7 @@ export class TeamMetricsRepo {
         )
        WHERE s.team_id = ?
        ORDER BY session_id, ts ASC, sample_id ASC
-    `).all(teamId, since, since, teamId) as StoredTeamSampleRow[];
+    `, [teamId, since, since, teamId]);
     return bucketTeamCostSeries(samples, bucketSec);
   }
 }

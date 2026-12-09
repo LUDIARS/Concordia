@@ -43,11 +43,11 @@ describe("dots status in the control summary (spec/feature/control-session.md §
       .toBe("- 品質任務: 未処理の変更 1 件 / 判断の記録なし / 実行中 0 / ⚠ dots の判断が止まっています");
   });
 
-  it("does not stop the summary when the read throws", () => {
+  it("does not stop the summary when the read throws", async () => {
     const warn = vi.fn();
-    expect(readDotsStatusSafely(() => { throw new Error("db locked"); }, { warn })).toBeNull();
+    expect(await readDotsStatusSafely(() => { throw new Error("db locked"); }, { warn })).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("db locked"));
-    expect(readDotsStatusSafely(undefined, { warn })).toEqual([]);
-    expect(readDotsStatusSafely(() => [snapshot()], { warn })).toHaveLength(1);
+    expect(await readDotsStatusSafely(undefined, { warn })).toEqual([]);
+    expect(await readDotsStatusSafely(async () => [snapshot()], { warn })).toHaveLength(1);
   });
 });

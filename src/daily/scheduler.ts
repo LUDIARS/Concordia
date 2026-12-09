@@ -48,14 +48,14 @@ export function startDailyScheduler(deps: SchedulerDeps): SchedulerHandle {
   async function ensureFresh(date_iso: string): Promise<void> {
     if (stopped) return;
     if (deps.isSiteRole?.()) return;
-    const existing = deps.dayReports.find(date_iso);
+    const existing = await deps.dayReports.find(date_iso);
     const ageSec = existing
       ? Math.floor(Date.now() / 1000) - existing.generated_at
       : Infinity;
     if (ageSec < FRESHNESS_SEC) return; // 十分新しい
     try {
       const report = await generateDayReport(date_iso, deps.sessions, deps.siteActivity?.(date_iso) ?? []);
-      deps.dayReports.upsert(report);
+      await deps.dayReports.upsert(report);
       log.info(
         { date: date_iso, sessions: report.session_count, regenerated: !!existing },
         "day report generated",

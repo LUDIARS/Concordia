@@ -20,7 +20,7 @@ export interface DotsMissionSnapshot {
   reviewIntervalMinutes: number;
 }
 
-export type DotsStatusReader = () => readonly DotsMissionSnapshot[];
+export type DotsStatusReader = () => Promise<readonly DotsMissionSnapshot[]>;
 
 /** 確認間隔の何倍まで判断が無くても滞りと見なさないか。 */
 export const DOTS_STALL_INTERVAL_FACTOR = 2;
@@ -52,12 +52,12 @@ export function renderDotsStatusLines(snapshots: readonly DotsMissionSnapshot[] 
 }
 
 /** 読み取りの失敗でまとめ全体を止めない。 */
-export function readDotsStatusSafely(
+export async function readDotsStatusSafely(
   read: DotsStatusReader | undefined, log: { warn(message: string): void },
-): readonly DotsMissionSnapshot[] | null {
+): Promise<readonly DotsMissionSnapshot[] | null> {
   if (!read) return [];
   try {
-    return read();
+    return await read();
   } catch (error) {
     log.warn(`[control-session] dots status read failed: ${(error as Error).message}`);
     return null;

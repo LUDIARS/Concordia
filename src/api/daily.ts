@@ -16,17 +16,17 @@ export function dailyRouter(deps: DailyApiDeps): Hono {
   const app = new Hono();
 
   // GET /v1/daily-reports — list (新しい順、 上限 30)
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const limit = Number(c.req.query("limit") ?? "30");
     return c.json({
-      reports: deps.dayReports.list(limit).map(serialize),
+      reports: (await deps.dayReports.list(limit)).map(serialize),
     });
   });
 
   // GET /v1/daily-reports/:date — date は YYYY-MM-DD or "today" / "yesterday"
-  app.get("/:date", (c) => {
+  app.get("/:date", async (c) => {
     const date = resolveDate(c.req.param("date"));
-    const r = deps.dayReports.find(date);
+    const r = await deps.dayReports.find(date);
     if (!r) return c.json({ error: "not_found", hint: "POST /:date/generate でまず生成" }, 404);
     return c.json(serialize(r));
   });
@@ -35,7 +35,7 @@ export function dailyRouter(deps: DailyApiDeps): Hono {
   app.post("/:date/generate", async (c) => {
     const date = resolveDate(c.req.param("date"));
     await deps.scheduler.runOnce(date);
-    const r = deps.dayReports.find(date);
+    const r = await deps.dayReports.find(date);
     if (!r) return c.json({ error: "still no report (maybe no sessions that day)" }, 404);
     return c.json(serialize(r));
   });

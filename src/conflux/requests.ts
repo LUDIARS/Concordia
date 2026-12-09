@@ -53,7 +53,7 @@ export class ConfluxRequests {
     try {
       if (!await this.deps.launch(input, enrollment)) {
         await this.repo.finishLaunch(key, "failed");
-        return this.lookup(key);
+        return await this.lookup(key);
       }
     } catch {
       // A thrown launcher error does not prove the process was never started.

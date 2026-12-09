@@ -33,6 +33,7 @@ import {
   type RequestState,
 } from "./domain.js";
 import type { CircuitBreakerService } from "./circuit-breaker-service.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { ManagementRepository, MissionWrite } from "./repository.js";
 
 /**
@@ -50,8 +51,8 @@ export interface ManagementPorts {
   /** 既存担当セッションへの追加情報 (送信試行。 配達は確認しない)。 */
   inject: (sessionId: string, text: string) => void;
   /** 対象プロジェクトで稼働中のセッション (照合の参考情報)。 */
-  liveSessions: (projects: readonly string[]) => Array<{ id: string; project: string | null; branch: string | null; current_task: string | null }>;
-  departmentExists: (id: string) => boolean;
+  liveSessions: (projects: readonly string[]) => Promise<Array<{ id: string; project: string | null; branch: string | null; current_task: string | null }>>;
+  departmentExists: (id: string) => Promise<boolean>;
 }
 
 export class ManagementError extends Error {
@@ -82,34 +83,34 @@ export class ManagementService {
 
   // ── 任務 (CC-MGMT-01) ───────────────────────────────────────
 
-  createMission(body: Record<string, unknown>): { mission: Mission; token: string } {
-    const input = this.readMission(body);
+  async createMission(body: Record<string, unknown>): Promise<{ mission: Mission; token: string }> {
+    const input = await this.readMission(body);
     const token = this.ports.newToken();
-    const mission = this.repo.insertMission(this.ports.id(), input, this.ports.hashToken(token), this.ports.now());
+    const mission = await this.repo.insertMission(this.ports.id(), input, this.ports.hashToken(token), this.ports.now());
     return { mission, token };
   }
 
-  updateMission(id: string, body: Record<string, unknown>): Mission {
-    const current = this.mustMission(id);
+  async updateMission(id: string, body: Record<string, unknown>): Promise<Mission> {
+    const current = await this.mustMission(this.repo, id);
     const merged = { ...this.missionToBody(current), ...body };
-    return this.repo.updateMission(id, this.readMission(merged), this.ports.now())!;
+    return (await this.repo.updateMission(id, await this.readMission(merged), this.ports.now()))!;
   }
 
-  setMissionStatus(id: string, status: Mission["status"]): Mission {
-    this.mustMission(id);
-    return this.repo.setMissionStatus(id, status, this.ports.now())!;
+  async setMissionStatus(id: string, status: Mission["status"]): Promise<Mission> {
+    await this.mustMission(this.repo, id);
+    return (await this.repo.setMissionStatus(id, status, this.ports.now()))!;
   }
 
-  rotateToken(id: string): { mission: Mission; token: string } {
-    this.mustMission(id);
+  async rotateToken(id: string): Promise<{ mission: Mission; token: string }> {
+    await this.mustMission(this.repo, id);
     const token = this.ports.newToken();
-    const mission = this.repo.setMissionToken(id, this.ports.hashToken(token), this.ports.now())!;
+    const mission = (await this.repo.setMissionToken(id, this.ports.hashToken(token), this.ports.now()))!;
     return { mission, token };
   }
 
-  authenticate(token: string | null): Mission {
+  async authenticate(token: string | null): Promise<Mission> {
     if (!token) throw new ManagementError("unauthorized", "Bearer トークンが必要です", 401);
-    const mission = this.repo.findMissionByTokenHash(this.ports.hashToken(token));
+    const mission = await this.repo.findMissionByTokenHash(this.ports.hashToken(token));
     if (!mission) throw new ManagementError("unauthorized", "トークンが無効です", 401);
     return mission;
   }
@@ -117,18 +118,18 @@ export class ManagementService {
   // ── 変更の受付と配信 (CC-MGMT-02) ──────────────────────────
 
   /** The authenticated Ingenium intake already validates run and game identifiers. */
-  recordPlaytestReview(input: {
+  async recordPlaytestReview(input: {
     event_key: string; source: "ig"; kind: "playtest-review"; project_code: string;
     target_key: string; origin: "ai"; summary: string;
-  }): void {
-    this.repo.transaction(() => {
-      if (this.repo.findEventByKey(input.event_key)) return;
+  }): Promise<void> {
+    await this.repo.transaction(async (repo) => {
+      if (await repo.findEventByKey(input.event_key)) return;
       const now = this.ports.now();
-      this.repo.insertEvent({ ...input, parent_request_id: null, ref_url: null, observed_at: now, created_at: now });
+      await repo.insertEvent({ ...input, parent_request_id: null, ref_url: null, observed_at: now, created_at: now });
     });
   }
 
-  ingestEvent(body: Record<string, unknown>): { event: ManagementEvent; created: boolean } {
+  async ingestEvent(body: Record<string, unknown>): Promise<{ event: ManagementEvent; created: boolean }> {
     const now = this.ports.now();
     const input = {
       event_key: requireKey(body.event_key, "event_key"),
@@ -143,8 +144,8 @@ export class ManagementService {
       observed_at: boundedInt(body.observed_at, "observed_at", now, 0, Number.MAX_SAFE_INTEGER),
     };
     if (input.source === CC_SOURCE) throw new ManagementError("reserved_source", "source=cc は Cc 自身の記録に予約されています", 400);
-    return this.repo.transaction(() => {
-      const existing = this.repo.findEventByKey(input.event_key);
+    return this.repo.transaction(async (repo) => {
+      const existing = await repo.findEventByKey(input.event_key);
       if (existing) {
         const same = existing.source === input.source && existing.kind === input.kind
           && existing.project_code === input.project_code && existing.origin === input.origin
@@ -152,35 +153,35 @@ export class ManagementService {
         if (!same) throw new ManagementError("event_key_conflict", "event_key が別の内容で使われています", 409);
         return { event: existing, created: false };
       }
-      return { event: this.repo.insertEvent({ ...input, created_at: now }), created: true };
+      return { event: await repo.insertEvent({ ...input, created_at: now }), created: true };
     });
   }
 
-  changes(mission: Mission, after: number | null, limit: number) {
-    const from = after ?? this.repo.acknowledgedSeq(mission.id);
-    const events = this.repo.eventsForProjects(mission.project_codes, from, limit);
+  async changes(mission: Mission, after: number | null, limit: number) {
+    const from = after ?? await this.repo.acknowledgedSeq(mission.id);
+    const events = await this.repo.eventsForProjects(mission.project_codes, from, limit);
     return {
       after: from,
       events,
       next_after: events.length ? events[events.length - 1]!.seq : from,
-      sources: this.repo.sourceLastSeen(mission.project_codes),
+      sources: await this.repo.sourceLastSeen(mission.project_codes),
     };
   }
 
-  context(mission: Mission) {
-    const acknowledged = this.repo.acknowledgedSeq(mission.id);
+  async context(mission: Mission) {
+    const acknowledged = await this.repo.acknowledgedSeq(mission.id);
     return {
       mission: publicMission(mission),
       acknowledged_seq: acknowledged,
-      pending_changes: this.repo.countPending(mission.project_codes, acknowledged),
-      requests: this.repo.unfinishedRequests(mission.id, 50),
-      decisions: this.repo.recentDecisions(mission.id, 20),
-      live_sessions: this.ports.liveSessions(mission.project_codes),
-      sources: this.repo.sourceLastSeen(mission.project_codes),
+      pending_changes: await this.repo.countPending(mission.project_codes, acknowledged),
+      requests: await this.repo.unfinishedRequests(mission.id, 50),
+      decisions: await this.repo.recentDecisions(mission.id, 20),
+      live_sessions: await this.ports.liveSessions(mission.project_codes),
+      sources: await this.repo.sourceLastSeen(mission.project_codes),
       limits: {
-        active_requests: this.repo.countActive(mission.id),
+        active_requests: await this.repo.countActive(mission.id),
         max_open_requests: mission.max_open_requests,
-        requests_today: this.repo.countSince(mission.id, startOfJstDay(this.ports.now())),
+        requests_today: await this.repo.countSince(mission.id, startOfJstDay(this.ports.now())),
         daily_request_limit: mission.daily_request_limit,
       },
     };
@@ -188,14 +189,14 @@ export class ManagementService {
 
   // ── 判断と処理済み位置 (R5 / CC-MGMT-INV-04) ───────────────
 
-  recordDecision(mission: Mission, body: Record<string, unknown>): { decision: Decision; created: boolean } {
+  async recordDecision(mission: Mission, body: Record<string, unknown>): Promise<{ decision: Decision; created: boolean }> {
     this.requireActive(mission);
     const key = requireKey(body.decision_key, "decision_key");
     const verdict = requireVerdict(body.verdict);
     const seqs = requireSeqs(body.evidence_seqs);
     const rationale = requireText(body.rationale, "rationale");
-    return this.repo.transaction(() => {
-      const existing = this.repo.findDecision(mission.id, key);
+    return this.repo.transaction(async (repo) => {
+      const existing = await repo.findDecision(mission.id, key);
       if (existing) {
         if (existing.verdict !== verdict || existing.rationale !== rationale
           || existing.evidence_seqs.join(",") !== seqs.join(",")) {
@@ -203,8 +204,8 @@ export class ManagementService {
         }
         return { decision: existing, created: false };
       }
-      this.requireVisible(mission, seqs);
-      const decision = this.repo.insertDecision({
+      await this.requireVisible(repo, mission, seqs);
+      const decision = await repo.insertDecision({
         id: this.ports.id(), mission_id: mission.id, decision_key: key, verdict,
         evidence_seqs: seqs, rationale, request_id: null, created_at: this.ports.now(),
       });
@@ -212,24 +213,24 @@ export class ManagementService {
     });
   }
 
-  acknowledge(mission: Mission, body: Record<string, unknown>): { acknowledged_seq: number } {
+  async acknowledge(mission: Mission, body: Record<string, unknown>): Promise<{ acknowledged_seq: number }> {
     const upto = boundedInt(body.seq, "seq", 0, 1, Number.MAX_SAFE_INTEGER);
-    return this.repo.transaction(() => {
-      const current = this.repo.acknowledgedSeq(mission.id);
+    return this.repo.transaction(async (repo) => {
+      const current = await repo.acknowledgedSeq(mission.id);
       if (upto <= current) return { acknowledged_seq: current };
-      const pending = this.repo.pendingSeqs(mission.project_codes, current, upto);
-      const missing = uncoveredSeqs(pending, this.repo.coveredSeqs(mission.id, current));
+      const pending = await repo.pendingSeqs(mission.project_codes, current, upto);
+      const missing = uncoveredSeqs(pending, await repo.coveredSeqs(mission.id, current));
       if (missing.length) {
         throw new ManagementError("undecided_changes",
           `判断も依頼も記録されていない変更があります: ${missing.slice(0, 20).join(", ")}`, 409);
       }
-      return { acknowledged_seq: this.repo.advanceAcknowledged(mission.id, upto, this.ports.now()) };
+      return { acknowledged_seq: await repo.advanceAcknowledged(mission.id, upto, this.ports.now()) };
     });
   }
 
   // ── 依頼 (CC-MGMT-04) ──────────────────────────────────────
 
-  submitRequest(mission: Mission, body: Record<string, unknown>): SubmitResult {
+  async submitRequest(mission: Mission, body: Record<string, unknown>): Promise<SubmitResult> {
     const now = this.ports.now();
     const input = {
       request_key: requireKey(body.request_key, "request_key"),
@@ -242,8 +243,8 @@ export class ManagementService {
       rationale: requireText(body.rationale, "rationale"),
     };
     let attachedTo: ManagementRequest | null = null;
-    const result = this.repo.transaction((): SubmitResult => {
-      const existing = this.repo.findRequestByKey(mission.id, input.request_key);
+    const result = await this.repo.transaction(async (repo, tx): Promise<SubmitResult> => {
+      const existing = await repo.findRequestByKey(mission.id, input.request_key);
       if (existing) {
         const same = existing.kind === input.kind && existing.project_code === input.project_code
           && existing.target_key === input.target_key && existing.purpose === input.purpose
@@ -252,25 +253,25 @@ export class ManagementService {
         if (!same) throw new ManagementError("request_key_conflict", "request_key が別の依頼で使われています", 409);
         return { request: existing, created: false };
       }
-      if (this.breaker?.snapshot().status === "OPEN") {
+      if (this.breaker && (await this.breaker.on(tx).snapshot()).status === "OPEN") {
         throw new ManagementError("circuit_breaker_open", "自走ループが遮断中です", 409);
       }
-      const evidence = this.repo.eventsBySeq(mission.project_codes, input.evidence_seqs);
+      const evidence = await repo.eventsBySeq(mission.project_codes, input.evidence_seqs);
       const verdict = decideIntake({
         mission,
         kind: input.kind,
         project_code: input.project_code,
         evidence,
         evidenceSeqs: input.evidence_seqs,
-        sameTargetOpen: this.repo.findOpenForTarget(input.project_code, input.target_key, input.kind),
-        activeCount: this.repo.countActive(mission.id),
-        todayCount: this.repo.countSince(mission.id, startOfJstDay(now)),
+        sameTargetOpen: await repo.findOpenForTarget(input.project_code, input.target_key, input.kind),
+        activeCount: await repo.countActive(mission.id),
+        todayCount: await repo.countSince(mission.id, startOfJstDay(now)),
       });
       if (verdict.kind === "reject") {
         throw new ManagementError(verdict.code, verdict.message, verdict.code === "mission_stopped" ? 403 : 409);
       }
       if (verdict.kind === "attach") attachedTo = verdict.parent;
-      const request = this.repo.insertRequest({
+      const request = await repo.insertRequest({
         id: this.ports.id(), mission_id: mission.id, ...input,
         state: verdict.kind === "attach" ? "attached" : verdict.state,
         attached_to: verdict.kind === "attach" ? verdict.parent.id : null,
@@ -279,12 +280,12 @@ export class ManagementService {
         human_note: null, error: null, created_at: now, updated_at: now, revision: 1,
         delivered_revision: 0, discord_message_id: null,
       });
-      this.repo.insertDecision({
+      await repo.insertDecision({
         id: this.ports.id(), mission_id: mission.id, decision_key: `request:${input.request_key}`,
         verdict: verdict.kind === "attach" ? "attach" : "request", evidence_seqs: input.evidence_seqs,
         rationale: input.rationale, request_id: request.id, created_at: now,
       });
-      this.appendLifecycle(request, `request_${request.state}`, `依頼 ${request.request_key} を受け付けました (${request.state})`);
+      await this.appendLifecycle(request, `request_${request.state}`, `依頼 ${request.request_key} を受け付けました (${request.state})`, "system", repo);
       return { request, created: true };
     });
     const parent = attachedTo as ManagementRequest | null;
@@ -294,8 +295,8 @@ export class ManagementService {
     return result;
   }
 
-  getRequest(mission: Mission, keyOrId: string): ManagementRequest {
-    const request = this.repo.findRequestByKey(mission.id, keyOrId) ?? this.repo.findRequest(keyOrId);
+  async getRequest(mission: Mission, keyOrId: string, repo: ManagementRepository = this.repo): Promise<ManagementRequest> {
+    const request = await repo.findRequestByKey(mission.id, keyOrId) ?? await repo.findRequest(keyOrId);
     if (!request || request.mission_id !== mission.id) throw new ManagementError("not_found", "依頼が見つかりません", 404);
     return request;
   }
@@ -303,77 +304,81 @@ export class ManagementService {
   // ── 成果・受入 (CC-MGMT-05) ─────────────────────────────────
 
   /** 担当セッション本人だけが成果を記録できる。 */
-  recordOutcome(requestId: string, body: Record<string, unknown>): ManagementRequest {
+  async recordOutcome(requestId: string, body: Record<string, unknown>): Promise<ManagementRequest> {
     const sessionId = requireText(body.session_id, "session_id", 200);
     const summary = requireText(body.summary, "summary", SUMMARY_LIMIT);
     const refs = requireStringList(body.refs, "refs", 20);
-    const request = this.repo.findRequest(requestId);
+    const request = await this.repo.findRequest(requestId);
     if (!request) throw new ManagementError("not_found", "依頼が見つかりません", 404);
     if (request.session_id !== sessionId) throw new ManagementError("not_assignee", "担当セッションではありません", 403);
     if (!canRecordOutcome(request.state)) {
       throw new ManagementError("invalid_state", `状態 ${request.state} では成果を記録できません`, 409);
     }
-    const next = this.repo.transition(request, { state: "outcome_recorded", outcome_summary: summary, outcome_refs: refs }, this.ports.now());
-    if (!next) throw new ManagementError("conflict", "依頼が同時に更新されました。読み直してください", 409);
-    this.appendLifecycle(next, "request_outcome_recorded", `依頼 ${next.request_key} の成果が記録されました (受入待ち)`);
-    return next;
+    return this.repo.transaction(async (repo) => {
+      const next = await repo.transition(request, { state: "outcome_recorded", outcome_summary: summary, outcome_refs: refs }, this.ports.now());
+      if (!next) throw new ManagementError("conflict", "依頼が同時に更新されました。読み直してください", 409);
+      await this.appendLifecycle(next, "request_outcome_recorded", `依頼 ${next.request_key} の成果が記録されました (受入待ち)`, "system", repo);
+      return next;
+    });
   }
 
-  evaluateRequest(authenticated: Mission, key: string, body: Record<string, unknown>): ManagementRequest {
+  async evaluateRequest(authenticated: Mission, key: string, body: Record<string, unknown>): Promise<ManagementRequest> {
     const action = requireEvaluationAction(body.action);
     const note = optionalText(body.note, "note", 1000);
     const evidence = action === "accept" && body.evidence_seqs === undefined ? [] : requireSeqs(body.evidence_seqs);
-    return this.repo.transaction(() => {
-      const mission = this.mustMission(authenticated.id);
+    return this.repo.transaction(async (repo, tx) => {
+      const mission = await this.mustMission(repo, authenticated.id);
       if (mission.token_hash !== authenticated.token_hash) throw new ManagementError("unauthorized", "トークンが無効です", 401);
       this.requireActive(mission);
-      const request = this.getRequest(mission, key);
+      const request = await this.getRequest(mission, key, repo);
       if (!isAutonomousEvaluationTarget(mission, request) || request.state === "waiting_human") {
         throw new ManagementError("autonomous_evaluation_forbidden", "この依頼は dots から評価できません", 403);
       }
       const nextState = autonomousEvaluationTransition(mission, request, action, evidence);
       if (!nextState) throw new ManagementError("invalid_state", `状態 ${request.state} では ${action} できません`, 409);
-      if (evidence.length) this.requireVisible(mission, evidence);
+      if (evidence.length) await this.requireVisible(repo, mission, evidence);
       const entry = `[ai:dots] ${action}${evidence.length ? ` (evidence_seqs=${evidence.join(",")})` : ""}${note ? `: ${note}` : ""}`;
-      return this.persistAction(request, mission, nextState, entry, `依頼 ${request.request_key} を [ai:dots] が ${action} しました`, "ai");
+      return this.persistAction(repo, tx, request, mission, nextState, entry, `依頼 ${request.request_key} を [ai:dots] が ${action} しました`, "ai");
     });
   }
 
   /** 人間の管理面からの操作 (CC-MGMT-INV-07)。 */
-  humanAction(requestId: string, action: HumanAction, body: Record<string, unknown>): ManagementRequest {
+  async humanAction(requestId: string, action: HumanAction, body: Record<string, unknown>): Promise<ManagementRequest> {
     const actor = requireText(body.actor, "actor", 200);
     const note = optionalText(body.note, "note");
-    return this.repo.transaction(() => {
-      const request = this.repo.findRequest(requestId);
+    return this.repo.transaction(async (repo, tx) => {
+      const request = await repo.findRequest(requestId);
       if (!request) throw new ManagementError("not_found", "依頼が見つかりません", 404);
-      const mission = this.mustMission(request.mission_id);
+      const mission = await this.mustMission(repo, request.mission_id);
       const nextState = humanTransition(request.state, action, mission.requires_effect_check);
       if (!nextState) throw new ManagementError("invalid_state", `状態 ${request.state} では ${action} できません`, 409);
       const entry = `${action} by ${actor}${note ? `: ${note}` : ""}`;
-      return this.persistAction(request, mission, nextState, entry, `依頼 ${request.request_key} を人間が ${action} しました`, "system");
+      return this.persistAction(repo, tx, request, mission, nextState, entry, `依頼 ${request.request_key} を人間が ${action} しました`, "system");
     });
   }
 
-  private persistAction(
+  private async persistAction(
+    repo: ManagementRepository, tx: DbQueryable,
     request: ManagementRequest, mission: Mission, nextState: RequestState, entry: string, summary: string, origin: "ai" | "system",
-  ): ManagementRequest {
-    const next = this.repo.transition(request, {
+  ): Promise<ManagementRequest> {
+    const next = await repo.transition(request, {
       state: nextState,
       human_note: [request.human_note, entry].filter(Boolean).join("\n"),
     }, this.ports.now());
     if (!next) throw new ManagementError("conflict", "依頼が同時に更新されました。読み直してください", 409);
-    this.appendLifecycle(next, `request_${nextState}`, summary, origin);
-    if (nextState === "effect_not_met") this.breaker?.recordFailure(next);
-    if (nextState === "effect_confirmed" || (nextState === "accepted" && !mission.requires_effect_check)) this.breaker?.recordSuccess(next);
+    await this.appendLifecycle(next, `request_${nextState}`, summary, origin, repo);
+    const breaker = this.breaker?.on(tx);
+    if (nextState === "effect_not_met") await breaker?.recordFailure(next);
+    if (nextState === "effect_confirmed" || (nextState === "accepted" && !mission.requires_effect_check)) await breaker?.recordSuccess(next);
     return next;
   }
 
-  recordLaunchFailure(request: ManagementRequest, error: string, summary: string): void {
-    this.repo.transaction(() => {
-      const failed = this.repo.transition(request, { state: "launch_failed", error }, this.ports.now());
+  async recordLaunchFailure(request: ManagementRequest, error: string, summary: string): Promise<void> {
+    await this.repo.transaction(async (repo, tx) => {
+      const failed = await repo.transition(request, { state: "launch_failed", error }, this.ports.now());
       if (!failed) return;
-      this.appendLifecycle(failed, "request_launch_failed", summary);
-      this.breaker?.recordFailure(failed);
+      await this.appendLifecycle(failed, "request_launch_failed", summary, "system", repo);
+      await this.breaker?.on(tx).recordFailure(failed);
     });
   }
 
@@ -381,13 +386,13 @@ export class ManagementService {
    * 人間向けカードの配達候補 (CC-MGMT-06)。 カードが要らない変化はここで配達済みにして
    * 次回から返さない。 カードがある依頼は状態が何であれ編集対象として返す。
    */
-  deliveries(limit = 20): DeliveryItem[] {
+  async deliveries(limit = 20): Promise<DeliveryItem[]> {
     const items: DeliveryItem[] = [];
-    for (const request of this.repo.undeliveredRequests(limit * 2)) {
-      const mission = this.repo.findMission(request.mission_id);
+    for (const request of await this.repo.undeliveredRequests(limit * 2)) {
+      const mission = await this.repo.findMission(request.mission_id);
       const effect = mission?.requires_effect_check ?? false;
       if (!request.discord_message_id && !needsHumanAttention(request.state, effect, mission !== null && isAutonomousEvaluationTarget(mission, request))) {
-        this.repo.markDelivered(request.id, request.revision, null);
+        await this.repo.markDelivered(request.id, request.revision, null);
         continue;
       }
       items.push({ request, mission_name: mission?.name ?? "(削除済み任務)", actions: availableHumanActions(request.state, effect) });
@@ -396,29 +401,31 @@ export class ManagementService {
     return items;
   }
 
-  recordDelivery(id: string, body: Record<string, unknown>): ManagementRequest {
+  async recordDelivery(id: string, body: Record<string, unknown>): Promise<ManagementRequest> {
     const revision = boundedInt(body.revision, "revision", 0, 1, Number.MAX_SAFE_INTEGER);
     const messageId = body.message_id === undefined || body.message_id === null ? null : requireText(body.message_id, "message_id", 32);
     if (messageId !== null && !/^\d{1,25}$/.test(messageId)) throw new ManagementInputError("invalid_input", "message_id が不正です");
-    const request = this.repo.findRequest(id);
+    const request = await this.repo.findRequest(id);
     if (!request) throw new ManagementError("not_found", "依頼が見つかりません", 404);
-    return this.repo.markDelivered(id, revision, messageId)!;
+    return (await this.repo.markDelivered(id, revision, messageId))!;
   }
 
   /** 管理画面用: 依頼と、その状態で押せる操作。 */
-  listRequestsWithActions(missionId: string | null, limit: number): DeliveryItem[] {
-    const missions = new Map(this.repo.listMissions().map((m) => [m.id, m]));
-    return this.repo.listRequests(missionId, limit).map((request) => {
+  async listRequestsWithActions(missionId: string | null, limit: number): Promise<DeliveryItem[]> {
+    const missions = new Map((await this.repo.listMissions()).map((m) => [m.id, m]));
+    return (await this.repo.listRequests(missionId, limit)).map((request) => {
       const mission = missions.get(request.mission_id);
       return { request, mission_name: mission?.name ?? "(削除済み任務)", actions: availableHumanActions(request.state, mission?.requires_effect_check ?? false) };
     });
   }
 
-  /** Cc 自身の状態変化を変更列へ積む (source=cc)。 */
-  appendLifecycle(request: ManagementRequest, kind: string, summary: string, origin: "ai" | "system" = "system"): void {
+  /** Cc 自身の状態変化を変更列へ積む (source=cc)。 repo: 呼ぶ側のトランザクションに載せるときに渡す。 */
+  async appendLifecycle(
+    request: ManagementRequest, kind: string, summary: string, origin: "ai" | "system" = "system", repo: ManagementRepository = this.repo,
+  ): Promise<void> {
     const key = `cc:${request.id}:${request.revision}:${kind}`;
-    if (this.repo.findEventByKey(key)) return;
-    this.repo.insertEvent({
+    if (await repo.findEventByKey(key)) return;
+    await repo.insertEvent({
       event_key: key, source: CC_SOURCE, kind: kind.slice(0, 41), project_code: request.project_code,
       target_key: request.target_key, origin, parent_request_id: request.id,
       summary, ref_url: null, observed_at: this.ports.now(), created_at: this.ports.now(),
@@ -431,22 +438,22 @@ export class ManagementService {
     if (mission.status !== "active") throw new ManagementError("mission_stopped", "任務は停止中です", 403);
   }
 
-  private requireVisible(mission: Mission, seqs: number[]): void {
-    const found = this.repo.eventsBySeq(mission.project_codes, seqs);
+  private async requireVisible(repo: ManagementRepository, mission: Mission, seqs: number[]): Promise<void> {
+    const found = await repo.eventsBySeq(mission.project_codes, seqs);
     if (found.length !== seqs.length) {
       throw new ManagementError("evidence_not_visible", "根拠に任務から見えないイベントが含まれています", 409);
     }
   }
 
-  private mustMission(id: string): Mission {
-    const mission = this.repo.findMission(id);
+  private async mustMission(repo: ManagementRepository, id: string): Promise<Mission> {
+    const mission = await repo.findMission(id);
     if (!mission) throw new ManagementError("not_found", "任務が見つかりません", 404);
     return mission;
   }
 
-  private readMission(body: Record<string, unknown>): MissionWrite {
+  private async readMission(body: Record<string, unknown>): Promise<MissionWrite> {
     const departmentId = optionalText(body.department_id, "department_id", 200);
-    if (departmentId && !this.ports.departmentExists(departmentId)) {
+    if (departmentId && !await this.ports.departmentExists(departmentId)) {
       throw new ManagementError("department_not_found", "部署が見つかりません", 400);
     }
     const allowed = requireKindList(body.allowed_kinds, "allowed_kinds", true);

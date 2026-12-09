@@ -73,7 +73,7 @@ export function answerDiscussionQuestions(input: {
       await previous;
       while (stillEligible()) {
         stage = "send cooldown";
-        const delay = input.repo.sendDelay(post.channelId, now());
+        const delay = await input.repo.sendDelay(post.channelId, now());
         if (delay > 0) {
           await sleep(delay, undefined, { signal: abort.signal });
           continue;
@@ -81,12 +81,12 @@ export function answerDiscussionQuestions(input: {
         stage = "source verification";
         if (!await delivery.recheck() || !stillEligible()) return;
         stage = "send reservation";
-        if (!input.repo.beginSend(post, now())) {
-          if (input.repo.sendDelay(post.channelId, now()) > 0) continue;
+        if (!await input.repo.beginSend(post, now())) {
+          if (await input.repo.sendDelay(post.channelId, now()) > 0) continue;
           return;
         }
         stage = "delivery or receipt (outcome unknown)";
-        input.repo.confirm(post.id, await delivery.reply(answer.content));
+        await input.repo.confirm(post.id, await delivery.reply(answer.content));
         return;
       }
     } catch {
@@ -98,9 +98,9 @@ export function answerDiscussionQuestions(input: {
     if (abort.signal.aborted || !post.text.trim() || !input.owns(post)) return Promise.resolve();
     const sources = input.sourcesForTeam(post.teamId);
     if (!sources) return Promise.resolve();
-    if (!input.repo.reserve(post)) return Promise.resolve();
+    // 受け取った順に同じチャンネルの列へ並べる (予約の書き込みを待つ間に後の投稿が先に並ばないよう、 列は同期で作る)。
     const previous = channelTails.get(post.channelId);
-    const work = evaluate(post, sources, delivery, previous);
+    const work = input.repo.reserve(post).then((reserved) => reserved ? evaluate(post, sources, delivery, previous) : undefined);
     // A post that needs no reply can finish before earlier sends. Keep the earlier tail in the chain.
     const tail = Promise.allSettled([previous, work]).then(() => {
       if (channelTails.get(post.channelId) === tail) channelTails.delete(post.channelId);

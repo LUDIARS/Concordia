@@ -29,7 +29,7 @@ const PatchSchema = z.object({
 
 export interface ControlCardsApiDeps {
   service: ControlCardsService;
-  sprints?: () => Dialogue[];
+  sprints?: () => Promise<Dialogue[]>;
 }
 
 const blankToNull = (value: string | null | undefined) => (value === undefined ? undefined : value?.trim() ? value.trim() : null);
@@ -66,8 +66,8 @@ export function controlCardsRouter(deps: ControlCardsApiDeps): Hono {
     return c.json({ card: outcome.card });
   });
 
-  app.get("/sprints", (c) => {
-    const items = (deps.sprints?.() ?? []).map((dialogue) => ({
+  app.get("/sprints", async (c) => {
+    const items = ((await deps.sprints?.()) ?? []).map((dialogue) => ({
       dialogue_key: dialogue.projection.dialogueKey,
       team_id: dialogue.projection.teamId,
       sprint_id: dialogue.projection.sprintId,

@@ -18,3 +18,17 @@ export async function hasTable(db: DbQueryable, table: string): Promise<boolean>
       throw new Error("hasTable is not implemented for the postgres database port yet.");
   }
 }
+
+/** 表の列名。 初回の利用時に列を足す表 (daily_goals など) の確かめに使う。 */
+export async function columnNames(db: DbQueryable, table: string): Promise<Set<string>> {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)) throw new Error(`invalid table name: ${table}`);
+  switch (db.kind) {
+    case "sqlite": {
+      const rows = await db.query<{ name: string }>(`PRAGMA table_info(${table})`);
+      return new Set(rows.map((row) => row.name));
+    }
+    case "postgres":
+      // C-7 で information_schema.columns を使って書く。 黙って空を返さない。
+      throw new Error("columnNames is not implemented for the postgres database port yet.");
+  }
+}

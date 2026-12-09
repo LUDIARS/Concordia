@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { PrRecordsRepo } from "../src/db/pr-records-repo.js";
 import { ProjectCodesRepo } from "../src/db/project-codes-repo.js";
@@ -34,7 +34,7 @@ function setup() {
   const settings = new Map<string, string>();
   const judge = { result: { ok: true, raw: { verdict: "on_track", reason: "順調", acceptance: [] } } as JudgeResult, calls: 0 };
   const runtime = createDailyGoalRuntime({
-    db, sessions, prs: new PrRecordsRepo(db), projectCodes, staff: new StaffRepo(db),
+    db: testDbPort(db), sessions, prs: new PrRecordsRepo(db), projectCodes, staff: new StaffRepo(db),
     taskStore: () => ({ findByRelativePath: async () => ({ status: "pending" }), findForProject: async () => [] }) as never,
     settings: { get: (key: string) => settings.get(key) ?? null },
     isEnabled: () => true,
@@ -60,7 +60,7 @@ async function register(env: Awaited<ReturnType<typeof setup>>, messageId = "m1"
   const result = await env.runtime.surface.intake.post({ text: POST, messageId, actor });
   await flush();
   if (result.kind !== "thread" || !result.goalId) throw new Error(`register failed: ${JSON.stringify(result)}`);
-  return env.runtime.service.detail(result.goalId)!.goal;
+  return (await env.runtime.service.detail(result.goalId))!.goal;
 }
 
 describe("daily-goal-run wiring", () => {
@@ -90,15 +90,15 @@ describe("daily-goal-run wiring", () => {
     env.judge.result = { ok: true, raw: { verdict: "stalled", reason: "<@999> 動きなし", acceptance: [{ index: 1, outlook: "unlikely", refs: [] }] } };
     await env.runtime.service.tick(after(120));
     await env.runtime.service.tick(after(180));
-    const pending = env.runtime.surface.alerts.pending(after(180));
+    const pending = await env.runtime.surface.alerts.pending(after(180));
     expect(pending).toHaveLength(1);
-    expect(env.runtime.surface.alerts.content(pending[0]!)).toMatchObject({ mentionUserId: "neco", threadId: null });
-    expect(env.runtime.surface.alerts.claim(pending[0]!.id)).toBe(true);
-    env.runtime.surface.alerts.unknownResult(pending[0]!.id, "timeout");
-    expect(env.runtime.surface.alerts.pending(after(240))).toEqual([]);
+    expect(await env.runtime.surface.alerts.content(pending[0]!)).toMatchObject({ mentionUserId: "neco", threadId: null });
+    expect(await env.runtime.surface.alerts.claim(pending[0]!.id)).toBe(true);
+    await env.runtime.surface.alerts.unknownResult(pending[0]!.id, "timeout");
+    expect(await env.runtime.surface.alerts.pending(after(240))).toEqual([]);
     expect(env.events).toEqual([]);
 
-    env.runtime.surface.stop(goal.id, actor);
+    await env.runtime.surface.stop(goal.id, actor);
     await env.runtime.service.tick(after(300));
     expect(env.judge.calls).toBe(3);
   });
@@ -108,7 +108,7 @@ describe("daily-goal-run wiring", () => {
     const env = setup();
     const goal = await register(env);
     await env.runtime.service.tick(new Date(2026, 9, 11, 4, 0).getTime());
-    expect(env.runtime.service.detail(goal.id)?.goal.status).toBe("deadline");
-    expect(env.runtime.service.dayDetail("2026-10-10").day).toMatchObject({ closeState: "journaled", diaryState: "unwritten", noteState: "unwritten" });
+    expect((await env.runtime.service.detail(goal.id))?.goal.status).toBe("deadline");
+    expect((await env.runtime.service.dayDetail("2026-10-10")).day).toMatchObject({ closeState: "journaled", diaryState: "unwritten", noteState: "unwritten" });
   });
 });

@@ -63,8 +63,8 @@ export async function startDailyGoalDiscord(input: {
   let stopped = false;
   let busy = false;
 
-  const render = (card: DailyGoalCard) => {
-    const content = port.cards.content(card, Date.now());
+  const render = async (card: DailyGoalCard) => {
+    const content = await port.cards.content(card, Date.now());
     if (!content) return null;
     if (content.kind === "goal") return renderGoalCard(card.id, content.goalId, content.view);
     if (content.kind === "reminder") return renderReminderCard(card.id, content.view);
@@ -73,33 +73,33 @@ export async function startDailyGoalDiscord(input: {
 
   /** 結果不明の新規投稿を marker で照合する。 見つからなければ unknown のまま残す (再送しない)。 */
   const reconcileUnknown = async (): Promise<void> => {
-    for (const card of port.cards.unknown()) {
+    for (const card of await port.cards.unknown()) {
       if (stopped) return;
       const recent = await channel.messages.fetch({ limit: 100 });
       const found = [...recent.values()].find((m) => m.author.id === guild.client.user.id && !m.webhookId && m.content.endsWith(cardMarker(card.id)));
-      if (found) port.cards.saved(card.id, 0, channel.id, found.id);
+      if (found) await port.cards.saved(card.id, 0, channel.id, found.id);
     }
   };
 
   /** 不調の通知。 スレッドが無く、 カードもまだ投稿されていなければ次の回まで待つ。 */
   const deliverAlerts = async (): Promise<void> => {
-    for (const alert of port.alerts.pending(Date.now())) {
+    for (const alert of await port.alerts.pending(Date.now())) {
       if (stopped) return;
-      const content = port.alerts.content(alert);
+      const content = await port.alerts.content(alert);
       if (!content) continue;
       const thread = content.threadId ? await guild.channels.fetch(content.threadId).catch(() => null) : null;
       const inThread = !!thread?.isThread();
       if (!inThread && !content.cardMessageId) continue;
-      if (!port.alerts.claim(alert.id)) continue;
+      if (!await port.alerts.claim(alert.id)) continue;
       const message = renderProgressAlert(content.mentionUserId, content.text);
       try {
         const posted = thread?.isThread()
           ? await thread.send(message)
           : await (await channel.messages.fetch(content.cardMessageId!)).reply(message);
-        port.alerts.sent(alert.id, posted.id);
+        await port.alerts.sent(alert.id, posted.id);
       } catch (error) {
-        if (definiteDiscordRejection(error)) port.alerts.rejected(alert.id, String(error), Date.now());
-        else port.alerts.unknownResult(alert.id, String(error));
+        if (definiteDiscordRejection(error)) await port.alerts.rejected(alert.id, String(error), Date.now());
+        else await port.alerts.unknownResult(alert.id, String(error));
       }
     }
   };
@@ -109,24 +109,24 @@ export async function startDailyGoalDiscord(input: {
     busy = true;
     try {
       await reconcileUnknown();
-      for (const card of port.cards.pending(Date.now())) {
+      for (const card of await port.cards.pending(Date.now())) {
         if (stopped) break;
-        const message = render(card);
+        const message = await render(card);
         if (!message) continue;
         try {
           if (card.messageId) {
             const existing = await channel.messages.fetch(card.messageId);
             await existing.edit(message);
-            port.cards.saved(card.id, card.revision, channel.id, existing.id);
+            await port.cards.saved(card.id, card.revision, channel.id, existing.id);
             continue;
           }
-          if (!port.cards.claim(card.id, channel.id)) continue;
+          if (!await port.cards.claim(card.id, channel.id)) continue;
           const posted = await channel.send({ ...message, nonce: BigInt(`0x${createHash("sha256").update(card.id).digest("hex").slice(0, 15)}`).toString(), enforceNonce: true });
-          port.cards.saved(card.id, card.revision, channel.id, posted.id);
+          await port.cards.saved(card.id, card.revision, channel.id, posted.id);
         } catch (error) {
           // 編集は冪等なので後で再試行する。新規投稿は明確な拒否のときだけ intent を戻す。
-          if (card.messageId || definiteDiscordRejection(error)) port.cards.rejected(card.id, String(error), Date.now());
-          else port.cards.unknownResult(card.id, String(error));
+          if (card.messageId || definiteDiscordRejection(error)) await port.cards.rejected(card.id, String(error), Date.now());
+          else await port.cards.unknownResult(card.id, String(error));
         }
       }
       await deliverAlerts();
@@ -152,7 +152,7 @@ export async function startDailyGoalDiscord(input: {
       if (i.guildId !== guild.id || !i.channelId) return;
       try {
         if (i.customId.startsWith(DAILY_GOAL_STOP_PREFIX)) {
-          const goal = port.stop(i.customId.slice(DAILY_GOAL_STOP_PREFIX.length), actorOf(i));
+          const goal = await port.stop(i.customId.slice(DAILY_GOAL_STOP_PREFIX.length), actorOf(i));
           await i.reply({ content: `デイリーゴール ${goal.id} を停止しました。`, ephemeral: true });
         } else if (i.customId.startsWith(DAILY_GOAL_RESEND_PREFIX)) {
           await i.deferReply({ ephemeral: true });

@@ -10,6 +10,16 @@ import { categoryLabel } from "../auto-loop/scope-policy.js";
 import type { AnswerQuestionBody, AnswerQuestionResult } from "../platform/answer-question.js";
 import type { DiscordCommandSpec } from "./command-port.js";
 import { postQuestion } from "./question.js";
+import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
+
+/**
+ * ON にしたのに巡回が始まっていないときに添える一文 (spec/feature/org-key-budget.md §12 の D9)。 値や金額は出さない。
+ * 巡回を個人契約で動かさない間 (組織キーで巡回する経路ができるまで) は、 保存しても動かないことを伝える。
+ */
+export function autoLoopSavedOnlyNote(enabled: boolean): string {
+  if (!enabled || !personalContractLaunchRefusal("self-automation")) return "";
+  return "\nいまは巡回を止めているため、保存しただけで動きません。理由は WebUI の設定 (オートループ) で確かめてください。";
+}
 
 const LABELS: Record<TaskPhase, string> = {
   unclear: "要件の回答待ち", approval: "重さの確認待ち", approved: "承認済み", answered: "回答済み",
@@ -186,7 +196,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
         return;
       }
       controls.repository.setStampede(enabled);
-      await interaction.reply({ content: `スタンピードモードを ${enabled ? "ON" : "OFF"} にしました。`, ephemeral: true });
+      await interaction.reply({ content: `スタンピードモードを ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`, ephemeral: true });
       return;
     }
     if (rawCategory !== null) {
@@ -197,7 +207,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
       }
       if (controls.repository.enabledCategories().has(category)) {
         controls.repository.setCategoryEnabled(category, enabled);
-        await interaction.reply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。`,
+        await interaction.reply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`,
           allowedMentions: { parse: [] }, ephemeral: true });
         return;
       }
@@ -215,7 +225,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
         return;
       }
       controls.repository.setCategoryEnabled(category, enabled);
-      await interaction.editReply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。`,
+      await interaction.editReply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`,
         allowedMentions: { parse: [] } });
       return;
     }
@@ -225,6 +235,6 @@ export const autoLoopCommand: DiscordCommandSpec = {
       return;
     }
     controls.repository.setEnabled(project.code, enabled);
-    await interaction.reply({ content: `[${project.code}] オートループを ${enabled ? "ON" : "OFF"} にしました。`, ephemeral: true });
+    await interaction.reply({ content: `[${project.code}] オートループを ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`, ephemeral: true });
   },
 };

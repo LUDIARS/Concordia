@@ -43,8 +43,6 @@ const CreateSchema = z.object({
   daily_token_budget: z.number().int().min(0).max(1_000_000_000).optional(),
   // 個人の月間分の既定値 (0 = 上限なし)。 spec/feature/personal-ai-budget.md §3。
   personal_monthly_token_budget: z.number().int().min(0).max(1_000_000_000).optional(),
-  // 同時セッション上限 (0 = 上限なし)。 spec/feature/usage-budgets.md §9。
-  max_sessions: z.number().int().min(0).max(10_000).optional(),
   default_team_id: z.string().trim().min(1).max(120).nullable().optional(),
   // 関係 project (project_codes.project と同じ表記)。 Test forum の掲載と run 起動範囲を決める。
   // 省略 = 据え置き / [] = 未設定 (1 件も載せず、起動もしない)。 spec §3.4。
@@ -131,7 +129,9 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
 
   /** token を伏せて返す (set 済みかだけ)。 当日のコスト消費 / 予算 / block も載せる。 */
   async function serialize(row: SubsidiaryRow) {
-    const { bot_token_enc, app_token_enc, ...rest } = row;
+    // max_sessions は旧の同時セッション上限の列 (使わない)。 上限は組織キー予算の会社の段へ移した
+    // (spec/feature/org-key-budget.md §6.1 の 5・持ち主の判断 D8)。 列は DB に残るが、 応答には出さない。
+    const { bot_token_enc, app_token_enc, max_sessions: _retiredMaxSessions, ...rest } = row as SubsidiaryRow & { max_sessions?: unknown };
     const usage = await deps.budget?.status(row);
     return {
       ...rest,

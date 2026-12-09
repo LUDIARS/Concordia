@@ -820,8 +820,8 @@
       "contracts": []
     },
     {"source":"src/api/harness-session.ts","tests":["src/api/harness-session-budget.test.ts","src/api/harness-session.test.ts","src/api/harness-session-project-policy.test.ts","tests/harness-reliability/task-branch.test.ts","src/api/harness-session-departments.test.ts"],"contracts":[]},
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {
       "source": "src/api/chat.ts",
       "tests": [
@@ -3770,8 +3770,8 @@
     {"source":"src/delegation/service.ts","tests":["src/delegation/service.test.ts","src/api/delegation-invoke-team.test.ts","src/api/delegation-partial.test.ts","tests/departments-spawn.test.ts"],"contracts":["CC-AT-TEAM-02"]},
     {"source":"src/delegation/actio-task.ts","tests":["src/delegation/actio-task.test.ts"],"contracts":["CC-AT-TEAM-02","CC-TF-SESSION-01"]},
     {"source":"src/delegation/contracts.ts","tests":["src/delegation/actio-task.test.ts","src/api/delegation-invoke-team.test.ts","src/delegation/service.test.ts","src/delegation/sidecar/invoke-guard.test.ts","src/control/conversation/cc-ports.test.ts"],"contracts":["CC-AT-TEAM-02","CC-ASTRA-WITH-SIDECAR"]},
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {
       "source": "src/mcp/delegation-server.ts",
       "tests": [
@@ -4679,11 +4679,7 @@
       "tests": ["src/chores/cli.test.ts", "src/rules/claude-runner.test.ts", "web/src/pages/session-chat/ChatMarkdown.test.tsx"],
       "contracts": []
     },
-    {
-      "source": "web/src/rootTestSetup.ts",
-      "tests": ["web/src/pages/session-chat/ChatMarkdown.test.tsx", "web/src/pages/cost/SessionCapBlock.test.tsx"],
-      "contracts": []
-    },
+    {"source":"web/src/rootTestSetup.ts","tests":["web/src/pages/session-chat/ChatMarkdown.test.tsx"],"contracts":[]},
     {
       "source": "src/cost/budget-role-multiplier.ts",
       "tests": [
@@ -5008,46 +5004,7 @@
     {"source":"src/bootstrap/core.ts","tests":["src/consultation/consult-log-writer.test.ts","tests/harness-reliability/task-branch.test.ts","src/chores/runtime.test.ts","tests/chores-wiring.test.ts","src/taskflow/actio-project-binding.test.ts","src/implementation-tools/worktree.test.ts","src/inbox/pending-plans.test.ts","src/api/sprint-dialogues.test.ts","src/discord/sprint-dialogues.test.ts","src/api/developer-tools.test.ts","src/developer-tools/service.test.ts","src/platform/actio-chat-policy.test.ts","src/platform/actio-chat-config.test.ts","src/platform/actio-chat-destination.test.ts","src/discord/actio-backlog-command.test.ts","src/platform/actio-chat-admission.test.ts","src/api/inject-sources.test.ts","src/control/startup-policy.test.ts","src/control/session-followup-snapshot.test.ts"],"contracts":["CC-CHORES-01","CC-AT-DISCOVERY-01","CC-INBOX-PLAN-01","CC-SD-01","CC-SD-02","CC-SD-03","CC-SD-04","CC-SD-05","CC-SD-06","CC-TOOLS-01","CC-TOOLS-02","CC-TOOLS-03","CC-ACTIO-CHAT-01","CC-ACTIO-CHAT-COMMAND-01"]},
     {"source":"src/discord/bot.ts","tests":["src/discord/ingress.test.ts","src/discord/forum-phase-sync.test.ts","src/discord/session-channel.test.ts","src/discord/chores.test.ts","tests/chores-wiring.test.ts","src/discord/sprint-dialogues.test.ts","src/discord/sprint-dialogues-input.test.ts","src/discord/taskworkflow-orphan-policy.test.ts","src/discord/taskworkflow-orphan-reconcile.test.ts","src/discord/actio-backlog-command.test.ts","src/platform/actio-chat-admission.test.ts"],"contracts":["CC-DISCORD-PHASE-TITLE-01","CC-CHORES-01","CC-SD-01","CC-SD-02","CC-SD-03","CC-SD-04","CC-SD-05","CC-SD-06","CC-DISCORD-TASK-ORPHAN-01","CC-ACTIO-CHAT-COMMAND-01"]},
     {"source":"src/discord/guild-member-ids.ts","tests":["src/discord/guild-member-ids.test.ts","src/discord/spawn-approval.test.ts"],"contracts":[]},
-    {
-      "source": "src/cost/company-session-cap.ts",
-      "tests": [
-        "src/cost/company-session-cap.test.ts",
-        "src/cost/company-session-cap-service.test.ts"
-      ],
-      "contracts": [
-        "cap-C-1",
-        "cap-C-2",
-        "cap-C-3"
-      ]
-    },
-    {
-      "source": "src/cost/company-session-cap-service.ts",
-      "tests": [
-        "src/cost/company-session-cap-service.test.ts"
-      ],
-      "contracts": [
-        "cap-C-1",
-        "cap-C-2"
-      ]
-    },
-    {
-      "source": "src/cost/company-session-cap-decision.contract.ts",
-      "tests": [
-        "src/cost/company-session-cap.test.ts"
-      ],
-      "contracts": [
-        "cap-C-1"
-      ]
-    },
-    {
-      "source": "src/cost/company-session-count.contract.ts",
-      "tests": [
-        "src/cost/company-session-cap.test.ts"
-      ],
-      "contracts": [
-        "cap-C-2"
-      ]
-    },
+    {"source":"src/cost/company-session-cap.ts","tests":["src/cost/company-session-cap.test.ts"],"contracts":["cap-C-3"]},
     {
       "source": "src/cost/company-session-refusal.contract.ts",
       "tests": [
@@ -5057,31 +5014,7 @@
         "cap-C-3"
       ]
     },
-    {
-      "source": "src/api/cost.ts",
-      "tests": [
-        "src/api/cost-session-caps.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/api/register-cost.ts",
-      "tests": [
-        "src/api/cost-session-caps.test.ts",
-        "src/cost/company-session-cap-service.test.ts"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "src/api/spawn.ts",
-      "tests": [
-        "src/api/session-cap-launch.test.ts"
-      ],
-      "contracts": [
-        "cap-C-1"
-      ]
-    },
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {
       "source": "src/api/subsidiary.ts",
       "tests": [
@@ -5096,23 +5029,9 @@
       ],
       "contracts": []
     },
-    {"source":"src/api/delegation.ts","tests":["src/api/session-cap-launch.test.ts","tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["cap-C-1","CC-TF-SESSION-01","CC-AT-TEAM-02"]},
+    {"source":"src/api/delegation.ts","tests":["tests/blocks/agent-delegation/delegation-template.block.test.ts","src/api/internal-agent-selection.test.ts","src/api/delegation-partial.test.ts","src/delegation/sidecar/lifecycle.test.ts","src/api/delegation-invoke-team.test.ts"],"contracts":["CC-TF-SESSION-01","CC-AT-TEAM-02"]},
     {"source":"src/api/subsidiary.ts","tests":["tests/subsidiary-delegation.test.ts","tests/personal-budget-subsidiary-api.test.ts"],"contracts":[]},
     {"source":"src/db/subsidiary-repo.ts","tests":["src/db/subsidiary-repo.test.ts","src/db/personal-budget-people-repo.test.ts"],"contracts":[]},
-    {
-      "source": "web/src/pages/cost/SessionCapBlock.tsx",
-      "tests": [
-        "web/src/pages/cost/SessionCapBlock.test.tsx"
-      ],
-      "contracts": []
-    },
-    {
-      "source": "web/src/pages/CostFeed.tsx",
-      "tests": [
-        "web/src/pages/cost/SessionCapBlock.test.tsx"
-      ],
-      "contracts": []
-    },
     {"source":"web/src/pages/subsidiaries/SubsidiariesSection.tsx","tests":["web/src/pages/subsidiaries/SubsidiariesSection.test.tsx","web/src/pages/PersonalBudgetSubsidiaryDefault.test.tsx"],"contracts":[]},
     {
       "source": "src/staff/roles.ts",
@@ -6643,6 +6562,16 @@
     ,{"source":"tools/session-plan.mjs","tests":["tools/session-plan.test.mjs"],"contracts":["CC-PROGRESS-STATUS-02"]}
     ,{"source":"src/session-plan/progress-status-event.ts","tests":["src/api/sessions/session-plan-event.test.ts","src/api/sessions/work-phase.test.ts","tests/session-plan-event-api.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
     ,{"source":"src/work/update-session-work-phase.ts","tests":["src/api/sessions/work-phase.test.ts"],"contracts":["CC-PROGRESS-STATUS-01"]}
-    ,{"source":"web/src/pages/session-detail/SessionModals.tsx","tests":["web/src/pages/session-logs/ProgressStatusPanel.test.tsx"],"contracts":["CC-PROGRESS-STATUS-01"]}
+    ,{"source":"web/src/pages/session-detail/SessionModals.tsx","tests":["web/src/pages/session-logs/ProgressStatusPanel.test.tsx"],"contracts":["CC-PROGRESS-STATUS-01"]},
+    {"source":"src/auto-loop/effective-state.ts","tests":["src/auto-loop/effective-state.test.ts","src/api/auto-loop.test.ts"],"contracts":["CC-AL-INV-14"]},
+    {"source":"src/bootstrap/auto-loop.ts","tests":["src/auto-loop/effective-state.test.ts"],"contracts":["CC-AL-INV-14"]},
+    {"source":"src/api/auto-loop.ts","tests":["src/api/auto-loop.test.ts"],"contracts":["CC-AL-INV-14"]},
+    {"source":"src/discord/auto-loop.ts","tests":["src/discord/auto-loop.test.ts"],"contracts":["CC-AL-INV-14"]},
+    {"source":"src/org-budget/self-launch-check.ts","tests":["src/org-budget/self-launch-check.test.ts"],"contracts":["CC-AL-INV-14"]},
+    {"source":"web/src/pages/settings/sections/AutoLoopEffectiveState.tsx","tests":["web/src/pages/settings/sections/AutoLoopEffectiveState.test.tsx"],"contracts":["CC-AL-INV-14"]},
+    {"source":"src/org-budget/org-key-session-caps.ts","tests":["src/org-budget/org-key-session-caps.test.ts","src/api/org-budgets-sessions.test.ts"],"contracts":[]},
+    {"source":"src/db/org-budget-sessions-repo.ts","tests":["src/org-budget/org-key-session-caps.test.ts","src/api/org-budgets-sessions.test.ts"],"contracts":[]},
+    {"source":"src/api/org-budgets.ts","tests":["src/api/org-budgets-sessions.test.ts"],"contracts":[]},
+    {"source":"web/src/pages/org-budget/CompanySessions.tsx","tests":["web/src/pages/org-budget/CompanySessions.test.tsx"],"contracts":[]}
   ]
 }

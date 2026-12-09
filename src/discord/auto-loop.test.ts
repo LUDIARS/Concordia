@@ -4,7 +4,7 @@ import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { makeDiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import { applyMigrations } from "../db/schema.js";
-import { answerAutoLoopQuestion, autoLoopCommand } from "./auto-loop.js";
+import { answerAutoLoopQuestion, autoLoopCommand, autoLoopSavedOnlyNote } from "./auto-loop.js";
 
 it("lets a manager toggle one Actio category in the shared repository", async () => {
   const db = new Database(":memory:");
@@ -78,5 +78,21 @@ it("rejects legacy approval card responses and accepts clarification answers", (
       .toEqual({ ok: true, answer_text: "API v2" });
     expect(answerAutoLoopQuestion(questions, repository, { question_id: clarification.id, other_text: "API v3" }))
       .toMatchObject({ status: 409 });
+  } finally { db.close(); }
+});
+
+it("tells the manager that turning a target ON only saves it while the patrol is stopped", async () => {
+  const db = new Database(":memory:");
+  try {
+    const repository = new AutoLoopRepository(db);
+    const reply = vi.fn();
+    const getString = vi.fn((key: string): string | null => key === "mode" ? "stampede" : null);
+    const getBoolean = vi.fn(() => true);
+    const interaction = { user: { id: "manager" }, options: { getString, getBoolean }, reply };
+    const deps = { autoLoop: { repository, projects: { findByCode: vi.fn() }, canManage: () => true } };
+    await autoLoopCommand.execute(interaction as never, deps as never);
+    expect(reply).toHaveBeenLastCalledWith(expect.objectContaining({ content: expect.stringContaining("保存しただけで動きません") }));
+    expect(autoLoopSavedOnlyNote(false)).toBe("");
+    expect(autoLoopSavedOnlyNote(true)).not.toMatch(/[0-9$%]/);
   } finally { db.close(); }
 });

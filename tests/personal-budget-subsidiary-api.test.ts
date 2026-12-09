@@ -43,17 +43,18 @@ describe("子会社 API: personal_monthly_token_budget", () => {
     const renamed = await send(app, "PATCH", `/v1/subsidiaries/${id}`, { display_name: "GLAB" });
     expect(renamed.body?.subsidiary).toMatchObject({ display_name: "GLAB", personal_monthly_token_budget: 2_000_000 });
 
+    // 同時セッション上限 (max_sessions) は組織キー予算の会社の段へ移した (org-key-budget.md §6.1 の 5・D8)。
+    // 子会社の設定では受け取らず (無視する)、 応答にも出さない。
     const withBudget = await send(app, "POST", "/v1/subsidiaries", {
       name: "vantan", platform: "discord", personal_monthly_token_budget: 500_000, max_sessions: 3,
     });
     expect(withBudget.body?.subsidiary?.personal_monthly_token_budget).toBe(500_000);
-    expect(withBudget.body?.subsidiary?.max_sessions).toBe(3);
+    expect(withBudget.body?.subsidiary).not.toHaveProperty("max_sessions");
     const updatedBudget = await send(app, "PATCH", `/v1/subsidiaries/${withBudget.body?.subsidiary?.id}`, {
-      personal_monthly_token_budget: 600_000,
+      personal_monthly_token_budget: 600_000, max_sessions: 5,
     });
-    expect(updatedBudget.body?.subsidiary).toMatchObject({ personal_monthly_token_budget: 600_000, max_sessions: 3 });
-    const updatedCap = await send(app, "PATCH", `/v1/subsidiaries/${withBudget.body?.subsidiary?.id}`, { max_sessions: 5 });
-    expect(updatedCap.body?.subsidiary).toMatchObject({ personal_monthly_token_budget: 600_000, max_sessions: 5 });
+    expect(updatedBudget.body?.subsidiary).toMatchObject({ personal_monthly_token_budget: 600_000 });
+    expect(updatedBudget.body?.subsidiary).not.toHaveProperty("max_sessions");
   });
 
   it("負・小数・上限超えは受けない", async () => {

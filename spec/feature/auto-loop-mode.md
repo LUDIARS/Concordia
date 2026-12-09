@@ -40,6 +40,7 @@ UX-CC-W1/W2/W4/W5（UX-CC-S2/S5/S6）。担当者が登録済みのプロジェ�
 | CC-AL-INV-11 | スタンピードモード（neco 2026-12-03）。ON の間は Actio 連携済みの全プロジェクトを対象とし、プロジェクト・カテゴリの ON/OFF に関係なく未着手・未割当のタスクを Actio の作成時刻が新しい順に払い出す（優先度は見ない。作成時刻が読めないものは最後、同時刻は参照順）。予約と実行は合わせて 5 枠で、委託キューの全体上限にも従う。点検・質問・実装済み判定の扱いは通常と同じ。OFF で新規の払い出しは通常の対象・順序・枠へ戻り、受付済みの結果は引き続き回収する。設定は API・Web・Discord で同じ永続値を使い、既定は OFF |
 | CC-AL-INV-12 | スタンピード ON では実行枠が埋まっていても、新しい順に未点検の候補を最大 5 件先に点検する。不可逆な操作、データ削除・移行、費用・外部公開、秘密情報・資格情報、人だけが決められる製品判断を要する仕事は本社の管理職に質問し、判断待ちは同時に最大 5 件とする。質問枠が埋まった候補も保留し、他の仕事は進める。要件詳細の曖昧さは CC-AL-INV-04 に従う。回答を元の要件版と照合し、日時付きの「人間の判断」を Actio で確認できてから再選定する |
 | CC-AL-INV-13 | スタンピード ON では、auto-loop が払い出した子の確認待ち・コマンド実行の観測と進捗を照合する。30 分進まなければ既存経路で停止し、作業内容・理由・ブランチ・worktree・PR・未コミットの有無を Actio に記録する。停止と記録を確認した時点で枠を解放し、打ち切りを状況と日報に示す。同じ仕事を自動再払い出しせず、作業ファイルを保持する |
+| CC-AL-INV-14 | 状況には保存値と並べて実効値 (いま巡回しているか) と止まっている理由を返し、Web は実効が OFF なら OFF と理由を出す。理由は個人契約で無人の巡回を動かさないこと (組織キーで巡回する経路 F11 が無い)、組織キー予算の「Cc 自身」の枠・本社・組織の段で起動を始められないこと、予算を確かめられないこと、巡回が動いていないこと。文に金額を書かない。書き込みは管理トークンを求める ([組織キー予算](org-key-budget.md) §7.5、持ち主の判断 D9) |
 
 担当者は Web 設定でプロジェクトとカテゴリを個別に切り替え、再読み込み後も設定と現在の件数を確認できる。表示には使用枠・上限と日報の予定（4:00 JST）が含まれる。待ちは有効範囲内で未着手かつ担当未割当のタスク。処理中と失敗は設定変更後も追跡し、人の確認待ちは Actio 上で閉じられるまで表示する。カテゴリが Actio の一覧から消えても保存済みの ON は表示し、解除できる。既存のプロジェクト設定はそのまま利用でき、カテゴリ設定は独立したテーブルで保持する。
 
@@ -68,6 +69,7 @@ Praeforma と Anatomia は既存のサービスカタログに従って読み取
 | CC-AL-INV-11 | `src/auto-loop/stampede-policy.ts` の順序と枠、`repository.ts` のモード保存と対象判定、`tick.ts` の対象プロジェクトと順序の切替、`bootstrap/auto-loop.ts` の枠、管理 API・Discord コマンド・Web 設定画面 | `stampede-policy.test.ts`、`tick.test.ts`、`status-policy.test.ts`、`src/api/auto-loop.test.ts`、`src/discord/auto-loop.test.ts`、`web/src/pages/settings/sections/AutoLoopSection.test.tsx` |
 | CC-AL-INV-12 | `stampede-confirmation.ts` の事前点検と Actio 照合、既存の本社管理職の質問経路 | `tick.test.ts`、`src/taskflow/actio-task-client-runs.test.ts` |
 | CC-AL-INV-13 | `stampede-cutoff.ts` の状態遷移、セッション観測と既存終了経路、管理 API・Web・日報 | `session-blocker-observation.test.ts`、`stampede-cutoff.test.ts`、`status-policy.test.ts` |
+| CC-AL-INV-14 | `src/auto-loop/effective-state.ts` の理由の判定、`bootstrap/auto-loop.ts` の巡回の状態、`src/org-budget/self-launch-check.ts` の予算の判定、管理 API・Discord コマンド・Web 設定画面 | `src/auto-loop/effective-state.test.ts`、`src/org-budget/self-launch-check.test.ts`、`src/api/auto-loop.test.ts`、`src/discord/auto-loop.test.ts`、`web/src/pages/settings/sections/AutoLoopEffectiveState.test.tsx` |
 
 `cc.acceptance.json` は実装とテストの対応を示し、`.augur/tests.jsonl` の `auto-loop` 登録は Revisor の動作ブロックを選定する。既存の Augur 台帳と Vitest ランナーを再利用することで、レビューでも開発時と同じテストを選べる。台帳登録と設定レジストリの修正にはデータ移行がなく、必要なら修正コミットの取り消しで復旧できる。
 

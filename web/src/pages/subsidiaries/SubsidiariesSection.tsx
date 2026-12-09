@@ -34,7 +34,6 @@ const EMPTY_FORM: SubsidiaryInput = {
   guard_scope: "",
   daily_token_budget: 0,
   personal_monthly_token_budget: 0,
-  max_sessions: 0,
   default_team_id: null,
   projects: [],
 };
@@ -82,7 +81,6 @@ export function SubsidiariesSection() {
       guard_scope: r.subsidiary.guard_scope,
       daily_token_budget: r.subsidiary.daily_token_budget ?? 0,
       personal_monthly_token_budget: r.subsidiary.personal_monthly_token_budget ?? 0,
-      max_sessions: r.subsidiary.max_sessions ?? 0,
       default_team_id: r.subsidiary.default_team_id ?? null,
       projects: r.subsidiary.projects ?? [],
     });
@@ -311,18 +309,10 @@ export function SubsidiariesSection() {
               onChange={(e) => setForm({ ...form, personal_monthly_token_budget: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
             />
           </label>
-          <label className="flex flex-col">
-            <span className="text-[10px] text-subtle">同時セッション上限 (0 = 上限なし)</span>
-            <input
-              className="foundation-form"
-              type="number"
-              min={0}
-              step={1}
-              value={form.max_sessions ?? 0}
-              onChange={(e) => setForm({ ...form, max_sessions: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
-            />
-          </label>
         </div>
+        <p className="text-[10px] text-subtle" data-testid="subsidiary-session-cap-moved">
+          同時セッション上限は「組織キー予算」の画面の会社の設定で決めます (組織キーのセッションだけを数えます)。
+        </p>
         <SubsidiaryProjectsField
           value={form.projects ?? []}
           onChange={(projects) => setForm({ ...form, projects })}

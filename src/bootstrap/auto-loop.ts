@@ -26,6 +26,7 @@ import { StampedeCutoff } from "../auto-loop/stampede-cutoff.js";
 import { createStampedePreflightInspector } from "../auto-loop/stampede-preflight-inspection.js";
 import { createAutoLoopStallObserver } from "./auto-loop-stall-observer.js";
 import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
+import { autoLoopEffectiveState, type AutoLoopBudgetState, type AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
 
 function candidate(project: string, task: TaskDocument): Candidate {
   return {
@@ -53,6 +54,11 @@ export function createAutoLoopRuntime(deps: {
   submittedPr(sessionId: string, branch: string): string | null;
   queue: Pick<DelegationQueue, "activeCount" | "maxConcurrency" | "queuedCount">;
   research: ResearchTools;
+  /**
+   * 組織キーで巡回するとき入る「Cc 自身」の枠と本社・組織の段で、 いま起動を始められるか (spec/feature/org-key-budget.md §12 の D9)。
+   * 画面に実効値と理由を出すためだけに使う。 未注入なら「確かめられない」として扱う。
+   */
+  budgetState?(): Promise<AutoLoopBudgetState>;
   warn(context: string, error: unknown): void;
 }) {
   const repository = new AutoLoopRepository(deps.db);
@@ -162,7 +168,22 @@ export function createAutoLoopRuntime(deps: {
     now: Date.now,
     warn: deps.warn,
   });
-  return { repository, status, start: () => {
+  let schedulerRunning = false;
+  /** いま本当に巡回しているかと、 止まっている理由 (画面・API が保存値と並べて出す)。 */
+  const effective = async (): Promise<AutoLoopEffectiveState> => {
+    let budget: AutoLoopBudgetState = { kind: "unavailable" };
+    if (deps.budgetState) {
+      try {
+        budget = await deps.budgetState();
+      } catch (error) {
+        deps.warn("budget-state", error);
+      }
+    }
+    return autoLoopEffectiveState({
+      schedulerRunning, personalContractRefusal: personalContractLaunchRefusal("self-automation"), budget,
+    });
+  };
+  return { repository, status, effective, start: () => {
     // オートループ (スタンピード・承認待ちなしの委託を含む) は共有バックログを無人で消化する (self-automation)。
     // 個人契約では動かさない。別アカウントで起動する経路ができるまで巡回を始めない
     // (spec/feature/personal-contract-auto-stop.md)。
@@ -171,6 +192,11 @@ export function createAutoLoopRuntime(deps: {
       deps.warn("personal-contract-stopped", new Error(refusal));
       return { async stop() { /* 巡回を始めていない */ } };
     }
-    return startAutoLoopScheduler(tick, (error) => deps.warn("tick", error));
+    const scheduler = startAutoLoopScheduler(tick, (error) => deps.warn("tick", error));
+    schedulerRunning = true;
+    return { async stop() {
+      schedulerRunning = false;
+      await scheduler.stop();
+    } };
   } };
 }

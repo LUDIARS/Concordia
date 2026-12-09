@@ -23,6 +23,7 @@ import { taskflowTriageRouter } from "./taskflow-triage.js";
 import type { TriageRuntime } from "../taskflow/triage-runtime.js";
 import type { AutoLoopRepository } from "../auto-loop/repository.js";
 import type { AutoLoopStatus } from "../auto-loop/status.js";
+import type { AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
 import { controlSessionRouter, type ControlSessionApiDeps } from "./control-session.js";
 import type { DailyGoalRunService } from "../daily-goal-run/service.js";
 import { actioChatRouter, type ActioChatDeps } from "./actio-chat.js";
@@ -196,8 +197,6 @@ import type { UsageBudgetsRepo } from "../db/usage-budgets-repo.js";
 import type { UsageBudgetTracker } from "../cost/usage-budget-tracker.js";
 import { budgetRefusalChatText } from "../cost/usage-budget.js";
 import { UsageBudgetGate } from "../cost/usage-budget-gate.js";
-import { createCompanySessionCaps } from "../cost/company-session-cap-service.js";
-import { SESSION_CAP_ERROR_PREFIX } from "../cost/company-session-cap.js";
 import { readConversationLaunch } from "../cost/conversation-launch.js";
 import type { UsageBudgetMultipliersRepo } from "../db/usage-budget-multipliers-repo.js";
 import { resumeSuspendedSession } from "../cost/budget-resume.js";
@@ -522,7 +521,7 @@ export interface CoreRuntimeDeps {
   sprintDialogues?: SprintDialoguesRepository;
   /** デイリーゴール自走 (spec/feature/daily-goal-run.md)。 */
   dailyGoals?: DailyGoalRunService;
-  autoLoop?: { repository: AutoLoopRepository; status: AutoLoopStatus };
+  autoLoop?: { repository: AutoLoopRepository; status: AutoLoopStatus; effective: () => Promise<AutoLoopEffectiveState> };
   taskflowTriage?: TriageRuntime;
   /** 管制セッション (spec/feature/control-session.md)。 */
   controlSession?: ControlSessionApiDeps;
@@ -552,6 +551,8 @@ export interface CoreRuntimeDeps {
   adminActorToken?: string | null;
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
+  /** 会社 ID ごとの、 組織キーで動いているセッションの数 (予算の画面の同時セッション。 D8)。 */
+  orgKeyActiveSessions?: () => ReadonlyMap<string, number>;
   /**
    * 組織キー予算の管制の HMAC の鍵 (spec/feature/org-key-budget.md §10.2)。 止めた依頼者の印を HMAC で引くのに使う。
    * 無ければ (null / 省略) 止める操作は 503 で、 印が 1 つでもあれば依頼者を止める (fail-closed)。
@@ -625,8 +626,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // 旧の予算の口とオートループの設定の書き込みに管理トークンを求める (org-key-budget.md §2・D9。 旧の口を外すのは B10)。
   requireAdminForLegacyBudgetWrites(app, authorizeAdminWrite);
   // 組織キー予算の持ち主の口。 読み出しを含めて管理トークンを求める (CC-OKB-INV-09)。
-  if (deps.orgBudgetAdmin) app.route("/v1/admin/budgets", orgBudgetsRouter({ admin: deps.orgBudgetAdmin, authorize: authorizeAdminWrite }));
-  if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status));
+  if (deps.orgBudgetAdmin) app.route("/v1/admin/budgets", orgBudgetsRouter({
+    admin: deps.orgBudgetAdmin, authorize: authorizeAdminWrite,
+    ...(deps.orgKeyActiveSessions ? { activeSessionsByCompany: deps.orgKeyActiveSessions } : {}),
+  }));
+  if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status, deps.autoLoop.effective));
   if (deps.taskflowTriage) app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
   app.route("/v1/orbis", orbisRouter(createOrbisRuntime(deps.repo)));
   if (deps.actioChat) app.route("/v1/actio-chat", actioChatRouter(deps.actioChat));
@@ -669,12 +673,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       memoria: deps.memoria,
     },
   };
-  // 会社 (本社 / 子会社) ごとの同時セッション上限 (usage-budgets.md §9)。 起動の入口で断る。
-  const sessionCaps = createCompanySessionCaps({
-    sessions: deps.repo,
-    headOfficeMax: () => deps.adminState.getHeadOfficeMaxSessions(),
-    subsidiaries: deps.subsidiary,
-  });
+  // 会社ごとの同時セッション上限は、 組織キーのセッションだけを数える形に置き換えた (spec/feature/org-key-budget.md §6.1・
+  // 持ち主の判断 D8)。 判定は組織キーで起動する経路 (相談 API の起動前の判定) だけが行い、 個人契約の起動 (admin spawn の CLI・
+  // /v1/spawn・委託・cloud) は組織の上限で止めない。
   // 月次予算を使い切ったら作業の途中でもツールを止め、 中断を記録して終了する (usage-budgets.md §5.2)。
   const usageBudgetGate = deps.usageBudgets
     ? new UsageBudgetGate({
@@ -1167,7 +1168,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       // (実行時解決) を採用する。 設定 GUI での workspace root 変更が即反映される。
       resolveDefaultCwd: () => deps.adminState.getWorkspaceRoot(),
       isCostBlocked: () => deps.costStatus?.().blocked ?? false,
-      checkSessionCap: () => sessionCaps.check(null),
       teams: deps.teams,
       adminActorToken: deps.adminActorToken ?? null,
     }),
@@ -1199,7 +1199,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (deps.costStatus?.().blocked || (usageBudgetGate && (await usageBudgetGate.check(sessionId)).deny)) {
       throw new Error("cloud_budget_exhausted");
     }
-    if (!sessionCaps.check(scope.subsidiaryId).allowed) throw new Error("cloud_company_capacity_exhausted");
     if (hasPendingQuestion(sessionId)) throw new Error("cloud_pending_human_question");
   };
   const cloudRoot = join(dirname(deps.config.dbPath), "cloud-work");
@@ -1208,7 +1207,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     runtime: cloudRuntime,
     authorize: () => {
       if (deps.costStatus?.().blocked) throw new Error("cloud_budget_exhausted");
-      if (!sessionCaps.check(null).allowed) throw new Error("cloud_company_capacity_exhausted");
     },
   });
   // Unattended kicks reuse the creator session's budget/capacity/question gates.
@@ -1236,7 +1234,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     aws,
   }));
   app.route("/v1/delegation", delegationRouter({
-    checkSessionCap: (subsidiaryId) => sessionCaps.check(subsidiaryId),
     residents:deps.residentSidecars,
     sidecar: sidecarRecords
       ? {
@@ -1798,9 +1795,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         return c.json({ error: `budget_exhausted: ${budgetRefusalChatText(budget.subject)}` }, 402);
       }
     }
-    // 会社ごとの同時セッション上限 (usage-budgets.md §9): その会社で動いている数が上限以上なら起動しない。
-    const sessionCap = sessionCaps.check(subsidiaryId);
-    if (!sessionCap.allowed) return c.json({ error: `${SESSION_CAP_ERROR_PREFIX}${sessionCap.reason}` }, 429);
     if (projectlessConsult.kind === "consult-workspace") {
       const launched = await launchConsultApiSession({
         body,

@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { OkbCompany, OkbCompanyConfig, OkbDefaults, OrgBudgetClient } from "../../lib/org-budget-api.js";
 import { fmtLimit } from "../../lib/org-budget-format.js";
 import { countToText, isEmptyLimit, limitToText, textToCount, textToLimit, type LimitText } from "./limit-form.js";
+import { CompanySessions } from "./CompanySessions.js";
 import { CountField, ErrorBox, LimitFields, Notice, Panel, primaryButton, ReasonField, secondaryButton, UsageMeter } from "./parts.js";
 
 export function CompanyPanel({ client, companies, error, companyName, onSaved }: {
@@ -53,6 +54,7 @@ function CompanyRow({ company, client, companyName, onSaved }: {
       <div className="flex flex-wrap gap-4">
         <UsageMeter label="今日" usage={company.usage.day} limit={company.config?.day} />
         <UsageMeter label="今月" usage={company.usage.month} limit={company.config?.month} />
+        <CompanySessions sessions={company.sessions} />
         {company.config && (
           <dl className="text-[11px] text-subtle grid grid-cols-[auto_1fr] gap-x-2">
             <dt>確認済みの人</dt><dd>日 {fmtLimit(company.config.verified_person?.day)} / 月 {fmtLimit(company.config.verified_person?.month)}</dd>

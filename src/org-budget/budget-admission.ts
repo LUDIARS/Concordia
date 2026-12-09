@@ -82,6 +82,11 @@ export interface ConcurrencyState {
   cap: number | null;
 }
 
+/** 同時セッション数が上限に達しているか (いまの数 ≧ 上限。 上限 null は無制限)。 起動前の判定と画面の表示で共通。 */
+export function concurrencyReached(state: ConcurrencyState | null): boolean {
+  return state !== null && state.cap !== null && state.active >= state.cap;
+}
+
 /** 新しい依頼者を作ってよいか (その会社の今日の数が上限未満)。 */
 export function newRequesterAllowed(createdToday: number, cap: number): boolean {
   return createdToday < cap;
@@ -108,10 +113,10 @@ export function decideLaunch(input: {
   const withoutSession = input.tiers.map((usage) => ({ ...usage, session: null, limits: { ...usage.limits, session: null } }));
   const verdict = firstExceeded(withoutSession, LAUNCH_PROBE);
   if (!verdict.ok) return verdict;
-  if (input.personSessions && input.personSessions.cap !== null && input.personSessions.active >= input.personSessions.cap) {
+  if (concurrencyReached(input.personSessions)) {
     return { ok: false, reason: "person_concurrency", tierKey: null, period: null };
   }
-  if (input.companySessions && input.companySessions.cap !== null && input.companySessions.active >= input.companySessions.cap) {
+  if (concurrencyReached(input.companySessions)) {
     return { ok: false, reason: "company_concurrency", tierKey: null, period: null };
   }
   return { ok: true };

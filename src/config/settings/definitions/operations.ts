@@ -579,18 +579,6 @@ export const RUNTIME_SETTINGS: readonly SettingDefinition[] = [
     maxValue: 100,
   },
   {
-    key: "runtime.head_office_max_sessions",
-    section: "runtime",
-    label: "本社の同時セッション上限",
-    description: "本社で同時に動かせるセッション数。 上限以上なら新しい起動を断る。 0 で上限なし。 子会社の上限は子会社の設定で決める。",
-    kind: "integer",
-    envName: null,
-    dbKey: "admin.head_office_max_sessions",
-    defaultValue: 30,
-    editable: true,
-    minValue: 0,
-  },
-  {
     key: "runtime.mention_user_id",
     section: "runtime",
     label: "メンション先ユーザ ID",

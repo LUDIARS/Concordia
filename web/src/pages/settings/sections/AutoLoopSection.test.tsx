@@ -21,7 +21,7 @@ describe("AutoLoopSection", () => {
       ],
       categories: [{ label: "運用改善", enabled: categoryEnabled, available: true, counts }],
       stampede, totals: counts, slots: { used: 2, limit: stampede ? 5 : 3 }, reportTime: "04:00", timeZone: "Asia/Tokyo",
-      tasksState: "ready", categoriesState: "ready",
+      tasksState: "ready", categoriesState: "ready", effective: { running: false, reasons: [] },
     }));
     vi.mocked(api.setAutoLoopProject).mockImplementation(async (code, enabled) => {
       projectEnabled = enabled;
@@ -56,7 +56,7 @@ describe("AutoLoopSection", () => {
     const counts = { waiting: 0, processing: 0, humanReply: 0, implementedReview: 0, failed: 0, timedOut: 0 };
     vi.mocked(api.autoLoopStatus).mockImplementation(async () => ({
       projects: [], categories: [], stampede, totals: counts, slots: { used: 0, limit: stampede ? 5 : 3 },
-      reportTime: "04:00", timeZone: "Asia/Tokyo", tasksState: "ready", categoriesState: "ready",
+      reportTime: "04:00", timeZone: "Asia/Tokyo", tasksState: "ready", categoriesState: "ready", effective: { running: false, reasons: [] },
     }));
     vi.mocked(api.setAutoLoopStampede).mockImplementation(async (enabled) => {
       stampede = enabled;

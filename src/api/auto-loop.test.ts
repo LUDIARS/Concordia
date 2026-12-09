@@ -6,6 +6,11 @@ import type { Candidate } from "../auto-loop/policy.js";
 import { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { applyMigrations } from "../db/schema.js";
 import { autoLoopRouter } from "./auto-loop.js";
+import { autoLoopEffectiveState } from "../auto-loop/effective-state.js";
+
+const stoppedEffective = async () => autoLoopEffectiveState({
+  schedulerRunning: false, personalContractRefusal: "refused", budget: { kind: "verdict", verdict: { ok: true } },
+});
 
 it("persists explicit project toggle values and rejects unknown codes or invalid types", async () => {
   const db = new Database(":memory:");
@@ -19,7 +24,7 @@ it("persists explicit project toggle values and rejects unknown codes or invalid
         repository, projects: () => projects.list(), listCategories: async () => ["運用 / 改善"],
         listTasks: async () => [], limit: () => 3, now: Date.now, warn: vi.fn(),
       });
-      return autoLoopRouter(repository, projects, status);
+      return autoLoopRouter(repository, projects, status, stoppedEffective);
     };
     const put = (code: string, enabled: unknown) => makeApp().request(`/${code}`, {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }),
@@ -53,7 +58,7 @@ it("persists the stampede mode and reports it with the five-slot limit", async (
         repository, projects: () => [], listCategories: async () => [], listTasks: async () => [],
         limit: () => repository.stampede() ? 5 : 3, now: Date.now, warn: vi.fn(),
       });
-      return autoLoopRouter(repository, { findByCode: () => null }, status);
+      return autoLoopRouter(repository, { findByCode: () => null }, status, stoppedEffective);
     };
     const put = (enabled: unknown) => makeApp().request("/mode/stampede", {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled }),
@@ -81,7 +86,7 @@ it("responds within one second on a cold cache while Actio is pending, then repo
       repository, projects: () => [{ code: "Cc", project: "Concordia" }],
       listCategories: () => categories, listTasks, limit: () => 3, now: Date.now, warn: vi.fn(),
     });
-    const app = autoLoopRouter(repository, { findByCode: () => null }, status);
+    const app = autoLoopRouter(repository, { findByCode: () => null }, status, stoppedEffective);
     const start = performance.now();
     const response = await app.request("/");
     expect(performance.now() - start).toBeLessThan(1000);
@@ -145,5 +150,30 @@ it("preserves the project settings and work rows from the original auto-loop sch
     expect(repository.enabled()).toEqual(new Set(["Cc"]));
     expect(repository.enabledCategories().size).toBe(0);
     expect(repository.task("actio:old")).toMatchObject({ detail: "proof", category: null });
+  } finally { db.close(); }
+});
+
+it("reports the effective state (OFF and why) next to the saved toggles", async () => {
+  const db = new Database(":memory:");
+  try {
+    applyMigrations(db);
+    const projects = new ProjectCodesRepo(db);
+    projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
+    const repository = new AutoLoopRepository(db);
+    repository.setEnabled("Cc", true);
+    const status = createAutoLoopStatus({
+      repository, projects: () => projects.list(), listCategories: async () => [], listTasks: async () => [],
+      limit: () => 3, now: Date.now, warn: vi.fn(),
+    });
+    const app = autoLoopRouter(repository, projects, status, async () => autoLoopEffectiveState({
+      schedulerRunning: false, personalContractRefusal: "refused",
+      budget: { kind: "verdict", verdict: { ok: false, reason: "stopped", tierKey: null, period: null } },
+    }));
+    const res = await app.request("/");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body = await res.json() as { projects: Array<{ enabled: boolean }>; effective: { running: boolean; reasons: Array<{ code: string }> } };
+    expect(body.projects[0]?.enabled).toBe(true);
+    expect(body.effective.running).toBe(false);
+    expect(body.effective.reasons.map((reason) => reason.code)).toEqual(["separate_account_route_missing", "org_budget_stopped"]);
   } finally { db.close(); }
 });

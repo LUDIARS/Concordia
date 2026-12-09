@@ -41,6 +41,16 @@ export interface OkbCompany {
   required_missing: boolean;
   config: OkbCompanyConfig | null;
   usage: OkbUsage;
+  /** 組織キーで動いているセッションの数と、 同時セッション上限 (持ち主の判断 D8)。 */
+  sessions?: OkbCompanySessions;
+}
+
+/** 会社の同時セッション。 数えるのは組織キーのセッションだけ。 max が null なら上限なし。 */
+export interface OkbCompanySessions {
+  active: number;
+  max: number | null;
+  max_per_person: number | null;
+  reached: boolean;
 }
 
 export interface OkbSelf { config: { day: OkbLimit; month: OkbLimit } | null; usage: OkbUsage }

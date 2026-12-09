@@ -1,4 +1,4 @@
-/** @implements spec/feature/usage-budgets.md §9 — cap-C-3 上限で断った理由を起動した人へ返す */
+/** @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1 の 6 — cap-C-3 上限で断った理由を起動した人へ返す */
 /**
  * cap-C-3: the chat surfaces recover the human-facing refusal only from a session-cap API error,
  * and never mistake another error for it.

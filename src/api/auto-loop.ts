@@ -5,14 +5,24 @@ import type { AutoLoopRepository } from "../auto-loop/repository.js";
 import type { AutoLoopStatus } from "../auto-loop/status.js";
 import { categoryLabel } from "../auto-loop/scope-policy.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
+import type { AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
 
+/**
+ * オートループの設定と状況 (`/v1/admin/auto-loop`)。
+ *
+ * - 読み出しは保存値 (ON/OFF) と並べて、 実効値 (`effective`: いま巡回しているか) と止まっている理由を返す
+ *   (spec/feature/org-key-budget.md §12 の D9)。 保存値が ON でも、 巡回していなければ画面は OFF と理由を出す。
+ * - 書き込みの管理トークンは、 このルートより前に置く legacy-budget-write-guard.ts が求める。
+ *
+ * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §2・§12 (D9)
+ */
 export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<ProjectCodesRepo, "findByCode">,
-  status: AutoLoopStatus): Hono {
+  status: AutoLoopStatus, effective: () => Promise<AutoLoopEffectiveState>): Hono {
   const app = new Hono();
   app.use("*", bodyLimit({ maxSize: 1024 }));
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json(status.read());
+    return c.json({ ...status.read(), effective: await effective() });
   });
   async function toggle(c: Context): Promise<{ enabled: boolean; label?: unknown } | Response> {
     if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "cross-site request" }, 403);

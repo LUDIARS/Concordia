@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-/** @implements spec/feature/usage-budgets.md §9 — 子会社ごとの同時セッション上限を設定画面で決める */
+/**
+ * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1 の 5・§12 (D8)
+ * 同時セッション上限は組織キー予算の会社の段へ移した。 子会社の設定フォームは上限を持たず、 送らず、 置き場を案内する。
+ */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,8 +10,8 @@ import { SubsidiariesSection } from "./SubsidiariesSection.js";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-describe("SubsidiariesSection session cap", () => {
-  it("sends the session cap entered in the form when creating a subsidiary (0 = no cap by default)", async () => {
+describe("SubsidiariesSection session cap (moved to the organization key budget)", () => {
+  it("has no session cap field, does not send one, and points to the budget page", async () => {
     const posts: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: unknown, options?: RequestInit) => {
       const path = String(url);
@@ -24,18 +27,12 @@ describe("SubsidiariesSection session cap", () => {
     const root = createRoot(container);
     try {
       await act(async () => { root.render(<SubsidiariesSection />); });
-      const label = [...container.querySelectorAll("label")].find((l) => l.textContent?.includes("同時セッション上限"))!;
-      const input = label.querySelector("input") as HTMLInputElement;
-      expect(input.value).toBe("0");
-      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      await act(async () => {
-        setValue.call(input, "12");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
+      expect([...container.querySelectorAll("label")].some((l) => l.textContent?.includes("同時セッション上限"))).toBe(false);
+      expect(container.querySelector("[data-testid=subsidiary-session-cap-moved]")?.textContent).toContain("組織キー予算");
       const create = [...container.querySelectorAll("button")].find((b) => b.textContent === "作成")!;
       await act(async () => { create.click(); });
       expect(posts).toHaveLength(1);
-      expect((posts[0] as { max_sessions?: number }).max_sessions).toBe(12);
+      expect(posts[0]).not.toHaveProperty("max_sessions");
     } finally {
       act(() => root.unmount());
       container.remove();

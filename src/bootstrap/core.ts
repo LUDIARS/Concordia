@@ -236,7 +236,6 @@ import { readFollowupProgress } from "../control/followup-progress.js";
 import { defaultGitRunner } from "../control/ws-cleanup.js";
 import { observeGitActivity } from "../control/session-activity-observe.js";
 import { spawnSession } from "../control/spawner.js";
-import { createCompanySessionCaps } from "../cost/company-session-cap-service.js";
 import { createConfluxRuntime } from "../conflux/runtime.js";
 import { forgetPendingDelegationSpawnBySpawnId, recordPendingDelegationSpawn } from "../control/pending-delegation-spawns.js";
 import { canRequestProgress } from "../control/periodic-progress-request.js";
@@ -456,6 +455,8 @@ import { WorkflowBindingRegistry } from "../workflow/binding-registry.js";
 import { createMorningSchedulerBinding } from "../workflow/morning-binding.js";
 import { createDailyGoalRuntime } from "./daily-goal-run.js";
 import { createAutoLoopRuntime } from "./auto-loop.js";
+import { selfLaunchVerdict } from "../org-budget/self-launch-check.js";
+import { OrgBudgetSessionsRepo } from "../db/org-budget-sessions-repo.js";
 import { createCuriosityWalkBinding } from "../workflow/curiosity-binding.js";
 import { startCuriosityWalk } from "../director/walk-runtime.js";
 import { collectWalkMaterials } from "../director/walk-materials.js";
@@ -2151,6 +2152,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 鍵の値は起動の先頭で取り出したもの (orgBudgetKeyEnv)。 env に無ければデータ用フォルダの鍵ファイル (初回は作る)。
   // 相談 API の起動前の判定と、 呼び出しごとの予約・精算 (B4) もここで作った口を使う。
   const orgBudgetLog = createChildLogger("org-budget");
+  // 組織キーで動いているセッションの会社ごとの数 (予算の画面の同時セッション。 持ち主の判断 D8)。
+  const orgKeyActiveSessions = new OrgBudgetSessionsRepo(db);
   const orgBudget = createOrgBudgetRuntime({
     db,
     dbPath,
@@ -2428,6 +2431,8 @@ export async function startBackend(): Promise<BackendHandle> {
     bindings: actioBindings, listCategories: readAutoLoopCategories,
     delegation: delegationService, runs: delegationRepo, sessions: repo, queue: delegationQueue, research: researchTools,
     transcriptLogs,
+    // 画面に実効値と理由を出すための予算の状態 (組織キーで巡回するとき入る「Cc 自身」の枠・本社・組織の段。 持ち主の判断 D9)。
+    budgetState: async () => ({ kind: "verdict", verdict: await selfLaunchVerdict(orgBudget.store, { nowMs: Date.now(), vendor: "anthropic" }) }),
     endSession: async (sessionId) => {
       const session = repo.findSession(sessionId);
       if (!session) throw new Error("auto-loop session not found");
@@ -2921,15 +2926,13 @@ export async function startBackend(): Promise<BackendHandle> {
   // 公開ホスト (spec/feature/web-sso.md)。設定が欠けていれば readWebSsoConfig が投げて起動を止める。
   const webSsoConfig = readWebSsoConfig(process.env);
   const webSso = webSsoConfig ? createWebSsoGate(webSsoConfig) : null;
-  const confluxCaps = createCompanySessionCaps({
-    sessions: repo, headOfficeMax: () => adminState.getHeadOfficeMaxSessions(), subsidiaries: subsidiaryRepo,
-  });
   const conflux = createConfluxRuntime({
     db, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
     revisor: revisorClient, publicHost: webSsoConfig?.publicHost,
     breaker: () => managementRuntime.breaker.snapshot(),
     instructions: agentInstructions.routes.service,
-    canLaunch: (id) => !isCostBlocked() && confluxCaps.check(id).allowed,
+    // 会社の同時セッション上限は組織キーのセッションだけを数える (org-key-budget.md §6.1・D8)。 Conflux の起動は個人契約なので見ない。
+    canLaunch: () => !isCostBlocked(),
     writePrompt: (prompt) => delegationService.writeAdHocPrompt(prompt),
   });
   if (webSsoConfig) log.info({ publicHost: webSsoConfig.publicHost }, "public host requires a Cernere enterprise session");
@@ -2981,6 +2984,7 @@ export async function startBackend(): Promise<BackendHandle> {
     adminActorToken,
     orgBudgetAdmin: orgBudget.admin,
     orgBudgetKeyring: orgBudget.keyring,
+    orgKeyActiveSessions: () => orgKeyActiveSessions.activeByCompany(),
     internalActorToken,
     succession: successionRuntime.succession,
     repoAgents: successionRuntime.repoAgents,

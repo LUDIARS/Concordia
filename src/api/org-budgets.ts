@@ -18,10 +18,16 @@ import type { PersonLimitDefaults } from "../org-budget/budget-defaults.js";
 import type { CompanyTierConfig, PersonLimitOverride } from "../org-budget/budget-limits.js";
 import { ORG_BUDGET_VENDORS, type OrgBudgetVendor } from "../org-budget/budget-tier.js";
 import type { AdminWriteError, AdminWriteResult, OrgBudgetAdmin, TierUsageView } from "../org-budget/org-budget-admin.js";
+import { buildOrgKeySessionCapRows } from "../org-budget/org-key-session-caps.js";
 
 export interface OrgBudgetsApiDeps {
   admin: OrgBudgetAdmin;
   authorize: AdminActorGuard;
+  /**
+   * 会社 ID ごとの、 組織キーで動いているセッションの数 (同時セッション上限と並べて出す。 持ち主の判断 D8)。
+   * 未注入なら 0 として出す。
+   */
+  activeSessionsByCompany?: () => ReadonlyMap<string, number>;
   nowMs?: () => number;
 }
 
@@ -167,10 +173,20 @@ export function orgBudgetsRouter(deps: OrgBudgetsApiDeps): Hono {
     }));
   });
 
-  const companiesOut = async () => (await admin.companies(now())).map((company) => ({
-    company_id: company.companyId, name: company.name, head_office: company.headOffice, required_missing: company.requiredMissing,
-    config: companyOut(company.config), usage: usageOut(company.usage),
-  }));
+  const companiesOut = async () => {
+    const companies = await admin.companies(now());
+    // 同時セッション: 組織キーのセッションだけを数え、 会社の段の上限と並べる (spec §6.1 の 5・D8)。
+    const caps = new Map(buildOrgKeySessionCapRows({ companies, active: deps.activeSessionsByCompany?.() ?? new Map() })
+      .map((row) => [row.company_id, row]));
+    return companies.map((company) => {
+      const cap = caps.get(company.companyId);
+      return {
+        company_id: company.companyId, name: company.name, head_office: company.headOffice, required_missing: company.requiredMissing,
+        config: companyOut(company.config), usage: usageOut(company.usage),
+        sessions: { active: cap?.active ?? 0, max: cap?.max ?? null, max_per_person: cap?.max_per_person ?? null, reached: cap?.reached ?? false },
+      };
+    });
+  };
   app.get("/companies", async (c) => c.json({ companies: await companiesOut() }));
   app.get("/companies/:companyId", async (c) => {
     const company = (await companiesOut()).find((entry) => entry.company_id === c.req.param("companyId"));

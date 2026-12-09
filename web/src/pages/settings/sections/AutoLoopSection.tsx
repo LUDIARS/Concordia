@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type AutoLoopCounts, type AutoLoopStatus } from "../../../api.js";
+import { AutoLoopEffectiveState } from "./AutoLoopEffectiveState.js";
 
 const COUNTS = {
   waiting: "待ち",
@@ -116,6 +117,7 @@ export function AutoLoopSection() {
       {readError && <p role="status" className="text-sm">状況を更新できませんでした。</p>}
       {!status && !readError && <p role="status" className="text-sm">読み込み中</p>}
       {status && <>
+        <AutoLoopEffectiveState effective={status.effective} />
         <div className="space-y-1.5 rounded-md border border-border p-3">
           <h3 className="text-sm font-medium">全体</h3>
           <label className="flex items-center justify-between gap-3 text-sm">

@@ -2,25 +2,29 @@
  * 保存期間の掃除が最後に成功した時刻 (schema_meta の 1 行)。 再起動をまたいで「今夜はもう済んだか」
  * 「24 時間を超えて止まっていたか」を判定するために持つ (src/retention/sweep-schedule.ts)。
  *
+ * DB は非同期の口越しに触る (spec/design/db-port.md)。
+ *
  * SRP: schema_meta の該当キーの読み書きだけ。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 const LAST_SUCCESS_KEY = "retention.last_success_at";
 
 export class RetentionStateRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  lastSuccessMs(): number | null {
-    const row = this.db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get(LAST_SUCCESS_KEY) as { value: string } | undefined;
+  async lastSuccessMs(): Promise<number | null> {
+    const row = await queryOne<{ value: string }>(this.db, `SELECT value FROM schema_meta WHERE key = ?`, [LAST_SUCCESS_KEY]);
     const value = row ? Number(row.value) : NaN;
     return Number.isFinite(value) ? value : null;
   }
 
-  recordSuccess(nowMs: number): void {
-    this.db.prepare(
+  async recordSuccess(nowMs: number): Promise<void> {
+    await this.db.exec(
       `INSERT INTO schema_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    ).run(LAST_SUCCESS_KEY, String(Math.floor(nowMs)));
+      [LAST_SUCCESS_KEY, String(Math.floor(nowMs))],
+    );
   }
 }

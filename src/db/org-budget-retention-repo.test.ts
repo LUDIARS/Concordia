@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RetentionPolicyError } from "../retention/policy.js";
 import { createRetentionRuntime } from "../retention/retention-runtime.js";
 import { OrgBudgetRetentionRepo } from "./org-budget-retention-repo.js";
@@ -81,7 +81,7 @@ describe("保存期間の掃除に載せた組織キー予算の手順", () => {
     db.prepare(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, created_at) VALUES ('discord', 'h1', 1, 'policy_violation', ?), ('discord', 'h2', 1, 'policy_violation', ?)`)
       .run(NOW - 400 * DAY, NOW - 10 * DAY);
     const runtime = createRetentionRuntime({
-      db, env: {}, logArchiveDir: null, channelArchiveDir: null, delegationPromptsDir: null, logRowRetentionDays: 7,
+      db: testDbPort(db), env: {}, logArchiveDir: null, channelArchiveDir: null, delegationPromptsDir: null, logRowRetentionDays: 7,
       log: { info: () => {}, warn: () => {} }, nowMs: () => NOW,
     });
     const result = await runtime.run();
@@ -95,7 +95,7 @@ describe("保存期間の掃除に載せた組織キー予算の手順", () => {
     db.prepare(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, created_at) VALUES ('discord', 'h1', 1, 'policy_violation', ?)`)
       .run(NOW - 40 * DAY);
     const make = (value: string) => createRetentionRuntime({
-      db, env: { CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS: value }, logArchiveDir: null, channelArchiveDir: null,
+      db: testDbPort(db), env: { CONCORDIA_POLICY_VIOLATION_BLOCK_RETENTION_DAYS: value }, logArchiveDir: null, channelArchiveDir: null,
       delegationPromptsDir: null, logRowRetentionDays: 7, log: { info: () => {}, warn: () => {} }, nowMs: () => NOW,
     });
     expect(() => make("0")).toThrow(RetentionPolicyError);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RetentionPolicyError } from "./policy.js";
 import { createRetentionRuntime } from "./retention-runtime.js";
 
@@ -17,7 +17,7 @@ const silentLog = { info: () => {}, warn: () => {} };
 describe("createRetentionRuntime", () => {
   it("fails at composition time when a period env is invalid", () => {
     expect(() => createRetentionRuntime({
-      db: makeTestDb(), env: { CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS: "abc" },
+      db: testDbPort(makeTestDb()), env: { CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS: "abc" },
       logArchiveDir: null, channelArchiveDir: null, delegationPromptsDir: null, logRowRetentionDays: 7, log: silentLog,
     })).toThrow(RetentionPolicyError);
   });
@@ -42,7 +42,7 @@ describe("createRetentionRuntime", () => {
       .run(Math.floor(now / 1000) - 40 * 24 * 60 * 60, JSON.stringify({ discord_user_id: "1" }));
 
     const runtime = createRetentionRuntime({
-      db, env: {}, logArchiveDir, channelArchiveDir, delegationPromptsDir, logRowRetentionDays: 7, log: silentLog, nowMs: () => now,
+      db: testDbPort(db), env: {}, logArchiveDir, channelArchiveDir, delegationPromptsDir, logRowRetentionDays: 7, log: silentLog, nowMs: () => now,
     });
     const result = await runtime.run();
 
@@ -58,7 +58,7 @@ describe("createRetentionRuntime", () => {
     const db = makeTestDb();
     let now = Date.UTC(2026, 11, 5, 17, 0, 0);
     const runtime = createRetentionRuntime({
-      db, env: {}, logArchiveDir: null, channelArchiveDir: null, delegationPromptsDir: null, logRowRetentionDays: 7,
+      db: testDbPort(db), env: {}, logArchiveDir: null, channelArchiveDir: null, delegationPromptsDir: null, logRowRetentionDays: 7,
       log: silentLog, nowMs: () => now,
     });
     expect(await runtime.tick({ inNightWindow: true })).not.toBeNull();

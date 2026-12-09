@@ -33,7 +33,8 @@ import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
-import { openDb, closeDb } from "../db/index.js";
+import { openDbPort, closeDb } from "../db/index.js";
+import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
@@ -743,7 +744,10 @@ export async function startBackend(): Promise<BackendHandle> {
 
   const dbPath = cfg.dbPath;
 
-  const db = openDb(dbPath);
+  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
+  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  const dbPort = await openDbPort(dbPath);
+  const db = legacySqliteDatabase(dbPort);
   const repo = new SessionsRepo(db);
   const retiredConsultEnv = retiredConsultEnvSet(process.env);
   if (retiredConsultEnv.length > 0) {
@@ -2070,7 +2074,7 @@ export async function startBackend(): Promise<BackendHandle> {
     log: { warn: (message) => log.warn(message) },
   }));
   const retention = createRetentionRuntime({
-    db,
+    db: dbPort,
     env: process.env,
     logArchiveDir,
     channelArchiveDir: join(process.cwd(), "logs", "channel-archives"),

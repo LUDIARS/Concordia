@@ -1,0 +1,121 @@
+# 非同期の DB の口 (Postgres 移行の C-1)
+
+Concordia の DB を SQLite (better-sqlite3、同期) から Postgres へ移すための、最初の段 (段階 A「非同期の口」)。
+呼ぶ側を `await` する 1 つの口越しに DB へ触る形へ直し、中身はまだ SQLite のまま動かす。
+後で Postgres の driver (移行の C-7) を同じ口に差し込む。
+
+この文書は口の芯 (C-1) の決まりを書く。呼ぶ側の置き換え (C-2〜C-5) は、この決まりに沿って進める。
+
+## 1. 範囲
+
+| C-1 で入れたもの | ファイル |
+|---|---|
+| 口の型 | `src/db/port/types.ts` |
+| 口 (呼び出しの並べ方、トランザクションの始め方と終わり方、誤用の検査) | `src/db/port/db-port.ts`、`serial-turns.ts` |
+| 長いトランザクションを作らない決まりとその検査 | `src/db/port/transaction-handle.ts` |
+| エラー | `src/db/port/errors.ts` |
+| better-sqlite3 の driver | `src/db/port/sqlite-driver.ts` |
+| 移行の間の橋渡しの見張り | `src/db/port/sqlite-legacy-gate.ts` |
+| 方言の吸収 (表の有無) | `src/db/port/schema-introspection.ts` |
+| `openDb` の口の版 (`openDbPort`) | `src/db/index.ts` |
+| migrator の口の版と、同期の版との共有部分 | `src/db/port-migrator.ts`、`src/db/migration-plan.ts`、`src/db/migrator.ts` |
+| retention の芯 (掃除の手順・期限切れの SQL・最後の成功時刻) | `src/retention/retention-sweep.ts`、`retention-runtime.ts`、`src/db/retention-expiry-repo.ts`、`src/db/retention-state-repo.ts` |
+
+本体と各 worker (chat・control・cost・workflow・glab-unity-hub) は `openDbPort` で DB を開く。
+migration は口の上で当たる。呼ぶ側の大部分 (repo) はまだ同期のままで、§5 の橋渡しで同じ接続を使う。
+
+## 2. 口の形
+
+```ts
+interface DbPort {
+  kind: "sqlite" | "postgres";
+  query<T>(sql, params?): Promise<T[]>;          // 行の配列
+  exec(sql, params?): Promise<{ changes }>;       // 1 文 (DDL・更新・削除)
+  transaction<T>(run: (tx) => Promise<T> | T, { mode?: "write" | "read", limits? }): Promise<T>;
+  close(): Promise<void>;
+  closed: boolean;
+}
+```
+
+- SQL の置き場所は `?` (SQLite の書き方)。Postgres の driver は `$n` に直して渡す (C-7 で決める)。
+- 値は `string | number | bigint | Buffer | null`。真偽値は渡さない (SQLite の表は 0/1 で持つ)。
+- `transaction` の `write` は書き込みのロックを先に取る (SQLite の `BEGIN IMMEDIATE`)。`read` は同じスナップショットで読む (`BEGIN`)。
+- `run` が投げたら rollback して投げ直す。commit に失敗したときも rollback する。
+- 1 行だけ欲しいときは `queryOne(db, sql, params)`。
+
+driver の形 (`DbDriver`) は `kind`・`singleConnection`・`query`・`exec`・`begin(mode)`・`close`。
+`begin` が返す接続 (`DbDriverConnection`) は `query`・`exec`・`commit`・`rollback` と、任意の `verify` (driver に固有の決まり)・`release` (終わった後の片付け) を持つ。
+`singleConnection` の driver (better-sqlite3) では、口が呼び出しを 1 本ずつに並べ、トランザクションの途中に別の呼び出しの SQL を割り込ませない。
+
+## 3. 長いトランザクションを作らない決まり
+
+書き込みのトランザクションは、SQLite では DB ファイル全体の書き込みロックを握り、better-sqlite3 では
+その間イベントループも止まる。Postgres では開いている間 VACUUM が古い版を消せず、消したはずの本文が残る
+(`spec/data/log-retention.md`)。決まりを呼ぶ側の注意に任せず、口が測って破る。
+
+| 決まり | 既定 | 破ったとき |
+|---|---|---|
+| 始めてから終わるまで | 10 秒 (`maxDurationMs`) | `TransactionLimitError` (`duration`)、rollback |
+| DB の操作と操作の間 | 2 秒 (`maxIdleMs`) | `TransactionLimitError` (`idle`)、rollback |
+| SQLite: イベントループへ戻らない | — | `TransactionLimitError` (`yielded`)、rollback |
+| 終わったトランザクションの口を使わない | — | `TransactionClosedError` |
+
+- SQLite の driver の操作はすべて同期で終わるので、正しく書いたトランザクションはイベントループへ戻らない。
+  始めたときに `setImmediate` を仕掛け、それが走ったら (タイマー・ネットワーク・ファイルなど DB 以外を await した印) 次の操作か終わりの確認で止める。
+  Postgres では往復のたびにイベントループへ戻るのでこの確かめ方は使えないが、SQLite で通るように直したトランザクションは、Postgres でも DB 以外を待たない短いトランザクションになる。
+- トランザクションの中でしてよいのは、tx の `query`・`exec` と、その結果を使う同期の計算だけ。
+  ネットワーク・ファイル・子プロセス・タイマー・別の口は、トランザクションの前か後に置く。
+- 大きな掃除や書き直しは、1 つのトランザクションに詰めず、チャンクに割って 1 文ずつ (または小さなトランザクションごとに) 進める (retention の掃除はこの形。`src/retention/retention-sweep.ts`)。
+- 上限を緩めてよいのは、サービスを始める前に走る起動時の migration だけ (`MIGRATION_TRANSACTION_LIMITS`: 1 つの migration ごとに 300 秒 / 60 秒)。ほかの呼び出しで `limits` を渡さない。
+
+## 4. エラー
+
+| エラー | 意味 |
+|---|---|
+| `DbPortMisuseError` | 口の使い方の誤り。トランザクションの中で外側の口 (`port.query` など) を使った、入れ子にした、閉じた口を使った、口のトランザクションが開いている間に生の接続を使った (§5)、1 つの接続に 2 つ目の口を付けた |
+| `TransactionLimitError` | §3 の決まりを破った (`reason`: `duration`・`idle`・`yielded`)。rollback 済み |
+| `TransactionClosedError` | 終わったトランザクションの口を使った |
+| driver のエラー | SQL の失敗。そのまま投げる |
+
+## 5. 移行の間の橋渡し
+
+C-2〜C-5 が終わるまで、同期の repo と口が **同じ better-sqlite3 の接続** を使う (1 プロセスに接続は 1 本のまま)。
+
+- 入口: `openDbPort(path)` が接続を開き、口を付け、口の上で migration を当てる。同期の repo へは
+  `legacySqliteDatabase(port)` (または `currentDb()`) で同じ接続を渡す。**新しいコードでこの 2 つを増やさない。** 呼ぶ側を口へ移したら、その呼び出しを消す。
+- 同期の版 `openDb(path)`・`applyMigrations(db)`・`runMigrations(db, …)` は、テストと、まだ同期で開く経路のために残す。手順は口の版と同じ (§7)。
+- 見張り (`sqlite-legacy-gate.ts`): 口のトランザクションは `BEGIN IMMEDIATE` を接続に張ったまま await を挟む。
+  その間に同期の repo が同じ接続へ書くと、その書き込みは口のトランザクションの中に入り、口が rollback すると一緒に消える
+  (better-sqlite3 の `db.transaction()` は SAVEPOINT になって黙って入れ子になる)。これを黙って起こさないよう、
+  口のトランザクションが開いている間の接続の直接の呼び出し (`prepare` した文の `run`・`get`・`all`・`iterate`、`exec`、`pragma`、`transaction`) を `DbPortMisuseError` で止める。
+  口のトランザクションが開いていないときは何もしない (org-budget の予約の `BEGIN IMMEDIATE` などの動きは変わらない)。
+- 例外: SQLite に固有の凍結した migration (`up(db)`) は、口のトランザクションの中で `withSqliteNative(tx, fn)` を通して生の接続を同期で使う。ほかでは使わない。
+
+§3 の `yielded` の検査があるので、口のトランザクションの間にタイマーやネットワークの続きから同期の repo が走ることは起きない
+(起きたらトランザクションの側が失敗する)。残るのは、同じマイクロタスクの並びの中で別の処理が同期の repo を呼ぶ場合で、これを見張りが止める。
+つまり **ひとまとまりの処理 (同じトランザクションに入る書き込み) は、まとめて口へ移す** 。半分だけ移すと見張りに止められる。
+
+## 6. 方言
+
+- 口の上の SQL は、いまは SQLite の書き方。Postgres で書き方が変わる所 (`INSERT OR REPLACE`、`json_extract`、`rowid`、`PRAGMA`、`sqlite_master` など) は C-7 で直す。
+- 表の有無は `hasTable(db, name)` (`schema-introspection.ts`) を使い、`sqlite_master` を呼ぶ側に書かない。Postgres の版は C-7 で足す (いまは黙って false を返さず投げる)。
+- SQLite にしか無い後始末 (`PRAGMA wal_checkpoint`) は `port.kind === "sqlite"` のときだけ呼ぶ。Postgres の版 (VACUUM など) は C-8。
+
+## 7. migration
+
+- 手順 (同期の版と口の版で同じ。共有部分は `migration-plan.ts`):
+  1. 当て済みの行をすべて checksum で確かめる。食い違えば何も当てずに止める。
+  2. まだの migration を 1 つずつ、その台帳の行と一緒に短いトランザクション (`BEGIN IMMEDIATE`) で当てる。
+     トランザクションの中で台帳を読み直し、別のプロセスが先に当てていれば飛ばす。
+  3. `schema_meta` の `version` を進める。
+- 前は全部の migration を 1 つのトランザクションで当てていた。1 つずつに区切ったので、途中で失敗すると、それより前の migration は当たったまま残る (失敗した migration とその台帳の行は rollback される)。次の起動で続きから当たる。
+- SQLite の台帳 (凍結した番号付き migration) は `up(db)` (better-sqlite3) のまま持つ。口の版は `sqliteMigrationsOnPort` で `withSqliteNative` に包んで当てる。
+- Postgres は新しい台帳を 1 から始める (移行の設計の決まり)。その migration は `PortMigration` (`up(tx)` で tx だけを使う) で書き、`migrateOnPort` で当てる。台帳の SQL は両方の方言で通る書き方にしてある。
+
+## 8. 呼ぶ側を口へ移す手順 (C-2〜C-5)
+
+1. repo のコンストラクタの引数を `DbQueryable` (`DbPort` か `DbTransaction`) にし、メソッドを `async` にする。`this.db.prepare(sql).run(...)` を `await this.db.exec(sql, [...])` に、`.get()` を `queryOne`、`.all()` を `query` にする。
+2. `db.transaction(() => …)()` / `.immediate()` は `await port.transaction(async (tx) => …)` にし、中では tx だけを使う。トランザクションの中で DB 以外のものを待っていた所は、前か後へ出す (§3)。
+3. 呼ぶ側を `await` に直す。同じトランザクションに入る書き込みはまとめて移す (§5)。
+4. テストは `makeTestDbPort()` (`tests/helpers/db.ts`) で口を受け取る。準備と確かめの SQL は同じ接続の `db` を使ってよい (口のトランザクションの外なら見張りに止められない)。
+5. 移し終えたら、その repo を作るための `legacySqliteDatabase` / `currentDb` の呼び出しを消す。

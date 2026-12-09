@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { loadConfig } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
-import { openDb, closeDb } from "./db/index.js";
+import { openDbPort, closeDb } from "./db/index.js";
+import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
 import { ExcubitorClient } from "./excubitor/client.js";
@@ -55,7 +56,10 @@ async function main(): Promise<void> {
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
   const cfg = loadConfig();
-  const db = openDb(cfg.dbPath);
+  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
+  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  const dbPort = await openDbPort(cfg.dbPath);
+  const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(db);
   const projectCodes = new ProjectCodesRepo(db);
   const contextLinks = createContextLinkResolver(new ExcubitorClient());

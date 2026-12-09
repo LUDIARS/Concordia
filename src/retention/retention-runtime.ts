@@ -4,11 +4,15 @@
  * 成功時刻の記録、 WAL の切り詰めを受け持つ。
  *
  * 期間の env が不正なら組み立ての時点で投げる (起動時に気付ける。黙って既定に戻さない)。
+ *
+ * DB は非同期の口 (spec/design/db-port.md) 越しに触る。 まだ同期で書かれた repo (ワンショットの記録・組織キー
+ * 予算) は、 移行の間の橋渡し (`legacySqliteDatabase`) で同じ接続を受け取る。 それらの repo を口へ移す
+ * タスク (C-3・C-5) で、 この橋渡しを消す。
  */
 
-import type Database from "better-sqlite3";
-
 import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
+import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
+import type { DbPort } from "../db/port/types.js";
 import { RetentionExpiryRepo } from "../db/retention-expiry-repo.js";
 import { RetentionStateRepo } from "../db/retention-state-repo.js";
 import { pruneExpiredArchiveFiles } from "./file-pruner.js";
@@ -23,7 +27,7 @@ export interface RetentionRuntimeLog {
 }
 
 export interface RetentionRuntimeDeps {
-  readonly db: Database.Database;
+  readonly db: DbPort;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly logArchiveDir: string | null;
   readonly channelArchiveDir: string | null;
@@ -48,9 +52,10 @@ export interface RetentionRuntime {
 
 export { ORG_BUDGET_ADMIN_LOG_DAYS, ORG_BUDGET_PERSON_MARK_DAYS } from "./org-budget-retention-steps.js";
 
-function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] {
+function dbSteps(db: DbPort, nowMs: () => number): RetentionDbStep[] {
   const expiry = new RetentionExpiryRepo(db);
-  const oneShots = new CostOneShotCallsRepo(db);
+  // 移行の間の橋渡し (C-3 でワンショットの記録を口へ移すまで)。
+  const oneShots = new CostOneShotCallsRepo(legacySqliteDatabase(db));
   const body = (policy: RetentionPolicy) => policy.humanMessageBodyDays;
   const metadata = (policy: RetentionPolicy) => policy.personalMetadataDays;
   return [
@@ -64,14 +69,15 @@ function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] 
     { name: "chat-reactions", days: body, run: (cutoff, limit) => expiry.deleteReactions(cutoff, limit) },
     { name: "discord-message-map", days: body, run: (cutoff, limit) => expiry.deleteDiscordMessageMap(cutoff, limit) },
     { name: "federation-outbox", days: body, run: (cutoff, limit) => expiry.deleteFederationOutbox(cutoff, limit) },
-    { name: "one-shot-prompts", days: (p) => p.oneShotPromptDays, run: (cutoff, limit) => oneShots.clearPromptsOlderThan(cutoff, limit, nowMs()) },
-    { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
+    { name: "one-shot-prompts", days: (p) => p.oneShotPromptDays, run: async (cutoff, limit) => oneShots.clearPromptsOlderThan(cutoff, limit, nowMs()) },
+    { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: async (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
     { name: "chat-ids", days: metadata, run: (cutoff, limit) => expiry.stripChatIds(cutoff, limit) },
     { name: "conversation-authors", days: metadata, run: (cutoff, limit) => expiry.stripConversationAuthors(cutoff, limit) },
     { name: "consult-api-requester-ids", days: metadata, run: (cutoff, limit) => expiry.stripConsultApiRequesterIds(cutoff, limit) },
     { name: "erasure-log", days: metadata, run: (cutoff, limit) => expiry.deleteErasureLog(cutoff, limit) },
     // 組織キー予算の表と止めた依頼者の印 (spec/feature/org-key-budget.md §10.3)。
-    ...orgBudgetRetentionSteps(db),
+    // 移行の間の橋渡し (組織キー予算の repo を口へ移すまで)。
+    ...orgBudgetRetentionSteps(legacySqliteDatabase(db)),
   ];
 }
 
@@ -103,11 +109,12 @@ export function createRetentionRuntime(deps: RetentionRuntimeDeps): RetentionRun
       fileSteps: files,
       dbSteps: steps,
     });
-    if (result.errors.length === 0) state.recordSuccess(nowMs());
+    if (result.errors.length === 0) await state.recordSuccess(nowMs());
     // 消した行の旧いページが WAL に残らないよう、 掃除のあとに WAL を切り詰める (spec §6.2)。
-    // 読み手が居て切り詰めきれなくても失敗にはしない (次の夜にまた試す)。
+    // 読み手が居て切り詰めきれなくても失敗にはしない (次の夜にまた試す)。 Postgres の版の後始末
+    // (VACUUM など) は移行の C-8 で足す。
     try {
-      deps.db.pragma("wal_checkpoint(TRUNCATE)");
+      if (deps.db.kind === "sqlite") await deps.db.query("PRAGMA wal_checkpoint(TRUNCATE)");
     } catch (error) {
       deps.log.warn({ err: (error as Error).message }, "wal checkpoint after retention sweep failed");
     }
@@ -117,7 +124,7 @@ export function createRetentionRuntime(deps: RetentionRuntimeDeps): RetentionRun
 
   const tick = async (input: { inNightWindow: boolean }): Promise<RetentionSweepResult | null> => {
     const due = shouldRunRetentionSweep({
-      nowMs: nowMs(), inNightWindow: input.inNightWindow, lastSuccessMs: state.lastSuccessMs(), lastAttemptMs,
+      nowMs: nowMs(), inNightWindow: input.inNightWindow, lastSuccessMs: await state.lastSuccessMs(), lastAttemptMs,
     });
     return due ? run() : null;
   };

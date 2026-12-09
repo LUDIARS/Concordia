@@ -4,6 +4,8 @@
 
 import type Database from "better-sqlite3";
 import { runMigrations, type NumberedMigration } from "./migrator.js";
+import { runSqliteMigrationsOnPort } from "./port-migrator.js";
+import type { DbPort } from "./port/types.js";
 import { TASK_MD_CONTENT_RULE, TASK_STATE_DB_RULE } from "./taskflow-v2-instructions.js";
 import { PROJECT_NOTIFICATION_SEEDS, applyProjectNotificationSeeds } from "./project-notification-seed.js";
 import { migrateTaskflowV3Instructions } from "./taskflow-v3-instructions.js";
@@ -1170,14 +1172,31 @@ const DELEGATION_COORDINATION_INDEXES: string[] = [
      ON delegation_runs(target_provider, effective_model, effort_bucket, status, created_at DESC)`,
 ];
 
-export function applyMigrations(db: Database.Database): void {
+/**
+ * 接続ごとの設定。 migration より前に、 口を付ける前の接続へ当てる (口の見張りが付いた後でも、
+ * 口のトランザクションの外なら当てられる)。
+ */
+export function configureConnection(db: Database.Database): void {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   // 同一 DB ファイルを本体と cost-worker の 2 プロセスが開く (WAL でも writer は 1 つ)。
   // 競合時に即 SQLITE_BUSY で throw させず 5s まで待つことを明示する。 better-sqlite3 は
   // 同期 API なのでこの待ちはイベントループを塞ぐ — 値を大きくしすぎないこと。
   db.pragma("busy_timeout = 5000");
+}
+
+/**
+ * 同期の版 (移行の間の橋渡し)。 テストの makeTestDb と、 まだ同期で開く経路が使う。 本番の起動は
+ * 口の版 `applyMigrationsOnPort` を使う (src/db/index.ts の openDbPort)。
+ */
+export function applyMigrations(db: Database.Database): void {
+  configureConnection(db);
   runMigrations(db, MIGRATIONS, SCHEMA_VERSION);
+}
+
+/** 口の上で SQLite の台帳を当てる。 接続の設定 (configureConnection) は先に済ませておく。 */
+export function applyMigrationsOnPort(port: DbPort): Promise<number[]> {
+  return runSqliteMigrationsOnPort(port, MIGRATIONS, SCHEMA_VERSION);
 }
 
 /**

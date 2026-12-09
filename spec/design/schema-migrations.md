@@ -11,6 +11,9 @@
 (`STATEMENTS` / `COLUMN_ADDITIONS` / `DELEGATION_COORDINATION_INDEXES`) も適用済みなので
 同じ扱いで、 「新しいテーブルだから baseline に足しておく」 は禁止。
 
+migration は 1 つずつ、 その台帳の行と一緒に短いトランザクションで当たる。 本番の起動は非同期の DB の口の上で
+当てる (手順と、 SQLite の凍結した台帳の扱いは [非同期の DB の口](db-port.md) §7)。
+
 ## なぜ
 
 `runMigrations` は `schema_migrations` に保存した checksum と実装を突き合わせ、 食い違えば

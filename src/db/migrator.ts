@@ -1,6 +1,10 @@
-import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 
+import { LEDGER_STATEMENTS, LEDGER_SQL, migrationChecksum, orderMigrations, verifyAppliedMigration, type LedgerRow } from "./migration-plan.js";
+
+export { migrationChecksum };
+
+/** SQLite の台帳 (1〜) の migration。 凍結した台帳なので SQLite に固有の `up(db)` のまま持つ (spec/design/db-port.md §7)。 */
 export interface NumberedMigration {
   version: number;
   name: string;
@@ -8,66 +12,54 @@ export interface NumberedMigration {
   up(db: Database.Database): void;
 }
 
-export function migrationChecksum(migration: Pick<NumberedMigration, "version" | "name" | "source">): string {
-  return createHash("sha256")
-    .update(`${migration.version}\n${migration.name}\n${migration.source}`, "utf8")
-    .digest("hex");
-}
-
 /**
  * The only schema writer. BEGIN IMMEDIATE serializes competing processes,
  * while the ledger checksum prevents an applied migration from being edited.
- * Schema changes, backfills, the ledger row, and schema_meta advance atomically.
+ * Every applied row is verified before anything new is applied; then each
+ * pending migration applies with its ledger row in its own short transaction
+ * (spec/design/db-port.md §7), re-reading the ledger inside the transaction so
+ * a competing process that got there first is skipped.
+ *
+ * 同期の版 (移行の間の橋渡し)。 本番の起動は口の版 (port-migrator.ts の runSqliteMigrationsOnPort) を使い、
+ * これはテストの `applyMigrations(db)` が使う。 手順は口の版と同じ (migration-plan.ts を共有する)。
  */
 export function runMigrations(
   db: Database.Database,
   migrations: readonly NumberedMigration[],
   targetVersion: number,
 ): void {
-  const ordered = [...migrations].sort((a, b) => a.version - b.version);
-  const versions = new Set<number>();
-  for (const migration of ordered) {
-    if (!Number.isInteger(migration.version) || migration.version <= 0 || versions.has(migration.version)) {
-      throw new Error(`invalid or duplicate migration version: ${migration.version}`);
-    }
-    versions.add(migration.version);
-  }
+  const ordered = orderMigrations(migrations);
+  const checksums = new Map(ordered.map((migration) => [migration.version, migrationChecksum(migration)]));
 
-  const migrate = db.transaction(() => {
-    db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-      version    INTEGER PRIMARY KEY,
-      name       TEXT NOT NULL,
-      checksum   TEXT NOT NULL,
-      applied_at INTEGER NOT NULL
-    )`);
-    db.exec(`CREATE TABLE IF NOT EXISTS schema_meta (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )`);
-
-    const appliedRows = db.prepare(
-      `SELECT version, name, checksum FROM schema_migrations ORDER BY version`,
-    ).all() as Array<{ version: number; name: string; checksum: string }>;
+  if (ledgerExists(db)) {
+    const appliedRows = db.prepare(LEDGER_SQL.selectApplied).all() as LedgerRow[];
     const applied = new Map(appliedRows.map((row) => [row.version, row]));
     for (const migration of ordered) {
-      const checksum = migrationChecksum(migration);
       const prior = applied.get(migration.version);
+      if (prior) verifyAppliedMigration(migration, checksums.get(migration.version)!, prior);
+    }
+  }
+
+  for (const migration of ordered) {
+    const checksum = checksums.get(migration.version)!;
+    db.transaction(() => {
+      for (const statement of LEDGER_STATEMENTS) db.exec(statement);
+      const prior = db.prepare(LEDGER_SQL.selectOne).get(migration.version) as LedgerRow | undefined;
       if (prior) {
-        if (prior.name !== migration.name || prior.checksum !== checksum) {
-          throw new Error(`migration checksum mismatch at ${migration.version}:${migration.name}`);
-        }
-        continue;
+        verifyAppliedMigration(migration, checksum, prior);
+        return;
       }
       migration.up(db);
-      db.prepare(
-        `INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (?, ?, ?, ?)`,
-      ).run(migration.version, migration.name, checksum, Date.now());
-    }
-    db.prepare(
-      `INSERT INTO schema_meta(key, value) VALUES('version', ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    ).run(String(targetVersion));
-  });
+      db.prepare(LEDGER_SQL.insert).run(migration.version, migration.name, checksum, Date.now());
+    }).immediate();
+  }
 
-  migrate.immediate();
+  db.transaction(() => {
+    for (const statement of LEDGER_STATEMENTS) db.exec(statement);
+    db.prepare(LEDGER_SQL.upsertVersion).run(String(targetVersion));
+  }).immediate();
+}
+
+function ledgerExists(db: Database.Database): boolean {
+  return db.prepare(LEDGER_SQL.ledgerExists).get() !== undefined;
 }

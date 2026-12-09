@@ -4,7 +4,8 @@ import { loadConfig } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
 import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
 import { reportBuildStaleness } from "./runtime/build-freshness.js";
-import { closeDb, openDb } from "./db/index.js";
+import { closeDb, openDbPort } from "./db/index.js";
+import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
 import { ControlJobsRepo } from "./db/control-jobs-repo.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ControlJobWorker, makeControlJobExecutor } from "./control/control-job-worker.js";
@@ -22,7 +23,10 @@ async function main(): Promise<void> {
     else log.warn({ err }, message);
   });
   const config = loadConfig();
-  const db = openDb(config.dbPath);
+  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
+  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  const dbPort = await openDbPort(config.dbPath);
+  const db = legacySqliteDatabase(dbPort);
   const jobs = new ControlJobsRepo(db);
   const sessions = new SessionsRepo(db);
   const worker = new ControlJobWorker(jobs, {

@@ -10,7 +10,7 @@ const noYield = async () => {};
 /** `total` 件を `limit` ずつ消す手順。 */
 function countingStep(name: string, total: number, days = (p: typeof DEFAULT_RETENTION_POLICY) => p.humanMessageBodyDays) {
   let left = total;
-  const run = vi.fn((_cutoff: number, limit: number) => {
+  const run = vi.fn(async (_cutoff: number, limit: number) => {
     const n = Math.min(left, limit);
     left -= n;
     return n;
@@ -59,7 +59,7 @@ describe("runRetentionSweep", () => {
   });
 
   it("keeps going after a failing step and reports it", async () => {
-    const failing: RetentionDbStep = { name: "broken", days: () => 1, run: () => { throw new Error("no such table"); } };
+    const failing: RetentionDbStep = { name: "broken", days: () => 1, run: async () => { throw new Error("no such table"); } };
     const after = countingStep("after", 1);
     const result = await runRetentionSweep({
       policy: DEFAULT_RETENTION_POLICY, nowMs: () => NOW,

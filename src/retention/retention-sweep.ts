@@ -1,8 +1,9 @@
 /**
  * 保存期間を過ぎた本文・ID・退避ファイルを消す 1 周期 (application use case)。
  *
- * 同期の SQLite 更新とファイル削除がイベントループを止めないよう、 DB はチャンクに割って間に制御を
- * 返し、 手順ごとの上限に当たったら残りを次の周期へ回す (spec/data/log-retention.md §6.1)。
+ * DB の更新とファイル削除がイベントループを止めないよう、 DB はチャンクに割って間に制御を
+ * 返し、 手順ごとの上限に当たったら残りを次の周期へ回す (spec/data/log-retention.md §6.1)。 1 つのチャンクは
+ * 1 文で、 チャンクをまたぐトランザクションは張らない (長いトランザクションを作らない。 spec/design/db-port.md §3)。
  *
  * 1 つの手順が失敗しても他の手順は続ける。 失敗は結果に載せ、 呼び出し側がログへ出す。
  *
@@ -13,11 +14,11 @@ import { retentionCutoffMs, type RetentionPolicy } from "./policy.js";
 import type { PruneArchiveFilesResult } from "./file-pruner.js";
 import type { ArchiveFileKind } from "./expired-files.js";
 
-/** DB の手順 1 つ。 `run` は cutoff より古い対象を最大 `limit` 件消し、 消した件数を返す。 */
+/** DB の手順 1 つ。 `run` は cutoff より古い対象を最大 `limit` 件消し、 消した件数を返す (DB の口は非同期)。 */
 export interface RetentionDbStep {
   readonly name: string;
   readonly days: (policy: RetentionPolicy) => number;
-  readonly run: (cutoffMs: number, limit: number) => number;
+  readonly run: (cutoffMs: number, limit: number) => Promise<number>;
 }
 
 /** ファイルの手順 1 つ。 `days` は「ファイルの時刻 (名前か mtime) から何日で消すか」。 */
@@ -51,14 +52,14 @@ const defaultYield = (): Promise<void> => new Promise<void>((resolve) => { setIm
 
 /** `step` が 0 を返すか上限に達するまで繰り返す。上限で止めたら truncated。 */
 async function repeatChunks(
-  step: () => number,
+  step: () => Promise<number>,
   maxRows: number,
   yieldToLoop: () => Promise<void>,
 ): Promise<{ changed: number; truncated: boolean }> {
   let changed = 0;
   for (;;) {
     if (changed >= maxRows) return { changed, truncated: true };
-    const n = step();
+    const n = await step();
     changed += n;
     if (n === 0) return { changed, truncated: false };
     await yieldToLoop();

@@ -1,4 +1,9 @@
-/** Bounded, tool-free Codex invocation for patrol text; owns its temporary output. */
+/**
+ * Bounded, tool-free Codex invocation for patrol text; owns its temporary output.
+ *
+ * 組織キー (OpenAI) で呼ぶので、 起動の前に組織キー予算の「Cc 自身」の枠に予約する。 Codex は 1 回の実行の最大の費用を
+ * 出せない (codexOneShotEstimate) ので予約は通らず、 起動しない (閉じたまま。 spec/feature/separate-account-one-shot.md §10.2)。
+ */
 import { resolveModel } from "@ludiars/one-shot";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +13,10 @@ import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import { redactSecrets, separateAccountCodexLaunch, usableSeparateAccountKey } from "./separate-account-auth.js";
 import { separateAccountOpenAiKey } from "./separate-account-key.js";
 import { execFileSeparateAccountOneShot } from "./separate-account-spawn.js";
+import { orgKeyOneShotBudget } from "./org-key-one-shot-budget-slot.js";
+import { selfCaller } from "../org-budget/one-shot-caller.js";
+import { codexOneShotEstimate } from "../org-budget/one-shot-plan.js";
+import { oneShotRefusalMessage, type OneShotTicket } from "../org-budget/org-key-one-shot-budget.js";
 
 export function patrolCodexArgs(model: string, output: string): string[] {
   return ["exec", "--model", model, "-c", 'model_reasoning_effort="high"',
@@ -23,6 +32,8 @@ export interface CodexTextResult {
   stderr: string;
   /** 別アカウントのキーが無く起動しなかった (stderr に利用者向けの理由が入る。 キーの値は含まない)。 */
   separateAccountUnconfigured?: boolean;
+  /** 組織キー予算で止めて起動しなかった (stderr は `org_key_budget_refused:` で始まる)。 */
+  orgKeyBudgetRefused?: boolean;
 }
 
 export async function runPatrolCodex(prompt: string, timeoutMs: number): Promise<CodexTextResult> {
@@ -38,6 +49,7 @@ export async function runTextCodex(prompt: string, options: { timeoutMs: number;
   let ok = false;
   let stopReason: string | undefined;
   let secrets: string[] = [];
+  let ticket: OneShotTicket | null = null;
   try {
     const launch = await resolveCodexModelCommand({
       platform: process.platform, path: process.env.PATH ?? "", nodeExecutable: process.execPath,
@@ -58,6 +70,16 @@ export async function runTextCodex(prompt: string, options: { timeoutMs: number;
       return { ok: false, stdout: "", stderr: account.message, separateAccountUnconfigured: true };
     }
     secrets = apiKey ? [apiKey] : [];
+    // 組織キー予算: 呼ぶ前に最大の費用を「Cc 自身」の枠に予約する。 通らなければ起動しない。
+    const budget = orgKeyOneShotBudget();
+    const begun = budget
+      ? await budget.begin({ caller: selfCaller(options.purpose), vendor: "openai", model, estimate: codexOneShotEstimate({ model }), timeoutMs })
+      : { ok: false as const, message: oneShotRefusalMessage("budget_unavailable") };
+    if (!begun.ok) {
+      stopReason = "org_key_budget_refused";
+      return { ok: false, stdout: "", stderr: begun.message, orgKeyBudgetRefused: true };
+    }
+    ticket = begun.ticket;
     await mkdir(codexHome);
     const result = await new Promise<{ ok: boolean; stderr: string }>((resolve) => {
       const child = execFileSeparateAccountOneShot(launch.executable, [...launch.prefixArgs, ...account.args], {
@@ -79,6 +101,8 @@ export async function runTextCodex(prompt: string, options: { timeoutMs: number;
   } catch (error) {
     return { ok: false, stdout: "", stderr: redactSecrets((error as Error).message, secrets) };
   } finally {
+    // Codex の出力から usage を読まないので、 見積もり額のまま `estimated` で確定する。
+    await ticket?.settle({ model, usage: null });
     recordLocalOneShot({ ts: startedAt, service: "concordia", provider: "codex", command: "codex exec",
       model, cwd, prompt: redactSecrets(prompt, secrets), status: ok ? "ok" : "error", duration_ms: Date.now() - startedAt,
       metadata_json: JSON.stringify({ purpose: options.purpose, effort: "high", ...(stopReason ? { error: stopReason } : {}) }) });

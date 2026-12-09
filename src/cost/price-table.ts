@@ -11,7 +11,7 @@
  * 価格根拠 (2026-06 時点, claude-api skill / platform.claude.com):
  *   Fable 5     $10 / $50      Opus 5.5   $4 / $20      Opus 5 / 4.x $5 / $25
  *   Sonnet 5/4.x $3 / $15
- *   Haiku 4.5   $1  / $5
+ *   Haiku 4.5   $1  / $5      Haiku 5.5 $0.10 / $0.50 (入力 10 万トークン超は $0.50 / $2.50。 表は高い方)
  * Codex / GPT 等 Claude 以外は権威ある単価を持たないため **意図的に未登録**。
  * 未登録モデルは session-cost 側で「未価格トークン」として加算し、 USD には
  * 混ぜず明示する (無言で 0 円扱いにしない = no-silent-fallback)。
@@ -51,6 +51,9 @@ const TABLE: Array<readonly [RegExp, ModelPrice]> = [
   [/sonnet-5/, { inputPerMtok: 3, outputPerMtok: 15 }],
   [/sonnet-4/, { inputPerMtok: 3, outputPerMtok: 15 }],
   [/sonnet-3-7|3-7-sonnet|claude-3-5-sonnet|sonnet-3-5/, { inputPerMtok: 3, outputPerMtok: 15 }],
+  // Haiku 5.5 は 10 万トークンまでの入力で $0.10/$0.50、 超えると $0.50/$2.50。 表は 1 つの単価しか持てないので、
+  // 組織キー予算の見積もりと精算が実額を下回らないよう、 高い方 (10 万トークン超) を載せる (2026-12-09 確認)。
+  [/haiku-5/, { inputPerMtok: 0.5, outputPerMtok: 2.5 }],
   [/haiku-4/, { inputPerMtok: 1, outputPerMtok: 5 }],
   [/haiku-3-5|3-5-haiku/, { inputPerMtok: 0.8, outputPerMtok: 4 }],
   [/claude-3-haiku|haiku-3/, { inputPerMtok: 0.25, outputPerMtok: 1.25 }],

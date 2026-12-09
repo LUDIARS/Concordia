@@ -8,6 +8,9 @@
  * - 認証は別アカウント (組織名義の API キー) に固定する。 `--bare` で起動し、 キーは起動ごとに
  *   `ANTHROPIC_API_KEY` として子にだけ渡す。 キーが無ければ起動せず失敗を返す (個人ログインへ落とさない。
  *   separate-account-auth.ts、 spec/feature/separate-account-one-shot.md)
+ * - 組織キーで呼ぶので、 起動の前に最大の費用を組織キー予算の「Cc 自身」の枠に予約し、 終わったら実額で精算する。
+ *   予約が通らなければ起動しない。 usage を受けるため出力は json (画像の経路は stream-json) で受け、 呼び出し元へは
+ *   最後の回答の文だけを返す (spec/feature/separate-account-one-shot.md §10、 spec/feature/org-key-budget.md §6.2)
  */
 
 import { resolveModel } from "@ludiars/one-shot";
@@ -24,6 +27,13 @@ import {
   usableSeparateAccountKey,
 } from "./separate-account-auth.js";
 import { createSeparateAccountConfigDir } from "./separate-account-config-dir.js";
+import { claudeJsonOutcome, parseClaudeResultEvent } from "./claude-result.js";
+import { orgKeyOneShotBudget } from "./org-key-one-shot-budget-slot.js";
+import { selfCaller } from "../org-budget/one-shot-caller.js";
+import { claudeOneShotPlan, ONE_SHOT_DISALLOWED_TOOLS } from "../org-budget/one-shot-plan.js";
+import { claudeOneShotUsage } from "../org-budget/one-shot-usage.js";
+import { emptyOrgKeyCallUsage } from "../org-budget/budget-settlement.js";
+import { oneShotRefusalMessage, ORG_KEY_BUDGET_REFUSED, type OneShotTicket } from "../org-budget/org-key-one-shot-budget.js";
 import { separateAccountAnthropicKey } from "./separate-account-key.js";
 import { spawnSeparateAccountOneShot as spawn } from "./separate-account-spawn.js";
 import type { EvaluationImage } from "../team-discussion-conversation/evaluation-evidence.js";
@@ -80,6 +90,8 @@ export interface ClaudeRunResult {
   imageInputUnavailable?: boolean;
   /** 別アカウントのキーが無く起動しなかった (stderr に利用者向けの理由が入る。 キーの値は含まない)。 */
   separateAccountUnconfigured?: boolean;
+  /** 組織キー予算で止めて起動しなかった (stderr は `org_key_budget_refused:` で始まる。 金額・上限の値は含まない)。 */
+  orgKeyBudgetRefused?: boolean;
   exit_code: number | null;
   duration_ms: number;
 }
@@ -109,7 +121,19 @@ export interface RunClaudeOptions {
    * (ほかのツールは -p では許可を求められず使えない)。 conversationOnly とは併用しない。
    */
   allowedTools?: readonly string[];
+  /**
+   * 呼び出しの目的の名前 (組織キー予算のログに使う。 小文字の英数字・`-`・`:`)。 Cc 自身の推論だけに使う (CC-OKB-INV-11)。
+   * 省けば `one-shot`。
+   */
+  purpose?: string;
+  /** 道具を使う呼び出しの全体の上限 (USD、 `--max-budget-usd`)。 省けば ONE_SHOT_AGENTIC_BUDGET_USD。 */
+  maxBudgetUsd?: number;
 }
+
+/** json の出力を持つ上限 (これを超えた出力は result を読めないので usage が分からないものとして精算する)。 */
+const JSON_OUTPUT_LIMIT = 8_000_000;
+/** 道具を使わない呼び出しで呼び出し元へ返す文の上限。 */
+const CONVERSATION_OUTPUT_LIMIT = 16_000;
 
 /**
  * allowedTools を指定したときの claude の引数 (スラッシュコマンドなし・指定ツールだけ許す)。
@@ -183,6 +207,54 @@ export async function runClaude(
   }
   const secrets = [apiKey];
 
+  let model: string;
+  try {
+    model = resolveModel(opts.model, "claude");
+  } catch (e) {
+    await configDir.dispose();
+    return { ok: false, stdout: "", stderr: (e as Error).message, exit_code: null, duration_ms: 0 };
+  }
+  opts = { ...opts, model };
+  // 組織キー予算: 呼ぶ前に最大の費用を「Cc 自身」の枠に予約する。 通らなければ起動しない (個人のログインへ落とさない)。
+  const toolsAllowed = !opts.conversationOnly;
+  let plan;
+  try {
+    plan = claudeOneShotPlan({ model, prompt, imageCount: images?.length ?? 0, toolsAllowed, agenticBudgetUsd: opts.maxBudgetUsd });
+  } catch (e) {
+    log.warn({ err: (e as Error).message }, "claude one-shot plan failed");
+    plan = null;
+  }
+  const budget = orgKeyOneShotBudget();
+  const begun = budget
+    ? await budget.begin({ caller: selfCaller(opts.purpose), vendor: "anthropic", model, estimate: plan?.estimate ?? null, timeoutMs })
+    : { ok: false as const, reason: "budget_unavailable" as const, message: oneShotRefusalMessage("budget_unavailable") };
+  if (!begun.ok || !plan) {
+    await configDir.dispose();
+    const message = begun.ok ? oneShotRefusalMessage("uncountable") : begun.message;
+    if (begun.ok) await begun.ticket.settle({ model, usage: null });
+    log.warn({ reason: ORG_KEY_BUDGET_REFUSED }, "claude one-shot stopped by the organization key budget");
+    recordClaudeOneShot(prompt, opts, secrets, { startedAt, status: "error", exit_code: null, duration_ms: 0, error: message.split(":", 2).join(":") });
+    return { ok: false, stdout: "", stderr: message, orgKeyBudgetRefused: true, exit_code: null, duration_ms: 0 };
+  }
+  const ticket: OneShotTicket = begun.ticket;
+  const launchArgs = [...account.args, "--max-budget-usd", plan.cliBudgetUsd];
+  if (!images) launchArgs.push("--output-format", "json");
+  if (toolsAllowed) launchArgs.push("--disallowedTools", ONE_SHOT_DISALLOWED_TOOLS.join(","));
+  const launchEnv: NodeJS.ProcessEnv = { ...account.env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(plan.maxOutputTokens) };
+  let settlement: Promise<void> | null = null;
+  /**
+   * 出力の result から usage を読んで精算する (1 回だけ)。 読めなければ見積もり額のまま `estimated`。
+   * raw が null は「起動できず API を呼んでいない」(0 で精算)。
+   */
+  const settleFrom = (raw: string | null): void => {
+    if (settlement) return;
+    const event = raw === null ? null : parseClaudeResultEvent(raw);
+    const used = raw === null
+      ? { model, usage: emptyOrgKeyCallUsage() }
+      : event ? claudeOneShotUsage(event, model) : null;
+    settlement = ticket.settle({ model: used?.model ?? model, usage: used?.usage ?? null });
+  };
+
   const run = new Promise<ClaudeRunResult>((resolve) => {
     let out = "";
     let err = "";
@@ -190,17 +262,17 @@ export async function runClaude(
     let resolved = false;
 
     const file = launch.file;
-    const args = [...launch.prefixArgs, ...account.args];
+    const args = [...launch.prefixArgs, ...launchArgs, "--model", model];
 
     let child;
     let abortListener: (() => void) | undefined;
     const detachAbort = () => { if (abortListener) opts.signal?.removeEventListener("abort", abortListener); };
     try {
-      opts = { ...opts, model: resolveModel(opts.model, "claude") };
-      args.push("--model", opts.model!);
-      child = spawn(file, args, { env: account.env, cwd: opts.cwd });
+      child = spawn(file, args, { env: launchEnv, cwd: opts.cwd });
     } catch (e) {
       log.warn({ err: (e as Error).message }, "spawn claude failed");
+      // 起動できなかった (API を呼んでいない) ので 0 で精算する。
+      settleFrom(null);
       recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: "error",
@@ -219,7 +291,7 @@ export async function runClaude(
     }
 
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-      out = images ? (out + chunk).slice(-256_000) : opts.conversationOnly ? (out + chunk).slice(0, 16_000) : out + chunk;
+      out = images ? (out + chunk).slice(-256_000) : (out + chunk).slice(0, JSON_OUTPUT_LIMIT);
     });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
       err = opts.conversationOnly ? (err + chunk).slice(0, 4_000) : err + chunk;
@@ -234,7 +306,8 @@ export async function runClaude(
       if (timer) clearTimeout(timer);
       detachAbort();
       try { child.kill("SIGKILL"); } catch { /* already stopped */ }
-      resolve({ ok: false, stdout: images ? "" : out, stderr: "aborted", exit_code: null, duration_ms: Date.now() - startedAt });
+      settleFrom(out);
+      resolve({ ok: false, stdout: "", stderr: "aborted", exit_code: null, duration_ms: Date.now() - startedAt });
     };
 
     child.on("error", (e) => {
@@ -243,6 +316,7 @@ export async function runClaude(
       detachAbort();
       if (timer) clearTimeout(timer);
       log.warn({ err: e.message }, "claude CLI error");
+      settleFrom(out);
       recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: "error",
@@ -264,8 +338,11 @@ export async function runClaude(
       resolved = true;
       detachAbort();
       if (timer) clearTimeout(timer);
+      settleFrom(out);
       const imageResult = images ? claudeImageResult(out, err) : undefined;
-      const ok = code === 0 && (imageResult?.ok ?? true);
+      const jsonResult = images ? undefined : claudeJsonOutcome(out, code);
+      const ok = code === 0 && (imageResult?.ok ?? jsonResult?.ok ?? true);
+      const text = imageResult?.stdout ?? jsonResult?.stdout ?? out;
       recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
         status: ok ? "ok" : "error",
@@ -274,8 +351,8 @@ export async function runClaude(
       });
       resolve({
         ok,
-        stdout: imageResult?.stdout ?? out,
-        stderr: images ? "" : err,
+        stdout: opts.conversationOnly ? text.slice(0, CONVERSATION_OUTPUT_LIMIT) : text,
+        stderr: images ? "" : [err, jsonResult?.errorText ?? ""].filter(Boolean).join("\n"),
         ...(imageResult?.imageInputUnavailable ? { imageInputUnavailable: true } : {}),
         exit_code: code,
         duration_ms: Date.now() - startedAt,
@@ -290,6 +367,7 @@ export async function runClaude(
       log.warn({ duration_ms: Date.now() - startedAt }, "claude CLI timeout, killing");
       try { child.kill("SIGKILL"); } catch { /* swallow */ }
       resolved = true;
+      settleFrom(out);
       detachAbort();
       recordClaudeOneShot(prompt, opts, secrets, {
         startedAt,
@@ -299,7 +377,7 @@ export async function runClaude(
       });
       resolve({
         ok: false,
-        stdout: images ? "" : out,
+        stdout: "",
         stderr: (images ? "" : err) + "\n[concordia] killed: timeout",
         exit_code: -1,
         duration_ms: Date.now() - startedAt,
@@ -317,6 +395,9 @@ export async function runClaude(
     const result = await run;
     return { ...result, stdout: redactSecrets(result.stdout, secrets), stderr: redactSecrets(result.stderr, secrets) };
   } finally {
+    // 精算 (台帳に 1 行・予約を消す・しきい値の見回り) を待ってから返す。 失敗しても投げない (予約は期限で台帳へ移る)。
+    if (!settlement) settlement = ticket.settle({ model, usage: null });
+    await settlement;
     await configDir.dispose();
   }
 }

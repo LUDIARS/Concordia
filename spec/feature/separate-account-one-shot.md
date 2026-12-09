@@ -146,3 +146,70 @@ Concordia 自身の推論 (投稿のガード、分類、要約、題名付け�
 検証: `src/rules/separate-account-auth.test.ts`、`separate-account-key.test.ts`、`separate-account-spawn.test.ts`、
 `claude-runner.test.ts`、`patrol-codex-runner.test.ts`、`available-text-runner.test.ts`、
 `src/platform/reaction-workflow-headless-gate.test.ts`。
+
+## 10. 組織キー予算への配線 (F18 B5)
+
+組織キーで動かすワンショットは、[組織キー予算](org-key-budget.md) の「Cc 自身」の枠 (と本社・組織の段) に通す (§6.2、CC-OKB-INV-02・CC-OKB-INV-11)。
+呼ぶ前に最大の費用を予約し、終わったら実額で精算する。予約が通らなければ CLI を起動しない。個人のログインへは落とさない。
+
+### 10.1 流れ
+
+1. キーの確認 (§4) の後、モデルを解決し、最大の費用を見積もる (§10.2)。
+2. 予算の口 (`OrgKeyOneShotBudget.begin`、`src/org-budget/org-key-one-shot-budget.ts`) で予約する。予約は保存の口 (`OrgBudgetStore.reserve`) が `BEGIN IMMEDIATE` の 1 トランザクションで行い、
+   停止スイッチ・必須の上限 (組織の段。既定値を持たない)・組織・本社・Cc 自身の枠の日と月を確かめる。通らなければ止めた記録を 1 行残し、次を返す:
+   - `runClaude`: `{ ok: false, orgKeyBudgetRefused: true, exit_code: null, stderr: "org_key_budget_refused: <理由の符号>: ..." }`
+   - `runTextCodex`: `{ ok: false, orgKeyBudgetRefused: true, stderr: 同じ形 }`
+   文に金額・上限の値は入れない。費用台帳 (`cost_one_shot_calls`) には status `error` で 1 行残す。
+3. 起動する (§10.2 の上限を付ける)。
+4. 終わったら、出力の usage から実額を出して精算する (台帳に 1 行・予約を消す。1 トランザクション)。usage が読めない (時間切れ・中断・出力の形が違う) ときは
+   見積もり額のまま `estimated` で確定する。起動できなかった (API を呼んでいない) ときは 0 で確定する。精算が失敗した予約は期限 (CLI の時間切れ + 5 分、30 分を下回らない) で台帳へ移る。
+5. 精算の後にしきい値の見回り (`checkThresholds`) を呼ぶ (本体だけ。下の置き場を参照)。
+
+予算の口の置き場 (`src/rules/org-key-one-shot-budget-slot.ts`):
+
+- 本体 (`bootstrap/core.ts`) は、組織キー予算の組み立て (`org-budget-runtime`) の保存の口と `checkThresholds` を付けた口を入れる。
+- 入れていないプロセス (chat-worker・workflow-worker など) は、そのプロセスの DB の上に保存の口を作る。同じ DB の `BEGIN IMMEDIATE` で書き手が 1 本ずつになるので、
+  本体と worker が並行しても上限を超えない。worker からは持ち主への知らせを送れない (送り先の Bot は本体にある) ので、本体の 5 分ごとの見回りに任せる。
+  依頼者を扱わないので HMAC の鍵は要らない。
+- DB を開けないときは口を作らず、起動しない (`budget_unavailable`)。
+
+### 10.2 見積もりと CLI の上限
+
+Claude (`claude -p --bare`、`src/org-budget/one-shot-plan.ts`):
+
+| 呼び出し | 予約する額 | CLI に付けるもの |
+|---|---|---|
+| 道具を使わない (`conversationOnly`) | API 1 回分: 入力 = プロンプトの上限 (今の推定の 2 倍) + 画像 1 枚 10,000 + CLI の前置き 40,000、出力 = 16,000 を全部。入力は一番高い入力の単価 (1 時間のキャッシュ書き込み) で数える | `CLAUDE_CODE_MAX_OUTPUT_TOKENS=16000`、`--max-budget-usd <予約額>` |
+| 道具を使う | CLI の上限 (既定 1 USD、呼び出し元が `maxBudgetUsd` で変えられる) + 最後の 1 回分 (文脈の窓 1,000,000 を全部読み、出力 32,000 と Web 検索 8 回を全部使う) | `CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000`、`--max-budget-usd <CLI の上限>`、`--disallowedTools Agent,Task` |
+
+- CLI は予算を API の呼び出しの後で確かめるので、上限を超えるのは最後の 1 回分まで。それを予約に足す。並行の子エージェント (Agent・Task の道具) は呼び出しが重なりこの見積もりを外れるので使わせない。
+- 単価の無いモデル・短い別名は見積もらない (予約が通らず起動しない)。単価は `src/cost/price-table.ts` が正本。
+- Codex (`codex exec`) は 1 回の実行の中のモデルの呼び出しの回数と出力の上限を CLI で固定できず、最大の費用を出せない。組織キーの OpenAI の単価も単価表にまだ無い。
+  そのため予約は通らず、**組織キーでの Codex のワンショットは閉じたまま** (止めた記録 `uncountable` が残る)。開けるには、1 回の実行の費用の上限を決める手段と OpenAI の単価が要る。
+
+### 10.3 usage の読み方
+
+- 道具を使わない文の呼び出し・道具を使う呼び出しは `--output-format json` で受け、result の出来事の `result` (最後の回答の文) だけを呼び出し元へ返す。画像の経路は今の stream-json の result の行を読む。
+  result が失敗 (予算切れ `error_max_budget_usd` など) なら失敗として返し、理由を stderr に足す。
+- 精算の usage は `modelUsage` (モデルごとの累計) を足し合わせて作る (`src/org-budget/one-shot-usage.ts`)。CLI が出す `total_cost_usd`・`costUSD` は使わない。
+  キャッシュ書き込みは 5 分・1 時間の内訳があればそれを、無ければ全部 1 時間として数える。Web 取得の回数は全体の `usage.server_tool_use` から読む。
+- 複数のモデルを使ったときは、足した usage を一番高いモデル (単価の無いモデルがあればそれ。その場合は見積もり額のまま `estimated`) で精算する。
+
+### 10.4 呼び出し元を Cc 自身の推論に限る (CC-OKB-INV-11)
+
+- ワンショットの呼び出し元は `{ kind: "cc-self", purpose }` だけを名乗れる (`src/org-budget/one-shot-caller.ts`)。`purpose` は小文字の英数字・`-`・`:` の 64 文字まで (依頼者の ID や本文を入れさせない)。
+  依頼者・人・会社・セッションなど、ほかの項目を持つ呼び出し元は予算に触れずに断る (`not_self_inference`)。予約は常に「Cc 自身」の枠 (`launch_kind = self`、セッション・依頼者の印なし) で取る。
+- 相談 API (依頼者の相談に答える経路、`src/consultation/api/`) はワンショットの起動とその予算の口を import しない。依存のテストで固定する。
+- `runClaude` の `purpose`・`maxBudgetUsd`、`runTextCodex` の `purpose` で目的と上限を渡す。`purpose` は台帳に書かず、ログにだけ出す。
+
+### 10.5 受入条件
+
+8. 組織の段の上限が無い・停止スイッチが入っている・Cc 自身の枠・本社・組織の段の日か月を超える・見積もれないときは、CLI を起動せず `org_key_budget_refused:` で始まる理由を返し、止めた記録を残す。
+9. 起動するときは予約が 1 行あり (Cc 自身の枠、セッション・依頼者の印なし)、CLI に §10.2 の上限が付く。
+10. 終わったら台帳に 1 行 (実額、分からなければ見積もり額で `estimated`) が残り、予約が消え、本体では精算の後にしきい値の見回りが走る。
+11. 本体と worker が同じ DB に別の接続で同時に予約しても、組織の段を超えない。
+12. 依頼者・セッションを持ち込む呼び出し元は断り、相談 API はワンショットを import しない。
+13. 組織キーの Codex のワンショットは、見積もれないので起動しない。
+
+検証: `src/org-budget/org-key-one-shot-budget.test.ts`、`one-shot-plan.test.ts`、`one-shot-usage.test.ts`、`one-shot-caller.test.ts`、`one-shot-dependencies.test.ts`、
+`src/rules/claude-result.test.ts`、`claude-runner.test.ts`、`patrol-codex-runner.test.ts`。

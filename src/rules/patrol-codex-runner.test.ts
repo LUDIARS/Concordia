@@ -19,6 +19,17 @@ vi.mock("@ludiars/one-shot", () => ({ resolveModel: vi.fn(() => "gpt-6-luna") })
 vi.mock("./separate-account-spawn.js", () => ({ execFileSeparateAccountOneShot: vi.fn() }));
 // 別アカウントのキー。 テスト用の仮の値で、 実在のキーではない。
 vi.mock("./separate-account-key.js", () => ({ separateAccountOpenAiKey: vi.fn(() => "test-openai-key") }));
+// 組織キー予算の口 (テストごとに決める。 既定は通す)。 Codex の見積もりは null なので、 本物の口では予約が通らない。
+const budgetState = vi.hoisted(() => ({ refuse: null as string | null, begins: [] as unknown[], settles: [] as unknown[] }));
+vi.mock("./org-key-one-shot-budget-slot.js", () => ({
+  orgKeyOneShotBudget: () => ({
+    begin: async (input: unknown) => {
+      budgetState.begins.push(input);
+      if (budgetState.refuse) return { ok: false, reason: budgetState.refuse, message: `org_key_budget_refused: ${budgetState.refuse}: test` };
+      return { ok: true, ticket: { reservationId: "r1", settle: async (settle: unknown) => { budgetState.settles.push(settle); } } };
+    },
+  }),
+}));
 let execFileOneShot: typeof import("./separate-account-spawn.js")["execFileSeparateAccountOneShot"];
 let separateAccountOpenAiKey: typeof import("./separate-account-key.js")["separateAccountOpenAiKey"];
 let readFile: typeof import("node:fs/promises")["readFile"];
@@ -36,6 +47,7 @@ beforeEach(async () => {
   ({ patrolCodexArgs, runPatrolCodex, runTextCodex } = await import("./patrol-codex-runner.js"));
   ({ recordLocalOneShot } = await import("../cost/one-shot-recorder.js"));
   vi.clearAllMocks();
+  Object.assign(budgetState, { refuse: null, begins: [], settles: [] });
   vi.mocked(separateAccountOpenAiKey).mockReturnValue("test-openai-key");
   vi.mocked(stat).mockResolvedValue({ size: 30 } as Awaited<ReturnType<typeof stat>>);
   vi.mocked(execFileOneShot).mockImplementation(((_file: unknown, _args: unknown, _opts: unknown,
@@ -118,5 +130,21 @@ describe("separate account (organization API key) for Codex one-shots", () => {
     expect(serialized).not.toContain("test-openai-key");
     expect(serialized).not.toContain("sk-inval");
     expect(result.stderr).toContain("401 Unauthorized");
+  });
+});
+
+describe("organization key budget for Codex one-shots (F18 B5)", () => {
+  it("asks the budget on the Cc-self caller with no estimate, and does not launch when it is refused", async () => {
+    budgetState.refuse = "uncountable";
+    const result = await runTextCodex("summary", { model: "gpt-6-sol", timeoutMs: 1000, purpose: "available-text" });
+    expect(budgetState.begins[0]).toMatchObject({ caller: { kind: "cc-self", purpose: "available-text" }, vendor: "openai", estimate: null });
+    expect(execFileOneShot).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, orgKeyBudgetRefused: true });
+    expect(result.stderr).toMatch(/^org_key_budget_refused/);
+  });
+
+  it("settles a launched run as estimated (Codex usage is not read)", async () => {
+    await runTextCodex("summary", { model: "gpt-6-sol", timeoutMs: 1000, purpose: "available-text" });
+    expect(budgetState.settles).toEqual([{ model: "gpt-6-sol", usage: null }]);
   });
 });

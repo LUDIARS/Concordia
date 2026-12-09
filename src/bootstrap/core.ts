@@ -207,6 +207,8 @@ import { DirectorAskBridge } from "../director/ask-bridge.js";
 import { startSweeper } from "../sweeper.js";
 import { createRetentionRuntime } from "../retention/retention-runtime.js";
 import { createOrgBudgetRuntime } from "./org-budget-runtime.js";
+import { installOrgKeyOneShotBudget } from "../rules/org-key-one-shot-budget-slot.js";
+import { OrgKeyOneShotBudget } from "../org-budget/org-key-one-shot-budget.js";
 import { ConsultRequesterBlocksRepo } from "../db/consult-requester-blocks-repo.js";
 import { requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 import { notCoveredStores } from "../retention/not-covered.js";
@@ -2174,6 +2176,13 @@ export async function startBackend(): Promise<BackendHandle> {
   } catch (error) {
     log.warn(`consult requester blocks migration failed: ${(error as Error).message}`);
   }
+  // Cc 自身のワンショット (runClaude・runTextCodex) を組織キー予算の「Cc 自身」の枠に通す (spec/feature/separate-account-one-shot.md §10)。
+  // 本体では精算の後にしきい値の見回りも呼ぶ。 worker は自分の DB の上に保存の口を作る (org-key-one-shot-budget-slot.ts)。
+  installOrgKeyOneShotBudget(new OrgKeyOneShotBudget({
+    store: orgBudget.store,
+    checkThresholds: orgBudget.checkThresholds,
+    log: { warn: (message) => log.warn(message) },
+  }));
   const retention = createRetentionRuntime({
     db,
     env: process.env,
@@ -4277,6 +4286,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("personal budget consumption", () => personalBudgetConsumptionLoop.stop());
   resources.own("bug bounty", () => bountyLoop.stop());
   resources.own("org budget", () => orgBudget.stop());
+  resources.own("org key one-shot budget", () => installOrgKeyOneShotBudget(null));
   resources.own("discord restart timer", () => clearDiscordBotAutoRestart());
   resources.own("post-listen startup", () => postListenStartup.catch(() => {}));
   resources.own("discord bot", () => stopDiscordBotManaged());

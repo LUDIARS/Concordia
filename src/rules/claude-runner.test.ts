@@ -58,6 +58,22 @@ vi.mock("../cost/one-shot-recorder.js", () => ({
   recordLocalOneShot: vi.fn(),
 }));
 
+// 組織キー予算の口 (テストごとに決める。 既定は通す)。 本物の予約・精算は org-budget/org-key-one-shot-budget.test.ts で確かめる。
+const budgetState = vi.hoisted(() => ({
+  refuse: null as string | null,
+  begins: [] as unknown[],
+  settles: [] as unknown[],
+}));
+vi.mock("./org-key-one-shot-budget-slot.js", () => ({
+  orgKeyOneShotBudget: () => ({
+    begin: async (input: unknown) => {
+      budgetState.begins.push(input);
+      if (budgetState.refuse) return { ok: false, reason: budgetState.refuse, message: `org_key_budget_refused: ${budgetState.refuse}: test` };
+      return { ok: true, ticket: { reservationId: "r1", settle: async (settle: unknown) => { budgetState.settles.push(settle); } } };
+    },
+  }),
+}));
+
 // Launch resolution probes PATH asynchronously; keep it out of the access() call counts below.
 vi.mock("./claude-launch.js", () => ({
   resolveClaudeLaunch: async () => ({ file: "claude.exe", prefixArgs: [] }),
@@ -219,5 +235,59 @@ describe("separate account (organization API key) for runClaude", () => {
     expect(result.stderr).toMatch(/^separate_account_unconfigured/);
     expect(result.stderr).toContain("CONCORDIA_ANTHROPIC_API_KEY");
     expect(recordLocalOneShot).toHaveBeenCalledWith(expect.objectContaining({ status: "error" }));
+  });
+});
+
+describe("organization key budget for runClaude (F18 B5)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    separateAccountKey.mockReset();
+    separateAccountKey.mockReturnValue("test-anthropic-key");
+    Object.assign(childOutput, { stdout: "", stderr: "", code: 0 });
+    Object.assign(budgetState, { refuse: null, begins: [], settles: [] });
+  });
+
+  it("reserves on the Cc-self caller before launching, caps the CLI, and settles with the result usage", async () => {
+    childOutput.stdout = JSON.stringify({
+      type: "result", subtype: "success", is_error: false, result: "答え",
+      usage: { server_tool_use: { web_fetch_requests: 0 } },
+      modelUsage: { "claude-sonnet-5": { inputTokens: 10, outputTokens: 5, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0 } },
+    });
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    vi.mocked(spawn).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    const result = await runClaude("hello", { model: "sonnet", conversationOnly: true, purpose: "title" });
+    expect(result).toMatchObject({ ok: true, stdout: "答え" });
+    expect(budgetState.begins[0]).toMatchObject({ caller: { kind: "cc-self", purpose: "title" }, vendor: "anthropic", estimate: { turns: 1 } });
+    const [, args, opts] = vi.mocked(spawn).mock.calls[0]! as unknown as [string, string[], { env: NodeJS.ProcessEnv }];
+    expect(args[args.indexOf("--output-format") + 1]).toBe("json");
+    expect(Number(args[args.indexOf("--max-budget-usd") + 1])).toBeGreaterThan(0);
+    expect(args).not.toContain("--disallowedTools");
+    expect(opts.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBe("16000");
+    expect(budgetState.settles).toEqual([{ model: "claude-sonnet-5", usage: expect.objectContaining({ inputTokens: 10, outputTokens: 5 }) }]);
+  });
+
+  it("does not launch when the budget refuses, and says so without amounts", async () => {
+    budgetState.refuse = "required_limit_missing";
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    vi.mocked(spawn).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    const result = await runClaude("hello", { conversationOnly: true });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, orgKeyBudgetRefused: true, exit_code: null });
+    expect(result.stderr).toMatch(/^org_key_budget_refused/);
+  });
+
+  it("tool-using calls get the agentic budget, no parallel sub-agents, and settle as estimated when the output has no result", async () => {
+    childOutput.stdout = "not json";
+    const { spawnSeparateAccountOneShot: spawn } = await import("./separate-account-spawn.js");
+    vi.mocked(spawn).mockClear();
+    const { runClaude } = await import("./claude-runner.js");
+    await runClaude("hello", { model: "haiku", maxBudgetUsd: 0.5 });
+    const [, args, opts] = vi.mocked(spawn).mock.calls[0]! as unknown as [string, string[], { env: NodeJS.ProcessEnv }];
+    expect(args[args.indexOf("--max-budget-usd") + 1]).toBe("0.500000");
+    expect(args[args.indexOf("--disallowedTools") + 1]).toBe("Agent,Task");
+    expect(opts.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBe("32000");
+    expect(budgetState.settles).toEqual([{ model: expect.stringMatching(/^claude-haiku/), usage: null }]);
   });
 });

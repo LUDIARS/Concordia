@@ -72,12 +72,29 @@ updated: 2026-12-09
 | ランナー → 管制 | `task-result` | `assignment_id`, `outcome` (done / failed / declined), `summary`, `result_url?`, `usage?` |
 | 管制 → ランナー | `task-result-ack` | `assignment_id`, `accepted`, `reason?` |
 
-古い相手は未知の type として `unknown_type` で弾く (既存の挙動)。 本書の時点では listener / client
-はまだこれらを処理しない (受け取っても既存の「想定外のフレーム」警告で捨てる)。
+古い相手は未知の type として `unknown_type` で弾く (既存の挙動)。 時刻 (`lease_expires_at`) はすべて
+ms のエポック。 管制は `task-verdict` にも `task-result-ack` で応える (ランナーは ack まで再送する)。
+
+## 管制の台帳と API
+
+- `src/federation/task-ledger.ts` が台帳 (今はメモリ上。 管制を再起動すると消える)。 listener は認証済みの
+  有効な拠点から届いたタスクのフレームだけを台帳へ渡し、 切断を台帳へ伝える。 5 秒ごとに期限切れを見回る。
+- 配り方: `task-claim` が届くたびに、 待ち行列のタスクを条件の合うランナーへ配る (作業中の件数が少ない順、
+  同じなら runnerId 順)。 配れるものが無ければ空の `task-assign` を返す。 送れなければ貸出を戻し、
+  そのランナーを切断扱いにする。
+- そのタスクを断った (`declined`) ランナーには同じタスクを配らない。 3 回失敗したら `failed`。
+- 精査の `proceed` を受けたら試行回数を 0 に戻し、 `stage` を `work` にして待ち行列へ戻す。
+- `org-dedicated` を名乗っても、 管制が専用ランナーとして登録していなければ個人ランナーとして扱う。
+  登録は `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` (拠点 ID のカンマ区切り)。
+- API (`/v1/federation`):
+  - `POST /tasks` `{project, provider, data_class, untrusted_input, brief, stage?}` → 201 `{ok, task}`
+  - `GET /tasks` → `{tasks, runners}`
+  - `GET /tasks/:id` → `{task, runners}` (待ち行列にある間は、 ランナーごとに配れない理由)
+  - 台帳が無ければ 503。 応答に本文 (`brief`) は含めない。
 
 ## ランナーが守る規則
 
-ランナーは別リポジトリで作り直す (個人側の実装、 C++)。 ランナーは管制の判定を信用せず、
+ランナーは別リポジトリ (LUDIARS/Nexus の `nexus-runner`、 C++) にある。 ランナーは管制の判定を信用せず、
 貸出を受け取ったら着手前に次を自分の設定で確かめ、 1 つでも外れたら `task-result` の `declined` で断る。
 
 1. `contract` が `org-key` であること。 それ以外の値は、 管制が何と言っても個人契約へ落とさずに断る。
@@ -91,7 +108,7 @@ updated: 2026-12-09
 
 ## 境界と復旧
 
-- 状態の持ち主: 貸出の台帳は管制が持つ (後続で DB に置く)。 ランナーは自分が引き受けた
+- 状態の持ち主: 貸出の台帳は管制が持つ (今はメモリ上、 後続で DB に置く)。 ランナーは自分が引き受けた
   `assignment_id` だけを持ち、 延長が null で返ったら作業を止める。
 - 復旧: ランナーが落ちたら期限切れで配り直す。 管制が落ちたら、 再起動後に期限の過ぎた貸出を
   `expireLease` で待ち行列へ戻す。 ランナーが結果を送った後に応答 (`task-result-ack`) を失った場合は
@@ -101,6 +118,5 @@ updated: 2026-12-09
 
 ## 非目標・未決
 
-- 本書の範囲では台帳・配線・実行器・認証は入れない。
-- 精査の verdict を受けて作業の段へ切り替えるときの `stage` の書き換えは台帳の持ち主 (後続) が行う。
+- 台帳の永続化、 他人の依頼の疑いがあるタスクでの持ち主の認証 (Cernere) は後続。
 - 組織キーの予算 (F18 `org-budget`) との突き合わせは、 ランナーが返す `usage` を使って後続で行う。

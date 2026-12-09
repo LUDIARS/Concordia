@@ -455,6 +455,7 @@ reaction workflow の ON/OFF にかかわらず platform 起点の spawn / deleg
 | `CONCORDIA_FEDERATION_OUTBOX_MAX` | `10000` | `federation/env.ts:60` | 本社側で保持する拠点別 outbox (本社→拠点イベント) の上限行数 (超過は最古から破棄)。 |
 | `CONCORDIA_FEDERATION_OUTBOX_TTL_SEC` | `604800` (7 日) | `federation/env.ts:61` | 同 outbox エントリの TTL 秒 (超過は破棄)。 |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | 未設定 (= 制限あり) | `federation/env.ts` | `1` で本社 listener の接続元制限 (loopback / tailnet のみ、CC-FED-T2) を外す。TLS 前段が tailnet 外から繋ぐ構成だけで使う。 |
+| `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 未設定 (= なし) | `federation/env.ts` | 組織の専用ランナーとして扱う拠点 ID のカンマ区切り。 ここに無いランナーは `org-dedicated` を名乗っても個人ランナー扱いで、 未信頼の入力のタスクを受け取らない (SPEC-FED-TASK-ASSIGN)。 |
 | `CONCORDIA_FEDERATION_ALLOWED_WORKSPACES` | 未設定 (= 本社からの起動・調査をすべて断る) | `federation/site-workspace-env.ts` | 拠点側の作業場所の許可リスト (SPEC-FED-SITE-WORKSPACES)。 `;`・`,`・改行区切りで `<key>` (作業ルート直下の同名ディレクトリ) か `<key>=<絶対パス>`。 本社が送るのはキーだけ。 env 専用で本社・設定画面・API からは変えない。 解決は起動時に固定し、 ドライブ直下・ホーム・UNC は使わない。 |
 | `CONCORDIA_VILLA_URL` | `http://127.0.0.1:17610` | `config/service-urls.ts` (消費: `villa/client.ts`) | 拠点タグ名の正本となる Villa の base URL。 到達不能なら拠点タグ無しで degrade する (担当サーバルーティングは継続)。 |
 

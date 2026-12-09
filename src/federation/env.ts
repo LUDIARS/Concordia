@@ -29,6 +29,11 @@ export interface FederationEnv {
    * アドレスから繋いでくる構成のための逃げ道。
    */
   allowAnyRemote: boolean;
+  /**
+   * 組織が置く専用ランナーとして扱う拠点 ID (CONCORDIA_FEDERATION_DEDICATED_RUNNERS、 カンマ区切り)。
+   * ランナーの `org-dedicated` の申告はここに載っている拠点だけ認める (SPEC-FED-TASK-ASSIGN、 CC-TASK-INV-06)。
+   */
+  dedicatedRunnerIds?: readonly string[];
 }
 
 const DEFAULT_OUTBOX_MAX_ROWS = 10_000;
@@ -66,5 +71,9 @@ export function readFederationEnv(
     outboxMaxRows: readPositiveInt(env.CONCORDIA_FEDERATION_OUTBOX_MAX, DEFAULT_OUTBOX_MAX_ROWS),
     outboxTtlSec: readPositiveInt(env.CONCORDIA_FEDERATION_OUTBOX_TTL_SEC, DEFAULT_OUTBOX_TTL_SEC),
     allowAnyRemote: env.CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE === "1",
+    dedicatedRunnerIds: (env.CONCORDIA_FEDERATION_DEDICATED_RUNNERS ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0),
   };
 }

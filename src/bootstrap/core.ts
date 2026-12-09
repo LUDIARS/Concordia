@@ -1095,7 +1095,8 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const discordGatewayPool = new DiscordGatewayPool();
   const teamMetricsRepo = new TeamMetricsRepo(dbPort);
-  const projectCodesRepo = new ProjectCodesRepo(db);
+  const projectCodesRepo = new ProjectCodesRepo(dbPort);
+  await projectCodesRepo.ready;
   // バグ報告の受付 (bug-bounty.md §3)。 台帳へ書いてから応答し、 受付では外部を呼ばない。
   const bountyReportsRepo = new BountyReportsRepo(db);
   // 受付より後段は後で組み立てる (デプロイ通知からは遅延して参照する)。
@@ -2553,6 +2554,7 @@ export async function startBackend(): Promise<BackendHandle> {
     isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
   discordBotDeps = {
     dbPort,
+    projectCodes: projectCodesRepo,
     actioTriage: { repository: triageRepository, runtime: taskflowTriage, canRun: canRunTriage },
     listAutoLoopCategories: readAutoLoopCategories,
     teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },

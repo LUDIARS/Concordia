@@ -6,6 +6,7 @@ import { applyMigrations } from "../db/schema.js";
 import type { GithubWorkflowConfig } from "./config.js";
 import type { GithubGateway } from "./gh-cli.js";
 import { pollLabeledIssues, type GithubIssueWorkerDeps } from "./worker.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 function config(): GithubWorkflowConfig {
   return {
@@ -24,18 +25,18 @@ function config(): GithubWorkflowConfig {
   };
 }
 
-function harness(labelActor: string | null, issueAuthor = "drive-by") {
+async function harness(labelActor: string | null, issueAuthor = "drive-by") {
   const db = new Database(":memory:");
   applyMigrations(db);
-  const projects = new ProjectCodesRepo(db);
-  projects.register({
+  const projects = new ProjectCodesRepo(testDbPort(db));
+  await projects.register({
     code: "Cc",
     project: "Concordia",
     repoPath: "E:/Document/Ars/Concordia",
     repoOrigin: "https://github.com/LUDIARS/Concordia.git",
     addedBy: "test",
   });
-  projects.setGithubIssueWorkflow("Cc", true);
+  await projects.setGithubIssueWorkflow("Cc", true);
   const runs = makeGithubIssueRunsRepo(db);
   let invoked = 0;
   const github: GithubGateway = {
@@ -85,7 +86,7 @@ function harness(labelActor: string | null, issueAuthor = "drive-by") {
 
 describe("pollLabeledIssues", () => {
   it("holds an untrusted labeler for approval instead of running it", async () => {
-    const { db, deps, runs, invoked } = harness("untrusted-labeler");
+    const { db, deps, runs, invoked } = await harness("untrusted-labeler");
     const result = await pollLabeledIssues(deps);
     // 拾えてはいる (次の poll で二重に立てない) が、 委託は動かない。
     expect(result).toEqual({ scanned: 1, dispatched: 1 });
@@ -95,7 +96,7 @@ describe("pollLabeledIssues", () => {
   });
 
   it("runs straight away when the issue author is trusted", async () => {
-    const { db, deps, runs, invoked } = harness("untrusted-labeler", "trusted-author");
+    const { db, deps, runs, invoked } = await harness("untrusted-labeler", "trusted-author");
     const result = await pollLabeledIssues(deps);
     expect(result).toEqual({ scanned: 1, dispatched: 1 });
     expect(invoked()).toBe(1);
@@ -104,7 +105,7 @@ describe("pollLabeledIssues", () => {
   });
 
   it("fails closed when the labeler cannot be resolved", async () => {
-    const { db, deps, runs, invoked } = harness(null);
+    const { db, deps, runs, invoked } = await harness(null);
     const result = await pollLabeledIssues(deps);
     expect(result).toEqual({ scanned: 1, dispatched: 0 });
     expect(invoked()).toBe(0);

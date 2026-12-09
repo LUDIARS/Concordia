@@ -160,6 +160,14 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     // 改名履歴を持たない repo 実装 (テスト用の差し替えなど) では空として扱う。
     const renamedFrom = deps.repo.renamedFrom?.() ?? new Map<string, string[]>();
 
+    // Revisor の登録と食い違う写し (revisor_workflow) を先に直してから一覧を返す。
+    for (const row of rows) {
+      const revisorEntry = revisorRepos.list ? findRevisorRecord(revisorRepos.list, row) ?? null : undefined;
+      if (revisorEntry === undefined) continue;
+      const workflow = revisorEntry === null ? null : revisorEntry.workflow ?? "revisor";
+      if (workflow !== (row.revisor_workflow ?? null)) await deps.repo.setRevisorWorkflow(row.code, workflow);
+    }
+
     return c.json({
       entries: rows.map((row) => {
         const teamIds = row.repo_origin ? teamsByRepo.get(row.repo_origin.toLowerCase()) ?? [] : [];
@@ -171,7 +179,6 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
         const workflow = revisorEntry === undefined
           ? row.revisor_workflow ?? null
           : revisorEntry === null ? null : revisorEntry.workflow ?? "revisor";
-        if (revisorEntry !== undefined && workflow !== (row.revisor_workflow ?? null)) deps.repo.setRevisorWorkflow(row.code, workflow);
         return {
           code: row.code,
           project: row.project,
@@ -218,7 +225,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     if ("error" in inspected) return c.json({ error: inspected.error }, 400);
 
     try {
-      const result = deps.repo.register({
+      const result = await deps.repo.register({
         code: parsed.data.code,
         project: parsed.data.project ?? basename(inspected.repoPath),
         repoPath: inspected.repoPath,
@@ -282,7 +289,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     }
 
     try {
-      const row = deps.repo.update(c.req.param("code"), patch);
+      const row = await deps.repo.update(c.req.param("code"), patch);
       if (!row) return c.json({ error: "project_code_not_found" }, 404);
       if (deps.teams && current.repo_origin
         && current.repo_origin.toLowerCase() !== row.repo_origin?.toLowerCase()) {
@@ -304,10 +311,10 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     }
   });
 
-  app.delete("/:code", (c) => {
+  app.delete("/:code", async (c) => {
     const current = deps.repo.findByCode(c.req.param("code"));
     if (!current) return c.json({ error: "project_code_not_found" }, 404);
-    const removed = deps.repo.remove(current.code);
+    const removed = await deps.repo.remove(current.code);
     if (!removed) return c.json({ error: "project_code_not_found" }, 404);
     if (deps.teams && current.repo_origin) deps.teams.assignRepoToTeams(current.repo_origin, []);
     if (deps.subsidiaries) deps.subsidiaries.assignProjectToSubsidiaries(current.project, []);
@@ -366,7 +373,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
       .then(() => true, () => false);
     if (!updated) return c.json({ error: "revisor_workflow_update_failed" }, 502);
     revisorSnapshot?.invalidate();
-    deps.repo.setRevisorWorkflow(row.code, parsed.data.workflow);
+    await deps.repo.setRevisorWorkflow(row.code, parsed.data.workflow);
     return c.json({ ok: true, workflow: parsed.data.workflow });
   });
 
@@ -395,7 +402,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     if (parsed.data.enabled && !row.repo_origin) {
       return c.json({ error: "repo_origin_required" }, 409);
     }
-    const updated = deps.repo.setGithubIssueWorkflow(row.code, parsed.data.enabled);
+    const updated = await deps.repo.setGithubIssueWorkflow(row.code, parsed.data.enabled);
     if (!updated) return c.json({ error: "project_code_not_found" }, 404);
     return c.json({ ok: true, github_issue_workflow: updated.github_issue_workflow === 1 });
   });
@@ -407,7 +414,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
   app.put("/:code/public-issues", async (c) => {
     const parsed = PublicIssuesSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_public_issues" }, 400);
-    const updated = deps.repo.setPublicIssues(c.req.param("code"), parsed.data.enabled);
+    const updated = await deps.repo.setPublicIssues(c.req.param("code"), parsed.data.enabled);
     if (!updated) return c.json({ error: "project_code_not_found" }, 404);
     return c.json({ ok: true, public_issues: updated.public_issues === 1 });
   });

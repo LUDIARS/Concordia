@@ -62,7 +62,9 @@ async function main(): Promise<void> {
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(db);
-  const projectCodes = new ProjectCodesRepo(db);
+  const projectCodes = new ProjectCodesRepo(dbPort);
+  await projectCodes.ready;
+  projectCodes.startRefresh(15_000, (message) => log.warn(message));
   const contextLinks = createContextLinkResolver(new ExcubitorClient());
   const delegationRepo = new DelegationRepo(dbPort);
   const federationSettings = new SqliteSettingsStore(db);

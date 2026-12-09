@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectCodesRepo } from "../src/db/project-codes-repo.js";
 import { makeTestApp } from "./helpers/test-app.js";
 
 describe("Cc workflow context injection", () => {
@@ -85,7 +84,7 @@ describe("Cc workflow context injection", () => {
 
       const env = await makeTestApp();
       env.adminState.setWorkspaceRoots([root]);
-      new ProjectCodesRepo(env.db).register({
+      await env.projectCodes.register({
         code: "Cc",
         project: "Concordia",
         repoPath: "/work/Concordia",

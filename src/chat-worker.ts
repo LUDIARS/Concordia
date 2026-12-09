@@ -262,7 +262,9 @@ async function main(): Promise<void> {
   const excubitor = new ExcubitorClient();
   const actioTransport = new ActioTransport(excubitor, () => undefined);
   const contextLinks = createContextLinkResolver(excubitor);
-  const contextProjectCodes = new ProjectCodesRepo(db);
+  const contextProjectCodes = new ProjectCodesRepo(dbPort);
+  await contextProjectCodes.ready;
+  contextProjectCodes.startRefresh(15_000, (message) => log.warn(message));
   const checkDependencies = createDependencyReadinessChecker({
     excubitor,
     hasRevisorWorkflowToken: () => Boolean(resolveRevisorToken()),
@@ -317,6 +319,7 @@ async function main(): Promise<void> {
   const discordGatewayPool = new DiscordGatewayPool();
   const discordDeps: DiscordBotDeps = {
     dbPort,
+    projectCodes: contextProjectCodes,
     listAutoLoopCategories: () => listActioCategories(actioTransport),
     db,
     delegation: delegationRepo,

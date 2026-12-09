@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { createBountyFlow } from "../bounty/composition.js";
 import type { BountyRunStatus } from "../bounty/ports.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
@@ -13,13 +13,13 @@ const USER = "905235114026467350";
 const MANAGER = "111111111111111111";
 const BOT = "bot-token";
 
-function setup() {
+async function setup() {
   const db = makeTestDb();
   const reports = new BountyReportsRepo(db);
   const reporters = new BountyReportersRepo(db);
-  const projectCodes = new ProjectCodesRepo(db);
-  projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
-  projectCodes.register({ code: "At", project: "Actio", repoPath: "E:/Document/Ars/Actio", repoOrigin: "LUDIARS/Actio", addedBy: "test" });
+  const projectCodes = new ProjectCodesRepo(testDbPort(db));
+  await projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
+  await projectCodes.register({ code: "At", project: "Actio", repoPath: "E:/Document/Ars/Actio", repoOrigin: "LUDIARS/Actio", addedBy: "test" });
   const runs = new Map<string, { status: BountyRunStatus; childSessionId: string | null }>();
   const flow = createBountyFlow({
     ledger: reports,
@@ -86,7 +86,7 @@ const accepted = {
 
 describe("POST /v1/bounty/reports/:id/triage-result (bug-bounty.md §5)", () => {
   it("accepts the result from the triage session only and rejects an invalid result with 422", async () => {
-    const t = setup();
+    const t = await setup();
     const res = await t.app.request("/v1/bounty/reports", json({
       platform: "discord", actor: { user_id: USER, subsidiary_id: "sub_a" }, client_key: "1", project: "Cc", what_happened: "x",
     }, operator));
@@ -102,7 +102,7 @@ describe("POST /v1/bounty/reports/:id/triage-result (bug-bounty.md §5)", () => 
 
 describe("appeal and close from Discord (SPEC-BOUNTY-APPEAL / SPEC-BOUNTY-CLOSE)", () => {
   it("takes an appeal with the operator key and lets only a head-office manager close", async () => {
-    const t = setup();
+    const t = await setup();
     const rejected = await submitAndAccept(t, "2", { verdict: "rejected", reason: "対象外" });
     expect((await t.app.request(`/v1/bounty/reports/${rejected.id}/appeal`, json({
       platform: "discord", actor: { user_id: USER, subsidiary_id: "sub_a" }, reason: "再現します",
@@ -124,7 +124,7 @@ describe("appeal and close from Discord (SPEC-BOUNTY-APPEAL / SPEC-BOUNTY-CLOSE)
 
 describe("admin API (bug-bounty.md §8.2)", () => {
   it("lists without the report text or history and shows them in the detail", async () => {
-    const t = setup();
+    const t = await setup();
     const { id } = await submitAndAccept(t, "4", accepted);
     const list = await t.app.request("/v1/bounty/reports?status=fix_pending&project=Cc&company=sub_a");
     const body = await list.json() as { reports: Array<Record<string, unknown>>; total: number; hotfix_daily_limit: number };
@@ -139,7 +139,7 @@ describe("admin API (bug-bounty.md §8.2)", () => {
   });
 
   it("changes the verdict, closes and stores the Cocoiru key through use cases", async () => {
-    const t = setup();
+    const t = await setup();
     const { id } = await submitAndAccept(t, "5", accepted);
     expect((await t.app.request(`/v1/admin/bounty/reports/${id}/judgement`, json({ severity: "s1", reason: "影響が大きい" }))).status).toBe(200);
     expect(t.reports.find(id)!.severity).toBe("s1");
@@ -156,14 +156,14 @@ describe("admin API (bug-bounty.md §8.2)", () => {
 
 describe("public read API (bug-bounty.md §8, CC-BOUNTY-INV-07)", () => {
   it("returns only §8 fields of accepted reports of public projects and never the text, intake or internal reason", async () => {
-    const t = setup();
+    const t = await setup();
     const visible = await submitAndAccept(t, "6", accepted);
     await submitAndAccept(t, "7", { ...accepted, sensitive: true });
     await submitAndAccept(t, "8", { verdict: "rejected", reason: "対象外" });
 
     expect(await (await t.app.request("/v1/bounty/public-reports?project=Cc")).json()).toEqual({ project: "Cc", reports: [] });
     expect(await (await t.app.request("/v1/projects/public-issues")).json()).toEqual({ projects: [] });
-    t.projectCodes.setPublicIssues("Cc", true);
+    await t.projectCodes.setPublicIssues("Cc", true);
     expect(await (await t.app.request("/v1/projects/public-issues")).json()).toEqual({ projects: [{ code: "Cc", project: "Concordia" }] });
 
     const res = await t.app.request("/v1/bounty/public-reports?project=Cc");
@@ -182,11 +182,11 @@ describe("public read API (bug-bounty.md §8, CC-BOUNTY-INV-07)", () => {
 });
 
 describe("project registry public_issues toggle", () => {
-  it("defaults to 0 and is set only explicitly", () => {
-    const t = setup();
+  it("defaults to 0 and is set only explicitly", async () => {
+    const t = await setup();
     expect(t.projectCodes.findByCode("Cc")!.public_issues).toBe(0);
-    expect(t.projectCodes.setPublicIssues("Cc", true)!.public_issues).toBe(1);
-    expect(t.projectCodes.setPublicIssues("Nope", true)).toBeNull();
+    expect((await t.projectCodes.setPublicIssues("Cc", true))!.public_issues).toBe(1);
+    expect(await t.projectCodes.setPublicIssues("Nope", true)).toBeNull();
     vi.restoreAllMocks();
   });
 });

@@ -235,7 +235,7 @@ import { buildPublicationCard } from "./consult-publication.js";
 import { isOutputEnabled, resolveSessionOutputMode } from "../departments/output-policy.js";
 import type { DepartmentOutputItem } from "../departments/settings.js";
 import { departmentSessionForumId, ensureDepartmentForum, needsDepartmentForum, sessionForumNameFor } from "./department-forum.js";
-import { ProjectCodesRepo } from "../db/project-codes-repo.js";
+import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { answerAutoLoopQuestion, startAutoLoopDiscord } from "./auto-loop.js";
 import { answerTriageQuestion, startTriageDiscord, type TriageDiscordControls } from "./actio-triage.js";
@@ -321,6 +321,8 @@ export interface DiscordBotDeps {
   delegation: DelegationRepo;
   /** セッション系の表 (sessions・発言・既読・配送) を読み書きする口。 */
   dbPort: DbPort;
+  /** project code の登録 (読み取りは写しから同期で返す。起動の流れで `ready` を待ってから渡す)。 */
+  projectCodes: ProjectCodesRepo;
   /**
    * 人間がセッションのチャンネルへ投稿し inject が通った直後に呼ばれる。
    * 未回答質問の通知 (spec/feature/approval-inbox.md §3.2) の起点。未注入なら通知しない。
@@ -583,7 +585,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   };
   const workspaceRoots = deps.resolveWorkspaceRoots?.()
     ?? [deps.resolveWorkspaceRoot?.() || deps.workspaceRoot || process.cwd()];
-  const projectCodesRepo = new ProjectCodesRepo(deps.db);
+  const projectCodesRepo = deps.projectCodes;
   const projectResolver = createForumProjectResolver(() => projectCodesRepo.list());
   // 受付 (intake) チャンネル: 手動 channel_id があればそれを優先 (override)、 無ければ
   // ClientReady で自動作成して埋める。 ingress のゲートはこの値で受付チャンネルを判定する。

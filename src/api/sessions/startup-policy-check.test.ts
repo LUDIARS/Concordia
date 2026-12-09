@@ -2,7 +2,7 @@
 import { expect, it, vi } from "vitest";
 import { createRepositorySearchGuidance } from "../../control/repo-search-capabilities.js";
 import { Hono } from "hono";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { ProjectCodesRepo } from "../../db/project-codes-repo.js";
 import { deliverScheduledStartupPolicy, refreshStartupPolicy, registerStartupPolicyCheck, resolveStartupPolicy } from "./startup-policy-check.js";
@@ -16,7 +16,7 @@ import { EXPLICIT_CONTEXT_BINDING_KEY, HUMAN_CONVERSATION_KEY } from "../../cont
 function fixture() {
   const db = makeTestDb();
   const repo = new SessionsRepo(db);
-  const projectCodes = new ProjectCodesRepo(db);
+  const projectCodes = new ProjectCodesRepo(testDbPort(db));
   repo.insertSession({ id: "policy-fixture", provider: "codex-cli", repo_path: "E:/fixture/project",
     repo_origin: "https://example.invalid/policy.git", branch: "feat/policy", host: "fixture",
     started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
@@ -117,9 +117,9 @@ it("deduplicates simultaneous checks", async () => {
 
 it("selects the last registered work project over the startup repository", async () => {
   const { deps, repo } = fixture();
-  deps.projectCodes.register({ code: "GLab", project: "GLAB", repoPath: "E:/fixture/GLAB",
+  await deps.projectCodes.register({ code: "GLab", project: "GLAB", repoPath: "E:/fixture/GLAB",
     repoOrigin: "https://example.invalid/glab.git", addedBy: "fixture" });
-  deps.projectCodes.update("GLab", { dddEnabled: true, testsRequired: true });
+  await deps.projectCodes.update("GLab", { dddEnabled: true, testsRequired: true });
   const lookups: unknown[] = [];
   const policyDeps = { ...deps, resolveProjectStartupWorkflow: async (path: string, origin: string | null) => {
     lookups.push([path, origin]);
@@ -137,12 +137,12 @@ it("selects the last registered work project over the startup repository", async
 
 it("follows repo_path over a stale target_project and reports the changed project in the delta", async () => {
   const { deps, repo } = fixture();
-  deps.projectCodes.register({ code: "An", project: "Anatomia", repoPath: "E:/fixture/Anatomia",
+  await deps.projectCodes.register({ code: "An", project: "Anatomia", repoPath: "E:/fixture/Anatomia",
     repoOrigin: null, addedBy: "fixture" });
-  deps.projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/fixture/Concordia",
+  await deps.projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/fixture/Concordia",
     repoOrigin: null, addedBy: "fixture" });
-  deps.projectCodes.update("An", { testsRequired: true });
-  deps.projectCodes.update("Cc", { testsRequired: true, contractEnabled: true });
+  await deps.projectCodes.update("An", { testsRequired: true });
+  await deps.projectCodes.update("Cc", { testsRequired: true, contractEnabled: true });
   repo.patchSession("policy-fixture", { target_project: "An", repo_path: "E:/fixture/Anatomia/.wt-task" });
   await refreshStartupPolicy(deps, "policy-fixture");
   const before = readStartupPolicy(repo.findSession("policy-fixture")!.metadata)!;
@@ -174,7 +174,7 @@ it("does not fall back to the startup workflow for an unresolved explicit target
 
 it("does not reuse the startup origin for a local-only work project", async () => {
   const { deps, repo } = fixture();
-  deps.projectCodes.register({ code: "Local", project: "Local", repoPath: "E:/fixture/local", repoOrigin: null, addedBy: "fixture" });
+  await deps.projectCodes.register({ code: "Local", project: "Local", repoPath: "E:/fixture/local", repoOrigin: null, addedBy: "fixture" });
   repo.patchSession("policy-fixture", { target_project: "Local" });
   let observed: unknown;
   const result = await resolveStartupPolicy({ ...deps, resolveProjectStartupWorkflow: async (path, origin) => {
@@ -194,7 +194,7 @@ it("adds bounded search guidance only after selecting a registered repository", 
     const { deps, repo } = fixture();
     const unknown = await resolveStartupPolicy(deps, repo.findSession("policy-fixture")!);
     expect(unknown.policy.fields.searchCapabilities).toBe("");
-    deps.projectCodes.register({ code: "Search", project: "Search", repoPath: root, repoOrigin: null, addedBy: "fixture" });
+    await deps.projectCodes.register({ code: "Search", project: "Search", repoPath: root, repoOrigin: null, addedBy: "fixture" });
     repo.patchSession("policy-fixture", { target_project: "Search", repo_path: root });
     // vitest は isolate: false で動くので、プロセス共通の観測器は別のテストの観測で枠が埋まりうる。
     // このテストは自分専用の観測器を使い、全体実行の負荷に合わせて上限も伸ばす。
@@ -215,9 +215,9 @@ it("discards a resolution when only the work target changed while lookup was pen
 
 it("adds independent DDD, Pf, and An extensions only after conversation and explicit bind", async () => {
   const { deps, repo } = fixture();
-  deps.projectCodes.register({ code: "P", project: "project", repoPath: "E:/fixture/project",
+  await deps.projectCodes.register({ code: "P", project: "project", repoPath: "E:/fixture/project",
     repoOrigin: "https://example.invalid/policy.git", addedBy: "fixture" });
-  deps.projectCodes.update("P", { dddEnabled: true, testsRequired: true });
+  await deps.projectCodes.update("P", { dddEnabled: true, testsRequired: true });
   const links = vi.fn(async () => ({ praeforma: "http://pf/api/projects/p", anatomia: "" }));
   const scoped = { ...deps, resolveContextLinks: links };
   const initial = (await resolveStartupPolicy(scoped, repo.findSession("policy-fixture")!, null, false)).policy;
@@ -234,7 +234,7 @@ it("adds independent DDD, Pf, and An extensions only after conversation and expl
   expect(confirmed.fields.process).toContain("DDD 対象の成果報告");
   expect(confirmed.fields.praeformaContext).toContain("http://pf/api/projects/p");
   expect(confirmed.fields.anatomiaContext).toBe("");
-  deps.projectCodes.update("P", { dddEnabled: false });
+  await deps.projectCodes.update("P", { dddEnabled: false });
   const noDdd = (await resolveStartupPolicy(scoped, repo.findSession("policy-fixture")!, null, false)).policy;
   expect(noDdd.fields.process).not.toContain("DDD 対象の成果報告");
   expect(noDdd.fields.praeformaContext).toContain("http://pf/api/projects/p");
@@ -242,7 +242,7 @@ it("adds independent DDD, Pf, and An extensions only after conversation and expl
 
 it("drops a delayed context lookup after the bound target changes", async () => {
   const { deps, repo } = fixture();
-  deps.projectCodes.register({ code: "P", project: "project", repoPath: "E:/fixture/project",
+  await deps.projectCodes.register({ code: "P", project: "project", repoPath: "E:/fixture/project",
     repoOrigin: "https://example.invalid/policy.git", addedBy: "fixture" });
   repo.mergeMetadata("policy-fixture", { [HUMAN_CONVERSATION_KEY]: true,
     [EXPLICIT_CONTEXT_BINDING_KEY]: { repoPath: "E:/fixture/project", repoOrigin: "https://example.invalid/policy.git",

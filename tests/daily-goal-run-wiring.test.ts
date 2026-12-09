@@ -26,11 +26,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const unsubscribers: Array<() => void> = [];
 afterEach(() => { for (const off of unsubscribers.splice(0)) off(); vi.useRealTimers(); });
 
-function setup() {
+async function setup() {
   const db = makeTestDb();
   const sessions = new SessionsRepo(db);
-  const projectCodes = new ProjectCodesRepo(db);
-  projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
+  const projectCodes = new ProjectCodesRepo(testDbPort(db));
+  await projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
   const settings = new Map<string, string>();
   const judge = { result: { ok: true, raw: { verdict: "on_track", reason: "順調", acceptance: [] } } as JudgeResult, calls: 0 };
   const runtime = createDailyGoalRuntime({
@@ -77,7 +77,7 @@ describe("daily-goal-run wiring", () => {
 
   it("registers without a session, judges hourly and queues one poster-only alert when poor", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const env = setup();
+    const env = await setup();
     const goal = await register(env);
     expect(goal.status).toBe("running");
     expect(env.sessions.findAllActive()).toEqual([]);
@@ -105,7 +105,7 @@ describe("daily-goal-run wiring", () => {
 
   it("stops at the 4:00 deadline and keeps the summary unwritten while Memoria is not ready", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    const env = setup();
+    const env = await setup();
     const goal = await register(env);
     await env.runtime.service.tick(new Date(2026, 9, 11, 4, 0).getTime());
     expect((await env.runtime.service.detail(goal.id))?.goal.status).toBe("deadline");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DomainReviewRepo, parsePostQuestions } from "./domain-review-repo.js";
 import { ProjectCodesRepo } from "./project-codes-repo.js";
 
@@ -161,9 +161,9 @@ describe("DomainReviewRepo.listByCode", () => {
     expect(repo.listByCode("Zz", 10)).toEqual([]);
   });
 
-  it("repo_origin は project_codes の登録から引き、未登録の code は null", () => {
+  it("repo_origin は project_codes の登録から引き、未登録の code は null", async () => {
     const db = makeTestDb();
-    new ProjectCodesRepo(db).register({
+    await new ProjectCodesRepo(testDbPort(db)).register({
       code: "Cc",
       project: "Concordia",
       repoPath: "E:/Document/Ars/Concordia",
@@ -189,9 +189,9 @@ describe("DomainReviewRepo.listByCode", () => {
 });
 
 describe("project_codes.domain_review", () => {
-  it("LUDIARS プロダクトの新規登録は既定 ON、外部リポは OFF", () => {
-    const repo = new ProjectCodesRepo(makeTestDb());
-    const cc = repo.register({
+  it("LUDIARS プロダクトの新規登録は既定 ON、外部リポは OFF", async () => {
+    const repo = new ProjectCodesRepo(testDbPort(makeTestDb()));
+    const cc = await repo.register({
       code: "Cc",
       project: "Concordia",
       repoPath: "E:/Document/Ars/Concordia",
@@ -200,7 +200,7 @@ describe("project_codes.domain_review", () => {
     });
     expect(cc.row.domain_review).toBe(1);
 
-    const ext = repo.register({
+    const ext = await repo.register({
       code: "Zz",
       project: "SomeExternal",
       repoPath: "E:/Document/Ars/SomeExternal",
@@ -210,21 +210,21 @@ describe("project_codes.domain_review", () => {
     expect(ext.row.domain_review).toBe(0);
   });
 
-  it("トグルは update で切り替わり、他の列を巻き添えにしない", () => {
-    const repo = new ProjectCodesRepo(makeTestDb());
-    repo.register({
+  it("トグルは update で切り替わり、他の列を巻き添えにしない", async () => {
+    const repo = new ProjectCodesRepo(testDbPort(makeTestDb()));
+    await repo.register({
       code: "Cc",
       project: "Concordia",
       repoPath: "E:/Document/Ars/Concordia",
       repoOrigin: "https://github.com/LUDIARS/Concordia.git",
       addedBy: "test",
     });
-    const off = repo.update("Cc", { domainReview: false });
+    const off = await repo.update("Cc", { domainReview: false });
     expect(off?.domain_review).toBe(0);
     expect(off?.repo_origin).toBe("https://github.com/LUDIARS/Concordia.git");
 
     // domain_review を渡さない更新は現在値を保つ (勝手に戻さない)。
-    const renamed = repo.update("Cc", { project: "ConcordiaRenamed" });
+    const renamed = await repo.update("Cc", { project: "ConcordiaRenamed" });
     expect(renamed?.domain_review).toBe(0);
   });
 });

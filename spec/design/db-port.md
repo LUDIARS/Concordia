@@ -190,4 +190,19 @@ C-5 の 3 本目でまだ同期のまま残した所:
 - `ActioTriageRepository`: 提案のカードの確保と回答の記録が、Discord の質問の行 (`questions`、C-4) と 1 つの同期のトランザクションに入る。
   C-4 で質問の repo を移すときに一緒に移す。
 
+C-5 の 4 本目 (project code の登録) で口へ移したもの:
+
+- `ProjectCodesRepo` と改名の履歴 (`recordProjectCodeRename`)。読み取りは同期の判定 (Discord・Slack・session・forum の解決など)
+  から多く呼ばれるため、表の写しから同期で返す。写しは起動時に読み (`ready`)、自分の書き込みのコミットの後に読み直し、
+  別のプロセスの書き込みは chat-worker・workflow-worker が決まった間隔 (15 秒) で読み直して拾う。読み直しには順番を付け、
+  先に始めた遅い読み直しが後の結果を上書きしない。書き込み (core の API だけ) と衝突の検査は口のトランザクションで DB を読んで決める。
+  Discord の bot は起動の流れが作った repo を受け取り、別の写しを持たない。
+
+C-5 の 4 本目でまだ同期のまま残した所:
+
+- `AdminState`・設定 (`SettingsStore`、`schema_meta` の行): 4 つのプロセスが読み書きし、読んで書き戻す同期のトランザクションが
+  C-4 の範囲 (federation の受け口の設定、Discord のチームの AI 依頼。後者は依頼窓口の同期の repo と同じトランザクション) にある。
+  写しで返す形では別のプロセスとの排他が崩れるため、C-4 で呼ぶ側を async にするときに一緒に移す。
+- `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`: 2 本目に書いたとおり C-2 の後。
+
 移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。

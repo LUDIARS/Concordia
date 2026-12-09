@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkCodeAcceptance } from "../../src/harness/reliability/code-acceptance.js";
 import { ProjectCodesRepo } from "../../src/db/project-codes-repo.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -19,11 +19,11 @@ function fixture() {
 }
 describe("project acceptance requirements", () => {
   it("preserves independent opt-in flags across partial registry updates", async () => {
-    const repo = new ProjectCodesRepo(makeTestDb());
-    repo.register({ code: "fixture", project: "fixture", repoPath: "fixture/path", repoOrigin: null, addedBy: "test" });
+    const repo = new ProjectCodesRepo(testDbPort(makeTestDb()));
+    await repo.register({ code: "fixture", project: "fixture", repoPath: "fixture/path", repoOrigin: null, addedBy: "test" });
     expect(repo.findByCode("fixture")?.tests_required).toBe(0);
-    repo.update("fixture", { testsRequired: true, ontimeTestsRequired: true });
-    repo.update("fixture", { dddEnabled: true });
+    await repo.update("fixture", { testsRequired: true, ontimeTestsRequired: true });
+    await repo.update("fixture", { dddEnabled: true });
     expect(repo.findByCode("fixture")).toMatchObject({ tests_required: 1, ontime_tests_required: 1, ddd_enabled: 1 });
   });
   it("requires mapped test implementation but never claims execution passed", async () => {

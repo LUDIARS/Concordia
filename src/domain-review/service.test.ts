@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb, makeTestDir } from "../../tests/helpers/db.js";
+import { makeTestDb, makeTestDir, testDbPort } from "../../tests/helpers/db.js";
 import { DomainReviewRepo } from "../db/domain-review-repo.js";
 import { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { AnatomiaDomainClient } from "./anatomia-client.js";
@@ -43,7 +43,7 @@ function stubAnatomia(overrides: Partial<Record<string, unknown>> = {}): Anatomi
   } as unknown as AnatomiaDomainClient;
 }
 
-function makeService(input: {
+async function makeService(input: {
   anatomia?: AnatomiaDomainClient;
   post?: DomainReviewPostPort["post"];
   domainReview?: boolean;
@@ -52,17 +52,17 @@ function makeService(input: {
   replyAllowed?: boolean;
 } = {}) {
   const db = makeTestDb();
-  const projectCodes = new ProjectCodesRepo(db);
+  const projectCodes = new ProjectCodesRepo(testDbPort(db));
   const posts = new DomainReviewRepo(db);
   const repoPath = input.repoPath ?? "E:/Document/Ars/Concordia";
-  projectCodes.register({
+  await projectCodes.register({
     code: "Cc",
     project: "Concordia",
     repoPath,
     repoOrigin: "https://github.com/LUDIARS/Concordia.git",
     addedBy: "test",
   });
-  if (input.domainReview === false) projectCodes.update("Cc", { domainReview: false });
+  if (input.domainReview === false) await projectCodes.update("Cc", { domainReview: false });
 
   const post = input.post
     ?? vi.fn(async () => ({ platform: "discord", channelId: "chan-1", messageId: "msg-1" }));
@@ -82,7 +82,7 @@ function makeService(input: {
 
 describe("DomainReviewService.request", () => {
   it("対象プロジェクトなら投稿し、message id を台帳に残す", async () => {
-    const { service, posts } = makeService();
+    const { service, posts } = await makeService();
     const outcome = await service.request({ trigger: "manual", code: "Cc" });
     expect(outcome.posted).toBe(true);
     if (!outcome.posted) return;
@@ -91,7 +91,7 @@ describe("DomainReviewService.request", () => {
   });
 
   it("投稿したレポートの出所と件数を台帳に残す (一覧が本文の代わりに返す)", async () => {
-    const { service, posts } = makeService();
+    const { service, posts } = await makeService();
     const outcome = await service.request({ trigger: "manual", code: "Cc" });
     expect(outcome.posted).toBe(true);
     expect(posts.findPostByMessage("discord", "msg-1")).toMatchObject({
@@ -103,20 +103,20 @@ describe("DomainReviewService.request", () => {
   });
 
   it("domain_review が OFF なら投稿しない", async () => {
-    const { service, post } = makeService({ domainReview: false });
+    const { service, post } = await makeService({ domainReview: false });
     const outcome = await service.request({ trigger: "manual", code: "Cc" });
     expect(outcome).toEqual({ posted: false, reason: "domain_review_disabled" });
     expect(post).not.toHaveBeenCalled();
   });
 
   it("未登録の略称なら投稿しない", async () => {
-    const { service } = makeService();
+    const { service } = await makeService();
     expect(await service.request({ trigger: "manual", code: "Zz" }))
       .toEqual({ posted: false, reason: "project_not_registered" });
   });
 
   it("Anatomia が落ちていれば黙って諦める", async () => {
-    const { service, post } = makeService({
+    const { service, post } = await makeService({
       anatomia: stubAnatomia({
         fetchBusinessDomainView: vi.fn(async () => ({ ok: false, reason: "unreachable" })),
         fetchProgramDomainView: vi.fn(async () => ({ ok: false, reason: "unreachable" })),
@@ -128,7 +128,7 @@ describe("DomainReviewService.request", () => {
   });
 
   it("prepared view の片方だけ失敗したら欠落を投稿本文で明示する", async () => {
-    const missingBusiness = makeService({
+    const missingBusiness = await makeService({
       anatomia: stubAnatomia({
         fetchBusinessDomainView: vi.fn(async () => ({ ok: false, reason: "unreachable" })),
       }),
@@ -139,7 +139,7 @@ describe("DomainReviewService.request", () => {
     expect(businessOutcome.report.notes.join("\n")).toContain("business-domain-view");
     expect(businessOutcome.report.notes.join("\n")).toContain("不完全");
 
-    const missingProgram = makeService({
+    const missingProgram = await makeService({
       anatomia: stubAnatomia({
         fetchProgramDomainView: vi.fn(async () => ({ ok: false, reason: "not-prepared" })),
       }),
@@ -152,7 +152,7 @@ describe("DomainReviewService.request", () => {
   });
 
   it("プロジェクト一覧の取得失敗も unknown ではなく unreachable として返す", async () => {
-    const { service, post } = makeService({
+    const { service, post } = await makeService({
       anatomia: stubAnatomia({
         resolveProjectId: vi.fn(async () => ({ ok: false, reason: "unreachable" })),
       }),
@@ -163,7 +163,7 @@ describe("DomainReviewService.request", () => {
   });
 
   it("Anatomia に登録が無ければ投稿しない", async () => {
-    const { service } = makeService({
+    const { service } = await makeService({
       anatomia: stubAnatomia({ resolveProjectId: vi.fn(async () => ({ ok: true, data: null })) }),
     });
     expect(await service.request({ trigger: "manual", code: "Cc" }))
@@ -175,7 +175,7 @@ describe("DomainReviewService.request", () => {
       ok: true as const,
       data: path === "E:/Document/Ars/Concordia" ? "concordia" : "ars",
     }));
-    const { service } = makeService({ anatomia: stubAnatomia({ resolveProjectId }) });
+    const { service } = await makeService({ anatomia: stubAnatomia({ resolveProjectId }) });
     const outcome = await service.request({
       trigger: "local-pr",
       repoOrigin: "LUDIARS/Concordia",
@@ -197,7 +197,7 @@ describe("DomainReviewService.request", () => {
       JSON.stringify({ questions: ["session plan"], unresolved: [] }),
       "utf8",
     );
-    const matching = makeService({
+    const matching = await makeService({
       repoPath: registeredPath,
       resolveSession: () => ({
         repoPath: sessionPath,
@@ -207,7 +207,7 @@ describe("DomainReviewService.request", () => {
     const outcome = await matching.service.request({ trigger: "plan", code: "Cc", sessionId: "session-1" });
     expect(outcome.posted && outcome.report.planQuestions).toEqual(["session plan"]);
 
-    const mismatched = makeService({
+    const mismatched = await makeService({
       repoPath: registeredPath,
       resolveSession: () => ({ repoPath: sessionPath, repoOrigin: "other/Project" }),
     });
@@ -221,12 +221,12 @@ describe("DomainReviewService.request", () => {
       fetchProgramDomainView: vi.fn(async () => ({ ok: false, reason: "not-prepared" })),
     });
 
-    const auto = makeService({ anatomia: notPrepared() });
+    const auto = await makeService({ anatomia: notPrepared() });
     expect(await auto.service.request({ trigger: "local-pr", repoOrigin: "LUDIARS/Concordia" }))
       .toEqual({ posted: false, reason: "not_prepared" });
     expect(auto.post).not.toHaveBeenCalled();
 
-    const manual = makeService({ anatomia: notPrepared() });
+    const manual = await makeService({ anatomia: notPrepared() });
     const outcome = await manual.service.request({ trigger: "manual", code: "Cc" });
     expect(outcome.posted).toBe(true);
     if (!outcome.posted) return;
@@ -235,7 +235,7 @@ describe("DomainReviewService.request", () => {
   });
 
   it("投稿に失敗したら台帳へ残さない", async () => {
-    const { service, posts } = makeService({ post: vi.fn(async () => null) });
+    const { service, posts } = await makeService({ post: vi.fn(async () => null) });
     expect(await service.request({ trigger: "manual", code: "Cc" }))
       .toEqual({ posted: false, reason: "post_failed" });
     expect(posts.findPostByMessage("discord", "msg-1")).toBeNull();
@@ -250,7 +250,7 @@ describe("DomainReviewService.request", () => {
       "utf8",
     );
 
-    const withPlan = makeService({ repoPath });
+    const withPlan = await makeService({ repoPath });
     const planned = await withPlan.service.request({ trigger: "plan", code: "Cc" });
     expect(planned.posted).toBe(true);
     if (!planned.posted) return;
@@ -258,7 +258,7 @@ describe("DomainReviewService.request", () => {
     expect(withPlan.posts.findPostByMessage("discord", "msg-1")?.plan_task_hash)
       .toBe("0123456789abcdef");
 
-    const manual = makeService({ repoPath });
+    const manual = await makeService({ repoPath });
     const unplanned = await manual.service.request({ trigger: "manual", code: "Cc" });
     expect(unplanned.posted).toBe(true);
     if (!unplanned.posted) return;
@@ -280,7 +280,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("知らない message への返信は取り込まない", async () => {
-    const { service } = makeService();
+    const { service } = await makeService();
     expect(await service.recordReply({
       platform: "discord",
       messageId: "unknown",
@@ -291,7 +291,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("管理職権限の無い回答者は台帳にも plan にも書き込まない", async () => {
-    const { service, posts } = makeService({ repoPath, replyAllowed: false });
+    const { service, posts } = await makeService({ repoPath, replyAllowed: false });
     await service.request({ trigger: "plan", code: "Cc" });
 
     expect(await service.recordReply({
@@ -311,7 +311,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("plan 起点の投稿への返信は plan の突合資料へ追記される", async () => {
-    const { service, posts } = makeService({ repoPath });
+    const { service, posts } = await makeService({ repoPath });
     await service.request({ trigger: "plan", code: "Cc" });
 
     const result = await service.recordReply({
@@ -330,7 +330,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("plan を伴わない投稿への返信は台帳に残り、ドメインが決まらなければ選択待ちになる", async () => {
-    const { service, posts } = makeService({ repoPath });
+    const { service, posts } = await makeService({ repoPath });
     await service.request({ trigger: "manual", code: "Cc" });
 
     const result = await service.recordReply({
@@ -357,7 +357,7 @@ describe("DomainReviewService.recordReply", () => {
       ok: true,
       data: { proposals: [{ proposalId: "p-1", affectedDomainIds: ["governance"] }], rejected: [] },
     }));
-    const { service, posts } = makeService({ repoPath, anatomia: stubAnatomia({ submitReviewNotes }) });
+    const { service, posts } = await makeService({ repoPath, anatomia: stubAnatomia({ submitReviewNotes }) });
     await service.request({ trigger: "manual", code: "Cc" });
 
     const direct = await service.recordReply({
@@ -386,7 +386,7 @@ describe("DomainReviewService.recordReply", () => {
 
   it("plan 起点の返信は review-notes へ送らない (既存挙動を変えない)", async () => {
     const submitReviewNotes = vi.fn();
-    const { service } = makeService({ repoPath, anatomia: stubAnatomia({ submitReviewNotes }) });
+    const { service } = await makeService({ repoPath, anatomia: stubAnatomia({ submitReviewNotes }) });
     await service.request({ trigger: "plan", code: "Cc" });
 
     const result = await service.recordReply({
@@ -401,7 +401,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("空白だけの返信は回答として扱わない", async () => {
-    const { service } = makeService({ repoPath });
+    const { service } = await makeService({ repoPath });
     await service.request({ trigger: "manual", code: "Cc" });
     expect(await service.recordReply({
       platform: "discord",
@@ -413,7 +413,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("同じ Discord 返信の再配送は plan と台帳へ一度だけ記録する", async () => {
-    const { service, posts } = makeService({ repoPath });
+    const { service, posts } = await makeService({ repoPath });
     await service.request({ trigger: "plan", code: "Cc" });
     const reply = {
       platform: "discord",
@@ -434,7 +434,7 @@ describe("DomainReviewService.recordReply", () => {
   });
 
   it("同時に届いた別々の回答を plan と台帳の両方に残す", async () => {
-    const { service, posts } = makeService({ repoPath });
+    const { service, posts } = await makeService({ repoPath });
     await service.request({ trigger: "plan", code: "Cc" });
 
     await Promise.all([1, 2].map((id) => service.recordReply({

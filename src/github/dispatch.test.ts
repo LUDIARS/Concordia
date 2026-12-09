@@ -11,6 +11,7 @@ import type { GithubGateway } from "./gh-cli.js";
 import type { GithubWorkflowConfig } from "./config.js";
 import { dispatchIssueTrigger, issueBodyPath, startIssueFix, type GithubDispatchDeps } from "./dispatch.js";
 import { issueBodySha256 } from "./dispatch-state.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const TRIGGER = {
   repoOrigin: "LUDIARS/Concordia",
@@ -67,15 +68,15 @@ async function harness(options: {
 } = {}) {
   const db = new Database(":memory:");
   applyMigrations(db);
-  const projects = new ProjectCodesRepo(db);
-  projects.register({
+  const projects = new ProjectCodesRepo(testDbPort(db));
+  await projects.register({
     code: "Cc",
     project: "Concordia",
     repoPath: "E:/Document/Ars/Concordia",
     repoOrigin: "https://github.com/LUDIARS/Concordia.git",
     addedBy: "test",
   });
-  if (options.optIn !== false) projects.setGithubIssueWorkflow("Cc", true);
+  if (options.optIn !== false) await projects.setGithubIssueWorkflow("Cc", true);
   const runs = makeGithubIssueRunsRepo(db);
   const actors = new GithubActorsRepo(db);
   const github = stubGithub();

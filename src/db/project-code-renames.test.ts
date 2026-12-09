@@ -1,7 +1,7 @@
 /** @implements spec/feature/project-code-registry.md — 改名の追跡 (CC-PCR-RENAME-01) */
 
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { renamedFromByCode } from "./project-code-renames.js";
 import { ProjectCodesRepo } from "./project-codes-repo.js";
 
@@ -27,12 +27,12 @@ describe("renamedFromByCode", () => {
 });
 
 describe("ProjectCodesRepo rename history", () => {
-  it("records a code change in the same update and exposes it as renamed_from", () => {
-    const repo = new ProjectCodesRepo(makeTestDb());
-    repo.register({ code: "LwP", project: "Ludellus-Praeforma", repoPath: "C:/repos/LP", repoOrigin: null, addedBy: "test" });
-    repo.update("LwP", { domainReview: true });
+  it("records a code change in the same update and exposes it as renamed_from", async () => {
+    const repo = new ProjectCodesRepo(testDbPort(makeTestDb()));
+    await repo.register({ code: "LwP", project: "Ludellus-Praeforma", repoPath: "C:/repos/LP", repoOrigin: null, addedBy: "test" });
+    await repo.update("LwP", { domainReview: true });
     expect(repo.renamedFrom()).toEqual(new Map());
-    repo.update("LwP", { code: "LP" });
+    await repo.update("LwP", { code: "LP" });
     expect(repo.renamedFrom()).toEqual(new Map([["LP", ["LwP"]]]));
   });
 });

@@ -2,11 +2,13 @@
  * project code の改名履歴 (spec/feature/project-code-registry.md §改名の追跡)。
  * Actio の同期は `renamed_from` を見て、旧 code を指すタスクを新しい code へ付け替える。
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
-export function recordProjectCodeRename(db: Database.Database, from: string, to: string, at: number): void {
+export interface ProjectCodeRename { from_code: string; to_code: string; renamed_at: number }
+
+export async function recordProjectCodeRename(db: DbQueryable, from: string, to: string, at: number): Promise<void> {
   if (from === to) return;
-  db.prepare("INSERT INTO project_code_renames(from_code, to_code, renamed_at) VALUES (?, ?, ?)").run(from, to, at);
+  await db.exec("INSERT INTO project_code_renames(from_code, to_code, renamed_at) VALUES (?, ?, ?)", [from, to, at]);
 }
 
 /**
@@ -15,7 +17,7 @@ export function recordProjectCodeRename(db: Database.Database, from: string, to:
  * 再登録されていれば、それを指すタスクは付け替え対象ではない。
  */
 export function renamedFromByCode(
-  renames: ReadonlyArray<{ from_code: string; to_code: string; renamed_at: number }>, registered: ReadonlySet<string>,
+  renames: ReadonlyArray<ProjectCodeRename>, registered: ReadonlySet<string>,
 ): Map<string, string[]> {
   const ordered = [...renames].sort((a, b) => b.renamed_at - a.renamed_at);
   const result = new Map<string, string[]>();
@@ -33,10 +35,4 @@ export function renamedFromByCode(
     if (chain.length > 0) result.set(code, chain);
   }
   return result;
-}
-
-export function listProjectCodeRenamedFrom(db: Database.Database, registered: ReadonlySet<string>): Map<string, string[]> {
-  const renames = db.prepare("SELECT from_code, to_code, renamed_at FROM project_code_renames ORDER BY id")
-    .all() as Array<{ from_code: string; to_code: string; renamed_at: number }>;
-  return renamedFromByCode(renames, registered);
 }

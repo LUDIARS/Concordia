@@ -7,6 +7,7 @@ import { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { applyMigrations } from "../db/schema.js";
 import { autoLoopRouter } from "./auto-loop.js";
 import { autoLoopEffectiveState } from "../auto-loop/effective-state.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const stoppedEffective = async () => autoLoopEffectiveState({
   schedulerRunning: false, personalContractRefusal: "refused", budget: { kind: "verdict", verdict: { ok: true } },
@@ -16,8 +17,8 @@ it("persists explicit project toggle values and rejects unknown codes or invalid
   const db = new Database(":memory:");
   try {
     applyMigrations(db);
-    const projects = new ProjectCodesRepo(db);
-    projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
+    const projects = new ProjectCodesRepo(testDbPort(db));
+    await projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
     const makeApp = () => {
       const repository = new AutoLoopRepository(db);
       const status = createAutoLoopStatus({
@@ -157,8 +158,8 @@ it("reports the effective state (OFF and why) next to the saved toggles", async 
   const db = new Database(":memory:");
   try {
     applyMigrations(db);
-    const projects = new ProjectCodesRepo(db);
-    projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
+    const projects = new ProjectCodesRepo(testDbPort(db));
+    await projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
     const repository = new AutoLoopRepository(db);
     repository.setEnabled("Cc", true);
     const status = createAutoLoopStatus({

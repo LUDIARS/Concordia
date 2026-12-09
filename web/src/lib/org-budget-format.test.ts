@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OrgBudgetApiError } from "./org-budget-api.js";
-import { describeError, describeIssue, fmtLimit, parseLimitValue, percentOf, remainingMessage, usageRatio, usedOf } from "./org-budget-format.js";
+import { describeError, describeIssue, describeLookup, fmtLimit, parseLimitValue, percentOf, remainingMessage, usageRatio, usedOf } from "./org-budget-format.js";
 
 // 組織キー予算の画面の純関数 (spec/feature/org-key-budget.md §7.1・§7.2 D7)。
 describe("組織キー予算の表示の純関数", () => {
@@ -57,5 +57,13 @@ describe("組織キー予算の表示の純関数", () => {
       items: ["OpenAI の組織の段に月の USD の上限が要ります", "reserve_usd: Expected number"],
     });
     expect(describeError(new Error("boom"))).toEqual({ title: "boom", items: [] });
+  });
+
+  it("ID で探した結果の文 (鍵の読み込まれていない版があれば、 見つからないを「無い」と言い切らない)", () => {
+    expect(describeLookup(1, [])).toBe("この ID の行が 1 件見つかりました。");
+    expect(describeLookup(0, [])).toContain("見つかりませんでした");
+    const partial = describeLookup(0, [2, 3]);
+    expect(partial).toContain("v2・v3");
+    expect(partial).toContain("探せていません");
   });
 });

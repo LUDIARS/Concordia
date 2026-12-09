@@ -1,28 +1,21 @@
-// @implements SPEC-PBUDGET-VIEW
+// @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §7.2・§12 (D7)
 import { SlashCommandBuilder } from "discord.js";
+import { SELF_BUDGET_GUIDANCE_TEXT } from "../../org-budget/self-view-guidance.js";
 import type { DiscordCommandSpec } from "../command-port.js";
 
 /**
- * /budget — 自分の個人の AI 予算の確認先を案内する (spec/feature/personal-ai-budget.md §7)。
+ * /budget — AI の相談の上限と使用の問い合わせ先を案内する (本人にだけ表示)。
  *
- * 2026-12-06 (neco 決定): 残量・費用は Discord/Slack に投稿しない。 予算の数値は出さず、
- * Concordia の WebUI (個人予算) へ案内する文面を本人にだけ返す。
+ * 予算は組織キー予算 (spec/feature/org-key-budget.md) で数える。 本人が自分で見る口は F2・F7 と一緒に作り、
+ * それまでは持ち主が WebUI で見て伝える (持ち主の判断 D7)。 ここでは問い合わせ先だけを返し、 数値は Discord に出さない (J4)。
+ * 依頼者の ID は読まず、 どこにも記録しない。
  */
 const budgetCommand: DiscordCommandSpec = {
   builder: new SlashCommandBuilder()
     .setName("budget")
-    .setDescription("自分の AI 予算の確認先 (Concordia の WebUI) を案内する (本人にだけ表示)"),
-  async execute(interaction, deps) {
-    const budget = deps.personalBudget;
-    if (!budget) {
-      await interaction.reply({ content: "個人の AI 予算はこの Bot で使えません。", ephemeral: true });
-      return;
-    }
-    await interaction.reply({
-      content: budget.renderBudget(interaction.user.id).slice(0, 1900),
-      ephemeral: true,
-      allowedMentions: { parse: [] },
-    });
+    .setDescription("AI の相談の上限と使用の問い合わせ先を案内する (本人にだけ表示)"),
+  async execute(interaction) {
+    await interaction.reply({ content: SELF_BUDGET_GUIDANCE_TEXT, ephemeral: true, allowedMentions: { parse: [] } });
   },
 };
 

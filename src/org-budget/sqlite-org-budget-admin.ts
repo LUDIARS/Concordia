@@ -7,12 +7,14 @@
  * - 人の行をまとめる・分けるのは持ち主の操作だけ (§5.2。 Cc は名前・表示名の一致で自動にまとめない)。
  * - ひも付けの ID は本文で受け、 有効の最新の版の鍵で HMAC にして保存する。 生の ID は表にも管理の記録にも書かない (CC-OKB-INV-07)。
  *
- * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §5.2・§7.1・§7.3・§10.2
+ * - 本人から残りを聞かれた持ち主が行を探す口 (findPeopleByRequester、 §7.2・D7) も、 受けた ID を HMAC にして引くだけで書かない。
+ *
+ * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §5.2・§7.1・§7.2・§7.3・§10.2
  */
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { OrgBudgetAdminLogRepo } from "../db/org-budget-admin-log-repo.js";
-import { OrgBudgetAdminRepo } from "../db/org-budget-admin-repo.js";
+import { OrgBudgetAdminRepo, type OrgBudgetPersonListRow } from "../db/org-budget-admin-repo.js";
 import { OrgBudgetConfigRepo } from "../db/org-budget-config-repo.js";
 import { OrgBudgetHmacKeysRepo } from "../db/org-budget-hmac-keys-repo.js";
 import type { OrgBudgetLedgerRow } from "../db/org-budget-ledger-repo.js";
@@ -24,7 +26,7 @@ import { resolvePersonLimits, type CompanyTierConfig, type OrgTierConfig, type P
 import { budgetPeriodKeys } from "./budget-period.js";
 import { budgetTierKey, HEAD_OFFICE_COMPANY_ID, isHeadOffice, ORG_BUDGET_VENDORS } from "./budget-tier.js";
 import type {
-  AdminLogView, AdminWriteResult, CompanyView, HmacKeyView, LedgerView, OrgBudgetAdmin, OrgView, Paged, PersonLimitsPatch, PersonLinkView, PersonView,
+  AdminLogView, AdminWriteResult, CompanyView, HmacKeyView, LedgerView, OrgBudgetAdmin, OrgView, Paged, PeopleLookupView, PersonLimitsPatch, PersonLinkView, PersonView,
   RefusalView, TierUsageView,
 } from "./org-budget-admin.js";
 import { isValidRequesterId, planKeyVersions, type HmacKeyState, type RequesterHmacKeyring, type RequesterPlatform } from "./requester-hmac.js";
@@ -191,23 +193,35 @@ export class SqliteOrgBudgetAdmin implements OrgBudgetAdmin {
 
   async people(input: { nowMs: number; companyId: string | null; limit: number; offset: number }): Promise<Paged<PersonView>> {
     const { rows, total } = this.admin.listPeople(input);
+    return { total, rows: this.personViews(rows, input.nowMs) };
+  }
+
+  async findPeopleByRequester(input: { nowMs: number; platform: RequesterPlatform; requesterId: string }): Promise<AdminWriteResult<PeopleLookupView>> {
+    if (!isValidRequesterId(input.platform, input.requesterId)) return { ok: false, error: "invalid_requester_id" };
+    const keyring = this.deps.keyring();
+    const plan = planKeyVersions(this.keys.list(), keyring?.versions() ?? []);
+    if (!keyring || plan.matchVersions.length === 0) return { ok: false, error: "requester_key_unavailable" };
+    // 照合は全部の版で (§10.2)。 受けた ID はここで HMAC にするだけで、 どこにも書かない (CC-OKB-INV-07)。
+    const hmacs = plan.matchVersions.map((version) => keyring.digest(version, input.platform, input.requesterId).hmac);
+    return { ok: true, people: this.personViews(this.admin.findPeopleByHmacs(hmacs), input.nowMs), missingVersions: plan.missingVersions };
+  }
+
+  /** 人の行に、 解決した上限と今日・今月の使用を添える。 */
+  private personViews(rows: readonly OrgBudgetPersonListRow[], nowMs: number): PersonView[] {
     const companies = new Map<string, CompanyTierConfig | null>();
     const companyOf = (id: string): CompanyTierConfig | null => {
       if (!companies.has(id)) companies.set(id, this.config.getCompany(id));
       return companies.get(id) ?? null;
     };
-    return {
-      total,
-      rows: rows.map((row) => {
-        const person = this.config.getPerson(row.id) ?? { personId: row.id, companyId: row.company_id, verified: row.verified === 1, override: null };
-        return {
-          id: row.id, companyId: row.company_id, displayName: row.display_name, verified: row.verified === 1, linkCount: row.link_count,
-          createdAt: row.created_at, lastUsedAt: row.last_used_at, override: person.override,
-          limits: resolvePersonLimits(companyOf(row.company_id), person),
-          usage: this.tierUsage(budgetTierKey({ kind: "person", personId: row.id }), input.nowMs),
-        };
-      }),
-    };
+    return rows.map((row) => {
+      const person = this.config.getPerson(row.id) ?? { personId: row.id, companyId: row.company_id, verified: row.verified === 1, override: null };
+      return {
+        id: row.id, companyId: row.company_id, displayName: row.display_name, verified: row.verified === 1, linkCount: row.link_count,
+        createdAt: row.created_at, lastUsedAt: row.last_used_at, override: person.override,
+        limits: resolvePersonLimits(companyOf(row.company_id), person),
+        usage: this.tierUsage(budgetTierKey({ kind: "person", personId: row.id }), nowMs),
+      };
+    });
   }
 
   async personLinks(personId: string): Promise<PersonLinkView[] | null> {

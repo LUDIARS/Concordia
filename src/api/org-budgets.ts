@@ -4,10 +4,10 @@
  * - 読み出しを含めて全部の口に管理トークン (`x-concordia-admin-token`) を求める (CC-OKB-INV-09)。 無ければ 401、 違えば 403、
  *   Cc 側が未設定なら 403。
  * - 金額は USD で受け、 USD で返す (保存は micro-USD)。 数値は WebUI だけで見せる (J4)。 Discord・Slack へは出さない。
- * - 生の platform ID はひも付けを足すときの本文でだけ受け、 HMAC にして保存する。 応答・管理の記録には出さない (CC-OKB-INV-07)。
+ * - 生の platform ID はひも付けを足すとき・人の行を探すとき (§7.2・D7) の本文でだけ受け、 HMAC にする。 応答・管理の記録には出さない (CC-OKB-INV-07)。
  * - キー (組織名義の API キー・HMAC の鍵) の値は、 どの応答にも出さない (CC-OKB-INV-09)。
  *
- * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §7.1・§7.3
+ * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §7.1・§7.2・§7.3
  */
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -17,7 +17,7 @@ import { microUsdToUsd, usdToMicroUsd, type BudgetAmount, type BudgetLimit } fro
 import type { PersonLimitDefaults } from "../org-budget/budget-defaults.js";
 import type { CompanyTierConfig, PersonLimitOverride } from "../org-budget/budget-limits.js";
 import { ORG_BUDGET_VENDORS, type OrgBudgetVendor } from "../org-budget/budget-tier.js";
-import type { AdminWriteError, AdminWriteResult, OrgBudgetAdmin, TierUsageView } from "../org-budget/org-budget-admin.js";
+import type { AdminWriteError, AdminWriteResult, OrgBudgetAdmin, PersonView, TierUsageView } from "../org-budget/org-budget-admin.js";
 import { buildOrgKeySessionCapRows } from "../org-budget/org-key-session-caps.js";
 
 export interface OrgBudgetsApiDeps {
@@ -62,6 +62,7 @@ const PersonLimitsBody = z.object({
   reason: Reason,
 }).strict();
 const LinkBody = z.object({ platform: z.enum(["discord", "slack"]), requester_id: z.string().trim().min(1).max(64), reason: Reason }).strict();
+const LookupBody = z.object({ platform: z.enum(["discord", "slack"]), requester_id: z.string().trim().min(1).max(64) }).strict();
 const ReasonBody = z.object({ reason: Reason }).strict();
 const MergeBody = z.object({ from: z.string().trim().min(1).max(80), into: z.string().trim().min(1).max(80), reason: Reason }).strict();
 const StopBody = z.object({ stopped: z.boolean(), reason: Reason }).strict();
@@ -100,6 +101,13 @@ const usageOut = (usage: TierUsageView) => ({
 });
 const defaultsOut = (value: PersonLimitDefaults | null) => (value ? { day: limitOut(value.day), month: limitOut(value.month) } : null);
 const overrideOut = (value: PersonLimitOverride | null) => (value ? { day: limitOut(value.day), month: limitOut(value.month), session: limitOut(value.session) } : null);
+
+const personOut = (person: PersonView) => ({
+  id: person.id, company_id: person.companyId, display_name: person.displayName, verified: person.verified, link_count: person.linkCount,
+  created_at: person.createdAt, last_used_at: person.lastUsedAt, override: overrideOut(person.override),
+  limits: { day: limitOut(person.limits.day), month: limitOut(person.limits.month), session: limitOut(person.limits.session) },
+  usage: usageOut(person.usage),
+});
 
 function companyOut(config: CompanyTierConfig | null) {
   if (!config) return null;
@@ -219,15 +227,16 @@ export function orgBudgetsRouter(deps: OrgBudgetsApiDeps): Hono {
   app.get("/people", async (c) => {
     const page = pageOf(c);
     const { rows, total } = await admin.people({ nowMs: now(), companyId: c.req.query("company_id")?.trim() || null, ...page });
-    return c.json({
-      people: rows.map((person) => ({
-        id: person.id, company_id: person.companyId, display_name: person.displayName, verified: person.verified, link_count: person.linkCount,
-        created_at: person.createdAt, last_used_at: person.lastUsedAt, override: overrideOut(person.override),
-        limits: { day: limitOut(person.limits.day), month: limitOut(person.limits.month), session: limitOut(person.limits.session) },
-        usage: usageOut(person.usage),
-      })),
-      total, ...page,
-    });
+    return c.json({ people: rows.map(personOut), total, ...page });
+  });
+  // 本人から残りを聞かれた持ち主が、 その人の行を探す (§7.2・D7)。 ID は本文でだけ受け (URL に載せない)、 HMAC にして引くだけで
+  // 保存・管理の記録・応答には出さない (CC-OKB-INV-07)。 `/people/:id/...` より前に置く。
+  app.post("/people/lookup", async (c) => {
+    const body = await parseBody(c, LookupBody);
+    if (!body.ok) return body.response;
+    const result = await admin.findPeopleByRequester({ nowMs: now(), platform: body.data.platform, requesterId: body.data.requester_id });
+    c.header("Cache-Control", "no-store");
+    return writeResponse(c, result, (found) => ({ people: found.people.map(personOut), missing_versions: found.missingVersions }));
   });
   // 行をまとめる (`/people/:id/...` より前に置く)。
   app.post("/people/merge", async (c) => {

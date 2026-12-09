@@ -48,4 +48,15 @@ describe("組織キー予算のクライアント", () => {
     expect(calls[0].init.method).toBe("POST");
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ version: 2, state: "leaked", reason: "漏えい" });
   });
+
+  it("ID で人の行を探すときは、 ID を URL に載せず本文で送る (§7.2・D7)", async () => {
+    storeAdminToken("secret");
+    const calls = stubFetch(() => new Response(JSON.stringify({ ok: true, people: [], missing_versions: [] })));
+    const result = await orgBudgetApi.lookupPeople({ platform: "discord", requester_id: "123456789012345678" });
+    expect(result).toEqual({ ok: true, people: [], missing_versions: [] });
+    expect(calls[0].url).toBe("/v1/admin/budgets/people/lookup");
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ platform: "discord", requester_id: "123456789012345678" });
+    expect((calls[0].init.headers as Record<string, string>)["x-concordia-admin-token"]).toBe("secret");
+  });
 });

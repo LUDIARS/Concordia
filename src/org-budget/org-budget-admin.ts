@@ -52,6 +52,12 @@ export interface PersonView {
   usage: TierUsageView;
 }
 
+export interface PeopleLookupView {
+  people: PersonView[];
+  /** 照合すべきなのに鍵が読み込まれていない版。 1 つでもあれば、 その版で書いた行は見つからない (見つからない = 無い、 とは言えない)。 */
+  missingVersions: number[];
+}
+
 export interface PersonLinkView {
   id: string;
   platform: RequesterPlatform;
@@ -115,6 +121,11 @@ export interface OrgBudgetAdmin {
   putSelf(input: { nowMs: number; config: SelfTierConfig; reason: string }): Promise<AdminWriteResult>;
   people(input: PageInput & { nowMs: number; companyId: string | null }): Promise<Paged<PersonView>>;
   personLinks(personId: string): Promise<PersonLinkView[] | null>;
+  /**
+   * 本人から残りを聞かれた持ち主が、 その人の行を探す (§7.2・D7)。 受けた ID は照合に使える全部の版で HMAC にして引くだけで、
+   * 表にも管理の記録にも書かない (CC-OKB-INV-07)。 会社ごとに行が分かれるので、 0 行以上を返す。
+   */
+  findPeopleByRequester(input: { nowMs: number; platform: RequesterPlatform; requesterId: string }): Promise<AdminWriteResult<PeopleLookupView>>;
   putPersonLimits(input: { nowMs: number; personId: string; patch: PersonLimitsPatch; reason: string }): Promise<AdminWriteResult>;
   /** 受付が確かめた ID を HMAC にしてひも付ける (生の ID は保存しない)。 */
   addLink(input: { nowMs: number; personId: string; platform: RequesterPlatform; requesterId: string; reason: string }): Promise<AdminWriteResult<{ linkId: string }>>;

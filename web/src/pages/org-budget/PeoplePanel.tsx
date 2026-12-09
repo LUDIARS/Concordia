@@ -1,10 +1,11 @@
 /**
- * 人の一覧 (spec/feature/org-key-budget.md §5.2・§7.1・§7.2)。 会社で絞り、 ページ送りする。
+ * 人の一覧 (spec/feature/org-key-budget.md §5.2・§7.1・§7.2)。 会社で絞り、 ページ送りする。 本人から聞かれたときは ID で探す (PersonLookup)。
  * 行ごとの操作は PersonCard、 行をまとめる操作はここに置く (同じ会社の行だけ。 Cc は自分ではまとめない)。
  */
 import { useEffect, useMemo, useState } from "react";
 import type { OkbCompany, OkbPerson, OrgBudgetClient } from "../../lib/org-budget-api.js";
 import { PersonCard, personLabel } from "./PersonCard.js";
+import { PersonLookup } from "./PersonLookup.js";
 import { ErrorBox, Notice, Pager, Panel, primaryButton, ReasonField } from "./parts.js";
 
 const PAGE_SIZE = 50;
@@ -43,10 +44,11 @@ export function PeoplePanel({ client, companies, companyName }: {
       description={(
         <>
           依頼者の行ごとの上限と使用。初めて来た依頼者は「新しい依頼者」の低い既定で始まり、確かめたら「確認済み」へ上げます。
-          本人から残りを聞かれたら、各行の「本人へ伝える文」(割合だけ。金額は伝えません) を伝えてください。
+          本人から残りを聞かれたら、「ID で探す」でその人の行を見つけ、「本人へ伝える文」(割合だけ。金額は伝えません) を伝えてください。
         </>
       )}
     >
+      <PersonLookup client={client} companyName={companyName} onChanged={reload} />
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1">
           <span className="text-[11px] text-subtle block">会社</span>

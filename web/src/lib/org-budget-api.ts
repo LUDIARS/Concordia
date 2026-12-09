@@ -176,6 +176,9 @@ export const orgBudgetApi = {
     call<{ people: OkbPerson[] } & OkbPage>("GET", `/people${query({ company_id: input.companyId, limit: input.limit, offset: input.offset })}`),
   putPersonLimits: (personId: string, body: { override?: Partial<Record<"day" | "month" | "session", OkbLimit>> | null; verified?: boolean; display_name?: string; reason: string }) =>
     call<{ ok: true }>("PUT", `/people/${seg(personId)}/limits`, body),
+  /** 本人から残りを聞かれたときに、 その人の行を ID で探す (§7.2・D7)。 ID は本文でだけ送る (URL に載せない)。 */
+  lookupPeople: (body: { platform: OkbLink["platform"]; requester_id: string }) =>
+    call<{ ok: true; people: OkbPerson[]; missing_versions: number[] }>("POST", "/people/lookup", body),
   personLinks: (personId: string) => call<{ links: OkbLink[] }>("GET", `/people/${seg(personId)}/links`),
   splitLink: (personId: string, linkId: string, reason: string) =>
     call<{ ok: true; person_id: string }>("POST", `/people/${seg(personId)}/links/${seg(linkId)}/split`, { reason }),

@@ -35,6 +35,17 @@ export class OrgBudgetAdminRepo {
     return { rows, total };
   }
 
+  /** どれかの HMAC にひも付いた行 (会社をまたいで。 本人から聞かれた持ち主が行を探すとき)。 */
+  findPeopleByHmacs(hmacs: readonly string[]): OrgBudgetPersonListRow[] {
+    if (hmacs.length === 0) return [];
+    return this.db.prepare(`
+      SELECT p.*, (SELECT COUNT(*) FROM org_budget_person_links c WHERE c.person_id = p.id) AS link_count
+        FROM org_budget_people p
+       WHERE p.id IN (SELECT l.person_id FROM org_budget_person_links l WHERE l.hmac IN (${hmacs.map(() => "?").join(", ")}))
+       ORDER BY p.company_id, p.created_at, p.id
+    `).all(...hmacs) as OrgBudgetPersonListRow[];
+  }
+
   listLinks(personId: string): OrgBudgetLinkRow[] {
     return this.db.prepare(`SELECT * FROM org_budget_person_links WHERE person_id = ? ORDER BY created_at, id`).all(personId) as OrgBudgetLinkRow[];
   }

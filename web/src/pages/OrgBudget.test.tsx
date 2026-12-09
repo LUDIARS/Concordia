@@ -44,6 +44,7 @@ function fakeClient(overrides: Partial<OrgBudgetClient> = {}): OrgBudgetClient {
     people: vi.fn(async () => ({ people: [person()], total: 1, limit: 50, offset: 0 })),
     putPersonLimits: vi.fn(ok),
     personLinks: vi.fn(async () => ({ links: [] })),
+    lookupPeople: vi.fn(async () => ({ ok: true as const, people: [], missing_versions: [] })),
     splitLink: vi.fn(async () => ({ ok: true as const, person_id: "okbp_2" })),
     merge: vi.fn(ok),
     ledger: vi.fn(async () => ({ entries: [], total: 0, limit: 50, offset: 0 })),

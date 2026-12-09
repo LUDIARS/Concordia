@@ -52,6 +52,16 @@ export function remainingMessage(day: number | null, month: number | null): stri
   return `${part("今日", day)}、${part("今月", month)}。`;
 }
 
+/**
+ * ID で人の行を探した結果を持ち主へ示す文。 鍵の読み込まれていない版があると、 その版で書いた行は見つからないので、
+ * 「見つからない」を「行が無い」と言い切らない。
+ */
+export function describeLookup(found: number, missingVersions: readonly number[]): string {
+  const head = found === 0 ? "この ID の行は見つかりませんでした。まだ相談を始めていないか、別の ID でひも付いています。" : `この ID の行が ${found} 件見つかりました。`;
+  if (missingVersions.length === 0) return head;
+  return `${head} ただし鍵の版 ${missingVersions.map((v) => `v${v}`).join("・")} が読み込まれていないため、その版で書いた行は探せていません。`;
+}
+
 /** 保存で断られた問題 1 つを文にする。 `companyName` は会社 ID を名前にする。 */
 export function describeIssue(issue: OkbIssue, companyName: (id: string) => string = (id) => id): string {
   switch (issue.code) {
@@ -93,6 +103,8 @@ const ERROR_LABEL: Record<string, string> = {
   key_not_loaded: "その版の鍵がこの管制に読み込まれていません",
   invalid_key_transition: "その状態へは切り替えられません",
   key_version_in_use: "その版のひも付けが残っています",
+  invalid_requester_id: "ID の形が正しくありません (Discord は数字の ID、Slack は英大文字と数字の ID)",
+  requester_key_unavailable: "依頼者の鍵が読み込まれていないため、ID で探せません",
   admin_token_required: "管理トークンが要ります",
   admin_token_mismatch: "管理トークンが違います",
   admin_token_not_configured: "Cc に管理トークンが設定されていません (CONCORDIA_ADMIN_TOKEN)",

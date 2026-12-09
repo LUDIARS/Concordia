@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SqliteAgentInstructionStore } from "../db/agent-instructions-repo.js";
-import { InstructionService } from "../agent-instructions/instruction-service.js";
+import { InstructionService, type RegisterInput, type RegisterResult } from "../agent-instructions/instruction-service.js";
 import { CircuitBreakerRepository } from "../management/circuit-breaker-repo.js";
 import { CircuitBreakerService } from "../management/circuit-breaker-service.js";
 import { MergeReturnRepository } from "./merge-return-repository.js";
@@ -19,19 +19,25 @@ const target = { project_code: "Cc", merge_commit_sha: "a".repeat(40), branch: "
 
 function makeFixture(options: { canBuild?: boolean } = {}) {
   const db = makeTestDb();
-  const buildRepo = new ConfluxRepository(db);
-  const returnRepo = new MergeReturnRepository(db);
-  const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(db) });
+  const port = testDbPort(db);
+  const buildRepo = new ConfluxRepository(port);
+  const returnRepo = new MergeReturnRepository(port);
+  const instructions = new InstructionService({ store: new SqliteAgentInstructionStore(port) });
   const breaker = new CircuitBreakerService(new CircuitBreakerRepository(db), {
     now: () => 1, isCostBlocked: () => false, countManagedRuns: () => 0,
     postAlert: async () => true, sessionLink: () => null,
   });
-  const service = (register: InstructionService["register"] = (input) => instructions.register(input)) => new MergeReturnService(returnRepo, {
+  /** register: 登録を差し替える (失敗させる・記録する)。 inner は本物の登録 (同じトランザクション)。 */
+  type Register = (input: RegisterInput, inner: (input: RegisterInput) => Promise<RegisterResult>) => Promise<RegisterResult>;
+  const service = (register?: Register) => new MergeReturnService({
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }
       : project === "Ai" ? { platforms: ["mac"], agent: "muse", build: false } : undefined,
     breaker: () => breaker.snapshot(),
     requests: new ConfluxRequests(buildRepo, { canSpawn: () => null, launch: async () => false, canBuild: () => options.canBuild ?? true }),
-    instructions: { register },
+    instructions: {
+      registerInTransaction: (work) => instructions.registerInTransaction((tx, inner) =>
+        work(tx, register ? (input) => register(input, inner) : inner)),
+    },
   });
   return { buildRepo, returnRepo, instructions, breaker, service };
 }
@@ -40,53 +46,63 @@ it("uses the confirmed merge observation without a Conflux hook and suppresses d
   const { buildRepo, returnRepo, instructions, service } = makeFixture();
   const mergeReturn = service();
   const head = "b".repeat(40);
-  const worker = startConfluxWorker(buildRepo, {
+  // この場面は合流の観測だけを見る。 worker には build を取り出させない (後で直接取り出して中身を確かめる)。
+  const observeOnly: Parameters<typeof startConfluxWorker>[0] = {
+    recoverBuilds: () => buildRepo.recoverBuilds(),
+    claimBuild: async () => null,
+    finishBuild: (job, state, summary) => buildRepo.finishBuild(job, state, summary),
+    hasHook: (key) => buildRepo.hasHook(key),
+    enqueue: (event) => buildRepo.enqueue(event),
+    pendingHooks: (now) => buildRepo.pendingHooks(now),
+    finishHook: (key, now, retry, reason) => buildRepo.finishHook(key, now, retry, reason),
+  };
+  const worker = startConfluxWorker(observeOnly, {
     integrations: ["one", "two"].map((id) => ({
       prId: id, decisionId: id, projectCode: "Cc", repository: "LUDIARS/Concordia", commit: head,
     })),
     pullRequest: async (id) => ({ id, status: "merged", repository: "LUDIARS/Concordia", headSha: head,
       mergeCommitSha: target.merge_commit_sha, baseRef: target.branch }),
-    onMerged: (binding, pr) => {
-      mergeReturn.observe(binding.prId, { project_code: binding.projectCode, merge_commit_sha: pr.mergeCommitSha!, branch: pr.baseRef! });
+    onMerged: async (binding, pr) => {
+      await mergeReturn.observe(binding.prId, { project_code: binding.projectCode, merge_commit_sha: pr.mergeCommitSha!, branch: pr.baseRef! });
       return true;
     },
-    runBuild: () => Promise.reject(new Error("this tick starts before the build is queued")),
+    runBuild: () => Promise.reject(new Error("the worker does not take builds in this scenario")),
     hook: null, warn: () => {}, intervalMs: 60_000,
   });
   worker.tick();
-  await expect.poll(() => returnRepo.recent().length).toBe(2);
+  await expect.poll(async () => (await returnRepo.recent()).length).toBe(2);
   await worker.stop();
   const freshService = service();
-  expect(freshService.observe("one", target)).toBeNull();
-  expect(returnRepo.recent().map(({ status }) => status)).toEqual(["duplicate", "queued"]);
-  const job = buildRepo.claimBuild();
+  expect(await freshService.observe("one", target)).toBeNull();
+  expect((await returnRepo.recent()).map(({ status }) => status)).toEqual(["duplicate", "queued"]);
+  const job = await buildRepo.claimBuild();
   expect(job).toMatchObject({ commit: target.merge_commit_sha, branch: "main", platforms: ["windows"] });
-  expect(buildRepo.claimBuild()).toBeUndefined();
-  expect(instructions.poll("muse", "pending", 10)).toEqual([expect.objectContaining({
+  expect(await buildRepo.claimBuild()).toBeNull();
+  expect(await instructions.poll("muse", "pending", 10)).toEqual([expect.objectContaining({
     type: "playtest", params: { ...target, dedupe_key: job?.dedupe_key },
   })]);
 });
 
-it("persists a breaker trip reason and disabled observations without a build or instruction", () => {
+it("persists a breaker trip reason and disabled observations without a build or instruction", async () => {
   const { buildRepo, returnRepo, instructions, breaker, service } = makeFixture();
   breaker.trip(null);
   const mergeReturn = service();
-  expect(mergeReturn.observe("closed", target)).toBe("breaker_open");
-  expect(mergeReturn.observe("disabled", { ...target, project_code: "Other" })).toBe("disabled");
-  expect(returnRepo.recent()).toEqual([
+  expect(await mergeReturn.observe("closed", target)).toBe("breaker_open");
+  expect(await mergeReturn.observe("disabled", { ...target, project_code: "Other" })).toBe("disabled");
+  expect(await returnRepo.recent()).toEqual([
     expect.objectContaining({ status: "disabled" }),
     expect.objectContaining({ status: "breaker_open", reason: "manual" }),
   ]);
-  expect(buildRepo.claimBuild()).toBeUndefined();
-  expect(instructions.poll("muse", "pending", 10)).toEqual([]);
+  expect(await buildRepo.claimBuild()).toBeNull();
+  expect(await instructions.poll("muse", "pending", 10)).toEqual([]);
 });
 
-it("rolls back the build receipt and retries the observation if Muse registration fails", () => {
+it("rolls back the build receipt and retries the observation if Muse registration fails", async () => {
   const { buildRepo, returnRepo, service } = makeFixture();
-  expect(() => service(() => { throw new Error("could not save instruction"); }).observe("one", target)).toThrow();
-  expect(returnRepo.recent()).toEqual([]);
-  expect(buildRepo.claimBuild()).toBeUndefined();
-  expect(service().observe("one", target)).toBe("queued");
+  await expect(service(async () => { throw new Error("could not save instruction"); }).observe("one", target)).rejects.toThrow();
+  expect(await returnRepo.recent()).toEqual([]);
+  expect(await buildRepo.claimBuild()).toBeNull();
+  expect(await service().observe("one", target)).toBe("queued");
 });
 
 it("discovers new registered project merges and does not replay older PRs after restart", async () => {
@@ -106,29 +122,29 @@ it("discovers new registered project merges and does not replay older PRs after 
     projects: { list: () => [project], findByRepoOrigin: () => project },
   });
   const signal = new AbortController().signal;
-  await observation(returnRepo.syncEnabledProjects(["Cc"], since)).discover?.(signal);
-  await observation(returnRepo.syncEnabledProjects(["Cc"], since + 10_000)).discover?.(signal);
+  await observation(await returnRepo.syncEnabledProjects(["Cc"], since)).discover?.(signal);
+  await observation(await returnRepo.syncEnabledProjects(["Cc"], since + 10_000)).discover?.(signal);
   expect(listMerges.mock.calls).toEqual([[since], [since]]);
   expect(pullRequest.mock.calls).toEqual([["new"]]);
-  expect(returnRepo.recent()).toEqual([expect.objectContaining({ ...target, status: "queued" })]);
+  expect(await returnRepo.recent()).toEqual([expect.objectContaining({ ...target, status: "queued" })]);
 });
 
 const agentTarget = { project_code: "Ai", merge_commit_sha: "c".repeat(40), branch: "main" };
 
-it("queues only the Muse instruction for build:false projects without requiring a Conflux build runner", () => {
+it("queues only the Muse instruction for build:false projects without requiring a Conflux build runner", async () => {
   const { buildRepo, returnRepo, instructions, service } = makeFixture({ canBuild: false });
   const issued: string[] = [];
-  const recording = service((input) => {
-    const registered = instructions.register(input);
+  const recording = service(async (input, inner) => {
+    const registered = await inner(input);
     issued.push(registered.dedupeKey);
     return registered;
   });
-  expect(recording.observe("one", agentTarget, "LUDIARS/Amicii")).toBe("queued");
+  expect(await recording.observe("one", agentTarget, "LUDIARS/Amicii")).toBe("queued");
   // CC-INST-INV-11: the merge return key wins over a Cc-issued token.
   expect(issued).toEqual([`merge-return:Ai:${agentTarget.merge_commit_sha}`]);
-  expect(service().observe("two", agentTarget, "LUDIARS/Amicii")).toBe("duplicate");
-  expect(buildRepo.claimBuild()).toBeUndefined();
-  const pending = instructions.poll("muse", "pending", 10);
+  expect(await service().observe("two", agentTarget, "LUDIARS/Amicii")).toBe("duplicate");
+  expect(await buildRepo.claimBuild()).toBeNull();
+  const pending = await instructions.poll("muse", "pending", 10);
   expect(pending).toEqual([expect.objectContaining({
     type: "playtest",
     params: { ...agentTarget, repository: "LUDIARS/Amicii", dedupe_key: `merge-return:Ai:${agentTarget.merge_commit_sha}`, build: "agent" },
@@ -138,7 +154,7 @@ it("queues only the Muse instruction for build:false projects without requiring 
   expect(pending[0].body).toContain("PLAYTEST_SPEC.md");
   expect(pending[0].body).toContain('detail.played_on = "imac-gui"');
   expect(pending[0].body).toContain("detail.player_view");
-  const [duplicate, queued] = returnRepo.recent();
+  const [duplicate, queued] = await returnRepo.recent();
   expect(queued).toMatchObject({ status: "queued", build_key: null, instruction_id: pending[0].id });
   expect([mergeReturnBuildMode(queued), mergeReturnBuildMode(duplicate)]).toEqual(["agent", null]);
 });
@@ -154,20 +170,20 @@ it("keeps the iMac instructions scoped to Amicii's Muse self-build playtest", ()
   }
 });
 
-it("skips both the build and the instruction for build:false projects while the breaker is open", () => {
+it("skips both the build and the instruction for build:false projects while the breaker is open", async () => {
   const { buildRepo, returnRepo, instructions, breaker, service } = makeFixture({ canBuild: false });
   breaker.trip(null);
-  expect(service().observe("one", agentTarget, "LUDIARS/Amicii")).toBe("breaker_open");
-  expect(returnRepo.recent()).toEqual([expect.objectContaining({ status: "breaker_open", reason: "manual" })]);
-  expect(buildRepo.claimBuild()).toBeUndefined();
-  expect(instructions.poll("muse", "pending", 10)).toEqual([]);
+  expect(await service().observe("one", agentTarget, "LUDIARS/Amicii")).toBe("breaker_open");
+  expect(await returnRepo.recent()).toEqual([expect.objectContaining({ status: "breaker_open", reason: "manual" })]);
+  expect(await buildRepo.claimBuild()).toBeNull();
+  expect(await instructions.poll("muse", "pending", 10)).toEqual([]);
 });
 
-it("keeps requiring a build runner when build is left at its default", () => {
+it("keeps requiring a build runner when build is left at its default", async () => {
   const { returnRepo, instructions, service } = makeFixture({ canBuild: false });
-  expect(service().observe("one", target, "LUDIARS/Concordia")).toBe("build_rejected");
-  expect(returnRepo.recent()).toEqual([expect.objectContaining({ status: "build_rejected", reason: "build_not_enabled" })]);
-  expect(instructions.poll("muse", "pending", 10)).toEqual([]);
+  expect(await service().observe("one", target, "LUDIARS/Concordia")).toBe("build_rejected");
+  expect(await returnRepo.recent()).toEqual([expect.objectContaining({ status: "build_rejected", reason: "build_not_enabled" })]);
+  expect(await instructions.poll("muse", "pending", 10)).toEqual([]);
   expect(mergeReturnBuildMode({ status: "queued", build_key: "merge-return:Cc:x" })).toBe("conflux");
 });
 

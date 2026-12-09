@@ -42,7 +42,7 @@ export interface MuseRelayLog {
 export interface MuseRelayDeps {
   store: MusePlaytestRelayStore;
   /** 指令の type。 見つからなければ null。 */
-  instructionType: (id: string) => string | null;
+  instructionType: (id: string) => Promise<string | null>;
   /** 設定 `playtest_notify.muse_relay_enabled`。 */
   enabled: () => boolean;
   /** Voluptas の接続先。 未設定なら null (保存を skipped にする)。 鍵を読めなければ throw してよい (再試行に回す)。 */
@@ -89,10 +89,10 @@ export class MusePlaytestRelay {
     this.now = deps.now ?? (() => Date.now());
   }
 
-  /** 指令の出来事の受け手。 台帳への記録までを同期に済ませ、 外部への送信の Promise を返す。 */
-  handle(event: InstructionEvent): Promise<void> {
+  /** 指令の出来事の受け手。 指令の type を読んで台帳へ記録し、 外部への送信が終わるまでの Promise を返す。 */
+  async handle(event: InstructionEvent): Promise<void> {
     if (event.kind !== "finished" || !this.deps.enabled()) return Promise.resolve();
-    const type = this.deps.instructionType(event.id);
+    const type = await this.deps.instructionType(event.id);
     if (type === null || !isMuseRelayTarget({ agent: event.agent, type, status: event.status })) return Promise.resolve();
     const extraction = extractMuseReview(event.detail);
     const now = this.now();

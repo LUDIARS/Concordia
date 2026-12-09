@@ -60,7 +60,7 @@ export function createKaizenCloudPorts(deps: {
         });
         taskReference = task.path;
         if (!mayLaunch()) return { state: "kaizen_stopped", taskReference };
-        deps.store.reserveAttempt({ id: key, repository_key: target.repositoryKey, project: proposal.project, title: proposal.title,
+        await deps.store.reserveAttempt({ id: key, repository_key: target.repositoryKey, project: proposal.project, title: proposal.title,
           task_reference: taskReference, expires_at: deps.now() + GIT_RETURN_WINDOW_MS });
         const receipt = await cloud.runtime.submitKaizen({ repositoryKey: target.repositoryKey, subsidiaryId: null }, {
           attemptId: key, targetId: target.targetId, taskReference, instruction, gpuRequired: false,

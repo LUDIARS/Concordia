@@ -246,6 +246,7 @@ import { DiscordGatewayPool } from "./gateway-pool.js";
 import type { SessionInjectEmitter } from "../shared/injection-provenance.js";
 import { OWNER_ONLY_REPLY, deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
 import { mayAnswerQuestion } from "./question-authorization.js";
+import type { DbPort } from "../db/port/types.js";
 
 /**
  * スレッドタイトルに載せる作業リポ群。 Lictor が active repo を 1 本も報告して
@@ -318,6 +319,8 @@ export interface DiscordBotDeps {
   db: Database;
   /** 委託の repo (口へ移った非同期の版)。 */
   delegation: DelegationRepo;
+  /** セッション系の表 (sessions・発言・既読・配送) を読み書きする口。 */
+  dbPort: DbPort;
   /**
    * 人間がセッションのチャンネルへ投稿し inject が通った直後に呼ばれる。
    * 未回答質問の通知 (spec/feature/approval-inbox.md §3.2) の起点。未注入なら通知しない。
@@ -329,7 +332,7 @@ export interface DiscordBotDeps {
    * 巡回の投稿先 (個別チャンネル) なら、 その会話を記録する chat channel。 違えば null。
    * 返信でない会話も取り込む (即応はしない。 追投稿の観測と学習に使う)。
    */
-  patrolChannelFor?: (discordChannelId: string) => string | null;
+  patrolChannelFor?: (discordChannelId: string) => Promise<string | null>;
   /**
    * 指定チャンネルの発言をサービスへ中継し、 返事を投稿する (spec/feature/discord-chat-relay.md)。
    * 未配線なら中継しない。 本社/子会社の runtime で同じものを共有する (messageId の重複転送を防ぐ)。
@@ -1494,7 +1497,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const teams = teamsRepo.listForSubsidiary(subsidiaryId);
       const recoveringDiscussions = new Set(teams.map(team => team.id));
       if (!gatewayClosed && !stopping) {
-        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
+        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, dbPort: deps.dbPort, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
           getConfig: makeDiscordConfigRepo(deps.db).get, run: deps.runHeadless, warn: message => log.warn(message) });
       }
       for (const team of teams) {

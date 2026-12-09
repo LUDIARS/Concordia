@@ -12,6 +12,7 @@ import { parseSubsidiaryDefaults } from "../rules/patrol-config.js";
 import { buildMaterialRegistry } from "../rules/patrol-runtime.js";
 import { rulesRouter, serialize } from "./rules.js";
 import { subsidiaryPatrolRouter } from "./subsidiary-patrol.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
@@ -24,28 +25,28 @@ function setup() {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const rules = new RulesRepo(db);
-  const runs = new RuleRunsRepo(db);
-  const versions = new RuleVersionsRepo(db);
-  const defaults = new SubsidiaryPatrolDefaultsRepo(db);
+  const rules = new RulesRepo(testDbPort(db));
+  const runs = new RuleRunsRepo(testDbPort(db));
+  const versions = new RuleVersionsRepo(testDbPort(db));
+  const defaults = new SubsidiaryPatrolDefaultsRepo(testDbPort(db));
   const sources = buildMaterialRegistry({ tendentiaUrl: "http://127.0.0.1:1" });
   const known: Record<string, { name: string }> = { [GLAB]: { name: "glab" }, [VOB]: { name: "pagus-vob" } };
-  const inherit = (id: string) => {
-    const row = defaults.get(id);
+  const inherit = async (id: string) => {
+    const row = await defaults.get(id);
     const parsed = row ? parseSubsidiaryDefaults(row.config) : null;
     return parsed?.ok ? parsed.defaults : null;
   };
   const app = new Hono();
   app.route("/v1/rules", rulesRouter({
     rules, versions,
-    patrol: { runs, conversations: new RuleConversationsRepo(db), events: new RuleServiceEventsRepo(db), sources },
+    patrol: { runs, conversations: new RuleConversationsRepo(testDbPort(db)), events: new RuleServiceEventsRepo(testDbPort(db)), sources },
     owners: { exists: (id) => id in known, defaults: inherit },
   }));
   app.route("/v1/subsidiaries", subsidiaryPatrolRouter({
     rules, versions, defaults, sources,
     subsidiary: (id) => known[id] ?? null,
-    serializeRule: (r) => serialize(r, runs, sources, r.subsidiary_id ? inherit(r.subsidiary_id) : null),
-    cancelInFlight: (id, reason, now) => runs.cancelInFlight(id, reason, now),
+    serializeRule: async (r) => serialize(r, runs, sources, r.subsidiary_id ? await inherit(r.subsidiary_id) : null),
+    cancelInFlight: async (id, reason, now) => runs.cancelInFlight(id, reason, now),
   }));
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {
@@ -110,7 +111,7 @@ describe("subsidiary patrol rules (ownership)", () => {
     expect(patched.status).toBe(200);
     expect(patched.body.rule).toMatchObject({ tick_sec: 3600, revision: 2 });
     expect(patched.body.rule.effective_config).toMatchObject({ root_limit_per_day: 3, quiet_hours: null, persona_hint: "部活っぽく" });
-    expect(versions.list("glab-trend-1").map((v) => v.actor)).toContain("discord:9");
+    expect((await versions.list("glab-trend-1")).map((v) => v.actor)).toContain("discord:9");
     // scope や素材元は変えられない
     const bad = await call("PATCH", `/v1/subsidiaries/${GLAB}/patrol/rules/glab-trend-1`, { actor: "x", scope_key: "hq" });
     expect(bad.status).toBe(400);

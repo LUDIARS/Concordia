@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { InstructionService } from "../agent-instructions/instruction-service.js";
 import type { InstructionAgent } from "../agent-instructions/instruction-policy.js";
 import { SqliteAgentInstructionStore } from "../db/agent-instructions-repo.js";
@@ -25,7 +25,7 @@ function spec(jobName: string, data: Record<string, unknown> = { items: ["a"] })
 }
 
 function setup(options: { agents?: Record<string, InstructionAgent>; specs?: AgentJobSpec[] } = {}) {
-  const service = new InstructionService({ store: new SqliteAgentInstructionStore(makeTestDb()), now: () => FIRED_AT });
+  const service = new InstructionService({ store: new SqliteAgentInstructionStore(testDbPort(makeTestDb())), now: () => FIRED_AT });
   const specs = new Map((options.specs ?? []).map((item) => [item.jobName, item]));
   const jobs: AgentJobRegistry = { get: (name) => specs.get(name) ?? null };
   const warn = vi.fn();
@@ -53,7 +53,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     handle = startCronScheduler({ delegationService: ctx.delegationService, dispatchToAgent: ctx.dispatch, now: () => FIRED_AT }, [job()]);
     await handle.triggerNow();
     expect(ctx.invoke).toHaveBeenCalledTimes(1);
-    expect(ctx.service.history({ limit: 10 })).toEqual([]);
+    expect(await ctx.service.history({ limit: 10 })).toEqual([]);
   });
 
   it("INV-02: 宛先 dots なら invoke せず run_task の指令を 1 件出す (params に job・dedupe_key・data)", async () => {
@@ -61,7 +61,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     handle = startCronScheduler({ delegationService: ctx.delegationService, dispatchToAgent: ctx.dispatch, now: () => FIRED_AT }, [job()]);
     await handle.triggerNow();
     expect(ctx.invoke).not.toHaveBeenCalled();
-    const rows = ctx.service.history({ limit: 10 });
+    const rows = await ctx.service.history({ limit: 10 });
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ agent: "dots", type: "run_task", title: "deps-sweep-daily", body: "判断して返す" });
     expect(rows[0]!.params).toEqual({
@@ -82,7 +82,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     }, [fanoutJob]);
     await handle.triggerNow();
     await handle.triggerNow();
-    const rows = ctx.service.history({ limit: 10 });
+    const rows = await ctx.service.history({ limit: 10 });
     expect(ctx.invoke).not.toHaveBeenCalled();
     expect(rows.map((row) => row.title).sort()).toEqual(["チーム朝礼 — アルファ", "チーム朝礼 — ベータ"]);
     expect(rows.map((row) => (row.params as { dedupe_key: string }).dedupe_key).sort()).toEqual([
@@ -106,7 +106,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     handle = startCronScheduler({ delegationService: ctx.delegationService, dispatchToAgent: ctx.dispatch, now: () => FIRED_AT }, [job()]);
     await handle.triggerNow();
     expect(ctx.invoke).toHaveBeenCalledTimes(1);
-    expect(ctx.service.history({ limit: 10 })).toEqual([]);
+    expect(await ctx.service.history({ limit: 10 })).toEqual([]);
   });
 
   it("INV-03: 依存点検の data は公開メタデータだけを送り、秘密を伏せて 8000 バイトに収める", async () => {
@@ -121,12 +121,12 @@ describe("cron scheduler の外部エージェント分岐", () => {
       agents: { "deps-sweep-daily": "dots" },
       specs: [createDepsSweepDailyJob({
         dependencyRepos: async () => repos,
-        lastDoneSummary: () => `連絡先 someone@example.com ${fakeToken}`,
+        lastDoneSummary: async () => `連絡先 someone@example.com ${fakeToken}`,
       })],
     });
     const outcome = await ctx.dispatch({ jobName: "deps-sweep-daily", targetKey: "", args: {}, callName: "deps-sweep-daily", firedAt: FIRED_AT });
     expect(outcome.kind).toBe("registered");
-    const params = ctx.service.history({ limit: 1 })[0]!.params as {
+    const params = (await ctx.service.history({ limit: 1 }))[0]!.params as {
       data: { repos: unknown[]; truncated: number; previous_summary: string };
     };
     expect(Buffer.byteLength(JSON.stringify(params), "utf8")).toBeLessThanOrEqual(8000);
@@ -158,7 +158,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
       await handle.triggerNow();
       expect(sweep).toHaveBeenCalledTimes(1);
       expect(ctx.invoke).not.toHaveBeenCalled();
-      expect(ctx.service.history({ limit: 10 })).toEqual([expect.objectContaining({
+      expect(await ctx.service.history({ limit: 10 })).toEqual([expect.objectContaining({
         agent: "dots", type: "run_task", params: {
           job: mail.jobName, dedupe_key: `cron:${mail.jobName}:-:2026-11-25T07:10`, fired_at: FIRED_AT.toISOString(),
           data: { ...result, slot: expect.any(String), date: "2026-11-25" },
@@ -179,7 +179,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     expect(ctx.invoke).toHaveBeenCalledWith(expect.objectContaining({ call_name: name }));
     expect(definition.prepare).not.toHaveBeenCalled();
     expect(definition.buildData).not.toHaveBeenCalled();
-    expect(ctx.service.history({ limit: 10 })).toEqual([]);
+    expect(await ctx.service.history({ limit: 10 })).toEqual([]);
   });
 
   it("カイゼンの params は 8000 バイトに収め、省いた集計の件数を付ける", async () => {
@@ -191,7 +191,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     });
     const ctx = setup({ agents: { [facts.jobName]: "dots" }, specs: [facts] });
     await ctx.dispatch({ jobName: facts.jobName, targetKey: "", args: {}, callName: facts.jobName, firedAt: FIRED_AT });
-    const params = ctx.service.history({ limit: 1 })[0]?.params as {
+    const params = (await ctx.service.history({ limit: 1 }))[0]?.params as {
       data: { date: string; failed_runs: unknown[]; truncated: number; human_waiting: number };
     };
     expect(Buffer.byteLength(JSON.stringify(params), "utf8")).toBeLessThanOrEqual(8000);

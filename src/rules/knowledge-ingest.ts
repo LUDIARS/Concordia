@@ -97,7 +97,7 @@ export interface KnowledgeIngest {
   refresh(kinds?: KnowledgeSourceKind[]): Promise<RefreshOutcome[]>;
   /** 定期の取り込み (期日の来た種類だけ、 差分)。 */
   tick(): Promise<RefreshOutcome[]>;
-  status(): KnowledgeSourceStatus[];
+  status(): Promise<KnowledgeSourceStatus[]>;
 }
 
 export function createKnowledgeIngest(deps: KnowledgeIngestDeps): KnowledgeIngest {
@@ -111,30 +111,30 @@ export function createKnowledgeIngest(deps: KnowledgeIngestDeps): KnowledgeInges
     if (running.has(kind)) return { kind, status: "failed", reason: "already running" };
     running.add(kind);
     const startedAt = nowSec();
-    deps.repo.markAttempt(kind, startedAt);
+    await deps.repo.markAttempt(kind, startedAt);
     try {
-      const prior = deps.repo.source(kind);
+      const prior = await deps.repo.source(kind);
       const collected = await collector({ cursor: opts.full ? null : prior?.cursor ?? null, full: opts.full });
       if ("notConfigured" in collected) {
         // 未設定は失敗ではない。 前回の断片は残し、 理由だけを見せる
-        deps.repo.markFailure(kind, `not configured: ${collected.notConfigured}`, startedAt);
+        await deps.repo.markFailure(kind, `not configured: ${collected.notConfigured}`, startedAt);
         return { kind, status: "not-configured", reason: collected.notConfigured };
       }
       const { docs, excluded } = excludeConfidential(collected.docs, await deps.confidentialTerms());
       const chunks = docsToChunks(docs);
       const at = nowSec();
       if (collected.full) {
-        deps.repo.replaceAll(kind, chunks, at);
+        await deps.repo.replaceAll(kind, chunks, at);
       } else {
         // 差分: 届いた文書は秘匿語で除いたものも含めて古い断片を消す (除いた文書の古い版を残さない)
-        deps.repo.replaceDocs(kind, collected.docs.map((d) => d.docKey), chunks, at);
+        await deps.repo.replaceDocs(kind, collected.docs.map((d) => d.docKey), chunks, at);
       }
-      if (collected.retainDocKeys) deps.repo.retainDocs(kind, collected.retainDocKeys);
-      deps.repo.markSuccess(kind, collected.cursor, at);
+      if (collected.retainDocKeys) await deps.repo.retainDocs(kind, collected.retainDocKeys);
+      await deps.repo.markSuccess(kind, collected.cursor, at);
       return { kind, status: "refreshed", docs: docs.length, chunks: chunks.length, excluded, full: collected.full };
     } catch (err) {
       const reason = redactReason((err as Error).message || String(err), secrets());
-      deps.repo.markFailure(kind, reason, nowSec());
+      await deps.repo.markFailure(kind, reason, nowSec());
       deps.log?.warn(`chat knowledge: ${kind} refresh failed: ${reason}`);
       return { kind, status: "failed", reason };
     } finally {
@@ -142,8 +142,8 @@ export function createKnowledgeIngest(deps: KnowledgeIngestDeps): KnowledgeInges
     }
   };
 
-  const due = (kind: KnowledgeSourceKind, now: number): boolean => {
-    const row = deps.repo.source(kind);
+  const due = async (kind: KnowledgeSourceKind, now: number): Promise<boolean> => {
+    const row = await deps.repo.source(kind);
     if (!row?.last_success_at) return !row?.last_attempt_at || now - row.last_attempt_at >= KNOWLEDGE_RETRY_SEC;
     if (now - row.last_success_at >= KNOWLEDGE_REFRESH_SEC_BY_KIND[kind]) {
       return !row.last_attempt_at || row.last_attempt_at <= row.last_success_at || now - row.last_attempt_at >= KNOWLEDGE_RETRY_SEC;
@@ -164,14 +164,16 @@ export function createKnowledgeIngest(deps: KnowledgeIngestDeps): KnowledgeInges
       const now = nowSec();
       const out: RefreshOutcome[] = [];
       for (const kind of wired()) {
-        if (due(kind, now)) out.push(await refreshSource(kind, { full: false }));
+        if (await due(kind, now)) out.push(await refreshSource(kind, { full: false }));
       }
       return out;
     },
-    status: () => {
-      const counts = deps.repo.counts();
+    status: async () => {
+      const counts = await deps.repo.counts();
+      const rows = new Map<KnowledgeSourceKind, Awaited<ReturnType<typeof deps.repo.source>>>();
+      for (const kind of KNOWLEDGE_SOURCE_KINDS) rows.set(kind, await deps.repo.source(kind));
       return KNOWLEDGE_SOURCE_KINDS.map((kind) => {
-        const row = deps.repo.source(kind);
+        const row = rows.get(kind) ?? null;
         return {
           kind,
           configured: Boolean(deps.collectors[kind]) && !(row?.last_error ?? "").startsWith("not configured"),

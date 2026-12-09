@@ -4,19 +4,19 @@
  */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { createHarnessBlackbox, HARNESS_BLACKBOX_DOMAINS } from "../harness/blackbox-engine.js";
 import { seedHarnessRules } from "../subsidiary/harness-seed.js";
 import { harnessSessionRouter } from "./harness-session.js";
 
-function makeApp() {
+async function makeApp() {
   const db = makeTestDb();
   const audit = new HarnessAuditRepo(db);
-  const rules = new HarnessRulesRepo(db);
+  const rules = new HarnessRulesRepo(testDbPort(db));
   const blackbox = createHarnessBlackbox(db);
-  seedHarnessRules(rules);
+  await seedHarnessRules(rules);
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({ audit, rules, blackbox }));
   return { app, blackbox };
@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe("/v1/harness/context の blackbox stats", () => {
   it("snapshot を呼ばずに stats(gate, 25) をそのまま返す", async () => {
-    const { app, blackbox } = makeApp();
+    const { app, blackbox } = await makeApp();
     const snapshotSpy = vi.spyOn(blackbox, "snapshot");
     const statsSpy = vi.spyOn(blackbox, "stats");
     const res = await app.request("/v1/harness/context", {

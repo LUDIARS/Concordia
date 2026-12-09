@@ -33,7 +33,7 @@ export interface AgentDispatchDeps {
   resolveAgent: (jobName: string) => InstructionAgent | null;
   jobs: AgentJobRegistry;
   isSiteRole?: () => boolean;
-  instructions: { registerOnce(input: RegisterInput & { dedupeKey: string }): { kind: "registered" | "duplicate"; id: string } };
+  instructions: { registerOnce(input: RegisterInput & { dedupeKey: string }): Promise<{ kind: "registered" | "duplicate"; id: string }> };
   /** 委託テンプレートの title (指令の題にする)。 */
   templateTitle: (callName: string) => string | null | Promise<string | null>;
   log: { warn(detail: Record<string, unknown>, message: string): void };
@@ -78,7 +78,7 @@ export function createAgentDispatcher(deps: AgentDispatchDeps): (input: AgentDis
       }),
     });
     const params = fitParams(envelope, data);
-    const outcome = deps.instructions.registerOnce({
+    const outcome = await deps.instructions.registerOnce({
       agent, type: "run_task", title: await titleOf(deps, input), body: spec.body, params, dedupeKey,
     });
     return { ...outcome, agent };

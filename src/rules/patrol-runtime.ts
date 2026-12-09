@@ -9,6 +9,8 @@
 
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import { insertChatMessage } from "../db/chat-message-insert.js";
+import type { DbPort } from "../db/port/types.js";
 import type { ChatChannel, ChatMessageRow, ChatRepo } from "../db/chat-repo.js";
 import { makeChatMessageReactionsRepo, makeDiscordMessageMapRepo } from "../db/discord-repo.js";
 import { RuleConversationsRepo } from "../db/rule-conversations-repo.js";
@@ -43,7 +45,7 @@ export interface PatrolRuntime {
   /** 学習の pass (engine が 1 分ごとに回す)。 */
   learning: { repo: PatrolLearningRepo; run: () => Promise<LearningPassReport> };
   /** 巡回の投稿先 (個別チャンネル) なら、 その会話を記録する chat channel。 */
-  channelFor: (discordChannelId: string) => string | null;
+  channelFor: (discordChannelId: string) => Promise<string | null>;
   api: {
     runs: RuleRunsRepo;
     conversations: RuleConversationsRepo;
@@ -53,7 +55,7 @@ export interface PatrolRuntime {
     /** 知識の取り込み状態と手動の取り直し。 未配線なら null。 */
     knowledge: KnowledgeIngest | null;
     /** Notion 記事マップの起点ごとの状態。 未配線なら null。 */
-    notionRoots: (() => NotionRootStatus[]) | null;
+    notionRoots: (() => Promise<NotionRootStatus[]>) | null;
   };
 }
 
@@ -148,7 +150,13 @@ export async function deliverExternal(
 }
 
 export function buildPatrolRuntime(deps: {
-  db: Database.Database;
+  /** 巡回チャットの台帳 (rules・runs・会話・学習) の DB の口。 */
+  db: DbPort;
+  /**
+   * まだ口へ移していないチャットの反応と Discord の対応表 (C-4 の範囲) が使う同じ接続。
+   * C-4 で口へ移したら消す (spec/design/db-port.md §9)。
+   */
+  legacyDb: Database.Database;
   chat: ChatRepo;
   rules: RulesRepo;
   tendentiaUrl: string | null;
@@ -169,19 +177,19 @@ export function buildPatrolRuntime(deps: {
   const events = new RuleServiceEventsRepo(deps.db);
   const versions = new RuleVersionsRepo(deps.db);
   const sources = buildMaterialRegistry({ tendentiaUrl: deps.tendentiaUrl });
-  const reactions = makeChatMessageReactionsRepo(deps.db);
-  const messageMap = makeDiscordMessageMapRepo(deps.db);
+  const reactions = makeChatMessageReactionsRepo(deps.legacyDb);
+  const messageMap = makeDiscordMessageMapRepo(deps.legacyDb);
   const learningRepo = new PatrolLearningRepo(deps.db);
   const ports: Omit<PatrolPorts, "runtimeDisabled"> = {
     ...(deps.owners ? { owners: deps.owners } : {}),
-    ...(deps.knowledge ? { knowledge: { select: (query) => deps.knowledge!.select(query) } } : {}),
+    ...(deps.knowledge ? { knowledge: { select: async (query) => deps.knowledge!.select(query) } } : {}),
     // 直近 3 日に話した内容: 投稿した素材の題と、 会話の断片の話題キーワード。 何日前かはローカル日付で数える。
-    topicMemory: (ruleId, nowSec) => {
+    topicMemory: async (ruleId, nowSec) => {
       const since = dayStartSec(nowSec) - 2 * 86400;
       const ageDays = (ts: number) => Math.round((dayStartSec(nowSec) - dayStartSec(ts)) / 86400);
       return [
-        ...runs.recentPostedTitles(ruleId, since).map((r) => ({ text: r.title, ageDays: ageDays(r.created_at) })),
-        ...learningRepo.recentKeywords(ruleId, since).map((r) => ({ text: r.keyword, ageDays: ageDays(r.created_at) })),
+        ...(await runs.recentPostedTitles(ruleId, since)).map((r) => ({ text: r.title, ageDays: ageDays(r.created_at) })),
+        ...(await learningRepo.recentKeywords(ruleId, since)).map((r) => ({ text: r.keyword, ageDays: ageDays(r.created_at) })),
       ];
     },
     rules: deps.rules,
@@ -190,7 +198,7 @@ export function buildPatrolRuntime(deps: {
     events,
     sources,
     chat: {
-      insert: (input) => deps.chat.insert({
+      insert: (tx, input) => insertChatMessage(tx, {
         channel: input.channel as ChatChannel,
         session_id: null,
         author_label: input.author_label ?? PATROL_AUTHOR_LABEL,
@@ -230,11 +238,11 @@ export function buildPatrolRuntime(deps: {
     leaseOwner: `cc:${process.pid}:${randomUUID().slice(0, 8)}`,
   };
   // 学習 (spec/plan/2026-10-15-patrol-learning-design.md)。 返信の周期とは別の流れで engine が回す。
-  const inherit = (rule: RuleRow) => (rule.subsidiary_id ? deps.owners?.defaults(rule.subsidiary_id) ?? null : null);
+  const inherit = async (rule: RuleRow) => (rule.subsidiary_id ? await deps.owners?.defaults(rule.subsidiary_id) ?? null : null);
   // 巡回の投稿先チャンネル → rule。 有効な巡回 rule の実効投稿先 (子会社の既定値を含む) から引く。
-  const ruleForChannel = (discordChannelId: string): RuleRow | null => {
-    for (const rule of deps.rules.list({ enabled: true, execution_mode: "patrol" })) {
-      const parsed = parseActionConfig(rule.action_config, inherit(rule));
+  const ruleForChannel = async (discordChannelId: string): Promise<RuleRow | null> => {
+    for (const rule of await deps.rules.list({ enabled: true, execution_mode: "patrol" })) {
+      const parsed = parseActionConfig(rule.action_config, await inherit(rule));
       if (parsed.ok && parsed.config.discord_channel_id === discordChannelId) return rule;
     }
     return null;
@@ -252,10 +260,10 @@ export function buildPatrolRuntime(deps: {
       versions,
       reactions,
       runner: (prompt, opts) => runClaude(prompt, opts),
-      validate: (rule, actionConfigJson, tickSec) => validateRuleDefinition(
+      validate: async (rule, actionConfigJson, tickSec) => validateRuleDefinition(
         { ...rule, action_config: actionConfigJson, tick_sec: tickSec, cooldown_sec: tickSec },
         sources,
-        inherit(rule),
+        await inherit(rule),
       ),
       inherit,
       ruleForChannel,
@@ -264,8 +272,8 @@ export function buildPatrolRuntime(deps: {
       ...(deps.log ? { log: deps.log } : {}),
     }),
   };
-  const channelFor = (discordChannelId: string): string | null => {
-    const rule = ruleForChannel(discordChannelId);
+  const channelFor = async (discordChannelId: string): Promise<string | null> => {
+    const rule = await ruleForChannel(discordChannelId);
     return rule ? resolveChannelFor(rule) : null;
   };
   return {
@@ -273,7 +281,7 @@ export function buildPatrolRuntime(deps: {
     api: {
       runs, conversations, events, sources, learning: learningRepo,
       knowledge: deps.knowledge?.ingest ?? null,
-      notionRoots: deps.knowledge ? () => deps.knowledge!.notionRoots() : null,
+      notionRoots: deps.knowledge ? async () => deps.knowledge!.notionRoots() : null,
     },
   };
 }

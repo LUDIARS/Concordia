@@ -90,15 +90,15 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseRegister(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const instruction = deps.service.register(parsed.value);
+    const instruction = await deps.service.register(parsed.value);
     deps.log?.info({ id: instruction.id, agent: parsed.value.agent, type: parsed.value.type }, "agent instruction registered");
     return c.json({ data: { instruction } }, 201);
   });
 
-  app.get("/", guard, (c) => {
+  app.get("/", guard, async (c) => {
     const parsed = parsePollQuery((name) => c.req.query(name));
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const instructions = deps.service.poll(parsed.value.agent, parsed.value.status, parsed.value.limit);
+    const instructions = await deps.service.poll(parsed.value.agent, parsed.value.status, parsed.value.limit);
     return c.json({ data: { instructions } }, 200);
   });
 
@@ -117,7 +117,7 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseAck(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const outcome = deps.service.ack(id, parsed.value.agent);
+    const outcome = await deps.service.ack(id, parsed.value.agent);
     if (outcome.kind === "not_found") return fail(c, 404, NOT_FOUND);
     if (outcome.kind === "conflict") {
       return fail(c, 409, { code: "already_finished", message: `この指令は ${outcome.status} で終わっています。 ack は送り直さず次の指令へ進んでください` });
@@ -134,7 +134,7 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
     if (!read.ok) return fail(c, 400, NOT_JSON);
     const parsed = parseResult(read.body);
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const outcome = deps.service.recordResult(id, parsed.value);
+    const outcome = await deps.service.recordResult(id, parsed.value);
     if (outcome.kind === "not_found") return fail(c, 404, NOT_FOUND);
     if (outcome.kind === "conflict") {
       return fail(c, 409, { code: "result_conflict", message: `この指令には別の結果 (${outcome.status}) が記録済みです。 同じ結果の再送だけが受け付けられます` });
@@ -150,19 +150,19 @@ export function agentInstructionsRouter(deps: AgentInstructionsDeps): Hono {
   });
 
   // `/:id` より前に置く ("history" は指令 ID の形ではないが、 順序で取り違えを防ぐ)。
-  app.get("/history", localOnly, (c) => {
+  app.get("/history", localOnly, async (c) => {
     const parsed = parseHistoryQuery((name) => c.req.query(name));
     if (!parsed.ok) return fail(c, 400, parsed.error);
-    const instructions = deps.service.history(parsed.value).map((record) => {
+    const instructions = (await deps.service.history(parsed.value)).map((record) => {
       const relay = deps.annotate?.(record.id) ?? null;
       return relay ? { ...record, relay } : record;
     });
     return c.json({ data: { instructions } }, 200);
   });
 
-  app.get("/:id", localOnly, (c) => {
+  app.get("/:id", localOnly, async (c) => {
     const id = validId(c);
-    const instruction = id ? deps.service.get(id) : null;
+    const instruction = id ? await deps.service.get(id) : null;
     if (!instruction) return fail(c, 404, NOT_FOUND);
     return c.json({ data: { instruction } }, 200);
   });

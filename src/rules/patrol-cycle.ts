@@ -40,9 +40,9 @@ export function retryDelaySec(consecutiveFailures: number, tickSec: number): num
 }
 
 /** 直近の定期 pick が生成失敗で何回続いているか (返信など他の run は数えない)。 */
-function consecutivePickFailures(ports: PatrolPorts, ruleId: string): number {
+async function consecutivePickFailures(ports: PatrolPorts, ruleId: string): Promise<number> {
   let count = 0;
-  for (const run of ports.runs.list({ rule_id: ruleId, limit: 50 }).runs) {
+  for (const run of (await ports.runs.list({ rule_id: ruleId, limit: 50 })).runs) {
     if (run.action_kind !== "pick") continue;
     if (run.status !== "failed" || run.error_code !== "render_failed") break;
     count += 1;
@@ -73,7 +73,7 @@ export async function runPatrolCycle(
   options: CycleOptions,
 ): Promise<CycleOutcome> {
   // 持ち主の子会社の既定値を引き継いだ実効設定で動く (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md §2)。
-  const inherit = ownerDefaultsOf(ports, rule);
+  const inherit = await ownerDefaultsOf(ports, rule);
   const parsed = parseActionConfig(rule.action_config, inherit);
   if (!parsed.ok) return { kind: "idle", reason: `invalid action_config: ${parsed.reason}` };
   const config = parsed.config;
@@ -85,22 +85,22 @@ export async function runPatrolCycle(
   if (rule.trigger_type === "tick" && rule.tick_sec) {
     const effectiveTick = Math.round(rule.tick_sec / Math.max(0.01, Math.min(1, options.frequency)));
     if (rule.next_due_at === null) {
-      ports.rules.setNextDue(rule.id, computeNextDueAt(rule.id, effectiveTick, now));
+      await ports.rules.setNextDue(rule.id, computeNextDueAt(rule.id, effectiveTick, now));
     } else if (now >= rule.next_due_at) {
       tickDue = true;
     }
   }
 
   const pendingEvents = rule.trigger_type === "event"
-    ? ports.events.pending().filter((ev) => eventMatches(ev, config))
+    ? (await ports.events.pending()).filter((ev) => eventMatches(ev, config))
     : [];
-  const pendingInbound = ports.conversations.pendingInbound(rule.id);
-  const openConversations = ports.conversations.listOpen(rule.id, now);
-  const followups = openConversations.map((conv) => ({
-    conversationId: conv.conversation_id,
-    eligibility: observeFollowup(ctx, conv),
-  }));
-  const usage = ports.runs.usageSince(rule.id, dayStartSec(now));
+  const pendingInbound = await ports.conversations.pendingInbound(rule.id);
+  const openConversations = await ports.conversations.listOpen(rule.id, now);
+  const followups = [];
+  for (const conv of openConversations) {
+    followups.push({ conversationId: conv.conversation_id, eligibility: await observeFollowup(ctx, conv) });
+  }
+  const usage = await ports.runs.usageSince(rule.id, dayStartSec(now));
 
   const action = choosePatrolAction({
     stop: {
@@ -118,28 +118,28 @@ export async function runPatrolCycle(
     quiet: inQuietHours(now, config.quiet_hours),
   });
 
-  const advanceTick = () => {
+  const advanceTick = async () => {
     if (!tickDue || !rule.tick_sec) return;
     const effectiveTick = Math.round(rule.tick_sec / Math.max(0.01, Math.min(1, options.frequency)));
-    ports.rules.setNextDue(rule.id, computeNextDueAt(rule.id, effectiveTick, now));
+    await ports.rules.setNextDue(rule.id, computeNextDueAt(rule.id, effectiveTick, now));
   };
 
   switch (action.kind) {
     case "skip":
       if (tickDue) {
-        ports.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: action.reason });
-        ports.rules.markAttempt(rule.id, now, false);
-        advanceTick();
+        await ports.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: action.reason });
+        await ports.rules.markAttempt(rule.id, now, false);
+        await advanceTick();
       }
       return { kind: "idle", reason: action.reason };
     case "stop":
       // 停止中も定期の期日は進める (停止解除時に溜まった分を一斉に出さない)。
-      advanceTick();
+      await advanceTick();
       return { kind: "stopped", reason: action.reason };
     case "reply": {
-      const conv = ports.conversations.find(action.conversationId);
+      const conv = await ports.conversations.find(action.conversationId);
       if (!conv) {
-        ports.conversations.settleInbound(action.inboundIds, "dropped", null, "conversation missing");
+        await ports.conversations.settleInbound(action.inboundIds, "dropped", null, "conversation missing");
         return { kind: "idle", reason: "conversation missing" };
       }
       return { kind: "acted", action: "reply", outcome: await executeReply(ctx, conv, action.inboundIds) };
@@ -153,14 +153,14 @@ export async function runPatrolCycle(
       return { kind: "acted", action: "followup", outcome: await executeFollowup(ctx, conv) };
     }
     case "pick": {
-      advanceTick();
+      await advanceTick();
       // trigger_key は期日で一意。 同じ期日の再実行 (再起動直後など) は duplicate になる。
       const outcome = await executePick(ctx, `tick:${rule.id}:${rule.next_due_at}`);
       // 生成の一時的な失敗 (claude -p の失敗など) では次の期日 (数時間後) まで待たせず、 少し後にもう一度選ぶ。
       // 新しい期日は新しい trigger なので同じ run の再送ではない。 回数は 1 日の生成上限が縛る。
       if (outcome.status === "failed" && rule.tick_sec && rule.tick_sec > PATROL_RETRY_AFTER_FAILURE_SEC) {
-        const delay = retryDelaySec(consecutivePickFailures(ports, rule.id), rule.tick_sec);
-        ports.rules.setNextDue(rule.id, nowSecOf(ports) + delay);
+        const delay = retryDelaySec(await consecutivePickFailures(ports, rule.id), rule.tick_sec);
+        await ports.rules.setNextDue(rule.id, nowSecOf(ports) + delay);
       }
       return { kind: "acted", action: "pick", outcome };
     }

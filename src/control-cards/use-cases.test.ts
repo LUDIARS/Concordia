@@ -101,32 +101,32 @@ describe("dots への捌きの指令", () => {
     const dispatch = createTriageDispatch({
       repo: h.repo, isEnabled: () => enabled,
       state: { get: (k) => store.get(k) ?? null, set: (k, v) => { store.set(k, v); } },
-      register: (input) => { const id = `inst:dots:${registered.length + 1}`; registered.push({ id, ...input }); statuses.set(id, "pending"); return { id }; },
-      instructionStatus: (id) => statuses.get(id) ?? null,
+      register: async (input) => { const id = `inst:dots:${registered.length + 1}`; registered.push({ id, ...input }); statuses.set(id, "pending"); return { id }; },
+      instructionStatus: async (id) => statuses.get(id) ?? null,
       now: h.now, log,
     });
     return { dispatch, registered, statuses, store };
   }
 
-  it("registers one card_triage for dots and waits for it before the next one", () => {
+  it("registers one card_triage for dots and waits for it before the next one", async () => {
     const h = setup();
     const t = triage(h);
     h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    expect(t.dispatch.tick()).toEqual({ kind: "register" });
+    expect(await t.dispatch.tick()).toEqual({ kind: "register" });
     expect(t.registered[0]).toMatchObject({ agent: "dots", type: "card_triage" });
     h.sync([{ kind: "ask-card", readable: true, items: [ask("q1"), ask("q2")] }]);
     h.advance(11 * 60_000);
-    expect(t.dispatch.tick()).toMatchObject({ reason: "previous_unfinished" });
+    expect(await t.dispatch.tick()).toMatchObject({ reason: "previous_unfinished" });
     t.statuses.set("inst:dots:1", "done");
-    expect(t.dispatch.tick()).toEqual({ kind: "register" });
+    expect(await t.dispatch.tick()).toEqual({ kind: "register" });
     expect(JSON.parse(t.store.get(TRIAGE_STATE_KEY)!)).toMatchObject({ instruction_id: "inst:dots:2" });
   });
 
-  it("applies only the latest own instruction's done result, records dots:<id> and drops out-of-scope entries (CC-V5-INV-04)", () => {
+  it("applies only the latest own instruction's done result, records dots:<id> and drops out-of-scope entries (CC-V5-INV-04)", async () => {
     const h = setup();
     const t = triage(h);
     h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    t.dispatch.tick();
+    await t.dispatch.tick();
     const [card] = h.repo.listOpen();
     const detail = JSON.stringify({ cards: [{ card_id: card!.id, priority: "high" }, { card_id: "unknown", priority: "low" }] });
     const finished = (id: string, status: "done" | "failed" = "done") => ({ kind: "finished" as const, id, agent: "dots", title: "管制カードの捌き (1 件)", status, summary: "ok", detail, finishedAt: "" });
@@ -138,22 +138,22 @@ describe("dots への捌きの指令", () => {
     expect(h.repo.find(card!.id)).toMatchObject({ priority: "high", triaged_by: "dots:inst:dots:1", state: "open" });
   });
 
-  it("does nothing while dots triage is off; cards keep the default triage", () => {
+  it("does nothing while dots triage is off; cards keep the default triage", async () => {
     const h = setup();
     const t = triage(h, false);
     h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    expect(t.dispatch.tick()).toMatchObject({ reason: "disabled" });
+    expect(await t.dispatch.tick()).toMatchObject({ reason: "disabled" });
     expect(t.registered).toHaveLength(0);
     expect(h.repo.listOpen()[0]).toMatchObject({ priority: "normal", remind_at: NOW + 86_400_000 });
   });
 
-  it("fills an empty action, preserves it on ordinary sync, and prefers action supplied by the source", () => {
+  it("fills an empty action, preserves it on ordinary sync, and prefers action supplied by the source", async () => {
     const h = setup();
     const t = triage(h);
     const item = ask("q1");
     const sync = (source: typeof item & { human_action?: string }) => h.sync([{ kind: "ask-card", readable: true, items: [source] }]);
     sync(item);
-    t.dispatch.tick();
+    await t.dispatch.tick();
     const [card] = h.repo.listOpen();
     const finished = {
       kind: "finished" as const, id: "inst:dots:1", agent: "dots", title: "捌き", status: "done" as const, summary: "完了",

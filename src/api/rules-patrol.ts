@@ -13,7 +13,7 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 import type { RuleConversationsRepo } from "../db/rule-conversations-repo.js";
-import type { RuleRunsRepo, RunStatus } from "../db/rule-runs-repo.js";
+import type { RuleRunRow, RuleRunsRepo, RunStatus } from "../db/rule-runs-repo.js";
 import type { RuleServiceEventsRepo } from "../db/rule-service-events-repo.js";
 import type { RuleDefinitionSnapshot, RuleVersionsRepo } from "../db/rule-versions-repo.js";
 import type { RuleRow, RulesRepo } from "../db/rules-repo.js";
@@ -38,7 +38,7 @@ export interface PatrolApiDeps {
   /** 知識の取り込み (未配線なら /knowledge は 503)。 */
   knowledge?: Pick<KnowledgeIngest, "status" | "refresh"> | null;
   /** Notion 記事マップの起点ごとの状態 (ページ数・除外数・最終取得・失敗理由)。 未配線なら空。 */
-  notionRoots?: (() => NotionRootStatus[]) | null;
+  notionRoots?: (() => Promise<NotionRootStatus[]>) | null;
 }
 
 const KnowledgeRefreshSchema = z.object({
@@ -85,17 +85,17 @@ export function registerPatrolRoutes(
   deps: PatrolApiDeps & {
     rules: RulesRepo;
     versions: RuleVersionsRepo | null;
-    serializeRule: (r: RuleRow) => unknown;
+    serializeRule: (r: RuleRow) => Promise<unknown>;
     /** 持ち主の子会社の既定値 (本社は null)。 */
-    inheritFor?: (subsidiaryId: string | null) => SubsidiaryPatrolDefaults | null;
+    inheritFor?: (subsidiaryId: string | null) => Promise<SubsidiaryPatrolDefaults | null>;
   },
 ): void {
   app.get("/sources", (c) => c.json({ sources: deps.sources.statuses() }));
 
   // 知識の取り込み状態 (種類ごとの件数・最終取得・失敗理由) と手動の取り直し。 秘密値は返さない。
-  app.get("/knowledge", (c) => {
+  app.get("/knowledge", async (c) => {
     if (!deps.knowledge) return c.json({ error: "knowledge_unavailable" }, 503);
-    return c.json({ sources: deps.knowledge.status(), notion_roots: deps.notionRoots?.() ?? [] });
+    return c.json({ sources: await deps.knowledge.status(), notion_roots: (await deps.notionRoots?.()) ?? [] });
   });
 
   app.post("/knowledge/refresh", async (c) => {
@@ -105,14 +105,14 @@ export function registerPatrolRoutes(
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // Notion はページ数しだいで数分かかる (3 req/s)。 受け付けて裏で回し、 画面は状態を読み直す
     void deps.knowledge.refresh(parsed.data.kinds).catch(() => undefined);
-    return c.json({ accepted: true, sources: deps.knowledge.status(), notion_roots: deps.notionRoots?.() ?? [] }, 202);
+    return c.json({ accepted: true, sources: await deps.knowledge.status(), notion_roots: (await deps.notionRoots?.()) ?? [] }, 202);
   });
 
   app.post("/preview", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = PreviewSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const rule = parsed.data.rule_id ? deps.rules.find(parsed.data.rule_id) : null;
+    const rule = parsed.data.rule_id ? await deps.rules.find(parsed.data.rule_id) : null;
     if (parsed.data.rule_id && !rule) return c.json({ error: "not_found" }, 404);
     const actionConfig = parsed.data.action_config ? JSON.stringify(parsed.data.action_config) : rule?.action_config ?? null;
     const nowMs = Date.now();
@@ -120,7 +120,7 @@ export function registerPatrolRoutes(
       { id: rule?.id ?? "(draft)", action_config: actionConfig },
       {
         sources: deps.sources,
-        usedItemIds: rule ? deps.runs.usedItemIds(rule.id, Math.floor(nowMs / 1000) - 30 * 86400) : new Set(),
+        usedItemIds: rule ? await deps.runs.usedItemIds(rule.id, Math.floor(nowMs / 1000) - 30 * 86400) : new Set(),
         nowMs,
         seed: parsed.data.seed ?? Math.floor(Math.random() * 0x1_0000_0000),
       },
@@ -128,11 +128,11 @@ export function registerPatrolRoutes(
     return c.json({ preview: result });
   });
 
-  app.get("/runs", (c) => {
+  app.get("/runs", async (c) => {
     const status = c.req.query("status");
     if (status && !(RUN_STATUSES as readonly string[]).includes(status)) return c.json({ error: "invalid status" }, 400);
     const rawLimit = Number(c.req.query("limit") ?? "50");
-    const page = deps.runs.list({
+    const page = await deps.runs.list({
       rule_id: c.req.query("rule_id") || undefined,
       status: (status as RunStatus) || undefined,
       cursor: c.req.query("cursor") || null,
@@ -143,31 +143,36 @@ export function registerPatrolRoutes(
 
   // 学習の結果 (spec/plan/2026-10-15-patrol-learning-design.md)。 断片は要点だけで、 原文は持たない。
   // 学習に使った会話 (sources) は表示のときだけ会話記録から引く。 発言者の名前は出さない。
-  app.get("/:id/learning", (c) => {
+  app.get("/:id/learning", async (c) => {
     const id = c.req.param("id");
-    if (!deps.rules.find(id)) return c.json({ error: "not_found" }, 404);
-    const runs = deps.learning?.listRuns(id, 30) ?? [];
-    const fragments = deps.learning?.recentFragments(id, 50) ?? [];
-    return c.json({
-      runs: runs.map((r) => ({
+    if (!await deps.rules.find(id)) return c.json({ error: "not_found" }, 404);
+    const runs = await deps.learning?.listRuns(id, 30) ?? [];
+    const fragments = await deps.learning?.recentFragments(id, 50) ?? [];
+    const runViews = [];
+    for (const r of runs) {
+      const sources = await deps.learning?.sourcesForRun(r.run_id) ?? [];
+      runViews.push({
         ...r,
         proposal: parseJson(r.proposal),
         applied: parseJson(r.applied),
-        sources: (deps.learning?.sourcesForRun(r.run_id) ?? []).map((s) => ({ ...s, signal: parseJson(s.signal) })),
-      })),
+        sources: sources.map((s) => ({ ...s, signal: parseJson(s.signal) })),
+      });
+    }
+    return c.json({
+      runs: runViews,
       fragments: fragments.map((f) => ({ ...f, signal: parseJson(f.signal) })),
     });
   });
 
-  app.get("/runs/:runId", (c) => {
-    const run = deps.runs.find(c.req.param("runId"));
+  app.get("/runs/:runId", async (c) => {
+    const run = await deps.runs.find(c.req.param("runId"));
     if (!run) return c.json({ error: "not_found" }, 404);
-    const conv = run.conversation_id ? deps.conversations.find(run.conversation_id) : null;
-    const version = deps.versions?.find(run.rule_id, run.rule_revision) ?? null;
+    const conv = run.conversation_id ? await deps.conversations.find(run.conversation_id) : null;
+    const version = await deps.versions?.find(run.rule_id, run.rule_revision) ?? null;
     return c.json({
       run: serializeRun(run),
       conversation: conv
-        ? { ...conv, inbound: deps.conversations.listInbound(conv.conversation_id) }
+        ? { ...conv, inbound: await deps.conversations.listInbound(conv.conversation_id) }
         : null,
       rule_version: version ? { revision: version.revision, snapshot: parseJson(version.snapshot), created_at: version.created_at } : null,
     });
@@ -182,7 +187,7 @@ export function registerPatrolRoutes(
       return c.json({ error: "unknown scope_key", allowed: KNOWN_PATROL_SCOPES }, 422);
     }
     const now = nowSec();
-    const row = deps.events.receive({
+    const row = await deps.events.receive({
       source_event_id: e.source_event_id,
       service_code: e.service_code,
       feature_key: e.feature_key ?? null,
@@ -197,9 +202,9 @@ export function registerPatrolRoutes(
     return c.json({ accepted: row !== null, duplicate: row === null, event_id: row?.id ?? null });
   });
 
-  app.get("/:id/versions", (c) => {
+  app.get("/:id/versions", async (c) => {
     if (!deps.versions) return c.json({ versions: [] });
-    const rows = deps.versions.list(c.req.param("id"));
+    const rows = await deps.versions.list(c.req.param("id"));
     return c.json({
       versions: rows.map((v) => ({ revision: v.revision, actor: v.actor, note: v.note, created_at: v.created_at, snapshot: parseJson(v.snapshot) })),
     });
@@ -208,23 +213,23 @@ export function registerPatrolRoutes(
   app.post("/:id/rollback", async (c) => {
     if (!deps.versions) return c.json({ error: "versions_unavailable" }, 503);
     const id = c.req.param("id");
-    const cur = deps.rules.find(id);
+    const cur = await deps.rules.find(id);
     if (!cur || cur.removed_at) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = RollbackSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     if (parsed.data.expected_revision !== cur.revision) return c.json({ error: "revision_conflict", revision: cur.revision }, 409);
-    const target = deps.versions.find(id, parsed.data.to_revision);
+    const target = await deps.versions.find(id, parsed.data.to_revision);
     if (!target) return c.json({ error: "revision_not_found" }, 404);
     const snap = JSON.parse(target.snapshot) as RuleDefinitionSnapshot;
     // 持ち主は版の対象外 (戻しても今の持ち主のまま)。 その子会社の既定値で検証する。
     const review = validateRuleDefinition(
       { id, ...snap, subsidiary_id: cur.subsidiary_id },
       deps.sources,
-      deps.inheritFor?.(cur.subsidiary_id) ?? null,
+      (await deps.inheritFor?.(cur.subsidiary_id)) ?? null,
     );
     if (!review.ok) return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
-    const updated = deps.rules.updateWithRevision(id, cur.revision, {
+    const updated = await deps.rules.updateWithRevision(id, cur.revision, {
       description: snap.description,
       trigger_type: snap.trigger_type,
       tick_sec: snap.tick_sec,
@@ -237,17 +242,17 @@ export function registerPatrolRoutes(
       execution_mode: snap.execution_mode,
       action_config: snap.action_config,
     });
-    if (!updated) return c.json({ error: "revision_conflict", revision: deps.rules.find(id)?.revision ?? null }, 409);
+    if (!updated) return c.json({ error: "revision_conflict", revision: (await deps.rules.find(id))?.revision ?? null }, 409);
     // 有効/無効は rollback で変えない (無効化は固定版より優先する)。 定義だけを戻す。
-    deps.rules.setNextDue(id, null);
-    deps.versions.record(updated, "human", `rollback to rev ${parsed.data.to_revision}`);
-    deps.rules.log({ rule_id: id, action: "add", actor: "human", detail: `rollback to rev ${parsed.data.to_revision} (now rev ${updated.revision})` });
+    await deps.rules.setNextDue(id, null);
+    await deps.versions.record(updated, "human", `rollback to rev ${parsed.data.to_revision}`);
+    await deps.rules.log({ rule_id: id, action: "add", actor: "human", detail: `rollback to rev ${parsed.data.to_revision} (now rev ${updated.revision})` });
     eventBus.emit({ type: "rule.changed", rule_id: id, action: "toggle", ts: nowSec() });
-    return c.json({ rule: deps.serializeRule(updated) });
+    return c.json({ rule: await deps.serializeRule(updated) });
   });
 }
 
-function serializeRun(r: ReturnType<RuleRunsRepo["find"]> & object) {
+function serializeRun(r: RuleRunRow) {
   return {
     run_id: r.run_id,
     rule_id: r.rule_id,

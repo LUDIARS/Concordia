@@ -13,6 +13,7 @@ import {
   parseRootSummary,
   rootSummaryBasis,
 } from "./notion-map-analyze.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 // 実 LLM は呼ばない。 one-shot runner を差し替える。
 
@@ -26,18 +27,18 @@ function page(pageId: string, title: string, extra: Partial<CrawledMapPage> = {}
   };
 }
 
-function harness(runner: (prompt: string) => { ok: boolean; stdout: string }) {
+async function harness(runner: (prompt: string) => { ok: boolean; stdout: string }) {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const map = new NotionMapRepo(db);
-  const roots = new NotionMapRootsRepo(db);
-  const knowledge = new ChatKnowledgeRepo(db);
+  const map = new NotionMapRepo(testDbPort(db));
+  const roots = new NotionMapRootsRepo(testDbPort(db));
+  const knowledge = new ChatKnowledgeRepo(testDbPort(db));
   const clock = { ms: Date.parse("2026-10-18T00:00:00Z") };
-  map.replaceRoot("root1", [page("p1", "第1回"), page("p2", "第2回")], [], 1);
-  roots.markRootSuccess("root1", { title: "例の起点", pages: 2, excluded: 1 }, 1);
+  await map.replaceRoot("root1", [page("p1", "第1回"), page("p2", "第2回")], [], 1);
+  await roots.markRootSuccess("root1", { title: "例の起点", pages: 2, excluded: 1 }, 1);
   for (const key of ["p1", "p2"]) {
-    knowledge.replaceDocs("notion", [`notion:${key}`], [{
+    await knowledge.replaceDocs("notion", [`notion:${key}`], [{
       doc_type: "notion-page", doc_key: `notion:${key}`, seq: 0, title: key, url: null, repo: null, path: null, scope: "hq",
       body: `${key} の本文`, source_updated_at: 1,
     }], 1);
@@ -52,27 +53,27 @@ const rootJson = JSON.stringify({ overview: "ゲーム制作の基礎を扱う",
 
 describe("notion map analysis", () => {
   it("summarizes pending pages with haiku in conversation-only mode and stores a summary chunk", async () => {
-    const h = harness((prompt) => ({ ok: true, stdout: prompt.includes("起点:") ? rootJson : pageJson }));
+    const h = await harness((prompt) => ({ ok: true, stdout: prompt.includes("起点:") ? rootJson : pageJson }));
     const r = await h.analyzer.tick();
     expect(r.analyzed).toBe(2);
     expect(h.run.mock.calls[0]![1]).toMatchObject({ model: "haiku", conversationOnly: true });
     expect(h.run.mock.calls[0]![0]).toContain("<data>");
-    expect(h.map.page("p1")).toMatchObject({ summary: "ゲームループの要約", keywords: ["ゲームループ", "フレーム"], analysis_pending: false });
-    const chunks = h.knowledge.docChunks("notion:p1");
+    expect(await h.map.page("p1")).toMatchObject({ summary: "ゲームループの要約", keywords: ["ゲームループ", "フレーム"], analysis_pending: false });
+    const chunks = await h.knowledge.docChunks("notion:p1");
     expect(chunks.map((c) => c.seq)).toEqual([0, NOTION_SUMMARY_SEQ]);
     expect(chunks[1]!.body).toContain("要約: ゲームループの要約");
     expect(chunks[1]!.scope).toBe("hq");
     // まとめ (起点 1 回) と概観
     expect(r.rootSummaries).toBe(1);
-    expect(h.roots.root("root1")!.summary).toContain("概要: ゲーム制作の基礎を扱う");
-    expect(h.roots.overview()).toMatchObject({ total_pages: 2, roots: [{ root_id: "root1", title: "例の起点", pages: 2 }] });
+    expect((await h.roots.root("root1"))!.summary).toContain("概要: ゲーム制作の基礎を扱う");
+    expect(await h.roots.overview()).toMatchObject({ total_pages: 2, roots: [{ root_id: "root1", title: "例の起点", pages: 2 }] });
   });
 
   it("leaves a page without a summary when analysis fails, and retries after an hour", async () => {
-    const h = harness(() => ({ ok: false, stdout: "" }));
+    const h = await harness(() => ({ ok: false, stdout: "" }));
     await h.analyzer.tick();
-    expect(h.map.page("p1")).toMatchObject({ summary: null, analysis_pending: true });
-    expect(h.knowledge.docChunks("notion:p1").map((c) => c.seq)).toEqual([0]);
+    expect(await h.map.page("p1")).toMatchObject({ summary: null, analysis_pending: true });
+    expect((await h.knowledge.docChunks("notion:p1")).map((c) => c.seq)).toEqual([0]);
     h.run.mockClear();
     await h.analyzer.tick();
     expect(h.run).not.toHaveBeenCalled();
@@ -82,14 +83,14 @@ describe("notion map analysis", () => {
   });
 
   it("rebuilds the root summary only when the pages under it change", async () => {
-    const h = harness((prompt) => ({ ok: true, stdout: prompt.includes("起点:") ? rootJson : pageJson }));
+    const h = await harness((prompt) => ({ ok: true, stdout: prompt.includes("起点:") ? rootJson : pageJson }));
     await h.analyzer.tick();
     h.run.mockClear();
     h.clock.ms += 2 * NOTION_ANALYSIS_LIMITS.retryAfterSec * 1000;
     expect((await h.analyzer.tick()).rootSummaries).toBe(0);
     expect(h.run).not.toHaveBeenCalled();
     // ページが変わったら (解析し直してから) まとめも作り直す
-    h.map.replaceRoot("root1", [page("p1", "第1回", { last_edited_ms: 2000 }), page("p2", "第2回", { summary: "s", keywords: ["k"], analysis_pending: false })], [], 2);
+    await h.map.replaceRoot("root1", [page("p1", "第1回", { last_edited_ms: 2000 }), page("p2", "第2回", { summary: "s", keywords: ["k"], analysis_pending: false })], [], 2);
     const r = await h.analyzer.tick();
     expect(r.analyzed).toBe(1);
     expect(r.rootSummaries).toBe(1);

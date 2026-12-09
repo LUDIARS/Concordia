@@ -173,7 +173,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     const sessionMessagesPurged = opts.sessionMessages.purgeOlderThan(
       now - opts.transcriptRetentionDays * 86400,
     );
-    const rulesPurged = opts.rules.purgeLogsOlderThan(now - opts.rulesLogRetentionDays * 86400);
+    const rulesPurged = await opts.rules.purgeLogsOlderThan(now - opts.rulesLogRetentionDays * 86400);
     const statsPurged = opts.stats.purgeOlderThan(now - opts.sessionStatsRetentionDays * 86400);
     if (transcriptPurged + sessionMessagesPurged + rulesPurged + statsPurged > 0) {
       log.info(

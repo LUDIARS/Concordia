@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { createInstructionEventRelay } from "../agent-instructions/instruction-events.js";
 import { InstructionService } from "../agent-instructions/instruction-service.js";
 import { SqliteAgentInstructionStore } from "../db/agent-instructions-repo.js";
@@ -48,7 +48,7 @@ function setup(options: {
     warn: (detail: Record<string, unknown>, message: string) => { logs.push({ detail, message }); },
   };
   const events = createInstructionEventRelay(log);
-  const service = new InstructionService({ store: new SqliteAgentInstructionStore(db), now: () => new Date(clock.now), events: (event) => events.emit(event) });
+  const service = new InstructionService({ store: new SqliteAgentInstructionStore(testDbPort(db)), now: () => new Date(clock.now), events: (event) => events.emit(event) });
   const saves: Array<{ body: Record<string, unknown>; runId: string }> = [];
   const announced: PlaytestReviewEvent[] = [];
   const notes: Array<{ id: string; text: string }> = [];
@@ -56,7 +56,7 @@ function setup(options: {
   const connection = options.connection === undefined ? { url: "http://voluptas.lan:3000", token: TOKEN } : options.connection;
   const makeRelay = () => new MusePlaytestRelay({
     store: new SqliteMusePlaytestRelayStore(db),
-    instructionType: (id) => service.get(id)?.type ?? null,
+    instructionType: async (id) => (await service.get(id))?.type ?? null,
     enabled: () => options.enabled ?? true,
     voluptas: () => {
       if (connection === "unreadable") throw new Error("secret-box: cannot decrypt");
@@ -78,8 +78,8 @@ function setup(options: {
   events.subscribe((event) => { const run = relay.handle(event); pending.push(run); return run; });
   const settle = async () => { while (pending.length) await pending.shift(); };
   const finish = async (input: { agent?: "muse" | "dots"; type?: "playtest" | "run_task"; status?: "done" | "failed"; detail?: Record<string, unknown>; wait?: boolean }) => {
-    const { id } = service.register({ agent: input.agent ?? "muse", type: input.type ?? "playtest", title: "試遊して", body: "遊んで感想を返して", params: {} });
-    service.recordResult(id, { agent: input.agent ?? "muse", status: input.status ?? "done", summary: "遊びました", ...(input.detail ? { detail: input.detail } : {}) });
+    const { id } = await service.register({ agent: input.agent ?? "muse", type: input.type ?? "playtest", title: "試遊して", body: "遊んで感想を返して", params: {} });
+    await service.recordResult(id, { agent: input.agent ?? "muse", status: input.status ?? "done", summary: "遊びました", ...(input.detail ? { detail: input.detail } : {}) });
     if (input.wait === false) { pending.length = 0; await new Promise((resolve) => setTimeout(resolve, 20)); } else await settle();
     return id;
   };

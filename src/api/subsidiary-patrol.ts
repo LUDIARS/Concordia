@@ -35,9 +35,9 @@ export interface SubsidiaryPatrolApiDeps {
   sources: SourceLookup;
   /** 子会社の存在と名前 (rule ID の接頭辞に使う)。 */
   subsidiary: (id: string) => { name: string } | null;
-  serializeRule: (r: RuleRow) => unknown;
+  serializeRule: (r: RuleRow) => Promise<unknown>;
   /** 有効化・停止した rule の進行中 run を見送りにする。 */
-  cancelInFlight?: (ruleId: string, reason: string, now: number) => void;
+  cancelInFlight?: (ruleId: string, reason: string, now: number) => Promise<unknown>;
 }
 
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -79,21 +79,21 @@ function applyInheritedField(config: Record<string, unknown>, key: string, value
 
 export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
   const app = new Hono();
-  const inherit = (id: string): SubsidiaryPatrolDefaults | null => {
-    const row = deps.defaults.get(id);
+  const inherit = async (id: string): Promise<SubsidiaryPatrolDefaults | null> => {
+    const row = await deps.defaults.get(id);
     const parsed = row ? parseSubsidiaryDefaults(row.config) : null;
     return parsed?.ok ? parsed.defaults : null;
   };
-  const ownedRule = (id: string, ruleId: string): RuleRow | null => {
-    const rule = deps.rules.find(ruleId);
+  const ownedRule = async (id: string, ruleId: string): Promise<RuleRow | null> => {
+    const rule = await deps.rules.find(ruleId);
     return rule && !rule.removed_at && rule.subsidiary_id === id && rule.config_version === 2 ? rule : null;
   };
 
-  app.get("/:id/patrol-defaults", (c) => {
+  app.get("/:id/patrol-defaults", async (c) => {
     const id = c.req.param("id");
     if (!deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
-    const row = deps.defaults.get(id);
-    const defaults = inherit(id) ?? {};
+    const row = await deps.defaults.get(id);
+    const defaults = await inherit(id) ?? {};
     return c.json({
       defaults,
       effective: { ...GLOBAL_PATROL_DEFAULTS, paused: false, ...defaults },
@@ -109,16 +109,18 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
     if (!body.success) return c.json({ error: body.error.message }, 400);
     const parsed = parseSubsidiaryDefaults(body.data.defaults);
     if (!parsed.ok) return c.json({ error: "invalid_defaults", reason: parsed.reason }, 400);
-    const row = deps.defaults.set(id, JSON.stringify(parsed.defaults), body.data.actor, nowSec());
-    deps.rules.log({ rule_id: null, action: "add", actor: "human", detail: `patrol defaults of ${id} set by ${body.data.actor}` });
+    const row = await deps.defaults.set(id, JSON.stringify(parsed.defaults), body.data.actor, nowSec());
+    await deps.rules.log({ rule_id: null, action: "add", actor: "human", detail: `patrol defaults of ${id} set by ${body.data.actor}` });
     return c.json({ defaults: parsed.defaults, updated_at: row.updated_at, updated_by: row.updated_by });
   });
 
-  app.get("/:id/patrol/rules", (c) => {
+  app.get("/:id/patrol/rules", async (c) => {
     const id = c.req.param("id");
     if (!deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
-    const rules = deps.rules.list({ subsidiary_id: id, execution_mode: "patrol" }).filter((r) => !r.removed_at);
-    return c.json({ rules: rules.map(deps.serializeRule) });
+    const rules = (await deps.rules.list({ subsidiary_id: id, execution_mode: "patrol" })).filter((r) => !r.removed_at);
+    const serialized = [];
+    for (const rule of rules) serialized.push(await deps.serializeRule(rule));
+    return c.json({ rules: serialized });
   });
 
   app.post("/:id/patrol/rules", async (c) => {
@@ -135,9 +137,9 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
       filters: { max_age_sec: 86400 },
       ...(b.discord_channel_id ? { discord_channel_id: b.discord_channel_id } : {}),
     };
-    const existing = new Set(deps.rules.list({ subsidiary_id: id }).map((r) => r.id));
+    const existing = new Set((await deps.rules.list({ subsidiary_id: id })).map((r) => r.id));
     let n = 1;
-    while (existing.has(`${sub.name}-trend-${n}`) || deps.rules.find(`${sub.name}-trend-${n}`)) n++;
+    while (existing.has(`${sub.name}-trend-${n}`) || await deps.rules.find(`${sub.name}-trend-${n}`)) n++;
     const def: RuleDefinition = {
       id: `${sub.name}-trend-${n}`.slice(0, 64),
       description: b.description ?? "トレンド巡回",
@@ -153,7 +155,7 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
       action_config: JSON.stringify(action),
       subsidiary_id: id,
     };
-    const defaults = inherit(id);
+    const defaults = await inherit(id);
     const review = validateRuleDefinition(def, deps.sources, defaults);
     if (!review.ok) return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
     const effective = parseActionConfig(def.action_config, defaults);
@@ -161,21 +163,21 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
       return c.json({ error: "rule_review_failed", reason: "投稿先チャンネルが決まっていない (指定するか、 子会社の既定値に設定する)" }, 422);
     }
     // 子会社の管理者が自分で追加した rule は、 検証を通れば有効で保存する。
-    const inserted = deps.rules.insert({
+    const inserted = await deps.rules.insert({
       id: def.id, description: def.description, trigger_type: "tick", tick_sec: def.tick_sec, event_kind: null,
       conditions: def.conditions, instructions: def.instructions, target: def.target, cooldown_sec: def.cooldown_sec,
       added_by: "human", enabled: true, config_version: 2, execution_mode: "patrol", action_config: def.action_config,
       subsidiary_id: id,
     });
-    deps.versions?.record(inserted, b.actor, "created by subsidiary");
-    deps.rules.log({ rule_id: inserted.id, action: "add", actor: "human", detail: `added by ${b.actor} (subsidiary ${id})` });
+    await deps.versions?.record(inserted, b.actor, "created by subsidiary");
+    await deps.rules.log({ rule_id: inserted.id, action: "add", actor: "human", detail: `added by ${b.actor} (subsidiary ${id})` });
     eventBus.emit({ type: "rule.changed", rule_id: inserted.id, action: "add", ts: nowSec() });
-    return c.json({ rule: deps.serializeRule(inserted) });
+    return c.json({ rule: await deps.serializeRule(inserted) });
   });
 
   app.patch("/:id/patrol/rules/:ruleId", async (c) => {
     const id = c.req.param("id");
-    const cur = ownedRule(id, c.req.param("ruleId"));
+    const cur = await ownedRule(id, c.req.param("ruleId"));
     if (!cur) return c.json({ error: "not_found" }, 404);
     const body = RulePatch.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: body.error.message }, 400);
@@ -203,37 +205,37 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
       action_config: JSON.stringify(config),
       subsidiary_id: id,
     };
-    const review = validateRuleDefinition(merged, deps.sources, inherit(id));
+    const review = validateRuleDefinition(merged, deps.sources, await inherit(id));
     if (!review.ok) return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
-    const updated = deps.rules.updateWithRevision(cur.id, cur.revision, {
+    const updated = await deps.rules.updateWithRevision(cur.id, cur.revision, {
       description: merged.description, tick_sec: merged.tick_sec, instructions: merged.instructions,
       cooldown_sec: merged.cooldown_sec, action_config: merged.action_config,
     });
     if (!updated) return c.json({ error: "revision_conflict" }, 409);
-    deps.rules.setNextDue(cur.id, null);
-    deps.versions?.record(updated, p.actor, "edited by subsidiary");
-    deps.rules.log({ rule_id: cur.id, action: "add", actor: "human", detail: `edited by ${p.actor} (rev ${updated.revision})` });
+    await deps.rules.setNextDue(cur.id, null);
+    await deps.versions?.record(updated, p.actor, "edited by subsidiary");
+    await deps.rules.log({ rule_id: cur.id, action: "add", actor: "human", detail: `edited by ${p.actor} (rev ${updated.revision})` });
     eventBus.emit({ type: "rule.changed", rule_id: cur.id, action: "toggle", ts: nowSec() });
-    return c.json({ rule: deps.serializeRule(updated) });
+    return c.json({ rule: await deps.serializeRule(updated) });
   });
 
   app.post("/:id/patrol/rules/:ruleId/toggle", async (c) => {
     const id = c.req.param("id");
-    const cur = ownedRule(id, c.req.param("ruleId"));
+    const cur = await ownedRule(id, c.req.param("ruleId"));
     if (!cur) return c.json({ error: "not_found" }, 404);
     const body = Toggle.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: body.error.message }, 400);
     if (body.data.enabled) {
-      const review = validateRuleDefinition(cur, deps.sources, inherit(id));
+      const review = validateRuleDefinition(cur, deps.sources, await inherit(id));
       if (!review.ok) return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
     }
-    const updated = deps.rules.toggleWithRevision(cur.id, body.data.enabled);
-    if (!body.data.enabled) deps.cancelInFlight?.(cur.id, "rule disabled", nowSec());
-    else deps.rules.setNextDue(cur.id, null);
-    if (updated) deps.versions?.record(updated, body.data.actor, body.data.enabled ? "enabled by subsidiary" : "disabled by subsidiary");
-    deps.rules.log({ rule_id: cur.id, action: "add", actor: "human", detail: `toggle ${body.data.enabled ? "on" : "off"} by ${body.data.actor}` });
+    const updated = await deps.rules.toggleWithRevision(cur.id, body.data.enabled);
+    if (!body.data.enabled) await deps.cancelInFlight?.(cur.id, "rule disabled", nowSec());
+    else await deps.rules.setNextDue(cur.id, null);
+    if (updated) await deps.versions?.record(updated, body.data.actor, body.data.enabled ? "enabled by subsidiary" : "disabled by subsidiary");
+    await deps.rules.log({ rule_id: cur.id, action: "add", actor: "human", detail: `toggle ${body.data.enabled ? "on" : "off"} by ${body.data.actor}` });
     eventBus.emit({ type: "rule.changed", rule_id: cur.id, action: "toggle", ts: nowSec() });
-    return c.json({ rule: deps.serializeRule(deps.rules.find(cur.id)!) });
+    return c.json({ rule: await deps.serializeRule((await deps.rules.find(cur.id))!) });
   });
 
   return app;

@@ -55,7 +55,7 @@ export interface EngineHandle {
   fireOnce: (rule: RuleRow, triggered_by: string) => Promise<void>;
 }
 
-export function startRuleEngine(deps: EngineDeps): EngineHandle {
+export async function startRuleEngine(deps: EngineDeps): Promise<EngineHandle> {
   let running = false;
   let unsubEvent: (() => void) | null = null;
   let stopped = false;
@@ -71,18 +71,18 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
       const eventKind = ev.type;
       if (ev.type === "chat.posted" && patrol) {
         // 巡回会話への人間の直接返信は定期 tick を待たず受理し、 すぐ巡回の 1 周を起こす。
-        const accepted = acceptInbound(patrol, ev.message_id);
+        const accepted = await acceptInbound(patrol, ev.message_id);
         if (accepted.accepted) void runPatrolPass();
       }
-      const candidates = deps.rules
-        .list({ enabled: true, trigger_type: "event", execution_mode: "legacy-observe" })
+      const candidates = (await deps.rules
+        .list({ enabled: true, trigger_type: "event", execution_mode: "legacy-observe" }))
         .filter((r) => !r.event_kind || r.event_kind === eventKind || matchesEvent(r.event_kind, eventKind));
       if (candidates.length === 0) return;
       // 強制ルール: 深夜帯 (23:00–翌05:00) は event rule の発火も 1/10 に間引く.
       const freq = actionFrequencyMultiplier();
       if (freq < 1 && Math.random() >= freq) {
         for (const r of candidates) {
-          deps.rules.log({ rule_id: r.id, action: "skip", actor: "engine", detail: "quiet hours throttle" });
+          await deps.rules.log({ rule_id: r.id, action: "skip", actor: "engine", detail: "quiet hours throttle" });
         }
         return;
       }
@@ -100,7 +100,7 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
       const now = Math.floor(Date.now() / 1000);
       // 深夜帯は tick の発火間隔を 1/freq 倍に伸ばす (= 行動頻度 1/10).
       const freq = actionFrequencyMultiplier();
-      const ticks = deps.rules.list({ enabled: true, trigger_type: "tick", execution_mode: "legacy-observe" });
+      const ticks = await deps.rules.list({ enabled: true, trigger_type: "tick", execution_mode: "legacy-observe" });
       for (const r of ticks) {
         if (!r.tick_sec) continue;
         const elapsed = r.last_fired_at ? now - r.last_fired_at : Infinity;
@@ -126,7 +126,7 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
   let lastMaintenanceMs = 0;
   if (patrol) {
     try {
-      const recovered = recoverStaleRuns(patrol);
+      const recovered = await recoverStaleRuns(patrol);
       if (recovered.failed + recovered.committed + recovered.skipped > 0) log.info(recovered, "patrol runs recovered at start");
     } catch (err) {
       log.warn({ err: (err as Error).message }, "patrol recovery at start failed");
@@ -140,18 +140,18 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
       const nowMs = patrol.nowMs();
       if (nowMs - lastMaintenanceMs >= PATROL_MAINTENANCE_MS) {
         lastMaintenanceMs = nowMs;
-        recoverStaleRuns(patrol);
-        reconcileDeliveries(patrol);
-        patrol.conversations.closeExpired(Math.floor(nowMs / 1000));
-        patrol.events.ignoreOlderThan(Math.floor(nowMs / 1000) - 86400);
+        await recoverStaleRuns(patrol);
+        await reconcileDeliveries(patrol);
+        await patrol.conversations.closeExpired(Math.floor(nowMs / 1000));
+        await patrol.events.ignoreOlderThan(Math.floor(nowMs / 1000) - 86400);
       }
       const frequency = actionFrequencyMultiplier();
-      for (const rule of deps.rules.list({ enabled: true, execution_mode: "patrol" })) {
+      for (const rule of await deps.rules.list({ enabled: true, execution_mode: "patrol" })) {
         if (stopped) break;
         try {
           await runPatrolCycle(patrol, rule, { frequency });
         } catch (err) {
-          deps.rules.log({ rule_id: rule.id, action: "error", actor: "engine", detail: `patrol cycle: ${(err as Error).message}` });
+          await deps.rules.log({ rule_id: rule.id, action: "error", actor: "engine", detail: `patrol cycle: ${(err as Error).message}` });
           log.warn({ err: (err as Error).message, rule_id: rule.id }, "patrol cycle failed");
         }
       }
@@ -164,7 +164,7 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
 
   async function tryFire(rule: RuleRow, triggeredBy: string): Promise<void> {
     if (running) {
-      deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: "engine busy" });
+      await deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: "engine busy" });
       return;
     }
 
@@ -175,10 +175,10 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
 
     running = true;
     try {
-      deps.rules.setLastFired(rule.id, now);
+      await deps.rules.setLastFired(rule.id, now);
       await fireOnce(rule, triggeredBy);
     } catch (err) {
-      deps.rules.log({ rule_id: rule.id, action: "error", actor: "engine", detail: (err as Error).message });
+      await deps.rules.log({ rule_id: rule.id, action: "error", actor: "engine", detail: (err as Error).message });
       log.warn({ err: (err as Error).message, rule_id: rule.id }, "fire failed");
     } finally {
       running = false;
@@ -187,7 +187,7 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
 
   async function fireOnce(rule: RuleRow, triggeredBy: string): Promise<void> {
     if (deps.rulesDisabled?.()) {
-      deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: "rules disabled at runtime (admin/cost)" });
+      await deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: "rules disabled at runtime (admin/cost)" });
       return;
     }
 
@@ -197,11 +197,11 @@ export function startRuleEngine(deps: EngineDeps): EngineHandle {
       activeSessionCount: active.length,
     });
     if (!decision.fire) {
-      deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: decision.reason });
+      await deps.rules.log({ rule_id: rule.id, action: "skip", actor: "engine", detail: decision.reason });
       return;
     }
 
-    deps.rules.log({
+    await deps.rules.log({
       rule_id: rule.id,
       action: "fire",
       actor: "engine",

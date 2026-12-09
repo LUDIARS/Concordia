@@ -10,7 +10,7 @@ export function startConfluxWorker(repo: Pick<ConfluxRepository,
   runBuild: (job: BuildJob, signal: AbortSignal) => Promise<void>;
   integrations: (IntegrationBinding & { prId: string })[];
   pullRequest: (id: string) => Promise<PullRequest | null>;
-  onMerged?: (binding: IntegrationBinding & { prId: string }, pr: PullRequest) => boolean;
+  onMerged?: (binding: IntegrationBinding & { prId: string }, pr: PullRequest) => Promise<boolean>;
   discoverMerges?: (signal: AbortSignal) => Promise<void>;
   hook: { base: string; token: string } | null;
   warn: (message: string) => void;
@@ -25,25 +25,27 @@ export function startConfluxWorker(repo: Pick<ConfluxRepository,
   let build: Promise<void> | null = null;
   let delivery: Promise<void> | null = null;
   const pollMerges = createConfluxMergePoller(repo, { ...deps, now, notify: deps.hook !== null });
-  repo.recoverBuilds();
+  // 起動時の片付け。 終わるまで build を取らない (走っていた build を失敗にしてから次を取る)。
+  const recovered = repo.recoverBuilds().catch(() => deps.warn("Conflux build recovery failed"));
 
   async function runBuild() {
-    const job = repo.claimBuild();
+    await recovered;
+    const job = await repo.claimBuild();
     if (!job) return;
     try {
       await deps.runBuild(job, controller.signal);
     } catch {
-      repo.finishBuild(job, "failed", "Cc build failed or was interrupted");
+      await repo.finishBuild(job, "failed", "Cc build failed or was interrupted");
       return;
     }
-    repo.finishBuild(job, "succeeded");
+    await repo.finishBuild(job, "succeeded");
   }
 
   async function dispatch() {
     const hook = deps.hook;
     await pollMerges(controller.signal);
     if (stopped || !hook) return;
-    for (const item of repo.pendingHooks(now())) {
+    for (const item of await repo.pendingHooks(now())) {
       if (stopped) break;
       let delivered = false;
       let reason = "transport_error";
@@ -61,7 +63,7 @@ export function startConfluxWorker(repo: Pick<ConfluxRepository,
       }
       if (!delivered) deps.warn("Conflux hook delivery failed; event retained");
       const retry = delivered ? undefined : Math.min(60_000 * 2 ** Math.min(item.attempts, 6), 3_600_000);
-      repo.finishHook(item.key, now(), retry, delivered ? undefined : reason);
+      await repo.finishHook(item.key, now(), retry, delivered ? undefined : reason);
     }
   }
 
@@ -78,7 +80,7 @@ export function startConfluxWorker(repo: Pick<ConfluxRepository,
       stopped = true;
       clearInterval(timer);
       controller.abort();
-      await Promise.all([build, delivery]);
+      await Promise.all([build, delivery, recovered]);
     },
   };
 }

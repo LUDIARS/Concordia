@@ -48,7 +48,7 @@ export interface ConsultApiRuntimeDeps {
   /** 相談用ディレクトリの置き場所 (取得器のスクリプトの場所を決める)。 */
   consultWorkspaceRoot: string | undefined;
   /** 本社の相談だけに添える社内資料の地図。 */
-  knowledgeContext?: () => string | null;
+  knowledgeContext?: () => Promise<string | null>;
   postFrame(sessionId: string, seq: number, frame: ConsultTranscriptFrame): Promise<void>;
   log: { info(message: string): void; warn(message: string): void };
   guidanceLog: { warn(details: unknown, message: string): void };
@@ -107,8 +107,8 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
       // 役職フォルダ (セッションの作業フォルダ) の AGENTS.md・スキルを Cc が読んで載せる。
       roleGuidance: await loadInlineRoleGuidance(session.repo_path, "api", deps.guidanceLog),
       // 社内資料の地図は本社の相談だけ (子会社には渡さない)。
-      knowledgeContext: readConsultApiMetadata(session.metadata)?.scope !== "head-office" ? null : (() => {
-        try { return deps.knowledgeContext?.() ?? null; } catch { return null; }
+      knowledgeContext: readConsultApiMetadata(session.metadata)?.scope !== "head-office" ? null : await (async () => {
+        try { return (await deps.knowledgeContext?.()) ?? null; } catch { return null; }
       })(),
     }),
     readAttachments: (session, text, budget) => readConsultAttachments(

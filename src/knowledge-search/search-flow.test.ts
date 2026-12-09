@@ -6,6 +6,7 @@ import { knowledgeSearchRequestStore } from "./request-store.js";
 import { buildKnowledgeSearchRuntime } from "./runtime.js";
 import { runKnowledgeSearch, type SearchReplyPort } from "./search-use-case.js";
 import { knowledgeSearchSlack } from "./slack-adapter.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 let db: Database.Database;
 beforeEach(() => { db = new Database(":memory:"); });
@@ -27,8 +28,8 @@ function replyPort() {
   return { port, posts, files, trial };
 }
 
-function deps(runner = vi.fn(async () => ({ ok: true, stdout: goodAnswer, stderr: "" })), loadDocs = () => docs) {
-  return { requests: knowledgeSearchRequestStore(db), loadDocs, runner, nowSec: () => 1_795_800_000 };
+function deps(runner = vi.fn(async () => ({ ok: true, stdout: goodAnswer, stderr: "" })), loadDocs = async () => docs) {
+  return { requests: knowledgeSearchRequestStore(testDbPort(db)), loadDocs, runner, nowSec: () => 1_795_800_000 };
 }
 const input = (query: string, key = "k1") => ({ requestKey: key, channel: "C", threadTs: "1", userId: "U", command: { kind: "search" as const, query } });
 
@@ -43,7 +44,7 @@ describe("runKnowledgeSearch", () => {
     expect(r.posts[1]).toContain("Vulkan の要点");
     expect(r.files).toEqual([{ filename: "knowledge-search-1.html", html: expect.stringContaining("プログラマ") }]);
     expect(r.trial).toEqual([1]);
-    expect(d.requests.trialContext(1)).toContain("# ナレッジ検索 #1: vulkan");
+    expect(await d.requests.trialContext(1)).toContain("# ナレッジ検索 #1: vulkan");
     expect((await runKnowledgeSearch(d, input("vulkan"), r.port)).outcome).toBe("duplicate");
     expect(r.posts).toHaveLength(2);
     expect(d.runner).toHaveBeenCalledTimes(1);
@@ -62,7 +63,7 @@ describe("runKnowledgeSearch", () => {
     expect(r.posts[1]).toContain("1. Vulkan 入門 <https://example.org/v>");
     expect(r.files).toEqual([]);
     expect(r.trial).toEqual([]);
-    expect(d.requests.trialContext(1)).toBeNull();
+    expect(await d.requests.trialContext(1)).toBeNull();
     expect(db.prepare("SELECT state, error FROM knowledge_search_requests").get()).toEqual({ state: "failed", error: "timeout" });
   });
   it("使い方は検索しない", async () => {
@@ -94,7 +95,7 @@ describe("knowledgeSearchSlack", () => {
       filesUploadV2: async (args: { channel_id: string; thread_ts?: string }) => { uploads.push(args); return {}; },
     };
   }
-  const runtime = () => buildKnowledgeSearchRuntime({ db, runner: async () => ({ ok: true, stdout: goodAnswer, stderr: "" }), nowSec: () => 1 });
+  const runtime = () => buildKnowledgeSearchRuntime({ db: testDbPort(db), runner: async () => ({ ok: true, stdout: goodAnswer, stderr: "" }), nowSec: () => 1 });
 
   it("Bot・他 bot・編集・コマンドでない投稿は受け付けない", () => {
     const c = client();
@@ -121,7 +122,7 @@ describe("セッションを起動して試す", () => {
     db.exec(`CREATE TABLE notion_map_pages (page_id TEXT, title TEXT, url TEXT, path TEXT, summary TEXT, keywords TEXT)`);
     db.prepare("INSERT INTO notion_map_pages VALUES (?, ?, ?, ?, ?, ?)")
       .run("a", "Vulkan 入門", "https://example.org/v", null, "vulkan の描画", '["vulkan"]');
-    const rt = buildKnowledgeSearchRuntime({ db, runner: async () => ({ ok: true, stdout: goodAnswer, stderr: "" }), nowSec: () => 1 });
+    const rt = buildKnowledgeSearchRuntime({ db: testDbPort(db), runner: async () => ({ ok: true, stdout: goodAnswer, stderr: "" }), nowSec: () => 1 });
     const r = replyPort();
     await rt.search({ requestKey: "k", channel: "C", threadTs: "1", userId: "U", command: { kind: "search", query: "vulkan" } }, r.port);
     return rt;

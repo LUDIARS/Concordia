@@ -39,7 +39,7 @@ export function rotateByDay<T>(items: readonly T[], firedAt: Date): T[] {
 
 export interface DepsSweepSources {
   dependencyRepos(): Promise<DependencyRepo[]>;
-  lastDoneSummary(job: string): string | null;
+  lastDoneSummary(job: string): Promise<string | null>;
 }
 
 export function createDepsSweepDailyJob(sources: DepsSweepSources): AgentJobSpec {
@@ -66,7 +66,7 @@ export function createDepsSweepDailyJob(sources: DepsSweepSources): AgentJobSpec
         .map((repo) => ({
           name: repo.name, code: repo.code, url: repo.url, manifests: repo.manifests, declarations: repo.declarations ?? [],
         }));
-      return { previous_summary: sources.lastDoneSummary(DEPS_SWEEP_DAILY_JOB), repos };
+      return { previous_summary: await sources.lastDoneSummary(DEPS_SWEEP_DAILY_JOB), repos };
     },
   };
 }

@@ -211,7 +211,7 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
     if (!isSummaryDue(parseSummaryPostedAt(deps.settings.get(CONTROL_SUMMARY_POSTED_KEY)), nowMs)) return;
     try {
       const dotsLines = renderDotsStatusLines(readDotsStatusSafely(deps.dotsStatus, deps.log), nowMs);
-      const bridgeLines = renderExternalBridgeLines(deps.externalBridges?.() ?? []);
+      const bridgeLines = renderExternalBridgeLines(await deps.externalBridges?.() ?? []);
       const text = renderHourlySummary(board.list(), nowMs, endedLog.list(), linkOf, [...dotsLines, ...bridgeLines]);
       if (!deliverProgressStatusToDiscord()) {
         deps.log.info(`control hourly summary withheld reason=${PROGRESS_STATUS_DROP_REASON} ${text}`);

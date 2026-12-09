@@ -14,7 +14,7 @@ export type ExternalBridgeStatus = "unconfigured" | "unused" | "healthy" | "fail
 export type ExternalBridge =
   | (ExternalBridgeObservation & { id: ExternalBridgeId; status: ExternalBridgeStatus })
   | { id: ExternalBridgeId; status: "unavailable" };
-export type ExternalBridgeReader = () => ExternalBridge[];
+export type ExternalBridgeReader = () => Promise<ExternalBridge[]>;
 
 export function externalBridgeStatus(input: ExternalBridgeObservation): ExternalBridgeStatus {
   if (!input.configured) return "unconfigured";
@@ -25,19 +25,21 @@ export function externalBridgeStatus(input: ExternalBridgeObservation): External
 // @ts-expect-error augur-inject
 externalBridgeStatus = contract(externalBridgeStatus, { ...augurContract_af3c7ba5, contractId: 'gen5-return-C-2', mode: 'observe', sample: 1, where: 'src/control-session/external-bridge-status.ts:17', rule: 'contract-wrap', id: 'af3c7ba5' }); /* augur-inject:contract-wrap:af3c7ba5 */
 
-export function readExternalBridges(
-  readers: Record<ExternalBridgeId, () => ExternalBridgeObservation>,
+export async function readExternalBridges(
+  readers: Record<ExternalBridgeId, () => ExternalBridgeObservation | Promise<ExternalBridgeObservation>>,
   warn: (message: string) => void,
-): ExternalBridge[] {
-  return (Object.keys(readers) as ExternalBridgeId[]).map((id) => {
+): Promise<ExternalBridge[]> {
+  const bridges: ExternalBridge[] = [];
+  for (const id of Object.keys(readers) as ExternalBridgeId[]) {
     try {
-      const observation = readers[id]();
-      return { ...observation, id, status: externalBridgeStatus(observation) };
+      const observation = await readers[id]();
+      bridges.push({ ...observation, id, status: externalBridgeStatus(observation) });
     } catch {
       warn(`Could not read external bridge evidence: ${id}`);
-      return { id, status: "unavailable" };
+      bridges.push({ id, status: "unavailable" });
     }
-  });
+  }
+  return bridges;
 }
 
 const labels: Record<ExternalBridgeId, string> = {

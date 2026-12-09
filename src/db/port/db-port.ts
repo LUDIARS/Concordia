@@ -132,3 +132,16 @@ export async function queryOne<T = DbRow>(db: DbQueryable, sql: string, params: 
   const rows = await db.query<T>(sql, params);
   return rows[0] ?? null;
 }
+
+/** 口そのもの (トランザクションを始められる) か。 トランザクションの中の口なら false。 */
+export function isDbPort(db: DbQueryable): db is DbPort {
+  return typeof (db as Partial<DbPort>).transaction === "function";
+}
+
+/**
+ * run を書き込みのトランザクションで行う。 db がすでにトランザクションの中の口なら、 そのまま run を呼ぶ
+ * (呼ぶ側のトランザクションに入る)。 repo が口とトランザクションの口のどちらでも受け取れるようにする。
+ */
+export async function inWriteTransaction<T>(db: DbQueryable, run: (tx: DbQueryable) => Promise<T>): Promise<T> {
+  return isDbPort(db) ? db.transaction(run, { mode: "write" }) : run(db);
+}

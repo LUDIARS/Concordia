@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { harnessSessionRouter } from "./harness-session.js";
@@ -14,7 +14,7 @@ function makeApp(policy: ProjectHarnessPolicy) {
   const db = makeTestDb();
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
-    audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(db),
+    audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)),
     projectPolicy: async () => policy,
     sessionContext: () => ({ teamId: null, contractComplete: false, projectPolicy: policy }),
   }));

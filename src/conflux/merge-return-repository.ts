@@ -1,4 +1,5 @@
-import type { Database } from "better-sqlite3";
+import { inWriteTransaction, queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { MergeReturnTarget, MergeReturnDecision } from "./merge-return-policy.js";
 
 export type MergeReturnStatus = MergeReturnDecision | "build_rejected";
@@ -18,48 +19,48 @@ export function mergeReturnBuildMode(record: Pick<MergeReturnRecord, "status" | 
 }
 
 export class MergeReturnRepository {
-  constructor(private readonly db: Database) {}
+  /** db: 口そのもの、 または呼ぶ側のトランザクション (MergeReturnService.observe)。 */
+  constructor(private readonly db: DbQueryable) {}
 
-  transaction<T>(run: () => T): T {
-    return this.db.transaction(run).immediate();
+  async find(observationKey: string): Promise<MergeReturnRecord | null> {
+    return queryOne<MergeReturnRecord>(this.db, "SELECT * FROM merge_playtest_returns WHERE observation_key = ?", [observationKey]);
   }
 
-  find(observationKey: string): MergeReturnRecord | undefined {
-    return this.db.prepare("SELECT * FROM merge_playtest_returns WHERE observation_key = ?").get(observationKey) as MergeReturnRecord | undefined;
-  }
-
-  syncEnabledProjects(codes: readonly string[], now: number): Map<string, number> {
-    return this.transaction(() => {
-      const rows = this.db.prepare("SELECT project_code, enabled_at FROM merge_playtest_return_projects")
-        .all() as { project_code: string; enabled_at: number }[];
+  async syncEnabledProjects(codes: readonly string[], now: number): Promise<Map<string, number>> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const rows = await tx.query<{ project_code: string; enabled_at: number }>(
+        "SELECT project_code, enabled_at FROM merge_playtest_return_projects");
       const enabled = new Map(rows.map(({ project_code, enabled_at }) => [project_code, enabled_at]));
       const desired = new Set(codes);
-      for (const code of enabled.keys()) {
+      for (const code of [...enabled.keys()]) {
         if (desired.has(code)) continue;
-        this.db.prepare("DELETE FROM merge_playtest_return_projects WHERE project_code = ?").run(code);
+        await tx.exec("DELETE FROM merge_playtest_return_projects WHERE project_code = ?", [code]);
         enabled.delete(code);
       }
       for (const code of desired) {
         if (enabled.has(code)) continue;
-        this.db.prepare("INSERT INTO merge_playtest_return_projects VALUES (?, ?)").run(code, now);
+        await tx.exec("INSERT INTO merge_playtest_return_projects VALUES (?, ?)", [code, now]);
         enabled.set(code, now);
       }
       return enabled;
     });
   }
 
-  wasQueued(target: MergeReturnTarget): boolean {
-    return this.db.prepare(`SELECT 1 FROM merge_playtest_returns
-      WHERE project_code = ? AND merge_commit_sha = ? AND status = 'queued'`).get(target.project_code, target.merge_commit_sha) !== undefined;
+  async wasQueued(target: MergeReturnTarget): Promise<boolean> {
+    return (await queryOne(this.db, `SELECT 1 FROM merge_playtest_returns
+      WHERE project_code = ? AND merge_commit_sha = ? AND status = 'queued'`, [target.project_code, target.merge_commit_sha])) !== null;
   }
 
-  insert(record: MergeReturnRecord): void {
-    this.db.prepare(`INSERT INTO merge_playtest_returns
+  async insert(record: MergeReturnRecord): Promise<void> {
+    await this.db.exec(`INSERT INTO merge_playtest_returns
       (project_code, merge_commit_sha, branch, observation_key, status, reason, build_key, instruction_id, observed_at)
-      VALUES (@project_code, @merge_commit_sha, @branch, @observation_key, @status, @reason, @build_key, @instruction_id, @observed_at)`).run(record);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      record.project_code, record.merge_commit_sha, record.branch, record.observation_key, record.status,
+      record.reason, record.build_key, record.instruction_id, record.observed_at,
+    ]);
   }
 
-  recent(): MergeReturnRecord[] {
-    return this.db.prepare("SELECT * FROM merge_playtest_returns ORDER BY id DESC LIMIT 100").all() as MergeReturnRecord[];
+  async recent(): Promise<MergeReturnRecord[]> {
+    return this.db.query<MergeReturnRecord>("SELECT * FROM merge_playtest_returns ORDER BY id DESC LIMIT 100");
   }
 }

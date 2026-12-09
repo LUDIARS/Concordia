@@ -79,7 +79,7 @@ export async function startKnowledgeTrial(
   input: { requestId: number; authorized: boolean },
 ): Promise<TrialOutcome> {
   if (!input.authorized) return { kind: "denied", text: "このユーザーにはセッション起動権限がありません。" };
-  const context = deps.requests.trialContext(input.requestId);
+  const context = await deps.requests.trialContext(input.requestId);
   if (!context) return { kind: "missing", text: `ナレッジ検索 #${input.requestId} の結果が見つからないため起動できません。` };
   const result = await deps.spawner.spawn(buildTrialPrompt(context))
     .catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : String(error) }));

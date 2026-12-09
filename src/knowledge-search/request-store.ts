@@ -6,7 +6,8 @@
  * SRP: knowledge_search_requests の読み書きだけ。
  */
 
-import type { Database } from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 
 export type SearchRequestState = "received" | "answered" | "no_hits" | "failed" | "usage";
 
@@ -17,36 +18,39 @@ export interface SearchRequest {
   state: SearchRequestState;
 }
 
-export function knowledgeSearchRequestStore(db: Database) {
-  db.exec(`CREATE TABLE IF NOT EXISTS knowledge_search_requests (
+export function knowledgeSearchRequestStore(db: DbQueryable) {
+  // 表は初回の利用で作る (機能を使わない環境に表を増やさない)。
+  let ready: Promise<unknown> | null = null;
+  const ensureTable = (): Promise<unknown> => (ready ??= db.exec(`CREATE TABLE IF NOT EXISTS knowledge_search_requests (
     id INTEGER PRIMARY KEY, request_key TEXT NOT NULL UNIQUE, channel TEXT NOT NULL, thread_ts TEXT,
     user_id TEXT, query TEXT NOT NULL, state TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 0,
-    error TEXT, trial_context TEXT, received_at INTEGER NOT NULL, finished_at INTEGER)`);
-  const insert = db.prepare(`INSERT OR IGNORE INTO knowledge_search_requests
-    (request_key, channel, thread_ts, user_id, query, state, received_at) VALUES (?, ?, ?, ?, ?, 'received', ?)`);
-  const byKey = db.prepare("SELECT id, request_key, query, state FROM knowledge_search_requests WHERE request_key = ?");
-  const finish = db.prepare("UPDATE knowledge_search_requests SET state = ?, hits = ?, error = ?, finished_at = ? WHERE id = ? AND state = 'received'");
-  const saveTrial = db.prepare("UPDATE knowledge_search_requests SET trial_context = ? WHERE id = ?");
-  const readTrial = db.prepare("SELECT trial_context FROM knowledge_search_requests WHERE id = ? AND state = 'answered'");
+    error TEXT, trial_context TEXT, received_at INTEGER NOT NULL, finished_at INTEGER)`)
+    .catch((err: unknown) => { ready = null; throw err; }));
   const toRequest = (row: { id: number; request_key: string; query: string; state: SearchRequestState }): SearchRequest =>
     ({ id: row.id, requestKey: row.request_key, query: row.query, state: row.state });
   return {
     /** 要求を保存する。 新規なら created=true。 既にあれば保存済みの要求を返す。 */
-    claim(input: { requestKey: string; channel: string; threadTs: string | null; userId: string | null; query: string; nowSec: number }): { created: boolean; request: SearchRequest } {
-      const result = insert.run(input.requestKey, input.channel, input.threadTs, input.userId, input.query, input.nowSec);
-      const row = byKey.get(input.requestKey) as { id: number; request_key: string; query: string; state: SearchRequestState };
+    async claim(input: { requestKey: string; channel: string; threadTs: string | null; userId: string | null; query: string; nowSec: number }): Promise<{ created: boolean; request: SearchRequest }> {
+      await ensureTable();
+      const result = await db.exec(`INSERT OR IGNORE INTO knowledge_search_requests
+    (request_key, channel, thread_ts, user_id, query, state, received_at) VALUES (?, ?, ?, ?, ?, 'received', ?)`, [input.requestKey, input.channel, input.threadTs, input.userId, input.query, input.nowSec]);
+      const row = await queryOne<{ id: number; request_key: string; query: string; state: SearchRequestState }>(db, "SELECT id, request_key, query, state FROM knowledge_search_requests WHERE request_key = ?", [input.requestKey]);
+      if (!row) throw new Error(`knowledge search request was not stored: ${input.requestKey}`);
       return { created: result.changes === 1, request: toRequest(row) };
     },
-    finish(id: number, state: Exclude<SearchRequestState, "received">, hits: number, error: string | null, nowSec: number): void {
-      finish.run(state, hits, error, nowSec, id);
+    async finish(id: number, state: Exclude<SearchRequestState, "received">, hits: number, error: string | null, nowSec: number): Promise<void> {
+      await ensureTable();
+      await db.exec("UPDATE knowledge_search_requests SET state = ?, hits = ?, error = ?, finished_at = ? WHERE id = ? AND state = 'received'", [state, hits, error, nowSec, id]);
     },
     /** 「セッションを起動して試す」に渡すナレッジのコンテキストを保存する (KS-11)。 */
-    saveTrialContext(id: number, context: string): void {
-      saveTrial.run(context, id);
+    async saveTrialContext(id: number, context: string): Promise<void> {
+      await ensureTable();
+      await db.exec("UPDATE knowledge_search_requests SET trial_context = ? WHERE id = ?", [context, id]);
     },
     /** 回答済みの要求の試すためのコンテキスト。 無ければ null。 */
-    trialContext(id: number): string | null {
-      return (readTrial.get(id) as { trial_context: string | null } | undefined)?.trial_context ?? null;
+    async trialContext(id: number): Promise<string | null> {
+      await ensureTable();
+      return (await queryOne<{ trial_context: string | null }>(db, "SELECT trial_context FROM knowledge_search_requests WHERE id = ? AND state = 'answered'", [id]))?.trial_context ?? null;
     },
   };
 }

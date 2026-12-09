@@ -382,7 +382,7 @@ export interface CoreDelegationDeps {
    * 本社の相談の開始時に添える社内資料の地図 (Notion 記事マップ。 spec/feature/tech-consultation.md §6.5)。
    * 未注入なら添えない。 子会社の相談では呼ばない。
    */
-  consultKnowledgeContext?: () => string | null;
+  consultKnowledgeContext?: () => Promise<string | null>;
   /**
    * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・DB (受付の控え・止めた依頼者・費用台帳。
    * 既定は開いている Cc の DB)・env・transcript を残す日数 (既定 7)。
@@ -927,8 +927,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   }));
   const subsidiaryPatrolDefaults = deps.subsidiaryPatrolDefaults;
   const subsidiaryRepoForRules = deps.subsidiary;
-  const patrolInherit = (subsidiaryId: string) => {
-    const row = subsidiaryPatrolDefaults?.get(subsidiaryId);
+  const patrolInherit = async (subsidiaryId: string) => {
+    const row = await subsidiaryPatrolDefaults?.get(subsidiaryId);
     const parsed = row ? parseSubsidiaryDefaults(row.config) : null;
     return parsed?.ok ? parsed.defaults : null;
   };
@@ -948,8 +948,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         const row = subsidiaryRepoForRules.find(id);
         return row ? { name: row.name } : null;
       },
-      serializeRule: (r) => serializeRule(r, patrolApi.runs, patrolApi.sources, r.subsidiary_id ? patrolInherit(r.subsidiary_id) : null),
-      cancelInFlight: (ruleId, reason, now) => patrolApi.runs.cancelInFlight(ruleId, reason, now),
+      serializeRule: async (r) => serializeRule(r, patrolApi.runs, patrolApi.sources, r.subsidiary_id ? await patrolInherit(r.subsidiary_id) : null),
+      cancelInFlight: async (ruleId, reason, now) => patrolApi.runs.cancelInFlight(ruleId, reason, now),
     }));
   }
   app.route(

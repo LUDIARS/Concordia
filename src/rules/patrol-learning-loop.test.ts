@@ -9,6 +9,7 @@ import { applyMigrations } from "../db/schema.js";
 import { runLearningPass, type LearningLoopDeps } from "./patrol-learning-loop.js";
 import { PATROL_LEARNING_JOURNAL_SOURCE, createLearningJournalSync } from "./patrol-learning-journal.js";
 import type { ReviewResult } from "./review.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
@@ -24,16 +25,16 @@ const PROPOSAL = JSON.stringify({
   summary: "ゲームに寄せる", prefer_genres: ["game"], prefer_ratio: 0.8, learned_instructions: "新作ゲームは具体名を挙げる",
 });
 
-function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (rule: RuleRow) => ReviewResult; learning?: boolean } = {}) {
+async function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (rule: RuleRow) => ReviewResult; learning?: boolean } = {}) {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const rules = new RulesRepo(db);
+  const rules = new RulesRepo(testDbPort(db));
   const chat = new ChatRepo(db);
-  const conversations = new RuleConversationsRepo(db);
-  const versions = new RuleVersionsRepo(db);
-  const repo = new PatrolLearningRepo(db);
-  const rule = rules.insert({
+  const conversations = new RuleConversationsRepo(testDbPort(db));
+  const versions = new RuleVersionsRepo(testDbPort(db));
+  const repo = new PatrolLearningRepo(testDbPort(db));
+  const rule = await rules.insert({
     id: "glab", description: "d", trigger_type: "tick", tick_sec: 1800, event_kind: null, conditions: "[]",
     instructions: "短く", target: "chitchat", cooldown_sec: 1800, added_by: "human", enabled: true,
     config_version: 2, execution_mode: "patrol",
@@ -50,18 +51,18 @@ function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (rule: Ru
   const deps: LearningLoopDeps = {
     repo, rules, versions, reactions: { reactorsByMessage: () => ({ distinct: 2, fine: 2, bad: 0 }) },
     runner,
-    validate: (r) => opts.validate?.(r) ?? { ok: true },
-    inherit: () => null,
-    ruleForChannel: (id) => (id === CHANNEL ? rules.find("glab") : null),
+    validate: async (r) => opts.validate?.(r) ?? { ok: true },
+    inherit: async () => null,
+    ruleForChannel: async (id) => (id === CHANNEL ? await rules.find("glab") : null),
     nowMs: () => clock.sec * 1000,
     newId: () => `run-${++seq}`,
   };
   /** 巡回の投稿 + 人間の返信 1 件 + 返信でない会話 1 件。 */
-  const conversation = (n: number) => {
+  const conversation = async (n: number) => {
     const root = chat.insert({ channel: "chitchat", session_id: null, author_label: "噂坂 聞 (巡回)", text: "話題", in_reply_to: null, is_actionable: false, metadata: JSON.stringify({ source: "patrol", patrol_discord_channel_id: CHANNEL }) });
-    conversations.open({ conversation_id: `c${n}`, rule_id: "glab", rule_revision: 1, root_chat_id: root.id, channel: "chitchat", scope_key: "public", source_ref: null, expires_at: clock.sec + 60, now: clock.sec });
+    await conversations.open({ conversation_id: `c${n}`, rule_id: "glab", rule_revision: 1, root_chat_id: root.id, channel: "chitchat", scope_key: "public", source_ref: null, expires_at: clock.sec + 60, now: clock.sec });
     const reply = chat.insert({ channel: "chitchat", session_id: null, author_label: "部員", text: `秘密の本文 ${n}`, in_reply_to: root.id, is_actionable: false, metadata: JSON.stringify({ source: "discord", discord_user_id: "u1", patrol_discord_channel_id: CHANNEL }) });
-    conversations.recordInbound(reply.id, `c${n}`, clock.sec);
+    await conversations.recordInbound(reply.id, `c${n}`, clock.sec);
     chat.insert({ channel: "chitchat", session_id: null, author_label: "部員", text: `雑談 ${n}`, in_reply_to: null, is_actionable: false, metadata: JSON.stringify({ source: "discord", discord_user_id: "u2", patrol_discord_channel_id: CHANNEL }) });
   };
   return { db, rules, versions, repo, conversations, deps, clock, runner, conversation, rule };
@@ -69,11 +70,11 @@ function setup(opts: { runner?: LearningLoopDeps["runner"]; validate?: (rule: Ru
 
 describe("patrol learning fragments", () => {
   it("makes fragments from replies and non-reply channel talk without keeping the text", async () => {
-    const h = setup();
-    h.conversation(1);
+    const h = await setup();
+    await h.conversation(1);
     const r = await runLearningPass(h.deps);
     expect(r.messageFragments).toBe(2);
-    const fragments = h.repo.recentFragments("glab");
+    const fragments = await h.repo.recentFragments("glab");
     expect(fragments).toHaveLength(2);
     expect(fragments.every((f) => f.status === "ok" && !String(f.signal).includes("本文") && !String(f.signal).includes("雑談"))).toBe(true);
     expect(JSON.parse(fragments[0].signal!)).toMatchObject({ genres: ["game"], request: "もっとゲームの話" });
@@ -83,39 +84,39 @@ describe("patrol learning fragments", () => {
   });
 
   it("adds a deterministic fragment when a conversation closes", async () => {
-    const h = setup();
-    h.conversation(1);
-    h.conversations.closeExpired(h.clock.sec + 120);
+    const h = await setup();
+    await h.conversation(1);
+    await h.conversations.closeExpired(h.clock.sec + 120);
     const r = await runLearningPass(h.deps);
     expect(r.conversationFragments).toBe(1);
-    const conv = h.repo.recentFragments("glab").find((f) => f.kind === "conversation")!;
+    const conv = (await h.repo.recentFragments("glab")).find((f) => f.kind === "conversation")!;
     expect(JSON.parse(conv.signal!)).toEqual({ replies: 0, followups: 0, reactors: 2, fine: 2, bad: 0, title: null });
   });
 
   it("skips extraction for rules with learning turned off", async () => {
-    const h = setup({ learning: false });
-    h.conversation(1);
+    const h = await setup({ learning: false });
+    await h.conversation(1);
     await runLearningPass(h.deps);
     expect(h.runner).not.toHaveBeenCalled();
-    expect(h.repo.recentFragments("glab").every((f) => f.status === "failed")).toBe(true);
+    expect((await h.repo.recentFragments("glab")).every((f) => f.status === "failed")).toBe(true);
   });
 });
 
 describe("daily learning (auto-applied)", () => {
   async function withFragments(h: Awaited<ReturnType<typeof setup>>) {
-    h.conversation(1);
-    h.conversation(2);
+    await h.conversation(1);
+    await h.conversation(2);
     await runLearningPass(h.deps);
     await runLearningPass(h.deps);
   }
 
   it("adds related knowledge to the learning material and keeps only its sources in the result", async () => {
     const extract = JSON.stringify({ genres: ["game"], keywords: ["例のゲーム"], sentiment: "positive", request: null, tone: null });
-    const h = setup({ runner: async (prompt) => ({ ok: true, stderr: "", stdout: prompt.includes("取り出す係") ? extract : PROPOSAL }) });
+    const h = await setup({ runner: async (prompt) => ({ ok: true, stderr: "", stdout: prompt.includes("取り出す係") ? extract : PROPOSAL }) });
     const base = { id: 1, seq: 0, url: null, repo: null, path: null, source_updated_at: null, fetched_at: 1 };
     const publicChunk = { ...base, source_kind: "ludiars" as const, doc_type: "readme" as const, doc_key: "repo:Ex:README.md", title: "Examplia README", scope: "public" as const, body: "公開の資料の本文" };
     const hqChunk = { ...base, source_kind: "notion" as const, doc_type: "notion-page" as const, doc_key: "notion:p1", title: "例の授業資料", scope: "hq" as const, body: "本社だけの本文" };
-    const select = vi.fn(() => [publicChunk, hqChunk]);
+    const select = vi.fn(async () => [publicChunk, hqChunk]);
     h.deps.knowledge = { select };
     await withFragments(h);
     expect(select).not.toHaveBeenCalled();
@@ -129,33 +130,33 @@ describe("daily learning (auto-applied)", () => {
     expect(learnPrompt).toContain("公開の資料の本文");
     expect(learnPrompt).not.toContain("本社だけの本文");
     // 学習結果には出典 (doc_key / 題) だけ。 本文は残さない
-    const [run] = h.repo.listRuns("glab");
+    const [run] = await h.repo.listRuns("glab");
     expect(JSON.parse(run!.proposal!).related_knowledge).toEqual([{ doc_key: "repo:Ex:README.md", title: "Examplia README" }]);
     expect(JSON.stringify(run)).not.toContain("公開の資料の本文");
   });
 
   it("waits until 04:00, then applies once per day as a new version by learning", async () => {
-    const h = setup();
+    const h = await setup();
     await withFragments(h);
     expect((await runLearningPass(h.deps)).learned).toBeNull(); // 03:00
     h.clock.sec = at(4, 5);
     const r = await runLearningPass(h.deps);
     expect(r.learned).toMatchObject({ ruleId: "glab", status: "applied" });
-    const rule = h.rules.find("glab")!;
+    const rule = (await h.rules.find("glab"))!;
     expect(rule.revision).toBe(2);
     const config = JSON.parse(rule.action_config!);
     expect(config.filters).toMatchObject({ prefer_genres: ["game"], prefer_ratio: 0.8 });
     expect(config.learned.instructions).toBe("新作ゲームは具体名を挙げる");
     expect(config.discord_channel_id).toBe(CHANNEL);
-    expect(h.versions.list("glab").map((v) => v.actor)).toContain("learning");
-    expect(h.repo.unconsumed("glab")).toHaveLength(0);
+    expect((await h.versions.list("glab")).map((v) => v.actor)).toContain("learning");
+    expect(await h.repo.unconsumed("glab")).toHaveLength(0);
     const again = await runLearningPass(h.deps);
     expect(again.learned).toBeNull();
-    expect(h.repo.listRuns("glab")).toHaveLength(1);
+    expect(await h.repo.listRuns("glab")).toHaveLength(1);
   });
 
   it("puts the day's learning into the Memoria diary once, and resends after a failure", async () => {
-    const h = setup();
+    const h = await setup();
     await withFragments(h);
     const put = vi.fn(async () => ({ ok: false as const, kind: "unknown" as const, error: "down" }));
     h.deps.journal = createLearningJournalSync({ repo: h.repo, journal: { putDiarySection: put } });
@@ -171,7 +172,7 @@ describe("daily learning (auto-applied)", () => {
     expect(body.markdown).toContain("発言 「秘密の本文 1」 ← 返信先 「話題」");
     expect(body.markdown).toContain("発言 「雑談 2」");
     expect(body.markdown).not.toContain("部員");
-    expect(h.repo.sourcesForRun(h.repo.listRuns("glab")[0].run_id)).toHaveLength(4);
+    expect(await h.repo.sourcesForRun((await h.repo.listRuns("glab"))[0].run_id)).toHaveLength(4);
     // 届かなかったので次の pass でもう一度送る。 届いたら同じ内容は送らない
     put.mockResolvedValue({ ok: true, value: {} } as never);
     await runLearningPass(h.deps);
@@ -180,25 +181,25 @@ describe("daily learning (auto-applied)", () => {
   });
 
   it("skips the day with too few fragments", async () => {
-    const h = setup();
-    h.conversation(1);
+    const h = await setup();
+    await h.conversation(1);
     await runLearningPass(h.deps);
     h.clock.sec = at(5);
     const r = await runLearningPass(h.deps);
     expect(r.learned).toMatchObject({ status: "skipped" });
-    expect(h.rules.find("glab")!.revision).toBe(1);
+    expect((await h.rules.find("glab"))!.revision).toBe(1);
   });
 
   it("rejects proposals that fail validation and keeps the rule", async () => {
-    const h = setup({ validate: () => ({ ok: false, reason: "bad" }) });
+    const h = await setup({ validate: () => ({ ok: false, reason: "bad" }) });
     await withFragments(h);
     h.clock.sec = at(5);
     expect((await runLearningPass(h.deps)).learned).toMatchObject({ status: "rejected", reason: "bad" });
-    expect(h.rules.find("glab")!.revision).toBe(1);
+    expect((await h.rules.find("glab"))!.revision).toBe(1);
   });
 
   it("rejects an unreadable proposal", async () => {
-    const h = setup({
+    const h = await setup({
       runner: async (prompt) => ({ ok: true, stderr: "", stdout: prompt.includes("取り出す係") ? EXTRACT : "変えません" }),
     });
     await withFragments(h);

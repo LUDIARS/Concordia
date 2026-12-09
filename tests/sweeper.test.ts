@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { TasksRepo } from "../src/db/tasks-repo.js";
 import { RulesRepo } from "../src/db/rules-repo.js";
@@ -41,7 +41,7 @@ describe("sweeper session.lost event", () => {
     const tasks = new TasksRepo(db);
     const transcriptLogs = new TranscriptLogsRepo(db);
     const sessionMessages = new SessionMessagesRepo(db);
-    const rules = new RulesRepo(db);
+    const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
     startSession(sessions, "stale-one", now - 100);
 
@@ -82,7 +82,7 @@ describe("sweeper session.lost event", () => {
     const tasks = new TasksRepo(db);
     const transcriptLogs = new TranscriptLogsRepo(db);
     const sessionMessages = new SessionMessagesRepo(db);
-    const rules = new RulesRepo(db);
+    const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
     startSession(sessions, "ending-stale", now - 100);
     sessions.mergeMetadata("ending-stale", { session_end_pending_at: now - 100 });
@@ -126,7 +126,7 @@ describe("sweeper session.lost event", () => {
     const tasks = new TasksRepo(db);
     const transcriptLogs = new TranscriptLogsRepo(db);
     const sessionMessages = new SessionMessagesRepo(db);
-    const rules = new RulesRepo(db);
+    const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
 
     transcriptLogs.insert({ session_id: "old", seq: 0, ts: oldTs, kind: "text", payload: {} });
@@ -164,7 +164,7 @@ describe("sweeper session.lost event", () => {
     expect(transcriptLogs.countBySession("recent")).toBe(1);
     expect(sessionMessages.list("old")).toHaveLength(0);
     expect(sessionMessages.list("recent")).toHaveLength(1);
-    expect(rules.recentLogs()).toHaveLength(1);
+    expect(await rules.recentLogs()).toHaveLength(1);
     expect(stats.history("old")).toHaveLength(0);
     expect(stats.history("recent")).toHaveLength(1);
   });
@@ -179,7 +179,7 @@ describe("sweeper session.lost event", () => {
     const tasks = new TasksRepo(db);
     const transcriptLogs = new TranscriptLogsRepo(db);
     const sessionMessages = new SessionMessagesRepo(db);
-    const rules = new RulesRepo(db);
+    const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
 
     transcriptLogs.insert({ session_id: "old", seq: 0, ts: oldTs, kind: "text", payload: {} });
@@ -218,7 +218,7 @@ describe("sweeper session.lost event", () => {
       tasks: new TasksRepo(db),
       transcriptLogs: new TranscriptLogsRepo(db),
       sessionMessages: new SessionMessagesRepo(db),
-      rules: new RulesRepo(db),
+      rules: new RulesRepo(testDbPort(db)),
       stats: new StatsRepo(db),
       intervalMs: 60_000,
       lostAfterSec: 1_800,

@@ -58,7 +58,7 @@ export function skillsRouter(deps: SkillsApiDeps): Hono {
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const input = parsed.data;
 
-    const previous = deps.skills.latest(input.repo_path, input.skill_name);
+    const previous = await deps.skills.latest(input.repo_path, input.skill_name);
     const baseline = loadBaseline(input.skill_name);
 
     const analysis = analyze({
@@ -73,7 +73,7 @@ export function skillsRouter(deps: SkillsApiDeps): Hono {
       return c.json({ skipped: "no_change", snapshot: serialize(previous) });
     }
 
-    const row = deps.skills.insert({
+    const row = await deps.skills.insert({
       repo_origin: input.repo_origin ?? null,
       repo_path: input.repo_path,
       skill_name: input.skill_name,
@@ -101,12 +101,12 @@ export function skillsRouter(deps: SkillsApiDeps): Hono {
     return c.json({ snapshot: serialize(row) });
   });
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     // 既存の snapshot 一覧に、 走査済みのスキルカタログを添える。 ここでは走査しない
     // (起動時と POST /refresh でだけ舐める)。
     const catalog = deps.catalog.current();
     return c.json({
-      skills: deps.skills.listLatest().map(serialize),
+      skills: (await deps.skills.listLatest()).map(serialize),
       catalog: catalog.entries.map(serializeCatalogEntry),
       catalog_scanned_at: catalog.scannedAt,
     });
@@ -130,13 +130,13 @@ export function skillsRouter(deps: SkillsApiDeps): Hono {
     });
   });
 
-  app.get("/history", (c) => {
+  app.get("/history", async (c) => {
     const repo_path = c.req.query("repo_path");
     const skill_name = c.req.query("skill_name") ?? "concordia";
     if (!repo_path) return c.json({ error: "repo_path required" }, 400);
     return c.json({
-      history: deps.skills
-        .history(repo_path, skill_name, 50)
+      history: (await deps.skills
+        .history(repo_path, skill_name, 50))
         .map(serialize),
     });
   });

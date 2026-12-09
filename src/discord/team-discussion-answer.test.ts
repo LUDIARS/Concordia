@@ -6,6 +6,7 @@ import { teamDiscussionAnswerMigration } from "../db/team-discussion-answer-migr
 import { discussionNotionSources } from "../team-discussion-conversation/answer-settings.js";
 import { discordDiscussionAnswers } from "./team-discussion-answer.js";
 import { readTeamDiscussionHistory } from "./team-discussion-history.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 vi.mock("node:timers/promises", async importOriginal => {
   const timers = await importOriginal<typeof import("node:timers/promises")>();
@@ -47,7 +48,7 @@ function fixture(overrides: Partial<Parameters<typeof discordDiscussionAnswers>[
   const run = vi.fn<Parameters<typeof discordDiscussionAnswers>[0]["run"]>()
     .mockResolvedValueOnce(successful("human")).mockResolvedValueOnce(rooted()).mockResolvedValueOnce(grounded());
   const warn = vi.fn();
-  const options = { db, guildId: "guild", ownsTeam: () => true, getConfig: () => JSON.stringify({ team: rootId }),
+  const options = { db, dbPort: testDbPort(db), guildId: "guild", ownsTeam: () => true, getConfig: () => JSON.stringify({ team: rootId }),
     run, warn, now: () => now, ...overrides };
   return { ...discordDiscussionAnswers(options), run, warn, advance: (elapsed: number) => { now += elapsed; },
     restart: () => discordDiscussionAnswers(options) };

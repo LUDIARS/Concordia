@@ -9,7 +9,7 @@
  */
 
 import { open, readdir } from "node:fs/promises";
-import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import { ChatKnowledgeRepo } from "../db/chat-knowledge-repo.js";
 import { NotionMapRepo } from "../db/notion-map-repo.js";
 import { NotionMapRootsRepo } from "../db/notion-map-roots-repo.js";
@@ -49,11 +49,11 @@ export interface KnowledgeRuntime {
   ingest: KnowledgeIngest;
   /** 記事マップの解析 (runner 未注入なら null)。 */
   analyzer: NotionMapAnalyzer | null;
-  select(query: KnowledgeQuery): KnowledgeChunk[];
+  select(query: KnowledgeQuery): Promise<KnowledgeChunk[]>;
   /** 起点ごとの状態 (設定の起点の順)。 */
-  notionRoots(): NotionRootStatus[];
+  notionRoots(): Promise<NotionRootStatus[]>;
   /** 本社の相談に添える社内資料の地図 (マップが空なら null)。 */
-  consultContext(): string | null;
+  consultContext(): Promise<string | null>;
 }
 
 /** ファイルの先頭 maxBytes だけを読む (README / spec を丸ごと読まない)。 */
@@ -96,7 +96,7 @@ export function parseStringListSetting(raw: string | null): string[] {
 export const KNOWLEDGE_TICK_MS = 10 * 60 * 1000;
 
 export function buildKnowledgeRuntime(deps: {
-  db: Database.Database;
+  db: DbPort;
   projects: () => KnowledgeProject[];
   publicProjects: () => string[];
   /** Revisor のマージ済み PR。 未注入なら revisor の取り込みは配線しない。 */
@@ -165,22 +165,22 @@ export function buildKnowledgeRuntime(deps: {
     nowMs,
     ...(deps.log ? { log: deps.log } : {}),
   });
-  const select = (query: KnowledgeQuery): KnowledgeChunk[] => {
-    const picked = selectKnowledge(repo.list({ publicOnly: !query.allowHq }), query).map((s) => s.chunk);
+  const select = async (query: KnowledgeQuery): Promise<KnowledgeChunk[]> => {
+    const picked = selectKnowledge(await repo.list({ publicOnly: !query.allowHq }), query).map((s) => s.chunk);
     // Notion のページは hq なので、 隣のページを足すのは hq を使える宛先だけ
     if (!query.allowHq) return picked;
     const pageIds = picked.map((c) => notionPageIdOf(c.doc_key)).filter((id): id is string => id !== null);
     if (pageIds.length === 0) return picked;
-    const neighbors = repo.leadChunks(map.neighbors(pageIds).map((id) => `notion:${id}`));
+    const neighbors = await repo.leadChunks((await map.neighbors(pageIds)).map((id) => `notion:${id}`));
     return withNeighborPages(picked, neighbors, {
       allowHq: query.allowHq,
       ...(query.limit !== undefined ? { limit: query.limit } : {}),
       ...(query.maxBytes !== undefined ? { maxBytes: query.maxBytes } : {}),
     });
   };
-  const notionRoots = (): NotionRootStatus[] => {
-    const states = new Map(mapRoots.roots().map((r) => [r.root_id, r]));
-    const pages = map.pages();
+  const notionRoots = async (): Promise<NotionRootStatus[]> => {
+    const states = new Map((await mapRoots.roots()).map((r) => [r.root_id, r]));
+    const pages = await map.pages();
     return rootIds().map((rootId) => {
       const r = states.get(rootId);
       return {
@@ -196,13 +196,13 @@ export function buildKnowledgeRuntime(deps: {
       };
     });
   };
-  const consultContext = (): string | null => {
+  const consultContext = async (): Promise<string | null> => {
     const ids = rootIds();
-    const states = new Map(mapRoots.roots().map((r) => [r.root_id, r]));
+    const states = new Map((await mapRoots.roots()).map((r) => [r.root_id, r]));
     return buildConsultNotionMapContext({
-      overview: mapRoots.overview(),
+      overview: await mapRoots.overview(),
       roots: ids.map((id) => states.get(id)).filter((r): r is NonNullable<typeof r> => r !== undefined && r.pages > 0),
-      pages: map.pages().filter((p) => ids.includes(p.root_id)),
+      pages: (await map.pages()).filter((p) => ids.includes(p.root_id)),
     });
   };
   return {

@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { registerAgentInstructionsRoute } from "../api/agent-instructions.js";
 import { createAgentInstructionsRuntime } from "./runtime.js";
 
 const KEY = "r".repeat(40);
 
 function build(read: () => string | null, env: Record<string, string> = {}) {
-  const runtime = createAgentInstructionsRuntime(makeTestDb(), env, read);
+  const runtime = createAgentInstructionsRuntime(testDbPort(makeTestDb()), env, read);
   const app = new Hono();
   registerAgentInstructionsRoute(app, runtime.routes);
   return { runtime, app };
@@ -24,7 +24,7 @@ describe("agent instructions runtime", () => {
     expect(created.status).toBe(201);
     expect((await app.request("/v1/instructions?agent=muse", { headers: { host: "127.0.0.1" } })).status).toBe(200);
     expect((await app.request("/v1/instructions?agent=muse", { headers: { host: "127.0.0.1", "cf-ray": "x", "x-excubitor-token": KEY } })).status).toBe(401);
-    expect(() => runtime.sweep()).not.toThrow();
+    await expect(runtime.sweep()).resolves.toBeUndefined();
   });
 
   it("reads the stored key on each public request and treats a read failure as closed", async () => {

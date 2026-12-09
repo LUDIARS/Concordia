@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 /**
  * 巡回チャットの service event 受信箱 (spec/feature/patrol-chat.md §5)。
@@ -25,46 +26,36 @@ export interface ServiceEventRow {
 export type ServiceEventInput = Omit<ServiceEventRow, "id" | "received_at" | "status" | "consumed_by">;
 
 export class RuleServiceEventsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** 受理できたら行、 同じ source_event_id が既にあれば null。 */
-  receive(input: ServiceEventInput, nowSec: number): ServiceEventRow | null {
-    const r = this.db
-      .prepare(
-        `INSERT INTO rule_service_events(
+  async receive(input: ServiceEventInput, nowSec: number): Promise<ServiceEventRow | null> {
+    const rows = await this.db.query<ServiceEventRow>(`INSERT INTO rule_service_events(
            source_event_id, service_code, feature_key, event_kind, title, summary, url, scope_key, occurred_at, received_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_event_id) DO NOTHING`,
-      )
-      .run(
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source_event_id) DO NOTHING RETURNING *`, [
         input.source_event_id, input.service_code, input.feature_key, input.event_kind, input.title,
         input.summary, input.url, input.scope_key, input.occurred_at, nowSec,
-      );
-    return Number(r.changes ?? 0) > 0 ? this.find(Number(r.lastInsertRowid)) : null;
+    ]);
+    return rows[0] ?? null;
   }
 
-  find(id: number): ServiceEventRow | null {
-    return (this.db.prepare(`SELECT * FROM rule_service_events WHERE id = ?`).get(id) as ServiceEventRow | undefined) ?? null;
+  async find(id: number): Promise<ServiceEventRow | null> {
+    return (await queryOne<ServiceEventRow>(this.db, `SELECT * FROM rule_service_events WHERE id = ?`, [id])) ?? null;
   }
 
-  pending(limit = 50): ServiceEventRow[] {
-    return this.db
-      .prepare(`SELECT * FROM rule_service_events WHERE status = 'pending' ORDER BY id LIMIT ?`)
-      .all(limit) as ServiceEventRow[];
+  async pending(limit = 50): Promise<ServiceEventRow[]> {
+    return await this.db.query<ServiceEventRow>(`SELECT * FROM rule_service_events WHERE status = 'pending' ORDER BY id LIMIT ?`, [limit]);
   }
 
   /** 1 つの rule が消費した印を付ける (pending → consumed)。 二重消費しない。 */
-  consume(id: number, consumedBy: string): boolean {
-    const r = this.db
-      .prepare(`UPDATE rule_service_events SET status = 'consumed', consumed_by = ? WHERE id = ? AND status = 'pending'`)
-      .run(consumedBy, id);
+  async consume(id: number, consumedBy: string): Promise<boolean> {
+    const r = await this.db.exec(`UPDATE rule_service_events SET status = 'consumed', consumed_by = ? WHERE id = ? AND status = 'pending'`, [consumedBy, id]);
     return Number(r.changes ?? 0) > 0;
   }
 
   /** どの rule にも当たらない古い event を閉じる。 */
-  ignoreOlderThan(receivedBeforeSec: number): number {
-    const r = this.db
-      .prepare(`UPDATE rule_service_events SET status = 'ignored' WHERE status = 'pending' AND received_at < ?`)
-      .run(receivedBeforeSec);
+  async ignoreOlderThan(receivedBeforeSec: number): Promise<number> {
+    const r = await this.db.exec(`UPDATE rule_service_events SET status = 'ignored' WHERE status = 'pending' AND received_at < ?`, [receivedBeforeSec]);
     return Number(r.changes ?? 0);
   }
 }

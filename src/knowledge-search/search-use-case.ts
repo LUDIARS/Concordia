@@ -26,7 +26,7 @@ export interface SearchReplyPort {
 
 export interface KnowledgeSearchDeps {
   requests: KnowledgeSearchRequestStore;
-  loadDocs: () => SearchDoc[];
+  loadDocs: () => Promise<SearchDoc[]>;
   runner: OneShotRunner;
   nowSec: () => number;
   log?: { warn(message: string): void };
@@ -44,7 +44,7 @@ export type KnowledgeSearchOutcome = "duplicate" | "usage" | "no_hits" | "answer
 
 export async function runKnowledgeSearch(deps: KnowledgeSearchDeps, input: KnowledgeSearchInput, reply: SearchReplyPort): Promise<{ outcome: KnowledgeSearchOutcome; text: string }> {
   const query = input.command.kind === "search" ? input.command.query : "";
-  const { created, request } = deps.requests.claim({
+  const { created, request } = await deps.requests.claim({
     requestKey: input.requestKey, channel: input.channel, threadTs: input.threadTs, userId: input.userId, query, nowSec: deps.nowSec(),
   });
   if (!created) return { outcome: "duplicate", text: "" };
@@ -54,7 +54,7 @@ export async function runKnowledgeSearch(deps: KnowledgeSearchDeps, input: Knowl
   };
 
   if (input.command.kind === "usage") {
-    deps.requests.finish(request.id, "usage", 0, null, deps.nowSec());
+    await deps.requests.finish(request.id, "usage", 0, null, deps.nowSec());
     await send(KNOWLEDGE_SEARCH_USAGE);
     return { outcome: "usage", text: KNOWLEDGE_SEARCH_USAGE };
   }
@@ -62,16 +62,16 @@ export async function runKnowledgeSearch(deps: KnowledgeSearchDeps, input: Knowl
   await send(`ナレッジ検索 #${request.id} を受け付けました。「${query}」を Notion とローカルのナレッジベースから探しています。`);
   let ranked;
   try {
-    ranked = rankDocuments(query, deps.loadDocs());
+    ranked = rankDocuments(query, await deps.loadDocs());
   } catch (error) {
     const message = (error as Error).message;
-    deps.requests.finish(request.id, "failed", 0, message, deps.nowSec());
+    await deps.requests.finish(request.id, "failed", 0, message, deps.nowSec());
     const text = `ナレッジ検索 #${request.id}: 検索に失敗しました。`;
     await send(text);
     return { outcome: "failed", text };
   }
   if (ranked.length === 0) {
-    deps.requests.finish(request.id, "no_hits", 0, null, deps.nowSec());
+    await deps.requests.finish(request.id, "no_hits", 0, null, deps.nowSec());
     const text = `ナレッジ検索 #${request.id}: 「${query}」に当たる資料は見つかりませんでした。`;
     await send(text);
     return { outcome: "no_hits", text };
@@ -81,14 +81,14 @@ export async function runKnowledgeSearch(deps: KnowledgeSearchDeps, input: Knowl
     .catch((error: unknown) => ({ ok: false, stdout: "", stderr: error instanceof Error ? error.message : String(error) }));
   const answer = result.ok ? parseAnswer(result.stdout, ranked) : null;
   if (!answer) {
-    deps.requests.finish(request.id, "failed", ranked.length, result.ok ? "invalid_answer" : clipError(result.stderr), deps.nowSec());
+    await deps.requests.finish(request.id, "failed", ranked.length, result.ok ? "invalid_answer" : clipError(result.stderr), deps.nowSec());
     const text = `ナレッジ検索 #${request.id}: まとめの生成に失敗しました。見つかった資料:\n${renderFallbackSources(ranked)}`;
     await send(text);
     return { outcome: "failed", text };
   }
 
-  deps.requests.finish(request.id, "answered", ranked.length, null, deps.nowSec());
-  deps.requests.saveTrialContext(request.id, buildTrialContext({ requestId: request.id, query, answer, ranked }));
+  await deps.requests.finish(request.id, "answered", ranked.length, null, deps.nowSec());
+  await deps.requests.saveTrialContext(request.id, buildTrialContext({ requestId: request.id, query, answer, ranked }));
   const text = `*ナレッジ検索 #${request.id}: ${query}*\n${answer.summary}\n役職別の技術スキル・技術内容と出典 (${answer.sources.length} 件) は添付の HTML にあります。`;
   await send(text, { trialRequestId: request.id });
   try {

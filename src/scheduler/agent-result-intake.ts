@@ -14,11 +14,11 @@ import type { AgentJobRegistry } from "./agent-jobs/registry.js";
 
 export interface AgentResultIntakeDeps {
   /** 指令の params (job を引く)。 */
-  paramsOf: (id: string) => unknown;
+  paramsOf: (id: string) => Promise<unknown>;
   jobs: AgentJobRegistry;
   /** 従来の出力先への投稿 (送信側で allowedMentions を空にする)。 */
   post: (text: string) => Promise<unknown>;
-  trackedKaizen?: (id: string) => boolean;
+  trackedKaizen?: (id: string) => Promise<boolean>;
 }
 
 function parseDetail(detail: string | null): unknown {
@@ -29,8 +29,8 @@ function parseDetail(detail: string | null): unknown {
 export function createAgentResultIntake(deps: AgentResultIntakeDeps): (event: InstructionEvent) => Promise<void> {
   return async (event) => {
     if (event.kind !== "finished") return;
-    if (event.status === "done" && deps.trackedKaizen?.(event.id)) return;
-    const params = parseCronInstructionParams(deps.paramsOf(event.id));
+    if (event.status === "done" && await deps.trackedKaizen?.(event.id)) return;
+    const params = parseCronInstructionParams(await deps.paramsOf(event.id));
     if (!params) return;
     const detail = parseDetail(event.detail);
     if (isClosedByConcordia(detail)) return;

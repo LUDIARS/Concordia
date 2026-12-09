@@ -4,6 +4,7 @@ import { ChatKnowledgeRepo } from "../db/chat-knowledge-repo.js";
 import { applyMigrations } from "../db/schema.js";
 import { KNOWLEDGE_REFRESH_SEC, KNOWLEDGE_REFRESH_SEC_BY_KIND, createKnowledgeIngest, redactReason } from "./knowledge-ingest.js";
 import type { KnowledgeCollector, KnowledgeDoc } from "./knowledge-types.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
@@ -18,7 +19,7 @@ function harness(collectors: Partial<Record<"ludiars" | "revisor" | "notion", Kn
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const repo = new ChatKnowledgeRepo(db);
+  const repo = new ChatKnowledgeRepo(testDbPort(db));
   const clock = { ms: Date.parse("2026-10-18T00:00:00Z") };
   const ingest = createKnowledgeIngest({
     repo, collectors, confidentialTerms: async () => terms, secrets: () => [TOKEN], nowMs: () => clock.ms,
@@ -31,13 +32,13 @@ describe("knowledge ingest", () => {
     let docs = [doc("notion:a", "alpha body"), doc("notion:b", "beta body")];
     const h = harness({ notion: async () => ({ docs, full: true, cursor: "c1" }) });
     expect(await h.ingest.refresh(["notion"])).toMatchObject([{ kind: "notion", status: "refreshed", docs: 2 }]);
-    expect(h.repo.list({ publicOnly: false }).map((c) => [c.doc_key, c.scope, c.url])).toEqual([
+    expect((await h.repo.list({ publicOnly: false })).map((c) => [c.doc_key, c.scope, c.url])).toEqual([
       ["notion:a", "hq", "https://example.test/notion:a"],
       ["notion:b", "hq", "https://example.test/notion:b"],
     ]);
     docs = [doc("notion:b", "beta v2")];
     await h.ingest.refresh(["notion"]);
-    expect(h.repo.list({ publicOnly: false }).map((c) => c.body)).toEqual(["beta v2"]);
+    expect((await h.repo.list({ publicOnly: false })).map((c) => c.body)).toEqual(["beta v2"]);
   });
 
   it("replaces only the delivered documents on an incremental refresh", async () => {
@@ -49,8 +50,8 @@ describe("knowledge ingest", () => {
     h.clock.ms += (KNOWLEDGE_REFRESH_SEC_BY_KIND.notion + 1) * 1000;
     await h.ingest.tick();
     expect(collector.mock.calls[1]![0]).toEqual({ cursor: "c1", full: false });
-    expect(h.repo.list({ publicOnly: false }).map((c) => c.body)).toEqual(["a1", "b2"]);
-    expect(h.repo.source("notion")?.cursor).toBe("c2");
+    expect((await h.repo.list({ publicOnly: false })).map((c) => c.body)).toEqual(["a1", "b2"]);
+    expect((await h.repo.source("notion"))?.cursor).toBe("c2");
   });
 
   it("refreshes the Notion map weekly and the others daily", async () => {
@@ -72,7 +73,7 @@ describe("knowledge ingest", () => {
     const h = harness({ notion: collector });
     await h.ingest.refresh(["notion"]);
     await h.ingest.refresh(["notion"]);
-    expect(h.repo.list({ publicOnly: false }).map((c) => c.doc_key)).toEqual(["notion:b"]);
+    expect((await h.repo.list({ publicOnly: false })).map((c) => c.doc_key)).toEqual(["notion:b"]);
   });
 
   it("keeps the previous chunks and records the reason when a refresh fails", async () => {
@@ -83,9 +84,9 @@ describe("knowledge ingest", () => {
     await h.ingest.refresh(["notion"]);
     const [outcome] = await h.ingest.refresh(["notion"]);
     expect(outcome).toMatchObject({ kind: "notion", status: "failed" });
-    expect(h.repo.list({ publicOnly: false }).map((c) => c.body)).toEqual(["kept"]);
-    expect(h.repo.source("notion")?.cursor).toBe("c1");
-    const status = JSON.stringify(h.ingest.status());
+    expect((await h.repo.list({ publicOnly: false })).map((c) => c.body)).toEqual(["kept"]);
+    expect((await h.repo.source("notion"))?.cursor).toBe("c1");
+    const status = JSON.stringify(await h.ingest.status());
     expect(status).not.toContain(TOKEN);
     expect(status).toContain("[redacted]");
   });
@@ -97,8 +98,8 @@ describe("knowledge ingest", () => {
     });
     const out = await h.ingest.refresh();
     expect(out.map((o) => [o.kind, o.status])).toEqual([["ludiars", "refreshed"], ["notion", "not-configured"]]);
-    expect(h.repo.list({ publicOnly: true }).map((c) => c.doc_key)).toEqual(["project:Ex"]);
-    const notion = h.ingest.status().find((s) => s.kind === "notion")!;
+    expect((await h.repo.list({ publicOnly: true })).map((c) => c.doc_key)).toEqual(["project:Ex"]);
+    const notion = (await h.ingest.status()).find((s) => s.kind === "notion")!;
     expect(notion.configured).toBe(false);
   });
 
@@ -108,13 +109,13 @@ describe("knowledge ingest", () => {
     }, ["Codename-X"]);
     const [outcome] = await h.ingest.refresh(["ludiars"]);
     expect(outcome).toMatchObject({ status: "refreshed", docs: 1, excluded: 1 });
-    expect(h.repo.list({ publicOnly: false }).map((c) => c.doc_key)).toEqual(["b"]);
+    expect((await h.repo.list({ publicOnly: false })).map((c) => c.doc_key)).toEqual(["b"]);
   });
 
   it("reports counts per kind, type and scope", async () => {
     const h = harness({ ludiars: async () => ({ docs: [doc("a", "x", "public"), doc("b", "y", "hq")], full: true, cursor: null }) });
     await h.ingest.refresh(["ludiars"]);
-    const ludiars = h.ingest.status().find((s) => s.kind === "ludiars")!;
+    const ludiars = (await h.ingest.status()).find((s) => s.kind === "ludiars")!;
     expect(ludiars.counts).toEqual([
       { doc_type: "notion-page", scope: "hq", docs: 1, chunks: 1 },
       { doc_type: "notion-page", scope: "public", docs: 1, chunks: 1 },

@@ -28,8 +28,8 @@ export type InvokeOriginalResult = { ok: true; runId: string | null } | { ok: fa
 
 export interface AgentFallbackDeps {
   instructions: {
-    listUnreceivedBefore(prefix: string, cutoff: Date): InstructionRecord[];
-    closeUnreceived(id: string, summary: string, detail: Record<string, unknown>): boolean;
+    listUnreceivedBefore(prefix: string, cutoff: Date): Promise<InstructionRecord[]>;
+    closeUnreceived(id: string, summary: string, detail: Record<string, unknown>): Promise<boolean>;
   };
   fallbackMinutes: () => number;
   invokeOriginal: (params: CronInstructionParams) => Promise<InvokeOriginalResult>;
@@ -43,11 +43,11 @@ export async function runAgentFallback(deps: AgentFallbackDeps): Promise<{ close
   const cutoff = fallbackCutoff(now, deps.fallbackMinutes());
   let closed = 0;
   let invoked = 0;
-  for (const record of deps.instructions.listUnreceivedBefore(CRON_DEDUPE_PREFIX, cutoff)) {
+  for (const record of await deps.instructions.listUnreceivedBefore(CRON_DEDUPE_PREFIX, cutoff)) {
     const params = parseCronInstructionParams(record.params);
     if (!params) continue;
     if (usesReportOnlyRoute(params.job)) {
-      if (!deps.instructions.closeUnreceived(record.id, REPORT_ONLY_CLOSE_SUMMARY, { closed_by: "concordia" })) continue;
+      if (!await deps.instructions.closeUnreceived(record.id, REPORT_ONLY_CLOSE_SUMMARY, { closed_by: "concordia" })) continue;
       closed += 1;
       try {
         await deps.post(buildReportOnlyExpiryPost(record, params.job));
@@ -57,7 +57,7 @@ export async function runAgentFallback(deps: AgentFallbackDeps): Promise<{ close
       continue;
     }
     // 閉じられた (= この呼び出しが所有権を取った) ときだけ起動する。 先に ack されていれば外部エージェントの仕事のまま。
-    if (!deps.instructions.closeUnreceived(record.id, FALLBACK_CLOSE_SUMMARY, { ...FALLBACK_CLOSE_DETAIL })) continue;
+    if (!await deps.instructions.closeUnreceived(record.id, FALLBACK_CLOSE_SUMMARY, { ...FALLBACK_CLOSE_DETAIL })) continue;
     closed += 1;
     let result: InvokeOriginalResult;
     try {

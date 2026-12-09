@@ -21,7 +21,7 @@ export interface ServiceStatusItem {
 
 export interface LudiarsStatusSources {
   services(): Promise<ServiceStatusItem[]>;
-  lastDoneSummary(job: string): string | null;
+  lastDoneSummary(job: string): Promise<string | null>;
 }
 
 /** 止まっているものほど先 (上限超過で落ちるのは末尾の監視外から)。 */
@@ -45,7 +45,7 @@ export function createLudiarsStatusDailyJob(sources: LudiarsStatusSources): Agen
         .map(({ code, name, project, state, self }) => ({ code, name, project, state, self }));
       return {
         date: context.args.date ?? null,
-        previous_summary: sources.lastDoneSummary(LUDIARS_STATUS_DAILY_JOB),
+        previous_summary: await sources.lastDoneSummary(LUDIARS_STATUS_DAILY_JOB),
         services,
       };
     },

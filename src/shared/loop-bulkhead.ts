@@ -103,9 +103,18 @@ export function startSupervisedInterval(
       options.onHalt?.(state);
     },
   });
+  // 前の回が DB などを待って終わっていなければ、 次の回は飛ばす (重ねて回さない)。
+  // 同期で終わる tick は今までどおり毎回走らせる。
+  let running = false;
+  const guardedTick = (): Promise<unknown> | unknown => {
+    const result = tick();
+    if (!isThenable(result)) return result;
+    running = true;
+    return Promise.resolve(result).finally(() => { running = false; });
+  };
   const run = (): void => {
-    if (stopped) return;
-    void bulkhead.run(tick);
+    if (stopped || running) return;
+    void bulkhead.run(guardedTick);
   };
   if (options.initialDelayMs !== undefined) {
     initial = setTimeout(run, Math.max(0, options.initialDelayMs));
@@ -119,6 +128,10 @@ export function startSupervisedInterval(
 export function resetLoopBulkheadsForTest(): void {
   haltedLoops.clear();
   haltNotifier = null;
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as PromiseLike<unknown> | null)?.then === "function";
 }
 
 function positiveInteger(raw: unknown, fallback: number): number {

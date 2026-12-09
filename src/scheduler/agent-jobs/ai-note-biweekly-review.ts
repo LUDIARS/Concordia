@@ -26,7 +26,7 @@ export interface AiNoteArticle {
 
 export interface AiNoteSources {
   aiNoteArticles(): Promise<AiNoteArticle[]>;
-  lastDoneSummary(job: string): string | null;
+  lastDoneSummary(job: string): Promise<string | null>;
 }
 
 /** evergreen を除き、 最終レビューが古い順 (未レビューが先頭)。 */
@@ -63,7 +63,7 @@ export function createAiNoteBiweeklyReviewJob(sources: AiNoteSources): AgentJobS
       }));
       return {
         date: context.args.date ?? null,
-        previous_summary: sources.lastDoneSummary(AI_NOTE_BIWEEKLY_REVIEW_JOB),
+        previous_summary: await sources.lastDoneSummary(AI_NOTE_BIWEEKLY_REVIEW_JOB),
         articles,
       };
     },

@@ -4,6 +4,7 @@
  */
 
 import type { ChatMessageRow } from "../db/chat-repo.js";
+import type { DbTransaction } from "../db/port/types.js";
 import type { RuleConversationsRepo } from "../db/rule-conversations-repo.js";
 import type { RuleRunsRepo } from "../db/rule-runs-repo.js";
 import type { RuleServiceEventsRepo } from "../db/rule-service-events-repo.js";
@@ -25,14 +26,15 @@ export const PATROL_LEASE_SEC = 120;
 export const DELIVERY_UNKNOWN_AFTER_SEC = 600;
 
 export interface PatrolChatPort {
-  insert(input: {
+  /** 発言を書く。 実行台帳の更新と同じトランザクション (tx) の中で呼ぶ (rule-runs-repo.ts の commitChat)。 */
+  insert(tx: DbTransaction, input: {
     channel: string;
     text: string;
     in_reply_to: number | null;
     /** 投稿者名。 省略時は PATROL_AUTHOR_LABEL。 */
     author_label?: string;
     metadata: Record<string, unknown>;
-  }): ChatMessageRow;
+  }): Promise<ChatMessageRow>;
   findById(id: number): ChatMessageRow | null;
   /**
    * 同じ宛先で afterId より後の人間の発言数 (bot / system / 巡回自身を除く)。
@@ -52,14 +54,14 @@ export interface PatrolDeliveryPort {
 
 /** rule の持ち主 (子会社) の既定値と稼働状態。 spec/plan/2026-10-15-patrol-subsidiary-rules-design.md §2。 */
 export interface PatrolOwnersPort {
-  defaults(subsidiaryId: string): SubsidiaryPatrolDefaults | null;
+  defaults(subsidiaryId: string): Promise<SubsidiaryPatrolDefaults | null>;
   /** 子会社が存在して有効か。 */
   active(subsidiaryId: string): boolean;
 }
 
 /** 持ち主の既定値 (本社の rule・未配線なら null)。 */
-export function ownerDefaultsOf(ports: Pick<PatrolPorts, "owners">, rule: Pick<RuleRow, "subsidiary_id">): SubsidiaryPatrolDefaults | null {
-  return rule.subsidiary_id ? ports.owners?.defaults(rule.subsidiary_id) ?? null : null;
+export async function ownerDefaultsOf(ports: Pick<PatrolPorts, "owners">, rule: Pick<RuleRow, "subsidiary_id">): Promise<SubsidiaryPatrolDefaults | null> {
+  return rule.subsidiary_id ? (await ports.owners?.defaults(rule.subsidiary_id)) ?? null : null;
 }
 
 /** 持ち主の子会社が止まっていれば理由を返す。 */
@@ -78,9 +80,9 @@ export interface PatrolPorts {
   /** 子会社の既定値・稼働状態。 未配線なら子会社の rule も全体の既定値で動く。 */
   owners?: PatrolOwnersPort;
   /** 直近 3 日に話した内容 (投稿した素材の題・会話の話題キーワード)。 未配線なら減点しない。 */
-  topicMemory?: (ruleId: string, nowSec: number) => RecentTopic[];
+  topicMemory?: (ruleId: string, nowSec: number) => Promise<RecentTopic[]>;
   /** 知識の断片の選択 (spec/feature/patrol-chat.md「知識」)。 未配線なら知識なしで話す。 */
-  knowledge?: { select(query: KnowledgeQuery): KnowledgeChunk[] };
+  knowledge?: { select(query: KnowledgeQuery): Promise<KnowledgeChunk[]> };
   rules: Pick<RulesRepo, "find" | "setNextDue" | "markAttempt" | "log">;
   runs: RuleRunsRepo;
   conversations: RuleConversationsRepo;

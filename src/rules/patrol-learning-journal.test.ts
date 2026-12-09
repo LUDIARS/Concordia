@@ -9,9 +9,9 @@ const run = (over: Partial<LearningRunRow>): LearningRunRow => ({
 
 function fakeRepo(byDay: Record<string, LearningRunRow[]>, sources: Record<string, LearningSourceRow[]> = {}) {
   return {
-    recentLearningDays: (limit: number) => Object.keys(byDay).sort().reverse().slice(0, limit),
-    listRunsByDay: (day: string) => byDay[day] ?? [],
-    sourcesForRun: (runId: string) => sources[runId] ?? [],
+    recentLearningDays: async (limit: number) => Object.keys(byDay).sort().reverse().slice(0, limit),
+    listRunsByDay: async (day: string) => byDay[day] ?? [],
+    sourcesForRun: async (runId: string) => sources[runId] ?? [],
   };
 }
 

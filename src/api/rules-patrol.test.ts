@@ -10,6 +10,7 @@ import { MaterialSourceRegistry } from "../rules/material-registry.js";
 import { buildMaterialRegistry } from "../rules/patrol-runtime.js";
 import { rulesRouter } from "./rules.js";
 import { PatrolLearningRepo } from "../db/patrol-learning-repo.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); });
@@ -18,13 +19,13 @@ function setup(sources: MaterialSourceRegistry = buildMaterialRegistry({ tendent
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const rules = new RulesRepo(db);
-  const runs = new RuleRunsRepo(db);
-  const versions = new RuleVersionsRepo(db);
+  const rules = new RulesRepo(testDbPort(db));
+  const runs = new RuleRunsRepo(testDbPort(db));
+  const versions = new RuleVersionsRepo(testDbPort(db));
   const app = rulesRouter({
     rules,
     versions,
-    patrol: { runs, conversations: new RuleConversationsRepo(db), events: new RuleServiceEventsRepo(db), sources, learning: new PatrolLearningRepo(db) },
+    patrol: { runs, conversations: new RuleConversationsRepo(testDbPort(db)), events: new RuleServiceEventsRepo(testDbPort(db)), sources, learning: new PatrolLearningRepo(testDbPort(db)) },
   });
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {
@@ -94,15 +95,15 @@ describe("/v1/rules patrol rules (CC-PATROL-05/08)", () => {
     await call("PUT", "/", patrolRule);
     const on = await call("POST", "/tendentia-tech-patrol/toggle");
     expect(on.body.rule).toMatchObject({ enabled: true, revision: 2 });
-    runs.claim({
+    await runs.claim({
       run_id: "r1", rule_id: "tendentia-tech-patrol", rule_revision: 2, trigger_key: "t", action_kind: "pick",
       conversation_id: null, scope_key: "hq", channel: "chitchat", lease_owner: "o", lease_until: 9e9, now: 1,
     });
     const off = await call("POST", "/tendentia-tech-patrol/toggle");
     expect(off.body.rule.enabled).toBe(false);
-    expect(runs.find("r1")).toMatchObject({ status: "skipped", reason: "rule disabled" });
+    expect(await runs.find("r1")).toMatchObject({ status: "skipped", reason: "rule disabled" });
     // 登録が壊れた rule は有効化できない。
-    rules.updateWithRevision("tendentia-tech-patrol", 3, { action_config: "{broken" });
+    await rules.updateWithRevision("tendentia-tech-patrol", 3, { action_config: "{broken" });
     expect((await call("POST", "/tendentia-tech-patrol/toggle")).status).toBe(422);
   });
 
@@ -131,9 +132,9 @@ describe("/v1/rules/:id/learning", () => {
   it("lists learning runs and fragments with parsed JSON", async () => {
     const { db, call } = setup();
     await call("PUT", "/", patrolRule);
-    const repo = new PatrolLearningRepo(db);
-    repo.insertFragment({ rule_id: patrolRule.id, kind: "message", source_key: "msg:1", status: "ok", signal: { genres: ["game"], sentiment: "positive", request: null, tone: null }, now: 1 });
-    repo.recordRun({ run_id: "l1", rule_id: patrolRule.id, day: "2026-10-16", status: "applied", fragment_count: 3, proposal: JSON.stringify({ summary: "s" }), applied: JSON.stringify({ prefer_genres: ["game"] }), reason: "s", revision: 2, now: 2 });
+    const repo = new PatrolLearningRepo(testDbPort(db));
+    await repo.insertFragment({ rule_id: patrolRule.id, kind: "message", source_key: "msg:1", status: "ok", signal: { genres: ["game"], sentiment: "positive", request: null, tone: null }, now: 1 });
+    await repo.recordRun({ run_id: "l1", rule_id: patrolRule.id, day: "2026-10-16", status: "applied", fragment_count: 3, proposal: JSON.stringify({ summary: "s" }), applied: JSON.stringify({ prefer_genres: ["game"] }), reason: "s", revision: 2, now: 2 });
     const r = await call("GET", `/${patrolRule.id}/learning`);
     expect(r.status).toBe(200);
     expect(r.body.runs[0]).toMatchObject({ status: "applied", applied: { prefer_genres: ["game"] } });
@@ -157,7 +158,7 @@ describe("/v1/rules patrol read routes", () => {
     const r = await call("POST", "/preview", { action_config: patrolRule.action_config, seed: 1 });
     expect(r.body.preview).toMatchObject({ ok: false, reason: "source error", seed: 1 });
     expect(r.body.preview.sourceErrors[0]).toMatchObject({ code: "not-configured" });
-    expect(runs.list({}).runs).toHaveLength(0);
+    expect((await runs.list({})).runs).toHaveLength(0);
   });
 
   it("accepts a service event once and rejects unknown scopes", async () => {
@@ -171,7 +172,7 @@ describe("/v1/rules patrol read routes", () => {
   it("pages runs and validates the status filter; log limit is clamped", async () => {
     const { call, runs } = setup();
     for (let i = 0; i < 3; i++) {
-      runs.recordSkip({ run_id: `r${i}`, rule_id: "x", rule_revision: 1, trigger_key: `t${i}`, action_kind: "pick", conversation_id: null, scope_key: "hq", channel: "chitchat", now: i + 1, reason: "no material" });
+      await runs.recordSkip({ run_id: `r${i}`, rule_id: "x", rule_revision: 1, trigger_key: `t${i}`, action_kind: "pick", conversation_id: null, scope_key: "hq", channel: "chitchat", now: i + 1, reason: "no material" });
     }
     const page = await call("GET", "/runs?rule_id=x&limit=2");
     expect(page.body.runs).toHaveLength(2);

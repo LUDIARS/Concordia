@@ -4,6 +4,7 @@ import {
   createLoopBulkhead,
   listHaltedLoops,
   resetLoopBulkheadsForTest,
+  startSupervisedInterval,
 } from "./loop-bulkhead.js";
 
 afterEach(resetLoopBulkheadsForTest);
@@ -38,5 +39,22 @@ describe("loop bulkhead", () => {
     await loop.run(() => undefined);
     await loop.run(() => { throw new Error("second"); });
     expect(loop.isHalted()).toBe(false);
+  });
+
+  it("skips a supervised tick while the previous one is still running", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish!: () => void;
+      const tick = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+      const handle = startSupervisedInterval("overlap", tick, { intervalMs: 10 });
+      await vi.advanceTimersByTimeAsync(35);
+      expect(tick).toHaveBeenCalledTimes(1);
+      finish();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(tick).toHaveBeenCalledTimes(2);
+      handle.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

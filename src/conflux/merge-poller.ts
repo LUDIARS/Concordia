@@ -7,7 +7,7 @@ type ConfiguredBinding = IntegrationBinding & { prId: string };
 export function createConfluxMergePoller(repo: Pick<ConfluxRepository, "hasHook" | "enqueue">, deps: {
   integrations: ConfiguredBinding[];
   pullRequest: (id: string) => Promise<PullRequest | null>;
-  onMerged?: (binding: ConfiguredBinding, pr: PullRequest) => boolean;
+  onMerged?: (binding: ConfiguredBinding, pr: PullRequest) => Promise<boolean>;
   discoverMerges?: (signal: AbortSignal) => Promise<void>;
   notify: boolean;
   warn: (message: string) => void;
@@ -18,7 +18,7 @@ export function createConfluxMergePoller(repo: Pick<ConfluxRepository, "hasHook"
 
   async function checkBinding(binding: ConfiguredBinding, signal: AbortSignal): Promise<void> {
     const key = `integration:${binding.prId}:${binding.decisionId}`;
-    const shouldNotify = deps.notify && !repo.hasHook(key);
+    const shouldNotify = deps.notify && !await repo.hasHook(key);
     const shouldObserve = deps.onMerged && !observed.has(key);
     if (!shouldNotify && !shouldObserve) return;
     try {
@@ -26,8 +26,8 @@ export function createConfluxMergePoller(repo: Pick<ConfluxRepository, "hasHook"
       if (signal.aborted || pr?.id !== binding.prId) return;
       const payload = integrationEvent(binding, pr);
       if (!payload) return;
-      if (shouldNotify) repo.enqueue({ key, path: "/api/hooks/integration", payload });
-      if (shouldObserve && deps.onMerged?.(binding, pr)) observed.add(key);
+      if (shouldNotify) await repo.enqueue({ key, path: "/api/hooks/integration", payload });
+      if (shouldObserve && await deps.onMerged?.(binding, pr)) observed.add(key);
     } catch {
       deps.warn("Revisor merge observation unavailable");
     }

@@ -1,5 +1,6 @@
 import type { Database } from "better-sqlite3";
 import type { Message } from "discord.js";
+import type { DbQueryable } from "../db/port/types.js";
 import { readDiscussionLocalMaterial } from "../team-discussion-conversation/answer-local.js";
 import { answerDiscussionQuestions } from "../team-discussion-conversation/answer-question.js";
 import { readDiscussionNotionMaterial } from "../team-discussion-conversation/answer-notion.js";
@@ -11,6 +12,8 @@ import { humanDiscussionOwner } from "./team-discussion.js";
 
 export function discordDiscussionAnswers(input: {
   db: Database;
+  /** 知識のキャッシュ (Notion の写し・知識の流れ) を読む口。 */
+  dbPort: DbQueryable;
   guildId: string;
   ownsTeam: (teamId: string) => boolean;
   getConfig: (key: string) => string | null;
@@ -24,7 +27,7 @@ export function discordDiscussionAnswers(input: {
   const worker = answerDiscussionQuestions({
     repo: discussionAnswerRepository(input.db),
     sourcesForTeam,
-    readLocal: (sources, question) => readDiscussionLocalMaterial(input.db, question, sources),
+    readLocal: async (sources, question) => readDiscussionLocalMaterial(input.dbPort, question, sources),
     readNotion: (sources, question, signal, stillEligible) => readDiscussionNotionMaterial(sources, question,
       async (prompt, options) => {
         if (!stillEligible()) throw new Error("Discussion Notion sources changed");

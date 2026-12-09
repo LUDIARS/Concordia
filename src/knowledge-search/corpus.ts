@@ -10,7 +10,8 @@
  */
 
 import { createHash } from "node:crypto";
-import type { Database } from "better-sqlite3";
+import { hasTable } from "../db/port/schema-introspection.js";
+import type { DbQueryable } from "../db/port/types.js";
 import { makeOkfTags, type OkfTags } from "./okf.js";
 import type { SearchDoc } from "./rank.js";
 
@@ -32,9 +33,6 @@ export function bodyHash(text: string): string {
   return createHash("sha256").update(text).digest("hex").slice(0, 32);
 }
 
-function hasTable(db: Database, name: string): boolean {
-  return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
-}
 
 function parseList(json: string | null): string[] {
   if (!json) return [];
@@ -44,13 +42,13 @@ function parseList(json: string | null): string[] {
   } catch { return []; }
 }
 
-function flowDocs(db: Database): CorpusDoc[] {
-  if (!hasTable(db, "knowledge_flow_documents") || !hasTable(db, "knowledge_flow_articles")) return [];
-  const hasJobs = hasTable(db, "knowledge_flow_jobs");
-  const rows = db.prepare(`SELECT d.article_id, d.kind, d.markdown, a.url${hasJobs ? ", j.report" : ", NULL AS report"}
+async function flowDocs(db: DbQueryable): Promise<CorpusDoc[]> {
+  if (!(await hasTable(db, "knowledge_flow_documents")) || !(await hasTable(db, "knowledge_flow_articles"))) return [];
+  const hasJobs = await hasTable(db, "knowledge_flow_jobs");
+  const rows = await db.query<{ article_id: number; kind: string; markdown: string; url: string; report: string | null }>(`SELECT d.article_id, d.kind, d.markdown, a.url${hasJobs ? ", j.report" : ", NULL AS report"}
     FROM knowledge_flow_documents d JOIN knowledge_flow_articles a ON a.id = d.article_id
     ${hasJobs ? "LEFT JOIN knowledge_flow_jobs j ON j.article_id = d.article_id" : ""}
-    ORDER BY d.article_id, d.kind`).all() as Array<{ article_id: number; kind: string; markdown: string; url: string; report: string | null }>;
+    ORDER BY d.article_id, d.kind`);
   return rows.map((row) => {
     let category: string | null = null;
     let tags: string[] = [];
@@ -75,22 +73,24 @@ function flowDocs(db: Database): CorpusDoc[] {
   });
 }
 
-function notionDocs(db: Database, rootIds?: readonly string[]): CorpusDoc[] {
-  if (rootIds?.length === 0 || !hasTable(db, "notion_map_pages")) return [];
-  const rows = db.prepare(`SELECT page_id, title, url, path, summary, keywords FROM notion_map_pages
-    ${rootIds ? "WHERE root_id IN (SELECT value FROM json_each(?))" : ""} ORDER BY page_id`)
-    .all(...(rootIds ? [JSON.stringify(rootIds)] : [])) as Array<{
+async function notionDocs(db: DbQueryable, rootIds?: readonly string[]): Promise<CorpusDoc[]> {
+  if (rootIds?.length === 0 || !(await hasTable(db, "notion_map_pages"))) return [];
+  const rows = await db.query<{
       page_id: string; title: string; url: string | null; path: string | null; summary: string | null; keywords: string | null;
-    }>;
-  const cachedChunks = rootIds && hasTable(db, "chat_knowledge_chunks")
-    ? db.prepare("SELECT body FROM chat_knowledge_chunks WHERE source_kind = 'notion' AND doc_key = ? ORDER BY seq")
-    : null;
-  return rows.map((row) => {
+    }>(`SELECT page_id, title, url, path, summary, keywords FROM notion_map_pages
+    ${rootIds ? "WHERE root_id IN (SELECT value FROM json_each(?))" : ""} ORDER BY page_id`, (rootIds ? [JSON.stringify(rootIds)] : []));
+  const readCachedChunks = Boolean(rootIds) && await hasTable(db, "chat_knowledge_chunks");
+  const docs: CorpusDoc[] = [];
+  for (const row of rows) {
     const docKey = `notion:${row.page_id}`;
     const keywords = parseList(row.keywords);
     let cachedBody = "";
-    if (cachedChunks) {
-      for (const chunk of cachedChunks.iterate(docKey) as Iterable<{ body: string }>) {
+    if (readCachedChunks) {
+      const chunks = await db.query<{ body: string }>(
+        "SELECT body FROM chat_knowledge_chunks WHERE source_kind = 'notion' AND doc_key = ? ORDER BY seq",
+        [docKey],
+      );
+      for (const chunk of chunks) {
         cachedBody += (cachedBody ? "\n" : "") + chunk.body;
         if (cachedBody.length >= DOC_BODY_MAX) break;
       }
@@ -98,7 +98,7 @@ function notionDocs(db: Database, rootIds?: readonly string[]): CorpusDoc[] {
     const body = (rootIds
       ? cachedBody.trim() || row.summary || ""
       : [row.path ?? "", row.summary ?? "", keywords.join(" ")].filter(Boolean).join("\n")).slice(0, DOC_BODY_MAX);
-    return {
+    docs.push({
       docKey,
       source: "notion" as const,
       title: row.title,
@@ -107,14 +107,15 @@ function notionDocs(db: Database, rootIds?: readonly string[]): CorpusDoc[] {
       bodyHash: bodyHash(body),
       okf: null,
       intrinsicOkf: keywords.length ? makeOkfTags({ type: "note", title: row.title, tags: keywords }) : null,
-    };
-  });
+    });
+  }
+  return docs;
 }
 
-function chunkDocs(db: Database): CorpusDoc[] {
-  if (!hasTable(db, "chat_knowledge_chunks")) return [];
-  const rows = db.prepare(`SELECT doc_key, seq, title, url, body FROM chat_knowledge_chunks
-    WHERE source_kind <> 'notion' ORDER BY doc_key, seq`).all() as Array<{ doc_key: string; seq: number; title: string; url: string | null; body: string }>;
+async function chunkDocs(db: DbQueryable): Promise<CorpusDoc[]> {
+  if (!(await hasTable(db, "chat_knowledge_chunks"))) return [];
+  const rows = await db.query<{ doc_key: string; seq: number; title: string; url: string | null; body: string }>(`SELECT doc_key, seq, title, url, body FROM chat_knowledge_chunks
+    WHERE source_kind <> 'notion' ORDER BY doc_key, seq`);
   const docs = new Map<string, { title: string; url: string | null; parts: string[]; size: number }>();
   for (const row of rows) {
     const doc = docs.get(row.doc_key) ?? { title: row.title, url: row.url, parts: [], size: 0 };
@@ -128,10 +129,10 @@ function chunkDocs(db: Database): CorpusDoc[] {
 }
 
 /** 検索対象の全文書 (タグは未結合。 tagger / use case が tag-store と結ぶ)。 */
-export function loadCorpus(db: Database, scope?: CachedCorpusScope): CorpusDoc[] {
+export async function loadCorpus(db: DbQueryable, scope?: CachedCorpusScope): Promise<CorpusDoc[]> {
   if (scope) return [
-    ...(scope.includeKnowledgeFlow ? flowDocs(db) : []),
-    ...notionDocs(db, scope.localNotionRootPageIds),
+    ...(scope.includeKnowledgeFlow ? await flowDocs(db) : []),
+    ...await notionDocs(db, scope.localNotionRootPageIds),
   ];
-  return [...flowDocs(db), ...notionDocs(db), ...chunkDocs(db)];
+  return [...await flowDocs(db), ...await notionDocs(db), ...await chunkDocs(db)];
 }

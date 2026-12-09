@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { applyMigrations } from "./schema.js";
 import { HarnessRulesRepo } from "./harness-rules-repo.js";
 import { SessionsRepo } from "./sessions-repo.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 function makeDb(): Database.Database {
   const db = new Database(":memory:");
@@ -45,25 +46,25 @@ describe("SessionsRepo.listSessions team filter", () => {
 });
 
 describe("HarnessRulesRepo.list team scope", () => {
-  it("merges global rules with the team's own rules", () => {
+  it("merges global rules with the team's own rules", async () => {
     const db = makeDb();
-    const repo = new HarnessRulesRepo(db);
-    const global = repo.create({ kind: "block", description: "global rule" });
-    const mine = repo.create({ kind: "allow", description: "team rule", team_id: "team-1" });
-    repo.create({ kind: "block", description: "other team rule", team_id: "team-2" });
+    const repo = new HarnessRulesRepo(testDbPort(db));
+    const global = await repo.create({ kind: "block", description: "global rule" });
+    const mine = await repo.create({ kind: "allow", description: "team rule", team_id: "team-1" });
+    await repo.create({ kind: "block", description: "other team rule", team_id: "team-2" });
 
-    const scoped = repo.list({ includeDisabled: true, teamId: "team-1" });
+    const scoped = await repo.list({ includeDisabled: true, teamId: "team-1" });
     expect(scoped.map((rule) => rule.id).sort()).toEqual([global.id, mine.id].sort());
     db.close();
   });
 
-  it("still lists everything when no team is given", () => {
+  it("still lists everything when no team is given", async () => {
     const db = makeDb();
-    const repo = new HarnessRulesRepo(db);
-    repo.create({ kind: "block", description: "global rule" });
-    repo.create({ kind: "allow", description: "team rule", team_id: "team-1" });
+    const repo = new HarnessRulesRepo(testDbPort(db));
+    await repo.create({ kind: "block", description: "global rule" });
+    await repo.create({ kind: "allow", description: "team rule", team_id: "team-1" });
 
-    expect(repo.list({ includeDisabled: true }).length).toBe(2);
+    expect((await repo.list({ includeDisabled: true })).length).toBe(2);
     db.close();
   });
 });

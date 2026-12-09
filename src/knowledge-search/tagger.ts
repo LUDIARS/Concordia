@@ -16,18 +16,20 @@ import type { KnowledgeSearchTagStore } from "./tag-store.js";
 export const TAGGER_LIMITS = { perTick: 3, maxAttempts: 3, bodyClip: 4000, timeoutMs: 60_000, model: "haiku" } as const;
 
 /** 文書にタグを結ぶ。 出典のタグを優先し、 無ければ本文ハッシュが一致する保存済みタグ。 */
-export function attachTags(docs: readonly CorpusDoc[], store: KnowledgeSearchTagStore): CorpusDoc[] {
-  return docs.map((doc) => {
-    if (doc.intrinsicOkf) return { ...doc, okf: doc.intrinsicOkf };
-    const record = store.get(doc.docKey);
-    return { ...doc, okf: record && record.bodyHash === doc.bodyHash ? record.okf : null };
-  });
+export async function attachTags(docs: readonly CorpusDoc[], store: KnowledgeSearchTagStore): Promise<CorpusDoc[]> {
+  const out: CorpusDoc[] = [];
+  for (const doc of docs) {
+    if (doc.intrinsicOkf) { out.push({ ...doc, okf: doc.intrinsicOkf }); continue; }
+    const record = await store.get(doc.docKey);
+    out.push({ ...doc, okf: record && record.bodyHash === doc.bodyHash ? record.okf : null });
+  }
+  return out;
 }
 
 /** 付与が必要な文書 (出典のタグが無く、 保存済みタグが無いか古く、 試行上限に達していない)。 */
-export function needsTagging(doc: CorpusDoc, store: KnowledgeSearchTagStore): boolean {
+export async function needsTagging(doc: CorpusDoc, store: KnowledgeSearchTagStore): Promise<boolean> {
   if (doc.intrinsicOkf) return false;
-  const record = store.get(doc.docKey);
+  const record = await store.get(doc.docKey);
   if (!record || record.bodyHash !== doc.bodyHash) return true;
   return !record.okf && record.attempts < TAGGER_LIMITS.maxAttempts;
 }
@@ -46,7 +48,7 @@ export function buildTaggingPrompt(doc: CorpusDoc): string {
 }
 
 export interface TaggerDeps {
-  loadDocs: () => CorpusDoc[];
+  loadDocs: () => Promise<CorpusDoc[]>;
   store: KnowledgeSearchTagStore;
   runner: OneShotRunner;
   nowSec: () => number;
@@ -55,17 +57,21 @@ export interface TaggerDeps {
 
 /** 1 回分の付与。 付与した件数を返す。 */
 export async function tagNextDocuments(deps: TaggerDeps): Promise<number> {
-  const pending = deps.loadDocs().filter((doc) => needsTagging(doc, deps.store)).slice(0, TAGGER_LIMITS.perTick);
+  const pending: CorpusDoc[] = [];
+  for (const doc of await deps.loadDocs()) {
+    if (pending.length >= TAGGER_LIMITS.perTick) break;
+    if (await needsTagging(doc, deps.store)) pending.push(doc);
+  }
   let tagged = 0;
   for (const doc of pending) {
     const result = await deps.runner(buildTaggingPrompt(doc), { model: TAGGER_LIMITS.model, timeoutMs: TAGGER_LIMITS.timeoutMs, conversationOnly: true })
       .catch((error: unknown) => ({ ok: false, stdout: "", stderr: error instanceof Error ? error.message : String(error) }));
     const okf = result.ok ? parseLlmOkf(result.stdout, doc.title) : null;
     if (okf) {
-      deps.store.put(doc.docKey, doc.bodyHash, okf, deps.nowSec());
+      await deps.store.put(doc.docKey, doc.bodyHash, okf, deps.nowSec());
       tagged += 1;
     } else {
-      deps.store.fail(doc.docKey, doc.bodyHash, deps.nowSec());
+      await deps.store.fail(doc.docKey, doc.bodyHash, deps.nowSec());
       deps.log?.warn(`knowledge search tagging failed doc=${doc.docKey}`);
     }
   }

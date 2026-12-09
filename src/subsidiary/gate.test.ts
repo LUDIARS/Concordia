@@ -41,9 +41,9 @@ function makeDeps(runClaudeOut: string | { ok: boolean; stdout: string; stderr: 
 beforeEach(async () => {
   db = makeTestDb();
   subRepo = new SubsidiaryRepo(db);
-  harnessRepo = new HarnessRulesRepo(db);
+  harnessRepo = new HarnessRulesRepo(testDbPort(db));
   delegationRepo = new DelegationRepo(testDbPort(db));
-  seedHarnessRules(harnessRepo);
+  await seedHarnessRules(harnessRepo);
   await delegationRepo.createTemplate({
     call_name: "fix-content", title: "誤字修正", description: "", target_provider: "claude", prompt_template: "",
   });

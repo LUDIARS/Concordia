@@ -122,7 +122,7 @@ export async function evaluateSubsidiaryRequest(
     default_cwd: d.default_cwd,
     project: d.project,
   }));
-  const harnessRules = deps.harnessRepo.list().map((r) => ({ kind: r.kind, title: r.title, description: r.description }));
+  const harnessRules = (await deps.harnessRepo.list()).map((r) => ({ kind: r.kind, title: r.title, description: r.description }));
 
   const { verdict, raw } = await runGuard(
     {
@@ -214,7 +214,7 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
   const evaluation = await evaluateSubsidiaryRequest(deps, input, { requireOwnedCall: true });
   if (!evaluation.ok) return evaluation.result;
   const { verdict, raw, effectiveCall } = evaluation;
-  const harnessRules = deps.harnessRepo.list().map((r) => ({ kind: r.kind, title: r.title, description: r.description }));
+  const harnessRules = (await deps.harnessRepo.list()).map((r) => ({ kind: r.kind, title: r.title, description: r.description }));
 
   // 4) allow 経路: 子会社が所有する delegation 複製を起動 (cwd/project は複製側が保持)。
   const callName = effectiveCall!;

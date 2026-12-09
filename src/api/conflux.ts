@@ -52,16 +52,16 @@ export function confluxRouter(deps: {
     const result = await deps.requests.spawn({ ...parsed.data, selection });
     return "error" in result ? c.json({ error: result.error }, result.status) : c.json(result, 200);
   });
-  app.get("/spawn", (c) => {
+  app.get("/spawn", async (c) => {
     const parsed = key.safeParse(c.req.query("idempotency_key"));
     if (!parsed.success) return c.json({ error: "invalid_idempotency_key" }, 400);
-    const result = deps.requests.lookup(parsed.data);
+    const result = await deps.requests.lookup(parsed.data);
     return "error" in result ? c.json({ error: result.error }, result.status) : c.json(result);
   });
   app.post("/build", limit, async (c) => {
     const parsed = buildRequest.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_build_request" }, 400);
-    const result = deps.requests.build(parsed.data);
+    const result = await deps.requests.build(parsed.data);
     return "error" in result ? c.json({ error: result.error }, result.status) : c.json(result, 202);
   });
   app.get("/identity", (c) => {

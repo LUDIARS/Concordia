@@ -5,7 +5,7 @@
  * @implements spec/feature/agent-instructions-bridge.md — 結線
  */
 
-import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import type { AgentInstructionsDeps } from "../api/agent-instructions.js";
 import { SqliteAgentInstructionStore } from "../db/agent-instructions-repo.js";
 import { createChildLogger } from "../shared/logger.js";
@@ -17,18 +17,18 @@ import { createInstructionAccessGate } from "./public-access.js";
 
 export interface AgentInstructionsRuntime {
   routes: AgentInstructionsDeps;
-  sweep: () => void;
+  sweep: () => Promise<void>;
   /** 出来事の受け手 (Discord の「muse-指令」チャンネル) を差し込む。 null で外す (CC-INST-INV-08)。 */
   attachEvents: (listener: InstructionEventListener | null) => void;
   /** 「muse-指令」チャンネルとは別の受け手 (管制カードの dots の回答)。返り値で外す。 */
   subscribeEvents: (listener: InstructionEventListener) => () => void;
   /** 「muse-指令」チャンネルの登録投稿へ補足を返す (Muse の試遊結果の中継の状態)。 */
   note: (id: string, agent: string, text: string) => void;
-  museEvidence: () => ReturnType<SqliteAgentInstructionStore["evidence"]> & { configured: boolean };
+  museEvidence: () => Promise<Awaited<ReturnType<SqliteAgentInstructionStore["evidence"]>> & { configured: boolean }>;
 }
 
 export function createAgentInstructionsRuntime(
-  db: Database.Database,
+  db: DbPort,
   env: Readonly<Record<string, string | undefined>>,
   /** 設定 `agent_instructions.intake_token` の復号済みの値を返す。 復号できなければ throw してよい (全部断る)。 */
   readIntakeToken: () => string | null,
@@ -50,9 +50,9 @@ export function createAgentInstructionsRuntime(
     attachEvents: (listener) => events.attach(listener),
     subscribeEvents: (listener) => events.subscribe(listener),
     note: (id, agent, text) => events.emit({ kind: "note", id, agent, text }),
-    museEvidence: () => ({ configured: token().kind === "set", ...store.evidence("muse") }),
-    sweep: () => {
-      const { requeued, purged } = service.sweep();
+    museEvidence: async () => ({ configured: token().kind === "set", ...await store.evidence("muse") }),
+    sweep: async () => {
+      const { requeued, purged } = await service.sweep();
       if (requeued > 0 || purged > 0) log.info({ requeued, purged }, "agent instructions swept");
     },
   };

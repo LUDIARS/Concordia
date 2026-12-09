@@ -30,50 +30,50 @@ export interface RecoveryReport {
   skipped: number;
 }
 
-export function recoverStaleRuns(ports: PatrolPorts): RecoveryReport {
+export async function recoverStaleRuns(ports: PatrolPorts): Promise<RecoveryReport> {
   const report: RecoveryReport = { failed: 0, committed: 0, skipped: 0 };
   const now = nowSecOf(ports);
-  for (const run of ports.runs.listStale(now)) {
-    if (!ports.runs.adopt(run.run_id, ports.leaseOwner, now + PATROL_LEASE_SEC, now)) continue;
+  for (const run of await ports.runs.listStale(now)) {
+    if (!await ports.runs.adopt(run.run_id, ports.leaseOwner, now + PATROL_LEASE_SEC, now)) continue;
     if (run.status === "rendered") {
-      recoverRendered(ports, run, report);
+      await recoverRendered(ports, run, report);
       continue;
     }
     const interrupted = run.status === "rendering";
-    ports.runs.transition(run.run_id, ports.leaseOwner, [run.status], "failed", {
+    await ports.runs.transition(run.run_id, ports.leaseOwner, [run.status], "failed", {
       reason: interrupted ? "render interrupted (cost result unknown)" : "interrupted before render",
       error_code: interrupted ? "render_interrupted" : "interrupted",
     }, now);
-    ports.rules.log({ rule_id: run.rule_id, action: "error", actor: "engine", detail: `recovered run ${run.run_id}: ${run.status} → failed` });
+    await ports.rules.log({ rule_id: run.rule_id, action: "error", actor: "engine", detail: `recovered run ${run.run_id}: ${run.status} → failed` });
     report.failed++;
   }
   return report;
 }
 
-function recoverRendered(ports: PatrolPorts, run: RuleRunRow, report: RecoveryReport): void {
+async function recoverRendered(ports: PatrolPorts, run: RuleRunRow, report: RecoveryReport): Promise<void> {
   const now = nowSecOf(ports);
-  const rule = ports.rules.find(run.rule_id);
-  const inherit = rule ? ownerDefaultsOf(ports, rule) : null;
+  const rule = await ports.rules.find(run.rule_id);
+  const inherit = rule ? await ownerDefaultsOf(ports, rule) : null;
   const parsed = rule ? parseActionConfig(rule.action_config, inherit) : null;
   if (!rule || !rule.enabled || rule.removed_at || rule.execution_mode !== "patrol" || ports.runtimeDisabled() || !parsed?.ok
     || ownerStopReason(ports, rule, inherit)) {
-    ports.runs.transition(run.run_id, ports.leaseOwner, ["rendered"], "skipped", { reason: "recovered rendered run: rule stopped before send" }, now);
+    await ports.runs.transition(run.run_id, ports.leaseOwner, ["rendered"], "skipped", { reason: "recovered rendered run: rule stopped before send" }, now);
     report.skipped++;
     return;
   }
   const ctx: RunContext = { ports, rule, config: parsed.config, channel: run.channel };
-  const conv = run.conversation_id ? ports.conversations.find(run.conversation_id) : null;
+  const conv = run.conversation_id ? await ports.conversations.find(run.conversation_id) : null;
   const inReplyTo = conv ? conv.last_bot_message_id : null;
-  const result = commitRendered(ctx, run.run_id, { inReplyTo, conversationId: run.conversation_id });
+  const result = await commitRendered(ctx, run.run_id, { inReplyTo, conversationId: run.conversation_id });
   if (!result.ok) {
     report.skipped++;
     return;
   }
   if (conv && (run.action_kind === "reply" || run.action_kind === "followup")) {
-    ports.conversations.recordBotTurn(conv.conversation_id, result.chat.id, run.action_kind, now);
+    await ports.conversations.recordBotTurn(conv.conversation_id, result.chat.id, run.action_kind, now);
   } else if (!conv) {
     const conversationId = ports.newId();
-    ports.conversations.open({
+    await ports.conversations.open({
       conversation_id: conversationId,
       rule_id: rule.id,
       rule_revision: run.rule_revision,
@@ -84,22 +84,22 @@ function recoverRendered(ports: PatrolPorts, run: RuleRunRow, report: RecoveryRe
       expires_at: now + parsed.config.followup.window_sec,
       now,
     });
-    ports.runs.markConversation(run.run_id, conversationId, now);
+    await ports.runs.markConversation(run.run_id, conversationId, now);
   }
   report.committed++;
 }
 
-export function reconcileDeliveries(ports: PatrolPorts): { delivered: number; unknown: number } {
+export async function reconcileDeliveries(ports: PatrolPorts): Promise<{ delivered: number; unknown: number }> {
   const now = nowSecOf(ports);
   let delivered = 0;
   let unknown = 0;
-  for (const run of ports.runs.listAwaitingDelivery(now)) {
+  for (const run of await ports.runs.listAwaitingDelivery(now)) {
     if (run.chat_message_id === null) continue;
     const external = ports.delivery?.findExternalId(run.chat_message_id) ?? null;
     if (external) {
-      if (ports.runs.markDelivery(run.run_id, "delivered", `discord:${external}`, now)) delivered++;
+      if (await ports.runs.markDelivery(run.run_id, "delivered", `discord:${external}`, now)) delivered++;
     } else if (run.status === "delivery_pending" && now - run.updated_at >= DELIVERY_UNKNOWN_AFTER_SEC) {
-      if (ports.runs.markDelivery(run.run_id, "delivery_unknown", null, now)) unknown++;
+      if (await ports.runs.markDelivery(run.run_id, "delivery_unknown", null, now)) unknown++;
     }
   }
   return { delivered, unknown };

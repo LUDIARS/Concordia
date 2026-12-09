@@ -54,10 +54,10 @@ function withKnowledgeDecision(decision: string | null, refs: KnowledgeSourceRef
  * (knowledge-usage.ts。 定期 pick / event / 追投稿はトレンド素材だけで話す)。 本社の宛先だけが hq の断片を使える (CC-PATROL-05)。
  * port が返したものも宛先で絞り直す (選択側の取りこぼしで本社限定の断片を外へ出さない)。
  */
-function knowledgeFor(
+async function knowledgeFor(
   ctx: RunContext,
   render: { kind: RenderKind; replies: string[]; previousBotText: string | null },
-): KnowledgeChunk[] {
+): Promise<KnowledgeChunk[]> {
   if (!ctx.ports.knowledge) return [];
   const texts = knowledgeTextsFor(render.kind, render);
   if (texts === null || texts.length === 0) return [];
@@ -67,7 +67,7 @@ function knowledgeFor(
     discordChannelId: ctx.config.discord_channel_id,
   });
   try {
-    return ctx.ports.knowledge.select({ texts, allowHq }).filter((c) => allowHq || c.scope === "public");
+    return (await ctx.ports.knowledge.select({ texts, allowHq })).filter((c) => allowHq || c.scope === "public");
   } catch {
     // 知識が読めなくても会話は止めない (材料が無いだけ)
     return [];
@@ -105,7 +105,7 @@ interface RunContext {
   channel: string;
 }
 
-function claimRun(ctx: RunContext, kind: RunActionKind, triggerKey: string, conversationId: string | null): RuleRunRow | null {
+async function claimRun(ctx: RunContext, kind: RunActionKind, triggerKey: string, conversationId: string | null): Promise<RuleRunRow | null> {
   const now = nowSecOf(ctx.ports);
   return ctx.ports.runs.claim({
     run_id: ctx.ports.newId(),
@@ -122,24 +122,24 @@ function claimRun(ctx: RunContext, kind: RunActionKind, triggerKey: string, conv
   });
 }
 
-function finish(ctx: RunContext, run: RuleRunRow, status: "skipped" | "failed", reason: string, errorCode: string | null): ExecuteOutcome {
-  ctx.ports.runs.transition(
+async function finish(ctx: RunContext, run: RuleRunRow, status: "skipped" | "failed", reason: string, errorCode: string | null): Promise<ExecuteOutcome> {
+  await ctx.ports.runs.transition(
     run.run_id, ctx.ports.leaseOwner,
     ["claimed", "material_selected", "rendering", "rendered"], status,
     { reason, ...(errorCode ? { error_code: errorCode } : {}) },
     nowSecOf(ctx.ports),
   );
-  ctx.ports.rules.log({ rule_id: ctx.rule.id, action: status === "failed" ? "error" : "skip", actor: "engine", detail: `${run.action_kind}: ${reason}` });
+  await ctx.ports.rules.log({ rule_id: ctx.rule.id, action: status === "failed" ? "error" : "skip", actor: "engine", detail: `${run.action_kind}: ${reason}` });
   return { status, runId: run.run_id, reason };
 }
 
 /** 送信直前の停止再検査。 rule の現在値を読み直す (無効化は固定版より優先、 CC-PATROL-08)。 */
-function sendBlocker(ctx: RunContext): string | null {
+async function sendBlocker(ctx: RunContext): Promise<string | null> {
   if (ctx.ports.runtimeDisabled()) return "rules disabled at runtime before send";
-  const current = ctx.ports.rules.find(ctx.rule.id);
+  const current = await ctx.ports.rules.find(ctx.rule.id);
   if (!current || !current.enabled || current.removed_at) return "rule disabled before send";
   if (current.execution_mode !== "patrol") return "rule left patrol mode before send";
-  const owner = ownerStopReason(ctx.ports, current, ownerDefaultsOf(ctx.ports, current));
+  const owner = ownerStopReason(ctx.ports, current, await ownerDefaultsOf(ctx.ports, current));
   if (owner) return `${owner} before send`;
   return null;
 }
@@ -156,10 +156,10 @@ async function renderAndCommit(
   post: { inReplyTo: number | null; conversationId: string | null },
 ): Promise<{ ok: true; chat: ChatMessageRow } | { ok: false; outcome: ExecuteOutcome }> {
   const { ports } = ctx;
-  if (!ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed", "material_selected"], "rendering", { render_attempts_inc: 1 }, nowSecOf(ports))) {
+  if (!await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed", "material_selected"], "rendering", { render_attempts_inc: 1 }, nowSecOf(ports))) {
     return { ok: false, outcome: { status: "skipped", runId: run.run_id, reason: "lease lost before render" } };
   }
-  const knowledge = knowledgeFor(ctx, render);
+  const knowledge = await knowledgeFor(ctx, render);
   const refs = knowledgeRefs(knowledge);
   const result = await ports.render({
     mode: ctx.config.renderer,
@@ -176,42 +176,42 @@ async function renderAndCommit(
     ...(knowledge.length ? { knowledge: knowledge.map((c) => ({ title: c.title, body: c.body })) } : {}),
   });
   if (!result.ok) {
-    const failedDecision = withKnowledgeDecision(ports.runs.find(run.run_id)?.decision ?? null, refs);
-    ports.runs.transition(run.run_id, ports.leaseOwner, ["rendering"], "failed",
+    const failedDecision = withKnowledgeDecision((await ports.runs.find(run.run_id))?.decision ?? null, refs);
+    await ports.runs.transition(run.run_id, ports.leaseOwner, ["rendering"], "failed",
       {
         reason: result.error, error_code: "render_failed", llm_calls_inc: result.llmCalls,
         ...(failedDecision !== null && refs.length ? { decision: failedDecision } : {}),
       }, nowSecOf(ports));
-    ports.rules.log({ rule_id: ctx.rule.id, action: "error", actor: "engine", detail: `${run.action_kind}: ${result.error}` });
+    await ports.rules.log({ rule_id: ctx.rule.id, action: "error", actor: "engine", detail: `${run.action_kind}: ${result.error}` });
     return { ok: false, outcome: { status: "failed", runId: run.run_id, reason: result.error } };
   }
   // 名乗りは本文と一緒に run へ保存し、 復旧で投稿を確定するときも同じ名前で出す
   const decision = withKnowledgeDecision(withCharacterDecision(
-    withPersonaDecision(ports.runs.find(run.run_id)?.decision ?? null, result.persona),
+    withPersonaDecision((await ports.runs.find(run.run_id))?.decision ?? null, result.persona),
     render.character?.id ?? null,
   ), refs) ?? undefined;
-  if (!ports.runs.transition(run.run_id, ports.leaseOwner, ["rendering"], "rendered",
+  if (!await ports.runs.transition(run.run_id, ports.leaseOwner, ["rendering"], "rendered",
     { rendered_text: result.text, decision, llm_calls_inc: result.llmCalls }, nowSecOf(ports))) {
     return { ok: false, outcome: { status: "skipped", runId: run.run_id, reason: "lease lost after render" } };
   }
-  const blocker = sendBlocker(ctx);
-  if (blocker) return { ok: false, outcome: finish(ctx, run, "skipped", blocker, null) };
+  const blocker = await sendBlocker(ctx);
+  if (blocker) return { ok: false, outcome: await finish(ctx, run, "skipped", blocker, null) };
   return commitRendered(ctx, run.run_id, post);
 }
 
 /** 保存済み本文を chat へ確定する (再起動後の復旧でも使う。 再生成しない)。 */
-export function commitRendered(
+export async function commitRendered(
   ctx: RunContext,
   runId: string,
   post: { inReplyTo: number | null; conversationId: string | null },
-): { ok: true; chat: ChatMessageRow } | { ok: false; outcome: ExecuteOutcome } {
+): Promise<{ ok: true; chat: ChatMessageRow } | { ok: false; outcome: ExecuteOutcome }> {
   const { ports } = ctx;
-  const savedDecision = ports.runs.find(runId)?.decision ?? null;
+  const savedDecision = (await ports.runs.find(runId))?.decision ?? null;
   const persona = personaOfDecision(savedDecision);
   const characterId = characterOfDecision(savedDecision);
   let chat: ChatMessageRow | null = null;
-  const chatId = ports.runs.commitChat(runId, ports.leaseOwner, nowSecOf(ports), (text) => {
-    chat = ports.chat.insert({
+  const chatId = await ports.runs.commitChat(runId, ports.leaseOwner, nowSecOf(ports), async (tx, text) => {
+    chat = await ports.chat.insert(tx, {
       channel: ctx.channel,
       text,
       in_reply_to: post.inReplyTo,
@@ -234,8 +234,8 @@ export function commitRendered(
   if (chatId === null || !chat) {
     return { ok: false, outcome: { status: "skipped", runId, reason: "run not committable (lease lost or state changed)" } };
   }
-  ports.rules.markAttempt(ctx.rule.id, nowSecOf(ports), true);
-  ports.rules.log({ rule_id: ctx.rule.id, action: "fire", actor: "engine", detail: `posted chat #${chatId} (run ${runId})` });
+  await ports.rules.markAttempt(ctx.rule.id, nowSecOf(ports), true);
+  await ports.rules.log({ rule_id: ctx.rule.id, action: "fire", actor: "engine", detail: `posted chat #${chatId} (run ${runId})` });
   ports.emitChatPosted(chat);
   return { ok: true, chat };
 }
@@ -245,10 +245,10 @@ function materialOf(m: Material): RenderMaterial {
 }
 
 /** 新しい会話を開いて run に結び付ける。 */
-function openConversation(ctx: RunContext, run: RuleRunRow, chat: ChatMessageRow, sourceRef: string | null): void {
+async function openConversation(ctx: RunContext, run: RuleRunRow, chat: ChatMessageRow, sourceRef: string | null): Promise<void> {
   const now = nowSecOf(ctx.ports);
   const conversationId = ctx.ports.newId();
-  ctx.ports.conversations.open({
+  await ctx.ports.conversations.open({
     conversation_id: conversationId,
     rule_id: ctx.rule.id,
     rule_revision: ctx.rule.revision,
@@ -259,14 +259,14 @@ function openConversation(ctx: RunContext, run: RuleRunRow, chat: ChatMessageRow
     expires_at: now + ctx.config.followup.window_sec,
     now,
   });
-  ctx.ports.runs.markConversation(run.run_id, conversationId, now);
+  await ctx.ports.runs.markConversation(run.run_id, conversationId, now);
 }
 
 // ─── pick (定期素材) ─────────────────────────────────────
 
 export async function executePick(ctx: RunContext, triggerKey: string): Promise<ExecuteOutcome> {
   const { ports, config } = ctx;
-  const run = claimRun(ctx, "pick", triggerKey, null);
+  const run = await claimRun(ctx, "pick", triggerKey, null);
   if (!run) return { status: "duplicate" };
   const nowMs = ports.nowMs();
   const since = new Date(nowMs - config.filters.max_age_sec * 1000).toISOString();
@@ -294,20 +294,20 @@ export async function executePick(ctx: RunContext, triggerKey: string): Promise<
     nowMs,
     scopeKey: config.scope_key,
     config,
-    usedItemIds: ports.runs.usedItemIds(ctx.rule.id, Math.floor(nowMs / 1000) - 30 * 86400),
+    usedItemIds: await ports.runs.usedItemIds(ctx.rule.id, Math.floor(nowMs / 1000) - 30 * 86400),
     random: seededRandom(seed),
     // サーバーの関心キーワードで加点し、 直近 3 日に話した内容は日ごとに緩める減点 (neco 2026-10-15)。
-    topics: { keywords: config.topic_keywords, recent: ports.topicMemory?.(ctx.rule.id, Math.floor(nowMs / 1000)) ?? [] },
+    topics: { keywords: config.topic_keywords, recent: await ports.topicMemory?.(ctx.rule.id, Math.floor(nowMs / 1000)) ?? [] },
   });
   const decision = JSON.stringify({ candidateCount: pick.candidateCount, scored: pick.scored, sourceErrors: errors });
   if (!pick.picked) {
-    ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "skipped",
+    await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "skipped",
       { reason: pick.reason, decision, seed }, nowSecOf(ports));
-    ports.rules.markAttempt(ctx.rule.id, nowSecOf(ports), false);
-    ports.rules.log({ rule_id: ctx.rule.id, action: "skip", actor: "engine", detail: `pick: ${pick.reason}` });
+    await ports.rules.markAttempt(ctx.rule.id, nowSecOf(ports), false);
+    await ports.rules.log({ rule_id: ctx.rule.id, action: "skip", actor: "engine", detail: `pick: ${pick.reason}` });
     return { status: "skipped", runId: run.run_id, reason: pick.reason };
   }
-  if (!ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", {
+  if (!await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", {
     source_ref: pick.picked.itemId,
     material_snapshot: JSON.stringify(pick.picked),
     seed,
@@ -320,7 +320,7 @@ export async function executePick(ctx: RunContext, triggerKey: string): Promise<
     { kind: "pick", material: materialOf(pick.picked), replies: [], previousBotText: null, persona: null, character: pickCharacter(seed) },
     { inReplyTo: null, conversationId: null });
   if (!committed.ok) return committed.outcome;
-  openConversation(ctx, run, committed.chat, pick.picked.itemId);
+  await openConversation(ctx, run, committed.chat, pick.picked.itemId);
   return { status: "posted", runId: run.run_id, chatMessageId: committed.chat.id };
 }
 
@@ -346,11 +346,11 @@ export function eventToMaterial(ev: ServiceEventRow, observedAt: string): Materi
 
 export async function executeEvent(ctx: RunContext, ev: ServiceEventRow): Promise<ExecuteOutcome> {
   const { ports } = ctx;
-  const run = claimRun(ctx, "event", `event:${ev.id}:${ctx.rule.id}`, null);
+  const run = await claimRun(ctx, "event", `event:${ev.id}:${ctx.rule.id}`, null);
   if (!run) return { status: "duplicate" };
-  if (!ports.events.consume(ev.id, ctx.rule.id)) return finish(ctx, run, "skipped", "event already consumed", null);
+  if (!await ports.events.consume(ev.id, ctx.rule.id)) return finish(ctx, run, "skipped", "event already consumed", null);
   const material = eventToMaterial(ev, new Date(ports.nowMs()).toISOString());
-  ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", {
+  await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", {
     source_ref: material.itemId,
     material_snapshot: JSON.stringify(material),
     reason: `service event ${ev.service_code}/${ev.event_kind}`,
@@ -359,7 +359,7 @@ export async function executeEvent(ctx: RunContext, ev: ServiceEventRow): Promis
     { kind: "event", material: materialOf(material), replies: [], previousBotText: null, persona: null, character: pickCharacter(ev.id) },
     { inReplyTo: null, conversationId: null });
   if (!committed.ok) return committed.outcome;
-  openConversation(ctx, run, committed.chat, material.itemId);
+  await openConversation(ctx, run, committed.chat, material.itemId);
   return { status: "posted", runId: run.run_id, chatMessageId: committed.chat.id };
 }
 
@@ -380,8 +380,8 @@ function conversationPersona(ctx: RunContext, conv: RuleConversationRow): string
   return personaOfChatMetadata(ctx.ports.chat.findById(conv.root_chat_id)?.metadata ?? null);
 }
 
-function conversationMaterial(ctx: RunContext, conv: RuleConversationRow): RenderMaterial | null {
-  const root = ctx.ports.runs.findByChatMessage(conv.root_chat_id);
+async function conversationMaterial(ctx: RunContext, conv: RuleConversationRow): Promise<RenderMaterial | null> {
+  const root = await ctx.ports.runs.findByChatMessage(conv.root_chat_id);
   if (!root?.material_snapshot) return null;
   try {
     return materialOf(JSON.parse(root.material_snapshot) as Material);
@@ -392,7 +392,7 @@ function conversationMaterial(ctx: RunContext, conv: RuleConversationRow): Rende
 
 export async function executeReply(ctx: RunContext, conv: RuleConversationRow, inboundIds: number[]): Promise<ExecuteOutcome> {
   const { ports } = ctx;
-  const run = claimRun(ctx, "reply", `reply:${inboundIds.join(",")}`, conv.conversation_id);
+  const run = await claimRun(ctx, "reply", `reply:${inboundIds.join(",")}`, conv.conversation_id);
   if (!run) return { status: "duplicate" };
   const now = nowSecOf(ports);
   const ok = canReply({
@@ -403,17 +403,17 @@ export async function executeReply(ctx: RunContext, conv: RuleConversationRow, i
     unpromptedCount: conv.unprompted_count,
   }, ctx.config.followup, now);
   if (!ok.ok) {
-    ports.conversations.settleInbound(inboundIds, "dropped", run.run_id, ok.reason);
+    await ports.conversations.settleInbound(inboundIds, "dropped", run.run_id, ok.reason);
     return finish(ctx, run, "skipped", ok.reason, null);
   }
   const replies = inboundIds
     .map((id) => ports.chat.findById(id)?.text)
     .filter((t): t is string => typeof t === "string");
-  ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected",
+  await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected",
     { reason: `reply to ${inboundIds.length} message(s)`, decision: JSON.stringify({ inboundIds }) }, now);
   const committed = await renderAndCommit(ctx, run, {
     kind: "reply",
-    material: conversationMaterial(ctx, conv),
+    material: await conversationMaterial(ctx, conv),
     replies,
     previousBotText: ports.chat.findById(conv.last_bot_message_id)?.text ?? null,
     persona: conversationPersona(ctx, conv),
@@ -421,39 +421,39 @@ export async function executeReply(ctx: RunContext, conv: RuleConversationRow, i
   }, { inReplyTo: inboundIds[inboundIds.length - 1], conversationId: conv.conversation_id });
   if (!committed.ok) {
     // 生成失敗・停止でも同じ返信へ自動で何度も挑まない (結果は run に残る)。
-    ports.conversations.settleInbound(inboundIds, "dropped", run.run_id, "reason" in committed.outcome ? committed.outcome.reason : "not posted");
+    await ports.conversations.settleInbound(inboundIds, "dropped", run.run_id, "reason" in committed.outcome ? committed.outcome.reason : "not posted");
     return committed.outcome;
   }
-  ports.conversations.recordBotTurn(conv.conversation_id, committed.chat.id, "reply", nowSecOf(ports));
-  ports.conversations.settleInbound(inboundIds, "answered", run.run_id, null);
+  await ports.conversations.recordBotTurn(conv.conversation_id, committed.chat.id, "reply", nowSecOf(ports));
+  await ports.conversations.settleInbound(inboundIds, "answered", run.run_id, null);
   return { status: "posted", runId: run.run_id, chatMessageId: committed.chat.id };
 }
 
 export async function executeFollowup(ctx: RunContext, conv: RuleConversationRow): Promise<ExecuteOutcome> {
   const { ports } = ctx;
-  const run = claimRun(ctx, "followup", `followup:${conv.conversation_id}:${conv.unprompted_count + 1}`, conv.conversation_id);
+  const run = await claimRun(ctx, "followup", `followup:${conv.conversation_id}:${conv.unprompted_count + 1}`, conv.conversation_id);
   if (!run) return { status: "duplicate" };
-  ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", { reason: "followup" }, nowSecOf(ports));
+  await ports.runs.transition(run.run_id, ports.leaseOwner, ["claimed"], "material_selected", { reason: "followup" }, nowSecOf(ports));
   // 生成直前に再評価する (閾値越え後の取り消し・返信の到着を反映する)。
-  const recheck = observeFollowup(ctx, conv);
+  const recheck = await observeFollowup(ctx, conv);
   if (!recheck.ok) return finish(ctx, run, "skipped", `followup re-check: ${recheck.reason}`, null);
   const committed = await renderAndCommit(ctx, run, {
     kind: "followup",
-    material: conversationMaterial(ctx, conv),
+    material: await conversationMaterial(ctx, conv),
     replies: [],
     previousBotText: ports.chat.findById(conv.last_bot_message_id)?.text ?? null,
     persona: conversationPersona(ctx, conv),
     character: conversationCharacter(ctx, conv),
   }, { inReplyTo: conv.last_bot_message_id, conversationId: conv.conversation_id });
   if (!committed.ok) return committed.outcome;
-  ports.conversations.recordBotTurn(conv.conversation_id, committed.chat.id, "followup", nowSecOf(ports));
+  await ports.conversations.recordBotTurn(conv.conversation_id, committed.chat.id, "followup", nowSecOf(ports));
   return { status: "posted", runId: run.run_id, chatMessageId: committed.chat.id };
 }
 
 /** 会話の現在の観測から追投稿の可否を出す。 */
-export function observeFollowup(ctx: RunContext, conv: RuleConversationRow): { ok: boolean; reason: string } {
+export async function observeFollowup(ctx: RunContext, conv: RuleConversationRow): Promise<{ ok: boolean; reason: string }> {
   const { ports } = ctx;
-  const latest = ports.conversations.find(conv.conversation_id) ?? conv;
+  const latest = await ports.conversations.find(conv.conversation_id) ?? conv;
   const reactors = ports.reactions?.reactorsByMessage(latest.last_bot_message_id) ?? { distinct: 0, fine: 0, bad: 0 };
   return evaluateFollowup(
     {
@@ -464,7 +464,7 @@ export function observeFollowup(ctx: RunContext, conv: RuleConversationRow): { o
       unpromptedCount: latest.unprompted_count,
     },
     {
-      directRepliesSinceLastBot: ports.conversations.inboundSince(latest.conversation_id, latest.last_bot_message_id),
+      directRepliesSinceLastBot: await ports.conversations.inboundSince(latest.conversation_id, latest.last_bot_message_id),
       distinctReactors: reactors.distinct,
       fineReactors: reactors.fine,
       badReactors: reactors.bad,

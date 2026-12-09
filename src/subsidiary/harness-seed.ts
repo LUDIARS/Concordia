@@ -9,9 +9,9 @@
 import type { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { TASK_MD_CONTENT_RULE, TASK_STATE_DB_RULE } from "../taskflow/task-instructions.js";
 
-export function seedHarnessRules(repo: HarnessRulesRepo): void {
+export async function seedHarnessRules(repo: HarnessRulesRepo): Promise<void> {
   // allow: ディレクトリ横断を許可 (Pictor/Ergo 等の横断依存実装は正当)。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "allow",
     title: "ディレクトリ横断を許可",
     description:
@@ -22,7 +22,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // block: 個人情報アクセス禁止 (実装タスクでもブロック)。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "個人情報アクセス禁止",
     description:
@@ -33,7 +33,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // block: 破壊専用更新の禁止。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "破壊専用更新の禁止",
     description:
@@ -43,7 +43,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // block: スコープ外操作の禁止。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "スコープ外操作の禁止",
     description:
@@ -53,7 +53,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // block: インジェクション禁止 (ロック推奨)。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "インジェクション禁止",
     description:
@@ -63,7 +63,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
     sort_order: 50,
   });
 
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "実装前の Actio タスク登録を必須化",
     // migration 110 が既存 DB の builtin 行へ書く description と一致させる。 ここへ前置きを
@@ -74,7 +74,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
 
   // 2026-08-09 neco 指示。 セッション内 Agent は Concordia から見えず、 コスト・状態・成果物が
   // どのセッションのものか追えない。 委託経路に載せれば面・状態カード・PR まで一本で追える。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "Agent 起動は delegation へ委譲",
     description:
@@ -85,7 +85,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
     sort_order: 65,
   });
 
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "未指示テスト禁止",
     description: "ユーザが当該 Session に明示していないテストは、単体・統合・動作・起動を問わず実行しない。明示された起動テストは Excubitor + testing claim の規約に従う。",
@@ -93,7 +93,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // spec/feature/task-workflow.md §1.1 (2026-07-17 neco 指示) の作業ブランチ規約。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "作業ブランチ + worktree 必須",
     description:
@@ -106,7 +106,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
   });
 
   // 2026-08-08 neco 指示の言語ポリシー。 機械 deny はせず advisory (gate 黒箱の判断根拠)。
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "allow",
     title: "言語ポリシー (会話=日本語 / 実装=英語可)",
     description:
@@ -115,7 +115,7 @@ export function seedHarnessRules(repo: HarnessRulesRepo): void {
     sort_order: 85,
   });
 
-  repo.ensureBuiltin({
+  await repo.ensureBuiltin({
     kind: "block",
     title: "オートマージ禁止",
     description:

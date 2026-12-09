@@ -3,14 +3,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { harnessSessionRouter } from "./harness-session.js";
 
 function makeApp(scope: { teamId: string | null; departmentId: string | null }) {
   const db = makeTestDb();
-  const rules = new HarnessRulesRepo(db);
+  const rules = new HarnessRulesRepo(testDbPort(db));
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
     audit: new HarnessAuditRepo(db),
@@ -36,18 +36,18 @@ async function suppliedTitles(app: Hono): Promise<string[]> {
 describe("/v1/harness/context department layer", () => {
   it("supplies global, department, then team rules without other departments", async () => {
     const { app, rules } = makeApp({ teamId: "team-a", departmentId: "dept-dev" });
-    rules.create({ kind: "allow", title: "team-a", description: "t", team_id: "team-a" });
-    rules.create({ kind: "block", title: "dept-dev", description: "d", department_id: "dept-dev" });
-    rules.create({ kind: "block", title: "dept-ops", description: "o", department_id: "dept-ops" });
-    rules.create({ kind: "block", title: "global", description: "g" });
+    await rules.create({ kind: "allow", title: "team-a", description: "t", team_id: "team-a" });
+    await rules.create({ kind: "block", title: "dept-dev", description: "d", department_id: "dept-dev" });
+    await rules.create({ kind: "block", title: "dept-ops", description: "o", department_id: "dept-ops" });
+    await rules.create({ kind: "block", title: "global", description: "g" });
 
     expect(await suppliedTitles(app)).toEqual(["global", "部署ルール: 開発部", "dept-dev", "team-a"]);
   });
 
   it("keeps unassigned sessions on global rules only", async () => {
     const { app, rules } = makeApp({ teamId: null, departmentId: null });
-    rules.create({ kind: "block", title: "dept-dev", description: "d", department_id: "dept-dev" });
-    rules.create({ kind: "block", title: "global", description: "g" });
+    await rules.create({ kind: "block", title: "dept-dev", description: "d", department_id: "dept-dev" });
+    await rules.create({ kind: "block", title: "global", description: "g" });
 
     expect(await suppliedTitles(app)).toEqual(["global"]);
   });

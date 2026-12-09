@@ -24,7 +24,7 @@ function makeManager(
 ) {
   return new SubsidiaryBotManager({
     subsidiaryRepo: subRepo,
-    harnessRepo: new HarnessRulesRepo(db),
+    harnessRepo: new HarnessRulesRepo(testDbPort(db)),
     delegationRepo: new DelegationRepo(testDbPort(db)),
     delegationService: {} as never,
     headOfficeDiscord: () => headOffice,

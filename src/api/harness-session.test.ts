@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { createHarnessBlackbox } from "../harness/blackbox-engine.js";
@@ -13,7 +13,7 @@ import { harnessSessionRouter } from "./harness-session.js";
 
 import type { RunClaudeFn } from "../rules/claude-runner.js";
 
-function makeApp(
+async function makeApp(
   runClaude?: RunClaudeFn,
   mainPushAllowlist?: string[],
   teamId?: string,
@@ -21,9 +21,9 @@ function makeApp(
 ) {
   const db = makeTestDb();
   const audit = new HarnessAuditRepo(db);
-  const rules = new HarnessRulesRepo(db);
+  const rules = new HarnessRulesRepo(testDbPort(db));
   const blackbox = createHarnessBlackbox(db);
-  seedHarnessRules(rules);
+  await seedHarnessRules(rules);
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
     audit, rules, runClaude, blackbox,
@@ -52,10 +52,10 @@ const readJson = async (res: { json: () => Promise<unknown> }): Promise<Record<s
 
 describe("/v1/harness route", () => {
   let ctx: Awaited<ReturnType<typeof makeApp>>;
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.CONCORDIA_PROMPT_ANALYZER = "off";
     process.env.CONCORDIA_PROMPT_RESEARCH = "0";
-    ctx = makeApp();
+    ctx = await makeApp();
   });
 
   it("health は ok", async () => {
@@ -85,7 +85,7 @@ describe("/v1/harness route", () => {
   });
 
   it("許可リポ (PartnerOrg 例外) への main 直 push は block せず allowlisted として記録する", async () => {
-    const partnerorg = makeApp(undefined, ["AlphaGame", "BetaGame"]);
+    const partnerorg = await makeApp(undefined, ["AlphaGame", "BetaGame"]);
     const res = await post(partnerorg.app, "/v1/harness/gate", {
       action: {
         tool: "Bash",
@@ -106,7 +106,7 @@ describe("/v1/harness route", () => {
   });
 
   it("許可リスト外のリポは許可リスト設定下でも deny", async () => {
-    const partnerorg = makeApp(undefined, ["AlphaGame"]);
+    const partnerorg = await makeApp(undefined, ["AlphaGame"]);
     const res = await post(partnerorg.app, "/v1/harness/gate", {
       action: { tool: "Bash", command: "git push origin main", cwd: "C:/repos/Figmentum", branch: "main" },
       session_id: "partnerorg-2",
@@ -117,7 +117,7 @@ describe("/v1/harness route", () => {
   });
 
   it("allowlisted な decoy -C を混ぜた複合コマンドは deny", async () => {
-    const partnerorg = makeApp(undefined, ["AlphaGame"]);
+    const partnerorg = await makeApp(undefined, ["AlphaGame"]);
     const res = await post(partnerorg.app, "/v1/harness/gate", {
       action: {
         tool: "Bash",
@@ -146,7 +146,7 @@ describe("/v1/harness route", () => {
   });
 
   it("injects inquiry session context into the real gate path", async () => {
-    const inquiry = makeApp(undefined, undefined, undefined, true);
+    const inquiry = await makeApp(undefined, undefined, undefined, true);
     const response = await post(inquiry.app, "/v1/harness/gate", {
       action: { tool: "Edit", filePath: "C:/repo/src/a.ts" },
       session_id: "inquiry-session",
@@ -171,9 +171,9 @@ describe("/v1/harness route", () => {
   });
 
   it("context は global と選択チームのルールだけを返す", async () => {
-    const teamCtx = makeApp(undefined, undefined, "team-a");
-    teamCtx.rules.create({ kind: "allow", title: "team-a", description: "selected", team_id: "team-a" });
-    teamCtx.rules.create({ kind: "block", title: "team-b", description: "other", team_id: "team-b" });
+    const teamCtx = await makeApp(undefined, undefined, "team-a");
+    await teamCtx.rules.create({ kind: "allow", title: "team-a", description: "selected", team_id: "team-a" });
+    await teamCtx.rules.create({ kind: "block", title: "team-b", description: "other", team_id: "team-b" });
 
     const response = await post(teamCtx.app, "/v1/harness/context", { task: "実装する", session_id: "team-session" });
     const body = await readJson(response);
@@ -239,7 +239,7 @@ describe("/v1/harness route", () => {
 
   it("intent uses runClaude when haiku analyzer mode is selected", async () => {
     process.env.CONCORDIA_PROMPT_ANALYZER = "haiku";
-    const fake = makeApp(async () => ({
+    const fake = await makeApp(async () => ({
       ok: true,
       stdout: '{"decision":"warn","risk":"high","intent":"delete production data","concerns":["destructive_operation"],"advice":"stop"}',
       stderr: "",
@@ -259,7 +259,7 @@ describe("/v1/harness route", () => {
   });
 
   it("intent の不正な body は 400", async () => {
-    const fake = makeApp(async () => ({ ok: true, stdout: "{}", stderr: "" }));
+    const fake = await makeApp(async () => ({ ok: true, stdout: "{}", stderr: "" }));
     const res = await post(fake.app, "/v1/harness/intent", { prompt: "" });
     expect(res.status).toBe(400);
   });
@@ -275,7 +275,7 @@ describe("/v1/harness gate — linked worktree の作業対象照合", () => {
     project: "/work/Concordia", branch: "fix/x",
   };
   const outsideScopeHit = async (body: Record<string, unknown>) => {
-    const v = await readJson(await post(makeApp().app, "/v1/harness/gate", { action: body, session_id: "wt-1" }));
+    const v = await readJson(await post((await makeApp()).app, "/v1/harness/gate", { action: body, session_id: "wt-1" }));
     return v.hits.some((h: { rule: string }) => h.rule === "outside-scope");
   };
 

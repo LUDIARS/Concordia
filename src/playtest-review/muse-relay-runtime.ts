@@ -30,8 +30,8 @@ export function startMusePlaytestRelay(input: Omit<MuseRelayDeps, "store" | "sav
     store: new SqliteMusePlaytestRelayStore(input.db),
     save: input.save ?? ((connection, runId, body) => saveVoluptasReview(connection, runId, body)),
   });
-  const unsubscribe = input.subscribe((event) => relay.handle(event));
   const warn = (error: unknown) => input.log.warn({ error: error instanceof Error ? error.message : String(error) }, "muse playtest relay tick failed");
+  const unsubscribe = input.subscribe((event) => { relay.handle(event).catch(warn); });
   relay.resume().catch(warn);
   const timer = setInterval(() => { relay.tick().catch(warn); }, input.tickMs ?? MUSE_RELAY_TICK_MS);
   timer.unref?.();

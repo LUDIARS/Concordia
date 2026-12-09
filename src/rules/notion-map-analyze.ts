@@ -167,22 +167,22 @@ export function createNotionMapAnalyzer(deps: {
   const analyzePages = async (): Promise<{ analyzed: number; failed: number }> => {
     let analyzed = 0;
     let failed = 0;
-    for (const page of deps.repo.pendingAnalyses(nowSec(), NOTION_ANALYSIS_LIMITS.retryAfterSec, NOTION_ANALYSIS_LIMITS.pagesPerTick)) {
+    for (const page of await deps.repo.pendingAnalyses(nowSec(), NOTION_ANALYSIS_LIMITS.retryAfterSec, NOTION_ANALYSIS_LIMITS.pagesPerTick)) {
       const docKey = `notion:${page.page_id}`;
-      const chunks = deps.knowledge.docChunks(docKey);
+      const chunks = await deps.knowledge.docChunks(docKey);
       const body = chunks.filter((c) => c.seq !== NOTION_SUMMARY_SEQ).map((c) => c.body).join("\n");
       const out = await run(buildPageAnalysisPrompt(page, body));
       const parsed = out === null ? null : parsePageAnalysis(out);
       const at = nowSec();
       if (!parsed) {
         // 要約なしで題・本文の断片だけを残し、 次の機会にやり直す
-        deps.repo.markAnalysisFailed(page.page_id, at);
+        await deps.repo.markAnalysisFailed(page.page_id, at);
         failed += 1;
         continue;
       }
-      deps.repo.setAnalysis(page.page_id, parsed.summary, parsed.keywords, at);
+      await deps.repo.setAnalysis(page.page_id, parsed.summary, parsed.keywords, at);
       const lead = chunks[0];
-      deps.knowledge.upsertChunk("notion", {
+      await deps.knowledge.upsertChunk("notion", {
         doc_type: "notion-page",
         doc_key: docKey,
         seq: NOTION_SUMMARY_SEQ,
@@ -201,10 +201,10 @@ export function createNotionMapAnalyzer(deps: {
 
   const summarizeRoots = async (): Promise<number> => {
     let made = 0;
-    for (const root of deps.roots.roots()) {
+    for (const root of await deps.roots.roots()) {
       if (made >= NOTION_ANALYSIS_LIMITS.rootSummariesPerTick) break;
       if (!root.last_success_at) continue;
-      const pages = deps.repo.pages(root.root_id);
+      const pages = await deps.repo.pages(root.root_id);
       if (pages.length === 0) continue;
       // 配下の解析が 1 度も試されていない間は待つ (要約が揃ってから 1 回で作る)
       if (pages.some((p) => p.analysis_pending && p.analysis_attempted_at === null)) continue;
@@ -214,21 +214,21 @@ export function createNotionMapAnalyzer(deps: {
       const out = await run(buildRootSummaryPrompt(root.title ?? root.root_id, pages));
       const summary = out === null ? null : parseRootSummary(out);
       if (summary) {
-        deps.roots.setRootSummary(root.root_id, summary, basis, nowSec());
+        await deps.roots.setRootSummary(root.root_id, summary, basis, nowSec());
         made += 1;
       } else {
-        deps.roots.markRootSummaryFailed(root.root_id, nowSec());
+        await deps.roots.markRootSummaryFailed(root.root_id, nowSec());
       }
     }
     return made;
   };
 
-  const refreshOverview = (): boolean => {
-    const next = buildOverview(deps.roots.roots(), deps.repo.pages(), nowSec());
-    const prev = deps.roots.overview();
+  const refreshOverview = async (): Promise<boolean> => {
+    const next = buildOverview(await deps.roots.roots(), await deps.repo.pages(), nowSec());
+    const prev = await deps.roots.overview();
     const strip = (o: NotionMapOverview | null) => (o ? JSON.stringify({ ...o, generated_at: 0 }) : "");
     if (strip(prev) === strip(next)) return false;
-    deps.roots.setOverview(next);
+    await deps.roots.setOverview(next);
     return true;
   };
 
@@ -239,7 +239,7 @@ export function createNotionMapAnalyzer(deps: {
       try {
         const pages = await analyzePages();
         const rootSummaries = await summarizeRoots();
-        return { ...pages, rootSummaries, overviewUpdated: refreshOverview() };
+        return { ...pages, rootSummaries, overviewUpdated: await refreshOverview() };
       } finally {
         running = false;
       }

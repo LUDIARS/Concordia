@@ -7,6 +7,7 @@
  */
 
 import type { AgentInstructionRow, AgentInstructionStore } from "../db/agent-instructions-repo.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { InstructionEvent } from "./instruction-events.js";
 import {
   canonicalJson,
@@ -105,6 +106,8 @@ function toState(row: AgentInstructionRow): InstructionState {
   };
 }
 
+export type RegisterResult = { id: string; status: "pending"; createdAt: string; dedupeKey: string };
+
 export class InstructionService {
   private readonly now: () => Date;
 
@@ -112,47 +115,87 @@ export class InstructionService {
     this.now = deps.now ?? (() => new Date());
   }
 
-  register(input: RegisterInput): { id: string; status: "pending"; createdAt: string; dedupeKey: string } {
+  async register(input: RegisterInput): Promise<RegisterResult> {
+    const inserted = await this.deps.store.withTransaction((store) => this.insertNew(store, input));
+    // 出来事はトランザクションを閉じてから流す (受け手が DB を読んでもトランザクションの外になるように)。
+    this.emit(inserted.event);
+    return inserted.result;
+  }
+
+  /**
+   * params.dedupe_key が同じ指令が既にあれば登録しない (cron 由来の指令、 CC-PT-AGENT-INV-02)。
+   * 照合と挿入は 1 つの書き込みのトランザクションで行うので、 並行登録は割り込めない。
+   * onRegistered は登録したときだけ、 同じトランザクションの中で呼ぶ (指令と一緒に記録する行のため)。
+   */
+  async registerOnce(
+    input: RegisterInput & { dedupeKey: string },
+    options: { onRegistered?: (tx: DbQueryable, id: string) => Promise<void> } = {},
+  ): Promise<{ kind: "registered" | "duplicate"; id: string }> {
+    const { dedupeKey, ...rest } = input;
+    if (rest.params.dedupe_key !== dedupeKey) throw new Error("params.dedupe_key must equal dedupeKey");
+    const outcome = await this.deps.store.withTransaction(async (store, tx) => {
+      const existing = await store.findByDedupeKey(dedupeKey);
+      if (existing) return { kind: "duplicate" as const, id: existing.id, event: null };
+      const inserted = await this.insertNew(store, rest);
+      await options.onRegistered?.(tx, inserted.result.id);
+      return { kind: "registered" as const, id: inserted.result.id, event: inserted.event };
+    });
+    if (outcome.event) this.emit(outcome.event);
+    return { kind: outcome.kind, id: outcome.id };
+  }
+
+  /**
+   * 呼ぶ側の書き込みと指令の登録を 1 つのトランザクションにまとめる (merge return の受付など)。
+   * work には指令のトランザクションの口と、 その中で登録する register を渡す。 出来事はコミットの後に流す。
+   * work の中では DB 以外を待たない (トランザクションの決まり)。
+   */
+  async registerInTransaction<T>(
+    work: (tx: DbQueryable, register: (input: RegisterInput) => Promise<RegisterResult>) => Promise<T>,
+  ): Promise<T> {
+    const events: InstructionEvent[] = [];
+    const result = await this.deps.store.withTransaction((store, tx) => work(tx, async (input) => {
+      const inserted = await this.insertNew(store, input);
+      events.push(inserted.event);
+      return inserted.result;
+    }));
+    for (const event of events) this.emit(event);
+    return result;
+  }
+
+  private async insertNew(store: AgentInstructionStore, input: RegisterInput): Promise<{
+    result: RegisterResult;
+    event: InstructionEvent;
+  }> {
     const at = this.now();
     const { params, dedupeKey } = withDedupeKey(input.params, this.deps.dedupeToken);
     const createdAt = isoSeconds(at);
     // 秒精度 + 24bit 乱数なので衝突はまず無いが、 起きたら引き直す (PK 違反で 500 にしない)。
     for (let attempt = 0; ; attempt++) {
       const id = newInstructionId(input.agent, at, this.deps.randomSuffix);
-      if (this.deps.store.find(id)) {
+      if (await store.find(id)) {
         if (attempt >= 4) throw new Error("instruction id collision");
         continue;
       }
-      this.deps.store.insert({
+      await store.insert({
         id, agent: input.agent, type: input.type, title: input.title, body: input.body,
         params: JSON.stringify(params), created_at: createdAt,
       });
-      this.emit({ kind: "registered", id, agent: input.agent, type: input.type, title: input.title, body: input.body, createdAt });
-      return { id, status: "pending", createdAt, dedupeKey };
+      return {
+        result: { id, status: "pending", createdAt, dedupeKey },
+        event: { kind: "registered", id, agent: input.agent, type: input.type, title: input.title, body: input.body, createdAt },
+      };
     }
   }
 
-  /**
-   * params.dedupe_key が同じ指令が既にあれば登録しない (cron 由来の指令、 CC-PT-AGENT-INV-02)。
-   * 照合と挿入は同期で続けて行うので、 同じプロセス内の並行登録は割り込めない。
-   */
-  registerOnce(input: RegisterInput & { dedupeKey: string }): { kind: "registered" | "duplicate"; id: string } {
-    const { dedupeKey, ...rest } = input;
-    if (rest.params.dedupe_key !== dedupeKey) throw new Error("params.dedupe_key must equal dedupeKey");
-    const existing = this.deps.store.findByDedupeKey(dedupeKey);
-    if (existing) return { kind: "duplicate", id: existing.id };
-    return { kind: "registered", id: this.register(rest).id };
-  }
-
   /** 本文・params・回答を含む 1 件 (結果の引き取りが params.job を引く)。 */
-  record(id: string): InstructionRecord | null {
-    const row = this.deps.store.find(id);
+  async record(id: string): Promise<InstructionRecord | null> {
+    const row = await this.deps.store.find(id);
     return row ? { ...toState(row), body: row.body, params: parseJson(row.params) ?? {}, resultDetail: parseJson(row.result_detail) } : null;
   }
 
   /** dedupe_key が prefix で始まり、 cutoff より前に登録されて受け取られていない (pending の) 指令。 */
-  listUnreceivedBefore(prefix: string, cutoff: Date): InstructionRecord[] {
-    return this.deps.store.listPendingWithDedupePrefixBefore(prefix, isoSeconds(cutoff)).map((row) => ({
+  async listUnreceivedBefore(prefix: string, cutoff: Date): Promise<InstructionRecord[]> {
+    return (await this.deps.store.listPendingWithDedupePrefixBefore(prefix, isoSeconds(cutoff))).map((row) => ({
       ...toState(row), body: row.body, params: parseJson(row.params) ?? {}, resultDetail: parseJson(row.result_detail),
     }));
   }
@@ -161,12 +204,12 @@ export class InstructionService {
    * 受け取られていない (pending の) 指令を Cc が failed で閉じる。 acked 以降なら閉じず false。
    * 閉じた後の ack / result は既存の判定どおり 409 になる (CC-PT-AGENT-INV-05)。
    */
-  closeUnreceived(id: string, summary: string, detail: Record<string, unknown>): boolean {
-    const row = this.deps.store.find(id);
+  async closeUnreceived(id: string, summary: string, detail: Record<string, unknown>): Promise<boolean> {
+    const row = await this.deps.store.find(id);
     if (!row || row.status !== "pending") return false;
     const finishedAt = isoSeconds(this.now());
     const stored = { summary: storedSummary(summary), detail: canonicalJson(detail) };
-    if (!this.deps.store.markExpired(id, { finishedAt, ...stored })) return false;
+    if (!await this.deps.store.markExpired(id, { finishedAt, ...stored })) return false;
     this.emit({
       kind: "finished", id, agent: row.agent, title: row.title, status: "failed",
       summary: stored.summary, detail: stored.detail, finishedAt,
@@ -175,32 +218,32 @@ export class InstructionService {
   }
 
   /** params.job が一致する done の最新の要約 (前回の所見として次の指令へ渡す)。 */
-  lastDoneSummary(job: string): string | null {
+  async lastDoneSummary(job: string): Promise<string | null> {
     return this.deps.store.lastDoneSummaryForJob(job);
   }
 
   /** 古い順に返す。 返す前に、 30 分 result の無い acked を pending に戻す (CC-INST-INV-05)。 */
-  poll(agent: InstructionAgent, status: InstructionStatus, limit: number): DeliveredInstruction[] {
-    this.requeueStale();
-    return this.deps.store.listByStatus(agent, status, limit).map((row) => ({
+  async poll(agent: InstructionAgent, status: InstructionStatus, limit: number): Promise<DeliveredInstruction[]> {
+    await this.requeueStale();
+    return (await this.deps.store.listByStatus(agent, status, limit)).map((row) => ({
       id: row.id, type: row.type, title: row.title, body: row.body, params: parseJson(row.params) ?? {}, createdAt: row.created_at,
     }));
   }
 
-  ack(id: string, agent: InstructionAgent): AckOutcome {
-    const row = this.deps.store.find(id);
+  async ack(id: string, agent: InstructionAgent): Promise<AckOutcome> {
+    const row = await this.deps.store.find(id);
     if (!row || row.agent !== agent) return { kind: "not_found" };
     const decision = decideAck(row.status);
     if (decision === "conflict") return { kind: "conflict", status: row.status };
     if (decision === "duplicate") return { kind: "duplicate", id, status: "acked", ackedAt: row.acked_at ?? "" };
     const ackedAt = isoSeconds(this.now());
-    if (!this.deps.store.markAcked(id, ackedAt)) return this.ackAfterRace(id, agent);
+    if (!await this.deps.store.markAcked(id, ackedAt)) return this.ackAfterRace(id, agent);
     this.emit({ kind: "acked", id, agent, title: row.title, ackedAt });
     return { kind: "accepted", id, status: "acked", ackedAt };
   }
 
-  recordResult(id: string, input: ResultInput): ResultOutcome {
-    const row = this.deps.store.find(id);
+  async recordResult(id: string, input: ResultInput): Promise<ResultOutcome> {
+    const row = await this.deps.store.find(id);
     if (!row || row.agent !== input.agent) return { kind: "not_found" };
     const incoming = {
       status: input.status,
@@ -211,7 +254,7 @@ export class InstructionService {
     if (decision === "conflict") return { kind: "conflict", status: row.status };
     if (decision === "duplicate") return { kind: "duplicate", id, status: input.status, finishedAt: row.finished_at ?? "" };
     const finishedAt = isoSeconds(this.now());
-    if (!this.deps.store.markFinished(id, { status: input.status, finishedAt, summary: incoming.summary, detail: incoming.detail })) {
+    if (!await this.deps.store.markFinished(id, { status: input.status, finishedAt, summary: incoming.summary, detail: incoming.detail })) {
       return this.reportAfterRace(id, input);
     }
     this.emit({
@@ -221,29 +264,29 @@ export class InstructionService {
     return { kind: "accepted", id, status: input.status, finishedAt };
   }
 
-  get(id: string): InstructionState | null {
-    const row = this.deps.store.find(id);
+  async get(id: string): Promise<InstructionState | null> {
+    const row = await this.deps.store.find(id);
     return row ? toState(row) : null;
   }
 
   /** 新しい順の一覧 (loopback の Web 画面用)。 再配信への戻しを先に済ませ、 見えている状態を poll と揃える。 */
-  history(filter: HistoryFilter): InstructionRecord[] {
-    this.requeueStale();
-    return this.deps.store.listRecent(filter).map((row) => ({
+  async history(filter: HistoryFilter): Promise<InstructionRecord[]> {
+    await this.requeueStale();
+    return (await this.deps.store.listRecent(filter)).map((row) => ({
       ...toState(row), body: row.body, params: parseJson(row.params) ?? {}, resultDetail: parseJson(row.result_detail),
     }));
   }
 
   /** sweeper の周期で呼ぶ。 再配信への戻しと、 90 日を過ぎた終端の削除。 */
-  sweep(): { requeued: number; purged: number } {
-    const requeued = this.requeueStale();
-    const purged = this.deps.store.purgeFinishedBefore(retentionCutoff(this.now()));
+  async sweep(): Promise<{ requeued: number; purged: number }> {
+    const requeued = await this.requeueStale();
+    const purged = await this.deps.store.purgeFinishedBefore(retentionCutoff(this.now()));
     return { requeued, purged };
   }
 
-  private requeueStale(): number {
+  private async requeueStale(): Promise<number> {
     const now = this.now();
-    const requeued = this.deps.store.requeueAckedBefore(redeliveryCutoff(now), isoSeconds(now));
+    const requeued = await this.deps.store.requeueAckedBefore(redeliveryCutoff(now), isoSeconds(now));
     for (const row of requeued) this.emit({ kind: "requeued", id: row.id, agent: row.agent, title: row.title });
     return requeued.length;
   }
@@ -254,16 +297,16 @@ export class InstructionService {
   }
 
   /** 条件付き UPDATE が外れた = 判定の後に別の要求が遷移させた。 今の状態で判定し直す (1 回だけ)。 */
-  private ackAfterRace(id: string, agent: InstructionAgent): AckOutcome {
-    const row = this.deps.store.find(id);
+  private async ackAfterRace(id: string, agent: InstructionAgent): Promise<AckOutcome> {
+    const row = await this.deps.store.find(id);
     if (!row || row.agent !== agent) return { kind: "not_found" };
     return row.status === "acked"
       ? { kind: "duplicate", id, status: "acked", ackedAt: row.acked_at ?? "" }
       : { kind: "conflict", status: row.status };
   }
 
-  private reportAfterRace(id: string, input: ResultInput): ResultOutcome {
-    const row = this.deps.store.find(id);
+  private async reportAfterRace(id: string, input: ResultInput): Promise<ResultOutcome> {
+    const row = await this.deps.store.find(id);
     if (!row || row.agent !== input.agent) return { kind: "not_found" };
     const incoming = { status: input.status, summary: storedSummary(input.summary), detail: input.detail === undefined ? null : canonicalJson(input.detail) };
     const decision = decideResult({ status: row.status, resultSummary: row.result_summary, resultDetail: row.result_detail }, incoming);

@@ -33,8 +33,8 @@ export interface MergeReturnRelayState {
 }
 
 export interface MergeReturnProgressLookups {
-  buildStatus(buildKey: string): string | null;
-  instruction(id: string): MergeReturnInstructionLookup | null;
+  buildStatus(buildKey: string): Promise<string | null>;
+  instruction(id: string): Promise<MergeReturnInstructionLookup | null>;
   relay?: ((instructionId: string) => MergeReturnRelayLookup | null) | undefined;
 }
 
@@ -70,15 +70,24 @@ function safely<T>(read: () => T): T | null {
   }
 }
 
-export function projectMergeReturn(record: MergeReturnRecord, lookups: MergeReturnProgressLookups): MergeReturnView {
+/** 読めなければ null (同期に投げても、 reject しても)。 */
+async function safelyAwait<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
+}
+
+export async function projectMergeReturn(record: MergeReturnRecord, lookups: MergeReturnProgressLookups): Promise<MergeReturnView> {
   const id = record.instruction_id;
-  const instruction = id ? safely(() => lookups.instruction(id)) : null;
+  const instruction = id ? await safelyAwait(() => lookups.instruction(id)) : null;
   const state = mergeReturnInstructionState(id, instruction);
   const relayRow = id && state === "done" && lookups.relay ? safely(() => lookups.relay!(id)) : null;
   return {
     ...record,
     build_mode: mergeReturnBuildMode(record),
-    build_status: record.build_key ? lookups.buildStatus(record.build_key) : null,
+    build_status: record.build_key ? await lookups.buildStatus(record.build_key) : null,
     instruction_state: state,
     instruction_finished_at: state === "done" || state === "failed" ? instruction?.finishedAt ?? null : null,
     relay: relayRow ? { voluptas_state: relayRow.voluptasState, announce_state: relayRow.announceState } : null,

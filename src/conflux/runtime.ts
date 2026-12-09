@@ -1,4 +1,4 @@
-import type { Database } from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import type { StaffRepo } from "../db/staff-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { RevisorClient } from "../pr/revisor-client.js";
@@ -19,14 +19,14 @@ import { startConfluxWorker } from "./worker.js";
 
 type LaunchDeps = Parameters<typeof createConfluxLaunch>[0];
 
-export function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
-  db: Database;
+export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
+  db: DbPort;
   env: NodeJS.ProcessEnv;
   staff: StaffRepo;
   revisor: Pick<RevisorClient, "getLocalPrDetail" | "listMergedLocalPrFactsSince">;
   projects: Pick<ProjectCodesRepo, "findByCode" | "findByRepoOrigin" | "list">;
   breaker: () => { status: "OPEN" | "CLOSED"; reason: string | null };
-  instructions: Pick<InstructionService, "register" | "get">;
+  instructions: Pick<InstructionService, "registerInTransaction" | "get">;
   publicHost?: string;
 }) {
   const log = createChildLogger("conflux-integration");
@@ -38,7 +38,7 @@ export function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
     canBuild: (code) => Object.hasOwn(config.builds, code) && confluxProject(deps.projects, code) !== null,
   });
   const mergeReturnRepo = new MergeReturnRepository(deps.db);
-  const mergeReturns = new MergeReturnService(mergeReturnRepo, {
+  const mergeReturns = new MergeReturnService({
     settings: (code) => {
       if (!Object.hasOwn(config.mergeReturns, code)) return undefined;
       const { platforms, agent = "muse", build = true } = config.mergeReturns[code];
@@ -50,7 +50,7 @@ export function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
   });
   const pullRequest = (id: string) => deps.revisor.getLocalPrDetail(id);
   const mergeObserver = createMergeObserver({
-    enabledAt: mergeReturnRepo.syncEnabledProjects(Object.keys(config.mergeReturns), Date.now()),
+    enabledAt: await mergeReturnRepo.syncEnabledProjects(Object.keys(config.mergeReturns), Date.now()),
     repository: mergeReturnRepo,
     service: mergeReturns,
     projects: deps.projects,
@@ -66,7 +66,7 @@ export function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
     },
     integrations: config.integrations,
     pullRequest,
-    onMerged: (_binding, pr) => mergeObserver.observe(pr),
+    onMerged: async (_binding, pr) => mergeObserver.observe(pr),
     discoverMerges: mergeObserver.discover,
     hook: config.hook,
     warn: (message) => log.warn(message),
@@ -79,13 +79,19 @@ export function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"> & {
       identity: (token: string) => confluxIdentity(token, config.actors, deps.staff,
         (id) => id === "hq" || deps.subsidiaries.find(id)?.enabled === 1),
     },
-    hookEvidence: () => ({ configured: config.hook !== null, ...repo.hookEvidence() }),
+    hookEvidence: async () => ({ configured: config.hook !== null, ...await repo.hookEvidence() }),
     /** Read-only control view: intake + build + linked instruction (+ relay when given). */
-    recentMergeReturns: (relay?: MergeReturnProgressLookups["relay"]) => mergeReturnRepo.recent().map((record) => projectMergeReturn(record, {
-      buildStatus: (key) => repo.buildStatus(key),
-      instruction: (id) => deps.instructions.get(id),
-      relay,
-    })),
+    recentMergeReturns: async (relay?: MergeReturnProgressLookups["relay"]) => {
+      const views = [];
+      for (const record of await mergeReturnRepo.recent()) {
+        views.push(await projectMergeReturn(record, {
+          buildStatus: async (key) => repo.buildStatus(key),
+          instruction: async (id) => deps.instructions.get(id),
+          relay,
+        }));
+      }
+      return views;
+    },
     stop: worker.stop,
   };
 }

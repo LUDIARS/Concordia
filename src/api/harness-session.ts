@@ -242,7 +242,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     const context = sessionId ? (await deps.sessionContext?.(sessionId)) ?? null : null;
     const scope = { teamId: context?.teamId ?? null, departmentId: context?.departmentId ?? null };
     const department = scope.departmentId ? deps.departmentRules?.(scope.departmentId) ?? null : null;
-    return layerSessionRules(deps.rules.listForScope(scope), scope, department);
+    return layerSessionRules(await deps.rules.listForScope(scope), scope, department);
   };
 
   app.get("/health", (c) => c.json({

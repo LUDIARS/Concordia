@@ -14,6 +14,7 @@ import {
   type NotionPageRef,
   type NotionPageSource,
 } from "./notion-source-types.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 // 実 Notion / 実 claude は呼ばない。 架空のページ (ID は連番の 32 桁) を返す偽の取得経路を使う。
 
@@ -60,8 +61,8 @@ function harness(pages: Record<number, FakePage>, opts: {
   const db = new Database(":memory:");
   open.push(db);
   applyMigrations(db);
-  const repo = new NotionMapRepo(db);
-  const rootStates = new NotionMapRootsRepo(db);
+  const repo = new NotionMapRepo(testDbPort(db));
+  const rootStates = new NotionMapRootsRepo(testDbPort(db));
   const fake = fakeSource(pages, opts);
   const collector = createNotionMapCollector({
     source: fake.source, repo, rootStates, roots: () => (opts.roots ?? [1]).map((n) => ({ id: id(n), url: null })),
@@ -95,7 +96,7 @@ describe("notion map crawl", () => {
   it("closes the reader and retains the old root when full-text checking a child fails", async () => {
     const h = harness(lessonPages());
     await h.run();
-    const old = h.repo.pages();
+    const old = await h.repo.pages();
     h.fake.source.preserveRootOnFailure = true;
     h.fake.source.close = vi.fn(async () => undefined);
     const fetch = h.fake.source.fetchPage;
@@ -104,13 +105,13 @@ describe("notion map crawl", () => {
       return fetch(ref, limits);
     };
     await expect(h.run()).rejects.toThrow(/all notion map roots failed/);
-    expect(h.repo.pages()).toEqual(old);
+    expect(await h.repo.pages()).toEqual(old);
     expect(h.fake.source.close).toHaveBeenCalledOnce();
   });
   it("stops only Notion as not configured when the MCP connector is unavailable", async () => {
     const h = harness(lessonPages(), { unavailable: true });
     expect(await h.collector({ cursor: null, full: false })).toEqual({ notConfigured: "notion connector unavailable: not authenticated" });
-    expect(h.rootStates.root(id(1))!.last_error).toMatch(/unavailable/);
+    expect((await h.rootStates.root(id(1)))!.last_error).toMatch(/unavailable/);
   });
 
   it("walks child pages (including database rows) from the root, with paths and edges", async () => {
@@ -122,10 +123,10 @@ describe("notion map crawl", () => {
       [`notion:${id(4)}`, "例の授業資料 > Wiki 第1章", "hq"],
       [`notion:${id(3)}`, "例の授業資料 > 第1回 > 第2回", "hq"],
     ]);
-    expect(h.repo.edgesFrom(id(2))).toEqual([{ from: id(2), to: id(3), kind: "child" }, { from: id(2), to: id(4), kind: "link" }]);
-    expect(h.repo.edgesFrom(id(3))).toEqual([{ from: id(3), to: id(2), kind: "link" }]);
+    expect(await h.repo.edgesFrom(id(2))).toEqual([{ from: id(2), to: id(3), kind: "child" }, { from: id(2), to: id(4), kind: "link" }]);
+    expect(await h.repo.edgesFrom(id(3))).toEqual([{ from: id(3), to: id(2), kind: "link" }]);
     expect(out.retainDocKeys?.sort()).toEqual([1, 2, 3, 4].map((n) => `notion:${id(n)}`).sort());
-    expect(h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 4, excluded: 0, last_error: null });
+    expect(await h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 4, excluded: 0, last_error: null });
   });
 
   it("skips excluded pages and everything under them without fetching them, storing only the count", async () => {
@@ -141,12 +142,12 @@ describe("notion map crawl", () => {
     const h = harness(pages);
     const out = await h.run();
     expect(out.docs.map((d) => d.title)).toEqual(["例の学年", "授業内容"]);
-    expect(h.repo.pages().map((p) => p.title)).toEqual(["例の学年", "授業内容"]);
-    expect(h.rootStates.root(id(1))).toMatchObject({ pages: 2, excluded: 3 });
+    expect((await h.repo.pages()).map((p) => p.title)).toEqual(["例の学年", "授業内容"]);
+    expect(await h.rootStates.root(id(1))).toMatchObject({ pages: 2, excluded: 3 });
     expect(h.fake.calls.map((c) => c.id)).not.toContain(id(5));
     expect(h.fake.calls.map((c) => c.id)).not.toContain(id(6));
     expect(h.fake.calls.map((c) => c.id)).not.toContain(id(7));
-    expect(JSON.stringify(h.repo.pages())).not.toMatch(/個人|チーム|タスク/);
+    expect(JSON.stringify(await h.repo.pages())).not.toMatch(/個人|チーム|タスク/);
   });
 
   it("drops pages that hit the confidential terms", async () => {
@@ -155,7 +156,7 @@ describe("notion map crawl", () => {
     const h = harness(pages, { terms: ["例の秘匿語"] });
     const out = await h.run();
     expect(out.docs.map((d) => d.title)).not.toContain("第2回");
-    expect(h.repo.page(id(3))).toBeNull();
+    expect(await h.repo.page(id(3))).toBeNull();
   });
 
   it("respects the page and depth limits", async () => {
@@ -168,17 +169,17 @@ describe("notion map crawl", () => {
     pages[4]!.edited = null;
     const h = harness(pages);
     await h.run();
-    h.repo.setAnalysis(id(2), "第1回の要約", ["ループ"], 1);
-    h.repo.setAnalysis(id(4), "章の要約", ["ステート"], 1);
+    await h.repo.setAnalysis(id(2), "第1回の要約", ["ループ"], 1);
+    await h.repo.setAnalysis(id(4), "章の要約", ["ステート"], 1);
     expect((await h.run()).docs).toEqual([]);
-    expect(h.repo.page(id(2))).toMatchObject({ summary: "第1回の要約", analysis_pending: false });
+    expect(await h.repo.page(id(2))).toMatchObject({ summary: "第1回の要約", analysis_pending: false });
     // 最終更新が変わったページ・最終更新の分からないページの本文が変わったときだけ解析し直す
     pages[2]!.edited = 5000;
     pages[4]!.text = "ステートマシン (改訂)";
     const third = await h.run();
     expect(third.docs.map((d) => d.title).sort()).toEqual(["Wiki 第1章", "第1回"].sort());
-    expect(h.repo.page(id(2))).toMatchObject({ analysis_pending: true, summary: null });
-    expect(h.repo.page(id(4))).toMatchObject({ analysis_pending: true, summary: null });
+    expect(await h.repo.page(id(2))).toMatchObject({ analysis_pending: true, summary: null });
+    expect(await h.repo.page(id(4))).toMatchObject({ analysis_pending: true, summary: null });
     // 手動の取り直し (full) は全ページを解析し直す
     expect((await h.run(true)).docs).toHaveLength(4);
   });
@@ -188,14 +189,14 @@ describe("notion map crawl", () => {
     const missing = new Set<number>();
     const h = harness(pages, { roots: [1, 20], missing });
     await h.run();
-    expect(h.repo.pages(id(20))).toHaveLength(1);
+    expect(await h.repo.pages(id(20))).toHaveLength(1);
     missing.add(20);
     const out = await h.run(true);
     expect(out.docs.map((d) => d.title)).not.toContain("別の起点");
-    expect(h.repo.pages(id(20))).toHaveLength(1);
+    expect(await h.repo.pages(id(20))).toHaveLength(1);
     expect(out.retainDocKeys).toContain(`notion:${id(20)}`);
-    expect(h.rootStates.root(id(20))!.last_error).toMatch(/not reachable/);
-    expect(h.rootStates.root(id(1))!.last_error).toBeNull();
+    expect((await h.rootStates.root(id(20)))!.last_error).toMatch(/not reachable/);
+    expect((await h.rootStates.root(id(1)))!.last_error).toBeNull();
     missing.add(1);
     await expect(h.run(true)).rejects.toThrow(/all notion map roots failed/);
   });
@@ -210,7 +211,7 @@ describe("notion map crawl", () => {
     };
     const h = harness(pages);
     await h.run();
-    expect(h.repo.pages(id(1)).map((p) => p.path).sort()).toEqual(["例の攻略ページ", "例の攻略ページ > 例の章", "例の攻略ページ > 例の記事"].sort());
+    expect((await h.repo.pages(id(1))).map((p) => p.path).sort()).toEqual(["例の攻略ページ", "例の攻略ページ > 例の章", "例の攻略ページ > 例の記事"].sort());
     expect(h.fake.calls.map((c) => c.id)).not.toContain(id(9));
   });
 
@@ -219,7 +220,7 @@ describe("notion map crawl", () => {
     const out = await h.run();
     // 第1回 (2) とその配下 (3) だけが欠け、 起点と Wiki の章は残る
     expect(out.docs.map((d) => d.title)).toEqual(["例の授業資料", "Wiki 第1章"]);
-    expect(h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 2, last_error: null });
+    expect(await h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 2, last_error: null });
     expect(h.collector.lastReport()?.[0]).toMatchObject({ status: "ok", pages: 2, failedPages: 1 });
   });
 
@@ -228,8 +229,8 @@ describe("notion map crawl", () => {
     const h = harness(pages, { roots: [20, 1], unavailableAt: new Set([20]) });
     const out = await h.run();
     expect(out.docs.map((d) => d.title)).toContain("例の授業資料");
-    expect(h.rootStates.root(id(20))!.last_error).toMatch(/unavailable/);
-    expect(h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 4, last_error: null });
+    expect((await h.rootStates.root(id(20)))!.last_error).toMatch(/unavailable/);
+    expect(await h.rootStates.root(id(1))).toMatchObject({ title: "例の授業資料", pages: 4, last_error: null });
   });
 
   it("skips a sub-page that answers unavailable instead of stopping the whole Notion crawl", async () => {
@@ -243,17 +244,17 @@ describe("notion map crawl", () => {
     const pages = { ...lessonPages(), 20: { title: "別の起点", text: "別の本文" } };
     const h = harness(pages, { roots: [1, 20], failing: new Set([1]) });
     await h.run();
-    expect(h.rootStates.root(id(1))!.last_error).toMatch(/unexpected response/);
-    expect(h.rootStates.root(id(20))).toMatchObject({ title: "別の起点", pages: 1 });
+    expect((await h.rootStates.root(id(1)))!.last_error).toMatch(/unexpected response/);
+    expect(await h.rootStates.root(id(20))).toMatchObject({ title: "別の起点", pages: 1 });
   });
 
   it("stops at another configured root under a root, and lets that root read its own pages", async () => {
     // 起点 1 の配下の 第1回 (2) も起点に設定されている
     const h = harness(lessonPages(), { roots: [1, 2] });
     await h.run();
-    expect(h.repo.pages(id(1)).map((p) => p.title).sort()).toEqual(["Wiki 第1章", "例の授業資料"].sort());
-    expect(h.repo.pages(id(2)).map((p) => p.title).sort()).toEqual(["第1回", "第2回"].sort());
-    expect(h.rootStates.root(id(2))).toMatchObject({ title: "第1回", pages: 2, last_error: null });
+    expect((await h.repo.pages(id(1))).map((p) => p.title).sort()).toEqual(["Wiki 第1章", "例の授業資料"].sort());
+    expect((await h.repo.pages(id(2))).map((p) => p.title).sort()).toEqual(["第1回", "第2回"].sort());
+    expect(await h.rootStates.root(id(2))).toMatchObject({ title: "第1回", pages: 2, last_error: null });
   });
 });
 
@@ -264,17 +265,17 @@ describe("notion map in the knowledge runtime", () => {
     applyMigrations(db);
     const fake = fakeSource(lessonPages());
     const runtime = buildKnowledgeRuntime({
-      db, projects: () => [], publicProjects: () => [], confidentialTerms: async () => [],
+      db: testDbPort(db), projects: () => [], publicProjects: () => [], confidentialTerms: async () => [],
       notionRoots: () => [`${id(1)} 例の授業資料`], notionSource: fake.source,
     });
     expect(await runtime.ingest.refresh(["notion"])).toMatchObject([{ kind: "notion", status: "refreshed" }]);
-    expect(runtime.repo.list({ publicOnly: false }).every((c) => c.scope === "hq")).toBe(true);
-    const hq = runtime.select({ texts: ["ゲームループの基本について"], allowHq: true });
+    expect((await runtime.repo.list({ publicOnly: false })).every((c) => c.scope === "hq")).toBe(true);
+    const hq = await runtime.select({ texts: ["ゲームループの基本について"], allowHq: true });
     expect(hq[0]!.doc_key).toBe(`notion:${id(2)}`);
     // 第1回 の隣 (起点・第2回・Wiki 第1章) から補助的に足す (最大 2 件、 doc_key の順)
     expect(hq.slice(1).map((c) => c.doc_key)).toEqual([`notion:${id(1)}`, `notion:${id(3)}`]);
-    expect(runtime.select({ texts: ["ゲームループの基本について"], allowHq: false })).toEqual([]);
-    expect(runtime.notionRoots()).toMatchObject([{ root_id: id(1), title: "例の授業資料", pages: 4, excluded: 0 }]);
+    expect(await runtime.select({ texts: ["ゲームループの基本について"], allowHq: false })).toEqual([]);
+    expect(await runtime.notionRoots()).toMatchObject([{ root_id: id(1), title: "例の授業資料", pages: 4, excluded: 0 }]);
   });
 
   it("reports an unavailable Canalis reader without starting a real browser or Claude", async () => {
@@ -282,7 +283,7 @@ describe("notion map in the knowledge runtime", () => {
     open.push(db);
     applyMigrations(db);
     const runtime = buildKnowledgeRuntime({
-      db, projects: () => [], publicProjects: () => [], confidentialTerms: async () => [], notionRoots: () => [id(1)],
+      db: testDbPort(db), projects: () => [], publicProjects: () => [], confidentialTerms: async () => [], notionRoots: () => [id(1)],
       notionSource: { fetchPage: async () => { throw new NotionSourceUnavailable("Canalis not configured"); } },
     });
     expect(await runtime.ingest.refresh(["notion"])).toMatchObject([{ kind: "notion", status: "not-configured" }]);

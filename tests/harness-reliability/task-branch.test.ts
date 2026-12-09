@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolve } from "node:path";
 import { TaskBranchService } from "../../src/harness/reliability/task-branch-service.js";
 import { castraTargetRegistration, checkRegisteredCheckout, checkSubmittedTask, deterministicTaskRelation, describeSubmittedTask, homeRegistration, readDeclaredTask, requiresTaskBranchCheck, SUBMITTED_BOUNDARY_RECOVERY, taskStartWarning, type SubmittedPrState, type SubmittedTask } from "../../src/harness/reliability/task-branch-policy.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 import { SessionsRepo } from "../../src/db/sessions-repo.js";
 import { analyzePromptWithLocalLlm } from "../../src/harness/local-prompt-analyzer.js";
 import { Hono } from "hono";
@@ -161,7 +161,7 @@ describe("submitted work boundary", () => {
       expect(await service.gate("task-test", { tool: "Edit", cwd: submitted.repo })).toBeNull();
       sessions.mergeMetadata("task-test", { declared_task: "UI colors" });
       const app = new Hono();
-      app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(db), taskBranches: service }));
+      app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)), taskBranches: service }));
       const response = await app.request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: "task-test", action: { tool: "Edit", cwd: submitted.repo, branch: submitted.branch, filePath: resolve("fixture/a.ts") } }) });
       expect(response.status).toBe(200);
       const verdict = await response.json() as { blocked: boolean; hits: { rule: string }[] };

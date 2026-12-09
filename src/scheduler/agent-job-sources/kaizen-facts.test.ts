@@ -1,11 +1,11 @@
 import { expect, it } from "vitest";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { SqliteAgentInstructionStore } from "../../db/agent-instructions-repo.js";
 import { previousKaizenDay } from "../agent-jobs/kaizen-daily.js";
 import { CRON_JOBS } from "../cron-jobs.js";
 import { createKaizenFactsReader } from "./kaizen-facts.js";
 
-it("前日の JST 境界で失敗と停滞を集計し、自由記述や非公開の呼び名を出さない", () => {
+it("前日の JST 境界で失敗と停滞を集計し、自由記述や非公開の呼び名を出さない", async () => {
   const db = makeTestDb();
   try {
     const day = previousKaizenDay(new Date("2026-11-24T00:00:00Z"));
@@ -24,11 +24,11 @@ it("前日の JST 境界で失敗と停滞を集計し、自由記述や非公�
     db.prepare(`INSERT INTO control_cards (id, source_kind, source_key, card_kind, summary,
       state, raised_at, created_at, updated_at) VALUES ('card', 'test', 'one', 'human_action', 'private', 'open', ?, ?, ?)`)
       .run(start * 1000, start * 1000, start * 1000);
-    const instructions = new SqliteAgentInstructionStore(db);
-    instructions.insert({ id: "instruction", agent: "dots", type: "run_task", title: "private",
+    const instructions = new SqliteAgentInstructionStore(testDbPort(db));
+    await instructions.insert({ id: "instruction", agent: "dots", type: "run_task", title: "private",
       body: "private", params: "{}", created_at: "2026-11-22T14:05:00Z" });
-    instructions.markAcked("instruction", "2026-11-22T14:15:00Z");
-    instructions.requeueAckedBefore("2026-11-22T14:31:00Z", "2026-11-22T15:01:00Z");
+    await instructions.markAcked("instruction", "2026-11-22T14:15:00Z");
+    await instructions.requeueAckedBefore("2026-11-22T14:31:00Z", "2026-11-22T15:01:00Z");
     const read = createKaizenFactsReader(db, CRON_JOBS);
     db.prepare("UPDATE schema_migrations SET applied_at = ? WHERE name = 'cron-agent-job-evidence'").run(end * 1000);
     expect(read(day).instruction_requeues).toBeNull();

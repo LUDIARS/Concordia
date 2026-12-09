@@ -28,7 +28,7 @@ describe("rule engine crash guard", () => {
 
   it("event listener survives a throwing rules repo", async () => {
     const { deps, rules } = throwingDeps();
-    const engine = startRuleEngine(deps);
+    const engine = await startRuleEngine(deps);
     try {
       eventBus.emit({ type: "session.event", session_id: "s", kind: "prompt", ts: 1 });
       // async listener の rejection が漏れていればここで unhandled rejection になる
@@ -42,7 +42,7 @@ describe("rule engine crash guard", () => {
   it("tick timer survives a throwing rules repo", async () => {
     vi.useFakeTimers();
     const { deps, rules } = throwingDeps();
-    const engine = startRuleEngine(deps);
+    const engine = await startRuleEngine(deps);
     try {
       await vi.advanceTimersByTimeAsync(1100);
       expect(rules.list).toHaveBeenCalled();
@@ -72,7 +72,7 @@ describe("rule engine patrol separation (spec/feature/patrol-chat.md §5)", () =
       events: { ignoreOlderThan: vi.fn(() => 0) },
       nowMs: () => Date.now(),
     };
-    const engine = startRuleEngine({ rules, sessions, patrol } as unknown as EngineDeps);
+    const engine = await startRuleEngine({ rules, sessions, patrol } as unknown as EngineDeps);
     try {
       await vi.advanceTimersByTimeAsync(1100);
       expect(filters).toContainEqual({ enabled: true, trigger_type: "tick", execution_mode: "legacy-observe" });

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { createInstructionAccessGate } from "../agent-instructions/public-access.js";
 import { InstructionService } from "../agent-instructions/instruction-service.js";
 import { readInstructionIntakeToken } from "../agent-instructions/instruction-token.js";
@@ -13,7 +13,7 @@ const KEY = "k".repeat(40);
 function setup(options: { key?: string | null | "unreadable"; annotate?: (id: string) => Record<string, unknown> | null } = {}) {
   const db = makeTestDb();
   const clock = { now: new Date("2026-11-21T00:00:00Z") };
-  const service = new InstructionService({ store: new SqliteAgentInstructionStore(db), now: () => clock.now });
+  const service = new InstructionService({ store: new SqliteAgentInstructionStore(testDbPort(db)), now: () => clock.now });
   const stored = { value: options.key === undefined ? KEY : options.key };
   const readToken = () => readInstructionIntakeToken(() => {
     if (stored.value === "unreadable") throw new Error("secret-box: cannot decrypt");

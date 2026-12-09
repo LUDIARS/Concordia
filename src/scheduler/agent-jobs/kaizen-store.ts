@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "../../db/port/db-port.js";
+import type { DbQueryable } from "../../db/port/types.js";
 
 export interface KaizenResult {
   id: string;
@@ -16,50 +17,53 @@ export interface KaizenAttempt {
 }
 
 /** Tracks trusted cron registrations, result application and Git return work. */
-export function createKaizenStore(db: Database.Database) {
+export function createKaizenStore(db: DbQueryable) {
   return {
-    register<T extends { id: string; kind: string }>(register: () => T): T {
-      return db.transaction(() => {
-        const instruction = register();
-        if (instruction.kind === "registered") {
-          db.prepare("INSERT INTO kaizen_cloud_results (instruction_id) VALUES (?)").run(instruction.id);
-        }
-        return instruction;
-      })();
+    /**
+     * 登録した指令を結果の引き取りの対象にする。 指令の登録と同じトランザクション (tx) の中で呼ぶ
+     * (InstructionService.registerOnce の onRegistered)。
+     */
+    async track(tx: DbQueryable, instructionId: string): Promise<void> {
+      await tx.exec("INSERT INTO kaizen_cloud_results (instruction_id) VALUES (?)", [instructionId]);
     },
-    tracked(id: string): boolean {
-      return !!db.prepare("SELECT 1 FROM kaizen_cloud_results WHERE instruction_id = ?").get(id);
+    async tracked(id: string): Promise<boolean> {
+      return !!(await queryOne(db, "SELECT 1 FROM kaizen_cloud_results WHERE instruction_id = ?", [id]));
     },
-    ready(): KaizenResult[] {
-      return db.prepare(`SELECT i.id, k.started_at, k.report FROM kaizen_cloud_results k
+    async ready(): Promise<KaizenResult[]> {
+      return db.query<KaizenResult>(`SELECT i.id, k.started_at, k.report FROM kaizen_cloud_results k
         JOIN agent_instructions i ON i.id = k.instruction_id
-        WHERE i.status = 'done' AND k.posted_at IS NULL ORDER BY i.finished_at LIMIT 20`).all() as KaizenResult[];
+        WHERE i.status = 'done' AND k.posted_at IS NULL ORDER BY i.finished_at LIMIT 20`);
     },
-    claim(id: string, now: number): boolean {
-      return db.prepare("UPDATE kaizen_cloud_results SET started_at = ? WHERE instruction_id = ? AND started_at IS NULL")
-        .run(now, id).changes === 1;
+    async claim(id: string, now: number): Promise<boolean> {
+      const result = await db.exec(
+        "UPDATE kaizen_cloud_results SET started_at = ? WHERE instruction_id = ? AND started_at IS NULL",
+        [now, id],
+      );
+      return result.changes === 1;
     },
-    recordReport(id: string, report: string): void {
-      db.prepare("UPDATE kaizen_cloud_results SET report = ? WHERE instruction_id = ? AND report IS NULL").run(report, id);
+    async recordReport(id: string, report: string): Promise<void> {
+      await db.exec("UPDATE kaizen_cloud_results SET report = ? WHERE instruction_id = ? AND report IS NULL", [report, id]);
     },
-    markPosted(id: string, now: number): void {
-      db.prepare("UPDATE kaizen_cloud_results SET posted_at = ? WHERE instruction_id = ?").run(now, id);
+    async markPosted(id: string, now: number): Promise<void> {
+      await db.exec("UPDATE kaizen_cloud_results SET posted_at = ? WHERE instruction_id = ?", [now, id]);
     },
-    reserveAttempt(attempt: KaizenAttempt): void {
-      db.prepare(`INSERT INTO kaizen_cloud_attempts (id, repository_key, project, title, task_reference, expires_at)
-        VALUES (@id, @repository_key, @project, @title, @task_reference, @expires_at)`).run(attempt);
+    async reserveAttempt(attempt: KaizenAttempt): Promise<void> {
+      await db.exec(`INSERT INTO kaizen_cloud_attempts (id, repository_key, project, title, task_reference, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?)`, [
+        attempt.id, attempt.repository_key, attempt.project, attempt.title, attempt.task_reference, attempt.expires_at,
+      ]);
     },
-    pendingAttempts(): KaizenAttempt[] {
-      return db.prepare(`SELECT id, repository_key, project, title, task_reference, expires_at
-        FROM kaizen_cloud_attempts WHERE finished_at IS NULL ORDER BY expires_at`).all() as KaizenAttempt[];
+    async pendingAttempts(): Promise<KaizenAttempt[]> {
+      return db.query<KaizenAttempt>(`SELECT id, repository_key, project, title, task_reference, expires_at
+        FROM kaizen_cloud_attempts WHERE finished_at IS NULL ORDER BY expires_at`);
     },
-    finishAttempt(id: string, now: number): void {
-      db.prepare("UPDATE kaizen_cloud_attempts SET finished_at = ? WHERE id = ?").run(now, id);
+    async finishAttempt(id: string, now: number): Promise<void> {
+      await db.exec("UPDATE kaizen_cloud_attempts SET finished_at = ? WHERE id = ?", [now, id]);
     },
-    prune(before: number): void {
-      db.prepare(`DELETE FROM kaizen_cloud_results WHERE NOT EXISTS
-        (SELECT 1 FROM agent_instructions WHERE id = kaizen_cloud_results.instruction_id)`).run();
-      db.prepare("DELETE FROM kaizen_cloud_attempts WHERE finished_at < ?").run(before);
+    async prune(before: number): Promise<void> {
+      await db.exec(`DELETE FROM kaizen_cloud_results WHERE NOT EXISTS
+        (SELECT 1 FROM agent_instructions WHERE id = kaizen_cloud_results.instruction_id)`);
+      await db.exec("DELETE FROM kaizen_cloud_attempts WHERE finished_at < ?", [before]);
     },
   };
 }

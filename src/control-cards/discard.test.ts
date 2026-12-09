@@ -153,9 +153,9 @@ describe("同期での破棄 (実装メモ 14、CC-V5-INV-08)", () => {
     expect(delivered).toHaveLength(1);
     const registered: Array<Record<string, unknown>> = [];
     const settings = new Map<string, string>();
-    createTriageDispatch({
+    await createTriageDispatch({
       repo: h.repo, isEnabled: () => true, state: { get: (key) => settings.get(key) ?? null, set: (key, value) => { settings.set(key, value); } },
-      register: (input) => { registered.push(input.params ?? {}); return { id: "inst-1" }; }, instructionStatus: () => null, now: () => NOW, log,
+      register: async (input) => { registered.push(input.params ?? {}); return { id: "inst-1" }; }, instructionStatus: async () => null, now: () => NOW, log,
     }).tick();
     expect(JSON.stringify(registered)).not.toContain(discarded.id);
     expect(h.service.bySession("ended")).toEqual([]);

@@ -1,4 +1,4 @@
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { loadCorpus, type CachedCorpusScope } from "../knowledge-search/corpus.js";
 import { rankDocuments } from "../knowledge-search/rank.js";
 import type { DiscussionMaterial } from "./answer-policy.js";
@@ -7,8 +7,8 @@ import augurContract_7d1c5d44 from './answer-local.contract.js'; /* augur-inject
 
 const limits = { limit: 3, maxBytes: 24_000 };
 
-export function readDiscussionLocalMaterial(db: Database, question: string, scope: CachedCorpusScope): DiscussionMaterial[] {
-  const docs = loadCorpus(db, scope)
+export async function readDiscussionLocalMaterial(db: DbQueryable, question: string, scope: CachedCorpusScope): Promise<DiscussionMaterial[]> {
+  const docs = (await loadCorpus(db, scope))
     .filter(doc => doc.title.trim() && doc.body.trim())
     .map(doc => ({ ...doc, okf: doc.intrinsicOkf }));
   return rankDocuments(question, docs, limits).map(({ doc }) => ({

@@ -17,7 +17,7 @@ export function answerDiscussionQuestions(input: {
   repo: ReturnType<typeof discussionAnswerRepository>;
   sourcesForTeam: (teamId: string) => DiscussionNotionSources | null;
   readNotion: (sources: DiscussionNotionSources, question: string, signal: AbortSignal, stillEligible: () => boolean) => Promise<DiscussionMaterial[]>;
-  readLocal: (sources: DiscussionNotionSources, question: string) => DiscussionMaterial[];
+  readLocal: (sources: DiscussionNotionSources, question: string) => Promise<DiscussionMaterial[]>;
   run: DiscussionRunner;
   owns: (post: DiscussionQuestionPost) => boolean;
   warn: (message: string) => void;
@@ -51,7 +51,7 @@ export function answerDiscussionQuestions(input: {
       let local: DiscussionMaterial[] = [];
       if (sources.localNotionRootPageIds.length || sources.includeKnowledgeFlow) {
         try {
-          local = input.readLocal(sources, post.text);
+          local = await input.readLocal(sources, post.text);
         } catch {
           warn("local knowledge read");
         }

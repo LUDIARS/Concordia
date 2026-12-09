@@ -121,15 +121,17 @@ export function createLearningJournalSync(deps: {
   const sent = new Map<string, string>();
   return {
     async sync() {
-      const days = deps.repo.recentLearningDays(deps.days ?? PATROL_LEARNING_JOURNAL_DAYS);
+      const days = await deps.repo.recentLearningDays(deps.days ?? PATROL_LEARNING_JOURNAL_DAYS);
       // 見る範囲から外れた日の署名は持たない
       for (const day of [...sent.keys()]) if (!days.includes(day)) sent.delete(day);
       for (const day of days) {
-        const runs = deps.repo.listRunsByDay(day);
+        const runs = await deps.repo.listRunsByDay(day);
         if (runs.length === 0) continue;
         const signature = runs.map((r) => `${r.run_id}:${r.status}`).join("|");
         if (sent.get(day) === signature) continue;
-        const body = renderLearningJournal(day, runs, (runId) => deps.repo.sourcesForRun(runId));
+        const sources = new Map<string, readonly LearningSourceRow[]>();
+        for (const run of runs) sources.set(run.run_id, await deps.repo.sourcesForRun(run.run_id));
+        const body = renderLearningJournal(day, runs, (runId) => sources.get(runId) ?? []);
         const result = await deps.journal.putDiarySection(day, PATROL_LEARNING_JOURNAL_SOURCE, body);
         if (result.ok) {
           sent.set(day, signature);

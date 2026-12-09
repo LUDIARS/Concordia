@@ -70,7 +70,7 @@ export interface RulesApiDeps {
 /** 子会社の存在確認と巡回の既定値 (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md)。 */
 export interface RuleOwnersLookup {
   exists(subsidiaryId: string): boolean;
-  defaults(subsidiaryId: string): SubsidiaryPatrolDefaults | null;
+  defaults(subsidiaryId: string): Promise<SubsidiaryPatrolDefaults | null>;
 }
 
 const NO_SOURCES: SourceLookup = { has: () => false, describe: () => null };
@@ -78,10 +78,10 @@ const NO_SOURCES: SourceLookup = { has: () => false, describe: () => null };
 export function rulesRouter(deps: RulesApiDeps): Hono {
   const app = new Hono();
   const sources: SourceLookup = deps.patrol?.sources ?? NO_SOURCES;
-  const recordVersion = (rule: RuleRow, note: string) => deps.versions?.record(rule, "human", note);
-  const inheritFor = (subsidiaryId: string | null | undefined) =>
-    subsidiaryId ? deps.owners?.defaults(subsidiaryId) ?? null : null;
-  const serializeRule = (r: RuleRow) => serialize(r, deps.patrol?.runs ?? null, sources, inheritFor(r.subsidiary_id));
+  const recordVersion = async (rule: RuleRow, note: string) => deps.versions?.record(rule, "human", note);
+  const inheritFor = async (subsidiaryId: string | null | undefined) =>
+    subsidiaryId ? await deps.owners?.defaults(subsidiaryId) ?? null : null;
+  const serializeRule = async (r: RuleRow) => serialize(r, deps.patrol?.runs ?? null, sources, await inheritFor(r.subsidiary_id));
   /** 持ち主の指定が妥当か。 不正なら理由。 */
   const ownerError = (subsidiaryId: string | null | undefined): string | null => {
     if (!subsidiaryId) return null;
@@ -95,12 +95,14 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
   }
 
   // ?subsidiary_id=<id> で子会社、 ?head_office=1 で本社、 未指定で全社。
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const subsidiaryId = c.req.query("subsidiary_id");
     const headOffice = c.req.query("head_office") === "1";
     if (subsidiaryId && headOffice) return c.json({ error: "subsidiary_id and head_office are exclusive" }, 400);
     const filter = subsidiaryId ? { subsidiary_id: subsidiaryId } : headOffice ? { subsidiary_id: null } : {};
-    return c.json({ rules: deps.rules.list(filter).map(serializeRule) });
+    const serialized = [];
+    for (const rule of await deps.rules.list(filter)) serialized.push(await serializeRule(rule));
+    return c.json({ rules: serialized });
   });
 
   app.put("/", async (c) => {
@@ -108,7 +110,7 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
     const parsed = RuleInput.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const r = parsed.data;
-    if (deps.rules.find(r.id)) return c.json({ error: "id already exists; use PATCH /:id to update" }, 409);
+    if (await deps.rules.find(r.id)) return c.json({ error: "id already exists; use PATCH /:id to update" }, 409);
     const version = r.config_version ?? 1;
     if (version === 2 && !deps.patrol) return c.json({ error: "patrol_unavailable" }, 503);
     const def: RuleDefinition = {
@@ -129,14 +131,14 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
     const owner = ownerError(def.subsidiary_id);
     if (owner) return c.json({ error: "invalid_subsidiary", reason: owner }, 400);
     // 発火前の決定的レビュー (LLM 不使用). 落ちれば理由付きで拒否.
-    const review = validateRuleDefinition(def, sources, inheritFor(def.subsidiary_id));
+    const review = validateRuleDefinition(def, sources, await inheritFor(def.subsidiary_id));
     if (!review.ok) {
-      deps.rules.log({ rule_id: r.id, action: "error", actor: "human", detail: `rejected by review: ${review.reason}` });
+      await deps.rules.log({ rule_id: r.id, action: "error", actor: "human", detail: `rejected by review: ${review.reason}` });
       return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
     }
     // 巡回 rule は投稿副作用を持つので、 明示しない限り無効で保存する (preview で確かめてから有効化)。
     const enabled = r.enabled ?? version === 1;
-    const inserted = deps.rules.insert({
+    const inserted = await deps.rules.insert({
       id: def.id,
       description: def.description,
       trigger_type: def.trigger_type,
@@ -153,25 +155,25 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
       action_config: def.action_config,
       subsidiary_id: def.subsidiary_id ?? null,
     });
-    recordVersion(inserted, "created");
-    deps.rules.log({
+    await recordVersion(inserted, "created");
+    await deps.rules.log({
       rule_id: r.id,
       action: "add",
       actor: "human",
       detail: `${enabled ? "added via API (enabled)" : "proposed via API (disabled)"} v${version}`,
     });
     eventBus.emit({ type: "rule.changed", rule_id: r.id, action: "add", ts: nowSec() });
-    return c.json({ rule: serializeRule(inserted) });
+    return c.json({ rule: await serializeRule(inserted) });
   });
 
   app.delete("/:id", async (c) => {
     const id = c.req.param("id");
     const body = await c.req.json().catch(() => ({}));
     const reason = typeof body?.reason === "string" ? body.reason : null;
-    const ok = deps.rules.remove(id, "human", reason);
+    const ok = await deps.rules.remove(id, "human", reason);
     if (!ok) return c.json({ error: "not_found" }, 404);
-    deps.patrol?.runs.cancelInFlight(id, "rule removed", nowSec());
-    deps.rules.log({ rule_id: id, action: "remove", actor: "human", detail: reason ?? undefined });
+    await deps.patrol?.runs.cancelInFlight(id, "rule removed", nowSec());
+    await deps.rules.log({ rule_id: id, action: "remove", actor: "human", detail: reason ?? undefined });
     eventBus.emit({ type: "rule.changed", rule_id: id, action: "remove", ts: nowSec() });
     return c.json({ ok: true });
   });
@@ -179,7 +181,7 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
   // PATCH /v1/rules/:id  — 更新後の全体を検証し、 版を進めて保存する
   app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    const cur = deps.rules.find(id);
+    const cur = await deps.rules.find(id);
     if (!cur || cur.removed_at) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);
@@ -212,12 +214,12 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
     };
     const owner = ownerError(merged.subsidiary_id);
     if (owner) return c.json({ error: "invalid_subsidiary", reason: owner }, 400);
-    const review = validateRuleDefinition(merged, sources, inheritFor(merged.subsidiary_id));
+    const review = validateRuleDefinition(merged, sources, await inheritFor(merged.subsidiary_id));
     if (!review.ok) {
-      deps.rules.log({ rule_id: id, action: "error", actor: "human", detail: `edit rejected by review: ${review.reason}` });
+      await deps.rules.log({ rule_id: id, action: "error", actor: "human", detail: `edit rejected by review: ${review.reason}` });
       return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
     }
-    const updated = deps.rules.updateWithRevision(id, cur.revision, {
+    const updated = await deps.rules.updateWithRevision(id, cur.revision, {
       description: merged.description,
       trigger_type: merged.trigger_type,
       tick_sec: merged.tick_sec,
@@ -231,13 +233,13 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
       action_config: merged.action_config,
       subsidiary_id: merged.subsidiary_id ?? null,
     });
-    if (!updated) return c.json({ error: "revision_conflict", revision: deps.rules.find(id)?.revision ?? null }, 409);
+    if (!updated) return c.json({ error: "revision_conflict", revision: (await deps.rules.find(id))?.revision ?? null }, 409);
     // 間隔が変わった可能性があるので次回期日は作り直させる。
-    deps.rules.setNextDue(id, null);
-    recordVersion(updated, "edited");
-    deps.rules.log({ rule_id: id, action: "add", actor: "human", detail: `edited via API (rev ${updated.revision})` });
+    await deps.rules.setNextDue(id, null);
+    await recordVersion(updated, "edited");
+    await deps.rules.log({ rule_id: id, action: "add", actor: "human", detail: `edited via API (rev ${updated.revision})` });
     eventBus.emit({ type: "rule.changed", rule_id: id, action: "toggle", ts: nowSec() });
-    return c.json({ rule: serializeRule(updated) });
+    return c.json({ rule: await serializeRule(updated) });
   });
 
   // POST /v1/rules/assist  — partial rule を AI に補完してもらう (insert はしない、結果のみ返す)
@@ -294,33 +296,33 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
 
   app.post("/:id/toggle", async (c) => {
     const id = c.req.param("id");
-    const cur = deps.rules.find(id);
+    const cur = await deps.rules.find(id);
     if (!cur || cur.removed_at) return c.json({ error: "not_found" }, 404);
     const next = !cur.enabled;
     if (next) {
       // 有効化の前に現在の設定を検証し直す (素材元の登録状況も変わり得る)。
       if (cur.config_version === 2 && !deps.patrol) return c.json({ error: "patrol_unavailable" }, 503);
-      const review = validateRuleDefinition(cur, sources, inheritFor(cur.subsidiary_id));
+      const review = validateRuleDefinition(cur, sources, await inheritFor(cur.subsidiary_id));
       if (!review.ok) return c.json({ error: "rule_review_failed", reason: review.reason }, 422);
     }
-    const updated = cur.config_version === 2 ? deps.rules.toggleWithRevision(id, next) : (deps.rules.toggle(id, next), deps.rules.find(id));
-    if (!next) deps.patrol?.runs.cancelInFlight(id, "rule disabled", nowSec());
-    if (next) deps.rules.setNextDue(id, null);
-    if (updated && cur.config_version === 2) recordVersion(updated, next ? "enabled" : "disabled");
-    deps.rules.log({
+    const updated = cur.config_version === 2 ? await deps.rules.toggleWithRevision(id, next) : (await deps.rules.toggle(id, next), await deps.rules.find(id));
+    if (!next) await deps.patrol?.runs.cancelInFlight(id, "rule disabled", nowSec());
+    if (next) await deps.rules.setNextDue(id, null);
+    if (updated && cur.config_version === 2) await recordVersion(updated, next ? "enabled" : "disabled");
+    await deps.rules.log({
       rule_id: id,
       action: "add",
       actor: "human",
       detail: `toggle: ${next ? "enabled" : "disabled"}`,
     });
     eventBus.emit({ type: "rule.changed", rule_id: id, action: "toggle", ts: nowSec() });
-    return c.json({ rule: serializeRule(deps.rules.find(id)!) });
+    return c.json({ rule: await serializeRule((await deps.rules.find(id))!) });
   });
 
-  app.get("/log", (c) => {
+  app.get("/log", async (c) => {
     const raw = Number(c.req.query("limit") ?? "100");
     const limit = Number.isInteger(raw) ? Math.min(Math.max(raw, 1), 200) : 100;
-    return c.json({ logs: deps.rules.recentLogs(limit) });
+    return c.json({ logs: await deps.rules.recentLogs(limit) });
   });
 
   return app;
@@ -345,14 +347,14 @@ export function readinessOf(
  * action_config は保存された形 (引き継ぐ項目は書かれていなければ無い)、 effective_config は
  * 持ち主の子会社 → 全体の既定値で埋めた実行時の値。 編集は action_config を元に行う。
  */
-export function serialize(
+export async function serialize(
   r: RuleRow,
   runs: Pick<RuleRunsRepo, "list"> | null,
   sources: SourceLookup,
   inherit?: SubsidiaryPatrolDefaults | null,
 ) {
   const config = r.config_version === 2 ? parseActionConfig(r.action_config, inherit) : null;
-  const last = runs ? runs.list({ rule_id: r.id, limit: 1 }).runs[0] ?? null : null;
+  const last = runs ? (await runs.list({ rule_id: r.id, limit: 1 })).runs[0] ?? null : null;
   return {
     id: r.id,
     description: r.description,

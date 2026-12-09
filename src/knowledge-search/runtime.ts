@@ -5,7 +5,7 @@
  * SRP: 配線だけ。 判断は rank/answer/command、 手順は search-use-case/tagger。
  */
 
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { OneShotRunner } from "../rules/render-patrol.js";
 import { loadCorpus } from "./corpus.js";
 import { knowledgeSearchRequestStore } from "./request-store.js";
@@ -24,11 +24,11 @@ export interface KnowledgeSearchRuntime {
   trial(input: { requestId: number; authorized: boolean }, spawner: TrialSpawnPort): Promise<TrialOutcome>;
 }
 
-export function buildKnowledgeSearchRuntime(deps: { db: Database; runner: OneShotRunner; nowSec?: () => number; log?: { warn(message: string): void } }): KnowledgeSearchRuntime {
+export function buildKnowledgeSearchRuntime(deps: { db: DbQueryable; runner: OneShotRunner; nowSec?: () => number; log?: { warn(message: string): void } }): KnowledgeSearchRuntime {
   const nowSec = deps.nowSec ?? (() => Math.floor(Date.now() / 1000));
   const requests = knowledgeSearchRequestStore(deps.db);
   const tags = knowledgeSearchTagStore(deps.db);
-  const loadDocs = () => attachTags(loadCorpus(deps.db), tags);
+  const loadDocs = async () => attachTags(await loadCorpus(deps.db), tags);
   let tagging = false;
   return {
     trial: (input, spawner) => startKnowledgeTrial({ requests, spawner }, input),
@@ -37,7 +37,7 @@ export function buildKnowledgeSearchRuntime(deps: { db: Database; runner: OneSho
       if (tagging) return 0;
       tagging = true;
       try {
-        return await tagNextDocuments({ loadDocs: () => loadCorpus(deps.db), store: tags, runner: deps.runner, nowSec, ...(deps.log ? { log: deps.log } : {}) });
+        return await tagNextDocuments({ loadDocs: async () => loadCorpus(deps.db), store: tags, runner: deps.runner, nowSec, ...(deps.log ? { log: deps.log } : {}) });
       } finally {
         tagging = false;
       }

@@ -39,12 +39,12 @@ export function isHumanMessage(msg: ChatMessageRow): boolean {
   return meta.origin === "human";
 }
 
-export function acceptInbound(ports: Pick<PatrolPorts, "chat" | "conversations" | "nowMs">, messageId: number): InboundResult {
+export async function acceptInbound(ports: Pick<PatrolPorts, "chat" | "conversations" | "nowMs">, messageId: number): Promise<InboundResult> {
   const msg = ports.chat.findById(messageId);
   if (!msg) return { accepted: false, reason: "message not found" };
   if (msg.in_reply_to === null) return { accepted: false, reason: "not a reply" };
   if (!isHumanMessage(msg)) return { accepted: false, reason: "not a human message" };
-  const conv = ports.conversations.findByBotMessage(msg.in_reply_to);
+  const conv = await ports.conversations.findByBotMessage(msg.in_reply_to);
   if (!conv) return { accepted: false, reason: "not a patrol conversation" };
   const now = nowSecOf(ports);
   if (conv.status !== "open" || now >= conv.expires_at) return { accepted: false, reason: "conversation closed" };
@@ -53,7 +53,7 @@ export function acceptInbound(ports: Pick<PatrolPorts, "chat" | "conversations" 
   if (externalChannelOfMessage(msg) !== externalChannelOfMessage(ports.chat.findById(conv.root_chat_id))) {
     return { accepted: false, reason: "different destination" };
   }
-  if (!ports.conversations.recordInbound(msg.id, conv.conversation_id, now)) {
+  if (!await ports.conversations.recordInbound(msg.id, conv.conversation_id, now)) {
     return { accepted: false, reason: "already received" };
   }
   return { accepted: true, conversationId: conv.conversation_id };

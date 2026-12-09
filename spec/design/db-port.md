@@ -139,5 +139,22 @@ C-3 (委託・control・cost) で口へ移したもの:
 | `DelegationRunSyncReader` (`delegation_runs` の同期の読み取り) | チャットの読みモデル、依頼窓口 (desk) のカード、Discord の `routeEvent` の同期の判定 | C-4 |
 | `isDelegationRunOver` (`delegation_runs` と `sessions` の同期の読み取り) | taskflow の受け入れ判定 (`TaskflowStateRepo.claimActioExecution` の同期のトランザクションの中) | taskflow の状態の repo を移す段 |
 | `DelegationTemplatePromptSyncStore` (テンプレ本文の同期の読み書き) | 注入元エディタ。本文の書き換えと編集履歴 (`MajorInjectRepo`) を 1 つの同期のトランザクションで書くため | C-5 |
+| `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (`ChatRepo` を移すときにそちらへ寄せる) |
+| 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 |
+| merge return の受付で遮断器をトランザクションの前に読む | `MergeReturnService.observe`。遮断器の repo (`CircuitBreakerRepository`) がまだ同期のため | management を移す段 (C-5 の続き) |
 
 組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない。
+
+C-5 の 1 本目 (rules・knowledge と、同じトランザクションに入る周り) で口へ移したもの:
+
+- ルールと巡回: `RulesRepo`・`RuleRunsRepo`・`RuleConversationsRepo`・`RuleServiceEventsRepo`・`RuleVersionsRepo`・`PatrolLearningRepo`・`HarnessRulesRepo`・`SubsidiaryPatrolDefaultsRepo`・`SkillsRepo`。
+  巡回の 1 周 (patrol-cycle)・学習 (patrol-learning-loop)・ルールの API も await に直した。
+- 知識: `ChatKnowledgeRepo`・`NotionMapRepo`・`NotionMapRootsRepo`、ナレッジ検索の corpus・要求の台帳・タグの台帳。
+  チームの相談への回答の手元資料 (`readDiscussionLocalMaterial`) もこの口で読む。
+- Agent の指令: `SqliteAgentInstructionStore` と kaizen の台帳 (`createKaizenStore`)。指令の登録と同じトランザクションで書く行は
+  `InstructionService.registerOnce` の `onRegistered`、または `registerInTransaction` で書く。指令の出来事はコミットの後に流す。
+- Conflux: `ConfluxRepository`・`MergeReturnRepository`。merge return の受付 (記録・build の予約・指令の登録) を 1 つのトランザクションで書く。
+- 定期の仕事: `startSupervisedInterval` は前の回 (Promise を返す tick) が終わっていなければ次の回を飛ばす (同期から非同期に変わった仕事が重ならないように)。
+
+移行の間の注意: 同期の repo は、別の処理の口のトランザクションが開いている間に呼ぶと見張りに止められる (§5)。
+merge return の受付は、遮断器を読むところで止められると何も書かずに失敗し、次の観測 (60 秒後) でやり直す。

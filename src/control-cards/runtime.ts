@@ -34,8 +34,8 @@ export interface ControlCardsRuntimeDeps {
   projectOf: (sessionId: string) => string | null;
   webUrl: (path: string) => string;
   instructions: {
-    register: (input: RegisterInput) => { id: string };
-    status: (id: string) => string | null;
+    register: (input: RegisterInput) => Promise<{ id: string }>;
+    status: (id: string) => Promise<string | null>;
     subscribe: (listener: InstructionEventListener) => () => void;
   };
   /** 依頼窓口のスレッドが無いときの催促の届け先 (管制チャンネル)。送れたら true。 */
@@ -80,7 +80,7 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
   async function tick(): Promise<void> {
     if (!deps.isEnabled()) return;
     syncControlCards({ repo, sources, sessionEnded, ownership: () => readCardOwnership(deps.db), now: Date.now, id: randomUUID, onChange, log: deps.log });
-    try { triage.tick(); } catch (error) { deps.log.warn(`card_triage dispatch failed: ${String(error)}`); }
+    try { await triage.tick(); } catch (error) { deps.log.warn(`card_triage dispatch failed: ${String(error)}`); }
     await runReminders({ repo, delivery, now: Date.now, isQuietHours: (ms) => isQuietHours(new Date(ms)), log: deps.log });
   }
 

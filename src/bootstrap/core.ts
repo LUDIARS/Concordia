@@ -761,15 +761,15 @@ export async function startBackend(): Promise<BackendHandle> {
   const tasks = new TasksRepo(db);
   const escalations = new EscalationRepo(db);
   const chat = new ChatRepo(db);
-  const skills = new SkillsRepo(db);
-  const rules = new RulesRepo(db);
+  const skills = new SkillsRepo(dbPort);
+  const rules = new RulesRepo(dbPort);
   // 巡回チャットの子会社ごとの既定値 (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md §2)。
-  const subsidiaryPatrolDefaults = new SubsidiaryPatrolDefaultsRepo(db);
+  const subsidiaryPatrolDefaults = new SubsidiaryPatrolDefaultsRepo(dbPort);
   // 巡回チャット (spec/feature/patrol-chat.md)。 Tendentia の接続先は Excubitor topology が配る TENDENTIA_URL。
   // 巡回チャットの知識 (spec/feature/patrol-chat.md「知識」)。 LUDIARS 内部・Revisor・Notion を定期的に取り込んで DB に置く。
   // projectCodesRepo / adminState / readMetaSetting / revisorClient は下で組み立てるので、 呼び出し時に解決する。
   const chatKnowledge = buildKnowledgeRuntime({
-    db,
+    db: dbPort,
     projects: () => projectCodesRepo.list().map((row) => ({
       code: row.code,
       project: row.project,
@@ -813,13 +813,14 @@ export async function startBackend(): Promise<BackendHandle> {
   }, KNOWLEDGE_TICK_MS);
   chatKnowledgeTimer.unref?.();
   // Slack のナレッジ検索 (spec/feature/slack-knowledge-search.md)。 OKF タグの付与は本体だけで進める (chat-worker は検索のみ)。
-  const knowledgeSearch = buildKnowledgeSearchRuntime({ db, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } });
+  const knowledgeSearch = buildKnowledgeSearchRuntime({ db: dbPort, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } });
   const knowledgeSearchTagTimer = setInterval(() => {
     void knowledgeSearch.tagTick().catch((err: unknown) => log.warn({ err }, "knowledge search tagging failed"));
   }, KNOWLEDGE_SEARCH_TAG_TICK_MS);
   knowledgeSearchTagTimer.unref?.();
   const patrolRuntime = buildPatrolRuntime({
-    db,
+    db: dbPort,
+    legacyDb: db,
     chat,
     rules,
     knowledge: chatKnowledge,
@@ -838,8 +839,8 @@ export async function startBackend(): Promise<BackendHandle> {
     log: { warn: (m) => log.warn(m) },
     // rule の持ち主 (子会社) の既定値と稼働状態、 個別チャンネルの配送先 guild。
     owners: {
-      defaults: (subsidiaryId) => {
-        const row = subsidiaryPatrolDefaults.get(subsidiaryId);
+      defaults: async (subsidiaryId) => {
+        const row = await subsidiaryPatrolDefaults.get(subsidiaryId);
         const parsed = row ? parseSubsidiaryDefaults(row.config) : null;
         return parsed?.ok ? parsed.defaults : null;
       },
@@ -933,7 +934,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const delegationRunSync = new DelegationRunSyncReader(db);
   const modelCatalog = new ModelCatalogRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
-  const harnessRepo = new HarnessRulesRepo(db);
+  const harnessRepo = new HarnessRulesRepo(dbPort);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
   const staffRepo = new StaffRepo(db);
   // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
@@ -2041,7 +2042,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 公開経由の鍵は設定 > 実行環境で人間が入れ、 schema_meta に secret-box で暗号化して置く (API は値を返さない)。
   // 要求ごとに読むので差し替えは再起動なしで効く。 復号できなければ throw → 全部断る。
   // 鍵は全宛先 (muse / dots) で共用する (2026-11-23 neco 指示「鍵は1つでいい」)。
-  const agentInstructions = createAgentInstructionsRuntime(db, process.env, () => adminState.store.get(INSTRUCTION_INTAKE_TOKEN_SETTING));
+  const agentInstructions = createAgentInstructionsRuntime(dbPort, process.env, () => adminState.store.get(INSTRUCTION_INTAKE_TOKEN_SETTING));
   const logArchiveDir = process.env.CONCORDIA_LOG_ARCHIVE_DIR || join(dirname(dbPath), "log-archive");
   // 人の発言・プロンプトを含む保管庫の保存期間 (spec/data/log-retention.md §2)。期間の env が不正なら起動で止める。
   // チャンネルアーカイブの置き場は archiveStaleChannels (src/discord/session-channel.ts) の既定と同じ。
@@ -2356,7 +2357,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   // 管制セッション (spec/feature/control-session.md)。既定 OFF、session.control_session_enabled で ON。
   const controlLog = createChildLogger("control-session");
-  const externalBridges = () => readExternalBridges({
+  const externalBridges = async () => readExternalBridges({
     muse: agentInstructions.museEvidence,
     conflux: conflux.hookEvidence,
     playtest_review: () => ({
@@ -2548,6 +2549,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const isAutoCheckSuppressed = (session: SessionRow): boolean =>
     isSessionAutoCheckDisabled(session) || controlRuntime.isControlSession(session) || isDeskResident(session.metadata);
   discordBotDeps = {
+    dbPort,
     actioTriage: { repository: triageRepository, runtime: taskflowTriage, canRun: canRunTriage },
     listAutoLoopCategories: readAutoLoopCategories,
     teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },
@@ -2833,8 +2835,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 公開ホスト (spec/feature/web-sso.md)。設定が欠けていれば readWebSsoConfig が投げて起動を止める。
   const webSsoConfig = readWebSsoConfig(process.env);
   const webSso = webSsoConfig ? createWebSsoGate(webSsoConfig) : null;
-  const conflux = createConfluxRuntime({
-    db, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
+  const conflux = await createConfluxRuntime({
+    db: dbPort, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
     revisor: revisorClient, publicHost: webSsoConfig?.publicHost,
     breaker: () => managementRuntime.breaker.snapshot(),
     instructions: agentInstructions.routes.service,
@@ -2880,7 +2882,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const musePlaytestRelay = startMusePlaytestRelay({
     db,
     subscribe: agentInstructions.subscribeEvents,
-    instructionType: (id) => agentInstructions.routes.service.get(id)?.type ?? null,
+    instructionType: async (id) => (await agentInstructions.routes.service.get(id))?.type ?? null,
     enabled: () => readMetaSetting("playtest_notify.muse_relay_enabled") !== "false" && readMetaSetting("playtest_notify.muse_relay_enabled") !== "0",
     voluptas: () => readVoluptasConnection({ url: readMetaSetting("services.voluptas_url"), token: adminState.store.get("services.voluptas_ai_playtest_token") }),
     announce: (event) => announcePlaytestReview(playtestAnnounce, event),
@@ -2924,7 +2926,7 @@ export async function startBackend(): Promise<BackendHandle> {
     dailyGoals: dailyGoalRuntime.service,
     autoLoop: autoLoopRuntime,
     taskflowTriage,
-    controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
+    controlSession: { ...controlRuntime.api, externalBridges, mergeReturns: async () => conflux.recentMergeReturns((id) => musePlaytestRelay.viewOf(id)), sessionProgress: v5.sessionProgress },
     desk: v5.deskApi,
     ioVoice: createIoVoiceRuntime(),
     controlCards: v5.cardsApi,
@@ -3020,7 +3022,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // (2026-10-02 neco 指示)。 Concordia はワークスペース直下 (E:/Document/Ars/Concordia) で動くので 2 つ上に置く。
     consultWorkspaceRoot,
     // 本社の相談の開始時に添える社内資料の地図 (Notion 記事マップ。 tech-consultation.md §6.5)。
-    consultKnowledgeContext: () => chatKnowledge.consultContext(),
+    consultKnowledgeContext: async () => chatKnowledge.consultContext(),
     consultationPublications,
     consultationDrive,
     privateConsultations: new PrivateConsultationsRepo(db),
@@ -3233,7 +3235,7 @@ export async function startBackend(): Promise<BackendHandle> {
     return handle;
   }
 
-  function startPostListenBackground(): void {
+  async function startPostListenBackground(): Promise<void> {
     if (shuttingDown) return;
     registerPostListenWorkflowBindings();
     recoverLegacyNudgeConfirmations(repo);
@@ -3670,7 +3672,7 @@ export async function startBackend(): Promise<BackendHandle> {
       }),
     );
     trackPostListenHandle(
-      startRuleEngine({
+      await startRuleEngine({
         rules,
         sessions: repo,
         rulesDisabled: () => !adminState.getRulesEnabled() || isCostBlocked(),
@@ -3759,12 +3761,12 @@ export async function startBackend(): Promise<BackendHandle> {
         cwd: workspaceRootDefault ?? process.cwd(),
       })),
     );
-    const kaizenStore = createKaizenStore(db);
+    const kaizenStore = createKaizenStore(dbPort);
     const kaizenProjects = () => new Map(projectCodesRepo.list().map((project) => [project.code, project.repo_path]));
     const getKaizenCloud = () => kaizenCloud;
     const kaizenRuntime = createKaizenRuntime({
       store: kaizenStore,
-      instruction: (id) => agentInstructions.routes.service.record(id),
+      instruction: async (id) => agentInstructions.routes.service.record(id),
       cloud: getKaizenCloud,
       enabled: (job) => !federation.isSiteRole() && adminState.getCronJobAgent(job) === "dots",
       ports: {
@@ -3898,7 +3900,7 @@ export async function startBackend(): Promise<BackendHandle> {
       {
         name: "seed-domain-data",
         run: async () => {
-          seedDefaultRules(rules);
+          await seedDefaultRules(rules);
           const delegationIdentifiers = adminState.getDelegationIdentifiers();
           majorInjectEditor.migrateKnownSeedTemplates(delegationIdentifiers);
           await seedDelegationTemplates(delegationRepo, delegationIdentifiers);
@@ -3909,16 +3911,16 @@ export async function startBackend(): Promise<BackendHandle> {
             "ludiars-review-weekly",
           );
           seedModelCatalog(modelCatalog);
-          seedHarnessRules(harnessRepo);
+          await seedHarnessRules(harnessRepo);
           seedInjectManuals(injectManualsRepo);
         },
       },
       {
         name: "reset-runtime-ownership",
-        run: () => {
+        run: async () => {
           const resetCount = repo.resetAllWsClients(wsReceivers.entries());
           if (resetCount > 0) log.info({ count: resetCount }, "ws_clients reset after listen");
-          startPostListenBackground();
+          await startPostListenBackground();
         },
       },
       {

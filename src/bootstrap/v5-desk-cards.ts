@@ -86,8 +86,8 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     projectOf: deps.projectOf,
     webUrl,
     instructions: {
-      register: (input) => deps.instructions.service.register(input),
-      status: (id) => deps.instructions.service.get(id)?.status ?? null,
+      register: async (input) => deps.instructions.service.register(input),
+      status: async (id) => (await deps.instructions.service.get(id))?.status ?? null,
       subscribe: deps.instructions.subscribe,
     },
     postToControlChannel: deps.postToControlChannel,

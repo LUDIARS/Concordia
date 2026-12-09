@@ -41,19 +41,19 @@ export function harnessRulesRouter(deps: HarnessRulesApiDeps): Hono {
 
   const serialize = (r: HarnessRuleRow) => ({ ...r, enabled: r.enabled === 1, builtin: r.builtin === 1 });
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const all = c.req.query("all") === "1";
     const teamId = (c.req.query("team_id") ?? "").trim();
     const departmentId = (c.req.query("department_id") ?? "").trim();
     // scope=all は全部署の行も含める (監査・棚卸し用)。 既定では部署行を出さない。
     const includeAllScopes = c.req.query("scope") === "all";
     return c.json({
-      rules: deps.repo.list({
+      rules: (await deps.repo.list({
         includeDisabled: all,
         teamId: teamId || undefined,
         departmentId: departmentId || undefined,
         includeAllScopes,
-      }).map(serialize),
+      })).map(serialize),
     });
   });
 
@@ -62,22 +62,22 @@ export function harnessRulesRouter(deps: HarnessRulesApiDeps): Hono {
     const parsed = CreateSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     // ダッシュボード追加は常に非 builtin (builtin は seed 専用)。
-    const row = deps.repo.create({ ...parsed.data, builtin: false });
+    const row = await deps.repo.create({ ...parsed.data, builtin: false });
     return c.json({ rule: serialize(row) }, 201);
   });
 
   app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const row = deps.repo.update(id, parsed.data);
+    const row = await deps.repo.update(id, parsed.data);
     return c.json({ rule: row ? serialize(row) : null });
   });
 
-  app.delete("/:id", (c) => {
-    const r = deps.repo.remove(c.req.param("id"));
+  app.delete("/:id", async (c) => {
+    const r = await deps.repo.remove(c.req.param("id"));
     if (!r.ok) {
       const status = r.reason === "not_found" ? 404 : 409;
       return c.json({ error: r.reason }, status);

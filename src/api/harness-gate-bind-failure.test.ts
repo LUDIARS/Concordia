@@ -1,7 +1,7 @@
 /** gate がリポ文脈を解けない (detached HEAD) とき、素の 5xx ではなく理由付きの deny を返す。 */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { harnessSessionRouter } from "./harness-session.js";
@@ -12,7 +12,7 @@ import { bindFailureDenial } from "./harness-gate-bind-failure.js";
 function makeApp(projectPolicy: (cwd: string) => Promise<never>) {
   const db = makeTestDb();
   const app = new Hono();
-  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(db), projectPolicy }));
+  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)), projectPolicy }));
   return app;
 }
 const gate = (app: Hono) => app.request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" },

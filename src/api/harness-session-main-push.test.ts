@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { createHarnessBlackbox } from "../harness/blackbox-engine.js";
@@ -25,17 +25,17 @@ function repository(name: string, branch: string): string {
   return path;
 }
 
-function makeApp() {
+async function makeApp() {
   const db = makeTestDb();
-  const rules = new HarnessRulesRepo(db);
-  seedHarnessRules(rules);
+  const rules = new HarnessRulesRepo(testDbPort(db));
+  await seedHarnessRules(rules);
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules, blackbox: createHarnessBlackbox(db) }));
   return app;
 }
 
 async function rulesFor(command: string, branch: string, extra: Record<string, unknown> = {}): Promise<string[]> {
-  const res = await makeApp().request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" },
+  const res = await (await makeApp()).request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ action: { tool: "Bash", command, cwd: dir, branch, ...extra }, session_id: "sess-push" }) });
   const body = await res.json() as { hits: Array<{ rule: string; decision: string }> };
   return body.hits.filter((hit) => hit.rule === "no-main-push").map((hit) => hit.decision);

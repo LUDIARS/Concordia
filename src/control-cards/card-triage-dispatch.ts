@@ -23,9 +23,9 @@ export interface TriageDispatchPorts {
   repo: ControlCardsRepository;
   isEnabled: () => boolean;
   state: { get(key: string): string | null; set(key: string, value: string): void };
-  register: (input: RegisterInput) => { id: string };
+  register: (input: RegisterInput) => Promise<{ id: string }>;
   /** 指令の現在の状態。見つからなければ null。 */
-  instructionStatus: (id: string) => string | null;
+  instructionStatus: (id: string) => Promise<string | null>;
   now: () => number;
   log: { info(message: string): void; warn(message: string): void };
 }
@@ -48,10 +48,10 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
 
   return {
     /** 巡回ごとに呼ぶ。積むべきときだけ 1 件登録する。 */
-    tick(): TriageDispatchDecision {
+    async tick(): Promise<TriageDispatchDecision> {
       const open = ports.repo.listOpen();
       const current = state();
-      const status = current.instruction_id ? ports.instructionStatus(current.instruction_id) : null;
+      const status = current.instruction_id ? await ports.instructionStatus(current.instruction_id) : null;
       const nowMs = ports.now();
       const fingerprint = triageFingerprint(open);
       const decision = decideTriageDispatch({
@@ -60,7 +60,7 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
       });
       if (decision.kind !== "register") return decision;
       const params = buildTriageParams(open, nowMs);
-      const registered = ports.register({
+      const registered = await ports.register({
         agent: "dots",
         type: "card_triage",
         title: `管制カードの捌き (${open.length} 件)`,

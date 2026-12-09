@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable, DbValue } from "./port/types.js";
 
 export type TriggerType = "tick" | "event";
 
@@ -68,9 +69,9 @@ export interface RuleLogRow {
 }
 
 export class RulesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  insert(input: Omit<
+  async insert(input: Omit<
     RuleRow,
     | "added_at" | "removed_at" | "removed_by" | "removed_reason" | "last_fired_at" | "enabled"
     | "config_version" | "revision" | "execution_mode" | "action_config"
@@ -81,18 +82,14 @@ export class RulesRepo {
     execution_mode?: ExecutionMode;
     action_config?: string | null;
     subsidiary_id?: string | null;
-  }): RuleRow {
+  }): Promise<RuleRow> {
     const now = Math.floor(Date.now() / 1000);
-    this.db
-      .prepare(
-        `INSERT INTO rules(
+    await this.db.exec(`INSERT INTO rules(
           id, description, trigger_type, tick_sec, event_kind, conditions,
           instructions, target, cooldown_sec, last_fired_at, enabled,
           added_at, added_by, config_version, execution_mode, action_config, subsidiary_id
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO NOTHING`,
-      )
-      .run(
+        ON CONFLICT(id) DO NOTHING`, [
         input.id,
         input.description ?? null,
         input.trigger_type,
@@ -109,40 +106,40 @@ export class RulesRepo {
         input.execution_mode ?? "legacy-observe",
         input.action_config ?? null,
         input.subsidiary_id ?? null,
-      );
-    return this.find(input.id)!;
+    ]);
+    return (await this.find(input.id))!;
   }
 
-  find(id: string): RuleRow | null {
+  async find(id: string): Promise<RuleRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM rules WHERE id = ?`).get(id) as RuleRow | undefined) ?? null
+      (await queryOne<RuleRow>(this.db, `SELECT * FROM rules WHERE id = ?`, [id])) ?? null
     );
   }
 
-  list(filter: {
+  async list(filter: {
     enabled?: boolean;
     trigger_type?: TriggerType;
     execution_mode?: ExecutionMode;
     /** 子会社 ID で絞る。 null は本社 (subsidiary_id IS NULL)、 undefined は全社。 */
     subsidiary_id?: string | null;
-  } = {}): RuleRow[] {
+  } = {}): Promise<RuleRow[]> {
     const where: string[] = [];
-    const args: unknown[] = [];
+    const args: DbValue[] = [];
     if (filter.subsidiary_id === null) where.push("subsidiary_id IS NULL");
     else if (filter.subsidiary_id !== undefined) { where.push("subsidiary_id = ?"); args.push(filter.subsidiary_id); }
     if (filter.execution_mode) { where.push("execution_mode = ?"); args.push(filter.execution_mode); }
     if (filter.enabled !== undefined) { where.push("enabled = ?"); args.push(filter.enabled ? 1 : 0); }
     if (filter.trigger_type) { where.push("trigger_type = ?"); args.push(filter.trigger_type); }
     const sql = `SELECT * FROM rules ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY added_at DESC`;
-    return this.db.prepare(sql).all(...args) as RuleRow[];
+    return await this.db.query<RuleRow>(sql, args);
   }
 
-  toggle(id: string, enabled: boolean): void {
-    this.db.prepare(`UPDATE rules SET enabled = ? WHERE id = ?`).run(enabled ? 1 : 0, id);
+  async toggle(id: string, enabled: boolean): Promise<void> {
+    await this.db.exec(`UPDATE rules SET enabled = ? WHERE id = ?`, [enabled ? 1 : 0, id]);
   }
 
   /** human/ai 編集用. id / added_at / added_by / removed_* / last_fired_at は触らない. */
-  updateRule(
+  async updateRule(
     id: string,
     patch: {
       description?: string | null;
@@ -154,9 +151,9 @@ export class RulesRepo {
       target?: string | null;
       cooldown_sec?: number;
     },
-  ): boolean {
+  ): Promise<boolean> {
     const sets: string[] = [];
-    const args: unknown[] = [];
+    const args: DbValue[] = [];
     if (patch.description !== undefined)  { sets.push("description = ?");  args.push(patch.description); }
     if (patch.trigger_type !== undefined) { sets.push("trigger_type = ?"); args.push(patch.trigger_type); }
     if (patch.tick_sec !== undefined)     { sets.push("tick_sec = ?");     args.push(patch.tick_sec); }
@@ -167,7 +164,7 @@ export class RulesRepo {
     if (patch.cooldown_sec !== undefined) { sets.push("cooldown_sec = ?"); args.push(patch.cooldown_sec); }
     if (sets.length === 0) return false;
     args.push(id);
-    const r = this.db.prepare(`UPDATE rules SET ${sets.join(", ")} WHERE id = ?`).run(...args);
+    const r = await this.db.exec(`UPDATE rules SET ${sets.join(", ")} WHERE id = ?`, args);
     return Number(r.changes ?? 0) > 0;
   }
 
@@ -176,7 +173,7 @@ export class RulesRepo {
    * description / instructions / target / cooldown / tick_sec / event_kind / conditions を更新.
    * removed 済 rule は更新しない (retire を尊重).
    */
-  updateSystemDefaults(input: {
+  async updateSystemDefaults(input: {
     id: string;
     description: string | null;
     trigger_type: TriggerType;
@@ -186,10 +183,8 @@ export class RulesRepo {
     instructions: string;
     target: string | null;
     cooldown_sec: number;
-  }): boolean {
-    const r = this.db
-      .prepare(
-        `UPDATE rules SET
+  }): Promise<boolean> {
+    const r = await this.db.exec(`UPDATE rules SET
            description  = ?,
            trigger_type = ?,
            tick_sec     = ?,
@@ -198,9 +193,7 @@ export class RulesRepo {
            instructions = ?,
            target       = ?,
            cooldown_sec = ?
-         WHERE id = ? AND added_by = 'system' AND removed_at IS NULL`,
-      )
-      .run(
+         WHERE id = ? AND added_by = 'system' AND removed_at IS NULL`, [
         input.description,
         input.trigger_type,
         input.tick_sec,
@@ -210,7 +203,7 @@ export class RulesRepo {
         input.target,
         input.cooldown_sec,
         input.id,
-      );
+    ]);
     return Number(r.changes ?? 0) > 0;
   }
 
@@ -218,9 +211,9 @@ export class RulesRepo {
    * 版付き更新 (compare-and-set)。 expectedRevision が現在値と一致した時だけ書き、 revision を 1 増やす。
    * 一致しなければ null (呼び出し側が 409 にする)。
    */
-  updateWithRevision(id: string, expectedRevision: number, patch: RuleDefinitionPatch): RuleRow | null {
+  async updateWithRevision(id: string, expectedRevision: number, patch: RuleDefinitionPatch): Promise<RuleRow | null> {
     const sets: string[] = ["revision = revision + 1"];
-    const args: unknown[] = [];
+    const args: DbValue[] = [];
     for (const key of PATCHABLE_COLUMNS) {
       const value = patch[key];
       if (value === undefined) continue;
@@ -228,56 +221,46 @@ export class RulesRepo {
       args.push(value);
     }
     args.push(id, expectedRevision);
-    const r = this.db
-      .prepare(`UPDATE rules SET ${sets.join(", ")} WHERE id = ? AND revision = ? AND removed_at IS NULL`)
-      .run(...args);
-    return Number(r.changes ?? 0) > 0 ? this.find(id) : null;
+    const r = await this.db.exec(`UPDATE rules SET ${sets.join(", ")} WHERE id = ? AND revision = ? AND removed_at IS NULL`, args);
+    return Number(r.changes ?? 0) > 0 ? await this.find(id) : null;
   }
 
   /** 有効/無効を版付きで切り替える。 無効化は固定版より優先するので revision も進める。 */
-  toggleWithRevision(id: string, enabled: boolean): RuleRow | null {
-    this.db.prepare(`UPDATE rules SET enabled = ?, revision = revision + 1 WHERE id = ?`).run(enabled ? 1 : 0, id);
+  async toggleWithRevision(id: string, enabled: boolean): Promise<RuleRow | null> {
+    await this.db.exec(`UPDATE rules SET enabled = ?, revision = revision + 1 WHERE id = ?`, [enabled ? 1 : 0, id]);
     return this.find(id);
   }
 
-  setNextDue(id: string, ts: number | null): void {
-    this.db.prepare(`UPDATE rules SET next_due_at = ? WHERE id = ?`).run(ts, id);
+  async setNextDue(id: string, ts: number | null): Promise<void> {
+    await this.db.exec(`UPDATE rules SET next_due_at = ? WHERE id = ?`, [ts, id]);
   }
 
   /** 試行 (成否問わず) と最後の投稿成功を分けて残す。 last_fired_at は成功の証拠にしない。 */
-  markAttempt(id: string, ts: number, posted: boolean): void {
-    this.db
-      .prepare(`UPDATE rules SET last_attempt_at = ?${posted ? ", last_posted_at = ?" : ""} WHERE id = ?`)
-      .run(...(posted ? [ts, ts, id] : [ts, id]));
+  async markAttempt(id: string, ts: number, posted: boolean): Promise<void> {
+    await this.db.exec(`UPDATE rules SET last_attempt_at = ?${posted ? ", last_posted_at = ?" : ""} WHERE id = ?`, (posted ? [ts, ts, id] : [ts, id]));
   }
 
-  setLastFired(id: string, ts: number): void {
-    this.db.prepare(`UPDATE rules SET last_fired_at = ? WHERE id = ?`).run(ts, id);
+  async setLastFired(id: string, ts: number): Promise<void> {
+    await this.db.exec(`UPDATE rules SET last_fired_at = ? WHERE id = ?`, [ts, id]);
   }
 
-  remove(id: string, by: string, reason: string | null): boolean {
+  async remove(id: string, by: string, reason: string | null): Promise<boolean> {
     const now = Math.floor(Date.now() / 1000);
-    const r = this.db
-      .prepare(`UPDATE rules SET enabled = 0, removed_at = ?, removed_by = ?, removed_reason = ? WHERE id = ?`)
-      .run(now, by, reason, id);
+    const r = await this.db.exec(`UPDATE rules SET enabled = 0, removed_at = ?, removed_by = ?, removed_reason = ? WHERE id = ?`, [now, by, reason, id]);
     return Number(r.changes ?? 0) > 0;
   }
 
-  log(input: { rule_id: string | null; action: RuleLogRow["action"]; detail?: string; actor: RuleLogRow["actor"] }): void {
-    this.db
-      .prepare(`INSERT INTO rules_log(ts, rule_id, action, detail, actor) VALUES (?, ?, ?, ?, ?)`)
-      .run(Math.floor(Date.now() / 1000), input.rule_id, input.action, input.detail ?? null, input.actor);
+  async log(input: { rule_id: string | null; action: RuleLogRow["action"]; detail?: string; actor: RuleLogRow["actor"] }): Promise<void> {
+    await this.db.exec(`INSERT INTO rules_log(ts, rule_id, action, detail, actor) VALUES (?, ?, ?, ?, ?)`, [Math.floor(Date.now() / 1000), input.rule_id, input.action, input.detail ?? null, input.actor]);
   }
 
-  recentLogs(limit = 100): RuleLogRow[] {
-    return this.db
-      .prepare(`SELECT * FROM rules_log ORDER BY ts DESC LIMIT ?`)
-      .all(limit) as RuleLogRow[];
+  async recentLogs(limit = 100): Promise<RuleLogRow[]> {
+    return await this.db.query<RuleLogRow>(`SELECT * FROM rules_log ORDER BY ts DESC LIMIT ?`, [limit]);
   }
 
   /** cutoff より古い監査ログを削除する。rule 定義本体は保持する。 */
-  purgeLogsOlderThan(cutoffTs: number): number {
-    const result = this.db.prepare(`DELETE FROM rules_log WHERE ts < ?`).run(cutoffTs);
+  async purgeLogsOlderThan(cutoffTs: number): Promise<number> {
+    const result = await this.db.exec(`DELETE FROM rules_log WHERE ts < ?`, [cutoffTs]);
     return Number(result.changes ?? 0);
   }
 }
@@ -316,10 +299,10 @@ const DEFAULT_TICK_RULE = {
  *
  * 過去の `default-5sec-tick` (古い 5秒 tick) が残っていれば自動 retire する.
  */
-export function seedDefaultRules(repo: RulesRepo): void {
-  const existing = repo.find(DEFAULT_TICK_RULE.id);
+export async function seedDefaultRules(repo: RulesRepo): Promise<void> {
+  const existing = await repo.find(DEFAULT_TICK_RULE.id);
   if (!existing) {
-    repo.insert({
+    await repo.insert({
       id: DEFAULT_TICK_RULE.id,
       description: DEFAULT_TICK_RULE.description,
       trigger_type: DEFAULT_TICK_RULE.trigger_type,
@@ -331,7 +314,7 @@ export function seedDefaultRules(repo: RulesRepo): void {
       cooldown_sec: DEFAULT_TICK_RULE.cooldown_sec,
       added_by: "system",
     });
-    repo.log({ rule_id: DEFAULT_TICK_RULE.id, action: "add", actor: "system", detail: "seeded (5min)" });
+    await repo.log({ rule_id: DEFAULT_TICK_RULE.id, action: "add", actor: "system", detail: "seeded (5min)" });
   } else if (
     existing.added_by === "system" &&
     !existing.removed_at &&
@@ -342,7 +325,7 @@ export function seedDefaultRules(repo: RulesRepo): void {
       existing.conditions !== DEFAULT_TICK_RULE.conditions ||
       existing.target !== DEFAULT_TICK_RULE.target)
   ) {
-    const updated = repo.updateSystemDefaults({
+    const updated = await repo.updateSystemDefaults({
       id: DEFAULT_TICK_RULE.id,
       description: DEFAULT_TICK_RULE.description,
       trigger_type: DEFAULT_TICK_RULE.trigger_type,
@@ -354,7 +337,7 @@ export function seedDefaultRules(repo: RulesRepo): void {
       cooldown_sec: DEFAULT_TICK_RULE.cooldown_sec,
     });
     if (updated) {
-      repo.log({
+      await repo.log({
         rule_id: DEFAULT_TICK_RULE.id,
         action: "add",
         actor: "system",
@@ -364,10 +347,10 @@ export function seedDefaultRules(repo: RulesRepo): void {
   }
 
   // 過去の 5sec tick rule を retire
-  const old = repo.find("default-5sec-tick");
+  const old = await repo.find("default-5sec-tick");
   if (old && !old.removed_at) {
-    repo.remove("default-5sec-tick", "system", "replaced by default-tick (5min interval)");
-    repo.log({
+    await repo.remove("default-5sec-tick", "system", "replaced by default-tick (5min interval)");
+    await repo.log({
       rule_id: "default-5sec-tick",
       action: "remove",
       actor: "system",

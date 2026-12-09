@@ -25,7 +25,7 @@ import { createAgentResultIntake } from "./agent-result-intake.js";
 import type { CronJobDefinition } from "./cron-jobs.js";
 
 export interface AgentDispatchRuntimeDeps extends Pick<AgentJobSources, "prepareMailSweep" | "kaizenFacts" | "kaizenProjectCodes"> {
-  kaizenStore?: Pick<KaizenStore, "register" | "tracked">;
+  kaizenStore?: Pick<KaizenStore, "track" | "tracked">;
   instructions: Pick<InstructionService, "registerOnce" | "record" | "listUnreceivedBefore" | "closeUnreceived" | "lastDoneSummary">;
   subscribeEvents: (listener: InstructionEventListener) => () => void;
   settings: {
@@ -77,17 +77,18 @@ export function createAgentDispatchRuntime(deps: AgentDispatchRuntimeDeps): Agen
     jobs: registry,
     isSiteRole: deps.isSiteRole,
     instructions: {
-      registerOnce: (input) => {
-        const register = () => deps.instructions.registerOnce(input);
-        return deps.kaizenStore && !deps.isSiteRole() && input.agent === "dots" && isScheduledCloudProposalJob(input.params.job)
-          ? deps.kaizenStore.register(register) : register();
+      registerOnce: async (input) => {
+        const kaizenStore = deps.kaizenStore;
+        const track = kaizenStore && !deps.isSiteRole() && input.agent === "dots" && isScheduledCloudProposalJob(input.params.job);
+        // 結果を引き取る指令は、 登録と同じトランザクションで引き取りの台帳にも載せる。
+        return deps.instructions.registerOnce(input, track ? { onRegistered: async (tx, id) => kaizenStore.track(tx, id) } : {});
       },
     },
     templateTitle: deps.templateTitle,
     log: logPort,
   });
   const intake = createAgentResultIntake({
-    paramsOf: (id) => deps.instructions.record(id)?.params ?? null,
+    paramsOf: async (id) => (await deps.instructions.record(id))?.params ?? null,
     jobs: registry,
     post: deps.post,
     ...(deps.kaizenStore ? { trackedKaizen: deps.kaizenStore.tracked } : {}),

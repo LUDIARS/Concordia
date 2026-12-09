@@ -265,7 +265,7 @@ async function main(): Promise<void> {
     hasRevisorWorkflowToken: () => Boolean(resolveRevisorToken()),
   });
   const subsidiaryRepo = new SubsidiaryRepo(db);
-  const harnessRepo = new HarnessRulesRepo(db);
+  const harnessRepo = new HarnessRulesRepo(dbPort);
   const teamsRepo = new TeamsRepo(db);
   const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
@@ -313,6 +313,7 @@ async function main(): Promise<void> {
 
   const discordGatewayPool = new DiscordGatewayPool();
   const discordDeps: DiscordBotDeps = {
+    dbPort,
     listAutoLoopCategories: () => listActioCategories(actioTransport),
     db,
     delegation: delegationRepo,
@@ -382,7 +383,7 @@ async function main(): Promise<void> {
   const slackDeps: SlackBotDeps = {
     db,
     // ナレッジ検索は検索だけ (OKF タグの付与は Cc 本体が進める)。
-    knowledgeSearch: buildKnowledgeSearchRuntime({ db, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } }),
+    knowledgeSearch: buildKnowledgeSearchRuntime({ db: dbPort, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } }),
     readModel,
     slackConfigRepo: slackConfig,
     concordiaUrl,

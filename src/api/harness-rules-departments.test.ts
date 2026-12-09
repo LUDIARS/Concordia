@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { harnessRulesRouter } from "./harness-rules.js";
 
 // 部署に絞ったハーネスルール (spec/feature/departments.md §6 / §7)。
 describe("harnessRulesRouter department scope", () => {
   function makeApp() {
-    const repo = new HarnessRulesRepo(makeTestDb());
+    const repo = new HarnessRulesRepo(testDbPort(makeTestDb()));
     return { repo, app: new Hono().route("/v1/harness-rules", harnessRulesRouter({ repo })) };
   }
   const post = (body: unknown): RequestInit => ({
@@ -25,9 +25,9 @@ describe("harnessRulesRouter department scope", () => {
 
   it("hides department rows by default and adds them by department or scope=all", async () => {
     const { app, repo } = makeApp();
-    repo.create({ kind: "block", title: "global", description: "g", sort_order: 0 });
-    repo.create({ kind: "block", title: "dev", description: "d", department_id: "dept-dev", sort_order: 1 });
-    repo.create({ kind: "block", title: "ops", description: "o", department_id: "dept-ops", sort_order: 2 });
+    await repo.create({ kind: "block", title: "global", description: "g", sort_order: 0 });
+    await repo.create({ kind: "block", title: "dev", description: "d", department_id: "dept-dev", sort_order: 1 });
+    await repo.create({ kind: "block", title: "ops", description: "o", department_id: "dept-ops", sort_order: 2 });
     const titles = async (query: string) =>
       ((await (await app.request(`/v1/harness-rules${query}`)).json()) as { rules: Array<{ title: string }> }).rules.map((r) => r.title);
 

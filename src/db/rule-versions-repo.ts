@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 import type { RuleRow } from "./rules-repo.js";
 
 /**
@@ -41,29 +42,21 @@ export function snapshotOf(rule: RuleRow): RuleDefinitionSnapshot {
 }
 
 export class RuleVersionsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** 同じ (rule, revision) は一度だけ残す。 */
-  record(rule: RuleRow, actor: string, note: string | null, nowSec = Math.floor(Date.now() / 1000)): void {
-    this.db
-      .prepare(
-        `INSERT INTO rule_versions(rule_id, revision, snapshot, actor, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(rule_id, revision) DO NOTHING`,
-      )
-      .run(rule.id, rule.revision, JSON.stringify(snapshotOf(rule)), actor, note, nowSec);
+  async record(rule: RuleRow, actor: string, note: string | null, nowSec = Math.floor(Date.now() / 1000)): Promise<void> {
+    await this.db.exec(`INSERT INTO rule_versions(rule_id, revision, snapshot, actor, note, created_at)
+         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(rule_id, revision) DO NOTHING`, [rule.id, rule.revision, JSON.stringify(snapshotOf(rule)), actor, note, nowSec]);
   }
 
-  list(ruleId: string, limit = 50): RuleVersionRow[] {
-    return this.db
-      .prepare(`SELECT * FROM rule_versions WHERE rule_id = ? ORDER BY revision DESC LIMIT ?`)
-      .all(ruleId, Math.min(Math.max(1, limit), 200)) as RuleVersionRow[];
+  async list(ruleId: string, limit = 50): Promise<RuleVersionRow[]> {
+    return await this.db.query<RuleVersionRow>(`SELECT * FROM rule_versions WHERE rule_id = ? ORDER BY revision DESC LIMIT ?`, [ruleId, Math.min(Math.max(1, limit), 200)]);
   }
 
-  find(ruleId: string, revision: number): RuleVersionRow | null {
+  async find(ruleId: string, revision: number): Promise<RuleVersionRow | null> {
     return (
-      (this.db
-        .prepare(`SELECT * FROM rule_versions WHERE rule_id = ? AND revision = ?`)
-        .get(ruleId, revision) as RuleVersionRow | undefined) ?? null
+      (await queryOne<RuleVersionRow>(this.db, `SELECT * FROM rule_versions WHERE rule_id = ? AND revision = ?`, [ruleId, revision])) ?? null
     );
   }
 }

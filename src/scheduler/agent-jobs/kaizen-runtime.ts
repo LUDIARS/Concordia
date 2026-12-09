@@ -15,7 +15,7 @@ const RETENTION_MS = 90 * 86_400_000;
 
 export function createKaizenRuntime(deps: {
   store: KaizenStore;
-  instruction(id: string): InstructionRecord | null;
+  instruction(id: string): Promise<InstructionRecord | null>;
   cloud: () => KaizenCloud | undefined;
   enabled(job: ScheduledCloudOrigin): boolean;
   ports: KaizenApplierPorts;
@@ -33,13 +33,13 @@ export function createKaizenRuntime(deps: {
       if (!cloud) throw new Error("cloud_target_not_ready");
       const journal = await cloud.runtime.attemptJournal(scope, attempt.id);
       if (!journal.intent) {
-        deps.store.finishAttempt(attempt.id, deps.now());
+        await deps.store.finishAttempt(attempt.id, deps.now());
         return; // The applier reports pre-intent failures.
       }
       try {
         const receipt = await cloud.runtime.collect(scope, attempt.id) as { state?: string };
         if (receipt.state === "review_submitted") {
-          deps.store.finishAttempt(attempt.id, deps.now());
+          await deps.store.finishAttempt(attempt.id, deps.now());
           return;
         }
         reason = "Revisor の受付を確認できません。再提出前に照合してください";
@@ -56,20 +56,20 @@ export function createKaizenRuntime(deps: {
     }
     deps.ports.card({ key: attempt.id, project: attempt.project,
       summary: `${reason} ／ ${attempt.task_reference} ／ ${neutralizeLine(attempt.title, 100)}` });
-    deps.store.finishAttempt(attempt.id, deps.now());
+    await deps.store.finishAttempt(attempt.id, deps.now());
   }
 
   async function tick(active: () => boolean): Promise<void> {
-    deps.store.prune(deps.now() - RETENTION_MS);
-    for (const row of deps.store.ready()) {
+    await deps.store.prune(deps.now() - RETENTION_MS);
+    for (const row of await deps.store.ready()) {
       if (!active()) return;
       let report = row.report;
       if (report === null) {
-        const record = deps.instruction(row.id);
+        const record = await deps.instruction(row.id);
         const job = parseCronInstructionParams(record?.params)?.job;
         if (!record || record.status !== "done" || record.agent !== "dots" || record.type !== "run_task"
           || !isScheduledCloudProposalJob(job) || isClosedByConcordia(record.resultDetail)) {
-          deps.store.markPosted(row.id, deps.now());
+          await deps.store.markPosted(row.id, deps.now());
           continue;
         }
         if (row.started_at !== null) {
@@ -77,14 +77,14 @@ export function createKaizenRuntime(deps: {
           report = `${neutralizeLine(record.title, 100)} ${row.id} — 処理が中断しました。Actio のタスクと Cloud 受付を照合してください。`;
           deps.ports.card({ key: row.id, project: null, summary: report });
         } else {
-          if (!deps.store.claim(row.id, deps.now())) continue;
+          if (!await deps.store.claim(row.id, deps.now())) continue;
           report = await applyKaizenResult(record, deps.ports, () => active() && deps.enabled(job), job);
         }
-        deps.store.recordReport(row.id, report);
+        await deps.store.recordReport(row.id, report);
       }
-      if (active() && await deps.post(report)) deps.store.markPosted(row.id, deps.now());
+      if (active() && await deps.post(report)) await deps.store.markPosted(row.id, deps.now());
     }
-    for (const attempt of deps.store.pendingAttempts()) {
+    for (const attempt of await deps.store.pendingAttempts()) {
       if (!active()) return;
       await collect(attempt);
     }

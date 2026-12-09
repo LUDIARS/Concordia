@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { BuildInput, BuildJob, MergeReturnBuildInput, SpawnInput } from "./models.js";
 import { isMergeCommit, mergeReturnKey } from "./merge-return-policy.js";
 import { buildIdentity, receiptMatch } from "./policy.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { ConfluxRepository } from "./repository.js";
 import type { SessionReceipt } from "./models.js";
 
@@ -28,10 +29,10 @@ export class ConfluxRequests {
     spawnWaitMs?: number;
   }) {}
 
-  lookup(key: string): SpawnOutcome {
-    const entry = this.repo.spawn(key);
+  async lookup(key: string): Promise<SpawnOutcome> {
+    const entry = await this.repo.spawn(key);
     if (!entry) return { status: 404, error: "spawn_not_found" };
-    const session = this.repo.reconcileSpawn(entry);
+    const session = await this.repo.reconcileSpawn(entry);
     if (session) return { accepted: true, session_id: session.id, run_id: entry.run_id, status: session.status };
     return entry.state === "failed" ? { status: 409, error: "spawn_failed" } : pending;
   }
@@ -39,36 +40,36 @@ export class ConfluxRequests {
   async spawn(input: SpawnInput): Promise<SpawnOutcome> {
     const key = input.idempotency_key;
     const digest = fingerprint(input);
-    const match = receiptMatch(this.repo.spawn(key)?.fingerprint, digest);
+    const match = receiptMatch((await this.repo.spawn(key))?.fingerprint, digest);
     if (match === "conflict") return { status: 409, error: "idempotency_conflict" };
     if (match === "same") return this.lookup(key);
     const rejection = this.deps.canSpawn(input);
     if (rejection) return rejection;
     const enrollment = randomUUID();
-    if (!this.repo.reserveSpawn(key, digest, randomUUID(), enrollment)) {
-      return receiptMatch(this.repo.spawn(key)?.fingerprint, digest) === "same"
-        ? this.lookup(key) : { status: 409, error: "idempotency_conflict" };
+    if (!await this.repo.reserveSpawn(key, digest, randomUUID(), enrollment)) {
+      return receiptMatch((await this.repo.spawn(key))?.fingerprint, digest) === "same"
+        ? await this.lookup(key) : { status: 409, error: "idempotency_conflict" };
     }
     try {
       if (!await this.deps.launch(input, enrollment)) {
-        this.repo.finishLaunch(key, "failed");
+        await this.repo.finishLaunch(key, "failed");
         return this.lookup(key);
       }
     } catch {
       // A thrown launcher error does not prove the process was never started.
-      this.repo.finishLaunch(key, "uncertain");
+      await this.repo.finishLaunch(key, "uncertain");
       return this.lookup(key);
     }
     const until = Date.now() + (this.deps.spawnWaitMs ?? 5_000);
-    let result = this.lookup(key);
+    let result = await this.lookup(key);
     while (result === pending && Date.now() < until) {
       await delay(100);
-      result = this.lookup(key);
+      result = await this.lookup(key);
     }
     return result;
   }
 
-  build(input: BuildInput): { accepted: true } | ConfluxError {
+  async build(input: BuildInput): Promise<{ accepted: true } | ConfluxError> {
     const identity = buildIdentity(input.dedupe_key, input.commit);
     const branch = `evolution/${input.tide}/${input.variant}`;
     if (!identity || (input.branch && input.branch !== branch && input.branch !== `${branch}/main`)) {
@@ -77,16 +78,17 @@ export class ConfluxRequests {
     return this.queueBuild({ ...input, ...identity }, input);
   }
 
-  buildForMerge(input: MergeReturnBuildInput): { accepted: true } | ConfluxError {
+  /** db: merge return の受付と同じトランザクションに載せるときに渡す。 */
+  async buildForMerge(input: MergeReturnBuildInput, db?: DbQueryable): Promise<{ accepted: true } | ConfluxError> {
     if (!isMergeCommit(input.merge_commit_sha) || input.dedupe_key !== mergeReturnKey(input)
       || !input.branch || input.branch.length > 200) return { status: 400, error: "invalid_build_target" };
-    return this.queueBuild({ ...input, commit: input.merge_commit_sha, merge_return: true }, input);
+    return this.queueBuild({ ...input, commit: input.merge_commit_sha, merge_return: true }, input, db);
   }
 
-  private queueBuild(job: BuildJob, input: BuildInput | MergeReturnBuildInput): { accepted: true } | ConfluxError {
+  private async queueBuild(job: BuildJob, input: BuildInput | MergeReturnBuildInput, db?: DbQueryable): Promise<{ accepted: true } | ConfluxError> {
     if (!this.deps.canBuild(job.project_code)) return { status: 403, error: "build_not_enabled" };
     const digest = fingerprint({ ...input, platforms: [...new Set(input.platforms)].sort() });
-    const stored = this.repo.queueBuild(job, digest, (this.deps.now ?? Date.now)());
+    const stored = await this.repo.queueBuild(job, digest, (this.deps.now ?? Date.now)(), db);
     return receiptMatch(stored, digest) === "same" ? { accepted: true } : { status: 409, error: "dedupe_conflict" };
   }
 }

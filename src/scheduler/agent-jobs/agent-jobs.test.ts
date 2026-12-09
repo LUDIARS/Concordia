@@ -27,7 +27,7 @@ function sources(overrides: Partial<AgentJobSources> = {}): AgentJobSources {
       { name: "Concordia", code: "Cc", url: "https://github.com/LUDIARS/Concordia", manifests: ["https://github.com/LUDIARS/Concordia/blob/main/package.json"] },
       { name: "Docs", code: null, url: "https://github.com/LUDIARS/Docs", manifests: [] },
     ],
-    lastDoneSummary: (job) => (job === "deps-sweep-daily" ? "前回: 更新候補 2 件" : null),
+    lastDoneSummary: async (job) => (job === "deps-sweep-daily" ? "前回: 更新候補 2 件" : null),
     prepareMailSweep: async () => null,
     kaizenFacts: () => ({ failed_runs: [], failed_cron_jobs: [], human_waiting: 0, instruction_requeues: null, hook_denials: [] }),
     ...overrides,

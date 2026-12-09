@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface SkillSnapshotRow {
   id: number;
@@ -19,9 +20,9 @@ export interface SkillSnapshotRow {
 }
 
 export class SkillsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  insert(input: {
+  async insert(input: {
     repo_origin: string | null;
     repo_path: string;
     skill_name: string;
@@ -35,17 +36,13 @@ export class SkillsRepo {
     poison_reasons: string[];
     growth_score: number;
     growth_notes: string[];
-  }): SkillSnapshotRow {
+  }): Promise<SkillSnapshotRow> {
     const ts = Math.floor(Date.now() / 1000);
-    const r = this.db
-      .prepare(
-        `INSERT INTO skill_snapshots(
+    const rows = await this.db.query<SkillSnapshotRow>(`INSERT INTO skill_snapshots(
           repo_origin, repo_path, skill_name, ts, content_hash, content,
           size_bytes, line_count, section_count, source,
           poison_score, poison_reasons, growth_score, growth_notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`, [
         input.repo_origin,
         input.repo_path,
         input.skill_name,
@@ -60,43 +57,33 @@ export class SkillsRepo {
         JSON.stringify(input.poison_reasons),
         input.growth_score,
         JSON.stringify(input.growth_notes),
-      );
-    return this.find(Number(r.lastInsertRowid))!;
+    ]);
+    return rows[0]!;
   }
 
-  find(id: number): SkillSnapshotRow | null {
+  async find(id: number): Promise<SkillSnapshotRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM skill_snapshots WHERE id = ?`).get(id) as SkillSnapshotRow | undefined) ??
+      (await queryOne<SkillSnapshotRow>(this.db, `SELECT * FROM skill_snapshots WHERE id = ?`, [id])) ??
       null
     );
   }
 
   /** 直近 snapshot. 同じ (repo_path, skill_name) で最新のもの. */
-  latest(repoPath: string, skillName: string): SkillSnapshotRow | null {
+  async latest(repoPath: string, skillName: string): Promise<SkillSnapshotRow | null> {
     return (
-      (this.db
-        .prepare(
-          `SELECT * FROM skill_snapshots WHERE repo_path = ? AND skill_name = ?
-           ORDER BY ts DESC LIMIT 1`,
-        )
-        .get(repoPath, skillName) as SkillSnapshotRow | undefined) ?? null
+      (await queryOne<SkillSnapshotRow>(this.db, `SELECT * FROM skill_snapshots WHERE repo_path = ? AND skill_name = ?
+           ORDER BY ts DESC LIMIT 1`, [repoPath, skillName])) ?? null
     );
   }
 
-  history(repoPath: string, skillName: string, limit = 50): SkillSnapshotRow[] {
-    return this.db
-      .prepare(
-        `SELECT * FROM skill_snapshots WHERE repo_path = ? AND skill_name = ?
-         ORDER BY ts DESC LIMIT ?`,
-      )
-      .all(repoPath, skillName, limit) as SkillSnapshotRow[];
+  async history(repoPath: string, skillName: string, limit = 50): Promise<SkillSnapshotRow[]> {
+    return await this.db.query<SkillSnapshotRow>(`SELECT * FROM skill_snapshots WHERE repo_path = ? AND skill_name = ?
+         ORDER BY ts DESC LIMIT ?`, [repoPath, skillName, limit]);
   }
 
   /** 各 (repo_path, skill_name) の最新 snapshot 一覧 */
-  listLatest(): SkillSnapshotRow[] {
-    return this.db
-      .prepare(
-        `SELECT s.* FROM skill_snapshots s
+  async listLatest(): Promise<SkillSnapshotRow[]> {
+    return await this.db.query<SkillSnapshotRow>(`SELECT s.* FROM skill_snapshots s
          INNER JOIN (
            SELECT repo_path, skill_name, MAX(ts) AS max_ts
            FROM skill_snapshots GROUP BY repo_path, skill_name
@@ -104,8 +91,6 @@ export class SkillsRepo {
            ON s.repo_path = latest.repo_path
           AND s.skill_name = latest.skill_name
           AND s.ts = latest.max_ts
-         ORDER BY s.ts DESC`,
-      )
-      .all() as SkillSnapshotRow[];
+         ORDER BY s.ts DESC`);
   }
 }

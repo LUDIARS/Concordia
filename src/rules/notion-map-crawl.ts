@@ -122,7 +122,7 @@ export function createNotionMapCollector(deps: NotionMapCrawlDeps): KnowledgeCol
       }
       if (item.depth === 0) rootTitle = page.title;
       const hash = page.contentFingerprint ?? contentHash(page.text);
-      const prior = deps.repo.page(page.id);
+      const prior = await deps.repo.page(page.id);
       const changed = (opts.full && page.contentFingerprint === undefined) || !prior || prior.path !== path
         || (page.contentFingerprint !== undefined ? prior.content_hash !== hash
           : page.lastEditedMs !== null ? prior.last_edited_ms !== page.lastEditedMs : prior.content_hash !== hash);
@@ -165,8 +165,8 @@ export function createNotionMapCollector(deps: NotionMapCrawlDeps): KnowledgeCol
         }
       }
     }
-    deps.repo.replaceRoot(root.id, pages, edges, nowSec());
-    deps.rootStates.markRootSuccess(root.id, { title: rootTitle ?? root.id, pages: pages.length, excluded }, nowSec());
+    await deps.repo.replaceRoot(root.id, pages, edges, nowSec());
+    await deps.rootStates.markRootSuccess(root.id, { title: rootTitle ?? root.id, pages: pages.length, excluded }, nowSec());
     docs.push(...rootDocs);
     return { rootId: root.id, status: "ok", pages: pages.length, excluded, changed: rootDocs.length, failedPages };
   };
@@ -175,19 +175,19 @@ export function createNotionMapCollector(deps: NotionMapCrawlDeps): KnowledgeCol
     const roots = deps.roots();
     if (roots.length === 0) return { notConfigured: "notion map has no root pages" };
     const ids = roots.map((r) => r.id);
-    deps.repo.dropRootsExcept(ids);
-    deps.rootStates.dropExcept(ids);
+    await deps.repo.dropRootsExcept(ids);
+    await deps.rootStates.dropExcept(ids);
     const opts: CrawlOpts = { full, visited: new Set<string>(), rootIds: new Set(ids), words: deps.excludes(), terms: await deps.confidentialTerms(), limits: deps.limits() };
     const docs: KnowledgeDoc[] = [];
     const results: RootCrawlResult[] = [];
     let unavailableReason: string | null = null;
     for (const root of roots) {
-      deps.rootStates.markRootAttempt(root.id, nowSec());
+      await deps.rootStates.markRootAttempt(root.id, nowSec());
       try {
         results.push(await crawlRoot(root, opts, docs));
       } catch (err) {
         const reason = redactReason((err as Error).message || String(err), []);
-        deps.rootStates.markRootFailure(root.id, reason, nowSec());
+        await deps.rootStates.markRootFailure(root.id, reason, nowSec());
         // 「使えない」でも次の起点へ進む (別の起点では読めた実例がある。 LLM がツールを呼ばずに答える揺らぎ)
         if (err instanceof NotionSourceUnavailable) unavailableReason ??= reason;
         deps.log?.warn(`notion map: root ${root.id} failed: ${reason}`);
@@ -205,7 +205,7 @@ export function createNotionMapCollector(deps: NotionMapCrawlDeps): KnowledgeCol
       full: false,
       cursor: null,
       // マップに残ったページの断片だけを残す (除外になった・消えた・起点から外れたページの断片を消す)
-      retainDocKeys: deps.repo.pages().map((p) => `notion:${p.page_id}`),
+      retainDocKeys: (await deps.repo.pages()).map((p) => `notion:${p.page_id}`),
     };
   };
 

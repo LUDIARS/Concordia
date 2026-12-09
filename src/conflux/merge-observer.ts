@@ -24,17 +24,17 @@ export function createMergeObserver(deps: {
     return since !== undefined && !(Date.parse(pr.updatedAt ?? "") >= since);
   };
 
-  function recordObservedMerge(pr: MergeFact): boolean {
+  async function recordObservedMerge(pr: MergeFact): Promise<boolean> {
     const project = deps.projects.findByRepoOrigin(pr.repository);
     if (!project) return true;
     if (isOld(pr, project.code)) return true;
     if (pr.status !== "merged" || !isMergeCommit(pr.mergeCommitSha) || !pr.baseRef) return false;
     const key = mergeObservationKey(project.code, pr.id, pr.mergeCommitSha);
-    const status = deps.service.observe(key, {
+    const status = await deps.service.observe(key, {
       project_code: project.code, merge_commit_sha: pr.mergeCommitSha, branch: pr.baseRef,
     }, pr.repository);
     if (status) {
-      const reason = status === "breaker_open" ? deps.repository.find(key)?.reason : null;
+      const reason = status === "breaker_open" ? (await deps.repository.find(key))?.reason : null;
       deps.report(`Revisor merge return observed: ${project.code} ${status}${reason ? ` (${reason})` : ""}`);
     }
     return true;
@@ -49,12 +49,12 @@ export function createMergeObserver(deps: {
         if (signal.aborted) return;
         const project = projects.get(summary.repository.toLowerCase());
         if (!project || isOld(summary, project.code) || !isMergeCommit(summary.mergeCommitSha)) continue;
-        if (deps.repository.find(mergeObservationKey(project.code, summary.id, summary.mergeCommitSha))) continue;
+        if (await deps.repository.find(mergeObservationKey(project.code, summary.id, summary.mergeCommitSha))) continue;
         try {
           const pr = await deps.pullRequest(summary.id);
           if (signal.aborted) return;
           if (!pr || pr.id !== summary.id || pr.mergeCommitSha !== summary.mergeCommitSha
-            || pr.repository.toLowerCase() !== summary.repository.toLowerCase() || !recordObservedMerge(pr)) {
+            || pr.repository.toLowerCase() !== summary.repository.toLowerCase() || !await recordObservedMerge(pr)) {
             deps.report(`Revisor merge return could not confirm PR ${summary.id}`);
           }
         } catch {

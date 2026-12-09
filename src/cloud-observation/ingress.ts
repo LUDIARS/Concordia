@@ -21,7 +21,7 @@ export function observationIngress(receiver: ArtifactReceiver, store: Observatio
       catch { return c.text("Forbidden", 403); }
       if (c.req.method === "GET") {
         if (match[3]) return c.text("Not found", 404);
-        return c.json(store.get(match[1]!, match[2]!) ?? { state: "unobserved" });
+        return c.json(await store.get(match[1]!, match[2]!) ?? { state: "unobserved" });
       }
       const limit = match[3] ? 8 * 1024 * 1024 : 8192;
       const length = c.req.header("content-length") ?? "";
@@ -41,8 +41,8 @@ export function observationIngress(receiver: ArtifactReceiver, store: Observatio
       } finally { clearTimeout(timer); await reader.cancel().catch(() => { /* consumed/disconnected body */ }); reader.releaseLock(); }
       if (size !== Number(length)) return c.text("Incomplete body", 400);
       const bytes = Buffer.concat(chunks);
-      if (match[3]) { store.savePreview(match[1]!, match[2]!, match[3], bytes); return c.json({ received: true }); }
-      return c.json(store.receive(match[1]!, match[2]!, JSON.parse(bytes.toString("utf8")), now()));
+      if (match[3]) { await store.savePreview(match[1]!, match[2]!, match[3], bytes, now()); return c.json({ received: true }); }
+      return c.json(await store.receive(match[1]!, match[2]!, JSON.parse(bytes.toString("utf8")), now()));
     } catch { return c.text("Observation rejected; reconcile state before retry", 409); }
     finally { active--; }
   });

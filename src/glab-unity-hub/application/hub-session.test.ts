@@ -21,9 +21,10 @@ class FakeSocket implements HubSocket {
   close(code: number, reason: string): void { this.closedWith = { code, reason }; }
 }
 
-function harness(options: { policy?: GeoPolicy; members?: string[] } = {}) {
+async function harness(options: { policy?: GeoPolicy; members?: string[] } = {}) {
   const clock = { now: () => new Date("2026-11-26T00:00:00.000Z") };
-  const store = new SqliteGlabUnityStore(openGlabUnityHubDb(":memory:"), clock.now);
+  const db = await openGlabUnityHubDb(":memory:");
+  const store = new SqliteGlabUnityStore(db, { clock: clock.now });
   const tokens = new GlabUnityTokenService({ store, audit: store, clock, glabGuildId: GLAB });
   const members = new Set(options.members ?? [ALICE, BOB]);
   const discord: Pick<DiscordGateway, "member"> = {
@@ -59,13 +60,15 @@ function harness(options: { policy?: GeoPolicy; members?: string[] } = {}) {
     });
     return { socket, session };
   };
-  const audit = () => (store as unknown as { db: { prepare(sql: string): { all(): Array<Record<string, unknown>> } } }).db
-    .prepare("SELECT kind, operation, result, country, ip FROM glab_unity_audit ORDER BY id").all();
+  const audit = async () => {
+    await store.flushAudit();
+    return db.query<Record<string, unknown>>("SELECT kind, operation, result, country, ip FROM glab_unity_audit ORDER BY id");
+  };
   return { store, tokens, registry, open, timers, notices, audit, members };
 }
 
-function issue(h: ReturnType<typeof harness>, user = ALICE): string {
-  const result = h.tokens.issue({ discordUserId: user, guildId: GLAB }, "test");
+async function issue(h: Awaited<ReturnType<typeof harness>>, user = ALICE): Promise<string> {
+  const result = await h.tokens.issue({ discordUserId: user, guildId: GLAB }, "test");
   if (!result.ok) throw new Error(result.reason);
   return result.token;
 }
@@ -73,42 +76,42 @@ function issue(h: ReturnType<typeof harness>, user = ALICE): string {
 const frame = (value: unknown) => JSON.stringify(value);
 
 describe("トークン発行 (本人限定・ハッシュ保存)", () => {
-  it("打った本人の分だけ発行し、 DB には平文を残さない", () => {
-    const h = harness();
-    const token = issue(h);
-    const rows = h.store.listByUser(ALICE);
+  it("打った本人の分だけ発行し、 DB には平文を残さない", async () => {
+    const h = await harness();
+    const token = await issue(h);
+    const rows = await h.store.listByUser(ALICE);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.tokenHash).toBe(hashToken(token));
     expect(JSON.stringify(rows)).not.toContain(token);
-    expect(h.store.listByUser(BOB)).toHaveLength(0);
+    expect(await h.store.listByUser(BOB)).toHaveLength(0);
   });
 
-  it("GLab 以外の guild・DM からは発行・一覧・失効しない", () => {
-    const h = harness();
-    expect(h.tokens.issue({ discordUserId: ALICE, guildId: null }, null)).toEqual({ ok: false, reason: "wrong_guild" });
-    expect(h.tokens.issue({ discordUserId: ALICE, guildId: "999999999999999999" }, null)).toEqual({ ok: false, reason: "wrong_guild" });
-    expect(h.tokens.list({ discordUserId: ALICE, guildId: null })).toEqual({ ok: false, reason: "wrong_guild" });
+  it("GLab 以外の guild・DM からは発行・一覧・失効しない", async () => {
+    const h = await harness();
+    expect(await h.tokens.issue({ discordUserId: ALICE, guildId: null }, null)).toEqual({ ok: false, reason: "wrong_guild" });
+    expect(await h.tokens.issue({ discordUserId: ALICE, guildId: "999999999999999999" }, null)).toEqual({ ok: false, reason: "wrong_guild" });
+    expect(await h.tokens.list({ discordUserId: ALICE, guildId: null })).toEqual({ ok: false, reason: "wrong_guild" });
   });
 
-  it("有効トークンは 3 本まで", () => {
-    const h = harness();
-    issue(h); issue(h); issue(h);
-    expect(h.tokens.issue({ discordUserId: ALICE, guildId: GLAB }, null)).toEqual({ ok: false, reason: "limit_reached" });
+  it("有効トークンは 3 本まで", async () => {
+    const h = await harness();
+    await issue(h); await issue(h); await issue(h);
+    expect(await h.tokens.issue({ discordUserId: ALICE, guildId: GLAB }, null)).toEqual({ ok: false, reason: "limit_reached" });
   });
 
-  it("他人のトークンは失効できない", () => {
-    const h = harness();
-    const aliceToken = issue(h, ALICE);
+  it("他人のトークンは失効できない", async () => {
+    const h = await harness();
+    const aliceToken = await issue(h, ALICE);
     const prefix = aliceToken.slice(0, 12);
-    expect(h.tokens.revoke({ discordUserId: BOB, guildId: GLAB }, prefix)).toEqual({ ok: false, reason: "not_found" });
-    expect(h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, prefix)).toEqual({ ok: true, displayPrefix: prefix });
+    expect(await h.tokens.revoke({ discordUserId: BOB, guildId: GLAB }, prefix)).toEqual({ ok: false, reason: "not_found" });
+    expect(await h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, prefix)).toEqual({ ok: true, displayPrefix: prefix });
   });
 });
 
 describe("WS の認証 (2 経路)", () => {
   it("Authorization: Bearer で即座に認証する", async () => {
-    const h = harness();
-    const { socket, session } = h.open({ authorization: `Bearer ${issue(h)}` });
+    const h = await harness();
+    const { socket, session } = h.open({ authorization: `Bearer ${await issue(h)}` });
     await session.start();
     expect(session.isOpen()).toBe(true);
     await session.receive(frame({ v: 1, id: "r1", type: "hub.whoami", payload: {} }), false);
@@ -116,16 +119,16 @@ describe("WS の認証 (2 経路)", () => {
   });
 
   it("ヘッダが無ければ最初の auth フレームで認証する", async () => {
-    const h = harness();
+    const h = await harness();
     const { socket, session } = h.open();
     await session.start();
-    await session.receive(frame({ v: 1, id: "a", type: "auth", payload: { token: issue(h) } }), false);
+    await session.receive(frame({ v: 1, id: "a", type: "auth", payload: { token: await issue(h) } }), false);
     expect(session.isOpen()).toBe(true);
     expect(socket.sent[0]).toEqual({ v: 1, id: "a", type: "result", payload: { authenticated: true } });
   });
 
   it("5 秒以内に auth が無ければ 4401", async () => {
-    const h = harness();
+    const h = await harness();
     const { socket, session } = h.open();
     await session.start();
     h.timers[0]!();
@@ -133,7 +136,7 @@ describe("WS の認証 (2 経路)", () => {
   });
 
   it("auth より先に要求が来たら 4401", async () => {
-    const h = harness();
+    const h = await harness();
     const { socket, session } = h.open();
     await session.start();
     await session.receive(frame({ v: 1, id: "r", type: "hub.whoami", payload: {} }), false);
@@ -141,19 +144,19 @@ describe("WS の認証 (2 経路)", () => {
   });
 
   it("未知・失効・期限切れは 4401、 GLab から抜けた人は 4403", async () => {
-    const h = harness();
+    const h = await harness();
     const unknown = TOKEN_PREFIX + "A".repeat(43);
     const a = h.open({ authorization: `Bearer ${unknown}` });
     await a.session.start();
     expect(a.socket.closedWith?.code).toBe(4401);
 
-    const revoked = issue(h);
-    h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, revoked.slice(0, 12));
+    const revoked = await issue(h);
+    await h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, revoked.slice(0, 12));
     const b = h.open({ authorization: `Bearer ${revoked}` });
     await b.session.start();
     expect(b.socket.closedWith?.code).toBe(4401);
 
-    const leaver = issue(h, BOB);
+    const leaver = await issue(h, BOB);
     h.members.delete(BOB);
     const c = h.open({ authorization: `Bearer ${leaver}` });
     await c.session.start();
@@ -162,23 +165,23 @@ describe("WS の認証 (2 経路)", () => {
   });
 
   it("失効すると接続中の WS を 4401 で切る (registry 経由)", async () => {
-    const h = harness();
-    const token = issue(h);
+    const h = await harness();
+    const token = await issue(h);
     const { socket, session } = h.open({ authorization: `Bearer ${token}` });
     await session.start();
-    const stored = h.store.findByHash(hashToken(token))!;
-    h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, token.slice(0, 12));
-    expect(h.store.revokedSince("2000-01-01T00:00:00.000Z")).toEqual([stored.id]);
-    expect(h.registry.closeTokens(h.store.revokedSince("2000-01-01T00:00:00.000Z"))).toBe(1);
+    const stored = (await h.store.findByHash(hashToken(token)))!;
+    await h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, token.slice(0, 12));
+    expect(await h.store.revokedSince("2000-01-01T00:00:00.000Z")).toEqual([stored.id]);
+    expect(h.registry.closeTokens(await h.store.revokedSince("2000-01-01T00:00:00.000Z"))).toBe(1);
     expect(socket.closedWith?.code).toBe(4401);
   });
 
   it("失効後の要求は要求ごとの見直しでも切る", async () => {
-    const h = harness();
-    const token = issue(h);
+    const h = await harness();
+    const token = await issue(h);
     const { socket, session } = h.open({ authorization: `Bearer ${token}` });
     await session.start();
-    h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, token.slice(0, 12));
+    await h.tokens.revoke({ discordUserId: ALICE, guildId: GLAB }, token.slice(0, 12));
     await session.receive(frame({ v: 1, id: "r", type: "hub.whoami", payload: {} }), false);
     expect(socket.closedWith?.code).toBe(4401);
   });
@@ -186,17 +189,17 @@ describe("WS の認証 (2 経路)", () => {
 
 describe("WS の海外監視", () => {
   it("block: 許可国外は記録・通知して 4403", async () => {
-    const h = harness({ policy: "block" });
-    const { socket, session } = h.open({ authorization: `Bearer ${issue(h)}`, cfCountry: "US" });
+    const h = await harness({ policy: "block" });
+    const { socket, session } = h.open({ authorization: `Bearer ${await issue(h)}`, cfCountry: "US" });
     await session.start();
     expect(socket.closedWith?.code).toBe(4403);
     expect(h.notices).toHaveLength(1);
-    expect(h.audit().some((row) => row.result === "overseas_blocked" && row.country === "US" && row.ip === "203.0.113.*")).toBe(true);
+    expect((await h.audit()).some((row) => row.result === "overseas_blocked" && row.country === "US" && row.ip === "203.0.113.*")).toBe(true);
   });
 
   it("monitor: 通して記録・通知し、 同一トークン・同一国の通知は 1 時間に 1 回", async () => {
-    const h = harness({ policy: "monitor" });
-    const token = issue(h);
+    const h = await harness({ policy: "monitor" });
+    const token = await issue(h);
     for (let i = 0; i < 2; i += 1) {
       const { session } = h.open({ authorization: `Bearer ${token}`, cfCountry: "US" });
       await session.start();
@@ -204,12 +207,12 @@ describe("WS の海外監視", () => {
       session.terminate(1000, "done");
     }
     expect(h.notices).toHaveLength(1);
-    expect(h.audit().filter((row) => row.result === "overseas_monitored")).toHaveLength(2);
+    expect((await h.audit()).filter((row) => row.result === "overseas_monitored")).toHaveLength(2);
   });
 
   it("CF ヘッダ無しで loopback 以外からは 4403、 loopback は通す", async () => {
-    const h = harness();
-    const token = issue(h);
+    const h = await harness();
+    const token = await issue(h);
     const remote = h.open({ authorization: `Bearer ${token}`, cf: false, remote: "192.0.2.5" });
     await remote.session.start();
     expect(remote.socket.closedWith?.code).toBe(4403);
@@ -221,8 +224,8 @@ describe("WS の海外監視", () => {
 
 describe("WS の制限", () => {
   it("1 トークンの同時接続は 2 本まで", async () => {
-    const h = harness();
-    const token = issue(h);
+    const h = await harness();
+    const token = await issue(h);
     const sessions = [h.open({ authorization: `Bearer ${token}` }), h.open({ authorization: `Bearer ${token}` }), h.open({ authorization: `Bearer ${token}` })];
     for (const entry of sessions) await entry.session.start();
     expect(sessions[0]!.session.isOpen() && sessions[1]!.session.isOpen()).toBe(true);
@@ -231,16 +234,16 @@ describe("WS の制限", () => {
   });
 
   it("1 接続 毎分 60 要求を超えたら rate_limited", async () => {
-    const h = harness();
-    const { socket, session } = h.open({ authorization: `Bearer ${issue(h)}` });
+    const h = await harness();
+    const { socket, session } = h.open({ authorization: `Bearer ${await issue(h)}` });
     await session.start();
     for (let i = 0; i < 61; i += 1) await session.receive(frame({ v: 1, id: `r${i}`, type: "hub.whoami", payload: {} }), false);
     expect(socket.sent[60]).toMatchObject({ id: "r60", type: "error", payload: { code: "rate_limited" } });
   });
 
   it("投稿は 1 ユーザー毎分 10 件 (接続をまたいで数える)", async () => {
-    const h = harness();
-    const token = issue(h);
+    const h = await harness();
+    const token = await issue(h);
     const a = h.open({ authorization: `Bearer ${token}` });
     const b = h.open({ authorization: `Bearer ${token}` });
     await a.session.start();
@@ -252,8 +255,8 @@ describe("WS の制限", () => {
   });
 
   it("バイナリと壊れたフレームは invalid_request", async () => {
-    const h = harness();
-    const { socket, session } = h.open({ authorization: `Bearer ${issue(h)}` });
+    const h = await harness();
+    const { socket, session } = h.open({ authorization: `Bearer ${await issue(h)}` });
     await session.start();
     await session.receive(Buffer.from([1, 2]), true);
     await session.receive("{", false);
@@ -261,8 +264,8 @@ describe("WS の制限", () => {
   });
 
   it("購読したチャンネルの event だけ受ける、 抜けた人は 4403 で切る", async () => {
-    const h = harness();
-    const { socket, session } = h.open({ authorization: `Bearer ${issue(h)}` });
+    const h = await harness();
+    const { socket, session } = h.open({ authorization: `Bearer ${await issue(h)}` });
     await session.start();
     await session.receive(frame({ v: 1, id: "s", type: "discord.subscribe", payload: { channelId: "123456789012345678" } }), false);
     const canRead = vi.fn(async () => true);

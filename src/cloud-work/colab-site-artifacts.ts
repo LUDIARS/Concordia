@@ -16,7 +16,7 @@ export function verifySiteArtifact(bytes: Buffer, expected: SiteFile): boolean {
 verifySiteArtifact = contract(verifySiteArtifact, { ...augurContract_29836e53, contractId: 'cloud-colab-site-C-39', mode: 'observe', sample: 1, where: 'src/cloud-work/colab-site-artifacts.ts:9', rule: 'contract-wrap', id: '29836e53' }); /* augur-inject:contract-wrap:29836e53 */
 
 export async function collectColabSiteArtifacts(run: SiteColabRun, transport: ColabSiteTransport,
-  saveReport: (report: ColabReport) => void, drive?: () => DriveCloudArtifacts | undefined): Promise<ColabArtifacts> {
+  saveReport: (report: ColabReport) => void | Promise<void>, drive?: () => DriveCloudArtifacts | undefined): Promise<ColabArtifacts> {
   const receipt = run.site.receipt;
   if (receipt?.phase !== "released" || !receipt.files.length) throw new Error("cloud_colab_collection_unready");
   const { peerId, outputNames } = run.binding.site;
@@ -50,7 +50,7 @@ export async function collectColabSiteArtifacts(run: SiteColabRun, transport: Co
     const declared = report.checkpoints.find(entry => entry.name === file.name);
     if (declared?.bytes !== file.bytes || declared.sha256 !== file.sha256) throw new Error("cloud_artifact_integrity_failed");
   }
-  saveReport(report);
+  await saveReport(report);
   for (const file of outputs) await get(file);
   const storage = drive?.();
   if (run.binding.drive && !storage) throw new Error("cloud_colab_collection_unready");

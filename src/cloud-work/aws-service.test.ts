@@ -85,7 +85,7 @@ describe("AWS cloud work", () => {
     const { service, ex, journal } = setup();
     try {
       ex.submit.mockImplementation(async input => {
-        const stored = journal.get(input.job_id.slice(3))?.value;
+        const stored = (await journal.get(input.job_id.slice(3)))?.value;
         expect(stored).toMatchObject({ requestId: input.job_id, targetId: input.target_id });
         expect(stored).not.toHaveProperty("inputs");
         return { job: receipt(input) };

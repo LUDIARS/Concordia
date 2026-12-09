@@ -20,7 +20,12 @@ related:
   - ../feature/tech-consultation.md
   - ../plan/2026-12-05-distributed-execution-design.md
   - ../feature/org-key-budget.md
-updated: 2026-12-09
+  - ../design/db-port.md
+  - ../feature/cloud-observation.md
+  - ../feature/cloud-work-aws.md
+  - ../feature/cloud-work-colab.md
+  - ../feature/glab-unity-hub.md
+updated: 2026-12-10
 ---
 
 
@@ -93,6 +98,8 @@ Discord Developer Policy の条文 (目的の限定、利用者の profiling の
 
 - `github_actors`: Issue 連携で「信頼できる実行者」の候補を管理者に示すためだけに持つ。登録済みリポジトリで確認できた相手だけ記録し、
   未登録リポジトリの第三者は記録しない。
+
+本体の DB とは別の SQLite (クラウド作業の観測・AWS と Colab の実行の台帳・GLab-UnityHub) は §8。
 
 Concordia の外 (この文書の対象外): Lictor の `session-archive` (transcript の複製、`Lictor/src/session-archive.ts`)、
 AI 事業者側の transcript、Discord / Slack 本体。
@@ -219,7 +226,8 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 ### 4.2 人単位の書き出し・削除 (`/v1/privacy`)
 
 - `GET /v1/privacy/people/:platform/:userId` — その人の発言と、その人についての行を保管庫ごとに JSON で返す
-  (`stores.<保管庫>`)。platform は `discord` / `slack` / `github`。
+  (`stores.<保管庫>`)。platform は `discord` / `slack` / `github` / `cernere` (`cernere` は §8.6 の
+  クラウド実行の台帳だけ)。本体の DB とは別の保管庫の分は §8.6。
 - `DELETE /v1/privacy/people/:platform/:userId` (`{ "confirm": "<同じ user ID>" }`) — 1 トランザクションで:
 
 | 保管庫 | 削除での扱い |
@@ -400,3 +408,82 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - 止める口 (`POST /v1/admin/consult-blocks`) に `reason_kind` (`policy_violation` / `other`) を足した。鍵が無ければ 503。
 - env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は B4 で廃止した (読まない。設定されていれば起動時に警告だけ出す)。
 - 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets` ほか) は B10 の移行 180 で書き出さずに消した (持ち主の判断 D11)。
+
+## 8. 本体の DB とは別の保管庫 (移行の C-6、2026-12-10)
+
+本体の `concordia.db` とは別の SQLite ファイルが 4 つある。どれも期限での削除と人単位の削除が無かったので、
+本体と同じ夜の掃除 (§6.1) と `/v1/privacy` に載せた。開き方は [DB の口](../design/db-port.md) §12。
+
+| 保管庫 | 置き場 | 書くプロセス |
+| --- | --- | --- |
+| 観測 (`observations.sqlite`) | env `CONCORDIA_ARTIFACT_ROOT` の直下 (Cc の作業ディレクトリの外) | 受け取りの別サービス (`concordia-cloud-artifact`) と本体の Discord の中継 |
+| AWS の実行の台帳 (`cloud-work/aws/runs.sqlite`) | 本体の DB と同じディレクトリの `cloud-work/aws/` | 本体 |
+| Colab の実行の台帳 (`cloud-work/colab/colab-runs.sqlite`) | 本体の DB と同じディレクトリの `cloud-work/colab/` | 本体・サイトの実行役 |
+| GLab-UnityHub (`glab-unity-hub.sqlite`) | env `GLAB_UNITY_HUB_DB_PATH` (既定は本体の DB と同じディレクトリ) | GLab-UnityHub の worker と本体の PR フック |
+
+夜の掃除は本体 (`src/retention/side-store-retention.ts`) が行う。ファイルの無い保管庫は作らずに飛ばす。開けなかった保管庫は
+`<保管庫>-open` の失敗として記録し、ほかの保管庫と本体の手順は続ける。掃除の後に各保管庫の WAL を切り詰める (§6.2 と同じ)。
+どのファイルも `secure_delete` で開く。
+
+### 8.1 観測 (`observations.sqlite`)
+
+| 対象 | 消し方 | 期間 |
+| --- | --- | --- |
+| 手順の要約・質問・人の回答の本文 (`observation_runs.state`、`observation_events` の `message`) | 空にする。画像も消す | 実行の終わりか最後の受信・回答から 30 日 |
+| 画像 (`observation_previews`) | 消す | Discord へ届けてから 7 日 |
+| run の行と回答者の Discord ID | イベント・画像ごと消す | 最後の受信・回答から 180 日 |
+| 本体の DB の配達の対応 (`discord_config` の `cloud_observation_*`) | 消す | run が消えたとき (同じ 180 日) |
+
+- 本文を消した run は、受け取り・回答・画像を受け付けない (`observation_expired`)。一覧にも出さない。
+- 同時に持つ run の上限 (200) は本文を消していない run だけを数える。期限で本文が消えれば、新しい run を受け付けられる
+  (以前は消す手段が無く、200 に達すると受け取りが止まる作りだった)。
+
+### 8.2 AWS の実行の台帳 (`cloud-work/aws/runs.sqlite`)
+
+| 対象 | 消し方 | 期間 |
+| --- | --- | --- |
+| 実行の引数 (`inputs`) | 空にする | 解放から 30 日 (いまの行は引数を持たない。持たせたときの守り) |
+| 解放を確かめた行 (投入を断られたか、解放が confirmed / not_allocated) | 消す | 解放から 180 日 |
+| 未解放・解放が未確認の行 | 消さない | — (消すと二重の投入や枠の取り違えになる) |
+| 提案 (`aws_proposals`、引数を含む) | 消す | 期限 (15 分) |
+
+### 8.3 Colab の実行の台帳 (`cloud-work/colab/colab-runs.sqlite`)
+
+本文は持たない。解放した行は解放から 180 日で消す。動いている行は消さない。
+
+### 8.4 GLab-UnityHub (`glab-unity-hub.sqlite`)
+
+| 対象 | 消し方 | 期間 |
+| --- | --- | --- |
+| 仕様の下書きの本文 | 空にする | 判定から 90 日 |
+| 人の審査コメント | NULL | 30 日 |
+| 審査した人 (`reviewed_by`) | NULL | 180 日 |
+| 下書きの行 | 消す | 1 年 |
+| トークン | 消す | 期限切れ・失効から 180 日 |
+| 監査のマスク済み IP と国 | NULL | 30 日 |
+| 監査の行 | 消す | 180 日 |
+| 終わった仕様のジョブ | 消す | 30 日 |
+| カリオペの生成物 | 上書き | 期限なし (人の文章を持たない) |
+
+### 8.5 期間の値
+
+期間は保管庫の持ち主の決定 (2026-12-10) で、env では変えない (`SIDE_STORE_RETENTION_DAYS`)。
+
+### 8.6 人単位の書き出し・削除 (`/v1/privacy`) に足したもの
+
+`src/retention/side-store-personal-data.ts`。本体の DB の削除を済ませた後に、別の保管庫を順に開いて消す。
+
+| platform | 保管庫 | 書き出し | 削除 |
+| --- | --- | --- | --- |
+| `discord` | `cloud_observation_answers` | 質問と回答の本文・時刻 | 回答の本文を空、回答者を `redacted` |
+| `discord` | `glab_unity_tokens` | 識別子・ラベル・時刻 (ハッシュは出さない) | 行を消す (接続中の WS は次の要求で切れる) |
+| `discord` | `glab_unity_audit` | 時刻・種類・操作・結果・国・マスク済み IP | 人を `redacted`、IP・国・詳細を NULL |
+| `discord` | `glab_unity_spec_drafts` | 審査した下書きと審査コメント | 審査した人と審査コメントを NULL |
+| `cernere` | `cloud_aws_runs` / `cloud_colab_runs` | 実行の識別子・時刻・組織 | 解放を確かめた行の依頼者を `redacted`。動いている行は残す |
+
+- AWS と Colab の依頼者は Web の SSO (Cernere) の user ID で持つので platform `cernere` で引く (英数字と `._:-`、128 文字まで)。
+- 動いている行は `retained` に `reason_kind: "unreleased_cloud_run"`・`expires_at: null` で挙げる。解放の後にもう一度削除するか、
+  解放から 180 日で消える。
+- ファイルの無い保管庫は 0 件。開けなかった保管庫は `incomplete` に挙げる (本体の削除は戻さない)。
+- `not_covered` に足したもの: 観測の手順の要約と質問 (人と結び付けて引けない。30 日)、AWS の提案の入力 (15 分)、
+  GLab の下書き本文 (PR の作者の文章を含みうる。1 年)。各保管庫の WAL は本体と同じ行にまとめた。

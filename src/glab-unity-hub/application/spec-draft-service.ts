@@ -47,21 +47,21 @@ export class HubSpecDraftService {
 
   /** 積まれたジョブを 1 件処理する。 処理したら true。 */
   async processNext(): Promise<boolean> {
-    const job = this.deps.store.claimJob(this.now());
+    const job = await this.deps.store.claimJob(this.now());
     if (!job) return false;
     try {
       await this.draft(job);
-      this.deps.store.finishJob(job.jobId, this.now(), null);
+      await this.deps.store.finishJob(job.jobId, this.now(), null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.deps.log?.(`spec draft failed repo=${job.repo} pr=${job.number}: ${message}`);
-      this.deps.store.finishJob(job.jobId, this.now(), message.slice(0, 500));
+      await this.deps.store.finishJob(job.jobId, this.now(), message.slice(0, 500));
     }
     return true;
   }
 
   async list(_context: MethodContext, payload: HubPayload<"spec.list">): Promise<{ items: SpecListItem[] }> {
-    const drafts = this.deps.store.listDrafts(payload.project);
+    const drafts = await this.deps.store.listDrafts(payload.project);
     const refreshed = await this.refreshStatuses(drafts);
     return {
       items: refreshed.map((draft) => ({ id: draft.id, title: draft.title, status: draft.status, prUrl: draft.prUrl, updatedAt: draft.updatedAt })),
@@ -69,7 +69,7 @@ export class HubSpecDraftService {
   }
 
   async get(_context: MethodContext, payload: HubPayload<"spec.get">): Promise<SpecListItem & { body: string; project: string; repo: string; prNumber: number; reviewedBy: string | null }> {
-    const draft = this.deps.store.getDraft(payload.id);
+    const draft = await this.deps.store.getDraft(payload.id);
     if (!draft) throw new HubError("not_found", "spec draft not found");
     const [current] = await this.refreshStatuses([draft]);
     const view = current ?? draft;
@@ -80,7 +80,7 @@ export class HubSpecDraftService {
   }
 
   async review(context: MethodContext, payload: HubPayload<"spec.review">): Promise<{ id: string; status: SpecDraftRecord["status"] }> {
-    const draft = this.deps.store.getDraft(payload.id);
+    const draft = await this.deps.store.getDraft(payload.id);
     if (!draft) throw new HubError("not_found", "spec draft not found");
     if (draft.status !== "draft") throw new HubError("invalid_request", `spec draft is already ${draft.status}`);
     const pending = await this.deps.praeforma.pendingReconstruction(draft.praeformaProjectId);
@@ -92,7 +92,7 @@ export class HubSpecDraftService {
       decision: payload.decision, changeCount: pending.changeCount, comment: payload.comment ?? null, actorName: actor.displayName,
     }));
     const status = payload.decision === "accept" ? "accepted" : "rejected";
-    this.deps.store.updateDraft(draft.id, {
+    await this.deps.store.updateDraft(draft.id, {
       status, reviewedBy: actor.discordUserId, reviewComment: payload.comment ?? null,
       reconstructionId: pending.id, updatedAt: this.now(),
     });
@@ -113,7 +113,7 @@ export class HubSpecDraftService {
     });
     const reconstruction = await this.deps.praeforma.requestReconstruction(binding.praeformaProjectId);
     const now = this.now();
-    this.deps.store.saveDraft({
+    await this.deps.store.saveDraft({
       id: randomUUID(),
       project: binding.project,
       repo: job.repo,
@@ -157,7 +157,7 @@ export class HubSpecDraftService {
       const status = statusFromDisposition(state);
       if (status !== draft.status && status !== "draft") {
         const updatedAt = this.now();
-        this.deps.store.updateDraft(draft.id, { status, updatedAt });
+        await this.deps.store.updateDraft(draft.id, { status, updatedAt });
         result.push({ ...draft, status, updatedAt });
       } else {
         result.push(draft);

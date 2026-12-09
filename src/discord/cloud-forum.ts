@@ -12,7 +12,7 @@ type Binding = z.infer<typeof Binding>;
 
 /** Durable Discord delivery state. Unknown creates/posts are not retried automatically. */
 export function cloudForum(input: { guild: Guild; forumId: string; config: DiscordConfigRepo;
-  store: ObservationStore; allowed: (userId: string) => boolean | Promise<boolean>; now: () => number;
+  store: ObservationStore | Promise<ObservationStore>; allowed: (userId: string) => boolean | Promise<boolean>; now: () => number;
   stopped: () => boolean }): {
     refresh: () => Promise<void>; handles: (message: Message) => boolean; answer: (message: Message) => Promise<void>;
   } {
@@ -31,6 +31,7 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
     return read(identity.target, identity.attempt);
   };
   const active = (): void => { if (input.stopped()) throw new Error("cloud_forum_stopping"); };
+  const store = (): Promise<ObservationStore> => Promise.resolve(input.store);
   async function mirror(run: ObservedRun): Promise<void> {
     active();
     const forum = await input.guild.channels.fetch(input.forumId);
@@ -54,16 +55,18 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
     if (!starter) throw new Error("cloud_forum_card_missing");
     const latest = observationCard(run.state, input.now());
     if (starter.content !== latest.content) await starter.edit(latest);
-    for (const event of input.store.events(run.target, run.attempt, binding.cursor)) {
+    for (const event of await (await store()).events(run.target, run.attempt, binding.cursor)) {
       active();
       if (event.kind === "heartbeat") {
         const next: Binding = { ...binding, cursor: event.sequence }; await save(binding, next); binding = next; continue;
       }
       const posting: Binding = { ...binding, phase: "posting" }; await save(binding, posting);
-      const preview = event.previewId ? input.store.preview(run.target, run.attempt, event.previewId) : null;
+      const preview = event.previewId ? await (await store()).preview(run.target, run.attempt, event.previewId) : null;
       if (event.previewId && !preview) throw new Error("cloud_forum_preview_missing");
       const card = observationCard({ ...run.state, lastEvent: event }, input.now());
       const sent = await thread.send({ ...card, ...(preview ? { files: [{ attachment: preview.bytes, name: preview.name }] } : {}) });
+      // 画像は配達から 7 日で消す (spec/data/log-retention.md §8.1)。
+      if (event.previewId) await (await store()).markPreviewDelivered(run.target, run.attempt, event.previewId, input.now());
       if (event.kind === "question" && event.questionId) {
         await input.config.set(`cloud_observation_question:${thread.id}:${sent.id}`, JSON.stringify({
           target: run.target, attempt: run.attempt, question: event.questionId,
@@ -79,7 +82,7 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
       refreshing = true;
       try {
         const errors: unknown[] = [];
-        for (const run of input.store.list()) { try { await mirror(run); } catch (error) { errors.push(error); } }
+        for (const run of await (await store()).list()) { try { await mirror(run); } catch (error) { errors.push(error); } }
         if (errors.length) throw new AggregateError(errors, "cloud_forum_delivery_incomplete");
       } finally { refreshing = false; }
     },
@@ -97,7 +100,7 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
       if (!binding || binding.thread !== message.channelId || binding.forum !== input.forumId) throw new Error("cloud_question_binding_missing");
       if (replied && (replied.target !== binding.target || replied.attempt !== binding.attempt)) throw new Error("cloud_question_binding_mismatch");
       active();
-      input.store.answer(binding.target, binding.attempt, replied?.question ?? match![1]!,
+      await (await store()).answer(binding.target, binding.attempt, replied?.question ?? match![1]!,
         replied ? message.content : match![2]!, message.author.id, input.now());
       await message.reply({ content: "回答を保存しました。クラウド側の受領は別途確認します。", allowedMentions: { parse: [], repliedUser: false } });
     },

@@ -311,6 +311,7 @@ import { wsReceivers } from "./ws-receivers.js";
 
 const restartLog = createChildLogger("api/backend-restart");
 const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
+const glabSpecLog = createChildLogger("api/glab-spec-draft");
 const inquiryLog = createChildLogger("api/inquiry-context");
 const delegationSettingsLog = createChildLogger("api/delegation-settings");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
@@ -997,7 +998,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       }
     },
     // GLab チームのリポの PR から Praeforma の仕様下書きを作る (ジョブを積むだけ。 処理は Hub worker)。
-    onPullRequest: (repo, payload) => { enqueueGlabSpecDraft(repo, payload); } }));
+    onPullRequest: (repo, payload) => {
+      void enqueueGlabSpecDraft(repo, payload).catch((error: unknown) => {
+        glabSpecLog.warn(`glab spec draft enqueue failed: ${error instanceof Error ? error.name : "error"}`);
+      });
+    } }));
     app.route("/v1/admin/github", githubAdminRouter({
       config: github.config,
       optedInProjects: github.optedInProjects,

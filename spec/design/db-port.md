@@ -350,3 +350,61 @@ worker の lease: `WorkerLeaseHandle.stop()` は async にし、DB を閉じる�
 2 本目でまだ同期のまま残した所 (3 本目で移す): `chat_mutation_outbox`、PR の審査レポートの受領、Discord の試験の面の repo、
 muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、Discord のチームの面の生の SQL、Slack のセッションの中継の repo、
 個人データの repo と `/v1/privacy`。
+
+## 12. C-6 (本体の DB とは別の SQLite) で移したもの
+
+本体の `concordia.db` とは別の SQLite ファイル 4 つ (観測・AWS の実行の台帳・Colab の実行の台帳・GLab-UnityHub) を口へ載せた。
+保存期間と人単位の削除は [データ保持](../data/log-retention.md) §8。
+
+### 12.1 開き方 (`src/db/side-store/`)
+
+- `openSideDb(name, migrations, { path })` (`side-db.ts`) が SQLite を口 (`createSqliteDbPort`) で開く。`secure_delete`・WAL・
+  WAL の切り詰めの上限は本体と同じ値。`onlyIfExists` ならファイルが無いときに作らずに null を返す (掃除と人単位の削除が
+  使っていない保管庫を作らないため)。`readOnly` は migration を当てない。
+- 表は開いたときの `CREATE TABLE IF NOT EXISTS` ではなく、保管庫ごとの台帳 (`schema_migrations`・`schema_meta`) と指紋のある
+  migration (`migrateOnPort`) で作る。migration は SQL の文の並び (`sqlMigration`) で書き、指紋は文の並びから作る。版 1 は
+  前の開き方と同じ表 (`IF NOT EXISTS`) なので、既にあるファイルはそのまま台帳に載る。当てた版は凍結し、変えるときは版を足す。
+- 保管庫の一覧 (`side-stores.ts`) に、置き場・作業ディレクトリの外か・読み書きするプロセス・Postgres のスキーマ名を持つ。
+
+| 保管庫 | migration | Postgres のスキーマ |
+| --- | --- | --- |
+| 観測 | `src/cloud-observation/observation-db.ts` | `cc_cloud_observation` |
+| AWS の実行の台帳 | `src/cloud-work/aws-journal-db.ts` | `cc_cloud_aws` |
+| Colab の実行の台帳 | `src/cloud-work/colab-journal-db.ts` | `cc_cloud_colab` |
+| GLab-UnityHub | `src/glab-unity-hub/adapters/hub-db.ts` | `cc_glab_unity_hub` |
+
+### 12.2 Postgres へ移すとき (C-7) の決まり
+
+- 同じ Postgres の別スキーマへ置く (移行の設計 D13)。台帳もスキーマごとに持つ。本体の DB と同じトランザクションで書く所は無い
+  (観測の配達の対応は本体の `discord_config` にあり、観測の run が消えた後に本体の掃除が消す。2 つの DB をまたぐ
+  トランザクションは使わない)。
+- 観測の受け取りは本体とは別のサービス (`concordia-cloud-artifact`) で、ファイルは Cc の作業ディレクトリの外 (env
+  `CONCORDIA_ARTIFACT_ROOT`) にある。Postgres の資格情報を配る先と、データを写す道具 (C-10) の対象に、このサービスと
+  この置き場を含める。
+- 観測の画像は BLOB (`observation_previews.bytes`) で持つ。Postgres では `bytea`。
+- 観測と台帳の書き込みは `BEGIN IMMEDIATE` (口の `mode: "write"`) で直列にしている (同じ run の受け取りと回答が別のプロセスから
+  来る)。Postgres では同じ直列化を行のロック (`SELECT … FOR UPDATE`) か助言ロックで作る。
+- GLab-UnityHub は前は版を `PRAGMA user_version` (1) で持っていた。版 1 の migration は user_version が 1 より大きいファイルを
+  知らない形として止める。Postgres では台帳だけで版を持つ。
+- GLab-UnityHub の時刻は ISO 8601 の文字列 (`toISOString` の 24 文字、UTC) で持ち、文字列の大小で比べる。書く値は
+  `canonicalIso` で形を確かめる。Postgres へ移すときは `timestamptz` に変え、比較を時刻の比較にする (形の違う文字列を
+  混ぜると比較が崩れるため、移す前に全行が正規形か確かめる)。
+- 観測と台帳の時刻は ms の整数。
+
+### 12.3 呼ぶ側
+
+- `ObservationStore.open(root, readOnly)`・`AwsJournal`・`ColabJournal`・`SqliteGlabUnityStore` の読み書きは async になった。
+  GLab の監査 (`AuditLog.record`) は同期のまま呼べるよう、書き込みを直列の待ち行列に積む (`flushAudit()` で待つ。止めるときと
+  閉じるときに待つ)。
+- GLab の `TokenStore`・`SpecDraftStore`・`CalliopeStore` の口は async。トークンの失効の見回りは前の回が終わるまで次の回を飛ばす。
+
+### 12.4 本体の DB を口を通さずに開いている所
+
+| 所 | 扱い |
+| --- | --- |
+| Slack のナレッジ処理の worker (`src/knowledge-flow/local-worker.ts`) | 本体の接続と同じく `secure_delete` と WAL の上限を付けた。口への載せ替えは C-7 (`src/knowledge-flow/` の部品が better-sqlite3 の接続を受け取り、本体の Slack の受付と共有しているため、部品ごと移す) |
+| Actio 同期の移行の道具 (`src/developer-tools/actio-sync-migration/legacy-state.ts`) | 書くので `secure_delete` を付けた。開発者の道具で、Postgres の版は C-7 で決める |
+| 同じ道具の読み取り (`sources.ts`) | 読み取り専用。C-7 で口の読み取りへ |
+| 旧い Excubitor の表を落とす道具 (`src/drop-obsolete-excubitor.ts`) | 消すとき (`--apply`) は `secure_delete` を付けた。SQLite だけの一回きりの道具なので Postgres の版は作らない |
+| AGY の使用量の読み取り (`src/cost/agy-usage-sqlite-worker.ts`) | 本体の DB ではない (外のツールの DB を読み取り専用で読む)。対象外 |
+

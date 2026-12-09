@@ -19,6 +19,8 @@ function storedPaths(taskPath: string): string[] {
 
 export function openLegacyState(dbPath: string): LegacyStateAccess {
   const db = new Database(dbPath, { fileMustExist: true });
+  // 本体の DB へ書くので、 本体の接続と同じく置き換えた旧い値をゼロ埋めする (spec/data/log-retention.md §6.2)。
+  db.pragma("secure_delete = ON");
   const select = db.prepare(`SELECT repo_path, task_path, status, actio_task_id, delegation_run_id, updated_at, subsidiary_id
     FROM taskflow_task_state WHERE repo_path = ? AND task_path = ?`);
   const exists = db.prepare("SELECT 1 FROM taskflow_task_state WHERE repo_path = ? AND task_path = ?");

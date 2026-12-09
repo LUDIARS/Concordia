@@ -39,20 +39,20 @@ export class HubAuthenticator {
 
   async authenticate(plain: string): Promise<AuthOutcome> {
     if (!isWellFormedToken(plain)) return { ok: false, code: "unauthorized", reason: "malformed", token: null };
-    const token = this.deps.store.findByHash(hashToken(plain));
+    const token = await this.deps.store.findByHash(hashToken(plain));
     if (!token) return { ok: false, code: "unauthorized", reason: "unknown", token: null };
     const now = this.deps.clock.now();
     const state = tokenState(token, now);
     if (state !== "active") return { ok: false, code: "unauthorized", reason: state, token };
     const member = await this.deps.discord.member(token.discordUserId);
     if (!member) return { ok: false, code: "forbidden", reason: "left_guild", token };
-    this.deps.store.touch(token.id, now.toISOString());
+    await this.deps.store.touch(token.id, now.toISOString());
     return { ok: true, identity: { token, member } };
   }
 
   /** 接続中に失効・期限切れになっていないか (要求ごとに見直す)。 */
-  stillActive(tokenId: string, hash: string): boolean {
-    const token = this.deps.store.findByHash(hash);
+  async stillActive(tokenId: string, hash: string): Promise<boolean> {
+    const token = await this.deps.store.findByHash(hash);
     return token !== null && token.id === tokenId && tokenState(token, this.deps.clock.now()) === "active";
   }
 }

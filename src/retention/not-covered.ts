@@ -8,6 +8,7 @@
  */
 
 import type { RetentionPolicy } from "./policy.js";
+import { SIDE_STORE_RETENTION_DAYS } from "./side-store-retention.js";
 
 export interface NotCoveredStore {
   readonly store: string;
@@ -46,7 +47,22 @@ export function notCoveredStores(policy: RetentionPolicy, logRowRetentionDays: n
     {
       store: "SQLite の WAL",
       max_days: 1,
-      note: "消した行の旧いページが WAL に残る。 毎晩の掃除のあとに切り詰める。",
+      note: "消した行の旧いページが WAL に残る。 毎晩の掃除のあとに切り詰める (観測・GLab の窓口・クラウド実行の台帳も同じ)。",
+    },
+    {
+      store: "cloud_observation_runs / events (クラウド実行の手順の要約と質問)",
+      max_days: SIDE_STORE_RETENTION_DAYS.cloudObservationBody,
+      note: "要約や質問が人の依頼を引用していても、 人と結び付けて引けない。 実行の終わり (または最後の受信) から期限で本文が消える。",
+    },
+    {
+      store: "aws_proposals (AWS 実行の提案の入力)",
+      max_days: 1,
+      note: "提案の入力は人と結び付けて引けない。 15 分の有効期限で行ごと消える。",
+    },
+    {
+      store: "glab_unity_spec_drafts の下書き本文",
+      max_days: SIDE_STORE_RETENTION_DAYS.glabDraftRow,
+      note: "下書きは PR の中身から作るので PR の作者の文章を含みうるが、 人と結び付けて引けない。 判定から期限で本文が消え、 行も期限で消える。",
     },
     {
       store: "org_budget_ledger / org_budget_reservations (組織キー予算の台帳)",

@@ -18,6 +18,7 @@ import { pruneExpiredArchiveFiles } from "./file-pruner.js";
 import { orgBudgetRetentionSteps } from "./org-budget-retention-steps.js";
 import { resolveRetentionPolicy, type RetentionPolicy } from "./policy.js";
 import { runRetentionSweep, type RetentionDbStep, type RetentionFileStep, type RetentionSweepResult } from "./retention-sweep.js";
+import type { OpenedSideStoreSweep, SideStoreSweepSource } from "./side-store-retention.js";
 import { shouldRunRetentionSweep } from "./sweep-schedule.js";
 
 export interface RetentionRuntimeLog {
@@ -39,6 +40,11 @@ export interface RetentionRuntimeDeps {
   readonly logRowRetentionDays: number;
   readonly log: RetentionRuntimeLog;
   readonly nowMs?: () => number;
+  /**
+   * 本体の DB とは別の保管庫 (観測・AWS・Colab・GLab-UnityHub。 spec/data/log-retention.md §8)。 周期ごとに開き、
+   * 手順の後に WAL を切り詰めて閉じる。 ファイルが無いものは開かない。
+   */
+  readonly sideStores?: readonly SideStoreSweepSource[];
 }
 
 export interface RetentionRuntime {
@@ -100,13 +106,32 @@ export function createRetentionRuntime(deps: RetentionRuntimeDeps): RetentionRun
 
   const run = async (): Promise<RetentionSweepResult> => {
     lastAttemptMs = nowMs();
-    const result = await runRetentionSweep({
+    const opened: OpenedSideStoreSweep[] = [];
+    const sideErrors: Array<{ step: string; message: string }> = [];
+    for (const source of deps.sideStores ?? []) {
+      try {
+        const sweep = await source.open();
+        if (sweep) opened.push(sweep);
+      } catch (error) {
+        sideErrors.push({ step: `${source.name}-open`, message: (error as Error).message });
+      }
+    }
+    const swept = await runRetentionSweep({
       policy,
       nowMs,
       pruneArchiveFiles: (input) => pruneExpiredArchiveFiles(input),
       fileSteps: files,
-      dbSteps: steps,
+      dbSteps: [...steps, ...opened.flatMap((sweep) => sweep.steps)],
     });
+    // 別の保管庫も、 消した行の旧いページが WAL に残らないよう切り詰めてから閉じる。
+    for (const sweep of opened) {
+      try {
+        await sweep.finish();
+      } catch (error) {
+        deps.log.warn({ store: sweep.name, err: (error as Error).message }, "side store wal checkpoint after retention sweep failed");
+      }
+    }
+    const result: RetentionSweepResult = { ...swept, errors: [...swept.errors, ...sideErrors] };
     if (result.errors.length === 0) await state.recordSuccess(nowMs());
     // 消した行の旧いページが WAL に残らないよう、 掃除のあとに WAL を切り詰める (spec §6.2)。
     // 読み手が居て切り詰めきれなくても失敗にはしない (次の夜にまた試す)。 Postgres の版の後始末

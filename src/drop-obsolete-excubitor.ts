@@ -94,6 +94,8 @@ export async function main(argv = process.argv.slice(2), now: Date = new Date())
     readonly: !options.apply,
     fileMustExist: true,
   });
+  // 消す表のページを本体の接続と同じくゼロ埋めする (spec/data/log-retention.md §6.2)。
+  if (options.apply) db.pragma("secure_delete = ON");
   try {
     const tables = findObsoleteExcubitorTables(db);
     if (!options.apply || tables.length === 0) {

@@ -184,7 +184,7 @@ export class HubSession implements RegisteredSession {
 
   private async handleRequest(id: string, type: string, payload: Record<string, unknown>): Promise<void> {
     const identity = this.identity!;
-    if (!this.deps.authenticator.stillActive(identity.token.id, this.tokenHash)) {
+    if (!await this.deps.authenticator.stillActive(identity.token.id, this.tokenHash)) {
       this.terminate(HUB_CLOSE_CODES.unauthorized, "token is no longer valid");
       return;
     }

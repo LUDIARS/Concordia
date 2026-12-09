@@ -23,7 +23,7 @@ export class ColabSiteRunner {
       } else {
         run.error = "cloud_colab_site_submission_unknown";
       }
-      this.save(run);
+      await this.save(run);
       return;
     }
 
@@ -33,11 +33,11 @@ export class ColabSiteRunner {
         run.stopReason = "deadline";
         run.receipt = { state: "submission_refused", requestId: run.requestId };
         run.resourceRelease = "released";
-        this.save(run);
+        await this.save(run);
         return;
       }
       run.allocation = "uncertain";
-      this.save(run);
+      await this.save(run);
       try {
         const response = await this.transport.submit(peerId, { idempotencyKey: run.requestId, ownerId: run.binding.ownerId,
           ownerStart: true, programId, sourceRevision: run.sourceRevision, programSha256: run.binding.programSha256,
@@ -52,14 +52,14 @@ export class ColabSiteRunner {
           this.record(run, response.receipt);
         }
       } catch { run.error = "cloud_colab_site_submission_unknown"; }
-      this.save(run);
+      await this.save(run);
       return;
     }
 
     if (!jobId || (action === "observe" && run.error && !refresh)) return;
     if (action === "cancel") {
       run.site.cancelSent = true;
-      this.save(run);
+      await this.save(run);
     }
     try {
       const receipt = await (action === "cancel" ? this.transport.cancel(peerId, jobId) : this.transport.observe(peerId, jobId));
@@ -67,10 +67,10 @@ export class ColabSiteRunner {
     } catch {
       run.error = action === "cancel" ? "cloud_colab_site_stop_unconfirmed" : "cloud_colab_site_observation_unavailable";
     }
-    this.save(run);
+    await this.save(run);
   }
 
-  private save(run: SiteColabRun): void { this.journal.save(run, this.leaseOwner, this.now()); }
+  private save(run: SiteColabRun): Promise<void> { return this.journal.save(run, this.leaseOwner, this.now()); }
 
   private record(run: SiteColabRun, receipt: SiteReceipt): void {
     const { programId, gpu } = run.binding.site;

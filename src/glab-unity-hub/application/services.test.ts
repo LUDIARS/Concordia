@@ -123,7 +123,7 @@ describe("calliope.*", () => {
     const saved = new Map<string, unknown>();
     const events: unknown[] = [];
     const service = new HubCalliopeService({
-      store: { load: (p) => (saved.get(p) as never) ?? null, save: (product) => { saved.set(product.project, product); } },
+      store: { load: async (p) => (saved.get(p) as never) ?? null, save: async (product) => { saved.set(product.project, product); } },
       materials: { collect: async () => [{ name: "repo.spec/ux", fetchedAt: "t", text: "素材" }] },
       writer: { write: writer },
       clock, projects: ["CC"], broadcast: (event, data) => events.push({ event, data }),
@@ -157,8 +157,8 @@ describe("calliope.*", () => {
 });
 
 describe("spec.* と PR フック", () => {
-  function make() {
-    const store = new SqliteGlabUnityStore(openGlabUnityHubDb(":memory:"), clock.now);
+  async function make() {
+    const store = new SqliteGlabUnityStore(await openGlabUnityHubDb(":memory:"), { clock: clock.now });
     const praeforma: PraeformaSpecPort & { decided: unknown[] } = {
       decided: [],
       createFragment: vi.fn(async () => ({ fragmentId: "f1" })),
@@ -184,9 +184,9 @@ describe("spec.* と PR フック", () => {
   const event = { repo: "LUDIARS/CookieClicker", number: 7, headSha: "abcdef1234567", title: "敵 AI", url: "https://github.com/LUDIARS/CookieClicker/pull/7", draft: false };
 
   it("積まれた PR から draft の断片を作り、 PR にコメントする (同じ head は 1 回)", async () => {
-    const h = make();
-    expect(h.store.enqueueJob(event, NOW.toISOString())).toBe(true);
-    expect(h.store.enqueueJob(event, NOW.toISOString())).toBe(false);
+    const h = await make();
+    expect(await h.store.enqueueJob(event, NOW.toISOString())).toBe(true);
+    expect(await h.store.enqueueJob(event, NOW.toISOString())).toBe(false);
     expect(await h.service.processNext()).toBe(true);
     expect(await h.service.processNext()).toBe(false);
     expect(h.praeforma.createFragment).toHaveBeenCalledWith("pf1", expect.objectContaining({ sourceEventId: "glab-pr:ludiars/cookieclicker#7@abcdef123456" }));
@@ -197,24 +197,24 @@ describe("spec.* と PR フック", () => {
   });
 
   it("spec.review は Praeforma の decide へ中継し本人の操作として記録する", async () => {
-    const h = make();
-    h.store.enqueueJob(event, NOW.toISOString());
+    const h = await make();
+    await h.store.enqueueJob(event, NOW.toISOString());
     await h.service.processNext();
     const [item] = (await h.service.list(context(), { project: "CC" })).items;
     await expect(h.service.review(context(), { id: item!.id, decision: "reject", comment: "違う" })).resolves.toEqual({ id: item!.id, status: "rejected" });
     expect(h.praeforma.decided[0]).toMatchObject({ rid: "r1" });
     expect((h.praeforma.decided[0] as { decision: { rejectedChanges: unknown[] } }).decision.rejectedChanges).toHaveLength(2);
-    expect(h.store.getDraft(item!.id)?.reviewedBy).toBe("111111111111111111");
+    expect((await h.store.getDraft(item!.id))?.reviewedBy).toBe("111111111111111111");
     await expect(h.service.review(context(), { id: item!.id, decision: "accept" })).rejects.toMatchObject({ code: "invalid_request" });
     await expect(h.service.get(context(), { id: "missing" })).rejects.toMatchObject({ code: "not_found" });
   });
 });
 
 describe("Melpomene の受け口", () => {
-  function make(options: { members?: boolean } = {}) {
-    const store = new SqliteGlabUnityStore(openGlabUnityHubDb(":memory:"), clock.now);
+  async function make(options: { members?: boolean } = {}) {
+    const store = new SqliteGlabUnityStore(await openGlabUnityHubDb(":memory:"), { clock: clock.now });
     const tokens = new GlabUnityTokenService({ store, audit: store, clock, glabGuildId: "222222222222222222" });
-    const issued = tokens.issue({ discordUserId: "111111111111111111", guildId: "222222222222222222" }, null);
+    const issued = await tokens.issue({ discordUserId: "111111111111111111", guildId: "222222222222222222" }, null);
     if (!issued.ok) throw new Error("issue failed");
     const discord = gateway(full);
     const github = { createIssue: vi.fn(async () => "https://github.com/LUDIARS/CookieClicker/issues/3"), commentOnPullRequest: vi.fn(), pullRequestDiff: vi.fn() };
@@ -230,7 +230,7 @@ describe("Melpomene の受け口", () => {
     logs: [{ name: "Player.log", contentBase64: Buffer.from("tail").toString("base64") }] });
 
   it("Bearer 必須・ログを上げて Issue を作り {issueUrl, logUrls} を返す", async () => {
-    const h = make();
+    const h = await make();
     expect((await h.endpoint.handle({ origin, authorization: undefined, bodyText: body })).status).toBe(401);
     const reply = await h.endpoint.handle({ origin, authorization: `Bearer ${h.token}`, bodyText: body });
     expect(reply).toEqual({ status: 201, body: { issueUrl: "https://github.com/LUDIARS/CookieClicker/issues/3", logUrls: ["https://cdn.example/Player.log"] } });
@@ -240,7 +240,7 @@ describe("Melpomene の受け口", () => {
   });
 
   it("許可外 repo は 403、 海外 (block) は 403、 CF 非経由は 403", async () => {
-    const h = make();
+    const h = await make();
     const other = JSON.stringify({ title: "x", body: "y", repo: "LUDIARS/Other" });
     expect((await h.endpoint.handle({ origin, authorization: `Bearer ${h.token}`, bodyText: other })).status).toBe(403);
     expect((await h.endpoint.handle({ origin: { ...origin, cfCountry: "US" }, authorization: `Bearer ${h.token}`, bodyText: body })).status).toBe(403);
@@ -248,7 +248,7 @@ describe("Melpomene の受け口", () => {
   });
 
   it("投稿は 1 ユーザー毎分 10 件まで", async () => {
-    const h = make();
+    const h = await make();
     const statuses: number[] = [];
     for (let i = 0; i < 11; i += 1) statuses.push((await h.endpoint.handle({ origin, authorization: `Bearer ${h.token}`, bodyText: body })).status);
     expect(statuses.slice(0, 10).every((status) => status === 201)).toBe(true);
@@ -257,7 +257,7 @@ describe("Melpomene の受け口", () => {
   });
 
   it("WS の melpomene.report はログ無しで起票する", async () => {
-    const h = make();
+    const h = await make();
     await expect(h.melpomene.report(context(), { title: "t", body: "b", repo: "LUDIARS/CookieClicker" })).resolves.toMatchObject({ logUrls: [] });
   });
 });

@@ -168,16 +168,16 @@ describe("上流クライアント", () => {
 });
 
 describe("PR フックの受け口 (backend → モジュール DB)", () => {
-  it("対象リポの PR だけジョブに積む", () => {
-    resetSharedGlabUnityStore();
+  it("対象リポの PR だけジョブに積む", async () => {
+    await resetSharedGlabUnityStore();
     const dbPath = join(mkdtempSync(join(tmpdir(), "glab-unity-hub-")), "hub.sqlite");
     const config = resolveGlabUnityHubConfig({ specRepos: [{ repo: "LUDIARS/CookieClicker", project: "CC", praeformaProjectId: "pf1" }] }, { GLAB_UNITY_HUB_DB_PATH: dbPath }, "/x");
     const payload = { action: "synchronize", pull_request: { number: 3, title: "t", html_url: "https://github.com/LUDIARS/CookieClicker/pull/3", head: { sha: "0123456789abcdef" } } };
-    expect(enqueueGlabSpecDraft("LUDIARS/CookieClicker", payload, () => config)).toBe(true);
-    expect(enqueueGlabSpecDraft("LUDIARS/CookieClicker", payload, () => config)).toBe(false);
-    expect(enqueueGlabSpecDraft("LUDIARS/Other", payload, () => config)).toBe(false);
-    expect(sharedGlabUnityStore(config).claimJob(new Date().toISOString())).toMatchObject({ number: 3 });
-    resetSharedGlabUnityStore();
+    expect(await enqueueGlabSpecDraft("LUDIARS/CookieClicker", payload, () => config)).toBe(true);
+    expect(await enqueueGlabSpecDraft("LUDIARS/CookieClicker", payload, () => config)).toBe(false);
+    expect(await enqueueGlabSpecDraft("LUDIARS/Other", payload, () => config)).toBe(false);
+    expect(await (await sharedGlabUnityStore(config)).claimJob(new Date().toISOString())).toMatchObject({ number: 3 });
+    await resetSharedGlabUnityStore();
   });
 });
 

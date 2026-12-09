@@ -35,9 +35,8 @@ const ALLOWED: Record<string, { max: number; reason: string }> = {
   "processes/manager.ts": { max: 1, reason: "logs dir is created once when the manager is constructed at startup" },
   "shared/log-file-rotation.ts": { max: 6, reason: "logger rotates its file once at module init, before pino opens it" },
   // B': once per store, right before the synchronous better-sqlite3 open (same as db/index.ts)
-  "cloud-work/aws-journal.ts": { max: 1, reason: "creates the journal directory once when the SQLite journal is first opened" },
-  "cloud-work/colab-journal.ts": { max: 2, reason: "creates the journal directory on first open; recovery checks the file exists before opening it" },
-  "cloud-observation/store.ts": { max: 2, reason: "lstat rejects a symlinked root / DB file once in the constructor, before the SQLite open" },
+  "cloud-work/colab-journal.ts": { max: 1, reason: "recovery checks the journal file exists before opening it" },
+  "cloud-observation/observation-db.ts": { max: 2, reason: "lstat rejects a symlinked root / DB file once before the SQLite open (also used by the Discord bot's synchronous start-up check)" },
   // C: CLI / separate worker entry points
   "chat-worker.ts": { max: 2, reason: "worker process loadDotEnv at its own startup" },
   "cost-worker.ts": { max: 2, reason: "worker process loadDotEnv at its own startup" },

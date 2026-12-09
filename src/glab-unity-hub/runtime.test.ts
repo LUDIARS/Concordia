@@ -52,8 +52,8 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe("GLab-UnityHub runtime", () => {
   it("失効を 2 秒以内に拾って接続中のセッションを 4401 で切る", async () => {
+    const store = new SqliteGlabUnityStore(await openGlabUnityHubDb(":memory:"));
     vi.useFakeTimers({ now: new Date("2026-11-26T00:00:00.000Z") });
-    const store = new SqliteGlabUnityStore(openGlabUnityHubDb(":memory:"));
     const config = { ...resolveGlabUnityHubConfig({}, {}, "/x"), guildId: GLAB, port: 49999 };
     const discord = fakeDiscord();
     const runtime = createGlabUnityHubRuntime({
@@ -70,14 +70,14 @@ describe("GLab-UnityHub runtime", () => {
     expect(await runtime.start()).toBe(49999);
 
     const tokens = new GlabUnityTokenService({ store, audit: store, clock: { now: () => new Date() }, glabGuildId: GLAB });
-    const issued = tokens.issue({ discordUserId: USER, guildId: GLAB }, null);
+    const issued = await tokens.issue({ discordUserId: USER, guildId: GLAB }, null);
     if (!issued.ok) throw new Error("issue failed");
-    const tokenId = store.listByUser(USER)[0]!.id;
+    const tokenId = (await store.listByUser(USER))[0]!.id;
     const terminate = vi.fn();
     runtime.registry.add({ tokenId, discordUserId: USER, isSubscribed: () => false, pushEvent: () => undefined, terminate });
 
     vi.setSystemTime(new Date("2026-11-26T00:00:01.000Z"));
-    tokens.revoke({ discordUserId: USER, guildId: GLAB }, issued.displayPrefix);
+    await tokens.revoke({ discordUserId: USER, guildId: GLAB }, issued.displayPrefix);
     await vi.advanceTimersByTimeAsync(REVOCATION_POLL_MS);
     expect(terminate).toHaveBeenCalledWith(4401, "token revoked");
 

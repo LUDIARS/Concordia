@@ -11,21 +11,34 @@
 import { GlabUnityTokenService } from "../application/token-service.js";
 import { pullRequestForSpecDraft } from "../domain/spec-draft.js";
 import { loadGlabUnityHubConfig, type GlabUnityHubConfig } from "./hub-config.js";
+import { createChildLogger } from "../../shared/logger.js";
 import { openGlabUnityHubDb, SqliteGlabUnityStore } from "./sqlite-store.js";
 
-let shared: { path: string; store: SqliteGlabUnityStore } | null = null;
+const log = createChildLogger("glab-unity-hub-store");
 
-export function sharedGlabUnityStore(config: Pick<GlabUnityHubConfig, "dbPath">): SqliteGlabUnityStore {
+let shared: { path: string; store: Promise<SqliteGlabUnityStore> } | null = null;
+
+/** モジュール DB を口で開く (1 プロセス 1 接続。 開けなければ次の呼び出しで開き直す)。 */
+export function sharedGlabUnityStore(config: Pick<GlabUnityHubConfig, "dbPath">): Promise<SqliteGlabUnityStore> {
   if (shared && shared.path === config.dbPath) return shared.store;
-  const store = new SqliteGlabUnityStore(openGlabUnityHubDb(config.dbPath));
-  shared = { path: config.dbPath, store };
-  return store;
+  const entry: { path: string; store: Promise<SqliteGlabUnityStore> } = {
+    path: config.dbPath,
+    store: openGlabUnityHubDb(config.dbPath).then(
+      (db) => new SqliteGlabUnityStore(db, { onAuditError: (message) => log.warn(message) }),
+      (error: unknown) => {
+        if (shared === entry) shared = null;
+        throw error;
+      },
+    ),
+  };
+  shared = entry;
+  return entry.store;
 }
 
 /** `/glab-unity-token` が使う use case。 GLab の guild id が未設定なら null (コマンドは案内だけ返す)。 */
-export function createGlabUnityTokenService(config: GlabUnityHubConfig = loadGlabUnityHubConfig()): GlabUnityTokenService | null {
+export async function createGlabUnityTokenService(config: GlabUnityHubConfig = loadGlabUnityHubConfig()): Promise<GlabUnityTokenService | null> {
   if (!config.guildId) return null;
-  const store = sharedGlabUnityStore(config);
+  const store = await sharedGlabUnityStore(config);
   return new GlabUnityTokenService({ store, audit: store, clock: { now: () => new Date() }, glabGuildId: config.guildId });
 }
 
@@ -34,19 +47,21 @@ export function createGlabUnityTokenService(config: GlabUnityHubConfig = loadGla
  * (src/api/github.ts の受け口から呼ぶ)。 対象外の repo / action なら何もしない。
  * 積んだら true。 ジョブの処理は Hub worker が行う。
  */
-export function enqueueGlabSpecDraft(
+export async function enqueueGlabSpecDraft(
   claimedRepo: string,
   payload: unknown,
   loadConfig: () => GlabUnityHubConfig = () => loadGlabUnityHubConfig(),
-): boolean {
+): Promise<boolean> {
   const config = loadConfig();
   if (config.specRepos.length === 0) return false;
   const event = pullRequestForSpecDraft(claimedRepo, payload, config.specRepos);
   if (!event) return false;
-  return sharedGlabUnityStore(config).enqueueJob(event, new Date().toISOString());
+  return (await sharedGlabUnityStore(config)).enqueueJob(event, new Date().toISOString());
 }
 
-/** テスト用: 共有接続を捨てる。 */
-export function resetSharedGlabUnityStore(): void {
+/** テスト用: 共有接続を閉じて捨てる。 */
+export async function resetSharedGlabUnityStore(): Promise<void> {
+  const current = shared;
   shared = null;
+  await (await current?.store.catch(() => null))?.close();
 }

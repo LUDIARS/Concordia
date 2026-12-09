@@ -17,14 +17,15 @@ export interface Clock {
   now(): Date;
 }
 
+/** トークンの保管 (非同期の DB の口の上。 spec/design/db-port.md)。 時刻は ISO 8601 (`toISOString`) の文字列。 */
 export interface TokenStore {
-  insert(token: StoredToken): void;
-  findByHash(hash: string): StoredToken | null;
-  listByUser(discordUserId: string): StoredToken[];
-  revoke(id: string, at: string): boolean;
-  touch(id: string, at: string): void;
+  insert(token: StoredToken): Promise<void>;
+  findByHash(hash: string): Promise<StoredToken | null>;
+  listByUser(discordUserId: string): Promise<StoredToken[]>;
+  revoke(id: string, at: string): Promise<boolean>;
+  touch(id: string, at: string): Promise<void>;
   /** `since` より後に失効したトークン id (接続中の WS を切るため)。 */
-  revokedSince(since: string): string[];
+  revokedSince(since: string): Promise<string[]>;
 }
 
 export type AuditKind = "connect" | "auth" | "geo" | "operation" | "http" | "token";
@@ -41,6 +42,10 @@ export interface AuditEntry {
   readonly detail?: string;
 }
 
+/**
+ * 監査の記録。 呼ぶ側を待たせない (書き込みは保管庫の側で順に流す。 時刻は呼んだ時点)。 書けなかったものは
+ * 保管庫の側がログへ出す。
+ */
 export interface AuditLog {
   record(entry: AuditEntry): void;
 }
@@ -154,18 +159,18 @@ export interface SpecJob extends PullRequestEvent {
 }
 
 export interface SpecDraftStore {
-  enqueueJob(event: PullRequestEvent, at: string): boolean;
-  claimJob(at: string): SpecJob | null;
-  finishJob(jobId: number, at: string, error: string | null): void;
-  saveDraft(draft: SpecDraftRecord): void;
-  listDrafts(project: string): SpecDraftRecord[];
-  getDraft(id: string): SpecDraftRecord | null;
-  updateDraft(id: string, patch: Partial<Pick<SpecDraftRecord, "status" | "reviewedBy" | "reviewComment" | "updatedAt" | "reconstructionId">>): void;
+  enqueueJob(event: PullRequestEvent, at: string): Promise<boolean>;
+  claimJob(at: string): Promise<SpecJob | null>;
+  finishJob(jobId: number, at: string, error: string | null): Promise<void>;
+  saveDraft(draft: SpecDraftRecord): Promise<void>;
+  listDrafts(project: string): Promise<SpecDraftRecord[]>;
+  getDraft(id: string): Promise<SpecDraftRecord | null>;
+  updateDraft(id: string, patch: Partial<Pick<SpecDraftRecord, "status" | "reviewedBy" | "reviewComment" | "updatedAt" | "reconstructionId">>): Promise<void>;
 }
 
 export interface CalliopeStore {
-  load(project: string): CalliopeProduct | null;
-  save(product: CalliopeProduct): void;
+  load(project: string): Promise<CalliopeProduct | null>;
+  save(product: CalliopeProduct): Promise<void>;
 }
 
 export interface CalliopeMaterialsPort {

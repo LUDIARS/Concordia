@@ -81,15 +81,15 @@ describe("Colab runtime wiring", () => {
     const env = { CONCORDIA_CLOUD_OBSERVATION_ENABLED: "true", CONCORDIA_ARTIFACT_ROOT: dir };
     let store: ObservationStore | undefined;
     try {
-      expect(readHostedWorkerReport(env, "target", "attempt")).toBeNull();
-      store = new ObservationStore(dir);
-      store.receive("target", "attempt", { id: "e1", sequence: 1, kind: "progress", message: "processing" }, 10);
-      expect(readHostedWorkerReport(env, "target", "attempt")).toBeNull();
-      const before = store.receive("target", "attempt", { id: "e2", sequence: 2, kind: "finished", message: "details" }, 15);
-      expect(readHostedWorkerReport(env, "target", "attempt")).toEqual({ state: "reported_finished", reportedAt: 15 });
-      expect(store.get("target", "attempt")).toEqual(before);
+      expect(await readHostedWorkerReport(env, "target", "attempt")).toBeNull();
+      store = await ObservationStore.open(dir);
+      await store.receive("target", "attempt", { id: "e1", sequence: 1, kind: "progress", message: "processing" }, 10);
+      expect(await readHostedWorkerReport(env, "target", "attempt")).toBeNull();
+      const before = await store.receive("target", "attempt", { id: "e2", sequence: 2, kind: "finished", message: "details" }, 15);
+      expect(await readHostedWorkerReport(env, "target", "attempt")).toEqual({ state: "reported_finished", reportedAt: 15 });
+      expect(await store.get("target", "attempt")).toEqual(before);
     } finally {
-      store?.close();
+      await store?.close();
       await rm(dir, { recursive: true, force: true });
     }
   });

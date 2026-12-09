@@ -9,6 +9,8 @@ import { cachedChannelCostReader } from "../cost/channel-cost-cache.js";
 import { collectUsageSamples } from "../cost/usage-sampler.js";
 import { collectCostReport } from "../cost/cost-report.js";
 import { collectLimitSamples } from "../cost/limit-sampler.js";
+import { withoutUnsourcedLimitSamples } from "../cost/unsourced-limit-providers.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER, readOwnerClaudeLimitSample } from "../cost/claude-owner-statusline.js";
 import { CostUsageSamplesRepo } from "../db/cost-usage-samples-repo.js";
 import { CostLimitSamplesRepo } from "../db/cost-limit-samples-repo.js";
 import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
@@ -197,7 +199,11 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
       const nowSec = Math.floor(Date.now() / 1000);
       const report = await (deps.collectReport ?? collectCostReport)(deps.sessionsRepo, { usageLog: deps.log });
       const previous = limitSamplesRepo.listLatestByProvider();
-      limitSamplesRepo.insertMany(collectLimitSamples(report, nowSec));
+      const samples = withoutUnsourcedLimitSamples(collectLimitSamples(report, nowSec));
+      const ownerClaude = await readOwnerClaudeLimitSample(Math.floor(Date.now() / 1000));
+      const lastOwner = previous.find(s => s.provider === OWNER_CLAUDE_LIMIT_PROVIDER);
+      if (ownerClaude && (!lastOwner || ownerClaude.ts > lastOwner.ts)) samples.push(ownerClaude);
+      limitSamplesRepo.insertMany(samples);
       limitSamplesRepo.pruneOlderThan(nowSec - LIMIT_SAMPLE_RETENTION_SEC);
     } catch (e) {
       deps.log?.warn(`cost limit sampler failed: ${(e as Error).message}`);

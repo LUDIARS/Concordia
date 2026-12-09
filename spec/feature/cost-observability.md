@@ -124,9 +124,10 @@ Actio `actio:96758f69-0691-4cb9-87e6-df9dfc1d097a`。運用担当が次に使え
 - 取得 (codex app-server・`agy -p /usage`・Grok のログ) とローカルの `cost_limit_samples` への保存、プロセス内のモデル選定での利用は残す
   (本人のセッションの選定に使う。他人起点の処理に残量を使わせない制限は別タスク)。
 - Claude の利用枠は、Claude Code の資格情報ファイルを読んで内部用の使用量 API を叩く経路を 2026-12-06 に撤去した (別アカウント方針レビュー C1)。
-  別アカウントの API 応答から取れるまで取得しない。`cost_limit_samples` に残った Claude (`claude-code`) の保存値は `/limits/latest`・
-  `/limit-timeseries`・Web の利用枠表示にも出さない (`src/cost/unsourced-limit-providers.ts`)。保存値は DB を開くときに消す
-  (federation-link.md SPEC-FED-SITE-USAGE の 4)。
+  組織キーの API レート制限は個人契約の 5H / 週間枠に換算しない。`cost_limit_samples` に残った旧 Claude (`claude-code`) の保存値は API に出さず、DB 起動時に消す (federation-link.md SPEC-FED-SITE-USAGE の 4)。
+- 本人の端末で、本人が操作している公式 Claude Code の `statusLine` JSON からのみ、5H / 週間枠を明示 opt-in で受け取れる。資格情報・プロンプト・アカウント識別子を読まない。組織や他人の起動、モデル選定には配線しない。
+- 新しい保存元は `claude-owner-statusline-v1` として旧データから分離する。観測を受け取った時刻を使い、同一値の再描画や読み直しで鮮度を更新しない。現在値は 30 分超・期限切れ・欠損なら未計測。本人向けの履歴だけ 90 日保持する。
+- 本人表示用の別キーと直接 loopback を要し、公開 SSO・プロキシ・共有キャッシュ・他サービス・他端末には渡さない。未設定時は従来どおり未計測。`/limits/latest` の provider 名と `/limit-timeseries` の表示名は `claude-code` のまま。
 - 撤去前に投稿済みのメッセージ (cost チャンネルの本文、活動チャンネルの通知、チームのコスト報告、予算の DM、Slack の cost Canvas) は
   コードでは消さない。運用作業は federation-link.md の SPEC-FED-SITE-USAGE-CLEANUP に従う。
 

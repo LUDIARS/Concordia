@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CostLimitSampleRow } from "../db/cost-limit-samples-repo.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER } from "../cost/claude-owner-statusline.js";
 import type { GrokUsage } from "../cost/grok-usage.js";
 import { costRouter, type CostApiDeps } from "./cost.js";
 
@@ -27,7 +28,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("GET /limits/latest", () => {
   it("does not expose saved Claude plan, usage or reset (no legitimate source since 2026-12-06)", async () => {
-    const { app } = router([sample("claude-code", 42, 1_000_500)]);
+    const { app } = router([sample("claude-code", 42, 1_000_500), sample(OWNER_CLAUDE_LIMIT_PROVIDER, 55, 2000)]);
     const claude = (await (await app.request("/limits/latest")).json()).providers[1];
     expect(claude).toEqual({ key: "claude", provider: "claude-code", label: "Claude", plan: null,
       usedWeeklyPct: null, remainWeeklyPct: null, resetWeeklyAt: null, sampledAt: null });
@@ -85,7 +86,7 @@ describe("GET /limit-timeseries", () => {
     const app = costRouter({
       readGrokUsage: vi.fn(async () => null),
       limitSamples: {
-        listSince: vi.fn(() => [sample("claude-code", 42, 2000), sample("codex-cli", 10, 2000)]),
+        listSince: vi.fn(() => [sample("claude-code", 42, 2000), sample(OWNER_CLAUDE_LIMIT_PROVIDER, 55, 2000), sample("codex-cli", 10, 2000)]),
         listLatestByProvider: vi.fn(() => []),
       },
     } as unknown as CostApiDeps);

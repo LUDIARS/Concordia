@@ -25,6 +25,8 @@ import { aggregateLimitTimeseries, collectLimitSamples } from "../cost/limit-sam
 import { readGrokUsage } from "../cost/grok-usage.js";
 import { latestWeeklyQuotas } from "../cost/weekly-quota.js";
 import { withoutUnsourcedLimitSamples } from "../cost/unsourced-limit-providers.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER, readOwnerClaudeLimitSample } from "../cost/claude-owner-statusline.js";
+import { ownerClaudeViewAuthorized } from "./owner-claude-view.js";
 import { collectSampledCostOverview } from "../cost/sample-overview.js";
 import { createChildLogger } from "../shared/logger.js";
 
@@ -102,20 +104,20 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/limits/latest", async (c) => {
+    c.header("cache-control", "private, no-store");
     const samples = deps.limitSamples.listLatestByProvider();
     const nowSec = Math.floor(Date.now() / 1000);
     const grok = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
-    return c.json({ providers: latestWeeklyQuotas(samples, grok, nowSec) });
+    const ownerClaude = await ownerClaudeViewAuthorized(c) ? await readOwnerClaudeLimitSample(nowSec) : null;
+    return c.json({ providers: latestWeeklyQuotas(samples, grok, nowSec, ownerClaude) });
   });
 
   app.get("/timeseries", (c) => {
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
-    const sinceQ = Number(c.req.query("since"));
-    const bucketQ = Number(c.req.query("bucket"));
-    // 既定: 直近 24h・10 分バケット。 since は epoch 秒 (0 = 全期間)。 未指定/NaN は 24h 前。
-    const sinceSec = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : nowSec - 24 * 3600;
-    const bucketSec = Number.isFinite(bucketQ) && bucketQ > 0 ? Math.floor(bucketQ) : 600;
+    // 0 は明示的な全期間指定。空値や不正値は既定期間に戻す。
+    const sinceSec = integerQuery(c.req.query("since"), nowSec - 24 * 3600, 0);
+    const bucketSec = integerQuery(c.req.query("bucket"), 600, 1);
     const rows = deps.samples.listSince(sinceSec);
     const body = aggregateUsageTimeseries(rows, bucketSec);
     logTiming("/timeseries", started, { rows: rows.length, points: body.points.length, providerPoints: body.providerPoints.length, bucketSec });
@@ -123,18 +125,22 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/limit-timeseries", async (c) => {
+    c.header("cache-control", "private, no-store");
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
-    const sinceQ = Number(c.req.query("since"));
-    const sinceSec = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : nowSec - 7 * 24 * 3600;
-    // 取得経路を撤去した provider (Claude) の保存値は時系列にも出さない (2026-12-06 C1)。
-    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec));
-    const previous = deps.limitSamples.listLatestByProvider();
-    const latest = collectLimitSamples(emptyCostReport(), nowSec).map((s, i) => ({
-      id: -1 - i,
-      ...s,
-    }));
-    const body = aggregateLimitTimeseries([...rows, ...latest]);
+    const sinceSec = integerQuery(c.req.query("since"), nowSec - 7 * 24 * 3600, 0);
+    const authorized = await ownerClaudeViewAuthorized(c);
+    // Legacy rows always stay hidden. New owner-only rows are never returned to shared clients.
+    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec))
+      .filter(s => authorized || s.provider !== OWNER_CLAUDE_LIMIT_PROVIDER);
+    const grokUsage = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
+    const current = collectLimitSamples({ ...emptyCostReport(), grokUsage }, nowSec);
+    const ownerClaude = authorized ? await readOwnerClaudeLimitSample(nowSec) : null;
+    if (ownerClaude) current.push(ownerClaude);
+    const latest = current.filter(s => s.ts >= sinceSec && s.ts <= nowSec &&
+      !rows.some(r => r.provider === s.provider && r.ts >= s.ts)).map((s, i) => ({ id: -1 - i, ...s }));
+    const body = aggregateLimitTimeseries([...rows, ...latest].map(s =>
+      s.provider === OWNER_CLAUDE_LIMIT_PROVIDER ? { ...s, provider: "claude-code" } : s));
     logTiming("/limit-timeseries", started, { rows: rows.length, latest: latest.length, points: body.points.length });
     return c.json(body);
   });
@@ -182,10 +188,8 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/one-shots", (c) => {
-    const limitQ = Number(c.req.query("limit"));
-    const sinceQ = Number(c.req.query("since"));
-    const limit = Number.isFinite(limitQ) && limitQ > 0 ? Math.floor(limitQ) : 100;
-    const sinceMs = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : Date.now() - 24 * 3600 * 1000;
+    const limit = integerQuery(c.req.query("limit"), 100, 1);
+    const sinceMs = integerQuery(c.req.query("since"), Date.now() - 24 * 3600 * 1000, 0);
     return c.json({
       calls: deps.oneShots.listRecent(limit).map((r) => ({
         id: r.id,
@@ -222,6 +226,14 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   return app;
+}
+
+// Periods/counts are decimal integer values, not coercions of empty strings.
+function integerQuery(raw: string | undefined, fallback: number, min: number): number {
+  const value = raw?.trim();
+  if (!value || !/^\d+$/.test(value)) return fallback;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= min ? n : fallback;
 }
 
 function num(v: unknown): number {

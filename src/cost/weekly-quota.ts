@@ -1,6 +1,7 @@
 import type { CostLimitSampleInput } from "../db/cost-limit-samples-repo.js";
 import type { GrokUsage } from "./grok-usage.js";
 import { isUnsourcedLimitProvider } from "./unsourced-limit-providers.js";
+import { OWNER_CLAUDE_LIMIT_PROVIDER } from "./claude-owner-statusline.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:4fbec0ac */
 import augurContract_c84cc234 from './weekly-quota.contract.js'; /* augur-inject:contract-predicate:9d0b82d6 */
 
@@ -24,12 +25,15 @@ export function latestWeeklyQuotas(
   samples: readonly CostLimitSampleInput[],
   grok: GrokUsage | null,
   nowSec: number,
+  ownerClaude: CostLimitSampleInput | null = null,
 ): WeeklyQuota[] {
   return PROVIDERS.map((provider) => {
-    // 取得経路を撤去した provider (Claude) は保存値へフォールバックしない (2026-12-06 C1)。
-    const saved = isUnsourcedLimitProvider(provider.provider)
-      ? undefined
-      : samples.find((sample) => sample.provider === provider.provider);
+    // Claude only accepts the fresh, separately authorized official statusLine observation.
+    const saved = provider.key === "claude"
+      ? (ownerClaude?.provider === OWNER_CLAUDE_LIMIT_PROVIDER ? ownerClaude : undefined)
+      : isUnsourcedLimitProvider(provider.provider)
+        ? undefined
+        : samples.find((sample) => sample.provider === provider.provider);
     const live = provider.key === "grok" && grok && (!saved || grok.observedAtSec > saved.ts) ? grok : null;
     const resetWeeklyAt = live ? live.resetWeeklyAt : saved?.reset_weekly_at ?? null;
     const used = live ? live.usedWeeklyPct : saved?.used_weekly_pct ?? null;

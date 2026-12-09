@@ -4,7 +4,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 describe("/v1/tasks", () => {
   it("persists a task and makes source_key creation idempotent", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const first = await env.app.request("/v1/tasks", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -27,7 +27,7 @@ describe("/v1/tasks", () => {
   });
 
   it("validates source_key and rejects an empty patch", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const invalidCreate = await env.app.request("/v1/tasks", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -61,7 +61,7 @@ describe("/v1/tasks", () => {
   });
 
   it("patches, fetches, and filters locally persisted tasks", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const created = await env.app.request("/v1/tasks", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -88,7 +88,7 @@ describe("/v1/tasks", () => {
   });
 
   it("is disabled with the task workflow", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setWorkflowEnabled("task", false);
     const response = await env.app.request("/v1/tasks");
     expect(response.status).toBe(409);

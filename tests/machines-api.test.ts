@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function buildTestApp() {
-  return makeTestApp();
+async function buildTestApp() {
+  return await makeTestApp();
 }
 
 describe("machines API", () => {
-  let env: ReturnType<typeof buildTestApp>;
-  beforeEach(() => { env = buildTestApp(); });
+  let env: Awaited<ReturnType<typeof buildTestApp>>;
+  beforeEach(async () => { env = await buildTestApp(); });
 
   it("GET /v1/machines aggregates sessions per host with per-status counts", async () => {
     await seed(env, "s1", "DESKTOP-A", "active");
@@ -26,7 +26,7 @@ describe("machines API", () => {
 });
 
 async function seed(
-  env: ReturnType<typeof buildTestApp>,
+  env: Awaited<ReturnType<typeof buildTestApp>>,
   id: string,
   host: string,
   status: "active" | "ended" | "lost" | "abandoned",

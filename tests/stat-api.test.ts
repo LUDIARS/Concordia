@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type { SessionsRepo } from "../src/db/sessions-repo.js";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function makeApp() {
-  return makeTestApp({ rng: () => 0.99 });
+async function makeApp() {
+  return await makeTestApp({ rng: () => 0.99 });
 }
 
 function startSession(repo: SessionsRepo, id: string, opts: { branch?: string | null; repo_path?: string } = {}) {
@@ -19,8 +19,8 @@ function startSession(repo: SessionsRepo, id: string, opts: { branch?: string | 
 }
 
 describe("/v1/stat", () => {
-  let env: ReturnType<typeof makeApp>;
-  beforeEach(() => { env = makeApp(); });
+  let env: Awaited<ReturnType<typeof makeApp>>;
+  beforeEach(async () => { env = await makeApp(); });
 
   it("POST /v1/stat/:id stores stat and GET returns it", async () => {
     startSession(env.repo, "sess-a");
@@ -71,8 +71,8 @@ describe("/v1/stat", () => {
 });
 
 describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しない)", () => {
-  let env: ReturnType<typeof makeApp>;
-  beforeEach(() => { env = makeApp(); });
+  let env: Awaited<ReturnType<typeof makeApp>>;
+  beforeEach(async () => { env = await makeApp(); });
 
   it("returns repo overview but conflicts only for matching branch (caller branch=null)", async () => {
     // caller 側 (= 呼び出し session) は branch 未指定 (null). repo 内の 3 session のうち

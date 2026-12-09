@@ -48,7 +48,7 @@ export interface BountyRuntimeDeps {
   subsidiaryBotTokenEnc(companyId: string): string | null;
   delegation: {
     invoke(input: InvokeInput): Promise<InvokeResult>;
-    findRun(runId: string): { status: string; child_session_id: string | null } | null;
+    findRun(runId: string): Promise<{ status: string; child_session_id: string | null } | null>;
   };
   actio: {
     bindings(scope?: ActioBindingScope): Promise<readonly ActioBinding[]>;
@@ -121,8 +121,8 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
         if (!result.ok) return { ok: false, error: result.error };
         return result.run.status === "spawn_failed" ? { ok: false, error: result.run.error ?? "spawn_failed" } : { ok: true };
       },
-      findRun: (runId) => {
-        const run = deps.delegation.findRun(runId);
+      findRun: async (runId) => {
+        const run = await deps.delegation.findRun(runId);
         return run ? { status: run.status as BountyRunStatus, childSessionId: run.child_session_id } : null;
       },
     },

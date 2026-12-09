@@ -228,7 +228,7 @@ export interface ForumSpawnDeps {
    * 担当が 1 拠点ならその拠点の Cc へ渡し、 複数なら起動先を聞き返す。 未配線は本社で起動する。
    */
   spawnSites?: Pick<SpawnSitePort, "forProject" | "route">;
-  hasExistingRun: (triggeredBy: string) => boolean;
+  hasExistingRun: (triggeredBy: string) => boolean | Promise<boolean>;
   /**
    * 本社のみ: 拠点タグ付きの新規投稿を、その拠点での起動指示として連合リンクへ渡す
    * (spec/feature/federation-link.md §本社からのセッション起動)。 渡せたら拠点名、
@@ -316,7 +316,7 @@ export async function executeForumSpawn(
   // 拠点へ渡すときの操作者: 聞き返しに答えた人、 それ以外は投稿した人。
   const actorUserId = suppliedContent?.actorUserId ?? thread.ownerId;
   const triggeredBy = buildForumSpawnTrigger(thread.guildId, thread.id);
-  if (deps.hasExistingRun(triggeredBy)) {
+  if (await deps.hasExistingRun(triggeredBy)) {
     deps.log.info(`forum-spawn duplicate ignored thread=${thread.id}`);
     return { ok: true };
   }

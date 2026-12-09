@@ -3,7 +3,7 @@ import { SessionMessageService } from "../src/messages/service.js";
 import { projectDelegationSessionLinks } from "../src/delegation/session-links.js";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function insertSession(env: ReturnType<typeof makeTestApp>, id: string): void {
+function insertSession(env: Awaited<ReturnType<typeof makeTestApp>>, id: string): void {
   env.repo.insertSession({
     id,
     provider: "codex-cli",
@@ -18,8 +18,8 @@ function insertSession(env: ReturnType<typeof makeTestApp>, id: string): void {
   });
 }
 
-function createRun(
-  env: ReturnType<typeof makeTestApp>,
+async function createRun(
+  env: Awaited<ReturnType<typeof makeTestApp>>,
   input: {
     id?: string;
     parentSessionId?: string | null;
@@ -27,7 +27,7 @@ function createRun(
   } = {},
 ) {
   const childSessionId = input.childSessionId ?? null;
-  return env.delegation.createRun({
+  return await env.delegation.createRun({
     id: input.id ?? "run-links-1",
     template_id: null,
     call_name: "implement",
@@ -48,9 +48,9 @@ function createRun(
 
 describe("delegation session links", () => {
   it("claims a child into D1 and writes one link message to both sessions", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     insertSession(env, "parent-session");
-    createRun(env);
+    await createRun(env);
 
     const response = await env.app.request("/v1/sessions", {
       method: "POST",
@@ -85,12 +85,12 @@ describe("delegation session links", () => {
     });
   });
 
-  it("keeps one row per side when the same run is projected again", () => {
-    const env = makeTestApp();
+  it("keeps one row per side when the same run is projected again", async () => {
+    const env = await makeTestApp();
     insertSession(env, "parent-session");
     insertSession(env, "child-session");
-    const run = createRun(env);
-    const claimed = env.delegation.claimChildSession(run.id, "child-session");
+    const run = await createRun(env);
+    const claimed = await env.delegation.claimChildSession(run.id, "child-session");
     if (!claimed) throw new Error("expected delegation run");
     const service = new SessionMessageService({ repo: env.sessionMessages, emit: () => {} });
 
@@ -102,13 +102,13 @@ describe("delegation session links", () => {
   });
 
   it("returns only claimed parent and child links from either session", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     insertSession(env, "parent-session");
     insertSession(env, "child-session");
-    const run = createRun(env);
-    env.delegation.claimChildSession(run.id, "child-session");
-    createRun(env, { id: "run-without-child" });
-    createRun(env, {
+    const run = await createRun(env);
+    await env.delegation.claimChildSession(run.id, "child-session");
+    await createRun(env, { id: "run-without-child" });
+    await createRun(env, {
       id: "run-without-parent",
       parentSessionId: null,
       childSessionId: "child-session",

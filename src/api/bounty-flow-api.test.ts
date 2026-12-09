@@ -68,7 +68,7 @@ const json = (body: unknown, headers: Record<string, string> = {}): RequestInit 
 });
 const operator = { "x-concordia-bounty-operator": BOT };
 
-async function submitAndAccept(t: ReturnType<typeof setup>, key: string, raw: Record<string, unknown>) {
+async function submitAndAccept(t: Awaited<ReturnType<typeof setup>>, key: string, raw: Record<string, unknown>) {
   const res = await t.app.request("/v1/bounty/reports", json({
     platform: "discord", actor: { user_id: USER, subsidiary_id: "sub_a" }, client_key: key, project: "Cc",
     what_happened: "原文: スレッドが作られない", repro_steps: "原文の手順", reply_to: { channel_id: "55555" },

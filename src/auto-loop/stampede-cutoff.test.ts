@@ -31,14 +31,14 @@ it("holds capacity across uncertain stop and write, then records a terminal cuto
     expect(repository.reserve(TASK, "v", "run-1", 1, 0, 0)).toBe(true);
     repository.advance(repository.task(TASK.reference)!, "delegated", "active", START);
     let now = START;
-    let state: ReturnType<StampedeCutoffPorts["stopState"]> = "active";
+    let state: Awaited<ReturnType<StampedeCutoffPorts["stopState"]>> = "active";
     let stampede = true;
     const observe = vi.fn(async () => observation);
     const stop = vi.fn(async () => { state = "pending"; throw new Error("stop response lost"); });
     const note = vi.fn(async () => "confirmed");
     note.mockRejectedValueOnce(new Error("PATCH response lost"));
     const cutoff = new StampedeCutoff({
-      repository, observe, stopState: () => state, stop, appendNote: note, now: () => now, warn: vi.fn(),
+      repository, observe, stopState: async () => state, stop, appendNote: note, now: () => now, warn: vi.fn(),
     });
     const tick = () => cutoff.reconcile(() => true, () => stampede);
     await tick();

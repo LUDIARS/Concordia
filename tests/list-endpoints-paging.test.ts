@@ -31,8 +31,8 @@ function seedSessions(env: TestAppEnv, n: number): void {
   }
 }
 
-function seedRun(env: TestAppEnv, id: string, status: "running" | "completed"): void {
-  env.delegation.createRun({
+async function seedRun(env: TestAppEnv, id: string, status: "running" | "completed"): Promise<void> {
+  await env.delegation.createRun({
     id,
     template_id: null,
     call_name: "list-test",
@@ -49,7 +49,7 @@ function seedRun(env: TestAppEnv, id: string, status: "running" | "completed"): 
 
 describe("GET /v1/sessions のページングと metadata 縮小", () => {
   let env: TestAppEnv;
-  beforeEach(() => { env = makeTestApp(); });
+  beforeEach(async () => { env = await makeTestApp(); });
 
   it("limit / offset を尊重し、 使った値を応答へ返す", async () => {
     seedSessions(env, 12);
@@ -113,12 +113,12 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
 
 describe("GET /v1/delegation/runs の status フィルタとペイロード", () => {
   let env: TestAppEnv;
-  beforeEach(() => { env = makeTestApp(); });
+  beforeEach(async () => { env = await makeTestApp(); });
 
   it("status で SQL 側から絞る", async () => {
-    seedRun(env, "run-run-1", "running");
-    seedRun(env, "run-done-1", "completed");
-    seedRun(env, "run-done-2", "completed");
+    await seedRun(env, "run-run-1", "running");
+    await seedRun(env, "run-done-1", "completed");
+    await seedRun(env, "run-done-2", "completed");
 
     const r = await env.app.request("/v1/delegation/runs?status=running");
     const j = await r.json() as any;
@@ -128,22 +128,22 @@ describe("GET /v1/delegation/runs の status フィルタとペイロード", ()
   });
 
   it("空の limit は既定 100 として扱う", async () => {
-    seedRun(env, "run-done-1", "completed");
-    seedRun(env, "run-done-2", "completed");
+    await seedRun(env, "run-done-1", "completed");
+    await seedRun(env, "run-done-2", "completed");
     const j = await (await env.app.request("/v1/delegation/runs?limit=")).json() as any;
     expect(j.limit).toBe(100);
     expect(j.runs).toHaveLength(2);
   });
 
   it("未知の status は無言で全件へ倒さず 400", async () => {
-    seedRun(env, "run-done-1", "completed");
+    await seedRun(env, "run-done-1", "completed");
     const r = await env.app.request("/v1/delegation/runs?status=bogus");
     expect(r.status).toBe(400);
     expect(((await r.json()) as any).error).toBe("invalid_status");
   });
 
   it("一覧では rendered_prompt / args_json を返さない (args は残す)", async () => {
-    seedRun(env, "run-done-1", "completed");
+    await seedRun(env, "run-done-1", "completed");
     const j = await (await env.app.request("/v1/delegation/runs")).json() as any;
     const run = j.runs[0];
     expect(run.rendered_prompt).toBeUndefined();
@@ -152,7 +152,7 @@ describe("GET /v1/delegation/runs の status フィルタとペイロード", ()
   });
 
   it("単体取得では rendered_prompt を返す", async () => {
-    seedRun(env, "run-done-1", "completed");
+    await seedRun(env, "run-done-1", "completed");
     const j = await (await env.app.request("/v1/delegation/runs/run-done-1")).json() as any;
     expect(j.run.rendered_prompt).toHaveLength(1_000);
   });

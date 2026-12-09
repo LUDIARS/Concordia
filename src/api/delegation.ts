@@ -177,15 +177,15 @@ function slugifyCallName(raw: string): string {
 }
 
 /** 空/不正な call_name を、 title スラッグ → ランダムの順で一意に解決する。 */
-function resolveCallName(repo: DelegationRepo, raw: string | undefined, title: string | undefined): string {
+async function resolveCallName(repo: DelegationRepo, raw: string | undefined, title: string | undefined): Promise<string> {
   const trimmed = (raw ?? "").trim();
   let base = CALL_NAME_RE.test(trimmed) ? trimmed : slugifyCallName(title ?? "");
   if (!base) base = `tpl-${randomUUID().slice(0, 8)}`;
-  if (!repo.findTemplateByCallName(base)) return base;
+  if (!await repo.findTemplateByCallName(base)) return base;
   // 衝突時は -2, -3, … を足す (それでも埋まればランダム)。
   for (let i = 2; i <= 50; i++) {
     const cand = `${base}-${i}`.slice(0, 64);
-    if (!repo.findTemplateByCallName(cand)) return cand;
+    if (!await repo.findTemplateByCallName(cand)) return cand;
   }
   return `tpl-${randomUUID().slice(0, 8)}`;
 }
@@ -273,9 +273,9 @@ export interface DelegationApiDeps {
   /** 実行キュー (未注入ならキュー機能は生えない)。 */
   queue?: {
     maxConcurrency: () => number;
-    activeCount: () => number;
-    queuedCount: () => number;
-    position: (runId: string) => number | null;
+    activeCount: () => Promise<number>;
+    queuedCount: () => Promise<number>;
+    position: (runId: string) => Promise<number | null>;
     drain: () => Promise<void>;
   };
   /** 同時実行上限の永続化先 (AdminState)。 */
@@ -295,7 +295,7 @@ export interface DelegationApiDeps {
    */
   workspaceRoots?: () => string[];
   onTaskflowCompleted?: (run: DelegationRunRow) => Promise<void>;
-  syncForumTags?: (templates: ReturnType<DelegationRepo["listTemplates"]>) => Promise<{ forum_id: string; tags: string[] }>;
+  syncForumTags?: (templates: Awaited<ReturnType<DelegationRepo["listTemplates"]>>) => Promise<{ forum_id: string; tags: string[] }>;
   /** Astra With Sidecar の起動ガード。 未注入なら Sidecar の制限は掛からない。 */
   sidecar?: SidecarInvokeGuardPorts;
 }
@@ -307,7 +307,7 @@ const QueueSettingsSchema = z.object({
 
 export function delegationRouter(deps: DelegationApiDeps): Hono {
   const app = new Hono();
-  app.get("/sidecar/residents/:parent",(c) => {
+  app.get("/sidecar/residents/:parent",async (c) => {
     const child = deps.residents?.residents.findByParent(c.req.param("parent"));
     return child ? c.json(child) : c.json({error:"resident_not_found"},404);
   });
@@ -357,8 +357,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     };
   }
 
-  function serializeRun(row: Awaited<ReturnType<DelegationRepo["findRun"]>>, linkedSessions: SessionRow[] = []) {
+  async function serializeRun(row: Awaited<ReturnType<DelegationRepo["findRun"]>>, linkedSessions: SessionRow[] = []) {
     if (!row) return row;
+    const queuePosition = row.status === "queued" ? ((await deps.queue?.position(row.id)) ?? null) : null;
     const args = safeJsonParse(row.args_json, {});
     return {
       ...row,
@@ -367,7 +368,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       // 自動命名した branch か (Actio 31556a85)。 列を増やさず spawn_branch と run id から導出する。
       spawn_branch_source: delegationBranchSource(row.spawn_branch ?? null, row.id),
       // queued の待ち順 (1 始まり)。 それ以外は null。 起動入力 (payload) は内部専用なので返さない。
-      queue_position: row.status === "queued" ? (deps.queue?.position(row.id) ?? null) : null,
+      queue_position: queuePosition,
       queue_payload_json: undefined,
       sessions: linkedSessions.map(serializeLinkedSession),
     };
@@ -379,11 +380,11 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
    * - args_json: 直上の args と同じ内容の生 JSON 文字列 (二重計上)
    * リンク session の metadata もプロンプト全文級キーを落とす。
    */
-  function serializeRunForList(
+  async function serializeRunForList(
     row: Awaited<ReturnType<DelegationRepo["findRun"]>>,
     linkedSessions: SessionRow[] = [],
   ) {
-    const full = serializeRun(row, linkedSessions);
+    const full = await serializeRun(row, linkedSessions);
     if (!full) return full;
     return {
       ...full,
@@ -393,9 +394,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     };
   }
 
-  function validateForumTagCandidate(candidate: ForumTemplateTagSource, replacingId?: string): string | null {
-    const existing = deps.repo
-      .listTemplates({ includeInactive: true })
+  async function validateForumTagCandidate(candidate: ForumTemplateTagSource, replacingId?: string): Promise<string | null> {
+    const existing = (await deps.repo
+      .listTemplates({ includeInactive: true }))
       .filter((row) => row.id !== replacingId);
     const validation = validateForumTemplateTags([...existing, candidate]);
     return validation.ok ? null : validation.error ?? "invalid forum_tag template";
@@ -415,45 +416,45 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     return { ok: false };
   }
 
-  app.get("/templates", (c) => {
+  app.get("/templates", async (c) => {
     const filter = categoryFilter(c);
     if (!filter.ok) return c.json({ error: "invalid_category", allowed: DELEGATION_CATEGORIES }, 400);
-    const rows = deps.repo.listTemplates({ includeInactive: false });
+    const rows = await deps.repo.listTemplates({ includeInactive: false });
     const filtered = filter.category ? rows.filter((r) => r.category === filter.category) : rows;
     return c.json({ templates: filtered.map(serializeTemplate) });
   });
 
-  app.get("/templates/all", (c) => {
+  app.get("/templates/all", async (c) => {
     const filter = categoryFilter(c);
     if (!filter.ok) return c.json({ error: "invalid_category", allowed: DELEGATION_CATEGORIES }, 400);
-    const rows = deps.repo.listTemplates({ includeInactive: true });
+    const rows = await deps.repo.listTemplates({ includeInactive: true });
     const filtered = filter.category ? rows.filter((r) => r.category === filter.category) : rows;
     return c.json({ templates: filtered.map(serializeTemplate) });
   });
 
-  app.get("/templates/:identifier", (c) => {
+  app.get("/templates/:identifier", async (c) => {
     const id = c.req.param("identifier");
-    const row = deps.repo.findTemplate(id) ?? deps.repo.findTemplateByCallName(id);
+    const row = await deps.repo.findTemplate(id) ?? await deps.repo.findTemplateByCallName(id);
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({ template: serializeTemplate(row) });
   });
 
-  app.get("/templates/:identifier/overrides", (c) => {
-    const row = deps.repo.findTemplate(c.req.param("identifier")) ?? deps.repo.findTemplateByCallName(c.req.param("identifier"));
+  app.get("/templates/:identifier/overrides", async (c) => {
+    const row = await deps.repo.findTemplate(c.req.param("identifier")) ?? await deps.repo.findTemplateByCallName(c.req.param("identifier"));
     if (!row) return c.json({ error: "not_found" }, 404);
-    return c.json({ overrides: deps.repo.listTemplateOverrides(row.id).map(serializeTemplateOverride) });
+    return c.json({ overrides: (await deps.repo.listTemplateOverrides(row.id)).map(serializeTemplateOverride) });
   });
 
   // 1 つの delegation を可搬 JSON で書き出す (コピー用)。 id でも call_name でも引ける。
-  app.get("/templates/:identifier/export", (c) => {
+  app.get("/templates/:identifier/export", async (c) => {
     const id = c.req.param("identifier");
-    const row = deps.repo.findTemplate(id) ?? deps.repo.findTemplateByCallName(id);
+    const row = await deps.repo.findTemplate(id) ?? await deps.repo.findTemplateByCallName(id);
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({ delegation: templateToPortable(row) });
   });
 
   // ?status= は SQL 側で絞る。 不正値は無言で全件へ倒さず 400。
-  app.get("/runs", (c) => {
+  app.get("/runs", async (c) => {
     const limit = clampListLimit(c.req.query("limit"), 100);
     const parentSession = (c.req.query("parent_session") ?? "").trim();
     const statusRaw = (c.req.query("status") ?? "").trim();
@@ -465,8 +466,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
     const status = (statusRaw || undefined) as DelegationRunStatus | undefined;
     const rows = parentSession
-      ? deps.repo.listRunsByParentSession(parentSession, limit, status)
-      : deps.repo.recentRuns(limit, status);
+      ? await deps.repo.listRunsByParentSession(parentSession, limit, status)
+      : await deps.repo.recentRuns(limit, status);
     const runsWithArgs = rows.map((row) => ({
       row,
       args: safeJsonParse<Record<string, unknown>>(row.args_json, {}),
@@ -481,20 +482,20 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }))) ?? [];
     const sessionReadModel = new DelegationRunSessionReadModel(sessions);
     return c.json({
-      runs: runsWithArgs.map(({ row, args }) =>
-        serializeRunForList(row, sessionReadModel.linkedSessions(row, args))),
+      runs: await Promise.all(runsWithArgs.map(({ row, args }) =>
+        serializeRunForList(row, sessionReadModel.linkedSessions(row, args)))),
       limit,
       status: status ?? null,
     });
   });
 
   // 実行キューの状態と同時実行上限。 上限は 0 で無制限 (キュー無効)。
-  app.get("/queue", (c) => {
+  app.get("/queue", async (c) => {
     if (!deps.queue) return c.json({ error: "queue_not_configured" }, 503);
     return c.json({
       max_concurrency: deps.queue.maxConcurrency(),
-      active: deps.queue.activeCount(),
-      queued: deps.queue.queuedCount(),
+      active: await deps.queue.activeCount(),
+      queued: await deps.queue.queuedCount(),
     });
   });
 
@@ -508,13 +509,13 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     await deps.queue.drain();
     return c.json({
       max_concurrency: deps.queue.maxConcurrency(),
-      active: deps.queue.activeCount(),
-      queued: deps.queue.queuedCount(),
+      active: await deps.queue.activeCount(),
+      queued: await deps.queue.queuedCount(),
     });
   });
 
-  app.get("/runs/:id", (c) => {
-    const row = deps.repo.findRun(c.req.param("id"));
+  app.get("/runs/:id", async (c) => {
+    const row = await deps.repo.findRun(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     const sessions = deps.sessions?.listDelegationSessionsForRun({
       runId: row.id,
@@ -524,20 +525,20 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }) ?? [];
     const sessionReadModel = new DelegationRunSessionReadModel(sessions);
     const args = safeJsonParse<Record<string, unknown>>(row.args_json, {});
-    return c.json({ run: serializeRun(row, sessionReadModel.linkedSessions(row, args)) });
+    return c.json({ run: await serializeRun(row, sessionReadModel.linkedSessions(row, args)) });
   });
 
   /**
    * 状態照会専用の読み取り口。 POST /runs/:id/status (終端報告) と分け、 照会のつもりで
    * 終端状態が書き込まれないようにする (spec/feature/delegation.md#状態照会と終端報告の分離)。
    */
-  app.get("/runs/:id/status", (c) => {
-    const row = deps.repo.findRun(c.req.param("id"));
+  app.get("/runs/:id/status", async (c) => {
+    const row = await deps.repo.findRun(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(describeRunStatusForQuery(row));
   });
 
-  app.get("/options", (c) => {
+  app.get("/options", async (c) => {
     const provider = c.req.query("provider") ?? "";
     const model = c.req.query("model") ?? null;
     return c.json({ provider, model, suggestions: delegationOptionSuggestions(provider, model) });
@@ -550,7 +551,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     // 空欄許容: call_name は自動採番 (title スラッグ → ランダム)、 title 空は call_name で代替、
     // prompt_template 空はそのまま空文字で保存 (invoke 時に context だけ載る)。
-    const call_name = resolveCallName(deps.repo, parsed.data.call_name, parsed.data.title);
+    const call_name = await resolveCallName(deps.repo, parsed.data.call_name, parsed.data.title);
     const title = (parsed.data.title ?? "").trim() || call_name;
     const candidate = {
       id: "new",
@@ -560,9 +561,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       forum_tag: parsed.data.forum_tag === true ? 1 : 0,
       input_schema: parsed.data.input_schema ?? [],
     } satisfies ForumTemplateTagSource;
-    const forumTagError = validateForumTagCandidate(candidate);
+    const forumTagError = await validateForumTagCandidate(candidate);
     if (forumTagError) return c.json({ error: "invalid_forum_tag", detail: forumTagError }, 400);
-    const row = deps.repo.createTemplate({
+    const row = await deps.repo.createTemplate({
       ...parsed.data,
       call_name,
       title,
@@ -573,12 +574,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   });
 
   app.put("/templates/:identifier/overrides", async (c) => {
-    const template = deps.repo.findTemplate(c.req.param("identifier")) ?? deps.repo.findTemplateByCallName(c.req.param("identifier"));
+    const template = await deps.repo.findTemplate(c.req.param("identifier")) ?? await deps.repo.findTemplateByCallName(c.req.param("identifier"));
     if (!template) return c.json({ error: "not_found" }, 404);
     const parsed = TemplateOverrideSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten(), allowed_patch_keys: TEMPLATE_OVERRIDE_PATCH_KEYS }, 400);
     try {
-      const override = deps.repo.upsertTemplateOverride({ template_id: template.id, scope_kind: parsed.data.scope_kind, scope_key: parsed.data.scope_key, patch_json: JSON.stringify(parsed.data.patch), is_active: parsed.data.is_active });
+      const override = await deps.repo.upsertTemplateOverride({ template_id: template.id, scope_kind: parsed.data.scope_kind, scope_key: parsed.data.scope_key, patch_json: JSON.stringify(parsed.data.patch), is_active: parsed.data.is_active });
       invalidateTemplates("patch", template);
       return c.json({ override: serializeTemplateOverride(override) });
     } catch (error) {
@@ -586,12 +587,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
   });
 
-  app.delete("/templates/:identifier/overrides/:overrideId", (c) => {
-    const template = deps.repo.findTemplate(c.req.param("identifier")) ?? deps.repo.findTemplateByCallName(c.req.param("identifier"));
+  app.delete("/templates/:identifier/overrides/:overrideId", async (c) => {
+    const template = await deps.repo.findTemplate(c.req.param("identifier")) ?? await deps.repo.findTemplateByCallName(c.req.param("identifier"));
     if (!template) return c.json({ error: "not_found" }, 404);
-    const target = deps.repo.listTemplateOverrides(template.id).find((row) => row.id === c.req.param("overrideId"));
+    const target = (await deps.repo.listTemplateOverrides(template.id)).find((row) => row.id === c.req.param("overrideId"));
     if (!target) return c.json({ error: "not_found" }, 404);
-    deps.repo.deleteTemplateOverride(target.id);
+    await deps.repo.deleteTemplateOverride(target.id);
     invalidateTemplates("patch", template);
     return c.json({ ok: true });
   });
@@ -603,7 +604,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const parsed = parsePortable(body);
     if (!parsed.ok) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const p = parsed.data;
-    const call_name = resolveCallName(deps.repo, p.call_name, p.title);
+    const call_name = await resolveCallName(deps.repo, p.call_name, p.title);
     const title = (p.title ?? "").trim() || call_name;
     const candidate = {
       id: "new",
@@ -613,9 +614,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       forum_tag: p.forum_tag === true ? 1 : 0,
       input_schema: p.input_schema ?? [],
     } satisfies ForumTemplateTagSource;
-    const forumTagError = validateForumTagCandidate(candidate);
+    const forumTagError = await validateForumTagCandidate(candidate);
     if (forumTagError) return c.json({ error: "invalid_forum_tag", detail: forumTagError }, 400);
-    const row = deps.repo.createTemplate({
+    const row = await deps.repo.createTemplate({
       call_name,
       title,
       description: p.description,
@@ -640,12 +641,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   // call_name は元テンプレと衝突するため resolveCallName が自動で -2, -3, … を採番する。
   app.post("/templates/:id/duplicate", async (c) => {
     const id = c.req.param("id");
-    const source = deps.repo.findTemplate(id);
+    const source = await deps.repo.findTemplate(id);
     if (!source) return c.json({ error: "not_found" }, 404);
     const p = templateToPortable(source);
-    const call_name = resolveCallName(deps.repo, p.call_name, p.title);
+    const call_name = await resolveCallName(deps.repo, p.call_name, p.title);
     const title = `${(p.title ?? "").trim() || call_name} copy`;
-    const row = deps.repo.createTemplate({
+    const row = await deps.repo.createTemplate({
       call_name,
       title,
       description: p.description,
@@ -668,7 +669,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
 
   app.patch("/templates/:id", async (c) => {
     const id = c.req.param("id");
-    const current = deps.repo.findTemplate(id);
+    const current = await deps.repo.findTemplate(id);
     if (!current) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchTemplateSchema.safeParse(body);
@@ -681,12 +682,12 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       forum_tag: parsed.data.forum_tag === undefined ? current.forum_tag : (parsed.data.forum_tag ? 1 : 0),
       input_schema: parsed.data.input_schema ?? current.input_schema,
     } satisfies ForumTemplateTagSource;
-    const forumTagError = validateForumTagCandidate(candidate, id);
+    const forumTagError = await validateForumTagCandidate(candidate, id);
     if (forumTagError) return c.json({ error: "invalid_forum_tag", detail: forumTagError }, 400);
-    let row: ReturnType<DelegationRepo["updateTemplate"]>;
+    let row: Awaited<ReturnType<DelegationRepo["updateTemplate"]>>;
     try {
-      row = deps.repo.updateTemplate(id, parsed.data);
-      if (parsed.data.model !== undefined) deps.repo.pinTemplateModel(id);
+      row = await deps.repo.updateTemplate(id, parsed.data);
+      if (parsed.data.model !== undefined) await deps.repo.pinTemplateModel(id);
     } catch (error) {
       if ((error as Error).message === REVIEW_ONLY_UNFINISHED_RUN_ERROR) {
         return c.json({ error: REVIEW_ONLY_UNFINISHED_RUN_ERROR }, 409);
@@ -697,10 +698,10 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     return c.json({ template: serializeTemplate(row) });
   });
 
-  app.delete("/templates/:id", (c) => {
+  app.delete("/templates/:id", async (c) => {
     const id = c.req.param("id");
-    const row = deps.repo.findTemplate(id);
-    const ok = deps.repo.deactivateTemplate(id);
+    const row = await deps.repo.findTemplate(id);
+    const ok = await deps.repo.deactivateTemplate(id);
     if (!ok) return c.json({ error: "not_found" }, 404);
     invalidateTemplates("delete", row);
     return c.json({ ok: true });
@@ -709,7 +710,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   app.post("/forum-tags/sync", async (c) => {
     if (!deps.syncForumTags) return c.json({ error: "discord_forum_sync_unavailable" }, 503);
     try {
-      const result = await deps.syncForumTags(deps.repo.listTemplates({ includeInactive: true }));
+      const result = await deps.syncForumTags(await deps.repo.listTemplates({ includeInactive: true }));
       return c.json({ ok: true, ...result });
     } catch (error) {
       return c.json({ error: "discord_forum_sync_failed", detail: (error as Error).message }, 400);
@@ -726,8 +727,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     // 同一キーの invoke は既存の run を返す (spec/delegation.md の request_key)。 呼び出し元は run id を持たない。
     const keyedRunId = parsed.data.request_key ? requestKeyRunId(parsed.data.request_key) : null;
     if (keyedRunId) {
-      const existingRun = deps.repo.findRun(keyedRunId);
-      if (existingRun) return c.json({ ok: true, reused: true, run: serializeRun(existingRun), ...describeRunStatusForQuery(existingRun) });
+      const existingRun = await deps.repo.findRun(keyedRunId);
+      if (existingRun) return c.json({ ok: true, reused: true, run: await serializeRun(existingRun), ...describeRunStatusForQuery(existingRun) });
     }
     const parentSessionId = resolveParentSessionId(c.req, parsed.data.parent_session_id);
     const residentParent = parentSessionId ? deps.sessions?.findSession(parentSessionId) : null;
@@ -738,21 +739,21 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       if (!packet.ok) return c.json({ error:"sidecar_packet_invalid",issues:packet.issues },400);
       const organization = readSubsidiaryId(residentParent.metadata) ?? "";
       if ((parsed.data.subsidiary_id ?? "") !== organization) return c.json({ error:"resident_organization_mismatch" },409);
-      reconcileResidentSidecars(deps.residents);
+      await reconcileResidentSidecars(deps.residents);
       const previous = deps.residents.residents.receipt(residentParent.id,sidecarRequestKey(packet.packet));
-      if (previous) return c.json({ ok:true,resident:true,receipt:previous,run:deps.repo.findRun(previous.run_id) },202);
+      if (previous) return c.json({ ok:true,resident:true,receipt:previous,run:await deps.repo.findRun(previous.run_id) },202);
     }
     if (deps.sidecar) {
       // Astra With Sidecar の親は、親の contract (model/effort/branch) を子へ持ち込まず、
       // profile と委任パケットで起動入力を固定する。 通常の親はこの分岐を通らない。
       const existingResident = isResident ? deps.residents?.residents.findByParent(residentParent.id) : null;
       const guardPorts = existingResident ? { ...deps.sidecar,
-        resolveChildSpec:() => ({ ...(deps.sidecar?.resolveChildSpec?.() ?? ASTRA_WITH_SIDECAR_PROFILE.child),model:existingResident.model }),
-        findTemplateByCallName:(callName:string) => {
-          const template = deps.sidecar!.findTemplateByCallName(callName);
+        resolveChildSpec:async () => ({ ...((await deps.sidecar?.resolveChildSpec?.()) ?? ASTRA_WITH_SIDECAR_PROFILE.child),model:existingResident.model }),
+        findTemplateByCallName:async (callName:string) => {
+          const template = await deps.sidecar!.findTemplateByCallName(callName);
           return template ? {...template,model:existingResident.model} : null;
         } } : deps.sidecar;
-      const guarded = guardSidecarInvoke(guardPorts, {
+      const guarded = await guardSidecarInvoke(guardPorts, {
         call_name: parsed.data.call_name,
         args: parsed.data.args,
         parent_session_id: parentSessionId,
@@ -776,8 +777,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
               packet:guarded.packet,organization:readSubsidiaryId(residentParent!.metadata) ?? "",invocation:guarded.input });
             if (receipt) {
               recordSidecarLaunch(deps.sidecar,{parentSessionId:residentParent!.id,requestKey:guarded.requestKey,runId:receipt.run_id,error:null});
-              emitDelegationRunChanged(deps.repo.findRun(receipt.run_id));
-              return c.json({ok:true,resident:true,receipt,run:deps.repo.findRun(receipt.run_id)},202);
+              emitDelegationRunChanged(await deps.repo.findRun(receipt.run_id));
+              return c.json({ok:true,resident:true,receipt,run:await deps.repo.findRun(receipt.run_id)},202);
             }
           } catch (error) { return c.json({error:error instanceof Error ? error.message : "resident_followup_failed"},409); }
         }
@@ -799,17 +800,17 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         if (!sidecarResult.ok) {
           // Service errors before launch are definitive; a returned run may carry
           // an uncertain spawn outcome and remains reserved for reconciliation.
-          if (reserved && deps.residents && !deps.repo.findRun(reserved.receipt.run_id))
+          if (reserved && deps.residents && !await deps.repo.findRun(reserved.receipt.run_id))
           {
             deps.residents.residents.close(reserved.child.id,reserved.child.generation,true,`validation_failed:${sidecarResult.error}`);
             deps.residents.residents.failRequest(reserved.receipt.parent_id,reserved.receipt.request_key,sidecarResult.error);
           }
           return c.json({ error: sidecarResult.error, detail: sidecarResult.details }, 400);
         }
-        if (reserved && deps.residents) reconcileResidentSidecars(deps.residents);
+        if (reserved && deps.residents) await reconcileResidentSidecars(deps.residents);
         emitDelegationRunChanged(sidecarResult.run);
         return c.json({
-          ...serializeInvokeResult(sidecarResult),
+          ...await serializeInvokeResult(sidecarResult),
           sidecar: { request_key: guarded.requestKey, attempt: guarded.attempt },
         });
       }
@@ -820,7 +821,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       ? parseContractMetadata(parentSession.metadata ?? null) : null;
     // 契約の model / effort は親と同じ provider 系統の委託にだけ入れる (Actio 042b0e71)。
     const delegationProvider = parsed.data.overrides?.provider
-      ?? deps.repo.findTemplateByCallName(parsed.data.call_name)?.target_provider
+      ?? (await deps.repo.findTemplateByCallName(parsed.data.call_name))?.target_provider
       ?? null;
     const contractModel = contractModelOverrides(
       contract,
@@ -864,13 +865,13 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       return c.json({ error: result.error, detail: result.details }, status);
     }
     emitDelegationRunChanged(result.run);
-    return c.json(serializeInvokeResult(result));
+    return c.json(await serializeInvokeResult(result));
   });
 
-  function serializeInvokeResult(result: Extract<Awaited<ReturnType<DelegationService["invoke"]>>, { ok: true }>) {
+  async function serializeInvokeResult(result: Extract<Awaited<ReturnType<DelegationService["invoke"]>>, { ok: true }>) {
     return {
       ok: true,
-      run: serializeRun(result.run),
+      run: await serializeRun(result.run),
       rendered_prompt: result.rendered_prompt,
       prompt_file_path: result.prompt_file_path,
       spawn_pid: result.spawn_pid,
@@ -907,7 +908,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
 
   app.post("/runs/:id/status", async (c) => {
     const id = c.req.param("id");
-    const row = deps.repo.findRun(id);
+    const row = await deps.repo.findRun(id);
     if (!row) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = StatusSchema.safeParse(body);
@@ -929,7 +930,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
     if (row.status === "completed" || row.status === "failed") {
       // 終端状態は訂正できない。 再送が無視されたことを応答で明示する。
-      return c.json({ ok: true, run: serializeRun(row), requeued_run: null, duplicate: true, terminal: true, correctable: false });
+      return c.json({ ok: true, run: await serializeRun(row), requeued_run: null, duplicate: true, terminal: true, correctable: false });
     }
     // 化けた本文は復元できない。 残作業は spec/tasks の md → Memoria タスクへ永続化
     // されるので、 台帳に入る前にここで落として送り直させる (report-encoding.ts)。
@@ -951,7 +952,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     // snapshot を使う。 テンプレが消えている run は review_only を確認できないため、
     // branch 証跡を要求する側へ倒す。
     const reviewOnly = status === "completed" && row.template_id !== null
-      && deps.repo.findTemplate(row.template_id)?.review_only === 1;
+      && (await deps.repo.findTemplate(row.template_id))?.review_only === 1;
     const evidencePolicy = status === "completed" ? resolveCompletionEvidencePolicy({ category: row.category, reviewOnly }) : null;
     let acceptanceItems: readonly AugurAcceptanceItem[] = [];
     if (evidencePolicy && !evidencePolicy.branchRequired) {
@@ -987,7 +988,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         }).length === 1;
       if (!evidence.ok && !hasMergedChildPr) {
         const error = `completed rejected: no completion evidence (${evidence.reason})`;
-        const rejected = deps.repo.updateRunStatus(id, "failed", error)!;
+        const rejected = (await deps.repo.updateRunStatus(id, "failed", error))!;
         emitDelegationRunChanged(rejected);
         deps.service.recordEffortOutcome(rejected, "failed");
         void sweepCommitRequest(rejected, deps);
@@ -1022,9 +1023,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         statusLogger.warn({ run_id: row.id, count: unmet.waiting.length }, "acceptance verification task write unconfirmed");
         return c.json({ error: "verification_wait_write_unconfirmed", count: unmet.waiting.length }, 503);
       }
-      const current = deps.repo.findRun(id);
+      const current = await deps.repo.findRun(id);
       if (current?.status === "completed" || current?.status === "failed") {
-        return c.json({ ok: true, run: serializeRun(current), requeued_run: null, duplicate: true, terminal: true, correctable: false });
+        return c.json({ ok: true, run: await serializeRun(current), requeued_run: null, duplicate: true, terminal: true, correctable: false });
       }
     }
     const effectiveRemaining = unmet.work.length + unmet.waiting.length > 0
@@ -1043,15 +1044,15 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     let remainingReferences: string[] = [];
     if (isPartial) {
       if (continuation === "requeue") {
-        const depth = requeueDepth(row, deps.repo);
+        const depth = await requeueDepth(row, deps.repo);
         if (depth >= partialRequeueMaxDepth()) {
           partialFailureError = `partial_requeue_limit: depth=${depth} remaining_count=${workRemaining.length}`;
         } else {
-          const claimed = deps.repo.claimPartialRequeue(id);
+          const claimed = await deps.repo.claimPartialRequeue(id);
           if (!claimed) {
-            const current = deps.repo.findRun(id);
+            const current = await deps.repo.findRun(id);
             if (current?.status === "completed" || current?.status === "failed") {
-              return c.json({ ok: true, run: serializeRun(current), requeued_run: null, duplicate: true });
+              return c.json({ ok: true, run: await serializeRun(current), requeued_run: null, duplicate: true });
             }
             if (current?.status === "blocked" && current.error === PARTIAL_REQUEUE_CLAIM_ERROR) {
               return c.json({ error: PARTIAL_REQUEUE_CLAIM_ERROR }, 409);
@@ -1065,13 +1066,13 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         if (!partialFailureError && deps.taskStore && workRemaining.length > 0) {
           const repoPath = row.spawn_worktree_path ?? row.spawn_cwd;
           if (!repoPath) {
-            if (partialRequeueClaimed) deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
+            if (partialRequeueClaimed) await deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
             return c.json({ error: "partial_task_repo_unknown" }, 409);
           }
           const written = await deps.taskStore.writeRemainingTasks({
             issuedBySessionId: row.child_session_id ?? null,
             repoPath,
-            sourceRunId: rootRunId(row, deps.repo),
+            sourceRunId: await rootRunId(row, deps.repo),
             project: row.call_name,
             subsidiaryId: row.subsidiary_id,
             remaining: workRemaining,
@@ -1082,14 +1083,14 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
         if (!partialFailureError && continuation === "requeue") {
           const answeredQuestions = deps.answeredQuestions;
           const resolvedAnswers = answeredQuestions
-            ? continuationAnswerContext(row, {
+            ? await continuationAnswerContext(row, {
                 findRun: (runId) => deps.repo.findRun(runId),
                 listAnsweredBySession: (sessionId, limit) => answeredQuestions.listAnsweredBySession(sessionId, limit),
               })
             : undefined;
           const requeued = await requeuePartialRun({ run: row, remaining: workRemaining, references: remainingReferences, service: deps.service, resolvedAnswers });
           if (!requeued.ok) {
-            deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
+            await deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
             return c.json({ error: "partial_requeue_failed", detail: requeued.error }, 500);
           }
           requeuedRun = requeued.run;
@@ -1107,7 +1108,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
           eventBus.emit({ type: "session.inject", target_session_id: row.child_session_id, text, source, ts });
         }
       } catch (error) {
-        if (partialRequeueClaimed) deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
+        if (partialRequeueClaimed) await deps.repo.releasePartialRequeueClaim(id, row.status, row.error);
         throw error;
       }
     }
@@ -1118,13 +1119,13 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       : isPartial
       ? (continuation === "in-session" ? "running" : "completed")
       : status === "partial" ? "completed" : status;
-    const updated = deps.repo.updateRunStatus(
+    const updated = (await deps.repo.updateRunStatus(
       id,
       persistedStatus,
       persistedStatus === "failed" ? (partialFailureError ?? verificationReason ?? parsed.data.detail ?? parsed.data.result ?? row.error) : row.error,
-    )!;
+    ))!;
     emitDelegationRunChanged(updated);
-    if (deps.residents) reconcileResidentSidecars(deps.residents);
+    if (deps.residents) await reconcileResidentSidecars(deps.residents);
     if ((!isPartial || partialFailureError) && (persistedStatus === "completed" || persistedStatus === "failed")) {
       deps.service.recordEffortOutcome(updated, persistedStatus);
       void deps.service.recordTaskRunEnd?.(updated, persistedStatus);
@@ -1178,7 +1179,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       }));
     }
     if (finishedWork) void deps.onTaskflowCompleted?.(updated);
-    return c.json({ ok: true, run: serializeRun(updated), requeued_run: requeuedRun ? serializeRun(requeuedRun) : null,
+    return c.json({ ok: true, run: await serializeRun(updated), requeued_run: requeuedRun ? await serializeRun(requeuedRun) : null,
       ...(verificationReference ? { verification_wait: verificationReference } : {}) });
   });
 
@@ -1187,7 +1188,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
   // run が所有する worktree / ブランチに限定して Concordia が代行する。
   app.post("/runs/:id/commit", async (c) => {
     const id = c.req.param("id");
-    const row = deps.repo.findRun(id);
+    const row = await deps.repo.findRun(id);
     if (!row) return c.json({ error: "not_found" }, 404);
 
     const body = await c.req.json().catch(() => null);
@@ -1265,7 +1266,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
 
   app.post("/runs/:id/inject", async (c) => {
     const id = c.req.param("id");
-    const row = deps.repo.findRun(id);
+    const row = await deps.repo.findRun(id);
     if (!row) return c.json({ error: "not_found" }, 404);
     const target = checkChildInjectable(row);
     if (!target.ok) return c.json({ error: target.error, detail: target.detail }, target.status);

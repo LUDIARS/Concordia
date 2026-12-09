@@ -102,7 +102,7 @@ describe("patrol learning fragments", () => {
 });
 
 describe("daily learning (auto-applied)", () => {
-  async function withFragments(h: ReturnType<typeof setup>) {
+  async function withFragments(h: Awaited<ReturnType<typeof setup>>) {
     h.conversation(1);
     h.conversation(2);
     await runLearningPass(h.deps);

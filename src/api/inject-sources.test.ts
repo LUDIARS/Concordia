@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { MajorInjectEditor } from "../control/major-inject-editor.js";
-import { DelegationRepo } from "../db/delegation-repo.js";
+import { DelegationTemplatePromptSyncStore } from "../db/delegation-template-prompt-sync-store.js";
 import { InjectManualsRepo } from "../db/inject-manuals-repo.js";
 import { MajorInjectRepo } from "../db/major-inject-repo.js";
 import { injectSourcesRouter } from "./inject-sources.js";
@@ -15,7 +15,7 @@ describe("major inject source API", () => {
   it("returns catalog and detail, then rejects stale revision with current source", async () => {
     const db = makeTestDb();
     const app = injectSourcesRouter(new MajorInjectEditor(
-      new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationRepo(db),
+      new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db),
     ));
     const catalog = await app.request("/");
     expect(catalog.status).toBe(200);
@@ -36,7 +36,7 @@ describe("major inject source API", () => {
   it("recovers from a conflict after a read-only source GET without opening history first", async () => {
     const db = makeTestDb();
     const manuals = new InjectManualsRepo(db);
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), manuals, new DelegationRepo(db));
+    const editor = new MajorInjectEditor(new MajorInjectRepo(db), manuals, new DelegationTemplatePromptSyncStore(db));
     const app = injectSourcesRouter(editor);
     const id = "delegation.manual.review";
     const initial = (await (await app.request(`/${id}`)).json()).source;
@@ -60,7 +60,7 @@ describe("major inject source API", () => {
 
   it("returns an imported baseline and a parent diff, then restores by adding a version", async () => {
     const db = makeTestDb();
-    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationRepo(db));
+    const editor = new MajorInjectEditor(new MajorInjectRepo(db), new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db));
     const app = injectSourcesRouter(editor);
     const id = "delegation.manual.review";
     const initial = (await (await app.request(`/${id}`)).json()).source;
@@ -91,7 +91,7 @@ describe("major inject source API", () => {
       await writeFile(file, "original", "utf8");
       const db = makeTestDb();
       const repo = new MajorInjectRepo(db);
-      const editor = new MajorInjectEditor(repo, new InjectManualsRepo(db), new DelegationRepo(db), root);
+      const editor = new MajorInjectEditor(repo, new InjectManualsRepo(db), new DelegationTemplatePromptSyncStore(db), root);
       const app = injectSourcesRouter(editor);
       const id = "rules.session_work";
       const baseline = (await editor.history(id)).versions[0]!;

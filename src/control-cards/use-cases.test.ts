@@ -94,7 +94,7 @@ describe("人間依頼のカード (実装メモ 6)", () => {
 });
 
 describe("dots への捌きの指令", () => {
-  function triage(h: ReturnType<typeof setup>, enabled = true) {
+  function triage(h: Awaited<ReturnType<typeof setup>>, enabled = true) {
     const store = new Map<string, string>();
     const registered: Array<{ id: string; type: string; agent: string; params: Record<string, unknown> }> = [];
     const statuses = new Map<string, string>();

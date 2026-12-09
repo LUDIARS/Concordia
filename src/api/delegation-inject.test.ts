@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { delegationRouter } from "./delegation.js";
@@ -17,7 +17,7 @@ import type { DelegationService } from "../delegation/service.js";
 
 function makeApp() {
   const db = makeTestDb();
-  const repo = new DelegationRepo(db);
+  const repo = new DelegationRepo(testDbPort(db));
   const sessions = new SessionsRepo(db);
   // このルートの対象ハンドラ (/runs/:id/inject) は deps.service を使わないため、
   // 型合わせのためだけの空スタブでよい。
@@ -33,10 +33,10 @@ const post = (app: Hono, path: string, body: unknown) =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const readJson = async (res: Response): Promise<Record<string, any>> => (await res.json()) as Record<string, any>;
 
-function seedRunWithChildSession(
-  ctx: ReturnType<typeof makeApp>,
+async function seedRunWithChildSession(
+  ctx: Awaited<ReturnType<typeof makeApp>>,
   opts: { runId: string; sessionId: string; wsClients: number },
-): void {
+): Promise<void> {
   ctx.sessions.insertSession({
     id: opts.sessionId,
     provider: "claude-code",
@@ -50,7 +50,7 @@ function seedRunWithChildSession(
     metadata: null,
   });
   for (let i = 0; i < opts.wsClients; i++) ctx.sessions.incrementWsClients(opts.sessionId);
-  ctx.repo.createRun({
+  await ctx.repo.createRun({
     id: opts.runId,
     template_id: null,
     call_name: "impl",
@@ -68,11 +68,11 @@ function seedRunWithChildSession(
 }
 
 describe("/v1/delegation/runs/:id/inject", () => {
-  let ctx: ReturnType<typeof makeApp>;
+  let ctx: Awaited<ReturnType<typeof makeApp>>;
   beforeEach(() => { ctx = makeApp(); });
 
   it("ws_clients=0 (未接続) の間は inject を成功扱いにせず 409 を返す", async () => {
-    seedRunWithChildSession(ctx, { runId: "run-disconnected", sessionId: "sess-disconnected", wsClients: 0 });
+    await seedRunWithChildSession(ctx, { runId: "run-disconnected", sessionId: "sess-disconnected", wsClients: 0 });
     const res = await post(ctx.app, "/v1/delegation/runs/run-disconnected/inject", { text: "continue" });
     expect(res.status).toBe(409);
     const body = await readJson(res);
@@ -80,7 +80,7 @@ describe("/v1/delegation/runs/:id/inject", () => {
   });
 
   it("ws_clients>0 (接続済み) なら通常どおり inject を成功させる", async () => {
-    seedRunWithChildSession(ctx, { runId: "run-connected", sessionId: "sess-connected", wsClients: 1 });
+    await seedRunWithChildSession(ctx, { runId: "run-connected", sessionId: "sess-connected", wsClients: 1 });
     const res = await post(ctx.app, "/v1/delegation/runs/run-connected/inject", { text: "continue" });
     expect(res.status).toBe(200);
     const body = await readJson(res);
@@ -89,7 +89,7 @@ describe("/v1/delegation/runs/:id/inject", () => {
   });
 
   it("child_session_id 自体が存在しない run は従来どおり 404", async () => {
-    ctx.repo.createRun({
+    await ctx.repo.createRun({
       id: "run-no-child",
       template_id: null,
       call_name: "impl",

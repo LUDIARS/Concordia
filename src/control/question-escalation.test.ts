@@ -53,13 +53,13 @@ function makeDeps(over: Partial<EscalateDeps> = {}): {
   return { deps, events, escalatedIds };
 }
 
-function captureQuestionPosted(run: () => void): unknown[] {
+async function captureQuestionPosted(run: () => void | Promise<void>): Promise<unknown[]> {
   const posted: unknown[] = [];
   const unsub = eventBus.subscribe((ev) => {
     if ((ev as { type?: string }).type === "question.posted") posted.push(ev);
   });
   try {
-    run();
+    await run();
   } finally {
     unsub();
   }
@@ -67,18 +67,18 @@ function captureQuestionPosted(run: () => void): unknown[] {
 }
 
 describe("escalateQuestionToHuman", () => {
-  it("preserves typed plan request identity when escalating to a human", () => {
+  it("preserves typed plan request identity when escalating to a human", async () => {
     const {deps} = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      escalateQuestionToHuman(deps,{...ROW,kind:"plan_approval",provider_request_id:"plan-1"},null);
+    const posted = await captureQuestionPosted(async () => {
+      await escalateQuestionToHuman(deps,{...ROW,kind:"plan_approval",provider_request_id:"plan-1"},null);
     });
     expect(posted[0]).toMatchObject({kind:"plan_approval",provider_request_id:"plan-1",question_id:ROW.id});
   });
-  it("元の question 行のまま人間へ配信する", () => {
+  it("元の question 行のまま人間へ配信する", async () => {
     // 親に ask マーカーで聞き直させると、子の質問と人間の回答が別 id になり結び付かない。
     const { deps, events } = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      expect(escalateQuestionToHuman(deps, ROW, null)).toBe(true);
+    const posted = await captureQuestionPosted(async () => {
+      expect(await escalateQuestionToHuman(deps, ROW, null)).toBe(true);
     });
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({
@@ -97,48 +97,48 @@ describe("escalateQuestionToHuman", () => {
     ]);
   });
 
-  it("note があれば本文に足す (人間は委託の文脈を知らない)", () => {
+  it("note があれば本文に足す (人間は委託の文脈を知らない)", async () => {
     const { deps } = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      escalateQuestionToHuman(deps, ROW, "  どちらも仕様上ありうる  ");
+    const posted = await captureQuestionPosted(async () => {
+      await escalateQuestionToHuman(deps, ROW, "  どちらも仕様上ありうる  ");
     });
     expect(posted[0]).toMatchObject({
       question: "どちらで進めますか\n\n(委託元より) どちらも仕様上ありうる",
     });
   });
 
-  it("複数選択の質問は multi_select を保って配信する", () => {
+  it("複数選択の質問は multi_select を保って配信する", async () => {
     // 落とすと単一選択のカードが人間に出て、子が求めた形の回答を返せなくなる。
     const { deps } = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      escalateQuestionToHuman(deps, { ...ROW, multi_select: true }, null);
+    const posted = await captureQuestionPosted(async () => {
+      await escalateQuestionToHuman(deps, { ...ROW, multi_select: true }, null);
     });
     expect(posted[0]).toMatchObject({ multi_select: true });
   });
 
-  it("multi_select が無い行は単一選択として配信する", () => {
+  it("multi_select が無い行は単一選択として配信する", async () => {
     const { deps } = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      escalateQuestionToHuman(deps, ROW, null);
+    const posted = await captureQuestionPosted(async () => {
+      await escalateQuestionToHuman(deps, ROW, null);
     });
     expect(posted[0]).toMatchObject({ multi_select: false });
   });
 
-  it("二重エスカレーションは配信しない", () => {
+  it("二重エスカレーションは配信しない", async () => {
     // 明示エスカレーションと自動エスカレーションが同時に来てもカードは 1 枚。
     const { deps } = makeDeps();
-    const posted = captureQuestionPosted(() => {
-      expect(escalateQuestionToHuman(deps, ROW, null)).toBe(true);
-      expect(escalateQuestionToHuman(deps, ROW, null)).toBe(false);
+    const posted = await captureQuestionPosted(async () => {
+      expect(await escalateQuestionToHuman(deps, ROW, null)).toBe(true);
+      expect(await escalateQuestionToHuman(deps, ROW, null)).toBe(false);
     });
     expect(posted).toHaveLength(1);
   });
 });
 
 describe("sweepStaleParentQuestions", () => {
-  it("猶予を過ぎた質問だけを人間へ上げる", () => {
+  it("猶予を過ぎた質問だけを人間へ上げる", async () => {
     const seen: number[] = [];
-    const escalated = sweepStaleParentQuestions({
+    const escalated = await sweepStaleParentQuestions({
       listStale: (olderThanTs) => {
         seen.push(olderThanTs);
         return [ROW];
@@ -152,9 +152,9 @@ describe("sweepStaleParentQuestions", () => {
     expect(seen).toEqual([9_700]);
   });
 
-  it("猶予 0 以下なら何もしない (親一次受けを無効化しない)", () => {
+  it("猶予 0 以下なら何もしない (親一次受けを無効化しない)", async () => {
     let called = false;
-    const escalated = sweepStaleParentQuestions({
+    const escalated = await sweepStaleParentQuestions({
       listStale: () => {
         called = true;
         return [ROW];
@@ -167,9 +167,9 @@ describe("sweepStaleParentQuestions", () => {
     expect(called).toBe(false);
   });
 
-  it("1 件が失敗しても残りを止めない", () => {
+  it("1 件が失敗しても残りを止めない", async () => {
     const second = { ...ROW, id: 43 };
-    const escalated = sweepStaleParentQuestions({
+    const escalated = await sweepStaleParentQuestions({
       listStale: () => [ROW, second],
       escalate: (row) => {
         if (row.id === 42) throw new Error("boom");
@@ -181,8 +181,8 @@ describe("sweepStaleParentQuestions", () => {
     expect(escalated).toBe(1);
   });
 
-  it("既に上げてある行は件数に数えない", () => {
-    const escalated = sweepStaleParentQuestions({
+  it("既に上げてある行は件数に数えない", async () => {
+    const escalated = await sweepStaleParentQuestions({
       listStale: () => [ROW],
       escalate: () => false,
       graceSec: () => 300,

@@ -3,7 +3,7 @@ import { makeTestApp } from "../../../tests/helpers/test-app.js";
 import { createCardSources } from "../../control-cards/sources.js";
 
 it("accepts a pending question action and exposes it through the ask card source", async () => {
-  const { app, repo, db } = makeTestApp();
+  const { app, repo, db } = await makeTestApp();
   repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
     branch: "feature", host: "test", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
   const response = await app.request("/v1/sessions/s/pending-question", {

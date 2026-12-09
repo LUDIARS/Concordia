@@ -1,18 +1,18 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function buildTestApp() {
-  return makeTestApp().app;
+async function buildTestApp() {
+  return (await makeTestApp()).app;
 }
 
 describe("sessions API — transcript", () => {
-  let app: ReturnType<typeof buildTestApp>;
-  beforeEach(() => { app = buildTestApp(); });
+  let app: Awaited<ReturnType<typeof buildTestApp>>;
+  beforeEach(async () => { app = await buildTestApp(); });
 
   it("POST /v1/sessions/:id/transcript-frame emits a session-targeted transcript.frame event", async () => {
     // emit は「active session + active Discord channel 紐付け」 のときだけ
     // (33f3a7f: inactive relay 抑制)。 テストでも紐付けを作ってから叩く。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -42,7 +42,7 @@ describe("sessions API — transcript", () => {
   });
 
   it("Discord channel 紐付けが無い session の frame は relay emit せず message 投影する", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -72,7 +72,7 @@ describe("sessions API — transcript", () => {
   });
 
   it("does not persist, project, or emit thinking frames while the setting is disabled", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -98,7 +98,7 @@ describe("sessions API — transcript", () => {
   });
 
   it("relays thinking frames after the setting is enabled", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setThinkingMessagesEnabled(true);
     await env.app.request("/v1/sessions", {
       method: "POST",
@@ -116,7 +116,7 @@ describe("sessions API — transcript", () => {
   });
 
   it("inactive relay projection shares tool correlation state with the lifecycle projector", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -269,7 +269,7 @@ describe("sessions API — transcript", () => {
   // ログ閲覧の改善: tail (最新を表示) と、 sweeper purge 済みセッションの閲覧.
   describe("transcript log viewing", () => {
     it("?tail=1 は最新 limit 件を時系列 (ASC) で返す", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       await env.app.request("/v1/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -291,7 +291,7 @@ describe("sessions API — transcript", () => {
     });
 
     it("sessions 行が無くても transcript_logs があれば閲覧でき synthetic session を返す", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       // sessions 行は作らず purge 済み相当の孤児 transcript を直接 seed.
       env.transcriptLogs.insert({ session_id: "orphan", seq: 0, ts: 1000, kind: "text", payload: { text: "a" } });
       env.transcriptLogs.insert({ session_id: "orphan", seq: 1, ts: 1001, kind: "text", payload: { text: "b" } });

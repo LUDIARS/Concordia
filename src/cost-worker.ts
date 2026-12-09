@@ -44,8 +44,8 @@ async function main(): Promise<void> {
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
   const cfg = loadConfig();
-  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
-  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  // DB は口の上で開く (migration も口の上で当てる)。 cost の repo は口を使う。 まだ同期で書かれた repo
+  // (セッション・Discord 設定・管理設定) へは、 移行の間の橋渡しで同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(db);
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
   }, secretBox);
 
   const runtime = createCostRuntime({
-    db,
+    db: dbPort,
     sessionsRepo: sessions,
     getDailyTokenBudget: () => adminState.getDailyTokenBudget(),
     log,

@@ -34,8 +34,11 @@ function settingsEnv(): NodeJS.ProcessEnv {
 export interface SettingsApiDeps {
   reader: SettingsDbReader;
   writer: SettingsDbWriter;
-  /** 変更を即座に効かせたい消費者へ通知する (購読の張り替え等)。 省略可。 */
-  onChanged?: (keys: string[]) => void;
+  /**
+   * 変更を即座に効かせたい消費者へ通知する (購読の張り替え等)。 省略可。
+   * Promise を返したら、 応答の前に済むのを待つ (応答を受けた側が反映後の値を読めるように)。
+   */
+  onChanged?: (keys: string[]) => void | Promise<void>;
   /** 更新 (PUT) の前に行為者を確かめる。 必須 (付け忘れで素通りにしない)。 */
   authorizeWrite: AdminActorGuard;
 }
@@ -86,7 +89,7 @@ export function settingsRouter(deps: SettingsApiDeps): Hono {
       // DB 例外の詳細にはローカルパス等が含まれ得るため API へは出さない。
       return c.json({ error: "persistence_failed" }, 503);
     }
-    deps.onChanged?.(entries.map(([key]) => key));
+    await deps.onChanged?.(entries.map(([key]) => key));
     return c.json({ ok: true, sections: listSettingsBySection(deps.reader, settingsEnv()) });
   });
 

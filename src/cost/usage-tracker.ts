@@ -53,31 +53,21 @@ export class CostUsageTracker {
     const dateIso = localDateIso(now);
     const files = await this.enumerate(LOG_WINDOW_MS, now);
     for (const f of files) {
-      const last = this.deps.repo.getLogLastTotal(f.path);
-      if (last === null) {
-        // 初回観測 — baseline だけ記録 (当日へは足さない)。
-        this.deps.repo.setLogLastTotal(f.path, f.total, now);
-        continue;
-      }
-      const delta = f.total - last;
-      if (delta > 0) {
-        this.deps.repo.addDayTokens(dateIso, delta, now);
-        this.deps.repo.setLogLastTotal(f.path, f.total, now);
-      }
+      await this.deps.repo.recordLogTotal(f.path, f.total, dateIso, now);
     }
     for await (const observation of this.deps.enumerateAgy?.(LOG_WINDOW_MS, now) ?? []) {
-      this.deps.repo.recordAgyUsage(observation, dateIso, now);
+      await this.deps.repo.recordAgyUsage(observation, dateIso, now);
     }
     // 監視窓を超えた baseline は掃除 (ファイルはもう増えない)。
-    this.deps.repo.pruneLogSeen(now - LOG_WINDOW_MS);
+    await this.deps.repo.pruneLogSeen(now - LOG_WINDOW_MS);
   }
 
-  /** 当日の消費 / 予算 / block 判定を返す (cheap、 enforcement 経路から毎回呼ぶ)。 */
-  status(): CostBudgetStatus {
+  /** 当日の消費 / 予算 / block 判定を DB から読んで返す。 */
+  async status(): Promise<CostBudgetStatus> {
     const now = this.now();
     const dateIso = localDateIso(now);
     const budget = Math.max(0, Math.floor(this.deps.getBudget() || 0));
-    const todayTokens = this.deps.repo.getDayTokens(dateIso);
+    const todayTokens = await this.deps.repo.getDayTokens(dateIso);
     return {
       todayTokens,
       budget,
@@ -86,9 +76,9 @@ export class CostUsageTracker {
     };
   }
 
-  /** 予算超過でブロック中か (enforcement 用ショートカット)。 */
-  isBlocked(): boolean {
-    return this.status().blocked;
+  /** 予算超過でブロック中か。 */
+  async isBlocked(): Promise<boolean> {
+    return (await this.status()).blocked;
   }
 }
 

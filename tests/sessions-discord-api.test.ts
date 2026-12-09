@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
-function buildTestApp() {
-  return makeTestApp();
+async function buildTestApp() {
+  return await makeTestApp();
 }
 
 describe("sessions API — pending-question / discord-channels", () => {
-  let env: ReturnType<typeof buildTestApp>;
-  beforeEach(() => { env = buildTestApp(); });
+  let env: Awaited<ReturnType<typeof buildTestApp>>;
+  beforeEach(async () => { env = await buildTestApp(); });
 
   describe("pending-question / answer-question", () => {
     it("閉鎖済み質問は回答形式にかかわらず 409、未閉鎖の不正入力は 400", async () => {
@@ -125,7 +125,7 @@ describe("sessions API — pending-question / discord-channels", () => {
 
   describe("GET /v1/sessions/:id/discord-channels", () => {
     it("returns null session channel when none created, meta channels from config", async () => {
-      const env2 = makeTestApp();
+      const env2 = await makeTestApp();
       // discord_config に meta channel を仕込む
       env2.discordConfig.set("chitchat_channel_id", "111");
       env2.discordConfig.set("consultation_channel_id", "222");
@@ -146,7 +146,7 @@ describe("sessions API — pending-question / discord-channels", () => {
     });
 
     it("returns the session channel id once a row exists", async () => {
-      const env2 = makeTestApp();
+      const env2 = await makeTestApp();
       const channels = env2.discordChannels;
       const localApp = env2.app;
       await localApp.request("/v1/sessions", {

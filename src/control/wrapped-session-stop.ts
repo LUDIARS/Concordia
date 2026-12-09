@@ -27,8 +27,8 @@ export type WrappedSessionStopResult =
     /** 止めた Lictor の pid (API で動かす相談は null)。 */
     pid: number | null;
     agentClientPid: number | null;
-    jobId: ReturnType<ControlJobsRepo["enqueueStopProcess"]>["id"] | null;
-    agentClientJobId: ReturnType<ControlJobsRepo["enqueueStopProcess"]>["id"] | null;
+    jobId: Awaited<ReturnType<ControlJobsRepo["enqueueStopProcess"]>>["id"] | null;
+    agentClientJobId: Awaited<ReturnType<ControlJobsRepo["enqueueStopProcess"]>>["id"] | null;
   }
   | { ok: false; status: 400 | 404; error: string };
 
@@ -69,7 +69,7 @@ export async function stopWrappedSession(
   }
   if (typeof meta.lictor_pid !== "number") return { ok: false, status: 400, error: "session.metadata.lictor_pid missing" };
   await endWithFlow(deps, session, input.stoppedBy);
-  const lictorJob = deps.controlJobs.enqueueStopProcess({
+  const lictorJob = await deps.controlJobs.enqueueStopProcess({
     pid: meta.lictor_pid,
     source: input.source,
     sessionId: id,
@@ -77,7 +77,7 @@ export async function stopWrappedSession(
     expectedCommand: null,
   });
   const agentClientJob = typeof meta.agent_client_pid === "number"
-    ? deps.controlJobs.enqueueStopProcess({
+    ? await deps.controlJobs.enqueueStopProcess({
       pid: meta.agent_client_pid,
       source: input.source,
       sessionId: id,

@@ -17,12 +17,12 @@ export interface SampledCostOverviewDeps {
   nowMs?: number;
 }
 
-export function collectSampledCostOverview(deps: SampledCostOverviewDeps): SampledCostOverview {
+export async function collectSampledCostOverview(deps: SampledCostOverviewDeps): Promise<SampledCostOverview> {
   const nowMs = deps.nowMs ?? Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const todayStartSec = localMidnightSec(nowMs);
   const weekStartSec = localWeekStartSec(nowMs);
-  const rows = deps.samples.listSince(weekStartSec);
+  const rows = await deps.samples.listSince(weekStartSec);
   const active = deps.sessions.listSessions({ status: "active" });
 
   return {

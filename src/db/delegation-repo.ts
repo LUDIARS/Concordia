@@ -2,12 +2,15 @@
  * Delegation templates + runs repository.
  *
  * spec/delegation.md §2 が schema の正本.
+ *
+ * DB は非同期の口越しに触る (spec/design/db-port.md)。 いくつかの文に分かれる読み書きは 1 つのトランザクションで行う。
  */
 
-import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { applyDelegationProviderPolicy } from "../delegation/provider-policy.js";
-import { endDiscordSessionChannels } from "./discord-repo.js";
+import { endDiscordSessionChannelsOn } from "./discord-session-channel-end.js";
+import { queryOne } from "./port/db-port.js";
+import type { DbPort, DbQueryable } from "./port/types.js";
 import { canonicalTemplateCallName } from "../delegation/template-call-names.js";
 
 // 論理 provider プリセット。 claude/codex/gemini は同名 CLI に 1:1。
@@ -300,138 +303,60 @@ export interface RunSpawnOutcome {
 }
 
 export class DelegationRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbPort) {}
 
   // ── templates ─────────────────────────────────────────────
 
-  upsertTemplate(input: CreateTemplateInput): DelegationTemplateRow {
-    const existing = this.findTemplateByCallName(input.call_name);
-    if (existing) {
-      const hasEditedPrompt = Boolean(this.db.prepare(
-        "SELECT template_id FROM delegation_template_prompt_edits WHERE template_id = ?",
-      ).get(existing.id));
-      const seeded = this.updateTemplate(existing.id, {
-        title: input.title,
-        description: input.description,
-        target_provider: input.target_provider,
-        model: input.model,
-        runtime_options: input.runtime_options,
-        prompt_template: hasEditedPrompt ? existing.prompt_template : input.prompt_template,
-        input_schema: input.input_schema,
-        default_cwd: input.default_cwd,
-        project: input.project,
-        is_active: input.is_active,
-        emoji: input.emoji,
-        call_only: input.call_only,
-        forum_tag: input.forum_tag,
-        review_only: input.review_only,
-        category: input.category,
-        sort_order: input.sort_order,
-      }) ?? existing;
-      if (!hasEditedPrompt) this.db.prepare(
-        "DELETE FROM delegation_template_prompt_edits WHERE template_id = ?",
-      ).run(existing.id);
-      return seeded;
-    }
-    return this.createTemplate(input);
+  /** seed の定義で作るか更新する。 持ち主が編集した prompt は残す。 1 つのトランザクションで行う。 */
+  async upsertTemplate(input: CreateTemplateInput): Promise<DelegationTemplateRow> {
+    return this.db.transaction(async (tx) => {
+      const existing = await findTemplateByCallName(tx, input.call_name);
+      if (existing) {
+        const hasEditedPrompt = Boolean(await queryOne(
+          tx,
+          "SELECT template_id FROM delegation_template_prompt_edits WHERE template_id = ?",
+          [existing.id],
+        ));
+        const seeded = await updateTemplate(tx, existing.id, {
+          title: input.title,
+          description: input.description,
+          target_provider: input.target_provider,
+          model: input.model,
+          runtime_options: input.runtime_options,
+          prompt_template: hasEditedPrompt ? existing.prompt_template : input.prompt_template,
+          input_schema: input.input_schema,
+          default_cwd: input.default_cwd,
+          project: input.project,
+          is_active: input.is_active,
+          emoji: input.emoji,
+          call_only: input.call_only,
+          forum_tag: input.forum_tag,
+          review_only: input.review_only,
+          category: input.category,
+          sort_order: input.sort_order,
+        }, {}) ?? existing;
+        if (!hasEditedPrompt) {
+          await tx.exec("DELETE FROM delegation_template_prompt_edits WHERE template_id = ?", [existing.id]);
+        }
+        return seeded;
+      }
+      return createTemplate(tx, input);
+    });
   }
 
-  createTemplate(input: CreateTemplateInput): DelegationTemplateRow {
-    const id = randomUUID();
-    const now = Date.now();
-    this.db.prepare(`
-      INSERT INTO delegation_templates(
-        id, call_name, title, description, target_provider, model, runtime_options_json,
-        prompt_template, input_schema, default_cwd, project, is_active,
-        emoji, call_only, forum_tag, review_only, category, sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      input.call_name,
-      input.title,
-      input.description ?? "",
-      applyDelegationProviderPolicy(input.target_provider),
-      input.model ?? null,
-      JSON.stringify(normalizeRuntimeOptions(input.runtime_options)),
-      input.prompt_template,
-      JSON.stringify(input.input_schema ?? []),
-      input.default_cwd ?? null,
-      input.project ?? null,
-      input.is_active === false ? 0 : 1,
-      input.emoji ?? "",
-      input.call_only ? 1 : 0,
-      input.forum_tag ? 1 : 0,
-      input.review_only ? 1 : 0,
-      input.category ?? DEFAULT_DELEGATION_CATEGORY,
-      input.sort_order ?? 1000,
-      now,
-      now,
-    );
-    return this.findTemplate(id)!;
+  async createTemplate(input: CreateTemplateInput): Promise<DelegationTemplateRow> {
+    return this.db.transaction((tx) => createTemplate(tx, input));
   }
 
-  updateTemplate(id: string, patch: UpdateTemplateInput, options: { markPromptEdited?: boolean } = {}): DelegationTemplateRow | null {
-    const cur = this.findTemplate(id);
-    if (!cur) return null;
-    const nextReviewOnly = patch.review_only === undefined ? cur.review_only : (patch.review_only ? 1 : 0);
-    if (nextReviewOnly !== cur.review_only && this.hasUnfinishedRunsForTemplate(id)) {
-      // completion evidence consults this flag. Letting an in-flight implementation run flip it
-      // would allow that run to turn off its own branch-evidence requirement through the API.
-      throw new Error(REVIEW_ONLY_UNFINISHED_RUN_ERROR);
-    }
-    const now = Date.now();
-    this.db.prepare(`
-      UPDATE delegation_templates SET
-        title = ?,
-        description = ?,
-        target_provider = ?,
-        model = ?,
-        runtime_options_json = ?,
-        prompt_template = ?,
-        input_schema = ?,
-        default_cwd = ?,
-        project = ?,
-        is_active = ?,
-        emoji = ?,
-        call_only = ?,
-        forum_tag = ?,
-        review_only = ?,
-        category = ?,
-        sort_order = ?,
-        updated_at = ?
-      WHERE id = ?
-    `).run(
-      patch.title ?? cur.title,
-      patch.description ?? cur.description,
-      applyDelegationProviderPolicy(patch.target_provider ?? cur.target_provider),
-      patch.model !== undefined ? patch.model : cur.model,
-      patch.runtime_options !== undefined ? JSON.stringify(normalizeRuntimeOptions(patch.runtime_options)) : cur.runtime_options_json,
-      patch.prompt_template ?? cur.prompt_template,
-      patch.input_schema !== undefined ? JSON.stringify(patch.input_schema) : cur.input_schema,
-      patch.default_cwd !== undefined ? patch.default_cwd : cur.default_cwd,
-      patch.project !== undefined ? patch.project : cur.project,
-      patch.is_active === undefined ? cur.is_active : (patch.is_active ? 1 : 0),
-      patch.emoji !== undefined ? patch.emoji : cur.emoji,
-      patch.call_only !== undefined ? (patch.call_only ? 1 : 0) : cur.call_only,
-      patch.forum_tag !== undefined ? (patch.forum_tag ? 1 : 0) : cur.forum_tag,
-      patch.review_only !== undefined ? (patch.review_only ? 1 : 0) : cur.review_only,
-      patch.category !== undefined ? patch.category : cur.category,
-      patch.sort_order !== undefined ? patch.sort_order : cur.sort_order,
-      now,
-      id,
-    );
-    if (options.markPromptEdited !== false && patch.prompt_template !== undefined && patch.prompt_template !== cur.prompt_template) {
-      this.db.prepare(`INSERT INTO delegation_template_prompt_edits(template_id, updated_at)
-        VALUES (?, ?) ON CONFLICT(template_id) DO UPDATE SET updated_at=excluded.updated_at`)
-        .run(id, now);
-    }
-    return this.findTemplate(id);
+  async updateTemplate(id: string, patch: UpdateTemplateInput, options: { markPromptEdited?: boolean } = {}): Promise<DelegationTemplateRow | null> {
+    return this.db.transaction((tx) => updateTemplate(tx, id, patch, options));
   }
 
-  deactivateTemplate(id: string): boolean {
-    const r = this.db.prepare(
+  async deactivateTemplate(id: string): Promise<boolean> {
+    const r = await this.db.exec(
       `UPDATE delegation_templates SET is_active = 0, updated_at = ? WHERE id = ?`,
-    ).run(Date.now(), id);
+      [Date.now(), id],
+    );
     return r.changes > 0;
   }
 
@@ -439,186 +364,196 @@ export class DelegationRepo {
    * テンプレート定義だけを物理削除し、実行履歴は denormalized call_name と provider で残す。
    * delegation_runs.template_id には FK が無い既存 DB もあるため、先に明示的に NULL 化する。
    */
-  deleteTemplatePermanently(id: string): boolean {
-    const tx = this.db.transaction(() => {
-      this.db.prepare(`UPDATE delegation_runs SET template_id = NULL WHERE template_id = ?`).run(id);
-      this.db.prepare(`DELETE FROM delegation_template_overrides WHERE template_id = ?`).run(id);
-      return this.db.prepare(`DELETE FROM delegation_templates WHERE id = ?`).run(id).changes > 0;
+  async deleteTemplatePermanently(id: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      await tx.exec(`UPDATE delegation_runs SET template_id = NULL WHERE template_id = ?`, [id]);
+      await tx.exec(`DELETE FROM delegation_template_overrides WHERE template_id = ?`, [id]);
+      return (await tx.exec(`DELETE FROM delegation_templates WHERE id = ?`, [id])).changes > 0;
     });
-    return tx();
   }
 
-  findTemplate(id: string): DelegationTemplateRow | null {
-    const row = this.db.prepare(`SELECT * FROM delegation_templates WHERE id = ?`).get(id) as
-      | DelegationTemplateRow
-      | undefined;
-    return row ?? null;
+  async findTemplate(id: string): Promise<DelegationTemplateRow | null> {
+    return findTemplate(this.db, id);
   }
 
-  findTemplateByCallName(call_name: string): DelegationTemplateRow | null {
-    const row = this.db
-      .prepare(`SELECT * FROM delegation_templates WHERE call_name = ?`)
-      .get(call_name) as DelegationTemplateRow | undefined;
-    if (row) return row;
-    const canonical = canonicalTemplateCallName(call_name);
-    if (canonical === call_name) return null;
-    const aliased = this.db.prepare("SELECT * FROM delegation_templates WHERE call_name = ?")
-      .get(canonical) as DelegationTemplateRow | undefined;
-    return aliased ?? null;
+  async findTemplateByCallName(call_name: string): Promise<DelegationTemplateRow | null> {
+    return findTemplateByCallName(this.db, call_name);
   }
 
   /** Rename in place: prompt edit provenance, model pins and run identities remain attached. */
-  renameTemplateCallName(previous: string, next: string): void {
-    const row = this.db.prepare("SELECT id FROM delegation_templates WHERE call_name = ?")
-      .get(previous) as {id: string} | undefined;
-    if (!row) return;
-    if (this.db.prepare("SELECT id FROM delegation_templates WHERE call_name = ?").get(next)) {
-      throw new Error(`delegation_template_name_collision:${previous}:${next}`);
-    }
-    this.db.prepare("UPDATE delegation_templates SET call_name = ?, updated_at = ? WHERE id = ?")
-      .run(next, Date.now(), row.id);
+  async renameTemplateCallName(previous: string, next: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const row = await queryOne<{ id: string }>(tx, "SELECT id FROM delegation_templates WHERE call_name = ?", [previous]);
+      if (!row) return;
+      if (await queryOne(tx, "SELECT id FROM delegation_templates WHERE call_name = ?", [next])) {
+        throw new Error(`delegation_template_name_collision:${previous}:${next}`);
+      }
+      await tx.exec("UPDATE delegation_templates SET call_name = ?, updated_at = ? WHERE id = ?", [next, Date.now(), row.id]);
+    });
   }
 
-  isTemplatePromptEdited(templateId: string): boolean {
-    return !!this.db.prepare("SELECT 1 FROM delegation_template_prompt_edits WHERE template_id = ?")
-      .get(templateId);
+  async isTemplatePromptEdited(templateId: string): Promise<boolean> {
+    return Boolean(await queryOne(this.db, "SELECT 1 FROM delegation_template_prompt_edits WHERE template_id = ?", [templateId]));
   }
 
   /** Preserve an existing prompt whose provenance cannot be proven to match the current seed. */
-  markTemplatePromptEdited(templateId: string): void {
-    this.db.prepare(`INSERT INTO delegation_template_prompt_edits(template_id, updated_at)
-      VALUES (?, ?) ON CONFLICT(template_id) DO NOTHING`).run(templateId, Date.now());
+  async markTemplatePromptEdited(templateId: string): Promise<void> {
+    await this.db.exec(`INSERT INTO delegation_template_prompt_edits(template_id, updated_at)
+      VALUES (?, ?) ON CONFLICT(template_id) DO NOTHING`, [templateId, Date.now()]);
   }
 
-  listTemplates(options: { includeInactive?: boolean } = {}): DelegationTemplateRow[] {
+  async listTemplates(options: { includeInactive?: boolean } = {}): Promise<DelegationTemplateRow[]> {
     const sql = options.includeInactive
       ? `SELECT * FROM delegation_templates ORDER BY sort_order ASC, call_name ASC`
       : `SELECT * FROM delegation_templates WHERE is_active = 1 ORDER BY sort_order ASC, call_name ASC`;
-    return this.db.prepare(sql).all() as DelegationTemplateRow[];
+    return this.db.query<DelegationTemplateRow>(sql);
   }
 
   /** Catalog labels without loading prompt bodies into a list response. */
-  listTemplateSummaries(): Array<{ id: string; title: string; input_schema: string }> {
-    return this.db.prepare("SELECT id, title, input_schema FROM delegation_templates ORDER BY sort_order ASC, call_name ASC")
-      .all() as Array<{ id: string; title: string; input_schema: string }>;
+  async listTemplateSummaries(): Promise<Array<{ id: string; title: string; input_schema: string }>> {
+    return this.db.query<{ id: string; title: string; input_schema: string }>(
+      "SELECT id, title, input_schema FROM delegation_templates ORDER BY sort_order ASC, call_name ASC",
+    );
   }
 
-  listTemplateOverrides(templateId?: string): DelegationTemplateOverrideRow[] {
-    const sql = templateId
-      ? "SELECT * FROM delegation_template_overrides WHERE template_id = ? ORDER BY scope_kind, scope_key"
-      : "SELECT * FROM delegation_template_overrides ORDER BY template_id, scope_kind, scope_key";
-    return (templateId ? this.db.prepare(sql).all(templateId) : this.db.prepare(sql).all()) as DelegationTemplateOverrideRow[];
+  async listTemplateOverrides(templateId?: string): Promise<DelegationTemplateOverrideRow[]> {
+    return templateId
+      ? this.db.query<DelegationTemplateOverrideRow>(
+        "SELECT * FROM delegation_template_overrides WHERE template_id = ? ORDER BY scope_kind, scope_key",
+        [templateId],
+      )
+      : this.db.query<DelegationTemplateOverrideRow>(
+        "SELECT * FROM delegation_template_overrides ORDER BY template_id, scope_kind, scope_key",
+      );
   }
 
-  upsertTemplateOverride(input: UpsertTemplateOverrideInput): DelegationTemplateOverrideRow {
+  async upsertTemplateOverride(input: UpsertTemplateOverrideInput): Promise<DelegationTemplateOverrideRow> {
     validateTemplateOverrideScope(input.scope_kind, input.scope_key);
-    if (!this.findTemplate(input.template_id)) throw new Error("template_not_found");
-    const now = Date.now();
-    const current = this.db.prepare(
-      "SELECT id FROM delegation_template_overrides WHERE template_id = ? AND scope_kind = ? AND scope_key = ?",
-    ).get(input.template_id, input.scope_kind, input.scope_key) as { id: string } | undefined;
-    if (current) {
-      this.db.prepare("UPDATE delegation_template_overrides SET patch_json = ?, is_active = COALESCE(?, is_active), updated_at = ? WHERE id = ?")
-        .run(input.patch_json, input.is_active === undefined ? null : input.is_active ? 1 : 0, now, current.id);
-      return this.db.prepare("SELECT * FROM delegation_template_overrides WHERE id = ?").get(current.id) as DelegationTemplateOverrideRow;
-    }
-    const id = randomUUID();
-    this.db.prepare(`INSERT INTO delegation_template_overrides (id, template_id, scope_kind, scope_key, patch_json, is_active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, input.template_id, input.scope_kind, input.scope_key, input.patch_json, input.is_active === false ? 0 : 1, now, now);
-    return this.db.prepare("SELECT * FROM delegation_template_overrides WHERE id = ?").get(id) as DelegationTemplateOverrideRow;
+    return this.db.transaction(async (tx) => {
+      if (!await findTemplate(tx, input.template_id)) throw new Error("template_not_found");
+      const now = Date.now();
+      const current = await queryOne<{ id: string }>(
+        tx,
+        "SELECT id FROM delegation_template_overrides WHERE template_id = ? AND scope_kind = ? AND scope_key = ?",
+        [input.template_id, input.scope_kind, input.scope_key],
+      );
+      const id = current?.id ?? randomUUID();
+      if (current) {
+        await tx.exec(
+          "UPDATE delegation_template_overrides SET patch_json = ?, is_active = COALESCE(?, is_active), updated_at = ? WHERE id = ?",
+          [input.patch_json, input.is_active === undefined ? null : input.is_active ? 1 : 0, now, current.id],
+        );
+      } else {
+        await tx.exec(`INSERT INTO delegation_template_overrides (id, template_id, scope_kind, scope_key, patch_json, is_active, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, input.template_id, input.scope_kind, input.scope_key, input.patch_json, input.is_active === false ? 0 : 1, now, now]);
+      }
+      return (await queryOne<DelegationTemplateOverrideRow>(tx, "SELECT * FROM delegation_template_overrides WHERE id = ?", [id]))!;
+    });
   }
 
-  deleteTemplateOverride(id: string): boolean {
-    return this.db.prepare("DELETE FROM delegation_template_overrides WHERE id = ?").run(id).changes > 0;
+  async deleteTemplateOverride(id: string): Promise<boolean> {
+    return (await this.db.exec("DELETE FROM delegation_template_overrides WHERE id = ?", [id])).changes > 0;
   }
 
   /** 拠点ごとの category 既定値 (spec/feature/delegation.md §2.3)。 */
-  listCategoryDefaults(): DelegationCategoryDefaultRow[] {
-    return this.db.prepare("SELECT * FROM delegation_category_defaults ORDER BY scope_kind, scope_key, category")
-      .all() as DelegationCategoryDefaultRow[];
+  async listCategoryDefaults(): Promise<DelegationCategoryDefaultRow[]> {
+    return this.db.query<DelegationCategoryDefaultRow>(
+      "SELECT * FROM delegation_category_defaults ORDER BY scope_kind, scope_key, category",
+    );
   }
 
-  upsertCategoryDefault(input: { scope_key: string; category: DelegationCategory; is_active: boolean }): DelegationCategoryDefaultRow {
+  async upsertCategoryDefault(input: { scope_key: string; category: DelegationCategory; is_active: boolean }): Promise<DelegationCategoryDefaultRow> {
     validateTemplateOverrideScope("site", input.scope_key);
     if (!(DELEGATION_CATEGORIES as readonly string[]).includes(input.category)) throw new Error("invalid_category");
-    this.db.prepare(`INSERT INTO delegation_category_defaults (scope_kind, scope_key, category, is_active, updated_at)
-      VALUES ('site', ?, ?, ?, ?)
-      ON CONFLICT(scope_kind, scope_key, category) DO UPDATE SET is_active = excluded.is_active, updated_at = excluded.updated_at`)
-      .run(input.scope_key, input.category, input.is_active ? 1 : 0, Date.now());
-    return this.db.prepare("SELECT * FROM delegation_category_defaults WHERE scope_kind = 'site' AND scope_key = ? AND category = ?")
-      .get(input.scope_key, input.category) as DelegationCategoryDefaultRow;
+    return this.db.transaction(async (tx) => {
+      await tx.exec(`INSERT INTO delegation_category_defaults (scope_kind, scope_key, category, is_active, updated_at)
+        VALUES ('site', ?, ?, ?, ?)
+        ON CONFLICT(scope_kind, scope_key, category) DO UPDATE SET is_active = excluded.is_active, updated_at = excluded.updated_at`,
+      [input.scope_key, input.category, input.is_active ? 1 : 0, Date.now()]);
+      return (await queryOne<DelegationCategoryDefaultRow>(
+        tx,
+        "SELECT * FROM delegation_category_defaults WHERE scope_kind = 'site' AND scope_key = ? AND category = ?",
+        [input.scope_key, input.category],
+      ))!;
+    });
   }
 
-  deleteCategoryDefault(scopeKey: string, category: string): boolean {
-    return this.db.prepare("DELETE FROM delegation_category_defaults WHERE scope_kind = 'site' AND scope_key = ? AND category = ?")
-      .run(scopeKey, category).changes > 0;
+  async deleteCategoryDefault(scopeKey: string, category: string): Promise<boolean> {
+    return (await this.db.exec(
+      "DELETE FROM delegation_category_defaults WHERE scope_kind = 'site' AND scope_key = ? AND category = ?",
+      [scopeKey, category],
+    )).changes > 0;
   }
 
   // ── runs ──────────────────────────────────────────────────
-  followRoleModels(before: {provider:string;role:string;modelId:string},next: {modelId:string}): void {
+  async followRoleModels(before: { provider: string; role: string; modelId: string }, next: { modelId: string }): Promise<void> {
     if (before.provider !== "codex" || before.role !== "sol") return;
-    this.db.prepare("UPDATE delegation_templates SET model=? WHERE id IN (SELECT template_id FROM delegation_model_following WHERE role='sol') AND target_provider='codex' AND model=?")
-      .run(next.modelId,before.modelId);
+    await this.db.exec(
+      "UPDATE delegation_templates SET model=? WHERE id IN (SELECT template_id FROM delegation_model_following WHERE role='sol') AND target_provider='codex' AND model=?",
+      [next.modelId, before.modelId],
+    );
   }
-  isModelFollowing(templateId: string): boolean {
-    return !!this.db.prepare("SELECT template_id FROM delegation_model_following WHERE template_id=?").get(templateId);
+  async isModelFollowing(templateId: string): Promise<boolean> {
+    return Boolean(await queryOne(this.db, "SELECT template_id FROM delegation_model_following WHERE template_id=?", [templateId]));
   }
-  pinTemplateModel(templateId: string): void {
-    this.db.prepare("DELETE FROM delegation_model_following WHERE template_id=?").run(templateId);
+  async pinTemplateModel(templateId: string): Promise<void> {
+    await this.db.exec("DELETE FROM delegation_model_following WHERE template_id=?", [templateId]);
   }
-  trackTemplateModel(templateId: string): void {
-    this.db.prepare("INSERT OR IGNORE INTO delegation_model_following(template_id,role) VALUES(?,'sol')").run(templateId);
+  async trackTemplateModel(templateId: string): Promise<void> {
+    await this.db.exec("INSERT OR IGNORE INTO delegation_model_following(template_id,role) VALUES(?,'sol')", [templateId]);
   }
 
-  createRun(input: CreateRunInput): DelegationRunRow {
+  async createRun(input: CreateRunInput): Promise<DelegationRunRow> {
     const id = input.id ?? randomUUID();
     const now = input.created_at ?? Date.now();
-    this.db.prepare(`
-      INSERT INTO delegation_runs(
-        id, template_id, category, call_name, target_provider, parent_session_id, child_session_id, args_json,
-        rendered_prompt, prompt_file_path, spawn_pid, spawn_command,
-        triggered_by, status, error, queue_payload_json, effort_level, effort_source,
-        effort_bucket, effective_model, fast_mode, spawn_cwd, spawn_branch,
-        spawn_worktree_path, spawn_worktree_created, spawn_worktree_state, effort_decision_id, finished_at,
-        team_id, subsidiary_id, staged_injection, created_at, department_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
-      input.template_id,
-      input.category ?? null,
-      input.call_name,
-      applyDelegationProviderPolicy(input.target_provider),
-      input.parent_session_id ?? null,
-      input.child_session_id ?? null,
-      JSON.stringify(input.args ?? {}),
-      input.rendered_prompt,
-      input.prompt_file_path,
-      input.spawn_pid,
-      input.spawn_command ? JSON.stringify(input.spawn_command) : null,
-      input.triggered_by,
-      input.status,
-      input.error ?? null,
-      input.queue_payload_json ?? null,
-      input.effort_level ?? null,
-      input.effort_source ?? null,
-      input.effort_bucket ?? null,
-      input.effective_model ?? null,
-      input.fast_mode ? 1 : 0,
-      input.spawn_cwd ?? null,
-      input.spawn_branch ?? null,
-      input.spawn_worktree_path ?? null,
-      input.spawn_worktree_created ? 1 : 0,
-      input.spawn_worktree_state ?? null,
-      input.effort_decision_id ?? null,
-      input.finished_at ?? (isTerminalStatus(input.status) ? now : null),
-      input.team_id ?? null,
-      input.subsidiary_id ?? null,
-      input.staged_injection ? 1 : 0,
-      now,
-      input.department_id ?? null,
-    );
-    return this.findRun(id)!;
+    return this.db.transaction(async (tx) => {
+      await tx.exec(`
+        INSERT INTO delegation_runs(
+          id, template_id, category, call_name, target_provider, parent_session_id, child_session_id, args_json,
+          rendered_prompt, prompt_file_path, spawn_pid, spawn_command,
+          triggered_by, status, error, queue_payload_json, effort_level, effort_source,
+          effort_bucket, effective_model, fast_mode, spawn_cwd, spawn_branch,
+          spawn_worktree_path, spawn_worktree_created, spawn_worktree_state, effort_decision_id, finished_at,
+          team_id, subsidiary_id, staged_injection, created_at, department_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        id,
+        input.template_id,
+        input.category ?? null,
+        input.call_name,
+        applyDelegationProviderPolicy(input.target_provider),
+        input.parent_session_id ?? null,
+        input.child_session_id ?? null,
+        JSON.stringify(input.args ?? {}),
+        input.rendered_prompt,
+        input.prompt_file_path,
+        input.spawn_pid,
+        input.spawn_command ? JSON.stringify(input.spawn_command) : null,
+        input.triggered_by,
+        input.status,
+        input.error ?? null,
+        input.queue_payload_json ?? null,
+        input.effort_level ?? null,
+        input.effort_source ?? null,
+        input.effort_bucket ?? null,
+        input.effective_model ?? null,
+        input.fast_mode ? 1 : 0,
+        input.spawn_cwd ?? null,
+        input.spawn_branch ?? null,
+        input.spawn_worktree_path ?? null,
+        input.spawn_worktree_created ? 1 : 0,
+        input.spawn_worktree_state ?? null,
+        input.effort_decision_id ?? null,
+        input.finished_at ?? (isTerminalStatus(input.status) ? now : null),
+        input.team_id ?? null,
+        input.subsidiary_id ?? null,
+        input.staged_injection ? 1 : 0,
+        now,
+        input.department_id ?? null,
+      ]);
+      return (await findRun(tx, id))!;
+    });
   }
 
   // ── 実行キュー ────────────────────────────────────────────
@@ -628,10 +563,11 @@ export class DelegationRepo {
    * 複数投入されうる (キューが効くのは高負荷時 = まさに同時投入時) 。 その並びが UUID 順に
    * なって追い越しが起きないよう、 同時刻は挿入順 (rowid) で解く。
    */
-  listQueuedRuns(limit = 200): DelegationRunRow[] {
-    return this.db.prepare(
+  async listQueuedRuns(limit = 200): Promise<DelegationRunRow[]> {
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs WHERE status = 'queued' ORDER BY created_at ASC, rowid ASC LIMIT ?`,
-    ).all(limit) as DelegationRunRow[];
+      [limit],
+    );
   }
 
   /**
@@ -639,64 +575,58 @@ export class DelegationRepo {
    * へリレーするときの親解決に使う (同じ子セッションが複数 run を持つのは再利用時のみで、
    * 現行 run = 最新作成が正)。
    */
-  findRunByChildSession(childSessionId: string): DelegationRunRow | null {
-    return (this.db.prepare(
+  async findRunByChildSession(childSessionId: string): Promise<DelegationRunRow | null> {
+    return queryOne<DelegationRunRow>(
+      this.db,
       `SELECT * FROM delegation_runs WHERE child_session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-    ).get(childSessionId) as DelegationRunRow | undefined) ?? null;
+      [childSessionId],
+    );
   }
 
   /** spawn 済み / 実行中の run (= 同時実行スロットの候補)。 stale 判定は呼び出し側 (queue.ts)。 */
-  listActiveRuns(): DelegationRunRow[] {
-    return this.db.prepare(
+  async listActiveRuns(): Promise<DelegationRunRow[]> {
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs WHERE status IN ('launching', 'spawned', 'running') ORDER BY created_at ASC`,
-    ).all() as DelegationRunRow[];
+    );
   }
 
   /**
    * 終了扱いになった run のうち子 session を持つもの (新しい順)。
    * finished-run-reaper がプロセス残留 (ゾンビ) を判定するための入力。
    */
-  listFinishedRunsWithChildSession(limit = 200): DelegationRunRow[] {
-    return this.db.prepare(
+  async listFinishedRunsWithChildSession(limit = 200): Promise<DelegationRunRow[]> {
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs
        WHERE status IN ('completed', 'failed')
          AND finished_at IS NOT NULL
          AND child_session_id IS NOT NULL
        ORDER BY finished_at DESC
        LIMIT ?`,
-    ).all(limit) as DelegationRunRow[];
-  }
-
-  /** review_only is a completion-policy input and must stay stable for every unfinished run. */
-  private hasUnfinishedRunsForTemplate(templateId: string): boolean {
-    const row = this.db.prepare(
-      `SELECT 1 FROM delegation_runs
-       WHERE template_id = ? AND status NOT IN ('completed', 'failed')
-       LIMIT 1`,
-    ).get(templateId);
-    return row !== undefined;
+      [limit],
+    );
   }
 
   /** Queue capacity also remains occupied while a partial replacement is being launched. */
-  listSlotOccupyingRuns(): DelegationRunRow[] {
-    return this.db.prepare(
+  async listSlotOccupyingRuns(): Promise<DelegationRunRow[]> {
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs
        WHERE status IN ('launching', 'spawned', 'running')
           OR (status = 'blocked' AND error = ?)
        ORDER BY created_at ASC`,
-    ).all(PARTIAL_REQUEUE_CLAIM_ERROR) as DelegationRunRow[];
+      [PARTIAL_REQUEUE_CLAIM_ERROR],
+    );
   }
 
   // ── run watchdog の永続状態 (spec/tasks/2026-08-08-delegation-run-watchdog.md) ──
 
   /** watchdog がこの run を点検した事実だけを記録する (nudge の有無は問わない)。 */
-  recordWatchdogCheck(id: string, nowMs: number): void {
-    this.db.prepare(`UPDATE delegation_runs SET watchdog_last_check_at = ? WHERE id = ?`).run(nowMs, id);
+  async recordWatchdogCheck(id: string, nowMs: number): Promise<void> {
+    await this.db.exec(`UPDATE delegation_runs SET watchdog_last_check_at = ? WHERE id = ?`, [nowMs, id]);
   }
 
   /** 子への確認 inject を記録する。 回数と時刻が cooldown / エスカレーション判断の根拠。 */
-  recordWatchdogNudge(id: string, nowMs: number, lastActivityMs: number): void {
-    this.db.prepare(
+  async recordWatchdogNudge(id: string, nowMs: number, lastActivityMs: number): Promise<void> {
+    await this.db.exec(
       `UPDATE delegation_runs
        SET watchdog_nudge_count = CASE
              WHEN watchdog_last_nudge_at IS NULL OR watchdog_last_nudge_at >= ? THEN watchdog_nudge_count + 1
@@ -704,18 +634,20 @@ export class DelegationRepo {
            END,
            watchdog_last_nudge_at = ?, watchdog_last_check_at = ?
        WHERE id = ?`,
-    ).run(lastActivityMs, nowMs, nowMs, id);
+      [lastActivityMs, nowMs, nowMs, id],
+    );
   }
 
   /**
    * 親へのエスカレーション通知を記録する。 未送 (null) のときだけ書き込み、 書けたかを
    * 返す — 同一 run への二重通知を DB 側で防ぐ (プロセス再起動をまたいでも 1 回きり)。
    */
-  recordWatchdogEscalation(id: string, nowMs: number): boolean {
-    const result = this.db.prepare(
+  async recordWatchdogEscalation(id: string, nowMs: number): Promise<boolean> {
+    const result = await this.db.exec(
       `UPDATE delegation_runs SET watchdog_escalated_at = ?, watchdog_last_check_at = ?
        WHERE id = ? AND watchdog_escalated_at IS NULL`,
-    ).run(nowMs, nowMs, id);
+      [nowMs, nowMs, id],
+    );
     return result.changes > 0;
   }
 
@@ -730,10 +662,8 @@ export class DelegationRepo {
    * 委託 prompt へ本文同梱した別リポ md を記録する (`<project>:<repo-relative-path>`)。
    * 何を渡したのかを run から追えるようにするための観測点で、 起動判定には使わない。
    */
-  recordBundledDocs(id: string, labels: readonly string[]): boolean {
-    const result = this.db.prepare(
-      `UPDATE delegation_runs SET bundled_docs = ? WHERE id = ?`,
-    ).run(JSON.stringify(labels), id);
+  async recordBundledDocs(id: string, labels: readonly string[]): Promise<boolean> {
+    const result = await this.db.exec(`UPDATE delegation_runs SET bundled_docs = ? WHERE id = ?`, [JSON.stringify(labels), id]);
     return result.changes > 0;
   }
 
@@ -741,11 +671,12 @@ export class DelegationRepo {
    * Memoria タスクを run に関連付ける。 未関連 (NULL) のときだけ書き、 書けたかを返す —
    * 同じ run への二重起票を DB 側で防ぐ (プロセス再起動をまたいでも 1 回きり)。
    */
-  recordMemoriaTask(id: string, taskId: string, taskUrl: string): boolean {
-    const result = this.db.prepare(
+  async recordMemoriaTask(id: string, taskId: string, taskUrl: string): Promise<boolean> {
+    const result = await this.db.exec(
       `UPDATE delegation_runs SET memoria_task_id = ?, memoria_task_url = ?
        WHERE id = ? AND memoria_task_id IS NULL`,
-    ).run(taskId, taskUrl, id);
+      [taskId, taskUrl, id],
+    );
     return result.changes > 0;
   }
 
@@ -763,40 +694,44 @@ export class DelegationRepo {
    * workflow worker lease で 1 プロセスに絞られている前提 (bootstrap の producerOnly)
    * なので、 上限は最終的に lease が守る。 spec/feature/delegation-coordination.md §6。
    */
-  claimNextQueuedRun(input: {
+  async claimNextQueuedRun(input: {
     owner: string;
     now: number;
     leaseMs: number;
     maxConcurrency: number;
     activeCount: number;
-  }): DelegationRunRow | null {
-    const claim = this.db.transaction(() => {
-      let candidate = this.db.prepare(
+  }): Promise<DelegationRunRow | null> {
+    return this.db.transaction(async (tx) => {
+      let candidate = await queryOne<{ id: string }>(
+        tx,
         `SELECT id FROM delegation_runs
          WHERE status = 'launching' AND queue_lease_until <= ?
          ORDER BY created_at ASC, rowid ASC LIMIT 1`,
-      ).get(input.now) as { id: string } | undefined;
+        [input.now],
+      );
 
       if (!candidate) {
         if (input.maxConcurrency > 0 && input.activeCount >= input.maxConcurrency) return null;
-        candidate = this.db.prepare(
+        candidate = await queryOne<{ id: string }>(
+          tx,
           `SELECT id FROM delegation_runs WHERE status = 'queued'
            ORDER BY created_at ASC, rowid ASC LIMIT 1`,
-        ).get() as { id: string } | undefined;
+        );
       }
       if (!candidate) return null;
 
-      const updated = this.db.prepare(
+      const updated = await tx.exec(
         `UPDATE delegation_runs
          SET status = 'launching', queue_owner = ?, queue_lease_until = ?,
              queue_fencing_token = queue_fencing_token + 1
          WHERE id = ? AND (
            status = 'queued' OR (status = 'launching' AND queue_lease_until <= ?)
          )`,
-      ).run(input.owner, input.now + input.leaseMs, candidate.id, input.now);
+        [input.owner, input.now + input.leaseMs, candidate.id, input.now],
+      );
       if (updated.changes !== 1) return null;
-      const run = this.findRun(candidate.id)!;
-      this.db.prepare(
+      const run = (await findRun(tx, candidate.id))!;
+      await tx.exec(
         `INSERT INTO delegation_outbox(
            run_id, kind, payload_json, status, owner, fencing_token, created_at
          ) VALUES (?, 'launch', ?, 'pending', ?, ?, ?)
@@ -804,32 +739,32 @@ export class DelegationRepo {
            payload_json = excluded.payload_json,
            status = 'pending', owner = excluded.owner,
            fencing_token = excluded.fencing_token, delivered_at = NULL`,
-      ).run(
-        run.id,
-        run.queue_payload_json ?? "{}",
-        input.owner,
-        run.queue_fencing_token ?? 0,
-        input.now,
+        [
+          run.id,
+          run.queue_payload_json ?? "{}",
+          input.owner,
+          run.queue_fencing_token ?? 0,
+          input.now,
+        ],
       );
       return run;
     });
-    return claim.immediate();
   }
 
   /**
    * queued run の spawn 試行結果を焼き戻す。 payload は spawn 後に用済みなので落とす
    * (spawn_failed も再試行しないので落とす — 再実行は新しい run として起こす)。
    */
-  markRunSpawned(
+  async markRunSpawned(
     runId: string,
     outcome: RunSpawnOutcome,
     claim?: { owner: string; fencingToken: number },
-  ): DelegationRunRow | null {
-    const row = this.findRun(runId);
-    if (!row) return null;
-    if (row.status === "launching" && !claim) return null;
-    const complete = this.db.transaction(() => {
-      const updated = this.db.prepare(`
+  ): Promise<DelegationRunRow | null> {
+    return this.db.transaction(async (tx) => {
+      const row = await findRun(tx, runId);
+      if (!row) return null;
+      if (row.status === "launching" && !claim) return null;
+      const updated = await tx.exec(`
       UPDATE delegation_runs
          SET status = ?,
              target_provider = COALESCE(?, target_provider),
@@ -854,56 +789,54 @@ export class DelegationRepo {
              queue_lease_until = NULL
        WHERE id = ?
          AND (? IS NULL OR (status = 'launching' AND queue_owner = ? AND queue_fencing_token = ?))
-    `).run(
-      outcome.status,
-      outcome.target_provider ?? null,
-      outcome.spawn_pid,
-      outcome.spawn_command ? JSON.stringify(outcome.spawn_command) : null,
-      outcome.error ?? null,
-      outcome.effort_level ?? null,
-      outcome.effort_source ?? null,
-      outcome.effort_bucket ?? null,
-      outcome.effective_model ?? null,
-      outcome.fast_mode === undefined ? null : (outcome.fast_mode ? 1 : 0),
-      outcome.spawn_cwd ?? null,
-      outcome.spawn_branch ?? null,
-      outcome.spawn_worktree_path ?? null,
-      outcome.spawn_worktree_created === undefined ? null : (outcome.spawn_worktree_created ? 1 : 0),
-      outcome.spawn_worktree_state ?? null,
-      outcome.effort_decision_id ?? null,
-      outcome.staged_injection === undefined ? null : (outcome.staged_injection ? 1 : 0),
-      outcome.status,
-      Date.now(),
-      runId,
-      claim?.owner ?? null,
-      claim?.owner ?? null,
-      claim?.fencingToken ?? null,
-    );
+    `, [
+        outcome.status,
+        outcome.target_provider ?? null,
+        outcome.spawn_pid,
+        outcome.spawn_command ? JSON.stringify(outcome.spawn_command) : null,
+        outcome.error ?? null,
+        outcome.effort_level ?? null,
+        outcome.effort_source ?? null,
+        outcome.effort_bucket ?? null,
+        outcome.effective_model ?? null,
+        outcome.fast_mode === undefined ? null : (outcome.fast_mode ? 1 : 0),
+        outcome.spawn_cwd ?? null,
+        outcome.spawn_branch ?? null,
+        outcome.spawn_worktree_path ?? null,
+        outcome.spawn_worktree_created === undefined ? null : (outcome.spawn_worktree_created ? 1 : 0),
+        outcome.spawn_worktree_state ?? null,
+        outcome.effort_decision_id ?? null,
+        outcome.staged_injection === undefined ? null : (outcome.staged_injection ? 1 : 0),
+        outcome.status,
+        Date.now(),
+        runId,
+        claim?.owner ?? null,
+        claim?.owner ?? null,
+        claim?.fencingToken ?? null,
+      ]);
       if (updated.changes !== 1) return null;
       if (claim) {
-        this.db.prepare(
+        await tx.exec(
           `UPDATE delegation_outbox
            SET status = 'delivered', delivered_at = ?
            WHERE run_id = ? AND kind = 'launch' AND owner = ? AND fencing_token = ?`,
-        ).run(Date.now(), runId, claim.owner, claim.fencingToken);
+          [Date.now(), runId, claim.owner, claim.fencingToken],
+        );
       }
-      return this.findRun(runId);
+      return findRun(tx, runId);
     });
-    return complete.immediate();
   }
 
-  findRun(id: string): DelegationRunRow | null {
-    const row = this.db.prepare(`SELECT * FROM delegation_runs WHERE id = ?`).get(id) as
-      | DelegationRunRow
-      | undefined;
-    return row ?? null;
+  async findRun(id: string): Promise<DelegationRunRow | null> {
+    return findRun(this.db, id);
   }
 
-  findRunByTriggeredBy(triggeredBy: string): DelegationRunRow | null {
-    const row = this.db
-      .prepare(`SELECT * FROM delegation_runs WHERE triggered_by = ? ORDER BY created_at DESC LIMIT 1`)
-      .get(triggeredBy) as DelegationRunRow | undefined;
-    return row ?? null;
+  async findRunByTriggeredBy(triggeredBy: string): Promise<DelegationRunRow | null> {
+    return queryOne<DelegationRunRow>(
+      this.db,
+      `SELECT * FROM delegation_runs WHERE triggered_by = ? ORDER BY created_at DESC LIMIT 1`,
+      [triggeredBy],
+    );
   }
 
   /**
@@ -914,12 +847,10 @@ export class DelegationRepo {
    * パターンは呼び出し側が組み立てる。`\` を escape 文字として扱うので、id に `%`
    * や `_` が混ざる場合は呼び出し側で escape すること ({@link escapeLikePattern})。
    */
-  countRunsByTriggeredByLike(patterns: readonly string[]): number {
+  async countRunsByTriggeredByLike(patterns: readonly string[]): Promise<number> {
     if (patterns.length === 0) return 0;
     const where = patterns.map(() => `triggered_by LIKE ? ESCAPE '\\'`).join(" OR ");
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM delegation_runs WHERE ${where}`)
-      .get(...patterns) as { n: number } | undefined;
+    const row = await queryOne<{ n: number }>(this.db, `SELECT COUNT(*) AS n FROM delegation_runs WHERE ${where}`, patterns);
     return row?.n ?? 0;
   }
 
@@ -930,117 +861,255 @@ export class DelegationRepo {
    * source run を一時的に blocked 化して単一 caller だけを通す。queue の launching
    * 状態は queue lease 専用なので流用しない。
    */
-  claimPartialRequeue(runId: string): DelegationRunRow | null {
-    const updated = this.db.prepare(`
-      UPDATE delegation_runs
-         SET status = 'blocked', error = ?
-       WHERE id = ? AND status IN ('pending', 'spawned', 'running')
-    `).run(PARTIAL_REQUEUE_CLAIM_ERROR, runId);
-    return updated.changes === 1 ? this.findRun(runId) : null;
+  async claimPartialRequeue(runId: string): Promise<DelegationRunRow | null> {
+    return this.db.transaction(async (tx) => {
+      const updated = await tx.exec(`
+        UPDATE delegation_runs
+           SET status = 'blocked', error = ?
+         WHERE id = ? AND status IN ('pending', 'spawned', 'running')
+      `, [PARTIAL_REQUEUE_CLAIM_ERROR, runId]);
+      return updated.changes === 1 ? findRun(tx, runId) : null;
+    });
   }
 
   /** residual 起動失敗時だけ claim 前の状態へ戻し、status retry を可能にする。 */
-  releasePartialRequeueClaim(
+  async releasePartialRequeueClaim(
     runId: string,
     previousStatus: DelegationRunRow["status"],
     previousError: string | null,
-  ): boolean {
-    const updated = this.db.prepare(`
+  ): Promise<boolean> {
+    const updated = await this.db.exec(`
       UPDATE delegation_runs
          SET status = ?, error = ?
        WHERE id = ? AND status = 'blocked' AND error = ?
-    `).run(previousStatus, previousError, runId, PARTIAL_REQUEUE_CLAIM_ERROR);
+    `, [previousStatus, previousError, runId, PARTIAL_REQUEUE_CLAIM_ERROR]);
     return updated.changes === 1;
   }
 
   /** status を渡すとその状態だけを SQL 側で絞る (未指定は全状態)。 */
-  recentRuns(limit = 100, status?: DelegationRunStatus): DelegationRunRow[] {
+  async recentRuns(limit = 100, status?: DelegationRunStatus): Promise<DelegationRunRow[]> {
     if (!status) {
-      return this.db.prepare(
-        `SELECT * FROM delegation_runs ORDER BY created_at DESC LIMIT ?`,
-      ).all(limit) as DelegationRunRow[];
+      return this.db.query<DelegationRunRow>(`SELECT * FROM delegation_runs ORDER BY created_at DESC LIMIT ?`, [limit]);
     }
-    return this.db.prepare(
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs WHERE status = ? ORDER BY created_at DESC LIMIT ?`,
-    ).all(status, limit) as DelegationRunRow[];
+      [status, limit],
+    );
   }
 
-  listRunsByParentSession(
+  async listRunsByParentSession(
     parentSessionId: string,
     limit = 100,
     status?: DelegationRunStatus,
-  ): DelegationRunRow[] {
+  ): Promise<DelegationRunRow[]> {
     if (!status) {
-      return this.db.prepare(
+      return this.db.query<DelegationRunRow>(
         `SELECT * FROM delegation_runs
          WHERE parent_session_id = ?
          ORDER BY created_at DESC LIMIT ?`,
-      ).all(parentSessionId, limit) as DelegationRunRow[];
+        [parentSessionId, limit],
+      );
     }
-    return this.db.prepare(
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs
        WHERE parent_session_id = ? AND status = ?
        ORDER BY created_at DESC LIMIT ?`,
-    ).all(parentSessionId, status, limit) as DelegationRunRow[];
+      [parentSessionId, status, limit],
+    );
   }
 
   /** A child may have been delegated more than once, so retain every parent link. */
-  listRunsByChildSession(childSessionId: string, limit = 100): DelegationRunRow[] {
-    return this.db.prepare(
+  async listRunsByChildSession(childSessionId: string, limit = 100): Promise<DelegationRunRow[]> {
+    return this.db.query<DelegationRunRow>(
       `SELECT * FROM delegation_runs
        WHERE child_session_id = ?
        ORDER BY created_at DESC LIMIT ?`,
-    ).all(childSessionId, limit) as DelegationRunRow[];
+      [childSessionId, limit],
+    );
   }
 
-  claimChildSession(runId: string, childSessionId: string): DelegationRunRow | null {
-    const nowStatus = this.findRun(runId)?.status;
-    if (!nowStatus) return null;
-    this.db.prepare(`
-      UPDATE delegation_runs
-         SET child_session_id = COALESCE(child_session_id, ?),
-             status = CASE
-               WHEN status IN ('pending', 'spawned') THEN 'running'
-               ELSE status
-             END
-       WHERE id = ?
-    `).run(childSessionId, runId);
-    return this.findRun(runId);
+  async claimChildSession(runId: string, childSessionId: string): Promise<DelegationRunRow | null> {
+    return this.db.transaction(async (tx) => {
+      if (!await findRun(tx, runId)) return null;
+      await tx.exec(`
+        UPDATE delegation_runs
+           SET child_session_id = COALESCE(child_session_id, ?),
+               status = CASE
+                 WHEN status IN ('pending', 'spawned') THEN 'running'
+                 ELSE status
+               END
+         WHERE id = ?
+      `, [childSessionId, runId]);
+      return findRun(tx, runId);
+    });
   }
 
   /** Reuse the verified workspace for a new resident request, never a terminal run ID. */
-  reuseRunWorkspace(runId:string,original:DelegationRunRow): void {
-    this.db.prepare("UPDATE delegation_runs SET spawn_cwd=?,spawn_branch=?,spawn_worktree_path=?,effective_model=? WHERE id=? AND status='running'")
-      .run(original.spawn_cwd,original.spawn_branch,original.spawn_worktree_path,original.effective_model,runId);
+  async reuseRunWorkspace(runId: string, original: DelegationRunRow): Promise<void> {
+    await this.db.exec(
+      "UPDATE delegation_runs SET spawn_cwd=?,spawn_branch=?,spawn_worktree_path=?,effective_model=? WHERE id=? AND status='running'",
+      [original.spawn_cwd ?? null, original.spawn_branch ?? null, original.spawn_worktree_path ?? null, original.effective_model ?? null, runId],
+    );
   }
-  updateRunStatus(
+
+  /**
+   * run の状態を変える。 終わった (completed / failed) なら、 その run に結び付く session の Discord の
+   * チャンネルを同じトランザクションで ended にする。
+   */
+  async updateRunStatus(
     runId: string,
     status: DelegationRunRow["status"],
     error?: string | null,
-  ): DelegationRunRow | null {
-    const row = this.findRun(runId);
-    if (!row) return null;
-    const update = this.db.transaction(() => {
-      this.db.prepare(`
+  ): Promise<DelegationRunRow | null> {
+    return this.db.transaction(async (tx) => {
+      const row = await findRun(tx, runId);
+      if (!row) return null;
+      await tx.exec(`
         UPDATE delegation_runs
            SET status = ?,
                error = ?,
                finished_at = CASE WHEN ? IN ('completed', 'failed') THEN COALESCE(finished_at, ?) ELSE finished_at END
          WHERE id = ?
-      `).run(status, error !== undefined ? error : row.error, status, Date.now(), runId);
+      `, [status, error !== undefined ? error : row.error, status, Date.now(), runId]);
       if (status === "completed" || status === "failed") {
-        const linkedSessions = this.db.prepare(
+        const linkedSessions = await tx.query<{ id: string }>(
           `SELECT id FROM sessions
             WHERE json_valid(metadata) AND json_extract(metadata, '$.delegation_run_id') = ?`,
-        ).all(runId) as Array<{ id: string }>;
+          [runId],
+        );
         const sessionIds = new Set(linkedSessions.map((session) => session.id));
         if (row.child_session_id) sessionIds.add(row.child_session_id);
-        endDiscordSessionChannels(this.db, [...sessionIds]);
+        await endDiscordSessionChannelsOn(tx, [...sessionIds]);
       }
+      return findRun(tx, runId);
     });
-    update();
-    return this.findRun(runId);
   }
+}
+
+// ── トランザクションの中でも外でも使う読み書き (db は口か、 トランザクションの中の口) ──
+
+function findTemplate(db: DbQueryable, id: string): Promise<DelegationTemplateRow | null> {
+  return queryOne<DelegationTemplateRow>(db, `SELECT * FROM delegation_templates WHERE id = ?`, [id]);
+}
+
+async function findTemplateByCallName(db: DbQueryable, call_name: string): Promise<DelegationTemplateRow | null> {
+  const row = await queryOne<DelegationTemplateRow>(db, `SELECT * FROM delegation_templates WHERE call_name = ?`, [call_name]);
+  if (row) return row;
+  const canonical = canonicalTemplateCallName(call_name);
+  if (canonical === call_name) return null;
+  return queryOne<DelegationTemplateRow>(db, "SELECT * FROM delegation_templates WHERE call_name = ?", [canonical]);
+}
+
+function findRun(db: DbQueryable, id: string): Promise<DelegationRunRow | null> {
+  return queryOne<DelegationRunRow>(db, `SELECT * FROM delegation_runs WHERE id = ?`, [id]);
+}
+
+/** review_only is a completion-policy input and must stay stable for every unfinished run. */
+async function hasUnfinishedRunsForTemplate(db: DbQueryable, templateId: string): Promise<boolean> {
+  const row = await queryOne(
+    db,
+    `SELECT 1 FROM delegation_runs
+     WHERE template_id = ? AND status NOT IN ('completed', 'failed')
+     LIMIT 1`,
+    [templateId],
+  );
+  return row !== null;
+}
+
+async function createTemplate(db: DbQueryable, input: CreateTemplateInput): Promise<DelegationTemplateRow> {
+  const id = randomUUID();
+  const now = Date.now();
+  await db.exec(`
+    INSERT INTO delegation_templates(
+      id, call_name, title, description, target_provider, model, runtime_options_json,
+      prompt_template, input_schema, default_cwd, project, is_active,
+      emoji, call_only, forum_tag, review_only, category, sort_order, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, [
+    id,
+    input.call_name,
+    input.title,
+    input.description ?? "",
+    applyDelegationProviderPolicy(input.target_provider),
+    input.model ?? null,
+    JSON.stringify(normalizeRuntimeOptions(input.runtime_options)),
+    input.prompt_template,
+    JSON.stringify(input.input_schema ?? []),
+    input.default_cwd ?? null,
+    input.project ?? null,
+    input.is_active === false ? 0 : 1,
+    input.emoji ?? "",
+    input.call_only ? 1 : 0,
+    input.forum_tag ? 1 : 0,
+    input.review_only ? 1 : 0,
+    input.category ?? DEFAULT_DELEGATION_CATEGORY,
+    input.sort_order ?? 1000,
+    now,
+    now,
+  ]);
+  return (await findTemplate(db, id))!;
+}
+
+async function updateTemplate(
+  db: DbQueryable,
+  id: string,
+  patch: UpdateTemplateInput,
+  options: { markPromptEdited?: boolean },
+): Promise<DelegationTemplateRow | null> {
+  const cur = await findTemplate(db, id);
+  if (!cur) return null;
+  const nextReviewOnly = patch.review_only === undefined ? cur.review_only : (patch.review_only ? 1 : 0);
+  if (nextReviewOnly !== cur.review_only && await hasUnfinishedRunsForTemplate(db, id)) {
+    // completion evidence consults this flag. Letting an in-flight implementation run flip it
+    // would allow that run to turn off its own branch-evidence requirement through the API.
+    throw new Error(REVIEW_ONLY_UNFINISHED_RUN_ERROR);
+  }
+  const now = Date.now();
+  await db.exec(`
+    UPDATE delegation_templates SET
+      title = ?,
+      description = ?,
+      target_provider = ?,
+      model = ?,
+      runtime_options_json = ?,
+      prompt_template = ?,
+      input_schema = ?,
+      default_cwd = ?,
+      project = ?,
+      is_active = ?,
+      emoji = ?,
+      call_only = ?,
+      forum_tag = ?,
+      review_only = ?,
+      category = ?,
+      sort_order = ?,
+      updated_at = ?
+    WHERE id = ?
+  `, [
+    patch.title ?? cur.title,
+    patch.description ?? cur.description,
+    applyDelegationProviderPolicy(patch.target_provider ?? cur.target_provider),
+    patch.model !== undefined ? patch.model : cur.model,
+    patch.runtime_options !== undefined ? JSON.stringify(normalizeRuntimeOptions(patch.runtime_options)) : cur.runtime_options_json,
+    patch.prompt_template ?? cur.prompt_template,
+    patch.input_schema !== undefined ? JSON.stringify(patch.input_schema) : cur.input_schema,
+    patch.default_cwd !== undefined ? patch.default_cwd : cur.default_cwd,
+    patch.project !== undefined ? patch.project : cur.project,
+    patch.is_active === undefined ? cur.is_active : (patch.is_active ? 1 : 0),
+    patch.emoji !== undefined ? patch.emoji : cur.emoji,
+    patch.call_only !== undefined ? (patch.call_only ? 1 : 0) : cur.call_only,
+    patch.forum_tag !== undefined ? (patch.forum_tag ? 1 : 0) : cur.forum_tag,
+    patch.review_only !== undefined ? (patch.review_only ? 1 : 0) : cur.review_only,
+    patch.category !== undefined ? patch.category : cur.category,
+    patch.sort_order !== undefined ? patch.sort_order : cur.sort_order,
+    now,
+    id,
+  ]);
+  if (options.markPromptEdited !== false && patch.prompt_template !== undefined && patch.prompt_template !== cur.prompt_template) {
+    await db.exec(`INSERT INTO delegation_template_prompt_edits(template_id, updated_at)
+      VALUES (?, ?) ON CONFLICT(template_id) DO UPDATE SET updated_at=excluded.updated_at`, [id, now]);
+  }
+  return findTemplate(db, id);
 }
 
 function validateTemplateOverrideScope(kind: DelegationTemplateOverrideScopeKind, key: string): void {

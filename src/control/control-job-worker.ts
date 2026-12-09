@@ -1,5 +1,4 @@
-import type { ControlJobRow, StopProcessTreePayload } from "../db/control-jobs-repo.js";
-import { ControlJobsRepo } from "../db/control-jobs-repo.js";
+import type { ControlJobRow, ControlJobsRepo, StopProcessTreePayload } from "../db/control-jobs-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import { createChildLogger } from "../shared/logger.js";
 import { parseAgentClientPid, parseLictorPid, scanAgentProcesses } from "./reaper.js";
@@ -64,19 +63,19 @@ export class ControlJobWorker {
   private async processOne(): Promise<boolean> {
     const now = this.options.now?.() ?? Date.now();
     // taskkill timeout (30s) より長くし、正常な timeout 処理中に別 worker が再取得しない。
-    const job = this.repo.claimNext(this.options.owner, this.options.leaseMs ?? 60_000, now);
+    const job = await this.repo.claimNext(this.options.owner, this.options.leaseMs ?? 60_000, now);
     if (!job) return false;
     if (job.expires_at <= now) {
-      this.repo.markFailed(job.id, this.options.owner, "job expired before execution", { retryable: false }, now);
+      await this.repo.markFailed(job.id, this.options.owner, "job expired before execution", { retryable: false }, now);
       return true;
     }
     try {
       const result = await this.options.executor(job);
       const finishedAt = this.options.now?.() ?? Date.now();
       if (result.ok) {
-        this.repo.markSucceeded(job.id, this.options.owner, result.result ?? { ok: true }, finishedAt);
+        await this.repo.markSucceeded(job.id, this.options.owner, result.result ?? { ok: true }, finishedAt);
       } else {
-        this.repo.markFailed(
+        await this.repo.markFailed(
           job.id,
           this.options.owner,
           result.error ?? "control job failed",
@@ -86,7 +85,7 @@ export class ControlJobWorker {
       }
     } catch (error) {
       const finishedAt = this.options.now?.() ?? Date.now();
-      this.repo.markFailed(
+      await this.repo.markFailed(
         job.id,
         this.options.owner,
         error instanceof Error ? error.message : String(error),

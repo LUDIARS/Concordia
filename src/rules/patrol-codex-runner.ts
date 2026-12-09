@@ -103,7 +103,7 @@ export async function runTextCodex(prompt: string, options: { timeoutMs: number;
   } finally {
     // Codex の出力から usage を読まないので、 見積もり額のまま `estimated` で確定する。
     await ticket?.settle({ model, usage: null });
-    recordLocalOneShot({ ts: startedAt, service: "concordia", provider: "codex", command: "codex exec",
+    void recordLocalOneShot({ ts: startedAt, service: "concordia", provider: "codex", command: "codex exec",
       model, cwd, prompt: redactSecrets(prompt, secrets), status: ok ? "ok" : "error", duration_ms: Date.now() - startedAt,
       metadata_json: JSON.stringify({ purpose: options.purpose, effort: "high", ...(stopReason ? { error: stopReason } : {}) }) });
     await rm(cwd, { recursive: true, force: true });

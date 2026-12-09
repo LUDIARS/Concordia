@@ -148,8 +148,8 @@ export function createAutoLoopRuntime(deps: {
       });
       return result.ok ? { ok: true } : { ok: false, error: "既存の委託経路が受付を拒否しました。委託と Actio の状態を確認してください。" };
     },
-    runOutcome(runId) {
-      const run = deps.runs.findRun(runId);
+    async runOutcome(runId) {
+      const run = await deps.runs.findRun(runId);
       if (!run) return null;
       const submitted = run.child_session_id && run.spawn_branch
         ? deps.submittedPr(run.child_session_id, run.spawn_branch) : null;
@@ -161,9 +161,9 @@ export function createAutoLoopRuntime(deps: {
       if (submitted) return { phase: "pr_submitted", detail: submitted };
       return { phase: "delegated", detail: `委託キュー受付 ${runId}` };
     },
-    capacity() {
-      return { limit: limit(),
-        globalLimit: deps.queue.maxConcurrency(), globalUsed: deps.queue.activeCount() + deps.queue.queuedCount() };
+    async capacity() {
+      const [active, queued] = await Promise.all([deps.queue.activeCount(), deps.queue.queuedCount()]);
+      return { limit: limit(), globalLimit: deps.queue.maxConcurrency(), globalUsed: active + queued };
     },
     now: Date.now,
     warn: deps.warn,

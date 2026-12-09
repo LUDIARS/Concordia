@@ -3,7 +3,7 @@
  * route と監視が共有するサービスが実 I/O の port で動くことを確かめる。 spawn は呼ばない経路だけを通す。
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { ChatRepo } from "../../db/chat-repo.js";
 import { ControlJobsRepo } from "../../db/control-jobs-repo.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
@@ -22,7 +22,7 @@ function setup() {
     sessions,
     chat: new ChatRepo(db),
     transcriptLogs,
-    controlJobs: new ControlJobsRepo(db),
+    controlJobs: new ControlJobsRepo(testDbPort(db)),
     runClaude: async () => ({ ok: true, stdout: "要約", stderr: "" }),
     toSpawnProvider: (provider) => (provider === "claude-code" ? "claude" : null),
     forceExitGraceMs: 0,

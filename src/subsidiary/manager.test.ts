@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
@@ -25,7 +25,7 @@ function makeManager(
   return new SubsidiaryBotManager({
     subsidiaryRepo: subRepo,
     harnessRepo: new HarnessRulesRepo(db),
-    delegationRepo: new DelegationRepo(db),
+    delegationRepo: new DelegationRepo(testDbPort(db)),
     delegationService: {} as never,
     headOfficeDiscord: () => headOffice,
     runClaude: async () => ({ ok: true, stdout: "{}", stderr: "" }),

@@ -13,7 +13,7 @@ export interface CutoffObservation {
 export interface StampedeCutoffPorts {
   repository: AutoLoopRepository;
   observe(row: LoopTask): Promise<CutoffObservation | null>;
-  stopState(row: LoopTask): "active" | "pending" | "stopped" | "unknown";
+  stopState(row: LoopTask): Promise<"active" | "pending" | "stopped" | "unknown">;
   stop(row: LoopTask): Promise<void>;
   appendNote: AppendTaskNote;
   now(): number;
@@ -35,7 +35,7 @@ export class StampedeCutoff {
   private async reconcileOne(row: LoopTask, ownsWork: () => boolean, ownsStampede: () => boolean): Promise<void> {
     const { repository, stopState, stop, appendNote, now } = this.ports;
     if (!ownsWork() || !row.runId) return;
-    const state = stopState(row);
+    const state = await stopState(row);
     if (row.phase === "stopping" && state === "stopped") {
       const note = `### スタンピードの停滞による打ち切り（run ${row.runId}）\n\n${row.detail}`;
       if (await appendNote(row, note, ownsWork) !== null && ownsWork()) {
@@ -50,7 +50,7 @@ export class StampedeCutoff {
       return;
     }
     const observation = await this.ports.observe(row);
-    if (!ownsStampede() || stopState(row) !== "active") return;
+    if (!ownsStampede() || await stopState(row) !== "active") return;
     const sampledAt = now();
     const changedAt = repository.observeStall(row.runId, observation?.fingerprint ?? null, sampledAt);
     const reason = observation && stalledReason(sampledAt, Math.max(changedAt, observation.progressAt), observation.blocker);

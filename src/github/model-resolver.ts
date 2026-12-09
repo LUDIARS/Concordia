@@ -13,7 +13,7 @@ import { forumModelChoices } from "../delegation/forum-model-selection.js";
 import { selectIssueBodyModel, type IssueModelSelection } from "./issue-model-selection.js";
 
 export interface IssueModelResolverDeps {
-  listTemplates: () => readonly DelegationTemplateRow[];
+  listTemplates: () => readonly DelegationTemplateRow[] | Promise<readonly DelegationTemplateRow[]>;
   log: { warn: (message: string) => void; info?: (message: string) => void };
 }
 
@@ -27,7 +27,7 @@ export function createIssueModelResolver(
 ): (input: { issueBody: string }) => Promise<IssueModelSelection | null> {
   return async ({ issueBody }) => {
     const choices = forumModelChoices(
-      deps.listTemplates().map((template) => ({
+      (await deps.listTemplates()).map((template) => ({
         call_name: template.call_name,
         is_active: template.is_active === 1,
         emoji: template.emoji,

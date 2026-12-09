@@ -55,7 +55,7 @@ function setup() {
 const actor = { userId: "neco", guildId: "g", channelId: "c", isBot: false, isWebhook: false };
 const POST = ["プロジェクト: Cc", "ゴール: デイリーゴールを出荷する", "受入条件: PR がマージされる", "task: t1"].join("\n");
 
-async function register(env: ReturnType<typeof setup>, messageId = "m1") {
+async function register(env: Awaited<ReturnType<typeof setup>>, messageId = "m1") {
   vi.setSystemTime(POSTED_AT);
   const result = await env.runtime.surface.intake.post({ text: POST, messageId, actor });
   await flush();

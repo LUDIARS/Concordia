@@ -4,8 +4,8 @@ import { INJECT_MANUAL_KINDS } from "../src/db/inject-manuals-repo.js";
 
 describe("inject-manuals API", () => {
   let env: TestAppEnv;
-  beforeEach(() => {
-    env = makeTestApp();
+  beforeEach(async () => {
+    env = await makeTestApp();
   });
 
   it("GET /v1/admin/inject-manuals は seed 済みの全 kind を固定語彙順で返す", async () => {

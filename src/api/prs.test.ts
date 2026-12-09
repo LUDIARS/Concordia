@@ -11,7 +11,7 @@ import type { InputAuthority, InputAuthorityResolver } from "../staff/owner-prin
 // makeTestApp は DB と全ルートを組み立てるため、審査で他ドメインと並走すると既定の 5 秒を超えることがある。
 const APP_TEST_TIMEOUT_MS = 20_000;
 
-function addSession(env: ReturnType<typeof makeTestApp>, sessionId = "session-1"): void {
+function addSession(env: Awaited<ReturnType<typeof makeTestApp>>, sessionId = "session-1"): void {
   env.repo.insertSession({
     id: sessionId,
     provider: "codex-cli",
@@ -29,13 +29,13 @@ function addSession(env: ReturnType<typeof makeTestApp>, sessionId = "session-1"
 /** env ごとの持ち主の判定 (owner-principal.ts)。 addRequester が登録する。 */
 const authoritiesByEnv = new WeakMap<object, Map<string, InputAuthority>>();
 
-function authoritiesOf(env: ReturnType<typeof makeTestApp>): Map<string, InputAuthority> {
+function authoritiesOf(env: Awaited<ReturnType<typeof makeTestApp>>): Map<string, InputAuthority> {
   let map = authoritiesByEnv.get(env);
   if (!map) authoritiesByEnv.set(env, map = new Map());
   return map;
 }
 
-function ownerAuthority(env: ReturnType<typeof makeTestApp>): InputAuthorityResolver {
+function ownerAuthority(env: Awaited<ReturnType<typeof makeTestApp>>): InputAuthorityResolver {
   return (_platform, userId) => authoritiesOf(env).get(userId) ?? "other";
 }
 
@@ -44,7 +44,7 @@ function ownerAuthority(env: ReturnType<typeof makeTestApp>): InputAuthorityReso
  * 役職は監査の記録に残るだけで、 可否は authority で決まる。
  */
 function addRequester(
-  env: ReturnType<typeof makeTestApp>,
+  env: Awaited<ReturnType<typeof makeTestApp>>,
   role: "staff" | "manager",
   userId = "user-1",
   authority: InputAuthority = "owner",
@@ -72,7 +72,7 @@ function defaultRevisorReader(): RevisorLocalPrReader {
 }
 
 function makePrsApp(
-  env: ReturnType<typeof makeTestApp>,
+  env: Awaited<ReturnType<typeof makeTestApp>>,
   mergeLocalPr: (id: string) => Promise<void>,
   closeLocalPr?: (id: string, reason?: string) => Promise<void>,
   revisor: RevisorLocalPrReader | null = defaultRevisorReader(),
@@ -129,7 +129,7 @@ function closeRequest(body: unknown): RequestInit {
 
 describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   it("merges with the last human requester's merge_pr capability and records an audit event", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -152,7 +152,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     ["a manager who is not the owner", "other"],
     ["a trusted sender (trust only skips holding the input)", "trusted"],
   ] as const)("rejects %s without merging", async (_label, authority) => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager", "user-1", authority);
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -169,7 +169,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("lets the owner merge without any manager role", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "staff");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -185,7 +185,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("is unavailable when no owner judge is wired (fail-closed)", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -211,7 +211,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
   it("rejects an unknown requester without merging", async () => {
     // マージは人間の判断が要る。 指示者を確認できないセッションが自分の判断でマージしない。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     const mergeLocalPr = vi.fn(async () => undefined);
 
@@ -229,7 +229,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("rejects an unknown session even if orphan inject events exist", async () => {
     // session_events には sessions への外部キーがない。イベントだけで session の実在を
     // 代用すると、任意 ID の inject を認可コンテキストにできてしまう。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
 
@@ -247,7 +247,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("still finds the instruction after it falls out of the recent-event window", async () => {
     // 長いセッションで最後の人間 inject が直近 100 件から溢れても、 指示が無かったことには
     // しない (同じセッションで通ったり通らなかったりする原因だった)。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     for (let i = 0; i < 150; i += 1) {
@@ -268,7 +268,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("merges another project's PR from a Castra cwd session (cwd is no longer consulted)", async () => {
     // 置き換え前の規則では session.repo_origin が LUDIARS/Castra に固定されるため
     // merge_project_scope_denied で止まっていた (2026-09-05 に Ludellus / Ludellus-Server で発生)。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.repo.insertSession({
       id: "session-1",
       provider: "codex-cli",
@@ -301,7 +301,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("refuses a PR whose repository Concordia does not manage", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -326,7 +326,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("records the project and the authorizer in the merge audit event", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -349,7 +349,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
   it("refuses when Revisor cannot tell us which project the PR belongs to", async () => {
     // 所属が確認できないままマージを通さない (可用性ではなく認可の問題)。
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -370,7 +370,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("fails closed when the managed-project registry is unavailable", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
@@ -396,7 +396,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("does not expose the Revisor failure detail", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => { throw new Error("Revisor is unavailable"); });
@@ -416,7 +416,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("treats an auto-merge that wins the race with this request as success", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => {
@@ -441,7 +441,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("confirms a timed-out merge from the latest Revisor state and records the outcome", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     // 1 回目はプロジェクト一致の確認、 2 回目は要求前の実状態、 3 回目は打ち切り後の読み直し。
@@ -507,7 +507,7 @@ describe("POST /v1/prs/local and fast-lane promotion", { timeout: APP_TEST_TIMEO
   });
 
   it("lets any active session promote a queued PR and audits submitter and promoter", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     const promoteLocalPr = vi.fn(async () => undefined);
     const app = new Hono();
@@ -571,7 +571,7 @@ describe("POST /v1/prs/local and fast-lane promotion", { timeout: APP_TEST_TIMEO
 
 describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   it("closes with the last human requester's merge_pr capability and records an audit event", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
@@ -593,7 +593,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
   // board の整理は他セッションが出した PR を畳む作業。所有者に限ると用途が成立しない。
   it("closes a PR that this session did not create", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
@@ -606,7 +606,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("truncates an overlong reason before it reaches Revisor or the audit log", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
@@ -621,7 +621,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("rejects a requester who is not the owner without closing, whatever the role", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager", "user-1", "other");
     const closeLocalPr = vi.fn(async () => undefined);
@@ -635,7 +635,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("denies when the session has no human requester to authorize the close", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     const closeLocalPr = vi.fn(async () => undefined);
 
@@ -648,7 +648,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("is unavailable when no Revisor closer is wired", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
 
@@ -660,7 +660,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   });
 
   it("does not expose the Revisor failure detail", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     addSession(env);
     addRequester(env, "manager");
     const closeLocalPr = vi.fn(async () => { throw new Error("Revisor is unavailable"); });
@@ -675,7 +675,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
 describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   it("renders the Revisor local PR digest with the teaching note", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs: async () => [revisorPr("open"), revisorPr("merged")],
       baseUrl: async () => { throw new Error("digest must not resolve the Revisor UI URL"); },
@@ -690,7 +690,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("filters by repository", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs: async () => [
         revisorPr("open"),
@@ -705,7 +705,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("rejects local-path repository filters without querying Revisor", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const listLocalPrs = vi.fn(async () => [revisorPr("open")]);
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs,
@@ -720,7 +720,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("rejects traversal-shaped repository filters", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const listLocalPrs = vi.fn(async () => [revisorPr("open")]);
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs,
@@ -734,7 +734,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("answers 200 with an explanation when Revisor is not configured", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, null);
     const res = await app.request("/v1/prs/revisor/digest");
     expect(res.status).toBe(200);
@@ -744,7 +744,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("answers 200 with the failure reason when Revisor is down", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs: async () => { throw new Error("connect ECONNREFUSED"); },
       baseUrl: async () => { throw new Error("digest must not resolve the Revisor UI URL"); },
@@ -763,7 +763,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
     ["unreachable", new RevisorRequestError("Revisor local PR listing request failed: fetch failed", "unreachable")],
     ["invalid_response", new RevisorRequestError("Revisor returned an invalid local PR listing", "invalid_response")],
   ] as const)("returns error_reason=%s for /v1/prs/revisor", async (reason, error) => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs: async () => { throw error; },
       baseUrl: async () => "http://127.0.0.1:4240",
@@ -776,7 +776,7 @@ describe("GET /v1/prs/revisor/digest", { timeout: APP_TEST_TIMEOUT_MS }, () => {
   });
 
   it("returns error_reason=null when the listing succeeds", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const app = makePrsApp(env, async () => undefined, undefined, {
       listLocalPrs: async () => [],
       baseUrl: async () => "http://127.0.0.1:4240",

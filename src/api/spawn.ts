@@ -59,7 +59,7 @@ export interface SpawnApiDeps {
    * 日次トークン予算を超過している間 true を返す。 true の間は spawn を 429 で
    * 拒否する (Concordia 発の新規セッション起動を止める)。 未指定なら無効。
    */
-  isCostBlocked?: () => boolean;
+  isCostBlocked?: () => boolean | Promise<boolean>;
   teams?: TeamsRepo;
 }
 
@@ -93,7 +93,7 @@ export function spawnRouter(deps: SpawnApiDeps = {}): Hono {
 
   app.post("/", async (c) => {
     // 日次トークン予算を超過している間は新規セッション起動を拒否する。
-    if (deps.isCostBlocked?.()) {
+    if (await deps.isCostBlocked?.()) {
       return c.json(
         { error: "cost budget exceeded — daily token budget reached, spawn blocked" },
         429,

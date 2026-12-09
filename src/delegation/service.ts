@@ -124,8 +124,8 @@ export interface InvokeResultOk {
  */
 export interface DelegationQueuePort {
   enabled(): boolean;
-  hasCapacity(): boolean;
-  position(runId: string): number | null;
+  hasCapacity(): boolean | Promise<boolean>;
+  position(runId: string): number | null | Promise<number | null>;
 }
 
 /** queued run を後から起動するために保存しておく入力一式。 */
@@ -248,7 +248,7 @@ export class DelegationService {
    * call_name でグローバルテンプレを解決して起動する (従来経路)。 内部で runDefinition に委ねる。
    */
   async invoke(input: InvokeInput): Promise<InvokeResult> {
-    const tpl = this.deps.repo.findTemplateByCallName(input.call_name);
+    const tpl = await this.deps.repo.findTemplateByCallName(input.call_name);
     if (!tpl) return { ok: false, error: `unknown call_name: ${input.call_name}` };
     const scope = {
       platform: process.platform,
@@ -256,15 +256,15 @@ export class DelegationService {
         ? this.deps.siteId()
         : readFederationEnv(process.env, { deferListenerPortValidation: true }).siteId,
     };
-    const resolveActive = (row: NonNullable<typeof tpl>) => {
-      const scoped = resolveTemplateForScope(row, this.deps.repo.listTemplateOverrides(row.id), scope, this.deps.repo.listCategoryDefaults());
+    const resolveActive = async (row: NonNullable<typeof tpl>) => {
+      const scoped = resolveTemplateForScope(row, await this.deps.repo.listTemplateOverrides(row.id), scope, await this.deps.repo.listCategoryDefaults());
       return scoped.is_active ? templateToDefinition(scoped) : null;
     };
-    const def = resolveActive(tpl);
+    const def = await resolveActive(tpl);
     if (!def) return { ok: false, error: `template is inactive: ${input.call_name}` };
     // 旧 call_name (別名) で呼ばれても、起動先・prompt・env には改名後の名前を使う (spec/feature/model-role-map.md MRM-TPL-06)。
-    const launchDef = await this.rerouteOpus(def, input, () => {
-      const target = this.deps.repo.findTemplateByCallName(OPUS_AGY_TEMPLATE_IDENTITY.callName);
+    const launchDef = await this.rerouteOpus(def, input, async () => {
+      const target = await this.deps.repo.findTemplateByCallName(OPUS_AGY_TEMPLATE_IDENTITY.callName);
       return target ? resolveActive(target) : null;
     });
     return this.runDefinition(launchDef, { ...input, call_name: launchDef.call_name });
@@ -274,7 +274,7 @@ export class DelegationService {
   private async rerouteOpus(
     def: DelegationDefinition,
     input: InvokeInput,
-    findAgyDefinition: () => DelegationDefinition | null,
+    findAgyDefinition: () => Promise<DelegationDefinition | null>,
   ): Promise<DelegationDefinition> {
     const remainingPct = this.deps.agyClaudeRemainingPct;
     if (!remainingPct || !personalQuotaRoutingAllowed(input.origin)) return def;
@@ -394,10 +394,10 @@ export class DelegationService {
     // 同時実行上限に達していれば spawn せずキューに入れる。 worktree 作成・prompt file
     // 書き出しといった副作用は起動時 (launch) までまとめて遅延させる — 待たせている間に
     // worktree だけ先に生えている、 という中途半端な状態を作らないため。
-    if (shouldSpawn && (input.pending_task_queue || (this.queue?.enabled() && !this.queue.hasCapacity()))) {
+    if (shouldSpawn && (input.pending_task_queue || (this.queue?.enabled() && !(await this.queue.hasCapacity())))) {
       const payload: QueuePayload = { def, input, startedAt };
       const targetProvider = applyDelegationProviderPolicy(input.overrides?.provider ?? def.target_provider);
-      const run = this.deps.repo.createRun({
+      const run = await this.deps.repo.createRun({
         id: runId,
         template_id: def.template_id,
         category: def.category ?? null,
@@ -417,7 +417,7 @@ export class DelegationService {
         subsidiary_id: input.subsidiary_id ?? null,
         created_at: startedAt,
       });
-      const position = this.queue?.position(run.id) ?? null;
+      const position = (await this.queue?.position(run.id)) ?? null;
       log.info({ run_id: run.id, call_name: def.call_name, queue_position: position }, "delegation queued (at concurrency limit)");
       return {
         ok: true,
@@ -442,7 +442,7 @@ export class DelegationService {
       return { ok: false, error: launch.error };
     }
 
-    const run = this.deps.repo.createRun({
+    const run = await this.deps.repo.createRun({
       id: runId,
       template_id: def.template_id,
       category: def.category ?? null,
@@ -474,10 +474,10 @@ export class DelegationService {
       created_at: startedAt,
     });
     if (launch.memoria_task) {
-      this.deps.repo.recordMemoriaTask(runId, launch.memoria_task.id, launch.memoria_task.url);
+      await this.deps.repo.recordMemoriaTask(runId, launch.memoria_task.id, launch.memoria_task.url);
     }
     if (launch.bundled_docs.length > 0) {
-      this.deps.repo.recordBundledDocs(runId, launch.bundled_docs);
+      await this.deps.repo.recordBundledDocs(runId, launch.bundled_docs);
     }
 
     return {
@@ -603,7 +603,7 @@ export class DelegationService {
     if (shouldSpawn && personalQuotaRoutingAllowed(input.origin)
       && (this.deps.modelQuota || input.model_tier) && (input.model_tier || modelTier(modelInput))) {
       if (!this.deps.modelQuota) return { ok: false, error: "delegation_model_quota_adapter_required" };
-      const candidates: ModelCandidate[] = this.deps.repo.listTemplates({ includeInactive: false })
+      const candidates: ModelCandidate[] = (await this.deps.repo.listTemplates({ includeInactive: false }))
         .filter(t => (t.target_provider === "claude" || t.target_provider === "codex") && t.model)
         .map(t => ({ provider: t.target_provider as ModelCandidate["provider"], model: t.model! }));
       const selection = selectDelegationModel({ provider, model: modelInput, tier: input.model_tier,

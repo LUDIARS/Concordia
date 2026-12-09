@@ -12,7 +12,7 @@ import type { SessionRow } from "../shared/types.js";
 import { INELIGIBLE_REASON_LABEL, type EligibilityProbes } from "./instruction-eligibility.js";
 import { needsReflectCheck, PATROL_ANSWER_MIN_DELAY_SEC, patrolNudgeToken, type PatrolNudgeState } from "./patrol-nudge-policy.js";
 import type { ReaperGitRunner } from "./reaper-facts.js";
-import { classifyChild } from "./reaper-policy.js";
+import { classifyChildLookingUp, type ReapRunLookup } from "./reaper-policy.js";
 import { openPrForSession, reviewLookupGiveUpNote, reviewLookupGivenUp } from "./review-status-source.js";
 import type { ConfirmationActivity } from "../control/human-response-activity-release.js";
 import { observeConfirmationActivity } from "./confirmation-activity.js";
@@ -24,7 +24,7 @@ export interface ClassifyFactPorts {
   /** このセッションが親として待っている実行中の委託 run id。 */
   runningDelegations(sessionId: string): string[];
   findLocalPrByBranch(repository: string, branch: string): Promise<RevisorLocalPr | null>;
-  findRun(runId: string): { child_session_id: string | null; parent_session_id: string | null } | null;
+  findRun: ReapRunLookup;
   parentReceivedRunTerminal(parentSessionId: string, runId: string): boolean;
   /** transcript 末尾に目印が入っているか。読めなければ null。 */
   transcriptContains(session: SessionRow, token: string): Promise<boolean | null>;
@@ -93,7 +93,7 @@ async function uncommitted(ports: ClassifyFactPorts, session: SessionRow): Promi
 /** 担当作業が終わった根拠。委託 run の終了を親が受け取った、または担当ブランチの PR がマージ済み。 */
 async function workDoneReason(ports: ClassifyFactPorts, session: SessionRow): Promise<string | null> {
   try {
-    const link = classifyChild({ sessionId: session.id, metadata: metadataOf(session), findRun: ports.findRun });
+    const link = await classifyChildLookingUp({ sessionId: session.id, metadata: metadataOf(session), findRun: ports.findRun });
     if (link?.kind === "delegation" && link.runId && link.parentSessionId
       && ports.parentReceivedRunTerminal(link.parentSessionId, link.runId)) {
       return "依頼完了 (委託 run の終了を親が受信済み)";

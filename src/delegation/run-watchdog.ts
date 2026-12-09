@@ -41,12 +41,12 @@ const log = createChildLogger("delegation-watchdog");
 export const DELEGATION_WATCHDOG_SOURCE = "auto:delegation-watchdog";
 
 export interface RunWatchdogRunsRepo {
-  listActiveRuns(): DelegationRunRow[];
-  recordWatchdogCheck(id: string, nowMs: number): void;
-  recordWatchdogNudge(id: string, nowMs: number, lastActivityMs: number): void;
-  recordWatchdogEscalation(id: string, nowMs: number): boolean;
+  listActiveRuns(): Promise<DelegationRunRow[]>;
+  recordWatchdogCheck(id: string, nowMs: number): Promise<void>;
+  recordWatchdogNudge(id: string, nowMs: number, lastActivityMs: number): Promise<void>;
+  recordWatchdogEscalation(id: string, nowMs: number): Promise<boolean>;
   /** 親の無い run の終端記録に使う (DelegationRepo.updateRunStatus)。 */
-  updateRunStatus?(id: string, status: "failed", error: string): unknown;
+  updateRunStatus?(id: string, status: "failed", error: string): Promise<unknown>;
 }
 
 /** 親の無い run で子が status 報告なしに終わったときの終端理由。 */
@@ -130,13 +130,13 @@ export function startDelegationRunWatchdog(
   const readTail = opts.readTranscriptTail ?? readSessionTranscriptTail;
   let supervised: SupervisedIntervalHandle | null = null;
 
-  function escalate(
+  async function escalate(
     run: DelegationRunRow,
     reason: Parameters<typeof buildEscalationText>[1],
     nowMs: number,
-  ): boolean {
+  ): Promise<boolean> {
     // DB 側の条件付き UPDATE が 1 回きりを保証する (再起動をまたいでも二重通知しない)。
-    if (!opts.runs.recordWatchdogEscalation(run.id, nowMs)) return false;
+    if (!(await opts.runs.recordWatchdogEscalation(run.id, nowMs))) return false;
     const nowSec = Math.floor(nowMs / 1000);
     const text = buildEscalationText(run, reason, run.watchdog_nudge_count ?? 0);
     if (run.parent_session_id) {
@@ -196,23 +196,23 @@ export function startDelegationRunWatchdog(
     const maxNudges = Math.max(1, opts.resolveMaxNudges());
     const actions: Array<{ runId: string; action: "nudged" | "escalated" }> = [];
 
-    for (const run of opts.runs.listActiveRuns()) {
+    for (const run of await opts.runs.listActiveRuns()) {
       // 子が未紐付けの run は spawn 待ちか spawn 失敗。 6h の stale 判定は queue の責務。
       if (!run.child_session_id) continue;
-      opts.runs.recordWatchdogCheck(run.id, nowMs);
+      await opts.runs.recordWatchdogCheck(run.id, nowMs);
 
       const child = opts.sessions.findSession(run.child_session_id);
       if (!child) {
-        if (escalate(run, "child_missing", nowMs)) actions.push({ runId: run.id, action: "escalated" });
+        if (await escalate(run, "child_missing", nowMs)) actions.push({ runId: run.id, action: "escalated" });
         continue;
       }
       if (child.status !== "active") {
         // completed/failed の status 報告なしに子だけが終了した = 放置された委託。
-        if (escalate(run, "child_not_active", nowMs)) {
+        if (await escalate(run, "child_not_active", nowMs)) {
           actions.push({ runId: run.id, action: "escalated" });
           // 親が無ければ通知は誰にも届かず、run は running のまま残り続ける。
           // 引き取り手がいないので、ここで失敗として閉じる (子は既に終わっており再開しない)。
-          if (!run.parent_session_id) opts.runs.updateRunStatus?.(run.id, "failed", ORPHAN_CHILD_ENDED_ERROR);
+          if (!run.parent_session_id) await opts.runs.updateRunStatus?.(run.id, "failed", ORPHAN_CHILD_ENDED_ERROR);
         }
         continue;
       }
@@ -236,15 +236,15 @@ export function startDelegationRunWatchdog(
           continue;
         }
         if ((run.watchdog_nudge_count ?? 0) >= maxNudges) {
-          if (escalate(run, "never_started", nowMs)) actions.push({ runId: run.id, action: "escalated" });
+          if (await escalate(run, "never_started", nowMs)) actions.push({ runId: run.id, action: "escalated" });
           continue;
         }
         if (child.ws_clients <= 0) {
           // 接続が無ければ再送も届かない。 プロンプト未達のまま放置になるので親へ上げる。
-          if (escalate(run, "child_disconnected", nowMs)) actions.push({ runId: run.id, action: "escalated" });
+          if (await escalate(run, "child_disconnected", nowMs)) actions.push({ runId: run.id, action: "escalated" });
           continue;
         }
-        opts.runs.recordWatchdogNudge(run.id, nowMs, run.created_at);
+        await opts.runs.recordWatchdogNudge(run.id, nowMs, run.created_at);
         deliverNudge(run.child_session_id, buildUnstartedInjectText(run), nowMs);
         actions.push({ runId: run.id, action: "nudged" });
         log.warn(
@@ -276,12 +276,12 @@ export function startDelegationRunWatchdog(
         ? 0
         : (run.watchdog_nudge_count ?? 0);
       if (unansweredNudges >= maxNudges) {
-        if (escalate(run, "unresponsive", nowMs)) actions.push({ runId: run.id, action: "escalated" });
+        if (await escalate(run, "unresponsive", nowMs)) actions.push({ runId: run.id, action: "escalated" });
         continue;
       }
       if (child.ws_clients <= 0) {
         // 接続が無いと inject は届かない (silent drop)。 確認できない事実を親へ上げる。
-        if (escalate(run, "child_disconnected", nowMs)) actions.push({ runId: run.id, action: "escalated" });
+        if (await escalate(run, "child_disconnected", nowMs)) actions.push({ runId: run.id, action: "escalated" });
         continue;
       }
       if (isAwaitingHumanInput(await readTail(child))) {
@@ -296,7 +296,7 @@ export function startDelegationRunWatchdog(
         || latest.repo_path !== child.repo_path || latest.repo_origin !== child.repo_origin
         || latest.branch !== child.branch || latest.current_task !== child.current_task) continue;
       if (opts.claimChildContact && !opts.claimChildContact(latest, lastActivityMs, nowMs)) continue;
-      opts.runs.recordWatchdogNudge(run.id, nowMs, lastActivityMs);
+      await opts.runs.recordWatchdogNudge(run.id, nowMs, lastActivityMs);
       deliverNudge(run.child_session_id, buildChildNudgeText(run, Math.round(idleMs / 60_000)), nowMs);
       actions.push({ runId: run.id, action: "nudged" });
       log.info(

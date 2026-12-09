@@ -30,7 +30,7 @@ function setup(now = () => 1_000) {
   return { app, call, service, breaker };
 }
 
-async function createMission(call: ReturnType<typeof setup>["call"], overrides: Record<string, unknown> = {}) {
+async function createMission(call: Awaited<ReturnType<typeof setup>>["call"], overrides: Record<string, unknown> = {}) {
   const res = await call("POST", "/v1/admin/management/missions", {
     name: "CDGD", project_codes: ["Cf"], goal: "g", allowed_kinds: ["discussion"], ...overrides,
   });

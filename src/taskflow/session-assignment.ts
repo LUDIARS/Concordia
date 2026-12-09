@@ -17,7 +17,7 @@ export async function syncTaskSessionAssignment(input: {
   const session = input.sessions.findSession(sessionId);
   if (!session) return;
   const subsidiary = readSubsidiaryId(session.metadata);
-  const run = input.delegation.findRunByChildSession(sessionId);
+  const run = await input.delegation.findRunByChildSession(sessionId);
   if (!run || run.subsidiary_id !== subsidiary) return;
   const args = JSON.parse(run.args_json) as Record<string, unknown>;
   const reference = args.taskflow_reference;

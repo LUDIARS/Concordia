@@ -14,13 +14,13 @@ describe("internal Agent selection API", () => {
   });
   it("rejects malformed input before collecting usage", async () => {
     const collect = vi.fn(usage);
-    const app = internalAgentSelectionRouter({ listTemplates: () => [] }, collect);
+    const app = internalAgentSelectionRouter({ listTemplates: async () => [] }, collect);
     expect((await app.request("/", request("{}"))).status).toBe(400);
     expect((await app.request("/", request("invalid"))).status).toBe(400);
     expect(collect).not.toHaveBeenCalled();
   });
   it("returns unavailable for missing candidates", async () => {
-    const app = internalAgentSelectionRouter({ listTemplates: () => [] }, usage);
+    const app = internalAgentSelectionRouter({ listTemplates: async () => [] }, usage);
     expect((await app.request("/", request(JSON.stringify({ prompt: "fix" })))).status).toBe(503);
   });
 });

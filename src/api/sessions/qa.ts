@@ -127,7 +127,7 @@ app.post("/:id/permission-response", async (c) => {
     // 親と人間の両方へ同時配信していたため、 先に答えた方が確定して committed になり、
     // 「委託元として回答してください」と書かれたリレーに従っても already_answered で
     // 弾かれる状態だった。 委託の自律性が成立しない。
-    const run = deps.delegation?.findRunByChildSession(id) ?? null;
+    const run = await deps.delegation?.findRunByChildSession(id) ?? null;
     const parentSessionId = run?.parent_session_id ?? undefined;
     const row = deps.channelDirectory.insert({
       session_id: id,
@@ -262,7 +262,7 @@ app.post("/:id/escalate-question", async (c) => {
     if (!row || row.session_id !== id) return c.json({ error: "not_found" }, 404);
     if (row.closed_at != null) return c.json({ error: "question_closed" }, 409);
     if (row.answered_at !== null) return c.json({ error: "already_answered" }, 409);
-    const escalated = escalateQuestionToHuman(
+    const escalated = await escalateQuestionToHuman(
       { repo: deps.repo, questions: deps.channelDirectory, delegation: deps.delegation, now: nowSec },
       row,
       parsed.data.note ?? null,

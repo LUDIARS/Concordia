@@ -32,12 +32,12 @@ const ReadSchema = z.object({
 });
 
 export function registerMessagesRoutes(app: Hono, deps: SessionsApiDeps): void {
-  app.get("/:id/links", (c) => {
+  app.get("/:id/links", async (c) => {
     const id = c.req.param("id");
     if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     if (!deps.delegation) return c.json({ error: "delegation_unavailable" }, 503);
 
-    const parents = deps.delegation.listRunsByChildSession(id)
+    const parents = (await deps.delegation.listRunsByChildSession(id))
       .filter((run) => run.parent_session_id !== null)
       .map((run) => ({
         run_id: run.id,
@@ -45,7 +45,7 @@ export function registerMessagesRoutes(app: Hono, deps: SessionsApiDeps): void {
         child_session_id: run.child_session_id,
         status: run.status,
       }));
-    const children = deps.delegation.listRunsByParentSession(id)
+    const children = (await deps.delegation.listRunsByParentSession(id))
       .filter((run) => run.child_session_id !== null)
       .map((run) => ({
         run_id: run.id,

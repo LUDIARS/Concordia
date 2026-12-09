@@ -74,7 +74,7 @@ export class BountyTriageService {
     let launched = 0;
     for (const report of this.deps.ledger.listByStatus(["received"], 50)) {
       if (report.triage_escalated_at !== null) continue;
-      if (report.triage_run_id && !this.reconcileRun(report)) continue;
+      if (report.triage_run_id && !(await this.reconcileRun(report))) continue;
       const current = this.deps.ledger.find(report.id);
       if (!current || current.status !== "received" || current.triage_run_id) continue;
       if (current.triage_failures >= MAX_TRIAGE_FAILURES) {
@@ -91,7 +91,7 @@ export class BountyTriageService {
     Promise<{ ok: true; status: BountyReportStatus } | { ok: false; error: BountyTriageError; errors?: string[] }> {
     const report = this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
-    const run = report.triage_run_id ? this.deps.delegation.findRun(report.triage_run_id) : null;
+    const run = report.triage_run_id ? await this.deps.delegation.findRun(report.triage_run_id) : null;
     // その報告の仕分けとして起動した run のセッションだけ (CC-BOUNTY-INV-01)。
     if (!run || !run.childSessionId || run.childSessionId !== input.sessionId) return { ok: false, error: "not_triage_session" };
     if (report.status !== "received") return { ok: false, error: "not_awaiting_triage" };
@@ -153,8 +153,8 @@ export class BountyTriageService {
    * 起動済みの run を照合する。 まだ動いている・結果不明で待つべきなら false (この報告は今回は起動しない)。
    * run が結果を返さずに終わった・起動に失敗したなら失敗を数えて run を外し、true を返す。
    */
-  private reconcileRun(report: BountyReportRow): boolean {
-    const run = this.deps.delegation.findRun(report.triage_run_id!);
+  private async reconcileRun(report: BountyReportRow): Promise<boolean> {
+    const run = await this.deps.delegation.findRun(report.triage_run_id!);
     const now = this.now();
     if (!run) {
       // 予約したが run が見えない: 起動の結果が不明。 猶予の間は増やさない。

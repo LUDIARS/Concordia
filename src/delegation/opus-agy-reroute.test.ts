@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { DelegationService } from "./service.js";
 import { seedDelegationTemplates } from "./seed.js";
@@ -20,9 +20,9 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
   });
   const args = () => ({ task: "do it", target_repo: promptsDir });
 
-  beforeEach(() => {
-    repo = new DelegationRepo(makeTestDb());
-    seedDelegationTemplates(repo);
+  beforeEach(async () => {
+    repo = new DelegationRepo(testDbPort(makeTestDb()));
+    await seedDelegationTemplates(repo);
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-opus-agy-"));
     spawnCalls.length = 0;
     remaining = 50;
@@ -34,7 +34,7 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
     const result = await service().invoke({ origin: "self", call_name: "opus", args: args() });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const agyTemplate = repo.findTemplateByCallName("opus-gemini")!;
+    const agyTemplate = (await repo.findTemplateByCallName("opus-gemini"))!;
     expect(result.run).toMatchObject({ call_name: "opus-gemini", template_id: agyTemplate.id, effective_model: "claude-opus-5-5-medium" });
     expect(spawnCalls[0]).toMatchObject({ provider: "agy" });
     expect(spawnCalls[0]?.args?.slice(0, 2)).toEqual(["--model", "claude-opus-5-5-medium"]);
@@ -69,7 +69,7 @@ describe("DelegationService Opus → agy Claude quota reroute (DMT-07/08)", () =
   });
 
   it("keeps Opus when the agy template is disabled", async () => {
-    repo.updateTemplate(repo.findTemplateByCallName("opus-gemini")!.id, { is_active: false });
+    await repo.updateTemplate((await repo.findTemplateByCallName("opus-gemini"))!.id, { is_active: false });
     const result = await service().invoke({ origin: "self", call_name: "opus", args: args() });
     expect(result.ok && result.run.call_name).toBe("opus");
   });

@@ -67,7 +67,8 @@ import { inboxItems } from "../../src/inbox/read-model.js";
 import { registerCleanup } from "./cleanup.js";
 import { ConsultationPublicationsRepo } from "../../src/db/consultation-publications-repo.js";
 import { RequesterHmacKeyring } from "../../src/org-budget/requester-hmac.js";
-import { makeTestDb, makeTestDir } from "./db.js";
+import { makeTestDb, makeTestDir, testDbPort } from "./db.js";
+import type { DbPort } from "../../src/db/port/types.js";
 import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js";
 import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
 import { SqliteOrgBudgetStore } from "../../src/org-budget/sqlite-org-budget-store.js";
@@ -123,6 +124,8 @@ export interface TestAppOptions {
 }
 
 export interface TestAppEnv {
+  /** db と同じ接続の非同期の口 (口へ移した repo が使う)。 */
+  port: DbPort;
   app: ReturnType<typeof buildApp>;
   db: Database.Database;
   repo: SessionsRepo;
@@ -166,10 +169,12 @@ export interface TestAppEnv {
   logsDir: string;
 }
 
-export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
+export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv> {
   const db = opts.db ?? makeTestDb();
+  // 口へ移した repo は同じ接続の口を使う (spec/design/db-port.md)。
+  const port = testDbPort(db);
   const repo = new SessionsRepo(db);
-  const controlJobs = new ControlJobsRepo(db);
+  const controlJobs = new ControlJobsRepo(port);
   const tasks = new TasksRepo(db);
   const escalations = new EscalationRepo(db);
   const chat = new ChatRepo(db);
@@ -196,11 +201,11 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
   const pendingQuestions = makeDiscordPendingQuestionsRepo(db);
   const discordChannels = makeDiscordSessionChannelsRepo(db);
   const discordConfig = makeDiscordConfigRepo(db);
-  const costSamples = new CostUsageSamplesRepo(db);
-  const costLimitSamples = new CostLimitSamplesRepo(db);
-  const costOneShots = new CostOneShotCallsRepo(db);
-  const delegation = new DelegationRepo(db);
-  seedDelegationTemplates(delegation);
+  const costSamples = new CostUsageSamplesRepo(port);
+  const costLimitSamples = new CostLimitSamplesRepo(port);
+  const costOneShots = new CostOneShotCallsRepo(port);
+  const delegation = new DelegationRepo(port);
+  await seedDelegationTemplates(delegation);
   const modelCatalog = new ModelCatalogRepo(db);
   const injectManuals = new InjectManualsRepo(db);
   seedInjectManuals(injectManuals);
@@ -306,7 +311,7 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
 
   return {
     app,
-    db, repo, controlJobs, tasks, escalations, chat, skills, rules, dayReports, processes, stats, prs,
+    db, port, repo, controlJobs, tasks, escalations, chat, skills, rules, dayReports, processes, stats, prs,
     sessionTaskRecords, transcriptLogs, sessionMessages, sessionMessageReads, projectSessionEvent,
     pendingQuestions, discordChannels, discordConfig,
     delegation, delegationService, modelCatalog, injectManuals, adminState, projectCodes,

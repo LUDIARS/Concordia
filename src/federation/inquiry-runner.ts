@@ -127,7 +127,7 @@ export function createInquiryRunner(deps: {
   execute?: (input: { cwd: string; prompt: string; timeoutMs: number }) => Promise<{ ok: boolean; output: string; error: string | null }>;
   now?: () => number;
   /** 費用の記録 (Cc の one-shot 台帳)。 テストでは差し替える。 */
-  record?: typeof recordLocalOneShot;
+  record?: (input: Parameters<typeof recordLocalOneShot>[0]) => void | Promise<void>;
 }): InquiryRunner {
   const execute = deps.execute ?? runClaudeOnce;
   const now = deps.now ?? Date.now;
@@ -171,7 +171,7 @@ export function createInquiryRunner(deps: {
       const cwd = workspace.cwd;
       const prompt = buildInquiryPrompt({ origin: request.origin, prompt: request.prompt, cwd });
       const result = await execute({ cwd, prompt, timeoutMs: request.timeoutSec * 1000 });
-      record({
+      void record({
         ts: started,
         service: "concordia",
         provider: "claude",

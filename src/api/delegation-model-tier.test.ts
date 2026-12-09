@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { delegationRouter } from "./delegation.js";
 import type { DelegationService } from "../delegation/service.js";
@@ -10,7 +10,7 @@ it("validates a model level and passes it to the shared launch service", async (
   const service = { invoke: async (input: InvokeInput) => {
     calls.push(input); return { ok: false, error: "test stop before spawn" };
   } } as unknown as DelegationService;
-  const app = new Hono().route("/v1/delegation", delegationRouter({ repo: new DelegationRepo(makeTestDb()), service }));
+  const app = new Hono().route("/v1/delegation", delegationRouter({ repo: new DelegationRepo(testDbPort(makeTestDb())), service }));
   for (const tier of ["ultra", "high", "medium", "low"]) {
     await app.request("/v1/delegation/invoke", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ call_name: "example", model_tier: tier }) });

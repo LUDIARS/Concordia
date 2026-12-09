@@ -112,7 +112,7 @@ export class TaskflowRuntime {
 
   private async handleRevisorNotice(sessionId: string): Promise<void> {
     await syncSessionPrEvidence({ ...this.deps, sessionId });
-    const taskflowRun = this.deps.delegation.findRunByChildSession(sessionId);
+    const taskflowRun = await this.deps.delegation.findRunByChildSession(sessionId);
     // 先に「マージ済みか」だけを確かめる。 failed / action_required の通知でゴール判断を
     // 走らせると、 判断途中の notify (pr-decision メンション等) が修正待ちのセッションに
     // 二重で刺さる。 マージ済みの時だけ本経路 (confirm キュー + 残作業) へ合流する。
@@ -144,7 +144,7 @@ export class TaskflowRuntime {
     // The answer to an automatic confirmation is not new human work. Avoid both
     // repeated completion/PR questions and another residual sweep until input arrives.
     if (isWaitingForHumanResponse(this.deps.sessions, sessionId)) return;
-    if (this.deps.delegation.findRunByChildSession(sessionId)) return;
+    if (await this.deps.delegation.findRunByChildSession(sessionId)) return;
     const events = this.deps.sessions.recentEvents(sessionId, 100);
     const latest = events.find((event) => event.kind === "final_answer" || event.kind === "summary");
     let payload: Record<string, unknown> = {};

@@ -4,7 +4,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 /** agy (CLI) から届くプラン更新が、 デスクトップ版と同じ event の口で反映されること (SPEC-SESSION-PLAN-DISCORD)。 */
 describe("POST /v1/sessions/:id/event kind=desktop_plan", () => {
   async function start(provider: string) {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await env.app.request("/v1/sessions", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: "agy1", provider, repo_path: "/x", host: "h" }),

@@ -33,17 +33,17 @@ function question(id: number, sessionId: string, over: Question = {}): any {
 function source(runs: any[], questions: any[]) {
   const byId = new Map(runs.map((r) => [r.id, r]));
   return {
-    findRun: (id: string) => byId.get(id) ?? null,
+    findRun: async (id: string) => byId.get(id) ?? null,
     listAnsweredBySession: (sessionId: string, _limit: number) =>
       questions.filter((q) => q.session_id === sessionId),
   };
 }
 
 describe("continuationAnswerContext", () => {
-  it("carries resolved answers from the whole partial-requeue chain, oldest first", () => {
+  it("carries resolved answers from the whole partial-requeue chain, oldest first", async () => {
     const root = run("root", { created_at: 1_000_000 });
     const current = run("current", { triggered_by: "partial-requeue:root", created_at: 3_000_000 });
-    const text = continuationAnswerContext(
+    const text = await continuationAnswerContext(
       current,
       source([root, current], [
         question(1, "sess-root", { ts: 1_500, answered_at: 1_500 }),
@@ -57,20 +57,20 @@ describe("continuationAnswerContext", () => {
     expect(ordered[0]).toMatchObject({ run_id: "root", question: "Q1", answer: "A1" });
   });
 
-  it("requests every answered question rather than the repository's display default", () => {
+  it("requests every answered question rather than the repository's display default", async () => {
     const listAnsweredBySession = vi.fn(() => []);
-    continuationAnswerContext(run("solo"), { findRun: () => null, listAnsweredBySession });
+    await continuationAnswerContext(run("solo"), { findRun: async () => null, listAnsweredBySession });
 
     expect(listAnsweredBySession).toHaveBeenCalledWith("sess-solo", -1);
   });
 
-  it("returns an empty string when nothing was answered", () => {
-    expect(continuationAnswerContext(run("solo"), source([], []))).toBe("");
+  it("returns an empty string when nothing was answered", async () => {
+    expect(await continuationAnswerContext(run("solo"), source([], []))).toBe("");
   });
 
-  it("drops unanswered, blank and locally resolved records", () => {
+  it("drops unanswered, blank and locally resolved records", async () => {
     const current = run("current");
-    const text = continuationAnswerContext(
+    const text = await continuationAnswerContext(
       current,
       source([current], [
         question(1, "sess-current", { answered_at: null }),
@@ -82,9 +82,9 @@ describe("continuationAnswerContext", () => {
     expect(text).toBe("");
   });
 
-  it("ignores questions raised before the owning run started", () => {
+  it("ignores questions raised before the owning run started", async () => {
     const current = run("current", { created_at: 3_000_000 });
-    const text = continuationAnswerContext(
+    const text = await continuationAnswerContext(
       current,
       source([current], [question(1, "sess-current", { ts: 2_999, answered_at: 3_500 })]),
     );
@@ -92,10 +92,10 @@ describe("continuationAnswerContext", () => {
     expect(text).toBe("");
   });
 
-  it("bounds an ancestor's questions to the window before its successor started", () => {
+  it("bounds an ancestor's questions to the window before its successor started", async () => {
     const root = run("root", { created_at: 1_000_000 });
     const current = run("current", { triggered_by: "partial-requeue:root", created_at: 2_000_000 });
-    const text = continuationAnswerContext(
+    const text = await continuationAnswerContext(
       current,
       source([root, current], [
         // root のセッションで、 次 run 開始後に付いた回答は継承しない。
@@ -106,25 +106,25 @@ describe("continuationAnswerContext", () => {
     expect(text).toBe("");
   });
 
-  it("rejects an ancestry that leaves the run's owner scope", () => {
+  it("rejects an ancestry that leaves the run's owner scope", async () => {
     const foreign = run("root", { parent_session_id: "other-parent" });
     const current = run("current", { triggered_by: "partial-requeue:root" });
 
-    expect(() => continuationAnswerContext(current, source([foreign, current], [])))
-      .toThrow(/outside the run owner scope/);
+    await expect(continuationAnswerContext(current, source([foreign, current], [])))
+      .rejects.toThrow(/outside the run owner scope/);
   });
 
-  it("rejects a missing ancestor instead of silently dropping decisions", () => {
+  it("rejects a missing ancestor instead of silently dropping decisions", async () => {
     const current = run("current", { triggered_by: "partial-requeue:gone" });
 
-    expect(() => continuationAnswerContext(current, source([current], [])))
-      .toThrow(/missing or outside the run owner scope/);
+    await expect(continuationAnswerContext(current, source([current], [])))
+      .rejects.toThrow(/missing or outside the run owner scope/);
   });
 
-  it("rejects cyclic ancestry", () => {
+  it("rejects cyclic ancestry", async () => {
     const current = run("cycle", { triggered_by: "partial-requeue:cycle" });
 
-    expect(() => continuationAnswerContext(current, source([current], [])))
-      .toThrow(/invalid continuation answer ancestry/);
+    await expect(continuationAnswerContext(current, source([current], [])))
+      .rejects.toThrow(/invalid continuation answer ancestry/);
   });
 });

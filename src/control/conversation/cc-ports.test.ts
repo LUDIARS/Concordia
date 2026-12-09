@@ -58,12 +58,12 @@ beforeEach(() => {
 });
 
 describe("createConversationServicePorts", () => {
-  it("derives blocker facts from questions, unfinished children and open PRs", () => {
+  it("derives blocker facts from questions, unfinished children and open PRs", async () => {
     runs = [{ id: "r1", status: "running" }, { id: "r2", status: "completed" }] as DelegationRunRow[];
-    expect(build().blockerFacts({ sessionId: "s1", conversationId: "c" })).toEqual({
+    expect(await build().blockerFacts({ sessionId: "s1", conversationId: "c" })).toEqual({
       ownerUnknown: false, unansweredQuestions: 1, unfinishedChildRuns: 1, openPullRequests: 2,
     });
-    expect(build().blockerFacts({ sessionId: "missing", conversationId: "c" }).ownerUnknown).toBe(true);
+    expect((await build().blockerFacts({ sessionId: "missing", conversationId: "c" })).ownerUnknown).toBe(true);
   });
 
   it("recognises Sidecar parents and session activity", () => {
@@ -104,12 +104,12 @@ describe("createConversationServicePorts", () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it("reconciles a lost start only with a run created after the package was saved", () => {
+  it("reconciles a lost start only with a run created after the package was saved", async () => {
     const row = handoff();
     runs = [{ id: "old", call_name: "astra-with-sidecar", triggered_by: "discord-forum:111111:222222", created_at: 1_500, status: "completed", child_session_id: "s0" }] as DelegationRunRow[];
-    expect(build().findSuccessorRun(row)).toBeNull();
+    expect(await build().findSuccessorRun(row)).toBeNull();
     runs.push({ id: "new", call_name: "astra-with-sidecar", triggered_by: "discord-forum:111111:222222", created_at: 2_500, status: "running", child_session_id: "s2" } as DelegationRunRow);
-    expect(build().findSuccessorRun(row)).toEqual({ runId: "new", status: "running", childSessionId: "s2" });
+    expect(await build().findSuccessorRun(row)).toEqual({ runId: "new", status: "running", childSessionId: "s2" });
   });
 
   it("requests the predecessor end through the existing speech-end marker", () => {

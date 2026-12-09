@@ -6,6 +6,7 @@ import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDbPort, closeDb } from "./db/index.js";
 import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
+import { DelegationTemplatePromptSyncStore } from "./db/delegation-template-prompt-sync-store.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
 import { ExcubitorClient } from "./excubitor/client.js";
@@ -63,7 +64,7 @@ async function main(): Promise<void> {
   const sessions = new SessionsRepo(db);
   const projectCodes = new ProjectCodesRepo(db);
   const contextLinks = createContextLinkResolver(new ExcubitorClient());
-  const delegationRepo = new DelegationRepo(db);
+  const delegationRepo = new DelegationRepo(dbPort);
   const federationSettings = new SqliteSettingsStore(db);
   const configRepo = makeDiscordConfigRepo(db);
   const secretBox = loadSecretBox({
@@ -91,7 +92,7 @@ async function main(): Promise<void> {
   // キュー払い出しの launch でも main プロセスと同じ kind 別マニュアルを差し込む
   // (seed は main プロセスの boot が担う。 ここは read-only)。
   const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
   const service = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),

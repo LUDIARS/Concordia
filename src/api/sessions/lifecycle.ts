@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import { sessionCategory } from "./category.js";
+import { delegationRunIdOf, sessionCategory } from "./category.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "../launch-origin-request.js";
 import { LAUNCH_ORIGIN_METADATA_KEY, personalContractLaunchRefusal } from "../../personal-contract/launch-origin.js";
 import { pathExists } from "../../shared/fs-async.js";
@@ -174,7 +174,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       });
       if (delegationRunId) {
         meta.delegation_run_id = delegationRunId;
-        const claimedRun = deps.delegation?.claimChildSession(delegationRunId, input.id) ?? null;
+        const claimedRun = await deps.delegation?.claimChildSession(delegationRunId, input.id) ?? null;
         claimedDelegationRun = claimedRun;
         if (claimedRun?.call_name) meta.delegation_call_name = claimedRun.call_name;
         const parentSessionId = claimedRun?.parent_session_id ?? claimed?.parentSessionId ?? null;
@@ -415,7 +415,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
 
   // 一覧。 ?limit / ?offset でページングし、 既定では metadata の
   // プロンプト全文級キーを外す (?metadata=full で全文)。
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const q = c.req.query();
     const subsidiaryId = (q.subsidiary_id ?? "").trim();
     const limit = clampListLimit(q.limit);
@@ -432,9 +432,12 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       offset,
     });
     const full = (q.metadata ?? "").trim() === "full";
+    // category は委託の run の args から決まる。 先に run をまとめて引いてから同期の判定へ渡す。
+    const runIds = [...new Set(list.map((s) => delegationRunIdOf(s.metadata)).filter((id): id is string => id !== null))];
+    const runs = new Map(await Promise.all(runIds.map(async (id) => [id, (await deps.delegation?.findRun(id)) ?? null] as const)));
     const sessions = list.map((s) => ({
       ...(full ? serializeSession(s) : withSlimMetadata(serializeSession(s))),
-      category: sessionCategory(s.metadata, (id) => deps.delegation?.findRun(id) ?? null),
+      category: sessionCategory(s.metadata, (id) => runs.get(id) ?? null),
     }));
     return c.json({ sessions, limit, offset });
   });

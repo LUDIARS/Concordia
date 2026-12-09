@@ -67,7 +67,7 @@ describe("📚 is reserved for the knowledge flow (SPEC-RWF-KNOWLEDGE-RESERVED)"
     ["/v1/admin/reaction-mappings", { emoji: "📚", action: "memoria-note" }],
     ["/v1/admin/reaction-skill-workflows", { emoji: "📚", skill: "memoria-note", mode: "inject" }],
   ])("rejects PUT %s %j", async (path, body) => {
-    const response = await makeTestApp().app.request(path, {
+    const response = await (await makeTestApp()).app.request(path, {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
     expect(response.status).toBe(400);

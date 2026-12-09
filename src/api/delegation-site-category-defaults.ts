@@ -29,20 +29,20 @@ export function siteCategoryDefaultsRouter(deps: SiteCategoryDefaultsDeps): Hono
   const app = new Hono();
 
   /** 拠点のその category のテンプレ一覧と、既定・例外・実効の状態。 */
-  app.get("/:site/:category", (c) => {
+  app.get("/:site/:category", async (c) => {
     const site = SiteKey.safeParse(c.req.param("site"));
     const category = Category.safeParse(c.req.param("category"));
     if (!site.success || !category.success) return c.json({ error: "invalid_scope" }, 400);
-    const defaults = deps.repo.listCategoryDefaults();
+    const defaults = await deps.repo.listCategoryDefaults();
     const configured = defaults.find((row) => row.scope_key === site.data && row.category === category.data);
-    const templates = deps.repo.listTemplates({ includeInactive: true })
-      .filter((row) => row.category === category.data)
-      .map((row) => {
-        const overrides = deps.repo.listTemplateOverrides(row.id);
+    const rows = (await deps.repo.listTemplates({ includeInactive: true }))
+      .filter((row) => row.category === category.data);
+    const templates = await Promise.all(rows.map(async (row) => {
+        const overrides = await deps.repo.listTemplateOverrides(row.id);
         const exception = readSiteException(overrides.find((item) => item.scope_kind === "site" && item.scope_key === site.data)?.patch_json);
         const resolved = resolveTemplateForScope(row, overrides, { platform: null, siteId: site.data }, defaults);
         return { id: row.id, call_name: row.call_name, title: row.title, template_active: row.is_active === 1, exception, effective_active: resolved.is_active === 1 };
-      });
+      }));
     return c.json({
       site: site.data,
       category: category.data,
@@ -58,8 +58,8 @@ export function siteCategoryDefaultsRouter(deps: SiteCategoryDefaultsDeps): Hono
     const category = Category.safeParse(c.req.param("category"));
     const body = DefaultBody.safeParse(await c.req.json().catch(() => null));
     if (!site.success || !category.success || !body.success) return c.json({ error: "invalid_body" }, 400);
-    if (body.data.is_active === null) deps.repo.deleteCategoryDefault(site.data, category.data);
-    else deps.repo.upsertCategoryDefault({ scope_key: site.data, category: category.data, is_active: body.data.is_active });
+    if (body.data.is_active === null) await deps.repo.deleteCategoryDefault(site.data, category.data);
+    else await deps.repo.upsertCategoryDefault({ scope_key: site.data, category: category.data, is_active: body.data.is_active });
     deps.onTemplateChanged(null);
     return c.json({ ok: true });
   });
@@ -70,17 +70,17 @@ export function siteCategoryDefaultsRouter(deps: SiteCategoryDefaultsDeps): Hono
     const body = TemplateBody.safeParse(await c.req.json().catch(() => null));
     if (!site.success || !body.success) return c.json({ error: "invalid_body" }, 400);
     const id = c.req.param("identifier");
-    const template = deps.repo.findTemplate(id) ?? deps.repo.findTemplateByCallName(id);
+    const template = await deps.repo.findTemplate(id) ?? await deps.repo.findTemplateByCallName(id);
     if (!template) return c.json({ error: "not_found" }, 404);
-    const current = deps.repo.listTemplateOverrides(template.id)
+    const current = (await deps.repo.listTemplateOverrides(template.id))
       .find((item) => item.scope_kind === "site" && item.scope_key === site.data);
     const patch = parsePatchObject(current?.patch_json);
     if (body.data.enabled === null) delete patch.is_active;
     else patch.is_active = body.data.enabled ? 1 : 0;
     if (Object.keys(patch).length === 0) {
-      if (current) deps.repo.deleteTemplateOverride(current.id);
+      if (current) await deps.repo.deleteTemplateOverride(current.id);
     } else {
-      deps.repo.upsertTemplateOverride({ template_id: template.id, scope_kind: "site", scope_key: site.data, patch_json: JSON.stringify(patch), is_active: true });
+      await deps.repo.upsertTemplateOverride({ template_id: template.id, scope_kind: "site", scope_key: site.data, patch_json: JSON.stringify(patch), is_active: true });
     }
     deps.onTemplateChanged(template);
     return c.json({ ok: true });

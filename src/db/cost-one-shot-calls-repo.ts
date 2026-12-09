@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export type CostOneShotStatus = "ok" | "error" | "timeout" | "unknown";
 
@@ -72,23 +73,23 @@ function statusOf(v: unknown): CostOneShotStatus {
 }
 
 export class CostOneShotCallsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  insert(input: CostOneShotInput): number {
+  async insert(input: CostOneShotInput): Promise<number> {
     const service = input.service.trim();
     const provider = input.provider.trim();
     if (!service) throw new Error("service required");
     if (!provider) throw new Error("provider required");
 
     const total = input.total_tokens ?? ((input.input_tokens ?? 0) + (input.output_tokens ?? 0));
-    const r = this.db
-      .prepare(
-        `INSERT INTO cost_one_shot_calls
-          (ts, service, provider, command, model, cwd, prompt, status, exit_code, duration_ms,
-           input_tokens, output_tokens, total_tokens, cost_usd, metadata_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const row = await queryOne<{ id: number | bigint }>(
+      this.db,
+      `INSERT INTO cost_one_shot_calls
+        (ts, service, provider, command, model, cwd, prompt, status, exit_code, duration_ms,
+         input_tokens, output_tokens, total_tokens, cost_usd, metadata_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      [
         clampInt(input.ts, Date.now()),
         service,
         provider,
@@ -104,18 +105,18 @@ export class CostOneShotCallsRepo {
         clampInt(total),
         typeof input.cost_usd === "number" && Number.isFinite(input.cost_usd) ? input.cost_usd : 0,
         input.metadata_json ?? "{}",
-      );
-    return Number(r.lastInsertRowid);
+      ],
+    );
+    return Number(row?.id);
   }
 
   /**
    * 直近の呼び出し一覧。 `prompt` 本文は返さない ({@link CostOneShotListRow})。
    * 本文が要る用途が出てきたら、 1 件取得の口を別に足すこと。 一覧に本文を戻さない。
    */
-  listRecent(limit = 100): CostOneShotListRow[] {
+  async listRecent(limit = 100): Promise<CostOneShotListRow[]> {
     const n = Math.max(1, Math.min(500, Math.floor(limit)));
-    return this.db
-      .prepare(
+    return this.db.query<CostOneShotListRow>(
         `SELECT id, ts, service, provider, command, model, cwd,
                 CASE WHEN prompt <> '' THEN LENGTH(prompt)
                      WHEN json_valid(metadata_json) THEN COALESCE(json_extract(metadata_json, '$.prompt_chars'), 0)
@@ -125,8 +126,8 @@ export class CostOneShotCallsRepo {
            FROM cost_one_shot_calls
           ORDER BY ts DESC, id DESC
           LIMIT ?`,
-      )
-      .all(n) as CostOneShotListRow[];
+      [n],
+    );
   }
 
   /**
@@ -134,9 +135,8 @@ export class CostOneShotCallsRepo {
    * 文字数と消した時刻を metadata_json に移す。 消した件数を返す (0 なら対象が尽きた)。
    * 本文を持つのは Corporate の監査に要る期間だけにする (spec/data/log-retention.md §2)。
    */
-  clearPromptsOlderThan(cutoffMs: number, limit: number, nowMs: number = Date.now()): number {
-    const r = this.db
-      .prepare(
+  async clearPromptsOlderThan(cutoffMs: number, limit: number, nowMs: number = Date.now()): Promise<number> {
+    const r = await this.db.exec(
         `UPDATE cost_one_shot_calls
             SET metadata_json = json_set(
                   CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END,
@@ -147,25 +147,23 @@ export class CostOneShotCallsRepo {
             SELECT id FROM cost_one_shot_calls
              WHERE ts < ? AND prompt <> ''
              ORDER BY id LIMIT ?)`,
-      )
-      .run(Math.floor(nowMs), Math.floor(cutoffMs), Math.max(1, Math.floor(limit)));
-    return Number(r.changes ?? 0);
+      [Math.floor(nowMs), Math.floor(cutoffMs), Math.max(1, Math.floor(limit))],
+    );
+    return r.changes;
   }
 
   /** `ts < cutoffMs` の行を最大 `limit` 件消す。 消した件数を返す。 監査の保存期間を過ぎた記録に使う。 */
-  purgeOlderThan(cutoffMs: number, limit: number): number {
-    const r = this.db
-      .prepare(
-        `DELETE FROM cost_one_shot_calls
-          WHERE id IN (SELECT id FROM cost_one_shot_calls WHERE ts < ? ORDER BY id LIMIT ?)`,
-      )
-      .run(Math.floor(cutoffMs), Math.max(1, Math.floor(limit)));
-    return Number(r.changes ?? 0);
+  async purgeOlderThan(cutoffMs: number, limit: number): Promise<number> {
+    const r = await this.db.exec(
+      `DELETE FROM cost_one_shot_calls
+        WHERE id IN (SELECT id FROM cost_one_shot_calls WHERE ts < ? ORDER BY id LIMIT ?)`,
+      [Math.floor(cutoffMs), Math.max(1, Math.floor(limit))],
+    );
+    return r.changes;
   }
 
-  summarySince(sinceMs: number): CostOneShotSummaryRow[] {
-    return this.db
-      .prepare(
+  async summarySince(sinceMs: number): Promise<CostOneShotSummaryRow[]> {
+    return this.db.query<CostOneShotSummaryRow>(
         `SELECT service, provider,
                 COUNT(*) AS calls,
                 SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok_calls,
@@ -179,7 +177,7 @@ export class CostOneShotCallsRepo {
           WHERE ts >= ?
           GROUP BY service, provider
           ORDER BY cost_usd DESC, total_tokens DESC, calls DESC`,
-      )
-      .all(Math.floor(sinceMs)) as CostOneShotSummaryRow[];
+      [Math.floor(sinceMs)],
+    );
   }
 }

@@ -66,7 +66,7 @@ const PackageSchema = z.object({
 export interface DelegationSidecarApiDeps {
   records: SidecarRecordsRepo;
   classifier?: SidecarRouteClassifier | null;
-  listRunsByParentSession: (sessionId: string) => DelegationRunRow[];
+  listRunsByParentSession: (sessionId: string) => Promise<DelegationRunRow[]>;
   conversations?: { service: ConversationService; repo: ConversationRepo };
   /** 会話の組織 (子会社 id、本社は "")。 送信側の申告ではなく担当セッションの記録から決める。 */
   resolveScope?: (sessionId: string) => string;
@@ -98,12 +98,12 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     });
   });
 
-  app.get("/observation", (c) => {
+  app.get("/observation", async (c) => {
     const parentSessionId = c.req.query("parent_session_id")?.trim();
     if (!parentSessionId) return c.json({ error: "parent_session_id required" }, 400);
     return c.json(summarizeSidecarObservation({
       parentSessionId,
-      runs: deps.listRunsByParentSession(parentSessionId),
+      runs: await deps.listRunsByParentSession(parentSessionId),
       invokeEvents: deps.records.listInvokeEvents(parentSessionId, 500),
       routeDecisions: deps.records.listRouteDecisions(parentSessionId, 500),
     }));
@@ -114,7 +114,7 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     const parsed = IngressSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_ingress", detail: parsed.error.flatten() }, 400);
     const input = parsed.data;
-    return c.json(deps.conversations.service.accept({
+    return c.json(await deps.conversations.service.accept({
       platform: input.platform,
       scope: deps.resolveScope?.(input.bound_session_id) ?? input.scope,
       guildId: input.guild_id,

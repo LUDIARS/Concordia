@@ -19,7 +19,8 @@ import {
   REAP_DONE_IDLE_SEC,
   REAP_STATE_METADATA_KEY,
   type ReapReason,
-  type ReapRun,
+  type ReapRunLookup,
+  classifyChildLookingUp,
   type ReapVerdict,
 } from "./reaper-policy.js";
 
@@ -42,7 +43,7 @@ const LONG_IDLE_WAITS_NOTE = "作業が終わってから 2 時間動きが無�
 
 export interface ChildReaperDeps extends ReaperFactPorts {
   isEnabled(): boolean;
-  findRun(runId: string): ReapRun | null;
+  findRun: ReapRunLookup;
   isResidentChild(sessionId: string): boolean;
   isControlSession(session: SessionRow): boolean;
   updateMetadata(sessionId: string, update: (current: Record<string, unknown>) => Record<string, unknown>): void;
@@ -128,7 +129,7 @@ export function createChildReaper(deps: ChildReaperDeps) {
     for (const session of active) {
       if (deps.isControlSession(session) || deps.isResidentChild(session.id)) continue;
       const metadata = metadataOf(session);
-      const child = classifyChild({ sessionId: session.id, metadata, findRun: deps.findRun });
+      const child = await classifyChildLookingUp({ sessionId: session.id, metadata, findRun: deps.findRun });
       const link: ReapTarget | null = child
         ?? (isStandaloneReapTarget(session, readSessionTaskLinks(session.metadata).length > 0)
           ? { kind: "standalone", parentSessionId: null, runId: null } : null);

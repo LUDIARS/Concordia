@@ -119,3 +119,25 @@ C-2〜C-5 が終わるまで、同期の repo と口が **同じ better-sqlite3 
 3. 呼ぶ側を `await` に直す。同じトランザクションに入る書き込みはまとめて移す (§5)。
 4. テストは `makeTestDbPort()` (`tests/helpers/db.ts`) で口を受け取る。準備と確かめの SQL は同じ接続の `db` を使ってよい (口のトランザクションの外なら見張りに止められない)。
 5. 移し終えたら、その repo を作るための `legacySqliteDatabase` / `currentDb` の呼び出しを消す。
+
+## 9. 移した範囲と、同期のまま残した所
+
+C-3 (委託・control・cost) で口へ移したもの:
+
+- 委託: `DelegationRepo` (テンプレ・run・キュー)。呼ぶ側 (委託の API・キュー・番人・見張り・auto-loop・bounty・taskflow・Discord の非同期の経路・定時の委託) も await に直した。
+- control: `ControlJobsRepo` (止める仕事の列)。control-worker と本体の両方。
+- cost: 使用量・上限の標本、日次の予算 (`cost-budget-repo`)、ワンショットの記録 (`cost_one_shot_calls`、保存期間の掃除を含む)。
+
+同期の判定へ値を渡すために足した物:
+
+- `CostBlockSnapshot`: 日次の予算で止めているかを、決まった間隔 (15 秒) で DB から読み直して持つ。dispatcher・rule engine など同期で毎回確かめる側はこの写しを見る。API の応答のようにその場の値が要る所は `CostUsageTracker.status()` を await する。
+
+次の段まで同期のまま残した所 (仮の口。その段で消す):
+
+| 仮の口 | 使う所 | 消す段 |
+|---|---|---|
+| `DelegationRunSyncReader` (`delegation_runs` の同期の読み取り) | チャットの読みモデル、依頼窓口 (desk) のカード、Discord の `routeEvent` の同期の判定 | C-4 |
+| `isDelegationRunOver` (`delegation_runs` と `sessions` の同期の読み取り) | taskflow の受け入れ判定 (`TaskflowStateRepo.claimActioExecution` の同期のトランザクションの中) | taskflow の状態の repo を移す段 |
+| `DelegationTemplatePromptSyncStore` (テンプレ本文の同期の読み書き) | 注入元エディタ。本文の書き換えと編集履歴 (`MajorInjectRepo`) を 1 つの同期のトランザクションで書くため | C-5 |
+
+組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない。

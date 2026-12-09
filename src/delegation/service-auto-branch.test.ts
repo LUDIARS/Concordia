@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { DelegationService } from "./service.js";
 import { delegationBranchSource } from "./auto-branch-name.js";
@@ -22,8 +22,8 @@ describe("DelegationService.invoke — explicit worktree (Actio 31556a85)", () =
   const spawnCalls: Array<{ cwd?: string }> = [];
   const worktrees: string[] = [];
 
-  beforeEach(() => {
-    repo = new DelegationRepo(makeTestDb());
+  beforeEach(async () => {
+    repo = new DelegationRepo(testDbPort(makeTestDb()));
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-auto-prompts-"));
     repoRoot = mkdtempSync(join(tmpdir(), "deleg-auto-repo-"));
     initGitRepo(repoRoot);
@@ -37,7 +37,7 @@ describe("DelegationService.invoke — explicit worktree (Actio 31556a85)", () =
         return { ok: true, pid: 4242, command: ["stub"] };
       },
     });
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "Impl Task",
       title: "Impl",
       target_provider: "claude",
@@ -100,7 +100,7 @@ describe("DelegationService.invoke — explicit worktree (Actio 31556a85)", () =
       const r = await svc.invoke({ call_name: "Impl Task", args: { task: "x" }, cwd: plain, worktree: true });
       expect(r.ok).toBe(false);
       expect(spawnCalls).toHaveLength(0);
-      expect(repo.listActiveRuns()).toHaveLength(0);
+      expect(await repo.listActiveRuns()).toHaveLength(0);
     } finally {
       rmSync(plain, { recursive: true, force: true });
     }

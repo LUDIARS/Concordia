@@ -23,7 +23,7 @@ export function internalAgentSelectionRouter(
     if (!parsed.success) return c.json({ error: "invalid_task" }, 400);
     const usage = await collectUsage({ log: logger });
     const selection = selectInternalAgent({ title: parsed.data.description, body: parsed.data.prompt,
-      templates: repo.listTemplates({ includeInactive: false }).map((row) => ({ ...row, is_active: row.is_active === 1 })),
+      templates: (await repo.listTemplates({ includeInactive: false })).map((row) => ({ ...row, is_active: row.is_active === 1 })),
       ...usage, nowSec: Math.floor(Date.now() / 1000) });
     if (!selection) return c.json({ error: "no_model_candidate" }, 503);
     return c.json({ selection });

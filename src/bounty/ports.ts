@@ -71,8 +71,10 @@ export interface BountyDelegationPort {
     /** 修正の委託に紐付ける Actio タスク (`actio:<id>`)。 */
     taskflowReference?: string;
   }): Promise<{ ok: true } | { ok: false; error: string }>;
-  findRun(runId: string): { status: BountyRunStatus; childSessionId: string | null } | null;
+  findRun(runId: string): BountyRunFacts | null | Promise<BountyRunFacts | null>;
 }
+
+export interface BountyRunFacts { status: BountyRunStatus; childSessionId: string | null }
 
 export type BountyActioError =
   /** Actio に届かない。 定期の再試行で作り直す。 */

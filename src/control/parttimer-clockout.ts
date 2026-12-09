@@ -20,9 +20,9 @@ const log = createChildLogger("parttimer-clockout");
 const DEFAULT_GRACE_MS = 90_000;
 
 export interface ParttimerClockoutDeps {
-  runs: { findRun(id: string): { id: string; call_name: string; child_session_id: string | null } | null };
+  runs: { findRun(id: string): Promise<ClockoutRun | null> | ClockoutRun | null };
   /** call_name → 雇用形態カテゴリ。テンプレートが無ければ null。 */
-  categoryOf: (callName: string) => string | null;
+  categoryOf: (callName: string) => Promise<string | null> | string | null;
   sessions: { findSession(id: string): { id: string; status: string } | null };
   /** セッションを終了させる (loopback DELETE /v1/sessions/:id を bootstrap が配線)。 */
   endSession: (sessionId: string) => Promise<void>;
@@ -30,6 +30,8 @@ export interface ParttimerClockoutDeps {
   subscribe?: (handler: (event: ConcordiaEvent) => void) => () => void;
   setTimer?: (fn: () => void, ms: number) => { clear: () => void };
 }
+
+interface ClockoutRun { id: string; call_name: string; child_session_id: string | null }
 
 export interface ParttimerClockoutHandle {
   stop: () => void;
@@ -47,15 +49,15 @@ export function startParttimerClockout(deps: ParttimerClockoutDeps): ParttimerCl
   });
   /** run 1 件につき退勤タイマーは 1 本 (重複 emit / 再入で二重 kill しない)。 */
   const scheduled = new Map<string, { clear: () => void }>();
+  /** run と テンプレを DB から読んでいる最中の run (重複 emit で二重に読まない)。 */
+  const considering = new Set<string>();
   let stopped = false;
 
-  const onEvent = (event: ConcordiaEvent): void => {
-    if (stopped || event.type !== "delegation.run_changed") return;
-    if (!TERMINAL_RUN_STATUSES.has(event.status)) return;
-    if (scheduled.has(event.run_id)) return;
-    const run = deps.runs.findRun(event.run_id);
+  const consider = async (event: Extract<ConcordiaEvent, { type: "delegation.run_changed" }>): Promise<void> => {
+    const run = await deps.runs.findRun(event.run_id);
     if (!run?.child_session_id) return;
-    if (deps.categoryOf(run.call_name) !== "parttimer") return;
+    if (await deps.categoryOf(run.call_name) !== "parttimer") return;
+    if (stopped || scheduled.has(event.run_id)) return;
     const childSessionId = run.child_session_id;
     if (deps.sessions.findSession(childSessionId)?.status !== "active") return;
 
@@ -70,6 +72,17 @@ export function startParttimerClockout(deps: ParttimerClockoutDeps): ParttimerCl
       });
     }, graceMs);
     scheduled.set(event.run_id, timer);
+  };
+
+  const onEvent = (event: ConcordiaEvent): void => {
+    if (stopped || event.type !== "delegation.run_changed") return;
+    if (!TERMINAL_RUN_STATUSES.has(event.status)) return;
+    if (scheduled.has(event.run_id) || considering.has(event.run_id)) return;
+    const runId = event.run_id;
+    considering.add(runId);
+    void consider(event)
+      .catch((error: unknown) => log.warn({ run_id: runId, err: (error as Error).message }, "parttimer clock-out check failed"))
+      .finally(() => considering.delete(runId));
   };
 
   const unsubscribe = subscribe(onEvent);

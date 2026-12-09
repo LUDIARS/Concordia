@@ -3,7 +3,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 describe("GET /v1/taskflow/overview", () => {
   it("returns a stable empty overview when no task md exists", async () => {
-    const response = await makeTestApp().app.request("/v1/taskflow/overview");
+    const response = await (await makeTestApp()).app.request("/v1/taskflow/overview");
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       counts: {
@@ -20,13 +20,13 @@ describe("GET /v1/taskflow/overview", () => {
   });
 
   it("rejects an unknown status filter", async () => {
-    const response = await makeTestApp().app.request("/v1/taskflow/overview?status=working");
+    const response = await (await makeTestApp()).app.request("/v1/taskflow/overview?status=working");
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "invalid_status" });
   });
 
   it("rejects conflicting organization filters", async () => {
-    const response = await makeTestApp().app.request(
+    const response = await (await makeTestApp()).app.request(
       "/v1/taskflow/overview?subsidiary_id=sub-1&head_office=1",
     );
     expect(response.status).toBe(400);

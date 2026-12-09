@@ -7,7 +7,7 @@ import { deriveTaskTitle } from "./task-title.js";
 import { resolveWorkUnit } from "./work-key.js";
 
 /** 同じ (リポジトリ, ブランチ) で終わった前の run の task 参照 (delegation/handoff-task.ts)。 */
-export type HandoffReferenceFinder = (target: { repoPath: string; branch: string | null }) => string | null;
+export type HandoffReferenceFinder = (target: { repoPath: string; branch: string | null }) => string | null | Promise<string | null>;
 
 /**
  * 委託の task を決める (spec/feature/task-workflow-v3.md §work key)。
@@ -26,7 +26,7 @@ async function resolveTask(input: {
     if (!store.read) throw new Error("Actio task store and repository binding are required");
     return store.read(cwd, unit.reference, subsidiaryId);
   }
-  const handoff = input.findHandoffReference?.({ repoPath: cwd, branch }) ?? null;
+  const handoff = (await input.findHandoffReference?.({ repoPath: cwd, branch })) ?? null;
   if (handoff && store.read) {
     const task = await store.read(cwd, handoff, subsidiaryId);
     // 終わった task は引き継がない。作業単位のキーで新しく決める。

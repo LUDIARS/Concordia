@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { DelegationRepo } from "../src/db/delegation-repo.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { DelegationService } from "../src/delegation/service.js";
@@ -10,7 +10,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 function makeApp() {
   const db = makeTestDb();
-  const repo = new DelegationRepo(db);
+  const repo = new DelegationRepo(testDbPort(db));
   const sessions = new SessionsRepo(db);
   const service = new DelegationService({ refuseLaunch: () => null, repo, spawn: () => ({ ok: true, pid: 1, command: [] }) });
   const app = new Hono();
@@ -165,7 +165,7 @@ describe("GET /v1/delegation/templates runtime options", () => {
 describe("GET /v1/delegation/runs linked sessions", () => {
   it("links sessions by delegation_run_id metadata", async () => {
     const { app, repo, sessions } = makeApp();
-    const run = repo.createRun({
+    const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -198,7 +198,7 @@ describe("GET /v1/delegation/runs linked sessions", () => {
 
   it("links legacy sessions by target repo, call_name, and start time", async () => {
     const { app, repo, sessions } = makeApp();
-    const run = repo.createRun({
+    const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -232,7 +232,7 @@ describe("GET /v1/delegation/runs linked sessions", () => {
 
   it("GET /runs/:id resolves bounded candidates through the single-run repository query", async () => {
     const { app, repo, sessions } = makeApp();
-    const run = repo.createRun({
+    const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -281,8 +281,8 @@ describe("delegation coordination API", () => {
       triggered_by: "test",
       status: "spawned" as const,
     };
-    const runA = repo.createRun({ ...common, parent_session_id: "parent-a" });
-    repo.createRun({ ...common, parent_session_id: "parent-b" });
+    const runA = await repo.createRun({ ...common, parent_session_id: "parent-a" });
+    await repo.createRun({ ...common, parent_session_id: "parent-b" });
 
     const r = await app.request("/v1/delegation/runs?parent_session=parent-a");
     const j = (await r.json()) as any;
@@ -304,7 +304,7 @@ describe("delegation coordination API", () => {
       transcript_path: null,
       metadata: null,
     });
-    const run = repo.createRun({
+    const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -333,7 +333,7 @@ describe("delegation coordination API", () => {
         body: JSON.stringify({ status: "completed", detail: "done", result: "PR ready" }),
       });
       expect(r.status).toBe(200);
-      expect(repo.findRun(run.id)?.status).toBe("completed");
+      expect((await repo.findRun(run.id))?.status).toBe("completed");
       expect(events.some((ev) => ev.type === "session.inject" && ev.target_session_id === "parent-1")).toBe(true);
       expect(events.some((ev) => ev.type === "delegation.mirror" && ev.target_session_id === "parent-1")).toBe(true);
       expect(events).toContainEqual(expect.objectContaining({
@@ -365,7 +365,7 @@ describe("delegation coordination API", () => {
     // /runs/:id/inject は接続済み (ws_clients>0) の session にしか成功応答を返さない
     // (継続レビュー指摘: 未接続だと session.inject が届く相手がおらず静かに消える)。
     sessions.incrementWsClients("child-1");
-    const run = repo.createRun({
+    const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -399,8 +399,8 @@ describe("delegation coordination API", () => {
   });
 
   it("session register claims delegation_run_id as child_session_id", async () => {
-    const env = makeTestApp();
-    const run = env.delegation.createRun({
+    const env = await makeTestApp();
+    const run = await env.delegation.createRun({
       template_id: null,
       call_name: "impl-from-design",
       target_provider: "codex",
@@ -430,7 +430,7 @@ describe("delegation coordination API", () => {
         }),
       });
       expect(r.status).toBe(200);
-      expect(env.delegation.findRun(run.id)).toMatchObject({
+      expect(await env.delegation.findRun(run.id)).toMatchObject({
         child_session_id: "child-1",
         status: "running",
       });

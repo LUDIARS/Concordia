@@ -39,6 +39,8 @@ export const SUCCESSOR_START_TIMEOUT_MS = 10 * 60_000;
 
 export type DeliveryOutcome = "delivered" | "uncertain" | "failed";
 
+type BlockerFacts = Omit<HandoffBlockerFacts, "uncertainInputs">;
+
 export interface SuccessorRunFacts {
   runId: string;
   status: string;
@@ -52,7 +54,7 @@ export interface ConversationServicePorts {
   isSidecarParent: (sessionId: string) => boolean;
   /** セッションが稼働中か。 不明は null。 */
   sessionActive: (sessionId: string) => boolean | null;
-  blockerFacts: (input: { sessionId: string; conversationId: string }) => Omit<HandoffBlockerFacts, "uncertainInputs">;
+  blockerFacts: (input: { sessionId: string; conversationId: string }) => BlockerFacts | Promise<BlockerFacts>;
   /** セッションへ入力を渡す。 送信の成否が分からない場合は uncertain を返す。 */
   deliver: (input: { sessionId: string; text: string; source: string; authorLabel: string | null }) => Promise<DeliveryOutcome>;
   /** 後継を起動する。 例外は結果不明として扱い、run の照合に回す。 */
@@ -62,7 +64,7 @@ export interface ConversationServicePorts {
     brief: string;
   }) => Promise<{ ok: true; runId: string } | { ok: false; error: string }>;
   /** 起動済み run の照合 (結果不明の起動を二重に行わないため)。 */
-  findSuccessorRun: (handoff: ConversationHandoffRow) => SuccessorRunFacts | null;
+  findSuccessorRun: (handoff: ConversationHandoffRow) => SuccessorRunFacts | null | Promise<SuccessorRunFacts | null>;
   /** 旧担当に終了を要求する (ターンが静かになってから終わる)。 */
   requestSessionEnd: (sessionId: string) => void;
 }
@@ -98,7 +100,7 @@ export class ConversationService {
   }
 
   /** Discord などの人間入力を受け付け、配達先または保留を決める。 */
-  accept(input: ConversationIngressInput): IngressDecision {
+  async accept(input: ConversationIngressInput): Promise<IngressDecision> {
     const now = this.ports.now();
     const conversation = this.resolveConversation(input, now);
     if (!conversation) return { action: "passthrough" };
@@ -141,7 +143,7 @@ export class ConversationService {
       if (!input.canControlSession) {
         return this.deliverNow(row, conversation.owner_session_id, "交代を指示できる権限がないため、通常の依頼として現在の担当へ渡しました。");
       }
-      return this.startHandoff(conversation, row, intent.instruction, now);
+      return await this.startHandoff(conversation, row, intent.instruction, now);
     }
     return this.deliverNow(row, conversation.owner_session_id);
   }
@@ -204,7 +206,7 @@ export class ConversationService {
       case "handoff_saved":
         return this.requestSuccessor(handoff, now);
       case "successor_requested":
-        return this.checkSuccessor(handoff, now);
+        return await this.checkSuccessor(handoff, now);
       case "successor_ready":
         return this.switchRouting(handoff, now);
       case "routing_switched":
@@ -250,8 +252,8 @@ export class ConversationService {
     return true;
   }
 
-  private checkSuccessor(handoff: ConversationHandoffRow, now: number): boolean {
-    const run = this.ports.findSuccessorRun(handoff);
+  private async checkSuccessor(handoff: ConversationHandoffRow, now: number): Promise<boolean> {
+    const run = await this.ports.findSuccessorRun(handoff);
     if (!run) {
       if (now - handoff.updated_at > SUCCESSOR_START_TIMEOUT_MS) {
         this.returnToPredecessor(handoff, "successor_not_found", "fail");
@@ -312,8 +314,8 @@ export class ConversationService {
       this.transition("routing_switched", "predecessor_drained"), { drained_at: now }, now) !== null;
   }
 
-  private startHandoff(conversation: ConversationRow, row: ConversationInputRow, instruction: string, now: number): IngressDecision {
-    const facts = this.ports.blockerFacts({ sessionId: conversation.owner_session_id, conversationId: conversation.conversation_id });
+  private async startHandoff(conversation: ConversationRow, row: ConversationInputRow, instruction: string, now: number): Promise<IngressDecision> {
+    const facts = await this.ports.blockerFacts({ sessionId: conversation.owner_session_id, conversationId: conversation.conversation_id });
     const blockers = evaluateHandoffBlockers({
       ...facts,
       uncertainInputs: this.repo.countInputs(conversation.conversation_id, ["uncertain"]),

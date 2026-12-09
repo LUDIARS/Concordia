@@ -60,13 +60,17 @@ export function wireSessionSuccessionService(deps: SessionSuccessionWiringDeps):
     if (lictorPid == null) return;
     setTimeout(() => {
       if (!isPidAlive(lictorPid)) return;
-      try {
-        const job = deps.controlJobs.enqueueStopProcess({
-          pid: lictorPid, source: `${kind}-insurance`, sessionId: session.id, role: "lictor", expectedCommand: null,
-        });
-        deps.log.info(`${kind} insurance kill queued session=${session.id} pid=${lictorPid} job=${job.id}`);
-      } catch (error) {
+      const fail = (error: unknown): void => {
         deps.log.warn(`${kind} insurance kill enqueue failed session=${session.id} pid=${lictorPid}: ${(error as Error).message}`);
+      };
+      try {
+        void deps.controlJobs.enqueueStopProcess({
+          pid: lictorPid, source: `${kind}-insurance`, sessionId: session.id, role: "lictor", expectedCommand: null,
+        }).then((job) => {
+          deps.log.info(`${kind} insurance kill queued session=${session.id} pid=${lictorPid} job=${job.id}`);
+        }, fail);
+      } catch (error) {
+        fail(error);
       }
     }, deps.forceExitGraceMs).unref?.();
   };

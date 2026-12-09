@@ -28,7 +28,7 @@ async function release(env: TestAppEnv, id: string, body: unknown = {}): Promise
 
 describe("escalation API", () => {
   it("declares escalation and persists state plus audit row", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await register(env, "rescuer");
 
     const response = await post(env, "rescuer", { reason: "Cc down" });
@@ -41,7 +41,7 @@ describe("escalation API", () => {
   });
 
   it("rejects an empty reason with 400", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await register(env, "rescuer");
 
     expect((await post(env, "rescuer", { reason: "   " })).status).toBe(400);
@@ -50,13 +50,13 @@ describe("escalation API", () => {
   });
 
   it("returns 404 for an unknown session", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     expect((await post(env, "nope", { reason: "Cc down" })).status).toBe(404);
     expect((await release(env, "nope")).status).toBe(404);
   });
 
   it("stops the other active sessions and withdraws the claims on release", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await register(env, "rescuer");
     await register(env, "peer");
 
@@ -72,7 +72,7 @@ describe("escalation API", () => {
   });
 
   it("reports the current state through GET", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     await register(env, "rescuer");
     await post(env, "rescuer", { reason: "Cc down" });
 
@@ -84,7 +84,7 @@ describe("escalation API", () => {
   });
 
   it("swaps the injected workflow packet while escalated", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setCcWorkflowEnabled(true);
     await register(env, "rescuer");
     await post(env, "rescuer", { reason: "Cc down" });
@@ -107,7 +107,7 @@ describe("escalation API", () => {
   });
 
   it("restores the normal workflow packet after release", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setCcWorkflowEnabled(true);
     await register(env, "rescuer");
     await post(env, "rescuer", { reason: "Cc down" });

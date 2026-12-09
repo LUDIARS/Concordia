@@ -87,7 +87,7 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
   };
 }
 
-export async function observeDeskCapacity(h: ReturnType<typeof setup>) {
+export async function observeDeskCapacity(h: Awaited<ReturnType<typeof setup>>) {
   const first = h.submit("[Cc] 先");
   await h.tick();
   h.register("control");

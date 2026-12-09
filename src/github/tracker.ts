@@ -156,8 +156,8 @@ export function decideRunTransition(input: TransitionInput): RunTransition {
 export interface TrackerDeps extends PublishDeps {
   runs: GithubIssueRunsRepo;
   github: GithubGateway;
-  findDelegationRun: (id: string) => DelegationRunRow | null;
-  findDelegationRunByTriggeredBy: (triggeredBy: string) => DelegationRunRow | null;
+  findDelegationRun: (id: string) => DelegationRunRow | null | Promise<DelegationRunRow | null>;
+  findDelegationRunByTriggeredBy: (triggeredBy: string) => DelegationRunRow | null | Promise<DelegationRunRow | null>;
   listLocalPrs: () => Promise<RevisorLocalPrSummary[]>;
   /**
    * 保存済み Issue 本文を検証できるか。 未注入なら検証済みとみなさない (fail-closed)。
@@ -195,7 +195,7 @@ async function advanceIssueRunsOnce(deps: TrackerDeps): Promise<void> {
     const needsCorrelation = run.status === "dispatching" || run.status === "dispatch_unknown"
       || (run.status === "queued" && run.issue_body_sha256 === null);
     const foundDelegation = needsCorrelation
-      ? deps.findDelegationRunByTriggeredBy(
+      ? await deps.findDelegationRunByTriggeredBy(
         run.issue_body_sha256 === null ? legacyIssueDelegationTrigger(run) : issueDelegationTrigger(run),
       )
       : null;
@@ -222,7 +222,7 @@ async function advanceIssueRunsOnce(deps: TrackerDeps): Promise<void> {
 
   for (const run of active) {
     const localPr = findLocalPrForRun(run, localPrs);
-    const delegationRun = run.delegation_run_id ? deps.findDelegationRun(run.delegation_run_id) : null;
+    const delegationRun = run.delegation_run_id ? await deps.findDelegationRun(run.delegation_run_id) : null;
     const transition = decideRunTransition({
       run,
       delegationStatus: delegationRun?.status ?? null,

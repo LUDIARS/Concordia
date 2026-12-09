@@ -8,7 +8,7 @@ import { DelegationRepo } from "../src/db/delegation-repo.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { seedDelegationTemplates } from "../src/delegation/seed.js";
 import { DelegationService } from "../src/delegation/service.js";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { INITIAL_CLAUDE_ROLE_MODELS } from "../src/model-catalog/role-policy.js";
 
 interface RuntimeOptionDto {
@@ -34,13 +34,13 @@ describe("Fable delegation reasoning effort", () => {
   let promptsDir: string;
   let spawnCalls: Array<{ provider: string; args: string[] }>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
+    const repo = new DelegationRepo(testDbPort(db));
     const sessions = new SessionsRepo(db);
     promptsDir = mkdtempSync(join(tmpdir(), "fable-effort-"));
     spawnCalls = [];
-    seedDelegationTemplates(repo);
+    await seedDelegationTemplates(repo);
 
     const service = new DelegationService({ refuseLaunch: () => null,
       repo,

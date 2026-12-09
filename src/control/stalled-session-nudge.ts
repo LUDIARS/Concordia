@@ -105,7 +105,7 @@ const TAIL_BYTES = 64 * 1024;
 
 export interface StalledSessionNudgeOptions {
   /** Live delegation identity, not a stale session metadata marker. */
-  activeDelegationRunId?: (session: SessionRow) => string | null;
+  activeDelegationRunId?: (session: SessionRow) => string | null | Promise<string | null>;
   progressLimits?: ProgressLimits;
   progressEnabled?: boolean;
   resolveWorkState?: (session: SessionRow) => Promise<SessionFollowupSnapshot>;
@@ -391,7 +391,7 @@ export function startStalledSessionNudge(
     const nudged: string[] = [];
     const skip = (sessionId: string, reason: NudgeSkipReason) => recordNudgeSkip(opts.repo, log, sessionId, reason, nowMs);
     for (const s of active) {
-      const scope = progressScope(s.metadata, opts.activeDelegationRunId?.(s) ?? null);
+      const scope = progressScope(s.metadata, (await opts.activeDelegationRunId?.(s)) ?? null);
       if (readResidentMarker(s.metadata) && !scope) continue; // Busy residents are tracked by their live run.
       if (opts.isAutoCheckDisabled?.(s)) continue;
       try {
@@ -455,6 +455,9 @@ export function startStalledSessionNudge(
         skip(s.id, "pending_question_or_human_wait");
         continue;
       }
+      // 委託 run は DB の口から読む (await)。 セッションの読み直しより前に済ませ、
+      // 読み直しから inject までの間に await を挟まない。
+      const latestRunId = scope ? (await opts.activeDelegationRunId?.(s)) ?? null : null;
       const latest = opts.repo.findSession(s.id);
       if (!latest || latest.status !== "active") continue;
       if (latest.repo_path !== s.repo_path || latest.repo_origin !== s.repo_origin
@@ -463,7 +466,7 @@ export function startStalledSessionNudge(
         || latest.current_task !== s.current_task) { skip(s.id, "session_changed"); continue; }
       if (isWaitingForHumanResponse(opts.repo,s.id)) { skip(s.id, "awaiting_human_response"); continue; }
       if (!strikeExempt && isAutoConfirmStruckOut(latest.metadata)) { skip(s.id, "struck_out"); continue; }
-      if (scope && (progressScope(latest.metadata, opts.activeDelegationRunId?.(latest) ?? null) !== scope
+      if (scope && (progressScope(latest.metadata, latestRunId) !== scope
         || !canRequestProgress(latest.metadata, nowMs, intervalMs,
           opts.progressLimits ?? { maxContinuations: 6, maxRuntimeSec: 7200 }))) continue;
       const text = scope ? buildProgressReportGuidance() : buildNudgeText(s.provider, workState);

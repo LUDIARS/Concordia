@@ -56,10 +56,10 @@ interface AppOptions {
   ledger?: PushLedger;
 }
 
-function appWith(options: AppOptions = {}) {
+async function appWith(options: AppOptions = {}) {
   const secrets = { channelSecret: "example-channel-secret", channelAccessToken: ACCESS_TOKEN, ...options.secrets };
   const tokenHash = options.tokenHash === undefined ? hashPushToken(PUSH_TOKEN) : options.tokenHash;
-  return makeTestApp({
+  return (await makeTestApp({
     webSso: denyPublic,
     lineWebhook: {
       targets: () => options.targets ?? [target("mf"), target("mm")],
@@ -74,11 +74,11 @@ function appWith(options: AppOptions = {}) {
         sendPush: async (request) => { pushCalls.push(request); return pushOutcome(request); },
       },
     },
-  }).app;
+  })).app;
 }
 
 function push(
-  app: ReturnType<typeof appWith>,
+  app: Awaited<ReturnType<typeof appWith>>,
   body: unknown = { requestId: "req-1", messages: [{ text: "おてつだいが 1 つ終わりました" }] },
   { path = "/hooks/line/ludiars/push/mf", token = PUSH_TOKEN as string | null } = {},
 ) {
@@ -97,7 +97,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
   it("ふだんの相手にしているトーク全部へ、 トークごとの Retry-Key で送る (SSO を通さない)", async () => {
     links.link("ludiars", "C-mm-only", "mm", 1);
     links.link("ludiars", GROUP, "mm", 1); // mm はこのグループのふだんの相手ではない
-    const res = await push(appWith());
+    const res = await push(await appWith());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sent: 2, failed: 0 });
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -110,7 +110,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
   });
 
   it("送り先が無ければ送らずに sent 0", async () => {
-    const res = await push(appWith(), undefined, { path: "/hooks/line/ludiars/push/mm" });
+    const res = await push(await appWith(), undefined, { path: "/hooks/line/ludiars/push/mm" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sent: 0, failed: 0 });
     expect(pushCalls).toHaveLength(0);
@@ -118,7 +118,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
 
   it("LINE の 429 などは再送せず failed に数える。 ログは status と件数だけ", async () => {
     pushOutcome = (request) => request.to === GROUP ? { ok: false, status: 429 } : { ok: true };
-    const res = await push(appWith());
+    const res = await push(await appWith());
     expect(await res.json()).toEqual({ sent: 1, failed: 1 });
     expect(pushCalls).toHaveLength(2);
     const text = JSON.stringify(logged);
@@ -127,7 +127,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
   });
 
   it("同じ requestId は送らずに前回の結果を返す (別の requestId は送る)", async () => {
-    const app = appWith();
+    const app = await appWith();
     expect(await (await push(app)).json()).toEqual({ sent: 2, failed: 0 });
     const again = await push(app);
     expect(again.status).toBe(200);
@@ -138,7 +138,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
   });
 
   it("1 サービス 1 分 10 件を超えると 429 rate_limited で送らない", async () => {
-    const app = appWith();
+    const app = await appWith();
     for (let i = 0; i < PUSH_RATE_LIMIT; i++) {
       expect((await push(app, { requestId: `req-${i}`, messages: [{ text: "a" }] })).status).toBe(200);
     }
@@ -151,7 +151,7 @@ describe("POST /hooks/line/:channel/push/:service — 送信", () => {
 
 describe("POST /hooks/line/:channel/push/:service — 拒否", () => {
   it("未登録・無効・別チャネルのサービスは 404", async () => {
-    const app = appWith({ targets: [target("mf"), target("mm", { enabled: false }), target("other", { channel: "other" })] });
+    const app = await appWith({ targets: [target("mf"), target("mm", { enabled: false }), target("other", { channel: "other" })] });
     expect((await push(app, undefined, { path: "/hooks/line/ludiars/push/none" })).status).toBe(404);
     expect((await push(app, undefined, { path: "/hooks/line/ludiars/push/mm" })).status).toBe(404);
     expect((await push(app, undefined, { path: "/hooks/line/ludiars/push/other" })).status).toBe(404);
@@ -160,37 +160,37 @@ describe("POST /hooks/line/:channel/push/:service — 拒否", () => {
   });
 
   it("push トークン未発行は 503、 不一致・欠落は 401", async () => {
-    const unissued = await push(appWith({ tokenHash: null }));
+    const unissued = await push(await appWith({ tokenHash: null }));
     expect(unissued.status).toBe(503);
     expect(await unissued.json()).toEqual({ error: "push_token_not_configured" });
-    expect((await push(appWith(), undefined, { token: "wrong-token" })).status).toBe(401);
-    expect((await push(appWith(), undefined, { token: null })).status).toBe(401);
+    expect((await push(await appWith(), undefined, { token: "wrong-token" })).status).toBe(401);
+    expect((await push(await appWith(), undefined, { token: null })).status).toBe(401);
     expect(pushCalls).toHaveLength(0);
   });
 
   it("pushEnabled が false なら 403 push_disabled で送らない", async () => {
-    const res = await push(appWith({ enabled: false }));
+    const res = await push(await appWith({ enabled: false }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "push_disabled" });
     expect(pushCalls).toHaveLength(0);
   });
 
   it("本文の形違いは 400、 大きすぎる本文は 413", async () => {
-    expect((await push(appWith(), "{not json")).status).toBe(400);
-    expect((await push(appWith(), { requestId: "req-1", messages: [] })).status).toBe(400);
-    expect((await push(appWith(), "x".repeat(70 * 1024))).status).toBe(413);
+    expect((await push(await appWith(), "{not json")).status).toBe(400);
+    expect((await push(await appWith(), { requestId: "req-1", messages: [] })).status).toBe(400);
+    expect((await push(await appWith(), "x".repeat(70 * 1024))).status).toBe(413);
     expect(pushCalls).toHaveLength(0);
   });
 
   it("チャネルアクセストークン未設定は 503 で送らない", async () => {
-    const res = await push(appWith({ secrets: { channelAccessToken: null } }));
+    const res = await push(await appWith({ secrets: { channelAccessToken: null } }));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "line_channel_not_configured" });
     expect(pushCalls).toHaveLength(0);
   });
 
   it("webhook の受け口はそのまま (push の口以外の入れ子のパスは 404)", async () => {
-    const res = await appWith().request("/hooks/line/ludiars/other/mf", { method: "POST", body: "{}" });
+    const res = await (await appWith()).request("/hooks/line/ludiars/other/mf", { method: "POST", body: "{}" });
     expect(res.status).toBe(404);
   });
 });

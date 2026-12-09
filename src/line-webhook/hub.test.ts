@@ -155,7 +155,7 @@ describe("lineWebhookAdminRouter", () => {
     return { store, talkLinks, app, setting: () => setting };
   }
 
-  const put = (app: ReturnType<typeof setup>["app"], path: string, body: unknown) => app.request(path, {
+  const put = (app: Awaited<ReturnType<typeof setup>>["app"], path: string, body: unknown) => app.request(path, {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
 

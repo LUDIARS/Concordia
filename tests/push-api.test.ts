@@ -11,7 +11,7 @@ const VALID_SUBSCRIPTION = {
 
 describe("push API", () => {
   it("rejects non-HTTPS subscription endpoints", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
 
     const response = await env.app.request("/v1/push/subscriptions", {
       method: "POST",
@@ -29,7 +29,7 @@ describe("push API", () => {
   });
 
   it("rejects an HTTPS IP-literal endpoint to prevent server-side requests to internal services", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/push/subscriptions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -42,7 +42,7 @@ describe("push API", () => {
   });
 
   it("rejects cross-origin and simple-content subscription mutations", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const body = JSON.stringify({ client_id: "browser-client", subscription: VALID_SUBSCRIPTION });
     const simpleResponse = await env.app.request("/v1/push/subscriptions", {
       method: "POST",
@@ -60,7 +60,7 @@ describe("push API", () => {
   });
 
   it("stores a bounded public push subscription without returning its credentials", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/push/subscriptions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -74,7 +74,7 @@ describe("push API", () => {
   });
 
   it("only deletes a subscription for its owning browser client", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.db.prepare(
       "INSERT INTO web_push_subscriptions(endpoint, client_id, p256dh, auth, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
     ).run(VALID_SUBSCRIPTION.endpoint, "browser-client", VALID_SUBSCRIPTION.keys.p256dh, VALID_SUBSCRIPTION.keys.auth);

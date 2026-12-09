@@ -147,7 +147,7 @@ export interface HarnessSessionApiDeps {
    * gate ハンドラがこれを {@link HarnessAction.targetProject} に注入する。
    */
   sessionScope?: (sessionId: string) => string | null;
-  sessionContext?: (sessionId: string) => HarnessSessionContext | null;
+  sessionContext?: (sessionId: string) => HarnessSessionContext | null | Promise<HarnessSessionContext | null>;
   /** 部署の自然文ルール (rules_text) の読出し。 未注入なら部署層は harness_rules の行だけ。 */
   departmentRules?: (departmentId: string) => DepartmentRuleSource | null;
   projectPolicy?: (cwd: string) => Promise<ProjectHarnessPolicy>;
@@ -238,8 +238,8 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
   const app = new Hono();
 
   /** セッションへ渡す自然文ルール: 全体 → 部署 → チーム (spec/feature/departments.md §6)。 */
-  const sessionRules = (sessionId: string | undefined): IntentHarnessRule[] => {
-    const context = sessionId ? deps.sessionContext?.(sessionId) ?? null : null;
+  const sessionRules = async (sessionId: string | undefined): Promise<IntentHarnessRule[]> => {
+    const context = sessionId ? (await deps.sessionContext?.(sessionId)) ?? null : null;
     const scope = { teamId: context?.teamId ?? null, departmentId: context?.departmentId ?? null };
     const department = scope.departmentId ? deps.departmentRules?.(scope.departmentId) ?? null : null;
     return layerSessionRules(deps.rules.listForScope(scope), scope, department);
@@ -283,7 +283,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     // (hook は薄い腕に保つ = セッション状態源は Concordia)。
     const targetProject = action.project ?? (session_id ? deps.sessionScope?.(session_id) ?? undefined : undefined);
 
-    const sessionContext = session_id ? deps.sessionContext?.(session_id) ?? null : null;
+    const sessionContext = session_id ? (await deps.sessionContext?.(session_id)) ?? null : null;
     const enrichedAction: HarnessAction = {
       ...action,
       editedRepos,
@@ -458,8 +458,8 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const { task, project, session_id } = parsed.data;
 
-    const rules = sessionRules(session_id);
-    const projectPolicy = session_id ? deps.sessionContext?.(session_id)?.projectPolicy : undefined;
+    const rules = await sessionRules(session_id);
+    const projectPolicy = session_id ? (await deps.sessionContext?.(session_id))?.projectPolicy : undefined;
     if (projectPolicy?.ddd) rules.push({ kind: "block", title: "DDD実装方針", description: DDD_INSTRUCTION });
     // 起動 inject と同じ手順を着手前 supply にも載せる (旗の真偽値だけでは手順が伝わらない)。
     const guidance = projectPolicy ? buildProcessGuidance({ ddd: projectPolicy.ddd, workContract: projectPolicy.contract,
@@ -491,7 +491,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const { prompt, project, branch, session_id } = parsed.data;
 
-    const rules: IntentHarnessRule[] = sessionRules(session_id);
+    const rules: IntentHarnessRule[] = await sessionRules(session_id);
     const gates = DEFAULT_PREDICATES.map((p) => p.name);
     const submittedTask = session_id ? deps.taskBranches?.beginClassification(session_id, prompt) ?? null : null;
     const intentContext: PromptIntentContext = { prompt, project, branch, rules, gates,

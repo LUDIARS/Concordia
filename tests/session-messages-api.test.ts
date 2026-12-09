@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function makeEnv() {
-  const env = makeTestApp();
+async function makeEnv() {
+  const env = await makeTestApp();
   env.repo.insertSession({
     id: "message-session",
     provider: "claude-code",
@@ -20,7 +20,7 @@ function makeEnv() {
 
 describe("session messages API", () => {
   it("returns durable turn state even when it is older than the initial history page", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const status = env.sessionMessages.upsert({session_id:"message-session",ts:1,author_type:"system",author_label:"Status",content:"working",dedupe_key:"response-turn:current",metadata:{response_turn:true,turn_status:"started",started_at:1}}).row;
     env.sessionMessages.upsert({session_id:"message-session",ts:2,author_type:"user",author_label:"User",content:"newer"});
     const res = await env.app.request("/v1/sessions/message-session/messages?limit=1");
@@ -28,7 +28,7 @@ describe("session messages API", () => {
     expect(body.messages).toContainEqual(expect.objectContaining({id:status.id,metadata:expect.objectContaining({turn_status:"started"})}));
   });
   it("lists messages with validated cursor pagination", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const first = env.sessionMessages.upsert({
       session_id: "message-session",
       ts: 1,
@@ -61,7 +61,7 @@ describe("session messages API", () => {
   });
 
   it("keeps read cursors bounded by the session and monotonic", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const latest = env.sessionMessages.upsert({
       session_id: "message-session",
       ts: 1,
@@ -91,7 +91,7 @@ describe("session messages API", () => {
   });
 
   it("rejects invalid client identifiers", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const missing = await env.app.request(
       "/v1/sessions/message-session/messages/unread",
     );

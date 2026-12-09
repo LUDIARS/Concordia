@@ -8,7 +8,7 @@ import type { SpawnRequest } from "../src/control/spawner.js";
 import { INITIAL_ROLE_MODELS } from "../src/model-catalog/role-policy.js";
 import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
-type Env = ReturnType<typeof makeTestApp>;
+type Env = Awaited<ReturnType<typeof makeTestApp>>;
 
 function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(env.app.request("/v1/admin/spawn-session", {
@@ -28,9 +28,9 @@ describe("spawn-session model role resolution (MRM-TPL-07)", () => {
   let env: Env;
   let spawnCalls: SpawnRequest[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     spawnCalls = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 321, command: ["wt.exe", request.provider] };
@@ -40,7 +40,7 @@ describe("spawn-session model role resolution (MRM-TPL-07)", () => {
   }, 30_000);
 
   it("resolves a role-named template model (astra) to the model id for a plain template session", async () => {
-    const template = env.delegation.findTemplateByCallName("astra-mid");
+    const template = await env.delegation.findTemplateByCallName("astra-mid");
     expect(template?.model).toBe("astra");
 
     const response = await spawnSession(env, { template: "astra-mid", cwd: env.logsDir });

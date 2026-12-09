@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { makeTestApp } from "./helpers/test-app.js";
 import { eventBus, type ConcordiaEvent } from "../src/events.js";
 
-function setup() {
-  const env = makeTestApp();
+async function setup() {
+  const env = await makeTestApp();
   for (const id of ["plan-a","plan-b"]) env.repo.insertSession({id,provider:"claude-code",repo_path:"/project",repo_origin:null,branch:"main",host:"test",started_at:1,last_seen_at:1,transcript_path:null,metadata:null});
   const post = (session: string, request: string | undefined, question = "approve this plan") => env.app.request(`/v1/sessions/${session}/pending-question`, {
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:"plan_approval",provider_request_id:request,question,options:["approve","reject"]}),
@@ -12,7 +12,7 @@ function setup() {
 }
 describe("typed plan approval", () => {
   it("deduplicates by provider request across answered replay, not by identical text", async () => {
-    const {env,post} = setup();
+    const {env,post} = await setup();
     const events: ConcordiaEvent[] = [];
     const stop = eventBus.subscribe(e=>events.push(e));
     try {
@@ -29,7 +29,7 @@ describe("typed plan approval", () => {
     } finally {stop();}
   });
   it("requires identity and rejects reuse with changed content", async () => {
-    const {post} = setup();
+    const {post} = await setup();
     expect((await post("plan-a",undefined)).status).toBe(400);
     expect((await post("plan-a","req-1")).status).toBe(200);
     expect((await post("plan-a","req-1","different plan")).status).toBe(409);

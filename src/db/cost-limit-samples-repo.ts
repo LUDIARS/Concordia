@@ -3,9 +3,11 @@
  *
  * Rows are sampled periodically from provider rate-limit telemetry, not from
  * token totals. Percent fields are "used" percentages in the 0..100 range.
+ *
+ * DB は非同期の口越しに触る (spec/design/db-port.md)。
  */
 
-import type Database from "better-sqlite3";
+import type { DbPort, DbQueryable } from "./port/types.js";
 
 export interface CostLimitSampleInput {
   ts: number;
@@ -21,61 +23,58 @@ export interface CostLimitSampleRow extends CostLimitSampleInput {
   id: number;
 }
 
+const INSERT_SQL = `INSERT INTO cost_limit_samples
+  (ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)`;
+
+function insertParams(s: CostLimitSampleInput): Array<string | number | null> {
+  return [
+    Math.floor(s.ts),
+    s.provider,
+    s.plan,
+    pctOrNull(s.used_5h_pct),
+    pctOrNull(s.used_weekly_pct),
+    s.reset_5h_at === null ? null : Math.floor(s.reset_5h_at),
+    s.reset_weekly_at === null ? null : Math.floor(s.reset_weekly_at),
+  ];
+}
+
 export class CostLimitSamplesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbPort) {}
 
-  insert(s: CostLimitSampleInput): void {
-    this.db
-      .prepare(
-        `INSERT INTO cost_limit_samples
-           (ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        Math.floor(s.ts),
-        s.provider,
-        s.plan,
-        pctOrNull(s.used_5h_pct),
-        pctOrNull(s.used_weekly_pct),
-        s.reset_5h_at === null ? null : Math.floor(s.reset_5h_at),
-        s.reset_weekly_at === null ? null : Math.floor(s.reset_weekly_at),
-      );
+  async insert(s: CostLimitSampleInput): Promise<void> {
+    await this.db.exec(INSERT_SQL, insertParams(s));
   }
 
-  insertMany(samples: CostLimitSampleInput[]): void {
+  /** 1 周期分を 1 つのトランザクションで記録する。 */
+  async insertMany(samples: CostLimitSampleInput[]): Promise<void> {
     if (samples.length === 0) return;
-    const tx = this.db.transaction((rows: CostLimitSampleInput[]) => {
-      for (const s of rows) this.insert(s);
+    await this.db.transaction(async (tx: DbQueryable) => {
+      for (const s of samples) await tx.exec(INSERT_SQL, insertParams(s));
     });
-    tx(samples);
   }
 
-  listSince(sinceSec: number): CostLimitSampleRow[] {
-    return this.db
-      .prepare(
-        `SELECT id, ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at
-           FROM cost_limit_samples WHERE ts >= ? ORDER BY ts ASC`,
-      )
-      .all(Math.floor(sinceSec)) as CostLimitSampleRow[];
+  async listSince(sinceSec: number): Promise<CostLimitSampleRow[]> {
+    return this.db.query<CostLimitSampleRow>(
+      `SELECT id, ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at
+         FROM cost_limit_samples WHERE ts >= ? ORDER BY ts ASC`,
+      [Math.floor(sinceSec)],
+    );
   }
 
-  listLatestByProvider(): CostLimitSampleRow[] {
-    return this.db
-      .prepare(
-        `SELECT id, ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at
-           FROM cost_limit_samples
-          WHERE id IN (
-            SELECT MAX(id) FROM cost_limit_samples GROUP BY provider
-          )
-          ORDER BY provider ASC`,
-      )
-      .all() as CostLimitSampleRow[];
+  async listLatestByProvider(): Promise<CostLimitSampleRow[]> {
+    return this.db.query<CostLimitSampleRow>(
+      `SELECT id, ts, provider, plan, used_5h_pct, used_weekly_pct, reset_5h_at, reset_weekly_at
+         FROM cost_limit_samples
+        WHERE id IN (
+          SELECT MAX(id) FROM cost_limit_samples GROUP BY provider
+        )
+        ORDER BY provider ASC`,
+    );
   }
 
-  pruneOlderThan(cutoffSec: number): number {
-    const r = this.db
-      .prepare(`DELETE FROM cost_limit_samples WHERE ts < ?`)
-      .run(Math.floor(cutoffSec));
+  async pruneOlderThan(cutoffSec: number): Promise<number> {
+    const r = await this.db.exec(`DELETE FROM cost_limit_samples WHERE ts < ?`, [Math.floor(cutoffSec)]);
     return r.changes;
   }
 }

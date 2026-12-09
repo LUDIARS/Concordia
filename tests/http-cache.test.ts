@@ -40,7 +40,7 @@ describe("Concordia HTTP cache", () => {
   });
 
   it("serves configured GET endpoints from the in-process layer before Redis", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     seedSession(env.repo, "s1");
 
     const first = await env.app.request("/v1/monitor");
@@ -59,12 +59,12 @@ describe("Concordia HTTP cache", () => {
   it("isolates the in-process layer between app instances", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
     try {
-      const firstEnv = makeTestApp();
+      const firstEnv = await makeTestApp();
       seedSession(firstEnv.repo, "first");
       const first = await firstEnv.app.request("/v1/monitor");
       expect(first.headers.get("x-concordia-cache")).toBe("miss");
 
-      const secondEnv = makeTestApp();
+      const secondEnv = await makeTestApp();
       seedSession(secondEnv.repo, "second-1");
       seedSession(secondEnv.repo, "second-2");
       const second = await secondEnv.app.request("/v1/monitor");
@@ -81,7 +81,7 @@ describe("Concordia HTTP cache", () => {
   });
 
   it("honors request cache-control bypass", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     seedSession(env.repo, "s1");
     await env.app.request("/v1/monitor");
     seedSession(env.repo, "s2");
@@ -96,7 +96,7 @@ describe("Concordia HTTP cache", () => {
 
   it("uses the fixed route policy instead of per-route TTL env knobs", async () => {
     process.env.CONCORDIA_HTTP_CACHE_MONITOR_TTL_MS = "99999";
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/monitor");
     expect(response.headers.get("x-concordia-cache-ttl-ms")).toBe("500");
   });

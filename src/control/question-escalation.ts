@@ -30,7 +30,7 @@ export interface QuestionEscalationDeps {
   /** 親へ預けたまま `olderThanTs` 以前から放置されている未回答質問。 */
   listStale(olderThanTs: number, limit: number): EscalatableQuestionRow[];
   /** 1 件を人間へ上げる。 既に上げてある / 回答済みなら false。 */
-  escalate(question: EscalatableQuestionRow): boolean;
+  escalate(question: EscalatableQuestionRow): boolean | Promise<boolean>;
   /** 猶予 (秒)。 呼ぶたびに読むので設定変更が再起動なしで効く。 */
   graceSec: () => number;
   now?: () => number;
@@ -45,7 +45,7 @@ export interface QuestionEscalationOptions {
 export interface QuestionEscalationHandle {
   stop(): void;
   /** 1 周期を手で回す (テスト / 手動掃き出し)。 上げた件数を返す。 */
-  runOnce(): number;
+  runOnce(): Promise<number>;
 }
 
 /**
@@ -53,10 +53,10 @@ export interface QuestionEscalationHandle {
  *
  * @implements SPEC-DELEGATION-QUESTION-PARENT-FIRST
  */
-export function sweepStaleParentQuestions(
+export async function sweepStaleParentQuestions(
   deps: QuestionEscalationDeps,
   batchLimit = DEFAULT_BATCH_LIMIT,
-): number {
+): Promise<number> {
   const now = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
   const grace = deps.graceSec();
   // 猶予が 0 以下 = 自動エスカレーション無効。 「即座に全部上げる」ではない
@@ -66,7 +66,7 @@ export function sweepStaleParentQuestions(
   let escalated = 0;
   for (const row of rows) {
     try {
-      if (deps.escalate(row)) escalated += 1;
+      if (await deps.escalate(row)) escalated += 1;
     } catch (err) {
       // 1 件の失敗で残りを止めない。 次周期で再試行される (行は未エスカレーションのまま)。
       log.warn(
@@ -91,17 +91,21 @@ export function startQuestionEscalation(
   options: QuestionEscalationOptions = {},
 ): QuestionEscalationHandle {
   const batchLimit = options.batchLimit ?? DEFAULT_BATCH_LIMIT;
-  const runOnce = (): number => sweepStaleParentQuestions(deps, batchLimit);
+  const runOnce = (): Promise<number> => sweepStaleParentQuestions(deps, batchLimit);
   if (options.enabled === false) {
     return { stop: () => {}, runOnce };
   }
   const intervalMs = options.intervalMs ?? 60_000;
+  // 前の周期が DB 待ちで終わっていなければ重ねて回さない。
+  let running = false;
   const timer = setInterval(() => {
-    try {
-      runOnce();
-    } catch (err) {
-      log.warn({ err: (err as Error).message }, "question escalation sweep failed");
-    }
+    if (running) return;
+    running = true;
+    runOnce()
+      .catch((err: unknown) => {
+        log.warn({ err: (err as Error).message }, "question escalation sweep failed");
+      })
+      .finally(() => { running = false; });
   }, intervalMs);
   timer.unref?.();
   return {
@@ -176,7 +180,7 @@ export interface EscalateDeps {
   questions: {
     markEscalated(id: number): boolean;
   };
-  delegation?: { findRunByChildSession(sessionId: string): { id: string } | null } | undefined;
+  delegation?: { findRunByChildSession(sessionId: string): Promise<{ id: string } | null> } | undefined;
   now?: () => number;
 }
 
@@ -208,14 +212,14 @@ export interface EscalatableQuestionRow {
  *
  * @implements SPEC-DELEGATION-QUESTION-PARENT-FIRST
  */
-export function escalateQuestionToHuman(
+export async function escalateQuestionToHuman(
   deps: EscalateDeps,
   row: EscalatableQuestionRow,
   note: string | null,
-): boolean {
+): Promise<boolean> {
   if (!deps.questions.markEscalated(row.id)) return false;
+  const run = (await deps.delegation?.findRunByChildSession(row.session_id)) ?? null;
   const ts = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
-  const run = deps.delegation?.findRunByChildSession(row.session_id) ?? null;
   // 宛先は子 → 親の順で直近の human requester を引く (委託子の inject source は
   // delegation:* で人間として解決できないため、 親の履歴へフォールバックする)。
   const requester = lastHumanRequester(deps.repo.recentEvents(row.session_id, 50))

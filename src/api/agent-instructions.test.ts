@@ -214,7 +214,7 @@ describe("/v1/instructions (spec/feature/agent-instructions-bridge.md)", () => {
   });
 });
 
-const register = async (json: ReturnType<typeof setup>["json"], body: Record<string, unknown>) => {
+const register = async (json: Awaited<ReturnType<typeof setup>>["json"], body: Record<string, unknown>) => {
   const { data } = await (await json("POST", "/v1/instructions", body)).json() as { data: { instruction: { id: string } } };
   return data.instruction.id;
 };

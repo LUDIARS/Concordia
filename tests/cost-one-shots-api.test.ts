@@ -4,8 +4,8 @@ import { makeTestApp, type TestAppEnv } from "./helpers/test-app.js";
 describe("/v1/cost/one-shots", () => {
   let env: TestAppEnv;
 
-  beforeEach(() => {
-    env = makeTestApp();
+  beforeEach(async () => {
+    env = await makeTestApp();
   });
 
   it("records service CLI calls and returns prompt length and summary", async () => {

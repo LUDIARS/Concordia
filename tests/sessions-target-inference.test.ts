@@ -11,8 +11,8 @@ const WORKTREE = "D:\\LUDIARS\\.wt-Cernere-presence";
 describe("sessions API — target_project inference from text", () => {
   let env: TestAppEnv;
 
-  beforeEach(() => {
-    env = makeTestApp();
+  beforeEach(async () => {
+    env = await makeTestApp();
     env.adminState.setWorkspaceRoots([ROOT]);
     env.projectCodes.register({ code: "At", project: "Actio", repoPath: ACTIO, repoOrigin: null, addedBy: "test" });
   });

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SubsidiaryRepo, type SubsidiaryRow } from "../db/subsidiary-repo.js";
 import { HarnessRulesRepo } from "../db/harness-rules-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
@@ -38,13 +38,13 @@ function makeDeps(runClaudeOut: string | { ok: boolean; stdout: string; stderr: 
   return { deps, invoke };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   db = makeTestDb();
   subRepo = new SubsidiaryRepo(db);
   harnessRepo = new HarnessRulesRepo(db);
-  delegationRepo = new DelegationRepo(db);
+  delegationRepo = new DelegationRepo(testDbPort(db));
   seedHarnessRules(harnessRepo);
-  delegationRepo.createTemplate({
+  await delegationRepo.createTemplate({
     call_name: "fix-content", title: "誤字修正", description: "", target_provider: "claude", prompt_template: "",
   });
   sub = subRepo.create({

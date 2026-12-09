@@ -4,7 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { parseInputSchema, type DelegationRepo } from "../db/delegation-repo.js";
+import { parseInputSchema } from "../db/delegation-repo.js";
+import type { DelegationTemplatePromptStore } from "../db/delegation-template-prompt-sync-store.js";
 import type { InjectManualsRepo, InjectManualKind } from "../db/inject-manuals-repo.js";
 import type { MajorInjectRepo } from "../db/major-inject-repo.js";
 import type { InjectHistoryVersion } from "../db/major-inject-history-repo.js";
@@ -81,7 +82,8 @@ export class MajorInjectEditor {
   constructor(
     private readonly overrides: MajorInjectRepo,
     private readonly manuals: InjectManualsRepo,
-    private readonly templates: DelegationRepo,
+    /** 編集履歴と同じ同期のトランザクションで書くため、 同期の口を受け取る (C-5 で一緒に移す)。 */
+    private readonly templates: DelegationTemplatePromptStore,
     private readonly fileRoot: string = PROJECT_ROOT,
   ) { this.migrateKnownOverrides(); }
 
@@ -122,7 +124,7 @@ export class MajorInjectEditor {
           return;
         }
         const parent = this.captureCurrent(id, row.prompt_template);
-        this.templates.updateTemplate(row.id, { prompt_template: after }, { markPromptEdited: false });
+        this.templates.updatePromptTemplate(row.id, after, { markPromptEdited: false });
         this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(after), content: after, actor: "system", change_kind: "context_migration",
           created_at: Date.now(), operation_id: null });
@@ -333,7 +335,7 @@ export class MajorInjectEditor {
           const found = [...content.matchAll(/\$\{([a-zA-Z_][a-zA-Z0-9_]*)(?::[^}]*)?\}/g)].map((match) => match[1]);
           const unknown = [...new Set(found.filter((name) => !known.has(name)))];
           if (unknown.length) throw new InjectSourceError("invalid_placeholders", 400, { unknown, missing: [] });
-          this.templates.updateTemplate(templateId, { prompt_template: content });
+          this.templates.updatePromptTemplate(templateId, content);
         }
         this.overrides.history.append({ target_id: id, parent_version_id: parent.version_id,
           revision: revision(content), content, actor: options.actor ?? "unknown",

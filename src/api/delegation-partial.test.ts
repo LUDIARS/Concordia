@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import type { DelegationService } from "../delegation/service.js";
@@ -15,7 +15,7 @@ describe("delegation partial status", () => {
     const example = KAIZEN_DAILY_PROMPT.split("\n").find((line) => line.includes("status body: {"));
     expect(example).toBeDefined();
     const payload = JSON.parse(example!.slice(example!.indexOf("{")));
-    const repo = createSourceRun(repoFor(makeTestDb()));
+    const repo = await createSourceRun(repoFor(makeTestDb()));
     const invoke = vi.fn();
     const writeRemainingTasks = vi.fn();
     const app = new Hono().route("/v1/delegation", delegationRouter({
@@ -24,14 +24,14 @@ describe("delegation partial status", () => {
       service: { invoke, recordEffortOutcome: vi.fn() } as unknown as DelegationService,
     }));
     expect((await postStatus(app, payload)).status).toBe(200);
-    expect(repo.findRun("source-run")?.status).toBe("completed");
+    expect((await repo.findRun("source-run"))?.status).toBe("completed");
     expect(invoke).not.toHaveBeenCalled();
     expect(writeRemainingTasks).not.toHaveBeenCalled();
   });
 
   it("requeues once without advancing taskflow and notifies the parent", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
+    const repo = new DelegationRepo(testDbPort(db));
     const sessions = new SessionsRepo(db);
     sessions.insertSession({
       id: "parent-session",
@@ -45,7 +45,7 @@ describe("delegation partial status", () => {
       transcript_path: null,
       metadata: null,
     });
-    repo.createRun({
+    await repo.createRun({
       id: "source-run",
       template_id: null,
       call_name: "impl",
@@ -67,7 +67,7 @@ describe("delegation partial status", () => {
     });
 
     const invoke = vi.fn(async (input: Parameters<DelegationService["invoke"]>[0]) => {
-      const run = repo.createRun({
+      const run = await repo.createRun({
         id: "residual-run",
         template_id: null,
         call_name: "impl",
@@ -105,10 +105,10 @@ describe("delegation partial status", () => {
       options: { team: "team-a", fast_mode: true },
       overrides: { provider: "codex", model: "gpt-5.6-sol", reasoning_effort: "high" },
     }));
-    expect(repo.findRun("residual-run")?.team_id).toBe("team-a");
+    expect((await repo.findRun("residual-run"))?.team_id).toBe("team-a");
     expect(onTaskflowCompleted).not.toHaveBeenCalled();
     expect(recordEffortOutcome).not.toHaveBeenCalled();
-    expect(repo.findRun("source-run")?.status).toBe("completed");
+    expect((await repo.findRun("source-run"))?.status).toBe("completed");
     expect(sessions.eventsByKind("parent-session", "inject")).toHaveLength(1);
     expect(sessions.eventsByKind("parent-session", "inject")[0]?.payload).toContain("Delegation partial");
 
@@ -121,8 +121,8 @@ describe("delegation partial status", () => {
 
   it("atomically rejects a concurrent partial requeue", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    repo.createRun({
+    const repo = new DelegationRepo(testDbPort(db));
+    await repo.createRun({
       id: "source-run",
       template_id: null,
       call_name: "impl",
@@ -140,7 +140,7 @@ describe("delegation partial status", () => {
     const invokeGate = new Promise<void>((resolve) => { releaseInvoke = resolve; });
     const invoke = vi.fn(async () => {
       await invokeGate;
-      const run = repo.createRun({
+      const run = await repo.createRun({
         id: "residual-run",
         template_id: null,
         call_name: "impl",
@@ -164,7 +164,7 @@ describe("delegation partial status", () => {
 
     const first = postStatus(app, body);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
-    expect(repo.listSlotOccupyingRuns()).toEqual([
+    expect(await repo.listSlotOccupyingRuns()).toEqual([
       expect.objectContaining({ id: "source-run", status: "blocked" }),
     ]);
     const concurrent = await postStatus(app, body);
@@ -174,13 +174,13 @@ describe("delegation partial status", () => {
 
     releaseInvoke();
     expect((await first).status).toBe(200);
-    expect(repo.findRun("source-run")?.status).toBe("completed");
-    expect(repo.findRunByTriggeredBy("partial-requeue:source-run")?.id).toBe("residual-run");
+    expect((await repo.findRun("source-run"))?.status).toBe("completed");
+    expect((await repo.findRunByTriggeredBy("partial-requeue:source-run"))?.id).toBe("residual-run");
   });
 
   it("continues in the child session when the typed contract requests it", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
+    const repo = new DelegationRepo(testDbPort(db));
     const sessions = new SessionsRepo(db);
     const child = {
       id: "child-session",
@@ -219,7 +219,7 @@ describe("delegation partial status", () => {
       metadata: JSON.stringify({ contract }),
       target_project: child.target_project,
     });
-    repo.createRun({
+    await repo.createRun({
       id: "source-run",
       template_id: null,
       call_name: "impl",
@@ -248,15 +248,15 @@ describe("delegation partial status", () => {
 
     expect(response.status).toBe(200);
     expect(invoke).not.toHaveBeenCalled();
-    expect(repo.findRun("source-run")?.status).toBe("running");
+    expect((await repo.findRun("source-run"))?.status).toBe("running");
     expect(sessions.eventsByKind(child.id, "inject")).toHaveLength(1);
   });
 
   it("fails instead of requeueing when the partial-requeue depth reaches the limit", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
+    const repo = new DelegationRepo(testDbPort(db));
     for (const [id, triggeredBy] of [["root-run", null], ["parent-run", "partial-requeue:root-run"], ["source-run", "partial-requeue:parent-run"]] as const) {
-      repo.createRun({
+      await repo.createRun({
         id,
         template_id: null,
         call_name: "impl",
@@ -281,7 +281,7 @@ describe("delegation partial status", () => {
       status: "partial",
       remaining: [{ title: "Revisor merge wait", kind: "work" }],
     })).status).toBe(200);
-    expect(repo.findRun("source-run")).toMatchObject({
+    expect(await repo.findRun("source-run")).toMatchObject({
       status: "failed",
       error: "partial_requeue_limit: depth=2 remaining_count=1",
     });
@@ -290,7 +290,7 @@ describe("delegation partial status", () => {
 
   it("fails instead of requeueing when every remaining task already exists", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
+    const repo = await createSourceRun(repoFor(db));
     const invoke = vi.fn();
     const taskStore = {
       writeRemainingTasks: vi.fn(async () => ({ created: [], existed: ["E:/repo/spec/tasks/already-exists.md"] })),
@@ -302,13 +302,13 @@ describe("delegation partial status", () => {
     }));
 
     expect((await postStatus(app, { status: "partial", remaining: [{ title: "finish API" }] })).status).toBe(200);
-    expect(repo.findRun("source-run")).toMatchObject({ status: "failed", error: "partial_no_progress" });
+    expect(await repo.findRun("source-run")).toMatchObject({ status: "failed", error: "partial_no_progress" });
     expect(invoke).not.toHaveBeenCalled();
   });
 
   it("completes a partial report containing only explicit or inferred wait work", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
+    const repo = await createSourceRun(repoFor(db));
     const invoke = vi.fn();
     const writeRemainingTasks = vi.fn();
     const app = new Hono().route("/v1/delegation", delegationRouter({
@@ -324,20 +324,20 @@ describe("delegation partial status", () => {
         { title: "Revisor review", note: "pending" },
       ],
     })).status).toBe(200);
-    expect(repo.findRun("source-run")?.status).toBe("completed");
+    expect((await repo.findRun("source-run"))?.status).toBe("completed");
     expect(writeRemainingTasks).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
   });
 
   it("notifies the parent of a wait-only partial as partial and does not run completion follow-ups", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
+    const repo = new DelegationRepo(testDbPort(db));
     const sessions = new SessionsRepo(db);
     sessions.insertSession({
       id: "parent-session", provider: "codex-cli", repo_path: "E:/repo", repo_origin: "LUDIARS/Concordia", branch: "main",
       host: "test-host", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
     });
-    repo.createRun({
+    await repo.createRun({
       id: "source-run", template_id: null, call_name: "impl", target_provider: "codex", parent_session_id: "parent-session",
       args: { task: "finish" }, rendered_prompt: "prompt", prompt_file_path: "E:/tmp/prompt.md", spawn_pid: 1,
       spawn_command: ["codex"], triggered_by: null, status: "running", spawn_cwd: "E:/repo",
@@ -355,7 +355,7 @@ describe("delegation partial status", () => {
       remaining: [{ title: "Actio の復旧待ち", kind: "wait" }],
     });
     expect(response.status).toBe(200);
-    expect(repo.findRun("source-run")?.status).toBe("completed");
+    expect((await repo.findRun("source-run"))?.status).toBe("completed");
     expect(sessions.eventsByKind("parent-session", "inject")[0]?.payload).toContain("Delegation partial");
     expect(onTaskflowCompleted).not.toHaveBeenCalled();
     expect(findForProject).not.toHaveBeenCalled();
@@ -363,8 +363,8 @@ describe("delegation partial status", () => {
 
   it("requeues when at least one remaining task was newly written", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
-    const invoke = vi.fn(async () => ({ ok: true as const, run: repo.createRun({
+    const repo = await createSourceRun(repoFor(db));
+    const invoke = vi.fn(async () => ({ ok: true as const, run: await repo.createRun({
       id: "residual-run", template_id: null, call_name: "impl", target_provider: "codex", parent_session_id: null,
       args: { task: "finish" }, rendered_prompt: "residual", prompt_file_path: "E:/tmp/residual.md", spawn_pid: 2,
       spawn_command: ["codex"], triggered_by: "partial-requeue:source-run", status: "spawned",
@@ -385,7 +385,7 @@ describe("delegation partial status", () => {
   // 受理を止めて送り直させる。
   it("rejects a garbled report before it can become a task file", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
+    const repo = await createSourceRun(repoFor(db));
     const invoke = vi.fn();
     const writeRemainingTasks = vi.fn();
     const app = new Hono().route("/v1/delegation", delegationRouter({
@@ -406,12 +406,12 @@ describe("delegation partial status", () => {
     });
     expect(writeRemainingTasks).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
-    expect(repo.findRun("source-run")?.status).toBe("running");
+    expect((await repo.findRun("source-run"))?.status).toBe("running");
   });
 
   it("accepts a clean Japanese report", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
+    const repo = await createSourceRun(repoFor(db));
     const app = new Hono().route("/v1/delegation", delegationRouter({
       repo,
       service: { invoke: vi.fn(), recordEffortOutcome: vi.fn() } as unknown as DelegationService,
@@ -426,8 +426,8 @@ describe("delegation partial status", () => {
 
   it("keeps terminal status reports idempotent even if a duplicate body is garbled", async () => {
     const db = makeTestDb();
-    const repo = createSourceRun(repoFor(db));
-    repo.updateRunStatus("source-run", "failed", "original failure");
+    const repo = await createSourceRun(repoFor(db));
+    await repo.updateRunStatus("source-run", "failed", "original failure");
     const app = new Hono().route("/v1/delegation", delegationRouter({
       repo,
       service: { invoke: vi.fn(), recordEffortOutcome: vi.fn() } as unknown as DelegationService,
@@ -441,11 +441,11 @@ describe("delegation partial status", () => {
 });
 
 function repoFor(db: ReturnType<typeof makeTestDb>): DelegationRepo {
-  return new DelegationRepo(db);
+  return new DelegationRepo(testDbPort(db));
 }
 
-function createSourceRun(repo: DelegationRepo): DelegationRepo {
-  repo.createRun({
+async function createSourceRun(repo: DelegationRepo): Promise<DelegationRepo> {
+  await repo.createRun({
     id: "source-run", template_id: null, call_name: "impl", target_provider: "codex", parent_session_id: null,
     args: { task: "finish" }, rendered_prompt: "prompt", prompt_file_path: "E:/tmp/prompt.md", spawn_pid: 1,
     spawn_command: ["codex"], triggered_by: null, status: "running", spawn_cwd: "E:/repo",

@@ -8,6 +8,9 @@ import { readTeardownLadder } from "./teardown-ladder.js";
 import { askResumeOrigin, startAskDetachWatch } from "./ask-detach.js";
 import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 
+/** 回答の処理は run を非同期の口で読むので、 イベントの後に読み取りが済むのを待つ。 */
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 function makeRun(overrides: Partial<DelegationRunRow> = {}): DelegationRunRow {
   return {
     id: "run-1",
@@ -122,7 +125,7 @@ describe("startAskDetachWatch", () => {
     }
   });
 
-  it("回答が来たら worktree / branch / runtime を継承した新 run で再開する", () => {
+  it("回答が来たら worktree / branch / runtime を継承した新 run で再開する", async () => {
     const run = makeRun({
       status: "blocked",
       error: "awaiting_question:7",
@@ -149,6 +152,7 @@ describe("startAskDetachWatch", () => {
         ...ownerAnswer,
         ts: 100,
       });
+      await settle();
       expect(service.invoke).toHaveBeenCalledOnce();
       const input = service.invoke.mock.calls[0]![0]!;
       expect(input.call_name).toBe("claude-impl");
@@ -167,7 +171,7 @@ describe("startAskDetachWatch", () => {
     }
   });
 
-  it("別の質問への回答では再開しない", () => {
+  it("別の質問への回答では再開しない", async () => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
     const { sessions, questions, runs, service } = setup(run);
     const watch = startAskDetachWatch({
@@ -188,13 +192,14 @@ describe("startAskDetachWatch", () => {
         answer_text: "違う質問",
         ts: 100,
       });
+      await settle();
       expect(service.invoke).not.toHaveBeenCalled();
     } finally {
       watch.stop();
     }
   });
 
-  it("worktree が無い run は spawn_cwd へフォールバックして再開する", () => {
+  it("worktree が無い run は spawn_cwd へフォールバックして再開する", async () => {
     const run = makeRun({
       status: "blocked",
       error: "awaiting_question:7",
@@ -220,6 +225,7 @@ describe("startAskDetachWatch", () => {
         ...ownerAnswer,
         ts: 100,
       });
+      await settle();
       expect(service.invoke).toHaveBeenCalledOnce();
       const input = service.invoke.mock.calls[0]![0]!;
       expect(input.cwd).toBe("E:/repo");
@@ -234,7 +240,7 @@ describe("startAskDetachWatch", () => {
     ["Genius の自動回答", "self", { answered_by: "genius" as const, ...ownerAnswer }],
     ["元の run が無人の起動", "self-automation", ownerAnswer],
     ["元の起点が記録されていない run", null, ownerAnswer],
-  ])("%s では個人契約で再開しない (spec/feature/personal-contract-auto-stop.md)", (_name, childOrigin, extra) => {
+  ])("%s では個人契約で再開しない (spec/feature/personal-contract-auto-stop.md)", async (_name, childOrigin, extra) => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
     const { sessions, questions, runs, service } = setup(run, childOrigin);
     const watch = startAskDetachWatch({
@@ -243,13 +249,14 @@ describe("startAskDetachWatch", () => {
     });
     try {
       eventBus.emit({ type: "question.answered", target_session_id: "child-1", question_id: 7, answer_index: 0, answer_text: "OK", ...extra, ts: 100 });
+      await settle();
       expect(service.invoke).not.toHaveBeenCalled();
     } finally {
       watch.stop();
     }
   });
 
-  it("再開した run には self を渡す", () => {
+  it("再開した run には self を渡す", async () => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
     const { sessions, questions, runs, service } = setup(run);
     const watch = startAskDetachWatch({
@@ -258,6 +265,7 @@ describe("startAskDetachWatch", () => {
     });
     try {
       eventBus.emit({ type: "question.answered", target_session_id: "child-1", question_id: 7, answer_index: 0, answer_text: "OK", ...ownerAnswer, ts: 100 });
+      await settle();
       expect(service.invoke.mock.calls[0]![0]!.origin).toBe("self");
     } finally {
       watch.stop();
@@ -266,7 +274,7 @@ describe("startAskDetachWatch", () => {
 });
 
 describe("askResumeOrigin", () => {
-  it("元が self で回答者が持ち主のときだけ self", () => {
+  it("元が self で回答者が持ち主のときだけ self", async () => {
     const answerer = { platform: "discord" as const, user_id: OWNER };
     expect(askResumeOrigin({ childLaunchOrigin: "self", answeredBy: undefined, answerer, authority: ownerAuthority })).toBe("self");
     expect(askResumeOrigin({ childLaunchOrigin: "self", answeredBy: undefined, answerer, authority: undefined })).toBe("self-automation");

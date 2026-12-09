@@ -18,7 +18,7 @@ export interface OpusAgyRerouteInput {
   def: DelegationDefinition;
   input: InvokeInput;
   /** 振替先テンプレートを scope 解決済みで返す。 無い・無効なら null。 */
-  findAgyDefinition: () => DelegationDefinition | null;
+  findAgyDefinition: () => DelegationDefinition | null | Promise<DelegationDefinition | null>;
   /** agy Claude 枠の残り % (取得失敗は null)。 */
   remainingPct: () => Promise<number | null>;
 }
@@ -37,7 +37,7 @@ export async function rerouteOpusToAgy(opts: OpusAgyRerouteInput): Promise<OpusA
   const requestedEffort = findOpusEffort(def, input);
   // effort が agy に無い段なら残量を取りに行かない (I/O を省く)。
   if (!agyOpusEffort(requestedEffort)) return { rerouted: false, reason: "effort_unsupported" };
-  const target = opts.findAgyDefinition();
+  const target = await opts.findAgyDefinition();
   if (!target) return { rerouted: false, reason: "agy_template_unavailable" };
   const route = decideOpusAgyRoute({ requestedEffort, remainingPct: await opts.remainingPct() });
   if (route.route !== "agy") return { rerouted: false, reason: route.reason };

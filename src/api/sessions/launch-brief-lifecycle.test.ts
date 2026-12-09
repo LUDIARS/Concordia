@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 async function startRepoAgent(childId: string) {
-  const env = makeTestApp();
+  const env = await makeTestApp();
   const post = async (path: string, body: unknown) => {
     const response = await env.app.request(path, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),

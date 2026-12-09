@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDbPort } from "./helpers/db.js";
 import { CostBudgetRepo } from "../src/cost/cost-budget-repo.js";
 import { CostUsageTracker, localDateIso } from "../src/cost/usage-tracker.js";
 
 function boot() {
-  const db = makeTestDb();
-  return { db, repo: new CostBudgetRepo(db) };
+  const { db, port } = makeTestDbPort();
+  return { db, repo: new CostBudgetRepo(port) };
 }
 
 // 固定時刻 (2026-06-11 09:00 local 相当の epoch を使わず、 任意の固定値)。
@@ -32,8 +32,8 @@ describe("CostUsageTracker", () => {
     let total = 1000;
     const t = makeTracker({ budget: 0, now: T0, files: () => [{ path: "a.jsonl", total }] });
     await t.sample();
-    expect(env.repo.getDayTokens(localDateIso(T0))).toBe(0);
-    expect(env.repo.getLogLastTotal("a.jsonl")).toBe(1000);
+    expect(await env.repo.getDayTokens(localDateIso(T0))).toBe(0);
+    expect(await env.repo.getLogLastTotal("a.jsonl")).toBe(1000);
   });
 
   it("2 回目以降は増分 (delta) を当日に加算する", async () => {
@@ -44,7 +44,7 @@ describe("CostUsageTracker", () => {
     await t.sample();           // +700
     total = 2000;
     await t.sample();           // +300
-    expect(env.repo.getDayTokens(localDateIso(T0))).toBe(1000);
+    expect(await env.repo.getDayTokens(localDateIso(T0))).toBe(1000);
   });
 
   it("予算超過で blocked=true、 未満なら false、 budget=0 は常に false", async () => {
@@ -54,15 +54,15 @@ describe("CostUsageTracker", () => {
     await t.sample();           // baseline 0
     total = 600;
     await t.sample();           // +600 (今日 600)
-    expect(t.status().todayTokens).toBe(600);
-    expect(t.isBlocked()).toBe(false);
+    expect((await t.status()).todayTokens).toBe(600);
+    expect(await t.isBlocked()).toBe(false);
     total = 1200;
     await t.sample();           // +600 (今日 1200 >= 1000)
-    expect(t.isBlocked()).toBe(true);
+    expect(await t.isBlocked()).toBe(true);
 
     // budget=0 (無効) は超過でも block しない。
     const t0 = makeTracker({ budget: 0, now, files: () => [{ path: "a.jsonl", total }] });
-    expect(t0.isBlocked()).toBe(false);
+    expect(await t0.isBlocked()).toBe(false);
   });
 
   it("外部バッチ (登録外ログ) の増分も加算される — 複数ファイル合算", async () => {
@@ -76,6 +76,6 @@ describe("CostUsageTracker", () => {
     totals["a.jsonl"] = 500;    // 登録セッション
     totals["b.jsonl"] = 800;    // 外部バッチ
     await t.sample();
-    expect(env.repo.getDayTokens(localDateIso(T0))).toBe(1300);
+    expect(await env.repo.getDayTokens(localDateIso(T0))).toBe(1300);
   });
 });

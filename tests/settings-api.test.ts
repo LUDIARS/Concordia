@@ -248,16 +248,16 @@ describe("PUT /v1/admin/settings", () => {
 
 describe("delegation identifier settings", () => {
   it("refreshes the affected seeded templates without a process restart", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const res = await put(env.app, {
       "delegation.invoice_skill_command": "billing-skill",
       "delegation.partner_display_name": "取引先 A",
     });
 
     expect(res.status).toBe(200);
-    expect(env.delegation.findTemplateByCallName("quaestor-invoice-monthly")?.prompt_template)
+    expect((await env.delegation.findTemplateByCallName("quaestor-invoice-monthly"))?.prompt_template)
       .toContain("/billing-skill ${month}");
-    expect(env.delegation.findTemplateByCallName("ai-note-biweekly-review")?.prompt_template)
+    expect((await env.delegation.findTemplateByCallName("ai-note-biweekly-review"))?.prompt_template)
       .toMatch(/^取引先 A「AIノート」/);
   });
 });

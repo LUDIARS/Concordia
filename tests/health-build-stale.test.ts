@@ -11,7 +11,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 describe("GET /health の build_stale", () => {
   it("既定では false を返す", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const res = await env.app.request("/health");
 
     expect(res.status).toBe(200);
@@ -23,7 +23,7 @@ describe("GET /health の build_stale", () => {
   it("古いビルドで稼働していても ok は落とさない", async () => {
     // 動いてはいるので「壊れている」ではない。ok を落とすと Excubitor の
     // health チェックが再起動を始め、古い dist のまま再起動を繰り返すだけになる。
-    const env = makeTestApp({ buildStale: true });
+    const env = await makeTestApp({ buildStale: true });
     const res = await env.app.request("/health");
 
     expect(res.status).toBe(200);

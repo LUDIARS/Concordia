@@ -29,7 +29,7 @@ interface InquiryRecord {
   instruction: string;
   genius_available: boolean;
   genius_cards: unknown[];
-  supervisor: ReturnType<typeof resolveSupervisor>;
+  supervisor: Awaited<ReturnType<typeof resolveSupervisor>>;
 }
 
 interface InquiryCacheEntry {
@@ -123,7 +123,7 @@ export function inquiryRouter(deps: {
     }
 
     const runId = readRunId(session.metadata);
-    const supervisor = resolveSupervisor({
+    const supervisor = await resolveSupervisor({
       delegation: deps.delegation,
       delegationRunId: runId,
       defaultSupervisor: deps.config.defaultSupervisor,

@@ -18,12 +18,12 @@ const OWNER = "111111111111";
 const STRANGER = "222222222222";
 
 describe("personal contract launch routes", () => {
-  let env: ReturnType<typeof makeTestApp>;
+  let env: Awaited<ReturnType<typeof makeTestApp>>;
   let spawnCalls: SpawnRequest[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     spawnCalls = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       inputAuthority: (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other"),
       sessionSpawn: (request) => {
         spawnCalls.push(request);
@@ -82,7 +82,7 @@ describe("personal contract launch routes", () => {
     });
 
     it("内部トークンが設定されていない構成では行為者を受けない (fail-closed)", async () => {
-      const closed = makeTestApp({
+      const closed = await makeTestApp({
         internalActorToken: null,
         inputAuthority: (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other"),
         sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 1, command: ["wt.exe"] }; },

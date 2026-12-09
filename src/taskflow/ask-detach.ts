@@ -2,7 +2,7 @@ import type { DelegationRepo, DelegationRunRow } from "../db/delegation-repo.js"
 import type { DiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { DelegationService } from "../delegation/service.js";
-import { eventBus } from "../events.js";
+import { eventBus, type ConcordiaEvent } from "../events.js";
 import { scheduleTeardownLadder } from "./teardown-ladder.js";
 import { createChildLogger } from "../shared/logger.js";
 import { inheritDelegationRuntime } from "../delegation/continuation-runtime.js";
@@ -68,14 +68,14 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
   const detachSec = input.detachSec ?? Number(process.env.CONCORDIA_ASK_DETACH_SEC ?? 1800);
   if (!Number.isFinite(detachSec) || detachSec <= 0) throw new Error("invalid ask detach interval");
   const nowSec = input.nowSec ?? (() => Math.floor(Date.now() / 1000));
-  const scan = (): void => {
+  const scan = async (): Promise<void> => {
     const now = nowSec();
-    for (const run of input.runs.listActiveRuns()) {
+    for (const run of await input.runs.listActiveRuns()) {
       if (!run.child_session_id) continue;
       const question = input.questions.findLatestUnanswered(run.child_session_id);
       if (!question || now - question.ts < detachSec) continue;
       input.questions.appendQuestionNotice(question.id, "回答すると新しい run で再開します");
-      input.runs.updateRunStatus(run.id, "blocked", `awaiting_question:${question.id}`);
+      await input.runs.updateRunStatus(run.id, "blocked", `awaiting_question:${question.id}`);
       const session = input.sessions.findSession(run.child_session_id);
       if (!session) continue;
       input.sessions.mergeMetadata(session.id, { ask_detached_run_id: run.id, ask_detached_question_id: question.id });
@@ -83,9 +83,8 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
       scheduleTeardownLadder(input.sessions, session, `ask-detach:${run.id}`, now);
     }
   };
-  const unsubscribe = eventBus.subscribe((event) => {
-    if (event.type !== "question.answered") return;
-    const run = input.runs.recentRuns(500).find((candidate) => candidate.status === "blocked" && candidate.child_session_id === event.target_session_id && candidate.error === `awaiting_question:${event.question_id}`);
+  const onAnswered = async (event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> => {
+    const run = (await input.runs.recentRuns(500)).find((candidate) => candidate.status === "blocked" && candidate.child_session_id === event.target_session_id && candidate.error === `awaiting_question:${event.question_id}`);
     if (!run) return;
     const origin = askResumeOrigin({
       childLaunchOrigin: readLaunchOrigin(input.sessions.findSession(event.target_session_id)?.metadata),
@@ -98,8 +97,21 @@ export function startAskDetachWatch(input: { sessions: SessionsRepo; runs: Deleg
       log.info({ run_id: run.id, origin }, "ask detach resume skipped (personal contract)");
       return;
     }
-    void resume(run, event.answer_text, input.service, origin).catch((error) => log.warn({ error, run_id: run.id }, "ask detach resume failed"));
+    await resume(run, event.answer_text, input.service, origin);
+  };
+  const unsubscribe = eventBus.subscribe((event) => {
+    if (event.type !== "question.answered") return;
+    void onAnswered(event).catch((error) => log.warn({ error, question_id: event.question_id }, "ask detach resume failed"));
   });
-  const timer = setInterval(scan, input.intervalMs ?? 30_000); timer.unref?.();
+  // 前の走査が DB 待ちで終わっていなければ重ねて回さない。
+  let scanning = false;
+  const tick = (): void => {
+    if (scanning) return;
+    scanning = true;
+    void scan()
+      .catch((error) => log.warn({ error }, "ask detach scan failed"))
+      .finally(() => { scanning = false; });
+  };
+  const timer = setInterval(tick, input.intervalMs ?? 30_000); timer.unref?.();
   return { stop: () => { clearInterval(timer); unsubscribe(); } };
 }

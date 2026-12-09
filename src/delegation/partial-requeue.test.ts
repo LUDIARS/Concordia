@@ -51,7 +51,7 @@ describe("continuationArgs", () => {
 });
 
 describe("partial requeue ancestry", () => {
-  it("resolves depth and root through a partial-requeue chain", () => {
+  it("resolves depth and root through a partial-requeue chain", async () => {
     const runs = new Map([
       ["root", { id: "root", triggered_by: null }],
       ["parent", { id: "parent", triggered_by: "partial-requeue:root" }],
@@ -59,15 +59,15 @@ describe("partial requeue ancestry", () => {
     const run = { id: "current", triggered_by: "partial-requeue:parent" } as any;
     const repo = { findRun: (id: string) => runs.get(id) as any ?? null };
 
-    expect(requeueDepth(run, repo)).toBe(2);
-    expect(rootRunId(run, repo)).toBe("root");
+    expect(await requeueDepth(run, repo)).toBe(2);
+    expect(await rootRunId(run, repo)).toBe("root");
   });
 
-  it("stops malformed cyclic ancestry at the traversal limit", () => {
+  it("stops malformed cyclic ancestry at the traversal limit", async () => {
     const run = { id: "cycle", triggered_by: "partial-requeue:cycle" } as any;
     const repo = { findRun: () => run };
 
-    expect(requeueDepth(run, repo)).toBe(MAX_PARTIAL_REQUEUE_DEPTH);
-    expect(rootRunId(run, repo)).toBe("cycle");
+    expect(await requeueDepth(run, repo)).toBe(MAX_PARTIAL_REQUEUE_DEPTH);
+    expect(await rootRunId(run, repo)).toBe("cycle");
   });
 });

@@ -58,7 +58,7 @@ export function costRouter(deps: CostApiDeps): Hono {
     const subs = deps.listSubsidiaries();
     let t = mark("listSubsidiariesMs", started);
     if (deps.overviewSource === "samples") {
-      const body = collectSampledCostOverview({
+      const body = await collectSampledCostOverview({
         sessions: deps.sessions,
         samples: deps.samples,
         subsidiaries: subs,
@@ -105,20 +105,20 @@ export function costRouter(deps: CostApiDeps): Hono {
 
   app.get("/limits/latest", async (c) => {
     c.header("cache-control", "private, no-store");
-    const samples = deps.limitSamples.listLatestByProvider();
+    const samples = await deps.limitSamples.listLatestByProvider();
     const nowSec = Math.floor(Date.now() / 1000);
     const grok = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
     const ownerClaude = await ownerClaudeViewAuthorized(c) ? await readOwnerClaudeLimitSample(nowSec) : null;
     return c.json({ providers: latestWeeklyQuotas(samples, grok, nowSec, ownerClaude) });
   });
 
-  app.get("/timeseries", (c) => {
+  app.get("/timeseries", async (c) => {
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
     // 0 は明示的な全期間指定。空値や不正値は既定期間に戻す。
     const sinceSec = integerQuery(c.req.query("since"), nowSec - 24 * 3600, 0);
     const bucketSec = integerQuery(c.req.query("bucket"), 600, 1);
-    const rows = deps.samples.listSince(sinceSec);
+    const rows = await deps.samples.listSince(sinceSec);
     const body = aggregateUsageTimeseries(rows, bucketSec);
     logTiming("/timeseries", started, { rows: rows.length, points: body.points.length, providerPoints: body.providerPoints.length, bucketSec });
     return c.json(body);
@@ -131,7 +131,7 @@ export function costRouter(deps: CostApiDeps): Hono {
     const sinceSec = integerQuery(c.req.query("since"), nowSec - 7 * 24 * 3600, 0);
     const authorized = await ownerClaudeViewAuthorized(c);
     // Legacy rows always stay hidden. New owner-only rows are never returned to shared clients.
-    const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec))
+    const rows = withoutUnsourcedLimitSamples(await deps.limitSamples.listSince(sinceSec))
       .filter(s => authorized || s.provider !== OWNER_CLAUDE_LIMIT_PROVIDER);
     const grokUsage = await (deps.readGrokUsage ?? readGrokUsage)({ nowSec });
     const current = collectLimitSamples({ ...emptyCostReport(), grokUsage }, nowSec);
@@ -167,7 +167,7 @@ export function costRouter(deps: CostApiDeps): Hono {
     const totalTokens = typeof body.total_tokens === "number" && Number.isFinite(body.total_tokens)
       ? body.total_tokens
       : inputTokens + outputTokens;
-    const id = deps.oneShots.insert({
+    const id = await deps.oneShots.insert({
       ts: typeof body.ts === "number" && Number.isFinite(body.ts) ? body.ts : Date.now(),
       service,
       provider,
@@ -187,11 +187,11 @@ export function costRouter(deps: CostApiDeps): Hono {
     return c.json({ ok: true, id });
   });
 
-  app.get("/one-shots", (c) => {
+  app.get("/one-shots", async (c) => {
     const limit = integerQuery(c.req.query("limit"), 100, 1);
     const sinceMs = integerQuery(c.req.query("since"), Date.now() - 24 * 3600 * 1000, 0);
     return c.json({
-      calls: deps.oneShots.listRecent(limit).map((r) => ({
+      calls: (await deps.oneShots.listRecent(limit)).map((r) => ({
         id: r.id,
         ts: r.ts,
         service: r.service,
@@ -210,7 +210,7 @@ export function costRouter(deps: CostApiDeps): Hono {
         costUsd: r.cost_usd,
         metadata: parseJson(r.metadata_json),
       })),
-      summary: deps.oneShots.summarySince(sinceMs).map((r) => ({
+      summary: (await deps.oneShots.summarySince(sinceMs)).map((r) => ({
         service: r.service,
         provider: r.provider,
         calls: r.calls,

@@ -7,7 +7,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 describe("Cc workflow context injection", () => {
   it("defaults cc_workflow to null", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -26,7 +26,7 @@ describe("Cc workflow context injection", () => {
   });
 
   it("returns Actio-owned task guidance, compatibility API, and authorized PR completion policy", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setCcWorkflowEnabled(true);
     const response = await env.app.request("/v1/sessions", {
       method: "POST",
@@ -57,7 +57,7 @@ describe("Cc workflow context injection", () => {
   });
 
   it("also exposes the same workflow through GET /context", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setCcWorkflowEnabled(true);
     await env.app.request("/v1/sessions", {
       method: "POST",
@@ -83,7 +83,7 @@ describe("Cc workflow context injection", () => {
       mkdirSync(logs);
       writeFileSync(join(logs, "2026-09-04.md"), "# 引き継ぎ\n\nConcordia の設定を更新した。", "utf-8");
 
-      const env = makeTestApp();
+      const env = await makeTestApp();
       env.adminState.setWorkspaceRoots([root]);
       new ProjectCodesRepo(env.db).register({
         code: "Cc",

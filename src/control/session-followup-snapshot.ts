@@ -14,7 +14,7 @@ export interface FollowupSnapshotPorts {
   githubPrs(session: SessionRow): readonly PrState[];
   /** FU-PR: open が無いとき、このセッションの直近の決着済み local PR (merged / closed)。未注入なら引かない。 */
   settledPr?(session: SessionRow): Promise<PrState | null>;
-  delegations(sessionId: string): readonly { status: string }[];
+  delegations(sessionId: string): readonly { status: string }[] | Promise<readonly { status: string }[]>;
 }
 
 /**
@@ -52,6 +52,6 @@ export async function resolveSessionFollowupSnapshot(
     : [{ status: "unknown" }];
   const linkFailures = readTaskLinkFailures(session.metadata)
     .map((failure) => ({ task_reference: failure.task_reference, reason: failure.reason }));
-  return { workflow, tasks, delegations: ports.delegations(session.id), prs, unavailable,
+  return { workflow, tasks, delegations: await ports.delegations(session.id), prs, unavailable,
     ...(linkFailures.length ? { linkFailures } : {}) };
 }

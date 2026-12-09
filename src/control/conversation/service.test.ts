@@ -74,7 +74,7 @@ beforeEach(() => {
 });
 
 async function startHandoff(service: ConversationService): Promise<string> {
-  const decision = service.accept(message("m-next", "次の作業: ログ画面を直す"));
+  const decision = await service.accept(message("m-next", "次の作業: ログ画面を直す"));
   expect(decision.action).toBe("handoff_started");
   await Promise.resolve();
   const conversation = repo.findConversation("discord:-:111111:222222")!;
@@ -82,60 +82,60 @@ async function startHandoff(service: ConversationService): Promise<string> {
 }
 
 describe("ConversationService.accept", () => {
-  it("passes through threads that are not Sidecar conversations", () => {
+  it("passes through threads that are not Sidecar conversations", async () => {
     const service = new ConversationService(ports());
-    expect(service.accept(message("m1", "hi", { boundSessionId: "other" }))).toEqual({ action: "passthrough" });
+    expect(await service.accept(message("m1", "hi", { boundSessionId: "other" }))).toEqual({ action: "passthrough" });
   });
 
-  it("creates the conversation on first input and routes to the owner", () => {
+  it("creates the conversation on first input and routes to the owner", async () => {
     const service = new ConversationService(ports());
-    const decision = service.accept(message("m1", "設定画面を見て"));
+    const decision = await service.accept(message("m1", "設定画面を見て"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     expect(repo.findConversation("discord:-:111111:222222")).toMatchObject({ owner_session_id: "s1", generation: 1 });
   });
 
-  it("suppresses duplicate message ids", () => {
+  it("suppresses duplicate message ids", async () => {
     const service = new ConversationService(ports());
-    service.accept(message("m1", "a"));
-    expect(service.accept(message("m1", "a"))).toEqual({ action: "duplicate" });
+    await service.accept(message("m1", "a"));
+    expect(await service.accept(message("m1", "a"))).toEqual({ action: "duplicate" });
   });
 
-  it("rejects oversized inputs without storing them", () => {
+  it("rejects oversized inputs without storing them", async () => {
     const service = new ConversationService(ports());
-    const decision = service.accept(message("m1", "x".repeat(MAX_CONVERSATION_INPUT_CHARS + 1)));
+    const decision = await service.accept(message("m1", "x".repeat(MAX_CONVERSATION_INPUT_CHARS + 1)));
     expect(decision.action).toBe("reject");
   });
 
-  it("records delivery outcomes and never marks an uncertain inject as delivered", () => {
+  it("records delivery outcomes and never marks an uncertain inject as delivered", async () => {
     const service = new ConversationService(ports());
-    const decision = service.accept(message("m1", "a"));
+    const decision = await service.accept(message("m1", "a"));
     if (decision.action !== "inject") throw new Error("expected inject");
     expect(service.reportDelivery(decision.inputId, "uncertain", "socket closed")?.state).toBe("uncertain");
     expect(service.reportDelivery(decision.inputId, "delivered", null)).toBeNull();
   });
 
-  it("does not let an unauthorised person start a handoff", () => {
+  it("does not let an unauthorised person start a handoff", async () => {
     const service = new ConversationService(ports());
-    const decision = service.accept(message("m1", "次の作業", { canControlSession: false }));
+    const decision = await service.accept(message("m1", "次の作業", { canControlSession: false }));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     expect(repo.findConversation("discord:-:111111:222222")?.state).toBe("active");
   });
 
-  it("holds the handoff while obligations remain and passes the message to the owner", () => {
+  it("holds the handoff while obligations remain and passes the message to the owner", async () => {
     blockers = { ...blockers, unansweredQuestions: 1, openPullRequests: 1 };
     const service = new ConversationService(ports());
-    const decision = service.accept(message("m1", "次の作業"));
+    const decision = await service.accept(message("m1", "次の作業"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     if (decision.action === "inject") expect(decision.reply).toContain("未回答の質問、審査中またはマージ未確認の PR");
     expect(repo.listHandoffs(["handoff_pending"])).toEqual([]);
   });
 
-  it("counts uncertain deliveries as a blocker", () => {
+  it("counts uncertain deliveries as a blocker", async () => {
     const service = new ConversationService(ports());
-    const first = service.accept(message("m1", "a"));
+    const first = await service.accept(message("m1", "a"));
     if (first.action !== "inject") throw new Error("expected inject");
     service.reportDelivery(first.inputId, "uncertain", "lost");
-    expect(service.accept(message("m2", "次の作業")).action).toBe("inject");
+    expect((await service.accept(message("m2", "次の作業"))).action).toBe("inject");
   });
 });
 
@@ -145,7 +145,7 @@ describe("handoff flow", () => {
     const handoffId = await startHandoff(service);
     expect(delivered[0]).toMatchObject({ sessionId: "s1" });
     expect(delivered[0]!.text).toContain(`/v1/delegation/sidecar/handoffs/${handoffId}/package`);
-    const held = service.accept(message("m2", "ついでにこれも"));
+    const held = await service.accept(message("m2", "ついでにこれも"));
     expect(held.action).toBe("held");
     expect(repo.countInputs("discord:-:111111:222222", ["held"])).toBe(2);
   });
@@ -153,8 +153,8 @@ describe("handoff flow", () => {
   it("switches to the successor, delivers held inputs in order and drains the predecessor", async () => {
     const service = new ConversationService(ports());
     const handoffId = await startHandoff(service);
-    service.accept(message("m2", "held one"));
-    service.accept(message("m3", "held two"));
+    await service.accept(message("m2", "held one"));
+    await service.accept(message("m3", "held two"));
 
     expect(await service.savePackage(handoffId, "other", PACKAGE)).toEqual({ ok: false, error: "not_handoff_owner" });
     const saved = await service.savePackage(handoffId, "s1", PACKAGE);
@@ -175,7 +175,7 @@ describe("handoff flow", () => {
     // きっかけの「次の作業」は引継ぎ本文で渡したので配達済み。
     expect(repo.countInputs(conversation.conversation_id, ["held"])).toBe(0);
 
-    expect(service.accept(message("m4", "after switch"))).toMatchObject({ action: "inject", sessionId: "s2" });
+    expect(await service.accept(message("m4", "after switch"))).toMatchObject({ action: "inject", sessionId: "s2" });
 
     activeSessions.delete("s1");
     await service.advance(handoffId);
@@ -203,9 +203,9 @@ describe("handoff flow", () => {
   it("returns to the predecessor on a stop instruction and redelivers held inputs", async () => {
     const service = new ConversationService(ports());
     const handoffId = await startHandoff(service);
-    service.accept(message("m2", "held"));
+    await service.accept(message("m2", "held"));
     delivered = [];
-    const decision = service.accept(message("m3", "停止"));
+    const decision = await service.accept(message("m3", "停止"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(repo.findHandoff(handoffId)).toMatchObject({ state: "aborted", error: "stopped_by_human" });

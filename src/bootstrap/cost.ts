@@ -1,8 +1,9 @@
-import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { CostBudgetRepo } from "../cost/cost-budget-repo.js";
 import { CostUsageTracker } from "../cost/usage-tracker.js";
+import { CostBlockSnapshot } from "../cost/cost-block-snapshot.js";
 import { cachedRecentLogTotals } from "../cost/log-totals-cache.js";
 import { readRecentAgyBudgetUsage } from "../cost/agy-recent-usage.js";
 import { cachedChannelCostReader } from "../cost/channel-cost-cache.js";
@@ -137,7 +138,7 @@ export function createCostLeaseWatchTick(deps: CostLeaseWatchDeps): () => void {
 }
 
 export interface CostRuntimeDeps {
-  db: Database.Database;
+  db: DbPort;
   sessionsRepo: SessionsRepo;
   getDailyTokenBudget: () => number;
   log?: { info: (msg: string) => void; warn: (msg: string) => void };
@@ -148,6 +149,11 @@ export interface CostRuntimeDeps {
 export interface CostRuntime {
   budgetRepo: CostBudgetRepo;
   tracker: CostUsageTracker;
+  /**
+   * 同期の判定へ渡す「予算を超えて止めているか」 の写し (cost-block-snapshot.ts)。 サンプラの起動・停止とは
+   * 別に、 呼ぶ側が start する (worker モードでも本体は DB を読み直す)。
+   */
+  blockSnapshot: CostBlockSnapshot;
   usageSamplesRepo: CostUsageSamplesRepo;
   limitSamplesRepo: CostLimitSamplesRepo;
   oneShotsRepo: CostOneShotCallsRepo;
@@ -166,6 +172,7 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
     enumerate: cachedRecentLogTotals,
     enumerateAgy: readRecentAgyBudgetUsage,
   });
+  const blockSnapshot = new CostBlockSnapshot({ readStatus: () => tracker.status(), log: deps.log });
   const usageSamplesRepo = new CostUsageSamplesRepo(deps.db);
   const limitSamplesRepo = new CostLimitSamplesRepo(deps.db);
   const oneShotsRepo = new CostOneShotCallsRepo(deps.db);
@@ -178,6 +185,7 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
   const sampleOnce = async (): Promise<void> => {
     try {
       await tracker.sample();
+      await blockSnapshot.refresh();
     } catch (e) {
       deps.log?.warn(`cost tracker sample failed: ${(e as Error).message}`);
     }
@@ -187,8 +195,8 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
     try {
       const active = deps.sessionsRepo.listSessions({ status: "active" });
       const nowSec = Math.floor(Date.now() / 1000);
-      usageSamplesRepo.insertMany(await collectUsageSamples(active, nowSec, cachedChannelCostReader));
-      usageSamplesRepo.pruneOlderThan(nowSec - USAGE_SAMPLE_RETENTION_SEC);
+      await usageSamplesRepo.insertMany(await collectUsageSamples(active, nowSec, cachedChannelCostReader));
+      await usageSamplesRepo.pruneOlderThan(nowSec - USAGE_SAMPLE_RETENTION_SEC);
     } catch (e) {
       deps.log?.warn(`usage sampler failed: ${(e as Error).message}`);
     }
@@ -198,13 +206,13 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
     try {
       const nowSec = Math.floor(Date.now() / 1000);
       const report = await (deps.collectReport ?? collectCostReport)(deps.sessionsRepo, { usageLog: deps.log });
-      const previous = limitSamplesRepo.listLatestByProvider();
+      const previous = await limitSamplesRepo.listLatestByProvider();
       const samples = withoutUnsourcedLimitSamples(collectLimitSamples(report, nowSec));
       const ownerClaude = await readOwnerClaudeLimitSample(Math.floor(Date.now() / 1000));
       const lastOwner = previous.find(s => s.provider === OWNER_CLAUDE_LIMIT_PROVIDER);
       if (ownerClaude && (!lastOwner || ownerClaude.ts > lastOwner.ts)) samples.push(ownerClaude);
-      limitSamplesRepo.insertMany(samples);
-      limitSamplesRepo.pruneOlderThan(nowSec - LIMIT_SAMPLE_RETENTION_SEC);
+      await limitSamplesRepo.insertMany(samples);
+      await limitSamplesRepo.pruneOlderThan(nowSec - LIMIT_SAMPLE_RETENTION_SEC);
     } catch (e) {
       deps.log?.warn(`cost limit sampler failed: ${(e as Error).message}`);
     }
@@ -213,6 +221,7 @@ export function createCostRuntime(deps: CostRuntimeDeps): CostRuntime {
   return {
     budgetRepo,
     tracker,
+    blockSnapshot,
     usageSamplesRepo,
     limitSamplesRepo,
     oneShotsRepo,

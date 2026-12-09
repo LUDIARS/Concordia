@@ -181,7 +181,7 @@ export class BountyFixService {
   /** hotfix の run を照合する: PR が出ていれば記録、失敗・停止は修正待ちへ戻す。 */
   private async reconcileHotfix(report: BountyReportRow): Promise<void> {
     if (!report.hotfix_run_id || !report.project_code) return;
-    const run = this.deps.delegation.findRun(report.hotfix_run_id);
+    const run = await this.deps.delegation.findRun(report.hotfix_run_id);
     if (!run) {
       if (report.hotfix_started_at !== null && this.now() - report.hotfix_started_at < LAUNCH_GRACE_MS) return;
       await this.returnToPending(report.id, report.hotfix_run_id, "run_not_found");

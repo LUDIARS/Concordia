@@ -5,7 +5,7 @@ import type { WebSsoGate } from "../web-sso/http-gate.js";
 
 const body = { role_name: "Clicker", action: "add", discord_user_ids: ["123456789012345678"], reason: "運用確認" };
 
-function fixture() {
+async function fixture() {
   const assignTeamRole = vi.fn<AssignTeamRole>(async () => ({ role_id: "role", dry_run: false, results: [] }));
   const webSso: WebSsoGate = {
     decide: async (header) => header("authorization") === "authorized-admin"
@@ -13,21 +13,21 @@ function fixture() {
       : { kind: "deny", status: 401, reason: "login required" },
     close: () => undefined,
   };
-  const { app, teams } = makeTestApp({ webSso, assignTeamRole });
+  const { app, teams } = await makeTestApp({ webSso, assignTeamRole });
   const team = teams.create({ name: "Clickers", slug: "clickers" });
   return { app, assignTeamRole, path: `/v1/teams/${team.id}`, team };
 }
 
 describe("team role assignments HTTP", () => {
   it("shares the existing administrator gate with team PATCH", async () => {
-    const { app, path, assignTeamRole } = fixture();
+    const { app, path, assignTeamRole } = await fixture();
     expect((await app.request(path, { method: "PATCH", body: JSON.stringify({ name: "Changed" }) })).status).toBe(401);
     expect((await app.request(`${path}/role-assignments`, { method: "POST", body: JSON.stringify(body) })).status).toBe(401);
     expect(assignTeamRole).not.toHaveBeenCalled();
   });
 
   it("uses the authenticated administrator identity and validates a 50-member maximum", async () => {
-    const { app, path, team, assignTeamRole } = fixture();
+    const { app, path, team, assignTeamRole } = await fixture();
     const perform = (value: object) => app.request(`${path}/role-assignments`, {
       method: "POST", body: JSON.stringify(value), headers: { authorization: "authorized-admin", "content-type": "application/json" },
     });

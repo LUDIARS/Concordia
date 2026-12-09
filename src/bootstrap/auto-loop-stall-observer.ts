@@ -20,13 +20,13 @@ export function createAutoLoopStallObserver(deps: {
   submittedPr(sessionId: string, branch: string): string | null;
   endSession(sessionId: string): Promise<void>;
 }): Pick<StampedeCutoffPorts, "observe" | "stopState" | "stop"> {
-  const runFor = (row: LoopTask) => {
-    const run = row.runId && deps.runs.findRun(row.runId);
+  const runFor = async (row: LoopTask) => {
+    const run = row.runId ? await deps.runs.findRun(row.runId) : null;
     return run && run.triggered_by === `auto-loop:${row.reference}` && run.child_session_id
       && (!row.stopSessionId || run.child_session_id === row.stopSessionId) ? run : null;
   };
-  const stopState: StampedeCutoffPorts["stopState"] = row => {
-    const run = runFor(row);
+  const stopState: StampedeCutoffPorts["stopState"] = async row => {
+    const run = await runFor(row);
     const session = run?.child_session_id && deps.sessions.findSession(run.child_session_id);
     if (!session || !run) return "unknown";
     if (isSessionEndPending(session.metadata)) return "pending";
@@ -35,7 +35,7 @@ export function createAutoLoopStallObserver(deps: {
       && (run.status === "running" || run.status === "spawned" || run.status === "blocked") ? "active" : "unknown";
   };
   const observe = async (row: LoopTask): Promise<CutoffObservation | null> => {
-    const run = runFor(row);
+    const run = await runFor(row);
     const id = run?.child_session_id;
     const session = id && deps.sessions.findSession(id);
     if (!run || !id || !session) return null;
@@ -68,8 +68,8 @@ export function createAutoLoopStallObserver(deps: {
   return {
     observe, stopState,
     async stop(row) {
-      const id = runFor(row)?.child_session_id;
-      if (id && stopState(row) === "active") await deps.endSession(id);
+      const id = (await runFor(row))?.child_session_id;
+      if (id && await stopState(row) === "active") await deps.endSession(id);
     },
   };
 }

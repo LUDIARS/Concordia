@@ -1,6 +1,6 @@
 /** @implements spec/feature/task-workflow-v3.md — CC-TF-SESSION-01 */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
@@ -43,7 +43,7 @@ function fixture() {
   const binding = { repoPath: REPO, project: "Concordia", projectId: "Cc", ownerId: "local-owner", tokenEnv: "TOKEN", teamId: null, subsidiaryId: null };
   const state = new TaskflowStateStore(db);
   const store = new ActioTaskStore(() => [binding], new ActioWorkflowClient({ request } as unknown as ActioTransport), state);
-  const delegation = new DelegationRepo(db);
+  const delegation = new DelegationRepo(testDbPort(db));
   const app = taskflowRouter({ store, state, sessions, delegation, prs: new PrRecordsRepo(db) });
   const create = (overrides: Partial<TaskCreateInput> = {}) => store.create({
     repoPath: REPO, subsidiaryId: null, sourceRef: "new", title: "task", body: "body", kind: "implementation", memoryLinks: [], ...overrides,
@@ -145,7 +145,7 @@ describe("task session provenance across API and Actio", () => {
     f.store.associate(task, "run1", null);
     const run = { id: "run1", child_session_id: "worker", subsidiary_id: null, spawn_cwd: REPO,
       spawn_worktree_path: null, args_json: JSON.stringify({ taskflow_reference: "actio:t1" }) } as DelegationRunRow;
-    vi.spyOn(f.delegation, "findRunByChildSession").mockReturnValue(run);
+    vi.spyOn(f.delegation, "findRunByChildSession").mockResolvedValue(run);
     await syncTaskSessionAssignment({ ...f, sessionId: "worker", ended: false });
     expect(f.task().pluginPayload).toMatchObject({ issued_by_session_id: "issuer", working_session_id: "worker" });
     await syncTaskSessionAssignment({ ...f, sessionId: "worker", ended: true });

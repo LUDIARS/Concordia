@@ -12,6 +12,7 @@ import { readRecentAgyBudgetUsage } from "./agy-recent-usage.js";
 import { decodeAgyGeneration } from "./agy-usage-metadata.js";
 import { accumulateAgyUsageWindows, totalAgyUsage } from "./agy-usage-policy.js";
 import { CostBudgetRepo } from "./cost-budget-repo.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 import { makeCachedChannelCostReader } from "./channel-cost-cache.js";
 import { readSessionContextObservation } from "./context-observation-reader.js";
 import { estimateSessionCostUsd } from "./session-cost.js";
@@ -137,7 +138,7 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
         CREATE TABLE cost_daily_usage(date_iso TEXT PRIMARY KEY, tokens INTEGER, updated_at INTEGER);
         CREATE TABLE cost_log_seen(log_path TEXT PRIMARY KEY, last_total INTEGER, updated_at INTEGER);
       `);
-      const repo = new CostBudgetRepo(ledger);
+      const repo = new CostBudgetRepo(testDbPort(ledger));
       const now = Date.now();
       const date = localDateIso(now);
       const tracker = new CostUsageTracker({
@@ -147,12 +148,12 @@ describe("Gemini usage from a synthetic agy SQLite conversation", () => {
       });
       insert(0, generation(2, start));
       await tracker.sample();
-      expect(repo.getDayTokens(date)).toBe(0);
+      expect(await repo.getDayTokens(date)).toBe(0);
       insert(1, generation(2, start + 1));
       await tracker.sample();
       await tracker.sample();
-      expect(repo.getDayTokens(date)).toBe(26945);
-      expect(tracker.status()).toMatchObject({ todayTokens: 26945, blocked: true });
+      expect(await repo.getDayTokens(date)).toBe(26945);
+      expect(await tracker.status()).toMatchObject({ todayTokens: 26945, blocked: true });
     } finally {
       ledger.close();
     }

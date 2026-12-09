@@ -12,8 +12,8 @@ function routesOf(app: unknown): string[] {
 }
 
 describe("app route registration modes", () => {
-  it("mounts core, chat, and cost routes by default", () => {
-    const routes = routesOf(makeTestApp().app);
+  it("mounts core, chat, and cost routes by default", async () => {
+    const routes = routesOf((await makeTestApp()).app);
     expect(routes).toEqual(expect.arrayContaining([
       "GET /health",
       "GET /v1/sessions",
@@ -27,7 +27,7 @@ describe("app route registration modes", () => {
   });
 
   it("omits chat routes when chatRoutes is disabled", async () => {
-    const app = makeTestApp({ chatRoutes: false }).app;
+    const app = (await makeTestApp({ chatRoutes: false })).app;
     const routes = routesOf(app);
     expect(routes).toContain("GET /v1/sessions");
     expect(routes.some((r) => r.includes("/v1/chat"))).toBe(false);
@@ -38,7 +38,7 @@ describe("app route registration modes", () => {
   });
 
   it("omits cost routes when costRoutes is disabled", async () => {
-    const app = makeTestApp({ costRoutes: false }).app;
+    const app = (await makeTestApp({ costRoutes: false })).app;
     const routes = routesOf(app);
     expect(routes).toContain("GET /v1/sessions");
     expect(routes.some((r) => r.includes("/v1/cost"))).toBe(false);

@@ -1,9 +1,14 @@
 /**
  * 引き継ぎ判定の入力 (delegation/handoff-task.ts) を delegation_runs と sessions から読む。
  * 読むだけで、run の状態は変えない。
+ *
+ * 引き継ぎの候補は非同期の口 (spec/design/db-port.md) 越しに読む。 isDelegationRunOver は taskflow の
+ * 同期の受け入れ判定 (TaskflowStateRepo.claimActioExecution のトランザクションの中) から呼ばれるので、
+ * その repo を口へ移す段まで同期のまま残す。
  */
 import type Database from "better-sqlite3";
 import { isRunOver, type HandoffCandidate } from "../delegation/handoff-task.js";
+import type { DbQueryable } from "./port/types.js";
 
 interface Row {
   id: string; args_json: string; spawn_branch: string | null; status: string;
@@ -16,10 +21,10 @@ function stringArg(args: unknown, key: string): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-export function listTaskRunsOnBranch(db: Database.Database, branch: string, limit = 50): HandoffCandidate[] {
-  const rows = db.prepare(`SELECT r.id, r.args_json, r.spawn_branch, r.status, r.created_at, s.status AS session_status
+export async function listTaskRunsOnBranch(db: DbQueryable, branch: string, limit = 50): Promise<HandoffCandidate[]> {
+  const rows = await db.query<Row>(`SELECT r.id, r.args_json, r.spawn_branch, r.status, r.created_at, s.status AS session_status
       FROM delegation_runs r LEFT JOIN sessions s ON s.id = r.child_session_id
-     WHERE r.spawn_branch = ? ORDER BY r.created_at DESC LIMIT ?`).all(branch, limit) as Row[];
+     WHERE r.spawn_branch = ? ORDER BY r.created_at DESC LIMIT ?`, [branch, limit]);
   return rows.map((row) => {
     let args: unknown = null;
     try { args = JSON.parse(row.args_json); } catch { args = null; }

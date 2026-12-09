@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { delegationRouter } from "./delegation.js";
 import type { DelegationService } from "../delegation/service.js";
@@ -15,7 +15,7 @@ function makeApp(result: Awaited<ReturnType<DelegationService["invoke"]>>) {
   const calls: InvokeInput[] = [];
   const service = { invoke: async (input: InvokeInput) => { calls.push(input); return result; } } as unknown as DelegationService;
   const app = new Hono();
-  app.route("/v1/delegation", delegationRouter({ repo: new DelegationRepo(makeTestDb()), service }));
+  app.route("/v1/delegation", delegationRouter({ repo: new DelegationRepo(testDbPort(makeTestDb())), service }));
   return { app, calls };
 }
 

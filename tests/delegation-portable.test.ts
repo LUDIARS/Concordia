@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { DelegationRepo } from "../src/db/delegation-repo.js";
 import { DelegationService } from "../src/delegation/service.js";
 import { delegationRouter } from "../src/api/delegation.js";
@@ -12,7 +12,7 @@ import {
 
 function makeApp() {
   const db = makeTestDb();
-  const repo = new DelegationRepo(db);
+  const repo = new DelegationRepo(testDbPort(db));
   const service = new DelegationService({ refuseLaunch: () => null, repo, spawn: () => ({ ok: true, pid: 1, command: [] }) });
   const app = new Hono();
   app.route("/v1/delegation", delegationRouter({ repo, service }));
@@ -20,10 +20,10 @@ function makeApp() {
 }
 
 describe("portable delegation (round-trip)", () => {
-  it("templateToPortable は kind/version + project/default_cwd を含む", () => {
+  it("templateToPortable は kind/version + project/default_cwd を含む", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const row = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const row = await repo.createTemplate({
       call_name: "fix-bug", title: "バグ修正", target_provider: "codex",
       prompt_template: "${desc}", default_cwd: "E:/x", project: "Pictor",
       input_schema: [{ name: "desc", type: "string", required: true }],
@@ -54,7 +54,7 @@ describe("GET /v1/delegation/templates/:id/export + POST import", () => {
   beforeEach(() => { const m = makeApp(); app = m.app; repo = m.repo; });
 
   it("export → import で同等の新規テンプレが立つ (call_name は自動採番で衝突回避)", async () => {
-    const src = repo.createTemplate({
+    const src = await repo.createTemplate({
       call_name: "refactor", title: "リファクタ", target_provider: "claude",
       prompt_template: "do ${what}", default_cwd: "E:/r", project: "Ergo",
       input_schema: [{ name: "what", type: "string", required: true }],

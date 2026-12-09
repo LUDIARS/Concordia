@@ -50,7 +50,7 @@ export interface DepartmentsApiDeps {
   /** provider 名の妥当性 (spawner の対応 provider)。 */
   isKnownProvider: (provider: string) => boolean;
   /** 委託テンプレートが存在して有効か。 */
-  isActiveTemplate: (callName: string) => boolean;
+  isActiveTemplate: (callName: string) => boolean | Promise<boolean>;
   globalOutput?: () => Parameters<typeof effectiveDepartmentOutput>[2];
 }
 
@@ -76,7 +76,7 @@ export function departmentsRouter(deps: DepartmentsApiDeps): Hono {
   app.post("/", async (c) => {
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_department", detail: parsed.error.flatten() }, 400);
-    const launchError = validateLaunch(deps, parsed.data.settings);
+    const launchError = await validateLaunch(deps, parsed.data.settings);
     if (launchError) return c.json(launchError, 400);
     return respond(c, deps.service.create({ ...parsed.data, subsidiary_id: parsed.data.subsidiary_id ?? null }), 201);
   });
@@ -85,7 +85,7 @@ export function departmentsRouter(deps: DepartmentsApiDeps): Hono {
     const parsed = PatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_department", detail: parsed.error.flatten() }, 400);
     if (parsed.data.settings) {
-      const launchError = validateLaunch(deps, parsed.data.settings);
+      const launchError = await validateLaunch(deps, parsed.data.settings);
       if (launchError) return c.json(launchError, 400);
     }
     return respond(c, deps.service.update(c.req.param("id"), parsed.data), 200);
@@ -124,12 +124,12 @@ export function serializeDepartment(row: DepartmentRow, global?: Parameters<type
   };
 }
 
-function validateLaunch(deps: DepartmentsApiDeps, settings: DepartmentSettings): { error: string; detail: string } | null {
+async function validateLaunch(deps: DepartmentsApiDeps, settings: DepartmentSettings): Promise<{ error: string; detail: string } | null> {
   const { provider, template } = settings.launch;
   if (provider && !deps.isKnownProvider(provider)) {
     return { error: "invalid_department", detail: `unknown provider: ${provider}` };
   }
-  if (template && !deps.isActiveTemplate(template)) {
+  if (template && !(await deps.isActiveTemplate(template))) {
     return { error: "invalid_department", detail: `unknown or inactive template: ${template}` };
   }
   return null;

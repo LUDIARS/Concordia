@@ -27,7 +27,7 @@ beforeEach(() => {
   });
   app = delegationSidecarRouter({
     records,
-    listRunsByParentSession: () => [],
+    listRunsByParentSession: async () => [],
     conversations: { service, repo: conversations },
     resolveScope: () => "",
     now: () => 1_000,

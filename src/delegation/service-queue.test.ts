@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { DelegationService } from "./service.js";
 import { DelegationQueue } from "./queue.js";
@@ -22,10 +22,10 @@ describe("delegation queue × service", () => {
   let spawnCalls: number;
   let maxConcurrency: number;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     promptsDir = mkdtempSync(join(tmpdir(), "concordia-queue-"));
-    repo = new DelegationRepo(makeTestDb());
-    repo.upsertTemplate({
+    repo = new DelegationRepo(testDbPort(makeTestDb()));
+    await repo.upsertTemplate({
       call_name: "impl-from-design",
       title: "実装",
       target_provider: "codex",
@@ -99,7 +99,7 @@ describe("delegation queue × service", () => {
       args: { task: "A", taskflow_reference: "actio:task" },
     });
     expect(result).toMatchObject({ ok: true, queued: true, run: { id: "scheduled-run", status: "queued" } });
-    expect(JSON.parse(repo.findRun("scheduled-run")!.args_json)).toMatchObject({ taskflow_reference: "actio:task" });
+    expect(JSON.parse((await repo.findRun("scheduled-run"))!.args_json)).toMatchObject({ taskflow_reference: "actio:task" });
   });
 
   it("上限に達していたら spawn せず queued にする (prompt file も作らない)", async () => {
@@ -133,10 +133,10 @@ describe("delegation queue × service", () => {
     if (!first.ok || !second.ok) return;
 
     // 1 件目が完了 → スロットが空く。
-    repo.updateRunStatus(first.run.id, "completed");
+    await repo.updateRunStatus(first.run.id, "completed");
     await queue.drain();
 
-    const after = repo.findRun(second.run.id)!;
+    const after = (await repo.findRun(second.run.id))!;
     expect(after.status).toBe("spawned");
     expect(after.spawn_pid).toBe(4242);
     expect(after.spawn_worktree_state).toBe("none-by-design");
@@ -158,7 +158,7 @@ describe("delegation queue × service", () => {
   });
 
   it("rechecks quota at dequeue and records the replacement provider", async () => {
-    repo.upsertTemplate({ call_name: "astra", title: "Astra", target_provider: "codex",
+    await repo.upsertTemplate({ call_name: "astra", title: "Astra", target_provider: "codex",
       model: "gpt-6-astra", prompt_template: "${task}", input_schema: [] });
     let claudeUsed = 0;
     const windows = (used: number) => [{ used, reset: null }, { used, reset: null }];
@@ -175,7 +175,7 @@ describe("delegation queue × service", () => {
     claudeUsed = 100;
     maxConcurrency = 2;
     await queue.drain();
-    expect(repo.findRun(queued.run.id)).toMatchObject({ status: "spawned",
+    expect(await repo.findRun(queued.run.id)).toMatchObject({ status: "spawned",
       target_provider: "codex", effective_model: "gpt-6-astra" });
   });
 });

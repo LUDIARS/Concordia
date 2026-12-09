@@ -23,12 +23,11 @@ async function main(): Promise<void> {
     else log.warn({ err }, message);
   });
   const config = loadConfig();
-  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
-  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  // DB は口の上で開く (migration も口の上で当てる)。 control のジョブの repo は口を使う。 まだ同期で書かれた
+  // セッションの repo へは、 移行の間の橋渡しで同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(config.dbPath);
-  const db = legacySqliteDatabase(dbPort);
-  const jobs = new ControlJobsRepo(db);
-  const sessions = new SessionsRepo(db);
+  const jobs = new ControlJobsRepo(dbPort);
+  const sessions = new SessionsRepo(legacySqliteDatabase(dbPort));
   const worker = new ControlJobWorker(jobs, {
     owner: `${hostname()}:${process.pid}`,
     executor: makeControlJobExecutor({ sessions }),

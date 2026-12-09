@@ -155,7 +155,7 @@ describe("reapZombieRuns", () => {
 });
 
 describe("scanFinishedRuns", () => {
-  const runs = { listFinishedRunsWithChildSession: () => [run({})] };
+  const runs = { listFinishedRunsWithChildSession: async () => [run({})] };
   const sessions = { findSession: () => session(4242) };
 
   it("does nothing while disabled", async () => {

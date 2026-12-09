@@ -35,6 +35,8 @@ import { personalContractInjectAllowed, unattendedInputAllowed } from "../person
 import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
 import { openDbPort, closeDb } from "../db/index.js";
 import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
+import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
+import { DelegationTemplatePromptSyncStore } from "../db/delegation-template-prompt-sync-store.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
@@ -753,7 +755,7 @@ export async function startBackend(): Promise<BackendHandle> {
   if (retiredConsultEnv.length > 0) {
     log.warn(`retired consult env is set and ignored (limits moved to the organization key budget): ${retiredConsultEnv.join(", ")}`);
   }
-  const controlJobs = new ControlJobsRepo(db);
+  const controlJobs = new ControlJobsRepo(dbPort);
   // プロセス再起動時は in-memory の WS 接続が全部消えているので、
   // sessions.ws_clients を 0 にリセットして整合性を保つ.
   const tasks = new TasksRepo(db);
@@ -926,7 +928,9 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   sweepSiteActivityRetention();
   setInterval(sweepSiteActivityRetention, 24 * 60 * 60 * 1000).unref();
-  const delegationRepo = new DelegationRepo(db);
+  const delegationRepo = new DelegationRepo(dbPort);
+  // 同期の表示面 (チャットの読みモデル・依頼窓口) が読む委託の run (C-4 で口へ移す)。
+  const delegationRunSync = new DelegationRunSyncReader(db);
   const modelCatalog = new ModelCatalogRepo(db);
   const subsidiaryRepo = new SubsidiaryRepo(db);
   const harnessRepo = new HarnessRulesRepo(db);
@@ -937,7 +941,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const harnessAuditRepo = new HarnessAuditRepo(db);
   const harnessBlackbox = createHarnessBlackbox(db);
   const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
   const publicUrlForDelegation = `http://${cfg.host}:${cfg.port}`;
   const excubitorClient = new ExcubitorClient();
   const contextLinks = createContextLinkResolver(excubitorClient);
@@ -1195,8 +1199,8 @@ export async function startBackend(): Promise<BackendHandle> {
     // 実装委託の追跡タスク起票先。 memoriaClient はこの後で組むので遅延解決にする。
     taskStore: () => taskStore,
     // 引き継ぎの自動判定 (同じ repo/branch で終わった前の run の task を続ける)。
-    findHandoffReference: (target) => target.branch
-      ? selectHandoffReference(listTaskRunsOnBranch(db, target.branch), target) : null,
+    findHandoffReference: async (target) => target.branch
+      ? selectHandoffReference(await listTaskRunsOnBranch(dbPort, target.branch), target) : null,
     // パートタイマーの最終報告へ付ける管理者メンション。 以前は「委託先が
     // GET /v1/admin/state を引いて自分で埋める」手順を本文に書いていたが、 変数展開で
     // 空へ潰れて `<@> ` が届いていた。 Cc が知っている値は Cc が埋める。
@@ -1960,7 +1964,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // コスト予算 (日次トークン上限) — 全ログ走査でトークン消費を蓄積し、 超過で
   // Concordia 発の命令 (spawn / dispatcher / rule engine / proposer) を止める。
   const costRuntime = createCostRuntime({
-    db,
+    db: dbPort,
     sessionsRepo: repo,
     getDailyTokenBudget: () => adminState.getDailyTokenBudget(),
     log,
@@ -1969,7 +1973,11 @@ export async function startBackend(): Promise<BackendHandle> {
   const usageSamplesRepo = costRuntime.usageSamplesRepo;
   const costLimitSamplesRepo = costRuntime.limitSamplesRepo;
   const costOneShotsRepo = costRuntime.oneShotsRepo;
-  const isCostBlocked = () => (costMode === "off" ? false : costRuntime.tracker.isBlocked());
+  // 同期の判定 (dispatcher・rule engine など) は、 DB から周期で読み直す写しを見る (cost-block-snapshot.ts)。
+  // 判定を使い始める前に 1 回読んでおく。
+  await costRuntime.blockSnapshot.refresh();
+  costRuntime.blockSnapshot.start();
+  const isCostBlocked = () => (costMode === "off" ? false : costRuntime.blockSnapshot.isBlocked());
 
   // バグバウンティの受付より後段 (仕分け・再審・修正・反映確認・管理面・公開面、bug-bounty.md §5-§8.2)。
   bountyRuntime = createBountyRuntime({
@@ -2247,7 +2255,7 @@ export async function startBackend(): Promise<BackendHandle> {
     escalationsRepo: escalations,
     prRecordsRepo: prs,
     hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
-    delegationRepo,
+    delegationRepo: delegationRunSync,
   });
 
   // observability (サービス監視 / catalog / auto-fix) は Excubitor (port 17332) に
@@ -2526,8 +2534,9 @@ export async function startBackend(): Promise<BackendHandle> {
       isStalled: (id) => controlRuntime.api.boardRows().some((row) => row.session_id === id && row.status === "stalled"),
       lastFrame: (id) => transcriptLogs.listBySession(id, { tail: true, limit: 1 })[0] ?? null,
       delegation: {
-        findRun: (trigger) => delegationRepo.findRunByTriggeredBy(trigger),
-        findRunByChild: (id) => delegationRepo.findRunByChildSession(id),
+        // 依頼窓口のカード・Discord は同期で読むので同期の読み口 (C-4 で口へ移す)。
+        findRun: (trigger) => delegationRunSync.findRunByTriggeredBy(trigger),
+        findRunByChild: (id) => delegationRunSync.findRunByChildSession(id),
         invoke: (input) => delegationService.invoke(input),
         childStopped: (id) => repo.findSession(id)?.status === "ended",
       },
@@ -2552,6 +2561,7 @@ export async function startBackend(): Promise<BackendHandle> {
     humanRequestDone: v5.humanRequestDone,
     backlogAdmission: createBacklogAdmission(excubitorClient, () => readActioChatSecret(process.env)),
     db,
+    delegation: delegationRepo,
     onHumanReturn: notifyHumanReturn,
     readModel: chatReadModel,
     chatRepo: chat,
@@ -3470,8 +3480,8 @@ export async function startBackend(): Promise<BackendHandle> {
     trackPostListenHandle(
       startStalledSessionNudge({
         repo,
-        activeDelegationRunId: (session) => {
-          const run = delegationRepo.findRunByChildSession(session.id);
+        activeDelegationRunId: async (session) => {
+          const run = await delegationRepo.findRunByChildSession(session.id);
           return run && ["launching", "spawned", "running"].includes(run.status) ? run.id : null;
         },
         progressLimits: { maxContinuations: cfg.goalAndGoMaxContinuations, maxRuntimeSec: cfg.goalAndGoMaxRuntimeSec },
@@ -3683,7 +3693,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // run の終局報告後も残留した子セッションを猶予後に自動終了する (workflow toggle 非対象)。
   trackPostListenHandle(startParttimerClockout({
     runs: delegationRepo,
-    categoryOf: (callName) => delegationRepo.findTemplateByCallName(callName)?.category ?? null,
+    categoryOf: async (callName) => (await delegationRepo.findTemplateByCallName(callName))?.category ?? null,
     sessions: repo,
     endSession: async (sessionId) => {
       const res = await fetch(`${concordiaBaseUrl()}/v1/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
@@ -3779,7 +3789,7 @@ export async function startBackend(): Promise<BackendHandle> {
       kaizenStore,
       kaizenProjectCodes: () => [...kaizenProjects().keys()].sort(),
       delegation: delegationService,
-      templateTitle: (callName) => delegationRepo.findTemplateByCallName(callName)?.title ?? null,
+      templateTitle: async (callName) => (await delegationRepo.findTemplateByCallName(callName))?.title ?? null,
       workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
       serviceStatus: () => serviceStatusClient.get(),
       post: (text) => controlRuntime.postAlert(text),
@@ -3887,11 +3897,11 @@ export async function startBackend(): Promise<BackendHandle> {
     const ready = await runBootPhases([
       {
         name: "seed-domain-data",
-        run: () => {
+        run: async () => {
           seedDefaultRules(rules);
           const delegationIdentifiers = adminState.getDelegationIdentifiers();
           majorInjectEditor.migrateKnownSeedTemplates(delegationIdentifiers);
-          seedDelegationTemplates(delegationRepo, delegationIdentifiers);
+          await seedDelegationTemplates(delegationRepo, delegationIdentifiers);
           adminState.migrateCronJobOverride(
             "ludiars-review-daily",
             "ludiars-review-weekly",
@@ -4155,6 +4165,7 @@ export async function startBackend(): Promise<BackendHandle> {
     clearInterval(workflowWorkerWatch);
   });
   resources.own("cost runtime", () => costRuntime.stop());
+  resources.own("cost block snapshot", () => costRuntime.blockSnapshot.stop());
   resources.own("taskflow status reconcile", () => taskStatusReconcile.stop());
   resources.own("bug bounty", () => bountyLoop.stop());
   resources.own("org budget", () => orgBudget.stop());

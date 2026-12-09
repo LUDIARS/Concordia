@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
 import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
-type Env = ReturnType<typeof makeTestApp>;
+type Env = Awaited<ReturnType<typeof makeTestApp>>;
 
 function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(env.app.request("/v1/admin/spawn-session", {
@@ -37,9 +37,9 @@ describe("department-aware spawn", () => {
   let env: Env;
   let spawnCalls: SpawnRequest[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     spawnCalls = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 321, command: ["wt.exe", request.provider] };
@@ -154,9 +154,9 @@ describe("department-aware spawn", () => {
 describe("department-aware delegation invoke", () => {
   let env: Env;
 
-  beforeEach(() => {
-    env = makeTestApp();
-    env.delegation.createTemplate({
+  beforeEach(async () => {
+    env = await makeTestApp();
+    await env.delegation.createTemplate({
       call_name: "dept-invoke",
       title: "Department invoke",
       target_provider: "claude",
@@ -182,7 +182,7 @@ describe("department-aware delegation invoke", () => {
     const response = await invoke({ department: created.department.id });
     expect(response.status).toBe(200);
     const body = await response.json() as { run: { id: string } };
-    expect(env.delegation.findRun(body.run.id)?.department_id).toBe(created.department.id);
+    expect((await env.delegation.findRun(body.run.id))?.department_id).toBe(created.department.id);
   });
 
   it("rejects a department owned by another organization", async () => {

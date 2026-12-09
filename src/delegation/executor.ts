@@ -9,26 +9,26 @@ export async function executeQueuedRun(input: {
   launch: (payload: QueuePayload) => Promise<LaunchResult>;
 }): Promise<void> {
   const claim = delegationQueueClaim(input.run);
-  const fail = (error: string): void => {
-    const updated = input.repo.markRunSpawned(input.run.id, {
+  const fail = async (error: string): Promise<void> => {
+    const updated = await input.repo.markRunSpawned(input.run.id, {
       status: "spawn_failed", spawn_pid: null, spawn_command: null, error,
     }, claim);
     emitDelegationRunChanged(updated);
   };
   if (!input.run.queue_payload_json) {
-    fail("queue payload missing (起動入力が失われているため再実行できません)");
+    await fail("queue payload missing (起動入力が失われているため再実行できません)");
     return;
   }
   let payload: QueuePayload;
   try {
     payload = JSON.parse(input.run.queue_payload_json) as QueuePayload;
   } catch (error) {
-    fail(`queue payload broken: ${(error as Error).message}`);
+    await fail(`queue payload broken: ${(error as Error).message}`);
     return;
   }
   const launch = await input.launch(payload);
   if (!launch.ok) {
-    fail(launch.error);
+    await fail(launch.error);
     return;
   }
   const outcome: RunSpawnOutcome = {
@@ -51,10 +51,10 @@ export async function executeQueuedRun(input: {
   };
   // 起票できた追跡タスクは run へ焼く (未関連のときだけ書かれる = 二重起票なし)。
   if (launch.memoria_task) {
-    input.repo.recordMemoriaTask(input.run.id, launch.memoria_task.id, launch.memoria_task.url);
+    await input.repo.recordMemoriaTask(input.run.id, launch.memoria_task.id, launch.memoria_task.url);
   }
   if (launch.bundled_docs.length > 0) {
-    input.repo.recordBundledDocs(input.run.id, launch.bundled_docs);
+    await input.repo.recordBundledDocs(input.run.id, launch.bundled_docs);
   }
-  emitDelegationRunChanged(input.repo.markRunSpawned(input.run.id, outcome, claim));
+  emitDelegationRunChanged(await input.repo.markRunSpawned(input.run.id, outcome, claim));
 }

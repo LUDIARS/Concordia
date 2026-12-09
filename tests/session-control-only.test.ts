@@ -26,8 +26,8 @@ function jsonPost(path: string, body: unknown): [string, RequestInit] {
 describe("セッションコントロールのみ構成 (全ワークフロー無効)", () => {
   let env: TestAppEnv;
 
-  beforeEach(() => {
-    env = makeTestApp();
+  beforeEach(async () => {
+    env = await makeTestApp();
     for (const key of WORKFLOW_KEYS) env.adminState.setWorkflowEnabled(key, false);
   });
 
@@ -153,7 +153,7 @@ describe("セッションコントロールのみ構成 (全ワークフロー�
       expect(r.status).toBe(202);
       const body = await r.json() as { status: string; job_id: string };
       expect(body.status).toBe("queued");
-      expect(env.controlJobs.findById(body.job_id)?.status).toBe("queued");
+      expect((await env.controlJobs.findById(body.job_id))?.status).toBe("queued");
       expect(env.repo.findSession(SESSION_ID)?.status).toBe("ended");
     } finally {
       if (previous === undefined) delete process.env.CONCORDIA_DISABLE_CLAUDE;

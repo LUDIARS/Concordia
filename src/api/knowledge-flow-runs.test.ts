@@ -11,8 +11,8 @@ function run(patch: Partial<DelegationRunRow>): DelegationRunRow {
 
 function setup(found: DelegationRunRow | null, metadata: string | null | undefined = '{"lictor_pid":10}') {
   const deps = {
-    findRun: vi.fn((id: string) => (found && found.id === id ? found : null)),
-    closeRun: vi.fn((id: string, outcome: "completed" | "failed") => ({ ...found!, id, status: outcome }) as DelegationRunRow),
+    findRun: vi.fn(async (id: string) => (found && found.id === id ? found : null)),
+    closeRun: vi.fn(async (id: string, outcome: "completed" | "failed") => ({ ...found!, id, status: outcome }) as DelegationRunRow),
     childStartedAt: vi.fn(() => 1_000),
     childMetadata: vi.fn<KnowledgeFlowRunDeps["childMetadata"]>(() => metadata),
     stopProcesses: vi.fn(async () => ({ ok: true, stopped: [10], alreadyStopped: [], failed: [] })),

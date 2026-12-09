@@ -13,6 +13,8 @@ import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
 import { openDbPort, closeDb } from "./db/index.js";
 import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
+import { DelegationRunSyncReader } from "./db/delegation-run-sync-reader.js";
+import { DelegationTemplatePromptSyncStore } from "./db/delegation-template-prompt-sync-store.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
 import { createContextLinkResolver } from "./control/inject-context-links.js";
@@ -250,9 +252,9 @@ async function main(): Promise<void> {
   const reconcileTimer = setInterval(reconcileMissedSessions, RECONCILE_INTERVAL_MS);
   reconcileTimer.unref?.();
 
-  const delegationRepo = new DelegationRepo(db);
+  const delegationRepo = new DelegationRepo(dbPort);
   const injectManualsRepo = new InjectManualsRepo(db);
-  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, delegationRepo);
+  const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(db), injectManualsRepo, new DelegationTemplatePromptSyncStore(db));
   const federationSettings = new SqliteSettingsStore(db);
   const excubitor = new ExcubitorClient();
   const actioTransport = new ActioTransport(excubitor, () => undefined);
@@ -306,13 +308,14 @@ async function main(): Promise<void> {
     escalationsRepo: new EscalationRepo(db),
     prRecordsRepo: prs,
     hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
-    delegationRepo,
+    delegationRepo: new DelegationRunSyncReader(db),
   });
 
   const discordGatewayPool = new DiscordGatewayPool();
   const discordDeps: DiscordBotDeps = {
     listAutoLoopCategories: () => listActioCategories(actioTransport),
     db,
+    delegation: delegationRepo,
     readModel,
     chatRepo: chat,
     // 指定チャンネルの発言とお知らせをサービスへ中継し、 お知らせへの応答は LINE へ push する

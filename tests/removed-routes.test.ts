@@ -15,20 +15,20 @@ describe("removed dead API routes", () => {
     ["POST", "/v1/processes/stop-all"],
     ["DELETE", "/v1/processes/anything"],
   ] as const)("returns 404 for %s %s", async (method, path) => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request(path, { method });
     expect(response.status).toBe(404);
   });
 
   it("keeps the read-only processes list", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/processes");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ processes: [] });
   });
 
   it("removes authenticated spawn helper GET /v1/spawn/recent", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const token = readFileSync(join(env.logsDir, ".spawn.token"), "utf8").trim();
     const response = await env.app.request("/v1/spawn/recent", {
       headers: { authorization: `Bearer ${token}` },
@@ -37,7 +37,7 @@ describe("removed dead API routes", () => {
   });
 
   it("returns 404 for removed spawn mutations", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const token = readFileSync(join(env.logsDir, ".spawn.token"), "utf8").trim();
     const response = await env.app.request("/v1/spawn/preview", {
       method: "POST",

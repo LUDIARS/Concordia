@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ChatRepo } from "../db/chat-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
+import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
 import { SessionTaskRecordsRepo } from "../db/session-task-records-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -29,7 +30,7 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
   beforeEach(() => {
     const db = makeTestDb();
     sessions = new SessionsRepo(db);
-    delegation = new DelegationRepo(db);
+    delegation = new DelegationRepo(testDbPort(db));
     transcriptLogs = new TranscriptLogsRepo(db);
     readModel = makeChatReadModel({
       chatRepo: new ChatRepo(db),
@@ -37,7 +38,7 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       sessionTaskRecordsRepo: new SessionTaskRecordsRepo(db),
       tasksRepo: new TasksRepo(db),
       prRecordsRepo: new PrRecordsRepo(db),
-      delegationRepo: delegation,
+      delegationRepo: new DelegationRunSyncReader(db),
     });
   });
 
@@ -76,8 +77,8 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
     expect(snapshot).not.toHaveProperty("costBadge");
   });
 
-  it("runtime model review の metadata は delegation 起動時の設定より優先する", () => {
-    delegation.createRun({
+  it("runtime model review の metadata は delegation 起動時の設定より優先する", async () => {
+    await delegation.createRun({
       id: "run-runtime-review",
       template_id: null,
       call_name: "codex-impl",

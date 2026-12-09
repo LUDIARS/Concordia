@@ -233,7 +233,7 @@ describe("handleConsultMembership", () => {
 });
 
 describe("handleConsultWrap", () => {
-  function wrap(ctx: ReturnType<typeof setup>, actorId: string) {
+  function wrap(ctx: Awaited<ReturnType<typeof setup>>, actorId: string) {
     const replies: Array<Record<string, unknown>> = [];
     const interaction = {
       channelId: "chan-1",

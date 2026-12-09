@@ -3,7 +3,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 describe("/v1/sessions/:id/goal-and-go", () => {
   it("persists an explicit opt-in and preserves other session metadata", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.repo.insertSession({
       id: "gng-1",
       provider: "codex-cli",
@@ -38,7 +38,7 @@ describe("/v1/sessions/:id/goal-and-go", () => {
   });
 
   it("rejects an invalid flag and returns 404 for an unknown session", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.repo.insertSession({
       id: "gng-2",
       provider: "claude-code",

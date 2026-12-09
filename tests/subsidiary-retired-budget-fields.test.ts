@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { subsidiaryRouter } from "../src/api/subsidiary.js";
 import { DelegationRepo } from "../src/db/delegation-repo.js";
 import { SubsidiaryRepo } from "../src/db/subsidiary-repo.js";
@@ -15,7 +15,7 @@ function makeApp() {
   const repo = new SubsidiaryRepo(db);
   const app = new Hono().route("/v1/subsidiaries", subsidiaryRouter({
     repo,
-    delegationRepo: new DelegationRepo(db),
+    delegationRepo: new DelegationRepo(testDbPort(db)),
     manager: { isRunning: () => false, stop: async () => ({ ok: true }) } as never,
     secretBox: { encrypt: (s: string) => s, decrypt: (s: string) => s } as never,
     teams: new TeamsRepo(db),

@@ -19,7 +19,7 @@ export interface CostDeps {
   costOneShots: CostOneShotCallsRepo;
   subsidiary?: SubsidiaryRepo;
   adminState: AdminState;
-  costStatus?: () => CostBudgetStatus;
+  costStatus?: () => Promise<CostBudgetStatus>;
   costOverviewSource?: "live" | "samples";
 }
 
@@ -49,8 +49,8 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
     }),
   );
 
-  app.get("/v1/admin/cost-budget", (c) => {
-    const status = deps.costStatus?.() ?? null;
+  app.get("/v1/admin/cost-budget", async (c) => {
+    const status = (await deps.costStatus?.()) ?? null;
     return c.json({
       daily_token_budget: deps.adminState.getDailyTokenBudget(),
       today_tokens: status?.todayTokens ?? 0,
@@ -64,7 +64,7 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
       return c.json({ error: "body.daily_token_budget (number, 0=disabled) required" }, 400);
     }
     deps.adminState.setDailyTokenBudget(body.daily_token_budget);
-    const status = deps.costStatus?.() ?? null;
+    const status = (await deps.costStatus?.()) ?? null;
     return c.json({
       daily_token_budget: deps.adminState.getDailyTokenBudget(),
       today_tokens: status?.todayTokens ?? 0,

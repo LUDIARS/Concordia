@@ -5,9 +5,8 @@
  *
  * 期間の env が不正なら組み立ての時点で投げる (起動時に気付ける。黙って既定に戻さない)。
  *
- * DB は非同期の口 (spec/design/db-port.md) 越しに触る。 まだ同期で書かれた repo (ワンショットの記録・組織キー
- * 予算) は、 移行の間の橋渡し (`legacySqliteDatabase`) で同じ接続を受け取る。 それらの repo を口へ移す
- * タスク (C-3・C-5) で、 この橋渡しを消す。
+ * DB は非同期の口 (spec/design/db-port.md) 越しに触る。 まだ同期で書かれた repo (組織キー予算) は、 移行の
+ * 間の橋渡し (`legacySqliteDatabase`) で同じ接続を受け取る。 その repo を口へ移すタスクで、 この橋渡しを消す。
  */
 
 import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
@@ -54,8 +53,7 @@ export { ORG_BUDGET_ADMIN_LOG_DAYS, ORG_BUDGET_PERSON_MARK_DAYS } from "./org-bu
 
 function dbSteps(db: DbPort, nowMs: () => number): RetentionDbStep[] {
   const expiry = new RetentionExpiryRepo(db);
-  // 移行の間の橋渡し (C-3 でワンショットの記録を口へ移すまで)。
-  const oneShots = new CostOneShotCallsRepo(legacySqliteDatabase(db));
+  const oneShots = new CostOneShotCallsRepo(db);
   const body = (policy: RetentionPolicy) => policy.humanMessageBodyDays;
   const metadata = (policy: RetentionPolicy) => policy.personalMetadataDays;
   return [
@@ -69,8 +67,8 @@ function dbSteps(db: DbPort, nowMs: () => number): RetentionDbStep[] {
     { name: "chat-reactions", days: body, run: (cutoff, limit) => expiry.deleteReactions(cutoff, limit) },
     { name: "discord-message-map", days: body, run: (cutoff, limit) => expiry.deleteDiscordMessageMap(cutoff, limit) },
     { name: "federation-outbox", days: body, run: (cutoff, limit) => expiry.deleteFederationOutbox(cutoff, limit) },
-    { name: "one-shot-prompts", days: (p) => p.oneShotPromptDays, run: async (cutoff, limit) => oneShots.clearPromptsOlderThan(cutoff, limit, nowMs()) },
-    { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: async (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
+    { name: "one-shot-prompts", days: (p) => p.oneShotPromptDays, run: (cutoff, limit) => oneShots.clearPromptsOlderThan(cutoff, limit, nowMs()) },
+    { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
     { name: "chat-ids", days: metadata, run: (cutoff, limit) => expiry.stripChatIds(cutoff, limit) },
     { name: "conversation-authors", days: metadata, run: (cutoff, limit) => expiry.stripConversationAuthors(cutoff, limit) },
     { name: "consult-api-requester-ids", days: metadata, run: (cutoff, limit) => expiry.stripConsultApiRequesterIds(cutoff, limit) },

@@ -8,7 +8,7 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionTaskRecordsRepo } from "../db/session-task-records-repo.js";
 import type { TasksRepo } from "../db/tasks-repo.js";
 import type { PrRecordsRepo } from "../db/pr-records-repo.js";
-import type { DelegationRepo } from "../db/delegation-repo.js";
+import type { DelegationRunSyncReads } from "../db/delegation-run-sync-reader.js";
 import { estimateContextTokens, formatContextBadge } from "../cost/context-estimate.js";
 import { readGoalFromMetadata, formatGoalBadge } from "../control/goal.js";
 import { firstHumanRequester, lastHumanRequester } from "../control/requester.js";
@@ -32,7 +32,8 @@ export interface ChatReadModelDeps {
   /** エスカレーション中の宣言を状態カードへ出すための読み口。 未注入なら非表示。 */
   escalationsRepo?: EscalationRepo;
   prRecordsRepo: PrRecordsRepo;
-  delegationRepo: DelegationRepo;
+  /** C-4 まで同期の読み口を使う (db/delegation-run-sync-reader.ts)。 */
+  delegationRepo: DelegationRunSyncReads;
   hasPendingQuestion?: (sessionId: string) => boolean;
 }
 
@@ -230,7 +231,7 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
 function readSessionRelay(
   sessionId: string,
   sessionsRepo: SessionsRepo,
-  delegationRepo: DelegationRepo,
+  delegationRepo: DelegationRunSyncReads,
 ): SessionRelayState | null {
   const session = sessionsRepo.findSession(sessionId);
   if (!session) return null;

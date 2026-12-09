@@ -15,9 +15,9 @@ export function closeResidentSidecar(ports:ResidentSidecarPorts,child:ResidentCh
   ports.residents.close(child.id,child.generation,false,reason);
   scheduleTeardownLadder(ports.sessions,session,`resident:${child.generation}`,Math.floor(ports.now()/1000));
 }
-export function reconcileResidentSidecars(ports: ResidentSidecarPorts): void {
+export async function reconcileResidentSidecars(ports: ResidentSidecarPorts): Promise<void> {
   for (const child of ports.residents.list()) {
-    const run = child.current_run_id ? ports.runs.findRun(child.current_run_id) : null;
+    const run = child.current_run_id ? await ports.runs.findRun(child.current_run_id) : null;
     const childId = child.child_session_id ?? run?.child_session_id ?? null;
     const session = childId ? ports.sessions.findSession(childId) : null;
     const parent = ports.sessions.findSession(child.parent_id);
@@ -45,9 +45,17 @@ export function reconcileResidentSidecars(ports: ResidentSidecarPorts): void {
   }
 }
 export function startResidentSidecars(ports: ResidentSidecarPorts): { stop(): void } {
+  // run の読みが非同期なので、 照合が重ならないよう 1 本ずつにし、 走っている間の要求は 1 回にまとめて後で走らせる。
+  let running: Promise<void> | null = null;
+  let again = false;
   const reconcile = (): void => {
-    try { reconcileResidentSidecars(ports); }
-    catch (error) { log.warn({error},"resident reconciliation failed; reservations retained"); }
+    if (running) { again = true; return; }
+    running = reconcileResidentSidecars(ports)
+      .catch((error: unknown) => { log.warn({error},"resident reconciliation failed; reservations retained"); })
+      .finally(() => {
+        running = null;
+        if (again) { again = false; reconcile(); }
+      });
   };
   const unsubscribe = eventBus.subscribe((event) => {
     if (event.type === "session.started" || event.type === "session.ended" || event.type === "delegation.run_changed") reconcile();

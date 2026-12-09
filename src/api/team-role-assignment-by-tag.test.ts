@@ -23,7 +23,7 @@ const webSso: WebSsoGate = {
   close: () => undefined,
 };
 
-function fixture() {
+async function fixture() {
   const team = {
     subsidiaryId: "company", roleNames: ["Alpha", "Beta"],
     memberTags: { Alpha: ["ClickerA"], Beta: ["ClickerB"] },
@@ -45,7 +45,7 @@ function fixture() {
   const findTeam = vi.fn(() => team);
   const assign = createAssignTeamRole({ findTeam, guildFor: () => guild, startAudit, recordResult });
   const assignByTag = createAssignTeamRoleByTag({ findTeam, listMembers, assign });
-  const { app, teams } = makeTestApp({ webSso, assignTeamRoleByTag: assignByTag });
+  const { app, teams } = await makeTestApp({ webSso, assignTeamRoleByTag: assignByTag });
   const row = teams.create({ name: "Clickers", slug: "clickers" });
   const submit = (body: object = request, authorization = "authorized-admin") =>
     app.request(`/v1/teams/${row.id}/role-assignments/by-tag`, {
@@ -56,7 +56,7 @@ function fixture() {
 
 describe("team role assignment by member tag HTTP", () => {
   it("previews IDs and outcomes only, with no mutation, audit card, or name leakage", async () => {
-    const { submit, listMembers, guild, startAudit, recordResult } = fixture();
+    const { submit, listMembers, guild, startAudit, recordResult } = await fixture();
     const stderr = vi.spyOn(console, "error");
     const warn = vi.spyOn(console, "warn");
     try {
@@ -88,14 +88,14 @@ describe("team role assignment by member tag HTTP", () => {
   });
 
   it("adds only eligible members without the role", async () => {
-    const { submit, guild } = fixture();
+    const { submit, guild } = await fixture();
     const response = await submit({ ...request, dry_run: false });
     expect(response.status).toBe(200);
     expect(guild.changeMember).toHaveBeenCalledExactlyOnceWith(matchedId, "role", "Alpha", "add", "audit-1");
   });
 
   it("stops before assignment when Discord members are unavailable", async () => {
-    const { submit, listMembers, guild, startAudit } = fixture();
+    const { submit, listMembers, guild, startAudit } = await fixture();
     listMembers.mockResolvedValue({ error: "members_unavailable", reason: "permission_or_intent" });
     const response = await submit();
     expect(response.status).toBe(503);
@@ -105,7 +105,7 @@ describe("team role assignment by member tag HTTP", () => {
   });
 
   it("rejects unauthorized callers, unregistered roles, and remove before requesting members", async () => {
-    const { submit, listMembers } = fixture();
+    const { submit, listMembers } = await fixture();
     expect((await submit(request, "unauthorized")).status).toBe(401);
     expect((await submit({ ...request, action: "remove" })).status).toBe(400);
     const response = await submit({ ...request, role_name: "Unknown" });
@@ -115,7 +115,7 @@ describe("team role assignment by member tag HTTP", () => {
   });
 
   it("invalidates a selection when team tags change while Discord is queried", async () => {
-    const { submit, listMembers, guild, team } = fixture();
+    const { submit, listMembers, guild, team } = await fixture();
     listMembers.mockImplementationOnce(async () => {
       team.memberTags.Alpha = ["new marker"];
       return { guildId: "guild", members };

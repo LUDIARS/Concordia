@@ -414,7 +414,7 @@ function recordClaudeOneShot(
     error?: string;
   },
 ): void {
-  recordLocalOneShot({
+  void recordLocalOneShot({
     ts: result.startedAt,
     service: "concordia",
     provider: "claude",

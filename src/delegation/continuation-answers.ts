@@ -3,7 +3,7 @@ import type { DiscordPendingQuestionRow } from "../db/discord-repo.js";
 
 /** Read ports owned by the run ledger and question lifecycle respectively. */
 export interface ContinuationAnswerSource {
-  findRun(id: string): DelegationRunRow | null;
+  findRun(id: string): Promise<DelegationRunRow | null>;
   listAnsweredBySession(sessionId: string, limit: number): DiscordPendingQuestionRow[];
 }
 
@@ -16,10 +16,10 @@ interface ResolvedAnswer {
 }
 
 /** @implements spec/feature/delegation.md#継続-run-への確定回答引継ぎ */
-export function continuationAnswerContext(
+export async function continuationAnswerContext(
   run: DelegationRunRow,
   source: ContinuationAnswerSource,
-): string {
+): Promise<string> {
   const answers = new Map<number, ResolvedAnswer>();
   const visited = new Set<string>();
   let current = run;
@@ -47,7 +47,7 @@ export function continuationAnswerContext(
     }
     const prefix = "partial-requeue:";
     if (!current.triggered_by?.startsWith(prefix)) break;
-    const parent = source.findRun(current.triggered_by.slice(prefix.length));
+    const parent = await source.findRun(current.triggered_by.slice(prefix.length));
     if (!parent || parent.parent_session_id !== run.parent_session_id
       || (parent.subsidiary_id ?? null) !== (run.subsidiary_id ?? null)
       || (parent.team_id ?? null) !== (run.team_id ?? null)) {

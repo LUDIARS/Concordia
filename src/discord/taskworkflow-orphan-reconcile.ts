@@ -7,7 +7,7 @@ interface TaskWorkflowOrphanDeps {
   forumId: string;
   bindings: Pick<DiscordSessionChannelsRepo, "findByChannelId" | "findBySessionId">;
   findSession: (id: string) => { status: string } | null;
-  findRun: (id: string) => { child_session_id: string | null } | null;
+  findRun: (id: string) => { child_session_id: string | null } | null | Promise<{ child_session_id: string | null } | null>;
   log: { info: (message: string) => void; warn: (message: string) => void };
   dryRun: () => boolean;
   now?: () => number;
@@ -50,10 +50,11 @@ export function createTaskWorkflowOrphanReconciler(deps: TaskWorkflowOrphanDeps)
         const identity = readTaskWorkflowStarter(starter.content);
         if (!identity || !trustedStarter) continue;
         // The awaited Discord reads can race a new binding/session. Re-read owners last.
+        const runChildSessionId = (await deps.findRun(identity.runId))?.child_session_id ?? null;
         const archive = shouldArchiveTaskWorkflowOrphan({
           trustedStarter,
           identity,
-          runChildSessionId: deps.findRun(identity.runId)?.child_session_id ?? null,
+          runChildSessionId,
           sessionStatus: deps.findSession(identity.sessionId)?.status ?? null,
           hasChannelBinding: Boolean(deps.bindings.findByChannelId(thread.id)),
           hasSessionBinding: Boolean(deps.bindings.findBySessionId(identity.sessionId)),

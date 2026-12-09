@@ -204,7 +204,7 @@ export async function reapOrphans(
   if (!opts.dryRun) {
     for (const o of orphans) {
       try {
-        const job = deps.controlJobs.enqueueStopProcess({
+        const job = await deps.controlJobs.enqueueStopProcess({
           pid: o.pid,
           source: "reaper",
           sessionId: o.sessionId,

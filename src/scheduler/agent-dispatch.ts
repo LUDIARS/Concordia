@@ -35,7 +35,7 @@ export interface AgentDispatchDeps {
   isSiteRole?: () => boolean;
   instructions: { registerOnce(input: RegisterInput & { dedupeKey: string }): { kind: "registered" | "duplicate"; id: string } };
   /** 委託テンプレートの title (指令の題にする)。 */
-  templateTitle: (callName: string) => string | null;
+  templateTitle: (callName: string) => string | null | Promise<string | null>;
   log: { warn(detail: Record<string, unknown>, message: string): void };
 }
 
@@ -44,8 +44,8 @@ function clip(text: string, max: number): string {
   return chars.length > max ? chars.slice(0, max).join("") : text;
 }
 
-function titleOf(deps: AgentDispatchDeps, input: AgentDispatchInput): string {
-  const base = deps.templateTitle(input.callName) ?? input.jobName;
+async function titleOf(deps: AgentDispatchDeps, input: AgentDispatchInput): Promise<string> {
+  const base = (await deps.templateTitle(input.callName)) ?? input.jobName;
   const team = typeof input.args.team_name === "string" && input.args.team_name.trim() !== "" ? input.args.team_name.trim() : "";
   return clip(team ? `${base} — ${team}` : base, TITLE_CHARS);
 }
@@ -79,7 +79,7 @@ export function createAgentDispatcher(deps: AgentDispatchDeps): (input: AgentDis
     });
     const params = fitParams(envelope, data);
     const outcome = deps.instructions.registerOnce({
-      agent, type: "run_task", title: titleOf(deps, input), body: spec.body, params, dedupeKey,
+      agent, type: "run_task", title: await titleOf(deps, input), body: spec.body, params, dedupeKey,
     });
     return { ...outcome, agent };
   };

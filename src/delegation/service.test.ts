@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import {
   DelegationService,
@@ -137,9 +137,9 @@ describe("DelegationService.invoke", () => {
   let svc: DelegationService;
   const spawnCalls: Array<unknown> = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     db = makeTestDb();
-    repo = new DelegationRepo(db);
+    repo = new DelegationRepo(testDbPort(db));
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-test-"));
     spawnCalls.length = 0;
     svc = new DelegationService({ refuseLaunch: () => null,
@@ -150,7 +150,7 @@ describe("DelegationService.invoke", () => {
         return { ok: true, pid: 999, command: ["wt.exe", "stub", req.provider] };
       },
     });
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "echo",
       title: "Echo",
       target_provider: "codex",
@@ -173,7 +173,7 @@ describe("DelegationService.invoke", () => {
   it("sends just the article request, URL and output path to Grok", async () => {
     const { plannedSeedTemplates } = await import("./seed.js");
     const template = plannedSeedTemplates().find(item => item.call_name === "grok-knowledge-article")!;
-    repo.createTemplate(template);
+    await repo.createTemplate(template);
     const result = await svc.invoke({call_name: template.call_name, args: {url: "https://x.com/a/status/1", save_path: "articles/1.md"}});
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -181,7 +181,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("allocates Astra before spawn when an Opus quota is exhausted", async () => {
-    repo.createTemplate({ call_name: "astra", title: "Astra", target_provider: "codex",
+    await repo.createTemplate({ call_name: "astra", title: "Astra", target_provider: "codex",
       model: "gpt-6.2-astra", prompt_template: "${msg}", input_schema: [] });
     const quota = (used: number) => [{ used, reset: null }, { used, reset: null }];
     const service = new DelegationService({ refuseLaunch: () => null, repo, promptsDir,
@@ -220,7 +220,7 @@ describe("DelegationService.invoke", () => {
     expect(await service.invoke({ call_name: "echo", args: { msg: "x" } }))
       .toEqual({ ok: false, error: "refused-for-test" });
     expect(spawnCalls).toHaveLength(0);
-    expect(repo.recentRuns(10)).toHaveLength(0);
+    expect(await repo.recentRuns(10)).toHaveLength(0);
     expect((await service.invoke({ origin: "other", call_name: "echo", args: { msg: "x" }, spawn: false })).ok).toBe(true);
     expect((await service.invoke({ origin: "self", call_name: "echo", args: { msg: "x" } })).ok).toBe(true);
     expect(spawnCalls).toHaveLength(1);
@@ -281,15 +281,15 @@ describe("DelegationService.invoke", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(readFileSync(result.prompt_file_path, "utf8")).toContain("契約を先に書く。");
-    expect(repo.findRun(result.run.id)?.bundled_docs).toBe('["Augur:spec/design.md"]');
-    expect(repo.findRun(result.run.id)?.bundled_docs).not.toContain(workspace);
+    expect((await repo.findRun(result.run.id))?.bundled_docs).toBe('["Augur:spec/design.md"]');
+    expect((await repo.findRun(result.run.id))?.bundled_docs).not.toContain(workspace);
   });
 
   // 非対話 runner (codex-sdk = Satelles run) は 1 ターンで終了する。 段階注入時代は
   // ここが「第 2 段階が届かず commit ゼロで completed」 の沈黙故障だった。 1 通注入に
   // した今も、 タスク本文が初回 prompt file に載ることを引き続き守る。
   it("gives codex-sdk implementation delegations the full task prompt in the first inject", async () => {
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "satelles-impl",
       title: "Satelles implementation",
       target_provider: "codex-sdk",
@@ -355,7 +355,7 @@ describe("DelegationService.invoke", () => {
     });
 
     expect(result).toEqual({ ok: false, error: "team is not owned by the requested organization" });
-    expect(repo.recentRuns()).toEqual([]);
+    expect(await repo.recentRuns()).toEqual([]);
 
     const accepted = await scoped.invoke({
       call_name: "echo",
@@ -465,7 +465,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("returns error for inactive template", async () => {
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "inactive-tpl",
       title: "Inactive",
       target_provider: "codex",
@@ -480,7 +480,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("passes a codex template model through the native codex lane", async () => {
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "with-model",
       title: "With model",
       target_provider: "codex",
@@ -540,7 +540,7 @@ describe("DelegationService.invoke", () => {
   });
 
   it("uses template default runtime options and lets invoke override them", async () => {
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "with-default-options",
       title: "With default options",
       target_provider: "codex",
@@ -586,7 +586,7 @@ describe("DelegationService.invoke", () => {
     expect(r.run.effective_model).toBe("claude-sonnet-5");
     expect(r.run.fast_mode).toBe(1);
     expect(req.env?.CONCORDIA_DELEGATION_FAST_MODE).toBe("1");
-    expect(repo.findTemplateByCallName("echo")?.target_provider).toBe("codex");
+    expect((await repo.findTemplateByCallName("echo"))?.target_provider).toBe("codex");
   });
 
   it("starts an Opus delegation with medium effort and extended thinking disabled by default", async () => {
@@ -686,7 +686,7 @@ describe("DelegationService.invoke", () => {
     const parent = mkdtempSync(join(tmpdir(), "deleg-cwd-"));
     const repoRoot = join(parent, "myrepo");
     mkdirSync(repoRoot, { recursive: true });
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "cwd-template",
       title: "CWD Template",
       target_provider: "codex",
@@ -714,7 +714,7 @@ describe("DelegationService.invoke", () => {
     // 2026-09-05 の事故。 実在しない .wt-* を cwd に渡すと wt.exe の -d が効かず、
     // cwd が親を辿って共有 checkout へ着地していた。 spawn 前に止める。
     const missing = join(tmpdir(), "deleg-cwd-missing", "does-not-exist");
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "cwd-missing",
       title: "CWD Missing",
       target_provider: "claude",
@@ -734,7 +734,7 @@ describe("DelegationService.invoke", () => {
     rmSync(worktreeRoot, { recursive: true, force: true });
     initGitRepo(repoRoot);
     const sourceBranch = git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "branch-wt",
       title: "Branch WT",
       target_provider: "claude",
@@ -784,7 +784,7 @@ describe("DelegationService.invoke", () => {
     writeFileSync(join(repoRoot, "later.txt"), "later\n");
     git(repoRoot, ["add", "later.txt"]);
     git(repoRoot, ["commit", "-m", "later"]);
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "base-ref-wt",
       title: "Base Ref WT",
       target_provider: "claude",
@@ -831,7 +831,7 @@ describe("DelegationService.invoke", () => {
       concordiaUrl: "http://127.0.0.1:11111",
     });
     const cwd = mkdtempSync(join(tmpdir(), "deleg-binding-"));
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "binding-impl",
       title: "実装委託 (binding)",
       target_provider: "claude",
@@ -875,7 +875,7 @@ describe("DelegationService.invoke", () => {
       concordiaUrl: "http://127.0.0.1:11111",
     });
     const cwd = mkdtempSync(join(tmpdir(), "deleg-binding-none-"));
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "binding-none-impl",
       title: "実装委託 (binding none)",
       target_provider: "claude",
@@ -917,7 +917,7 @@ describe("DelegationService.invoke", () => {
       concordiaUrl: "http://127.0.0.1:11111",
     });
     const cwd = mkdtempSync(join(tmpdir(), "deleg-team-"));
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "team-impl",
       title: "実装委託 (team)",
       target_provider: "claude",
@@ -936,7 +936,7 @@ describe("DelegationService.invoke", () => {
       expect(JSON.stringify(r.details)).not.toContain("Actio team is not registered");
       expect(created[0]?.teamId).toBe("team_unknown");
       expect(spawned).toBe(0);
-      expect(repo.listRunsByParentSession("parent-team")).toEqual([]);
+      expect(await repo.listRunsByParentSession("parent-team")).toEqual([]);
     } finally {
       rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     }
@@ -952,8 +952,8 @@ describe("DelegationService.invoke — parttimer", () => {
   let svc: DelegationService;
   let memoriaCalls: number;
 
-  beforeEach(() => {
-    repo = new DelegationRepo(makeTestDb());
+  beforeEach(async () => {
+    repo = new DelegationRepo(testDbPort(makeTestDb()));
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-pt-"));
     memoriaCalls = 0;
     svc = new DelegationService({ refuseLaunch: () => null,
@@ -972,7 +972,7 @@ describe("DelegationService.invoke — parttimer", () => {
         };
       },
     });
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "quaestor-mail-sweep",
       title: "メール監視",
       target_provider: "claude",
@@ -1047,7 +1047,7 @@ describe("DelegationService.invokeDefinition", () => {
 
   beforeEach(() => {
     db = makeTestDb();
-    repo = new DelegationRepo(db);
+    repo = new DelegationRepo(testDbPort(db));
     promptsDir = mkdtempSync(join(tmpdir(), "deleg-defn-test-"));
     spawnCalls.length = 0;
     svc = new DelegationService({ refuseLaunch: () => null,
@@ -1095,7 +1095,7 @@ describe("DelegationService.invokeDefinition", () => {
 
   it("invokeDefinition bypasses is_active check — inactive global template does not block", async () => {
     // Create an inactive global template
-    repo.createTemplate({
+    await repo.createTemplate({
       call_name: "shared-name",
       title: "Global (inactive)",
       target_provider: "codex",
@@ -1124,7 +1124,7 @@ describe("DelegationService.invokeDefinition", () => {
   });
 
   it("invokeDefinition with template_id records that id on the run row", async () => {
-    const globalTpl = repo.createTemplate({
+    const globalTpl = await repo.createTemplate({
       call_name: "global-tpl",
       title: "Global",
       target_provider: "codex",

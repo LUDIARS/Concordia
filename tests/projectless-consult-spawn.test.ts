@@ -20,7 +20,7 @@ import { budgetLimit } from "../src/org-budget/budget-amount.js";
 import { CONSULT_OPENING_NOTICE_HEAD } from "../src/consultation/api/consult-api-notice.js";
 import { companyConfig, orgConfig } from "./helpers/org-budget-fixtures.js";
 
-type Env = ReturnType<typeof makeTestApp>;
+type Env = Awaited<ReturnType<typeof makeTestApp>>;
 
 const REQUESTER = "123456789012345678";
 const FAKE_ANTHROPIC_KEY = "test-anthropic-placeholder-0001";
@@ -97,14 +97,14 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   let editDepartmentId: string;
   let headOfficeConsultId: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     spawnCalls = [];
     workspaceRoot = makeTestDir("concordia-consult-ws-");
     api = fakeApi(`回答です。 キーは ${FAKE_ANTHROPIC_KEY} です。`);
     process.env[SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV] = FAKE_ANTHROPIC_KEY;
     delete process.env[SEPARATE_ACCOUNT_OPENAI_KEY_ENV];
     resetSeparateAccountKeysForTest();
-    env = makeTestApp({
+    env = await makeTestApp({
       consultWorkspaceRoot: workspaceRoot,
       consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 },
       sessionSpawn: (request) => {
@@ -220,7 +220,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     new OrgBudgetConfigRepo(env.db).setStopped(true, "test", Date.now());
     const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
     expect(stopped.status).toBe(402);
-    const withoutBudget = makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
+    const withoutBudget = await makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
     withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
     const qa = withoutBudget.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
@@ -349,7 +349,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   });
 
   it("refuses to start without the consultation safety check (M2)", async () => {
-    const bare = makeTestApp({ consultWorkspaceRoot: workspaceRoot });
+    const bare = await makeTestApp({ consultWorkspaceRoot: workspaceRoot });
     bare.adminState.setWorkspaceRoot(bare.logsDir);
     const qa = bare.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
@@ -398,7 +398,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   });
 
   it("routes Astra roles to the OpenAI key when the route is opened, and refuses when that key is missing", async () => {
-    const opened = makeTestApp({
+    const opened = await makeTestApp({
       consultWorkspaceRoot: workspaceRoot,
       consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0, env: { CONCORDIA_CONSULT_OPENAI_ENABLED: "1" } },
       sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 99, command: ["wt.exe", request.provider] }; },

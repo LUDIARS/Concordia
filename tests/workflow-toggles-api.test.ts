@@ -20,7 +20,7 @@ const GATED_ROUTES: Array<{ key: WorkflowKey; path: string }> = [
 
 describe("GET /v1/admin/workflows", () => {
   let env: TestAppEnv;
-  beforeEach(() => { env = makeTestApp(); });
+  beforeEach(async () => { env = await makeTestApp(); });
 
   it("既定値と source=default を返す", async () => {
     const r = await env.app.request("/v1/admin/workflows");
@@ -66,7 +66,7 @@ describe("GET /v1/admin/workflows", () => {
 
 describe("無効ワークフローの API は 409 + 理由", () => {
   let env: TestAppEnv;
-  beforeEach(() => { env = makeTestApp(); });
+  beforeEach(async () => { env = await makeTestApp(); });
 
   /**
    * 一部の GET は HTTP レスポンスキャッシュ (src/shared/http-cache.ts) に乗る。
@@ -120,7 +120,7 @@ describe("無効ワークフローの API は 409 + 理由", () => {
 describe("PUT /v1/admin/reaction-mappings", () => {
   for (const emoji of ["👌", "👌️", "👌🏽"]) {
     it(`予約済みの ${emoji} は workflow action に割り当てられない`, async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       const response = await env.app.request("/v1/admin/reaction-mappings", {
         method: "PUT",
         headers: { "content-type": "application/json" },

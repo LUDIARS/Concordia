@@ -86,32 +86,32 @@ export class DelegationQueue {
   }
 
   /** スロットを占有している run (stale を除く)。 */
-  activeRuns(): DelegationRunRow[] {
+  async activeRuns(): Promise<DelegationRunRow[]> {
     const now = this.now;
-    return this.deps.repo.listSlotOccupyingRuns().filter((run) => !this.isStale(run, now));
+    return (await this.deps.repo.listSlotOccupyingRuns()).filter((run) => !this.isStale(run, now));
   }
 
-  activeCount(): number {
-    return this.activeRuns().length;
+  async activeCount(): Promise<number> {
+    return (await this.activeRuns()).length;
   }
 
   /** 今すぐ spawn してよいか (= 空きスロットがあるか)。 */
-  hasCapacity(): boolean {
+  async hasCapacity(): Promise<boolean> {
     if (this.deps.producerOnly?.()) return false;
     const max = this.maxConcurrency();
     if (max === 0) return true;
-    return this.activeCount() < max;
+    return (await this.activeCount()) < max;
   }
 
   /** queued run の待ち順 (1 始まり)。 queued でなければ null。 */
-  position(runId: string): number | null {
-    const queued = this.deps.repo.listQueuedRuns();
+  async position(runId: string): Promise<number | null> {
+    const queued = await this.deps.repo.listQueuedRuns();
     const idx = queued.findIndex((r) => r.id === runId);
     return idx < 0 ? null : idx + 1;
   }
 
-  queuedCount(): number {
-    return this.deps.repo.listQueuedRuns().length;
+  async queuedCount(): Promise<number> {
+    return (await this.deps.repo.listQueuedRuns()).length;
   }
 
   /** 空きスロットの分だけ queued run を FIFO で起動する。 多重呼び出しは 1 本に畳む。 */
@@ -133,7 +133,7 @@ export class DelegationQueue {
     // このパスで払い出した run は stale 除外を免除して数える (`countOccupiedSlots`)。
     const claimedHere = new Set<string>();
     while (this.accepting) {
-      const run = this.deps.repo.claimNextQueuedRun({
+      const run = await this.deps.repo.claimNextQueuedRun({
         owner: this.owner,
         now: this.now,
         leaseMs: QUEUE_CLAIM_LEASE_MS,
@@ -141,7 +141,7 @@ export class DelegationQueue {
         // 上限 0 (無制限) のとき claim 側は activeCount を見ないので、 数え直しの
         // クエリ自体を省く (backlog 全件を流す経路で 1 件ごとに全 active 行を
         // 読み直さない)。
-        activeCount: max > 0 ? this.countOccupiedSlots(claimedHere) : 0,
+        activeCount: max > 0 ? await this.countOccupiedSlots(claimedHere) : 0,
       });
       if (!run) break;
       claimedHere.add(run.id);
@@ -179,7 +179,7 @@ export class DelegationQueue {
       // spawn 経路の想定外例外。 queued のまま残すと同じ run で無限に再試行するので
       // spawn_failed に倒して payload を落とす (再実行は新しい invoke で行う)。
       const error = (e as Error).message;
-      const updated = this.deps.repo.markRunSpawned(
+      const updated = await this.deps.repo.markRunSpawned(
         run.id,
         { status: "spawn_failed", spawn_pid: null, spawn_command: null, error },
         delegationQueueClaim(run),
@@ -202,9 +202,9 @@ export class DelegationQueue {
    * 無条件に 1 枠と数えると、 spawn 失敗が続く backlog が 1 drain あたり上限本ずつしか
    * 流れなくなる (executeQueuedRun は payload 欠損などを throw せず spawn_failed に倒す)。
    */
-  private countOccupiedSlots(claimedHere: ReadonlySet<string>): number {
+  private async countOccupiedSlots(claimedHere: ReadonlySet<string>): Promise<number> {
     const now = this.now;
-    return this.deps.repo.listSlotOccupyingRuns()
+    return (await this.deps.repo.listSlotOccupyingRuns())
       .filter((run) => claimedHere.has(run.id) || !this.isStale(run, now))
       .length;
   }

@@ -14,7 +14,7 @@ import {
   type ReapBlockers,
   type ReapInput,
   type ReapKind,
-  type ReapRun,
+  type ReapRunLookup,
 } from "./reaper-policy.js";
 
 const BASE_BRANCHES = new Set(["main", "master", "develop"]);
@@ -48,7 +48,7 @@ export interface ReaperFactPorts {
    */
   findLocalPrBySession?(repository: string, sessionId: string): Promise<RevisorLocalPr | null>;
   /** 委託 run (終端かどうかを読む)。無ければ run の終端は照会できない扱い。 */
-  findRun?(runId: string): ReapRun | null;
+  findRun?: ReapRunLookup;
   /** 最新の未回答の質問カードを出した時刻 (秒)。無ければ null。 */
   latestUnansweredQuestionTs?(sessionId: string): number | null;
   /** 紐付く Actio タスクがすべて完了 (done / cancelled) か。紐付けが無い・照会できなければ null。 */
@@ -141,9 +141,9 @@ async function assignedPr(ports: ReaperFactPorts, session: SessionRow): Promise<
 }
 
 /** 委託 run が終端か。run を読めなければ null。 */
-function runTerminal(ports: ReaperFactPorts, runId: string | null): boolean | null {
+async function runTerminal(ports: ReaperFactPorts, runId: string | null): Promise<boolean | null> {
   if (!runId || !ports.findRun) return null;
-  const run = sync(() => ports.findRun!(runId));
+  const run = await settle(async () => ports.findRun!(runId));
   if (!run || typeof run.status !== "string") return null;
   return TERMINAL_RUN_STATUSES.has(run.status);
 }
@@ -175,7 +175,7 @@ export async function gatherReapInput(
   const pr = await assignedPr(ports, session);
   const prMerged = pr === undefined ? null : pr?.status === "merged";
   const prSettled = pr === undefined ? null : pr !== null && (pr.status === "merged" || pr.status === "closed");
-  const terminal = link.kind === "delegation" ? runTerminal(ports, link.runId) : null;
+  const terminal = link.kind === "delegation" ? await runTerminal(ports, link.runId) : null;
   return {
     kind: link.kind,
     idleSec: last === null ? null : Math.max(0, nowSec - last),

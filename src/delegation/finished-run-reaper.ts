@@ -26,7 +26,7 @@ const log = createChildLogger("delegation-finished-reaper");
 export const FINISHED_RUN_SCAN_INTERVAL_MS = 5 * 60_000;
 
 export interface FinishedRunReaperRunsRepo {
-  listFinishedRunsWithChildSession(limit?: number): DelegationRunRow[];
+  listFinishedRunsWithChildSession(limit?: number): Promise<DelegationRunRow[]>;
 }
 
 export interface FinishedRunReaperSessionsRepo {
@@ -88,7 +88,7 @@ export async function scanFinishedRuns(options: FinishedRunReaperOptions): Promi
   const nowMs = (options.nowMs ?? Date.now)();
   const processes = await (options.scanProcesses ?? scanAgentProcesses)();
   const zombies = findZombieRuns({
-    runs: options.runs.listFinishedRunsWithChildSession(),
+    runs: await options.runs.listFinishedRunsWithChildSession(),
     findSession: (id) => options.sessions.findSession(id),
     processes,
     nowMs,
@@ -106,7 +106,7 @@ export async function scanFinishedRuns(options: FinishedRunReaperOptions): Promi
     // 検出と kill の間に session metadata / PID 世代が変わり得る。破壊的操作の直前に
     // authoritative row と process snapshot を取り直し、現在も所有権が一致するものだけ止める。
     const confirmed = findZombieRuns({
-      runs: options.runs.listFinishedRunsWithChildSession(),
+      runs: await options.runs.listFinishedRunsWithChildSession(),
       findSession: (id) => options.sessions.findSession(id),
       processes: await (options.scanProcesses ?? scanAgentProcesses)(),
       nowMs: (options.nowMs ?? Date.now)(),

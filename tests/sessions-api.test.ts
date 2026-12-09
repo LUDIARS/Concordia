@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerCleanup } from "./helpers/cleanup.js";
 
-function buildTestApp() {
-  return makeTestApp().app;
+async function buildTestApp() {
+  return (await makeTestApp()).app;
 }
 
 describe("sessions API", () => {
-  let app: ReturnType<typeof buildTestApp>;
-  beforeEach(() => { app = buildTestApp(); });
+  let app: Awaited<ReturnType<typeof buildTestApp>>;
+  beforeEach(async () => { app = await buildTestApp(); });
 
   it("does not rebind an existing session from a native hook registration", async () => {
     const initial = { id: "hook-observer", provider: "codex-cli", repo_path: "/workspace/task-worktree",
@@ -206,7 +206,7 @@ describe("sessions API", () => {
   });
 
   it("PATCH updates current_task and transcript_path", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const { app: testApp } = env;
     await testApp.request("/v1/sessions", {
       method: "POST",
@@ -240,7 +240,7 @@ describe("sessions API", () => {
   });
 
   it("keeps an explicit child binding when a Castra-rooted session reports root state again", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     env.adminState.setWorkspaceRoots(["E:/Document/Ars"]);
     const root = "E:/Document/Ars";
     const worktree = "E:/Document/Ars/.wt-Concordia-card";
@@ -311,7 +311,7 @@ describe("sessions API", () => {
   }, 30_000);
 
   it("keeps the declared target when cwd observation moves to another repository", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const base = mkdtempSync(join(tmpdir(), "cc-declared-target-"));
     registerCleanup(() => rmSync(base, { recursive: true, force: true }));
     const target = join(base, "Concordia");
@@ -467,7 +467,7 @@ describe("sessions API", () => {
   // 従来は SessionStart しか復帰経路がなく、 lost 固定 → purge → reaper 誤 kill の
   // 連鎖が起きていた (spec/plan/problems/cc-stability-problems.md B-1)。
   describe("lost session revival", () => {
-    async function startLostSession(env: ReturnType<typeof makeTestApp>, id: string) {
+    async function startLostSession(env: Awaited<ReturnType<typeof makeTestApp>>, id: string) {
       await env.app.request("/v1/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -478,7 +478,7 @@ describe("sessions API", () => {
     }
 
     it("POST /event revives a lost session to active and records a revive event", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       await startLostSession(env, "rv1");
       const r = await env.app.request("/v1/sessions/rv1/event", {
         method: "POST",
@@ -492,7 +492,7 @@ describe("sessions API", () => {
     });
 
     it("POST /heartbeat revives a lost session to active", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       await startLostSession(env, "rv2");
       const r = await env.app.request("/v1/sessions/rv2/heartbeat", { method: "POST" });
       expect(r.status).toBe(200);
@@ -500,7 +500,7 @@ describe("sessions API", () => {
     });
 
     it("PATCH revives a lost session to active", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       await startLostSession(env, "rv3");
       const r = await env.app.request("/v1/sessions/rv3", {
         method: "PATCH",
@@ -512,7 +512,7 @@ describe("sessions API", () => {
     });
 
     it("ended sessions are NOT revived by traffic", async () => {
-      const env = makeTestApp();
+      const env = await makeTestApp();
       await env.app.request("/v1/sessions", {
         method: "POST",
         headers: { "content-type": "application/json" },

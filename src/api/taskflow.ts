@@ -81,19 +81,19 @@ export function taskflowRouter(input: {
     if (limit !== undefined && (!/^\d+$/.test(rawLimit ?? "") || !Number.isSafeInteger(limit) || limit < 1)) {
       return c.json({ error: "invalid_limit" }, 400);
     }
-    const row = (document: TaskDocument) => {
+    const row = async (document: TaskDocument) => {
       const runId = document.runtime?.delegation_run_id;
       const sessionId = document.runtime?.source_session;
       return {
         document,
         subsidiaryId: resolveTaskflowSubsidiaryId({
-          run: runId ? input.delegation.findRun(runId) : null,
+          run: runId ? await input.delegation.findRun(runId) : null,
           runtime: document.runtime ?? null,
           session: sessionId ? input.sessions.findSession(sessionId) : null,
         }),
       };
     };
-    const matches = ({ document, subsidiaryId }: ReturnType<typeof row>): boolean => {
+    const matches = ({ document, subsidiaryId }: Awaited<ReturnType<typeof row>>): boolean => {
       if (project && document.frontmatter.project.toLowerCase() !== project) return false;
       if (status && (document.runtime?.status ?? "pending") !== status) return false;
       return matchesTaskflowOrganizationScope(subsidiaryId, scope.scope);
@@ -101,8 +101,8 @@ export function taskflowRouter(input: {
     const selection = project ? { project } : undefined;
     const documents = limit === undefined
       ? await input.store.scan(selection)
-      : await input.store.scan(selection, { count: limit, matches: (document) => matches(row(document)) });
-    const rows = documents.map(row).filter(matches);
+      : await input.store.scan(selection, { count: limit, matches: async (document) => matches(await row(document)) });
+    const rows = (await Promise.all(documents.map(row))).filter(matches);
     const tasks = rows.slice(0, limit ?? rows.length).map(({ document, subsidiaryId }) => ({
       path: input.store.relativePath(document),
       repo_path: document.repoPath,
@@ -153,7 +153,7 @@ export function taskflowRouter(input: {
       const references: TaskflowSubsidiaryReference[] = [];
       const runId = patch.delegation_run_id === undefined ? current.delegation_run_id : patch.delegation_run_id;
       if (runId) {
-        const run = input.delegation.findRun(runId);
+        const run = await input.delegation.findRun(runId);
         references.push({
           kind: "delegation_run",
           id: runId,
@@ -221,7 +221,7 @@ export function taskflowRouter(input: {
       documents: scan.documents,
       relativePath: (document) => input.store.relativePath(document),
       sessions: input.sessions.listSessions({}),
-      runs: input.delegation.recentRuns(1000),
+      runs: await input.delegation.recentRuns(1000),
       prs: input.prs.list({ limit: 500 }),
       loadTails: input.transcripts
         ? (sessionIds) => input.transcripts!.latestTailBySessions(sessionIds)

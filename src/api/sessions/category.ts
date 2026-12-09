@@ -10,3 +10,13 @@ export function sessionCategory(metadata: string | null, findRun: (id: string) =
     return "conversation";
   }
 }
+
+/** session の metadata に焼かれた委託の run の id。 読めなければ null。 */
+export function delegationRunIdOf(metadata: string | null): string | null {
+  try {
+    const meta = JSON.parse(metadata ?? "{}") as Record<string, unknown>;
+    return typeof meta.delegation_run_id === "string" ? meta.delegation_run_id : null;
+  } catch {
+    return null;
+  }
+}

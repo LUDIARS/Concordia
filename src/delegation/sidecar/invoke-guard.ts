@@ -17,10 +17,10 @@ import { ASTRA_WITH_SIDECAR_PROFILE, isSidecarParentMetadata } from "./profile.j
 import type { SidecarInvokeEventRow, SidecarRecordsRepo } from "./records-repo.js";
 
 export interface SidecarInvokeGuardPorts {
-  resolveChildSpec?: () => import("./profile.js").SidecarModelSpec;
+  resolveChildSpec?: () => import("./profile.js").SidecarModelSpec | Promise<import("./profile.js").SidecarModelSpec>;
   findSession: (sessionId: string) => { metadata: string | null; branch: string | null } | null;
-  findTemplateByCallName: (callName: string) => DelegationTemplateRow | null;
-  listRunsByParentSession: (sessionId: string) => DelegationRunRow[];
+  findTemplateByCallName: (callName: string) => Promise<DelegationTemplateRow | null>;
+  listRunsByParentSession: (sessionId: string) => Promise<DelegationRunRow[]>;
   records: Pick<SidecarRecordsRepo, "recordInvokeEvent" | "listInvokeEvents">;
   now: () => number;
 }
@@ -40,7 +40,7 @@ export type SidecarInvokeGuardResult =
   | { kind: "reject"; status: 400 | 409; code: string; detail: string; issues?: PacketIssue[]; blocking_run_ids?: string[] }
   | { kind: "allow"; input: InvokeInput; requestKey: string; packet: SidecarPacket; attempt: number };
 
-export function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request: SidecarInvokeRequest): SidecarInvokeGuardResult {
+export async function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request: SidecarInvokeRequest): Promise<SidecarInvokeGuardResult> {
   const parentId = request.parent_session_id;
   if (!parentId) return { kind: "not_sidecar" };
   const parent = ports.findSession(parentId);
@@ -64,13 +64,15 @@ export function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request: Side
     return reject(400, "sidecar_packet_invalid", "args.sidecar_packet is missing or invalid", { issues: parsed.issues });
   }
   const packet = parsed.packet;
-  const child = ports.resolveChildSpec?.() ?? ASTRA_WITH_SIDECAR_PROFILE.child;
+  const child = (await ports.resolveChildSpec?.()) ?? ASTRA_WITH_SIDECAR_PROFILE.child;
+  const childTemplate = await ports.findTemplateByCallName(request.call_name);
+  const parentRuns = await ports.listRunsByParentSession(parentId);
   const decision = decideSidecarInvoke({
     childSpec: child,
     requestedCallName: request.call_name,
-    childTemplate: ports.findTemplateByCallName(request.call_name),
+    childTemplate,
     packet,
-    childRuns: childRunFacts(ports.listRunsByParentSession(parentId), ports.records.listInvokeEvents(parentId, 500)),
+    childRuns: childRunFacts(parentRuns, ports.records.listInvokeEvents(parentId, 500)),
     parentBranch: parent.branch,
     requestedOverride: request.overrides ?? null,
   });

@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import type { SubsidiaryDelegationRow } from "../db/subsidiary-repo.js";
 import {
@@ -27,10 +27,10 @@ describe("portable constants", () => {
 });
 
 describe("templateToPortable", () => {
-  it("sets kind and version on output", () => {
+  it("sets kind and version on output", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const tpl = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const tpl = await repo.createTemplate({
       call_name: "greet",
       title: "Greet",
       target_provider: "codex",
@@ -42,10 +42,10 @@ describe("templateToPortable", () => {
     expect(p.version).toBe(PORTABLE_VERSION);
   });
 
-  it("round-trips call_name, title, target_provider, prompt_template, input_schema", () => {
+  it("round-trips call_name, title, target_provider, prompt_template, input_schema", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const tpl = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const tpl = await repo.createTemplate({
       call_name: "greet",
       title: "Greet",
       target_provider: "codex",
@@ -60,10 +60,10 @@ describe("templateToPortable", () => {
     expect(p.input_schema).toEqual([{ name: "name", type: "string", required: true }]);
   });
 
-  it("preserves model, runtime_options, default_cwd, project, emoji, and review_only", () => {
+  it("preserves model, runtime_options, default_cwd, project, emoji, and review_only", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const tpl = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const tpl = await repo.createTemplate({
       call_name: "with-extras",
       title: "With Extras",
       target_provider: "claude",
@@ -85,10 +85,10 @@ describe("templateToPortable", () => {
     expect(p.review_only).toBe(true);
   });
 
-  it("model=null round-trips as null", () => {
+  it("model=null round-trips as null", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const tpl = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const tpl = await repo.createTemplate({
       call_name: "no-model",
       title: "No Model",
       target_provider: "codex",
@@ -202,10 +202,10 @@ describe("parsePortable", () => {
 });
 
 describe("export → JSON → parsePortable round-trip", () => {
-  it("templateToPortable output parses cleanly and data matches", () => {
+  it("templateToPortable output parses cleanly and data matches", async () => {
     const db = makeTestDb();
-    const repo = new DelegationRepo(db);
-    const tpl = repo.createTemplate({
+    const repo = new DelegationRepo(testDbPort(db));
+    const tpl = await repo.createTemplate({
       call_name: "roundtrip",
       title: "Round-trip",
       target_provider: "codex",

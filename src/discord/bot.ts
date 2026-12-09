@@ -23,7 +23,8 @@ import type { ControlChannelSurface } from "../control-session/channel-surface.j
 import type { Database } from "better-sqlite3";
 import type { ChatRepo } from "../db/chat-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
-import { DelegationRepo } from "../db/delegation-repo.js";
+import type { DelegationRepo } from "../db/delegation-repo.js";
+import { DelegationRunSyncReader } from "../db/delegation-run-sync-reader.js";
 import { HarnessAuditRepo } from "../db/harness-audit-repo.js";
 import { filterByProjectScope } from "../subsidiary/project-scope.js";
 import type { ConcordiaEvent } from "../events.js";
@@ -315,6 +316,8 @@ export interface DiscordBotDeps {
   teamRoleAssignments?: { assign: AssignTeamRole; guilds: TeamRoleGuildDirectory };
   backlogAdmission?: (guildId: string, channelId: string) => Promise<boolean>;
   db: Database;
+  /** 委託の repo (口へ移った非同期の版)。 */
+  delegation: DelegationRepo;
   /**
    * 人間がセッションのチャンネルへ投稿し inject が通った直後に呼ばれる。
    * 未回答質問の通知 (spec/feature/approval-inbox.md §3.2) の起点。未注入なら通知しない。
@@ -636,10 +639,12 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       }
     },
   };
-  const delegationRepo = new DelegationRepo(deps.db);
+  const delegationRepo = deps.delegation;
+  // 同期のイベント振り分け (routeEvent) の中で読む分だけ同期の読み口を使う (C-4 で口へ移す)。
+  const delegationRunSync = new DelegationRunSyncReader(deps.db);
   const resolveLayoutOpts = async (): Promise<EnsureLayoutOptions> => ({
     ...layoutOpts,
-    sessionForumTemplates: delegationRepo.listTemplates(),
+    sessionForumTemplates: await delegationRepo.listTemplates(),
     sessionForumSiteTags: await deps.resolveForumSiteTags?.() ?? [],
     // 既定部署の名前に揃える (departments.md §9.2)。 無ければ「Session」。
     sessionForumName: sessionForumNameFor(departmentsRepo.findDefault(subsidiaryId ?? null), subsidiaryId ?? null),
@@ -2514,8 +2519,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       ...(!subsidiaryId && deps.routeRemoteSpawn ? { routeRemoteSpawn: deps.routeRemoteSpawn } : {}),
       // 関係プロジェクトの担当拠点での起動も本社だけ (2026-10-07 neco 指示)。
       ...(!subsidiaryId && deps.spawnSites ? { spawnSites: deps.spawnSites } : {}),
-      hasExistingRun: (triggeredBy) => {
-        if (delegationRepo.findRunByTriggeredBy(triggeredBy) !== null) return true;
+      hasExistingRun: async (triggeredBy) => {
+        if (await delegationRepo.findRunByTriggeredBy(triggeredBy) !== null) return true;
         const parsed = parseForumSpawnTrigger(triggeredBy);
         if (!parsed) return false;
         const bound = sessionChannelsRepo.findByChannelId(parsed.threadId);
@@ -2936,7 +2941,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const sessionId = ev.session_id;
       const testSurfaceId = readTestSurfaceId(deps.sessionsRepo.findSession(sessionId)?.metadata ?? null);
       const testSurface = testSurfaceId ? testSurfacesRepo.findOpen(testSurfaceId) : null;
-      const delegationRun = state?.delegationRunId ? delegationRepo.findRun(state.delegationRunId) : null;
+      const delegationRun = state?.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
       const forumSpawn = parseForumSpawnTrigger(delegationRun?.triggered_by);
       if (delegationRun && !layout.forumMode && (!forumSpawn || forumSpawn.guildId !== guild.id)) {
         log.info(
@@ -3401,7 +3406,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       });
       // 起動できた委託の投稿へ、親の面から辿れるリンクを 1 回だけ貼る。
       void (async () => {
-        const run = delegationRepo.findRun(ev.run_id);
+        const run = await delegationRepo.findRun(ev.run_id);
         if (!run) return;
         await postDelegationThreadLink(
           {
@@ -3554,7 +3559,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     if (ev.type === "session.event" && ev.kind === "branch_changed") {
       const state = deps.readModel.getSessionRelayState(ev.session_id);
       if (!state) return;
-      const delegationRun = state.delegationRunId ? delegationRepo.findRun(state.delegationRunId) : null;
+      const delegationRun = state.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
       void updateSessionSurfaceMetadata(
         { guild, layout, repo: sessionChannelsRepo, log, webhooks },
         {
@@ -3781,7 +3786,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         log,
       }, sessionId, { allowCreate: true });
       if (state) {
-        const delegationRun = state.delegationRunId ? delegationRepo.findRun(state.delegationRunId) : null;
+        const delegationRun = state.delegationRunId ? await delegationRepo.findRun(state.delegationRunId) : null;
         await updateSessionSurfaceMetadata(
           { guild: activeGuild, layout, repo: sessionChannelsRepo, log, webhooks: webhooks ?? undefined },
           {

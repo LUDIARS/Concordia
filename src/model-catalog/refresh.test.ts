@@ -1,13 +1,13 @@
 import { describe,it,expect,vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ModelRoleRepo } from "../db/model-role-repo.js";
 import { DelegationRepo } from "../db/delegation-repo.js";
 import { seedInitialRoles } from "./initial-roles.js";
 import { refreshModelRoles } from "./refresh.js";
 import { startDailyModelRefresh } from "./daily-refresh.js";
 const now = Date.parse("2026-10-03T01:00:00Z");
-function setup() { const db=makeTestDb();const delegation=new DelegationRepo(db);
-  const repo=new ModelRoleRepo(db,(before,next)=>delegation.followRoleModels(before,next));seedInitialRoles(repo,now);
+function setup() { const db=makeTestDb();const delegation=new DelegationRepo(testDbPort(db));
+  const repo=new ModelRoleRepo(db,async (before,next)=>await delegation.followRoleModels(before,next));seedInitialRoles(repo,now);
   return {repo,delegation,db}; }
 describe("SC-MODEL daily ownership and snapshot CAS",() => {
   it("recovers an expired lease, bounds retries, and never repeats a successful day",() => {
@@ -30,12 +30,12 @@ describe("SC-MODEL daily ownership and snapshot CAS",() => {
   });
   it("adopts validated fresh data and preserves explicit same-ID template pins",async () => {
     const {repo,delegation}=setup();
-    const tpl=delegation.createTemplate({call_name:"sol-mid",title:"Sol",target_provider:"codex",model:"gpt-6.1-sol",prompt_template:"task"});
-    delegation.trackTemplateModel(tpl.id);delegation.pinTemplateModel(tpl.id);
+    const tpl=await delegation.createTemplate({call_name:"sol-mid",title:"Sol",target_provider:"codex",model:"gpt-6.1-sol",prompt_template:"task"});
+    await delegation.trackTemplateModel(tpl.id);await delegation.pinTemplateModel(tpl.id);
     const provider={discover:vi.fn().mockResolvedValue({source:"codex:model/list:v1",observedAt:new Date(now).toISOString(),models:[
       {modelId:"gpt-6.2-sol",upgrade:null,hidden:false,capabilities:{reasoningEfforts:["medium","xhigh"],inputModalities:["text"]}}]})};
     await refreshModelRoles({repo,provider,owner:"a",now:()=>now,signal:new AbortController().signal,revision:()=>"new"});
-    expect(repo.find("codex","sol")?.modelId).toBe("gpt-6.2-sol");expect(delegation.findTemplate(tpl.id)?.model).toBe("gpt-6.1-sol");
+    expect(repo.find("codex","sol")?.modelId).toBe("gpt-6.2-sol");expect((await delegation.findTemplate(tpl.id))?.model).toBe("gpt-6.1-sol");
     await refreshModelRoles({repo,provider,owner:"b",now:()=>now+100,signal:new AbortController().signal});expect(provider.discover).toHaveBeenCalledTimes(1);
     expect(repo.adopt("wrong",{...repo.find("codex","sol")!,revision:"invalid"},"conflict",now)).toBe(false);
   });

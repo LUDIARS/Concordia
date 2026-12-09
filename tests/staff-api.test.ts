@@ -9,7 +9,7 @@ import { capabilityAllowed } from "../src/staff/roles.js";
 describe("staff roster API", () => {
   let env: TestAppEnv;
 
-  beforeEach(() => { env = makeTestApp(); });
+  beforeEach(async () => { env = await makeTestApp(); });
   afterEach(() => { env.db.close(); });
 
   it("records LLM access as ヒラ社員 with the server profile name", () => {
@@ -145,7 +145,7 @@ describe("staff roster API", () => {
 
   it("rejects roster writes when no admin token is configured (fail-closed)", async () => {
     env.db.close();
-    env = makeTestApp({ adminActorToken: null });
+    env = await makeTestApp({ adminActorToken: null });
     env.staff.touch({ platform: "discord", platformUserId: "u1" });
     const response = await env.app.request("/v1/staff/discord/u1", {
       method: "PATCH",

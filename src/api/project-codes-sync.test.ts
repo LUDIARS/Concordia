@@ -12,7 +12,7 @@ function setup() {
   return { repo, app: projectCodesRouter({ repo, resolveWorkspaceRoots: () => ["C:/repos"] }) };
 }
 
-const patch = (app: ReturnType<typeof setup>["app"], code: string, body: unknown) =>
+const patch = (app: Awaited<ReturnType<typeof setup>>["app"], code: string, body: unknown) =>
   app.request(`/${code}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 describe("project code sync surface", () => {

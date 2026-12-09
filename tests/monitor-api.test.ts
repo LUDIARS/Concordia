@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type { SessionsRepo } from "../src/db/sessions-repo.js";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function makeApp() {
-  return makeTestApp({ rng: () => 0.99 });
+async function makeApp() {
+  return await makeTestApp({ rng: () => 0.99 });
 }
 
 function startSession(repo: SessionsRepo, id: string) {
@@ -22,8 +22,8 @@ function startSession(repo: SessionsRepo, id: string) {
 }
 
 describe("/v1/monitor", () => {
-  let env: ReturnType<typeof makeApp>;
-  beforeEach(() => { env = makeApp(); });
+  let env: Awaited<ReturnType<typeof makeApp>>;
+  beforeEach(async () => { env = await makeApp(); });
 
   it("includes the last user prompt summary on active sessions", async () => {
     startSession(env.repo, "sess-a");

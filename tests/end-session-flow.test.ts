@@ -86,7 +86,7 @@ async function waitForReport(repo: SessionsRepo, id: string): Promise<void> {
 }
 
 describe("runSessionEndFlow", () => {
-  let env: ReturnType<typeof makeEnv>;
+  let env: Awaited<ReturnType<typeof makeEnv>>;
   let prevDisable: string | undefined;
 
   beforeAll(() => {

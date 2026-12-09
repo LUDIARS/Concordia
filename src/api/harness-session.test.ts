@@ -51,7 +51,7 @@ const readJson = async (res: { json: () => Promise<unknown> }): Promise<Record<s
   (await res.json()) as Record<string, any>;
 
 describe("/v1/harness route", () => {
-  let ctx: ReturnType<typeof makeApp>;
+  let ctx: Awaited<ReturnType<typeof makeApp>>;
   beforeEach(() => {
     process.env.CONCORDIA_PROMPT_ANALYZER = "off";
     process.env.CONCORDIA_PROMPT_RESEARCH = "0";

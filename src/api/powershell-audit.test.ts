@@ -38,7 +38,7 @@ describe("GET /v1/powershell/audit (CC-PSRUN-06)", () => {
 });
 
 describe("reaction settings cannot loosen PowerShell (CC-PSRUN-01)", () => {
-  const put = (env: ReturnType<typeof makeTestApp>, path: string, body: unknown) => env.app.request(path, {
+  const put = (env: Awaited<ReturnType<typeof makeTestApp>>, path: string, body: unknown) => env.app.request(path, {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
 
@@ -48,6 +48,6 @@ describe("reaction settings cannot loosen PowerShell (CC-PSRUN-01)", () => {
     ["/v1/admin/reaction-action-policies", { action: "powershell-run", capability: "none", subsidiary: true }],
     ["/v1/admin/reaction-skill-workflows", { emoji: "🙏", skill: "remaining-enumerate", mode: "inject" }],
   ])("rejects PUT %s %j", async (path, body) => {
-    expect((await put(makeTestApp(), path, body)).status).toBe(400);
+    expect((await put(await makeTestApp(), path, body)).status).toBe(400);
   });
 });

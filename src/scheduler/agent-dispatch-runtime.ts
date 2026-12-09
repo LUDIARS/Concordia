@@ -37,7 +37,7 @@ export interface AgentDispatchRuntimeDeps extends Pick<AgentJobSources, "prepare
   jobs: readonly CronJobDefinition[];
   isSiteRole: () => boolean;
   delegation: OriginalInvokerDeps["delegation"];
-  templateTitle: (callName: string) => string | null;
+  templateTitle: (callName: string) => string | null | Promise<string | null>;
   workspaceRoot: () => string;
   serviceStatus: () => Promise<StatusSnapshot>;
   /** 従来の出力先 (管制チャンネル)。 送信側で allowedMentions を空にする。 */

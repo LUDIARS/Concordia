@@ -48,7 +48,7 @@ function seedConversation(
 }
 
 describe("/v1/work/conversations", () => {
-  let env: ReturnType<typeof makeEnv>;
+  let env: Awaited<ReturnType<typeof makeEnv>>;
   beforeEach(() => { env = makeEnv(); });
 
   it("全 session の text+user/assistant frame を返す (filter なし)", async () => {

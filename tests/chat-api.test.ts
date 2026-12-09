@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { makeTestApp, type TestAppEnv } from "./helpers/test-app.js";
 
-function makeEnv() {
-  return makeTestApp();
+async function makeEnv() {
+  return await makeTestApp();
 }
 
 const writeHeaders = {
@@ -11,7 +11,7 @@ const writeHeaders = {
 
 describe("/v1/chat", () => {
   let env: TestAppEnv;
-  beforeEach(() => { env = makeEnv(); });
+  beforeEach(async () => { env = await makeEnv(); });
 
   it("posts a chitchat message + lists it", async () => {
     const r = await env.app.request("/v1/chat", {
@@ -136,7 +136,7 @@ describe("/v1/chat", () => {
 
 describe("/v1/sessions/:id/pending-tasks", () => {
   it("pulls tasks once", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     // session を DB に直接登録 (API 経由でも等価)
     await env.app.request("/v1/sessions", {
       method: "POST",
@@ -164,7 +164,7 @@ describe("/v1/sessions/:id/pending-tasks", () => {
   });
 
   it("404 for unknown session", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const r = await env.app.request("/v1/sessions/nope/pending-tasks");
     expect(r.status).toBe(404);
   });

@@ -44,7 +44,7 @@ export class ActioTaskStore implements TaskStore {
       for await (const page of this.client.listPages(binding)) {
         for (const task of page) {
           const document = this.document(binding, task);
-          if (!limit.matches(document)) continue;
+          if (!(await limit.matches(document))) continue;
           documents.push(document);
           if (documents.length >= limit.count) return documents;
         }

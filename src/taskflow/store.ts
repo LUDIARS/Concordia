@@ -36,7 +36,7 @@ export interface TaskScanScope { project?: string }
 
 export interface TaskScanLimit {
   count: number;
-  matches(document: TaskDocument): boolean;
+  matches(document: TaskDocument): boolean | Promise<boolean>;
 }
 
 export interface TaskOverviewScan {

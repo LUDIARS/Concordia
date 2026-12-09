@@ -7,15 +7,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
 import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 
-type Env = ReturnType<typeof makeTestApp>;
+type Env = Awaited<ReturnType<typeof makeTestApp>>;
 
 describe("dialogue context on department spawn", () => {
   let env: Env;
   let spawnCalls: SpawnRequest[];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     spawnCalls = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 1, command: ["wt.exe", request.provider] };

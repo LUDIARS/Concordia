@@ -12,7 +12,7 @@ export interface ResidentSidecarPorts {
   deliver(sessionId: string, text: string, requestId: string): Promise<"delivered" | "unknown">;
   now(): number;
   prepareRequest?: (input:InvokeInput,runId:string) => Promise<{ok:true;text:string} | {ok:false;error:string}>;
-  canStartRequest?: () => boolean;
+  canStartRequest?: () => boolean | Promise<boolean>;
 }
 export async function continueResidentSidecar(ports: ResidentSidecarPorts, input: {
   parentId: string; packet: SidecarPacket; organization: string; invocation?:InvokeInput;
@@ -32,9 +32,9 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
   if (!parent || parent.status !== "active") throw new Error("resident_parent_not_active");
   const parentBinding = {repoPath:parent.repo_path,origin:parent.repo_origin,branch:parent.branch,
     subsidiary:readSubsidiaryId(parent.metadata),task:parent.current_task,targetProject:parent.target_project};
-  const old = child.current_run_id ? ports.runs.findRun(child.current_run_id) : null;
+  const old = child.current_run_id ? await ports.runs.findRun(child.current_run_id) : null;
   if (!old || !session) throw new Error("resident_run_unknown");
-  if (ports.canStartRequest && !ports.canStartRequest()) throw new Error("resident_capacity_unavailable");
+  if (ports.canStartRequest && !await ports.canStartRequest()) throw new Error("resident_capacity_unavailable");
   if (!ports.prepareRequest || !input.invocation) throw new Error("resident_request_validation_unavailable");
   const runId = randomUUID();
   const receipt: ResidentReceipt = { parent_id:input.parentId,request_key:key,child_id:child.id,
@@ -70,7 +70,7 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
     || latestParent.current_task !== parentBinding.task || latestParent.target_project !== parentBinding.targetProject) {
     // No delivery was attempted. Keep the sealed run and failed receipt, without
     // changing the child's current report pointer or retrying this request.
-    if (ports.runs.findRun(runId)) ports.runs.updateRunStatus(runId,"failed","resident_parent_binding_changed");
+    if (await ports.runs.findRun(runId)) await ports.runs.updateRunStatus(runId,"failed","resident_parent_binding_changed");
     ports.residents.result(runId,child.generation);
     ports.residents.failRequest(input.parentId,key,"resident_parent_binding_changed");
     throw new Error("resident_parent_binding_changed");
@@ -83,8 +83,8 @@ export async function continueResidentSidecar(ports: ResidentSidecarPorts, input
   }
   // Enrollment environment is immutable. Readers use this current metadata
   // pointer; historical run rows remain unchanged and late reports retain IDs.
-  ports.runs.claimChildSession(runId,session.id);
-  ports.runs.reuseRunWorkspace(runId,old);
+  await ports.runs.claimChildSession(runId,session.id);
+  await ports.runs.reuseRunWorkspace(runId,old);
   ports.sessions.mergeMetadata(session.id,{delegation_run_id:runId,
     delegation_parent_session_id:child.parent_id,delegation_call_name:input.invocation.call_name});
   let delivered: "delivered" | "unknown" = "unknown";

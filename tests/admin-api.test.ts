@@ -7,15 +7,15 @@ import { tmpdir } from "node:os";
 import { makeTestApp, TEST_ADMIN_HEADERS } from "./helpers/test-app.js";
 import type { SpawnRequest } from "../src/control/spawner.js";
 
-function buildTestApp() {
-  return makeTestApp();
+async function buildTestApp() {
+  return await makeTestApp();
 }
 
 describe("admin API", () => {
-  let env: ReturnType<typeof buildTestApp>;
+  let env: Awaited<ReturnType<typeof buildTestApp>>;
   // The single-thread Windows suite can briefly delay SQLite-backed app setup
   // beyond Vitest's 10-second default while other test resources are released.
-  beforeEach(() => { env = buildTestApp(); }, 30_000);
+  beforeEach(async () => { env = await buildTestApp(); }, 30_000);
 
   it("POST /v1/admin/spawn-session rejects unknown provider", async () => {
     const r = await env.app.request("/v1/admin/spawn-session", {
@@ -47,13 +47,13 @@ describe("admin API", () => {
 
   it("POST /v1/admin/spawn-session passes runtime options to delegation template spawn", async () => {
     const spawnCalls: Array<{ provider: string; args?: string[] }> = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       delegationSpawn: (req) => {
         spawnCalls.push({ provider: req.provider, args: req.args });
         return { ok: true, pid: 123, command: ["wt.exe", req.provider, ...(req.args ?? [])] };
       },
     });
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "codex-runtime-options",
       title: "Codex runtime options",
       target_provider: "codex",
@@ -82,14 +82,14 @@ describe("admin API", () => {
 
   it("POST /v1/admin/spawn-session applies Opus defaults through both direct session paths", async () => {
     const spawnCalls: SpawnRequest[] = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 123, command: ["wt.exe", request.provider, ...(request.args ?? [])] };
       },
     });
     env.adminState.setWorkspaceRoot(env.logsDir);
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "opus-direct-session",
       title: "Opus direct session",
       target_provider: "claude",
@@ -132,10 +132,10 @@ describe("admin API", () => {
   });
 
   it("POST /v1/admin/spawn-session reports a delegation spawn failure", async () => {
-    env = makeTestApp({
+    env = await makeTestApp({
       delegationSpawn: () => ({ ok: false, error: "cwd does not exist: E:DocumentArsConcordia" }),
     });
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "failed-template-spawn",
       title: "Failed template spawn",
       target_provider: "claude",
@@ -159,13 +159,13 @@ describe("admin API", () => {
 
   it("POST /v1/admin/spawn-session falls back to workspace root for an unresolved template cwd variable", async () => {
     const spawnCalls: SpawnRequest[] = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       sessionSpawn: (request) => {
         spawnCalls.push(request);
         return { ok: true, pid: 123, command: ["wt.exe", request.provider] };
       },
     });
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "template-needs-project",
       title: "Template needs project",
       target_provider: "codex",
@@ -190,13 +190,13 @@ describe("admin API", () => {
 
   it("POST /v1/admin/spawn-session automatically selects Codex effort", async () => {
     const spawnCalls: Array<{ provider: string; args?: string[] }> = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       delegationSpawn: (req) => {
         spawnCalls.push({ provider: req.provider, args: req.args });
         return { ok: true, pid: 123, command: ["wt.exe", req.provider, ...(req.args ?? [])] };
       },
     });
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "codex-default-effort",
       title: "Codex default effort",
       target_provider: "codex",
@@ -228,13 +228,13 @@ describe("admin API", () => {
     await rm(worktreeRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     initGitRepo(repoRoot);
     const spawnCalls: Array<{ provider: string; cwd?: string }> = [];
-    env = makeTestApp({
+    env = await makeTestApp({
       delegationSpawn: (req) => {
         spawnCalls.push({ provider: req.provider, cwd: req.cwd });
         return { ok: true, pid: 321, command: ["wt.exe", req.provider, req.cwd ?? ""] };
       },
     });
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "claude-branch-wt",
       title: "Claude branch WT",
       target_provider: "claude",
@@ -342,7 +342,7 @@ describe("admin API", () => {
   });
 
   it("PUT /v1/admin/cron-jobs/:name overrides the call_name and persists it", async () => {
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "cron-target-active-template",
       title: "テスト用の切替先テンプレ",
       target_provider: "claude",
@@ -379,7 +379,7 @@ describe("admin API", () => {
   });
 
   it("PUT /v1/admin/cron-jobs/:name rejects an inactive call_name", async () => {
-    env.delegation.createTemplate({
+    await env.delegation.createTemplate({
       call_name: "inactive-template",
       title: "inactive",
       target_provider: "claude",
@@ -530,8 +530,8 @@ describe("admin API", () => {
         report_generated: false,
         monologue_posted: false,
       });
-      expect(env.controlJobs.findById(body.job_id)?.status).toBe("queued");
-      expect(env.controlJobs.findById(body.agent_client_job_id)?.status).toBe("queued");
+      expect((await env.controlJobs.findById(body.job_id))?.status).toBe("queued");
+      expect((await env.controlJobs.findById(body.agent_client_job_id))?.status).toBe("queued");
       await expect.poll(
         () => env.repo.findReport("queued-stop"),
         { timeout: 1_000 },
@@ -547,7 +547,7 @@ describe("admin API", () => {
     afterAll(() => { delete process.env.CONCORDIA_RESTART_DRY_RUN; });
 
     it("dry run returns ok without spawning or exiting", async () => {
-      const app = makeTestApp({ rng: () => 0.99 }).app;
+      const app = (await makeTestApp({ rng: () => 0.99 })).app;
       const r = await app.request("/v1/admin/restart", { method: "POST" });
       expect(r.status).toBe(200);
       const j = (await r.json()) as any;
@@ -558,7 +558,7 @@ describe("admin API", () => {
 });
 
 async function seedSession(
-  env: ReturnType<typeof buildTestApp>,
+  env: Awaited<ReturnType<typeof buildTestApp>>,
   id: string,
   host: string,
   status: "active" | "ended" | "lost" | "abandoned",

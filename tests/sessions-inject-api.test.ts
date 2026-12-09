@@ -2,13 +2,13 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { makeTestApp, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 import type { TestAppEnv } from "./helpers/test-app.js";
 
-function buildTestApp() {
-  return makeTestApp().app;
+async function buildTestApp() {
+  return (await makeTestApp()).app;
 }
 
 describe("sessions API — inject / title / title-suggestion", () => {
-  let app: ReturnType<typeof buildTestApp>;
-  beforeEach(() => { app = buildTestApp(); });
+  let app: Awaited<ReturnType<typeof buildTestApp>>;
+  beforeEach(async () => { app = await buildTestApp(); });
 
   it.each([
     "✅ Revisor レビュー完了: LUDIARS/Concordia#42 は Test OK で自動マージされました。",
@@ -305,8 +305,8 @@ describe("sessions API — inject / title / title-suggestion", () => {
 
 describe("sessions API — inject は発言者を名簿へ自動登録しない", () => {
   let env: TestAppEnv;
-  beforeEach(() => {
-    env = makeTestApp();
+  beforeEach(async () => {
+    env = await makeTestApp();
     // セッション "pinj" を作成しておく
   });
 
@@ -357,7 +357,7 @@ describe("sessions API — inject は発言者を名簿へ自動登録しない"
 
 describe("sessions API — inject to a Lictor session without a live WebSocket", () => {
   it("refuses with 409 session_not_connected and emits nothing until a socket connects", async () => {
-    const { app } = makeTestApp();
+    const { app } = await makeTestApp();
     const { eventBus } = await import("../src/events.js");
     const { wsReceivers } = await import("../src/api/ws-receivers.js");
     await app.request("/v1/sessions", {

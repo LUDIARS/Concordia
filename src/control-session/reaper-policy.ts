@@ -89,6 +89,23 @@ export function classifyChild(input: {
   return spawnParent ? { kind: "spawn", parentSessionId: spawnParent, runId: null } : null;
 }
 
+/** 委託 run を引く口 (DB は口へ移ったので非同期でもよい)。 */
+export type ReapRunLookup = (runId: string) => ReapRun | null | Promise<ReapRun | null>;
+
+/**
+ * {@link classifyChild} の前に委託 run を引いておく版。 run の読み取りだけを先に済ませ、
+ * 判定そのものは同期の純粋関数のまま保つ。
+ */
+export async function classifyChildLookingUp(input: {
+  sessionId: string;
+  metadata: Record<string, unknown>;
+  findRun: ReapRunLookup;
+}): Promise<ChildLink | null> {
+  const runId = str(input.metadata.delegation_run_id);
+  const run = runId ? await input.findRun(runId) : null;
+  return classifyChild({ sessionId: input.sessionId, metadata: input.metadata, findRun: () => run });
+}
+
 /** 閉じない理由。照会できないもの (null) も閉じない。 */
 export interface ReapBlockers {
   humanWait: boolean | null;

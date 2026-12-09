@@ -4,7 +4,7 @@
  * ユーザが GUI で is_active を 0 にすれば disable できる。
  */
 
-import type { DelegationRepo, CreateTemplateInput, DelegationProvider } from "../db/delegation-repo.js";
+import type { DelegationRepo, CreateTemplateInput, DelegationProvider, DelegationTemplateRow } from "../db/delegation-repo.js";
 import { ASTRA_WITH_SIDECAR_PROFILE, ASTRA_WITH_SIDECAR_TITLE } from "./sidecar/profile.js";
 import { TEMPLATE_CALL_NAME_RENAMES } from "./template-call-names.js";
 import { KNOWLEDGE_ARTICLE_TEMPLATES } from "./knowledge-article-templates.js";
@@ -1308,30 +1308,33 @@ const IDENTIFIER_TEMPLATE_CALL_NAMES = new Set([
 ]);
 
 /** 設定 UI で識別子を変更した直後に、影響する seed 所有テンプレだけを更新する。 */
-export function refreshDelegationIdentifierTemplates(
+export async function refreshDelegationIdentifierTemplates(
   repo: DelegationRepo,
   identifiers: SeedIdentifiers,
-): void {
+): Promise<void> {
   for (const tpl of withParttimerCallOnly(seedTemplates(identifiers))) {
-    if (IDENTIFIER_TEMPLATE_CALL_NAMES.has(tpl.call_name)) repo.upsertTemplate(tpl);
+    if (IDENTIFIER_TEMPLATE_CALL_NAMES.has(tpl.call_name)) await repo.upsertTemplate(tpl);
   }
 }
 
-export function seedDelegationTemplates(
+/** seed を当て、 seed が保存したテンプレートの行を返す (契約の確かめ: seed-triage-model.contract.ts)。 */
+export async function seedDelegationTemplates(
   repo: DelegationRepo,
   identifiers: SeedIdentifiers = {},
-): void {
+): Promise<DelegationTemplateRow[]> {
+  const savedRows: DelegationTemplateRow[] = [];
   // migration 149 が通常は改名済み。 新名の行が既にあるときは旧名の行を残す (migration と同じ扱い)。
   for (const [previous, next] of TEMPLATE_CALL_NAME_RENAMES) {
-    if (!repo.findTemplateByCallName(next)) repo.renameTemplateCallName(previous, next);
+    if (!await repo.findTemplateByCallName(next)) await repo.renameTemplateCallName(previous, next);
   }
   for (const tpl of withParttimerCallOnly(seedTemplates(identifiers))) {
-    const existing = repo.findTemplateByCallName(tpl.call_name);
+    const existing = await repo.findTemplateByCallName(tpl.call_name);
     // Preserve explicit pins (rows removed from delegation_model_following); otherwise the seed role name wins.
     const model = tpl.call_name === "sol"
-      && existing?.model && !repo.isModelFollowing(existing.id) ? existing.model : tpl.model;
-    const saved = repo.upsertTemplate({ ...tpl, model });
-    if (!existing && tpl.call_name === "sol") repo.trackTemplateModel(saved.id);
+      && existing?.model && !await repo.isModelFollowing(existing.id) ? existing.model : tpl.model;
+    const saved = await repo.upsertTemplate({ ...tpl, model });
+    savedRows.push(saved);
+    if (!existing && tpl.call_name === "sol") await repo.trackTemplateModel(saved.id);
   }
   // 既定2件 (forum-claude-session / forum-codex-session) は forum_tag を常に維持し、
   // 必ず forum spawn の入口を用意する。 カスタム forum template が存在しても既定を
@@ -1341,14 +1344,15 @@ export function seedDelegationTemplates(
   // validateForumTemplateTags (forum-template-tags.ts) が sync 時に明示エラーで
   // 検出するので、 ここで先回りして黙って間引く必要はない。
   for (const template of FORUM_SESSION_TEMPLATES) {
-    repo.upsertTemplate(template);
+    savedRows.push(await repo.upsertTemplate(template));
   }
   // 旧定義は archive せず物理削除する。run は deleteTemplatePermanently が
   // template_id=NULL にして denormalized call_name/provider の履歴を維持する。
   for (const callName of LEGACY_DELEGATION_CALL_NAMES) {
-    const legacy = repo.findTemplateByCallName(callName);
-    if (legacy) repo.deleteTemplatePermanently(legacy.id);
+    const legacy = await repo.findTemplateByCallName(callName);
+    if (legacy) await repo.deleteTemplatePermanently(legacy.id);
   }
+  return savedRows;
 }
 // @ts-expect-error augur-inject
 seedDelegationTemplates = contract(seedDelegationTemplates, { ...augurContract_c16c2f12, contractId: 'seed-model-roles-C-1', mode: 'observe', sample: 1, where: 'src/delegation/seed.ts:1242', rule: 'contract-wrap', id: 'c16c2f12' }); /* augur-inject:contract-wrap:c16c2f12 */

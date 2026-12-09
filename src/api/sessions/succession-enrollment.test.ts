@@ -11,7 +11,7 @@ beforeEach(() => _resetPendingRelictor());
 
 describe("session succession enrollment", () => {
   it("accepts the ID-bound handover successor and restores its handoff and goal", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     recordPendingRelictor({
       cwd: "/workspace/Concordia",
       spawnId: "successor-00000001",
@@ -49,7 +49,7 @@ describe("session succession enrollment", () => {
 
   it("binds a repo-agent child to its parent and injects the parent's brief (session-auto-succession.md §3.4)", async () => {
     const registered: Array<{ parent: string; checkout: string; child: string }> = [];
-    const env = makeTestApp({
+    const env = await makeTestApp({
       repoAgents: {
         onChildRegistered: (link: PendingRepoAgentLink, child: string) => { registered.push({ parent: link.parentSessionId, checkout: link.checkout, child }); },
       } as unknown as NonNullable<Parameters<typeof makeTestApp>[0]>["repoAgents"],
@@ -93,7 +93,7 @@ describe("session succession enrollment", () => {
   });
 
   it("continues to reject an unknown enrollment ID", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const response = await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -110,7 +110,7 @@ describe("session succession enrollment", () => {
   });
 
   it("rejects a successor enrollment from the wrong cwd without consuming it", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     recordPendingRelictor({
       cwd: "/workspace/Concordia",
       spawnId: "successor-cwd-bound",
@@ -135,7 +135,7 @@ describe("session succession enrollment", () => {
   });
 
   it("does not let a blank enrollment value claim a legacy cwd-only handoff", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     recordPendingRelictor({ cwd: "/workspace/Concordia", handoff: "legacy private handoff" });
 
     const response = await env.app.request("/v1/sessions", {

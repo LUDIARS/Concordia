@@ -8,7 +8,7 @@ import type { KaizenStore } from "./kaizen-store.js";
 
 export interface KaizenCloud {
   runtime: Pick<CloudWorkRuntime, "kaizenTarget" | "submitKaizen" | "collect" | "attemptJournal">;
-  authorize(): void;
+  authorize(): void | Promise<void>;
 }
 
 const GIT_RETURN_WINDOW_MS = 65 * 60_000;
@@ -52,7 +52,7 @@ export function createKaizenCloudPorts(deps: {
         const cloud = deps.cloud();
         if (!cloud) return { state: "cloud_target_not_ready" };
         if (!deps.tasks.create) return { state: "cloud_task_store_unavailable" };
-        cloud.authorize();
+        await cloud.authorize();
         if (!mayLaunch()) return { state: "kaizen_stopped" };
         const instruction = workerInstruction(proposal, job);
         const task = await deps.tasks.create({

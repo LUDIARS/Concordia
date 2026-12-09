@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { SubsidiaryRepo } from "../src/db/subsidiary-repo.js";
 import { DelegationRepo } from "../src/db/delegation-repo.js";
 import { subsidiaryRouter } from "../src/api/subsidiary.js";
@@ -16,7 +16,7 @@ function makeApp(options: {
 } = {}) {
   const db = makeTestDb();
   const repo = new SubsidiaryRepo(db);
-  const delegationRepo = new DelegationRepo(db);
+  const delegationRepo = new DelegationRepo(testDbPort(db));
   const teams = new TeamsRepo(db);
   const manager = { isRunning: () => false, stop: async () => ({ ok: true }) } as never;
   const secretBox = { encrypt: (s: string) => s, decrypt: (s: string) => s } as never;
@@ -96,7 +96,7 @@ describe("subsidiary owned-delegation API", () => {
   });
 
   it("clone: グローバルテンプレを所有 delegation に複製する", async () => {
-    delegationRepo.createTemplate({
+    await delegationRepo.createTemplate({
       call_name: "fix-content", title: "誤字修正", target_provider: "claude",
       prompt_template: "fix ${f}", default_cwd: "E:/p", project: "Pictor",
       input_schema: [{ name: "f", type: "string", required: true }],

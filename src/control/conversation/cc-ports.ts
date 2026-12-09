@@ -49,13 +49,13 @@ export function createConversationServicePorts(deps: {
       const session = deps.sessions.findSession(sessionId);
       return session ? session.status === "active" : null;
     },
-    blockerFacts: ({ sessionId }) => {
+    blockerFacts: async ({ sessionId }) => {
+      const childRuns = await deps.delegation.listRunsByParentSession(sessionId, 200);
       const session = deps.sessions.findSession(sessionId);
       return {
         ownerUnknown: session?.status !== "active",
         unansweredQuestions: deps.pendingQuestions.listUnanswered(sessionId).length,
-        unfinishedChildRuns: deps.delegation.listRunsByParentSession(sessionId, 200)
-          .filter((run) => !TERMINAL_RUN_STATUSES.has(run.status)).length,
+        unfinishedChildRuns: childRuns.filter((run) => !TERMINAL_RUN_STATUSES.has(run.status)).length,
         openPullRequests: deps.prs.list({ author_session_id: sessionId, states: ["draft", "open"], limit: 50 }).length,
       };
     },
@@ -90,12 +90,12 @@ export function createConversationServicePorts(deps: {
       if (result.run.status === "spawn_failed") return { ok: false, error: result.run.error ?? "spawn_failed" };
       return { ok: true, runId: result.run.id };
     },
-    findSuccessorRun: (handoff) => {
-      let run: DelegationRunRow | null = handoff.successor_run_id ? deps.delegation.findRun(handoff.successor_run_id) : null;
+    findSuccessorRun: async (handoff) => {
+      let run: DelegationRunRow | null = handoff.successor_run_id ? await deps.delegation.findRun(handoff.successor_run_id) : null;
       if (!run) {
         // 起動応答を失った場合: 同じスレッド trigger で、引継ぎ保存後に作られた run だけを照合する。
         const trigger = triggerFor(handoff);
-        const candidate = trigger ? deps.delegation.findRunByTriggeredBy(trigger) : null;
+        const candidate = trigger ? await deps.delegation.findRunByTriggeredBy(trigger) : null;
         const since = handoff.package_saved_at ?? handoff.created_at;
         run = candidate && candidate.call_name === ASTRA_WITH_SIDECAR_CALL_NAME && candidate.created_at >= since ? candidate : null;
       }

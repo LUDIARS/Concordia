@@ -16,7 +16,7 @@ function fakeService(submitted: string[]): RepoAgentService {
   } as unknown as RepoAgentService;
 }
 
-function register(env: ReturnType<typeof makeTestApp>, id: string, metadata: Record<string, unknown> = {}) {
+function register(env: Awaited<ReturnType<typeof makeTestApp>>, id: string, metadata: Record<string, unknown> = {}) {
   return env.app.request("/v1/sessions", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -26,7 +26,7 @@ function register(env: ReturnType<typeof makeTestApp>, id: string, metadata: Rec
 
 describe("/v1/sessions/:id/repo-agents (spec/feature/session-auto-succession.md §3.6)", () => {
   it("GET は担当一覧と子の現 status を返す", async () => {
-    const env = makeTestApp({ repoAgents: fakeService([]) });
+    const env = await makeTestApp({ repoAgents: fakeService([]) });
     await register(env, "parent");
     await register(env, "child");
     const body = await (await env.app.request("/v1/sessions/parent/repo-agents")).json() as {
@@ -37,7 +37,7 @@ describe("/v1/sessions/:id/repo-agents (spec/feature/session-auto-succession.md 
   });
 
   it("GET は子から親 (repo_agent_of) を引ける", async () => {
-    const env = makeTestApp({ repoAgents: fakeService([]) });
+    const env = await makeTestApp({ repoAgents: fakeService([]) });
     await register(env, "child", { repo_agent_of: { parent_session_id: "parent", checkout: "/workspace/Concordia/.wt-x" } });
     const body = await (await env.app.request("/v1/sessions/child/repo-agents")).json() as { repo_agent_of: unknown };
     expect(body.repo_agent_of).toEqual({ parent_session_id: "parent", checkout: "/workspace/Concordia/.wt-x", project_code: null });
@@ -45,7 +45,7 @@ describe("/v1/sessions/:id/repo-agents (spec/feature/session-auto-succession.md 
 
   it("POST は repo-brief を手動依頼として渡す。 未配線は 503、 不正 body は 400、 不明は 404", async () => {
     const submitted: string[] = [];
-    const env = makeTestApp({ repoAgents: fakeService(submitted) });
+    const env = await makeTestApp({ repoAgents: fakeService(submitted) });
     await register(env, "parent");
     const post = (id: string, body: unknown) => env.app.request(`/v1/sessions/${id}/repo-agents`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
@@ -55,7 +55,7 @@ describe("/v1/sessions/:id/repo-agents (spec/feature/session-auto-succession.md 
     expect((await post("parent", {})).status).toBe(400);
     expect((await post("missing", { text: "x" })).status).toBe(404);
 
-    const bare = makeTestApp();
+    const bare = await makeTestApp();
     await register(bare, "parent");
     expect((await bare.app.request("/v1/sessions/parent/repo-agents", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "x" }),

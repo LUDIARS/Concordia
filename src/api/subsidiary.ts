@@ -364,7 +364,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     const body = await c.req.json().catch(() => null);
     const parsed = CloneDelegationSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const tpl = deps.delegationRepo.findTemplateByCallName(parsed.data.call_name);
+    const tpl = await deps.delegationRepo.findTemplateByCallName(parsed.data.call_name);
     if (!tpl) return c.json({ error: "template_not_found" }, 404);
     const portable = templateToPortable(tpl);
     const row = deps.repo.upsertDelegation(id, {

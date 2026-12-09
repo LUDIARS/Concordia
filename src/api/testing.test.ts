@@ -10,7 +10,7 @@ function setup() {
   return testingRouter({ claims: new TestingClaimsRepo(db), sessions: new SessionsRepo(db) });
 }
 
-function claim(app: ReturnType<typeof setup>, note: string) {
+function claim(app: Awaited<ReturnType<typeof setup>>, note: string) {
   return app.request("/claim", {
     method: "POST",
     headers: { "content-type": "application/json" },

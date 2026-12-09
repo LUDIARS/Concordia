@@ -20,13 +20,16 @@ interface TickPorts {
   createQuestion(task: Candidate, requestId: string, details: string): number;
   answer(row: LoopTask): string | null;
   invoke(task: Candidate, runId: string, humanAnswer: string | undefined, expectedRevision: string): Promise<{ ok: boolean; error?: string }>;
-  runOutcome(runId: string): { phase: "delegated" | "pr_submitted" | "completed" | "failed"; detail: string } | null;
-  capacity(): { limit: number; globalLimit: number; globalUsed: number };
+  runOutcome(runId: string): RunOutcome | null | Promise<RunOutcome | null>;
+  capacity(): LoopCapacity | Promise<LoopCapacity>;
   now(): number;
   warn(context: string, error: unknown): void;
   confirmation: Pick<StampedeConfirmation, "reconcile" | "inspectAhead" | "canDispatch">;
   cutoff: Pick<StampedeCutoff, "reconcile">;
 }
+
+export interface RunOutcome { phase: "delegated" | "pr_submitted" | "completed" | "failed"; detail: string }
+export interface LoopCapacity { limit: number; globalLimit: number; globalUsed: number }
 
 export class AutoLoopTick {
   constructor(private readonly ports: TickPorts) {}
@@ -37,14 +40,14 @@ export class AutoLoopTick {
     const ownsStampede = () => ownsWork() && repository.stampede();
     await this.ports.cutoff.reconcile(ownsWork, ownsStampede);
     if (!ownsWork()) return;
-    this.reconcile();
+    await this.reconcile();
     await this.ports.confirmation.reconcile(ownsWork);
     const enabled = repository.enabled();
     const categories = repository.enabledCategories();
     const stampede = repository.stampede();
     if (!ownsWork() || (!stampede && enabled.size === 0 && categories.size === 0)) return;
     repository.registerDay(this.ports.now());
-    if (!stampede && !this.hasCapacity()) return;
+    if (!stampede && !(await this.hasCapacity())) return;
     const projects = !stampede && categories.size === 0 ? [...enabled] : await this.ports.linkedProjects();
     if (!ownsWork()) return;
     const pages = await Promise.all(projects.map(async (code) => {
@@ -54,22 +57,22 @@ export class AutoLoopTick {
     const ordered = stampede ? orderStampedeCandidates(pages.flat()) : orderCandidates(pages.flat(), enabled, categories);
     if (stampede) await this.ports.confirmation.inspectAhead(ordered, ownsStampede);
     for (const candidate of ordered) {
-      if (!ownsWork() || stampede !== repository.stampede() || !this.hasCapacity()) return;
+      if (!ownsWork() || stampede !== repository.stampede() || !(await this.hasCapacity())) return;
       if (!repository.isTarget(candidate)) continue;
       try { await this.handle(candidate, () => ownsWork() && stampede === repository.stampede(), stampede); }
       catch (error) { this.ports.warn(`task ${candidate.reference}`, error); }
     }
   }
 
-  private hasCapacity(): boolean {
-    const { limit, globalLimit, globalUsed } = this.ports.capacity();
+  private async hasCapacity(): Promise<boolean> {
+    const { limit, globalLimit, globalUsed } = await this.ports.capacity();
     return canReserve(limit, this.ports.repository.tasks("reserved", "delegated", "pr_submitted", "stopping").length, globalLimit, globalUsed);
   }
 
-  private reconcile(): void {
+  private async reconcile(): Promise<void> {
     const { repository, now } = this.ports;
     for (const row of repository.tasks("reserved", "delegated", "pr_submitted")) {
-      const outcome = this.ports.runOutcome(row.runId!);
+      const outcome = await this.ports.runOutcome(row.runId!);
       if (outcome && outcome.phase !== row.phase && !(row.phase === "pr_submitted" && outcome.phase === "delegated")) {
         repository.advance(row, outcome.phase, outcome.detail, now());
       }
@@ -117,13 +120,13 @@ export class AutoLoopTick {
       }
       return;
     }
-    const { limit, globalLimit, globalUsed } = this.ports.capacity();
+    const { limit, globalLimit, globalUsed } = await this.ports.capacity();
     const runId = randomUUID();
     if (!repository.reserve(task, version, runId, limit, globalLimit, globalUsed)) return;
     const result = await this.ports.invoke(task, runId, answer, version);
     const reserved = repository.task(task.reference);
     if (!reserved) return;
-    const outcome = this.ports.runOutcome(runId);
+    const outcome = await this.ports.runOutcome(runId);
     if (outcome) repository.advance(reserved, outcome.phase, outcome.detail, now());
     else if (!result.ok) repository.advance(reserved, "failed", result.error ?? "委託を受け付けられませんでした。", now());
   }

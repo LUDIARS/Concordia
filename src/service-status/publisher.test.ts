@@ -13,7 +13,7 @@ function fixture() {
   };
   return { config, port, posts, store };
 }
-function seedHistory(f: ReturnType<typeof fixture>, ids: string[]) {
+function seedHistory(f: Awaited<ReturnType<typeof fixture>>, ids: string[]) {
   const ledger = JSON.parse(f.store.get("service_status_ledger")!);
   ledger.history = ids; f.store.set("service_status_ledger", JSON.stringify(ledger));
   for (const id of ids) f.posts.set(id, { content: "legacy transition", nonce: "legacy" });

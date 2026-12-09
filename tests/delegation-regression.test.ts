@@ -97,7 +97,7 @@ interface Template {
 
 describe("delegation seed regression", () => {
   it("keeps the active seed delegation set explicit", async () => {
-    const env = makeTestApp();
+    const env = await makeTestApp();
     const res = await env.app.request("/v1/delegation/templates");
     expect(res.status).toBe(200);
     const json = (await res.json()) as { templates: Template[] };
@@ -118,7 +118,7 @@ describe("delegation seed regression", () => {
 
   it("starts the role-named template when invoked by a former versioned call_name", async () => {
     const spawnCalls: SpawnRequest[] = [];
-    const env = makeTestApp({
+    const env = await makeTestApp({
       delegationSpawn: (req) => {
         spawnCalls.push(req);
         return { ok: true, pid: 20_000 + spawnCalls.length, command: ["stub-spawn", req.provider] };
@@ -146,7 +146,7 @@ describe("delegation seed regression", () => {
 
   it("invokes every active seed delegation through the public API", async () => {
     const spawnCalls: SpawnRequest[] = [];
-    const env = makeTestApp({
+    const env = await makeTestApp({
       delegationSpawn: (req) => {
         spawnCalls.push(req);
         return { ok: true, pid: 10_000 + spawnCalls.length, command: ["stub-spawn", req.provider] };

@@ -28,8 +28,8 @@ export const KNOWLEDGE_STAGE_ABANDONED_ERROR = "knowledge_flow_stage_abandoned";
 export type KnowledgeRunOutcome = "completed" | "failed";
 
 export interface KnowledgeFlowRunDeps {
-  findRun(id: string): DelegationRunRow | null;
-  closeRun(id: string, outcome: KnowledgeRunOutcome): DelegationRunRow | null;
+  findRun(id: string): Promise<DelegationRunRow | null>;
+  closeRun(id: string, outcome: KnowledgeRunOutcome): Promise<DelegationRunRow | null>;
   /** 子セッションの metadata (Lictor / agent-client の PID を持つ)。 セッションが無ければ undefined。 */
   childMetadata(sessionId: string): string | null | undefined;
   /** 子セッションの開始時刻 (epoch ミリ秒)。 セッションが無ければ null。 */
@@ -44,10 +44,10 @@ const Close = z.object({ request_key: RequestKey, outcome: z.enum(["completed", 
 export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
   const app = new Hono();
   /** 委託先が動き始めた時刻。 待ち行列にいる間・子が無い run・知らないキーは null。 */
-  app.get("/runs/started", (c) => {
+  app.get("/runs/started", async (c) => {
     const key = RequestKey.safeParse(c.req.query("request_key"));
     if (!key.success) return c.json({ error: "invalid_request_key" }, 400);
-    const run = deps.findRun(requestKeyRunId(key.data));
+    const run = await deps.findRun(requestKeyRunId(key.data));
     if (run && !isKnowledgeArticleCallName(run.call_name)) return c.json({ error: "scope_mismatch" }, 403);
     return c.json({ started_at: run?.child_session_id ? deps.childStartedAt(run.child_session_id) : null });
   });
@@ -55,11 +55,11 @@ export function knowledgeFlowRunsRouter(deps: KnowledgeFlowRunDeps): Hono {
   app.post("/runs/complete", async (c) => {
     const input = Close.safeParse(await c.req.json().catch(() => null));
     if (!input.success) return c.json({ error: "invalid_request_key" }, 400);
-    const run = deps.findRun(requestKeyRunId(input.data.request_key));
+    const run = await deps.findRun(requestKeyRunId(input.data.request_key));
     if (!run) return c.json({ ok: true, closed: false, reason: "not_found" });
     if (!isKnowledgeArticleCallName(run.call_name)) return c.json({ error: "scope_mismatch" }, 403);
     if (!OPEN_STATUSES.has(run.status)) return c.json({ ok: true, closed: false, reason: "not_active", status: run.status });
-    const closed = deps.closeRun(run.id, input.data.outcome);
+    const closed = await deps.closeRun(run.id, input.data.outcome);
     if (closed) (deps.emitChanged ?? emitDelegationRunChanged)(closed);
     const metadata = run.child_session_id ? deps.childMetadata(run.child_session_id) : undefined;
     const stop = metadata === undefined ? null : await deps.stopProcesses(metadata);

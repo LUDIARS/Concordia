@@ -61,10 +61,10 @@ function makeDeps(input: {
   escalationAccepted?: boolean;
 }) {
   const runsRepo = {
-    listActiveRuns: () => input.runs ?? [run()],
-    recordWatchdogCheck: vi.fn(),
-    recordWatchdogNudge: vi.fn(),
-    recordWatchdogEscalation: vi.fn(() => input.escalationAccepted ?? true),
+    listActiveRuns: async () => input.runs ?? [run()],
+    recordWatchdogCheck: vi.fn(async () => {}),
+    recordWatchdogNudge: vi.fn(async () => {}),
+    recordWatchdogEscalation: vi.fn(async () => input.escalationAccepted ?? true),
   };
   const sessionsRepo = {
     findSession: (id: string) => (input.sessions ? input.sessions[id] ?? null : session()),
@@ -191,7 +191,7 @@ describe("startDelegationRunWatchdog", () => {
       runs: [run({ parent_session_id: null })],
       sessions: { "child-1": session({ status: "ended" }) },
     });
-    const updateRunStatus = vi.fn();
+    const updateRunStatus = vi.fn(async () => null);
     options.runs = { ...runsRepo, updateRunStatus };
     expect(await runOnceWith(options)).toEqual([{ runId: "run-1", action: "escalated" }]);
     expect(updateRunStatus).toHaveBeenCalledWith("run-1", "failed", ORPHAN_CHILD_ENDED_ERROR);
@@ -199,7 +199,7 @@ describe("startDelegationRunWatchdog", () => {
 
   it("leaves a run with a parent running for the parent to decide", async () => {
     const { runsRepo, options } = makeDeps({ sessions: { "child-1": session({ status: "ended" }) } });
-    const updateRunStatus = vi.fn();
+    const updateRunStatus = vi.fn(async () => null);
     options.runs = { ...runsRepo, updateRunStatus };
     await runOnceWith(options);
     expect(updateRunStatus).not.toHaveBeenCalled();

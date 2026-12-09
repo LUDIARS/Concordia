@@ -312,6 +312,7 @@ import { wsReceivers } from "./ws-receivers.js";
 const restartLog = createChildLogger("api/backend-restart");
 const spawnMemoriaLog = createChildLogger("api/spawn-memoria");
 const inquiryLog = createChildLogger("api/inquiry-context");
+const delegationSettingsLog = createChildLogger("api/delegation-settings");
 const consultGuidanceLog = createChildLogger("api/consult-role-guidance");
 const consultApiLog = createChildLogger("api/consult-api");
 
@@ -510,7 +511,7 @@ export interface CoreRuntimeDeps {
   adminState: AdminState;
   /** LINE の共用チャネルのトークごとの紐付け (spec/feature/line-webhook-relay.md)。 未注入ならメモリ。 */
   lineTalkLinks?: LineTalkLinkStore;
-  costStatus?: () => CostBudgetStatus;
+  costStatus?: () => Promise<CostBudgetStatus>;
   processManager: ProcessManager;
   config: ConcordiaConfig;
   sweeperRunOnce: () => Promise<void>;
@@ -544,7 +545,7 @@ export interface CoreRuntimeDeps {
   /** Actio 不在時にも失わない Cc 内蔵 Task と同期 outbox。 */
   fallbackTasks: CcTaskRepository;
   onTaskflowCompleted: (run: DelegationRunRow) => Promise<void>;
-  syncDiscordForumTags?: (templates: ReturnType<DelegationRepo["listTemplates"]>) => Promise<{ forum_id: string; tags: string[] }>;
+  syncDiscordForumTags?: (templates: Awaited<ReturnType<DelegationRepo["listTemplates"]>>) => Promise<{ forum_id: string; tags: string[] }>;
   /** Direct interactive session launcher. Tests inject a host-independent stub. */
   sessionSpawn?: (request: SpawnRequest) => SpawnResult | Promise<SpawnResult>;
   /** Optional directory for the spawn endpoint token. */
@@ -742,7 +743,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       roster: deps.staff?.find(requester.platform, requester.id) ?? null,
     });
     if (!acceptance.ok) return { ok: false, error: acceptance.error, status: 403 };
-    const target = resolveConsultApiLaunchTarget(body);
+    const target = await resolveConsultApiLaunchTarget(body);
     if (!target.ok) return { ok: false, error: target.error, status: target.status };
     const keys = separateAccountKeyPresence();
     if (!(target.target.vendor === "anthropic" ? keys.anthropic : keys.openai)) {
@@ -791,15 +792,15 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     return { ok: true, sessionId, vendor: target.target.vendor, model: target.target.model };
   };
   /** 相談の呼び出し先。 起動要求がテンプレート・provider・モデルを明示していればそれに従い、 無ければ役職で決める。 */
-  const resolveConsultApiLaunchTarget = (body: Record<string, unknown>) => {
+  const resolveConsultApiLaunchTarget = async (body: Record<string, unknown>) => {
     const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
     const templateName = text(body.template);
     const explicitProvider = templateName
-      ? deps.delegation.findTemplateByCallName(templateName)?.target_provider ?? null
+      ? (await deps.delegation.findTemplateByCallName(templateName))?.target_provider ?? null
       : text(body.provider);
     if (templateName && !explicitProvider) return { ok: false as const, error: `unknown template: ${templateName}`, status: 400 as const };
     const explicitModel = text(body.model)
-      ?? (templateName ? deps.delegation.findTemplateByCallName(templateName)?.model ?? null : null);
+      ?? (templateName ? (await deps.delegation.findTemplateByCallName(templateName))?.model ?? null : null);
     if (explicitProvider || explicitModel) {
       const provider = explicitProvider ?? "claude";
       const role = resolveTemplateModel({ provider, model: explicitModel, roles: currentModelRoles(deps) });
@@ -1059,10 +1060,11 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         reader: createSettingsDbReader(bindings),
         writer: createSettingsDbWriter(bindings),
         authorizeWrite: authorizeAdminWrite,
-        onChanged: (keys) => {
+        onChanged: async (keys) => {
           if (keys.some((key) => key === "delegation.invoice_skill_command"
             || key === "delegation.partner_display_name")) {
-            refreshDelegationIdentifierTemplates(deps.delegation, deps.adminState.getDelegationIdentifiers());
+            await refreshDelegationIdentifierTemplates(deps.delegation, deps.adminState.getDelegationIdentifiers())
+              .catch((error: unknown) => delegationSettingsLog.warn({ err: (error as Error).message }, "delegation identifier template refresh failed"));
           }
         },
       }),
@@ -1126,7 +1128,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       // 既定 cwd は env 固定の spawnDefaultCwd ではなくプライマリ workspace ルート
       // (実行時解決) を採用する。 設定 GUI での workspace root 変更が即反映される。
       resolveDefaultCwd: () => deps.adminState.getWorkspaceRoot(),
-      isCostBlocked: () => deps.costStatus?.().blocked ?? false,
+      isCostBlocked: async () => (await deps.costStatus?.())?.blocked ?? false,
       teams: deps.teams,
       adminActorToken: deps.adminActorToken ?? null,
     }),
@@ -1155,7 +1157,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }));
   }
   const authorizeCloudSubmit = async (sessionId: string, scope: { subsidiaryId: string | null }): Promise<void> => {
-    if (deps.costStatus?.().blocked) {
+    if ((await deps.costStatus?.())?.blocked) {
       throw new Error("cloud_budget_exhausted");
     }
     if (hasPendingQuestion(sessionId)) throw new Error("cloud_pending_human_question");
@@ -1164,8 +1166,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   const cloudRuntime = createCloudWorkRuntime({ root: cloudRoot, tasks: deps.taskStore, submitLocalPr: deps.submitDirectLocalPr });
   deps.bindKaizenCloud?.({
     runtime: cloudRuntime,
-    authorize: () => {
-      if (deps.costStatus?.().blocked) throw new Error("cloud_budget_exhausted");
+    authorize: async () => {
+      if ((await deps.costStatus?.())?.blocked) throw new Error("cloud_budget_exhausted");
     },
   });
   // Unattended kicks reuse the creator session's budget/capacity/question gates.
@@ -1201,8 +1203,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           listRunsByParentSession: (sessionId) => deps.delegation.listRunsByParentSession(sessionId, 500),
           records: sidecarRecords,
           now: () => Date.now(),
-          resolveChildSpec: () => {
-            const template = deps.delegation.findTemplateByCallName("sol-mid");
+          resolveChildSpec: async () => {
+            const template = await deps.delegation.findTemplateByCallName("sol-mid");
             const role = deps.modelRoles?.find("codex","sol");
             return { ...ASTRA_WITH_SIDECAR_PROFILE.child,model:template?.model ?? role?.modelId ?? ASTRA_WITH_SIDECAR_PROFILE.child.model };
           },
@@ -1320,7 +1322,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       service: deps.departmentService,
       isKnownProvider: (provider) => isSpawnProvider(provider),
       globalOutput: () => ({ thinking: deps.adminState.getThinkingMessagesEnabled() }),
-      isActiveTemplate: (callName) => Boolean(deps.delegation.findTemplateByCallName(callName)?.is_active),
+      isActiveTemplate: async (callName) => Boolean((await deps.delegation.findTemplateByCallName(callName))?.is_active),
     }));
   }
   // kind 別 Inject マニュアル (delegation 協調コンテキストへ差し込む作業マニュアル)。
@@ -1373,7 +1375,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           if (!s) return null;
           return s.target_project ?? s.repo_path ?? null;
         },
-        sessionContext: (id) => {
+        sessionContext: async (id) => {
           const s = deps.repo.findSession(id);
           if (!s) return null;
           let metadata: Record<string, unknown> = {};
@@ -1385,7 +1387,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           const teamId = contract?.team?.value ?? s.team_id ?? null;
           const teamRow = teamId ? deps.teams?.find(teamId) ?? null : null;
           const teamSettings = teamRow ? parseTeamSettings(teamRow) : null;
-          const inquiryRun = deps.delegation.findRun(
+          const inquiryRun = await deps.delegation.findRun(
             typeof metadata.delegation_run_id === "string" ? metadata.delegation_run_id : "",
           );
           const configuredAskCall = (
@@ -1749,7 +1751,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // loopback 信頼境界に乗るため bearer token は不要 (他 /v1/admin/* と同様)。
     const templateName = typeof body.template === "string" ? body.template.trim() : "";
     if (templateName) {
-      const tpl = deps.delegation.findTemplateByCallName(templateName);
+      const tpl = await deps.delegation.findTemplateByCallName(templateName);
       if (!tpl) return c.json({ error: `unknown template: ${templateName}` }, 404);
       if (!tpl.is_active) return c.json({ error: `template inactive: ${templateName}` }, 400);
       const injectPrompt = body.inject_prompt === true;
@@ -2334,7 +2336,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     }
     const callName = body.call_name as string | null;
     if (callName !== null) {
-      const tpl = deps.delegation.findTemplateByCallName(callName);
+      const tpl = await deps.delegation.findTemplateByCallName(callName);
       if (!tpl) return c.json({ error: `unknown call_name: ${callName}` }, 404);
       if (!tpl.is_active) return c.json({ error: `template is inactive: ${callName}` }, 400);
     }

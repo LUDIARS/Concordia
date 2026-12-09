@@ -49,23 +49,23 @@ export class RuntimeSettingsStore {
     private readonly reaperSessionEndGraceDefault = 300,
   ) {}
   getChatMuted(): boolean { return this.store.getBoolean(KEYS.chatMuted, true); }
-  setChatMuted(value: boolean): void { this.store.setBoolean(KEYS.chatMuted, value); }
+  async setChatMuted(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.chatMuted, value); }
   getRulesEnabled(): boolean { return this.store.getBoolean(KEYS.rulesEnabled, false); }
-  setRulesEnabled(value: boolean): void { this.store.setBoolean(KEYS.rulesEnabled, value); }
+  async setRulesEnabled(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.rulesEnabled, value); }
   getLictorMode(): LictorMode {
     const value = this.store.get(KEYS.lictorMode);
     return value === "dev" || value === "prod" ? value : "auto";
   }
-  setLictorMode(value: string): void {
+  async setLictorMode(value: string): Promise<void> {
     if (value !== "auto" && value !== "dev" && value !== "prod") throw new Error("lictor_mode must be one of auto / dev / prod");
-    this.store.set(KEYS.lictorMode, value);
+    await this.store.set(KEYS.lictorMode, value);
   }
   getLictorDevPath(): string { return this.store.get(KEYS.lictorDev)?.trim() || this.lictorDevDefault; }
-  setLictorDevPath(value: string): void { this.store.set(KEYS.lictorDev, value.trim()); }
+  async setLictorDevPath(value: string): Promise<void> { await this.store.set(KEYS.lictorDev, value.trim()); }
   getLictorProdExe(): string { return this.store.get(KEYS.lictorProd) ?? ""; }
-  setLictorProdExe(value: string): void { this.store.set(KEYS.lictorProd, value.trim()); }
+  async setLictorProdExe(value: string): Promise<void> { await this.store.set(KEYS.lictorProd, value.trim()); }
   getDailyTokenBudget(): number { return positiveOrZero(this.store.get(KEYS.dailyBudget), 0); }
-  setDailyTokenBudget(value: number): void { this.store.set(KEYS.dailyBudget, String(requireNonNegative(value, "daily_token_budget"))); }
+  async setDailyTokenBudget(value: number): Promise<void> { await this.store.set(KEYS.dailyBudget, String(requireNonNegative(value, "daily_token_budget"))); }
   /**
    * 取引先ごとに違う識別子。 このリポジトリは public なので既定は空で、
    * 実際の値は各インストールの DB にだけ置く
@@ -78,7 +78,7 @@ export class RuntimeSettingsStore {
     };
   }
   getDelegationMaxConcurrency(): number { return positiveOrZero(this.store.get(KEYS.delegationMax), 4); }
-  setDelegationMaxConcurrency(value: number): void { this.store.set(KEYS.delegationMax, String(requireNonNegative(value, "delegation_max_concurrency"))); }
+  async setDelegationMaxConcurrency(value: number): Promise<void> { await this.store.set(KEYS.delegationMax, String(requireNonNegative(value, "delegation_max_concurrency"))); }
   getHarnessStrongImplModels(): string[] {
     try {
       const parsed = JSON.parse(this.store.get(KEYS.strongModels) ?? "[]") as unknown;
@@ -86,7 +86,7 @@ export class RuntimeSettingsStore {
     } catch { /* use defaults */ }
     return ["fable", "sol-ultra"];
   }
-  setHarnessStrongImplModels(models: string[]): void { this.store.set(KEYS.strongModels, JSON.stringify(models.map((model) => model.trim()).filter(Boolean))); }
+  async setHarnessStrongImplModels(models: string[]): Promise<void> { await this.store.set(KEYS.strongModels, JSON.stringify(models.map((model) => model.trim()).filter(Boolean))); }
   /**
    * main 直 push を許可するリポ。 解決順は 設定 (WebUI) → env
    * {@link MAIN_PUSH_ALLOWLIST_ENV} → 既定シード。 設定に空配列を保存した場合は
@@ -107,17 +107,17 @@ export class RuntimeSettingsStore {
     return parseMainPushAllowlist(process.env[MAIN_PUSH_ALLOWLIST_ENV]) ?? [...DEFAULT_MAIN_PUSH_ALLOWLIST];
   }
   getMentionUserId(): string | null { return this.store.get(KEYS.mentionUser)?.trim() || null; }
-  setMentionUserId(value: string | null): void { this.store.set(KEYS.mentionUser, value?.trim() ?? ""); }
+  async setMentionUserId(value: string | null): Promise<void> { await this.store.set(KEYS.mentionUser, value?.trim() ?? ""); }
   // 委託 run watchdog (spec/tasks/2026-08-08-delegation-run-watchdog.md)。
   getDelegationWatchdogEnabled(): boolean { return this.store.getBoolean(KEYS.watchdogEnabled, true); }
-  setDelegationWatchdogEnabled(value: boolean): void { this.store.setBoolean(KEYS.watchdogEnabled, value); }
+  async setDelegationWatchdogEnabled(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.watchdogEnabled, value); }
   getDelegationWatchdogIdleSec(): number { return positiveOrDefault(this.store.get(KEYS.watchdogIdleSec), 1800); }
-  setDelegationWatchdogIdleSec(value: number): void { this.store.set(KEYS.watchdogIdleSec, String(requirePositive(value, "delegation_watchdog_idle_sec"))); }
+  async setDelegationWatchdogIdleSec(value: number): Promise<void> { await this.store.set(KEYS.watchdogIdleSec, String(requirePositive(value, "delegation_watchdog_idle_sec"))); }
   getDelegationWatchdogMaxNudges(): number { return positiveOrDefault(this.store.get(KEYS.watchdogMaxNudges), 3); }
-  setDelegationWatchdogMaxNudges(value: number): void { this.store.set(KEYS.watchdogMaxNudges, String(requirePositive(value, "delegation_watchdog_max_nudges"))); }
+  async setDelegationWatchdogMaxNudges(value: number): Promise<void> { await this.store.set(KEYS.watchdogMaxNudges, String(requirePositive(value, "delegation_watchdog_max_nudges"))); }
   /** 委託プロンプト未達 (transcript 0 行) とみなすまでの秒数。 idle 判定とは別軸で短い。 */
   getDelegationWatchdogUnstartedSec(): number { return positiveOrDefault(this.store.get(KEYS.watchdogUnstartedSec), DEFAULT_UNSTARTED_SEC); }
-  setDelegationWatchdogUnstartedSec(value: number): void { this.store.set(KEYS.watchdogUnstartedSec, String(requirePositive(value, "delegation_watchdog_unstarted_sec"))); }
+  async setDelegationWatchdogUnstartedSec(value: number): Promise<void> { await this.store.set(KEYS.watchdogUnstartedSec, String(requirePositive(value, "delegation_watchdog_unstarted_sec"))); }
   /**
    * 終了済み run のプロセス残留 (ゾンビ) 走査。 検出は既定 ON、 kill は既定 OFF。
    * kill は共有インフラの lifecycle 操作なので、 明示的に有効化したときだけ行う。
@@ -128,7 +128,7 @@ export class RuntimeSettingsStore {
     return positiveOrDefault(this.store.get(KEYS.finishedRunGraceSec), DEFAULT_ZOMBIE_GRACE_MS / 1000);
   }
   getReaperSessionEndGraceSec(): number { return positiveOrDefault(this.store.get(KEYS.reaperSessionEndGraceSec), this.reaperSessionEndGraceDefault); }
-  setReaperSessionEndGraceSec(value: number): void { this.store.set(KEYS.reaperSessionEndGraceSec, String(requirePositive(value, "reaper_session_end_grace_sec"))); }
+  async setReaperSessionEndGraceSec(value: number): Promise<void> { await this.store.set(KEYS.reaperSessionEndGraceSec, String(requirePositive(value, "reaper_session_end_grace_sec"))); }
   /**
    * assistant の thinking を session_messages に流すか (既定 OFF — 2026-08-12 neco 指示:
    * 中継面に thinking が出るのは不要なことが多い)。 解決順は DB (WebUI 設定) → env → 既定。
@@ -140,7 +140,7 @@ export class RuntimeSettingsStore {
     if (env !== undefined && env !== "") return env === "1" || env === "true";
     return false;
   }
-  setThinkingMessagesEnabled(value: boolean): void { this.store.setBoolean(KEYS.thinkingMessages, value); }
+  async setThinkingMessagesEnabled(value: boolean): Promise<void> { await this.store.setBoolean(KEYS.thinkingMessages, value); }
 
   /**
    * 英語化したセッションへ日本語の補正を inject するか (既定 ON — 2026-10-01 neco 指示)。
@@ -208,26 +208,19 @@ export class RuntimeSettingsStore {
    * 未設定/null 相当のキーは削除し、cron-jobs.ts の既定 call_name を使わせる。
    */
   getCronJobOverrides(): Record<string, string> {
-    try {
-      const parsed = JSON.parse(this.store.get(KEYS.cronJobOverrides) ?? "{}") as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const out: Record<string, string> = {};
-        for (const [jobName, callName] of Object.entries(parsed as Record<string, unknown>)) {
-          if (typeof callName === "string" && callName.trim()) out[jobName] = callName.trim();
-        }
-        return out;
-      }
-    } catch { /* treat as unset */ }
-    return {};
+    return parseCronJobOverrides(this.store.get(KEYS.cronJobOverrides));
   }
   getCronJobOverride(jobName: string): string | null {
     return this.getCronJobOverrides()[jobName] ?? null;
   }
-  setCronJobOverride(jobName: string, callName: string | null): void {
-    const overrides = this.getCronJobOverrides();
-    if (callName === null || !callName.trim()) delete overrides[jobName];
-    else overrides[jobName] = callName.trim();
-    this.store.set(KEYS.cronJobOverrides, JSON.stringify(overrides));
+  /** 読んで書き戻すので、 書き込みのトランザクションで DB の値を読み直して書く (別のプロセスの書き込みを消さない)。 */
+  async setCronJobOverride(jobName: string, callName: string | null): Promise<void> {
+    await this.store.transaction(async (tx) => {
+      const overrides = parseCronJobOverrides(await tx.get(KEYS.cronJobOverrides));
+      if (callName === null || !callName.trim()) delete overrides[jobName];
+      else overrides[jobName] = callName.trim();
+      await tx.set(KEYS.cronJobOverrides, JSON.stringify(overrides));
+    });
   }
 
   /**
@@ -239,18 +232,18 @@ export class RuntimeSettingsStore {
     const parsed = parseAgentChoice(this.store.get(`${KEYS.cronJobAgentPrefix}${jobName}`));
     return parsed.ok ? parsed.agent : null;
   }
-  setCronJobAgent(jobName: string, agent: InstructionAgent | null): void {
+  async setCronJobAgent(jobName: string, agent: InstructionAgent | null): Promise<void> {
     const key = `${KEYS.cronJobAgentPrefix}${jobName}`;
-    if (agent === null) this.store.delete(key);
-    else this.store.set(key, agent);
+    if (agent === null) await this.store.delete(key);
+    else await this.store.set(key, agent);
   }
   /** 受け取られない指令を委託へ戻すまでの分 (既定 180)。 */
   getCronJobAgentFallbackMinutes(): number {
     return positiveOrDefault(this.store.get(KEYS.cronJobAgentFallbackMinutes), DEFAULT_AGENT_FALLBACK_MINUTES);
   }
-  setCronJobAgentFallbackMinutes(minutes: number): void {
+  async setCronJobAgentFallbackMinutes(minutes: number): Promise<void> {
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 7 * 24 * 60) throw new Error("fallback_minutes must be an integer between 1 and 10080");
-    this.store.set(KEYS.cronJobAgentFallbackMinutes, String(minutes));
+    await this.store.set(KEYS.cronJobAgentFallbackMinutes, String(minutes));
   }
 
   /**
@@ -258,17 +251,33 @@ export class RuntimeSettingsStore {
    * explicit template choice. If the old override selected the retired default,
    * use the new default instead.
    */
-  migrateCronJobOverride(oldJobName: string, newJobName: string, oldDefaultCallName: string, newDefaultCallName: string): void {
-    const overrides = this.getCronJobOverrides();
-    const oldCallName = overrides[oldJobName];
-    if (!oldCallName) return;
+  async migrateCronJobOverride(oldJobName: string, newJobName: string, oldDefaultCallName: string, newDefaultCallName: string): Promise<void> {
+    await this.store.transaction(async (tx) => {
+      const overrides = parseCronJobOverrides(await tx.get(KEYS.cronJobOverrides));
+      const oldCallName = overrides[oldJobName];
+      if (!oldCallName) return;
 
-    if (!overrides[newJobName]) {
-      overrides[newJobName] = oldCallName === oldDefaultCallName ? newDefaultCallName : oldCallName;
-    }
-    delete overrides[oldJobName];
-    this.store.set(KEYS.cronJobOverrides, JSON.stringify(overrides));
+      if (!overrides[newJobName]) {
+        overrides[newJobName] = oldCallName === oldDefaultCallName ? newDefaultCallName : oldCallName;
+      }
+      delete overrides[oldJobName];
+      await tx.set(KEYS.cronJobOverrides, JSON.stringify(overrides));
+    });
   }
+}
+
+function parseCronJobOverrides(raw: string | null): Record<string, string> {
+  try {
+    const parsed = JSON.parse(raw ?? "{}") as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const out: Record<string, string> = {};
+      for (const [jobName, callName] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof callName === "string" && callName.trim()) out[jobName] = callName.trim();
+      }
+      return out;
+    }
+  } catch { /* treat as unset */ }
+  return {};
 }
 
 function positiveOrZero(raw: string | null, fallback: number): number {

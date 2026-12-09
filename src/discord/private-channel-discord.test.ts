@@ -54,7 +54,7 @@ describe("private channels", () => {
   it("creates the category once, closed to everyone, and reuses it", async () => {
     const { guild, created } = fakeGuild();
     let stored: string | null = null;
-    const store = { categoryId: () => stored, setCategoryId: (id: string) => { stored = id; } };
+    const store = { categoryId: () => stored, setCategoryId: async (id: string) => { stored = id; } };
     const first = await ensurePrivateCategory(guild, store);
     const second = await ensurePrivateCategory(guild, store);
     expect(second).toBe(first);
@@ -67,7 +67,7 @@ describe("private channels", () => {
     const setName = vi.fn(async () => undefined);
     (guild.channels.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: "old-cat", name: "プライベート相談", type: ChannelType.GuildCategory, setName });
     let stored: string | null = "old-cat";
-    const id = await ensurePrivateCategory(guild, { categoryId: () => stored, setCategoryId: (next) => { stored = next; } });
+    const id = await ensurePrivateCategory(guild, { categoryId: () => stored, setCategoryId: async (next) => { stored = next; } });
     expect(id).toBe("old-cat");
     expect(setName).toHaveBeenCalledWith("プライベート", expect.any(String));
     expect(created).toHaveLength(0);

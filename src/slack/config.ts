@@ -55,7 +55,8 @@ function decryptStored(repo: SlackConfigRepo, box: SecretBox, key: string): stri
   const stored = repo.get(key);
   if (stored === null) return null;
   if (!isEncrypted(stored)) {
-    repo.set(key, box.encrypt(stored));
+    // 平文のままなら書き戻す。 読み出しは待たせない (失敗しても次の読み出しでまた試す)。
+    void repo.compareAndSwap(key, stored, box.encrypt(stored)).catch(() => undefined);
     return stored;
   }
   try {
@@ -91,32 +92,37 @@ export function resolveSlackConfig(
 /**
  * 設定を更新する。全値を暗号化して保存。空文字指定は DB キー削除 (= env へ戻す)。
  */
-export function setSlackConfig(repo: SlackConfigRepo, box: SecretBox, patch: SlackConfigPatch): void {
-  if (patch.enabled !== undefined) {
-    repo.set(K_ENABLED, box.encrypt(patch.enabled ? "1" : "0"));
-  }
-  applyStringField(repo, box, K_CHANNEL, patch.channelId);
-  applySecretField(repo, box, K_BOT, patch.botToken);
-  applySecretField(repo, box, K_APP, patch.appToken);
+export function setSlackConfig(repo: SlackConfigRepo, box: SecretBox, patch: SlackConfigPatch): Promise<void> {
+  // patch のキーをまとめて 1 つのトランザクションで書く (半分だけ書かれた設定を残さない)。
+  return repo.transaction(async (ops) => {
+    if (patch.enabled !== undefined) {
+      await ops.set(K_ENABLED, box.encrypt(patch.enabled ? "1" : "0"));
+    }
+    await applyStringField(ops, box, K_CHANNEL, patch.channelId);
+    await applySecretField(ops, box, K_BOT, patch.botToken);
+    await applySecretField(ops, box, K_APP, patch.appToken);
+  });
 }
 
-function applyStringField(repo: SlackConfigRepo, box: SecretBox, key: string, value: string | null | undefined): void {
+type SlackConfigWrites = Pick<SlackConfigRepo, "set" | "delete">;
+
+async function applyStringField(repo: SlackConfigWrites, box: SecretBox, key: string, value: string | null | undefined): Promise<void> {
   if (value === undefined) return;
   const v = value?.trim() ?? "";
-  if (v) repo.set(key, box.encrypt(v));
-  else repo.delete(key);
+  if (v) await repo.set(key, box.encrypt(v));
+  else await repo.delete(key);
 }
 
-function applySecretField(
-  repo: SlackConfigRepo,
+async function applySecretField(
+  repo: SlackConfigWrites,
   box: SecretBox,
   key: string,
   value: string | null | undefined,
-): void {
+): Promise<void> {
   if (value === undefined) return;
   const v = value?.trim() ?? "";
-  if (v) repo.set(key, box.encrypt(v));
-  else repo.delete(key);
+  if (v) await repo.set(key, box.encrypt(v));
+  else await repo.delete(key);
 }
 
 /** メンバー対応表 (Discord ID → Slack ID)。 env フォールバックは持たない。 */
@@ -125,14 +131,14 @@ export function getSlackMemberMap(repo: SlackConfigRepo, box: SecretBox): SlackM
 }
 
 /** 対応表を丸ごと置き換える。 空配列はキー削除。 形式違反は Error。 */
-export function setSlackMemberMap(
+export async function setSlackMemberMap(
   repo: SlackConfigRepo,
   box: SecretBox,
   entries: readonly SlackMemberMapEntry[],
-): SlackMemberMapEntry[] {
+): Promise<SlackMemberMapEntry[]> {
   const normalized = normalizeSlackMemberMap(entries);
-  if (normalized.length === 0) repo.delete(K_MEMBER_MAP);
-  else repo.set(K_MEMBER_MAP, box.encrypt(JSON.stringify(normalized)));
+  if (normalized.length === 0) await repo.delete(K_MEMBER_MAP);
+  else await repo.set(K_MEMBER_MAP, box.encrypt(JSON.stringify(normalized)));
   return normalized;
 }
 
@@ -142,10 +148,10 @@ export function getSlackAlwaysInvite(repo: SlackConfigRepo, box: SecretBox): str
 }
 
 /** 常時招待メンバーを丸ごと置き換える。 空配列はキー削除。 形式違反は Error。 */
-export function setSlackAlwaysInvite(repo: SlackConfigRepo, box: SecretBox, userIds: readonly string[]): string[] {
+export async function setSlackAlwaysInvite(repo: SlackConfigRepo, box: SecretBox, userIds: readonly string[]): Promise<string[]> {
   const normalized = normalizeSlackAlwaysInvite(userIds);
-  if (normalized.length === 0) repo.delete(K_ALWAYS_INVITE);
-  else repo.set(K_ALWAYS_INVITE, box.encrypt(JSON.stringify(normalized)));
+  if (normalized.length === 0) await repo.delete(K_ALWAYS_INVITE);
+  else await repo.set(K_ALWAYS_INVITE, box.encrypt(JSON.stringify(normalized)));
   return normalized;
 }
 

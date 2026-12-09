@@ -2,19 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { DEFAULT_MAIN_PUSH_ALLOWLIST, MAIN_PUSH_ALLOWLIST_ENV } from "../harness/main-push-allowlist.js";
 import { RuntimeSettingsStore } from "./runtime-settings.js";
 import { getSetting } from "../config/settings/registry.js";
-import type { SettingsStore } from "./settings-store.js";
+import { MemorySettingsStore, type SettingsStore } from "./settings-store.js";
 
 /** in-memory な SettingsStore (DB 不要 — 解決順だけを検証する)。 */
 function makeStore(): SettingsStore {
-  const map = new Map<string, string>();
-  return {
-    get: (key) => map.get(key) ?? null,
-    set: (key, value) => { map.set(key, value); },
-    delete: (key) => { map.delete(key); },
-    transaction: (update) => update(),
-    getBoolean: (key, fallback) => (map.has(key) ? map.get(key) === "1" : fallback),
-    setBoolean: (key, value) => { map.set(key, value ? "1" : "0"); },
-  };
+  return new MemorySettingsStore();
 }
 
 describe("RuntimeSettingsStore.getHarnessMainPushAllowlist", () => {
@@ -41,72 +33,72 @@ describe("RuntimeSettingsStore.getHarnessMainPushAllowlist", () => {
     expect(settings.getHarnessMainPushAllowlist()).toEqual(["Foo", "Bar"]);
   });
 
-  it("設定値を env より優先する", () => {
+  it("設定値を env より優先する", async () => {
     process.env[MAIN_PUSH_ALLOWLIST_ENV] = "Foo";
-    store.set("harness.main_push_allowlist", JSON.stringify([" Baz "]));
+    await store.set("harness.main_push_allowlist", JSON.stringify([" Baz "]));
     expect(settings.getHarnessMainPushAllowlist()).toEqual(["Baz"]);
   });
 
-  it("空配列の保存は「例外なし」の明示指定として尊重する", () => {
+  it("空配列の保存は「例外なし」の明示指定として尊重する", async () => {
     process.env[MAIN_PUSH_ALLOWLIST_ENV] = "Foo";
-    store.set("harness.main_push_allowlist", "[]");
+    await store.set("harness.main_push_allowlist", "[]");
     expect(settings.getHarnessMainPushAllowlist()).toEqual([]);
   });
 
-  it("明示設定が壊れていたら env / 既定へ戻さず fail-closed にする", () => {
+  it("明示設定が壊れていたら env / 既定へ戻さず fail-closed にする", async () => {
     process.env[MAIN_PUSH_ALLOWLIST_ENV] = "Foo";
-    store.set("harness.main_push_allowlist", "not-json");
+    await store.set("harness.main_push_allowlist", "not-json");
     expect(settings.getHarnessMainPushAllowlist()).toEqual([]);
 
-    store.set("harness.main_push_allowlist", JSON.stringify({ repo: "Foo" }));
+    await store.set("harness.main_push_allowlist", JSON.stringify({ repo: "Foo" }));
     expect(settings.getHarnessMainPushAllowlist()).toEqual([]);
   });
 });
 
 describe("RuntimeSettingsStore.getControlSessionEnabled", () => {
-  it("未設定なら OFF (人間の決定待ち)、WebUI で保存した値を優先する (spec/feature/control-session.md §6)", () => {
+  it("未設定なら OFF (人間の決定待ち)、WebUI で保存した値を優先する (spec/feature/control-session.md §6)", async () => {
     const store = makeStore();
     const settings = new RuntimeSettingsStore(store);
     expect(settings.getControlSessionEnabled()).toBe(false);
-    store.setBoolean("admin.control_session_enabled", true);
+    await store.setBoolean("admin.control_session_enabled", true);
     expect(settings.getControlSessionEnabled()).toBe(true);
-    store.set("admin.control_session_enabled", "0");
+    await store.set("admin.control_session_enabled", "0");
     expect(settings.getControlSessionEnabled()).toBe(false);
   });
 });
 
 describe("RuntimeSettingsStore.getControlSessionReaperEnabled", () => {
-  it("未設定なら ON、WebUI で保存した値を優先する (spec/feature/control-session.md §9)", () => {
+  it("未設定なら ON、WebUI で保存した値を優先する (spec/feature/control-session.md §9)", async () => {
     const store = makeStore();
     const settings = new RuntimeSettingsStore(store);
     expect(settings.getControlSessionReaperEnabled()).toBe(true);
-    store.set("admin.control_session_reaper_enabled", "0");
+    await store.set("admin.control_session_reaper_enabled", "0");
     expect(settings.getControlSessionReaperEnabled()).toBe(false);
-    store.setBoolean("admin.control_session_reaper_enabled", true);
+    await store.setBoolean("admin.control_session_reaper_enabled", true);
     expect(settings.getControlSessionReaperEnabled()).toBe(true);
   });
 });
 
 describe("RuntimeSettingsStore.getLanguageGuardEnabled", () => {
-  it("未設定なら ON、WebUI で保存した値を優先する", () => {
+  it("未設定なら ON、WebUI で保存した値を優先する", async () => {
     const store = makeStore();
     const settings = new RuntimeSettingsStore(store);
     expect(settings.getLanguageGuardEnabled()).toBe(true);
-    store.setBoolean("admin.language_guard_enabled", false);
+    await store.setBoolean("admin.language_guard_enabled", false);
     expect(settings.getLanguageGuardEnabled()).toBe(false);
-    store.set("admin.language_guard_enabled", "true");
+    await store.set("admin.language_guard_enabled", "true");
     expect(settings.getLanguageGuardEnabled()).toBe(true);
   });
 });
 
 describe("RuntimeSettingsStore の無人処理の既定 (spec/feature/personal-contract-auto-stop.md)", () => {
-  it("Genius の自動回答と依頼窓口は既定 OFF。DB に ON が残っていても、別アカウントの経路ができるまで実効値は OFF", () => {
+  it("Genius の自動回答と依頼窓口は既定 OFF。DB に ON が残っていても、別アカウントの経路ができるまで実効値は OFF", async () => {
     const store = makeStore();
     const settings = new RuntimeSettingsStore(store);
     expect(settings.getGoalStopQuestionGuardEnabled()).toBe(false);
     expect(settings.getDeskEnabled()).toBe(false);
-    store.set("admin.goal_stop_question_guard_enabled", "1");
-    store.setBoolean("admin.desk_enabled", true);
+    await store.set("admin.goal_stop_question_guard_enabled", "1");
+    await store.setBoolean("admin.desk_enabled", true);
     expect(settings.getGoalStopQuestionGuardEnabled()).toBe(false);
     expect(settings.getDeskEnabled()).toBe(false);
   });

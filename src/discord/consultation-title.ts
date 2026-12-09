@@ -38,7 +38,7 @@ export function createConsultationTitleUpdater(ports: ConsultationTitlePorts) {
       const surface = await ports.surface(saved.channelId);
       if (!surface || surface.name !== saved.target) throw Error('Naming result unknown; reconciliation required');
       const done = { ...saved, phase: 'done' as const };
-      if (!ports.config.compareAndSwap(key(id), raw, JSON.stringify(done))) return;
+      if (!await ports.config.compareAndSwap(key(id), raw, JSON.stringify(done))) return;
       raw = JSON.stringify(done); saved = done;
       const current = ports.read(id);
       if (current?.channelId === saved.channelId && hash(current.source) === saved.sourceHash) ports.remember(id, saved.title);
@@ -60,7 +60,7 @@ export function createConsultationTitleUpdater(ports: ConsultationTitlePorts) {
     const current = ports.read(id);
     if (stopped || !current || current.channelId !== initial.channelId || current.source !== initial.source || current.nameBody !== initial.nameBody) return;
     if (title === previous && saved && saved.target === ports.format(id, title)) {
-      ports.config.compareAndSwap(key(id), raw, JSON.stringify({ ...saved, sourceHash: hash(current.source) }));
+      await ports.config.compareAndSwap(key(id), raw, JSON.stringify({ ...saved, sourceHash: hash(current.source) }));
       return;
     }
     const surface = await ports.surface(current.channelId);
@@ -68,10 +68,10 @@ export function createConsultationTitleUpdater(ports: ConsultationTitlePorts) {
     if (stopped || !surface || !latest || latest.channelId !== current.channelId || latest.source !== current.source || latest.nameBody !== current.nameBody) return;
     const record: SavedTitle = { channelId: current.channelId, sourceHash: hash(current.source), title, target: ports.format(id, title), phase: 'renaming' };
     const claimed = JSON.stringify(record);
-    if (!ports.config.compareAndSwap(key(id), raw, claimed)) return;
+    if (!await ports.config.compareAndSwap(key(id), raw, claimed)) return;
     if (surface.name !== record.target) await surface.rename(record.target);
     // Preserve confirmed external results even when stop arrived during the rename.
-    if (!ports.config.compareAndSwap(key(id), claimed, JSON.stringify({ ...record, phase: 'done' }))) return;
+    if (!await ports.config.compareAndSwap(key(id), claimed, JSON.stringify({ ...record, phase: 'done' }))) return;
     const final = ports.read(id);
     if (final?.channelId === current.channelId && final.source === current.source && final.nameBody === current.nameBody) ports.remember(id, title);
   };

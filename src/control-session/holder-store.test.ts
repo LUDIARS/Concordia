@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import { CONTROL_HOLDER_KEY, ControlHolderStore, nextControlHolder, parseControlHolder } from "./holder-store.js";
 
 function memoryStore() {
-  const values = new Map<string, string>();
-  return {
-    values,
-    get: (key: string) => values.get(key) ?? null,
-    set: (key: string, value: string) => { values.set(key, value); },
-    delete: (key: string) => { values.delete(key); },
-  };
+  return new MemorySettingsStore();
 }
 
 describe("control holder", () => {
@@ -33,14 +28,14 @@ describe("control holder", () => {
     expect(parseControlHolder(JSON.stringify({ spawn_id: "x", generation: 1.5, spawned_at: 1 }))).toBeNull();
   });
 
-  it("persists, marks retired notices and clears through the settings store", () => {
+  it("persists, marks retired notices and clears through the settings store", async () => {
     const store = memoryStore();
     const holders = new ControlHolderStore(store);
-    holders.write(nextControlHolder(nextControlHolder(null, "old", 1), "new", 2));
-    holders.markRetiredNotified("old");
+    await holders.write(nextControlHolder(nextControlHolder(null, "old", 1), "new", 2));
+    await holders.markRetiredNotified("old");
     expect(holders.read()?.retired).toEqual([{ spawn_id: "old", notified: true }]);
-    holders.clear();
-    expect(store.values.has(CONTROL_HOLDER_KEY)).toBe(false);
+    await holders.clear();
+    expect(store.get(CONTROL_HOLDER_KEY)).toBeNull();
     expect(holders.read()).toBeNull();
   });
 });

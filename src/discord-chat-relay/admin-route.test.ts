@@ -14,8 +14,8 @@ function app() {
   const values = new Map<string, string>();
   const store = {
     get: (key: string) => values.get(key) ?? null,
-    set: (key: string, value: string) => { values.set(key, value); },
-    delete: (key: string) => { values.delete(key); },
+    set: async (key: string, value: string) => { values.set(key, value); },
+    delete: async (key: string) => { values.delete(key); },
   };
   return { router: discordChatRelayAdminRouter({ targets: () => targets, store }), values };
 }

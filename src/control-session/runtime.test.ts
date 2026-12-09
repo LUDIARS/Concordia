@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,7 +32,7 @@ describe("control runtime wiring", () => {
       let ensured = 0;
       const runtime = createControlRuntime({
         db: makeTestDb(),
-        settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
+        settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => active, findSession: (id) => active.find((s) => s.id === id) ?? null },
         projectOf: () => "Cc",
@@ -95,7 +96,7 @@ describe("control runtime hourly summary", () => {
       const logs: string[] = [];
       const runtime = createControlRuntime({
         db: makeTestDb(),
-        settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
+        settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [session("w1")], findSession: (id) => (id === "w1" ? session("w1") : null) },
         projectOf: () => "Cc",
@@ -154,7 +155,7 @@ describe("control runtime spawn enrollment", () => {
       const events: string[] = [];
       const runtime = createControlRuntime({
         db: makeTestDb(),
-        settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
+        settings: new MemorySettingsStore(values),
         isEnabled: () => true,
         sessions: { findAllActive: () => [], findSession: () => null },
         projectOf: () => "Cc",
@@ -196,7 +197,7 @@ describe("control runtime child reaper wiring", () => {
       const reaped: string[] = [];
       const runtime = createControlRuntime({
         db: makeTestDb(),
-        settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
+        settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [child], findSession: (id) => (id === "child" ? child : null) },
         projectOf: () => "Cc",

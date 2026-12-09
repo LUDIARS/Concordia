@@ -70,7 +70,7 @@ export async function startManagementDiscord(input: {
   });
   // cdgd管理はカテゴリを持たないチャンネル (2026-10-10 neco 指示)。
   if (channel.parentId) await channel.setParent(null, { reason: "management channel moved out of category" });
-  config.set("management_channel_id", channel.id);
+  await config.set("management_channel_id", channel.id);
   const abort = new AbortController();
   let stopped = false;
   let delivering = false;

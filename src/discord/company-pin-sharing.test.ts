@@ -15,7 +15,7 @@ function fixture() {
   const fetch = vi.fn(async (id: string) => id === "source" ? source : target);
   const deps: CompanyPinSharingDeps = {
     client: { channels: { fetch } } as unknown as Client,
-    config: { compareAndSwap: (key, expected, next) => {
+    config: { compareAndSwap: async (key, expected, next) => {
       if ((rows.get(key) ?? null) !== expected) return false;
       if (next === null) rows.delete(key); else rows.set(key, next);
       return true;

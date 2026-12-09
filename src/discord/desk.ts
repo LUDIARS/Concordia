@@ -46,7 +46,7 @@ export async function startDeskDiscord(input: {
   if (channel.name !== DESK_CHANNEL_NAME) await channel.setName(DESK_CHANNEL_NAME);
   if (channel.topic !== DESK_CHANNEL_TOPIC) await channel.setTopic(DESK_CHANNEL_TOPIC).catch(() => undefined);
   if (channel.parentId) await channel.setParent(null, { reason: "request desk is a top-level channel" });
-  config.set("chores_channel_id", channel.id);
+  await config.set("chores_channel_id", channel.id);
   let stopped = false;
   const teamRequests = input.teamRequests;
   const teamAiWork = teamRequests && startTeamAiWork({ ...input, settings: teamRequests });
@@ -76,12 +76,12 @@ export async function startDeskDiscord(input: {
 
   /** 同じ知らせを 2 度出さない。結果不明の投稿は繰り返さない (pending のまま残す)。 */
   const postOnce = async (key: string, thread: ThreadChannel | null, content: string, mentionUserId: string | null = null): Promise<boolean> => {
-    if (!thread || stopped || !config.compareAndSwap(key, null, "pending")) return false;
+    if (!thread || stopped || !await config.compareAndSwap(key, null, "pending")) return false;
     await thread.send({
       content: mentionUserId ? `<@${mentionUserId}>\n${content}` : content,
       allowedMentions: mentionUserId ? { parse: [], users: [mentionUserId] } : NONE,
     });
-    config.compareAndSwap(key, "pending", "done");
+    await config.compareAndSwap(key, "pending", "done");
     return true;
   };
 
@@ -96,15 +96,16 @@ export async function startDeskDiscord(input: {
   };
   const onCard = (change: CardChange) => {
     const fromDesk = change.card.source_kind === "desk-project-selection" || change.card.source_kind === "desk-routing-issue";
-    const request = fromDesk && change.card.source_key.startsWith("desk:") ? port.get(change.card.source_key.slice("desk:".length))
-      : change.card.session_id ? port.findBySession(change.card.session_id) : null;
-    if (!request) return;
     const stamp = change.kind === "opened" ? change.card.updated_at : change.card.closed_at;
-    void threadOf(request).then((thread) => postOnce(`desk_card:${change.card.id}:${change.kind}:${stamp}`, thread, cardNotice(change.kind, change.card)))
-      .catch((error) => input.log.warn(`desk card notice failed card=${change.card.id}: ${String(error)}`));
+    void (async () => {
+      const request = fromDesk && change.card.source_key.startsWith("desk:") ? await port.get(change.card.source_key.slice("desk:".length))
+        : change.card.session_id ? await port.findBySession(change.card.session_id) : null;
+      if (!request) return;
+      await postOnce(`desk_card:${change.card.id}:${change.kind}:${stamp}`, await threadOf(request), cardNotice(change.kind, change.card));
+    })().catch((error) => input.log.warn(`desk card notice failed card=${change.card.id}: ${String(error)}`));
   };
   const reminder: ReminderDelivery["deliver"] = async ({ card, text, mentionUserId }) => {
-    const request = card.session_id ? port.findBySession(card.session_id) : null;
+    const request = card.session_id ? await port.findBySession(card.session_id) : null;
     const thread = await threadOf(request);
     if (!thread || stopped) return null;
     await thread.send({ content: mentionUserId ? `<@${mentionUserId}>\n${text}` : text,
@@ -138,16 +139,16 @@ export async function startDeskDiscord(input: {
       const parsed = parseDeskMessage(message.content);
       const key = discordRequestKey(guild.id, message.id);
       if (!parsed.body || !key) return;
-      const outcome = port.submit({ requestKey: key, requester: message.author.id, provider: parsed.provider, body: parsed.body });
+      const outcome = await port.submit({ requestKey: key, requester: message.author.id, provider: parsed.provider, body: parsed.body });
       if (outcome.kind === "disabled") { await message.reply({ content: "依頼窓口は停止中です (設定 desk.enabled)。", allowedMentions: NONE }); return; }
       if (outcome.kind === "invalid") { await message.reply({ content: `依頼を受け付けられません: ${outcome.problem}`, allowedMentions: NONE }); return; }
       if (outcome.kind === "conflict") return;
       let request = outcome.request;
-      if (!request.discord_thread_id && config.compareAndSwap(`desk_thread:${request.id}`, null, "pending")) {
+      if (!request.discord_thread_id && await config.compareAndSwap(`desk_thread:${request.id}`, null, "pending")) {
         const thread = await message.startThread({ name: deskThreadName(request), autoArchiveDuration: 10080 });
-        port.attachThread(request.id, thread.id);
-        config.compareAndSwap(`desk_thread:${request.id}`, "pending", "done");
-        request = port.get(request.id) ?? request;
+        await port.attachThread(request.id, thread.id);
+        await config.compareAndSwap(`desk_thread:${request.id}`, "pending", "done");
+        request = await port.get(request.id) ?? request;
       }
       await postOnce(`desk_notice:${request.id}:accepted`, await threadOf(request), acceptedNotice(request, port.webUrl(`/desk?request=${request.id}`)));
       // スレッドより先に状態が進んでいたら、その知らせもここで出す。

@@ -64,12 +64,12 @@ function readBountyOperatorTokenAtBoot(cwd: string): string | null {
 export interface CocoiruKeyStore {
   isSet(): boolean;
   read(): string | null;
-  set(key: string | null): void;
+  set(key: string | null): Promise<void>;
 }
 
 /** schema_meta + SecretBox に置く Cocoiru の鍵。 復号できない値は未設定と同じ扱い。 */
 export function createCocoiruKeyStore(deps: {
-  meta: { get(key: string): string | null; set(key: string, value: string): void; delete(key: string): void };
+  meta: { get(key: string): string | null; set(key: string, value: string): Promise<void>; delete(key: string): Promise<void> };
   secretBox: { encrypt(value: string): string; decrypt(value: string): string } | null;
 }): CocoiruKeyStore {
   const read = (): string | null => {
@@ -85,14 +85,14 @@ export function createCocoiruKeyStore(deps: {
   return {
     isSet: () => read() !== null,
     read,
-    set: (key) => {
+    set: async (key) => {
       if (key === null) {
-        deps.meta.delete(COCOIRU_KEY_META);
+        await deps.meta.delete(COCOIRU_KEY_META);
         return;
       }
       // 暗号化できない環境では平文で置かない。
       if (!deps.secretBox) throw new Error("secret box (CONCORDIA_SECRET_KEY) is required to store the Cocoiru key");
-      deps.meta.set(COCOIRU_KEY_META, deps.secretBox.encrypt(key));
+      await deps.meta.set(COCOIRU_KEY_META, deps.secretBox.encrypt(key));
     },
   };
 }

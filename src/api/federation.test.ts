@@ -1,6 +1,6 @@
-import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDbPort } from "../../tests/helpers/db.js";
 import { makeFederationSitesRepo, type FederationSitesRepo } from "../db/federation-sites-repo.js";
 import { makeFederationOutboxRepo } from "../db/federation-outbox-repo.js";
 import { SecretBox } from "../shared/secret-box.js";
@@ -8,13 +8,14 @@ import { createFederationConnections } from "../federation/hq-connections.js";
 import { federationRouter } from "./federation.js";
 
 describe("federation management API", () => {
-  let db: Database.Database;
+  let db: DbPort;
   let sites: FederationSitesRepo;
 
-  beforeEach(() => {
-    db = makeTestDb();
+  beforeEach(async () => {
+    db = makeTestDbPort().port;
     sites = makeFederationSitesRepo(db, new SecretBox(Buffer.alloc(32, 9)));
-    sites.create({ siteId: "site-a" });
+    await sites.ready;
+    await sites.create({ siteId: "site-a" });
   });
 
   it("拠点間ワンショット調査を宛先へ渡して結果を返し、 不正な依頼は 400、 未構成は 503 を返す", async () => {
@@ -60,7 +61,7 @@ describe("federation management API", () => {
   });
 
   it("stores department assignments and explicitly redistributes configuration", async () => {
-    const redistributeConfig = vi.fn(() => true);
+    const redistributeConfig = vi.fn(async () => true);
     const app = federationRouter({
       sites,
       outbox: makeFederationOutboxRepo(db, { maxRows: 10, ttlSec: 60 }),

@@ -32,7 +32,7 @@ function setup(options: { createFails?: boolean } = {}) {
   const provisioner = createPrivateChannelProvisioner({
     guild,
     repo,
-    categoryStore: { categoryId: () => categoryId, setCategoryId: (id) => { categoryId = id; } },
+    categoryStore: { categoryId: () => categoryId, setCategoryId: async (id) => { categoryId = id; } },
     log: { info: vi.fn(), warn: vi.fn() },
   });
   return { repo, provisioner, created, send, edit };

@@ -136,7 +136,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (!body || typeof body.muted !== "boolean") {
       return c.json({ error: "body.muted (boolean) required" }, 400);
     }
-    deps.adminState.setChatMuted(body.muted);
+    await deps.adminState.setChatMuted(body.muted);
     return c.json({ muted: deps.adminState.getChatMuted() });
   });
 
@@ -159,7 +159,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (!parsed.success) {
       return c.json({ error: parsed.error.message }, 400);
     }
-    deps.adminState.setReactionWorkflowEnabled(parsed.data.enabled);
+    await deps.adminState.setReactionWorkflowEnabled(parsed.data.enabled);
 
     const status = await reactionWorkflowStatus();
     if (status.readiness.issues.length > 0) {
@@ -184,7 +184,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (!body || typeof body.enabled !== "boolean") {
       return c.json({ error: "body.enabled (boolean) required" }, 400);
     }
-    deps.adminState.setCcWorkflowEnabled(body.enabled);
+    await deps.adminState.setCcWorkflowEnabled(body.enabled);
     return c.json({ enabled: deps.adminState.getCcWorkflowEnabled() });
   });
 
@@ -213,11 +213,11 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
     if (rwf.isPowerShellEmoji(emoji) || rwf.isFixedPolicyAction(action)) {
       return c.json({ error: "powershell-run and its emoji are reserved" }, 400);
     }
-    deps.adminState.setReactionEmojiOverride(emoji, action);
+    await deps.adminState.setReactionEmojiOverride(emoji, action);
     return c.json({ overrides: deps.adminState.getReactionEmojiOverrides() });
   });
-  app.delete("/v1/admin/reaction-mappings/:emoji", (c) => {
-    deps.adminState.deleteReactionEmojiOverride(decodeURIComponent(c.req.param("emoji")));
+  app.delete("/v1/admin/reaction-mappings/:emoji", async (c) => {
+    await deps.adminState.deleteReactionEmojiOverride(decodeURIComponent(c.req.param("emoji")));
     return c.json({ overrides: deps.adminState.getReactionEmojiOverrides() });
   });
 
@@ -263,7 +263,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
       }
       patch.capability = body.capability as string | null;
     }
-    deps.adminState.setReactionActionPolicy(action, patch);
+    await deps.adminState.setReactionActionPolicy(action, patch);
     return c.json({ overrides: deps.adminState.getReactionActionPolicies() });
   });
 
@@ -306,7 +306,7 @@ export function registerChatRoutes(app: Hono, deps: ChatDeps): void {
       const body = await c.req.json().catch(() => null);
       const parsed = DiscordPutSchema.safeParse(body);
       if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-      setDiscordConfig(deps.discordConfig!, deps.secretBox!, {
+      await setDiscordConfig(deps.discordConfig!, deps.secretBox!, {
         enabled: parsed.data.enabled,
         guildId: parsed.data.guild_id,
         applicationId: parsed.data.application_id,

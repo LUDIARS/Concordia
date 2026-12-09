@@ -5,7 +5,7 @@
  * allowlist 以外を後から除外する方式にはしない。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { FederationConfigSnapshot } from "./protocol.js";
 import { resolveTemplateForScope } from "../delegation/template-overrides.js";
 import type { DelegationTemplateOverrideRow, DelegationTemplateRow } from "../db/delegation-repo.js";
@@ -27,61 +27,61 @@ export const FEDERATION_DISCORD_CONFIG_ALLOWLIST = [
   "error_channel_id",
 ] as const;
 
-export function createFederationConfigSnapshot(
-  db: Database.Database,
+export async function createFederationConfigSnapshot(
+  db: DbQueryable,
   departments: readonly string[],
   target: { siteId: string; platform: "win32" | "darwin" | null } = { siteId: "", platform: null },
-): FederationConfigSnapshot {
-  const discord = readScopedDiscordConfig(db, departments);
+): Promise<FederationConfigSnapshot> {
+  const discord = await readScopedDiscordConfig(db, departments);
   const overridesByTemplate = new Map<string, DelegationTemplateOverrideRow[]>();
-  const overrideRows = db.prepare("SELECT * FROM delegation_template_overrides").all() as DelegationTemplateOverrideRow[];
+  const overrideRows = await db.query<DelegationTemplateOverrideRow>("SELECT * FROM delegation_template_overrides");
   for (const override of overrideRows) {
     const rows = overridesByTemplate.get(override.template_id) ?? [];
     rows.push(override);
     overridesByTemplate.set(override.template_id, rows);
   }
-  const templates = (db.prepare(
+  const templates = (await db.query<DelegationTemplateRow>(
     `SELECT *
      FROM delegation_templates
      ORDER BY sort_order ASC, call_name ASC`,
-  ).all() as DelegationTemplateRow[]).map((template) => {
+  )).map((template) => {
     const resolved = resolveTemplateForScope(template, overridesByTemplate.get(template.id) ?? [], {
       platform: target.platform,
       siteId: target.siteId || null,
     });
     return { id: resolved.id, call_name: resolved.call_name, title: resolved.title, target_provider: resolved.target_provider, model: resolved.model };
   });
-  return { discord, templates, staff_roles: readHqStaffRoles(db) };
+  return { discord, templates, staff_roles: await readHqStaffRoles(db) };
 }
 
 /**
  * 本社の名簿で役職を持つ人だけ (SPEC-FED-STAFF-ROLES)。 名前・メモ・最終アクセスは渡さない。
  * ヒラ社員は拠点の既定と同じなので送らない。
  */
-export function readHqStaffRoles(db: Database.Database): NonNullable<FederationConfigSnapshot["staff_roles"]> {
-  const rows = db.prepare(
+export async function readHqStaffRoles(db: DbQueryable): Promise<NonNullable<FederationConfigSnapshot["staff_roles"]>> {
+  const rows = await db.query<{ platform: "discord" | "slack"; platform_user_id: string; role: "manager" | "executive" }>(
     `SELECT platform, platform_user_id, role FROM staff_members
      WHERE role IN ('manager', 'executive') AND platform IN ('discord', 'slack')
      ORDER BY platform, platform_user_id
      LIMIT 1000`,
-  ).all() as Array<{ platform: "discord" | "slack"; platform_user_id: string; role: "manager" | "executive" }>;
+  );
   return rows.map((row) => ({ platform: row.platform, user_id: row.platform_user_id, role: row.role }));
 }
 
-function readScopedDiscordConfig(
-  db: Database.Database,
+async function readScopedDiscordConfig(
+  db: DbQueryable,
   departments: readonly string[],
-): Record<string, string> {
+): Promise<Record<string, string>> {
   if (departments.length === 0) return {};
   // 担当かどうかを先に決め、担当外なら設定の値には触れない。読んでから捨てる形だと
   // 「担当外の設定は値を読まない」という上の約束が実装と食い違い、後から除外を
   // 1 箇所書き忘れただけで部署外の値が snapshot へ流れ込む。
-  const guild = db.prepare(`SELECT value FROM discord_config WHERE key = 'guild_id'`)
-    .get() as { value: string } | undefined;
+  const [guild] = await db.query<{ value: string }>(`SELECT value FROM discord_config WHERE key = 'guild_id'`);
   if (!guild?.value || !departments.includes(guild.value)) return {};
   const placeholders = FEDERATION_DISCORD_CONFIG_ALLOWLIST.map(() => "?").join(", ");
-  const rows = db.prepare(
+  const rows = await db.query<{ key: string; value: string }>(
     `SELECT key, value FROM discord_config WHERE key IN (${placeholders})`,
-  ).all(...FEDERATION_DISCORD_CONFIG_ALLOWLIST) as Array<{ key: string; value: string }>;
+    FEDERATION_DISCORD_CONFIG_ALLOWLIST,
+  );
   return Object.fromEntries(rows.map((row) => [row.key, row.value]));
 }

@@ -23,7 +23,7 @@ export async function upsertMonitorChannelMessage(
   channel: TextChannel,
   snapshot: MonitorSnapshot,
   configGet: (k: string) => string | null,
-  configSet: (k: string, v: string) => void,
+  configSet: (k: string, v: string) => Promise<void>,
   opts: MonitorOptions = {},
 ): Promise<void> {
   const pending = flights.get(channel.id);
@@ -34,20 +34,20 @@ export async function upsertMonitorChannelMessage(
 }
 
 async function updateMonitor(channel: TextChannel, snapshot: MonitorSnapshot,
-  get: (k: string) => string | null, set: (k: string, v: string) => void, opts: MonitorOptions): Promise<void> {
+  get: (k: string) => string | null, set: (k: string, v: string) => Promise<void>, opts: MonitorOptions): Promise<void> {
   const pages = renderMonitorPages(snapshot, opts.stats);
   const previous = Number(get(PAGE_COUNT_KEY) ?? 1);
   if (!Number.isSafeInteger(previous) || previous < 1 || previous > 1000 || pages.length > 1000) {
     throw new Error("monitor page count requires reconciliation");
   }
-  set(PAGE_COUNT_KEY, String(Math.max(previous, pages.length)));
+  await set(PAGE_COUNT_KEY, String(Math.max(previous, pages.length)));
   for (let page = 0; page < Math.max(previous, pages.length); page++) {
     await updatePage(channel, pages[page] ?? "対象セッションなし", page, get, set);
   }
 }
 
 async function updatePage(channel: TextChannel, content: string, page: number,
-  get: (k: string) => string | null, set: (k: string, v: string) => void): Promise<void> {
+  get: (k: string) => string | null, set: (k: string, v: string) => Promise<void>): Promise<void> {
   const suffix = page === 0 ? "" : `_${page}`;
   const messageKey = `${MONITOR_MESSAGE_KEY}${suffix}`;
   const stateKey = `${STATE_KEY}${suffix}`;
@@ -70,13 +70,13 @@ async function updatePage(channel: TextChannel, content: string, page: number,
   const found = matches[0];
   const action = monitorDeliveryAction(get(stateKey), !!found);
   if (found) {
-    set(messageKey, found.id); set(stateKey, "ready");
+    await set(messageKey, found.id); await set(stateKey, "ready");
     await found.edit(payload);
     return;
   }
   if (action !== "create") throw new Error("monitor creation outcome unknown; reconcile Discord history before retry");
   // Persist before I/O. A send timeout leaves a durable no-resend fence.
-  set(stateKey, "sending");
+  await set(stateKey, "sending");
   const sent = await channel.send(payload);
-  set(messageKey, sent.id); set(stateKey, "ready");
+  await set(messageKey, sent.id); await set(stateKey, "ready");
 }

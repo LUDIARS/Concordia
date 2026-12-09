@@ -95,17 +95,17 @@ describe("operator credentials (CC-BOUNTY-INV-10)", () => {
     expect(ensureBountyOperatorToken(dir)).not.toBe(token);
   });
 
-  it("stores the Cocoiru key encrypted and refuses to store it without a secret box", () => {
+  it("stores the Cocoiru key encrypted and refuses to store it without a secret box", async () => {
     const meta = new Map<string, string>();
-    const store = { get: (k: string) => meta.get(k) ?? null, set: (k: string, v: string) => { meta.set(k, v); }, delete: (k: string) => { meta.delete(k); } };
+    const store = { get: (k: string) => meta.get(k) ?? null, set: async (k: string, v: string) => { meta.set(k, v); }, delete: async (k: string) => { meta.delete(k); } };
     const box = { encrypt: (v: string) => `enc:${Buffer.from(v).toString("base64")}`, decrypt: (v: string) => Buffer.from(v.slice(4), "base64").toString() };
     const keys = createCocoiruKeyStore({ meta: store, secretBox: box });
-    keys.set("cocoiru-0123456789abcdef");
+    await keys.set("cocoiru-0123456789abcdef");
     expect([...meta.values()][0]).not.toContain("cocoiru-0123456789abcdef");
     expect(keys.read()).toBe("cocoiru-0123456789abcdef");
-    keys.set(null);
+    await keys.set(null);
     expect(keys.isSet()).toBe(false);
-    expect(() => createCocoiruKeyStore({ meta: store, secretBox: null }).set("x".repeat(20))).toThrow();
+    await expect(createCocoiruKeyStore({ meta: store, secretBox: null }).set("x".repeat(20))).rejects.toThrow();
   });
 });
 

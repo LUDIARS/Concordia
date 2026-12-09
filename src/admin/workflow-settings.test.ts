@@ -1,17 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { SettingsStore } from "./settings-store.js";
+import { MemorySettingsStore, type SettingsStore } from "./settings-store.js";
 import { WorkflowSettingsStore } from "./workflow-settings.js";
 
 function makeStore(initial: Record<string, string> = {}): SettingsStore {
-  const values = new Map(Object.entries(initial));
-  return {
-    get: (key) => values.get(key) ?? null,
-    set: (key, value) => { values.set(key, value); },
-    delete: (key) => { values.delete(key); },
-    transaction: (update) => update(),
-    getBoolean: (key, fallback) => values.has(key) ? values.get(key) === "1" : fallback,
-    setBoolean: (key, value) => { values.set(key, value ? "1" : "0"); },
-  };
+  return new MemorySettingsStore(initial);
 }
 
 describe("WorkflowSettingsStore action policies", () => {
@@ -30,15 +22,15 @@ describe("WorkflowSettingsStore action policies", () => {
     });
   });
 
-  it("partially updates policies and removes fields reset to defaults", () => {
+  it("partially updates policies and removes fields reset to defaults", async () => {
     const store = makeStore();
     const settings = new WorkflowSettingsStore(store, {});
 
-    settings.setActionPolicy("merge-pr", { subsidiary: false, capability: "none" });
-    settings.setActionPolicy("merge-pr", { subsidiary: null });
+    await settings.setActionPolicy("merge-pr", { subsidiary: false, capability: "none" });
+    await settings.setActionPolicy("merge-pr", { subsidiary: null });
     expect(settings.getActionPolicies()).toEqual({ "merge-pr": { capability: "none" } });
 
-    settings.setActionPolicy("merge-pr", { capability: null });
+    await settings.setActionPolicy("merge-pr", { capability: null });
     expect(settings.getActionPolicies()).toEqual({});
   });
 });

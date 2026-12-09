@@ -35,7 +35,7 @@ function makeApp(
   };
   const writer: SettingsDbWriter = {
     checkWritable: (target) => target === options.unavailableTarget ? `${target} backend is unavailable` : null,
-    transaction: (update) => {
+    transaction: async (update) => {
       // revisor は汎用 PUT の書き込み対象ではないので巻き戻し対象にも入れない。
       const before: Omit<Stores, "revisor"> = {
         meta: { ...stores.meta },
@@ -43,27 +43,28 @@ function makeApp(
         slack: { ...stores.slack },
       };
       try {
-        return update();
+        return await update({
+          writeMeta: async (k, v) => void (stores.meta[k] = v),
+          clearMeta: async (k) => void delete stores.meta[k],
+          writeDiscord: async (k, v) => void (stores.discord[k] = v),
+          clearDiscord: async (k) => void delete stores.discord[k],
+          writeSlack: async (k, v) => void (stores.slack[k] = v),
+          clearSlack: async (k) => void delete stores.slack[k],
+          writeDiscordSecret: async (k, v) => {
+            if (options.failOnWrite === "discord") throw new Error("fixture write failure");
+            stores.discord[k] = `enc(${v})`;
+          },
+          writeSlackSecret: async (k, v) => {
+            if (options.failOnWrite === "slack") throw new Error("fixture write failure");
+            stores.slack[k] = `enc(${v})`;
+          },
+        });
       } catch (error) {
         stores.meta = before.meta;
         stores.discord = before.discord;
         stores.slack = before.slack;
         throw error;
       }
-    },
-    writeMeta: (k, v) => void (stores.meta[k] = v),
-    clearMeta: (k) => void delete stores.meta[k],
-    writeDiscord: (k, v) => void (stores.discord[k] = v),
-    clearDiscord: (k) => void delete stores.discord[k],
-    writeSlack: (k, v) => void (stores.slack[k] = v),
-    clearSlack: (k) => void delete stores.slack[k],
-    writeDiscordSecret: (k, v) => {
-      if (options.failOnWrite === "discord") throw new Error("fixture write failure");
-      stores.discord[k] = `enc(${v})`;
-    },
-    writeSlackSecret: (k, v) => {
-      if (options.failOnWrite === "slack") throw new Error("fixture write failure");
-      stores.slack[k] = `enc(${v})`;
     },
   };
   const changed: string[][] = [];

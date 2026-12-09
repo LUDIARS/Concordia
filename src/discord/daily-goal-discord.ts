@@ -39,7 +39,7 @@ async function ensureChannel(guild: Guild, config: DiscordConfigRepo, topic: str
   // デイリーゴールはカテゴリを持たないチャンネル (2026-10-10 neco 指示)。
   if (channel.parentId) await channel.setParent(null, { reason: "daily goal channel moved out of category" });
   if (channel.topic !== topic) await channel.setTopic(topic).catch((error) => log.warn(`daily goal channel topic update failed: ${String(error)}`));
-  config.set(CHANNEL_CONFIG_KEY, channel.id);
+  await config.set(CHANNEL_CONFIG_KEY, channel.id);
   return channel;
 }
 

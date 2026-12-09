@@ -80,7 +80,7 @@ describe("無効ワークフローの API は 409 + 理由", () => {
       const before = await fetchUncached(path);
       expect(before.status, `${path} は既定で有効なはず`).not.toBe(409);
 
-      env.adminState.setWorkflowEnabled(key, false);
+      await env.adminState.setWorkflowEnabled(key, false);
 
       const after = await fetchUncached(path);
       expect(after.status).toBe(409);
@@ -102,15 +102,15 @@ describe("無効ワークフローの API は 409 + 理由", () => {
   it("設定変更は再起動なしで次のリクエストから効く (両方向)", async () => {
     expect((await fetchUncached("/v1/prs")).status).not.toBe(409);
 
-    env.adminState.setWorkflowEnabled("review", false);
+    await env.adminState.setWorkflowEnabled("review", false);
     expect((await fetchUncached("/v1/prs")).status).toBe(409);
 
-    env.adminState.setWorkflowEnabled("review", true);
+    await env.adminState.setWorkflowEnabled("review", true);
     expect((await fetchUncached("/v1/prs")).status).not.toBe(409);
   });
 
   it("あるワークフローの無効化は他のワークフローの API に波及しない", async () => {
-    env.adminState.setWorkflowEnabled("task", false);
+    await env.adminState.setWorkflowEnabled("task", false);
     expect((await fetchUncached("/v1/taskflow/overview")).status).toBe(409);
     expect((await fetchUncached("/v1/prs")).status).not.toBe(409);
     expect((await fetchUncached("/v1/cost/overview")).status).not.toBe(409);

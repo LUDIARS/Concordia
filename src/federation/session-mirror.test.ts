@@ -3,6 +3,7 @@
  * 本社側 (投稿を立てて台帳に載せる) と拠点側 (依頼・発言の転送・返信の注入) を確かめる。
  */
 import { describe, expect, it, vi } from "vitest";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import { createHqSessionMirror } from "./hq-session-mirror.js";
 import { createRemoteSessionSite, SITE_HQ_INPUT_REFUSED, SITE_MIRROR_STARTER } from "./remote-session-site.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
@@ -15,9 +16,8 @@ const HQ_POST = "555555555555555555";
 const SITE_THREAD = "666666666666666666";
 const quiet = { info: () => undefined, warn: () => undefined };
 
-function memoryStore() {
-  const values = new Map<string, string>();
-  return { get: (key: string) => values.get(key) ?? null, set: (key: string, value: string) => { values.set(key, value); } };
+function memoryStore(initial: Record<string, string> = {}) {
+  return new MemorySettingsStore(initial);
 }
 
 describe("HQ session mirror", () => {
@@ -147,7 +147,7 @@ describe("site session mirror", () => {
     expect(noSource.requestOpen).not.toHaveBeenCalled();
 
     const fromHq = site();
-    fromHq.registry.record(SITE_THREAD, { guildId: HQ_GUILD, siteId: null, at: 1 });
+    await fromHq.registry.record(SITE_THREAD, { guildId: HQ_GUILD, siteId: null, at: 1 });
     await fromHq.remote.mirrorSession("sess-9");
     expect(fromHq.requestOpen).not.toHaveBeenCalled();
   });
@@ -199,14 +199,14 @@ describe("site session mirror", () => {
 });
 
 describe("site mirror ledger when mirroring is off (再レビュー 中 3)", () => {
-  it("clears the site's mirrored post records so replies to old posts are not injected", () => {
+  it("clears the site's mirrored post records so replies to old posts are not injected", async () => {
     const settings = memoryStore();
     const store = createSessionMirrorStore(settings, SITE_SESSION_MIRRORS_KEY);
-    store.record("sess-1", { guildId: HQ_GUILD, channelId: HQ_POST, at: 1 });
-    expect(clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(1);
+    await store.record("sess-1", { guildId: HQ_GUILD, channelId: HQ_POST, at: 1 });
+    expect(await clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(1);
     expect(store.find("sess-1")).toBeNull();
     expect(store.keyOfChannel(HQ_POST)).toBeNull();
-    expect(clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(0);
+    expect(await clearSessionMirrors(settings, SITE_SESSION_MIRRORS_KEY)).toBe(0);
   });
 });
 
@@ -218,16 +218,13 @@ describe("mirror title and frames", () => {
     expect(mirrorTitleOf({ id: "s", metadata: null })).toBe("セッション");
   });
 
-  it("sanitizes persisted mirror entries without treating special keys as object metadata", () => {
-    let serialized = '{"bad":{"guildId":"g","channelId":"c","at":"invalid"},"__proto__":{"guildId":"g2","channelId":"c2","at":1}}';
-    const store = createSessionMirrorStore(
-      { get: () => serialized, set: (_key, value) => { serialized = value; } },
-      "mirrors",
-    );
+  it("sanitizes persisted mirror entries without treating special keys as object metadata", async () => {
+    const settings = memoryStore({ mirrors: '{"bad":{"guildId":"g","channelId":"c","at":"invalid"},"__proto__":{"guildId":"g2","channelId":"c2","at":1}}' });
+    const store = createSessionMirrorStore(settings, "mirrors");
     expect(store.find("bad")).toBeNull();
     expect(store.find("__proto__")).toEqual({ guildId: "g2", channelId: "c2", at: 1 });
-    store.record("__proto__", { guildId: "g3", channelId: "c3", at: 2 });
-    expect((JSON.parse(serialized) as Record<string, unknown>)["__proto__"]).toEqual({ guildId: "g3", channelId: "c3", at: 2 });
+    await store.record("__proto__", { guildId: "g3", channelId: "c3", at: 2 });
+    expect((JSON.parse(settings.get("mirrors") ?? "{}") as Record<string, unknown>)["__proto__"]).toEqual({ guildId: "g3", channelId: "c3", at: 2 });
   });
 
   it("round-trips the mirror frames", () => {

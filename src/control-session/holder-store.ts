@@ -61,19 +61,19 @@ export class ControlHolderStore {
     return parseControlHolder(this.store.get(CONTROL_HOLDER_KEY));
   }
 
-  write(holder: ControlHolder): void {
-    this.store.set(CONTROL_HOLDER_KEY, JSON.stringify(holder));
+  async write(holder: ControlHolder): Promise<void> {
+    await this.store.set(CONTROL_HOLDER_KEY, JSON.stringify(holder));
   }
 
-  clear(): void {
-    this.store.delete(CONTROL_HOLDER_KEY);
+  async clear(): Promise<void> {
+    await this.store.delete(CONTROL_HOLDER_KEY);
   }
 
   /** 退役世代への終了案内を送ったことを記録する。 */
-  markRetiredNotified(spawnId: string): void {
+  async markRetiredNotified(spawnId: string): Promise<void> {
     const holder = this.read();
     if (!holder) return;
-    this.write({
+    await this.write({
       ...holder,
       retired: holder.retired.map((r) => (r.spawn_id === spawnId ? { ...r, notified: true } : r)),
     });

@@ -160,9 +160,9 @@ export async function ensureDiscordLayout(
   const metaCategoryId = await ensureCategory(guild, repo, META_CATEGORY_KEY, CATEGORY_NAMES.meta);
   // Forum mode では legacy sessions/archive カテゴリを新規生成しない。既存 channel の
   // 余生と stale sweep のため、存在する場合だけ id を解決して snapshot に残す。
-  const sessionsCategoryId = findExistingCategory(guild, repo, SESSIONS_CATEGORY_KEY, CATEGORY_NAMES.sessions);
+  const sessionsCategoryId = await findExistingCategory(guild, repo, SESSIONS_CATEGORY_KEY, CATEGORY_NAMES.sessions);
   const statusCategoryId = await ensureCategory(guild, repo, STATUS_CATEGORY_KEY, CATEGORY_NAMES.status);
-  const archiveCategoryId = findExistingCategory(guild, repo, ARCHIVE_CATEGORY_KEY, CATEGORY_NAMES.archive);
+  const archiveCategoryId = await findExistingCategory(guild, repo, ARCHIVE_CATEGORY_KEY, CATEGORY_NAMES.archive);
   const sessionForumName = opts.sessionForumName?.trim() || FORUM_NAMES.session;
   const sessionForumId = forumMode
     ? await ensureForum(
@@ -245,7 +245,7 @@ export async function ensureDiscordLayout(
     }
   }
 
-  repo.set("guild_id", guild.id);
+  await repo.set("guild_id", guild.id);
   // プライベートカテゴリは最初の作成時に作る (private-channel-discord.ts)。 ここでは保存済みの id を運ぶだけ
   // (統合前の相談カテゴリのキーも読む)。
   const privateCategoryId = repo.get(PRIVATE_CATEGORY_KEY) ?? repo.get(LEGACY_PRIVATE_CATEGORY_KEY) ?? undefined;
@@ -308,12 +308,12 @@ function mergeSessionForumSiteTags(baseNames: readonly string[], siteNames: read
   return merged.accepted;
 }
 
-function findExistingCategory(
+async function findExistingCategory(
   guild: Guild,
   repo: DiscordConfigRepo,
   key: string,
   name: string,
-): string {
+): Promise<string> {
   const cached = repo.get(key);
   if (cached) {
     const ch = guild.channels.cache.get(cached);
@@ -321,7 +321,7 @@ function findExistingCategory(
   }
   const existing = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === name);
   if (!existing) return "";
-  repo.set(key, existing.id);
+  await repo.set(key, existing.id);
   return existing.id;
 }
 
@@ -352,7 +352,7 @@ async function ensureForum(
   if (!forum) {
     forum = await guild.channels.create({ name, type: ChannelType.GuildForum, topic });
   }
-  repo.set(key, forum.id);
+  await repo.set(key, forum.id);
   const forumChannel = forum as ForumChannel;
   if (forumChannel.topic !== topic) {
     await forumChannel.edit({ topic, reason: "Concordia forum details sync" });
@@ -460,11 +460,11 @@ async function ensureCategory(guild: Guild, repo: DiscordConfigRepo, key: string
   }
   const existing = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === name);
   if (existing) {
-    repo.set(key, existing.id);
+    await repo.set(key, existing.id);
     return existing.id;
   }
   const created = await guild.channels.create({ name, type: ChannelType.GuildCategory });
-  repo.set(key, created.id);
+  await repo.set(key, created.id);
   return created.id;
 }
 
@@ -490,7 +490,7 @@ async function ensureTextChannel(
     if (existing.parentId !== parentId && existing.type === ChannelType.GuildText) {
       await existing.edit({ parent: parentId, reason: `${name} channel category sync` });
     }
-    repo.set(key, existing.id);
+    await repo.set(key, existing.id);
     return existing.id;
   }
   const created = await guild.channels.create({
@@ -498,6 +498,6 @@ async function ensureTextChannel(
     type: ChannelType.GuildText,
     ...(parentId ? { parent: parentId } : {}),
   });
-  repo.set(key, created.id);
+  await repo.set(key, created.id);
   return created.id;
 }

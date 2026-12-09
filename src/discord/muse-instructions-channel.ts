@@ -55,7 +55,7 @@ export async function ensureMuseInstructionsChannel(input: {
     await channel.setParent(null, { reason: "muse instructions channel stays outside categories" })
       .catch((error) => log.warn(`muse instructions channel could not leave its category: ${String(error)}`));
   }
-  config.set(MUSE_INSTRUCTIONS_CHANNEL_CONFIG_KEY, channel.id);
+  await config.set(MUSE_INSTRUCTIONS_CHANNEL_CONFIG_KEY, channel.id);
   return channel;
 }
 

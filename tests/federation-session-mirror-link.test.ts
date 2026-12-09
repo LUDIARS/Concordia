@@ -9,7 +9,7 @@ import { SecretBox } from "../src/shared/secret-box.js";
 import { createFederationConnections } from "../src/federation/hq-connections.js";
 import { startFederationListener } from "../src/federation/hq-listener.js";
 import { startFederationSiteClient } from "../src/federation/site-client.js";
-import { makeTestDb, makeTestDir } from "./helpers/db.js";
+import { makeTestDb, testDbPort, makeTestDir } from "./helpers/db.js";
 import { registerCleanup } from "./helpers/cleanup.js";
 
 function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
@@ -26,8 +26,9 @@ function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
 
 describe("federation session mirror over the link", () => {
   it("a site asks HQ to open a Session forum post and gets its thread back", async () => {
-    const db = makeTestDb();
+    const db = testDbPort(makeTestDb());
     const sites = makeFederationSitesRepo(db, new SecretBox(Buffer.alloc(32, 6)));
+    await sites.ready;
     const seen: Array<{ siteId: string; sessionId: string; title: string }> = [];
     const listener = await startFederationListener({
       host: "127.0.0.1",
@@ -43,7 +44,7 @@ describe("federation session mirror over the link", () => {
     });
     registerCleanup(() => listener.close());
 
-    const { token } = sites.create({ siteId: "site-a" });
+    const { token } = await sites.create({ siteId: "site-a" });
     const client = startFederationSiteClient({
       hqUrl: `ws://127.0.0.1:${listener.port}/federation/ws`,
       siteId: "site-a",
@@ -60,8 +61,9 @@ describe("federation session mirror over the link", () => {
   });
 
   it("carries the session identity, mention request and question card in an egress request (SPEC-FED-SITE-FORUM-PARITY)", async () => {
-    const db = makeTestDb();
+    const db = testDbPort(makeTestDb());
     const sites = makeFederationSitesRepo(db, new SecretBox(Buffer.alloc(32, 7)));
+    await sites.ready;
     const egress: unknown[] = [];
     const listener = await startFederationListener({
       host: "127.0.0.1",
@@ -77,7 +79,7 @@ describe("federation session mirror over the link", () => {
     });
     registerCleanup(() => listener.close());
 
-    const { token } = sites.create({ siteId: "site-b" });
+    const { token } = await sites.create({ siteId: "site-b" });
     const client = startFederationSiteClient({
       hqUrl: `ws://127.0.0.1:${listener.port}/federation/ws`,
       siteId: "site-b",

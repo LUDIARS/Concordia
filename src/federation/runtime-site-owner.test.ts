@@ -3,17 +3,16 @@
  * SPEC-FED-SITE-ACTIVITY (本社側): 配送したタスクの記録は、 本社がその拠点へ配送したスレッドの分だけ残す。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort, testSettingsStore } from "../../tests/helpers/db.js";
 import { SecretBox } from "../shared/secret-box.js";
 import { VillaClient } from "../villa/client.js";
-import { SqliteSettingsStore } from "../admin/settings-store.js";
 import type { FederationRuntime } from "./runtime.js";
 import type { FederationListenerDeps } from "./hq-listener.js";
 import { parseFederationFrame, type FederationActivityReportFrame } from "./protocol.js";
 
 vi.mock("./hq-listener.js", () => ({
   startFederationListener: vi.fn(async () => ({
-    port: 12345, enqueue: vi.fn(() => ({ seq: 1, dropped: 0 })), disconnect: vi.fn(), sendConfigUpdate: vi.fn(), send: vi.fn(), close: vi.fn(),
+    port: 12345, enqueue: vi.fn(async () => ({ seq: 1, dropped: 0 })), disconnect: vi.fn(), sendConfigUpdate: vi.fn(async () => true), send: vi.fn(), close: vi.fn(),
   })),
 }));
 
@@ -45,15 +44,16 @@ describe("HQ-side site owner check", () => {
   async function start(): Promise<{ deps: FederationListenerDeps; enqueue: ReturnType<typeof vi.fn> }> {
     db = makeTestDb();
     runtime = createFederationRuntime({
-      db, secretBox: new SecretBox(Buffer.alloc(32, 9)), version: "test", settings: new SqliteSettingsStore(db),
+      db: testDbPort(db), secretBox: new SecretBox(Buffer.alloc(32, 9)), version: "test", settings: await testSettingsStore(db),
       env: {
         listenEnabled: true, listenHost: "127.0.0.1", listenPort: 12345,
         hqUrl: null, siteId: null, siteToken: null, outboxMaxRows: 100, outboxTtlSec: 3600, allowAnyRemote: false,
       },
       villaClient: new VillaClient({ fetchImpl: async () => new Response(JSON.stringify({ state: { pcs: [] } })) }),
     });
-    runtime.apiDeps.sites.create({ siteId: "site-a", name: "Site A" });
-    runtime.apiDeps.sites.setDepartments("site-a", [GUILD]);
+    await runtime.ready;
+    await runtime.apiDeps.sites.create({ siteId: "site-a", name: "Site A" });
+    await runtime.apiDeps.sites.setDepartments("site-a", [GUILD]);
     await runtime.startRoles();
     const mock = vi.mocked(startFederationListener);
     const deps = mock.mock.calls.at(-1)![0];
@@ -85,6 +85,8 @@ describe("HQ-side site owner check", () => {
     expect(enqueue).not.toHaveBeenCalled();
     expect(runtime!.isSiteOwnerForThread({ channelId: THREAD, userId: OWNER })).toBe(false);
     runtime!.routeSiteSpawn(spawnInput(OWNER));
+    // スレッドの記録は DB に書いてから積む。
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledOnce());
     expect(runtime!.isSiteOwnerForThread({ channelId: THREAD, userId: OWNER })).toBe(true);
     expect(runtime!.isSiteOwnerForThread({ channelId: THREAD, userId: OTHER })).toBe(false);
   });
@@ -93,6 +95,7 @@ describe("HQ-side site owner check", () => {
     const { deps, enqueue } = await start();
     deps.recordSiteOwners!("site-a", [{ platform: "discord", user_id: OWNER }]);
     runtime!.routeSiteSpawn(spawnInput(OWNER));
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledOnce());
     const spawn = enqueue.mock.calls.at(-1)![1] as { ts: number; expires_at: number };
     expect(spawn.expires_at - spawn.ts).toBe(600);
     expect(runtime!.routeIngress(ingress(OWNER))).toEqual({ kind: "routed" });
@@ -116,6 +119,7 @@ describe("HQ-side site owner check", () => {
     expect(enqueue).not.toHaveBeenCalled();
 
     expect(runtime!.routeSiteSpawn(spawnInput(OWNER))).toMatchObject({ ok: true, siteId: "site-a" });
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledOnce());
     const spawn = enqueue.mock.calls.at(-1)![1] as Record<string, unknown>;
     expect(spawn).toMatchObject({ type: "spawn", actor: { platform: "discord", user_id: OWNER }, options: { project: "Concordia" } });
 
@@ -135,7 +139,7 @@ describe("HQ-side site owner check", () => {
     expect(runtime!.routeForumSpawn({ ...forum, authorId: OWNER, preview: true })).toEqual({ siteId: "site-a", siteName: "Site A" });
     expect(enqueue).not.toHaveBeenCalled();
     expect(runtime!.routeForumSpawn({ ...forum, authorId: OWNER })).toEqual({ siteId: "site-a", siteName: "Site A" });
-    expect(enqueue).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledOnce());
   });
 
   it("forgets owners declared before when the site says hello again without them", async () => {
@@ -146,9 +150,10 @@ describe("HQ-side site owner check", () => {
   });
 
   it("keeps only deliveries HQ actually made to that site (C5)", async () => {
-    const { deps } = await start();
+    const { deps, enqueue } = await start();
     deps.recordSiteOwners!("site-a", [{ platform: "discord", user_id: OWNER }]);
     runtime!.routeSiteSpawn(spawnInput(OWNER));
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledOnce());
     const parsed = parseFederationFrame({
       v: 1, type: "activity-report", date_iso: "2026-10-14", generated_at: 1, delivery_count: 2,
       deliveries: [
@@ -158,6 +163,7 @@ describe("HQ-side site owner check", () => {
     });
     if (!parsed.ok || parsed.frame.type !== "activity-report") throw new Error("fixture must parse");
     deps.handleActivityReport!("site-a", parsed.frame as FederationActivityReportFrame);
+    await vi.waitFor(() => expect(runtime!.siteActivityFor("2026-10-14")).toHaveLength(1));
     const [entry] = runtime!.siteActivityFor("2026-10-14");
     expect(entry?.report.deliveries.map((d) => d.delivery_id)).toEqual([THREAD]);
     expect(entry?.report.delivery_count).toBe(1);

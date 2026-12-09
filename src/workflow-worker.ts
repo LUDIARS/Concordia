@@ -24,7 +24,8 @@ import { MajorInjectEditor } from "./control/major-inject-editor.js";
 import { runClaude } from "./rules/claude-runner.js";
 import { DelegationQueue } from "./delegation/queue.js";
 import { AdminState } from "./admin/state.js";
-import { SqliteSettingsStore } from "./admin/settings-store.js";
+import { PortSettingsStore } from "./admin/settings-store.js";
+import { startKvConfigRefresh } from "./db/kv-config-table.js";
 import { readFederationEnv } from "./federation/env.js";
 import { resolveFederationSiteId } from "./federation/listener-settings.js";
 import { makeDiscordConfigRepo } from "./db/discord-repo.js";
@@ -67,8 +68,11 @@ async function main(): Promise<void> {
   projectCodes.startRefresh(15_000, (message) => log.warn(message));
   const contextLinks = createContextLinkResolver(new ExcubitorClient());
   const delegationRepo = new DelegationRepo(dbPort);
-  const federationSettings = new SqliteSettingsStore(db);
-  const configRepo = makeDiscordConfigRepo(db);
+  // 設定の表は写しから同期で読む。 別のプロセスの書き込みは 5 秒おきに読み直す。
+  const federationSettings = new PortSettingsStore(dbPort);
+  const configRepo = makeDiscordConfigRepo(dbPort);
+  await Promise.all([federationSettings.ready, configRepo.ready]);
+  startKvConfigRefresh(dbPort, undefined, (message) => log.warn(message));
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,
     keyFile: join(process.cwd(), "concordia.secret.key"),
@@ -77,15 +81,15 @@ async function main(): Promise<void> {
   if (existingLease && existingLease.pid !== process.pid) {
     throw new Error(`workflow-worker already active pid=${existingLease.pid}`);
   }
-  const lease = startWorkflowWorkerLease(configRepo);
+  const lease = await startWorkflowWorkerLease(configRepo);
   const workspaceRoot = cfg.workspaceRoot || cfg.spawnDefaultCwd;
-  const adminState = new AdminState(db, {
+  const adminState = new AdminState(federationSettings, {
     workspaceRoot,
     workspaceRoots: cfg.workspaceRoots.length ? cfg.workspaceRoots : (workspaceRoot ? [workspaceRoot] : []),
     githubOrg: cfg.githubOrg,
     lictorDevPath: workspaceRoot ? join(workspaceRoot, "Lictor") : "",
     reaperSessionEndGraceSec: cfg.reaperSessionEndGraceSec,
-  }, secretBox);
+  }, secretBox, (message) => log.warn(message));
   setLictorLauncherResolver(() => resolveLictorLauncher(adminState));
   setConcordiaAddress(() => ({ host: cfg.host, port: cfg.port }));
   setWorkspaceRootsResolver(() => adminState.getWorkspaceRoots());
@@ -132,7 +136,7 @@ async function main(): Promise<void> {
       try {
         await queue.stopAndDrain();
       } finally {
-        lease.stop();
+        await lease.stop();
         closeDb();
       }
     })();

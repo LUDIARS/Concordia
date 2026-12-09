@@ -75,7 +75,7 @@ export interface FederationListenerDeps {
   hqVersion: string;
   nowSec?: () => number;
   /** 設定の正本は HQ だけにあり、接続ごとに現在値を組み立てて送る。 */
-  createConfigSnapshot?: (siteId: string) => FederationConfigSnapshot;
+  createConfigSnapshot?: (siteId: string) => FederationConfigSnapshot | Promise<FederationConfigSnapshot>;
   /** Discord 実体は bootstrap から注入する。federation は chat 層を知らない。 */
   handleEgressRequest?: (siteId: string, request: FederationEgressRequestFrame) => Promise<{ ok: boolean; error?: string }>;
   /** 拠点からのワンショット調査依頼 / 結果 (SPEC-FED-INQUIRY)。 振り分けは runtime が持つ。 */
@@ -100,11 +100,11 @@ export interface FederationListenerDeps {
 export interface FederationListenerHandle {
   port: number;
   /** 接続中なら即時配送、切断中は outbox 保持。dropped>0 はエラーチャンネルへ通知済み。 */
-  enqueue(siteId: string, payload: unknown): { seq: number; dropped: number };
+  enqueue(siteId: string, payload: unknown): Promise<{ seq: number; dropped: number }>;
   /** 拠点の live 接続を明示的に切る (revoke 時など)。 */
   disconnect(siteId: string, code: FederationErrorCode): void;
   /** 明示的な再配布は link 中の site へだけ update として送る。 */
-  sendConfigUpdate(siteId: string): boolean;
+  sendConfigUpdate(siteId: string): Promise<boolean>;
   send(siteId: string, frame: FederationFrameInput): boolean;
   close(): void;
 }
@@ -163,10 +163,32 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
     return entry.count >= AUTH_FAILURE_LIMIT;
   }
 
+  /** 拠点ごとに配送を 1 本にする (outbox を待つ間に重ねて呼ばれても、 同じ行を 2 度送らない)。 */
+  const delivering = new Map<string, { again: boolean }>();
   function deliverPending(siteId: string): void {
+    const running = delivering.get(siteId);
+    if (running) {
+      running.again = true;
+      return;
+    }
+    const state = { again: false };
+    delivering.set(siteId, state);
+    void (async () => {
+      do {
+        state.again = false;
+        await deliverPendingOnce(siteId);
+      } while (state.again);
+    })()
+      .catch((e) => log.warn({ siteId, err: (e as Error).message }, "federation event delivery failed"))
+      .finally(() => { delivering.delete(siteId); });
+  }
+
+  async function deliverPendingOnce(siteId: string): Promise<void> {
     const socket = sockets.get(siteId);
     if (!socket || socket.ws.readyState !== WebSocket.OPEN) return;
-    const rows = deps.outbox.listPending(siteId, socket.lastSentSeq, DELIVERY_BATCH);
+    const rows = await deps.outbox.listPending(siteId, socket.lastSentSeq, DELIVERY_BATCH);
+    // 待つ間に接続が置き換わっていたら、 この接続の続きは送らない。
+    if (sockets.get(siteId) !== socket || socket.ws.readyState !== WebSocket.OPEN) return;
     for (const row of rows) {
       let payload: unknown = null;
       try { payload = JSON.parse(row.payload); } catch { /* keep null */ }
@@ -245,7 +267,19 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
     }, HELLO_TIMEOUT_MS);
     helloTimer.unref?.();
 
+    /** 死活の更新は待たない (失敗は記録だけ)。 */
+    const touchSeen = (id: string): void => {
+      void deps.sites.touchSeen(id).catch((e) => log.warn({ siteId: id, err: (e as Error).message }, "federation site touch failed"));
+    };
+    // 1 接続のフレームは届いた順に 1 件ずつ処理する (hello の照合を待つ間に次のフレームを先に処理しない)。
+    let frames: Promise<void> = Promise.resolve();
     ws.on("message", (raw) => {
+      frames = frames.then(() => handleFrame(raw)).catch((e) => {
+        log.warn({ remote, siteId, err: (e as Error).message }, "federation frame handling failed");
+      });
+    });
+
+    const handleFrame = async (raw: import("ws").RawData): Promise<void> => {
       if (!acceptsFederationFrames(closing, ws.readyState)) return;
       const text = raw.toString();
       if (!siteId && Buffer.byteLength(text) > MAX_PRE_AUTH_FRAME_BYTES) {
@@ -276,7 +310,10 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
           ws.close(1008, "hello required");
           return;
         }
-        if (!deps.sites.verifyToken(frame.site_id, frame.token)) {
+        const verified = await deps.sites.verifyToken(frame.site_id, frame.token);
+        // 照合を待つ間に閉じた・止めた接続は進めない。
+        if (!acceptsFederationFrames(closing, ws.readyState)) return;
+        if (!verified) {
           recordAuthFailure(remote);
           log.warn({ remote, siteId: frame.site_id }, "federation auth failed");
           sendError(ws, "auth_failed", "invalid site credentials");
@@ -300,7 +337,9 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
         }
 
         sockets.set(siteId, { ws, lastSentSeq: 0, isAlive: true });
-        deps.sites.touchConnected(siteId, siteVersion, platform);
+        const connectedSiteId = siteId;
+        void deps.sites.touchConnected(siteId, siteVersion, platform)
+          .catch((e) => log.warn({ siteId: connectedSiteId, err: (e as Error).message }, "federation site touch failed"));
         deps.recordSiteOwners?.(siteId, frame.owner_ids ?? null);
         deps.connections.attach({
           siteId,
@@ -311,14 +350,17 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
         });
         eventBus.emit({ type: "federation.site.connected", site_id: siteId, ts: nowSec() });
         log.info({ siteId, remote }, "federation site connected");
+        const pendingEvents = await deps.outbox.pendingCount(siteId);
+        const snapshot = await createConfigSnapshot(siteId);
+        if (!acceptsFederationFrames(closing, ws.readyState)) return;
         ws.send(serializeFederationFrame({
           type: "welcome",
           hq_version: deps.hqVersion,
-          pending_events: deps.outbox.pendingCount(siteId),
+          pending_events: pendingEvents,
         }));
         ws.send(serializeFederationFrame({
           type: "config-snapshot",
-          snapshot: createConfigSnapshot(siteId),
+          snapshot,
         }));
         deliverPending(siteId);
         return;
@@ -363,7 +405,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       }
 
       if (frame.type === "activity-report") {
-        deps.sites.touchSeen(siteId);
+        touchSeen(siteId);
         deps.connections.touch(siteId, nowSec());
         try {
           deps.handleActivityReport?.(siteId, frame);
@@ -376,7 +418,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       if (isRetiredFrameType(frame.type)) {
         // 廃止フレーム (例: 旧拠点の個人契約の週間使用量 usage-report、 2026-12-06 C2)。 本文は parse 時点で落ちている。
         // 保存も転送もしない。 ログには拠点 ID と種別だけを 1 接続 1 回出し、 値は出さない。 死活の更新は他フレームと揃える。
-        deps.sites.touchSeen(siteId);
+        touchSeen(siteId);
         deps.connections.touch(siteId, nowSec());
         if (retiredFrameNotice.shouldNotify(siteId, frame.type)) {
           log.warn({ siteId, type: frame.type }, "federation retired frame received; the site needs to be updated");
@@ -385,7 +427,7 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       }
 
       if (frame.type === "inquiry-request" || frame.type === "inquiry-result") {
-        deps.sites.touchSeen(siteId);
+        touchSeen(siteId);
         deps.connections.touch(siteId, nowSec());
         try {
           if (frame.type === "inquiry-request") {
@@ -407,21 +449,21 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
         // lastSentSeq=0 で無効化され、再送 → 再 ack で正しく収束する。
         const acked = sockets.get(siteId);
         const ackSeq = Math.min(frame.seq, acked?.lastSentSeq ?? 0);
-        if (ackSeq > 0) deps.outbox.ackUpTo(siteId, ackSeq);
-        deps.sites.touchSeen(siteId);
+        if (ackSeq > 0) await deps.outbox.ackUpTo(siteId, ackSeq);
+        touchSeen(siteId);
         deps.connections.touch(siteId, nowSec());
         deliverPending(siteId);
         return;
       }
       // 認証後の hello / event / welcome 等は連合面で許可した操作ではない。
       log.warn({ siteId, type: frame.type }, "federation frame ignored (not allowed from site)");
-    });
+    };
 
     ws.on("pong", () => {
       if (!siteId || !acceptsFederationFrames(closing, ws.readyState)) return;
       const socket = sockets.get(siteId);
       if (socket) socket.isAlive = true;
-      deps.sites.touchSeen(siteId);
+      touchSeen(siteId);
       deps.connections.touch(siteId, nowSec());
     });
 
@@ -461,8 +503,8 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
 
   const handle: FederationListenerHandle = {
     port: deps.port,
-    enqueue(siteId, payload) {
-      const result = deps.outbox.enqueue(siteId, payload);
+    async enqueue(siteId, payload) {
+      const result = await deps.outbox.enqueue(siteId, payload);
       if (result.dropped > 0) {
         reportError(
           "federation",
@@ -487,13 +529,15 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
       log.info({ siteId, code }, "federation site disconnected by hq");
       try { socket.ws.close(1000, code); } catch { /* already closing */ }
     },
-    sendConfigUpdate(siteId) {
+    async sendConfigUpdate(siteId) {
+      if (!sockets.get(siteId)) return false;
+      const snapshot = await createConfigSnapshot(siteId);
       const socket = sockets.get(siteId);
       if (!socket || socket.ws.readyState !== WebSocket.OPEN) return false;
       try {
         socket.ws.send(serializeFederationFrame({
           type: "config-update",
-          snapshot: createConfigSnapshot(siteId),
+          snapshot,
         }));
         return true;
       } catch (e) {
@@ -515,8 +559,8 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
     },
   };
 
-  function createConfigSnapshot(siteId: string): FederationConfigSnapshot {
-    return deps.createConfigSnapshot?.(siteId) ?? { discord: {}, templates: [] };
+  async function createConfigSnapshot(siteId: string): Promise<FederationConfigSnapshot> {
+    return await deps.createConfigSnapshot?.(siteId) ?? { discord: {}, templates: [] };
   }
 
   return new Promise((resolve, reject) => {

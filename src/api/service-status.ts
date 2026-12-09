@@ -45,7 +45,7 @@ export function serviceStatusRouter(deps: {
         return c.json({ error: "invalid_status_selection" }, 400);
       }
       const settings = headquartersStatusSettings(deps.config, c.req.param("id"));
-      settings.set(parsed.data);
+      await settings.set(parsed.data);
       return c.json({ selection: settings.get() });
     } catch { return c.json({ error: "service_status_unavailable" }, 503); }
   });

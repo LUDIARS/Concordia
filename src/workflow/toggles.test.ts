@@ -1,21 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { SettingsStore } from "../admin/settings-store.js";
+import { MemorySettingsStore, type SettingsStore } from "../admin/settings-store.js";
 import { WORKFLOW_KEYS, workflowDefaultEnabled, workflowEnvName, workflowSettingKey } from "./keys.js";
 import { WorkflowToggles } from "./toggles.js";
 
 function makeStore(initial: Record<string, string> = {}): SettingsStore {
-  const values = new Map(Object.entries(initial));
-  return {
-    get: (key) => values.get(key) ?? null,
-    set: (key, value) => { values.set(key, value); },
-    delete: (key) => { values.delete(key); },
-    transaction: (update) => update(),
-    getBoolean: (key, fallback) => {
-      const raw = values.get(key);
-      return raw === undefined ? fallback : raw === "1" || raw === "true";
-    },
-    setBoolean: (key, value) => { values.set(key, value ? "1" : "0"); },
-  };
+  return new MemorySettingsStore(initial);
 }
 
 describe("WorkflowToggles 既定値", () => {
@@ -61,37 +50,37 @@ describe("WorkflowToggles 解決順", () => {
 });
 
 describe("WorkflowToggles 都度解決", () => {
-  it("resolver は保持したあとの設定変更を次の呼び出しで反映する (再起動不要)", () => {
+  it("resolver は保持したあとの設定変更を次の呼び出しで反映する (再起動不要)", async () => {
     const store = makeStore();
     const toggles = new WorkflowToggles({ store, env: {} });
     const isTaskEnabled = toggles.resolver("task");
 
     expect(isTaskEnabled()).toBe(true);
-    toggles.setEnabled("task", false);
+    await toggles.setEnabled("task", false);
     expect(isTaskEnabled()).toBe(false);
-    toggles.setEnabled("task", true);
+    await toggles.setEnabled("task", true);
     expect(isTaskEnabled()).toBe(true);
   });
 
-  it("全て無効にするとセッションコントロールのみ構成になる", () => {
+  it("全て無効にするとセッションコントロールのみ構成になる", async () => {
     const toggles = new WorkflowToggles({ store: makeStore(), env: {} });
-    for (const key of WORKFLOW_KEYS) toggles.setEnabled(key, false);
+    for (const key of WORKFLOW_KEYS) await toggles.setEnabled(key, false);
     expect(toggles.isSessionControlOnly()).toBe(true);
   });
 });
 
 describe("morning ワークフロー", () => {
-  it("daily を無効にしても morning は独立して有効なまま (cron と朝タスクを別々に切れる)", () => {
+  it("daily を無効にしても morning は独立して有効なまま (cron と朝タスクを別々に切れる)", async () => {
     const toggles = new WorkflowToggles({ store: makeStore(), env: {} });
-    toggles.setEnabled("daily", false);
+    await toggles.setEnabled("daily", false);
 
     expect(toggles.isEnabled("daily")).toBe(false);
     expect(toggles.isEnabled("morning")).toBe(true);
   });
 
-  it("morning だけ無効にしても daily の cron は動いたまま", () => {
+  it("morning だけ無効にしても daily の cron は動いたまま", async () => {
     const toggles = new WorkflowToggles({ store: makeStore(), env: {} });
-    toggles.setEnabled("morning", false);
+    await toggles.setEnabled("morning", false);
 
     expect(toggles.isEnabled("morning")).toBe(false);
     expect(toggles.isEnabled("daily")).toBe(true);

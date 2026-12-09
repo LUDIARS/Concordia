@@ -75,8 +75,8 @@ describe("ensureDepartmentForum", () => {
     const forums = new Map<string, string>();
     const store = {
       categoryId: () => categoryId,
-      setCategoryId: (id: string) => { categoryId = id; },
-      setForumId: (departmentId: string, forumId: string) => { forums.set(departmentId, forumId); },
+      setCategoryId: async (id: string) => { categoryId = id; },
+      setForumId: async (departmentId: string, forumId: string) => { forums.set(departmentId, forumId); },
     };
 
     const first = await ensureDepartmentForum({ guild: guild as never, store, department: department() });

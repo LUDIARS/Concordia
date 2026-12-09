@@ -13,6 +13,10 @@ import { join } from "node:path";
 import { applyMigrations } from "../../src/db/schema.js";
 import { createSqliteDbPort } from "../../src/db/port/sqlite-driver.js";
 import type { DbPort } from "../../src/db/port/types.js";
+import { kvConfigTable, type KvConfigTableName } from "../../src/db/kv-config-table.js";
+import { PortSettingsStore } from "../../src/admin/settings-store.js";
+import { makeDiscordConfigRepo, type DiscordConfigRepo } from "../../src/db/discord-repo.js";
+import { makeSlackConfigRepo, type SlackConfigRepo } from "../../src/db/slack-config-repo.js";
 import { registerCleanup } from "./cleanup.js";
 
 export function makeTestDb(): Database.Database {
@@ -56,4 +60,33 @@ export function makeTestDir(prefix = "concordia-test-"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   registerCleanup(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+const CONFIG_TABLES: KvConfigTableName[] = ["schema_meta", "discord_config", "slack_config"];
+
+/**
+ * 設定の表 (schema_meta / discord_config / slack_config) の写しを DB から読み直す。 写しは口ごとに 1 つで、
+ * 同期の読み取りは写しから返る。 db (同じ接続) へ直に書いた後は、 これを待ってから repo で読む。
+ */
+export async function refreshTestConfig(db: Database.Database): Promise<void> {
+  const port = testDbPort(db);
+  await Promise.all(CONFIG_TABLES.map((table) => kvConfigTable(port, table).refresh()));
+}
+
+/** 写しを読み終えた schema_meta の設定 (AdminState などへ渡す)。 */
+export async function testSettingsStore(db: Database.Database): Promise<PortSettingsStore> {
+  await refreshTestConfig(db);
+  return new PortSettingsStore(testDbPort(db));
+}
+
+/** 写しを読み終えた discord_config の repo。 */
+export async function testDiscordConfig(db: Database.Database, scope = ""): Promise<DiscordConfigRepo> {
+  await refreshTestConfig(db);
+  return makeDiscordConfigRepo(testDbPort(db), scope);
+}
+
+/** 写しを読み終えた slack_config の repo。 */
+export async function testSlackConfig(db: Database.Database): Promise<SlackConfigRepo> {
+  await refreshTestConfig(db);
+  return makeSlackConfigRepo(testDbPort(db));
 }

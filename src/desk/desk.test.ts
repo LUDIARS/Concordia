@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import {
   DESK_LAUNCH_CONFIRM_WINDOW_MS,
   buildDeskStartupPrompt,
@@ -16,22 +16,22 @@ import { DeskDispatcher, type DeskLaunchResult } from "./dispatcher.js";
 import { DeskRepository } from "./repository.js";
 import { DeskService } from "./service.js";
 
-it("reads only the latest explicit Gen5 report from the requested session", () => {
+it("reads only the latest explicit Gen5 report from the requested session", async () => {
   const db = makeTestDb();
-  const repo = new DeskRepository(db);
+  const repo = new DeskRepository(testDbPort(db));
   const write = db.prepare("INSERT INTO session_messages(session_id,ts,author_type,author_label,content) VALUES (?,1,?,'fixture',?)");
-  expect(repo.gen5Stage("a")).toBeNull();
+  expect(await repo.gen5Stage("a")).toBeNull();
   write.run("a", "assistant", "Gen5工程: MVP・初回バックログ定義");
   const result = write.run("a", "summary", "Gen5工程: 人間のプレイ確認\r\n対象ビルドの感想をお願いします。");
   write.run("b", "summary", "Gen5工程: UX判断");
   write.run("a", "user", "Gen5工程: 期間・コスト判断");
   write.run("a", "assistant", "Gen5工程: 未定義");
-  expect(repo.gen5Stage("a")).toEqual({ label: "人間のプレイ確認", messageId: Number(result.lastInsertRowid) });
+  expect(await repo.gen5Stage("a")).toEqual({ label: "人間のプレイ確認", messageId: Number(result.lastInsertRowid) });
 });
 
 function setup(options: { enabled?: () => boolean; blocked?: () => boolean; launch?: (request: DeskRequest, spawnId: string) => Promise<DeskLaunchResult> } = {}) {
   const db = makeTestDb();
-  const repo = new DeskRepository(db);
+  const repo = new DeskRepository(testDbPort(db));
   let now = 1_000_000;
   let seq = 0;
   const sessions = new Map<string, string>();
@@ -101,54 +101,57 @@ describe("依頼窓口の業務判断 (desk-request-policy)", () => {
 describe("依頼の受付と起動 (CC-V5-INV-01)", () => {
   it("accepts a request key once and launches it exactly once", async () => {
     const h = setup();
-    const first = submit(h.service);
-    const again = submit(h.service);
+    const first = await submit(h.service);
+    const again = await submit(h.service);
     expect(first.kind).toBe("created");
     expect(again.kind).toBe("existing");
-    expect(submit(h.service, "web:abcdefgh-1", "別の依頼").kind).toBe("conflict");
+    expect((await submit(h.service, "web:abcdefgh-1", "別の依頼")).kind).toBe("conflict");
     h.dispatcher.tick();
     h.dispatcher.tick();
     await h.dispatcher.settle();
     h.dispatcher.tick();
     await h.dispatcher.settle();
     expect(h.launches).toHaveLength(1);
-    const row = h.repo.findByKey("web:abcdefgh-1")!;
+    const row = (await h.repo.findByKey("web:abcdefgh-1"))!;
     expect(row.state).toBe("launching");
     expect(row.spawn_id).toBe(h.launches[0]!.spawnId);
     h.sessions.set(row.spawn_id!, "session-1");
     h.dispatcher.tick();
-    expect(h.repo.find(row.id)).toMatchObject({ state: "running", session_id: "session-1" });
+    await h.dispatcher.settle();
+    expect(await h.repo.find(row.id)).toMatchObject({ state: "running", session_id: "session-1" });
     h.ended.add("session-1");
     h.dispatcher.tick();
-    expect(h.repo.find(row.id)?.state).toBe("finished");
+    await h.dispatcher.settle();
+    expect((await h.repo.find(row.id))?.state).toBe("finished");
     expect(h.launches).toHaveLength(1);
     expect(h.changes).toEqual(["launching", "running", "finished"]);
   });
 
   it("reconciles an unknown launch by spawn id instead of launching again", async () => {
     const h = setup({ launch: async () => { throw new Error("connection reset"); } });
-    submit(h.service);
+    await submit(h.service);
     h.dispatcher.tick();
     await h.dispatcher.settle();
-    const row = h.repo.findByKey("web:abcdefgh-1")!;
+    const row = (await h.repo.findByKey("web:abcdefgh-1"))!;
     expect(row.state).toBe("launch_unknown");
     h.dispatcher.tick();
     await h.dispatcher.settle();
     expect(h.launches).toHaveLength(1);
     h.sessions.set(row.spawn_id!, "session-9");
     h.dispatcher.tick();
-    expect(h.repo.find(row.id)).toMatchObject({ state: "running", session_id: "session-9", spawn_id: row.spawn_id });
+    await h.dispatcher.settle();
+    expect(await h.repo.find(row.id)).toMatchObject({ state: "running", session_id: "session-9", spawn_id: row.spawn_id });
   });
 
   it("fails a launch that does not register within 5 minutes and never relaunches it", async () => {
     const h = setup();
-    submit(h.service);
+    await submit(h.service);
     h.dispatcher.tick();
     await h.dispatcher.settle();
     h.advance(DESK_LAUNCH_CONFIRM_WINDOW_MS + 1);
     h.dispatcher.tick();
     await h.dispatcher.settle();
-    const row = h.repo.findByKey("web:abcdefgh-1")!;
+    const row = (await h.repo.findByKey("web:abcdefgh-1"))!;
     expect(row.state).toBe("launch_failed");
     h.dispatcher.tick();
     await h.dispatcher.settle();
@@ -157,41 +160,41 @@ describe("依頼の受付と起動 (CC-V5-INV-01)", () => {
 
   it("records a rejected spawn as launch_failed", async () => {
     const h = setup({ launch: async () => ({ ok: false, error: "spawn refused" }) });
-    submit(h.service);
+    await submit(h.service);
     h.dispatcher.tick();
     await h.dispatcher.settle();
-    expect(h.repo.findByKey("web:abcdefgh-1")).toMatchObject({ state: "launch_failed", error: "spawn refused" });
+    expect(await h.repo.findByKey("web:abcdefgh-1")).toMatchObject({ state: "launch_failed", error: "spawn refused" });
   });
 
   it("keeps accepted requests waiting while the cost limit blocks or the desk is off", async () => {
     let blocked = true;
     const h = setup({ blocked: () => blocked });
-    submit(h.service);
+    await submit(h.service);
     h.dispatcher.tick();
     await h.dispatcher.settle();
     expect(h.launches).toHaveLength(0);
-    expect(h.repo.findByKey("web:abcdefgh-1")?.state).toBe("accepted");
+    expect((await h.repo.findByKey("web:abcdefgh-1"))?.state).toBe("accepted");
     blocked = false;
     h.dispatcher.tick();
     await h.dispatcher.settle();
     expect(h.launches).toHaveLength(1);
   });
 
-  it("refuses new requests while disabled but still answers a resubmission of an accepted one", () => {
+  it("refuses new requests while disabled but still answers a resubmission of an accepted one", async () => {
     let enabled = true;
     const h = setup({ enabled: () => enabled });
-    submit(h.service);
+    await submit(h.service);
     enabled = false;
-    expect(submit(h.service).kind).toBe("existing");
-    expect(submit(h.service, "web:abcdefgh-2").kind).toBe("disabled");
+    expect((await submit(h.service)).kind).toBe("existing");
+    expect((await submit(h.service, "web:abcdefgh-2")).kind).toBe("disabled");
   });
 
   it("does not let a losing CAS launch twice", async () => {
     const h = setup();
-    submit(h.service);
-    const row = h.repo.findByKey("web:abcdefgh-1")!;
+    await submit(h.service);
+    const row = (await h.repo.findByKey("web:abcdefgh-1"))!;
     // 別の手が先に進めた行で起動しようとしても何もしない。
-    h.repo.transition(row, { state: "launching", spawn_id: "other", launch_deadline_at: 1 }, 1);
+    await h.repo.transition(row, { state: "launching", spawn_id: "other", launch_deadline_at: 1 }, 1);
     const launch = vi.fn();
     h.dispatcher.tick();
     await h.dispatcher.settle();

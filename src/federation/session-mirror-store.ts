@@ -22,26 +22,29 @@ export interface SessionMirrorStore {
   find(key: string): SessionMirrorEntry | null;
   /** 投稿 (channel) から台帳の key を引く。 */
   keyOfChannel(channelId: string): string | null;
-  record(key: string, entry: SessionMirrorEntry): void;
+  record(key: string, entry: SessionMirrorEntry): Promise<void>;
 }
 
 /**
  * 台帳を空にする。 拠点で映すのを止めている (`CONCORDIA_FEDERATION_SITE_MIRROR` が 1 でない) ときに起動時に呼び、
  * 以前に映した投稿への返信を拠点のセッションへ注入しないようにする。 消した件数を返す。
  */
-export function clearSessionMirrors(store: Pick<SettingsStore, "get" | "set">, settingsKey: string): number {
-  const raw = store.get(settingsKey);
-  if (raw === null || raw === "" || raw === "{}") return 0;
-  let count = 0;
-  try {
-    const value = JSON.parse(raw) as unknown;
-    count = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value).length : 0;
-  } catch { /* 壊れた値も消す */ }
-  store.set(settingsKey, "{}");
-  return count;
+export async function clearSessionMirrors(store: Pick<SettingsStore, "transaction">, settingsKey: string): Promise<number> {
+  return store.transaction(async (tx) => {
+    const raw = await tx.get(settingsKey);
+    if (raw === null || raw === "" || raw === "{}") return 0;
+    let count = 0;
+    try {
+      const value = JSON.parse(raw) as unknown;
+      count = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value).length : 0;
+    } catch { /* 壊れた値も消す */ }
+    await tx.set(settingsKey, "{}");
+    return count;
+  });
 }
 
-export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "set">, settingsKey: string): SessionMirrorStore {
+/** 読み取りは設定の写しから、 書き込みは書き込みのトランザクションで DB の値を読み直して書き戻す。 */
+export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "transaction">, settingsKey: string): SessionMirrorStore {
   const valid = (entry: SessionMirrorEntry | undefined): entry is SessionMirrorEntry =>
     Boolean(entry
       && typeof entry.guildId === "string"
@@ -50,9 +53,9 @@ export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "set
       && entry.channelId.length > 0
       && typeof entry.at === "number"
       && Number.isFinite(entry.at));
-  const read = (): Record<string, SessionMirrorEntry> => {
+  const parse = (raw: string | null): Record<string, SessionMirrorEntry> => {
     try {
-      const value = JSON.parse(store.get(settingsKey) ?? "{}") as unknown;
+      const value = JSON.parse(raw ?? "{}") as unknown;
       if (!value || typeof value !== "object" || Array.isArray(value)) return Object.create(null) as Record<string, SessionMirrorEntry>;
       const entries: Record<string, SessionMirrorEntry> = Object.create(null) as Record<string, SessionMirrorEntry>;
       for (const [key, entry] of Object.entries(value)) {
@@ -63,6 +66,7 @@ export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "set
       return Object.create(null) as Record<string, SessionMirrorEntry>;
     }
   };
+  const read = (): Record<string, SessionMirrorEntry> => parse(store.get(settingsKey));
   return {
     find(key) {
       const entry = read()[key];
@@ -72,12 +76,14 @@ export function createSessionMirrorStore(store: Pick<SettingsStore, "get" | "set
       const found = Object.entries(read()).find(([, entry]) => valid(entry) && entry.channelId === channelId);
       return found ? found[0] : null;
     },
-    record(key, entry) {
+    async record(key, entry) {
       if (!key || !valid(entry)) throw new Error("invalid session mirror entry");
-      const all = read();
-      all[key] = entry;
-      const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, SESSION_MIRROR_LIMIT);
-      store.set(settingsKey, JSON.stringify(Object.fromEntries(kept)));
+      await store.transaction(async (tx) => {
+        const all = parse(await tx.get(settingsKey));
+        all[key] = entry;
+        const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, SESSION_MIRROR_LIMIT);
+        await tx.set(settingsKey, JSON.stringify(Object.fromEntries(kept)));
+      });
     },
   };
 }

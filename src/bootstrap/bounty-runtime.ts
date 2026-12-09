@@ -61,7 +61,7 @@ export interface BountyRuntimeDeps {
     find(id: string): Awaitable<{ status: string; ended_at: number | null } | null>;
     inject(sessionId: string, text: string): void;
   };
-  meta: { get(key: string): string | null; set(key: string, value: string): void; delete(key: string): void };
+  meta: { get(key: string): string | null; set(key: string, value: string): Promise<void>; delete(key: string): Promise<void> };
   secretBox: { encrypt(value: string): string; decrypt(value: string): string } | null;
   hqBotToken(): string | null;
   authorityChannel(): string | null;

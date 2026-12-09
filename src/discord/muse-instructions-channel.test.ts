@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { memoryDiscordConfig } from "../../tests/helpers/memory-config.js";
 import { ChannelType } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import {
@@ -11,14 +12,7 @@ import {
 type FakeChannel = { id: string; name: string; type: ChannelType; parentId: string | null; setParent: ReturnType<typeof vi.fn> };
 
 function fakeConfig(initial: Record<string, string> = {}): DiscordConfigRepo {
-  const values = new Map(Object.entries(initial));
-  return {
-    get: (key) => values.get(key) ?? null,
-    set: (key, value) => { values.set(key, value); },
-    delete: (key) => { values.delete(key); },
-    compareAndSwap: () => false,
-    all: () => Object.fromEntries(values),
-  };
+  return { ...memoryDiscordConfig(initial), compareAndSwap: async () => false };
 }
 
 function channel(id: string, name: string, parentId: string | null, type = ChannelType.GuildText): FakeChannel {

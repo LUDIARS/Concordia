@@ -3,6 +3,7 @@ import { createRemoteSessionSite, redactQuestion, splitForRelay, REMOTE_RELAY_CH
 import { buildRemoteSpawnPayload, parseSiteEventPayload, remoteSpawnRequestFields, REMOTE_SPAWN_MAX_BODY } from "./remote-session-payload.js";
 import { createRemoteThreadRegistry, REMOTE_THREAD_LIMIT } from "./remote-thread-registry.js";
 import { readSourceChannel } from "./remote-session-wiring.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 
 const GUILD = "111111111111111111";
 const THREAD = "222222222222222222";
@@ -13,7 +14,7 @@ const OWNER_ONLY = (platform: string, userId: string) => (platform === "discord"
 
 function memoryStore() {
   const values = new Map<string, string>();
-  return { get: (key: string) => values.get(key) ?? null, set: (key: string, value: string) => { values.set(key, value); } };
+  return new MemorySettingsStore(values);
 }
 
 function setup(over: {
@@ -162,20 +163,20 @@ describe("site-side owner check (C3)", () => {
 });
 
 describe("remote thread registry", () => {
-  it("forgets an entry so the thread can be recorded again", () => {
+  it("forgets an entry so the thread can be recorded again", async () => {
     const registry = createRemoteThreadRegistry(memoryStore(), "k");
-    registry.record("1", { guildId: GUILD, siteId: null, at: 1 });
-    registry.forget("1");
-    registry.forget("missing");
+    await registry.record("1", { guildId: GUILD, siteId: null, at: 1 });
+    await registry.forget("1");
+    await registry.forget("missing");
     expect(registry.find("1")).toBeNull();
-    expect(registry.record("1", { guildId: GUILD, siteId: null, at: 2 })).toBe(true);
+    expect(await registry.record("1", { guildId: GUILD, siteId: null, at: 2 })).toBe(true);
   });
 
-  it("records once and keeps only the newest entries", () => {
+  it("records once and keeps only the newest entries", async () => {
     const registry = createRemoteThreadRegistry(memoryStore(), "k");
-    expect(registry.record("1", { guildId: GUILD, siteId: "s", at: 1 })).toBe(true);
-    expect(registry.record("1", { guildId: GUILD, siteId: "s", at: 2 })).toBe(false);
-    for (let i = 0; i < REMOTE_THREAD_LIMIT + 5; i += 1) registry.record(`c${i}`, { guildId: GUILD, siteId: null, at: 10 + i });
+    expect(await registry.record("1", { guildId: GUILD, siteId: "s", at: 1 })).toBe(true);
+    expect(await registry.record("1", { guildId: GUILD, siteId: "s", at: 2 })).toBe(false);
+    for (let i = 0; i < REMOTE_THREAD_LIMIT + 5; i += 1) await registry.record(`c${i}`, { guildId: GUILD, siteId: null, at: 10 + i });
     expect(registry.find("1")).toBeNull();
     expect(registry.find(`c${REMOTE_THREAD_LIMIT + 4}`)?.guildId).toBe(GUILD);
   });

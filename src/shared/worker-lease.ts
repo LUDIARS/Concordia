@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
 
+/**
+ * lease の置き場 (discord_config)。 `get` は表の写し (別のプロセスの書き込みは数秒遅れて見える) で、
+ * 生きている lease の有無を見るだけに使う。 取るときと更新は `read` と `compareAndSwap` で DB を見る。
+ */
 export interface WorkerLeaseRepo {
   get(key: string): string | null;
-  compareAndSwap(key: string, expected: string | null, value: string | null): boolean;
+  read(key: string): Promise<string | null>;
+  compareAndSwap(key: string, expected: string | null, value: string | null): Promise<boolean>;
 }
 
 export interface WorkerLease {
@@ -26,11 +31,12 @@ export interface WorkerLeaseHandle {
   owns(): boolean;
   /** Resolves only when ownership is lost unexpectedly. An intentional stop does not resolve it. */
   readonly lost: Promise<WorkerLeaseLossReason>;
-  stop(): void;
+  /** 止めて行を手放す。 手放しの書き込みが終わったら resolve する (失敗しても reject しない。 TTL で切れる)。 */
+  stop(): Promise<void>;
 }
 
 export function readWorkerLease(
-  repo: WorkerLeaseRepo,
+  repo: Pick<WorkerLeaseRepo, "get">,
   opts: {
     key: string;
     role: string;
@@ -38,7 +44,13 @@ export function readWorkerLease(
     ttlMs?: number;
   },
 ): WorkerLease | null {
-  const raw = repo.get(opts.key);
+  return parseWorkerLease(repo.get(opts.key), opts);
+}
+
+function parseWorkerLease(
+  raw: string | null,
+  opts: { role: string; now?: number; ttlMs?: number },
+): WorkerLease | null {
   if (!raw) return null;
   try {
     const o = JSON.parse(raw) as Partial<WorkerLease>;
@@ -66,7 +78,7 @@ export function readWorkerLease(
   return null;
 }
 
-export function startWorkerLease(
+export async function startWorkerLease(
   repo: WorkerLeaseRepo,
   opts: {
     key: string;
@@ -77,12 +89,13 @@ export function startWorkerLease(
     ttlMs?: number;
     owner?: string;
   },
-): WorkerLeaseHandle {
+): Promise<WorkerLeaseHandle> {
   const pid = opts.pid ?? process.pid;
   const now = opts.now ?? Date.now;
   const ttlMs = opts.ttlMs ?? WORKER_LEASE_TTL_MS;
   const owner = opts.owner ?? randomUUID();
-  const priorRaw = repo.get(opts.key);
+  // 取るときは写しではなく DB を読む (別のプロセスが直前に取った lease を見落とさない)。
+  const priorRaw = await repo.read(opts.key);
   const priorToken = parseFencingToken(priorRaw);
   const acquiredAt = now();
   let lease: WorkerLease = {
@@ -94,8 +107,8 @@ export function startWorkerLease(
     expires_at: acquiredAt + ttlMs,
     fencing_token: priorToken + 1,
   };
-  const active = readWorkerLease(repo, { key: opts.key, role: opts.role, now: acquiredAt, ttlMs });
-  if (active || !repo.compareAndSwap(opts.key, priorRaw, JSON.stringify(lease))) {
+  const active = parseWorkerLease(priorRaw, { role: opts.role, now: acquiredAt, ttlMs });
+  if (active || !await repo.compareAndSwap(opts.key, priorRaw, JSON.stringify(lease))) {
     throw new Error(`worker lease already owned: ${opts.key}`);
   }
   let currentRaw = JSON.stringify(lease);
@@ -119,8 +132,11 @@ export function startWorkerLease(
     expiryTimer = setTimeout(() => loseOwnership("expired"), remainingMs);
     expiryTimer.unref?.();
   };
-  const beat = () => {
-    if (!owned) return;
+  let beating = false;
+  const beat = async (): Promise<void> => {
+    // 前の回が DB を待って終わっていなければ次の回を飛ばす。
+    if (!owned || beating) return;
+    beating = true;
     try {
       const ts = now();
       // Once our last confirmed lease has expired, renewing it would let an old worker
@@ -131,7 +147,7 @@ export function startWorkerLease(
       }
       const next = { ...lease, ts, expires_at: ts + ttlMs } satisfies WorkerLease;
       const nextRaw = JSON.stringify(next);
-      if (!repo.compareAndSwap(opts.key, currentRaw, nextRaw)) {
+      if (!await repo.compareAndSwap(opts.key, currentRaw, nextRaw)) {
         loseOwnership("replaced");
         return;
       }
@@ -141,26 +157,25 @@ export function startWorkerLease(
     } catch {
       // A transient DB error may recover before the last confirmed expiry. The expiry
       // timer still fences this worker if heartbeats remain unavailable past the TTL.
+    } finally {
+      beating = false;
     }
   };
-  const timer = setInterval(beat, opts.heartbeatMs ?? WORKER_HEARTBEAT_MS);
+  const timer = setInterval(() => { void beat(); }, opts.heartbeatMs ?? WORKER_HEARTBEAT_MS);
   timer.unref?.();
   armExpiry();
   return {
     get lease() { return lease; },
     owns: () => owned && now() < lease.expires_at,
     lost,
-    stop() {
+    async stop() {
       clearInterval(timer);
       if (expiryTimer) clearTimeout(expiryTimer);
       expiryTimer = null;
       if (!owned) return;
       owned = false;
-      try {
-        repo.compareAndSwap(opts.key, currentRaw, null);
-      } catch {
-        // Best effort; the TTL will expire stale leases.
-      }
+      // Best effort; the TTL will expire stale leases.
+      await repo.compareAndSwap(opts.key, currentRaw, null).catch(() => undefined);
     },
   };
 }

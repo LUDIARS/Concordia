@@ -241,7 +241,7 @@ describe("sessions API", () => {
 
   it("keeps an explicit child binding when a Castra-rooted session reports root state again", async () => {
     const env = await makeTestApp();
-    env.adminState.setWorkspaceRoots(["E:/Document/Ars"]);
+    await env.adminState.setWorkspaceRoots(["E:/Document/Ars"]);
     const root = "E:/Document/Ars";
     const worktree = "E:/Document/Ars/.wt-Concordia-card";
     const branch = "codex/concordia-card";

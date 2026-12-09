@@ -9,7 +9,8 @@ function repoHarness(): { repo: WorkerLeaseRepo; values: Map<string, string>; fa
     failCas: () => { shouldFail = true; },
     repo: {
       get: (key) => values.get(key) ?? null,
-      compareAndSwap: (key, expected, value) => {
+      read: async (key) => values.get(key) ?? null,
+      compareAndSwap: async (key, expected, value) => {
         if (shouldFail) throw new Error("db unavailable");
         if ((values.get(key) ?? null) !== expected) return false;
         if (value === null) values.delete(key);
@@ -27,7 +28,7 @@ describe("startWorkerLease ownership loss", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     const h = repoHarness();
-    const handle = startWorkerLease(h.repo, {
+    const handle = await startWorkerLease(h.repo, {
       key: "worker",
       role: "test",
       heartbeatMs: 10,
@@ -48,7 +49,7 @@ describe("startWorkerLease ownership loss", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     const h = repoHarness();
-    const handle = startWorkerLease(h.repo, {
+    const handle = await startWorkerLease(h.repo, {
       key: "worker",
       role: "test",
       heartbeatMs: 10,

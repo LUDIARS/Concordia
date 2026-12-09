@@ -31,7 +31,7 @@ function settings(bindings: TeamSurfaceBinding[]): TeamAiRequests {
       listSurfaceBindings: async () => bindings,
     },
     projects: () => [],
-    transaction: write => write(),
+    transaction: write => write({} as never),
   };
 }
 

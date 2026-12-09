@@ -1,6 +1,6 @@
 import type { TextChannel } from "discord.js";
 import { DiscordAPIError, MessageFlags } from "discord.js";
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { serviceStatusClient } from "../service-status/client.js";
 import { projectStatus, statusServiceKey, type StatusSnapshot } from "../service-status/policy.js";
@@ -30,7 +30,7 @@ export function statusChannelPort(channel: TextChannel): StatusChannelPort {
 
 /** @implements CC-SS-01 CC-SS-03 CC-SS-06 — one logical runtime owns one scoped publisher. */
 export function startServiceStatusDiscord(deps: {
-  db: Database; subsidiaryId: string | null; config: DiscordConfigRepo; channel: TextChannel;
+  db: DbQueryable; subsidiaryId: string | null; config: DiscordConfigRepo; channel: TextChannel;
   warn: (message: string) => void; read?: () => Promise<StatusSnapshot>;
 }) {
   let stopped = false;
@@ -51,7 +51,7 @@ export function startServiceStatusDiscord(deps: {
     const previousScope = deps.config.get("service_status_effective_scope") ?? scope;
     const effectiveScope = snapshot ? scope : JSON.stringify({ selection, unavailable: true });
     await publisher.refresh(projection, snapshot ? scope : selection === null ? previousScope : effectiveScope, () => stopped);
-    if (!stopped && snapshot) deps.config.set("service_status_effective_scope", scope);
+    if (!stopped && snapshot) await deps.config.set("service_status_effective_scope", scope);
   };
   const run = () => {
     if (current) return;

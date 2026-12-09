@@ -1,5 +1,6 @@
 import { ChannelType, type Message } from "discord.js";
 import type { TeamsRepo } from "../db/teams-repo.js";
+import type { DbTransaction } from "../db/port/types.js";
 import { discordRequestKey, parseDeskMessage } from "../desk/desk-request-policy.js";
 import type { DeskDiscordPort } from "../desk/discord-port.js";
 import { resolveTeamDeskProject, type TeamDeskProject } from "../desk/team-project-policy.js";
@@ -8,7 +9,11 @@ import { TEAM_AI_REQUEST } from "./team-surface-names.js";
 export interface TeamAiRequests {
   teams: Pick<TeamsRepo, "find" | "findBySurfaceChannelId" | "repos" | "surfaceChannelId" | "listSurfaceBindings">;
   projects(): readonly TeamDeskProject[];
-  transaction<T>(write: () => T): T;
+  /**
+   * 依頼の受付と、 それをチームの作業として覚える書き込み (discord_config) を 1 つの書き込みのトランザクションで行う。
+   * write の中では tx だけを使い、 DB 以外を待たない。
+   */
+  transaction<T>(write: (tx: DbTransaction) => Promise<T>): Promise<T>;
 }
 
 /** チームの AI 依頼チャンネルか (本社チームの面で、 そのチームのカテゴリの中)。 */
@@ -61,7 +66,7 @@ export async function handleTeamAiRequest(input: {
   message: Message;
   allowed?: (userId: string) => boolean;
   port: DeskDiscordPort;
-  track(requestId: string, teamId: string): void;
+  track(requestId: string, teamId: string, tx: DbTransaction): Promise<void>;
 }): Promise<void> {
   const { message } = input;
   if (message.author.bot || message.webhookId || message.system || !message.guildId) return;
@@ -78,9 +83,9 @@ export async function handleTeamAiRequest(input: {
   const parsed = parseDeskMessage(message.content);
   const requestKey = discordRequestKey(message.guildId, message.id);
   if (!requestKey || !parsed.body) return;
-  const outcome = input.settings.transaction(() => {
-    const result = input.port.submit({ requestKey, requester: message.author.id, ...parsed, project: project.code });
-    if (result.kind === "created" || result.kind === "existing") input.track(result.request.id, input.teamId);
+  const outcome = await input.settings.transaction(async (tx) => {
+    const result = await input.port.submit({ requestKey, requester: message.author.id, ...parsed, project: project.code }, tx);
+    if (result.kind === "created" || result.kind === "existing") await input.track(result.request.id, input.teamId, tx);
     return result;
   });
   if (outcome.kind === "disabled") await reply("依頼窓口は停止中です。");

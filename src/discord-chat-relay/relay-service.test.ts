@@ -121,22 +121,22 @@ describe("parseDiscordRelayReplies", () => {
 });
 
 describe("中継トークンの置き場所", () => {
-  it("discord_chat_relay.<target>.relay_token に置き、状態は真偽値だけを返す", () => {
+  it("discord_chat_relay.<target>.relay_token に置き、状態は真偽値だけを返す", async () => {
     const values = new Map<string, string>();
     const store = {
       get: (key: string) => values.get(key) ?? null,
-      set: (key: string, value: string) => { values.set(key, value); },
-      delete: (key: string) => { values.delete(key); },
+      set: async (key: string, value: string) => { values.set(key, value); },
+      delete: async (key: string) => { values.delete(key); },
     };
     expect(describeDiscordChatRelaySecrets(store, "mf")).toEqual({ relay_token_set: false });
-    setDiscordChatRelaySecret(store, "mf", "relay_token", TOKEN);
+    await setDiscordChatRelaySecret(store, "mf", "relay_token", TOKEN);
     expect([...values.keys()]).toEqual(["discord_chat_relay.mf.relay_token"]);
     expect(readDiscordChatRelayToken(store, "mf")).toBe(TOKEN);
     expect(describeDiscordChatRelaySecrets(store, "mf")).toEqual({ relay_token_set: true });
   });
 
   it("復号できない値は未設定と同じに扱う", () => {
-    const store = { get: () => { throw new Error("decrypt failed"); }, set: () => {}, delete: () => {} };
+    const store = { get: () => { throw new Error("decrypt failed"); }, set: async () => {}, delete: async () => {} };
     expect(readDiscordChatRelayToken(store, "mf")).toBeNull();
   });
 });

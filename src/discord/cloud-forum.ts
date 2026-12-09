@@ -20,8 +20,8 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
   const read = (target: string, attempt: string): Binding | null => {
     const raw = input.config.get(key(target, attempt)); return raw ? Binding.parse(JSON.parse(raw)) : null;
   };
-  const save = (before: Binding, after: Binding): void => {
-    if (!input.config.compareAndSwap(key(before.target, before.attempt), JSON.stringify(before), JSON.stringify(after)))
+  const save = async (before: Binding, after: Binding): Promise<void> => {
+    if (!await input.config.compareAndSwap(key(before.target, before.attempt), JSON.stringify(before), JSON.stringify(after)))
       throw new Error("cloud_forum_ownership_changed");
   };
   const find = (threadId: string): Binding | null => {
@@ -38,13 +38,13 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
     let binding = read(run.target, run.attempt);
     if (!binding) {
       binding = { target: run.target, attempt: run.attempt, forum: forum.id, thread: null, phase: "creating", cursor: 0 };
-      if (!input.config.compareAndSwap(key(run.target, run.attempt), null, JSON.stringify(binding))) return;
+      if (!await input.config.compareAndSwap(key(run.target, run.attempt), null, JSON.stringify(binding))) return;
       active();
       const thread = await forum.threads.create({ name: `${run.target} ${run.attempt}`.slice(0, 100),
         message: observationCard(run.state, input.now()) });
       const known: Binding = { ...binding, thread: thread.id, phase: "known" };
-      save(binding, known); binding = known;
-      input.config.set(`cloud_observation_thread_index:${thread.id}`, JSON.stringify({ target: run.target, attempt: run.attempt }));
+      await save(binding, known); binding = known;
+      await input.config.set(`cloud_observation_thread_index:${thread.id}`, JSON.stringify({ target: run.target, attempt: run.attempt }));
     }
     if (binding.phase !== "known" || !binding.thread || binding.forum !== forum.id) return;
     const thread = await input.guild.channels.fetch(binding.thread);
@@ -57,19 +57,19 @@ export function cloudForum(input: { guild: Guild; forumId: string; config: Disco
     for (const event of input.store.events(run.target, run.attempt, binding.cursor)) {
       active();
       if (event.kind === "heartbeat") {
-        const next: Binding = { ...binding, cursor: event.sequence }; save(binding, next); binding = next; continue;
+        const next: Binding = { ...binding, cursor: event.sequence }; await save(binding, next); binding = next; continue;
       }
-      const posting: Binding = { ...binding, phase: "posting" }; save(binding, posting);
+      const posting: Binding = { ...binding, phase: "posting" }; await save(binding, posting);
       const preview = event.previewId ? input.store.preview(run.target, run.attempt, event.previewId) : null;
       if (event.previewId && !preview) throw new Error("cloud_forum_preview_missing");
       const card = observationCard({ ...run.state, lastEvent: event }, input.now());
       const sent = await thread.send({ ...card, ...(preview ? { files: [{ attachment: preview.bytes, name: preview.name }] } : {}) });
       if (event.kind === "question" && event.questionId) {
-        input.config.set(`cloud_observation_question:${thread.id}:${sent.id}`, JSON.stringify({
+        await input.config.set(`cloud_observation_question:${thread.id}:${sent.id}`, JSON.stringify({
           target: run.target, attempt: run.attempt, question: event.questionId,
         }));
       }
-      const known: Binding = { ...posting, phase: "known", cursor: event.sequence }; save(posting, known); binding = known;
+      const known: Binding = { ...posting, phase: "known", cursor: event.sequence }; await save(posting, known); binding = known;
     }
   }
   let refreshing = false;

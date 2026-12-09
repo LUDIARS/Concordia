@@ -32,7 +32,7 @@ describe("upsertMonitorChannelMessage", () => {
       h.channel as never,
       snapshot(2, ["head-office-channel", "subsidiary-channel"]),
       (key) => h.config.get(key) ?? null,
-      (key, value) => { h.config.set(key, value); },
+      async (key, value) => { h.config.set(key, value); },
     );
 
     expect(h.sent).toHaveLength(1);
@@ -48,7 +48,7 @@ describe("upsertMonitorChannelMessage", () => {
       h.channel as never,
       snapshot(1, ["subsidiary-channel"]),
       (key) => h.config.get(key) ?? null,
-      (key, value) => { h.config.set(key, value); },
+      async (key, value) => { h.config.set(key, value); },
     );
 
     expect(h.sent).toHaveLength(1);
@@ -63,7 +63,7 @@ describe("upsertMonitorChannelMessage", () => {
     h.config.set("monitor_status_message_id", "existing");
     h.channel.messages.fetch.mockResolvedValueOnce({ author: { id: "bot" }, edit });
     const update = () => upsertMonitorChannelMessage(h.channel as never, snapshot(1, []),
-      k => h.config.get(k) ?? null, (k, v) => { h.config.set(k, v); });
+      k => h.config.get(k) ?? null, async (k, v) => { h.config.set(k, v); });
     await update(); expect(edit).toHaveBeenCalledOnce();
     h.channel.messages.fetch.mockRejectedValueOnce(new Error("timeout"));
     await expect(update()).rejects.toThrow("timeout"); expect(h.sent).toHaveLength(0);
@@ -76,7 +76,7 @@ describe("upsertMonitorChannelMessage", () => {
       id: "existing", author: { id: "bot" }, content: "-# cc:session-monitor:v1", edit,
     }]]));
     await upsertMonitorChannelMessage(h.channel as never, snapshot(1, []), k => h.config.get(k) ?? null,
-      (k, v) => { h.config.set(k, v); });
+      async (k, v) => { h.config.set(k, v); });
     expect(h.config.get("monitor_status_message_id")).toBe("existing");
     expect(edit).toHaveBeenCalledOnce(); expect(h.sent).toHaveLength(0);
   });
@@ -84,14 +84,14 @@ describe("upsertMonitorChannelMessage", () => {
   it("does not resend an unknown creation when reconciliation finds nothing", async () => {
     const h = channelHarness(); h.config.set("monitor_status_delivery_state", "sending");
     await expect(upsertMonitorChannelMessage(h.channel as never, snapshot(1, []), k => h.config.get(k) ?? null,
-      (k, v) => { h.config.set(k, v); })).rejects.toThrow("outcome unknown");
+      async (k, v) => { h.config.set(k, v); })).rejects.toThrow("outcome unknown");
     expect(h.sent).toHaveLength(0);
   });
 
   it("coalesces concurrent refreshes", async () => {
     const h = channelHarness();
     const update = () => upsertMonitorChannelMessage(h.channel as never, snapshot(1, []),
-      k => h.config.get(k) ?? null, (k, v) => { h.config.set(k, v); });
+      k => h.config.get(k) ?? null, async (k, v) => { h.config.set(k, v); });
     await Promise.all([update(), update()]); expect(h.sent).toHaveLength(1);
   });
 
@@ -103,7 +103,7 @@ describe("upsertMonitorChannelMessage", () => {
     });
     const channel = { ...h.channel, send };
     const update = () => upsertMonitorChannelMessage(channel as never, snapshot(1, []),
-      k => h.config.get(k) ?? null, (k, v) => { h.config.set(k, v); });
+      k => h.config.get(k) ?? null, async (k, v) => { h.config.set(k, v); });
     await expect(update()).rejects.toThrow("response lost");
     await expect(update()).rejects.toThrow("outcome unknown");
     expect(send).toHaveBeenCalledOnce();

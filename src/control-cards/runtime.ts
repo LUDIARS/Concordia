@@ -31,7 +31,7 @@ export interface ControlCardsRuntimeDeps {
   /** 巡回を回すか (session.control_session_enabled、v5 では「巡回とボード・カード」)。 */
   isEnabled: () => boolean;
   isDotsTriageEnabled: () => boolean;
-  settings: { get(key: string): string | null; set(key: string, value: string): void };
+  settings: { get(key: string): string | null; set(key: string, value: string): Promise<void> };
   projectOf: (sessionId: string) => Awaitable<string | null>;
   webUrl: (path: string) => string;
   instructions: {
@@ -42,7 +42,7 @@ export interface ControlCardsRuntimeDeps {
   /** 依頼窓口のスレッドが無いときの催促の届け先 (管制チャンネル)。送れたら true。 */
   postToControlChannel: (text: string) => Promise<boolean>;
   parseHumanCommands: HumanCommandParser;
-  deskIssues?: () => DeskRequest[];
+  deskIssues?: () => Promise<DeskRequest[]>;
   /** active なセッションの id と metadata (人間待ちのカードの出所)。 */
   activeSessions: () => Promise<ReadonlyArray<{ id: string; metadata: string | null }>>;
   log: { info(message: string): void; warn(message: string): void };

@@ -46,7 +46,7 @@ async function setup() {
     companyProjects: (id) => (id === "sub_a" ? ["Concordia"] : null),
     session: () => null,
   });
-  const cocoiruKey = { value: null as string | null, isSet() { return this.value !== null; }, set(key: string | null) { this.value = key; } };
+  const cocoiruKey = { value: null as string | null, isSet() { return this.value !== null; }, async set(key: string | null) { this.value = key; } };
   const app = new Hono();
   mountBountyRoutes(app, {
     intake,

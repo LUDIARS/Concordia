@@ -207,6 +207,7 @@ C-5 の 4 本目でまだ同期のまま残した所:
 - `AdminState`・設定 (`SettingsStore`、`schema_meta` の行): 4 つのプロセスが読み書きし、読んで書き戻す同期のトランザクションが
   C-4 の範囲 (federation の受け口の設定、Discord のチームの AI 依頼。後者は依頼窓口の同期の repo と同じトランザクション) にある。
   写しで返す形では別のプロセスとの排他が崩れるため、C-4 で呼ぶ側を async にするときに一緒に移す。
+  (C-4 の 1 本目で移した。§11)
 - `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`: 2 本目に書いたとおり C-2 の後 (5 本目で移した)。
 
 C-5 の 5 本目 (チーム・名簿・部署と、C-2 が残した読み取りと隙間) で口へ移したもの:
@@ -276,3 +277,43 @@ C-5 の 5 本目でまだ同期のまま残した所:
 - セッション系の表を生の SQL で読む所: pending-question のライフサイクル、個人データの repo。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
 - `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
 - 組織キーの予算 (`src/org-budget/*`) は移さない。
+
+## 11. C-4 (チャット・Discord・Slack・federation・privacy) で移したもの
+
+### 1 本目: 設定の表・依頼窓口・federation
+
+設定の表 (`schema_meta`・`discord_config`・`slack_config`) を口へ移した (`src/db/kv-config-table.ts`)。
+
+- 4 つのプロセス (core・chat-worker・workflow-worker・cost-worker) が読み書きし、読み取りは同期の判定から多く呼ばれる。
+  同期の読み取り (`get`・`all`) は口ごとに表ごと 1 つの写しから返す。写しは起動時に読み (`ready`)、自分の書き込みは書いた後に当て、
+  別のプロセスの書き込みは `startKvConfigRefresh` の間隔 (5 秒) で読み直して拾う。4 つのプロセスとも起動の流れで読み直しを始める。
+- 書き込み・比較して書く (`compareAndSwap`)・読んで書き戻す更新は DB で行う。読んで書き戻す所と CAS の前の読み取りは
+  写しではなく `read(key)` (DB) を使う。古い写しで別のプロセスの書き込みを上書きしないため。
+- 設定の表と別の表を 1 つのトランザクションで書くときは `kvConfigTransaction(port, run)` で開く。中で `on(tx)` から書いた値は
+  コミットの後に写しへ当て、rollback されたら当てない。
+- `SettingsStore` は `PortSettingsStore` (口) と `MemorySettingsStore` (テスト・同期の偽物の置き換え) になり、`SqliteSettingsStore` は消した。
+  `set`・`delete`・`transaction` は async。`AdminState` もこの口で読み書きする。設定の API の書き込み (`SettingsDbWriter.transaction`) は
+  `schema_meta` と `discord_config`・`slack_config` を 1 つの書き込みのトランザクションで書く。
+- Discord・Slack の接続設定、Discord の窓口・掲示 (chores・cloud・monitor・PR の列・bounty・muse など) の設定の書き込み、
+  サービスの状態の選択、LINE と Discord の中継のトークン、control の当番 (`ControlHolderStore`) と終わったセッションの記録 (`ended-log`) を
+  await の形に直した。
+
+依頼窓口 (desk):
+
+- `DeskRepository` を口へ移した。`transaction(run)` は書き込みのトランザクションを開き、`on(tx)` は呼ぶ側のトランザクションに乗る。
+- legacy のトランザクションの前に読んでいた値をトランザクションの中で読み直す: プロジェクトの選択 (`selectProject`)・起動のやり直し
+  (`retryLaunch`)・ルーティングの常駐の空き (`residentCapacity`) と席の数 (`slotCounter`) は、トランザクションの repo で読む。
+- Discord のチームの AI 依頼は、依頼の受付 (`DeskService.submit(input, tx)`) と依頼の追跡の行 (`discord_config`) を
+  `kvConfigTransaction` の 1 つのトランザクションで書く。
+- dispatcher とルーティングの tick は非同期にし、前の回が終わっていなければ次の回を飛ばす。止めるときは走っている回を待つ。
+
+federation:
+
+- `FederationSitesRepo`: 一覧と 1 件の読み取りは表の写しから同期で返す (Discord の振り分けなど)。書くのは core だけで、
+  自分の書き込みはコミットの後に写しへ当てる。死活の時刻 (`touchSeen`) は写しへ当てないので、表示の一覧は `listCurrent` で DB を読む。
+  トークンの照合は DB の行で行う。
+- `FederationOutboxRepo`、受け口の設定 (`listener-settings`)、拠点のプロジェクトの割り当て・活動の記録、セッションの写しの記録、
+  拠点へのスレッドの記録 (`remote-thread-registry`) を await の形に直した。`FederationRuntime.ready` で写しを読み終えるのを待つ。
+- 連合の設定の写し (`federation/config-snapshot`) の名簿の読み取り (`readHqStaffRoles`) も口から読む。
+
+worker の lease: `WorkerLeaseHandle.stop()` は async にし、DB を閉じる前に待つ (手放す CAS が閉じた DB に当たらないように)。

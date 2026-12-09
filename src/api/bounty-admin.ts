@@ -55,7 +55,7 @@ export interface BountyAdminApiDeps {
   judgement: BountyJudgementService;
   fix: BountyFixService;
   close: BountyCloseService;
-  cocoiruKey: { isSet(): boolean; set(key: string | null): void };
+  cocoiruKey: { isSet(): boolean; set(key: string | null): Promise<void> };
   /** 設定 `bounty.hotfix_daily_limit` の今の値 (画面の表示用)。 */
   hotfixDailyLimit(): number;
 }
@@ -173,7 +173,7 @@ export function bountyAdminActionsRouter(deps: BountyAdminApiDeps): Hono {
     if (!parsed.success) return c.json({ error: "invalid_cocoiru_key" }, 400);
     const key = parsed.data.key?.trim() || null;
     if (key !== null && key.length < 16) return c.json({ error: "cocoiru_key_too_short" }, 400);
-    deps.cocoiruKey.set(key);
+    await deps.cocoiruKey.set(key);
     return c.json({ configured: deps.cocoiruKey.isSet() });
   });
 

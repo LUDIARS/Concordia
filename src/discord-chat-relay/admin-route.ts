@@ -46,14 +46,14 @@ export function discordChatRelayAdminRouter(deps: DiscordChatRelayAdminDeps): Ho
     if (value === "" || value.length > MAX_SECRET_LENGTH) {
       return c.json({ error: "invalid_value", detail: `1〜${MAX_SECRET_LENGTH} 文字で入力します` }, 400);
     }
-    setDiscordChatRelaySecret(deps.store, located.target, located.field, value);
+    await setDiscordChatRelaySecret(deps.store, located.target, located.field, value);
     return c.json({ ok: true, ...describeDiscordChatRelaySecrets(deps.store, located.target) });
   });
 
-  app.delete("/targets/:target/secrets/:field", (c) => {
+  app.delete("/targets/:target/secrets/:field", async (c) => {
     const located = locate(deps, c.req.param("target"), c.req.param("field"));
     if ("error" in located) return c.json({ error: located.error }, located.status);
-    clearDiscordChatRelaySecret(deps.store, located.target, located.field);
+    await clearDiscordChatRelaySecret(deps.store, located.target, located.field);
     return c.json({ ok: true, ...describeDiscordChatRelaySecrets(deps.store, located.target) });
   });
 

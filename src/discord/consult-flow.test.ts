@@ -62,7 +62,7 @@ async function setup(options: { launchers?: string[]; createFails?: boolean } = 
     service,
     store,
     runtimeSubsidiaryId: null,
-    categoryStore: { categoryId: () => categoryId, setCategoryId: (id) => { categoryId = id; } },
+    categoryStore: { categoryId: () => categoryId, setCategoryId: async (id) => { categoryId = id; } },
     spawn,
     now: () => new Date("2026-09-30T00:00:00Z"),
     log: { info: vi.fn(), warn: vi.fn() },

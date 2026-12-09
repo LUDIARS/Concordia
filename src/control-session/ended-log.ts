@@ -4,6 +4,8 @@
  *
  * @implements spec/feature/control-session.md §7
  */
+import type { SettingsStore } from "../admin/settings-store.js";
+
 export const CONTROL_ENDED_LOG_KEY = "control_session.recent_ended";
 /** まとめまでに溜める上限 (古いものから捨てる)。 */
 export const CONTROL_ENDED_LOG_LIMIT = 50;
@@ -15,11 +17,7 @@ export interface EndedSessionRecord {
   ended_at: number;
 }
 
-interface SettingsPort {
-  get(key: string): string | null;
-  set(key: string, value: string): void;
-  delete(key: string): void;
-}
+type SettingsPort = Pick<SettingsStore, "get" | "delete" | "transaction">;
 
 export function parseEndedLog(raw: string | null): EndedSessionRecord[] {
   if (!raw) return [];
@@ -39,11 +37,14 @@ export function parseEndedLog(raw: string | null): EndedSessionRecord[] {
 export function createEndedLog(settings: SettingsPort) {
   return {
     list: (): EndedSessionRecord[] => parseEndedLog(settings.get(CONTROL_ENDED_LOG_KEY)),
-    append(records: readonly EndedSessionRecord[]): void {
+    /** 読んで足して書き戻す (別のプロセスの書き込みを古い写しで上書きしないよう、 DB を読む)。 */
+    async append(records: readonly EndedSessionRecord[]): Promise<void> {
       if (!records.length) return;
-      const next = [...parseEndedLog(settings.get(CONTROL_ENDED_LOG_KEY)), ...records].slice(-CONTROL_ENDED_LOG_LIMIT);
-      settings.set(CONTROL_ENDED_LOG_KEY, JSON.stringify(next));
+      await settings.transaction(async (tx) => {
+        const next = [...parseEndedLog(await tx.get(CONTROL_ENDED_LOG_KEY)), ...records].slice(-CONTROL_ENDED_LOG_LIMIT);
+        await tx.set(CONTROL_ENDED_LOG_KEY, JSON.stringify(next));
+      });
     },
-    clear: (): void => settings.delete(CONTROL_ENDED_LOG_KEY),
+    clear: (): Promise<void> => settings.delete(CONTROL_ENDED_LOG_KEY),
   };
 }

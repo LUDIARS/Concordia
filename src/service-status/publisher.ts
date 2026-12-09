@@ -9,7 +9,7 @@ export interface StatusChannelPort {
   remove(id: string): Promise<void>;
   findNonce(nonce: string): Promise<string | null>;
 }
-export interface StatusStore { get(key: string): string | null; set(key: string, value: string): void }
+export interface StatusStore { get(key: string): string | null; set(key: string, value: string): Promise<void> | void }
 const MessageIdSchema = z.string().regex(/^\d{1,30}$/);
 const StatusServiceSchema = z.object({
   siteId: z.string().min(1).max(200),
@@ -47,7 +47,7 @@ export class StatusPublisher {
     try { return LedgerSchema.parse(JSON.parse(raw)); }
     catch { throw new Error("invalid_service_status_ledger"); }
   }
-  private save(ledger: Ledger) { this.store.set(KEY, JSON.stringify(ledger)); }
+  private async save(ledger: Ledger): Promise<void> { await this.store.set(KEY, JSON.stringify(ledger)); }
   private async settle(ledger: Ledger) {
     const raw = this.store.get(PENDING);
     if (!raw) return;
@@ -59,14 +59,14 @@ export class StatusPublisher {
     if (pending.kind === "page") ledger.pages[pending.index] = id;
     else if (!ledger.history.includes(id)) ledger.history.push(id);
     if (pending.previous) ledger.previous = pending.previous;
-    this.save(ledger); this.store.set(PENDING, "");
+    await this.save(ledger); await this.store.set(PENDING, "");
   }
   private async send(ledger: Ledger, content: string, index: number) {
     const nonce = randomUUID().replace(/-/g, "").slice(0, 24);
-    this.store.set(PENDING, JSON.stringify({ nonce, kind: "page", index } satisfies Pending));
+    await this.store.set(PENDING, JSON.stringify({ nonce, kind: "page", index } satisfies Pending));
     const id = await this.channel.send(content, nonce);
     ledger.pages[index] = id;
-    this.save(ledger); this.store.set(PENDING, "");
+    await this.save(ledger); await this.store.set(PENDING, "");
   }
   async refresh(projection: StatusProjection | null, scope: string, stopped: () => boolean = () => false): Promise<void> {
     if (this.busy || stopped()) return;
@@ -80,12 +80,12 @@ export class StatusPublisher {
       while (ledger.history.length) {
         if (stopped()) return;
         await this.channel.remove(ledger.history[0]!);
-        ledger.history.shift(); this.save(ledger);
+        ledger.history.shift(); await this.save(ledger);
       }
-      ledger.previous = null; this.save(ledger);
+      ledger.previous = null; await this.save(ledger);
       if (scope !== ledger.scope) {
         // A new scope overwrites the owned pages in place (edits never notify); surplus pages are removed below.
-        ledger.history = []; ledger.previous = null; ledger.scope = scope; this.save(ledger);
+        ledger.history = []; ledger.previous = null; ledger.scope = scope; await this.save(ledger);
       }
       const pages = statusPages(projection);
       for (let index = 0; index < pages.length; index++) {
@@ -98,7 +98,7 @@ export class StatusPublisher {
         else await this.send(ledger, pages[index]!, index);
       }
       for (const id of ledger.pages.slice(pages.length)) { if (stopped()) return; await this.channel.remove(id); }
-      ledger.pages = ledger.pages.slice(0, pages.length); this.save(ledger);
+      ledger.pages = ledger.pages.slice(0, pages.length); await this.save(ledger);
     } finally { this.busy = false; }
   }
 }

@@ -73,7 +73,7 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
     ...delegation,
     isProjectControl: async (sessionId: string) => controlSpawnId((await deps.session(sessionId))?.metadata ?? null) !== null,
     async projectControl(project: DeskProject) {
-      const reservation = repo.projectLaunch(project.code);
+      const reservation = await repo.projectLaunch(project.code);
       if (!reservation?.spawn_id || reservation.state === "launch_failed") return null;
       const registration = deps.projects().find(({ code }) => code === project.code);
       const origin = registration?.repoOrigin ? normalizeRepoOrigin(registration.repoOrigin).toLowerCase() : null;
@@ -87,31 +87,36 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
           && ![project.code, project.name].some((name) => name.toLowerCase() === workingRepo.toLowerCase())) continue;
         if (session.repo_origin && origin && normalizeRepoOrigin(session.repo_origin).toLowerCase() !== origin) continue;
         const last = await deps.lastFrame(session.id);
-        const idle = !!last && last.ts * 1000 > repo.latestDelivery(session.id)
+        const idle = !!last && last.ts * 1000 > await repo.latestDelivery(session.id)
           && isSessionIdle(last, Math.floor(Date.now() / 1000), 2);
-        if (deps.isStalled(session.id) && (!idle || repo.hasOutstandingDelivery(session.id))) continue;
+        if (deps.isStalled(session.id) && (!idle || await repo.hasOutstandingDelivery(session.id))) continue;
         sessions.push({ id: session.id, spawnId, idle });
       }
       return currentProjectControl(sessions, reservation.spawn_id);
     },
-    // 受付の書き込みのトランザクションの中で同期に判定できるよう、 稼働中セッションは先に読む。
+    // 稼働中セッションは先に読み、 受付の書き込みのトランザクションの中では、 そのトランザクションの repo で
+    // 予約を読み直して判定する (DB の外を待たない)。
     residentCapacity: async () => {
       const active = await deps.activeSessions();
-      return (replacingProject: string) => deps.projects().filter((project) => {
-      if (project.code === replacingProject) return false;
-      const reservation = repo.projectLaunch(project.code);
-      if (!reservation?.spawn_id || reservation.state === "launch_failed" || reservation.state === "launching"
-        || reservation.state === "launch_unknown") return false;
-      return active.some((session) => controlSpawnId(session.metadata) === reservation.spawn_id
-        && matchesRepo(session, project) && !deps.excludeSession(session));
-    }).length + repo.pendingLaunches("").total < 8;
+      return async (replacingProject: string, txRepo: DeskRepository) => {
+        let residents = 0;
+        for (const project of deps.projects()) {
+          if (project.code === replacingProject) continue;
+          const reservation = await txRepo.projectLaunch(project.code);
+          if (!reservation?.spawn_id || reservation.state === "launch_failed" || reservation.state === "launching"
+            || reservation.state === "launch_unknown") continue;
+          if (active.some((session) => controlSpawnId(session.metadata) === reservation.spawn_id
+            && matchesRepo(session, project) && !deps.excludeSession(session))) residents += 1;
+        }
+        return residents + (await txRepo.pendingLaunches("")).total < 8;
+      };
     },
     async retireSuperseded(): Promise<void> {
       const sessions = await deps.activeSessions();
       const activeIds = new Set(sessions.map((session) => session.id));
       for (const id of retiredNotices) if (!activeIds.has(id)) retiredNotices.delete(id);
       for (const project of deps.projects()) {
-        const current = repo.projectLaunch(project.code);
+        const current = await repo.projectLaunch(project.code);
         if (!current?.spawn_id || current.state === "launch_failed" || current.state === "launching" || current.state === "launch_unknown") continue;
         const controllers = sessions.filter((session) => matchesRepo(session, project) && readSubsidiaryId(session.metadata) === null
           && controlSpawnId(session.metadata) !== null);

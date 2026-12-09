@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort, testSettingsStore } from "../../tests/helpers/db.js";
 import { SecretBox } from "../shared/secret-box.js";
 import { VillaClient } from "../villa/client.js";
 import type { FederationRuntime } from "./runtime.js";
 import { parseFederationFrame, type FederationEgressDelivery } from "./protocol.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
-import { SqliteSettingsStore } from "../admin/settings-store.js";
 import { hqEchoUsername, toAnswerBody, toEgressQuestion } from "./remote-question.js";
 
 describe("SPEC-FED-SITE-FORUM-PARITY: site question relay shapes", () => {
@@ -88,22 +87,23 @@ describe("CC-FED-EGRESS-MENTION-01: HQ owns executor mention IDs", () => {
     { name: "department delivery has no thread", mention: true, thread: "none", expected: undefined },
   ])("$name", async ({ mention, thread, expected }) => {
     db = makeTestDb();
-    const settings = new SqliteSettingsStore(db);
+    const settings = await testSettingsStore(db);
     if (thread !== "none") {
-      createRemoteThreadRegistry(settings, "federation.hq.remote_threads").record(channelId, {
+      await createRemoteThreadRegistry(settings, "federation.hq.remote_threads").record(channelId, {
         guildId, siteId: "site-a", at: 1, ...(thread === "requester" ? { requesterId } : {}),
       });
     }
     runtime = createFederationRuntime({
-      db, secretBox: new SecretBox(Buffer.alloc(32, 9)), version: "test", settings,
+      db: testDbPort(db), secretBox: new SecretBox(Buffer.alloc(32, 9)), version: "test", settings,
       env: {
         listenEnabled: true, listenHost: "127.0.0.1", listenPort: 12345,
         hqUrl: null, siteId: null, siteToken: null, outboxMaxRows: 100, outboxTtlSec: 3600, allowAnyRemote: false,
       },
       villaClient: new VillaClient({ fetchImpl: async () => new Response(JSON.stringify({ state: { pcs: [] } })) }),
     });
-    runtime.apiDeps.sites.create({ siteId: "site-a" });
-    runtime.apiDeps.sites.setDepartments("site-a", [guildId]);
+    await runtime.ready;
+    await runtime.apiDeps.sites.create({ siteId: "site-a" });
+    await runtime.apiDeps.sites.setDepartments("site-a", [guildId]);
     const executor = vi.fn(async (_request: FederationEgressDelivery) => ({ ok: true }));
     runtime.setEgressExecutor(executor);
     await runtime.startRoles();

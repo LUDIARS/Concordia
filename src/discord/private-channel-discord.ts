@@ -51,7 +51,7 @@ const BOT_ALLOW = [
 export interface PrivateCategoryStore {
   /** 保存済みのカテゴリ id (新しいキー → 旧キーの順)。 */
   categoryId(): string | null;
-  setCategoryId(id: string): void;
+  setCategoryId(id: string): Promise<void>;
 }
 
 /** 作成時に渡す overwrite。 @everyone を閉じ、 閲覧者と Bot だけを開ける。 */
@@ -80,7 +80,7 @@ export async function ensurePrivateCategory(
     const existing = await guild.channels.fetch(stored).catch(() => null);
     if (existing?.type === ChannelType.GuildCategory && (usesLegacyNames || existing.name === name)) {
       if (usesLegacyNames) await alignCategoryName(existing as CategoryChannel);
-      store.setCategoryId(existing.id);
+      await store.setCategoryId(existing.id);
       return existing.id;
     }
   }
@@ -96,7 +96,7 @@ export async function ensurePrivateCategory(
     ],
   });
   if (sameName && usesLegacyNames) await alignCategoryName(sameName as CategoryChannel);
-  store.setCategoryId(category.id);
+  await store.setCategoryId(category.id);
   return category.id;
 }
 

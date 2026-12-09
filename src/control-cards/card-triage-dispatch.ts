@@ -22,7 +22,7 @@ export const TRIAGE_STATE_KEY = "control_cards.triage_state";
 export interface TriageDispatchPorts {
   repo: ControlCardsRepository;
   isEnabled: () => boolean;
-  state: { get(key: string): string | null; set(key: string, value: string): void };
+  state: { get(key: string): string | null; set(key: string, value: string): Promise<void> };
   register: (input: RegisterInput) => Promise<{ id: string }>;
   /** 指令の現在の状態。見つからなければ null。 */
   instructionStatus: (id: string) => Promise<string | null>;
@@ -71,7 +71,7 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
         ].join("\n"),
         params: params as unknown as Record<string, unknown>,
       });
-      ports.state.set(TRIAGE_STATE_KEY, JSON.stringify({ fingerprint, instruction_id: registered.id, registered_at: nowMs }));
+      await ports.state.set(TRIAGE_STATE_KEY, JSON.stringify({ fingerprint, instruction_id: registered.id, registered_at: nowMs }));
       ports.log.info(`card_triage registered ${registered.id} cards=${params.cards.length}`);
       return decision;
     },

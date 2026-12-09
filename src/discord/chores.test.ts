@@ -1,23 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { memoryDiscordConfig, type MemoryDiscordConfig } from "../../tests/helpers/memory-config.js";
 import { ChannelType, type Guild, type Message, type Interaction } from "discord.js";
 import { acceptReplyText, choreCard, choreCompletionReply, startChoresDiscord } from "./chores.js";
 import type { Chore } from "../chores/domain.js";
-import type { DiscordConfigRepo } from "../db/discord-repo.js";
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 const row: Chore = { id: "00000000-0000-4000-8000-000000000001", request_key: "a", prompt: "依頼 @everyone", provider: "claude",
   status: "succeeded", cwd: "/chores/a", output: "結果", error: null, spawn_id: null, created_at: 1, updated_at: 2,
   revision: 3, delivered_revision: 0, discord_message_id: null };
-function memoryConfig(): DiscordConfigRepo {
-  const values = new Map<string, string>([["chores_channel_id", "channel"], ["chores_forum_id", "forum"]]);
-  return {
-    get: key => values.get(key) ?? null, set: (key, value) => { values.set(key, value); },
-    delete: key => { values.delete(key); }, all: () => Object.fromEntries(values),
-    compareAndSwap(key, expected, value) {
-      if ((values.get(key) ?? null) !== expected) return false;
-      if (value === null) values.delete(key); else values.set(key, value);
-      return true;
-    },
-  };
+function memoryConfig(): MemoryDiscordConfig {
+  return memoryDiscordConfig({ chores_channel_id: "channel", chores_forum_id: "forum" });
 }
 function prepareGuild(guild: Guild): Guild {
   const card = { id: "forum-card", author: { id: "bot" },
@@ -143,7 +134,7 @@ describe("Discord chores", () => {
     const guild = prepareGuild({ id: "123", channels: { cache: new Map([["channel", channel]]) }, client: { user: { id: "bot" } } } as unknown as Guild);
     // v5 前に窓口で受け付けた run。受付時に覚えた投稿元はそのまま残っている。
     const config = memoryConfig();
-    config.set("chores_discord_source:discord:123:456", JSON.stringify({ channelId: "channel", messageId: "456", forum: false }));
+    await config.set("chores_discord_source:discord:123:456", JSON.stringify({ channelId: "channel", messageId: "456", forum: false }));
     const surface = await startChoresDiscord({ guild, config, baseUrl: "http://cc", allowed: () => true, log: { warn: vi.fn() } });
     try {
       await vi.advanceTimersByTimeAsync(9000);

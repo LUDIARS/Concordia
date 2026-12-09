@@ -2142,7 +2142,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || typeof body.enabled !== "boolean") {
       return c.json({ error: "body.enabled (boolean) required" }, 400);
     }
-    deps.adminState.setRulesEnabled(body.enabled);
+    await deps.adminState.setRulesEnabled(body.enabled);
     return c.json({ enabled: deps.adminState.getRulesEnabled() });
   });
 
@@ -2156,7 +2156,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || typeof body.enabled !== "boolean") {
       return c.json({ error: "body.enabled (boolean) required" }, 400);
     }
-    deps.adminState.setRevisorAutoSubmitEnabled(body.enabled);
+    await deps.adminState.setRevisorAutoSubmitEnabled(body.enabled);
     return c.json({ enabled: deps.adminState.getRevisorAutoSubmitEnabled() });
   });
 
@@ -2178,19 +2178,19 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     try {
       if (body.enabled !== undefined) {
         if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be a boolean" }, 400);
-        deps.adminState.setDelegationWatchdogEnabled(body.enabled);
+        await deps.adminState.setDelegationWatchdogEnabled(body.enabled);
       }
       if (body.idle_sec !== undefined) {
         if (typeof body.idle_sec !== "number") return c.json({ error: "idle_sec must be a number" }, 400);
-        deps.adminState.setDelegationWatchdogIdleSec(body.idle_sec);
+        await deps.adminState.setDelegationWatchdogIdleSec(body.idle_sec);
       }
       if (body.max_nudges !== undefined) {
         if (typeof body.max_nudges !== "number") return c.json({ error: "max_nudges must be a number" }, 400);
-        deps.adminState.setDelegationWatchdogMaxNudges(body.max_nudges);
+        await deps.adminState.setDelegationWatchdogMaxNudges(body.max_nudges);
       }
       if (body.unstarted_sec !== undefined) {
         if (typeof body.unstarted_sec !== "number") return c.json({ error: "unstarted_sec must be a number" }, 400);
-        deps.adminState.setDelegationWatchdogUnstartedSec(body.unstarted_sec);
+        await deps.adminState.setDelegationWatchdogUnstartedSec(body.unstarted_sec);
       }
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
@@ -2213,7 +2213,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || typeof body.workspace_root !== "string") {
       return c.json({ error: "body.workspace_root (string) required" }, 400);
     }
-    deps.adminState.setWorkspaceRoot(body.workspace_root);
+    await deps.adminState.setWorkspaceRoot(body.workspace_root);
     return c.json({ workspace_root: deps.adminState.getWorkspaceRoot() });
   });
 
@@ -2226,7 +2226,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || !Array.isArray(body.workspace_roots) || body.workspace_roots.some((v: unknown) => typeof v !== "string")) {
       return c.json({ error: "body.workspace_roots (string[]) required" }, 400);
     }
-    deps.adminState.setWorkspaceRoots(body.workspace_roots as string[]);
+    await deps.adminState.setWorkspaceRoots(body.workspace_roots as string[]);
     return c.json({ workspace_roots: deps.adminState.getWorkspaceRoots() });
   });
 
@@ -2239,7 +2239,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || typeof body.github_org !== "string") {
       return c.json({ error: "body.github_org (string) required" }, 400);
     }
-    deps.adminState.setGithubOrg(body.github_org);
+    await deps.adminState.setGithubOrg(body.github_org);
     return c.json({ github_org: deps.adminState.getGithubOrg() });
   });
 
@@ -2256,9 +2256,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body !== "object") return c.json({ error: "json body required" }, 400);
     try {
-      if (typeof body.lictor_mode === "string") deps.adminState.setLictorMode(body.lictor_mode);
-      if (typeof body.lictor_dev_path === "string") deps.adminState.setLictorDevPath(body.lictor_dev_path);
-      if (typeof body.lictor_prod_exe === "string") deps.adminState.setLictorProdExe(body.lictor_prod_exe);
+      if (typeof body.lictor_mode === "string") await deps.adminState.setLictorMode(body.lictor_mode);
+      if (typeof body.lictor_dev_path === "string") await deps.adminState.setLictorDevPath(body.lictor_dev_path);
+      if (typeof body.lictor_prod_exe === "string") await deps.adminState.setLictorProdExe(body.lictor_prod_exe);
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }
@@ -2286,7 +2286,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || typeof body.enabled !== "boolean") {
       return c.json({ error: "body.enabled (boolean) required" }, 400);
     }
-    deps.adminState.setWorkflowEnabled(key, body.enabled);
+    await deps.adminState.setWorkflowEnabled(key, body.enabled);
     return c.json({ workflow: key, ...deps.adminState.workflows.state(key) });
   });
 
@@ -2298,13 +2298,13 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!body || !Array.isArray(body.models) || body.models.some((model) => typeof model !== "string")) {
       return c.json({ error: "models_must_be_string_array" }, 400);
     }
-    deps.adminState.setHarnessStrongImplModels(body.models as string[]);
+    await deps.adminState.setHarnessStrongImplModels(body.models as string[]);
     return c.json({ models: deps.adminState.getHarnessStrongImplModels() });
   });
   app.put("/v1/admin/mention-user-id", async (c) => {
     const body = await c.req.json().catch(() => null) as { user_id?: unknown } | null;
     if (!body || (body.user_id !== null && typeof body.user_id !== "string")) return c.json({ error: "invalid_user_id" }, 400);
-    deps.adminState.setMentionUserId(body.user_id as string | null);
+    await deps.adminState.setMentionUserId(body.user_id as string | null);
     return c.json({ user_id: deps.adminState.getMentionUserId() });
   });
 
@@ -2338,7 +2338,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       if (!tpl) return c.json({ error: `unknown call_name: ${callName}` }, 404);
       if (!tpl.is_active) return c.json({ error: `template is inactive: ${callName}` }, 400);
     }
-    deps.adminState.setCronJobOverride(name, callName);
+    await deps.adminState.setCronJobOverride(name, callName);
     return c.json({ job: serializeCronJob(job) });
   });
 

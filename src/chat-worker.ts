@@ -38,7 +38,8 @@ import { SubsidiaryBotManager } from "./subsidiary/manager.js";
 import { AdminState } from "./admin/state.js";
 import { createDiscordChatRelayFromStore } from "./discord-chat-relay/runtime.js";
 import { SqliteLineTalkLinkStore } from "./line-webhook/talk-links.js";
-import { SqliteSettingsStore } from "./admin/settings-store.js";
+import { PortSettingsStore } from "./admin/settings-store.js";
+import { startKvConfigRefresh } from "./db/kv-config-table.js";
 import { readFederationEnv } from "./federation/env.js";
 import { resolveFederationSiteId } from "./federation/listener-settings.js";
 import { resolveDiscordConfig } from "./discord/conn-config.js";
@@ -170,13 +171,17 @@ async function main(): Promise<void> {
   const tasks = new TasksRepo(db);
   const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
   const prs = new PrRecordsRepo(db);
-  const discordConfig = makeDiscordConfigRepo(db);
+  const discordConfig = makeDiscordConfigRepo(dbPort);
+  // 設定の表 (schema_meta / discord_config / slack_config) は写しから同期で読む。 別のプロセスの書き込みは 5 秒おきに読み直す。
+  const settingsStore = new PortSettingsStore(dbPort);
+  await Promise.all([settingsStore.ready, discordConfig.ready]);
+  const stopSettingsRefresh = startKvConfigRefresh(dbPort, undefined, (message) => log.warn(message));
   const existingLease = readChatWorkerLease(discordConfig);
   if (existingLease && existingLease.pid !== process.pid) {
     throw new Error(`chat-worker already active pid=${existingLease.pid}`);
   }
-  const lease = startChatWorkerLease(discordConfig);
-  const slackConfig = makeSlackConfigRepo(db);
+  const lease = await startChatWorkerLease(discordConfig);
+  const slackConfig = makeSlackConfigRepo(dbPort);
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,
     keyFile: join(process.cwd(), "concordia.secret.key"),
@@ -185,14 +190,14 @@ async function main(): Promise<void> {
   const revisorConfigRepo = makeRevisorConfigRepo(db);
   const resolveRevisorToken = () => resolveRevisorWorkflowToken(revisorConfigRepo, secretBox);
   const workspaceRoot = cfg.workspaceRoot || cfg.spawnDefaultCwd;
-  const adminState = new AdminState(db, {
+  const adminState = new AdminState(settingsStore, {
     workspaceRoot,
     workspaceRoots: cfg.workspaceRoots.length ? cfg.workspaceRoots : (workspaceRoot ? [workspaceRoot] : []),
     githubOrg: cfg.githubOrg,
     reactionWorkflowEnabled: process.env.CONCORDIA_REACTION_WORKFLOW === "1",
     lictorDevPath: workspaceRoot ? join(workspaceRoot, "Lictor") : "",
     reaperSessionEndGraceSec: cfg.reaperSessionEndGraceSec,
-  }, secretBox);
+  }, secretBox, (message) => log.warn(message));
   setWorkspaceRootsResolver(() => adminState.getWorkspaceRoots());
   // 権限判定の正本 = 社員名簿。 chat-worker は本体と同じ DB を開くので同じ名簿を読む。
   const staffRepo = new StaffRepo(dbPort);
@@ -262,7 +267,7 @@ async function main(): Promise<void> {
   // 上書きの写しを読んでからプロンプトを組み立てる (起動時の移し替えもここで済ませる)。 別のプロセスの編集は 15 秒おきに読み直す。
   await majorInjectEditor.ready;
   majorInjectEditor.startOverrideRefresh(15_000, (message) => log.warn(message));
-  const federationSettings = new SqliteSettingsStore(db);
+  const federationSettings = settingsStore;
   const excubitor = new ExcubitorClient();
   const actioTransport = new ActioTransport(excubitor, () => undefined);
   const contextLinks = createContextLinkResolver(excubitor);
@@ -465,7 +470,8 @@ async function main(): Promise<void> {
       await subsidiaryManager.stopAll().catch(() => {});
       if (discordBot) await discordBot.stop().catch(() => {});
       if (slackBot) await slackBot.stop().catch(() => {});
-      lease.stop();
+      stopSettingsRefresh();
+      await lease.stop();
       closeDb();
     })();
     return shutdownPromise;

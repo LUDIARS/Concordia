@@ -68,24 +68,24 @@ export function describeLineChannelSecrets(store: LineChannelSecretStore, channe
 // @ts-expect-error augur-inject
 describeLineChannelSecrets = contract(describeLineChannelSecrets, { ...augurContract_36c87b05, contractId: 'line-wh-C-6', mode: 'observe', sample: 1, where: 'src/line-webhook/channel-secrets.ts:60', rule: 'contract-wrap', id: '36c87b05' }); /* augur-inject:contract-wrap:36c87b05 */
 
-export function setLineChannelSecret(
+export async function setLineChannelSecret(
   store: LineChannelSecretStore, channel: string, field: LineChannelSecretField, value: string,
-): void {
-  store.set(channelKey(channel, field), value);
+): Promise<void> {
+  await store.set(channelKey(channel, field), value);
 }
 
-export function clearLineChannelSecret(store: LineChannelSecretStore, channel: string, field: LineChannelSecretField): void {
-  store.delete(channelKey(channel, field));
+export async function clearLineChannelSecret(store: LineChannelSecretStore, channel: string, field: LineChannelSecretField): Promise<void> {
+  await store.delete(channelKey(channel, field));
 }
 
 export function readServiceRelayToken(store: LineChannelSecretStore, service: string): string | null {
   return readKey(store, relayTokenKey(service));
 }
 
-export function setServiceRelayToken(store: LineChannelSecretStore, service: string, value: string): void {
-  store.set(relayTokenKey(service), value);
+export async function setServiceRelayToken(store: LineChannelSecretStore, service: string, value: string): Promise<void> {
+  await store.set(relayTokenKey(service), value);
 }
 
-export function clearServiceRelayToken(store: LineChannelSecretStore, service: string): void {
-  store.delete(relayTokenKey(service));
+export async function clearServiceRelayToken(store: LineChannelSecretStore, service: string): Promise<void> {
+  await store.delete(relayTokenKey(service));
 }

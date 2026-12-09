@@ -1,6 +1,5 @@
-import type Database from "better-sqlite3";
 import { RuntimeSettingsStore, type LictorMode } from "./runtime-settings.js";
-import { EncryptedSettingsStore, SqliteSettingsStore, type SettingsStore } from "./settings-store.js";
+import { EncryptedSettingsStore, type SettingsStore } from "./settings-store.js";
 import type { SecretBox } from "../shared/secret-box.js";
 import { WorkflowSettingsStore, type WorkflowSettingsDefaults } from "./workflow-settings.js";
 import { WorkspaceSettingsStore, type WorkspaceSettingsDefaults } from "./workspace-settings.js";
@@ -28,9 +27,12 @@ export class AdminState {
    */
   readonly store: SettingsStore;
 
-  constructor(db: Database.Database, defaults: AdminStateDefaults = {}, secretBox?: SecretBox) {
-    const rawStore = new SqliteSettingsStore(db);
-    const store: SettingsStore = secretBox ? new EncryptedSettingsStore(rawStore, secretBox) : rawStore;
+  /**
+   * `rawStore` は schema_meta の口 (プロセスで 1 つの `PortSettingsStore`)。 読み取りはその写しから返すので、
+   * 起動の流れは `rawStore.ready` を待ってから使う (src/admin/settings-store.ts)。
+   */
+  constructor(rawStore: SettingsStore, defaults: AdminStateDefaults = {}, secretBox?: SecretBox, warn?: (message: string) => void) {
+    const store: SettingsStore = secretBox ? new EncryptedSettingsStore(rawStore, secretBox, warn) : rawStore;
     this.store = store;
     this.workspace = new WorkspaceSettingsStore(store, defaults);
     this.workflow = new WorkflowSettingsStore(store, defaults);
@@ -39,68 +41,68 @@ export class AdminState {
   }
 
   isWorkflowEnabled(key: WorkflowKey): boolean { return this.workflows.isEnabled(key); }
-  setWorkflowEnabled(key: WorkflowKey, value: boolean): void { this.workflows.setEnabled(key, value); }
+  async setWorkflowEnabled(key: WorkflowKey, value: boolean): Promise<void> { await this.workflows.setEnabled(key, value); }
 
   getChatMuted(): boolean { return this.runtime.getChatMuted(); }
-  setChatMuted(value: boolean): void { this.runtime.setChatMuted(value); }
+  async setChatMuted(value: boolean): Promise<void> { await this.runtime.setChatMuted(value); }
   getRulesEnabled(): boolean { return this.runtime.getRulesEnabled(); }
-  setRulesEnabled(value: boolean): void { this.runtime.setRulesEnabled(value); }
+  async setRulesEnabled(value: boolean): Promise<void> { await this.runtime.setRulesEnabled(value); }
   getWorkspaceRoots(): string[] { return this.workspace.getRoots(); }
   getWorkspaceRoot(): string { return this.workspace.getPrimaryRoot(); }
-  setWorkspaceRoots(values: string[]): void { this.workspace.setRoots(values); }
-  setWorkspaceRoot(value: string): void { this.workspace.setPrimaryRoot(value); }
+  async setWorkspaceRoots(values: string[]): Promise<void> { await this.workspace.setRoots(values); }
+  async setWorkspaceRoot(value: string): Promise<void> { await this.workspace.setPrimaryRoot(value); }
   getGithubOrg(): string { return this.workspace.getGithubOrg(); }
-  setGithubOrg(value: string): void { this.workspace.setGithubOrg(value); }
+  async setGithubOrg(value: string): Promise<void> { await this.workspace.setGithubOrg(value); }
   getReactionWorkflowEnabled(): boolean { return this.workflow.getReactionEnabled(); }
-  setReactionWorkflowEnabled(value: boolean): void { this.workflow.setReactionEnabled(value); }
+  async setReactionWorkflowEnabled(value: boolean): Promise<void> { await this.workflow.setReactionEnabled(value); }
   // 発火ユーザの allowlist は撤去済み (社員名簿 staff_members が判定の正本)。
   getRevisorAutoSubmitEnabled(): boolean { return this.workflow.getRevisorAutoSubmitEnabled(); }
-  setRevisorAutoSubmitEnabled(value: boolean): void { this.workflow.setRevisorAutoSubmitEnabled(value); }
+  async setRevisorAutoSubmitEnabled(value: boolean): Promise<void> { await this.workflow.setRevisorAutoSubmitEnabled(value); }
   getCcWorkflowEnabled(): boolean { return this.workflow.getCcEnabled(); }
-  setCcWorkflowEnabled(value: boolean): void { this.workflow.setCcEnabled(value); }
+  async setCcWorkflowEnabled(value: boolean): Promise<void> { await this.workflow.setCcEnabled(value); }
   getReactionEmojiOverrides(): Record<string, string> { return this.workflow.getEmojiOverrides(); }
   getReactionActionPolicies(): Record<string, { subsidiary?: boolean; capability?: string }> {
     return this.workflow.getActionPolicies();
   }
-  setReactionActionPolicy(
+  async setReactionActionPolicy(
     action: string,
     patch: { subsidiary?: boolean | null; capability?: string | null },
-  ): void { this.workflow.setActionPolicy(action, patch); }
-  setReactionEmojiOverride(emoji: string, action: string): void { this.workflow.setEmojiOverride(emoji, action); }
-  deleteReactionEmojiOverride(emoji: string): void { this.workflow.deleteEmojiOverride(emoji); }
+  ): Promise<void> { await this.workflow.setActionPolicy(action, patch); }
+  async setReactionEmojiOverride(emoji: string, action: string): Promise<void> { await this.workflow.setEmojiOverride(emoji, action); }
+  async deleteReactionEmojiOverride(emoji: string): Promise<void> { await this.workflow.deleteEmojiOverride(emoji); }
   getLictorMode(): LictorMode { return this.runtime.getLictorMode(); }
-  setLictorMode(value: string): void { this.runtime.setLictorMode(value); }
+  async setLictorMode(value: string): Promise<void> { await this.runtime.setLictorMode(value); }
   getLictorDevPath(): string { return this.runtime.getLictorDevPath(); }
-  setLictorDevPath(value: string): void { this.runtime.setLictorDevPath(value); }
+  async setLictorDevPath(value: string): Promise<void> { await this.runtime.setLictorDevPath(value); }
   getLictorProdExe(): string { return this.runtime.getLictorProdExe(); }
-  setLictorProdExe(value: string): void { this.runtime.setLictorProdExe(value); }
+  async setLictorProdExe(value: string): Promise<void> { await this.runtime.setLictorProdExe(value); }
   getDailyTokenBudget(): number { return this.runtime.getDailyTokenBudget(); }
-  setDailyTokenBudget(value: number): void { this.runtime.setDailyTokenBudget(value); }
+  async setDailyTokenBudget(value: number): Promise<void> { await this.runtime.setDailyTokenBudget(value); }
   getDelegationIdentifiers(): { invoiceSkillCommand: string; partnerDisplayName: string } {
     return this.runtime.getDelegationIdentifiers();
   }
   getDelegationMaxConcurrency(): number { return this.runtime.getDelegationMaxConcurrency(); }
-  setDelegationMaxConcurrency(value: number): void { this.runtime.setDelegationMaxConcurrency(value); }
+  async setDelegationMaxConcurrency(value: number): Promise<void> { await this.runtime.setDelegationMaxConcurrency(value); }
   getHarnessStrongImplModels(): string[] { return this.runtime.getHarnessStrongImplModels(); }
-  setHarnessStrongImplModels(models: string[]): void { this.runtime.setHarnessStrongImplModels(models); }
+  async setHarnessStrongImplModels(models: string[]): Promise<void> { await this.runtime.setHarnessStrongImplModels(models); }
   getHarnessMainPushAllowlist(): string[] { return this.runtime.getHarnessMainPushAllowlist(); }
   getMentionUserId(): string | null { return this.runtime.getMentionUserId(); }
-  setMentionUserId(value: string | null): void { this.runtime.setMentionUserId(value); }
+  async setMentionUserId(value: string | null): Promise<void> { await this.runtime.setMentionUserId(value); }
   getDelegationWatchdogEnabled(): boolean { return this.runtime.getDelegationWatchdogEnabled(); }
-  setDelegationWatchdogEnabled(value: boolean): void { this.runtime.setDelegationWatchdogEnabled(value); }
+  async setDelegationWatchdogEnabled(value: boolean): Promise<void> { await this.runtime.setDelegationWatchdogEnabled(value); }
   getDelegationWatchdogIdleSec(): number { return this.runtime.getDelegationWatchdogIdleSec(); }
-  setDelegationWatchdogIdleSec(value: number): void { this.runtime.setDelegationWatchdogIdleSec(value); }
+  async setDelegationWatchdogIdleSec(value: number): Promise<void> { await this.runtime.setDelegationWatchdogIdleSec(value); }
   getDelegationWatchdogMaxNudges(): number { return this.runtime.getDelegationWatchdogMaxNudges(); }
-  setDelegationWatchdogMaxNudges(value: number): void { this.runtime.setDelegationWatchdogMaxNudges(value); }
+  async setDelegationWatchdogMaxNudges(value: number): Promise<void> { await this.runtime.setDelegationWatchdogMaxNudges(value); }
   getDelegationWatchdogUnstartedSec(): number { return this.runtime.getDelegationWatchdogUnstartedSec(); }
-  setDelegationWatchdogUnstartedSec(value: number): void { this.runtime.setDelegationWatchdogUnstartedSec(value); }
+  async setDelegationWatchdogUnstartedSec(value: number): Promise<void> { await this.runtime.setDelegationWatchdogUnstartedSec(value); }
   getDelegationFinishedRunScanEnabled(): boolean { return this.runtime.getDelegationFinishedRunScanEnabled(); }
   getDelegationFinishedRunAutoReap(): boolean { return this.runtime.getDelegationFinishedRunAutoReap(); }
   getDelegationFinishedRunGraceSec(): number { return this.runtime.getDelegationFinishedRunGraceSec(); }
   getReaperSessionEndGraceSec(): number { return this.runtime.getReaperSessionEndGraceSec(); }
-  setReaperSessionEndGraceSec(value: number): void { this.runtime.setReaperSessionEndGraceSec(value); }
+  async setReaperSessionEndGraceSec(value: number): Promise<void> { await this.runtime.setReaperSessionEndGraceSec(value); }
   getThinkingMessagesEnabled(): boolean { return this.runtime.getThinkingMessagesEnabled(); }
-  setThinkingMessagesEnabled(value: boolean): void { this.runtime.setThinkingMessagesEnabled(value); }
+  async setThinkingMessagesEnabled(value: boolean): Promise<void> { await this.runtime.setThinkingMessagesEnabled(value); }
   getLanguageGuardEnabled(): boolean { return this.runtime.getLanguageGuardEnabled(); }
   getControlSessionEnabled(): boolean { return this.runtime.getControlSessionEnabled(); }
   getControlSessionReaperEnabled(): boolean { return this.runtime.getControlSessionReaperEnabled(); }
@@ -111,13 +113,13 @@ export class AdminState {
   getGoalStopQuestionGuardEnabled(): boolean { return this.runtime.getGoalStopQuestionGuardEnabled(); }
   getCronJobOverrides(): Record<string, string> { return this.runtime.getCronJobOverrides(); }
   getCronJobOverride(jobName: string): string | null { return this.runtime.getCronJobOverride(jobName); }
-  setCronJobOverride(jobName: string, callName: string | null): void { this.runtime.setCronJobOverride(jobName, callName); }
+  async setCronJobOverride(jobName: string, callName: string | null): Promise<void> { await this.runtime.setCronJobOverride(jobName, callName); }
   getCronJobAgent(jobName: string): InstructionAgent | null { return this.runtime.getCronJobAgent(jobName); }
-  setCronJobAgent(jobName: string, agent: InstructionAgent | null): void { this.runtime.setCronJobAgent(jobName, agent); }
+  async setCronJobAgent(jobName: string, agent: InstructionAgent | null): Promise<void> { await this.runtime.setCronJobAgent(jobName, agent); }
   getCronJobAgentFallbackMinutes(): number { return this.runtime.getCronJobAgentFallbackMinutes(); }
-  setCronJobAgentFallbackMinutes(minutes: number): void { this.runtime.setCronJobAgentFallbackMinutes(minutes); }
-  migrateCronJobOverride(oldJobName: string, newJobName: string, oldDefaultCallName: string, newDefaultCallName: string): void {
-    this.runtime.migrateCronJobOverride(oldJobName, newJobName, oldDefaultCallName, newDefaultCallName);
+  async setCronJobAgentFallbackMinutes(minutes: number): Promise<void> { await this.runtime.setCronJobAgentFallbackMinutes(minutes); }
+  async migrateCronJobOverride(oldJobName: string, newJobName: string, oldDefaultCallName: string, newDefaultCallName: string): Promise<void> {
+    await this.runtime.migrateCronJobOverride(oldJobName, newJobName, oldDefaultCallName, newDefaultCallName);
   }
 
   snapshot() {

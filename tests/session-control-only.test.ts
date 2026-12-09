@@ -28,7 +28,7 @@ describe("セッションコントロールのみ構成 (全ワークフロー�
 
   beforeEach(async () => {
     env = await makeTestApp();
-    for (const key of WORKFLOW_KEYS) env.adminState.setWorkflowEnabled(key, false);
+    for (const key of WORKFLOW_KEYS) await env.adminState.setWorkflowEnabled(key, false);
   });
 
   it("前提: 全ワークフローが無効になっている", () => {

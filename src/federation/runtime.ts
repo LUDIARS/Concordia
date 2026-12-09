@@ -10,7 +10,7 @@
  *   起動失敗は reportError で報告して本体を巻き込まない (連合面だけ無効のまま続行)。
  */
 
-import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import type { FederationApiDeps } from "../api/federation.js";
 import { makeFederationOutboxRepo } from "../db/federation-outbox-repo.js";
 import { makeFederationSitesRepo } from "../db/federation-sites-repo.js";
@@ -18,7 +18,7 @@ import { reportError } from "../errors.js";
 import { createChildLogger } from "../shared/logger.js";
 import type { SecretBox } from "../shared/secret-box.js";
 import { readFederationEnv, type FederationEnv } from "./env.js";
-import type { SettingsStore } from "../admin/settings-store.js";
+import { MemorySettingsStore, type SettingsStore } from "../admin/settings-store.js";
 import {
   listenerNeedsRestart,
   resolveFederationListener,
@@ -98,6 +98,8 @@ function reportIngressWarningOnce(channelId: string, warning: string): void {
 }
 
 export interface FederationRuntime {
+  /** 拠点の一覧の写しを読み終えたら resolve する (それまで拠点の一覧は空に見える)。 */
+  readonly ready: Promise<void>;
   /** registerCoreRoutes に渡す /v1/federation の依存 (常に供給)。 */
   apiDeps: FederationApiDeps & Required<Pick<FederationApiDeps, "siteStatus">>;
   /**
@@ -177,7 +179,7 @@ export interface FederationRuntime {
   /** 本社: 拠点から受け取った指定日の作業記録 (有効な拠点だけ)。 */
   siteActivityFor(dateIso: string): SiteActivityEntry[];
   /** 本社: 拠点の作業記録の保存期間切れ・旧形式を消す (起動時と日次)。 消した件数。 */
-  sweepSiteActivity(): number;
+  sweepSiteActivity(): Promise<number>;
   /** 拠点ロール: 拠点のセッションを映す投稿を本社に立ててもらう (SPEC-FED-SITE-SESSION-MIRROR)。 */
   requestMirrorOpen(input: { sessionId: string; title: string; text: string }): Promise<{ ok: boolean; guildId?: string; channelId?: string; error?: string }>;
   /** 本社: Session フォーラムに投稿を立てる Discord ポート (bot.ts が注入)。 */
@@ -190,7 +192,7 @@ export interface FederationRuntime {
 }
 
 export interface FederationRuntimeOptions {
-  db: Database.Database;
+  db: DbPort;
   secretBox: SecretBox;
   /** hello / welcome で名乗るバージョン。 */
   version: string;
@@ -254,15 +256,17 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   let siteClient: FederationSiteClientHandle | null = null;
   let egressExecutor: ((request: FederationEgressDelivery) => Promise<{ ok: boolean; error?: string }>) | null = null;
   let siteEventHandler: ((payload: unknown) => void) | null = null;
+  /** settings 未注入 (テスト・env のみの構成) の台帳置き場。 */
+  const settingsStore: SettingsStore = opts.settings ?? new MemorySettingsStore();
   /** 本社: 拠点へ起動を渡したスレッド。 settings 未注入 (テスト) ではプロセス内だけで持つ。 */
-  const hqThreads = createRemoteThreadRegistry(opts.settings ?? memorySettings(), "federation.hq.remote_threads");
+  const hqThreads = createRemoteThreadRegistry(settingsStore, "federation.hq.remote_threads");
   /** 本社: 拠点ごとの担当プロジェクト (`/spawn` の project から起動先を決める)。 */
-  const siteProjects = createSiteProjectsStore(opts.settings ?? memorySettings());
+  const siteProjects = createSiteProjectsStore(settingsStore);
   const villa = opts.villaClient ?? new VillaClient();
   let mirrorPostOpener: MirrorPostOpener | null = null;
   const sessionMirror = createHqSessionMirror({
     threads: hqThreads,
-    mirrors: createSessionMirrorStore(opts.settings ?? memorySettings(), HQ_SESSION_MIRRORS_KEY),
+    mirrors: createSessionMirrorStore(settingsStore, HQ_SESSION_MIRRORS_KEY),
     activeSiteName: (siteId) => {
       const site = sites.find(siteId);
       return site?.status === "active" ? site.name || site.site_id : null;
@@ -271,7 +275,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     log: { info: (message) => log.info(message), warn: (message) => log.warn(message) },
   });
   /** 本社: 拠点から受け取ったその日の作業記録 (SPEC-FED-SITE-ACTIVITY)。 */
-  const siteActivity = createSiteActivityStore(opts.settings ?? memorySettings());
+  const siteActivity = createSiteActivityStore(settingsStore);
   const activeSiteName = (siteId: string): string | null => {
     const site = sites.find(siteId);
     return site?.status === "active" ? site.name || site.site_id : null;
@@ -421,14 +425,15 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
           if (deliveries.length < report.deliveries.length) {
             log.warn(`federation activity report dropped ${report.deliveries.length - deliveries.length} unknown deliveries site=${siteId}`);
           }
-          siteActivity.record(siteId, siteName, {
+          void siteActivity.record(siteId, siteName, {
             date_iso: report.date_iso,
             generated_at: report.generated_at,
             // 上限で切られた分 (照合できない) は数だけ残し、 照合で落としたものは数からも除く。
             delivery_count: Math.max(deliveries.length, report.delivery_count - (report.deliveries.length - deliveries.length)),
             deliveries,
-          });
-          log.info(`federation activity report received site=${siteId} date=${report.date_iso} deliveries=${deliveries.length}`);
+          })
+            .then(() => log.info(`federation activity report received site=${siteId} date=${report.date_iso} deliveries=${deliveries.length}`))
+            .catch((error) => log.warn(`federation activity report store failed site=${siteId}: ${(error as Error).message}`));
         },
         handleInquiryRequest: (siteId, request) => inquiries.onSiteRequest(siteId, request),
         handleInquiryResult: (siteId, result) => inquiries.onSiteResult(siteId, result),
@@ -524,28 +529,27 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
    * 拠点はつながった時点で最新の設定を受け取るので、ここで送るのは変化があったときだけ。
    */
   let staffRolesSignature: string | null = null;
-  function redistributeOnStaffRoleChange(): void {
-    if (!listener) {
+  async function redistributeOnStaffRoleChange(): Promise<void> {
+    const running = listener;
+    if (!running) {
       staffRolesSignature = null;
       return;
     }
-    const signature = JSON.stringify(readHqStaffRoles(opts.db));
+    const signature = JSON.stringify(await readHqStaffRoles(opts.db));
     const previous = staffRolesSignature;
     staffRolesSignature = signature;
     if (previous === null || previous === signature) return;
     for (const site of sites.list()) {
-      if (site.status === "active" && listener.sendConfigUpdate(site.site_id)) {
+      if (site.status === "active" && await running.sendConfigUpdate(site.site_id)) {
         log.info(`federation staff roles redistributed site=${site.site_id}`);
       }
     }
   }
 
   function storeHqStaffRoles(roles: readonly HqStaffRole[]): void {
-    try {
-      opts.settings?.set(HQ_STAFF_ROLES_KEY, serializeHqStaffRoles(roles));
-    } catch (error) {
-      log.warn({ err: (error as Error).message }, "federation staff roles store failed");
-    }
+    if (!opts.settings) return;
+    void opts.settings.set(HQ_STAFF_ROLES_KEY, serializeHqStaffRoles(roles))
+      .catch((error) => log.warn({ err: (error as Error).message }, "federation staff roles store failed"));
   }
 
   function stopSiteClient(): void {
@@ -608,6 +612,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   }
 
   return {
+    ready: sites.ready,
     apiDeps: {
       sites,
       outbox,
@@ -619,7 +624,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         siteOwners.delete(siteId);
         listener?.disconnect(siteId, code);
       },
-      redistributeConfig: (siteId) => listener?.sendConfigUpdate(siteId) ?? false,
+      redistributeConfig: async (siteId) => await listener?.sendConfigUpdate(siteId) ?? false,
       requestInquiry: (input) => inquiries.request(input),
       listenerStatus: () => ({ config: currentListenerConfig(), running: listenerBinding }),
       siteStatus: () => {
@@ -631,7 +636,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       },
       updateSite: async (patch) => {
         if (!opts.settings) return { ok: false, error: "site settings store is not configured" };
-        const result = updateFederationSite(opts.settings, opts.secretBox, patch);
+        const result = await updateFederationSite(opts.settings, opts.secretBox, patch);
         if (!result.ok) return result;
         syncSiteClient();
         const { token: _token, tokenDecryptionFailed: _tokenError, ...config } = currentSiteConfig();
@@ -643,7 +648,7 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       },
       updateListener: async (patch) => {
         if (!opts.settings) return { ok: false, error: "listener settings store is not configured" };
-        const result = updateFederationListener(opts.settings, env, patch);
+        const result = await updateFederationListener(opts.settings, env, patch);
         if (!result.ok) return result;
         // 待たせてでもここで張り替える — 応答が返った時点の状態を返せるようにする。
         await syncListener();
@@ -651,6 +656,8 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       },
     },
     async startRoles() {
+      // 拠点の写しを読み終えてから振り分けを始める。
+      await sites.ready;
       if (stopped) return;
       // Villa が落ちていても起動を待たせない (拠点タグ無しで degrade する)。
       void refreshVillaPcs();
@@ -667,11 +674,9 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
           } catch (error) {
             log.error({ err: (error as Error).message }, "federation site settings sync failed");
           }
-          try {
-            redistributeOnStaffRoleChange();
-          } catch (error) {
+          void redistributeOnStaffRoleChange().catch((error) => {
             log.warn({ err: (error as Error).message }, "federation staff roles redistribution failed");
-          }
+          });
         }, opts.settingsPollMs ?? 10_000);
         listenerPoll.unref?.();
       }
@@ -686,12 +691,13 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         log.warn(`federation ingress denied site=${route.siteId} channel=${input.channel_id} reason=${actor.reason}`);
         return { kind: "denied", reason: actor.reason, siteName: activeSiteName(route.siteId) ?? route.siteId };
       }
-      listener.enqueue(route.siteId, {
+      // 積むのは待たない (届いた順に口が並べて書く)。 失敗は記録する。
+      void listener.enqueue(route.siteId, {
         type: "ingress",
         ...input,
         actor: discordActor(input.author_id),
         expires_at: remoteCommandExpiresAt(Math.floor(Date.now() / 1000)),
-      });
+      }).catch((error) => log.warn(`federation ingress enqueue failed site=${route.siteId}: ${(error as Error).message}`));
       return { kind: "routed" };
     },
     wouldRouteIngress(input) {
@@ -718,14 +724,18 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         log.warn(`federation forum spawn denied site=${route.siteId} channel=${input.channelId} reason=${actor.reason}`);
         return { siteId: route.siteId, siteName: activeSiteName(route.siteId) ?? route.siteId, denied: actor.reason };
       }
-      hqThreads.record(input.channelId, { guildId: input.guildId, siteId: route.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
       const { project, preview: _preview, ...spawnInput } = input;
-      listener.enqueue(route.siteId, buildRemoteSpawnPayload({
-        ...spawnInput,
-        ...(project ? { options: { project } } : {}),
-        actor: discordActor(input.authorId),
-        ts: Math.floor(Date.now() / 1000),
-      }));
+      const running = listener;
+      // スレッドを記録してから積む (拠点の返信の照合が、 記録より先に届いた起動の返信を弾かないように)。
+      void (async () => {
+        await hqThreads.record(input.channelId, { guildId: input.guildId, siteId: route.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
+        await running.enqueue(route.siteId, buildRemoteSpawnPayload({
+          ...spawnInput,
+          ...(project ? { options: { project } } : {}),
+          actor: discordActor(input.authorId),
+          ts: Math.floor(Date.now() / 1000),
+        }));
+      })().catch((error) => log.warn(`federation forum spawn enqueue failed site=${route.siteId}: ${(error as Error).message}`));
       const site = sites.find(route.siteId);
       return { siteId: route.siteId, siteName: site?.name ?? route.siteId };
     },
@@ -744,18 +754,22 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         log.warn(`federation site spawn denied site=${resolved.siteId} channel=${input.channelId} reason=${actor.reason}`);
         return { ok: false, reason: actor.reason };
       }
-      hqThreads.record(input.channelId, { guildId: input.guildId, siteId: resolved.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
-      listener.enqueue(resolved.siteId, buildRemoteSpawnPayload({
-        guildId: input.guildId,
-        channelId: input.channelId,
-        authorId: input.authorId,
-        title: input.title,
-        body: input.body,
-        runtimeRules: input.runtimeRules ?? [],
-        options: input.options,
-        actor: discordActor(input.authorId),
-        ts: Math.floor(Date.now() / 1000),
-      }));
+      const running = listener;
+      // スレッドを記録してから積む (routeForumSpawn と同じ)。
+      void (async () => {
+        await hqThreads.record(input.channelId, { guildId: input.guildId, siteId: resolved.siteId, at: Date.now(), ...(input.authorId ? { requesterId: input.authorId } : {}) });
+        await running.enqueue(resolved.siteId, buildRemoteSpawnPayload({
+          guildId: input.guildId,
+          channelId: input.channelId,
+          authorId: input.authorId,
+          title: input.title,
+          body: input.body,
+          runtimeRules: input.runtimeRules ?? [],
+          options: input.options,
+          actor: discordActor(input.authorId),
+          ts: Math.floor(Date.now() / 1000),
+        }));
+      })().catch((error) => log.warn(`federation site spawn enqueue failed site=${resolved.siteId}: ${(error as Error).message}`));
       return resolved;
     },
     async listForumSiteTagNames() {
@@ -824,10 +838,4 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
       stopListener();
     },
   };
-}
-
-/** settings 未注入時 (テスト・env のみの構成) の台帳置き場。 */
-function memorySettings(): { get(key: string): string | null; set(key: string, value: string): void } {
-  const values = new Map<string, string>();
-  return { get: (key) => values.get(key) ?? null, set: (key, value) => { values.set(key, value); } };
 }

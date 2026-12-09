@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { memoryDiscordConfig, type MemoryDiscordConfig } from "../../tests/helpers/memory-config.js";
 import { ChannelType, type Guild, type Message } from "discord.js";
-import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import type { TeamRow } from "../db/teams-repo.js";
 import type { DeskRequest } from "../desk/desk-request-policy.js";
 import type { ControlCard } from "../control-cards/card-domain.js";
@@ -9,17 +9,8 @@ import type { ReminderDelivery } from "../control-cards/reminder-runner.js";
 import { startDeskDiscord, type DeskDiscordPort } from "./desk.js";
 import { acceptedNotice, cardNotice, DESK_CHANNEL_NAME, deskThreadName, stateNotice } from "./desk-notices.js";
 
-function memoryConfig(initial: Record<string, string> = {}): DiscordConfigRepo {
-  const values = new Map(Object.entries(initial));
-  return {
-    get: (key) => values.get(key) ?? null, set: (key, value) => { values.set(key, value); }, delete: (key) => { values.delete(key); },
-    all: () => Object.fromEntries(values),
-    compareAndSwap(key, expected, value) {
-      if ((values.get(key) ?? null) !== expected) return false;
-      if (value === null) values.delete(key); else values.set(key, value);
-      return true;
-    },
-  };
+function memoryConfig(initial: Record<string, string> = {}): MemoryDiscordConfig {
+  return memoryDiscordConfig(initial);
 }
 
 function request(patch: Partial<DeskRequest> = {}): DeskRequest {
@@ -43,10 +34,10 @@ function harness() {
   let stored = request();
   const listeners: { request: ((r: DeskRequest) => void) | null; card: ((c: CardChange) => void) | null; reminder: ReminderDelivery["deliver"] | null } = { request: null, card: null, reminder: null };
   const port: DeskDiscordPort = {
-    submit: vi.fn(() => ({ kind: "created" as const, request: stored })),
-    attachThread: vi.fn((_id: string, threadId: string) => { stored = { ...stored, discord_thread_id: threadId }; return true; }),
-    get: () => stored,
-    findBySession: () => stored,
+    submit: vi.fn(async () => ({ kind: "created" as const, request: stored })),
+    attachThread: vi.fn(async (_id: string, threadId: string) => { stored = { ...stored, discord_thread_id: threadId }; return true; }),
+    get: async () => stored,
+    findBySession: async () => stored,
     attachRequestListener: (listener) => { listeners.request = listener; },
     attachCardListener: (listener) => { listeners.card = listener; },
     attachReminder: (deliver) => { listeners.reminder = deliver; },
@@ -137,7 +128,7 @@ describe("Discord の依頼窓口 (Cc v5)", () => {
           ],
         },
         projects: () => [{ code: "Cc", repoOrigin: "https://github.com/LUDIARS/Concordia", repoPath: "/work/Concordia" }],
-        transaction: write => write(),
+        transaction: write => write({} as never),
       },
     });
     try {
@@ -150,7 +141,7 @@ describe("Discord の依頼窓口 (Cc v5)", () => {
       await surface.message(message);
       expect(h.port.submit).toHaveBeenCalledWith({
         requestKey: "discord:1:2", requester: "human", provider: "codex", body: "[Other] 依頼の本文", project: "Cc",
-      });
+      }, expect.anything());
       expect(message.startThread).not.toHaveBeenCalled();
       expect(config.get("team_ai_work:1:11111111-aaaa")).toBe("team");
     } finally {

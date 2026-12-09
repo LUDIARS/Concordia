@@ -1,9 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDiscordConfig } from "../../tests/helpers/db.js";
 import {
   classifyEmoji,
   makeChatMessageReactionsRepo,
-  makeDiscordConfigRepo,
   makeDiscordMessageMapRepo,
   makeDiscordPendingQuestionsRepo,
   makeDiscordSessionChannelsRepo,
@@ -20,11 +19,11 @@ describe("classifyEmoji", () => {
 });
 
 describe("discord_config repo", () => {
-  it("set/get/all", () => {
+  it("set/get/all", async () => {
     const db = makeTestDb();
-    const repo = makeDiscordConfigRepo(db);
-    repo.set("guild_id", "g1");
-    repo.set("guild_id", "g2"); // upsert
+    const repo = await testDiscordConfig(db);
+    await repo.set("guild_id", "g1");
+    await repo.set("guild_id", "g2"); // upsert
     expect(repo.get("guild_id")).toBe("g2");
     expect(repo.all()).toEqual({ guild_id: "g2" });
     expect(repo.get("missing")).toBeNull();

@@ -281,7 +281,7 @@ export interface DelegationApiDeps {
   /** 同時実行上限の永続化先 (AdminState)。 */
   adminState?: {
     getDelegationMaxConcurrency: () => number;
-    setDelegationMaxConcurrency: (value: number) => void;
+    setDelegationMaxConcurrency: (value: number) => Promise<void>;
     getDelegationFinishedRunGraceSec?: () => number;
   };
   taskStore?: TaskStore;
@@ -504,7 +504,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     const body = await c.req.json().catch(() => null);
     const parsed = QueueSettingsSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", details: parsed.error.issues }, 400);
-    deps.adminState.setDelegationMaxConcurrency(parsed.data.max_concurrency);
+    await deps.adminState.setDelegationMaxConcurrency(parsed.data.max_concurrency);
     // 上限を引き上げた/外した直後に待ち行列が動くよう、 その場で払い出す。
     await deps.queue.drain();
     return c.json({

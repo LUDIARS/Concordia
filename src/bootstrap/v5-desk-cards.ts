@@ -17,6 +17,7 @@ import { createDeskRuntime, type DeskRuntime } from "../desk/runtime.js";
 import type { InstructionService } from "../agent-instructions/instruction-service.js";
 import type { InstructionEventListener } from "../agent-instructions/instruction-events.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
+import type { DbPort } from "../db/port/types.js";
 import type { TaskStore } from "../taskflow/store.js";
 import { readLinkedTaskViews, readSessionTaskLinks } from "../work/session-task-links.js";
 import type { SprintDialoguesRepository } from "../sprint-dialogues/repository.js";
@@ -26,17 +27,18 @@ import type { Awaitable } from "../shared/awaitable.js";
 
 export interface V5Deps {
   db: Database.Database;
+  dbPort: DbPort;
   concordiaUrl: string;
   /** 人間が開く Web の起点 (公開ホストがあればそちら)。 */
   webBase: string;
-  settings: { get(key: string): string | null; set(key: string, value: string): void };
+  settings: { get(key: string): string | null; set(key: string, value: string): Promise<void> };
   flags: {
     controlEnabled(): boolean;
     deskEnabled(): boolean;
     deskDepartmentId(): string | null;
     dotsTriageEnabled(): boolean;
   };
-  departmentExists: (id: string) => boolean;
+  departmentExists: (id: string) => Promise<boolean>;
   isCostBlocked: () => boolean;
   workspaceRoot: () => string;
   writePrompt: (text: string) => Promise<string>;
@@ -67,14 +69,14 @@ export interface V5Runtime {
 export function createV5Runtime(deps: V5Deps): V5Runtime {
   const webUrl = (path: string) => `${deps.webBase.replace(/\/+$/, "")}${path}`;
   const desk = createDeskRuntime({
-    db: deps.db,
+    db: deps.dbPort,
     concordiaUrl: deps.concordiaUrl,
     isEnabled: deps.flags.deskEnabled,
     isCostBlocked: deps.isCostBlocked,
     workspaceRoot: deps.workspaceRoot,
-    departmentId: () => {
+    departmentId: async () => {
       const id = deps.flags.deskDepartmentId();
-      return id && deps.departmentExists(id) ? id : null;
+      return id && await deps.departmentExists(id) ? id : null;
     },
     writePrompt: deps.writePrompt,
     routing: deps.deskRouting,
@@ -122,7 +124,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     },
     cardsApi: { service: cards.service, sprints: async () => deps.sprints.list() },
     deskDiscord: {
-      submit: (input) => desk.service.submit(input),
+      submit: (input, tx) => desk.service.submit(input, tx),
       attachThread: (id, threadId) => desk.service.attachThread(id, threadId),
       get: (id) => desk.service.get(id),
       findBySession: (sessionId) => desk.service.findBySession(sessionId),
@@ -132,12 +134,12 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
       sessionLinks,
       webUrl,
     },
-    sessionProgress: async () => (await progress.read()).map(row => {
-      const request = desk.service.findBySession(row.session_id);
+    sessionProgress: async () => Promise.all((await progress.read()).map(async (row) => {
+      const request = await desk.service.findBySession(row.session_id);
       return { ...row, desk_request_id: request?.id ?? null,
         desk_task_reference: request?.task_reference ?? null,
-        gen5_stage: request ? desk.service.repo.gen5Stage(row.session_id)?.label ?? null : null };
-    }),
+        gen5_stage: request ? (await desk.service.repo.gen5Stage(row.session_id))?.label ?? null : null };
+    })),
     humanRequestDone: ({ sessionMessageId, index, userId }) => {
       cards.service.markHumanCommandDone(sessionMessageId, index, `discord:${userId}`);
     },

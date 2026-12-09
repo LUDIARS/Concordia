@@ -112,7 +112,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
         return { ok: true, pid: 99, command: ["wt.exe", request.provider] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
     // 名簿で人が確かめた利用者 (メモ付き)。 C1: 組織の利用者と確かめられた依頼者だけ相談を起動する。
     await env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     subsidiaryId = env.subsidiary.create({ name: "glab", platform: "discord" }).id;
@@ -221,7 +221,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
     expect(stopped.status).toBe(402);
     const withoutBudget = await makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
-    withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
+    await withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
     const qa = withoutBudget.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
@@ -350,7 +350,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("refuses to start without the consultation safety check (M2)", async () => {
     const bare = await makeTestApp({ consultWorkspaceRoot: workspaceRoot });
-    bare.adminState.setWorkspaceRoot(bare.logsDir);
+    await bare.adminState.setWorkspaceRoot(bare.logsDir);
     const qa = bare.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
@@ -403,7 +403,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0, env: { CONCORDIA_CONSULT_OPENAI_ENABLED: "1" } },
       sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 99, command: ["wt.exe", request.provider] }; },
     });
-    opened.adminState.setWorkspaceRoot(opened.logsDir);
+    await opened.adminState.setWorkspaceRoot(opened.logsDir);
     const sub = opened.subsidiary.create({ name: "glab", platform: "discord" }).id;
     const qa = opened.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",

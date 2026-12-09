@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { makeDiscordConfigRepo, type DiscordConfigRepo } from "../db/discord-repo.js";
 import { emptySelection, type StatusSelection } from "./policy.js";
 
@@ -9,7 +9,7 @@ export const SelectionSchema = z.object({
 }).strict();
 const KEY = "service_status_selection";
 /** @implements CC-SS-02 — saved in the existing subsidiary-scoped config store. */
-export function statusSettings(db: Database, subsidiaryId: string) {
+export function statusSettings(db: DbQueryable, subsidiaryId: string) {
   const config = makeDiscordConfigRepo(db, `sub:${subsidiaryId}`);
   return selectionStore(config);
 }
@@ -23,9 +23,9 @@ function selectionStore(config: Pick<DiscordConfigRepo, "get" | "set">) {
       try { return SelectionSchema.parse(JSON.parse(config.get(KEY) ?? "null")); }
       catch { return emptySelection(); /* malformed/unset means no visibility */ }
     },
-    set(value: StatusSelection): void {
+    async set(value: StatusSelection): Promise<void> {
       const parsed = SelectionSchema.parse(value);
-      config.set(KEY, JSON.stringify({ sites: [...new Set(parsed.sites)].sort(), services: [...new Set(parsed.services)].sort() }));
+      await config.set(KEY, JSON.stringify({ sites: [...new Set(parsed.sites)].sort(), services: [...new Set(parsed.services)].sort() }));
     },
   };
 }

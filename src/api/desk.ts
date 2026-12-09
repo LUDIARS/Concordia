@@ -76,7 +76,7 @@ export function deskRouter(deps: DeskApiDeps): Hono {
     const { client_request_id, request_key, body, provider, requester, project } = parsed.data;
     const key = request_key ?? webRequestKey(client_request_id!);
     if (!key) return c.json({ error: "invalid_request", detail: ["client_request_id は 8〜100 文字の英数字・-_"] }, 400);
-    const outcome = deps.service.submit({ requestKey: key, requester: requester ?? (request_key ? "discord" : "web"), provider, body,
+    const outcome = await deps.service.submit({ requestKey: key, requester: requester ?? (request_key ? "discord" : "web"), provider, body,
       ...(project === undefined ? {} : { project }) });
     if (outcome.kind === "invalid") return c.json({ error: "invalid_request", detail: [outcome.problem] }, 400);
     if (outcome.kind === "disabled") return c.json({ error: "desk_disabled" }, 503);
@@ -86,16 +86,16 @@ export function deskRouter(deps: DeskApiDeps): Hono {
 
   app.get("/requests", async (c) => {
     const limit = Number(c.req.query("limit") ?? 50);
-    const rows = deps.service.list(Number.isInteger(limit) ? limit : 50);
+    const rows = await deps.service.list(Number.isInteger(limit) ? limit : 50);
     return c.json({ requests: await Promise.all(rows.map((row) => view(deps, row))) });
   });
 
   app.get("/requests/:id", async (c) => {
-    const request = deps.service.get(c.req.param("id"));
+    const request = await deps.service.get(c.req.param("id"));
     if (!request) return c.json({ error: "not_found" }, 404);
     return c.json({
       request: await view(deps, request),
-      gen5Stage: request.session_id ? deps.service.repo.gen5Stage(request.session_id) : null,
+      gen5Stage: request.session_id ? await deps.service.repo.gen5Stage(request.session_id) : null,
       projects: request.routing_issue === "project" ? deps.service.projects() : [],
       cards: await requestCards(deps, request),
     });
@@ -104,12 +104,12 @@ export function deskRouter(deps: DeskApiDeps): Hono {
   app.post("/requests/:id/project", async (c) => {
     const parsed = z.object({ project: z.string().trim().min(1).max(100) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_project" }, 400);
-    const request = deps.service.selectProject(c.req.param("id"), parsed.data.project);
+    const request = await deps.service.selectProject(c.req.param("id"), parsed.data.project);
     return request ? c.json({ request: await view(deps, request) }) : c.json({ error: "project_selection_unavailable" }, 409);
   });
 
   app.post("/requests/:id/retry-launch", async (c) => {
-    const request = deps.service.retryLaunch(c.req.param("id"));
+    const request = await deps.service.retryLaunch(c.req.param("id"));
     return request ? c.json({ request: await view(deps, request) }) : c.json({ error: "launch_retry_unavailable" }, 409);
   });
 

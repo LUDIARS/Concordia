@@ -99,7 +99,7 @@ describe("sessions API — transcript", () => {
 
   it("relays thinking frames after the setting is enabled", async () => {
     const env = await makeTestApp();
-    env.adminState.setThinkingMessagesEnabled(true);
+    await env.adminState.setThinkingMessagesEnabled(true);
     await env.app.request("/v1/sessions", {
       method: "POST",
       headers: { "content-type": "application/json" },

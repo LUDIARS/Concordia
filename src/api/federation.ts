@@ -64,7 +64,7 @@ export interface FederationApiDeps {
   listenerEnabled: boolean;
   /** 接続中拠点の強制切断 (listener 起動時のみ供給)。 */
   disconnectSite?: (siteId: string, code: "revoked") => void;
-  redistributeConfig?: (siteId: string) => boolean;
+  redistributeConfig?: (siteId: string) => Promise<boolean>;
   /** listener の設定と実待ち受け状態。 */
   listenerStatus?: () => { config: FederationListenerConfig; running: { host: string; port: number } | null };
   /** listener 設定の更新 (即時に張り替える)。 */
@@ -129,8 +129,9 @@ export function federationRouter(deps: FederationApiDeps): Hono {
     return c.json({ ...result.config, running: result.running });
   });
 
-  app.get("/", (c) => {
-    const sites = deps.sites.list().map((row) => {
+  app.get("/", async (c) => {
+    // 一覧は写しではなく DB を読む (最後に見えた時刻は写しへ当てていない。 federation-sites-repo.ts)。
+    const sites = await Promise.all((await deps.sites.listCurrent()).map(async (row) => {
       const live = deps.connections.get(row.site_id);
       return {
         site_id: row.site_id,
@@ -143,11 +144,11 @@ export function federationRouter(deps: FederationApiDeps): Hono {
         site_version: live?.siteVersion ?? row.site_version,
         departments: row.departments,
         villa_pc_id: row.villa_pc_id,
-        pending_events: deps.outbox.pendingCount(row.site_id),
+        pending_events: await deps.outbox.pendingCount(row.site_id),
         created_at: row.created_at,
         revoked_at: row.revoked_at,
       };
-    });
+    }));
     return c.json({
       listener_enabled: deps.listenerStatus?.().config.enabled ?? deps.listenerEnabled,
       sites,
@@ -161,17 +162,25 @@ export function federationRouter(deps: FederationApiDeps): Hono {
     if (deps.sites.find(parsed.data.site_id)) {
       return c.json({ error: "site_exists", site_id: parsed.data.site_id }, 409);
     }
-    const { row, token } = deps.sites.create({
-      siteId: parsed.data.site_id,
-      name: parsed.data.name ?? null,
-    });
+    let created: Awaited<ReturnType<FederationSitesRepo["create"]>>;
+    try {
+      created = await deps.sites.create({
+        siteId: parsed.data.site_id,
+        name: parsed.data.name ?? null,
+      });
+    } catch (error) {
+      // 同じ ID の登録が並んだときは、 後の方が主キーの衝突で落ちる。
+      if (deps.sites.find(parsed.data.site_id)) return c.json({ error: "site_exists", site_id: parsed.data.site_id }, 409);
+      throw error;
+    }
+    const { row, token } = created;
     // token 平文はこの応答のみ。保存は暗号化済み (federation-sites-repo)。
     return c.json({ ok: true, site_id: row.site_id, token }, 201);
   });
 
-  app.post("/sites/:id/revoke", (c) => {
+  app.post("/sites/:id/revoke", async (c) => {
     const siteId = c.req.param("id");
-    const revoked = deps.sites.revoke(siteId);
+    const revoked = await deps.sites.revoke(siteId);
     if (!revoked) return c.json({ error: "site_not_found_or_already_revoked", site_id: siteId }, 404);
     deps.disconnectSite?.(siteId, "revoked");
     return c.json({ ok: true, site_id: siteId });
@@ -182,7 +191,7 @@ export function federationRouter(deps: FederationApiDeps): Hono {
     const parsed = DepartmentsSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const siteId = c.req.param("id");
-    if (!deps.sites.setDepartments(siteId, parsed.data.departments)) {
+    if (!await deps.sites.setDepartments(siteId, parsed.data.departments)) {
       return c.json({ error: "site_not_found", site_id: siteId }, 404);
     }
     // session_events は session 専用、Harness audit は tool 実行専用なので使わない。
@@ -199,7 +208,7 @@ export function federationRouter(deps: FederationApiDeps): Hono {
     const parsed = VillaPcSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const siteId = c.req.param("id");
-    if (!deps.sites.setVillaPcId(siteId, parsed.data.villa_pc_id)) {
+    if (!await deps.sites.setVillaPcId(siteId, parsed.data.villa_pc_id)) {
       return c.json({ error: "site_not_found", site_id: siteId }, 404);
     }
     reportError("federation", "連合拠点の Villa PC 対応を更新しました", {
@@ -243,16 +252,16 @@ export function federationRouter(deps: FederationApiDeps): Hono {
     const siteId = c.req.param("id");
     if (!deps.sites.find(siteId)) return c.json({ error: "site_not_found", site_id: siteId }, 404);
     if (!deps.siteProjects) return c.json({ error: "site_projects_unavailable" }, 503);
-    const projects = deps.siteProjects.set(siteId, parsed.data.projects);
+    const projects = await deps.siteProjects.set(siteId, parsed.data.projects);
     reportError("federation", "連合拠点の担当プロジェクトを更新しました", { site_id: siteId, projects });
     return c.json({ ok: true, site_id: siteId, projects });
   });
 
-  app.post("/sites/:id/config", (c) => {
+  app.post("/sites/:id/config", async (c) => {
     const siteId = c.req.param("id");
     const site = deps.sites.find(siteId);
     if (!site || site.status !== "active") return c.json({ error: "site_not_found_or_revoked", site_id: siteId }, 404);
-    return c.json({ ok: true, site_id: siteId, delivered: deps.redistributeConfig?.(siteId) ?? false });
+    return c.json({ ok: true, site_id: siteId, delivered: await deps.redistributeConfig?.(siteId) ?? false });
   });
 
   return app;

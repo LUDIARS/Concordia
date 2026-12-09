@@ -41,7 +41,7 @@ export type { ControlChannelSurface } from "./channel-surface.js";
 
 export interface ControlRuntimeDeps {
   db: Database.Database;
-  settings: Pick<SettingsStore, "get" | "set" | "delete">;
+  settings: Pick<SettingsStore, "get" | "set" | "delete" | "transaction">;
   isEnabled(): boolean;
   /** Cc 内の管制セッション本体を動かすか (v5 の既定 false)。未注入は true。 */
   isBodyEnabled?(): boolean;
@@ -186,8 +186,8 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
     }
     if (!report.enabled) {
       surfaceReady = false;
-      deps.settings.delete(CONTROL_SUMMARY_POSTED_KEY);
-      endedLog.clear();
+      await deps.settings.delete(CONTROL_SUMMARY_POSTED_KEY);
+      await endedLog.clear();
       return report;
     }
     if (patrol) {
@@ -198,7 +198,7 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       const reaped = await reaper.runOnce(await deps.sessions.findAllActive())
         .catch((error) => { deps.log.warn(`control reaper failed: ${String(error)}`); return null; });
       const nowSec = Math.floor(now() / 1000);
-      endedLog.append((reaped?.endedDetail ?? []).map((item) => ({
+      await endedLog.append((reaped?.endedDetail ?? []).map((item) => ({
         session_id: item.session_id, project: board.find(item.session_id)?.project ?? "unknown", reason: item.reason, ended_at: nowSec,
       })));
     }
@@ -216,13 +216,13 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       const text = renderHourlySummary(board.list(), nowMs, endedLog.list(), linkOf, [...dotsLines, ...bridgeLines]);
       if (!deliverProgressStatusToDiscord()) {
         deps.log.info(`control hourly summary withheld reason=${PROGRESS_STATUS_DROP_REASON} ${text}`);
-        deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
-        endedLog.clear();
+        await deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
+        await endedLog.clear();
         return;
       }
       await target.post(text);
-      deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
-      endedLog.clear();
+      await deps.settings.set(CONTROL_SUMMARY_POSTED_KEY, String(nowMs));
+      await endedLog.clear();
     } catch (error) {
       deps.log.warn(`control hourly summary failed: ${String(error)}`);
     }

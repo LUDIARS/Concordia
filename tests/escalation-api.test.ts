@@ -85,7 +85,7 @@ describe("escalation API", () => {
 
   it("swaps the injected workflow packet while escalated", async () => {
     const env = await makeTestApp();
-    env.adminState.setCcWorkflowEnabled(true);
+    await env.adminState.setCcWorkflowEnabled(true);
     await register(env, "rescuer");
     await post(env, "rescuer", { reason: "Cc down" });
 
@@ -108,7 +108,7 @@ describe("escalation API", () => {
 
   it("restores the normal workflow packet after release", async () => {
     const env = await makeTestApp();
-    env.adminState.setCcWorkflowEnabled(true);
+    await env.adminState.setCcWorkflowEnabled(true);
     await register(env, "rescuer");
     await post(env, "rescuer", { reason: "Cc down" });
     await release(env, "rescuer", { note: "restored" });

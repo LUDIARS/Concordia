@@ -5,7 +5,8 @@
  * @implements spec/feature/request-desk.md — 結線
  */
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 import { interactiveSpawnEnvironment } from "../control/interactive-spawn-env.js";
 import { forgetPendingDelegationSpawnBySpawnId, recordPendingDelegationSpawn } from "../control/pending-delegation-spawns.js";
 import { spawnSession } from "../control/spawner.js";
@@ -26,13 +27,13 @@ export const DESK_TICK_MS = 2_000;
 const ENDED_STATUSES = new Set(["ended", "lost"]);
 
 export interface DeskRuntimeDeps {
-  db: Database.Database;
+  db: DbQueryable;
   concordiaUrl: string;
   isEnabled: () => boolean;
   isCostBlocked: () => boolean;
   workspaceRoot: () => string;
   /** 空なら部署なし。存在しない部署は渡さない。 */
-  departmentId: () => string | null;
+  departmentId: () => Promise<string | null>;
   writePrompt: (text: string) => Promise<string>;
   routing: DeskRoutingRuntimeDeps;
   /** 起動の差し替え (テスト用)。既定は spawnSession。 */
@@ -57,11 +58,10 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
     delegationRun: routingPorts.delegationRun,
     requestForChildSession: routingPorts.requestForChildSession,
   });
-  const findBySpawn = deps.db.prepare("SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1");
-  const sessionStatus = deps.db.prepare("SELECT status FROM sessions WHERE id = ?");
   const spawn = deps.spawn ?? spawnSession;
   let listener: ((request: DeskRequest) => void) | null = null;
-  const findSessionBySpawnId = (spawnId: string) => (findBySpawn.get(spawnId) as { id: string } | undefined)?.id ?? null;
+  const findSessionBySpawnId = async (spawnId: string): Promise<string | null> => (await queryOne<{ id: string }>(deps.db,
+    "SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1", [spawnId]))?.id ?? null;
   const logError = (error: unknown) => log.error({ err: error }, "desk dispatch failed");
 
   const launch = async (request: DeskRequest, spawnId: string): Promise<DeskLaunchResult> => {
@@ -73,7 +73,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
     const prompt = buildDeskStartupPrompt(request, deps.concordiaUrl);
     const promptFile = await deps.writePrompt(prompt);
     recordPendingDelegationSpawn({
-      cwd, spawnId, callName: "desk", departmentId: deps.departmentId(), startupInjectText: prompt,
+      cwd, spawnId, callName: "desk", departmentId: await deps.departmentId(), startupInjectText: prompt,
     });
     const result = await spawn({
       provider: request.provider, origin: DESK_LAUNCH_ORIGIN, cwd, cwdProvided: true, spawnId,
@@ -93,8 +93,8 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
     isCostBlocked: deps.isCostBlocked,
     launch,
     findSessionBySpawnId,
-    isSessionEnded: (sessionId) => {
-      const row = sessionStatus.get(sessionId) as { status: string } | undefined;
+    isSessionEnded: async (sessionId) => {
+      const row = await queryOne<{ status: string }>(deps.db, "SELECT status FROM sessions WHERE id = ?", [sessionId]);
       return row ? ENDED_STATUSES.has(row.status) : null;
     },
     onChange: (request) => listener?.(request),
@@ -111,7 +111,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
       const prompt = projectControlStartup(project.code);
       const promptFile = await deps.writePrompt(prompt);
       recordPendingDelegationSpawn({ cwd, spawnId, callName: PROJECT_CONTROL_ROLE, project: project.code,
-        departmentId: deps.departmentId(), startupInjectText: prompt, goalAndGo: false });
+        departmentId: await deps.departmentId(), startupInjectText: prompt, goalAndGo: false });
       const result = await spawn({ provider: request.provider, origin: DESK_LAUNCH_ORIGIN, cwd, cwdProvided: true, spawnId,
         title: `${project.code} プロジェクト管制`, env: interactiveSpawnEnvironment(request.provider, promptFile) });
       if (!result.ok) forgetPendingDelegationSpawnBySpawnId(spawnId);
@@ -120,6 +120,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
   });
 
   let nextRetirementCheck = 0;
+  // dispatcher と routing は、 前の回が走っている間は次の tick を飛ばす。
   const timer = setInterval(() => {
     try {
       dispatcher.tick();

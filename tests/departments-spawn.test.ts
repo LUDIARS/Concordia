@@ -45,7 +45,7 @@ describe("department-aware spawn", () => {
         return { ok: true, pid: 321, command: ["wt.exe", request.provider] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
   }, 30_000);
 
   it("applies department defaults and records the department on the spawned session", async () => {

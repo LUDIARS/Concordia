@@ -82,8 +82,8 @@ export function settingsRouter(deps: SettingsApiDeps): Hono {
     if (rejected.length > 0) return c.json({ error: "rejected", rejected }, 400);
 
     try {
-      deps.writer.transaction(() => {
-        for (const update of prepared) persistSettingUpdate(update, deps.writer);
+      await deps.writer.transaction(async (ops) => {
+        for (const update of prepared) await persistSettingUpdate(update, ops);
       });
     } catch {
       // DB 例外の詳細にはローカルパス等が含まれ得るため API へは出さない。

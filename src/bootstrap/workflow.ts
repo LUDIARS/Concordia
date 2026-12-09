@@ -6,6 +6,7 @@ import {
   WORKER_LEASE_CHECK_MS,
   WORKER_LEASE_TTL_MS,
   type WorkerLease,
+  type WorkerLeaseHandle,
 } from "../shared/worker-lease.js";
 
 export type WorkflowMode = "embedded" | "worker";
@@ -40,7 +41,7 @@ export function readWorkflowWorkerLease(
 export function startWorkflowWorkerLease(
   repo: DiscordConfigRepo,
   opts: { pid?: number; now?: () => number } = {},
-): ReturnType<typeof startWorkerLease> {
+): Promise<WorkerLeaseHandle> {
   return startWorkerLease(repo, {
     key: WORKFLOW_WORKER_LEASE_KEY,
     role: WORKFLOW_WORKER_ROLE,

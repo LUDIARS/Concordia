@@ -10,8 +10,9 @@ function sites(rows: Array<{ site_id: string; status?: "active" | "revoked"; dep
       status: row.status ?? "active",
       name: null, token_enc: "", created_at: 0, revoked_at: null, last_connected_at: null, last_seen_at: null, site_version: null, villa_pc_id: null,
     })),
-    find: () => null, create: () => { throw new Error("unused"); }, verifyToken: () => false,
-    revoke: () => false, touchConnected: () => {}, touchSeen: () => {}, setDepartments: () => false, setVillaPcId: () => false,
+    find: () => null, ready: Promise.resolve(), listCurrent: async () => [], create: async () => { throw new Error("unused"); },
+    verifyToken: async () => false, revoke: async () => false, touchConnected: async () => {}, touchSeen: async () => {},
+    setDepartments: async () => false, setVillaPcId: async () => false,
   };
 }
 

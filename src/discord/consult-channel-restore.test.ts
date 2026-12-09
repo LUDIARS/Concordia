@@ -65,7 +65,7 @@ function setup(status: "open" | "closed" = "closed") {
   const deps = {
     guild,
     store,
-    categoryStore: { categoryId: () => categoryId, setCategoryId: (id: string) => { categoryId = id; } },
+    categoryStore: { categoryId: () => categoryId, setCategoryId: async (id: string) => { categoryId = id; } },
     sessionMessages: sessionMessages as never,
     log: { info: vi.fn(), warn: vi.fn() },
   };

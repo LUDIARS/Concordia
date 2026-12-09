@@ -14,13 +14,14 @@ export type SiteProjectAssignments = Readonly<Record<string, readonly string[]>>
 export interface SiteProjectsStore {
   all(): SiteProjectAssignments;
   get(siteId: string): string[];
-  set(siteId: string, projects: readonly string[]): string[];
+  set(siteId: string, projects: readonly string[]): Promise<string[]>;
 }
 
-export function createSiteProjectsStore(settings: Pick<SettingsStore, "get" | "set">): SiteProjectsStore {
-  const read = (): Record<string, string[]> => {
+/** 読み取りは設定の写しから、 書き込みは書き込みのトランザクションで DB の値を読み直して書き戻す。 */
+export function createSiteProjectsStore(settings: Pick<SettingsStore, "get" | "transaction">): SiteProjectsStore {
+  const parse = (raw: string | null): Record<string, string[]> => {
     try {
-      const parsed = JSON.parse(settings.get(SITE_PROJECTS_SETTINGS_KEY) ?? "{}") as unknown;
+      const parsed = JSON.parse(raw ?? "{}") as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
       return Object.fromEntries(Object.entries(parsed as Record<string, unknown>)
         .filter((entry): entry is [string, unknown[]] => Array.isArray(entry[1]))
@@ -29,15 +30,18 @@ export function createSiteProjectsStore(settings: Pick<SettingsStore, "get" | "s
       return {}; // 壊れた値は「対応なし」= 本社で起動 (拠点へ推測で渡さない)。
     }
   };
+  const read = (): Record<string, string[]> => parse(settings.get(SITE_PROJECTS_SETTINGS_KEY));
   return {
     all: read,
     get: (siteId) => read()[siteId] ?? [],
-    set(siteId, projects) {
+    async set(siteId, projects) {
       const normalized = [...new Set(projects.map((project) => project.trim()).filter(Boolean))];
-      const next = read();
-      if (normalized.length === 0) delete next[siteId];
-      else next[siteId] = normalized;
-      settings.set(SITE_PROJECTS_SETTINGS_KEY, JSON.stringify(next));
+      await settings.transaction(async (tx) => {
+        const next = parse(await tx.get(SITE_PROJECTS_SETTINGS_KEY));
+        if (normalized.length === 0) delete next[siteId];
+        else next[siteId] = normalized;
+        await tx.set(SITE_PROJECTS_SETTINGS_KEY, JSON.stringify(next));
+      });
       return normalized;
     },
   };

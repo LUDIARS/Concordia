@@ -18,9 +18,9 @@ import type { CronJobDefinition } from "../scheduler/cron-jobs.js";
 
 export interface CronJobAgentSettings {
   getCronJobAgent(jobName: string): InstructionAgent | null;
-  setCronJobAgent(jobName: string, agent: InstructionAgent | null): void;
+  setCronJobAgent(jobName: string, agent: InstructionAgent | null): Promise<void>;
   getCronJobAgentFallbackMinutes(): number;
-  setCronJobAgentFallbackMinutes(minutes: number): void;
+  setCronJobAgentFallbackMinutes(minutes: number): Promise<void>;
 }
 
 /** GET /v1/admin/cron-jobs の 1 行に足す宛先の欄。 */
@@ -43,7 +43,7 @@ export function registerCronJobAgentRoutes(
     if (choice.agent !== null && !hasAgentJob(name)) {
       return c.json({ error: `cron job has no agent data builder: ${name}` }, 400);
     }
-    deps.settings.setCronJobAgent(name, choice.agent);
+    await deps.settings.setCronJobAgent(name, choice.agent);
     return c.json({ job: { name, ...serializeCronJobAgent(job, deps.settings) } });
   });
 
@@ -53,7 +53,7 @@ export function registerCronJobAgentRoutes(
     const body = await c.req.json().catch(() => null) as { minutes?: unknown } | null;
     if (!body || typeof body.minutes !== "number") return c.json({ error: "body.minutes (integer) required" }, 400);
     try {
-      deps.settings.setCronJobAgentFallbackMinutes(body.minutes);
+      await deps.settings.setCronJobAgentFallbackMinutes(body.minutes);
     } catch (error) {
       return c.json({ error: (error as Error).message }, 400);
     }

@@ -2,19 +2,19 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testSettingsStore } from "../../tests/helpers/db.js";
 import { AdminState } from "../admin/state.js";
 import { resolveLictorLauncher } from "./lictor-launcher.js";
 import { buildWtArgs, escapeCmdArg } from "./spawner.js";
 
-function admin(defaults?: { lictorDevPath?: string }) {
+async function admin(defaults?: { lictorDevPath?: string }) {
   const db = makeTestDb();
-  return new AdminState(db, defaults);
+  return new AdminState(await testSettingsStore(db), defaults);
 }
 
 describe("resolveLictorLauncher", () => {
   it("auto (default) → bare lictor", async () => {
-    expect(await resolveLictorLauncher(admin(), "win32")).toEqual(["lictor"]);
+    expect(await resolveLictorLauncher(await admin(), "win32")).toEqual(["lictor"]);
   });
 
   it("auto on macOS uses the configured source checkout when available", async () => {
@@ -22,7 +22,7 @@ describe("resolveLictorLauncher", () => {
     try {
       mkdirSync(join(devPath, "bin"));
       writeFileSync(join(devPath, "bin", "lictor.mjs"), "");
-      expect(await resolveLictorLauncher(admin({ lictorDevPath: devPath }), "darwin")).toEqual([
+      expect(await resolveLictorLauncher(await admin({ lictorDevPath: devPath }), "darwin")).toEqual([
         process.execPath,
         join(devPath, "bin", "lictor.mjs"),
       ]);
@@ -32,29 +32,29 @@ describe("resolveLictorLauncher", () => {
   });
 
   it("dev → node <devPath>/bin/lictor.mjs", async () => {
-    const a = admin({ lictorDevPath: "E:\\Document\\Ars\\Lictor" });
-    a.setLictorMode("dev");
+    const a = await admin({ lictorDevPath: "E:\\Document\\Ars\\Lictor" });
+    await a.setLictorMode("dev");
     const out = await resolveLictorLauncher(a);
     expect(out[0]).toBe("node");
     expect(out[1]).toMatch(/Lictor[\\/]bin[\\/]lictor\.mjs$/);
   });
 
   it("dev with empty path → falls back to bare lictor", async () => {
-    const a = admin();
-    a.setLictorMode("dev");
+    const a = await admin();
+    await a.setLictorMode("dev");
     expect(await resolveLictorLauncher(a)).toEqual(["lictor"]);
   });
 
   it("prod → configured exe", async () => {
-    const a = admin();
-    a.setLictorMode("prod");
-    a.setLictorProdExe("C:\\tools\\lictor.exe");
+    const a = await admin();
+    await a.setLictorMode("prod");
+    await a.setLictorProdExe("C:\\tools\\lictor.exe");
     expect(await resolveLictorLauncher(a)).toEqual(["C:\\tools\\lictor.exe"]);
   });
 
   it("prod with empty exe → falls back to bare lictor", async () => {
-    const a = admin();
-    a.setLictorMode("prod");
+    const a = await admin();
+    await a.setLictorMode("prod");
     expect(await resolveLictorLauncher(a)).toEqual(["lictor"]);
   });
 });

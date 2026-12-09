@@ -60,7 +60,7 @@ describe("skills catalog / reaction skill workflows API", () => {
     mkdirSync(join(root, ".claude", "commands"), { recursive: true });
     writeFileSync(join(root, ".claude", "commands", "impl.md"), COMMAND_MD, "utf-8");
     env = await makeTestApp();
-    env.adminState.setWorkspaceRoots([root]);
+    await env.adminState.setWorkspaceRoots([root]);
     // 起動時走査の代わりに 1 度だけ明示的に走らせる。
     await env.app.request("/v1/skills/refresh", { method: "POST" });
   });

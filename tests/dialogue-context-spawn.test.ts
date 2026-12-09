@@ -21,7 +21,7 @@ describe("dialogue context on department spawn", () => {
         return { ok: true, pid: 1, command: ["wt.exe", request.provider] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
   }, 30_000);
 
   function startupPrompt(call: SpawnRequest | undefined): string {

@@ -56,8 +56,8 @@ export class WorkflowToggles {
     return this.state(key).enabled;
   }
 
-  setEnabled(key: WorkflowKey, value: boolean): void {
-    this.store.setBoolean(workflowSettingKey(key), value);
+  async setEnabled(key: WorkflowKey, value: boolean): Promise<void> {
+    await this.store.setBoolean(workflowSettingKey(key), value);
   }
 
   /**

@@ -13,7 +13,7 @@ describe("sessions API — target_project inference from text", () => {
 
   beforeEach(async () => {
     env = await makeTestApp();
-    env.adminState.setWorkspaceRoots([ROOT]);
+    await env.adminState.setWorkspaceRoots([ROOT]);
     await env.projectCodes.register({ code: "At", project: "Actio", repoPath: ACTIO, repoOrigin: null, addedBy: "test" });
   });
 

@@ -27,7 +27,7 @@ export interface CardSourcePorts {
   projectOf: (sessionId: string) => Awaitable<string | null>;
   /** Web 画面のパスを開ける URL にする。 */
   webUrl: (path: string) => string;
-  deskIssues?: () => DeskRequest[];
+  deskIssues?: () => Promise<DeskRequest[]>;
   /** active なセッションの id と metadata (人間待ちの出所)。口から読む。 */
   activeSessions: () => Promise<ReadonlyArray<{ id: string; metadata: string | null }>>;
 }
@@ -100,7 +100,7 @@ export function createCardSources(db: Database.Database, ports: CardSourcePorts)
   if (ports.deskIssues) {
     const readIssues = ports.deskIssues;
     for (const kind of ["desk-project-selection", "desk-routing-issue"] as const) {
-      readers.push([kind, () => readIssues()
+      readers.push([kind, async () => (await readIssues())
         .filter((row) => (kind === "desk-project-selection") === (row.routing_issue === "project"))
         .map((row) => ({
           source_kind: kind, source_key: `desk:${row.id}`, session_id: null,

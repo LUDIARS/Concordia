@@ -1,14 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DiscordConfigRepo } from '../db/discord-repo.js';
+import { memoryDiscordConfig } from '../../tests/helpers/memory-config.js';
 import { createConsultationTitleUpdater, type ConsultationTitleSnapshot } from './consultation-title.js';
 function fixture() {
   const values = new Map<string, string>();
-  const config: DiscordConfigRepo = { get: key => values.get(key) ?? null, set: (key, value) => { values.set(key, value); },
-    delete: key => { values.delete(key); }, all: () => Object.fromEntries(values),
-    compareAndSwap: (key, old, value) => {
-      if ((values.get(key) ?? null) !== old) return false;
-      if (value === null) values.delete(key); else values.set(key, value); return true;
-    } };
+  const config = memoryDiscordConfig(values);
   let snapshot: ConsultationTitleSnapshot | null = { channelId: 'thread', source: '長い予算についての相談です', nameBody: '長い元入力' };
   let name = '長い元入力';
   const rename = vi.fn(async (next: string) => { name = next; });

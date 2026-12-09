@@ -36,7 +36,7 @@ describe("spawn-session model role resolution (MRM-TPL-07)", () => {
         return { ok: true, pid: 321, command: ["wt.exe", request.provider] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
   }, 30_000);
 
   it("resolves a role-named template model (astra) to the model id for a plain template session", async () => {

@@ -127,8 +127,8 @@ describe("sessions API — pending-question / discord-channels", () => {
     it("returns null session channel when none created, meta channels from config", async () => {
       const env2 = await makeTestApp();
       // discord_config に meta channel を仕込む
-      env2.discordConfig.set("chitchat_channel_id", "111");
-      env2.discordConfig.set("consultation_channel_id", "222");
+      await env2.discordConfig.set("chitchat_channel_id", "111");
+      await env2.discordConfig.set("consultation_channel_id", "222");
       const localApp = env2.app;
       await localApp.request("/v1/sessions", {
         method: "POST",

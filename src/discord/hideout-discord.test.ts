@@ -63,7 +63,7 @@ function fixture(guildId: string, members: readonly string[]) {
     }),
   };
   const port = hideoutDiscord(guild as unknown as Guild, {
-    categoryStore: { categoryId: () => categoryId, setCategoryId: id => { categoryId = id; } },
+    categoryStore: { categoryId: () => categoryId, setCategoryId: async id => { categoryId = id; } },
     rosterIds: () => ["hq-staff", "glab-staff", "bot", "owner", "owner"],
     log: { info: vi.fn(), warn: vi.fn() },
   });

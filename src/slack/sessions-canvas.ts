@@ -35,8 +35,8 @@ export interface SessionsCanvasDeps {
   getSessions: () => Awaitable<SlackSessionIndexEntry[]>;
   channelForSession: (sessionId: string) => string | null;
   configGet: (key: string) => string | null;
-  configSet: (key: string, value: string) => void;
-  configDelete: (key: string) => void;
+  configSet: (key: string, value: string) => Promise<void>;
+  configDelete: (key: string) => Promise<void>;
   debounceMs?: number;
   log?: { info: (message: string) => void; warn: (message: string) => void };
 }
@@ -133,7 +133,7 @@ export class SessionsCanvasController {
         return;
       } catch (error) {
         this.deps.log?.warn(`Sessions Canvas edit failed (id=${stored}); recreate: ${(error as Error).message}`);
-        this.deps.configDelete(SESSIONS_CANVAS_KEY);
+        await this.deps.configDelete(SESSIONS_CANVAS_KEY);
       }
     }
     const created = await this.deps.client.conversations.canvases.create({
@@ -142,7 +142,7 @@ export class SessionsCanvasController {
       document_content: { type: "markdown", markdown },
     });
     if (!created.canvas_id) throw new Error("Sessions Canvas create returned no canvas_id");
-    this.deps.configSet(SESSIONS_CANVAS_KEY, created.canvas_id);
+    await this.deps.configSet(SESSIONS_CANVAS_KEY, created.canvas_id);
     this.deps.log?.info(`Sessions Canvas created id=${created.canvas_id} channel=${this.deps.hubChannelId}`);
   }
 }

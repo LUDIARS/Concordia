@@ -1,44 +1,44 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, refreshTestConfig, testSettingsStore } from "./helpers/db.js";
 import { AdminState } from "../src/admin/state.js";
 import { SecretBox, isEncrypted } from "../src/shared/secret-box.js";
 import { DEFAULT_MAIN_PUSH_ALLOWLIST } from "../src/harness/main-push-allowlist.js";
 import { WORKFLOW_KEYS, workflowDefaultEnabled } from "../src/workflow/keys.js";
 
-function boot() {
+async function boot() {
   const db = makeTestDb();
-  return { db, state: new AdminState(db) };
+  return { db, state: new AdminState(await testSettingsStore(db)) };
 }
 
 describe("AdminState", () => {
-  let env: ReturnType<typeof boot>;
-  beforeEach(() => { env = boot(); });
+  let env: Awaited<ReturnType<typeof boot>>;
+  beforeEach(async () => { env = await boot(); });
 
-  it("chat_muted defaults to true (safer-by-default)", () => {
+  it("chat_muted defaults to true (safer-by-default)", async () => {
     expect(env.state.getChatMuted()).toBe(true);
   });
 
-  it("rules_enabled defaults to false (kills claude calls on a fresh DB)", () => {
+  it("rules_enabled defaults to false (kills claude calls on a fresh DB)", async () => {
     expect(env.state.getRulesEnabled()).toBe(false);
   });
 
-  it("setChatMuted / getChatMuted round-trip", () => {
-    env.state.setChatMuted(false);
+  it("setChatMuted / getChatMuted round-trip", async () => {
+    await env.state.setChatMuted(false);
     expect(env.state.getChatMuted()).toBe(false);
-    env.state.setChatMuted(true);
+    await env.state.setChatMuted(true);
     expect(env.state.getChatMuted()).toBe(true);
   });
 
-  it("setRulesEnabled persists across new AdminState instances", () => {
-    env.state.setRulesEnabled(true);
-    const second = new AdminState(env.db);
+  it("setRulesEnabled persists across new AdminState instances", async () => {
+    await env.state.setRulesEnabled(true);
+    const second = new AdminState(await testSettingsStore(env.db));
     expect(second.getRulesEnabled()).toBe(true);
   });
 
-  it("snapshot returns the full settings set", () => {
-    env.state.setChatMuted(false);
-    env.state.setRulesEnabled(true);
+  it("snapshot returns the full settings set", async () => {
+    await env.state.setChatMuted(false);
+    await env.state.setRulesEnabled(true);
     expect(env.state.snapshot()).toEqual({
       chat_muted: false,
       rules_enabled: true,
@@ -75,33 +75,33 @@ describe("AdminState", () => {
     });
   });
 
-  it("daily_token_budget: 既定 0 / set-get / 負値は 0 / 非有限は throw", () => {
+  it("daily_token_budget: 既定 0 / set-get / 負値は 0 / 非有限は throw", async () => {
     expect(env.state.getDailyTokenBudget()).toBe(0);
-    env.state.setDailyTokenBudget(500_000);
+    await env.state.setDailyTokenBudget(500_000);
     expect(env.state.getDailyTokenBudget()).toBe(500_000);
-    expect(new AdminState(env.db).getDailyTokenBudget()).toBe(500_000); // 永続
-    env.state.setDailyTokenBudget(-10);
+    expect(new AdminState(await testSettingsStore(env.db)).getDailyTokenBudget()).toBe(500_000); // 永続
+    await env.state.setDailyTokenBudget(-10);
     expect(env.state.getDailyTokenBudget()).toBe(0);
-    expect(() => env.state.setDailyTokenBudget(Infinity)).toThrow();
+    await expect(env.state.setDailyTokenBudget(Infinity)).rejects.toThrow();
   });
 
   // spec/feature/parttimer-agent-dispatch.md: 定時ジョブの宛先は既定で従来の委託、 戻しの分は既定 180。
-  it("cron job agent: 既定は委託 (null) / dots を永続 / null で既定へ戻す / 戻しの分は既定 180", () => {
+  it("cron job agent: 既定は委託 (null) / dots を永続 / null で既定へ戻す / 戻しの分は既定 180", async () => {
     expect(env.state.getCronJobAgent("deps-sweep-daily")).toBeNull();
-    env.state.setCronJobAgent("deps-sweep-daily", "dots");
-    expect(new AdminState(env.db).getCronJobAgent("deps-sweep-daily")).toBe("dots");
-    env.state.setCronJobAgent("deps-sweep-daily", null);
+    await env.state.setCronJobAgent("deps-sweep-daily", "dots");
+    expect(new AdminState(await testSettingsStore(env.db)).getCronJobAgent("deps-sweep-daily")).toBe("dots");
+    await env.state.setCronJobAgent("deps-sweep-daily", null);
     expect(env.state.getCronJobAgent("deps-sweep-daily")).toBeNull();
     expect(env.state.getCronJobAgentFallbackMinutes()).toBe(180);
-    env.state.setCronJobAgentFallbackMinutes(30);
-    expect(new AdminState(env.db).getCronJobAgentFallbackMinutes()).toBe(30);
-    expect(() => env.state.setCronJobAgentFallbackMinutes(0)).toThrow();
+    await env.state.setCronJobAgentFallbackMinutes(30);
+    expect(new AdminState(await testSettingsStore(env.db)).getCronJobAgentFallbackMinutes()).toBe(30);
+    await expect(env.state.setCronJobAgentFallbackMinutes(0)).rejects.toThrow();
   });
 
-  it("migrates a renamed cron job override without losing a custom template", () => {
-    env.state.setCronJobOverride("ludiars-review-daily", "custom-review-template");
+  it("migrates a renamed cron job override without losing a custom template", async () => {
+    await env.state.setCronJobOverride("ludiars-review-daily", "custom-review-template");
 
-    env.state.migrateCronJobOverride(
+    await env.state.migrateCronJobOverride(
       "ludiars-review-daily",
       "ludiars-review-weekly",
       "ludiars-review-daily",
@@ -112,10 +112,10 @@ describe("AdminState", () => {
     expect(env.state.getCronJobOverride("ludiars-review-weekly")).toBe("custom-review-template");
   });
 
-  it("replaces a retired cron default while migrating its override", () => {
-    env.state.setCronJobOverride("ludiars-review-daily", "ludiars-review-daily");
+  it("replaces a retired cron default while migrating its override", async () => {
+    await env.state.setCronJobOverride("ludiars-review-daily", "ludiars-review-daily");
 
-    env.state.migrateCronJobOverride(
+    await env.state.migrateCronJobOverride(
       "ludiars-review-daily",
       "ludiars-review-weekly",
       "ludiars-review-daily",
@@ -126,11 +126,11 @@ describe("AdminState", () => {
     expect(env.state.getCronJobOverride("ludiars-review-weekly")).toBe("ludiars-review-weekly");
   });
 
-  it("keeps an existing override for the renamed cron job", () => {
-    env.state.setCronJobOverride("ludiars-review-daily", "stale-custom-template");
-    env.state.setCronJobOverride("ludiars-review-weekly", "current-custom-template");
+  it("keeps an existing override for the renamed cron job", async () => {
+    await env.state.setCronJobOverride("ludiars-review-daily", "stale-custom-template");
+    await env.state.setCronJobOverride("ludiars-review-weekly", "current-custom-template");
 
-    env.state.migrateCronJobOverride(
+    await env.state.migrateCronJobOverride(
       "ludiars-review-daily",
       "ludiars-review-weekly",
       "ludiars-review-daily",
@@ -141,119 +141,124 @@ describe("AdminState", () => {
     expect(env.state.getCronJobOverride("ludiars-review-weekly")).toBe("current-custom-template");
   });
 
-  it("workspace roots: multi set / get + primary + dedupe + legacy fallback", () => {
+  it("workspace roots: multi set / get + primary + dedupe + legacy fallback", async () => {
     // 既定 (config) フォールバック。
-    const withDefaults = new AdminState(env.db, { workspaceRoots: ["E:\\Document\\Ars", "D:\\Other"] });
+    const withDefaults = new AdminState(await testSettingsStore(env.db), { workspaceRoots: ["E:\\Document\\Ars", "D:\\Other"] });
     expect(withDefaults.getWorkspaceRoots()).toEqual(["E:\\Document\\Ars", "D:\\Other"]);
     expect(withDefaults.getWorkspaceRoot()).toBe("E:\\Document\\Ars");
 
     // 複数設定 + 重複/空除去 (正規化パスで dedup)。
-    env.state.setWorkspaceRoots(["E:\\A", "  ", "E:/A/", "F:\\B"]);
+    await env.state.setWorkspaceRoots(["E:\\A", "  ", "E:/A/", "F:\\B"]);
     expect(env.state.getWorkspaceRoots()).toEqual(["E:\\A", "F:\\B"]);
     expect(env.state.getWorkspaceRoot()).toBe("E:\\A");
     // 別インスタンスでも永続値が読める。
-    expect(new AdminState(env.db).getWorkspaceRoots()).toEqual(["E:\\A", "F:\\B"]);
+    expect(new AdminState(await testSettingsStore(env.db)).getWorkspaceRoots()).toEqual(["E:\\A", "F:\\B"]);
 
     // 単一 setter は配列キーを [value] に上書き。
-    env.state.setWorkspaceRoot("G:\\Solo");
+    await env.state.setWorkspaceRoot("G:\\Solo");
     expect(env.state.getWorkspaceRoots()).toEqual(["G:\\Solo"]);
   });
 
-  it("workspace roots: legacy single key migrates to list", () => {
+  it("workspace roots: legacy single key migrates to list", async () => {
     // 旧 UI が書いた single key だけがある DB をシミュレート。
     env.db.prepare(`INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)`).run(
       "admin.workspace_root",
       "E:\\Legacy",
     );
-    expect(new AdminState(env.db).getWorkspaceRoots()).toEqual(["E:\\Legacy"]);
+    expect(new AdminState(await testSettingsStore(env.db)).getWorkspaceRoots()).toEqual(["E:\\Legacy"]);
   });
 
-  it("reaction_workflow_enabled defaults from constructor + round-trips", () => {
+  it("reaction_workflow_enabled defaults from constructor + round-trips", async () => {
     expect(env.state.getReactionWorkflowEnabled()).toBe(false);
-    const withDefault = new AdminState(env.db, { reactionWorkflowEnabled: true });
+    const withDefault = new AdminState(await testSettingsStore(env.db), { reactionWorkflowEnabled: true });
     expect(withDefault.getReactionWorkflowEnabled()).toBe(true);
-    withDefault.setReactionWorkflowEnabled(false);
-    expect(new AdminState(env.db, { reactionWorkflowEnabled: true }).getReactionWorkflowEnabled()).toBe(false);
+    await withDefault.setReactionWorkflowEnabled(false);
+    expect(new AdminState(await testSettingsStore(env.db), { reactionWorkflowEnabled: true }).getReactionWorkflowEnabled()).toBe(false);
   });
 
   // 発火ユーザの allowlist は AdminState から撤去済み (社員名簿 staff_members が正本)。
   // 権限判定の回帰テストは tests/staff-api.test.ts と src/staff/roles.test.ts が担う。
 
-  it("cc_workflow_enabled defaults from constructor + round-trips", () => {
+  it("cc_workflow_enabled defaults from constructor + round-trips", async () => {
     expect(env.state.getCcWorkflowEnabled()).toBe(false);
-    const withDefault = new AdminState(env.db, { ccWorkflowEnabled: true });
+    const withDefault = new AdminState(await testSettingsStore(env.db), { ccWorkflowEnabled: true });
     expect(withDefault.getCcWorkflowEnabled()).toBe(true);
-    withDefault.setCcWorkflowEnabled(false);
-    expect(new AdminState(env.db, { ccWorkflowEnabled: true }).getCcWorkflowEnabled()).toBe(false);
+    await withDefault.setCcWorkflowEnabled(false);
+    expect(new AdminState(await testSettingsStore(env.db), { ccWorkflowEnabled: true }).getCcWorkflowEnabled()).toBe(false);
   });
 
   // 既定 ON。 レビュー発火が黙って無くなる状態を作らないため、 明示 OFF だけが止める。
-  it("revisor_auto_submit_enabled defaults to on + round-trips", () => {
+  it("revisor_auto_submit_enabled defaults to on + round-trips", async () => {
     expect(env.state.getRevisorAutoSubmitEnabled()).toBe(true);
-    env.state.setRevisorAutoSubmitEnabled(false);
-    expect(new AdminState(env.db).getRevisorAutoSubmitEnabled()).toBe(false);
-    env.state.setRevisorAutoSubmitEnabled(true);
-    expect(new AdminState(env.db, { revisorAutoSubmitEnabled: false }).getRevisorAutoSubmitEnabled()).toBe(true);
+    await env.state.setRevisorAutoSubmitEnabled(false);
+    expect(new AdminState(await testSettingsStore(env.db)).getRevisorAutoSubmitEnabled()).toBe(false);
+    await env.state.setRevisorAutoSubmitEnabled(true);
+    expect(new AdminState(await testSettingsStore(env.db), { revisorAutoSubmitEnabled: false }).getRevisorAutoSubmitEnabled()).toBe(true);
   });
 
-  it("reaction emoji overrides upsert / delete / persist", () => {
-    env.state.setReactionEmojiOverride("🔥", "start-impl");
-    env.state.setReactionEmojiOverride("🧊", "memoria-note");
-    expect(new AdminState(env.db).getReactionEmojiOverrides()).toEqual({ "🔥": "start-impl", "🧊": "memoria-note" });
-    env.state.deleteReactionEmojiOverride("🔥");
+  it("reaction emoji overrides upsert / delete / persist", async () => {
+    await env.state.setReactionEmojiOverride("🔥", "start-impl");
+    await env.state.setReactionEmojiOverride("🧊", "memoria-note");
+    expect(new AdminState(await testSettingsStore(env.db)).getReactionEmojiOverrides()).toEqual({ "🔥": "start-impl", "🧊": "memoria-note" });
+    await env.state.deleteReactionEmojiOverride("🔥");
     expect(env.state.getReactionEmojiOverrides()).toEqual({ "🧊": "memoria-note" });
   });
 
-  it("lictor mode validates + dev path falls back to default", () => {
-    const s = new AdminState(env.db, { lictorDevPath: "E:\\Document\\Ars\\Lictor" });
+  it("lictor mode validates + dev path falls back to default", async () => {
+    const s = new AdminState(await testSettingsStore(env.db), { lictorDevPath: "E:\\Document\\Ars\\Lictor" });
     expect(s.getLictorMode()).toBe("auto");
     expect(s.getLictorDevPath()).toBe("E:\\Document\\Ars\\Lictor");
-    s.setLictorMode("prod");
-    s.setLictorProdExe(" C:\\lictor.exe ");
-    expect(new AdminState(env.db, { lictorDevPath: "x" }).getLictorMode()).toBe("prod");
+    await s.setLictorMode("prod");
+    await s.setLictorProdExe(" C:\\lictor.exe ");
+    expect(new AdminState(await testSettingsStore(env.db), { lictorDevPath: "x" }).getLictorMode()).toBe("prod");
     expect(s.getLictorProdExe()).toBe("C:\\lictor.exe");
-    expect(() => s.setLictorMode("bogus")).toThrow();
+    await expect(s.setLictorMode("bogus")).rejects.toThrow();
   });
 
-  it("corrupt schema_meta value falls back to default", () => {
+  it("corrupt schema_meta value falls back to default", async () => {
     env.db
       .prepare(`INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)`)
       .run("admin.daily_token_budget", "not-a-number");
+    await refreshTestConfig(env.db);
     expect(env.state.getDailyTokenBudget()).toBe(0);
   });
 
-  it("encrypts persisted user settings and migrates legacy plaintext", () => {
+  it("encrypts persisted user settings and migrates legacy plaintext", async () => {
     const box = new SecretBox(randomBytes(32));
-    const encrypted = new AdminState(env.db, {}, box);
-    encrypted.setDailyTokenBudget(50_000);
+    const encrypted = new AdminState(await testSettingsStore(env.db), {}, box);
+    await encrypted.setDailyTokenBudget(50_000);
     const raw = env.db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get("admin.daily_token_budget") as { value: string };
     expect(isEncrypted(raw.value)).toBe(true);
     expect(raw.value).not.toContain("50000");
-    expect(new AdminState(env.db, {}, box).getDailyTokenBudget()).toBe(50_000);
+    expect(new AdminState(await testSettingsStore(env.db), {}, box).getDailyTokenBudget()).toBe(50_000);
 
     env.db.prepare(`INSERT OR REPLACE INTO schema_meta(key, value) VALUES (?, ?)`).run("admin.reaper_session_end_grace_sec", "180");
+    await refreshTestConfig(env.db);
     expect(encrypted.getReaperSessionEndGraceSec()).toBe(180);
-    const migrated = env.db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get("admin.reaper_session_end_grace_sec") as { value: string };
-    expect(isEncrypted(migrated.value)).toBe(true);
+    // 平文の値は読んだ後に (読み出しを待たせずに) 暗号化して書き戻す。
+    await vi.waitFor(() => {
+      const migrated = env.db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get("admin.reaper_session_end_grace_sec") as { value: string };
+      expect(isEncrypted(migrated.value)).toBe(true);
+    });
   });
 
-  it("session-end reaper grace defaults, persists, and rejects invalid values", () => {
+  it("session-end reaper grace defaults, persists, and rejects invalid values", async () => {
     expect(env.state.getReaperSessionEndGraceSec()).toBe(300);
-    expect(new AdminState(env.db, { reaperSessionEndGraceSec: 240 }).getReaperSessionEndGraceSec()).toBe(240);
-    env.state.setReaperSessionEndGraceSec(180);
-    expect(new AdminState(env.db).getReaperSessionEndGraceSec()).toBe(180);
-    expect(() => env.state.setReaperSessionEndGraceSec(0)).toThrow();
+    expect(new AdminState(await testSettingsStore(env.db), { reaperSessionEndGraceSec: 240 }).getReaperSessionEndGraceSec()).toBe(240);
+    await env.state.setReaperSessionEndGraceSec(180);
+    expect(new AdminState(await testSettingsStore(env.db)).getReaperSessionEndGraceSec()).toBe(180);
+    await expect(env.state.setReaperSessionEndGraceSec(0)).rejects.toThrow();
   });
 
-  it("delegation watchdog unstarted threshold persists and rejects invalid values", () => {
+  it("delegation watchdog unstarted threshold persists and rejects invalid values", async () => {
     expect(env.state.getDelegationWatchdogUnstartedSec()).toBe(300);
-    env.state.setDelegationWatchdogUnstartedSec(120);
-    expect(new AdminState(env.db).getDelegationWatchdogUnstartedSec()).toBe(120);
-    expect(() => env.state.setDelegationWatchdogUnstartedSec(0)).toThrow();
+    await env.state.setDelegationWatchdogUnstartedSec(120);
+    expect(new AdminState(await testSettingsStore(env.db)).getDelegationWatchdogUnstartedSec()).toBe(120);
+    await expect(env.state.setDelegationWatchdogUnstartedSec(0)).rejects.toThrow();
   });
 
-  it("workspace_root / github_org fall back to constructor defaults when unset", () => {
-    const withDefaults = new AdminState(env.db, {
+  it("workspace_root / github_org fall back to constructor defaults when unset", async () => {
+    const withDefaults = new AdminState(await testSettingsStore(env.db), {
       workspaceRoot: "E:\\Document\\Ars",
       githubOrg: "LUDIARS",
     });
@@ -261,22 +266,22 @@ describe("AdminState", () => {
     expect(withDefaults.getGithubOrg()).toBe("LUDIARS");
   });
 
-  it("setWorkspaceRoot / setGithubOrg override defaults and persist (trimmed)", () => {
-    const withDefaults = new AdminState(env.db, {
+  it("setWorkspaceRoot / setGithubOrg override defaults and persist (trimmed)", async () => {
+    const withDefaults = new AdminState(await testSettingsStore(env.db), {
       workspaceRoot: "E:\\Document\\Ars",
       githubOrg: "LUDIARS",
     });
-    withDefaults.setWorkspaceRoot("  D:\\work  ");
-    withDefaults.setGithubOrg(" ACME ");
-    const second = new AdminState(env.db, { workspaceRoot: "E:\\Document\\Ars", githubOrg: "LUDIARS" });
+    await withDefaults.setWorkspaceRoot("  D:\\work  ");
+    await withDefaults.setGithubOrg(" ACME ");
+    const second = new AdminState(await testSettingsStore(env.db), { workspaceRoot: "E:\\Document\\Ars", githubOrg: "LUDIARS" });
     expect(second.getWorkspaceRoot()).toBe("D:\\work");
     expect(second.getGithubOrg()).toBe("ACME");
   });
 
-  it("blank workspace_root / github_org revert to defaults", () => {
-    const withDefaults = new AdminState(env.db, { workspaceRoot: "E:\\Document\\Ars", githubOrg: "LUDIARS" });
-    withDefaults.setWorkspaceRoot("D:\\work");
-    withDefaults.setWorkspaceRoot("   ");
+  it("blank workspace_root / github_org revert to defaults", async () => {
+    const withDefaults = new AdminState(await testSettingsStore(env.db), { workspaceRoot: "E:\\Document\\Ars", githubOrg: "LUDIARS" });
+    await withDefaults.setWorkspaceRoot("D:\\work");
+    await withDefaults.setWorkspaceRoot("   ");
     expect(withDefaults.getWorkspaceRoot()).toBe("E:\\Document\\Ars");
   });
 });

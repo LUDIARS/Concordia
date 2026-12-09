@@ -4,10 +4,12 @@ import { loadConfig } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
 import { reportBuildStaleness } from "./runtime/build-freshness.js";
 import { openDbPort, closeDb } from "./db/index.js";
-import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { makeDiscordConfigRepo } from "./db/discord-repo.js";
 import { AdminState } from "./admin/state.js";
+import { PortSettingsStore } from "./admin/settings-store.js";
+import { startKvConfigRefresh } from "./db/kv-config-table.js";
+import type { WorkerLeaseHandle } from "./shared/worker-lease.js";
 import { createCostRuntime, startCostWorkerLease } from "./bootstrap/cost.js";
 import { loadSecretBox } from "./shared/secret-box.js";
 import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
@@ -44,25 +46,27 @@ async function main(): Promise<void> {
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
   const cfg = loadConfig();
-  // DB は口の上で開く (migration も口の上で当てる)。 cost の repo は口を使う。 まだ同期で書かれた repo
-  // (セッション・Discord 設定・管理設定) へは、 移行の間の橋渡しで同じ接続を渡す (spec/design/db-port.md §5)。
+  // DB は口の上で開く (migration も口の上で当てる)。 repo はすべて口を使う (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
-  const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(dbPort);
-  const configRepo = makeDiscordConfigRepo(db);
+  const configRepo = makeDiscordConfigRepo(dbPort);
+  // 設定の表は写しから同期で読む。 別のプロセスの書き込みは 5 秒おきに読み直す。
+  const settingsStore = new PortSettingsStore(dbPort);
+  await Promise.all([settingsStore.ready, configRepo.ready]);
+  const stopSettingsRefresh = startKvConfigRefresh(dbPort, undefined, (message) => log.warn(message));
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,
     keyFile: join(process.cwd(), "concordia.secret.key"),
   });
   const workspaceRootDefault = cfg.workspaceRoot || cfg.spawnDefaultCwd;
-  const adminState = new AdminState(db, {
+  const adminState = new AdminState(settingsStore, {
     workspaceRoot: workspaceRootDefault,
     workspaceRoots: cfg.workspaceRoots.length ? cfg.workspaceRoots : (workspaceRootDefault ? [workspaceRootDefault] : []),
     githubOrg: cfg.githubOrg,
     reactionWorkflowEnabled: process.env.CONCORDIA_REACTION_WORKFLOW === "1",
     lictorDevPath: workspaceRootDefault ? join(workspaceRootDefault, "Lictor") : "",
     reaperSessionEndGraceSec: cfg.reaperSessionEndGraceSec,
-  }, secretBox);
+  }, secretBox, (message) => log.warn(message));
 
   const runtime = createCostRuntime({
     db: dbPort,
@@ -70,22 +74,25 @@ async function main(): Promise<void> {
     getDailyTokenBudget: () => adminState.getDailyTokenBudget(),
     log,
   });
-  let lease: ReturnType<typeof startCostWorkerLease> | null = null;
+  let lease: WorkerLeaseHandle | null = null;
   let workflowWatch: ReturnType<typeof setInterval> | null = null;
   let shutdownPromise: Promise<void> | null = null;
   const shutdown = (): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
-    shutdownPromise = Promise.resolve().then(() => {
+    shutdownPromise = Promise.resolve().then(async () => {
       if (workflowWatch) clearInterval(workflowWatch);
       workflowWatch = null;
       runtime.stop();
-      lease?.stop();
+      stopSettingsRefresh();
+      const releasing = lease;
       lease = null;
+      // 行を手放す書き込みを終えてから DB を閉じる。
+      await releasing?.stop();
       closeDb();
     });
     return shutdownPromise;
   };
-  const observeLease = (activeLease: ReturnType<typeof startCostWorkerLease>): void => {
+  const observeLease = (activeLease: WorkerLeaseHandle): void => {
     void activeLease.lost.then((reason) => {
       log.error({ reason }, "cost worker lease lost; stopping sampler");
       return shutdown()
@@ -93,30 +100,45 @@ async function main(): Promise<void> {
         .finally(() => process.exit(1));
     });
   };
-  const syncWorkflow = (): void => {
+  // lease を取るのは非同期になった。 前の回が終わる前に次の回が来たら飛ばす (二重に lease を取らない)。
+  let syncing = false;
+  const syncWorkflow = async (): Promise<void> => {
+    if (syncing || shutdownPromise) return;
+    syncing = true;
+    try {
+      await syncWorkflowOnce();
+    } finally {
+      syncing = false;
+    }
+  };
+  const runSyncWorkflow = (): void => {
+    void syncWorkflow().catch((error: unknown) => log.warn({ err: (error as Error).message }, "cost worker workflow sync failed"));
+  };
+  const syncWorkflowOnce = async (): Promise<void> => {
     if (!adminState.isWorkflowEnabled("cost")) {
       if (runtime.isRunning()) runtime.stop();
       if (lease) {
-        lease.stop();
+        const releasing = lease;
         lease = null;
+        await releasing.stop();
       }
       return;
     }
     if (!lease) {
-      lease = startCostWorkerLease(configRepo);
+      lease = await startCostWorkerLease(configRepo);
       observeLease(lease);
     }
     if (!lease.owns()) return;
     if (!runtime.isRunning()) runtime.start();
   };
-  syncWorkflow();
+  await syncWorkflow();
   // この interval は「ワークフローの有効・無効を追う仕掛け」であると同時に、
   // このプロセスが生き続ける唯一の理由でもある。 unref すると、 lease の heartbeat
   // (worker-lease.ts も unref) と runtime のタイマー以外に event loop を保持する
   // ハンドルが無いため、 "cost worker started" を出した直後に exit 0 で正常終了する。
   // 姉妹 worker の chat-worker が unref で成立するのは backend への WebSocket が
   // ハンドルを持つからで、 cost worker には対応するものが無い。
-  workflowWatch = setInterval(syncWorkflow, 5_000);
+  workflowWatch = setInterval(runSyncWorkflow, 5_000);
   log.info("cost worker started");
 
   process.once("SIGINT", () => {

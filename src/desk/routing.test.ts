@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { TaskDocument } from "../taskflow/types.js";
 import { DESK_LAUNCH_CONFIRM_WINDOW_MS } from "./desk-request-policy.js";
 import type { DeskDelegationRun } from "./project-control-delegation.js";
@@ -22,11 +22,11 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
   const sessions: ProjectControlSession[] = [];
   const now = () => time;
   const id = () => String(++sequence);
-  const repo = new DeskRepository(makeTestDb());
+  const repo = new DeskRepository(testDbPort(makeTestDb()));
   const projects = () => [project, otherProject];
-  const projectControl = (target: typeof project) => currentProjectControl(sessions, repo.projectLaunch(target.code)?.spawn_id ?? null);
+  const projectControl = async (target: typeof project) => currentProjectControl(sessions, (await repo.projectLaunch(target.code))?.spawn_id ?? null);
   const service = new DeskService(repo, { now, id, isEnabled: () => true, projects,
-    canClaim: (sessionId, target) => projectControl(target)?.id === sessionId });
+    canClaim: async (sessionId, target) => (await projectControl(target))?.id === sessionId });
   const task = (requestId: string): TaskDocument => ({
     path: `actio:task-${requestId}`, repoPath: project.repoPath, title: "Cc", body: "依頼",
     frontmatter: { task: `task-${requestId}`, project: "Cc", kind: "実装", created: "2026-11-25", working_session_id: null },
@@ -53,10 +53,10 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
     projectControl, isProjectControl: (sessionId) => controllers.has(sessionId),
     launch, findSessionBySpawnId: (spawnId) => sessions.find((session) => session.spawnId === spawnId)?.id ?? null,
     delegationRun: (requestId) => runs.get(requestId) ?? null, delegate,
-    residentCapacity: async () => () => true, canDeliver: () => true, deliver, onChange: () => {}, logError: () => {},
+    residentCapacity: async () => async () => true, canDeliver: () => true, deliver, onChange: () => {}, logError: () => {},
   });
-  const submit = (body: string, key = "web:abcdefgh") => {
-    const outcome = service.submit({ requestKey: key, requester: "author", provider: "claude", body });
+  const submit = async (body: string, key = "web:abcdefgh") => {
+    const outcome = await service.submit({ requestKey: key, requester: "author", provider: "claude", body });
     if (outcome.kind !== "created" && outcome.kind !== "existing") throw new Error(outcome.kind);
     return outcome.request.id;
   };
@@ -66,20 +66,20 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
     await dispatcher.settle();
   };
   const drainDue = async () => {
-    for (let count = 0; repo.dueForRouting(now()); count++) {
+    for (let count = 0; await repo.dueForRouting(now()); count++) {
       if (count === 20) throw new Error("Desk routing did not settle");
       await tick();
     }
   };
-  const advanceToRetry = (requestId: string) => {
-    const retryAt = repo.find(requestId)?.retry_at;
+  const advanceToRetry = async (requestId: string) => {
+    const retryAt = (await repo.find(requestId))?.retry_at;
     if (retryAt === undefined) throw new Error(`Missing retry time for Desk request ${requestId}`);
     time = Math.max(time, retryAt);
   };
   return { repo, service, createTask, delegate, deliver, launch, sessions, submit, tick, tasks, runs, drainDue,
     advanceToRetry,
-    register(id: string, idle = true) {
-      const session = { id, idle, spawnId: repo.projectLaunch(project.code)?.spawn_id ?? null };
+    async register(id: string, idle = true) {
+      const session = { id, idle, spawnId: (await repo.projectLaunch(project.code))?.spawn_id ?? null };
       controllers.add(id);
       sessions.push(session);
       return session;
@@ -88,26 +88,26 @@ function setup(options: { launch?: DeskRoutingPorts["launch"] } = {}) {
 }
 
 export async function observeDeskCapacity(h: Awaited<ReturnType<typeof setup>>) {
-  const first = h.submit("[Cc] 先");
+  const first = await h.submit("[Cc] 先");
   await h.tick();
-  h.register("control");
-  h.advanceToRetry(first);
+  await h.register("control");
+  await h.advanceToRetry(first);
   await h.drainDue();
-  const second = h.submit("[Cc] 次", "web:abcdefgh2");
+  const second = await h.submit("[Cc] 次", "web:abcdefgh2");
   await h.drainDue();
-  const third = h.submit("[Cc] 後", "web:abcdefgh3");
+  const third = await h.submit("[Cc] 後", "web:abcdefgh3");
   await h.drainDue();
 
   const deliveries = () => h.deliver.mock.calls.map((call) => call[1] as string);
   const beforeCompletion = deliveries();
-  const thirdDelivery = h.repo.find(third)?.delivery;
-  h.tasks.get(h.repo.find(first)!.task_reference!)!.runtime!.status = "done";
-  h.advanceToRetry(first);
+  const thirdDelivery = (await h.repo.find(third))?.delivery;
+  h.tasks.get((await h.repo.find(first))!.task_reference!)!.runtime!.status = "done";
+  await h.advanceToRetry(first);
   await h.drainDue();
-  h.advanceToRetry(third);
+  await h.advanceToRetry(third);
   await h.drainDue();
   return { requestIds: [first, second, third], beforeCompletion, thirdDelivery,
-    firstState: h.repo.find(first)?.state, afterCompletion: deliveries() };
+    firstState: (await h.repo.find(first))?.state, afterCompletion: deliveries() };
 }
 // @ts-expect-error augur-inject
 observeDeskCapacity = contract(observeDeskCapacity, { ...augurContract_a3b2cc89, contractId: 'desk-capacity-test-C-103', mode: 'observe', sample: 1, where: 'src/desk/routing.test.ts:88', rule: 'contract-wrap', id: 'a3b2cc89' }); /* augur-inject:contract-wrap:a3b2cc89 */
@@ -126,23 +126,23 @@ describe("Actio 依頼のルーティング", () => {
 
   it("曖昧な本文は判断待ちに置き、明示指定の後にだけタスクを作る", async () => {
     const h = setup();
-    const request = h.submit("Cc と Actio を比較");
+    const request = await h.submit("Cc と Actio を比較");
     expect(resolveDeskProject("[Cc] Cc と Actio を比較", [project, otherProject])).toBe(project);
     await h.tick();
-    expect(h.repo.find(request)?.routing_issue).toBe("project");
+    expect((await h.repo.find(request))?.routing_issue).toBe("project");
     expect(h.createTask).not.toHaveBeenCalled();
-    expect(h.service.selectProject(request, "Cc")?.project_code).toBe("Cc");
+    expect((await h.service.selectProject(request, "Cc"))?.project_code).toBe("Cc");
     await h.tick();
     expect(h.createTask).toHaveBeenCalledOnce();
-    expect(h.repo.find(request)?.task_reference).toBe("actio:task-1");
+    expect((await h.repo.find(request))?.task_reference).toBe("actio:task-1");
   });
 
   it("同じ受付からタスクを一度作り、専任管制が承認したら子に委託する", async () => {
     const h = setup();
-    const request = h.submit("[Cc] 依頼");
-    expect(h.submit("[Cc] 依頼")).toBe(request);
+    const request = await h.submit("[Cc] 依頼");
+    expect(await h.submit("[Cc] 依頼")).toBe(request);
     await h.tick();
-    const controller = h.register("control", false);
+    const controller = await h.register("control", false);
     await h.tick(10_000);
     await h.tick();
     await h.tick();
@@ -161,9 +161,9 @@ describe("Actio 依頼のルーティング", () => {
 
   it("管制交代後に同じ依頼を渡し、旧管制が復帰しても既存の子を重複起動しない", async () => {
     const h = setup();
-    const request = h.submit("[Cc] 依頼");
+    const request = await h.submit("[Cc] 依頼");
     await h.tick();
-    const old = h.register("old");
+    const old = await h.register("old");
     await h.tick(10_000);
     await h.tick();
     await h.tick();
@@ -174,7 +174,7 @@ describe("Actio 依頼のルーティング", () => {
     await h.tick(60_000);
     expect(await h.service.claim(request, "old")).toBeNull();
     await h.tick();
-    h.register("new");
+    await h.register("new");
     h.sessions.push(old);
     await h.tick(10_000);
     await h.tick();
@@ -188,13 +188,13 @@ describe("Actio 依頼のルーティング", () => {
 
   it("確認待ちの起動を同一プロジェクトで重ねず期限切れを記録する", async () => {
     const h = setup();
-    const first = h.submit("[Cc] 先");
-    h.submit("[Cc] 後", "web:abcdefgh2");
+    const first = await h.submit("[Cc] 先");
+    await h.submit("[Cc] 後", "web:abcdefgh2");
     await h.tick();
     await h.tick();
     expect(h.launch).toHaveBeenCalledOnce();
     await h.tick(DESK_LAUNCH_CONFIRM_WINDOW_MS + 1);
-    expect(h.repo.find(first)).toMatchObject({ state: "launch_failed", routing_issue: "launch" });
+    expect(await h.repo.find(first)).toMatchObject({ state: "launch_failed", routing_issue: "launch" });
   });
 
   it("受付待ちの 2 件が枠を保持し、完了後に次の依頼を届ける", async () => {
@@ -207,9 +207,9 @@ describe("Actio 依頼のルーティング", () => {
 
   it("終了した子の失敗を 1 回だけ再委託する", async () => {
     const h = setup();
-    const request = h.submit("[Cc] 依頼");
+    const request = await h.submit("[Cc] 依頼");
     await h.tick();
-    h.register("control");
+    await h.register("control");
     await h.tick(10_000);
     await h.tick();
     await h.tick();
@@ -224,6 +224,6 @@ describe("Actio 依頼のルーティング", () => {
     h.runs.get(request)!.state = "retryable";
     await h.tick(60_000);
     expect(h.delegate).toHaveBeenCalledTimes(2);
-    expect(h.repo.find(request)?.routing_issue).toBe("delivery");
+    expect((await h.repo.find(request))?.routing_issue).toBe("delivery");
   });
 });

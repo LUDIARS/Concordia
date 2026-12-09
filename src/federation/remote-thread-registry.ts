@@ -28,15 +28,19 @@ export interface RemoteThreadEntry {
 export interface RemoteThreadRegistry {
   find(channelId: string): RemoteThreadEntry | null;
   /** 新規に記録できたら true (既にあれば false = 再送)。 */
-  record(channelId: string, entry: RemoteThreadEntry): boolean;
+  record(channelId: string, entry: RemoteThreadEntry): Promise<boolean>;
   /** 記録を消す。起動に失敗したスレッドを、次の spawn で起動し直せるようにする。 */
-  forget(channelId: string): void;
+  forget(channelId: string): Promise<void>;
 }
 
-export function createRemoteThreadRegistry(store: Pick<SettingsStore, "get" | "set">, key: string): RemoteThreadRegistry {
-  const read = (): Record<string, RemoteThreadEntry> => {
+/**
+ * 読み取りは設定の写しから、 書き込みは書き込みのトランザクションで DB の値を読み直して書き戻す
+ * (別のプロセスの書き込みを古い写しで消さない。 src/admin/settings-store.ts)。
+ */
+export function createRemoteThreadRegistry(store: Pick<SettingsStore, "get" | "transaction">, key: string): RemoteThreadRegistry {
+  const parse = (raw: string | null): Record<string, RemoteThreadEntry> => {
     try {
-      const value = JSON.parse(store.get(key) ?? "{}") as unknown;
+      const value = JSON.parse(raw ?? "{}") as unknown;
       return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, RemoteThreadEntry> : {};
     } catch {
       return {};
@@ -44,22 +48,26 @@ export function createRemoteThreadRegistry(store: Pick<SettingsStore, "get" | "s
   };
   return {
     find(channelId) {
-      const entry = read()[channelId];
+      const entry = parse(store.get(key))[channelId];
       return entry && typeof entry.guildId === "string" ? entry : null;
     },
     record(channelId, entry) {
-      const all = read();
-      if (all[channelId]) return false;
-      all[channelId] = entry;
-      const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, REMOTE_THREAD_LIMIT);
-      store.set(key, JSON.stringify(Object.fromEntries(kept)));
-      return true;
+      return store.transaction(async (tx) => {
+        const all = parse(await tx.get(key));
+        if (all[channelId]) return false;
+        all[channelId] = entry;
+        const kept = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, REMOTE_THREAD_LIMIT);
+        await tx.set(key, JSON.stringify(Object.fromEntries(kept)));
+        return true;
+      });
     },
-    forget(channelId) {
-      const all = read();
-      if (!all[channelId]) return;
-      delete all[channelId];
-      store.set(key, JSON.stringify(all));
+    async forget(channelId) {
+      await store.transaction(async (tx) => {
+        const all = parse(await tx.get(key));
+        if (!all[channelId]) return;
+        delete all[channelId];
+        await tx.set(key, JSON.stringify(all));
+      });
     },
   };
 }

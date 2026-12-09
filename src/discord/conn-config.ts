@@ -13,7 +13,7 @@
  * 共有しているため、 接続設定のキーは衝突回避で `conn_` prefix を付ける。
  */
 
-import type { DiscordConfigRepo } from "../db/discord-repo.js";
+import type { DiscordConfigOps, DiscordConfigRepo } from "../db/discord-repo.js";
 import type { SecretBox } from "../shared/secret-box.js";
 import { isEncrypted } from "../shared/secret-box.js";
 import { readDiscordEnv, type DiscordEnv } from "./types.js";
@@ -57,12 +57,12 @@ export interface DiscordConfigPatch {
   messageOptimizationEnabled?: boolean;
 }
 
-/** DB 値を復号する。旧平文は読出し時に暗号化して移行する。 */
+/** DB 値を復号する。旧平文は読出し時に暗号化して移行する (書き戻しは読み出しを待たせない。 平文のままなら書き戻す)。 */
 function decryptStored(repo: DiscordConfigRepo, box: SecretBox, key: string): string | null {
   const stored = repo.get(key);
   if (stored === null) return null;
   if (!isEncrypted(stored)) {
-    repo.set(key, box.encrypt(stored));
+    void repo.compareAndSwap(key, stored, box.encrypt(stored)).catch(() => undefined);
     return stored;
   }
   try {
@@ -135,38 +135,41 @@ export function setDiscordConfig(
   repo: DiscordConfigRepo,
   box: SecretBox,
   patch: DiscordConfigPatch,
-): void {
-  if (patch.enabled !== undefined) {
-    repo.set(K_ENABLED, box.encrypt(patch.enabled ? "1" : "0"));
-  }
-  if (patch.permissionRequestsEnabled !== undefined) {
-    repo.set(K_PERMISSION_REQUESTS, box.encrypt(patch.permissionRequestsEnabled ? "1" : "0"));
-  }
-  if (patch.messageOptimizationEnabled !== undefined) {
-    repo.set(K_MESSAGE_OPTIMIZATION, box.encrypt(patch.messageOptimizationEnabled ? "1" : "0"));
-  }
-  applyStringField(repo, box, K_GUILD, patch.guildId);
-  applyStringField(repo, box, K_APP, patch.applicationId);
-  applySecretField(repo, box, K_TOKEN, patch.token);
+): Promise<void> {
+  // patch のキーをまとめて 1 つのトランザクションで書く (半分だけ書かれた設定を残さない)。
+  return repo.transaction(async (ops) => {
+    if (patch.enabled !== undefined) {
+      await ops.set(K_ENABLED, box.encrypt(patch.enabled ? "1" : "0"));
+    }
+    if (patch.permissionRequestsEnabled !== undefined) {
+      await ops.set(K_PERMISSION_REQUESTS, box.encrypt(patch.permissionRequestsEnabled ? "1" : "0"));
+    }
+    if (patch.messageOptimizationEnabled !== undefined) {
+      await ops.set(K_MESSAGE_OPTIMIZATION, box.encrypt(patch.messageOptimizationEnabled ? "1" : "0"));
+    }
+    await applyStringField(ops, box, K_GUILD, patch.guildId);
+    await applyStringField(ops, box, K_APP, patch.applicationId);
+    await applySecretField(ops, box, K_TOKEN, patch.token);
+  });
 }
 
-function applyStringField(repo: DiscordConfigRepo, box: SecretBox, key: string, value: string | null | undefined): void {
+async function applyStringField(repo: DiscordConfigOps, box: SecretBox, key: string, value: string | null | undefined): Promise<void> {
   if (value === undefined) return;
   const v = value?.trim() ?? "";
-  if (v) repo.set(key, box.encrypt(v));
-  else repo.delete(key);
+  if (v) await repo.set(key, box.encrypt(v));
+  else await repo.delete(key);
 }
 
-function applySecretField(
-  repo: DiscordConfigRepo,
+async function applySecretField(
+  repo: DiscordConfigOps,
   box: SecretBox,
   key: string,
   value: string | null | undefined,
-): void {
+): Promise<void> {
   if (value === undefined) return;
   const v = value?.trim() ?? "";
-  if (v) repo.set(key, box.encrypt(v));
-  else repo.delete(key);
+  if (v) await repo.set(key, box.encrypt(v));
+  else await repo.delete(key);
 }
 
 /** redact 済み状態 (GET 用)。 token 値は返さない。 */

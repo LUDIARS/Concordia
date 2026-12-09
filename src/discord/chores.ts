@@ -81,9 +81,9 @@ export async function startChoresDiscord(input: {
     if (!reply.reply || !channel) return;
     const noticeKey = `chores_window_notice:${run.id}`;
     // 結果不明の外部投稿は繰り返さない (pending のまま残す)。
-    if (!config.compareAndSwap(noticeKey, null, "pending")) return;
+    if (!await config.compareAndSwap(noticeKey, null, "pending")) return;
     await channel.send({ content: `雑務 ${run.id.slice(0, 8)} の回答を <#${threadId}> に投稿しました。`, ...reply });
-    config.compareAndSwap(noticeKey, "pending", "done");
+    await config.compareAndSwap(noticeKey, "pending", "done");
   };
   const deliver = async (): Promise<void> => {
     if (delivering || stopped) return;
@@ -114,7 +114,7 @@ export async function startChoresDiscord(input: {
         if (stopped) break;
         const posted = old ? await old.edit(card) : await channel.send({ ...card, ...choreCompletionReply(run, guild.id),
           nonce: BigInt(`0x${run.id.replaceAll("-", "").slice(0, 16)}`).toString(), enforceNonce: true });
-        forum.rememberWindowCard(run.id, posted.id);
+        await forum.rememberWindowCard(run.id, posted.id);
         await call(`/${run.id}/delivery`, { revision: run.revision, message_id: posted.id });
       }
     } catch (error) { if (!stopped) input.log.warn(`chores delivery failed: ${String(error)}`); }

@@ -9,21 +9,25 @@ import { findSettingDefinition } from "./definitions/index.js";
 import { settingStoreOf } from "./store-of.js";
 import type { SettingDefinition } from "./types.js";
 
-/** DB 側への書き込み口。 空値の指定は 「上書きを消す (env / 既定へ戻す)」 を意味する。 */
+/** 1 つのトランザクションの中で使う書き込み口。 空値の指定は 「上書きを消す (env / 既定へ戻す)」 を意味する。 */
+export interface SettingsDbWriteOps {
+  writeMeta(key: string, value: string): Promise<void>;
+  clearMeta(key: string): Promise<void>;
+  writeDiscord(key: string, value: string): Promise<void>;
+  clearDiscord(key: string): Promise<void>;
+  writeSlack(key: string, value: string): Promise<void>;
+  clearSlack(key: string): Promise<void>;
+  /** secret はここで暗号化して保存する (平文で DB に置かない)。 */
+  writeDiscordSecret(key: string, value: string): Promise<void>;
+  writeSlackSecret(key: string, value: string): Promise<void>;
+}
+
+/** DB 側への書き込み口。 */
 export interface SettingsDbWriter {
   /** 必要な保存先・暗号化 capability が揃っていなければ理由を返す。 */
   checkWritable(target: SettingsWriteTarget, requiresEncryption: boolean): string | null;
-  /** batch 内の全書き込みを同じ SQLite transaction で実行する。 */
-  transaction<T>(update: () => T): T;
-  writeMeta(key: string, value: string): void;
-  clearMeta(key: string): void;
-  writeDiscord(key: string, value: string): void;
-  clearDiscord(key: string): void;
-  writeSlack(key: string, value: string): void;
-  clearSlack(key: string): void;
-  /** secret はここで暗号化して保存する (平文で DB に置かない)。 */
-  writeDiscordSecret(key: string, value: string): void;
-  writeSlackSecret(key: string, value: string): void;
+  /** batch 内の全書き込みを 1 つの書き込みのトランザクションで行う。 update の中では ops だけを使い、 DB 以外を待たない。 */
+  transaction<T>(update: (ops: SettingsDbWriteOps) => Promise<T>): Promise<T>;
 }
 
 export type SettingUpdateError =
@@ -48,18 +52,18 @@ export type SettingPreparationResult =
   | { ok: false; error: SettingUpdateError };
 
 /** 更新 1 件を検証して永続化する。 */
-export function applySettingUpdate(
+export async function applySettingUpdate(
   key: string,
   value: unknown,
   writer: SettingsDbWriter,
-): SettingUpdateResult {
+): Promise<SettingUpdateResult> {
   const prepared = prepareSettingUpdate(key, value);
   if (!prepared.ok) return prepared;
   const unavailable = writer.checkWritable(prepared.update.target, requiresEncryption(prepared.update));
   if (unavailable) {
     return { ok: false, error: { code: "backend_unavailable", key, detail: unavailable } };
   }
-  persistSettingUpdate(prepared.update, writer);
+  await writer.transaction((ops) => persistSettingUpdate(prepared.update, ops));
   return { ok: true };
 }
 
@@ -176,19 +180,19 @@ function encodeValue(
   }
 }
 
-export function persistSettingUpdate(update: PreparedSettingUpdate, writer: SettingsDbWriter): void {
+export async function persistSettingUpdate(update: PreparedSettingUpdate, ops: SettingsDbWriteOps): Promise<void> {
   if (update.target === "discord") {
-    if (update.stored === null) writer.clearDiscord(update.dbKey);
-    else if (update.secret) writer.writeDiscordSecret(update.dbKey, update.stored);
-    else writer.writeDiscord(update.dbKey, update.stored);
+    if (update.stored === null) await ops.clearDiscord(update.dbKey);
+    else if (update.secret) await ops.writeDiscordSecret(update.dbKey, update.stored);
+    else await ops.writeDiscord(update.dbKey, update.stored);
     return;
   }
   if (update.target === "slack") {
-    if (update.stored === null) writer.clearSlack(update.dbKey);
-    else if (update.secret) writer.writeSlackSecret(update.dbKey, update.stored);
-    else writer.writeSlack(update.dbKey, update.stored);
+    if (update.stored === null) await ops.clearSlack(update.dbKey);
+    else if (update.secret) await ops.writeSlackSecret(update.dbKey, update.stored);
+    else await ops.writeSlack(update.dbKey, update.stored);
     return;
   }
-  if (update.stored === null) writer.clearMeta(update.dbKey);
-  else writer.writeMeta(update.dbKey, update.stored);
+  if (update.stored === null) await ops.clearMeta(update.dbKey);
+  else await ops.writeMeta(update.dbKey, update.stored);
 }

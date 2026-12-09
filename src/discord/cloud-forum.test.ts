@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { memoryDiscordConfig } from "../../tests/helpers/memory-config.js";
 import { ChannelType, type Guild, type Message } from "discord.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { ObservationStore } from "../cloud-observation/store.js";
 import { cloudForum } from "./cloud-forum.js";
 import { startCloudForum } from "./cloud-forum-runtime.js";
@@ -15,14 +15,7 @@ async function fixture() {
   const store = new ObservationStore(root);
   cleanups.push(async () => { store.close(); await rm(root, { recursive: true, force: true }); });
   const values = new Map<string, string>();
-  const config: DiscordConfigRepo = {
-    get: key => values.get(key) ?? null, set: (key, value) => { values.set(key, value); },
-    delete: key => { values.delete(key); }, all: () => Object.fromEntries(values),
-    compareAndSwap(key, expected, value) {
-      if ((values.get(key) ?? null) !== expected) return false;
-      if (value === null) values.delete(key); else values.set(key, value); return true;
-    },
-  };
+  const config = memoryDiscordConfig(values);
   const starter = { content: "", edit: vi.fn(async (card: { content: string }) => { starter.content = card.content; }) };
   const thread = { id: "thread", parentId: "forum", isThread: () => true,
     send: vi.fn(async (_card: unknown) => ({ id: "message" })), fetchStarterMessage: async () => starter };

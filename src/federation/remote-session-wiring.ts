@@ -63,7 +63,7 @@ export function hqDeliveryIdOf(metadata: string | null, registry: Pick<RemoteThr
 export function startRemoteSessionSite(input: {
   federation: RemoteSessionFederationPort;
   sessions: Pick<SessionsRepo, "findAllActive" | "findSession">;
-  settings: Pick<SettingsStore, "get" | "set">;
+  settings: Pick<SettingsStore, "get" | "transaction">;
   /** 自分自身の Cc (loopback)。 forum 起動と同じ /v1/admin/spawn-session を使う。 */
   concordiaUrl: string;
   buildPrompt(title: string, body: string, runtimeRules: readonly string[]): string;
@@ -88,8 +88,9 @@ export function startRemoteSessionSite(input: {
 }): { stop(): void; isHqLaunched(sessionId: string): Awaitable<boolean> } {
   if (!input.mirrorSessions) {
     // 映すのを止めているなら、 以前に映した投稿の台帳を捨てる (本社側の投稿は配備手順で消す)。
-    const cleared = clearSessionMirrors(input.settings, SITE_SESSION_MIRRORS_KEY);
-    if (cleared > 0) input.log.info(`site session mirror is off; cleared ${cleared} mirrored post record(s)`);
+    void clearSessionMirrors(input.settings, SITE_SESSION_MIRRORS_KEY)
+      .then((cleared) => { if (cleared > 0) input.log.info(`site session mirror is off; cleared ${cleared} mirrored post record(s)`); })
+      .catch((error) => input.log.warn(`site session mirror records could not be cleared: ${String(error)}`));
   }
   const site = createRemoteSessionSite({
     registry: createRemoteThreadRegistry(input.settings, SITE_REMOTE_THREADS_KEY),

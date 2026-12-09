@@ -1,11 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { makeTestDb } from "../../tests/helpers/db.js";
-import { makeSlackConfigRepo } from "../db/slack-config-repo.js";
+import { makeTestDb, testSlackConfig } from "../../tests/helpers/db.js";
 import { SecretBox } from "../shared/secret-box.js";
 import { slackAdminRouter, type SlackBotAdmin } from "./slack-admin.js";
 
-function makeApp() {
+async function makeApp() {
   const ok = async () => ({ ok: true, status: "started" });
   const admin: SlackBotAdmin = {
     start: vi.fn(ok),
@@ -14,7 +13,7 @@ function makeApp() {
     status: () => ({ running: true, embedded_enabled: true, last_status: "started", last_error: null }),
   };
   const app = slackAdminRouter({
-    config: makeSlackConfigRepo(makeTestDb()),
+    config: await testSlackConfig(makeTestDb()),
     secretBox: new SecretBox(randomBytes(32)),
     admin,
   });
@@ -29,7 +28,7 @@ const put = (body: unknown) => ({
 
 describe("slack admin member-map", () => {
   it("保存した対応表を返し、 bot は再接続しない", async () => {
-    const { app, admin } = makeApp();
+    const { app, admin } = await makeApp();
     const entries = [{ discord_user_id: "111111111111", slack_user_id: "UAAAA1111" }];
     const saved = await app.request("/member-map", put({ entries }));
     expect(saved.status).toBe(200);
@@ -39,7 +38,7 @@ describe("slack admin member-map", () => {
   });
 
   it("形式違反は 400", async () => {
-    const { app } = makeApp();
+    const { app } = await makeApp();
     const bad = await app.request("/member-map", put({ entries: [{ discord_user_id: "x", slack_user_id: "UAAAA1111" }] }));
     expect(bad.status).toBe(400);
     const unknownKey = await app.request("/member-map", put({ entries: [], extra: 1 }));
@@ -49,7 +48,7 @@ describe("slack admin member-map", () => {
 
 describe("slack admin always-invite", () => {
   it("保存した常時招待メンバーを返し、 bot は再接続しない", async () => {
-    const { app, admin } = makeApp();
+    const { app, admin } = await makeApp();
     const saved = await app.request("/always-invite", put({ user_ids: [" U9B7AE3SQ ", "U9B7AE3SQ"] }));
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({ user_ids: ["U9B7AE3SQ"] });
@@ -58,7 +57,7 @@ describe("slack admin always-invite", () => {
   });
 
   it("形式違反は 400、 空配列で解除する", async () => {
-    const { app } = makeApp();
+    const { app } = await makeApp();
     expect((await app.request("/always-invite", put({ user_ids: ["not-a-slack-id"] }))).status).toBe(400);
     await app.request("/always-invite", put({ user_ids: ["U9B7AE3SQ"] }));
     expect(await (await app.request("/always-invite", put({ user_ids: [] }))).json()).toEqual({ user_ids: [] });

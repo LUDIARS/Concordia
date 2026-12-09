@@ -4,17 +4,38 @@
 
 import type { Database } from "better-sqlite3";
 import type { DbQueryable } from "./port/types.js";
+import { kvConfigTable, type KvConfigOps } from "./kv-config-table.js";
 
 const nowSec = (): number => Math.floor(Date.now() / 1000);
 
 // ─── discord_config (key/value) ─────────────────────────────────────────
 
+/** トランザクションの中で使う discord_config の口 (scope の前置きは済ませてある)。 読み取りは DB を読む。 */
+export interface DiscordConfigOps {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  compareAndSwap(key: string, expected: string | null, value: string | null): Promise<boolean>;
+}
+
+/**
+ * 読み取り (`get`・`all`) は表の写しから同期で返す (src/db/kv-config-table.ts)。 別のプロセスの書き込みは
+ * 定期の読み直し (5 秒) の後に見える。 書き込みと比較して書く (`compareAndSwap`) は DB で行う。
+ */
 export interface DiscordConfigRepo {
   get(key: string): string | null;
-  set(key: string, value: string): void;
-  delete(key: string): void;
-  compareAndSwap(key: string, expected: string | null, value: string | null): boolean;
+  /** 写しではなく DB を読む。 */
+  read(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  compareAndSwap(key: string, expected: string | null, value: string | null): Promise<boolean>;
   all(): Record<string, string>;
+  /** 呼ぶ側が開いたトランザクションの中で書く口。 */
+  on(tx: DbQueryable): DiscordConfigOps;
+  /** 複数のキーの書き込み・読んで書き戻す更新を 1 つの書き込みのトランザクションで行う。 run の中では ops だけを使う。 */
+  transaction<T>(run: (ops: DiscordConfigOps) => Promise<T>): Promise<T>;
+  /** 写しを読み終えたら resolve する。 */
+  readonly ready: Promise<void>;
 }
 
 /**
@@ -26,54 +47,49 @@ export interface DiscordConfigRepo {
  * その scope のキーのみを prefix 除去して返す (ingress の resolveMetaKind 等が
  * scope 内で閉じる)。
  */
-export function makeDiscordConfigRepo(db: Database, scope = ""): DiscordConfigRepo {
+export function makeDiscordConfigRepo(db: DbQueryable, scope = ""): DiscordConfigRepo {
+  const table = kvConfigTable(db, "discord_config");
   const prefix = scope ? `${scope}::` : "";
   const k = (key: string): string => `${prefix}${key}`;
+  const scoped = (ops: KvConfigOps): DiscordConfigOps => ({
+    get: (key) => ops.get(k(key)),
+    set: (key, value) => ops.set(k(key), value),
+    delete: (key) => ops.delete(k(key)),
+    compareAndSwap: (key, expected, value) => ops.compareAndSwap(k(key), expected, value),
+  });
   return {
+    ready: table.ready,
     get(key) {
-      const row = db.prepare("SELECT value FROM discord_config WHERE key = ?").get(k(key)) as
-        | { value: string }
-        | undefined;
-      return row?.value ?? null;
+      return table.peek(k(key));
+    },
+    read(key) {
+      return table.read(k(key));
     },
     set(key, value) {
-      db.prepare(
-        `INSERT INTO discord_config (key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      ).run(k(key), value);
+      return table.set(k(key), value);
     },
     delete(key) {
-      db.prepare("DELETE FROM discord_config WHERE key = ?").run(k(key));
+      return table.delete(k(key));
     },
     compareAndSwap(key, expected, value) {
-      const target = k(key);
-      if (expected === null) {
-        if (value === null) return !db.prepare("SELECT 1 FROM discord_config WHERE key = ?").get(target);
-        return db.prepare(
-          `INSERT INTO discord_config(key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING`,
-        ).run(target, value).changes === 1;
-      }
-      if (value === null) {
-        return db.prepare("DELETE FROM discord_config WHERE key = ? AND value = ?")
-          .run(target, expected).changes === 1;
-      }
-      return db.prepare("UPDATE discord_config SET value = ? WHERE key = ? AND value = ?")
-        .run(value, target, expected).changes === 1;
+      return table.compareAndSwap(k(key), expected, value);
+    },
+    on(tx) {
+      return scoped(table.on(tx));
+    },
+    transaction(run) {
+      return table.transaction((ops) => run(scoped(ops)));
     },
     all() {
-      const rows = db.prepare("SELECT key, value FROM discord_config").all() as {
-        key: string;
-        value: string;
-      }[];
       const out: Record<string, string> = {};
-      for (const r of rows) {
+      for (const [key, value] of table.peekAll()) {
         if (prefix) {
-          if (!r.key.startsWith(prefix)) continue;
-          out[r.key.slice(prefix.length)] = r.value;
+          if (!key.startsWith(prefix)) continue;
+          out[key.slice(prefix.length)] = value;
         } else {
           // 本社 scope ('') は子会社キー (sub:...::) を除外する。
-          if (r.key.includes("::")) continue;
-          out[r.key] = r.value;
+          if (key.includes("::")) continue;
+          out[key] = value;
         }
       }
       return out;

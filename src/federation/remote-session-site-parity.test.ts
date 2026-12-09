@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createRemoteSessionSite, SITE_HQ_INPUT_REFUSED, type RemoteEgressRequest } from "./remote-session-site.js";
 import { buildRemoteSpawnPayload } from "./remote-session-payload.js";
 import { createRemoteThreadRegistry } from "./remote-thread-registry.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 
 const GUILD = "111111111111111111";
 const THREAD = "222222222222222222";
@@ -13,7 +14,7 @@ const MESSAGE = "444444444444444444";
 
 function memoryStore() {
   const values = new Map<string, string>();
-  return { get: (key: string) => values.get(key) ?? null, set: (key: string, value: string) => { values.set(key, value); } };
+  return new MemorySettingsStore(values);
 }
 
 function setup(over: { answer?: { ok: true } | { ok: false; error: string }; personalContract?: boolean } = {}) {

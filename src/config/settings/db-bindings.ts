@@ -43,13 +43,14 @@ export function createSettingsDbReader(bindings: SettingsStoreBindings): Setting
   const decrypt = (
     stored: string | null,
     key: string,
-    persist: (value: string) => void,
+    persist: (value: string) => Promise<unknown> | void,
   ): string | null => {
     if (stored === null) return null;
     const secretBox = bindings.secretBox;
     if (!secretBox) throw new MissingSettingsBackend("secret box (CONCORDIA_SECRET_KEY)");
     if (!isEncrypted(stored)) {
-      persist(secretBox.encrypt(stored));
+      // 平文で置かれていた値を暗号化して書き戻す。 読み出しは待たせない (失敗しても次の読み出しでまた試す)。
+      void Promise.resolve(persist(secretBox.encrypt(stored))).catch(() => undefined);
       return stored;
     }
     try {
@@ -116,16 +117,17 @@ export function createSettingsDbWriter(bindings: SettingsStoreBindings): Setting
       }
       return null;
     },
-    // discord_config / slack_config は meta と同じ Database 接続から作られるため、
-    // schema_meta 側で開始した transaction が 3 テーブルすべてを原子的に覆う。
-    transaction: (update) => bindings.meta.transaction(update),
-    writeMeta: (key, value) => bindings.meta.set(key, value),
-    clearMeta: (key) => bindings.meta.delete(key),
-    writeDiscord: (key, value) => discord().set(key, box().encrypt(value)),
-    clearDiscord: (key) => discord().delete(key),
-    writeSlack: (key, value) => slack().set(key, box().encrypt(value)),
-    clearSlack: (key) => slack().delete(key),
-    writeDiscordSecret: (key, value) => discord().set(key, box().encrypt(value)),
-    writeSlackSecret: (key, value) => slack().set(key, box().encrypt(value)),
+    // discord_config / slack_config は meta と同じ DB の口に載るので、 schema_meta 側で開いた
+    // 書き込みのトランザクション (tx.db) で 3 つの表すべてを原子的に書く。
+    transaction: (update) => bindings.meta.transaction((tx) => update({
+      writeMeta: (key, value) => tx.set(key, value),
+      clearMeta: (key) => tx.delete(key),
+      writeDiscord: (key, value) => discord().on(tx.db).set(key, box().encrypt(value)),
+      clearDiscord: (key) => discord().on(tx.db).delete(key),
+      writeSlack: (key, value) => slack().on(tx.db).set(key, box().encrypt(value)),
+      clearSlack: (key) => slack().on(tx.db).delete(key),
+      writeDiscordSecret: (key, value) => discord().on(tx.db).set(key, box().encrypt(value)),
+      writeSlackSecret: (key, value) => slack().on(tx.db).set(key, box().encrypt(value)),
+    })),
   };
 }

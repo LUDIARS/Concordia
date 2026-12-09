@@ -22,6 +22,7 @@ import {
   WORKER_LEASE_CHECK_MS,
   WORKER_LEASE_TTL_MS,
   type WorkerLease,
+  type WorkerLeaseHandle,
 } from "../shared/worker-lease.js";
 
 export type CostMode = "embedded" | "worker" | "off";
@@ -61,7 +62,7 @@ export function readCostWorkerLease(repo: DiscordConfigRepo, now: number = Date.
 export function startCostWorkerLease(
   repo: DiscordConfigRepo,
   opts: { pid?: number; now?: () => number } = {},
-): ReturnType<typeof startWorkerLease> {
+): Promise<WorkerLeaseHandle> {
   return startWorkerLease(repo, {
     key: COST_WORKER_LEASE_KEY,
     role: COST_WORKER_ROLE,

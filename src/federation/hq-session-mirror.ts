@@ -40,7 +40,7 @@ export function createHqSessionMirror(deps: HqSessionMirrorDeps) {
       const existing = deps.mirrors.find(key);
       if (existing) {
         // 投稿の保存後、スレッド台帳の保存だけが失敗した場合も再送で修復する。
-        deps.threads.record(existing.channelId, { guildId: existing.guildId, siteId, at: now() });
+        await deps.threads.record(existing.channelId, { guildId: existing.guildId, siteId, at: now() });
         return { ok: true, guildId: existing.guildId, channelId: existing.channelId };
       }
       const pending = inFlight.get(key);
@@ -57,8 +57,8 @@ export function createHqSessionMirror(deps: HqSessionMirrorDeps) {
         }
         const at = now();
         // 投稿との対応を先に保存し、後段のスレッド台帳失敗は再送時に修復できるようにする。
-        deps.mirrors.record(key, { guildId: post.guildId, channelId: post.channelId, at });
-        deps.threads.record(post.channelId, { guildId: post.guildId, siteId, at });
+        await deps.mirrors.record(key, { guildId: post.guildId, channelId: post.channelId, at });
+        await deps.threads.record(post.channelId, { guildId: post.guildId, siteId, at });
         deps.log.info(`federation session mirrored site=${siteId} session=${request.session_id} channel=${post.channelId}`);
         return { ok: true, ...post };
       })();

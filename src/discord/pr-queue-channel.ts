@@ -7,7 +7,7 @@ export async function upsertPrQueueChannelMessage(
   channel: TextChannel,
   snapshot: PrQueueSnapshot,
   configGet: (k: string) => string | null,
-  configSet: (k: string, v: string) => void,
+  configSet: (k: string, v: string) => Promise<void>,
 ): Promise<void> {
   const msgId = configGet(PR_QUEUE_MESSAGE_KEY);
   try {
@@ -20,5 +20,5 @@ export async function upsertPrQueueChannelMessage(
     // fall through and recreate
   }
   const sent = await channel.send({ content: snapshot.content });
-  configSet(PR_QUEUE_MESSAGE_KEY, sent.id);
+  await configSet(PR_QUEUE_MESSAGE_KEY, sent.id);
 }

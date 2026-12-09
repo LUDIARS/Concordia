@@ -94,7 +94,7 @@ export async function upsertTeamAdminPanelMessage(
   channel: TextChannel,
   panel: RenderedPanel,
   configGet: (k: string) => string | null,
-  configSet: (k: string, v: string) => void,
+  configSet: (k: string, v: string) => Promise<void>,
 ): Promise<void> {
   const msgId = configGet(PANEL_MESSAGE_KEY);
   try {
@@ -107,7 +107,7 @@ export async function upsertTeamAdminPanelMessage(
     // fall through and recreate
   }
   const sent = await channel.send({ embeds: panel.embeds, components: panel.components });
-  configSet(PANEL_MESSAGE_KEY, sent.id);
+  await configSet(PANEL_MESSAGE_KEY, sent.id);
 }
 
 export interface TeamAdminInteractionDeps {

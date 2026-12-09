@@ -89,7 +89,7 @@ describe("/v1/tasks", () => {
 
   it("is disabled with the task workflow", async () => {
     const env = await makeTestApp();
-    env.adminState.setWorkflowEnabled("task", false);
+    await env.adminState.setWorkflowEnabled("task", false);
     const response = await env.app.request("/v1/tasks");
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ error: "workflow_disabled", workflow: "task" });

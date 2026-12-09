@@ -201,8 +201,8 @@ describe("管理 API — push トークンと pushEnabled", () => {
     return {
       rows,
       get: (key) => rows.get(key) ?? null,
-      set: (key, value) => { rows.set(key, value); },
-      delete: (key) => { rows.delete(key); },
+      set: async (key, value) => { rows.set(key, value); },
+      delete: async (key) => { rows.delete(key); },
     };
   }
 
@@ -212,7 +212,7 @@ describe("管理 API — push トークンと pushEnabled", () => {
       store,
       talkLinks: new MemoryLineTalkLinkStore(),
       readTargetsSetting: () => null,
-      writeTargetsSetting: () => undefined,
+      writeTargetsSetting: async () => undefined,
     });
   }
 

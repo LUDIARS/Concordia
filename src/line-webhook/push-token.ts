@@ -50,21 +50,21 @@ export function readPushTokenHash(store: LineChannelSecretStore, service: string
 }
 
 /** 新しいトークンを作ってハッシュだけを保存し、 平文を返す (呼び出し側が一度だけ画面に出す)。 古いトークンは効かなくなる。 */
-export function issuePushToken(store: LineChannelSecretStore, service: string): string {
+export async function issuePushToken(store: LineChannelSecretStore, service: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  store.set(serviceKey(service, "push_token_sha256"), hashPushToken(token));
+  await store.set(serviceKey(service, "push_token_sha256"), hashPushToken(token));
   return token;
 }
 
-export function clearPushToken(store: LineChannelSecretStore, service: string): void {
-  store.delete(serviceKey(service, "push_token_sha256"));
+export async function clearPushToken(store: LineChannelSecretStore, service: string): Promise<void> {
+  await store.delete(serviceKey(service, "push_token_sha256"));
 }
 
 export function readPushEnabled(store: LineChannelSecretStore, service: string): boolean {
   return readKey(store, serviceKey(service, "push_enabled")) === "true";
 }
 
-export function setPushEnabled(store: LineChannelSecretStore, service: string, enabled: boolean): void {
-  if (enabled) store.set(serviceKey(service, "push_enabled"), "true");
-  else store.delete(serviceKey(service, "push_enabled"));
+export async function setPushEnabled(store: LineChannelSecretStore, service: string, enabled: boolean): Promise<void> {
+  if (enabled) await store.set(serviceKey(service, "push_enabled"), "true");
+  else await store.delete(serviceKey(service, "push_enabled"));
 }

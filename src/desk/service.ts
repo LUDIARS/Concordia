@@ -16,6 +16,7 @@ import type { DeskRepository } from "./repository.js";
 import type { DeskDelegationRun } from "./project-control-delegation.js";
 import type { DeskProject } from "./routing-policy.js";
 import type { Awaitable } from "../shared/awaitable.js";
+import type { DbQueryable } from "../db/port/types.js";
 
 export interface SubmitDeskInput {
   requestKey: string;
@@ -44,53 +45,65 @@ export interface DeskServicePorts {
 export class DeskService {
   constructor(readonly repo: DeskRepository, private readonly ports: DeskServicePorts) {}
 
-  submit(input: SubmitDeskInput): SubmitDeskOutcome {
+  /**
+   * 受け付ける。 tx を渡すと、 呼ぶ側が開いた書き込みのトランザクションの中で行う (受付と同じトランザクションで
+   * 別の表へ書く呼び出し元のため)。
+   */
+  async submit(input: SubmitDeskInput, tx?: DbQueryable): Promise<SubmitDeskOutcome> {
     const origin = originOfRequestKey(input.requestKey);
     if (!origin) return { kind: "invalid", problem: "受付キーの形が違います" };
     const problem = deskBodyProblem(input.body);
     if (problem) return { kind: "invalid", problem };
     const requester = input.requester.trim().slice(0, DESK_REQUESTER_MAX_CHARS) || "unknown";
-    return this.repo.transaction((): SubmitDeskOutcome => {
-      const existing = this.repo.findByKey(input.requestKey);
+    const write = async (repo: DeskRepository): Promise<SubmitDeskOutcome> => {
+      const existing = await repo.findByKey(input.requestKey);
       const decision = decideSubmission(existing, input);
       // 受付済みの再送は OFF 後でも既存を返す (結果不明の照合を止めない)。
       if (decision === "existing") return { kind: "existing", request: existing! };
       if (decision === "conflict") return { kind: "conflict", request: existing! };
       if (!this.ports.isEnabled()) return { kind: "disabled" };
-      const request = this.repo.insert({
+      const request = await repo.insert({
         id: this.ports.id(), request_key: input.requestKey, origin, requester, provider: input.provider, body: input.body.trim(),
         routing_enabled: this.ports.projects ? 1 : 0, requested_project: input.project?.trim().toLowerCase() || null,
       }, this.ports.now());
       return { kind: "created", request };
-    });
+    };
+    return tx ? write(this.repo.on(tx)) : this.repo.transaction(write);
   }
 
   projects(): Array<Pick<DeskProject, "code" | "name">> {
     return (this.ports.projects?.() ?? []).map(({ code, name }) => ({ code, name }));
   }
 
-  selectProject(id: string, code: string): DeskRequest | null {
-    const request = this.repo.find(id);
+  selectProject(id: string, code: string): Promise<DeskRequest | null> {
     const project = this.project(code);
-    if (!project || request?.routing_issue !== "project") return null;
-    return this.repo.transition(request, { project_code: project.code, routing_issue: null, error: null }, this.ports.now());
+    if (!project) return Promise.resolve(null);
+    // 読んでから書くまでを 1 つのトランザクションで行う (読んだ後に別の遷移が割り込まない)。
+    return this.repo.transaction(async (repo) => {
+      const request = await repo.find(id);
+      if (request?.routing_issue !== "project") return null;
+      return repo.transition(request, { project_code: project.code, routing_issue: null, error: null }, this.ports.now());
+    });
   }
 
-  retryLaunch(id: string): DeskRequest | null {
-    const request = this.repo.find(id);
-    if (!request || request.routing_issue !== "launch") return null;
-    return this.repo.transition(request, {
-      state: "accepted", routing_issue: null, error: null, retry_at: 0,
-    }, this.ports.now());
+  retryLaunch(id: string): Promise<DeskRequest | null> {
+    return this.repo.transaction(async (repo) => {
+      const request = await repo.find(id);
+      if (!request || request.routing_issue !== "launch") return null;
+      return repo.transition(request, {
+        state: "accepted", routing_issue: null, error: null, retry_at: 0,
+      }, this.ports.now());
+    });
   }
 
   async claim(id: string, sessionId: string): Promise<DeskRequest | null> {
-    const request = this.repo.find(id);
+    const request = await this.repo.find(id);
     if (request?.state !== "running" || request.session_id !== sessionId || !request.task_reference) return null;
     const project = this.project(request.project_code ?? "");
     if (!project || project.repoPath !== request.routing_repo || !await this.ports.canClaim?.(sessionId, project)) return null;
     if (request.delivery === "claimed") return request;
     if (request.delivery !== "sending" && request.delivery !== "sent") return null;
+    // canClaim は DB の外 (セッションの照合) を待つのでトランザクションの外で行い、 書き込みは revision の CAS で守る。
     return this.repo.transition(request, { delivery: "claimed", routing_issue: null, error: null }, this.ports.now());
   }
 
@@ -98,11 +111,11 @@ export class DeskService {
     return this.ports.projects?.().find((item) => item.code.toLowerCase() === code.trim().toLowerCase()) ?? null;
   }
 
-  list(limit = 50): DeskRequest[] {
+  list(limit = 50): Promise<DeskRequest[]> {
     return this.repo.list(Math.max(1, Math.min(limit, 200)));
   }
 
-  get(id: string): DeskRequest | null {
+  get(id: string): Promise<DeskRequest | null> {
     return this.repo.find(id);
   }
 
@@ -110,12 +123,12 @@ export class DeskService {
     return await this.ports.delegationRun?.(id) ?? null;
   }
 
-  findBySession(sessionId: string): DeskRequest | null {
+  async findBySession(sessionId: string): Promise<DeskRequest | null> {
     const requestId = this.ports.requestForChildSession?.(sessionId);
-    return (requestId ? this.repo.find(requestId) : null) ?? this.repo.findBySession(sessionId);
+    return (requestId ? await this.repo.find(requestId) : null) ?? await this.repo.findBySession(sessionId);
   }
 
-  attachThread(id: string, threadId: string): boolean {
+  attachThread(id: string, threadId: string): Promise<boolean> {
     return this.repo.attachThread(id, threadId);
   }
 }

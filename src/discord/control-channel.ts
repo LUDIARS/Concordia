@@ -56,7 +56,7 @@ export function createControlChannelDiscord(input: {
       if (channel.topic !== CONTROL_CHANNEL_TOPIC) {
         await channel.setTopic(CONTROL_CHANNEL_TOPIC).catch((error) => input.log.warn(`control channel topic update failed: ${String(error)}`));
       }
-      input.config.set(CONTROL_CHANNEL_CONFIG_KEY, channel.id);
+      await input.config.set(CONTROL_CHANNEL_CONFIG_KEY, channel.id);
     },
     async post(text) {
       const channel = savedChannel();

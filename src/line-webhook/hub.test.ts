@@ -25,8 +25,8 @@ function memoryStore(): LineChannelSecretStore & { rows: Map<string, string> } {
   return {
     rows,
     get: (key) => rows.get(key) ?? null,
-    set: (key, value) => { rows.set(key, value); },
-    delete: (key) => { rows.delete(key); },
+    set: async (key, value) => { rows.set(key, value); },
+    delete: async (key) => { rows.delete(key); },
   };
 }
 
@@ -101,21 +101,21 @@ describe("buildRelayHeaders", () => {
 });
 
 describe("秘密値", () => {
-  it("チャネルごとに保存・差し替え・消去でき、状態は真偽値だけ", () => {
+  it("チャネルごとに保存・差し替え・消去でき、状態は真偽値だけ", async () => {
     const store = memoryStore();
     expect(describeLineChannelSecrets(store, "ludiars")).toEqual({ channel_secret_set: false, channel_access_token_set: false });
-    setLineChannelSecret(store, "ludiars", "channel_secret", "s-1");
-    setLineChannelSecret(store, "ludiars", "channel_secret", "s-2");
+    await setLineChannelSecret(store, "ludiars", "channel_secret", "s-1");
+    await setLineChannelSecret(store, "ludiars", "channel_secret", "s-2");
     expect(store.rows.get("line_webhook.channel.ludiars.channel_secret")).toBe("s-2");
     expect(readLineChannelSecrets(store, "ludiars")).toEqual({ channelSecret: "s-2", channelAccessToken: null });
     expect(readLineChannelSecrets(store, "other").channelSecret).toBeNull();
-    clearLineChannelSecret(store, "ludiars", "channel_secret");
+    await clearLineChannelSecret(store, "ludiars", "channel_secret");
     expect(describeLineChannelSecrets(store, "ludiars")).toEqual({ channel_secret_set: false, channel_access_token_set: false });
   });
 
-  it("中継トークンはサービスごとのキーに置く", () => {
+  it("中継トークンはサービスごとのキーに置く", async () => {
     const store = memoryStore();
-    setServiceRelayToken(store, "mf", "t-1");
+    await setServiceRelayToken(store, "mf", "t-1");
     expect(store.rows.get("line_webhook.service.mf.relay_token")).toBe("t-1");
     expect(readServiceRelayToken(store, "mf")).toBe("t-1");
     expect(readServiceRelayToken(store, "mm")).toBeNull();
@@ -124,8 +124,8 @@ describe("秘密値", () => {
   it("復号できない値は未設定として扱う", () => {
     const store: LineChannelSecretStore = {
       get: () => { throw new Error("cannot decrypt persisted setting"); },
-      set: () => undefined,
-      delete: () => undefined,
+      set: async () => undefined,
+      delete: async () => undefined,
     };
     expect(readLineChannelSecrets(store, "ludiars").channelSecret).toBeNull();
     expect(describeLineChannelSecrets(store, "ludiars").channel_secret_set).toBe(false);
@@ -150,7 +150,7 @@ describe("lineWebhookAdminRouter", () => {
       store,
       talkLinks,
       readTargetsSetting: () => setting,
-      writeTargetsSetting: (next) => { setting = JSON.stringify(next); },
+      writeTargetsSetting: async (next) => { setting = JSON.stringify(next); },
     });
     return { store, talkLinks, app, setting: () => setting };
   }

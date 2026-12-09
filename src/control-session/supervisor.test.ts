@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { ControlBoardRepo } from "./board-repo.js";
 import { ControlHolderStore } from "./holder-store.js";
@@ -22,7 +23,7 @@ function stalled(id: string, fingerprint = `{"state":"task-active","id":"${id}"}
 
 function harness(initial: SessionRow[], patch: Partial<ControlSupervisorDeps> = {}) {
   const values = new Map<string, string>();
-  const settings = { get: (k: string) => values.get(k) ?? null, set: (k: string, v: string) => { values.set(k, v); }, delete: (k: string) => { values.delete(k); } };
+  const settings = new MemorySettingsStore(values);
   let active = [...initial];
   let now = 10_000_000;
   let enabled = true;
@@ -97,7 +98,7 @@ describe("control supervisor", () => {
 
   it("sends a digest of sessions classified as stalled once per stop, regardless of fingerprints (CC-CTL-INV-04)", async () => {
     const h = harness([session("w1"), session("w2"), session("ctl", { concordia_spawn_id: "spawn-1" })]);
-    h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
+    await h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
     // 分類が無い (= 巡回がまだ分類していない) 行は伝えない。
     expect((await h.supervisor.runOnce()).digested).toEqual([]);
     const classify = (id: string, status: "stalled" | "unresponsive" | "working") => h.board.saveClassification(id, {
@@ -120,7 +121,7 @@ describe("control supervisor", () => {
         isHumanWaitActive: () => false, isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
       },
     });
-    h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
+    await h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
     await h.supervisor.runOnce();
     h.board.saveClassification("w1", {
       status: "stalled", status_reason: "待つ理由なし", classified_at: 1, nudge_count: 0, nudge_last_at: null, unresponsive_reported_at: null,
@@ -131,7 +132,7 @@ describe("control supervisor", () => {
 
   it("asks the control session to stop and clears the holder when disabled", async () => {
     const h = harness([session("w"), session("ctl", { concordia_spawn_id: "spawn-1" })]);
-    h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
+    await h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
     await h.supervisor.runOnce();
     h.disable();
     expect((await h.supervisor.runOnce()).enabled).toBe(false);

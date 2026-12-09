@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WebClient } from "@slack/web-api";
 import type { SocketModeClient } from "@slack/socket-mode";
-import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
-import { makeSlackConfigRepo } from "../db/slack-config-repo.js";
+import { makeTestDb, testDbPort, testSlackConfig } from "../../tests/helpers/db.js";
 import type { ChatReadModel } from "../platform/chat-read-model.js";
 import { writeCustomWorkflows } from "../platform/reaction-workflow.js";
 import { eventBus } from "../events.js";
@@ -148,7 +147,7 @@ async function startHarness(
     db,
     dbPort: testDbPort(db),
     readModel: makeReadModel(),
-    slackConfigRepo: makeSlackConfigRepo(db),
+    slackConfigRepo: await testSlackConfig(db),
     concordiaUrl: "http://concordia.test",
     env: {
       enabled: true,

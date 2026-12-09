@@ -24,8 +24,8 @@ function memoryStore(): LineChannelSecretStore & { rows: Map<string, string> } {
   return {
     rows,
     get: (key) => rows.get(key) ?? null,
-    set: (key, value) => { rows.set(key, value); },
-    delete: (key) => { rows.delete(key); },
+    set: async (key, value) => { rows.set(key, value); },
+    delete: async (key) => { rows.delete(key); },
   };
 }
 
@@ -68,27 +68,27 @@ describe("push トークン", () => {
     expect(matchPushToken("not-a-hash", `Bearer ${TOKEN}`)).toBe(false);
   });
 
-  it("発行は平文を返してハッシュだけを保存し、 発行し直すと前のトークンは通らない", () => {
+  it("発行は平文を返してハッシュだけを保存し、 発行し直すと前のトークンは通らない", async () => {
     const store = memoryStore();
-    const first = issuePushToken(store, "mf");
+    const first = await issuePushToken(store, "mf");
     expect(readPushTokenHash(store, "mf")).toBe(hashPushToken(first));
     expect([...store.rows.values()]).not.toContain(first);
-    const second = issuePushToken(store, "mf");
+    const second = await issuePushToken(store, "mf");
     expect(second).not.toBe(first);
     expect(matchPushToken(readPushTokenHash(store, "mf"), `Bearer ${first}`)).toBe(false);
     expect(matchPushToken(readPushTokenHash(store, "mf"), `Bearer ${second}`)).toBe(true);
-    clearPushToken(store, "mf");
+    await clearPushToken(store, "mf");
     expect(readPushTokenHash(store, "mf")).toBeNull();
   });
 
-  it("pushEnabled は既定で無効、 切り替えられる。 復号できない値は未設定扱い", () => {
+  it("pushEnabled は既定で無効、 切り替えられる。 復号できない値は未設定扱い", async () => {
     const store = memoryStore();
     expect(readPushEnabled(store, "mf")).toBe(false);
-    setPushEnabled(store, "mf", true);
+    await setPushEnabled(store, "mf", true);
     expect(readPushEnabled(store, "mf")).toBe(true);
-    setPushEnabled(store, "mf", false);
+    await setPushEnabled(store, "mf", false);
     expect(readPushEnabled(store, "mf")).toBe(false);
-    const broken: LineChannelSecretStore = { get: () => { throw new Error("decrypt failed"); }, set: () => undefined, delete: () => undefined };
+    const broken: LineChannelSecretStore = { get: () => { throw new Error("decrypt failed"); }, set: async () => undefined, delete: async () => undefined };
     expect(readPushTokenHash(broken, "mf")).toBeNull();
     expect(readPushEnabled(broken, "mf")).toBe(false);
   });

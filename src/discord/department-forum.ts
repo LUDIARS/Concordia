@@ -24,8 +24,8 @@ export interface DepartmentForumTarget {
 export interface DepartmentForumStore {
   /** この guild (論理 runtime) の部署カテゴリ id。 */
   categoryId(): string | null;
-  setCategoryId(id: string): void;
-  setForumId(departmentId: string, forumId: string): void;
+  setCategoryId(id: string): Promise<void>;
+  setForumId(departmentId: string, forumId: string): Promise<unknown>;
 }
 
 /** 部署が自社の既定でない稼働中の部署として、 フォーラムを持つべきか。 */
@@ -73,7 +73,7 @@ export async function ensureDepartmentForum(input: {
   const categoryId = await resolveCategory(input);
   const forum = await resolveForum(input, categoryId);
   await ensureTeamForumTags(forum);
-  if (forum.id !== input.department.discord_forum_id) input.store.setForumId(input.department.id, forum.id);
+  if (forum.id !== input.department.discord_forum_id) await input.store.setForumId(input.department.id, forum.id);
   return forum.id;
 }
 
@@ -88,7 +88,7 @@ async function resolveCategory(input: { guild: Guild; store: DepartmentForumStor
     channel.type === ChannelType.GuildCategory && channel.name === DEPARTMENT_CATEGORY_NAME);
   const category = sameName
     ?? await input.guild.channels.create({ name: DEPARTMENT_CATEGORY_NAME, type: ChannelType.GuildCategory });
-  input.store.setCategoryId(category.id);
+  await input.store.setCategoryId(category.id);
   return category.id;
 }
 

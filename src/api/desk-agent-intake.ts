@@ -22,7 +22,7 @@ export function createDeskAgentIntake(service: DeskService, isControlSession: (i
     }
     const requester = session_id ?? "dots";
     const key = createHash("sha256").update(JSON.stringify(["desk-agent", requester, request_id])).digest("hex");
-    const outcome = service.submit({ requestKey: webRequestKey(key)!, requester, provider, body: text,
+    const outcome = await service.submit({ requestKey: webRequestKey(key)!, requester, provider, body: text,
       ...(project === undefined ? {} : { project }) });
     if (outcome.kind === "invalid") return { status: 400 as const, body: { error: outcome.problem } };
     if (outcome.kind === "disabled") return { status: 503 as const, body: { error: "desk_disabled" } };

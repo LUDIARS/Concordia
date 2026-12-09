@@ -5,7 +5,7 @@
 
 import { EventEmitter, once } from "node:events";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { SecretBox } from "../src/shared/secret-box.js";
 import { makeFederationSitesRepo } from "../src/db/federation-sites-repo.js";
@@ -14,7 +14,7 @@ import { createFederationConnections } from "../src/federation/hq-connections.js
 import { startFederationListener, type FederationListenerHandle } from "../src/federation/hq-listener.js";
 import { startFederationSiteClient, resolveHqEndpoint } from "../src/federation/site-client.js";
 import { serializeFederationFrame, type FederationConfigSnapshot } from "../src/federation/protocol.js";
-import { makeTestDb, makeTestDir } from "./helpers/db.js";
+import { makeTestDb, makeTestDir, testDbPort } from "./helpers/db.js";
 import { registerCleanup } from "./helpers/cleanup.js";
 
 const secretBox = new SecretBox(Buffer.alloc(32, 3));
@@ -40,8 +40,9 @@ async function startHq(
   connections: ReturnType<typeof createFederationConnections>;
   url: string;
 }> {
-  const db = makeTestDb();
+  const db = testDbPort(makeTestDb());
   const sites = makeFederationSitesRepo(db, secretBox);
+  await sites.ready;
   const outbox = makeFederationOutboxRepo(db, limits);
   const outboxEvents = new EventEmitter();
   const connections = createFederationConnections();
@@ -51,9 +52,9 @@ async function startHq(
     sites,
     outbox: {
       ...outbox,
-      ackUpTo(siteId, seq) {
-        const acked = outbox.ackUpTo(siteId, seq);
-        if (outbox.pendingCount(siteId) === 0) outboxEvents.emit("drained", siteId);
+      async ackUpTo(siteId, seq) {
+        const acked = await outbox.ackUpTo(siteId, seq);
+        if (await outbox.pendingCount(siteId) === 0) outboxEvents.emit("drained", siteId);
         return acked;
       },
     },
@@ -80,11 +81,11 @@ function sendHello(ws: WebSocket, siteId: string, token: string): void {
 describe("federation link", () => {
   it("authenticates, delivers queued events in order, and drains on ack", async () => {
     const hq = await startHq();
-    const { token } = hq.sites.create({ siteId: "site-a" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
 
     // 切断中に積んだイベントが接続時に順序どおり届くこと。
-    hq.listener.enqueue("site-a", { n: 1 });
-    hq.listener.enqueue("site-a", { n: 2 });
+    await hq.listener.enqueue("site-a", { n: 1 });
+    await hq.listener.enqueue("site-a", { n: 2 });
 
     const received: number[] = [];
     const events = new EventEmitter();
@@ -115,17 +116,18 @@ describe("federation link", () => {
 
     // ack で outbox が掃けている。
     expect(await drained).toEqual(["site-a"]);
-    expect(hq.outbox.pendingCount("site-a")).toBe(0);
+    expect(await hq.outbox.pendingCount("site-a")).toBe(0);
 
     // 接続中の enqueue は即時配送。
     const live = once(events, "live");
-    hq.listener.enqueue("site-a", { n: 3 });
+    await hq.listener.enqueue("site-a", { n: 3 });
     await live;
     expect(received).toEqual([1, 2, 3]);
 
     // ライブ状態が WebUI 用レジストリに反映されている。
     expect(hq.connections.get("site-a")?.siteVersion).toBe("test-site");
-    expect(hq.sites.find("site-a")?.last_connected_at).not.toBeNull();
+    // 接続の記録は応答を待たせずに書く (写しはその書き込みの後に読み直す)。
+    await vi.waitFor(() => expect(hq.sites.find("site-a")?.last_connected_at).not.toBeNull());
   });
 
   it("delivers the current configuration on link and on explicit redistribution", async () => {
@@ -135,7 +137,7 @@ describe("federation link", () => {
       asked.push(siteId);
       return snapshot;
     });
-    const { token } = hq.sites.create({ siteId: "site-a" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
 
     const events = new EventEmitter();
     const initialConfig = once(events, "config");
@@ -155,21 +157,21 @@ describe("federation link", () => {
     // 担当部署を外した後の明示再配布は、接続中の拠点へ縮んだ現在値を届ける。
     snapshot = { discord: {}, templates: [] };
     const updatedConfig = once(events, "config");
-    expect(hq.listener.sendConfigUpdate("site-a")).toBe(true);
+    expect(await hq.listener.sendConfigUpdate("site-a")).toBe(true);
     expect(await updatedConfig).toEqual([{ discord: {}, templates: [] }]);
     expect(client.getConfig()).toEqual({ discord: {}, templates: [] });
     expect(asked).toEqual(["site-a", "site-a"]);
 
     // 未接続の拠点へは送れない (次回 link 時の config-snapshot で追いつく)。
-    expect(hq.listener.sendConfigUpdate("site-b")).toBe(false);
+    expect(await hq.listener.sendConfigUpdate("site-b")).toBe(false);
   });
 
   it("ignores an ack beyond what hq actually sent (no silent event loss)", async () => {
     // 1 バッチ (DELIVERY_BATCH=100) を超える分を積み、未配送分が残る状態を作る。
     const hq = await startHq({ maxRows: 1_000, ttlSec: 3600 });
-    const { token } = hq.sites.create({ siteId: "site-a" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
     const total = 150;
-    for (let i = 1; i <= total; i++) hq.listener.enqueue("site-a", { n: i });
+    for (let i = 1; i <= total; i++) (await hq.listener.enqueue("site-a", { n: i }));
 
     const seen: number[] = [];
     const ws = openPeer(hq.url);
@@ -192,7 +194,7 @@ describe("federation link", () => {
 
   it("drops a hq-disconnected site from the live registry immediately", async () => {
     const hq = await startHq();
-    const { token } = hq.sites.create({ siteId: "site-a" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
     const events = new EventEmitter();
     const config = once(events, "config");
     const client = startFederationSiteClient({
@@ -214,7 +216,7 @@ describe("federation link", () => {
 
   it("rejects a bad token and closes with 1008", async () => {
     const hq = await startHq();
-    hq.sites.create({ siteId: "site-a" });
+    await hq.sites.create({ siteId: "site-a" });
 
     const ws = openPeer(hq.url);
     await once(ws, "open");
@@ -228,8 +230,8 @@ describe("federation link", () => {
 
   it("rejects a revoked site", async () => {
     const hq = await startHq();
-    const { token } = hq.sites.create({ siteId: "site-a" });
-    hq.sites.revoke("site-a");
+    const { token } = await hq.sites.create({ siteId: "site-a" });
+    await hq.sites.revoke("site-a");
 
     const ws = openPeer(hq.url);
     await once(ws, "open");
@@ -240,7 +242,7 @@ describe("federation link", () => {
 
   it("closes an unauthenticated peer that sends an oversized frame", async () => {
     const hq = await startHq();
-    hq.sites.create({ siteId: "site-a" });
+    await hq.sites.create({ siteId: "site-a" });
 
     const ws = openPeer(hq.url);
     await once(ws, "open");
@@ -253,8 +255,8 @@ describe("federation link", () => {
 
   it("caps pending handshakes per remote so one source cannot lock everyone out", async () => {
     const hq = await startHq();
-    const { token } = hq.sites.create({ siteId: "site-a" });
-    const second = hq.sites.create({ siteId: "site-b" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
+    const second = await hq.sites.create({ siteId: "site-b" });
 
     // hello を送らない接続で枠を埋める (remote 上限 4)。
     const idle = Array.from({ length: 4 }, () => openPeer(hq.url));
@@ -278,7 +280,7 @@ describe("federation link", () => {
 
   it("closes pending peers on shutdown and ignores their queued hello", async () => {
     const hq = await startHq();
-    const { token } = hq.sites.create({ siteId: "site-a" });
+    const { token } = await hq.sites.create({ siteId: "site-a" });
     const ws = openPeer(hq.url);
     await once(ws, "open");
 

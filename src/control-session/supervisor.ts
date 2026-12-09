@@ -75,7 +75,7 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     if (!holder) return;
     const live = liveBySpawnId(active, holder.spawn_id);
     if (live) await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE);
-    deps.holders.clear();
+    await deps.holders.clear();
     if (!options.keepBoard) deps.board.clear();
     deps.log.info(options.keepBoard ? "control session body disabled: holder cleared, board kept" : "control session disabled: holder cleared");
   }
@@ -106,7 +106,7 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     if (decision.action === "wait") return { id: null, spawned: false };
     // 起動の意図を先に記録する。起動の途中で落ちても猶予内に重ねて起動しない。
     const next = nextControlHolder(holder, deps.newSpawnId(), nowMs);
-    deps.holders.write(next);
+    await deps.holders.write(next);
     const result = await spawnWithTimeout({ spawnId: next.spawn_id, generation: next.generation });
     if (result.ok) deps.log.info(`control session spawned generation=${next.generation} reason=${decision.reason}`);
     else deps.log.warn(`control session spawn failed generation=${next.generation}: ${result.error}`);
@@ -118,7 +118,7 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     for (const retired of holder?.retired ?? []) {
       if (retired.notified) continue;
       const live = liveBySpawnId(active, retired.spawn_id);
-      if (live && await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE)) deps.holders.markRetiredNotified(retired.spawn_id);
+      if (live && await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE)) await deps.holders.markRetiredNotified(retired.spawn_id);
     }
   }
 

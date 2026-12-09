@@ -116,7 +116,7 @@ describe("relay stall repo and snapshot (from stored messages and delivery recor
     const { addSession, addMessage, repo } = seed();
     addSession("s1");
     await addMessage("s1", NOW - 2000, { content: "TOP-SECRET-BODY" });
-    const json = JSON.stringify(buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW }));
+    const json = JSON.stringify(await buildRelayHealthSnapshot({ repo, drops: createRelayDropRecorder(), nowSec: NOW }));
     expect(json).not.toContain("TOP-SECRET-BODY");
   });
 });

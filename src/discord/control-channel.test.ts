@@ -66,7 +66,7 @@ describe("control channel Discord surface", () => {
   it("ignores bots, webhooks, other channels and stopped surfaces", async () => {
     const g = fakeGuild();
     const cfg = config();
-    cfg.set(CONTROL_CHANNEL_CONFIG_KEY, "ch1");
+    await cfg.set(CONTROL_CHANNEL_CONFIG_KEY, "ch1");
     const surface = createControlChannelDiscord({
       guild: g.guild, config: cfg, allowed: () => false,
       port: { handleChannelPost: async () => "x" }, log: { warn: () => {} },

@@ -91,7 +91,7 @@ export async function startHumanRequestDiscord(input: {
     const none = { parse: [] as [] };
     await target.send({ content: humanRequestHeader(request, input.sessionUrl(sessionId)), allowedMentions: none });
     const commandMessage = await target.send({ content: humanRequestCommandBlock(request.command), allowedMentions: none });
-    input.config.set(cardKey(commandMessage.id), `${source.messageId}:${source.index}`);
+    await input.config.set(cardKey(commandMessage.id), `${source.messageId}:${source.index}`);
     await target.send({
       content: "実行したら OK を押してください。押すとコマンドの投稿を消します。",
       components: [humanRequestOkRow(commandMessage.id)],
@@ -125,7 +125,7 @@ export async function startHumanRequestDiscord(input: {
       if (source) {
         try { input.onDone?.({ sessionMessageId: Number(source[1]), index: Number(source[2]), userId: interaction.user.id }); }
         catch (error) { input.log.warn(`human request card close failed: ${String(error)}`); }
-        input.config.delete(cardKey(commandMessageId));
+        await input.config.delete(cardKey(commandMessageId));
       }
       await interaction.editReply({ content: `✅ 処理済み (<@${interaction.user.id}>)`, components: [], allowedMentions: { parse: [] } });
     },

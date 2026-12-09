@@ -85,9 +85,9 @@ export async function upsertSessionStatusCard(
 
   const msgKey = `${STATUS_MESSAGE_KEY_PREFIX}${sessionId}`;
   const chKey = `${STATUS_CHANNEL_KEY_PREFIX}${sessionId}`;
-  const handleUnknownChannel = () => {
-    deps.configRepo.set(msgKey, "");
-    deps.configRepo.set(chKey, "");
+  const handleUnknownChannel = async () => {
+    await deps.configRepo.set(msgKey, "");
+    await deps.configRepo.set(chKey, "");
     deps.guild.channels.cache.delete(statusChannel.id);
     deps.log.info(`status-card: channel gone, cache cleared session=${sessionId} channel=${statusChannel.id}`);
   };
@@ -100,7 +100,7 @@ export async function upsertSessionStatusCard(
       return;
     } catch (e) {
       if ((e as { code?: number }).code === 10003) {
-        handleUnknownChannel();
+        await handleUnknownChannel();
         return;
       }
     }
@@ -113,14 +113,14 @@ export async function upsertSessionStatusCard(
     const sent = await statusChannel.send({ embeds: [embed] });
     // 投稿に貼る形では会話に流れて見えなくなるため pin して定位置に置く (best-effort)。
     if (surface.isSessionThread) await sent.pin().catch(() => undefined);
-    deps.configRepo.set(msgKey, sent.id);
+    await deps.configRepo.set(msgKey, sent.id);
     deps.log.info(`status-card: created session=${sessionId} channel=${statusChannel.id} message=${sent.id}`);
   } catch (e) {
     if ((e as { code?: number }).code === 10003) {
-      handleUnknownChannel();
+      await handleUnknownChannel();
       return;
     }
-    deps.configRepo.set(msgKey, "");
+    await deps.configRepo.set(msgKey, "");
     deps.log.warn(`status-card: send failed session=${sessionId} channel=${statusChannel.id}: ${(e as Error).message}`);
   }
 }
@@ -298,7 +298,7 @@ async function maybeNotifyHighContextUsage(
 ): Promise<void> {
   const key = `${CONTEXT_WARNING_KEY_PREFIX}${input.sessionId}`;
   if (input.contextPct === null || input.contextPct < CONTEXT_WARNING_THRESHOLD) {
-    if (deps.configRepo.get(key)) deps.configRepo.set(key, "");
+    if (deps.configRepo.get(key)) await deps.configRepo.set(key, "");
     return;
   }
   if (deps.configRepo.get(key)) return;
@@ -312,7 +312,7 @@ async function maybeNotifyHighContextUsage(
       }),
       allowedMentions: input.requesterUserId ? { users: [input.requesterUserId] } : { users: [] },
     });
-    deps.configRepo.set(key, String(Date.now()));
+    await deps.configRepo.set(key, String(Date.now()));
   } catch (e) {
     deps.log.warn(`status-card: context warning failed session=${input.sessionId}: ${(e as Error).message}`);
   }
@@ -346,7 +346,7 @@ async function ensureStatusSurface(
     const thread = await resolveSessionThread(deps, input.sessionChannelId);
     if (!thread) return null;
     // 掃除 (reconcileLostStatusCards) が辿れるよう、貼り先は従来と同じキーに記録する。
-    deps.configRepo.set(`${STATUS_CHANNEL_KEY_PREFIX}${input.sessionId}`, thread.id);
+    await deps.configRepo.set(`${STATUS_CHANNEL_KEY_PREFIX}${input.sessionId}`, thread.id);
     return { channel: thread, isSessionThread: true };
   }
   const channel = await ensureStatusChannel(deps, input);
@@ -382,7 +382,7 @@ async function ensureStatusChannel(
     (c) => c.type === ChannelType.GuildText && c.parentId === deps.layout.statusCategoryId && c.name === name,
   );
   if (existing && existing.type === ChannelType.GuildText) {
-    deps.configRepo.set(key, existing.id);
+    await deps.configRepo.set(key, existing.id);
     return existing;
   }
   if (!input.allowCreate) return null;
@@ -393,7 +393,7 @@ async function ensureStatusChannel(
       parent: deps.layout.statusCategoryId,
       topic: `session ${input.sessionId}`,
     });
-    deps.configRepo.set(key, created.id);
+    await deps.configRepo.set(key, created.id);
     return created;
   } catch (e) {
     deps.log.warn(`status-card: create status channel failed session=${input.sessionId}: ${(e as Error).message}`);
@@ -437,8 +437,8 @@ export async function deleteSessionStatusCard(
           deps.log.info(`status-card: card message already gone session=${sessionId} thread=${ch.id}`);
         }
       }
-      deps.configRepo.set(chKey, "");
-      deps.configRepo.set(`${STATUS_MESSAGE_KEY_PREFIX}${sessionId}`, "");
+      await deps.configRepo.set(chKey, "");
+      await deps.configRepo.set(`${STATUS_MESSAGE_KEY_PREFIX}${sessionId}`, "");
       return;
     }
     if (ch) {
@@ -455,9 +455,9 @@ export async function deleteSessionStatusCard(
         }
       }
     }
-    deps.configRepo.set(chKey, "");
+    await deps.configRepo.set(chKey, "");
   }
-  deps.configRepo.set(`${STATUS_MESSAGE_KEY_PREFIX}${sessionId}`, "");
+  await deps.configRepo.set(`${STATUS_MESSAGE_KEY_PREFIX}${sessionId}`, "");
 }
 
 export async function reconcileLostStatusCards(

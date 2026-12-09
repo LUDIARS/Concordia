@@ -67,7 +67,7 @@ import { inboxItems } from "../../src/inbox/read-model.js";
 import { registerCleanup } from "./cleanup.js";
 import { ConsultationPublicationsRepo } from "../../src/db/consultation-publications-repo.js";
 import { RequesterHmacKeyring } from "../../src/org-budget/requester-hmac.js";
-import { makeTestDb, makeTestDir, testDbPort } from "./db.js";
+import { makeTestDb, makeTestDir, testDbPort, testDiscordConfig, testSettingsStore } from "./db.js";
 import type { DbPort } from "../../src/db/port/types.js";
 import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js";
 import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
@@ -190,7 +190,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   registerCleanup(() => transcriptLogs.close());
   const sessionMessages = new SessionMessagesRepo(testDbPort(db));
   const sessionMessageReads = new SessionMessageReadsRepo(testDbPort(db));
-  const adminState = new AdminState(db);
+  const adminState = new AdminState(await testSettingsStore(db));
   const sessionMessageService = new SessionMessageService({
     repo: sessionMessages,
     isThinkingEnabled: () => adminState.getThinkingMessagesEnabled(),
@@ -201,7 +201,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const webPushService = new WebPushService(webPush);
   const pendingQuestions = makeDiscordPendingQuestionsRepo(db);
   const discordChannels = makeDiscordSessionChannelsRepo(db);
-  const discordConfig = makeDiscordConfigRepo(db);
+  const discordConfig = await testDiscordConfig(db);
   const costSamples = new CostUsageSamplesRepo(port);
   const costLimitSamples = new CostLimitSamplesRepo(port);
   const costOneShots = new CostOneShotCallsRepo(port);

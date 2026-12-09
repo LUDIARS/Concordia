@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DeskRepository } from "../desk/repository.js";
 import { DeskService } from "../desk/service.js";
 import { deskRouter } from "./desk.js";
@@ -7,7 +7,7 @@ import { createDeskAgentIntake } from "./desk-agent-intake.js";
 
 function setup(enabled = true) {
   let seq = 0;
-  const service = new DeskService(new DeskRepository(makeTestDb()), { now: () => 1, id: () => `req-${++seq}`, isEnabled: () => enabled });
+  const service = new DeskService(new DeskRepository(testDbPort(makeTestDb())), { now: () => 1, id: () => `req-${++seq}`, isEnabled: () => enabled });
   const app = deskRouter({
     service,
     cardsForSession: () => [{ id: "c1", card_kind: "human_judgment", summary: "判断", state: "open", priority: "normal", raised_at: 1, closed_at: null }],
@@ -20,7 +20,7 @@ function setup(enabled = true) {
 describe("/v1/desk", () => {
   it("routes dots and active Control intake through the same idempotent desk acceptance", async () => {
     let id = 0;
-    const service = new DeskService(new DeskRepository(makeTestDb()), {
+    const service = new DeskService(new DeskRepository(testDbPort(makeTestDb())), {
       now: () => 1, id: () => `req-${++id}`, isEnabled: () => true,
       projects: () => [{ code: "Cc", name: "Concordia", repoPath: "/repos/Concordia" }],
     });
@@ -32,7 +32,7 @@ describe("/v1/desk", () => {
     expect((await intake({ ...input, body: "別の依頼" }, true)).status).toBe(409);
     expect((await intake({ ...input, session_id: "control-session" }, true)).status).toBe(403);
     expect((await intake({ ...input, session_id: "control-session" }, false)).status).toBe(202);
-    expect(service.list()).toHaveLength(2);
+    expect(await service.list()).toHaveLength(2);
   });
 
   it("accepts once per client request id and returns the same request on retry (CC-V5-INV-01)", async () => {
@@ -67,9 +67,9 @@ describe("/v1/desk", () => {
   it("shows the session links and cards on the detail once the request runs", async () => {
     const { app, post, service } = setup();
     const { request } = await (await post({ client_request_id: "abcdefgh-1", body: "依頼" })).json();
-    const row = service.repo.find(request.id)!;
-    const launching = service.repo.transition(row, { state: "launching", spawn_id: "s", launch_deadline_at: 10 }, 2)!;
-    service.repo.transition(launching, { state: "running", session_id: "sess-1" }, 3);
+    const row = (await service.repo.find(request.id))!;
+    const launching = (await service.repo.transition(row, { state: "launching", spawn_id: "s", launch_deadline_at: 10 }, 2))!;
+    await service.repo.transition(launching, { state: "running", session_id: "sess-1" }, 3);
     const detail = await (await app.request(`/requests/${request.id}`)).json();
     expect(detail.request).toMatchObject({ state: "running", open_cards: 1, links: { web: "http://cc/sessions/sess-1" } });
     expect(detail.cards).toHaveLength(1);

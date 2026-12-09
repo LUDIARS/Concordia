@@ -6,6 +6,7 @@ import {
   WORKER_LEASE_CHECK_MS,
   WORKER_LEASE_TTL_MS,
   type WorkerLease,
+  type WorkerLeaseHandle,
 } from "../shared/worker-lease.js";
 
 export type ChatMode = "embedded" | "worker" | "off";
@@ -40,7 +41,7 @@ export function readChatWorkerLease(
 export function startChatWorkerLease(
   repo: DiscordConfigRepo,
   opts: { pid?: number; now?: () => number } = {},
-): ReturnType<typeof startWorkerLease> {
+): Promise<WorkerLeaseHandle> {
   return startWorkerLease(repo, {
     key: CHAT_WORKER_LEASE_KEY,
     role: CHAT_WORKER_ROLE,

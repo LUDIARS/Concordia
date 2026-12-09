@@ -5,13 +5,14 @@ import { SecretBox } from "../src/shared/secret-box.js";
 import { makeFederationSitesRepo } from "../src/db/federation-sites-repo.js";
 import { makeFederationOutboxRepo } from "../src/db/federation-outbox-repo.js";
 import { createFederationConnections } from "../src/federation/hq-connections.js";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 
 const secretBox = new SecretBox(Buffer.alloc(32, 5));
 
-function makeApi() {
-  const db = makeTestDb();
+async function makeApi() {
+  const db = testDbPort(makeTestDb());
   const sites = makeFederationSitesRepo(db, secretBox);
+  await sites.ready;
   const outbox = makeFederationOutboxRepo(db, { maxRows: 100, ttlSec: 3600 });
   const connections = createFederationConnections();
   const disconnected: string[] = [];
@@ -28,7 +29,7 @@ function makeApi() {
 
 describe("/v1/federation", () => {
   it("creates a site and returns the plaintext token exactly once", async () => {
-    const env = makeApi();
+    const env = await makeApi();
     const res = await env.app.request("/v1/federation/sites", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -37,7 +38,7 @@ describe("/v1/federation", () => {
     expect(res.status).toBe(201);
     const body = await res.json() as { site_id: string; token: string };
     expect(body.site_id).toBe("site-a");
-    expect(env.sites.verifyToken("site-a", body.token)).toBe(true);
+    expect(await env.sites.verifyToken("site-a", body.token)).toBe(true);
 
     // 一覧にトークンは出ない。
     const list = await env.app.request("/v1/federation");
@@ -55,7 +56,7 @@ describe("/v1/federation", () => {
   });
 
   it("rejects an invalid site_id", async () => {
-    const env = makeApi();
+    const env = await makeApi();
     const res = await env.app.request("/v1/federation/sites", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -65,7 +66,7 @@ describe("/v1/federation", () => {
   });
 
   it("revoke stops the token and disconnects a live connection", async () => {
-    const env = makeApi();
+    const env = await makeApi();
     const create = await env.app.request("/v1/federation/sites", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -75,7 +76,7 @@ describe("/v1/federation", () => {
 
     const res = await env.app.request("/v1/federation/sites/site-b/revoke", { method: "POST" });
     expect(res.status).toBe(200);
-    expect(env.sites.verifyToken("site-b", token)).toBe(false);
+    expect(await env.sites.verifyToken("site-b", token)).toBe(false);
     expect(env.disconnected).toEqual(["site-b"]);
 
     const again = await env.app.request("/v1/federation/sites/site-b/revoke", { method: "POST" });
@@ -83,7 +84,7 @@ describe("/v1/federation", () => {
   });
 
   it("shows live connection state and pending events in the list", async () => {
-    const env = makeApi();
+    const env = await makeApi();
     await env.app.request("/v1/federation/sites", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -96,7 +97,7 @@ describe("/v1/federation", () => {
       siteVersion: "9.9.9",
       remoteAddress: "127.0.0.1",
     });
-    env.outbox.enqueue("site-c", { n: 1 });
+    await env.outbox.enqueue("site-c", { n: 1 });
 
     const list = await env.app.request("/v1/federation");
     const body = await list.json() as { sites: Array<Record<string, unknown>> };
@@ -108,14 +109,15 @@ describe("/v1/federation", () => {
 
 describe("/v1/federation/sites/:id/projects (2026-10-07)", () => {
   it("stores and reads the projects a site runs, rejecting unknown sites and bad bodies", async () => {
-    const db = makeTestDb();
+    const db = testDbPort(makeTestDb());
     const sites = makeFederationSitesRepo(db, secretBox);
-    sites.create({ siteId: "melpot", name: "MELPOT" });
+    await sites.ready;
+    await sites.create({ siteId: "melpot", name: "MELPOT" });
     const saved = new Map<string, string[]>();
     const app = new Hono();
     app.route("/v1/federation", federationRouter({
       sites, outbox: makeFederationOutboxRepo(db, { maxRows: 100, ttlSec: 3600 }), connections: createFederationConnections(), listenerEnabled: false,
-      siteProjects: { get: (id) => saved.get(id) ?? [], set: (id, projects) => { saved.set(id, [...projects]); return [...projects]; } },
+      siteProjects: { get: (id) => saved.get(id) ?? [], set: async (id, projects) => { saved.set(id, [...projects]); return [...projects]; } },
     }));
     const json = { "content-type": "application/json" };
     const put = await app.request("/v1/federation/sites/melpot/projects", { method: "PUT", headers: json, body: JSON.stringify({ projects: ["Mp", "Pa"] }) });

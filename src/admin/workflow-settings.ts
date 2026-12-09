@@ -22,76 +22,91 @@ export class WorkflowSettingsStore {
   constructor(private readonly store: SettingsStore, private readonly defaults: WorkflowSettingsDefaults) {}
 
   getReactionEnabled(): boolean { return this.store.getBoolean(REACTION_ENABLED, this.defaults.reactionWorkflowEnabled ?? false); }
-  setReactionEnabled(value: boolean): void { this.store.setBoolean(REACTION_ENABLED, value); }
+  async setReactionEnabled(value: boolean): Promise<void> { await this.store.setBoolean(REACTION_ENABLED, value); }
   getCcEnabled(): boolean { return this.store.getBoolean(CC_ENABLED, this.defaults.ccWorkflowEnabled ?? false); }
-  setCcEnabled(value: boolean): void { this.store.setBoolean(CC_ENABLED, value); }
+  async setCcEnabled(value: boolean): Promise<void> { await this.store.setBoolean(CC_ENABLED, value); }
 
   getRevisorAutoSubmitEnabled(): boolean { return this.store.getBoolean(REVISOR_AUTO_SUBMIT, this.defaults.revisorAutoSubmitEnabled ?? true); }
-  setRevisorAutoSubmitEnabled(value: boolean): void { this.store.setBoolean(REVISOR_AUTO_SUBMIT, value); }
+  async setRevisorAutoSubmitEnabled(value: boolean): Promise<void> { await this.store.setBoolean(REVISOR_AUTO_SUBMIT, value); }
 
   getEmojiOverrides(): Record<string, string> {
-    try {
-      const parsed = JSON.parse(this.store.get(EMOJI_OVERRIDES) ?? "{}") as unknown;
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, string> : {};
-    } catch { return {}; }
+    return parseEmojiOverrides(this.store.get(EMOJI_OVERRIDES));
   }
-  setEmojiOverride(emoji: string, action: string): void {
+  /** 読んで書き戻す更新は、 書き込みのトランザクションで DB の値を読み直して書く (別のプロセスの書き込みを消さない)。 */
+  async setEmojiOverride(emoji: string, action: string): Promise<void> {
     const key = emoji.trim();
     if (!key) return;
-    this.store.set(EMOJI_OVERRIDES, JSON.stringify({ ...this.getEmojiOverrides(), [key]: action }));
+    await this.store.transaction(async (tx) => {
+      await tx.set(EMOJI_OVERRIDES, JSON.stringify({ ...parseEmojiOverrides(await tx.get(EMOJI_OVERRIDES)), [key]: action }));
+    });
   }
-  deleteEmojiOverride(emoji: string): void {
-    const overrides = this.getEmojiOverrides();
+  async deleteEmojiOverride(emoji: string): Promise<void> {
     const key = emoji.trim();
-    if (!Object.prototype.hasOwnProperty.call(overrides, key)) return;
-    delete overrides[key];
-    this.store.set(EMOJI_OVERRIDES, JSON.stringify(overrides));
+    await this.store.transaction(async (tx) => {
+      const overrides = parseEmojiOverrides(await tx.get(EMOJI_OVERRIDES));
+      if (!Object.prototype.hasOwnProperty.call(overrides, key)) return;
+      delete overrides[key];
+      await tx.set(EMOJI_OVERRIDES, JSON.stringify(overrides));
+    });
   }
 
   /** アクション別ポリシー ({action: {subsidiary?, capability?}})。 壊れた保存値は空扱い。 */
   getActionPolicies(): Record<string, { subsidiary?: boolean; capability?: string }> {
-    try {
-      const parsed = JSON.parse(this.store.get(ACTION_POLICIES) ?? "{}") as unknown;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-      const out: Record<string, { subsidiary?: boolean; capability?: string }> = {};
-      for (const [action, value] of Object.entries(parsed as Record<string, unknown>)) {
-        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
-        const entry = value as { subsidiary?: unknown; capability?: unknown };
-        const policy: { subsidiary?: boolean; capability?: string } = {};
-        if (typeof entry.subsidiary === "boolean") policy.subsidiary = entry.subsidiary;
-        if (entry.capability === "none"
-          || (typeof entry.capability === "string"
-            && (WORKFLOW_ACTION_POLICY_CAPABILITIES as readonly string[]).includes(entry.capability))) {
-          policy.capability = entry.capability;
-        }
-        if (Object.keys(policy).length > 0) out[action] = policy;
-      }
-      return out;
-    } catch { return {}; }
+    return parseActionPolicies(this.store.get(ACTION_POLICIES));
   }
 
   /**
    * ポリシーを部分更新する。 undefined のフィールドは変更せず、 null は既定へ戻す。
    * 両フィールドとも既定になった action は行ごと消す (既定の重複保存を残さない)。
    */
-  setActionPolicy(
+  async setActionPolicy(
     action: string,
     patch: { subsidiary?: boolean | null; capability?: string | null },
-  ): void {
+  ): Promise<void> {
     const key = action.trim();
     if (!key) return;
-    const policies = this.getActionPolicies();
-    const current = { ...(policies[key] ?? {}) };
-    if (patch.subsidiary !== undefined) {
-      if (patch.subsidiary === null) delete current.subsidiary;
-      else current.subsidiary = patch.subsidiary;
-    }
-    if (patch.capability !== undefined) {
-      if (patch.capability === null) delete current.capability;
-      else current.capability = patch.capability;
-    }
-    if (Object.keys(current).length === 0) delete policies[key];
-    else policies[key] = current;
-    this.store.set(ACTION_POLICIES, JSON.stringify(policies));
+    await this.store.transaction(async (tx) => {
+      const policies = parseActionPolicies(await tx.get(ACTION_POLICIES));
+      const current = { ...(policies[key] ?? {}) };
+      if (patch.subsidiary !== undefined) {
+        if (patch.subsidiary === null) delete current.subsidiary;
+        else current.subsidiary = patch.subsidiary;
+      }
+      if (patch.capability !== undefined) {
+        if (patch.capability === null) delete current.capability;
+        else current.capability = patch.capability;
+      }
+      if (Object.keys(current).length === 0) delete policies[key];
+      else policies[key] = current;
+      await tx.set(ACTION_POLICIES, JSON.stringify(policies));
+    });
   }
+}
+
+function parseEmojiOverrides(raw: string | null): Record<string, string> {
+  try {
+    const parsed = JSON.parse(raw ?? "{}") as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, string> : {};
+  } catch { return {}; }
+}
+
+function parseActionPolicies(raw: string | null): Record<string, { subsidiary?: boolean; capability?: string }> {
+  try {
+    const parsed = JSON.parse(raw ?? "{}") as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, { subsidiary?: boolean; capability?: string }> = {};
+    for (const [action, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const entry = value as { subsidiary?: unknown; capability?: unknown };
+      const policy: { subsidiary?: boolean; capability?: string } = {};
+      if (typeof entry.subsidiary === "boolean") policy.subsidiary = entry.subsidiary;
+      if (entry.capability === "none"
+        || (typeof entry.capability === "string"
+          && (WORKFLOW_ACTION_POLICY_CAPABILITIES as readonly string[]).includes(entry.capability))) {
+        policy.capability = entry.capability;
+      }
+      if (Object.keys(policy).length > 0) out[action] = policy;
+    }
+    return out;
+  } catch { return {}; }
 }

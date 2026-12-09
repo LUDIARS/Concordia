@@ -121,7 +121,8 @@ import { takeAdminTokenFromEnv } from "../admin/admin-token-env.js";
 import { takeOrgBudgetKeyEnv } from "../org-budget/org-budget-keys.js";
 import { retiredConsultEnvSet } from "../consultation/api/consult-api-config.js";
 import { reportError } from "../errors.js";
-import { SqliteSettingsStore } from "../admin/settings-store.js";
+import { PortSettingsStore } from "../admin/settings-store.js";
+import { startKvConfigRefresh } from "../db/kv-config-table.js";
 import {
   resolveAgentHomeCwd,
   setLictorLauncherResolver,
@@ -753,6 +754,11 @@ export async function startBackend(): Promise<BackendHandle> {
   const dbPort = await openDbPort(dbPath);
   const db = legacySqliteDatabase(dbPort);
   const repo = new SessionsRepo(dbPort);
+  // 設定 (schema_meta) の口。 プロセスで 1 つにし、 同期の読み取りはその写しから返す (src/admin/settings-store.ts)。
+  // 別のプロセス (chat-worker など) の書き込みは定期の読み直しで拾う。
+  const settingsStore = new PortSettingsStore(dbPort);
+  await settingsStore.ready;
+  const stopSettingsRefresh = startKvConfigRefresh(dbPort, undefined, (message) => log.warn(message));
   const retiredConsultEnv = retiredConsultEnvSet(process.env);
   if (retiredConsultEnv.length > 0) {
     log.warn(`retired consult env is set and ignored (limits moved to the organization key budget): ${retiredConsultEnv.join(", ")}`);
@@ -857,7 +863,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 以後は日次 (SPEC-FED-SITE-ACTIVITY-DELIVERIES)。
   const sweepSiteActivityRetention = async (): Promise<void> => {
     try {
-      const removed = federation.sweepSiteActivity();
+      const removed = await federation.sweepSiteActivity();
       const cutoff = new Date(Date.now() - SITE_ACTIVITY_RETENTION_SEC * 1000).toISOString().slice(0, 10);
       const pruned = await dayReports.pruneSiteSections(cutoff, rewriteSummaryWithoutSites);
       if (removed || pruned) log.info(`site activity retention swept store=${removed} day_reports=${pruned}`);
@@ -900,13 +906,15 @@ export async function startBackend(): Promise<BackendHandle> {
   // Discord channel/config repos は bot 起動とは独立に (bot OFF でも) Lictor の
   // discord-channels lookup / egress 明示 routing で使うので app 層にも渡す.
   const discordChannels = makeDiscordSessionChannelsRepo(db);
-  const discordConfig = makeDiscordConfigRepo(db);
+  const discordConfig = makeDiscordConfigRepo(dbPort);
+  await discordConfig.ready;
   hasLiveChatWorkerLease = () => readChatWorkerLease(discordConfig) !== null;
   const workflowMode = readWorkflowMode();
   const hasLiveWorkflowWorkerLease = () => readWorkflowWorkerLease(discordConfig) !== null;
   // Slack 連携をサービス内 (DB) で設定するための repo + token 暗号化用 secret-box。
   // 鍵は DB の外 (env CONCORDIA_SECRET_KEY、 無ければ cwd の concordia.secret.key) に置く。
-  const slackConfig = makeSlackConfigRepo(db);
+  const slackConfig = makeSlackConfigRepo(dbPort);
+  await slackConfig.ready;
   const slackChannels = makeSlackSessionChannelsRepo(db);
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,
@@ -922,15 +930,15 @@ export async function startBackend(): Promise<BackendHandle> {
   const ownerPrincipal = loadOwnerPrincipal(process.env, log);
   const ownerInputAuthority = bindInputAuthority(ownerPrincipal);
   const federation = createFederationRuntime({
-    db,
+    db: dbPort,
     secretBox,
     version: process.env.npm_package_version ?? "dev",
     // listener の有効化は Cc の設定 (schema_meta) で完結させる。 env は代替手段。
-    settings: new SqliteSettingsStore(db),
+    settings: settingsStore,
     siteOwnerIds: () => siteOwnerIdsOf(ownerPrincipal),
   });
   await sweepSiteActivityRetention();
-  setInterval(sweepSiteActivityRetention, 24 * 60 * 60 * 1000).unref();
+  setInterval(() => { void sweepSiteActivityRetention(); }, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(dbPort);
   // 同期の表示面 (チャットの読みモデル・依頼窓口) が読む委託の run (C-4 で口へ移す)。
   const delegationRunSync = new DelegationRunSyncReader(db);
@@ -1142,7 +1150,7 @@ export async function startBackend(): Promise<BackendHandle> {
       && isStaffCapabilityAllowed(ownerInputAuthority, platform, authorId, "session_control"),
   });
   const workspaceRootDefault = cfg.workspaceRoot || cfg.spawnDefaultCwd;
-  const adminState = new AdminState(db, {
+  const adminState = new AdminState(settingsStore, {
     workspaceRoot: workspaceRootDefault,
     workspaceRoots: cfg.workspaceRoots.length ? cfg.workspaceRoots : (workspaceRootDefault ? [workspaceRootDefault] : []),
     githubOrg: cfg.githubOrg,
@@ -1151,7 +1159,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // dev モードの Lictor リポ既定 (= <workspaceRoot>/Lictor)。 空でも GUI で設定可。
     lictorDevPath: workspaceRootDefault ? join(workspaceRootDefault, "Lictor") : "",
     reaperSessionEndGraceSec: cfg.reaperSessionEndGraceSec,
-  }, secretBox);
+  }, secretBox, (message) => log.warn(message));
   // スキルカタログ (`.claude/skills` / `.claude/commands` / `~/.claude/skills`)。
   // RWF の「絵文字 → スキル」と設定画面・一覧 API が共有する 1 個のキャッシュ。
   // 起動時に 1 度走査し、 以後は POST /v1/skills/refresh で更新する (設計 §10.2 C-8)。
@@ -2179,7 +2187,7 @@ export async function startBackend(): Promise<BackendHandle> {
     },
   });
   // 拠点ロールのとき、 本社が配送したタスクの記録を本社へ送る (日報の代わり)。 本社では何もしない。
-  const siteRemoteThreads = createRemoteThreadRegistry(new SqliteSettingsStore(db), SITE_REMOTE_THREADS_KEY);
+  const siteRemoteThreads = createRemoteThreadRegistry(settingsStore, SITE_REMOTE_THREADS_KEY);
   workflowBindings.register({
     key: "daily",
     name: "site-activity-reporter",
@@ -2495,6 +2503,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const v5WebHost = readWebSsoConfig(process.env)?.publicHost;
   const v5 = createV5Runtime({
     db,
+    dbPort,
     concordiaUrl: publicUrl,
     webBase: v5WebHost ? `https://${v5WebHost}` : publicUrl,
     settings: adminState.store,
@@ -2504,7 +2513,7 @@ export async function startBackend(): Promise<BackendHandle> {
       deskDepartmentId: () => adminState.getDeskDepartmentId(),
       dotsTriageEnabled: () => adminState.getDotsCardTriageEnabled(),
     },
-    departmentExists: (id) => departmentsRepo.find(id) !== null,
+    departmentExists: async (id) => (await departmentsRepo.find(id)) !== null,
     isCostBlocked,
     workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
@@ -2827,7 +2836,7 @@ export async function startBackend(): Promise<BackendHandle> {
       const row = projectCodesRepo.findByCode(code);
       return row ? { project: row.project, repo_path: row.repo_path } : null;
     },
-    departmentExists: async (id) => departmentsRepo.find(id) !== null,
+    departmentExists: async (id) => (await departmentsRepo.find(id)) !== null,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
   });
   // dots 専用の入口 (CC-MGMT-07)。 既定 OFF、 失敗しても Cc 本体は止めない。
@@ -3425,7 +3434,7 @@ export async function startBackend(): Promise<BackendHandle> {
     remoteSessionSite = startRemoteSessionSite({
       federation,
       sessions: repo,
-      settings: new SqliteSettingsStore(db),
+      settings: settingsStore,
       concordiaUrl: publicUrl,
       buildPrompt: (title, body, rules) => buildForumSpawnPrompt(title, body, rules),
       resolveWorkspace: resolveSiteWorkspace,
@@ -3907,7 +3916,7 @@ export async function startBackend(): Promise<BackendHandle> {
           const delegationIdentifiers = adminState.getDelegationIdentifiers();
           await majorInjectEditor.migrateKnownSeedTemplates(delegationIdentifiers);
           await seedDelegationTemplates(delegationRepo, delegationIdentifiers);
-          adminState.migrateCronJobOverride(
+          await adminState.migrateCronJobOverride(
             "ludiars-review-daily",
             "ludiars-review-weekly",
             "ludiars-review-daily",
@@ -4142,6 +4151,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("developer tool tests", async () => { toolAugur.close(); await toolTestJobs.close(); });
   resources.own("workflow bindings", () => workflowBindings.stop());
   resources.own("web push", () => stopWebPushService());
+  resources.own("settings refresh", () => stopSettingsRefresh());
   resources.own("sweeper", () => sweeper.stop());
   resources.own("question-lifecycle", () => questionLifecycle.stop());
   resources.own("nightly vacuum", () => nightlyVacuum.stop());

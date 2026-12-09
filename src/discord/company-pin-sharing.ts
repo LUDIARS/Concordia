@@ -95,17 +95,17 @@ export class CompanyPinSharing {
       || await this.deps.isPrivateOrForeign(source.channelId)) return;
     const key = `company-pin-share:${target.guildId}:${source.channelId}:${source.messageId}`;
     const sending = JSON.stringify({ state: "sending", channelId: target.channelId });
-    if (!this.deps.config.compareAndSwap(key, null, sending)) return;
+    if (!await this.deps.config.compareAndSwap(key, null, sending)) return;
     try {
       const posted = await destination.send({
         content: rendered.content, allowedMentions: { parse: [] }, flags: MessageFlags.SuppressEmbeds,
         nonce: source.messageId, enforceNonce: true,
         ...(rendered.attachmentText ? { files: [{ attachment: Buffer.from(rendered.attachmentText, "utf8"), name: "pinned-content.txt" }] } : {}),
       });
-      this.deps.config.compareAndSwap(key, sending, JSON.stringify({ state: "sent", channelId: target.channelId, messageId: posted.id }));
+      await this.deps.config.compareAndSwap(key, sending, JSON.stringify({ state: "sent", channelId: target.channelId, messageId: posted.id }));
     } catch {
       // Includes successful Discord delivery followed by a failed local write. Never retry blindly.
-      this.deps.config.compareAndSwap(key, sending, JSON.stringify({ state: "unknown", channelId: target.channelId }));
+      await this.deps.config.compareAndSwap(key, sending, JSON.stringify({ state: "unknown", channelId: target.channelId }));
       this.deps.log.warn("company-pin-sharing: delivery outcome unknown; automatic resend disabled");
     }
   }

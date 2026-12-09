@@ -48,14 +48,14 @@ export function describeDiscordChatRelaySecrets(
 // @ts-expect-error augur-inject
 describeDiscordChatRelaySecrets = contract(describeDiscordChatRelaySecrets, { ...augurContract_38799eb2, contractId: 'dcr-C-5', mode: 'observe', sample: 1, where: 'src/discord-chat-relay/secrets.ts:41', rule: 'contract-wrap', id: '38799eb2' }); /* augur-inject:contract-wrap:38799eb2 */
 
-export function setDiscordChatRelaySecret(
+export async function setDiscordChatRelaySecret(
   store: DiscordChatRelaySecretStore, target: string, field: DiscordChatRelaySecretField, value: string,
-): void {
-  store.set(secretKey(target, field), value);
+): Promise<void> {
+  await store.set(secretKey(target, field), value);
 }
 
-export function clearDiscordChatRelaySecret(
+export async function clearDiscordChatRelaySecret(
   store: DiscordChatRelaySecretStore, target: string, field: DiscordChatRelaySecretField,
-): void {
-  store.delete(secretKey(target, field));
+): Promise<void> {
+  await store.delete(secretKey(target, field));
 }

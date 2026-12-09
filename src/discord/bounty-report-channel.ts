@@ -42,7 +42,7 @@ export async function ensureBountyReportChannel(input: {
     await channel.setParent(null, { reason: "bounty report channel moved out of category" })
       .catch((error) => log.warn(`bounty report channel could not leave its category: ${String(error)}`));
   }
-  config.set(CHANNEL_CONFIG_KEY, channel.id);
-  if (!config.get(AUTHORITY_CONFIG_KEY)) config.set(AUTHORITY_CONFIG_KEY, channel.id);
+  await config.set(CHANNEL_CONFIG_KEY, channel.id);
+  if (!config.get(AUTHORITY_CONFIG_KEY)) await config.set(AUTHORITY_CONFIG_KEY, channel.id);
   return channel.id;
 }

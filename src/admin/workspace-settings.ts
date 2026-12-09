@@ -25,13 +25,13 @@ export class WorkspaceSettingsStore {
   }
 
   getPrimaryRoot(): string { return this.getRoots()[0] ?? ""; }
-  setRoots(roots: string[]): void { this.store.set(ROOTS, JSON.stringify(cleanRoots(roots))); }
-  setPrimaryRoot(root: string): void { this.setRoots(root.trim() ? [root.trim()] : []); }
+  async setRoots(roots: string[]): Promise<void> { await this.store.set(ROOTS, JSON.stringify(cleanRoots(roots))); }
+  async setPrimaryRoot(root: string): Promise<void> { await this.setRoots(root.trim() ? [root.trim()] : []); }
 
   getGithubOrg(): string {
     return this.store.get(GITHUB_ORG)?.trim() || this.defaults.githubOrg || "";
   }
-  setGithubOrg(org: string): void { this.store.set(GITHUB_ORG, org.trim()); }
+  async setGithubOrg(org: string): Promise<void> { await this.store.set(GITHUB_ORG, org.trim()); }
 }
 
 function parseRoots(raw: string): string[] {

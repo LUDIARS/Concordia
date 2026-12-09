@@ -1,5 +1,6 @@
 import { ChannelType, Events, type Client, type ClientEvents, type Guild, type TextChannel, type WebhookMessageCreateOptions,
   type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
+import { kvConfigTransaction } from "../db/kv-config-table.js";
 import { consultIntakeVoucherField } from "./consult-intake-voucher.js";
 import { tmpdir } from "node:os";
 import { createDiscordPushWarning } from "./push-warning.js";
@@ -611,7 +612,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     log,
   }, notice);
 
-  const configRepo = makeDiscordConfigRepo(deps.db, scope);
+  const configRepo = makeDiscordConfigRepo(deps.dbPort, scope);
   const sessionChannelsRepo = makeDiscordSessionChannelsRepo(deps.db, scope);
   const chatRelaySurface = deps.discordChatRelay
     ? createChatRelaySurface({
@@ -1439,7 +1440,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       await serviceStatusDiscord?.stop();
       const serviceStatusChannel = guild.channels.cache.get(layout.serviceStatusChannelId ?? "");
       if (serviceStatusChannel?.type === ChannelType.GuildText) {
-        serviceStatusDiscord = startServiceStatusDiscord({ db: deps.db, subsidiaryId: deps.subsidiary?.id ?? null,
+        serviceStatusDiscord = startServiceStatusDiscord({ db: deps.dbPort, subsidiaryId: deps.subsidiary?.id ?? null,
           config: configRepo, channel: serviceStatusChannel, warn: (message) => log.warn(message) });
       }
       // 人間依頼チャンネルは本社・子会社とも自 guild に持つ。作れなくても Bot 起動は止めない。
@@ -1486,7 +1487,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
             teamRequests: {
               teams: teamsRepo,
               projects: () => projectCodesRepo.list().map(row => ({ code: row.code, repoOrigin: row.repo_origin, repoPath: row.repo_path })),
-              transaction: write => deps.db.transaction(write)(),
+              // 受付 (desk_requests) と作業の記録 (discord_config) を 1 つの書き込みのトランザクションで行う。
+              transaction: write => kvConfigTransaction(deps.dbPort, write),
             },
           })
             .catch((error) => { log.warn(`request desk channel unavailable: ${String(error)}`); return null; })
@@ -1523,7 +1525,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const recoveringDiscussions = new Set(teams.map(team => team.id));
       if (!gatewayClosed && !stopping) {
         teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, dbPort: deps.dbPort, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
-          getConfig: makeDiscordConfigRepo(deps.db).get, run: deps.runHeadless, warn: message => log.warn(message) });
+          getConfig: makeDiscordConfigRepo(deps.dbPort).get, run: deps.runHeadless, warn: message => log.warn(message) });
       }
       for (const team of teams) {
         await ensureTeamDiscordLayout({

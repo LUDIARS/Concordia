@@ -5,9 +5,10 @@
  * Villa への実 fetch と拠点レジストリの突き合わせ — をここで押さえる。
  */
 
-import type Database from "better-sqlite3";
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDbPort } from "../../tests/helpers/db.js";
+import type { DbPort } from "../db/port/types.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import { makeFederationSitesRepo } from "../db/federation-sites-repo.js";
 import { SecretBox } from "../shared/secret-box.js";
 import { createFederationRuntime } from "./runtime.js";
@@ -39,17 +40,18 @@ function villaClientReturning(pcs: unknown): VillaClient {
 }
 
 describe("federation forum site tag candidates", () => {
-  let db: Database.Database;
+  let db: DbPort;
 
   beforeEach(() => {
-    db = makeTestDb();
+    db = makeTestDbPort().port;
   });
 
   it("villa_pc_id 未設定の拠点はタグ候補に出ない", async () => {
     const sites = makeFederationSitesRepo(db, secretBox);
-    sites.create({ siteId: "site-a" });
-    sites.create({ siteId: "site-b" });
-    sites.setVillaPcId("site-a", "pc-haster");
+    await sites.ready;
+    await sites.create({ siteId: "site-a" });
+    await sites.create({ siteId: "site-b" });
+    await sites.setVillaPcId("site-a", "pc-haster");
 
     const runtime = createFederationRuntime({
       db,
@@ -61,15 +63,17 @@ describe("federation forum site tag candidates", () => {
         { id: "pc-yidhra", name: "YIDHRA" },
       ]),
     });
+    await runtime.ready;
     // 対応づけの無い site-b の PC (YIDHRA) は候補に含めない。
     expect(await runtime.listForumSiteTagNames()).toEqual(["HASTER"]);
   });
 
   it("失効した拠点はタグ候補に出ない", async () => {
     const sites = makeFederationSitesRepo(db, secretBox);
-    sites.create({ siteId: "site-a" });
-    sites.setVillaPcId("site-a", "pc-haster");
-    sites.revoke("site-a");
+    await sites.ready;
+    await sites.create({ siteId: "site-a" });
+    await sites.setVillaPcId("site-a", "pc-haster");
+    await sites.revoke("site-a");
 
     const runtime = createFederationRuntime({
       db,
@@ -78,14 +82,16 @@ describe("federation forum site tag candidates", () => {
       env,
       villaClient: villaClientReturning([{ id: "pc-haster", name: "HASTER" }]),
     });
+    await runtime.ready;
     expect(await runtime.listForumSiteTagNames()).toEqual([]);
   });
 
   it("Villa 停止時は有効な拠点名 (無ければ site_id) をタグ候補にし、例外を出さない", async () => {
     const sites = makeFederationSitesRepo(db, secretBox);
-    sites.create({ siteId: "site-a" });
-    sites.setVillaPcId("site-a", "pc-haster");
-    sites.setDepartments("site-a", ["guild-a"]);
+    await sites.ready;
+    await sites.create({ siteId: "site-a" });
+    await sites.setVillaPcId("site-a", "pc-haster");
+    await sites.setDepartments("site-a", ["guild-a"]);
 
     const runtime = createFederationRuntime({
       db,
@@ -96,6 +102,7 @@ describe("federation forum site tag candidates", () => {
         fetchImpl: (async () => { throw new Error("ECONNREFUSED"); }) as typeof fetch,
       }),
     });
+    await runtime.ready;
 
     // 例外を投げず拠点名タグへ degrade すること (Concordia 本体を巻き込まない、 federation-link.md
     // §本社からのセッション起動)。 名前の無い拠点は site_id がタグになる。
@@ -115,15 +122,17 @@ describe("federation forum site tag candidates", () => {
 });
 
 describe("/spawn site: と担当プロジェクト (2026-10-07)", () => {
-  let db: Database.Database;
-  beforeEach(() => { db = makeTestDb(); });
-  const settings = () => { const values = new Map<string, string>(); return { get: (k: string) => values.get(k) ?? null, set: (k: string, v: string) => { values.set(k, v); }, delete: (k: string) => { values.delete(k); }, transaction: <T,>(update: () => T) => update(), getBoolean: (k: string, fallback: boolean) => { const v = values.get(k); return v === undefined ? fallback : v === "true"; }, setBoolean: (k: string, v: boolean) => { values.set(k, String(v)); } }; };
+  let db: DbPort;
+  beforeEach(() => { db = makeTestDbPort().port; });
+  const settings = () => new MemorySettingsStore();
 
-  it("担当プロジェクトから拠点を引き、listener が無ければ拠点へ渡さず理由を返す", () => {
+  it("担当プロジェクトから拠点を引き、listener が無ければ拠点へ渡さず理由を返す", async () => {
     const sites = makeFederationSitesRepo(db, secretBox);
-    sites.create({ siteId: "melpot", name: "MELPOT" });
+    await sites.ready;
+    await sites.create({ siteId: "melpot", name: "MELPOT" });
     const runtime = createFederationRuntime({ db, secretBox, version: "test", env, settings: settings(), villaClient: villaClientReturning([]) });
-    runtime.apiDeps.siteProjects?.set("melpot", ["Mp"]);
+    await runtime.ready;
+    await runtime.apiDeps.siteProjects?.set("melpot", ["Mp"]);
     expect(runtime.sitesForProject("Mp")).toEqual([{ siteId: "melpot", name: "MELPOT" }]);
     expect(runtime.sitesForProject("Fg")).toEqual([]);
     expect(runtime.listSpawnSites()).toEqual([{ siteId: "melpot", name: "MELPOT" }]);

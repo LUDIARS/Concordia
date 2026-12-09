@@ -64,7 +64,7 @@ export function slackAdminRouter(deps: SlackAdminDeps): Hono {
     const body = await c.req.json().catch(() => null);
     const parsed = PutSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    setSlackConfig(deps.config, deps.secretBox, {
+    await setSlackConfig(deps.config, deps.secretBox, {
       enabled: parsed.data.enabled,
       channelId: parsed.data.channel_id,
       botToken: parsed.data.bot_token,
@@ -85,7 +85,7 @@ export function slackAdminRouter(deps: SlackAdminDeps): Hono {
     const parsed = MemberMapSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     try {
-      return c.json({ entries: setSlackMemberMap(deps.config, deps.secretBox, parsed.data.entries) });
+      return c.json({ entries: await setSlackMemberMap(deps.config, deps.secretBox, parsed.data.entries) });
     } catch (error) {
       return c.json({ error: (error as Error).message }, 400);
     }
@@ -98,7 +98,7 @@ export function slackAdminRouter(deps: SlackAdminDeps): Hono {
     const parsed = AlwaysInviteSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     try {
-      return c.json({ user_ids: setSlackAlwaysInvite(deps.config, deps.secretBox, parsed.data.user_ids) });
+      return c.json({ user_ids: await setSlackAlwaysInvite(deps.config, deps.secretBox, parsed.data.user_ids) });
     } catch (error) {
       return c.json({ error: (error as Error).message }, 400);
     }

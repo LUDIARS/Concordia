@@ -12,7 +12,7 @@ import { startFederationListener } from "../src/federation/hq-listener.js";
 import { startFederationSiteClient, type FederationSiteClientHandle } from "../src/federation/site-client.js";
 import { createInquiryService, type InquiryService } from "../src/federation/inquiry-service.js";
 import type { InquiryRunner } from "../src/federation/inquiry-runner.js";
-import { makeTestDb, makeTestDir } from "./helpers/db.js";
+import { makeTestDb, testDbPort, makeTestDir } from "./helpers/db.js";
 import { registerCleanup } from "./helpers/cleanup.js";
 
 const quietLog = { info: () => {}, warn: () => {} };
@@ -37,8 +37,9 @@ const OWNER = { platform: "discord" as const, user_id: "333333333333333333" };
 
 describe("federation inquiry over the link", () => {
   it("HQ and a site ask each other through the real WebSocket link", async () => {
-    const db = makeTestDb();
+    const db = testDbPort(makeTestDb());
     const sites = makeFederationSitesRepo(db, new SecretBox(Buffer.alloc(32, 5)));
+    await sites.ready;
     const connections = createFederationConnections();
     let hqService: InquiryService | null = null;
     const listener = await startFederationListener({
@@ -63,7 +64,7 @@ describe("federation inquiry over the link", () => {
       log: quietLog,
     });
 
-    const { token } = sites.create({ siteId: "site-a" });
+    const { token } = await sites.create({ siteId: "site-a" });
     let client: FederationSiteClientHandle | null = null;
     const siteService = createInquiryService({
       role: () => ({ kind: "site", siteId: "site-a" }),

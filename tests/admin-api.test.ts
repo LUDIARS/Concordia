@@ -88,7 +88,7 @@ describe("admin API", () => {
         return { ok: true, pid: 123, command: ["wt.exe", request.provider, ...(request.args ?? [])] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
     await env.delegation.createTemplate({
       call_name: "opus-direct-session",
       title: "Opus direct session",
@@ -173,7 +173,7 @@ describe("admin API", () => {
       input_schema: [{ name: "task", type: "string", required: true }],
       default_cwd: "${target_repo}",
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
 
     const r = await env.app.request("/v1/admin/spawn-session", {
       method: "POST",
@@ -396,7 +396,7 @@ describe("admin API", () => {
   });
 
   it("PUT /v1/admin/cron-jobs/:name with call_name: null resets to the code default", async () => {
-    env.adminState.setCronJobOverride("ludiars-review-weekly", "ludiars-review-weekly");
+    await env.adminState.setCronJobOverride("ludiars-review-weekly", "ludiars-review-weekly");
     const r = await env.app.request("/v1/admin/cron-jobs/ludiars-review-weekly", {
       method: "PUT",
       headers: { "content-type": "application/json" },
@@ -407,7 +407,7 @@ describe("admin API", () => {
   });
 
   it("GET /v1/admin/reaction-workflow reports no authorized users when the roster is empty", async () => {
-    env.adminState.setReactionWorkflowEnabled(true);
+    await env.adminState.setReactionWorkflowEnabled(true);
 
     const response = await env.app.request("/v1/admin/reaction-workflow");
     expect(response.status).toBe(200);
@@ -426,7 +426,7 @@ describe("admin API", () => {
   });
 
   it("GET /v1/admin/reaction-workflow counts 管理職 from the staff roster without exposing IDs", async () => {
-    env.adminState.setReactionWorkflowEnabled(true);
+    await env.adminState.setReactionWorkflowEnabled(true);
     // 発火自体は誰でもできるが、 件数は「権限を要する指示 (spawn / merge) を実行できる
     // 社員 = 管理職以上」なので、 ヒラ社員は人数に入らない。
     await env.staff.touch({ platform: "discord", platformUserId: "discord-plain" });

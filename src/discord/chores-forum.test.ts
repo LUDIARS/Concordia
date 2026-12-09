@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { memoryDiscordConfig } from "../../tests/helpers/memory-config.js";
 import { ChannelType, type Guild, type Message } from "discord.js";
-import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import type { Chore } from "../chores/domain.js";
 import { choreCard } from "./chores.js";
 import { createChoresForum } from "./chores-forum.js";
@@ -11,15 +11,7 @@ const run: Chore = { id: "00000000-0000-4000-8000-000000000001", request_key: "d
 
 function fixture() {
   const values = new Map<string, string>([["chores_forum_id", "forum"]]);
-  const config: DiscordConfigRepo = {
-    get: key => values.get(key) ?? null, set: (key, value) => { values.set(key, value); },
-    delete: key => { values.delete(key); }, all: () => Object.fromEntries(values),
-    compareAndSwap(key, expected, value) {
-      if ((values.get(key) ?? null) !== expected) return false;
-      if (value === null) values.delete(key); else values.set(key, value);
-      return true;
-    },
-  };
+  const config = memoryDiscordConfig(values);
   let stopped = false;
   const card = { id: "card", content: choreCard(run).content, author: { id: "bot" }, components: [{ components: [{ customId: `chore:${run.id}:ok` }] }],
     edit: vi.fn(async (options: { content: string }) => { card.content = options.content; return card; }) };
@@ -58,7 +50,7 @@ describe("durable chores forum delivery addresses", () => {
     const f = fixture();
     f.thread.fetchStarterMessage.mockResolvedValue({ ...f.card, author: { id: "human" } });
     const surface = await f.create();
-    surface.rememberSource(run.request_key, { channelId: "thread", id: "thread", channel: { isThread: () => true } } as unknown as Message);
+    await surface.rememberSource(run.request_key, { channelId: "thread", id: "thread", channel: { isThread: () => true } } as unknown as Message);
     await surface.mirror(run);
     expect(f.forum.threads.create).not.toHaveBeenCalled();
     expect(f.thread.send).toHaveBeenCalledTimes(1);
@@ -89,7 +81,7 @@ describe("durable chores forum delivery addresses", () => {
   });
   it("does not replay an unknown card send and adopts a confirmed bot card", async () => {
     const f = fixture(); const surface = await f.create();
-    surface.rememberSource(run.request_key, { channelId: "thread", id: "thread", channel: { isThread: () => true } } as unknown as Message);
+    await surface.rememberSource(run.request_key, { channelId: "thread", id: "thread", channel: { isThread: () => true } } as unknown as Message);
     f.thread.fetchStarterMessage.mockResolvedValue({ ...f.card, author: { id: "human" } });
     f.thread.send.mockRejectedValueOnce(new Error("send outcome unknown"));
     await expect(surface.mirror(run)).rejects.toThrow("send outcome unknown");
@@ -127,8 +119,8 @@ describe("durable chores forum delivery addresses", () => {
   it("rejects a changed acceptance origin and malformed saved addresses", async () => {
     const f = fixture(); const surface = await f.create();
     const message = { channelId: "window", id: "human-message", channel: { isThread: () => false } } as unknown as Message;
-    surface.rememberSource(run.request_key, message);
-    expect(() => surface.rememberSource(run.request_key, { ...message, channelId: "other" } as Message)).toThrow("一致");
+    await surface.rememberSource(run.request_key, message);
+    await expect(surface.rememberSource(run.request_key, { ...message, channelId: "other" } as Message)).rejects.toThrow("一致");
     f.values.set(`chores_forum_run:${run.id}`, JSON.stringify({ threadId: "foreign" }));
     await expect(surface.mirror(run)).rejects.toThrow();
     expect(f.forum.threads.create).not.toHaveBeenCalled();

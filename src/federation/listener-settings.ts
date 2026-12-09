@@ -10,7 +10,7 @@
  * 設定変更は再起動なしで次の tick から効く。
  */
 
-import type { SettingsStore } from "../admin/settings-store.js";
+import type { SettingsReader, SettingsStore } from "../admin/settings-store.js";
 import type { FederationEnv } from "./env.js";
 import { SITE_ID_PATTERN } from "./protocol.js";
 import { hqUrlTransportError } from "./transport-policy.js";
@@ -50,14 +50,38 @@ export function isValidListenPort(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) > 0 && (value as number) < 65536;
 }
 
+/** 同期の読み取り (設定の写し)。 変更を拾う定期の確かめは `readFederationListener` で DB を読む。 */
 export function resolveFederationListener(
-  store: SettingsStore,
+  store: Pick<SettingsReader, "get">,
   env: FederationEnv,
 ): FederationListenerConfig {
-  const enabledRaw = store.get(FEDERATION_LISTEN_ENABLED_KEY);
-  const portRaw = store.get(FEDERATION_LISTEN_PORT_KEY);
-  const hostRaw = store.get(FEDERATION_LISTEN_HOST_KEY);
+  return listenerFromValues(
+    store.get(FEDERATION_LISTEN_ENABLED_KEY),
+    store.get(FEDERATION_LISTEN_PORT_KEY),
+    store.get(FEDERATION_LISTEN_HOST_KEY),
+    env,
+  );
+}
 
+/** DB (またはトランザクションの中) から読む版。 */
+export async function readFederationListener(
+  read: (key: string) => Promise<string | null>,
+  env: FederationEnv,
+): Promise<FederationListenerConfig> {
+  return listenerFromValues(
+    await read(FEDERATION_LISTEN_ENABLED_KEY),
+    await read(FEDERATION_LISTEN_PORT_KEY),
+    await read(FEDERATION_LISTEN_HOST_KEY),
+    env,
+  );
+}
+
+function listenerFromValues(
+  enabledRaw: string | null,
+  portRaw: string | null,
+  hostRaw: string | null,
+  env: FederationEnv,
+): FederationListenerConfig {
   const enabled = readBoolean(enabledRaw);
   const port = readPort(portRaw);
   const host = hostRaw?.trim() ? hostRaw.trim() : null;
@@ -78,11 +102,11 @@ export function resolveFederationListener(
  * 設定を書き換える。 `enabled=true` にするならポートが要る — 既定ポートを作らない方針なので、
  * 「有効なのに待ち受け先が無い」状態を作らせない。
  */
-export function updateFederationListener(
-  store: SettingsStore,
+export async function updateFederationListener(
+  store: Pick<SettingsStore, "transaction">,
   env: FederationEnv,
   patch: FederationListenerPatch,
-): { ok: true; config: FederationListenerConfig } | { ok: false; error: string } {
+): Promise<{ ok: true; config: FederationListenerConfig } | { ok: false; error: string }> {
   if (patch.port !== undefined && patch.port !== null && !isValidListenPort(patch.port)) {
     return { ok: false, error: "port must be an integer between 1 and 65535" };
   }
@@ -94,8 +118,9 @@ export function updateFederationListener(
     return { ok: false, error: "host must be at most 200 characters and contain no whitespace or control characters" };
   }
 
-  return store.transaction(() => {
-    const next = { ...resolveFederationListener(store, env) };
+  // 読んで書き戻すので、 書き込みのトランザクションで DB の値を読み直す (別のプロセスの書き込みと重ねない)。
+  return store.transaction(async (tx) => {
+    const next = { ...await readFederationListener((key) => tx.get(key), env) };
     if (patch.port !== undefined) next.port = patch.port ?? env.listenPort;
     if (patch.host !== undefined) next.host = patch.host?.trim() || env.listenHost;
     if (patch.enabled !== undefined) next.enabled = patch.enabled;
@@ -103,13 +128,13 @@ export function updateFederationListener(
       return { ok: false as const, error: "enabling the federation listener requires a port" };
     }
 
-    if (patch.enabled !== undefined) store.set(FEDERATION_LISTEN_ENABLED_KEY, patch.enabled ? "1" : "0");
-    if (patch.port === null) store.delete(FEDERATION_LISTEN_PORT_KEY);
-    else if (patch.port !== undefined) store.set(FEDERATION_LISTEN_PORT_KEY, String(patch.port));
-    if (patch.host === null) store.delete(FEDERATION_LISTEN_HOST_KEY);
-    else if (patch.host !== undefined) store.set(FEDERATION_LISTEN_HOST_KEY, patch.host.trim());
+    if (patch.enabled !== undefined) await tx.set(FEDERATION_LISTEN_ENABLED_KEY, patch.enabled ? "1" : "0");
+    if (patch.port === null) await tx.delete(FEDERATION_LISTEN_PORT_KEY);
+    else if (patch.port !== undefined) await tx.set(FEDERATION_LISTEN_PORT_KEY, String(patch.port));
+    if (patch.host === null) await tx.delete(FEDERATION_LISTEN_HOST_KEY);
+    else if (patch.host !== undefined) await tx.set(FEDERATION_LISTEN_HOST_KEY, patch.host.trim());
 
-    return { ok: true as const, config: resolveFederationListener(store, env) };
+    return { ok: true as const, config: await readFederationListener((key) => tx.get(key), env) };
   });
 }
 
@@ -140,7 +165,7 @@ export interface FederationSitePatch {
 }
 
 /** @implements SPEC-DELEGATION-TEMPLATE-OVERRIDES Resolve the local site identity using the same DB → env precedence as the site client. */
-export function resolveFederationSiteId(store: SettingsStore, env: FederationEnv): string | null {
+export function resolveFederationSiteId(store: Pick<SettingsReader, "get">, env: FederationEnv): string | null {
   return store.get(FEDERATION_SITE_ID_KEY)?.trim() || env.siteId;
 }
 
@@ -151,14 +176,45 @@ export interface TokenCipher {
 }
 
 export function resolveFederationSite(
-  store: SettingsStore,
+  store: Pick<SettingsReader, "get">,
   env: FederationEnv,
   cipher: TokenCipher,
 ): FederationSiteConfig & { token: string | null; tokenDecryptionFailed: boolean } {
-  const hqUrl = store.get(FEDERATION_SITE_HQ_URL_KEY)?.trim() || null;
-  const storedSiteId = store.get(FEDERATION_SITE_ID_KEY)?.trim() || null;
+  return siteFromValues(
+    store.get(FEDERATION_SITE_HQ_URL_KEY),
+    store.get(FEDERATION_SITE_ID_KEY),
+    store.get(FEDERATION_SITE_TOKEN_KEY),
+    env,
+    cipher,
+  );
+}
+
+/** DB から読む版 (変更を拾う定期の確かめ)。 */
+export async function readFederationSite(
+  store: Pick<SettingsStore, "read">,
+  env: FederationEnv,
+  cipher: TokenCipher,
+): Promise<FederationSiteConfig & { token: string | null; tokenDecryptionFailed: boolean }> {
+  return siteFromValues(
+    await store.read(FEDERATION_SITE_HQ_URL_KEY),
+    await store.read(FEDERATION_SITE_ID_KEY),
+    await store.read(FEDERATION_SITE_TOKEN_KEY),
+    env,
+    cipher,
+  );
+}
+
+function siteFromValues(
+  hqUrlRaw: string | null,
+  siteIdRaw: string | null,
+  tokenRaw: string | null,
+  env: FederationEnv,
+  cipher: TokenCipher,
+): FederationSiteConfig & { token: string | null; tokenDecryptionFailed: boolean } {
+  const hqUrl = hqUrlRaw?.trim() || null;
+  const storedSiteId = siteIdRaw?.trim() || null;
   const siteId = storedSiteId ?? env.siteId;
-  const stored = store.get(FEDERATION_SITE_TOKEN_KEY)?.trim() || null;
+  const stored = tokenRaw?.trim() || null;
   let token: string | null = null;
   let tokenDecryptionFailed = false;
   if (stored) {
@@ -185,11 +241,11 @@ export function resolveFederationSite(
   };
 }
 
-export function updateFederationSite(
-  store: SettingsStore,
+export async function updateFederationSite(
+  store: Pick<SettingsStore, "transaction">,
   cipher: TokenCipher,
   patch: FederationSitePatch,
-): { ok: true } | { ok: false; error: string } {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   if (patch.hq_url !== undefined && patch.hq_url !== null) {
     const raw = patch.hq_url.trim();
     if (raw.length === 0 || raw.length > 500) {
@@ -221,13 +277,13 @@ export function updateFederationSite(
     }
   }
 
-  return store.transaction(() => {
-    if (patch.hq_url === null) store.delete(FEDERATION_SITE_HQ_URL_KEY);
-    else if (patch.hq_url !== undefined) store.set(FEDERATION_SITE_HQ_URL_KEY, patch.hq_url.trim());
-    if (patch.site_id === null) store.delete(FEDERATION_SITE_ID_KEY);
-    else if (patch.site_id !== undefined) store.set(FEDERATION_SITE_ID_KEY, patch.site_id.trim());
-    if (patch.token === null) store.delete(FEDERATION_SITE_TOKEN_KEY);
-    else if (patch.token !== undefined) store.set(FEDERATION_SITE_TOKEN_KEY, cipher.encrypt(patch.token.trim()));
+  return store.transaction(async (tx) => {
+    if (patch.hq_url === null) await tx.delete(FEDERATION_SITE_HQ_URL_KEY);
+    else if (patch.hq_url !== undefined) await tx.set(FEDERATION_SITE_HQ_URL_KEY, patch.hq_url.trim());
+    if (patch.site_id === null) await tx.delete(FEDERATION_SITE_ID_KEY);
+    else if (patch.site_id !== undefined) await tx.set(FEDERATION_SITE_ID_KEY, patch.site_id.trim());
+    if (patch.token === null) await tx.delete(FEDERATION_SITE_TOKEN_KEY);
+    else if (patch.token !== undefined) await tx.set(FEDERATION_SITE_TOKEN_KEY, cipher.encrypt(patch.token.trim()));
     return { ok: true as const };
   });
 }

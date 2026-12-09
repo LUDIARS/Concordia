@@ -10,6 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeTestDb } from "../../tests/helpers/db.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { ControlBoardRepo } from "./board-repo.js";
 import type { ControlInjectEvent } from "./instruction-dispatch.js";
@@ -47,7 +48,7 @@ function buildRuntime(root: string, opts: { repo: ThisBoundSessionsRepo; idleSec
   const warnings: string[] = [];
   const deps: ControlRuntimeDeps = {
     db,
-    settings: { get: (k) => values.get(k) ?? null, set: (k, v) => { values.set(k, v); }, delete: (k) => { values.delete(k); } },
+    settings: new MemorySettingsStore(values),
     isEnabled: () => true,
     isBodyEnabled: () => false,
     sessions: opts.repo,

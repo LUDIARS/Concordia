@@ -8,12 +8,14 @@ import type { CardChange } from "../control-cards/card-sync.js";
 import type { ReminderDelivery } from "../control-cards/reminder-runner.js";
 import type { DeskRequest } from "./desk-request-policy.js";
 import type { SubmitDeskInput, SubmitDeskOutcome } from "./service.js";
+import type { DbQueryable } from "../db/port/types.js";
 
 export interface DeskDiscordPort {
-  submit(input: SubmitDeskInput): SubmitDeskOutcome;
-  attachThread(requestId: string, threadId: string): boolean;
-  get(requestId: string): DeskRequest | null;
-  findBySession(sessionId: string): DeskRequest | null;
+  /** tx を渡すと、 呼ぶ側が開いた書き込みのトランザクションの中で受け付ける。 */
+  submit(input: SubmitDeskInput, tx?: DbQueryable): Promise<SubmitDeskOutcome>;
+  attachThread(requestId: string, threadId: string): Promise<boolean>;
+  get(requestId: string): Promise<DeskRequest | null>;
+  findBySession(sessionId: string): Promise<DeskRequest | null>;
   attachRequestListener(listener: ((request: DeskRequest) => void) | null): void;
   attachCardListener(listener: ((change: CardChange) => void) | null): void;
   attachReminder(deliver: ReminderDelivery["deliver"] | null): void;

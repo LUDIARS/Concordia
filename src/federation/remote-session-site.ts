@@ -210,7 +210,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
 
   const spawn = async (payload: RemoteSpawnPayload): Promise<void> => {
     // 再接続直後の再送では起動し直さない (at-least-once)。 断った起動の再送にも断りを返し直さない。
-    if (!deps.registry.record(payload.channel_id, { guildId: payload.guild_id, siteId: null, at: payload.ts * 1000 })) {
+    if (!await deps.registry.record(payload.channel_id, { guildId: payload.guild_id, siteId: null, at: payload.ts * 1000 })) {
       deps.log.info(`remote spawn duplicate ignored channel=${payload.channel_id}`);
       return;
     }
@@ -227,7 +227,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
       .catch((error: unknown) => ({ ok: false as const, error: String(error) }));
     if (!workspace.ok) {
       deps.log.warn(`remote spawn refused channel=${payload.channel_id}: workspace ${workspace.error}`);
-      deps.registry.forget(payload.channel_id);
+      await deps.registry.forget(payload.channel_id);
       await notify(payload.guild_id, payload.channel_id, `拠点でセッションを起動しませんでした: ${workspace.error}。`);
       return;
     }
@@ -242,7 +242,7 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
     if (!result.ok) {
       deps.log.warn(`remote spawn failed channel=${payload.channel_id}: ${result.error ?? "unknown"}`);
       // 台帳に残すと、本社からの再送が「再送」扱いで捨てられ、起動し直せなくなる。
-      deps.registry.forget(payload.channel_id);
+      await deps.registry.forget(payload.channel_id);
       await notify(payload.guild_id, payload.channel_id, "拠点でのセッション起動に失敗しました。拠点の Cc のログを確認してください。");
       return;
     }
@@ -351,9 +351,9 @@ export function createRemoteSessionSite(deps: RemoteSessionSiteDeps): RemoteSess
           return;
         }
         const at = (mirror.now ?? Date.now)();
-        mirror.store.record(sessionId, { guildId: result.guildId, channelId: result.channelId, at });
+        await mirror.store.record(sessionId, { guildId: result.guildId, channelId: result.channelId, at });
         // 本社からの返信 (ingress) をこの拠点の扱いとして受けるため、スレッド台帳にも載せる。
-        deps.registry.record(result.channelId, { guildId: result.guildId, siteId: null, at });
+        await deps.registry.record(result.channelId, { guildId: result.guildId, siteId: null, at });
         deps.log.info(`site session mirrored session=${sessionId} channel=${result.channelId}`);
       })();
       mirrorInFlight.set(sessionId, operation);

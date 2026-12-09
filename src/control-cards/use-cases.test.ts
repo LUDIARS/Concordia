@@ -104,7 +104,7 @@ describe("dots への捌きの指令", () => {
     const statuses = new Map<string, string>();
     const dispatch = createTriageDispatch({
       repo: h.repo, isEnabled: () => enabled,
-      state: { get: (k) => store.get(k) ?? null, set: (k, v) => { store.set(k, v); } },
+      state: { get: (k) => store.get(k) ?? null, set: async (k, v) => { store.set(k, v); } },
       register: async (input) => { const id = `inst:dots:${registered.length + 1}`; registered.push({ id, ...input }); statuses.set(id, "pending"); return { id }; },
       instructionStatus: async (id) => statuses.get(id) ?? null,
       now: h.now, log,

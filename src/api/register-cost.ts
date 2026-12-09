@@ -63,7 +63,7 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
     if (!body || typeof body.daily_token_budget !== "number" || !Number.isFinite(body.daily_token_budget)) {
       return c.json({ error: "body.daily_token_budget (number, 0=disabled) required" }, 400);
     }
-    deps.adminState.setDailyTokenBudget(body.daily_token_budget);
+    await deps.adminState.setDailyTokenBudget(body.daily_token_budget);
     const status = (await deps.costStatus?.()) ?? null;
     return c.json({
       daily_token_budget: deps.adminState.getDailyTokenBudget(),

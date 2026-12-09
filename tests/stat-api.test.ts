@@ -141,7 +141,7 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   });
 
   it("does not treat the umbrella workspace root as a work target or conflict scope", async () => {
-    env.adminState.setWorkspaceRoot("E:/Document/Ars");
+    await env.adminState.setWorkspaceRoot("E:/Document/Ars");
     await startSession(env.repo, "root-a", { branch: "main", repo_path: "E:\\Document\\Ars" });
     await startSession(env.repo, "root-b", { branch: "fix/other", repo_path: "E:/Document/Ars/" });
 

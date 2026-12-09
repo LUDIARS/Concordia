@@ -30,7 +30,7 @@ describe("personal contract launch routes", () => {
         return { ok: true, pid: 1, command: ["wt.exe"] };
       },
     });
-    env.adminState.setWorkspaceRoot(env.logsDir);
+    await env.adminState.setWorkspaceRoot(env.logsDir);
   }, 30_000);
 
   const spawn = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
@@ -87,7 +87,7 @@ describe("personal contract launch routes", () => {
         inputAuthority: (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other"),
         sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 1, command: ["wt.exe"] }; },
       });
-      closed.adminState.setWorkspaceRoot(closed.logsDir);
+      await closed.adminState.setWorkspaceRoot(closed.logsDir);
       const res = await closed.app.request("/v1/admin/spawn-session", {
         method: "POST",
         headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS },

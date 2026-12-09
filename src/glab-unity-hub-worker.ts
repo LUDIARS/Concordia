@@ -19,7 +19,6 @@ import { createChildLogger } from "./shared/logger.js";
 import { loadConfig } from "./shared/config.js";
 import { loadSecretBox } from "./shared/secret-box.js";
 import { openDbPort } from "./db/index.js";
-import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
 import { makeDiscordConfigRepo } from "./db/discord-repo.js";
 import { resolveDiscordConfig } from "./discord/conn-config.js";
 import { ExcubitorClient } from "./excubitor/client.js";
@@ -71,9 +70,10 @@ export async function startGlabUnityHubWorker(env: NodeJS.ProcessEnv = process.e
   // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
   // 同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(concordia.dbPath);
-  const db = legacySqliteDatabase(dbPort);
   const secretBox = loadSecretBox({ envValue: env.CONCORDIA_SECRET_KEY, keyFile: join(process.cwd(), "concordia.secret.key") });
-  const discordEnv = resolveDiscordConfig(makeDiscordConfigRepo(db), secretBox, env);
+  const discordConfig = makeDiscordConfigRepo(dbPort);
+  await discordConfig.ready;
+  const discordEnv = resolveDiscordConfig(discordConfig, secretBox, env);
   if (!discordEnv.token) throw new Error("Discord Bot token is not configured (Concordia Discord settings)");
 
   const portus = await loadPortus(env);

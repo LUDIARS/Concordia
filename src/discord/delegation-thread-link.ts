@@ -75,7 +75,7 @@ export async function postDelegationThreadLink(
       deps.log.warn(`delegation thread link post failed run=${input.runId}: ${(error as Error).message}`);
       return false;
     }
-    deps.configRepo.set(key, String(Date.now()));
+    await deps.configRepo.set(key, String(Date.now()));
     deps.log.info(`delegation thread link posted run=${input.runId} parent=${input.parentSessionId}`);
     return true;
   } finally {

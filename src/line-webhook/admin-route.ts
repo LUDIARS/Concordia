@@ -42,7 +42,7 @@ export interface LineWebhookAdminDeps {
   talkLinks: LineTalkLinkStore;
   /** 設定 `services.line_webhook_targets` の生値 (JSON 配列の文字列)。 */
   readTargetsSetting: () => string | null;
-  writeTargetsSetting: (entries: readonly string[]) => void;
+  writeTargetsSetting: (entries: readonly string[]) => Promise<void>;
 }
 
 export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
@@ -67,16 +67,16 @@ export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
     if (!isLineChannelSecretField(field)) return c.json({ error: "unknown_field" }, 404);
     const value = await readSecretValue(c.req.raw);
     if (value === null) return c.json({ error: "invalid_value", detail: `1〜${MAX_SECRET_LENGTH} 文字で入力します` }, 400);
-    setLineChannelSecret(deps.store, channel, field, value);
+    await setLineChannelSecret(deps.store, channel, field, value);
     return c.json({ ok: true, ...describeLineChannelSecrets(deps.store, channel) });
   });
 
-  app.delete("/channels/:channel/secrets/:field", (c) => {
+  app.delete("/channels/:channel/secrets/:field", async (c) => {
     const channel = c.req.param("channel");
     const field = c.req.param("field");
     if (!listLineChannels(deps.targets()).includes(channel)) return c.json({ error: "unknown_channel" }, 404);
     if (!isLineChannelSecretField(field)) return c.json({ error: "unknown_field" }, 404);
-    clearLineChannelSecret(deps.store, channel, field);
+    await clearLineChannelSecret(deps.store, channel, field);
     return c.json({ ok: true, ...describeLineChannelSecrets(deps.store, channel) });
   });
 
@@ -89,29 +89,29 @@ export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
     if (!target) return c.json({ error: "unknown_service" }, 404);
     const value = await readSecretValue(c.req.raw);
     if (value === null) return c.json({ error: "invalid_value", detail: `1〜${MAX_SECRET_LENGTH} 文字で入力します` }, 400);
-    setServiceRelayToken(deps.store, target.name, value);
+    await setServiceRelayToken(deps.store, target.name, value);
     return c.json({ ok: true, relay_token_set: true });
   });
 
-  app.delete("/services/:service/relay-token", (c) => {
+  app.delete("/services/:service/relay-token", async (c) => {
     const target = findService(deps, c.req.param("service"));
     if (!target) return c.json({ error: "unknown_service" }, 404);
-    clearServiceRelayToken(deps.store, target.name);
+    await clearServiceRelayToken(deps.store, target.name);
     return c.json({ ok: true, relay_token_set: false });
   });
 
   // push トークンは Cc が作る。 平文はこの応答で一度だけ返し、 Cc はハッシュだけを持つ。
-  app.post("/services/:service/push-token", (c) => {
+  app.post("/services/:service/push-token", async (c) => {
     const target = findService(deps, c.req.param("service"));
     if (!target) return c.json({ error: "unknown_service" }, 404);
-    const token = issuePushToken(deps.store, target.name);
+    const token = await issuePushToken(deps.store, target.name);
     return c.json({ ok: true, push_token: token, push_token_set: true }, 200, { "cache-control": "no-store" });
   });
 
-  app.delete("/services/:service/push-token", (c) => {
+  app.delete("/services/:service/push-token", async (c) => {
     const target = findService(deps, c.req.param("service"));
     if (!target) return c.json({ error: "unknown_service" }, 404);
-    clearPushToken(deps.store, target.name);
+    await clearPushToken(deps.store, target.name);
     return c.json({ ok: true, push_token_set: false });
   });
 
@@ -120,7 +120,7 @@ export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
     if (!target) return c.json({ error: "unknown_service" }, 404);
     const body = await c.req.json().catch(() => null) as { enabled?: unknown } | null;
     if (typeof body?.enabled !== "boolean") return c.json({ error: "invalid_value", detail: "enabled は true / false で送ります" }, 400);
-    setPushEnabled(deps.store, target.name, body.enabled);
+    await setPushEnabled(deps.store, target.name, body.enabled);
     return c.json({ ok: true, push_enabled: body.enabled });
   });
 
@@ -135,7 +135,7 @@ export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
     if (!entries || validateLineWebhookTargetEntries(entries) !== null) {
       return c.json({ error: "targets_setting_unreadable" }, 409);
     }
-    deps.writeTargetsSetting(entries);
+    await deps.writeTargetsSetting(entries);
     return c.json({ ok: true, keywords });
   });
 

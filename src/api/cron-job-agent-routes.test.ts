@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { makeTestDb } from "../../tests/helpers/db.js";
 import { RuntimeSettingsStore } from "../admin/runtime-settings.js";
-import { SqliteSettingsStore } from "../admin/settings-store.js";
+import { MemorySettingsStore } from "../admin/settings-store.js";
 import type { CronJobDefinition } from "../scheduler/cron-jobs.js";
 import { registerCronJobAgentRoutes, serializeCronJobAgent } from "./cron-job-agent-routes.js";
 
@@ -15,7 +15,7 @@ const jobs: CronJobDefinition[] = [
 ];
 
 function setup() {
-  const settings = new RuntimeSettingsStore(new SqliteSettingsStore(makeTestDb()));
+  const settings = new RuntimeSettingsStore(new MemorySettingsStore());
   const app = new Hono();
   registerCronJobAgentRoutes(app, { jobs, settings });
   const put = (path: string, body: unknown) => app.request(path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

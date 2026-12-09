@@ -31,8 +31,8 @@ describe("Sessions Canvas", () => {
       getSessions: () => rows,
       channelForSession: (id) => `C-${id}`,
       configGet: () => stored,
-      configSet: (_key, value) => { stored = value; },
-      configDelete: () => { stored = null; },
+      configSet: async (_key, value) => { stored = value; },
+      configDelete: async () => { stored = null; },
       debounceMs: 10,
     });
 

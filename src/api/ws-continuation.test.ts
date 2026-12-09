@@ -58,9 +58,11 @@ describe("PTY continuation gate keeps observable evidence",() => {
     }
   });
 
-  it("routes through attachWsServer without sending a refused command or hiding review dispatch",()=>{
+  it("routes through attachWsServer without sending a refused command or hiding review dispatch",async ()=>{
     const handle=attachWsServer({} as HttpServer);const server=transport.server!;
     const client=new Client();server.clients.add(client);server.emit("connection",client,{url:"/ws?session=s"});
+    // 接続の登録は DB の口を await してから済むので、 hello が届くまで待つ。
+    await vi.waitFor(()=>expect(client.send).toHaveBeenCalled());
     client.send.mockClear(); // The enrollment hello is independent of commands.
     const runtime=new TaskflowRuntime({} as TaskflowRuntimeDeps);
     const review=vi.spyOn(runtime as unknown as {handleRevisorNotice:(id:string)=>Promise<void>},"handleRevisorNotice").mockResolvedValue(undefined);
@@ -69,18 +71,18 @@ describe("PTY continuation gate keeps observable evidence",() => {
     const remove=eventBus.registerInjectGate(()=>allowed);
     try {
       const event={type:"session.inject",target_session_id:"s",source:"revisor",text:"merged",ts:1} as const;
-      eventBus.emit(event);
+      eventBus.emit(event);await eventBus.whenIdle();
       expect(client.send).not.toHaveBeenCalled();expect(observed).toContain(event);expect(review).toHaveBeenCalledWith("s");
-      allowed=true;eventBus.emit({...event,text:"updated",ts:2});
+      allowed=true;eventBus.emit({...event,text:"updated",ts:2});await eventBus.whenIdle();
       expect(client.send).toHaveBeenCalledOnce();expect(client.send.mock.calls[0]![0]).toContain("updated");
       expect(review).toHaveBeenCalledTimes(2);
     } finally {remove();unsubscribe();processing.stop();handle.close();review.mockRestore();}
   });
-  it("suppresses command delivery without hiding Revisor state from observers",()=>{
+  it("suppresses command delivery without hiding Revisor state from observers",async ()=>{
     const observed:ConcordiaEvent[]=[];const unsubscribe=eventBus.subscribe(ev=>observed.push(ev));
     const remove=eventBus.registerInjectGate(()=>false);
     try{const event={type:"session.inject",target_session_id:"s",source:"revisor",text:"merged",ts:1} as const;
-      eventBus.emit(event);expect(observed).toContain(event);expect(eventBus.canDeliverInject(event)).toBe(false);
+      eventBus.emit(event);expect(observed).toContain(event);expect(await eventBus.canDeliverInject(event)).toBe(false);
     }finally{remove();unsubscribe();}
   });
   it("does not classify a newly claimed human confirmation request as automatic work",()=>{

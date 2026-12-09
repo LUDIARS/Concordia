@@ -7,9 +7,13 @@
  * so subsequent edits (e.g. the user re-opens the task) don't erase the
  * fact that some session actually completed it. This means at session-end
  * the rows with `status != 'completed'` are the **remaining tasks**.
+ *
+ * DB は非同期の口越しに触る (spec/design/db-port.md)。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable, DbValue } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 export type TaskStatus = "pending" | "in_progress" | "completed";
 
@@ -34,7 +38,7 @@ export interface IncomingTodo {
 }
 
 export class SessionTaskRecordsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /**
    * Apply one `task_update` event payload (`.todos[]`) for the given session.
@@ -55,52 +59,49 @@ export class SessionTaskRecordsRepo {
     session_id: string;
     todos: IncomingTodo[];
     nowSec: number;
-  }): { upserted: number; completed_new: number } {
+  }): Promise<{ upserted: number; completed_new: number }> {
     const todos = Array.isArray(opts.todos) ? opts.todos : [];
     let upserted = 0;
     let completedNew = 0;
 
-    const findStmt = this.db.prepare(
-      `SELECT id, status, completed_at FROM session_task_records WHERE session_id = ? AND task_text = ?`,
-    );
-    const insertStmt = this.db.prepare(
-      `INSERT INTO session_task_records
-         (session_id, task_text, active_form, status, first_seen_at, last_updated_at, completed_at, handled_by_session)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const updateStmt = this.db.prepare(
-      `UPDATE session_task_records
-         SET active_form = ?,
-             status = ?,
-             last_updated_at = ?,
-             completed_at = COALESCE(completed_at, ?),
-             handled_by_session = COALESCE(handled_by_session, ?)
-       WHERE id = ?`,
-    );
-
-    const tx = this.db.transaction(() => {
+    return inWriteTransaction(this.db, async (tx) => {
       for (const todo of todos) {
         const text = normalizeText(todo.content);
         if (!text) continue;
         const status = normalizeStatus(todo.status);
         const activeForm = normalizeText(todo.activeForm);
-        const existing = findStmt.get(opts.session_id, text) as
-          | { id: number; status: TaskStatus; completed_at: number | null }
-          | undefined;
+        const existing = await queryOne<{ id: number; status: TaskStatus; completed_at: number | null }>(
+          tx,
+          `SELECT id, status, completed_at FROM session_task_records WHERE session_id = ? AND task_text = ?`,
+          [opts.session_id, text],
+        );
         const becomingCompleted =
           status === "completed" && (!existing || existing.completed_at === null);
 
         if (existing) {
-          updateStmt.run(
+          await tx.exec(
+            `UPDATE session_task_records
+               SET active_form = ?,
+                   status = ?,
+                   last_updated_at = ?,
+                   completed_at = COALESCE(completed_at, ?),
+                   handled_by_session = COALESCE(handled_by_session, ?)
+             WHERE id = ?`,
+            [
             activeForm,
             status,
             opts.nowSec,
             becomingCompleted ? opts.nowSec : null,
             becomingCompleted ? opts.session_id : null,
             existing.id,
+            ],
           );
         } else {
-          insertStmt.run(
+          await tx.exec(
+            `INSERT INTO session_task_records
+               (session_id, task_text, active_form, status, first_seen_at, last_updated_at, completed_at, handled_by_session)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
             opts.session_id,
             text,
             activeForm,
@@ -109,25 +110,23 @@ export class SessionTaskRecordsRepo {
             opts.nowSec,
             becomingCompleted ? opts.nowSec : null,
             becomingCompleted ? opts.session_id : null,
+            ],
           );
         }
         upserted++;
         if (becomingCompleted) completedNew++;
       }
+      return { upserted, completed_new: completedNew };
     });
-    tx();
-
-    return { upserted, completed_new: completedNew };
   }
 
-  listBySession(session_id: string): SessionTaskRecord[] {
-    return this.db
-      .prepare(
-        `SELECT * FROM session_task_records
-         WHERE session_id = ?
-         ORDER BY first_seen_at ASC, id ASC`,
-      )
-      .all(session_id) as SessionTaskRecord[];
+  listBySession(session_id: string): Promise<SessionTaskRecord[]> {
+    return this.db.query<SessionTaskRecord>(
+      `SELECT * FROM session_task_records
+       WHERE session_id = ?
+       ORDER BY first_seen_at ASC, id ASC`,
+      [session_id],
+    );
   }
 
   /**
@@ -139,9 +138,9 @@ export class SessionTaskRecordsRepo {
   listRemaining(opts: {
     repo_path?: string;
     limit?: number;
-  } = {}): Array<SessionTaskRecord & { repo_path: string | null }> {
+  } = {}): Promise<Array<SessionTaskRecord & { repo_path: string | null }>> {
     const limit = opts.limit ?? 200;
-    const params: unknown[] = [];
+    const params: DbValue[] = [];
     let sql =
       `SELECT r.*, s.repo_path AS repo_path
          FROM session_task_records r
@@ -153,18 +152,15 @@ export class SessionTaskRecordsRepo {
     }
     sql += ` ORDER BY r.last_updated_at DESC LIMIT ?`;
     params.push(limit);
-    return this.db.prepare(sql).all(...params) as Array<
-      SessionTaskRecord & { repo_path: string | null }
-    >;
+    return this.db.query<SessionTaskRecord & { repo_path: string | null }>(sql, params);
   }
 
-  countBySessionStatus(session_id: string): Record<TaskStatus, number> {
-    const rows = this.db
-      .prepare(
-        `SELECT status, COUNT(*) AS n FROM session_task_records
-         WHERE session_id = ? GROUP BY status`,
-      )
-      .all(session_id) as Array<{ status: TaskStatus; n: number }>;
+  async countBySessionStatus(session_id: string): Promise<Record<TaskStatus, number>> {
+    const rows = await this.db.query<{ status: TaskStatus; n: number }>(
+      `SELECT status, COUNT(*) AS n FROM session_task_records
+       WHERE session_id = ? GROUP BY status`,
+      [session_id],
+    );
     const out: Record<TaskStatus, number> = { pending: 0, in_progress: 0, completed: 0 };
     for (const r of rows) out[r.status] = r.n;
     return out;

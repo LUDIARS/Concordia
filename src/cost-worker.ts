@@ -48,7 +48,7 @@ async function main(): Promise<void> {
   // (セッション・Discord 設定・管理設定) へは、 移行の間の橋渡しで同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(dbPort);
   const configRepo = makeDiscordConfigRepo(db);
   const secretBox = loadSecretBox({
     envValue: process.env.CONCORDIA_SECRET_KEY,

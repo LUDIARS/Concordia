@@ -6,7 +6,7 @@ const log = createChildLogger("slack/router");
 
 export interface SlackIngressDeps {
   concordiaUrl: string;
-  readModel: { isCodexSession(sessionId: string): boolean };
+  readModel: { isCodexSession(sessionId: string): boolean | Promise<boolean> };
 }
 
 export async function injectToSession(
@@ -22,7 +22,7 @@ export async function injectToSession(
     text,
     source,
     authorLabel,
-    enterFallbackSource: deps.readModel.isCodexSession(sessionId) ? "slack-enter-fallback" : undefined,
+    enterFallbackSource: await deps.readModel.isCodexSession(sessionId) ? "slack-enter-fallback" : undefined,
   });
   if (result.ok) log.info(`ingress inject ok session=${sessionId}`);
   else if (result.kind === "http") log.warn(`ingress inject failed status=${result.status} session=${sessionId}`);

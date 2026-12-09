@@ -61,7 +61,7 @@ async function main(): Promise<void> {
   // 同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(dbPort);
   const projectCodes = new ProjectCodesRepo(dbPort);
   await projectCodes.ready;
   projectCodes.startRefresh(15_000, (message) => log.warn(message));

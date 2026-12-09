@@ -16,8 +16,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function startSession(repo: SessionsRepo, id: string, lastSeenAt: number): void {
-  repo.insertSession({
+async function startSession(repo: SessionsRepo, id: string, lastSeenAt: number): Promise<void> {
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "/workspace/project",
@@ -37,13 +37,13 @@ describe("sweeper session.lost event", () => {
     vi.setSystemTime(new Date("2026-07-05T00:00:30Z"));
     const now = Math.floor(Date.now() / 1000);
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const tasks = new TasksRepo(db);
-    const transcriptLogs = new TranscriptLogsRepo(db);
-    const sessionMessages = new SessionMessagesRepo(db);
+    const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
+    const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
-    startSession(sessions, "stale-one", now - 100);
+    await startSession(sessions, "stale-one", now - 100);
 
     const events: ConcordiaEvent[] = [];
     cleanup.push(eventBus.subscribe((ev) => events.push(ev)));
@@ -70,7 +70,7 @@ describe("sweeper session.lost event", () => {
     await sweeper.runOnce();
 
     expect(events.filter((ev) => ev.type === "session.lost").map((ev) => ev.session_id)).toEqual(["stale-one"]);
-    expect(sessions.findSession("stale-one")?.status).toBe("lost");
+    expect((await sessions.findSession("stale-one"))?.status).toBe("lost");
   });
 
   it("marks an incomplete session-end lost after traffic and WS stop", async () => {
@@ -78,15 +78,15 @@ describe("sweeper session.lost event", () => {
     vi.setSystemTime(new Date("2026-07-05T00:00:30Z"));
     const now = Math.floor(Date.now() / 1000);
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const tasks = new TasksRepo(db);
-    const transcriptLogs = new TranscriptLogsRepo(db);
-    const sessionMessages = new SessionMessagesRepo(db);
+    const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
+    const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
-    startSession(sessions, "ending-stale", now - 100);
-    sessions.mergeMetadata("ending-stale", { session_end_pending_at: now - 100 });
-    sessions.setStatus("ending-stale", "ended", now - 100, now - 100);
+    await startSession(sessions, "ending-stale", now - 100);
+    await sessions.mergeMetadata("ending-stale", { session_end_pending_at: now - 100 });
+    await sessions.setStatus("ending-stale", "ended", now - 100, now - 100);
 
     const events: ConcordiaEvent[] = [];
     cleanup.push(eventBus.subscribe((ev) => events.push(ev)));
@@ -110,9 +110,9 @@ describe("sweeper session.lost event", () => {
 
     await sweeper.runOnce();
 
-    expect(sessions.findSession("ending-stale")?.status).toBe("lost");
+    expect((await sessions.findSession("ending-stale"))?.status).toBe("lost");
     expect(events.filter((event) => event.type === "session.lost").map((event) => event.session_id)).toEqual(["ending-stale"]);
-    expect(sessions.allEvents("ending-stale").at(-1)?.payload).toContain("session-end completion not received");
+    expect((await sessions.allEvents("ending-stale")).at(-1)?.payload).toContain("session-end completion not received");
   });
 
   it("purges old transcript, rule log, and session stat rows in one pass", async () => {
@@ -122,17 +122,17 @@ describe("sweeper session.lost event", () => {
     const oldTs = now - 91 * 86400;
     const recentTs = now - 89 * 86400;
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const tasks = new TasksRepo(db);
-    const transcriptLogs = new TranscriptLogsRepo(db);
-    const sessionMessages = new SessionMessagesRepo(db);
+    const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
+    const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
 
     transcriptLogs.insert({ session_id: "old", seq: 0, ts: oldTs, kind: "text", payload: {} });
     transcriptLogs.insert({ session_id: "recent", seq: 0, ts: recentTs, kind: "text", payload: {} });
-    sessionMessages.upsert({ session_id: "old", ts: oldTs, author_type: "user", author_label: "User", content: "old" });
-    sessionMessages.upsert({ session_id: "recent", ts: recentTs, author_type: "user", author_label: "User", content: "recent" });
+    await sessionMessages.upsert({ session_id: "old", ts: oldTs, author_type: "user", author_label: "User", content: "old" });
+    await sessionMessages.upsert({ session_id: "recent", ts: recentTs, author_type: "user", author_label: "User", content: "recent" });
     db.prepare(`INSERT INTO rules_log(ts, rule_id, action, actor) VALUES (?, NULL, 'fire', 'engine')`).run(oldTs);
     db.prepare(`INSERT INTO rules_log(ts, rule_id, action, actor) VALUES (?, NULL, 'fire', 'engine')`).run(recentTs);
     stats.insert({ session_id: "old", ts: oldTs, payload: {} });
@@ -160,10 +160,10 @@ describe("sweeper session.lost event", () => {
 
     await sweeper.runOnce();
 
-    expect(transcriptLogs.countBySession("old")).toBe(0);
-    expect(transcriptLogs.countBySession("recent")).toBe(1);
-    expect(sessionMessages.list("old")).toHaveLength(0);
-    expect(sessionMessages.list("recent")).toHaveLength(1);
+    expect(await transcriptLogs.countBySession("old")).toBe(0);
+    expect(await transcriptLogs.countBySession("recent")).toBe(1);
+    expect(await sessionMessages.list("old")).toHaveLength(0);
+    expect(await sessionMessages.list("recent")).toHaveLength(1);
     expect(await rules.recentLogs()).toHaveLength(1);
     expect(stats.history("old")).toHaveLength(0);
     expect(stats.history("recent")).toHaveLength(1);
@@ -175,10 +175,10 @@ describe("sweeper session.lost event", () => {
     const now = Math.floor(Date.now() / 1000);
     const oldTs = now - 91 * 86400;
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const tasks = new TasksRepo(db);
-    const transcriptLogs = new TranscriptLogsRepo(db);
-    const sessionMessages = new SessionMessagesRepo(db);
+    const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
+    const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
     const stats = new StatsRepo(db);
 
@@ -206,7 +206,7 @@ describe("sweeper session.lost event", () => {
 
     await sweeper.runOnce();
 
-    expect(transcriptLogs.countBySession("old")).toBe(1);
+    expect(await transcriptLogs.countBySession("old")).toBe(1);
   });
 
   it("passes whether the tick is inside the nightly window to the retention sweep and survives its failure", async () => {
@@ -214,10 +214,10 @@ describe("sweeper session.lost event", () => {
     const runRetentionSweep = vi.fn(async (_input: { inNightWindow: boolean }) => { throw new Error("disk busy"); });
     let nowDate = new Date("2026-07-12T05:00:00Z"); // JST 14:00
     const sweeper = startSweeper({
-      repo: new SessionsRepo(db),
+      repo: new SessionsRepo(testDbPort(db)),
       tasks: new TasksRepo(db),
-      transcriptLogs: new TranscriptLogsRepo(db),
-      sessionMessages: new SessionMessagesRepo(db),
+      transcriptLogs: new TranscriptLogsRepo(testDbPort(db)),
+      sessionMessages: new SessionMessagesRepo(testDbPort(db)),
       rules: new RulesRepo(testDbPort(db)),
       stats: new StatsRepo(db),
       intervalMs: 60_000,

@@ -12,8 +12,8 @@ function makeDb(): Database.Database {
   return db;
 }
 
-function seedSession(db: Database.Database, id: string, teamId: string | null, status = "active"): void {
-  new SessionsRepo(db).insertSession({
+async function seedSession(db: Database.Database, id: string, teamId: string | null, status = "active"): Promise<void> {
+  await new SessionsRepo(testDbPort(db)).insertSession({
     id,
     provider: "claude-code",
     repo_path: "E:/repo",
@@ -54,9 +54,9 @@ describe("TeamMetricsRepo", () => {
   it("collects goal / active case / active session counts per team", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
-    seedSession(db, "s-active", team.id);
-    seedSession(db, "s-ended", team.id, "ended");
-    seedSession(db, "s-other", null);
+    await seedSession(db, "s-active", team.id);
+    await seedSession(db, "s-ended", team.id, "ended");
+    await seedSession(db, "s-other", null);
     seedCase(db, "c-open", team.id, ["completed", "active"]);
     seedCase(db, "c-done", team.id, ["completed"]);
     seedCase(db, "c-unassigned", null, ["pending"]);
@@ -74,9 +74,9 @@ describe("TeamMetricsRepo", () => {
   it("sums today's positive cumulative deltas per team session", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
-    seedSession(db, "s1", team.id);
-    seedSession(db, "s2", team.id);
-    seedSession(db, "outsider", null);
+    await seedSession(db, "s1", team.id);
+    await seedSession(db, "s2", team.id);
+    await seedSession(db, "outsider", null);
     const nowMs = new Date(2026, 0, 15, 12).getTime();
     const today = localMidnightSec(nowMs) + 60;
     seedSample(db, "s1", today, 1000);
@@ -96,7 +96,7 @@ describe("TeamMetricsRepo", () => {
   it("does not overcount today's cost when a session counter resets", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
-    seedSession(db, "s1", team.id);
+    await seedSession(db, "s1", team.id);
     const nowMs = new Date(2026, 0, 15, 12).getTime();
     const today = localMidnightSec(nowMs) + 60;
     seedSample(db, "s1", today, 1000);
@@ -110,7 +110,7 @@ describe("TeamMetricsRepo", () => {
 
   it("uses reset-safe positive deltas for a single session cost", async () => {
     const db = makeDb();
-    seedSession(db, "s1", null);
+    await seedSession(db, "s1", null);
     seedSample(db, "s1", 100, 1000);
     seedSample(db, "s1", 200, 1200);
     seedSample(db, "s1", 300, 100);
@@ -123,7 +123,7 @@ describe("TeamMetricsRepo", () => {
   it("builds the team cost series from per-session deltas", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
-    seedSession(db, "s1", team.id);
+    await seedSession(db, "s1", team.id);
     seedSample(db, "s1", 3600, 100);
     seedSample(db, "s1", 4200, 250);
     seedSample(db, "s1", 7300, 400);
@@ -139,7 +139,7 @@ describe("TeamMetricsRepo", () => {
   it("uses the last pre-window sample as the cost-series baseline", async () => {
     const db = makeDb();
     const team = new TeamsRepo(db).create({ name: "T", slug: "t" });
-    seedSession(db, "s1", team.id);
+    await seedSession(db, "s1", team.id);
     seedSample(db, "s1", 3500, 100);
     seedSample(db, "s1", 4200, 250);
 

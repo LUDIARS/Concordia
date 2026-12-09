@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDbPort } from "../../tests/helpers/db.js";
+import { makeTestDbPort, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { createCostRuntime } from "./cost.js";
 
@@ -20,7 +20,7 @@ describe("CC-COST-LIMIT-HISTORY-90D", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-16T03:00:00Z"));
     const { db, port } = makeTestDbPort();
-    const runtime = createCostRuntime({ db: port, sessionsRepo: new SessionsRepo(db), getDailyTokenBudget: () => 0, collectReport });
+    const runtime = createCostRuntime({ db: port, sessionsRepo: new SessionsRepo(testDbPort(db)), getDailyTokenBudget: () => 0, collectReport });
     const now = Math.floor(Date.now() / 1000);
     const cutoff = now - 90 * 86400;
     try {

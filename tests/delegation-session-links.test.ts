@@ -3,8 +3,8 @@ import { SessionMessageService } from "../src/messages/service.js";
 import { projectDelegationSessionLinks } from "../src/delegation/session-links.js";
 import { makeTestApp } from "./helpers/test-app.js";
 
-function insertSession(env: Awaited<ReturnType<typeof makeTestApp>>, id: string): void {
-  env.repo.insertSession({
+async function insertSession(env: Awaited<ReturnType<typeof makeTestApp>>, id: string): Promise<void> {
+  await env.repo.insertSession({
     id,
     provider: "codex-cli",
     repo_path: "/workspace/project",
@@ -65,8 +65,8 @@ describe("delegation session links", () => {
     });
 
     expect(response.status).toBe(200);
-    const parentMessages = env.sessionMessages.list("parent-session");
-    const childMessages = env.sessionMessages.list("child-session");
+    const parentMessages = await env.sessionMessages.list("parent-session");
+    const childMessages = await env.sessionMessages.list("child-session");
     expect(parentMessages).toHaveLength(1);
     expect(childMessages).toHaveLength(1);
     expect(parentMessages[0]).toMatchObject({
@@ -94,11 +94,14 @@ describe("delegation session links", () => {
     if (!claimed) throw new Error("expected delegation run");
     const service = new SessionMessageService({ repo: env.sessionMessages, emit: () => {} });
 
-    projectDelegationSessionLinks(claimed, (event) => service.project(event), 10);
-    projectDelegationSessionLinks(claimed, (event) => service.project(event), 11);
+    // 投影は DB の口を await するので、 投げた分が書き終わるまで待ってから数える。
+    const projections: Promise<void>[] = [];
+    projectDelegationSessionLinks(claimed, (event) => { projections.push(service.project(event)); }, 10);
+    projectDelegationSessionLinks(claimed, (event) => { projections.push(service.project(event)); }, 11);
+    await Promise.all(projections);
 
-    expect(env.sessionMessages.list("parent-session")).toHaveLength(1);
-    expect(env.sessionMessages.list("child-session")).toHaveLength(1);
+    expect(await env.sessionMessages.list("parent-session")).toHaveLength(1);
+    expect(await env.sessionMessages.list("child-session")).toHaveLength(1);
   });
 
   it("returns only claimed parent and child links from either session", async () => {

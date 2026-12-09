@@ -104,10 +104,10 @@ export function readConsultSubsidiaryId(metadata: string | null | undefined): st
   }
 }
 
-export function registerConsultApiSession(ports: ConsultApiSessionPorts, input: ConsultApiSessionInput): string {
+export async function registerConsultApiSession(ports: ConsultApiSessionPorts, input: ConsultApiSessionInput): Promise<string> {
   const id = (ports.newId ?? randomUUID)();
   const now = (ports.nowSec ?? (() => Math.floor(Date.now() / 1000)))();
-  ports.repo.insertSession({
+  await ports.repo.insertSession({
     id,
     provider: CONSULT_API_PROVIDER,
     repo_path: input.cwd,
@@ -120,7 +120,7 @@ export function registerConsultApiSession(ports: ConsultApiSessionPorts, input: 
     metadata: JSON.stringify(consultApiSessionMetadata(input)),
     department_id: input.departmentId,
   });
-  ports.repo.appendEvent({
+  await ports.repo.appendEvent({
     session_id: id,
     ts: now,
     kind: "start",

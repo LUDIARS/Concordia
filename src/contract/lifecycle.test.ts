@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionRow } from "../shared/types.js";
 import type { ModelReviewOutcome, ModelReviewPort } from "../model-review/contracts.js";
@@ -8,8 +8,8 @@ import { ModelReviewContractAdapter } from "./model-review-adapter.js";
 import { isContractComplete, parseContractMetadata } from "./schema.js";
 import { patchContractHuman } from "./store.js";
 
-function insertSession(sessions: SessionsRepo, id: string, metadata: Record<string, unknown> | null): void {
-  sessions.insertSession({
+async function insertSession(sessions: SessionsRepo, id: string, metadata: Record<string, unknown> | null): Promise<void> {
+  await sessions.insertSession({
     id,
     provider: "codex-cli",
     repo_path: "E:/repo",
@@ -40,8 +40,8 @@ const PROPOSAL: ModelReviewOutcome = {
 
 describe("ensureSessionContract (model-review absorption)", () => {
   it("records the absorbed review as llm decisions and applies them to the runtime", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    insertSession(sessions, "s-absorb", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    await insertSession(sessions, "s-absorb", null);
     const port = reviewPort(PROPOSAL);
     const apply = vi.fn().mockResolvedValue({ ok: true, message: "switched" });
 
@@ -57,7 +57,7 @@ describe("ensureSessionContract (model-review absorption)", () => {
       apply,
     );
 
-    const contract = parseContractMetadata(sessions.findSession("s-absorb")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("s-absorb"))?.metadata ?? null);
     expect(contract?.model).toMatchObject({ value: "gpt-5.3-codex", decided_by: "llm" });
     expect(contract?.effort).toMatchObject({ value: "high", decided_by: "llm" });
     // 旧 applyRuntimeModelReview 相当の切替が契約経由で呼ばれる (runtime 反映)。
@@ -67,8 +67,8 @@ describe("ensureSessionContract (model-review absorption)", () => {
   // 質問カード撤廃後は未決を残せない (未決 = harness が編集を deny する)。
   // Genius miss でも seed tier の runtime 既定で埋め切り、 runtime 切替はしない。
   it("completes model/effort with seed-tier runtime defaults on a Genius miss", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    insertSession(sessions, "s-miss", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    await insertSession(sessions, "s-miss", null);
     const apply = vi.fn();
 
     await ensureSessionContract(
@@ -83,7 +83,7 @@ describe("ensureSessionContract (model-review absorption)", () => {
       apply,
     );
 
-    const contract = parseContractMetadata(sessions.findSession("s-miss")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("s-miss"))?.metadata ?? null);
     expect(contract?.model?.decided_by).toBe("seed");
     expect(contract?.effort?.decided_by).toBe("seed");
     expect(apply).not.toHaveBeenCalled();
@@ -94,8 +94,8 @@ describe("ensureSessionContract (model-review absorption)", () => {
   // isContractComplete が永久に false = harness の contract-incomplete が編集を全 deny する。
   // 「委託セッションがカード待ちで止まる」 を潰すのがこの PR の目的なので、 そこを守る。
   it("completes the contract on a multi-team repo even without a questions repo", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    insertSession(sessions, "s-multi-team", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    await insertSession(sessions, "s-multi-team", null);
     const teams = [
       { id: "team-a", name: "Alpha", settings: {} },
       { id: "team-b", name: "Bravo", settings: {} },
@@ -111,7 +111,7 @@ describe("ensureSessionContract (model-review absorption)", () => {
       () => teams,
     );
 
-    const contract = parseContractMetadata(sessions.findSession("s-multi-team")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("s-multi-team"))?.metadata ?? null);
     // team は「未選択」を明示した seed で埋まる (値は null のまま = チーム未確定)。
     expect(contract?.team).toMatchObject({ value: null, decided_by: "seed" });
     // 契約自体は成立する → contract-incomplete で編集が deny されない。
@@ -119,8 +119,8 @@ describe("ensureSessionContract (model-review absorption)", () => {
   });
 
   it("re-reviews reported runtime model/effort and applies a different proposal", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    insertSession(sessions, "s-seeded", { model: "gpt-5-codex", effort_level: "medium" });
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    await insertSession(sessions, "s-seeded", { model: "gpt-5-codex", effort_level: "medium" });
     const port = reviewPort(PROPOSAL);
     const apply = vi.fn().mockResolvedValue({ ok: true, message: "switched" });
 
@@ -136,7 +136,7 @@ describe("ensureSessionContract (model-review absorption)", () => {
       apply,
     );
 
-    const contract = parseContractMetadata(sessions.findSession("s-seeded")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("s-seeded"))?.metadata ?? null);
     expect(contract?.model).toMatchObject({ value: "gpt-5.3-codex", decided_by: "llm" });
     expect(contract?.effort).toMatchObject({ value: "high", decided_by: "llm" });
     expect(port.review).toHaveBeenCalledWith(expect.objectContaining({
@@ -148,16 +148,16 @@ describe("ensureSessionContract (model-review absorption)", () => {
   });
 
   it("preserves human overrides across task-change re-evaluation", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    insertSession(sessions, "s-human", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    await insertSession(sessions, "s-human", null);
     const port = reviewPort(PROPOSAL);
 
     await ensureSessionContract(sessions, "s-human", "small fix", "discord:1", undefined, new ModelReviewContractAdapter(port, "codex"));
-    patchContractHuman(sessions, "s-human", { effort: "low" }, "人間指定の effort を維持する");
+    await patchContractHuman(sessions, "s-human", { effort: "low" }, "人間指定の effort を維持する");
 
     await ensureSessionContract(sessions, "s-human", "another task", "discord:1", undefined, new ModelReviewContractAdapter(port, "codex"));
 
-    const contract = parseContractMetadata(sessions.findSession("s-human")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("s-human"))?.metadata ?? null);
     // human 上書きは task-change の seed / LLM 再判定で消えない。
     expect(contract?.effort).toMatchObject({ value: "low", decided_by: "human" });
     // model は human 決定ではないので LLM tier が再度埋める。

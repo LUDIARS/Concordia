@@ -1,7 +1,7 @@
 // @spec セッションの設計・開始確認・実装・調整
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { registerWorkPhaseRoutes } from "./work-phase.js";
 import { PatchSchema, StartSchema } from "./shared.js";
@@ -18,9 +18,9 @@ describe("work phase reporting API", () => {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
 
-  beforeEach(() => {
-    repo = new SessionsRepo(makeTestDb());
-    repo.insertSession(session);
+  beforeEach(async () => {
+    repo = new SessionsRepo(testDbPort(makeTestDb()));
+    await repo.insertSession(session);
     app = new Hono();
     registerWorkPhaseRoutes(app, { repo });
   });
@@ -30,8 +30,8 @@ describe("work phase reporting API", () => {
     expect((await put({ ...confirmation, phase: "design" })).status).toBe(409);
     const read = await (await app.request("/phase-test/work-phase")).json();
     expect(read.work_phase).toMatchObject({ phase: "confirmation", revision: 1, approval_reference: null });
-    expect(JSON.parse(repo.findSession(session.id)!.metadata!).unrelated).toBe("keep");
-    const events = repo.recentEvents(session.id, 10);
+    expect(JSON.parse((await repo.findSession(session.id))!.metadata!).unrelated).toBe("keep");
+    const events = await repo.recentEvents(session.id, 10);
     expect(events.map((event) => event.kind).sort()).toEqual(["progress_status", "work_phase_changed"]);
     expect(JSON.parse(events.find((event) => event.kind === "progress_status")!.payload)).toMatchObject({
       kind: "progress_status",
@@ -43,27 +43,28 @@ describe("work phase reporting API", () => {
     const denied = await put({ ...confirmation, phase: "implementation" });
     expect(denied.status).toBe(400);
     expect(await denied.json()).toEqual({ error: "human_start_confirmation_required" });
-    expect(repo.recentEvents(session.id, 10)).toHaveLength(0);
+    expect(await repo.recentEvents(session.id, 10)).toHaveLength(0);
     expect((await put({ ...confirmation, phase: "implementation", approval_reference: "人間の開始指示" })).status).toBe(200);
   });
 
   it("requires reassessment when the registered branch changes", async () => {
     await put({ ...confirmation, phase: "implementation", approval_reference: "元の範囲の開始指示" });
-    repo.patchSession(session.id, { current_task: "別の作業" });
+    await repo.patchSession(session.id, { current_task: "別の作業" });
     expect((await (await app.request("/phase-test/work-phase")).json()).work_phase.phase).toBe("implementation");
-    repo.patchSession(session.id, { branch: "feat/other" });
+    await repo.patchSession(session.id, { branch: "feat/other" });
     const read = await (await app.request("/phase-test/work-phase")).json();
     expect(read.work_phase).toMatchObject({ phase: "unknown", revision: 1, approval_reference: null });
     expect((await put({ ...confirmation, expected_revision: 1, phase: "implementation" })).status).toBe(400);
   });
 
-  it("rolls back the audit event if state persistence fails", () => {
-    const fail = vi.spyOn(repo, "setMetadata").mockImplementationOnce(() => { throw new Error("write failed"); });
+  it("rolls back the audit event if state persistence fails", async () => {
+    // 書き込みは transaction 用の別の repo で行われるので、 型の側を差し替える。
+    const fail = vi.spyOn(SessionsRepo.prototype, "setMetadata").mockImplementationOnce(() => { throw new Error("write failed"); });
     try {
-      expect(() => updateSessionWorkPhase(repo, session.id, confirmation, 123)).toThrow("write failed");
+      await expect(updateSessionWorkPhase(repo, session.id, confirmation, 123)).rejects.toThrow("write failed");
     } finally { fail.mockRestore(); }
-    expect(repo.recentEvents(session.id, 10)).toHaveLength(0);
-    expect(repo.findSession(session.id)?.metadata).toBe(session.metadata);
+    expect(await repo.recentEvents(session.id, 10)).toHaveLength(0);
+    expect((await repo.findSession(session.id))?.metadata).toBe(session.metadata);
   });
 
   it("does not expose the dedicated state through generic metadata writes", () => {
@@ -77,7 +78,7 @@ describe("work phase reporting API", () => {
     expect((await put({ ...confirmation, phase: "approved" })).status).toBe(400);
     expect((await put({ ...confirmation, approval: true })).status).toBe(400);
     expect((await app.request("/missing/work-phase")).status).toBe(404);
-    repo.setStatus(session.id, "ended", 2, 2);
+    await repo.setStatus(session.id, "ended", 2, 2);
     expect((await put(confirmation)).status).toBe(400);
   });
 });

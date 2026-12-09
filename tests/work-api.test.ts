@@ -1,24 +1,24 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { TranscriptLogsRepo } from "../src/db/transcript-logs-repo.js";
 import { workRouter } from "../src/api/work.js";
 
 function makeEnv() {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
-  const transcriptLogs = new TranscriptLogsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
+  const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
   const app = workRouter({ sessions, transcriptLogs, resolveWorkspaceRoots: () => [] });
   return { db, sessions, transcriptLogs, app };
 }
 
-function seedSession(
+async function seedSession(
   repo: SessionsRepo,
   id: string,
   opts: { repo_path?: string; repo_origin?: string | null; branch?: string | null; status?: "active" | "ended" } = {},
 ) {
   const now = Math.floor(Date.now() / 1000);
-  repo.insertSession({
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: opts.repo_path ?? "/repo/A",
@@ -30,7 +30,7 @@ function seedSession(
     transcript_path: null,
     metadata: null,
   });
-  if (opts.status === "ended") repo.setStatus(id, "ended", now, now);
+  if (opts.status === "ended") await repo.setStatus(id, "ended", now, now);
 }
 
 function seedConversation(
@@ -52,8 +52,8 @@ describe("/v1/work/conversations", () => {
   beforeEach(() => { env = makeEnv(); });
 
   it("全 session の text+user/assistant frame を返す (filter なし)", async () => {
-    seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
-    seedSession(env.sessions, "s2", { repo_path: "/repo/B" });
+    await seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s2", { repo_path: "/repo/B" });
     seedConversation(env.transcriptLogs, "s1", 1000, [
       { kind: "text", role: "user", text: "hi A" },
       { kind: "tool-use" }, // non-conversation
@@ -73,8 +73,8 @@ describe("/v1/work/conversations", () => {
   });
 
   it("repo_path filter で当該 repo の session だけ返す", async () => {
-    seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
-    seedSession(env.sessions, "s2", { repo_path: "/repo/B" });
+    await seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s2", { repo_path: "/repo/B" });
     seedConversation(env.transcriptLogs, "s1", 1000, [{ kind: "text", role: "user", text: "x" }]);
     seedConversation(env.transcriptLogs, "s2", 2000, [{ kind: "text", role: "user", text: "y" }]);
 
@@ -86,8 +86,8 @@ describe("/v1/work/conversations", () => {
   });
 
   it("status filter で active のみ返す", async () => {
-    seedSession(env.sessions, "act", { repo_path: "/repo/A" });
-    seedSession(env.sessions, "ended", { repo_path: "/repo/A", status: "ended" });
+    await seedSession(env.sessions, "act", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "ended", { repo_path: "/repo/A", status: "ended" });
 
     const r = await env.app.request("/conversations?status=active");
     const body = await r.json() as any;
@@ -97,9 +97,9 @@ describe("/v1/work/conversations", () => {
   });
 
   it("available_repos は status 不問で全 repo を集計", async () => {
-    seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
-    seedSession(env.sessions, "s2", { repo_path: "/repo/A" });
-    seedSession(env.sessions, "s3", { repo_path: "/repo/B", status: "ended" });
+    await seedSession(env.sessions, "s1", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s2", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s3", { repo_path: "/repo/B", status: "ended" });
 
     const r = await env.app.request("/conversations?status=active");
     const body = await r.json() as any;
@@ -113,7 +113,7 @@ describe("/v1/work/conversations", () => {
   });
 
   it("limit_per_session で 1 session あたりの frame 数が抑えられる", async () => {
-    seedSession(env.sessions, "s", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s", { repo_path: "/repo/A" });
     const many = Array.from({ length: 100 }, (_, i) => ({
       kind: "text",
       role: i % 2 === 0 ? "user" : "assistant",
@@ -127,7 +127,7 @@ describe("/v1/work/conversations", () => {
   });
 
   it("text 以外 / role が user/assistant 以外は conversation から外れる", async () => {
-    seedSession(env.sessions, "s", { repo_path: "/repo/A" });
+    await seedSession(env.sessions, "s", { repo_path: "/repo/A" });
     seedConversation(env.transcriptLogs, "s", 1000, [
       { kind: "text", role: "user", text: "ok" },
       { kind: "text", role: "system", text: "noise" },

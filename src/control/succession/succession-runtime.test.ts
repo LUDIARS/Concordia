@@ -16,8 +16,8 @@ const CHECKOUT = "E:/Document/Ars/Concordia/.wt-x";
 
 function setup() {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
-  const transcriptLogs = new TranscriptLogsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
+  const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
   const runtime = buildSuccessionRuntime({
     sessions,
     chat: new ChatRepo(db),

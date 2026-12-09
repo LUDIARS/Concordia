@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { TestingClaimsRepo } from "../db/testing-claims-repo.js";
 import { checkoutsRouter } from "./checkouts.js";
@@ -9,7 +9,7 @@ const QUERY = `repo_origin=LUDIARS%2FConcordia&repo_path=${encodeURIComponent(RE
 
 function setup() {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const claims = new TestingClaimsRepo(db);
   const warnings: string[] = [];
   const app = checkoutsRouter({
@@ -21,8 +21,8 @@ function setup() {
   return { app, sessions, claims, warnings };
 }
 
-function addSession(sessions: SessionsRepo, id: string, repoPath: string, branch: string) {
-  sessions.insertSession({
+async function addSession(sessions: SessionsRepo, id: string, repoPath: string, branch: string) {
+  await sessions.insertSession({
     id,
     provider: "claude-code",
     repo_path: repoPath,
@@ -47,7 +47,7 @@ describe("GET /v1/checkouts/lock", () => {
 
   it("その checkout の active session が居れば理由と holders 付きで拒否する", async () => {
     const { app, sessions } = setup();
-    addSession(sessions, "s-1", REPO_PATH, "main");
+    await addSession(sessions, "s-1", REPO_PATH, "main");
     const res = await app.request(`/lock?${QUERY}`);
     expect(res.status).toBe(200);
     const body = await res.json() as { allowed: boolean; reason: string; holders: { session_id: string }[] };

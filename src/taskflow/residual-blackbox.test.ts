@@ -7,7 +7,7 @@ import type {SessionRow} from "../shared/types.js";
 
 function waitFixture(metadata = "{}") {
   const row={id:"session",status:"active",repo_path:"repo",repo_origin:"origin",branch:"feature",metadata} as SessionRow;
-  const sessions={findSession:()=>row,mergeMetadata:vi.fn((_id:string,patch:object)=>{row.metadata=JSON.stringify({...JSON.parse(row.metadata ?? "{}"),...patch});}),appendEvent:vi.fn()};
+  const sessions={transaction(run: (tx: unknown) => unknown) { return run(this); }, findSession:()=>row,mergeMetadata:vi.fn((_id:string,patch:object)=>{row.metadata=JSON.stringify({...JSON.parse(row.metadata ?? "{}"),...patch});}),appendEvent:vi.fn()};
   const store={findForProject:vi.fn(async()=>[] as Array<{path:string}>),nextExecutable:vi.fn(async()=>({path:"actio:next"})),relativePath:(task:{path:string})=>task.path};
   const input={sessionId:row.id,sessions,store,hasPendingQuestion:()=>false} as unknown as Parameters<typeof checkResidual>[0];
   return {row,sessions,store,input};
@@ -30,10 +30,10 @@ describe("residual confirmation delivery before claim",()=>{
   });
   it("allows the newly claimed confirmation to pass its own human latch",async()=>{
     const h=waitFixture();const delivered:ConcordiaEvent[]=[];
-    const remove=eventBus.registerInjectGate(event=>!readHumanWait(h.row.metadata)
-      && (event.source==="taskflow:residual:decompose:human-confirmation" || !isWaitingForHumanResponse(h.input.sessions,h.row.id)));
-    const stop=eventBus.subscribe(event=>{if(event.type==="session.inject" && eventBus.canDeliverInject(event)) delivered.push(event);});
-    try {expect(await checkResidual(h.input)).toBe("decompose");expect(isWaitingForHumanResponse(h.input.sessions,h.row.id)).toBe(true);
+    const remove=eventBus.registerInjectGate(async event=>!readHumanWait(h.row.metadata)
+      && (event.source==="taskflow:residual:decompose:human-confirmation" || !await isWaitingForHumanResponse(h.input.sessions,h.row.id)));
+    const stop=eventBus.subscribe(async event=>{if(event.type==="session.inject" && await eventBus.canDeliverInject(event)) delivered.push(event);});
+    try {expect(await checkResidual(h.input)).toBe("decompose");expect(await isWaitingForHumanResponse(h.input.sessions,h.row.id)).toBe(true);
       expect(delivered).toHaveLength(1);expect(await checkResidual(h.input)).toBe("waiting");}
     finally {stop();remove();}
   });
@@ -58,7 +58,7 @@ describe("residual confirmation delivery before claim",()=>{
 describe("Actio residual continuation", () => {
   function fixture(blocked = false) {
     const nextExecutable = vi.fn(async () => blocked ? null : { path: "actio:critical" });
-    const input = { sessionId: "session", sessions: { findSession: () => ({ id:"session",status:"active",repo_path: "repo", metadata: "{}" }) },
+    const input = { sessionId: "session", sessions: { transaction(run: (tx: unknown) => unknown) { return run(this); }, findSession: () => ({ id:"session",status:"active",repo_path: "repo", metadata: "{}" }) },
       store: { findForProject: async () => [{ path: "actio:first" }, { path: "actio:critical" }], nextExecutable,
         relativePath: (task: { path: string }) => task.path } } as unknown as Parameters<typeof checkResidual>[0];
     return { input, nextExecutable };

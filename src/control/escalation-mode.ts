@@ -104,12 +104,12 @@ export interface StartEscalationOptions {
 }
 
 /** エスカレーションを開始し、 対象セッションへ停止 claim を優先扱いで配送する。 */
-export function startEscalation(
+export async function startEscalation(
   deps: EscalationDeps,
   request: StartEscalationRequest,
   options: StartEscalationOptions = {},
-): StartEscalationResult {
-  const event = deps.escalations.start({
+): Promise<StartEscalationResult> {
+  const event = await deps.escalations.start({
     session_id: request.session_id,
     actor: request.actor,
     reason: request.reason,
@@ -120,8 +120,8 @@ export function startEscalation(
   if (options.deliverStopClaims === false) return { event, stopped_session_ids: [] };
 
   const targets = selectStopClaimTargets(
-    deps.sessions.listSessions({ status: "active" }),
-    deps.escalations.listEscalatedSessionIds(),
+    await deps.sessions.listSessions({ status: "active" }),
+    await deps.escalations.listEscalatedSessionIds(),
     request.session_id,
   );
 
@@ -160,11 +160,11 @@ export function startEscalation(
  * 復帰後の pull で「もう終わったエスカレーション」 の claim を受け取り、 そこから停止する。
  * 他にエスカレーション中のセッションが残っている場合は claim を残す — まだ止まっているべき。
  */
-export function endEscalation(
+export async function endEscalation(
   deps: EscalationDeps,
   request: { session_id: string; note?: string | null; ended_at?: number },
-): EndEscalationResult {
-  const event = deps.escalations.end({
+): Promise<EndEscalationResult> {
+  const event = await deps.escalations.end({
     session_id: request.session_id,
     note: request.note,
     ended_at: request.ended_at,
@@ -172,7 +172,7 @@ export function endEscalation(
 
   // end() が自分の escalation_mode を落としているので、 ここに残るのは「他の」
   // エスカレーション。 1 つでも開いていれば停止はまだ有効なので claim を残す。
-  const stillEscalated = deps.escalations.listEscalatedSessionIds();
+  const stillEscalated = await deps.escalations.listEscalatedSessionIds();
   const withdrawn = stillEscalated.length > 0
     ? 0
     : deps.tasks.discardByKind(STOP_CLAIM_KIND);

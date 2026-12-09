@@ -40,7 +40,7 @@ export interface EgressDeps {
   /** 配達が止まった理由の記録先 (relay-health/drop-recorder.ts)。 未指定なら記録しない。 */
   drops?: (event: RelayDropEvent) => void;
   /** 部署の出力方針。 未指定なら全部流す (relay-output-filter.ts)。 */
-  relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy;
+  relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy | Promise<RelayOutputPolicy>;
   guild: Guild;
   layout: DiscordConfigSnapshot;
   webhooks: WebhookPool;
@@ -119,9 +119,9 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   }
   const sessionId = row.sessionId;
   // Final-only departments retain explicit own-surface artifact delivery.
-  const chatPolicy = sessionId ? deps.relayOutputPolicy?.(sessionId) : undefined;
+  const chatPolicy = sessionId ? await deps.relayOutputPolicy?.(sessionId) : undefined;
   const sessionRow = sessionId ? deps.sessionChannelsRepo.findBySessionId(sessionId) : null;
-  const session = sessionId ? deps.readModel.getSessionRelayState(sessionId) : null;
+  const session = sessionId ? await deps.readModel.getSessionRelayState(sessionId) : null;
   const chatPost = {
     channel: row.channel,
     sessionId,
@@ -205,7 +205,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   // to a replacement channel or create a late artifact in the teardown window.
   if (artifactOnly && sessionId) {
     const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
-    const currentSession = deps.readModel.getSessionRelayState(sessionId);
+    const currentSession = await deps.readModel.getSessionRelayState(sessionId);
     if (currentSession?.status !== "active" || currentSurface?.status !== "active"
       || currentSurface.channel_id !== channelId) {
       drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
@@ -223,7 +223,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
   // Webhook lookup is asynchronous too; its completion grants no new lifetime.
   if (artifactOnly && sessionId) {
     const currentSurface = deps.sessionChannelsRepo.findBySessionId(sessionId);
-    if (deps.readModel.getSessionRelayState(sessionId)?.status !== "active"
+    if ((await deps.readModel.getSessionRelayState(sessionId))?.status !== "active"
       || currentSurface?.status !== "active" || currentSurface.channel_id !== channelId) {
       drop(deps, "chat.posted", sessionId, "inactive_session", row.id);
       return;
@@ -270,13 +270,13 @@ async function handleSessionMessage(
   deps: EgressDeps,
   ev: Extract<ConcordiaEvent, { type: "session.message" }>,
 ): Promise<void> {
-  const session = deps.readModel.getSessionRelayState(ev.target_session_id);
+  const session = await deps.readModel.getSessionRelayState(ev.target_session_id);
   const sessionRow = deps.sessionChannelsRepo.findBySessionId(ev.target_session_id);
   const terminalTurn = ev.message.metadata?.response_turn === true
     && ["completed", "interrupted", "failed"].includes(String(ev.message.metadata.turn_status));
   // A lost/ended session must still clear a status post it already delivered.
   // This exception edits an existing post only; it cannot create late output.
-  const terminalDelivery = terminalTurn && deps.deliveryRepo.findExternalId(ev.message.id, "discord");
+  const terminalDelivery = terminalTurn && await deps.deliveryRepo.findExternalId(ev.message.id, "discord");
   if (!isActiveRelayTarget(session?.status ?? null, sessionRow?.status ?? null, session?.endedAt ?? null) && !terminalDelivery) {
     drop(deps, "session.message", ev.target_session_id, "inactive_session", ev.message.id);
     return;
@@ -298,14 +298,14 @@ async function handleSessionMessage(
     drop(deps, "session.message", ev.target_session_id, "not_relayable", ev.message.id);
     return;
   }
-  const outputPolicy = deps.relayOutputPolicy?.(ev.target_session_id);
+  const outputPolicy = await deps.relayOutputPolicy?.(ev.target_session_id);
   if (outputPolicy && !shouldRelaySessionMessage(ev.message, outputPolicy) && !terminalDelivery) {
     drop(deps, "session.message", ev.target_session_id, "output_policy", ev.message.id);
     return;
   }
 
   const content = formatSessionMessageContent(ev.message);
-  const existingDiscordId = deps.deliveryRepo.findExternalId(ev.message.id, "discord");
+  const existingDiscordId = await deps.deliveryRepo.findExternalId(ev.message.id, "discord");
   if (ev.op === "update" && existingDiscordId) {
     const edited = await deps.webhooks.editForSession(ev.target_session_id, existingDiscordId, content);
     if (edited) {
@@ -358,7 +358,7 @@ async function handleSessionMessage(
     deps.log.warn(`egress: session.message relay returned empty response session=${ev.target_session_id} message=${ev.message.id}`);
     return;
   }
-  deps.deliveryRepo.put({ message_id: ev.message.id, platform: "discord", external_id: res.id, ts: ev.ts });
+  await deps.deliveryRepo.put({ message_id: ev.message.id, platform: "discord", external_id: res.id, ts: ev.ts });
   deps.onSessionMessagePosted?.({
     sessionId: ev.target_session_id,
     completion: isCompletionMessage(ev.message),

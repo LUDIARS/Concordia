@@ -11,7 +11,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 function makeApp() {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const service = new DelegationService({ refuseLaunch: () => null, repo, spawn: () => ({ ok: true, pid: 1, command: [] }) });
   const app = new Hono();
   app.route("/v1/delegation", delegationRouter({ repo, service, sessions }));
@@ -177,7 +177,7 @@ describe("GET /v1/delegation/runs linked sessions", () => {
       triggered_by: "test",
       status: "spawned",
     });
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "sess-exact",
       provider: "codex-cli",
       repo_path: "C:/work/exact",
@@ -211,7 +211,7 @@ describe("GET /v1/delegation/runs linked sessions", () => {
       status: "spawned",
     });
     const startedAt = Math.floor(run.created_at / 1000);
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "sess-legacy",
       provider: "codex-cli",
       repo_path: "C:/work/legacy",
@@ -245,7 +245,7 @@ describe("GET /v1/delegation/runs linked sessions", () => {
       status: "spawned",
     });
     const startedAt = Math.floor(run.created_at / 1000);
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "sess-single",
       provider: "codex-cli",
       repo_path: "C:/work/single/worktree",
@@ -292,7 +292,7 @@ describe("delegation coordination API", () => {
 
   it("POST /runs/:id/status updates run and injects terminal status into parent", async () => {
     const { app, repo, sessions } = makeApp();
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "parent-1",
       provider: "codex-cli",
       repo_path: "C:/work/parent",
@@ -342,7 +342,7 @@ describe("delegation coordination API", () => {
         run_id: run.id,
         status: "completed",
       }));
-      expect(sessions.recentEvents("parent-1", 1)[0].kind).toBe("inject");
+      expect((await sessions.recentEvents("parent-1", 1))[0].kind).toBe("inject");
     } finally {
       unsub();
     }
@@ -350,7 +350,7 @@ describe("delegation coordination API", () => {
 
   it("POST /runs/:id/inject emits child inject and mirrors to parent", async () => {
     const { app, repo, sessions } = makeApp();
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "child-1",
       provider: "codex-cli",
       repo_path: "C:/work/child",
@@ -364,7 +364,7 @@ describe("delegation coordination API", () => {
     });
     // /runs/:id/inject は接続済み (ws_clients>0) の session にしか成功応答を返さない
     // (継続レビュー指摘: 未接続だと session.inject が届く相手がおらず静かに消える)。
-    sessions.incrementWsClients("child-1");
+    await sessions.incrementWsClients("child-1");
     const run = await repo.createRun({
       template_id: null,
       call_name: "impl-from-design",
@@ -392,7 +392,7 @@ describe("delegation coordination API", () => {
       expect(r.status).toBe(200);
       expect(events.some((ev) => ev.type === "session.inject" && ev.target_session_id === "child-1")).toBe(true);
       expect(events.some((ev) => ev.type === "delegation.mirror" && ev.target_session_id === "parent-1")).toBe(true);
-      expect(sessions.recentEvents("child-1", 1)[0].kind).toBe("inject");
+      expect((await sessions.recentEvents("child-1", 1))[0].kind).toBe("inject");
     } finally {
       unsub();
     }
@@ -434,7 +434,7 @@ describe("delegation coordination API", () => {
         child_session_id: "child-1",
         status: "running",
       });
-      const meta = JSON.parse(env.repo.findSession("child-1")!.metadata!);
+      const meta = JSON.parse((await env.repo.findSession("child-1"))!.metadata!);
       expect(meta.delegation_parent_session_id).toBe("parent-1");
       expect(meta.delegation_call_name).toBe("impl-from-design");
       expect(events).toContainEqual(expect.objectContaining({

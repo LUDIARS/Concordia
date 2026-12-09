@@ -37,12 +37,12 @@ export function monitorRouter(deps: MonitorApiDeps): Hono {
 
   // exclude_session ごとに HTTP キャッシュのキーが分かれるため、呼び出し元に依存しない
   // 母集団だけをここで共有し、絞り込みは要求ごとに行う (絞り込みの意味は変えない)。
-  const getActiveSessions = createTtlMemo<SessionRow[]>(CONFLICTS_SESSIONS_TTL_MS, deps.now);
+  const getActiveSessions = createTtlMemo<Promise<SessionRow[]>>(CONFLICTS_SESSIONS_TTL_MS, deps.now);
 
   app.get("/", async (c) => {
-    const active = deps.repo.listSessions({ status: "active" });
-    const lost = deps.repo.listSessions({ status: "lost" });
-    const recentEnded = deps.repo.listSessions({ status: "ended" }).slice(0, 20);
+    const active = await deps.repo.listSessions({ status: "active" });
+    const lost = await deps.repo.listSessions({ status: "lost" });
+    const recentEnded = (await deps.repo.listSessions({ status: "ended" })).slice(0, 20);
     const repos = new Map<string, number>();
     for (const s of active) {
       const k = s.repo_origin ?? s.repo_path;
@@ -70,7 +70,7 @@ export function monitorRouter(deps: MonitorApiDeps): Hono {
    * - `conflicts[]` は厳密に (repo, branch) が一致する session だけ (caller branch
    *   が null なら相手も branch=null の場合のみ). UI 警告 / lictor titleMark の根拠.
    */
-  app.get("/conflicts", (c) => {
+  app.get("/conflicts", async (c) => {
     const repo = (c.req.query("repo") ?? "").trim();
     const branchQuery = (c.req.query("branch") ?? "").trim();
     const exclude = (c.req.query("exclude_session") ?? "").trim();
@@ -92,7 +92,7 @@ export function monitorRouter(deps: MonitorApiDeps): Hono {
     const forceRefresh = /(?:^|,)\s*no-(?:cache|store)\s*(?:,|$)/i.test(
       c.req.header("cache-control") ?? "",
     );
-    const all = getActiveSessions(
+    const all = await getActiveSessions(
       () => deps.repo.listSessions({ status: "active" }),
       forceRefresh,
     );
@@ -145,7 +145,7 @@ export function monitorRouter(deps: MonitorApiDeps): Hono {
 }
 
 async function serializeSessionsWithLastUserMessage(repo: SessionsRepo, sessions: SessionRow[]) {
-  const promptEvents = repo.latestEventsByKind(sessions.map((s) => s.id), "prompt");
+  const promptEvents = await repo.latestEventsByKind(sessions.map((s) => s.id), "prompt");
   const messagesBySession = new Map(
     promptEvents.map((ev) => [ev.session_id, extractPromptText(ev.payload)]),
   );

@@ -32,34 +32,47 @@ export function readTeardownLadder(raw: string | null): TeardownLadderState | nu
     : null;
 }
 
-function injectSessionEnd(sessions: SessionsRepo, session: SessionRow, runKey: string, attempt: number, now: number): void {
+/** 終了の inject を記録する (DB だけ)。 通知は emitSessionEndInject でトランザクションの後に出す。 */
+async function recordSessionEndInject(sessions: SessionsRepo, session: SessionRow, runKey: string, attempt: number, now: number): Promise<string> {
   const text = pickSessionEndInjectText(session.provider);
-  sessions.appendEvent({
+  await sessions.appendEvent({
     session_id: session.id,
     ts: now,
     kind: "inject",
     payload: { text, source: AUTO_SESSION_END_INJECT_SOURCE, run_key: runKey, attempt },
   });
+  return text;
+}
+
+function emitSessionEndInject(session: SessionRow, text: string, now: number): void {
   eventBus.emit({ type: "session.inject", target_session_id: session.id, text, source: AUTO_SESSION_END_INJECT_SOURCE, ts: now });
 }
 
-/** run 単位 exactly-once で t0 inject と永続 schedule を作る。 */
-export function scheduleTeardownLadder(sessions: SessionsRepo, session: SessionRow, runKey: string, now: number): boolean {
-  const latestMarker = readResidentMarker(sessions.findSession(session.id)?.metadata ?? null);
-  if ((readResidentMarker(session.metadata) || latestMarker) && !runKey.startsWith("resident:")) return false;
-  if (runKey.startsWith("resident:")) {
-    const expected = readResidentMarker(session.metadata);
-    const actual = readResidentMarker(sessions.findSession(session.id)?.metadata ?? null);
-    if (!expected || !actual || actual.id !== expected.id || actual.parentId !== expected.parentId
-      || actual.generation !== expected.generation || runKey !== `resident:${actual.generation}`) return false;
-  }
-  const current = readTeardownLadder(session.metadata);
-  if (current?.run_key === runKey) return false;
-  injectSessionEnd(sessions, session, runKey, 0, now);
-  sessions.mergeMetadata(session.id, {
-    [TEARDOWN_LADDER_META_KEY]: { run_key: runKey, started_at: now, retries_sent: 0,
-      ...(latestMarker ? {resident_id:latestMarker.id,resident_parent_id:latestMarker.parentId} : {}) },
+/**
+ * run 単位 exactly-once で t0 inject と永続 schedule を作る。 確かめてから書くまでを 1 つのトランザクションで
+ * 行い (同じ run の二重の予約を作らない)、 inject の通知はその後に出す。
+ */
+export async function scheduleTeardownLadder(sessions: SessionsRepo, session: SessionRow, runKey: string, now: number): Promise<boolean> {
+  const text = await sessions.transaction(async (repo) => {
+    const latest = await repo.findSession(session.id);
+    const latestMarker = readResidentMarker(latest?.metadata ?? null);
+    if ((readResidentMarker(session.metadata) || latestMarker) && !runKey.startsWith("resident:")) return null;
+    if (runKey.startsWith("resident:")) {
+      const expected = readResidentMarker(session.metadata);
+      if (!expected || !latestMarker || latestMarker.id !== expected.id || latestMarker.parentId !== expected.parentId
+        || latestMarker.generation !== expected.generation || runKey !== `resident:${latestMarker.generation}`) return null;
+    }
+    if (readTeardownLadder(session.metadata)?.run_key === runKey) return null;
+    if (readTeardownLadder(latest?.metadata ?? null)?.run_key === runKey) return null;
+    const injected = await recordSessionEndInject(repo, session, runKey, 0, now);
+    await repo.mergeMetadata(session.id, {
+      [TEARDOWN_LADDER_META_KEY]: { run_key: runKey, started_at: now, retries_sent: 0,
+        ...(latestMarker ? {resident_id:latestMarker.id,resident_parent_id:latestMarker.parentId} : {}) },
+    });
+    return injected;
   });
+  if (text === null) return false;
+  emitSessionEndInject(session, text, now);
   return true;
 }
 
@@ -82,7 +95,7 @@ export function startTeardownLadderWatch(deps: TeardownLadderWatchDeps): { stop(
   const inFlight = new Set<string>();
   const tick = async (): Promise<void> => {
     const now = nowSec();
-    for (const session of deps.sessions.listSessions({ status: "active" })) {
+    for (const session of await deps.sessions.listSessions({ status: "active" })) {
       const state = readTeardownLadder(session.metadata);
       if (!state || inFlight.has(session.id)) continue;
       if (state.run_key.startsWith("resident:")) {
@@ -94,7 +107,7 @@ export function startTeardownLadderWatch(deps: TeardownLadderWatchDeps): { stop(
       if (elapsed >= forceSec) {
         inFlight.add(session.id);
         try {
-          deps.sessions.appendEvent({ session_id: session.id, ts: now, kind: "teardown_forced", payload: { run_key: state.run_key, elapsed_sec: elapsed } });
+          await deps.sessions.appendEvent({ session_id: session.id, ts: now, kind: "teardown_forced", payload: { run_key: state.run_key, elapsed_sec: elapsed } });
           await deps.endSession(session, "teardown ladder forced");
         } finally {
           inFlight.delete(session.id);
@@ -103,10 +116,14 @@ export function startTeardownLadderWatch(deps: TeardownLadderWatchDeps): { stop(
       }
       const dueRetries = Math.min(2, Math.floor(elapsed / retrySec));
       if (dueRetries <= state.retries_sent) continue;
-      injectSessionEnd(deps.sessions, session, state.run_key, dueRetries, now);
-      deps.sessions.mergeMetadata(session.id, {
-        [TEARDOWN_LADDER_META_KEY]: { ...state, retries_sent: dueRetries },
+      const text = await deps.sessions.transaction(async (repo) => {
+        const injected = await recordSessionEndInject(repo, session, state.run_key, dueRetries, now);
+        await repo.mergeMetadata(session.id, {
+          [TEARDOWN_LADDER_META_KEY]: { ...state, retries_sent: dueRetries },
+        });
+        return injected;
       });
+      emitSessionEndInject(session, text, now);
     }
   };
   const timer = setInterval(() => {

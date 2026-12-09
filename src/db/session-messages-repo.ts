@@ -6,9 +6,13 @@
  * 決定的に生成した dedupe_key が既にあれば同じ行を UPDATE (`edited_ts` を打つ)、
  * 無ければ新規行を INSERT する。 dedupe_key が null の呼び出しは常に INSERT
  * (SQLite は UNIQUE 制約で NULL 同士を別値として扱う)。
+ *
+ * DB は非同期の口越しに触る (spec/design/db-port.md)。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 import type {
   Attachment,
   Component,
@@ -71,31 +75,36 @@ interface RawRow {
 }
 
 export class SessionMessagesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  currentTurn(sessionId: string): SessionMessageRow | null {
-    const id = this.findIdByDedupeKey(sessionId, "response-turn:current");
+  async currentTurn(sessionId: string): Promise<SessionMessageRow | null> {
+    const id = await this.findIdByDedupeKey(sessionId, "response-turn:current");
     return id === null ? null : this.getById(id);
   }
 
-  upsert(input: UpsertSessionMessageInput): UpsertSessionMessageResult {
+  /** dedupe_key の照合から書き込み・読み直しまでを 1 つの書き込みのトランザクションで行う。 */
+  upsert(input: UpsertSessionMessageInput): Promise<UpsertSessionMessageResult> {
+    return inWriteTransaction(this.db, (tx) => new SessionMessagesRepo(tx).upsertInTransaction(input));
+  }
+
+  private async upsertInTransaction(input: UpsertSessionMessageInput): Promise<UpsertSessionMessageResult> {
     const dedupeKey = input.dedupe_key ?? null;
     const existing = dedupeKey
-      ? (this.db
-          .prepare(`SELECT id FROM session_messages WHERE session_id = ? AND dedupe_key = ?`)
-          .get(input.session_id, dedupeKey) as { id: number } | undefined)
-      : undefined;
+      ? await queryOne<{ id: number }>(
+          this.db,
+          `SELECT id FROM session_messages WHERE session_id = ? AND dedupe_key = ?`,
+          [input.session_id, dedupeKey],
+        )
+      : null;
 
     if (existing) {
-      this.db
-        .prepare(
+      await this.db.exec(
           `UPDATE session_messages
              SET edited_ts = ?, author_type = ?, author_label = ?, author_platform = ?,
                  content = ?, embeds = ?, components = ?, attachments = ?,
                  reference_id = ?, metadata = ?
            WHERE id = ?`,
-        )
-        .run(
+        [
           input.ts,
           input.author_type,
           input.author_label,
@@ -107,18 +116,19 @@ export class SessionMessagesRepo {
           input.reference_id ?? null,
           jsonOrNull(input.metadata),
           existing.id,
-        );
-      return { row: this.getById(existing.id)!, op: "update" };
+        ],
+      );
+      return { row: (await this.getById(existing.id))!, op: "update" };
     }
 
-    const result = this.db
-      .prepare(
-        `INSERT INTO session_messages(
-           session_id, ts, author_type, author_label, author_platform,
-           content, embeds, components, attachments, reference_id, metadata, dedupe_key
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+    const inserted = await queryOne<{ id: number }>(
+      this.db,
+      `INSERT INTO session_messages(
+         session_id, ts, author_type, author_label, author_platform,
+         content, embeds, components, attachments, reference_id, metadata, dedupe_key
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      [
         input.session_id,
         input.ts,
         input.author_type,
@@ -131,21 +141,20 @@ export class SessionMessagesRepo {
         input.reference_id ?? null,
         jsonOrNull(input.metadata),
         dedupeKey,
-      );
-    return { row: this.getById(Number(result.lastInsertRowid))!, op: "create" };
+      ],
+    );
+    return { row: (await this.getById(Number(inserted!.id)))!, op: "create" };
   }
 
-  getById(id: number): SessionMessageRow | null {
-    const row = this.db
-      .prepare(`SELECT * FROM session_messages WHERE id = ?`)
-      .get(id) as RawRow | undefined;
+  async getById(id: number): Promise<SessionMessageRow | null> {
+    const row = await queryOne<RawRow>(this.db, `SELECT * FROM session_messages WHERE id = ?`, [id]);
     return row ? deserialize(row) : null;
   }
 
-  findIdByDedupeKey(session_id: string, dedupe_key: string): number | null {
-    const row = this.db
-      .prepare(`SELECT id FROM session_messages WHERE session_id = ? AND dedupe_key = ?`)
-      .get(session_id, dedupe_key) as { id: number } | undefined;
+  async findIdByDedupeKey(session_id: string, dedupe_key: string): Promise<number | null> {
+    const row = await queryOne<{ id: number }>(
+      this.db, `SELECT id FROM session_messages WHERE session_id = ? AND dedupe_key = ?`, [session_id, dedupe_key],
+    );
     return row?.id ?? null;
   }
 
@@ -153,45 +162,43 @@ export class SessionMessagesRepo {
    * Discord 互換ページング。 `before`/`after` はどちらも id カーソル (排他的)。
    * 両方省略時は最新 `limit` 件を時系列順で返す。 既定 50、 上限 200。
    */
-  list(
+  async list(
     session_id: string,
     opts: { before?: number; after?: number; limit?: number } = {},
-  ): SessionMessageRow[] {
+  ): Promise<SessionMessageRow[]> {
     const limit = clampLimit(opts.limit);
     if (opts.after != null) {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM session_messages WHERE session_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
-        )
-        .all(session_id, opts.after, limit) as RawRow[];
+      const rows = await this.db.query<RawRow>(
+        `SELECT * FROM session_messages WHERE session_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
+        [session_id, opts.after, limit],
+      );
       return rows.map(deserialize);
     }
     if (opts.before != null) {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM session_messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
-        )
-        .all(session_id, opts.before, limit) as RawRow[];
+      const rows = await this.db.query<RawRow>(
+        `SELECT * FROM session_messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
+        [session_id, opts.before, limit],
+      );
       return rows.map(deserialize).reverse();
     }
-    const rows = this.db
-      .prepare(`SELECT * FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`)
-      .all(session_id, limit) as RawRow[];
+    const rows = await this.db.query<RawRow>(
+      `SELECT * FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`, [session_id, limit],
+    );
     return rows.map(deserialize).reverse();
   }
 
   /** 未読件数の計算用: `id > since_id` の件数。 */
-  countAfter(session_id: string, since_id: number): number {
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM session_messages WHERE session_id = ? AND id > ?`)
-      .get(session_id, since_id) as { n: number };
-    return row.n;
+  async countAfter(session_id: string, since_id: number): Promise<number> {
+    const row = await queryOne<{ n: number }>(
+      this.db, `SELECT COUNT(*) AS n FROM session_messages WHERE session_id = ? AND id > ?`, [session_id, since_id],
+    );
+    return row?.n ?? 0;
   }
 
-  latest(session_id: string): SessionMessageRow | null {
-    const row = this.db
-      .prepare(`SELECT * FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1`)
-      .get(session_id) as RawRow | undefined;
+  async latest(session_id: string): Promise<SessionMessageRow | null> {
+    const row = await queryOne<RawRow>(
+      this.db, `SELECT * FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1`, [session_id],
+    );
     return row ? deserialize(row) : null;
   }
 
@@ -200,17 +207,16 @@ export class SessionMessagesRepo {
    * 再起動でメモリ上の LRU が失われても、直後の tool-result frame が元の tool / Task
    * message を更新し、入力や結果本文を新しい行として再掲しないようにする。
    */
-  listRecentToolUseDedupeKeys(
+  async listRecentToolUseDedupeKeys(
     session_id: string,
     limit: number,
-  ): Array<{ dedupe_key: string; metadata: Record<string, unknown> | null }> {
-    const rows = this.db
-      .prepare(
-        `SELECT dedupe_key, metadata FROM session_messages
-          WHERE session_id = ? AND author_type IN ('tool', 'task') AND dedupe_key IS NOT NULL
-          ORDER BY id DESC LIMIT ?`,
-      )
-      .all(session_id, limit) as Array<{ dedupe_key: string; metadata: string | null }>;
+  ): Promise<Array<{ dedupe_key: string; metadata: Record<string, unknown> | null }>> {
+    const rows = await this.db.query<{ dedupe_key: string; metadata: string | null }>(
+      `SELECT dedupe_key, metadata FROM session_messages
+        WHERE session_id = ? AND author_type IN ('tool', 'task') AND dedupe_key IS NOT NULL
+        ORDER BY id DESC LIMIT ?`,
+      [session_id, limit],
+    );
     return rows.map((r) => ({
       dedupe_key: r.dedupe_key,
       metadata: parseRecordOrNull(r.metadata),
@@ -218,11 +224,9 @@ export class SessionMessagesRepo {
   }
 
   /** Storage 管理用: cutoff より古いメッセージを削除する。 */
-  purgeOlderThan(cutoffTs: number): number {
-    const result = this.db
-      .prepare(`DELETE FROM session_messages WHERE COALESCE(edited_ts, ts) < ?`)
-      .run(cutoffTs);
-    return Number(result.changes ?? 0);
+  async purgeOlderThan(cutoffTs: number): Promise<number> {
+    const { changes } = await this.db.exec(`DELETE FROM session_messages WHERE COALESCE(edited_ts, ts) < ?`, [cutoffTs]);
+    return changes;
   }
 }
 

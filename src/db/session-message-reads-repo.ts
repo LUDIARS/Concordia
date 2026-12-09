@@ -4,7 +4,8 @@
  * なく client 単位。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface SessionMessageReadRow {
   client_id: string;
@@ -14,27 +15,25 @@ export interface SessionMessageReadRow {
 }
 
 export class SessionMessageReadsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  upsert(client_id: string, session_id: string, last_read_id: number, updated_at: number): void {
-    this.db
-      .prepare(
+  async upsert(client_id: string, session_id: string, last_read_id: number, updated_at: number): Promise<void> {
+    await this.db.exec(
         `INSERT INTO session_message_reads(client_id, session_id, last_read_id, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(client_id, session_id) DO UPDATE SET
            last_read_id = MAX(session_message_reads.last_read_id, excluded.last_read_id),
            updated_at = excluded.updated_at`,
-      )
-      .run(client_id, session_id, last_read_id, updated_at);
+      [client_id, session_id, last_read_id, updated_at],
+    );
   }
 
-  get(client_id: string, session_id: string): SessionMessageReadRow | null {
-    const row = this.db
-      .prepare(
-        `SELECT client_id, session_id, last_read_id, updated_at
-           FROM session_message_reads WHERE client_id = ? AND session_id = ?`,
-      )
-      .get(client_id, session_id) as SessionMessageReadRow | undefined;
-    return row ?? null;
+  get(client_id: string, session_id: string): Promise<SessionMessageReadRow | null> {
+    return queryOne<SessionMessageReadRow>(
+      this.db,
+      `SELECT client_id, session_id, last_read_id, updated_at
+         FROM session_message_reads WHERE client_id = ? AND session_id = ?`,
+      [client_id, session_id],
+    );
   }
 }

@@ -4,10 +4,11 @@ import { makeTestDbPort } from "../../tests/helpers/db.js";
 import { ControlJobsRepo } from "../db/control-jobs-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { ControlJobWorker, makeControlJobExecutor } from "./control-job-worker.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 function makeRepos(): { db: Database.Database; jobs: ControlJobsRepo; sessions: SessionsRepo } {
   const { db, port } = makeTestDbPort();
-  return { db, jobs: new ControlJobsRepo(port), sessions: new SessionsRepo(db) };
+  return { db, jobs: new ControlJobsRepo(port), sessions: new SessionsRepo(testDbPort(db)) };
 }
 
 describe("durable control job queue", () => {
@@ -89,7 +90,7 @@ describe("durable control job queue", () => {
 
   it("validates session metadata before invoking the process-tree stop", async () => {
     const { jobs, sessions } = makeRepos();
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "s1",
       provider: "claude-code",
       repo_path: "/repo",

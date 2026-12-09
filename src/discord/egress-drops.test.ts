@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeDiscordMessageMapRepo, makeDiscordSessionChannelsRepo, type DiscordSessionStatus } from "../db/discord-repo.js";
 import { makeSessionMessageDeliveryRepo } from "../db/session-message-delivery-repo.js";
 import type { SessionMessagePayload } from "../shared/session-message-types.js";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { DiscordConfigSnapshot } from "./config.js";
 import { handleEvent, type EgressDeps } from "./egress.js";
 import type { RelayDropEvent } from "./relay-health/drop-reasons.js";
@@ -39,7 +39,7 @@ function setup(over: { sessionStatus?: string; chatRow?: unknown; channelStatus?
     editForSession: vi.fn(async () => true),
   };
   const drops: RelayDropEvent[] = [];
-  const deliveryRepo = makeSessionMessageDeliveryRepo(db);
+  const deliveryRepo = makeSessionMessageDeliveryRepo(testDbPort(db));
   const deps: EgressDeps = {
     guild: {} as Guild,
     layout: { metaChannels: {}, guildId: "guild" } as DiscordConfigSnapshot,
@@ -85,7 +85,7 @@ describe("session.message drop reasons", () => {
     handleEvent(deps, sessionMessageEvent(message()));
     await flush();
     expect(drops).toEqual([]);
-    expect(deliveryRepo.findExternalId(7, "discord")).toBe("discord-1");
+    expect(await deliveryRepo.findExternalId(7, "discord")).toBe("discord-1");
   });
 
   it("records inactive_session when the session is no longer active", async () => {
@@ -120,7 +120,7 @@ describe("session.message drop reasons", () => {
 
   it("records already_delivered for a repeated create", async () => {
     const { deps, drops, deliveryRepo, webhooks } = setup();
-    deliveryRepo.put({ message_id: 7, platform: "discord", external_id: "old", ts: 1 });
+    await deliveryRepo.put({ message_id: 7, platform: "discord", external_id: "old", ts: 1 });
     handleEvent(deps, sessionMessageEvent(message()));
     await flush();
     expect(drops.map((d) => d.reason)).toEqual(["already_delivered"]);
@@ -129,7 +129,7 @@ describe("session.message drop reasons", () => {
 
   it("records edit_failed when updating a delivered message fails", async () => {
     const { deps, drops, deliveryRepo, webhooks } = setup();
-    deliveryRepo.put({ message_id: 7, platform: "discord", external_id: "old", ts: 1 });
+    await deliveryRepo.put({ message_id: 7, platform: "discord", external_id: "old", ts: 1 });
     webhooks.editForSession.mockResolvedValue(false);
     handleEvent(deps, sessionMessageEvent(message(), "update"));
     await flush();
@@ -150,7 +150,7 @@ describe("session.message drop reasons", () => {
     handleEvent(deps, sessionMessageEvent(message()));
     await flush();
     expect(drops.map((d) => d.reason)).toEqual(["send_failed"]);
-    expect(deliveryRepo.findExternalId(7, "discord")).toBeNull();
+    expect(await deliveryRepo.findExternalId(7, "discord")).toBeNull();
   });
 
   it("adds the send failure summary (status and error code only) to send_failed", async () => {

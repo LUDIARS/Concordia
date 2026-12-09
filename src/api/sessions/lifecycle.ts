@@ -34,8 +34,8 @@ import type { EscalationDeclaration } from "../../control/escalation-workflow.js
  * 開いている escalation_event を文脈パケット用の宣言へ落とす。
  * 解除済み / 未宣言なら null = 通常ワークフロー (spec/feature/escalation-mode.md §3)。
  */
-function toEscalationDeclaration(deps: SessionsApiDeps, sessionId: string): EscalationDeclaration | null {
-  const open = deps.escalations?.findOpen(sessionId);
+async function toEscalationDeclaration(deps: SessionsApiDeps, sessionId: string): Promise<EscalationDeclaration | null> {
+  const open = await deps.escalations?.findOpen(sessionId);
   if (!open) return null;
   return { reason: open.reason, started_at: open.started_at, actor: open.actor };
 }
@@ -74,7 +74,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
     // 起動時の依頼文を持つ登録は、 届くまで監視する (launch-brief-delivery.md §2)。
     let launchBrief: Omit<LaunchBrief, "sessionId"> | null = null;
 
-    const existing = deps.repo.findSession(input.id);
+    const existing = await deps.repo.findSession(input.id);
     const resumed = !!existing && existing.status !== "active";
     if (existing) {
       const preserveWorkingRepo = input.metadata?.cc_hook_observation === true || Boolean(
@@ -93,11 +93,11 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       // repo_path / repo_origin / branch は cwd 移動や checkout で変わり得る。
       // ただし Castra root からの再報告は既存の child binding を上書きしない。
       if (existing.status !== "active") {
-        deps.repo.setStatus(input.id, "active", now);
+        await deps.repo.setStatus(input.id, "active", now);
       } else {
-        deps.repo.updateHeartbeat(input.id, now);
+        await deps.repo.updateHeartbeat(input.id, now);
       }
-      deps.repo.patchSession(input.id, {
+      await deps.repo.patchSession(input.id, {
         repo_path: preserveWorkingRepo ? undefined : input.repo_path,
         repo_origin: preserveWorkingRepo ? undefined : input.repo_origin ?? null,
         branch: preserveWorkingRepo ? undefined : input.branch ?? undefined,
@@ -259,7 +259,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
           meta[REPO_AGENT_OF_METADATA_KEY] = repoAgentOfMetadata(successor.repoAgent);
         }
       }
-      deps.repo.insertSession({
+      await deps.repo.insertSession({
         id: input.id,
         provider: input.provider as ProviderName,
         repo_path: input.repo_path,
@@ -276,17 +276,17 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
         department_id: claimed?.departmentId ?? claimedDelegationRun?.department_id ?? null,
       });
       // 親の行を active にして子の session id を書き、 親へ担当が立ったことを通知する。
-      if (repoAgentLink) deps.repoAgents?.onChildRegistered(repoAgentLink, input.id);
+      if (repoAgentLink) await deps.repoAgents?.onChildRegistered(repoAgentLink, input.id);
       // タスク名は insertSession の引数に無いので、登録直後に patch で入れる。
       // Discord / WebUI のセッション表示がそのまま「何をしている session か」になる。
       if (claimed?.memoriaTaskTitle) {
-        deps.repo.patchSession(input.id, { current_task: claimed.memoriaTaskTitle });
+        await deps.repo.patchSession(input.id, { current_task: claimed.memoriaTaskTitle });
       }
-      updateSessionWorkPhase(deps.repo, input.id, {
+      await updateSessionWorkPhase(deps.repo, input.id, {
         expected_revision: 0, phase: "design", design_summary: "",
         reason: "初期起動。依頼と設計の状態を確認する。",
       }, now);
-      deps.repo.appendEvent({
+      await deps.repo.appendEvent({
         session_id: input.id,
         ts: now,
         kind: "start",
@@ -312,15 +312,15 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       }
     }
 
-    const session = deps.repo.findSession(input.id)!;
+    const session = (await deps.repo.findSession(input.id))!;
     // 衝突 peer は repo_path 直束ねではなく target_project 宣言 + root 除外を考慮した
     // conflict-scope で判定する (umbrella ルート cwd の相互ノイズを排除)。
     const peers = findConflictPeers(
       session,
-      deps.repo.listSessions({ status: "active" }),
+      await deps.repo.listSessions({ status: "active" }),
       deps.resolveWorkspaceRoots?.() ?? [],
     );
-    const lostCandidates = deps.repo.findLostCandidates(input.repo_path, input.host);
+    const lostCandidates = await deps.repo.findLostCandidates(input.repo_path, input.host);
     const advisory = buildAdvisory(session, peers);
 
     // dev-process.md 由来のプロセスを auto-start (既に running なら skip).
@@ -344,7 +344,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
     }
 
     requestStartupPolicyRefresh(deps, input.id);
-    const freshSession = deps.repo.findSession(input.id)!;
+    const freshSession = (await deps.repo.findSession(input.id))!;
     const contextPacket = await buildCollaborationContextPacket({
       majorInject: deps.majorInject,
       repo: deps.repo,
@@ -352,13 +352,13 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       workspaceRoots: deps.resolveWorkspaceRoots?.() ?? [],
       resolveProjectNames: () => deps.projectCodes?.list().map((row) => row.project) ?? [],
       ccWorkflowEnabled: deps.resolveCcWorkflowEnabled?.() ?? false,
-      escalation: toEscalationDeclaration(deps, input.id),
+      escalation: await toEscalationDeclaration(deps, input.id),
     });
 
     // 受信相手ができてから、 案内 → 依頼文の順に送る (launch-brief-delivery.md §3)。
     const startupDeliveries: Array<() => void | Promise<unknown>> = [];
     if (sessionWorkPolicyText) {
-      deps.repo.appendEvent({
+      await deps.repo.appendEvent({
         session_id: input.id,
         ts: nowSec(),
         kind: "inject",
@@ -368,14 +368,14 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
         },
       });
       // 登録直後の再計算は予約中の案内を差し替えるだけなので、全文の配送はここで 1 回に限る。
-      const loggedRevision = readStartupPolicy(deps.repo.findSession(input.id)?.metadata ?? null)?.revision ?? null;
+      const loggedRevision = readStartupPolicy((await deps.repo.findSession(input.id))?.metadata ?? null)?.revision ?? null;
       startupDeliveries.push(() => deliverScheduledStartupPolicy(deps, input.id, loggedRevision));
     }
 
     // /co-relictor 再起動・/co-handover 移行なら、引き継ぎ資料だけを inject して文脈を復元する。
     if (relictorHandoff) {
       const { text: handoffText, source } = buildSuccessorBrief(relictorKind, relictorHandoff);
-      deps.repo.appendEvent({
+      await deps.repo.appendEvent({
         session_id: input.id,
         ts: nowSec(),
         kind: "inject",
@@ -390,19 +390,19 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       }));
     }
     scheduleStartupDelivery({
-      metadata: (id) => deps.repo.findSession(id)?.metadata ?? null,
-      isActive: (id) => deps.repo.findSession(id)?.status === "active",
+      metadata: async (id) => (await deps.repo.findSession(id))?.metadata ?? null,
+      isActive: async (id) => (await deps.repo.findSession(id))?.status === "active",
       ...(deps.injectReceivers ? { hasReceiver: (id: string) => deps.injectReceivers!.has(id) } : {}),
       warn: (message) => log.warn(message),
     }, input.id, startupDeliveries);
     // 監視は user 発言が中継される Lictor セッションだけ。 対象外で残った一時ファイルは次の書き込み時に消える。
     if (launchBrief && LAUNCH_BRIEF_PROVIDERS.has(input.provider)
-      && isLictorWrapped(deps.repo.findSession(input.id)?.metadata)) {
+      && isLictorWrapped((await deps.repo.findSession(input.id))?.metadata)) {
       deps.launchBrief?.track({ ...launchBrief, sessionId: input.id });
     }
 
     return c.json({
-      session: serializeSession(deps.repo.findSession(input.id)!),
+      session: serializeSession((await deps.repo.findSession(input.id))!),
       peers: peers.map(serializeSession),
       lost_candidates: lostCandidates.map(serializeSession),
       advisory,
@@ -420,7 +420,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
     const subsidiaryId = (q.subsidiary_id ?? "").trim();
     const limit = clampListLimit(q.limit);
     const offset = clampListOffset(q.offset);
-    const list = deps.repo.listSessions({
+    const list = await deps.repo.listSessions({
       repo_origin: q.repo_origin || undefined,
       host: q.host || undefined,
       status: (q.status as SessionStatus) || undefined,
@@ -444,7 +444,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
 
 app.get("/:id/context", async (c) => {
     const id = c.req.param("id");
-    const s = deps.repo.findSession(id);
+    const s = await deps.repo.findSession(id);
     if (!s) return c.json({ error: "not_found" }, 404);
     return c.json({
       context_packet: await buildCollaborationContextPacket({
@@ -454,24 +454,24 @@ app.get("/:id/context", async (c) => {
         workspaceRoots: deps.resolveWorkspaceRoots?.() ?? [],
         resolveProjectNames: () => deps.projectCodes?.list().map((row) => row.project) ?? [],
         ccWorkflowEnabled: deps.resolveCcWorkflowEnabled?.() ?? false,
-        escalation: toEscalationDeclaration(deps, id),
+        escalation: await toEscalationDeclaration(deps, id),
       }),
     });
   });
 
-app.get("/:id", (c) => {
+app.get("/:id", async (c) => {
     const id = c.req.param("id");
-    const s = deps.repo.findSession(id);
+    const s = await deps.repo.findSession(id);
     if (!s) {
       // session 行が purge 済みでも transcript が残っていれば、 ログ閲覧用に
       // synthetic session を返す (詳細ページが描画でき transcript パネルが読める).
-      const span = deps.transcriptLogs.tsSpan(id);
+      const span = await deps.transcriptLogs.tsSpan(id);
       if (span) {
         return c.json({ session: syntheticPurgedSession(id, span), events: [] });
       }
       return c.json({ error: "not_found" }, 404);
     }
-    const events = deps.repo.recentEvents(s.id, 200);
+    const events = await deps.repo.recentEvents(s.id, 200);
     return c.json({
       session: serializeSession(s),
       events: events.map((e) => ({
@@ -485,7 +485,7 @@ app.get("/:id", (c) => {
 
 app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);
@@ -533,12 +533,12 @@ app.patch("/:id", async (c) => {
     const patchTs = nowSec();
     const didChangeBranch = columnPatch.branch !== undefined && columnPatch.branch !== session.branch;
     const didChangeTask = parsed.data.current_task !== undefined && parsed.data.current_task !== session.current_task;
-    deps.repo.patchSession(id, columnPatch);
-    if (metadata) deps.repo.mergeMetadata(id, metadata);
+    await deps.repo.patchSession(id, columnPatch);
+    if (metadata) await deps.repo.mergeMetadata(id, metadata);
     // PATCH の current_task はセッションの作業宣言 (lictor cli task set)。 current_task 列は人間の
     // 指示のたびに要約で上書きされるので、提出済み PR の境界判定用に宣言を別に残す。
     if (parsed.data.current_task !== undefined) {
-      deps.repo.mergeMetadata(id, { [DECLARED_TASK_METADATA_KEY]: parsed.data.current_task });
+      await deps.repo.mergeMetadata(id, { [DECLARED_TASK_METADATA_KEY]: parsed.data.current_task });
     }
     if (didChangeBranch || columnPatch.repo_path !== undefined || columnPatch.repo_origin !== undefined
       || (columnPatch.target_project !== undefined && columnPatch.target_project !== session.target_project)) {
@@ -547,13 +547,13 @@ app.patch("/:id", async (c) => {
       // 結果は inject イベントとして届き、 この応答は使わないので待たない。
       requestStartupPolicyRefresh(deps, id);
     }
-    deps.repo.updateHeartbeat(id, patchTs);
-    reviveIfLost(deps.repo, session, patchTs);
+    await deps.repo.updateHeartbeat(id, patchTs);
+    await reviveIfLost(deps.repo, session, patchTs);
     if (didChangeBranch) {
       eventBus.emit({ type: "session.event", session_id: id, kind: "branch_changed", ts: patchTs });
     }
     if (parsed.data.current_task !== undefined) {
-      deps.repo.appendEvent({
+      await deps.repo.appendEvent({
         session_id: id,
         ts: patchTs,
         kind: "task_update",
@@ -571,22 +571,22 @@ app.patch("/:id", async (c) => {
     }
     // TB-MULTI: 保存して読み直した登録を返す。呼び出し側 (lictor cli task set) は、次のゲートが
     // 判定に使う値をこの応答で確かめられる (宣言済みの作業対象があると branch が保たれることがある)。
-    const stored = deps.repo.findSession(id);
+    const stored = await deps.repo.findSession(id);
     return c.json({ ok: true, ...(stored ? { registration: serializeRegistration(stored) } : {}) });
   });
 
-app.post("/:id/heartbeat", (c) => {
+app.post("/:id/heartbeat", async (c) => {
     const id = c.req.param("id");
-    const session = deps.repo.findSession(id);
+    const session = await deps.repo.findSession(id);
     if (!session) return c.json({ error: "not_found" }, 404);
-    deps.repo.updateHeartbeat(id, nowSec());
-    reviveIfLost(deps.repo, session, nowSec());
+    await deps.repo.updateHeartbeat(id, nowSec());
+    await reviveIfLost(deps.repo, session, nowSec());
     return c.json({ ok: true });
   });
 
 app.post("/:id/fork", async (c) => {
     const id = c.req.param("id");
-    const parent = deps.repo.findSession(id);
+    const parent = await deps.repo.findSession(id);
     if (!parent) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = ForkSchema.safeParse(body);
@@ -609,7 +609,7 @@ app.post("/:id/fork", async (c) => {
     if (!result.ok) return c.json({ error: result.error }, 400);
     // Audit trail on the parent — same kind as inject so the timeline
     // shows what spun out of this conversation.
-    deps.repo.appendEvent({
+    await deps.repo.appendEvent({
       session_id: id,
       ts: nowSec(),
       kind: "fork_requested",
@@ -625,20 +625,20 @@ app.post("/:id/fork", async (c) => {
 
 app.post("/:id/resume", async (c) => {
     const oldId = c.req.param("id");
-    const old = deps.repo.findSession(oldId);
+    const old = await deps.repo.findSession(oldId);
     if (!old) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => ({}));
     const newId = body?.new_session_id;
     if (typeof newId !== "string") return c.json({ error: "new_session_id required" }, 400);
-    const next = deps.repo.findSession(newId);
+    const next = await deps.repo.findSession(newId);
     if (next) {
-      deps.repo.patchSession(newId, {
+      await deps.repo.patchSession(newId, {
         current_task: old.current_task ?? undefined,
         branch: old.branch ?? undefined,
       });
     }
-    deps.repo.setStatus(old.id, "abandoned", nowSec(), nowSec());
-    deps.repo.appendEvent({
+    await deps.repo.setStatus(old.id, "abandoned", nowSec(), nowSec());
+    await deps.repo.appendEvent({
       session_id: old.id,
       ts: nowSec(),
       kind: "note",
@@ -647,16 +647,16 @@ app.post("/:id/resume", async (c) => {
     return c.json({ ok: true, old: serializeSession(old), new: next ? serializeSession(next) : null });
   });
 
-app.post("/:id/abandon", (c) => {
+app.post("/:id/abandon", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
-    deps.repo.setStatus(id, "abandoned", nowSec(), nowSec());
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    await deps.repo.setStatus(id, "abandoned", nowSec(), nowSec());
     return c.json({ ok: true });
   });
 
 app.delete("/:id", async (c) => {
     const id = c.req.param("id");
-    const s = deps.repo.findSession(id);
+    const s = await deps.repo.findSession(id);
     if (!s) return c.json({ error: "not_found" }, 404);
     // 終了の副作用は endSessionNow に集約する (発話由来の終了要求も同じ関数を通る)。
     // report は claude -p を 2 回叩くため非同期生成に回しており、 新規終了では null。

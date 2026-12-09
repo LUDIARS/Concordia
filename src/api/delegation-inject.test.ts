@@ -18,7 +18,7 @@ import type { DelegationService } from "../delegation/service.js";
 function makeApp() {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   // このルートの対象ハンドラ (/runs/:id/inject) は deps.service を使わないため、
   // 型合わせのためだけの空スタブでよい。
   const service = {} as DelegationService;
@@ -37,7 +37,7 @@ async function seedRunWithChildSession(
   ctx: Awaited<ReturnType<typeof makeApp>>,
   opts: { runId: string; sessionId: string; wsClients: number },
 ): Promise<void> {
-  ctx.sessions.insertSession({
+  await ctx.sessions.insertSession({
     id: opts.sessionId,
     provider: "claude-code",
     repo_path: "E:/Document/Ars/Concordia",
@@ -49,7 +49,7 @@ async function seedRunWithChildSession(
     transcript_path: null,
     metadata: null,
   });
-  for (let i = 0; i < opts.wsClients; i++) ctx.sessions.incrementWsClients(opts.sessionId);
+  for (let i = 0; i < opts.wsClients; i++) await ctx.sessions.incrementWsClients(opts.sessionId);
   await ctx.repo.createRun({
     id: opts.runId,
     template_id: null,

@@ -4,7 +4,7 @@ import { eventBus, type ConcordiaEvent } from "../events.js";
 import { parseRequesterSource } from "./requester.js";
 import { CONFIRMATION_AT_KEY, CONFIRMATION_BASELINE_KEY } from "./human-response-activity-release.js";
 
-type ConfirmationSessions = Pick<SessionsRepo, "findSession" | "mergeMetadata">;
+type ConfirmationSessions = Pick<SessionsRepo, "findSession" | "mergeMetadata" | "transaction">;
 const KEY = "human_response_confirmation";
 
 /**
@@ -48,35 +48,46 @@ function isWaiting(metadata: string | null): boolean {
   return (value as Record<string, unknown>)[KEY] === true;
 }
 
-export function isWaitingForHumanResponse(repo: ConfirmationSessions, sessionId: string): boolean {
-  const session = repo.findSession(sessionId);
+export async function isWaitingForHumanResponse(repo: Pick<SessionsRepo, "findSession">, sessionId: string): Promise<boolean> {
+  const session = await repo.findSession(sessionId);
   return session ? isWaiting(session.metadata) : false;
 }
 
-/** Claim synchronously before emitting or awaiting: reentrant replies cannot send twice. */
-export function claimHumanResponseConfirmation(repo: ConfirmationSessions, sessionId: string): boolean {
-  const session = repo.findSession(sessionId);
-  if (!session || session.status !== "active" || isWaiting(session.metadata)) return false;
-  // 確認の時刻を残し、前の周期の基準は捨てる (観測された動きでの解除は human-response-activity-release.ts)。
-  repo.mergeMetadata(sessionId, { [KEY]: true, [CONFIRMATION_AT_KEY]: Math.floor(Date.now() / 1000), [CONFIRMATION_BASELINE_KEY]: null });
-  repo.mergeMetadata(sessionId,{ human_response_confirmation_source:"explicit_human_confirmation" });
-  return true;
+/**
+ * Claim before emitting: reentrant replies cannot send twice. 確かめてから書くまでを 1 つの書き込みの
+ * トランザクションで行うので、 並んだ 2 つの返答のうち確認を取れるのは 1 つだけ。
+ */
+export function claimHumanResponseConfirmation(repo: ConfirmationSessions, sessionId: string): Promise<boolean> {
+  return repo.transaction(async (tx) => {
+    const session = await tx.findSession(sessionId);
+    if (!session || session.status !== "active" || isWaiting(session.metadata)) return false;
+    // 確認の時刻を残し、前の周期の基準は捨てる (観測された動きでの解除は human-response-activity-release.ts)。
+    await tx.mergeMetadata(sessionId, { [KEY]: true, [CONFIRMATION_AT_KEY]: Math.floor(Date.now() / 1000), [CONFIRMATION_BASELINE_KEY]: null });
+    await tx.mergeMetadata(sessionId,{ human_response_confirmation_source:"explicit_human_confirmation" });
+    return true;
+  });
 }
 
-export function startHumanResponseConfirmation(repo: ConfirmationSessions): { stop(): void } {
+export function startHumanResponseConfirmation(
+  repo: ConfirmationSessions,
+  log?: { warn: (message: string) => void },
+): { stop(): void } {
+  const release = async (sessionId: string): Promise<void> => {
+    const session = await repo.findSession(sessionId);
+    if (!session || !isWaiting(session.metadata)) return;
+    await repo.mergeMetadata(sessionId, { [KEY]: false });
+  };
   const unsubscribe = eventBus.subscribe((event) => {
     const sessionId = humanResponseSession(event);
     if (!sessionId) return;
-    const session = repo.findSession(sessionId);
-    if (!session || !isWaiting(session.metadata)) return;
-    repo.mergeMetadata(sessionId, { [KEY]: false });
+    return release(sessionId).catch((error) => log?.warn(`human response confirmation release failed session=${sessionId}: ${String(error)}`));
   });
   return { stop: unsubscribe };
 }
 /** Recover only attributed nudge latches. Ambiguous legacy booleans can also be
  * genuine runtime/checkResidual questions and must survive until human input. */
-export function recoverLegacyNudgeConfirmations(repo: Pick<SessionsRepo,"findAllActive" | "updateMetadata">): void {
-  for (const session of repo.findAllActive()) repo.updateMetadata(session.id,(metadata) => {
+export async function recoverLegacyNudgeConfirmations(repo: Pick<SessionsRepo,"findAllActive" | "updateMetadata">): Promise<void> {
+  for (const session of await repo.findAllActive()) await repo.updateMetadata(session.id,(metadata) => {
     if (metadata[KEY] !== true || metadata.human_response_confirmation_source !== "auto:stall-nudge") return metadata;
     return { ...metadata,[KEY]:false,legacy_nudge_confirmation_recovered:true };
   });

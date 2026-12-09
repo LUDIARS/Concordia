@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { CONSULT_INTAKE_VOUCHER_TTL_SEC, ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "./consult-intake-repo.js";
 import { SessionsRepo } from "./sessions-repo.js";
 import { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
@@ -47,18 +47,18 @@ describe("ConsultRequesterBlocksRepo (consult-intake-repo からの再輸出)", 
 });
 
 describe("SessionsRepo.clearConsultApiStartupTask", () => {
-  it("保存期間を過ぎた相談 API のセッションの初回指示の全文だけを消す", () => {
-    const repo = new SessionsRepo(db);
+  it("保存期間を過ぎた相談 API のセッションの初回指示の全文だけを消す", async () => {
+    const repo = new SessionsRepo(testDbPort(db));
     const insert = (id: string, provider: string, startedAt: number) => repo.insertSession({
       id, provider, repo_path: "/cw", repo_origin: null, branch: null, host: "h", started_at: startedAt, last_seen_at: startedAt,
       transcript_path: null, metadata: JSON.stringify({ discord_startup_task: "全文", model: "m" }), department_id: null,
     } as never);
-    insert("old", "consult-api", 100);
-    insert("new", "consult-api", 10_000);
-    insert("cli", "claude-code", 100);
-    expect(repo.clearConsultApiStartupTask(1000)).toBe(1);
-    expect(JSON.parse(repo.findSession("old")!.metadata!)).toEqual({ model: "m" });
-    expect(JSON.parse(repo.findSession("new")!.metadata!)).toHaveProperty("discord_startup_task");
-    expect(JSON.parse(repo.findSession("cli")!.metadata!)).toHaveProperty("discord_startup_task");
+    await insert("old", "consult-api", 100);
+    await insert("new", "consult-api", 10_000);
+    await insert("cli", "claude-code", 100);
+    expect(await repo.clearConsultApiStartupTask(1000)).toBe(1);
+    expect(JSON.parse((await repo.findSession("old"))!.metadata!)).toEqual({ model: "m" });
+    expect(JSON.parse((await repo.findSession("new"))!.metadata!)).toHaveProperty("discord_startup_task");
+    expect(JSON.parse((await repo.findSession("cli"))!.metadata!)).toHaveProperty("discord_startup_task");
   });
 });

@@ -246,6 +246,7 @@ import { DiscordGatewayPool } from "./gateway-pool.js";
 import type { SessionInjectEmitter } from "../shared/injection-provenance.js";
 import { OWNER_ONLY_REPLY, deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
 import { mayAnswerQuestion } from "./question-authorization.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import type { DbPort } from "../db/port/types.js";
 
 /**
@@ -327,7 +328,7 @@ export interface DiscordBotDeps {
    * 人間がセッションのチャンネルへ投稿し inject が通った直後に呼ばれる。
    * 未回答質問の通知 (spec/feature/approval-inbox.md §3.2) の起点。未注入なら通知しない。
    */
-  onHumanReturn?: (sessionId: string, channelId: string, userId: string) => void;
+  onHumanReturn?: (sessionId: string, channelId: string, userId: string) => void | Promise<void>;
   readModel: ChatReadModel;
   chatRepo: ChatRepo;
   /**
@@ -350,7 +351,7 @@ export interface DiscordBotDeps {
    * channel 作成前に届いた transcript frame の埋め戻し (transcript-replay) に使う。
    * 省略時は replay をスキップ (standalone worker 等、 repo を持たない構成)。
    */
-  transcriptLogs?: TranscriptReplaySource & { maxId(sessionId: string): number };
+  transcriptLogs?: TranscriptReplaySource & { maxId(sessionId: string): Awaitable<number> };
   /** Concordia の依頼 (chat-reply / title-suggest 等の pending tasks) の集計に使う. */
   /** PR キューの自動更新メッセージ / pr.changed 再描画に使う. */
   /**
@@ -363,7 +364,7 @@ export interface DiscordBotDeps {
    * 拠点: 本社から起動したセッションの質問カードでは依頼者をメンションしない (SPEC-FED-SITE-FORUM-PARITY)。
    * メンションは起動した側 (本社の投稿) にだけ付ける。
    */
-  suppressQuestionMention?: (sessionId: string) => boolean;
+  suppressQuestionMention?: (sessionId: string) => Awaitable<boolean>;
   /**
    * 拠点の扱いの発言・回答を連合へ渡す。 拠点の持ち主でない人の操作は渡さず `denied` を返す
    * (本社の会話にもしない。 SPEC-FED-OWNER-CHECK)。
@@ -632,7 +633,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     ...testForumQaBase,
     end: async (surface: import("../db/discord-test-surfaces-repo.js").DiscordTestSurfaceRow) => {
       await testForumQaBase.end(surface);
-      if (surface.session_id && deps.sessionsRepo.findSession(surface.session_id)?.status === "active") {
+      if (surface.session_id && (await deps.sessionsRepo.findSession(surface.session_id))?.status === "active") {
         const ended = await callConcordia<{ ok: boolean }>(
           deps.concordiaUrl,
           "DELETE",
@@ -656,17 +657,17 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   });
   // このセッションがこの Bot の可視範囲 (subsidiary-only / 本社) に属するか。
   // 子会社 Bot は metadata.subsidiary_id 一致のみ、 本社 Bot は subsidiary_id 無しのみ写す。
-  const ownsSession = (sessionId: string): boolean => {
-    const sid = deps.readModel.getSessionRelayState(sessionId)?.subsidiaryId ?? null;
+  const ownsSession = async (sessionId: string): Promise<boolean> => {
+    const sid = (await deps.readModel.getSessionRelayState(sessionId))?.subsidiaryId ?? null;
     return subsidiaryId ? sid === subsidiaryId : !sid;
   };
-  const isActiveDiscordSession = (sessionId: string): boolean => {
-    const session = deps.readModel.getSessionRelayState(sessionId);
+  const isActiveDiscordSession = async (sessionId: string): Promise<boolean> => {
+    const session = await deps.readModel.getSessionRelayState(sessionId);
     const row = sessionChannelsRepo.findBySessionId(sessionId);
     return isActiveRelayTarget(session?.status ?? null, row?.status ?? null);
   };
   const messageMap = makeDiscordMessageMapRepo(deps.db);
-  const sessionMessageDeliveryRepo = makeSessionMessageDeliveryRepo(deps.db);
+  const sessionMessageDeliveryRepo = makeSessionMessageDeliveryRepo(deps.dbPort);
   const reactionsRepo = makeChatMessageReactionsRepo(deps.db);
   const pendingQuestionsRepo = makeDiscordPendingQuestionsRepo(deps.db);
   const permissionActions: PermissionActionStore = new Map();
@@ -713,9 +714,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     runHeadless: suspendedReactionHeadless,
     emitInject: emitSessionInject,
     contextReport: async (sessionId) => {
-      const session = deps.sessionsRepo.findSession(sessionId);
+      const session = await deps.sessionsRepo.findSession(sessionId);
       if (!session) throw new Error("session_not_found");
-      return buildContextReport(session);
+      return await buildContextReport(session);
     },
     workspaceRoot: deps.resolveWorkspaceRoot?.() || deps.workspaceRoot || process.cwd(),
     workspaceRoots: deps.resolveWorkspaceRoots?.(),
@@ -780,8 +781,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     return isProjectlessConsultDepartment({ projects, useCase });
   };
   /** プロジェクトを持たない相談部署に所属するセッションか。 部署が見つからない・壊れた設定は false。 */
-  const isProjectlessConsultSession = (sessionId: string): boolean => {
-    const departmentId = deps.sessionsRepo.findSession(sessionId)?.department_id;
+  const isProjectlessConsultSession = async (sessionId: string): Promise<boolean> => {
+    const departmentId = (await deps.sessionsRepo.findSession(sessionId))?.department_id;
     const department = departmentId ? departmentsRepo.find(departmentId) : null;
     return department ? isDepartmentProjectlessConsult(department) : false;
   };
@@ -814,7 +815,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const consultationClosure = createConsultationClosure({
     consultations: privateConsultationsRepo,
     publications: consultationPublicationsRepo,
-    sessionMessages: new SessionMessagesRepo(deps.db),
+    sessionMessages: new SessionMessagesRepo(deps.dbPort),
     callConcordia: (method, path, body) => callConcordia(deps.concordiaUrl, method, path, body),
     runHeadless: (prompt, opts) => deps.runHeadless(prompt, opts),
     confidentialTermsPath: process.env.CONCORDIA_CONFIDENTIAL_TERMS_FILE?.trim()
@@ -979,16 +980,16 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     };
   };
   // セッションのスレッド置き場: チームの面 → 部署のフォーラム → 既定 (Session フォーラム)。
-  const sessionDepartmentForumId = (sessionId: string, fallbackForumId: string): string => {
-    const departmentId = deps.sessionsRepo.findSession(sessionId)?.department_id ?? null;
+  const sessionDepartmentForumId = async (sessionId: string, fallbackForumId: string): Promise<string> => {
+    const departmentId = (await deps.sessionsRepo.findSession(sessionId))?.department_id ?? null;
     const department = departmentId ? departmentsRepo.find(departmentId) : null;
     return departmentSessionForumId(department, subsidiaryId ?? null, fallbackForumId);
   };
   // 部署の出力方針 (departments.md §9.4)。 全体設定は既定で出す項目なので true を渡す。
-  const sessionOutputEnabled = (sessionId: string, item: DepartmentOutputItem): boolean => isOutputEnabled(
-    resolveSessionOutputMode({
+  const sessionOutputEnabled = async (sessionId: string, item: DepartmentOutputItem): Promise<boolean> => isOutputEnabled(
+    await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
-      sessionDepartmentId: (id) => deps.sessionsRepo.findSession(id)?.department_id ?? null,
+      sessionDepartmentId: async (id) => (await deps.sessionsRepo.findSession(id))?.department_id ?? null,
       departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
       onBrokenSettings: (id) => log.warn(`department output policy unreadable department=${id}`),
     }, sessionId, item),
@@ -999,7 +1000,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     ...args: Parameters<typeof upsertSessionStatusCard>
   ): Promise<void> => {
     const [cardDeps, sessionId] = args;
-    if (deliverProgressStatusToDiscord() && sessionOutputEnabled(sessionId, "status_card")) {
+    if (deliverProgressStatusToDiscord() && await sessionOutputEnabled(sessionId, "status_card")) {
       await upsertSessionStatusCard(...args);
       return;
     }
@@ -1022,8 +1023,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const spawnTaskSource = new MemoriaClient({ timeoutMs: AUTOCOMPLETE_MEMORIA_TIMEOUT_MS });
   // チーム面ルーティング (team-card-routing.ts): セッションの team_id からカード種別の
   // 投稿先チャンネルを引く。会社所有権が一致しない team は別 guild へ漏らさない。
-  const teamCardChannelForSession = (sessionId: string, kind: TeamCardKind): string | null => {
-    const teamId = deps.sessionsRepo.findSession(sessionId)?.team_id ?? null;
+  const teamCardChannelForSession = async (sessionId: string, kind: TeamCardKind): Promise<string | null> => {
+    const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
     if (!teamOwnedByRuntime(teamId)) return null;
     return resolveTeamCardChannel(teamsRepo, teamId, kind);
   };
@@ -1107,7 +1108,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     client, config: configRepo, log,
     target: () => layout ? { guildId: layout.guildId, channelId: layout.metaChannels.chitchat } : null,
     isStopped: () => gatewayClosed || stopping,
-    isPrivateOrForeign: (channelId) => {
+    isPrivateOrForeign: async (channelId) => {
       if (privateConsultationsRepo.findByChannel(channelId)) return true;
       const channel = client.channels.cache.get(channelId);
       if (isHideoutChannel(hideoutRepo, env.guildId ?? null, channel ?? null)) return true;
@@ -1115,7 +1116,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       if (privateCategoryId && channel && "parentId" in channel && channel.parentId === privateCategoryId) return true;
       const session = sessionChannelsRepo.findByChannelId(channelId);
       if (!session) return false;
-      const state = deps.readModel.getSessionRelayState(session.session_id);
+      const state = await deps.readModel.getSessionRelayState(session.session_id);
       return !state || (state.subsidiaryId ?? null) !== subsidiaryId;
     },
   });
@@ -1166,8 +1167,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   let autoLoopDiscord: ReturnType<typeof startAutoLoopDiscord> | null = null;
   let triageDiscord: ReturnType<typeof startTriageDiscord> | null = null;
   let controlChannelDiscord: ControlChannelDiscord | null = null;
-  const readWorkPhase = (sessionId: string) => {
-    const session = deps.sessionsRepo.findSession(sessionId);
+  const readWorkPhase = async (sessionId: string) => {
+    const session = await deps.sessionsRepo.findSession(sessionId);
     return session ? readSessionWorkPhase(session).phase : "unknown" as const;
   };
   let monitorTimer: ReturnType<typeof setInterval> | null = null;
@@ -1186,11 +1187,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
    * 相談のセッション (技術相談フォーラムのスレッド・プライベート相談のチャンネル)。 タイトル (スレッド名・
    * チャンネル名) を変えない (2026-10-06 neco 指示「相談チャンネルはタイトルを変えないでほしい」)。
    */
-  const isConsultationSession = (sessionId: string): boolean =>
-    isPublicConsultTitleSession(sessionId) || Boolean(privateConsultationsRepo.findBySession(sessionId));
-  const isPublicConsultTitleSession = (sessionId: string): boolean => {
+  const isConsultationSession = async (sessionId: string): Promise<boolean> =>
+    await isPublicConsultTitleSession(sessionId) || Boolean(privateConsultationsRepo.findBySession(sessionId));
+  const isPublicConsultTitleSession = async (sessionId: string): Promise<boolean> => {
     const row = sessionChannelsRepo.findBySessionId(sessionId);
-    const session = deps.sessionsRepo.findSession(sessionId);
+    const session = await deps.sessionsRepo.findSession(sessionId);
     const department = session?.department_id ? departmentsRepo.find(session.department_id) : null;
     const useCase = department?.use_case_id ? useCasesRepo.find(department.use_case_id) : null;
     return publicConsultationTitleEligible({ thread: row?.channel_kind === "thread",
@@ -1238,9 +1239,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
    */
   const contextUsageLine = async (sessionId: string): Promise<string | null> => {
     // 部署の出力方針でコンテキストサイズを出さない (技術相談課、 departments.md §9.4)。
-    if (!sessionOutputEnabled(sessionId, "context_usage")) return null;
+    if (!await sessionOutputEnabled(sessionId, "context_usage")) return null;
     try {
-      const session = deps.sessionsRepo.findSession(sessionId);
+      const session = await deps.sessionsRepo.findSession(sessionId);
       if (!session) return null;
       const usage = await readContextUsage(session);
       return usage ? formatContextUsageLine(usage) : null;
@@ -1697,7 +1698,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       if (!subsidiaryId && !relayStallTimer) {
         const relayStallRepo = makeRelayStallRepo(deps.db);
         const relayStallMonitor = createRelayStallMonitor({
-          snapshot: (nowSec) => buildRelayHealthSnapshot({
+          snapshot: async (nowSec) => await buildRelayHealthSnapshot({
             repo: relayStallRepo,
             drops: relayDropRecorder,
             nowSec,
@@ -1792,7 +1793,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const bootSyncDelayMs = readOptionalIntEnv("CONCORDIA_DISCORD_BOOT_SYNC_DELAY_MS", 0, 1000);
       const reconcileTaskWorkflowOrphans = createTaskWorkflowOrphanReconciler({
         guild, forumId: lay.forumMode ? lay.taskWorkflowForumId : "", bindings: sessionChannelsRepo,
-        findSession: (id) => deps.sessionsRepo.findSession(id),
+        findSession: async (id) => await deps.sessionsRepo.findSession(id),
         findRun: (id) => delegationRepo.findRun(id),
         log, dryRun: () => process.env.CONCORDIA_DISCORD_ORPHAN_RECONCILE_DRY_RUN === "1",
       });
@@ -1814,16 +1815,20 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         await reconcileTaskWorkflowOrphans();
         const active = await reconcileActiveSessionForumThreads({
           guild, layout: lay, repo: sessionChannelsRepo, log, webhooks: webhooks ?? undefined,
-          listActiveSessionIds: () => deps.sessionsRepo.listSessions({ status: "active" })
-            .map((session) => session.id)
-            .filter(ownsSession),
+          listActiveSessionIds: async () => {
+            const owned: string[] = [];
+            for (const session of await deps.sessionsRepo.listSessions({ status: "active" })) {
+              if (await ownsSession(session.id)) owned.push(session.id);
+            }
+            return owned;
+          },
           restoreMissing: async (sessionId) => {
-            const state = deps.readModel.getSessionRelayState(sessionId);
+            const state = await deps.readModel.getSessionRelayState(sessionId);
             if (!state || state.status !== "active") return;
             // 相談のチャンネルを失ったプライベート相談を Session フォーラムへ作り直さない (内容が共有面に出る)。
             if (privateConsultationsRepo.findBySession(sessionId)) return;
             const surface = resolveForumSessionSurface(lay, state.delegationRunId);
-            const teamId = deps.sessionsRepo.findSession(sessionId)?.team_id ?? null;
+            const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
             const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
             const surfaceLayout = {
               ...lay,
@@ -1831,7 +1836,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
                 teamsRepo,
                 runtimeTeamId,
                 surface.label === "TaskWorkflow" ? "task" : "session",
-                surface.label === "TaskWorkflow" ? surface.forumId : sessionDepartmentForumId(sessionId, surface.forumId),
+                surface.label === "TaskWorkflow" ? surface.forumId : await sessionDepartmentForumId(sessionId, surface.forumId),
               ),
             };
             await onSessionRegistered({
@@ -1903,11 +1908,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // ばかりで新規 0 件の周期でも `session_events` を候補数ぶん同期走査してしまい、
         // それが reconcile の所要時間のほぼ全部だった
         // ([[2026-09-03-test-forum-reconcile-event-loop-stall]] Phase 2)。
-        const resolveMentions = (sessionId: string): readonly string[] =>
-          resolveSessionMentions(
-            (id, limit) => deps.sessionsRepo.recentEvents(id, limit),
+        const resolveMentions = async (sessionId: string): Promise<readonly string[]> =>
+          (await resolveSessionMentions(
+            async (id, limit) => await deps.sessionsRepo.recentEvents(id, limit),
             [sessionId],
-          ).get(sessionId) ?? [];
+          )).get(sessionId) ?? [];
         const scopedTerminalPullRequests = inScope(terminalPullRequests.map((pullRequest) => ({
           pullRequestId: pullRequest.pullRequestId,
           reviewReportVersion: pullRequest.reviewReportVersion,
@@ -2057,7 +2062,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 「🔄 作業中…」の本文は出さない (discord-progress-status-silence.md)。タグとチャンネル名は残す。
       workingPost = new WorkingPost({
         log: (m) => log.warn(`working-post: ${m}`),
-        enabled: (sessionId) => deliverProgressStatusToDiscord() && sessionOutputEnabled(sessionId, "working_post"),
+        enabled: async (sessionId) => deliverProgressStatusToDiscord() && await sessionOutputEnabled(sessionId, "working_post"),
         post: async (sessionId) => {
           const client = webhooks ? await webhooks.getForSession(sessionId) : null;
           if (!client || !webhooks) return null;
@@ -2081,7 +2086,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       phaseTitleSync = startForumPhaseTitleSync({
         guild, channels: sessionChannelsRepo, sessions: deps.sessionsRepo, log,
         // 相談のスレッドは作業段階の絵文字でも改名しない (2026-10-06 neco 指示)。
-        ownsSession: (sessionId) => ownsSession(sessionId) && !isConsultationSession(sessionId),
+        ownsSession: async (sessionId) => await ownsSession(sessionId) && !await isConsultationSession(sessionId),
       });
       deps.onRuntimeState?.({ running: true, status: "ready" });
     } catch (e) {
@@ -2182,7 +2187,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           concordiaUrl: deps.concordiaUrl,
           workspaceRoots,
           isLaunchUserAllowed: deps.isLaunchUserAllowed,
-          isSessionAlive: (sessionId) => deps.sessionsRepo.findSession(sessionId)?.status === "active",
+          isSessionAlive: async (sessionId) => (await deps.sessionsRepo.findSession(sessionId))?.status === "active",
           // emitSessionInject が未配線でも投稿を黙って捨てない (📨 を返しておいて
           // 実際には届かない、 を避ける)。 リアクションワークフローと同じ経路へ落とす。
           injectToSession: (sessionId, text, source) => {
@@ -2229,8 +2234,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // 相談の部署のセッションでは一言の「終了」も終了の指示 (tech-consultation.md §6.1)。
         isConsultSession: isProjectlessConsultSession,
         // 相談部屋の添付は相談者ごとの置き場所へ (相談セッションが開けるのはその中だけ。 consult-attachments.ts)。
-        consultAttachmentDir: (sessionId) => isProjectlessConsultSession(sessionId)
-          ? consultAttachmentDir(tmpdir(), requesterFromSessionMetadata(deps.sessionsRepo.findSession(sessionId)?.metadata))
+        consultAttachmentDir: async (sessionId) => await isProjectlessConsultSession(sessionId)
+          ? consultAttachmentDir(tmpdir(), requesterFromSessionMetadata((await deps.sessionsRepo.findSession(sessionId))?.metadata))
           : null,
         conversationIngress,
         isPlanDecisionUserAllowed: isSessionControlUserAllowed,
@@ -2864,7 +2869,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     return run;
   }
 
-  function routeEvent(ev: ConcordiaEvent, guild: import("discord.js").Guild): void {
+  async function routeEvent(ev: ConcordiaEvent, guild: import("discord.js").Guild): Promise<void> {
     if (gatewayClosed || stopping) {
       if (ev.type === "session.message" || ev.type === "chat.posted") {
         reportRelayDrop(relayDropRecorder, log, {
@@ -2931,7 +2936,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     // subsidiary-only 可視: このイベントが対象とするセッションが Bot の scope 外なら無視する
     // (本社 Bot は子会社セッションを写さず、 子会社 Bot は自分のセッションのみ写す)。
     const evSid = eventSessionId(ev);
-    if (evSid !== null && !ownsSession(evSid)) {
+    if (evSid !== null && !await ownsSession(evSid)) {
       if (ev.type === "session.message" || ev.type === "chat.posted") {
         reportRelayDrop(relayDropRecorder, log, {
           sessionId: evSid, reason: "not_owned", path: "route",
@@ -2942,9 +2947,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
 
     if (ev.type === "session.started") {
-      const state = deps.readModel.getSessionRelayState(ev.session_id);
+      const state = await deps.readModel.getSessionRelayState(ev.session_id);
       const sessionId = ev.session_id;
-      const testSurfaceId = readTestSurfaceId(deps.sessionsRepo.findSession(sessionId)?.metadata ?? null);
+      const testSurfaceId = readTestSurfaceId((await deps.sessionsRepo.findSession(sessionId))?.metadata ?? null);
       const testSurface = testSurfaceId ? testSurfacesRepo.findOpen(testSurfaceId) : null;
       const delegationRun = state?.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
       const forumSpawn = parseForumSpawnTrigger(delegationRun?.triggered_by);
@@ -2967,7 +2972,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           // 発火元が Session forum のスレッドでないものは従来どおり新規作成。
           // 部署フォーラムの投稿から起動したセッションは、 その部署のフォーラムのスレッドに紐付く
           // (departments.md §9.3)。 部署に属さない・既定部署なら Session フォーラム。
-          const spawnForumId = sessionDepartmentForumId(sessionId, layout.sessionForumId);
+          const spawnForumId = await sessionDepartmentForumId(sessionId, layout.sessionForumId);
           const sourceForumThread = await resolveForumSpawnSourceThread(
             { guild, sessionForumId: spawnForumId },
             {
@@ -3038,7 +3043,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
                 callName: delegationRun?.call_name ?? state?.roleLabel ?? null,
                 state,
                 // 部署の出力方針でセッション情報を止めたら 1 行の簡易表示にする (departments.md §9.4)。
-                minimalSurface: !sessionOutputEnabled(sessionId, "session_info_card"),
+                minimalSurface: !await sessionOutputEnabled(sessionId, "session_info_card"),
               },
             );
             // フォーラム投稿を正式な指示として再注入する (2026-09-02 neco 指示: 投稿内容が
@@ -3061,7 +3066,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
             }
           } else {
             const surface = resolveForumSessionSurface(layout, delegationRun?.id);
-            const teamId = deps.sessionsRepo.findSession(sessionId)?.team_id ?? null;
+            const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
             const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
             const surfaceLayout = {
               ...layout,
@@ -3069,7 +3074,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
                 teamsRepo,
                 runtimeTeamId,
                 surface.label === "TaskWorkflow" ? "task" : "session",
-                surface.label === "TaskWorkflow" ? surface.forumId : sessionDepartmentForumId(sessionId, surface.forumId),
+                surface.label === "TaskWorkflow" ? surface.forumId : await sessionDepartmentForumId(sessionId, surface.forumId),
               ),
             };
             await onSessionRegistered(
@@ -3106,7 +3111,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           // タスク本文と起動コンテキストの成功は独立して記録する。前者だけが失敗しても
           // 後者の投稿済みフラグによって再試行不能にしてはいけない。
           const startupPosts = planStartupPosts({
-            injectTranscript: sessionOutputEnabled(sessionId, "inject_transcript"),
+            injectTranscript: await sessionOutputEnabled(sessionId, "inject_transcript"),
             needsTaskPost: needsStartupTaskPost,
             needsContextPost: needsStartupContextPost,
             startupTaskText,
@@ -3124,7 +3129,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
               // タスク本文が先。 pin する 1 通目が thread の先頭に来るようにする。
               if (startupPosts.taskPost && startupTaskText) {
                 await queueSessionTaskPost(sessionId, async () => {
-                  const latestState = deps.readModel.getSessionRelayState(sessionId);
+                  const latestState = await deps.readModel.getSessionRelayState(sessionId);
                   const taskPosted = await postSessionTaskBody({
                     sessionId,
                     channelId: sessionSurface.channel_id,
@@ -3165,8 +3170,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           // watermark (maxId) は channel 行作成後に取る — これ以降の frame は
           // relay gate を通ってライブ配信されるので replay 対象から外れる。
           if (deps.transcriptLogs) {
-            const upToId = deps.transcriptLogs.maxId(sessionId);
-            replayPersistedTranscript(
+            const upToId = await deps.transcriptLogs.maxId(sessionId);
+            await replayPersistedTranscript(
               { transcriptLogs: deps.transcriptLogs, log },
               sessionId,
               upToId,
@@ -3229,17 +3234,17 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         const candidateTeamId = ingressDirectorRepo.findCase(ev.case_id)?.team_id ?? null;
         const caseTeamId = teamOwnedByRuntime(candidateTeamId) ? candidateTeamId : null;
         const channelId = (caseTeamId ? resolveTeamCardChannel(teamsRepo, caseTeamId, "director-plan") : null)
-          ?? teamCardChannelForSession(ev.target_session_id, "director-plan");
+          ?? await teamCardChannelForSession(ev.target_session_id, "director-plan");
         // フェーズ文脈索引: プランカードの message id を metadata に残す (探索なしで索引を組む)。
         const teamMessageId = await postToTeamSurface(guild, channelId, { ...card, allowedMentions: { parse: [] } });
         if (teamMessageId) {
-          recordPlanCardMessageId(deps.sessionsRepo, ev.target_session_id, teamMessageId, log);
+          await recordPlanCardMessageId(deps.sessionsRepo, ev.target_session_id, teamMessageId, log);
           return;
         }
         const client = await webhooks.getForSession(ev.target_session_id);
         if (!client) return;
         const sent = await webhooks.send(client, { ...card, username: "Cc plan gate" });
-        recordPlanCardMessageId(deps.sessionsRepo, ev.target_session_id, sent?.id, log);
+        await recordPlanCardMessageId(deps.sessionsRepo, ev.target_session_id, sent?.id, log);
       })().catch(error => log.warn(`plan card failed: ${(error as Error).message}`));
       return;
     }
@@ -3299,7 +3304,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         guild,
         store: privateConsultationsRepo,
         categoryStore: privateCategoryStore,
-        sessionMessages: new SessionMessagesRepo(deps.db),
+        sessionMessages: new SessionMessagesRepo(deps.dbPort),
         log,
       }, ev.consultation_id, ev.mode)
         .then((result) => { if (result !== "restored" && result !== "reposted" && result !== "finished") log.warn(`consultation channel restore skipped consultation=${ev.consultation_id} reason=${result}`); })
@@ -3398,7 +3403,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
     if (ev.type === "delegation.run_changed") {
       const parentSessionId = ev.parent_session_id;
-      if (!parentSessionId || !isActiveDiscordSession(parentSessionId)) return;
+      if (!parentSessionId || !await isActiveDiscordSession(parentSessionId)) return;
       void upsertStatusCardForSession({
         guild,
         layout,
@@ -3441,7 +3446,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return;
     }
     if (ev.type === "taskflow.user_decision") {
-      if (!isActiveDiscordSession(ev.target_session_id)) return;
+      if (!await isActiveDiscordSession(ev.target_session_id)) return;
       void (async () => {
         const message = buildTaskflowDecisionMessage({
           text: ev.text,
@@ -3450,7 +3455,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // 判断ログはチームの direction 面へ (teams.md §2)。 チーム未設定・面欠落は
         // 現行どおりセッション webhook へ。 username は webhook 専用なので面送信では外す。
         const { username: _username, ...channelPayload } = message;
-        const channelId = teamCardChannelForSession(ev.target_session_id, "decision-log");
+        const channelId = await teamCardChannelForSession(ev.target_session_id, "decision-log");
         if (await postToTeamSurface(guild, channelId, channelPayload)) return;
         const client = await webhooks.getForSession(ev.target_session_id);
         if (!client) return;
@@ -3473,16 +3478,16 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         // ready の報告用プライベートチャンネルへの明示投稿を通す (private-channels.md §4)。
         isReadyPrivateChannel: (channelId) => privateChannelsRepo.isReadyChannel(channelId),
         // 部署の出力方針 (途中の発言・Cc の指令の転記、 departments.md §9.4)。
-        relayOutputPolicy: (sessionId) => ({
-          intermediate: sessionOutputEnabled(sessionId, "intermediate"),
-          injectTranscript: sessionOutputEnabled(sessionId, "inject_transcript"),
+        relayOutputPolicy: async (sessionId) => ({
+          intermediate: await sessionOutputEnabled(sessionId, "intermediate"),
+          injectTranscript: await sessionOutputEnabled(sessionId, "inject_transcript"),
         }),
         onSessionMessagePosted,
         log,
       }, ev);
       // canonical message の配送中も「作業中」を維持する。解除は egress が実際の投稿成功を
       // 通知した後だけ行う。chat.posted は出力の別経路なので作業開始シグナルにしない。
-      if (ev.type === "session.message" && isActiveDiscordSession(ev.target_session_id)) {
+      if (ev.type === "session.message" && await isActiveDiscordSession(ev.target_session_id)) {
         channelWorkState?.noteProgress(ev.target_session_id);
         // 分類器に止められたコマンドを人間依頼チャンネルへ (自 guild のセッションだけ)。
         void humanRequestDiscord?.onSessionMessage({
@@ -3514,7 +3519,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     }
     if (ev.type === "session.event" && ev.kind === "prompt") {
       // 指令を受け付けた = 作業開始。出力が来る前から「作業中」タグを付ける。
-      const prompt = deps.readModel.getSessionPromptEvent(ev.session_id);
+      const prompt = await deps.readModel.getSessionPromptEvent(ev.session_id);
       if (!prompt) return;
       const row = sessionChannelsRepo.findBySessionId(ev.session_id);
       if (!isActiveRelayTarget(prompt.status, row?.status ?? null)) return;
@@ -3541,11 +3546,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return;
     }
     if (ev.type === "session.event" && ev.kind === "title_renamed") {
-      const titleEvent = deps.readModel.getSessionTitleEvent(ev.session_id);
-      if (!isActiveDiscordSession(ev.session_id)) return;
+      const titleEvent = await deps.readModel.getSessionTitleEvent(ev.session_id);
+      if (!await isActiveDiscordSession(ev.session_id)) return;
       if (titleEvent) {
         // 相談のスレッド・チャンネルはタイトルを変えない (2026-10-06 neco 指示)。
-        if (isConsultationSession(ev.session_id)) return;
+        if (await isConsultationSession(ev.session_id)) return;
         // title-suggestion (AI 自動) はチャンネル名を変えない。手動/リアクション rename のみ反映。
         const forceRename = titleEvent.source !== "title-suggestion";
         void onSessionTitleChanged(
@@ -3555,14 +3560,14 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
             title: titleEvent.title,
             agentType: titleEvent.provider,
             forceRename,
-            projectCodes: projectResolver.codesForRepos(readActiveRepos(deps.readModel.getSessionRelayState(ev.session_id))),
+            projectCodes: projectResolver.codesForRepos(readActiveRepos(await deps.readModel.getSessionRelayState(ev.session_id))),
           },
         );
       }
       return;
     }
     if (ev.type === "session.event" && ev.kind === "branch_changed") {
-      const state = deps.readModel.getSessionRelayState(ev.session_id);
+      const state = await deps.readModel.getSessionRelayState(ev.session_id);
       if (!state) return;
       const delegationRun = state.delegationRunId ? delegationRunSync.findRun(state.delegationRunId) : null;
       void updateSessionSurfaceMetadata(
@@ -3582,9 +3587,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       return;
     }
     if (ev.type === "session.event" && ev.kind === "lictor.active_repo.changed") {
-      const state = deps.readModel.getSessionRelayState(ev.session_id);
-      if (!state || !isActiveDiscordSession(ev.session_id)) return;
-      if (isConsultationSession(ev.session_id)) return;
+      const state = await deps.readModel.getSessionRelayState(ev.session_id);
+      if (!state || !await isActiveDiscordSession(ev.session_id)) return;
+      if (await isConsultationSession(ev.session_id)) return;
       void onSessionTitleChanged(
         { guild, layout, repo: sessionChannelsRepo, log, readWorkPhase },
         {
@@ -3599,8 +3604,8 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     // task_update での状態カード即時更新は撤去 (更新は 10 分毎の定期 tick のみ)。
     if (ev.type === "question.posted") {
       // 委託子の面が無い/非アクティブでも、 親 (委託元) の面が生きていれば捨てない。
-      const deliverable = isActiveDiscordSession(ev.target_session_id)
-        || (ev.parent_session_id ? isActiveDiscordSession(ev.parent_session_id) : false);
+      const deliverable = await isActiveDiscordSession(ev.target_session_id)
+        || (ev.parent_session_id ? await isActiveDiscordSession(ev.parent_session_id) : false);
       if (!deliverable) return;
       void postQuestion({
         guild,
@@ -3612,31 +3617,31 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         resolveTeamChannelId: (sessionId) => teamCardChannelForSession(sessionId, "question"),
         recordQuestionMessageId: (sessionId, messageId) =>
           recordQuestionCardMessageId(deps.sessionsRepo, sessionId, messageId, log),
-      }, withoutRequesterMention(ev, deps.suppressQuestionMention?.(ev.target_session_id) === true));
+      }, withoutRequesterMention(ev, await deps.suppressQuestionMention?.(ev.target_session_id) === true));
       return;
     }
     if (ev.type === "session.permission_request") {
       if (!resolvePermissionRequestsEnabled()) return;
-      if (!isActiveDiscordSession(ev.target_session_id)) return;
+      if (!await isActiveDiscordSession(ev.target_session_id)) return;
       void postPermissionRequest({ guild, sessionChannelsRepo, permissionActions, log }, ev)
         .catch((e) => log.warn(`permission request post failed session=${ev.target_session_id}: ${(e as Error).message}`));
       return;
     }
     if (ev.type === "question.answered") {
       // Genius の自動回答などボタンを通らない回答も、カードを回答済みに閉じる (人の回答はハンドラが閉じる)。
-      if (!ev.answered_by || !isActiveDiscordSession(ev.target_session_id)) return;
+      if (!ev.answered_by || !await isActiveDiscordSession(ev.target_session_id)) return;
       void markQuestionMessageAnswered({ guild, sessionChannelsRepo, pendingQuestionsRepo, log }, ev);
       return;
     }
     if (ev.type === "question.resolved") {
-      if (!isActiveDiscordSession(ev.target_session_id)) return;
+      if (!await isActiveDiscordSession(ev.target_session_id)) return;
       // picker がローカル回答で解決 → 投稿済み質問のボタンを外す（再クリック防止）。
       void resolveQuestionMessage({ guild, sessionChannelsRepo, pendingQuestionsRepo, log }, ev);
       return;
     }
     if (ev.type === "session.human_todos_changed") {
       // 人間のやることの初出・変化・解消。 変化が無い周は control 側で発行しない。
-      if (!isActiveDiscordSession(ev.target_session_id) || !webhooks) return;
+      if (!await isActiveDiscordSession(ev.target_session_id) || !webhooks) return;
       void postHumanTodoChange({
         webhooks,
         sessions: deps.sessionsRepo,
@@ -3655,13 +3660,13 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // 転記しないと「何を委託したか」が Discord にまったく残らない。
       const delegationKind = taskKindForInjectSource(src);
       if (delegationKind) {
-        if (!isActiveDiscordSession(ev.target_session_id)) return;
-        if (!sessionOutputEnabled(ev.target_session_id, "inject_transcript")) return;
+        if (!await isActiveDiscordSession(ev.target_session_id)) return;
+        if (!await sessionOutputEnabled(ev.target_session_id, "inject_transcript")) return;
         const surface = sessionChannelsRepo.findBySessionId(ev.target_session_id);
         if (!surface || !webhooks) return;
         const webhookPool = webhooks;
         void queueSessionTaskPost(ev.target_session_id, async () => {
-          const state = deps.readModel.getSessionRelayState(ev.target_session_id);
+          const state = await deps.readModel.getSessionRelayState(ev.target_session_id);
           await postSessionTaskBody({
             sessionId: ev.target_session_id,
             channelId: surface.channel_id,
@@ -3684,7 +3689,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // にも発言者付きで転記する。Discord 由来は元発言が既に表示済なので転記しない。
       // 制御 inject (/enter 等、source 例 "discord-enter") は ^slack: に一致せず除外。
       if (parseInjectSource(src).platform === "slack") {
-        if (!isActiveDiscordSession(ev.target_session_id)) return;
+        if (!await isActiveDiscordSession(ev.target_session_id)) return;
         const who = ev.author_label?.trim() || "Slack user";
         void (async () => {
           const client = await webhooks.getForSession(ev.target_session_id);
@@ -3697,11 +3702,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // だけで Discord にも transcript にも残らないので、 session thread へ転記する。
       // 転記対象の判定は ccInjectMirrorPost (spec/feature/discord-session-task-post.md §3.6)。
       // 部署の出力方針で指令の転記を切っていれば、 エラーの知らせだけを出す (総務、 departments.md §9.4)。
-      if (!isActiveDiscordSession(ev.target_session_id)) return;
+      if (!await isActiveDiscordSession(ev.target_session_id)) return;
       const ccPost = ccInjectMirrorPost({
         source: src,
         text: ev.text,
-        injectTranscript: sessionOutputEnabled(ev.target_session_id, "inject_transcript"),
+        injectTranscript: await sessionOutputEnabled(ev.target_session_id, "inject_transcript"),
       });
       if (!ccPost) return;
       void (async () => {
@@ -3751,9 +3756,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     },
     async ensureSessionSurface(sessionId) {
       if (gatewayClosed || stopping || !activeGuild || !layout) return;
-      const state = deps.readModel.getSessionRelayState(sessionId);
+      const state = await deps.readModel.getSessionRelayState(sessionId);
       const surface = resolveForumSessionSurface(layout, state?.delegationRunId ?? null);
-      const teamId = deps.sessionsRepo.findSession(sessionId)?.team_id ?? null;
+      const teamId = (await deps.sessionsRepo.findSession(sessionId))?.team_id ?? null;
       const runtimeTeamId = teamOwnedByRuntime(teamId) ? teamId : null;
       const surfaceLayout = {
         ...layout,
@@ -3761,7 +3766,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
           teamsRepo,
           runtimeTeamId,
           surface.label === "TaskWorkflow" ? "task" : "session",
-          surface.label === "TaskWorkflow" ? surface.forumId : sessionDepartmentForumId(sessionId, surface.forumId),
+          surface.label === "TaskWorkflow" ? surface.forumId : await sessionDepartmentForumId(sessionId, surface.forumId),
         ),
       };
       await onSessionRegistered(

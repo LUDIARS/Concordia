@@ -97,6 +97,8 @@ import { withAiDisplayTag } from "../shared/ai-disclosure.js";
 import { createHeldInputStore, HELD_INPUT_SWEEP_INTERVAL_MS } from "../conversation-hold/held-input-store.js";
 import { parseInjectSource } from "../shared/inject-source.js";
 import { deliverOwnerRequestNotice, type OwnerRequestNotice } from "../staff/owner-request-notice.js";
+import type { Awaitable } from "../shared/awaitable.js";
+import type { DbPort } from "../db/port/types.js";
 
 const slackLog = createChildLogger("slack");
 const QUESTION_OTHER_MODAL_CALLBACK_ID = "concordia_question_other";
@@ -118,6 +120,8 @@ const log = {
 
 export interface SlackBotDeps {
   db: Database;
+  /** セッション系の表 (sessions・発言・既読・配送) を読み書きする口。 */
+  dbPort: DbPort;
   readModel: ChatReadModel;
   /** cost Canvas の canvas_id 永続化に使う key/value repo (slack_config)。 */
   slackConfigRepo: SlackConfigRepo;
@@ -184,7 +188,7 @@ export interface SlackBotDeps {
    */
   inputAuthority?: import("../staff/owner-principal.js").InputAuthorityResolver;
   /** セッションの契約の印 (personal / separate)。 未注入は personal。 */
-  sessionAccount?: (sessionId: string) => import("../conversation-hold/hold-policy.js").SessionAccount;
+  sessionAccount?: (sessionId: string) => Awaitable<import("../conversation-hold/hold-policy.js").SessionAccount>;
   /** 保留中の入力の保存期間 (ミリ秒)。 未指定は 24 時間。 */
   heldInputTtlMs?: number;
   /**
@@ -201,7 +205,7 @@ export interface SlackBotDeps {
    * 部署の出力方針 (途中の発言・Cc の指令の転記、 departments.md §9.4)。 Discord と同じ解決を渡す。
    * 未注入なら全部流す。
    */
-  relayOutputPolicy?: (sessionId: string) => RelayOutputPolicy;
+  relayOutputPolicy?: (sessionId: string) => Awaitable<RelayOutputPolicy>;
   /** Slack のナレッジ検索 (spec/feature/slack-knowledge-search.md)。 未注入なら受け付けない。 */
   knowledgeSearch?: import("../knowledge-search/runtime.js").KnowledgeSearchRuntime;
   /** Unit/integration test boundary. Production constructs official Slack clients. */
@@ -317,8 +321,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
 
   // ライブカードの状態を session 行から組む（同期・純粋寄り）。
   // ended の poem は呼び出し側 (renderEndedCard) が埋める。
-  function buildSessionCard(sessionId: string, status: "active" | "ended", poem?: string | null): SessionCardState {
-    return deps.readModel.getSessionCardState(sessionId, status, poem) ?? {
+  async function buildSessionCard(sessionId: string, status: "active" | "ended", poem?: string | null): Promise<SessionCardState> {
+    return await deps.readModel.getSessionCardState(sessionId, status, poem) ?? {
       who: formatAuthorName(null, null),
       emoji: null,
       provider: null,
@@ -331,8 +335,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     };
   }
 
-  function describeSession(sessionId: string): SlackSessionChannelDescription {
-    const state = buildSessionCard(sessionId, "active");
+  async function describeSession(sessionId: string): Promise<SlackSessionChannelDescription> {
+    const state = await buildSessionCard(sessionId, "active");
     const card = renderSessionCard(state);
     return {
       title: state.currentTask ?? null,
@@ -350,7 +354,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
 
   const starterInviter = new SlackSessionStarterInviter({
     client: web as unknown as SlackInviteClient,
-    resolveStarter: (sessionId) => deps.readModel.getSessionStarter?.(sessionId) ?? null,
+    resolveStarter: async (sessionId) => await deps.readModel.getSessionStarter?.(sessionId) ?? null,
     resolveMemberMap: () => deps.resolveMemberMap?.() ?? [],
     log,
   });
@@ -386,7 +390,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       return;
     }
     try {
-      const state = buildSessionCard(sessionId, status, poem);
+      const state = await buildSessionCard(sessionId, status, poem);
       const card = renderSessionCard(state);
       await web.chat.update({
         channel: row.channel_id,
@@ -402,7 +406,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
 
   // session.ended: report の独白ポエムを抜いて header を「✅ Done + ポエム」に差し替える。
   async function renderEndedCard(sessionId: string): Promise<void> {
-    const poem = deps.readModel.getEndedSessionPoem(sessionId);
+    const poem = await deps.readModel.getEndedSessionPoem(sessionId);
     await renderHeaderCard(sessionId, "ended", poem);
   }
 
@@ -431,7 +435,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   const autoTitledSessions = new Set<string>();
   async function maybeAutoTitleFromFirstPost(sessionId: string, text: string): Promise<void> {
     if (autoTitledSessions.has(sessionId)) return;
-    const session = deps.readModel.getSessionRelayState(sessionId);
+    const session = await deps.readModel.getSessionRelayState(sessionId);
     if (!session) return;
     if ((session.currentTask ?? "").trim()) { autoTitledSessions.add(sessionId); return; } // 既に題あり
     const title = deriveTitleFromPost(text);
@@ -471,7 +475,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     const author = row.authorLabel?.trim() || "Concordia";
     if (row.sessionId) {
       // 部署の出力方針で途中の発言を止めたセッションは、 本人宛ての添付つき成果物だけを流す (Discord と同じ)。
-      const policy = deps.relayOutputPolicy?.(row.sessionId);
+      const policy = await deps.relayOutputPolicy?.(row.sessionId);
       if (policy && !shouldRelaySlackSessionChat(policy, { channel: row.channel, attachmentCount: row.metadata.attachment_paths?.length ?? 0 })) {
         log.info(`chat.posted skipped — intermediate output off session=${row.sessionId} message_id=${row.id}`);
         return;
@@ -519,14 +523,14 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   // canonical session message (Discord egress と同じ出し分け、 session-message-egress.ts)。
   const sessionMessageDeps: SlackSessionMessageDeps = {
     client: web as unknown as SlackSessionMessageClient,
-    deliveries: makeSessionMessageDeliveryRepo(deps.db),
-    isSessionActive: (sessionId) => deps.readModel.isSessionActive(sessionId),
+    deliveries: makeSessionMessageDeliveryRepo(deps.dbPort),
+    isSessionActive: async (sessionId) => await deps.readModel.isSessionActive(sessionId),
     ensureChannel: async (sessionId) => (await provisioner.ensure(sessionId)).channel_id,
     // AI の発言であることを表示名の先頭で示す (設計 第 4.4 章)。 人間の発言の転記には付けない。
-    authorName: (sessionId, message) => {
+    authorName: async (sessionId, message) => {
       const name = message.author_type === "summary"
         ? "Conversation summary"
-        : formatAuthorName(null, deps.readModel.getSessionRelayState(sessionId)?.roleLabel ?? null);
+        : formatAuthorName(null, (await deps.readModel.getSessionRelayState(sessionId))?.roleLabel ?? null);
       return message.author_type === "user" ? name : withAiDisplayTag(name);
     },
     relayOutputPolicy: deps.relayOutputPolicy,
@@ -536,7 +540,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   // 題が変わったら session channel を `cc-<題>` に改名する。 Discord と同じく、 AI の自動提案
   // (title-suggestion) の題では変えず、 手動 / リアクションの rename だけを反映する。
   async function renameSessionChannel(sessionId: string): Promise<void> {
-    const titleEvent = deps.readModel.getSessionTitleEvent(sessionId);
+    const titleEvent = await deps.readModel.getSessionTitleEvent(sessionId);
     if (!titleEvent || titleEvent.source === "title-suggestion") return;
     await provisioner.rename(sessionId, titleEvent.title).catch((e) =>
       log.warn(`session channel rename session=${sessionId}: ${(e as Error).message}`));
@@ -571,7 +575,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   async function handleOperationalClaim(
     ev: Extract<ConcordiaEvent, { type: "operational.claim.opened" | "operational.claim.released" }>,
   ): Promise<void> {
-    if (ev.type === "operational.claim.opened" && !deps.readModel.isSessionActive(ev.target_session_id)) return;
+    if (ev.type === "operational.claim.opened" && !await deps.readModel.isSessionActive(ev.target_session_id)) return;
     const surface = channels.findBySessionId(ev.target_session_id);
     if (!surface) return;
     await web.chat.postMessage({
@@ -670,7 +674,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   const sessionsCanvas = new SessionsCanvasController({
     client: web as unknown as SessionsCanvasClient,
     hubChannelId: channelId,
-    getSessions: () => deps.readModel.listSlackSessionIndex?.() ?? [],
+    getSessions: async () => await deps.readModel.listSlackSessionIndex?.() ?? [],
     channelForSession: (sessionId) => channels.findBySessionId(sessionId)?.channel_id ?? null,
     configGet: (key) => deps.slackConfigRepo.get(key),
     configSet: (key, value) => deps.slackConfigRepo.set(key, value),
@@ -691,7 +695,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     // archive 予約をここで取り消す。 取り消さないと、 再開後もアクティブな
     // チャンネルが次の sweep で誤って archive されてしまう (継続レビュー指摘)。
     archiveLifecycle.cancel(sessionId);
-    const destination = !channels.findBySessionId(sessionId) && deps.readModel.getConfluxSlackChannel?.(sessionId);
+    const destination = !channels.findBySessionId(sessionId) && await deps.readModel.getConfluxSlackChannel?.(sessionId);
     const sessionChannel = await provisioner.ensure(sessionId);
     if (destination && destination !== sessionChannel.channel_id) {
       try {
@@ -716,7 +720,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
 
   const unsubscribe = eventBus.subscribe((ev) => {
     if (ev.type === "session.started") {
-      void handleSessionStarted(ev.session_id).catch((e) =>
+      return handleSessionStarted(ev.session_id).catch((e) =>
         log.warn(`session.started channel provisioning: ${(e as Error).message}`));
     } else if (ev.type === "chat.posted") {
       void handleChatPosted(ev).catch((e) => log.warn(`chat.posted dispatch: ${(e as Error).message}`));
@@ -724,7 +728,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     } else if (ev.type === "session.message") {
       void handleSessionMessage(ev).catch((e) => log.warn(`session.message dispatch: ${(e as Error).message}`));
       working.noteProgress(ev.target_session_id);
-      void injectAck.onSessionProgress(ev.target_session_id);
+      return injectAck.onSessionProgress(ev.target_session_id);
     } else if (ev.type === "question.posted") {
       void handleQuestionPosted(ev).catch((e) => log.warn(`question.posted dispatch: ${(e as Error).message}`));
       sessionsCanvas.schedule();
@@ -736,7 +740,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       void clearQuestionButtons(ev.question_id, "✅ *回答済み（ローカル）*");
       sessionsCanvas.schedule();
     } else if (ev.type === "operational.claim.opened" || ev.type === "operational.claim.released") {
-      void handleOperationalClaim(ev).catch((e) =>
+      return handleOperationalClaim(ev).catch((e) =>
         log.warn(`claim lifecycle post failed session=${ev.target_session_id}: ${(e as Error).message}`));
     } else if (ev.type === "session.inject") {
       // Discord 由来の指示は Slack に転記しない (Discord の動きに揃える、 2026-10-22 ユーザ指示)。
@@ -746,10 +750,13 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     } else if (ev.type === "session.event" && ev.kind === "prompt") {
       working.noteProgress(ev.session_id);
       // codex 等で session.message より先に prompt が来る経路。 Slack 由来の prompt だけで ✅ を付ける。
-      const source = deps.readModel.getSessionPromptEvent(ev.session_id)?.source;
-      if (parseInjectSource(source).platform === "slack" || source === "slack-enter-fallback") {
-        void injectAck.onSessionProgress(ev.session_id);
-      }
+      const sessionId = ev.session_id;
+      return (async () => {
+        const source = (await deps.readModel.getSessionPromptEvent(sessionId))?.source;
+        if (parseInjectSource(source).platform === "slack" || source === "slack-enter-fallback") {
+          await injectAck.onSessionProgress(sessionId);
+        }
+      })().catch((e) => log.warn(`prompt ack failed session=${sessionId}: ${(e as Error).message}`));
     } else if (ev.type === "session.event" && (ev.kind === "title_renamed" || ev.kind === "task_update")) {
       void renderHeaderCard(ev.session_id).catch((e) => log.warn(`session header reflect: ${(e as Error).message}`));
       if (ev.kind === "title_renamed") void renameSessionChannel(ev.session_id);
@@ -758,7 +765,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       void renderEndedCard(ev.session_id).catch((e) => log.warn(`ended header report: ${(e as Error).message}`));
       sessionsCanvas.schedule();
     } else if (ev.type === "session.ended") {
-      void handleSessionEnded(ev.session_id).catch((e) => log.warn(`session.ended lifecycle: ${(e as Error).message}`));
+      return handleSessionEnded(ev.session_id).catch((e) => log.warn(`session.ended lifecycle: ${(e as Error).message}`));
     } else if (ev.type === "session.lost") {
       working.clear(ev.session_id);
       sessionsCanvas.schedule();
@@ -774,12 +781,12 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     store: heldInputs,
     inputAuthority: deps.inputAuthority,
     sessionAccount: deps.sessionAccount,
-    isSessionActive: (sessionId) => deps.readModel.isSessionActive(sessionId),
+    isSessionActive: async (sessionId) => await deps.readModel.isSessionActive(sessionId),
     resolveName: resolveSlackName,
     postThreadReply: async (channel, threadTs, text) => {
       await web.chat.postMessage({ channel, thread_ts: threadTs, text });
     },
-    inject: (input) => injectToSession(deps, input.sessionId, input.text, input.source, input.authorLabel),
+    inject: async (input) => await injectToSession(deps, input.sessionId, input.text, input.source, input.authorLabel),
     onInjected: (sessionId, channel, ts) => injectAck.record(sessionId, channel, ts),
     log,
   });
@@ -806,7 +813,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       if (ownsArticleChannel(body?.team_id, event.channel)) return;
       // 保留した発言のスレッドへの持ち主の「採用」「破棄」。 スレッド返信は通常の振り分けでは捨てるので先に見る。
       if (await conversationHold.handleThreadCommand(event)) return;
-      const route = routeSlackChannelMessage({
+      const route = await routeSlackChannelMessage({
         event,
         hubChannelId: channelId,
         botUserId,
@@ -845,8 +852,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
           return;
         }
         if (reactionRoute.kind === "workflow") {
-          const target: WorkflowTargetSnapshot | null = deps.readModel.getLatestWorkflowTargetForSession(route.sessionId);
-          const sessionState = deps.readModel.getSessionRelayState(route.sessionId);
+          const target: WorkflowTargetSnapshot | null = await deps.readModel.getLatestWorkflowTargetForSession(route.sessionId);
+          const sessionState = await deps.readModel.getSessionRelayState(route.sessionId);
           void reactionWorkflow
             .handle(
               {
@@ -894,7 +901,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         return;
       }
       // Hub のトップレベル発言 = 既存 consultation メタチャットへ。
-      const relaySessionId = deps.readModel.getLatestWorkflowTargetForChannel("consultation")?.sessionId ?? null;
+      const relaySessionId = (await deps.readModel.getLatestWorkflowTargetForChannel("consultation"))?.sessionId ?? null;
       await postChat(deps, text, event.user ?? "slack-user", relaySessionId);
     } catch (e) {
       log.warn(`ingress message handler: ${(e as Error).message}`);
@@ -1210,7 +1217,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         }
       } catch { /* 本文無しで続行 */ }
 
-      const sessionState = deps.readModel.getSessionRelayState(sessionSurface.session_id);
+      const sessionState = await deps.readModel.getSessionRelayState(sessionSurface.session_id);
       await reactionWorkflow.handle(
         {
           dedupeKey: `${ch}:${ts}`,
@@ -1254,7 +1261,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   log.info(`Slack platform connected (channel=${channelId}, bot=${botUserId ?? "?"})`);
 
   await archiveLifecycle.start();
-  const activeSessions = (deps.readModel.listSlackSessionIndex?.() ?? [])
+  const activeSessions = (await deps.readModel.listSlackSessionIndex?.() ?? [])
     .filter((session) => session.status === "active");
   const reconciled = await Promise.allSettled(
     activeSessions.map(async (session) => {
@@ -1303,8 +1310,8 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
         { name: "knowledge article delivery", stop: async () => { await stopArticleDelivery?.(); } },
         { name: "held input sweep", stop: () => clearInterval(heldInputSweep) },
         { name: "event subscription", stop: () => unsubscribe() },
-        { name: "working indicators", stop: () => {
-          for (const session of deps.readModel.listSlackSessionIndex?.() ?? []) working.clear(session.sessionId);
+        { name: "working indicators", stop: async () => {
+          for (const session of await deps.readModel.listSlackSessionIndex?.() ?? []) working.clear(session.sessionId);
         } },
         { name: "archive lifecycle", stop: () => archiveLifecycle.stop() },
         { name: "sessions canvas", stop: () => sessionsCanvas.stop() },

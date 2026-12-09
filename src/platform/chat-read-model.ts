@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import type { ProjectSufficiency } from "../harness/data-sufficiency.js";
 import type { WorkPhaseView } from "../work/session-work-phase.js";
 import type { Requester } from "../control/requester.js";
@@ -186,22 +187,22 @@ export interface PrQueueSnapshotOptions {
 
 export interface ChatReadModel {
   getChatMessage(messageId: number): ChatMessageRelay | null;
-  getWorkflowTarget(chatId: number): WorkflowTargetSnapshot | null;
-  getLatestWorkflowTargetForSession(sessionId: string): WorkflowTargetSnapshot | null;
-  getLatestWorkflowTargetForChannel(channel: string): WorkflowTargetSnapshot | null;
-  getSessionRelayState(sessionId: string): SessionRelayState | null;
-  getSessionCardState(sessionId: string, status: "active" | "ended", poem?: string | null): SessionCardState | null;
-  getEndedSessionPoem(sessionId: string): string | null;
+  getWorkflowTarget(chatId: number): Awaitable<WorkflowTargetSnapshot | null>;
+  getLatestWorkflowTargetForSession(sessionId: string): Awaitable<WorkflowTargetSnapshot | null>;
+  getLatestWorkflowTargetForChannel(channel: string): Awaitable<WorkflowTargetSnapshot | null>;
+  getSessionRelayState(sessionId: string): Awaitable<SessionRelayState | null>;
+  getSessionCardState(sessionId: string, status: "active" | "ended", poem?: string | null): Awaitable<SessionCardState | null>;
+  getEndedSessionPoem(sessionId: string): Awaitable<string | null>;
   /** Slack Sessions Canvas 用の権威 DB snapshot。古い test adapter は未実装でもよい。 */
-  listSlackSessionIndex?(): SlackSessionIndexEntry[];
+  listSlackSessionIndex?(): Awaitable<SlackSessionIndexEntry[]>;
   getSessionStatusSnapshot(sessionId: string, sessionChannelId: string): Promise<SessionStatusSnapshot | null>;
-  getSessionPromptEvent(sessionId: string): SessionPromptRelayEvent | null;
-  getSessionTitleEvent(sessionId: string): SessionTitleRelayEvent | null;
+  getSessionPromptEvent(sessionId: string): Awaitable<SessionPromptRelayEvent | null>;
+  getSessionTitleEvent(sessionId: string): Awaitable<SessionTitleRelayEvent | null>;
   getMonitorSnapshot(options: MonitorSnapshotOptions): Promise<MonitorSnapshot>;
   getPrQueueSnapshot(options: PrQueueSnapshotOptions): PrQueueSnapshot;
-  isSessionActive(sessionId: string): boolean;
-  isCodexSession(sessionId: string): boolean;
+  isSessionActive(sessionId: string): Awaitable<boolean>;
+  isCodexSession(sessionId: string): Awaitable<boolean>;
   /** session を起動した人間 (最も古い人間 inject の入力者)。 古い test adapter は未実装でもよい。 */
-  getSessionStarter?(sessionId: string): Requester | null;
-  getConfluxSlackChannel?(sessionId: string): string | null;
+  getSessionStarter?(sessionId: string): Awaitable<Requester | null>;
+  getConfluxSlackChannel?(sessionId: string): Awaitable<string | null>;
 }

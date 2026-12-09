@@ -5,7 +5,7 @@ import {
   castraTargetRegistration, displayedTargetProject, requiresTaskBranchCheck, resolveTargetProjectPath, returnCommand,
 } from "../../src/harness/reliability/task-branch-policy.js";
 import type { BranchSnapshot } from "../../src/harness/reliability/task-branch-git.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 import { SessionsRepo } from "../../src/db/sessions-repo.js";
 
 /**
@@ -34,10 +34,10 @@ describe("Castra-root session working in another repository's linked worktree (2
   const existing = new Set([root, mf, mfWt, cc].map(path => resolve(path)));
   const exists = (path: string) => existing.has(resolve(path));
 
-  function setup(targetProject: string) {
+  async function setup(targetProject: string) {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({ id: "mf-incident", provider: "claude-code", repo_path: root, repo_origin: null, branch,
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({ id: "mf-incident", provider: "claude-code", repo_path: root, repo_origin: null, branch,
       host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, target_project: targetProject });
     const service = new TaskBranchService(sessions, async (cwd) => {
       const snapshot = snapshots[resolve(cwd)];
@@ -49,7 +49,7 @@ describe("Castra-root session working in another repository's linked worktree (2
   }
 
   it("(a) the lone cd the denial names passes the gate, and so does cd to the Castra root", async () => {
-    const { gate, close } = setup("Concordia");
+    const { gate, close } = await setup("Concordia");
     try {
       const denied = await gate({ tool: "Bash", command: "npm test", cwd: mfWt });
       expect(denied?.rule).toBe("task-branch");
@@ -64,7 +64,7 @@ describe("Castra-root session working in another repository's linked worktree (2
   });
 
   it("(b) castra_registration is never a non-existent cwd-relative path", async () => {
-    const { gate, close } = setup("Concordia");
+    const { gate, close } = await setup("Concordia");
     try {
       await gate({ tool: "Bash", command: "npm test", cwd: mfWt });
       const repeated = await gate({ tool: "Bash", command: "npm test", cwd: mfWt });
@@ -77,7 +77,7 @@ describe("Castra-root session working in another repository's linked worktree (2
   });
 
   it("shows the acting worktree's repository as the inferred target (display only)", async () => {
-    const { gate, close } = setup("Concordia");
+    const { gate, close } = await setup("Concordia");
     try {
       const denied = await gate({ tool: "Bash", command: "npm test", cwd: mfWt });
       expect(denied?.decision).toBe("deny");
@@ -86,7 +86,7 @@ describe("Castra-root session working in another repository's linked worktree (2
   });
 
   it("matches the work in the target repository when target_project is its project code", async () => {
-    const { gate, close } = setup("Mf");
+    const { gate, close } = await setup("Mf");
     try {
       expect(await gate({ tool: "Bash", command: "npm test", cwd: mfWt })).toBeNull();
       expect(await gate({ tool: "Edit", cwd: mfWt, filePath: join(mfWt, "a.ts") })).toBeNull();

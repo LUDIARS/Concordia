@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { TestingClaimsRepo } from "../db/testing-claims-repo.js";
 import { REPLACEMENT_CHAR } from "../shared/text-integrity.js";
@@ -7,7 +7,7 @@ import { testingRouter } from "./testing.js";
 
 function setup() {
   const db = makeTestDb();
-  return testingRouter({ claims: new TestingClaimsRepo(db), sessions: new SessionsRepo(db) });
+  return testingRouter({ claims: new TestingClaimsRepo(db), sessions: new SessionsRepo(testDbPort(db)) });
 }
 
 function claim(app: Awaited<ReturnType<typeof setup>>, note: string) {

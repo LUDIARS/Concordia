@@ -165,10 +165,10 @@ async function main(): Promise<void> {
   // 同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
   const db = legacySqliteDatabase(dbPort);
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(dbPort);
   const chat = new ChatRepo(db);
   const tasks = new TasksRepo(db);
-  const sessionTaskRecords = new SessionTaskRecordsRepo(db);
+  const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
   const prs = new PrRecordsRepo(db);
   const discordConfig = makeDiscordConfigRepo(db);
   const existingLease = readChatWorkerLease(discordConfig);
@@ -231,9 +231,9 @@ async function main(): Promise<void> {
   });
   const channels = makeDiscordSessionChannelsRepo(db);
   const pendingQuestions = makeDiscordPendingQuestionsRepo(db);
-  const reconcileMissedSessions = (): void => {
+  const reconcileMissedSessions = async (): Promise<void> => {
     const known = new Set(channels.listActive().map((row) => row.session_id));
-    for (const session of sessions.listSessions({ status: "active" })) {
+    for (const session of await sessions.listSessions({ status: "active" })) {
       if (known.has(session.id)) continue;
       eventBus.emit({
         type: "session.started",
@@ -245,11 +245,15 @@ async function main(): Promise<void> {
       });
     }
   };
+  const runReconcile = (): void => {
+    void reconcileMissedSessions().catch((error: unknown) =>
+      log.warn({ err: (error as Error).message }, "missed session reconcile failed"));
+  };
   const bridge = startChatWorkerWsBridge(wsUrl, () => {
-    const timer = setTimeout(reconcileMissedSessions, 10_000);
+    const timer = setTimeout(runReconcile, 10_000);
     timer.unref?.();
   });
-  const reconcileTimer = setInterval(reconcileMissedSessions, RECONCILE_INTERVAL_MS);
+  const reconcileTimer = setInterval(runReconcile, RECONCILE_INTERVAL_MS);
   reconcileTimer.unref?.();
 
   const delegationRepo = new DelegationRepo(dbPort);
@@ -310,7 +314,7 @@ async function main(): Promise<void> {
     sessionsRepo: sessions,
     sessionTaskRecordsRepo: sessionTaskRecords,
     tasksRepo: tasks,
-    escalationsRepo: new EscalationRepo(db),
+    escalationsRepo: new EscalationRepo(dbPort),
     prRecordsRepo: prs,
     hasPendingQuestion: (sessionId) => pendingQuestions.findLatestUnanswered(sessionId) !== null,
     delegationRepo: new DelegationRunSyncReader(db),
@@ -387,6 +391,7 @@ async function main(): Promise<void> {
     emitSessionInject: createRemoteSessionInject(concordiaUrl, log),
   };
   const slackDeps: SlackBotDeps = {
+    dbPort,
     db,
     // ナレッジ検索は検索だけ (OKF タグの付与は Cc 本体が進める)。
     knowledgeSearch: buildKnowledgeSearchRuntime({ db: dbPort, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } }),
@@ -415,7 +420,7 @@ async function main(): Promise<void> {
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
     inputAuthority: ownerInputAuthority,
     heldInputTtlMs,
-    sessionAccount: (sessionId) => readSessionAccount(sessions.findSession(sessionId)?.metadata),
+    sessionAccount: async (sessionId) => readSessionAccount((await sessions.findSession(sessionId))?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     runHeadless: runClaude,

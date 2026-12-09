@@ -23,10 +23,10 @@ function document(): TaskDocument {
   };
 }
 
-function fixture(override: Partial<TaskStore> = {}) {
+async function fixture(override: Partial<TaskStore> = {}) {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
-  sessions.insertSession({
+  const sessions = new SessionsRepo(testDbPort(db));
+  await sessions.insertSession({
     id: "s1", provider: "claude-code", repo_path: REPO, repo_origin: null, branch: "main", host: "h",
     started_at: 1, last_seen_at: 1, transcript_path: null, metadata: JSON.stringify({ subsidiary_id: "sub-1" }),
   });
@@ -53,7 +53,7 @@ const CREATE = {
 
 describe("POST /tasks", () => {
   it("registers the task under the session's repository and organization", async () => {
-    const { app, create, state } = fixture();
+    const { app, create, state } = await fixture();
 
     const response = await post(app, "/tasks", CREATE);
 
@@ -68,7 +68,7 @@ describe("POST /tasks", () => {
 
   /** The same request ID must reach Actio unchanged so a retry deduplicates there. */
   it("derives the source identity from the session and the caller's request id", async () => {
-    const { app, create } = fixture();
+    const { app, create } = await fixture();
 
     await post(app, "/tasks", CREATE);
     await post(app, "/tasks", CREATE);
@@ -78,7 +78,7 @@ describe("POST /tasks", () => {
   });
 
   it("rejects a body that is not the documented contract", async () => {
-    const { app, create } = fixture();
+    const { app, create } = await fixture();
 
     for (const body of [
       { ...CREATE, request_id: "not-a-uuid" },
@@ -95,7 +95,7 @@ describe("POST /tasks", () => {
   });
 
   it("reports an unknown session instead of guessing a repository", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     const response = await post(app, "/tasks", { ...CREATE, session_id: "missing" });
 
@@ -105,7 +105,7 @@ describe("POST /tasks", () => {
 
   /** Without an Actio store there is no fallback body storage — the call fails. */
   it("fails explicitly when no Actio-backed store is configured", async () => {
-    const { app } = fixture({ create: undefined });
+    const { app } = await fixture({ create: undefined });
 
     expect((await post(app, "/tasks", CREATE)).status).toBe(503);
   });
@@ -113,7 +113,7 @@ describe("POST /tasks", () => {
 
 describe("POST /tasks/import", () => {
   it("carries the source identity and the migrated status", async () => {
-    const { app, create } = fixture();
+    const { app, create } = await fixture();
 
     const response = await post(app, "/tasks/import", {
       session_id: "s1", source: "memoria", source_id: "2816", status: "delegated",
@@ -127,7 +127,7 @@ describe("POST /tasks/import", () => {
   });
 
   it("only accepts the declared migration sources and statuses", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
     const base = { session_id: "s1", source_id: "1", title: "t", body: "b" };
 
     expect((await post(app, "/tasks/import", { ...base, source: "github", status: "pending" })).status).toBe(400);
@@ -137,7 +137,7 @@ describe("POST /tasks/import", () => {
 
 describe("GET /tasks/content", () => {
   it("resolves the requesting session's repository before reading the task", async () => {
-    const { app, read } = fixture();
+    const { app, read } = await fixture();
 
     const response = await app.request("/tasks/content?session_id=s1&reference=actio:task-1");
 
@@ -150,7 +150,7 @@ describe("GET /tasks/content", () => {
   });
 
   it("requires both the session and the reference", async () => {
-    const { app } = fixture();
+    const { app } = await fixture();
 
     expect((await app.request("/tasks/content?session_id=s1")).status).toBe(400);
     expect((await app.request("/tasks/content?reference=actio:task-1")).status).toBe(400);
@@ -160,7 +160,7 @@ describe("GET /tasks/content", () => {
   it("only blocks an article issued by the requesting session", async () => {
     const task = document();
     const blockArticle = vi.fn(async () => {});
-    const { app } = fixture({ read: async () => task, blockArticle });
+    const { app } = await fixture({ read: async () => task, blockArticle });
     const request = () => app.request("/tasks/article-block", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: "s1", reference: task.path }) });
     expect((await request()).status).toBe(403);

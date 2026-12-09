@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { companyConfig, orgConfig } from "../../../tests/helpers/org-budget-fixtures.js";
 import { OrgBudgetConfigRepo } from "../../db/org-budget-config-repo.js";
 import { OrgBudgetSessionsRepo } from "../../db/org-budget-sessions-repo.js";
@@ -209,10 +209,10 @@ describe("ConsultBudget (起動前の判定とターンの口)", () => {
     const { db, budget } = setup();
     const admitted = await budget.admitLaunch(launch);
     if (!admitted.ok) throw new Error("not admitted");
-    const repo = new SessionsRepo(db);
+    const repo = new SessionsRepo(testDbPort(db));
     let n = 0;
     for (let i = 0; i < 2; i += 1) {
-      registerConsultApiSession({ repo, emit: () => {}, newId: () => `cs-${++n}` }, {
+      await registerConsultApiSession({ repo, emit: () => {}, newId: () => `cs-${++n}` }, {
         cwd: "/cw", target: { vendor: "anthropic", model: MODEL, effort: "medium" }, scope: "subsidiary", requester: { platform: "discord", id: RAW_ID },
         subsidiaryId: "sub1", departmentId: null, requesterDiscordUserId: RAW_ID, sourceDiscordGuildId: null, sourceDiscordChannelId: null,
         startupTaskText: null, orgBudget: admitted.mark,

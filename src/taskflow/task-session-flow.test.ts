@@ -22,10 +22,10 @@ const REPO = "E:/Document/Ars/Concordia";
 const databases: ReturnType<typeof makeTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
-function fixture() {
+async function fixture() {
   const db = makeTestDb(); databases.push(db);
-  const sessions = new SessionsRepo(db);
-  for (const id of ["issuer", "worker", "successor", "foreign"]) sessions.insertSession({
+  const sessions = new SessionsRepo(testDbPort(db));
+  for (const id of ["issuer", "worker", "successor", "foreign"]) await sessions.insertSession({
     id, provider: "claude-code", repo_path: id === "foreign" ? "E:/Document/Ars/Actio" : REPO,
     repo_origin: null, branch: "main", host: "h", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
   });
@@ -64,7 +64,7 @@ raceHandovers = contract(raceHandovers, { ...augurContract_80dba593, contractId:
 
 describe("task session provenance across API and Actio", () => {
   it("records issuer, assigns another worker, hands over and rejects the old worker's release", async () => {
-    const f = fixture();
+    const f = await fixture();
     const res = await f.app.request("/tasks", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       session_id: "issuer", request_id: "6f1d3a2e-0b3c-4f2d-9d5e-8a7c1b2e3f40", title: "task", body: "body",
     }) });
@@ -85,7 +85,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("does not rewrite issuer or worker on a duplicate create, including historical records", async () => {
-    const f = fixture();
+    const f = await fixture();
     await f.create({ issuedBySessionId: "issuer" });
     await f.store.setWorkingSession(REPO, "actio:t1", "worker", null);
     await f.store.associate(await f.store.read(REPO, "actio:t1", null), "run1", null);
@@ -101,7 +101,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("keeps an importer's session out of historical provenance", async () => {
-    const f = fixture();
+    const f = await fixture();
     const response = await f.app.request("/tasks/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
       session_id: "issuer", source: "memoria", source_id: "old", status: "pending", title: "old", body: "body",
     }) });
@@ -110,7 +110,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("rejects spoofed issuer, unknown worker, foreign repository and invalid assignment values", async () => {
-    const f = fixture(); await f.create();
+    const f = await fixture(); await f.create();
     for (const body of [{ issued_by_session_id: "issuer" }, { working_session_id: "missing" },
       { working_session_id: "foreign" }, { working_session_id: 42 }, { working_session_id: "worker", source_session: "issuer" }]) {
       expect((await f.patch(body)).status).toBeGreaterThanOrEqual(400);
@@ -119,7 +119,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("serializes simultaneous handovers and leaves failed remote writes out of the local ledger", async () => {
-    const f = fixture(); await f.create();
+    const f = await fixture(); await f.create();
     const outcomes = await raceHandovers(f.store);
     expect(outcomes.filter((outcome) => outcome.status === "fulfilled")).toHaveLength(1);
     const won = outcomes[0]?.status === "fulfilled" ? 0 : 1;
@@ -141,7 +141,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("assigns the registered delegation child rather than its issuing parent, and releases on end", async () => {
-    const f = fixture(); const task = await f.create({ issuedBySessionId: "issuer" });
+    const f = await fixture(); const task = await f.create({ issuedBySessionId: "issuer" });
     await f.store.associate(task, "run1", null);
     const run = { id: "run1", child_session_id: "worker", subsidiary_id: null, spawn_cwd: REPO,
       spawn_worktree_path: null, args_json: JSON.stringify({ taskflow_reference: "actio:t1" }) } as DelegationRunRow;
@@ -154,7 +154,7 @@ describe("task session provenance across API and Actio", () => {
   });
 
   it("wires session end events to metadata release and unsubscribes on stop", async () => {
-    const f = fixture(); await f.create({ issuedBySessionId: "issuer" });
+    const f = await fixture(); await f.create({ issuedBySessionId: "issuer" });
     await f.store.setWorkingSession(REPO, "actio:t1", "worker", null);
     const release = vi.spyOn(f.store, "releaseWorkingSession");
     const runtime = new TaskflowRuntime({ ...f, prs: new PrRecordsRepo(f.db), confirm: {} as ConfirmIntakeDeps, mentionUserId: () => null });

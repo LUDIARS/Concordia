@@ -5,7 +5,7 @@
  */
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { OrgBudgetSessionsRepo } from "../db/org-budget-sessions-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { SqliteOrgBudgetAdmin } from "../org-budget/sqlite-org-budget-admin.js";
@@ -15,8 +15,8 @@ import { orgBudgetsRouter } from "./org-budgets.js";
 const NOW = Date.parse("2026-12-09T03:00:00Z");
 const ADMIN = { "x-concordia-admin-token": "owner-token", "content-type": "application/json" };
 
-function addSession(repo: SessionsRepo, id: string, provider: string, subsidiaryId: string | null): void {
-  repo.insertSession({
+async function addSession(repo: SessionsRepo, id: string, provider: string, subsidiaryId: string | null): Promise<void> {
+  await repo.insertSession({
     id, provider: provider as never, repo_path: "/w", repo_origin: null, branch: null, host: "h",
     started_at: 1, last_seen_at: 1, transcript_path: null, metadata: subsidiaryId ? JSON.stringify({ subsidiary_id: subsidiaryId, consult_api: { org_budget: { company_id: subsidiaryId } } }) : null,
   });
@@ -25,11 +25,11 @@ function addSession(repo: SessionsRepo, id: string, provider: string, subsidiary
 describe("GET /v1/admin/budgets/companies — 同時セッション", () => {
   it("組織キーのセッションだけを数え、 会社の段の上限と達したかを返す", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    addSession(sessions, "a", "consult-api", "sub1");
-    addSession(sessions, "b", "consult-api", "sub1");
-    addSession(sessions, "cli", "claude", "sub1");
-    addSession(sessions, "cli-hq", "claude", null);
+    const sessions = new SessionsRepo(testDbPort(db));
+    await addSession(sessions, "a", "consult-api", "sub1");
+    await addSession(sessions, "b", "consult-api", "sub1");
+    await addSession(sessions, "cli", "claude", "sub1");
+    await addSession(sessions, "cli-hq", "claude", null);
     const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => null, subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
     const active = new OrgBudgetSessionsRepo(db);
     const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({

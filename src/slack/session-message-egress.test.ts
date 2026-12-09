@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeSessionMessageDeliveryRepo } from "../db/session-message-delivery-repo.js";
 import type { SessionMessagePayload } from "../shared/session-message-types.js";
 import {
@@ -21,7 +21,7 @@ function deps(overrides: Partial<SlackSessionMessageDeps> = {}) {
   const update = vi.fn(async () => ({}));
   const value: SlackSessionMessageDeps = {
     client: { chat: { postMessage, update } },
-    deliveries: makeSessionMessageDeliveryRepo(makeTestDb()),
+    deliveries: makeSessionMessageDeliveryRepo(testDbPort(makeTestDb())),
     isSessionActive: () => true,
     ensureChannel: async () => "C1",
     authorName: () => "Opus",

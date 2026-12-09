@@ -10,7 +10,7 @@
  *       (idx_sessions_delegation_call。 旧形式の結び付けを使う run の分だけ)
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 import type { SessionRow } from "../shared/types.js";
 
 /** migration 155 の索引式と字句まで同じにする (式が違うと planner が索引を使わない)。 */
@@ -42,10 +42,10 @@ export interface DelegationRunLinkTarget {
   usesLegacyLink: boolean;
 }
 
-export function listDelegationSessionsForRuns(
-  db: Database.Database,
+export async function listDelegationSessionsForRuns(
+  db: DbQueryable,
   runs: readonly DelegationRunLinkTarget[],
-): SessionRow[] {
+): Promise<SessionRow[]> {
   if (runs.length === 0) return [];
   const byId = new Map<string, SessionRow>();
   const add = (rows: SessionRow[]): void => {
@@ -54,12 +54,12 @@ export function listDelegationSessionsForRuns(
 
   const childIds = runs.map((run) => run.child_session_id).filter((id): id is string => Boolean(id));
   if (childIds.length > 0) {
-    add(db.prepare(`SELECT * FROM sessions WHERE id IN (SELECT value FROM json_each(?))`)
-      .all(JSON.stringify(childIds)) as SessionRow[]);
+    add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE id IN (SELECT value FROM json_each(?))`,
+      [JSON.stringify(childIds)]));
   }
 
-  add(db.prepare(`SELECT * FROM sessions WHERE ${DELEGATION_RUN_ID_EXPR} IN (SELECT value FROM json_each(?))`)
-    .all(JSON.stringify(runs.map((run) => run.id))) as SessionRow[]);
+  add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE ${DELEGATION_RUN_ID_EXPR} IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(runs.map((run) => run.id))]));
 
   // call_name ごとに窓をまとめ、 run ごとの照会 (N+1) にしない。
   const windows = new Map<string, { from: number; to: number }>();
@@ -72,19 +72,17 @@ export function listDelegationSessionsForRuns(
       ? { from: Math.min(current.from, from), to: Math.max(current.to, to) }
       : { from, to });
   }
-  const legacy = db.prepare(
-    `SELECT * FROM sessions
-      WHERE ${DELEGATION_CALL_NAME_EXPR} = @callName
-        AND started_at BETWEEN @startedAfter AND @startedBefore
-        AND ${DELEGATION_RUN_ID_EXPR} IS NULL`,
-  );
+  const legacySql = `SELECT * FROM sessions
+      WHERE ${DELEGATION_CALL_NAME_EXPR} = ?
+        AND started_at BETWEEN ? AND ?
+        AND ${DELEGATION_RUN_ID_EXPR} IS NULL`;
   for (const [callName, window] of windows) {
     // started_at は秒。 read model は started_at * 1000 を ms の窓と比べるので、 内側へ丸める。
-    add(legacy.all({
+    add(await db.query<SessionRow>(legacySql, [
       callName,
-      startedAfter: Math.ceil(window.from / 1000),
-      startedBefore: Math.floor(window.to / 1000),
-    }) as SessionRow[]);
+      Math.ceil(window.from / 1000),
+      Math.floor(window.to / 1000),
+    ]));
   }
 
   return [...byId.values()];

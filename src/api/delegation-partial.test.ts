@@ -32,8 +32,8 @@ describe("delegation partial status", () => {
   it("requeues once without advancing taskflow and notifies the parent", async () => {
     const db = makeTestDb();
     const repo = new DelegationRepo(testDbPort(db));
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({
       id: "parent-session",
       provider: "codex-cli",
       repo_path: "E:/repo",
@@ -109,14 +109,14 @@ describe("delegation partial status", () => {
     expect(onTaskflowCompleted).not.toHaveBeenCalled();
     expect(recordEffortOutcome).not.toHaveBeenCalled();
     expect((await repo.findRun("source-run"))?.status).toBe("completed");
-    expect(sessions.eventsByKind("parent-session", "inject")).toHaveLength(1);
-    expect(sessions.eventsByKind("parent-session", "inject")[0]?.payload).toContain("Delegation partial");
+    expect(await sessions.eventsByKind("parent-session", "inject")).toHaveLength(1);
+    expect((await sessions.eventsByKind("parent-session", "inject"))[0]?.payload).toContain("Delegation partial");
 
     const duplicate = await postStatus(app, body);
     expect(duplicate.status).toBe(200);
     expect(await duplicate.json()).toMatchObject({ ok: true, duplicate: true, requeued_run: null });
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(sessions.eventsByKind("parent-session", "inject")).toHaveLength(1);
+    expect(await sessions.eventsByKind("parent-session", "inject")).toHaveLength(1);
   });
 
   it("atomically rejects a concurrent partial requeue", async () => {
@@ -181,7 +181,7 @@ describe("delegation partial status", () => {
   it("continues in the child session when the typed contract requests it", async () => {
     const db = makeTestDb();
     const repo = new DelegationRepo(testDbPort(db));
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const child = {
       id: "child-session",
       provider: "codex-cli",
@@ -206,7 +206,7 @@ describe("delegation partial status", () => {
       rationale: "keep interactive context",
       genius_card_ids: [],
     };
-    sessions.insertSession({
+    await sessions.insertSession({
       id: child.id,
       provider: child.provider,
       repo_path: child.repo_path,
@@ -249,7 +249,7 @@ describe("delegation partial status", () => {
     expect(response.status).toBe(200);
     expect(invoke).not.toHaveBeenCalled();
     expect((await repo.findRun("source-run"))?.status).toBe("running");
-    expect(sessions.eventsByKind(child.id, "inject")).toHaveLength(1);
+    expect(await sessions.eventsByKind(child.id, "inject")).toHaveLength(1);
   });
 
   it("fails instead of requeueing when the partial-requeue depth reaches the limit", async () => {
@@ -332,8 +332,8 @@ describe("delegation partial status", () => {
   it("notifies the parent of a wait-only partial as partial and does not run completion follow-ups", async () => {
     const db = makeTestDb();
     const repo = new DelegationRepo(testDbPort(db));
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({
       id: "parent-session", provider: "codex-cli", repo_path: "E:/repo", repo_origin: "LUDIARS/Concordia", branch: "main",
       host: "test-host", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
     });
@@ -356,7 +356,7 @@ describe("delegation partial status", () => {
     });
     expect(response.status).toBe(200);
     expect((await repo.findRun("source-run"))?.status).toBe("completed");
-    expect(sessions.eventsByKind("parent-session", "inject")[0]?.payload).toContain("Delegation partial");
+    expect((await sessions.eventsByKind("parent-session", "inject"))[0]?.payload).toContain("Delegation partial");
     expect(onTaskflowCompleted).not.toHaveBeenCalled();
     expect(findForProject).not.toHaveBeenCalled();
   });

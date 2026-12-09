@@ -71,7 +71,7 @@ describe("buildPhaseContext", () => {
   it("injects durable phase context without clearing the session", async () => {
     const appendEvent = vi.fn();
     const handle = startPhaseCompaction({
-      sessions: { findSession: () => activeSession(), appendEvent },
+      sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
         answeredQuestions: () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
       },
@@ -93,7 +93,7 @@ describe("buildPhaseContext", () => {
   it("injects the durable handoff at every phase boundary", async () => {
     const appendEvent = vi.fn();
     const handle = startPhaseCompaction({
-      sessions: { findSession: () => activeSession(), appendEvent },
+      sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
         answeredQuestions: () => [{ question: "命名は?", answer_text: "kebab-case", discord_message_id: "msg-q-1" }],
       },
@@ -115,7 +115,7 @@ describe("buildPhaseContext", () => {
   it("falls back to metadata-only context when an optional index source fails", async () => {
     const appendEvent = vi.fn();
     const handle = startPhaseCompaction({
-      sessions: { findSession: () => activeSession(), appendEvent },
+      sessions: { findSession: async () => activeSession(), appendEvent },
       contextSources: {
         answeredQuestions: () => { throw new Error("db unavailable"); },
       },

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionMessagesRepo } from "../db/session-messages-repo.js";
 import { SessionMessageService } from "./service.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
@@ -8,13 +8,13 @@ import type { SessionRow } from "../shared/types.js";
 
 let db: ReturnType<typeof makeTestDb>;
 let repo: SessionMessagesRepo;
-let listener: ((ev: ConcordiaEvent) => void) | null;
+let listener: ((ev: ConcordiaEvent) => unknown) | null;
 let emitted: ConcordiaEvent[];
 let service: SessionMessageService;
 
 beforeEach(() => {
   db = makeTestDb();
-  repo = new SessionMessagesRepo(db);
+  repo = new SessionMessagesRepo(testDbPort(db));
   listener = null;
   emitted = [];
   service = new SessionMessageService({
@@ -28,24 +28,25 @@ beforeEach(() => {
   service.start();
 });
 
-function dispatch(ev: ConcordiaEvent): void {
-  listener?.(ev);
+/** 購読へ event を渡し、 その投影が終わるまで待つ。 */
+async function dispatch(ev: ConcordiaEvent): Promise<void> {
+  await listener?.(ev);
 }
 
 describe("SessionMessageService", () => {
-  it("does not hide a same-text transcript following an injection without delivery identity", () => {
-    dispatch({ type: "session.inject", target_session_id: "s1", text: "same", source: "discord:u", ts: 100 });
+  it("does not hide a same-text transcript following an injection without delivery identity", async () => {
+    await dispatch({ type: "session.inject", target_session_id: "s1", text: "same", source: "discord:u", ts: 100 });
     const frame: ConcordiaEvent = { type: "transcript.frame", target_session_id: "s1", seq: 1,
       kind: "text", payload: { role: "user", text: "same" }, ts: 101 };
-    dispatch(frame);
-    dispatch(frame);
-    const rows = repo.list("s1");
+    await dispatch(frame);
+    await dispatch(frame);
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(2);
     expect(rows.every(row => row.metadata?.echo_of_message_id === undefined)).toBe(true);
-    new SessionMessageService({ repo, emit: () => {} }).project(frame);
-    expect(repo.list("s1")).toHaveLength(2);
+    await new SessionMessageService({ repo, emit: () => {} }).project(frame);
+    expect(await repo.list("s1")).toHaveLength(2);
   });
-  it("keeps raw termination delivery observable without canonical rows or UI notifications",()=>{
+  it("keeps raw termination delivery observable without canonical rows or UI notifications",async ()=>{
     const observed:ConcordiaEvent[]=[];
     const unsubscribe=eventBus.subscribe(ev=>observed.push(ev));
     const stop=new SessionMessageService({repo}).start();
@@ -55,18 +56,19 @@ describe("SessionMessageService", () => {
         current_task:null,transcript_path:null,metadata:null,ws_clients:1,target_project:null};
       expect(emitAutoSessionEndInject(session)).toBe(true);
       expect(observed).toContainEqual(expect.objectContaining({type:"session.inject",source:"auto:session-end",text:"$session-end"}));
-      expect(repo.list("s1")).toHaveLength(0);
+      expect(await repo.list("s1")).toHaveLength(0);
       expect(observed.some(ev=>ev.type==="session.message" || ev.type==="session.message.summary")).toBe(false);
       eventBus.emit({type:"session.inject",target_session_id:"s1",source:"web:human",text:"$session-end",ts:111});
-      expect(repo.list("s1")).toHaveLength(1);
-      expect(repo.list("s1")[0].content).toBe("$session-end");
+      // 投影は購読の待ち行列で非同期に進む。
+      await expect.poll(() => repo.list("s1")).toHaveLength(1);
+      expect((await repo.list("s1"))[0].content).toBe("$session-end");
       expect(observed.some(ev=>ev.type==="session.message")).toBe(true);
     } finally {stop();unsubscribe();}
   });
-  it("persists a projected message and emits session.message with op=create", () => {
-    dispatch({ type: "transcript.frame", target_session_id: "s1", seq: 1, kind: "text", payload: { role: "user", text: "hi" }, ts: 111 });
+  it("persists a projected message and emits session.message with op=create", async () => {
+    await dispatch({ type: "transcript.frame", target_session_id: "s1", seq: 1, kind: "text", payload: { role: "user", text: "hi" }, ts: 111 });
 
-    const rows = repo.list("s1");
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(1);
     expect(rows[0].content).toBe("hi");
     expect(rows[0].ts).toBe(111);
@@ -80,7 +82,7 @@ describe("SessionMessageService", () => {
     expect(summaryEvents).toHaveLength(1);
   });
 
-  it("drops thinking frames by default, and projects them only when enabled", () => {
+  it("drops thinking frames by default, and projects them only when enabled", async () => {
     const thinking: ConcordiaEvent = {
       type: "transcript.frame",
       target_session_id: "s1",
@@ -89,8 +91,8 @@ describe("SessionMessageService", () => {
       payload: { text: "private reasoning" },
       ts: 111,
     };
-    dispatch(thinking);
-    expect(repo.list("s1")).toHaveLength(0);
+    await dispatch(thinking);
+    expect(await repo.list("s1")).toHaveLength(0);
 
     const enabled = new SessionMessageService({
       repo,
@@ -102,12 +104,12 @@ describe("SessionMessageService", () => {
       emit: (ev) => emitted.push(ev),
     });
     enabled.start();
-    dispatch(thinking);
-    expect(repo.list("s1")).toHaveLength(1);
+    await dispatch(thinking);
+    expect(await repo.list("s1")).toHaveLength(1);
   });
 
-  it("routes Task create + tool-result completion to the same row via op=update", () => {
-    dispatch({
+  it("routes Task create + tool-result completion to the same row via op=update", async () => {
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 1,
@@ -115,7 +117,7 @@ describe("SessionMessageService", () => {
       payload: { name: "Task", tool_use_id: "tu-1", task: { subagent_type: "Explore", description: "find" } },
       ts: 100,
     });
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 2,
@@ -124,7 +126,7 @@ describe("SessionMessageService", () => {
       ts: 200,
     });
 
-    const rows = repo.list("s1");
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(1);
     expect(rows[0].content).toBe("found it");
     expect(rows[0].edited_ts).toBe(200);
@@ -134,8 +136,8 @@ describe("SessionMessageService", () => {
     expect(ops).toEqual(["create", "update"]);
   });
 
-  it("updates a normal tool message with only its outcome", () => {
-    dispatch({
+  it("updates a normal tool message with only its outcome", async () => {
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 1,
@@ -143,7 +145,7 @@ describe("SessionMessageService", () => {
       payload: { name: "Bash", tool_use_id: "tu-1", input_preview: '{"command":"secret output"}' },
       ts: 100,
     });
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 2,
@@ -152,14 +154,14 @@ describe("SessionMessageService", () => {
       ts: 200,
     });
 
-    const rows = repo.list("s1");
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ author_label: "Bash", content: "成功", edited_ts: 200 });
     expect(rows[0].metadata).toEqual({ tool_use_id: "tu-1", is_error: false, failure: null });
   });
 
-  it("clears stale failure detail when a tool result is replayed without detail", () => {
-    dispatch({
+  it("clears stale failure detail when a tool result is replayed without detail", async () => {
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 1,
@@ -167,7 +169,7 @@ describe("SessionMessageService", () => {
       payload: { name: "Bash", tool_use_id: "tu-replay", input_preview: '{"command":"npm test"}' },
       ts: 100,
     });
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 2,
@@ -175,7 +177,7 @@ describe("SessionMessageService", () => {
       payload: { tool_use_id: "tu-replay", is_error: true, preview: "first error" },
       ts: 200,
     });
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 3,
@@ -184,15 +186,15 @@ describe("SessionMessageService", () => {
       ts: 300,
     });
 
-    expect(repo.list("s1")[0].metadata).toEqual({
+    expect((await repo.list("s1"))[0].metadata).toEqual({
       tool_use_id: "tu-replay",
       is_error: false,
       failure: null,
     });
   });
 
-  it("preserves the question prompt, options, platform, and metadata across state updates", () => {
-    dispatch({
+  it("preserves the question prompt, options, platform, and metadata across state updates", async () => {
+    await dispatch({
       type: "question.posted",
       target_session_id: "s1",
       question_id: 7,
@@ -202,7 +204,7 @@ describe("SessionMessageService", () => {
       requester_user_id: "private-user-id",
       ts: 100,
     });
-    dispatch({
+    await dispatch({
       type: "question.answered",
       target_session_id: "s1",
       question_id: 7,
@@ -210,14 +212,14 @@ describe("SessionMessageService", () => {
       answer_text: "B",
       ts: 200,
     });
-    dispatch({
+    await dispatch({
       type: "question.resolved",
       target_session_id: "s1",
       question_id: 7,
       ts: 300,
     });
 
-    const [row] = repo.list("s1");
+    const [row] = await repo.list("s1");
     expect(row.content).toBe("どちらにしますか？");
     expect(row.components?.[0]).toMatchObject({ kind: "question_options" });
     expect(row.author_platform).toBe("discord");
@@ -247,12 +249,12 @@ describe("SessionMessageService", () => {
     expect(activeListener).toBeNull();
   });
 
-  it("ignores events with no resolvable session id", () => {
-    dispatch({ type: "ping", ts: 1 });
+  it("ignores events with no resolvable session id", async () => {
+    await dispatch({ type: "ping", ts: 1 });
     expect(emitted).toHaveLength(0);
   });
 
-  it("does not collapse identical injected messages from the same second", () => {
+  it("does not collapse identical injected messages from the same second", async () => {
     const injection: ConcordiaEvent = {
       type: "session.inject",
       target_session_id: "s1",
@@ -260,13 +262,36 @@ describe("SessionMessageService", () => {
       source: "web",
       ts: 100,
     };
-    dispatch(injection);
-    dispatch(injection);
-    expect(repo.list("s1").map((row) => row.content)).toEqual(["repeat", "repeat"]);
+    await dispatch(injection);
+    await dispatch(injection);
+    expect((await repo.list("s1")).map((row) => row.content)).toEqual(["repeat", "repeat"]);
   });
 
-  it("restores normal tool tool_use_id → dedupe_key context from persisted rows for a session seen again", () => {
-    repo.upsert({
+  it("projects one session's events in arrival order even while earlier projections wait on the database", async () => {
+    const inject = (text: string, ts: number): ConcordiaEvent => ({ type: "session.inject", target_session_id: "s1", text, source: "web", ts });
+    // 待たずに続けて届ける (購読側は event ごとに待たない)。
+    const pending = [dispatch(inject("first", 100)), dispatch(inject("second", 100)), dispatch(inject("third", 101))];
+    await Promise.all(pending);
+    expect((await repo.list("s1")).map((row) => row.content)).toEqual(["first", "second", "third"]);
+  });
+
+  it("keeps projecting a session after one projection fails", async () => {
+    let fail = true;
+    const flaky = new SessionMessageService({
+      repo,
+      isFinalOnly: () => {
+        if (fail) { fail = false; throw new Error("policy lookup failed"); }
+        return false;
+      },
+      emit: () => {},
+    });
+    await flaky.enqueue({ type: "session.ended", session_id: "s1", ts: 100 });
+    await flaky.enqueue({ type: "session.inject", target_session_id: "s1", text: "after failure", source: "web", ts: 101 });
+    expect((await repo.list("s1")).map((row) => row.content)).toContain("after failure");
+  });
+
+  it("restores normal tool tool_use_id → dedupe_key context from persisted rows for a session seen again", async () => {
+    await repo.upsert({
       session_id: "s1",
       ts: 50,
       author_type: "tool",
@@ -286,7 +311,7 @@ describe("SessionMessageService", () => {
     restarted.start();
     emitted = [];
 
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 10,
@@ -295,14 +320,14 @@ describe("SessionMessageService", () => {
       ts: 300,
     });
 
-    const rows = repo.list("s1");
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(1);
     expect(rows[0].dedupe_key).toBe("frame:9");
     expect(rows[0].content).toBe("成功");
   });
 
-  it("restores Task tool_use_id → dedupe_key context from persisted rows for a session seen again", () => {
-    repo.upsert({
+  it("restores Task tool_use_id → dedupe_key context from persisted rows for a session seen again", async () => {
+    await repo.upsert({
       session_id: "s1",
       ts: 50,
       author_type: "task",
@@ -322,7 +347,7 @@ describe("SessionMessageService", () => {
     restarted.start();
     emitted = [];
 
-    dispatch({
+    await dispatch({
       type: "transcript.frame",
       target_session_id: "s1",
       seq: 11,
@@ -331,7 +356,7 @@ describe("SessionMessageService", () => {
       ts: 300,
     });
 
-    const rows = repo.list("s1");
+    const rows = await repo.list("s1");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       dedupe_key: "task:tu-10",
@@ -345,9 +370,9 @@ describe("SessionMessageService", () => {
 
 // 部署の出力方針で思考の保存を決める (spec/feature/departments.md §9.4)。
 describe("SessionMessageService thinking policy per session", () => {
-  it("asks the policy with the session id and keeps thinking only where it is enabled", () => {
+  it("asks the policy with the session id and keeps thinking only where it is enabled", async () => {
     const asked: string[] = [];
-    let next: ((ev: ConcordiaEvent) => void) | null = null;
+    let next: ((ev: ConcordiaEvent) => unknown) | null = null;
     const perSession = new SessionMessageService({
       repo,
       isThinkingEnabled: (sessionId) => {
@@ -365,11 +390,11 @@ describe("SessionMessageService thinking policy per session", () => {
       type: "transcript.frame", target_session_id: sessionId, seq: 1, kind: "thinking", payload: { text: "reasoning" }, ts: 1,
     });
 
-    next!(thinking("qa-session"));
-    next!(thinking("dev-session"));
+    await next!(thinking("qa-session"));
+    await next!(thinking("dev-session"));
 
     expect(asked).toEqual(["qa-session", "dev-session"]);
-    expect(repo.list("qa-session")).toHaveLength(0);
-    expect(repo.list("dev-session")).toHaveLength(1);
+    expect(await repo.list("qa-session")).toHaveLength(0);
+    expect(await repo.list("dev-session")).toHaveLength(1);
   });
 });

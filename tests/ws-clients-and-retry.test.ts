@@ -7,17 +7,17 @@
 // を検証する.
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "./helpers/db.js";
+import { makeTestDb, testDbPort } from "./helpers/db.js";
 import { SessionsRepo } from "../src/db/sessions-repo.js";
 import { TasksRepo } from "../src/db/tasks-repo.js";
 
 function fresh() {
   const db = makeTestDb();
-  return { db, sessions: new SessionsRepo(db), tasks: new TasksRepo(db) };
+  return { db, sessions: new SessionsRepo(testDbPort(db)), tasks: new TasksRepo(db) };
 }
 
-function makeSession(repo: SessionsRepo, id: string, lastSeen: number): void {
-  repo.insertSession({
+async function makeSession(repo: SessionsRepo, id: string, lastSeen: number): Promise<void> {
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "/repo",
@@ -35,49 +35,49 @@ describe("ws_clients gating", () => {
   let env: ReturnType<typeof fresh>;
   beforeEach(() => { env = fresh(); });
 
-  it("findStaleActive excludes sessions with ws_clients > 0", () => {
+  it("findStaleActive excludes sessions with ws_clients > 0", async () => {
     const now = 100_000;
     const cutoff = now - 1800;
-    makeSession(env.sessions, "a", cutoff - 100); // 古い
-    makeSession(env.sessions, "b", cutoff - 100); // 古い
+    await makeSession(env.sessions, "a", cutoff - 100); // 古い
+    await makeSession(env.sessions, "b", cutoff - 100); // 古い
 
     // 何もしない時は両方 stale
-    expect(env.sessions.findStaleActive(cutoff).map((s) => s.id).sort()).toEqual(["a", "b"]);
+    expect((await env.sessions.findStaleActive(cutoff)).map((s) => s.id).sort()).toEqual(["a", "b"]);
 
     // a に WS 接続が来た → stale から除外
-    env.sessions.incrementWsClients("a");
-    expect(env.sessions.findStaleActive(cutoff).map((s) => s.id)).toEqual(["b"]);
+    await env.sessions.incrementWsClients("a");
+    expect((await env.sessions.findStaleActive(cutoff)).map((s) => s.id)).toEqual(["b"]);
   });
 
-  it("incrementWsClients touches last_seen_at and accepts multiple clients", () => {
-    makeSession(env.sessions, "a", 0);
+  it("incrementWsClients touches last_seen_at and accepts multiple clients", async () => {
+    await makeSession(env.sessions, "a", 0);
     const c1 = env.sessions.incrementWsClients("a");
     const c2 = env.sessions.incrementWsClients("a");
-    expect(c1).toBe(1);
-    expect(c2).toBe(2);
-    const row = env.sessions.findSession("a")!;
+    expect(await c1).toBe(1);
+    expect(await c2).toBe(2);
+    const row = (await env.sessions.findSession("a"))!;
     expect(row.ws_clients).toBe(2);
     expect(row.last_seen_at).toBeGreaterThan(0);
   });
 
-  it("decrementWsClients floors at 0", () => {
-    makeSession(env.sessions, "a", 0);
-    env.sessions.incrementWsClients("a"); // 1
-    env.sessions.decrementWsClients("a"); // 0
-    env.sessions.decrementWsClients("a"); // 0 (床)
-    const row = env.sessions.findSession("a")!;
+  it("decrementWsClients floors at 0", async () => {
+    await makeSession(env.sessions, "a", 0);
+    await env.sessions.incrementWsClients("a"); // 1
+    await env.sessions.decrementWsClients("a"); // 0
+    await env.sessions.decrementWsClients("a"); // 0 (床)
+    const row = (await env.sessions.findSession("a"))!;
     expect(row.ws_clients).toBe(0);
   });
 
-  it("resetAllWsClients zeroes everything (boot-time integrity)", () => {
-    makeSession(env.sessions, "a", 0);
-    makeSession(env.sessions, "b", 0);
-    env.sessions.incrementWsClients("a");
-    env.sessions.incrementWsClients("a");
-    env.sessions.incrementWsClients("b");
-    expect(env.sessions.resetAllWsClients()).toBe(2);
-    expect(env.sessions.findSession("a")?.ws_clients).toBe(0);
-    expect(env.sessions.findSession("b")?.ws_clients).toBe(0);
+  it("resetAllWsClients zeroes everything (boot-time integrity)", async () => {
+    await makeSession(env.sessions, "a", 0);
+    await makeSession(env.sessions, "b", 0);
+    await env.sessions.incrementWsClients("a");
+    await env.sessions.incrementWsClients("a");
+    await env.sessions.incrementWsClients("b");
+    expect(await env.sessions.resetAllWsClients()).toBe(2);
+    expect((await env.sessions.findSession("a"))?.ws_clients).toBe(0);
+    expect((await env.sessions.findSession("b"))?.ws_clients).toBe(0);
   });
 });
 

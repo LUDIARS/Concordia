@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { registerHumanWaitRoutes } from "./human-wait.js";
 import { PatchSchema } from "./shared.js";
 
 it("records an explicit human wait through its dedicated route", async () => {
-  const repo = new SessionsRepo(makeTestDb());
-  repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
+  const repo = new SessionsRepo(testDbPort(makeTestDb()));
+  await repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
     branch: "feature", host: "test", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
   const app = new Hono();
   registerHumanWaitRoutes(app, { repo });

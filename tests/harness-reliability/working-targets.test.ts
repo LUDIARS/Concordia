@@ -5,7 +5,7 @@ import { TaskBranchService } from "../../src/harness/reliability/task-branch-ser
 import { branchCommandWords, requiresTaskBranchCheck } from "../../src/harness/reliability/task-branch-policy.js";
 import { MAX_WORKING_TARGETS, readWorkingTargets, upsertWorkingTarget } from "../../src/harness/reliability/working-targets.js";
 import { registerWorkingTargetsRoutes } from "../../src/api/sessions/working-targets.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 import { SessionsRepo } from "../../src/db/sessions-repo.js";
 import type { BranchSnapshot } from "../../src/harness/reliability/task-branch-git.js";
 
@@ -26,10 +26,10 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
     [other]: { repo: other, branch: "main", mainExists: true, commonDir: resolve("fixture/other/.git"), checkouts: [{ repo: other, branch: "main" }] },
   };
 
-  function setup(input: { repo_path?: string; branch?: string; target_project?: string | null } = {}) {
+  async function setup(input: { repo_path?: string; branch?: string; target_project?: string | null } = {}) {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({ id: "multi", provider: "claude-code", repo_path: input.repo_path ?? root, repo_origin: null,
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({ id: "multi", provider: "claude-code", repo_path: input.repo_path ?? root, repo_origin: null,
       branch: input.branch ?? "main", host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
       target_project: input.target_project === undefined ? engine : input.target_project });
     const service = new TaskBranchService(sessions, async (cwd) => {
@@ -57,7 +57,7 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
   }
 
   it("lets the suggested command make the same edit pass, and keeps the other registrations working", async () => {
-    const { gate, runSuggested, close } = setup();
+    const { gate, runSuggested, close } = await setup();
     try {
       const denied = await gate({ tool: "Edit", cwd: game });
       expect(denied?.rule).toBe("task-branch");
@@ -83,7 +83,7 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
       { session: { repo_path: game, branch: "dev", target_project: null }, action: { tool: "Edit", cwd: gameWt } },
     ];
     for (const { session, action } of cases) {
-      const { gate, runSuggested, close } = setup(session);
+      const { gate, runSuggested, close } = await setup(session);
       try {
         const denied = await gate(action);
         expect(denied?.rule, JSON.stringify(action)).toBe("task-branch");
@@ -94,17 +94,17 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
   });
 
   it("keeps explicit registrations when the inferred target moves", async () => {
-    const { sessions, gate, runSuggested, close } = setup();
+    const { sessions, gate, runSuggested, close } = await setup();
     try {
       await runSuggested((await gate({ tool: "Edit", cwd: game }))?.suggestion);
-      sessions.patchSession("multi", { target_project: other });
+      await sessions.patchSession("multi", { target_project: other });
       expect(await gate({ tool: "Edit", cwd: game })).toBeNull();
-      expect(readWorkingTargets(sessions.findSession("multi")!.metadata)).toHaveLength(1);
+      expect(readWorkingTargets((await sessions.findSession("multi"))!.metadata)).toHaveLength(1);
     } finally { close(); }
   });
 
   it("removes a registration on request", async () => {
-    const { gate, app, runSuggested, close } = setup();
+    const { gate, app, runSuggested, close } = await setup();
     try {
       await runSuggested((await gate({ tool: "Edit", cwd: game }))?.suggestion);
       const response = await app.request("/multi/working-targets", { method: "PATCH", headers: { "content-type": "application/json" },
@@ -115,7 +115,7 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
   });
 
   it("rejects a relative repository path", async () => {
-    const { app, close } = setup();
+    const { app, close } = await setup();
     try {
       const response = await app.request("/multi/working-targets", { method: "PATCH", headers: { "content-type": "application/json" },
         body: JSON.stringify({ add: { repo: "game", branch: "dev" } }) });
@@ -124,7 +124,7 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
   });
 
   it("reports the decision values once the same denial repeats, and forgets it after a pass", async () => {
-    const { sessions, gate, runSuggested, close } = setup();
+    const { sessions, gate, runSuggested, close } = await setup();
     try {
       const first = await gate({ tool: "Edit", cwd: game });
       expect(first?.reason).not.toContain("同じ拒否");
@@ -132,7 +132,7 @@ describe("a session can hold several checkout registrations (TB-MULTI)", () => {
       expect(second?.reason).toContain("同じ拒否が 2 回");
       expect(second?.reason).toContain("castra_registration");
       await gate({ tool: "Edit", cwd: game });
-      expect(sessions.eventsByKind("multi", "harness.task_branch.repeated_denial")).toHaveLength(1);
+      expect(await sessions.eventsByKind("multi", "harness.task_branch.repeated_denial")).toHaveLength(1);
       await runSuggested(second?.suggestion);
       expect(await gate({ tool: "Edit", cwd: game })).toBeNull();
       expect((await gate({ tool: "Edit", cwd: other }))?.reason).not.toContain("同じ拒否");

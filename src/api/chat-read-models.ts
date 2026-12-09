@@ -38,12 +38,12 @@ export interface ChatReadModelDeps {
 }
 
 export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
-  const workflowTarget = (row: ChatMessageRow | null): WorkflowTargetSnapshot | null => {
+  const workflowTarget = async (row: ChatMessageRow | null): Promise<WorkflowTargetSnapshot | null> => {
     if (!row) return null;
     let repoPath: string | null = null;
     let sessionActive = false;
     if (row.session_id) {
-      const session = deps.sessionsRepo.findSession(row.session_id);
+      const session = await deps.sessionsRepo.findSession(row.session_id);
       repoPath = session?.repo_path ?? null;
       sessionActive = session?.status === "active";
     }
@@ -73,13 +73,13 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
     getSessionRelayState(sessionId) {
       return readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
     },
-    getConfluxSlackChannel(sessionId) {
-      const meta = readSessionMeta(deps.sessionsRepo.findSession(sessionId)?.metadata ?? null);
+    async getConfluxSlackChannel(sessionId) {
+      const meta = readSessionMeta((await deps.sessionsRepo.findSession(sessionId))?.metadata ?? null);
       const channel = meta.conflux_slack_channel_id;
       return typeof channel === "string" && /^[CG][A-Z0-9]{5,31}$/.test(channel) ? channel : null;
     },
-    getSessionCardState(sessionId, status, poem) {
-      const state = readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
+    async getSessionCardState(sessionId, status, poem) {
+      const state = await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
       if (!state) return null;
       return {
         who: formatAuthorName(null, state.roleLabel),
@@ -93,13 +93,13 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         poem: poem ?? null,
       } satisfies SessionCardState;
     },
-    getEndedSessionPoem(sessionId) {
-      const report = deps.sessionsRepo.findReport(sessionId);
+    async getEndedSessionPoem(sessionId) {
+      const report = await deps.sessionsRepo.findReport(sessionId);
       return extractMonologue(report?.summary_md);
     },
-    listSlackSessionIndex() {
-      return deps.sessionsRepo.listSessions({}).map((session) => {
-        const state = readSessionRelay(session.id, deps.sessionsRepo, deps.delegationRepo);
+    async listSlackSessionIndex() {
+      return Promise.all((await deps.sessionsRepo.listSessions({})).map(async (session) => {
+        const state = await readSessionRelay(session.id, deps.sessionsRepo, deps.delegationRepo);
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -109,22 +109,22 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
           updatedAt: session.last_seen_at,
           waiting: deps.hasPendingQuestion?.(session.id) ?? false,
         } satisfies SlackSessionIndexEntry;
-      });
+      }));
     },
     async getSessionStatusSnapshot(sessionId, sessionChannelId) {
-      const session = deps.sessionsRepo.findSession(sessionId);
+      const session = await deps.sessionsRepo.findSession(sessionId);
       if (!session) return null;
-      const state = readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
+      const state = await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
       if (!state) return null;
-      const taskRows = deps.sessionTaskRecordsRepo.listBySession(sessionId);
+      const taskRows = await deps.sessionTaskRecordsRepo.listBySession(sessionId);
       const openTasks = taskRows.filter((t) => t.status !== "completed");
-      const recent = deps.sessionsRepo.recentEvents(sessionId, 1);
+      const recent = await deps.sessionsRepo.recentEvents(sessionId, 1);
       const lastEventTsSec = recent.length > 0 ? recent[0].ts : null;
       const ageSec = lastEventTsSec === null ? null : Math.floor(Date.now() / 1000) - lastEventTsSec;
       const cache = await fetchSessionCacheStats(sessionId).catch(() => null);
       const sufficiency = await probeProjectSufficiency(session.target_project ?? session.repo_path).catch(() => null);
       const ctx = await estimateContextTokens(session);
-      const requester = lastHumanRequester(deps.sessionsRepo.recentEvents(sessionId, 100));
+      const requester = lastHumanRequester(await deps.sessionsRepo.recentEvents(sessionId, 100));
       return {
         sessionId,
         provider: session.provider,
@@ -156,24 +156,24 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
         contextBadge: formatContextBadge(ctx),
         contextPct: ctx?.pct ?? null,
         goalBadge: formatGoalBadge(readGoalFromMetadata(session.metadata)),
-        escalation: readEscalationStatus(deps, session),
+        escalation: await readEscalationStatus(deps, session),
         contextWarningRequesterUserId: requester?.platform === "discord" ? requester.userId : null,
       } satisfies SessionStatusSnapshot;
     },
-    getSessionPromptEvent(sessionId) {
-      const state = readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
+    async getSessionPromptEvent(sessionId) {
+      const state = await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
       if (!state) return null;
-      const latest = deps.sessionsRepo.recentEvents(sessionId, 1)[0];
+      const latest = (await deps.sessionsRepo.recentEvents(sessionId, 1))[0];
       const payload = readObject(latest?.payload);
       const text = typeof payload.summary === "string" ? payload.summary.trim() : "";
       const source = typeof payload.source === "string" ? payload.source : "";
       if (!text) return null;
       return { sessionId, provider: state.provider, status: state.status, text, source };
     },
-    getSessionTitleEvent(sessionId) {
-      const state = readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
+    async getSessionTitleEvent(sessionId) {
+      const state = await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo);
       if (!state) return null;
-      const latest = deps.sessionsRepo.recentEvents(sessionId, 1)[0];
+      const latest = (await deps.sessionsRepo.recentEvents(sessionId, 1))[0];
       const payload = readObject(latest?.payload);
       const title = typeof payload.text === "string" ? payload.text : "";
       const source = typeof payload.source === "string" ? payload.source : null;
@@ -181,17 +181,23 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
       return { sessionId, provider: state.provider, status: state.status, title, source };
     },
     async getMonitorSnapshot(options) {
-      const active = deps.sessionsRepo
-        .listSessions({ status: "active" })
+      const active = (await deps.sessionsRepo
+        .listSessions({ status: "active" }))
         .filter((session) => sessionOwnedBy(session.metadata, options.subsidiaryId ?? null)
           && (options.canShowSession?.(session.id) ?? false));
       // 組織別・チャンネル別のコスト行はモニターに載せない。 残量・費用は Discord/Slack に投稿せず、
       // Concordia の WebUI で見る (neco 決定 2026-12-06)。
+      const recentMessages = new Map<string, Awaited<ReturnType<SessionMessagesRepo["list"]>>>();
+      for (const session of active) {
+        if (deps.sessionMessages && options.channelForSession(session.id)) {
+          recentMessages.set(session.id, await deps.sessionMessages.list(session.id, { limit: 50 }));
+        }
+      }
       return {
         sessions: active.flatMap(session => {
           const channelId = options.channelForSession(session.id);
           if (!channelId) return [];
-          const message = deps.sessionMessages?.list(session.id, { limit: 50 }).reverse()
+          const message = recentMessages.get(session.id)?.slice().reverse()
             .find(row => row.author_type === "assistant" && row.content.includes("```cc-progress"));
           const go = readGoalAndGoStatus(session.metadata);
           const waiting = readHumanWait(session.metadata) || deps.hasPendingQuestion?.(session.id);
@@ -212,14 +218,14 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
     },
     // コストの掲示用 snapshot (旧 getCostSnapshot) は撤去した。 残量・費用は Discord/Slack に投稿せず、
     // Concordia の WebUI で見る (neco 決定 2026-12-06)。
-    isSessionActive(sessionId) {
-      return readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo)?.status === "active";
+    async isSessionActive(sessionId) {
+      return (await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo))?.status === "active";
     },
-    isCodexSession(sessionId) {
-      return readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo)?.provider === "codex-cli";
+    async isCodexSession(sessionId) {
+      return (await readSessionRelay(sessionId, deps.sessionsRepo, deps.delegationRepo))?.provider === "codex-cli";
     },
-    getSessionStarter(sessionId) {
-      return firstHumanRequester(deps.sessionsRepo.eventsByKind(sessionId, "inject"));
+    async getSessionStarter(sessionId) {
+      return firstHumanRequester(await deps.sessionsRepo.eventsByKind(sessionId, "inject"));
     },
   };
 }
@@ -228,12 +234,12 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
  * セッション表示に必要な値を DB から投影する。factory のクロージャに閉じ込めず、
  * 依存を引数として明示して各 read model 操作の参照境界を一定に保つ。
  */
-function readSessionRelay(
+async function readSessionRelay(
   sessionId: string,
   sessionsRepo: SessionsRepo,
   delegationRepo: DelegationRunSyncReads,
-): SessionRelayState | null {
-  const session = sessionsRepo.findSession(sessionId);
+): Promise<SessionRelayState | null> {
+  const session = await sessionsRepo.findSession(sessionId);
   if (!session) return null;
   const meta = readSessionMeta(session.metadata);
   const delegationRunId = stringOrNull(meta.delegation_run_id);
@@ -379,11 +385,11 @@ function extractMonologue(summaryMd: string | null | undefined): string | null {
  * 理由と開始時刻は開いている escalation_event から読む
  * (spec/feature/escalation-mode.md §1)。
  */
-function readEscalationStatus(
+async function readEscalationStatus(
   deps: ChatReadModelDeps,
   session: { id: string; escalation_mode?: number },
-): SessionStatusSnapshot["escalation"] {
+): Promise<SessionStatusSnapshot["escalation"]> {
   if ((session.escalation_mode ?? 0) !== 1) return { active: false, reason: null, started_at: null };
-  const open = deps.escalationsRepo?.findOpen(session.id) ?? null;
+  const open = await deps.escalationsRepo?.findOpen(session.id) ?? null;
   return { active: true, reason: open?.reason ?? null, started_at: open?.started_at ?? null };
 }

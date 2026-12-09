@@ -4,7 +4,7 @@
  * 数え方は実の DB (一時の SQLite) で確かめる。
  */
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { companyConfig } from "../../tests/helpers/org-budget-fixtures.js";
 import { OrgBudgetSessionsRepo } from "../db/org-budget-sessions-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -13,29 +13,29 @@ import { buildOrgKeySessionCapRows } from "./org-key-session-caps.js";
 
 const NOW = 1_765_000_000;
 
-function addSession(repo: SessionsRepo, id: string, provider: string, metadata: Record<string, unknown> | null): void {
-  repo.insertSession({
+async function addSession(repo: SessionsRepo, id: string, provider: string, metadata: Record<string, unknown> | null): Promise<void> {
+  await repo.insertSession({
     id, provider: provider as never, repo_path: "/w", repo_origin: null, branch: null, host: "h",
     started_at: NOW, last_seen_at: NOW, transcript_path: null, metadata: metadata ? JSON.stringify(metadata) : null,
   });
 }
 
 describe("OrgBudgetSessionsRepo.activeByCompany", () => {
-  it("counts only active org-key sessions by the budget mark, the same mark the launch check counts", () => {
+  it("counts only active org-key sessions by the budget mark, the same mark the launch check counts", async () => {
     const db = makeTestDb();
-    const repo = new SessionsRepo(db);
-    addSession(repo, "c1", "consult-api", { consult_api: { org_budget: { company_id: "sub1", person_id: "p1" } }, subsidiary_id: "sub1" });
-    addSession(repo, "c2", "consult-api", { consult_api: { org_budget: { company_id: "sub1", person_id: "p2" } } });
+    const repo = new SessionsRepo(testDbPort(db));
+    await addSession(repo, "c1", "consult-api", { consult_api: { org_budget: { company_id: "sub1", person_id: "p1" } }, subsidiary_id: "sub1" });
+    await addSession(repo, "c2", "consult-api", { consult_api: { org_budget: { company_id: "sub1", person_id: "p2" } } });
     // 印の無いセッションは起動前の判定でも数えないので、 画面でも数えない。
-    addSession(repo, "c3", "consult-api", null);
-    addSession(repo, "c5", "consult-api", { subsidiary_id: "sub1" });
-    addSession(repo, "c4", "consult-api", { consult_api: { org_budget: { company_id: "hq" } } });
-    addSession(repo, "ended", "consult-api", { consult_api: { org_budget: { company_id: "sub1" } } });
-    repo.setStatus("ended", "ended", NOW, NOW);
+    await addSession(repo, "c3", "consult-api", null);
+    await addSession(repo, "c5", "consult-api", { subsidiary_id: "sub1" });
+    await addSession(repo, "c4", "consult-api", { consult_api: { org_budget: { company_id: "hq" } } });
+    await addSession(repo, "ended", "consult-api", { consult_api: { org_budget: { company_id: "sub1" } } });
+    await repo.setStatus("ended", "ended", NOW, NOW);
     // 個人契約のセッション (CLI) は、 同じ会社でも数えない。
-    addSession(repo, "cli-hq", "claude", null);
-    addSession(repo, "cli-sub", "claude", { subsidiary_id: "sub1" });
-    addSession(repo, "broken", "consult-api", "{" as never);
+    await addSession(repo, "cli-hq", "claude", null);
+    await addSession(repo, "cli-sub", "claude", { subsidiary_id: "sub1" });
+    await addSession(repo, "broken", "consult-api", "{" as never);
     const counts = new OrgBudgetSessionsRepo(db).activeByCompany();
     expect(Object.fromEntries(counts)).toEqual({ sub1: 2, hq: 1 });
     const repoCounts = new OrgBudgetSessionsRepo(db);

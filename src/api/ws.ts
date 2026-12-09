@@ -99,8 +99,8 @@ function recordedSpawnId(metadata: string | null | undefined): string | null {
  * 秘密を持つセッションでは一致を必須にして乗っ取りを防ぎ、 持たないセッションには
  * 要求しない。 存在しないセッションの claim は従来どおり拒否する。
  */
-export function sessionEnrollmentMatches(repo: SessionsRepo, sessionId: string, supplied: string): boolean {
-  return classifySessionClaim(repo, sessionId, supplied) === "accepted";
+export async function sessionEnrollmentMatches(repo: SessionsRepo, sessionId: string, supplied: string): Promise<boolean> {
+  return await classifySessionClaim(repo, sessionId, supplied) === "accepted";
 }
 
 /**
@@ -119,12 +119,12 @@ export function sessionEnrollmentMatches(repo: SessionsRepo, sessionId: string, 
  */
 export type SessionClaimVerdict = "accepted" | "unknown-session" | "enrollment-mismatch";
 
-export function classifySessionClaim(
+export async function classifySessionClaim(
   repo: SessionsRepo,
   sessionId: string,
   supplied: string,
-): SessionClaimVerdict {
-  const row = repo.findSession(sessionId);
+): Promise<SessionClaimVerdict> {
+  const row = await repo.findSession(sessionId);
   if (!row) return "unknown-session";
   const expected = recordedSpawnId(row.metadata);
   // 壊れた metadata を手動セッションとみなすと、記録済み秘密の破損が認証迂回になる。
@@ -166,10 +166,19 @@ export function attachWsServer(
   // sockets GC normally.
   const clientSession = new WeakMap<WebSocket, string | null>();
 
+  // 配信は届いた順に 1 本ずつ通す。 inject の関所は DB を読む (非同期) ので、 その間に後の event が
+  // 先に届かないよう、 すべての event を同じ列に並べる。
+  let delivery: Promise<void> = Promise.resolve();
   const unsub = eventBus.subscribe((ev) => {
+    delivery = delivery
+      .then(() => deliver(ev))
+      .catch((err) => log.warn({ err: (err as Error).message, type: ev.type }, "ws broadcast failed"));
+  });
+
+  const deliver = async (ev: ConcordiaEvent): Promise<void> => {
     // Observers still receive the original event. Only command delivery to the
     // agent is suppressed, immediately before touching its transport.
-    if(ev.type === "session.inject" && !eventBus.canDeliverInject(ev)) return;
+    if(ev.type === "session.inject" && !(await eventBus.canDeliverInject(ev))) return;
     const eventType = (ev as { type?: unknown }).type;
     if (!isConcordiaEventType(eventType)) {
       log.warn({ type: eventType }, "unknown event skipped for ws broadcast");
@@ -185,18 +194,28 @@ export function attachWsServer(
       }
       try { client.send(data); } catch { /* swallow */ }
     }
-  });
+  };
 
   wss.on("connection", (ws, req) => {
+    // 'error' ハンドラと close の検知は await より前に同期で付ける。 セッション確認や
+    // ws_clients の加算は DB 口を通す非同期処理になったため、 その間に socket が
+    // ECONNRESET や切断を起こしうる。 'error' が未捕捉だと EventEmitter が throw して
+    // プロセスごと落ち、 close を取り逃がすと ws_clients が加算されたまま残る。
+    attachWsSocketErrorHandler(ws);
+    let closed = false;
+    ws.once("close", () => { closed = true; });
+    void setupConnection(ws, req, () => closed).catch((err: unknown) => {
+      log.warn({ err: (err as Error).message }, "ws connection setup failed");
+      try { ws.close(1011, "connection setup failed"); } catch { /* swallow */ }
+    });
+  });
+
+  async function setupConnection(ws: WebSocket, req: IncomingMessage, isClosed: () => boolean): Promise<void> {
     const sessionId = readSessionId(req);
     if (sessionId && sessionsRepo) {
-      const verdict = classifySessionClaim(sessionsRepo, sessionId, readEnrollment(req));
+      const verdict = await classifySessionClaim(sessionsRepo, sessionId, readEnrollment(req));
       if (verdict !== "accepted") {
-        // 拒否する socket にも 'error' ハンドラを先に付ける。 close() 後も TCP の
-        // 後始末で ECONNRESET 等が飛びうるが、 'error' が未捕捉だと EventEmitter が
-        // throw してプロセスごと落ちる (wss の 'error' は server 用で socket を拾わない)。
-        // 拒否経路こそリトライで最も高頻度に踏まれるため、 ここを裸にしない。
-        attachWsSocketErrorHandler(ws);
+        // 拒否経路はリトライで最も高頻度に踏まれる。 'error' ハンドラは接続直後に付け済み。
         if (verdict === "unknown-session") {
           // 認証失敗ではなく宛先違い。 リトライしても永久に通らないので、 クライアントが
           // 諦められるよう理由を close reason にも載せる。
@@ -209,25 +228,50 @@ export function attachWsServer(
         return;
       }
     }
+    // 確認の間に切れた socket は登録しない (加算すると減算する close が二度と来ない)。
+    if (isClosed()) return;
     clientSession.set(ws, sessionId);
     if (sessionId) wsReceivers.opened(sessionId);
     log.debug({ clients: wss.clients.size, sessionId }, "ws connected");
     let registered = false;
+    let ping: ReturnType<typeof setInterval> | null = null;
+    const unregister = (): void => {
+      if (!registered || !sessionId || !sessionsRepo) return;
+      registered = false;
+      void sessionsRepo.decrementWsClients(sessionId).then(
+        (after) => log.debug({ sessionId, ws_clients: after }, "ws session unregistered"),
+        (err: unknown) => log.warn({ err: (err as Error).message, sessionId }, "decrementWsClients failed"),
+      );
+    };
+    const release = (): void => {
+      if (ping) clearInterval(ping);
+      clientSession.delete(ws);
+      if (sessionId) wsReceivers.closed(sessionId);
+      unregister();
+      log.debug({ clients: wss.clients.size }, "ws closed");
+    };
+    ws.on("close", release);
     if (sessionId && sessionsRepo) {
       try {
-        const after = sessionsRepo.incrementWsClients(sessionId);
+        const after = await sessionsRepo.incrementWsClients(sessionId);
         registered = after > 0;
         log.debug({ sessionId, ws_clients: after }, "ws session registered");
+        // 加算の間に切れていたら、 close の release は加算前に走り終えている。 加算分だけここで戻す。
+        if (isClosed()) {
+          unregister();
+          return;
+        }
         // agent-client の WS 再接続は生存の証拠。 backend 再起動 (resetAllWsClients)
         // や一時切断で lost に落ちた健全セッションをここで active へ戻す。
         if (registered) {
-          const session = sessionsRepo.findSession(sessionId);
-          if (session) reviveIfLost(sessionsRepo, session, Math.floor(Date.now() / 1000));
+          const session = await sessionsRepo.findSession(sessionId);
+          if (session) await reviveIfLost(sessionsRepo, session, Math.floor(Date.now() / 1000));
         }
       } catch (err) {
         log.warn({ err: (err as Error).message, sessionId }, "incrementWsClients failed");
       }
     }
+    if (isClosed()) return;
     const hello = JSON.stringify(toWsHelloFrame({
       ts: Math.floor(Date.now() / 1000),
       session_id: sessionId,
@@ -236,12 +280,11 @@ export function attachWsServer(
     try { ws.send(hello); } catch { /* swallow */ }
 
     let alive = true;
-    attachWsSocketErrorHandler(ws);
     ws.on("pong", () => { alive = true; });
-    const ping = setInterval(() => {
+    ping = setInterval(() => {
       if (!alive) {
         try { ws.terminate(); } catch { /* swallow */ }
-        clearInterval(ping);
+        if (ping) clearInterval(ping);
         return;
       }
       alive = false;
@@ -253,22 +296,7 @@ export function attachWsServer(
         try { ws.send(JSON.stringify(heartbeat)); } catch { /* Native heartbeat still detects closure. */ }
       }
     }, PING_INTERVAL_MS);
-
-    ws.on("close", () => {
-      clearInterval(ping);
-      clientSession.delete(ws);
-      if (sessionId) wsReceivers.closed(sessionId);
-      if (registered && sessionId && sessionsRepo) {
-        try {
-          const after = sessionsRepo.decrementWsClients(sessionId);
-          log.debug({ sessionId, ws_clients: after }, "ws session unregistered");
-        } catch (err) {
-          log.warn({ err: (err as Error).message, sessionId }, "decrementWsClients failed");
-        }
-      }
-      log.debug({ clients: wss.clients.size }, "ws closed");
-    });
-  });
+  }
 
   return {
     close: () => {

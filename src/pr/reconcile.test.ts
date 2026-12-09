@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
@@ -8,12 +8,12 @@ import {
   startPrReconciler,
 } from "./reconcile.js";
 
-function makeDeps() {
+async function makeDeps() {
   const db = makeTestDb();
   const prs = new PrRecordsRepo(db);
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const tasks = new TasksRepo(db);
-  sessions.insertSession({
+  await sessions.insertSession({
     id: "session-1",
     provider: "codex-cli",
     repo_path: "/work/Concordia",
@@ -38,7 +38,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
   });
 
   it("enqueues a report-only notice when a session-authored PR turns green", async () => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 10,
@@ -70,7 +70,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
   });
 
   it("enqueues a report-only notice when a session-authored PR turns red", async () => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 11,
@@ -100,7 +100,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
   });
 
   it("does not enqueue repeatedly while CI status is unchanged", async () => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 12,
@@ -127,7 +127,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
   });
 
   it("enqueues Revisor after ordinary CI succeeds for a Cc-authored PR", async () => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 13,
@@ -174,7 +174,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
   });
 
   it("requests verification only for a Revisor autofix head", async () => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 15,
@@ -248,7 +248,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
     isCrossRepository,
     checks,
   }) => {
-    const deps = makeDeps();
+    const deps = await makeDeps();
     deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 14,

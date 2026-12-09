@@ -28,7 +28,7 @@ afterEach(() => { for (const off of unsubscribers.splice(0)) off(); vi.useRealTi
 
 async function setup() {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
   await projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
   const settings = new Map<string, string>();
@@ -80,7 +80,7 @@ describe("daily-goal-run wiring", () => {
     const env = await setup();
     const goal = await register(env);
     expect(goal.status).toBe("running");
-    expect(env.sessions.findAllActive()).toEqual([]);
+    expect(await env.sessions.findAllActive()).toEqual([]);
 
     await env.runtime.service.tick(after(30));
     expect(env.judge.calls).toBe(0);

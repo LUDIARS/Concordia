@@ -29,13 +29,13 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
 
   beforeEach(() => {
     const db = makeTestDb();
-    sessions = new SessionsRepo(db);
+    sessions = new SessionsRepo(testDbPort(db));
     delegation = new DelegationRepo(testDbPort(db));
-    transcriptLogs = new TranscriptLogsRepo(db);
+    transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     readModel = makeChatReadModel({
       chatRepo: new ChatRepo(db),
       sessionsRepo: sessions,
-      sessionTaskRecordsRepo: new SessionTaskRecordsRepo(db),
+      sessionTaskRecordsRepo: new SessionTaskRecordsRepo(testDbPort(db)),
       tasksRepo: new TasksRepo(db),
       prRecordsRepo: new PrRecordsRepo(db),
       delegationRepo: new DelegationRunSyncReader(db),
@@ -44,7 +44,7 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
 
   // 2026-12-06 (neco 決定): 状態カード (Discord) に費用を出さない。 費用は WebUI で見る。
   it("状態カードの snapshot に費用 (costBadge) を含めない", async () => {
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "codex-sdk-session",
       provider: "codex-sdk",
       repo_path: "E:/Document/Ars/Concordia",
@@ -93,7 +93,7 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       effective_model: "gpt-5.6-sol",
       effort_level: "xhigh",
     });
-    sessions.insertSession({
+    await sessions.insertSession({
       id: "runtime-reviewed-session",
       provider: "codex-cli",
       repo_path: "E:/Document/Ars/Concordia",
@@ -110,14 +110,14 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       }),
     });
 
-    expect(readModel.getSessionRelayState("runtime-reviewed-session")).toMatchObject({
+    expect(await readModel.getSessionRelayState("runtime-reviewed-session")).toMatchObject({
       model: "gpt-5.6-terra",
       effortLevel: "medium",
     });
   });
 
-  it("Castra root ではなく claim 済みの子プロジェクトを状態カードの Repo として表示する", () => {
-    sessions.insertSession({
+  it("Castra root ではなく claim 済みの子プロジェクトを状態カードの Repo として表示する", async () => {
+    await sessions.insertSession({
       id: "castra-root-session",
       provider: "codex-cli",
       repo_path: "E:/Document/Ars",
@@ -131,7 +131,7 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       target_project: "E:/Document/Ars/Concordia",
     });
 
-    expect(readModel.getSessionRelayState("castra-root-session")?.repoPath)
+    expect((await readModel.getSessionRelayState("castra-root-session"))?.repoPath)
       .toBe("E:/Document/Ars/Concordia");
   });
 });

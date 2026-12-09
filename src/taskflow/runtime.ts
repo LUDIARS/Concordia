@@ -63,7 +63,7 @@ export class TaskflowRuntime {
     const goalOutcome = await runGoalMachine({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs, confirm: this.deps.confirm, revisor: this.deps.revisor, mentionUserId: this.deps.mentionUserId() });
     const residualOutcome = await checkResidual({ sessionId, sessions: this.deps.sessions, store: this.deps.store, mentionUserId: this.deps.mentionUserId(), hasPendingQuestion: this.deps.hasPendingQuestion });
     if (!run.child_session_id) return;
-    finishAutonomousTaskflow({
+    await finishAutonomousTaskflow({
       sessionId,
       sessions: this.deps.sessions,
       taskflowRun: run,
@@ -92,7 +92,7 @@ export class TaskflowRuntime {
         void this.handleProjectWorkMerge(event.target_session_id)
           .catch((error: unknown) => log.warn(
             `project work merge delivery failed for ${event.target_session_id}: ${error instanceof Error ? error.name : "unknown"}`));
-        void this.handleRevisorNotice(event.target_session_id).catch((error: unknown) => this.reportFailure(event.target_session_id, "revisor-notice", error));
+        return this.handleRevisorNotice(event.target_session_id).catch((error: unknown) => this.reportFailure(event.target_session_id, "revisor-notice", error));
       }
     });
     const ladder = this.deps.endSession ? startTeardownLadderWatch({ sessions: this.deps.sessions, endSession: this.deps.endSession }) : null;
@@ -116,12 +116,12 @@ export class TaskflowRuntime {
     // 先に「マージ済みか」だけを確かめる。 failed / action_required の通知でゴール判断を
     // 走らせると、 判断途中の notify (pr-decision メンション等) が修正待ちのセッションに
     // 二重で刺さる。 マージ済みの時だけ本経路 (confirm キュー + 残作業) へ合流する。
-    const pr = findSessionPr({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs });
+    const pr = await findSessionPr({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs });
     const localPr = this.deps.revisor
       ? await findSessionLocalPr({ sessionId, sessions: this.deps.sessions, revisor: this.deps.revisor })
       : null;
     if (pr?.state !== "merged" && localPr?.status !== "merged") return;
-    const session = this.deps.sessions.findSession(sessionId);
+    const session = await this.deps.sessions.findSession(sessionId);
     if (session && this.deps.store.updateStatus) {
       const subsidiaryId = readSubsidiaryId(session.metadata);
       const tasks = await this.deps.store.findForProject(sessionWorkingRepoPath(session), ["delegated"], subsidiaryId);
@@ -136,22 +136,22 @@ export class TaskflowRuntime {
     const goalOutcome = await runGoalMachine({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs, confirm: this.deps.confirm, revisor: this.deps.revisor, mentionUserId: this.deps.mentionUserId() });
     const residualOutcome = await checkResidual({ sessionId, sessions: this.deps.sessions, store: this.deps.store, mentionUserId: this.deps.mentionUserId(), hasPendingQuestion: this.deps.hasPendingQuestion });
     if (!taskflowRun) return;
-    finishAutonomousTaskflow({ sessionId, sessions: this.deps.sessions, taskflowRun, goalOutcome, residualOutcome, hasPendingQuestion: this.deps.hasPendingQuestion });
+    await finishAutonomousTaskflow({ sessionId, sessions: this.deps.sessions, taskflowRun, goalOutcome, residualOutcome, hasPendingQuestion: this.deps.hasPendingQuestion });
   }
 
   private async handleInteractiveCompletion(sessionId: string): Promise<void> {
     await syncSessionPrEvidence({ ...this.deps, sessionId });
     // The answer to an automatic confirmation is not new human work. Avoid both
     // repeated completion/PR questions and another residual sweep until input arrives.
-    if (isWaitingForHumanResponse(this.deps.sessions, sessionId)) return;
+    if (await isWaitingForHumanResponse(this.deps.sessions, sessionId)) return;
     if (await this.deps.delegation.findRunByChildSession(sessionId)) return;
-    const events = this.deps.sessions.recentEvents(sessionId, 100);
+    const events = await this.deps.sessions.recentEvents(sessionId, 100);
     const latest = events.find((event) => event.kind === "final_answer" || event.kind === "summary");
     let payload: Record<string, unknown> = {};
     try { payload = latest ? JSON.parse(latest.payload) as Record<string, unknown> : {}; } catch { /* empty */ }
     const finalText = [payload.text, payload.summary].find((value): value is string => typeof value === "string") ?? "";
     const commandText = events.map((event) => event.payload).join("\n");
-    const pr = findSessionPr({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs });
+    const pr = await findSessionPr({ sessionId, sessions: this.deps.sessions, prs: this.deps.prs });
     // Revisor 運用は push しないため、 GitHub PR も push 痕跡も無い実装完了が普通に
     // 起きる。 local PR の状態を completion 黒箱の prState として補完しないと、
     // seed rule (push/diff 無し → not-implementation) に誤って落ちる。
@@ -159,7 +159,7 @@ export class TaskflowRuntime {
       ? await findSessionLocalPr({ sessionId, sessions: this.deps.sessions, revisor: this.deps.revisor })
       : null;
     const localPrState = localPr?.status === "merged" ? "merged" : localPr ? "open" : null;
-    const report = this.deps.sessions.findReport(sessionId);
+    const report = await this.deps.sessions.findReport(sessionId);
     let bullets = 0;
     try { bullets = report ? JSON.parse(report.bullets).length : 0; } catch { bullets = report?.bullets.split("\n").filter(Boolean).length ?? 0; }
     const decision = await this.completion.decide({
@@ -177,17 +177,17 @@ export class TaskflowRuntime {
   }
 
   /** @implements CC-TF-ERROR-01 */
-  private reportFailure(sessionId: string, operation: TaskflowFailureOperation, error: unknown): void {
+  private async reportFailure(sessionId: string, operation: TaskflowFailureOperation, error: unknown): Promise<void> {
     const failure = describeTaskflowFailure(error);
     log.warn({ session_id: sessionId, operation, ...taskflowFailureLogFields(failure, error) }, "taskflow operation failed");
     const ts = Math.floor(Date.now() / 1000);
     try {
-      recordTaskflowFailure(this.deps.sessions, sessionId, operation, failure, ts);
+      await recordTaskflowFailure(this.deps.sessions, sessionId, operation, failure, ts);
       eventBus.emit({ type: "session.event", session_id: sessionId, kind: "taskflow.failure", ts });
     } catch (recordError) {
       log.warn({ session_id: sessionId, operation, ...taskflowFailureLogFields(describeTaskflowFailure(recordError), recordError) }, "taskflow failure recording failed");
     }
-    if (!claimHumanResponseConfirmation(this.deps.sessions, sessionId)) return;
+    if (!await claimHumanResponseConfirmation(this.deps.sessions, sessionId)) return;
     notifyUserDecision({ kind: "question", targetSessionId: sessionId, mentionUserId: this.deps.mentionUserId(),
       text: `タスクワークフローの判定を停止しました。[${failure.code}] ${failure.message}` });
   }

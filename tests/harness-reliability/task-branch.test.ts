@@ -37,8 +37,8 @@ describe("registered checkout decides the task-branch boundary", () => {
   it("reads the registered checkout separately in the service", async () => {
     const db = makeTestDb();
     try {
-      const sessions = new SessionsRepo(db);
-      sessions.insertSession({ id: "reg-test", provider: "claude-code", repo_path: main, repo_origin: null,
+      const sessions = new SessionsRepo(testDbPort(db));
+      await sessions.insertSession({ id: "reg-test", provider: "claude-code", repo_path: main, repo_origin: null,
         branch: "fix/gate", host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
       const snapshots: Record<string, typeof appRepo | typeof inWorktree | typeof outside> = { [main]: appRepo, [worktree]: inWorktree, [elsewhere]: outside };
       const service = new TaskBranchService(sessions, async (cwd) => snapshots[resolve(cwd)]!);
@@ -60,17 +60,17 @@ describe("Castra-rooted registration is checked in the target project (TB-CASTRA
   const inWorktree = { repo: appWt, branch: "fix/gate", mainExists: true, commonDir: appRepo.commonDir };
   const snapshots: Record<string, typeof rootRepo | typeof inWorktree> = { [root]: rootRepo, [app]: appRepo, [appWt]: inWorktree };
 
-  function gateFor(branch: string, targetProject: string | null) {
+  async function gateFor(branch: string, targetProject: string | null) {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({ id: "castra-test", provider: "claude-code", repo_path: root, repo_origin: null, branch,
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({ id: "castra-test", provider: "claude-code", repo_path: root, repo_origin: null, branch,
       host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, target_project: targetProject });
     const service = new TaskBranchService(sessions, async (cwd) => snapshots[resolve(cwd)]!, undefined, undefined, () => [root]);
     return { gate: (action: { tool: string; command?: string; cwd: string }) => service.gate("castra-test", action), close: () => db.close() };
   }
 
   it("treats a command from the root as outside work when the target holds the registered branch", async () => {
-    const { gate, close } = gateFor("fix/gate", app);
+    const { gate, close } = await gateFor("fix/gate", app);
     try {
       expect(await gate({ tool: "Bash", command: "node build.mjs", cwd: root })).toBeNull();
       expect(await gate({ tool: "Edit", cwd: appWt })).toBeNull();
@@ -81,21 +81,21 @@ describe("Castra-rooted registration is checked in the target project (TB-CASTRA
   });
 
   it("still denies when the target does not hold the branch either", async () => {
-    const { gate, close } = gateFor("mtdev", app);
+    const { gate, close } = await gateFor("mtdev", app);
     try {
       expect((await gate({ tool: "Bash", command: "node build.mjs", cwd: root }))?.rule).toBe("task-branch");
     } finally { close(); }
   });
 
   it("keeps the plain root registration when the root itself holds the branch", async () => {
-    const { gate, close } = gateFor("main", app);
+    const { gate, close } = await gateFor("main", app);
     try {
       expect(await gate({ tool: "Edit", cwd: root })).toBeNull();
     } finally { close(); }
   });
 
   it("does not retarget a session without a target project", async () => {
-    const { gate, close } = gateFor("fix/gate", null);
+    const { gate, close } = await gateFor("fix/gate", null);
     try {
       expect((await gate({ tool: "Bash", command: "node build.mjs", cwd: root }))?.rule).toBe("task-branch");
     } finally { close(); }
@@ -146,20 +146,20 @@ describe("submitted work boundary", () => {
   it("persists submission, rejects stale classifications and enforces the API gate", async () => {
     const db = makeTestDb();
     try {
-      const sessions = new SessionsRepo(db);
-      sessions.insertSession({ id: "task-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
+      const sessions = new SessionsRepo(testDbPort(db));
+      await sessions.insertSession({ id: "task-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
         branch: submitted.branch, host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: '{"unrelated":true}' });
-      sessions.patchSession("task-test", { current_task: submitted.task });
-      sessions.mergeMetadata("task-test", { declared_task: submitted.task });
+      await sessions.patchSession("task-test", { current_task: submitted.task });
+      await sessions.mergeMetadata("task-test", { declared_task: submitted.task });
       const service = new TaskBranchService(sessions, async () => ({ repo: submitted.repo, branch: submitted.branch, mainExists: true }));
-      service.submitted("task-test", submitted, submitted.pr);
-      const older = service.beginClassification("task-test");
-      const newer = service.beginClassification("task-test");
-      service.classify("task-test", older, "same-task");
-      expect(service.read("task-test")?.relation).toBe("unknown");
-      service.classify("task-test", newer, "same-task");
+      await service.submitted("task-test", submitted, submitted.pr);
+      const older = (await service.beginClassification("task-test"))!;
+      const newer = (await service.beginClassification("task-test"))!;
+      await service.classify("task-test", older, "same-task");
+      expect((await service.read("task-test"))?.relation).toBe("unknown");
+      await service.classify("task-test", newer, "same-task");
       expect(await service.gate("task-test", { tool: "Edit", cwd: submitted.repo })).toBeNull();
-      sessions.mergeMetadata("task-test", { declared_task: "UI colors" });
+      await sessions.mergeMetadata("task-test", { declared_task: "UI colors" });
       const app = new Hono();
       app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)), taskBranches: service }));
       const response = await app.request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session_id: "task-test", action: { tool: "Edit", cwd: submitted.repo, branch: submitted.branch, filePath: resolve("fixture/a.ts") } }) });
@@ -167,7 +167,7 @@ describe("submitted work boundary", () => {
       const verdict = await response.json() as { blocked: boolean; hits: { rule: string }[] };
       expect(verdict.blocked).toBe(true);
       expect(verdict.hits.some(hit => hit.rule === "submitted-task-boundary")).toBe(true);
-      expect(JSON.parse(sessions.findSession("task-test")!.metadata!).unrelated).toBe(true);
+      expect(JSON.parse((await sessions.findSession("task-test"))!.metadata!).unrelated).toBe(true);
       expect(await service.gate("task-test", { tool: "Bash", command: "git status" })).toBeNull();
     } finally { db.close(); }
   });
@@ -195,48 +195,48 @@ describe("submitted work boundary", () => {
 describe("merged submission releases the boundary (TB-MERGED)", () => {
   const edit = { tool: "Edit", cwd: submitted.repo };
 
-  function setup(state: (pr: string) => Promise<SubmittedPrState>) {
+  async function setup(state: (pr: string) => Promise<SubmittedPrState>) {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({ id: "merged-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({ id: "merged-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
       branch: submitted.branch, host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: '{"unrelated":true}' });
-    sessions.patchSession("merged-test", { current_task: "next task" });
+    await sessions.patchSession("merged-test", { current_task: "next task" });
     const service = new TaskBranchService(sessions, async () => ({ repo: submitted.repo, branch: submitted.branch, mainExists: true }), undefined, state);
-    service.submitted("merged-test", submitted, submitted.pr);
+    await service.submitted("merged-test", submitted, submitted.pr);
     return { db, sessions, service };
   }
 
   it("releases the boundary once the submitted PR is merged", async () => {
     const asked: string[] = [];
-    const { db, sessions, service } = setup(async (pr) => { asked.push(pr); return "merged"; });
+    const { db, sessions, service } = (await setup(async (pr) => { asked.push(pr); return "merged"; }));
     try {
       expect(await service.gate("merged-test", edit)).toBeNull();
       expect(asked).toEqual([submitted.pr]);
-      expect(service.read("merged-test")).toBeNull();
-      expect(JSON.parse(sessions.findSession("merged-test")!.metadata!).unrelated).toBe(true);
+      expect(await service.read("merged-test")).toBeNull();
+      expect(JSON.parse((await sessions.findSession("merged-test"))!.metadata!).unrelated).toBe(true);
     } finally { db.close(); }
   });
 
   it("keeps the boundary while the PR is unmerged or unreadable", async () => {
     for (const state of ["unmerged", "unknown"] as const) {
-      const { db, service } = setup(async () => state);
+      const { db, service } = await setup(async () => state);
       try {
         expect((await service.gate("merged-test", edit))?.rule).toBe("submitted-task-boundary");
-        expect(service.read("merged-test")?.pr).toBe(submitted.pr);
+        expect((await service.read("merged-test"))?.pr).toBe(submitted.pr);
       } finally { db.close(); }
     }
   });
 
   it("keeps a newer submission recorded while the state was being read", async () => {
     let target: TaskBranchService | undefined;
-    const { db, service } = setup(async () => {
-      target?.submitted("merged-test", submitted, "pr-2");
+    const { db, service } = (await setup(async () => {
+      await target?.submitted("merged-test", submitted, "pr-2");
       return "merged";
-    });
+    }));
     target = service;
     try {
       expect((await service.gate("merged-test", edit))?.rule).toBe("submitted-task-boundary");
-      expect(service.read("merged-test")?.pr).toBe("pr-2");
+      expect((await service.read("merged-test"))?.pr).toBe("pr-2");
     } finally { db.close(); }
   });
 });
@@ -271,29 +271,29 @@ describe("submitted boundary follows the declared task (TB-DECLARED)", () => {
   it("records the declared task and label, and releases the gate on a direct PR reference", async () => {
     const db = makeTestDb();
     try {
-      const sessions = new SessionsRepo(db);
-      sessions.insertSession({ id: "decl-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
+      const sessions = new SessionsRepo(testDbPort(db));
+      await sessions.insertSession({ id: "decl-test", provider: "claude-code", repo_path: submitted.repo, repo_origin: null,
         branch: submitted.branch, host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
-      sessions.mergeMetadata("decl-test", { declared_task: "Astra With Sidecar 実装" });
-      sessions.patchSession("decl-test", { current_task: "次の作業の指示" });
-      expect(readDeclaredTask(sessions.findSession("decl-test")!)).toBe("Astra With Sidecar 実装");
+      await sessions.mergeMetadata("decl-test", { declared_task: "Astra With Sidecar 実装" });
+      await sessions.patchSession("decl-test", { current_task: "次の作業の指示" });
+      expect(readDeclaredTask((await sessions.findSession("decl-test"))!)).toBe("Astra With Sidecar 実装");
       const service = new TaskBranchService(sessions, async () => ({ repo: submitted.repo, branch: submitted.branch, mainExists: true }));
-      service.submitted("decl-test", { repo: submitted.repo, branch: submitted.branch, label: labelled.label }, "pr-1");
-      expect(service.read("decl-test")).toMatchObject({ task: "Astra With Sidecar 実装", declared: true, label: labelled.label });
+      await service.submitted("decl-test", { repo: submitted.repo, branch: submitted.branch, label: labelled.label }, "pr-1");
+      expect(await service.read("decl-test")).toMatchObject({ task: "Astra With Sidecar 実装", declared: true, label: labelled.label });
 
       // 指示の要約が変わっても、宣言タスクが同じなら境界の同一性は保たれる。
-      sessions.patchSession("decl-test", { current_task: "PR 2150 の修正を続けて" });
+      await sessions.patchSession("decl-test", { current_task: "PR 2150 の修正を続けて" });
       const decided = service.beginClassification("decl-test", "PR 2150 の修正を続けて");
-      expect(decided).toMatchObject({ relation: "same-task", decided: true });
+      expect(await decided).toMatchObject({ relation: "same-task", decided: true });
       expect(await service.gate("decl-test", { tool: "Edit", cwd: submitted.repo })).toBeNull();
 
       // 別の指示は分類待ちに戻る。
-      expect(service.beginClassification("decl-test", "色を変えて")?.decided).toBeUndefined();
+      expect((await service.beginClassification("decl-test", "色を変えて"))?.decided).toBeUndefined();
       expect((await service.gate("decl-test", { tool: "Edit", cwd: submitted.repo }))?.rule).toBe("submitted-task-boundary");
 
       // 宣言そのものを別の作業へ変えたら、分類結果に関係なく拒否する。
-      sessions.mergeMetadata("decl-test", { declared_task: "別の機能" });
-      service.beginClassification("decl-test", "PR 2150 の修正を続けて");
+      await sessions.mergeMetadata("decl-test", { declared_task: "別の機能" });
+      await service.beginClassification("decl-test", "PR 2150 の修正を続けて");
       expect((await service.gate("decl-test", { tool: "Edit", cwd: submitted.repo }))?.reason).toContain("別作業");
     } finally { db.close(); }
   });
@@ -317,10 +317,10 @@ describe("finished work registration returns home (TB-HOME)", () => {
     expect(homeRegistration({ registered, registeredRepo: null, acting: outside, home: null, merged: true })).toBeNull();
   });
 
-  function setup(snapshots: Record<string, unknown>, state?: (pr: string) => Promise<SubmittedPrState>) {
+  async function setup(snapshots: Record<string, unknown>, state?: (pr: string) => Promise<SubmittedPrState>) {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({ id: "home-test", provider: "claude-code", repo_path: worktree, repo_origin: null,
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({ id: "home-test", provider: "claude-code", repo_path: worktree, repo_origin: null,
       branch: "fix/done", host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: '{"unrelated":true}' });
     const service = new TaskBranchService(sessions, async (cwd) => {
       const snap = snapshots[resolve(cwd)];
@@ -331,7 +331,7 @@ describe("finished work registration returns home (TB-HOME)", () => {
   }
 
   it("remembers home while the worktree exists and restores the registration after it is removed", async () => {
-    const { db, sessions, service, snapshots } = setup({ [home]: homeSnap(), [worktree]: { ...homeSnap(), repo: worktree, branch: "fix/done" }, [workspace]: outside });
+    const { db, sessions, service, snapshots } = await setup({ [home]: homeSnap(), [worktree]: { ...homeSnap(), repo: worktree, branch: "fix/done" }, [workspace]: outside });
     try {
       expect(await service.gate("home-test", { tool: "Bash", command: "node build.mjs", cwd: workspace })).toBeNull();
       delete snapshots[worktree];
@@ -339,7 +339,7 @@ describe("finished work registration returns home (TB-HOME)", () => {
       const hit = await service.gate("home-test", { tool: "Bash", command: "node build.mjs", cwd: workspace });
       expect(hit?.rule).toBe("task-branch-restored");
       expect(hit?.decision).toBe("warn");
-      const row = sessions.findSession("home-test")!;
+      const row = (await sessions.findSession("home-test"))!;
       expect([resolve(row.repo_path), row.branch]).toEqual([home, "main"]);
       expect(JSON.parse(row.metadata!).unrelated).toBe(true);
       expect(await service.gate("home-test", { tool: "Bash", command: "node build.mjs", cwd: workspace })).toBeNull();
@@ -347,14 +347,14 @@ describe("finished work registration returns home (TB-HOME)", () => {
   });
 
   it("keeps denying when home is unknown, and an edit outside home stays denied after restoring", async () => {
-    const unknown = setup({ [workspace]: outside });
+    const unknown = await setup({ [workspace]: outside });
     try {
       expect((await unknown.service.gate("home-test", { tool: "Bash", command: "node build.mjs", cwd: workspace }))?.rule).toBe("task-branch");
-      expect(unknown.sessions.findSession("home-test")!.branch).toBe("fix/done");
+      expect((await unknown.sessions.findSession("home-test"))!.branch).toBe("fix/done");
     } finally { unknown.db.close(); }
-    const known = setup({ [home]: homeSnap("main", false), [workspace]: outside });
+    const known = await setup({ [home]: homeSnap("main", false), [workspace]: outside });
     try {
-      known.sessions.mergeMetadata("home-test", { task_branch_home: { [worktree]: home } });
+      await known.sessions.mergeMetadata("home-test", { task_branch_home: { [worktree]: home } });
       const hit = await known.service.gate("home-test", { tool: "Edit", cwd: workspace });
       expect(hit?.decision).toBe("deny");
       expect(hit?.reason).toContain("戻しました");
@@ -364,11 +364,11 @@ describe("finished work registration returns home (TB-HOME)", () => {
   it("returns home after the submitted PR merged and the session works in the main checkout", async () => {
     const merged = homeSnap("main", true);
     const run = async (state: SubmittedPrState) => {
-      const ctx = setup({ [home]: merged, [worktree]: { ...merged, repo: worktree, branch: "fix/done" } }, async () => state);
+      const ctx = await setup({ [home]: merged, [worktree]: { ...merged, repo: worktree, branch: "fix/done" } }, async () => state);
       try {
-        ctx.service.submitted("home-test", { repo: worktree, branch: "fix/done" }, "pr-9");
+        await ctx.service.submitted("home-test", { repo: worktree, branch: "fix/done" }, "pr-9");
         const hit = await ctx.service.gate("home-test", { tool: "Edit", cwd: home });
-        return [hit?.rule, ctx.sessions.findSession("home-test")!.branch];
+        return [hit?.rule, (await ctx.sessions.findSession("home-test"))!.branch];
       } finally { ctx.db.close(); }
     };
     expect(await run("merged")).toEqual(["task-branch-restored", "main"]);

@@ -9,7 +9,7 @@ function fresh() {
   const db = makeTestDb();
   return {
     db,
-    sessions: new SessionsRepo(db),
+    sessions: new SessionsRepo(testDbPort(db)),
     tasks: new TasksRepo(db),
   };
 }

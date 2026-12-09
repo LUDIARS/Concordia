@@ -9,6 +9,7 @@ import type { RelayDropCounts, RelayDropRecorder } from "./drop-recorder.js";
 import { isFailureDrop } from "./drop-reasons.js";
 import { judgeRelayStall, RELAY_STALL_GRACE_SEC, RELAY_STALL_WINDOW_SEC, type RelayStallJudgement } from "./stall-policy.js";
 import type { RelayStallRepo } from "./stall-repo.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 /** 停止なのに失敗の分類が 1 件も無いときの理由 (原因の断定ではない)。 */
 export const UNKNOWN_NO_DROP_RECORD = "unknown_no_drop_record";
@@ -36,16 +37,16 @@ export interface RelayHealthSnapshot {
 
 const STATE_ORDER = { stalled: 0, pending: 1, ok: 2 } as const;
 
-export function buildRelayHealthSnapshot(input: {
+export async function buildRelayHealthSnapshot(input: {
   repo: RelayStallRepo;
   drops: Pick<RelayDropRecorder, "forSession" | "totals">;
   nowSec: number;
   /** 指定があれば、 担当のセッションだけを見る。 */
-  include?: (sessionId: string) => boolean;
-}): RelayHealthSnapshot {
+  include?: (sessionId: string) => Awaitable<boolean>;
+}): Promise<RelayHealthSnapshot> {
   const sessions: RelaySessionHealth[] = [];
   for (const bound of input.repo.listBoundSessions()) {
-    if (input.include && !input.include(bound.sessionId)) continue;
+    if (input.include && !await input.include(bound.sessionId)) continue;
     const lastDeliveredTs = input.repo.lastDeliveredTs(bound.sessionId);
     const judgement = judgeRelayStall({
       nowSec: input.nowSec,

@@ -41,6 +41,7 @@ import type {
   ConsultTurn,
   ConsultTurnOutcome,
 } from "./consult-api-types.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 
 export interface ConsultTranscriptFrame {
   kind: "text";
@@ -69,11 +70,11 @@ export interface ConsultTurnBudgetPort {
 }
 
 export interface ConsultApiRunnerPorts {
-  findSession(id: string): SessionRow | null;
+  findSession(id: string): Awaitable<SessionRow | null>;
   /** そのセッションの transcript (古い順、 全件)。 */
-  transcript(sessionId: string): TranscriptEntryView[];
+  transcript(sessionId: string): Awaitable<TranscriptEntryView[]>;
   /** 次に使う transcript の seq。 */
-  nextSeq(sessionId: string): number;
+  nextSeq(sessionId: string): Awaitable<number>;
   /** transcript-frame の受け口へ渡す (情報保護の判定・保存・中継はそちらが行う)。 */
   postFrame(sessionId: string, seq: number, frame: ConsultTranscriptFrame): Promise<void>;
   /** 組織名義のキー (vendor ごと。 未設定なら null)。 */
@@ -146,9 +147,9 @@ export class ConsultApiRunner {
   }
 
   /** eventBus の購読口。 */
-  handleEvent(event: ConcordiaEvent): void {
+  async handleEvent(event: ConcordiaEvent): Promise<void> {
     if (event.type === "session.inject") {
-      const session = this.ports.findSession(event.target_session_id);
+      const session = await this.ports.findSession(event.target_session_id);
       if (!isConsultApiSession(session) || session?.status !== "active") return;
       if (!isConsultRequesterSource(event.source, readConsultApiMetadata(session.metadata))) return;
       void this.enqueue(event.target_session_id, event.text, event.source ?? undefined);
@@ -181,15 +182,15 @@ export class ConsultApiRunner {
 
   /** 相談の始めの通知を、 まだ出していなければ出す。 */
   private async postOpeningNotice(sessionId: string): Promise<void> {
-    const session = this.ports.findSession(sessionId);
+    const session = await this.ports.findSession(sessionId);
     if (!isConsultApiSession(session) || session!.status !== "active") return;
     const meta = readConsultApiMetadata(session!.metadata);
-    if (!meta || hasOpeningNotice(this.ports.transcript(sessionId))) return;
+    if (!meta || hasOpeningNotice(await this.ports.transcript(sessionId))) return;
     await this.answer(sessionId, consultOpeningNotice(meta.vendor));
   }
 
   private async post(sessionId: string, frame: ConsultTranscriptFrame): Promise<void> {
-    await this.ports.postFrame(sessionId, this.ports.nextSeq(sessionId), frame);
+    await this.ports.postFrame(sessionId, await this.ports.nextSeq(sessionId), frame);
   }
 
   private async answer(sessionId: string, text: string): Promise<void> {
@@ -218,7 +219,7 @@ export class ConsultApiRunner {
   }
 
   private async runTurn(sessionId: string, text: string, source: string | undefined): Promise<void> {
-    const session = this.ports.findSession(sessionId);
+    const session = await this.ports.findSession(sessionId);
     if (!isConsultApiSession(session) || session!.status !== "active") return;
     const meta = readConsultApiMetadata(session!.metadata);
     const sourceField = source ? { source } : {};
@@ -271,7 +272,7 @@ export class ConsultApiRunner {
     let outcome: ConsultTurnOutcome;
     let expiredNotice = false;
     try {
-      const entries = this.ports.transcript(sessionId);
+      const entries = await this.ports.transcript(sessionId);
       expiredNotice = this.historyExpiredNotice(session!, entries, nowMs());
       const tools = await this.ports.tools(session!);
       const serverTools = this.ports.serverTools(meta);

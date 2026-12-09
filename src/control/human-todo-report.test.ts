@@ -16,8 +16,8 @@ function session(metadata: Record<string, unknown> = {}): SessionRow {
 
 function repoOf(row: SessionRow): Pick<SessionsRepo, "findSession" | "updateMetadata"> {
   return {
-    findSession: (id: string) => (id === row.id ? row : null),
-    updateMetadata: (id: string, fn: (current: Record<string, unknown>) => Record<string, unknown>) => {
+    findSession: async (id: string) => (id === row.id ? row : null),
+    updateMetadata: async (id: string, fn: (current: Record<string, unknown>) => Record<string, unknown>) => {
       if (id === row.id) row.metadata = JSON.stringify(fn(JSON.parse(row.metadata ?? "{}")));
     },
   } as Pick<SessionsRepo, "findSession" | "updateMetadata">;
@@ -34,12 +34,12 @@ beforeEach(() => {
 afterEach(() => off());
 
 describe("自動確認ごとの人間のやること報告", () => {
-  it("初回は報告し、同じ内容の次の巡回では通知しない", () => {
+  it("初回は報告し、同じ内容の次の巡回では通知しない", async () => {
     const row = session({ [HUMAN_WAIT_KEY]: { active: true, summary: "担当を決める", task_references: [], since: 1 } });
     const deps = { repo: repoOf(row), listUnansweredQuestions: () => [{ id: 1, question: "進めますか?" }], now: () => 5_000 };
 
-    expect(reportHumanTodos(deps, row).kind).toBe("report");
-    expect(reportHumanTodos(deps, row).kind).toBe("unchanged");
+    expect((await reportHumanTodos(deps, row)).kind).toBe("report");
+    expect((await reportHumanTodos(deps, row)).kind).toBe("unchanged");
     expect(changes).toHaveLength(1);
     const ev = changes[0] as Extract<ConcordiaEvent, { type: "session.human_todos_changed" }>;
     expect(ev.change).toBe("report");
@@ -49,31 +49,31 @@ describe("自動確認ごとの人間のやること報告", () => {
     expect(readHumanTodoReport(row.metadata)).toMatchObject({ digest: ev.digest, count: 2, reported_at: 5_000 });
   });
 
-  it("内容が変わったら再報告し、無くなったら解消を 1 回だけ知らせる", () => {
+  it("内容が変わったら再報告し、無くなったら解消を 1 回だけ知らせる", async () => {
     const row = session();
     let questions = [{ id: 1, question: "A?" }];
     const deps = { repo: repoOf(row), listUnansweredQuestions: () => questions };
-    reportHumanTodos(deps, row);
+    await reportHumanTodos(deps, row);
     questions = [{ id: 1, question: "A?" }, { id: 2, question: "B?" }];
-    expect(reportHumanTodos(deps, row).kind).toBe("report");
+    expect((await reportHumanTodos(deps, row)).kind).toBe("report");
     questions = [];
-    expect(reportHumanTodos(deps, row).kind).toBe("resolved");
-    expect(reportHumanTodos(deps, row).kind).toBe("none");
+    expect((await reportHumanTodos(deps, row)).kind).toBe("resolved");
+    expect((await reportHumanTodos(deps, row)).kind).toBe("none");
     expect(changes.map((ev) => (ev as { change: string }).change)).toEqual(["report", "report", "resolved"]);
     expect(readHumanTodoReport(row.metadata)).toBeNull();
   });
 
-  it("終了したセッションには何もしない", () => {
+  it("終了したセッションには何もしない", async () => {
     const row = { ...session(), status: "ended" } as SessionRow;
-    expect(reportHumanTodos({ repo: repoOf(row), listUnansweredQuestions: () => [{ id: 1, question: "A?" }] }, row).kind).toBe("none");
+    expect((await reportHumanTodos({ repo: repoOf(row), listUnansweredQuestions: () => [{ id: 1, question: "A?" }] }, row)).kind).toBe("none");
     expect(changes).toHaveLength(0);
   });
 
-  it("配信失敗の記録戻しは、同じ要約値のときだけ消す", () => {
+  it("配信失敗の記録戻しは、同じ要約値のときだけ消す", async () => {
     const row = session({ [HUMAN_TODO_REPORT_KEY]: { digest: "new", count: 1, reported_at: 1 } });
-    releaseHumanTodoReport(repoOf(row), "s", "old");
+    await releaseHumanTodoReport(repoOf(row), "s", "old");
     expect(readHumanTodoReport(row.metadata)?.digest).toBe("new");
-    releaseHumanTodoReport(repoOf(row), "s", "new");
+    await releaseHumanTodoReport(repoOf(row), "s", "new");
     expect(readHumanTodoReport(row.metadata)).toBeNull();
   });
 });

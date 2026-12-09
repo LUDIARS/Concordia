@@ -332,19 +332,24 @@ export function eventSessionId(event: ConcordiaEvent): string | null {
 
 // 戻り値は捨てる。 Promise が返れば reject だけ記録する (emit 参照)。
 type Listener = (ev: ConcordiaEvent) => unknown;
+type InjectGate = (event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean | Promise<boolean>;
 
 class EventBus {
   private listeners = new Set<Listener>();
-  private injectGates = new Set<(event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean>();
+  private injectGates = new Set<InjectGate>();
   private pending = new Set<Promise<void>>();
 
-  registerInjectGate(gate: (event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean): () => void {
+  /**
+   * inject の関所を足す。 関所は宛先のセッションの状態を DB から読むので非同期 (spec/design/db-port.md)。
+   * 実際に届ける直前 (WS の配信) で必ず確かめ直す。 それより前の確かめは、 送らずに済ませるための先回り。
+   */
+  registerInjectGate(gate: InjectGate): () => void {
     this.injectGates.add(gate);
     return () => { this.injectGates.delete(gate); };
   }
 
-  canDeliverInject(ev:Extract<ConcordiaEvent,{type:"session.inject"}>):boolean {
-    for(const gate of this.injectGates) if(!gate(ev)) return false;
+  async canDeliverInject(ev:Extract<ConcordiaEvent,{type:"session.inject"}>):Promise<boolean> {
+    for(const gate of [...this.injectGates]) if(!(await gate(ev))) return false;
     return true;
   }
   emit(ev: ConcordiaEvent): void {

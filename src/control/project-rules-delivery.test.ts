@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import type { ProjectCodeRow } from "../db/project-codes-repo.js";
 import { eventBus, type ConcordiaEvent } from "../events.js";
@@ -25,8 +25,8 @@ let sessions: SessionsRepo;
 let injects: Array<Extract<ConcordiaEvent, { type: "session.inject" }>>;
 let unsubscribe: () => void;
 
-function insert(repoPath: string, activeRepos: string[] = []): void {
-  sessions.insertSession({ id: "s1", provider: "claude-code", repo_path: repoPath, repo_origin: null, branch: "feat/x",
+async function insert(repoPath: string, activeRepos: string[] = []): Promise<void> {
+  await sessions.insertSession({ id: "s1", provider: "claude-code", repo_path: repoPath, repo_origin: null, branch: "feat/x",
     host: "test", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, active_repos: activeRepos });
 }
 
@@ -41,7 +41,7 @@ function deps(files = FILES) {
 }
 
 beforeEach(() => {
-  sessions = new SessionsRepo(makeTestDb());
+  sessions = new SessionsRepo(testDbPort(makeTestDb()));
   injects = [];
   unsubscribe = eventBus.subscribe((event) => {
     if (event.type === "session.inject") injects.push(event);
@@ -66,7 +66,7 @@ describe("projectRulesTargets", () => {
 
 describe("deliverProjectRules", () => {
   it("injects the rules of a newly registered project once", async () => {
-    insert(CC);
+    await insert(CC);
     expect(await deliverProjectRules(deps(), "s1")).toEqual(["Cc"]);
     expect(injects).toHaveLength(1);
     expect(injects[0]!.text).toContain("[Cc project rules] Cc");
@@ -76,9 +76,9 @@ describe("deliverProjectRules", () => {
   });
 
   it("sends each additional project when the session spans several", async () => {
-    insert(CC);
+    await insert(CC);
     await deliverProjectRules(deps(), "s1");
-    sessions.patchSession("s1", { active_repos: [ACTIO] });
+    await sessions.patchSession("s1", { active_repos: [ACTIO] });
     expect(await deliverProjectRules(deps(), "s1")).toEqual(["A"]);
     expect(injects.map((event) => event.text.split("\n")[0])).toEqual([
       `[Cc project rules] Cc (${CC})`,
@@ -87,7 +87,7 @@ describe("deliverProjectRules", () => {
   });
 
   it("re-sends a project when its rules change", async () => {
-    insert(CC);
+    await insert(CC);
     await deliverProjectRules(deps(), "s1");
     expect(await deliverProjectRules(deps({ ...FILES, [join(CC, "AGENTS.md")]: "# 改訂" }), "s1")).toEqual(["Cc"]);
     expect(injects.at(-1)!.text).toContain("更新されました");
@@ -95,8 +95,8 @@ describe("deliverProjectRules", () => {
 
   it("does nothing for inactive or unknown sessions", async () => {
     expect(await deliverProjectRules(deps(), "missing")).toEqual([]);
-    insert(CC);
-    sessions.setStatus("s1", "ended", 2, 2);
+    await insert(CC);
+    await sessions.setStatus("s1", "ended", 2, 2);
     expect(await deliverProjectRules(deps(), "s1")).toEqual([]);
   });
 });

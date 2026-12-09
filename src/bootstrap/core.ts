@@ -750,7 +750,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(dbPath);
   const db = legacySqliteDatabase(dbPort);
-  const repo = new SessionsRepo(db);
+  const repo = new SessionsRepo(dbPort);
   const retiredConsultEnv = retiredConsultEnvSet(process.env);
   if (retiredConsultEnv.length > 0) {
     log.warn(`retired consult env is set and ignored (limits moved to the organization key budget): ${retiredConsultEnv.join(", ")}`);
@@ -759,7 +759,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // プロセス再起動時は in-memory の WS 接続が全部消えているので、
   // sessions.ws_clients を 0 にリセットして整合性を保つ.
   const tasks = new TasksRepo(db);
-  const escalations = new EscalationRepo(db);
+  const escalations = new EscalationRepo(dbPort);
   const chat = new ChatRepo(db);
   const skills = new SkillsRepo(dbPort);
   const rules = new RulesRepo(dbPort);
@@ -866,10 +866,10 @@ export async function startBackend(): Promise<BackendHandle> {
   const processes = new ProcessesRepo(db);
   const stats = new StatsRepo(db);
   const prs = new PrRecordsRepo(db);
-  const sessionTaskRecords = new SessionTaskRecordsRepo(db);
-  const transcriptLogs = new TranscriptLogsRepo(db);
-  const sessionMessages = new SessionMessagesRepo(db);
-  const sessionMessageReads = new SessionMessageReadsRepo(db);
+  const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
+  const transcriptLogs = new TranscriptLogsRepo(dbPort);
+  const sessionMessages = new SessionMessagesRepo(dbPort);
+  const sessionMessageReads = new SessionMessageReadsRepo(dbPort);
   const webPush = new WebPushRepo(db);
   const webPushService = new WebPushService(webPush);
   const stopWebPushService = webPushService.start();
@@ -877,17 +877,17 @@ export async function startBackend(): Promise<BackendHandle> {
   // 完了し、 イベントが流れ始めるのは adminState 初期化後なので TDZ にはならない)。
   const messageService = new SessionMessageService({
     repo: sessionMessages,
-    isFinalOnly: (sessionId) => !isOutputEnabled(resolveSessionOutputMode({
+    isFinalOnly: async (sessionId) => !isOutputEnabled(await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
-      sessionDepartmentId: (id) => repo.findSession(id)?.department_id ?? null,
+      sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
       departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
     }, sessionId, "intermediate"), true),
     // 部署の出力方針で全体設定を上書きする (spec/feature/departments.md §9.4)。 departmentsRepo も
     // adminState と同じく後方で作るが、 イベントが流れ始めるのは初期化後なので TDZ にはならない。
-    isThinkingEnabled: (sessionId) => isOutputEnabled(
-      resolveSessionOutputMode({
+    isThinkingEnabled: async (sessionId) => isOutputEnabled(
+      await resolveSessionOutputMode({
         departmentIdentity: (id) => departmentsRepo.find(id),
-        sessionDepartmentId: (id) => repo.findSession(id)?.department_id ?? null,
+        sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
         departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
       }, sessionId, "thinking"),
       adminState.getThinkingMessagesEnabled(),
@@ -981,10 +981,10 @@ export async function startBackend(): Promise<BackendHandle> {
   // Astra (codex) の相談は専用の CODEX_HOME で動き transcript をその sessions に書く (tech-consultation.md §6)。
   setExtraCodexSessionRoots([join(consultCodexHome(consultWorkspaceRoot), "sessions")]);
   // 終了時の /session-end 自動指示と独白を部署の出力方針で止める (相談、 departments.md §9.4)。
-  setSessionEndOutputResolver((sessionId) => isOutputEnabled(
-    resolveSessionOutputMode({
+  setSessionEndOutputResolver(async (sessionId) => isOutputEnabled(
+    await resolveSessionOutputMode({
       departmentIdentity: (id) => departmentsRepo.find(id),
-      sessionDepartmentId: (id) => repo.findSession(id)?.department_id ?? null,
+      sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
       departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
     }, sessionId, "session_end_report"),
     true,
@@ -1031,7 +1031,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const consultationDrive = createConsultationDrive({
     consultations: new PrivateConsultationsRepo(db),
     readSetting: readMetaSetting,
-    findSession: (id) => repo.findSession(id),
+    findSession: async (id) => await repo.findSession(id),
     workspaceRoot: consultWorkspaceRoot,
   });
   // 相談ログ (tech-consultation.md §6.2): 相談者の発言と最終回答を相談者のデータフォルダの logs/ へ追記する。
@@ -1047,7 +1047,7 @@ export async function startBackend(): Promise<BackendHandle> {
     }
   };
   const consultLogWriter = new ConsultLogWriter({
-    findSession: (id) => repo.findSession(id),
+    findSession: async (id) => await repo.findSession(id),
     isConsultDepartment: isConsultDepartmentId,
     departmentName: (id) => departmentsRepo.find(id)?.name ?? null,
     // 事前ヒアリングは起動前に受付チャンネルで記録される (session id ではなくチャンネルで辿る)。
@@ -1112,8 +1112,8 @@ export async function startBackend(): Promise<BackendHandle> {
     reporters: bountyReportersRepo,
     projects: () => projectCodesRepo.list().map((row) => ({ code: row.code, project: row.project })),
     companyProjects: (companyId) => (subsidiaryRepo.find(companyId) ? subsidiaryRepo.listProjects(companyId) : null),
-    session: (sessionId) => {
-      const session = repo.findSession(sessionId);
+    session: async (sessionId) => {
+      const session = await repo.findSession(sessionId);
       return session ? bountySessionView(session) : null;
     },
     events: bountyEvents,
@@ -1131,8 +1131,8 @@ export async function startBackend(): Promise<BackendHandle> {
         : Promise.resolve(null),
     },
     log: createChildLogger("domain-review"),
-    resolveSession: (sessionId) => {
-      const session = repo.findSession(sessionId);
+    resolveSession: async (sessionId) => {
+      const session = await repo.findSession(sessionId);
       return session ? { repoPath: session.repo_path, repoOrigin: session.repo_origin } : null;
     },
     isReplyAuthorAllowed: (platform, authorId) =>
@@ -1269,13 +1269,13 @@ export async function startBackend(): Promise<BackendHandle> {
   };
   const residentSidecars = {
     residents:new ResidentSidecarRepo(db),runs:delegationRepo,sessions:repo,now:Date.now,
-    canStartRequest:() => !delegationQueue.enabled() || delegationQueue.hasCapacity(),
+    canStartRequest:async () => !delegationQueue.enabled() || await delegationQueue.hasCapacity(),
     async prepareRequest(input:import("../delegation/contracts.js").InvokeInput,runId:string):Promise<{ok:true;text:string} | {ok:false;error:string}> {
       const result = await delegationService.invoke({...input,spawn:false,reserved_run_id:runId});
       return result.ok ? {ok:true,text:result.rendered_prompt} : {ok:false,error:result.error};
     },
     async deliver(sessionId:string,text:string,requestId:string):Promise<"unknown"> {
-      repo.appendEvent({ session_id:sessionId,kind:"inject",ts:Math.floor(Date.now()/1000),payload:{text,source:`delegation:${requestId}:continue`} });
+      await repo.appendEvent({ session_id:sessionId,kind:"inject",ts:Math.floor(Date.now()/1000),payload:{text,source:`delegation:${requestId}:continue`} });
       eventBus.emit({ type:"session.inject",target_session_id:sessionId,text,source:`delegation:${requestId}:continue`,ts:Math.floor(Date.now()/1000) });
       // The existing WS path has no correlated delivery acknowledgement. A result
       // bearing this run ID is confirmation; connection presence alone is not.
@@ -1305,17 +1305,17 @@ export async function startBackend(): Promise<BackendHandle> {
     // ask_human の設問カード束ね (plan-gate §2.1)。 bridge は director の後で定義されるが、
     // requestDecision は listen 後の HTTP 経由でしか届かないため TDZ には当たらない。
     onAskHuman: (directorCase, step, decision) => directorAskBridge.enqueue(directorCase, step, decision),
-    onPlanApproved: (directorCase, _step, plan) => {
+    onPlanApproved: async (directorCase, _step, plan) => {
       if (!directorCase.session_id) return;
       const markdown = plan.facts[0] ?? "";
-      repo.mergeMetadata(directorCase.session_id, { plan_approved: true, director_case_id: directorCase.id, plan_version: plan.plan_version ?? null, plan_md_ref: plan.plan_md_ref ?? null });
+      await repo.mergeMetadata(directorCase.session_id, { plan_approved: true, director_case_id: directorCase.id, plan_version: plan.plan_version ?? null, plan_md_ref: plan.plan_md_ref ?? null });
       const text = planApprovedInstruction(markdown);
       const ts = Math.floor(Date.now() / 1000);
-      repo.appendEvent({ session_id: directorCase.session_id, ts, kind: "contract", payload: { reason: "plan-approved", case_id: directorCase.id, plan_version: plan.plan_version ?? null } });
-      deliverDirectorInstruction({ sessions: repo, sessionId: directorCase.session_id, text, source: `director:${directorCase.id}:plan-approved`, ts });
+      await repo.appendEvent({ session_id: directorCase.session_id, ts, kind: "contract", payload: { reason: "plan-approved", case_id: directorCase.id, plan_version: plan.plan_version ?? null } });
+      await deliverDirectorInstruction({ sessions: repo, sessionId: directorCase.session_id, text, source: `director:${directorCase.id}:plan-approved`, ts });
       eventBus.emit({ type: "session.event", session_id: directorCase.session_id, kind: "taskflow:plan-approved", ts });
     },
-    onPlanRevisionRequested: (directorCase, _step, plan, instruction) => {
+    onPlanRevisionRequested: async (directorCase, _step, plan, instruction) => {
       if (!directorCase.session_id) return;
       const ts = Math.floor(Date.now() / 1000);
       const text = [
@@ -1323,7 +1323,7 @@ export async function startBackend(): Promise<BackendHandle> {
         instruction,
         "修正版を新しいプラン版として再提出してください。承認までは実装を開始しないでください。",
       ].join("\n\n");
-      repo.appendEvent({
+      await repo.appendEvent({
         session_id: directorCase.session_id,
         ts,
         kind: "contract",
@@ -1334,12 +1334,12 @@ export async function startBackend(): Promise<BackendHandle> {
           instruction,
         },
       });
-      deliverDirectorInstruction({ sessions: repo, sessionId: directorCase.session_id, text, source: `director:${directorCase.id}:plan-revision`, ts });
+      await deliverDirectorInstruction({ sessions: repo, sessionId: directorCase.session_id, text, source: `director:${directorCase.id}:plan-revision`, ts });
     },
-    onPlanDiscarded: (directorCase, _step, plan) => {
+    onPlanDiscarded: async (directorCase, _step, plan) => {
       if (!directorCase.session_id) return;
       const ts = Math.floor(Date.now() / 1000);
-      repo.appendEvent({
+      await repo.appendEvent({
         session_id: directorCase.session_id,
         ts,
         kind: "contract",
@@ -1349,7 +1349,7 @@ export async function startBackend(): Promise<BackendHandle> {
           plan_version: plan.plan_version ?? null,
         },
       });
-      deliverDirectorInstruction({
+      await deliverDirectorInstruction({
         sessions: repo,
         sessionId: directorCase.session_id,
         text: "プランは破棄されました。実装には進まず、次の指示を待ってください。",
@@ -1371,10 +1371,10 @@ export async function startBackend(): Promise<BackendHandle> {
         log.warn(`director ask unblock skipped case=${caseId} step=${stepId}: ${(error as Error).message}`);
       }
     },
-    onAnswered: (directorCase, step, answers, resumed) => {
+    onAnswered: async (directorCase, step, answers, resumed) => {
       if (!directorCase.session_id) return;
       const ts = Math.floor(Date.now() / 1000);
-      repo.appendEvent({
+      await repo.appendEvent({
         session_id: directorCase.session_id,
         ts,
         kind: "contract",
@@ -1393,7 +1393,7 @@ export async function startBackend(): Promise<BackendHandle> {
           ? "回答に従って作業を再開してください。"
           : "工程はまだ再開されていません。残りの判断依頼があれば、その回答まで待機してください。",
       ].join("\n\n");
-      deliverDirectorInstruction({
+      await deliverDirectorInstruction({
         sessions: repo,
         sessionId: directorCase.session_id,
         text,
@@ -1772,14 +1772,14 @@ export async function startBackend(): Promise<BackendHandle> {
       }),
       dispatch: excubitorBuildDispatch(process.env),
       reconcile: excubitorBuildDispatch(process.env, fetch, "reconcile"),
-      notify: (sessionId, text) => {
-        if (!sessionId || !repo.findSession(sessionId)) {
+      notify: async (sessionId, text) => {
+        if (!sessionId || !await repo.findSession(sessionId)) {
           localPrLog.info({}, text);
           return;
         }
         const ts = Math.floor(Date.now() / 1000);
         const source = "revisor-os-build";
-        repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
+        await repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source } });
         eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source, ts });
       },
       warn: message => localPrLog.warn({}, message),
@@ -1829,12 +1829,12 @@ export async function startBackend(): Promise<BackendHandle> {
     sessionId: string,
     options: { fastLane?: boolean } = {},
   ) => {
-    const session = repo.findSession(sessionId);
+    const session = await repo.findSession(sessionId);
     if (!session) return { submitted: false as const, reason: "session_not_found" as const };
     const project = (session.repo_origin ? projectCodesRepo.findByRepoOrigin(session.repo_origin) : null) ?? projectCodesRepo.findByRepoPath(session.repo_path);
     const acceptance = await inspectCodeAcceptance(session.repo_path, { ddd: project?.ddd_enabled === 1, contract: project?.contract_enabled === 1,
       testsRequired: project?.tests_required === 1, ontimeTestsRequired: project?.ontime_tests_required === 1 }, session.branch);
-    repo.appendEvent({ session_id: sessionId, ts: Math.floor(Date.now() / 1000), kind: "code.acceptance", payload: acceptance });
+    await repo.appendEvent({ session_id: sessionId, ts: Math.floor(Date.now() / 1000), kind: "code.acceptance", payload: acceptance });
     if (!acceptance.ok) return { submitted: false as const, reason: "error" as const, detail: "code_acceptance_incomplete: " + acceptance.missing.join("; ") };
     return submitSessionLocalPr(
       localPrDeps,
@@ -1845,10 +1845,10 @@ export async function startBackend(): Promise<BackendHandle> {
         branch: session.branch,
         fastLane: options.fastLane === true,
       },
-    ).then((outcome) => {
+    ).then(async (outcome) => {
       if ("pullRequest" in outcome && outcome.pullRequest) {
         const pr = outcome.pullRequest;
-        new TaskBranchService(repo).submitted(session.id, {
+        await new TaskBranchService(repo).submitted(session.id, {
           repo: session.repo_path, branch: session.branch || "",
           label: `${pr.repository ?? session.repo_origin ?? ""}#${pr.number ?? "?"} ${pr.title ?? ""}`.trim(),
         }, pr.id);
@@ -1887,12 +1887,12 @@ export async function startBackend(): Promise<BackendHandle> {
       merger: revisorClient,
       audit: (record) => {
         localPrLog.info(record, "local PR merged with reaction/panel requester authorization");
-        repo.appendEvent({
+        void repo.appendEvent({
           session_id: record.session_id,
           ts: Math.floor(Date.now() / 1000),
           kind: "pr-merged",
           payload: record,
-        });
+        }).catch((error) => localPrLog.warn({ err: (error as Error).message }, "local PR merge event record failed"));
       },
       logError: (message) => localPrLog.warn({ err: message }, "local PR merge failed"),
     },
@@ -1925,7 +1925,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const researchTools = new ResearchTools(new ToolServiceHttp(excubitorClient));
   const developerTools = new DeveloperToolsService({
     sessions: repo, roots: () => adminState.getWorkspaceRoots(), tasks: taskStore, actio: actioTransport,
-    requester: (sessionId) => lastHumanRequester(repo.recentEvents(sessionId, 100)),
+    requester: async (sessionId) => lastHumanRequester(await repo.recentEvents(sessionId, 100)),
     research: researchTools,
     augur: toolAugur, jobs: toolTestJobs,
   });
@@ -1936,12 +1936,12 @@ export async function startBackend(): Promise<BackendHandle> {
     key: "review",
     name: "revisor-local-pr-auto-submit",
     start: () => {
-      const unsubscribe = eventBus.subscribe((ev) => {
+      const unsubscribe = eventBus.subscribe(async (ev) => {
         if (ev.type !== "session.ended") return;
         if (!adminState.getRevisorAutoSubmitEnabled()) return;
-        const session = repo.findSession(ev.session_id);
+        const session = await repo.findSession(ev.session_id);
         if (!session) return;
-        void submitLocalPrForSession(session.id, { fastLane: false });
+        return submitLocalPrForSession(session.id, { fastLane: false });
       });
       return { stop: unsubscribe };
     },
@@ -1959,8 +1959,8 @@ export async function startBackend(): Promise<BackendHandle> {
       excubitor: excubitorClient,
       claims: testingClaims,
       chat,
-      resolveSessionRepo: (sessionId) => {
-        const path = repo.findSession(sessionId)?.repo_path ?? null;
+      resolveSessionRepo: async (sessionId) => {
+        const path = (await repo.findSession(sessionId))?.repo_path ?? null;
         return path ? basename(normalize(path)) : null;
       },
     }),
@@ -1999,10 +1999,11 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     events: bountyEvents,
     sessions: {
-      find: (id) => repo.findSession(id),
+      find: async (id) => await repo.findSession(id),
       inject: (sessionId, text) => {
         const ts = Math.floor(Date.now() / 1000);
-        repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source: "bug-bounty" } });
+        void repo.appendEvent({ session_id: sessionId, ts, kind: "inject", payload: { text, source: "bug-bounty" } })
+          .catch((error) => log.warn({ err: (error as Error).message, session_id: sessionId }, "bug-bounty inject event record failed"));
         eventBus.emit({ type: "session.inject", target_session_id: sessionId, text, source: "bug-bounty", ts });
       },
     },
@@ -2102,8 +2103,8 @@ export async function startBackend(): Promise<BackendHandle> {
     tasks,
     // Cc 停止中に transcript へ残された宣言を、 復帰後の周期で監査記録へ取り込む
     // (spec/feature/escalation-mode.md §1)。
-    ingestEscalationRecords: () => {
-      ingestEscalationTranscriptRecords({ sessions: repo, escalations, tasks, transcriptLogs });
+    ingestEscalationRecords: async () => {
+      await ingestEscalationTranscriptRecords({ sessions: repo, escalations, tasks, transcriptLogs });
     },
     transcriptLogs,
     sessionMessages,
@@ -2185,7 +2186,7 @@ export async function startBackend(): Promise<BackendHandle> {
     name: "site-activity-reporter",
     start: () => startSiteActivityReporter({
       isSiteRole: () => federation.isSiteRole(),
-      listSessionsInRange: (startTs, endTs) => repo.listSessionsInRange(startTs, endTs),
+      listSessionsInRange: async (startTs, endTs) => await repo.listSessionsInRange(startTs, endTs),
       // 本社が配送したタスク (本社から起動を渡されたスレッドのセッション) だけを送る。 持ち主が自分で始めたものは送らない。
       deliveryIdOf: (session) => hqDeliveryIdOf(session.metadata, siteRemoteThreads),
       // セッションと PR の対応は既存の記録から取る: Revisor の local PR の提出元と、 PR 記録の作成セッション。
@@ -2270,8 +2271,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 人間がセッションのチャンネルへ戻ってきたら、そのセッションの未回答質問だけを
   // 担当者 1 人宛に出す。時間駆動の催促は、再起動後に大量投稿されうるため置き換えた。
   const returnNotices = new InboxNoticeRepo(db);
-  const notifyHumanReturn = (sessionId: string, channelId: string, userId: string): void => {
-    const session = repo.findSession(sessionId);
+  const notifyHumanReturn = async (sessionId: string, channelId: string, userId: string): Promise<void> => {
+    const session = await repo.findSession(sessionId);
     const unanswered = pendingQuestions.listUnanswered(sessionId);
     const plans = pendingPlans(db, sessionId);
     const noticeKey = `return:${sessionId}`;
@@ -2346,15 +2347,15 @@ export async function startBackend(): Promise<BackendHandle> {
     // 画面に実効値と理由を出すための予算の状態 (組織キーで巡回するとき入る「Cc 自身」の枠・本社・組織の段。 持ち主の判断 D9)。
     budgetState: async () => ({ kind: "verdict", verdict: await selfLaunchVerdict(orgBudget.store, { nowMs: Date.now(), vendor: "anthropic" }) }),
     endSession: async (sessionId) => {
-      const session = repo.findSession(sessionId);
+      const session = await repo.findSession(sessionId);
       if (!session) throw new Error("auto-loop session not found");
       await endSessionNow(
         { repo, chat, config: cfg, harnessAudit: harnessAuditRepo, transcriptLogs, questionState: pendingQuestions },
         session, "stampede stall cutoff",
       );
     },
-    submittedPr: (sessionId, branch) => {
-      const record = new TaskBranchService(repo).read(sessionId);
+    submittedPr: async (sessionId, branch) => {
+      const record = await new TaskBranchService(repo).read(sessionId);
       return record?.branch === branch ? record.label ?? record.pr : null;
     },
     warn: (context, error) => log.warn({ context, error: error instanceof Error ? error.name : typeof error }, "auto-loop operation failed"),
@@ -2386,19 +2387,19 @@ export async function startBackend(): Promise<BackendHandle> {
       const row = stats.latest(sessionId);
       return row ? { ts: row.ts, payload: row.payload } : null;
     },
-    lastActivitySec: (sessionId) => transcriptLogs.tsSpan(sessionId)?.last_ts ?? null,
+    lastActivitySec: async (sessionId) => (await transcriptLogs.tsSpan(sessionId))?.last_ts ?? null,
     probes: {
       isAutoCheckDisabled: isSessionAutoCheckDisabled,
       hasPendingQuestion: (sessionId) => isBlockedByPendingQuestion(pendingQuestionProbe(pendingQuestions), sessionId),
-      isHumanWaitActive: (sessionId) => isHumanWaitActive(repo, sessionId),
-      isWaitingForHumanResponse: (sessionId) => isWaitingForHumanResponse(repo, sessionId),
+      isHumanWaitActive: async (sessionId) => await isHumanWaitActive(repo, sessionId),
+      isWaitingForHumanResponse: async (sessionId) => await isWaitingForHumanResponse(repo, sessionId),
       isAwaitingAsk: async (session) => isAwaitingHumanInput(await readSessionTranscriptTail(session)),
     },
-    inject: { canDeliver: (event) => eventBus.canDeliverInject(event), emit: (event) => eventBus.emit(event) },
-    injectToSession: (sessionId, text) => {
+    inject: { canDeliver: async (event) => await eventBus.canDeliverInject(event), emit: (event) => eventBus.emit(event) },
+    injectToSession: async (sessionId, text) => {
       const event = { type: "session.inject" as const, target_session_id: sessionId, text,
         source: CONTROL_SUPERVISOR_SOURCE, ts: Math.floor(Date.now() / 1000) };
-      if (!eventBus.canDeliverInject(event)) return false;
+      if (!await eventBus.canDeliverInject(event)) return false;
       eventBus.emit(event);
       return true;
     },
@@ -2429,17 +2430,17 @@ export async function startBackend(): Promise<BackendHandle> {
     reaper: {
       isEnabled: () => adminState.getControlSessionReaperEnabled(),
       findRun: (runId) => delegationRepo.findRun(runId),
-      isResidentChild: (sessionId) => isDeskResident(repo.findSession(sessionId)?.metadata ?? null) || !!db.prepare(
+      isResidentChild: async (sessionId) => isDeskResident((await repo.findSession(sessionId))?.metadata ?? null) || !!db.prepare(
         "SELECT 1 FROM resident_sidecars WHERE child_session_id = ? AND state != 'closed' LIMIT 1",
       ).get(sessionId),
       parentReceivedRunTerminal: (parentSessionId, runId) => !!db.prepare(
         "SELECT 1 FROM session_events WHERE session_id = ? AND kind = 'inject' AND json_extract(payload, '$.source') = ? LIMIT 1",
       ).get(parentSessionId, `delegation:${runId}:status`),
-      lastActivitySec: (sessionId) => transcriptLogs.tsSpan(sessionId)?.last_ts ?? null,
+      lastActivitySec: async (sessionId) => (await transcriptLogs.tsSpan(sessionId))?.last_ts ?? null,
       unchangedCount: (session) => readFollowupProgress(session.metadata)?.unchanged_count ?? 0,
       hasPendingQuestion: (sessionId) => isBlockedByPendingQuestion(pendingQuestionProbe(pendingQuestions), sessionId),
-      isHumanWaitActive: (sessionId) => isHumanWaitActive(repo, sessionId),
-      isWaitingForHumanResponse: (sessionId) => isWaitingForHumanResponse(repo, sessionId),
+      isHumanWaitActive: async (sessionId) => await isHumanWaitActive(repo, sessionId),
+      isWaitingForHumanResponse: async (sessionId) => await isWaitingForHumanResponse(repo, sessionId),
       isAwaitingAsk: async (session) => isAwaitingHumanInput(await readSessionTranscriptTail(session)),
       hasTestingClaim: (sessionId, nowSec) => testingClaims.hasActiveClaim(sessionId, nowSec),
       listOpenLocalPrs: () => controlOpenPrs.read(),
@@ -2453,10 +2454,10 @@ export async function startBackend(): Promise<BackendHandle> {
         return { ok: result.ok, stdout: result.stdout };
       },
       updateMetadata: (sessionId, update) => repo.updateMetadata(sessionId, update),
-      inject: (sessionId, text) => {
+      inject: async (sessionId, text) => {
         const event = { type: "session.inject" as const, target_session_id: sessionId, text,
           source: CONTROL_REAPER_SOURCE, ts: Math.floor(Date.now() / 1000) };
-        if (!eventBus.canDeliverInject(event)) return false;
+        if (!await eventBus.canDeliverInject(event)) return false;
         eventBus.emit(event);
         return true;
       },
@@ -2486,8 +2487,8 @@ export async function startBackend(): Promise<BackendHandle> {
         const result = await defaultGitRunner(cwd, args);
         return { ok: result.ok, stdout: result.stdout };
       },
-      releaseConfirmationOnActivity: (sessionId, observed, nowSec) => {
-        const reason = releaseConfirmationOnActivity(repo, sessionId, observed, nowSec);
+      releaseConfirmationOnActivity: async (sessionId, observed, nowSec) => {
+        const reason = await releaseConfirmationOnActivity(repo, sessionId, observed, nowSec);
         if (reason) controlLog.info(`control patrol: human response confirmation released session=${sessionId} reason=${reason}`);
         return reason;
       },
@@ -2512,7 +2513,7 @@ export async function startBackend(): Promise<BackendHandle> {
     workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
     projectOf: (sessionId) => controlRuntime.api.boardRows().find((row) => row.session_id === sessionId)?.project
-      ?? (() => { const session = repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
+      ?? (async () => { const session = await repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
     sessionDiscordUrl: (sessionId) => {
       const channel = discordChannels.findBySessionId(sessionId);
       const guildId = resolveDiscordConfig(discordConfig, secretBox).guildId;
@@ -2529,21 +2530,21 @@ export async function startBackend(): Promise<BackendHandle> {
         code: row.code, name: row.project, repoPath: row.repo_path, repoOrigin: row.repo_origin,
       })),
       taskStore,
-      activeSessions: () => repo.findAllActive(),
-      session: (id) => repo.findSession(id),
+      activeSessions: async () => await repo.findAllActive(),
+      session: async (id) => await repo.findSession(id),
       excludeSession: (session) => controlRuntime.isControlSession(session)
         || isSessionEndPending(session.metadata)
         || controlRuntime.api.boardRows().some((row) => row.session_id === session.id
           && row.status === "unresponsive")
         || (session.ws_clients === 0 && Date.now() / 1000 - session.last_seen_at > 120),
       isStalled: (id) => controlRuntime.api.boardRows().some((row) => row.session_id === id && row.status === "stalled"),
-      lastFrame: (id) => transcriptLogs.listBySession(id, { tail: true, limit: 1 })[0] ?? null,
+      lastFrame: async (id) => (await transcriptLogs.listBySession(id, { tail: true, limit: 1 }))[0] ?? null,
       delegation: {
         // 依頼窓口のカード・Discord は同期で読むので同期の読み口 (C-4 で口へ移す)。
         findRun: (trigger) => delegationRunSync.findRunByTriggeredBy(trigger),
         findRunByChild: (id) => delegationRunSync.findRunByChildSession(id),
         invoke: (input) => delegationService.invoke(input),
-        childStopped: (id) => repo.findSession(id)?.status === "ended",
+        childStopped: async (id) => (await repo.findSession(id))?.status === "ended",
       },
     },
     sprints: new SprintDialoguesRepository(dbPort),
@@ -2588,7 +2589,7 @@ export async function startBackend(): Promise<BackendHandle> {
     listSubsidiaries: () =>
       subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
     concordiaUrl: publicUrl,
-    suppressQuestionMention: (sessionId) => remoteSessionSite?.isHqLaunched(sessionId) === true,
+    suppressQuestionMention: async (sessionId) => await remoteSessionSite?.isHqLaunched(sessionId) === true,
     routeFederationIngress: (input) => federation.routeIngress({
       guild_id: input.guildId,
       channel_id: input.channelId,
@@ -2624,7 +2625,7 @@ export async function startBackend(): Promise<BackendHandle> {
     pushWarningBridge: {
       register: registerPushWarningChannel,
       format: pushWarningText,
-      requester: (sessionId) => lastHumanRequester(repo.recentEvents(sessionId, 100)),
+      requester: async (sessionId) => lastHumanRequester(await repo.recentEvents(sessionId, 100)),
     },
     answerQuestion: (sessionId, body) =>
       answerPendingQuestion(
@@ -2698,11 +2699,12 @@ export async function startBackend(): Promise<BackendHandle> {
   };
   slackBotDeps = {
     db,
+    dbPort,
     knowledgeSearch,
     readModel: chatReadModel,
     // 部署の出力方針 (途中の発言・Cc の指令の転記、 departments.md §9.4)。 Discord と同じ解決で出し分ける。
     relayOutputPolicy: (sessionId) => resolveRelayOutputPolicy({
-      sessionDepartmentId: (id) => repo.findSession(id)?.department_id ?? null,
+      sessionDepartmentId: async (id) => (await repo.findSession(id))?.department_id ?? null,
       departmentSettingsJson: (id) => departmentsRepo.find(id)?.settings_json ?? null,
       departmentIdentity: (id) => departmentsRepo.find(id),
       onBrokenSettings: (id) => log.warn(`department output policy unreadable department=${id}`),
@@ -2736,7 +2738,7 @@ export async function startBackend(): Promise<BackendHandle> {
     ownerUserIds: () => ownerIdsOf(ownerPrincipal, "slack"),
     inputAuthority: ownerInputAuthority,
     heldInputTtlMs,
-    sessionAccount: (sessionId) => readSessionAccount(repo.findSession(sessionId)?.metadata),
+    sessionAccount: async (sessionId) => readSessionAccount((await repo.findSession(sessionId))?.metadata),
     isSessionEndUserAllowed: (userId) =>
       authorizeStaffCapability(staffRepo, ownerInputAuthority, "slack", userId, "session_end").allowed,
     // 📋 一覧 / 📮 PR 提出 / 🔀 マージ。 役職は Slack の名簿で引く (platform 束縛が違うだけ)。
@@ -2906,8 +2908,8 @@ export async function startBackend(): Promise<BackendHandle> {
     conflux: conflux.routes,
     agentInstructions: {
       ...agentInstructions.routes,
-      deskIntake: createDeskAgentIntake(v5.desk.service, (id) => {
-        const session = repo.findSession(id);
+      deskIntake: createDeskAgentIntake(v5.desk.service, async (id) => {
+        const session = await repo.findSession(id);
         return session?.status === "active" && controlRuntime.isControlSession(session);
       }),
       annotate: (id) => { const view = musePlaytestRelay.viewOf(id); return view ? { ...view } : null; },
@@ -2998,7 +3000,8 @@ export async function startBackend(): Promise<BackendHandle> {
     transcriptLogs,
     sessionMessages,
     sessionMessageReads,
-    projectSessionEvent: (event) => messageService.project(event),
+    // 発言の投影は eventBus 経由と同じ待ち行列に積む (同じセッションの順序を保つ)。 失敗は待ち行列の中で記録する。
+    projectSessionEvent: (event) => messageService.enqueue(event),
     webPush,
     webPushService,
     pendingQuestions,
@@ -3188,8 +3191,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 別アカウントの印 (metadata.account = separate) を付けたセッションは個人契約ではないので通す。consult-api への
   // 続きの発言は T9b の仕組み (登録した相談依頼者の発言だけを API へ渡す。consult-api-runner) が絞る。
   // 宛先が見つからないときは個人契約として扱う (fail-closed)。
-  const removePersonalContractGate = eventBus.registerInjectGate((event) => {
-    const target = repo.findSession(event.target_session_id);
+  const removePersonalContractGate = eventBus.registerInjectGate(async (event) => {
+    const target = await repo.findSession(event.target_session_id);
     const allowed = personalContractInjectAllowed({
       source: event.source,
       authority: ownerInputAuthority,
@@ -3243,7 +3246,7 @@ export async function startBackend(): Promise<BackendHandle> {
   async function startPostListenBackground(): Promise<void> {
     if (shuttingDown) return;
     registerPostListenWorkflowBindings();
-    recoverLegacyNudgeConfirmations(repo);
+    await recoverLegacyNudgeConfirmations(repo);
     trackPostListenHandle(startNudgeProgress(repo));
     trackPostListenHandle(startResidentSidecars(residentSidecars));
     exportRoleMap();
@@ -3253,17 +3256,17 @@ export async function startBackend(): Promise<BackendHandle> {
           explicit:process.env.CONCORDIA_CODEX_MODEL_CATALOG_EXECUTABLE,nodeExecutable:process.execPath });
         return codexOfficialModelProvider({ ...command,cwd:process.cwd() }).discover(signal);
       } } }));
-    const removeContinuationGate = eventBus.registerInjectGate((event) => {
+    const removeContinuationGate = eventBus.registerInjectGate(async (event) => {
       const isNewConfirmation=event.source === "taskflow:residual:decompose:human-confirmation";
       if (!isAutomaticContinuationSource(event.source) && !isNewConfirmation) return true;
-      const session = repo.findSession(event.target_session_id);
+      const session = await repo.findSession(event.target_session_id);
       let pending:boolean | "unknown" = "unknown";
       try { pending = pendingQuestions.findLatestUnanswered(event.target_session_id) !== null; }
       catch { /* Explicit unknown is suppressed, never human approval. */ }
       const marker = readResidentMarker(session?.metadata ?? null);
       const resident = marker ? residentSidecars.residents.findByParent(marker.parentId) : null;
-      const decision = decideAutomaticContinuation({ active:session?.status === "active",humanWait:isHumanWaitActive(repo,event.target_session_id),
-        pendingQuestion:pending,humanConfirmation:!isNewConfirmation && isWaitingForHumanResponse(repo,event.target_session_id),
+      const decision = decideAutomaticContinuation({ active:session?.status === "active",humanWait:await isHumanWaitActive(repo,event.target_session_id),
+        pendingQuestion:pending,humanConfirmation:!isNewConfirmation && await isWaitingForHumanResponse(repo,event.target_session_id),
         residentIdle:!!resident && resident.state === "idle",bindingMatches:true });
       if (!decision.allow) log.debug({session_id:event.target_session_id,reason:decision.reason},"automatic continuation suppressed");
       return decision.allow;
@@ -3337,10 +3340,10 @@ export async function startBackend(): Promise<BackendHandle> {
         ),
       }),
     );
-    trackPostListenHandle(startContractLifecycle({
+    trackPostListenHandle(await startContractLifecycle({
       sessions: repo,
-      enabledFor: (sessionId) => {
-        const session = repo.findSession(sessionId);
+      enabledFor: async (sessionId) => {
+        const session = await repo.findSession(sessionId);
         const project = session?.repo_origin ? projectCodesRepo.findByRepoOrigin(session.repo_origin) :
           projectCodesRepo.list().find((entry) => entry.repo_path.replace(/\\/g, "/").toLowerCase() === session?.repo_path?.replace(/\\/g, "/").toLowerCase());
         return project?.contract_enabled === 1;
@@ -3436,8 +3439,8 @@ export async function startBackend(): Promise<BackendHandle> {
       // 持ち主が自分で始めたセッションを本社へ映すのは、 拠点の持ち主が有効にしたときだけ (既定 OFF)。
       mirrorSessions: process.env.CONCORDIA_FEDERATION_SITE_MIRROR === "1",
       // 本社の投稿も通常セッションと同じ見た目・操作にする (SPEC-FED-SITE-FORUM-PARITY)。
-      identityOf: (sessionId) => {
-        const state = chatReadModel.getSessionRelayState(sessionId);
+      identityOf: async (sessionId) => {
+        const state = await chatReadModel.getSessionRelayState(sessionId);
         if (!state) return null;
         const identity = buildDiscordWebhookIdentity({
           model: state.model,
@@ -3517,8 +3520,8 @@ export async function startBackend(): Promise<BackendHandle> {
         idleSec: cfg.stallIdleSec,
         cooldownSec: cfg.stallNudgeCooldownSec,
         // Lictor が送った transcript frame の最終時刻を全 provider 共通の活動時刻にする。
-        lastActivityMs: (session) => {
-          const lastSec = transcriptLogs.tsSpan(session.id)?.last_ts;
+        lastActivityMs: async (session) => {
+          const lastSec = (await transcriptLogs.tsSpan(session.id))?.last_ts;
           return lastSec == null ? null : lastSec * 1000;
         },
         // 質問カードを出して回答を待っているセッションは「停止」 ではない。
@@ -3527,8 +3530,8 @@ export async function startBackend(): Promise<BackendHandle> {
         observeGit: (session) => observeGitActivity(defaultGitRunner, session),
         sideReportedAt: (session) => stats.latest(session.id)?.ts ?? null,
         // 巡回ごとに人間のやること (human-wait + 未回答の質問カード) を照合し、変化時だけ報告する。
-        reportHumanTodos: (session) => {
-          reportHumanTodos({
+        reportHumanTodos: async (session) => {
+          await reportHumanTodos({
             repo,
             // 質問カードへのリンクを添える (位置・guild が引けない質問はリンク無し)。
             listUnansweredQuestions: (sessionId) => pendingQuestions.listUnanswered(sessionId).map((question) => ({
@@ -3556,14 +3559,14 @@ export async function startBackend(): Promise<BackendHandle> {
       startDelegationRunWatchdog({
         runs: delegationRepo,
         sessions: repo,
-        claimChildContact: (child, activityMs, nowMs) => {
+        claimChildContact: async (child, activityMs, nowMs) => {
           if (cfg.goalAndGoIdleSec <= 0 || isSessionAutoCheckDisabled(child) || !canRequestProgress(child.metadata, nowMs, cfg.stallNudgeIntervalMs,
             { maxContinuations: cfg.goalAndGoMaxContinuations, maxRuntimeSec: cfg.goalAndGoMaxRuntimeSec })
-            || !claimNudgeDelivery(repo, child.id, activityMs, nowMs, cfg.stallNudgeIntervalMs)) return false;
-          recordAutoConfirmStrike(repo, child.id);
+            || !await claimNudgeDelivery(repo, child.id, activityMs, nowMs, cfg.stallNudgeIntervalMs)) return false;
+          await recordAutoConfirmStrike(repo, child.id);
           return true;
         },
-        lastActivitySec: (sessionId) => transcriptLogs.tsSpan(sessionId)?.last_ts ?? null,
+        lastActivitySec: async (sessionId) => (await transcriptLogs.tsSpan(sessionId))?.last_ts ?? null,
         resolveEnabled: () => adminState.getDelegationWatchdogEnabled(),
         resolveIdleSec: () => adminState.getDelegationWatchdogIdleSec(),
         resolveMaxNudges: () => adminState.getDelegationWatchdogMaxNudges(),
@@ -3658,9 +3661,9 @@ export async function startBackend(): Promise<BackendHandle> {
         isEnabled: () => adminState.getGoalStopQuestionGuardEnabled(),
         // Genius の自動回答は無人の入力 (self-automation)。個人契約のセッションには渡さない。別アカウントの
         // セッションはまだ無い (相談の API 化 (T9b) の後も、対話セッション・委託は個人契約のまま) ので、今は判定まで進めない (spec/feature/personal-contract-auto-stop.md)。
-        isActiveSession: (sessionId) => repo.findSession(sessionId)?.status === "active"
+        isActiveSession: async (sessionId) => (await repo.findSession(sessionId))?.status === "active"
           && unattendedInputAllowed({ targetRunsOnSeparateAccount: false }),
-        recentEvents: (sessionId) => repo.recentEvents(sessionId, 50),
+        recentEvents: async (sessionId) => await repo.recentEvents(sessionId, 50),
         // 自動回答は Genius のカードで判断できる質問だけ (2026-11-16 neco)。
         evidence: geniusEvidenceLookup(new CatalogGeniusClient(excubitorClient), () => cfg.inquiryScoreMin),
         judge: claudeGeniusAnswerJudge((prompt, opts) => runClaude(prompt, opts)),
@@ -3923,7 +3926,7 @@ export async function startBackend(): Promise<BackendHandle> {
       {
         name: "reset-runtime-ownership",
         run: async () => {
-          const resetCount = repo.resetAllWsClients(wsReceivers.entries());
+          const resetCount = await repo.resetAllWsClients(wsReceivers.entries());
           if (resetCount > 0) log.info({ count: resetCount }, "ws_clients reset after listen");
           await startPostListenBackground();
         },

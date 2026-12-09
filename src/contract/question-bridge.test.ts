@@ -37,7 +37,7 @@ async function insertSeeded(sessions: SessionsRepo, session: SessionRow, extraMe
 describe("startContractQuestionAnswers", () => {
   it("別セッション宛のチーム回答は取り込まない", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const questions = makeDiscordPendingQuestionsRepo(db);
     for (const id of ["session-a", "session-b"]) await insertSeeded(sessions, makeSession(id));
     const question = questions.insert({
@@ -74,7 +74,7 @@ describe("startContractQuestionAnswers", () => {
 
   it("seed 済みの mode に対して team settings の repo-root-only を後から効かせる", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const questions = makeDiscordPendingQuestionsRepo(db);
     const session = makeSession("session-team-order");
     await insertSeeded(sessions, session);
@@ -113,7 +113,7 @@ describe("startContractQuestionAnswers", () => {
 
   it("チーム回答で契約が揃ったら model/effort 決定を runtime へ反映する", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const questions = makeDiscordPendingQuestionsRepo(db);
     const session = makeSession(
       "session-runtime-apply",

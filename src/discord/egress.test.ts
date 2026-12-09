@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeDiscordMessageMapRepo, makeDiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import { makeSessionMessageDeliveryRepo } from "../db/session-message-delivery-repo.js";
 import type { SessionMessagePayload } from "../shared/session-message-types.js";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { DiscordConfigSnapshot } from "./config.js";
 import { handleEvent, isActiveRelayTarget, isCcInjectEcho, isChatRelayTarget, isTurnEndMessage, trustedDiscordChannelId, type EgressDeps } from "./egress.js";
 import type { WebhookPool } from "./webhook-pool.js";
@@ -130,7 +130,7 @@ describe("handleEvent session.message relay", () => {
   it("clears an existing working post after session loss without posting new late output", async () => {
     const {deps,webhooks,deliveryRepo,sessionId} = makeSessionMessageDeps();
     deps.readModel = {getSessionRelayState:()=>({sessionId,provider:"claude-code",status:"lost"})} as never;
-    deliveryRepo.put({message_id:78,platform:"discord",external_id:"status-post",ts:1});
+    await deliveryRepo.put({message_id:78,platform:"discord",external_id:"status-post",ts:1});
     const fields = {author_type:"system" as const,metadata:{response_turn:true,turn_status:"interrupted"},content:"interrupted"};
     handleEvent(deps,sessionMessage(sessionId,"update",{...fields,id:78}));
     handleEvent(deps,sessionMessage(sessionId,"update",{...fields,id:79}));
@@ -188,7 +188,7 @@ describe("handleEvent session.message relay", () => {
     await flushEgress();
     expect(webhooks.send).toHaveBeenCalledOnce();
     expect(webhooks.send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ content: "(attachment)", allowedMentions: { parse: [] } }));
-    expect(deliveryRepo.findExternalId(91, "discord")).toBe("discord-1");
+    expect(await deliveryRepo.findExternalId(91, "discord")).toBe("discord-1");
     expect(posted).toHaveBeenCalledOnce();
     expect(posted).toHaveBeenCalledWith({ sessionId, completion: false, turnEnd: true });
   });
@@ -197,7 +197,7 @@ describe("handleEvent session.message relay", () => {
     const { deps, webhooks, deliveryRepo, sessionId } = makeSessionMessageDeps();
     const posted = vi.fn();
     deps.onSessionMessagePosted = posted;
-    deliveryRepo.put({ message_id: 92, platform: "discord", external_id: "prior-final", ts: 1 });
+    await deliveryRepo.put({ message_id: 92, platform: "discord", external_id: "prior-final", ts: 1 });
     handleEvent(deps, sessionMessage(sessionId, "update", { id: 92, author_type: "summary", content: "FINAL ANSWER\n訂正" }));
     await flushEgress();
     expect(webhooks.editForSession).toHaveBeenCalledWith(sessionId, "prior-final", "FINAL ANSWER\n訂正");
@@ -213,12 +213,12 @@ describe("handleEvent session.message relay", () => {
       content: "hello",
       allowedMentions: { parse: [] },
     }));
-    expect(deliveryRepo.findExternalId(7, "discord")).toBe("discord-1");
+    expect(await deliveryRepo.findExternalId(7, "discord")).toBe("discord-1");
   });
 
   it("edits a previously delivered message for an update", async () => {
     const { deps, webhooks, deliveryRepo, sessionId } = makeSessionMessageDeps();
-    deliveryRepo.put({ message_id: 8, platform: "discord", external_id: "discord-existing", ts: 1 });
+    await deliveryRepo.put({ message_id: 8, platform: "discord", external_id: "discord-existing", ts: 1 });
     handleEvent(deps, sessionMessage(sessionId, "update", { id: 8, author_type: "task", content: "completed" }));
     await flushEgress();
 
@@ -446,15 +446,16 @@ function makeSessionMessageDeps(opts: { messageOptimizationEnabled?: boolean } =
     readModel: { getSessionRelayState: () => ({ sessionId, provider: "claude-code", status: "active", roleLabel: "Claude Code", model: null, currentTask: null, webhookName: null, webhookAvatarUrl: null, delegationEmoji: null }) } as never,
     sessionChannelsRepo,
     messageMap: makeDiscordMessageMapRepo(db),
-    deliveryRepo: makeSessionMessageDeliveryRepo(db),
+    deliveryRepo: makeSessionMessageDeliveryRepo(testDbPort(db)),
     messageOptimizationEnabled: opts.messageOptimizationEnabled,
     log: { warn: vi.fn() },
   };
   return { deps, webhooks, deliveryRepo: deps.deliveryRepo, sessionId };
 }
 
+/** 配送の記録は DB の口 (transaction の BEGIN は次の setImmediate) を通るので、 macrotask ごと回す。 */
 async function flushEgress(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
 // --- ターン終了の signal (アイドル通知の契機) --------------------------------

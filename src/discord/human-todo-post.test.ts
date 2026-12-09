@@ -24,8 +24,8 @@ function harness(input: { metadata?: Record<string, unknown>; sendOk?: boolean; 
   const pins: string[] = [];
   const unpins: string[] = [];
   const sessions = {
-    findSession: (id: string) => (id === "s" ? row : null),
-    updateMetadata: (id: string, fn: (current: Record<string, unknown>) => Record<string, unknown>) => {
+    findSession: async (id: string) => (id === "s" ? row : null),
+    updateMetadata: async (id: string, fn: (current: Record<string, unknown>) => Record<string, unknown>) => {
       if (id === "s") row.metadata = JSON.stringify(fn(JSON.parse(row.metadata ?? "{}")));
     },
   } as Pick<SessionsRepo, "findSession" | "updateMetadata">;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import type { SessionRow } from "../shared/types.js";
 import { ensureSessionContract } from "./lifecycle.js";
@@ -88,8 +88,8 @@ describe("session contract", () => {
 
   it("keeps team undecided when a repository has multiple candidates, without blocking the contract", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
-    sessions.insertSession({
+    const sessions = new SessionsRepo(testDbPort(db));
+    await sessions.insertSession({
       id: "multi-team-session",
       provider: "codex-cli",
       repo_path: "E:/repo",
@@ -112,7 +112,7 @@ describe("session contract", () => {
       () => [{ id: "team-a", name: "A", settings: {} }, { id: "team-b", name: "B", settings: {} }],
     );
 
-    const contract = parseContractMetadata(sessions.findSession("multi-team-session")?.metadata ?? null);
+    const contract = parseContractMetadata((await sessions.findSession("multi-team-session"))?.metadata ?? null);
     // チームは未確定のまま (どちらの候補も勝手に選ばない)。
     expect(contract?.team?.value).toBeNull();
     // ただし契約は成立させる。 未決のまま残すと contract-incomplete が編集を全 deny し、

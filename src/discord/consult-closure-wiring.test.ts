@@ -24,7 +24,7 @@ describe("createConsultationClosure", () => {
     return createConsultationClosure({
       consultations: {} as never,
       publications: { listForConsultation: () => [] },
-      sessionMessages: { list: () => [] },
+      sessionMessages: { list: async () => [] },
       callConcordia: vi.fn(async () => ({ error: "boom" })),
       runHeadless: vi.fn(async () => ({ ok: true, stdout: "{}", exit_code: 0 })),
       confidentialTermsPath: "missing.json",

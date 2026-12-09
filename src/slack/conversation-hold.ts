@@ -24,6 +24,7 @@ import {
 } from "../conversation-hold/hold-policy.js";
 import type { HeldInputStore } from "../conversation-hold/held-input-store.js";
 import { buildAdoptedInputText } from "../conversation-hold/adopted-input-frame.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface SlackHoldEvent {
   user?: string;
@@ -39,8 +40,8 @@ export interface SlackConversationHoldDeps {
   store: HeldInputStore;
   inputAuthority?: InputAuthorityResolver;
   /** セッションの契約の印。 未注入は personal (安全側)。 */
-  sessionAccount?: (sessionId: string) => SessionAccount;
-  isSessionActive: (sessionId: string) => boolean;
+  sessionAccount?: (sessionId: string) => SessionAccount | Promise<SessionAccount>;
+  isSessionActive: (sessionId: string) => Awaitable<boolean>;
   resolveName: (userId: string) => Promise<string>;
   /** スレッドへ返事を書く。 */
   postThreadReply: (channel: string, threadTs: string, text: string) => Promise<void>;
@@ -82,7 +83,7 @@ export function createSlackConversationHold(deps: SlackConversationHoldDeps): Sl
         await reply(channel, threadTs, HELD_INPUT_DISCARDED_REPLY);
         return true;
       }
-      if (held.target.kind !== "session" || !deps.isSessionActive(held.target.sessionId)) {
+      if (held.target.kind !== "session" || !await deps.isSessionActive(held.target.sessionId)) {
         await reply(channel, threadTs, "セッションが終わっているため渡せませんでした。");
         return true;
       }
@@ -101,7 +102,7 @@ export function createSlackConversationHold(deps: SlackConversationHoldDeps): Sl
 
     async gateSessionMessage(event, sessionId, text) {
       const authority = inputAuthorityOf(deps.inputAuthority, "slack", event.user ?? "");
-      const account = deps.sessionAccount?.(sessionId) ?? "personal";
+      const account = (await deps.sessionAccount?.(sessionId)) ?? "personal";
       if (decideConversationInput({ authority, account }) === "deliver") return "deliver";
       if (!event.user || !event.channel || !event.ts) return "held";
       deps.store.hold({

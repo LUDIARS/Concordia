@@ -5,7 +5,7 @@ import { requiresTaskBranchCheck, returnCommand } from "../../src/harness/reliab
 import { isRecoveryCd, recoveryCdTarget } from "../../src/harness/reliability/task-branch-recovery.js";
 import { isClaudeWorkArea } from "../../src/harness/work-area.js";
 import type { BranchSnapshot } from "../../src/harness/reliability/task-branch-git.js";
-import { makeTestDb } from "../helpers/db.js";
+import { makeTestDb, testDbPort } from "../helpers/db.js";
 import { SessionsRepo } from "../../src/db/sessions-repo.js";
 
 /**
@@ -25,11 +25,11 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
       checkouts: [{ repo: other, branch: "main" }] },
   };
 
-  function setup() {
+  async function setup() {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     // 実例の判定値: primary = Castra root @ main、target_project = Ars、working_targets 無し。
-    sessions.insertSession({ id: "cd-back", provider: "claude-code", repo_path: root, repo_origin: null, branch: "main",
+    await sessions.insertSession({ id: "cd-back", provider: "claude-code", repo_path: root, repo_origin: null, branch: "main",
       host: "fixture", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, target_project: castraTarget });
     const service = new TaskBranchService(sessions, async (cwd) => {
       const snapshot = snapshots[resolve(cwd)];
@@ -41,7 +41,7 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
   }
 
   it("lets a lone cd to the registered checkout through from the worktree", async () => {
-    const { gate, close } = setup();
+    const { gate, close } = await setup();
     try {
       expect(await gate({ tool: "Bash", command: `cd ${root}`, cwd: worktree })).toBeNull();
       expect(await gate({ tool: "Bash", command: `cd "${root.replace(/\\/g, "/")}"`, cwd: worktree })).toBeNull();
@@ -53,7 +53,7 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
   });
 
   it("names the return command in the denial, and that command passes", async () => {
-    const { gate, close } = setup();
+    const { gate, close } = await setup();
     try {
       const denied = await gate({ tool: "Bash", command: "node build.mjs", cwd: worktree });
       expect(denied?.rule).toBe("task-branch");
@@ -64,7 +64,7 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
   });
 
   it("keeps denying anything other than a lone cd back", async () => {
-    const { gate, close } = setup();
+    const { gate, close } = await setup();
     try {
       expect((await gate({ tool: "Bash", command: "node build.mjs", cwd: worktree }))?.decision).toBe("deny");
       expect((await gate({ tool: "Bash", command: `cd ${root} && git commit -m x`, cwd: worktree }))?.decision).toBe("deny");
@@ -76,7 +76,7 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
   });
 
   it("still denies Edit and Write in the unregistered worktree, even with a cd-shaped command", async () => {
-    const { gate, close } = setup();
+    const { gate, close } = await setup();
     try {
       expect((await gate({ tool: "Edit", cwd: worktree, filePath: join(worktree, "a.ts") }))?.decision).toBe("deny");
       expect((await gate({ tool: "Write", cwd: worktree, filePath: join(worktree, "a.ts") }))?.decision).toBe("deny");
@@ -105,7 +105,7 @@ describe("a session parked in a linked worktree can always cd back (TB-CD)", () 
     expect(requiresTaskBranchCheck({ tool: "Bash", command: "cd $HOME", cwd: worktree })).toBe(true);
     expect(requiresTaskBranchCheck({ tool: "Bash", command: "cd", cwd: worktree })).toBe(true);
     expect(requiresTaskBranchCheck({ tool: "Edit", command: `cd ${root}`, cwd: worktree })).toBe(true);
-    const { gate, close } = setup();
+    const { gate, close } = await setup();
     try {
       // The cd itself passes; what follows is checked in the checkout it landed in (editing there stays denied).
       expect(await gate({ tool: "Bash", command: `cd ${other}`, cwd: worktree })).toBeNull();

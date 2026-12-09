@@ -8,18 +8,18 @@ import { updateSessionWorkPhase } from "../../work/update-session-work-phase.js"
 import { nowSec } from "./shared.js";
 
 export function registerWorkPhaseRoutes(app: Hono, deps: Pick<SessionsApiDeps, "repo">): void {
-  app.get("/:id/work-phase", (c) => {
-    const session = deps.repo.findSession(c.req.param("id"));
+  app.get("/:id/work-phase", async (c) => {
+    const session = await deps.repo.findSession(c.req.param("id"));
     return session ? c.json({ work_phase: readSessionWorkPhase(session) }) : c.json({ error: "not_found" }, 404);
   });
   app.put("/:id/work-phase", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
     const parsed = WorkPhaseUpdateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     try {
       const ts = nowSec();
-      const workPhase = updateSessionWorkPhase(deps.repo, id, parsed.data, ts);
+      const workPhase = await updateSessionWorkPhase(deps.repo, id, parsed.data, ts);
       eventBus.emit({ type: "session.event", session_id: id, kind: "work_phase_changed", ts });
       return c.json({ work_phase: workPhase });
     } catch (error) {

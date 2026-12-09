@@ -15,8 +15,8 @@ function makeDb(): Database.Database {
   return db;
 }
 
-function seedSession(repo: SessionsRepo, id: string, teamId: string | null): void {
-  repo.insertSession({
+async function seedSession(repo: SessionsRepo, id: string, teamId: string | null): Promise<void> {
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "E:/repo",
@@ -32,15 +32,15 @@ function seedSession(repo: SessionsRepo, id: string, teamId: string | null): voi
 }
 
 describe("SessionsRepo.listSessions team filter", () => {
-  it("returns only the sessions owned by the team", () => {
+  it("returns only the sessions owned by the team", async () => {
     const db = makeDb();
-    const repo = new SessionsRepo(db);
-    seedSession(repo, "s-team", "team-1");
-    seedSession(repo, "s-other", "team-2");
-    seedSession(repo, "s-none", null);
+    const repo = new SessionsRepo(testDbPort(db));
+    await seedSession(repo, "s-team", "team-1");
+    await seedSession(repo, "s-other", "team-2");
+    await seedSession(repo, "s-none", null);
 
-    expect(repo.listSessions({ team_id: "team-1" }).map((s) => s.id)).toEqual(["s-team"]);
-    expect(repo.listSessions({}).length).toBe(3);
+    expect((await repo.listSessions({ team_id: "team-1" })).map((s) => s.id)).toEqual(["s-team"]);
+    expect((await repo.listSessions({})).length).toBe(3);
     db.close();
   });
 });

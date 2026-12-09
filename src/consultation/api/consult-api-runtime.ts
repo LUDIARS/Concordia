@@ -58,11 +58,11 @@ export interface ConsultApiRuntimeDeps {
   relayWaitMs?: number;
 }
 
-function readTranscript(repo: Pick<TranscriptLogsRepo, "listBySession">, sessionId: string) {
+async function readTranscript(repo: Pick<TranscriptLogsRepo, "listBySession">, sessionId: string) {
   const entries: { id: number; seq: number; kind: string; payload: unknown }[] = [];
   let since: number | undefined;
   for (;;) {
-    const page = repo.listBySession(sessionId, { ...(since !== undefined ? { since_id: since } : {}), limit: TRANSCRIPT_PAGE });
+    const page = await repo.listBySession(sessionId, { ...(since !== undefined ? { since_id: since } : {}), limit: TRANSCRIPT_PAGE });
     entries.push(...page);
     if (page.length < TRANSCRIPT_PAGE) return entries;
     since = page[page.length - 1]!.id;
@@ -74,10 +74,10 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
   const env = () => deps.env ?? process.env;
   const safety = deps.consultationSafety;
   return new ConsultApiRunner({
-    findSession: (id) => deps.repo.findSession(id) ?? null,
-    transcript: (sessionId) => readTranscript(deps.transcriptLogs, sessionId),
-    nextSeq: (sessionId) => {
-      const last = deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: 1 })[0];
+    findSession: async (id) => await deps.repo.findSession(id) ?? null,
+    transcript: async (sessionId) => await readTranscript(deps.transcriptLogs, sessionId),
+    nextSeq: async (sessionId) => {
+      const last = (await deps.transcriptLogs.listBySession(sessionId, { tail: true, limit: 1 }))[0];
       return last ? last.seq + 1 : 0;
     },
     postFrame: deps.postFrame,
@@ -90,7 +90,7 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
       const tool = await createConsultFetchLinkTool({
         script: consultFetchLinkScript(deps.consultWorkspaceRoot),
         gate: async (url) => {
-          if (deps.repo.findSession(session.id)?.status !== "active") return false;
+          if ((await deps.repo.findSession(session.id))?.status !== "active") return false;
           const verdict = await safety.check({ sessionId: session.id, phase: "tool", tool: CONSULT_FETCH_TOOL_AUDIT_NAME, text: url });
           return !verdict.blocked;
         },
@@ -124,7 +124,7 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
     waitForRelayTarget: async (sessionId) => {
       for (let waited = 0; waited < (deps.relayWaitMs ?? RELAY_WAIT_MS); waited += RELAY_POLL_MS) {
         if (deps.channelDirectory.findSessionChannel(sessionId)?.status === "active") return;
-        if (deps.repo.findSession(sessionId)?.status !== "active") return;
+        if ((await deps.repo.findSession(sessionId))?.status !== "active") return;
         await sleep(RELAY_POLL_MS);
       }
     },

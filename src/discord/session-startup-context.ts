@@ -84,7 +84,7 @@ export async function postSessionStartupContext(input: {
   // Discord が拒否するので投稿しないが、 「済み」は立てる — 立てないとセッション登録の
   // たびに再入して失敗ログを吐き続ける。
   if (!message.content.trim()) {
-    input.sessionsRepo.mergeMetadata(input.sessionId, {
+    await input.sessionsRepo.mergeMetadata(input.sessionId, {
       [DISCORD_STARTUP_CONTEXT_POSTED_KEY]: true,
     });
     return true;
@@ -93,7 +93,7 @@ export async function postSessionStartupContext(input: {
   if (!client) return false;
   const sent = await input.webhooks.send(client, message);
   if (!sent) return false;
-  input.sessionsRepo.mergeMetadata(input.sessionId, {
+  await input.sessionsRepo.mergeMetadata(input.sessionId, {
     [DISCORD_STARTUP_CONTEXT_POSTED_KEY]: true,
   });
   return true;

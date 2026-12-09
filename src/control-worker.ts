@@ -27,7 +27,7 @@ async function main(): Promise<void> {
   // セッションの repo へは、 移行の間の橋渡しで同じ接続を渡す (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(config.dbPath);
   const jobs = new ControlJobsRepo(dbPort);
-  const sessions = new SessionsRepo(legacySqliteDatabase(dbPort));
+  const sessions = new SessionsRepo(dbPort);
   const worker = new ControlJobWorker(jobs, {
     owner: `${hostname()}:${process.pid}`,
     executor: makeControlJobExecutor({ sessions }),

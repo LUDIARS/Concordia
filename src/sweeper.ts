@@ -28,7 +28,7 @@ export const CONSULT_API_IDLE_LOST_SEC = 24 * 60 * 60;
 export interface SweeperOptions {
   repo: SessionsRepo;
   tasks: TasksRepo;
-  transcriptLogs: Pick<TranscriptLogsRepo, "purgeOlderThan" | "flushSync">;
+  transcriptLogs: Pick<TranscriptLogsRepo, "purgeOlderThan" | "flush">;
   sessionMessages: Pick<SessionMessagesRepo, "purgeOlderThan">;
   rules: Pick<RulesRepo, "purgeLogsOlderThan">;
   stats: Pick<StatsRepo, "purgeOlderThan">;
@@ -50,7 +50,7 @@ export interface SweeperOptions {
    * (spec/feature/escalation-mode.md §1)。 未注入なら何もしない。
    * sweeper は「復帰後に必ず回る周期」 なので、 取り込みの契機をここに借りる。
    */
-  ingestEscalationRecords?: () => void;
+  ingestEscalationRecords?: () => void | Promise<void>;
   /**
    * 外部エージェント宛て指令の掃除 (spec/feature/agent-instructions-bridge.md)。 30 分 result の無い acked を
    * pending に戻し、 90 日を過ぎた done / failed を消す。 未注入なら何もしない。
@@ -100,13 +100,13 @@ export function isWithinLogPurgeWindow(
 const ARCHIVED_LOG_TABLES: ReadonlyArray<{
   spec: ArchiveTableSpec;
   retention: (opts: SweeperOptions) => number;
-  flushPending?: (opts: SweeperOptions) => void;
+  flushPending?: (opts: SweeperOptions) => Promise<void>;
 }> = [
   {
     spec: { table: "transcript_logs", tsExpression: "ts" },
     retention: (o) => o.transcriptRetentionDays,
     // insert() は setImmediate 待ちのキューを持つ。 退避対象から漏らさない。
-    flushPending: (o) => o.transcriptLogs.flushSync(),
+    flushPending: (o) => o.transcriptLogs.flush(),
   },
   {
     spec: { table: "session_messages", tsExpression: "COALESCE(edited_ts, ts)" },
@@ -143,7 +143,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
       for (const target of ARCHIVED_LOG_TABLES) {
         const cutoff = now - target.retention(opts) * 86400;
         try {
-          target.flushPending?.(opts);
+          await target.flushPending?.(opts);
           const result = await archiveAndPurgeOlderThan(db, target.spec, cutoff, { archiveDir });
           if (result.purged > 0) {
             log.info(
@@ -167,10 +167,10 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
       return;
     }
 
-    const transcriptPurged = opts.transcriptLogs.purgeOlderThan(
+    const transcriptPurged = await opts.transcriptLogs.purgeOlderThan(
       now - opts.transcriptRetentionDays * 86400,
     );
-    const sessionMessagesPurged = opts.sessionMessages.purgeOlderThan(
+    const sessionMessagesPurged = await opts.sessionMessages.purgeOlderThan(
       now - opts.transcriptRetentionDays * 86400,
     );
     const rulesPurged = await opts.rules.purgeLogsOlderThan(now - opts.rulesLogRetentionDays * 86400);
@@ -190,7 +190,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     //    「エスカレーション中」 の状態が復帰直後の判断に間に合うようにする。
     if (opts.ingestEscalationRecords) {
       try {
-        opts.ingestEscalationRecords();
+        await opts.ingestEscalationRecords();
       } catch (error) {
         // 取り込みの失敗で sweeper 本体 (lost 判定・刈り込み) を止めない。
         log.warn({ err: (error as Error).message }, "escalation transcript intake failed");
@@ -208,7 +208,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
 
     // 0.7 API で動かす相談の初回指示の全文を、 transcript と同じ保存期間で消す。
     try {
-      opts.repo.clearConsultApiStartupTask(now - opts.transcriptRetentionDays * 86400);
+      await opts.repo.clearConsultApiStartupTask(now - opts.transcriptRetentionDays * 86400);
     } catch (error) {
       log.warn({ err: (error as Error).message }, "consult-api startup task cleanup failed");
     }
@@ -216,9 +216,9 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     // 1. active → lost
     const lostCutoff = now - opts.lostAfterSec;
     // API で動かす相談は発言を待つ間に接続も heartbeat も無いので、 静止が 1 日続いたときだけ lost にする。
-    for (const s of opts.repo.findStaleActive(lostCutoff, Math.min(lostCutoff, now - CONSULT_API_IDLE_LOST_SEC))) {
-      opts.repo.setStatus(s.id, "lost", now);
-      opts.repo.appendEvent({
+    for (const s of await opts.repo.findStaleActive(lostCutoff, Math.min(lostCutoff, now - CONSULT_API_IDLE_LOST_SEC))) {
+      await opts.repo.setStatus(s.id, "lost", now);
+      await opts.repo.appendEvent({
         session_id: s.id,
         ts: now,
         kind: "lost",
@@ -226,7 +226,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
       });
       const recovered = await tryRecover(s.provider, s.transcript_path);
       if (recovered) {
-        opts.repo.appendEvent({
+        await opts.repo.appendEvent({
           session_id: s.id,
           ts: now,
           kind: "recovered",
@@ -243,11 +243,11 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
 
     // session-end 完了通知が来なかった ended session は、traffic / WS 切断後に lost へ移す。
     // Lictor の停止は時間ベースの ended 回収ではなく、lost 専用 reaper に委ねる。
-    for (const candidate of opts.repo.findStaleEndedWithMetadataKey(lostCutoff, SESSION_END_PENDING_AT_KEY)) {
-      const current = opts.repo.findSession(candidate.id);
+    for (const candidate of await opts.repo.findStaleEndedWithMetadataKey(lostCutoff, SESSION_END_PENDING_AT_KEY)) {
+      const current = await opts.repo.findSession(candidate.id);
       if (!current || current.status !== "ended" || current.ws_clients > 0 || !isSessionEndPending(current.metadata)) continue;
-      opts.repo.setStatus(current.id, "lost", now);
-      opts.repo.appendEvent({
+      await opts.repo.setStatus(current.id, "lost", now);
+      await opts.repo.appendEvent({
         session_id: current.id,
         ts: now,
         kind: "lost",
@@ -259,21 +259,21 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
 
     // 2. lost → abandoned
     const abandonedCutoff = now - opts.abandonedAfterSec;
-    const abandonedCount = opts.repo.abandonLost(abandonedCutoff);
+    const abandonedCount = await opts.repo.abandonLost(abandonedCutoff);
     if (abandonedCount > 0) {
       log.info({ count: abandonedCount }, "lost sessions abandoned");
     }
 
     // 2.5 lost/abandoned で 30 分経過 → 完全削除 (UI を綺麗に保つため)
     const stalePurgeCutoff = now - opts.lostPurgeAfterSec;
-    const purgedSessions = opts.repo.purgeStale(stalePurgeCutoff);
+    const purgedSessions = await opts.repo.purgeStale(stalePurgeCutoff);
     if (purgedSessions > 0) {
       log.info({ count: purgedSessions }, "lost/abandoned sessions purged");
     }
 
     // 3. event purge
     const eventPurgeCutoff = now - opts.purgeAfterDays * 86400;
-    const purged = opts.repo.purgeEventsOlderThan(eventPurgeCutoff);
+    const purged = await opts.repo.purgeEventsOlderThan(eventPurgeCutoff);
     if (purged > 0) {
       log.info({ purged }, "old events purged");
     }

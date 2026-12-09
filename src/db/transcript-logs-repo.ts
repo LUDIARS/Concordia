@@ -9,9 +9,13 @@
  *  - kind は Lictor の transcript-tail が抽出する `text` / `tool-use` /
  *    `tool-result` / `thinking` / `summary` / `system` / `raw` のいずれか.
  *  - payload は frame の raw object を JSON 文字列化したもの.
+ *  - DB は非同期の口越しに触る (spec/design/db-port.md)。 受け取りは同期でキューに積み、 書き込みは
+ *    小さなトランザクションごとに分けて非同期で流す。
  */
 
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbPort, DbQueryable, DbValue } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 import { createChildLogger } from "../shared/logger.js";
 
 const log = createChildLogger("transcript-logs-repo");
@@ -56,10 +60,11 @@ export class TranscriptLogsRepo {
   private flushTimer: NodeJS.Immediate | null = null;
   private flushRetryTimer: NodeJS.Timeout | null = null;
   private lastFlushError: Error | null = null;
-  private insertStmt: Database.Statement | null = null;
   private closed = false;
+  // 書き出しを 1 本ずつ通す (予約した書き出しと、 読む前の書き出しを重ねない)。
+  private flushChain: Promise<void> = Promise.resolve();
 
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /**
    * Insert one transcript frame.
@@ -107,59 +112,68 @@ export class TranscriptLogsRepo {
     return true;
   }
 
-  /** キューにある frame を同期 DB へ書き切る (テスト / graceful shutdown 用). */
-  flushSync(): void {
-    try {
-      while (this.queue.length > 0) this.flushBatch();
-      this.markFlushRecovered();
-    } catch (error) {
-      this.recordFlushFailure(error);
-      throw error;
-    }
+  /** キューにある frame を DB へ書き切る (読む前 / テスト / graceful shutdown 用). */
+  flush(): Promise<void> {
+    return this.enqueueFlush(async () => {
+      try {
+        while (this.queue.length > 0) await this.flushBatch();
+        this.markFlushRecovered();
+      } catch (error) {
+        this.recordFlushFailure(error);
+        throw error;
+      }
+    });
   }
 
   /**
-   * 保留中の setImmediate flush を止めて DB ハンドルへの参照を手放す.
+   * 保留中の setImmediate flush を止め、 キューに残った frame を書き切ってから閉じる.
    *
-   * insert() 後、DB が close される前に必ず呼ぶこと。呼ばずに db.close() すると
-   * 予約済みの flush tick が閉じたハンドルへ prepare() し、
-   * "The database connection is not open" で落ちる (テストの afterEach で実際に発生)。
-   * close 前にキューへ残っている frame は flushSync してから閉じる。
+   * insert() 後、DB が close される前に必ず await すること。呼ばずに DB を閉じると
+   * 予約済みの flush tick が閉じた DB へ書きにいき、 失敗する (テストの afterEach で実際に発生)。
    */
-  close(): void {
+  async close(): Promise<void> {
     if (this.flushTimer) clearImmediate(this.flushTimer);
     if (this.flushRetryTimer) clearTimeout(this.flushRetryTimer);
     this.flushTimer = null;
     this.flushRetryTimer = null;
     this.flushScheduled = false;
     this.closed = true;
-    this.flushSync();
-    this.insertStmt = null;
+    await this.flush();
+  }
+
+  private enqueueFlush(operation: () => Promise<void>): Promise<void> {
+    const run = this.flushChain.then(operation);
+    this.flushChain = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   private scheduleFlush(): void {
     if (this.flushScheduled || this.closed) return;
     this.flushScheduled = true;
-    this.flushTimer = setImmediate(() => this.runScheduledFlush());
+    this.flushTimer = setImmediate(() => {
+      void this.runScheduledFlush();
+    });
   }
 
-  private runScheduledFlush(): void {
+  private runScheduledFlush(): Promise<void> {
     this.flushTimer = null;
     this.flushScheduled = false;
-    if (this.closed || this.queue.length === 0) return;
-    try {
-      this.flushBatch();
-      this.markFlushRecovered();
-    } catch (error) {
-      this.recordFlushFailure(error);
-      return;
-    }
-    if (this.queue.length > 0) this.scheduleFlush();
+    return this.enqueueFlush(async () => {
+      if (this.closed || this.queue.length === 0) return;
+      try {
+        await this.flushBatch();
+        this.markFlushRecovered();
+      } catch (error) {
+        this.recordFlushFailure(error);
+        return;
+      }
+      if (this.queue.length > 0) this.scheduleFlush();
+    });
   }
 
   private recordFlushFailure(error: unknown): void {
     const failure = error instanceof Error ? error : new Error(String(error));
-    const canRetry = !this.closed && this.db.open;
+    const canRetry = !this.closed && (this.db as Partial<DbPort>).closed !== true;
     if (!this.lastFlushError) {
       log.error(
         { error: failure.message, queued_frames: this.queue.length, retry_scheduled: canRetry },
@@ -183,34 +197,20 @@ export class TranscriptLogsRepo {
     this.lastFlushError = null;
   }
 
-  private flushBatch(): void {
+  private async flushBatch(): Promise<void> {
     const batch = this.queue.slice(0, FLUSH_BATCH_SIZE);
     if (batch.length === 0) return;
-    const stmt = this.getInsertStmt();
-    const insertMany = this.db.transaction((frames: QueuedFrame[]) => {
-      for (const frame of frames) {
-        stmt.run(
-          frame.session_id,
-          frame.seq,
-          frame.ts,
-          frame.kind,
-          frame.payload,
+    await inWriteTransaction(this.db, async (tx) => {
+      for (const frame of batch) {
+        await tx.exec(
+          `INSERT OR IGNORE INTO transcript_logs(session_id, seq, ts, kind, payload)
+           VALUES (?, ?, ?, ?, ?)`,
+          [frame.session_id, frame.seq, frame.ts, frame.kind, frame.payload],
         );
       }
     });
-    insertMany(batch);
     // transaction が失敗した場合は受理済み frame を失わない。成功後にだけ除去する。
     this.queue.splice(0, batch.length);
-  }
-
-  private getInsertStmt(): Database.Statement {
-    if (!this.insertStmt) {
-      this.insertStmt = this.db.prepare(
-        `INSERT OR IGNORE INTO transcript_logs(session_id, seq, ts, kind, payload)
-         VALUES (?, ?, ?, ?, ?)`,
-      );
-    }
-    return this.insertStmt;
   }
 
   /**
@@ -225,39 +225,39 @@ export class TranscriptLogsRepo {
    *   切り出し、 外側で ASC に並べ直す (表示は chronological のまま).
    * since_id 指定時は incremental tail なので tail は無視する (古い→新しいで積み増す).
    */
-  listBySession(
+  async listBySession(
     session_id: string,
     opts: { since_id?: number; limit?: number; tail?: boolean } = {},
-  ): TranscriptLogEntry[] {
-    // flush 前の未反映 frame を読み逃さないよう、読み取り直前に同期 flush する.
+  ): Promise<TranscriptLogEntry[]> {
+    // flush 前の未反映 frame を読み逃さないよう、読み取り直前に flush する.
     // 読み取りは一覧表示/compaction 契機のみで高頻度パスではないため許容する.
-    this.flushSync();
+    await this.flush();
     const limit = clampLimit(opts.limit);
     const hasSince =
       typeof opts.since_id === "number" && Number.isFinite(opts.since_id);
 
-    let rows: Array<{ id: number; seq: number; ts: number; kind: string; payload: string }>;
+    type Row = { id: number; seq: number; ts: number; kind: string; payload: string };
+    let rows: Row[];
     if (opts.tail && !hasSince) {
-      rows = this.db
-        .prepare(
-          `SELECT id, seq, ts, kind, payload FROM (
-             SELECT id, seq, ts, kind, payload FROM transcript_logs
-              WHERE session_id = ?
-              ORDER BY ts DESC, seq DESC
-              LIMIT ?
-           ) ORDER BY ts ASC, seq ASC`,
-        )
-        .all(session_id, limit) as typeof rows;
+      rows = await this.db.query<Row>(
+        `SELECT id, seq, ts, kind, payload FROM (
+           SELECT id, seq, ts, kind, payload FROM transcript_logs
+            WHERE session_id = ?
+            ORDER BY ts DESC, seq DESC
+            LIMIT ?
+         ) ORDER BY ts ASC, seq ASC`,
+        [session_id, limit],
+      );
     } else {
-      const params: unknown[] = [session_id];
+      const params: DbValue[] = [session_id];
       let sql = `SELECT id, seq, ts, kind, payload FROM transcript_logs WHERE session_id = ?`;
       if (hasSince) {
         sql += ` AND id > ?`;
-        params.push(opts.since_id);
+        params.push(opts.since_id as number);
       }
       sql += ` ORDER BY ts ASC, seq ASC LIMIT ?`;
       params.push(limit);
-      rows = this.db.prepare(sql).all(...params) as typeof rows;
+      rows = await this.db.query<Row>(sql, params);
     }
 
     return rows.map((r) => ({
@@ -274,25 +274,23 @@ export class TranscriptLogsRepo {
    * kind 列に index が無いので、(session_id, ts) index で末尾 TAIL_SCAN_ROWS 行だけを読む
    * (CC-TF-EXEC-INV-03)。 セッション数も上限で切り、 範囲外は結果に含めない.
    */
-  latestTailBySessions(sessionIds: readonly string[]): Map<string, {
+  async latestTailBySessions(sessionIds: readonly string[]): Promise<Map<string, {
     lastText: { ts: number; payload: unknown } | null;
     lastToolUse: { ts: number; payload: unknown } | null;
-  }> {
-    this.flushSync();
+  }>> {
+    await this.flush();
     const out = new Map<string, {
       lastText: { ts: number; payload: unknown } | null;
       lastToolUse: { ts: number; payload: unknown } | null;
     }>();
     const unique = [...new Set(sessionIds.filter(Boolean))].slice(0, TAIL_MAX_SESSIONS);
     if (unique.length === 0) return out;
-    const statement = this.db.prepare(
-      `SELECT ts, kind, payload FROM transcript_logs
+    const sql = `SELECT ts, kind, payload FROM transcript_logs
         WHERE session_id = ?
         ORDER BY ts DESC, seq DESC
-        LIMIT ${TAIL_SCAN_ROWS}`,
-    );
+        LIMIT ${TAIL_SCAN_ROWS}`;
     for (const sessionId of unique) {
-      const rows = statement.all(sessionId) as Array<{ ts: number; kind: string; payload: string }>;
+      const rows = await this.db.query<{ ts: number; kind: string; payload: string }>(sql, [sessionId]);
       let lastText: { ts: number; payload: unknown } | null = null;
       let lastToolUse: { ts: number; payload: unknown } | null = null;
       for (const row of rows) {
@@ -313,14 +311,12 @@ export class TranscriptLogsRepo {
    * session 行が purge 済みでも transcript が残っている孤児セッションに対し、
    * 閲覧用の synthetic session (開始/終了時刻) を組み立てるのに使う.
    */
-  tsSpan(session_id: string): { first_ts: number; last_ts: number } | null {
-    this.flushSync();
-    const row = this.db
-      .prepare(
-        `SELECT MIN(ts) AS f, MAX(ts) AS l FROM transcript_logs WHERE session_id = ?`,
-      )
-      .get(session_id) as { f: number | null; l: number | null };
-    if (row.f == null || row.l == null) return null;
+  async tsSpan(session_id: string): Promise<{ first_ts: number; last_ts: number } | null> {
+    await this.flush();
+    const row = await queryOne<{ f: number | null; l: number | null }>(
+      this.db, `SELECT MIN(ts) AS f, MAX(ts) AS l FROM transcript_logs WHERE session_id = ?`, [session_id],
+    );
+    if (row?.f == null || row.l == null) return null;
     return { first_ts: row.f, last_ts: row.l };
   }
 
@@ -328,20 +324,44 @@ export class TranscriptLogsRepo {
    * Highest row id for a session (0 if none).
    * compaction の elicit が inject 前の watermark を取り、 以後の frame だけ捕捉するのに使う.
    */
-  maxId(session_id: string): number {
-    this.flushSync();
-    const row = this.db
-      .prepare(`SELECT MAX(id) AS m FROM transcript_logs WHERE session_id = ?`)
-      .get(session_id) as { m: number | null };
-    return row.m ?? 0;
+  async maxId(session_id: string): Promise<number> {
+    await this.flush();
+    const row = await queryOne<{ m: number | null }>(
+      this.db, `SELECT MAX(id) AS m FROM transcript_logs WHERE session_id = ?`, [session_id],
+    );
+    return row?.m ?? 0;
   }
 
-  countBySession(session_id: string): number {
-    this.flushSync();
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM transcript_logs WHERE session_id = ?`)
-      .get(session_id) as { n: number };
-    return row.n;
+  async countBySession(session_id: string): Promise<number> {
+    await this.flush();
+    const row = await queryOne<{ n: number }>(
+      this.db, `SELECT COUNT(*) AS n FROM transcript_logs WHERE session_id = ?`, [session_id],
+    );
+    return row?.n ?? 0;
+  }
+
+  /**
+   * payload 本文に needle を含む frame を新しい順に返す。
+   *
+   * Cc 停止中に transcript へ残された宣言 (spec/feature/escalation-mode.md §1) を
+   * 復帰後の tick が拾うための走査口。 sinceTs を渡すと時刻/seq 索引で候補を絞り、
+   * その範囲で payload を部分一致検索する。期間なしの既存契約は維持する。
+   */
+  async listFramesContaining(
+    needle: string,
+    opts: { sinceTs?: number; limit?: number } = {},
+  ): Promise<TranscriptLogRow[]> {
+    await this.flush();
+    const limit = clampLimit(opts.limit);
+    const params: DbValue[] = [`%${needle}%`];
+    let sql = `SELECT id, session_id, seq, ts, kind, payload FROM transcript_logs WHERE payload LIKE ?`;
+    if (typeof opts.sinceTs === "number" && Number.isFinite(opts.sinceTs)) {
+      sql += ` AND ts >= ?`;
+      params.push(opts.sinceTs);
+    }
+    sql += ` ORDER BY ts ASC, seq ASC LIMIT ?`;
+    params.push(limit);
+    return this.db.query<TranscriptLogRow>(sql, params);
   }
 
   /**
@@ -366,49 +386,24 @@ export class TranscriptLogsRepo {
    * を超えるほど長いセッションでは、 古い thread が窓の外へ落ちて過少計上になる
    * (レポート表示用の概算なので許容。 正確さが要るなら limit を上げる)。
    */
-  /**
-   * payload 本文に needle を含む frame を新しい順に返す。
-   *
-   * Cc 停止中に transcript へ残された宣言 (spec/feature/escalation-mode.md §1) を
-   * 復帰後の tick が拾うための走査口。 sinceTs を渡すと時刻/seq 索引で候補を絞り、
-   * その範囲で payload を部分一致検索する。期間なしの既存契約は維持する。
-   */
-  listFramesContaining(
-    needle: string,
-    opts: { sinceTs?: number; limit?: number } = {},
-  ): TranscriptLogRow[] {
-    this.flushSync();
-    const limit = clampLimit(opts.limit);
-    const params: unknown[] = [`%${needle}%`];
-    let sql = `SELECT id, session_id, seq, ts, kind, payload FROM transcript_logs WHERE payload LIKE ?`;
-    if (typeof opts.sinceTs === "number" && Number.isFinite(opts.sinceTs)) {
-      sql += ` AND ts >= ?`;
-      params.push(opts.sinceTs);
-    }
-    sql += ` ORDER BY ts ASC, seq ASC LIMIT ?`;
-    params.push(limit);
-    return this.db.prepare(sql).all(...params) as TranscriptLogRow[];
-  }
-
-  listUsagePayloads(session_id: string, limit = 500): unknown[] {
-    this.flushSync();
-    const rows = this.db
-      .prepare(
-        `SELECT payload FROM transcript_logs
-          WHERE session_id = ? AND payload LIKE '%"type":"codex_usage"%'
-          ORDER BY ts DESC, seq DESC
-          LIMIT ?`,
-      )
-      .all(session_id, limit) as Array<{ payload: string }>;
+  async listUsagePayloads(session_id: string, limit = 500): Promise<unknown[]> {
+    await this.flush();
+    const rows = await this.db.query<{ payload: string }>(
+      `SELECT payload FROM transcript_logs
+        WHERE session_id = ? AND payload LIKE '%"type":"codex_usage"%'
+        ORDER BY ts DESC, seq DESC
+        LIMIT ?`,
+      [session_id, limit],
+    );
     return rows.map((r) => safeParse(r.payload));
   }
 
   /** Storage 管理用: 全 session の cutoff より古い frame を削除する. */
-  purgeOlderThan(cutoffTs: number): number {
+  async purgeOlderThan(cutoffTs: number): Promise<number> {
     // purge must include frames accepted by insert() but not yet flushed.
-    this.flushSync();
-    const result = this.db.prepare(`DELETE FROM transcript_logs WHERE ts < ?`).run(cutoffTs);
-    return Number(result.changes ?? 0);
+    await this.flush();
+    const { changes } = await this.db.exec(`DELETE FROM transcript_logs WHERE ts < ?`, [cutoffTs]);
+    return changes;
   }
 }
 

@@ -11,7 +11,7 @@ function fixture() {
   const runtime = { availability: vi.fn(async () => []), submit: vi.fn(async () => ({ state: "submitted" })),
     list: vi.fn(async () => []), status: vi.fn(async () => ({ state: "submission_unknown" })),
     collect: vi.fn(async () => ({ state: "artifacts_verified" })), reconcile: vi.fn(async () => ({})), download: vi.fn(async () => Buffer.from("BLEND")) };
-  const findSession = vi.fn((id: string) => id === session.id ? session : null);
+  const findSession = vi.fn(async (id: string) => id === session.id ? session : null);
   const app = cloudWorkRouter({ sessions: { findSession }, runtime: runtime as unknown as CloudWorkRuntime, repositoryKey: async p => p });
   return { app, runtime, findSession };
 }
@@ -25,7 +25,7 @@ describe("cloud delegation public boundary", () => {
     expect((await f.app.request("/targets")).status).toBe(403);
     expect((await f.app.request("/targets?session_id=parent")).status).toBe(200);
     expect(f.runtime.availability).toHaveBeenCalledWith({ repositoryKey: "repo-a", subsidiaryId: "company-a" });
-    f.findSession.mockReturnValue({ ...session, status: "ended" });
+    f.findSession.mockResolvedValue({ ...session, status: "ended" });
     expect((await f.app.request("/runs", post(body))).status).toBe(403);
     expect(f.runtime.submit).not.toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe("cloud batch public boundary", () => {
       status: vi.fn(async () => ({ batchId: "render-1" })), stop: vi.fn(async () => ({ stopped: true })),
       startTick: vi.fn(), tick: vi.fn(async () => ({})) };
     const authorizeSubmit = vi.fn(async () => {});
-    const app = cloudWorkRouter({ sessions: { findSession: (id: string) => id === session.id ? session : null },
+    const app = cloudWorkRouter({ sessions: { findSession: async (id: string) => id === session.id ? session : null },
       runtime: {} as CloudWorkRuntime, repositoryKey: async p => p, authorizeSubmit,
       ...(withBatches ? { batches: batches as unknown as CloudBatchKicker } : {}) });
     return { app, batches, authorizeSubmit };

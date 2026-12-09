@@ -138,6 +138,6 @@ export async function postSessionTaskBody(input: PostSessionTaskInput): Promise<
     if (pinned) metadata[DISCORD_TASK_PINNED_KEY] = true;
     else input.log.warn(`session task pin failed session=${input.sessionId} message=${sent.id}`);
   }
-  input.sessionsRepo.mergeMetadata(input.sessionId, metadata);
+  await input.sessionsRepo.mergeMetadata(input.sessionId, metadata);
   return true;
 }

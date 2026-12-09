@@ -27,17 +27,24 @@ export function readHumanWait(metadata: string | null): HumanWaitState | null {
   } catch { return null; }
 }
 
-export function isHumanWaitActive(repo: Pick<SessionsRepo, "findSession">, sessionId: string): boolean {
-  return !!readHumanWait(repo.findSession(sessionId)?.metadata ?? null);
+export async function isHumanWaitActive(repo: Pick<SessionsRepo, "findSession">, sessionId: string): Promise<boolean> {
+  return !!readHumanWait((await repo.findSession(sessionId))?.metadata ?? null);
 }
 
-export function startHumanWait(repo: Pick<SessionsRepo, "findSession" | "updateMetadata">): { stop(): void } {
+export function startHumanWait(
+  repo: Pick<SessionsRepo, "findSession" | "updateMetadata">,
+  log?: { warn: (message: string) => void },
+): { stop(): void } {
+  const release = async (sessionId: string): Promise<void> => {
+    if (!(await isHumanWaitActive(repo, sessionId))) return;
+    await repo.updateMetadata(sessionId, (metadata) => ({ ...metadata, [HUMAN_WAIT_KEY]: null }));
+  };
   const unsubscribe = eventBus.subscribe((event) => {
     const sessionId = humanResponseSession(event);
     const provenHuman = event.type === "question.answered"
       || (event.type === "session.inject" && !!parseRequesterSource(event.source));
-    if (!sessionId || !provenHuman || !isHumanWaitActive(repo, sessionId)) return;
-    repo.updateMetadata(sessionId, (metadata) => ({ ...metadata, [HUMAN_WAIT_KEY]: null }));
+    if (!sessionId || !provenHuman) return;
+    return release(sessionId).catch((error) => log?.warn(`human wait release failed session=${sessionId}: ${String(error)}`));
   });
   return { stop: unsubscribe };
 }

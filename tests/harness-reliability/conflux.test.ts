@@ -13,7 +13,7 @@ import { harnessConfluxRouter } from "../../src/api/harness-conflux.js";
 import { confluxFixtureGitArgs } from "./conflux-fixture-git.js";
 const selection = { projectCode: "KD", tide: "speed", variant: "light", baseBranch: "evolution/speed/light/main", workBranch: "feature/speed/light/scoring" };
 async function fixture() {
-  const db = makeTestDb(); const sessions = new SessionsRepo(db); const projects = new ProjectCodesRepo(testDbPort(db));
+  const db = makeTestDb(); const sessions = new SessionsRepo(testDbPort(db)); const projects = new ProjectCodesRepo(testDbPort(db));
   const repo = resolve("fixture-conflux");
   await projects.register({ code: "KD", project: "Fixture", repoPath: repo, repoOrigin: "LUDIARS/Fixture", addedBy: "fixture" });
   await projects.setRevisorWorkflow("KD", "github"); await projects.update("KD", { confluxFlow: true });

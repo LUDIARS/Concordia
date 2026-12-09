@@ -5,7 +5,7 @@ import { addSessionTaskLink, readLinkedTaskViews, readSessionTaskLinks, sessionT
 import { readTaskLinkFailures } from "./task-link-failures.js";
 
 async function fixture() {
-  const sessions = new SessionsRepo(makeTestDb());
+  const sessions = new SessionsRepo(testDbPort(makeTestDb()));
   await sessions.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
     branch: "feature", host: "test", started_at: 1, last_seen_at: 1, transcript_path: null,
     metadata: JSON.stringify({ subsidiary_id: "team-a", unrelated: "keep" }) });

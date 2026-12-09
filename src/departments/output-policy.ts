@@ -9,6 +9,7 @@
  */
 
 import { parseDepartmentSettings, type DepartmentOutputItem, type DepartmentOutputMode, type DepartmentOutputPolicy } from "./settings.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export function effectiveDepartmentOutput(output: DepartmentOutputPolicy, identity: DepartmentOutputIdentity,
   global: Partial<Record<DepartmentOutputItem, boolean>> = { thinking: false }): Record<DepartmentOutputItem, boolean> {
@@ -35,7 +36,7 @@ export function departmentOutputMode(mode: DepartmentOutputMode, item: Departmen
 
 export interface SessionOutputPorts {
   /** セッションの所属部署。 セッションが無い・未配属は null。 */
-  sessionDepartmentId(sessionId: string): string | null;
+  sessionDepartmentId(sessionId: string): Awaitable<string | null>;
   /** 部署の settings_json。 部署が無ければ null。 */
   departmentSettingsJson(departmentId: string): string | null;
   departmentIdentity?(departmentId: string): DepartmentOutputIdentity | null;
@@ -43,12 +44,12 @@ export interface SessionOutputPorts {
   onBrokenSettings?(departmentId: string): void;
 }
 
-export function resolveSessionOutputMode(
+export async function resolveSessionOutputMode(
   ports: SessionOutputPorts,
   sessionId: string,
   item: DepartmentOutputItem,
-): DepartmentOutputMode {
-  const departmentId = ports.sessionDepartmentId(sessionId);
+): Promise<DepartmentOutputMode> {
+  const departmentId = await ports.sessionDepartmentId(sessionId);
   if (!departmentId) return "inherit";
   const settingsJson = ports.departmentSettingsJson(departmentId);
   if (settingsJson === null) return "inherit";
@@ -66,9 +67,9 @@ export function resolveSessionOutputMode(
  * チャット面へ流す発言の方針 (途中の発言・Cc の指令の転記)。 Slack はこれで Discord と同じ出し分けをする
  * (Discord bot は同じ規則を自前の resolve で組み立てる)。
  */
-export function resolveRelayOutputPolicy(ports: SessionOutputPorts, sessionId: string): { intermediate: boolean; injectTranscript: boolean } {
+export async function resolveRelayOutputPolicy(ports: SessionOutputPorts, sessionId: string): Promise<{ intermediate: boolean; injectTranscript: boolean }> {
   return {
-    intermediate: isOutputEnabled(resolveSessionOutputMode(ports, sessionId, "intermediate"), true),
-    injectTranscript: isOutputEnabled(resolveSessionOutputMode(ports, sessionId, "inject_transcript"), true),
+    intermediate: isOutputEnabled(await resolveSessionOutputMode(ports, sessionId, "intermediate"), true),
+    injectTranscript: isOutputEnabled(await resolveSessionOutputMode(ports, sessionId, "inject_transcript"), true),
   };
 }

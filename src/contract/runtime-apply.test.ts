@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { applyContractModelEffort } from "./runtime-apply.js";
 import type { SessionContract } from "./schema.js";
@@ -10,7 +10,7 @@ function decision<T>(value: T, decidedBy: "seed" | "llm" | "human") {
   return { value, decided_by: decidedBy, rationale: "test", genius_card_ids: [] };
 }
 
-function insertSession(sessions: SessionsRepo, id: string, metadata: Record<string, unknown> | null): SessionContract {
+async function insertSession(sessions: SessionsRepo, id: string, metadata: Record<string, unknown> | null): Promise<SessionContract> {
   const row = {
     id,
     provider: "codex-cli",
@@ -23,14 +23,14 @@ function insertSession(sessions: SessionsRepo, id: string, metadata: Record<stri
     transcript_path: null,
     metadata: metadata ? JSON.stringify(metadata) : null,
   } as SessionRow;
-  sessions.insertSession({ ...row, active_repos: [] });
+  await sessions.insertSession({ ...row, active_repos: [] });
   return seedSessionContract(row, "small fix", "discord:1");
 }
 
 describe("applyContractModelEffort", () => {
   it("does not switch when both fields are seed decisions (already the runtime)", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-seed", { model: "gpt-5.3-codex", effort_level: "high" });
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-seed", { model: "gpt-5.3-codex", effort_level: "high" });
     const apply = vi.fn();
     const result = await applyContractModelEffort({ sessions, sessionId: "s-seed", contract, apply });
     expect(result.applied).toBe(false);
@@ -38,8 +38,8 @@ describe("applyContractModelEffort", () => {
   });
 
   it("applies an llm decision that differs from the current runtime", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-llm", { model: "gpt-5-codex", effort_level: "medium" });
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-llm", { model: "gpt-5-codex", effort_level: "medium" });
     contract.effort = decision("high", "llm");
     const apply = vi.fn().mockResolvedValue({ ok: true, message: "switched" });
     const result = await applyContractModelEffort({ sessions, sessionId: "s-llm", contract, apply });
@@ -48,8 +48,8 @@ describe("applyContractModelEffort", () => {
   });
 
   it("does not switch when decisions already match the runtime values", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-same", { model: "gpt-5-codex", effort_level: "high" });
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-same", { model: "gpt-5-codex", effort_level: "high" });
     contract.effort = decision("high", "human");
     const apply = vi.fn();
     const result = await applyContractModelEffort({ sessions, sessionId: "s-same", contract, apply });
@@ -58,8 +58,8 @@ describe("applyContractModelEffort", () => {
   });
 
   it("skips the provider-name placeholder when the runtime model is unknown", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-placeholder", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-placeholder", null);
     contract.model = decision("codex-cli", "human");
     contract.effort = decision("medium", "human");
     const apply = vi.fn();
@@ -69,8 +69,8 @@ describe("applyContractModelEffort", () => {
   });
 
   it("does nothing while either field is still unresolved", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-unresolved", null);
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-unresolved", null);
     contract.model = decision("gpt-5.3-codex", "llm");
     const apply = vi.fn();
     const result = await applyContractModelEffort({ sessions, sessionId: "s-unresolved", contract, apply });
@@ -79,8 +79,8 @@ describe("applyContractModelEffort", () => {
   });
 
   it("rejects settings that could inject input at the runtime command boundary", async () => {
-    const sessions = new SessionsRepo(makeTestDb());
-    const contract = insertSession(sessions, "s-unsafe", { model: "gpt-5-codex", effort_level: "medium" });
+    const sessions = new SessionsRepo(testDbPort(makeTestDb()));
+    const contract = await insertSession(sessions, "s-unsafe", { model: "gpt-5-codex", effort_level: "medium" });
     contract.model = decision("gpt-5.3-codex\n/end-session", "human");
     contract.effort = decision("high", "human");
     const apply = vi.fn();

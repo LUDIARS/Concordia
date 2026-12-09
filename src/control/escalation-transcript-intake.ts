@@ -42,13 +42,13 @@ export interface EscalationIntakeResult {
  * 復帰直後に走らせる想定で、 開始と解除が両方書かれている transcript では時系列順に
  * 両方を適用する (= 既に解除済みの停止で他セッションを止め直さない)。
  */
-export function ingestEscalationTranscriptRecords(
+export async function ingestEscalationTranscriptRecords(
   deps: EscalationIntakeDeps,
   opts: { now?: number; lookbackSec?: number; limit?: number } = {},
-): EscalationIntakeResult {
+): Promise<EscalationIntakeResult> {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const sinceTs = now - (opts.lookbackSec ?? TRANSCRIPT_LOOKBACK_SEC);
-  const frames = deps.transcriptLogs.listFramesContaining(ESCALATION_MARKER, {
+  const frames = await deps.transcriptLogs.listFramesContaining(ESCALATION_MARKER, {
     sinceTs,
     limit: opts.limit ?? 1000,
   });
@@ -62,12 +62,12 @@ export function ingestEscalationTranscriptRecords(
   });
 
   for (const { frame, record } of parsed) {
-    if (!deps.sessions.findSession(frame.session_id)) continue;
+    if (!await deps.sessions.findSession(frame.session_id)) continue;
 
     if (record.action === "start") {
       // 同じ開始時刻の event が既にあるなら取り込み済み。 API 経由で作られた行も含めて弾く。
-      if (deps.escalations.hasEventStartedAt(frame.session_id, record.at)) continue;
-      if (deps.escalations.isEscalated(frame.session_id)) continue;
+      if (await deps.escalations.hasEventStartedAt(frame.session_id, record.at)) continue;
+      if (await deps.escalations.isEscalated(frame.session_id)) continue;
       // 同じ取り込みの中に対になる解除があるなら、 記録だけ作って停止 claim は配らない。
       // 既に終わった停止で他セッションを止めるのを防ぐ (spec/feature/escalation-mode.md §2)。
       const alreadyReleased = parsed.some(
@@ -76,7 +76,7 @@ export function ingestEscalationTranscriptRecords(
           other.frame.session_id === frame.session_id &&
           other.frame.ts >= frame.ts,
       );
-      startEscalation(
+      await startEscalation(
         deps,
         {
           session_id: frame.session_id,
@@ -91,8 +91,8 @@ export function ingestEscalationTranscriptRecords(
       continue;
     }
 
-    if (!deps.escalations.isEscalated(frame.session_id)) continue;
-    endEscalation(deps, {
+    if (!await deps.escalations.isEscalated(frame.session_id)) continue;
+    await endEscalation(deps, {
       session_id: frame.session_id,
       note: record.note,
       ended_at: record.at,

@@ -44,6 +44,7 @@ import {
   updateForumSessionState,
   updateForumSessionTitle,
 } from "./forum-session.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** session-status-card.ts と key を揃える (循環 import 回避のためここで再定義). */
 const STATUS_CARD_CHANNEL_KEY_PREFIX = "session_status_channel_id:";
@@ -51,7 +52,7 @@ const STATUS_CARD_CHANNEL_KEY_PREFIX = "session_status_channel_id:";
 const RENAME_COOLDOWN_SEC = 5 * 60;
 
 export interface SessionChannelDeps {
-  readWorkPhase?: (sessionId: string) => ForumWorkPhase;
+  readWorkPhase?: (sessionId: string) => Awaitable<ForumWorkPhase>;
   guild: Guild;
   layout: DiscordConfigSnapshot;
   repo: DiscordSessionChannelsRepo;
@@ -109,7 +110,7 @@ export async function onSessionRegistered(
       const created = await createForumSessionThread(deps.guild, deps.layout.sessionForumId, deps.webhooks, {
         sessionId: input.sessionId,
         repoPath,
-        workPhase: deps.readWorkPhase?.(input.sessionId),
+        workPhase: await deps.readWorkPhase?.(input.sessionId),
         branch: input.branch ?? null,
         model: input.model ?? null,
         effortLevel: input.effortLevel ?? null,
@@ -257,7 +258,7 @@ export async function reconcileLostSessionChannels(
 export async function reconcileActiveSessionForumThreads(
   deps: SessionChannelDeps & {
     restoreMissing: (sessionId: string) => Promise<void>;
-    listActiveSessionIds?: () => readonly string[];
+    listActiveSessionIds?: () => Awaitable<readonly string[]>;
   },
 ): Promise<{ scanned: number; reconciled: number }> {
   const rows = deps.repo.listActive().filter((row) => row.channel_kind === "thread");
@@ -301,7 +302,7 @@ export async function reconcileActiveSessionForumThreads(
       deps.log.warn(`session-forum: active thread restore failed ${row.session_id}: ${(error as Error).message}`);
     }
   }
-  const activeSessionIds = [...new Set(deps.listActiveSessionIds?.() ?? rows.map((row) => row.session_id))];
+  const activeSessionIds = [...new Set(await deps.listActiveSessionIds?.() ?? rows.map((row) => row.session_id))];
   for (const sessionId of activeSessionIds) {
     if (deps.repo.findBySessionId(sessionId)) continue;
     try {
@@ -736,7 +737,7 @@ export async function onSessionTitleChanged(
         formatProjectCodes(input.projectCodes, input.projectCode),
         input.title,
         row.delegation_emoji,
-        deps.readWorkPhase?.(input.sessionId) ?? forumWorkPhase(thread.name ?? ""),
+        await deps.readWorkPhase?.(input.sessionId) ?? forumWorkPhase(thread.name ?? ""),
       );
       deps.repo.setDisplayState(input.sessionId, row.display_state, input.agentType, newBody);
       deps.log.info(`session-forum: title updated for ${input.sessionId} name=${nextName}`);
@@ -858,7 +859,7 @@ export async function onSessionChannelNameLocked(
         projectCode,
         input.name.trim() || "session",
         row.delegation_emoji,
-        deps.readWorkPhase?.(input.sessionId) ?? forumWorkPhase(thread.name ?? ""),
+        await deps.readWorkPhase?.(input.sessionId) ?? forumWorkPhase(thread.name ?? ""),
       );
       await thread.setName(lockedName, `session ${input.sessionId} name locked via /ch_name`);
       return { ok: true, name: thread.name };

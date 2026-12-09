@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { EscalationRepo } from "../db/escalation-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { TasksRepo } from "../db/tasks-repo.js";
@@ -8,11 +8,11 @@ import { STOP_CLAIM_KIND, endEscalation, selectStopClaimTargets, startEscalation
 import type { SessionRow } from "../shared/types.js";
 
 function makeDeps(db: Database.Database) {
-  return { sessions: new SessionsRepo(db), escalations: new EscalationRepo(db), tasks: new TasksRepo(db) };
+  return { sessions: new SessionsRepo(testDbPort(db)), escalations: new EscalationRepo(testDbPort(db)), tasks: new TasksRepo(db) };
 }
 
-function seed(db: Database.Database, id: string, status: "active" | "lost" = "active"): void {
-  new SessionsRepo(db).insertSession({
+async function seed(db: Database.Database, id: string, status: "active" | "lost" = "active"): Promise<void> {
+  await new SessionsRepo(testDbPort(db)).insertSession({
     id,
     provider: "claude-code",
     repo_path: "/work/Concordia",
@@ -65,14 +65,14 @@ describe("stop claim targeting", () => {
 });
 
 describe("escalation start", () => {
-  it("delivers a prioritised stop claim to every other active session", () => {
+  it("delivers a prioritised stop claim to every other active session", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer-a");
-    seed(db, "peer-b");
+    await seed(db, "rescuer");
+    await seed(db, "peer-a");
+    await seed(db, "peer-b");
     const deps = makeDeps(db);
 
-    const result = startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    const result = await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
 
     expect(result.stopped_session_ids.sort()).toEqual(["peer-a", "peer-b"]);
     const claim = deps.tasks.pull("peer-a", 10)[0];
@@ -84,42 +84,42 @@ describe("escalation start", () => {
     expect(deps.tasks.pull("rescuer", 10)).toHaveLength(0);
   });
 
-  it("puts the stop claim ahead of an already queued task", () => {
+  it("puts the stop claim ahead of an already queued task", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer");
+    await seed(db, "rescuer");
+    await seed(db, "peer");
     const deps = makeDeps(db);
     deps.tasks.enqueue({ session_id: "peer", kind: "chat-reply", payload: {}, now: 10 });
 
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
 
     expect(deps.tasks.pull("peer", 10).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND, "chat-reply"]);
   });
 
-  it("does not stop another escalation session", () => {
+  it("does not stop another escalation session", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer-a");
-    seed(db, "rescuer-b");
+    await seed(db, "rescuer-a");
+    await seed(db, "rescuer-b");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer-a", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer-a", actor: "human", reason: "Cc down" });
 
-    const second = startEscalation(deps, { session_id: "rescuer-b", actor: "human", reason: "Revisor down" });
+    const second = await startEscalation(deps, { session_id: "rescuer-b", actor: "human", reason: "Revisor down" });
 
     expect(second.stopped_session_ids).toEqual([]);
     expect(deps.tasks.pull("rescuer-a", 10)).toHaveLength(0);
   });
 
-  it("replaces a stale undelivered claim instead of stacking a second one", () => {
+  it("replaces a stale undelivered claim instead of stacking a second one", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer");
+    await seed(db, "rescuer");
+    await seed(db, "peer");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
-    endEscalation(deps, { session_id: "rescuer" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    await endEscalation(deps, { session_id: "rescuer" });
     // 解除で消えた分を戻さずに、 未配送のまま残った状態を作り直す。
     deps.tasks.enqueue({ session_id: "peer", kind: STOP_CLAIM_KIND, payload: {} });
 
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down again" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down again" });
 
     const claims = deps.tasks.pull("peer", 10).filter((t) => t.kind === STOP_CLAIM_KIND);
     expect(claims).toHaveLength(1);
@@ -129,14 +129,14 @@ describe("escalation start", () => {
 });
 
 describe("escalation release", () => {
-  it("withdraws undelivered stop claims so a returning session is not stopped late", () => {
+  it("withdraws undelivered stop claims so a returning session is not stopped late", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer");
+    await seed(db, "rescuer");
+    await seed(db, "peer");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
 
-    const result = endEscalation(deps, { session_id: "rescuer", note: "restored" });
+    const result = await endEscalation(deps, { session_id: "rescuer", note: "restored" });
 
     expect(result.withdrawn_claims).toBe(1);
     expect(result.event?.note).toBe("restored");
@@ -144,41 +144,41 @@ describe("escalation release", () => {
     expect(deps.tasks.pull("peer", 10)).toHaveLength(0);
   });
 
-  it("keeps stop claims while another escalation session is still open", () => {
+  it("keeps stop claims while another escalation session is still open", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer-a");
-    seed(db, "rescuer-b");
-    seed(db, "peer");
+    await seed(db, "rescuer-a");
+    await seed(db, "rescuer-b");
+    await seed(db, "peer");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer-a", actor: "human", reason: "Cc down" });
-    startEscalation(deps, { session_id: "rescuer-b", actor: "human", reason: "Revisor down" });
+    await startEscalation(deps, { session_id: "rescuer-a", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer-b", actor: "human", reason: "Revisor down" });
 
-    endEscalation(deps, { session_id: "rescuer-a" });
+    await endEscalation(deps, { session_id: "rescuer-a" });
 
     expect(deps.tasks.pull("peer", 10).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND]);
   });
 
-  it("leaves delivered claims alone (the peer already stopped)", () => {
+  it("leaves delivered claims alone (the peer already stopped)", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer");
+    await seed(db, "rescuer");
+    await seed(db, "peer");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
     deps.tasks.pull("peer", 10);
 
-    expect(endEscalation(deps, { session_id: "rescuer" }).withdrawn_claims).toBe(0);
+    expect((await endEscalation(deps, { session_id: "rescuer" })).withdrawn_claims).toBe(0);
   });
 
-  it("does not let the retry pass re-deliver a claim from a released escalation", () => {
+  it("does not let the retry pass re-deliver a claim from a released escalation", async () => {
     const db = makeTestDb();
-    seed(db, "rescuer");
-    seed(db, "peer");
+    await seed(db, "rescuer");
+    await seed(db, "peer");
     const deps = makeDeps(db);
-    startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
+    await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
     // peer が claim を受け取った (= 停止した) 後にエスカレーションが解除される。
     deps.tasks.pull("peer", 10);
 
-    endEscalation(deps, { session_id: "rescuer", note: "restored" });
+    await endEscalation(deps, { session_id: "rescuer", note: "restored" });
 
     // 応答が無いまま retry 周期が回っても、 終わった停止は戻ってこない。
     deps.tasks.requeueForRetry({ retryAfterSec: 0 });

@@ -3,6 +3,7 @@ import type {
   SlackSessionChannelRow,
   SlackSessionChannelsRepo,
 } from "./session-channels-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const MAX_CHANNEL_NAME = 80;
 const CHANNEL_PREFIX = "cc-";
@@ -53,7 +54,7 @@ export interface SlackSessionProvisioningClient {
 export interface SlackSessionChannelProvisionerDeps {
   repo: SlackSessionChannelsRepo;
   client: SlackSessionProvisioningClient;
-  describeSession: (sessionId: string) => SlackSessionChannelDescription;
+  describeSession: (sessionId: string) => Awaitable<SlackSessionChannelDescription>;
   now?: () => number;
   log?: { info: (message: string) => void; warn: (message: string) => void; error: (message: string) => void };
 }
@@ -114,7 +115,7 @@ export class SlackSessionChannelProvisioner {
   async refreshMetadata(sessionId: string, topic?: string): Promise<void> {
     const row = this.deps.repo.findBySessionId(sessionId);
     if (!row) return;
-    const description = this.deps.describeSession(sessionId);
+    const description = await this.deps.describeSession(sessionId);
     await this.setMetadata(row.channel_id, sessionId, topic ?? description.topic);
   }
 
@@ -151,7 +152,7 @@ export class SlackSessionChannelProvisioner {
       return this.ensureHeader(unpersisted);
     }
 
-    const description = this.deps.describeSession(sessionId);
+    const description = await this.deps.describeSession(sessionId);
     for (const name of buildSessionChannelNames(sessionId, description.title)) {
       let channel: SlackChannelSummary | null = null;
       try {
@@ -216,7 +217,7 @@ export class SlackSessionChannelProvisioner {
       this.unpersistedHeaders.delete(row.session_id);
       return { ...row, header_ts: pendingHeader };
     }
-    const header = this.deps.describeSession(row.session_id).header;
+    const header = (await this.deps.describeSession(row.session_id)).header;
     const posted = await this.deps.client.chat.postMessage({
       channel: row.channel_id,
       text: header.text,

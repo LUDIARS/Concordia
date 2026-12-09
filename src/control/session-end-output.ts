@@ -10,7 +10,7 @@
  * @implements SPEC-DEPT-OUTPUT
  */
 
-type SessionEndOutputResolver = (sessionId: string) => boolean;
+type SessionEndOutputResolver = (sessionId: string) => boolean | Promise<boolean>;
 
 let resolver: SessionEndOutputResolver | null = null;
 
@@ -20,10 +20,10 @@ export function setSessionEndOutputResolver(next: SessionEndOutputResolver | nul
 }
 
 /** 終了時の報告と独白を出すか。 未設定・判定失敗は従来どおり出す。 */
-export function sessionEndOutputEnabled(sessionId: string): boolean {
+export async function sessionEndOutputEnabled(sessionId: string): Promise<boolean> {
   if (!resolver) return true;
   try {
-    return resolver(sessionId);
+    return await resolver(sessionId);
   } catch {
     return true;
   }

@@ -24,7 +24,7 @@ export async function findSessionLocalPr(input: {
   sessions: SessionsRepo;
   revisor: RevisorLocalPrReader;
 }): Promise<RevisorLocalPr | null> {
-  const session = input.sessions.findSession(input.sessionId);
+  const session = await input.sessions.findSession(input.sessionId);
   if (!session?.repo_origin || !session.branch) return null;
   try {
     // 一覧の決着済みの行は要約で headRef が空なので、 ブランチ照合は reader に任せる
@@ -44,10 +44,10 @@ export async function findSessionLocalPr(input: {
   }
 }
 
-export function findSessionPr(input: { sessionId: string; sessions: SessionsRepo; prs: PrRecordsRepo }): PrRecordRow | null {
+export async function findSessionPr(input: { sessionId: string; sessions: SessionsRepo; prs: PrRecordsRepo }): Promise<PrRecordRow | null> {
   const authored = input.prs.list({ author_session_id: input.sessionId, limit: 20 });
   if (authored.length > 0) return authored[0]!;
-  const session = input.sessions.findSession(input.sessionId);
+  const session = await input.sessions.findSession(input.sessionId);
   if (!session?.repo_origin) return null;
   return input.prs.list({ repo_origin: session.repo_origin, limit: 100 })
     .find((pr) => !!session.branch && pr.head_branch === session.branch) ?? null;
@@ -62,7 +62,7 @@ export async function runGoalMachine(input: {
   revisor?: RevisorLocalPrReader;
   mentionUserId?: string | null;
 }): Promise<GoalMachineOutcome> {
-  const pr = findSessionPr(input);
+  const pr = await findSessionPr(input);
   if (!pr && input.revisor) {
     const localPr = await findSessionLocalPr({ sessionId: input.sessionId, sessions: input.sessions, revisor: input.revisor });
     if (localPr) return runLocalPrGoal(input, localPr);

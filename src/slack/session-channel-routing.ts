@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 export interface SlackChannelMessage {
   type?: string;
   subtype?: string;
@@ -13,7 +14,7 @@ export type SlackChannelMessageRoute =
   | { kind: "hub"; channelId: string }
   | { kind: "ignore"; reason: "invalid" | "bot" | "subtype" | "thread_reply" | "unknown_channel" | "session_inactive" };
 
-export function routeSlackChannelMessage(input: {
+export async function routeSlackChannelMessage(input: {
   event: SlackChannelMessage;
   hubChannelId: string;
   botUserId: string | null;
@@ -24,8 +25,8 @@ export function routeSlackChannelMessage(input: {
    * session のチャンネルへの投稿を inject 扱いにしてしまう事故を防ぐため、
    * bot.ts からは deps.readModel.isSessionActive を渡す。
    */
-  isSessionActive?: (sessionId: string) => boolean;
-}): SlackChannelMessageRoute {
+  isSessionActive?: (sessionId: string) => Awaitable<boolean>;
+}): Promise<SlackChannelMessageRoute> {
   const { event } = input;
   if (event.type !== "message" || !event.channel) return { kind: "ignore", reason: "invalid" };
   if (event.subtype) return { kind: "ignore", reason: "subtype" };
@@ -36,7 +37,7 @@ export function routeSlackChannelMessage(input: {
     // 終了済み (archive 待ち等でチャンネルがまだ残っている) session への投稿は
     // inject 扱いにしない。 session 状態を検査せず素通しすると、 もう応答しない
     // session へメッセージが静かに消える / 誤配信されるため (継続レビュー指摘)。
-    if (input.isSessionActive && !input.isSessionActive(sessionId)) {
+    if (input.isSessionActive && !await input.isSessionActive(sessionId)) {
       return { kind: "ignore", reason: "session_inactive" };
     }
     return { kind: "session", sessionId, channelId: event.channel };

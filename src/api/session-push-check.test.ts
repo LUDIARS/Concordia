@@ -1,6 +1,6 @@
 // @spec 新規起動セッションのGitフック
 import { afterEach, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { sessionPushCheckRouter } from "./session-push-check.js";
 import * as context from "../implementation-tools/repo-context.js";
@@ -11,10 +11,10 @@ afterEach(() => vi.restoreAllMocks());
 it("resolves the current workflow on every push consideration instead of trusting startup metadata", async () => {
   const db = makeTestDb();
   try {
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     const repoPath = "E:/workspace/repo";
     const repoOrigin = "https://github.com/LUDIARS/Example.git";
-    sessions.insertSession({ id: "fresh-policy", provider: "codex-cli", repo_path: repoPath,
+    await sessions.insertSession({ id: "fresh-policy", provider: "codex-cli", repo_path: repoPath,
       repo_origin: repoOrigin, branch: "feat/push", host: "fixture", started_at: 1, last_seen_at: 1,
       transcript_path: null, metadata: JSON.stringify({ cc_startup_policy: { fields: { workflow: "github" } } }) });
     vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
@@ -40,9 +40,9 @@ it.each(["approved", "denied", "unavailable", "busy", "rebound", "ended", "remot
   "requires a fresh human WARNING and stable binding: %s", async (scenario) => {
     const db = makeTestDb();
     try {
-      const sessions = new SessionsRepo(db);
+      const sessions = new SessionsRepo(testDbPort(db));
       const origin = "https://github.com/LUDIARS/Example.git";
-      sessions.insertSession({ id: "warning-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
+      await sessions.insertSession({ id: "warning-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
         repo_origin: origin, branch: "feat/rewrite", host: "fixture", started_at: 1, last_seen_at: 1,
         transcript_path: null, metadata: null });
       vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
@@ -53,8 +53,8 @@ it.each(["approved", "denied", "unavailable", "busy", "rebound", "ended", "remot
       let roots = ["E:/workspace"];
       const requestWarning = vi.fn(async () => {
         if (scenario === "exception") throw new Error("UI unavailable");
-        if (scenario === "rebound") sessions.patchSession("warning-fixture", { branch: "main" });
-        if (scenario === "ended") sessions.setStatus("warning-fixture", "ended", 2, 2);
+        if (scenario === "rebound") await sessions.patchSession("warning-fixture", { branch: "main" });
+        if (scenario === "ended") await sessions.setStatus("warning-fixture", "ended", 2, 2);
         if (scenario === "root-changed") roots = ["E:/workspace/repo"];
         return ["denied", "unavailable", "busy"].includes(scenario) ? scenario as "denied" | "unavailable" | "busy" : "approved" as const;
       });
@@ -75,8 +75,8 @@ it.each(["unregistered", "github", "revisor", "unavailable", "binding", "workspa
   "enforces push policy for %s without a GitHub App", async (scenario) => {
     const db = makeTestDb();
     try {
-      const sessions = new SessionsRepo(db);
-      sessions.insertSession({ id: "push-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
+      const sessions = new SessionsRepo(testDbPort(db));
+      await sessions.insertSession({ id: "push-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
         repo_origin: "https://github.com/LUDIARS/Example.git", branch: "feat/push", host: "fixture",
         started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
       vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
@@ -95,7 +95,7 @@ it.each(["unregistered", "github", "revisor", "unavailable", "binding", "workspa
         headers: { "content-type": "application/json" }, body: JSON.stringify({ cwd: "E:/workspace/repo" }) });
       const allowed = scenario === "unregistered" || scenario === "github";
       expect(await response.json()).toMatchObject({ allowed });
-      const events = sessions.recentEvents("push-fixture", 10);
+      const events = await sessions.recentEvents("push-fixture", 10);
       expect(events).toHaveLength(1);
       expect(JSON.parse(events[0].payload)).toMatchObject({ allowed });
     } finally { db.close(); }

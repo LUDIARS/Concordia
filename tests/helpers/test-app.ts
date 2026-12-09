@@ -143,7 +143,7 @@ export interface TestAppEnv {
   transcriptLogs: TranscriptLogsRepo;
   sessionMessages: SessionMessagesRepo;
   sessionMessageReads: SessionMessageReadsRepo;
-  projectSessionEvent: (event: ConcordiaEvent) => void;
+  projectSessionEvent: (event: ConcordiaEvent) => Promise<void>;
   pendingQuestions: ReturnType<typeof makeDiscordPendingQuestionsRepo>;
   discordChannels: ReturnType<typeof makeDiscordSessionChannelsRepo>;
   discordConfig: ReturnType<typeof makeDiscordConfigRepo>;
@@ -173,10 +173,10 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const db = opts.db ?? makeTestDb();
   // 口へ移した repo は同じ接続の口を使う (spec/design/db-port.md)。
   const port = testDbPort(db);
-  const repo = new SessionsRepo(db);
+  const repo = new SessionsRepo(testDbPort(db));
   const controlJobs = new ControlJobsRepo(port);
   const tasks = new TasksRepo(db);
-  const escalations = new EscalationRepo(db);
+  const escalations = new EscalationRepo(testDbPort(db));
   const chat = new ChatRepo(db);
   const skills = new SkillsRepo(testDbPort(db));
   const rules = new RulesRepo(testDbPort(db));
@@ -185,17 +185,18 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const stats = new StatsRepo(db);
   const prs = new PrRecordsRepo(db);
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
-  const sessionTaskRecords = new SessionTaskRecordsRepo(db);
-  const transcriptLogs = new TranscriptLogsRepo(db);
+  const sessionTaskRecords = new SessionTaskRecordsRepo(testDbPort(db));
+  const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
   registerCleanup(() => transcriptLogs.close());
-  const sessionMessages = new SessionMessagesRepo(db);
-  const sessionMessageReads = new SessionMessageReadsRepo(db);
+  const sessionMessages = new SessionMessagesRepo(testDbPort(db));
+  const sessionMessageReads = new SessionMessageReadsRepo(testDbPort(db));
   const adminState = new AdminState(db);
   const sessionMessageService = new SessionMessageService({
     repo: sessionMessages,
     isThinkingEnabled: () => adminState.getThinkingMessagesEnabled(),
   });
-  const projectSessionEvent = (event: ConcordiaEvent): void => sessionMessageService.project(event);
+  // 本番と同じく、 セッションごとの待ち行列に積む。
+  const projectSessionEvent = (event: ConcordiaEvent): Promise<void> => sessionMessageService.enqueue(event);
   const webPush = new WebPushRepo(db);
   const webPushService = new WebPushService(webPush);
   const pendingQuestions = makeDiscordPendingQuestionsRepo(db);

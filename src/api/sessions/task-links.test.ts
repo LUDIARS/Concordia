@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { registerTaskLinksRoutes } from "./task-links.js";
 import { PatchSchema } from "./shared.js";
 
 it("registers a scoped task link and reads live Actio status", async () => {
-  const repo = new SessionsRepo(makeTestDb());
-  repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
+  const repo = new SessionsRepo(testDbPort(makeTestDb()));
+  await repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
     branch: "feature", host: "test", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
   const app = new Hono();
   registerTaskLinksRoutes(app, { repo, taskStore: () => ({
@@ -23,10 +23,10 @@ it("registers a scoped task link and reads live Actio status", async () => {
 });
 
 it("links an in-scope task and keeps refusing an out-of-scope one with 403 (162bc3a6)", async () => {
-  const repo = new SessionsRepo(makeTestDb());
-  repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
+  const repo = new SessionsRepo(testDbPort(makeTestDb()));
+  await repo.insertSession({ id: "s", provider: "codex-cli", repo_path: "/repo", repo_origin: null,
     branch: "fix/actio-x", host: "test", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
-  repo.patchSession("s", { target_project: "/actio" });
+  await repo.patchSession("s", { target_project: "/actio" });
   const app = new Hono();
   registerTaskLinksRoutes(app, { repo, taskStore: () => ({
     readReference: async (repoPath: string, reference: string) => {

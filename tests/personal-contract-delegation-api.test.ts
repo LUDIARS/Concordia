@@ -12,7 +12,7 @@ import { PERSONAL_CONTRACT_REFUSED, personalContractDelegationGate } from "../sr
 async function makeApp() {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const spawned: unknown[] = [];
   const service = new DelegationService({
     refuseLaunch: personalContractDelegationGate, repo,

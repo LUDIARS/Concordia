@@ -344,7 +344,7 @@ export interface CoreSessionDeps {
   sessionMessages: SessionMessagesRepo;
   sessionMessageReads: SessionMessageReadsRepo;
   /** Lifecycle-owned projector used when a transcript frame is intentionally not emitted. */
-  projectSessionEvent: (event: ConcordiaEvent) => void;
+  projectSessionEvent: (event: ConcordiaEvent) => void | Promise<void>;
   webPush: WebPushRepo;
   webPushService: WebPushService;
   /** relictor / handover のユースケース (自動引き継ぎ監視と共有)。 */
@@ -658,7 +658,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     ...(deps.consultApi?.safetyClassify ? { classify: deps.consultApi.safetyClassify } : {}),
   }) : null;
   if (consultationSafety) app.route("/v1/consultation-safety", consultationSafetyRouter(consultationSafety,
-    id => deps.repo.findSession(id)?.status === "active"));
+    async id => (await deps.repo.findSession(id))?.status === "active"));
   // Cc 経由の相談は CLI を使わず、 Cc が API を直接呼んで動かす (2026-12-06 持ち主の判断、
   // spec/feature/separate-account-session.md)。 回答は transcript-frame の受け口を通す (情報保護の判定・保存・中継)。
   // 受付の控え・止めた依頼者は Cc の DB に置く (Discord の受付は別プロセスでも同じ DB を開く)。
@@ -696,11 +696,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     ...(deps.consultApi?.relayWaitMs !== undefined ? { relayWaitMs: deps.consultApi.relayWaitMs } : {}),
   }) : null;
   if (consultApi) eventBus.subscribe((event) => {
-    try {
-      consultApi.handleEvent(event);
-    } catch (err) {
+    return consultApi.handleEvent(event).catch((err) => {
       consultApiLog.warn({ err: (err as Error).message }, "consult-api event handling failed");
-    }
+    });
   });
   /**
    * プロジェクトを持たない相談部署の起動 (API で動かす相談)。
@@ -774,7 +772,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       duplicateBlock ?? "",
       typeof body.prompt === "string" && body.prompt.trim() ? body.prompt : "",
     ].filter(Boolean).join("\n\n");
-    const sessionId = registerConsultApiSession({ repo: deps.repo, emit: (event) => eventBus.emit(event) }, {
+    const sessionId = await registerConsultApiSession({ repo: deps.repo, emit: (event) => eventBus.emit(event) }, {
       cwd: input.cwd,
       target: target.target,
       scope: acceptance.scope,
@@ -875,9 +873,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       sessionMessageReads: deps.sessionMessageReads,
       projectSessionEvent: deps.projectSessionEvent,
       // 全体設定を部署の出力方針で上書きする (spec/feature/departments.md §9.4)。
-      isThinkingEnabled: (sessionId) => isOutputEnabled(
-        resolveSessionOutputMode({
-          sessionDepartmentId: (id) => deps.repo.findSession(id)?.department_id ?? null,
+      isThinkingEnabled: async (sessionId) => isOutputEnabled(
+        await resolveSessionOutputMode({
+          sessionDepartmentId: async (id) => (await deps.repo.findSession(id))?.department_id ?? null,
           departmentSettingsJson: (id) => deps.departments?.find(id)?.settings_json ?? null,
           departmentIdentity: (id) => deps.departments?.find(id) ?? null,
         }, sessionId, "thinking"),
@@ -1091,12 +1089,12 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   app.route("/v1/knowledge-flow", knowledgeFlowRunsRouter({
     findRun: (id) => deps.delegation.findRun(id),
     closeRun: (id, outcome) => deps.delegation.updateRunStatus(id, outcome, outcome === "failed" ? KNOWLEDGE_STAGE_ABANDONED_ERROR : null),
-    childMetadata: (sessionId) => {
-      const session = deps.repo.findSession(sessionId);
+    childMetadata: async (sessionId) => {
+      const session = await deps.repo.findSession(sessionId);
       return session ? session.metadata : undefined;
     },
-    childStartedAt: (sessionId) => {
-      const session = deps.repo.findSession(sessionId);
+    childStartedAt: async (sessionId) => {
+      const session = await deps.repo.findSession(sessionId);
       return session ? session.started_at * 1000 : null;
     },
     stopProcesses: (metadata) => stopCompletedSessionProcesses(metadata),
@@ -1152,7 +1150,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       records: sidecarRecords,
       listRunsByParentSession: (sessionId) => deps.delegation.listRunsByParentSession(sessionId, 500),
       conversations: deps.conversations,
-      resolveScope: (sessionId) => readSubsidiaryId(deps.repo.findSession(sessionId)?.metadata ?? null) ?? "",
+      resolveScope: async (sessionId) => readSubsidiaryId((await deps.repo.findSession(sessionId))?.metadata ?? null) ?? "",
       now: () => Date.now(),
     }));
   }
@@ -1276,8 +1274,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     app.route("/v1/sessions", sessionCorrectionsRouter({
       corrections: deps.useCaseCorrections,
       lookup: {
-        sessionDepartmentId: (sessionId) => {
-          const session = deps.repo.findSession(sessionId);
+        sessionDepartmentId: async (sessionId) => {
+          const session = await deps.repo.findSession(sessionId);
           return session ? session.department_id ?? null : undefined;
         },
         department: (id) => departments?.find(id) ?? null,
@@ -1370,13 +1368,13 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           return department ? { id: department.id, name: department.name, rules_text: department.rules_text } : null;
         },
         // outside-scope 述語のスコープ源: target_project (明示) → repo_path (暗黙) の leaf。
-        sessionScope: (id) => {
-          const s = deps.repo.findSession(id);
+        sessionScope: async (id) => {
+          const s = await deps.repo.findSession(id);
           if (!s) return null;
           return s.target_project ?? s.repo_path ?? null;
         },
         sessionContext: async (id) => {
-          const s = deps.repo.findSession(id);
+          const s = await deps.repo.findSession(id);
           if (!s) return null;
           let metadata: Record<string, unknown> = {};
           try { metadata = s.metadata ? JSON.parse(s.metadata) as Record<string, unknown> : {}; } catch { /* allow unknown */ }
@@ -1492,8 +1490,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   });
 
   // 管理 API: noise sessions の手動 truncate
-  app.post("/v1/admin/truncate-sessions", (c) => {
-    const n = deps.repo.truncateAllSessions();
+  app.post("/v1/admin/truncate-sessions", async (c) => {
+    const n = await deps.repo.truncateAllSessions();
     return c.json({ ok: true, deleted: n });
   });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { DelegationRunRow } from "../db/delegation-repo.js";
 import { makeDiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -36,11 +36,11 @@ const OWNER = "111111111";
 const ownerAuthority: InputAuthorityResolver = (platform, userId) => (platform === "discord" && userId === OWNER ? "owner" : "other");
 const ownerAnswer = { answerer: { platform: "discord" as const, user_id: OWNER } };
 
-function setup(run: DelegationRunRow, childLaunchOrigin: string | null = "self") {
+async function setup(run: DelegationRunRow, childLaunchOrigin: string | null = "self") {
   const db = makeTestDb();
-  const sessions = new SessionsRepo(db);
+  const sessions = new SessionsRepo(testDbPort(db));
   const questions = makeDiscordPendingQuestionsRepo(db);
-  sessions.insertSession({
+  await sessions.insertSession({
     id: "child-1",
     provider: "claude-code",
     repo_path: "E:/repo",
@@ -71,7 +71,7 @@ afterEach(() => {
 describe("startAskDetachWatch", () => {
   it("detachSec を超えて未回答の質問を持つ run を blocked に切り離す", async () => {
     vi.useFakeTimers();
-    const { sessions, questions, runs, service, run } = setup(makeRun());
+    const { sessions, questions, runs, service, run } = await setup(makeRun());
     const question = questions.insert({ session_id: "child-1", question: "どちらにしますか?", options: ["A", "B"] });
     // 質問の保存時刻を基準に、scan の時計を切り離し時刻まで進める。
     const nowSec = () => question.ts + 1800;
@@ -87,14 +87,18 @@ describe("startAskDetachWatch", () => {
     });
     try {
       await vi.advanceTimersByTimeAsync(1000);
+      // 走査は DB の transaction (BEGIN は次の setImmediate) を挟むので、 終わりの ladder の予約まで待つ。
+      await vi.waitFor(async () => {
+        expect(readTeardownLadder((await sessions.findSession("child-1"))?.metadata ?? null)?.run_key).toBe("ask-detach:run-1");
+      });
       expect(run.status).toBe("blocked");
       expect(run.error).toBe(`awaiting_question:${question.id}`);
       expect(questions.findById(question.id)?.question).toContain("回答すると新しい run で再開します");
-      const session = sessions.findSession("child-1")!;
+      const session = (await sessions.findSession("child-1"))!;
       const metadata = JSON.parse(session.metadata ?? "{}") as Record<string, unknown>;
       expect(metadata.ask_detached_run_id).toBe("run-1");
       expect(metadata.ask_detached_question_id).toBe(question.id);
-      expect(sessions.eventsByKind("child-1", "ask_detached")).toHaveLength(1);
+      expect(await sessions.eventsByKind("child-1", "ask_detached")).toHaveLength(1);
       // 子セッションには teardown ladder が予約される (session-end へ誘導)。
       expect(readTeardownLadder(session.metadata)?.run_key).toBe("ask-detach:run-1");
     } finally {
@@ -104,7 +108,7 @@ describe("startAskDetachWatch", () => {
 
   it("detachSec 未満の未回答質問では切り離さない", async () => {
     vi.useFakeTimers();
-    const { sessions, questions, runs, service, run } = setup(makeRun());
+    const { sessions, questions, runs, service, run } = await setup(makeRun());
     const question = questions.insert({ session_id: "child-1", question: "確認です", options: ["A"] });
     const watch = startAskDetachWatch({
       sessions,
@@ -132,7 +136,7 @@ describe("startAskDetachWatch", () => {
       fast_mode: 1,
       team_id: "team-1",
     });
-    const { sessions, questions, runs, service } = setup(run);
+    const { sessions, questions, runs, service } = await setup(run);
     const watch = startAskDetachWatch({
       sessions,
       runs: runs as any,
@@ -173,7 +177,7 @@ describe("startAskDetachWatch", () => {
 
   it("別の質問への回答では再開しない", async () => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
-    const { sessions, questions, runs, service } = setup(run);
+    const { sessions, questions, runs, service } = await setup(run);
     const watch = startAskDetachWatch({
       sessions,
       runs: runs as any,
@@ -205,7 +209,7 @@ describe("startAskDetachWatch", () => {
       error: "awaiting_question:7",
       spawn_worktree_path: null,
     });
-    const { sessions, questions, runs, service } = setup(run);
+    const { sessions, questions, runs, service } = await setup(run);
     const watch = startAskDetachWatch({
       sessions,
       runs: runs as any,
@@ -242,7 +246,7 @@ describe("startAskDetachWatch", () => {
     ["元の起点が記録されていない run", null, ownerAnswer],
   ])("%s では個人契約で再開しない (spec/feature/personal-contract-auto-stop.md)", async (_name, childOrigin, extra) => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
-    const { sessions, questions, runs, service } = setup(run, childOrigin);
+    const { sessions, questions, runs, service } = await setup(run, childOrigin);
     const watch = startAskDetachWatch({
       sessions, runs: runs as any, questions, service: service as any, inputAuthority: ownerAuthority,
       detachSec: 1800, intervalMs: 60_000,
@@ -258,7 +262,7 @@ describe("startAskDetachWatch", () => {
 
   it("再開した run には self を渡す", async () => {
     const run = makeRun({ status: "blocked", error: "awaiting_question:7" });
-    const { sessions, questions, runs, service } = setup(run);
+    const { sessions, questions, runs, service } = await setup(run);
     const watch = startAskDetachWatch({
       sessions, runs: runs as any, questions, service: service as any, inputAuthority: ownerAuthority,
       detachSec: 1800, intervalMs: 60_000,

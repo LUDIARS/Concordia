@@ -37,7 +37,7 @@ describe("Fable delegation reasoning effort", () => {
   beforeEach(async () => {
     const db = makeTestDb();
     const repo = new DelegationRepo(testDbPort(db));
-    const sessions = new SessionsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db));
     promptsDir = mkdtempSync(join(tmpdir(), "fable-effort-"));
     spawnCalls = [];
     await seedDelegationTemplates(repo);

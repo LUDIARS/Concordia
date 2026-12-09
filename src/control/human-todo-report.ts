@@ -32,8 +32,8 @@ export interface HumanTodoReportDeps {
   now?: () => number;
 }
 
-export function reportHumanTodos(deps: HumanTodoReportDeps, session: SessionRow): HumanTodoReportDecision {
-  const latest = deps.repo.findSession(session.id);
+export async function reportHumanTodos(deps: HumanTodoReportDeps, session: SessionRow): Promise<HumanTodoReportDecision> {
+  const latest = await deps.repo.findSession(session.id);
   if (!latest || latest.status !== "active") return { kind: "none" };
   const items = collectHumanTodos({
     humanWait: readHumanWait(latest.metadata),
@@ -43,7 +43,7 @@ export function reportHumanTodos(deps: HumanTodoReportDeps, session: SessionRow)
   const nowMs = (deps.now ?? Date.now)();
   if (decision.kind === "report") {
     const record = { digest: decision.digest, count: items.length, reported_at: nowMs };
-    deps.repo.updateMetadata(latest.id, (metadata) => ({ ...metadata, [HUMAN_TODO_REPORT_KEY]: record }));
+    await deps.repo.updateMetadata(latest.id, (metadata) => ({ ...metadata, [HUMAN_TODO_REPORT_KEY]: record }));
     eventBus.emit({
       type: "session.human_todos_changed",
       target_session_id: latest.id,
@@ -54,7 +54,7 @@ export function reportHumanTodos(deps: HumanTodoReportDeps, session: SessionRow)
       ts: Math.floor(nowMs / 1000),
     });
   } else if (decision.kind === "resolved") {
-    deps.repo.updateMetadata(latest.id, (metadata) => ({ ...metadata, [HUMAN_TODO_REPORT_KEY]: null }));
+    await deps.repo.updateMetadata(latest.id, (metadata) => ({ ...metadata, [HUMAN_TODO_REPORT_KEY]: null }));
     eventBus.emit({
       type: "session.human_todos_changed",
       target_session_id: latest.id,

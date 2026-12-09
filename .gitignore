@@ -61,6 +61,9 @@ concordia.db*
 # secret-box master key (生成は初回利用時; Slack token 等を暗号化する鍵; never committed)
 concordia.secret.key
 
+# 組織キー予算の鍵ファイル (依頼者の HMAC・事業者へ送る仮名の ID。 初回起動で DB と同じフォルダの下に作る; never committed)
+org-budget-keys/
+
 # 委託 prompt の実行時生成物
 delegation-prompts/
 # GitHub Issue ワークフローが委託へ渡す Issue 本文の写し (外部入力の一時ファイル)。

@@ -1,59 +1,16 @@
 /**
- * 相談 API の利用者ごと・セッションごとの上限の判定と、 履歴の長さの切り詰め (純関数)。
+ * 相談 API の履歴の長さの切り詰め (純関数)。
  *
- * - 依頼者ごとに 1 日 (UTC 0 時から) の回数と費用、 セッションごとに回数と費用の上限を持つ。 上限に達したら API を呼ばない。
- * - 費用を計上できない (単価の無いモデルの) ターンが同じ期間にあれば、 費用の上限を判定できないので呼ばない。
  * - 履歴は推定トークン数の上限を超えたら古い発言から落とす (最新の相談者の発言は必ず残す)。
+ * - 回数・費用の上限は組織キー予算 (spec org-key-budget、 consult-api-meter.ts・consult-api-budget.ts) が持つ。
+ *   依頼者ごと・セッションごとの env の上限 (B4 より前の仕組み) は使わない。
  *
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §8
  */
 import type { ConsultTurn } from "./consult-api-types.js";
 
-export interface ConsultApiLimits {
-  dailyTurns: number;
-  dailyUsd: number;
-  sessionTurns: number;
-  sessionUsd: number;
-  historyMaxTokens: number;
-}
-
-export const CONSULT_API_DEFAULT_LIMITS: ConsultApiLimits = {
-  dailyTurns: 50,
-  dailyUsd: 5,
-  sessionTurns: 30,
-  sessionUsd: 3,
-  historyMaxTokens: 60_000,
-};
-
-export interface ConsultUsageWindow {
-  turns: number;
-  usd: number;
-  /** 費用を計上できなかったターンの数。 */
-  unpriced: number;
-}
-
-export type ConsultLimitVerdict =
-  | { ok: true }
-  | { ok: false; reason: "daily_turns" | "daily_usd" | "session_turns" | "session_usd" | "uncountable" };
-
-export function consultTurnAllowed(input: {
-  limits: ConsultApiLimits;
-  daily: ConsultUsageWindow;
-  session: ConsultUsageWindow;
-}): ConsultLimitVerdict {
-  const { limits, daily, session } = input;
-  if (daily.unpriced > 0 || session.unpriced > 0) return { ok: false, reason: "uncountable" };
-  if (daily.turns >= limits.dailyTurns) return { ok: false, reason: "daily_turns" };
-  if (daily.usd >= limits.dailyUsd) return { ok: false, reason: "daily_usd" };
-  if (session.turns >= limits.sessionTurns) return { ok: false, reason: "session_turns" };
-  if (session.usd >= limits.sessionUsd) return { ok: false, reason: "session_usd" };
-  return { ok: true };
-}
-
-/** UTC のその日の 0 時 (ミリ秒)。 */
-export function startOfUtcDayMs(nowMs: number): number {
-  return Math.floor(nowMs / 86_400_000) * 86_400_000;
-}
+/** 履歴の推定トークン数の上限の既定値。 */
+export const CONSULT_API_DEFAULT_HISTORY_MAX_TOKENS = 60_000;
 
 /** 推定トークン数 (多めに見積もる: ASCII 4 文字で 1、 それ以外は 1 文字で 1)。 */
 export function estimateTokens(text: string): number {

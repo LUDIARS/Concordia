@@ -37,16 +37,16 @@ import { access, utimes } from "node:fs/promises";
 import { resolveProjectlessConsultLaunch } from "../consultation/projectless-consult-launch.js";
 import { createConsultApiRuntime } from "../consultation/api/consult-api-runtime.js";
 import { registerConsultApiSession } from "../consultation/api/consult-api-session.js";
-import { CONSULT_INTAKE_UNVERIFIED, consultAcceptance, requesterKey } from "../consultation/api/consult-api-requester.js";
+import { CONSULT_INTAKE_UNVERIFIED, consultAcceptance } from "../consultation/api/consult-api-requester.js";
+import type { ConsultBudget } from "../consultation/api/consult-api-budget.js";
+import { orgBudgetRefusalResponse } from "../org-budget/budget-refusal.js";
 import { CONSULT_API_OPENAI_DISABLED, explicitConsultApiTarget, resolveConsultApiTarget } from "../consultation/api/consult-api-model.js";
-import { consultBlockedRequestersFromEnv, consultOpenAiEnabledFromEnv } from "../consultation/api/consult-api-config.js";
+import { consultOpenAiEnabledFromEnv } from "../consultation/api/consult-api-config.js";
 import { ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
-import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
 import { currentDb } from "../db/index.js";
 import { consultBlocksRouter } from "./consult-blocks.js";
 import { separateAccountKeyPresence } from "../rules/separate-account-key.js";
 import { SEPARATE_ACCOUNT_UNCONFIGURED } from "../rules/separate-account-auth.js";
-import { recordLocalOneShot } from "../cost/one-shot-recorder.js";
 import {
   duplicateShortcutBlock,
   findDuplicateCandidates,
@@ -412,6 +412,11 @@ export interface CoreDelegationDeps {
     /** 相談の情報保護の判定の分類器 (テスト用。 既定は safety-runtime.ts の分類器)。 */
     safetyClassify?: (prompt: string) => Promise<string>;
   };
+  /**
+   * 組織キー予算の口 (spec/feature/org-key-budget.md §6)。 相談 API の起動前の判定と、 呼び出しごとの予約・精算に使う。
+   * 未注入なら相談 API は起動しない (fail-closed。 bootstrap/org-budget-runtime.ts が作る)。
+   */
+  orgBudget?: ConsultBudget | null;
   /** ユーザー / チームの月次予算 (spec/feature/usage-budgets.md)。 未注入なら API も起動時の判定も無い。 */
   usageBudgets?: {
     repo: UsageBudgetsRepo;
@@ -695,7 +700,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     id => deps.repo.findSession(id)?.status === "active"));
   // Cc 経由の相談は CLI を使わず、 Cc が API を直接呼んで動かす (2026-12-06 持ち主の判断、
   // spec/feature/separate-account-session.md)。 回答は transcript-frame の受け口を通す (情報保護の判定・保存・中継)。
-  // 受付の控え・止めた依頼者・費用台帳は Cc の DB に置く (Discord の受付は別プロセスでも同じ DB を開く)。
+  // 受付の控え・止めた依頼者は Cc の DB に置く (Discord の受付は別プロセスでも同じ DB を開く)。
+  // 費用は組織キー予算 (deps.orgBudget) で呼び出しごとに予約・精算する (cost_one_shot_calls には書かない)。
   const consultDb = () => {
     if (deps.consultApi?.db) return deps.consultApi.db;
     try { return currentDb(); } catch { return null; }
@@ -709,7 +715,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     transcriptLogs: deps.transcriptLogs,
     channelDirectory: deps.channelDirectory,
     consultationSafety,
-    costLedger: () => { const db = consultDb(); return db ? new CostOneShotCallsRepo(db) : null; },
+    budget: deps.orgBudget ?? null,
     blocks: consultBlocks,
     transcriptRetentionDays: deps.consultApi?.transcriptRetentionDays ?? 7,
     env: consultEnv(),
@@ -723,7 +729,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       });
       if (!response.ok) throw new Error(`transcript-frame ${response.status}`);
     },
-    recordCost: recordLocalOneShot,
     log: { info: (message) => consultApiLog.info(message), warn: (message) => consultApiLog.warn(message) },
     guidanceLog: consultGuidanceLog,
     ...(deps.consultApi?.fetcher ? { fetcher: deps.consultApi.fetcher } : {}),
@@ -743,17 +748,21 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
    * - 受ける範囲 (本社: 持ち主・許した相手・人が手を入れた名簿の行 / 子会社: その子会社の受付が確かめた依頼者) と、
    *   止めた依頼者を確かめる (consult-api-requester.ts)。
    * - 相談の情報保護の判定が無い・キーが無いときは起動しない (個人のログインへは落とさない)。
+   * - キーの後に組織キー予算の起動前の判定 (停止スイッチ → 止めた依頼者 → 依頼者の行 → 単価 → 上限と同時数) を通す
+   *   (spec/feature/org-key-budget.md §6.1)。 断れば止めた記録を残し、 金額を出さない決まった文で返す。 予算の口が無ければ起動しない。
    */
-  const launchConsultApiSession = (input: {
+  const launchConsultApiSession = async (input: {
     body: Record<string, unknown>;
     cwd: string;
     dialogueBlock: string | null;
     subsidiaryId: string | null;
     departmentId: string | null;
     requesterDiscordUserId: string | null;
-  }): { ok: true; sessionId: string; vendor: string; model: string } | { ok: false; error: string; status: 400 | 403 | 503 } => {
+  }): Promise<{ ok: true; sessionId: string; vendor: string; model: string } | { ok: false; error: string; status: 400 | 402 | 403 | 429 | 503 }> => {
     const { body } = input;
     if (!consultApi) return { ok: false, error: "consult_safety_unavailable", status: 503 };
+    const orgBudget = deps.orgBudget ?? null;
+    if (!orgBudget) return { ok: false, error: "org_budget_unavailable", status: 503 };
     const db = consultDb();
     if (!db) return { ok: false, error: "consult_intake_unavailable", status: 503 };
     const voucherId = typeof body.consult_intake_voucher === "string" ? body.consult_intake_voucher.trim() : "";
@@ -767,8 +776,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const acceptance = consultAcceptance({
       intake: { platform: voucher.platform, requesterId: voucher.requester_id, subsidiaryId: voucher.subsidiary_id },
       requestSubsidiaryId: input.subsidiaryId,
-      blocked: consultBlockedRequestersFromEnv(consultEnv()).has(requesterKey(requester.platform, requester.id))
-        || (consultBlocks()?.has(requester.platform, requester.id) ?? false),
+      // 止めた依頼者は組織キー予算の起動前の判定で断る (止めた記録を残すため)。
+      blocked: false,
       authority: deps.inputAuthority ? deps.inputAuthority(requester.platform, requester.id) : null,
       roster: deps.staff?.find(requester.platform, requester.id) ?? null,
     });
@@ -778,6 +787,19 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const keys = separateAccountKeyPresence();
     if (!(target.target.vendor === "anthropic" ? keys.anthropic : keys.openai)) {
       return { ok: false, error: SEPARATE_ACCOUNT_UNCONFIGURED, status: 503 };
+    }
+    const admission = await orgBudget.admitLaunch({
+      platform: requester.platform,
+      requesterId: requester.id,
+      subsidiaryId: input.subsidiaryId,
+      vendor: target.target.vendor,
+      model: target.target.model,
+      blocked: consultBlocks()?.has(requester.platform, requester.id) ?? false,
+    });
+    if (!admission.ok) {
+      consultApiLog.warn(`consult-api launch refused by the organization budget reason=${admission.reason}`);
+      const refusal = orgBudgetRefusalResponse(admission.reason);
+      return { ok: false, error: refusal.error, status: refusal.status };
     }
     // 重複した相談の近道: 公開済みの相談から似たものを選び、 初回指示に添える (セッションは必ず起動する)。
     const duplicateBlock = deps.publishedConsultations
@@ -803,6 +825,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       sourceDiscordGuildId: voucher.guild_id,
       sourceDiscordChannelId: voucher.channel_id,
       startupTaskText: startupText || null,
+      orgBudget: admission.mark,
     });
     void consultApi.start(sessionId, startupText || "相談を始めます。");
     return { ok: true, sessionId, vendor: target.target.vendor, model: target.target.model };

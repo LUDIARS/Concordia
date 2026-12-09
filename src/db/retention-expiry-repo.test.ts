@@ -131,3 +131,28 @@ describe("RetentionExpiryRepo other stores", () => {
     }
   });
 });
+
+describe("RetentionExpiryRepo consult-api sessions", () => {
+  function consultSession(id: string, startedAt: number, status: string, provider = "consult-api"): void {
+    db.prepare(
+      `INSERT INTO sessions (id, provider, repo_path, host, started_at, last_seen_at, status, metadata)
+       VALUES (?, ?, '/cw', 'h', ?, ?, ?, ?)`,
+    ).run(id, provider, startedAt, startedAt, status, JSON.stringify({
+      discord_requester_user_id: "100000000000000001",
+      subsidiary_id: "sub1",
+      consult_api: { vendor: "anthropic", requester: { platform: "discord", id: "100000000000000001" }, org_budget: { person_id: "p1", company_id: "sub1" } },
+    }));
+  }
+  const meta = (id: string) => JSON.parse(one<{ metadata: string }>(`SELECT metadata FROM sessions WHERE id = ?`, id).metadata);
+
+  it("drops the raw requester ids of old finished consult-api sessions and keeps the budget mark", () => {
+    consultSession("old", OLD_SEC, "ended");
+    consultSession("old-active", OLD_SEC, "active");
+    consultSession("new", NEW_SEC, "ended");
+    consultSession("cli", OLD_SEC, "ended", "claude-code");
+    expect(repo.stripConsultApiRequesterIds(CUTOFF_MS, 10)).toBe(1);
+    expect(repo.stripConsultApiRequesterIds(CUTOFF_MS, 10)).toBe(0);
+    expect(meta("old")).toEqual({ subsidiary_id: "sub1", consult_api: { vendor: "anthropic", org_budget: { person_id: "p1", company_id: "sub1" } } });
+    for (const id of ["old-active", "new", "cli"]) expect(meta(id).discord_requester_user_id, id).toBe("100000000000000001");
+  });
+});

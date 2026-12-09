@@ -112,6 +112,7 @@ AI 事業者側の transcript、Discord / Slack 本体。
 | `chat_message_reactions`・`discord_message_map`・`federation_outbox` | 行を消す | **30 日** | 同上 |
 | 届け終えた `conversation_inputs` | 本文を NULL にする (配送の時刻から数える) | **3 日** | `CONCORDIA_DELIVERED_INPUT_BODY_RETENTION_DAYS` |
 | `chat_messages.metadata` の platform ID (`discord_user_id` / `slack_user_id` / `discord_message_id`)・`conversation_inputs` の発言者 | ID を落とす | **180 日** | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` |
+| `sessions.metadata` の相談 API の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`。動いているセッションと、始まって日が浅いものは残す) | ID を落とす (掃除の `consult-api-requester-ids`) | **180 日** | `CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS` |
 | `privacy_erasure_log` | 行を消す | **180 日** | 同上 |
 | `cost_one_shot_calls.prompt` | 本文を空にし、文字数と消した時刻を `metadata_json` に移す | **30 日** | `CONCORDIA_ONE_SHOT_PROMPT_RETENTION_DAYS` |
 | `cost_one_shot_calls` の行 | 行を消す | **180 日** | `CONCORDIA_ONE_SHOT_AUDIT_RETENTION_DAYS` |
@@ -361,7 +362,8 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 
 - 期間は spec で決めた値で、env では変えない。規約違反の印の期間だけは持ち主が env で変えられる (持ち主の判断 D12。正の整数、不正なら起動で止める)。
 - 個人の予算と違い、依頼者の行も期限で消す (§2 の「個人の予算は期限では消さない」は、組織キー予算には当てはめない)。
-- `sessions.metadata` の相談 API の依頼者の ID を 180 日で落とす手順は B4 (相談 API への配線) が持つ (§2 の表)。
+- `sessions.metadata` の相談 API の依頼者の ID (`discord_requester_user_id`・`consult_api.requester`) を 180 日で落とす手順は B4 で入れた
+  (`consult-api-requester-ids`、`CONCORDIA_PERSONAL_METADATA_RETENTION_DAYS`。§2 の表)。
 
 ### 7.2 人単位の削除 (`/v1/privacy`) に足したもの
 
@@ -400,5 +402,5 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - 照合は照合に使える全部の版で行い、古い版で当たったら書き込みの版へ書き直す。照合できない版の印が残っていれば、その platform の
   依頼者を止める (fail-closed)。持ち主は `DELETE /v1/admin/consult-blocks/marks/:id` で印を確かめて消す。
 - 止める口 (`POST /v1/admin/consult-blocks`) に `reason_kind` (`policy_violation` / `other`) を足した。鍵が無ければ 503。
-- env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` の廃止は B4 (相談 API への配線) が持つ。
+- env `CONCORDIA_CONSULT_BLOCKED_REQUESTERS` は B4 で廃止した (読まない。設定されていれば起動時に警告だけ出す)。
 - 旧の個人 AI 予算 (`personal_budget_*`) と月次予算 (`usage_budgets`) は B10 で書き出さずに消す (持ち主の判断 D11)。

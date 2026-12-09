@@ -82,6 +82,13 @@ export interface RefusalInput {
   sessionId: string | null;
 }
 
+/** 起動前の判定に使う、 会社の同時セッション数の上限 (組織キーのセッションだけを数える)。 */
+export interface LaunchLimits {
+  maxSessionsPerPerson: number;
+  /** null は上限なし。 */
+  maxSessions: number | null;
+}
+
 export interface UsageSnapshot {
   stopped: boolean;
   resolution: LimitResolution;
@@ -106,5 +113,7 @@ export interface OrgBudgetStore {
   /** 止めた記録 (同じ依頼者・同じ理由・同じ段階は 1 時間に 1 行にまとめて数える)。 */
   recordRefusal(input: RefusalInput): Promise<void>;
   isStopped(): Promise<boolean>;
+  /** 起動前の判定に使う、 その会社の同時セッション数の上限。 */
+  launchLimits(companyId: string): Promise<LaunchLimits>;
   setStopped(input: { nowMs: number; stopped: boolean; reason: string }): Promise<void>;
 }

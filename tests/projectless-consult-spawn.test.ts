@@ -4,6 +4,7 @@
  * 相談は CLI を起動せず、 Cc が API を直接呼んで動かす (2026-12-06 持ち主の判断)。
  * API はテスト用の fetch に差し替え、 外部へは出ない。 キーはテスト用の仮の値。
  * 依頼者は Discord の受付が残す控え (consult_intake_vouchers) で渡す。 HTTP に書いた依頼者 ID だけでは起動しない。
+ * 組織キー予算 (spec/feature/org-key-budget.md) の上限は各テストの前に入れる (入れなければ組織キーでは呼ばない)。
  */
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +15,10 @@ import { SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV, SEPARATE_ACCOUNT_OPENAI_KEY_ENV } f
 import { makeTestDir } from "./helpers/db.js";
 import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
 import { ConsultIntakeVouchersRepo } from "../src/db/consult-intake-repo.js";
+import { OrgBudgetConfigRepo } from "../src/db/org-budget-config-repo.js";
+import { budgetLimit } from "../src/org-budget/budget-amount.js";
+import { CONSULT_OPENING_NOTICE_HEAD } from "../src/consultation/api/consult-api-notice.js";
+import { companyConfig, orgConfig } from "./helpers/org-budget-fixtures.js";
 
 type Env = ReturnType<typeof makeTestApp>;
 
@@ -59,11 +64,23 @@ function fakeApi(answer: string) {
   return { calls, fetcher };
 }
 
+/** 組織キー予算の上限を入れる (組織・本社・子会社。 人の既定は道具を全部使える額に上げる)。 */
+function configureBudget(env: Env, companyIds: string[]): void {
+  const config = new OrgBudgetConfigRepo(env.db);
+  const now = Date.now();
+  config.putOrg(orgConfig({ month: budgetLimit(1000, null) }), now);
+  const person = { day: budgetLimit(50, null), month: budgetLimit(200, null) };
+  for (const companyId of companyIds) {
+    config.putCompany(companyConfig(companyId, { month: budgetLimit(100, null), newcomerPerson: person, verifiedPerson: person, session: budgetLimit(50, null) }), now);
+  }
+}
+
+/** 始めの通知の後の、 最初の回答。 */
 async function waitForAssistant(env: Env, sessionId: string): Promise<string> {
   for (let i = 0; i < 100; i += 1) {
     const frames = env.transcriptLogs.listBySession(sessionId, { limit: 100 });
     const answer = frames.map((f) => f.payload as { role?: string; text?: string })
-      .find((p) => p.role === "assistant" && typeof p.text === "string");
+      .find((p) => p.role === "assistant" && typeof p.text === "string" && !p.text.startsWith(CONSULT_OPENING_NOTICE_HEAD));
     if (answer?.text) return answer.text;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -120,6 +137,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     consultDepartmentId = consult.department.id;
     editDepartmentId = edit.department.id;
     headOfficeConsultId = headOffice.department.id;
+    configureBudget(env, ["hq", subsidiaryId]);
   }, 30_000);
 
   afterEach(() => {
@@ -156,6 +174,65 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(session?.metadata).toContain("\"scope\":\"subsidiary\"");
     expect(tools.some((name) => /bash|read|write|edit/i.test(name))).toBe(false);
     expect(JSON.stringify(call.body.messages)).toContain("DDD の利点は?");
+    // 仮名の ID (生の ID ではない) を送る。 始めの通知は回答より前に出て、 履歴には入れない。
+    expect((call.body.metadata as { user_id: string }).user_id).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(call.body)).not.toContain(REQUESTER);
+    expect(JSON.stringify(call.body.messages)).not.toContain(CONSULT_OPENING_NOTICE_HEAD);
+    const texts = env.transcriptLogs.listBySession(json.session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text ?? "");
+    const noticeAt = texts.findIndex((t) => t.startsWith(CONSULT_OPENING_NOTICE_HEAD));
+    expect(noticeAt).toBeGreaterThanOrEqual(0);
+    expect(noticeAt).toBeLessThan(texts.findIndex((t) => t.includes("回答です。")));
+    // 費用は組織キー予算の台帳に 1 呼び出し 1 行で残り、 cost_one_shot_calls には書かない。 予算の印は生の ID を持たない。
+    expect(env.db.prepare("SELECT COUNT(*) AS n, MIN(estimated) AS e FROM org_budget_ledger").get()).toEqual({ n: 1, e: 0 });
+    expect(env.db.prepare("SELECT COUNT(*) AS n FROM cost_one_shot_calls").get()).toEqual({ n: 0 });
+    expect(JSON.parse(session!.metadata!).consult_api.org_budget).toEqual({ person_id: expect.any(String), company_id: subsidiaryId });
+  });
+
+  it("組織キー予算で断るときは、 金額を出さない決まった文で 402 / 429 を返し、 止めた記録を残す (API は呼ばない)", async () => {
+    const unset = env.subsidiary.create({ name: "unset", platform: "discord" }).id;
+    const qa = env.useCases.create({
+      name: "技術相談 2", slug: "tech-qa-2", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
+      use_requester_profile: false, intake_enabled: false,
+    });
+    const dept = env.departmentService.create({ subsidiary_id: unset, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    if (!dept.ok) throw new Error("department setup failed");
+    // 子会社の会社の段の上限が無ければ組織キーでは呼ばない (CC-OKB-INV-03)。
+    const missing = await spawnSession(env, { department: dept.department.id, subsidiary_id: unset, prompt: "Q", ...asRequester(env, REQUESTER, unset) });
+    expect(missing.status).toBe(402);
+    const missingError = ((await missing.json()) as { error: string }).error;
+    expect(missingError).toBe("budget_exhausted: いまは相談を受け付けられません。管理者に連絡してください。");
+    // 人ごとの同時セッション数 (2) を超えると 429。
+    for (let i = 0; i < 2; i += 1) {
+      const ok = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+      expect(ok.status).toBe(200);
+      await waitForAssistant(env, ((await ok.json()) as { session_id: string }).session_id);
+    }
+    const third = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+    expect(third.status).toBe(429);
+    expect(((await third.json()) as { error: string }).error).toBe("session_cap_reached: ほかの相談が進んでいます。終わってから新しい相談を始めてください。");
+    const reasons = env.db.prepare("SELECT reason, stage FROM org_budget_refusals ORDER BY id").all();
+    expect(reasons).toEqual([{ reason: "required_limit_missing", stage: "launch" }, { reason: "person_concurrency", stage: "launch" }]);
+    expect(JSON.stringify(env.db.prepare("SELECT * FROM org_budget_refusals").all())).not.toContain(REQUESTER);
+    expect(api.calls).toHaveLength(2);
+  });
+
+  it("停止スイッチが入っていれば起動しない。 予算の口が無ければ起動しない (fail-closed)", async () => {
+    new OrgBudgetConfigRepo(env.db).setStopped(true, "test", Date.now());
+    const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+    expect(stopped.status).toBe(402);
+    const withoutBudget = makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
+    withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
+    const qa = withoutBudget.useCases.create({
+      name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
+      use_requester_profile: false, intake_enabled: false,
+    });
+    const dept = withoutBudget.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
+    if (!dept.ok) throw new Error("department setup failed");
+    withoutBudget.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
+    const refused = await spawnSession(withoutBudget, { department: dept.department.id, prompt: "Q", ...asRequester(withoutBudget, REQUESTER, null) });
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: "org_budget_unavailable" });
+    expect(api.calls).toEqual([]);
   });
 
   it("持ち主でない依頼者の相談も、API で動かす相談 (個人契約ではない) として起動する。相談でない部署への同じ依頼は個人契約の起点で断る (personal-contract-auto-stop.md)", async () => {
@@ -227,7 +304,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const tools = api.calls[0]!.body.tools as Record<string, unknown>[];
     expect(tools.find((t) => t.name === "web_search")).toMatchObject({ allowed_callers: ["direct"] });
     expect(tools.find((t) => t.name === "web_fetch")).toMatchObject({
-      allowed_callers: ["direct"], url_sources: { client_tool_results: { type: "none" } },
+      allowed_callers: ["direct"], url_sources: { client_tool_results: { type: "none" } }, max_content_tokens: 10_000,
     });
   });
 

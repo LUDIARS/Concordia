@@ -128,6 +128,9 @@ import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
 import { takeAdminTokenFromEnv } from "../admin/admin-token-env.js";
+import { takeOrgBudgetKeyEnv } from "../org-budget/org-budget-keys.js";
+import { retiredConsultEnvSet } from "../consultation/api/consult-api-config.js";
+import { reportError } from "../errors.js";
 import { SqliteSettingsStore } from "../admin/settings-store.js";
 import {
   resolveAgentHomeCwd,
@@ -715,6 +718,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // どちらも .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
   sealSeparateAccountKeys();
   const adminActorToken = takeAdminTokenFromEnv();
+  // 組織キー予算の鍵 (依頼者の HMAC・事業者へ送る仮名の ID) も env から取り出して消す (spec/feature/org-key-budget.md §10.2)。
+  const orgBudgetKeyEnv = takeOrgBudgetKeyEnv(process.env);
   if (!adminActorToken) {
     log.warn("CONCORDIA_ADMIN_TOKEN is not set: settings and staff roster updates are rejected (fail-closed)");
   }
@@ -757,6 +762,10 @@ export async function startBackend(): Promise<BackendHandle> {
 
   const db = openDb(dbPath);
   const repo = new SessionsRepo(db);
+  const retiredConsultEnv = retiredConsultEnvSet(process.env);
+  if (retiredConsultEnv.length > 0) {
+    log.warn(`retired consult env is set and ignored (limits moved to the organization key budget): ${retiredConsultEnv.join(", ")}`);
+  }
   // ユーザー / チームの月次予算 (spec/feature/usage-budgets.md)。 消費はその月に始まったセッションの provider ログ累積。
   const usageBudgetsRepo = new UsageBudgetsRepo(db);
   const usageBudgetMultipliersRepo = new UsageBudgetMultipliersRepo(db);
@@ -2137,14 +2146,23 @@ export async function startBackend(): Promise<BackendHandle> {
   // チャンネルアーカイブの置き場は archiveStaleChannels (src/discord/session-channel.ts) の既定と同じ。
   // ログ行を zip へ退避するまでの日数。 sweeper と保存期間の掃除 (zip を消す日の計算) で同じ値を使う。
   const transcriptRetentionDays = readPositiveIntEnv("CONCORDIA_TRANSCRIPT_LOG_RETENTION_DAYS", LOG_RETENTION_DAYS_DEFAULT);
-  // 組織キー予算 (spec/feature/org-key-budget.md)。 管制の HMAC の鍵を env から取り出すのはここだけ (取り出したら env から消す)。
+  // 組織キー予算 (spec/feature/org-key-budget.md)。 鍵を env から取り出すのは起動の先頭の takeOrgBudgetKeyEnv の 1 か所だけ。
   // 管理の口 (/v1/admin/budgets) と、 会社・組織の段の 80%・100% の知らせ (本社の Bot が持ち主へ DM、 数値なし) を受け持つ。
+  // 鍵の値は起動の先頭で取り出したもの (orgBudgetKeyEnv)。 env に無ければデータ用フォルダの鍵ファイル (初回は作る)。
+  // 相談 API の起動前の判定と、 呼び出しごとの予約・精算 (B4) もここで作った口を使う。
+  const orgBudgetLog = createChildLogger("org-budget");
   const orgBudget = createOrgBudgetRuntime({
     db,
-    env: process.env,
+    dbPath,
+    keyEnv: orgBudgetKeyEnv,
     subsidiaries: () => subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
     notifyOwner: (notice) => eventBus.emit({ type: "org_budget.owner_notice", event_id: randomUUID(), text: notice.text, ts: Math.floor(Date.now() / 1000) }),
-    log: createChildLogger("org-budget"),
+    log: {
+      info: (message) => orgBudgetLog.info(message),
+      warn: (message) => orgBudgetLog.warn(message),
+      error: (message) => orgBudgetLog.error(message),
+    },
+    report: (source, message) => reportError(source, message),
   });
   // 生の ID で持っていた止めた依頼者 (移行 174 の表) を HMAC の印へ移す。 鍵が無ければ移さない (印の照合は旧い表も見る)。
   try {
@@ -3092,6 +3110,7 @@ export async function startBackend(): Promise<BackendHandle> {
       subsidiaryExists: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.mode === "subsidiary",
     },
     consultationIntakes: consultationIntakesRepo,
+    orgBudget: orgBudget.budget,
     // プロジェクトを持たない相談部署の作業ディレクトリ (tech-consultation.md §6)。 役職ごとのフォルダを置く場所で、
     // 既定は Castra (E:/Document/Ars) の外の E:/Document/Consult。 Castra のメモリやワークフローを引き継がない
     // (2026-10-02 neco 指示)。 Concordia はワークスペース直下 (E:/Document/Ars/Concordia) で動くので 2 つ上に置く。

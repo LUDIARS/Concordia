@@ -10,13 +10,18 @@
  * - 回答は最後の呼び出しの文だけを使う。
  * - 会話は OpenAI 側に保存させない (`store: false`)。 履歴は Cc が毎回送る。 同じターンの中の道具の往復では、
  *   応答の出力 (reasoning は暗号化した中身 `reasoning.encrypted_content`) をそのまま入力へ戻す。
+ * - 組織キー予算 (spec org-key-budget §6.2): 呼び出しのたびに meter で予約し、 応答の usage で精算する。 Web 検索は
+ *   回数の上限を付けられないので見積もれない (unbounded)。 加えて OpenAI の単価表は空なので、 今は予約が通らず呼ばない (fail-closed)。
+ * - 依頼者の仮名の ID を `safety_identifier` に送る (spec org-key-budget §6.5)。
  * SDK (`openai`) は依存に無いので fetch で呼ぶ。
  *
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §5
  */
 import { consultAttachmentText } from "./consult-api-attachment-text.js";
 import { consultHttpErrorDetail, postConsultJson, type ConsultFetch } from "./consult-api-http.js";
+import { requestEstimateParts } from "./consult-api-estimate.js";
 import {
+  addConsultUsage,
   emptyUsage,
   type ConsultCcTool,
   type ConsultModelClient,
@@ -28,7 +33,8 @@ import {
 
 export const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 export const OPENAI_MAX_REQUESTS_PER_TURN = 8;
-const MAX_OUTPUT_TOKENS = 16_000;
+export const OPENAI_MAX_OUTPUT_TOKENS = 16_000;
+const MAX_OUTPUT_TOKENS = OPENAI_MAX_OUTPUT_TOKENS;
 
 type Item = Record<string, unknown>;
 
@@ -64,9 +70,11 @@ export function openAiRequestBody(input: {
   system: string;
   input: readonly Item[];
   ccTools: readonly ConsultCcTool[];
+  endUserId?: string | null;
 }): Record<string, unknown> {
   return {
     model: input.model,
+    ...(input.endUserId ? { safety_identifier: input.endUserId } : {}),
     instructions: input.system,
     input: input.input,
     tools: openAiTools(input.ccTools),
@@ -77,17 +85,24 @@ export function openAiRequestBody(input: {
   };
 }
 
-function addUsage(total: ConsultUsage, body: { usage?: unknown; output?: unknown }): void {
-  total.requests += 1;
-  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-  const usage = body.usage && typeof body.usage === "object" ? body.usage as Record<string, unknown> : {};
+/** 1 回の呼び出しの応答の usage (純関数)。 usage が無ければ null。 */
+export function openAiUsageOf(body: { usage?: unknown; output?: unknown }): ConsultUsage | null {
+  if (!body.usage || typeof body.usage !== "object") return null;
+  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
+  const usage = body.usage as Record<string, unknown>;
   const details = usage.input_tokens_details && typeof usage.input_tokens_details === "object"
     ? usage.input_tokens_details as Record<string, unknown> : {};
   const cached = num(details.cached_tokens);
-  total.inputTokens += Math.max(0, num(usage.input_tokens) - cached);
-  total.cacheReadTokens += cached;
-  total.outputTokens += num(usage.output_tokens);
-  total.webSearchRequests += outputItems(body).filter((item) => item.type === "web_search_call").length;
+  return {
+    inputTokens: Math.max(0, num(usage.input_tokens) - cached),
+    outputTokens: num(usage.output_tokens),
+    cacheReadTokens: cached,
+    cacheWriteTokens: 0,
+    cacheWrite1hTokens: 0,
+    webSearchRequests: outputItems(body).filter((item) => item.type === "web_search_call").length,
+    webFetchRequests: 0,
+    requests: 1,
+  };
 }
 
 function outputItems(body: { output?: unknown }): Item[] {
@@ -126,23 +141,35 @@ export function createOpenAiConsultClient(config: {
       const usage = emptyUsage();
       const input: Item[] = request.turns.map(openAiInputOf);
       for (let i = 0; i < OPENAI_MAX_REQUESTS_PER_TURN; i += 1) {
+        const requestBody = openAiRequestBody({
+          model: config.model, effort: config.effort, system: request.system, input, ccTools: request.tools, endUserId: request.endUserId,
+        });
+        // Web 検索の回数に上限が無いので、 最大の費用を決められない (unbounded)。
+        const reservation = await request.meter.reserve({
+          parts: await requestEstimateParts(requestBody), maxOutputTokens: MAX_OUTPUT_TOKENS, webSearchUses: 0, webFetch: null, unbounded: true, reducible: false,
+        });
+        if (!reservation.ok) return { kind: "budget", reason: reservation.reason, usage, model: config.model };
         let result;
         try {
           result = await postConsultJson({
             url: OPENAI_RESPONSES_URL,
             headers,
-            body: openAiRequestBody({ model: config.model, effort: config.effort, system: request.system, input, ccTools: request.tools }),
+            body: requestBody,
             signal: request.signal,
             ...(config.fetcher ? { fetcher: config.fetcher } : {}),
           });
         } catch (error) {
+          await request.meter.settle(reservation.ticket, { usage: null, model: config.model });
           return { kind: "error", detail: request.signal.aborted ? "aborted" : `network:${(error as Error).name}`, usage, model: config.model };
         }
         if (result.status < 200 || result.status >= 300) {
+          await request.meter.settle(reservation.ticket, { usage: null, model: config.model });
           return { kind: "error", detail: consultHttpErrorDetail(result), usage, model: config.model };
         }
         const body = (result.body ?? {}) as { status?: unknown; output?: unknown; usage?: unknown; incomplete_details?: { reason?: unknown } | null };
-        addUsage(usage, body);
+        const callUsage = openAiUsageOf(body);
+        await request.meter.settle(reservation.ticket, { usage: callUsage, model: config.model });
+        addConsultUsage(usage, callUsage ?? { ...emptyUsage(), requests: 1 });
         const items = outputItems(body);
         const parts = messageParts(items);
         if (parts.some((part) => part.type === "refusal")) return { kind: "refusal", usage, model: config.model };

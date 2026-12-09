@@ -7,7 +7,7 @@
  *
  * - 依頼者は、 Discord / Slack の受付が確かめて Cc の受付の控え (consult_intake_vouchers) に残した ID だけを使う。
  *   HTTP の起動要求が書いた依頼者 ID は使わない (控えが無ければ受けない)。
- * - 止めた依頼者 (管理者の一覧・env) は受けない。
+ * - 止めた依頼者 (管理者の一覧 consult_requester_blocks) は受けない。
  * - 子会社の相談課: その子会社の受付が確かめた依頼者なら誰でも受ける (子会社の利用者・組織外を含む)。
  *   控えの子会社と起動要求の子会社が食い違えば受けない。
  * - 本社の相談課: 持ち主・持ち主が許した相手 (owner / trusted)、 または人の手で登録・更新した名簿 (staff_members) の行がある人。
@@ -64,17 +64,6 @@ export function consultAcceptance(input: {
   if (intake.subsidiaryId !== null) return { ok: true, scope: "subsidiary" };
   if (input.authority === "owner" || input.authority === "trusted") return { ok: true, scope: "head-office" };
   return rosterEntryCurated(input.roster) ? { ok: true, scope: "head-office" } : { ok: false, error: CONSULT_REQUESTER_UNVERIFIED };
-}
-
-/** env の止めた依頼者の一覧 (`discord:<id>` / `slack:<id>` / 素の ID は discord、 カンマ・空白区切り) を読む (純関数)。 */
-export function parseBlockedRequesters(value: string | undefined): Set<string> {
-  const keys = new Set<string>();
-  for (const raw of (value ?? "").split(/[\s,]+/)) {
-    const item = raw.trim();
-    if (!item) continue;
-    keys.add(item.includes(":") ? item : `discord:${item}`);
-  }
-  return keys;
 }
 
 export function requesterKey(platform: "discord" | "slack", requesterId: string): string {

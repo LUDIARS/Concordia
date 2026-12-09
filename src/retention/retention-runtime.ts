@@ -68,6 +68,7 @@ function dbSteps(db: Database.Database, nowMs: () => number): RetentionDbStep[] 
     { name: "one-shot-calls", days: (p) => p.oneShotAuditDays, run: (cutoff, limit) => oneShots.purgeOlderThan(cutoff, limit) },
     { name: "chat-ids", days: metadata, run: (cutoff, limit) => expiry.stripChatIds(cutoff, limit) },
     { name: "conversation-authors", days: metadata, run: (cutoff, limit) => expiry.stripConversationAuthors(cutoff, limit) },
+    { name: "consult-api-requester-ids", days: metadata, run: (cutoff, limit) => expiry.stripConsultApiRequesterIds(cutoff, limit) },
     { name: "erasure-log", days: metadata, run: (cutoff, limit) => expiry.deleteErasureLog(cutoff, limit) },
     // 組織キー予算の表と止めた依頼者の印 (spec/feature/org-key-budget.md §10.3)。
     ...orgBudgetRetentionSteps(db),

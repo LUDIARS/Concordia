@@ -69,6 +69,10 @@ import { ConsultationPublicationsRepo } from "../../src/db/consultation-publicat
 import { RequesterHmacKeyring } from "../../src/org-budget/requester-hmac.js";
 import { makeTestDb, makeTestDir } from "./db.js";
 import { UsageBudgetsRepo } from "../../src/db/usage-budgets-repo.js";
+import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js";
+import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
+import { SqliteOrgBudgetStore } from "../../src/org-budget/sqlite-org-budget-store.js";
+import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
 import { UsageBudgetTracker } from "../../src/cost/usage-budget-tracker.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
@@ -100,6 +104,11 @@ export interface TestAppOptions {
   consultWorkspaceRoot?: string;
   /** API で動かす相談の fetch と結び付けの待ち時間 (相談の結合テストで API を呼ばないため)。 */
   consultApi?: AppDeps["consultApi"];
+  /**
+   * 組織キー予算の口。 省くと consultApi があるとき、 この DB の SqliteOrgBudgetStore (テスト用の固定の鍵) で作る。
+   * null なら渡さない (相談 API は起動しない)。 上限はテストが OrgBudgetConfigRepo で入れる。
+   */
+  orgBudget?: ConsultBudget | null;
   /** 月次予算を組み込む。 readUsage はセッションごとの消費トークン (spec/feature/usage-budgets.md)。 */
   usageBudgets?: { readUsage: (session: import("../../src/shared/types.js").SessionRow) => Promise<{ total: number } | null> };
   chatRoutes?: boolean;
@@ -282,6 +291,9 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     }, harnessAudit: new HarnessAuditRepo(db) } : {}),
     // 止めた依頼者の印は組織キー予算の鍵の HMAC で持つ (架空の鍵)。
     orgBudgetKeyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]),
+    ...(opts.orgBudget !== undefined
+      ? { orgBudget: opts.orgBudget }
+      : opts.consultApi ? { orgBudget: testOrgBudget(db) } : {}),
     publishedConsultations: new ConsultationPublicationsRepo(db),
     ...(usageBudgets ? { usageBudgets } : {}),
     spawnTokenCwd: logsDir,
@@ -321,4 +333,11 @@ export function makeTestApp(opts: TestAppOptions = {}): TestAppEnv {
     taskflowState,
     processManager, config, logsDir,
   };
+}
+
+/** テスト用の組織キー予算の口 (固定の鍵。 鍵の版を台帳に足しておく)。 */
+function testOrgBudget(db: Database.Database): ConsultBudget {
+  const store = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]) });
+  store.syncKeyVersions(Date.now());
+  return new ConsultBudget({ store, sessions: new OrgBudgetSessionsRepo(db), vendorUserIds: new VendorUserIdKey(Buffer.alloc(32, 12)), log: { warn: () => {} } });
 }

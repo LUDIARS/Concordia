@@ -568,7 +568,7 @@ neco 指示 (2026-10-18)「クロール終わってマップとまとめを作�
 起動引数 = `src/consultation/projectless-consult-launch.ts` / `src/control/budget-resume-launch.ts`、受け取りと保存 =
 `src/discord/ingress.ts` / `src/discord/attachment-inbox.ts` (画像は `image-inbox.ts`)。
 
-### 6.7 相談の範囲と始めの通知 (予定、F18)
+### 6.7 相談の範囲と始めの通知 (F18、2026-12-09 実装)
 
 > 2026-12-09 持ち主の判断 (F18): 組織名義のキーで組織の外の依頼者の相談を受けるにあたり、規約 (Anthropic Commercial Terms D.3・
 > Usage Policy の chatbot と高リスクの用途の要件) に沿って、範囲と通知を決めた。詳細は [組織キー予算](org-key-budget.md) §8.2・§9。
@@ -579,7 +579,9 @@ neco 指示 (2026-10-18)「クロール終わってマップとまとめを作�
   (3) 発言と添付が AI 事業者へ送られること、を入れる。最初の回答より前に出す。
 - 18 歳未満の方の相談は受け付けない。Discord のサーバーのルールと相談の受付の文に書き、分かった時点で止める
   ([組織キー予算](org-key-budget.md) §5.5)。
-- 実装は F18 の B4 (相談 API への配線) で行う。それまでは今の定型文のまま。
+- 実装は F18 の B4 (相談 API への配線): 始めの定型文は `src/consultation/api/consult-api-notice.ts` (上の 3 つに加えて、技術相談に限ること・
+  18 歳未満は受けないことも入れる)。相談 API のセッションで、最初の回答より前に 1 度だけ出す。出せなければ答えない。
+  system prompt の範囲の一文は `src/consultation/api/consult-api-prompt.ts`。
 
 ## 7. 相談チャンネルの後始末
 

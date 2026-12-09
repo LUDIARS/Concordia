@@ -8,6 +8,7 @@ import {
   type PersonalBudgetPerson,
   type SubsidiarySummary,
 } from "../api.js";
+import { LegacyBudgetNotice } from "../components/LegacyBudgetNotice.js";
 
 // 個人の AI 予算 (spec/feature/personal-ai-budget.md §7)。 子会社の個人ごとの月間分と報酬分、台帳、
 // 月間分の上限の設定、本社の調整。 一覧はページングし、台帳は個人を開いたときにだけ取る。
@@ -64,6 +65,7 @@ export function PersonalBudget() {
           本社メンバーは対象外です。
         </p>
       </header>
+      <LegacyBudgetNotice name="個人の AI 予算" />
 
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1">

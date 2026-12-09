@@ -34,6 +34,7 @@ import { Teams } from "./pages/Teams.js";
 import { Departments } from "./pages/Departments.js";
 import { RequesterProfiles } from "./pages/RequesterProfiles.js";
 import { PersonalBudget } from "./pages/PersonalBudget.js";
+import { OrgBudget } from "./pages/OrgBudget.js";
 import { Bounty } from "./pages/Bounty.js";
 import { ProjectCodes } from "./pages/ProjectCodes.js";
 import { DeveloperTools } from "./pages/DeveloperTools.js";
@@ -56,7 +57,8 @@ const NAV: NavItem[] = [
   { to: "/subsidiaries", label: "子会社", section: "チーム" },
   { to: "/departments", label: "部署", section: "チーム" },
   { to: "/requester-profiles", label: "依頼者メモ", section: "チーム" },
-  { to: "/personal-budget", label: "個人の AI 予算", section: "チーム" },
+  { to: "/org-budget", label: "組織キー予算", section: "チーム" },
+  { to: "/personal-budget", label: "個人の AI 予算 (置き換え予定)", section: "チーム" },
   { to: "/bounty", label: "バグバウンティ", section: "チーム" },
   { to: "/prs", label: "PRs", section: "レビュー・PR" },
   { to: "/reports", label: "Reports", section: "レビュー・PR" },
@@ -100,6 +102,7 @@ export function App() {
           <Route path="/teams" element={<Teams />} />
           <Route path="/departments" element={<Departments />} />
           <Route path="/requester-profiles" element={<RequesterProfiles />} />
+          <Route path="/org-budget" element={<OrgBudget />} />
           <Route path="/personal-budget" element={<PersonalBudget />} />
           <Route path="/bounty" element={<Bounty />} />
           <Route path="/work" element={<Work />} />

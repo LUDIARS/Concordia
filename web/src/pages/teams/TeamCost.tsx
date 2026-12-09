@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api, type TeamCostSeries, type TeamMetrics, type UsageBudget } from "../../api.js";
 import { TimeSeriesChart } from "../../components/TimeSeriesChart.js";
 import { UsageBudgetEditor } from "../../components/UsageBudgetEditor.js";
+import { LegacyBudgetNotice } from "../../components/LegacyBudgetNotice.js";
 import { fmtTokensShort } from "./model.js";
 
 export function TeamCost({ teamId, metrics }: { teamId: string; metrics?: TeamMetrics }) {
@@ -33,6 +34,7 @@ export function TeamCost({ teamId, metrics }: { teamId: string; metrics?: TeamMe
   if (!series) return <div className="text-subtle text-sm">loading…</div>;
   return (
     <div className="space-y-3">
+      <LegacyBudgetNotice name="チームの月次予算" />
       <div className="flex items-center gap-2 text-sm">
         <span>月の予算 (トークン):</span>
         <UsageBudgetEditor scope="team" targetId={teamId} budget={budget} onChanged={loadBudget} />

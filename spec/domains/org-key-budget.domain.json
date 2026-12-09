@@ -11,6 +11,9 @@
     { "pathPattern": "(^|/)src/api/legacy-budget-write-guard(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/bootstrap/org-budget-runtime\\.ts$" },
     { "pathPattern": "(^|/)web/src/pages/OrgBudget[^/]*\\.tsx?$" },
+    { "pathPattern": "(^|/)web/src/pages/org-budget/[^/]+$" },
+    { "pathPattern": "(^|/)web/src/lib/org-budget-[^/]+$" },
+    { "pathPattern": "(^|/)web/src/components/LegacyBudgetNotice\\.tsx$" },
     { "pathPattern": "(^|/)tests/org-budget[^/]*\\.test\\.ts$" }
   ],
   "cardTemplate": "Summarise the org-key-budget domain: org, company and person (or Concordia itself) limits in USD and turns per Asia/Tokyo day and month and per session, applied only to calls on the organisation's API keys; per-call worst-case reservation and settlement in one transaction; mandatory org and subsidiary limits with a head-office reserve; concurrency and new-requester caps; requesters held only as per-control-plane HMACs with key versions; refusal records without bodies or amounts; admin-token-only management APIs; retention and per-person deletion.",

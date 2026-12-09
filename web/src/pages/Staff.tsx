@@ -15,6 +15,7 @@ import { UserMonthlyUsageCell } from "./staff/UserMonthlyUsageCell.js";
 import { StaffAddForm } from "./staff/StaffAddForm.js";
 import { StaffRoleLegend } from "./staff/StaffRoleLegend.js";
 import { BudgetRoleMultipliers } from "./staff/BudgetRoleMultipliers.js";
+import { LegacyBudgetNotice } from "../components/LegacyBudgetNotice.js";
 
 // 社員 (役職権限登録リスト) ページ。
 //
@@ -229,6 +230,8 @@ export function Staff() {
       )}
 
       {data && <StaffRoleLegend data={data} />}
+
+      <LegacyBudgetNotice name="月次予算 (月の予算・倍率)" />
 
       <BudgetRoleMultipliers />
 

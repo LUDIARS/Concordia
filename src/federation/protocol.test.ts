@@ -114,3 +114,60 @@ describe("federation protocol", () => {
     }
   });
 });
+
+describe("task assignment frames (SPEC-FED-TASK-ASSIGN)", () => {
+  const assignment = {
+    assignment_id: "as-1", task_id: "t1", lease_expires_at: 10, contract: "org-key", stage: "review",
+    project: "concordia", provider: "claude", data_class: "internal", untrusted_input: false, brief: "依頼の写し",
+  } as const;
+
+  it("round-trips every task frame", () => {
+    const frames = [
+      {
+        type: "task-claim", request_id: "q1", capacity: 2,
+        capabilities: { runner_kind: "personal", providers: ["claude"], projects: ["concordia"], contracts: ["org-key"], data_class_max: "internal" },
+      },
+      { type: "task-assign", request_id: "q1", assignments: [assignment] },
+      { type: "task-heartbeat", assignment_ids: ["as-1"] },
+      { type: "task-lease", leases: [{ assignment_id: "as-1", lease_expires_at: 20 }, { assignment_id: "as-2", lease_expires_at: null }] },
+      { type: "task-verdict", assignment_id: "as-1", verdict: "proceed", reason: "未着手" },
+      { type: "task-result", assignment_id: "as-1", outcome: "done", summary: "済", result_url: "https://example.com/pr/1", usage: { input_tokens: 1, output_tokens: 2 } },
+      { type: "task-result-ack", assignment_id: "as-1", accepted: true, reason: "duplicate" },
+    ] as const;
+    for (const frame of frames) {
+      const parsed = parseFederationFrame(serializeFederationFrame(frame));
+      expect(parsed.ok, frame.type).toBe(true);
+      if (parsed.ok) expect(parsed.frame.type).toBe(frame.type);
+    }
+  });
+
+  // CC-TASK-INV-02: 配るタスクは組織キーだけ。 個人契約の値はフレームの段階で弾く。
+  it("rejects an assignment or claim that names a contract other than org-key", () => {
+    for (const contract of ["personal", "subscription", ""]) {
+      const assign = parseFederationFrame(JSON.stringify({ v: 1, type: "task-assign", request_id: "q1", assignments: [{ ...assignment, contract }] }));
+      expect(assign.ok, contract).toBe(false);
+      const claim = parseFederationFrame(JSON.stringify({
+        v: 1, type: "task-claim", request_id: "q1", capacity: 1,
+        capabilities: { runner_kind: "personal", providers: [], projects: [], contracts: [contract], data_class_max: "public" },
+      }));
+      expect(claim.ok, contract).toBe(false);
+    }
+  });
+
+  it("rejects fields outside the assignment table and an oversized brief", () => {
+    for (const extra of [{ api_key: "sk-x" }, { token: "t" }, { cwd: "/tmp" }]) {
+      const frame = parseFederationFrame(JSON.stringify({ v: 1, type: "task-assign", request_id: "q1", assignments: [{ ...assignment, ...extra }] }));
+      expect(frame.ok, JSON.stringify(extra)).toBe(false);
+    }
+    const big = parseFederationFrame(JSON.stringify({ v: 1, type: "task-assign", request_id: "q1", assignments: [{ ...assignment, brief: "x".repeat(8_001) }] }));
+    expect(big.ok).toBe(false);
+  });
+
+  it("rejects a claim capability block with extra fields (the key itself is never sent)", () => {
+    const frame = parseFederationFrame(JSON.stringify({
+      v: 1, type: "task-claim", request_id: "q1", capacity: 1,
+      capabilities: { runner_kind: "personal", providers: [], projects: [], contracts: ["org-key"], data_class_max: "public", org_key: "sk-x" },
+    }));
+    expect(frame.ok).toBe(false);
+  });
+});

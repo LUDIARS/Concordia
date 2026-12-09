@@ -111,11 +111,9 @@ export function costRouter(deps: CostApiDeps): Hono {
   app.get("/timeseries", (c) => {
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
-    const sinceQ = Number(c.req.query("since"));
-    const bucketQ = Number(c.req.query("bucket"));
-    // 既定: 直近 24h・10 分バケット。 since は epoch 秒 (0 = 全期間)。 未指定/NaN は 24h 前。
-    const sinceSec = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : nowSec - 24 * 3600;
-    const bucketSec = Number.isFinite(bucketQ) && bucketQ > 0 ? Math.floor(bucketQ) : 600;
+    // 0 は明示的な全期間指定。空値や不正値は既定期間に戻す。
+    const sinceSec = integerQuery(c.req.query("since"), nowSec - 24 * 3600, 0);
+    const bucketSec = integerQuery(c.req.query("bucket"), 600, 1);
     const rows = deps.samples.listSince(sinceSec);
     const body = aggregateUsageTimeseries(rows, bucketSec);
     logTiming("/timeseries", started, { rows: rows.length, points: body.points.length, providerPoints: body.providerPoints.length, bucketSec });
@@ -125,8 +123,7 @@ export function costRouter(deps: CostApiDeps): Hono {
   app.get("/limit-timeseries", async (c) => {
     const started = Date.now();
     const nowSec = Math.floor(Date.now() / 1000);
-    const sinceQ = Number(c.req.query("since"));
-    const sinceSec = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : nowSec - 7 * 24 * 3600;
+    const sinceSec = integerQuery(c.req.query("since"), nowSec - 7 * 24 * 3600, 0);
     // 取得経路を撤去した provider (Claude) の保存値は時系列にも出さない (2026-12-06 C1)。
     const rows = withoutUnsourcedLimitSamples(deps.limitSamples.listSince(sinceSec));
     const previous = deps.limitSamples.listLatestByProvider();
@@ -182,10 +179,8 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   app.get("/one-shots", (c) => {
-    const limitQ = Number(c.req.query("limit"));
-    const sinceQ = Number(c.req.query("since"));
-    const limit = Number.isFinite(limitQ) && limitQ > 0 ? Math.floor(limitQ) : 100;
-    const sinceMs = Number.isFinite(sinceQ) && sinceQ >= 0 ? Math.floor(sinceQ) : Date.now() - 24 * 3600 * 1000;
+    const limit = integerQuery(c.req.query("limit"), 100, 1);
+    const sinceMs = integerQuery(c.req.query("since"), Date.now() - 24 * 3600 * 1000, 0);
     return c.json({
       calls: deps.oneShots.listRecent(limit).map((r) => ({
         id: r.id,
@@ -222,6 +217,14 @@ export function costRouter(deps: CostApiDeps): Hono {
   });
 
   return app;
+}
+
+// Periods/counts are decimal integer values, not coercions of empty strings.
+function integerQuery(raw: string | undefined, fallback: number, min: number): number {
+  const value = raw?.trim();
+  if (!value || !/^\d+$/.test(value)) return fallback;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= min ? n : fallback;
 }
 
 function num(v: unknown): number {

@@ -16,6 +16,7 @@ function repoWith(metadata: Record<string, unknown> | null, status = "active") {
     metadata: metadata === null ? null : JSON.stringify(metadata),
   };
   const repo = {
+    transaction(run: (tx: unknown) => unknown) { return run(this); },
     findSession: (id: string) => (id === "s1" ? row : null),
     mergeMetadata: (_id: string, patch: Record<string, unknown>) => { merged.push(patch); },
   } as unknown as SessionsRepo;
@@ -23,23 +24,23 @@ function repoWith(metadata: Record<string, unknown> | null, status = "active") {
 }
 
 describe("resolveRuntimeSwitchTarget", () => {
-  it("Lictor セッションは従来どおり lictor_port を使う", () => {
+  it("Lictor セッションは従来どおり lictor_port を使う", async () => {
     const { repo } = repoWith({ lictor_port: 4100, [SATELLES_SIDECAR_PORT_KEY]: 4200 });
-    expect(resolveRuntimeSwitchTarget(repo, "s1")).toEqual({ sessionId: "s1", port: 4100 });
+    expect(await resolveRuntimeSwitchTarget(repo, "s1")).toEqual({ sessionId: "s1", port: 4100 });
   });
 
-  it("Satelles セッションは satelles_sidecar_port に届き、 Lictor 専用の解決は変わらない", () => {
+  it("Satelles セッションは satelles_sidecar_port に届き、 Lictor 専用の解決は変わらない", async () => {
     const { repo } = repoWith({ wrapped_by: "satelles", [SATELLES_SIDECAR_PORT_KEY]: 4200 });
-    expect(resolveRuntimeSwitchTarget(repo, "s1")).toEqual({ sessionId: "s1", port: 4200 });
-    expect("error" in resolveLictorTarget(repo, "s1")).toBe(true);
+    expect(await resolveRuntimeSwitchTarget(repo, "s1")).toEqual({ sessionId: "s1", port: 4200 });
+    expect("error" in await resolveLictorTarget(repo, "s1")).toBe(true);
   });
 
-  it("ポート未公開 / 不正値 / 非 active は理由付きで拒否する", () => {
-    expect("error" in resolveRuntimeSwitchTarget(repoWith({ wrapped_by: "satelles" }).repo, "s1")).toBe(true);
-    expect("error" in resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: "4200" }).repo, "s1")).toBe(true);
-    expect("error" in resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: 70000 }).repo, "s1")).toBe(true);
-    expect("error" in resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: 4200 }, "ended").repo, "s1")).toBe(true);
-    expect("error" in resolveRuntimeSwitchTarget(repoWith(null).repo, "s1")).toBe(true);
+  it("ポート未公開 / 不正値 / 非 active は理由付きで拒否する", async () => {
+    expect("error" in await resolveRuntimeSwitchTarget(repoWith({ wrapped_by: "satelles" }).repo, "s1")).toBe(true);
+    expect("error" in await resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: "4200" }).repo, "s1")).toBe(true);
+    expect("error" in await resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: 70000 }).repo, "s1")).toBe(true);
+    expect("error" in await resolveRuntimeSwitchTarget(repoWith({ [SATELLES_SIDECAR_PORT_KEY]: 4200 }, "ended").repo, "s1")).toBe(true);
+    expect("error" in await resolveRuntimeSwitchTarget(repoWith(null).repo, "s1")).toBe(true);
   });
 });
 

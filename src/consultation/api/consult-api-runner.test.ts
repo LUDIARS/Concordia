@@ -165,11 +165,11 @@ describe("ConsultApiRunner", () => {
   it("依頼者本人の発言だけを受け取り、 ほかの人・Cc の自動の注入は渡さない。 履歴を持って次のターンを呼ぶ", async () => {
     const h = harness();
     await h.runner.start("c1", "質問 1");
-    say(h, "作業ポリシー", "auto:policy");
-    say(h, "横から", "discord:999999999");
+    await say(h, "作業ポリシー", "auto:policy");
+    await say(h, "横から", "discord:999999999");
     await h.runner.idle("c1");
     expect(h.requests).toHaveLength(1);
-    say(h, "質問 2");
+    await say(h, "質問 2");
     await h.runner.idle("c1");
     expect(h.requests).toHaveLength(2);
     expect(h.requests[1]!.turns.map((t) => [t.role, t.text])).toEqual([["user", "質問 1"], ["assistant", "答え"], ["user", "質問 2"]]);
@@ -187,10 +187,10 @@ describe("ConsultApiRunner", () => {
 
   it("相談ではない・終わったセッションへの発言は受け取らない", async () => {
     const h = harness({ row: session({ provider: "claude-code" }) });
-    say(h, "Q");
+    await say(h, "Q");
     await h.runner.idle("c1");
     h.setRow(session({ status: "ended" }));
-    say(h, "Q");
+    await say(h, "Q");
     await h.runner.idle("c1");
     expect(h.frames).toEqual([]);
   });
@@ -199,7 +199,7 @@ describe("ConsultApiRunner", () => {
     const h = harness();
     h.ports.promptBlocked = async (_id, text) => text.includes("社外秘");
     await h.runner.start("c1", "質問 1");
-    say(h, "社外秘の資料です");
+    await say(h, "社外秘の資料です");
     await h.runner.idle("c1");
     expect(h.requests).toHaveLength(1);
     expect(JSON.stringify(h.frames)).not.toContain("社外秘の資料です");
@@ -214,7 +214,7 @@ describe("ConsultApiRunner", () => {
       { kind: "error", detail: "http_500:api_error", usage: emptyUsage(), model: "m" },
     ] });
     await h.runner.start("c1", "Q1");
-    say(h, "Q2");
+    await say(h, "Q2");
     await h.runner.idle("c1");
     const answers = talk(h).filter((f) => f.payload.role === "assistant").map((f) => f.payload.text);
     expect(answers).toEqual([CONSULT_API_TEXT.refusal, CONSULT_API_TEXT.error]);
@@ -251,7 +251,7 @@ describe("ConsultApiRunner", () => {
   it("添付は最新の相談者の発言のものだけを読む", async () => {
     const h = harness();
     await h.runner.start("c1", "Q1");
-    say(h, "Q2");
+    await say(h, "Q2");
     await h.runner.idle("c1");
     expect(h.readAttachments.mock.calls.map((call) => (call as unknown[])[1])).toEqual(["Q1", "Q2"]);
   });
@@ -259,7 +259,7 @@ describe("ConsultApiRunner", () => {
   it("保存期間を過ぎたセッションでは、 古いやりとりが消えたことを一度だけ添える", async () => {
     const h = harness({ row: session({ started_at: NOW_MS / 1000 - 8 * 86_400 }) });
     await h.runner.start("c1", "Q1");
-    say(h, "Q2");
+    await say(h, "Q2");
     await h.runner.idle("c1");
     const answers = talk(h).filter((f) => f.payload.role === "assistant").map((f) => f.payload.text);
     expect(answers[0]!.startsWith(CONSULT_API_TEXT.historyExpired)).toBe(true);
@@ -272,7 +272,7 @@ describe("ConsultApiRunner", () => {
     const h = harness();
     h.ports.waitForRelayTarget = () => gate;
     const started = h.runner.start("c1", "最初");
-    say(h, "次");
+    await say(h, "次");
     release();
     await started;
     await h.runner.idle("c1");

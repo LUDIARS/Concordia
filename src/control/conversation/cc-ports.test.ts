@@ -66,12 +66,12 @@ describe("createConversationServicePorts", () => {
     expect((await build().blockerFacts({ sessionId: "missing", conversationId: "c" })).ownerUnknown).toBe(true);
   });
 
-  it("recognises Sidecar parents and session activity", () => {
+  it("recognises Sidecar parents and session activity", async () => {
     const ports = build();
-    expect(ports.isSidecarParent("s1")).toBe(true);
-    expect(ports.isSidecarParent("s2")).toBe(false);
-    expect(ports.sessionActive("s2")).toBe(false);
-    expect(ports.sessionActive("missing")).toBeNull();
+    expect(await ports.isSidecarParent("s1")).toBe(true);
+    expect(await ports.isSidecarParent("s2")).toBe(false);
+    expect(await ports.sessionActive("s2")).toBe(false);
+    expect(await ports.sessionActive("missing")).toBeNull();
   });
 
   it("delivers only to active sessions", async () => {
@@ -112,8 +112,8 @@ describe("createConversationServicePorts", () => {
     expect(await build().findSuccessorRun(row)).toEqual({ runId: "new", status: "running", childSessionId: "s2" });
   });
 
-  it("requests the predecessor end through the existing speech-end marker", () => {
-    build().requestSessionEnd("s1");
+  it("requests the predecessor end through the existing speech-end marker", async () => {
+    await build().requestSessionEnd("s1");
     expect(mergeMetadata).toHaveBeenCalledWith("s1", expect.any(Object));
   });
 });

@@ -62,6 +62,6 @@ if (!process.env.CONCORDIA_TEST_ROLE_MAP_FILE && nodeFileSystem) {
 }
 if (process.env.CONCORDIA_TEST_ROLE_MAP_FILE) process.env.LUDIARS_MODEL_ROLES_FILE = process.env.CONCORDIA_TEST_ROLE_MAP_FILE;
 
-afterEach(() => {
-  flushCleanups();
+afterEach(async () => {
+  await flushCleanups();
 });

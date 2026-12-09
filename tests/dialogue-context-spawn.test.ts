@@ -96,7 +96,7 @@ describe("dialogue context on department spawn", () => {
         metadata: { concordia_spawn_id: spawnCalls[0]?.spawnId },
       }),
     });
-    expect(env.repo.findSession("default-session")?.department_id).toBe(general.department.id);
+    expect((await env.repo.findSession("default-session"))?.department_id).toBe(general.department.id);
   });
 
   it("delivers the inline PowerShell file text alongside department guidance", async () => {
@@ -157,7 +157,7 @@ describe("dialogue context on department spawn", () => {
 
   it("registers a correction from a department session", async () => {
     const department = qaDepartment();
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "qa-session", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
       started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null, department_id: department.id,
     });

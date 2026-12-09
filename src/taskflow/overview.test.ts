@@ -6,8 +6,8 @@ import type { TaskDocument } from "./md-store.js";
 import { buildTaskflowOverview } from "./overview.js";
 
 describe("taskflow overview", () => {
-  it("joins task, assignee, delegation, PR, and CI state", () => {
-    const overview = buildTaskflowOverview({
+  it("joins task, assignee, delegation, PR, and CI state", async () => {
+    const overview = await buildTaskflowOverview({
       documents: [task({ status: "delegated", source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [session()],
@@ -28,9 +28,9 @@ describe("taskflow overview", () => {
     expect(overview.counts).toMatchObject({ total: 1, delegated: 1, ci_failure: 1 });
   });
 
-  it("adds the child's execution view and loads transcripts once for the shown workers", () => {
+  it("adds the child's execution view and loads transcripts once for the shown workers", async () => {
     const calls: string[][] = [];
-    const overview = buildTaskflowOverview({
+    const overview = await buildTaskflowOverview({
       documents: [task({ status: "delegated", source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [session()],
@@ -58,9 +58,9 @@ describe("taskflow overview", () => {
     expect(overview.tasks[0].execution.artifacts.map((item) => item.kind)).toEqual(["pr", "branch"]);
   });
 
-  it("does not load transcripts when no task has a worker session", () => {
+  it("does not load transcripts when no task has a worker session", async () => {
     let called = false;
-    const overview = buildTaskflowOverview({
+    const overview = await buildTaskflowOverview({
       documents: [task({})],
       relativePath: () => "spec/tasks/one.md",
       sessions: [],
@@ -72,8 +72,8 @@ describe("taskflow overview", () => {
     expect(overview.tasks[0].execution.state).toBe("not_started");
   });
 
-  it("attributes the task to a team via the run first, then the session", () => {
-    const overviewByRun = buildTaskflowOverview({
+  it("attributes the task to a team via the run first, then the session", async () => {
+    const overviewByRun = await buildTaskflowOverview({
       documents: [task({ status: "delegated", source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [{ ...session(), team_id: "team-session" }],
@@ -83,7 +83,7 @@ describe("taskflow overview", () => {
     });
     expect(overviewByRun.tasks[0].team_id).toBe("team-run");
 
-    const overviewBySession = buildTaskflowOverview({
+    const overviewBySession = await buildTaskflowOverview({
       documents: [task({ status: "delegated", source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [{ ...session(), team_id: "team-session" }],
@@ -94,8 +94,8 @@ describe("taskflow overview", () => {
     expect(overviewBySession.tasks[0].team_id).toBe("team-session");
   });
 
-  it("attributes the task to a subsidiary via run, runtime, then session metadata", () => {
-    const overviewByRun = buildTaskflowOverview({
+  it("attributes the task to a subsidiary via run, runtime, then session metadata", async () => {
+    const overviewByRun = await buildTaskflowOverview({
       documents: [task({ subsidiary_id: "sub-runtime", source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [{ ...session(), metadata: JSON.stringify({ subsidiary_id: "sub-session" }) }],
@@ -105,7 +105,7 @@ describe("taskflow overview", () => {
     });
     expect(overviewByRun.tasks[0].subsidiary_id).toBe("sub-run");
 
-    const overviewByRuntime = buildTaskflowOverview({
+    const overviewByRuntime = await buildTaskflowOverview({
       documents: [task({ subsidiary_id: "sub-runtime" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [],
@@ -115,7 +115,7 @@ describe("taskflow overview", () => {
     });
     expect(overviewByRuntime.tasks[0].subsidiary_id).toBe("sub-runtime");
 
-    const overviewBySession = buildTaskflowOverview({
+    const overviewBySession = await buildTaskflowOverview({
       documents: [task({ source_session: "session-1" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [{ ...session(), metadata: JSON.stringify({ subsidiary_id: " sub-session " }) }],
@@ -126,8 +126,8 @@ describe("taskflow overview", () => {
     expect(overviewBySession.tasks[0].subsidiary_id).toBe("sub-session");
   });
 
-  it("prefers explicit runtime assignment and PR number", () => {
-    const overview = buildTaskflowOverview({
+  it("prefers explicit runtime assignment and PR number", async () => {
+    const overview = await buildTaskflowOverview({
       documents: [task({ assignee: "neco", pr_number: 42 })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [],
@@ -138,12 +138,12 @@ describe("taskflow overview", () => {
     expect(overview.tasks[0]).toMatchObject({ assignee: "neco", pr: { number: 42 }, ci_status: "failure" });
   });
 
-  it("exposes the parent/child lineage and resolves a child match before a parent match", () => {
+  it("exposes the parent/child lineage and resolves a child match before a parent match", async () => {
     // 同じ session が run-A の親・run-B の子として現れても、 child 一致を先に採る
     // (混在 find だと runs の並びで親子表示が不定になる)。
     const asParent: DelegationRunRow = { ...run(), id: "run-A", parent_session_id: "session-1", child_session_id: "child-9" };
     const asChild: DelegationRunRow = { ...run(), id: "run-B", parent_session_id: "parent-7", child_session_id: "session-1" };
-    const overview = buildTaskflowOverview({
+    const overview = await buildTaskflowOverview({
       documents: [task({ source_session: "session-1", status: "delegated" })],
       relativePath: () => "spec/tasks/one.md",
       sessions: [session()],

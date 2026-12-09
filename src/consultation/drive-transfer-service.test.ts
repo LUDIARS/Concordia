@@ -81,16 +81,16 @@ const remoteFile = (overrides: Partial<DriveFile>): DriveFile => ({
 });
 
 describe("DriveTransferService.guide", () => {
-  it("tells the requester which address to share their folder with", () => {
-    expect(makeService().service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
+  it("tells the requester which address to share their folder with", async () => {
+    expect(await makeService().service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
       .toEqual({ ok: true, serviceAccountEmail: "cc@project.iam.gserviceaccount.com" });
   });
 
-  it("is only for the requester and says unconfigured without the key", () => {
-    expect(makeService().service.guide({ consultationId: consultation.id, actorUserId: "22222" })).toEqual({ ok: false, error: "not_requester" });
-    expect(makeService({ config: null }).service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
+  it("is only for the requester and says unconfigured without the key", async () => {
+    expect(await makeService().service.guide({ consultationId: consultation.id, actorUserId: "22222" })).toEqual({ ok: false, error: "not_requester" });
+    expect(await makeService({ config: null }).service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
       .toEqual({ ok: false, error: "drive_not_configured" });
-    expect(makeService({ dataDir: null }).service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
+    expect(await makeService({ dataDir: null }).service.guide({ consultationId: consultation.id, actorUserId: "11111" }))
       .toEqual({ ok: false, error: "transfer_unavailable" });
   });
 });

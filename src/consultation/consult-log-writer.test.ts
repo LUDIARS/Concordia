@@ -100,7 +100,7 @@ describe("ConsultLogWriter", () => {
         metadata: JSON.stringify({ discord_requester_user_id: "123456789012345678", session_end_requested_at: STARTED_SEC + 5 }),
       }),
     });
-    writer.handleEvent({ type: "session.ended", session_id: "s1", ts: STARTED_SEC + 100 });
+    await writer.handleEvent({ type: "session.ended", session_id: "s1", ts: STARTED_SEC + 100 });
     await vi.waitFor(() => expect(files.get(LOG)).toContain("- 理由: 終了の指示 (発言)"));
   });
 });

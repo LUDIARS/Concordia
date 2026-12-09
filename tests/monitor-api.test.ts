@@ -6,8 +6,8 @@ async function makeApp() {
   return await makeTestApp({ rng: () => 0.99 });
 }
 
-function startSession(repo: SessionsRepo, id: string) {
-  repo.insertSession({
+async function startSession(repo: SessionsRepo, id: string) {
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "/abs/Concordia",
@@ -26,10 +26,10 @@ describe("/v1/monitor", () => {
   beforeEach(async () => { env = await makeApp(); });
 
   it("includes the last user prompt summary on active sessions", async () => {
-    startSession(env.repo, "sess-a");
-    env.repo.appendEvent({ session_id: "sess-a", ts: 10, kind: "prompt", payload: { summary: "first request" } });
-    env.repo.appendEvent({ session_id: "sess-a", ts: 20, kind: "edit", payload: { file: "x" } });
-    env.repo.appendEvent({ session_id: "sess-a", ts: 30, kind: "prompt", payload: { summary: "latest request" } });
+    await startSession(env.repo, "sess-a");
+    await env.repo.appendEvent({ session_id: "sess-a", ts: 10, kind: "prompt", payload: { summary: "first request" } });
+    await env.repo.appendEvent({ session_id: "sess-a", ts: 20, kind: "edit", payload: { file: "x" } });
+    await env.repo.appendEvent({ session_id: "sess-a", ts: 30, kind: "prompt", payload: { summary: "latest request" } });
 
     const r = await env.app.request("/v1/monitor");
     expect(r.status).toBe(200);

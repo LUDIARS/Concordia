@@ -7,13 +7,13 @@ import type { Dialogue } from "../sprint-dialogues/domain.js";
 import { controlCardsRouter } from "./control-cards.js";
 import { parseHumanCommandRequests } from "../discord/human-command-marker.js";
 
-function setup() {
+async function setup() {
   const repo = new ControlCardsRepository(makeTestDb());
   let seq = 0;
   const humanCommands = createHumanCommandCards({ repo, parse: parseHumanCommandRequests, now: () => 1, id: () => `card-${++seq}`, projectOf: () => "Cc", webUrl: (p) => p, log: { warn: () => {} } });
   const service = new ControlCardsService(repo, humanCommands, () => 5);
   const ask = repo.open("ask-1", { source_kind: "ask-card", source_key: "ask-card:1", summary: "質問", raised_at: 1, session_id: "s1", project: "Cc", link: "/sessions/s1" }, 1);
-  humanCommands.onSessionMessage({ sessionId: "s1", messageId: 7, authorType: "assistant", content: "`! gh auth login` を打ってください" });
+  await humanCommands.onSessionMessage({ sessionId: "s1", messageId: 7, authorType: "assistant", content: "`! gh auth login` を打ってください" });
   const sprint = { projection: { dialogueKey: "actio:t:s", teamId: "t", sprintId: "s", sprintName: "Sprint 1", phase: "planning", held: false, closed: false, taskIds: ["a", "b"], summary: "要約", actioPath: "/tasks/planning", revision: 2 } } as unknown as Dialogue;
   const app = controlCardsRouter({ service, sprints: async () => [sprint] });
   const patch = (id: string, body: unknown) => app.request(`/cards/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -22,7 +22,7 @@ function setup() {
 
 describe("/v1/control/cards と /v1/control/sprints", () => {
   it("lists open cards and lets a human change only the triage fields", async () => {
-    const { app, patch, ask } = setup();
+    const { app, patch, ask } = await setup();
     expect((await (await app.request("/cards")).json()).cards).toHaveLength(2);
     const response = await patch(ask.id, { priority: "high", assignee: "neco", remind_at: "2026-11-25T09:00:00+09:00", reminder_text: "朝に", group: "" });
     expect(response.status).toBe(200);
@@ -32,7 +32,7 @@ describe("/v1/control/cards と /v1/control/sprints", () => {
   });
 
   it("closes only human-command cards with done; source-owned cards are resolved at the source (CC-V5-INV-02)", async () => {
-    const { app, patch, ask, repo } = setup();
+    const { app, patch, ask, repo } = await setup();
     expect((await patch(ask.id, { done: true })).status).toBe(409);
     const human = repo.findBySource("human-command", "7:0")!;
     const done = await patch(human.id, { done: true, actor: "neco" });
@@ -43,7 +43,7 @@ describe("/v1/control/cards と /v1/control/sprints", () => {
   });
 
   it("returns sprint projections read-only", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     expect((await (await app.request("/sprints")).json()).sprints).toEqual([expect.objectContaining({ sprint_name: "Sprint 1", task_count: 2, closed: false })]);
     expect((await app.request("/sprints", { method: "POST" })).status).toBe(404);
   });

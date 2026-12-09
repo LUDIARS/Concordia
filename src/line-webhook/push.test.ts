@@ -142,7 +142,7 @@ describe("takePushSlot / PushLedger", () => {
     expect(ledger.take("mm", 0)).toBe(true);
     ledger.remember("k", 0, Promise.resolve({ sent: 1, failed: 0 }));
     expect(await ledger.recall("k", PUSH_REQUEST_MEMO_MS - 1)).toEqual({ sent: 1, failed: 0 });
-    expect(ledger.recall("k", PUSH_REQUEST_MEMO_MS)).toBeNull();
+    expect(await ledger.recall("k", PUSH_REQUEST_MEMO_MS)).toBeNull();
   });
 });
 

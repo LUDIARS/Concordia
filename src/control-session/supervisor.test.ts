@@ -69,7 +69,7 @@ describe("control supervisor", () => {
     h.setActive([session("worker"), session("ctl", { concordia_spawn_id: "spawn-1" })]);
     const report = await h.supervisor.runOnce();
     expect(report.controlSessionId).toBe("ctl");
-    expect(h.supervisor.currentControlSessionId()).toBe("ctl");
+    expect(await h.supervisor.currentControlSessionId()).toBe("ctl");
     expect(h.supervisor.isControlSession(session("ctl", { concordia_spawn_id: "spawn-1" }))).toBe(true);
   });
 

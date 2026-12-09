@@ -174,8 +174,8 @@ describe("liveSetsFromRepo (ended is never time-reaped)", () => {
     { id: "ending-stale", status: "ended", metadata: '{"lictor_pid":33}', ended_at: now - 600 },
   ];
 
-  it("active と ended のPID/sessionをすべてlive扱いにする", () => {
-    const { lictorPids, sessionIds } = liveSetsFromRepo(makeRepo(rows));
+  it("active と ended のPID/sessionをすべてlive扱いにする", async () => {
+    const { lictorPids, sessionIds } = await liveSetsFromRepo(makeRepo(rows));
     expect([...sessionIds]).toEqual(["active-1", "ending-fresh", "ending-stale"]);
     expect([...lictorPids]).toEqual([11, 22, 33]);
   });

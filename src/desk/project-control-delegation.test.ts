@@ -18,9 +18,9 @@ it("既存の Actio 参照を Sol と専任管制に結び付け、再委託は�
     invoke, childStopped,
   });
   expect(ports.requestForChildSession("child")).toBe("request");
-  expect(ports.delegationRun(request.id)?.state).toBe("failed");
+  expect((await ports.delegationRun(request.id))?.state).toBe("failed");
   childStopped.mockReturnValue(true);
-  expect(ports.delegationRun(request.id)?.state).toBe("retryable");
+  expect((await ports.delegationRun(request.id))?.state).toBe("retryable");
   await ports.delegate(request, project, true);
   expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
     call_name: "sol", parent_session_id: "control", cwd: project.repoPath, worktree: true, branch: "feat/task",

@@ -29,9 +29,9 @@ function capture(): { spawner: DelegationSpawner; requests: SpawnRequest[] } {
   };
 }
 
-function launch(startedAt?: string): SpawnRequest {
+async function launch(startedAt?: string): Promise<SpawnRequest> {
   const { spawner, requests } = capture();
-  launchDelegationProcess({
+  await launchDelegationProcess({
     runId: "run-1",
     definition: DEFINITION,
     invocation: INVOCATION,
@@ -55,20 +55,20 @@ function launch(startedAt?: string): SpawnRequest {
  * 記録まで拾って「通ったことになる」ので、 Concordia が env で渡す。
  */
 describe("launchDelegationProcess — DELEGATION_STARTED_AT", () => {
-  it("委託開始時刻を UTC ISO 8601 で子の env に渡す", () => {
-    const request = launch("2026-09-05T01:02:03.000Z");
+  it("委託開始時刻を UTC ISO 8601 で子の env に渡す", async () => {
+    const request = await launch("2026-09-05T01:02:03.000Z");
     expect(request.env?.DELEGATION_STARTED_AT).toBe("2026-09-05T01:02:03.000Z");
   });
 
-  it("未指定なら起動時刻を ISO 8601 で埋める", () => {
-    const request = launch();
+  it("未指定なら起動時刻を ISO 8601 で埋める", async () => {
+    const request = await launch();
     const value = request.env?.DELEGATION_STARTED_AT ?? "";
     expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(Number.isNaN(Date.parse(value))).toBe(false);
   });
 
-  it("既存の run id / prompt file の受け渡しは変わらない", () => {
-    const request = launch("2026-09-05T00:00:00.000Z");
+  it("既存の run id / prompt file の受け渡しは変わらない", async () => {
+    const request = await launch("2026-09-05T00:00:00.000Z");
     expect(request.env?.CONCORDIA_DELEGATION_RUN_ID).toBe("run-1");
     expect(request.env?.CONCORDIA_DELEGATION_PROMPT_FILE).toBe("prompts/run-1.md");
   });

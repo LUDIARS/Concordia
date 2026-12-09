@@ -511,7 +511,7 @@ describe("admin API", () => {
     process.env.CONCORDIA_DISABLE_CLAUDE = "1";
     try {
       await seedSession(env, "queued-stop", "DESKTOP-A", "active");
-      env.repo.setMetadata("queued-stop", JSON.stringify({ lictor_pid: 123, agent_client_pid: 456 }));
+      await env.repo.setMetadata("queued-stop", JSON.stringify({ lictor_pid: 123, agent_client_pid: 456 }));
 
       const r = await env.app.request("/v1/admin/stop-session/queued-stop", { method: "POST" });
       const body = await r.json() as {
@@ -564,7 +564,7 @@ async function seedSession(
   status: "active" | "ended" | "lost" | "abandoned",
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
-  env.repo.insertSession({
+  await env.repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "/repo",
@@ -576,7 +576,7 @@ async function seedSession(
     transcript_path: null,
     metadata: null,
   });
-  if (status !== "active") env.repo.setStatus(id, status, now, now);
+  if (status !== "active") await env.repo.setStatus(id, status, now, now);
 }
 
 function initGitRepo(repoRoot: string): void {

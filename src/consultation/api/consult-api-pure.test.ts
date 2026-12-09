@@ -194,7 +194,7 @@ describe("consult API session", () => {
     expect(consultApiSessionMetadata(input).consult_api).not.toHaveProperty("org_budget");
   });
 
-  it("consult-api の行を作り、 start を残して session.started を出す", () => {
+  it("consult-api の行を作り、 start を残して session.started を出す", async () => {
     const inserted: unknown[] = [];
     const events: unknown[] = [];
     const emitted: unknown[] = [];
@@ -204,7 +204,7 @@ describe("consult API session", () => {
       nowSec: () => 50,
       newId: () => "consult-1",
     }, input);
-    expect(id).toBe("consult-1");
+    expect(await id).toBe("consult-1");
     expect(inserted[0]).toMatchObject({ id: "consult-1", provider: "consult-api", repo_path: "/cw/engineer", department_id: "dept" });
     expect(events[0]).toMatchObject({ kind: "start" });
     expect(emitted[0]).toMatchObject({ type: "session.started", session_id: "consult-1", provider: "consult-api" });

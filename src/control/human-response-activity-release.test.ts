@@ -15,7 +15,7 @@ function repoWith(metadata: Record<string, unknown>) {
   const state = { metadata };
   return {
     state,
-    updateMetadata: (_id: string, update: (current: Record<string, unknown>) => Record<string, unknown>) => {
+    updateMetadata: async (_id: string, update: (current: Record<string, unknown>) => Record<string, unknown>) => {
       state.metadata = update(state.metadata);
     },
   };
@@ -45,11 +45,11 @@ describe("human response confirmation release by observed activity", () => {
     expect(decideConfirmationRelease(waiting, { head: null, headCommittedAt: null, prs: null })).toEqual({ kind: "keep" });
   });
 
-  it("writes the baseline, then clears the flag with the reason when the session moves", () => {
+  it("writes the baseline, then clears the flag with the reason when the session moves", async () => {
     const repo = repoWith({ [CONFIRMATION_KEY]: true });
-    expect(releaseConfirmationOnActivity(repo, "s", quiet, 300)).toBeNull();
+    expect(await releaseConfirmationOnActivity(repo, "s", quiet, 300)).toBeNull();
     expect(repo.state.metadata[CONFIRMATION_BASELINE_KEY]).toEqual({ head: "aaa", prs: ["5:sha1"] });
-    expect(releaseConfirmationOnActivity(repo, "s", { ...quiet, head: "bbb" }, 400)).toBe("確認の後に HEAD が変化");
+    expect(await releaseConfirmationOnActivity(repo, "s", { ...quiet, head: "bbb" }, 400)).toBe("確認の後に HEAD が変化");
     expect(repo.state.metadata).toMatchObject({
       [CONFIRMATION_KEY]: false,
       [CONFIRMATION_BASELINE_KEY]: null,

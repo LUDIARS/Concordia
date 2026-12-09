@@ -7,17 +7,18 @@
  * リークしないことを保証するための仕組み。
  */
 
-const cleanups: Array<() => void> = [];
+const cleanups: Array<() => unknown> = [];
 
-export function registerCleanup(fn: () => void): void {
+/** 後始末を登録する。 Promise を返すもの (未書き込みの列を書き切ってから閉じる repo など) は、 次の後始末の前に待つ。 */
+export function registerCleanup(fn: () => unknown): void {
   cleanups.push(fn);
 }
 
-export function flushCleanups(): void {
+export async function flushCleanups(): Promise<void> {
   while (cleanups.length > 0) {
     const fn = cleanups.pop()!;
     try {
-      fn();
+      await fn();
     } catch {
       // 後始末の失敗でテスト結果を汚さない (close 済み DB の二重 close 等)
     }

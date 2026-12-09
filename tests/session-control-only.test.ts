@@ -46,7 +46,7 @@ describe("セッションコントロールのみ構成 (全ワークフロー�
       host: "DESKTOP-A",
     }));
     expect(r.status).toBe(200);
-    expect(env.repo.findSession(SESSION_ID)?.status).toBe("active");
+    expect((await env.repo.findSession(SESSION_ID))?.status).toBe("active");
   });
 
   it("inject が通り session.inject が emit される", async () => {
@@ -147,14 +147,14 @@ describe("セッションコントロールのみ構成 (全ワークフロー�
       await env.app.request(...jsonPost("/v1/sessions", {
         id: SESSION_ID, provider: "claude-code", repo_path: "/repo", host: "DESKTOP-A",
       }));
-      env.repo.setMetadata(SESSION_ID, JSON.stringify({ lictor_pid: 4321 }));
+      await env.repo.setMetadata(SESSION_ID, JSON.stringify({ lictor_pid: 4321 }));
 
       const r = await env.app.request(`/v1/admin/stop-session/${SESSION_ID}`, { method: "POST" });
       expect(r.status).toBe(202);
       const body = await r.json() as { status: string; job_id: string };
       expect(body.status).toBe("queued");
       expect((await env.controlJobs.findById(body.job_id))?.status).toBe("queued");
-      expect(env.repo.findSession(SESSION_ID)?.status).toBe("ended");
+      expect((await env.repo.findSession(SESSION_ID))?.status).toBe("ended");
     } finally {
       if (previous === undefined) delete process.env.CONCORDIA_DISABLE_CLAUDE;
       else process.env.CONCORDIA_DISABLE_CLAUDE = previous;

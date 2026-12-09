@@ -13,7 +13,7 @@ describe("/v1/cost", () => {
   });
 
   it("GET /overview は本社/子会社ウィンドウ + チャンネル別を返す", async () => {
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "s1", provider: "claude-code", repo_path: "/x", repo_origin: null, branch: null,
       host: "h", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
     });
@@ -31,7 +31,7 @@ describe("/v1/cost", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-05T12:00:00+09:00"));
     env = await makeTestApp({ costOverviewSource: "samples" });
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "s1", provider: "claude-code", repo_path: "/x", repo_origin: null, branch: null,
       host: "h", started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
     });

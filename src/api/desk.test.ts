@@ -18,7 +18,7 @@ function setup(enabled = true) {
 }
 
 describe("/v1/desk", () => {
-  it("routes dots and active Control intake through the same idempotent desk acceptance", () => {
+  it("routes dots and active Control intake through the same idempotent desk acceptance", async () => {
     let id = 0;
     const service = new DeskService(new DeskRepository(makeTestDb()), {
       now: () => 1, id: () => `req-${++id}`, isEnabled: () => true,
@@ -26,12 +26,12 @@ describe("/v1/desk", () => {
     });
     const intake = createDeskAgentIntake(service, (id) => id === "control-session");
     const input = { request_id: "req-1", project: "Cc", body: "依頼" };
-    const first = intake(input, true);
+    const first = await intake(input, true);
     expect(first.status).toBe(202);
-    expect(intake(input, true)).toEqual({ status: 200, body: first.body });
-    expect(intake({ ...input, body: "別の依頼" }, true).status).toBe(409);
-    expect(intake({ ...input, session_id: "control-session" }, true).status).toBe(403);
-    expect(intake({ ...input, session_id: "control-session" }, false).status).toBe(202);
+    expect(await intake(input, true)).toEqual({ status: 200, body: first.body });
+    expect((await intake({ ...input, body: "別の依頼" }, true)).status).toBe(409);
+    expect((await intake({ ...input, session_id: "control-session" }, true)).status).toBe(403);
+    expect((await intake({ ...input, session_id: "control-session" }, false)).status).toBe(202);
     expect(service.list()).toHaveLength(2);
   });
 

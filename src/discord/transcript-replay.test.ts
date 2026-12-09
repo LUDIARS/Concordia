@@ -22,7 +22,7 @@ function makeDeps(entries: TranscriptLogEntry[]) {
 }
 
 describe("replayPersistedTranscript", () => {
-  it("text / summary の frame だけを id<=upToId の範囲で時系列順に再放流する", () => {
+  it("text / summary の frame だけを id<=upToId の範囲で時系列順に再放流する", async () => {
     const { deps, emitted } = makeDeps([
       entry(1, 0, "raw"),
       entry(2, 1, "text"),
@@ -31,7 +31,7 @@ describe("replayPersistedTranscript", () => {
       entry(5, 4, "text"), // upToId より後 = ライブ配信済み → 対象外
     ]);
     const replayed = replayPersistedTranscript(deps, "s1", 4);
-    expect(replayed).toBe(2);
+    expect(await replayed).toBe(2);
     expect(emitted.map((e) => (e.type === "transcript.frame" ? e.seq : -1))).toEqual([1, 3]);
     const first = emitted[0];
     expect(first.type).toBe("transcript.frame");
@@ -42,15 +42,15 @@ describe("replayPersistedTranscript", () => {
     }
   });
 
-  it("upToId=0 (frame なし) は何もせず 0 を返す", () => {
+  it("upToId=0 (frame なし) は何もせず 0 を返す", async () => {
     const { deps, emitted } = makeDeps([entry(1, 0, "text")]);
-    expect(replayPersistedTranscript(deps, "s1", 0)).toBe(0);
+    expect(await replayPersistedTranscript(deps, "s1", 0)).toBe(0);
     expect(emitted).toHaveLength(0);
   });
 
-  it("対象 0 件なら info ログも出さない", () => {
+  it("対象 0 件なら info ログも出さない", async () => {
     const { deps, logs } = makeDeps([entry(1, 0, "raw")]);
-    expect(replayPersistedTranscript(deps, "s1", 1)).toBe(0);
+    expect(await replayPersistedTranscript(deps, "s1", 1)).toBe(0);
     expect(logs).toHaveLength(0);
   });
 });

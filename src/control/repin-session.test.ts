@@ -6,7 +6,7 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 function repoWith(meta: string | null, status = "active"): SessionsRepo {
   return {
     findSession: (id: string) =>
-      id === "s1" ? ({ id, status, metadata: meta } as ReturnType<SessionsRepo["findSession"]>) : null,
+      id === "s1" ? ({ id, status, metadata: meta } as Awaited<ReturnType<SessionsRepo["findSession"]>>) : null,
   } as unknown as SessionsRepo;
 }
 

@@ -24,6 +24,7 @@ function fakeRepo(metadata: string | null) {
   };
   const events: Array<{ kind: string; payload: unknown }> = [];
   const repo = {
+    transaction(run: (tx: unknown) => unknown) { return run(this); },
     findSession: (id: string) => id === session.id ? session : null,
     setMetadata: (_id: string, next: string | null) => { session.metadata = next; },
     patchSession: (_id: string, patch: { current_task?: string | null }) => {
@@ -51,6 +52,11 @@ function finalFrame(): Extract<ConcordiaEvent, { type: "transcript.frame" }> {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** 購読側は DB を await するので、 emit の後に後続の処理が進み切るまで microtask を回す (fake timer 中でも使える)。 */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 100; i += 1) await Promise.resolve();
+}
 
 describe("goal-and-go metadata", () => {
   it("is ON by default and preserves explicit legacy overrides", () => {
@@ -136,6 +142,7 @@ describe("startGoalAndGo", () => {
     });
 
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次のタスク", ts: 1 });
+    await settle();
 
     expect(injected).toHaveLength(1);
     expect(readGoalAndGoStatus(env.session.metadata).continuation_count).toBe(1);
@@ -143,7 +150,7 @@ describe("startGoalAndGo", () => {
     unsubscribe();
   });
 
-  it("leaves the task and continuation count untouched during an explicit human wait", () => {
+  it("leaves the task and continuation count untouched during an explicit human wait", async () => {
     const metadata = JSON.stringify({ goal_and_go: { enabled: true }, cc_human_wait: {
       active: true, summary: "decision pending", task_references: ["actio:T-1"], since: 1,
     } });
@@ -156,6 +163,7 @@ describe("startGoalAndGo", () => {
     const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600 });
     try {
       eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "next task", ts: 1 });
+      await settle();
       expect(injected).toHaveLength(0);
       expect(env.session.current_task).toBe(originalTask);
       expect(readGoalAndGoStatus(env.session.metadata).continuation_count).toBe(0);
@@ -178,6 +186,7 @@ describe("startGoalAndGo", () => {
 
     env.session.current_task = "次タスク: 消えたタスク (spec/tasks/missing.md)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 消えたタスク (spec/tasks/missing.md)", ts: 1 });
+    await settle();
     await vi.waitFor(() => expect(injected).toHaveLength(1));
 
     expect(injected[0]!.text).not.toContain("Cc上の現在タスク:");
@@ -206,6 +215,7 @@ describe("startGoalAndGo", () => {
 
     env.session.current_task = "次タスク: 完了済み (spec/tasks/done.md)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 完了済み (spec/tasks/done.md)", ts: 1 });
+    await settle();
     await vi.waitFor(() => expect(injected).toHaveLength(1));
 
     expect(injected[0]!.text).not.toContain("Cc上の現在タスク:");
@@ -233,6 +243,7 @@ describe("startGoalAndGo", () => {
 
     env.session.current_task = "次タスク: 保留 (spec/tasks/pending.md)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 保留 (spec/tasks/pending.md)", ts: 1 });
+    await settle();
     await vi.waitFor(() => expect(injected).toHaveLength(1));
 
     expect(injected[0]!.text).toContain("Cc上の現在タスク: 次タスク: 保留 (spec/tasks/pending.md)");
@@ -257,6 +268,7 @@ describe("startGoalAndGo", () => {
 
     env.session.current_task = "次タスク: 保留 (spec/tasks/pending.md)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 保留 (spec/tasks/pending.md)", ts: 1 });
+    await settle();
     await vi.waitFor(() => expect(injected).toHaveLength(1));
 
     expect(injected[0]!.text).toContain("Cc上の現在タスク: 次タスク: 保留 (spec/tasks/pending.md)");
@@ -265,7 +277,7 @@ describe("startGoalAndGo", () => {
     unsubscribe();
   });
 
-  it("keeps a current task whose text is not the taskflow path format", () => {
+  it("keeps a current task whose text is not the taskflow path format", async () => {
     const env = fakeRepo(INSTRUCTED);
     const injected: Array<Extract<ConcordiaEvent, { type: "session.inject" }>> = [];
     const unsubscribe = eventBus.subscribe((event) => {
@@ -282,6 +294,7 @@ describe("startGoalAndGo", () => {
     expect(extractTaskMdPath("次タスク: 手動入力")).toBeNull();
     env.session.current_task = "次タスク: 手動入力";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 手動入力", ts: 1 });
+    await settle();
 
     expect(injected[0]!.text).toContain("Cc上の現在タスク: 次タスク: 手動入力");
     handle.stop();
@@ -306,11 +319,11 @@ describe("startGoalAndGo", () => {
 
     env.session.current_task = "次タスク: 古いタスク (spec/tasks/old.md)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 古いタスク (spec/tasks/old.md)", ts: 1 });
+    await settle();
     env.session.current_task = "次タスク: 手動入力";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 手動入力", ts: 2 });
+    await settle();
     finishLookup(null);
-    await Promise.resolve();
-    await Promise.resolve();
 
     expect(env.session.current_task).toBe("次タスク: 手動入力");
     expect(injected).toHaveLength(1);
@@ -342,6 +355,7 @@ describe("startGoalAndGo", () => {
     });
 
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次のタスク", ts: 1 });
+    await settle();
 
     expect(injected).toHaveLength(0);
     // 継続回数も消費しない — 回答後に本来の回数だけ自走できる。
@@ -365,6 +379,7 @@ describe("startGoalAndGo", () => {
       now: () => 100,
     });
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次のタスク", ts: 1 });
+    await settle();
     expect(injected).toHaveLength(0);
     handle.stop();
     unsubscribe();
@@ -377,6 +392,7 @@ describe("startGoalAndGo", () => {
       taskStore: { authoritative: true, findByRelativePath: async () => ({ status: "pending" }), canContinue } });
     env.session.current_task = "Task (actio:task-1)";
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "Task (actio:task-1)", ts: 1 });
+    await settle();
     await vi.waitFor(() => expect(canContinue).toHaveBeenCalled());
     expect(readGoalAndGoStatus(env.session.metadata).continuation_count).toBe(0);
     expect(env.events.some((event) => event.kind === "inject")).toBe(false);
@@ -414,6 +430,7 @@ describe("startGoalAndGo", () => {
     const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600 });
 
     eventBus.emit(finalFrame());
+    await settle();
     eventBus.emit({ type: "session.event", session_id: "s1", kind: "user_activity", ts: 2 });
     await vi.advanceTimersByTimeAsync(1_000);
 
@@ -435,25 +452,27 @@ describe("startGoalAndGo", () => {
       return { injected, unsubscribe };
     }
 
-    it("does not continue a session that has never received a human instruction", () => {
+    it("does not continue a session that has never received a human instruction", async () => {
       const env = fakeRepo(setGoalAndGoEnabled(null, true));
       const original = env.session.current_task;
       const { injected, unsubscribe } = collect();
       const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600, now: () => 100 });
       try {
         eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 外のタスク (spec/tasks/outside.md)", ts: 1 });
+        await settle();
         expect(injected).toHaveLength(0);
         expect(env.session.current_task).toBe(original);
         expect(readGoalAndGoStatus(env.session.metadata).continuation_count).toBe(0);
       } finally { handle.stop(); unsubscribe(); }
     });
 
-    it("never adopts the sweep's next task as the session's current task", () => {
+    it("never adopts the sweep's next task as the session's current task", async () => {
       const env = fakeRepo(INSTRUCTED);
       const { injected, unsubscribe } = collect();
       const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600, now: () => 100 });
       try {
         eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "次タスク: 外のタスク", ts: 1 });
+        await settle();
         expect(env.session.current_task).toBe("安定化を完了する");
         expect(injected).toHaveLength(1);
         expect(injected[0]!.text).not.toContain("次タスク: 外のタスク");
@@ -462,38 +481,43 @@ describe("startGoalAndGo", () => {
       } finally { handle.stop(); unsubscribe(); }
     });
 
-    it.each([null, "{}"])("default ON continues after human activity without an explicit GO switch (%s)", (metadata) => {
+    it.each([null, "{}"])("default ON continues after human activity without an explicit GO switch (%s)", async (metadata) => {
       const env = fakeRepo(metadata);
       const { injected, unsubscribe } = collect();
       const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600, now: () => 100 });
       try {
         eventBus.emit({ type: "session.event", session_id: "s1", kind: "user_activity", ts: 2 });
+        await settle();
         expect(readGoalAndGoStatus(env.session.metadata).instructed).toBe(true);
         eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "続き", ts: 3 });
+        await settle();
         expect(injected).toHaveLength(1);
         expect(injected[0]!.text).toContain("「残っていること」");
         expect(injected[0]!.text).toContain("再度 GO や同じ開始確認を求めず");
       } finally { handle.stop(); unsubscribe(); }
     });
 
-    it("human activity does not turn an explicitly disabled session back ON", () => {
+    it("human activity does not turn an explicitly disabled session back ON", async () => {
       const env = fakeRepo(setGoalAndGoEnabled(null, false));
       const { injected, unsubscribe } = collect();
       const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600 });
       try {
         eventBus.emit({ type: "session.event", session_id: "s1", kind: "user_activity", ts: 2 });
+        await settle();
         eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "続き", ts: 3 });
+        await settle();
         expect(injected).toHaveLength(0);
         expect(readGoalAndGoStatus(env.session.metadata).enabled).toBe(false);
       } finally { handle.stop(); unsubscribe(); }
     });
 
-    it("treats an explicitly registered goal as an instruction", () => {
+    it("treats an explicitly registered goal as an instruction", async () => {
       const env = fakeRepo(JSON.stringify({ goal_and_go: { enabled: true }, goal: { mode: "scoped", text: "PR作成まで" } }));
       const { injected, unsubscribe } = collect();
       const handle = startGoalAndGo({ repo: env.repo, seconds: 1, maxContinuations: 6, maxRuntimeSec: 3600, now: () => 100 });
       try {
         eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "続き", ts: 1 });
+        await settle();
         expect(injected).toHaveLength(1);
       } finally { handle.stop(); unsubscribe(); }
     });
@@ -521,6 +545,7 @@ describe("startGoalAndGo", () => {
     });
 
     eventBus.emit({ type: "taskflow.continue_requested", target_session_id: "s1", text: "続き", ts: 1 });
+    await settle();
 
     expect(readGoalAndGoStatus(env.session.metadata).stopped_reason).toBe("continuation_limit");
     expect(env.events.some((event) => event.kind === "goal_and_go_stopped")).toBe(true);

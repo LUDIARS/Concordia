@@ -72,7 +72,7 @@ function createSqliteDriver(database: Database.Database, raw: RawSqliteAccess, g
     return { changes: Number(changes) };
   };
 
-  const begin = (mode: TransactionMode): DbDriverConnection => {
+  const beginNow = (mode: TransactionMode): DbDriverConnection => {
     // 書き込みは先に書き込みのロックを取る。 取れない間は busy_timeout の範囲で待つ。
     raw.exec(mode === "write" ? "BEGIN IMMEDIATE" : "BEGIN");
     gate.enterTransaction();
@@ -106,6 +106,21 @@ function createSqliteDriver(database: Database.Database, raw: RawSqliteAccess, g
     connectionStates.set(connection, { database, gate });
     return connection;
   };
+
+  // BEGIN はイベントループの新しい回 (setImmediate) の頭で出す。 そこではマイクロタスクの列が空なので、
+  // トランザクションの間に走るマイクロタスクは、 このトランザクションの続きと、 それが起こしたものだけになる。
+  // 先に口の読み取りを await していた別の処理の続きが、 開いたトランザクションの間に同期の repo を呼んで
+  // 見張りに止められることが無くなる (spec/design/db-port.md §5)。 正しく書いたトランザクションは DB の操作
+  // しか待たないので、 その回のうちに終わる。
+  const begin = (mode: TransactionMode): Promise<DbDriverConnection> => new Promise((resolve, reject) => {
+    realSetImmediate(() => {
+      try {
+        resolve(beginNow(mode));
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
 
   return {
     kind: "sqlite",

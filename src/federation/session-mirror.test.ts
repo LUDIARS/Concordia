@@ -178,7 +178,7 @@ describe("site session mirror", () => {
     });
     const first = remote.mirrorSession("sess-9");
     const second = remote.mirrorSession("sess-9");
-    expect(requestOpen).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(requestOpen).toHaveBeenCalledTimes(1));
     release({ ok: true, guildId: HQ_GUILD, channelId: HQ_POST });
     await Promise.all([first, second]);
     expect(base.store.find("sess-9")).toEqual({ guildId: HQ_GUILD, channelId: HQ_POST, at: 1 });

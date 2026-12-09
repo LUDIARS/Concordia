@@ -6,8 +6,8 @@ async function makeApp() {
   return await makeTestApp({ rng: () => 0.99 });
 }
 
-function startSession(repo: SessionsRepo, id: string, opts: { branch?: string | null; repo_path?: string } = {}) {
-  repo.insertSession({
+async function startSession(repo: SessionsRepo, id: string, opts: { branch?: string | null; repo_path?: string } = {}) {
+  await repo.insertSession({
     id, provider: "claude-code",
     repo_path: opts.repo_path ?? "/abs/Concordia",
     repo_origin: "github:LUDIARS/Concordia",
@@ -23,7 +23,7 @@ describe("/v1/stat", () => {
   beforeEach(async () => { env = await makeApp(); });
 
   it("POST /v1/stat/:id stores stat and GET returns it", async () => {
-    startSession(env.repo, "sess-a");
+    await startSession(env.repo, "sess-a");
     const post = await env.app.request("/v1/stat/sess-a", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -54,8 +54,8 @@ describe("/v1/stat", () => {
   });
 
   it("GET /v1/stat lists latest per session (cross-session visibility)", async () => {
-    startSession(env.repo, "sess-a");
-    startSession(env.repo, "sess-b");
+    await startSession(env.repo, "sess-a");
+    await startSession(env.repo, "sess-b");
     env.stats.insert({ session_id: "sess-a", ts: 100, payload: { recent_work: "A1" } });
     env.stats.insert({ session_id: "sess-a", ts: 200, payload: { recent_work: "A2" } });
     env.stats.insert({ session_id: "sess-b", ts: 150, payload: { recent_work: "B1" } });
@@ -77,10 +77,10 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   it("returns repo overview but conflicts only for matching branch (caller branch=null)", async () => {
     // caller 側 (= 呼び出し session) は branch 未指定 (null). repo 内の 3 session のうち
     // branch=null は 1 件のみ → conflicts に出るのは 1 件。 他は branches[] で見せるだけ.
-    startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
-    startSession(env.repo, "b", { branch: "main",   repo_path: "/abs/Concordia" });
-    startSession(env.repo, "n", { branch: null as any, repo_path: "/abs/Concordia" });
-    startSession(env.repo, "c", { branch: "main",   repo_path: "/abs/Other" });
+    await startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "b", { branch: "main",   repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "n", { branch: null as any, repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "c", { branch: "main",   repo_path: "/abs/Other" });
 
     const r = await env.app.request("/v1/monitor/conflicts?repo=/abs/Concordia");
     expect(r.status).toBe(200);
@@ -91,7 +91,7 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   });
 
   it("matches by repo_origin too — caller branch 一致時のみ", async () => {
-    startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
     const r1 = await env.app.request("/v1/monitor/conflicts?repo=github:LUDIARS/Concordia&branch=feat/x");
     const body1 = await r1.json() as any;
     expect(body1.conflicts).toHaveLength(1);
@@ -104,8 +104,8 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   });
 
   it("filters by branch when given", async () => {
-    startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
-    startSession(env.repo, "b", { branch: "main",   repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "a", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "b", { branch: "main",   repo_path: "/abs/Concordia" });
     const r = await env.app.request("/v1/monitor/conflicts?repo=/abs/Concordia&branch=feat/x");
     const body = await r.json() as any;
     expect(body.conflicts).toHaveLength(1);
@@ -113,8 +113,8 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   });
 
   it("異ブランチは衝突しない: branch=main + 相手 branch=feat/x は conflicts[] に出ない", async () => {
-    startSession(env.repo, "self", { branch: "main", repo_path: "/abs/Concordia" });
-    startSession(env.repo, "other", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "self", { branch: "main", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "other", { branch: "feat/x", repo_path: "/abs/Concordia" });
     const r = await env.app.request(
       "/v1/monitor/conflicts?repo=/abs/Concordia&branch=main&exclude_session=self",
     );
@@ -125,8 +125,8 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
   });
 
   it("excludes session via exclude_session param", async () => {
-    startSession(env.repo, "self", { branch: "feat/x", repo_path: "/abs/Concordia" });
-    startSession(env.repo, "other", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "self", { branch: "feat/x", repo_path: "/abs/Concordia" });
+    await startSession(env.repo, "other", { branch: "feat/x", repo_path: "/abs/Concordia" });
     const r = await env.app.request(
       "/v1/monitor/conflicts?repo=/abs/Concordia&branch=feat/x&exclude_session=self",
     );
@@ -142,8 +142,8 @@ describe("/v1/monitor/conflicts (同一ブランチでない限り衝突しな�
 
   it("does not treat the umbrella workspace root as a work target or conflict scope", async () => {
     env.adminState.setWorkspaceRoot("E:/Document/Ars");
-    startSession(env.repo, "root-a", { branch: "main", repo_path: "E:\\Document\\Ars" });
-    startSession(env.repo, "root-b", { branch: "fix/other", repo_path: "E:/Document/Ars/" });
+    await startSession(env.repo, "root-a", { branch: "main", repo_path: "E:\\Document\\Ars" });
+    await startSession(env.repo, "root-b", { branch: "fix/other", repo_path: "E:/Document/Ars/" });
 
     const r = await env.app.request("/v1/monitor/conflicts?repo=E%3A%2FDocument%2FArs&branch=main");
     expect(r.status).toBe(200);

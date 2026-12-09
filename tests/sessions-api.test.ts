@@ -228,7 +228,7 @@ describe("sessions API", () => {
     expect(detail.session.current_task).toBe("doing X");
     // The transcript path is deliberately omitted from public session views;
     // verify persistence through the repository instead.
-    expect(env.repo.findSession("p")?.transcript_path).toBe("/provider/sessions/p.jsonl");
+    expect((await env.repo.findSession("p"))?.transcript_path).toBe("/provider/sessions/p.jsonl");
 
     const clear = await testApp.request("/v1/sessions/p", {
       method: "PATCH",
@@ -236,7 +236,7 @@ describe("sessions API", () => {
       body: JSON.stringify({ transcript_path: null }),
     });
     expect(clear.status).toBe(200);
-    expect(env.repo.findSession("p")?.transcript_path).toBeNull();
+    expect((await env.repo.findSession("p"))?.transcript_path).toBeNull();
   });
 
   it("keeps an explicit child binding when a Castra-rooted session reports root state again", async () => {
@@ -278,7 +278,7 @@ describe("sessions API", () => {
     expect(rootUpdate.status).toBe(200);
 
     const session = env.repo.findSession("root-bound");
-    expect(session).toMatchObject({
+    expect(await session).toMatchObject({
       repo_path: worktree,
       repo_origin: "git@github.com:LUDIARS/Concordia.git",
       target_project: "E:/Document/Ars/Concordia",
@@ -291,7 +291,7 @@ describe("sessions API", () => {
       body: JSON.stringify({ repo_path: root, repo_origin: null, target_project: null, branch: "main" }),
     });
     expect(patchRootUpdate.status).toBe(200);
-    expect(env.repo.findSession("root-bound")).toMatchObject({
+    expect(await env.repo.findSession("root-bound")).toMatchObject({
       repo_path: worktree,
       repo_origin: "git@github.com:LUDIARS/Concordia.git",
       target_project: "E:/Document/Ars/Concordia",
@@ -300,14 +300,14 @@ describe("sessions API", () => {
 
     // The automatic event can arrive after a root-derived branch update. It
     // must restore the branch explicitly claimed for the child worktree.
-    env.repo.patchSession("root-bound", { branch: "main" });
+    await env.repo.patchSession("root-bound", { branch: "main" });
     const automaticTaskChange = await env.app.request("/v1/sessions/root-bound/event", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ kind: "lictor.task.changed", payload: { source: "auto", branch: "main" } }),
     });
     expect(automaticTaskChange.status).toBe(200);
-    expect(env.repo.findSession("root-bound")?.branch).toBe(branch);
+    expect((await env.repo.findSession("root-bound"))?.branch).toBe(branch);
   }, 30_000);
 
   it("keeps the declared target when cwd observation moves to another repository", async () => {
@@ -338,16 +338,16 @@ describe("sessions API", () => {
     expect((await patch({ repo_path: other, repo_origin: "git@example.invalid:Revisor.git", active_repos: [target, other] })).status).toBe(200);
     // 続けてそのリポの branch だけを送ってくる。
     expect((await patch({ branch: "main" })).status).toBe(200);
-    expect(env.repo.findSession("declared")).toMatchObject({ repo_path: target, target_project: target, branch: "feat/x" });
+    expect(await env.repo.findSession("declared")).toMatchObject({ repo_path: target, target_project: target, branch: "feat/x" });
 
     // 作業リポで実際に切り替えた branch は通る。
     checkout(target, "feat/y");
     expect((await patch({ branch: "feat/y" })).status).toBe(200);
-    expect(env.repo.findSession("declared")?.branch).toBe("feat/y");
+    expect((await env.repo.findSession("declared"))?.branch).toBe("feat/y");
 
     // 作業対象を付け替える更新は通る。
     expect((await patch({ repo_path: other, target_project: other, branch: "main" })).status).toBe(200);
-    expect(env.repo.findSession("declared")).toMatchObject({ repo_path: other, target_project: other, branch: "main" });
+    expect(await env.repo.findSession("declared")).toMatchObject({ repo_path: other, target_project: other, branch: "main" });
   }, 30_000);
 
   it("404 for unknown session", async () => {
@@ -473,8 +473,8 @@ describe("sessions API", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id, provider: "claude-code", repo_path: "/x", host: "h" }),
       });
-      env.repo.setStatus(id, "lost", 10);
-      expect(env.repo.findSession(id)?.status).toBe("lost");
+      await env.repo.setStatus(id, "lost", 10);
+      expect((await env.repo.findSession(id))?.status).toBe("lost");
     }
 
     it("POST /event revives a lost session to active and records a revive event", async () => {
@@ -486,8 +486,8 @@ describe("sessions API", () => {
         body: JSON.stringify({ kind: "prompt", payload: { summary: "still here" } }),
       });
       expect(r.status).toBe(200);
-      expect(env.repo.findSession("rv1")?.status).toBe("active");
-      const kinds = env.repo.recentEvents("rv1", 10).map((e) => e.kind);
+      expect((await env.repo.findSession("rv1"))?.status).toBe("active");
+      const kinds = (await env.repo.recentEvents("rv1", 10)).map((e) => e.kind);
       expect(kinds).toContain("revive");
     });
 
@@ -496,7 +496,7 @@ describe("sessions API", () => {
       await startLostSession(env, "rv2");
       const r = await env.app.request("/v1/sessions/rv2/heartbeat", { method: "POST" });
       expect(r.status).toBe(200);
-      expect(env.repo.findSession("rv2")?.status).toBe("active");
+      expect((await env.repo.findSession("rv2"))?.status).toBe("active");
     });
 
     it("PATCH revives a lost session to active", async () => {
@@ -508,7 +508,7 @@ describe("sessions API", () => {
         body: JSON.stringify({ current_task: "working" }),
       });
       expect(r.status).toBe(200);
-      expect(env.repo.findSession("rv3")?.status).toBe("active");
+      expect((await env.repo.findSession("rv3"))?.status).toBe("active");
     });
 
     it("ended sessions are NOT revived by traffic", async () => {
@@ -518,9 +518,9 @@ describe("sessions API", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: "rv4", provider: "claude-code", repo_path: "/x", host: "h" }),
       });
-      env.repo.setStatus("rv4", "ended", 10, 10);
+      await env.repo.setStatus("rv4", "ended", 10, 10);
       await env.app.request("/v1/sessions/rv4/heartbeat", { method: "POST" });
-      expect(env.repo.findSession("rv4")?.status).toBe("ended");
+      expect((await env.repo.findSession("rv4"))?.status).toBe("ended");
     });
   });
 });

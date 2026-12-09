@@ -36,7 +36,7 @@ describe("progress through the existing ten-minute tick", () => {
       expect(events.filter((e) => e.type === "session.inject")).toHaveLength(1);
       expect(events.find((e) => e.type === "session.inject")).toMatchObject({ text: buildProgressReportGuidance() });
       expect(events.some((e) => e.type === "session.stall_nudged")).toBe(false);
-      expect(claimNudgeDelivery(repo, row.id, ++activity, at, 600_000)).toBe(false);
+      expect(await claimNudgeDelivery(repo, row.id, ++activity, at, 600_000)).toBe(false);
       handle.stop();
       handle = startStalledSessionNudge(options); // Restart preserves contact suppression.
       expect(await handle.runOnce()).toEqual([]);
@@ -50,7 +50,7 @@ describe("progress through the existing ten-minute tick", () => {
   });
   it("does not send a second report when watchdog claimed the contact first", async () => {
     const { row, repo } = fixture();
-    expect(claimNudgeDelivery(repo, row.id, 900_000, 1_000_000, 600_000)).toBe(true);
+    expect(await claimNudgeDelivery(repo, row.id, 900_000, 1_000_000, 600_000)).toBe(true);
     const handle = startStalledSessionNudge({ repo, activeDelegationRunId: () => "run", now: () => 1_000_001,
       lastActivityMs: () => 1_000_000, readTranscriptTail: async () => null });
     try { expect(await handle.runOnce()).toEqual([]); } finally { handle.stop(); }

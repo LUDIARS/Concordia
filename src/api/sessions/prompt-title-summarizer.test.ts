@@ -19,7 +19,7 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
   it("leaves current_task untouched for control injects and never calls the summarizer", async () => {
     const store = memoryStore();
     const summarize = vi.fn(async () => "要約");
-    const result = applyPromptTitle({ sessionId: "s", text: "[Cc policy update]\nbranch: main", store, summarize });
+    const result = await applyPromptTitle({ sessionId: "s", text: "[Cc policy update]\nbranch: main", store, summarize });
     await result.summarized;
     expect(store.current()).toBe("前のタイトル");
     expect(summarize).not.toHaveBeenCalled();
@@ -28,7 +28,7 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
   it("preserves the existing title until a valid summary is ready", async () => {
     const store = memoryStore();
     const onSummarized = vi.fn();
-    const result = applyPromptTitle({
+    const result = await applyPromptTitle({
       sessionId: "s",
       text: "「neco」さんからの指示: MELPOTでMpとFg動かす",
       store,
@@ -44,14 +44,14 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
   it("keeps a newer title when the summary arrives after the next request", async () => {
     const store = memoryStore();
     let release: (title: string) => void = () => {};
-    const result = applyPromptTitle({
+    const result = await applyPromptTitle({
       sessionId: "s",
       text: "最初の指示",
       store,
       summarize: () => new Promise((resolve) => { release = resolve; }),
     });
     await Promise.resolve();
-    store.patchSession("s", { current_task: "次の指示" });
+    await store.patchSession("s", { current_task: "次の指示" });
     release("最初の指示の要約");
     await result.summarized;
     expect(store.current()).toBe("次の指示");
@@ -59,7 +59,7 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
 
   it("keeps the existing title when the summarizer fails", async () => {
     const store = memoryStore();
-    const result = applyPromptTitle({ sessionId: "s", text: "Pagus を動かす", store, summarize: async () => { throw new Error("cli down"); } });
+    const result = await applyPromptTitle({ sessionId: "s", text: "Pagus を動かす", store, summarize: async () => { throw new Error("cli down"); } });
     await result.summarized;
     expect(store.current()).toBe("前のタイトル");
   });
@@ -67,7 +67,7 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
   it("preserves the title when context is unknown, no summarizer is available, or it throws synchronously", async () => {
     const store = memoryStore();
     for (const summarize of [undefined, async () => null, () => { throw Error('unavailable'); }]) {
-      await applyPromptTitle({ sessionId: 's', text: 'それでお願い', store, summarize }).summarized;
+      await (await applyPromptTitle({ sessionId: 's', text: 'それでお願い', store, summarize })).summarized;
       expect(store.current()).toBe('前のタイトル');
     }
   });
@@ -75,17 +75,17 @@ describe("applyPromptTitle (SPEC-SESSION-PROMPT-TITLE)", () => {
   it("rejects an older result even when a newer ambiguous request leaves the title unchanged", async () => {
     const store = memoryStore();
     let release!: (title: string) => void;
-    const first = applyPromptTitle({ sessionId: 's', text: '古い依頼', store,
+    const first = await applyPromptTitle({ sessionId: 's', text: '古い依頼', store,
       summarize: () => new Promise(resolve => { release = resolve; }) });
     await Promise.resolve();
-    await applyPromptTitle({ sessionId: 's', text: '確認を依頼する（推奨）', store, summarize: async () => null }).summarized;
+    await (await applyPromptTitle({ sessionId: 's', text: '確認を依頼する（推奨）', store, summarize: async () => null })).summarized;
     release('古い要約'); await first.summarized;
     expect(store.current()).toBe('前のタイトル');
   });
 
   it("passes the previous title as context and can initialize a title only from a successful summary", async () => {
     const store = memoryStore(null), summarize = vi.fn(async () => 'クラウド委託');
-    await applyPromptTitle({ sessionId: 's', text: 'Ccのクラウド委託を実装', store, summarize }).summarized;
+    await (await applyPromptTitle({ sessionId: 's', text: 'Ccのクラウド委託を実装', store, summarize })).summarized;
     expect(summarize).toHaveBeenCalledWith('Ccのクラウド委託を実装', null);
     expect(store.current()).toBe('クラウド委託');
   });

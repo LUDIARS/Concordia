@@ -26,15 +26,15 @@ describe("createConsultationDrive", () => {
   it("reads only the key from the settings screen values on each call and fails closed without it", async () => {
     const { drive, readSetting } = runtime({ settings: {} });
     expect(await drive.sync({ consultationId: "pc_1", actorUserId: "11111" })).toEqual({ ok: false, error: "drive_not_configured" });
-    expect(drive.guide({ consultationId: "pc_1", actorUserId: "11111" })).toEqual({ ok: false, error: "drive_not_configured" });
+    expect(await drive.guide({ consultationId: "pc_1", actorUserId: "11111" })).toEqual({ ok: false, error: "drive_not_configured" });
     expect(readSetting.mock.calls.every(([key]) => key === DRIVE_SERVICE_ACCOUNT_SETTING)).toBe(true);
   });
 
-  it("guides the requester to share with the service account address once the key is set", () => {
+  it("guides the requester to share with the service account address once the key is set", async () => {
     const settings = {
       [DRIVE_SERVICE_ACCOUNT_SETTING]: JSON.stringify({ type: "service_account", client_email: "cc@b.iam.gserviceaccount.com", private_key: throwawayPrivateKey() }),
     };
-    expect(runtime({ settings }).drive.guide({ consultationId: "pc_1", actorUserId: "11111" }))
+    expect(await runtime({ settings }).drive.guide({ consultationId: "pc_1", actorUserId: "11111" }))
       .toEqual({ ok: true, serviceAccountEmail: "cc@b.iam.gserviceaccount.com" });
   });
 

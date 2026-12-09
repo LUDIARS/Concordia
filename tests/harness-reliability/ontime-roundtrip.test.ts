@@ -44,7 +44,8 @@ it.skipIf(!existsSync(augur))("aggregates actual installed markers using the Aug
   expect(lines).toHaveLength(3);
   writeFileSync(join(logs, "fixture.jsonl"), lines.join("\n") + "\n");
   const result = spawnSync(process.execPath, ["tools/concordia-ontime.mjs", "report", "--augur", augur,
-    "--logs-dir", logs, "--since", since], { cwd: process.cwd(), encoding: "utf8", timeout: 15000, windowsHide: true });
+    // 審査では多くのテストの塊が並んで走り、 Augur CLI の起動が 15 秒を超えることがあるので余裕を持たせる。
+    "--logs-dir", logs, "--since", since], { cwd: process.cwd(), encoding: "utf8", timeout: 60000, windowsHide: true });
   expect(result.status, result.stderr).toBe(0);
   const report = JSON.parse(result.stdout);
   expect(Array.isArray(report)).toBe(true);
@@ -53,4 +54,4 @@ it.skipIf(!existsSync(augur))("aggregates actual installed markers using the Aug
     ROUNDTRIP_CONTRACTS.has(item.criterion.split(":", 1)[0]));
   expect(roundtrip).toHaveLength(2);
   expect(roundtrip.every((item: { met: boolean }) => item.met)).toBe(true);
-}, 20000);
+}, 75000);

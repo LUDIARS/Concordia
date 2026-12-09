@@ -3,14 +3,14 @@ import { isOutputEnabled, resolveSessionOutputMode, type SessionOutputPorts } fr
 import { effectiveDepartmentOutput } from "./output-policy.js";
 import { DEFAULT_OUTPUT_POLICY } from "./settings.js";
 
-it("keeps HQ and subsidiary defaults separate and preserves explicit settings", () => {
+it("keeps HQ and subsidiary defaults separate and preserves explicit settings", async () => {
   const hq = { subsidiary_id: null, slug: "general" };
   const child = { subsidiary_id: "child", slug: "general" };
   expect(effectiveDepartmentOutput(DEFAULT_OUTPUT_POLICY, hq).intermediate).toBe(true);
   expect(effectiveDepartmentOutput(DEFAULT_OUTPUT_POLICY, child).intermediate).toBe(false);
   expect(effectiveDepartmentOutput({ ...DEFAULT_OUTPUT_POLICY, intermediate: "on" }, child).intermediate).toBe(true);
   expect(effectiveDepartmentOutput(DEFAULT_OUTPUT_POLICY, { ...child, slug: "engineering" }).intermediate).toBe(true);
-  expect(resolveSessionOutputMode({ ...ports("{}"), departmentIdentity: () => child }, "s", "intermediate")).toBe("off");
+  expect(await resolveSessionOutputMode({ ...ports("{}"), departmentIdentity: () => child }, "s", "intermediate")).toBe("off");
 });
 it("uses the actual global thinking setting for inherited presentation", () => {
   const hq = { subsidiary_id: null, slug: "general" };
@@ -39,33 +39,33 @@ describe("isOutputEnabled", () => {
 });
 
 describe("resolveSessionOutputMode", () => {
-  it("uses subsidiary general defaults while retaining HQ and explicit overrides", () => {
+  it("uses subsidiary general defaults while retaining HQ and explicit overrides", async () => {
     const p = ports("{}");
     p.departmentIdentity = () => ({subsidiary_id:"sub",slug:"general-affairs"});
-    expect(resolveSessionOutputMode(p,"s","intermediate")).toBe("off");
+    expect(await resolveSessionOutputMode(p,"s","intermediate")).toBe("off");
     p.departmentIdentity = () => ({subsidiary_id:null,slug:"general-affairs"});
-    expect(resolveSessionOutputMode(p,"s","intermediate")).toBe("inherit");
+    expect(await resolveSessionOutputMode(p,"s","intermediate")).toBe("inherit");
     p.departmentIdentity = () => ({subsidiary_id:"sub",slug:"other"});
-    expect(resolveSessionOutputMode(p,"s","intermediate")).toBe("inherit");
+    expect(await resolveSessionOutputMode(p,"s","intermediate")).toBe("inherit");
     const explicit = ports(JSON.stringify({output:{intermediate:"on"}}));
     explicit.departmentIdentity = () => ({subsidiary_id:"sub",slug:"general"});
-    expect(resolveSessionOutputMode(explicit,"s","intermediate")).toBe("on");
+    expect(await resolveSessionOutputMode(explicit,"s","intermediate")).toBe("on");
   });
-  it("reads the department policy for the item", () => {
+  it("reads the department policy for the item", async () => {
     const json = JSON.stringify({ output: { thinking: "off", status_card: "on" } });
-    expect(resolveSessionOutputMode(ports(json), "s", "thinking")).toBe("off");
-    expect(resolveSessionOutputMode(ports(json), "s", "status_card")).toBe("on");
-    expect(resolveSessionOutputMode(ports(json), "s", "cost_report")).toBe("inherit");
+    expect(await resolveSessionOutputMode(ports(json), "s", "thinking")).toBe("off");
+    expect(await resolveSessionOutputMode(ports(json), "s", "status_card")).toBe("on");
+    expect(await resolveSessionOutputMode(ports(json), "s", "cost_report")).toBe("inherit");
   });
 
-  it("inherits for unassigned sessions and missing departments", () => {
-    expect(resolveSessionOutputMode(ports("{}", null), "s", "thinking")).toBe("inherit");
-    expect(resolveSessionOutputMode(ports(null), "s", "thinking")).toBe("inherit");
+  it("inherits for unassigned sessions and missing departments", async () => {
+    expect(await resolveSessionOutputMode(ports("{}", null), "s", "thinking")).toBe("inherit");
+    expect(await resolveSessionOutputMode(ports(null), "s", "thinking")).toBe("inherit");
   });
 
-  it("inherits and reports a broken settings row instead of hiding it", () => {
+  it("inherits and reports a broken settings row instead of hiding it", async () => {
     const broken = ports("{broken");
-    expect(resolveSessionOutputMode(broken, "s", "thinking")).toBe("inherit");
+    expect(await resolveSessionOutputMode(broken, "s", "thinking")).toBe("inherit");
     expect(broken.broken).toEqual(["dept-qa"]);
   });
 });

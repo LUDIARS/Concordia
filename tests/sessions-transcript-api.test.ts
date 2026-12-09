@@ -62,7 +62,7 @@ describe("sessions API — transcript", () => {
       expect(body.persisted).toBe(true);
       expect(body.inactive).toBe(true);
       expect(captured).toHaveLength(0);
-      expect(env.sessionMessages.list("tf-nb")).toMatchObject([{
+      expect(await env.sessionMessages.list("tf-nb")).toMatchObject([{
         content: "hi",
         dedupe_key: "frame:0",
       }]);
@@ -90,8 +90,8 @@ describe("sessions API — transcript", () => {
       });
       expect(await response.json()).toMatchObject({ ok: true, persisted: false, suppressed: true });
       expect(captured).toHaveLength(0);
-      expect(env.transcriptLogs.listBySession("tf-thinking")).toHaveLength(0);
-      expect(env.sessionMessages.list("tf-thinking")).toHaveLength(0);
+      expect(await env.transcriptLogs.listBySession("tf-thinking")).toHaveLength(0);
+      expect(await env.sessionMessages.list("tf-thinking")).toHaveLength(0);
     } finally {
       unsub();
     }
@@ -111,8 +111,8 @@ describe("sessions API — transcript", () => {
       body: JSON.stringify({ seq: 0, kind: "thinking", payload: { text: "deliberate" } }),
     });
     expect(await response.json()).toMatchObject({ ok: true, persisted: true, suppressed: false });
-    expect(env.transcriptLogs.listBySession("tf-thinking-enabled")).toHaveLength(1);
-    expect(env.sessionMessages.list("tf-thinking-enabled")).toHaveLength(1);
+    expect(await env.transcriptLogs.listBySession("tf-thinking-enabled")).toHaveLength(1);
+    expect(await env.sessionMessages.list("tf-thinking-enabled")).toHaveLength(1);
   });
 
   it("inactive relay projection shares tool correlation state with the lifecycle projector", async () => {
@@ -138,7 +138,7 @@ describe("sessions API — transcript", () => {
       task: { subagent_type: "Explore", description: "old" },
     });
     // This event represents an active-relay frame received through the lifecycle subscription.
-    env.projectSessionEvent({
+    await env.projectSessionEvent({
       type: "transcript.frame",
       target_session_id: "tf-shared",
       seq: 1,
@@ -156,7 +156,7 @@ describe("sessions API — transcript", () => {
       preview: "done",
     });
 
-    const messages = env.sessionMessages.list("tf-shared");
+    const messages = await env.sessionMessages.list("tf-shared");
     expect(messages).toHaveLength(2);
     expect(messages.find((message) => message.dedupe_key === "task:task-new"))
       .toMatchObject({ content: "done" });

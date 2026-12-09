@@ -36,8 +36,8 @@ describe("escalation API", () => {
     expect(response.status).toBe(200);
     const body = await response.json() as any;
     expect(body.escalation.reason).toBe("Cc down");
-    expect(env.escalations.isEscalated("rescuer")).toBe(true);
-    expect(env.repo.findSession("rescuer")?.escalation_mode).toBe(1);
+    expect(await env.escalations.isEscalated("rescuer")).toBe(true);
+    expect((await env.repo.findSession("rescuer"))?.escalation_mode).toBe(1);
   });
 
   it("rejects an empty reason with 400", async () => {
@@ -46,7 +46,7 @@ describe("escalation API", () => {
 
     expect((await post(env, "rescuer", { reason: "   " })).status).toBe(400);
     expect((await post(env, "rescuer", {})).status).toBe(400);
-    expect(env.escalations.isEscalated("rescuer")).toBe(false);
+    expect(await env.escalations.isEscalated("rescuer")).toBe(false);
   });
 
   it("returns 404 for an unknown session", async () => {

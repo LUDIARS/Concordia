@@ -32,7 +32,7 @@ async function seed(
   status: "active" | "ended" | "lost" | "abandoned",
 ): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
-  env.repo.insertSession({
+  await env.repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: "/repo",
@@ -44,5 +44,5 @@ async function seed(
     transcript_path: null,
     metadata: null,
   });
-  if (status !== "active") env.repo.setStatus(id, status, now, now);
+  if (status !== "active") await env.repo.setStatus(id, status, now, now);
 }

@@ -25,8 +25,8 @@ describe("sessions API — target_project inference from text", () => {
     expect(r.status).toBeLessThan(300);
   }
 
-  function targetOf(id: string): string | null {
-    return env.repo.findSession(id)?.target_project ?? null;
+  async function targetOf(id: string): Promise<string | null> {
+    return (await env.repo.findSession(id))?.target_project ?? null;
   }
 
   async function patchTask(id: string, currentTask: string): Promise<void> {
@@ -48,13 +48,13 @@ describe("sessions API — target_project inference from text", () => {
   it("PATCH keeps a worktree session's target when current_task mentions another project", async () => {
     await start("child", WORKTREE);
     await patchTask("child", "Actio のタスク本文と作業ツリー内の設計を確認する");
-    expect(targetOf("child")).toBeNull();
+    expect(await targetOf("child")).toBeNull();
   });
 
   it("PATCH still infers the target for a workspace-root session", async () => {
     await start("root", ROOT);
     await patchTask("root", "Actio のタスク一覧を直す");
-    expect(targetOf("root")?.replace(/\//g, "\\")).toBe(ACTIO);
+    expect((await targetOf("root"))?.replace(/\//g, "\\")).toBe(ACTIO);
   });
 
   it("PATCH does not infer when the same patch moves the session into a specific repository", async () => {
@@ -64,19 +64,19 @@ describe("sessions API — target_project inference from text", () => {
       body: JSON.stringify({ repo_path: WORKTREE, current_task: "Actio タスク参照から実装する" }),
     });
     expect(r.status).toBe(200);
-    expect(targetOf("moving")).toBeNull();
+    expect(await targetOf("moving")).toBeNull();
   });
 
   it("POST title keeps a worktree session's target", async () => {
     await start("child-title", WORKTREE);
     await setTitle("child-title", "[At] Actio タスクの実装");
-    expect(targetOf("child-title")).toBeNull();
+    expect(await targetOf("child-title")).toBeNull();
   });
 
   it("POST title still infers the target for a workspace-root session", async () => {
     await start("root-title", ROOT);
     await setTitle("root-title", "[At] Actio タスクの実装");
-    expect(targetOf("root-title")?.replace(/\//g, "\\")).toBe(ACTIO);
+    expect((await targetOf("root-title"))?.replace(/\//g, "\\")).toBe(ACTIO);
   });
 
   it("POST title-suggestion keeps a worktree session's target", async () => {
@@ -87,6 +87,6 @@ describe("sessions API — target_project inference from text", () => {
     });
     // lictor_port が無いので転送は 404。推定は転送より前に行われるため、上書きの有無だけを見る。
     expect(r.status).toBe(404);
-    expect(targetOf("child-suggest")).toBeNull();
+    expect(await targetOf("child-suggest")).toBeNull();
   });
 });

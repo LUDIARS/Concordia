@@ -78,7 +78,7 @@ function configureBudget(env: Env, companyIds: string[]): void {
 /** 始めの通知の後の、 最初の回答。 */
 async function waitForAssistant(env: Env, sessionId: string): Promise<string> {
   for (let i = 0; i < 100; i += 1) {
-    const frames = env.transcriptLogs.listBySession(sessionId, { limit: 100 });
+    const frames = await env.transcriptLogs.listBySession(sessionId, { limit: 100 });
     const answer = frames.map((f) => f.payload as { role?: string; text?: string })
       .find((p) => p.role === "assistant" && typeof p.text === "string" && !p.text.startsWith(CONSULT_OPENING_NOTICE_HEAD));
     if (answer?.text) return answer.text;
@@ -156,7 +156,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(json).toMatchObject({ pid: null, cwd: join(workspaceRoot, "engineer"), consult_api: { vendor: "anthropic", model: "claude-opus-5-5" } });
     // CLI (Lictor・wt.exe) は起動しない。
     expect(spawnCalls).toEqual([]);
-    const session = env.repo.findSession(json.session_id);
+    const session = await env.repo.findSession(json.session_id);
     expect(session).toMatchObject({ provider: "consult-api", status: "active", repo_path: join(workspaceRoot, "engineer") });
 
     const answer = await waitForAssistant(env, json.session_id);
@@ -178,7 +178,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect((call.body.metadata as { user_id: string }).user_id).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(call.body)).not.toContain(REQUESTER);
     expect(JSON.stringify(call.body.messages)).not.toContain(CONSULT_OPENING_NOTICE_HEAD);
-    const texts = env.transcriptLogs.listBySession(json.session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text ?? "");
+    const texts = (await env.transcriptLogs.listBySession(json.session_id, { limit: 100 })).map((f) => (f.payload as { text?: string }).text ?? "");
     const noticeAt = texts.findIndex((t) => t.startsWith(CONSULT_OPENING_NOTICE_HEAD));
     expect(noticeAt).toBeGreaterThanOrEqual(0);
     expect(noticeAt).toBeLessThan(texts.findIndex((t) => t.includes("回答です。")));
@@ -260,7 +260,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(response.status).toBe(200);
     const { session_id } = await response.json() as { session_id: string };
     await waitForAssistant(env, session_id);
-    expect(env.repo.findSession(session_id)?.metadata).toContain(outsider);
+    expect((await env.repo.findSession(session_id))?.metadata).toContain(outsider);
   });
 
   it("uses only the intake voucher: an HTTP requester id alone, a mismatched or reused voucher, or another subsidiary is refused (H2)", async () => {
@@ -334,11 +334,11 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     });
     expect(inject.status).toBeLessThan(300);
     for (let i = 0; i < 100; i += 1) {
-      const texts = env.transcriptLogs.listBySession(session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text);
+      const texts = (await env.transcriptLogs.listBySession(session_id, { limit: 100 })).map((f) => (f.payload as { text?: string }).text);
       if (texts.includes("この相談はお受けできません。")) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    const texts = env.transcriptLogs.listBySession(session_id, { limit: 100 }).map((f) => (f.payload as { text?: string }).text);
+    const texts = (await env.transcriptLogs.listBySession(session_id, { limit: 100 })).map((f) => (f.payload as { text?: string }).text);
     expect(texts).toContain("この相談はお受けできません。");
     expect(texts).not.toContain("Q2");
     expect(api.calls).toHaveLength(1);

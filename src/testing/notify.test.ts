@@ -28,10 +28,10 @@ describe("injectTestingNotice", () => {
     return received.filter((e) => e.type === "session.inject");
   }
 
-  it("session.inject の emit 形状が正しい (payload 構造検証)", () => {
+  it("session.inject の emit 形状が正しい (payload 構造検証)", async () => {
     const repo = makeRepo();
 
-    injectTestingNotice(repo, "sess-1", "test message");
+    await injectTestingNotice(repo, "sess-1", "test message");
 
     const evs = injected();
     expect(evs).toHaveLength(1);
@@ -44,11 +44,11 @@ describe("injectTestingNotice", () => {
     expect(ev.ts).toBeGreaterThan(0);
   });
 
-  it("repo.appendEvent に kind=inject イベントを記録する", () => {
+  it("repo.appendEvent に kind=inject イベントを記録する", async () => {
     const appended: AppendEventInput[] = [];
     const repo = makeRepo((input) => appended.push(input));
 
-    injectTestingNotice(repo, "sess-2", "hello");
+    await injectTestingNotice(repo, "sess-2", "hello");
 
     expect(appended).toHaveLength(1);
     const row = appended[0]!;
@@ -59,13 +59,13 @@ describe("injectTestingNotice", () => {
     expect(p.source).toBe(TESTING_INJECT_SOURCE);
   });
 
-  it("repo.appendEvent が例外を投げても eventBus emit は実行される (best-effort 記録)", () => {
+  it("repo.appendEvent が例外を投げても eventBus emit は実行される (best-effort 記録)", async () => {
     const repo = makeRepo(() => {
       throw new Error("db write failed");
     });
 
     // 例外を握り潰して eventBus へは必ず届く
-    injectTestingNotice(repo, "sess-3", "resilient");
+    await injectTestingNotice(repo, "sess-3", "resilient");
 
     const evs = injected();
     expect(evs).toHaveLength(1);

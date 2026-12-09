@@ -10,6 +10,6 @@ describe("session-coordination block", () => {
       body: JSON.stringify({ id: "block-session", provider: "codex-cli", repo_path: "/work", host: "fixture", branch: "feat/block" }),
     });
     expect(response.status).toBe(200);
-    expect(env.repo.findSession("block-session")).toMatchObject({ branch: "feat/block", repo_path: "/work" });
+    expect(await env.repo.findSession("block-session")).toMatchObject({ branch: "feat/block", repo_path: "/work" });
   });
 });

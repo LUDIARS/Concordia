@@ -24,9 +24,9 @@ function setup(provider: ProviderName = "claude-code") {
 const PLAN = { tool: "update_plan", input: { items: [{ content: "調べる", status: "in_progress" }, { content: "直す", status: "pending" }] } };
 
 describe("applySessionPlanEvent", () => {
-  it("saves the plan with its status and mirrors the steps, without posting to Discord", () => {
+  it("saves the plan with its status and mirrors the steps, without posting to Discord", async () => {
     const t = setup();
-    expect(applySessionPlanEvent(t.deps, t.session(), PLAN, 100)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" });
+    expect(await applySessionPlanEvent(t.deps, t.session(), PLAN, 100)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" });
     expect(t.metadata().desktop_plan).toMatchObject({ phase: "working", status: "作業中 (1/2): 調べる" });
     expect(t.applyTaskUpdate).toHaveBeenCalledWith({
       session_id: "s1",
@@ -48,14 +48,14 @@ describe("applySessionPlanEvent", () => {
     })]);
   });
 
-  it("keeps each change in metadata and still does not post the summary", () => {
+  it("keeps each change in metadata and still does not post the summary", async () => {
     const t = setup();
-    applySessionPlanEvent(t.deps, t.session(), PLAN, 100);
-    expect(applySessionPlanEvent(t.deps, t.session(), PLAN, 101)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: null });
+    await applySessionPlanEvent(t.deps, t.session(), PLAN, 100);
+    expect(await applySessionPlanEvent(t.deps, t.session(), PLAN, 101)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: null });
     expect(t.events).toHaveLength(1);
-    expect(applySessionPlanEvent(t.deps, t.session(), { tool: "update_plan", input: { advance: true } }, 102))
+    expect(await applySessionPlanEvent(t.deps, t.session(), { tool: "update_plan", input: { advance: true } }, 102))
       .toEqual({ status: "作業中 (2/2): 直す", posted: false, drop_reason: "progress_status" });
-    expect(applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "直しました。" } }, 103))
+    expect(await applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "直しました。" } }, 103))
       .toEqual({ status: "完了", posted: false, drop_reason: "progress_status" });
     expect(t.events.map((event) => event.payload.plan)).toEqual([
       expect.objectContaining({ status: "作業中 (1/2): 調べる" }),
@@ -66,17 +66,17 @@ describe("applySessionPlanEvent", () => {
     expect(t.inserted).toEqual([]);
   });
 
-  it("ignores a payload that is not a plan call", () => {
+  it("ignores a payload that is not a plan call", async () => {
     const t = setup();
-    expect(applySessionPlanEvent(t.deps, t.session(), { tool: "Bash", input: {} }, 100)).toBeNull();
+    expect(await applySessionPlanEvent(t.deps, t.session(), { tool: "Bash", input: {} }, 100)).toBeNull();
     expect(t.metadata()).toEqual({});
     expect(t.events).toEqual([]);
     expect(t.announce).not.toHaveBeenCalled();
   });
 
-  it("saves an agy plan the same way and does not post it", () => {
+  it("saves an agy plan the same way and does not post it", async () => {
     const t = setup("antigravity-cli");
-    expect(applySessionPlanEvent(t.deps, t.session(), PLAN, 100)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" });
+    expect(await applySessionPlanEvent(t.deps, t.session(), PLAN, 100)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: "progress_status" });
     // 保存先は従来のキーのまま (デスクトップ版と同じ metadata を読む)。
     expect(t.metadata().desktop_plan).toMatchObject({ phase: "working", status: "作業中 (1/2): 調べる" });
     expect(t.applyTaskUpdate).toHaveBeenCalledWith(expect.objectContaining({ session_id: "s1", todos: expect.arrayContaining([
@@ -84,17 +84,17 @@ describe("applySessionPlanEvent", () => {
     ]) }));
     expect(t.inserted).toEqual([]);
     expect(t.events).toHaveLength(1);
-    expect(applySessionPlanEvent(t.deps, t.session(), PLAN, 101)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: null });
+    expect(await applySessionPlanEvent(t.deps, t.session(), PLAN, 101)).toEqual({ status: "作業中 (1/2): 調べる", posted: false, drop_reason: null });
     expect(t.events).toHaveLength(1);
   });
 
-  it("closes an agy plan with wrap_up: done, or waiting when blocked on the user", () => {
+  it("closes an agy plan with wrap_up: done, or waiting when blocked on the user", async () => {
     const t = setup("antigravity-cli");
-    applySessionPlanEvent(t.deps, t.session(), PLAN, 100);
-    expect(applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "調べました。", ask: "直しますか?", blocked: true } }, 101))
+    await applySessionPlanEvent(t.deps, t.session(), PLAN, 100);
+    expect(await applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "調べました。", ask: "直しますか?", blocked: true } }, 101))
       .toEqual({ status: "回答待ち", posted: false, drop_reason: "progress_status" });
     expect(t.metadata().desktop_plan).toMatchObject({ phase: "waiting", status: "回答待ち" });
-    expect(applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "直しました。" } }, 102))
+    expect(await applySessionPlanEvent(t.deps, t.session(), { tool: "wrap_up", input: { recap: "直しました。" } }, 102))
       .toEqual({ status: "完了", posted: false, drop_reason: "progress_status" });
     expect(t.metadata().desktop_plan).toMatchObject({ phase: "summary", status: "完了" });
     expect(t.inserted).toEqual([]);

@@ -23,9 +23,9 @@ describe("sessions API — inject / title / title-suggestion", () => {
     const { ccInjectMirrorPost } = await import("../src/discord/cc-inject-mirror.js");
     const captured: Array<{ text: string; source?: string | null; deliverable: boolean }> = [];
     const removeGate = eventBus.registerInjectGate(() => false);
-    const unsubscribe = eventBus.subscribe(event => {
+    const unsubscribe = eventBus.subscribe(async event => {
       if (event.type === "session.inject" && event.target_session_id === "rv-notice" && event.source === "revisor") {
-        captured.push({ text: event.text, source: event.source, deliverable: eventBus.canDeliverInject(event) });
+        captured.push({ text: event.text, source: event.source, deliverable: await eventBus.canDeliverInject(event) });
       }
     });
     try {

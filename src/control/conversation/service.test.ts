@@ -49,7 +49,7 @@ function ports(): ConversationServicePorts {
     },
     startSuccessor: startSuccessor as unknown as ConversationServicePorts["startSuccessor"],
     findSuccessorRun: () => successorRun,
-    requestSessionEnd: (id) => endRequests.push(id),
+    requestSessionEnd: (id) => { endRequests.push(id); },
   };
 }
 

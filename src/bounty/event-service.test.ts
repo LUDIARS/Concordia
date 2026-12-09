@@ -55,46 +55,46 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     expect(events.update("be_missing", { title: "x" })).toEqual({ ok: false, error: "event_not_found" });
   });
 
-  it("links reports to the open event at intake and still accepts reports outside it (CC-BOUNTY-INV-11)", () => {
+  it("links reports to the open event at intake and still accepts reports outside it (CC-BOUNTY-INV-11)", async () => {
     const { events, reports, intake, at } = setup();
     const created = events.create(draft, "webui-admin");
     if (!created.ok) throw new Error(created.error);
 
     // 開始前: 企画なしで受け付ける。
     const before = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k1", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
-    expect(before).toMatchObject({ ok: true, receipt: { event: null } });
+    expect(await before).toMatchObject({ ok: true, receipt: { event: null } });
 
     at(T0 + 2 * HOUR);
-    const linked = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
+    const linked = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
     expect(linked).toMatchObject({ ok: true, receipt: { event: { id: created.event.id, title: "秋のバグ探し" } } });
     if (!linked.ok) throw new Error("unreachable");
     expect(reports.find(linked.receipt.id)?.event_id).toBe(created.event.id);
 
     // 対象外のプロジェクト・受付口・不明なプロジェクトは企画なしで受け付ける。
     const other = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k3", project: "At", whatHappened: "壊れた", reproSteps: "" });
-    expect(other).toMatchObject({ ok: true, receipt: { event: null } });
+    expect(await other).toMatchObject({ ok: true, receipt: { event: null } });
     const cocoiru = intake.submit({
       actor: { kind: "operator", platform: "cocoiru", companyId: null, platformUserId: "u-1" }, clientKey: "c1", project: "Cc",
       whatHappened: "壊れた", reproSteps: "",
     });
-    expect(cocoiru).toMatchObject({ ok: true, receipt: { event: null } });
+    expect(await cocoiru).toMatchObject({ ok: true, receipt: { event: null } });
     const unknown = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k4", project: null, whatHappened: "壊れた", reproSteps: "" });
-    expect(unknown).toMatchObject({ ok: true, receipt: { event: null } });
+    expect(await unknown).toMatchObject({ ok: true, receipt: { event: null } });
 
     // 指定した企画が当たらなければ拒む。
-    expect(intake.submit({
+    expect(await intake.submit({
       actor: { kind: "session", sessionId: "s1" }, clientKey: "k5", project: "At", whatHappened: "壊れた", reproSteps: "", eventId: created.event.id,
     })).toEqual({ ok: false, error: "event_not_applicable" });
 
     // 再送は最初の受付のまま (企画が終わっても付け替えない)。
     at(T0 + 4 * HOUR);
     const resent = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
-    expect(resent).toMatchObject({ ok: true, created: false, receipt: { event: { id: created.event.id } } });
+    expect(await resent).toMatchObject({ ok: true, created: false, receipt: { event: { id: created.event.id } } });
     const after = intake.submit({
       actor: { kind: "operator", platform: "discord", companyId: null, platformUserId: NECO }, clientKey: "d1", project: "Cc",
       whatHappened: "壊れた", reproSteps: "",
     });
-    expect(after).toMatchObject({ ok: true, receipt: { event: null } });
+    expect(await after).toMatchObject({ ok: true, receipt: { event: null } });
 
     expect(reports.list({ event: created.event.id }, 50, 0).rows.map((row) => row.id)).toEqual([linked.receipt.id]);
     expect(reports.list({ event: "" }, 50, 0).total).toBe(5);

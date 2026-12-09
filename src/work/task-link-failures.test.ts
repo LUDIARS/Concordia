@@ -10,12 +10,12 @@ function repo() {
 }
 
 describe("task link failures", () => {
-  it("keeps the latest reason per reference and only the most recent few", () => {
+  it("keeps the latest reason per reference and only the most recent few", async () => {
     const r = repo();
-    recordTaskLinkFailure(r.sessions, "s", { task_reference: "actio:A", reason: "not_found", at: 1 });
-    recordTaskLinkFailure(r.sessions, "s", { task_reference: "actio:A", reason: "task_out_of_scope", at: 2 });
+    await recordTaskLinkFailure(r.sessions, "s", { task_reference: "actio:A", reason: "not_found", at: 1 });
+    await recordTaskLinkFailure(r.sessions, "s", { task_reference: "actio:A", reason: "task_out_of_scope", at: 2 });
     expect(readTaskLinkFailures(r.metadata())).toEqual([{ task_reference: "actio:A", reason: "task_out_of_scope", at: 2 }]);
-    for (const id of ["B", "C", "D", "E"]) recordTaskLinkFailure(r.sessions, "s", { task_reference: `actio:${id}`, reason: "not_found", at: 3 });
+    for (const id of ["B", "C", "D", "E"]) await recordTaskLinkFailure(r.sessions, "s", { task_reference: `actio:${id}`, reason: "not_found", at: 3 });
     expect(readTaskLinkFailures(r.metadata()).map((item) => item.task_reference)).toEqual(["actio:B", "actio:C", "actio:D", "actio:E"]);
     expect(JSON.parse(r.metadata()).keep).toBe(1);
   });

@@ -73,6 +73,21 @@ describe("legacy synchronous access next to the database port", () => {
     expect(await keys(port)).toEqual(["after", "port", "port2"]);
   });
 
+  it("lets a reader's continuation finish its direct calls before a transaction asked for in the same turn begins", async () => {
+    const { db, port } = openPair();
+    // 口の読み取りを待ってから同期の repo を呼ぶ処理 (移行の途中によくある形) と、 同じ回に頼まれた
+    // トランザクション。 BEGIN が頼まれた場で出ると、 読み取りの続きが開いたトランザクションの間に走って止められる。
+    const reader = (async () => {
+      await keys(port);
+      db.prepare("INSERT INTO kv (key, value) VALUES (?, ?)").run("legacy", "1");
+    })();
+    const written = port.transaction(async (tx) => {
+      await tx.exec("INSERT INTO kv (key, value) VALUES ('port', '1')");
+    }, { mode: "write" });
+    await Promise.all([reader, written]);
+    expect(await keys(port)).toEqual(["legacy", "port"]);
+  });
+
   it("refuses the raw connection inside the transaction callback and rolls the transaction back", async () => {
     const { db, port } = openPair();
     await expect(port.transaction(async (tx) => {

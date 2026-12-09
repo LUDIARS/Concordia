@@ -29,6 +29,7 @@ function runtimeFor(row: SessionRow, prState: "open" | "merged" = "merged") {
   const db = makeTestDb();
   const appendEvent = vi.fn();
   const sessions = {
+    transaction(run: (tx: unknown) => unknown) { return run(this); },
     findSession: vi.fn(() => row),
     appendEvent,
     mergeMetadata: vi.fn((_id: string, patch: Record<string, unknown>) => {

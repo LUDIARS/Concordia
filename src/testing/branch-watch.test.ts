@@ -48,7 +48,7 @@ describe("startBranchWatch", () => {
     vi.useRealTimers();
   });
 
-  it("branch 変化 → 通知が emit される", () => {
+  it("branch 変化 → 通知が emit される", async () => {
     const notifyCalls: Array<{ sessionId: string; text: string }> = [];
     let branch = "main";
 
@@ -63,12 +63,12 @@ describe("startBranchWatch", () => {
     });
 
     // 初観測 (first tick — prev が undefined なのでスキップ)
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(notifyCalls).toHaveLength(0);
 
     // branch 変化 → 通知すべき
     branch = "feat/new";
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
     expect(notifyCalls).toHaveLength(1);
     expect(notifyCalls[0]!.sessionId).toBe("s1");
@@ -78,7 +78,7 @@ describe("startBranchWatch", () => {
     watcher.stop();
   });
 
-  it("claim 保持中の session → 通知されない", () => {
+  it("claim 保持中の session → 通知されない", async () => {
     const notifyCalls: Array<unknown> = [];
     let branch = "main";
 
@@ -94,17 +94,17 @@ describe("startBranchWatch", () => {
     });
 
     // 初観測
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     // branch 変化 + claim あり → 通知なし
     branch = "feat/new";
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
     expect(notifyCalls).toHaveLength(0);
 
     watcher.stop();
   });
 
-  it("相談窓口のセッション (isExempt) → 通知されない", () => {
+  it("相談窓口のセッション (isExempt) → 通知されない", async () => {
     const notifyCalls: Array<unknown> = [];
     let branch = "main";
     const sessions = fakeSessionsRepo(() => [
@@ -118,15 +118,15 @@ describe("startBranchWatch", () => {
       intervalMs: 1_000,
       isExempt: (session) => session.repo_path.startsWith("E:/Document/Consult/"),
     });
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     branch = "feat/new";
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     // 相談のセッションには出さず、 開発のセッションには出す。
     expect(notifyCalls).toEqual(["dev"]);
     watcher.stop();
   });
 
-  it("クールダウン内の再変化 → 通知されない", () => {
+  it("クールダウン内の再変化 → 通知されない", async () => {
     const notifyCalls: Array<unknown> = [];
     let branch = "main";
 
@@ -141,22 +141,22 @@ describe("startBranchWatch", () => {
     });
 
     // 初観測
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
     // 1 回目の branch 変化 → 通知される
     branch = "feat/a";
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(notifyCalls).toHaveLength(1);
 
     // クールダウン内 (1 秒後) に再変化 → 通知されない
     branch = "main";
-    vi.advanceTimersByTime(1_000);
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(notifyCalls).toHaveLength(1); // 通知追加なし
 
     watcher.stop();
   });
 
-  it("branch 不変 → 何も起きない", () => {
+  it("branch 不変 → 何も起きない", async () => {
     const notifyCalls: Array<unknown> = [];
 
     // branch は常に "main" のまま変化しない
@@ -171,7 +171,7 @@ describe("startBranchWatch", () => {
     });
 
     // 複数回ティックしても branch が変わらないので通知なし
-    vi.advanceTimersByTime(5_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(notifyCalls).toHaveLength(0);
 
     watcher.stop();

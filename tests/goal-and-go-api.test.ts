@@ -4,7 +4,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 describe("/v1/sessions/:id/goal-and-go", () => {
   it("persists an explicit opt-in and preserves other session metadata", async () => {
     const env = await makeTestApp();
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "gng-1",
       provider: "codex-cli",
       repo_path: "/work/project",
@@ -31,7 +31,7 @@ describe("/v1/sessions/:id/goal-and-go", () => {
     const fetched = await env.app.request("/v1/sessions/gng-1/goal-and-go");
     expect(fetched.status).toBe(200);
     expect(await fetched.json()).toMatchObject({ goal_and_go: { enabled: true } });
-    expect(JSON.parse(env.repo.findSession("gng-1")!.metadata!)).toMatchObject({
+    expect(JSON.parse((await env.repo.findSession("gng-1"))!.metadata!)).toMatchObject({
       role_label: "実装担当",
       goal_and_go: { enabled: true },
     });
@@ -39,7 +39,7 @@ describe("/v1/sessions/:id/goal-and-go", () => {
 
   it("rejects an invalid flag and returns 404 for an unknown session", async () => {
     const env = await makeTestApp();
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "gng-2",
       provider: "claude-code",
       repo_path: "/work/project",

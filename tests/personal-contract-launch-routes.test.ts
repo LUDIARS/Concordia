@@ -130,8 +130,8 @@ describe("personal contract launch routes", () => {
   });
 
   describe("POST /v1/sessions/:id/fork", () => {
-    beforeEach(() => {
-      env.repo.insertSession({
+    beforeEach(async () => {
+      await env.repo.insertSession({
         id: "parent", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
         started_at: Math.floor(Date.now() / 1000), last_seen_at: Math.floor(Date.now() / 1000), transcript_path: null,
         metadata: null,
@@ -150,8 +150,8 @@ describe("personal contract launch routes", () => {
   });
 
   describe("POST /v1/sessions/:id/inject (source web-ui)", () => {
-    beforeEach(() => {
-      env.repo.insertSession({
+    beforeEach(async () => {
+      await env.repo.insertSession({
         id: "target", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
         started_at: Math.floor(Date.now() / 1000), last_seen_at: Math.floor(Date.now() / 1000), transcript_path: null,
         metadata: null,

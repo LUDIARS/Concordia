@@ -27,6 +27,8 @@ function harness(options: { metadata?: string | null } = {}) {
       timers.shift();
       state.elapsed = next.at;
       next.run();
+      // 判定は口を await してから次の timer を張るので、 張り終わるのを待ってから次を見る。
+      await new Promise((resolve) => setImmediate(resolve));
     }
     state.elapsed = target;
     await new Promise((resolve) => setImmediate(resolve));

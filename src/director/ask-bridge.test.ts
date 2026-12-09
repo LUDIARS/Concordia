@@ -170,7 +170,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     const questionId = h.posted[0]!.question_id;
 
-    const result = answerPendingQuestion(
+    const result = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: questionId, answer_index: 1 },
@@ -193,7 +193,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     const questionId = h.posted[0]!.question_id;
 
-    const result = answerPendingQuestion(
+    const result = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: questionId, answer_indices: [1, 2] },
@@ -212,7 +212,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     const questionId = h.posted[0]!.question_id;
 
-    answerPendingQuestion(
+    await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: questionId, other_text: "push は保留。スコープは維持で。" },
@@ -238,7 +238,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     expect(h.posted).toHaveLength(2);
 
-    const firstResult = answerPendingQuestion(
+    const firstResult = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: h.posted[0]!.question_id, answer_index: 0 },
@@ -252,7 +252,7 @@ describe("DirectorAskBridge", () => {
       false,
     );
 
-    const secondResult = answerPendingQuestion(
+    const secondResult = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: h.posted[1]!.question_id, answer_index: 0 },
@@ -301,7 +301,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     const questionId = h.posted[0]!.question_id;
     h.stops[1]!();
-    const answer = answerPendingQuestion(
+    const answer = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: questionId, answer_index: 0 },
@@ -344,7 +344,7 @@ describe("DirectorAskBridge", () => {
       { question_id: questionId, answer_index: 99 },
     );
 
-    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect(await result).toMatchObject({ ok: false, status: 400 });
     const decision = h.repo.listDecisions(directorCase.id)[0]!;
     expect(decision.human_answer).toBeNull();
     expect(h.service.getCase(directorCase.id)?.steps[0]?.status).toBe("blocked");
@@ -359,7 +359,7 @@ describe("DirectorAskBridge", () => {
     vi.advanceTimersByTime(BUNDLE_DELAY_MS + 10);
     h.service.updateStep({ case_id: directorCase.id, step_id: step.id, status: "cancelled" });
 
-    const result = answerPendingQuestion(
+    const result = await answerPendingQuestion(
       { sessions: { findSession: () => ({}), appendEvent: () => {} }, questions: questionStoreFromRepo(h.questions) },
       SESSION_ID,
       { question_id: h.posted[0]!.question_id, answer_index: 0 },

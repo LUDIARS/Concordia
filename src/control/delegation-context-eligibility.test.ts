@@ -38,9 +38,9 @@ describe("delegation context eligibility", () => {
     const verified = await allowDelegationDomainPreamble({ ...deps, resolveLinks: async () => ({ praeforma: "", anatomia: "http://an", anatomiaProjectId: "r", anatomiaBaseUrl: "http://an" }) } as never,
       "s", "E:/repo-other-worktree");
     expect(verified).toEqual(expect.objectContaining({ projectId: "r", baseUrl: "http://an" }));
-    expect(verified?.isCurrent()).toBe(true);
+    expect(await verified?.isCurrent()).toBe(true);
     current = { ...session, branch: "feat/changed" };
-    expect(verified?.isCurrent()).toBe(false);
+    expect(await verified?.isCurrent()).toBe(false);
     current = session;
     expect(await allowDelegationDomainPreamble(deps as never, "s", "E:/other-repo")).toBeNull();
   });

@@ -4,7 +4,7 @@ import { eventBus, type ConcordiaEvent } from "../src/events.js";
 
 async function setup() {
   const env = await makeTestApp();
-  for (const id of ["plan-a","plan-b"]) env.repo.insertSession({id,provider:"claude-code",repo_path:"/project",repo_origin:null,branch:"main",host:"test",started_at:1,last_seen_at:1,transcript_path:null,metadata:null});
+  for (const id of ["plan-a","plan-b"]) await env.repo.insertSession({id,provider:"claude-code",repo_path:"/project",repo_origin:null,branch:"main",host:"test",started_at:1,last_seen_at:1,transcript_path:null,metadata:null});
   const post = (session: string, request: string | undefined, question = "approve this plan") => env.app.request(`/v1/sessions/${session}/pending-question`, {
     method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:"plan_approval",provider_request_id:request,question,options:["approve","reject"]}),
   });

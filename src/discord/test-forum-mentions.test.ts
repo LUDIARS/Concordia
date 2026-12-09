@@ -33,12 +33,12 @@ describe("collectSessionOperators", () => {
 });
 
 describe("resolveSessionMentions", () => {
-  it("resolves each distinct session once and maps failures to empty lists", () => {
+  it("resolves each distinct session once and maps failures to empty lists", async () => {
     const recentEvents = vi.fn((sessionId: string) => {
       if (sessionId === "sess-err") throw new Error("gone");
       return [injectEvent("discord:111:ch:msg")];
     });
-    const mentions = resolveSessionMentions(recentEvents, ["sess-1", "sess-1", "sess-err"]);
+    const mentions = await resolveSessionMentions(recentEvents, ["sess-1", "sess-1", "sess-err"]);
     expect(recentEvents).toHaveBeenCalledTimes(2);
     expect(mentions.get("sess-1")).toEqual(["111"]);
     expect(mentions.get("sess-err")).toEqual([]);

@@ -95,7 +95,7 @@ describe("起動時の依頼文の配送監視", () => {
     async (kind) => {
       const h = harness();
       h.state.userTexts = ["[Cc Session policy] 作業ポリシー"];
-      h.watch.onEvent("child", kind, { source: BRIEF.source, event_type: "session.inject", reason: "hold_expired" });
+      await h.watch.onEvent("child", kind, { source: BRIEF.source, event_type: "session.inject", reason: "hold_expired" });
       await h.advance(LAUNCH_BRIEF_LOSS_GRACE_SEC);
       expect(h.state.resends).toHaveLength(1);
       expect(h.state.parents).toHaveLength(1);
@@ -104,14 +104,14 @@ describe("起動時の依頼文の配送監視", () => {
 
   it("起動時の案内など別の inject の喪失では再送しない", async () => {
     const h = harness();
-    h.watch.onEvent("child", "lictor.inject.dropped", { source: "session-work-policy", reason: "hold_expired" });
+    await h.watch.onEvent("child", "lictor.inject.dropped", { source: "session-work-policy", reason: "hold_expired" });
     await h.advance(LAUNCH_BRIEF_LOSS_GRACE_SEC);
     expect(h.state.resends).toEqual([]);
   });
 
-  it("終了中の破棄は再送せずに知らせて終える", () => {
+  it("終了中の破棄は再送せずに知らせて終える", async () => {
     const h = harness();
-    h.watch.onEvent("child", "lictor.inject.dropped", { source: BRIEF.source, reason: "session_ending" });
+    await h.watch.onEvent("child", "lictor.inject.dropped", { source: BRIEF.source, reason: "session_ending" });
     expect(h.state.resends).toEqual([]);
     expect(h.state.parents).toHaveLength(1);
     expect(h.watch.isTracking("child")).toBe(false);
@@ -119,7 +119,7 @@ describe("起動時の依頼文の配送監視", () => {
 
   it("引数で渡せなかったときは知らせ、 打鍵経路を待ってから未着なら再送する", async () => {
     const h = harness();
-    h.watch.onEvent("child", "lictor.initial_prompt.fallback", { reason: "stage-failed", provider: "claude" });
+    await h.watch.onEvent("child", "lictor.initial_prompt.fallback", { reason: "stage-failed", provider: "claude" });
     expect(h.state.parents[0]).toContain("stage-failed");
     expect(h.state.removed).toEqual(["/tmp/staged.md"]);
     await h.advance(LAUNCH_BRIEF_LOSS_GRACE_SEC);
@@ -128,9 +128,9 @@ describe("起動時の依頼文の配送監視", () => {
     expect(h.state.resends).toHaveLength(1);
   });
 
-  it.each(["provider-unsupported", "file-too-large"])("想定内の fallback (%s) は知らせない", (reason) => {
+  it.each(["provider-unsupported", "file-too-large"])("想定内の fallback (%s) は知らせない", async (reason) => {
     const h = harness();
-    h.watch.onEvent("child", "lictor.initial_prompt.fallback", { reason });
+    await h.watch.onEvent("child", "lictor.initial_prompt.fallback", { reason });
     expect([h.state.threads, h.state.parents]).toEqual([[], []]);
     expect(h.watch.isTracking("child")).toBe(true);
   });
@@ -138,7 +138,7 @@ describe("起動時の依頼文の配送監視", () => {
   it("起動直後の保留は上限まで期限を延ばす", async () => {
     const h = harness();
     for (let i = 0; i <= LAUNCH_BRIEF_MAX_HOLD_EXTENSIONS; i++) {
-      h.watch.onEvent("child", "lictor.inject.held_startup", { held_count: 1 });
+      await h.watch.onEvent("child", "lictor.inject.held_startup", { held_count: 1 });
       if (i < LAUNCH_BRIEF_MAX_HOLD_EXTENSIONS) {
         await h.advance(LAUNCH_BRIEF_DEADLINE_SEC - 1);
         expect(h.state.resends).toEqual([]);
@@ -150,7 +150,7 @@ describe("起動時の依頼文の配送監視", () => {
 
   it("委託は全文ファイルを再送し、 そのファイルは消さない", async () => {
     const h = harness({ text: "第 1 段", promptFilePath: "/prompts/full.md", stagedFilePath: null, source: "auto:launch-brief" });
-    h.watch.onEvent("child", "lictor.inject.unsubmitted", { source: "delegation-prompt" });
+    await h.watch.onEvent("child", "lictor.inject.unsubmitted", { source: "delegation-prompt" });
     await h.advance(LAUNCH_BRIEF_LOSS_GRACE_SEC);
     expect(h.state.resends[0]!.text).toBe(`${LAUNCH_BRIEF_RESEND_HEADER}委託の全文\n報告の手順`);
     expect(h.state.removed).toEqual([]);

@@ -23,7 +23,7 @@ describe("POST /v1/sessions/:id/event kind=desktop_plan", () => {
     expect(await send(plan)).toEqual({ ok: true, plan: { status: "作業中 (1/2): 調べる", posted: false, drop_reason: null } });
     expect(await send({ tool: "wrap_up", input: { recap: "直しました。" } })).toEqual({ ok: true, plan: { status: "完了", posted: false, drop_reason: "progress_status" } });
 
-    const metadata = JSON.parse(env.repo.findSession("agy1")!.metadata ?? "{}");
+    const metadata = JSON.parse((await env.repo.findSession("agy1"))!.metadata ?? "{}");
     expect(metadata.desktop_plan).toMatchObject({ phase: "summary", status: "完了" });
     const tasks = await (await env.app.request("/v1/sessions/agy1/tasks")).json() as { items: Array<{ task_text: string; status: string }> };
     expect(tasks.items.map((task) => [task.task_text, task.status])).toEqual([["調べる", "completed"], ["直す", "completed"]]);

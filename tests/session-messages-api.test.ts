@@ -3,7 +3,7 @@ import { makeTestApp } from "./helpers/test-app.js";
 
 async function makeEnv() {
   const env = await makeTestApp();
-  env.repo.insertSession({
+  await env.repo.insertSession({
     id: "message-session",
     provider: "claude-code",
     repo_path: "/workspace/project",
@@ -21,22 +21,22 @@ async function makeEnv() {
 describe("session messages API", () => {
   it("returns durable turn state even when it is older than the initial history page", async () => {
     const env = await makeEnv();
-    const status = env.sessionMessages.upsert({session_id:"message-session",ts:1,author_type:"system",author_label:"Status",content:"working",dedupe_key:"response-turn:current",metadata:{response_turn:true,turn_status:"started",started_at:1}}).row;
-    env.sessionMessages.upsert({session_id:"message-session",ts:2,author_type:"user",author_label:"User",content:"newer"});
+    const status = (await env.sessionMessages.upsert({session_id:"message-session",ts:1,author_type:"system",author_label:"Status",content:"working",dedupe_key:"response-turn:current",metadata:{response_turn:true,turn_status:"started",started_at:1}})).row;
+    await env.sessionMessages.upsert({session_id:"message-session",ts:2,author_type:"user",author_label:"User",content:"newer"});
     const res = await env.app.request("/v1/sessions/message-session/messages?limit=1");
     const body = await res.json();
     expect(body.messages).toContainEqual(expect.objectContaining({id:status.id,metadata:expect.objectContaining({turn_status:"started"})}));
   });
   it("lists messages with validated cursor pagination", async () => {
     const env = await makeEnv();
-    const first = env.sessionMessages.upsert({
+    const first = (await env.sessionMessages.upsert({
       session_id: "message-session",
       ts: 1,
       author_type: "user",
       author_label: "User",
       content: "first",
-    }).row;
-    env.sessionMessages.upsert({
+    })).row;
+    await env.sessionMessages.upsert({
       session_id: "message-session",
       ts: 2,
       author_type: "assistant",
@@ -62,13 +62,13 @@ describe("session messages API", () => {
 
   it("keeps read cursors bounded by the session and monotonic", async () => {
     const env = await makeEnv();
-    const latest = env.sessionMessages.upsert({
+    const latest = (await env.sessionMessages.upsert({
       session_id: "message-session",
       ts: 1,
       author_type: "user",
       author_label: "User",
       content: "only",
-    }).row;
+    })).row;
 
     const tooLarge = await env.app.request("/v1/sessions/message-session/messages/read", {
       method: "POST",

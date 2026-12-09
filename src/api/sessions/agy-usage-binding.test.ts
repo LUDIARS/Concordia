@@ -48,7 +48,7 @@ describe("captureAgyUsageBinding", () => {
       })));
     await captureAgyUsageBinding(repo, session, request, async (path) => path);
     expect(cancel).toHaveBeenCalledOnce();
-    expect(JSON.parse(repo.findSession(session.id)?.metadata ?? "{}")).toEqual({
+    expect(JSON.parse((await repo.findSession(session.id))?.metadata ?? "{}")).toEqual({
       lictor_port: 12345, [AGY_USAGE_BINDINGS]: [{ id, startedAtMs: session.started_at * 1000 - 250 }],
     });
     expect(updateMetadata).toHaveBeenCalledOnce();

@@ -24,8 +24,8 @@ afterEach(async () => {
 function repoWith(rows: Record<string, { metadata: string | null }>): SessionsRepo {
   return {
     findSession: (id: string) => rows[id] ?? null,
-    incrementWsClients: () => 1,
-    decrementWsClients: () => 0,
+    incrementWsClients: async () => 1,
+    decrementWsClients: async () => 0,
   } as unknown as SessionsRepo;
 }
 

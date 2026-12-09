@@ -11,7 +11,7 @@ import type {SidecarPacket} from "./packet.js";
 const packet:SidecarPacket={task_reference:"actio:task",request_version:1,authorization_ref:"discord:human",repo_path:"/repo",origin:"https://example.test/repo",base_commit:"a".repeat(40),child_branch:"feature/task",objective:"Change a label",design_refs:["spec/design"],editable_paths:["src/label"],acceptance:["Label matches"],forbidden:[],open_questions:[],verification:"tests authorized separately",completion_scope:"commit",budget:{max_minutes:20}};
 async function setup(){const db=makeTestDb();const runs=new DelegationRepo(testDbPort(db));const residents=new ResidentSidecarRepo(db);
   const rows=new Map<string,SessionRow>(["parent","child"].map(id=>[id,{id,status:"active",metadata:"{}",provider:"codex-cli",repo_path:"/repo",branch:"feature/task"} as SessionRow]));
-  const sessions={findSession:(id:string)=>rows.get(id) ?? null,mergeMetadata:(id:string,patch:object)=>{const row=rows.get(id)!;row.metadata=JSON.stringify({...JSON.parse(row.metadata ?? "{}"),...patch});},appendEvent:vi.fn()} as unknown as SessionsRepo;
+  const sessions={transaction(run: (tx: unknown) => unknown) { return run(this); }, findSession:(id:string)=>rows.get(id) ?? null,mergeMetadata:(id:string,patch:object)=>{const row=rows.get(id)!;row.metadata=JSON.stringify({...JSON.parse(row.metadata ?? "{}"),...patch});},appendEvent:vi.fn()} as unknown as SessionsRepo;
   const ports:ResidentSidecarPorts={residents,runs,sessions,now:()=>1000,deliver:vi.fn().mockResolvedValue("unknown"),prepareRequest:async(input,id)=>{
     await runs.createRun({id,template_id:null,call_name:"sol-mid",target_provider:"codex",parent_session_id:"parent",args:{taskflow_reference:"actio:sealed"},rendered_prompt:"Read Actio task",prompt_file_path:"prompt",spawn_pid:null,spawn_command:null,triggered_by:null,status:"pending"});return {ok:true,text:"Read Actio task"};}};
   const reserved=prepareResidentChild(ports,{parentId:"parent",packet,organization:"",model:"gpt-6.1-sol"});
@@ -61,8 +61,8 @@ describe("SC-LIFE resident requests and generation ownership",() => {
     expect(ports.residents.result(reserved.receipt.run_id,child.generation)).toBe(false);expect(child.current_run_id).toBe(receipt?.run_id);
   });
   it("never overwrites or stops a foreign generation",async ()=>{
-    const {ports,rows,reserved}=await setup();ports.sessions.mergeMetadata("child",{cc_resident_child:{id:"foreign",generation:"foreign",parentId:"other"}});
-    const before=rows.get("child")!.metadata;await reconcileResidentSidecars(ports);closeResidentSidecar(ports,reserved.child,"stop");
+    const {ports,rows,reserved}=await setup();await ports.sessions.mergeMetadata("child",{cc_resident_child:{id:"foreign",generation:"foreign",parentId:"other"}});
+    const before=rows.get("child")!.metadata;await reconcileResidentSidecars(ports);await closeResidentSidecar(ports,reserved.child,"stop");
     expect(rows.get("child")!.metadata).toBe(before);expect(ports.sessions.appendEvent).not.toHaveBeenCalled();
   });
   it("closes through normal lifecycle on parent end and retains work results",async ()=>{

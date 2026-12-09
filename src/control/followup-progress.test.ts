@@ -65,13 +65,13 @@ describe("followupActivityFingerprint", () => {
 });
 
 describe("recordFollowupProgress", () => {
-  it("初回と変化した回は changed、同じ回は unchanged として数える", () => {
+  it("初回と変化した回は changed、同じ回は unchanged として数える", async () => {
     const { repo, metadata } = fakeRepo();
-    expect(recordFollowupProgress(repo, "s", "a", 1)).toEqual({ changed: true, unchangedCount: 0 });
-    expect(recordFollowupProgress(repo, "s", "a", 2)).toEqual({ changed: false, unchangedCount: 1 });
-    expect(recordFollowupProgress(repo, "s", "a", 3)).toEqual({ changed: false, unchangedCount: 2 });
+    expect(await recordFollowupProgress(repo, "s", "a", 1)).toEqual({ changed: true, unchangedCount: 0 });
+    expect(await recordFollowupProgress(repo, "s", "a", 2)).toEqual({ changed: false, unchangedCount: 1 });
+    expect(await recordFollowupProgress(repo, "s", "a", 3)).toEqual({ changed: false, unchangedCount: 2 });
     expect(metadata()[FOLLOWUP_PROGRESS_KEY]).toEqual({ fingerprint: "a", unchanged_count: 2, last_checked_at: 3, last_changed_at: 1 });
-    expect(recordFollowupProgress(repo, "s", "b", 4, "unknown")).toEqual({ changed: true, unchangedCount: 0 });
+    expect(await recordFollowupProgress(repo, "s", "b", 4, "unknown")).toEqual({ changed: true, unchangedCount: 0 });
     expect(readFollowupProgress(JSON.stringify(metadata()))?.state).toBe("unknown");
     expect(metadata().keep).toBe(1);
   });

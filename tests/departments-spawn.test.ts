@@ -71,7 +71,7 @@ describe("department-aware spawn", () => {
       }),
     });
     expect(start.status).toBe(200);
-    expect(env.repo.findSession("dept-session")?.department_id).toBe(ops.id);
+    expect((await env.repo.findSession("dept-session"))?.department_id).toBe(ops.id);
 
     const listed = await env.app.request(`/v1/sessions?department_id=${ops.id}`);
     const body = await listed.json() as { sessions: Array<{ id: string; department_id: string | null }> };
@@ -130,7 +130,7 @@ describe("department-aware spawn", () => {
         metadata: { concordia_spawn_id: spawnCalls[0]?.spawnId },
       }),
     });
-    expect(env.repo.findSession("team-session")).toMatchObject({ team_id: team.id, department_id: dev.id });
+    expect(await env.repo.findSession("team-session")).toMatchObject({ team_id: team.id, department_id: dev.id });
   });
 
   it("leaves spawns without a department unassigned (CC-DEPT-INV-08)", async () => {
@@ -147,7 +147,7 @@ describe("department-aware spawn", () => {
         metadata: { concordia_spawn_id: spawnCalls[0]?.spawnId },
       }),
     });
-    expect(env.repo.findSession("plain-session")?.department_id ?? null).toBeNull();
+    expect((await env.repo.findSession("plain-session"))?.department_id ?? null).toBeNull();
   });
 });
 

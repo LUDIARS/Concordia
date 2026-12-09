@@ -15,30 +15,30 @@ function repoWith(metadata: string | null): SessionsRepo {
 const repoWithoutSession = { findSession: () => null } as unknown as SessionsRepo;
 
 describe("sessionEnrollmentMatches", () => {
-  it("spawn 由来セッションは一致する enrollment を要求する", () => {
+  it("spawn 由来セッションは一致する enrollment を要求する", async () => {
     const repo = repoWith(JSON.stringify({ concordia_spawn_id: "spawn-secret" }));
 
-    expect(sessionEnrollmentMatches(repo, "s1", "spawn-secret")).toBe(true);
-    expect(sessionEnrollmentMatches(repo, "s1", "wrong-secret")).toBe(false);
-    expect(sessionEnrollmentMatches(repo, "s1", "")).toBe(false);
+    expect(await sessionEnrollmentMatches(repo, "s1", "spawn-secret")).toBe(true);
+    expect(await sessionEnrollmentMatches(repo, "s1", "wrong-secret")).toBe(false);
+    expect(await sessionEnrollmentMatches(repo, "s1", "")).toBe(false);
   });
 
-  it("spawn 由来でないセッションは enrollment を要求しない", () => {
+  it("spawn 由来でないセッションは enrollment を要求しない", async () => {
     // 手動起動の Lictor セッション: 配られた秘密が無いので提示しようがない。
-    expect(sessionEnrollmentMatches(repoWith(JSON.stringify({ host: "local" })), "s2", "")).toBe(true);
-    expect(sessionEnrollmentMatches(repoWith(null), "s3", "")).toBe(true);
+    expect(await sessionEnrollmentMatches(repoWith(JSON.stringify({ host: "local" })), "s2", "")).toBe(true);
+    expect(await sessionEnrollmentMatches(repoWith(null), "s3", "")).toBe(true);
   });
 
-  it("壊れた metadata を enrollment 無しのセッションへ降格しない", () => {
-    expect(sessionEnrollmentMatches(repoWith("{ not json"), "s4", "")).toBe(false);
-    expect(sessionEnrollmentMatches(repoWith("[]"), "s5", "")).toBe(false);
-    expect(sessionEnrollmentMatches(repoWith(JSON.stringify({ concordia_spawn_id: " " })), "s6", "")).toBe(false);
-    expect(sessionEnrollmentMatches(repoWith(JSON.stringify({ concordia_spawn_id: 123 })), "s7", "")).toBe(false);
+  it("壊れた metadata を enrollment 無しのセッションへ降格しない", async () => {
+    expect(await sessionEnrollmentMatches(repoWith("{ not json"), "s4", "")).toBe(false);
+    expect(await sessionEnrollmentMatches(repoWith("[]"), "s5", "")).toBe(false);
+    expect(await sessionEnrollmentMatches(repoWith(JSON.stringify({ concordia_spawn_id: " " })), "s6", "")).toBe(false);
+    expect(await sessionEnrollmentMatches(repoWith(JSON.stringify({ concordia_spawn_id: 123 })), "s7", "")).toBe(false);
   });
 
-  it("存在しないセッションの claim は拒否する", () => {
-    expect(sessionEnrollmentMatches(repoWithoutSession, "missing", "anything")).toBe(false);
-    expect(sessionEnrollmentMatches(repoWithoutSession, "missing", "")).toBe(false);
+  it("存在しないセッションの claim は拒否する", async () => {
+    expect(await sessionEnrollmentMatches(repoWithoutSession, "missing", "anything")).toBe(false);
+    expect(await sessionEnrollmentMatches(repoWithoutSession, "missing", "")).toBe(false);
   });
 });
 
@@ -49,24 +49,24 @@ describe("sessionEnrollmentMatches", () => {
  * 「enrollment の破損」と読み違える原因になっていた。
  */
 describe("classifySessionClaim", () => {
-  it("セッション行が無い claim は unknown-session (認証失敗ではない)", () => {
-    expect(classifySessionClaim(repoWithoutSession, "not-a-session-id", "")).toBe("unknown-session");
-    expect(classifySessionClaim(repoWithoutSession, "not-a-session-id", "anything")).toBe("unknown-session");
+  it("セッション行が無い claim は unknown-session (認証失敗ではない)", async () => {
+    expect(await classifySessionClaim(repoWithoutSession, "not-a-session-id", "")).toBe("unknown-session");
+    expect(await classifySessionClaim(repoWithoutSession, "not-a-session-id", "anything")).toBe("unknown-session");
   });
 
-  it("秘密が合わない claim は enrollment-mismatch", () => {
+  it("秘密が合わない claim は enrollment-mismatch", async () => {
     const repo = repoWith(JSON.stringify({ concordia_spawn_id: "spawn-secret" }));
-    expect(classifySessionClaim(repo, "s1", "wrong-secret")).toBe("enrollment-mismatch");
-    expect(classifySessionClaim(repo, "s1", "")).toBe("enrollment-mismatch");
+    expect(await classifySessionClaim(repo, "s1", "wrong-secret")).toBe("enrollment-mismatch");
+    expect(await classifySessionClaim(repo, "s1", "")).toBe("enrollment-mismatch");
   });
 
-  it("壊れた metadata は enrollment-mismatch (無 enrollment へ降格しない)", () => {
-    expect(classifySessionClaim(repoWith("{ not json"), "s4", "")).toBe("enrollment-mismatch");
+  it("壊れた metadata は enrollment-mismatch (無 enrollment へ降格しない)", async () => {
+    expect(await classifySessionClaim(repoWith("{ not json"), "s4", "")).toBe("enrollment-mismatch");
   });
 
-  it("正当な claim は accepted", () => {
+  it("正当な claim は accepted", async () => {
     const repo = repoWith(JSON.stringify({ concordia_spawn_id: "spawn-secret" }));
-    expect(classifySessionClaim(repo, "s1", "spawn-secret")).toBe("accepted");
-    expect(classifySessionClaim(repoWith(null), "s3", "")).toBe("accepted");
+    expect(await classifySessionClaim(repo, "s1", "spawn-secret")).toBe("accepted");
+    expect(await classifySessionClaim(repoWith(null), "s3", "")).toBe("accepted");
   });
 });

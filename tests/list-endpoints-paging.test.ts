@@ -10,9 +10,9 @@ import { makeTestApp } from "./helpers/test-app.js";
 import type { TestAppEnv } from "./helpers/test-app.js";
 
 /** プロンプト全文級 metadata を持つセッションを n 件積む。 */
-function seedSessions(env: TestAppEnv, n: number): void {
+async function seedSessions(env: TestAppEnv, n: number): Promise<void> {
   for (let i = 0; i < n; i += 1) {
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: `s-${String(i).padStart(3, "0")}`,
       provider: "claude-code",
       repo_path: "/x",
@@ -52,7 +52,7 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
   beforeEach(async () => { env = await makeTestApp(); });
 
   it("limit / offset を尊重し、 使った値を応答へ返す", async () => {
-    seedSessions(env, 12);
+    await seedSessions(env, 12);
 
     const first = await env.app.request("/v1/sessions?limit=5");
     const firstJson = await first.json() as any;
@@ -70,7 +70,7 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
   });
 
   it("不正な limit は既定へ丸め、 上限を超えない", async () => {
-    seedSessions(env, 3);
+    await seedSessions(env, 3);
     const r = await env.app.request("/v1/sessions?limit=abc");
     const j = await r.json() as any;
     expect(j.limit).toBe(200);
@@ -80,7 +80,7 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
   });
 
   it("空の limit / offset は未指定として扱う (1 件に潰れない)", async () => {
-    seedSessions(env, 3);
+    await seedSessions(env, 3);
     const r = await env.app.request("/v1/sessions?limit=&offset=");
     const j = await r.json() as any;
     expect(j.limit).toBe(200);
@@ -89,7 +89,7 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
   });
 
   it("既定ではプロンプト全文級の metadata を落とし、 落としたキーを申告する", async () => {
-    seedSessions(env, 1);
+    await seedSessions(env, 1);
     const r = await env.app.request("/v1/sessions");
     const j = await r.json() as any;
     const s = j.sessions[0];
@@ -103,7 +103,7 @@ describe("GET /v1/sessions のページングと metadata 縮小", () => {
   });
 
   it("?metadata=full なら全文を返す", async () => {
-    seedSessions(env, 1);
+    await seedSessions(env, 1);
     const r = await env.app.request("/v1/sessions?metadata=full");
     const s = ((await r.json()) as any).sessions[0];
     expect(s.metadata.discord_startup_task).toHaveLength(2_000);

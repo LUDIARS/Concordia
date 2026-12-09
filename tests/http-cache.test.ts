@@ -7,8 +7,8 @@ const OLD_HTTP_CACHE = process.env.CONCORDIA_HTTP_CACHE_ENABLED;
 const OLD_REDIS = process.env.CONCORDIA_REDIS_ENABLED;
 const OLD_MONITOR_TTL = process.env.CONCORDIA_HTTP_CACHE_MONITOR_TTL_MS;
 
-function seedSession(repo: SessionsRepo, id: string): void {
-  repo.insertSession({
+async function seedSession(repo: SessionsRepo, id: string): Promise<void> {
+  await repo.insertSession({
     id,
     provider: "claude-code",
     repo_path: `/repo/${id}`,
@@ -41,14 +41,14 @@ describe("Concordia HTTP cache", () => {
 
   it("serves configured GET endpoints from the in-process layer before Redis", async () => {
     const env = await makeTestApp();
-    seedSession(env.repo, "s1");
+    await seedSession(env.repo, "s1");
 
     const first = await env.app.request("/v1/monitor");
     expect(first.status).toBe(200);
     expect(first.headers.get("x-concordia-cache")).toBe("miss");
     expect(((await first.json()) as any).active).toHaveLength(1);
 
-    seedSession(env.repo, "s2");
+    await seedSession(env.repo, "s2");
 
     const second = await env.app.request("/v1/monitor");
     expect(second.status).toBe(200);
@@ -60,13 +60,13 @@ describe("Concordia HTTP cache", () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
     try {
       const firstEnv = await makeTestApp();
-      seedSession(firstEnv.repo, "first");
+      await seedSession(firstEnv.repo, "first");
       const first = await firstEnv.app.request("/v1/monitor");
       expect(first.headers.get("x-concordia-cache")).toBe("miss");
 
       const secondEnv = await makeTestApp();
-      seedSession(secondEnv.repo, "second-1");
-      seedSession(secondEnv.repo, "second-2");
+      await seedSession(secondEnv.repo, "second-1");
+      await seedSession(secondEnv.repo, "second-2");
       const second = await secondEnv.app.request("/v1/monitor");
 
       expect(second.headers.get("x-concordia-cache")).toBe("miss");
@@ -82,9 +82,9 @@ describe("Concordia HTTP cache", () => {
 
   it("honors request cache-control bypass", async () => {
     const env = await makeTestApp();
-    seedSession(env.repo, "s1");
+    await seedSession(env.repo, "s1");
     await env.app.request("/v1/monitor");
-    seedSession(env.repo, "s2");
+    await seedSession(env.repo, "s2");
 
     const bypass = await env.app.request("/v1/monitor", {
       headers: { "cache-control": "no-cache" },

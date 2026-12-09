@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SessionRow } from "../../shared/types.js";
 import type { SpawnRequest, SpawnResult } from "../spawner.js";
 import {
@@ -56,7 +56,7 @@ function harness(options: { session?: SessionRow | null; spawn?: (req: SpawnRequ
     now: () => 200,
     log: { info: () => undefined, warn: () => undefined },
   };
-  return { ports, calls, recorded, forgotten, posts, spawns, statuses, release: () => release?.() };
+  return { ports, calls, recorded, forgotten, posts, spawns, statuses, release: () => release?.(), waiting: () => release !== null };
 }
 
 describe("SessionSuccessionService (§2.2)", () => {
@@ -113,7 +113,8 @@ describe("SessionSuccessionService (§2.2)", () => {
     const h = harness();
     const service = createSessionSuccessionService(h.ports);
     const first = service.relictor("s1", "self");
-    await Promise.resolve();
+    // 対象の読み出し (await) を越えて、 引継ぎ資料の作成で止まるまで待つ。
+    await vi.waitFor(() => { if (!h.waiting()) throw new Error("handoff has not started"); });
     expect(service.isInProgress("s1")).toBe(true);
     expect(await service.handover("s1", "self")).toEqual({ ok: false, status: 409, error: "session succession already in progress" });
     h.release();

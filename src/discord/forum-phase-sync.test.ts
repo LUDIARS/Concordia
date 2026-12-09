@@ -23,7 +23,7 @@ function setup() {
   const deps = {
     guild: { channels: { cache: new Map(), fetch } } as any,
     channels: { findBySessionId: vi.fn(() => row), listActive: vi.fn(() => [row]) } as any,
-    sessions: { findSession: vi.fn(() => session) } as any,
+    sessions: { transaction(run: (tx: unknown) => unknown) { return run(this); }, findSession: vi.fn(() => session) } as any,
     ownsSession: vi.fn(() => true), log: { warn: vi.fn() },
   };
   const sync = startForumPhaseTitleSync(deps);
@@ -74,7 +74,7 @@ describe("persisted phase title synchronization", () => {
     let release!: (value: typeof thread) => void;
     fetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
     const done = sync.reconcile();
-    await Promise.resolve();
+    await vi.waitFor(() => { if (!release) throw new Error("fetch has not started"); });
     session.branch = "new scope";
     for (let i = 0; i < 5; i++) eventBus.emit({ type: "session.event", session_id: "session", kind: "work_phase_changed", ts: i });
     release(thread);
@@ -88,7 +88,7 @@ describe("persisted phase title synchronization", () => {
     let release!: (value: typeof thread) => void;
     fetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
     const done = sync.reconcile();
-    await Promise.resolve();
+    await vi.waitFor(() => { if (!release) throw new Error("fetch has not started"); });
     sync.stop();
     release(thread);
     await done;
@@ -129,7 +129,7 @@ describe("persisted phase title synchronization", () => {
     let release!: (value: typeof thread) => void;
     fetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
     const done = sync.reconcile();
-    await Promise.resolve();
+    await vi.waitFor(() => { if (!release) throw new Error("fetch has not started"); });
     session.status = "ended";
     deps.ownsSession.mockClear();
     release(thread);

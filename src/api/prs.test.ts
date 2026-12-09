@@ -11,8 +11,8 @@ import type { InputAuthority, InputAuthorityResolver } from "../staff/owner-prin
 // makeTestApp は DB と全ルートを組み立てるため、審査で他ドメインと並走すると既定の 5 秒を超えることがある。
 const APP_TEST_TIMEOUT_MS = 20_000;
 
-function addSession(env: Awaited<ReturnType<typeof makeTestApp>>, sessionId = "session-1"): void {
-  env.repo.insertSession({
+async function addSession(env: Awaited<ReturnType<typeof makeTestApp>>, sessionId = "session-1"): Promise<void> {
+  await env.repo.insertSession({
     id: sessionId,
     provider: "codex-cli",
     repo_path: "E:/Document/Ars/Concordia",
@@ -43,16 +43,16 @@ function ownerAuthority(env: Awaited<ReturnType<typeof makeTestApp>>): InputAuth
  * 指示者を足す。 マージ・クローズは持ち主だけなので、 既定では指示者を持ち主として配線する。
  * 役職は監査の記録に残るだけで、 可否は authority で決まる。
  */
-function addRequester(
+async function addRequester(
   env: Awaited<ReturnType<typeof makeTestApp>>,
   role: "staff" | "manager",
   userId = "user-1",
   authority: InputAuthority = "owner",
-): void {
+): Promise<void> {
   env.staff.touch({ platform: "discord", platformUserId: userId });
   env.staff.update("discord", userId, { role });
   authoritiesOf(env).set(userId, authority);
-  env.repo.appendEvent({
+  await env.repo.appendEvent({
     session_id: "session-1",
     ts: 2,
     kind: "inject",
@@ -131,7 +131,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("merges with the last human requester's merge_pr capability and records an audit event", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -142,7 +142,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
     expect(response.status).toBe(200);
     expect(mergeLocalPr).toHaveBeenCalledWith("local-1");
-    expect(env.repo.recentEvents("session-1", 1)[0]).toMatchObject({
+    expect((await env.repo.recentEvents("session-1", 1))[0]).toMatchObject({
       kind: "pr-merged",
       payload: expect.stringContaining("local-1"),
     });
@@ -154,7 +154,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   ] as const)("rejects %s without merging", async (_label, authority) => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager", "user-1", authority);
+    await addRequester(env, "manager", "user-1", authority);
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -171,7 +171,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("lets the owner merge without any manager role", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "staff");
+    await addRequester(env, "staff");
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -187,7 +187,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("is unavailable when no owner judge is wired (fail-closed)", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
     const app = new Hono();
     app.route("/v1/prs", prsRouter({
@@ -230,7 +230,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     // session_events には sessions への外部キーがない。イベントだけで session の実在を
     // 代用すると、任意 ID の inject を認可コンテキストにできてしまう。
     const env = await makeTestApp();
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -249,9 +249,9 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     // しない (同じセッションで通ったり通らなかったりする原因だった)。
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     for (let i = 0; i < 150; i += 1) {
-      env.repo.appendEvent({ session_id: "session-1", ts: 10 + i, kind: "status", payload: { i } });
+      await env.repo.appendEvent({ session_id: "session-1", ts: 10 + i, kind: "status", payload: { i } });
     }
     const mergeLocalPr = vi.fn(async () => undefined);
 
@@ -269,7 +269,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     // 置き換え前の規則では session.repo_origin が LUDIARS/Castra に固定されるため
     // merge_project_scope_denied で止まっていた (2026-09-05 に Ludellus / Ludellus-Server で発生)。
     const env = await makeTestApp();
-    env.repo.insertSession({
+    await env.repo.insertSession({
       id: "session-1",
       provider: "codex-cli",
       repo_path: "E:/Document/Ars",
@@ -281,7 +281,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
       transcript_path: null,
       metadata: null,
     });
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
     const revisor: RevisorLocalPrReader = {
       listLocalPrs: async () => [{ ...revisorPr("open"), repository: "LUDIARS/Ludellus-Server" }],
@@ -303,7 +303,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("refuses a PR whose repository Concordia does not manage", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
     const revisor: RevisorLocalPrReader = {
       listLocalPrs: async () => [{ ...revisorPr("open"), repository: "outsider/not-ours" }],
@@ -328,7 +328,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("records the project and the authorizer in the merge audit event", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -338,7 +338,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     });
 
     expect(response.status).toBe(200);
-    const merged = env.repo.eventsByKind("session-1", "pr-merged");
+    const merged = await env.repo.eventsByKind("session-1", "pr-merged");
     expect(merged).toHaveLength(1);
     expect(JSON.parse(merged[0]!.payload)).toMatchObject({
       project: "LUDIARS/Concordia",
@@ -351,7 +351,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     // 所属が確認できないままマージを通さない (可用性ではなく認可の問題)。
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-2/merge", {
@@ -372,7 +372,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("fails closed when the managed-project registry is unavailable", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => undefined);
     const app = new Hono();
     app.route("/v1/prs", prsRouter({
@@ -398,7 +398,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("does not expose the Revisor failure detail", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => { throw new Error("Revisor is unavailable"); });
 
     const response = await makePrsApp(env, mergeLocalPr).request("/v1/prs/local/local-1/merge", {
@@ -418,7 +418,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("treats an auto-merge that wins the race with this request as success", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const mergeLocalPr = vi.fn(async () => {
       throw new RevisorMergeError("already merged", {
         status: 409,
@@ -434,7 +434,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ merged: true, local_pr_id: "local-1", already_merged: true });
-    expect(env.repo.recentEvents("session-1", 1)[0]).toMatchObject({
+    expect((await env.repo.recentEvents("session-1", 1))[0]).toMatchObject({
       kind: "pr-merged",
       payload: expect.stringContaining("already_merged"),
     });
@@ -443,7 +443,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("confirms a timed-out merge from the latest Revisor state and records the outcome", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     // 1 回目はプロジェクト一致の確認、 2 回目は要求前の実状態、 3 回目は打ち切り後の読み直し。
     const listLocalPrs = vi.fn<() => Promise<RevisorLocalPr[]>>()
       .mockResolvedValueOnce([revisorPr("open")])
@@ -467,7 +467,7 @@ describe("POST /v1/prs/local/:id/merge", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ merged: true, local_pr_id: "local-1", timed_out: true });
     expect(listLocalPrs).toHaveBeenCalledTimes(3);
-    expect(env.repo.recentEvents("session-1", 1)[0]).toMatchObject({
+    expect((await env.repo.recentEvents("session-1", 1))[0]).toMatchObject({
       kind: "pr-merged",
       payload: expect.stringContaining("timed_out"),
     });
@@ -542,7 +542,7 @@ describe("POST /v1/prs/local and fast-lane promotion", { timeout: APP_TEST_TIMEO
     );
     expect(response.status).toBe(200);
     expect(promoteLocalPr).toHaveBeenCalledWith("local-1", "session-1");
-    expect(env.repo.recentEvents("session-1", 1)[0]).toMatchObject({
+    expect((await env.repo.recentEvents("session-1", 1))[0]).toMatchObject({
       kind: "pr-fast-lane",
       payload: expect.stringContaining("local-1"),
     });
@@ -557,7 +557,7 @@ describe("POST /v1/prs/local and fast-lane promotion", { timeout: APP_TEST_TIMEO
     expect(byOther.status).toBe(200);
     expect(promoteLocalPr).toHaveBeenCalledWith("local-1", "session-other");
     // 共有予約枠を消費した記録は、提出元と昇格者の両方が辿れること。
-    expect(env.repo.recentEvents("session-other", 1)[0]?.payload)
+    expect((await env.repo.recentEvents("session-other", 1))[0]?.payload)
       .toEqual(expect.stringContaining("session-1"));
 
     // 名乗りとして active session であることは要求する。
@@ -573,7 +573,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("closes with the last human requester's merge_pr capability and records an audit event", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
 
     const response = await makePrsApp(env, async () => undefined, closeLocalPr)
@@ -585,7 +585,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ closed: true, local_pr_id: "local-1" });
     expect(closeLocalPr).toHaveBeenCalledWith("local-1", "already in main");
-    expect(env.repo.recentEvents("session-1", 1)[0]).toMatchObject({
+    expect((await env.repo.recentEvents("session-1", 1))[0]).toMatchObject({
       kind: "pr-closed",
       payload: expect.stringContaining("local-1"),
     });
@@ -595,7 +595,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("closes a PR that this session did not create", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
 
     const response = await makePrsApp(env, async () => undefined, closeLocalPr)
@@ -608,7 +608,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("truncates an overlong reason before it reaches Revisor or the audit log", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const closeLocalPr = vi.fn<(id: string, reason?: string) => Promise<void>>(async () => undefined);
 
     await makePrsApp(env, async () => undefined, closeLocalPr)
@@ -623,7 +623,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("rejects a requester who is not the owner without closing, whatever the role", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager", "user-1", "other");
+    await addRequester(env, "manager", "user-1", "other");
     const closeLocalPr = vi.fn(async () => undefined);
 
     const response = await makePrsApp(env, async () => undefined, closeLocalPr)
@@ -650,7 +650,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("is unavailable when no Revisor closer is wired", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
 
     const response = await makePrsApp(env, async () => undefined)
       .request("/v1/prs/local/local-1/close", closeRequest({ session_id: "session-1" }));
@@ -662,7 +662,7 @@ describe("POST /v1/prs/local/:id/close", { timeout: APP_TEST_TIMEOUT_MS }, () =>
   it("does not expose the Revisor failure detail", async () => {
     const env = await makeTestApp();
     addSession(env);
-    addRequester(env, "manager");
+    await addRequester(env, "manager");
     const closeLocalPr = vi.fn(async () => { throw new Error("Revisor is unavailable"); });
 
     const response = await makePrsApp(env, async () => undefined, closeLocalPr)

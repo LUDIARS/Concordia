@@ -9,6 +9,7 @@ function fixture() {
   const row = { id: "runtime-failure-test", status: "active", metadata: "{}",
     repo_path: "repo", repo_origin: "https://github.com/owner/repo.git", branch: "feat/task" };
   const sessions = {
+    transaction(run: (tx: unknown) => unknown) { return run(this); },
     findSession: vi.fn(() => row), findReport: vi.fn(() => null),
     recentEvents: vi.fn(() => [{ kind: "final_answer", payload: JSON.stringify({ text: "実装完了" }) }]),
     mergeMetadata: vi.fn((_id: string, patch: Record<string, unknown>) => {

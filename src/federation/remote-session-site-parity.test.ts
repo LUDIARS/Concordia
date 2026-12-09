@@ -165,8 +165,8 @@ describe("the site refuses HQ input to personal-contract sessions (J7, until W3)
 describe("mentions stay on the launching side", () => {
   it("knows which sessions HQ launched", async () => {
     const h = await spawned();
-    expect(h.site.isHqLaunched("sess-1")).toBe(true);
-    expect(h.site.isHqLaunched("local")).toBe(false);
-    expect(h.site.isHqLaunched("missing")).toBe(false);
+    expect(await h.site.isHqLaunched("sess-1")).toBe(true);
+    expect(await h.site.isHqLaunched("local")).toBe(false);
+    expect(await h.site.isHqLaunched("missing")).toBe(false);
   });
 });

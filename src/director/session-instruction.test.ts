@@ -10,7 +10,7 @@ describe("deliverDirectorInstruction", () => {
     stop = null;
   });
 
-  it("persists the complete instruction before publishing it live", () => {
+  it("persists the complete instruction before publishing it live", async () => {
     const calls: string[] = [];
     const events: ConcordiaEvent[] = [];
     stop = eventBus.subscribe((event) => {
@@ -18,9 +18,9 @@ describe("deliverDirectorInstruction", () => {
       events.push(event);
     });
 
-    deliverDirectorInstruction({
+    await deliverDirectorInstruction({
       sessions: {
-        appendEvent: (event) => {
+        appendEvent: async (event) => {
           calls.push("append");
           expect(event).toEqual({
             session_id: "session-1",

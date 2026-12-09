@@ -37,7 +37,7 @@ function makeDeps(over: Partial<EscalateDeps> = {}): {
   const deps: EscalateDeps = {
     repo: {
       recentEvents: () => [] as SessionEventRow[],
-      appendEvent: (e) => events.push({ session_id: e.session_id, kind: e.kind, payload: e.payload }),
+      appendEvent: (e) => { events.push({ session_id: e.session_id, kind: e.kind, payload: e.payload }); },
     },
     questions: {
       markEscalated: (id) => {

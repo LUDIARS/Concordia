@@ -240,7 +240,7 @@ describe("runCompaction", () => {
     const result = await runCompaction(deps, "s1");
     expect(result.error).toContain("delivery unconfirmed");
     expect(injects.some((item) => item.text === "/clear")).toBe(false);
-    expect(JSON.parse(deps.sessions.findSession("s1")!.metadata!).compaction_recovery.state).toBe("saved");
+    expect(JSON.parse((await deps.sessions.findSession("s1"))!.metadata!).compaction_recovery.state).toBe("saved");
   });
 
   it("保存失敗時には投稿とclearを行わない", async () => {

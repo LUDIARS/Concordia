@@ -45,6 +45,7 @@ describe("parttimer clock-out", () => {
     await settle();
     expect(h.timers).toHaveLength(1);
     h.timers[0]!.fn();
+    await settle();
     expect(h.endSession).toHaveBeenCalledWith("sess-1");
   });
 
@@ -54,6 +55,7 @@ describe("parttimer clock-out", () => {
     await settle();
     expect(h.timers).toHaveLength(1);
     h.timers[0]!.fn();
+    await settle();
     expect(h.endSession).toHaveBeenCalledWith("sess-1");
   });
 
@@ -63,6 +65,7 @@ describe("parttimer clock-out", () => {
     await settle();
     h.sessionStatus.value = "ended";
     h.timers[0]!.fn();
+    await settle();
     expect(h.endSession).not.toHaveBeenCalled();
   });
 

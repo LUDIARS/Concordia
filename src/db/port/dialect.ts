@@ -88,6 +88,11 @@ export interface SqlDialect {
   charOf(code: number): string;
   /** 文字の位置 (1 から。 無ければ 0)。 SQLite の `instr(haystack, needle)`。 */
   position(haystack: string, needle: string): string;
+  /**
+   * 払い出す行を読む SELECT の末尾 (行の鍵)。 Postgres は `FOR UPDATE SKIP LOCKED` (別のトランザクションが握った行を
+   * 飛ばす)。 SQLite は書き込みのトランザクションが DB 全体を握るので何も足さない。
+   */
+  forUpdateSkipLocked(): string;
 }
 
 function charCode(code: number): number {
@@ -154,6 +159,7 @@ const sqlite: SqlDialect = Object.freeze<SqlDialect>({
   epochSeconds: () => "unixepoch()",
   charOf: (code) => `char(${charCode(code)})`,
   position: (haystack, needle) => `instr(${haystack}, ${needle})`,
+  forUpdateSkipLocked: () => "",
 });
 
 /** text の式を jsonb にした式。 JSON でなければ NULL。 expr は 2 度書くので、 列か引数を含まない式だけを渡す。 */
@@ -216,6 +222,7 @@ const postgres: SqlDialect = Object.freeze<SqlDialect>({
   epochSeconds: () => "CAST(floor(extract(epoch FROM clock_timestamp())) AS bigint)",
   charOf: (code) => `chr(${charCode(code)})`,
   position: (haystack, needle) => `strpos(${haystack}, ${needle})`,
+  forUpdateSkipLocked: () => " FOR UPDATE SKIP LOCKED",
 });
 
 /** 口 (か口の種類) の方言。 */

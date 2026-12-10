@@ -71,6 +71,7 @@ describe("SQL dialect on SQLite", () => {
     expect(await valueOf(port, `SELECT ${d.position("?", d.charOf(10))} AS v`, ["ab\ncd"])).toBe(3);
     const now = await valueOf<number>(port, `SELECT ${d.epochSeconds()} AS v`);
     expect(Math.abs(now - Date.now() / 1000)).toBeLessThan(60);
+    expect(d.forUpdateSkipLocked()).toBe("");
   });
 });
 
@@ -111,6 +112,7 @@ describe("SQL dialect for Postgres", () => {
     expect(d.epochSeconds()).toContain("clock_timestamp()");
     expect(d.position("a", "b")).toBe("strpos(a, b)");
     expect(d.charOf(13)).toBe("chr(13)");
+    expect(d.forUpdateSkipLocked()).toBe(" FOR UPDATE SKIP LOCKED");
   });
 
   it("refuses paths, keys and codes that cannot be embedded safely", () => {

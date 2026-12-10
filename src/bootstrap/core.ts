@@ -33,8 +33,7 @@ import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
-import { openDbPort, closeDb } from "../db/index.js";
-import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
+import { openDbPort, closeDb, localSqlite } from "../db/index.js";
 import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
 import { parentReceivedRunTerminal } from "../db/delegation-parent-notice.js";
@@ -752,10 +751,10 @@ export async function startBackend(): Promise<BackendHandle> {
 
   const dbPath = cfg.dbPath;
 
-  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
-  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  // DB は口の上で開く (migration も口の上で当てる)。 意思決定の記録 (blackbox) は手元の SQLite に置く
+  // (SQLite で動くときは本体の DB と同じ接続、 Postgres で動くときは別のファイル。 spec/design/db-port.md §15.5)。
   const dbPort = await openDbPort(dbPath);
-  const db = legacySqliteDatabase(dbPort);
+  const { database: db, path: localDbPath } = localSqlite();
   const repo = new SessionsRepo(dbPort);
   // 設定 (schema_meta) の口。 プロセスで 1 つにし、 同期の読み取りはその写しから返す (src/admin/settings-store.ts)。
   // 別のプロセス (chat-worker など) の書き込みは定期の読み直しで拾う。
@@ -2150,11 +2149,11 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // 深夜 03:00 JST の一括 VACUUM。 sweeper の刈り込みで空いた領域を日次で回収する。
   // 日中に走らせない理由は src/db/nightly-vacuum.ts のモジュールコメント参照。
-  const nightlyVacuum = startNightlyVacuum({ db, dbPath });
+  const nightlyVacuum = startNightlyVacuum({ db, dbPath: localDbPath });
   // WAL ガード: 5 分ごとの PASSIVE checkpoint + 飢餓/肥大の可視化。 長時間リーダーに阻まれて
   // WAL が膨らむと毎コミットが checkpoint 試行で 1 秒級に詰まる (2026-09-01 実測 375MB)。
   // spec/plan/2026-09-01-cc-event-loop-diet.md。
-  const walGuard = startWalGuard({ db, dbPath });
+  const walGuard = startWalGuard({ db, dbPath: localDbPath });
 
   // 孤児プロセス回収: 終了/消滅した session に紐付かない Lictor / agent-client を周期 kill。
   // sweeper が行を purge して記録が消えた分も OS 走査で回収する (止血は kill 経路の配線、 これは掃除)。

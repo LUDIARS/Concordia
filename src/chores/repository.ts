@@ -1,5 +1,6 @@
 import { dialectOf } from "../db/port/dialect.js";
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 import { queryOne } from "../db/port/db-port.js";
 import { inWriteTransaction } from "../db/port/write-transaction.js";
 import { argsOf } from "../db/port/named-args.js";
@@ -11,6 +12,8 @@ export class ChoresRepository {
 
   /** 表を用意してから作る。 */
   static async open(db: DbQueryable): Promise<ChoresRepository> {
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (!createsFirstUseTables(db)) return new ChoresRepository(db);
     await db.exec(`CREATE TABLE IF NOT EXISTS chore_runs (
       id TEXT PRIMARY KEY, request_key TEXT NOT NULL UNIQUE, prompt TEXT NOT NULL,
       provider TEXT NOT NULL, status TEXT NOT NULL, cwd TEXT NOT NULL,

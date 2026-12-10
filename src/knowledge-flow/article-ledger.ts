@@ -1,6 +1,6 @@
 import type { DbPort, DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
-import { execStatements } from "../db/port/lazy-schema.js";
+import { createsFirstUseTables, execStatements } from "../db/port/lazy-schema.js";
 import { columnNames } from "../db/port/schema-introspection.js";
 import { initializeArticleReceipts } from "./slack-receipt.js";
 import { randomUUID } from "node:crypto";
@@ -17,6 +17,12 @@ export interface Article {
 export async function initializeLedger(db: DbQueryable): Promise<void> {
     await initializeArticleReceipts(db);
     await initializeThreadMaterials(db);
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (createsFirstUseTables(db)) await createLedgerTables(db);
+    // 処理の進み具合 (分析中・保留) の正本は Actio task。 記事の状態は open / review / done だけにする。
+    await db.exec("UPDATE knowledge_flow_articles SET state='open' WHERE state IN ('analyzing','blocked')");
+}
+async function createLedgerTables(db: DbQueryable): Promise<void> {
     await execStatements(db, [`CREATE TABLE IF NOT EXISTS knowledge_flow_jobs (
     article_id INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, task_ref TEXT, repo TEXT, attempts INTEGER DEFAULT 0,
     body_hash TEXT, page TEXT, report TEXT, error TEXT, sync_status TEXT, retry_after INTEGER DEFAULT 0)`,
@@ -29,8 +35,6 @@ export async function initializeLedger(db: DbQueryable): Promise<void> {
     ]);
     // 再分析で進む世代。 委託の同一キーと保存先に入れ、 前の世代の結果を使わないようにする (KF-8)。
     if (!(await columnNames(db, "knowledge_flow_jobs")).has("generation")) await db.exec("ALTER TABLE knowledge_flow_jobs ADD COLUMN generation INTEGER NOT NULL DEFAULT 0");
-    // 処理の進み具合 (分析中・保留) の正本は Actio task。 記事の状態は open / review / done だけにする。
-    await db.exec("UPDATE knowledge_flow_articles SET state='open' WHERE state IN ('analyzing','blocked')");
 }
 export async function seedJobs(db: DbPort): Promise<void> {
     await db.transaction(async (tx) => {

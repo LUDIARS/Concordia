@@ -1,6 +1,6 @@
 import type { DbPort, DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
-import { lazySchema } from "../db/port/lazy-schema.js";
+import { createsFirstUseTables, lazySchema } from "../db/port/lazy-schema.js";
 import { articleSubmission, type ArticleEvent } from "./slack-article.js";
 import { acknowledgeReceipt, initializeNotifications } from "./receipt-notification.js";
 /** 監視チャンネル (環境設定の scope または登録済みの監視先) か。 該当する投稿はナレッジフローが受け持つ。 */
@@ -13,6 +13,8 @@ export function articleChannelOwner(scopes: readonly string[], watches?: (team: 
 /** 記事と受付の表。 受付 (Slack・Discord) とワーカーが使う。 */
 export async function initializeArticleReceipts(db: DbQueryable): Promise<void> {
     await initializeNotifications(db);
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (!createsFirstUseTables(db)) return;
     await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_articles (
       id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, state TEXT NOT NULL DEFAULT 'open',
       received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

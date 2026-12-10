@@ -1,4 +1,5 @@
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 import { queryOne } from "../db/port/db-port.js";
 import type { Evaluation } from "./article-analysis.js";
 import { initializeMemoriaPublication } from "./memoria-publication.js";
@@ -7,6 +8,8 @@ import { randomUUID } from "node:crypto";
 export interface ThreadMaterial { name: string; markdown: string }
 export async function initializeThreadMaterials(db: DbQueryable): Promise<void> {
   await initializeMemoriaPublication(db);
+  // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+  if (!createsFirstUseTables(db)) return;
   await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_publication_channel (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1), guild TEXT NOT NULL, channel TEXT NOT NULL)`);
   await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_thread_materials (

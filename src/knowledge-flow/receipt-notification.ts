@@ -1,6 +1,9 @@
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 
 export async function initializeNotifications(db: DbQueryable): Promise<void> {
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (!createsFirstUseTables(db)) return;
     await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_notifications (
       id TEXT PRIMARY KEY, channel TEXT NOT NULL, thread TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
       retry_after INTEGER NOT NULL DEFAULT 0)`);

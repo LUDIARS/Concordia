@@ -1,8 +1,11 @@
 import { dialectOf } from "../db/port/dialect.js";
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 import { queryOne } from "../db/port/db-port.js";
 
 export async function initializeMemoriaPublication(db: DbQueryable): Promise<void> {
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (!createsFirstUseTables(db)) return;
     await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_memoria_publications (
         article_id INTEGER PRIMARY KEY, publication_key TEXT NOT NULL UNIQUE,
         remote_id INTEGER, next_attempt INTEGER NOT NULL DEFAULT 0)`);

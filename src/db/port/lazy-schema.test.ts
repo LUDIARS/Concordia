@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { testDbPort } from "../../../tests/helpers/db.js";
-import { execStatements, lazySchema } from "./lazy-schema.js";
+import { createsFirstUseTables, execStatements, lazySchema } from "./lazy-schema.js";
 import { columnNames } from "./schema-introspection.js";
 
 const databases: Database.Database[] = [];
@@ -31,6 +31,15 @@ describe("lazySchema", () => {
     await ready();
     expect(runs).toBe(2);
     expect(await columnNames(db, "lazy_retry")).toEqual(new Set(["id"]));
+  });
+
+  it("leaves the tables to the Postgres baseline and runs no DDL on a Postgres port", async () => {
+    let ran = 0;
+    const postgres = { kind: "postgres" as const, query: async () => [], exec: async () => ({ changes: 0 }) };
+    expect(createsFirstUseTables(postgres)).toBe(false);
+    await lazySchema(postgres, async () => { ran += 1; })();
+    expect(ran).toBe(0);
+    expect(createsFirstUseTables(port())).toBe(true);
   });
 
   it("refuses a table name that is not a plain identifier", async () => {

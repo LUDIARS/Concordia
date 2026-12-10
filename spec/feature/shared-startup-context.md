@@ -76,6 +76,10 @@ review-failed/merge-confirmation/review-wait/delegation-wait/task-active/task-bl
   登録レコードの workflow 省略は既存契約で revisor。正常取得した一覧で未登録と確認できる GitHub remote は github。
   origin 不明・重複・不正応答・照会失敗は許可しない。origin がある場合は origin、ない場合は rootPath で照合する。
   GitHub workflowだけ許可し、Rv/unknown/不一致/照会失敗/Castra rootを拒否する。
+  CC-PUSH-01（Actio `actio:4e1f8e09-febd-466d-9abe-1fcfb8e9e9a1`）。workspace 外の checkout は、
+  Git common dir が設定済み workspace root の `.git` で、その worktree 管理情報が実 checkout を指すときに限り
+  GitHub Workflow の判定対象にできる。session の checkout・origin・branch を照合し、workspace root の
+  checkout は拒否する。外部 worktree に Revisor WARNING の承認経路は適用しない。
   Rv未登録と確認済みのGitHub repoは、GitHub Appの導入やRv登録をpushの前提にしない。
   登録・workflow・refの変更やpushそのものをAPI側で実行しない。決定はsession eventへ記録する。
 - Ccのアドレスは既存のcatalog由来spawn environment、LictorはLICTOR_PORTから取得し固定ポートを持たない。

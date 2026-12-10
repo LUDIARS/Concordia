@@ -5,7 +5,7 @@ import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { ExcubitorClient, ServiceAction } from "../excubitor/client.js";
 import type { LocalPrSubmissionResult } from "../pr/local-pr-submission.js";
 import { openTestingClaim, releaseTestingClaims } from "../testing/claim-lifecycle.js";
-import { inspectImplementationRepo, isWithinWorkspace } from "./repo-context.js";
+import { classifyWorkspaceCheckout, inspectImplementationRepo, isWithinWorkspace } from "./repo-context.js";
 import type { WorkSubmissionService } from "../work-submission/service.js";
 import type { ActioBinding } from "../taskflow/actio-binding.js";
 import { readSubsidiaryId } from "../shared/subsidiary-id.js";
@@ -77,11 +77,16 @@ export class ImplementationToolsService {
     const task = input.task.trim();
     if (!task) throw new ImplementationBindFailure("session", "invalid_task");
     const workspaceRoots = this.deps.resolveWorkspaceRoots();
-    if (!await isWithinWorkspace(input.cwd, workspaceRoots)) {
-      throw new ImplementationBindFailure("workspace", "workspace_denied");
-    }
-    const context = await bindingStep("repository", "git_failed", () => inspectImplementationRepo(input.cwd));
-    if (!await isWithinWorkspace(context.repoPath, workspaceRoots)) {
+    const context = await bindingStep("repository", "git_failed", async () => {
+      try { return await inspectImplementationRepo(input.cwd); }
+      catch (error) {
+        if (!await isWithinWorkspace(input.cwd, workspaceRoots)) {
+          throw new ImplementationBindFailure("workspace", "workspace_denied");
+        }
+        throw error;
+      }
+    });
+    if (await classifyWorkspaceCheckout(input.cwd, context.repoPath, workspaceRoots) === "outside") {
       throw new ImplementationBindFailure("workspace", "workspace_denied");
     }
     // 登録コマンドの直後から効かせるため、snapshot を cache せず bind ごとに DB を読む。

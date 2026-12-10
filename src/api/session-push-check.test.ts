@@ -1,4 +1,8 @@
 // @spec 新規起動セッションのGitフック
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -17,7 +21,7 @@ it("resolves the current workflow on every push consideration instead of trustin
     await sessions.insertSession({ id: "fresh-policy", provider: "codex-cli", repo_path: repoPath,
       repo_origin: repoOrigin, branch: "feat/push", host: "fixture", started_at: 1, last_seen_at: 1,
       transcript_path: null, metadata: JSON.stringify({ cc_startup_policy: { fields: { workflow: "github" } } }) });
-    vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
+    vi.spyOn(context, "classifyWorkspaceCheckout").mockResolvedValue("workspace");
     vi.spyOn(context, "inspectImplementationRepo").mockResolvedValue({ repoPath, repoOrigin, branch: "feat/push" });
     let workflow: "github" | "revisor" = "revisor";
     const listRepositories = vi.fn(async (): Promise<RevisorRepositoryRecord[]> => [{
@@ -45,7 +49,8 @@ it.each(["approved", "denied", "unavailable", "busy", "rebound", "ended", "remot
       await sessions.insertSession({ id: "warning-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
         repo_origin: origin, branch: "feat/rewrite", host: "fixture", started_at: 1, last_seen_at: 1,
         transcript_path: null, metadata: null });
-      vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
+      vi.spyOn(context, "classifyWorkspaceCheckout").mockImplementation(async (_cwd, repoPath, roots) =>
+        roots.includes(repoPath) ? "workspace-root" : "workspace");
       vi.spyOn(context, "inspectImplementationRepo").mockResolvedValue({ repoPath: "E:/workspace/repo",
         repoOrigin: origin, branch: "feat/rewrite" });
       const repository = { repository: "LUDIARS/Example", rootPath: "E:/workspace/repo", baseRef: "main",
@@ -79,7 +84,8 @@ it.each(["unregistered", "github", "revisor", "unavailable", "binding", "workspa
       await sessions.insertSession({ id: "push-fixture", provider: "codex-cli", repo_path: "E:/workspace/repo",
         repo_origin: "https://github.com/LUDIARS/Example.git", branch: "feat/push", host: "fixture",
         started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
-      vi.spyOn(context, "isWithinWorkspace").mockResolvedValue(true);
+      vi.spyOn(context, "classifyWorkspaceCheckout")
+        .mockResolvedValue(scenario === "workspace-root" ? "workspace-root" : "workspace");
       vi.spyOn(context, "inspectImplementationRepo").mockResolvedValue({
         repoPath: "E:/workspace/repo", repoOrigin: "https://github.com/LUDIARS/Example.git",
         branch: scenario === "binding" ? "main" : "feat/push",
@@ -100,3 +106,59 @@ it.each(["unregistered", "github", "revisor", "unavailable", "binding", "workspa
       expect(JSON.parse(events[0].payload)).toMatchObject({ allowed });
     } finally { db.close(); }
   });
+
+it("admits only the matching GitHub Workflow worktree of a workspace repository outside the workspace", { timeout: 15_000 }, async () => {
+  const parent = await mkdtemp(join(tmpdir(), "concordia-push-worktree-"));
+  const db = makeTestDb();
+  try {
+    const root = join(parent, "Ars");
+    const linked = join(parent, "Ars-feature");
+    const unrelated = join(parent, "Ars-unrelated");
+    await Promise.all([mkdir(root), mkdir(unrelated)]);
+    const origin = "https://github.com/LUDIARS/Castra.git";
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { windowsHide: true });
+    git(root, "init", "--initial-branch=main");
+    git(root, "remote", "add", "origin", origin);
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgSign=false",
+      "-c", "core.hooksPath=.git/fixture-hooks", "commit", "--allow-empty", "-m", "fixture");
+    git(root, "worktree", "add", "-b", "feat/castra", linked);
+    git(unrelated, "init", "--initial-branch=feat/castra");
+    git(unrelated, "remote", "add", "origin", origin);
+
+    const sessions = new SessionsRepo(testDbPort(db));
+    const register = (id: string, repoPath: string, branch: string) => sessions.insertSession({
+      id, provider: "codex-cli", repo_path: repoPath, repo_origin: origin, branch, host: "fixture",
+      started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null,
+    });
+    await register("linked", linked, "feat/castra");
+    await register("wrong-branch", linked, "main");
+    await register("root", root, "main");
+    await register("unrelated", unrelated, "feat/castra");
+
+    let workflow: "github" | "revisor" = "github";
+    const requestWarning = vi.fn();
+    const listRepositories = async (): Promise<RevisorRepositoryRecord[]> => [{
+      repository: "LUDIARS/Castra", rootPath: root, baseRef: "main", testCases: [], workflow,
+    }];
+    const app = sessionPushCheckRouter({ sessions, workspaceRoots: () => [root], revisor: { listRepositories }, requestWarning });
+    const consider = async (id: string, cwd: string, branch = "feat/castra") => {
+      const ref = `refs/heads/${branch}`;
+      const response = await app.request(`/${id}/push-check`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cwd, push: { remoteName: "origin", remoteUrl: origin,
+          updates: [{ localRef: ref, remoteRef: ref, localSha: "a".repeat(40), remoteSha: "0".repeat(40) }] } }),
+      });
+      return response.json();
+    };
+    expect(await consider("linked", linked)).toMatchObject({ allowed: true, workflow: "github" });
+    expect(await consider("wrong-branch", linked)).toMatchObject({ allowed: false });
+    expect(await consider("root", root, "main")).toMatchObject({ allowed: false });
+    expect(await consider("unrelated", unrelated)).toMatchObject({ allowed: false });
+    workflow = "revisor";
+    expect(await consider("linked", linked)).toMatchObject({ allowed: false, workflow: "unknown" });
+    expect(requestWarning).not.toHaveBeenCalled();
+  } finally {
+    db.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+});

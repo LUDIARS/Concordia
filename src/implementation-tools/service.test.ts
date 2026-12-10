@@ -3,13 +3,14 @@ import type { ProjectCodeRow } from "../db/project-codes-repo.js";
 import { eventBus } from "../events.js";
 import { ImplementationToolsService } from "./service.js";
 
-const { inspectImplementationRepo, isWithinWorkspace, mainRepositoryKey } = vi.hoisted(() => ({
+const { classifyWorkspaceCheckout, inspectImplementationRepo, isWithinWorkspace, mainRepositoryKey } = vi.hoisted(() => ({
+  classifyWorkspaceCheckout: vi.fn(),
   inspectImplementationRepo: vi.fn(),
   isWithinWorkspace: vi.fn(),
   mainRepositoryKey: vi.fn(),
 }));
 
-vi.mock("./repo-context.js", () => ({ inspectImplementationRepo, isWithinWorkspace }));
+vi.mock("./repo-context.js", () => ({ classifyWorkspaceCheckout, inspectImplementationRepo, isWithinWorkspace }));
 vi.mock("../taskflow/repository-identity.js", () => ({ mainRepositoryKey }));
 
 const row: ProjectCodeRow = {
@@ -28,6 +29,7 @@ describe("ImplementationToolsService project-code binding", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     isWithinWorkspace.mockResolvedValue(true);
+    classifyWorkspaceCheckout.mockResolvedValue("workspace");
     mainRepositoryKey.mockResolvedValue(row.repo_path);
     inspectImplementationRepo.mockResolvedValue({
       repoPath: row.repo_path,
@@ -141,6 +143,7 @@ describe("binding failure consistency", () => {
       onContextBindingChanged: notify,
     });
     isWithinWorkspace.mockResolvedValue(true);
+    classifyWorkspaceCheckout.mockResolvedValue("workspace");
     mainRepositoryKey.mockResolvedValue(row.repo_path.toLowerCase());
     inspectImplementationRepo.mockResolvedValue({ repoPath: row.repo_path, repoOrigin: row.repo_origin, branch: "feat/fix" });
     return { service, commit, notify, input: { sessionId: "s", cwd: row.repo_path, task: "fix" } };
@@ -150,6 +153,19 @@ describe("binding failure consistency", () => {
     mainRepositoryKey.mockResolvedValue("/workspace/concordia-unregistered");
     await expect(f.service.bind(f.input)).rejects.toMatchObject({ reason: "project_not_registered" });
     expect(f.commit).not.toHaveBeenCalled();
+  });
+  it("binds an external worktree to the registered workspace repository and preserves the actual checkout", async () => {
+    const f = fixture();
+    const linked = "E:/Document/Outside";
+    classifyWorkspaceCheckout.mockResolvedValue("root-worktree");
+    inspectImplementationRepo.mockResolvedValue({ repoPath: linked, repoOrigin: row.repo_origin, branch: "feat/fix" });
+    await expect(f.service.bind({ ...f.input, cwd: linked })).resolves.toMatchObject({ project_code: "Cc", branch: "feat/fix" });
+    expect(f.commit).toHaveBeenCalledWith(expect.objectContaining({ patch: expect.objectContaining({
+      repo_path: linked, target_project: row.repo_path,
+    }) }));
+    classifyWorkspaceCheckout.mockResolvedValue("outside");
+    await expect(f.service.bind({ ...f.input, cwd: linked })).rejects.toMatchObject({ reason: "workspace_denied" });
+    expect(f.commit).toHaveBeenCalledTimes(1);
   });
   it("reports stale-session refusal without notifying", async () => {
     const f = fixture(); f.commit.mockReturnValue(false);

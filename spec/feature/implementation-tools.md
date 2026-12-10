@@ -71,7 +71,9 @@ path. Tests now reset cached modules and unmock those two adapters at collection
 Session test execution remains unperformed; Revisor must verify the corrected run.
 
 - project code表をLictorやagentへ複製せず、Ccのresolverをworkspace設定単位でcacheする。
-- bind は設定済み workspace 内の実パスだけを受け付け、応答・event に absolute path / origin を複製しない。
+- bind は設定済み workspace 内の実パスと、[CC-PUSH-01 の Git 管理情報の照合](shared-startup-context.md)を
+  満たす workspace root の linked worktree を受け付ける。linked worktree でも CC-BIND-01 に従い
+  本体 checkout の project code を照合する。応答・event に absolute path / origin を複製しない。
 - bindは`repo_path/current_task`を最新対象へ更新し、`active_repos`は上書きせず追加する。
 - git root取得後のbranch/origin照会を並列化する。
 - session idはLictor sidecarが付与し、利用者は取得しない。

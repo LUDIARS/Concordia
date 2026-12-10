@@ -5,6 +5,9 @@
   "templateRules": [],
   "membership": [
     {
+      "pathPattern": "(^|/)src/api/session-push-check(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)tests/session-end-process\\.test\\.ts$"
     },
     {

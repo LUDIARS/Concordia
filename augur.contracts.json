@@ -3,6 +3,7 @@
   "contractsDir": "src/harness/reliability/contracts",
   "importFrom": "./ontime-runtime.js",
   "contracts": [
+    { "id": "workspace-root-push-C-1", "criterion": "C-703 admitsSessionPushCheckout(scope,workflow): workspace root を拒否し、外側の検証済み linked worktree は GitHub Workflow に限って判定対象にする", "symbol": "admitsSessionPushCheckout", "file": "src/control/session-push-checkout-policy.ts", "module": "src/control/session-push-checkout-policy.contract.ts", "mode": "observe", "sample": 1 },
     {"id":"actio-triage-C-971","criterion":"C-971 planUnmetAcceptance(…): 集計で確認した違反だけを実作業に振り分け、その他は一件の検証待ちにまとめる","symbol":"planUnmetAcceptance","file":"src/delegation/unmet-acceptance.ts","module":"src/delegation/unmet-acceptance-c-971.contract.ts","mode":"observe","sample":1},
     {"id":"actio-triage-C-972","criterion":"C-972 classifyTriageTasks(…): 未着手を決定的に分類し、廃止候補には同一内容の保持先を示す","symbol":"classifyTriageTasks","file":"src/taskflow/triage-policy.ts","module":"src/taskflow/triage-policy-c-972.contract.ts","mode":"observe","sample":1},
     {"id":"actio-triage-C-973","criterion":"C-973 cancellationAction(…): 固定した対象と保持先が一致する場合だけ廃止を許可する","symbol":"cancellationAction","file":"src/taskflow/triage-policy.ts","module":"src/taskflow/triage-policy-c-973.contract.ts","mode":"observe","sample":1},

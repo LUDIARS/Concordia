@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { readFile, realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { ImplementationBindFailure } from "./bind-failure.js";
 
@@ -13,6 +13,13 @@ export interface ImplementationRepoContext {
   branch: string;
 }
 
+export type WorkspaceCheckoutScope = "workspace" | "workspace-root" | "root-worktree" | "outside";
+
+function isWithinPath(candidate: string, root: string): boolean {
+  const rel = relative(root, candidate);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
 /** True when a real path remains under one of the configured workspace roots. */
 export async function isWithinWorkspace(path: string, workspaceRoots: readonly string[]): Promise<boolean> {
   const candidate = await realpath(path).catch(() => null);
@@ -20,10 +27,38 @@ export async function isWithinWorkspace(path: string, workspaceRoots: readonly s
   for (const root of workspaceRoots) {
     const workspaceRoot = await realpath(root).catch(() => null);
     if (!workspaceRoot) continue;
-    const rel = relative(resolve(workspaceRoot), candidate);
-    if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))) return true;
+    if (isWithinPath(candidate, workspaceRoot)) return true;
   }
   return false;
+}
+
+/** An external checkout must be linked in both directions to a workspace root's Git directory. */
+export async function classifyWorkspaceCheckout(
+  cwd: string, repoPath: string, workspaceRoots: readonly string[],
+): Promise<WorkspaceCheckoutScope> {
+  const canonical = (path: string) => realpath(path).catch(() => null);
+  const [candidate, checkout, ...roots] = await Promise.all([cwd, repoPath, ...workspaceRoots].map(canonical));
+  if (!candidate || !checkout || !isWithinPath(candidate, checkout)) return "outside";
+  if (roots.some(root => root && relative(root, checkout) === "")) return "workspace-root";
+  if (roots.some(root => root && isWithinPath(checkout, root))) return "workspace";
+  if (!roots.some(Boolean)) return "outside";
+
+  try {
+    const dirs = await git(checkout, ["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"]);
+    const [commonPath, adminPath] = dirs.split(/\r?\n/);
+    if (!commonPath || !adminPath) return "outside";
+    const [common, admin] = await Promise.all([canonical(commonPath), canonical(adminPath)]);
+    if (!common || !admin || relative(join(common, "worktrees"), dirname(admin)) !== ""
+      || !roots.some(root => root && relative(join(root, ".git"), common) === "")) return "outside";
+
+    // A copied .git marker can point at another checkout's administrative directory.
+    const backlink = (await readFile(join(admin, "gitdir"), "utf8")).trim();
+    const marker = backlink && await canonical(resolve(admin, backlink));
+    return marker && relative(join(checkout, ".git"), marker) === "" ? "root-worktree" : "outside";
+  } catch {
+    // Missing or unreadable Git metadata grants no exception to workspace containment.
+    return "outside";
+  }
 }
 
 async function git(cwd: string, args: readonly string[]): Promise<string> {

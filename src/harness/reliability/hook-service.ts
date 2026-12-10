@@ -35,7 +35,7 @@ export class ReliabilityHookService {
     checkTaskBranch?: (sessionId: string, prompt: string) => Promise<string> | string;
     observeSubmission?: (sessionId: string, input: ReliabilityHookInput) => void | Promise<void>;
     /** 開催中のバウンティ企画 (bug-bounty.md §18.5)。 未注入なら企画なし。 */
-    openBountyEvents?: () => OpenBountyEventNotice[];
+    openBountyEvents?: () => Awaitable<OpenBountyEventNotice[]>;
     now: () => number; random: () => number;
   }) {}
 
@@ -139,7 +139,7 @@ export class ReliabilityHookService {
         at, status: "checked", reason: humanKey,
       }; });
     }
-    const routes = workflowGuidance(prompt, [], { openBountyEvents: this.deps.openBountyEvents?.() ?? [] });
+    const routes = workflowGuidance(prompt, [], { openBountyEvents: (await this.deps.openBountyEvents?.()) ?? [] });
     const routeKey = routes.map((route) => route.kind).join(",");
     await this.deps.store.update(id, (state) => {
       const previous = state.observations.workflow_guidance;

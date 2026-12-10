@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { createMailSweepExecution } from "./mail-sweep-execution.js";
 import { createMailSweepStore } from "./mail-sweep-store.js";
 import { createQuaestorMailSweep } from "./quaestor-mail-http.js";
@@ -87,12 +87,12 @@ describe("HQ mail sweep", () => {
   it("進行中の予約を他の呼び出しが奪わず、中断後は結果不明とする", async () => {
     const db = makeTestDb();
     try {
-      const store = createMailSweepStore(db);
+      const store = createMailSweepStore(testDbPort(db));
       const sweep = vi.fn(async () => ({ sweep_status: "failed", failure_kind: "endpoint_unavailable" } as const));
       const execute = createMailSweepExecution(store, sweep, () => 121_000);
-      expect(store.reserve("fresh", 120_000)).toBe(true);
+      expect(await store.reserve("fresh", 120_000)).toBe(true);
       expect(await execute("fresh")).toBeNull();
-      expect(store.reserve("old", 0)).toBe(true);
+      expect(await store.reserve("old", 0)).toBe(true);
       expect(await execute("old")).toEqual({ sweep_status: "unknown", failure_kind: "interrupted" });
       expect(await execute("old")).toEqual({ sweep_status: "unknown", failure_kind: "interrupted" });
       expect(sweep).not.toHaveBeenCalled();

@@ -29,11 +29,11 @@ it("前日の JST 境界で失敗と停滞を集計し、自由記述や非公�
       body: "private", params: "{}", created_at: "2026-11-22T14:05:00Z" });
     await instructions.markAcked("instruction", "2026-11-22T14:15:00Z");
     await instructions.requeueAckedBefore("2026-11-22T14:31:00Z", "2026-11-22T15:01:00Z");
-    const read = createKaizenFactsReader(db, CRON_JOBS);
+    const read = createKaizenFactsReader(testDbPort(db), CRON_JOBS);
     db.prepare("UPDATE schema_migrations SET applied_at = ? WHERE name = 'cron-agent-job-evidence'").run(end * 1000);
-    expect(read(day).instruction_requeues).toBeNull();
+    expect((await read(day)).instruction_requeues).toBeNull();
     db.prepare("UPDATE schema_migrations SET applied_at = ? WHERE name = 'cron-agent-job-evidence'").run(start * 1000);
-    expect(read(day)).toEqual({
+    expect(await read(day)).toEqual({
       failed_runs: [{ call_name: "kaizen-daily", reason: "timeout", count: 1 }, { call_name: "other", reason: "timeout", count: 1 }],
       failed_cron_jobs: [{ job: "kaizen-daily", count: 1 }],
       human_waiting: 1,

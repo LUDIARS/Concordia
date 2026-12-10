@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DelegationRunRow } from "../db/delegation-repo.js";
 import type { SessionRow } from "../shared/types.js";
 import { ConfirmRunsRepo } from "../db/confirm-runs-repo.js";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { TaskflowRuntime, type TaskflowRuntimeDeps } from "./runtime.js";
 
 function session(id: string): SessionRow {
@@ -44,7 +44,7 @@ function runtimeFor(row: SessionRow, prState: "open" | "merged" = "merged") {
     store: {
       findForProject: vi.fn(async (_path: string, statuses: string[]) => statuses.includes("delegated") ? [{}] : []),
     },
-    confirm: { repo: new ConfirmRunsRepo(db), resolveServiceCode: async () => null },
+    confirm: { repo: new ConfirmRunsRepo(testDbPort(db)), resolveServiceCode: async () => null },
     mentionUserId: () => null,
   } as unknown as TaskflowRuntimeDeps);
   return { appendEvent, runtime };

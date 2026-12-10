@@ -183,12 +183,12 @@ export function domainReviewRouter(deps: DomainReviewApiDeps): Hono {
   });
 
   /** 投稿一覧 (§8)。 code 未指定は全プロジェクト、 存在しない code は空配列。 */
-  app.get("/posts", (c) => {
+  app.get("/posts", async (c) => {
     const parsed = PostListQuerySchema.safeParse(c.req.query());
     if (!parsed.success) {
       return c.json({ error: "invalid_domain_review_posts_query", detail: parsed.error.flatten() }, 400);
     }
-    const posts = listDomainReviewPosts(deps.posts, {
+    const posts = await listDomainReviewPosts(deps.posts, {
       code: parsed.data.code || null,
       limit: parsed.data.limit,
     });
@@ -196,10 +196,10 @@ export function domainReviewRouter(deps: DomainReviewApiDeps): Hono {
   });
 
   /** 監査用。 どの投稿にどんな回答が付いたかを 1 本で読む。 */
-  app.get("/posts/:id", (c) => {
+  app.get("/posts/:id", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "invalid_post_id" }, 400);
-    const post = deps.posts.findPostById(id);
+    const post = await deps.posts.findPostById(id);
     if (!post) return c.json({ error: "domain_review_post_not_found" }, 404);
     return c.json({
       post: {
@@ -215,8 +215,8 @@ export function domainReviewRouter(deps: DomainReviewApiDeps): Hono {
         questions: parsePostQuestions(post),
         created_at: post.created_at,
       },
-      answers: deps.posts.listAnswers(post.id).map((row) => {
-        const delivery = row.kind === "domain-note" ? deps.posts.findNoteDelivery(row.id) : null;
+      answers: (await deps.posts.listAnswers(post.id)).map(async (row) => {
+        const delivery = row.kind === "domain-note" ? await deps.posts.findNoteDelivery(row.id) : null;
         return {
           id: row.id,
           kind: row.kind,

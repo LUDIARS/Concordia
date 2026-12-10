@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ConfirmRunsRepo } from "../db/confirm-runs-repo.js";
 import { intakeDevelopMerge } from "./confirm-intake.js";
 import type { MemoriaClient, MemoriaTask } from "../memoria/client.js";
@@ -28,7 +28,7 @@ describe("intakeDevelopMerge", () => {
   };
 
   beforeEach(() => {
-    repo = new ConfirmRunsRepo(makeTestDb());
+    repo = new ConfirmRunsRepo(testDbPort(makeTestDb()));
   });
 
   it("初回は確認待ちを作り、 Memoria に確認タスクを積む", async () => {
@@ -53,7 +53,7 @@ describe("intakeDevelopMerge", () => {
 
     expect(second.created).toBe(false);
     expect(memoria.created).toHaveLength(1);
-    expect(repo.listOpen()).toHaveLength(1);
+    expect(await repo.listOpen()).toHaveLength(1);
   });
 
   it("Memoria が落ちていても確認待ちは Cc 側に残る", async () => {
@@ -65,7 +65,7 @@ describe("intakeDevelopMerge", () => {
 
     expect(r.created).toBe(true);
     expect(r.row.memoria_task_id).toBeNull();
-    expect(repo.listOpen()).toHaveLength(1);
+    expect(await repo.listOpen()).toHaveLength(1);
   });
 
   it("起動を伴わないリポは service_code が null", async () => {

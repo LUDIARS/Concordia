@@ -92,7 +92,7 @@ function toDraft(input: z.infer<typeof EventPatchSchema>): BountyEventDraft {
 /** 一覧 (`/v1/bounty` の配下、報告の一覧と同じ管理面の読み出し)。 */
 export function bountyEventsReadRouter(deps: Pick<BountyEventsApiDeps, "events">): Hono {
   const app = new Hono();
-  app.get("/events", (c) => c.json({ events: deps.events.list().map(bountyEventBody) }));
+  app.get("/events", async (c) => c.json({ events: (await deps.events.list()).map(bountyEventBody) }));
   return app;
 }
 
@@ -103,7 +103,7 @@ export function bountyEventsAdminRouter(deps: BountyEventsApiDeps): Hono {
   app.post("/events", async (c) => {
     const parsed = EventSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_event" }, 400);
-    const result = deps.events.create(toDraft(parsed.data), ADMIN_ACTOR);
+    const result = await deps.events.create(toDraft(parsed.data), ADMIN_ACTOR);
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ event: bountyEventBody(result.event) }, 201);
   });
@@ -111,13 +111,13 @@ export function bountyEventsAdminRouter(deps: BountyEventsApiDeps): Hono {
   app.patch("/events/:id", async (c) => {
     const parsed = EventPatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_event" }, 400);
-    const result = deps.events.update(c.req.param("id"), toDraft(parsed.data));
+    const result = await deps.events.update(c.req.param("id"), toDraft(parsed.data));
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ event: bountyEventBody(result.event) });
   });
 
-  app.post("/events/:id/end", (c) => {
-    const result = deps.events.endEarly(c.req.param("id"), ADMIN_ACTOR);
+  app.post("/events/:id/end", async (c) => {
+    const result = await deps.events.endEarly(c.req.param("id"), ADMIN_ACTOR);
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ event: bountyEventBody(result.event) });
   });

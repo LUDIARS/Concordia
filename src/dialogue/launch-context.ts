@@ -25,7 +25,7 @@ import { buildDialogueStartupBlock, MAX_LAUNCH_CORRECTIONS } from "./startup-blo
 
 export interface LaunchContextPorts {
   useCase(id: string): Awaitable<UseCaseRow | null>;
-  corrections(useCaseId: string, subsidiaryId: string | null, limit: number): CorrectionRow[];
+  corrections(useCaseId: string, subsidiaryId: string | null, limit: number): Awaitable<CorrectionRow[]>;
   /**
    * 依頼者メモを読む。 起動しただけではメモを作らない (spec/data/log-retention.md §5)。 メモの行は
    * 本人が事前ヒアリングで値を入れたとき (saveRequesterDefaults) と、 管理者が Web UI で書いたときだけできる。
@@ -85,7 +85,7 @@ export async function buildLaunchContext(ports: LaunchContextPorts, input: Launc
     requester = (await ports.findRequester(identity)) ?? requester;
   }
 
-  const corrections = ports.corrections(useCase.id, input.department.subsidiary_id, MAX_LAUNCH_CORRECTIONS);
+  const corrections = await ports.corrections(useCase.id, input.department.subsidiary_id, MAX_LAUNCH_CORRECTIONS);
   const block = buildDialogueStartupBlock({
     departmentName: input.department.name,
     useCase: {

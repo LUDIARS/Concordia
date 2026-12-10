@@ -188,7 +188,7 @@ export class DomainReviewService {
         sessionId: input.sessionId ?? null,
       });
       if (!posted) return this.skip(input, "post_failed");
-      const record = this.deps.posts.recordPost({
+      const record = await this.deps.posts.recordPost({
         code: target.code,
         repoPath: target.repoPath,
         anatomiaProjectId: projectId,
@@ -244,7 +244,7 @@ export class DomainReviewService {
       noteDelivery: NoteDeliveryOutcome | null;
     }
   > {
-    const post = this.deps.posts.findPostByMessage(input.platform, input.messageId);
+    const post = await this.deps.posts.findPostByMessage(input.platform, input.messageId);
     if (!post) return { handled: false };
     const text = input.text.trim();
     if (!text) return { handled: false };
@@ -256,7 +256,7 @@ export class DomainReviewService {
     }
 
     return this.enqueueReply(post.id, async () => {
-      const existing = this.deps.posts.findAnswerBySource(post.id, input.source);
+      const existing = await this.deps.posts.findAnswerBySource(post.id, input.source);
       if (existing) {
         const kind: DomainReviewAnswerKind = existing.kind === "plan-question"
           ? "plan-question"
@@ -287,7 +287,7 @@ export class DomainReviewService {
       const answeredAt = new Date().toISOString();
       // 台帳を先に確定する。plan 書込みとの間で停止しても、同じ source の再配送が
       // 未完了の追記を安全に再試行でき、人間の回答そのものは失われない。
-      const answer = this.deps.posts.recordAnswer({
+      const answer = await this.deps.posts.recordAnswer({
         postId: post.id,
         kind,
         answeredBy,
@@ -319,14 +319,14 @@ export class DomainReviewService {
     platform: string;
     actorId: string;
   }): Promise<NoteChoiceResult> {
-    const postId = this.deps.posts.findAnswerById(input.answerId)?.post_id;
+    const postId = (await this.deps.posts.findAnswerById(input.answerId))?.post_id;
     if (postId === undefined) return { ok: false, reason: "answer_not_found" };
     return this.enqueueReply(postId, () => this.notes.choose(input));
   }
 
   /** 未送信の指摘の再試行 (§4.2)。 */
   async retryNoteDelivery(answerId: number): Promise<NoteChoiceResult> {
-    const postId = this.deps.posts.findAnswerById(answerId)?.post_id;
+    const postId = (await this.deps.posts.findAnswerById(answerId))?.post_id;
     if (postId === undefined) return { ok: false, reason: "answer_not_found" };
     return this.enqueueReply(postId, () => this.notes.retry(answerId));
   }
@@ -343,7 +343,7 @@ export class DomainReviewService {
       source: answer.source,
     });
     if (appended) {
-      this.deps.posts.markAnswerPlanAppended(answer.id);
+      await this.deps.posts.markAnswerPlanAppended(answer.id);
     } else {
       this.deps.log.warn(
         `domain-review: plan への追記に失敗 code=${post.code} hash=${post.plan_task_hash}`

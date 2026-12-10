@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { ConversationRepo } from "./repo.js";
 import {
   ConversationService,
@@ -61,7 +61,7 @@ function message(id: string, text: string, overrides: Partial<ConversationIngres
 }
 
 beforeEach(() => {
-  repo = new ConversationRepo(makeTestDb());
+  repo = new ConversationRepo(testDbPort(makeTestDb()));
   now = 1_000_000;
   sidecarSessions = new Set(["s1"]);
   activeSessions = new Set(["s1"]);
@@ -77,7 +77,7 @@ async function startHandoff(service: ConversationService): Promise<string> {
   const decision = await service.accept(message("m-next", "次の作業: ログ画面を直す"));
   expect(decision.action).toBe("handoff_started");
   await Promise.resolve();
-  const conversation = repo.findConversation("discord:-:111111:222222")!;
+  const conversation = (await repo.findConversation("discord:-:111111:222222"))!;
   return conversation.active_handoff_id!;
 }
 
@@ -91,7 +91,7 @@ describe("ConversationService.accept", () => {
     const service = new ConversationService(ports());
     const decision = await service.accept(message("m1", "設定画面を見て"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
-    expect(repo.findConversation("discord:-:111111:222222")).toMatchObject({ owner_session_id: "s1", generation: 1 });
+    expect(await repo.findConversation("discord:-:111111:222222")).toMatchObject({ owner_session_id: "s1", generation: 1 });
   });
 
   it("suppresses duplicate message ids", async () => {
@@ -110,15 +110,15 @@ describe("ConversationService.accept", () => {
     const service = new ConversationService(ports());
     const decision = await service.accept(message("m1", "a"));
     if (decision.action !== "inject") throw new Error("expected inject");
-    expect(service.reportDelivery(decision.inputId, "uncertain", "socket closed")?.state).toBe("uncertain");
-    expect(service.reportDelivery(decision.inputId, "delivered", null)).toBeNull();
+    expect((await service.reportDelivery(decision.inputId, "uncertain", "socket closed"))?.state).toBe("uncertain");
+    expect(await service.reportDelivery(decision.inputId, "delivered", null)).toBeNull();
   });
 
   it("does not let an unauthorised person start a handoff", async () => {
     const service = new ConversationService(ports());
     const decision = await service.accept(message("m1", "次の作業", { canControlSession: false }));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
-    expect(repo.findConversation("discord:-:111111:222222")?.state).toBe("active");
+    expect((await repo.findConversation("discord:-:111111:222222"))?.state).toBe("active");
   });
 
   it("holds the handoff while obligations remain and passes the message to the owner", async () => {
@@ -127,14 +127,14 @@ describe("ConversationService.accept", () => {
     const decision = await service.accept(message("m1", "次の作業"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     if (decision.action === "inject") expect(decision.reply).toContain("未回答の質問、審査中またはマージ未確認の PR");
-    expect(repo.listHandoffs(["handoff_pending"])).toEqual([]);
+    expect(await repo.listHandoffs(["handoff_pending"])).toEqual([]);
   });
 
   it("counts uncertain deliveries as a blocker", async () => {
     const service = new ConversationService(ports());
     const first = await service.accept(message("m1", "a"));
     if (first.action !== "inject") throw new Error("expected inject");
-    service.reportDelivery(first.inputId, "uncertain", "lost");
+    await service.reportDelivery(first.inputId, "uncertain", "lost");
     expect((await service.accept(message("m2", "次の作業"))).action).toBe("inject");
   });
 });
@@ -147,7 +147,7 @@ describe("handoff flow", () => {
     expect(delivered[0]!.text).toContain(`/v1/delegation/sidecar/handoffs/${handoffId}/package`);
     const held = await service.accept(message("m2", "ついでにこれも"));
     expect(held.action).toBe("held");
-    expect(repo.countInputs("discord:-:111111:222222", ["held"])).toBe(2);
+    expect(await repo.countInputs("discord:-:111111:222222", ["held"])).toBe(2);
   });
 
   it("switches to the successor, delivers held inputs in order and drains the predecessor", async () => {
@@ -161,25 +161,25 @@ describe("handoff flow", () => {
     expect(saved).toMatchObject({ ok: true });
     expect(startSuccessor).toHaveBeenCalledTimes(1);
     expect(startSuccessor.mock.calls[0]![0].brief).toContain("ログ画面を直す");
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "successor_requested", successor_run_id: "run-2" });
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "successor_requested", successor_run_id: "run-2" });
 
     successorRun = { runId: "run-2", status: "running", childSessionId: "s2" };
     activeSessions.add("s2");
     delivered = [];
     await service.advance(handoffId);
-    const conversation = repo.findConversation("discord:-:111111:222222")!;
+    const conversation = (await repo.findConversation("discord:-:111111:222222"))!;
     expect(conversation).toMatchObject({ owner_session_id: "s2", generation: 2, state: "active", active_handoff_id: null });
-    expect(repo.findHandoff(handoffId)?.state).toBe("routing_switched");
+    expect((await repo.findHandoff(handoffId))?.state).toBe("routing_switched");
     expect(delivered.map((item) => [item.sessionId, item.text])).toEqual([["s2", "held one"], ["s2", "held two"]]);
     expect(endRequests).toEqual(["s1"]);
     // きっかけの「次の作業」は引継ぎ本文で渡したので配達済み。
-    expect(repo.countInputs(conversation.conversation_id, ["held"])).toBe(0);
+    expect(await repo.countInputs(conversation.conversation_id, ["held"])).toBe(0);
 
     expect(await service.accept(message("m4", "after switch"))).toMatchObject({ action: "inject", sessionId: "s2" });
 
     activeSessions.delete("s1");
     await service.advance(handoffId);
-    expect(repo.findHandoff(handoffId)?.state).toBe("predecessor_drained");
+    expect((await repo.findHandoff(handoffId))?.state).toBe("predecessor_drained");
   });
 
   it("does not switch when the package still carries human waits or uncertain operations", async () => {
@@ -187,8 +187,8 @@ describe("handoff flow", () => {
     const handoffId = await startHandoff(service);
     const result = await service.savePackage(handoffId, "s1", { ...PACKAGE, human_waits: ["merge 承認"] });
     expect(result).toMatchObject({ ok: false, error: "handoff_held" });
-    expect(repo.findHandoff(handoffId)?.state).toBe("aborted");
-    expect(repo.findConversation("discord:-:111111:222222")).toMatchObject({ state: "active", owner_session_id: "s1" });
+    expect((await repo.findHandoff(handoffId))?.state).toBe("aborted");
+    expect(await repo.findConversation("discord:-:111111:222222")).toMatchObject({ state: "active", owner_session_id: "s1" });
     expect(startSuccessor).not.toHaveBeenCalled();
   });
 
@@ -197,7 +197,7 @@ describe("handoff flow", () => {
     const handoffId = await startHandoff(service);
     const result = await service.savePackage(handoffId, "s1", { summary: "" });
     expect(result).toMatchObject({ ok: false, error: "invalid_package" });
-    expect(repo.findHandoff(handoffId)?.state).toBe("handoff_pending");
+    expect((await repo.findHandoff(handoffId))?.state).toBe("handoff_pending");
   });
 
   it("returns to the predecessor on a stop instruction and redelivers held inputs", async () => {
@@ -208,8 +208,8 @@ describe("handoff flow", () => {
     const decision = await service.accept(message("m3", "停止"));
     expect(decision).toMatchObject({ action: "inject", sessionId: "s1" });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "aborted", error: "stopped_by_human" });
-    expect(repo.findConversation("discord:-:111111:222222")?.state).toBe("active");
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "aborted", error: "stopped_by_human" });
+    expect((await repo.findConversation("discord:-:111111:222222"))?.state).toBe("active");
     expect(delivered.map((item) => item.text)).toContain("held");
   });
 
@@ -218,7 +218,7 @@ describe("handoff flow", () => {
     const handoffId = await startHandoff(service);
     now += HANDOFF_PACKAGE_TIMEOUT_MS + 1;
     await service.advance(handoffId);
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "aborted", error: "package_timeout" });
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "aborted", error: "package_timeout" });
   });
 
   it("returns to the predecessor when the successor cannot be started", async () => {
@@ -226,8 +226,8 @@ describe("handoff flow", () => {
     const service = new ConversationService(ports());
     const handoffId = await startHandoff(service);
     await service.savePackage(handoffId, "s1", PACKAGE);
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "failed" });
-    expect(repo.findConversation("discord:-:111111:222222")).toMatchObject({ state: "active", owner_session_id: "s1" });
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "failed" });
+    expect(await repo.findConversation("discord:-:111111:222222")).toMatchObject({ state: "active", owner_session_id: "s1" });
   });
 
   it("reconciles a lost start response through the run instead of starting twice", async () => {
@@ -235,13 +235,13 @@ describe("handoff flow", () => {
     const service = new ConversationService(ports());
     const handoffId = await startHandoff(service);
     await service.savePackage(handoffId, "s1", PACKAGE);
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "successor_requested", successor_run_id: null });
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "successor_requested", successor_run_id: null });
 
     successorRun = { runId: "run-9", status: "running", childSessionId: "s9" };
     activeSessions.add("s9");
     await service.advance(handoffId);
     expect(startSuccessor).toHaveBeenCalledTimes(1);
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "routing_switched", successor_run_id: "run-9", to_session_id: "s9" });
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "routing_switched", successor_run_id: "run-9", to_session_id: "s9" });
   });
 
   it("fails the handoff when no successor run appears before the deadline", async () => {
@@ -251,7 +251,7 @@ describe("handoff flow", () => {
     await service.savePackage(handoffId, "s1", PACKAGE);
     now += SUCCESSOR_START_TIMEOUT_MS + 1;
     await service.advance(handoffId);
-    expect(repo.findHandoff(handoffId)).toMatchObject({ state: "failed", error: "successor_not_found" });
-    expect(repo.findConversation("discord:-:111111:222222")?.owner_session_id).toBe("s1");
+    expect(await repo.findHandoff(handoffId)).toMatchObject({ state: "failed", error: "successor_not_found" });
+    expect((await repo.findConversation("discord:-:111111:222222"))?.owner_session_id).toBe("s1");
   });
 });

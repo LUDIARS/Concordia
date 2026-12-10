@@ -9,6 +9,7 @@
  * @implements spec/feature/service-deployed-notify.md §Concordia 自身の配備
  */
 import type { ServiceDeployedEvent } from "./service-deployed.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export const SELF_SERVICE_CODE = "concordia";
 
@@ -42,7 +43,7 @@ export async function reportSelfDeployment(input: SelfDeploymentInput): Promise<
 
 /** 起動後に 1 回だけ自己報告する。 Discord の投稿は REST なので Gateway の準備は待たないが、 起動直後の混雑は避ける。 */
 export function startSelfDeploymentReport(input: {
-  latestHash(code: string): string | null;
+  latestHash(code: string): Awaitable<string | null>;
   readHead(): Promise<string | null>;
   version: string;
   handle(event: ServiceDeployedEvent): Promise<unknown>;
@@ -51,7 +52,7 @@ export function startSelfDeploymentReport(input: {
 }): { stop(): void } {
   const timer = setTimeout(() => {
     void (async () => {
-      const previousHash = input.latestHash(SELF_SERVICE_CODE);
+      const previousHash = await input.latestHash(SELF_SERVICE_CODE);
       const currentHash = await input.readHead().catch(() => null);
       const reported = await reportSelfDeployment({
         currentHash, previousHash, version: input.version, startedAt: new Date().toISOString(), handle: input.handle,

@@ -20,6 +20,7 @@ import {
 } from "./dispatch.js";
 import { sameLabel } from "./issue-event.js";
 import { advanceIssueRuns, type TrackerDeps } from "./tracker.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const TRACK_INTERVAL_MS = 60_000;
 
@@ -28,7 +29,7 @@ export interface GithubIssueWorkerDeps extends TrackerDeps {
   projects: Pick<ProjectCodesRepo, "list" | "listGithubIssueWorkflow">;
   config: GithubWorkflowConfig;
   /** 処理済み delivery 記録の掃除。 未注入なら掃除しない (テスト用)。 */
-  pruneDeliveries?: () => number;
+  pruneDeliveries?: () => Awaitable<number>;
   logger?: { info: (message: string) => void; warn: (message: string) => void };
 }
 
@@ -67,7 +68,7 @@ export async function pollLabeledIssues(
       scanned += 1;
       const matched = issue.labels.find((name) => sameLabel(name, label));
       if (!matched) continue;
-      const existing = deps.runs.findByIssue(repoOrigin, issue.number, matched);
+      const existing = await deps.runs.findByIssue(repoOrigin, issue.number, matched);
       if (existing && existing.status !== "queued") continue;
       // Issue author を labeler の代わりにすると、第三者が trusted user の Issue へ後から
       // ラベルを付けるだけで認可を迂回できる。event 履歴から labeler を確定できない場合は
@@ -127,7 +128,7 @@ export function startGithubIssueWorker(deps: GithubIssueWorkerDeps): GithubIssue
     async () => {
       // 重複排除の記録は放っておくと増え続ける。 GitHub の再送は数時間で止まるので、
       // 保持期間を過ぎた行はポーリングのついでに落とす。
-      deps.pruneDeliveries?.();
+      await deps.pruneDeliveries?.();
       const result = await pollOnce();
       if (result.dispatched > 0) {
         log.info(`github issue poll: scanned=${result.scanned} dispatched=${result.dispatched}`);

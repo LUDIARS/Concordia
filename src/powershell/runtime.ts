@@ -5,7 +5,7 @@
  */
 
 import { stat } from "node:fs/promises";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
 import { isStaffCapabilityAllowed } from "../staff/capability-authorization.js";
 import type { InputAuthorityResolver } from "../staff/owner-principal.js";
@@ -16,7 +16,7 @@ import { readPowerShellSettings } from "./settings.js";
 import type { PowerShellRunnerPort } from "./types.js";
 
 export function createPowerShellRuntime(input: {
-  db: Database.Database;
+  db: DbQueryable;
   /** 持ち主の判定器。 host_shell は持ち主だけ (さらに実行者の指定も要る)。 */
   inputAuthority: InputAuthorityResolver;
   /** 作業フォルダ未指定時に使う workspace root (live 解決)。 */

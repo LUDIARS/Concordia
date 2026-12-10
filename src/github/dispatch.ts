@@ -161,7 +161,7 @@ export async function startIssueFix(
   const bodyDir = deps.issueBodyDir ?? join(process.cwd(), "github-issues");
   if (!await hasVerifiedStoredBody(deps, run)) {
     const detail = "保存済み Issue 本文の完全性を確認できないため、委託を起動しません";
-    const failed = deps.runs.updateIfStatus(run.id, "ready", { status: "failed", detail }) ?? run;
+    const failed = await deps.runs.updateIfStatus(run.id, "ready", { status: "failed", detail }) ?? run;
     log("github_issue_body_verification_failed", { run_id: run.id });
     return { kind: "failed", run: failed, detail };
   }
@@ -175,7 +175,7 @@ export async function startIssueFix(
       reason: model.reason,
     });
   }
-  const claimed = deps.runs.updateIfStatus(run.id, "ready", { status: "dispatching", detail: null });
+  const claimed = await deps.runs.updateIfStatus(run.id, "ready", { status: "dispatching", detail: null });
   if (!claimed) return { kind: "duplicate" };
   try {
     const result = await deps.invoke({
@@ -203,7 +203,7 @@ export async function startIssueFix(
     });
     if (!result.ok) {
       const detail = sanitizeGithubPublicText(result.error);
-      const failed = deps.runs.updateIfStatus(run.id, "dispatching", { status: "failed", detail }) ?? run;
+      const failed = await deps.runs.updateIfStatus(run.id, "dispatching", { status: "failed", detail }) ?? run;
       log("github_issue_dispatch_failed", { run_id: run.id, error_type: "known_invoke_failure" });
       await deps.github.commentOnIssue(
         run.repo_origin,
@@ -213,7 +213,7 @@ export async function startIssueFix(
       return { kind: "failed", run: failed, detail };
     }
 
-    const updated = deps.runs.updateIfStatus(run.id, "dispatching", {
+    const updated = await deps.runs.updateIfStatus(run.id, "dispatching", {
       status: "running",
       delegationRunId: result.run.id,
       detail: null,
@@ -237,7 +237,7 @@ export async function startIssueFix(
     const detail = sanitizeGithubPublicText(error instanceof Error ? error.message : String(error));
     // A thrown invoke may have spawned a child without returning its DB id. Keep this state
     // non-retriable until the tracker can reconcile the stable triggered_by correlation.
-    const unknown = deps.runs.updateIfStatus(run.id, "dispatching", {
+    const unknown = await deps.runs.updateIfStatus(run.id, "dispatching", {
       status: "dispatch_unknown",
       detail: `委託起動の結果が不明です。自動再実行せず照合を継続します: ${detail}`,
     }) ?? run;
@@ -269,7 +269,7 @@ async function prepareQueuedRun(
       verified = true;
     } catch (error) {
       const detail = sanitizeGithubPublicText(error instanceof Error ? error.message : String(error));
-      const failed = deps.runs.updateIfStatus(run.id, "queued", { status: "failed", detail }) ?? run;
+      const failed = await deps.runs.updateIfStatus(run.id, "queued", { status: "failed", detail }) ?? run;
       deps.log?.("github_issue_body_write_failed", {
         run_id: run.id,
         error_type: error instanceof Error ? error.name : typeof error,
@@ -279,16 +279,16 @@ async function prepareQueuedRun(
   }
   if (!verified) {
     const detail = "保存済み Issue 本文を検証できず、同一本文の配送も確認できません。自動起動しません";
-    const failed = deps.runs.updateIfStatus(run.id, "queued", { status: "failed", detail }) ?? run;
+    const failed = await deps.runs.updateIfStatus(run.id, "queued", { status: "failed", detail }) ?? run;
     deps.log?.("github_issue_body_recovery_failed", { run_id: run.id });
     return { kind: "failed", run: failed, detail };
   }
 
-  const next = deps.runs.updateIfStatus(run.id, "queued", {
+  const next = await deps.runs.updateIfStatus(run.id, "queued", {
     status: approvalNeeded ? "awaiting_approval" : "ready",
     detail: approvalNeeded ? approvalDetail : null,
   });
-  return next ?? deps.runs.find(run.id) ?? run;
+  return next ?? await deps.runs.find(run.id) ?? run;
 }
 
 export async function dispatchIssueTrigger(
@@ -315,7 +315,7 @@ export async function dispatchIssueTrigger(
     [trigger.issueAuthor, "author"] as const,
     [trigger.actor, "labeler"] as const,
   ]) {
-    deps.actors?.touch({
+    await deps.actors?.touch({
       login,
       kind,
       repoOrigin: trigger.repoOrigin,
@@ -324,7 +324,7 @@ export async function dispatchIssueTrigger(
   }
 
   let approvalNeeded = verdict.kind === "needs_approval";
-  let run = deps.runs.create({
+  let run = await deps.runs.create({
     repoOrigin: trigger.repoOrigin,
     issueNumber: trigger.issueNumber,
     issueTitle: trigger.issueTitle,
@@ -338,7 +338,7 @@ export async function dispatchIssueTrigger(
     branch: issueBranchName(trigger.issueNumber, trigger.issueTitle),
   }, "queued");
   if (!run) {
-    const existing = deps.runs.findByIssue(trigger.repoOrigin, trigger.issueNumber, trigger.label);
+    const existing = await deps.runs.findByIssue(trigger.repoOrigin, trigger.issueNumber, trigger.label);
     if (!existing || existing.status !== "queued") return { kind: "duplicate" };
     // Pre-v96 queued covered both preparation and an in-flight invoke. Without the body hash
     // we cannot prove which side of that boundary crashed, so only the tracker may reconcile it.
@@ -354,7 +354,7 @@ export async function dispatchIssueTrigger(
       trustedActors: deps.config.trustedActors(),
     });
     if (verdict.kind === "reject") {
-      const failed = deps.runs.updateIfStatus(run.id, "queued", {
+      const failed = await deps.runs.updateIfStatus(run.id, "queued", {
         status: "failed",
         detail: "保存済み run のプロジェクトは GitHub Issue ワークフロー対象外です",
       }) ?? run;
@@ -397,7 +397,7 @@ export async function dispatchIssueTrigger(
 
 /** Resume body-ready runs after a process restart. CAS in startIssueFix keeps this single-launch. */
 export async function dispatchReadyIssueRuns(deps: GithubDispatchDeps): Promise<void> {
-  for (const run of deps.runs.list({ statuses: ["queued"], limit: 200 })) {
+  for (const run of await deps.runs.list({ statuses: ["queued"], limit: 200 })) {
     if (!await hasVerifiedStoredBody(deps, run)) continue;
     const verdict = authorizeIssueTrigger({
       projects: deps.projects.list(),
@@ -407,13 +407,13 @@ export async function dispatchReadyIssueRuns(deps: GithubDispatchDeps): Promise<
       trustedActors: deps.config.trustedActors(),
     });
     if (verdict.kind === "reject") {
-      deps.runs.updateIfStatus(run.id, "queued", {
+      await deps.runs.updateIfStatus(run.id, "queued", {
         status: "failed",
         detail: "保存済み run のプロジェクトは GitHub Issue ワークフロー対象外です",
       });
       continue;
     }
-    const prepared = deps.runs.updateIfStatus(run.id, "queued", {
+    const prepared = await deps.runs.updateIfStatus(run.id, "queued", {
       status: verdict.kind === "needs_approval" ? "awaiting_approval" : "ready",
       detail: verdict.kind === "needs_approval" ? verdict.detail : null,
     });
@@ -432,11 +432,11 @@ export async function dispatchReadyIssueRuns(deps: GithubDispatchDeps): Promise<
     }
   }
 
-  for (const run of deps.runs.list({ statuses: ["ready"], limit: 200 })) {
+  for (const run of await deps.runs.list({ statuses: ["ready"], limit: 200 })) {
     const project = deps.projects.list()
       .find((row) => row.code === run.project_code && row.github_issue_workflow === 1);
     if (!project) {
-      deps.runs.updateIfStatus(run.id, "ready", {
+      await deps.runs.updateIfStatus(run.id, "ready", {
         status: "failed",
         detail: "プロジェクトが GitHub Issue ワークフローから外れたため起動しません",
       });

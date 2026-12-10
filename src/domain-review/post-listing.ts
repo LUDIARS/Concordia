@@ -80,11 +80,11 @@ export function summarizeDomainReviewPost(row: DomainReviewPostListRow): DomainR
 summarizeDomainReviewPost = contract(summarizeDomainReviewPost, { ...augurContract_35a21afe, contractId: 'C-11', mode: 'observe', sample: 1, where: 'src/domain-review/post-listing.ts:62', rule: 'contract-wrap', id: '35a21afe' }); /* augur-inject:contract-wrap:35a21afe */
 
 /** 投稿を新しい順に、 解決した件数まで返す。 */
-export function listDomainReviewPosts(
+export async function listDomainReviewPosts(
   posts: Pick<DomainReviewRepo, "listByCode">,
   query: DomainReviewPostListQuery,
-): DomainReviewPostSummary[] {
-  return posts.listByCode(query.code, resolvePostListLimit(query.limit))
+): Promise<DomainReviewPostSummary[]> {
+  return (await posts.listByCode(query.code, resolvePostListLimit(query.limit)))
     .map((row) => summarizeDomainReviewPost(row));
 }
 // @ts-expect-error augur-inject

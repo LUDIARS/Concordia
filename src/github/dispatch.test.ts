@@ -77,8 +77,8 @@ async function harness(options: {
     addedBy: "test",
   });
   if (options.optIn !== false) await projects.setGithubIssueWorkflow("Cc", true);
-  const runs = makeGithubIssueRunsRepo(db);
-  const actors = new GithubActorsRepo(db);
+  const runs = makeGithubIssueRunsRepo(testDbPort(db));
+  const actors = new GithubActorsRepo(testDbPort(db));
   const github = stubGithub();
   const invoked: unknown[] = [];
   const issueBodyDir = await mkdtemp(join(tmpdir(), "cc-github-test-"));
@@ -112,7 +112,7 @@ describe("dispatchIssueTrigger", () => {
       issueAuthor: "Outsider",
       actor: "neco",
     });
-    const roster = actors.list();
+    const roster = await actors.list();
     // 起票者とラベル付与者の両方を残す。 承認待ちで止まる側こそ後追いで足す候補になる。
     expect(roster.map((row) => row.login).sort()).toEqual(["neco", "outsider"]);
     // 表示は GitHub 上の表記を保つ (突き合わせだけ小文字)。
@@ -127,7 +127,7 @@ describe("dispatchIssueTrigger", () => {
     const outcome = await dispatchIssueTrigger(deps, TRIGGER);
     expect(outcome.kind).toBe("rejected");
     // 未登録・opt-out のリポジトリから来た第三者を Cc 側に溜めない。
-    expect(actors.list()).toEqual([]);
+    expect(await actors.list()).toEqual([]);
     db.close();
   });
 
@@ -135,7 +135,7 @@ describe("dispatchIssueTrigger", () => {
     const { db, deps, runs, github, invoked } = await harness();
     const outcome = await dispatchIssueTrigger(deps, TRIGGER);
     expect(outcome.kind).toBe("dispatched");
-    const stored = runs.findByIssue("LUDIARS/Concordia", 42, "Cc")!;
+    const stored = (await runs.findByIssue("LUDIARS/Concordia", 42, "Cc"))!;
     expect(stored.status).toBe("running");
     expect(stored.delegation_run_id).toBe("deleg-1");
     expect(stored.branch).toBe("cc-issue-42");
@@ -211,7 +211,7 @@ describe("dispatchIssueTrigger", () => {
       issueAuthor: "drive-by",
     });
     expect(outcome.kind).toBe("awaiting_approval");
-    const stored = runs.findByIssue("LUDIARS/Concordia", 42, "Cc")!;
+    const stored = (await runs.findByIssue("LUDIARS/Concordia", 42, "Cc"))!;
     expect(stored.status).toBe("awaiting_approval");
     // 委託は起動しない。 ただし押した人には止まっていることを返す。
     expect(invoked).toHaveLength(0);
@@ -222,7 +222,7 @@ describe("dispatchIssueTrigger", () => {
   it("keeps the approved issue body on disk so approval does not re-fetch it", async () => {
     const { db, deps } = await harness();
     await dispatchIssueTrigger(deps, { ...TRIGGER, actor: "drive-by", issueAuthor: "drive-by" });
-    const run = deps.runs.findByIssue("LUDIARS/Concordia", 42, "Cc")!;
+    const run = (await deps.runs.findByIssue("LUDIARS/Concordia", 42, "Cc"))!;
     const written = await readFile(issueBodyPath(deps.issueBodyDir!, run), "utf8");
     expect(written).toContain("再現手順");
     db.close();
@@ -232,7 +232,7 @@ describe("dispatchIssueTrigger", () => {
     const { db, deps, runs, github } = await harness({ optIn: false });
     const outcome = await dispatchIssueTrigger(deps, TRIGGER);
     expect(outcome).toMatchObject({ kind: "rejected", reason: "project_opted_out" });
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     // 拒否は静かに落とす — 外へ設定状況を返さない。
     expect(github.comments).toEqual([]);
     db.close();
@@ -251,7 +251,7 @@ describe("dispatchIssueTrigger", () => {
     });
     const outcome = await dispatchIssueTrigger(deps, TRIGGER);
     expect(outcome.kind).toBe("failed");
-    expect(runs.findByIssue("LUDIARS/Concordia", 42, "Cc")?.status).toBe("failed");
+    expect((await runs.findByIssue("LUDIARS/Concordia", 42, "Cc"))?.status).toBe("failed");
     expect(github.comments[0].body).not.toContain("unknown call_name");
     expect(github.comments[0].body).toContain("内部 run");
     db.close();
@@ -259,7 +259,7 @@ describe("dispatchIssueTrigger", () => {
 
   it("recovers a crash before body persistence only from the exact accepted delivery", async () => {
     const { db, deps, runs, invoked } = await harness();
-    const created = runs.create({
+    const created = (await runs.create({
       repoOrigin: TRIGGER.repoOrigin,
       issueNumber: TRIGGER.issueNumber,
       issueTitle: TRIGGER.issueTitle,
@@ -271,19 +271,19 @@ describe("dispatchIssueTrigger", () => {
       projectCode: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-42",
-    }, "queued")!;
+    }, "queued"))!;
 
     const outcome = await dispatchIssueTrigger(deps, TRIGGER);
 
     expect(outcome.kind).toBe("dispatched");
-    expect(runs.find(created.id)?.delegation_run_id).toBe("deleg-1");
+    expect((await runs.find(created.id))?.delegation_run_id).toBe("deleg-1");
     expect(invoked).toHaveLength(1);
     db.close();
   });
 
   it("does not overwrite an unverified queued body with a changed delivery", async () => {
     const { db, deps, runs, invoked } = await harness();
-    const created = runs.create({
+    const created = (await runs.create({
       repoOrigin: TRIGGER.repoOrigin,
       issueNumber: TRIGGER.issueNumber,
       issueTitle: TRIGGER.issueTitle,
@@ -295,12 +295,12 @@ describe("dispatchIssueTrigger", () => {
       projectCode: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-42",
-    }, "queued")!;
+    }, "queued"))!;
 
     const outcome = await dispatchIssueTrigger(deps, { ...TRIGGER, issueBody: "edited after acceptance" });
 
     expect(outcome.kind).toBe("failed");
-    expect(runs.find(created.id)?.status).toBe("failed");
+    expect((await runs.find(created.id))?.status).toBe("failed");
     expect(invoked).toHaveLength(0);
     db.close();
   });
@@ -315,7 +315,7 @@ describe("dispatchIssueTrigger", () => {
     });
 
     expect((await dispatchIssueTrigger(deps, TRIGGER)).kind).toBe("dispatch_unknown");
-    expect(runs.findByIssue(TRIGGER.repoOrigin, TRIGGER.issueNumber, TRIGGER.label)?.status)
+    expect((await runs.findByIssue(TRIGGER.repoOrigin, TRIGGER.issueNumber, TRIGGER.label))?.status)
       .toBe("dispatch_unknown");
     expect((await dispatchIssueTrigger(deps, TRIGGER)).kind).toBe("duplicate");
     expect(attempts).toBe(1);
@@ -324,7 +324,7 @@ describe("dispatchIssueTrigger", () => {
 
   it("refuses a ready launch when its persisted body is missing", async () => {
     const { db, deps, runs, invoked } = await harness();
-    const ready = runs.create({
+    const ready = (await runs.create({
       repoOrigin: TRIGGER.repoOrigin,
       issueNumber: 99,
       issueTitle: TRIGGER.issueTitle,
@@ -336,10 +336,10 @@ describe("dispatchIssueTrigger", () => {
       projectCode: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-99",
-    }, "ready")!;
+    }, "ready"))!;
 
     expect((await startIssueFix(deps, ready, "Concordia")).kind).toBe("failed");
-    expect(runs.find(ready.id)?.status).toBe("failed");
+    expect((await runs.find(ready.id))?.status).toBe("failed");
     expect(invoked).toHaveLength(0);
     db.close();
   });

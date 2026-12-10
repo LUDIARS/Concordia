@@ -10,25 +10,25 @@ import {
 /** @implements spec/feature/cc-task-fallback.md */
 export function tasksRouter(repo: CcTaskRepository): Hono {
   const app = new Hono();
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const status = c.req.query("status");
     const syncState = c.req.query("sync_state");
     if (status && !CC_TASK_STATUSES.includes(status as never)) return c.json({ error: "invalid_status" }, 400);
     if (syncState && !CC_TASK_SYNC_STATES.includes(syncState as never)) {
       return c.json({ error: "invalid_sync_state" }, 400);
     }
-    return c.json({ tasks: repo.list({ status, syncState }) });
+    return c.json({ tasks: await repo.list({ status, syncState }) });
   });
   app.get("/remaining", (c) => c.notFound());
-  app.get("/:id", (c) => {
-    const task = repo.find(c.req.param("id"));
+  app.get("/:id", async (c) => {
+    const task = await repo.find(c.req.param("id"));
     return task ? c.json({ task }) : c.json({ error: "not_found" }, 404);
   });
   app.post("/", async (c) => {
     const body = await c.req.json<unknown>().catch(() => null);
     const parsed = parseInput(body, false);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
-    const result = repo.create(parsed.value as unknown as CcTaskInput);
+    const result = await repo.create(parsed.value as unknown as CcTaskInput);
     return c.json({ task: result.task, created: result.created }, result.created ? 201 : 200);
   });
   app.patch("/:id", async (c) => {
@@ -36,7 +36,7 @@ export function tasksRouter(repo: CcTaskRepository): Hono {
     const parsed = parseInput(body, true);
     if ("error" in parsed) return c.json({ error: parsed.error }, 400);
     if (Object.keys(parsed.value).length === 0) return c.json({ error: "empty_patch" }, 400);
-    const task = repo.update(c.req.param("id"), parsed.value as CcTaskPatch);
+    const task = await repo.update(c.req.param("id"), parsed.value as CcTaskPatch);
     return task ? c.json({ task }) : c.json({ error: "not_found" }, 404);
   });
   return app;

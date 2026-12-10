@@ -9,7 +9,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
 import type { ConsultIntake } from "../dialogue/intake.js";
 import type { RequesterPlatform } from "./requester-profiles-repo.js";
 
@@ -38,30 +39,26 @@ export interface ConsultationIntakeInput extends ConsultIntake {
 }
 
 export class ConsultationIntakesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  record(input: ConsultationIntakeInput, now: number = Date.now()): ConsultationIntakeRow {
+  async record(input: ConsultationIntakeInput, now: number = Date.now()): Promise<ConsultationIntakeRow> {
     const id = `ci_${randomUUID().replace(/-/g, "")}`;
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO consultation_intakes(id, subsidiary_id, department_id, use_case_id, platform, platform_user_id,
         channel_id, source, topic, skill_level, role_title, purpose, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id, input.subsidiary_id, input.department_id, input.use_case_id, input.platform, input.platform_user_id,
-      input.channel_id, input.source, input.topic, input.skill_level, input.role_title, input.purpose, now,
-    );
-    return this.find(id)!;
+    `, [id, input.subsidiary_id, input.department_id, input.use_case_id, input.platform, input.platform_user_id,
+      input.channel_id, input.source, input.topic, input.skill_level, input.role_title, input.purpose, now]);
+    return (await this.find(id))!;
   }
 
-  find(id: string): ConsultationIntakeRow | null {
-    return (this.db.prepare("SELECT * FROM consultation_intakes WHERE id = ?").get(id) as ConsultationIntakeRow | undefined)
+  async find(id: string): Promise<ConsultationIntakeRow | null> {
+    return (await queryOne<ConsultationIntakeRow>(this.db, "SELECT * FROM consultation_intakes WHERE id = ?", [id]))
       ?? null;
   }
 
   /** 受付チャンネルの最新のヒアリング (公開候補の題名などに使う)。 */
-  latestForChannel(channelId: string): ConsultationIntakeRow | null {
-    return (this.db.prepare(
-      "SELECT * FROM consultation_intakes WHERE channel_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-    ).get(channelId) as ConsultationIntakeRow | undefined) ?? null;
+  async latestForChannel(channelId: string): Promise<ConsultationIntakeRow | null> {
+    return (await queryOne<ConsultationIntakeRow>(this.db, "SELECT * FROM consultation_intakes WHERE channel_id = ? ORDER BY created_at DESC, id DESC LIMIT 1", [channelId])) ?? null;
   }
 }

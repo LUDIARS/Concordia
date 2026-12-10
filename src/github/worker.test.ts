@@ -37,7 +37,7 @@ async function harness(labelActor: string | null, issueAuthor = "drive-by") {
     addedBy: "test",
   });
   await projects.setGithubIssueWorkflow("Cc", true);
-  const runs = makeGithubIssueRunsRepo(db);
+  const runs = makeGithubIssueRunsRepo(testDbPort(db));
   let invoked = 0;
   const github: GithubGateway = {
     listLabeledIssues: async () => [{
@@ -91,7 +91,7 @@ describe("pollLabeledIssues", () => {
     // 拾えてはいる (次の poll で二重に立てない) が、 委託は動かない。
     expect(result).toEqual({ scanned: 1, dispatched: 1 });
     expect(invoked()).toBe(0);
-    expect(runs.list().map((run) => run.status)).toEqual(["awaiting_approval"]);
+    expect((await runs.list()).map((run) => run.status)).toEqual(["awaiting_approval"]);
     db.close();
   });
 
@@ -100,7 +100,7 @@ describe("pollLabeledIssues", () => {
     const result = await pollLabeledIssues(deps);
     expect(result).toEqual({ scanned: 1, dispatched: 1 });
     expect(invoked()).toBe(1);
-    expect(runs.list().map((run) => run.status)).toEqual(["running"]);
+    expect((await runs.list()).map((run) => run.status)).toEqual(["running"]);
     db.close();
   });
 
@@ -109,7 +109,7 @@ describe("pollLabeledIssues", () => {
     const result = await pollLabeledIssues(deps);
     expect(result).toEqual({ scanned: 1, dispatched: 0 });
     expect(invoked()).toBe(0);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 });

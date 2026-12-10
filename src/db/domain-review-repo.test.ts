@@ -19,27 +19,27 @@ function postInput(overrides: Partial<Parameters<DomainReviewRepo["recordPost"]>
 }
 
 describe("DomainReviewRepo", () => {
-  it("投稿を記録し、message id で引ける", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const row = repo.recordPost(postInput());
+  it("投稿を記録し、message id で引ける", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const row = await repo.recordPost(postInput());
     expect(row.id).toBeGreaterThan(0);
-    const found = repo.findPostByMessage("discord", "msg-1");
+    const found = await repo.findPostByMessage("discord", "msg-1");
     expect(found?.code).toBe("Cc");
     expect(parsePostQuestions(found!)).toEqual(["問い 1", "問い 2"]);
   });
 
-  it("同じ message を二度記録しても 1 行に収まる", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const first = repo.recordPost(postInput());
-    const second = repo.recordPost(postInput({ questions: ["更新後"] }));
+  it("同じ message を二度記録しても 1 行に収まる", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const first = await repo.recordPost(postInput());
+    const second = await repo.recordPost(postInput({ questions: ["更新後"] }));
     expect(second.id).toBe(first.id);
     expect(parsePostQuestions(second)).toEqual(["更新後"]);
   });
 
-  it("回答を投稿に紐付けて時系列で読める", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const post = repo.recordPost(postInput());
-    repo.recordAnswer({
+  it("回答を投稿に紐付けて時系列で読める", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const post = await repo.recordPost(postInput());
+    await repo.recordAnswer({
       postId: post.id,
       kind: "plan-question",
       answeredBy: "discord:42",
@@ -47,7 +47,7 @@ describe("DomainReviewRepo", () => {
       source: "discord:c/m1",
       planAppended: true,
     });
-    repo.recordAnswer({
+    await repo.recordAnswer({
       postId: post.id,
       kind: "domain-note",
       answeredBy: "discord:43",
@@ -55,16 +55,16 @@ describe("DomainReviewRepo", () => {
       source: "discord:c/m2",
       planAppended: false,
     });
-    const answers = repo.listAnswers(post.id);
+    const answers = await repo.listAnswers(post.id);
     expect(answers.map((a) => a.answer_text)).toEqual(["1 件目", "2 件目"]);
     expect(answers[0]!.plan_appended).toBe(1);
     expect(answers[1]!.plan_appended).toBe(0);
   });
 
-  it("同じ source の回答は process 間の書込みを想定して台帳側でも冪等", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const post = repo.recordPost(postInput());
-    const first = repo.recordAnswer({
+  it("同じ source の回答は process 間の書込みを想定して台帳側でも冪等", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const post = await repo.recordPost(postInput());
+    const first = await repo.recordAnswer({
       postId: post.id,
       kind: "plan-question",
       answeredBy: "discord:42",
@@ -72,7 +72,7 @@ describe("DomainReviewRepo", () => {
       source: "discord:c/same-message",
       planAppended: false,
     });
-    const duplicate = repo.recordAnswer({
+    const duplicate = await repo.recordAnswer({
       postId: post.id,
       kind: "plan-question",
       answeredBy: "discord:42",
@@ -82,20 +82,20 @@ describe("DomainReviewRepo", () => {
     });
 
     expect(duplicate.id).toBe(first.id);
-    expect(repo.listAnswers(post.id).map((row) => row.answer_text)).toEqual(["最初の回答"]);
+    expect((await repo.listAnswers(post.id)).map((row) => row.answer_text)).toEqual(["最初の回答"]);
   });
 
-  it("壊れた questions JSON でも投稿は読める", () => {
+  it("壊れた questions JSON でも投稿は読める", async () => {
     const db = makeTestDb();
-    const repo = new DomainReviewRepo(db);
-    const post = repo.recordPost(postInput());
+    const repo = new DomainReviewRepo(testDbPort(db));
+    const post = await repo.recordPost(postInput());
     db.prepare("UPDATE domain_review_posts SET questions = ? WHERE id = ?").run("{壊れた", post.id);
-    expect(parsePostQuestions(repo.findPostById(post.id)!)).toEqual([]);
+    expect(parsePostQuestions((await repo.findPostById(post.id))!)).toEqual([]);
   });
 
-  it("投稿したレポートの件数を残し、件数の無い再記録で null に戻さない", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const first = repo.recordPost(postInput({
+  it("投稿したレポートの件数を残し、件数の無い再記録で null に戻さない", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const first = await repo.recordPost(postInput({
       summary: { source: "prepared", coreDomains: 5, layers: 3, layerViolations: 1 },
     }));
     expect(first).toMatchObject({
@@ -104,13 +104,13 @@ describe("DomainReviewRepo", () => {
       layer_count: 3,
       layer_violation_count: 1,
     });
-    const again = repo.recordPost(postInput({ questions: ["再記録"] }));
+    const again = await repo.recordPost(postInput({ questions: ["再記録"] }));
     expect(again).toMatchObject({ report_source: "prepared", core_domain_count: 5, layer_count: 3, layer_violation_count: 1 });
   });
 
-  it("件数を渡さない投稿は 0 で埋めず null のまま残す", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    expect(repo.recordPost(postInput())).toMatchObject({
+  it("件数を渡さない投稿は 0 で埋めず null のまま残す", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    expect(await repo.recordPost(postInput())).toMatchObject({
       report_source: null,
       core_domain_count: null,
       layer_count: null,
@@ -121,44 +121,44 @@ describe("DomainReviewRepo", () => {
 
 describe("DomainReviewRepo.listByCode", () => {
   /** created_at を固定して積む (Date.now に順序を委ねない)。 */
-  function seed(db: ReturnType<typeof makeTestDb>, rows: Array<{ code: string; messageId: string; at: number }>) {
-    const repo = new DomainReviewRepo(db);
+  async function seed(db: ReturnType<typeof makeTestDb>, rows: Array<{ code: string; messageId: string; at: number }>) {
+    const repo = new DomainReviewRepo(testDbPort(db));
     for (const row of rows) {
-      const post = repo.recordPost(postInput({ code: row.code, messageId: row.messageId }));
+      const post = await repo.recordPost(postInput({ code: row.code, messageId: row.messageId }));
       db.prepare("UPDATE domain_review_posts SET created_at = ? WHERE id = ?").run(row.at, post.id);
     }
     return repo;
   }
 
-  it("posted_at の新しい順に返し、同時刻は id の大きい方を先にする", () => {
-    const repo = seed(makeTestDb(), [
+  it("posted_at の新しい順に返し、同時刻は id の大きい方を先にする", async () => {
+    const repo = await seed(makeTestDb(), [
       { code: "Cc", messageId: "old", at: 1_000 },
       { code: "Cc", messageId: "new", at: 3_000 },
       { code: "Cc", messageId: "tie-a", at: 2_000 },
       { code: "Cc", messageId: "tie-b", at: 2_000 },
     ]);
-    expect(repo.listByCode("Cc", 10).map((row) => row.message_id)).toEqual(["new", "tie-b", "tie-a", "old"]);
+    expect((await repo.listByCode("Cc", 10)).map((row) => row.message_id)).toEqual(["new", "tie-b", "tie-a", "old"]);
   });
 
-  it("limit 件までしか返さない", () => {
-    const repo = seed(makeTestDb(), [
+  it("limit 件までしか返さない", async () => {
+    const repo = await seed(makeTestDb(), [
       { code: "Cc", messageId: "m1", at: 1_000 },
       { code: "Cc", messageId: "m2", at: 2_000 },
       { code: "Cc", messageId: "m3", at: 3_000 },
     ]);
-    expect(repo.listByCode("Cc", 2).map((row) => row.message_id)).toEqual(["m3", "m2"]);
+    expect((await repo.listByCode("Cc", 2)).map((row) => row.message_id)).toEqual(["m3", "m2"]);
   });
 
-  it("code 指定はその code だけ (大文字小文字を区別)、null は全プロジェクト、未知の code は空", () => {
-    const repo = seed(makeTestDb(), [
+  it("code 指定はその code だけ (大文字小文字を区別)、null は全プロジェクト、未知の code は空", async () => {
+    const repo = await seed(makeTestDb(), [
       { code: "Cc", messageId: "cc-1", at: 1_000 },
       { code: "Br", messageId: "br-1", at: 2_000 },
       { code: "Cc", messageId: "cc-2", at: 3_000 },
     ]);
-    expect(repo.listByCode("Cc", 10).map((row) => row.message_id)).toEqual(["cc-2", "cc-1"]);
-    expect(repo.listByCode("cc", 10)).toEqual([]);
-    expect(repo.listByCode(null, 10).map((row) => row.message_id)).toEqual(["cc-2", "br-1", "cc-1"]);
-    expect(repo.listByCode("Zz", 10)).toEqual([]);
+    expect((await repo.listByCode("Cc", 10)).map((row) => row.message_id)).toEqual(["cc-2", "cc-1"]);
+    expect(await repo.listByCode("cc", 10)).toEqual([]);
+    expect((await repo.listByCode(null, 10)).map((row) => row.message_id)).toEqual(["cc-2", "br-1", "cc-1"]);
+    expect(await repo.listByCode("Zz", 10)).toEqual([]);
   });
 
   it("repo_origin は project_codes の登録から引き、未登録の code は null", async () => {
@@ -170,20 +170,20 @@ describe("DomainReviewRepo.listByCode", () => {
       repoOrigin: "https://github.com/LUDIARS/Concordia.git",
       addedBy: "test",
     });
-    const repo = seed(db, [
+    const repo = await seed(db, [
       { code: "Cc", messageId: "cc-1", at: 2_000 },
       { code: "Br", messageId: "br-1", at: 1_000 },
     ]);
-    expect(repo.listByCode(null, 10).map((row) => [row.code, row.repo_origin])).toEqual([
+    expect((await repo.listByCode(null, 10)).map((row) => [row.code, row.repo_origin])).toEqual([
       ["Cc", "https://github.com/LUDIARS/Concordia.git"],
       ["Br", null],
     ]);
   });
 
-  it("正の整数でない limit は SQL へ渡さず拒否する (負の LIMIT は無制限になるため)", () => {
-    const repo = seed(makeTestDb(), [{ code: "Cc", messageId: "m1", at: 1_000 }]);
+  it("正の整数でない limit は SQL へ渡さず拒否する (負の LIMIT は無制限になるため)", async () => {
+    const repo = await seed(makeTestDb(), [{ code: "Cc", messageId: "m1", at: 1_000 }]);
     for (const limit of [0, -1, 1.5, Number.NaN]) {
-      expect(() => repo.listByCode("Cc", limit)).toThrow(RangeError);
+      await expect(repo.listByCode("Cc", limit)).rejects.toThrow(RangeError);
     }
   });
 });
@@ -230,8 +230,8 @@ describe("project_codes.domain_review", () => {
 });
 
 describe("DomainReviewRepo note deliveries", () => {
-  function noteAnswer(repo: DomainReviewRepo) {
-    const post = repo.recordPost(postInput({ planTaskHash: null, triggerKind: "manual" }));
+  async function noteAnswer(repo: DomainReviewRepo) {
+    const post = await repo.recordPost(postInput({ planTaskHash: null, triggerKind: "manual" }));
     return repo.recordAnswer({
       postId: post.id,
       kind: "domain-note",
@@ -242,14 +242,14 @@ describe("DomainReviewRepo note deliveries", () => {
     });
   }
 
-  it("占有は claimable が許したときだけ sending にし、試行回数を数える", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const answer = noteAnswer(repo);
+  it("占有は claimable が許したときだけ sending にし、試行回数を数える", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const answer = await noteAnswer(repo);
     const target = { domainId: "combat", projectWide: false, chosenBy: "discord:42" };
 
-    expect(repo.claimNoteDelivery(answer.id, target, (current) => current === null)).toBe(true);
-    expect(repo.claimNoteDelivery(answer.id, target, (current) => current === null)).toBe(false);
-    expect(repo.findNoteDelivery(answer.id)).toMatchObject({
+    expect(await repo.claimNoteDelivery(answer.id, target, (current) => current === null)).toBe(true);
+    expect(await repo.claimNoteDelivery(answer.id, target, (current) => current === null)).toBe(false);
+    expect(await repo.findNoteDelivery(answer.id)).toMatchObject({
       status: "sending",
       domain_id: "combat",
       chosen_by: "discord:42",
@@ -257,16 +257,16 @@ describe("DomainReviewRepo note deliveries", () => {
     });
   });
 
-  it("結果の保存は宛先と選択者を保ったまま状態と理由を更新する", () => {
-    const repo = new DomainReviewRepo(makeTestDb());
-    const answer = noteAnswer(repo);
-    repo.claimNoteDelivery(answer.id, { domainId: null, projectWide: true, chosenBy: "discord:42" }, () => true);
+  it("結果の保存は宛先と選択者を保ったまま状態と理由を更新する", async () => {
+    const repo = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const answer = await noteAnswer(repo);
+    await repo.claimNoteDelivery(answer.id, { domainId: null, projectWide: true, chosenBy: "discord:42" }, () => true);
 
-    const failed = repo.saveNoteDelivery(answer.id, { status: "failed", reason: "anatomia_unreachable" });
+    const failed = await repo.saveNoteDelivery(answer.id, { status: "failed", reason: "anatomia_unreachable" });
     expect(failed).toMatchObject({ status: "failed", reason: "anatomia_unreachable", project_wide: 1, chosen_by: "discord:42" });
 
-    const sent = repo.saveNoteDelivery(answer.id, { status: "sent", proposalId: "p-1" });
+    const sent = await repo.saveNoteDelivery(answer.id, { status: "sent", proposalId: "p-1" });
     expect(sent).toMatchObject({ status: "sent", proposal_id: "p-1", reason: null, attempts: 1 });
-    expect(repo.findAnswerById(answer.id)?.answer_text).toBe("境界がおかしい");
+    expect((await repo.findAnswerById(answer.id))?.answer_text).toBe("境界がおかしい");
   });
 });

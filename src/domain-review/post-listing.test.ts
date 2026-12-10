@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DomainReviewRepo, type DomainReviewPostListRow } from "../db/domain-review-repo.js";
 import { contractMetrics } from "../harness/reliability/ontime-metrics.js";
 import listingContract from "./post-listing.contract.js";
@@ -97,18 +97,18 @@ describe("summarizeDomainReviewPost", () => {
 });
 
 describe("listDomainReviewPosts", () => {
-  it("解決した件数で repo を引き、要約へ写す", () => {
-    const listByCode = vi.fn(() => [listRow({ id: 9 }), listRow({ id: 8, created_at: Date.UTC(2026, 8, 25) })]);
-    const result = listDomainReviewPosts({ listByCode }, { code: "Cc", limit: "1000" });
+  it("解決した件数で repo を引き、要約へ写す", async () => {
+    const listByCode = vi.fn(async () => [listRow({ id: 9 }), listRow({ id: 8, created_at: Date.UTC(2026, 8, 25) })]);
+    const result = await listDomainReviewPosts({ listByCode }, { code: "Cc", limit: "1000" });
     expect(listByCode).toHaveBeenCalledWith("Cc", DOMAIN_REVIEW_POSTS_MAX_LIMIT);
     expect(result.map((post) => post.id)).toEqual([9, 8]);
   });
 
-  it("C-10 / C-11 を observe し、台帳から引いた一覧で違反を出さない", () => {
+  it("C-10 / C-11 を observe し、台帳から引いた一覧で違反を出さない", async () => {
     const db = makeTestDb();
-    const repo = new DomainReviewRepo(db);
+    const repo = new DomainReviewRepo(testDbPort(db));
     for (const [index, code] of ["Cc", "Br", "Cc"].entries()) {
-      repo.recordPost({
+      await repo.recordPost({
         code,
         repoPath: "E:/Document/Ars/Concordia",
         anatomiaProjectId: "concordia",
@@ -123,7 +123,7 @@ describe("listDomainReviewPosts", () => {
     const beforeList = observed("C-10");
     const beforeSummary = observed("C-11");
 
-    const result = listDomainReviewPosts(repo, { code: "Cc" });
+    const result = await listDomainReviewPosts(repo, { code: "Cc" });
 
     expect(result.map((post) => post.code)).toEqual(["Cc", "Cc"]);
     expect(observed("C-10").observed).toBe(beforeList.observed + 1);

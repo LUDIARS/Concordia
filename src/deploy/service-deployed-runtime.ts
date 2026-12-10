@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { queryOne } from "../db/port/db-port.js";
 import type { ExcubitorClient } from "../excubitor/client.js";
 import { resolveServicePort } from "../excubitor/service-port.js";
 import { normalizeRepoOrigin } from "../pr/normalize.js";
@@ -17,19 +18,15 @@ import type {
 
 /** Durable idempotency boundary: delivery is attempted at most once for one deployed hash. */
 export class SqliteDeploymentLedger implements DeploymentLedger {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  claim(code: string, currentHash: string): boolean {
-    return this.db.prepare(
-      "INSERT INTO service_deployment_ledger(code, current_hash, received_at) VALUES (?, ?, ?) ON CONFLICT(code, current_hash) DO NOTHING",
-    ).run(code, currentHash, Date.now()).changes === 1;
+  async claim(code: string, currentHash: string): Promise<boolean> {
+    return (await this.db.exec("INSERT INTO service_deployment_ledger(code, current_hash, received_at) VALUES (?, ?, ?) ON CONFLICT(code, current_hash) DO NOTHING", [code, currentHash, Date.now()])).changes === 1;
   }
 
   /** そのサービスで最後に受け付けた版 (Concordia 自身の配備の自己報告で使う、 self-deployment.ts)。 */
-  latestHash(code: string): string | null {
-    const row = this.db.prepare(
-      "SELECT current_hash FROM service_deployment_ledger WHERE code = ? ORDER BY received_at DESC LIMIT 1",
-    ).get(code) as { current_hash: string } | undefined;
+  async latestHash(code: string): Promise<string | null> {
+    const row = await queryOne<{ current_hash: string }>(this.db, "SELECT current_hash FROM service_deployment_ledger WHERE code = ? ORDER BY received_at DESC LIMIT 1", [code]);
     return row?.current_hash ?? null;
   }
 }

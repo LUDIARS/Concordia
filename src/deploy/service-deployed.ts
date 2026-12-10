@@ -7,7 +7,7 @@ export type DeployNotifyTarget = { kind: "discord" | "slack" | "cc-channel" | "s
 
 export interface ServiceDeployedEvent { code: string; previousHash: string; currentHash: string; version: string; startedAt: string; restartCount: number; }
 export interface RevisorChanges { from: string; to: string; commits: Array<{ sha: string; subject: string }>; pullRequests: Array<{ number: number; title: string; author: string; mergedAt: string | null }>; markdown: string; notice: string; }
-export interface DeploymentLedger { claim(code: string, currentHash: string): boolean; }
+export interface DeploymentLedger { claim(code: string, currentHash: string): Awaitable<boolean>; }
 export interface DeploymentDelivery { discord(target: string, content: string): Promise<void>; slack(target: string, content: string): Promise<void>; ccChannel(content: string): Promise<void>; subsidiaryChannel(target: string, botTokenEnc: string | null, content: string): Promise<void>; }
 export interface DeploymentLookup {
   findProject(code: string): Awaitable<{ repo_origin: string | null; deploy_notify: DeployNotifyTarget[] } | null>;
@@ -94,7 +94,7 @@ export async function deliverDeploymentNotice(input: { targets: readonly DeployN
 deliverDeploymentNotice = contract(deliverDeploymentNotice, { ...augurContract_5a39dcf8, contractId: "C-3", mode: "observe", sample: 1, where: "src/deploy/service-deployed.ts:33", rule: "contract-wrap", id: "5a39dcf8" }); /* augur-inject:contract-wrap:5a39dcf8 */
 
 export async function handleServiceDeployment(input: { event: ServiceDeployedEvent; ledger: DeploymentLedger; lookup: DeploymentLookup; delivery: DeploymentDelivery }): Promise<DeploymentOutcome> {
-  if (!input.ledger.claim(input.event.code, input.event.currentHash)) return { duplicate: true, delivered: [], failed: [], fallback: false };
+  if (!await input.ledger.claim(input.event.code, input.event.currentHash)) return { duplicate: true, delivered: [], failed: [], fallback: false };
   const project = await input.lookup.findProject(input.event.code);
   if (!project) {
     // registry に無いサービス (Excubitor だけが知るもの) でも本社には「反映のみ」で知らせる。

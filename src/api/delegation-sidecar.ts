@@ -135,22 +135,22 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: "invalid_input_id" }, 400);
     const parsed = DeliverySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_delivery" }, 400);
-    const row = deps.conversations.service.reportDelivery(id, parsed.data.outcome, parsed.data.error ?? null);
+    const row = await deps.conversations.service.reportDelivery(id, parsed.data.outcome, parsed.data.error ?? null);
     return row ? c.json({ ok: true, state: row.state }) : c.json({ error: "input_not_delivering" }, 409);
   });
 
-  app.get("/conversations/:id", (c) => {
+  app.get("/conversations/:id", async (c) => {
     if (!deps.conversations) return c.json({ error: "conversations_unavailable" }, 503);
     const repo = deps.conversations.repo;
-    const conversation = repo.findConversation(c.req.param("id"));
+    const conversation = await repo.findConversation(c.req.param("id"));
     if (!conversation) return c.json({ error: "not_found" }, 404);
-    const inputs = repo.listInputs(conversation.conversation_id,
-      ["received", "delivering", "held", "uncertain", "failed", "rejected"], 200)
+    const inputs = (await repo.listInputs(conversation.conversation_id,
+      ["received", "delivering", "held", "uncertain", "failed", "rejected"], 200))
       .map(({ text: _text, ...rest }) => rest);
     return c.json({
       conversation,
       open_inputs: inputs,
-      handoffs: repo.listHandoffsByConversation(conversation.conversation_id)
+      handoffs: (await repo.listHandoffsByConversation(conversation.conversation_id))
         .map(({ package_json: packageJson, next_instruction: _next, ...rest }) => ({ ...rest, has_package: packageJson !== null })),
     });
   });

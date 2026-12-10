@@ -49,16 +49,16 @@ export interface BountyReportStore {
     input: BountyReportCreateInput,
     event: Omit<BountyReportEventInput, "kind" | "from_value" | "to_value">,
     now?: number,
-  ): { row: BountyReportRow; created: boolean };
-  find(id: string): BountyReportRow | null;
-  findByIntakeKey(intakeKey: string): BountyReportRow | null;
+  ): Promise<{ row: BountyReportRow; created: boolean }>;
+  find(id: string): Promise<BountyReportRow | null>;
+  findByIntakeKey(intakeKey: string): Promise<BountyReportRow | null>;
   transition(input: {
     id: string;
     from: BountyReportStatus;
     to: BountyReportStatus;
     patch?: BountyReportPatch;
     event: Omit<BountyReportEventInput, "from_value" | "to_value">;
-  }, now?: number): boolean;
+  }, now?: number): Promise<boolean>;
 }
 
 export interface BountyReporterStore {
@@ -98,8 +98,8 @@ export interface BountyIntakeDeps {
 
 /** 受付が読む企画の口 (event-service.ts の BountyEventService が満たす)。 */
 export interface BountyEventLookup {
-  openAt(now: number): readonly BountyEvent[];
-  find(id: string): Pick<BountyEvent, "id" | "title"> | null;
+  openAt(now: number): Awaitable<readonly BountyEvent[]>;
+  find(id: string): Awaitable<Pick<BountyEvent, "id" | "title"> | null>;
 }
 
 /** 報告を出す主体。 セッション自身か、 Bot / Cocoiru が渡す操作者 (人)。 */
@@ -200,7 +200,7 @@ export class BountyIntakeService {
     });
     if (!intakeKey) return { ok: false, error: "client_key_required" };
     // 応答が失われた再送は、 何も書かず同じ報告を返す。 再送時の入力では台帳を変えない。
-    const resent = this.deps.reports.findByIntakeKey(intakeKey);
+    const resent = await this.deps.reports.findByIntakeKey(intakeKey);
     if (resent) return { ok: true, created: false, receipt: await this.receiptOf(resent) };
 
     const project = checkBountyReportProject({
@@ -215,7 +215,7 @@ export class BountyIntakeService {
     const now = this.now();
     // 企画は受付条件ではない: 当たらなければ企画なしで受け付け、 指定した企画が当たらないときだけ拒む。
     const event = matchBountyEvent({
-      events: this.deps.events?.openAt(now) ?? [],
+      events: (await this.deps.events?.openAt(now)) ?? [],
       project: project.project?.code ?? null,
       platform: actor.value.platform,
       eventId: input.eventId ?? null,
@@ -230,7 +230,7 @@ export class BountyIntakeService {
       await this.deps.reporters.setPublicName(actor.value.person, publicName.name, now);
     }
     const recipient = actor.value.recipient ? await this.deps.reporters.findOrCreate(actor.value.recipient, now) : null;
-    const { row, created } = this.deps.reports.create({
+    const { row, created } = await this.deps.reports.create({
       subsidiary_id: actor.value.companyId,
       project_code: project.project?.code ?? null,
       reporter_kind: person ? "person" : "session",
@@ -255,7 +255,7 @@ export class BountyIntakeService {
     const allowed = await this.reporterOwnChange(input.reportId, input.actor, "withdrawn", "already_decided");
     if (!allowed.ok) return allowed;
     const now = this.now();
-    const changed = this.deps.reports.transition({
+    const changed = await this.deps.reports.transition({
       id: allowed.report.id,
       from: allowed.report.status,
       to: "withdrawn",
@@ -283,7 +283,7 @@ export class BountyIntakeService {
     if (missingBountyIntakeFields({ what_happened: whatHappened }).length > 0) {
       return { ok: false, error: "amendment_empty" };
     }
-    const changed = this.deps.reports.transition({
+    const changed = await this.deps.reports.transition({
       id: allowed.report.id,
       from: allowed.report.status,
       to: "received",
@@ -330,13 +330,13 @@ export class BountyIntakeService {
       missing: report.status === "needs_info" ? missingBountyIntakeFields(report) : [],
       reporter: displayPublicName({ kind: report.reporter_kind, publicName }),
       has_recipient: recipient !== null,
-      event: this.eventOf(report.event_id),
+      event: await this.eventOf(report.event_id),
     };
   }
 
-  private eventOf(eventId: string | null): { id: string; title: string } | null {
+  private async eventOf(eventId: string | null): Promise<{ id: string; title: string } | null> {
     if (!eventId) return null;
-    const event = this.deps.events?.find(eventId);
+    const event = await this.deps.events?.find(eventId);
     return { id: eventId, title: event?.title ?? "" };
   }
 
@@ -351,7 +351,7 @@ export class BountyIntakeService {
     | { ok: false; error: BountyIntakeError }> {
     const actor = await this.resolveActor(actorInput);
     if (!actor.ok) return actor;
-    const report = this.deps.reports.find(reportId);
+    const report = await this.deps.reports.find(reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     const person = actor.value.person ? await this.deps.reporters.findByKey(actor.value.person) : null;
     const identity: BountyReporterIdentity | null = actor.value.sessionId
@@ -374,7 +374,7 @@ export class BountyIntakeService {
   private async changed(reportId: string, changed: boolean): Promise<BountyChangeResult> {
     // CAS に負けた = 判断の後に別の遷移 (仕分けの結果など) が入った。 上書きせず、 呼び出し側へ返す。
     if (!changed) return { ok: false, error: "state_changed" };
-    return { ok: true, receipt: await this.receiptOf(this.deps.reports.find(reportId)!) };
+    return { ok: true, receipt: await this.receiptOf((await this.deps.reports.find(reportId))!) };
   }
 
   private async resolveActor(actor: BountyActor): Promise<{ ok: true; value: ResolvedActor } | { ok: false; error: BountyIntakeError }> {

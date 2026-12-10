@@ -100,20 +100,20 @@ export function startInboxNotifier(deps: InboxNotifierDeps): InboxNotifierHandle
     }
 
     const lastDigest = new Map<DigestWindow, number | null>([
-      ["morning", deps.notices.lastAt(`${DIGEST_PREFIX}morning`)],
-      ["evening", deps.notices.lastAt(`${DIGEST_PREFIX}evening`)],
+      ["morning", await deps.notices.lastAt(`${DIGEST_PREFIX}morning`)],
+      ["evening", await deps.notices.lastAt(`${DIGEST_PREFIX}evening`)],
     ]);
     for (const window of pendingDigestWindows(at, lastDigest, hours)) {
       const text = buildDigestText(items, at);
       // 0 件なら投稿しないが、 窓は消化する。 消化しないと 1 件でも増えた瞬間に
       // 「朝の分」として夕方に出てしまう。
       if (!text) {
-        deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
+        await deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
         continue;
       }
       await deps.post(text);
       // 投稿が失敗した場合は窓を消化せず、次の tick で再試行する。
-      deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
+      await deps.notices.mark(`${DIGEST_PREFIX}${window}`, at);
       posted[posted.length] = text;
     }
 

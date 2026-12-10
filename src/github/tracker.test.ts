@@ -228,17 +228,17 @@ describe("advanceIssueRuns", () => {
   it("coalesces overlapping tracker ticks so a reviewed branch is published once", async () => {
     const stored = run({ status: "pr_submitted", local_pr_id: "pr-1" });
     const runs: GithubIssueRunsRepo = {
-      create: () => null,
-      find: () => stored,
-      findByIssue: () => stored,
-      list: () => [stored],
-      update: (_id, patch) => Object.assign(stored, {
+      create: async () => null,
+      find: async () => stored,
+      findByIssue: async () => stored,
+      list: async () => [stored],
+      update: async (_id, patch) => Object.assign(stored, {
         ...(patch.status !== undefined ? { status: patch.status } : {}),
         ...(patch.localPrId !== undefined ? { local_pr_id: patch.localPrId } : {}),
         ...(patch.githubPrUrl !== undefined ? { github_pr_url: patch.githubPrUrl } : {}),
         ...(patch.detail !== undefined ? { detail: patch.detail } : {}),
       }),
-      updateIfStatus: (_id, expectedStatus, patch) => stored.status === expectedStatus
+      updateIfStatus: async (_id, expectedStatus, patch) => stored.status === expectedStatus
         ? Object.assign(stored, {
           ...(patch.status !== undefined ? { status: patch.status } : {}),
           ...(patch.localPrId !== undefined ? { local_pr_id: patch.localPrId } : {}),
@@ -247,7 +247,7 @@ describe("advanceIssueRuns", () => {
           ...(patch.detail !== undefined ? { detail: patch.detail } : {}),
         })
         : null,
-      remove: () => false,
+      remove: async () => false,
     };
     let releasePush: () => void = () => {};
     let pushes = 0;

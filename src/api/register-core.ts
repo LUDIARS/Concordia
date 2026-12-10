@@ -412,7 +412,7 @@ export interface CoreDelegationDeps {
   /** 仕分け・再審・修正・反映確認・管理面・公開面 (bug-bounty.md §5-§8.2)。 */
   bountyFlow?: BountyFlowRoutesDeps;
   /** 開催中のバウンティ企画 (クラシファイアと起動案内の併記、bug-bounty.md §18.5)。 未注入なら企画なし。 */
-  openBountyEvents?: () => OpenBountyEventNotice[];
+  openBountyEvents?: () => Awaitable<OpenBountyEventNotice[]>;
   /** 公開済みの相談 (重複した相談の近道の候補、 tech-consultation.md §6)。 */
   publishedConsultations?: { listPublished(limit: number): Awaitable<PublishedConsultation[]> };
   /** 報告用のプライベートチャンネル (spec/feature/private-channels.md)。 未注入なら API は生えない。 */
@@ -563,7 +563,7 @@ export interface CoreRuntimeDeps {
   /** Excubitor (ergo-watch) のパッケージ更新お知らせを受理する adapter 群。 */
   packageUpdates?: { ledger: PackageUpdateLedger; configured: () => boolean; post: (content: string) => Promise<void>; authorize: (header: string | undefined) => boolean };
   /** 新規プロジェクトの本社通知 (登録で控え、初回 push で 1 回だけ送る)。 */
-  projectNotice?: { arm: (event: ProjectCreatedEvent) => void; notifyPushed: (repository: string) => Promise<void> };
+  projectNotice?: { arm: (event: ProjectCreatedEvent) => Promise<void>; notifyPushed: (repository: string) => Promise<void> };
   aiNotePublication?: PublicationService;
   /**
    * GitHub Issue ワークフロー。 未注入なら /v1/github と /v1/admin/github は生えない
@@ -1615,7 +1615,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             findRequester: (identity) => profiles.find(identity),
             // 事前ヒアリングの技術レベル・役職は次回の既定値、 4 項目は相談ごとの記録 (tech-consultation.md §3)。
             saveRequesterDefaults: async (identity, fields) => { await profiles.upsert(identity, fields); },
-            ...(intakes ? { recordIntake: (input: Parameters<ConsultationIntakesRepo["record"]>[0]) => { intakes.record(input); } } : {}),
+            ...(intakes ? { recordIntake: async (input: Parameters<ConsultationIntakesRepo["record"]>[0]) => { await intakes.record(input); } } : {}),
           }, {
             department: department.department,
             requester: requesterDiscordUserId

@@ -9,7 +9,7 @@
  * @implements SPEC-BOUNTY-FIX-LINK
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { normalizeRepoOrigin } from "../pr/normalize.js";
 import type { BountyPrLookupPort } from "./ports.js";
 
@@ -17,27 +17,23 @@ const ACTIO_REFERENCE = /^actio:[A-Za-z0-9-]+$/u;
 const MAX_SESSIONS = 20;
 
 export function createBountyPrLookup(deps: {
-  db: Database.Database;
+  db: DbQueryable;
   /** プロジェクトの repo_origin。 未登録・未設定は null。 */
   repoOrigin(project: string): string | null;
 }): BountyPrLookupPort {
   return {
-    prOfSession(sessionId, project) {
+    async prOfSession(sessionId, project) {
       const origin = deps.repoOrigin(project);
       if (!origin) return null;
       const target = normalizeRepoOrigin(origin).toLowerCase();
-      const rows = deps.db.prepare(
-        "SELECT repo_origin, number FROM pr_records WHERE author_session_id = ? ORDER BY created_at DESC LIMIT 50",
-      ).all(sessionId) as Array<{ repo_origin: string; number: number }>;
+      const rows = await deps.db.query<{ repo_origin: string; number: number }>("SELECT repo_origin, number FROM pr_records WHERE author_session_id = ? ORDER BY created_at DESC LIMIT 50", [sessionId]);
       const match = rows.find((row) => normalizeRepoOrigin(row.repo_origin).toLowerCase() === target);
       return match ? String(match.number) : null;
     },
-    sessionsOfTask(taskRef) {
+    async sessionsOfTask(taskRef) {
       if (!ACTIO_REFERENCE.test(taskRef)) return [];
       // task-link は JSON の配列。 参照の文字列で候補を絞り、JSON を読んで確かめる。
-      const rows = deps.db.prepare(
-        "SELECT id, metadata FROM sessions WHERE metadata LIKE ? ORDER BY started_at DESC LIMIT ?",
-      ).all(`%${taskRef}%`, MAX_SESSIONS) as Array<{ id: string; metadata: string | null }>;
+      const rows = await deps.db.query<{ id: string; metadata: string | null }>("SELECT id, metadata FROM sessions WHERE metadata LIKE ? ORDER BY started_at DESC LIMIT ?", [`%${taskRef}%`, MAX_SESSIONS]);
       return rows.filter((row) => {
         try {
           const links = (JSON.parse(row.metadata ?? "{}") as { cc_task_links?: unknown }).cc_task_links;

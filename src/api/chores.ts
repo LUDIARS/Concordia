@@ -11,8 +11,8 @@ import { personalContractLaunchRefusal } from "../personal-contract/launch-origi
 export function choresRouter(service: ChoresService, launch: LaunchOriginRequestDeps = {}): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => { c.header("cache-control", "no-store"); await next(); });
-  app.get("/", (c) => c.json({ runs: service.repo.list() }));
-  app.get("/deliveries", (c) => c.json({ runs: service.repo.undelivered() }));
+  app.get("/", async (c) => c.json({ runs: await service.repo.list() }));
+  app.get("/deliveries", async (c) => c.json({ runs: await service.repo.undelivered() }));
   app.post("/", (c) => c.json({ error: "chores_retired_use_desk", detail: "雑務の新規受付は終了しました。依頼窓口 (/desk、POST /v1/desk/requests) を使ってください。" }, 410));
   app.post("/:id/choice", async (c) => {
     const raw = await c.req.json().catch(() => null) as Record<string, unknown> | null;
@@ -30,8 +30,8 @@ export function choresRouter(service: ChoresService, launch: LaunchOriginRequest
   app.post("/:id/delivery", async (c) => {
     const parsed = z.object({ revision: z.number().int().positive(), message_id: z.string().regex(/^\d{1,25}$/) }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid delivery receipt" }, 400);
-    if (!service.repo.find(c.req.param("id"))) return c.json({ error: "not found" }, 404);
-    service.repo.delivered(c.req.param("id"), parsed.data.revision, parsed.data.message_id);
+    if (!await service.repo.find(c.req.param("id"))) return c.json({ error: "not found" }, 404);
+    await service.repo.delivered(c.req.param("id"), parsed.data.revision, parsed.data.message_id);
     return c.json({ ok: true });
   });
   return app;

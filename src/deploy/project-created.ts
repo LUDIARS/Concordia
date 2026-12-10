@@ -1,4 +1,5 @@
 /** @implements spec/feature/project-created-notify.md — 新規プロジェクトの本社通知 */
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface ProjectCreatedEvent {
   /** owner/name に正規化した GitHub リポジトリ。 */
@@ -11,9 +12,9 @@ export interface ProjectCreatedEvent {
 
 export interface ProjectNoticeLedger {
   /** 登録時に「未通知」として控える。既に控えてあれば false。 */
-  arm(event: ProjectCreatedEvent, now: number): boolean;
+  arm(event: ProjectCreatedEvent, now: number): Awaitable<boolean>;
   /** 未通知の控えを 1 つだけ確定させる。他が先に取っていれば null。 */
-  claim(repository: string, now: number): ProjectCreatedEvent | null;
+  claim(repository: string, now: number): Awaitable<ProjectCreatedEvent | null>;
 }
 
 export interface ProjectNoticeDelivery {
@@ -50,7 +51,7 @@ export async function handleProjectPushed(input: {
   delivery: ProjectNoticeDelivery;
   now: number;
 }): Promise<ProjectNoticeOutcome> {
-  const event = input.ledger.claim(input.repository, input.now);
+  const event = await input.ledger.claim(input.repository, input.now);
   if (!event) return { skipped: true, unconfigured: false, delivered: false, failed: null };
   if (!input.channelConfigured) return { skipped: false, unconfigured: true, delivered: false, failed: null };
   try {

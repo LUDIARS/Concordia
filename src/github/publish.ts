@@ -83,7 +83,7 @@ export async function publishReviewedBranch(
           : "- Revisor local PR の審査を通過",
       }),
     });
-    const published = deps.runs.update(run.id, {
+    const published = await deps.runs.update(run.id, {
       status: "published",
       githubPrUrl: prUrl,
       detail: existing ? "既存 PR を再利用" : null,
@@ -101,7 +101,7 @@ export async function publishReviewedBranch(
     return { kind: "published", run: published, prUrl };
   } catch (error) {
     const detail = sanitizeGithubPublicText(error instanceof Error ? error.message : String(error));
-    const failed = deps.runs.update(run.id, { status: "failed", detail }) ?? run;
+    const failed = await deps.runs.update(run.id, { status: "failed", detail }) ?? run;
     log("github_issue_publish_failed", {
       run_id: run.id,
       error_type: error instanceof Error ? error.name : typeof error,

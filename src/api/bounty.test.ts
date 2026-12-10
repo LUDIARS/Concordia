@@ -12,7 +12,7 @@ const COCOIRU_KEY = "cocoiru-key-0123456789";
 
 function makeApp() {
   const db = makeTestDb();
-  const reports = new BountyReportsRepo(db);
+  const reports = new BountyReportsRepo(testDbPort(db));
   const sessions = new Map<string, BountySessionView>([
     ["sess-1", { id: "sess-1", active: true, companyId: null, requesterDiscordUserId: NECO }],
     ["sess-sub", { id: "sess-sub", active: true, companyId: "sub_a", requesterDiscordUserId: null }],
@@ -52,7 +52,7 @@ describe("POST /v1/bounty/reports (bug-bounty.md §3)", () => {
     });
     expect(body.message.startsWith(BOUNTY_RECEIVED_MESSAGE)).toBe(true);
     expect(JSON.stringify(body)).not.toContain("スレッドが作られない");
-    expect(reports.find(body.report_id)?.reporter_session_id).toBe("sess-1");
+    expect((await reports.find(body.report_id))?.reporter_session_id).toBe("sess-1");
 
     const again = await app.request("/v1/bounty/reports", post({ session_id: "sess-1", client_key: "k1", ...text }));
     expect(again.status).toBe(200);
@@ -67,7 +67,7 @@ describe("POST /v1/bounty/reports (bug-bounty.md §3)", () => {
     expect(res.status).toBe(201);
     const body = await res.json() as { report_id: string; reporter: string };
     expect(body.reporter).toBe("neco");
-    expect(reports.find(body.report_id)).toMatchObject({ intake_key: "discord:1422334455", reporter_kind: "person" });
+    expect(await reports.find(body.report_id)).toMatchObject({ intake_key: "discord:1422334455", reporter_kind: "person" });
   });
 
   it("accepts a Cocoiru report under the id Cocoiru issued", async () => {
@@ -77,7 +77,7 @@ describe("POST /v1/bounty/reports (bug-bounty.md §3)", () => {
     }, COCOIRU_KEY));
     expect(res.status).toBe(201);
     const { report_id: id } = await res.json() as { report_id: string };
-    expect(reports.find(id)).toMatchObject({ intake_platform: "cocoiru", intake_key: "cocoiru:coco-report-7" });
+    expect(await reports.find(id)).toMatchObject({ intake_platform: "cocoiru", intake_key: "cocoiru:coco-report-7" });
   });
 
   it("asks for the description once when it is missing", async () => {
@@ -173,7 +173,7 @@ describe("operator route keys (CC-BOUNTY-INV-10)", () => {
     expect(cocoiru.status).toBe(403);
     const session = await app.request("/v1/bounty/reports", post({ session_id: "sess-1", client_key: "s-1", ...text }, null));
     expect(session.status).toBe(201);
-    expect(reports.findByIntakeKey("discord:i-1")).toBeNull();
+    expect(await reports.findByIntakeKey("discord:i-1")).toBeNull();
   });
 
   it("does not mention a reward at intake (org-key-budget.md D5)", async () => {

@@ -14,8 +14,8 @@ const NECO = "905235114026467350";
 function setup() {
   const db = makeTestDb();
   let now = T0;
-  const events = new BountyEventService({ events: new BountyEventsRepo(db), projectCodes: () => ["Cc", "Ar", "At"], now: () => now });
-  const reports = new BountyReportsRepo(db);
+  const events = new BountyEventService({ events: new BountyEventsRepo(testDbPort(db)), projectCodes: () => ["Cc", "Ar", "At"], now: () => now });
+  const reports = new BountyReportsRepo(testDbPort(db));
   const intake = new BountyIntakeService({
     reports,
     reporters: new BountyReportersRepo(testDbPort(db)),
@@ -34,30 +34,30 @@ const draft = {
 };
 
 describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
-  it("creates, lists with phases, edits and ends an event early", () => {
+  it("creates, lists with phases, edits and ends an event early", async () => {
     const { events, at } = setup();
-    const created = events.create(draft, "webui-admin");
+    const created = await events.create(draft, "webui-admin");
     if (!created.ok) throw new Error(created.error);
     expect(created.event).toMatchObject({ title: "秋のバグ探し", phase: "scheduled", createdBy: "webui-admin" });
-    expect(events.openAt()).toEqual([]);
+    expect(await events.openAt()).toEqual([]);
 
     at(T0 + 2 * HOUR);
-    expect(events.list().map((event) => event.phase)).toEqual(["open"]);
-    expect(events.update(created.event.id, { projects: [] })).toEqual({ ok: false, error: "projects_invalid" });
-    expect(events.update(created.event.id, { projects: ["Ar"] })).toEqual({ ok: false, error: "event_projects_reduced" });
-    expect(events.update(created.event.id, { projects: ["Cc", "Ar"] })).toMatchObject({ ok: true, event: { projects: ["Cc", "Ar"] } });
+    expect((await events.list()).map((event) => event.phase)).toEqual(["open"]);
+    expect(await events.update(created.event.id, { projects: [] })).toEqual({ ok: false, error: "projects_invalid" });
+    expect(await events.update(created.event.id, { projects: ["Ar"] })).toEqual({ ok: false, error: "event_projects_reduced" });
+    expect(await events.update(created.event.id, { projects: ["Cc", "Ar"] })).toMatchObject({ ok: true, event: { projects: ["Cc", "Ar"] } });
 
-    const ended = events.endEarly(created.event.id, "webui-admin");
+    const ended = await events.endEarly(created.event.id, "webui-admin");
     expect(ended).toMatchObject({ ok: true, event: { phase: "ended", endedEarlyAt: T0 + 2 * HOUR, endedBy: "webui-admin" } });
-    expect(events.openAt()).toEqual([]);
-    expect(events.endEarly(created.event.id, "webui-admin")).toEqual({ ok: false, error: "event_ended" });
-    expect(events.update(created.event.id, { title: "延長" })).toEqual({ ok: false, error: "event_ended" });
-    expect(events.update("be_missing", { title: "x" })).toEqual({ ok: false, error: "event_not_found" });
+    expect(await events.openAt()).toEqual([]);
+    expect(await events.endEarly(created.event.id, "webui-admin")).toEqual({ ok: false, error: "event_ended" });
+    expect(await events.update(created.event.id, { title: "延長" })).toEqual({ ok: false, error: "event_ended" });
+    expect(await events.update("be_missing", { title: "x" })).toEqual({ ok: false, error: "event_not_found" });
   });
 
   it("links reports to the open event at intake and still accepts reports outside it (CC-BOUNTY-INV-11)", async () => {
     const { events, reports, intake, at } = setup();
-    const created = events.create(draft, "webui-admin");
+    const created = await events.create(draft, "webui-admin");
     if (!created.ok) throw new Error(created.error);
 
     // 開始前: 企画なしで受け付ける。
@@ -68,7 +68,7 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     const linked = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
     expect(linked).toMatchObject({ ok: true, receipt: { event: { id: created.event.id, title: "秋のバグ探し" } } });
     if (!linked.ok) throw new Error("unreachable");
-    expect(reports.find(linked.receipt.id)?.event_id).toBe(created.event.id);
+    expect((await reports.find(linked.receipt.id))?.event_id).toBe(created.event.id);
 
     // 対象外のプロジェクト・受付口・不明なプロジェクトは企画なしで受け付ける。
     const other = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k3", project: "At", whatHappened: "壊れた", reproSteps: "" });
@@ -96,17 +96,17 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     });
     expect(await after).toMatchObject({ ok: true, receipt: { event: null } });
 
-    expect(reports.list({ event: created.event.id }, 50, 0).rows.map((row) => row.id)).toEqual([linked.receipt.id]);
-    expect(reports.list({ event: "" }, 50, 0).total).toBe(5);
+    expect((await reports.list({ event: created.event.id }, 50, 0)).rows.map((row) => row.id)).toEqual([linked.receipt.id]);
+    expect((await reports.list({ event: "" }, 50, 0)).total).toBe(5);
   });
 
-  it("hands open events to the guidance and treats an unreadable source as no event", () => {
+  it("hands open events to the guidance and treats an unreadable source as no event", async () => {
     const { events, at } = setup();
-    events.create(draft, "webui-admin");
+    await events.create(draft, "webui-admin");
     at(T0 + 2 * HOUR);
-    expect(openBountyEventNotices(events)).toEqual([expect.objectContaining({
+    expect(await openBountyEventNotices(events)).toEqual([expect.objectContaining({
       title: "秋のバグ探し", projects: ["Cc"], guidance: "通知まわりを重点的に", startsAt: T0 + HOUR, endsAt: T0 + 3 * HOUR,
     })]);
-    expect(openBountyEventNotices({ openAt: () => { throw new Error("db closed"); } })).toEqual([]);
+    expect(await openBountyEventNotices({ openAt: () => { throw new Error("db closed"); } })).toEqual([]);
   });
 });

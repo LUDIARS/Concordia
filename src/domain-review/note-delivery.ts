@@ -73,7 +73,7 @@ export class DomainReviewNoteDelivery {
    * 終端済みなら記録をそのまま返し、送信中なら待つ。
    */
   async deliver(post: DomainReviewPostRow, answer: DomainReviewAnswerRow): Promise<NoteDeliveryOutcome> {
-    const current = this.deps.posts.findNoteDelivery(answer.id);
+    const current = await this.deps.posts.findNoteDelivery(answer.id);
     if (current && (isTerminal(current) || this.isActiveSending(current))) return toOutcome(current);
     return this.resolveAndSend(post, answer);
   }
@@ -85,10 +85,10 @@ export class DomainReviewNoteDelivery {
     platform: string;
     actorId: string;
   }): Promise<NoteChoiceResult> {
-    const answer = this.deps.posts.findAnswerById(input.answerId);
+    const answer = await this.deps.posts.findAnswerById(input.answerId);
     if (!answer) return { ok: false, reason: "answer_not_found" };
     if (answer.kind !== "domain-note") return { ok: false, reason: "not_a_domain_note" };
-    const post = this.deps.posts.findPostById(answer.post_id);
+    const post = await this.deps.posts.findPostById(answer.post_id);
     if (!post) return { ok: false, reason: "answer_not_found" };
     const actor = `${input.platform}:${input.actorId}`;
     if (answer.answered_by !== actor && this.deps.isReplyAuthorAllowed?.(input.platform, input.actorId) !== true) {
@@ -110,12 +110,12 @@ export class DomainReviewNoteDelivery {
    * 選択済みの宛先はそのまま再送し、先頭指定や未決は照合からやり直す。
    */
   async retry(answerId: number): Promise<NoteChoiceResult> {
-    const answer = this.deps.posts.findAnswerById(answerId);
+    const answer = await this.deps.posts.findAnswerById(answerId);
     if (!answer) return { ok: false, reason: "answer_not_found" };
     if (answer.kind !== "domain-note") return { ok: false, reason: "not_a_domain_note" };
-    const post = this.deps.posts.findPostById(answer.post_id);
+    const post = await this.deps.posts.findPostById(answer.post_id);
     if (!post) return { ok: false, reason: "answer_not_found" };
-    const current = this.deps.posts.findNoteDelivery(answer.id);
+    const current = await this.deps.posts.findNoteDelivery(answer.id);
     if (current && (isTerminal(current) || this.isActiveSending(current))) {
       return { ok: true, outcome: toOutcome(current) };
     }
@@ -140,7 +140,7 @@ export class DomainReviewNoteDelivery {
     const resolution = resolveNoteDomain(answer.answer_text, candidates);
     if (resolution.kind === "unresolved") {
       const { choices, omitted } = buildNoteDomainChoices(candidates);
-      this.deps.posts.saveNoteDelivery(answer.id, { status: "awaiting_choice", domainId: null, projectWide: false });
+      await this.deps.posts.saveNoteDelivery(answer.id, { status: "awaiting_choice", domainId: null, projectWide: false });
       this.deps.log.info(
         `domain-review: note awaiting domain choice code=${post.code} answer=${answer.id} choices=${choices.length} omitted=${omitted}`,
       );
@@ -160,14 +160,14 @@ export class DomainReviewNoteDelivery {
     target: SendTarget,
     claimable: (current: DomainReviewNoteDeliveryRow | null) => boolean,
   ): Promise<NoteDeliveryOutcome> {
-    const claimed = this.deps.posts.claimNoteDelivery(answerId, {
+    const claimed = await this.deps.posts.claimNoteDelivery(answerId, {
       domainId: target.domainId,
       projectWide: target.projectWide,
       chosenBy: target.chosenBy,
     }, claimable);
     if (!claimed) {
       // 二重クリック・同時再配送。先に占有した側の状態をそのまま返し、送らない。
-      const current = this.deps.posts.findNoteDelivery(answerId);
+      const current = await this.deps.posts.findNoteDelivery(answerId);
       return current ? toOutcome(current) : { status: "failed", answerId, reason: "not_claimable" };
     }
     const result = await this.deps.anatomia.submitReviewNotes(post.anatomia_project_id, [{
@@ -179,7 +179,7 @@ export class DomainReviewNoteDelivery {
     if (!result.ok) return this.fail(answerId, post, `anatomia_${result.reason}`);
     const proposal = result.data.proposals[0];
     if (proposal) {
-      this.deps.posts.saveNoteDelivery(answerId, { status: "sent", proposalId: proposal.proposalId });
+      await this.deps.posts.saveNoteDelivery(answerId, { status: "sent", proposalId: proposal.proposalId });
       this.deps.log.info(
         `domain-review: note sent code=${post.code} answer=${answerId} domain=${target.domainId ?? "(project)"} proposal=${proposal.proposalId}`,
       );
@@ -187,7 +187,7 @@ export class DomainReviewNoteDelivery {
     }
     const rejected = result.data.rejected[0];
     if (rejected) {
-      this.deps.posts.saveNoteDelivery(answerId, { status: "rejected", reason: rejected.reason });
+      await this.deps.posts.saveNoteDelivery(answerId, { status: "rejected", reason: rejected.reason });
       this.deps.log.warn(
         `domain-review: note rejected code=${post.code} answer=${answerId} domain=${target.domainId ?? "(project)"} reason=${rejected.reason}`,
       );
@@ -196,8 +196,8 @@ export class DomainReviewNoteDelivery {
     return this.fail(answerId, post, "anatomia_empty_response");
   }
 
-  private fail(answerId: number, post: DomainReviewPostRow, reason: string): NoteDeliveryOutcome {
-    this.deps.posts.saveNoteDelivery(answerId, { status: "failed", reason });
+  private async fail(answerId: number, post: DomainReviewPostRow, reason: string): Promise<NoteDeliveryOutcome> {
+    await this.deps.posts.saveNoteDelivery(answerId, { status: "failed", reason });
     this.deps.log.warn(
       `domain-review: note not delivered code=${post.code} answer=${answerId} reason=${reason}`
       + " (回答は Cc の台帳に残っています。再試行: POST /v1/domain-review/answers/<id>/note-delivery/retry)",

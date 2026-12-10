@@ -2,10 +2,10 @@
  * 移行計画の入力を読む adapter。Actio と Cc は HTTP の GET、Cc の DB は readonly で開く。
  * ここでは何も書き込まない。
  */
-import Database from "better-sqlite3";
 import { z } from "zod";
 import type { MigrationActioTask, MigrationProject, MigrationRun, MigrationStateRow } from "../../taskflow/sync-migration-types.js";
 import { readAllActioTasks } from "../../taskflow/actio-task-pages.js";
+import { openExistingDbPort } from "../../db/index.js";
 
 const Task = z.object({
   id: z.string(), title: z.string(), description: z.string().nullable(),
@@ -42,13 +42,13 @@ export async function readCcProjects(get: HttpGet, ccUrl: string): Promise<Migra
     teams: entry.teams.map((team) => team.id), renamed_from: entry.renamed_from, repo_path: entry.repo_path ?? null }));
 }
 
-export function readCcState(dbPath: string): { stateRows: MigrationStateRow[]; runs: MigrationRun[] } {
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+export async function readCcState(dbPath: string): Promise<{ stateRows: MigrationStateRow[]; runs: MigrationRun[] }> {
+  const db = openExistingDbPort(dbPath, { readOnly: true });
   try {
-    const stateRows = db.prepare(`SELECT repo_path, task_path, status, actio_task_id, delegation_run_id, updated_at, subsidiary_id
-      FROM taskflow_task_state`).all() as MigrationStateRow[];
-    const runs = (db.prepare(`SELECT id, args_json, spawn_branch, created_at FROM delegation_runs
-      WHERE args_json LIKE '%taskflow_reference%'`).all() as Array<{ id: string; args_json: string; spawn_branch: string | null; created_at: number }>)
+    const stateRows = await db.query<MigrationStateRow>(`SELECT repo_path, task_path, status, actio_task_id, delegation_run_id, updated_at, subsidiary_id
+      FROM taskflow_task_state`);
+    const runs = (await db.query<{ id: string; args_json: string; spawn_branch: string | null; created_at: number }>(`SELECT id, args_json, spawn_branch, created_at FROM delegation_runs
+      WHERE args_json LIKE '%taskflow_reference%'`))
       .map((row) => {
         let reference: string | null = null;
         try {
@@ -58,5 +58,5 @@ export function readCcState(dbPath: string): { stateRows: MigrationStateRow[]; r
         return { id: row.id, reference, branch: row.spawn_branch, createdAt: row.created_at };
       });
     return { stateRows, runs };
-  } finally { db.close(); }
+  } finally { await db.close(); }
 }

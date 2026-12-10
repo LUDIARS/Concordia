@@ -184,7 +184,7 @@ describe("confirm の承認待ち", () => {
 describe("GitHub Issue 修正の承認待ち", () => {
   it("awaiting_approval だけを承認インボックスへ出す", async () => {
     const db = makeDb();
-    const runs = makeGithubIssueRunsRepo(db);
+    const runs = makeGithubIssueRunsRepo(testDbPort(db));
     const input = {
       repoOrigin: "LUDIARS/Concordia",
       issueNumber: 42,
@@ -197,8 +197,8 @@ describe("GitHub Issue 修正の承認待ち", () => {
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-42",
     };
-    const pending = runs.create(input, "awaiting_approval", 100)!;
-    runs.create({ ...input, issueNumber: 43 }, "running", 200);
+    const pending = (await runs.create(input, "awaiting_approval", 100))!;
+    await runs.create({ ...input, issueNumber: 43 }, "running", 200);
 
     expect(await githubIssueApprovalItems(testDbPort(db))).toEqual([expect.objectContaining({
       key: `github-issue-approval:${pending.id}`,

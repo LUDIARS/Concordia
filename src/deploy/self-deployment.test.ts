@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SqliteDeploymentLedger } from "./service-deployed-runtime.js";
 import { reportSelfDeployment, SELF_SERVICE_CODE, startSelfDeploymentReport } from "./self-deployment.js";
 
@@ -22,12 +22,12 @@ describe("reportSelfDeployment", () => {
     expect(handle).not.toHaveBeenCalled();
   });
 
-  it("reads the latest version a service was deployed at from the ledger", () => {
-    const ledger = new SqliteDeploymentLedger(makeTestDb());
-    expect(ledger.latestHash("concordia")).toBeNull();
-    ledger.claim("concordia", "35ecbbaf2f87");
-    ledger.claim("glab", "e601e4d791e5");
-    expect(ledger.latestHash("concordia")).toBe("35ecbbaf2f87");
+  it("reads the latest version a service was deployed at from the ledger", async () => {
+    const ledger = new SqliteDeploymentLedger(testDbPort(makeTestDb()));
+    expect(await ledger.latestHash("concordia")).toBeNull();
+    await ledger.claim("concordia", "35ecbbaf2f87");
+    await ledger.claim("glab", "e601e4d791e5");
+    expect(await ledger.latestHash("concordia")).toBe("35ecbbaf2f87");
   });
 
   it("reports after the delay and can be stopped before it fires", async () => {

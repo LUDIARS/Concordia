@@ -2,23 +2,20 @@
  * host_metrics (スナップショット時系列) の保存・読み出し・剪定。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { queryOne } from "../db/port/db-port.js";
 import type { HostSnapshot } from "./collector.js";
 
 export class MetricsStore {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  insert(snapshot: HostSnapshot): void {
-    this.db
-      .prepare(`INSERT INTO host_metrics(sampled_at, payload) VALUES (?, ?)`)
-      .run(snapshot.sampled_at, JSON.stringify(snapshot));
+  async insert(snapshot: HostSnapshot): Promise<void> {
+    await this.db.exec(`INSERT INTO host_metrics(sampled_at, payload) VALUES (?, ?)`, [snapshot.sampled_at, JSON.stringify(snapshot)]);
   }
 
   /** 最新スナップショット (無ければ null)。 */
-  latest(): HostSnapshot | null {
-    const row = this.db
-      .prepare(`SELECT payload FROM host_metrics ORDER BY sampled_at DESC LIMIT 1`)
-      .get() as { payload: string } | undefined;
+  async latest(): Promise<HostSnapshot | null> {
+    const row = await queryOne<{ payload: string }>(this.db, `SELECT payload FROM host_metrics ORDER BY sampled_at DESC LIMIT 1`);
     if (!row) return null;
     try {
       return JSON.parse(row.payload) as HostSnapshot;
@@ -28,10 +25,8 @@ export class MetricsStore {
   }
 
   /** 指定 session の RSS 時系列 (sparkline 用)。 [{t, rss}] 昇順。 */
-  sessionSeries(sessionId: string, sinceMs: number): Array<{ t: number; rss: number }> {
-    const rows = this.db
-      .prepare(`SELECT sampled_at AS t, payload FROM host_metrics WHERE sampled_at >= ? ORDER BY sampled_at ASC`)
-      .all(sinceMs) as Array<{ t: number; payload: string }>;
+  async sessionSeries(sessionId: string, sinceMs: number): Promise<Array<{ t: number; rss: number }>> {
+    const rows = await this.db.query<{ t: number; payload: string }>(`SELECT sampled_at AS t, payload FROM host_metrics WHERE sampled_at >= ? ORDER BY sampled_at ASC`, [sinceMs]);
     const out: Array<{ t: number; rss: number }> = [];
     for (const r of rows) {
       try {
@@ -44,8 +39,8 @@ export class MetricsStore {
   }
 
   /** retention より古い行を削除。 */
-  prune(olderThanMs: number): number {
-    const r = this.db.prepare(`DELETE FROM host_metrics WHERE sampled_at < ?`).run(olderThanMs);
+  async prune(olderThanMs: number): Promise<number> {
+    const r = await this.db.exec(`DELETE FROM host_metrics WHERE sampled_at < ?`, [olderThanMs]);
     return r.changes ?? 0;
   }
 }

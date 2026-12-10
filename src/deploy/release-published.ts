@@ -21,7 +21,7 @@ export interface ReleasePublishedEvent {
 }
 
 export interface ReleaseNoticeLedger {
-  claim(repository: string, tag: string): boolean;
+  claim(repository: string, tag: string): Awaitable<boolean>;
 }
 
 /**
@@ -71,7 +71,7 @@ export async function handleReleasePublished(input: {
   lookup: ReleaseNoticeLookup;
   delivery: ReleaseNoticeDelivery;
 }): Promise<ReleaseNoticeOutcome> {
-  if (!input.ledger.claim(input.event.repository, input.event.tag)) {
+  if (!await input.ledger.claim(input.event.repository, input.event.tag)) {
     return { duplicate: true, unconfigured: false, delivered: [], failed: [] };
   }
   const targets = await input.lookup.targets(input.event.repository);

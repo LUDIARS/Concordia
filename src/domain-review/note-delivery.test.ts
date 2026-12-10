@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DomainReviewRepo } from "../db/domain-review-repo.js";
 import type { AnatomiaDomainClient } from "./anatomia-client.js";
 import { DomainReviewNoteDelivery, NOTE_DELIVERY_STALE_MS, noteReviewRef } from "./note-delivery.js";
@@ -24,8 +24,8 @@ function stubAnatomia(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function setup(input: { anatomia?: ReturnType<typeof stubAnatomia>; replyAllowed?: boolean; now?: () => number } = {}) {
-  const posts = new DomainReviewRepo(makeTestDb());
+async function setup(input: { anatomia?: ReturnType<typeof stubAnatomia>; replyAllowed?: boolean; now?: () => number } = {}) {
+  const posts = new DomainReviewRepo(testDbPort(makeTestDb()));
   const anatomia = input.anatomia ?? stubAnatomia();
   const delivery = new DomainReviewNoteDelivery({
     posts,
@@ -34,7 +34,7 @@ function setup(input: { anatomia?: ReturnType<typeof stubAnatomia>; replyAllowed
     isReplyAuthorAllowed: () => input.replyAllowed === true,
     ...(input.now ? { now: input.now } : {}),
   });
-  const post = posts.recordPost({
+  const post = await posts.recordPost({
     code: "Cc",
     repoPath: "E:/Document/Ars/Concordia",
     anatomiaProjectId: "concordia",
@@ -58,8 +58,8 @@ function setup(input: { anatomia?: ReturnType<typeof stubAnatomia>; replyAllowed
 
 describe("DomainReviewNoteDelivery.deliver", () => {
   it("先頭指定でドメインが決まれば review-notes へ送り、proposalId を台帳に残す", async () => {
-    const { posts, anatomia, delivery, post, answer } = setup();
-    const row = answer("combat: ダメージ計算は武器側");
+    const { posts, anatomia, delivery, post, answer } = await setup();
+    const row = await answer("combat: ダメージ計算は武器側");
 
     const outcome = await delivery.deliver(post, row);
 
@@ -70,12 +70,12 @@ describe("DomainReviewNoteDelivery.deliver", () => {
       reviewRef: noteReviewRef(row.id),
       kind: "other",
     }]);
-    expect(posts.findNoteDelivery(row.id)).toMatchObject({ status: "sent", domain_id: "combat", proposal_id: "p-1", attempts: 1 });
+    expect(await posts.findNoteDelivery(row.id)).toMatchObject({ status: "sent", domain_id: "combat", proposal_id: "p-1", attempts: 1 });
   });
 
   it("決まらなければ送らず選択待ちにし、ドメインとプロジェクト全体の選択肢を返す", async () => {
-    const { posts, anatomia, delivery, post, answer } = setup();
-    const row = answer("境界がおかしい");
+    const { posts, anatomia, delivery, post, answer } = await setup();
+    const row = await answer("境界がおかしい");
 
     const outcome = await delivery.deliver(post, row);
 
@@ -83,19 +83,19 @@ describe("DomainReviewNoteDelivery.deliver", () => {
     if (outcome.status !== "awaiting_choice") return;
     expect(outcome.choices.map((choice) => choice.value)).toEqual(["combat", "inventory", NOTE_DOMAIN_PROJECT_WIDE]);
     expect(anatomia.submitReviewNotes).not.toHaveBeenCalled();
-    expect(posts.findNoteDelivery(row.id)?.status).toBe("awaiting_choice");
+    expect((await posts.findNoteDelivery(row.id))?.status).toBe("awaiting_choice");
   });
 
   it("ドメイン一覧が取れなければ全体として送らず、未送信と理由を台帳に残す", async () => {
     const anatomia = stubAnatomia({ fetchRawDomains: vi.fn(async () => ({ ok: false, reason: "unreachable" })) });
-    const { posts, delivery, post, answer } = setup({ anatomia });
-    const row = answer("combat: 何か");
+    const { posts, delivery, post, answer } = await setup({ anatomia });
+    const row = await answer("combat: 何か");
 
     const outcome = await delivery.deliver(post, row);
 
     expect(outcome).toEqual({ status: "failed", answerId: row.id, reason: "domains_unavailable:unreachable" });
     expect(anatomia.submitReviewNotes).not.toHaveBeenCalled();
-    expect(posts.findNoteDelivery(row.id)).toMatchObject({ status: "failed", reason: "domains_unavailable:unreachable" });
+    expect(await posts.findNoteDelivery(row.id)).toMatchObject({ status: "failed", reason: "domains_unavailable:unreachable" });
   });
 
   it("送信に失敗したら理由を残し、同じ返信の再配送で再送できる", async () => {
@@ -103,12 +103,12 @@ describe("DomainReviewNoteDelivery.deliver", () => {
       .mockResolvedValueOnce({ ok: false, reason: "unreachable" })
       .mockResolvedValueOnce({ ok: true, data: { proposals: [{ proposalId: "p-2", affectedDomainIds: [] }], rejected: [] } });
     const anatomia = stubAnatomia({ submitReviewNotes });
-    const { posts, delivery, post, answer } = setup({ anatomia });
-    const row = answer("combat: 何か");
+    const { posts, delivery, post, answer } = await setup({ anatomia });
+    const row = await answer("combat: 何か");
 
     expect(await delivery.deliver(post, row)).toEqual({ status: "failed", answerId: row.id, reason: "anatomia_unreachable" });
     expect(await delivery.deliver(post, row)).toMatchObject({ status: "sent", proposalId: "p-2" });
-    expect(posts.findNoteDelivery(row.id)?.attempts).toBe(2);
+    expect((await posts.findNoteDelivery(row.id))?.attempts).toBe(2);
   });
 
   it("Anatomia の rejected は理由付きで残し、再配送しても再送しない", async () => {
@@ -117,8 +117,8 @@ describe("DomainReviewNoteDelivery.deliver", () => {
       data: { proposals: [], rejected: [{ index: 0, reviewRef: "x", reason: "unknown_domain" }] },
     }));
     const anatomia = stubAnatomia({ submitReviewNotes });
-    const { delivery, post, answer } = setup({ anatomia });
-    const row = answer("combat: 何か");
+    const { delivery, post, answer } = await setup({ anatomia });
+    const row = await answer("combat: 何か");
 
     expect(await delivery.deliver(post, row)).toEqual({ status: "rejected", answerId: row.id, domainId: "combat", reason: "unknown_domain" });
     await delivery.deliver(post, row);
@@ -126,8 +126,8 @@ describe("DomainReviewNoteDelivery.deliver", () => {
   });
 
   it("送信済みの回答は再配送で再送しない", async () => {
-    const { anatomia, delivery, post, answer } = setup();
-    const row = answer("combat: 何か");
+    const { anatomia, delivery, post, answer } = await setup();
+    const row = await answer("combat: 何か");
     await delivery.deliver(post, row);
     expect(await delivery.deliver(post, row)).toMatchObject({ status: "sent", proposalId: "p-1" });
     expect(anatomia.submitReviewNotes).toHaveBeenCalledTimes(1);
@@ -136,8 +136,8 @@ describe("DomainReviewNoteDelivery.deliver", () => {
 
 describe("DomainReviewNoteDelivery.choose", () => {
   it("返信者本人がドメインを選ぶと本文全体をそのドメインへ送る", async () => {
-    const { anatomia, delivery, post, answer } = setup();
-    const row = answer("境界がおかしい");
+    const { anatomia, delivery, post, answer } = await setup();
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
 
     const result = await delivery.choose({ answerId: row.id, choice: "inventory", platform: "discord", actorId: "author" });
@@ -152,8 +152,8 @@ describe("DomainReviewNoteDelivery.choose", () => {
   });
 
   it("プロジェクト全体を選ぶと domainId 無しで送る", async () => {
-    const { anatomia, delivery, post, answer, posts } = setup();
-    const row = answer("全体の命名が揺れている");
+    const { anatomia, delivery, post, answer, posts } = await setup();
+    const row = await answer("全体の命名が揺れている");
     await delivery.deliver(post, row);
 
     await delivery.choose({ answerId: row.id, choice: NOTE_DOMAIN_PROJECT_WIDE, platform: "discord", actorId: "author" });
@@ -163,12 +163,12 @@ describe("DomainReviewNoteDelivery.choose", () => {
       reviewRef: noteReviewRef(row.id),
       kind: "other",
     }]);
-    expect(posts.findNoteDelivery(row.id)).toMatchObject({ project_wide: 1, domain_id: null, chosen_by: "discord:author" });
+    expect(await posts.findNoteDelivery(row.id)).toMatchObject({ project_wide: 1, domain_id: null, chosen_by: "discord:author" });
   });
 
   it("本人でも回答権限者でもない人は選べない", async () => {
-    const { anatomia, delivery, post, answer } = setup({ replyAllowed: false });
-    const row = answer("境界がおかしい");
+    const { anatomia, delivery, post, answer } = await setup({ replyAllowed: false });
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
 
     expect(await delivery.choose({ answerId: row.id, choice: "combat", platform: "discord", actorId: "someone" }))
@@ -177,16 +177,16 @@ describe("DomainReviewNoteDelivery.choose", () => {
   });
 
   it("回答権限者は本人でなくても選べる", async () => {
-    const { delivery, post, answer } = setup({ replyAllowed: true });
-    const row = answer("境界がおかしい");
+    const { delivery, post, answer } = await setup({ replyAllowed: true });
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
     expect(await delivery.choose({ answerId: row.id, choice: "combat", platform: "discord", actorId: "manager" }))
       .toMatchObject({ ok: true, outcome: { status: "sent" } });
   });
 
   it("二重クリックしても送信は 1 回", async () => {
-    const { anatomia, delivery, post, answer } = setup();
-    const row = answer("境界がおかしい");
+    const { anatomia, delivery, post, answer } = await setup();
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
 
     const [first, second] = await Promise.all([
@@ -200,8 +200,8 @@ describe("DomainReviewNoteDelivery.choose", () => {
   });
 
   it("空の選択値は送らない", async () => {
-    const { delivery, post, answer } = setup();
-    const row = answer("境界がおかしい");
+    const { delivery, post, answer } = await setup();
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
     expect(await delivery.choose({ answerId: row.id, choice: " ", platform: "discord", actorId: "author" }))
       .toEqual({ ok: false, reason: "invalid_choice" });
@@ -214,8 +214,8 @@ describe("DomainReviewNoteDelivery.retry", () => {
       .mockResolvedValueOnce({ ok: false, reason: "unreachable" })
       .mockResolvedValueOnce({ ok: true, data: { proposals: [{ proposalId: "p-3", affectedDomainIds: [] }], rejected: [] } });
     const anatomia = stubAnatomia({ submitReviewNotes });
-    const { delivery, post, answer } = setup({ anatomia });
-    const row = answer("境界がおかしい");
+    const { delivery, post, answer } = await setup({ anatomia });
+    const row = await answer("境界がおかしい");
     await delivery.deliver(post, row);
     await delivery.choose({ answerId: row.id, choice: NOTE_DOMAIN_PROJECT_WIDE, platform: "discord", actorId: "author" });
 
@@ -232,10 +232,10 @@ describe("DomainReviewNoteDelivery.retry", () => {
 
   it("止まった送信中 (猶予超過) は取り戻して再送し、猶予内は送らない", async () => {
     let now = 1_000_000;
-    const { posts, anatomia, delivery, answer } = setup({ now: () => now });
-    const row = answer("combat: 何か");
-    posts.claimNoteDelivery(row.id, { domainId: "combat", projectWide: false, chosenBy: null }, () => true);
-    now = (posts.findNoteDelivery(row.id)?.updated_at ?? 0) + 1_000;
+    const { posts, anatomia, delivery, answer } = await setup({ now: () => now });
+    const row = await answer("combat: 何か");
+    await posts.claimNoteDelivery(row.id, { domainId: "combat", projectWide: false, chosenBy: null }, () => true);
+    now = ((await posts.findNoteDelivery(row.id))?.updated_at ?? 0) + 1_000;
 
     expect(await delivery.retry(row.id)).toEqual({ ok: true, outcome: { status: "sending", answerId: row.id } });
     expect(anatomia.submitReviewNotes).not.toHaveBeenCalled();
@@ -245,8 +245,8 @@ describe("DomainReviewNoteDelivery.retry", () => {
   });
 
   it("domain-note 以外・存在しない回答は理由を返す", async () => {
-    const { posts, delivery, post } = setup();
-    const plan = posts.recordAnswer({
+    const { posts, delivery, post } = await setup();
+    const plan = await posts.recordAnswer({
       postId: post.id,
       kind: "plan-question",
       answeredBy: "discord:a",

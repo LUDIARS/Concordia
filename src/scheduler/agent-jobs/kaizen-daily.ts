@@ -2,6 +2,7 @@ import { jstMinute } from "../agent-dispatch-policy.js";
 import { composeAgentBody } from "./body.js";
 import { CLOUD_PROPOSAL_FORMAT } from "./kaizen-proposal.js";
 import type { AgentJobSpec } from "./types.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 import { contract } from '../ontime-runtime.js'; /* augur-inject:import:30d41798 */
 import augurContract_afcf4a51 from './kaizen-daily.contract.js'; /* augur-inject:contract-predicate:9872f15f */
 
@@ -24,7 +25,7 @@ export interface KaizenFacts {
 }
 
 export interface KaizenSources {
-  kaizenFacts(day: KaizenDay): KaizenFacts;
+  kaizenFacts(day: KaizenDay): Awaitable<KaizenFacts>;
   kaizenProjectCodes?(): string[];
 }
 
@@ -49,7 +50,7 @@ export function createKaizenDailyJob(sources: KaizenSources): AgentJobSpec {
     ]),
     buildData: async ({ firedAt }) => {
       const day = previousKaizenDay(firedAt);
-      return { date: day.date, ...sources.kaizenFacts(day), project_codes: sources.kaizenProjectCodes?.() ?? [] };
+      return { date: day.date, ...(await sources.kaizenFacts(day)), project_codes: sources.kaizenProjectCodes?.() ?? [] };
     },
   };
 }

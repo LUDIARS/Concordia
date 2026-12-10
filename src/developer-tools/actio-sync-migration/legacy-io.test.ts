@@ -109,17 +109,17 @@ describe("legacy state rows", () => {
     return dbPath;
   }
 
-  it("replaces only the reference of an unbound legacy row and never overwrites an existing reference", () => {
+  it("replaces only the reference of an unbound legacy row and never overwrites an existing reference", async () => {
     const state = openLegacyState(database());
     try {
-      expect(state.currentRow("e:/r", "spec/tasks/a.md")?.task_path).toBe("spec\\tasks\\a.md");
-      expect(state.replaceTaskPath("e:/r", "spec/tasks/a.md", "actio:t1", "t1")).toBe(true);
-      expect(state.currentRow("e:/r", "actio:t1")).toMatchObject({ actio_task_id: "t1", status: "pending" });
-      expect(state.replaceTaskPath("e:/r", "spec/tasks/b.md", "actio:t2", "t2")).toBe(false);
-      expect(state.replaceTaskPath("e:/r", "spec/tasks/b.md", "archived:spec/tasks/b.md", null)).toBe(true);
-      expect(state.currentRow("e:/r", "archived:spec/tasks/b.md")?.actio_task_id).toBeNull();
-      expect(state.replaceTaskPath("e:/r", "spec/tasks/missing.md", "archived:x", null)).toBe(false);
-    } finally { state.close(); }
+      expect((await state.currentRow("e:/r", "spec/tasks/a.md"))?.task_path).toBe("spec\\tasks\\a.md");
+      expect(await state.replaceTaskPath("e:/r", "spec/tasks/a.md", "actio:t1", "t1")).toBe(true);
+      expect(await state.currentRow("e:/r", "actio:t1")).toMatchObject({ actio_task_id: "t1", status: "pending" });
+      expect(await state.replaceTaskPath("e:/r", "spec/tasks/b.md", "actio:t2", "t2")).toBe(false);
+      expect(await state.replaceTaskPath("e:/r", "spec/tasks/b.md", "archived:spec/tasks/b.md", null)).toBe(true);
+      expect((await state.currentRow("e:/r", "archived:spec/tasks/b.md"))?.actio_task_id).toBeNull();
+      expect(await state.replaceTaskPath("e:/r", "spec/tasks/missing.md", "archived:x", null)).toBe(false);
+    } finally { await state.close(); }
   });
 
   it("re-reads the binding at apply time and refuses a changed destination", async () => {
@@ -136,6 +136,6 @@ describe("legacy state rows", () => {
       expect(await ports.createTask(entry)).toEqual({ id: "t1", existed: true });
       expect(await ports.createTask({ ...entry, project: "Cc" })).toEqual({ skip: "binding_changed" });
       expect(await ports.createTask({ ...entry, repo_path: "e:/other" })).toEqual({ skip: "no_actio_binding" });
-    } finally { state.close(); }
+    } finally { await state.close(); }
   });
 });

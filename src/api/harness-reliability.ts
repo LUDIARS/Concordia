@@ -24,6 +24,7 @@ import { describeSubmittedTask } from "../harness/reliability/task-branch-policy
 import { taskStartWarning } from "../harness/reliability/task-branch-policy.js";
 import { analyzePromptWithLocalLlm } from "../harness/local-prompt-analyzer.js";
 import { createChildLogger } from "../shared/logger.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const HookSchema = z.object({
   event: z.enum(["pre-compact", "post-compact", "resume-compact", "tool-result", "prompt"]),
@@ -37,7 +38,7 @@ export function harnessReliabilityRouter(deps: {
   repo: SessionsRepo; messages: SessionMessagesRepo; questions: DiscordPendingQuestionsRepo;
   projectCodes: ProjectCodesRepo; chat: ChatRepo; run?: RunClaudeFn;
   /** 開催中のバウンティ企画 (bug-bounty.md §18.5)。 */
-  openBountyEvents?: () => OpenBountyEventNotice[];
+  openBountyEvents?: () => Awaitable<OpenBountyEventNotice[]>;
 }): Hono {
   const app = new Hono();
   const store = new ReliabilityStore(deps.repo);

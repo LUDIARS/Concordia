@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
 
 /**
  * ダイジェスト投稿と再訪通知の「最後にいつ出したか」だけを持つ小さな表。
@@ -9,22 +10,18 @@ import type Database from "better-sqlite3";
  * @implements spec/feature/approval-inbox.md §3.1-3.2
  */
 export class InboxNoticeRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** 最後に出した時刻 (epoch ms)。 一度も出していなければ null。 */
-  lastAt(key: string): number | null {
-    const row = this.db.prepare(`SELECT last_at FROM inbox_notice_state WHERE key = ?`).get(key) as
-      | { last_at: number }
-      | undefined;
+  async lastAt(key: string): Promise<number | null> {
+    const row = await queryOne<{ last_at: number }>(this.db, `SELECT last_at FROM inbox_notice_state WHERE key = ?`, [key]);
     return row?.last_at ?? null;
   }
 
-  mark(key: string, at: number): void {
-    this.db
-      .prepare(`
+  async mark(key: string, at: number): Promise<void> {
+    await this.db.exec(`
         INSERT INTO inbox_notice_state(key, last_at) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET last_at = excluded.last_at
-      `)
-      .run(key, at);
+      `, [key, at]);
   }
 }

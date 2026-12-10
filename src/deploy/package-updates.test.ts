@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { handlePackageUpdates, neutralizePackageUpdateText, type PackageUpdateEvent, type PackageUpdateLedger } from "./package-updates.js";
@@ -21,7 +22,7 @@ function memoryLedger(): PackageUpdateLedger & { keys: Set<string> } {
 function sqliteLedger(): SqlitePackageUpdateLedger {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE package_update_ledger (run_id TEXT NOT NULL, message_index INTEGER NOT NULL, received_at INTEGER NOT NULL, PRIMARY KEY (run_id, message_index))");
-  return new SqlitePackageUpdateLedger(db);
+  return new SqlitePackageUpdateLedger(testDbPort(db));
 }
 
 describe("package update notices", () => {
@@ -43,7 +44,7 @@ describe("package update notices", () => {
 
   it("delivers only the new indices of a known run", async () => {
     const ledger = memoryLedger();
-    ledger.claim("run-1", 0);
+    await ledger.claim("run-1", 0);
     const post = vi.fn(async (_content: string) => {});
     await expect(handlePackageUpdates({ event, ledger, post }))
       .resolves.toEqual({ delivered: 1, failed: [], duplicate: false });

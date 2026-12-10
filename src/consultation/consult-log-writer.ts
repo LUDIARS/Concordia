@@ -99,7 +99,7 @@ export interface ConsultLogWriterPorts {
   isConsultDepartment(departmentId: string): Awaitable<boolean>;
   departmentName(departmentId: string): Awaitable<string | null>;
   /** 事前ヒアリング (受付チャンネルの最新)。 無ければ null。 */
-  intake(session: ConsultLogSession): ConsultLogIntake | null;
+  intake(session: ConsultLogSession): Awaitable<ConsultLogIntake | null>;
   workspaceRoot: string | undefined;
   fileExists(path: string): Promise<boolean>;
   /** 追記する (フォルダが無ければ作る)。 */
@@ -189,7 +189,7 @@ export class ConsultLogWriter {
       departmentName,
       roleFolder: target.roleFolder,
       model: target.model,
-      intake: this.ports.intake(session),
+      intake: await this.ports.intake(session),
     }));
   }
 

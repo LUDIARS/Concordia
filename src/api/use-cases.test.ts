@@ -9,7 +9,7 @@ import { sessionCorrectionsRouter, useCasesRouter } from "./use-cases.js";
 function makeApp(session: { departmentId: string | null | undefined } = { departmentId: "dept-qa" }) {
   const db = makeTestDb();
   const repo = new UseCasesRepo(testDbPort(db));
-  const corrections = new UseCaseCorrectionsRepo(db);
+  const corrections = new UseCaseCorrectionsRepo(testDbPort(db));
   const app = new Hono()
     .route("/v1/use-cases", useCasesRouter({ repo, service: new UseCaseService({ repo }), corrections }))
     .route("/v1/sessions", sessionCorrectionsRouter({
@@ -100,7 +100,7 @@ describe("sessionCorrectionsRouter", () => {
     }));
     expect(response.status).toBe(201);
     const [useCase] = await repo.list();
-    expect(corrections.list(useCase!.id)).toMatchObject([{ subsidiary_id: "glab", department_id: "dept-qa", session_id: "s-1" }]);
+    expect(await corrections.list(useCase!.id)).toMatchObject([{ subsidiary_id: "glab", department_id: "dept-qa", session_id: "s-1" }]);
   });
 
   it("returns 409 when the session has no department", async () => {

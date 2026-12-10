@@ -32,19 +32,19 @@ export function composeNotice(article: Article): string {
 }
 
 export interface PublicationStore {
-  targets(): Destination[];
-  replaceTargets(targets: Destination[]): void;
-  enqueue(article: Article, targets: Destination[], now: number): void;
-  list(articleId: string): Publication[];
-  find(articleId: string, targetKey: string): Publication | null;
-  expireSending(before: number, now: number): void;
-  claim(articleId: string, targetKey: string, from: "pending" | "failed", attemptId: string, now: number): boolean;
-  finish(articleId: string, targetKey: string, attemptId: string, result: SendResult, now: number): void;
-  reconcile(publication: Publication, receipt: Receipt, now: number): boolean;
-  confirmAbsent(publication: Publication, reason: string, now: number): boolean;
+  targets(): Promise<Destination[]>;
+  replaceTargets(targets: Destination[]): Promise<void>;
+  enqueue(article: Article, targets: Destination[], now: number): Promise<void>;
+  list(articleId: string): Promise<Publication[]>;
+  find(articleId: string, targetKey: string): Promise<Publication | null>;
+  expireSending(before: number, now: number): Promise<void>;
+  claim(articleId: string, targetKey: string, from: "pending" | "failed", attemptId: string, now: number): Promise<boolean>;
+  finish(articleId: string, targetKey: string, attemptId: string, result: SendResult, now: number): Promise<void>;
+  reconcile(publication: Publication, receipt: Receipt, now: number): Promise<boolean>;
+  confirmAbsent(publication: Publication, reason: string, now: number): Promise<boolean>;
 }
 
 export interface PublicationTransport {
-  send(publication: Publication, ownsAttempt: () => boolean): Promise<SendResult>;
+  send(publication: Publication, ownsAttempt: () => Promise<boolean>): Promise<SendResult>;
   verify(publication: Publication, messageId: string, channelId: string): Promise<Receipt | null>;
 }

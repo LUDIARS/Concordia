@@ -22,7 +22,6 @@ import { startDailyGoalDiscord, type DailyGoalDiscord } from "./daily-goal-disco
 import type { DailyGoalSurfacePort } from "../daily-goal-run/surface-port.js";
 import { createControlChannelDiscord, type ControlChannelDiscord, type ControlChannelPort } from "./control-channel.js";
 import type { ControlChannelSurface } from "../control-session/channel-surface.js";
-import type { Database } from "better-sqlite3";
 import type { ChatRepo } from "../db/chat-repo.js";
 import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
@@ -319,7 +318,6 @@ export interface DiscordBotDeps {
   listAutoLoopCategories?(): Promise<string[]>;
   teamRoleAssignments?: { assign: AssignTeamRole; guilds: TeamRoleGuildDirectory };
   backlogAdmission?: (guildId: string, channelId: string) => Promise<boolean>;
-  db: Database;
   /** 委託の repo (口へ移った非同期の版)。 */
   delegation: DelegationRepo;
   /** セッション系の表 (sessions・発言・既読・配送) を読み書きする口。 */

@@ -57,7 +57,7 @@ export class BountyCloseService {
   async onDeployed(input: { project: string; code: string; hash: string; pullRequests: readonly number[] }): Promise<BountyResolvedReport[]> {
     const prs = input.pullRequests.map((number) => String(number));
     const resolved: BountyResolvedReport[] = [];
-    for (const report of this.deps.ledger.listAwaitingDeployByFixPr(input.project, prs)) {
+    for (const report of await this.deps.ledger.listAwaitingDeployByFixPr(input.project, prs)) {
       const closed = await this.close(report, { kind: "deploy", code: input.code, hash: input.hash });
       if (closed) resolved.push(await this.resolvedRow(closed));
     }
@@ -69,7 +69,7 @@ export class BountyCloseService {
     Promise<{ ok: true } | { ok: false; error: BountyCloseError }> {
     const evidence = input.evidence.trim().slice(0, MAX_CLOSE_EVIDENCE_CHARS);
     if (!evidence || !input.actor.trim()) return { ok: false, error: "evidence_required" };
-    const report = this.deps.ledger.find(input.reportId);
+    const report = await this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     if (!CLOSABLE.includes(report.status)) return { ok: false, error: "not_closable" };
     const closed = await this.close(report, { kind: "manual", reason: evidence, actor: input.actor });
@@ -78,14 +78,14 @@ export class BountyCloseService {
 
   /** 定期の処理: Actio のタスクが done になった報告を権限者へ 1 回だけ知らせる (自動では閉じない)。 */
   async tick(): Promise<void> {
-    for (const report of this.deps.ledger.listByStatus(CLOSABLE, 100)) {
+    for (const report of await this.deps.ledger.listByStatus(CLOSABLE, 100)) {
       if (!report.actio_task_ref || !report.project_code || report.actio_done_notified_at !== null) continue;
       const status = await this.deps.actio.taskStatus({
         taskRef: report.actio_task_ref, project: report.project_code, subsidiaryId: report.subsidiary_id,
       }).catch(() => null);
       if (status !== "done") continue;
       const now = this.now();
-      const marked = this.deps.ledger.update({
+      const marked = await this.deps.ledger.update({
         id: report.id,
         patch: { actio_done_notified_at: now },
         event: { kind: "notified", to_value: "actio_done_authority", actor_kind: "system" },
@@ -100,7 +100,7 @@ export class BountyCloseService {
   ): Promise<BountyReportRow | null> {
     if (!decideBountyTransition({ from: report.status, to: "deployed", deploymentEvidence: evidence }).ok) return null;
     const now = this.now();
-    const changed = this.deps.ledger.transition({
+    const changed = await this.deps.ledger.transition({
       id: report.id,
       from: report.status,
       to: "deployed",
@@ -112,12 +112,12 @@ export class BountyCloseService {
         : { kind: "deployed", actor_kind: "human", actor_id: evidence.actor },
     }, now);
     if (!changed) return null;
-    const closed = this.deps.ledger.find(report.id)!;
+    const closed = (await this.deps.ledger.find(report.id))!;
     const delivered = await this.deps.notifier.replyToReporter(closed, deployedReplyMessage({
       reportId: closed.id,
       title: closed.public_title,
     })).catch(() => false);
-    this.deps.ledger.recordEvent(closed.id, {
+    await this.deps.ledger.recordEvent(closed.id, {
       kind: "notified", to_value: delivered ? "deployed_delivered" : "deployed_failed", actor_kind: "system",
     }, this.now());
     return closed;

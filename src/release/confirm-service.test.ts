@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ConfirmRunsRepo } from "../db/confirm-runs-repo.js";
 import { ConfirmService } from "./confirm-service.js";
 import type { ControlResult, ExcubitorClient, ServiceAction } from "../excubitor/client.js";
@@ -34,15 +34,15 @@ describe("ConfirmService", () => {
   let root: string;
   let repo: ConfirmRunsRepo;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), "concordia-confirm-"));
     // main / develop 両クローンが「存在する」ように見せる (clone-paths は .git の有無で判定)。
     for (const p of [join(root, "Concordia"), join(root, "develop", "Concordia")]) {
       mkdirSync(join(p, ".git"), { recursive: true });
       writeFileSync(join(p, "package.json"), JSON.stringify({ name: "x" }), "utf8");
     }
-    repo = new ConfirmRunsRepo(makeTestDb());
-    repo.createIfAbsent({
+    repo = new ConfirmRunsRepo(testDbPort(makeTestDb()));
+    await repo.createIfAbsent({
       repo_origin: "LUDIARS/Concordia",
       repo_name: "Concordia",
       service_code: "concordia",
@@ -75,8 +75,8 @@ describe("ConfirmService", () => {
     expect(r.ok).toBe(true);
     // 同一ポートなので必ず stop → start の順。
     expect(calls).toEqual(["stop:concordia", "start:concordia-develop"]);
-    expect(repo.listOpenForService("concordia")[0].status).toBe("confirming");
-    expect(repo.listOpenForService("concordia")[0].develop_sha).toBe("abc1234def");
+    expect((await repo.listOpenForService("concordia"))[0].status).toBe("confirming");
+    expect((await repo.listOpenForService("concordia"))[0].develop_sha).toBe("abc1234def");
   });
 
   it("start: develop が起動しなければ main に戻して failed", async () => {
@@ -90,7 +90,7 @@ describe("ConfirmService", () => {
       "stop:concordia-develop",    // 切り戻し
       "start:concordia",
     ]);
-    const row = repo.findByPr("LUDIARS/Concordia", 1)!;
+    const row = (await repo.findByPr("LUDIARS/Concordia", 1))!;
     expect(row.status).toBe("failed");
     expect(row.error).toContain("起動に失敗");
   });
@@ -101,7 +101,7 @@ describe("ConfirmService", () => {
 
     expect(r.ok).toBe(false);
     expect(calls).toEqual(["stop:concordia", "start:concordia-develop", "stop:concordia-develop", "start:concordia"]);
-    expect(repo.findByPr("LUDIARS/Concordia", 1)!.status).toBe("failed");
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("failed");
   });
 
   it("start: ビルド失敗ならサービスに触れず pending のまま再試行可能にする", async () => {
@@ -111,10 +111,10 @@ describe("ConfirmService", () => {
 
     expect(r.ok).toBe(false);
     expect(calls).toEqual([]);   // main を止めていない
-    const row = repo.findByPr("LUDIARS/Concordia", 1)!;
+    const row = (await repo.findByPr("LUDIARS/Concordia", 1))!;
     expect(row.status).toBe("pending");
     expect(row.error).toContain("ビルドに失敗: tsc error");
-    expect(repo.listOpenForService("concordia")).toHaveLength(1);
+    expect(await repo.listOpenForService("concordia")).toHaveLength(1);
   });
 
   it("ok: main へ ff 反映 → develop を止めて main を起動 → confirmed", async () => {
@@ -126,8 +126,8 @@ describe("ConfirmService", () => {
     const r = await service.ok("concordia", "operator-b");
     expect(r.ok).toBe(true);
     expect(calls).toEqual(["stop:concordia-develop", "start:concordia"]);
-    expect(repo.findByPr("LUDIARS/Concordia", 1)!.status).toBe("confirmed");
-    expect(repo.listOpen()).toEqual([]);
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("confirmed");
+    expect(await repo.listOpen()).toEqual([]);
   });
 
   it("ok: 確認開始者と同じ principal では昇格しない", async () => {
@@ -155,7 +155,7 @@ describe("ConfirmService", () => {
     const r = await service.ok("concordia", "operator-b");
     expect(r.ok).toBe(false);
     expect(calls).toEqual([]);   // 起動系には触らない (develop 版が動いたまま)
-    expect(repo.findByPr("LUDIARS/Concordia", 1)!.status).toBe("failed");
+    expect((await repo.findByPr("LUDIARS/Concordia", 1))!.status).toBe("failed");
   });
 
   it("ng: main に戻し、 確認は pending へ差し戻す", async () => {
@@ -167,7 +167,7 @@ describe("ConfirmService", () => {
     const r = await service.ng("concordia", "表示が崩れる");
     expect(r.ok).toBe(true);
     expect(calls).toEqual(["stop:concordia-develop", "start:concordia"]);
-    const row = repo.findByPr("LUDIARS/Concordia", 1)!;
+    const row = (await repo.findByPr("LUDIARS/Concordia", 1))!;
     expect(row.status).toBe("pending");
     expect(row.error).toBe("表示が崩れる");
   });

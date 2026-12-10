@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 import type { NumberedMigration } from "./migrator.js";
 
 export const powerShellCommandAuditMigration: NumberedMigration = {
@@ -74,28 +74,26 @@ interface Row {
   duration_ms: number | null; working_dir: string | null;
 }
 
-export function createPowerShellAudit(db: Database.Database, now: () => number = Date.now) {
+export function createPowerShellAudit(db: DbQueryable, now: () => number = Date.now) {
   return {
-    record(entry: PowerShellAuditStart): string {
+    async record(entry: PowerShellAuditStart): Promise<string> {
       const id = randomUUID();
       const at = now();
-      db.prepare(`INSERT INTO powershell_command_audit
+      await db.exec(`INSERT INTO powershell_command_audit
         (id, requested_at, finished_at, actor_platform, actor_id, route, guild_id, channel_id, message_id,
          command_text, command_length, verdict, block_categories, status, working_dir)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, at, entry.status === "running" ? null : at, entry.actorPlatform, entry.actorId, entry.route,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [id, at, entry.status === "running" ? null : at, entry.actorPlatform, entry.actorId, entry.route,
           entry.guildId, entry.channelId, entry.messageId, entry.commandText, entry.commandLength, entry.verdict,
-          entry.blockCategories.length ? entry.blockCategories.join(",") : null, entry.status, entry.workingDir);
+          entry.blockCategories.length ? entry.blockCategories.join(",") : null, entry.status, entry.workingDir]);
       return id;
     },
-    finish(id: string, result: { status: PowerShellAuditStatus; exitCode: number | null; durationMs: number | null }): void {
-      db.prepare(`UPDATE powershell_command_audit
-        SET finished_at = ?, status = ?, exit_code = ?, duration_ms = ? WHERE id = ?`)
-        .run(now(), result.status, result.exitCode, result.durationMs, id);
+    async finish(id: string, result: { status: PowerShellAuditStatus; exitCode: number | null; durationMs: number | null }): Promise<void> {
+      await db.exec(`UPDATE powershell_command_audit
+        SET finished_at = ?, status = ?, exit_code = ?, duration_ms = ? WHERE id = ?`, [now(), result.status, result.exitCode, result.durationMs, id]);
     },
-    list(limit: number): PowerShellAuditEntry[] {
-      const rows = db.prepare(`SELECT * FROM powershell_command_audit
-        ORDER BY requested_at DESC, rowid DESC LIMIT ?`).all(limit) as Row[];
+    async list(limit: number): Promise<PowerShellAuditEntry[]> {
+      const rows = await db.query<Row>(`SELECT * FROM powershell_command_audit
+        ORDER BY requested_at DESC, rowid DESC LIMIT ?`, [limit]);
       return rows.map((row) => ({
         id: row.id,
         requestedAt: row.requested_at,

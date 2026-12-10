@@ -4,7 +4,8 @@
  * spec/feature/develop-confirm-flow.md §4 が schema の正本。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne, inWriteTransaction } from "./port/db-port.js";
 import { randomUUID } from "node:crypto";
 
 export type ConfirmStatus = "pending" | "confirming" | "confirmed" | "rejected" | "failed";
@@ -42,110 +43,95 @@ export interface CreateConfirmRunInput {
 }
 
 export class ConfirmRunsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /**
    * PR 1 件ぶんの確認を作る。 既にあれば作らず既存を返す (reconcile は同じ merge を
    * 何度も観測するので冪等性が要る)。
    */
-  createIfAbsent(input: CreateConfirmRunInput): { row: ConfirmRunRow; created: boolean } {
-    const existing = this.findByPr(input.repo_origin, input.pr_number);
-    if (existing) return { row: existing, created: false };
+  async createIfAbsent(input: CreateConfirmRunInput): Promise<{ row: ConfirmRunRow; created: boolean }> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const repo = new ConfirmRunsRepo(tx);
+      const existing = await repo.findByPr(input.repo_origin, input.pr_number);
+      if (existing) return { row: existing, created: false };
 
-    const id = randomUUID();
-    const now = Date.now();
-    this.db.prepare(`
-      INSERT INTO confirm_runs(
-        id, repo_origin, repo_name, service_code, pr_number, pr_title, pr_url,
-        develop_sha, status, memoria_task_id, error, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?)
-    `).run(
-      id,
-      input.repo_origin,
-      input.repo_name,
-      input.service_code ?? null,
-      input.pr_number,
-      input.pr_title ?? "",
-      input.pr_url ?? null,
-      input.develop_sha ?? null,
-      now,
-      now,
-    );
-    return { row: this.find(id)!, created: true };
+      const id = randomUUID();
+      const now = Date.now();
+      await tx.exec(`
+        INSERT INTO confirm_runs(
+          id, repo_origin, repo_name, service_code, pr_number, pr_title, pr_url,
+          develop_sha, status, memoria_task_id, error, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?)
+      `, [id,
+        input.repo_origin,
+        input.repo_name,
+        input.service_code ?? null,
+        input.pr_number,
+        input.pr_title ?? "",
+        input.pr_url ?? null,
+        input.develop_sha ?? null,
+        now,
+        now]);
+      return { row: (await repo.find(id))!, created: true };
+    });
   }
 
-  find(id: string): ConfirmRunRow | null {
-    return (this.db.prepare(`SELECT * FROM confirm_runs WHERE id = ?`).get(id) as ConfirmRunRow | undefined) ?? null;
+  async find(id: string): Promise<ConfirmRunRow | null> {
+    return (await queryOne<ConfirmRunRow>(this.db, `SELECT * FROM confirm_runs WHERE id = ?`, [id])) ?? null;
   }
 
-  findByPr(repoOrigin: string, prNumber: number): ConfirmRunRow | null {
-    return (this.db
-      .prepare(`SELECT * FROM confirm_runs WHERE repo_origin = ? AND pr_number = ?`)
-      .get(repoOrigin, prNumber) as ConfirmRunRow | undefined) ?? null;
+  async findByPr(repoOrigin: string, prNumber: number): Promise<ConfirmRunRow | null> {
+    return (await queryOne<ConfirmRunRow>(this.db, `SELECT * FROM confirm_runs WHERE repo_origin = ? AND pr_number = ?`, [repoOrigin, prNumber])) ?? null;
   }
 
   /** 未決着 (pending / confirming) の確認を古い順に返す。 */
-  listOpen(): ConfirmRunRow[] {
-    return this.db.prepare(
-      `SELECT * FROM confirm_runs WHERE status IN ('pending', 'confirming') ORDER BY created_at ASC`,
-    ).all() as ConfirmRunRow[];
+  async listOpen(): Promise<ConfirmRunRow[]> {
+    return await this.db.query<ConfirmRunRow>(`SELECT * FROM confirm_runs WHERE status IN ('pending', 'confirming') ORDER BY created_at ASC`);
   }
 
   /**
    * あるサービスの未決着の確認。 連続でマージすると 1 サービスに複数溜まるが、 develop HEAD には
    * 全部入っているので確認は 1 回で足りる (start/ok はまとめて状態遷移させる)。
    */
-  listOpenForService(serviceCode: string): ConfirmRunRow[] {
-    return this.db.prepare(
-      `SELECT * FROM confirm_runs
+  async listOpenForService(serviceCode: string): Promise<ConfirmRunRow[]> {
+    return await this.db.query<ConfirmRunRow>(`SELECT * FROM confirm_runs
         WHERE service_code = ? AND status IN ('pending', 'confirming')
-        ORDER BY created_at ASC`,
-    ).all(serviceCode) as ConfirmRunRow[];
+        ORDER BY created_at ASC`, [serviceCode]);
   }
 
-  listRecent(limit = 100): ConfirmRunRow[] {
-    return this.db.prepare(
-      `SELECT * FROM confirm_runs ORDER BY created_at DESC LIMIT ?`,
-    ).all(limit) as ConfirmRunRow[];
+  async listRecent(limit = 100): Promise<ConfirmRunRow[]> {
+    return await this.db.query<ConfirmRunRow>(`SELECT * FROM confirm_runs ORDER BY created_at DESC LIMIT ?`, [limit]);
   }
 
-  setStatus(id: string, status: ConfirmStatus, error?: string | null): ConfirmRunRow | null {
-    const row = this.find(id);
-    if (!row) return null;
-    this.db.prepare(
-      `UPDATE confirm_runs SET status = ?, error = ?, updated_at = ? WHERE id = ?`,
-    ).run(status, error !== undefined ? error : row.error, Date.now(), id);
-    return this.find(id);
+  async setStatus(id: string, status: ConfirmStatus, error?: string | null): Promise<ConfirmRunRow | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const repo = new ConfirmRunsRepo(tx);
+      const row = await repo.find(id);
+      if (!row) return null;
+      await tx.exec(`UPDATE confirm_runs SET status = ?, error = ?, updated_at = ? WHERE id = ?`, [status, error !== undefined ? error : row.error, Date.now(), id]);
+      return await repo.find(id);
+    });
   }
 
-  setMemoriaTaskId(id: string, taskId: number | null): void {
-    this.db.prepare(
-      `UPDATE confirm_runs SET memoria_task_id = ?, updated_at = ? WHERE id = ?`,
-    ).run(taskId, Date.now(), id);
+  async setMemoriaTaskId(id: string, taskId: number | null): Promise<void> {
+    await this.db.exec(`UPDATE confirm_runs SET memoria_task_id = ?, updated_at = ? WHERE id = ?`, [taskId, Date.now(), id]);
   }
 
-  setActioTaskReference(id: string, reference: string): void {
-    this.db.prepare("UPDATE confirm_runs SET actio_task_ref = ?, updated_at = ? WHERE id = ?")
-      .run(reference, Date.now(), id);
+  async setActioTaskReference(id: string, reference: string): Promise<void> {
+    await this.db.exec("UPDATE confirm_runs SET actio_task_ref = ?, updated_at = ? WHERE id = ?", [reference, Date.now(), id]);
   }
 
-  setDevelopSha(id: string, sha: string | null): void {
-    this.db.prepare(
-      `UPDATE confirm_runs SET develop_sha = ?, updated_at = ? WHERE id = ?`,
-    ).run(sha, Date.now(), id);
+  async setDevelopSha(id: string, sha: string | null): Promise<void> {
+    await this.db.exec(`UPDATE confirm_runs SET develop_sha = ?, updated_at = ? WHERE id = ?`, [sha, Date.now(), id]);
   }
 
-  setStartApproval(id: string, principalId: string): void {
-    this.db.prepare(
-      `UPDATE confirm_runs
+  async setStartApproval(id: string, principalId: string): Promise<void> {
+    await this.db.exec(`UPDATE confirm_runs
           SET start_approved_by = ?, promotion_approved_by = NULL, updated_at = ?
-        WHERE id = ?`,
-    ).run(principalId, Date.now(), id);
+        WHERE id = ?`, [principalId, Date.now(), id]);
   }
 
-  setPromotionApproval(id: string, principalId: string): void {
-    this.db.prepare(
-      `UPDATE confirm_runs SET promotion_approved_by = ?, updated_at = ? WHERE id = ?`,
-    ).run(principalId, Date.now(), id);
+  async setPromotionApproval(id: string, principalId: string): Promise<void> {
+    await this.db.exec(`UPDATE confirm_runs SET promotion_approved_by = ?, updated_at = ? WHERE id = ?`, [principalId, Date.now(), id]);
   }
 }

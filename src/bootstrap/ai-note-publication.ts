@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { PublicationService } from "../ai-notes/publication-service.js";
 import { SqlitePublicationStore } from "../db/ai-note-publication.js";
 import { sendDiscordPublication, verifyDiscordPublication, type DiscordPublicationDeps } from "../ai-notes/discord-delivery.js";
 import { sendSlackPublication, verifySlackPublication, type SlackPublicationDeps } from "../ai-notes/slack-delivery.js";
 
 export function createAiNotePublication(input: {
-  db: Database.Database;
+  db: DbQueryable;
   discordConfig: DiscordPublicationDeps["config"];
   slackConfig: SlackPublicationDeps["config"];
 }): PublicationService {

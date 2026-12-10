@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { applyMigrations } from "../db/schema.js";
@@ -6,15 +7,15 @@ import type { RevisorLocalPrSummary } from "../pr/revisor-local-pr-client.js";
 import type { GithubGateway } from "./gh-cli.js";
 import { publishReviewedBranch } from "./publish.js";
 
-function harness(options: {
+async function harness(options: {
   push?: () => Promise<void>;
   existingPr?: string | null;
   comment?: () => Promise<void>;
 } = {}) {
   const db = new Database(":memory:");
   applyMigrations(db);
-  const runs = makeGithubIssueRunsRepo(db);
-  const run = runs.create({
+  const runs = makeGithubIssueRunsRepo(testDbPort(db));
+  const run = (await runs.create({
     repoOrigin: "LUDIARS/Concordia",
     issueNumber: 42,
     issueTitle: "落ちる",
@@ -25,7 +26,7 @@ function harness(options: {
     projectCode: "Cc",
     repoPath: "E:/Document/Ars/Concordia",
     branch: "cc-issue-42",
-  })!;
+  }))!;
   const created: Array<{ head: string; base: string; body: string; title: string }> = [];
   const comments: string[] = [];
   const pushes: Array<{ branch: string }> = [];
@@ -76,7 +77,7 @@ describe("publishReviewedBranch", () => {
     { ...localPr, repository: "LUDIARS/Other" },
     { ...localPr, headRef: "another-branch" },
   ])("refuses publication without a matching passed review: %j", async (review) => {
-    const { db, deps, run, created, pushes } = harness();
+    const { db, deps, run, created, pushes } = await harness();
     try {
       expect((await publishReviewedBranch(deps, run, review)).kind).toBe("failed");
       expect(pushes).toEqual([]);
@@ -89,9 +90,9 @@ describe("publishReviewedBranch", () => {
   // binding 済みの run は、 同じ repo/branch でも別 ID の local PR で公開しない
   // (審査対象の取り違えを push の手前で止める)。
   it("refuses publication when the run is bound to a different local PR", async () => {
-    const { db, deps, run, runs, created, pushes } = harness();
+    const { db, deps, run, runs, created, pushes } = await harness();
     try {
-      const bound = runs.update(run.id, { localPrId: "pr-other" })!;
+      const bound = (await runs.update(run.id, { localPrId: "pr-other" }))!;
       expect((await publishReviewedBranch(deps, bound, localPr)).kind).toBe("failed");
       expect(pushes).toEqual([]);
       expect(created).toEqual([]);
@@ -101,7 +102,7 @@ describe("publishReviewedBranch", () => {
   });
 
   it("pushes the reviewed branch, opens a PR and links it back to the issue", async () => {
-    const { db, deps, run, runs, created, comments, pushes } = harness();
+    const { db, deps, run, runs, created, comments, pushes } = await harness();
     const outcome = await publishReviewedBranch(deps, run, localPr);
     expect(outcome.kind).toBe("published");
     expect(pushes).toEqual([{ branch: "cc-issue-42" }]);
@@ -110,43 +111,43 @@ describe("publishReviewedBranch", () => {
     expect(created[0].body).toContain("null チェックを足した");
     expect(created[0].body).toContain("Closes #42");
     expect(comments[0]).toContain("https://github.com/LUDIARS/Concordia/pull/9");
-    const stored = runs.find(run.id)!;
+    const stored = (await runs.find(run.id))!;
     expect(stored.status).toBe("published");
     expect(stored.github_pr_url).toBe("https://github.com/LUDIARS/Concordia/pull/9");
     db.close();
   });
 
   it("reuses an existing PR for the same branch instead of opening a second one", async () => {
-    const { db, deps, run, runs, created } = harness({
+    const { db, deps, run, runs, created } = await harness({
       existingPr: "https://github.com/LUDIARS/Concordia/pull/3",
     });
     await publishReviewedBranch(deps, run, localPr);
     expect(created).toEqual([]);
-    expect(runs.find(run.id)?.github_pr_url).toBe("https://github.com/LUDIARS/Concordia/pull/3");
+    expect((await runs.find(run.id))?.github_pr_url).toBe("https://github.com/LUDIARS/Concordia/pull/3");
     db.close();
   });
 
   it("fails the run with the reason when the branch cannot be pushed", async () => {
-    const { db, deps, run, runs, created } = harness({
+    const { db, deps, run, runs, created } = await harness({
       push: async () => { throw new Error("Branch push could not reach GitHub"); },
     });
     const outcome = await publishReviewedBranch(deps, run, localPr);
     expect(outcome.kind).toBe("failed");
     expect(created).toEqual([]);
-    const stored = runs.find(run.id)!;
+    const stored = (await runs.find(run.id))!;
     expect(stored.status).toBe("failed");
     expect(stored.detail).toContain("Branch push could not reach GitHub");
     db.close();
   });
 
   it("keeps the run published when only the final Issue comment fails", async () => {
-    const { db, deps, run, runs } = harness({
+    const { db, deps, run, runs } = await harness({
       comment: async () => { throw new Error("comment endpoint unavailable"); },
     });
     const outcome = await publishReviewedBranch(deps, run, localPr);
     expect(outcome.kind).toBe("published");
-    expect(runs.find(run.id)?.status).toBe("published");
-    expect(runs.find(run.id)?.github_pr_url).toBe("https://github.com/LUDIARS/Concordia/pull/9");
+    expect((await runs.find(run.id))?.status).toBe("published");
+    expect((await runs.find(run.id))?.github_pr_url).toBe("https://github.com/LUDIARS/Concordia/pull/9");
     db.close();
   });
 });

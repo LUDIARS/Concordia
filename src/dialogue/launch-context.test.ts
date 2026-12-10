@@ -10,9 +10,9 @@ import { UseCaseService } from "./use-case-service.js";
 async function setup() {
   const db = makeTestDb();
   const useCases = new UseCasesRepo(testDbPort(db));
-  const corrections = new UseCaseCorrectionsRepo(db);
+  const corrections = new UseCaseCorrectionsRepo(testDbPort(db));
   const profiles = new RequesterProfilesRepo(testDbPort(db));
-  const intakes = new ConsultationIntakesRepo(db);
+  const intakes = new ConsultationIntakesRepo(testDbPort(db));
   const service = new UseCaseService({ repo: useCases });
   const created = await service.create({ name: "技術相談", slug: "tech-qa", format: "qa" });
   if (!created.ok) throw new Error("setup failed");
@@ -21,7 +21,7 @@ async function setup() {
     corrections: (useCaseId, subsidiaryId, limit) => corrections.listForLaunch(useCaseId, subsidiaryId, limit),
     findRequester: (identity) => profiles.find(identity),
     saveRequesterDefaults: async (identity, fields) => { await profiles.upsert(identity, fields); },
-    recordIntake: (input) => { intakes.record(input); },
+    recordIntake: async (input) => { await intakes.record(input); },
   };
   return { useCase: created.useCase, useCases, corrections, profiles, intakes, ports };
 }
@@ -44,10 +44,10 @@ describe("buildLaunchContext", () => {
 
   it("passes only the same company's active corrections (CC-DLG-INV-01)", async () => {
     const { ports, useCase, corrections } = await setup();
-    corrections.create(correction(useCase.id, null, "本社の訂正"), 1);
-    corrections.create(correction(useCase.id, "glab", "glab の訂正"), 2);
-    const inactive = corrections.create(correction(useCase.id, null, "無効化した訂正"), 3);
-    corrections.patch(inactive.id, { active: false });
+    await corrections.create(correction(useCase.id, null, "本社の訂正"), 1);
+    await corrections.create(correction(useCase.id, "glab", "glab の訂正"), 2);
+    const inactive = await corrections.create(correction(useCase.id, null, "無効化した訂正"), 3);
+    await corrections.patch(inactive.id, { active: false });
 
     const context = await buildLaunchContext(ports, {
       department: { name: "技術相談課", subsidiary_id: null, use_case_id: useCase.id },
@@ -94,7 +94,7 @@ describe("buildLaunchContext", () => {
     expect(context.block).toContain("- 役職: デザイナー");
     expect(await profiles.find({ subsidiary_id: null, platform: "discord", platform_user_id: "111" }))
       .toMatchObject({ skill_level: "初級", role_title: "デザイナー" });
-    expect(intakes.latestForChannel("thread-1")).toMatchObject({
+    expect(await intakes.latestForChannel("thread-1")).toMatchObject({
       department_id: "dept_qa", use_case_id: useCase.id, source: "forum", topic: "DDD って何が良いの",
     });
   });
@@ -120,6 +120,6 @@ describe("buildLaunchContext", () => {
       intake: { ...intake, values: { ...intake.values, skill_level: "初級" } },
     });
     expect(disabled.block).not.toContain("今回の相談");
-    expect(intakes.latestForChannel("thread-2")).toBeNull();
+    expect(await intakes.latestForChannel("thread-2")).toBeNull();
   });
 });

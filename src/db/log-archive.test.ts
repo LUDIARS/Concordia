@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ describe("archiveAndPurgeOlderThan", () => {
     const db = makeDb(10);
     const archiveDir = makeArchiveDir();
 
-    const result = await archiveAndPurgeOlderThan(db, spec, 4, { ...options, archiveDir });
+    const result = await archiveAndPurgeOlderThan(testDbPort(db), spec, 4, { ...options, archiveDir });
 
     expect(result).toMatchObject({ archived: 4, purged: 4, truncated: false });
     expect(db.prepare("SELECT COUNT(*) AS n FROM transcript_logs").get()).toEqual({ n: 6 });
@@ -66,14 +67,14 @@ describe("archiveAndPurgeOlderThan", () => {
     const db = makeDb(10);
     const archiveDir = makeArchiveDir();
 
-    const first = await archiveAndPurgeOlderThan(db, spec, 10, {
+    const first = await archiveAndPurgeOlderThan(testDbPort(db), spec, 10, {
       ...options,
       archiveDir,
       maxRowsPerRun: 4,
     });
     expect(first).toMatchObject({ archived: 4, purged: 4, truncated: true });
 
-    const second = await archiveAndPurgeOlderThan(db, spec, 10, { ...options, archiveDir });
+    const second = await archiveAndPurgeOlderThan(testDbPort(db), spec, 10, { ...options, archiveDir });
     expect(second).toMatchObject({ archived: 6, purged: 6, truncated: false });
     expect(db.prepare("SELECT COUNT(*) AS n FROM transcript_logs").get()).toEqual({ n: 0 });
     expect(readdirSync(archiveDir)).toHaveLength(2);
@@ -83,7 +84,7 @@ describe("archiveAndPurgeOlderThan", () => {
     const db = makeDb(3);
     const archiveDir = makeArchiveDir();
 
-    const result = await archiveAndPurgeOlderThan(db, spec, 0, { ...options, archiveDir });
+    const result = await archiveAndPurgeOlderThan(testDbPort(db), spec, 0, { ...options, archiveDir });
 
     expect(result).toEqual({ archived: 0, purged: 0, archivePath: null, truncated: false });
     expect(db.prepare("SELECT COUNT(*) AS n FROM transcript_logs").get()).toEqual({ n: 3 });
@@ -98,7 +99,7 @@ describe("archiveAndPurgeOlderThan", () => {
     const blocked = join(makeArchiveDir(), "blocker");
     writeFileSync(blocked, "not a directory");
 
-    await expect(archiveAndPurgeOlderThan(db, spec, 5, {
+    await expect(archiveAndPurgeOlderThan(testDbPort(db), spec, 5, {
       ...options,
       archiveDir: join(blocked, "sub"),
     })).rejects.toThrow();
@@ -113,7 +114,7 @@ describe("archiveAndPurgeOlderThan", () => {
     const archiveDir = makeArchiveDir();
 
     let inserted = false;
-    const result = await archiveAndPurgeOlderThan(db, spec, 6, {
+    const result = await archiveAndPurgeOlderThan(testDbPort(db), spec, 6, {
       ...options,
       archiveDir,
       // 退避対象 (ts < 6) と同じ rowid 帯へ、 保持期間内の行を割り込ませる。
@@ -136,7 +137,7 @@ describe("archiveAndPurgeOlderThan", () => {
     const db = makeDb(10);
     const archiveDir = makeArchiveDir();
 
-    const result = await archiveAndPurgeOlderThan(db, spec, 10, { ...options, archiveDir });
+    const result = await archiveAndPurgeOlderThan(testDbPort(db), spec, 10, { ...options, archiveDir });
 
     expect(result).toMatchObject({ archived: 10, purged: 10, truncated: false });
     expect(db.prepare("SELECT COUNT(*) AS n FROM transcript_logs").get()).toEqual({ n: 0 });
@@ -147,14 +148,14 @@ describe("archiveAndPurgeOlderThan", () => {
     const archiveDir = makeArchiveDir();
 
     await expect(archiveAndPurgeOlderThan(
-      db,
+      testDbPort(db),
       { table: "transcript_logs; DROP TABLE transcript_logs", tsExpression: "ts" },
       1,
       { ...options, archiveDir },
     )).rejects.toThrow(/Unsafe archive table name/);
 
     await expect(archiveAndPurgeOlderThan(
-      db,
+      testDbPort(db),
       { table: "transcript_logs", tsExpression: "ts) OR 1=1 --" },
       1,
       { ...options, archiveDir },

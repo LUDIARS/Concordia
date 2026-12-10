@@ -115,7 +115,7 @@ export function useCasesRouter(deps: UseCasesApiDeps): Hono {
     const scope = c.req.query("subsidiary_id");
     const subsidiaryId = scope === undefined ? undefined : scope === "hq" ? null : scope;
     return c.json({
-      corrections: deps.corrections.list(c.req.param("id"), {
+      corrections: await deps.corrections.list(c.req.param("id"), {
         subsidiaryId,
         includeInactive: c.req.query("include_inactive") === "1",
       }),
@@ -127,7 +127,7 @@ export function useCasesRouter(deps: UseCasesApiDeps): Hono {
     if (!useCase) return c.json({ error: "use_case_not_found" }, 404);
     const parsed = CorrectionCreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_correction", detail: parsed.error.flatten() }, 400);
-    const correction = deps.corrections.create({
+    const correction = await deps.corrections.create({
       use_case_id: useCase.id,
       subsidiary_id: parsed.data.subsidiary_id ?? null,
       department_id: null,
@@ -141,17 +141,17 @@ export function useCasesRouter(deps: UseCasesApiDeps): Hono {
   });
 
   app.patch("/:id/corrections/:correctionId", async (c) => {
-    const current = deps.corrections.find(c.req.param("correctionId"));
+    const current = await deps.corrections.find(c.req.param("correctionId"));
     if (!current || current.use_case_id !== c.req.param("id")) return c.json({ error: "correction_not_found" }, 404);
     const parsed = CorrectionPatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_correction", detail: parsed.error.flatten() }, 400);
-    return c.json({ correction: deps.corrections.patch(current.id, parsed.data) });
+    return c.json({ correction: await deps.corrections.patch(current.id, parsed.data) });
   });
 
-  app.delete("/:id/corrections/:correctionId", (c) => {
-    const current = deps.corrections.find(c.req.param("correctionId"));
+  app.delete("/:id/corrections/:correctionId", async (c) => {
+    const current = await deps.corrections.find(c.req.param("correctionId"));
     if (!current || current.use_case_id !== c.req.param("id")) return c.json({ error: "correction_not_found" }, 404);
-    deps.corrections.delete(current.id);
+    await deps.corrections.delete(current.id);
     return c.json({ ok: true });
   });
 

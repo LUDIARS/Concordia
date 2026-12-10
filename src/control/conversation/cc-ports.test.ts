@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DelegationRepo, DelegationRunRow } from "../../db/delegation-repo.js";
 import type { SessionsRepo } from "../../db/sessions-repo.js";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { createConversationServicePorts } from "./cc-ports.js";
 import { ConversationRepo, type ConversationHandoffRow } from "./repo.js";
 
@@ -33,8 +33,8 @@ function build() {
   });
 }
 
-function handoff(overrides: Partial<ConversationHandoffRow> = {}): ConversationHandoffRow {
-  const conversation = conversations.ensureConversation({ platform: "discord", scope: "", guildId: "111111", threadId: "222222", ownerSessionId: "s1", now: 1 });
+async function handoff(overrides: Partial<ConversationHandoffRow> = {}): Promise<ConversationHandoffRow> {
+  const conversation = await conversations.ensureConversation({ platform: "discord", scope: "", guildId: "111111", threadId: "222222", ownerSessionId: "s1", now: 1 });
   return {
     id: "hof_1", conversation_id: conversation.conversation_id, from_session_id: "s1", from_generation: 1,
     to_session_id: null, successor_run_id: null, state: "successor_requested", trigger_input_id: null,
@@ -46,7 +46,7 @@ function handoff(overrides: Partial<ConversationHandoffRow> = {}): ConversationH
 }
 
 beforeEach(() => {
-  conversations = new ConversationRepo(makeTestDb());
+  conversations = new ConversationRepo(testDbPort(makeTestDb()));
   sessions = {
     s1: { status: "active", metadata: JSON.stringify({ delegation_call_name: "astra-with-sidecar" }) },
     s2: { status: "ended", metadata: null },
@@ -82,8 +82,8 @@ describe("createConversationServicePorts", () => {
   });
 
   it("starts the successor on the same thread and keeps the existing Actio task", async () => {
-    const row = handoff();
-    const conversation = conversations.findConversation(row.conversation_id)!;
+    const row = await handoff();
+    const conversation = (await conversations.findConversation(row.conversation_id))!;
     const result = await build().startSuccessor({ handoff: row, conversation, brief: "brief" });
     expect(result).toEqual({ ok: true, runId: "run-2" });
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
@@ -97,15 +97,15 @@ describe("createConversationServicePorts", () => {
   });
 
   it("refuses to start a successor without an Actio task reference", async () => {
-    const row = handoff({ package_json: JSON.stringify({ repo_path: "x", branch: "b", task_references: [] }) });
-    const conversation = conversations.findConversation(row.conversation_id)!;
+    const row = await handoff({ package_json: JSON.stringify({ repo_path: "x", branch: "b", task_references: [] }) });
+    const conversation = (await conversations.findConversation(row.conversation_id))!;
     expect(await build().startSuccessor({ handoff: row, conversation, brief: "" }))
       .toEqual({ ok: false, error: "actio_task_reference_required" });
     expect(invoke).not.toHaveBeenCalled();
   });
 
   it("reconciles a lost start only with a run created after the package was saved", async () => {
-    const row = handoff();
+    const row = await handoff();
     runs = [{ id: "old", call_name: "astra-with-sidecar", triggered_by: "discord-forum:111111:222222", created_at: 1_500, status: "completed", child_session_id: "s0" }] as DelegationRunRow[];
     expect(await build().findSuccessorRun(row)).toBeNull();
     runs.push({ id: "new", call_name: "astra-with-sidecar", triggered_by: "discord-forum:111111:222222", created_at: 2_500, status: "running", child_session_id: "s2" } as DelegationRunRow);

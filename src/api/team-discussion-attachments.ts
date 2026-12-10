@@ -8,7 +8,8 @@
  * @implements spec/feature/discord-notion-sync.md — 画像・添付
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { queryOne } from "../db/port/db-port.js";
 import { Hono } from "hono";
 import type { TeamAttachmentFetcher } from "../shared/team-discussion-attachments.js";
 
@@ -16,7 +17,7 @@ const SNOWFLAKE = /^\d{15,25}$/;
 const TEAM_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface TeamDiscussionAttachmentsDeps {
-  db: Database.Database;
+  db: DbQueryable;
   /** 未注入 (Discord 未設定) なら 503。 */
   fetcher?: TeamAttachmentFetcher;
 }
@@ -28,8 +29,8 @@ export function teamDiscussionAttachmentsRouter(deps: TeamDiscussionAttachmentsD
     const teamId = c.req.param("id");
     const messageId = c.req.param("messageId");
     if (!TEAM_ID.test(teamId) || !SNOWFLAKE.test(messageId)) return c.json({ error: "invalid_id" }, 400);
-    const row = deps.db.prepare(`SELECT channel_id, attachments_json FROM team_discussion_messages
-      WHERE team_id=? AND message_id=?`).get(teamId, messageId) as { channel_id: string; attachments_json: string } | undefined;
+    const row = await queryOne<{ channel_id: string; attachments_json: string }>(deps.db, `SELECT channel_id, attachments_json FROM team_discussion_messages
+      WHERE team_id=? AND message_id=?`, [teamId, messageId]);
     if (!row) return c.json({ error: "not_found" }, 404);
     const view = { ref: `discord:${row.channel_id}/${messageId}`, channel_id: row.channel_id, message_id: messageId };
     if (!hasRecordedAttachments(row.attachments_json)) return c.json({ ...view, attachments: [] });

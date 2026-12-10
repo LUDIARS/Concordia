@@ -67,12 +67,12 @@ export function startMetricsLoop(
       lagAlert.observe(lagSnap);
       const snap = await collectHostSnapshot(deps.repo, Date.now(), deps.excubitorClient);
       snap.eventLoopLag = lagSnap;
-      deps.store.insert(snap);
+      await deps.store.insert(snap);
       // 剪定は保持期間 (既定 24h) に対して十分細かければよく、 採取のたびに DELETE を
       // 撃つ必要はない。 毎 tick 実行すると同期 DELETE がそのままイベントループ停止に
       // 乗るので、 間隔を空けて撃つ。
-      runScheduledPrune((now) => {
-        deps.store.prune(now - opts.retentionHours * 3_600_000);
+      await runScheduledPrune(async (now) => {
+        await deps.store.prune(now - opts.retentionHours * 3_600_000);
       });
     });
     if (!stopped && !bulkhead.isHalted()) timer = setTimeout(() => void tick(), opts.intervalMs);

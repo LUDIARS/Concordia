@@ -125,19 +125,19 @@ export function monitorRouter(deps: MonitorApiDeps): Hono {
 
   // PC パフォーマンス: 最新スナップショット (host メモリ/CPU + 上位プロセス
   // + セッション別 RSS)。 Monitor ページのマシン概況 + セッション別メモリ列に使う。
-  app.get("/metrics", (c) => {
+  app.get("/metrics", async (c) => {
     if (!deps.metrics) return c.json({ error: "metrics disabled" }, 503);
-    const snapshot = deps.metrics.latest();
+    const snapshot = await deps.metrics.latest();
     if (!snapshot) return c.json({ snapshot: null });
     return c.json({ snapshot });
   });
 
   // セッション別 RSS の時系列 (sparkline 用)。
-  app.get("/metrics/session/:id", (c) => {
+  app.get("/metrics/session/:id", async (c) => {
     if (!deps.metrics) return c.json({ error: "metrics disabled" }, 503);
     const id = c.req.param("id");
     const windowMin = Math.max(1, Math.min(1440, Number(c.req.query("window_min") ?? 120)));
-    const series = deps.metrics.sessionSeries(id, Date.now() - windowMin * 60_000);
+    const series = await deps.metrics.sessionSeries(id, Date.now() - windowMin * 60_000);
     return c.json({ session_id: id, window_min: windowMin, series });
   });
 

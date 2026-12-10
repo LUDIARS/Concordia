@@ -16,7 +16,7 @@ import type { BountyReporterKey, BountyReporterRow } from "../db/bounty-reporter
 import { authorityNotice, triageReplyMessage } from "./messages.js";
 import type { BountyLedger, BountyNotifierPort } from "./ports.js";
 import { decideBountyTransition, type BountyReportStatus } from "./report-state.js";
-import { resolveDuplicateRoot } from "./triage-result.js";
+import { prefetchDuplicateChain, resolveDuplicateRoot } from "./triage-result.js";
 import type { Awaitable } from "../shared/awaitable.js";
 
 export const MAX_APPEAL_REASON_CHARS = 1000;
@@ -71,7 +71,7 @@ export class BountyJudgementService {
 
   /** 報告者の再審の申し出 (1 報告 1 回)。 */
   async appeal(input: { reportId: string; actor: BountyAppealActor; reason: string }): Promise<Result> {
-    const report = this.deps.ledger.find(input.reportId);
+    const report = await this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     if (!await this.isReporter(report, input.actor)) return { ok: false, error: "not_reporter" };
     if (!APPEALABLE.includes(report.status)) return { ok: false, error: "not_appealable" };
@@ -79,7 +79,7 @@ export class BountyJudgementService {
     const reason = input.reason.trim().slice(0, MAX_APPEAL_REASON_CHARS);
     if (!reason) return { ok: false, error: "reason_required" };
     const now = this.now();
-    const changed = this.deps.ledger.update({
+    const changed = await this.deps.ledger.update({
       id: report.id,
       expectStatus: report.status,
       patch: { appeal_requested_at: now, appeal_reason: reason },
@@ -96,7 +96,7 @@ export class BountyJudgementService {
 
   /** 権限者が再審を決める。 認めるなら判定を変え、認めないなら決定だけを残す。 */
   async decideAppeal(input: { reportId: string; authority: string; uphold: boolean; change?: BountyJudgementChange; reason: string }): Promise<Result> {
-    const report = this.deps.ledger.find(input.reportId);
+    const report = await this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     if (report.appeal_requested_at === null || report.appeal_decided_at !== null) return { ok: false, error: "no_pending_appeal" };
     const reason = input.reason.trim();
@@ -106,12 +106,12 @@ export class BountyJudgementService {
       if (!changed.ok) return changed;
     }
     const now = this.now();
-    this.deps.ledger.update({
+    await this.deps.ledger.update({
       id: report.id,
       patch: { appeal_decided_at: now },
       event: { kind: "appeal", to_value: input.uphold ? "upheld" : "dismissed", actor_kind: "human", actor_id: input.authority },
     }, now);
-    const latest = this.deps.ledger.find(report.id)!;
+    const latest = (await this.deps.ledger.find(report.id))!;
     await this.deps.notifier.replyToReporter(latest, input.uphold
       ? `再審の結果、判定を見直しました。\n${triageReplyMessage(latest)}`
       : `バグ報告 \`${latest.id}\` の再審の結果、判定は変わりませんでした。`).catch(() => false);
@@ -120,7 +120,7 @@ export class BountyJudgementService {
 
   /** 権限者による判定・深刻度・自己起因の変更。 */
   async change(input: { reportId: string; authority: string; change: BountyJudgementChange }): Promise<Result> {
-    const report = this.deps.ledger.find(input.reportId);
+    const report = await this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     const reason = input.change.reason.trim().slice(0, MAX_APPEAL_REASON_CHARS);
     if (!reason) return { ok: false, error: "reason_required" };
@@ -138,7 +138,10 @@ export class BountyJudgementService {
       patch.verdict = verdict;
       patch.verdict_reason = reason;
       if (verdict === "duplicate") {
-        const root = input.change.duplicateOf ? resolveDuplicateRoot(input.change.duplicateOf, (id) => this.deps.ledger.find(id)) : null;
+        const root = input.change.duplicateOf
+          ? resolveDuplicateRoot(input.change.duplicateOf,
+            await prefetchDuplicateChain(input.change.duplicateOf, (id) => this.deps.ledger.find(id)))
+          : null;
         if (!root || root.id === report.id || root.project_code !== report.project_code) {
           return { ok: false, error: "duplicate_target_invalid" };
         }
@@ -161,13 +164,13 @@ export class BountyJudgementService {
     if (target && target !== report.status) {
       if (!decideBountyTransition({ from: report.status, to: target }).ok) return { ok: false, error: "transition_not_allowed" };
       // 遷移の履歴 (from/to は状態) とは別に、判定の前後を verdict_changed で残す。
-      changed = this.deps.ledger.transition({
+      changed = await this.deps.ledger.transition({
         id: report.id, from: report.status, to: target, patch,
         event: { kind: "verdict_changed", actor_kind: "human", actor_id: input.authority },
       }, now);
-      if (changed) this.deps.ledger.recordEvent(report.id, event, now);
+      if (changed) await this.deps.ledger.recordEvent(report.id, event, now);
     } else {
-      changed = this.deps.ledger.update({ id: report.id, expectStatus: report.status, patch, event }, now);
+      changed = await this.deps.ledger.update({ id: report.id, expectStatus: report.status, patch, event }, now);
     }
     if (!changed) return { ok: false, error: "state_changed" };
     if (target === "accepted") await this.deps.onAccepted(report.id);

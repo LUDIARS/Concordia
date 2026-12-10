@@ -8,7 +8,8 @@
  * @implements spec/feature/astra-with-sidecar.md §会話と実行の寿命
  */
 
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../../db/port/types.js";
+import { queryOne, inWriteTransaction } from "../../db/port/db-port.js";
 import type { HandoffState } from "./handoff-machine.js";
 
 export type ConversationState = "active" | "handing_off";
@@ -72,63 +73,58 @@ export function buildConversationId(input: { platform: string; scope: string; gu
 }
 
 export class ConversationRepo {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  transaction<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
+  /** fn の読み書きを 1 つの書き込みのトランザクションで行う。 fn の中では渡された repo を使う。 */
+  transaction<T>(fn: (repo: ConversationRepo) => Promise<T>): Promise<T> {
+    return inWriteTransaction(this.db, (tx) => fn(new ConversationRepo(tx)));
   }
 
-  findConversation(conversationId: string): ConversationRow | null {
-    return (this.db.prepare(`SELECT * FROM conversations WHERE conversation_id = ?`)
-      .get(conversationId) as ConversationRow | undefined) ?? null;
+  async findConversation(conversationId: string): Promise<ConversationRow | null> {
+    return (await queryOne<ConversationRow>(this.db, `SELECT * FROM conversations WHERE conversation_id = ?`, [conversationId])) ?? null;
   }
 
-  listConversationsByOwner(sessionId: string): ConversationRow[] {
-    return this.db.prepare(`SELECT * FROM conversations WHERE owner_session_id = ? ORDER BY created_at`)
-      .all(sessionId) as ConversationRow[];
+  async listConversationsByOwner(sessionId: string): Promise<ConversationRow[]> {
+    return await this.db.query<ConversationRow>(`SELECT * FROM conversations WHERE owner_session_id = ? ORDER BY created_at`, [sessionId]);
   }
 
   /** 既にあれば既存を返す (競合して作られても 1 行に収束する)。 */
-  ensureConversation(input: {
+  async ensureConversation(input: {
     platform: string;
     scope: string;
     guildId: string;
     threadId: string;
     ownerSessionId: string;
     now: number;
-  }): ConversationRow {
+  }): Promise<ConversationRow> {
     const conversationId = buildConversationId(input);
-    this.db.prepare(
-      `INSERT INTO conversations
+    await this.db.exec(`INSERT INTO conversations
         (conversation_id, platform, scope, guild_id, thread_id, owner_session_id, generation, state,
          active_handoff_id, version, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, 1, 'active', NULL, 0, ?, ?)
-       ON CONFLICT(conversation_id) DO NOTHING`,
-    ).run(conversationId, input.platform, input.scope, input.guildId, input.threadId, input.ownerSessionId, input.now, input.now);
-    return this.findConversation(conversationId)!;
+       ON CONFLICT(conversation_id) DO NOTHING`, [conversationId, input.platform, input.scope, input.guildId, input.threadId, input.ownerSessionId, input.now, input.now]);
+    return (await this.findConversation(conversationId))!;
   }
 
   /** version が一致した時だけ更新し、成功したら新しい行を返す。 */
-  compareAndSetConversation(
+  async compareAndSetConversation(
     conversationId: string,
     expectedVersion: number,
     patch: Partial<Pick<ConversationRow, "owner_session_id" | "generation" | "state" | "active_handoff_id">>,
     now: number,
-  ): ConversationRow | null {
-    const current = this.findConversation(conversationId);
+  ): Promise<ConversationRow | null> {
+    const current = await this.findConversation(conversationId);
     if (!current || current.version !== expectedVersion) return null;
     const next = { ...current, ...patch };
-    const result = this.db.prepare(
-      `UPDATE conversations
+    const result = await this.db.exec(`UPDATE conversations
           SET owner_session_id = ?, generation = ?, state = ?, active_handoff_id = ?,
               version = version + 1, updated_at = ?
-        WHERE conversation_id = ? AND version = ?`,
-    ).run(next.owner_session_id, next.generation, next.state, next.active_handoff_id, now, conversationId, expectedVersion);
-    return result.changes === 1 ? this.findConversation(conversationId) : null;
+        WHERE conversation_id = ? AND version = ?`, [next.owner_session_id, next.generation, next.state, next.active_handoff_id, now, conversationId, expectedVersion]);
+    return result.changes === 1 ? await this.findConversation(conversationId) : null;
   }
 
   /** message ID が既に記録済みなら duplicate を返し、新しい行は作らない。 */
-  insertInput(input: {
+  async insertInput(input: {
     conversationId: string;
     platformMessageId: string;
     authorId: string;
@@ -140,73 +136,59 @@ export class ConversationRepo {
     targetSessionId: string | null;
     handoffId: string | null;
     now: number;
-  }): { row: ConversationInputRow; duplicate: boolean } {
-    const result = this.db.prepare(
-      `INSERT INTO conversation_inputs
+  }): Promise<{ row: ConversationInputRow; duplicate: boolean }> {
+    const result = await this.db.exec(`INSERT INTO conversation_inputs
         (conversation_id, platform_message_id, author_id, author_label, intent, text, received_generation,
          target_session_id, handoff_id, state, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(conversation_id, platform_message_id) DO NOTHING`,
-    ).run(
-      input.conversationId, input.platformMessageId, input.authorId, input.authorLabel, input.intent, input.text,
-      input.generation, input.targetSessionId, input.handoffId, input.state, input.now, input.now,
-    );
-    const row = this.db.prepare(
-      `SELECT * FROM conversation_inputs WHERE conversation_id = ? AND platform_message_id = ?`,
-    ).get(input.conversationId, input.platformMessageId) as ConversationInputRow;
-    return { row, duplicate: result.changes === 0 };
+       ON CONFLICT(conversation_id, platform_message_id) DO NOTHING`, [input.conversationId, input.platformMessageId, input.authorId, input.authorLabel, input.intent, input.text,
+      input.generation, input.targetSessionId, input.handoffId, input.state, input.now, input.now]);
+    const row = await queryOne<ConversationInputRow>(this.db, `SELECT * FROM conversation_inputs WHERE conversation_id = ? AND platform_message_id = ?`, [input.conversationId, input.platformMessageId]);
+    return { row: row!, duplicate: result.changes === 0 };
   }
 
-  findInput(id: number): ConversationInputRow | null {
-    return (this.db.prepare(`SELECT * FROM conversation_inputs WHERE id = ?`).get(id) as ConversationInputRow | undefined) ?? null;
+  async findInput(id: number): Promise<ConversationInputRow | null> {
+    return (await queryOne<ConversationInputRow>(this.db, `SELECT * FROM conversation_inputs WHERE id = ?`, [id])) ?? null;
   }
 
   /**
    * 状態を from のどれかから to へ移す。 配達済みになった入力は本文を消す
    * (セッション側の transcript が正本になり、ここに二重に残さない)。
    */
-  transitionInput(
+  async transitionInput(
     id: number,
     from: readonly ConversationInputState[],
     to: ConversationInputState,
     patch: { targetSessionId?: string | null; handoffId?: string | null; error?: string | null },
     now: number,
-  ): ConversationInputRow | null {
+  ): Promise<ConversationInputRow | null> {
     const placeholders = from.map(() => "?").join(",");
-    const current = this.findInput(id);
+    const current = await this.findInput(id);
     if (!current || !from.includes(current.state)) return null;
-    const result = this.db.prepare(
-      `UPDATE conversation_inputs
+    const result = await this.db.exec(`UPDATE conversation_inputs
           SET state = ?, target_session_id = ?, handoff_id = ?, error = ?, updated_at = ?,
               delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,
               text = CASE WHEN ? = 'delivered' THEN NULL ELSE text END
-        WHERE id = ? AND state IN (${placeholders})`,
-    ).run(
-      to,
+        WHERE id = ? AND state IN (${placeholders})`, [to,
       patch.targetSessionId === undefined ? current.target_session_id : patch.targetSessionId,
       patch.handoffId === undefined ? current.handoff_id : patch.handoffId,
       patch.error === undefined ? current.error : patch.error,
-      now, to, now, to, id, ...from,
-    );
-    return result.changes === 1 ? this.findInput(id) : null;
+      now, to, now, to, id, ...from]);
+    return result.changes === 1 ? await this.findInput(id) : null;
   }
 
-  listInputs(conversationId: string, states: readonly ConversationInputState[], limit = 200): ConversationInputRow[] {
+  async listInputs(conversationId: string, states: readonly ConversationInputState[], limit = 200): Promise<ConversationInputRow[]> {
     const placeholders = states.map(() => "?").join(",");
-    return this.db.prepare(
-      `SELECT * FROM conversation_inputs WHERE conversation_id = ? AND state IN (${placeholders})
-       ORDER BY id LIMIT ?`,
-    ).all(conversationId, ...states, limit) as ConversationInputRow[];
+    return await this.db.query<ConversationInputRow>(`SELECT * FROM conversation_inputs WHERE conversation_id = ? AND state IN (${placeholders})
+       ORDER BY id LIMIT ?`, [conversationId, ...states, limit]);
   }
 
-  countInputs(conversationId: string, states: readonly ConversationInputState[]): number {
+  async countInputs(conversationId: string, states: readonly ConversationInputState[]): Promise<number> {
     const placeholders = states.map(() => "?").join(",");
-    return (this.db.prepare(
-      `SELECT COUNT(*) AS n FROM conversation_inputs WHERE conversation_id = ? AND state IN (${placeholders})`,
-    ).get(conversationId, ...states) as { n: number }).n;
+    return (await queryOne<{ n: number }>(this.db, `SELECT COUNT(*) AS n FROM conversation_inputs WHERE conversation_id = ? AND state IN (${placeholders})`, [conversationId, ...states]))?.n ?? 0;
   }
 
-  createHandoff(input: {
+  async createHandoff(input: {
     id: string;
     conversationId: string;
     fromSessionId: string;
@@ -215,57 +197,45 @@ export class ConversationRepo {
     nextInstruction: string;
     correlationId: string;
     now: number;
-  }): ConversationHandoffRow {
-    this.db.prepare(
-      `INSERT INTO conversation_handoffs
+  }): Promise<ConversationHandoffRow> {
+    await this.db.exec(`INSERT INTO conversation_handoffs
         (id, conversation_id, from_session_id, from_generation, state, trigger_input_id, next_instruction,
          correlation_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'handoff_pending', ?, ?, ?, ?, ?)`,
-    ).run(
-      input.id, input.conversationId, input.fromSessionId, input.fromGeneration, input.triggerInputId,
-      input.nextInstruction, input.correlationId, input.now, input.now,
-    );
-    return this.findHandoff(input.id)!;
+       VALUES (?, ?, ?, ?, 'handoff_pending', ?, ?, ?, ?, ?)`, [input.id, input.conversationId, input.fromSessionId, input.fromGeneration, input.triggerInputId,
+      input.nextInstruction, input.correlationId, input.now, input.now]);
+    return (await this.findHandoff(input.id))!;
   }
 
-  findHandoff(id: string): ConversationHandoffRow | null {
-    return (this.db.prepare(`SELECT * FROM conversation_handoffs WHERE id = ?`).get(id) as ConversationHandoffRow | undefined) ?? null;
+  async findHandoff(id: string): Promise<ConversationHandoffRow | null> {
+    return (await queryOne<ConversationHandoffRow>(this.db, `SELECT * FROM conversation_handoffs WHERE id = ?`, [id])) ?? null;
   }
 
   /** 状態が from の時だけ to へ移す。 競合して既に動いていたら null。 */
-  transitionHandoff(
+  async transitionHandoff(
     id: string,
     from: HandoffState,
     to: HandoffState,
     patch: Partial<Pick<ConversationHandoffRow,
       "to_session_id" | "successor_run_id" | "package_json" | "error" | "package_saved_at" | "switched_at" | "drained_at">>,
     now: number,
-  ): ConversationHandoffRow | null {
-    const current = this.findHandoff(id);
+  ): Promise<ConversationHandoffRow | null> {
+    const current = await this.findHandoff(id);
     if (!current || current.state !== from) return null;
     const next = { ...current, ...patch };
-    const result = this.db.prepare(
-      `UPDATE conversation_handoffs
+    const result = await this.db.exec(`UPDATE conversation_handoffs
           SET state = ?, to_session_id = ?, successor_run_id = ?, package_json = ?, error = ?,
               package_saved_at = ?, switched_at = ?, drained_at = ?, updated_at = ?
-        WHERE id = ? AND state = ?`,
-    ).run(
-      to, next.to_session_id, next.successor_run_id, next.package_json, next.error,
-      next.package_saved_at, next.switched_at, next.drained_at, now, id, from,
-    );
-    return result.changes === 1 ? this.findHandoff(id) : null;
+        WHERE id = ? AND state = ?`, [to, next.to_session_id, next.successor_run_id, next.package_json, next.error,
+      next.package_saved_at, next.switched_at, next.drained_at, now, id, from]);
+    return result.changes === 1 ? await this.findHandoff(id) : null;
   }
 
-  listHandoffs(states: readonly HandoffState[], limit = 100): ConversationHandoffRow[] {
+  async listHandoffs(states: readonly HandoffState[], limit = 100): Promise<ConversationHandoffRow[]> {
     const placeholders = states.map(() => "?").join(",");
-    return this.db.prepare(
-      `SELECT * FROM conversation_handoffs WHERE state IN (${placeholders}) ORDER BY updated_at LIMIT ?`,
-    ).all(...states, limit) as ConversationHandoffRow[];
+    return await this.db.query<ConversationHandoffRow>(`SELECT * FROM conversation_handoffs WHERE state IN (${placeholders}) ORDER BY updated_at LIMIT ?`, [...states, limit]);
   }
 
-  listHandoffsByConversation(conversationId: string, limit = 20): ConversationHandoffRow[] {
-    return this.db.prepare(
-      `SELECT * FROM conversation_handoffs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT ?`,
-    ).all(conversationId, limit) as ConversationHandoffRow[];
+  async listHandoffsByConversation(conversationId: string, limit = 20): Promise<ConversationHandoffRow[]> {
+    return await this.db.query<ConversationHandoffRow>(`SELECT * FROM conversation_handoffs WHERE conversation_id = ? ORDER BY created_at DESC LIMIT ?`, [conversationId, limit]);
   }
 }

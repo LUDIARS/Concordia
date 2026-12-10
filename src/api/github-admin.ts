@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { GithubActorRow } from "../db/github-actors-repo.js";
 import type { GithubWorkflowConfig } from "../github/config.js";
 import { isOwnerRepo, normalizeRepoOrigin } from "../pr/normalize.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const SecretSchema = z.object({
   /** 省略すると Cc が生成して返す (GitHub 側の webhook 設定へ貼る用)。 */
@@ -30,16 +31,16 @@ export interface GithubAdminRouterDeps {
    * 足す」操作で login を手入力させないために出す。
    * @implements spec/feature/github-issue-workflow.md — 信頼実行者
    */
-  actors?: (limit: number) => GithubActorRow[];
+  actors?: (limit: number) => Awaitable<GithubActorRow[]>;
 }
 
 /**
  * 観測名簿に「今その login が信頼実行者か」を重ねて返す。 判定は設定側が正本なので、
  * ここでは表示のために突き合わせるだけ。 大文字小文字は小文字へ畳んで比較する。
  */
-function actorRoster(deps: GithubAdminRouterDeps): Array<GithubActorRow & { trusted: boolean }> {
+async function actorRoster(deps: GithubAdminRouterDeps): Promise<Array<GithubActorRow & { trusted: boolean }>> {
   const trusted = new Set(deps.config.trustedActors().map((login) => login.trim().toLowerCase()));
-  return (deps.actors?.(100) ?? []).map((row) => ({
+  return ((await deps.actors?.(100)) ?? []).map((row) => ({
     ...row,
     trusted: trusted.has(row.login.toLowerCase()),
   }));
@@ -58,7 +59,7 @@ function ownerRepoOrNull(raw: string): string | null {
 export function githubAdminRouter(deps: GithubAdminRouterDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     let secretSet = false;
     let secretError: string | null = null;
     try {
@@ -81,7 +82,7 @@ export function githubAdminRouter(deps: GithubAdminRouterDeps): Hono {
         webhook_secret_set: project.repo_origin !== null
           && deps.config.hasRepoWebhookSecret(project.repo_origin),
       })),
-      actors: actorRoster(deps),
+      actors: await actorRoster(deps),
     });
   });
 

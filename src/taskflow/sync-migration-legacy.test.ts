@@ -63,9 +63,9 @@ describe("M5 apply", () => {
   function ports(rows: MigrationStateRow[], created: { id: string; existed: boolean } | { skip: string } = { id: "t1", existed: false }) {
     const table = new Map(rows.map((item) => [item.task_path, item]));
     return {
-      currentRow: vi.fn((_repo: string, path: string) => table.get(path) ?? null),
+      currentRow: vi.fn(async (_repo: string, path: string) => table.get(path) ?? null),
       createTask: vi.fn(async () => created),
-      replaceTaskPath: vi.fn((_repo: string, from: string, to: string) => {
+      replaceTaskPath: vi.fn(async (_repo: string, from: string, to: string) => {
         if (table.has(to) || !table.has(from)) return false;
         table.set(to, table.get(from)!); table.delete(from); return true;
       }),

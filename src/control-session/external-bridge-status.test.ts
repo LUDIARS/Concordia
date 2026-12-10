@@ -15,12 +15,12 @@ it("reports all bridge states, queue counts and failure evidence in JSON and Mar
   let configured = false;
   const now = () => new Date(Date.UTC(2026, 10, 21) + 1000 * elapsed);
   const muse = new InstructionService({ store, now });
-  const review = new PlaytestDeliveryEvidence(db, now);
+  const review = new PlaytestDeliveryEvidence(testDbPort(db), now);
   const conflux = new ConfluxRepository(testDbPort(db));
   const externalBridges = async () => readExternalBridges({
     muse: async () => ({ configured, ...await store.evidence("muse") }),
     conflux: async () => ({ configured, ...await conflux.hookEvidence() }),
-    playtest_review: () => ({ configured, ...review.read() }),
+    playtest_review: async () => ({ configured, ...await review.read() }),
   }, () => {});
   const router = controlSessionRouter({
     isEnabled: () => true, holder: () => null, currentControlSessionId: () => null, boardRows: async () => [],
@@ -41,13 +41,13 @@ it("reports all bridge states, queue counts and failure evidence in JSON and Mar
   await conflux.finishHook("build", +now());
   const target = { kind: "cc-channel" as const, target: "hq" };
   const outcome = { duplicate: false, unconfigured: false, delivered: [{ target }], failed: [], tabula: null, video: null };
-  review.record(outcome);
+  await review.record(outcome);
   expect(await statuses()).toEqual(["healthy", "healthy", "healthy"]);
   elapsed++;
   await muse.recordResult((await instruction()).id, { agent: "muse", status: "failed", summary: "trial failed" });
   await conflux.enqueue({ key: "merge", path: "/api/hooks/integration", payload: {} });
   await conflux.finishHook("merge", +now(), 1000, "HTTP 503");
-  review.record({ ...outcome, delivered: [], failed: [{ target, error: "private response" }] });
+  await review.record({ ...outcome, delivered: [], failed: [{ target, error: "private response" }] });
   const json = await (await router.request("/board")).json();
   expect(json.external_bridges).toEqual([
     expect.objectContaining({ id: "muse", status: "failed", last_failure_reason: "trial failed", pending: 1, running: 1 }),

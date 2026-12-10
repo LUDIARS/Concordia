@@ -330,7 +330,6 @@ async function main(): Promise<void> {
     dbPort,
     projectCodes: contextProjectCodes,
     listAutoLoopCategories: () => listActioCategories(actioTransport),
-    db,
     delegation: delegationRepo,
     readModel,
     chatRepo: chat,
@@ -384,7 +383,7 @@ async function main(): Promise<void> {
     runHeadless: runClaude,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
     powerShell: createPowerShellRuntime({
-      db,
+      db: dbPort,
       inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),

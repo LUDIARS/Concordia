@@ -1,17 +1,15 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { PackageUpdateLedger } from "./package-updates.js";
 
 /** Durable (run_id, message_index) claim for package update notices. */
 export class SqlitePackageUpdateLedger implements PackageUpdateLedger {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  claim(runId: string, index: number): boolean {
-    return this.db.prepare(
-      "INSERT INTO package_update_ledger(run_id, message_index, received_at) VALUES (?, ?, ?) ON CONFLICT(run_id, message_index) DO NOTHING",
-    ).run(runId, index, Date.now()).changes === 1;
+  async claim(runId: string, index: number): Promise<boolean> {
+    return (await this.db.exec("INSERT INTO package_update_ledger(run_id, message_index, received_at) VALUES (?, ?, ?) ON CONFLICT(run_id, message_index) DO NOTHING", [runId, index, Date.now()])).changes === 1;
   }
 
-  release(runId: string, index: number): void {
-    this.db.prepare("DELETE FROM package_update_ledger WHERE run_id = ? AND message_index = ?").run(runId, index);
+  async release(runId: string, index: number): Promise<void> {
+    await this.db.exec("DELETE FROM package_update_ledger WHERE run_id = ? AND message_index = ?", [runId, index]);
   }
 }

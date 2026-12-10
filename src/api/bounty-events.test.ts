@@ -16,8 +16,8 @@ const T0 = 1_800_000_000_000;
 function setup() {
   const db = makeTestDb();
   let now = T0;
-  const events = new BountyEventService({ events: new BountyEventsRepo(db), projectCodes: () => ["Cc", "At"], now: () => now });
-  const reports = new BountyReportsRepo(db);
+  const events = new BountyEventService({ events: new BountyEventsRepo(testDbPort(db)), projectCodes: () => ["Cc", "At"], now: () => now });
+  const reports = new BountyReportsRepo(testDbPort(db));
   const reporters = new BountyReportersRepo(testDbPort(db));
   const intake = new BountyIntakeService({
     reports, reporters,

@@ -32,9 +32,9 @@ export interface CuriosityWalkDeps {
     repos(teamId: string): Awaitable<string[]>;
   };
   walks: {
-    insert(input: Omit<WalkRow, "id" | "created_at">): WalkRow;
-    setRunId(id: string, runId: string): void;
-    recentComboKeys(sinceMs: number): Set<string>;
+    insert(input: Omit<WalkRow, "id" | "created_at">): Awaitable<WalkRow>;
+    setRunId(id: string, runId: string): Awaitable<void>;
+    recentComboKeys(sinceMs: number): Awaitable<Set<string>>;
   };
   materials: () => Promise<WalkMaterial[]>;
   delegationService: {
@@ -93,7 +93,7 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
     if (stopped) return;
     const pair = sampleWalkPair(materials, {
       biasRepos,
-      recentCombos: deps.walks.recentComboKeys(RECENT_COMBO_WINDOW_MS),
+      recentCombos: await deps.walks.recentComboKeys(RECENT_COMBO_WINDOW_MS),
       rand,
     });
     if (!pair) {
@@ -101,7 +101,7 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
       return;
     }
 
-    const walk = deps.walks.insert({
+    const walk = await deps.walks.insert({
       team_id: team?.id ?? null,
       subsidiary_id: team?.subsidiary_id ?? null,
       repo_a: pair.a.repo,
@@ -137,7 +137,7 @@ export function startCuriosityWalk(deps: CuriosityWalkDeps): CuriosityWalkHandle
       log.warn({ walk_id: walk.id, run: result.run.id, callName }, "curiosity walk spawn failed");
       return;
     }
-    deps.walks.setRunId(walk.id, result.run.id);
+    await deps.walks.setRunId(walk.id, result.run.id);
     log.info(
       { walk_id: walk.id, run: result.run.id, team: team?.slug ?? null, combo: pair.comboKey },
       "curiosity walk launched",

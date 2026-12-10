@@ -10,7 +10,7 @@ const USER = "905235114026467350";
 /** 実 DB の台帳と、外部 (委託・Actio・PR・通知・報奨) の fake で組み立てる。 */
 async function setup(options: { companyId?: string | null; revisorWorkflow?: string | null; hotfixLimit?: number } = {}) {
   const db = makeTestDb();
-  const reports = new BountyReportsRepo(db);
+  const reports = new BountyReportsRepo(testDbPort(db));
   const reporters = new BountyReportersRepo(testDbPort(db));
   const companyId = options.companyId === undefined ? "sub_a" : options.companyId;
   const reporter = await reporters.findOrCreate({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, 1);
@@ -44,7 +44,7 @@ async function setup(options: { companyId?: string | null; revisorWorkflow?: str
     },
     delegation,
     actio,
-    prs: { prOfSession: (sessionId) => prBySession.get(sessionId) ?? null, sessionsOfTask: () => ["worker-1"] },
+    prs: { prOfSession: async (sessionId) => prBySession.get(sessionId) ?? null, sessionsOfTask: async () => ["worker-1"] },
     notifier: {
       replyToReporter: async (report, message) => { replies.push({ id: report.id, message }); return true; },
       notifyAuthority: async (message) => { authority.push(message); return true; },
@@ -52,12 +52,12 @@ async function setup(options: { companyId?: string | null; revisorWorkflow?: str
     sessionActive: () => true,
     hotfixDailyLimit: () => options.hotfixLimit ?? 5,
   });
-  const submit = (key: string, project: string | null = "Cc", eventId: string | null = null) => reports.create({
+  const submit = async (key: string, project: string | null = "Cc", eventId: string | null = null) => (await reports.create({
     subsidiary_id: companyId, project_code: project, reporter_kind: "person", reporter_id: reporter.id,
     reporter_session_id: null, recipient_reporter_id: reporter.id, what_happened: "スレッドが作られない",
     repro_steps: "/spawn", intake_platform: "discord", intake_key: `discord:${key}`,
     intake_ref_json: JSON.stringify({ channel_id: "55555" }), status: "received", event_id: eventId,
-  }, { actor_kind: "human", actor_id: reporter.id }).row;
+  }, { actor_kind: "human", actor_id: reporter.id })).row;
   return { db, reports, reporters, reporter, flow, runs, launches, delegation, actio, actioState, prBySession, replies, authority, submit };
 }
 
@@ -69,11 +69,11 @@ const acceptedResult = {
 describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", () => {
   it("launches a read-only triage, accepts the result only from that run's session, and carries the report to deployment", async () => {
     const t = await setup();
-    const report = t.submit("1");
+    const report = await t.submit("1");
     await t.flow.tick();
     expect(t.launches[0]).toMatchObject({ callName: "bounty-triage-review" });
     expect(String(t.launches[0]!.args.task)).toContain("<<<BOUNTY-MATERIAL");
-    const triageRun = t.reports.find(report.id)!.triage_run_id!;
+    const triageRun = (await t.reports.find(report.id))!.triage_run_id!;
     expect(triageRun).toBeTruthy();
 
     // 別のセッションからの結果は受けない (CC-BOUNTY-INV-01)。
@@ -83,7 +83,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
     expect(await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult }))
       .toEqual({ ok: true, status: "accepted" });
     // 採用 → Actio タスク作成で fix_pending → hotfix の条件を満たして fixing。
-    const fixing = t.reports.find(report.id)!;
+    const fixing = (await t.reports.find(report.id))!;
     expect(fixing).toMatchObject({ status: "fixing", actio_task_ref: "actio:task-1", triage_run_id: null, verdict: "accepted" });
     expect(t.launches[1]).toMatchObject({ callName: "fix-bug", branch: expect.stringMatching(/^fix\/bounty-/u), taskflowReference: "actio:task-1" });
     expect(t.replies[0]!.message).toContain("採用");
@@ -91,12 +91,12 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
     // hotfix の委託が PR を出したら記録する (PR の提出は反映ではない)。
     t.prBySession.set("child-2", "42");
     await t.flow.tick();
-    expect(t.reports.find(report.id)).toMatchObject({ status: "fix_submitted", fix_pr: "42" });
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "fix_submitted", fix_pr: "42" });
 
     // デプロイの変更に PR が含まれたら反映済みにし、報告者に知らせる (報奨は無い: org-key-budget.md D5)。
     const resolved = await t.flow.resolveDeployment({ project: "Cc", code: "concordia", hash: "abcdef1234567", pullRequests: [41, 42] });
     expect(resolved).toEqual([{ reportId: report.id, title: "スレッドが作られない", reporter: "neco" }]);
-    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", deploy_code: "concordia", reward_state: null, reward_tokens: null });
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "deployed", deploy_code: "concordia", reward_state: null, reward_tokens: null });
     expect(t.replies.at(-1)!.message).toContain("反映");
     expect(t.replies.at(-1)!.message).not.toContain("報奨");
     // 同じデプロイの再送では何も起きない。
@@ -105,23 +105,23 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
 
   it("closes a head-office report by hand without recording a reward (org-key-budget.md D5)", async () => {
     const t = await setup({ companyId: null });
-    const report = t.submit("hq");
+    const report = await t.submit("hq");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { ...acceptedResult, hotfix_eligible: false } });
-    expect(t.reports.find(report.id)!.status).toBe("fix_pending");
+    expect((await t.reports.find(report.id))!.status).toBe("fix_pending");
     expect(await t.flow.close.manualClose({ reportId: report.id, actor: "webui-admin", evidence: "本番で確認" })).toEqual({ ok: true });
-    expect(t.reports.find(report.id)).toMatchObject({ status: "deployed", reward_state: null, reward_note: null, close_evidence: "本番で確認" });
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "deployed", reward_state: null, reward_note: null, close_evidence: "本番で確認" });
   });
 
   it("counts invalid results and lost runs, and hands the report to an authority after three failures", async () => {
     const t = await setup();
-    const report = t.submit("2");
+    const report = await t.submit("2");
     await t.flow.tick();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const result = await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { verdict: "maybe" } });
       expect(result).toMatchObject({ ok: false, error: "invalid_result" });
     }
-    const row = t.reports.find(report.id)!;
+    const row = (await t.reports.find(report.id))!;
     expect(row).toMatchObject({ status: "received", triage_failures: 3 });
     expect(row.triage_escalated_at).not.toBeNull();
     expect(t.authority).toHaveLength(1);
@@ -132,41 +132,41 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
 
   it("reconciles a launched run that ended without a result before launching again", async () => {
     const t = await setup();
-    const report = t.submit("3");
+    const report = await t.submit("3");
     await t.flow.tick();
     await t.flow.tick();
     expect(t.launches).toHaveLength(1);
-    t.runs.set(t.reports.find(report.id)!.triage_run_id!, { status: "completed", childSessionId: "child-1" });
+    t.runs.set((await t.reports.find(report.id))!.triage_run_id!, { status: "completed", childSessionId: "child-1" });
     await t.flow.tick();
     expect(t.launches).toHaveLength(2);
-    expect(t.reports.find(report.id)!.triage_failures).toBe(1);
+    expect((await t.reports.find(report.id))!.triage_failures).toBe(1);
   });
 
   it("keeps the verdict when Actio is down, retries later, and leaves team problems to an authority", async () => {
     const t = await setup({ revisorWorkflow: "github" });
-    const report = t.submit("4");
+    const report = await t.submit("4");
     t.actioState.result = { ok: false, error: "team_ambiguous", detail: "2 teams" };
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
-    expect(t.reports.find(report.id)).toMatchObject({ status: "accepted", verdict: "accepted" });
-    expect(t.reports.find(report.id)!.actio_task_error).toMatch(/^team_ambiguous:/u);
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "accepted", verdict: "accepted" });
+    expect((await t.reports.find(report.id))!.actio_task_error).toMatch(/^team_ambiguous:/u);
     await t.flow.tick();
     expect(t.actio.createIssueTask).toHaveBeenCalledTimes(1);
     t.actioState.result = { ok: true, taskRef: "actio:task-9" };
     expect(await t.flow.fix.retryTask(report.id)).toEqual({ ok: true, created: true });
     // github workflow のプロジェクトは hotfix にしない。
-    expect(t.reports.find(report.id)).toMatchObject({ status: "fix_pending", actio_task_ref: "actio:task-9" });
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "fix_pending", actio_task_ref: "actio:task-9" });
   });
 
   it("returns a failed hotfix to fix_pending and never restarts it automatically", async () => {
     const t = await setup();
-    const report = t.submit("5");
+    const report = await t.submit("5");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
-    const hotfixRun = t.reports.find(report.id)!.hotfix_run_id!;
+    const hotfixRun = (await t.reports.find(report.id))!.hotfix_run_id!;
     t.runs.set(hotfixRun, { status: "failed", childSessionId: "child-2" });
     await t.flow.tick();
-    expect(t.reports.find(report.id)).toMatchObject({ status: "fix_pending" });
+    expect(await t.reports.find(report.id)).toMatchObject({ status: "fix_pending" });
     expect(t.authority.some((message) => message.includes("hotfix"))).toBe(true);
     await t.flow.tick();
     expect(t.launches.filter((launch) => launch.callName === "fix-bug")).toHaveLength(1);
@@ -174,13 +174,13 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
 
   it("tells an authority once when the Actio task is done instead of closing the report", async () => {
     const t = await setup({ revisorWorkflow: "github" });
-    const report = t.submit("6");
+    const report = await t.submit("6");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
     t.actioState.status = "done";
     await t.flow.tick();
     await t.flow.tick();
-    expect(t.reports.find(report.id)!.status).toBe("fix_pending");
+    expect((await t.reports.find(report.id))!.status).toBe("fix_pending");
     expect(t.authority.filter((message) => message.includes("done"))).toHaveLength(1);
   });
 });
@@ -188,7 +188,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
 describe("bug-bounty judgement (SPEC-BOUNTY-APPEAL, CC-BOUNTY-INV-08)", () => {
   it("lets the reporter appeal once and an authority overturn the verdict with history", async () => {
     const t = await setup({ revisorWorkflow: "github" });
-    const report = t.submit("7");
+    const report = await t.submit("7");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { verdict: "rejected", reason: "仕様どおり" } });
     const person = { kind: "person" as const, key: { subsidiary_id: "sub_a", platform: "discord", platform_user_id: USER } };
@@ -200,10 +200,10 @@ describe("bug-bounty judgement (SPEC-BOUNTY-APPEAL, CC-BOUNTY-INV-08)", () => {
     expect(await t.flow.judgement.decideAppeal({
       reportId: report.id, authority: "webui-admin", uphold: true, change: { verdict: "accepted", severity: "s3", reason: "再現した" }, reason: "再現した",
     })).toEqual({ ok: true });
-    const row = t.reports.find(report.id)!;
+    const row = (await t.reports.find(report.id))!;
     expect(row).toMatchObject({ verdict: "accepted", status: "fix_pending", actio_task_ref: "actio:task-1" });
     expect(row.appeal_decided_at).not.toBeNull();
-    const changed = t.reports.events(report.id).find((event) => event.kind === "verdict_changed" && event.from_value?.startsWith("{"));
+    const changed = (await t.reports.events(report.id)).find((event) => event.kind === "verdict_changed" && event.from_value?.startsWith("{"));
     expect(JSON.parse(changed!.from_value!)).toMatchObject({ verdict: "rejected" });
     expect(JSON.parse(changed!.to_value!)).toMatchObject({ verdict: "accepted", severity: "s3", reason: "再現した" });
   });

@@ -37,8 +37,8 @@ export function createConversationServicePorts(deps: {
   now?: () => number;
 }): ConversationServicePorts {
   const now = deps.now ?? (() => Date.now());
-  const triggerFor = (handoff: ConversationHandoffRow): string | null => {
-    const conversation = deps.conversations.findConversation(handoff.conversation_id);
+  const triggerFor = async (handoff: ConversationHandoffRow): Promise<string | null> => {
+    const conversation = await deps.conversations.findConversation(handoff.conversation_id);
     return conversation ? deps.buildThreadTrigger(conversation.guild_id, conversation.thread_id) : null;
   };
   return {
@@ -94,7 +94,7 @@ export function createConversationServicePorts(deps: {
       let run: DelegationRunRow | null = handoff.successor_run_id ? await deps.delegation.findRun(handoff.successor_run_id) : null;
       if (!run) {
         // 起動応答を失った場合: 同じスレッド trigger で、引継ぎ保存後に作られた run だけを照合する。
-        const trigger = triggerFor(handoff);
+        const trigger = await triggerFor(handoff);
         const candidate = trigger ? await deps.delegation.findRunByTriggeredBy(trigger) : null;
         const since = handoff.package_saved_at ?? handoff.created_at;
         run = candidate && candidate.call_name === ASTRA_WITH_SIDECAR_CALL_NAME && candidate.created_at >= since ? candidate : null;

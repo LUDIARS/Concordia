@@ -460,8 +460,8 @@ C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以
 | 所 | 扱い |
 | --- | --- |
 | Slack のナレッジ処理の worker (`src/knowledge-flow/local-worker.ts`) | 口で開く (`openExistingDbPort`。§13.1) |
-| Actio 同期の移行の道具 (`src/developer-tools/actio-sync-migration/legacy-state.ts`) | 書くので `secure_delete` を付けた。開発者の道具で、Postgres の版は C-7 で決める |
-| 同じ道具の読み取り (`sources.ts`) | 読み取り専用。C-7 で口の読み取りへ |
+| Actio 同期の移行の道具 (`src/developer-tools/actio-sync-migration/legacy-state.ts`) | 口で開く (`openExistingDbPort`。`secure_delete` は口が付ける。§13.5) |
+| 同じ道具の読み取り (`sources.ts`) | 口で読み取り専用に開く (`openExistingDbPort(path, { readOnly: true })`。§13.5) |
 | 旧い Excubitor の表を落とす道具 (`src/drop-obsolete-excubitor.ts`) | 消すとき (`--apply`) は `secure_delete` を付けた。SQLite だけの一回きりの道具なので Postgres の版は作らない |
 | AGY の使用量の読み取り (`src/cost/agy-usage-sqlite-worker.ts`) | 本体の DB ではない (外のツールの DB を読み取り専用で読む)。対象外 |
 
@@ -542,6 +542,45 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 - 同期のまま残したもの: 意思決定の記録 (`@ludiars/blackbox` の `makeSqliteBlackBox`・規則の置き場・判断の台帳) は外部の
   ライブラリの同期のインタフェースなので、委託の effort・ハーネスの判断・完了の判断・判断の索引は従来の DB のまま。C-7 の前に
   ライブラリ側に非同期の置き場が要る。DB の保守 (夜間の VACUUM・WAL の見張り) は DB のファイルそのものを扱うので口の外。
+
+### 13.5 残りの repo (通知・GitHub・確認・訂正・ドメインレビュー・相談の受付・バグ報奨・監査・AI ノート・会話・雑務・計測・代替のタスク・試験の依頼・日報の材料・配備の台帳)
+
+- `WalksRepo`・`InboxNoticeRepo`・`InboxItemStateRepo`・`GithubActorsRepo`・`GithubIssueRunsRepo`・`ConfirmRunsRepo`・
+  `UseCaseCorrectionsRepo`・`DomainReviewRepo`・`ConsultationIntakesRepo`・`BountyReportsRepo`・`BountyEventsRepo`・PowerShell の監査・
+  AI ノートの公開 (`SqlitePublicationStore`)・管制の会話 (`ConversationRepo`)・雑務 (`ChoresRepository`)・計測 (`metrics/store.ts`)・
+  代替のタスク (`fallback-tasks/repository.ts`)・道具の試験の依頼 (`ToolTestJobs`)・改善の日報の材料 (`kaizen-facts`)・メールの巡回の
+  記録・プレイテストの配送の証跡・バグ報奨の PR の照合・チームの議論の添付・配備の台帳 (リリースの公開・サービスの配備・
+  パッケージの更新・プロジェクトの作成)・ログの書庫 (`log-archive.ts`) を口へ移した。
+- 読んでから書く所は 1 つの書き込みのトランザクションにした: 受信箱の項目の掃除、GitHub の issue の実行の作成、確認の実行の
+  作成と状態の更新、訂正の更新、ドメインレビューの回答の記録・ノートの配送の取得と保存、バグ報奨の報告と状態の更新、
+  AI ノートの配送先の置き換えと待ち行列への追加、雑務の受付と取り出し、代替のタスクの作成と更新。会話の repo は
+  `transaction(fn)` で tx に結んだ repo を渡す (中で別の repo や外の処理を待たない)。
+- 表を作る repo (`ChoresRepository`・`ToolTestJobs`) は `static open(db)` で表を用意してから使う (C-7 で migration へ)。
+  試験の依頼の重複は `INSERT … ON CONFLICT DO NOTHING` で避け、競合したら読み直す。
+- 重複の鎖をたどる判定 (`triage-result`) は同期の判断のまま残し、鎖の行は呼ぶ側が先に読む (`prefetchDuplicateChain`)。
+- それらを使う port (バグ報奨の台帳・イベント・報告・訂正・AI ノートの公開・配送の持ち主の確認・受信箱・巡回・相談の記録・
+  自分の配備・GitHub の配送と担当者・改善の日報・起動の文脈) は Promise か `Awaitable` を返し、呼ぶ側は待つ。API の返答も
+  読み終えてから返す (待ち忘れは `check-promise-values` の点検で拾った)。
+- Actio 同期の移行の道具 (`legacy-state.ts`・`sources.ts`) は口で開く。参照の置き換え (行の確認・行き先の有無・置き換え) は
+  1 つの書き込みのトランザクション。
+- 起動の判断の Augur の契約 (`answer-local.contract.ts`) は同期の観察なので DB を読まず、設定の形だけを確かめる。
+
+### 13.6 口の外に残したもの (C-5 の終わりの確認)
+
+`legacySqliteDatabase`・`currentDb(`・`from "better-sqlite3"`・`.prepare(` を `src/` (テストを除く) で検索し、残りは次だけになった。
+
+| 所 | 理由 |
+| --- | --- |
+| migration (`schema.ts`・`migrator.ts`・`migration-ledger.ts`・`*-migration.ts`・`taskflow-*-instructions.ts`・`project-notification-seed.ts`・`retired-personal-usage-purge.ts`・`obsolete-excubitor-cleanup.ts`) | 起動の前に同期で当てる (§7)。C-7 で Postgres の migration へ |
+| migration の Augur の契約 (`control-card-desk-schema.contract.ts`・`template-model-roles-migration.contract.ts`) | 同期の観察。migration と一緒に C-7 で |
+| 意思決定の記録 (`delegation/effort-blackbox.ts`・`harness/blackbox-engine.ts`・`harness/blackbox-decision-index.ts`・`taskflow/completion-blackbox.ts`)、それに渡す `db` (core・chat-worker・workflow-worker・`taskflow/runtime.ts`) | `@ludiars/blackbox` の同期のインタフェース。C-7 の前にライブラリ側に非同期の置き場が要る (§13.4) |
+| DB の保守 (`nightly-vacuum.ts`・`wal-guard.ts`) | DB のファイルそのものを扱う |
+| 口の実装 (`port/sqlite-driver.ts`・`port/sqlite-legacy-gate.ts`・`db/index.ts`) | 口そのもの |
+| 本体の DB とは別の SQLite (`side-store/side-db.ts`)・AGY の使用量 (`cost/agy-usage-sqlite-worker.ts`) | 本体の DB ではない (§12) |
+| 旧い Excubitor の表を落とす道具 (`drop-obsolete-excubitor.ts`) | SQLite だけの一回きりの道具 (§12.4) |
+
+C-7 で気を付けること: ログの書庫と PowerShell の監査は並びに `rowid` を使う (Postgres では主キーか作成の時刻へ)。改善の日報の材料は
+SQLite の関数 (`json_each` など) を使う。表を初回の利用で作る repo (§13.1・§13.2・§13.5) は migration へ移す。
 
 ## 14. 組織キーの予算 (F18 の B12 の前半) で移したもの
 

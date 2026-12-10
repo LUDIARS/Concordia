@@ -36,13 +36,13 @@ function receipt(target: DiscordDestination, messageId: string, channelId: strin
   return { message_id: messageId, channel_id: channelId, message_url: `https://discord.com/channels/${target.guild_id}/${channelId}/${messageId}` };
 }
 
-export async function sendDiscordPublication(deps: DiscordPublicationDeps, row: Publication & { target: DiscordDestination }, ownsAttempt: () => boolean): Promise<SendResult> {
+export async function sendDiscordPublication(deps: DiscordPublicationDeps, row: Publication & { target: DiscordDestination }, ownsAttempt: () => Promise<boolean>): Promise<SendResult> {
   let writing = false;
   try {
     const get = request(deps);
     await validateTarget(get, row.target);
     const message = { content: composeNotice(row.article), allowed_mentions: { parse: [], replied_user: false } };
-    if (!ownsAttempt()) throw new DeliveryFault("delivery_claim_lost");
+    if (!await ownsAttempt()) throw new DeliveryFault("delivery_claim_lost");
     writing = true;
     if (row.target.kind === "discord-forum") {
       const result = z.object({ id: z.string(), parent_id: z.string(), message: MessageSchema }).parse(

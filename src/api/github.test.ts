@@ -79,7 +79,7 @@ async function harness(options: {
     addedBy: "test",
   });
   await projects.setGithubIssueWorkflow("Cc", true);
-  const runs = makeGithubIssueRunsRepo(db);
+  const runs = makeGithubIssueRunsRepo(testDbPort(db));
   const delivered = new Set<string>();
   let invoked = 0;
   const workflowConfig = config(
@@ -167,7 +167,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(202);
-    expect(runs.findByIssue("LUDIARS/Concordia", 42, "Cc")).not.toBeNull();
+    expect(await runs.findByIssue("LUDIARS/Concordia", 42, "Cc")).not.toBeNull();
     db.close();
   });
 
@@ -183,7 +183,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(REPO_SECRET, body),
     });
     expect(response.status).toBe(202);
-    expect(runs.findByIssue("LUDIARS/Concordia", 42, "Cc")).not.toBeNull();
+    expect(await runs.findByIssue("LUDIARS/Concordia", 42, "Cc")).not.toBeNull();
     db.close();
   });
 
@@ -201,7 +201,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(401);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -221,7 +221,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(OTHER_REPO_SECRET, body),
     });
     expect(response.status).toBe(401);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -230,7 +230,7 @@ describe("POST /v1/github/webhook", () => {
     const body = JSON.stringify(payload());
     const response = await post(app, body, { "x-github-event": "issues", "x-github-delivery": "d-1" });
     expect(response.status).toBe(401);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -243,7 +243,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature("not-the-secret", body),
     });
     expect(response.status).toBe(401);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -256,7 +256,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(503);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -269,7 +269,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(409);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -283,7 +283,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(413);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -296,7 +296,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(response.status).toBe(200);
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 
@@ -325,7 +325,7 @@ describe("POST /v1/github/webhook", () => {
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
     expect(await response.json()).toMatchObject({ ignored: "label_absent" });
-    expect(runs.list()).toEqual([]);
+    expect(await runs.list()).toEqual([]);
     db.close();
   });
 });
@@ -342,20 +342,20 @@ describe("approval gate", () => {
       "x-github-delivery": "d-approval",
       "x-hub-signature-256": githubSignature(SECRET, body),
     });
-    const held = runs.findByIssue("LUDIARS/Concordia", 42, "Cc")!;
+    const held = (await runs.findByIssue("LUDIARS/Concordia", 42, "Cc"))!;
     expect(held.status).toBe("awaiting_approval");
     expect(invoked()).toBe(0);
 
     const approved = await app.request(`/issue-runs/${held.id}/approve`, { method: "POST" });
     expect(approved.status).toBe(200);
-    expect(runs.find(held.id)?.status).toBe("running");
+    expect((await runs.find(held.id))?.status).toBe("running");
     expect(invoked()).toBe(1);
     db.close();
   });
 
   it("refuses to approve a run that is not waiting for it", async () => {
     const { db, app, runs } = await harness();
-    const created = runs.create(runInput(), "queued")!;
+    const created = (await runs.create(runInput(), "queued"))!;
     const response = await app.request(`/issue-runs/${created.id}/approve`, { method: "POST" });
     expect(response.status).toBe(409);
     db.close();
@@ -363,14 +363,14 @@ describe("approval gate", () => {
 
   it("rejects with a reason and never starts the delegation", async () => {
     const { db, app, runs, invoked } = await harness();
-    const created = runs.create(runInput(), "awaiting_approval")!;
+    const created = (await runs.create(runInput(), "awaiting_approval"))!;
     const response = await app.request(`/issue-runs/${created.id}/reject`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ reason: "仕様の相談なのでコードは触らない" }),
     });
     expect(response.status).toBe(200);
-    const stored = runs.find(created.id)!;
+    const stored = (await runs.find(created.id))!;
     expect(stored.status).toBe("skipped");
     expect(stored.detail).toBe("仕様の相談なのでコードは触らない");
     expect(invoked()).toBe(0);
@@ -379,14 +379,14 @@ describe("approval gate", () => {
 
   it("requires a reason to reject (does not close silently)", async () => {
     const { db, app, runs } = await harness();
-    const created = runs.create(runInput(), "awaiting_approval")!;
+    const created = (await runs.create(runInput(), "awaiting_approval"))!;
     const response = await app.request(`/issue-runs/${created.id}/reject`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({}),
     });
     expect(response.status).toBe(400);
-    expect(runs.find(created.id)?.status).toBe("awaiting_approval");
+    expect((await runs.find(created.id))?.status).toBe("awaiting_approval");
     db.close();
   });
 });
@@ -401,7 +401,7 @@ describe("issue run listing and retry", () => {
 
   it("refuses to retry a run that is still in flight", async () => {
     const { db, app, runs } = await harness();
-    const created = runs.create({
+    const created = (await runs.create({
       repoOrigin: "LUDIARS/Concordia",
       issueNumber: 42,
       issueTitle: "落ちる",
@@ -412,8 +412,8 @@ describe("issue run listing and retry", () => {
       projectCode: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-42",
-    })!;
-    runs.update(created.id, { status: "running" });
+    }))!;
+    await runs.update(created.id, { status: "running" });
     const response = await app.request(`/issue-runs/${created.id}/retry`, { method: "POST" });
     expect(response.status).toBe(409);
     db.close();
@@ -421,7 +421,7 @@ describe("issue run listing and retry", () => {
 
   it("clears a terminal run so the poller can pick the issue up again", async () => {
     const { db, app, runs } = await harness();
-    const created = runs.create({
+    const created = (await runs.create({
       repoOrigin: "LUDIARS/Concordia",
       issueNumber: 42,
       issueTitle: "落ちる",
@@ -432,11 +432,11 @@ describe("issue run listing and retry", () => {
       projectCode: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       branch: "cc-issue-42",
-    })!;
-    runs.update(created.id, { status: "failed" });
+    }))!;
+    await runs.update(created.id, { status: "failed" });
     const response = await app.request(`/issue-runs/${created.id}/retry`, { method: "POST" });
     expect(response.status).toBe(200);
-    expect(runs.find(created.id)).toBeNull();
+    expect(await runs.find(created.id)).toBeNull();
     db.close();
   });
 });

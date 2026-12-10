@@ -218,9 +218,9 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const departments = new DepartmentsRepo(port);
   const useCases = new UseCasesRepo(testDbPort(db));
   const useCaseService = new UseCaseService({ repo: useCases });
-  const useCaseCorrections = new UseCaseCorrectionsRepo(db);
+  const useCaseCorrections = new UseCaseCorrectionsRepo(testDbPort(db));
   const requesterProfiles = new RequesterProfilesRepo(testDbPort(db));
-  const consultationIntakes = new ConsultationIntakesRepo(db);
+  const consultationIntakes = new ConsultationIntakesRepo(testDbPort(db));
   const departmentService = new DepartmentService({
     repo: departments,
     useCases: { isAssignable: async (id) => (await useCases.find(id))?.archived_at === null },
@@ -230,7 +230,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     },
   });
   const taskflowState = new TaskflowStateStore(testDbPort(db));
-  const fallbackTasks = new CcTaskRepository(db);
+  const fallbackTasks = new CcTaskRepository(testDbPort(db));
   // API テストは実ワークスペースを走査しない。空 root resolver で taskflow I/O を隔離する。
   const taskStore = new TaskMdStore(() => [], undefined, taskflowState);
 

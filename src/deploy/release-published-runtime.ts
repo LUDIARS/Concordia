@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import type { SubsidiaryRepo } from "../db/subsidiary-repo.js";
 import { resolveDeploymentTargets } from "./deployment-targets.js";
@@ -9,12 +9,10 @@ import type { DeployNotifyTarget } from "./service-deployed.js";
 
 /** Durable at-most-once claim for a Revisor release event. */
 export class SqliteReleaseNoticeLedger implements ReleaseNoticeLedger {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  claim(repository: string, tag: string): boolean {
-    return this.db.prepare(
-      "INSERT INTO release_notice_ledger(repository, tag, received_at) VALUES (?, ?, ?) ON CONFLICT(repository, tag) DO NOTHING",
-    ).run(repository, tag, Date.now()).changes === 1;
+  async claim(repository: string, tag: string): Promise<boolean> {
+    return (await this.db.exec("INSERT INTO release_notice_ledger(repository, tag, received_at) VALUES (?, ?, ?) ON CONFLICT(repository, tag) DO NOTHING", [repository, tag, Date.now()])).changes === 1;
   }
 }
 

@@ -8,7 +8,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne, inWriteTransaction } from "./port/db-port.js";
 
 /** @implements spec/feature/github-issue-workflow.md — 状態 */
 export const GITHUB_ISSUE_RUN_STATUSES = [
@@ -82,39 +83,37 @@ export interface GithubIssueRunPatch {
 
 export interface GithubIssueRunsRepo {
   /** 既に同じ Issue の run があれば作らずに `null` を返す (二重起動しない)。 */
-  create(input: GithubIssueRunCreate, status?: GithubIssueRunStatus, now?: number): GithubIssueRunRow | null;
-  find(id: string): GithubIssueRunRow | null;
-  findByIssue(repoOrigin: string, issueNumber: number, label: string): GithubIssueRunRow | null;
-  list(filter?: { statuses?: readonly GithubIssueRunStatus[]; limit?: number }): GithubIssueRunRow[];
-  update(id: string, patch: GithubIssueRunPatch, now?: number): GithubIssueRunRow | null;
+  create(input: GithubIssueRunCreate, status?: GithubIssueRunStatus, now?: number): Promise<GithubIssueRunRow | null>;
+  find(id: string): Promise<GithubIssueRunRow | null>;
+  findByIssue(repoOrigin: string, issueNumber: number, label: string): Promise<GithubIssueRunRow | null>;
+  list(filter?: { statuses?: readonly GithubIssueRunStatus[]; limit?: number }): Promise<GithubIssueRunRow[]>;
+  update(id: string, patch: GithubIssueRunPatch, now?: number): Promise<GithubIssueRunRow | null>;
   /** 現在状態が一致したときだけ更新する。 承認操作同士の競合を 1 件だけに絞る。 */
   updateIfStatus(
     id: string,
     expectedStatus: GithubIssueRunStatus,
     patch: GithubIssueRunPatch,
     now?: number,
-  ): GithubIssueRunRow | null;
+  ): Promise<GithubIssueRunRow | null>;
   /** 終端 run を消して同じ Issue を作り直せるようにする (retry)。 */
-  remove(id: string): boolean;
+  remove(id: string): Promise<boolean>;
 }
 
-export function makeGithubIssueRunsRepo(db: Database): GithubIssueRunsRepo {
-  const selectById = db.prepare("SELECT * FROM github_issue_runs WHERE id = ?");
-  const selectByIssue = db.prepare(
-    `SELECT * FROM github_issue_runs
-     WHERE repo_origin = ? COLLATE NOCASE AND issue_number = ? AND label = ?`,
-  );
-
-  const find = (id: string): GithubIssueRunRow | null =>
-    (selectById.get(id) as GithubIssueRunRow | undefined) ?? null;
+export function makeGithubIssueRunsRepo(db: DbQueryable): GithubIssueRunsRepo {
+  const findOn = (q: DbQueryable, id: string): Promise<GithubIssueRunRow | null> =>
+    queryOne<GithubIssueRunRow>(q, "SELECT * FROM github_issue_runs WHERE id = ?", [id]);
+  const findByIssueOn = (q: DbQueryable, repoOrigin: string, issueNumber: number, label: string): Promise<GithubIssueRunRow | null> =>
+    queryOne<GithubIssueRunRow>(q, `SELECT * FROM github_issue_runs
+     WHERE repo_origin = ? COLLATE NOCASE AND issue_number = ? AND label = ?`, [repoOrigin, issueNumber, label]);
+  const find = (id: string): Promise<GithubIssueRunRow | null> => findOn(db, id);
 
   /** @implements spec/feature/github-issue-workflow.md — 状態 */
-  const updateMatching = (
+  const updateMatching = async (
     id: string,
     patch: GithubIssueRunPatch,
     now: number,
     expectedStatus?: GithubIssueRunStatus,
-  ): GithubIssueRunRow | null => {
+  ): Promise<GithubIssueRunRow | null> => {
     const sets: string[] = [];
     const values: Array<string | number | null> = [];
     const push = (column: string, value: string | number | null): void => {
@@ -127,35 +126,31 @@ export function makeGithubIssueRunsRepo(db: Database): GithubIssueRunsRepo {
     if (patch.githubPrUrl !== undefined) push("github_pr_url", patch.githubPrUrl);
     if (patch.detail !== undefined) push("detail", patch.detail);
     if (sets.length === 0) {
-      const current = find(id);
+      const current = await find(id);
       return expectedStatus === undefined || current?.status === expectedStatus ? current : null;
     }
     push("updated_at", now);
     const statusClause = expectedStatus === undefined ? "" : " AND status = ?";
     const statusValues = expectedStatus === undefined ? [] : [expectedStatus];
-    const info = db.prepare(`UPDATE github_issue_runs SET ${sets.join(", ")} WHERE id = ?${statusClause}`)
-      .run(...values, id, ...statusValues);
-    return info.changes === 0 ? null : find(id);
+    const info = await db.exec(`UPDATE github_issue_runs SET ${sets.join(", ")} WHERE id = ?${statusClause}`, [...values, id, ...statusValues]);
+    return info.changes === 0 ? null : await find(id);
   };
 
   return {
-    create(input, status = "queued", now = Date.now()) {
+    async create(input, status = "queued", now = Date.now()) {
       // 検査と INSERT を 1 transaction に閉じる。 webhook とポーリングが同時に同じ Issue を
       // 見たとき、 別 statement のままだと両方が「未登録」を見て 2 本走る。
-      const run = db.transaction((): GithubIssueRunRow | null => {
-        const existing = selectByIssue.get(input.repoOrigin, input.issueNumber, input.label) as
-          | GithubIssueRunRow
-          | undefined;
+      return inWriteTransaction(db, async (tx): Promise<GithubIssueRunRow | null> => {
+        const existing = await findByIssueOn(tx, input.repoOrigin, input.issueNumber, input.label);
         if (existing) return null;
         const id = randomUUID();
-        db.prepare(`
+        await tx.exec(`
           INSERT INTO github_issue_runs(
             id, repo_origin, issue_number, issue_title, issue_url, label, actor, issue_author,
             issue_body_sha256, project_code, repo_path, branch, status, delegation_run_id, local_pr_id,
             github_pr_url, detail, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?)
-        `).run(
-          id,
+        `, [id,
           input.repoOrigin,
           input.issueNumber,
           input.issueTitle,
@@ -170,62 +165,54 @@ export function makeGithubIssueRunsRepo(db: Database): GithubIssueRunsRepo {
           input.branch,
           status,
           now,
-          now,
-        );
-        return find(id);
+          now]);
+        return findOn(tx, id);
       });
-      return run.immediate();
     },
 
     find,
 
     findByIssue(repoOrigin, issueNumber, label) {
-      return (selectByIssue.get(repoOrigin, issueNumber, label) as GithubIssueRunRow | undefined) ?? null;
+      return findByIssueOn(db, repoOrigin, issueNumber, label);
     },
 
-    list(filter = {}) {
+    async list(filter = {}) {
       const limit = Math.min(Math.max(filter.limit ?? 100, 1), 1_000);
       if (!filter.statuses || filter.statuses.length === 0) {
-        return db.prepare("SELECT * FROM github_issue_runs ORDER BY created_at DESC LIMIT ?")
-          .all(limit) as GithubIssueRunRow[];
+        return await db.query<GithubIssueRunRow>("SELECT * FROM github_issue_runs ORDER BY created_at DESC LIMIT ?", [limit]);
       }
       const placeholders = filter.statuses.map(() => "?").join(", ");
-      return db.prepare(
-        `SELECT * FROM github_issue_runs WHERE status IN (${placeholders})
-         ORDER BY created_at DESC LIMIT ?`,
-      ).all(...filter.statuses, limit) as GithubIssueRunRow[];
+      return await db.query<GithubIssueRunRow>(`SELECT * FROM github_issue_runs WHERE status IN (${placeholders})
+         ORDER BY created_at DESC LIMIT ?`, [...filter.statuses, limit]);
     },
 
-    update(id, patch, now = Date.now()) {
-      return updateMatching(id, patch, now);
+    async update(id, patch, now = Date.now()) {
+      return await updateMatching(id, patch, now);
     },
 
-    updateIfStatus(id, expectedStatus, patch, now = Date.now()) {
-      return updateMatching(id, patch, now, expectedStatus);
+    async updateIfStatus(id, expectedStatus, patch, now = Date.now()) {
+      return await updateMatching(id, patch, now, expectedStatus);
     },
 
-    remove(id) {
-      return db.prepare("DELETE FROM github_issue_runs WHERE id = ?").run(id).changes > 0;
+    async remove(id) {
+      return (await db.exec("DELETE FROM github_issue_runs WHERE id = ?", [id])).changes > 0;
     },
   };
 }
 
 /** webhook の再送を弾く delivery 記録。 新規なら true。 */
-export function makeGithubDeliveryLog(db: Database): {
-  markProcessed(deliveryId: string, event: string, now?: number): boolean;
-  prune(olderThanMs: number, now?: number): number;
+export function makeGithubDeliveryLog(db: DbQueryable): {
+  markProcessed(deliveryId: string, event: string, now?: number): Promise<boolean>;
+  prune(olderThanMs: number, now?: number): Promise<number>;
 } {
   return {
-    markProcessed(deliveryId, event, now = Date.now()) {
-      const info = db.prepare(
-        `INSERT INTO github_event_deliveries(delivery_id, event, received_at)
-         VALUES (?, ?, ?) ON CONFLICT(delivery_id) DO NOTHING`,
-      ).run(deliveryId, event, now);
+    async markProcessed(deliveryId, event, now = Date.now()) {
+      const info = await db.exec(`INSERT INTO github_event_deliveries(delivery_id, event, received_at)
+         VALUES (?, ?, ?) ON CONFLICT(delivery_id) DO NOTHING`, [deliveryId, event, now]);
       return info.changes > 0;
     },
-    prune(olderThanMs, now = Date.now()) {
-      return db.prepare("DELETE FROM github_event_deliveries WHERE received_at < ?")
-        .run(now - olderThanMs).changes;
+    async prune(olderThanMs, now = Date.now()) {
+      return (await db.exec("DELETE FROM github_event_deliveries WHERE received_at < ?", [now - olderThanMs])).changes;
     },
   };
 }

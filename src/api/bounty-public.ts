@@ -23,7 +23,7 @@ const PROJECT_CODE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/u;
 const MAX_PUBLIC_REPORTS = 200;
 
 export interface BountyPublicApiDeps {
-  reports: { listAcceptedForProject(project: string, limit: number): BountyReportSummaryRow[] };
+  reports: { listAcceptedForProject(project: string, limit: number): Promise<BountyReportSummaryRow[]> };
   reporters: { find(id: string): Awaitable<BountyReporterRow | null> };
   /** プロジェクトの `public_issues`。 未登録なら null。 */
   projectPublic(code: string): boolean | null;
@@ -45,7 +45,7 @@ export function bountyPublicRouter(deps: BountyPublicApiDeps): Hono {
     const isPublic = deps.projectPublic(project);
     // 未登録・非公開のプロジェクトは、存在を区別せず空で返す。
     if (isPublic !== true) return c.json({ project, reports: [] });
-    const rows = deps.reports.listAcceptedForProject(project, MAX_PUBLIC_REPORTS)
+    const rows = (await deps.reports.listAcceptedForProject(project, MAX_PUBLIC_REPORTS))
       .filter((row) => row.project_code !== null && decideBountyPublication({
         projectPublic: isPublic,
         verdict: row.verdict,

@@ -19,12 +19,12 @@ import {
 } from "./event-policy.js";
 
 export interface BountyEventStore {
-  create(fields: BountyEventFields, createdBy: string, now?: number): BountyEventRecord;
-  find(id: string): BountyEventRecord | null;
-  list(): BountyEventRecord[];
-  listOpenAt(now: number): BountyEventRecord[];
-  update(id: string, fields: BountyEventFields, expectUpdatedAt: number, now?: number): boolean;
-  endEarly(id: string, endedBy: string, now?: number): boolean;
+  create(fields: BountyEventFields, createdBy: string, now?: number): Promise<BountyEventRecord>;
+  find(id: string): Promise<BountyEventRecord | null>;
+  list(): Promise<BountyEventRecord[]>;
+  listOpenAt(now: number): Promise<BountyEventRecord[]>;
+  update(id: string, fields: BountyEventFields, expectUpdatedAt: number, now?: number): Promise<boolean>;
+  endEarly(id: string, endedBy: string, now?: number): Promise<boolean>;
 }
 
 export interface BountyEventServiceDeps {
@@ -50,46 +50,46 @@ export class BountyEventService {
     this.now = deps.now ?? Date.now;
   }
 
-  list(): BountyEventView[] {
+  async list(): Promise<BountyEventView[]> {
     const now = this.now();
-    return this.deps.events.list().map((event) => this.view(event, now));
+    return (await this.deps.events.list()).map((event) => this.view(event, now));
   }
 
-  find(id: string): BountyEvent | null {
+  find(id: string): Promise<BountyEvent | null> {
     return this.deps.events.find(id);
   }
 
   /** その時刻に開催中の企画。 受付の紐付けと案内が読む。 */
-  openAt(now: number = this.now()): BountyEvent[] {
+  openAt(now: number = this.now()): Promise<BountyEvent[]> {
     return this.deps.events.listOpenAt(now);
   }
 
-  create(draft: BountyEventDraft, actor: string): BountyEventResult {
+  async create(draft: BountyEventDraft, actor: string): Promise<BountyEventResult> {
     const now = this.now();
     const checked = validateBountyEventDraft({ draft, current: null, registeredCodes: this.deps.projectCodes(), now });
     if (!checked.ok) return checked;
-    return { ok: true, event: this.view(this.deps.events.create(checked.value, actor, now), now) };
+    return { ok: true, event: this.view(await this.deps.events.create(checked.value, actor, now), now) };
   }
 
   /** 編集。 渡した項目だけを変える。 検証した後に別の編集が入っていれば書かない (state_changed)。 */
-  update(id: string, draft: BountyEventDraft): BountyEventResult {
-    const current = this.deps.events.find(id);
+  async update(id: string, draft: BountyEventDraft): Promise<BountyEventResult> {
+    const current = await this.deps.events.find(id);
     if (!current) return { ok: false, error: "event_not_found" };
     const now = this.now();
     const checked = validateBountyEventDraft({ draft, current, registeredCodes: this.deps.projectCodes(), now });
     if (!checked.ok) return checked;
-    if (!this.deps.events.update(id, checked.value, current.updatedAt, now)) return { ok: false, error: "state_changed" };
-    return { ok: true, event: this.view(this.deps.events.find(id)!, now) };
+    if (!await this.deps.events.update(id, checked.value, current.updatedAt, now)) return { ok: false, error: "state_changed" };
+    return { ok: true, event: this.view((await this.deps.events.find(id))!, now) };
   }
 
   /** 早期終了。 開始前の企画も終えられる (開催されずに終わる)。 終了した企画は終えられない。 */
-  endEarly(id: string, actor: string): BountyEventResult {
-    const current = this.deps.events.find(id);
+  async endEarly(id: string, actor: string): Promise<BountyEventResult> {
+    const current = await this.deps.events.find(id);
     if (!current) return { ok: false, error: "event_not_found" };
     const now = this.now();
     if (bountyEventPhase(current, now) === "ended") return { ok: false, error: "event_ended" };
-    if (!this.deps.events.endEarly(id, actor, now)) return { ok: false, error: "state_changed" };
-    return { ok: true, event: this.view(this.deps.events.find(id)!, now) };
+    if (!await this.deps.events.endEarly(id, actor, now)) return { ok: false, error: "state_changed" };
+    return { ok: true, event: this.view((await this.deps.events.find(id))!, now) };
   }
 
   private view(event: BountyEventRecord, now: number): BountyEventView {

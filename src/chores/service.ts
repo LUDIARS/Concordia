@@ -25,10 +25,10 @@ export class ChoresService {
   private readonly continuations = new Set<Promise<Chore>>();
   constructor(readonly repo: ChoresRepository, private readonly ports: ChorePorts) {}
 
-  submit(requestKey: string, prompt: string, provider: ChoreProvider): Chore {
+  async submit(requestKey: string, prompt: string, provider: ChoreProvider): Promise<Chore> {
     if (this.stopping) throw new Error("雑務の受付を停止しています。");
     validateChoreInput(prompt, provider);
-    const existing = this.repo.byRequest(requestKey);
+    const existing = await this.repo.byRequest(requestKey);
     if (existing) {
       if (existing.prompt !== prompt || existing.provider !== provider) throw new Error("受付キーが別の依頼で使用されています。");
       return existing;
@@ -41,17 +41,17 @@ export class ChoresService {
       delivered_revision: 0, discord_message_id: null });
   }
 
-  tick(): void {
+  async tick(): Promise<void> {
     if (this.stopping || this.active) return;
     // Timeout includes a grace period for killing and persisting the owned child.
-    this.repo.expireBefore(this.ports.now() - CHORE_TIMEOUT_MS - 60_000, this.ports.now());
+    await this.repo.expireBefore(this.ports.now() - CHORE_TIMEOUT_MS - 60_000, this.ports.now());
     if (this.ports.isBlocked()) return;
-    const row = this.repo.claim(this.ports.now());
+    const row = await this.repo.claim(this.ports.now());
     if (!row) return;
     // キューに残った雑務は依頼者 (持ち主か) を確かめられないので other。個人契約では CLI を起動せずに失敗にする。
     const refusal = this.ports.launchRefusal("other");
     if (refusal) {
-      this.repo.transition(row, "failed", this.ports.now(), { error: refusal });
+      await this.repo.transition(row, "failed", this.ports.now(), { error: refusal });
       return;
     }
     this.abort = new AbortController();
@@ -63,9 +63,9 @@ export class ChoresService {
   private async runClaimedChore(row: Chore, signal: AbortSignal): Promise<void> {
     try {
       const result = await this.ports.execute(row, signal);
-      this.repo.transition(row, result.ok ? "succeeded" : "failed", this.ports.now(), { output: result.output, error: result.error });
+      await this.repo.transition(row, result.ok ? "succeeded" : "failed", this.ports.now(), { output: result.output, error: result.error });
     } catch (error) {
-      this.repo.transition(row, "failed", this.ports.now(), { error: error instanceof Error ? error.message : String(error) });
+      await this.repo.transition(row, "failed", this.ports.now(), { error: error instanceof Error ? error.message : String(error) });
     }
   }
   choose(id: string, action: "ok" | "continue", origin: LaunchOrigin): Promise<Chore> {
@@ -76,7 +76,7 @@ export class ChoresService {
   }
   private async chooseOnce(id: string, action: "ok" | "continue", origin: LaunchOrigin): Promise<Chore> {
     if (this.stopping) throw new Error("雑務の受付を停止しています。");
-    const row = this.repo.find(id);
+    const row = await this.repo.find(id);
     if (!row) throw new Error("雑務が見つかりません。");
     if (!canChooseChore(row.status, action)) return row;
     if (action === "continue" && this.ports.isBlocked()) throw new Error("コスト上限のため継続起動を停止しています。");
@@ -84,18 +84,18 @@ export class ChoresService {
       const refusal = this.ports.launchRefusal(origin);
       if (refusal) throw new Error(refusal);
     }
-    const next = this.repo.transition(row, action === "ok" ? "acknowledged" : "continuing", this.ports.now(),
+    const next = await this.repo.transition(row, action === "ok" ? "acknowledged" : "continuing", this.ports.now(),
       action === "continue" ? { spawn_id: this.ports.id() } : {});
-    if (!next) return this.repo.find(id) ?? row;
+    if (!next) return await this.repo.find(id) ?? row;
     if (action === "ok") return next;
     try {
       const result = await this.ports.continue(next, origin);
-      return this.repo.transition(next, result.ok ? "continued" : row.status, this.ports.now(),
+      return await this.repo.transition(next, result.ok ? "continued" : row.status, this.ports.now(),
         result.ok ? { error: null } : { error: result.error, spawn_id: null }) ?? next;
     } catch (error) {
       // A thrown error can mean spawn succeeded but its acknowledgement was lost.
       this.ports.logError(error);
-      return this.repo.transition(next, "continuing", this.ports.now(), { error: "継続起動の結果が不明です。起動IDを照合してください。" }) ?? next;
+      return await this.repo.transition(next, "continuing", this.ports.now(), { error: "継続起動の結果が不明です。起動IDを照合してください。" }) ?? next;
     }
   }
   async stop(): Promise<void> {

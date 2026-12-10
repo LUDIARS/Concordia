@@ -23,7 +23,7 @@ export async function runDryRun(
   args: SyncMigrationArgs, http: SyncMigrationHttp, now: Date, legacy: LegacyMigrationIo,
 ): Promise<SyncMigrationPlan> {
   const [tasks, projects] = await Promise.all([readActioTasks(http.get, args.actioUrl), readCcProjects(http.get, args.ccUrl)]);
-  const { stateRows, runs } = readCcState(args.dbPath);
+  const { stateRows, runs } = await readCcState(args.dbPath);
   const bindings = await legacy.bindings(projects);
   const plan = buildSyncMigrationPlan({
     tasks, projects, stateRows, runs, manualRenames: parseManualRenames(args.renames), generatedAt: now.toISOString(),
@@ -40,7 +40,7 @@ async function applyLegacy(
   const bindings = await legacy.bindings(await readCcProjects(http.get, args.ccUrl));
   const state = legacy.openState(args.dbPath);
   try { return await applyLegacyPlan(plan.M5, legacyApplyPorts(legacy, bindings, state)); }
-  finally { state.close(); }
+  finally { await state.close(); }
 }
 
 export async function runApply(

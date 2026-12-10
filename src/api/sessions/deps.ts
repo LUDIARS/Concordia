@@ -109,7 +109,7 @@ export interface SessionsApiDeps {
   syncInstructionFragments?: (input: Parameters<typeof import("../../work/instruction-fragments.js").syncInstructionFragments>[1]) => Promise<import("../../work/instruction-fragments.js").FragmentSyncResult>;
   resolveContextLinks?: (repoPath: string, repoOrigin: string | null) => Promise<ContextLinks>;
   /** 開催中のバウンティ企画 (起動案内に 1 行ずつ添える、bug-bounty.md §18.5)。 未注入なら企画なし。 */
-  openBountyEvents?: () => OpenBountyEventNotice[];
+  openBountyEvents?: () => Awaitable<OpenBountyEventNotice[]>;
   taskStore?: () => TaskStore;
   majorInject?: MajorInjectResolver;
   resolveProjectStartupWorkflow?: (repoPath: string, repoOrigin: string | null) => Promise<import("../../control/project-startup-workflow.js").ProjectStartupWorkflow>;

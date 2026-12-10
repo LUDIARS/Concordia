@@ -9,7 +9,7 @@ const OTHER = "111111111111";
 
 function setup() {
   const db = makeTestDb();
-  const reports = new BountyReportsRepo(db);
+  const reports = new BountyReportsRepo(testDbPort(db));
   const reporters = new BountyReportersRepo(testDbPort(db));
   const sessions = new Map<string, BountySessionView>([
     ["sess-hq", { id: "sess-hq", active: true, companyId: null, requesterDiscordUserId: null }],
@@ -49,14 +49,14 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     });
     if (!result.ok) throw new Error("unreachable");
     expect(JSON.stringify(result.receipt)).not.toContain("スレッドが作られない");
-    const row = reports.find(result.receipt.id)!;
+    const row = (await reports.find(result.receipt.id))!;
     const reporter = (await reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO }))!;
     expect(row).toMatchObject({
       reporter_kind: "person", reporter_id: reporter.id, recipient_reporter_id: reporter.id, reporter_session_id: null,
       intake_platform: "discord", intake_key: "discord:1001", what_happened: "スレッドが作られない",
     });
     expect(JSON.parse(row.intake_ref_json)).toEqual({ guild_id: "77777", channel_id: "88888" });
-    expect(reports.events(row.id)).toEqual([expect.objectContaining({ kind: "received", actor_kind: "human", actor_id: reporter.id })]);
+    expect(await reports.events(row.id)).toEqual([expect.objectContaining({ kind: "received", actor_kind: "human", actor_id: reporter.id })]);
   });
 
   it("returns the same report for a resend and changes nothing (CC-BOUNTY-INV-02 / 03)", async () => {
@@ -68,8 +68,8 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     if (!first.ok || !again.ok) throw new Error("unreachable");
     expect(again.created).toBe(false);
     expect(again.receipt.id).toBe(first.receipt.id);
-    expect(reports.find(first.receipt.id)).toMatchObject({ project_code: "Cc", what_happened: "スレッドが作られない" });
-    expect(reports.events(first.receipt.id)).toHaveLength(1);
+    expect(await reports.find(first.receipt.id)).toMatchObject({ project_code: "Cc", what_happened: "スレッドが作られない" });
+    expect(await reports.events(first.receipt.id)).toHaveLength(1);
     expect((await reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO }))?.public_name).toBe("neco");
   });
 
@@ -99,7 +99,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
       .toEqual({ ok: false, error: "public_name_invalid" });
     expect(await service.submit({ actor: discord(), clientKey: "1001", ...report, whatHappened: "x".repeat(4001) }))
       .toEqual({ ok: false, error: "text_too_long" });
-    expect(reports.findByIntakeKey("discord:1001")).toBeNull();
+    expect(await reports.findByIntakeKey("discord:1001")).toBeNull();
   });
 
   it("limits a subsidiary to its related projects and refuses an unregistered company (CC-INV-02)", async () => {
@@ -109,7 +109,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     const inScope = await service.submit({ actor: discord(NECO, "sub_a"), clientKey: "1002", ...report, project: "At" });
     expect(inScope).toMatchObject({ ok: true, receipt: { project: "At" } });
     if (!inScope.ok) throw new Error("unreachable");
-    expect(reports.find(inScope.receipt.id)?.subsidiary_id).toBe("sub_a");
+    expect((await reports.find(inScope.receipt.id))?.subsidiary_id).toBe("sub_a");
     expect(await service.submit({ actor: discord(NECO, "sub_missing"), clientKey: "1003", ...report }))
       .toEqual({ ok: false, error: "unknown_company" });
   });
@@ -119,7 +119,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     const result = await service.submit({ actor: session("sess-sub"), clientKey: null, ...report, project: "At", publicName: "勝手な名前" });
     expect(result).toMatchObject({ ok: true, receipt: { reporter: "AI セッション (依頼者: 匿名)", has_recipient: true } });
     if (!result.ok) throw new Error("unreachable");
-    const row = reports.find(result.receipt.id)!;
+    const row = (await reports.find(result.receipt.id))!;
     const requester = (await reporters.findByKey({ subsidiary_id: "sub_a", platform: "discord", platform_user_id: NECO }))!;
     expect(row).toMatchObject({
       reporter_kind: "session", reporter_id: null, reporter_session_id: "sess-sub", recipient_reporter_id: requester.id,
@@ -128,7 +128,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     // セッションは依頼者の公開名を決められない (変更は本人だけ)。
     expect(requester.public_name).toBeNull();
     expect(JSON.parse(row.intake_ref_json)).toEqual({ session_id: "sess-sub" });
-    expect(reports.events(row.id)[0]).toMatchObject({ actor_kind: "ai", actor_id: "sess-sub" });
+    expect((await reports.events(row.id))[0]).toMatchObject({ actor_kind: "ai", actor_id: "sess-sub" });
     // 同じセッションが同じ本文を出し直しても 1 件 (client_key 無しは本文のハッシュ)。
     expect(await service.submit({ actor: session("sess-sub"), clientKey: null, ...report, project: "At" }))
       .toMatchObject({ ok: true, created: false, receipt: { id: result.receipt.id } });
@@ -141,7 +141,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     const result = await service.submit({ actor: session("sess-hq"), clientKey: "k1", ...report });
     expect(result).toMatchObject({ ok: true, receipt: { has_recipient: false, reporter: "AI セッション (依頼者: 匿名)" } });
     if (!result.ok) throw new Error("unreachable");
-    expect(reports.find(result.receipt.id)?.recipient_reporter_id).toBeNull();
+    expect((await reports.find(result.receipt.id))?.recipient_reporter_id).toBeNull();
   });
 
   it("closes the scope of a session whose company is no longer registered instead of treating it as head office", async () => {
@@ -179,9 +179,9 @@ describe("BountyIntakeService.withdraw (bug-bounty.md §9)", () => {
     expect(await service.withdraw({ reportId: id, actor: session("sess-hq") })).toEqual({ ok: false, error: "not_reporter" });
     tick();
     expect(await service.withdraw({ reportId: id, actor: discord() })).toMatchObject({ ok: true, receipt: { status: "withdrawn" } });
-    expect(reports.find(id)).toMatchObject({ status: "withdrawn", withdrawn_at: 1_010 });
+    expect(await reports.find(id)).toMatchObject({ status: "withdrawn", withdrawn_at: 1_010 });
     expect(await service.withdraw({ reportId: id, actor: discord() })).toEqual({ ok: false, error: "already_decided" });
-    expect(reports.events(id).map((event) => event.kind)).toEqual(["received", "withdrawn"]);
+    expect((await reports.events(id)).map((event) => event.kind)).toEqual(["received", "withdrawn"]);
     expect(await service.withdraw({ reportId: "br_missing", actor: discord() })).toEqual({ ok: false, error: "report_not_found" });
   });
 
@@ -189,7 +189,7 @@ describe("BountyIntakeService.withdraw (bug-bounty.md §9)", () => {
     const { service, reports } = setup();
     const submitted = await service.submit({ actor: session("sess-sub"), clientKey: "k1", ...report, project: "At" });
     if (!submitted.ok) throw new Error("unreachable");
-    reports.transition({
+    await reports.transition({
       id: submitted.receipt.id, from: "received", to: "accepted", event: { kind: "triage_result", actor_kind: "ai" },
     });
     expect(await service.withdraw({ reportId: submitted.receipt.id, actor: session("sess-sub") }))
@@ -212,10 +212,10 @@ describe("BountyIntakeService.amend", () => {
       .toEqual({ ok: false, error: "amendment_empty" });
     expect(await service.amend({ reportId: id, actor: discord(), whatHappened: "応答が返らない", reproSteps: "手順 B" }))
       .toMatchObject({ ok: true, receipt: { status: "received", missing: [] } });
-    expect(reports.find(id)).toMatchObject({
+    expect(await reports.find(id)).toMatchObject({
       status: "received", what_happened: "応答が返らない", repro_steps: "手順 A\n\n[追記]\n手順 B",
     });
-    expect(reports.events(id).map((event) => [event.kind, event.from_value, event.to_value])).toEqual([
+    expect((await reports.events(id)).map((event) => [event.kind, event.from_value, event.to_value])).toEqual([
       ["received", null, "needs_info"],
       ["amended", "needs_info", "received"],
     ]);

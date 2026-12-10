@@ -64,7 +64,7 @@ export async function announcePlaytestReview(deps: PlaytestAnnounceDeps, event: 
     ...(deps.videoDelivery ? { videoDelivery: deps.videoDelivery } : {}),
   });
   try {
-    deps.deliveryEvidence?.record(outcome);
+    await deps.deliveryEvidence?.record(outcome);
   } catch {
     deps.log?.warn({ runId: event.runId }, "playtest-review delivery evidence could not be recorded");
   }

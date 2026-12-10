@@ -16,11 +16,11 @@ import type { MigrationStateRow } from "./sync-migration-types.js";
 export const ARCHIVED_TASK_PREFIX = "archived:";
 
 export interface LegacyApplyPorts {
-  currentRow(repoPath: string, taskPath: string): MigrationStateRow | null;
+  currentRow(repoPath: string, taskPath: string): Promise<MigrationStateRow | null>;
   /** 作った (または同じキーで既にあった) task の id。作れない理由があれば skip。 */
   createTask(entry: LegacyCreatePlan): Promise<{ id: string; existed: boolean } | { skip: string }>;
   /** 置き換えたら true。置き換え先の行が既にある・元の行が動いた場合は false。 */
-  replaceTaskPath(repoPath: string, from: string, to: string, actioTaskId: string | null): boolean;
+  replaceTaskPath(repoPath: string, from: string, to: string, actioTaskId: string | null): Promise<boolean>;
 }
 
 export interface LegacyApplyResult {
@@ -46,22 +46,22 @@ function premiseHolds(row: MigrationStateRow | null, entry: { status: string }):
 async function applyCreate(entry: LegacyCreatePlan, ports: LegacyApplyPorts): Promise<LegacyApplyResult> {
   const base = { step: "M5" as const, task: `${entry.repo_path}:${entry.task_path}`, op: "create" as const };
   if (!entry.title || !entry.project) return { ...base, result: "skipped", note: "not_described" };
-  if (!premiseHolds(ports.currentRow(entry.repo_path, entry.task_path), entry)) return { ...base, result: "skipped", note: "state_changed" };
+  if (!premiseHolds(await ports.currentRow(entry.repo_path, entry.task_path), entry)) return { ...base, result: "skipped", note: "state_changed" };
   const created = await ports.createTask(entry);
   if ("skip" in created) return { ...base, result: "skipped", note: created.skip };
   const reference = `actio:${created.id}`;
   // Actio 側は作れた (再実行しても同じキーで再利用される)。参照の行が既にあれば重ねて置き換えない。
-  if (!ports.replaceTaskPath(entry.repo_path, entry.task_path, reference, created.id)) {
+  if (!await ports.replaceTaskPath(entry.repo_path, entry.task_path, reference, created.id)) {
     return { ...base, result: "skipped", reference, existed: created.existed, note: "reference_row_exists" };
   }
   return { ...base, result: "applied", reference, existed: created.existed };
 }
 
-function applyArchive(entry: LegacyArchivePlan, ports: LegacyApplyPorts): LegacyApplyResult {
+async function applyArchive(entry: LegacyArchivePlan, ports: LegacyApplyPorts): Promise<LegacyApplyResult> {
   const base = { step: "M5" as const, task: `${entry.repo_path}:${entry.task_path}`, op: "archive" as const };
-  if (!premiseHolds(ports.currentRow(entry.repo_path, entry.task_path), entry)) return { ...base, result: "skipped", note: "state_changed" };
+  if (!premiseHolds(await ports.currentRow(entry.repo_path, entry.task_path), entry)) return { ...base, result: "skipped", note: "state_changed" };
   const reference = archivedTaskPath(entry.task_path);
-  if (!ports.replaceTaskPath(entry.repo_path, entry.task_path, reference, null)) {
+  if (!await ports.replaceTaskPath(entry.repo_path, entry.task_path, reference, null)) {
     return { ...base, result: "skipped", reference, note: "reference_row_exists" };
   }
   return { ...base, result: "applied", reference };
@@ -80,7 +80,7 @@ export async function applyLegacyPlan(plan: LegacyTaskPlan, ports: LegacyApplyPo
     results.push(await settle("create", `${entry.repo_path}:${entry.task_path}`, () => applyCreate(entry, ports)));
   }
   for (const entry of plan.archive) {
-    results.push(await settle("archive", `${entry.repo_path}:${entry.task_path}`, async () => applyArchive(entry, ports)));
+    results.push(await settle("archive", `${entry.repo_path}:${entry.task_path}`, () => applyArchive(entry, ports)));
   }
   return results;
 }

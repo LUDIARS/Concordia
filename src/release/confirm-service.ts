@@ -56,7 +56,7 @@ export class ConfirmService {
    * 起動できなければ自動で main 版に戻す (= 「機能追加によるダウン」への唯一の自動対応)。
    */
   async start(serviceCode: string, approvedBy: string): Promise<ConfirmActionResult> {
-    const runs = this.deps.repo.listOpenForService(serviceCode);
+    const runs = await this.deps.repo.listOpenForService(serviceCode);
     if (runs.length === 0) {
       return { ok: false, message: `確認待ちの変更がありません (${serviceCode})`, runs: [] };
     }
@@ -75,8 +75,8 @@ export class ConfirmService {
     if (!synced.ok) return this.fail(runs, `develop 同期に失敗: ${synced.error}`);
     const developSha = synced.stdout;
     for (const run of runs) {
-      this.deps.repo.setDevelopSha(run.id, developSha);
-      this.deps.repo.setStartApproval(run.id, approvedBy);
+      await this.deps.repo.setDevelopSha(run.id, developSha);
+      await this.deps.repo.setStartApproval(run.id, approvedBy);
     }
 
     const built = await buildClone(paths.develop);
@@ -96,7 +96,7 @@ export class ConfirmService {
       return this.fail(runs, "develop 版が起動しませんでした (main 版に戻しました)");
     }
 
-    for (const run of runs) this.deps.repo.setStatus(run.id, "confirming", null);
+    for (const run of runs) await this.deps.repo.setStatus(run.id, "confirming", null);
     log.info({ service: serviceCode, runs: runs.length, develop_sha: developSha }, "confirm started");
     return {
       ok: true,
@@ -104,13 +104,13 @@ export class ConfirmService {
         `${serviceCode} を develop 版で起動しました (${runs.length} 件の変更 / ${developSha.slice(0, 7)})` +
         `${built.ran ? "" : " ※ビルド不要のリポのためビルドはスキップ"}\n` +
         `確認できたら \`/confirm ok ${serviceCode}\`、 やめるなら \`/confirm ng ${serviceCode}\``,
-      runs: this.deps.repo.listOpenForService(serviceCode),
+      runs: await this.deps.repo.listOpenForService(serviceCode),
     };
   }
 
   /** 確認 OK: develop を main に ff 反映 → main 版で起動し直す → 確認タスクを done に。 */
   async ok(serviceCode: string, approvedBy: string): Promise<ConfirmActionResult> {
-    const runs = this.deps.repo.listOpenForService(serviceCode).filter((r) => r.status === "confirming");
+    const runs = (await this.deps.repo.listOpenForService(serviceCode)).filter((r) => r.status === "confirming");
     if (runs.length === 0) {
       return { ok: false, message: `確認中の変更がありません (${serviceCode})。 先に /confirm start してください`, runs: [] };
     }
@@ -149,8 +149,8 @@ export class ConfirmService {
     }
 
     for (const run of runs) {
-      this.deps.repo.setPromotionApproval(run.id, approvedBy);
-      this.deps.repo.setStatus(run.id, "confirmed", null);
+      await this.deps.repo.setPromotionApproval(run.id, approvedBy);
+      await this.deps.repo.setStatus(run.id, "confirmed", null);
       await this.completeMemoriaTask(run);
     }
     log.info({ service: serviceCode, runs: runs.length, main_sha: promoted.stdout }, "confirm ok → main");
@@ -163,20 +163,20 @@ export class ConfirmService {
 
   /** 確認中止: main 版に戻し、 確認は pending へ戻す (やり直せる)。 */
   async ng(serviceCode: string, reason?: string): Promise<ConfirmActionResult> {
-    const runs = this.deps.repo.listOpenForService(serviceCode).filter((r) => r.status === "confirming");
+    const runs = (await this.deps.repo.listOpenForService(serviceCode)).filter((r) => r.status === "confirming");
     if (runs.length === 0) {
       return { ok: false, message: `確認中の変更がありません (${serviceCode})`, runs: [] };
     }
     await this.rollbackToMain(serviceCode);
-    for (const run of runs) this.deps.repo.setStatus(run.id, "pending", reason ?? "確認中止");
+    for (const run of runs) await this.deps.repo.setStatus(run.id, "pending", reason ?? "確認中止");
     return {
       ok: true,
       message: `${serviceCode}: main 版に戻しました。 確認は待ち状態に戻しています${reason ? ` (理由: ${reason})` : ""}`,
-      runs: this.deps.repo.listOpenForService(serviceCode),
+      runs: await this.deps.repo.listOpenForService(serviceCode),
     };
   }
 
-  list(): ConfirmRunRow[] {
+  list(): Promise<ConfirmRunRow[]> {
     return this.deps.repo.listOpen();
   }
 
@@ -216,15 +216,15 @@ export class ConfirmService {
     }
   }
 
-  private fail(runs: ConfirmRunRow[], message: string): ConfirmActionResult {
-    for (const run of runs) this.deps.repo.setStatus(run.id, "failed", message);
+  private async fail(runs: ConfirmRunRow[], message: string): Promise<ConfirmActionResult> {
+    for (const run of runs) await this.deps.repo.setStatus(run.id, "failed", message);
     log.warn({ runs: runs.length, message }, "confirm failed");
     return { ok: false, message: `⚠️ ${message}`, runs };
   }
 
   /** サービス切替前の失敗は pending を保ち、原因を残したまま再試行可能にする。 */
-  private retryableFailure(runs: ConfirmRunRow[], message: string): ConfirmActionResult {
-    for (const run of runs) this.deps.repo.setStatus(run.id, "pending", message);
+  private async retryableFailure(runs: ConfirmRunRow[], message: string): Promise<ConfirmActionResult> {
+    for (const run of runs) await this.deps.repo.setStatus(run.id, "pending", message);
     log.warn({ runs: runs.length, message }, "confirm attempt failed; retry remains pending");
     return { ok: false, message: `⚠️ ${message}`, runs };
   }

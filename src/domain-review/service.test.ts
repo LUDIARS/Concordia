@@ -53,7 +53,7 @@ async function makeService(input: {
 } = {}) {
   const db = makeTestDb();
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
-  const posts = new DomainReviewRepo(db);
+  const posts = new DomainReviewRepo(testDbPort(db));
   const repoPath = input.repoPath ?? "E:/Document/Ars/Concordia";
   await projectCodes.register({
     code: "Cc",
@@ -87,14 +87,14 @@ describe("DomainReviewService.request", () => {
     expect(outcome.posted).toBe(true);
     if (!outcome.posted) return;
     expect(outcome.report.source).toBe("prepared");
-    expect(posts.findPostByMessage("discord", "msg-1")?.code).toBe("Cc");
+    expect((await posts.findPostByMessage("discord", "msg-1"))?.code).toBe("Cc");
   });
 
   it("投稿したレポートの出所と件数を台帳に残す (一覧が本文の代わりに返す)", async () => {
     const { service, posts } = await makeService();
     const outcome = await service.request({ trigger: "manual", code: "Cc" });
     expect(outcome.posted).toBe(true);
-    expect(posts.findPostByMessage("discord", "msg-1")).toMatchObject({
+    expect(await posts.findPostByMessage("discord", "msg-1")).toMatchObject({
       report_source: "prepared",
       core_domain_count: 1,
       layer_count: 1,
@@ -238,7 +238,7 @@ describe("DomainReviewService.request", () => {
     const { service, posts } = await makeService({ post: vi.fn(async () => null) });
     expect(await service.request({ trigger: "manual", code: "Cc" }))
       .toEqual({ posted: false, reason: "post_failed" });
-    expect(posts.findPostByMessage("discord", "msg-1")).toBeNull();
+    expect(await posts.findPostByMessage("discord", "msg-1")).toBeNull();
   });
 
   it("plan 契機だけ plan の問いを載せる", async () => {
@@ -255,7 +255,7 @@ describe("DomainReviewService.request", () => {
     expect(planned.posted).toBe(true);
     if (!planned.posted) return;
     expect(planned.report.planQuestions).toEqual(["新規ドメインの説明は妥当か"]);
-    expect(withPlan.posts.findPostByMessage("discord", "msg-1")?.plan_task_hash)
+    expect((await withPlan.posts.findPostByMessage("discord", "msg-1"))?.plan_task_hash)
       .toBe("0123456789abcdef");
 
     const manual = await makeService({ repoPath });
@@ -302,8 +302,8 @@ describe("DomainReviewService.recordReply", () => {
       source: "discord:c/denied",
     })).toEqual({ handled: true, authorized: false, code: "Cc" });
 
-    const post = posts.findPostByMessage("discord", "msg-1")!;
-    expect(posts.listAnswers(post.id)).toEqual([]);
+    const post = (await posts.findPostByMessage("discord", "msg-1"))!;
+    expect(await posts.listAnswers(post.id)).toEqual([]);
     const plan = JSON.parse(
       await readFile(join(repoPath, PLAN_DIR_REL, "0123456789abcdef.json"), "utf8"),
     ) as { reviewAnswers?: unknown[] };
@@ -323,8 +323,8 @@ describe("DomainReviewService.recordReply", () => {
     });
     expect(result).toMatchObject({ handled: true, kind: "plan-question", planAppended: true });
 
-    const post = posts.findPostByMessage("discord", "msg-1")!;
-    const answers = posts.listAnswers(post.id);
+    const post = (await posts.findPostByMessage("discord", "msg-1"))!;
+    const answers = await posts.listAnswers(post.id);
     expect(answers).toHaveLength(1);
     expect(answers[0]!.answer_text).toBe("説明はこう直したい");
   });
@@ -346,10 +346,10 @@ describe("DomainReviewService.recordReply", () => {
       planAppended: false,
       noteDelivery: { status: "awaiting_choice" },
     });
-    const post = posts.findPostByMessage("discord", "msg-1")!;
-    const answers = posts.listAnswers(post.id);
+    const post = (await posts.findPostByMessage("discord", "msg-1"))!;
+    const answers = await posts.listAnswers(post.id);
     expect(answers).toHaveLength(1);
-    expect(posts.findNoteDelivery(answers[0]!.id)?.status).toBe("awaiting_choice");
+    expect((await posts.findNoteDelivery(answers[0]!.id))?.status).toBe("awaiting_choice");
   });
 
   it("先頭指定のある domain-note は Anatomia の review-notes へ送り、選択でも送れる", async () => {
@@ -381,7 +381,7 @@ describe("DomainReviewService.recordReply", () => {
     expect(await service.chooseNoteDomain({ answerId: answerId!, choice: "*", platform: "discord", actorId: "42" }))
       .toMatchObject({ ok: true, outcome: { status: "sent", domainId: null } });
     expect(submitReviewNotes).toHaveBeenCalledTimes(2);
-    expect(posts.findNoteDelivery(answerId!)?.project_wide).toBe(1);
+    expect((await posts.findNoteDelivery(answerId!))?.project_wide).toBe(1);
   });
 
   it("plan 起点の返信は review-notes へ送らない (既存挙動を変えない)", async () => {
@@ -425,8 +425,8 @@ describe("DomainReviewService.recordReply", () => {
 
     await Promise.all([service.recordReply(reply), service.recordReply(reply)]);
 
-    const post = posts.findPostByMessage("discord", "msg-1")!;
-    expect(posts.listAnswers(post.id)).toHaveLength(1);
+    const post = (await posts.findPostByMessage("discord", "msg-1"))!;
+    expect(await posts.listAnswers(post.id)).toHaveLength(1);
     const plan = JSON.parse(
       await readFile(join(repoPath, PLAN_DIR_REL, "0123456789abcdef.json"), "utf8"),
     ) as { reviewAnswers: unknown[] };
@@ -445,8 +445,8 @@ describe("DomainReviewService.recordReply", () => {
       source: `discord:c/reply-${id}`,
     })));
 
-    const post = posts.findPostByMessage("discord", "msg-1")!;
-    expect(posts.listAnswers(post.id)).toHaveLength(2);
+    const post = (await posts.findPostByMessage("discord", "msg-1"))!;
+    expect(await posts.listAnswers(post.id)).toHaveLength(2);
     const plan = JSON.parse(
       await readFile(join(repoPath, PLAN_DIR_REL, "0123456789abcdef.json"), "utf8"),
     ) as { reviewAnswers: unknown[] };

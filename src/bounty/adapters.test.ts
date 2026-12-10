@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { BountyReportRow } from "../db/bounty-reports-repo.js";
 import type { ActioBinding } from "../taskflow/actio-binding.js";
 import { BOUNTY_ACTIO_SOURCE, createBountyActioAdapter } from "./actio-adapter.js";
@@ -68,7 +68,7 @@ describe("createBountyNotifier (bug-bounty.md §7)", () => {
 });
 
 describe("createBountyPrLookup (SPEC-BOUNTY-FIX-LINK)", () => {
-  it("finds the session's PR in the project repository and the sessions linked to a task", () => {
+  it("finds the session's PR in the project repository and the sessions linked to a task", async () => {
     const db = makeTestDb();
     db.prepare(`INSERT INTO pr_records(repo_origin, number, title, state, ci_status, review_state, author_session_id, created_at, updated_at)
       VALUES (?, ?, 't', 'open', 'unknown', 'none', ?, ?, ?)`).run("LUDIARS/Actio", 7, "s1", 1, 1);
@@ -76,11 +76,11 @@ describe("createBountyPrLookup (SPEC-BOUNTY-FIX-LINK)", () => {
       VALUES (?, ?, 't', 'open', 'unknown', 'none', ?, ?, ?)`).run("https://github.com/LUDIARS/Concordia.git", 42, "s1", 2, 2);
     db.prepare(`INSERT INTO sessions(id, provider, repo_path, host, started_at, status, last_seen_at, metadata)
       VALUES ('s1', 'claude-code', 'E:/x', 'h', 1, 'active', 1, ?)`).run(JSON.stringify({ cc_task_links: [{ task_reference: "actio:t-1" }] }));
-    const lookup = createBountyPrLookup({ db, repoOrigin: (code) => (code === "Cc" ? "LUDIARS/Concordia" : null) });
-    expect(lookup.prOfSession("s1", "Cc")).toBe("42");
-    expect(lookup.prOfSession("s1", "Zz")).toBeNull();
-    expect(lookup.sessionsOfTask("actio:t-1")).toEqual(["s1"]);
-    expect(lookup.sessionsOfTask("actio:t-")).toEqual([]);
+    const lookup = createBountyPrLookup({ db: testDbPort(db), repoOrigin: (code) => (code === "Cc" ? "LUDIARS/Concordia" : null) });
+    expect(await lookup.prOfSession("s1", "Cc")).toBe("42");
+    expect(await lookup.prOfSession("s1", "Zz")).toBeNull();
+    expect(await lookup.sessionsOfTask("actio:t-1")).toEqual(["s1"]);
+    expect(await lookup.sessionsOfTask("actio:t-")).toEqual([]);
   });
 });
 

@@ -12,7 +12,8 @@
  * @implements spec/feature/domain-review-discord.md §4, §8
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne, inWriteTransaction } from "./port/db-port.js";
 
 export interface DomainReviewPostRow {
   id: number;
@@ -118,17 +119,17 @@ export interface DomainReviewNoteTargetInput {
 }
 
 export class DomainReviewRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /**
    * 投稿を記録する。 同じ (platform, message_id) を二度記録しないのは、
    * 起動直後の取りこぼし補完などで同じ投稿が二度流れても 1 行に収めるため。
    */
-  recordPost(input: DomainReviewPostInput): DomainReviewPostRow {
+  async recordPost(input: DomainReviewPostInput): Promise<DomainReviewPostRow> {
     const now = Date.now();
     const summary = input.summary ?? null;
     // 件数の無い再記録で、 既に残っている件数を null へ戻さない。
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO domain_review_posts(
         code, repo_path, anatomia_project_id, plan_task_hash, trigger_kind,
         platform, channel_id, message_id, questions, created_at,
@@ -147,8 +148,7 @@ export class DomainReviewRepo {
         core_domain_count = COALESCE(excluded.core_domain_count, domain_review_posts.core_domain_count),
         layer_count = COALESCE(excluded.layer_count, domain_review_posts.layer_count),
         layer_violation_count = COALESCE(excluded.layer_violation_count, domain_review_posts.layer_violation_count)
-    `).run(
-      input.code,
+    `, [input.code,
       input.repoPath,
       input.anatomiaProjectId,
       input.planTaskHash,
@@ -161,9 +161,8 @@ export class DomainReviewRepo {
       summary?.source ?? null,
       summary?.coreDomains ?? null,
       summary?.layers ?? null,
-      summary?.layerViolations ?? null,
-    );
-    return this.findPostByMessage(input.platform, input.messageId)!;
+      summary?.layerViolations ?? null]);
+    return (await this.findPostByMessage(input.platform, input.messageId))!;
   }
 
   /**
@@ -171,7 +170,7 @@ export class DomainReviewRepo {
    * 件数の既定と上限は呼び出し側 (domain-review/post-listing) の規則で、 ここは
    * 解決済みの正の整数だけを受ける — SQLite は負の LIMIT を「無制限」と読むため。
    */
-  listByCode(code: string | null, limit: number): DomainReviewPostListRow[] {
+  async listByCode(code: string | null, limit: number): Promise<DomainReviewPostListRow[]> {
     if (!Number.isInteger(limit) || limit < 1) {
       throw new RangeError(`domain review post limit must be a positive integer: ${limit}`);
     }
@@ -182,70 +181,59 @@ export class DomainReviewRepo {
     `;
     const order = "ORDER BY p.created_at DESC, p.id DESC LIMIT ?";
     if (code === null) {
-      return this.db.prepare(`${select} ${order}`).all(limit) as DomainReviewPostListRow[];
+      return await this.db.query<DomainReviewPostListRow>(`${select} ${order}`, [limit]);
     }
-    return this.db.prepare(`${select} WHERE p.code = ? ${order}`)
-      .all(code, limit) as DomainReviewPostListRow[];
+    return await this.db.query<DomainReviewPostListRow>(`${select} WHERE p.code = ? ${order}`, [code, limit]);
   }
 
-  findPostByMessage(platform: string, messageId: string): DomainReviewPostRow | null {
-    return (this.db.prepare(
-      "SELECT * FROM domain_review_posts WHERE platform = ? AND message_id = ?",
-    ).get(platform, messageId) as DomainReviewPostRow | undefined) ?? null;
+  async findPostByMessage(platform: string, messageId: string): Promise<DomainReviewPostRow | null> {
+    return (await queryOne<DomainReviewPostRow>(this.db, "SELECT * FROM domain_review_posts WHERE platform = ? AND message_id = ?", [platform, messageId])) ?? null;
   }
 
-  findPostById(id: number): DomainReviewPostRow | null {
-    return (this.db.prepare("SELECT * FROM domain_review_posts WHERE id = ?")
-      .get(id) as DomainReviewPostRow | undefined) ?? null;
+  async findPostById(id: number): Promise<DomainReviewPostRow | null> {
+    return (await queryOne<DomainReviewPostRow>(this.db, "SELECT * FROM domain_review_posts WHERE id = ?", [id])) ?? null;
   }
 
-  recordAnswer(input: DomainReviewAnswerInput): DomainReviewAnswerRow {
+  recordAnswer(input: DomainReviewAnswerInput): Promise<DomainReviewAnswerRow> {
     // SQLite の BEGIN IMMEDIATE で process 間も直列化する。service 側の queue は
     // 同一 process にしか効かないため、check と insert を別 statement のままにすると
     // chat worker 等の別 writer が同じ source を二重記録できてしまう。
-    const record = this.db.transaction((): DomainReviewAnswerRow => {
-      const existing = this.findAnswerBySource(input.postId, input.source);
+    return inWriteTransaction(this.db, async (tx): Promise<DomainReviewAnswerRow> => {
+      const existing = await new DomainReviewRepo(tx).findAnswerBySource(input.postId, input.source);
       if (existing) return existing;
       const now = Date.now();
-      const result = this.db.prepare(`
+      const inserted = await queryOne<DomainReviewAnswerRow>(tx, `
         INSERT INTO domain_review_answers(
           post_id, kind, answered_by, answer_text, source, plan_appended, created_at
         )
         VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        input.postId,
+        RETURNING *
+      `, [input.postId,
         input.kind,
         input.answeredBy,
         input.answerText,
         input.source,
         input.planAppended ? 1 : 0,
-        now,
-      );
-      return this.db.prepare("SELECT * FROM domain_review_answers WHERE id = ?")
-        .get(Number(result.lastInsertRowid)) as DomainReviewAnswerRow;
+        now]);
+      return inserted!;
     });
-    return record.immediate();
   }
 
   /** Discord message source は安定 ID。再配送時の冪等判定に使う。 */
-  findAnswerBySource(postId: number, source: string): DomainReviewAnswerRow | null {
-    return (this.db.prepare(
-      "SELECT * FROM domain_review_answers WHERE post_id = ? AND source = ? ORDER BY id LIMIT 1",
-    ).get(postId, source) as DomainReviewAnswerRow | undefined) ?? null;
+  async findAnswerBySource(postId: number, source: string): Promise<DomainReviewAnswerRow | null> {
+    return (await queryOne<DomainReviewAnswerRow>(this.db, "SELECT * FROM domain_review_answers WHERE post_id = ? AND source = ? ORDER BY id LIMIT 1", [postId, source])) ?? null;
   }
 
-  markAnswerPlanAppended(id: number): void {
-    this.db.prepare("UPDATE domain_review_answers SET plan_appended = 1 WHERE id = ?").run(id);
+  async markAnswerPlanAppended(id: number): Promise<void> {
+    await this.db.exec("UPDATE domain_review_answers SET plan_appended = 1 WHERE id = ?", [id]);
   }
 
-  findAnswerById(id: number): DomainReviewAnswerRow | null {
-    return (this.db.prepare("SELECT * FROM domain_review_answers WHERE id = ?")
-      .get(id) as DomainReviewAnswerRow | undefined) ?? null;
+  async findAnswerById(id: number): Promise<DomainReviewAnswerRow | null> {
+    return (await queryOne<DomainReviewAnswerRow>(this.db, "SELECT * FROM domain_review_answers WHERE id = ?", [id])) ?? null;
   }
 
-  findNoteDelivery(answerId: number): DomainReviewNoteDeliveryRow | null {
-    return (this.db.prepare("SELECT * FROM domain_review_note_deliveries WHERE answer_id = ?")
-      .get(answerId) as DomainReviewNoteDeliveryRow | undefined) ?? null;
+  async findNoteDelivery(answerId: number): Promise<DomainReviewNoteDeliveryRow | null> {
+    return (await queryOne<DomainReviewNoteDeliveryRow>(this.db, "SELECT * FROM domain_review_note_deliveries WHERE answer_id = ?", [answerId])) ?? null;
   }
 
   /**
@@ -257,11 +245,12 @@ export class DomainReviewRepo {
     answerId: number,
     target: DomainReviewNoteTargetInput,
     claimable: (current: DomainReviewNoteDeliveryRow | null) => boolean,
-  ): boolean {
-    const claim = this.db.transaction((): boolean => {
-      const current = this.findNoteDelivery(answerId);
+  ): Promise<boolean> {
+    return inWriteTransaction(this.db, async (tx): Promise<boolean> => {
+      const repo = new DomainReviewRepo(tx);
+      const current = await repo.findNoteDelivery(answerId);
       if (!claimable(current)) return false;
-      this.upsertNoteDelivery(answerId, {
+      await repo.upsertNoteDelivery(answerId, {
         status: "sending",
         domainId: target.domainId,
         projectWide: target.projectWide,
@@ -272,31 +261,33 @@ export class DomainReviewRepo {
       });
       return true;
     });
-    return claim.immediate();
   }
 
   /** 送信の結果・選択待ち・失敗理由を残す。 */
-  saveNoteDelivery(answerId: number, input: {
+  async saveNoteDelivery(answerId: number, input: {
     status: DomainReviewNoteDeliveryStatus;
     domainId?: string | null;
     projectWide?: boolean;
     proposalId?: string | null;
     reason?: string | null;
-  }): DomainReviewNoteDeliveryRow {
-    const current = this.findNoteDelivery(answerId);
-    this.upsertNoteDelivery(answerId, {
-      status: input.status,
-      domainId: input.domainId === undefined ? current?.domain_id ?? null : input.domainId,
-      projectWide: input.projectWide === undefined ? current?.project_wide === 1 : input.projectWide,
-      proposalId: input.proposalId ?? null,
-      reason: input.reason ?? null,
-      chosenBy: current?.chosen_by ?? null,
-      countAttempt: false,
+  }): Promise<DomainReviewNoteDeliveryRow> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const repo = new DomainReviewRepo(tx);
+      const current = await repo.findNoteDelivery(answerId);
+      await repo.upsertNoteDelivery(answerId, {
+        status: input.status,
+        domainId: input.domainId === undefined ? current?.domain_id ?? null : input.domainId,
+        projectWide: input.projectWide === undefined ? current?.project_wide === 1 : input.projectWide,
+        proposalId: input.proposalId ?? null,
+        reason: input.reason ?? null,
+        chosenBy: current?.chosen_by ?? null,
+        countAttempt: false,
+      });
+      return (await repo.findNoteDelivery(answerId))!;
     });
-    return this.findNoteDelivery(answerId)!;
   }
 
-  private upsertNoteDelivery(answerId: number, input: {
+  private async upsertNoteDelivery(answerId: number, input: {
     status: DomainReviewNoteDeliveryStatus;
     domainId: string | null;
     projectWide: boolean;
@@ -304,10 +295,10 @@ export class DomainReviewRepo {
     reason: string | null;
     chosenBy: string | null;
     countAttempt: boolean;
-  }): void {
+  }): Promise<void> {
     const now = Date.now();
     const attempt = input.countAttempt ? 1 : 0;
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO domain_review_note_deliveries(
         answer_id, status, domain_id, project_wide, proposal_id, reason, chosen_by,
         attempts, created_at, updated_at
@@ -322,8 +313,7 @@ export class DomainReviewRepo {
         chosen_by = excluded.chosen_by,
         attempts = domain_review_note_deliveries.attempts + ?,
         updated_at = excluded.updated_at
-    `).run(
-      answerId,
+    `, [answerId,
       input.status,
       input.domainId,
       input.projectWide ? 1 : 0,
@@ -333,14 +323,11 @@ export class DomainReviewRepo {
       attempt,
       now,
       now,
-      attempt,
-    );
+      attempt]);
   }
 
-  listAnswers(postId: number): DomainReviewAnswerRow[] {
-    return this.db.prepare(
-      "SELECT * FROM domain_review_answers WHERE post_id = ? ORDER BY created_at, id",
-    ).all(postId) as DomainReviewAnswerRow[];
+  async listAnswers(postId: number): Promise<DomainReviewAnswerRow[]> {
+    return await this.db.query<DomainReviewAnswerRow>("SELECT * FROM domain_review_answers WHERE post_id = ? ORDER BY created_at, id", [postId]);
   }
 }
 

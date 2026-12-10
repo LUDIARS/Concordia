@@ -41,7 +41,7 @@ export async function intakeDevelopMerge(
   const repoName = repoNameFromOrigin(event.repo_origin);
   const serviceCode = await deps.resolveServiceCode(repoName);
 
-  const { row, created } = deps.repo.createIfAbsent({
+  const { row, created } = await deps.repo.createIfAbsent({
     repo_origin: event.repo_origin,
     repo_name: repoName,
     service_code: serviceCode,
@@ -68,9 +68,9 @@ export async function intakeDevelopMerge(
         title: `[確認] ${repoName} #${event.pr_number}`, body: buildTaskDetails(repoName, serviceCode, event),
         kind: "テスト", memoryLinks: [],
       });
-      deps.repo.setActioTaskReference(row.id, task.path);
+      await deps.repo.setActioTaskReference(row.id, task.path);
     }
-    return { row: deps.repo.find(row.id) ?? row, created };
+    return { row: await deps.repo.find(row.id) ?? row, created };
   }
 
   if (deps.memoria) {
@@ -80,13 +80,13 @@ export async function intakeDevelopMerge(
         category: "確認タスク",
         details: buildTaskDetails(repoName, serviceCode, event),
       });
-      deps.repo.setMemoriaTaskId(row.id, task.id);
+      await deps.repo.setMemoriaTaskId(row.id, task.id);
     } catch (e) {
       // Memoria が落ちていても確認待ち自体は Concordia 側に残る (/confirm list で見える)。
       log.warn({ err: (e as Error).message }, "Memoria への確認タスク作成に失敗 (確認待ちは Cc 側に残る)");
     }
   }
-  return { row: deps.repo.find(row.id) ?? row, created };
+  return { row: await deps.repo.find(row.id) ?? row, created };
 }
 
 function buildTaskDetails(repoName: string, serviceCode: string | null, event: DevelopMergeEvent): string {

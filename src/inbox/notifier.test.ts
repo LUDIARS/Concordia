@@ -106,7 +106,7 @@ describe("常駐部", () => {
     const posted: string[] = [];
     const notifier = startInboxNotifier({
       db: testDbPort(db),
-      notices: new InboxNoticeRepo(db),
+      notices: new InboxNoticeRepo(testDbPort(db)),
       post: async (text) => {
         posted.push(text);
       },
@@ -157,7 +157,7 @@ describe("常駐部", () => {
     const at = localTime(1, 9, 30);
     const db = makeDb();
     addCard(db, "答えて", Math.floor((at - 2 * HOUR) / 1000));
-    const notices = new InboxNoticeRepo(db);
+    const notices = new InboxNoticeRepo(testDbPort(db));
     const notifier = startInboxNotifier({
       db: testDbPort(db),
       notices,
@@ -168,7 +168,7 @@ describe("常駐部", () => {
     notifier.stop();
 
     await expect(notifier.runOnce()).rejects.toThrow("post failed");
-    expect(notices.lastAt("digest:morning")).toBeNull();
+    expect(await notices.lastAt("digest:morning")).toBeNull();
   });
 
   it("深夜帯でもダイジェストの窓は消化する (催促が無くなったので夜だけの分岐は無い)", async () => {

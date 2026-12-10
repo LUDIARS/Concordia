@@ -7,13 +7,14 @@
 
 import type { OpenBountyEventNotice } from "../shared/bounty-event-notice.js";
 import type { BountyEvent } from "./event-policy.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
-export function openBountyEventNotices(
-  source: { openAt(now?: number): readonly BountyEvent[] },
+export async function openBountyEventNotices(
+  source: { openAt(now?: number): Awaitable<readonly BountyEvent[]> },
   now?: number,
-): OpenBountyEventNotice[] {
+): Promise<OpenBountyEventNotice[]> {
   try {
-    return source.openAt(now).map((event) => ({
+    return (await source.openAt(now)).map((event) => ({
       id: event.id,
       title: event.title,
       // 早期終了した企画は openAt に出ないので、終了は予定の時刻のまま。

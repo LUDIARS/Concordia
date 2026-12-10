@@ -68,31 +68,31 @@ export function createPowerShellRunner(deps: PowerShellRunnerDeps): PowerShellRu
       commandLength: command.length,
       blockCategories: inspection.categories,
     };
-    const refuse = (verdict: "denied" | "blocked" | "rejected"): void => {
-      deps.audit.record({ ...base, verdict, status: "not_run", workingDir: null });
+    const refuse = async (verdict: "denied" | "blocked" | "rejected"): Promise<void> => {
+      await deps.audit.record({ ...base, verdict, status: "not_run", workingDir: null });
       deps.log.warn(`powershell ${verdict} actor=${request.actor.userId} route=${request.route}`);
     };
 
     const denied = denialReason(request);
     if (denied) {
-      refuse("denied");
+      await refuse("denied");
       return { kind: "denied", reason: denied };
     }
     if (!command || command.length > POWERSHELL_MAX_COMMAND_LENGTH) {
-      refuse("rejected");
+      await refuse("rejected");
       return { kind: "rejected", reason: `実行するテキストは 1〜${POWERSHELL_MAX_COMMAND_LENGTH} 文字にしてください。` };
     }
     if (!inspection.allowed) {
-      refuse("blocked");
+      await refuse("blocked");
       return { kind: "blocked", categories: inspection.categories };
     }
     const settings = deps.settings();
     if (!settings.ok) {
-      refuse("rejected");
+      await refuse("rejected");
       return { kind: "rejected", reason: settings.reason };
     }
     if (busy) {
-      refuse("rejected");
+      await refuse("rejected");
       return { kind: "rejected", reason: "別の PowerShell を実行中です。終わってからもう一度実行してください。" };
     }
     // 実行中の印は最初の await より前に立てる (同時の要求が両方通らないように)。
@@ -100,11 +100,11 @@ export function createPowerShellRunner(deps: PowerShellRunnerDeps): PowerShellRu
     try {
       const cwd = settings.settings.cwd ?? deps.defaultCwd();
       if (!cwd || !(await deps.isDirectory(cwd))) {
-        refuse("rejected");
+        await refuse("rejected");
         return { kind: "rejected", reason: "作業フォルダが見つかりません (CONCORDIA_POWERSHELL_CWD を確認してください)。" };
       }
       // 実行前に記録する。 記録できなければここで例外になり、実行しない。
-      const auditId = deps.audit.record({ ...base, verdict: "allowed", status: "running", workingDir: cwd });
+      const auditId = await deps.audit.record({ ...base, verdict: "allowed", status: "running", workingDir: cwd });
       deps.log.info(`powershell start audit=${auditId} actor=${request.actor.userId} route=${request.route}`);
       let execution: PowerShellExecution;
       try {
@@ -116,12 +116,12 @@ export function createPowerShellRunner(deps: PowerShellRunnerDeps): PowerShellRu
           env: deps.environment(),
         });
       } catch (error) {
-        deps.audit.finish(auditId, { status: "error", exitCode: null, durationMs: null });
+        await deps.audit.finish(auditId, { status: "error", exitCode: null, durationMs: null });
         const reason = redactPowerShellText((error as Error).message, knownSecrets);
         deps.log.warn(`powershell failed to start audit=${auditId}: ${reason}`);
         return { kind: "failed", reason };
       }
-      deps.audit.finish(auditId, {
+      await deps.audit.finish(auditId, {
         status: execution.timedOut ? "timed_out" : "completed",
         exitCode: execution.exitCode,
         durationMs: execution.durationMs,

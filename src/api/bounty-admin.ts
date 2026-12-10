@@ -87,7 +87,7 @@ export function bountyAdminReadRouter(deps: Pick<BountyAdminApiDeps, "reports" |
     const limit = Math.min(MAX_PAGE, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
     const offset = Math.max(0, Number(c.req.query("offset") ?? 0) || 0);
     const company = c.req.query("company");
-    const page = deps.reports.list({
+    const page = await deps.reports.list({
       status: status && isBountyReportStatus(status) ? status : null,
       project: c.req.query("project") || null,
       // 本社は "hq" で指定する (company が無い報告)。
@@ -105,9 +105,9 @@ export function bountyAdminReadRouter(deps: Pick<BountyAdminApiDeps, "reports" |
   });
 
   app.get("/reports/:id", async (c) => {
-    const row: BountyReportRow | null = deps.reports.find(c.req.param("id"));
+    const row: BountyReportRow | null = await deps.reports.find(c.req.param("id"));
     if (!row) return c.json({ error: "report_not_found" }, 404);
-    const events: BountyReportEventRow[] = deps.reports.events(row.id);
+    const events: BountyReportEventRow[] = await deps.reports.events(row.id);
     return c.json({ report: await toBountyAdminDetail(row, events, find) });
   });
 

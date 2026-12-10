@@ -15,7 +15,7 @@ function store() {
   const created: CorrectionCreateInput[] = [];
   return {
     created,
-    create: (input: CorrectionCreateInput, now: number): CorrectionRow => {
+    create: async (input: CorrectionCreateInput, now: number): Promise<CorrectionRow> => {
       created.push(input);
       return { ...input, id: "corr-1", active: 1, created_at: now, updated_at: now };
     },

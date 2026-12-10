@@ -3,6 +3,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import type { InboxItem } from "../inbox/read-model.js";
 import type { InboxItemState } from "../db/inbox-item-state-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /**
  * `GET /v1/inbox` — 人間宛て未回答事項の統合一覧。
@@ -24,11 +25,11 @@ export interface InboxApiDeps {
   now?: () => number;
   /** client ごとの UI 状態。 未注入なら既読・スヌーズを持たない (state は常に空)。 */
   itemState?: {
-    allFor: (clientId: string) => Map<string, InboxItemState>;
-    markRead: (clientId: string, itemKey: string, at: number) => void;
-    markUnread: (clientId: string, itemKey: string, at: number) => void;
-    snooze: (clientId: string, itemKey: string, at: number, until: number | null) => void;
-    pruneMissing: (liveKeys: ReadonlySet<string>) => number;
+    allFor: (clientId: string) => Awaitable<Map<string, InboxItemState>>;
+    markRead: (clientId: string, itemKey: string, at: number) => Awaitable<void>;
+    markUnread: (clientId: string, itemKey: string, at: number) => Awaitable<void>;
+    snooze: (clientId: string, itemKey: string, at: number, until: number | null) => Awaitable<void>;
+    pruneMissing: (liveKeys: ReadonlySet<string>) => Awaitable<number>;
   };
 }
 
@@ -57,9 +58,9 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
     if (rawClientId !== undefined && !clientId) {
       return c.json({ error: "invalid client_id (query)" }, 400);
     }
-    if (deps.itemState) deps.itemState.pruneMissing(new Set(items.map((item) => item.key)));
+    if (deps.itemState) await deps.itemState.pruneMissing(new Set(items.map((item) => item.key)));
     const state = clientId && deps.itemState
-      ? deps.itemState.allFor(clientId)
+      ? await deps.itemState.allFor(clientId)
       : new Map<string, InboxItemState>();
     // Human questions can contain operational context; browsers and proxies must not retain it.
     c.header("cache-control", "no-store");
@@ -101,8 +102,8 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
     const parsed = ReadBodySchema.safeParse(body.value);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     const at = now();
-    if (parsed.data.read === false) input.itemState.markUnread(input.clientId, input.itemKey, at);
-    else input.itemState.markRead(input.clientId, input.itemKey, at);
+    if (parsed.data.read === false) await input.itemState.markUnread(input.clientId, input.itemKey, at);
+    else await input.itemState.markRead(input.clientId, input.itemKey, at);
     return c.json({ ok: true });
   });
 
@@ -114,7 +115,7 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
     const parsed = SnoozeBodySchema.safeParse(body.value);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // null は解除。 過去時刻も解除と同じ意味になる (読み出し側が now と比べるため)。
-    input.itemState.snooze(input.clientId, input.itemKey, now(), parsed.data.until);
+    await input.itemState.snooze(input.clientId, input.itemKey, now(), parsed.data.until);
     return c.json({ ok: true });
   });
 

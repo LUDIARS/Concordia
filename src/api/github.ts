@@ -24,6 +24,7 @@ import { verifyGithubSignature } from "../github/signature.js";
 import { dispatchIssueTrigger, startIssueFix, type GithubDispatchDeps } from "../github/dispatch.js";
 import { approvalRejectedComment } from "../github/text.js";
 import { workflowDisabledBody, WORKFLOW_DISABLED_STATUS } from "../workflow/api-gate.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 const log = createChildLogger("github-webhook");
 const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
@@ -49,7 +50,7 @@ export interface GithubRouterDeps {
   config: GithubWorkflowConfig;
   dispatch: GithubDispatchDeps;
   /** 同じ delivery を 2 度処理しないための記録。 新規なら true。 */
-  markDelivery: (deliveryId: string, event: string) => boolean;
+  markDelivery: (deliveryId: string, event: string) => Awaitable<boolean>;
   /** retry で使う: 台帳から消したあと Issue を拾い直す。 */
   pollOnce: () => Promise<{ scanned: number; dispatched: number }>;
   /** 外部入力からの起動と retry を、workflow toggle でも fail-closed にする。 */
@@ -124,7 +125,7 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
         }
       }
     }
-    if (!deps.markDelivery(delivery, event ?? "unknown")) {
+    if (!await deps.markDelivery(delivery, event ?? "unknown")) {
       return c.json({ ok: true, duplicate: true });
     }
 
@@ -153,7 +154,7 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
     return c.json({ ok: true, outcome: outcome.kind }, 202);
   });
 
-  app.get("/issue-runs", (c) => {
+  app.get("/issue-runs", async (c) => {
     const parsed = ListQuery.safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: "invalid_query", detail: parsed.error.flatten() }, 400);
     const requestedStatuses = parsed.data.status
@@ -166,7 +167,7 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
       return c.json({ error: "invalid_status" }, 400);
     }
     const statuses = requestedStatuses as GithubIssueRunStatus[] | undefined;
-    return c.json({ runs: deps.runs.list({ statuses, limit: parsed.data.limit }) });
+    return c.json({ runs: await deps.runs.list({ statuses, limit: parsed.data.limit }) });
   });
 
   /**
@@ -177,7 +178,7 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
     if (!deps.isEnabled()) {
       return c.json(workflowDisabledBody("github"), WORKFLOW_DISABLED_STATUS);
     }
-    const run = deps.runs.find(c.req.param("id"));
+    const run = await deps.runs.find(c.req.param("id"));
     if (!run) return c.json({ error: "not_found" }, 404);
     if (run.status !== "awaiting_approval") {
       return c.json({ error: "run_not_awaiting_approval", status: run.status }, 409);
@@ -188,37 +189,37 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
     if (!project) return c.json({ error: "project_opted_out" }, 409);
     // 外部の invoke を始める前に同期 CAS でこの承認を確保する。 二重クリックや複数画面からの
     // 同時承認が同じ Issue の delegation を 2 本起動しないようにする。
-    const claimed = deps.runs.updateIfStatus(run.id, "awaiting_approval", {
+    const claimed = await deps.runs.updateIfStatus(run.id, "awaiting_approval", {
       status: "ready",
       detail: null,
     });
     if (!claimed) {
       return c.json({
         error: "run_not_awaiting_approval",
-        status: deps.runs.find(run.id)?.status ?? "not_found",
+        status: (await deps.runs.find(run.id))?.status ?? "not_found",
       }, 409);
     }
     const outcome = await startIssueFix(deps.dispatch, claimed, project.project);
-    return c.json({ ok: outcome.kind === "dispatched", outcome: outcome.kind, run: deps.runs.find(run.id) });
+    return c.json({ ok: outcome.kind === "dispatched", outcome: outcome.kind, run: await deps.runs.find(run.id) });
   });
 
   /** 承認せずに閉じる。 理由は公開禁止情報を伏せて Issue へ返す。 */
   app.post("/issue-runs/:id/reject", async (c) => {
-    const run = deps.runs.find(c.req.param("id"));
+    const run = await deps.runs.find(c.req.param("id"));
     if (!run) return c.json({ error: "not_found" }, 404);
     if (run.status !== "awaiting_approval") {
       return c.json({ error: "run_not_awaiting_approval", status: run.status }, 409);
     }
     const parsed = RejectSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const rejected = deps.runs.updateIfStatus(run.id, "awaiting_approval", {
+    const rejected = await deps.runs.updateIfStatus(run.id, "awaiting_approval", {
       status: "skipped",
       detail: parsed.data.reason,
     });
     if (!rejected) {
       return c.json({
         error: "run_not_awaiting_approval",
-        status: deps.runs.find(run.id)?.status ?? "not_found",
+        status: (await deps.runs.find(run.id))?.status ?? "not_found",
       }, 409);
     }
     await deps.dispatch.github.commentOnIssue(
@@ -236,16 +237,16 @@ export function githubRouter(deps: GithubRouterDeps): Hono {
     if (!deps.isEnabled()) {
       return c.json(workflowDisabledBody("github"), WORKFLOW_DISABLED_STATUS);
     }
-    const run = deps.runs.find(c.req.param("id"));
+    const run = await deps.runs.find(c.req.param("id"));
     if (!run) return c.json({ error: "not_found" }, 404);
     if (!GITHUB_ISSUE_RUN_TERMINAL.includes(run.status)) {
       return c.json({ error: "run_in_progress", status: run.status }, 409);
     }
     // 台帳から消してポーリングに拾わせる。 起動条件 (opt-in / 実行者 / ラベルが今も
     // 付いているか) を retry でも同じ経路で通すため、 ここで直接 invoke しない。
-    deps.runs.remove(run.id);
+    await deps.runs.remove(run.id);
     const result = await deps.pollOnce();
-    const requeued = deps.runs.findByIssue(run.repo_origin, run.issue_number, run.label);
+    const requeued = await deps.runs.findByIssue(run.repo_origin, run.issue_number, run.label);
     return c.json({ ok: true, requeued: requeued ?? null, poll: result });
   });
 

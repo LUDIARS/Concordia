@@ -20,25 +20,25 @@ import type { BountyReportStatus } from "./report-state.js";
 
 /** 台帳 (BountyReportsRepo) のうち use case が使う部分。 */
 export interface BountyLedger {
-  find(id: string): BountyReportRow | null;
+  find(id: string): Promise<BountyReportRow | null>;
   transition(input: {
     id: string;
     from: BountyReportStatus;
     to: BountyReportStatus;
     patch?: BountyReportPatch;
     event: Omit<BountyReportEventInput, "from_value" | "to_value">;
-  }, now?: number): boolean;
+  }, now?: number): Promise<boolean>;
   update(input: {
     id: string;
     patch: BountyReportPatch;
     expectStatus?: BountyReportStatus;
     event?: BountyReportEventInput;
-  }, now?: number): boolean;
-  recordEvent(reportId: string, event: BountyReportEventInput, now?: number): void;
-  listByStatus(statuses: readonly BountyReportStatus[], limit: number): BountyReportRow[];
-  listOpenForProject(project: string | null, excludeId: string, limit: number): BountyReportRow[];
-  countHotfixesSince(project: string, since: number): number;
-  listAwaitingDeployByFixPr(project: string, prs: readonly string[]): BountyReportRow[];
+  }, now?: number): Promise<boolean>;
+  recordEvent(reportId: string, event: BountyReportEventInput, now?: number): Promise<void>;
+  listByStatus(statuses: readonly BountyReportStatus[], limit: number): Promise<BountyReportRow[]>;
+  listOpenForProject(project: string | null, excludeId: string, limit: number): Promise<BountyReportRow[]>;
+  countHotfixesSince(project: string, since: number): Promise<number>;
+  listAwaitingDeployByFixPr(project: string, prs: readonly string[]): Promise<BountyReportRow[]>;
 }
 
 export interface BountyReporterLookup {
@@ -111,9 +111,9 @@ export interface BountyActioPort {
 /** 修正の PR の辿り方 (§6 SPEC-BOUNTY-FIX-LINK)。 */
 export interface BountyPrLookupPort {
   /** そのセッションが出した、そのプロジェクトの PR の番号 (新しいもの)。 無ければ null。 */
-  prOfSession(sessionId: string, project: string): string | null;
+  prOfSession(sessionId: string, project: string): Promise<string | null>;
   /** その Actio タスクを task-link で持つセッション。 */
-  sessionsOfTask(taskRef: string): readonly string[];
+  sessionsOfTask(taskRef: string): Promise<readonly string[]>;
 }
 
 /** 報告者・権限者への通知。 本文に原文を入れない。 届かなくても状態は戻さない (CC-INV-06)。 */

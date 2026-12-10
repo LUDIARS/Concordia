@@ -1012,9 +1012,9 @@ export async function startBackend(): Promise<BackendHandle> {
   // 対話の前提データ (spec/feature/dialogue-context.md)。
   const useCasesRepo = new UseCasesRepo(dbPort);
   const useCaseService = new UseCaseService({ repo: useCasesRepo });
-  const useCaseCorrectionsRepo = new UseCaseCorrectionsRepo(db);
+  const useCaseCorrectionsRepo = new UseCaseCorrectionsRepo(dbPort);
   const requesterProfilesRepo = new RequesterProfilesRepo(dbPort);
-  const consultationIntakesRepo = new ConsultationIntakesRepo(db);
+  const consultationIntakesRepo = new ConsultationIntakesRepo(dbPort);
   // プライベート相談の公開候補 (tech-consultation.md §5)。 Tabula の接続先とトークンは設定画面で schema_meta に置く
   // (AdminState の store が secret-box で暗号化・復号する)。 読めなければ未設定として扱い、 公開を止める。
   const readMetaSetting = (key: string): string | null => {
@@ -1061,7 +1061,7 @@ export async function startBackend(): Promise<BackendHandle> {
     isConsultDepartment: isConsultDepartmentId,
     departmentName: async (id) => (await departmentsRepo.find(id))?.name ?? null,
     // 事前ヒアリングは起動前に受付チャンネルで記録される (session id ではなくチャンネルで辿る)。
-    intake: (session) => {
+    intake: async (session) => {
       let channelId: unknown = null;
       try {
         channelId = session.metadata ? (JSON.parse(session.metadata) as Record<string, unknown>).discord_source_channel_id : null;
@@ -1069,7 +1069,7 @@ export async function startBackend(): Promise<BackendHandle> {
         channelId = null;
       }
       if (typeof channelId !== "string" || !channelId) return null;
-      const row = consultationIntakesRepo.latestForChannel(channelId);
+      const row = await consultationIntakesRepo.latestForChannel(channelId);
       return row && row.department_id === session.department_id ? row : null;
     },
     workspaceRoot: consultWorkspaceRoot,
@@ -1108,13 +1108,13 @@ export async function startBackend(): Promise<BackendHandle> {
   const projectCodesRepo = new ProjectCodesRepo(dbPort);
   await projectCodesRepo.ready;
   // バグ報告の受付 (bug-bounty.md §3)。 台帳へ書いてから応答し、 受付では外部を呼ばない。
-  const bountyReportsRepo = new BountyReportsRepo(db);
+  const bountyReportsRepo = new BountyReportsRepo(dbPort);
   // 受付より後段は後で組み立てる (デプロイ通知からは遅延して参照する)。
   let bountyRuntime: BountyRuntime | null = null;
   const bountyReportersRepo = new BountyReportersRepo(dbPort);
   // バウンティ企画 (§0 §18)。 受付の紐付け・案内 (クラシファイアと起動案内) が開催中の企画を読む。
   const bountyEvents = new BountyEventService({
-    events: new BountyEventsRepo(db),
+    events: new BountyEventsRepo(dbPort),
     projectCodes: () => projectCodesRepo.list().map((row) => row.code),
   });
   const bountyIntake = new BountyIntakeService({
@@ -1128,7 +1128,7 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     events: bountyEvents,
   });
-  const domainReviewRepo = new DomainReviewRepo(db);
+  const domainReviewRepo = new DomainReviewRepo(dbPort);
   // 投稿口は guild ハンドルを持つ Discord Bot が ready 後に登録する (federation egress と同型)。
   // chat を worker で動かす構成では登録されないままで、 その場合は理由付きで見送る。
   let domainReviewPoster: DomainReviewPostPort | null = null;
@@ -1293,7 +1293,7 @@ export async function startBackend(): Promise<BackendHandle> {
       return "unknown";
     },
   };
-  const conversationRepo = new ConversationRepo(db);
+  const conversationRepo = new ConversationRepo(dbPort);
   const conversationService = new ConversationService(createConversationServicePorts({
     conversations: conversationRepo,
     sessions: repo,
@@ -1306,9 +1306,9 @@ export async function startBackend(): Promise<BackendHandle> {
   // 確認フロー (develop に入った変更をユーザが動作確認 → main へ反映)。
   // 起動・停止は必ず Excubitor 経由 (catalog 登録済みサービスのみ)。
   // spec/feature/develop-confirm-flow.md。
-  const confirmRuns = new ConfirmRunsRepo(db);
+  const confirmRuns = new ConfirmRunsRepo(dbPort);
   const directorRepo = new DirectorRepo(dbPort);
-  const walksRepo = new WalksRepo(db);
+  const walksRepo = new WalksRepo(dbPort);
   const director = new DirectorService({
     repo: directorRepo,
     genius: new CatalogGeniusClient(excubitorClient),
@@ -1431,7 +1431,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const controlOpenPrs = createOpenPrCache(() => revisorClient.listOpenLocalPrs());
   const revisorRepositoryClient = createRevisorRepositoryClient(excubitorClient, resolveRevisorToken);
   const serviceDeployed = {
-    ledger: new SqliteDeploymentLedger(db),
+    ledger: new SqliteDeploymentLedger(dbPort),
     lookup: createDeploymentLookup({
       projects: projectCodesRepo,
       subsidiaries: subsidiaryRepo,
@@ -1482,7 +1482,7 @@ export async function startBackend(): Promise<BackendHandle> {
     return bountyRuntime.flow.resolveDeployment({ project: row.code, code, hash: currentHash, pullRequests });
   };
   const releasePublished = {
-    ledger: new SqliteReleaseNoticeLedger(db),
+    ledger: new SqliteReleaseNoticeLedger(dbPort),
     // 本社はリリース専用チャンネル。 子会社はデプロイ通知と同じ担当判定 (CC-INV-06) で
     // 絞る。 プロジェクト個別の deploy_notify は渡さない — 「反映した」 の宛先に
     // 「公開した」 を流さないため (spec/feature/release-published-notify.md)。
@@ -1522,7 +1522,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // Ergo パッケージ更新のお知らせはデプロイ通知チャンネルへ (spec/feature/package-update-events.md)。
   // Bot 投稿はデプロイ通知の cc-channel 配送をそのまま使う。
   const packageUpdates = {
-    ledger: new SqlitePackageUpdateLedger(db),
+    ledger: new SqlitePackageUpdateLedger(dbPort),
     configured: () => readDiscordSetting(discordConfig, secretBox, "deploy_notify_channel_id") !== null,
     post: (content: string) => serviceDeployed.delivery.ccChannel(content),
     authorize: serviceDeployed.authorize,
@@ -1534,7 +1534,7 @@ export async function startBackend(): Promise<BackendHandle> {
    * 送り手は宛先も秘密も持たない (CC-PLAYTEST-INV-01)。 transport はデプロイ通知と共有する。
    * 設定「Tabula にも投稿する」が有効なら、 技術相談と同じ Tabula の接続先へ共有ページとして載せる (CC-PLAYTEST-INV-05)。
    */
-  const playtestEvidence = new PlaytestDeliveryEvidence(db);
+  const playtestEvidence = new PlaytestDeliveryEvidence(dbPort);
   const playtestReview = {
     ledger: createRecentRunLedger(),
     deliveryEvidence: playtestEvidence,
@@ -1599,7 +1599,7 @@ export async function startBackend(): Promise<BackendHandle> {
    * 新規プロジェクトの本社通知 (spec/feature/project-created-notify.md)。
    * 宛先と Bot 送信はリリース通知と同じ本社チャンネルを流用する。
    */
-  const projectNoticeLedger = new SqliteProjectNoticeLedger(db);
+  const projectNoticeLedger = new SqliteProjectNoticeLedger(dbPort);
   const projectNoticeLog = createChildLogger("project-created");
   const projectNoticeDelivery = createProjectNoticeDelivery((content) => releasePublished.delivery.ccChannel(content));
   const notifyProjectPushed = async (repository: string): Promise<void> => {
@@ -1625,11 +1625,11 @@ export async function startBackend(): Promise<BackendHandle> {
   // @implements spec/feature/github-issue-workflow.md
   const githubConfigRepo = makeGithubConfigRepo(dbPort);
   await githubConfigRepo.ready;
-  const githubIssueRuns = makeGithubIssueRunsRepo(db);
+  const githubIssueRuns = makeGithubIssueRunsRepo(dbPort);
   // ラベルを押した / 起票した login の観測名簿。 権限の正本ではなく、 後追いで
   // 信頼実行者へ足すときの候補一覧 (staff_members と同じ形)。
-  const githubActors = new GithubActorsRepo(db);
-  const githubDeliveries = makeGithubDeliveryLog(db);
+  const githubActors = new GithubActorsRepo(dbPort);
+  const githubDeliveries = makeGithubDeliveryLog(dbPort);
   const githubWorkflowConfig = createGithubWorkflowConfig({
     store: adminState.store,
     config: githubConfigRepo,
@@ -1680,7 +1680,7 @@ export async function startBackend(): Promise<BackendHandle> {
   );
   // taskflow_task_state.status は Actio のキャッシュ。定期的に Actio に合わせる (読むだけ)。
   const taskStatusReconcile = startTaskStatusReconcile(taskStore, taskflowState);
-  const fallbackTasks = new CcTaskRepository(db);
+  const fallbackTasks = new CcTaskRepository(dbPort);
   const actioTasks = new ActioTaskClient(excubitorClient);
   const serviceMap = new ServiceMap({ excubitor: excubitorClient });
   const resolveServiceCode = (repoName: string) => serviceMap.resolve(repoName);
@@ -1928,7 +1928,7 @@ export async function startBackend(): Promise<BackendHandle> {
     work: workSubmission,
   });
   const toolAugur = new AugurTools(() => adminState.getWorkspaceRoots());
-  const toolTestJobs = new ToolTestJobs(db);
+  const toolTestJobs = await ToolTestJobs.open(dbPort);
   const researchTools = new ResearchTools(new ToolServiceHttp(excubitorClient));
   const developerTools = new DeveloperToolsService({
     sessions: repo, roots: () => adminState.getWorkspaceRoots(), tasks: taskStore, actio: actioTransport,
@@ -1993,7 +1993,7 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // バグバウンティの受付より後段 (仕分け・再審・修正・反映確認・管理面・公開面、bug-bounty.md §5-§8.2)。
   bountyRuntime = createBountyRuntime({
-    db,
+    db: dbPort,
     reports: bountyReportsRepo,
     reporters: bountyReportersRepo,
     projectCodes: projectCodesRepo,
@@ -2143,7 +2143,7 @@ export async function startBackend(): Promise<BackendHandle> {
       "CONCORDIA_SESSION_STATS_RETENTION_DAYS",
       LOG_RETENTION_DAYS_DEFAULT,
     ),
-    db,
+    db: dbPort,
     logArchiveDir,
     runRetentionSweep: async (input) => { await retention.tick(input); },
   });
@@ -2160,7 +2160,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // sweeper が行を purge して記録が消えた分も OS 走査で回収する (止血は kill 経路の配線、 これは掃除)。
   // PC パフォーマンス監視: ホストのメモリ/CPU + 上位プロセス + セッション別 RSS を
   // 周期サンプリングして host_metrics に蓄積。 Monitor ページが最新スナップショットを表示する。
-  const metricsStore = new MetricsStore(db);
+  const metricsStore = new MetricsStore(dbPort);
   const toolPath = join(process.cwd(), "tools", "concordia-hook.mjs");
   const publicUrl = `http://${cfg.host}:${cfg.port}`;
 
@@ -2234,7 +2234,7 @@ export async function startBackend(): Promise<BackendHandle> {
     name: "inbox-notifier",
     start: () => startInboxNotifier({
       db: dbPort,
-      notices: new InboxNoticeRepo(db),
+      notices: new InboxNoticeRepo(dbPort),
       post: async (text) => {
         // insert しただけでは live な購読者へ届かない。 deploy 記録と同じく
         // chat.posted を出して初めて Discord / WebUI まで届く。
@@ -2287,7 +2287,7 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // 人間がセッションのチャンネルへ戻ってきたら、そのセッションの未回答質問だけを
   // 担当者 1 人宛に出す。時間駆動の催促は、再起動後に大量投稿されうるため置き換えた。
-  const returnNotices = new InboxNoticeRepo(db);
+  const returnNotices = new InboxNoticeRepo(dbPort);
   const notifyHumanReturn = async (sessionId: string, channelId: string, userId: string): Promise<void> => {
     const session = await repo.findSession(sessionId);
     const unanswered = await pendingQuestions.listUnanswered(sessionId);
@@ -2297,7 +2297,7 @@ export async function startBackend(): Promise<BackendHandle> {
     if (!shouldNotifyOnReturn({
       sessionActive: session?.status === "active",
       unansweredCount: unanswered.length + plans.length,
-      lastNotifiedAt: returnNotices.lastAt(noticeKey),
+      lastNotifiedAt: await returnNotices.lastAt(noticeKey),
       nowMs,
     })) return;
 
@@ -2340,7 +2340,7 @@ export async function startBackend(): Promise<BackendHandle> {
       is_actionable: false,
       mention_user_ids: mentions,
     });
-    returnNotices.mark(noticeKey, nowMs);
+    await returnNotices.mark(noticeKey, nowMs);
   };
 
   // デイリーゴール (spec/feature/daily-goal-run.md)。 scheduler は workflow.daily_goal に従って張り替える。
@@ -2382,9 +2382,9 @@ export async function startBackend(): Promise<BackendHandle> {
   const externalBridges = async () => readExternalBridges({
     muse: agentInstructions.museEvidence,
     conflux: conflux.hookEvidence,
-    playtest_review: () => ({
+    playtest_review: async () => ({
       configured: playtestReview.targets.targets().length > 0 || playtestReview.tabula.enabled(),
-      ...playtestEvidence.read(),
+      ...await playtestEvidence.read(),
     }),
   }, (message) => controlLog.warn(message));
   const controlRuntime = createControlRuntime({
@@ -2581,7 +2581,6 @@ export async function startBackend(): Promise<BackendHandle> {
     requestDesk: v5.deskDiscord,
     humanRequestDone: v5.humanRequestDone,
     backlogAdmission: createBacklogAdmission(excubitorClient, () => readActioChatSecret(process.env)),
-    db,
     delegation: delegationRepo,
     onHumanReturn: notifyHumanReturn,
     readModel: chatReadModel,
@@ -2683,7 +2682,7 @@ export async function startBackend(): Promise<BackendHandle> {
     prOperations: discordPrOperations,
     // `/powershell` と 👈 🙏 (本社の指定された実行者だけ。 powershell-runner.md)。
     powerShell: createPowerShellRuntime({
-      db,
+      db: dbPort,
       inputAuthority: ownerInputAuthority,
       workspaceRoot: () => adminState.getWorkspaceRoot(),
       log: createChildLogger("powershell"),
@@ -2831,7 +2830,7 @@ export async function startBackend(): Promise<BackendHandle> {
     };
   };
 
-  const choresRuntime = createChoresRuntime(db, () => adminState.getWorkspaceRoot(), isCostBlocked);
+  const choresRuntime = await createChoresRuntime(dbPort, () => adminState.getWorkspaceRoot(), isCostBlocked);
   // CDGD マネジメント層 (dots サイドカー)。 任務・依頼・変更列は Cc が所有する (spec/feature/cdgd-management.md)。
   const managementRuntime = createManagementRuntime({
     db: dbPort,
@@ -3066,7 +3065,7 @@ export async function startBackend(): Promise<BackendHandle> {
     harnessRules: harnessRepo,
     staff: staffRepo,
     inputAuthority: ownerInputAuthority,
-    powerShellAudit: createPowerShellAudit(db),
+    powerShellAudit: createPowerShellAudit(dbPort),
     relayHealth: { repo: makeRelayStallRepo(dbPort), drops: relayDropRecorder },
     personalData: {
       // 組織キー予算の表と止めた依頼者の印は HMAC で持つので、 本人の ID から持っている全部の鍵の版で HMAC を作って引く (§10.4)。
@@ -3094,10 +3093,10 @@ export async function startBackend(): Promise<BackendHandle> {
     playtestReview: playtestAnnounce,
     packageUpdates,
     projectNotice: {
-      arm: (event) => { projectNoticeLedger.arm(event, Date.now()); },
+      arm: async (event) => { await projectNoticeLedger.arm(event, Date.now()); },
       notifyPushed: notifyProjectPushed,
     },
-    aiNotePublication: createAiNotePublication({ db,
+    aiNotePublication: createAiNotePublication({ db: dbPort,
       discordConfig: () => resolveDiscordConfig(discordConfig, secretBox),
       slackConfig: () => resolveSlackConfig(slackConfig, secretBox),
     }),
@@ -3132,7 +3131,7 @@ export async function startBackend(): Promise<BackendHandle> {
     harnessBlackbox,
     subsidiaryManager,
     subsidiaryDiscordRead,
-    teamDiscussionAttachments: { db, fetcher: teamAttachmentFetcher },
+    teamDiscussionAttachments: { db: dbPort, fetcher: teamAttachmentFetcher },
     adminState,
     costStatus: () => costRuntime.tracker.status(),
     costOverviewSource: costMode === "worker" ? "samples" : "live",
@@ -3143,7 +3142,7 @@ export async function startBackend(): Promise<BackendHandle> {
     buildStale,
     startedModules,
     inboxItems: () => inboxItems(dbPort),
-    inboxItemState: new InboxItemStateRepo(db),
+    inboxItemState: new InboxItemStateRepo(dbPort),
     sweeperRunOnce: sweeper.runOnce,
     toolPath,
     publicUrl,
@@ -3262,7 +3261,7 @@ export async function startBackend(): Promise<BackendHandle> {
     await recoverLegacyNudgeConfirmations(repo);
     trackPostListenHandle(startNudgeProgress(repo));
     trackPostListenHandle(startResidentSidecars(residentSidecars));
-    exportRoleMap();
+    void exportRoleMap();
     trackPostListenHandle(startDailyModelRefresh({ repo:modelRoles,log,onAdopted:exportRoleMap,
       provider:{ async discover(signal) {
         const command = await resolveCodexModelCommand({ platform:process.platform,path:process.env.PATH ?? "",
@@ -3816,8 +3815,8 @@ export async function startBackend(): Promise<BackendHandle> {
       settings: adminState,
       jobs: CRON_JOBS,
       isSiteRole: () => federation.isSiteRole(),
-      prepareMailSweep: createMailSweepExecution(createMailSweepStore(db), createQuaestorMailSweep(excubitorClient)),
-      kaizenFacts: createKaizenFactsReader(db, CRON_JOBS),
+      prepareMailSweep: createMailSweepExecution(createMailSweepStore(dbPort), createQuaestorMailSweep(excubitorClient)),
+      kaizenFacts: createKaizenFactsReader(dbPort, CRON_JOBS),
       kaizenStore,
       kaizenProjectCodes: () => [...kaizenProjects().keys()].sort(),
       delegation: delegationService,

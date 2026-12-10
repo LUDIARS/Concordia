@@ -79,6 +79,25 @@ export function resolveDuplicateRoot(id: string, find: (id: string) => BountyTri
   return null;
 }
 
+/**
+ * 重複の根までの行を先に読み、 同期の判定 (`resolveDuplicateRoot`・`validateBountyTriageResult`) に渡せる引き方を返す。
+ * 判定と同じ深さまでしか辿らない。
+ */
+export async function prefetchDuplicateChain(
+  id: string | null,
+  find: (id: string) => Promise<BountyTriageLookupRow | null>,
+): Promise<(id: string) => BountyTriageLookupRow | null> {
+  const rows = new Map<string, BountyTriageLookupRow>();
+  let next = id;
+  for (let depth = 0; next && depth <= MAX_DUPLICATE_DEPTH && !rows.has(next); depth += 1) {
+    const row = await find(next);
+    if (!row) break;
+    rows.set(next, row);
+    next = row.duplicate_of;
+  }
+  return (key) => rows.get(key) ?? null;
+}
+
 export function validateBountyTriageResult(input: BountyTriageValidationInput): BountyTriageValidation {
   const errors: string[] = [];
   const raw = (input.raw && typeof input.raw === "object" ? input.raw : {}) as Record<string, unknown>;

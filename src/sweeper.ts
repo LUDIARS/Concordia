@@ -7,7 +7,7 @@
  */
 
 import { open } from "node:fs/promises";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./db/port/types.js";
 import type { SessionsRepo } from "./db/sessions-repo.js";
 import { archiveAndPurgeOlderThan, type ArchiveTableSpec } from "./db/log-archive.js";
 import type { TasksRepo } from "./db/tasks-repo.js";
@@ -42,7 +42,7 @@ export interface SweeperOptions {
   rulesLogRetentionDays: number;
   sessionStatsRetentionDays: number;
   /** ログ退避に使う DB ハンドル。 未指定なら退避せず、 従来どおり repo の DELETE で刈る。 */
-  db?: Database.Database;
+  db?: DbQueryable;
   /** 刈った行を残す zip の出力先。 `db` と対で指定する。 */
   logArchiveDir?: string;
   /**

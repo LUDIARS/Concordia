@@ -15,7 +15,7 @@ import { UseCaseService } from "./use-case-service.js";
 function setup() {
   const db = makeTestDb();
   const useCases = new UseCasesRepo(testDbPort(db));
-  const corrections = new UseCaseCorrectionsRepo(db);
+  const corrections = new UseCaseCorrectionsRepo(testDbPort(db));
   const departments = new DepartmentsRepo(testDbPort(db));
   const profiles = new RequesterProfilesRepo(testDbPort(db));
   const service = new UseCaseService({ repo: useCases });
@@ -66,7 +66,7 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
       skill_level: "非エンジニア", activities: "Ludellus のプランナー",
     });
     for (const [company, text] of [[null, "回復は休憩と呼ぶ"], ["other", "別会社の非公開仕様"]] as const) {
-      corrections.create({ use_case_id: use_case.id, subsidiary_id: company, department_id: null,
+      await corrections.create({ use_case_id: use_case.id, subsidiary_id: company, department_id: null,
         session_id: null, source: "webui", question: "", correction: text, author: "owner" });
     }
     const context = await buildLaunchContext({

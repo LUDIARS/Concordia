@@ -1,6 +1,7 @@
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:dd8b97a3 */
 import augurContract_09ffeffd from './package-updates.contract.js'; /* augur-inject:contract-predicate:ac4a18b4 */
 import augurContract_fe13520f from './package-updates.contract.js'; /* augur-inject:contract-predicate:f61b52e5 */
+import type { Awaitable } from "../shared/awaitable.js";
 /**
  * Ergo パッケージ更新のお知らせを本社のデプロイ通知チャンネルへ流す (spec/feature/package-update-events.md)。
  *
@@ -13,8 +14,8 @@ export interface PackageUpdateEvent { source: "ergo-watch"; runId: string; messa
 
 /** (runId, 添字) ごとの at-most-once 台帳。 配送に失敗した添字は release して再送を許す。 */
 export interface PackageUpdateLedger {
-  claim(runId: string, index: number): boolean;
-  release(runId: string, index: number): void;
+  claim(runId: string, index: number): Awaitable<boolean>;
+  release(runId: string, index: number): Awaitable<void>;
 }
 
 export interface PackageUpdateFailure { index: number; error: string; }
@@ -47,13 +48,13 @@ export async function handlePackageUpdates(input: {
   let claimed = 0;
   const failed: PackageUpdateFailure[] = [];
   for (const [index, message] of input.event.messages.entries()) {
-    if (!input.ledger.claim(input.event.runId, index)) continue;
+    if (!await input.ledger.claim(input.event.runId, index)) continue;
     claimed += 1;
     try {
       await input.post(neutralizePackageUpdateText(message.text));
       delivered += 1;
     } catch (error) {
-      input.ledger.release(input.event.runId, index);
+      await input.ledger.release(input.event.runId, index);
       failed.push({ index, error: error instanceof Error ? error.message : "delivery failed" });
     }
   }

@@ -15,7 +15,7 @@ const BOT = "bot-token";
 
 async function setup() {
   const db = makeTestDb();
-  const reports = new BountyReportsRepo(db);
+  const reports = new BountyReportsRepo(testDbPort(db));
   const reporters = new BountyReportersRepo(testDbPort(db));
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
   await projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
@@ -35,7 +35,7 @@ async function setup() {
       findRun: (runId) => runs.get(runId) ?? null,
     },
     actio: { createIssueTask: async () => ({ ok: true, taskRef: "actio:t1" }), taskStatus: async () => "open" },
-    prs: { prOfSession: () => null, sessionsOfTask: () => [] },
+    prs: { prOfSession: async () => null, sessionsOfTask: async () => [] },
     notifier: { replyToReporter: async () => true, notifyAuthority: async () => true },
     sessionActive: () => true,
     hotfixDailyLimit: () => 5,
@@ -118,7 +118,7 @@ describe("appeal and close from Discord (SPEC-BOUNTY-APPEAL / SPEC-BOUNTY-CLOSE)
     expect((await close(USER, "sub_a")).status).toBe(403);
     expect((await close(MANAGER, "sub_a")).status).toBe(403);
     expect((await close(MANAGER, null)).status).toBe(200);
-    expect(t.reports.find(fixing.id)).toMatchObject({ status: "deployed", closed_by: `discord:${MANAGER}` });
+    expect(await t.reports.find(fixing.id)).toMatchObject({ status: "deployed", closed_by: `discord:${MANAGER}` });
   });
 });
 
@@ -142,7 +142,7 @@ describe("admin API (bug-bounty.md §8.2)", () => {
     const t = await setup();
     const { id } = await submitAndAccept(t, "5", accepted);
     expect((await t.app.request(`/v1/admin/bounty/reports/${id}/judgement`, json({ severity: "s1", reason: "影響が大きい" }))).status).toBe(200);
-    expect(t.reports.find(id)!.severity).toBe("s1");
+    expect((await t.reports.find(id))!.severity).toBe("s1");
     expect((await t.app.request(`/v1/admin/bounty/reports/${id}/close`, json({ evidence: "" }))).status).toBe(400);
     expect((await t.app.request(`/v1/admin/bounty/reports/${id}/close`, json({ evidence: "反映を確認" }))).status).toBe(200);
     expect((await t.app.request(`/v1/admin/bounty/reports/${id}/retry-task`, json({}))).status).toBe(409);

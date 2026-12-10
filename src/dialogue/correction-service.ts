@@ -20,7 +20,7 @@ export interface CorrectionLookupPort {
 }
 
 export interface CorrectionStorePort {
-  create(input: CorrectionCreateInput, now: number): CorrectionRow;
+  create(input: CorrectionCreateInput, now: number): Promise<CorrectionRow>;
 }
 
 export type CorrectionRegisterError =
@@ -45,7 +45,7 @@ export async function registerSessionCorrection(
   const useCase = await deps.lookup.useCase(department.use_case_id);
   if (!useCase) return { ok: false, error: "department_has_no_use_case" };
   if (useCase.archived_at !== null) return { ok: false, error: "use_case_archived" };
-  const correction = deps.store.create({
+  const correction = await deps.store.create({
     use_case_id: useCase.id,
     subsidiary_id: department.subsidiary_id,
     department_id: department.id,

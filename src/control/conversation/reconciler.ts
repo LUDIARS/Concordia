@@ -27,7 +27,7 @@ export async function reconcileConversationHandoffs(input: {
   onError?: (handoffId: string, error: Error) => void;
 }): Promise<number> {
   let advanced = 0;
-  for (const handoff of input.repo.listHandoffs(OPEN_STATES)) {
+  for (const handoff of await input.repo.listHandoffs(OPEN_STATES)) {
     try {
       const after = await input.service.advance(handoff.id);
       if (after && after.state !== handoff.state) advanced += 1;

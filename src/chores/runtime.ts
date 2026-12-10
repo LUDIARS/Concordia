@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { spawnSession } from "../control/spawner.js";
 import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { recordPendingDelegationSpawn, forgetPendingDelegationSpawnBySpawnId } from "../control/pending-delegation-spawns.js";
@@ -10,9 +10,9 @@ import { ChoresRepository } from "./repository.js";
 import { ChoresService } from "./service.js";
 import { executeChoreCli } from "./cli.js";
 
-export function createChoresRuntime(db: Database, workspaceRoot: () => string, isBlocked: () => boolean): { service: ChoresService; stop: () => Promise<void> } {
+export async function createChoresRuntime(db: DbQueryable, workspaceRoot: () => string, isBlocked: () => boolean): Promise<{ service: ChoresService; stop: () => Promise<void> }> {
   const log = createChildLogger("chores");
-  const service = new ChoresService(new ChoresRepository(db), {
+  const service = new ChoresService(await ChoresRepository.open(db), {
     now: Date.now, id: randomUUID, cwd: (id) => join(workspaceRoot(), ".concordia-chores", id), isBlocked,
     execute: executeChoreCli,
     logError: (error) => log.error({ err: error }, "chore operation failed"),
@@ -35,8 +35,14 @@ export function createChoresRuntime(db: Database, workspaceRoot: () => string, i
       return result.ok ? { ok: true } : result;
     },
   });
+  // 前の回が終わっていなければ次の回は飛ばす (DB を待つ間に回が重ならないように)。
+  let ticking = false;
   const timer = setInterval(() => {
-    try { service.tick(); } catch (error) { log.error({ err: error }, "chore queue tick failed"); }
+    if (ticking) return;
+    ticking = true;
+    void service.tick()
+      .catch((error: unknown) => { log.error({ err: error }, "chore queue tick failed"); })
+      .finally(() => { ticking = false; });
   }, 2_000);
   timer.unref();
   return { service, stop: async () => { clearInterval(timer); await service.stop(); } };

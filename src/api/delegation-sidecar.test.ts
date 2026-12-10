@@ -13,7 +13,7 @@ let conversations: ConversationRepo;
 beforeEach(() => {
   const db = makeTestDb();
   records = new SidecarRecordsRepo(testDbPort(db));
-  conversations = new ConversationRepo(db);
+  conversations = new ConversationRepo(testDbPort(db));
   const service = new ConversationService({
     repo: conversations,
     now: () => 1_000,

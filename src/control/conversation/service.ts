@@ -28,6 +28,9 @@ import {
   type ConversationRow,
 } from "./repo.js";
 import type { Awaitable } from "../../shared/awaitable.js";
+import { createChildLogger } from "../../shared/logger.js";
+
+const log = createChildLogger("conversation");
 
 /** 1 入力の上限。 これを超える入力は保存せず、分割を求める。 */
 export const MAX_CONVERSATION_INPUT_CHARS = 16_000;
@@ -109,7 +112,7 @@ export class ConversationService {
       return { action: "reject", reply: `入力が長すぎます (${MAX_CONVERSATION_INPUT_CHARS} 文字まで)。分けて送ってください。` };
     }
     const intent = classifyConversationInput(input.text);
-    const inserted = this.repo.insertInput({
+    const inserted = await this.repo.insertInput({
       conversationId: conversation.conversation_id,
       platformMessageId: input.messageId,
       authorId: input.authorId,
@@ -126,17 +129,17 @@ export class ConversationService {
     const row = inserted.row;
 
     if (conversation.state === "handing_off" && conversation.active_handoff_id) {
-      const handoff = this.repo.findHandoff(conversation.active_handoff_id);
+      const handoff = await this.repo.findHandoff(conversation.active_handoff_id);
       if (handoff && (intent.kind === "stop" || intent.kind === "cancel") && input.canControlSession
         && canReturnToPredecessor(handoff.state)) {
-        this.returnToPredecessor(handoff, intent.kind === "stop" ? "stopped_by_human" : "cancelled_by_human", "abort");
+        await this.returnToPredecessor(handoff, intent.kind === "stop" ? "stopped_by_human" : "cancelled_by_human", "abort");
         return this.deliverNow(row, conversation.owner_session_id, "交代を中断し、前の担当へ戻しました。");
       }
-      if (this.repo.countInputs(conversation.conversation_id, ["held"]) >= MAX_HELD_INPUTS) {
-        this.repo.transitionInput(row.id, ["received"], "rejected", { error: "held_limit" }, now);
+      if (await this.repo.countInputs(conversation.conversation_id, ["held"]) >= MAX_HELD_INPUTS) {
+        await this.repo.transitionInput(row.id, ["received"], "rejected", { error: "held_limit" }, now);
         return { action: "reject", reply: `交代中の保留が上限 (${MAX_HELD_INPUTS} 件) に達しました。交代の完了を待ってから送ってください。` };
       }
-      this.repo.transitionInput(row.id, ["received"], "held", { handoffId: conversation.active_handoff_id, targetSessionId: null }, now);
+      await this.repo.transitionInput(row.id, ["received"], "held", { handoffId: conversation.active_handoff_id, targetSessionId: null }, now);
       return { action: "held", reply: "実行セッションの交代中です。この投稿は保存し、後継セッションへ順に渡します。" };
     }
 
@@ -150,7 +153,7 @@ export class ConversationService {
   }
 
   /** ingress が inject した結果を記録する。 不明は不明のまま残す (自動再送しない)。 */
-  reportDelivery(inputId: number, outcome: DeliveryOutcome, error: string | null): ConversationInputRow | null {
+  reportDelivery(inputId: number, outcome: DeliveryOutcome, error: string | null): Promise<ConversationInputRow | null> {
     const state = outcome === "delivered" ? "delivered" : outcome === "uncertain" ? "uncertain" : "failed";
     return this.repo.transitionInput(inputId, ["delivering"], state, { error: outcome === "delivered" ? null : error }, this.ports.now());
   }
@@ -160,7 +163,7 @@ export class ConversationService {
     | { ok: true; handoff: ConversationHandoffRow }
     | { ok: false; error: string; issues?: string[]; holds?: string[] }
   > {
-    const handoff = this.repo.findHandoff(handoffId);
+    const handoff = await this.repo.findHandoff(handoffId);
     if (!handoff) return { ok: false, error: "handoff_not_found" };
     if (handoff.from_session_id !== sessionId) return { ok: false, error: "not_handoff_owner" };
     if (handoff.state !== "handoff_pending") return { ok: false, error: `handoff_not_pending:${handoff.state}` };
@@ -168,17 +171,17 @@ export class ConversationService {
     if (!parsed.ok) return { ok: false, error: "invalid_package", issues: parsed.issues };
     const holds = packageHoldReasons(parsed.package);
     if (holds.length) {
-      this.returnToPredecessor(handoff, `package_holds: ${holds.join(" / ")}`, "abort");
+      await this.returnToPredecessor(handoff, `package_holds: ${holds.join(" / ")}`, "abort");
       return { ok: false, error: "handoff_held", holds };
     }
     const now = this.ports.now();
-    const saved = this.repo.transitionHandoff(handoff.id, "handoff_pending", this.transition("handoff_pending", "package_saved"), {
+    const saved = await this.repo.transitionHandoff(handoff.id, "handoff_pending", this.transition("handoff_pending", "package_saved"), {
       package_json: JSON.stringify(parsed.package),
       package_saved_at: now,
     }, now);
     if (!saved) return { ok: false, error: "handoff_state_changed" };
     await this.advance(saved.id);
-    return { ok: true, handoff: this.repo.findHandoff(saved.id)! };
+    return { ok: true, handoff: (await this.repo.findHandoff(saved.id))! };
   }
 
   /**
@@ -187,7 +190,7 @@ export class ConversationService {
    */
   async advance(handoffId: string): Promise<ConversationHandoffRow | null> {
     for (let step = 0; step < 6; step += 1) {
-      const handoff = this.repo.findHandoff(handoffId);
+      const handoff = await this.repo.findHandoff(handoffId);
       if (!handoff) return null;
       const moved = await this.advanceOnce(handoff);
       if (!moved) return this.repo.findHandoff(handoffId);
@@ -200,29 +203,29 @@ export class ConversationService {
     switch (handoff.state) {
       case "handoff_pending":
         if (now - handoff.created_at > HANDOFF_PACKAGE_TIMEOUT_MS) {
-          this.returnToPredecessor(handoff, "package_timeout", "abort");
+          await this.returnToPredecessor(handoff, "package_timeout", "abort");
           return true;
         }
         return false;
       case "handoff_saved":
-        return this.requestSuccessor(handoff, now);
+        return await this.requestSuccessor(handoff, now);
       case "successor_requested":
         return await this.checkSuccessor(handoff, now);
       case "successor_ready":
-        return this.switchRouting(handoff, now);
+        return await this.switchRouting(handoff, now);
       case "routing_switched":
-        return this.drainPredecessor(handoff, now);
+        return await this.drainPredecessor(handoff, now);
       default:
         return false;
     }
   }
 
   private async requestSuccessor(handoff: ConversationHandoffRow, now: number): Promise<boolean> {
-    const conversation = this.repo.findConversation(handoff.conversation_id);
+    const conversation = await this.repo.findConversation(handoff.conversation_id);
     if (!conversation) return false;
     // 起動の前に successor_requested を保存する。 起動応答を失っても、この状態から
     // run を照合するため二重起動しない。
-    const requested = this.repo.transitionHandoff(handoff.id, "handoff_saved",
+    const requested = await this.repo.transitionHandoff(handoff.id, "handoff_saved",
       this.transition("handoff_saved", "successor_requested"), {}, now);
     if (!requested) return false;
     const pkg = JSON.parse(requested.package_json ?? "null") as HandoffPackage;
@@ -237,16 +240,16 @@ export class ConversationService {
     try {
       result = await this.ports.startSuccessor({ handoff: requested, conversation, brief });
     } catch (error) {
-      this.repo.transitionHandoff(requested.id, "successor_requested", "successor_requested", {
+      await this.repo.transitionHandoff(requested.id, "successor_requested", "successor_requested", {
         error: `start_uncertain: ${(error as Error).message}`.slice(0, 500),
       }, this.ports.now());
       return false;
     }
     if (!result.ok) {
-      this.returnToPredecessor(requested, `successor_start_failed: ${result.error}`, "fail");
+      await this.returnToPredecessor(requested, `successor_start_failed: ${result.error}`, "fail");
       return true;
     }
-    this.repo.transitionHandoff(requested.id, "successor_requested", "successor_requested", {
+    await this.repo.transitionHandoff(requested.id, "successor_requested", "successor_requested", {
       successor_run_id: result.runId,
       error: null,
     }, this.ports.now());
@@ -257,52 +260,52 @@ export class ConversationService {
     const run = await this.ports.findSuccessorRun(handoff);
     if (!run) {
       if (now - handoff.updated_at > SUCCESSOR_START_TIMEOUT_MS) {
-        this.returnToPredecessor(handoff, "successor_not_found", "fail");
+        await this.returnToPredecessor(handoff, "successor_not_found", "fail");
         return true;
       }
       return false;
     }
     if (!handoff.successor_run_id) {
-      this.repo.transitionHandoff(handoff.id, "successor_requested", "successor_requested", { successor_run_id: run.runId, error: null }, now);
+      await this.repo.transitionHandoff(handoff.id, "successor_requested", "successor_requested", { successor_run_id: run.runId, error: null }, now);
     }
     if (run.status === "failed" || run.status === "spawn_failed") {
-      this.returnToPredecessor(handoff, `successor_run_${run.status}`, "fail");
+      await this.returnToPredecessor(handoff, `successor_run_${run.status}`, "fail");
       return true;
     }
     if (!run.childSessionId || await this.ports.sessionActive(run.childSessionId) !== true) {
       if (now - handoff.updated_at > SUCCESSOR_START_TIMEOUT_MS && !run.childSessionId) {
-        this.returnToPredecessor(handoff, "successor_session_not_started", "fail");
+        await this.returnToPredecessor(handoff, "successor_session_not_started", "fail");
         return true;
       }
       return false;
     }
-    return this.repo.transitionHandoff(handoff.id, "successor_requested",
+    return await this.repo.transitionHandoff(handoff.id, "successor_requested",
       this.transition("successor_requested", "successor_ready"), { to_session_id: run.childSessionId, successor_run_id: run.runId }, now) !== null;
   }
 
   private async switchRouting(handoff: ConversationHandoffRow, now: number): Promise<boolean> {
-    const conversation = this.repo.findConversation(handoff.conversation_id);
+    const conversation = await this.repo.findConversation(handoff.conversation_id);
     if (!conversation || !handoff.to_session_id) return false;
     if (conversation.active_handoff_id !== handoff.id) {
-      this.repo.transitionHandoff(handoff.id, "successor_ready", "failed", { error: "conversation_moved_on" }, now);
+      await this.repo.transitionHandoff(handoff.id, "successor_ready", "failed", { error: "conversation_moved_on" }, now);
       return true;
     }
-    const switched = this.repo.transaction(() => {
-      const updated = this.repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
+    const switched = await this.repo.transaction(async (repo) => {
+      const updated = await repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
         owner_session_id: handoff.to_session_id!,
         generation: conversation.generation + 1,
         state: "active",
         active_handoff_id: null,
       }, now);
       if (!updated) return null;
-      return this.repo.transitionHandoff(handoff.id, "successor_ready",
+      return repo.transitionHandoff(handoff.id, "successor_ready",
         this.transition("successor_ready", "routing_switched"), { switched_at: now }, now);
     });
     if (!switched) return false;
     // きっかけの「次の作業」は引継ぎ本文に含めて渡したので、配達済みとして閉じる。
     if (switched.trigger_input_id != null) {
-      this.repo.transitionInput(switched.trigger_input_id, ["held"], "delivering", { targetSessionId: switched.to_session_id }, now);
-      this.repo.transitionInput(switched.trigger_input_id, ["delivering"], "delivered", { error: null }, now);
+      await this.repo.transitionInput(switched.trigger_input_id, ["held"], "delivering", { targetSessionId: switched.to_session_id }, now);
+      await this.repo.transitionInput(switched.trigger_input_id, ["delivering"], "delivered", { error: null }, now);
     }
     await this.deliverHeld(switched.conversation_id, switched.id, switched.to_session_id!);
     await this.ports.requestSessionEnd(switched.from_session_id);
@@ -311,7 +314,7 @@ export class ConversationService {
 
   private async drainPredecessor(handoff: ConversationHandoffRow, now: number): Promise<boolean> {
     if (await this.ports.sessionActive(handoff.from_session_id) === true) return false;
-    return this.repo.transitionHandoff(handoff.id, "routing_switched",
+    return await this.repo.transitionHandoff(handoff.id, "routing_switched",
       this.transition("routing_switched", "predecessor_drained"), { drained_at: now }, now) !== null;
   }
 
@@ -319,20 +322,20 @@ export class ConversationService {
     const facts = await this.ports.blockerFacts({ sessionId: conversation.owner_session_id, conversationId: conversation.conversation_id });
     const blockers = evaluateHandoffBlockers({
       ...facts,
-      uncertainInputs: this.repo.countInputs(conversation.conversation_id, ["uncertain"]),
+      uncertainInputs: await this.repo.countInputs(conversation.conversation_id, ["uncertain"]),
     });
     if (blockers.length) {
       return this.deliverNow(row, conversation.owner_session_id,
         `交代を保留しました (${describeHandoffBlockers(blockers)})。現在の担当へ依頼として渡しています。解消後にもう一度「次の作業」と送ってください。`);
     }
     const handoffId = `hof_${randomUUID()}`;
-    const started = this.repo.transaction(() => {
-      const moved = this.repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
+    const started = await this.repo.transaction(async (repo) => {
+      const moved = await repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
         state: "handing_off",
         active_handoff_id: handoffId,
       }, now);
       if (!moved) return null;
-      const handoff = this.repo.createHandoff({
+      const handoff = await repo.createHandoff({
         id: handoffId,
         conversationId: conversation.conversation_id,
         fromSessionId: conversation.owner_session_id,
@@ -342,7 +345,7 @@ export class ConversationService {
         correlationId: `handoff:${handoffId}`,
         now,
       });
-      this.repo.transitionInput(row.id, ["received"], "held", { handoffId, targetSessionId: null }, now);
+      await repo.transitionInput(row.id, ["received"], "held", { handoffId, targetSessionId: null }, now);
       return handoff;
     });
     if (!started) {
@@ -360,8 +363,8 @@ export class ConversationService {
     };
   }
 
-  private deliverNow(row: ConversationInputRow, sessionId: string, reply?: string): IngressDecision {
-    const moved = this.repo.transitionInput(row.id, ["received", "held"], "delivering", { targetSessionId: sessionId }, this.ports.now());
+  private async deliverNow(row: ConversationInputRow, sessionId: string, reply?: string): Promise<IngressDecision> {
+    const moved = await this.repo.transitionInput(row.id, ["received", "held"], "delivering", { targetSessionId: sessionId }, this.ports.now());
     if (!moved) return { action: "duplicate" };
     return reply ? { action: "inject", sessionId, inputId: row.id, reply } : { action: "inject", sessionId, inputId: row.id };
   }
@@ -370,16 +373,16 @@ export class ConversationService {
    * 交代を中断して旧担当へ戻す。 routing_switched 以降は呼ばない (停止した担当を
    * 無条件で復活させない)。 保留していた入力は元の順序で旧担当へ渡す。
    */
-  private returnToPredecessor(handoff: ConversationHandoffRow, reason: string, event: Extract<HandoffEvent, "abort" | "fail">): void {
+  private async returnToPredecessor(handoff: ConversationHandoffRow, reason: string, event: Extract<HandoffEvent, "abort" | "fail">): Promise<void> {
     const now = this.ports.now();
     const target = nextHandoffState(handoff.state, event);
     if (!target) return;
-    const closed = this.repo.transaction(() => {
-      const done = this.repo.transitionHandoff(handoff.id, handoff.state, target, { error: reason.slice(0, 500) }, now);
+    const closed = await this.repo.transaction(async (repo) => {
+      const done = await repo.transitionHandoff(handoff.id, handoff.state, target, { error: reason.slice(0, 500) }, now);
       if (!done) return null;
-      const conversation = this.repo.findConversation(handoff.conversation_id);
+      const conversation = await repo.findConversation(handoff.conversation_id);
       if (conversation && conversation.active_handoff_id === handoff.id) {
-        this.repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
+        await repo.compareAndSetConversation(conversation.conversation_id, conversation.version, {
           state: "active",
           active_handoff_id: null,
         }, now);
@@ -387,11 +390,13 @@ export class ConversationService {
       return done;
     });
     if (!closed) return;
-    void this.deliverHeld(handoff.conversation_id, handoff.id, handoff.from_session_id, reason);
+    // 戻した後の受け渡しは呼ぶ側を待たせない。失敗 (DB が閉じた後など) は拾って記録する。
+    void this.deliverHeld(handoff.conversation_id, handoff.id, handoff.from_session_id, reason)
+      .catch((error: unknown) => { log.warn({ err: error, handoffId: handoff.id }, "held input redelivery failed"); });
   }
 
   private async deliverHeld(conversationId: string, handoffId: string, sessionId: string, abortReason?: string): Promise<void> {
-    const held = this.repo.listInputs(conversationId, ["held"]).filter((input) => input.handoff_id === handoffId);
+    const held = (await this.repo.listInputs(conversationId, ["held"])).filter((input) => input.handoff_id === handoffId);
     if (abortReason) {
       await this.ports.deliver({
         sessionId,
@@ -401,7 +406,7 @@ export class ConversationService {
       }).catch(() => "uncertain" as const);
     }
     for (const input of held) {
-      const moved = this.repo.transitionInput(input.id, ["held"], "delivering", { targetSessionId: sessionId }, this.ports.now());
+      const moved = await this.repo.transitionInput(input.id, ["held"], "delivering", { targetSessionId: sessionId }, this.ports.now());
       if (!moved) continue;
       let outcome: DeliveryOutcome;
       try {
@@ -414,12 +419,12 @@ export class ConversationService {
       } catch {
         outcome = "uncertain";
       }
-      this.reportDelivery(input.id, outcome, outcome === "delivered" ? null : "held_delivery");
+      await this.reportDelivery(input.id, outcome, outcome === "delivered" ? null : "held_delivery");
     }
   }
 
   private async resolveConversation(input: ConversationIngressInput, now: number): Promise<ConversationRow | null> {
-    const existing = this.repo.findConversation(buildConversationId(input));
+    const existing = await this.repo.findConversation(buildConversationId(input));
     if (existing) return existing;
     if (!await this.ports.isSidecarParent(input.boundSessionId)) return null;
     return this.repo.ensureConversation({

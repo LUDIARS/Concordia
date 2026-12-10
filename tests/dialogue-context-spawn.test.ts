@@ -33,7 +33,7 @@ describe("dialogue context on department spawn", () => {
   async function qaDepartment() {
     const useCase = await env.useCaseService.create({ name: "技術相談", slug: "tech-qa", format: "qa" });
     if (!useCase.ok) throw new Error("setup failed");
-    env.useCaseCorrections.create({
+    await env.useCaseCorrections.create({
       use_case_id: useCase.useCase.id, subsidiary_id: null, department_id: null, session_id: null,
       source: "webui", question: "DDD の利点", correction: "境界づけられた文脈で用語を揃えられる", author: "",
     });
@@ -167,6 +167,6 @@ describe("dialogue context on department spawn", () => {
       body: JSON.stringify({ correction: "集約は小さく保つ", source: "discord", author: "123456" }),
     });
     expect(response.status).toBe(201);
-    expect(env.useCaseCorrections.list(department.use_case_id!)).toHaveLength(2);
+    expect(await env.useCaseCorrections.list(department.use_case_id!)).toHaveLength(2);
   });
 });

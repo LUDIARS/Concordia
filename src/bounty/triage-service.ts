@@ -23,7 +23,7 @@ import {
 } from "./ports.js";
 import type { BountyReportStatus } from "./report-state.js";
 import { buildBountyTriagePrompt, MAX_TRIAGE_OPEN_REPORTS } from "./triage-prompt.js";
-import { validateBountyTriageResult } from "./triage-result.js";
+import { prefetchDuplicateChain, validateBountyTriageResult } from "./triage-result.js";
 import { BOUNTY_TRIAGE_CALL_NAME } from "./triage-template.js";
 
 export { BOUNTY_TRIAGE_CALL_NAME };
@@ -72,10 +72,10 @@ export class BountyTriageService {
   /** 定期の処理: 起動済みの run を照合し、未起動の報告を起動する。 */
   async tick(): Promise<void> {
     let launched = 0;
-    for (const report of this.deps.ledger.listByStatus(["received"], 50)) {
+    for (const report of await this.deps.ledger.listByStatus(["received"], 50)) {
       if (report.triage_escalated_at !== null) continue;
       if (report.triage_run_id && !(await this.reconcileRun(report))) continue;
-      const current = this.deps.ledger.find(report.id);
+      const current = await this.deps.ledger.find(report.id);
       if (!current || current.status !== "received" || current.triage_run_id) continue;
       if (current.triage_failures >= MAX_TRIAGE_FAILURES) {
         await this.escalate(current);
@@ -89,37 +89,42 @@ export class BountyTriageService {
   /** 仕分けセッションからの結果を受ける。 */
   async acceptResult(input: { sessionId: string; reportId: string; raw: unknown }):
     Promise<{ ok: true; status: BountyReportStatus } | { ok: false; error: BountyTriageError; errors?: string[] }> {
-    const report = this.deps.ledger.find(input.reportId);
+    const report = await this.deps.ledger.find(input.reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     const run = report.triage_run_id ? await this.deps.delegation.findRun(report.triage_run_id) : null;
     // その報告の仕分けとして起動した run のセッションだけ (CC-BOUNTY-INV-01)。
     if (!run || !run.childSessionId || run.childSessionId !== input.sessionId) return { ok: false, error: "not_triage_session" };
     if (report.status !== "received") return { ok: false, error: "not_awaiting_triage" };
 
+    const rawDuplicateOf = input.raw && typeof input.raw === "object" ? (input.raw as Record<string, unknown>).duplicate_of : undefined;
+    const find = await prefetchDuplicateChain(
+      typeof rawDuplicateOf === "string" ? rawDuplicateOf.trim() || null : null,
+      (id) => this.deps.ledger.find(id),
+    );
     const validation = validateBountyTriageResult({
       raw: input.raw,
       report: { id: report.id, project_code: report.project_code },
-      find: (id) => this.deps.ledger.find(id),
+      find,
       registeredProjects: this.deps.projects.registered(),
       companyProjects: await this.deps.projects.companyProjects(report.subsidiary_id),
     });
     const now = this.now();
     if (!validation.ok) {
       const failures = report.triage_failures + 1;
-      this.deps.ledger.update({
+      await this.deps.ledger.update({
         id: report.id,
         expectStatus: "received",
         patch: { triage_failures: failures },
         event: { kind: "triage_result", to_value: `invalid:${validation.errors.join(",")}`, actor_kind: "ai", actor_id: input.sessionId },
       }, now);
       this.deps.log?.warn(`bounty triage result rejected report=${report.id} errors=${validation.errors.join(",")}`);
-      if (failures >= MAX_TRIAGE_FAILURES) await this.escalate(this.deps.ledger.find(report.id) ?? report);
+      if (failures >= MAX_TRIAGE_FAILURES) await this.escalate(await this.deps.ledger.find(report.id) ?? report);
       return { ok: false, error: "invalid_result", errors: validation.errors };
     }
 
     const result = validation.value;
     const to = VERDICT_STATUS[result.verdict]!;
-    const changed = this.deps.ledger.transition({
+    const changed = await this.deps.ledger.transition({
       id: report.id,
       from: "received",
       to,
@@ -143,7 +148,7 @@ export class BountyTriageService {
       event: { kind: "triage_result", actor_kind: "ai", actor_id: input.sessionId },
     }, now);
     if (!changed) return { ok: false, error: "state_changed" };
-    const updated = this.deps.ledger.find(report.id)!;
+    const updated = (await this.deps.ledger.find(report.id))!;
     await this.reply(updated);
     if (to === "accepted") await this.deps.onAccepted(report.id);
     return { ok: true, status: to };
@@ -162,7 +167,7 @@ export class BountyTriageService {
     } else if (!isTerminalRunStatus(run.status)) {
       return false;
     }
-    this.deps.ledger.update({
+    await this.deps.ledger.update({
       id: report.id,
       expectStatus: "received",
       patch: { triage_run_id: null, triage_failures: report.triage_failures + 1 },
@@ -183,7 +188,7 @@ export class BountyTriageService {
     const runId = randomUUID();
     const now = this.now();
     // 先に台帳へ run id を予約する。 起動の応答が失われても、次回は run を照会してから増やす。
-    const reserved = this.deps.ledger.update({
+    const reserved = await this.deps.ledger.update({
       id: report.id,
       expectStatus: "received",
       patch: { triage_run_id: runId, triage_started_at: now },
@@ -195,7 +200,7 @@ export class BountyTriageService {
       candidateProjects: candidates,
       whatHappened: report.what_happened,
       reproSteps: report.repro_steps,
-      openReports: this.deps.ledger.listOpenForProject(project, report.id, MAX_TRIAGE_OPEN_REPORTS).map((row) => ({
+      openReports: (await this.deps.ledger.listOpenForProject(project, report.id, MAX_TRIAGE_OPEN_REPORTS)).map((row) => ({
         id: row.id,
         summary: row.public_title ?? row.public_summary ?? row.what_happened,
       })),
@@ -212,7 +217,7 @@ export class BountyTriageService {
       return true;
     }
     if (!outcome.ok) {
-      this.deps.ledger.update({
+      await this.deps.ledger.update({
         id: report.id,
         expectStatus: "received",
         patch: { triage_run_id: null, triage_failures: report.triage_failures + 1 },
@@ -221,14 +226,14 @@ export class BountyTriageService {
       this.deps.log?.warn(`bounty triage launch failed report=${report.id}: ${outcome.error}`);
       return false;
     }
-    this.deps.ledger.recordEvent(report.id, { kind: "triage_result", to_value: `launched:${runId}`, actor_kind: "system" }, now);
+    await this.deps.ledger.recordEvent(report.id, { kind: "triage_result", to_value: `launched:${runId}`, actor_kind: "system" }, now);
     return true;
   }
 
   private async escalate(report: BountyReportRow, detail?: string): Promise<void> {
     if (report.triage_escalated_at !== null) return;
     const now = this.now();
-    const marked = this.deps.ledger.update({
+    const marked = await this.deps.ledger.update({
       id: report.id,
       patch: { triage_escalated_at: now },
       event: { kind: "triage_result", to_value: "escalated", actor_kind: "system" },
@@ -238,7 +243,7 @@ export class BountyTriageService {
 
   private async reply(report: BountyReportRow): Promise<void> {
     const delivered = await this.deps.notifier.replyToReporter(report, triageReplyMessage(report)).catch(() => false);
-    this.deps.ledger.recordEvent(report.id, {
+    await this.deps.ledger.recordEvent(report.id, {
       kind: "notified", to_value: delivered ? "triage_delivered" : "triage_failed", actor_kind: "system",
     }, this.now());
   }

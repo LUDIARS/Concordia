@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DomainReviewRepo } from "../db/domain-review-repo.js";
 import type { DomainReviewService } from "../domain-review/service.js";
 import { domainReviewRouter } from "./domain-review.js";
 
-function router(service: Partial<DomainReviewService>, posts = new DomainReviewRepo(makeTestDb())) {
+function router(service: Partial<DomainReviewService>, posts = new DomainReviewRepo(testDbPort(makeTestDb()))) {
   return {
     app: domainReviewRouter({ service: service as DomainReviewService, posts }),
     posts,
@@ -210,8 +210,8 @@ describe("POST /v1/domain-review/answers/:id/note-delivery/retry", () => {
 
 describe("GET /v1/domain-review/posts/:id", () => {
   it("投稿と回答を 1 本で読める", async () => {
-    const posts = new DomainReviewRepo(makeTestDb());
-    const stored = posts.recordPost({
+    const posts = new DomainReviewRepo(testDbPort(makeTestDb()));
+    const stored = await posts.recordPost({
       code: "Cc",
       repoPath: "E:/Document/Ars/Concordia",
       anatomiaProjectId: "concordia",
@@ -222,7 +222,7 @@ describe("GET /v1/domain-review/posts/:id", () => {
       messageId: "msg-1",
       questions: ["問い"],
     });
-    posts.recordAnswer({
+    await posts.recordAnswer({
       postId: stored.id,
       kind: "plan-question",
       answeredBy: "discord:42",
@@ -250,11 +250,11 @@ describe("GET /v1/domain-review/posts", () => {
   ];
 
   /** created_at を 1 分刻みで固定して積む。 i が大きいほど新しい。 */
-  function seed(count: number, code: (index: number) => string = () => "Cc") {
+  async function seed(count: number, code: (index: number) => string = () => "Cc") {
     const db = makeTestDb();
-    const posts = new DomainReviewRepo(db);
+    const posts = new DomainReviewRepo(testDbPort(db));
     for (let index = 0; index < count; index += 1) {
-      const stored = posts.recordPost({
+      const stored = await posts.recordPost({
         code: code(index),
         repoPath: "E:/Document/Ars/Concordia",
         anatomiaProjectId: "concordia",
@@ -278,7 +278,7 @@ describe("GET /v1/domain-review/posts", () => {
   }
 
   it("200 で posted_at の新しい順に要約を返す", async () => {
-    const res = await list(seed(3));
+    const res = await list(await seed(3));
     expect(res.status).toBe(200);
     const body = await res.json() as { posts: Array<Record<string, unknown>> };
     expect(body.posts.map((post) => post.posted_at)).toEqual([
@@ -299,7 +299,7 @@ describe("GET /v1/domain-review/posts", () => {
   });
 
   it("レポート本文・問いの本文・Discord の宛先を 1 項目も返さない", async () => {
-    const res = await list(seed(2));
+    const res = await list(await seed(2));
     const text = await res.text();
     const body = JSON.parse(text) as { posts: Array<Record<string, unknown>> };
     for (const post of body.posts) expect(Object.keys(post).sort()).toEqual(LIST_FIELDS);
@@ -309,7 +309,7 @@ describe("GET /v1/domain-review/posts", () => {
   });
 
   it("limit は既定 20 件、上限 100 件に丸める", async () => {
-    const posts = seed(101);
+    const posts = await seed(101);
     const byDefault = await (await list(posts)).json() as { posts: unknown[] };
     expect(byDefault.posts).toHaveLength(20);
     const capped = await (await list(posts, "?limit=500")).json() as { posts: unknown[] };
@@ -319,7 +319,7 @@ describe("GET /v1/domain-review/posts", () => {
   });
 
   it("code で絞り込み、未指定は全プロジェクト、存在しない code は空配列", async () => {
-    const posts = seed(4, (index) => (index % 2 === 0 ? "Cc" : "Br"));
+    const posts = await seed(4, (index) => (index % 2 === 0 ? "Cc" : "Br"));
     const cc = await (await list(posts, "?code=Cc")).json() as { posts: Array<{ code: string }> };
     expect(cc.posts.map((post) => post.code)).toEqual(["Cc", "Cc"]);
     const all = await (await list(posts)).json() as { posts: unknown[] };
@@ -330,14 +330,14 @@ describe("GET /v1/domain-review/posts", () => {
   });
 
   it("長すぎる code は 400", async () => {
-    const res = await list(seed(1), `?code=${"x".repeat(65)}`);
+    const res = await list(await seed(1), `?code=${"x".repeat(65)}`);
     expect(res.status).toBe(400);
   });
 
   it("一覧を読んでも台帳を書き換えない (読み取り専用)", async () => {
-    const posts = seed(2);
-    const before = posts.listByCode(null, 10);
+    const posts = await seed(2);
+    const before = await posts.listByCode(null, 10);
     await list(posts);
-    expect(posts.listByCode(null, 10)).toEqual(before);
+    expect(await posts.listByCode(null, 10)).toEqual(before);
   });
 });

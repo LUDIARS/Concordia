@@ -160,7 +160,7 @@ export interface HarnessSessionApiDeps {
   mainPushAllowlist?: () => string[];
   mentionUserId?: () => string | null;
   /** 開催中のバウンティ企画 (bug-bounty.md §18.5)。 未注入なら企画なし。 */
-  openBountyEvents?: () => OpenBountyEventNotice[];
+  openBountyEvents?: () => Awaitable<OpenBountyEventNotice[]>;
   /**
    * リポ担当への受け渡し (spec/feature/session-auto-succession.md §3.1 02a)。 deny 後に呼び、
    * cwd と作業先のずれによる deny なら担当を準備して、 依頼文の書き方 (または既存担当の案内) を返す。
@@ -508,7 +508,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     const taskRelation = submittedTask?.decided ? "same-task" : analysis.task_relation ?? "unknown";
     if (session_id && !submittedTask?.decided) await deps.taskBranches?.classify(session_id, submittedTask, taskRelation);
     const workflowGuides = workflowGuidance(prompt, analysis.search_tags, {
-      openBountyEvents: deps.openBountyEvents?.() ?? [], project: project ?? null,
+      openBountyEvents: (await deps.openBountyEvents?.()) ?? [], project: project ?? null,
     });
     let verdict = analyzed.verdict;
     let blackbox: Awaited<ReturnType<HarnessBlackboxService["decideIntent"]>> | undefined;

@@ -6,7 +6,7 @@
  * 続けていた。 保持期間を 30 日へ短縮するにあたり、 消す前に zip で残す (neco 指定
  * 2026-08-20) — 参照頻度は低いが、 消えると後から追えない種類のログのため。
  *
- * Cc は `better-sqlite3` の同期 API を使うので、 巨大テーブルへ 1 本の DELETE を投げると
+ * DB の口は SQLite では同じスレッドで同期に動くので、 巨大テーブルへ 1 本の DELETE を投げると
  * その間イベントループが止まる ([[2026-08-09-transcript-frame-event-loop-stall]])。
  * 読み取り・書き出し・削除をチャンクに割り、 チャンク間でループへ制御を返す。
  *
@@ -18,7 +18,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
 import { buildZip } from "../shared/zip-writer.js";
 
@@ -85,7 +85,7 @@ const defaultYield = (): Promise<void> => new Promise<void>((resolve) => { setIm
  * 対象が無ければ何も書かず `{ archived: 0, purged: 0, archivePath: null }` を返す。
  */
 export async function archiveAndPurgeOlderThan(
-  db: Database.Database,
+  db: DbQueryable,
   spec: ArchiveTableSpec,
   cutoffTs: number,
   options: ArchivePurgeOptions,
@@ -96,15 +96,11 @@ export async function archiveAndPurgeOlderThan(
   const now = (options.now ?? (() => new Date()))();
   const yieldToLoop = options.yieldToLoop ?? defaultYield;
 
-  const select = db.prepare(
-    `SELECT rowid AS __rowid, * FROM ${spec.table}
+  const selectSql = `SELECT rowid AS __rowid, * FROM ${spec.table}
      WHERE ${spec.tsExpression} < ? AND rowid > ?
-     ORDER BY rowid LIMIT ?`,
-  );
-  const deleteByRowidRange = db.prepare(
-    `DELETE FROM ${spec.table}
-     WHERE ${spec.tsExpression} < ? AND rowid > ? AND rowid <= ?`,
-  );
+     ORDER BY rowid LIMIT ?`;
+  const deleteByRowidRangeSql = `DELETE FROM ${spec.table}
+     WHERE ${spec.tsExpression} < ? AND rowid > ? AND rowid <= ?`;
 
   const lines: string[] = [];
   const rowIds: number[] = [];
@@ -116,12 +112,12 @@ export async function archiveAndPurgeOlderThan(
     if (remaining <= 0) {
       // 上限に達した。 まだ対象が残っているかだけを 1 行で確かめる。
       // cursor は最後に読んだ rowid なので、 その先に 1 行でもあれば積み残し。
-      truncated = select.all(cutoffTs, cursor, 1).length > 0;
+      truncated = (await db.query(selectSql, [cutoffTs, cursor, 1])).length > 0;
       break;
     }
-    const rows = select.all(cutoffTs, cursor, Math.min(chunkSize, remaining)) as Array<
-      Record<string, unknown> & { __rowid: number }
-    >;
+    const rows = await db.query<Record<string, unknown> & { __rowid: number }>(
+      selectSql, [cutoffTs, cursor, Math.min(chunkSize, remaining)],
+    );
     if (rows.length === 0) break;
     for (const row of rows) {
       const { __rowid, ...rest } = row;
@@ -154,7 +150,7 @@ export async function archiveAndPurgeOlderThan(
   let deleteFrom = 0;
   for (let i = 0; i < rowIds.length; i += chunkSize) {
     const deleteTo = rowIds[Math.min(i + chunkSize, rowIds.length) - 1];
-    const result = deleteByRowidRange.run(cutoffTs, deleteFrom, deleteTo);
+    const result = await db.exec(deleteByRowidRangeSql, [cutoffTs, deleteFrom, deleteTo]);
     purged += Number(result.changes ?? 0);
     deleteFrom = deleteTo;
     await yieldToLoop();

@@ -150,7 +150,7 @@ describe("cron scheduler の外部エージェント分岐", () => {
     const db = makeTestDb();
     try {
       const sweep = vi.fn(async () => result);
-      const mail = createQuaestorMailSweepJob({ prepareMailSweep: createMailSweepExecution(createMailSweepStore(db), sweep) });
+      const mail = createQuaestorMailSweepJob({ prepareMailSweep: createMailSweepExecution(createMailSweepStore(testDbPort(db)), sweep) });
       const ctx = setup({ agents: { [mail.jobName]: "dots" }, specs: [mail] });
       handle = startCronScheduler({ delegationService: ctx.delegationService, dispatchToAgent: ctx.dispatch, now: () => FIRED_AT },
         [job({ name: mail.jobName, call_name: mail.jobName, buildArgs: () => ({ body: "private" }) })]);

@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { applyMigrations } from "./schema.js";
@@ -6,13 +7,13 @@ import { WalksRepo, walkComboKey } from "./walks-repo.js";
 function makeRepo(): WalksRepo {
   const db = new Database(":memory:");
   applyMigrations(db);
-  return new WalksRepo(db);
+  return new WalksRepo(testDbPort(db));
 }
 
 describe("WalksRepo", () => {
-  it("inserts a walk and records the combo key", () => {
+  it("inserts a walk and records the combo key", async () => {
     const repo = makeRepo();
-    const row = repo.insert({
+    const row = await repo.insert({
       team_id: "team-1",
       subsidiary_id: null,
       repo_a: "Pictor",
@@ -23,30 +24,30 @@ describe("WalksRepo", () => {
       run_id: null,
     });
     expect(row.id).toMatch(/^walk_/);
-    repo.setRunId(row.id, "run-9");
-    expect(repo.recentComboKeys(60_000).has("ergo|pictor")).toBe(true);
+    await repo.setRunId(row.id, "run-9");
+    expect((await repo.recentComboKeys(60_000)).has("ergo|pictor")).toBe(true);
   });
 
-  it("excludes combos older than the window", () => {
+  it("excludes combos older than the window", async () => {
     const repo = makeRepo();
-    repo.insert({
+    await repo.insert({
       team_id: null, subsidiary_id: null,
       repo_a: "A", repo_b: "B",
       material_a: "a", material_b: "b",
       combo_key: walkComboKey("A", "B"), run_id: null,
     });
-    expect(repo.recentComboKeys(60_000, Date.now() + 120_000).size).toBe(0);
+    expect((await repo.recentComboKeys(60_000, Date.now() + 120_000)).size).toBe(0);
   });
 
-  it("does not suppress a combo whose delegation never launched", () => {
+  it("does not suppress a combo whose delegation never launched", async () => {
     const repo = makeRepo();
-    repo.insert({
+    await repo.insert({
       team_id: null, subsidiary_id: null,
       repo_a: "A", repo_b: "B",
       material_a: "a", material_b: "b",
       combo_key: walkComboKey("A", "B"), run_id: null,
     });
-    expect(repo.recentComboKeys(60_000).size).toBe(0);
+    expect((await repo.recentComboKeys(60_000)).size).toBe(0);
   });
 
   it("normalizes combo keys order- and case-insensitively", () => {

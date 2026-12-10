@@ -13,7 +13,7 @@
  * @implements SPEC-BOUNTY-WEBUI
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { createBountyActioAdapter } from "../bounty/actio-adapter.js";
 import { createBountyFlow, type BountyFlow } from "../bounty/composition.js";
 import { parseBountyHotfixDailyLimit } from "../bounty/fix-policy.js";
@@ -40,7 +40,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 const BOUNTY_TICK_MS = 2 * 60_000;
 
 export interface BountyRuntimeDeps {
-  db: Database.Database;
+  db: DbQueryable;
   reports: BountyReportsRepo;
   reporters: BountyReportersRepo;
   projectCodes: ProjectCodesRepo;

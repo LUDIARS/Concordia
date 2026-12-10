@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { createPowerShellAudit } from "../db/powershell-audit.js";
 import { isStaffCapabilityAllowed } from "../staff/capability-authorization.js";
 import { bindInputAuthority, parseOwnerPrincipal } from "../staff/owner-principal.js";
@@ -20,7 +20,7 @@ function setup(over: Partial<PowerShellRunnerDeps> = {}, env: NodeJS.ProcessEnv 
   const db = makeTestDb();
   // host_shell は持ち主だけ (名簿の役職は効かない)。 2 人を持ち主にし、 MANAGER は持ち主にしない。
   const owners = bindInputAuthority(parseOwnerPrincipal({ ownerDiscordIds: `${OPERATOR},${OTHER_EXECUTIVE}` }));
-  const audit = createPowerShellAudit(db);
+  const audit = createPowerShellAudit(testDbPort(db));
   const execute = vi.fn(async () => done);
   const runner = createPowerShellRunner({
     hasHostShellRole: (userId) => isStaffCapabilityAllowed(owners, "discord", userId, "host_shell"),
@@ -53,7 +53,7 @@ describe("PowerShell run use case: who may run (CC-PSRUN-01)", () => {
     const { runner, audit, execute } = setup();
     expect(await runner.run(request())).toEqual({ kind: "completed", execution: done });
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ command: "Get-Date", cwd: "C:\\work", timeoutMs: 60_000 }));
-    expect(audit.list(10)).toEqual([expect.objectContaining({
+    expect(await audit.list(10)).toEqual([expect.objectContaining({
       actorPlatform: "discord", actorId: OPERATOR, route: "slash", guildId: "g1", channelId: "c1", messageId: "m1",
       commandText: "Get-Date", verdict: "allowed", status: "completed", exitCode: 0, durationMs: 12, workingDir: "C:\\work",
     })]);
@@ -70,7 +70,7 @@ describe("PowerShell run use case: who may run (CC-PSRUN-01)", () => {
     expect(runner.canRun(request(over))).toBe(false);
     expect((await runner.run(request(over))).kind).toBe("denied");
     expect(execute).not.toHaveBeenCalled();
-    expect(audit.list(10)).toEqual([expect.objectContaining({ verdict: "denied", status: "not_run" })]);
+    expect(await audit.list(10)).toEqual([expect.objectContaining({ verdict: "denied", status: "not_run" })]);
   });
 
   it("denies a designated user who is not the owner", async () => {
@@ -91,7 +91,7 @@ describe("PowerShell run use case: inspection and audit (CC-PSRUN-04 / 06)", () 
     const outcome = await runner.run(request({ command: "Get-Content .env" }));
     expect(outcome).toEqual({ kind: "blocked", categories: ["secret_file"] });
     expect(execute).not.toHaveBeenCalled();
-    const [entry] = audit.list(1);
+    const [entry] = await audit.list(1);
     expect(entry).toMatchObject({ verdict: "blocked", blockCategories: ["secret_file"], commandText: null, commandLength: 16 });
   });
 
@@ -104,14 +104,14 @@ describe("PowerShell run use case: inspection and audit (CC-PSRUN-04 / 06)", () 
     const outcome = await runner.run(request({ command: `Write-Output '${known[0]}'` }));
     expect(JSON.stringify(outcome)).not.toContain(known[0]);
     expect(JSON.stringify(outcome)).not.toContain("hunter2");
-    expect(audit.list(1)[0]!.commandText).toBe("Write-Output '[REDACTED]'");
+    expect((await audit.list(1))[0]!.commandText).toBe("Write-Output '[REDACTED]'");
   });
 
   it("does not execute when the request cannot be recorded", async () => {
     const execute = vi.fn(async () => done);
     const { runner } = setup({
       execute,
-      audit: { record: () => { throw new Error("disk full"); }, finish: () => {}, list: () => [] },
+      audit: { record: () => { throw new Error("disk full"); }, finish: async () => {}, list: async () => [] },
     });
     await expect(runner.run(request())).rejects.toThrow("disk full");
     expect(execute).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("PowerShell run use case: inspection and audit (CC-PSRUN-04 / 06)", () 
     const { runner, audit, execute } = setup();
     expect((await runner.run(request({ command }))).kind).toBe("rejected");
     expect(execute).not.toHaveBeenCalled();
-    expect(audit.list(1)[0]).toMatchObject({ verdict: "rejected", commandLength: length });
+    expect((await audit.list(1))[0]).toMatchObject({ verdict: "rejected", commandLength: length });
   });
 
   it("rejects a missing working folder instead of falling back", async () => {
@@ -146,10 +146,10 @@ describe("PowerShell run use case: inspection and audit (CC-PSRUN-04 / 06)", () 
   it("records timeouts and start failures", async () => {
     const timedOut = setup({ execute: async () => ({ ...done, exitCode: null, timedOut: true }) });
     await timedOut.runner.run(request());
-    expect(timedOut.audit.list(1)[0]).toMatchObject({ status: "timed_out", exitCode: null });
+    expect((await timedOut.audit.list(1))[0]).toMatchObject({ status: "timed_out", exitCode: null });
     const failing = setup({ execute: async () => { throw new Error("spawn ENOENT"); } });
     expect(await failing.runner.run(request())).toEqual({ kind: "failed", reason: "spawn ENOENT" });
-    expect(failing.audit.list(1)[0]).toMatchObject({ status: "error" });
+    expect((await failing.audit.list(1))[0]).toMatchObject({ status: "error" });
   });
 });
 

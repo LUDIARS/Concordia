@@ -14,13 +14,13 @@ const MAX_LIMIT = 200;
 
 export function powerShellAuditRouter(audit: Pick<PowerShellAudit, "list">): Hono {
   const app = new Hono();
-  app.get("/audit", (c) => {
+  app.get("/audit", async (c) => {
     const raw = c.req.query("limit");
     const limit = raw === undefined ? DEFAULT_LIMIT : Number(raw);
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
       return c.json({ error: `limit must be an integer between 1 and ${MAX_LIMIT}` }, 400);
     }
-    return c.json({ items: audit.list(limit) });
+    return c.json({ items: await audit.list(limit) });
   });
   return app;
 }

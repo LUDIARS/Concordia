@@ -68,7 +68,7 @@ export class BountyFixService {
 
   /** 権限者の再試行 (WebUI)。 失敗の種類を問わずもう一度作る。 */
   async retryTask(reportId: string): Promise<{ ok: true; created: boolean } | { ok: false; error: BountyFixError }> {
-    const report = this.deps.ledger.find(reportId);
+    const report = await this.deps.ledger.find(reportId);
     if (!report) return { ok: false, error: "report_not_found" };
     if (report.status !== "accepted") return { ok: false, error: report.actio_task_ref ? "task_exists" : "not_accepted" };
     const created = await this.ensureTask(reportId);
@@ -79,20 +79,20 @@ export class BountyFixService {
   /** 定期の処理: Actio の再試行、hotfix の run の照合、PR の記録。 */
   async tick(): Promise<void> {
     const now = this.now();
-    for (const report of this.deps.ledger.listByStatus(["accepted"], 50)) {
+    for (const report of await this.deps.ledger.listByStatus(["accepted"], 50)) {
       const retryable = report.actio_task_error === null
         || RETRYABLE_ACTIO_ERRORS.some((code) => report.actio_task_error!.startsWith(`${code}:`));
       if (!retryable) continue;
       if (report.actio_task_attempted_at !== null && now - report.actio_task_attempted_at < ACTIO_RETRY_INTERVAL_MS) continue;
       await this.onAccepted(report.id);
     }
-    for (const report of this.deps.ledger.listByStatus(["fixing"], 50)) await this.reconcileHotfix(report);
-    for (const report of this.deps.ledger.listByStatus(["fix_pending"], 100)) this.recordBacklogPr(report);
+    for (const report of await this.deps.ledger.listByStatus(["fixing"], 50)) await this.reconcileHotfix(report);
+    for (const report of await this.deps.ledger.listByStatus(["fix_pending"], 100)) await this.recordBacklogPr(report);
   }
 
   /** Actio のタスクを作る。 作れたら true。 */
   private async ensureTask(reportId: string): Promise<boolean> {
-    const report = this.deps.ledger.find(reportId);
+    const report = await this.deps.ledger.find(reportId);
     if (!report || report.status !== "accepted" || report.actio_task_ref || !report.project_code) return false;
     const now = this.now();
     const task = buildBountyFixTask(report);
@@ -109,10 +109,10 @@ export class BountyFixService {
       outcome = { ok: false, error: "actio_unavailable", detail: (error as Error).message };
     }
     if (!outcome.ok) {
-      this.recordTaskFailure(report, outcome.error, outcome.detail, now);
+      await this.recordTaskFailure(report, outcome.error, outcome.detail, now);
       return false;
     }
-    const changed = this.deps.ledger.transition({
+    const changed = await this.deps.ledger.transition({
       id: report.id,
       from: "accepted",
       to: "fix_pending",
@@ -122,9 +122,9 @@ export class BountyFixService {
     return changed;
   }
 
-  private recordTaskFailure(report: BountyReportRow, error: BountyActioError, detail: string, now: number): void {
+  private async recordTaskFailure(report: BountyReportRow, error: BountyActioError, detail: string, now: number): Promise<void> {
     const message = `${error}:${detail.replace(/\s+/gu, " ").slice(0, 300)}`;
-    this.deps.ledger.update({
+    await this.deps.ledger.update({
       id: report.id,
       expectStatus: "accepted",
       patch: { actio_task_error: message, actio_task_attempted_at: now },
@@ -134,7 +134,7 @@ export class BountyFixService {
   }
 
   private async maybeHotfix(reportId: string): Promise<void> {
-    const report = this.deps.ledger.find(reportId);
+    const report = await this.deps.ledger.find(reportId);
     if (!report || !report.project_code) return;
     const now = this.now();
     const decision = decideBountyHotfix({
@@ -144,7 +144,7 @@ export class BountyFixService {
       revisorWorkflow: this.deps.projects.revisorWorkflow(report.project_code),
       actioTaskRef: report.actio_task_ref,
       hotfixStartedAt: report.hotfix_started_at,
-      hotfixesToday: this.deps.ledger.countHotfixesSince(report.project_code, startOfDay(now)),
+      hotfixesToday: await this.deps.ledger.countHotfixesSince(report.project_code, startOfDay(now)),
       dailyLimit: this.deps.hotfixDailyLimit(),
     });
     if (!decision.ok) return;
@@ -152,7 +152,7 @@ export class BountyFixService {
     if (!cwd) return;
     const runId = randomUUID();
     // 予約と遷移を先に書く。 起動の結果が失われても、同じ報告の hotfix を二重に起動しない。
-    const reserved = this.deps.ledger.transition({
+    const reserved = await this.deps.ledger.transition({
       id: report.id,
       from: "fix_pending",
       to: "fixing",
@@ -187,28 +187,28 @@ export class BountyFixService {
       await this.returnToPending(report.id, report.hotfix_run_id, "run_not_found");
       return;
     }
-    const pr = run.childSessionId ? this.deps.prs.prOfSession(run.childSessionId, report.project_code) : null;
+    const pr = run.childSessionId ? await this.deps.prs.prOfSession(run.childSessionId, report.project_code) : null;
     if (pr) {
-      this.recordPr(report, "fixing", pr);
+      await this.recordPr(report, "fixing", pr);
       return;
     }
     if (isTerminalRunStatus(run.status)) await this.returnToPending(report.id, report.hotfix_run_id, `run_${run.status}_without_pr`);
   }
 
   /** バックログの修正: タスクを持つセッションが出した PR を記録する。 */
-  private recordBacklogPr(report: BountyReportRow): void {
+  private async recordBacklogPr(report: BountyReportRow): Promise<void> {
     if (!report.actio_task_ref || !report.project_code || report.fix_pr) return;
-    for (const sessionId of this.deps.prs.sessionsOfTask(report.actio_task_ref)) {
-      const pr = this.deps.prs.prOfSession(sessionId, report.project_code);
+    for (const sessionId of await this.deps.prs.sessionsOfTask(report.actio_task_ref)) {
+      const pr = await this.deps.prs.prOfSession(sessionId, report.project_code);
       if (pr) {
-        this.recordPr(report, "fix_pending", pr);
+        await this.recordPr(report, "fix_pending", pr);
         return;
       }
     }
   }
 
-  private recordPr(report: BountyReportRow, from: "fixing" | "fix_pending", pr: string): void {
-    this.deps.ledger.transition({
+  private async recordPr(report: BountyReportRow, from: "fixing" | "fix_pending", pr: string): Promise<void> {
+    await this.deps.ledger.transition({
       id: report.id,
       from,
       to: "fix_submitted",
@@ -218,7 +218,7 @@ export class BountyFixService {
   }
 
   private async returnToPending(reportId: string, runId: string, reason: string): Promise<void> {
-    const changed = this.deps.ledger.transition({
+    const changed = await this.deps.ledger.transition({
       id: reportId,
       from: "fixing",
       to: "fix_pending",

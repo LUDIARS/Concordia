@@ -28,7 +28,7 @@ export interface ConfirmApiDeps {
 export function confirmRouter(deps: ConfirmApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => c.json({ confirms: deps.service.list() }));
+  app.get("/", async (c) => c.json({ confirms: await deps.service.list() }));
 
   app.post("/:action{start|ok|ng}", async (c) => {
     const action = c.req.param("action") as "start" | "ok" | "ng";

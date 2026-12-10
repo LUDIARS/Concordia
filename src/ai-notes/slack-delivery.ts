@@ -35,7 +35,7 @@ function receipt(target: SlackDestination, messageId: string): Receipt {
     message_url: `https://app.slack.com/client/${target.team_id}/${target.channel_id}?message_ts=${messageId}` };
 }
 
-export async function sendSlackPublication(deps: SlackPublicationDeps, row: Publication & { target: SlackDestination }, ownsAttempt: () => boolean): Promise<SendResult> {
+export async function sendSlackPublication(deps: SlackPublicationDeps, row: Publication & { target: SlackDestination }, ownsAttempt: () => Promise<boolean>): Promise<SendResult> {
   let writing = false;
   try {
     const get = request(deps);
@@ -45,7 +45,7 @@ export async function sendSlackPublication(deps: SlackPublicationDeps, row: Publ
       is_im: z.boolean().optional(), is_mpim: z.boolean().optional() }) }).parse(await get("conversations.info", { channel: row.target.channel_id }));
     if (channel.id !== row.target.channel_id || channel.is_im || channel.is_mpim) throw new DeliveryFault("slack_channel_required");
     if (!channel.is_member || channel.is_archived) throw new DeliveryFault("slack_channel_unavailable");
-    if (!ownsAttempt()) throw new DeliveryFault("delivery_claim_lost");
+    if (!await ownsAttempt()) throw new DeliveryFault("delivery_claim_lost");
     writing = true;
     const result = z.object({ channel: z.string(), ts: z.string().regex(/^\d{10,}\.\d{6}$/) }).parse(await get("chat.postMessage", undefined, {
       channel: row.target.channel_id, text: slackNotice(row), mrkdwn: false, parse: "none", link_names: false,

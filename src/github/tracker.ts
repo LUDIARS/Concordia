@@ -187,7 +187,7 @@ export function findLocalPrForRun(
 async function advanceIssueRunsOnce(deps: TrackerDeps): Promise<void> {
   // Dispatch recovery uses only local SQLite correlation. A Revisor outage must not delay
   // binding a child id or surfacing an unknown launch outcome.
-  const dispatching = deps.runs.list({
+  const dispatching = await deps.runs.list({
     statuses: ["queued", "dispatching", "dispatch_unknown"],
     limit: 200,
   });
@@ -216,7 +216,7 @@ async function advanceIssueRunsOnce(deps: TrackerDeps): Promise<void> {
     await applyMarkTransition(deps, run, transition);
   }
 
-  const active = deps.runs.list({ statuses: ["running", "pr_submitted", "review_passed"], limit: 200 });
+  const active = await deps.runs.list({ statuses: ["running", "pr_submitted", "review_passed"], limit: 200 });
   if (active.length === 0) return;
   const localPrs = await deps.listLocalPrs();
 
@@ -235,7 +235,7 @@ async function advanceIssueRunsOnce(deps: TrackerDeps): Promise<void> {
       continue;
     }
 
-    const passed = deps.runs.updateIfStatus(run.id, run.status, {
+    const passed = await deps.runs.updateIfStatus(run.id, run.status, {
       status: "review_passed",
       ...(localPr ? { localPrId: localPr.id } : {}),
     });
@@ -251,7 +251,7 @@ async function applyMarkTransition(
 ): Promise<void> {
   if (transition.kind !== "mark") return;
   const detail = transition.detail === null ? null : sanitizeGithubPublicText(transition.detail);
-  const updated = deps.runs.updateIfStatus(run.id, run.status, {
+  const updated = await deps.runs.updateIfStatus(run.id, run.status, {
     status: transition.status,
     detail,
     ...(transition.delegationRunId ? { delegationRunId: transition.delegationRunId } : {}),

@@ -793,4 +793,22 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
   (§12.2 の表) に配る。 読むだけのプロセスには読み取り専用の資格情報。
 - C-10 (データを写す): SQLite の本体の DB と 4 つの別の保管庫を Postgres へ写す道具。 写した後に IDENTITY の sequence を
   `setval` で合わせる。 GLab-UnityHub の時刻の列は文字から `timestamptz` に直す。 意思決定の記録 (§15.5) は写さない
-  (SQLite に残す)。
+  (SQLite に残す)。 → §16 で入れた。
+
+## 16. データの写し (移行の C-10)
+
+- 道具は `tools/db-copy.mjs` (本体は `src/db/copy/`)。 決まりは [db-copy](../feature/db-copy.md)。 運用者が手で走らせ、
+  サービスのコードからは呼ばない。 写す先は pg-local の作業用の DB だけ (pg-test のロールの URL と、 サービスの
+  `CONCORDIA_DATABASE_URL` と同じ DB は断る)。
+- 本体の DB と 4 つの別の保管庫 (§12。 観測は `concordia-cloud-artifact` の置き場のファイル) を、 同じ DB の既定のスキーマと
+  保管庫ごとのスキーマへ写す。 表と列は台帳を全部当てた SQLite から作る (baseline と同じ元。 §15.7)。
+- 写した後に IDENTITY の sequence を `setval` で合わせる (AUTOINCREMENT の表は `sqlite_sequence` の使った番号も含める)。
+  `rowid` を SQL に書く表で rowid の別名が無い表は、 SQLite の rowid を Postgres の `rowid` の列へそのまま写す。
+- GLab-UnityHub の時刻は、 正規形 (`toISOString`) でない行が 1 つでもあれば `non_canonical_time` で報告して写さない。
+- 比べ方は正規化したハッシュ (JSON の鍵を並べ替える・並べ方を DB に頼らない) なので、 §15.1 の残した違い (NULL の並び・
+  `LIKE` の大小文字・jsonb の鍵の順番) で写しの確かめが食い違わない。
+- SQLite だけの印 (台帳・`schema_meta` の `version` と `retention.last_success_at`・`sqlite_sequence`・意思決定の記録) の扱いは
+  db-copy.md の SPEC-DB-COPY-TABLES。
+- C-11 への引き継ぎ: 毎晩の比較は `verifyStore` (`src/db/copy/copy-engine.ts`) の正規化したハッシュを使える。 切り替え後に
+  SQLite へ戻すときは `reverse` で新しいファイルを作る。 本体の DB の SQLite にある意思決定の記録 (§15.5) は、 Postgres へ
+  切り替えると手元の `concordia-blackbox.sqlite` に移るが、 今の記録を移す道具はまだ無い (C-11/C-12 で決める)。

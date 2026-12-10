@@ -5,7 +5,7 @@
  * baseline-generator.ts で Postgres の文にする。 作った文は `baselines/*.ts` に凍結し、 道具
  * (`tools/generate-postgres-baselines.mts`) が書き直し、 テスト (baselines.test.ts) が食い違いを見つける。
  *
- * 実行時には読まない (道具とテストだけ)。
+ * 実行時には読まない (道具とテストだけ。 写しの道具 src/db/copy/ も同じ設定で表と列の型を読む)。
  *
  * SRP: 元の台帳と作り方の設定だけ。
  */
@@ -70,7 +70,8 @@ const GLAB_TIME_COLUMNS: readonly string[] = [
   "glab_unity_spec_drafts.created_at", "glab_unity_spec_drafts.updated_at",
 ];
 
-const SIDE_MIGRATIONS = {
+/** 別の保管庫の SQLite の台帳。 */
+export const SIDE_STORE_SQLITE_MIGRATIONS = {
   cloud_observation: OBSERVATION_MIGRATIONS,
   cloud_aws: AWS_JOURNAL_MIGRATIONS,
   cloud_colab: COLAB_JOURNAL_MIGRATIONS,
@@ -83,6 +84,11 @@ const SIDE_OPTIONS: Record<SideStoreName, BaselineOptions> = {
   cloud_colab: {},
   glab_unity_hub: { columnTypes: Object.fromEntries(GLAB_TIME_COLUMNS.map((column) => [column, "timestamptz"])) },
 };
+
+/** baseline の作り方の設定 (rowid の列を足す表・列の型の上書き・式の索引)。 */
+export function baselineOptionsFor(target: BaselineTargetName): BaselineOptions {
+  return target === "concordia" ? CONCORDIA_OPTIONS : SIDE_OPTIONS[target];
+}
 
 export const BASELINE_TARGETS: readonly BaselineTargetName[] = Object.freeze(["concordia", "cloud_observation", "cloud_aws", "cloud_colab", "glab_unity_hub"]);
 
@@ -97,7 +103,7 @@ export async function buildBaseline(target: BaselineTargetName): Promise<string[
       db.close();
     }
   }
-  const port = await openSideDb(target, SIDE_MIGRATIONS[target], { path: ":memory:" });
+  const port = await openSideDb(target, SIDE_STORE_SQLITE_MIGRATIONS[target], { path: ":memory:" });
   try {
     return postgresBaselineStatements(legacySqliteDatabase(port), SIDE_OPTIONS[target]);
   } finally {

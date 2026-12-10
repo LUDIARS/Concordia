@@ -89,6 +89,7 @@ const log = createChildLogger("delegation/service");
 import { selectDelegationModel, modelTier, type ModelQuota, type ModelCandidate } from "./model-tier-policy.js";
 import { buildRoleMap, type RoleMap } from "../model-catalog/role-map.js";
 import { resolveTemplateModel } from "../model-catalog/template-model-role.js";
+import { contractModelOverrides } from "../contract/delegation-model-scope.js";
 import { rerouteOpusToAgy } from "./opus-agy-reroute.js";
 import { OPUS_AGY_TEMPLATE_IDENTITY } from "./opus-agy-identity.js";
 import type { Awaitable } from "../shared/awaitable.js";
@@ -263,12 +264,25 @@ export class DelegationService {
     };
     const def = await resolveActive(tpl);
     if (!def) return { ok: false, error: `template is inactive: ${input.call_name}` };
+    const { parent_model_contract: parentContract, ...invocation } = input;
+    if (parentContract) {
+      invocation.overrides = {
+        ...invocation.overrides,
+        ...contractModelOverrides(
+          parentContract.terms,
+          parentContract.provider,
+          invocation.overrides?.provider ?? def.target_provider,
+          invocation.overrides,
+          def.model,
+        ),
+      };
+    }
     // 旧 call_name (別名) で呼ばれても、起動先・prompt・env には改名後の名前を使う (spec/feature/model-role-map.md MRM-TPL-06)。
-    const launchDef = await this.rerouteOpus(def, input, async () => {
+    const launchDef = await this.rerouteOpus(def, invocation, async () => {
       const target = await this.deps.repo.findTemplateByCallName(OPUS_AGY_TEMPLATE_IDENTITY.callName);
       return target ? resolveActive(target) : null;
     });
-    return this.runDefinition(launchDef, { ...input, call_name: launchDef.call_name });
+    return this.runDefinition(launchDef, { ...invocation, call_name: launchDef.call_name });
   }
 
   /** Opus の起動要求を、 agy の Claude 枠が残っていれば agy の Opus テンプレートへ入れ替える。 */

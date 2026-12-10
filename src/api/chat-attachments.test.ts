@@ -24,7 +24,8 @@ async function fixture() {
   return { app, attach, dir };
 }
 
-describe("recorded chat attachment preview", () => {
+// 各 test が fixture() で DB を作り全 migration を流すため、 審査の並列負荷では既定 5 秒を超える。
+describe("recorded chat attachment preview", { timeout: 30_000 }, () => {
   it("lists only the selected session and keeps local paths private", async () => {
     const { app, attach, dir } = await fixture();
     const row = await attach("資料.md", "# 日本語");

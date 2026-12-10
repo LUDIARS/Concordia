@@ -54,7 +54,6 @@ import { isWaitOnlyPartial, notifiedStatus, runAfterRecorded } from "../delegati
 import { planUnmetAcceptance } from "../delegation/unmet-acceptance.js";
 import type { AugurAcceptanceItem } from "../delegation/augur-acceptance.js";
 import { parseContractMetadata } from "../contract/schema.js";
-import { contractModelOverrides } from "../contract/delegation-model-scope.js";
 import { contractAppliesToDelegation } from "../contract/delegation-target-scope.js";
 import { resolveDelegationWorkTarget } from "../contract/delegation-explicit-target.js";
 import { delegationBranchSource } from "../delegation/auto-branch-name.js";
@@ -819,16 +818,6 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     // 呼び出し側が親の作業リポ外の cwd を明示した委託には、 親の作業契約を持ち込まない (Actio 442bd0cc)。
     const contract = parentSession && contractAppliesToDelegation(parentSession.repo_path, parsed.data.cwd)
       ? parseContractMetadata(parentSession.metadata ?? null) : null;
-    // 契約の model / effort は親と同じ provider 系統の委託にだけ入れる (Actio 042b0e71)。
-    const delegationProvider = parsed.data.overrides?.provider
-      ?? (await deps.repo.findTemplateByCallName(parsed.data.call_name))?.target_provider
-      ?? null;
-    const contractModel = contractModelOverrides(
-      contract,
-      parentSession?.provider ?? null,
-      delegationProvider,
-      parsed.data.overrides,
-    );
     // 呼び出し側の明示 (cwd / branch / worktree) は契約に勝ち、 契約は未指定だけを埋める (Actio 31556a85)。
     const workTarget = resolveDelegationWorkTarget({
       explicit: { cwd: parsed.data.cwd, branch: parsed.data.branch, worktree: parsed.data.worktree },
@@ -849,7 +838,11 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       origin: HTTP_DELEGATION_ORIGIN,
       spawn: parsed.data.spawn,
       options: parsed.data.options,
-      overrides: contract ? { ...parsed.data.overrides, ...contractModel } : parsed.data.overrides,
+      overrides: parsed.data.overrides,
+      ...(contract ? { parent_model_contract: {
+        provider: parentSession?.provider ?? null,
+        terms: { model: contract.model, effort: contract.effort },
+      } } : {}),
       parent_session_id: parentSessionId,
       subsidiary_id: parsed.data.subsidiary_id ?? null,
       actio_team_id: parsed.data.actio_team_id ?? null,

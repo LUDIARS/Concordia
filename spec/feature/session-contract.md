@@ -45,11 +45,16 @@ updated: 2026-08-13
    決定論終了の判定は、
    それぞれ独自に推測せず `session_contract` を参照する。 条件の正本を 1 箇所にする。
    ただし契約の model / effort は親セッションの provider 向けの値なので、delegation invoke は
-   親セッションと委託先 (overrides.provider、無ければテンプレートの target_provider) が同じ
-   provider 系統 (claude 同士 / codex 同士、`modelReviewProvider` で正規化) のときだけ適用する。
+   親セッションと委託先 (overrides.provider、無ければ拠点・プラットフォーム設定を反映したテンプレートの
+   target_provider) が同じ provider 系統 (claude 同士 / codex 同士、`modelReviewProvider` で正規化)
+   のときだけ適用する。
    系統が違う・判定できない委託には呼び出し側の指定 (無ければテンプレート既定) を使う
    (Claude 親から Codex テンプレートへ `--model claude-opus-5-5` が渡り 400 で止まった、Actio 042b0e71。
    `src/contract/delegation-model-scope.ts`、**Requirement ID: `SPEC-CONTRACT-MODEL-SAME-PROVIDER`**)。
+   モデルの指定順は呼び出し元の `overrides.model` (明示的な `null` を含む)、有効なテンプレートの
+   モデル、同系統の親契約。これにより Opus の親が `sonnet` を選んだ場合は、テンプレートの
+   `sonnet` を役割マップに渡す。親契約の effort は引き続き同系統の場合に適用する
+   (Actio `actio:2383f6f4-cd9b-47c9-960a-28e809dafd62`、UX-CC-AD-W1 / AD-S1、CC-INV-01)。
    また、呼び出し側が親セッションの作業リポ (`repo_path`) の外の `cwd` を明示した委託には、
    契約 (work_location / work_branch / model / effort) を一切適用しない。親が別リポで作った契約が
    明示した作業先・ブランチ・worktree・モデルを上書きし、子が親のリポ・親のブランチで起動した

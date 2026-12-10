@@ -56,13 +56,15 @@ describe("/v1/desk", () => {
     expect((await response.json()).request).toMatchObject({ origin: "discord", requester: "999", provider: "claude" });
   });
 
+  // 拒否された入力は何も書き込まないので、 有効な desk は 1 つを使い回す (DB 作成ごとに全 migration が走り重い)。
   it("rejects bad input, disabled desk and unknown ids", async () => {
-    expect((await setup().post({ client_request_id: "x", body: "a" })).status).toBe(400);
-    expect((await setup().post({ client_request_id: "abcdefgh-1", request_key: "discord:1:2", body: "a" })).status).toBe(400);
-    expect((await setup().post({ client_request_id: "abcdefgh-1", body: "   " })).status).toBe(400);
+    const { app, post } = setup();
+    expect((await post({ client_request_id: "x", body: "a" })).status).toBe(400);
+    expect((await post({ client_request_id: "abcdefgh-1", request_key: "discord:1:2", body: "a" })).status).toBe(400);
+    expect((await post({ client_request_id: "abcdefgh-1", body: "   " })).status).toBe(400);
     expect((await setup(false).post({ client_request_id: "abcdefgh-1", body: "a" })).status).toBe(503);
-    expect((await setup().app.request("/requests/none")).status).toBe(404);
-  });
+    expect((await app.request("/requests/none")).status).toBe(404);
+  }, 30_000);
 
   it("shows the session links and cards on the detail once the request runs", async () => {
     const { app, post, service } = setup();

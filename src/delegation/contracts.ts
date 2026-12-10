@@ -7,6 +7,7 @@ import type { DelegationRuntimeOptions } from "../control/provider-preset.js";
 import type { DelegationRunRow } from "../db/delegation-repo.js";
 import type { EffortTaskBucket } from "./effort-policy.js";
 import type { SpawnWorktreeState } from "../control/spawn-target.js";
+import type { ParentDelegationModelContract } from "../contract/delegation-model-scope.js";
 import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
 
 export interface DelegationDefinition {
@@ -72,6 +73,8 @@ export interface InvokeInput {
     reasoning_effort?: string;
   };
   parent_session_id?: string | null;
+  /** Internal parent contract from the invoke route, applied to the scoped template. */
+  parent_model_contract?: ParentDelegationModelContract;
   /** /v1/delegation/invoke が parent session contract から解決した branch。 */
   contract_branch?: string;
   branch?: string;

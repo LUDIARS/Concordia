@@ -55,7 +55,7 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 |---|---|---|
 | 委託の起動 | `DelegationService` の `runDefinition` で `refuseLaunch` (本番は `personalContractDelegationGate`) が `origin !== "self"` を断る。run 行を作らず、spawn もしない。prompt を作るだけ (`spawn: false`) は対象外 | `src/delegation/service.ts`、配線は `src/bootstrap/core.ts`・`src/chat-worker.ts`・`src/workflow-worker.ts` |
 | セッションの起動 | `SpawnRequest.origin` は必須。`spawnSession` は cwd の検証より前に `self` 以外を断る。型を外れて `origin` が無い要求も断る (fail-closed)。委託の launcher は run の起点を必ず渡す (キューから後で起動する run も同じ判定を通る) | `src/control/spawner.ts`、`src/delegation/launcher.ts` |
-| 走っているセッションへの inject | inject の関所 (`eventBus.registerInjectGate`) で、許可リストの出所だけを個人契約のセッションへ渡す。関所は HTTP の listen より前に登録する (起動直後の inject も通さない) | `src/bootstrap/core.ts` (`personalContractInjectAllowed`) |
+| 走っているセッションへの inject | inject の関所 (`eventBus.registerInjectGate`) で、許可リストの出所だけを個人契約のセッションへ渡す。Lictor に接続したセッションには掛けない ([Lictor に接続したセッション](#lictor-に接続したセッション))。関所は HTTP の listen より前に登録する (起動直後の inject も通さない) | `src/bootstrap/core.ts` (`personalContractInjectAllowed`・`sessionExemptFromInjectGate`) |
 | HTTP の委託 API | `/v1/delegation/invoke` は人間の操作を確かめる手段が無い (C8) ので、body によらず `self-automation` として扱う | `src/api/delegation.ts` (`HTTP_DELEGATION_ORIGIN`) |
 
 ### 入口ごとの起点
@@ -99,6 +99,16 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 | `auto:launch-brief-notice`・`auto:relictor-handoff`・`auto:handover-handoff`・`handover-handoff-request`・`handover-handoff-request-enter` (プロセス内) | 持ち主の引継ぎ・再起動の配信。引継ぎは起点の判定を通った操作だけが起こす |
 
 渡さないもの (例): `auto:goal-and-go`・`auto:stall-nudge`・`auto:delegation-watchdog`・言語ガード・管制・お伺い・`delegation:*`・`taskflow:*`・コンパクションの文脈の再注入 (`phase-compaction:*`)・`relay-human:*`・Revisor の通知・`reaction-workflow`・`bug-bounty`・経営・エラー自動修正・テスト交通整備・スキルの配信 (`discord:cc-skill`)・出所の無い inject。
+
+### Lictor に接続したセッション
+
+Lictor に接続したセッションは正規の経路として扱い、inject の関所を掛けない (2026-12-10 持ち主の判断)。
+
+- 対象: `metadata.wrapped_by = "lictor"` のセッション。端末を包む wrap (`lictor claude` など) と、Remote Control で起動したセッションへの後付け (attach。Lictor `spec/feature/bridge-session-attach.md`) の両方。
+- 許可リストに無い出所 (Revisor の結果・Goal & Go の自動継続・停滞時の注入・委託の状態の通知など) も、ほかの関所 (継続の関所・質問待ちの保留など) を通れば届く。
+- 判定は `sessionExemptFromInjectGate` (`src/personal-contract/session-contract.ts`)。宛先が見つからないときは関所を掛ける (fail-closed)。
+- 変えないもの: セッション・委託の起動の関所、許可応答と回答の受け口、Genius の自動回答 (`unattendedInputAllowed`)、連合の拠点の受け口 (`runsOnPersonalContract`)。これらは個人契約かどうか (`sessionRunsOnPersonalContract`) で決めたまま。
+- `stalled-session-nudge` などの既定 OFF の機能は既定のまま。関所が外れても、機能を ON にしない限り送られない。
 
 ### 許可応答と回答の受け口
 
@@ -167,7 +177,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 
 - プロジェクトを持たない相談部署への起動は、相談として API で起動するか (`projectlessConsult.kind === "consult-workspace"`) が決まってから判定する。API で起動するものは起点で断らない。依頼者は T9b の受付の控え (`consult_intake_voucher`) で確かめ、HTTP の本文が名乗る ID は信用しない (T9b)。
 - API で起動しない要求 (相談部署でない部署、作業領域を指定して CLI に落ちる要求) は、ほかの起動と同じく起点で断る。
-- inject の関所は個人契約の CLI セッションにだけ掛ける。`consult-api` のセッションと、Cc が別アカウントの印 (`metadata.account = "separate"`) を付けたセッションは対象外 (`targetRunsOnSeparateAccount`)。`consult-api` への続きの発言は、T9b の仕組み (登録した相談依頼者の発言だけを API へ渡す、`consult-api-runner`) が絞る。この経路は eventBus の購読で受けるので、T9a の関所 (`canDeliverInject`) の判定に左右されない。
+- inject の関所は個人契約の CLI セッションにだけ掛ける。`consult-api` のセッションと、Cc が別アカウントの印 (`metadata.account = "separate"`) を付けたセッションは対象外 (`targetRunsOnSeparateAccount`)。Lictor に接続したセッションも対象外 (上の「Lictor に接続したセッション」)。`consult-api` への続きの発言は、T9b の仕組み (登録した相談依頼者の発言だけを API へ渡す、`consult-api-runner`) が絞る。この経路は eventBus の購読で受けるので、T9a の関所 (`canDeliverInject`) の判定に左右されない。
 - HTTP から `discord:` の出所で続きの発言を渡すには、ほかのセッションと同じく内部トークンが要る (Discord の Bot は付けて送る)。
 
 ## 委託 (delegation) の扱い
@@ -196,6 +206,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 - `tests/projectless-consult-spawn.test.ts`: 持ち主でない依頼者の相談も API の相談として起動し、相談でない部署への同じ依頼は起点で断る。
 - `tests/personal-contract-launch-routes.test.ts`: 断った要求は依頼者の記録を書かない。
 - `src/federation/remote-session-site-parity.test.ts`・`src/personal-contract/session-contract.test.ts`: 本社からの返信・回答は、持ち主の ID の出所でも個人契約のセッションへ渡らず、断りは 1 回だけ返る。consult-api と別アカウントのセッションは個人契約ではない。
+- `src/personal-contract/session-contract.test.ts` (`sessionExemptFromInjectGate`): Lictor に接続したセッション (wrap・attach) は inject の関所の対象外。Lictor の無い個人契約のセッションと見つからない宛先には掛ける。
 - `src/api/sessions/qa-actor.test.ts`・`tests/personal-contract-launch-routes.test.ts`: 許可応答と回答は、管理トークンか、内部トークン付きで持ち主が押した要求だけを受ける。
 - `src/federation/session-mirror.test.ts`: 映した投稿への本社からの返信・回答も、個人契約のセッションへは渡らない。
 - `src/shared/internal-actor-token.test.ts`: env が無ければ本体は 32 バイトの乱数でトークンを作り env に入れない。作った値で同じプロセスの Bot の要求が照合を通る。env があればそれを使って env から消す。env の値なしの chat-worker は照合に落ち、起動ログの警告で分かる。

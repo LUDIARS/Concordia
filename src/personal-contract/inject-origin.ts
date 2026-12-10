@@ -145,8 +145,9 @@ export function httpInjectSourceRefusal(input: {
 
 /**
  * inject を渡してよいか。
- *  - 宛先が個人契約の CLI セッションでない (API で動かす相談 consult-api・別アカウントの印を持つセッション) なら、
- *    起点によらず通す。consult-api への続きの発言は T9b の仕組み (登録した相談依頼者の発言だけを渡す) が絞る。
+ *  - 宛先が関所の対象外 (API で動かす相談 consult-api・別アカウントの印を持つセッション・Lictor に接続したセッション。
+ *    `sessionExemptFromInjectGate`) なら、起点によらず通す。consult-api への続きの発言は T9b の仕組み
+ *    (登録した相談依頼者の発言だけを渡す) が絞る。
  */
 export function personalContractInjectAllowed(input: {
   source: string | null | undefined;

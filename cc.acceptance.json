@@ -6290,5 +6290,6 @@
     ,{"source":"src/auto-loop/stampede-confirmation.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":["CC-AL-INV-18"]}
     ,{"source":"src/api/taskflow-confirmations.ts","tests":["src/api/taskflow-confirmations.test.ts"],"contracts":["CC-TF-REVIEW-01","CC-TF-REVIEW-02"]}
     ,{"source":"web/src/pages/TaskflowConfirmations.tsx","tests":["web/src/pages/TaskflowConfirmations.test.tsx"],"contracts":["CC-TF-REVIEW-02"]}
+    ,{"source":"src/personal-contract/inject-origin.ts","tests":["src/personal-contract/inject-origin.test.ts","src/personal-contract/session-contract.test.ts"],"contracts":[]}
   ]
 }

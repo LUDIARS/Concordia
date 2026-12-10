@@ -32,7 +32,7 @@ import { loadConfig, isLoopbackHost } from "../shared/config.js";
 import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
-import { sessionRunsOnPersonalContract } from "../personal-contract/session-contract.js";
+import { sessionExemptFromInjectGate } from "../personal-contract/session-contract.js";
 import { openDbPort, closeDb, localSqlite } from "../db/index.js";
 import { DelegationTemplatePromptRepo } from "../db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
@@ -3225,13 +3225,14 @@ export async function startBackend(): Promise<BackendHandle> {
   // 関所は個人契約の CLI セッションにだけ掛ける。API で動かす相談 (consult-api。T9b、組織名義のキー) と、Cc が
   // 別アカウントの印 (metadata.account = separate) を付けたセッションは個人契約ではないので通す。consult-api への
   // 続きの発言は T9b の仕組み (登録した相談依頼者の発言だけを API へ渡す。consult-api-runner) が絞る。
-  // 宛先が見つからないときは個人契約として扱う (fail-closed)。
+  // Lictor に接続したセッション (wrap・Remote Control への attach。metadata.wrapped_by = lictor) は正規の経路として
+  // 関所を掛けない (2026-12-10 持ち主の判断)。宛先が見つからないときは個人契約として扱う (fail-closed)。
   const removePersonalContractGate = eventBus.registerInjectGate(async (event) => {
     const target = await repo.findSession(event.target_session_id);
     const allowed = personalContractInjectAllowed({
       source: event.source,
       authority: ownerInputAuthority,
-      targetRunsOnSeparateAccount: !sessionRunsOnPersonalContract(target),
+      targetRunsOnSeparateAccount: sessionExemptFromInjectGate(target),
     });
     if (!allowed) log.debug({ session_id: event.target_session_id, source: event.source }, "inject refused (personal contract)");
     return allowed;

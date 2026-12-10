@@ -13,6 +13,9 @@ import { SIDE_STORE_RETENTION_DAYS } from "./side-store-retention.js";
 /** Postgres のバックアップの世代の日数の既定 (spec/data/log-retention.md §2)。 消した行は、 消す前の世代が消えるまで残る。 */
 export const POSTGRES_BACKUP_GENERATION_DAYS = 3;
 
+/** KVS のハッシュした ID のキーの最長 (25 時間。 spec/feature/kvs-signals.md の SPEC-CC-KVS-RATE-LIMIT) を日に切り上げたもの。 */
+export const KVS_HASHED_KEY_MAX_DAYS = 2;
+
 export interface NotCoveredStore {
   readonly store: string;
   /** 期限での削除までの最長日数。 Cc から消せないものは null。 */
@@ -91,6 +94,11 @@ export function notCoveredStores(policy: RetentionPolicy, logRowRetentionDays: n
       store: "Postgres のバックアップ (Postgres へ切り替えた後)",
       max_days: POSTGRES_BACKUP_GENERATION_DAYS,
       note: "バックアップの世代の日数 (既定 3 日) だけ保存期間が延びる。",
+    },
+    {
+      store: "KVS (garnet-app。 KVS を使うときだけ)",
+      max_days: KVS_HASHED_KEY_MAX_DAYS,
+      note: "KVS: 本文と生の ID なし。 ハッシュした ID のキーが最長 25 時間 (相談の上限に達した印)。 人ごとの削除は KVS を探さない。 KVS はディスクに書かず、 止めれば中身が消える。",
     },
     {
       store: "Revisor の状態 DB (PR の記録・審査レポート・Anatomia の解析・審査キュー・push handoff) とワーカーのログ",

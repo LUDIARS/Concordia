@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DB_BACKEND_ENV, DB_URL_ENV, PostgresTarget, resolveDbTarget } from "./db-target.js";
+import { DB_BACKEND_ENV, DB_READONLY_URL_ENV, DB_URL_ENV, PostgresTarget, resolveDbTarget } from "./db-target.js";
 
 const SAMPLE_URL = "postgres://concordia:hidden-part@db.invalid:5432/concordia";
 
@@ -50,5 +50,30 @@ describe("database target", () => {
     delete process.env[DB_BACKEND_ENV];
     expect(resolveDbTarget().kind).toBe("sqlite");
     expect(process.env[DB_URL_ENV]).toBeUndefined();
+  });
+});
+
+describe("read-only database credential (db-port §17.2)", () => {
+  const READ_URL = "postgres://concordia_read:hidden-read@db.invalid:5432/concordia";
+
+  it("opens the read-only path with the read-only role when it is given", () => {
+    const target = resolveDbTarget({ [DB_BACKEND_ENV]: "postgres", [DB_URL_ENV]: SAMPLE_URL, [DB_READONLY_URL_ENV]: READ_URL }) as PostgresTarget;
+    expect(target.writable).toBe(true);
+    expect(target.connectionUrl({ readOnly: true })).toBe(READ_URL);
+    expect(target.connectionUrl()).toBe(SAMPLE_URL);
+  });
+
+  it("a process with only the read-only role can read but cannot open for writing", () => {
+    const target = resolveDbTarget({ [DB_BACKEND_ENV]: "postgres", [DB_READONLY_URL_ENV]: READ_URL }) as PostgresTarget;
+    expect(target.writable).toBe(false);
+    expect(target.connectionUrl({ readOnly: true })).toBe(READ_URL);
+    expect(() => target.connectionUrl()).toThrow(/read-only Postgres credential/);
+    const shown = [JSON.stringify(target), String(target), inspect(target)];
+    for (const text of shown) expect(text).not.toContain("hidden-read");
+  });
+
+  it("a writing process without a read-only role reads with its own URL", () => {
+    const target = resolveDbTarget({ [DB_BACKEND_ENV]: "postgres", [DB_URL_ENV]: SAMPLE_URL }) as PostgresTarget;
+    expect(target.connectionUrl({ readOnly: true })).toBe(SAMPLE_URL);
   });
 });

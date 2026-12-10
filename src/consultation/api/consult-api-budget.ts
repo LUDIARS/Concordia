@@ -6,8 +6,9 @@
  * - ターンごと: セッションの依頼者 (受付の控えで確かめた ID) から依頼者の行を引き直し、 その人の枠で予約する meter を作る。
  *   事業者へ送る仮名の ID は依頼者の HMAC から別の鍵で作る (§6.5)。
  * - 予算の口が無い (起動の組み立てで作れなかった) ときは受けない (fail-closed)。
+ * - 人の日・月の上限で断った依頼者は、 KVS の印 (使うときだけ) で次から DB を読む前に断る (§6.3 の KVS の行)。
  *
- * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1・§6.2・§6.5
+ * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1・§6.2・§6.3・§6.5
  */
 import { decideLaunch } from "../../org-budget/budget-admission.js";
 import type { OrgBudgetRefusalReason } from "../../org-budget/budget-refusal.js";
@@ -15,6 +16,7 @@ import { companyIdOf, type OrgBudgetVendor } from "../../org-budget/budget-tier.
 import type { OrgBudgetStore, RequesterMark } from "../../org-budget/org-budget-store.js";
 import type { RequesterPlatform } from "../../org-budget/requester-hmac.js";
 import type { VendorUserIdKey } from "../../org-budget/vendor-user-id.js";
+import { isConsultLimitMarkReason, type ConsultLimitMarkStore } from "../../kvs/consult-limit-marks.js";
 import type { Awaitable } from "../../shared/awaitable.js";
 import { consultCallPrice } from "./consult-api-call-estimate.js";
 import { OrgBudgetConsultMeter } from "./consult-api-meter.js";
@@ -34,6 +36,11 @@ export interface ConsultBudgetDeps {
   nowMs?: () => number;
   /** 呼び出しを精算した後に呼ぶ (しきい値の見回り。 例外を投げない口)。 */
   onSettled?: () => void;
+  /**
+   * 人の日・月の上限に達した依頼者の印 (KVS、 F5a。 src/kvs/consult-limit-marks.ts)。 印があれば DB を読む前に断る。
+   * 印で通す判断はしない。 無ければ (KVS を使わない) 毎回 DB で判定する。
+   */
+  limitMarks?: ConsultLimitMarkStore | null;
 }
 
 /** セッションの metadata に残す予算の印 (Cc だけが書く。 同時セッション数を数えるのに使う)。 */
@@ -80,6 +87,10 @@ export class ConsultBudget {
     const base = { stage: "launch" as const, companyId, sessionId: null };
     if (await this.deps.store.isStopped()) return this.refuse({ ...base, reason: "stopped", requester: null });
     if (input.blocked) return this.refuse({ ...base, reason: "blocked_requester", requester: null });
+    // 今日すでに人の日・月の上限で断った依頼者は、 KVS の印で早く断る (止めた記録の依頼者の印は付けない。 印は KVS の鍵の HMAC で、
+    // 予算の台帳の HMAC とは別)。
+    const marked = (await this.deps.limitMarks?.markedReason(input.platform, input.requesterId)) ?? null;
+    if (marked) return this.refuse({ ...base, reason: marked, requester: null });
     const resolved = await this.deps.store.resolveRequester({ nowMs: this.nowMs(), platform: input.platform, requesterId: input.requesterId, companyId });
     // 依頼者の鍵が無い・新しい依頼者の数は、 保存の口が止めた記録を残している。
     if (!resolved.ok) return { ok: false, reason: resolved.reason };
@@ -101,7 +112,10 @@ export class ConsultBudget {
       personSessions: { active: personActive, cap: limits.maxSessionsPerPerson },
       companySessions: { active: companyActive, cap: limits.maxSessions },
     });
-    if (!verdict.ok) return this.refuse({ ...base, reason: verdict.reason, tierKey: verdict.tierKey, requester });
+    if (!verdict.ok) {
+      if (isConsultLimitMarkReason(verdict.reason)) await this.deps.limitMarks?.mark(verdict.reason, input.platform, input.requesterId);
+      return this.refuse({ ...base, reason: verdict.reason, tierKey: verdict.tierKey, requester });
+    }
     return { ok: true, mark: { person_id: personId, company_id: companyId } };
   }
 

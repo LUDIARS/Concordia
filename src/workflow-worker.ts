@@ -33,6 +33,9 @@ import { resolveLictorLauncher } from "./control/lictor-launcher.js";
 import { readWorkflowWorkerLease, startWorkflowWorkerLease } from "./bootstrap/workflow.js";
 import { loadSecretBox } from "./shared/secret-box.js";
 import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
+import { adoptProcessCredentials } from "./db/process-credentials.js";
+import { startProcessKvs } from "./kvs/process-kvs.js";
+import { eventBus } from "./events.js";
 
 const log = createChildLogger("workflow-worker");
 
@@ -56,7 +59,11 @@ async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
+  // DB と KVS の資格情報を env から外して預かる (子プロセスへ引き継がせない。 spec/design/db-port.md §16.2)。
+  adoptProcessCredentials(process.env);
   const cfg = loadConfig();
+  // KVS (使うときだけ): 委託の run の変化などを本体へ中継し、 Codex の枠の写しを使う (src/db/credential-distribution.ts)。
+  const processKvs = await startProcessKvs({ code: "concordia-workflow", bus: eventBus });
   // DB は口の上で開く (migration も口の上で当てる)。 意思決定の記録 (blackbox) は手元の SQLite に置く
   // (spec/design/db-port.md §15.5)。
   const dbPort = await openDbPort(cfg.dbPath);
@@ -136,6 +143,7 @@ async function main(): Promise<void> {
         await queue.stopAndDrain();
       } finally {
         await lease.stop();
+        await processKvs.stop();
         closeDb();
       }
     })();

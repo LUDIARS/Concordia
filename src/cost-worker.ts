@@ -13,6 +13,9 @@ import type { WorkerLeaseHandle } from "./shared/worker-lease.js";
 import { createCostRuntime, startCostWorkerLease } from "./bootstrap/cost.js";
 import { loadSecretBox } from "./shared/secret-box.js";
 import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
+import { adoptProcessCredentials } from "./db/process-credentials.js";
+import { startProcessKvs } from "./kvs/process-kvs.js";
+import { eventBus } from "./events.js";
 
 const log = createChildLogger("cost-worker");
 
@@ -33,8 +36,9 @@ function loadDotEnv(file: string): void {
 }
 
 async function main(): Promise<void> {
-  // 別アカウントの API キーを、 子プロセスを起動する処理 (ビルドの鮮度確認) より前に env から外す。
+  // 別アカウントの API キーと DB・KVS の資格情報を、 子プロセスを起動する処理 (ビルドの鮮度確認) より前に env から外す。
   sealSeparateAccountKeys();
+  adoptProcessCredentials(process.env);
   // このワーカーも dist 実行なので、 ソースを直して main へ入れてもプロセスは
   // 古い dist を動かし続ける。 health を持たないぶん気づく手がかりが無いので、
   // 起動時に 1 行だけ警告を出す (Memoria #2000)。 起動は止めない。
@@ -45,7 +49,10 @@ async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
+  adoptProcessCredentials(process.env);
   const cfg = loadConfig();
+  // KVS (使うときだけ): Codex の枠の写しを使い、 イベントを本体へ中継する (src/db/credential-distribution.ts)。
+  const processKvs = await startProcessKvs({ code: "concordia-cost", bus: eventBus });
   // DB は口の上で開く (migration も口の上で当てる)。 repo はすべて口を使う (spec/design/db-port.md §5)。
   const dbPort = await openDbPort(cfg.dbPath);
   const sessions = new SessionsRepo(dbPort);
@@ -88,6 +95,7 @@ async function main(): Promise<void> {
       lease = null;
       // 行を手放す書き込みを終えてから DB を閉じる。
       await releasing?.stop();
+      await processKvs.stop();
       closeDb();
     });
     return shutdownPromise;

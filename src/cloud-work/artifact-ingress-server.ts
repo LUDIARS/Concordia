@@ -9,6 +9,7 @@ import { artifactIngress } from "./artifact-ingress.js";
 import { Hono } from "hono";
 import { ObservationStore } from "../cloud-observation/store.js";
 import { observationIngress } from "../cloud-observation/ingress.js";
+import { adoptProcessCredentials } from "../db/process-credentials.js";
 
 export function artifactIngressSettings(env: NodeJS.ProcessEnv, address: () => string | null = findTailscaleAddress): { root: string; host: string; port: number } {
   const root = env.CONCORDIA_ARTIFACT_ROOT;
@@ -46,6 +47,9 @@ export async function startArtifactIngress(env: NodeJS.ProcessEnv): Promise<Serv
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // DB の資格情報 (観測の保管庫のスキーマだけのロール) を env から外して預かる。 このサービスは KVS を使わない
+  // (src/db/credential-distribution.ts)。
+  adoptProcessCredentials(process.env);
   const server = await startArtifactIngress(process.env);
   let closing = false;
   const stop = (): void => {

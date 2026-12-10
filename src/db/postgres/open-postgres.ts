@@ -38,7 +38,7 @@ export async function openPostgresPort(target: PostgresTarget, options?: OpenPos
 export async function openPostgresPort(target: PostgresTarget, options: OpenPostgresOptions = {}): Promise<DbPort | null> {
   if (options.schema !== undefined && !SCHEMA_NAME.test(options.schema)) throw new TypeError("invalid Postgres schema name");
   const lease = await acquirePostgresPool({
-    url: target.connectionUrl(),
+    url: target.connectionUrl({ readOnly: options.readOnly === true }),
     ...(options.schema ? { schema: options.schema } : {}),
     ...(options.readOnly ? { readOnly: true } : {}),
   });

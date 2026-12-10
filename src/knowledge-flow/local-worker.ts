@@ -1,4 +1,5 @@
 import { openExistingConcordiaDbPort } from "../db/index.js";
+import { adoptProcessCredentials } from "../db/process-credentials.js";
 import { hasTable } from "../db/port/schema-introspection.js";
 import { initializeLedger } from "./article-ledger.js";
 import { advanceArticle, type WorkerSettings } from "./article-worker.js";
@@ -11,6 +12,8 @@ function required(name: string): string { const v = process.env[name]?.trim(); i
     throw new Error("Missing " + name); return v; }
 // 取得・検索・評価は Cc の委託が行うので、 ワーカーが持つ設定は DB と記事の保存先だけ (KF-8)。
 const cfg: WorkerSettings = { ccUrl: concordiaBaseUrl(), articleDir: required("CC_KNOWLEDGE_ARTICLE_DIR") };
+// DB の資格情報を env から外して預かる (このプロセスは KVS を使わない。 src/db/credential-distribution.ts)。
+adoptProcessCredentials(process.env);
 // 本体の DB を口で開く (migration は当てない。 SQLite なら消した行のゼロ埋めと WAL の上限は本体の接続と同じ。
 // env で Postgres を選んでいれば Postgres を開く)。
 const db = await openExistingConcordiaDbPort(required("CC_KNOWLEDGE_DB"));

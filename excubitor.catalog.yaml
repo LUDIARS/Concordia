@@ -6,6 +6,8 @@
 # management_listen_port: 11113 (dots 専用の入口、spec/feature/cdgd-management.md CC-MGMT-07)
 services:
   - code: concordia-cloud-artifact
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL (観測の保管庫のスキーマだけのロール)。 KVS は渡さない。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia cloud artifact receiver
     tier: personal
     project_code: concordia
@@ -27,6 +29,8 @@ services:
       CONCORDIA_ARTIFACT_ROOT: ${ARS_ROOT}/artifact
       # Tailscale IPv4 only. Grants are provisioned locally; no remote issuance API.
   - code: concordia
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL・CONCORDIA_KVS・CONCORDIA_KVS_URL・CONCORDIA_KVS_HMAC_KEY。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia (AI 協調)
     viewer:
       enabled: true
@@ -133,6 +137,8 @@ services:
   # すべて「queue に積むだけ」になり、kill 経路が無言で全滅する
   # (2026-08-08: control_jobs が 358 件 queued / attempts=0 のまま残留した)。
   - code: concordia-control
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL。 KVS は渡さない。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia control worker (OS制御キュー consumer)
     tier: personal
     project_code: concordia
@@ -160,6 +166,8 @@ services:
   # cost_usage_samples / cost_limit_samples への記録が無言で停止していた
   # (ログに "cost-worker lease expired; cost sampling is down" が残る)。
   - code: concordia-cost
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL・CONCORDIA_KVS・CONCORDIA_KVS_URL。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia Cost Worker
     tier: personal
     project_code: concordia
@@ -183,6 +191,8 @@ services:
   # 公開手順は docs/glab-unity-hub-publish.md。 起動は人が許可してから (autostart: false)。
   # Portus (@ludiars/portus) が要る。 未導入なら GLAB_UNITY_HUB_PORTUS_ROOT にビルド済み Portus を指す。
   - code: concordia-glab-unity-hub
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL。 KVS は渡さない。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia GLab-UnityHub
     tier: personal
     project_code: concordia
@@ -210,6 +220,8 @@ services:
   # 記事の保存先 CC_KNOWLEDGE_ARTICLE_DIR は拠点ごとの値なので catalog に書かず、 Excubitor Vault に登録して
   # concordia-knowledge へ紐付ける (未登録なら Excubitor が起動を止める)。 起動は人が行う (autostart: false)。
   - code: concordia-knowledge
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL。 KVS は渡さない。
+    # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia Knowledge Flow Worker
     tier: personal
     project_code: concordia

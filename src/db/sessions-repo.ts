@@ -33,8 +33,16 @@ export interface MachineSummaryRow {
   last_seen_at: number;
 }
 
+/**
+ * heartbeat の DB への書き込みを間引く口 (KVS の presence。 src/kvs/session-presence.ts)。 presence を記録し、
+ * DB の last_seen_at も書くべきかを返す。 無ければ毎回書く (今までどおり)。
+ */
+export interface HeartbeatGate {
+  beat(sessionId: string, tsSec: number): Promise<boolean>;
+}
+
 export class SessionsRepo {
-  constructor(private readonly db: DbQueryable) {}
+  constructor(private readonly db: DbQueryable, private readonly heartbeatGate: HeartbeatGate | null = null) {}
 
   /**
    * 読んで確かめてから書くまでを、 1 つの書き込みのトランザクションで行う (確かめた後に別の書き込みが
@@ -226,6 +234,12 @@ export class SessionsRepo {
   }
 
   async updateHeartbeat(id: string, ts: number): Promise<void> {
+    if (this.heartbeatGate && !(await this.heartbeatGate.beat(id, ts))) return;
+    await this.writeLastSeen(id, ts);
+  }
+
+  /** last_seen_at を間引かずに書く (sweeper が KVS の presence から DB を書き直すとき)。 */
+  async writeLastSeen(id: string, ts: number): Promise<void> {
     await this.db.exec(`UPDATE sessions SET last_seen_at = ? WHERE id = ?`, [ts, id]);
   }
 

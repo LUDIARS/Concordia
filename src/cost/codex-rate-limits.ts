@@ -16,6 +16,7 @@
  */
 
 import { spawn } from "node:child_process";
+import type { CodexRateSharedCache } from "../kvs/codex-rate-shared-cache.js";
 import type { CostRate } from "./cost-rate.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -36,6 +37,23 @@ interface FetchAttempt {
   value: CostRate | null;
   /** Process/service failures may use a recent value; explicit RPC errors must not. */
   allowStale: boolean;
+  /** 別のプロセスが取った写し (KVS) を使ったときの、 元の取得の時刻 (ms)。 */
+  observedAt?: number;
+}
+
+/** 別のプロセスが取りに行っている間に、 写しが置かれるのを待つ長さと間隔。 */
+const SHARED_WAIT_MS = 15_000;
+const SHARED_POLL_MS = 500;
+
+/**
+ * プロセスをまたぐ写し (KVS。 src/kvs/codex-rate-shared-cache.ts)。 KVS を使うプロセスの入口で入れる。
+ * 無ければ今までどおりプロセスごとに取る。
+ */
+let installedShared: CodexRateSharedCache | null = null;
+
+/** プロセスをまたぐ写しを入れる (入口から 1 回。 null で外す)。 */
+export function installCodexRateSharedCache(shared: CodexRateSharedCache | null): void {
+  installedShared = shared;
 }
 
 let cache: { at: number; value: CostRate | null } | null = null;
@@ -122,6 +140,12 @@ export interface FetchCodexRateLimitsOptions {
   spawnFn?: typeof spawn;
   /** TTL キャッシュを無視して必ず取得する (テスト / 手動更新用)。 */
   force?: boolean;
+  /** プロセスをまたぐ写し。 省けば入口で入れたもの、 null なら使わない。 */
+  shared?: CodexRateSharedCache | null;
+  /** 写しを待つ長さ (テスト用)。 */
+  sharedWaitMs?: number;
+  /** 待ちの間隔の眠り (テスト用)。 */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -134,12 +158,13 @@ export async function fetchCodexRateLimits(
 ): Promise<CostRate | null> {
   if (!opts.force && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
   if (!opts.force && inFlight) return inFlight;
-  const run = fetchOnce(opts).catch((e) => {
+  const run = fetchShared(opts).catch((e): FetchAttempt => {
     const errorKind = e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "unknown";
     opts.log?.warn(`codex rate-limits fetch failed (${errorKind})`);
-    return { value: null, allowStale: true } satisfies FetchAttempt;
+    return { value: null, allowStale: true };
   }).then((attempt) => {
-    const finishedAt = Date.now();
+    // 別のプロセスの写しなら、 その取得の時刻で数える (古い値を新しく見せない)。
+    const finishedAt = attempt.observedAt ?? Date.now();
     let value = attempt.value;
     if (value) {
       lastGood = { at: finishedAt, value };
@@ -157,6 +182,37 @@ export async function fetchCodexRateLimits(
   });
   if (!opts.force) inFlight = run;
   return run;
+}
+
+/**
+ * 写しがあれば使い、 無ければ排他を取って自分で取り、 写しを置く。 ほかのプロセスが取りに行っていれば写しを待ち、
+ * 来なければ自分で取る (速さのための排他なので、 2 本走っても正しさは変わらない)。
+ */
+async function fetchShared(opts: FetchCodexRateLimitsOptions): Promise<FetchAttempt> {
+  const shared = opts.shared === undefined ? installedShared : opts.shared;
+  if (!shared || opts.force) return fetchOnce(opts);
+  const fromShared = (entry: { value: CostRate | null; observedAt: number }): FetchAttempt =>
+    ({ value: entry.value, allowStale: entry.value !== null, observedAt: entry.observedAt });
+  const hit = await shared.read();
+  if (hit) return fromShared(hit);
+  const lock = await shared.acquire();
+  if (!lock) {
+    const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms).unref?.(); }));
+    for (let waited = 0; waited < (opts.sharedWaitMs ?? SHARED_WAIT_MS); waited += SHARED_POLL_MS) {
+      await sleep(SHARED_POLL_MS);
+      const later = await shared.read();
+      if (later) return fromShared(later);
+    }
+    return fetchOnce(opts);
+  }
+  try {
+    const attempt = await fetchOnce(opts);
+    // 一時的な失敗 (allowStale) は写さない (ほかのプロセスの直近の値を空で上書きしない)。
+    if (attempt.value !== null || !attempt.allowStale) await shared.write({ value: attempt.value, observedAt: Date.now() });
+    return attempt;
+  } finally {
+    await lock.release();
+  }
 }
 
 function fetchOnce(opts: FetchCodexRateLimitsOptions): Promise<FetchAttempt> {

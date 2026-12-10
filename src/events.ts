@@ -2,6 +2,11 @@
  * Concordia event bus (in-process pub/sub).
  *
  * SSE / WS clients が購読する. dispatcher / sweeper / api handlers が emit する.
+ *
+ * プロセスの外への配信 (spec/feature/kvs-signals.md の SPEC-CC-KVS-EVENT-RELAY): KVS を使うときは、 worker の emit を
+ * 中継 (registerRelay) が KVS の pub/sub へ出し、 本体が受けて emitLocal で自分の購読側へ渡す。 出すのは棚卸し
+ * (src/kvs/event-relay-inventory.ts) で許可した種類と項目だけ。 受けたイベントと、 別のプロセスから WS で受けたイベントは
+ * emitLocal で渡し、 中継へは戻さない (行ったり来たりさせない)。
  */
 
 import type { SessionMessagePayload } from "./shared/session-message-types.js";
@@ -332,12 +337,14 @@ export function eventSessionId(event: ConcordiaEvent): string | null {
 
 // 戻り値は捨てる。 Promise が返れば reject だけ記録する (emit 参照)。
 type Listener = (ev: ConcordiaEvent) => unknown;
+type Relay = (ev: ConcordiaEvent) => void;
 type InjectGate = (event: Extract<ConcordiaEvent,{type:"session.inject"}>) => boolean | Promise<boolean>;
 
-class EventBus {
+export class EventBus {
   private listeners = new Set<Listener>();
   private injectGates = new Set<InjectGate>();
   private pending = new Set<Promise<void>>();
+  private relays = new Set<Relay>();
 
   /**
    * inject の関所を足す。 関所は宛先のセッションの状態を DB から読むので非同期 (spec/design/db-port.md)。
@@ -352,7 +359,23 @@ class EventBus {
     for(const gate of [...this.injectGates]) if(!(await gate(ev))) return false;
     return true;
   }
+  /** プロセスの外への中継を足す (src/kvs/event-relay.ts)。 emit のたびに呼ぶ。 中継の失敗で emit を止めない。 */
+  registerRelay(relay: Relay): () => void {
+    this.relays.add(relay);
+    return () => { this.relays.delete(relay); };
+  }
+
   emit(ev: ConcordiaEvent): void {
+    this.emitLocal(ev);
+    for (const relay of this.relays) {
+      try {
+        relay(ev);
+      } catch { /* 中継は投げない作りだが、 念のため emit を止めない */ }
+    }
+  }
+
+  /** このプロセスの購読側にだけ渡す (中継しない)。 別のプロセスから受けたイベントに使う。 */
+  emitLocal(ev: ConcordiaEvent): void {
     for (const l of this.listeners) {
       try {
         // DB の口が非同期になったので、 購読側が Promise を返すことがある。 reject は記録だけして、

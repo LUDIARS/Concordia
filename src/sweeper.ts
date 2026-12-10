@@ -64,6 +64,11 @@ export interface SweeperOptions {
    * 未注入なら何もしない。
    */
   runRetentionSweep?: (input: { inNightWindow: boolean }) => Promise<void>;
+  /**
+   * KVS の presence (spec/feature/kvs-signals.md の SPEC-CC-KVS-PRESENCE)。 KVS を使うと DB の last_seen_at は 60 秒に
+   * 1 回へ間引くので、 lost にする前に KVS の最後に見た時刻を確かめる。 未注入・KVS が無いときは DB だけで判定する。
+   */
+  presence?: { lastSeen(sessionId: string): Promise<number | null> };
 }
 
 /**
@@ -217,6 +222,12 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     const lostCutoff = now - opts.lostAfterSec;
     // API で動かす相談は発言を待つ間に接続も heartbeat も無いので、 静止が 1 日続いたときだけ lost にする。
     for (const s of await opts.repo.findStaleActive(lostCutoff, Math.min(lostCutoff, now - CONSULT_API_IDLE_LOST_SEC))) {
+      // KVS の presence が判定の時刻より後なら、 まだ生きている (DB への書き込みを間引いた分)。 DB を書き直して飛ばす。
+      const seen = opts.presence ? await opts.presence.lastSeen(s.id) : null;
+      if (seen !== null && seen > lostCutoff && seen > s.last_seen_at) {
+        await opts.repo.writeLastSeen(s.id, seen);
+        continue;
+      }
       await opts.repo.setStatus(s.id, "lost", now);
       await opts.repo.appendEvent({
         session_id: s.id,

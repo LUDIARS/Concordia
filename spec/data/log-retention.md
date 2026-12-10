@@ -402,6 +402,8 @@ zip の同期 deflate と SQLite の同期 DELETE は、チャンク分割後も
 - `not_covered` に足したもの (Postgres への移行 C-4):
   - 「Postgres のバックアップ (Postgres へ切り替えた後)」(`max_days` = 3): バックアップの世代の日数 (既定 3 日) だけ保存期間が延びる。
   - 「Revisor の状態 DB (PR の記録・審査レポート・Anatomia の解析・審査キュー・push handoff) とワーカーのログ」(`max_days` = 365): Revisor には人ごとの削除が無い。PR の作成者・セッション ID と、会話を引用しうる PR 本文・出典のリンクは、PR の起点 (マージ・クローズ、無ければ最後の更新) から 180 日で落ちる。審査レポート本文と解析は 90 日、終わった審査の job と push handoff の中身は 30 日、ワーカーのログは 14 日、PR の記録 (状態と判定の要約) は 1 年で消える。消した後もファイルの空き領域に残りうる。
+- `not_covered` に足したもの (Postgres への移行 C-9):
+  - 「KVS (garnet-app。 KVS を使うときだけ)」(`max_days` = 2): KVS: 本文と生の ID なし。ハッシュした ID のキーが最長 25 時間 (相談の上限に達した印。キーの依頼者は管制ごとの KVS の鍵の HMAC)。人ごとの削除は KVS を探さない。garnet-app はディスクに書かず、止めれば中身が消える ([KVS の信号](../feature/kvs-signals.md))。
 
 ### 7.3 止めた依頼者の印の HMAC への移行
 

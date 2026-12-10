@@ -38,6 +38,7 @@ import { HEAD_OFFICE_NAME, PortOrgBudgetAdmin, type OrgBudgetCompany } from "../
 import { PortOrgBudgetStore } from "../org-budget/port-org-budget-store.js";
 import { PortOrgBudgetThresholdNotifier, type OrgBudgetOwnerNotice } from "../org-budget/port-org-budget-threshold-notifier.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
+import type { ConsultLimitMarkStore } from "../kvs/consult-limit-marks.js";
 
 export const ORG_BUDGET_ERROR_SOURCE = "org-budget";
 export const ORG_BUDGET_EXPIRE_INTERVAL_MS = 5 * 60_000;
@@ -89,6 +90,39 @@ export interface OrgBudgetRuntimeDeps {
   protector?: KeyProtector;
   /** 定期の仕事を動かすか (テストでは止める)。 */
   startJobs?: boolean;
+  /** 人の日・月の上限に達した依頼者の KVS の印 (F5a。 KVS を使うときだけ)。 管理の書き込みのたびに世代を上げる。 */
+  limitMarks?: ConsultLimitMarkStore | null;
+}
+
+/** 印の世代を上げる管理の書き込み (上限・人の行・ひも付け・停止スイッチ・鍵の版)。 */
+const LIMIT_CHANGING_ADMIN_METHODS = [
+  "putOrg", "putCompany", "putSelf", "putPersonLimits", "addLink", "removeLink", "splitLink", "merge", "putStop", "setHmacKeyState",
+] as const satisfies ReadonlyArray<keyof OrgBudgetAdmin>;
+
+/**
+ * 管理の口を包み、 上限に関わる書き込みの後に KVS の印の世代を上げる (前の判定で置いた印で断り続けないように)。
+ * 印が無ければそのまま返す。
+ */
+export function adminResettingLimitMarks(admin: OrgBudgetAdmin, marks: ConsultLimitMarkStore | null | undefined): OrgBudgetAdmin {
+  if (!marks) return admin;
+  const wrapped: Record<string, unknown> = {};
+  for (const name of LIMIT_CHANGING_ADMIN_METHODS) {
+    const original = admin[name] as (input: never) => Promise<unknown>;
+    wrapped[name] = async (input: never) => {
+      try {
+        return await original.call(admin, input);
+      } finally {
+        await marks.reset();
+      }
+    };
+  }
+  return new Proxy(admin, {
+    get(target, property, receiver) {
+      if (typeof property === "string" && Object.hasOwn(wrapped, property)) return wrapped[property];
+      const value: unknown = Reflect.get(target, property, receiver);
+      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
 }
 
 export interface OrgBudgetRuntime {
@@ -128,7 +162,7 @@ export async function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): Promis
   if (requester.notice) notify(requester.notice);
   if (!vendor.key) deps.log.warn(`org budget vendor user id key is unavailable (${vendor.source}); pseudonymous ids are not sent`);
 
-  const admin = new PortOrgBudgetAdmin({ db: deps.db, keyring: () => keyring, subsidiaries: deps.subsidiaries });
+  const admin = adminResettingLimitMarks(new PortOrgBudgetAdmin({ db: deps.db, keyring: () => keyring, subsidiaries: deps.subsidiaries }), deps.limitMarks);
   const companyName = async (companyId: string): Promise<string> => {
     if (companyId === HEAD_OFFICE_COMPANY_ID) return HEAD_OFFICE_NAME;
     return (await deps.subsidiaries()).find((company) => company.id === companyId)?.name ?? companyId;
@@ -146,6 +180,7 @@ export async function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): Promis
     log: { warn: (message) => deps.log.warn(message) },
     nowMs,
     onSettled: checkThresholdsQuietly,
+    limitMarks: deps.limitMarks ?? null,
   });
 
   let lastReconcileDay: string | null = null;

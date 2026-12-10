@@ -61,6 +61,8 @@ import { makeSlackConfigRepo } from "./db/slack-config-repo.js";
 import { resolveSlackConfig } from "./slack/config.js";
 import { loadSecretBox } from "./shared/secret-box.js";
 import { eventBus } from "./events.js";
+import { adoptProcessCredentials } from "./db/process-credentials.js";
+import { startProcessKvs } from "./kvs/process-kvs.js";
 import { eventFromWsFrame, parseWsFrame } from "./shared/event-schema.js";
 import { StaffRepo } from "./db/staff-repo.js";
 import { createPowerShellRuntime } from "./powershell/runtime.js";
@@ -125,7 +127,8 @@ export function startChatWorkerWsBridge(wsUrl: string, onOpen?: () => void): WsB
           return;
         }
         if (parsed.frame.type === "hello") return;
-        eventBus.emit(eventFromWsFrame(parsed.frame));
+        // 本体から受けたイベントは、 このプロセスの購読側にだけ渡す (KVS の中継へ戻さない。 src/events.ts)。
+        eventBus.emitLocal(eventFromWsFrame(parsed.frame));
       } catch (error) {
         log.warn(`ws event parse failed: ${(error as Error).message}`);
       }
@@ -152,6 +155,8 @@ async function main(): Promise<void> {
   loadDotEnv(join(process.cwd(), ".env"));
   // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない。 .env の読み込み後に行う)。
   sealSeparateAccountKeys();
+  // DB と KVS の資格情報も env から外して預かる (spec/design/db-port.md §16.2)。
+  adoptProcessCredentials(process.env);
   // 内部トークン: Bot の adapter が Cc へ送る要求に付ける (env から取り出して消す。spec/feature/personal-contract-auto-stop.md)。
   // 自分では作らない: 本体が作る乱数とは一致しないので、無ければ行為者は本体で断られる。何が起きるかを起動ログに残す。
   const internalActorToken = takeInternalActorTokenFromEnv();
@@ -160,6 +165,9 @@ async function main(): Promise<void> {
   if (internalActorTokenWarning) log.warn(internalActorTokenWarning);
   process.env.CONCORDIA_CHAT_PROCESS_ROLE = "worker";
   const cfg = loadConfig();
+  // KVS (使うときだけ): Codex の枠の写しだけを使う。 イベントは本体の WS から受けるので中継しない
+  // (src/db/credential-distribution.ts)。
+  const processKvs = await startProcessKvs({ code: "concordia-chat", bus: eventBus });
   // DB は口の上で開く (migration も口の上で当てる)。 意思決定の記録 (blackbox) は手元の SQLite に置く
   // (spec/design/db-port.md §15.5)。
   const dbPort = await openDbPort(cfg.dbPath);
@@ -469,6 +477,7 @@ async function main(): Promise<void> {
       if (slackBot) await slackBot.stop().catch(() => {});
       stopSettingsRefresh();
       await lease.stop();
+      await processKvs.stop();
       closeDb();
     })();
     return shutdownPromise;

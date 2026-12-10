@@ -1,0 +1,23 @@
+{
+  "name": "kvs-signals",
+  "description": "KVS (Garnet) for speed and notification only: event relay between processes, session presence, speed-only locks, the Codex rate cache, consult rate-limit marks, and the per-process credential distribution. Correctness stays in the database.",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)src/kvs(?:/.*)?$"
+    },
+    {
+      "pathPattern": "(^|/)src/db/(?:process-credentials|credential-distribution)(?:\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)tests/(?:helpers/fake-kvs|kvs-session-presence\\.test)\\.ts$"
+    }
+  ],
+  "cardTemplate": "Summarise the \"kvs-signals\" domain: the KVS port, its allowlist, the event relay inventory, presence, speed locks, caches, consult rate-limit marks and credential distribution.",
+  "specRefs": [
+    "spec/feature/kvs-signals.md",
+    "spec/design/db-port.md",
+    "spec/feature/org-key-budget.md"
+  ]
+}

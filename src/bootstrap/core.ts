@@ -383,6 +383,10 @@ import { createDiscordChatRelayFromStore } from "../discord-chat-relay/runtime.j
 import { attachWsServer } from "../api/ws.js";
 import { wsReceivers } from "../api/ws-receivers.js";
 import { eventBus } from "../events.js";
+import { adoptProcessCredentials } from "../db/process-credentials.js";
+import { startProcessKvs } from "../kvs/process-kvs.js";
+import { KvsConsultLimitMarks } from "../kvs/consult-limit-marks.js";
+import { resolveKvsRequesterKey } from "../kvs/kvs-requester-key.js";
 import type { DiscordBotDeps, DiscordBotHandle } from "../discord/bot.js";
 import { startDiscordBot } from "../discord/bot.js";
 import { DiscordGatewayPool } from "../discord/gateway-pool.js";
@@ -711,6 +715,8 @@ export async function startBackend(): Promise<BackendHandle> {
   const adminActorToken = takeAdminTokenFromEnv();
   // 組織キー予算の鍵 (依頼者の HMAC・事業者へ送る仮名の ID) も env から取り出して消す (spec/feature/org-key-budget.md §10.2)。
   const orgBudgetKeyEnv = takeOrgBudgetKeyEnv(process.env);
+  // DB と KVS の資格情報 (接続 URL・KVS の HMAC の鍵) も env から外して預かる (spec/design/db-port.md §16.2)。
+  adoptProcessCredentials(process.env);
   if (!adminActorToken) {
     log.warn("CONCORDIA_ADMIN_TOKEN is not set: settings and staff roster updates are rejected (fail-closed)");
   }
@@ -753,9 +759,13 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // DB は口の上で開く (migration も口の上で当てる)。 意思決定の記録 (blackbox) は手元の SQLite に置く
   // (SQLite で動くときは本体の DB と同じ接続、 Postgres で動くときは別のファイル。 spec/design/db-port.md §15.5)。
+  // KVS (spec/feature/kvs-signals.md)。 既定は使わない。 使うときは worker のイベントを受け、 presence を KVS に置き、
+  // Codex の枠の写しを使う (配り先の表 src/db/credential-distribution.ts の `concordia` の行)。
+  const processKvs = await startProcessKvs({ code: "concordia", bus: eventBus });
   const dbPort = await openDbPort(dbPath);
   const { database: db, path: localDbPath } = localSqlite();
-  const repo = new SessionsRepo(dbPort);
+  // heartbeat の DB への書き込みは、 KVS を使うときだけ 60 秒に 1 回へ間引く (presence は KVS)。
+  const repo = new SessionsRepo(dbPort, processKvs.presence);
   // 設定 (schema_meta) の口。 プロセスで 1 つにし、 同期の読み取りはその写しから返す (src/admin/settings-store.ts)。
   // 別のプロセス (chat-worker など) の書き込みは定期の読み直しで拾う。
   const settingsStore = new PortSettingsStore(dbPort);
@@ -2066,10 +2076,16 @@ export async function startBackend(): Promise<BackendHandle> {
   const orgBudgetLog = createChildLogger("org-budget");
   // 組織キーで動いているセッションの会社ごとの数 (予算の画面の同時セッション。 持ち主の判断 D8)。
   const orgKeyActiveSessions = new OrgBudgetSessionsRepo(dbPort);
+  // 人の日・月の上限に達した依頼者の KVS の印 (F5a)。 KVS を使うときだけ。 キーは KVS の鍵の HMAC (生の ID を置かない)。
+  const kvsRequesterKey = processKvs.kvs.enabled
+    ? resolveKvsRequesterKey({ dbPath, log: { warn: (message) => orgBudgetLog.warn(message) } })
+    : null;
+  if (kvsRequesterKey && !kvsRequesterKey.key) orgBudgetLog.warn(`kvs requester key is unavailable (${kvsRequesterKey.source}); consult limit marks are not used`);
   const orgBudget = await createOrgBudgetRuntime({
     db: dbPort,
     dbPath,
     keyEnv: orgBudgetKeyEnv,
+    limitMarks: kvsRequesterKey?.key ? new KvsConsultLimitMarks(processKvs.kvs, kvsRequesterKey.key) : null,
     subsidiaries: async () => (await subsidiaryRepo.list()).map((s) => ({ id: s.id, name: s.display_name || s.name })),
     notifyOwner: (notice) => eventBus.emit({ type: "org_budget.owner_notice", event_id: randomUUID(), text: notice.text, ts: Math.floor(Date.now() / 1000) }),
     log: {
@@ -2115,6 +2131,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const sweeper = startSweeper({
     repo,
+    ...(processKvs.presence ? { presence: processKvs.presence } : {}),
     sweepAgentInstructions: agentInstructions.sweep,
     tasks,
     // Cc 停止中に transcript へ残された宣言を、 復帰後の周期で監査記録へ取り込む
@@ -4223,6 +4240,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // flush が飛んで例外になる (かつキュー中の frame がロストする)。
   resources.own("transcript logs flush", () => transcriptLogs.close());
   resources.own("database", () => closeDb());
+  resources.own("kvs", () => processKvs.stop());
 
   return {
     port: cfg.port,

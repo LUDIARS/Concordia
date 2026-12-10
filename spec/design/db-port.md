@@ -789,8 +789,9 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
   - §15.1 の残りの違い (NULL の並び順・`LIKE` の大小文字・jsonb の鍵の順番・`SELECT *` に増える `rowid`) をテストで探して直す。
   - 書き手の直列化 (§15.2) を外すかを決める。 外すなら §15.6 のロックで足りるかを並行のテストで確かめる。
   - Postgres の後始末 (VACUUM・統計) と、 夜の VACUUM・WAL の見張りを Postgres のときどうするか (今は blackbox の SQLite だけを見る)。
-- C-9 (資格情報と配り先): `CONCORDIA_DB_BACKEND`・`CONCORDIA_DATABASE_URL` を、 本体・worker・別の保管庫を開くプロセス
-  (§12.2 の表) に配る。 読むだけのプロセスには読み取り専用の資格情報。
+- C-9 (資格情報と配り先): **済 (2026-12-10)。** §17.2 の表のとおり、 本体・worker・別の保管庫を開くプロセス・観測の受け取り
+  (`concordia-cloud-artifact`) に要るものだけを配る。 読むだけのプロセスには読み取り専用の資格情報
+  (`CONCORDIA_DATABASE_READONLY_URL`) だけを渡す口を作った (今は読むだけのプロセスは無い)。
 - C-10 (データを写す): SQLite の本体の DB と 4 つの別の保管庫を Postgres へ写す道具。 写した後に IDENTITY の sequence を
   `setval` で合わせる。 GLab-UnityHub の時刻の列は文字から `timestamptz` に直す。 意思決定の記録 (§15.5) は写さない
   (SQLite に残す)。 → §16 で入れた。
@@ -812,3 +813,49 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 - C-11 への引き継ぎ: 毎晩の比較は `verifyStore` (`src/db/copy/copy-engine.ts`) の正規化したハッシュを使える。 切り替え後に
   SQLite へ戻すときは `reverse` で新しいファイルを作る。 本体の DB の SQLite にある意思決定の記録 (§15.5) は、 Postgres へ
   切り替えると手元の `concordia-blackbox.sqlite` に移るが、 今の記録を移す道具はまだ無い (C-11/C-12 で決める)。
+
+## 17. KVS と資格情報の配り先 (移行の C-9)
+
+### 17.1 KVS
+
+KVS (Excubitor の `garnet-app`) は速さと通知だけに使う。決まりと種類は [KVS の信号](../feature/kvs-signals.md)。
+
+- 正しさに関わるもの (待ち行列・記録・worker の lease・予算の予約・委託の払い出し) は DB に残す。§15.6 のロックも DB のまま。
+- KVS に置くのは、イベントの中継 (許可した種類と項目だけ)・セッションの presence・速さのための排他・Codex の枠の写し・
+  相談の上限に達した依頼者の印だけ。本文と生の ID は置かず、キーにはすべて TTL を付ける。
+- 既定は使わない (`CONCORDIA_KVS` 無し)。使うのは切り替え (移行の段階 F) で `CONCORDIA_KVS=on` を置いてから。
+  落ちているときは今までの動き (DB だけ) に戻る。
+
+### 17.2 資格情報の配り先
+
+正本は `src/db/credential-distribution.ts` の表。Excubitor は Vault の値をサービスごとの紐付けで env に渡す。各プロセスは入口
+(子を起こす前) で `adoptProcessCredentials(process.env)` を呼び、資格情報を env から外して預かる (`src/db/process-credentials.ts`)。
+子のプロセス (AI のセッション・道具・git) へは渡らない。
+
+| code | Postgres | KVS (`CONCORDIA_KVS`・`CONCORDIA_KVS_URL`) | `CONCORDIA_KVS_HMAC_KEY` |
+|---|---|---|---|
+| `concordia` (本体) | `CONCORDIA_DATABASE_URL` (本体の DB と 4 つの別の保管庫のスキーマ) | 渡す | 渡す |
+| `concordia-control` | `CONCORDIA_DATABASE_URL` | 渡さない | 渡さない |
+| `concordia-cost` | `CONCORDIA_DATABASE_URL` | 渡す | 渡さない |
+| `concordia-workflow` (別に起こすとき) | `CONCORDIA_DATABASE_URL` | 渡す | 渡さない |
+| `concordia-chat` (別に起こすとき) | `CONCORDIA_DATABASE_URL` | 渡す | 渡さない |
+| `concordia-glab-unity-hub` | `CONCORDIA_DATABASE_URL` | 渡さない | 渡さない |
+| `concordia-knowledge` | `CONCORDIA_DATABASE_URL` | 渡さない | 渡さない |
+| `concordia-cloud-artifact` | `CONCORDIA_DATABASE_URL` (観測の保管庫のスキーマ `cc_cloud_observation` だけのロール) | 渡さない | 渡さない |
+
+- どのサービスにも `CONCORDIA_DB_BACKEND` (秘密ではない) を切り替え (C-12) で置く。
+- 読むだけのプロセスには `CONCORDIA_DATABASE_READONLY_URL` (読み取り専用のロール) だけを渡す。`PostgresTarget` は読み取り専用の口
+  (`readOnly`) をその URL で開き、書ける口を開こうとしたら止める。書くプロセスに読み取り専用の URL も渡せば、読み取り専用の口は
+  そのロールで開く。今は読むだけのプロセスは無い (どのサービスも書く)。C-10・C-11 で写しの検証・毎晩の比較の道具を足すときは、
+  表に `database: "read"` の行を足す。
+- 表に無いサービスへは配らない。表に無い資格情報が届いても、入口で env から外して使わない。
+- テストが、catalog の Concordia のサービスと §12.2 の別の保管庫を開くプロセスを表が漏れなく含むことを確かめる。
+
+### 17.3 C-11 への引き継ぎ
+
+- 毎晩の比較の道具は読むだけなので、§17.2 の表に `database: "read"` の行を足し、`CONCORDIA_DATABASE_READONLY_URL` だけを渡す。
+  入口で `adoptProcessCredentials(process.env)` を呼び、`openExistingConcordiaDbPort(path, { readOnly: true })` で開く。
+- 本物の KVS でのテスト (`npm run test:kvs`) を garnet-test で回し、Augur の candidate を active にする。Revisor のレビューに
+  `kvs` の bus を足す。
+- 切り替え (段階 F) で `CONCORDIA_KVS=on` を置く前に、共有の `garnet` に本文を置く HTTP の応答のキャッシュ
+  (`src/shared/redis-cache.ts`) をどうするか決める (KVS の信号の §12)。

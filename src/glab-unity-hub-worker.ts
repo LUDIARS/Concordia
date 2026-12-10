@@ -27,6 +27,7 @@ import { readActioBindings, type ActioBinding } from "./taskflow/actio-binding.j
 import { AnatomiaDomainClient } from "./domain-review/anatomia-client.js";
 import { runAvailableText } from "./rules/available-text-runner.js";
 import { sealSeparateAccountKeys } from "./rules/separate-account-key.js";
+import { adoptProcessCredentials } from "./db/process-credentials.js";
 import { loadGlabUnityHubConfig, type GlabUnityHubConfig } from "./glab-unity-hub/adapters/hub-config.js";
 import { openGlabUnityHubDb, SqliteGlabUnityStore } from "./glab-unity-hub/adapters/sqlite-store.js";
 import { DiscordJsGateway } from "./glab-unity-hub/adapters/discord-gateway.js";
@@ -130,8 +131,10 @@ export async function startGlabUnityHubWorker(env: NodeJS.ProcessEnv = process.e
 
 const invokedDirectly = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedDirectly) {
-  // 別アカウントの API キーを env から外して手元に持つ (子プロセスへ引き継がせない)。
+  // 別アカウントの API キーと DB の資格情報を env から外して手元に持つ (子プロセスへ引き継がせない)。
+  // このプロセスは KVS を使わない (src/db/credential-distribution.ts)。
   sealSeparateAccountKeys();
+  adoptProcessCredentials(process.env);
   startGlabUnityHubWorker().catch((error: unknown) => {
     log.error({ err: error }, "GLab-UnityHub worker failed to start");
     process.exit(1);

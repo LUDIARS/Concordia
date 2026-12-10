@@ -10,6 +10,7 @@
  *
  * SRP: 止めた依頼者の印の、 人ごとの SQL だけ。 HMAC を作るのは呼び出し側。
  */
+import { dialectOf } from "./port/dialect.js";
 import type { ConsultBlockPlatform, ConsultBlockReasonKind, RetainedBlockMark } from "./consult-requester-blocks-repo.js";
 import type { DbQueryable } from "./port/types.js";
 
@@ -24,7 +25,7 @@ async function marksOf(db: DbQueryable, platform: ConsultBlockPlatform, hmacs: r
   if (hmacs.length === 0) return [];
   return await db.query<PersonMarkRow>(
     `SELECT id, reason_kind, created_at, erased_at FROM consult_requester_block_marks
-      WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?)) ORDER BY key_version DESC, id`,
+      WHERE platform = ? AND hmac IN (${dialectOf(db).jsonEachText()}) ORDER BY key_version DESC, id`,
     [platform, JSON.stringify(hmacs)],
   );
 }

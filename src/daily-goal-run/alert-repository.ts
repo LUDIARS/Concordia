@@ -61,7 +61,7 @@ export class DailyGoalAlertRepository {
 
   async add(alert: Pick<DailyGoalAlert, "id" | "goalId" | "at" | "kind" | "verdict" | "text" | "mentionUserId">): Promise<void> {
     await this.schema();
-    await this.db.exec("INSERT OR IGNORE INTO daily_goal_alerts (id,goal_id,at,kind,verdict,text,mention_user_id) VALUES (?,?,?,?,?,?,?)", [alert.id, alert.goalId, alert.at, alert.kind, alert.verdict, alert.text.slice(0, 1500), alert.mentionUserId]);
+    await this.db.exec("INSERT INTO daily_goal_alerts (id,goal_id,at,kind,verdict,text,mention_user_id) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", [alert.id, alert.goalId, alert.at, alert.kind, alert.verdict, alert.text.slice(0, 1500), alert.mentionUserId]);
   }
 
   async byGoal(goalId: string): Promise<DailyGoalAlert[]> {

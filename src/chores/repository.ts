@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
 import { inWriteTransaction } from "../db/port/write-transaction.js";
@@ -69,7 +70,7 @@ export class ChoresRepository {
       updated_at=?, revision=revision+1 WHERE status='running' AND updated_at < ?`, [now, deadline]);
   }
   async delivered(id: string, revision: number, messageId: string): Promise<void> {
-    await this.db.exec(`UPDATE chore_runs SET discord_message_id=?, delivered_revision=max(delivered_revision, ?)
+    await this.db.exec(`UPDATE chore_runs SET discord_message_id=?, delivered_revision=${dialectOf(this.db).greater("delivered_revision", "?")}
       WHERE id=? AND revision>=?`, [messageId, revision, id, revision]);
   }
 }

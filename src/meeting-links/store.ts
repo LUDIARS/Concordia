@@ -37,7 +37,7 @@ export class MeetingLinkStore {
         [identity.guildId, identity.discordUserId, now - 60000]))!;
       if (!canIssueMeetingLink(active.count, recent.count)) throw new Error("Meeting link issuance limit reached; retry later");
       const code = randomBytes(32).toString("base64url");
-      await tx.exec("INSERT INTO discord_meeting_handoff VALUES(?,?,?,?,?,?,?)",
+      await tx.exec("INSERT INTO discord_meeting_handoff (token_hash,identity_json,guild_id,user_id,meeting_id,created_at,expires_at) VALUES(?,?,?,?,?,?,?)",
         [digest(code), JSON.stringify(identity), identity.guildId, identity.discordUserId, identity.meetingId, now, now + MEETING_LINK_LIFETIME_MS]);
       return code;
     }, { mode: "write" });

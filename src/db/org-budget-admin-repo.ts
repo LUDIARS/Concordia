@@ -6,6 +6,7 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §5.2・§7.1
  */
+import { dialectOf } from "./port/dialect.js";
 import type { OrgBudgetLedgerRow } from "./org-budget-ledger-repo.js";
 import type { OrgBudgetLinkRow, OrgBudgetPersonRow } from "./org-budget-people-repo.js";
 import type { OrgBudgetRefusalRow } from "./org-budget-refusals-repo.js";
@@ -98,7 +99,7 @@ export class OrgBudgetAdminRepo {
 
   async mergeLastUsed(fromPersonId: string, intoPersonId: string): Promise<void> {
     await this.db.exec(`
-      UPDATE org_budget_people SET last_used_at = MAX(last_used_at, (SELECT last_used_at FROM org_budget_people WHERE id = ?)) WHERE id = ?
+      UPDATE org_budget_people SET last_used_at = ${dialectOf(this.db).greater("last_used_at", "(SELECT p.last_used_at FROM org_budget_people p WHERE p.id = ?)")} WHERE id = ?
     `, [fromPersonId, intoPersonId]);
   }
 
@@ -122,10 +123,10 @@ export class OrgBudgetAdminRepo {
       INSERT INTO org_budget_usage (tier_key, period_kind, period_key, settled_micro_usd, settled_turns, reserved_micro_usd, reserved_turns, updated_at)
       SELECT ?, period_kind, period_key, settled_micro_usd, settled_turns, reserved_micro_usd, reserved_turns, ? FROM org_budget_usage WHERE tier_key = ?
       ON CONFLICT(tier_key, period_kind, period_key) DO UPDATE SET
-        settled_micro_usd = settled_micro_usd + excluded.settled_micro_usd,
-        settled_turns = settled_turns + excluded.settled_turns,
-        reserved_micro_usd = reserved_micro_usd + excluded.reserved_micro_usd,
-        reserved_turns = reserved_turns + excluded.reserved_turns,
+        settled_micro_usd = org_budget_usage.settled_micro_usd + excluded.settled_micro_usd,
+        settled_turns = org_budget_usage.settled_turns + excluded.settled_turns,
+        reserved_micro_usd = org_budget_usage.reserved_micro_usd + excluded.reserved_micro_usd,
+        reserved_turns = org_budget_usage.reserved_turns + excluded.reserved_turns,
         updated_at = excluded.updated_at
     `, [intoTier, nowMs, fromTier]);
     await this.db.exec(`DELETE FROM org_budget_usage WHERE tier_key = ?`, [fromTier]);

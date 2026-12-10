@@ -77,7 +77,7 @@ export class AutoLoopRepository {
 
   async setEnabled(code: string, enabled: boolean): Promise<void> {
     await this.schema();
-    if (enabled) (await this.db.exec("INSERT OR IGNORE INTO auto_loop_projects (code) VALUES (?)", [code]));
+    if (enabled) (await this.db.exec("INSERT INTO auto_loop_projects (code) VALUES (?) ON CONFLICT DO NOTHING", [code]));
     else (await this.db.exec("DELETE FROM auto_loop_projects WHERE code=?", [code]));
   }
 
@@ -89,7 +89,7 @@ export class AutoLoopRepository {
 
   async setCategoryEnabled(label: string, enabled: boolean): Promise<void> {
     await this.schema();
-    if (enabled) (await this.db.exec("INSERT OR IGNORE INTO auto_loop_categories (label) VALUES (?)", [label]));
+    if (enabled) (await this.db.exec("INSERT INTO auto_loop_categories (label) VALUES (?) ON CONFLICT DO NOTHING", [label]));
     else (await this.db.exec("DELETE FROM auto_loop_categories WHERE label=?", [label]));
   }
 
@@ -101,7 +101,7 @@ export class AutoLoopRepository {
 
   async setStampede(enabled: boolean): Promise<void> {
     await this.schema();
-    if (enabled) (await this.db.exec("INSERT OR IGNORE INTO auto_loop_modes (mode) VALUES ('stampede')"));
+    if (enabled) (await this.db.exec("INSERT INTO auto_loop_modes (mode) VALUES ('stampede') ON CONFLICT DO NOTHING"));
     else (await this.db.exec("DELETE FROM auto_loop_modes WHERE mode='stampede'"));
   }
 
@@ -126,12 +126,12 @@ export class AutoLoopRepository {
     await this.schema();
     await inWriteTransaction(this.db, async (tx) => {
       const repo = new AutoLoopRepository(tx, async () => undefined);
-      await tx.exec(`INSERT INTO auto_loop_tasks (reference, project, title, version, phase, detail, questionId, attempt, clarification, category)
+      await tx.exec(`INSERT INTO auto_loop_tasks (reference, project, title, version, phase, detail, "questionId", attempt, clarification, category)
         VALUES (?,?,?,?,?,?,?,1,?,?)
         ON CONFLICT(reference) DO UPDATE SET project=excluded.project, title=excluded.title, version=excluded.version,
-          phase=excluded.phase, detail=excluded.detail, questionId=excluded.questionId, attempt=attempt+1,
+          phase=excluded.phase, detail=excluded.detail, "questionId"=excluded."questionId", attempt=auto_loop_tasks.attempt+1,
           clarification=excluded.clarification, category=excluded.category
-        WHERE runId IS NULL`, argsOf({ ...task, version, phase, detail, questionId, clarification, category: task.category ?? null }, "reference", "project", "title", "version", "phase", "detail", "questionId", "clarification", "category"));
+        WHERE auto_loop_tasks."runId" IS NULL`, argsOf({ ...task, version, phase, detail, questionId, clarification, category: task.category ?? null }, "reference", "project", "title", "version", "phase", "detail", "questionId", "clarification", "category"));
       if (phase !== "preflight_ready") await repo.activity({ ...task, phase, detail }, now);
     });
   }
@@ -139,7 +139,7 @@ export class AutoLoopRepository {
   async answer(row: LoopTask, detail: string): Promise<void> {
     await this.schema();
     const clarification = resumeAfterAnswer(row.clarification, detail);
-    await this.db.exec("UPDATE auto_loop_tasks SET phase='answered', detail=?, clarification=? WHERE reference=? AND phase='unclear' AND questionId=?", [detail, clarification, row.reference, row.questionId]);
+    await this.db.exec(`UPDATE auto_loop_tasks SET phase='answered', detail=?, clarification=? WHERE reference=? AND phase='unclear' AND "questionId"=?`, [detail, clarification, row.reference, row.questionId]);
   }
 
   async resolvePreconfirmation(row: LoopTask, version: string | null, answer: string, decline: boolean, now: number): Promise<void> {
@@ -147,8 +147,8 @@ export class AutoLoopRepository {
     await inWriteTransaction(this.db, async (tx) => {
       const repo = new AutoLoopRepository(tx, async () => undefined);
       const phase = version === null ? "preflight_ready" : decline ? "declined" : "preflight_confirmed";
-      const result = await tx.exec(`UPDATE auto_loop_tasks SET phase=?, version=?, detail='', clarification=?, questionId=NULL
-        WHERE reference=? AND phase='preconfirm' AND questionId=?`, [phase, version ?? "", version === null ? null : answer, row.reference, row.questionId]);
+      const result = await tx.exec(`UPDATE auto_loop_tasks SET phase=?, version=?, detail='', clarification=?, "questionId"=NULL
+        WHERE reference=? AND phase='preconfirm' AND "questionId"=?`, [phase, version ?? "", version === null ? null : answer, row.reference, row.questionId]);
       if (result.changes && version !== null) await repo.activity({ ...row, phase, detail: "Actio に人間の判断を記録しました。" }, now);
     });
   }
@@ -156,19 +156,20 @@ export class AutoLoopRepository {
   async invalidatePreflight(row: LoopTask): Promise<void> {
     await this.schema();
     await this.db.exec(`UPDATE auto_loop_tasks SET phase='preflight_ready', version='', detail='', clarification=NULL
-      WHERE reference=? AND phase=? AND version=? AND runId IS NULL`, [row.reference, row.phase, row.version]);
+      WHERE reference=? AND phase=? AND version=? AND "runId" IS NULL`, [row.reference, row.phase, row.version]);
   }
 
   async observeStall(runId: string, fingerprint: string | null, now: number): Promise<number> {
     await this.schema();
     if (fingerprint === null) {
-      await this.db.exec("DELETE FROM auto_loop_stall_observations WHERE runId=?", [runId]);
+      await this.db.exec('DELETE FROM auto_loop_stall_observations WHERE "runId"=?', [runId]);
       return now;
     }
-    const observation = await queryOne<{ changedAt: number }>(this.db, `INSERT INTO auto_loop_stall_observations (runId,fingerprint,changedAt)
-      VALUES (?,?,?) ON CONFLICT(runId) DO UPDATE SET
-      changedAt=CASE WHEN fingerprint=excluded.fingerprint THEN changedAt ELSE excluded.changedAt END,
-      fingerprint=excluded.fingerprint RETURNING changedAt`, [runId, fingerprint, now]);
+    const observation = await queryOne<{ changedAt: number }>(this.db, `INSERT INTO auto_loop_stall_observations ("runId",fingerprint,"changedAt")
+      VALUES (?,?,?) ON CONFLICT("runId") DO UPDATE SET
+      "changedAt"=CASE WHEN auto_loop_stall_observations.fingerprint=excluded.fingerprint
+        THEN auto_loop_stall_observations."changedAt" ELSE excluded."changedAt" END,
+      fingerprint=excluded.fingerprint RETURNING "changedAt"`, [runId, fingerprint, now]);
     return observation!.changedAt;
   }
 
@@ -178,11 +179,11 @@ export class AutoLoopRepository {
       const repo = new AutoLoopRepository(tx, async () => undefined);
       const { count } = (await queryOne<{ count: number }>(tx, "SELECT count(*) AS count FROM auto_loop_tasks WHERE phase IN ('reserved','delegated','pr_submitted','stopping')"))!;
       if (!await repo.isTarget(task) || !canReserve(limit, count, globalLimit, globalUsed)) return false;
-      return (await tx.exec(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,runId,attempt,category)
+      return (await tx.exec(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,"runId",attempt,category)
         VALUES (?,?,?,?,'reserved','',?,1,?)
-        ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, runId=excluded.runId, detail='',
+        ON CONFLICT(reference) DO UPDATE SET phase='reserved', version=excluded.version, "runId"=excluded."runId", detail='',
           project=excluded.project, title=excluded.title, category=excluded.category
-        WHERE auto_loop_tasks.runId IS NULL AND auto_loop_tasks.phase NOT IN ('unclear','preconfirm','preflight_needed')
+        WHERE auto_loop_tasks."runId" IS NULL AND auto_loop_tasks.phase NOT IN ('unclear','preconfirm','preflight_needed')
           AND (auto_loop_tasks.phase NOT IN ('implemented','declined') OR auto_loop_tasks.version<>excluded.version)`, argsOf({ ...task, version, runId, category: task.category ?? null }, "reference", "project", "title", "version", "runId", "category"))).changes === 1;
     });
   }
@@ -192,31 +193,34 @@ export class AutoLoopRepository {
     await this.schema();
     return await inWriteTransaction(this.db, async (tx) => {
       const repo = new AutoLoopRepository(tx, async () => undefined);
-      const result = await tx.exec("UPDATE auto_loop_tasks SET phase=?, detail=?, stopSessionId=? WHERE runId=? AND phase=?", [phase, detail, stopSessionId, row.runId, row.phase]);
+      const result = await tx.exec('UPDATE auto_loop_tasks SET phase=?, detail=?, "stopSessionId"=? WHERE "runId"=? AND phase=?', [phase, detail, stopSessionId, row.runId, row.phase]);
       if (result.changes) await repo.activity({ ...row, phase, detail }, now);
       if (result.changes && (phase === "completed" || phase === "failed" || phase === "timed_out")) {
-        await tx.exec("DELETE FROM auto_loop_stall_observations WHERE runId=?", [row.runId]);
+        await tx.exec('DELETE FROM auto_loop_stall_observations WHERE "runId"=?', [row.runId]);
       }
       return result.changes === 1;
     });
   }
 
+  /** 同じ日・同じ課題・同じ段の行は消して入れ直す (前の INSERT OR REPLACE と同じく並びの最後へ回す)。 呼ぶ側は書き込みのトランザクションの中。 */
   private async activity(line: ReportLine, now: number): Promise<void> {
-    await this.db.exec(`INSERT OR REPLACE INTO auto_loop_activity (date,project,reference,title,phase,detail)
-      VALUES (?,?,?,?,?,?)`, argsOf({ ...line, date: autoLoopBusinessDate(now) }, "date", "project", "reference", "title", "phase", "detail"));
+    const date = autoLoopBusinessDate(now);
+    await this.db.exec("DELETE FROM auto_loop_activity WHERE date=? AND reference=? AND phase=?", [date, line.reference, line.phase]);
+    await this.db.exec(`INSERT INTO auto_loop_activity (date,project,reference,title,phase,detail)
+      VALUES (?,?,?,?,?,?)`, argsOf({ ...line, date }, "date", "project", "reference", "title", "phase", "detail"));
   }
 
   async reportDates(before: string): Promise<string[]> {
     await this.schema();
     const rows = await this.db.query<{ date: string }>(`SELECT date FROM (SELECT date FROM auto_loop_activity UNION SELECT date FROM auto_loop_days)
       LEFT JOIN auto_loop_delivery ON key='day:' || date
-      WHERE date < ? AND messageId IS NULL ORDER BY date`, [before]);
+      WHERE date < ? AND "messageId" IS NULL ORDER BY date`, [before]);
     return rows.map((row) => row.date);
   }
 
   async registerDay(now: number): Promise<void> {
     await this.schema();
-    await this.db.exec("INSERT OR IGNORE INTO auto_loop_days (date) VALUES (?)", [autoLoopBusinessDate(now)]);
+    await this.db.exec("INSERT INTO auto_loop_days (date) VALUES (?) ON CONFLICT DO NOTHING", [autoLoopBusinessDate(now)]);
   }
 
   async report(date: string): Promise<ReportLine[]> {
@@ -226,26 +230,26 @@ export class AutoLoopRepository {
 
   async delivery(key: string): Promise<{ channelId: string; startedAt: number; messageId: string | null } | null> {
     await this.schema();
-    return await queryOne<{ channelId: string; startedAt: number; messageId: string | null }>(this.db, "SELECT channelId,startedAt,messageId FROM auto_loop_delivery WHERE key=?", [key]);
+    return await queryOne<{ channelId: string; startedAt: number; messageId: string | null }>(this.db, 'SELECT "channelId","startedAt","messageId" FROM auto_loop_delivery WHERE key=?', [key]);
   }
 
   async reserveDelivery(key: string, channelId: string, now: number): Promise<boolean> {
     await this.schema();
-    return (await this.db.exec("INSERT OR IGNORE INTO auto_loop_delivery (key,channelId,startedAt) VALUES (?,?,?)", [key, channelId, now])).changes === 1;
+    return (await this.db.exec('INSERT INTO auto_loop_delivery (key,"channelId","startedAt") VALUES (?,?,?) ON CONFLICT DO NOTHING', [key, channelId, now])).changes === 1;
   }
 
   async retryDelivery(key: string, previousStart: number, now: number): Promise<boolean> {
     await this.schema();
-    return (await this.db.exec("UPDATE auto_loop_delivery SET startedAt=? WHERE key=? AND startedAt=? AND messageId IS NULL", [now, key, previousStart])).changes === 1;
+    return (await this.db.exec('UPDATE auto_loop_delivery SET "startedAt"=? WHERE key=? AND "startedAt"=? AND "messageId" IS NULL', [now, key, previousStart])).changes === 1;
   }
 
   async delivered(key: string, messageId: string): Promise<void> {
     await this.schema();
-    await this.db.exec("UPDATE auto_loop_delivery SET messageId=? WHERE key=? AND messageId IS NULL", [messageId, key]);
+    await this.db.exec('UPDATE auto_loop_delivery SET "messageId"=? WHERE key=? AND "messageId" IS NULL', [messageId, key]);
   }
 
   async ownsQuestion(id: number): Promise<boolean> {
     await this.schema();
-    return !!(await queryOne(this.db, "SELECT 1 FROM auto_loop_tasks WHERE questionId=? AND phase IN ('unclear','preconfirm')", [id]));
+    return !!(await queryOne(this.db, `SELECT 1 FROM auto_loop_tasks WHERE "questionId"=? AND phase IN ('unclear','preconfirm')`, [id]));
   }
 }

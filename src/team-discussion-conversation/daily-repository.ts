@@ -17,13 +17,13 @@ export class DiscussionDailyRepository {
   async accumulate(range: Range, delta: string): Promise<string> {
     const key = { ...range, guild: this.guild, delta };
     await this.db.exec(`
-      INSERT INTO team_discussion_daily_ranges VALUES (?,?,?,?,?,?)
+      INSERT INTO team_discussion_daily_ranges (guild_id,team_id,channel_id,day,through_id,delta) VALUES (?,?,?,?,?,?)
       ON CONFLICT DO NOTHING
     `, argsOf(key, "guild", "teamId", "channelId", "day", "through", "delta"));
     const rows = (await this.db.query(`
       SELECT delta FROM team_discussion_daily_ranges
       WHERE guild_id=? AND team_id=? AND channel_id=? AND day=?
-        AND (length(through_id), through_id) <= (length(?), ?)
+        AND (length(through_id), through_id) <= (length(CAST(? AS TEXT)), ?)
       ORDER BY length(through_id), through_id
     `, argsOf(key, "guild", "teamId", "channelId", "day", "through", "through"))) as { delta: string }[];
     return rows.map(row => row.delta).join("\n\n");
@@ -38,7 +38,7 @@ export class DiscussionDailyRepository {
 
   async part(part: PartKey): Promise<DailyPart | undefined> {
     return (await queryOne<DailyPart>(this.db, `
-      SELECT generation, started_at AS startedAt, message_id AS messageId FROM team_discussion_daily_parts
+      SELECT generation, started_at AS "startedAt", message_id AS "messageId" FROM team_discussion_daily_parts
       WHERE guild_id=? AND team_id=? AND channel_id=? AND day=?
         AND part=? AND notice_id=?
     `, argsOf({ ...part, guild: this.guild }, "guild", "teamId", "channelId", "day", "part", "noticeId"))) ?? undefined;
@@ -47,8 +47,9 @@ export class DiscussionDailyRepository {
   async begin(part: PartKey, previous: DailyPart | undefined, startedAt: number): Promise<DailyPart> {
     const generation = previous ? previous.generation + 1 : 0;
     await this.db.exec(`
-      INSERT INTO team_discussion_daily_parts VALUES (?,?,?,?,?,?,?,?,NULL)
-      ON CONFLICT DO UPDATE SET generation=excluded.generation, started_at=excluded.started_at, message_id=NULL
+      INSERT INTO team_discussion_daily_parts (guild_id,team_id,channel_id,day,part,notice_id,generation,started_at,message_id)
+      VALUES (?,?,?,?,?,?,?,?,NULL)
+      ON CONFLICT (guild_id,team_id,channel_id,day,part,notice_id) DO UPDATE SET generation=excluded.generation, started_at=excluded.started_at, message_id=NULL
     `, argsOf({ ...part, guild: this.guild, generation, startedAt }, "guild", "teamId", "channelId", "day", "part", "noticeId", "generation", "startedAt"));
     return { generation, startedAt, messageId: null };
   }

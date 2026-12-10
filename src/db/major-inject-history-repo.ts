@@ -40,7 +40,7 @@ export class MajorInjectHistoryRepo {
   }
 
   list(targetId: string, before: number | null, limit: number): Promise<InjectHistoryVersion[]> {
-    return this.db.query<InjectHistoryVersion>(`SELECT * FROM major_inject_history WHERE target_id = ? AND (? IS NULL OR version_id < ?)
+    return this.db.query<InjectHistoryVersion>(`SELECT * FROM major_inject_history WHERE target_id = ? AND (CAST(? AS TEXT) IS NULL OR version_id < ?)
       ORDER BY version_id DESC LIMIT ?`, [targetId, before, before, limit]);
   }
 

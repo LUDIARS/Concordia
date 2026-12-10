@@ -39,7 +39,7 @@ export class MergeReturnRepository {
       }
       for (const code of desired) {
         if (enabled.has(code)) continue;
-        await tx.exec("INSERT INTO merge_playtest_return_projects VALUES (?, ?)", [code, now]);
+        await tx.exec("INSERT INTO merge_playtest_return_projects (project_code, enabled_at) VALUES (?, ?)", [code, now]);
         enabled.set(code, now);
       }
       return enabled;

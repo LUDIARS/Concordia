@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
 import { inWriteTransaction } from "../db/port/write-transaction.js";
@@ -81,7 +82,7 @@ export class DirectorRepo {
       const next = (await queryOne<{ next: number }>(tx, `SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM director_steps WHERE case_id = ?`, [step.case_id]))!.next;
       const resolved: DirectorStep = { ...step, sequence: next };
       await repo.insertStepRow(resolved);
-      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [resolved.updated_at, resolved.case_id]);
+      await tx.exec(`UPDATE director_cases SET updated_at = ${dialectOf(tx).greater("updated_at", "?")} WHERE id = ?`, [resolved.updated_at, resolved.case_id]);
       return resolved;
     });
   }
@@ -99,7 +100,7 @@ export class DirectorRepo {
    */
   async findStatusCard(caseId: string): Promise<{ channelId: string; messageId: string } | null> {
     const row = await queryOne<{ channelId: string | null; messageId: string | null }>(this.db, `
-      SELECT status_card_channel_id AS channelId, status_card_message_id AS messageId
+      SELECT status_card_channel_id AS "channelId", status_card_message_id AS "messageId"
         FROM director_cases WHERE id = ?
     `, [caseId]);
     if (!row?.channelId || !row.messageId) return null;
@@ -300,7 +301,7 @@ export class DirectorRepo {
           WHERE id = ? AND step_id = ? AND plan_version IS NOT NULL AND human_answered_at IS NULL`, [input.plan_answer.answer, input.updated_at, input.plan_answer.decisionId, input.id]);
         if (answered.changes !== 1) throw new Error("Plan answer changed before persistence");
       }
-      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.updated_at, existing.case_id]);
+      await tx.exec(`UPDATE director_cases SET updated_at = ${dialectOf(tx).greater("updated_at", "?")} WHERE id = ?`, [input.updated_at, existing.case_id]);
       return { ...existing, status: input.status, handoff_note: note, updated_at: input.updated_at };
     });
   }
@@ -324,7 +325,7 @@ export class DirectorRepo {
          WHERE id = ? AND status = ? AND delegation_run_id IS NULL
       `, [input.delegation_run_id, input.updated_at, input.id, input.expected_status]);
       if (updated.changes !== 1) return null;
-      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.updated_at, existing.case_id]);
+      await tx.exec(`UPDATE director_cases SET updated_at = ${dialectOf(tx).greater("updated_at", "?")} WHERE id = ?`, [input.updated_at, existing.case_id]);
       return {
         ...existing,
         delegation_run_id: input.delegation_run_id,
@@ -349,7 +350,7 @@ export class DirectorRepo {
         input.instruction, input.genius_available ? 1 : 0, JSON.stringify(geniusCards), input.created_at, input.plan_version ?? null, input.plan_md_ref ?? null]);
       // 判断の追加も case の監査履歴を変更する。step 遷移を伴わない proceed / self_judge
       // でも read model の更新時刻が進むよう、同じ transaction で case を touch する。
-      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.created_at, input.case_id]);
+      await tx.exec(`UPDATE director_cases SET updated_at = ${dialectOf(tx).greater("updated_at", "?")} WHERE id = ?`, [input.created_at, input.case_id]);
     });
     return { ...input, genius_cards: geniusCards };
   }

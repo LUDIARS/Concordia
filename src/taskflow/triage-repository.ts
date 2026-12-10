@@ -55,7 +55,7 @@ export class TriageRepository {
 
   async reserve(date: string, now: number): Promise<boolean> {
     await this.schema();
-    return (await this.db.exec("INSERT OR IGNORE INTO actio_triage_days (date, started) VALUES (?, ?)", [date, now])).changes === 1;
+    return (await this.db.exec("INSERT INTO actio_triage_days (date, started) VALUES (?, ?) ON CONFLICT DO NOTHING", [date, now])).changes === 1;
   }
 
   async save(report: TriageReport, plans: readonly TriageProposal[]): Promise<void> {
@@ -93,7 +93,7 @@ export class TriageRepository {
 
   async claimWrite(bindingKey: string, target: TriageCancellation["task"]): Promise<boolean> {
     await this.schema();
-    return (await this.db.exec("INSERT OR IGNORE INTO actio_triage_writes VALUES (?, ?, ?)", [bindingKey, target.id, target.revision])).changes === 1;
+    return (await this.db.exec("INSERT INTO actio_triage_writes (binding_key, task_id, revision) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [bindingKey, target.id, target.revision])).changes === 1;
   }
 
   async releaseUnchangedWrite(bindingKey: string, target: TriageCancellation["task"]): Promise<void> {

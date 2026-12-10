@@ -4,6 +4,7 @@
  *
  * @implements spec/feature/request-desk.md — 結線
  */
+import { dialectOf } from "../db/port/dialect.js";
 import { randomUUID } from "node:crypto";
 import { queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
@@ -61,7 +62,7 @@ export function createDeskRuntime(deps: DeskRuntimeDeps): DeskRuntime {
   const spawn = deps.spawn ?? spawnSession;
   let listener: ((request: DeskRequest) => void) | null = null;
   const findSessionBySpawnId = async (spawnId: string): Promise<string | null> => (await queryOne<{ id: string }>(deps.db,
-    "SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1", [spawnId]))?.id ?? null;
+    `SELECT id FROM sessions WHERE ${dialectOf(deps.db).jsonText("metadata", "$.concordia_spawn_id")} = ? LIMIT 1`, [spawnId]))?.id ?? null;
   const logError = (error: unknown) => log.error({ err: error }, "desk dispatch failed");
 
   const launch = async (request: DeskRequest, spawnId: string): Promise<DeskLaunchResult> => {

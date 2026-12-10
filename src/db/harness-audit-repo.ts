@@ -11,6 +11,7 @@
  * 保証も崩れるため、 record() は失敗時に例外を投げ、 呼び出し側 (gate) が stderr に surface する。
  */
 
+import { dialectOf } from "./port/dialect.js";
 import type { DbQueryable, DbValue } from "./port/types.js";
 import { queryOne } from "./port/db-port.js";
 import { randomUUID } from "node:crypto";
@@ -62,7 +63,8 @@ export class HarnessAuditRepo {
   constructor(private readonly db: DbQueryable) {}
 
   async setNotification(id: string, state: "sent" | "failed"): Promise<void> {
-    await this.db.exec("UPDATE harness_session_audit SET detail_json = json_set(detail_json, '$.notification', ?) WHERE id = ? AND hook LIKE 'consultation:%'", [state, id]);
+    await this.db.exec(`UPDATE harness_session_audit SET detail_json = ${dialectOf(this.db).jsonSet("detail_json", [{ path: "$.notification", value: "?", type: "text" }])}
+      WHERE id = ? AND hook LIKE 'consultation:%'`, [state, id]);
   }
 
   /**

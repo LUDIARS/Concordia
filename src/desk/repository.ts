@@ -6,6 +6,7 @@
  *
  * @implements spec/feature/request-desk.md — 状態の所有者 desk_requests
  */
+import { dialectOf } from "../db/port/dialect.js";
 import { queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { inWriteTransaction } from "../db/port/write-transaction.js";
@@ -25,10 +26,15 @@ export class DeskRepository {
   async gen5Stage(sessionId: string): Promise<{ label: string; messageId: number } | null> {
     const labels = GEN5_STAGES.map(stage => GEN5_PREFIX + stage);
     const placeholders = labels.map(() => "?").join(",");
+    const d = dialectOf(this.db);
+    const lf = d.charOf(10);
+    // 列の別名は WHERE で使えない (Postgres) ので、 1 行目を副問い合わせで作ってから絞る。
     const row = await queryOne<{ id: number; first_line: string }>(this.db, `
-      SELECT id, rtrim(substr(content, 1, instr(content || char(10), char(10)) - 1), char(13)) AS first_line
-      FROM session_messages WHERE session_id = ? AND author_type IN ('assistant','summary')
-        AND content LIKE 'Gen5工程: %' AND first_line IN (${placeholders})
+      SELECT id, first_line FROM (
+        SELECT id, rtrim(substr(content, 1, ${d.position(`content || ${lf}`, lf)} - 1), ${d.charOf(13)}) AS first_line
+        FROM session_messages WHERE session_id = ? AND author_type IN ('assistant','summary')
+          AND content LIKE 'Gen5工程: %'
+      ) AS m WHERE first_line IN (${placeholders})
       ORDER BY id DESC LIMIT 1`, [sessionId, ...labels]);
     return row ? { label: row.first_line.slice(GEN5_PREFIX.length), messageId: row.id } : null;
   }

@@ -4,6 +4,7 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.2・§10.1
  */
+import { dialectOf } from "./port/dialect.js";
 import type { OrgKeyCallUsage } from "../org-budget/budget-settlement.js";
 import type { OrgBudgetLaunchKind } from "../org-budget/budget-tier.js";
 import type { CellSource } from "../org-budget/budget-usage-cells.js";
@@ -111,7 +112,7 @@ export class OrgBudgetLedgerRepo {
   async ledgerForSessionsBefore(sessionIds: readonly string[], sinceMonth: string): Promise<OrgBudgetLedgerRow[]> {
     if (sessionIds.length === 0) return [];
     return await this.db.query<OrgBudgetLedgerRow>(`
-      SELECT * FROM org_budget_ledger WHERE month_key < ? AND session_id IN (SELECT value FROM json_each(?))
+      SELECT * FROM org_budget_ledger WHERE month_key < ? AND session_id IN (${dialectOf(this.db).jsonEachText()})
     `, [sinceMonth, JSON.stringify(sessionIds)]);
   }
 

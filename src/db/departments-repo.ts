@@ -64,7 +64,7 @@ export class DepartmentsRepo {
   async listForOrganization(subsidiaryId: string | null, options: { includeArchived?: boolean } = {}): Promise<DepartmentRow[]> {
     const archived = options.includeArchived ? "" : "AND archived_at IS NULL";
     return this.db.query<DepartmentRow>(
-      `SELECT * FROM departments WHERE subsidiary_id IS ? ${archived} ${ORDER}`,
+      `SELECT * FROM departments WHERE subsidiary_id IS NOT DISTINCT FROM ? ${archived} ${ORDER}`,
       [subsidiaryId],
     );
   }
@@ -83,7 +83,7 @@ export class DepartmentsRepo {
   async findDefault(subsidiaryId: string | null): Promise<DepartmentRow | null> {
     return queryOne<DepartmentRow>(
       this.db,
-      "SELECT * FROM departments WHERE subsidiary_id IS ? AND is_default = 1 AND archived_at IS NULL",
+      "SELECT * FROM departments WHERE subsidiary_id IS NOT DISTINCT FROM ? AND is_default = 1 AND archived_at IS NULL",
       [subsidiaryId],
     );
   }
@@ -98,7 +98,7 @@ export class DepartmentsRepo {
   async findBySlug(subsidiaryId: string | null, slug: string): Promise<DepartmentRow | null> {
     return queryOne<DepartmentRow>(
       this.db,
-      "SELECT * FROM departments WHERE subsidiary_id IS ? AND slug = ?",
+      "SELECT * FROM departments WHERE subsidiary_id IS NOT DISTINCT FROM ? AND slug = ?",
       [subsidiaryId, slug],
     );
   }
@@ -162,7 +162,7 @@ export class DepartmentsRepo {
       if (!row) return null;
       if (isDefault) {
         await tx.exec(
-          "UPDATE departments SET is_default = 0, updated_at = ? WHERE subsidiary_id IS ? AND is_default = 1 AND id <> ?",
+          "UPDATE departments SET is_default = 0, updated_at = ? WHERE subsidiary_id IS NOT DISTINCT FROM ? AND is_default = 1 AND id <> ?",
           [now, row.subsidiary_id, id],
         );
       }

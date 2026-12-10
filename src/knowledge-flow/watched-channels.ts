@@ -72,7 +72,7 @@ function createWatchedChannels(db: DbQueryable) {
     list,
     async change(target: WatchTarget, enabled: boolean): Promise<void> {
       await ensure();
-      const sql = enabled ? "INSERT OR IGNORE INTO knowledge_flow_channels VALUES (?,?,?)" : "DELETE FROM knowledge_flow_channels WHERE platform=? AND team=? AND channel=?";
+      const sql = enabled ? "INSERT INTO knowledge_flow_channels (platform,team,channel) VALUES (?,?,?) ON CONFLICT DO NOTHING" : "DELETE FROM knowledge_flow_channels WHERE platform=? AND team=? AND channel=?";
       await db.exec(sql, [target.platform, target.team, target.channel]);
       await refresh();
     },

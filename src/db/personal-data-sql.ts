@@ -4,6 +4,8 @@
  * SRP: ID の検証・source の照合・「消した印」の SQL 片だけ。 どの表をいつ消すかは各 repo。
  */
 
+import type { SqlDialect } from "./port/dialect.js";
+
 export type PersonPlatform = "discord" | "slack" | "github";
 
 /** Discord の snowflake / Slack の user ID。LIKE のワイルドカードを含まないことをここで保証する。 */
@@ -33,8 +35,8 @@ export const REDACTED_RETENTION = "retention_expired";
 export const REDACTED_PERSON_ERASED = "person_erased";
 
 /** 壊れた JSON を {} として扱う SQL 片。 */
-export function jsonOrEmpty(column: string): string {
-  return `CASE WHEN json_valid(${column}) THEN ${column} ELSE '{}' END`;
+export function jsonOrEmpty(d: SqlDialect, column: string): string {
+  return `(CASE WHEN ${d.jsonValid(column)} THEN ${column} ELSE '{}' END)`;
 }
 
 /**
@@ -42,12 +44,13 @@ export function jsonOrEmpty(column: string): string {
  * 既に印がある行は最初の理由と時刻を保つ (再実行で「いつ消したか」を書き換えない)。
  * `removePaths` に渡した JSON パス (固定値だけ) は消す (人単位の削除で platform の ID を落とす)。
  */
-export function markRedacted(column: string, removePaths: readonly string[] = []): string {
-  const base = jsonOrEmpty(column);
-  const stripped = removePaths.length > 0 ? `json_remove(${base}, ${removePaths.map((path) => `'${path}'`).join(", ")})` : base;
-  return `json_set(${stripped},
-    '$.redacted', COALESCE(json_extract(${base}, '$.redacted'), ?),
-    '$.redacted_at', COALESCE(json_extract(${base}, '$.redacted_at'), ?))`;
+export function markRedacted(d: SqlDialect, column: string, removePaths: readonly string[] = []): string {
+  const base = jsonOrEmpty(d, column);
+  const stripped = removePaths.length > 0 ? d.jsonRemove(base, removePaths) : base;
+  return d.jsonSet(stripped, [
+    { path: "$.redacted", value: `COALESCE(${d.jsonText(base, "$.redacted")}, ?)`, type: "text" },
+    { path: "$.redacted_at", value: `COALESCE(${d.jsonNumber(base, "$.redacted_at")}, ?)`, type: "bigint" },
+  ]);
 }
 
 export function parseJson(text: unknown): Record<string, unknown> | null {

@@ -65,6 +65,6 @@ export class InjectManualsRepo {
 
   /** 既定マニュアルの冪等 seed 用。 既存行があれば content を上書きしない (ユーザ編集尊重)。 */
   async ensureDefault(kind: string, content: string, now = Date.now()): Promise<void> {
-    await this.db.exec(`INSERT OR IGNORE INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?)`, [kind, content, now]);
+    await this.db.exec(`INSERT INTO inject_manuals(kind, content, updated_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, [kind, content, now]);
   }
 }

@@ -84,7 +84,7 @@ async function addDayTokens(db: DbQueryable, dateIso: string, delta: number, now
   if (!Number.isFinite(delta) || delta <= 0) return;
   await db.exec(
     `INSERT INTO cost_daily_usage(date_iso, tokens, updated_at) VALUES(?, ?, ?)
-     ON CONFLICT(date_iso) DO UPDATE SET tokens = tokens + excluded.tokens, updated_at = excluded.updated_at`,
+     ON CONFLICT(date_iso) DO UPDATE SET tokens = cost_daily_usage.tokens + excluded.tokens, updated_at = excluded.updated_at`,
     [dateIso, Math.floor(delta), now],
   );
 }

@@ -90,7 +90,7 @@ export function makeDiscordTestSurfacesRepo(
 ): DiscordTestSurfacesRepo {
   return {
     async listRecordedPrKeys() {
-      return await db.query<{ repoOrigin: string; prNumber: number }>(`SELECT DISTINCT repo_origin AS repoOrigin, pr_number AS prNumber
+      return await db.query<{ repoOrigin: string; prNumber: number }>(`SELECT DISTINCT repo_origin AS "repoOrigin", pr_number AS "prNumber"
         FROM discord_test_surfaces WHERE scope = ?`, [scope]);
     },
     async listOpen() {

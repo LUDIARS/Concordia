@@ -1,3 +1,4 @@
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable, DbValue } from "./port/types.js";
 
@@ -88,16 +89,17 @@ export class ChatRepo {
    * 除いた本社の発言だけを数える。
    */
   async countHumanAfter(channel: string, afterId: number, externalChannelId: string | null = null): Promise<number> {
+    const d = dialectOf(this.db);
     const row = await queryOne<{ n: number }>(
       this.db,
       `SELECT COUNT(*) AS n FROM chat_messages
        WHERE channel = ? AND id > ?
-         AND json_valid(metadata)
+         AND ${d.jsonValid("metadata")}
          AND (
-           (json_extract(metadata, '$.source') = 'discord' AND COALESCE(json_extract(metadata, '$.discord_user_id'), '') <> '')
-           OR json_extract(metadata, '$.origin') = 'human'
+           (${d.jsonText("metadata", "$.source")} = 'discord' AND COALESCE(${d.jsonText("metadata", "$.discord_user_id")}, '') <> '')
+           OR ${d.jsonText("metadata", "$.origin")} = 'human'
          )
-         AND COALESCE(json_extract(metadata, '$.patrol_discord_channel_id'), '') = ?`,
+         AND COALESCE(${d.jsonText("metadata", "$.patrol_discord_channel_id")}, '') = ?`,
       [channel, afterId, externalChannelId ?? ""],
     );
     return Number(row?.n ?? 0);

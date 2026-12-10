@@ -32,8 +32,8 @@ export function knowledgeSearchRequestStore(db: DbQueryable) {
     /** 要求を保存する。 新規なら created=true。 既にあれば保存済みの要求を返す。 */
     async claim(input: { requestKey: string; channel: string; threadTs: string | null; userId: string | null; query: string; nowSec: number }): Promise<{ created: boolean; request: SearchRequest }> {
       await ensureTable();
-      const result = await db.exec(`INSERT OR IGNORE INTO knowledge_search_requests
-    (request_key, channel, thread_ts, user_id, query, state, received_at) VALUES (?, ?, ?, ?, ?, 'received', ?)`, [input.requestKey, input.channel, input.threadTs, input.userId, input.query, input.nowSec]);
+      const result = await db.exec(`INSERT INTO knowledge_search_requests
+    (request_key, channel, thread_ts, user_id, query, state, received_at) VALUES (?, ?, ?, ?, ?, 'received', ?) ON CONFLICT DO NOTHING`, [input.requestKey, input.channel, input.threadTs, input.userId, input.query, input.nowSec]);
       const row = await queryOne<{ id: number; request_key: string; query: string; state: SearchRequestState }>(db, "SELECT id, request_key, query, state FROM knowledge_search_requests WHERE request_key = ?", [input.requestKey]);
       if (!row) throw new Error(`knowledge search request was not stored: ${input.requestKey}`);
       return { created: result.changes === 1, request: toRequest(row) };

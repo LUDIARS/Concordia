@@ -4,6 +4,7 @@
  * なく client 単位。
  */
 
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable } from "./port/types.js";
 
@@ -22,7 +23,7 @@ export class SessionMessageReadsRepo {
         `INSERT INTO session_message_reads(client_id, session_id, last_read_id, updated_at)
          VALUES (?, ?, ?, ?)
          ON CONFLICT(client_id, session_id) DO UPDATE SET
-           last_read_id = MAX(session_message_reads.last_read_id, excluded.last_read_id),
+           last_read_id = ${dialectOf(this.db).greater("session_message_reads.last_read_id", "excluded.last_read_id")},
            updated_at = excluded.updated_at`,
       [client_id, session_id, last_read_id, updated_at],
     );

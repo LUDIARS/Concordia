@@ -40,32 +40,32 @@ export class DiscussionFacilitationRepository {
         FROM team_discussion_messages m
         JOIN teams t ON t.id = m.team_id
         JOIN team_surfaces s ON s.team_id = m.team_id AND s.channel_id = m.surface_id
-        WHERE m.guild_id = ? AND t.subsidiary_id IS ? AND m.created_at IS NOT NULL
+        WHERE m.guild_id = ? AND t.subsidiary_id IS NOT DISTINCT FROM ? AND m.created_at IS NOT NULL
       )
-      SELECT p.team_id AS teamId, p.channel_id AS channelId, p.surface_id AS surfaceId,
-        CASE WHEN f.state = 'ready' THEN f.attempt_through ELSE p.message_id END AS latestId,
-        p.created_at AS lastPostAt, coalesce(f.current_summary, '') AS currentSummary,
-        coalesce(f.evaluated_through, '') AS evaluatedThrough, f.attempt_through AS previousAttempt,
+      SELECT p.team_id AS "teamId", p.channel_id AS "channelId", p.surface_id AS "surfaceId",
+        CASE WHEN f.state = 'ready' THEN f.attempt_through ELSE p.message_id END AS "latestId",
+        p.created_at AS "lastPostAt", coalesce(f.current_summary, '') AS "currentSummary",
+        coalesce(f.evaluated_through, '') AS "evaluatedThrough", f.attempt_through AS "previousAttempt",
         CASE WHEN f.state = 'ready' THEN 'ready' ELSE 'pending' END AS state,
-        f.delta, f.proposed_summary AS proposedSummary, coalesce(f.receipt_ids, '[]') AS receiptIds,
-        CASE WHEN f.state = 'failed' THEN f.attempt_through ELSE coalesce(f.evaluated_through, '') END AS nextAfter,
+        f.delta, f.proposed_summary AS "proposedSummary", coalesce(f.receipt_ids, '[]') AS "receiptIds",
+        CASE WHEN f.state = 'failed' THEN f.attempt_through ELSE coalesce(f.evaluated_through, '') END AS "nextAfter",
         (SELECT m.created_at FROM team_discussion_messages m
           WHERE m.team_id=p.team_id AND m.guild_id=p.guild_id AND m.channel_id=p.channel_id
-            AND m.message_id=f.attempt_through) AS attemptAt
+            AND m.message_id=f.attempt_through) AS "attemptAt"
       FROM posts p
       LEFT JOIN team_discussion_facilitation f USING (guild_id, team_id, channel_id)
       WHERE p.rank = 1 AND (f.surface_id IS NULL OR f.surface_id = p.surface_id)
         AND (f.state IS NULL OR f.state = 'ready'
           OR (f.state IN ('done', 'failed') AND (length(p.message_id), p.message_id) >
               (length(f.attempt_through), f.attempt_through)))
-      ORDER BY f.state = 'ready' DESC, p.created_at, p.message_id
+      ORDER BY CASE WHEN f.state = 'ready' THEN 1 ELSE 0 END DESC, p.created_at, p.message_id
     `, [this.guildId, this.subsidiaryId]);
     const candidates: DiscussionCandidate[] = [];
     for (const row of rows) {
       if (row.state === "ready") { candidates.push({ ...row, day: discussionDay(row.attemptAt ?? row.lastPostAt) }); continue; }
       const scope = { ...row, guild: this.guildId };
       const first = (await queryOne(this.db, `
-        SELECT created_at AS postedAt FROM team_discussion_messages
+        SELECT created_at AS "postedAt" FROM team_discussion_messages
         WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
           AND created_at IS NOT NULL AND (length(message_id), message_id) > (length(?), ?)
         ORDER BY length(message_id), message_id LIMIT 1
@@ -94,13 +94,14 @@ export class DiscussionFacilitationRepository {
           AND (length(message_id), message_id) > (length(?), ?))
       ON CONFLICT(guild_id, team_id, channel_id) DO UPDATE SET state='running',
         attempt_through=excluded.attempt_through, delta=NULL, proposed_summary=NULL, receipt_ids='[]'
-      WHERE state IN ('done', 'failed') AND attempt_through IS ?
+      WHERE team_discussion_facilitation.state IN ('done', 'failed')
+        AND team_discussion_facilitation.attempt_through IS NOT DISTINCT FROM ?
     `, argsOf(this.key(job), "guild", "teamId", "channelId", "surfaceId", "latestId", "guild", "teamId", "channelId", "surfaceId", "start", "end", "latestId", "latestId", "previousAttempt"))).changes === 1;
   }
 
   async posts(job: DiscussionCandidate): Promise<DiscussionPost[]> {
     return (await this.db.query(`
-      SELECT message_id AS id, content, attachments_json AS attachmentsJson FROM team_discussion_messages
+      SELECT message_id AS id, content, attachments_json AS "attachmentsJson" FROM team_discussion_messages
       WHERE guild_id=? AND team_id=? AND channel_id=? AND surface_id=?
         AND created_at >= ? AND created_at < ?
         AND (length(message_id), message_id) > (length(?), ?)
@@ -149,7 +150,7 @@ export class DiscussionFacilitationRepository {
           AND d.team_id=f.team_id AND d.channel_id=f.channel_id AND d.through_id=f.attempt_through) THEN 'ready'
         ELSE 'unknown' END
       WHERE guild_id=? AND state IN ('running','sending')
-        AND EXISTS (SELECT 1 FROM teams t WHERE t.id=team_id AND t.subsidiary_id IS ?)
+        AND EXISTS (SELECT 1 FROM teams t WHERE t.id=team_id AND t.subsidiary_id IS NOT DISTINCT FROM ?)
     `, [this.guildId, this.subsidiaryId]);
   }
 

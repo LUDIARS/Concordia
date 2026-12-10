@@ -203,8 +203,8 @@ export class TranscriptLogsRepo {
     await inWriteTransaction(this.db, async (tx) => {
       for (const frame of batch) {
         await tx.exec(
-          `INSERT OR IGNORE INTO transcript_logs(session_id, seq, ts, kind, payload)
-           VALUES (?, ?, ?, ?, ?)`,
+          `INSERT INTO transcript_logs(session_id, seq, ts, kind, payload)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
           [frame.session_id, frame.seq, frame.ts, frame.kind, frame.payload],
         );
       }

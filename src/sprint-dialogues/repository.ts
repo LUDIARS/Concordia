@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import { createHash } from "node:crypto";
 import { inWriteTransaction, queryOne } from "../db/port/db-port.js";
 import { execStatements, lazySchema } from "../db/port/lazy-schema.js";
@@ -86,7 +87,7 @@ export class SprintDialoguesRepository {
   }
   async claimForum(guildId: string): Promise<boolean> {
     await this.schema();
-    return (await this.db.exec("INSERT INTO sprint_dialogue_surfaces (guild_id,intent) VALUES (?,1) ON CONFLICT(guild_id) DO UPDATE SET intent=1 WHERE intent=0 AND forum_id IS NULL AND next_attempt_at<=?", [guildId, Date.now()])).changes === 1;
+    return (await this.db.exec("INSERT INTO sprint_dialogue_surfaces (guild_id,intent) VALUES (?,1) ON CONFLICT(guild_id) DO UPDATE SET intent=1 WHERE sprint_dialogue_surfaces.intent=0 AND sprint_dialogue_surfaces.forum_id IS NULL AND sprint_dialogue_surfaces.next_attempt_at<=?", [guildId, Date.now()])).changes === 1;
   }
   async forumRejected(guildId: string): Promise<void> { await this.schema(); await this.db.exec("UPDATE sprint_dialogue_surfaces SET intent=0,next_attempt_at=? WHERE guild_id=? AND forum_id IS NULL", [Date.now() + 60000, guildId]); }
   async threadRejected(id: string): Promise<void> { await this.schema(); await this.db.exec("UPDATE sprint_dialogues SET thread_intent=0 WHERE id=? AND thread_id IS NULL", [id]); }
@@ -99,7 +100,9 @@ export class SprintDialoguesRepository {
   async claimCard(id: string): Promise<boolean> { await this.schema(); return (await this.db.exec("UPDATE sprint_dialogues SET card_intent=1 WHERE id=? AND card_intent=0 AND card_id IS NULL", [id])).changes === 1; }
   async saveCard(id: string, revision: number, messageId: string): Promise<void> {
     await this.schema();
-    await this.db.exec("UPDATE sprint_dialogues SET card_id=?, delivered_revision=?, delivery_status=CASE WHEN json_extract(projection,'$.revision')=? THEN 'delivered' ELSE 'pending' END, last_error=NULL WHERE id=?", [messageId, revision, revision, id]);
+    await this.db.exec(`UPDATE sprint_dialogues SET card_id=?, delivered_revision=?,
+      delivery_status=CASE WHEN ${dialectOf(this.db).jsonNumber("projection", "$.revision")}=? THEN 'delivered' ELSE 'pending' END,
+      last_error=NULL WHERE id=?`, [messageId, revision, revision, id]);
   }
   async deliveryError(id: string, status: DeliveryStatus, error: string): Promise<void> { await this.schema(); await this.db.exec("UPDATE sprint_dialogues SET delivery_status=?,last_error=?,next_attempt_at=? WHERE id=?", [status, error.slice(0, 2000), Date.now() + 60000, id]); }
   async deliveryReady(id: string): Promise<boolean> { await this.schema(); const r = await queryOne<{ next_attempt_at: number }>(this.db, "SELECT next_attempt_at FROM sprint_dialogues WHERE id=?", [id]); return !!r && r.next_attempt_at <= Date.now(); }

@@ -65,7 +65,7 @@ export class ColabJournal {
     const db = await this.database();
     return db.transaction(async (tx) => {
       const row = await queryOne<Stored>(tx,
-        "SELECT payload, lease_owner, lease_until FROM runs WHERE active = 1 AND (? IS NULL OR id = ?)", [key ?? null, key ?? null]);
+        "SELECT payload, lease_owner, lease_until FROM runs WHERE active = 1 AND (CAST(? AS TEXT) IS NULL OR id = ?)", [key ?? null, key ?? null]);
       if (!row || row.lease_owner !== owner && Number(row.lease_until) > now) return undefined;
       const run = JSON.parse(row.payload) as ColabRun;
       await tx.exec("UPDATE runs SET lease_owner = ?, lease_until = ? WHERE id = ?", [owner, now + COLAB_LEASE_MS, run.key]);

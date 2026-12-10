@@ -11,6 +11,7 @@
  *
  * SRP: 期限切れの SQL だけ。 期間の値と繰り返しは retention-runtime / retention-sweep。
  */
+import { dialectOf } from "./port/dialect.js";
 import { budgetPeriodKeys } from "../org-budget/budget-period.js";
 import type { DbParams, DbQueryable } from "./port/types.js";
 import { inWriteTransaction } from "./port/write-transaction.js";
@@ -75,10 +76,10 @@ export class OrgBudgetRetentionRepo {
       if (ids.length === 0) return 0;
       const ids_ = JSON.stringify(ids);
       const tiers = JSON.stringify(ids.map((id) => `person:${id}`));
-      await this.run(tx, `DELETE FROM org_budget_person_links WHERE person_id IN (SELECT value FROM json_each(?))`, ids_);
-      await this.run(tx, `DELETE FROM org_budget_limits WHERE tier_key IN (SELECT value FROM json_each(?))`, tiers);
-      await this.run(tx, `DELETE FROM org_budget_usage WHERE tier_key IN (SELECT value FROM json_each(?))`, tiers);
-      await this.run(tx, `DELETE FROM org_budget_people WHERE id IN (SELECT value FROM json_each(?))`, ids_);
+      await this.run(tx, `DELETE FROM org_budget_person_links WHERE person_id IN (${dialectOf(tx).jsonEachText()})`, ids_);
+      await this.run(tx, `DELETE FROM org_budget_limits WHERE tier_key IN (${dialectOf(tx).jsonEachText()})`, tiers);
+      await this.run(tx, `DELETE FROM org_budget_usage WHERE tier_key IN (${dialectOf(tx).jsonEachText()})`, tiers);
+      await this.run(tx, `DELETE FROM org_budget_people WHERE id IN (${dialectOf(tx).jsonEachText()})`, ids_);
       return ids.length;
     });
   }

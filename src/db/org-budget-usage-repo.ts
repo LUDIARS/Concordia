@@ -3,6 +3,7 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.3
  */
+import { dialectOf } from "./port/dialect.js";
 import type { BudgetAmount } from "../org-budget/budget-amount.js";
 import type { UsageCell } from "../org-budget/budget-usage-cells.js";
 import { queryOne } from "./port/db-port.js";
@@ -54,10 +55,10 @@ export class OrgBudgetUsageRepo {
         INSERT INTO org_budget_usage (tier_key, period_kind, period_key, settled_micro_usd, settled_turns, reserved_micro_usd, reserved_turns, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(tier_key, period_kind, period_key) DO UPDATE SET
-          settled_micro_usd = settled_micro_usd + excluded.settled_micro_usd,
-          settled_turns = settled_turns + excluded.settled_turns,
-          reserved_micro_usd = reserved_micro_usd + excluded.reserved_micro_usd,
-          reserved_turns = reserved_turns + excluded.reserved_turns,
+          settled_micro_usd = org_budget_usage.settled_micro_usd + excluded.settled_micro_usd,
+          settled_turns = org_budget_usage.settled_turns + excluded.settled_turns,
+          reserved_micro_usd = org_budget_usage.reserved_micro_usd + excluded.reserved_micro_usd,
+          reserved_turns = org_budget_usage.reserved_turns + excluded.reserved_turns,
           updated_at = excluded.updated_at
       `, [cell.tierKey, cell.periodKind, cell.periodKey, delta.settled.microUsd, delta.settled.turns, delta.reserved.microUsd, delta.reserved.turns, nowMs]);
     }
@@ -68,7 +69,7 @@ export class OrgBudgetUsageRepo {
     const rows = await this.db.query<UsageRow>(`
       SELECT * FROM org_budget_usage
        WHERE (period_kind = 'day' AND period_key >= ?) OR (period_kind = 'month' AND period_key >= ?)
-          OR (period_kind = 'session' AND period_key IN (SELECT value FROM json_each(?)))
+          OR (period_kind = 'session' AND period_key IN (${dialectOf(this.db).jsonEachText()}))
     `, [sinceDay, sinceMonth, JSON.stringify(sessionKeys)]);
     return rows.map((row) => ({ tierKey: row.tier_key, periodKind: row.period_kind, periodKey: row.period_key, ...totalsOf(row) }));
   }

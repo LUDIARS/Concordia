@@ -58,7 +58,7 @@ export class GithubActorsRepo {
         last_kind         = excluded.last_kind,
         last_repo         = excluded.last_repo,
         last_issue_number = excluded.last_issue_number,
-        seen_count        = seen_count + 1,
+        seen_count        = github_actors.seen_count + 1,
         last_seen_at      = excluded.last_seen_at
     `, [login, display, input.kind, input.repoOrigin, input.issueNumber, now, now]);
     return await this.find(login);

@@ -53,7 +53,7 @@ function readMetadata(raw: string | null): Record<string, unknown> | null {
   }
 }
 
-const BOUND_SQL = `SELECT sc.session_id AS sessionId, sc.channel_id AS channelId
+const BOUND_SQL = `SELECT sc.session_id AS "sessionId", sc.channel_id AS "channelId"
        FROM discord_session_channels sc
        JOIN sessions s ON s.id = sc.session_id
       WHERE sc.status = 'active' AND s.status = 'active'`;

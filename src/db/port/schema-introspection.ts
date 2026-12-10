@@ -1,10 +1,15 @@
 /**
  * スキーマを調べる SQL の方言の違いを、 口の上で吸収する (spec/design/db-port.md §6)。
  *
- * SRP: 表の有無を調べることだけ。
+ * Postgres は接続の search_path の先頭のスキーマ (`current_schema()`) を見る。 本体の DB と別の保管庫
+ * (別スキーマ) は、 それぞれの口でそれぞれのスキーマを見る。
+ *
+ * SRP: 表と列の有無を調べることだけ。
  */
 
 import type { DbQueryable } from "./types.js";
+
+const TABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** 表があるか。 初回の利用時に作られる表 (knowledge_search_requests など) の確かめに使う。 */
 export async function hasTable(db: DbQueryable, table: string): Promise<boolean> {
@@ -13,22 +18,27 @@ export async function hasTable(db: DbQueryable, table: string): Promise<boolean>
       const rows = await db.query(`SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?`, [table]);
       return rows.length > 0;
     }
-    case "postgres":
-      // Postgres の driver を差すとき (移行の C-7) に pg_catalog で書く。 黙って false を返さない。
-      throw new Error("hasTable is not implemented for the postgres database port yet.");
+    case "postgres": {
+      const rows = await db.query(
+        `SELECT 1 AS present FROM pg_catalog.pg_tables WHERE schemaname = current_schema() AND tablename = ?`, [table]);
+      return rows.length > 0;
+    }
   }
 }
 
-/** 表の列名。 初回の利用時に列を足す表 (daily_goals など) の確かめに使う。 */
+/** 表の列名。 */
 export async function columnNames(db: DbQueryable, table: string): Promise<Set<string>> {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)) throw new Error(`invalid table name: ${table}`);
+  if (!TABLE_NAME.test(table)) throw new Error(`invalid table name: ${table}`);
   switch (db.kind) {
     case "sqlite": {
       const rows = await db.query<{ name: string }>(`PRAGMA table_info(${table})`);
       return new Set(rows.map((row) => row.name));
     }
-    case "postgres":
-      // C-7 で information_schema.columns を使って書く。 黙って空を返さない。
-      throw new Error("columnNames is not implemented for the postgres database port yet.");
+    case "postgres": {
+      const rows = await db.query<{ name: string }>(
+        `SELECT column_name AS name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?`,
+        [table]);
+      return new Set(rows.map((row) => row.name));
+    }
   }
 }

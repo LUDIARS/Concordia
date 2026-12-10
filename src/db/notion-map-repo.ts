@@ -128,7 +128,7 @@ export class NotionMapRepo {
           p.summary, JSON.stringify(p.keywords), p.analysis_pending ? 1 : 0, fetchedAt
         ]);
       }
-      for (const e of edges) if (keep.has(e.from) && e.from !== e.to) await tx.exec(`INSERT OR IGNORE INTO notion_map_edges (from_page, to_page, kind) VALUES (?, ?, ?)`, [e.from, e.to, e.kind]);
+      for (const e of edges) if (keep.has(e.from) && e.from !== e.to) await tx.exec(`INSERT INTO notion_map_edges (from_page, to_page, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, [e.from, e.to, e.kind]);
     }, { mode: "write" });
   }
 

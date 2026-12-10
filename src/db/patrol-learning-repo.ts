@@ -1,3 +1,4 @@
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 /**
  * 巡回チャットの学習の永続 (spec/plan/2026-10-15-patrol-learning-design.md)。
@@ -86,14 +87,16 @@ export class PatrolLearningRepo {
    * 返信は rule_inbound 側 (pendingReplies) で扱う。
    */
   async pendingChannelMessages(sinceSec: number, limit: number): Promise<Array<{ chat_id: number; discord_channel_id: string; text: string }>> {
-    return await this.db.query<{ chat_id: number; discord_channel_id: string; text: string }>(`SELECT cm.id AS chat_id, json_extract(cm.metadata, '$.patrol_discord_channel_id') AS discord_channel_id, cm.text AS text
+    const d = dialectOf(this.db);
+    return await this.db.query<{ chat_id: number; discord_channel_id: string; text: string }>(`SELECT cm.id AS chat_id,
+              ${d.jsonText("cm.metadata", "$.patrol_discord_channel_id")} AS discord_channel_id, cm.text AS text
          FROM chat_messages cm
          LEFT JOIN patrol_learning_fragments f ON f.source_key = 'msg:' || cm.id
         WHERE f.id IS NULL AND cm.ts >= ? AND cm.in_reply_to IS NULL
-          AND json_valid(cm.metadata)
-          AND json_extract(cm.metadata, '$.source') = 'discord'
-          AND COALESCE(json_extract(cm.metadata, '$.discord_user_id'), '') <> ''
-          AND COALESCE(json_extract(cm.metadata, '$.patrol_discord_channel_id'), '') <> ''
+          AND ${d.jsonValid("cm.metadata")}
+          AND ${d.jsonText("cm.metadata", "$.source")} = 'discord'
+          AND COALESCE(${d.jsonText("cm.metadata", "$.discord_user_id")}, '') <> ''
+          AND COALESCE(${d.jsonText("cm.metadata", "$.patrol_discord_channel_id")}, '') <> ''
         ORDER BY cm.id
         LIMIT ?`, [sinceSec, limit]);
   }
@@ -101,8 +104,9 @@ export class PatrolLearningRepo {
   /** まだ断片にしていない、 閉じた会話 (since 以降に作られたもの)。 */
   async closedConversations(sinceSec: number, limit: number): Promise<ClosedConversationForFragment[]> {
     return await this.db.query<ClosedConversationForFragment>(`SELECT rc.conversation_id, rc.rule_id, rc.root_chat_id, rc.reply_count, rc.unprompted_count,
-              (SELECT json_extract(rr.material_snapshot, '$.title') FROM rule_runs rr
-                WHERE rr.chat_message_id = rc.root_chat_id AND rr.material_snapshot IS NOT NULL AND json_valid(rr.material_snapshot)
+              (SELECT ${dialectOf(this.db).jsonText("rr.material_snapshot", "$.title")} FROM rule_runs rr
+                WHERE rr.chat_message_id = rc.root_chat_id AND rr.material_snapshot IS NOT NULL
+                  AND ${dialectOf(this.db).jsonValid("rr.material_snapshot")}
                 LIMIT 1) AS material_title
          FROM rule_conversations rc
          LEFT JOIN patrol_learning_fragments f ON f.source_key = 'conv:' || rc.conversation_id

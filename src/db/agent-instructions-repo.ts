@@ -7,6 +7,7 @@ import { isDbPort, queryOne } from "./port/db-port.js";
  * @implements spec/feature/agent-instructions-bridge.md — 指令キューの保存
  */
 
+import { dialectOf } from "./port/dialect.js";
 import type { DbQueryable } from "./port/types.js";
 import type { FinalStatus, InstructionStatus } from "../agent-instructions/instruction-policy.js";
 
@@ -113,7 +114,7 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
     const status = filter.status ?? null;
     return this.db.query<AgentInstructionRow>(`
       SELECT * FROM agent_instructions
-       WHERE (? IS NULL OR agent = ?) AND (? IS NULL OR status = ?)
+       WHERE (CAST(? AS TEXT) IS NULL OR agent = ?) AND (CAST(? AS TEXT) IS NULL OR status = ?)
        ORDER BY created_at DESC, id DESC
        LIMIT ?
     `, [agent, agent, status, status, filter.limit]);
@@ -146,9 +147,9 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
     `, [cutoff]);
       if (rows.length > 0) {
         await tx.exec(`
-          INSERT INTO agent_instruction_requeue_counts (jst_date, count) VALUES (date(?, '+9 hours'), ?)
-          ON CONFLICT(jst_date) DO UPDATE SET count = count + excluded.count
-        `, [requeuedAt, rows.length]);
+          INSERT INTO agent_instruction_requeue_counts (jst_date, count) VALUES (?, ?)
+          ON CONFLICT(jst_date) DO UPDATE SET count = agent_instruction_requeue_counts.count + excluded.count
+        `, [jstDateOf(requeuedAt), rows.length]);
       }
       return rows;
     });
@@ -157,7 +158,7 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
   async findByDedupeKey(key: string): Promise<AgentInstructionRow | null> {
     const row = await queryOne<AgentInstructionRow>(this.db, `
       SELECT * FROM agent_instructions
-       WHERE json_valid(params) AND json_extract(params, '$.dedupe_key') = ?
+       WHERE ${dialectOf(this.db).jsonValid("params")} AND ${dialectOf(this.db).jsonText("params", "$.dedupe_key")} = ?
        ORDER BY created_at ASC, id ASC
        LIMIT 1
     `, [key]);
@@ -168,7 +169,8 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
     return await this.db.query<AgentInstructionRow>(`
       SELECT * FROM agent_instructions
        WHERE status = 'pending' AND created_at < ?
-         AND json_valid(params) AND substr(COALESCE(json_extract(params, '$.dedupe_key'), ''), 1, ?) = ?
+         AND ${dialectOf(this.db).jsonValid("params")}
+         AND substr(COALESCE(${dialectOf(this.db).jsonText("params", "$.dedupe_key")}, ''), 1, ?) = ?
        ORDER BY created_at ASC, id ASC
     `, [cutoff, prefix.length, prefix]);
   }
@@ -186,7 +188,7 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
   async lastDoneSummaryForJob(job: string): Promise<string | null> {
     const row = await queryOne<{ result_summary: string | null }>(this.db, `
       SELECT result_summary FROM agent_instructions
-       WHERE status = 'done' AND json_valid(params) AND json_extract(params, '$.job') = ?
+       WHERE status = 'done' AND ${dialectOf(this.db).jsonValid("params")} AND ${dialectOf(this.db).jsonText("params", "$.job")} = ?
        ORDER BY finished_at DESC, id DESC
        LIMIT 1
     `, [job]);
@@ -200,4 +202,13 @@ export class SqliteAgentInstructionStore implements AgentInstructionStore {
     `, [cutoff]);
     return Number(result.changes ?? 0);
   }
+}
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/** ISO の時刻の日本時間の日付 (`YYYY-MM-DD`。 前の SQL の `date(?, '+9 hours')` と同じ)。 */
+export function jstDateOf(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) throw new Error(`invalid timestamp: ${iso}`);
+  return new Date(ms + JST_OFFSET_MS).toISOString().slice(0, 10);
 }

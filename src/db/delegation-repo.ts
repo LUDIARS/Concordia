@@ -6,6 +6,7 @@
  * DB は非同期の口越しに触る (spec/design/db-port.md)。 いくつかの文に分かれる読み書きは 1 つのトランザクションで行う。
  */
 
+import { dialectOf } from "./port/dialect.js";
 import { randomUUID } from "node:crypto";
 import { applyDelegationProviderPolicy } from "../delegation/provider-policy.js";
 import { endDiscordSessionChannelsOn } from "./discord-session-channel-end.js";
@@ -502,7 +503,7 @@ export class DelegationRepo {
     await this.db.exec("DELETE FROM delegation_model_following WHERE template_id=?", [templateId]);
   }
   async trackTemplateModel(templateId: string): Promise<void> {
-    await this.db.exec("INSERT OR IGNORE INTO delegation_model_following(template_id,role) VALUES(?,'sol')", [templateId]);
+    await this.db.exec("INSERT INTO delegation_model_following(template_id,role) VALUES(?,'sol') ON CONFLICT DO NOTHING", [templateId]);
   }
 
   async createRun(input: CreateRunInput): Promise<DelegationRunRow> {
@@ -794,7 +795,7 @@ export class DelegationRepo {
              queue_owner = NULL,
              queue_lease_until = NULL
        WHERE id = ?
-         AND (? IS NULL OR (status = 'launching' AND queue_owner = ? AND queue_fencing_token = ?))
+         AND (CAST(? AS TEXT) IS NULL OR (status = 'launching' AND queue_owner = ? AND queue_fencing_token = ?))
     `, [
         outcome.status,
         outcome.target_provider ?? null,
@@ -980,7 +981,7 @@ export class DelegationRepo {
       if (status === "completed" || status === "failed") {
         const linkedSessions = await tx.query<{ id: string }>(
           `SELECT id FROM sessions
-            WHERE json_valid(metadata) AND json_extract(metadata, '$.delegation_run_id') = ?`,
+            WHERE ${dialectOf(tx).jsonValid("metadata")} AND ${dialectOf(tx).jsonText("metadata", "$.delegation_run_id")} = ?`,
           [runId],
         );
         const sessionIds = new Set(linkedSessions.map((session) => session.id));

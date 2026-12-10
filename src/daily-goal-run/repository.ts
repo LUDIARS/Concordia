@@ -8,6 +8,7 @@
  * (run_id / launch_* / session_id) は既存の行のために残すが、 新しくは書かない。
  */
 
+import { dialectOf } from "../db/port/dialect.js";
 import { execStatements, lazySchema } from "../db/port/lazy-schema.js";
 import { queryOne } from "../db/port/db-port.js";
 import { columnNames } from "../db/port/schema-introspection.js";
@@ -122,8 +123,8 @@ export class DailyGoalRepository {
     await this.schema();
     const existing = goal.sourceMessageId ? await this.bySourceMessage(goal.sourceMessageId) : null;
     if (existing) return { goal: existing, created: false };
-    const info = await this.db.exec(`INSERT OR IGNORE INTO daily_goals (id,date,project,repo_path,goal_text,acceptance,actio_task_ids,
-      permissions,confirmed_by,confirmed_at,status,launch_state,source_message_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'running','none',?,?,?)`, [
+    const info = await this.db.exec(`INSERT INTO daily_goals (id,date,project,repo_path,goal_text,acceptance,actio_task_ids,
+      permissions,confirmed_by,confirmed_at,status,launch_state,source_message_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'running','none',?,?,?) ON CONFLICT DO NOTHING`, [
       goal.id, goal.date, goal.project, goal.repoPath, goal.goalText, JSON.stringify(goal.acceptance), JSON.stringify(goal.actioTaskIds),
       JSON.stringify(goal.permissions), JSON.stringify(goal.confirmedBy), goal.confirmedAt, goal.sourceMessageId ?? null, goal.createdAt, goal.createdAt
     ]);
@@ -168,7 +169,7 @@ export class DailyGoalRepository {
   async setAlertState(id: string, expected: AlertState, next: AlertState, now: number): Promise<boolean> {
     await this.schema();
     return (await this.db.exec(`UPDATE daily_goals SET alert_streak_since=?, alert_count=?, updated_at=?
-      WHERE id=? AND alert_streak_since IS ? AND alert_count=? AND status IN ${ACTIVE}`, [next.streakSince, next.count, now, id, expected.streakSince, expected.count])).changes === 1;
+      WHERE id=? AND alert_streak_since IS NOT DISTINCT FROM ? AND alert_count=? AND status IN ${ACTIVE}`, [next.streakSince, next.count, now, id, expected.streakSince, expected.count])).changes === 1;
   }
   /** 終了の CAS。 既に終わったゴールは変えない。 */
   async finish(id: string, input: { status: Exclude<DailyGoalStatus, "confirmed" | "running">; reason: StopReason; by?: string | null; remaining?: RemainingItem[]; now: number }): Promise<boolean> {
@@ -178,7 +179,7 @@ export class DailyGoalRepository {
 
   async addCheckpoint(cp: DailyGoalCheckpoint): Promise<void> {
     await this.schema();
-    await this.db.exec("INSERT OR IGNORE INTO daily_goal_checkpoints (id,goal_id,at,kind,evidence,progress,report,decision,judgment) VALUES (?,?,?,?,?,?,?,?,?)", [cp.id, cp.goalId, cp.at, cp.kind, JSON.stringify(cp.evidence), cp.progress ? 1 : 0, cp.report, cp.decision,
+    await this.db.exec("INSERT INTO daily_goal_checkpoints (id,goal_id,at,kind,evidence,progress,report,decision,judgment) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING", [cp.id, cp.goalId, cp.at, cp.kind, JSON.stringify(cp.evidence), cp.progress ? 1 : 0, cp.report, cp.decision,
         cp.judgment ? JSON.stringify(cp.judgment) : null
     ]);
   }
@@ -210,7 +211,8 @@ export class DailyGoalRepository {
   async touchCard(id: string, kind: DailyGoalCard["kind"], refId: string): Promise<void> {
     await this.schema();
     await this.db.exec(`INSERT INTO daily_goal_cards (id,kind,ref_id) VALUES (?,?,?)
-      ON CONFLICT(id) DO UPDATE SET revision=revision+1, delivery_status=CASE WHEN delivery_status='unknown' THEN 'unknown' ELSE 'pending' END`, [id, kind, refId]);
+      ON CONFLICT(id) DO UPDATE SET revision=daily_goal_cards.revision+1,
+        delivery_status=CASE WHEN daily_goal_cards.delivery_status='unknown' THEN 'unknown' ELSE 'pending' END`, [id, kind, refId]);
   }
   private decodeCard(raw: unknown): DailyGoalCard {
     const r = raw as { id: string; kind: DailyGoalCard["kind"]; ref_id: string; revision: number; delivered_revision: number; channel_id: string | null; message_id: string | null; intent: number; delivery_status: DailyGoalCard["deliveryStatus"]; last_error: string | null };
@@ -231,7 +233,7 @@ export class DailyGoalRepository {
   }
   async saveCard(id: string, revision: number, channelId: string, messageId: string): Promise<void> {
     await this.schema();
-    await this.db.exec(`UPDATE daily_goal_cards SET channel_id=?, message_id=?, delivered_revision=MAX(delivered_revision, ?),
+    await this.db.exec(`UPDATE daily_goal_cards SET channel_id=?, message_id=?, delivered_revision=${dialectOf(this.db).greater("delivered_revision", "?")},
       delivery_status=CASE WHEN revision<=? THEN 'delivered' ELSE 'pending' END, last_error=NULL WHERE id=?`, [channelId, messageId, revision, revision, id]);
   }
   /** Discord が明確に拒否した (作られていない) ときだけ intent を戻す。 */

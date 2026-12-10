@@ -4,6 +4,7 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §5.2・§10.1
  */
+import { dialectOf } from "./port/dialect.js";
 import type { RequesterDigest, RequesterPlatform } from "../org-budget/requester-hmac.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable } from "./port/types.js";
@@ -73,7 +74,7 @@ export class OrgBudgetPeopleRepo {
   }
 
   async touch(personId: string, nowMs: number): Promise<void> {
-    await this.db.exec(`UPDATE org_budget_people SET last_used_at = MAX(last_used_at, ?) WHERE id = ?`, [nowMs, personId]);
+    await this.db.exec(`UPDATE org_budget_people SET last_used_at = ${dialectOf(this.db).greater("last_used_at", "?")} WHERE id = ?`, [nowMs, personId]);
   }
 
   /** 版ごとのひも付けの数 (鍵を捨ててよいかを見るため)。 */

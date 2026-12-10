@@ -16,6 +16,7 @@
  *
  * SRP: 予算の表の人ごとの SQL だけ。 HMAC を作るのは呼び出し側、 応答の組み立ては privacy の API。
  */
+import { dialectOf } from "./port/dialect.js";
 import { argsOf } from "./port/named-args.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbParams, DbQueryable } from "./port/types.js";
@@ -49,33 +50,34 @@ export class OrgBudgetPersonalDataRepo {
     if (hmacs.length === 0) return out;
     const h = list(hmacs);
     out.org_budget_person_links = await this.db.query(`
-      SELECT platform, key_version, created_at, updated_at FROM org_budget_person_links WHERE hmac IN (SELECT value FROM json_each(?)) ORDER BY created_at
+      SELECT platform, key_version, created_at, updated_at FROM org_budget_person_links WHERE hmac IN (${dialectOf(this.db).jsonEachText()}) ORDER BY created_at
     `, [h]);
     const tiers = await this.personTiers(hmacs);
     const t = list(tiers);
     out.org_budget_people = await this.db.query(`
       SELECT company_id, display_name, verified, created_at, last_used_at FROM org_budget_people
-       WHERE 'person:' || id IN (SELECT value FROM json_each(?)) ORDER BY created_at
+       WHERE 'person:' || id IN (${dialectOf(this.db).jsonEachText()}) ORDER BY created_at
     `, [t]);
-    out.org_budget_limits = await this.db.query(`SELECT * FROM org_budget_limits WHERE tier_key IN (SELECT value FROM json_each(?))`, [t]);
+    out.org_budget_limits = await this.db.query(`SELECT * FROM org_budget_limits WHERE tier_key IN (${dialectOf(this.db).jsonEachText()})`, [t]);
     out.org_budget_usage = await this.db.query(`
       SELECT period_kind, period_key, settled_micro_usd, settled_turns, reserved_micro_usd, reserved_turns FROM org_budget_usage
-       WHERE tier_key IN (SELECT value FROM json_each(?)) ORDER BY period_kind, period_key
+       WHERE tier_key IN (${dialectOf(this.db).jsonEachText()}) ORDER BY period_kind, period_key
     `, [t]);
     out.org_budget_reservations = await this.db.query(`
       SELECT created_at, expires_at, vendor, model, micro_usd, turns FROM org_budget_reservations
-       WHERE requester_hmac IN (SELECT value FROM json_each(?)) OR subject_tier IN (SELECT value FROM json_each(?)) ORDER BY created_at
+       WHERE requester_hmac IN (${dialectOf(this.db).jsonEachText()}) OR subject_tier IN (${dialectOf(this.db).jsonEachText()}) ORDER BY created_at
     `, [h, t]);
     out.org_budget_ledger = await this.db.query(`
       SELECT at, vendor, model, micro_usd, turns, estimated FROM org_budget_ledger
-       WHERE requester_hmac IN (SELECT value FROM json_each(?)) OR subject_tier IN (SELECT value FROM json_each(?)) ORDER BY at
+       WHERE requester_hmac IN (${dialectOf(this.db).jsonEachText()}) OR subject_tier IN (${dialectOf(this.db).jsonEachText()}) ORDER BY at
     `, [h, t]);
     out.org_budget_refusals = await this.db.query(`
-      SELECT reason, stage, count, first_at, last_at FROM org_budget_refusals WHERE requester_hmac IN (SELECT value FROM json_each(?)) ORDER BY first_at
+      SELECT reason, stage, count, first_at, last_at FROM org_budget_refusals WHERE requester_hmac IN (${dialectOf(this.db).jsonEachText()}) ORDER BY first_at
     `, [h]);
     out.org_budget_admin_log = tiers.length === 0 ? [] : await this.db.query(`
       SELECT action, at FROM org_budget_admin_log
-       WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE (',' || target || ',') LIKE ('%,' || value || ',%')) ORDER BY at
+       WHERE EXISTS (SELECT 1 FROM (${dialectOf(this.db).jsonEachText()}) AS each_tier
+         WHERE (',' || target || ',') LIKE ('%,' || each_tier.value || ',%')) ORDER BY at
     `, [t]);
     return out;
   }
@@ -85,7 +87,7 @@ export class OrgBudgetPersonalDataRepo {
     if (hmacs.length === 0) return counts;
     const h = list(hmacs);
     const personIds = await this.personIds(hmacs);
-    counts.org_budget_person_links = await this.run(`DELETE FROM org_budget_person_links WHERE hmac IN (SELECT value FROM json_each(?))`, [h]);
+    counts.org_budget_person_links = await this.run(`DELETE FROM org_budget_person_links WHERE hmac IN (${dialectOf(this.db).jsonEachText()})`, [h]);
     const removedTiers: string[] = [];
     for (const personId of personIds) {
       const remaining = (await queryOne<{ n: number }>(this.db, `SELECT COUNT(*) AS n FROM org_budget_person_links WHERE person_id = ?`, [personId]))?.n ?? 0;
@@ -97,22 +99,22 @@ export class OrgBudgetPersonalDataRepo {
       }
     }
     const t = list(removedTiers);
-    counts.org_budget_limits = await this.run(`DELETE FROM org_budget_limits WHERE tier_key IN (SELECT value FROM json_each(?))`, [t]);
-    counts.org_budget_usage = await this.run(`DELETE FROM org_budget_usage WHERE tier_key IN (SELECT value FROM json_each(?))`, [t]);
+    counts.org_budget_limits = await this.run(`DELETE FROM org_budget_limits WHERE tier_key IN (${dialectOf(this.db).jsonEachText()})`, [t]);
+    counts.org_budget_usage = await this.run(`DELETE FROM org_budget_usage WHERE tier_key IN (${dialectOf(this.db).jsonEachText()})`, [t]);
     for (const table of ["org_budget_reservations", "org_budget_ledger"] as const) {
       counts[table] = await this.run(`
         UPDATE ${table} SET
-          requester_hmac = CASE WHEN requester_hmac IN (SELECT value FROM json_each(?)) THEN ? ELSE requester_hmac END,
-          requester_key_version = CASE WHEN requester_hmac IN (SELECT value FROM json_each(?)) THEN NULL ELSE requester_key_version END,
-          subject_tier = CASE WHEN subject_tier IN (SELECT value FROM json_each(?)) THEN ? ELSE subject_tier END
-        WHERE requester_hmac IN (SELECT value FROM json_each(?)) OR subject_tier IN (SELECT value FROM json_each(?))
+          requester_hmac = CASE WHEN requester_hmac IN (${dialectOf(this.db).jsonEachText()}) THEN ? ELSE requester_hmac END,
+          requester_key_version = CASE WHEN requester_hmac IN (${dialectOf(this.db).jsonEachText()}) THEN NULL ELSE requester_key_version END,
+          subject_tier = CASE WHEN subject_tier IN (${dialectOf(this.db).jsonEachText()}) THEN ? ELSE subject_tier END
+        WHERE requester_hmac IN (${dialectOf(this.db).jsonEachText()}) OR subject_tier IN (${dialectOf(this.db).jsonEachText()})
       `, argsOf({ h, t, redacted: REDACTED_REQUESTER, subject: REDACTED_SUBJECT_TIER }, "h", "redacted", "h", "t", "subject", "h", "t"));
     }
     counts.org_budget_refusals = await this.run(`
       UPDATE org_budget_refusals SET
-        requester_hmac = CASE WHEN requester_hmac IN (SELECT value FROM json_each(?)) THEN ? || ':' || id ELSE requester_hmac END,
-        tier_key = CASE WHEN tier_key IN (SELECT value FROM json_each(?)) THEN ? ELSE tier_key END
-      WHERE requester_hmac IN (SELECT value FROM json_each(?)) OR tier_key IN (SELECT value FROM json_each(?))
+        requester_hmac = CASE WHEN requester_hmac IN (${dialectOf(this.db).jsonEachText()}) THEN ? || ':' || id ELSE requester_hmac END,
+        tier_key = CASE WHEN tier_key IN (${dialectOf(this.db).jsonEachText()}) THEN ? ELSE tier_key END
+      WHERE requester_hmac IN (${dialectOf(this.db).jsonEachText()}) OR tier_key IN (${dialectOf(this.db).jsonEachText()})
     `, argsOf({ h, t, redacted: REDACTED_REQUESTER }, "h", "redacted", "t", "redacted", "h", "t"));
     for (const tier of removedTiers) {
       // 対象は `person:<id>` か、 まとめ・分けの `person:<a>,person:<b>`。 その人の印だけを置き換える。
@@ -126,7 +128,7 @@ export class OrgBudgetPersonalDataRepo {
 
   private async personIds(hmacs: readonly string[]): Promise<string[]> {
     return (await this.db.query<{ person_id: string }>(
-      `SELECT DISTINCT person_id FROM org_budget_person_links WHERE hmac IN (SELECT value FROM json_each(?)) ORDER BY person_id`, [list(hmacs)],
+      `SELECT DISTINCT person_id FROM org_budget_person_links WHERE hmac IN (${dialectOf(this.db).jsonEachText()}) ORDER BY person_id`, [list(hmacs)],
     )).map((row) => row.person_id);
   }
 

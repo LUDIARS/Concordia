@@ -6,6 +6,10 @@
     "local": {
       "type": "local",
       "env": []
+    },
+    "db": {
+      "type": "local",
+      "env": ["TEST_DATABASE_URL"]
     }
   },
   "runners": {

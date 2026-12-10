@@ -18,6 +18,6 @@ export const CONCORDIA_POSTGRES_MIGRATIONS: readonly PortMigration[] = Object.fr
 
 /**
  * 最新の版を当てたスキーマの指紋。 実機の Postgres で測るまでは null (台帳に残した指紋とだけ比べる)。
- * 測ったら、 両方の DB で回すテスト (C-7 の 4 本目) が出す値を置く。
+ * 測ったら、 Postgres で回すテスト (baselines.pg.test.ts、 spec/design/db-port.md §15.8) が出す値を置く。
  */
 export const CONCORDIA_POSTGRES_FINGERPRINT: string | null = null;

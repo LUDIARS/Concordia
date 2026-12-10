@@ -101,6 +101,8 @@ review/*
 !/lib/canalis
 !/lib/aop-metrics/
 !/lib/aop-metrics/**
+!/lib/test-db/
+!/lib/test-db/**
 /plugins/
 
 # spec/**/*.md から機械生成する索引 (tools/build-spec-index.mjs)。

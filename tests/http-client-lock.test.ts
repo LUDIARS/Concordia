@@ -8,13 +8,17 @@ const before = JSON.parse(execFileSync("git", [
 ], { encoding: "utf8" }));
 const current = JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
 /**
- * 後から足した依存 (この更新とは別の変更) を外して比べる。 postgres は DB 移行の C-7 で足した (spec/design/db-port.md §15.2)。
+ * 後から足した依存 (この更新とは別の変更) を外して比べる。 postgres と @ludiars/test-db は DB 移行の C-7 で足した
+ * (spec/design/db-port.md §15.2・§15.8)。
  */
-const LATER_DEPENDENCIES = ["postgres"];
+const LATER_DEPENDENCIES = [
+  { name: "postgres", group: "dependencies" },
+  { name: "@ludiars/test-db", group: "devDependencies" },
+] as const;
 const after = structuredClone(current);
-for (const name of LATER_DEPENDENCIES) {
+for (const { name, group } of LATER_DEPENDENCIES) {
   delete after.packages[`node_modules/${name}`];
-  delete after.packages[""].dependencies[name];
+  delete after.packages[""][group][name];
 }
 const releases = Object.fromEntries(["axios", "follow-redirects"].map((name) => {
   const { version, resolved, integrity } = after.packages[`node_modules/${name}`];

@@ -24,7 +24,7 @@ export async function startArtifactIngress(env: NodeJS.ProcessEnv): Promise<Serv
   const info = await lstat(settings.root);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("artifact_root_invalid");
   const receiver = new ArtifactReceiver(settings.root);
-  const observations = new ObservationStore(settings.root);
+  const observations = await ObservationStore.open(settings.root);
   const authority = `${settings.host}:${settings.port}`;
   const app = new Hono();
   app.get("/health", c => {
@@ -40,8 +40,8 @@ export async function startArtifactIngress(env: NodeJS.ProcessEnv): Promise<Serv
   try { await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(settings.port, settings.host, () => { server.off("error", reject); resolve(); });
-  }); } catch (error) { observations.close(); throw error; }
-  server.once("close", () => observations.close());
+  }); } catch (error) { await observations.close(); throw error; }
+  server.once("close", () => { void observations.close(); });
   return server;
 }
 

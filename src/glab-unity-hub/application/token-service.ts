@@ -60,9 +60,9 @@ export type GlabUnityTokenCommandPort = Pick<GlabUnityTokenService, "issue" | "l
 export class GlabUnityTokenService {
   constructor(private readonly deps: TokenServiceDeps) {}
 
-  issue(actor: TokenActor, rawLabel: string | null): IssueResult {
+  async issue(actor: TokenActor, rawLabel: string | null): Promise<IssueResult> {
     const now = this.deps.clock.now();
-    const active = this.activeTokens(actor.discordUserId, now);
+    const active = await this.activeTokens(actor.discordUserId, now);
     const decision = decideIssue({ guildId: actor.guildId, glabGuildId: this.deps.glabGuildId, activeTokenCount: active.length });
     if (!decision.ok) {
       this.audit(actor, "issue", decision.reason);
@@ -82,14 +82,14 @@ export class GlabUnityTokenService {
       lastUsedAt: null,
       revokedAt: null,
     };
-    this.deps.store.insert(stored);
+    await this.deps.store.insert(stored);
     this.audit(actor, "issue", "ok", stored.id);
     return { ok: true, token, displayPrefix: stored.displayPrefix, expiresAt: stored.expiresAt, label };
   }
 
-  list(actor: TokenActor): TokenListItem[] | { ok: false; reason: "wrong_guild" } {
+  async list(actor: TokenActor): Promise<TokenListItem[] | { ok: false; reason: "wrong_guild" }> {
     if (actor.guildId !== this.deps.glabGuildId) return { ok: false, reason: "wrong_guild" };
-    return this.activeTokens(actor.discordUserId, this.deps.clock.now()).map((token) => ({
+    return (await this.activeTokens(actor.discordUserId, this.deps.clock.now())).map((token) => ({
       displayPrefix: token.displayPrefix,
       label: token.label,
       createdAt: token.createdAt,
@@ -98,23 +98,23 @@ export class GlabUnityTokenService {
     }));
   }
 
-  revoke(actor: TokenActor, prefix: string): RevokeResult {
+  async revoke(actor: TokenActor, prefix: string): Promise<RevokeResult> {
     if (actor.guildId !== this.deps.glabGuildId) return { ok: false, reason: "wrong_guild" };
     const now = this.deps.clock.now();
-    const match = matchRevokeTarget(this.deps.store.listByUser(actor.discordUserId), prefix, now);
+    const match = matchRevokeTarget(await this.deps.store.listByUser(actor.discordUserId), prefix, now);
     if (!match.ok) {
       this.audit(actor, "revoke", match.reason);
       return match;
     }
     // 本人のトークンの中から選んでいるので、 他人のトークンには届かない。
     if (match.token.discordUserId !== actor.discordUserId) return { ok: false, reason: "not_found" };
-    this.deps.store.revoke(match.token.id, now.toISOString());
+    await this.deps.store.revoke(match.token.id, now.toISOString());
     this.audit(actor, "revoke", "ok", match.token.id);
     return { ok: true, displayPrefix: match.token.displayPrefix };
   }
 
-  private activeTokens(discordUserId: string, now: Date): StoredToken[] {
-    return this.deps.store.listByUser(discordUserId).filter((token) => tokenState(token, now) === "active");
+  private async activeTokens(discordUserId: string, now: Date): Promise<StoredToken[]> {
+    return (await this.deps.store.listByUser(discordUserId)).filter((token) => tokenState(token, now) === "active");
   }
 
   private audit(actor: TokenActor, operation: string, result: string, tokenId: string | null = null): void {

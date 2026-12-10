@@ -107,14 +107,22 @@ export function createGlabUnityHubRuntime(deps: GlabUnityHubRuntimeDeps): GlabUn
   const stops: Array<() => void> = [];
   let lastRevocationCheck = clock.now().toISOString();
   let specBusy = false;
+  let revocationBusy = false;
 
-  const pollRevocations = () => {
-    const now = clock.now().toISOString();
-    const revoked = store.revokedSince(lastRevocationCheck);
-    const expired = store.expiredBetween(lastRevocationCheck, now);
-    lastRevocationCheck = now;
-    if (revoked.length > 0) registry.closeTokens(revoked, "token revoked");
-    if (expired.length > 0) registry.closeTokens(expired, "token expired");
+  // DB は非同期の口なので、 前の回が終わっていなければ次の回を飛ばす (spec/design/db-port.md §9)。
+  const pollRevocations = async () => {
+    if (revocationBusy) return;
+    revocationBusy = true;
+    try {
+      const now = clock.now().toISOString();
+      const revoked = await store.revokedSince(lastRevocationCheck);
+      const expired = await store.expiredBetween(lastRevocationCheck, now);
+      lastRevocationCheck = now;
+      if (revoked.length > 0) registry.closeTokens(revoked, "token revoked");
+      if (expired.length > 0) registry.closeTokens(expired, "token expired");
+    } finally {
+      revocationBusy = false;
+    }
   };
 
   const drainSpecJobs = async () => {
@@ -137,7 +145,7 @@ export function createGlabUnityHubRuntime(deps: GlabUnityHubRuntimeDeps): GlabUn
       }));
       stops.push(deps.discord.onMemberLeave((userId) => { registry.closeUser(userId); }));
       const revocation = setInterval(() => {
-        try { pollRevocations(); } catch (error) { deps.log(`revocation poll failed: ${String(error)}`); }
+        void pollRevocations().catch((error: unknown) => { deps.log(`revocation poll failed: ${String(error)}`); });
       }, REVOCATION_POLL_MS);
       revocation.unref?.();
       stops.push(() => clearInterval(revocation));
@@ -150,6 +158,7 @@ export function createGlabUnityHubRuntime(deps: GlabUnityHubRuntimeDeps): GlabUn
       for (const stop of stops.splice(0)) stop();
       registry.closeAll(GOING_AWAY, "server shutting down");
       await server.close();
+      await store.flushAudit();
     },
   };
 }

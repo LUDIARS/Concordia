@@ -1,86 +1,108 @@
-import Database from "better-sqlite3";
 import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { lstatSync } from "node:fs";
 import { z } from "zod";
+
+import { queryOne } from "../db/port/db-port.js";
+import type { DbPort, DbQueryable } from "../db/port/types.js";
+import { openObservationDb } from "./observation-db.js";
 import { answerObservation, applyObservation, initialObservation, type ObservationEvent, type ObservationState } from "./state.js";
 
 const Id = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/);
 export interface ObservedRun { target: string; attempt: string; state: ObservationState; revision: number }
-interface Row { target: string; attempt: string; state: string; revision: number }
+interface Row { target: string; attempt: string; state: string; revision: number; body_cleared_at: number | null }
+
+/** 本文を残しておく run の上限 (画像の量の上限。 本文を空にした run は数えない)。 */
+export const OBSERVATION_RUN_CAPACITY = 200;
+
+function observed(row: Row): ObservedRun {
+  return { target: row.target, attempt: row.attempt, state: JSON.parse(row.state) as ObservationState, revision: Number(row.revision) };
+}
+
+async function readRow(db: DbQueryable, target: string, attempt: string): Promise<Row | null> {
+  return queryOne<Row>(db,
+    "SELECT target, attempt, state, revision, body_cleared_at FROM observation_runs WHERE target = ? AND attempt = ?", [target, attempt]);
+}
 
 /** Dedicated observation database shared by the receiver and the Discord adapter.
- * No Actio, submission or artifact state is written here.
+ * No Actio, submission or artifact state is written here. The database is reached through the
+ * asynchronous DB port (spec/design/db-port.md); tables come from the ledgered migrations in observation-db.ts.
+ *
+ * Retention (spec/data/log-retention.md §8.1): bodies are cleared 30 days after the last receipt or answer,
+ * previews 7 days after delivery, and rows (with the answerer's Discord ID) after 180 days. A run whose
+ * bodies were cleared accepts no further events or answers and no longer counts toward the capacity.
  */
 export class ObservationStore {
-  private readonly db: Database.Database;
-  constructor(root: string, readOnly = false) {
-    const info = lstatSync(root);
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error("observation_root_invalid");
-    const path = join(root, "observations.sqlite");
-    try { if (lstatSync(path).isSymbolicLink()) throw new Error("observation_file_invalid"); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    this.db = readOnly ? new Database(path, { readonly: true, fileMustExist: true, timeout: 250 }) : new Database(path);
-    if (readOnly) return;
-    try {
-      this.db.pragma("journal_mode = WAL");
-      this.db.pragma("busy_timeout = 1000");
-      this.db.exec(`CREATE TABLE IF NOT EXISTS observation_runs (
-        target TEXT NOT NULL, attempt TEXT NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL,
-        PRIMARY KEY(target, attempt));
-        CREATE TABLE IF NOT EXISTS observation_events (
-        target TEXT NOT NULL, attempt TEXT NOT NULL, sequence INTEGER NOT NULL, event TEXT NOT NULL,
-        PRIMARY KEY(target, attempt, sequence));
-        CREATE TABLE IF NOT EXISTS observation_previews (
-        target TEXT NOT NULL, attempt TEXT NOT NULL, id TEXT NOT NULL, sha TEXT NOT NULL,
-        name TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(target, attempt, id));`);
-    } catch (error) { this.db.close(); throw error; }
+  private constructor(private readonly db: DbPort) {}
+
+  /** 開く (書き込みなら migration も当てる)。 読み取り専用はファイルが無ければ投げる。 */
+  static async open(root: string, readOnly = false): Promise<ObservationStore> {
+    return new ObservationStore(await openObservationDb(root, { readOnly }));
   }
-  close(): void { this.db.close(); }
-  get(target: string, attempt: string): ObservedRun | null {
+
+  close(): Promise<void> { return this.db.close(); }
+
+  async get(target: string, attempt: string): Promise<ObservedRun | null> {
     Id.parse(target); Id.parse(attempt);
-    const row = this.db.prepare("SELECT * FROM observation_runs WHERE target=? AND attempt=?").get(target, attempt) as Row | undefined;
-    return row ? { ...row, state: JSON.parse(row.state) as ObservationState } : null;
+    const row = await readRow(this.db, target, attempt);
+    return row ? observed(row) : null;
   }
-  list(): ObservedRun[] {
-    const rows = this.db.prepare("SELECT * FROM observation_runs ORDER BY rowid DESC LIMIT 200").all() as Row[];
-    return rows.map(row => ({ ...row, state: JSON.parse(row.state) as ObservationState }));
+
+  /** 配達の対象 (本文を空にしていない run)。 新しい順。 */
+  async list(): Promise<ObservedRun[]> {
+    const rows = await this.db.query<Row>(
+      `SELECT target, attempt, state, revision, body_cleared_at FROM observation_runs
+        WHERE body_cleared_at IS NULL ORDER BY updated_at DESC, target, attempt LIMIT ${OBSERVATION_RUN_CAPACITY}`);
+    return rows.map(observed);
   }
-  receive(target: string, attempt: string, event: unknown, now: number): ObservedRun {
-    return this.db.transaction(() => {
-      const current = this.get(target, attempt);
-      if (!current && (this.db.prepare("SELECT count(*) AS total FROM observation_runs").get() as { total: number }).total >= 200)
-        throw new Error("observation_run_capacity_reached");
+
+  receive(target: string, attempt: string, event: unknown, now: number): Promise<ObservedRun> {
+    Id.parse(target); Id.parse(attempt);
+    // 上限の数え方と連番の確かめを、 書き込みのロックを先に取って直列にする (SQLite の BEGIN IMMEDIATE)。
+    return this.db.transaction(async (tx) => {
+      const row = await readRow(tx, target, attempt);
+      if (row?.body_cleared_at != null) throw new Error("observation_expired");
+      const current = row ? observed(row) : null;
+      if (!current) {
+        const held = await queryOne<{ total: number }>(tx, "SELECT count(*) AS total FROM observation_runs WHERE body_cleared_at IS NULL");
+        if (Number(held?.total ?? 0) >= OBSERVATION_RUN_CAPACITY) throw new Error("observation_run_capacity_reached");
+      }
       const state = applyObservation(current?.state ?? initialObservation(), event, now);
-      if (state.lastEvent?.kind === "preview" && !this.preview(target, attempt, state.lastEvent.previewId!))
+      if (state.lastEvent?.kind === "preview"
+        && !await queryOne(tx, "SELECT 1 AS present FROM observation_previews WHERE target = ? AND attempt = ? AND id = ?",
+          [target, attempt, state.lastEvent.previewId!]))
         throw new Error("observation_preview_missing");
       if (current && state === current.state) return current;
       const revision = (current?.revision ?? 0) + 1;
-      this.db.prepare("INSERT INTO observation_events VALUES(?,?,?,?)")
-        .run(target, attempt, state.lastEvent!.sequence, JSON.stringify(state.lastEvent));
-      this.db.prepare(`INSERT INTO observation_runs(target,attempt,state,revision) VALUES(?,?,?,?)
-        ON CONFLICT(target,attempt) DO UPDATE SET state=excluded.state,revision=excluded.revision`)
-        .run(target, attempt, JSON.stringify(state), revision);
+      await tx.exec("INSERT INTO observation_events (target, attempt, sequence, event) VALUES (?, ?, ?, ?)",
+        [target, attempt, state.lastEvent!.sequence, JSON.stringify(state.lastEvent)]);
+      await tx.exec(`INSERT INTO observation_runs (target, attempt, state, revision, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(target, attempt) DO UPDATE SET state = excluded.state, revision = excluded.revision, updated_at = excluded.updated_at`,
+        [target, attempt, JSON.stringify(state), revision, now]);
       return { target, attempt, state, revision };
-    }).immediate();
+    }, { mode: "write" });
   }
-  events(target: string, attempt: string, after: number): ObservationEvent[] {
-    const rows = this.db.prepare("SELECT event FROM observation_events WHERE target=? AND attempt=? AND sequence>? ORDER BY sequence LIMIT 20")
-      .all(target, attempt, after) as Array<{ event: string }>;
+
+  async events(target: string, attempt: string, after: number): Promise<ObservationEvent[]> {
+    const rows = await this.db.query<{ event: string }>(
+      "SELECT event FROM observation_events WHERE target = ? AND attempt = ? AND sequence > ? ORDER BY sequence LIMIT 20",
+      [target, attempt, after]);
     return rows.map(row => JSON.parse(row.event) as ObservationEvent);
   }
-  answer(target: string, attempt: string, question: string, text: string, author: string, now: number): ObservedRun {
-    return this.db.transaction(() => {
-      const current = this.get(target, attempt);
-      if (!current) throw new Error("observation_not_found");
+
+  answer(target: string, attempt: string, question: string, text: string, author: string, now: number): Promise<ObservedRun> {
+    return this.db.transaction(async (tx) => {
+      const row = await readRow(tx, target, attempt);
+      if (!row) throw new Error("observation_not_found");
+      if (row.body_cleared_at != null) throw new Error("observation_expired");
+      const current = observed(row);
       const state = answerObservation(current.state, question, text, author, now);
       const revision = current.revision + 1;
-      this.db.prepare("UPDATE observation_runs SET state=?,revision=? WHERE target=? AND attempt=?")
-        .run(JSON.stringify(state), revision, target, attempt);
+      await tx.exec("UPDATE observation_runs SET state = ?, revision = ?, updated_at = ? WHERE target = ? AND attempt = ?",
+        [JSON.stringify(state), revision, now, target, attempt]);
       return { target, attempt, state, revision };
-    }).immediate();
+    }, { mode: "write" });
   }
-  savePreview(target: string, attempt: string, id: string, bytes: Buffer): void {
+
+  async savePreview(target: string, attempt: string, id: string, bytes: Buffer, now: number = Date.now()): Promise<void> {
     Id.parse(target); Id.parse(attempt); Id.parse(id);
     if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("preview_size_invalid");
     const png = bytes.length >= 33 && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
@@ -88,19 +110,29 @@ export class ObservationStore {
     const jpeg = bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes.at(-2) === 255 && bytes.at(-1) === 217;
     if (!png && !jpeg) throw new Error("preview_format_invalid");
     const sha = createHash("sha256").update(bytes).digest("hex");
-    this.db.transaction(() => {
-      const prior = this.db.prepare("SELECT sha FROM observation_previews WHERE target=? AND attempt=? AND id=?")
-        .get(target, attempt, id) as { sha: string } | undefined;
+    await this.db.transaction(async (tx) => {
+      const prior = await queryOne<{ sha: string }>(tx, "SELECT sha FROM observation_previews WHERE target = ? AND attempt = ? AND id = ?",
+        [target, attempt, id]);
       if (prior) { if (prior.sha !== sha) throw new Error("preview_replay_conflict"); return; }
-      const usage = this.db.prepare("SELECT COALESCE(SUM(length(bytes)),0) AS total FROM observation_previews WHERE target=? AND attempt=?")
-        .get(target, attempt) as { total: number };
-      if (usage.total + bytes.length > 32 * 1024 * 1024) throw new Error("preview_run_limit");
-      this.db.prepare("INSERT INTO observation_previews VALUES(?,?,?,?,?,?)")
-        .run(target, attempt, id, sha, png ? "preview.png" : "preview.jpg", bytes);
-    }).immediate();
+      const run = await readRow(tx, target, attempt);
+      if (run?.body_cleared_at != null) throw new Error("observation_expired");
+      const usage = await queryOne<{ total: number }>(tx,
+        "SELECT COALESCE(SUM(length(bytes)), 0) AS total FROM observation_previews WHERE target = ? AND attempt = ?", [target, attempt]);
+      if (Number(usage?.total ?? 0) + bytes.length > 32 * 1024 * 1024) throw new Error("preview_run_limit");
+      await tx.exec(`INSERT INTO observation_previews (target, attempt, id, sha, name, bytes, received_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`, [target, attempt, id, sha, png ? "preview.png" : "preview.jpg", bytes, now]);
+    }, { mode: "write" });
   }
-  preview(target: string, attempt: string, id: string): { name: string; bytes: Buffer } | null {
-    return this.db.prepare("SELECT name,bytes FROM observation_previews WHERE target=? AND attempt=? AND id=?")
-      .get(target, attempt, id) as { name: string; bytes: Buffer } | undefined ?? null;
+
+  async preview(target: string, attempt: string, id: string): Promise<{ name: string; bytes: Buffer } | null> {
+    return queryOne<{ name: string; bytes: Buffer }>(this.db,
+      "SELECT name, bytes FROM observation_previews WHERE target = ? AND attempt = ? AND id = ?", [target, attempt, id]);
+  }
+
+  /** フォーラムへ配達した。 画像の 7 日はここから数える (最初の配達の時刻を保つ)。 */
+  async markPreviewDelivered(target: string, attempt: string, id: string, now: number): Promise<void> {
+    await this.db.exec(
+      "UPDATE observation_previews SET delivered_at = COALESCE(delivered_at, ?) WHERE target = ? AND attempt = ? AND id = ?",
+      [now, target, attempt, id]);
   }
 }

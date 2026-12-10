@@ -201,6 +201,9 @@ import { OrgKeyOneShotBudget } from "../org-budget/org-key-one-shot-budget.js";
 import { ConsultRequesterBlocksRepo } from "../db/consult-requester-blocks-repo.js";
 import { requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 import { notCoveredStores } from "../retention/not-covered.js";
+import { sideStoreLocations, sideStoreSweepSources } from "../retention/side-store-retention.js";
+import { createSideStorePersonalData } from "../retention/side-store-personal-data.js";
+import { glabUnityHubDbPath } from "../glab-unity-hub/adapters/hub-config.js";
 import { PersonalDataRepo } from "../db/personal-data-repo.js";
 import { startQuestionLifecycleWatch } from "../inbox/question-lifecycle-watch.js";
 import { startNightlyVacuum } from "../db/nightly-vacuum.js";
@@ -2090,8 +2093,16 @@ export async function startBackend(): Promise<BackendHandle> {
     checkThresholds: orgBudget.checkThresholds,
     log: { warn: (message) => log.warn(message) },
   }));
+  // 本体の DB とは別の保管庫 (観測・クラウド実行の台帳・GLab の窓口)。 期限の掃除と人単位の削除の両方が使う
+  // (spec/data/log-retention.md §8)。 置き場は各プロセスと同じ決め方で引く。
+  const sideLocations = sideStoreLocations({
+    cloudWorkRoot: join(dirname(dbPath), "cloud-work"),
+    observationRoot: process.env.CONCORDIA_ARTIFACT_ROOT,
+    glabDbPath: glabUnityHubDbPath(process.env),
+  });
   const retention = createRetentionRuntime({
     db: dbPort,
+    sideStores: sideStoreSweepSources(sideLocations, dbPort, Date.now),
     env: process.env,
     logArchiveDir,
     channelArchiveDir: join(process.cwd(), "logs", "channel-archives"),
@@ -3064,6 +3075,7 @@ export async function startBackend(): Promise<BackendHandle> {
       }),
       notCovered: () => notCoveredStores(retention.policy, transcriptRetentionDays),
       policyViolationBlockDays: () => retention.policy.policyViolationBlockDays,
+      sideStores: createSideStorePersonalData(sideLocations),
     },
     // PRs ページの Revisor セクション (local PR 一覧 + Revisor UI へのリンク)。
     revisorLocalPrs: revisorClient ?? undefined,

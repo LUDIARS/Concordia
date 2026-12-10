@@ -35,7 +35,7 @@ Cc の cloud-execution は開始承認、依頼指紋、受付、観測、回収
 
 ## 明示的な HQ REST + Jupyter transport
 
-`transferMode: jupyter` を明記すると旧経路を使用する。`colab` に `credentialRef`、相対パス `program` と `runtimeSpec` を指定する。既存の稼働・履歴レコードは保存時の登録と方式で扱う。切替・復旧では台帳を保ち、旧方式の未解放ジョブを元の資格で照合する。拠点の利用を止める場合は新規受付用の target を外し、台帳と拠点側の結果を保つ。
+`transferMode: jupyter` を明記すると旧経路を使用する。`colab` に `credentialRef`、相対パス `program` と `runtimeSpec` を指定する。既存の稼働・履歴レコードは保存時の登録と方式で扱う。切替・復旧では台帳を保ち、旧方式の未解放ジョブを元の資格で照合する。拠点の利用を止める場合は新規受付用の target を外し、台帳と拠点側の結果を保つ。期限での削除は解放した行だけを解放から 180 日で消し、動いている行は消さない ([データ保持](../data/log-retention.md) §8.3)。
 
 資格情報は用途別に設定する。`cloud_work.oauth.<SHA-256>` のハッシュ対象は UTF-8 の `[organizationId, ownerId, purpose, credentialRef]` の JSON 配列。保護された Cc 設定ストアに `clientId`、`clientSecret`、`refreshToken` を登録する。`purpose: colab` は明示的に選んだ Jupyter 経路でのみ使い、`purpose: drive` は任意の Drive 照合に使う。Jupyter では従来どおり `uploads` がファイル単位の Drive 返送先を含み、実行時のみ Colab OAuth 資格を使う。
 

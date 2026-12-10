@@ -5,7 +5,7 @@ service: concordia
 domain:
   - glab-unity-hub
 status: implemented
-updated: 2026-11-26
+updated: 2026-12-10
 related:
   - ./module-manifest.md
   - ./trust-boundaries.md
@@ -46,6 +46,8 @@ Unity 側 (UnityFoundation の別委託) と共有しているので、 この�
 - 形式 `glu_` + 32 byte 乱数 (base64url)。 既定 30 日、 1 ユーザーの有効トークンは 3 本まで。
 - 保存先はモジュール所有の SQLite (`glab-unity-hub.sqlite`)。 列は hash・discord_user_id・guild_id・label・
   created_at・expires_at・last_used_at・revoked_at。 Concordia 本体の DB スキーマには足さない。
+  表は台帳のある migration で作る ([DB の口](../design/db-port.md) §12)。 保存期間 (トークンは期限切れ・失効から 180 日、
+  監査は 180 日・マスク済み IP と国は 30 日、 仕様の下書きと審査など) と人単位の削除は [データ保持](../data/log-retention.md) §8.4・§8.6。
 - 実装: `src/glab-unity-hub/domain/token-policy.ts`、 `application/token-service.ts`、 `adapters/sqlite-store.ts`、
   `adapters/module-store.ts`、 `src/discord/commands/glab-unity-token.ts`。
 

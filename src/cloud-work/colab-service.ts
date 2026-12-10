@@ -60,7 +60,7 @@ export class ColabService {
     clearInterval(this.timer);
     this.work?.stop("shutdown");
     await this.work?.task;
-    this.journal.close();
+    await this.journal.close();
   }
 
   async targets(scope: CloudScope, owner: ColabOwner) {
@@ -88,7 +88,7 @@ export class ColabService {
     await this.ports.authorizeTask(input.taskReference, scope, true);
     const ownerScope = scopeKey(scope, owner);
     const key = requestFingerprint([ownerScope, input.attemptId]);
-    const existing = this.journal.get(key);
+    const existing = await this.journal.get(key);
     if (existing) return this.checkRepeated(existing, input);
     const target = (await this.ports.targets(scope)).find(item => item.id === input.targetId && item.provider === "colab");
     const binding = target?.colab;
@@ -117,10 +117,10 @@ export class ColabService {
       providerTerminal: "unknown", workerReport: null, verified: null, quality: "pending", resourceRelease: "unknown",
       stopReason: null, error: null, ...(binding.site ? { site: { stopRequested: false, cancelSent: false } } : {}) };
     if (this.work) throw new Error("cloud_colab_busy");
-    const reserve = this.journal.reserve(run, ownerScope, this.owner, now);
+    const reserve = await this.journal.reserve(run, ownerScope, this.owner, now);
     if (reserve === "busy") throw new Error("cloud_colab_busy");
     if (reserve === "existing") {
-      const prior = this.journal.get(key);
+      const prior = await this.journal.get(key);
       if (!prior) throw new Error("cloud_journal_incomplete");
       return this.checkRepeated(prior, input);
     }
@@ -131,13 +131,13 @@ export class ColabService {
 
   async list(scope: CloudScope, owner: ColabOwner, refreshSite = false) {
     const result = [];
-    for (const run of this.journal.list(scopeKey(scope, owner))) {
+    for (const run of await this.journal.list(scopeKey(scope, owner))) {
       try {
         await this.ports.authorizeTask(run.taskReference, scope);
         if (refreshSite && run.site?.receipt && run.resourceRelease !== "released") {
           await this.recover({ key: run.key, refresh: true });
         }
-        result.push(colabRunStatus(this.journal.get(run.key) ?? run));
+        result.push(colabRunStatus(await this.journal.get(run.key) ?? run));
       } catch { /* Match the task scope check used when listing cloud batches. */ }
     }
     return result;
@@ -146,7 +146,7 @@ export class ColabService {
   async stop(scope: CloudScope, owner: ColabOwner, attemptId: string) {
     const run = await this.ownedRun(scope, owner, attemptId);
     if (run.site) {
-      const requested = this.journal.requestSiteStop(run.key);
+      const requested = await this.journal.requestSiteStop(run.key);
       if (requested.resourceRelease !== "released" && !this.work) {
         void this.recover({ key: run.key }).catch(() => { /* The stop intent remains in the journal. */ });
       }
@@ -154,7 +154,7 @@ export class ColabService {
     }
     if (this.work?.key === run.key) this.work.stop("cancelled");
     else if (run.resourceRelease !== "released") await this.recover();
-    return colabRunStatus(this.journal.get(run.key) ?? run);
+    return colabRunStatus(await this.journal.get(run.key) ?? run);
   }
 
   async collect(scope: CloudScope, owner: ColabOwner, attemptId: string) {
@@ -163,27 +163,27 @@ export class ColabService {
     if (isSiteColabRun(run) && this.site) {
       const verified = await collectColabSiteArtifacts(run, this.site.transport,
         report => this.journal.recordSiteReport(run.key, report), () => this.ports.drive(run));
-      return colabRunStatus(this.journal.verify(run.key, verified));
+      return colabRunStatus(await this.journal.verify(run.key, verified));
     }
     if (!run.workerReport || run.resourceRelease !== "released") throw new Error("cloud_colab_collection_unready");
     const verified = await this.verifyReport(run, run.workerReport, AbortSignal.timeout(30_000));
-    return colabRunStatus(this.journal.verify(run.key, verified));
+    return colabRunStatus(await this.journal.verify(run.key, verified));
   }
 
   async quality(scope: CloudScope, owner: ColabOwner, attemptId: string, quality: "accepted" | "rejected") {
     const run = await this.ownedRun(scope, owner, attemptId);
-    return colabRunStatus(this.journal.quality(run.key, quality));
+    return colabRunStatus(await this.journal.quality(run.key, quality));
   }
 
   async recover(options: { key?: string; refresh?: boolean } = {}): Promise<void> {
     if (this.closing || this.work) return;
-    const run = this.journal.claimRecovery(this.owner, this.ports.now(), options.key);
+    const run = await this.journal.claimRecovery(this.owner, this.ports.now(), options.key);
     if (!run) return;
     await this.launch(run, { refresh: options.refresh });
   }
 
   private async ownedRun(scope: CloudScope, owner: ColabOwner, attemptId: string): Promise<ColabRun> {
-    const run = this.journal.get(requestFingerprint([scopeKey(scope, owner), attemptId]));
+    const run = await this.journal.get(requestFingerprint([scopeKey(scope, owner), attemptId]));
     if (!run) throw new Error("cloud_attempt_not_found");
     await this.ports.authorizeTask(run.taskReference, scope);
     return run;
@@ -210,10 +210,9 @@ export class ColabService {
     }
     const controller = new AbortController();
     const heartbeat = setInterval(() => {
-      try {
-        if (this.journal.renew(run, this.owner, this.ports.now())) return;
-      } catch { /* Stop starting new effects when the journal is unavailable. */ }
-      controller.abort();
+      void this.journal.renew(run, this.owner, this.ports.now()).then((renewed) => {
+        if (!renewed) controller.abort();
+      }, () => { controller.abort(); /* Stop starting new effects when the journal is unavailable. */ });
     }, RETRY_MS);
     heartbeat.unref();
     const stop: Work["stop"] = reason => {
@@ -229,7 +228,7 @@ export class ColabService {
         else run.stopReason ??= "interrupted";
       } finally {
         clearTimeout(deadline);
-        if (this.journal.renew(run, this.owner, this.ports.now())) await this.release(run);
+        if (await this.journal.renew(run, this.owner, this.ports.now())) await this.release(run);
       }
     }).catch(() => { /* The durable active claim permits cleanup after journal or transport failure. */ })
       .finally(() => { clearInterval(heartbeat); this.work = undefined; });
@@ -237,7 +236,7 @@ export class ColabService {
     return task;
   }
 
-  private save(run: ColabRun): void { this.journal.save(run, this.owner, this.ports.now()); }
+  private save(run: ColabRun): Promise<void> { return this.journal.save(run, this.owner, this.ports.now()); }
 
   private adapter(run: ColabRun, signal: AbortSignal): [ColabAdapter, ColabAllocation] {
     if (run.binding.site) throw new Error("cloud_colab_unavailable");
@@ -255,24 +254,24 @@ export class ColabService {
       const code = `import base64 as _cc_b64, json as _cc_json\nCC_CLOUD_INPUT = _cc_json.loads(_cc_b64.b64decode("${inputs}"))\n${program}`;
       signal.throwIfAborted();
       run.allocation = "uncertain";
-      this.save(run);
-      run.receipt = await adapter.submit(allocation, async receipt => { run.receipt = receipt; this.save(run); });
-      this.save(run);
+      await this.save(run);
+      run.receipt = await adapter.submit(allocation, async receipt => { run.receipt = receipt; await this.save(run); });
+      await this.save(run);
       while (run.receipt.state !== "submitted") {
         signal.throwIfAborted();
         run.receipt = await adapter.reconcile(run);
         if (run.receipt.state !== "submitted") await (this.ports.delay ?? ((ms, s) => wait(ms, undefined, { signal: s })))(2000, signal);
       }
-      this.save(run);
+      await this.save(run);
       run.providerTerminal = await adapter.observe(run);
-      this.save(run);
+      await this.save(run);
       signal.throwIfAborted();
       run.providerTerminal = await adapter.execute(code);
-      this.save(run);
+      await this.save(run);
       run.workerReport = await adapter.collect();
-      this.save(run);
+      await this.save(run);
       run.verified = await this.verifyReport(run, run.workerReport, signal, drive);
-      this.save(run);
+      await this.save(run);
     } catch (error) {
       if (error instanceof ColabAllocationRefused) {
         run.allocation = "refused";
@@ -310,6 +309,6 @@ export class ColabService {
         }
       }
     } catch { run.resourceRelease = "unknown"; }
-    this.save(run);
+    await this.save(run);
   }
 }

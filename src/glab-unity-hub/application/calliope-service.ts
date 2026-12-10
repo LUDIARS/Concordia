@@ -34,7 +34,7 @@ export class HubCalliopeService {
 
   async product(_context: MethodContext, payload: HubPayload<"calliope.product">): Promise<CalliopeProduct> {
     this.requireProject(payload.project);
-    const product = this.deps.store.load(payload.project);
+    const product = await this.deps.store.load(payload.project);
     if (!product) throw new HubError("not_found", "calliope document has not been generated yet; call calliope.refresh");
     return product;
   }
@@ -42,7 +42,7 @@ export class HubCalliopeService {
   async refresh(_context: MethodContext, payload: HubPayload<"calliope.refresh">): Promise<{ accepted: boolean; nextAllowedAt: string }> {
     this.requireProject(payload.project);
     const now = this.deps.clock.now().getTime();
-    const saved = this.deps.store.load(payload.project);
+    const saved = await this.deps.store.load(payload.project);
     if (saved) {
       const at = Date.parse(saved.generatedAt);
       if (Number.isFinite(at)) this.throttle.seed(payload.project, at);
@@ -69,7 +69,7 @@ export class HubCalliopeService {
       const generated = raw === null ? null : parseCalliopeOutput(raw);
       if (!generated) throw new Error("calliope output did not match the contract");
       const product = toCalliopeProduct({ project, generated, materials, generatedAt: this.deps.clock.now().toISOString() });
-      this.deps.store.save(product);
+      await this.deps.store.save(product);
       this.deps.broadcast("calliope.updated", { project, generatedAt: product.generatedAt, ok: true });
     } catch (error) {
       this.deps.log?.(`calliope refresh failed project=${project}: ${error instanceof Error ? error.message : String(error)}`);

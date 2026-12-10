@@ -77,7 +77,8 @@ export async function startGlabUnityHubWorker(env: NodeJS.ProcessEnv = process.e
   if (!discordEnv.token) throw new Error("Discord Bot token is not configured (Concordia Discord settings)");
 
   const portus = await loadPortus(env);
-  const store = new SqliteGlabUnityStore(openGlabUnityHubDb(runnable.dbPath));
+  // モジュール DB も口で開く (台帳のある migration を当てる。 src/glab-unity-hub/adapters/hub-db.ts)。
+  const store = new SqliteGlabUnityStore(await openGlabUnityHubDb(runnable.dbPath), { onAuditError: (message) => log.warn(message) });
   const client = DiscordJsGateway.createClient();
   await client.login(discordEnv.token);
   const discord = new DiscordJsGateway(client, runnable.guildId, {
@@ -119,6 +120,7 @@ export async function startGlabUnityHubWorker(env: NodeJS.ProcessEnv = process.e
     if (stopping) return;
     stopping = true;
     await runtime.stop().catch(() => undefined);
+    await store.close().catch(() => undefined);
     await client.destroy();
     process.exit(0);
   };

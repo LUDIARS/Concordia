@@ -116,8 +116,6 @@ export function resolveGlabUnityHubConfig(fileSection: unknown, env: NodeJS.Proc
   const portEnv = Number((env.GLAB_UNITY_HUB_PORT ?? "").trim());
   const countriesEnv = env.GLAB_UNITY_HUB_ALLOWED_COUNTRIES;
   const policyEnv = env.GLAB_UNITY_HUB_GEO_POLICY;
-  const dbEnv = (env.GLAB_UNITY_HUB_DB_PATH ?? "").trim();
-  const concordiaDb = (env.CONCORDIA_DB_PATH ?? "").trim() || join(cwd, "concordia.db");
   return {
     guildId: /^\d{5,25}$/.test(guildEnv) ? guildEnv : file.guildId ?? null,
     host: "127.0.0.1",
@@ -141,8 +139,15 @@ export function resolveGlabUnityHubConfig(fileSection: unknown, env: NodeJS.Proc
     actioUsers: file.actioUsers,
     actioWebUrl: file.actioWebUrl ?? null,
     praeformaWebUrl: file.praeformaWebUrl ?? null,
-    dbPath: dbEnv || join(dirname(concordiaDb), "glab-unity-hub.sqlite"),
+    dbPath: glabUnityHubDbPath(env, cwd),
   };
+}
+
+/** モジュール DB の置き場: env `GLAB_UNITY_HUB_DB_PATH`、 無ければ本体の DB と同じディレクトリ。 */
+export function glabUnityHubDbPath(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): string {
+  const dbEnv = (env.GLAB_UNITY_HUB_DB_PATH ?? "").trim();
+  const concordiaDb = (env.CONCORDIA_DB_PATH ?? "").trim() || join(cwd, "concordia.db");
+  return dbEnv || join(dirname(concordiaDb), "glab-unity-hub.sqlite");
 }
 
 /** concordia.config.json の `glabUnityHub` 節を読む。 ファイルが無ければ空の節。 */

@@ -21,11 +21,14 @@ export const GLAB_UNITY_TOKEN_COMMAND = "glab-unity-token";
 
 export type { GlabUnityTokenCommandPort };
 
-let cachedDefault: GlabUnityTokenCommandPort | null | undefined;
+let cachedDefault: Promise<GlabUnityTokenCommandPort | null> | undefined;
 
-/** deps に注入が無ければ、 設定からモジュール DB を開いて使う (1 プロセス 1 回)。 */
-function defaultPort(): GlabUnityTokenCommandPort | null {
-  if (cachedDefault === undefined) cachedDefault = createGlabUnityTokenService();
+/** deps に注入が無ければ、 設定からモジュール DB を開いて使う (1 プロセス 1 回。 開けなければ次の呼び出しで開き直す)。 */
+function defaultPort(): Promise<GlabUnityTokenCommandPort | null> {
+  cachedDefault ??= createGlabUnityTokenService().catch((error: unknown) => {
+    cachedDefault = undefined;
+    throw error;
+  });
   return cachedDefault;
 }
 
@@ -33,7 +36,7 @@ function formatDate(iso: string): string {
   return iso.slice(0, 10);
 }
 
-export function issueReply(result: ReturnType<GlabUnityTokenCommandPort["issue"]>): string {
+export function issueReply(result: Awaited<ReturnType<GlabUnityTokenCommandPort["issue"]>>): string {
   if (!result.ok) {
     return result.reason === "limit_reached"
       ? `有効なトークンは 1 人 ${MAX_ACTIVE_TOKENS_PER_USER} 本までです。 \`/glab-unity-token list\` で確認し、 不要なものを \`revoke\` してください。`
@@ -50,7 +53,7 @@ export function issueReply(result: ReturnType<GlabUnityTokenCommandPort["issue"]
   ].join("\n");
 }
 
-export function listReply(result: ReturnType<GlabUnityTokenCommandPort["list"]>): string {
+export function listReply(result: Awaited<ReturnType<GlabUnityTokenCommandPort["list"]>>): string {
   if (!Array.isArray(result)) return "このコマンドは GLab の Discord サーバーでだけ使えます。";
   if (result.length === 0) return "有効なトークンはありません。 `/glab-unity-token issue` で発行できます。";
   const lines = result.map((token) =>
@@ -59,7 +62,7 @@ export function listReply(result: ReturnType<GlabUnityTokenCommandPort["list"]>)
   return ["あなたの有効なトークン:", ...lines].join("\n");
 }
 
-export function revokeReply(result: ReturnType<GlabUnityTokenCommandPort["revoke"]>): string {
+export function revokeReply(result: Awaited<ReturnType<GlabUnityTokenCommandPort["revoke"]>>): string {
   if (result.ok) return `トークン \`${result.displayPrefix}…\` を失効しました。 接続中の Unity は数秒以内に切断されます。`;
   switch (result.reason) {
     case "wrong_guild": return "このコマンドは GLab の Discord サーバーでだけ使えます。";
@@ -79,7 +82,7 @@ const glabUnityTokenCommand: DiscordCommandSpec = {
     .addSubcommand((sub) => sub.setName("revoke").setDescription("自分のトークンを失効する")
       .addStringOption((o) => o.setName("prefix").setDescription("list に出る識別子 (glu_…)").setRequired(true).setMaxLength(64))),
   async execute(interaction, deps) {
-    const port = deps.glabUnityTokens !== undefined ? deps.glabUnityTokens : defaultPort();
+    const port = deps.glabUnityTokens !== undefined ? deps.glabUnityTokens : await defaultPort();
     if (!port) {
       await interaction.reply({ content: "GLab-UnityHub が設定されていません (GLab の guild id が未設定)。", ephemeral: true });
       return;
@@ -88,9 +91,9 @@ const glabUnityTokenCommand: DiscordCommandSpec = {
     const actor = { discordUserId: interaction.user.id, guildId: interaction.guildId ?? null };
     const sub = interaction.options.getSubcommand(true);
     let content: string;
-    if (sub === "issue") content = issueReply(port.issue(actor, interaction.options.getString("label")));
-    else if (sub === "list") content = listReply(port.list(actor));
-    else if (sub === "revoke") content = revokeReply(port.revoke(actor, interaction.options.getString("prefix", true)));
+    if (sub === "issue") content = issueReply(await port.issue(actor, interaction.options.getString("label")));
+    else if (sub === "list") content = listReply(await port.list(actor));
+    else if (sub === "revoke") content = revokeReply(await port.revoke(actor, interaction.options.getString("prefix", true)));
     else content = "不明なサブコマンドです。";
     await interaction.reply({ content, ephemeral: true });
   },

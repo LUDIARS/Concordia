@@ -1,6 +1,7 @@
 import type { Guild, Message } from "discord.js";
 import type { DiscordConfigRepo } from "../db/discord-repo.js";
 import { ObservationStore } from "../cloud-observation/store.js";
+import { validateObservationRoot } from "../cloud-observation/observation-db.js";
 import { cloudForum } from "./cloud-forum.js";
 
 /** Owns polling, the observation connection, and drain before closing that connection. */
@@ -10,7 +11,11 @@ export function startCloudForum(input: { root: string; guild: Guild; forumId: st
     handles: (message: Message) => boolean; answer: (message: Message) => Promise<void>; stop: () => Promise<void>;
   } {
   if (!input.root || !input.forumId) throw new Error("cloud_forum_configuration_incomplete");
-  const store = new ObservationStore(input.root);
+  // 置き場は同期で確かめ (起動できない理由を tryStartCloudForum が warn にする)、 DB は口で開く (migration を当てる)。
+  validateObservationRoot(input.root);
+  const store = ObservationStore.open(input.root);
+  // 開けなかったときは配達の各回が失敗として warn に出る。 ここでは未処理の reject にしない。
+  store.catch(() => undefined);
   let stopped = false;
   const tasks = new Set<Promise<void>>();
   const track = (task: Promise<void>): Promise<void> => {
@@ -24,7 +29,10 @@ export function startCloudForum(input: { root: string; guild: Guild; forumId: st
     handles: forum.handles,
     answer: message => stopped ? Promise.reject(new Error("cloud_forum_stopping")) : track(forum.answer(message)),
     stop() {
-      if (!closing) { stopped = true; clearInterval(timer); closing = Promise.allSettled([...tasks]).then(() => store.close()); }
+      if (!closing) {
+        stopped = true; clearInterval(timer);
+        closing = Promise.allSettled([...tasks]).then(async () => { await (await store.catch(() => null))?.close(); });
+      }
       return closing;
     },
   };

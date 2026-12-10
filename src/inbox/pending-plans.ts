@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 
 export interface PendingPlan {
   id: string;
@@ -10,8 +10,8 @@ export interface PendingPlan {
 }
 
 /** Read only Director's latest unanswered plan; blocked alone does not mean unanswered. */
-export function pendingPlans(db: Database.Database, sessionId?: string): PendingPlan[] {
-  return db.prepare(`
+export async function pendingPlans(db: DbQueryable, sessionId?: string): Promise<PendingPlan[]> {
+  return await db.query<PendingPlan>(`
     SELECT d.id, d.case_id AS caseId, c.session_id AS sessionId, c.title,
            d.plan_version AS version, d.created_at AS raisedAt
       FROM director_decisions d
@@ -26,5 +26,5 @@ export function pendingPlans(db: Database.Database, sessionId?: string): Pending
          WHERE newer.case_id = d.case_id AND newer.step_id = d.step_id
            AND newer.plan_version > d.plan_version)
      ORDER BY d.created_at, d.id
-  `).all(sessionId ?? null, sessionId ?? null) as PendingPlan[];
+  `, [sessionId ?? null, sessionId ?? null]);
 }

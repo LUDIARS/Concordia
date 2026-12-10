@@ -9,7 +9,7 @@
  * @implements spec/feature/approval-inbox.md §3.1
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { InboxNoticeRepo } from "../db/inbox-notice-repo.js";
 import { createChildLogger } from "../shared/logger.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
@@ -64,7 +64,7 @@ export function pendingDigestWindows(
 }
 
 export interface InboxNotifierDeps {
-  db: Database.Database;
+  db: DbQueryable;
   notices: InboxNoticeRepo;
   /** meta channel への投稿。 実配線は chat 挿入 + chat.posted。 */
   post: (text: string) => Promise<void>;
@@ -93,7 +93,7 @@ export function startInboxNotifier(deps: InboxNotifierDeps): InboxNotifierHandle
     const at = now();
     let items: InboxItem[];
     try {
-      items = inboxItems(deps.db);
+      items = await inboxItems(deps.db);
     } catch (err) {
       log.warn({ err: (err as Error).message }, "inbox の読み取りに失敗した");
       return posted;

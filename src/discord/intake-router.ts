@@ -1,6 +1,6 @@
 export interface IntakeProcessor {
   process(userId: string, label: string, input: string): Promise<{ replyText: string }>;
-  isLocked(userId: string): boolean;
+  isLocked(userId: string): boolean | Promise<boolean>;
 }
 
 export interface ResolvedIntake extends IntakeProcessor {

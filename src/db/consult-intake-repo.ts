@@ -5,7 +5,9 @@
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §4
  */
 import { randomBytes } from "node:crypto";
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 export type ConsultIntakePlatform = "discord" | "slack";
 
@@ -27,40 +29,40 @@ export const CONSULT_INTAKE_VOUCHER_TTL_SEC = 10 * 60;
 export const CONSULT_INTAKE_VOUCHER_KEEP_SEC = 24 * 60 * 60;
 
 export class ConsultIntakeVouchersRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  issue(input: {
+  async issue(input: {
     platform: ConsultIntakePlatform;
     requesterId: string;
     subsidiaryId: string | null;
     guildId: string | null;
     channelId: string | null;
     nowSec: number;
-  }): string {
+  }): Promise<string> {
     const id = randomBytes(24).toString("base64url");
-    this.db.prepare(`INSERT INTO consult_intake_vouchers
+    await this.db.exec(`INSERT INTO consult_intake_vouchers
       (id, platform, requester_id, subsidiary_id, guild_id, channel_id, created_at, expires_at, redeemed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`)
-      .run(id, input.platform, input.requesterId, input.subsidiaryId, input.guildId, input.channelId,
-        input.nowSec, input.nowSec + CONSULT_INTAKE_VOUCHER_TTL_SEC);
-    this.purge(input.nowSec);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    [id, input.platform, input.requesterId, input.subsidiaryId, input.guildId, input.channelId,
+      input.nowSec, input.nowSec + CONSULT_INTAKE_VOUCHER_TTL_SEC]);
+    await this.purge(input.nowSec);
     return id;
   }
 
   /** 控えを 1 回だけ使う。 未使用で期限内なら使った印を付けて返す。 それ以外は null。 */
-  redeem(id: string, nowSec: number): ConsultIntakeVoucher | null {
-    const tx = this.db.transaction(() => {
-      const row = this.db.prepare(`SELECT * FROM consult_intake_vouchers WHERE id = ?`).get(id) as ConsultIntakeVoucher | undefined;
+  async redeem(id: string, nowSec: number): Promise<ConsultIntakeVoucher | null> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await queryOne<ConsultIntakeVoucher>(tx, `SELECT * FROM consult_intake_vouchers WHERE id = ?`, [id]);
       if (!row || row.redeemed_at !== null || row.expires_at <= nowSec) return null;
-      this.db.prepare(`UPDATE consult_intake_vouchers SET redeemed_at = ? WHERE id = ? AND redeemed_at IS NULL`).run(nowSec, id);
-      return { ...row, redeemed_at: nowSec };
+      // 同時に使われたときは印を付けられた方だけが使える (1 回だけ)。
+      const marked = await tx.exec(`UPDATE consult_intake_vouchers SET redeemed_at = ? WHERE id = ? AND redeemed_at IS NULL`, [nowSec, id]);
+      return marked.changes === 1 ? { ...row, redeemed_at: nowSec } : null;
     });
-    return tx();
   }
 
-  purge(nowSec: number): number {
-    return this.db.prepare(`DELETE FROM consult_intake_vouchers WHERE expires_at < ?`)
-      .run(nowSec - CONSULT_INTAKE_VOUCHER_KEEP_SEC).changes;
+  async purge(nowSec: number): Promise<number> {
+    return (await this.db.exec(`DELETE FROM consult_intake_vouchers WHERE expires_at < ?`,
+      [nowSec - CONSULT_INTAKE_VOUCHER_KEEP_SEC])).changes;
   }
 }
 

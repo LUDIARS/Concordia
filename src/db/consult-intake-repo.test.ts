@@ -14,20 +14,27 @@ describe("ConsultIntakeVouchersRepo", () => {
   const issue = (repo: ConsultIntakeVouchersRepo, nowSec = 1000) =>
     repo.issue({ platform: "discord", requesterId: "111", subsidiaryId: "sub", guildId: "g", channelId: "c", nowSec });
 
-  it("控えは 1 回だけ、 期限内だけ使える", () => {
-    const repo = new ConsultIntakeVouchersRepo(db);
-    const id = issue(repo);
-    expect(repo.redeem(id, 1001)).toMatchObject({ platform: "discord", requester_id: "111", subsidiary_id: "sub", redeemed_at: 1001 });
-    expect(repo.redeem(id, 1002)).toBeNull();
-    const late = issue(repo);
-    expect(repo.redeem(late, 1000 + CONSULT_INTAKE_VOUCHER_TTL_SEC)).toBeNull();
-    expect(repo.redeem("unknown", 1000)).toBeNull();
+  it("控えは 1 回だけ、 期限内だけ使える", async () => {
+    const repo = new ConsultIntakeVouchersRepo(testDbPort(db));
+    const id = await issue(repo);
+    expect(await repo.redeem(id, 1001)).toMatchObject({ platform: "discord", requester_id: "111", subsidiary_id: "sub", redeemed_at: 1001 });
+    expect(await repo.redeem(id, 1002)).toBeNull();
+    const late = await issue(repo);
+    expect(await repo.redeem(late, 1000 + CONSULT_INTAKE_VOUCHER_TTL_SEC)).toBeNull();
+    expect(await repo.redeem("unknown", 1000)).toBeNull();
   });
 
-  it("古い控えを消す", () => {
-    const repo = new ConsultIntakeVouchersRepo(db);
-    issue(repo, 1000);
-    issue(repo, 1000 + 3 * 86_400);
+  it("同時に使っても控えを使えるのは 1 回だけ", async () => {
+    const repo = new ConsultIntakeVouchersRepo(testDbPort(db));
+    const id = await issue(repo);
+    const results = await Promise.all([repo.redeem(id, 1001), repo.redeem(id, 1001), repo.redeem(id, 1001)]);
+    expect(results.filter((row) => row !== null)).toHaveLength(1);
+  });
+
+  it("古い控えを消す", async () => {
+    const repo = new ConsultIntakeVouchersRepo(testDbPort(db));
+    await issue(repo, 1000);
+    await issue(repo, 1000 + 3 * 86_400);
     expect(db.prepare("SELECT COUNT(*) AS n FROM consult_intake_vouchers").get()).toEqual({ n: 1 });
   });
 });

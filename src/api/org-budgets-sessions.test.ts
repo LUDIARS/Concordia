@@ -30,7 +30,7 @@ describe("GET /v1/admin/budgets/companies — 同時セッション", () => {
     await addSession(sessions, "b", "consult-api", "sub1");
     await addSession(sessions, "cli", "claude", "sub1");
     await addSession(sessions, "cli-hq", "claude", null);
-    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: async () => [{ id: "sub1", name: "子会社A" }] });
     const active = new OrgBudgetSessionsRepo(testDbPort(db));
     const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({
       admin, authorize: adminActorGuard("owner-token"), nowMs: () => NOW, activeSessionsByCompany: () => active.activeByCompany(),

@@ -15,7 +15,7 @@ function makeApp(options: {
   log?: { warn: (message: string) => void };
 } = {}) {
   const db = makeTestDb();
-  const repo = new SubsidiaryRepo(db);
+  const repo = new SubsidiaryRepo(testDbPort(db));
   const delegationRepo = new DelegationRepo(testDbPort(db));
   const teams = new TeamsRepo(testDbPort(db));
   const manager = { isRunning: () => false, stop: async () => ({ ok: true }) } as never;
@@ -47,40 +47,40 @@ describe("SubsidiaryRepo owned delegations", () => {
   let subId: string;
   beforeEach(async () => {
     const db = makeTestDb();
-    repo = new SubsidiaryRepo(db);
+    repo = new SubsidiaryRepo(testDbPort(db));
     subId = (await repo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g" })).id;
   });
 
-  it("upsert → find → update (cwd/project は所有側で保持)", () => {
-    repo.upsertDelegation(subId, {
+  it("upsert → find → update (cwd/project は所有側で保持)", async () => {
+    await repo.upsertDelegation(subId, {
       call_name: "fix", title: "修正", target_provider: "claude",
       prompt_template: "p", default_cwd: "E:/a", project: "Pictor",
     });
-    let row = repo.findDelegation(subId, "fix")!;
+    let row = (await repo.findDelegation(subId, "fix"))!;
     expect(row.default_cwd).toBe("E:/a");
     expect(row.project).toBe("Pictor");
     // 部分更新: project だけ変える (他は据え置き)。
-    repo.upsertDelegation(subId, { call_name: "fix", project: "Ergo" });
-    row = repo.findDelegation(subId, "fix")!;
+    await repo.upsertDelegation(subId, { call_name: "fix", project: "Ergo" });
+    row = (await repo.findDelegation(subId, "fix"))!;
     expect(row.project).toBe("Ergo");
     expect(row.default_cwd).toBe("E:/a");
     expect(row.title).toBe("修正");
   });
 
-  it("setDefaultDelegation は 1 件だけ立てる", () => {
-    repo.upsertDelegation(subId, { call_name: "a", target_provider: "claude" });
-    repo.upsertDelegation(subId, { call_name: "b", target_provider: "claude" });
-    repo.setDefaultDelegation(subId, "a");
-    repo.setDefaultDelegation(subId, "b");
-    const rows = repo.listDelegations(subId);
+  it("setDefaultDelegation は 1 件だけ立てる", async () => {
+    await repo.upsertDelegation(subId, { call_name: "a", target_provider: "claude" });
+    await repo.upsertDelegation(subId, { call_name: "b", target_provider: "claude" });
+    await repo.setDefaultDelegation(subId, "a");
+    await repo.setDefaultDelegation(subId, "b");
+    const rows = await repo.listDelegations(subId);
     expect(rows.filter((r) => r.is_default === 1).map((r) => r.call_name)).toEqual(["b"]);
-    expect(repo.defaultDelegation(subId)?.call_name).toBe("b");
+    expect((await repo.defaultDelegation(subId))?.call_name).toBe("b");
   });
 
-  it("remove で消える", () => {
-    repo.upsertDelegation(subId, { call_name: "x", target_provider: "claude" });
-    expect(repo.removeDelegation(subId, "x")).toBe(true);
-    expect(repo.findDelegation(subId, "x")).toBeNull();
+  it("remove で消える", async () => {
+    await repo.upsertDelegation(subId, { call_name: "x", target_provider: "claude" });
+    expect(await repo.removeDelegation(subId, "x")).toBe(true);
+    expect(await repo.findDelegation(subId, "x")).toBeNull();
   });
 });
 

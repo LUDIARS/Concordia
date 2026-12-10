@@ -40,10 +40,10 @@ export function registerCostRoutes(app: Hono, deps: CostDeps): void {
       limitSamples: deps.costLimitSamples,
       oneShots: deps.costOneShots,
       overviewSource: deps.costOverviewSource ?? "live",
-      listSubsidiaries: () =>
+      listSubsidiaries: async () =>
         deps.subsidiary
-          ? deps.subsidiary
-              .list()
+          ? (await deps.subsidiary
+              .list())
               .map((s) => ({ id: s.id, name: s.display_name || s.name }))
           : [],
     }),

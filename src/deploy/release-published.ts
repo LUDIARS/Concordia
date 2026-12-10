@@ -1,5 +1,6 @@
 import { contract } from "./ontime-runtime.js"; /* augur-inject:import:release-published */
 import releaseNoticeContract from "./release-published.contract.js"; /* augur-inject:contract-predicate:release-published */
+import type { Awaitable } from "../shared/awaitable.js";
 import {
   deliverDeploymentNotice,
   type DeploymentDelivery,
@@ -34,7 +35,7 @@ export type ReleaseNoticeDelivery = DeploymentDelivery;
  * リリースイベントが catalog の service code ではなくリポジトリを名乗るため。
  */
 export interface ReleaseNoticeLookup {
-  targets(repository: string): DeployNotifyTarget[];
+  targets(repository: string): Awaitable<DeployNotifyTarget[]>;
 }
 
 export interface ReleaseNoticeOutcome {
@@ -73,7 +74,7 @@ export async function handleReleasePublished(input: {
   if (!input.ledger.claim(input.event.repository, input.event.tag)) {
     return { duplicate: true, unconfigured: false, delivered: [], failed: [] };
   }
-  const targets = input.lookup.targets(input.event.repository);
+  const targets = await input.lookup.targets(input.event.repository);
   if (targets.length === 0) return { duplicate: false, unconfigured: true, delivered: [], failed: [] };
   const results = await deliverDeploymentNotice({
     targets,

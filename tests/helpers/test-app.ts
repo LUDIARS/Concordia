@@ -73,6 +73,7 @@ import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js"
 import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
 import { PortOrgBudgetStore } from "../../src/org-budget/port-org-budget-store.js";
 import { ConsultRequesterBlocksRepo } from "../../src/db/consult-requester-blocks-repo.js";
+import { ConsultIntakeVouchersRepo } from "../../src/db/consult-intake-repo.js";
 import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
@@ -212,7 +213,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const injectManuals = new InjectManualsRepo(testDbPort(db));
   await seedInjectManuals(injectManuals);
   const staff = new StaffRepo(port);
-  const subsidiary = new SubsidiaryRepo(db);
+  const subsidiary = new SubsidiaryRepo(testDbPort(db));
   const teams = new TeamsRepo(port);
   const departments = new DepartmentsRepo(port);
   const useCases = new UseCasesRepo(testDbPort(db));
@@ -224,7 +225,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     repo: departments,
     useCases: { isAssignable: async (id) => (await useCases.find(id))?.archived_at === null },
     organizations: {
-      exists: (subsidiaryId) => subsidiary.find(subsidiaryId) !== null,
+      exists: async (subsidiaryId) => await subsidiary.find(subsidiaryId) !== null,
       projects: (subsidiaryId) => subsidiary.listProjects(subsidiaryId),
     },
   });
@@ -275,10 +276,9 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     ...(opts.consultWorkspaceRoot ? { consultWorkspaceRoot: opts.consultWorkspaceRoot } : {}),
     // 相談 API は受付の控え・費用台帳をこの DB に置き、 相談の情報保護の判定が要る (無ければ起動しない)。
     ...(opts.consultApi ? { consultApi: {
-      db,
       safetyClassify: async () => JSON.stringify({ decision: "allow", category: "none" }),
       ...opts.consultApi,
-    }, harnessAudit: new HarnessAuditRepo(testDbPort(db)) } : {}),
+    }, consultIntakeVouchers: new ConsultIntakeVouchersRepo(port), harnessAudit: new HarnessAuditRepo(testDbPort(db)) } : {}),
     // 止めた依頼者の印は組織キー予算の鍵の HMAC で持つ (架空の鍵)。
     consultBlocks: new ConsultRequesterBlocksRepo(port, new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }])),
     ...(opts.orgBudget !== undefined
@@ -298,7 +298,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     assignTeamRoleByTag: opts.assignTeamRoleByTag,
     lineWebhook: opts.lineWebhook ?? null,
     repoAgents: opts.repoAgents,
-    inboxItems: () => inboxItems(db),
+    inboxItems: () => inboxItems(testDbPort(db)),
     sweeperRunOnce: async () => {},
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
     inputAuthority: opts.inputAuthority,

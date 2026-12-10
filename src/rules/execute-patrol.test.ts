@@ -415,7 +415,7 @@ describe("patrol individual channel replies", () => {
 describe("patrol rules owned by a subsidiary", () => {
   const SUB = "sub-glab";
   async function owned(defaults: Record<string, unknown>, active = true) {
-    const h = await harness({ owners: { defaults: () => defaults as never, active: () => active } });
+    const h = await harness({ owners: { defaults: () => defaults as never, active: async () => active } });
     h.db.prepare(`UPDATE rules SET subsidiary_id = ?, action_config = ? WHERE id = 'patrol'`).run(SUB, JSON.stringify({
       kind: "material-chat", source_ids: ["fake"], scope_key: "public",
       followup: { min_wait_sec: 600, reaction_threshold: 2, later_message_threshold: 2 },

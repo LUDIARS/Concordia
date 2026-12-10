@@ -122,7 +122,7 @@ export interface IngressDeps {
   intake?: {
     intakeChannelId: string | null;
     process: (userId: string, userLabel: string, instruction: string) => Promise<{ replyText: string }>;
-    isLocked: (userId: string) => boolean;
+    isLocked: (userId: string) => boolean | Promise<boolean>;
   };
   /** True only for a subsidiary guild; head-office desk intake remains false. */
   subsidiary?: boolean;
@@ -382,7 +382,7 @@ export async function handleMessage(deps: IngressDeps, msg: Message): Promise<vo
       }
       return;
     }
-    if (intake.isLocked(msg.author.id)) {
+    if (await intake.isLocked(msg.author.id)) {
       deps.log.info(`ingress: locked user=${msg.author.id} channel=${msg.channelId}; blocked`);
       try { await msg.reply({ content: "🔒 ロック中のため処理できません。", allowedMentions: { parse: [], repliedUser: false } }); } catch {}
       return;

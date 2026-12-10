@@ -33,7 +33,7 @@ function makeFixture(options: { canBuild?: boolean } = {}) {
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }
       : project === "Ai" ? { platforms: ["mac"], agent: "muse", build: false } : undefined,
     breaker: (tx) => breaker.on(tx).snapshot(),
-    requests: new ConfluxRequests(buildRepo, { canSpawn: () => null, launch: async () => false, canBuild: () => options.canBuild ?? true }),
+    requests: new ConfluxRequests(buildRepo, { canSpawn: async () => null, launch: async () => false, canBuild: () => options.canBuild ?? true }),
     instructions: {
       registerInTransaction: (work) => instructions.registerInTransaction((tx, inner) =>
         work(tx, register ? (input) => register(input, inner) : inner)),

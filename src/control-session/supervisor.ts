@@ -76,7 +76,7 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     const live = liveBySpawnId(active, holder.spawn_id);
     if (live) await deps.injectToControl(live.id, CONTROL_RETIRE_NOTICE);
     await deps.holders.clear();
-    if (!options.keepBoard) deps.board.clear();
+    if (!options.keepBoard) await deps.board.clear();
     deps.log.info(options.keepBoard ? "control session body disabled: holder cleared, board kept" : "control session disabled: holder cleared");
   }
 
@@ -126,26 +126,26 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     const targets = active.filter((s) => !isControlSession(s));
     const nowSec = Math.floor(nowMs / 1000);
     for (const session of targets) {
-      deps.board.upsert(projectBoardEntry({
+      await deps.board.upsert(projectBoardEntry({
         session, project: deps.projectOf(session), sideStat: deps.latestStat(session.id),
         lastActivitySec: await deps.lastActivitySec(session.id), nowSec,
       }));
     }
-    deps.board.retainOnly(targets.map((s) => s.id));
+    await deps.board.retainOnly(targets.map((s) => s.id));
     return targets.length;
   }
 
   async function sendDigest(controlId: string, active: readonly SessionRow[]): Promise<string[]> {
     const byId = new Map(active.map((s) => [s.id, s]));
     const eligible = [];
-    for (const row of selectStalledRows(deps.board.list())) {
+    for (const row of selectStalledRows(await deps.board.list())) {
       if (eligible.length >= CONTROL_DIGEST_LIMIT) break;
       const check = await checkInstructionEligibility(byId.get(row.session_id) ?? null, deps.probes);
       if (check.ok) eligible.push(row);
     }
     if (!eligible.length) return [];
     if (!await deps.injectToControl(controlId, renderStallDigest(eligible))) return [];
-    for (const row of eligible) deps.board.markDigested(row.session_id, digestKey(row));
+    for (const row of eligible) await deps.board.markDigested(row.session_id, digestKey(row));
     return eligible.map((row) => row.session_id);
   }
 

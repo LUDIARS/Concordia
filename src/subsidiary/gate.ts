@@ -100,8 +100,8 @@ export async function evaluateSubsidiaryRequest(
   const log = deps.log;
 
   // 1) ロック済みユーザは即 deny (ガードを呼ばない)。
-  if (deps.subsidiaryRepo.isLocked(sub.id, platform, userId)) {
-    deps.subsidiaryRepo.recordRequest({
+  if (await deps.subsidiaryRepo.isLocked(sub.id, platform, userId)) {
+    await deps.subsidiaryRepo.recordRequest({
       subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
       instruction, decision: "deny", reason: "locked", violations: ["locked"], locked: true,
       guard_model: sub.guard_model,
@@ -114,7 +114,7 @@ export async function evaluateSubsidiaryRequest(
   }
 
   // 2) ガード判定。 子会社が所有する delegation 複製 (cwd/project を内包) を根拠にする。
-  const allowed = deps.subsidiaryRepo.listDelegations(sub.id);
+  const allowed = await deps.subsidiaryRepo.listDelegations(sub.id);
   const allowedRefs = allowed.map((d) => ({
     call_name: d.call_name,
     title: d.title,
@@ -167,12 +167,12 @@ export async function evaluateSubsidiaryRequest(
     }
     const shouldLock = verdict.lock_user || verdict.violations.includes("injection");
     if (shouldLock) {
-      deps.subsidiaryRepo.lock({
+      await deps.subsidiaryRepo.lock({
         subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
         reason: verdict.reason || verdict.violations.join(","),
       });
     }
-    deps.subsidiaryRepo.recordRequest({
+    await deps.subsidiaryRepo.recordRequest({
       subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
       instruction, decision: "deny", reason: verdict.reason, violations: verdict.violations,
       locked: shouldLock, guard_model: sub.guard_model, guard_raw: raw,
@@ -218,10 +218,10 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
 
   // 4) allow 経路: 子会社が所有する delegation 複製を起動 (cwd/project は複製側が保持)。
   const callName = effectiveCall!;
-  const owned = deps.subsidiaryRepo.findDelegation(sub.id, callName);
+  const owned = await deps.subsidiaryRepo.findDelegation(sub.id, callName);
   if (!owned) {
     // ガードは allowedNames から選んだはずなので通常起きないが、 競合削除等で消えていたら安全側 deny。
-    deps.subsidiaryRepo.recordRequest({
+    await deps.subsidiaryRepo.recordRequest({
       subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
       instruction, decision: "deny", reason: `所有 delegation が見つかりません: ${callName}`,
       violations: ["out_of_scope"], matched_call_name: callName, guard_model: sub.guard_model, guard_raw: raw,
@@ -232,10 +232,10 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
   // 4.1) 関係プロジェクト外への起動を止める (spec §3.4)。 Test forum の掲載範囲と同じ集合で、
   //      TaskWorkflow に載る run も子会社の担当プロジェクトだけに縛る。 project 未設定 /
   //      未解決も deny — 確認できないものを通すと縛りが無いのと同じになる。
-  const projects = deps.subsidiaryRepo.listProjects(sub.id);
+  const projects = await deps.subsidiaryRepo.listProjects(sub.id);
   if (!isProjectNameInScope(owned.project, projects)) {
     const scopeLabel = projects.length ? projects.join(", ") : "未設定";
-    deps.subsidiaryRepo.recordRequest({
+    await deps.subsidiaryRepo.recordRequest({
       subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
       instruction, decision: "deny",
       reason: `関係プロジェクト外: ${owned.project ?? "(未設定)"} (許可=${scopeLabel})`,
@@ -298,7 +298,7 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
   );
 
   if (!result.ok) {
-    deps.subsidiaryRepo.recordRequest({
+    await deps.subsidiaryRepo.recordRequest({
       subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
       instruction, decision: "allow", reason: `delegation起動失敗: ${result.error}`,
       violations: verdict.violations, matched_call_name: callName, guard_model: sub.guard_model, guard_raw: raw,
@@ -308,7 +308,7 @@ export async function processSubsidiaryRequest(deps: SubsidiaryGateDeps, input: 
       replyText: `⚠️ 承認されましたが起動に失敗しました: ${result.error}` };
   }
 
-  deps.subsidiaryRepo.recordRequest({
+  await deps.subsidiaryRepo.recordRequest({
     subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
     instruction, decision: "allow", reason: verdict.reason, violations: verdict.violations,
     matched_call_name: callName, run_id: result.run.id, guard_model: sub.guard_model, guard_raw: raw,
@@ -354,7 +354,7 @@ export async function guardSubsidiaryForumSpawn(
   if (!evaluation.ok) return { ok: false, replyText: evaluation.result.replyText };
   const { subsidiary: sub, platform, userId, userLabel, instruction } = input;
   const guardDenied = evaluation.guardDenied === true;
-  deps.subsidiaryRepo.recordRequest({
+  await deps.subsidiaryRepo.recordRequest({
     subsidiary_id: sub.id, platform, platform_user_id: userId, user_label: userLabel,
     // 実際に起動へ進むので decision は allow に固定する (deny = ブロックされた、の
     // 監査上の不変条件を守る)。ガードの deny 所見は reason と violations に残す。

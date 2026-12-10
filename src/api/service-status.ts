@@ -7,7 +7,7 @@ import type { ServiceVisibilityPolicy } from "../service-status/visibility.js";
 /** @implements CC-SS-02 CC-SS-03 — headquarters loopback management, never a remote mesh listener. */
 export function serviceStatusRouter(deps: {
   config: DiscordConfigRepo;
-  exists: (id: string) => boolean;
+  exists: (id: string) => Promise<boolean>;
   read: () => Promise<StatusSnapshot>;
   visibility?: ServiceVisibilityPolicy;
 }) {
@@ -17,7 +17,7 @@ export function serviceStatusRouter(deps: {
     catch { return c.json({ error: "service_status_unavailable" }, 503); }
   });
   app.use("/subsidiaries/:id/*", async (c, next) => {
-    if (!deps.exists(c.req.param("id")!)) return c.json({ error: "subsidiary_not_found" }, 404);
+    if (!await deps.exists(c.req.param("id")!)) return c.json({ error: "subsidiary_not_found" }, 404);
     await next();
   });
   app.get("/subsidiaries/:id/settings", async (c) => {

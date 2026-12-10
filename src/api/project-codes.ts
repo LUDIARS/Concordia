@@ -94,11 +94,11 @@ export interface ProjectCodesRouterDeps {
   };
   /** 関係会社表示/変更 (未注入なら subsidiaries 欄は常に空 / 変更 503)。 */
   subsidiaries?: {
-    list: () => Array<{ id: string; name: string; display_name: string; enabled: number }>;
-    find: (id: string) => { id: string } | null;
-    listProjectAssignments: () => Array<{ subsidiary_id: string; project: string }>;
-    assignProjectToSubsidiaries: (project: string, subsidiaryIds: readonly string[]) => void;
-    moveProjectAssignment: (fromProject: string, toProject: string) => void;
+    list: () => Promise<Array<{ id: string; name: string; display_name: string; enabled: number }>>;
+    find: (id: string) => Promise<{ id: string } | null>;
+    listProjectAssignments: () => Promise<Array<{ subsidiary_id: string; project: string }>>;
+    assignProjectToSubsidiaries: (project: string, subsidiaryIds: readonly string[]) => Promise<void>;
+    moveProjectAssignment: (fromProject: string, toProject: string) => Promise<void>;
   };
   /** Revisor の登録リポと workflow (Rv モード) の read/update。 未注入なら欄は unknown。 */
   revisor?: RevisorRepositoryAdmin;
@@ -146,13 +146,13 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
       (row) => row.team_id,
     );
     const subsidiariesByProject = groupAssignments(
-      deps.subsidiaries?.listProjectAssignments() ?? [],
+      (await deps.subsidiaries?.listProjectAssignments()) ?? [],
       (row) => row.project.toLowerCase(),
       (row) => row.subsidiary_id,
     );
     const teams = (await deps.teams?.list()) ?? [];
     const teamName = new Map(teams.map((team) => [team.id, team.name]));
-    const subsidiaries = (deps.subsidiaries?.list() ?? [])
+    const subsidiaries = ((await deps.subsidiaries?.list()) ?? [])
       // 通知設定の個別選択に使うので有効フラグだけ足す。 Bot token など配送の秘密は返さない。
       .map((row) => ({ id: row.id, name: row.display_name || row.name, enabled: row.enabled === 1 }));
     const subsidiaryName = new Map(subsidiaries.map((row) => [row.id, row.name]));
@@ -259,7 +259,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
 
     const current = deps.repo.findByCode(c.req.param("code"));
     if (!current) return c.json({ error: "project_code_not_found" }, 404);
-    const unregistered = findUnregisteredSubsidiary(
+    const unregistered = await findUnregisteredSubsidiary(
       [parsed.data.deploy_notification, parsed.data.release_notification],
       deps.subsidiaries,
     );
@@ -297,7 +297,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
         else await deps.teams.assignRepoToTeams(current.repo_origin, []);
       }
       if (deps.subsidiaries && current.project.toLowerCase() !== row.project.toLowerCase()) {
-        deps.subsidiaries.moveProjectAssignment(current.project, row.project);
+        await deps.subsidiaries.moveProjectAssignment(current.project, row.project);
       }
       return c.json({
         project_code: toAdminRow(row),
@@ -317,7 +317,7 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     const removed = await deps.repo.remove(current.code);
     if (!removed) return c.json({ error: "project_code_not_found" }, 404);
     if (deps.teams && current.repo_origin) await deps.teams.assignRepoToTeams(current.repo_origin, []);
-    if (deps.subsidiaries) deps.subsidiaries.assignProjectToSubsidiaries(current.project, []);
+    if (deps.subsidiaries) await deps.subsidiaries.assignProjectToSubsidiaries(current.project, []);
     return c.json({ ok: true });
   });
 
@@ -347,10 +347,12 @@ export function projectCodesRouter(deps: ProjectCodesRouterDeps): Hono {
     const row = deps.repo.findByCode(c.req.param("code"));
     if (!row) return c.json({ error: "project_code_not_found" }, 404);
     const subsidiaryIds = [...new Set(parsed.data.subsidiary_ids)];
-    if (subsidiaryIds.some((id) => !deps.subsidiaries!.find(id))) {
+    const subsidiaries = deps.subsidiaries;
+    const found = await Promise.all(subsidiaryIds.map((id) => subsidiaries.find(id)));
+    if (found.some((row) => !row)) {
       return c.json({ error: "subsidiary_not_found" }, 404);
     }
-    deps.subsidiaries.assignProjectToSubsidiaries(row.project, subsidiaryIds);
+    await subsidiaries.assignProjectToSubsidiaries(row.project, subsidiaryIds);
     return c.json({ ok: true, subsidiary_ids: subsidiaryIds });
   });
 

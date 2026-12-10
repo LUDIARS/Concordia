@@ -101,7 +101,7 @@ export class BountyTriageService {
       report: { id: report.id, project_code: report.project_code },
       find: (id) => this.deps.ledger.find(id),
       registeredProjects: this.deps.projects.registered(),
-      companyProjects: this.deps.projects.companyProjects(report.subsidiary_id),
+      companyProjects: await this.deps.projects.companyProjects(report.subsidiary_id),
     });
     const now = this.now();
     if (!validation.ok) {
@@ -173,7 +173,7 @@ export class BountyTriageService {
 
   private async launch(report: BountyReportRow): Promise<boolean> {
     const project = report.project_code;
-    const candidates = this.deps.projects.companyProjects(report.subsidiary_id) ?? this.deps.projects.registered();
+    const candidates = (await this.deps.projects.companyProjects(report.subsidiary_id)) ?? this.deps.projects.registered();
     const cwd = project ? this.deps.projects.repoPath(project) : null;
     if (!project || !cwd) {
       // 作業領域が決まらない (プロジェクト不明) 報告は AI に推定させる材料が無い。 権限者へ回す。

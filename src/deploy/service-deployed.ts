@@ -2,6 +2,7 @@ import { contract } from "./ontime-runtime.js"; /* augur-inject:import:e6a5c426 
 import augurContract_1382b454 from "./service-deployed.contract.js"; /* augur-inject:contract-predicate:246da252 */
 import augurContract_bfd8feb2 from "./service-deployed.contract.js"; /* augur-inject:contract-predicate:bfd8feb2 */
 import augurContract_5a39dcf8 from "./service-deployed.contract.js"; /* augur-inject:contract-predicate:ecca4d2 */
+import type { Awaitable } from "../shared/awaitable.js";
 export type DeployNotifyTarget = { kind: "discord" | "slack" | "cc-channel" | "subsidiary-channel"; target: string; subsidiaryId?: string; botTokenEnc?: string | null };
 
 export interface ServiceDeployedEvent { code: string; previousHash: string; currentHash: string; version: string; startedAt: string; restartCount: number; }
@@ -9,7 +10,7 @@ export interface RevisorChanges { from: string; to: string; commits: Array<{ sha
 export interface DeploymentLedger { claim(code: string, currentHash: string): boolean; }
 export interface DeploymentDelivery { discord(target: string, content: string): Promise<void>; slack(target: string, content: string): Promise<void>; ccChannel(content: string): Promise<void>; subsidiaryChannel(target: string, botTokenEnc: string | null, content: string): Promise<void>; }
 export interface DeploymentLookup {
-  findProject(code: string): { repo_origin: string | null; deploy_notify: DeployNotifyTarget[] } | null;
+  findProject(code: string): Awaitable<{ repo_origin: string | null; deploy_notify: DeployNotifyTarget[] } | null>;
   changes(repository: string, from: string, to: string): Promise<RevisorChanges | null>;
   /** 本社の無条件宛先。 project registry に行が無いサービスでも本社には反映を知らせる (CC-INV-06)。 */
   hqTargets?(): DeployNotifyTarget[];
@@ -94,7 +95,7 @@ deliverDeploymentNotice = contract(deliverDeploymentNotice, { ...augurContract_5
 
 export async function handleServiceDeployment(input: { event: ServiceDeployedEvent; ledger: DeploymentLedger; lookup: DeploymentLookup; delivery: DeploymentDelivery }): Promise<DeploymentOutcome> {
   if (!input.ledger.claim(input.event.code, input.event.currentHash)) return { duplicate: true, delivered: [], failed: [], fallback: false };
-  const project = input.lookup.findProject(input.event.code);
+  const project = await input.lookup.findProject(input.event.code);
   if (!project) {
     // registry に無いサービス (Excubitor だけが知るもの) でも本社には「反映のみ」で知らせる。
     const hq = input.lookup.hqTargets?.() ?? [];

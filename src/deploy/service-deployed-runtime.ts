@@ -43,13 +43,13 @@ export function createDeploymentLookup(input: {
   return {
     // 本社宛先は project 行の有無に関わらず配る (handleServiceDeployment が行無しのとき参照する)。
     hqTargets: () => input.hqTargets(),
-    findProject: (code) => {
+    findProject: async (code) => {
       // Excubitor のサービスコード (`revisor` / `memoria-server`) は Cc の project code (`Rv`) と
       // 一致しないので、 完全一致 → project 名 → repo_origin 末尾 の順で引く。
       const row = input.projects.findByCode(code) ?? matchProjectRow(input.projects.list(), code);
       if (!row) return null;
       const policy = parseNotificationPolicy(row.deploy_notification);
-      const subsidiaries = listSubsidiaryNotificationCandidates(input.subsidiaries, policy !== null);
+      const subsidiaries = await listSubsidiaryNotificationCandidates(input.subsidiaries, policy !== null);
       return {
         repo_origin: row.repo_origin,
         deploy_notify: resolveDeploymentTargets({

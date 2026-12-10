@@ -49,7 +49,7 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
   return {
     /** 巡回ごとに呼ぶ。積むべきときだけ 1 件登録する。 */
     async tick(): Promise<TriageDispatchDecision> {
-      const open = ports.repo.listOpen();
+      const open = await ports.repo.listOpen();
       const current = state();
       const status = current.instruction_id ? await ports.instructionStatus(current.instruction_id) : null;
       const nowMs = ports.now();
@@ -77,16 +77,16 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
     },
 
     /** 指令ブリッジの出来事。この経路で積んだ dots の指令の done だけを適用する。 */
-    onInstructionEvent(event: InstructionEvent): TriageApplication | null {
+    async onInstructionEvent(event: InstructionEvent): Promise<TriageApplication | null> {
       if (event.kind !== "finished" || event.agent !== "dots" || event.status !== "done") return null;
       // 前の指令が終わるまで次を積まないので、この経路の指令は常に最後に記録した 1 件だけ。
       if (event.id !== state().instruction_id) return null;
       let detail: unknown = null;
       try { detail = event.detail === null ? null : JSON.parse(event.detail); } catch { detail = null; }
-      const open = new Set(ports.repo.listOpen().map((card) => card.id));
+      const open = new Set((await ports.repo.listOpen()).map((card) => card.id));
       const nowMs = ports.now();
       const application = validateTriageResult(detail, open, nowMs);
-      for (const item of application.apply) ports.repo.triage(item.cardId, item.patch, `dots:${event.id}`, nowMs);
+      for (const item of application.apply) await ports.repo.triage(item.cardId, item.patch, `dots:${event.id}`, nowMs);
       if (application.dropped.length) ports.log.warn(`card_triage ${event.id} dropped ${application.dropped.length} entries`);
       return application;
     },

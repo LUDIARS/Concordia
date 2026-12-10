@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { controlSessionRouter } from "../api/control-session.js";
 import { createSessionProgressReader } from "./session-progress-reader.js";
 import { buildSessionProgress, parseFollowupRate, renderDesktopPlanStatus } from "./session-progress-view.js";
@@ -44,7 +44,7 @@ describe("GET /v1/control/sessions (実装メモ 13)", () => {
     records.run("s1", "調べる", "completed", 1, 1);
     records.run("s1", "直す", "pending", 2, 2);
     const reader = createSessionProgressReader({
-      db, boardRows: async () => [row("s1"), row("s2")], readTaskLinks, taskLinksCache: { waitMs: 50 },
+      db: testDbPort(db), boardRows: async () => [row("s1"), row("s2")], readTaskLinks, taskLinksCache: { waitMs: 50 },
       hasTaskLinks: (metadata) => (metadata ?? "").includes("cc_task_links"),
     });
     let enabled = true;
@@ -88,7 +88,7 @@ describe("GET /v1/control/sessions (実装メモ 13)", () => {
       const gate = new Promise<void>((resolve) => { release = resolve; });
       const readTaskLinks = vi.fn(async () => { await gate; return [{ reference: "actio:1", status: "open", state: "current" as const }]; });
       const reader = createSessionProgressReader({
-        db, boardRows: async () => ids.map(row), readTaskLinks, hasTaskLinks: () => true, taskLinksCache: { waitMs: 20 },
+        db: testDbPort(db), boardRows: async () => ids.map(row), readTaskLinks, hasTaskLinks: () => true, taskLinksCache: { waitMs: 20 },
       });
       const prepare = vi.spyOn(db, "prepare");
       const started = Date.now();

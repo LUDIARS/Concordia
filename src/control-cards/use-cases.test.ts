@@ -17,7 +17,7 @@ const log = { info: () => {}, warn: () => {} };
 
 function setup() {
   const db = makeTestDb();
-  const repo = new ControlCardsRepository(db);
+  const repo = new ControlCardsRepository(testDbPort(db));
   let seq = 0;
   let now = NOW;
   const changes: CardChange[] = [];
@@ -38,12 +38,12 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
   it("opens a card per unresolved source item, closes it when resolved and does not close on an unreadable patrol", async () => {
     const h = setup();
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    const [opened] = h.repo.listOpen();
+    const [opened] = await h.repo.listOpen();
     expect(opened).toMatchObject({ source_kind: "ask-card", source_key: "q1", card_kind: "human_judgment", priority: "normal", remind_at: NOW + 86_400_000 });
     await h.sync([{ kind: "ask-card", readable: false, error: "busy" }]);
-    expect(h.repo.find(opened!.id)?.state).toBe("open");
+    expect((await h.repo.find(opened!.id))?.state).toBe("open");
     await h.sync([{ kind: "ask-card", readable: true, items: [] }]);
-    expect(h.repo.find(opened!.id)).toMatchObject({ state: "closed", close_reason: "source_resolved" });
+    expect(await h.repo.find(opened!.id)).toMatchObject({ state: "closed", close_reason: "source_resolved" });
     expect(h.changes.map((change) => change.kind)).toEqual(["opened", "closed"]);
   });
 
@@ -55,7 +55,7 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
     } }));
     h.db.prepare(`INSERT INTO control_progress_board (session_id, project, updated_at, status, status_reason, classified_at)
       VALUES ('s1', 'Cc', 1, 'unresponsive', '反応なし', 100)`).run();
-    const readings = await createCardSources(h.db, {
+    const readings = await createCardSources(testDbPort(h.db), {
       projectOf: () => "Cc", webUrl: (path) => path,
       activeSessions: () => new SessionsRepo(testDbPort(h.db)).findAllActive(),
     }).read();
@@ -64,8 +64,8 @@ describe("カードの同期 (CC-V5-INV-02 / 03)", () => {
     expect(byKind["human-wait"]).toMatchObject({ items: [{ source_key: `human-wait:s1:${NOW}`, summary: "人間待ち: 承認待ち", raised_at: NOW }] });
     expect(byKind["session-unresponsive"]).toMatchObject({ items: [{ source_key: "unresponsive:s1", raised_at: 100_000 }] });
     await h.sync(readings);
-    expect(h.repo.listOpen().map((row) => row.source_kind).sort()).toEqual(["human-wait", "session-unresponsive"]);
-    expect(h.repo.listOpen().find(row => row.source_kind === "human-wait")?.human_action).toBe("反映を承認する");
+    expect((await h.repo.listOpen()).map((row) => row.source_kind).sort()).toEqual(["human-wait", "session-unresponsive"]);
+    expect((await h.repo.listOpen()).find(row => row.source_kind === "human-wait")?.human_action).toBe("反映を承認する");
     expect(h.db.prepare("SELECT status FROM control_progress_board WHERE session_id = 's1'").get()).toEqual({ status: "unresponsive" });
   });
 });
@@ -79,20 +79,20 @@ describe("人間依頼のカード (実装メモ 6)", () => {
     expect(await h.humanCommands.onSessionMessage(message)).toHaveLength(1);
     expect(await h.humanCommands.onSessionMessage(message)).toHaveLength(0);
     expect(await h.humanCommands.onSessionMessage({ ...message, authorType: "user" })).toHaveLength(0);
-    const [card] = h.repo.listOpen();
+    const [card] = await h.repo.listOpen();
     expect(card).toMatchObject({ source_kind: "human-command", source_key: "42:0", card_kind: "human_action" });
     // 出所を読む巡回では閉じない。
     await h.sync([]);
-    expect(h.repo.find(card!.id)?.state).toBe("open");
-    expect(h.service.markHumanCommandDone(42, 0, "discord:1")).toMatchObject({ state: "closed", close_reason: "done_by:discord:1" });
+    expect((await h.repo.find(card!.id))?.state).toBe("open");
+    expect(await h.service.markHumanCommandDone(42, 0, "discord:1")).toMatchObject({ state: "closed", close_reason: "done_by:discord:1" });
   });
 
   it("refuses to close a source-owned card from the card (CC-V5-INV-02) but lets humans triage it", async () => {
     const h = setup();
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    const [card] = h.repo.listOpen();
-    expect(h.service.markDone(card!.id, "web")).toEqual({ kind: "not_owned" });
-    const updated = h.service.triage(card!.id, { priority: "high", assignee: "neco" }, "web");
+    const [card] = await h.repo.listOpen();
+    expect(await h.service.markDone(card!.id, "web")).toEqual({ kind: "not_owned" });
+    const updated = await h.service.triage(card!.id, { priority: "high", assignee: "neco" }, "web");
     expect(updated).toMatchObject({ kind: "updated", card: { priority: "high", assignee: "neco", triaged_by: "human:web", state: "open" } });
   });
 });
@@ -131,15 +131,15 @@ describe("dots への捌きの指令", () => {
     const t = triage(h);
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     await t.dispatch.tick();
-    const [card] = h.repo.listOpen();
+    const [card] = await h.repo.listOpen();
     const detail = JSON.stringify({ cards: [{ card_id: card!.id, priority: "high" }, { card_id: "unknown", priority: "low" }] });
     const finished = (id: string, status: "done" | "failed" = "done") => ({ kind: "finished" as const, id, agent: "dots", title: "管制カードの捌き (1 件)", status, summary: "ok", detail, finishedAt: "" });
-    expect(t.dispatch.onInstructionEvent(finished("inst:dots:other"))).toBeNull();
-    expect(t.dispatch.onInstructionEvent(finished("inst:dots:1", "failed"))).toBeNull();
-    const applied = t.dispatch.onInstructionEvent(finished("inst:dots:1"));
+    expect(await t.dispatch.onInstructionEvent(finished("inst:dots:other"))).toBeNull();
+    expect(await t.dispatch.onInstructionEvent(finished("inst:dots:1", "failed"))).toBeNull();
+    const applied = await t.dispatch.onInstructionEvent(finished("inst:dots:1"));
     expect(applied?.apply).toHaveLength(1);
     expect(applied?.dropped).toEqual([{ card_id: "unknown", reason: "不明か閉じたカード" }]);
-    expect(h.repo.find(card!.id)).toMatchObject({ priority: "high", triaged_by: "dots:inst:dots:1", state: "open" });
+    expect(await h.repo.find(card!.id)).toMatchObject({ priority: "high", triaged_by: "dots:inst:dots:1", state: "open" });
   });
 
   it("does nothing while dots triage is off; cards keep the default triage", async () => {
@@ -148,7 +148,7 @@ describe("dots への捌きの指令", () => {
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
     expect(await t.dispatch.tick()).toMatchObject({ reason: "disabled" });
     expect(t.registered).toHaveLength(0);
-    expect(h.repo.listOpen()[0]).toMatchObject({ priority: "normal", remind_at: NOW + 86_400_000 });
+    expect((await h.repo.listOpen())[0]).toMatchObject({ priority: "normal", remind_at: NOW + 86_400_000 });
   });
 
   it("fills an empty action, preserves it on ordinary sync, and prefers action supplied by the source", async () => {
@@ -158,17 +158,17 @@ describe("dots への捌きの指令", () => {
     const sync = (source: typeof item & { human_action?: string }) => h.sync([{ kind: "ask-card", readable: true, items: [source] }]);
     await sync(item);
     await t.dispatch.tick();
-    const [card] = h.repo.listOpen();
+    const [card] = await h.repo.listOpen();
     const finished = {
       kind: "finished" as const, id: "inst:dots:1", agent: "dots", title: "捌き", status: "done" as const, summary: "完了",
       detail: JSON.stringify({ cards: [{ card_id: card!.id, human_action: "申請を確認する" }] }), finishedAt: "",
     };
-    t.dispatch.onInstructionEvent(finished);
+    await t.dispatch.onInstructionEvent(finished);
     await sync({ ...item, summary: "更新した要旨" });
-    expect(h.repo.find(card!.id)?.human_action).toBe("申請を確認する");
+    expect((await h.repo.find(card!.id))?.human_action).toBe("申請を確認する");
     await sync({ ...item, summary: "更新した要旨", human_action: "反映を承認する" });
-    t.dispatch.onInstructionEvent(finished);
-    expect(h.repo.find(card!.id)?.human_action).toBe("反映を承認する");
+    await t.dispatch.onInstructionEvent(finished);
+    expect((await h.repo.find(card!.id))?.human_action).toBe("反映を承認する");
   });
 });
 
@@ -176,8 +176,8 @@ describe("催促の送信 (CC-V5-INV-05)", () => {
   it("sends once when due, records it, waits 30 minutes and skips quiet hours", async () => {
     const h = setup();
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    const [card] = h.repo.listOpen();
-    h.repo.triage(card!.id, { remind_at: NOW, assignee: "123456789012345678" }, "human:web", NOW);
+    const [card] = await h.repo.listOpen();
+    await h.repo.triage(card!.id, { remind_at: NOW, assignee: "123456789012345678" }, "human:web", NOW);
     const sent: Array<{ text: string; mention: string | null }> = [];
     let quiet = false;
     const run = () => runReminders({
@@ -186,9 +186,9 @@ describe("催促の送信 (CC-V5-INV-05)", () => {
     });
     expect(await run()).toEqual([card!.id]);
     expect(sent[0]!.mention).toBe("123456789012345678");
-    expect(h.repo.reminders(card!.id)).toHaveLength(1);
+    expect(await h.repo.reminders(card!.id)).toHaveLength(1);
     // 次の予定は 24 時間後。dots が早めても 30 分は空ける。
-    h.repo.triage(card!.id, { remind_at: h.now() }, "dots:x", h.now());
+    await h.repo.triage(card!.id, { remind_at: h.now() }, "dots:x", h.now());
     expect(await run()).toEqual([]);
     h.advance(REMINDER_MIN_INTERVAL_MS);
     quiet = true;
@@ -201,10 +201,10 @@ describe("催促の送信 (CC-V5-INV-05)", () => {
   it("does not record a reminder that could not be delivered", async () => {
     const h = setup();
     await h.sync([{ kind: "ask-card", readable: true, items: [ask("q1")] }]);
-    const [card] = h.repo.listOpen();
-    h.repo.triage(card!.id, { remind_at: NOW }, "human:web", NOW);
+    const [card] = await h.repo.listOpen();
+    await h.repo.triage(card!.id, { remind_at: NOW }, "human:web", NOW);
     await runReminders({ repo: h.repo, now: h.now, isQuietHours: () => false, log, delivery: { deliver: async () => null } });
-    expect(h.repo.reminders(card!.id)).toHaveLength(0);
-    expect(h.repo.find(card!.id)?.remind_at).toBe(NOW);
+    expect(await h.repo.reminders(card!.id)).toHaveLength(0);
+    expect((await h.repo.find(card!.id))?.remind_at).toBe(NOW);
   });
 });

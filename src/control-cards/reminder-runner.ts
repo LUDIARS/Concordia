@@ -23,9 +23,9 @@ export interface ReminderRunnerPorts {
 
 export async function runReminders(ports: ReminderRunnerPorts): Promise<string[]> {
   const sent: string[] = [];
-  for (const card of ports.repo.listOpen()) {
+  for (const card of await ports.repo.listOpen()) {
     const nowMs = ports.now();
-    const decision = decideReminder({ card, lastSentAt: ports.repo.lastReminderAt(card.id), nowMs, quiet: ports.isQuietHours(nowMs) });
+    const decision = decideReminder({ card, lastSentAt: await ports.repo.lastReminderAt(card.id), nowMs, quiet: ports.isQuietHours(nowMs) });
     if (decision.kind !== "send") continue;
     const text = renderReminder(card, nowMs, card.raised_at);
     let channel: string | null = null;
@@ -35,8 +35,8 @@ export async function runReminders(ports: ReminderRunnerPorts): Promise<string[]
       ports.log.warn(`control card reminder failed card=${card.id}: ${String(error)}`);
     }
     if (!channel) continue;
-    ports.repo.recordReminder(card.id, nowMs, channel, text);
-    ports.repo.reschedule(card.id, nextRemindAt(nowMs), nowMs);
+    await ports.repo.recordReminder(card.id, nowMs, channel, text);
+    await ports.repo.reschedule(card.id, nextRemindAt(nowMs), nowMs);
     sent.push(card.id);
   }
   return sent;

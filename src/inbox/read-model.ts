@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { hasTable } from "../db/port/schema-introspection.js";
 import { pendingPlans } from "./pending-plans.js";
 
 /**
@@ -60,8 +61,8 @@ function summarize(text: string): string {
  * ここでは除く。**同じカードが 2 件に見えるのを防ぐ**のが目的
  * (spec は結合キーを `inquiry_id` と書いているが、実際の列名は `pending_question_id`)。
  */
-export function askCardItems(db: Database.Database): InboxItem[] {
-  const rows = db.prepare(`
+export async function askCardItems(db: DbQueryable): Promise<InboxItem[]> {
+  const rows = await db.query<{ id: number; session_id: string; question: string; human_action: string | null; raised_at: number }>(`
     SELECT q.id, q.session_id, q.question, q.human_action, q.ts * 1000 AS raised_at
       FROM discord_pending_questions q
      WHERE q.answered_at IS NULL AND q.closed_at IS NULL
@@ -69,7 +70,7 @@ export function askCardItems(db: Database.Database): InboxItem[] {
              SELECT 1 FROM director_decisions d WHERE d.pending_question_id = q.id
            )
      ORDER BY q.ts ASC
-  `).all() as Array<{ id: number; session_id: string; question: string; human_action: string | null; raised_at: number }>;
+  `);
   return rows.map((row) => ({
     key: `ask-card:${row.id}`,
     kind: "ask-card" as const,
@@ -88,8 +89,8 @@ export function askCardItems(db: Database.Database): InboxItem[] {
  * 質問カードの `answered_at` と判断監査行の `human_answered_at` がともに
  * 未設定の間だけ出す。人間の別発言や nudge の disarm は回答とみなさない。
  */
-export function inquiryAskHumanItems(db: Database.Database): InboxItem[] {
-  const rows = db.prepare(`
+export async function inquiryAskHumanItems(db: DbQueryable): Promise<InboxItem[]> {
+  const rows = await db.query<{ id: number; case_id: string; question: string; session_id: string; raised_at: number }>(`
     SELECT q.id, MIN(d.case_id) AS case_id, q.question, q.session_id,
            q.ts * 1000 AS raised_at
       FROM director_decisions d
@@ -100,7 +101,7 @@ export function inquiryAskHumanItems(db: Database.Database): InboxItem[] {
        AND q.answered_at IS NULL AND q.closed_at IS NULL
      GROUP BY q.id, q.question, q.session_id, q.ts
      ORDER BY q.ts ASC
-  `).all() as Array<{ id: number; case_id: string; question: string; session_id: string; raised_at: number }>;
+  `);
   return rows.map((row) => ({
     key: `inquiry-ask-human:${row.id}`,
     kind: "inquiry-ask-human" as const,
@@ -112,15 +113,15 @@ export function inquiryAskHumanItems(db: Database.Database): InboxItem[] {
 }
 
 /** blocked で止まっている Director の工程。 */
-export function directorBlockedItems(db: Database.Database): InboxItem[] {
-  const rows = db.prepare(`
+export async function directorBlockedItems(db: DbQueryable): Promise<InboxItem[]> {
+  const rows = await db.query<{ id: string; case_id: string; kind: string; title: string; updated_at: number }>(`
     SELECT s.id, s.case_id, s.kind, s.title, s.updated_at
       FROM director_steps s
      WHERE s.status = 'blocked'
        AND NOT EXISTS (SELECT 1 FROM director_decisions d
          WHERE s.kind = 'plan' AND d.step_id = s.id AND d.plan_version IS NOT NULL)
      ORDER BY s.updated_at ASC
-  `).all() as Array<{ id: string; case_id: string; kind: string; title: string; updated_at: number }>;
+  `);
   return rows.map((row) => ({
     key: `director-blocked:${row.id}`,
     kind: "director-blocked" as const,
@@ -132,16 +133,16 @@ export function directorBlockedItems(db: Database.Database): InboxItem[] {
 }
 
 /** 承認待ちの confirm。 pending は起動待ち、 confirming は昇格待ち。 */
-export function confirmPendingItems(db: Database.Database): InboxItem[] {
-  const rows = db.prepare(`
+export async function confirmPendingItems(db: DbQueryable): Promise<InboxItem[]> {
+  const rows = await db.query<{
+    id: string; repo_origin: string; pr_number: number; pr_title: string;
+    status: string; created_at: number;
+  }>(`
     SELECT c.id, c.repo_origin, c.pr_number, c.pr_title, c.status, c.created_at
       FROM confirm_runs c
      WHERE c.status IN ('pending', 'confirming')
      ORDER BY c.created_at ASC
-  `).all() as Array<{
-    id: string; repo_origin: string; pr_number: number; pr_title: string;
-    status: string; created_at: number;
-  }>;
+  `);
   return rows.map((row) => ({
     key: `confirm-pending:${row.id}`,
     kind: "confirm-pending" as const,
@@ -161,21 +162,18 @@ export function confirmPendingItems(db: Database.Database): InboxItem[] {
  * 実装セッションが動く。 人間が見て決める 1 点をここに出す。
  * @implements spec/feature/github-issue-workflow.md — 承認
  */
-export function githubIssueApprovalItems(db: Database.Database): InboxItem[] {
+export async function githubIssueApprovalItems(db: DbQueryable): Promise<InboxItem[]> {
   // 機能を入れる前の DB でも一覧を落とさない (テーブルが無ければ 0 件)。
-  const exists = db.prepare(
-    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'github_issue_runs'",
-  ).get();
-  if (!exists) return [];
-  const rows = db.prepare(`
+  if (!await hasTable(db, "github_issue_runs")) return [];
+  const rows = await db.query<{
+    id: string; repo_origin: string; issue_number: number; issue_title: string;
+    actor: string; issue_author: string; created_at: number;
+  }>(`
     SELECT id, repo_origin, issue_number, issue_title, actor, issue_author, created_at
       FROM github_issue_runs
      WHERE status = 'awaiting_approval'
      ORDER BY created_at ASC
-  `).all() as Array<{
-    id: string; repo_origin: string; issue_number: number; issue_title: string;
-    actor: string; issue_author: string; created_at: number;
-  }>;
+  `);
   return rows.map((row) => ({
     key: `github-issue-approval:${row.id}`,
     kind: "github-issue-approval" as const,
@@ -195,17 +193,17 @@ export function githubIssueApprovalItems(db: Database.Database): InboxItem[] {
  * 古いものほど上に来る。**放置されているものを先に見せる**のが一覧の目的なので、
  * 新着順にはしない。
  */
-export function inboxItems(db: Database.Database): InboxItem[] {
+export async function inboxItems(db: DbQueryable): Promise<InboxItem[]> {
   return [
-    ...pendingPlans(db).map((plan): InboxItem => ({
+    ...(await pendingPlans(db)).map((plan): InboxItem => ({
       key: `design-plan-approval:${plan.id}`, kind: "design-plan-approval",
       summary: summarize(`Design plan v${plan.version}: ${plan.title}`),
       raisedAt: plan.raisedAt, caseId: plan.caseId, ...(plan.sessionId ? { sessionId: plan.sessionId } : {}),
     })),
-    ...askCardItems(db),
-    ...inquiryAskHumanItems(db),
-    ...directorBlockedItems(db),
-    ...confirmPendingItems(db),
-    ...githubIssueApprovalItems(db),
+    ...await askCardItems(db),
+    ...await inquiryAskHumanItems(db),
+    ...await directorBlockedItems(db),
+    ...await confirmPendingItems(db),
+    ...await githubIssueApprovalItems(db),
   ].sort((left, right) => left.raisedAt - right.raisedAt);
 }

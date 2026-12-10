@@ -3,7 +3,7 @@ import { MemorySettingsStore } from "../admin/settings-store.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { SessionRow } from "../shared/types.js";
 import type { ControlChannelSurface } from "./channel-surface.js";
 import { CONTROL_HOLDER_KEY } from "./holder-store.js";
@@ -31,7 +31,7 @@ describe("control runtime wiring", () => {
       const posts: string[] = [];
       let ensured = 0;
       const runtime = createControlRuntime({
-        db: makeTestDb(),
+        db: testDbPort(makeTestDb()),
         settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => active, findSession: (id) => active.find((s) => s.id === id) ?? null },
@@ -95,7 +95,7 @@ describe("control runtime hourly summary", () => {
       const posts: string[] = [];
       const logs: string[] = [];
       const runtime = createControlRuntime({
-        db: makeTestDb(),
+        db: testDbPort(makeTestDb()),
         settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [session("w1")], findSession: (id) => (id === "w1" ? session("w1") : null) },
@@ -154,7 +154,7 @@ describe("control runtime spawn enrollment", () => {
       const values = new Map<string, string>();
       const events: string[] = [];
       const runtime = createControlRuntime({
-        db: makeTestDb(),
+        db: testDbPort(makeTestDb()),
         settings: new MemorySettingsStore(values),
         isEnabled: () => true,
         sessions: { findAllActive: () => [], findSession: () => null },
@@ -196,7 +196,7 @@ describe("control runtime child reaper wiring", () => {
       const child = session("child", { delegation_parent_session_id: "parent" });
       const reaped: string[] = [];
       const runtime = createControlRuntime({
-        db: makeTestDb(),
+        db: testDbPort(makeTestDb()),
         settings: new MemorySettingsStore(values),
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [child], findSession: (id) => (id === "child" ? child : null) },

@@ -26,7 +26,7 @@ async function boot(db: ReturnType<typeof makeTestDb>, dataDir: string, keyEnv =
   const runtime = await createOrgBudgetRuntime({
     db: testDbPort(db), dbPath: join(dataDir, "concordia.db"), keyEnv,
     log: { info: () => {}, warn: () => {}, error: (m) => { errors.push(m); } },
-    subsidiaries: () => [], notifyOwner: () => {},
+    subsidiaries: async () => [], notifyOwner: () => {},
     report: (source, message) => { reports.push({ source, message }); },
     nowMs: () => NOW, protector: PLAIN_PROTECTOR, startJobs: false,
   });

@@ -26,7 +26,7 @@ async function setup(options: { keys?: Array<{ version: number; key: Buffer }> |
   const store = new PortOrgBudgetStore({ db: port, keyring, newId: sequentialIds("s") });
   await store.syncKeyVersions(NOW);
   const admin = new PortOrgBudgetAdmin({
-    db: port, keyring: () => keyring, subsidiaries: () => [{ id: "sub1", name: "子会社A" }, { id: "sub2", name: "子会社B" }], newId: sequentialIds("a"),
+    db: port, keyring: () => keyring, subsidiaries: async () => [{ id: "sub1", name: "子会社A" }, { id: "sub2", name: "子会社B" }], newId: sequentialIds("a"),
   });
   return { db, store, admin, keyring };
 }
@@ -149,7 +149,7 @@ describe("PortOrgBudgetAdmin — 人の行", () => {
   it("鍵が無ければひも付けを足さない (fail-closed)", async () => {
     const { db } = await setup();
     db.prepare(`INSERT INTO org_budget_people (id, company_id, display_name, verified, created_at, created_day, last_used_at) VALUES ('p', 'sub1', '', 0, 1, '2026-12-09', 1)`).run();
-    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => [] });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: async () => [] });
     expect(await admin.addLink({ nowMs: NOW, personId: "p", platform: "slack", requesterId: SLACK_ID, reason: "" }))
       .toEqual({ ok: false, error: "requester_key_unavailable" });
   });

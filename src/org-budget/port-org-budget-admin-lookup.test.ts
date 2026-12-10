@@ -30,7 +30,7 @@ async function setup(keys: Array<{ version: number; key: Buffer }> = [KEY1]) {
   const keyring = new RequesterHmacKeyring(keys);
   const store = new PortOrgBudgetStore({ db: port, keyring, newId: sequentialIds("s") });
   await store.syncKeyVersions(NOW);
-  const admin = new PortOrgBudgetAdmin({ db: port, keyring: () => keyring, subsidiaries: () => SUBSIDIARIES, newId: sequentialIds("a") });
+  const admin = new PortOrgBudgetAdmin({ db: port, keyring: () => keyring, subsidiaries: async () => SUBSIDIARIES, newId: sequentialIds("a") });
   return { db, store, admin };
 }
 
@@ -81,7 +81,7 @@ describe("PortOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
     // 新しい版を足した管制 (書き込みは v2、 照合は v1 と v2)。
     const both = new RequesterHmacKeyring([KEY1, KEY2]);
     await new PortOrgBudgetStore({ db: testDbPort(db), keyring: both }).syncKeyVersions(NOW);
-    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => both, subsidiaries: () => SUBSIDIARIES });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => both, subsidiaries: async () => SUBSIDIARIES });
     const result = await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });
     if (!result.ok) throw new Error("not ok");
     expect(result.people.map((person) => person.id)).toEqual([personId]);
@@ -90,7 +90,7 @@ describe("PortOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
   it("照合すべき版の鍵が読み込まれていなければ、 その版を missingVersions で示す (見つからない = 無い、 と言い切らない)", async () => {
     const { db } = await setup([KEY1, KEY2]);
     const onlyOne = new RequesterHmacKeyring([KEY1]);
-    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => onlyOne, subsidiaries: () => SUBSIDIARIES });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => onlyOne, subsidiaries: async () => SUBSIDIARIES });
     const result = await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });
     expect(result).toEqual({ ok: true, people: [], missingVersions: [2] });
   });
@@ -99,7 +99,7 @@ describe("PortOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
     const { admin, db } = await setup();
     expect(await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID })).toEqual({ ok: true, people: [], missingVersions: [] });
     expect(await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: "abc" })).toEqual({ ok: false, error: "invalid_requester_id" });
-    const keyless = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => SUBSIDIARIES });
+    const keyless = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: async () => SUBSIDIARIES });
     expect(await keyless.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID })).toEqual({ ok: false, error: "requester_key_unavailable" });
   });
 

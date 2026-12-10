@@ -44,8 +44,7 @@ import type { ConsultBudget } from "../consultation/api/consult-api-budget.js";
 import { orgBudgetRefusalResponse } from "../org-budget/budget-refusal.js";
 import { CONSULT_API_OPENAI_DISABLED, explicitConsultApiTarget, resolveConsultApiTarget } from "../consultation/api/consult-api-model.js";
 import { consultOpenAiEnabledFromEnv } from "../consultation/api/consult-api-config.js";
-import { ConsultIntakeVouchersRepo, type ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
-import { currentDb } from "../db/index.js";
+import type { ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
 import { consultBlocksRouter } from "./consult-blocks.js";
 import { separateAccountKeyPresence } from "../rules/separate-account-key.js";
 import { SEPARATE_ACCOUNT_UNCONFIGURED } from "../rules/separate-account-auth.js";
@@ -385,13 +384,11 @@ export interface CoreDelegationDeps {
    */
   consultKnowledgeContext?: () => Promise<string | null>;
   /**
-   * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・DB (受付の控え。
-   * 既定は開いている Cc の DB)・env・transcript を残す日数 (既定 7)。
+   * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・env・transcript を残す日数 (既定 7)。
    */
   consultApi?: {
     fetcher?: typeof fetch;
     relayWaitMs?: number;
-    db?: import("better-sqlite3").Database;
     env?: Readonly<Record<string, string | undefined>>;
     transcriptRetentionDays?: number;
     /** 相談の情報保護の判定の分類器 (テスト用。 既定は safety-runtime.ts の分類器)。 */
@@ -533,6 +530,8 @@ export interface CoreRuntimeDeps {
    * 止める操作は 503 で、 印が 1 つでもあれば依頼者を止める (fail-closed)。 未注入なら管理の API は 503、 相談 API は止めない。
    */
   consultBlocks?: ConsultRequesterBlocksRepo | null;
+  /** 受付の控え (consult_intake_vouchers、 Cc の DB の口)。 未注入なら相談 API の起動は 503。 */
+  consultIntakeVouchers?: ConsultIntakeVouchersRepo | null;
   /**
    * 内部トークン (src/shared/internal-actor-token.ts)。Bot の adapter の要求だけが行為者
    * (requester_*_user_id・actor_user_id・answerer・discord:/slack: の出所) を名乗れる。未設定なら行為者を受けない。
@@ -664,10 +663,6 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // spec/feature/separate-account-session.md)。 回答は transcript-frame の受け口を通す (情報保護の判定・保存・中継)。
   // 受付の控え・止めた依頼者は Cc の DB に置く (Discord の受付は別プロセスでも同じ DB を開く)。
   // 費用は組織キー予算 (deps.orgBudget) で呼び出しごとに予約・精算する (cost_one_shot_calls には書かない)。
-  const consultDb = () => {
-    if (deps.consultApi?.db) return deps.consultApi.db;
-    try { return currentDb(); } catch { return null; }
-  };
   const consultEnv = () => deps.consultApi?.env ?? process.env;
   const consultBlocks = () => deps.consultBlocks ?? null;
   app.route("/v1/admin/consult-blocks", consultBlocksRouter({ blocks: consultBlocks, authorize: authorizeAdminWrite }));
@@ -723,10 +718,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     if (!consultApi) return { ok: false, error: "consult_safety_unavailable", status: 503 };
     const orgBudget = deps.orgBudget ?? null;
     if (!orgBudget) return { ok: false, error: "org_budget_unavailable", status: 503 };
-    const db = consultDb();
-    if (!db) return { ok: false, error: "consult_intake_unavailable", status: 503 };
+    const vouchers = deps.consultIntakeVouchers ?? null;
+    if (!vouchers) return { ok: false, error: "consult_intake_unavailable", status: 503 };
     const voucherId = typeof body.consult_intake_voucher === "string" ? body.consult_intake_voucher.trim() : "";
-    const voucher = voucherId ? new ConsultIntakeVouchersRepo(db).redeem(voucherId, Math.floor(Date.now() / 1000)) : null;
+    const voucher = voucherId ? await vouchers.redeem(voucherId, Math.floor(Date.now() / 1000)) : null;
     // 要求に書かれた依頼者 (前提データ・予算の判定に使った値) が控えと食い違えば断る。
     if (!voucher || (input.requesterDiscordUserId !== null
       && (voucher.platform !== "discord" || voucher.requester_id !== input.requesterDiscordUserId))) {
@@ -932,7 +927,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     return parsed?.ok ? parsed.defaults : null;
   };
   const ruleOwners = subsidiaryRepoForRules && subsidiaryPatrolDefaults
-    ? { exists: (id: string) => Boolean(subsidiaryRepoForRules.find(id)), defaults: patrolInherit }
+    ? { exists: async (id: string) => Boolean(await subsidiaryRepoForRules.find(id)), defaults: patrolInherit }
     : undefined;
   app.route("/v1/rules", rulesRouter({ rules: deps.rules, versions: deps.ruleVersions, patrol: deps.patrolApi, owners: ruleOwners }));
   // 子会社単位の巡回 (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md)。 子会社の /patrol はここだけを呼ぶ。
@@ -943,8 +938,8 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       versions: deps.ruleVersions ?? null,
       defaults: subsidiaryPatrolDefaults,
       sources: patrolApi.sources,
-      subsidiary: (id) => {
-        const row = subsidiaryRepoForRules.find(id);
+      subsidiary: async (id) => {
+        const row = await subsidiaryRepoForRules.find(id);
         return row ? { name: row.name } : null;
       },
       serializeRule: async (r) => serializeRule(r, patrolApi.runs, patrolApi.sources, r.subsidiary_id ? await patrolInherit(r.subsidiary_id) : null),
@@ -1478,7 +1473,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const subsidiaryRepo = deps.subsidiary;
     app.route("/v1/service-status", serviceStatusRouter({
       config: deps.discordConfig,
-      exists: (id) => Boolean(subsidiaryRepo.find(id)),
+      exists: async (id) => Boolean(await subsidiaryRepo.find(id)),
       read: () => serviceStatusClient.get(),
     }));
     app.route(

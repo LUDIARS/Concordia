@@ -1,3 +1,4 @@
+import type { Awaitable } from "../../shared/awaitable.js";
 import { createHash } from "node:crypto";
 import { INSTRUCTION_POST_MAX_CHARS, neutralizeLine } from "../../agent-instructions/instruction-posts.js";
 import type { InstructionRecord } from "../../agent-instructions/instruction-service.js";
@@ -19,7 +20,7 @@ export interface KaizenApplierPorts {
   target(repo: string): Promise<{ repositoryKey: string; targetId: string } | null>;
   submit(key: string, repo: string, proposal: KaizenFix, target: { repositoryKey: string; targetId: string },
     mayLaunch: () => boolean, job: ScheduledCloudOrigin): Promise<{ state: string; taskReference?: string }>;
-  card(input: KaizenJudgment): void;
+  card(input: KaizenJudgment): Awaitable<unknown>;
 }
 
 function dependencyProjectCodes(params: unknown): Set<string> {
@@ -94,7 +95,7 @@ export async function applyKaizenResult(
       }
     }
     const title = neutralizeLine(proposal.title, 100);
-    ports.card({ key, project: proposal.project, summary: [disposition, taskReference, title, neutralizeLine(proposal.reason, 175)].filter(Boolean).join(" ／ ") });
+    await ports.card({ key, project: proposal.project, summary: [disposition, taskReference, title, neutralizeLine(proposal.reason, 175)].filter(Boolean).join(" ／ ") });
     cards++;
     lines.push(`- カード #${index + 1} ${neutralizeLine(disposition, 65)}`);
   }

@@ -6,7 +6,7 @@
  *
  * @implements spec/feature/control-session.md §13 プランと進捗
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { readFollowupProgress } from "../control/followup-progress.js";
 import { readSessionPlan } from "../session-plan/plan-state.js";
 import { readSessionWorkPhase } from "../work/session-work-phase.js";
@@ -15,7 +15,7 @@ import type { ControlBoardRowWithLink } from "./session-link.js";
 import { createTaskLinksCache, type TaskLinksCacheOptions } from "./task-links-cache.js";
 
 export interface SessionProgressReaderDeps {
-  db: Database.Database;
+  db: DbQueryable;
   boardRows: () => Promise<ControlBoardRowWithLink[]>;
   /** 紐付いた Actio タスクの状態 (GET /v1/sessions/:id/task-links と同じ読み口)。読めなければ throw / null。 */
   readTaskLinks: (sessionId: string) => Promise<LinkedTaskState[] | null>;
@@ -48,13 +48,9 @@ export function createSessionProgressReader(deps: SessionProgressReaderDeps) {
       if (!rows.length) return [];
       const ids = rows.map((row) => row.session_id);
       const marks = ids.map(() => "?").join(",");
-      const sessions = new Map((deps.db.prepare(
-        `SELECT id, repo_path, branch, current_task, metadata FROM sessions WHERE id IN (${marks})`,
-      ).all(...ids) as SessionFacts[]).map((row) => [row.id, row]));
+      const sessions = new Map((await deps.db.query<SessionFacts>(`SELECT id, repo_path, branch, current_task, metadata FROM sessions WHERE id IN (${marks})`, [...ids])).map((row) => [row.id, row]));
       const steps = new Map<string, PlanStep[]>();
-      for (const record of deps.db.prepare(
-        `SELECT session_id, task_text, status FROM session_task_records WHERE session_id IN (${marks}) ORDER BY first_seen_at ASC, id ASC`,
-      ).all(...ids) as Array<{ session_id: string; task_text: string; status: PlanStep["status"] }>) {
+      for (const record of (await deps.db.query<{ session_id: string; task_text: string; status: PlanStep["status"] }>(`SELECT session_id, task_text, status FROM session_task_records WHERE session_id IN (${marks}) ORDER BY first_seen_at ASC, id ASC`, [...ids]))) {
         const list = steps.get(record.session_id) ?? [];
         list.push({ text: record.task_text, status: record.status });
         steps.set(record.session_id, list);

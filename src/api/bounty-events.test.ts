@@ -22,7 +22,7 @@ function setup() {
   const intake = new BountyIntakeService({
     reports, reporters,
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "At", project: "Actio" }],
-    companyProjects: () => null,
+    companyProjects: async () => null,
     session: (id) => ({ id, active: true, companyId: null, requesterDiscordUserId: null }),
     events,
     now: () => now,

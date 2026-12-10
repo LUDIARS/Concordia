@@ -7,11 +7,11 @@ export async function confluxIdentity(
   token: string,
   actors: ConfluxConfig["actors"],
   staff: Pick<StaffRepo, "roleOf">,
-  organizationExists: (organization: string) => boolean,
+  organizationExists: (organization: string) => Promise<boolean>,
 ) {
   const hash = createHash("sha256").update(token).digest();
   const actor = actors.find((candidate) => timingSafeEqual(hash, Buffer.from(candidate.sha256, "hex")));
-  if (!actor || !organizationExists(actor.organizationId)) return null;
+  if (!actor || !await organizationExists(actor.organizationId)) return null;
   const role = await staff.roleOf(actor.platform, actor.userId);
   if (!role) return null;
   const isManager = roleAtLeast(role, "manager");

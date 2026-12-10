@@ -109,7 +109,7 @@ describe("personal contract launch routes", () => {
 
   describe("POST /v1/admin/spawn-session の判定の順", () => {
     it("断る要求では依頼者の既定値・事前ヒアリングを書かない (判定は部署を解決した直後)", async () => {
-      const subsidiaryId = env.subsidiary.create({ name: "sub", platform: "discord" }).id;
+      const subsidiaryId = (await env.subsidiary.create({ name: "sub", platform: "discord" })).id;
       const work = await env.useCases.create({
         name: "改修", slug: "fix-with-intake", format: "chores", summary: "", work_mode: "edit", pre_data: "",
         use_requester_profile: false, intake_enabled: true,

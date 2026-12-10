@@ -36,12 +36,12 @@ function makeManager(
 
 beforeEach(() => {
   db = makeTestDb();
-  subRepo = new SubsidiaryRepo(db);
+  subRepo = new SubsidiaryRepo(testDbPort(db));
 });
 
 describe("SubsidiaryBotManager", () => {
   it("enabled+guild 設定済み discord 子会社を start し running になる (token は本社共有)", async () => {
-    const sub = subRepo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g1" });
+    const sub = await subRepo.create({ name: "co", platform: "discord", enabled: true, guild_id: "g1" });
     const stop = vi.fn(async () => {});
     const startBot = vi.fn(async () => ({ stop }) as SubsidiaryBotHandle);
     const mgr = makeManager(startBot);
@@ -57,7 +57,7 @@ describe("SubsidiaryBotManager", () => {
   });
 
   it("deduplicates concurrent starts and lets stop tear down the resulting runtime", async () => {
-    const sub = subRepo.create({ name: "co-concurrent", platform: "discord", enabled: true, guild_id: "g1" });
+    const sub = await subRepo.create({ name: "co-concurrent", platform: "discord", enabled: true, guild_id: "g1" });
     const stop = vi.fn(async () => {});
     let finishStart!: (handle: SubsidiaryBotHandle) => void;
     const startBot = vi.fn(() => new Promise<SubsidiaryBotHandle>((resolve) => { finishStart = resolve; }));
@@ -65,7 +65,8 @@ describe("SubsidiaryBotManager", () => {
 
     const first = mgr.start(sub.id);
     const second = mgr.start(sub.id);
-    expect(startBot).toHaveBeenCalledOnce();
+    // 起動は子会社の行と担当プロジェクトを DB の口で読んでから Bot を立てる。
+    await vi.waitFor(() => expect(startBot).toHaveBeenCalledOnce());
 
     const stopping = mgr.stop(sub.id);
     finishStart({ stop });
@@ -77,7 +78,7 @@ describe("SubsidiaryBotManager", () => {
   });
 
   it("inherits head-office Discord message settings for subsidiary bots", async () => {
-    const sub = subRepo.create({ name: "co-settings", platform: "discord", enabled: true, guild_id: "g1" });
+    const sub = await subRepo.create({ name: "co-settings", platform: "discord", enabled: true, guild_id: "g1" });
     const startBot = vi.fn(async (_deps: unknown) => ({ stop: async () => {} }) as SubsidiaryBotHandle);
     const mgr = makeManager(startBot, {
       ...HEAD_WITH_TOKEN,
@@ -93,13 +94,13 @@ describe("SubsidiaryBotManager", () => {
   });
 
   it("guild 未設定なら missing_config (本社 token はあっても guild が要る)", async () => {
-    const sub = subRepo.create({ name: "co2", platform: "discord", enabled: true });
+    const sub = await subRepo.create({ name: "co2", platform: "discord", enabled: true });
     const mgr = makeManager(async () => ({ stop: async () => {} }));
     expect((await mgr.start(sub.id)).status).toBe("missing_config");
   });
 
   it("本社 token 未設定なら missing_config (子会社は本社 token を共有する)", async () => {
-    const sub = subRepo.create({ name: "co2b", platform: "discord", enabled: true, guild_id: "g1" });
+    const sub = await subRepo.create({ name: "co2b", platform: "discord", enabled: true, guild_id: "g1" });
     const mgr = makeManager(async () => ({ stop: async () => {} }), {
       ...HEAD_WITH_TOKEN,
       token: null,
@@ -110,7 +111,7 @@ describe("SubsidiaryBotManager", () => {
   });
 
   it("slack 子会社は unsupported_platform (無言フォールバックしない)", async () => {
-    const sub = subRepo.create({ name: "co3", platform: "slack", enabled: true, guild_id: "t1" });
+    const sub = await subRepo.create({ name: "co3", platform: "slack", enabled: true, guild_id: "t1" });
     const mgr = makeManager(async () => ({ stop: async () => {} }));
     const r = await mgr.start(sub.id);
     expect(r.ok).toBe(false);
@@ -118,14 +119,14 @@ describe("SubsidiaryBotManager", () => {
   });
 
   it("disabled 子会社は start で disabled", async () => {
-    const sub = subRepo.create({ name: "co4", platform: "discord", enabled: false, guild_id: "g" });
+    const sub = await subRepo.create({ name: "co4", platform: "discord", enabled: false, guild_id: "g" });
     const mgr = makeManager(async () => ({ stop: async () => {} }));
     expect((await mgr.start(sub.id)).status).toBe("disabled");
   });
 
   it("startAll は enabled の discord 子会社のみ起動する", async () => {
-    subRepo.create({ name: "a", platform: "discord", enabled: true, guild_id: "g" });
-    subRepo.create({ name: "b", platform: "discord", enabled: false, guild_id: "g" });
+    await subRepo.create({ name: "a", platform: "discord", enabled: true, guild_id: "g" });
+    await subRepo.create({ name: "b", platform: "discord", enabled: false, guild_id: "g" });
     const startBot = vi.fn(async () => ({ stop: async () => {} }) as SubsidiaryBotHandle);
     const mgr = makeManager(startBot);
     await mgr.startAll();

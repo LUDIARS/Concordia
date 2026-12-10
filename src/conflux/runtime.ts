@@ -77,7 +77,7 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
       publicHost: deps.publicHost,
       isLocalPeer: isConfluxLocalPeer,
       identity: (token: string) => confluxIdentity(token, config.actors, deps.staff,
-        (id) => id === "hq" || deps.subsidiaries.find(id)?.enabled === 1),
+        async (id) => id === "hq" || (await deps.subsidiaries.find(id))?.enabled === 1),
     },
     hookEvidence: async () => ({ configured: config.hook !== null, ...await repo.hookEvidence() }),
     /** Read-only control view: intake + build + linked instruction (+ relay when given). */

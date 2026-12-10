@@ -38,11 +38,11 @@ export function controlCardsRouter(deps: ControlCardsApiDeps): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => { c.header("cache-control", "no-store"); await next(); });
 
-  app.get("/cards", (c) => {
+  app.get("/cards", async (c) => {
     const raw = c.req.query("state") ?? "open";
     // 破棄したカードは ?state=discarded でだけ返す (all は開閉だけ、CC-V5-INV-08)。
     const state = raw === "all" ? null : raw === "closed" ? "closed" : raw === "discarded" ? "discarded" : "open";
-    return c.json({ cards: deps.service.list(state), discarded_count: deps.service.discardedCount() });
+    return c.json({ cards: await deps.service.list(state), discarded_count: await deps.service.discardedCount() });
   });
 
   app.patch("/cards/:id", async (c) => {
@@ -58,7 +58,7 @@ export function controlCardsRouter(deps: ControlCardsApiDeps): Hono {
     };
     if (!done && Object.keys(patch).length === 0) return c.json({ error: "invalid_request", detail: ["変更がありません"] }, 400);
     const id = c.req.param("id");
-    const outcome = done ? deps.service.markDone(id, actor || "web") : deps.service.triage(id, patch, actor || "web");
+    const outcome = done ? await deps.service.markDone(id, actor || "web") : await deps.service.triage(id, patch, actor || "web");
     if (outcome.kind === "not_found") return c.json({ error: "not_found" }, 404);
     if (outcome.kind === "closed") return c.json({ error: "card_closed" }, 409);
     // 出所が正本のカードは既存の回答経路で解決する (CC-V5-INV-02)。

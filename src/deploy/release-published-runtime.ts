@@ -37,12 +37,12 @@ export function createReleaseNoticeLookup(input: {
   hqTargets: () => Array<{ kind: "discord" | "slack" | "cc-channel"; target: string }>;
 }): ReleaseNoticeLookup {
   return {
-    targets: (repository) => {
+    targets: async (repository) => {
       const row = input.projects.findByRepoOrigin(repository);
       // 未登録リポジトリでも本社へは流す。 本社は無条件で、 絞り込みは子会社側の規則。
       if (!row) return dedupeHq(input.hqTargets());
       const policy = parseNotificationPolicy(row.release_notification);
-      const subsidiaries = listSubsidiaryNotificationCandidates(input.subsidiaries, policy !== null);
+      const subsidiaries = await listSubsidiaryNotificationCandidates(input.subsidiaries, policy !== null);
       return resolveDeploymentTargets({
         project: row.project,
         hq: input.hqTargets(),

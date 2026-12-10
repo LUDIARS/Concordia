@@ -52,7 +52,7 @@ describe("buildSlugPrompt", () => {
 });
 
 describe("resolveSubsidiaryName", () => {
-  const noExist = () => false;
+  const noExist = async () => false;
 
   it("既に正規 slug は補正しない (Haiku を呼ばない)", async () => {
     const runClaude = vi.fn();
@@ -94,7 +94,7 @@ describe("resolveSubsidiaryName", () => {
 
   it("補正経路は自動一意化する", async () => {
     const taken = new Set(["test-sub", "test-sub-2"]);
-    const r = await resolveSubsidiaryName("Test Sub", undefined, { exists: (n) => taken.has(n) });
+    const r = await resolveSubsidiaryName("Test Sub", undefined, { exists: async (n) => taken.has(n) });
     expect(r.name).toBe("test-sub-3");
   });
 });

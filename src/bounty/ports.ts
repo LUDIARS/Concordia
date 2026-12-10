@@ -50,7 +50,7 @@ export interface BountyProjectsPort {
   /** 登録済みのコード。 */
   registered(): readonly string[];
   /** 会社の関係プロジェクト。 本社は null (制限なし)、 会社が登録に無ければ []。 */
-  companyProjects(companyId: string | null): readonly string[] | null;
+  companyProjects(companyId: string | null): Promise<readonly string[] | null>;
   /** 作業領域 (委託の cwd)。 未登録は null。 */
   repoPath(code: string): string | null;
   /** Revisor registry workflow (`revisor` / `github`)。 不明は null。 */

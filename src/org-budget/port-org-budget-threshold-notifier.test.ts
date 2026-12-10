@@ -16,7 +16,7 @@ async function setup() {
   await config.putCompany(companyConfig("sub1", { day: budgetLimit(10, null), month: budgetLimit(50, null) }), NOW);
   const usage = new OrgBudgetUsageRepo(port);
   const sent: OrgBudgetOwnerNotice[] = [];
-  const notifier = new PortOrgBudgetThresholdNotifier({ db: port, companyName: (id) => (id === "sub1" ? "子会社A" : id), send: (notice) => { sent.push(notice); } });
+  const notifier = new PortOrgBudgetThresholdNotifier({ db: port, companyName: async (id) => (id === "sub1" ? "子会社A" : id), send: (notice) => { sent.push(notice); } });
   const spend = (tierKey: string, microUsd: number, reservedMicroUsd = 0) => usage.apply(
     [{ tierKey, periodKind: "day", periodKey: "2026-12-09" }, { tierKey, periodKind: "month", periodKey: "2026-12" }],
     { settled: { microUsd, turns: 0 }, reserved: { microUsd: reservedMicroUsd, turns: 0 } }, NOW,

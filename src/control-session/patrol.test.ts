@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import type { SessionRow } from "../shared/types.js";
 import { ControlBoardRepo, type ControlBoardEntry } from "./board-repo.js";
 import type { ClassifyFactPorts } from "./classify-facts.js";
@@ -30,7 +30,7 @@ function entry(sessionId: string, lastActivitySec: number): ControlBoardEntry {
 function harness(opts: { probes?: Partial<EligibilityProbes>; facts?: Partial<ClassifyFactPorts> } = {}) {
   let nowMs = 2_000_000_000_000;
   const db = makeTestDb();
-  const board = new ControlBoardRepo(db);
+  const board = new ControlBoardRepo(testDbPort(db));
   const sessions = new Map<string, SessionRow>();
   const injected: ControlInjectEvent[] = [];
   const posts: string[] = [];
@@ -66,9 +66,9 @@ function harness(opts: { probes?: Partial<EligibilityProbes>; facts?: Partial<Cl
   const nowSec = () => Math.floor(nowMs / 1000);
   return {
     board, injected, posts,
-    put(id: string, idleSec: number, patch: Partial<SessionRow> = {}) {
+    async put(id: string, idleSec: number, patch: Partial<SessionRow> = {}) {
       sessions.set(id, session(id, patch));
-      board.upsert(entry(id, nowSec() - idleSec));
+      await board.upsert(entry(id, nowSec() - idleSec));
     },
     tick: () => patrol.runOnce([...sessions.values()]),
     advanceSec: (sec: number) => { nowMs += sec * 1000; },
@@ -86,7 +86,7 @@ describe("control patrol (CC-CTL-INV-09)", () => {
     expect(h.injected.map((e) => e.target_session_id)).toEqual(["a", "b", "c"]);
     expect(h.injected[0].text).toContain(patrolNudgeToken(1));
     expect(h.injected[0].text).toContain("管制の巡回からの追加指示");
-    expect(h.board.list().map((r) => [r.status, r.status_reason, r.nudge_count])).toEqual([
+    expect((await h.board.list()).map((r) => [r.status, r.status_reason, r.nudge_count])).toEqual([
       ["stalled", "待つ理由なし / 無活動 107 分", 1],
       ["stalled", "待つ理由なし / 無活動 107 分", 1],
       ["stalled", "待つ理由なし / 無活動 107 分", 1],
@@ -104,8 +104,8 @@ describe("control patrol (CC-CTL-INV-09)", () => {
     h.put("r", 120 * MIN);
     await h.tick();
     expect(h.injected).toEqual([]);
-    expect(h.board.find("q")).toMatchObject({ status: "human_wait", status_reason: "質問カードの回答待ち" });
-    expect(h.board.find("r")).toMatchObject({ status: "awaiting_result", status_reason: "審査中 PR #42 (running)" });
+    expect(await h.board.find("q")).toMatchObject({ status: "human_wait", status_reason: "質問カードの回答待ち" });
+    expect(await h.board.find("r")).toMatchObject({ status: "awaiting_result", status_reason: "審査中 PR #42 (running)" });
   });
 
   it("waits while the review status is unreadable, then falls back to idleness after three failed patrols", async () => {
@@ -113,12 +113,12 @@ describe("control patrol (CC-CTL-INV-09)", () => {
     const h = harness({ facts: { listOpenLocalPrs } });
     h.put("s", 120 * MIN);
     await h.tick();
-    expect(h.board.find("s")).toMatchObject({ status: "awaiting_result", status_reason: "審査状況を確認できない (1 巡回連続)" });
+    expect(await h.board.find("s")).toMatchObject({ status: "awaiting_result", status_reason: "審査状況を確認できない (1 巡回連続)" });
     await h.tick();
-    expect(h.board.find("s")).toMatchObject({ status: "awaiting_result", status_reason: "審査状況を確認できない (2 巡回連続)" });
+    expect(await h.board.find("s")).toMatchObject({ status: "awaiting_result", status_reason: "審査状況を確認できない (2 巡回連続)" });
     expect(h.injected).toEqual([]);
     await h.tick();
-    expect(h.board.find("s")).toMatchObject({
+    expect(await h.board.find("s")).toMatchObject({
       status: "stalled",
       status_reason: "待つ理由なし / 無活動 120 分 / 審査状況を 3 巡回続けて確認できないため無活動基準で判定",
     });
@@ -169,9 +169,9 @@ describe("control patrol (CC-CTL-INV-09)", () => {
     h.put("s", 30 * MIN);
     await h.tick();
     h.advanceSec(10 * MIN);
-    h.board.upsert(entry("s", h.nowSec() - 30));
+    await h.board.upsert(entry("s", h.nowSec() - 30));
     await h.tick();
-    expect(h.board.find("s")).toMatchObject({ status: "working", nudge_count: 0, nudge_last_at: null });
+    expect(await h.board.find("s")).toMatchObject({ status: "working", nudge_count: 0, nudge_last_at: null });
   });
 
   it("treats a delivered nudge that never reached the conversation as unresponsive", async () => {

@@ -56,7 +56,7 @@ export interface PatrolDeliveryPort {
 export interface PatrolOwnersPort {
   defaults(subsidiaryId: string): Promise<SubsidiaryPatrolDefaults | null>;
   /** 子会社が存在して有効か。 */
-  active(subsidiaryId: string): boolean;
+  active(subsidiaryId: string): Promise<boolean>;
 }
 
 /** 持ち主の既定値 (本社の rule・未配線なら null)。 */
@@ -65,13 +65,13 @@ export async function ownerDefaultsOf(ports: Pick<PatrolPorts, "owners">, rule: 
 }
 
 /** 持ち主の子会社が止まっていれば理由を返す。 */
-export function ownerStopReason(
+export async function ownerStopReason(
   ports: Pick<PatrolPorts, "owners">,
   rule: Pick<RuleRow, "subsidiary_id">,
   defaults: SubsidiaryPatrolDefaults | null,
-): string | null {
+): Promise<string | null> {
   if (!rule.subsidiary_id) return null;
-  if (ports.owners && !ports.owners.active(rule.subsidiary_id)) return "owner subsidiary disabled";
+  if (ports.owners && !await ports.owners.active(rule.subsidiary_id)) return "owner subsidiary disabled";
   if (defaults?.paused) return "owner subsidiary paused";
   return null;
 }

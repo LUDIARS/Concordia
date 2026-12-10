@@ -42,7 +42,7 @@ export interface PortOrgBudgetAdminDeps {
   /** 管制の鍵の束 (起動時に env から取り出したもの)。 無ければひも付けを足せない。 */
   keyring: () => RequesterHmacKeyring | null;
   /** 登録された子会社 (本社は含めない)。 子会社の会社の段の月は必須 (CC-OKB-INV-03)。 */
-  subsidiaries: () => readonly OrgBudgetCompany[];
+  subsidiaries: () => Promise<readonly OrgBudgetCompany[]>;
   newId?: () => string;
 }
 
@@ -171,14 +171,14 @@ export class PortOrgBudgetAdmin implements OrgBudgetAdmin {
     });
   }
 
-  private companyIndex(): Map<string, OrgBudgetCompany> {
+  private async companyIndex(): Promise<Map<string, OrgBudgetCompany>> {
     const index = new Map<string, OrgBudgetCompany>([[HEAD_OFFICE_COMPANY_ID, { id: HEAD_OFFICE_COMPANY_ID, name: HEAD_OFFICE_NAME }]]);
-    for (const subsidiary of this.deps.subsidiaries()) if (!isHeadOffice(subsidiary.id)) index.set(subsidiary.id, subsidiary);
+    for (const subsidiary of await this.deps.subsidiaries()) if (!isHeadOffice(subsidiary.id)) index.set(subsidiary.id, subsidiary);
     return index;
   }
 
   async companies(nowMs: number): Promise<CompanyView[]> {
-    const index = this.companyIndex();
+    const index = await this.companyIndex();
     return this.read(async ({ config, usage }) => {
       const configs = new Map((await config.listCompanies()).map((company) => [company.companyId, company]));
       const ids = [...new Set([...index.keys(), ...configs.keys()])];
@@ -197,8 +197,8 @@ export class PortOrgBudgetAdmin implements OrgBudgetAdmin {
   }
 
   async putCompany(input: { nowMs: number; config: CompanyTierConfig; reason: string }): Promise<AdminWriteResult> {
-    // 会社の一覧 (子会社の repo) は DB の口の外のものなので、 トランザクションの前に読む。
-    const known = this.companyIndex().has(input.config.companyId);
+    // 会社の一覧 (子会社の repo) はこのトランザクションの外の読み取りなので、 トランザクションの前に読む。
+    const known = (await this.companyIndex()).has(input.config.companyId);
     return this.write(async ({ config, log }): Promise<AdminWriteResult> => {
       if (!known) return { ok: false, error: "company_not_found" };
       const issues = await validate(config, { company: input.config });

@@ -24,7 +24,7 @@ function setup() {
     reports,
     reporters,
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "At", project: "Actio" }],
-    companyProjects: (companyId) => (companyId === "sub_a" ? ["Actio"] : null),
+    companyProjects: async (companyId) => (companyId === "sub_a" ? ["Actio"] : null),
     session: (id) => sessions.get(id) ?? null,
     now: () => now,
   });

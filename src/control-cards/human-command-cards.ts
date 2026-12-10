@@ -37,28 +37,34 @@ export function createHumanCommandCards(ports: HumanCommandCardPorts) {
       const requests = ports.parse(message.content);
       const opened: ControlCard[] = [];
       if (requests.length === 0) return opened;
-      // 出所キーの確認と作成の間に await を挟まないよう、 project は先に解決しておく。
+      // 出所キーの確認と作成は 1 つの書き込みのトランザクションで行う (project は先に解決しておく)。
       const project = await ports.projectOf(message.sessionId);
-      requests.forEach((request, index) => {
-        const key = humanCommandSourceKey(message.messageId, index);
-        if (ports.repo.findBySource("human-command", key)) return;
-        const card = ports.repo.open(ports.id(), {
-          source_kind: "human-command", source_key: key,
-          summary: clipText(`人間依頼: ${request.description || "コマンドの実行"} — ${request.command}`, CARD_SUMMARY_MAX_CHARS),
-          raised_at: ports.now(), session_id: message.sessionId, project,
-          link: ports.webUrl(`/sessions/${message.sessionId}`),
-        }, ports.now());
+      const created = await ports.repo.transaction(async (repo) => {
+        const cards: ControlCard[] = [];
+        for (const [index, request] of requests.entries()) {
+          const key = humanCommandSourceKey(message.messageId, index);
+          if (await repo.findBySource("human-command", key)) continue;
+          cards.push(await repo.open(ports.id(), {
+            source_kind: "human-command", source_key: key,
+            summary: clipText(`人間依頼: ${request.description || "コマンドの実行"} — ${request.command}`, CARD_SUMMARY_MAX_CHARS),
+            raised_at: ports.now(), session_id: message.sessionId, project,
+            link: ports.webUrl(`/sessions/${message.sessionId}`),
+          }, ports.now()));
+        }
+        return cards;
+      });
+      for (const card of created) {
         opened.push(card);
         notify(ports, { kind: "opened", card });
-      });
+      }
       return opened;
     },
 
     /** 人間依頼を済みにする。人間依頼以外のカードは閉じない (CC-V5-INV-02)。 */
-    markDone(card: ControlCard, actor: string): ControlCard | null {
+    async markDone(card: ControlCard, actor: string): Promise<ControlCard | null> {
       if (card.source_kind !== "human-command" || card.state !== "open") return null;
-      if (!ports.repo.close(card.id, `done_by:${clipText(actor, 100)}`, ports.now())) return null;
-      const closed = ports.repo.find(card.id)!;
+      if (!await ports.repo.close(card.id, `done_by:${clipText(actor, 100)}`, ports.now())) return null;
+      const closed = (await ports.repo.find(card.id))!;
       notify(ports, { kind: "closed", card: closed });
       return closed;
     },

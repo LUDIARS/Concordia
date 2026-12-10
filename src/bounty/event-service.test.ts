@@ -20,7 +20,7 @@ function setup() {
     reports,
     reporters: new BountyReportersRepo(testDbPort(db)),
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "Ar", project: "Ars" }, { code: "At", project: "Actio" }],
-    companyProjects: () => null,
+    companyProjects: async () => null,
     session: (id) => ({ id, active: true, companyId: null, requesterDiscordUserId: null }),
     events,
     now: () => now,

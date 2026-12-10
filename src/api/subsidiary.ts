@@ -127,9 +127,9 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     const { bot_token_enc, app_token_enc, ...rest } = row;
     return {
       ...rest,
-      projects: deps.repo.listProjects(row.id),
-      deploy_notify_projects: deps.repo.listDeployProjects(row.id),
-      deploy_notify: deps.repo.listDeployNotify(row.id).map((target) => ({ ...target, enabled: target.enabled === 1 })),
+      projects: await deps.repo.listProjects(row.id),
+      deploy_notify_projects: await deps.repo.listDeployProjects(row.id),
+      deploy_notify: (await deps.repo.listDeployNotify(row.id)).map((target) => ({ ...target, enabled: target.enabled === 1 })),
       enabled: row.enabled === 1,
       bot_token_set: !!bot_token_enc,
       app_token_set: !!app_token_enc,
@@ -147,24 +147,24 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   app.get("/", async (c) => {
     // Monitor の子会社カードが「直近 24h でガードが何件 allow/deny したか」を出すための集計。
     const since24h = Date.now() - 24 * 60 * 60 * 1000;
-    const rows = await Promise.all(deps.repo.list().map(async (r) => ({
+    const rows = await Promise.all((await deps.repo.list()).map(async (r) => ({
       ...(await serialize(r)),
-      delegations: deps.repo.listDelegations(r.id).map(serializeOwnedDelegation),
-      lock_count: deps.repo.listLocks(r.id).length,
-      requests_24h: deps.repo.countRequestsSince(r.id, since24h),
+      delegations: (await deps.repo.listDelegations(r.id)).map(serializeOwnedDelegation),
+      lock_count: (await deps.repo.listLocks(r.id)).length,
+      requests_24h: await deps.repo.countRequestsSince(r.id, since24h),
     })));
     return c.json({ subsidiaries: rows });
   });
 
   app.get("/:id", async (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+    const row = await deps.repo.find(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     const teams = deps.teams;
     return c.json({
       subsidiary: await serialize(row),
-      delegations: deps.repo.listDelegations(row.id).map(serializeOwnedDelegation),
-      locks: deps.repo.listLocks(row.id),
-      requests: deps.repo.recentRequests(row.id, 50),
+      delegations: (await deps.repo.listDelegations(row.id)).map(serializeOwnedDelegation),
+      locks: await deps.repo.listLocks(row.id),
+      requests: await deps.repo.recentRequests(row.id, 50),
       teams: teams
         ? await Promise.all((await teams.listForSubsidiary(row.id)).map((team) => serializeSubsidiaryTeam(teams, team)))
         : [],
@@ -176,7 +176,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   // あれば使える。 loopback 信頼境界なので本社のセッション / delegation からも叩ける
   // (= 本社側からの指示で子会社 Discord を読む経路)。 読み取り専用で書き込み口は無い。
   app.get("/:id/discord/channels", async (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+    const row = await deps.repo.find(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     if (!deps.discordRead) return c.json({ error: "discord_read_unavailable" }, 503);
     if (!row.guild_id) return c.json({ error: "guild_id_not_set" }, 400);
@@ -190,7 +190,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   });
 
   app.get("/:id/discord/channels/:channelId/messages", async (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+    const row = await deps.repo.find(c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     if (!deps.discordRead) return c.json({ error: "discord_read_unavailable" }, 503);
     if (!row.guild_id) return c.json({ error: "guild_id_not_set" }, 400);
@@ -228,22 +228,22 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     }
     // 入力 name が既に正規 slug かつ重複 → 明示 409 (利用者の意図が明確なので自動改名しない)。
     // 正規 slug でない場合は弾かず resolveSubsidiaryName が自動補正・自動一意化する。
-    if (NAME_RE.test(parsed.data.name) && deps.repo.findByName(parsed.data.name)) {
+    if (NAME_RE.test(parsed.data.name) && await deps.repo.findByName(parsed.data.name)) {
       return c.json({ error: "name_taken" }, 409);
     }
     const resolved = await resolveSubsidiaryName(parsed.data.name, parsed.data.display_name, {
-      exists: (n) => !!deps.repo.findByName(n),
+      exists: async (n) => !!await deps.repo.findByName(n),
       runClaude: deps.runClaude,
       log: deps.log,
     });
     const { bot_token, app_token, name: _rawName, projects, ...rest } = parsed.data;
-    const row = deps.repo.create({
+    const row = await deps.repo.create({
       ...rest,
       name: resolved.name,
       bot_token_enc: encField(bot_token) ?? null,
       app_token_enc: encField(app_token) ?? null,
     });
-    if (projects !== undefined) deps.repo.setProjects(row.id, projects);
+    if (projects !== undefined) await deps.repo.setProjects(row.id, projects);
     return c.json(
       { subsidiary: await serialize(row), name_normalized: resolved.normalized, name_source: resolved.source },
       201,
@@ -252,7 +252,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
 
   app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
@@ -264,8 +264,8 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     }
     const { bot_token, app_token, projects, ...rest } = parsed.data;
     // projects は「丸ごと置換」。 省略時は据え置き、 [] で未設定 (掲載・起動ゼロ) に戻す。
-    if (projects !== undefined) deps.repo.setProjects(id, projects);
-    const row = deps.repo.update(id, {
+    if (projects !== undefined) await deps.repo.setProjects(id, projects);
+    const row = await deps.repo.update(id, {
       ...rest,
       bot_token_enc: encField(bot_token),
       app_token_enc: encField(app_token),
@@ -275,22 +275,22 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
 
   app.put("/:id/deploy-notify", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const parsed = DeployNotifySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_deploy_notify", detail: parsed.error.flatten() }, 400);
     const targets = parsed.data.map((target) => ({ kind: target.kind, target: target.target, enabled: target.enabled ? 1 : 0 }));
-    deps.repo.replaceDeployNotify(id, targets);
-    return c.json({ deploy_notify: deps.repo.listDeployNotify(id).map((target) => ({ ...target, enabled: target.enabled === 1 })) });
+    await deps.repo.replaceDeployNotify(id, targets);
+    return c.json({ deploy_notify: (await deps.repo.listDeployNotify(id)).map((target) => ({ ...target, enabled: target.enabled === 1 })) });
   });
 
   // 通知対象 project (関係 project とは別の集合)。 Test forum / spawn の範囲は変えずに
   // デプロイ・リリース通知の配送先だけを広げる。
   app.put("/:id/deploy-notify-projects", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const parsed = DeployNotifyProjectsSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_deploy_notify_projects", detail: parsed.error.flatten() }, 400);
-    return c.json({ deploy_notify_projects: deps.repo.setDeployProjects(id, parsed.data.projects) });
+    return c.json({ deploy_notify_projects: await deps.repo.setDeployProjects(id, parsed.data.projects) });
   });
 
   app.delete("/:id", async (c) => {
@@ -299,7 +299,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
       return c.json({ error: "subsidiary_has_teams" }, 409);
     }
     await deps.manager.stop(id);
-    const ok = deps.repo.delete(id);
+    const ok = await deps.repo.delete(id);
     if (!ok) return c.json({ error: "not_found" }, 404);
     return c.json({ ok: true });
   });
@@ -311,7 +311,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   app.put("/:id/delegations/:callName", async (c) => {
     const id = c.req.param("id");
     const callName = c.req.param("callName");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     if (!CALL_NAME_RE.test(callName)) return c.json({ error: "invalid_call_name" }, 400);
     const body = await c.req.json().catch(() => null);
     const parsed = parsePortable(body);
@@ -319,7 +319,7 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     const p = parsed.data;
     // is_default は所有 delegation 固有の属性 (可搬 JSON には含めない)。 既定設定は
     // 専用エンドポイント (/default) で行う。 upsert では据え置き (新規は 0)。
-    const row = deps.repo.upsertDelegation(id, {
+    const row = await deps.repo.upsertDelegation(id, {
       call_name: callName,
       title: p.title,
       description: p.description,
@@ -334,27 +334,27 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
     return c.json({ delegation: serializeOwnedDelegation(row) });
   });
 
-  app.delete("/:id/delegations/:callName", (c) => {
+  app.delete("/:id/delegations/:callName", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
-    const ok = deps.repo.removeDelegation(id, c.req.param("callName"));
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    const ok = await deps.repo.removeDelegation(id, c.req.param("callName"));
     return c.json({ ok });
   });
 
   /** 既定 delegation を 1 件立てる (他は 0 に落とす)。 */
-  app.post("/:id/delegations/:callName/default", (c) => {
+  app.post("/:id/delegations/:callName/default", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
-    const ok = deps.repo.setDefaultDelegation(id, c.req.param("callName"));
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    const ok = await deps.repo.setDefaultDelegation(id, c.req.param("callName"));
     if (!ok) return c.json({ error: "delegation_not_found" }, 404);
-    return c.json({ ok: true, delegations: deps.repo.listDelegations(id).map(serializeOwnedDelegation) });
+    return c.json({ ok: true, delegations: (await deps.repo.listDelegations(id)).map(serializeOwnedDelegation) });
   });
 
   /** 所有 delegation を可搬 JSON で書き出す (コピー用)。 */
-  app.get("/:id/delegations/:callName/export", (c) => {
+  app.get("/:id/delegations/:callName/export", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
-    const row = deps.repo.findDelegation(id, c.req.param("callName"));
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    const row = await deps.repo.findDelegation(id, c.req.param("callName"));
     if (!row) return c.json({ error: "delegation_not_found" }, 404);
     return c.json({ delegation: ownedToPortable(row) });
   });
@@ -362,14 +362,14 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   /** グローバルテンプレを所有 delegation に複製 (clone) する。 */
   app.post("/:id/delegations/clone", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = CloneDelegationSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const tpl = await deps.delegationRepo.findTemplateByCallName(parsed.data.call_name);
     if (!tpl) return c.json({ error: "template_not_found" }, 404);
     const portable = templateToPortable(tpl);
-    const row = deps.repo.upsertDelegation(id, {
+    const row = await deps.repo.upsertDelegation(id, {
       call_name: parsed.data.as_call_name ?? portable.call_name,
       is_default: parsed.data.is_default,
       title: portable.title,
@@ -391,34 +391,34 @@ export function subsidiaryRouter(deps: SubsidiaryApiDeps): Hono {
   app.post("/:id/restart", async (c) => c.json(await deps.manager.restart(c.req.param("id"))));
 
   // ── requests (監査ログ) ───────────────────────────────────
-  app.get("/:id/requests", (c) => {
+  app.get("/:id/requests", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const limitRaw = Number(c.req.query("limit") ?? 100);
     const limit = Math.max(1, Math.min(500, isFinite(limitRaw) ? limitRaw : 100));
-    return c.json({ requests: deps.repo.recentRequests(id, limit) });
+    return c.json({ requests: await deps.repo.recentRequests(id, limit) });
   });
 
   // ── locks ─────────────────────────────────────────────────
-  app.get("/:id/locks", (c) => {
+  app.get("/:id/locks", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
-    return c.json({ locks: deps.repo.listLocks(id) });
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    return c.json({ locks: await deps.repo.listLocks(id) });
   });
 
   app.post("/:id/locks", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = LockSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    deps.repo.lock({ subsidiary_id: id, ...parsed.data });
-    return c.json({ ok: true, locks: deps.repo.listLocks(id) });
+    await deps.repo.lock({ subsidiary_id: id, ...parsed.data });
+    return c.json({ ok: true, locks: await deps.repo.listLocks(id) });
   });
 
-  app.delete("/:id/locks/:platform/:userId", (c) => {
+  app.delete("/:id/locks/:platform/:userId", async (c) => {
     const id = c.req.param("id");
-    const ok = deps.repo.unlock(id, c.req.param("platform"), c.req.param("userId"));
+    const ok = await deps.repo.unlock(id, c.req.param("platform"), c.req.param("userId"));
     return c.json({ ok });
   });
 

@@ -13,7 +13,7 @@ function deps(patch: Partial<ControlSessionLinkDeps> = {}): ControlSessionLinkDe
     latestUnansweredQuestion: async () => null,
     sessionChannel: async () => ({ channel_id: CHANNEL, scope: "" }),
     hqGuildId: () => HQ,
-    subsidiaryGuildId: (id) => (id === "acme" ? SUB : null),
+    subsidiaryGuildId: async (id) => (id === "acme" ? SUB : null),
     ...patch,
   };
 }

@@ -22,7 +22,7 @@ async function setup(withKey = true) {
   const keyring = new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 5) }]);
   const store = new PortOrgBudgetStore({ db: testDbPort(db), keyring });
   await store.syncKeyVersions(NOW);
-  const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => (withKey ? keyring : null), subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
+  const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => (withKey ? keyring : null), subsidiaries: async () => [{ id: "sub1", name: "子会社A" }] });
   const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({ admin, authorize: adminActorGuard(TOKEN), nowMs: () => NOW }));
   const lookup = (body: unknown, headers: Record<string, string> = ADMIN) =>
     Promise.resolve(app.request("/v1/admin/budgets/people/lookup", { method: "POST", headers, body: JSON.stringify(body) }));

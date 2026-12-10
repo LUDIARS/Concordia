@@ -30,7 +30,7 @@ export interface OrgBudgetOwnerNotice {
 export interface OrgBudgetThresholdNotifierDeps {
   db: DbPort;
   /** 会社 ID から表示の名前 (本社は「本社」)。 */
-  companyName: (companyId: string) => string;
+  companyName: (companyId: string) => Promise<string>;
   send: (notice: OrgBudgetOwnerNotice) => void | Promise<void>;
   thresholds?: readonly number[];
 }
@@ -52,7 +52,7 @@ export class PortOrgBudgetThresholdNotifier {
     this.thresholds = deps.thresholds ?? ORG_BUDGET_DEFAULTS.noticeThresholds;
   }
 
-  /** 見る段 (会社の名前は DB の口の外のものなので、 トランザクションの前に引く)。 */
+  /** 見る段 (会社の名前は子会社の repo から読むので、 トランザクションの前に引く)。 */
   private async watched(config: OrgBudgetConfigRepo): Promise<WatchedTier[]> {
     const tiers: WatchedTier[] = [];
     for (const vendor of ORG_BUDGET_VENDORS) {
@@ -60,7 +60,7 @@ export class PortOrgBudgetThresholdNotifier {
       if (org) tiers.push({ tierKey: budgetTierKey({ kind: "org", vendor }), name: `組織 (${VENDOR_NAME[vendor]})`, day: org.day, month: org.month });
     }
     for (const company of await config.listCompanies()) {
-      tiers.push({ tierKey: budgetTierKey({ kind: "company", companyId: company.companyId }), name: this.deps.companyName(company.companyId), day: company.day, month: company.month });
+      tiers.push({ tierKey: budgetTierKey({ kind: "company", companyId: company.companyId }), name: await this.deps.companyName(company.companyId), day: company.day, month: company.month });
     }
     return tiers;
   }

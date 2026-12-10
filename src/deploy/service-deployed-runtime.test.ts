@@ -29,12 +29,12 @@ function projectRow(overrides: Partial<ProjectCodeRow> = {}): ProjectCodeRow {
 
 // sub-a は Discutere を通知対象に持ち自前の Bot を持つ。 sub-b は通知対象外で Bot 未設定。
 const subsidiaries = {
-  list: () => [
+  list: async () => [
     { id: "sub-a", enabled: 1, channel_id: null, bot_token_enc: "enc:v1:a" },
     { id: "sub-b", enabled: 1, channel_id: null, bot_token_enc: null },
   ] as unknown as SubsidiaryRow[],
-  listDeployProjects: (id: string) => (id === "sub-a" ? ["Discutere"] : []),
-  listDeployNotify: (id: string): SubsidiaryDeployNotifyRow[] => [
+  listDeployProjects: async (id: string) => (id === "sub-a" ? ["Discutere"] : []),
+  listDeployNotify: async (id: string): Promise<SubsidiaryDeployNotifyRow[]> => [
     { subsidiary_id: id, kind: "subsidiary-channel", target: `channel-${id}`, enabled: 1 },
   ],
 };
@@ -53,52 +53,52 @@ function lookups(row: ProjectCodeRow, subsidiaryRepo = subsidiaries) {
 }
 
 describe("project notification preferences at the runtime lookups", () => {
-  it.each(["all", "selected", "operating"])("delivers %s to intake channels without registered notification targets", (scope) => {
+  it.each(["all", "selected", "operating"])("delivers %s to intake channels without registered notification targets", async (scope) => {
     const policy = JSON.stringify({ enabled: true, hq: false, subsidiary_scope: scope, subsidiary_ids: ["sub-a"] });
     const repo = {
       ...subsidiaries,
-      list: () => [
+      list: async () => [
         { id: "sub-a", enabled: 1, channel_id: "intake-a", bot_token_enc: null },
         { id: "disabled", enabled: 0, channel_id: "intake-disabled", bot_token_enc: null },
       ] as unknown as SubsidiaryRow[],
-      listDeployNotify: (): SubsidiaryDeployNotifyRow[] => [],
+      listDeployNotify: async (): Promise<SubsidiaryDeployNotifyRow[]> => [],
     };
     const { deploy, release } = lookups(projectRow({ deploy_notification: policy, release_notification: policy }), repo);
     const expected = [{ kind: "subsidiary-channel", target: "intake-a", subsidiaryId: "sub-a", botTokenEnc: null }];
-    expect(deploy.findProject("Di")?.deploy_notify).toEqual(expected);
-    expect(release.targets("LUDIARS/Discutere")).toEqual(expected);
+    expect((await deploy.findProject("Di"))?.deploy_notify).toEqual(expected);
+    expect(await release.targets("LUDIARS/Discutere")).toEqual(expected);
     const legacy = lookups(projectRow(), repo);
-    expect(legacy.deploy.findProject("Di")?.deploy_notify).toEqual([HQ]);
-    expect(legacy.release.targets("LUDIARS/Discutere")).toEqual([HQ]);
+    expect((await legacy.deploy.findProject("Di"))?.deploy_notify).toEqual([HQ]);
+    expect(await legacy.release.targets("LUDIARS/Discutere")).toEqual([HQ]);
   });
 
-  it("deduplicates an intake channel also present in registered targets", () => {
+  it("deduplicates an intake channel also present in registered targets", async () => {
     const repo = {
       ...subsidiaries,
-      list: () => [{ id: "sub-a", enabled: 1, channel_id: "channel-sub-a", bot_token_enc: "enc:v1:a" }] as unknown as SubsidiaryRow[],
+      list: async () => [{ id: "sub-a", enabled: 1, channel_id: "channel-sub-a", bot_token_enc: "enc:v1:a" }] as unknown as SubsidiaryRow[],
     };
     const { deploy, release } = lookups(projectRow({ deploy_notification: HQ_AND_ALL, release_notification: HQ_AND_ALL }), repo);
     const expected = [HQ, { kind: "subsidiary-channel", target: "channel-sub-a", subsidiaryId: "sub-a", botTokenEnc: "enc:v1:a" }];
-    expect(deploy.findProject("Di")?.deploy_notify).toEqual(expected);
-    expect(release.targets("LUDIARS/Discutere")).toEqual(expected);
+    expect((await deploy.findProject("Di"))?.deploy_notify).toEqual(expected);
+    expect(await release.targets("LUDIARS/Discutere")).toEqual(expected);
   });
 
-  it("suppresses a disabled deploy event while the release event keeps its own explicit scope", () => {
+  it("suppresses a disabled deploy event while the release event keeps its own explicit scope", async () => {
     const { deploy, release } = lookups(projectRow({ deploy_notification: OFF, release_notification: HQ_AND_ALL }));
-    expect(deploy.findProject("Di")?.deploy_notify).toEqual([]);
-    expect(release.targets("LUDIARS/Discutere")).toEqual([
+    expect((await deploy.findProject("Di"))?.deploy_notify).toEqual([]);
+    expect(await release.targets("LUDIARS/Discutere")).toEqual([
       HQ,
       { kind: "subsidiary-channel", target: "channel-sub-a", subsidiaryId: "sub-a", botTokenEnc: "enc:v1:a" },
       { kind: "subsidiary-channel", target: "channel-sub-b", subsidiaryId: "sub-b", botTokenEnc: null },
     ]);
   });
 
-  it("keeps the current rules for the event that has no explicit setting", () => {
+  it("keeps the current rules for the event that has no explicit setting", async () => {
     const { deploy, release } = lookups(projectRow({ release_notification: HQ_ONLY }));
-    expect(deploy.findProject("Di")?.deploy_notify).toEqual([
+    expect((await deploy.findProject("Di"))?.deploy_notify).toEqual([
       HQ,
       { kind: "subsidiary-channel", target: "channel-sub-a", subsidiaryId: "sub-a", botTokenEnc: "enc:v1:a" },
     ]);
-    expect(release.targets("LUDIARS/Discutere")).toEqual([HQ]);
+    expect(await release.targets("LUDIARS/Discutere")).toEqual([HQ]);
   });
 });

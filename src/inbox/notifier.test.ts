@@ -9,6 +9,7 @@ import { InboxNoticeRepo } from "../db/inbox-notice-repo.js";
 import { buildDigestText, formatElapsed } from "./digest.js";
 import type { InboxItem } from "./read-model.js";
 import { pendingDigestWindows, startInboxNotifier, type DigestWindow } from "./notifier.js";
+import { testDbPort } from "../../tests/helpers/db.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -104,7 +105,7 @@ describe("常駐部", () => {
     const db = makeDb();
     const posted: string[] = [];
     const notifier = startInboxNotifier({
-      db,
+      db: testDbPort(db),
       notices: new InboxNoticeRepo(db),
       post: async (text) => {
         posted.push(text);
@@ -158,7 +159,7 @@ describe("常駐部", () => {
     addCard(db, "答えて", Math.floor((at - 2 * HOUR) / 1000));
     const notices = new InboxNoticeRepo(db);
     const notifier = startInboxNotifier({
-      db,
+      db: testDbPort(db),
       notices,
       post: () => { throw new Error("post failed"); },
       now: () => at,

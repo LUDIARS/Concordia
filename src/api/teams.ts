@@ -154,7 +154,7 @@ export function teamsRouter(
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_team", detail: parsed.error.flatten() }, 400);
     const subsidiaryId = parsed.data.subsidiary_id ?? null;
-    if (subsidiaryId && (!subsidiaries || !subsidiaries.find(subsidiaryId))) {
+    if (subsidiaryId && (!subsidiaries || !await subsidiaries.find(subsidiaryId))) {
       return c.json({ error: "subsidiary_not_found" }, 404);
     }
     const createDepartmentError = await departmentError(parsed.data.department_id, subsidiaryId);

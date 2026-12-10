@@ -5,7 +5,7 @@
  *
  * @implements spec/feature/control-cards.md — 出所
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import { readHumanWait } from "../control/human-wait.js";
 import {
   askCardItems,
@@ -38,8 +38,8 @@ function inboxLink(item: InboxItem): string {
   return "/inbox";
 }
 
-export function createCardSources(db: Database.Database, ports: CardSourcePorts) {
-  const fromInbox = (kind: CardSourceKind, read: () => InboxItem[]) => (): Promise<CardSourceItem[]> => Promise.all(read().map(async (item) => ({
+export function createCardSources(db: DbQueryable, ports: CardSourcePorts) {
+  const fromInbox = (kind: CardSourceKind, read: () => Promise<InboxItem[]>) => async (): Promise<CardSourceItem[]> => Promise.all((await read()).map(async (item) => ({
     source_kind: kind,
     source_key: item.key,
     summary: item.summary,
@@ -56,7 +56,7 @@ export function createCardSources(db: Database.Database, ports: CardSourcePorts)
     ["director-blocked", fromInbox("director-blocked", () => directorBlockedItems(db))],
     ["confirm-pending", fromInbox("confirm-pending", () => confirmPendingItems(db))],
     ["github-issue-approval", fromInbox("github-issue-approval", () => githubIssueApprovalItems(db))],
-    ["design-plan-approval", () => Promise.all(pendingPlans(db).map(async (plan) => ({
+    ["design-plan-approval", async () => Promise.all((await pendingPlans(db)).map(async (plan) => ({
       source_kind: "design-plan-approval" as const,
       source_key: `design-plan-approval:${plan.id}`,
       summary: `Design plan v${plan.version}: ${plan.title}`,
@@ -78,17 +78,13 @@ export function createCardSources(db: Database.Database, ports: CardSourcePorts)
       }
       return items;
     }],
-    ["management-waiting-human", () => (db.prepare(
-      "SELECT id, kind, project_code, purpose, session_id, updated_at FROM management_requests WHERE state = 'waiting_human' ORDER BY updated_at ASC",
-    ).all() as Array<{ id: string; kind: string; project_code: string; purpose: string; session_id: string | null; updated_at: number }>)
+    ["management-waiting-human", async () => (await db.query<{ id: string; kind: string; project_code: string; purpose: string; session_id: string | null; updated_at: number }>("SELECT id, kind, project_code, purpose, session_id, updated_at FROM management_requests WHERE state = 'waiting_human' ORDER BY updated_at ASC"))
       .map((row) => ({
         source_kind: "management-waiting-human" as const, source_key: `management:${row.id}`,
         summary: `CDGD ${row.kind} の人間判断待ち: ${row.purpose}`, raised_at: row.updated_at,
         session_id: row.session_id, project: row.project_code, link: ports.webUrl("/management"),
       }))],
-    ["session-unresponsive", () => (db.prepare(
-      "SELECT session_id, project, status_reason, classified_at FROM control_progress_board WHERE status = 'unresponsive'",
-    ).all() as Array<{ session_id: string; project: string; status_reason: string | null; classified_at: number | null }>)
+    ["session-unresponsive", async () => (await db.query<{ session_id: string; project: string; status_reason: string | null; classified_at: number | null }>("SELECT session_id, project, status_reason, classified_at FROM control_progress_board WHERE status = 'unresponsive'"))
       .map((row) => ({
         source_kind: "session-unresponsive" as const, source_key: `unresponsive:${row.session_id}`,
         summary: `応答なし: ${row.status_reason ?? "追加指示に反応がありません"}`,

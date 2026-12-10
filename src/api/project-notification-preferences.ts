@@ -53,14 +53,17 @@ export function serializeNotificationPreference(input: NotificationPreferenceInp
  * 個別選択の子会社 ID が登録済みか。 未知の ID を受けると、選んだつもりの宛先が最初から
  * 存在しない設定になるので保存を拒否する (配送時も登録済みの有効な子会社だけに絞る)。
  */
-export function findUnregisteredSubsidiary(
+export async function findUnregisteredSubsidiary(
   inputs: ReadonlyArray<NotificationPreferenceInput | undefined>,
-  registry: { find: (id: string) => unknown } | undefined,
-): { error: "subsidiary_registry_unavailable" | "subsidiary_not_found" } | null {
+  registry: { find: (id: string) => Promise<unknown> } | undefined,
+): Promise<{ error: "subsidiary_registry_unavailable" | "subsidiary_not_found" } | null> {
   const ids = inputs.flatMap((input) => (input ? toNotificationPolicy(input).subsidiaryIds : []));
   if (ids.length === 0) return null;
   if (!registry) return { error: "subsidiary_registry_unavailable" };
-  return ids.some((id) => !registry.find(id)) ? { error: "subsidiary_not_found" } : null;
+  for (const id of ids) {
+    if (!await registry.find(id)) return { error: "subsidiary_not_found" };
+  }
+  return null;
 }
 
 function toNotificationPolicy(input: NotificationPreferenceInput): ProjectNotificationPolicy {

@@ -29,7 +29,7 @@ export interface ExternalDeliveryDeps {
   /** 本社 Bot の token。 未設定なら null。 */
   botToken: () => string | null;
   /** 投稿してよい guild (本社 + 有効な子会社)。 */
-  allowedGuildIds: () => readonly string[];
+  allowedGuildIds: () => Promise<readonly string[]>;
   fetchImpl?: typeof fetch;
 }
 
@@ -83,7 +83,7 @@ export function makeExternalChannelPoster(deps: ExternalDeliveryDeps): ExternalC
     const channel = await api(token, `/channels/${channelId}`);
     if (!channel.ok) throw new Error(`Discord channel lookup failed (${channel.status})`);
     const guildId = ((await channel.json()) as { guild_id?: string }).guild_id ?? null;
-    const allowed = allowedGuildIds ?? deps.allowedGuildIds();
+    const allowed = allowedGuildIds ?? await deps.allowedGuildIds();
     if (!guildId || !allowed.includes(guildId)) {
       throw new Error(`Discord channel ${channelId} is not in the rule owner's guild`);
     }

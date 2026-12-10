@@ -38,7 +38,7 @@ export type AppDeps = Omit<CoreDeps, "channelDirectory"> & ChatDeps & CostDeps &
   /**
    * 人間宛て未回答事項の一覧。 DB から読むので bootstrap が渡す。
    */
-  inboxItems: () => InboxItem[];
+  inboxItems: () => Promise<InboxItem[]>;
   /** 承認インボックスの既読・スヌーズ (client ごとの UI 状態)。 未指定なら機能なし。 */
   inboxItemState?: InboxApiDeps["itemState"];
   chatRoutes?: ChatDeps | null;

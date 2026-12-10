@@ -25,11 +25,20 @@ export type ControlBoardRowWithLink = ControlBoardRow & { link?: string | null }
 /** チャンネル/スレッドの対応表の行 (scope: '' = 本社、`sub:<id>` = 子会社)。 */
 type SessionChannelRef = { channel_id: string; scope: string };
 
-export interface ControlSessionLinkDeps extends Omit<HumanTodoQuestionLinkDeps, "sessionChannel"> {
+export interface ControlSessionLinkDeps extends Omit<HumanTodoQuestionLinkDeps, "sessionChannel" | "subsidiaryGuildId"> {
+  /** 子会社の guild (DB の口で読む)。 */
+  subsidiaryGuildId: (subsidiaryId: string) => Promise<string | null>;
   /** そのセッションの最新の未回答の質問カード (無ければ null)。 */
   latestUnansweredQuestion: (sessionId: string) => Promise<HumanTodoQuestionCard | null>;
   /** セッションの Discord チャンネル/スレッドと、その scope。 */
   sessionChannel: (sessionId: string) => Promise<SessionChannelRef | null>;
+}
+
+/** scope ('' = 本社、`sub:<id>` = 子会社) の guild。 */
+async function guildOf(deps: ControlSessionLinkDeps, scope: string): Promise<string | null> {
+  return scope.startsWith(SUBSIDIARY_SCOPE_PREFIX)
+    ? deps.subsidiaryGuildId(scope.slice(SUBSIDIARY_SCOPE_PREFIX.length))
+    : deps.hqGuildId();
 }
 
 export type SessionLinkResolver = (sessionId: string) => Promise<string | null>;
@@ -40,14 +49,17 @@ export async function controlSessionLink(deps: ControlSessionLinkDeps, sessionId
   if (card) {
     // カードの組み立ては純関数のまま、 対応表の行だけ先に読んで渡す。
     const cardChannel = await deps.sessionChannel(card.session_id);
-    const cardLink = humanTodoQuestionLink({ ...deps, sessionChannel: () => cardChannel }, card);
+    const cardGuild = cardChannel ? await guildOf(deps, cardChannel.scope) : null;
+    const cardLink = humanTodoQuestionLink({
+      sessionChannel: () => cardChannel,
+      hqGuildId: () => cardGuild,
+      subsidiaryGuildId: () => cardGuild,
+    }, card);
     if (cardLink) return cardLink;
   }
   const channel = await deps.sessionChannel(sessionId);
   if (!channel) return null;
-  const guildId = channel.scope.startsWith(SUBSIDIARY_SCOPE_PREFIX)
-    ? deps.subsidiaryGuildId(channel.scope.slice(SUBSIDIARY_SCOPE_PREFIX.length))
-    : deps.hqGuildId();
+  const guildId = await guildOf(deps, channel.scope);
   if (!isSnowflake(guildId) || !isSnowflake(channel.channel_id)) return null;
   return `https://discord.com/channels/${guildId}/${channel.channel_id}`;
 }

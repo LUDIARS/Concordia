@@ -21,6 +21,11 @@ import augurContract_8b6151b0 from './human-todo-message-url.contract.js'; /* au
 const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
 const SUBSIDIARY_SCOPE_PREFIX = "sub:";
 
+/** 対応表の scope が子会社 (`sub:<id>`) ならその id、 本社 ('') なら null。 */
+export function subsidiaryIdOfScope(scope: string): string | null {
+  return scope.startsWith(SUBSIDIARY_SCOPE_PREFIX) ? scope.slice(SUBSIDIARY_SCOPE_PREFIX.length) : null;
+}
+
 export interface HumanTodoQuestionCard {
   session_id: string;
   discord_message_id: string | null;

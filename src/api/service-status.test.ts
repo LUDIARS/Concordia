@@ -21,7 +21,7 @@ describe("status configuration API", () => {
   it("forbids selecting private sites/services and does not leak them in filtered status or candidates", async () => {
     const db = makeTestDb();
     try {
-      const app = serviceStatusRouter({ config: await testDiscordConfig(db), exists: (id) => id === "glab", read: async () => snapshot(), visibility });
+      const app = serviceStatusRouter({ config: await testDiscordConfig(db), exists: async (id) => id === "glab", read: async () => snapshot(), visibility });
       const put = (body: unknown) => app.request("/subsidiaries/glab/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       expect((await put({ sites: ["peer:restricted"], services: [] })).status).toBe(400);
       expect((await put({ sites: ["self"], services: [statusServiceKey("self", "restricted-service")] })).status).toBe(400);
@@ -40,7 +40,7 @@ describe("status configuration API", () => {
   it("never saves a selection from unavailable or malformed observations", async () => {
     const db = makeTestDb();
     try {
-      const app = serviceStatusRouter({ config: await testDiscordConfig(db), exists: () => true, read: async () => { throw new Error("offline"); } });
+      const app = serviceStatusRouter({ config: await testDiscordConfig(db), exists: async () => true, read: async () => { throw new Error("offline"); } });
       const response = await app.request("/subsidiaries/glab/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sites: ["self"], services: [statusServiceKey("self", "cc")] }) });
       expect(response.status).toBe(503);
       expect(await (await app.request("/subsidiaries/glab/settings")).json()).toEqual({ selection: { sites: [], services: [] } });

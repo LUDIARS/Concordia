@@ -56,7 +56,7 @@ async function recoverRendered(ports: PatrolPorts, run: RuleRunRow, report: Reco
   const inherit = rule ? await ownerDefaultsOf(ports, rule) : null;
   const parsed = rule ? parseActionConfig(rule.action_config, inherit) : null;
   if (!rule || !rule.enabled || rule.removed_at || rule.execution_mode !== "patrol" || ports.runtimeDisabled() || !parsed?.ok
-    || ownerStopReason(ports, rule, inherit)) {
+    || await ownerStopReason(ports, rule, inherit)) {
     await ports.runs.transition(run.run_id, ports.leaseOwner, ["rendered"], "skipped", { reason: "recovered rendered run: rule stopped before send" }, now);
     report.skipped++;
     return;

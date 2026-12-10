@@ -26,7 +26,7 @@ function makeFixture() {
     settings: (project) => project === "Cc" ? { platforms: ["windows"], agent: "muse", build: true }
       : project === "Ai" ? { platforms: ["mac"], agent: "muse", build: false } : undefined,
     breaker: (tx) => breaker.on(tx).snapshot(),
-    requests: new ConfluxRequests(buildRepo, { canSpawn: () => null, launch: async () => false, canBuild: () => true }),
+    requests: new ConfluxRequests(buildRepo, { canSpawn: async () => null, launch: async () => false, canBuild: () => true }),
     instructions,
   });
   const lookups = (relay?: MergeReturnProgressLookups["relay"]): MergeReturnProgressLookups => ({

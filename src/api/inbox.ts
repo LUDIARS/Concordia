@@ -20,7 +20,7 @@ import type { InboxItemState } from "../db/inbox-item-state-repo.js";
  * @implements spec/feature/approval-inbox.md §2
  */
 export interface InboxApiDeps {
-  items: () => InboxItem[];
+  items: () => Promise<InboxItem[]>;
   now?: () => number;
   /** client ごとの UI 状態。 未注入なら既読・スヌーズを持たない (state は常に空)。 */
   itemState?: {
@@ -49,9 +49,9 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
   const app = new Hono();
   const now = deps.now ?? Date.now;
 
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const at = now();
-    const items = deps.items();
+    const items = await deps.items();
     const rawClientId = c.req.query("client_id");
     const clientId = clientIdOf(rawClientId);
     if (rawClientId !== undefined && !clientId) {
@@ -94,7 +94,7 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
   });
 
   app.post("/:key/read", async (c) => {
-    const input = mutationInput(c, deps);
+    const input = await mutationInput(c, deps);
     if (!input.ok) return input.response;
     const body = await optionalJson(c);
     if (!body.ok) return c.json({ error: "invalid JSON body" }, 400);
@@ -107,7 +107,7 @@ export function inboxRouter(deps: InboxApiDeps): Hono {
   });
 
   app.post("/:key/snooze", async (c) => {
-    const input = mutationInput(c, deps);
+    const input = await mutationInput(c, deps);
     if (!input.ok) return input.response;
     const body = await optionalJson(c);
     if (!body.ok) return c.json({ error: "invalid JSON body" }, 400);
@@ -126,7 +126,7 @@ type MutationInput =
   | { ok: true; clientId: string; itemKey: string; itemState: ItemState }
   | { ok: false; response: Response };
 
-function mutationInput(c: Context, deps: InboxApiDeps): MutationInput {
+async function mutationInput(c: Context, deps: InboxApiDeps): Promise<MutationInput> {
   if (!deps.itemState) {
     return { ok: false, response: c.json({ error: "inbox item state is not available" }, 503) };
   }
@@ -138,7 +138,7 @@ function mutationInput(c: Context, deps: InboxApiDeps): MutationInput {
   if (!itemKey || itemKey.length > 400) {
     return { ok: false, response: c.json({ error: "valid item key required" }, 400) };
   }
-  if (!deps.items().some((item) => item.key === itemKey)) {
+  if (!(await deps.items()).some((item) => item.key === itemKey)) {
     return { ok: false, response: c.json({ error: "inbox item not found" }, 404) };
   }
   return { ok: true, clientId, itemKey, itemState: deps.itemState };

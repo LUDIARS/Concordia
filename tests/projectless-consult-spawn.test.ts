@@ -34,15 +34,15 @@ function spawnSession(env: Env, body: Record<string, unknown>): Promise<Response
   }));
 }
 
-function voucher(env: Env, requesterId: string, subsidiaryId: string | null): string {
-  return new ConsultIntakeVouchersRepo(env.db).issue({
+function voucher(env: Env, requesterId: string, subsidiaryId: string | null): Promise<string> {
+  return new ConsultIntakeVouchersRepo(testDbPort(env.db)).issue({
     platform: "discord", requesterId, subsidiaryId, guildId: "222222222222", channelId: "333333333333", nowSec: Math.floor(Date.now() / 1000),
   });
 }
 
 /** 受付が確かめた依頼者として起動する (控えと、 要求に書いた依頼者を揃える)。 */
-function asRequester(env: Env, requesterId: string, subsidiaryId: string | null): Record<string, unknown> {
-  return { requester_discord_user_id: requesterId, consult_intake_voucher: voucher(env, requesterId, subsidiaryId) };
+async function asRequester(env: Env, requesterId: string, subsidiaryId: string | null): Promise<Record<string, unknown>> {
+  return { requester_discord_user_id: requesterId, consult_intake_voucher: await voucher(env, requesterId, subsidiaryId) };
 }
 
 interface Captured { url: string; headers: Record<string, string>; body: Record<string, unknown> }
@@ -116,7 +116,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     await env.adminState.setWorkspaceRoot(env.logsDir);
     // 名簿で人が確かめた利用者 (メモ付き)。 C1: 組織の利用者と確かめられた依頼者だけ相談を起動する。
     await env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
-    subsidiaryId = env.subsidiary.create({ name: "glab", platform: "discord" }).id;
+    subsidiaryId = (await env.subsidiary.create({ name: "glab", platform: "discord" })).id;
     const qa = await env.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
@@ -149,7 +149,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   it("registers a consult-api session in the role workspace, calls the Messages API and answers with the key redacted", async () => {
     const response = await spawnSession(env, {
       department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "DDD の利点は?",
-      ...asRequester(env, REQUESTER, subsidiaryId),
+      ...await asRequester(env, REQUESTER, subsidiaryId),
       consultation_intake: { topic: "設計", skill_level: "中級", role_title: "エンジニア", purpose: "", source: "modal" },
     });
     expect(response.status).toBe(200);
@@ -190,7 +190,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   });
 
   it("組織キー予算で断るときは、 金額を出さない決まった文で 402 / 429 を返し、 止めた記録を残す (API は呼ばない)", async () => {
-    const unset = env.subsidiary.create({ name: "unset", platform: "discord" }).id;
+    const unset = (await env.subsidiary.create({ name: "unset", platform: "discord" })).id;
     const qa = await env.useCases.create({
       name: "技術相談 2", slug: "tech-qa-2", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
@@ -198,17 +198,17 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const dept = await env.departmentService.create({ subsidiary_id: unset, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     // 子会社の会社の段の上限が無ければ組織キーでは呼ばない (CC-OKB-INV-03)。
-    const missing = await spawnSession(env, { department: dept.department.id, subsidiary_id: unset, prompt: "Q", ...asRequester(env, REQUESTER, unset) });
+    const missing = await spawnSession(env, { department: dept.department.id, subsidiary_id: unset, prompt: "Q", ...await asRequester(env, REQUESTER, unset) });
     expect(missing.status).toBe(402);
     const missingError = ((await missing.json()) as { error: string }).error;
     expect(missingError).toBe("budget_exhausted: いまは相談を受け付けられません。管理者に連絡してください。");
     // 人ごとの同時セッション数 (2) を超えると 429。
     for (let i = 0; i < 2; i += 1) {
-      const ok = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+      const ok = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, subsidiaryId) });
       expect(ok.status).toBe(200);
       await waitForAssistant(env, ((await ok.json()) as { session_id: string }).session_id);
     }
-    const third = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+    const third = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, subsidiaryId) });
     expect(third.status).toBe(429);
     expect(((await third.json()) as { error: string }).error).toBe("session_cap_reached: ほかの相談が進んでいます。終わってから新しい相談を始めてください。");
     const reasons = env.db.prepare("SELECT reason, stage FROM org_budget_refusals ORDER BY id").all();
@@ -219,7 +219,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("停止スイッチが入っていれば起動しない。 予算の口が無ければ起動しない (fail-closed)", async () => {
     await new OrgBudgetConfigRepo(env.port).setStopped(true, "test", Date.now());
-    const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
+    const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, subsidiaryId) });
     expect(stopped.status).toBe(402);
     const withoutBudget = await makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
     await withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
@@ -230,7 +230,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const dept = await withoutBudget.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     await withoutBudget.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
-    const refused = await spawnSession(withoutBudget, { department: dept.department.id, prompt: "Q", ...asRequester(withoutBudget, REQUESTER, null) });
+    const refused = await spawnSession(withoutBudget, { department: dept.department.id, prompt: "Q", ...await asRequester(withoutBudget, REQUESTER, null) });
     expect(refused.status).toBe(503);
     expect(await refused.json()).toEqual({ error: "org_budget_unavailable" });
     expect(api.calls).toEqual([]);
@@ -242,7 +242,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const viaBot = (body: Record<string, unknown>) => Promise.resolve(env.app.request("/v1/admin/spawn-session", {
       method: "POST", headers: { "content-type": "application/json", ...TEST_INTERNAL_HEADERS }, body: JSON.stringify(body),
     }));
-    const consult = await viaBot({ department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, outsider, subsidiaryId) });
+    const consult = await viaBot({ department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, outsider, subsidiaryId) });
     expect(consult.status).toBe(200);
     expect(spawnCalls).toHaveLength(0);
     const { session_id } = await consult.json() as { session_id: string };
@@ -256,7 +256,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   it("accepts an outside requester verified by the subsidiary's intake (organization key, subsidiary scope)", async () => {
     const outsider = "777777777777777777";
     const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, outsider, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, outsider, subsidiaryId),
     });
     expect(response.status).toBe(200);
     const { session_id } = await response.json() as { session_id: string };
@@ -272,14 +272,14 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(await httpOnly.json()).toEqual({ error: "consult_intake_unverified" });
     const mismatched = await spawnSession(env, {
       department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q",
-      requester_discord_user_id: REQUESTER, consult_intake_voucher: voucher(env, "666666666666666666", subsidiaryId),
+      requester_discord_user_id: REQUESTER, consult_intake_voucher: await voucher(env, "666666666666666666", subsidiaryId),
     });
     expect(mismatched.status).toBe(403);
     const otherCompany = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, null),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, null),
     });
     expect(otherCompany.status).toBe(403);
-    const once = asRequester(env, REQUESTER, subsidiaryId);
+    const once = await asRequester(env, REQUESTER, subsidiaryId);
     expect((await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...once })).status).toBe(200);
     const reused = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...once });
     expect(reused.status).toBe(403);
@@ -287,18 +287,18 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("head office accepts only owner / trusted / curated roster rows and gives web_fetch with the safe settings (H3)", async () => {
     const unknown = await spawnSession(env, {
-      department: headOfficeConsultId, prompt: "Q", ...asRequester(env, "999999999999999999", null),
+      department: headOfficeConsultId, prompt: "Q", ...await asRequester(env, "999999999999999999", null),
     });
     expect(unknown.status).toBe(403);
     expect(await unknown.json()).toEqual({ error: "consult_requester_unverified" });
     // 発言しただけで名簿に自動で載った行 (役職 staff・メモ無し・未更新) は確かめた利用者ではない。
     await env.staff.touch({ platform: "discord", platformUserId: "888888888888888888" });
-    const touched = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...asRequester(env, "888888888888888888", null) });
+    const touched = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...await asRequester(env, "888888888888888888", null) });
     expect(touched.status).toBe(403);
     expect(env.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE provider = 'consult-api'").get()).toEqual({ n: 0 });
     expect(api.calls).toEqual([]);
 
-    const curated = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...asRequester(env, REQUESTER, null) });
+    const curated = await spawnSession(env, { department: headOfficeConsultId, prompt: "Q", ...await asRequester(env, REQUESTER, null) });
     expect(curated.status).toBe(200);
     const { session_id } = await curated.json() as { session_id: string };
     await waitForAssistant(env, session_id);
@@ -311,7 +311,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("stops a blocked requester at launch and on later turns with a fixed text (admin API)", async () => {
     const launched = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q1", ...asRequester(env, REQUESTER, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q1", ...await asRequester(env, REQUESTER, subsidiaryId),
     });
     const { session_id } = await launched.json() as { session_id: string };
     await waitForAssistant(env, session_id);
@@ -325,7 +325,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     });
     expect(blocked.status).toBe(200);
     const refused = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, subsidiaryId),
     });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toEqual({ error: "consult_requester_blocked" });
@@ -359,7 +359,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const dept = await bare.departmentService.create({ subsidiary_id: null, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     await bare.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
-    const response = await spawnSession(bare, { department: dept.department.id, prompt: "Q", ...asRequester(bare, REQUESTER, null) });
+    const response = await spawnSession(bare, { department: dept.department.id, prompt: "Q", ...await asRequester(bare, REQUESTER, null) });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "consult_safety_unavailable" });
   });
@@ -375,7 +375,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     delete process.env[SEPARATE_ACCOUNT_ANTHROPIC_KEY_ENV];
     resetSeparateAccountKeysForTest();
     const response = await spawnSession(env, {
-      department: headOfficeConsultId, prompt: "Q", ...asRequester(env, REQUESTER, null),
+      department: headOfficeConsultId, prompt: "Q", ...await asRequester(env, REQUESTER, null),
     });
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: "separate_account_unconfigured" });
@@ -385,14 +385,14 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("keeps the OpenAI route closed by default: Astra roles run on Anthropic, an explicit codex is refused (M4)", async () => {
     const astra = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...await asRequester(env, REQUESTER, subsidiaryId),
       consultation_intake: { topic: "音", skill_level: "中級", role_title: "サウンドクリエイター", purpose: "", source: "modal" },
     });
     expect(astra.status).toBe(200);
     expect(await astra.json()).toMatchObject({ consult_api: { vendor: "anthropic" } });
     const codex = await spawnSession(env, {
       department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", provider: "codex", model: "astra",
-      ...asRequester(env, REQUESTER, subsidiaryId),
+      ...await asRequester(env, REQUESTER, subsidiaryId),
     });
     expect([400, 503]).toContain(codex.status);
     expect(spawnCalls).toEqual([]);
@@ -405,7 +405,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       sessionSpawn: (request) => { spawnCalls.push(request); return { ok: true, pid: 99, command: ["wt.exe", request.provider] }; },
     });
     await opened.adminState.setWorkspaceRoot(opened.logsDir);
-    const sub = opened.subsidiary.create({ name: "glab", platform: "discord" }).id;
+    const sub = (await opened.subsidiary.create({ name: "glab", platform: "discord" })).id;
     const qa = await opened.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
@@ -413,7 +413,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     const dept = await opened.departmentService.create({ subsidiary_id: sub, name: "技術相談課", slug: "tech-consulting", settings: {}, use_case_id: qa.id });
     if (!dept.ok) throw new Error("department setup failed");
     const response = await spawnSession(opened, {
-      department: dept.department.id, subsidiary_id: sub, prompt: "Q", ...asRequester(opened, REQUESTER, sub),
+      department: dept.department.id, subsidiary_id: sub, prompt: "Q", ...await asRequester(opened, REQUESTER, sub),
       consultation_intake: { topic: "音", skill_level: "中級", role_title: "サウンドクリエイター", purpose: "", source: "modal" },
     });
     // Astra のモデルが役割表で決まらないテスト環境では 503 (model unavailable)、 決まればキーが無いので 503。
@@ -429,7 +429,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
       published_text: "連続衝突判定 (CCD) を使う。", tabula_page_id: "p1", tabula_url: "https://tabula.example/p/1", decided_by: "u1",
     });
     const response = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, ...asRequester(env, REQUESTER, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, ...await asRequester(env, REQUESTER, subsidiaryId),
       prompt: "Unity で弾が壁をすり抜けます。当たり判定の対策は?",
     });
     expect(response.status).toBe(200);
@@ -451,7 +451,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("refuses an explicit provider that cannot be called through the API", async () => {
     const gemini = await spawnSession(env, {
-      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "gemini", ...asRequester(env, REQUESTER, subsidiaryId),
+      department: consultDepartmentId, subsidiary_id: subsidiaryId, provider: "gemini", ...await asRequester(env, REQUESTER, subsidiaryId),
     });
     expect(gemini.status).toBe(400);
     expect(await gemini.json()).toEqual({ error: "consult_api_provider_unsupported: gemini" });

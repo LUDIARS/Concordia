@@ -12,7 +12,7 @@ import { TeamsRepo } from "../src/db/teams-repo.js";
 
 function makeApp() {
   const db = makeTestDb();
-  const repo = new SubsidiaryRepo(db);
+  const repo = new SubsidiaryRepo(testDbPort(db));
   const app = new Hono().route("/v1/subsidiaries", subsidiaryRouter({
     repo,
     delegationRepo: new DelegationRepo(testDbPort(db)),

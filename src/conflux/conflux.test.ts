@@ -23,7 +23,7 @@ function fixture() {
   const repo = new ConfluxRepository(testDbPort(db));
   const launch = vi.fn<(input: unknown, enrollment: string) => Promise<boolean>>().mockResolvedValue(true);
   const requests = new ConfluxRequests(repo, {
-    canSpawn: () => null, launch, canBuild: (code: string) => code === "Cc", spawnWaitMs: 0,
+    canSpawn: async () => null, launch, canBuild: (code: string) => code === "Cc", spawnWaitMs: 0,
   });
   const app = confluxRouter({ requests, identity: async () => null, isLocalPeer: () => true });
   const request = (path: string, body?: object, headers: Record<string, string> = {}) => app.request(path, {
@@ -78,10 +78,10 @@ describe("Conflux HTTP and durable receipts", () => {
     expect(launch).not.toHaveBeenCalled();
     const actors = [{ sha256: createHash("sha256").update("test-token").digest("hex"), platform: "discord" as const, userId: "u", organizationId: "hq" }];
     const staff = { roleOf: vi.fn().mockReturnValue("executive") };
-    expect(await confluxIdentity("test-token", actors, staff, () => true))
+    expect(await confluxIdentity("test-token", actors, staff, async () => true))
       .toMatchObject({ actor_id: "discord:u", organization_id: "hq", roles: ["executive", "manager"], is_manager: true });
-    expect(await confluxIdentity("invalid", actors, staff, () => true)).toBeNull();
-    expect(await confluxIdentity("test-token", actors, staff, () => false)).toBeNull();
+    expect(await confluxIdentity("invalid", actors, staff, async () => true)).toBeNull();
+    expect(await confluxIdentity("test-token", actors, staff, async () => false)).toBeNull();
     expect(isConfluxLocalPeer({ incoming: { socket: { remoteAddress: "100.64.0.2" } } })).toBe(false);
     expect(isConfluxLocalPeer({ server: { incoming: { socket: { remoteAddress: "::ffff:127.0.0.1" } } } })).toBe(true);
   });

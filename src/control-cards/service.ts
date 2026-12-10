@@ -23,66 +23,71 @@ export class ControlCardsService {
     private readonly now: () => number,
   ) {}
 
-  list(state: CardState | null, limit = 100): ControlCard[] {
-    return this.repo.list(state, Math.max(1, Math.min(limit, 500)));
+  async list(state: CardState | null, limit = 100): Promise<ControlCard[]> {
+    return await this.repo.list(state, Math.max(1, Math.min(limit, 500)));
   }
 
   /** 破棄したカードの件数 (画面の「破棄済み n 件」)。 */
-  discardedCount(): number {
-    return this.repo.countDiscarded();
+  async discardedCount(): Promise<number> {
+    return await this.repo.countDiscarded();
   }
 
-  find(id: string): ControlCard | null {
-    return this.repo.find(id);
+  async find(id: string): Promise<ControlCard | null> {
+    return await this.repo.find(id);
   }
 
-  bySession(sessionId: string): ControlCard[] {
-    return this.repo.listBySession(sessionId);
+  async bySession(sessionId: string): Promise<ControlCard[]> {
+    return await this.repo.listBySession(sessionId);
   }
 
-  byDeskRequest(requestId: string): ControlCard[] {
+  async byDeskRequest(requestId: string): Promise<ControlCard[]> {
     const key = `desk:${requestId}`;
     const sources = ["desk-project-selection", "desk-routing-issue"];
-    return sources.flatMap((source) => this.repo.findBySource(source, key) ?? []);
+    const cards: ControlCard[] = [];
+    for (const source of sources) {
+      const card = await this.repo.findBySource(source, key);
+      if (card) cards.push(card);
+    }
+    return cards;
   }
 
-  reminders(id: string): ReminderRecord[] {
-    return this.repo.reminders(id);
+  async reminders(id: string): Promise<ReminderRecord[]> {
+    return await this.repo.reminders(id);
   }
 
-  openKaizenJudgment(input: { key: string; project: string | null; summary: string }): ControlCard {
+  openKaizenJudgment(input: { key: string; project: string | null; summary: string }): Promise<ControlCard> {
     const now = this.now();
-    return this.repo.transaction(() => this.repo.findBySource("kaizen-proposal", input.key) ?? this.repo.open(randomUUID(), {
+    return this.repo.transaction(async (repo) => (await repo.findBySource("kaizen-proposal", input.key)) ?? await repo.open(randomUUID(), {
       source_kind: "kaizen-proposal", source_key: input.key, project: input.project, session_id: null, link: null,
       summary: clipText(input.summary, CARD_SUMMARY_MAX_CHARS), raised_at: now,
     }, now));
   }
 
   /** 人間の捌き (5 列だけ)。 */
-  triage(id: string, patch: CardTriagePatch, actor: string): HumanCardUpdate {
-    const card = this.repo.find(id);
+  async triage(id: string, patch: CardTriagePatch, actor: string): Promise<HumanCardUpdate> {
+    const card = await this.repo.find(id);
     if (!card) return { kind: "not_found" };
-    const updated = card.state === "open" ? this.repo.triage(id, patch, `human:${clipText(actor, 100)}`, this.now()) : null;
+    const updated = card.state === "open" ? await this.repo.triage(id, patch, `human:${clipText(actor, 100)}`, this.now()) : null;
     return updated ? { kind: "updated", card: updated } : { kind: "closed" };
   }
 
   /** カードが解決状態を持つ人間依頼・カイゼンの判断を済みにする (CC-V5-INV-02)。 */
-  markDone(id: string, actor: string): HumanCardUpdate {
-    const card = this.repo.find(id);
+  async markDone(id: string, actor: string): Promise<HumanCardUpdate> {
+    const card = await this.repo.find(id);
     if (!card) return { kind: "not_found" };
     if (card.state !== "open") return { kind: "closed" };
     if (card.source_kind === "kaizen-proposal") {
-      const closed = this.repo.close(id, `human:${clipText(actor, 100)}`, this.now()) ? this.repo.find(id) : null;
+      const closed = await this.repo.close(id, `human:${clipText(actor, 100)}`, this.now()) ? await this.repo.find(id) : null;
       return closed ? { kind: "updated", card: closed } : { kind: "closed" };
     }
     if (card.source_kind !== "human-command") return { kind: "not_owned" };
-    const closed = this.humanCommands.markDone(card, actor);
+    const closed = await this.humanCommands.markDone(card, actor);
     return closed ? { kind: "updated", card: closed } : { kind: "closed" };
   }
 
   /** Discord の人間依頼の OK ボタン (実装メモ 9「人間依頼の OK でカードも閉じる」)。 */
-  markHumanCommandDone(sessionMessageId: number, index: number, actor: string): ControlCard | null {
-    const card = this.repo.findBySource("human-command", humanCommandSourceKey(sessionMessageId, index));
-    return card ? this.humanCommands.markDone(card, actor) : null;
+  async markHumanCommandDone(sessionMessageId: number, index: number, actor: string): Promise<ControlCard | null> {
+    const card = await this.repo.findBySource("human-command", humanCommandSourceKey(sessionMessageId, index));
+    return card ? await this.humanCommands.markDone(card, actor) : null;
   }
 }

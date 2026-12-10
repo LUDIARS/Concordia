@@ -139,7 +139,7 @@ async function sendBlocker(ctx: RunContext): Promise<string | null> {
   const current = await ctx.ports.rules.find(ctx.rule.id);
   if (!current || !current.enabled || current.removed_at) return "rule disabled before send";
   if (current.execution_mode !== "patrol") return "rule left patrol mode before send";
-  const owner = ownerStopReason(ctx.ports, current, await ownerDefaultsOf(ctx.ports, current));
+  const owner = await ownerStopReason(ctx.ports, current, await ownerDefaultsOf(ctx.ports, current));
   if (owner) return `${owner} before send`;
   return null;
 }

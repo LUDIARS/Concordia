@@ -1,3 +1,4 @@
+import type { ConsultIntakeVoucherIssuer } from "./consult-intake-voucher.js";
 import type { AutocompleteInteraction, ChatInputCommandInteraction, Guild, Interaction } from "discord.js";
 import type { DiscordPendingQuestionRow, DiscordPendingQuestionsRepo, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import type { AutoLoopDiscordControls } from "./auto-loop.js";
@@ -64,6 +65,8 @@ export interface DiscordCommandDeps {
    * `/spawn` の対象をこの集合に閉じる。 本社 Bot は指定しない (= 制限なし)。
    */
   resolveSubsidiaryProjects?: () => readonly string[];
+  /** 受付が確かめた依頼者を相談 API の起動へ渡す控えを作る口 (未注入なら控えを作らない)。 */
+  consultIntakeVoucher?: ConsultIntakeVoucherIssuer;
   /**
    * 社員名簿 (staff_members) の役職に基づく権限判定。 いずれも未注入なら deny 側に倒す
    * (fail-closed) — 名簿が配線されていない環境で権限操作を通すべきではない。

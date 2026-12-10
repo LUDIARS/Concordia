@@ -1,7 +1,7 @@
 import { ChannelType, Events, type Client, type ClientEvents, type Guild, type TextChannel, type WebhookMessageCreateOptions,
   type MessageReaction, type PartialMessageReaction, type PartialUser, type User } from "discord.js";
 import { kvConfigTransaction } from "../db/kv-config-table.js";
-import { consultIntakeVoucherField } from "./consult-intake-voucher.js";
+import { consultIntakeVoucherIssuer } from "./consult-intake-voucher.js";
 import { tmpdir } from "node:os";
 import { createDiscordPushWarning } from "./push-warning.js";
 import { consultAttachmentDir, requesterFromSessionMetadata } from "../consultation/consult-attachments.js";
@@ -360,7 +360,7 @@ export interface DiscordBotDeps {
    * 子会社一覧を live 解決する (本社モニターの「本社/子会社別コスト」用)。 本社 Bot のみ
    * 渡され、 子会社 Bot には渡さない (subsidiary モードでは無視 = 他子会社の漏洩防止)。
    */
-  listSubsidiaries?: () => Array<{ id: string; name: string }>;
+  listSubsidiaries?: () => Promise<Array<{ id: string; name: string }>>;
   concordiaUrl: string;
   /**
    * 拠点: 本社から起動したセッションの質問カードでは依頼者をメンションしない (SPEC-FED-SITE-FORUM-PARITY)。
@@ -517,7 +517,7 @@ export interface DiscordBotDeps {
     /** 依頼 1 件をガード→記録→delegation まで処理し replyText を返す。 */
     process: (userId: string, userLabel: string, instruction: string) => Promise<{ replyText: string }>;
     /** 当該ユーザがロック済みか。 */
-    isLocked: (userId: string) => boolean;
+    isLocked: (userId: string) => boolean | Promise<boolean>;
     /** Forum spawn 前のガード (spawn せず評価 + 監査のみ)。 spec §3.1。 */
     guardInstruction?: (input: { userId: string; userLabel: string; instruction: string })
       => Promise<{ ok: boolean; replyText: string }>;
@@ -541,9 +541,9 @@ export interface DiscordBotDeps {
     /** 手動指定の channel_id (あれば自動作成せずこれを使う)。 */
     channelId: string | null;
     process: (userId: string, userLabel: string, instruction: string) => Promise<{ replyText: string }>;
-    isLocked: (userId: string) => boolean;
+    isLocked: (userId: string) => boolean | Promise<boolean>;
     /** 自動作成で解決した channel id を永続化するための通知。 */
-    onChannelResolved?: (channelId: string) => void;
+    onChannelResolved?: (channelId: string) => Promise<unknown>;
   };
 }
 export type DiscordBotHandle = ChatPlatform;
@@ -555,6 +555,8 @@ const SESSION_CHANNEL_IDS_REFRESH_MS = 5_000;
 
 export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatform | null> {
   const meetingLinks = new MeetingLinkStore(deps.dbPort);
+  // 受付が確かめた依頼者を相談 API の起動へ渡す控え (Cc の DB の口に作る)。
+  const consultIntakeVoucher = consultIntakeVoucherIssuer(deps.dbPort);
   const env = deps.resolveConfig ? deps.resolveConfig() : readDiscordEnv();
   // W6: 許可要求の投稿可否は起動時スナップショットではなく都度解決する。
   // (env を直接見ていた頃は Web UI で変えても再起動まで効かなかった)
@@ -883,9 +885,9 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         source_discord_guild_id: guildId,
         source_discord_channel_id: channelId,
         // 受付が確かめた依頼者を控えで渡す (相談 API の起動は控えの中身だけを使う)。
-        ...consultIntakeVoucherField({
+        ...(await consultIntakeVoucher({
           requesterId: consultation.requester_user_id, subsidiaryId: consultation.subsidiary_id, guildId, channelId,
-        }),
+        })),
       });
       return "error" in result ? { ok: false, error: result.error } : { ok: true };
     },
@@ -1593,7 +1595,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         try {
           if (!deskChannelId) {
             deskChannelId = await ensureDeskChannel(guild, configRepo, deps.desk.id, deps.desk.channelName);
-            deps.desk.onChannelResolved?.(deskChannelId);
+            await deps.desk.onChannelResolved?.(deskChannelId);
             log.info(`desk channel ensured id=${deskChannelId} name=${deps.desk.channelName} guild=${guild.id}`);
           } else {
             await detachFromCategory(guild, deskChannelId);
@@ -2561,6 +2563,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       guardAdvisoryPostClaims,
       // 子会社は担当プロジェクト外のスレッドから起動しない (subsidiary-delegation §3.4)。
       resolveSubsidiaryProjects: deps.subsidiary?.resolveProjects,
+      consultIntakeVoucher,
       templates: async () => (await delegationTemplateCache.get(deps.concordiaUrl, log)).templates,
       selectTemplate: (input) => selectForumDelegationTemplate(
         (prompt, options) => deps.runHeadless(prompt, options),
@@ -2832,6 +2835,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       subsidiaryId,
       // 子会社の `/spawn` は担当プロジェクトへ閉じる (subsidiary-delegation §3.4)。
       resolveSubsidiaryProjects: deps.subsidiary?.resolveProjects,
+      consultIntakeVoucher,
       // 拠点での起動は本社 Bot だけ (子会社 Bot は連合 listener を持たない)。
       ...(!subsidiaryId && deps.spawnSites ? { spawnSites: deps.spawnSites } : {}),
       isLaunchUserAllowed: deps.isLaunchUserAllowed,

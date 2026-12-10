@@ -5,7 +5,7 @@
  * @implements spec/feature/control-session.md §4 §6 §7 §10
  */
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { SettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { startSupervisedInterval, type SupervisedIntervalHandle } from "../shared/loop-bulkhead.js";
@@ -40,7 +40,7 @@ export const CONTROL_TICK_MS = 60 * 1000;
 export type { ControlChannelSurface } from "./channel-surface.js";
 
 export interface ControlRuntimeDeps {
-  db: Database.Database;
+  db: DbQueryable;
   settings: Pick<SettingsStore, "get" | "set" | "delete" | "transaction">;
   isEnabled(): boolean;
   /** Cc 内の管制セッション本体を動かすか (v5 の既定 false)。未注入は true。 */
@@ -132,7 +132,7 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
   const side = createSideDialogue(deps.runOneShot);
   const endedLog = createEndedLog(deps.settings);
   const linkOf = safeLinkResolver(deps.sessionLink, deps.log);
-  const linkedBoardRows = (): Promise<ControlBoardRowWithLink[]> => withSessionLinks(board.list(), linkOf);
+  const linkedBoardRows = async (): Promise<ControlBoardRowWithLink[]> => withSessionLinks(await board.list(), linkOf);
 
   async function postAlert(text: string): Promise<boolean> {
     if (!surface) return false;
@@ -198,9 +198,9 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       const reaped = await reaper.runOnce(await deps.sessions.findAllActive())
         .catch((error) => { deps.log.warn(`control reaper failed: ${String(error)}`); return null; });
       const nowSec = Math.floor(now() / 1000);
-      await endedLog.append((reaped?.endedDetail ?? []).map((item) => ({
-        session_id: item.session_id, project: board.find(item.session_id)?.project ?? "unknown", reason: item.reason, ended_at: nowSec,
-      })));
+      await endedLog.append(await Promise.all((reaped?.endedDetail ?? []).map(async (item) => ({
+        session_id: item.session_id, project: (await board.find(item.session_id))?.project ?? "unknown", reason: item.reason, ended_at: nowSec,
+      }))));
     }
     if (surface && surfaceReady) await postHourlySummary(surface);
     return report;
@@ -263,7 +263,7 @@ export function createControlRuntime(deps: ControlRuntimeDeps) {
       currentControlSessionId: () => supervisor.currentControlSessionId(),
       boardRows: linkedBoardRows,
       /** リンク無しのボードの行 (同期。 状態だけを見る判定用)。 */
-      board: (): ControlBoardRow[] => board.list(),
+      board: (): Promise<ControlBoardRow[]> => board.list(),
       dispatch,
     },
     injectSource: CONTROL_INJECT_SOURCE,

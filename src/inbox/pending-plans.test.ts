@@ -33,14 +33,14 @@ async function fixture() {
 describe("Design plan unanswered notices", () => {
   it("includes plan-only return notices and digest without also counting a blocked step", async () => {
     const f = await fixture(); const ids = await f.create("s1"); await f.submit(ids);
-    const plans = pendingPlans(f.db, "s1");
+    const plans = await pendingPlans(testDbPort(f.db), "s1");
     expect(plans).toHaveLength(1);
     expect(shouldNotifyOnReturn({ sessionActive: true, unansweredCount: plans.length, lastNotifiedAt: null, nowMs: 2000 })).toBe(true);
     const notice = buildSessionReturnNotice({ questions: [], plans, guildId: null, channelId: null });
     expect(notice).toContain("Design plan v1");
     expect(notice).toContain("1 件");
     expect(notice).not.toContain("@everyone");
-    const items = inboxItems(f.db);
+    const items = await inboxItems(testDbPort(f.db));
     expect(items).toHaveLength(1);
     expect(items[0].kind).toBe("design-plan-approval");
     expect(buildDigestText(items, 2000)).toContain("Design plan 承認待ち 1");
@@ -49,31 +49,31 @@ describe("Design plan unanswered notices", () => {
   it("uses the latest version and removes approve, revise and discard answers", async () => {
     for (const action of ["approve", "revise", "discard"] as const) {
       const f = await fixture(); const ids = await f.create("s1"); await f.submit(ids); await f.submit(ids);
-      expect(pendingPlans(f.db).map(x => x.version)).toEqual([2]);
+      expect((await pendingPlans(testDbPort(f.db))).map(x => x.version)).toEqual([2]);
       await expect(f.service.decidePlan({ ...ids, action, version: 1, instruction: "change" })).rejects.toThrow("superseded");
       await f.service.decidePlan({ ...ids, action, version: 2, instruction: "change" });
-      expect(pendingPlans(f.db)).toEqual([]);
-      expect(inboxItems(f.db)).toEqual([]);
+      expect(await pendingPlans(testDbPort(f.db))).toEqual([]);
+      expect(await inboxItems(testDbPort(f.db))).toEqual([]);
       expect((await f.repo.listDecisions(ids.case_id)).find(x => x.plan_version === 2)?.human_answered_at).not.toBeNull();
       if (action === "revise") {
         await expect(f.service.decidePlan({ ...ids, action: "approve", version: 2 })).rejects.toThrow("already answered");
         await f.submit(ids);
-        expect(pendingPlans(f.db).map(x => x.version)).toEqual([3]);
+        expect((await pendingPlans(testDbPort(f.db))).map(x => x.version)).toEqual([3]);
       }
     }
   });
 
   it("scopes session returns and excludes ended sessions", async () => {
     const f = await fixture(); await f.submit(await f.create("s1")); await f.submit(await f.create("s2"));
-    expect(pendingPlans(f.db, "s1").map(x => x.sessionId)).toEqual(["s1"]);
+    expect((await pendingPlans(testDbPort(f.db), "s1")).map(x => x.sessionId)).toEqual(["s1"]);
     f.db.prepare("UPDATE sessions SET status = 'ended' WHERE id = 's1'").run();
-    expect(pendingPlans(f.db, "s1")).toEqual([]);
-    expect(pendingPlans(f.db).map(x => x.sessionId)).toEqual(["s2"]);
+    expect(await pendingPlans(testDbPort(f.db), "s1")).toEqual([]);
+    expect((await pendingPlans(testDbPort(f.db))).map(x => x.sessionId)).toEqual(["s2"]);
   });
 
   it("counts mixed notices within the same item limit and orders by actual timestamp", async () => {
     const f = await fixture(); await f.submit(await f.create("s1"));
-    const text = buildSessionReturnNotice({ plans: pendingPlans(f.db, "s1"), guildId: null, channelId: null, maxListed: 1,
+    const text = buildSessionReturnNotice({ plans: await pendingPlans(testDbPort(f.db), "s1"), guildId: null, channelId: null, maxListed: 1,
       questions: [{ id: 1, question: "later question", discordMessageId: null, ts: 5 }] });
     expect(text).toContain("2 件");
     expect(text).toContain("Design plan v1");

@@ -121,7 +121,7 @@ export async function deliverExternal(
   channelId: string,
   log?: { warn: (msg: string) => void },
   /** rule の持ち主の guild (本社 rule は本社 guild)。 解決できなければ送らない。 */
-  ownerGuild?: (subsidiaryId: string | null) => string | null,
+  ownerGuild?: (subsidiaryId: string | null) => Promise<string | null>,
 ): Promise<boolean> {
   if (!poster) {
     log?.warn(`patrol: external channel delivery is not wired (chat #${msg.id} → ${channelId})`);
@@ -129,7 +129,7 @@ export async function deliverExternal(
   }
   let allowedGuildIds: string[] | undefined;
   if (ownerGuild) {
-    const guild = ownerGuild(ownerSubsidiaryOf(msg.metadata));
+    const guild = await ownerGuild(ownerSubsidiaryOf(msg.metadata));
     if (!guild) {
       log?.warn(`patrol: owner guild unresolved (chat #${msg.id} → ${channelId}); not sent`);
       return false;
@@ -160,7 +160,7 @@ export function buildPatrolRuntime(deps: {
   /** rule の持ち主 (子会社) の既定値と稼働状態。 */
   owners?: PatrolOwnersPort;
   /** 持ち主の guild (null = 本社 guild)。 個別チャンネルの配送先を持ち主の guild に限る。 */
-  ownerGuild?: (subsidiaryId: string | null) => string | null;
+  ownerGuild?: (subsidiaryId: string | null) => Promise<string | null>;
   /** 学習の記録を載せる Memoria の日記。 未注入なら載せない。 */
   learningJournal?: Pick<MemoriaJournalPort, "putDiarySection"> | null;
   /** 知識 (LUDIARS 内部・Notion の断片)。 未注入なら知識なしで話す。 */

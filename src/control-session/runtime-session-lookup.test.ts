@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { MemorySettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { ControlBoardRepo } from "./board-repo.js";
@@ -47,7 +47,7 @@ function buildRuntime(root: string, opts: { repo: ThisBoundSessionsRepo; idleSec
   const emitted: ControlInjectEvent[] = [];
   const warnings: string[] = [];
   const deps: ControlRuntimeDeps = {
-    db,
+    db: testDbPort(db),
     settings: new MemorySettingsStore(values),
     isEnabled: () => true,
     isBodyEnabled: () => false,
@@ -83,7 +83,7 @@ function buildRuntime(root: string, opts: { repo: ThisBoundSessionsRepo; idleSec
     now: () => nowMs,
     log: { info: () => {}, warn: (message) => { warnings.push(message); } },
   };
-  return { runtime: createControlRuntime(deps), board: new ControlBoardRepo(db), emitted, warnings };
+  return { runtime: createControlRuntime(deps), board: new ControlBoardRepo(testDbPort(db)), emitted, warnings };
 }
 
 describe("control runtime session lookup keeps the repo receiver", () => {
@@ -99,9 +99,9 @@ describe("control runtime session lookup keeps the repo receiver", () => {
 
       expect(warnings.filter((w) => w.includes("control patrol failed"))).toEqual([]);
       for (const id of ["fresh", "stalled", "later"]) {
-        expect(board.find(id)?.classified_at, id).not.toBeNull();
+        expect((await board.find(id))?.classified_at, id).not.toBeNull();
       }
-      expect(board.find("stalled")?.status).toBe("stalled");
+      expect((await board.find("stalled"))?.status).toBe("stalled");
       expect(emitted.map((e) => e.target_session_id)).toEqual(["stalled"]);
       expect(repo.lookups).toContain("stalled");
     } finally {

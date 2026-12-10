@@ -79,18 +79,18 @@ async function generateSlugViaHaiku(
 }
 
 /** base が衝突する場合 -2, -3, … を足して一意化。 それでも埋まればランダム後置。 */
-function uniquify(base: string, exists: (name: string) => boolean): string {
-  if (!exists(base)) return base;
+async function uniquify(base: string, exists: (name: string) => Promise<boolean>): Promise<string> {
+  if (!await exists(base)) return base;
   for (let i = 2; i <= 50; i++) {
     const cand = `${base}-${i}`.slice(0, 64);
-    if (!exists(cand)) return cand;
+    if (!await exists(cand)) return cand;
   }
   return `${base.slice(0, 55)}-${randomUUID().slice(0, 8)}`.slice(0, 64);
 }
 
 export interface ResolveSubsidiaryNameDeps {
   /** その name が既に存在するか (repo.findByName(name) != null)。 */
-  exists: (name: string) => boolean;
+  exists: (name: string) => Promise<boolean>;
   /** Haiku 呼び出し (claude CLI)。 省略時は決定的経路のみ。 */
   runClaude?: RunClaudeFn;
   log?: { warn: (msg: string) => void };
@@ -122,16 +122,16 @@ export async function resolveSubsidiaryName(
 
   // 2. 決定的 slug 化 (ASCII / 記号区切り)。
   const simple = slugifySubsidiaryName(raw);
-  if (simple) return { name: uniquify(simple, deps.exists), normalized: true, source: "slug" };
+  if (simple) return { name: await uniquify(simple, deps.exists), normalized: true, source: "slug" };
 
   // 3. Haiku でローマ字 slug 化 (日本語等、 決定的に slug 化できない入力)。
   const ai = await generateSlugViaHaiku(raw, displayName, deps.runClaude, deps.log);
-  if (ai) return { name: uniquify(ai, deps.exists), normalized: true, source: "haiku" };
+  if (ai) return { name: await uniquify(ai, deps.exists), normalized: true, source: "haiku" };
 
   // 4. 表示名からの決定的 slug。
   const fromDisplay = slugifySubsidiaryName(displayName ?? "");
-  if (fromDisplay) return { name: uniquify(fromDisplay, deps.exists), normalized: true, source: "slug" };
+  if (fromDisplay) return { name: await uniquify(fromDisplay, deps.exists), normalized: true, source: "slug" };
 
   // 5. 最終 fallback: ランダム (必ず正規 slug を返す)。
-  return { name: uniquify(`sub-${randomUUID().slice(0, 8)}`, deps.exists), normalized: true, source: "random" };
+  return { name: await uniquify(`sub-${randomUUID().slice(0, 8)}`, deps.exists), normalized: true, source: "random" };
 }

@@ -45,8 +45,8 @@ export interface BountyRuntimeDeps {
   reporters: BountyReportersRepo;
   projectCodes: ProjectCodesRepo;
   /** 子会社の関係プロジェクト。 会社が登録に無ければ null。 */
-  subsidiaryProjects(companyId: string): readonly string[] | null;
-  subsidiaryBotTokenEnc(companyId: string): string | null;
+  subsidiaryProjects(companyId: string): Promise<readonly string[] | null>;
+  subsidiaryBotTokenEnc(companyId: string): Promise<string | null>;
   delegation: {
     invoke(input: InvokeInput): Promise<InvokeResult>;
     findRun(runId: string): Promise<{ status: string; child_session_id: string | null } | null>;
@@ -100,7 +100,7 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
     reporters: deps.reporters,
     projects: {
       registered: () => deps.projectCodes.list().map((row) => row.code),
-      companyProjects: (companyId) => (companyId === null ? null : deps.subsidiaryProjects(companyId) ?? []),
+      companyProjects: async (companyId) => (companyId === null ? null : (await deps.subsidiaryProjects(companyId)) ?? []),
       repoPath: (code) => project(code)?.repo_path ?? null,
       revisorWorkflow: (code) => project(code)?.revisor_workflow ?? null,
     },
@@ -139,7 +139,7 @@ export function createBountyRuntime(deps: BountyRuntimeDeps): BountyRuntime {
         const token = subsidiaryId === null
           ? deps.hqBotToken()
           : resolveSubsidiaryBotToken({
-            encryptedToken: deps.subsidiaryBotTokenEnc(subsidiaryId),
+            encryptedToken: await deps.subsidiaryBotTokenEnc(subsidiaryId),
             decrypt: (value) => deps.secretBox?.decrypt(value) ?? "",
             hqToken: deps.hqBotToken,
           });

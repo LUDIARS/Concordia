@@ -4,23 +4,36 @@
  * Discord の受付 (フォーラムの投稿者・スラッシュコマンドの実行者・個別相談の依頼者) は Discord が確かめた ID なので、
  * Cc の DB (受付の控え consult_intake_vouchers) に残し、 起動要求には控えの ID だけを載せる。 相談 API の起動は
  * 控えの中身で依頼者を決め、 HTTP の要求に書かれた依頼者 ID は認可に使わない (spec/feature/separate-account-session.md §4)。
- * DB を開いていない (テスト・DB を持たない起動) ときは控えを作らない (相談 API の起動は断られる)。
+ * DB の口を渡されない (テスト・DB を持たない起動) ときは控えを作らない (相談 API の起動は断られる)。
  *
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §4
  */
-import { currentDb } from "../db/index.js";
 import { ConsultIntakeVouchersRepo } from "../db/consult-intake-repo.js";
+import type { DbQueryable } from "../db/port/types.js";
 
-export function consultIntakeVoucherField(input: {
+export interface ConsultIntakeVoucherInput {
   requesterId: string | null | undefined;
   subsidiaryId: string | null | undefined;
   guildId: string | null | undefined;
   channelId: string | null | undefined;
-}): { consult_intake_voucher?: string } {
+}
+
+/** 起動要求に載せる控えの欄を作る口 (控えを作れなければ空の欄)。 */
+export type ConsultIntakeVoucherIssuer = (input: ConsultIntakeVoucherInput) => Promise<{ consult_intake_voucher?: string }>;
+
+/** DB の口に控えを作る口。 口が無ければ控えを作らない。 */
+export function consultIntakeVoucherIssuer(db: DbQueryable | null | undefined): ConsultIntakeVoucherIssuer {
+  return (input) => consultIntakeVoucherField(db, input);
+}
+
+export async function consultIntakeVoucherField(
+  db: DbQueryable | null | undefined,
+  input: ConsultIntakeVoucherInput,
+): Promise<{ consult_intake_voucher?: string }> {
   const requesterId = input.requesterId?.trim();
-  if (!requesterId) return {};
+  if (!requesterId || !db) return {};
   try {
-    const id = new ConsultIntakeVouchersRepo(currentDb()).issue({
+    const id = await new ConsultIntakeVouchersRepo(db).issue({
       platform: "discord",
       requesterId,
       subsidiaryId: input.subsidiaryId ?? null,

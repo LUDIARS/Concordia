@@ -26,7 +26,7 @@ async function setup() {
     reporters,
     projects: {
       registered: () => ["Cc", "At"],
-      companyProjects: (id) => (id === null ? null : ["Cc"]),
+      companyProjects: async (id) => (id === null ? null : ["Cc"]),
       repoPath: (code) => projectCodes.findByCode(code)?.repo_path ?? null,
       revisorWorkflow: () => "github",
     },
@@ -43,7 +43,7 @@ async function setup() {
   const intake = new BountyIntakeService({
     reports, reporters,
     projects: () => projectCodes.list().map((row) => ({ code: row.code, project: row.project })),
-    companyProjects: (id) => (id === "sub_a" ? ["Concordia"] : null),
+    companyProjects: async (id) => (id === "sub_a" ? ["Concordia"] : null),
     session: () => null,
   });
   const cocoiruKey = { value: null as string | null, isSet() { return this.value !== null; }, async set(key: string | null) { this.value = key; } };

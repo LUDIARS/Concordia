@@ -18,7 +18,7 @@ async function setup(configured: string | null = TOKEN) {
   const keyring = new RequesterHmacKeyring([{ version: 1, key: KEY }]);
   const store = new PortOrgBudgetStore({ db: testDbPort(db), keyring });
   await store.syncKeyVersions(NOW);
-  const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => keyring, subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
+  const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => keyring, subsidiaries: async () => [{ id: "sub1", name: "子会社A" }] });
   const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({ admin, authorize: adminActorGuard(configured), nowMs: () => NOW }));
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = ADMIN) =>
     Promise.resolve(app.request(`/v1/admin/budgets${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));

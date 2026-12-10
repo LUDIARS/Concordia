@@ -277,7 +277,7 @@ async function main(): Promise<void> {
     excubitor,
     hasRevisorWorkflowToken: () => Boolean(resolveRevisorToken()),
   });
-  const subsidiaryRepo = new SubsidiaryRepo(db);
+  const subsidiaryRepo = new SubsidiaryRepo(dbPort);
   const harnessRepo = new HarnessRulesRepo(dbPort);
   const teamsRepo = new TeamsRepo(dbPort);
   const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
@@ -345,7 +345,7 @@ async function main(): Promise<void> {
     // resolver 必須。 以前ここだけ resolver 無しで env フォールバックに落ちており、
     // spawner が子から env を消すのと相まってチャット経由のマージが常に 401 だった。
     revisor: createRevisorClient(excubitor, resolveRevisorToken),
-    listSubsidiaries: () => subsidiaryRepo.list().map((row) => ({
+    listSubsidiaries: async () => (await subsidiaryRepo.list()).map((row) => ({
       id: row.id,
       name: row.display_name || row.name,
     })),
@@ -442,7 +442,7 @@ async function main(): Promise<void> {
     },
     startBot: (deps) => startDiscordBot(deps as DiscordBotDeps),
   });
-  const desks = subsidiaryRepo.listEnabledDesks();
+  const desks = await subsidiaryRepo.listEnabledDesks();
   const desk = desks[0];
   const deskRuntime: DiscordBotDeps["desk"] = desk ? (() => {
     const processor = subsidiaryManager.processorFor(desk.id);

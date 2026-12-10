@@ -22,7 +22,7 @@ const ITEMS: InboxItem[] = [
 ];
 
 function makeApp(items: InboxItem[], now = 5000): Hono {
-  return new Hono().route("/v1/inbox", inboxRouter({ items: () => items, now: () => now }));
+  return new Hono().route("/v1/inbox", inboxRouter({ items: async () => items, now: () => now }));
 }
 
 describe("GET /v1/inbox", () => {
@@ -110,7 +110,7 @@ describe("既読・スヌーズ (client ごとの UI 状態)", () => {
     };
     const app = new Hono().route(
       "/v1/inbox",
-      inboxRouter({ items: () => items, now: () => now, itemState }),
+      inboxRouter({ items: async () => items, now: () => now, itemState }),
     );
     return { app, store };
   }

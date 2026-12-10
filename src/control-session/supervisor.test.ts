@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { MemorySettingsStore } from "../admin/settings-store.js";
 import type { SessionRow } from "../shared/types.js";
 import { ControlBoardRepo } from "./board-repo.js";
@@ -34,7 +34,7 @@ function harness(initial: SessionRow[], patch: Partial<ControlSupervisorDeps> = 
     isControlSession: () => false, isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false,
     isHumanWaitActive: () => false, isWaitingForHumanResponse: () => false, isAwaitingAsk: async () => false,
   };
-  const board = new ControlBoardRepo(makeTestDb());
+  const board = new ControlBoardRepo(testDbPort(makeTestDb()));
   const holders = new ControlHolderStore(settings);
   const supervisor = createControlSupervisor({
     isEnabled: () => enabled,
@@ -93,7 +93,7 @@ describe("control supervisor", () => {
     await h.supervisor.runOnce();
     h.setActive([session("b"), session("ctl", { concordia_spawn_id: "spawn-1" })]);
     await h.supervisor.runOnce();
-    expect(h.board.list().map((r) => r.session_id)).toEqual(["b"]);
+    expect((await h.board.list()).map((r) => r.session_id)).toEqual(["b"]);
   });
 
   it("sends a digest of sessions classified as stalled once per stop, regardless of fingerprints (CC-CTL-INV-04)", async () => {
@@ -123,7 +123,7 @@ describe("control supervisor", () => {
     });
     await h.holders.write({ spawn_id: "spawn-1", generation: 1, spawned_at: 0, retired: [] });
     await h.supervisor.runOnce();
-    h.board.saveClassification("w1", {
+    await h.board.saveClassification("w1", {
       status: "stalled", status_reason: "待つ理由なし", classified_at: 1, nudge_count: 0, nudge_last_at: null, unresponsive_reported_at: null,
     });
     expect((await h.supervisor.runOnce()).digested).toEqual([]);
@@ -138,7 +138,7 @@ describe("control supervisor", () => {
     expect((await h.supervisor.runOnce()).enabled).toBe(false);
     expect(h.injected.at(-1)).toEqual({ sessionId: "ctl", text: CONTROL_RETIRE_NOTICE });
     expect(h.holders.read()).toBeNull();
-    expect(h.board.list()).toEqual([]);
+    expect(await h.board.list()).toEqual([]);
     await h.supervisor.runOnce();
     expect(h.injected.filter((i) => i.text === CONTROL_RETIRE_NOTICE)).toHaveLength(1);
     expect(h.spawned).toEqual([]);
@@ -161,7 +161,7 @@ describe("control supervisor", () => {
     const report = await h.supervisor.runOnce();
     expect(report.spawned).toBe(false);
     expect(report.boardRows).toBe(1);
-    expect(h.board.list().map((r) => r.session_id)).toEqual(["worker"]);
+    expect((await h.board.list()).map((r) => r.session_id)).toEqual(["worker"]);
     await h.supervisor.runOnce();
     expect(calls).toBe(1);
     h.advance(CONTROL_SPAWN_GRACE_MS);
@@ -190,11 +190,11 @@ describe("control supervisor", () => {
     expect(report).toMatchObject({ enabled: true, controlSessionId: null, spawned: false, digested: [] });
     expect(h.injected).toContainEqual({ sessionId: "ctl", text: CONTROL_RETIRE_NOTICE });
     expect(h.holders.read()).toBeNull();
-    expect(h.board.list().map((row) => row.session_id).sort()).toEqual(["ctl", "worker"]);
+    expect((await h.board.list()).map((row) => row.session_id).sort()).toEqual(["ctl", "worker"]);
     h.advance(CONTROL_SPAWN_GRACE_MS * 10);
     h.setActive([session("worker")]);
     await h.supervisor.runOnce();
     expect(h.spawned).toHaveLength(1);
-    expect(h.board.list().map((row) => row.session_id)).toEqual(["worker"]);
+    expect((await h.board.list()).map((row) => row.session_id)).toEqual(["worker"]);
   });
 });

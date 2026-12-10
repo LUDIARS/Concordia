@@ -87,7 +87,7 @@ export function createControlPatrol(deps: ControlPatrolDeps) {
     const states = new Map<string, PatrolNudgeState>();
 
     for (const session of active) {
-      const row = deps.board.find(session.id);
+      const row = await deps.board.find(session.id);
       if (!row) continue;
       let state = settleNudgeState(nudgeStateOf(row), row.last_activity_at);
       const input = await gatherClassifyInput({
@@ -116,7 +116,7 @@ export function createControlPatrol(deps: ControlPatrolDeps) {
       }
       if (shouldReportUnresponsive(verdict.status, state)) toReport.push({ row, reason: verdict.reason, lastNudgeAt: state.lastAt });
       states.set(session.id, state);
-      deps.board.saveClassification(session.id, {
+      await deps.board.saveClassification(session.id, {
         status: verdict.status, status_reason: withRootCommandDrift(verdict.reason, session.metadata), classified_at: nowSec,
         nudge_count: state.count, nudge_last_at: state.lastAt, unresponsive_reported_at: state.reportedAt,
       });
@@ -126,7 +126,7 @@ export function createControlPatrol(deps: ControlPatrolDeps) {
       for (const { row } of toReport) {
         const state = states.get(row.session_id)!;
         const verdict = report.classified.find((c) => c.session_id === row.session_id)!;
-        deps.board.saveClassification(row.session_id, {
+        await deps.board.saveClassification(row.session_id, {
           status: verdict.status, status_reason: verdict.reason, classified_at: nowSec,
           nudge_count: state.count, nudge_last_at: state.lastAt, unresponsive_reported_at: nowSec,
         });

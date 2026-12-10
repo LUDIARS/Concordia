@@ -6,7 +6,8 @@
  * @implements spec/feature/control-cards.md — 結線
  */
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 import type { InstructionEvent, InstructionEventListener } from "../agent-instructions/instruction-events.js";
 import type { RegisterInput } from "../agent-instructions/instruction-service.js";
 import { eventBus } from "../events.js";
@@ -27,7 +28,7 @@ export const CONTROL_CARDS_TICK_MS = 60 * 1000;
 const ENDED_STATUSES = new Set(["ended", "lost"]);
 
 export interface ControlCardsRuntimeDeps {
-  db: Database.Database;
+  db: DbQueryable;
   /** 巡回を回すか (session.control_session_enabled、v5 では「巡回とボード・カード」)。 */
   isEnabled: () => boolean;
   isDotsTriageEnabled: () => boolean;
@@ -50,7 +51,6 @@ export interface ControlCardsRuntimeDeps {
 
 export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
   const repo = new ControlCardsRepository(deps.db);
-  const sessionStatus = deps.db.prepare("SELECT status FROM sessions WHERE id = ?");
   let listener: ((change: CardChange) => void) | null = null;
   let deskReminder: ReminderDelivery["deliver"] | null = null;
   let loop: SupervisedIntervalHandle | null = null;
@@ -75,8 +75,8 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
     },
   };
 
-  const sessionEnded = (sessionId: string): boolean | null => {
-    const row = sessionStatus.get(sessionId) as { status: string } | undefined;
+  const sessionEnded = async (sessionId: string): Promise<boolean | null> => {
+    const row = await queryOne<{ status: string }>(deps.db, "SELECT status FROM sessions WHERE id = ?", [sessionId]);
     return row ? ENDED_STATUSES.has(row.status) : null;
   };
 
@@ -96,7 +96,7 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
     }).catch((error) => deps.log.warn(`human-command card failed: ${String(error)}`));
   });
   const unsubscribeInstructions = deps.instructions.subscribe((event: InstructionEvent) => {
-    triage.onInstructionEvent(event);
+    void triage.onInstructionEvent(event).catch((error) => deps.log.warn(`card_triage answer failed: ${String(error)}`));
   });
 
   return {

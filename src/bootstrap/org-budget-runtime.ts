@@ -78,7 +78,7 @@ export interface OrgBudgetRuntimeDeps {
   dbPath: string;
   /** 起動の先頭で env から取り出した鍵の値 (takeOrgBudgetKeyEnv)。 */
   keyEnv: OrgBudgetKeyEnv;
-  subsidiaries: () => readonly OrgBudgetCompany[];
+  subsidiaries: () => Promise<readonly OrgBudgetCompany[]>;
   /** しきい値の知らせ (本社の Bot が DM で送る)。 */
   notifyOwner: (notice: OrgBudgetOwnerNotice) => void;
   log: { info(message: string): void; warn(message: string): void; error(message: string): void };
@@ -129,9 +129,9 @@ export async function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): Promis
   if (!vendor.key) deps.log.warn(`org budget vendor user id key is unavailable (${vendor.source}); pseudonymous ids are not sent`);
 
   const admin = new PortOrgBudgetAdmin({ db: deps.db, keyring: () => keyring, subsidiaries: deps.subsidiaries });
-  const companyName = (companyId: string): string => {
+  const companyName = async (companyId: string): Promise<string> => {
     if (companyId === HEAD_OFFICE_COMPANY_ID) return HEAD_OFFICE_NAME;
-    return deps.subsidiaries().find((company) => company.id === companyId)?.name ?? companyId;
+    return (await deps.subsidiaries()).find((company) => company.id === companyId)?.name ?? companyId;
   };
   const notifier = new PortOrgBudgetThresholdNotifier({ db: deps.db, companyName, send: deps.notifyOwner });
   const checkThresholds = (): Promise<number> => notifier.check(nowMs());

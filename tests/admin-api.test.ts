@@ -27,8 +27,8 @@ describe("admin API", () => {
   });
 
   it("POST /v1/admin/spawn-session rejects a team outside the requested organization", async () => {
-    const child = env.subsidiary.create({ name: "child", platform: "discord" });
-    const other = env.subsidiary.create({ name: "other", platform: "discord" });
+    const child = await env.subsidiary.create({ name: "child", platform: "discord" });
+    const other = await env.subsidiary.create({ name: "other", platform: "discord" });
     const childTeam = await env.teams.create({ name: "Child", slug: "child", subsidiary_id: child.id });
 
     const response = await env.app.request("/v1/admin/spawn-session", {

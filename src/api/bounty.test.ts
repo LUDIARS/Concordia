@@ -21,7 +21,7 @@ function makeApp() {
     reports,
     reporters: new BountyReportersRepo(testDbPort(db)),
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "At", project: "Actio" }],
-    companyProjects: (companyId) => (companyId === "sub_a" ? ["Actio"] : null),
+    companyProjects: async (companyId) => (companyId === "sub_a" ? ["Actio"] : null),
     session: (id) => sessions.get(id) ?? null,
     now: () => 5_000,
   });

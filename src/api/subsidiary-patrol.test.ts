@@ -40,11 +40,11 @@ function setup() {
   app.route("/v1/rules", rulesRouter({
     rules, versions,
     patrol: { runs, conversations: new RuleConversationsRepo(testDbPort(db)), events: new RuleServiceEventsRepo(testDbPort(db)), sources },
-    owners: { exists: (id) => id in known, defaults: inherit },
+    owners: { exists: async (id) => id in known, defaults: inherit },
   }));
   app.route("/v1/subsidiaries", subsidiaryPatrolRouter({
     rules, versions, defaults, sources,
-    subsidiary: (id) => known[id] ?? null,
+    subsidiary: async (id) => known[id] ?? null,
     serializeRule: async (r) => serialize(r, runs, sources, r.subsidiary_id ? await inherit(r.subsidiary_id) : null),
     cancelInFlight: async (id, reason, now) => runs.cancelInFlight(id, reason, now),
   }));

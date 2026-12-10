@@ -199,6 +199,7 @@ import { createOrgBudgetRuntime } from "./org-budget-runtime.js";
 import { installOrgKeyOneShotBudget } from "../rules/org-key-one-shot-budget-slot.js";
 import { OrgKeyOneShotBudget } from "../org-budget/org-key-one-shot-budget.js";
 import { ConsultRequesterBlocksRepo } from "../db/consult-requester-blocks-repo.js";
+import { ConsultIntakeVouchersRepo } from "../db/consult-intake-repo.js";
 import { requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 import { notCoveredStores } from "../retention/not-covered.js";
 import { sideStoreLocations, sideStoreSweepSources } from "../retention/side-store-retention.js";
@@ -239,7 +240,7 @@ import { startHumanResponseConfirmation } from "../control/human-response-confir
 import { startHumanWait } from "../control/human-wait.js";
 import { startAutoConfirmStrikeReset, recordAutoConfirmStrike } from "../control/auto-confirm-strikes.js";
 import { reportHumanTodos } from "../control/human-todo-report.js";
-import { humanTodoQuestionLink } from "../control/human-todo-question-link.js";
+import { humanTodoQuestionLink, subsidiaryIdOfScope } from "../control/human-todo-question-link.js";
 import { startSelfDeploymentReport } from "../deploy/self-deployment.js";
 import { handleServiceDeployment } from "../deploy/service-deployed.js";
 import { execFile as execFileCallback } from "node:child_process";
@@ -495,7 +496,7 @@ let discordBotDeps: DiscordBotDeps | null = null;
  * API から後付けで作られるので、 起動時に固定せず start ごとに引き直す (= Bot を
  * restart すれば新しい desk が受付を始める)。
  */
-let resolveHeadOfficeDesk: () => DiscordBotDeps["desk"] = () => undefined;
+let resolveHeadOfficeDesk: () => Promise<DiscordBotDeps["desk"]> = async () => undefined;
 let slackBotHandle: ChatPlatform | null = null;
 let slackBotDeps: SlackBotDeps | null = null;
 let discordBotLastStatus: string | null = "not_started";
@@ -630,7 +631,7 @@ async function startDiscordBotManaged(): Promise<{ ok: boolean; status: "started
   if (!discordBotDeps) return rememberDiscordBotResult({ ok: false, status: "error", error: "discord deps not initialized" });
   try {
     rememberDiscordBotResult({ ok: true, status: "starting" });
-    const h = await startDiscordBot({ ...discordBotDeps, desk: resolveHeadOfficeDesk() });
+    const h = await startDiscordBot({ ...discordBotDeps, desk: await resolveHeadOfficeDesk() });
     if (!h) return rememberDiscordBotResult({ ok: true, status: "disabled" });
     discordBotHandle = h;
     return rememberDiscordBotResult({ ok: true, status: "started" });
@@ -840,9 +841,9 @@ export async function startBackend(): Promise<BackendHandle> {
     // discordConfig / secretBox / subsidiaryRepo は下で組み立てるので、 呼び出し時に解決する。
     externalPoster: makeExternalChannelPoster({
       botToken: () => resolveDiscordConfig(discordConfig, secretBox).token ?? null,
-      allowedGuildIds: () => [
+      allowedGuildIds: async () => [
         resolveDiscordConfig(discordConfig, secretBox).guildId,
-        ...subsidiaryRepo.listEnabled().map((s) => s.guild_id),
+        ...(await subsidiaryRepo.listEnabled()).map((s) => s.guild_id),
       ].filter((id): id is string => typeof id === "string" && id.length > 0),
     }),
     log: { warn: (m) => log.warn(m) },
@@ -853,10 +854,10 @@ export async function startBackend(): Promise<BackendHandle> {
         const parsed = row ? parseSubsidiaryDefaults(row.config) : null;
         return parsed?.ok ? parsed.defaults : null;
       },
-      active: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.enabled === 1,
+      active: async (subsidiaryId) => (await subsidiaryRepo.find(subsidiaryId))?.enabled === 1,
     },
-    ownerGuild: (subsidiaryId) => subsidiaryId
-      ? subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null
+    ownerGuild: async (subsidiaryId) => subsidiaryId
+      ? (await subsidiaryRepo.find(subsidiaryId))?.guild_id ?? null
       : resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
   });
   const dayReports = new DayReportsRepo(dbPort);
@@ -942,7 +943,7 @@ export async function startBackend(): Promise<BackendHandle> {
   setInterval(() => { void sweepSiteActivityRetention(); }, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(dbPort);
   const modelCatalog = new ModelCatalogRepo(db);
-  const subsidiaryRepo = new SubsidiaryRepo(db);
+  const subsidiaryRepo = new SubsidiaryRepo(dbPort);
   const harnessRepo = new HarnessRulesRepo(dbPort);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
   const staffRepo = new StaffRepo(dbPort);
@@ -1089,7 +1090,7 @@ export async function startBackend(): Promise<BackendHandle> {
       },
     },
     organizations: {
-      exists: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId) !== null,
+      exists: async (subsidiaryId) => await subsidiaryRepo.find(subsidiaryId) !== null,
       projects: (subsidiaryId) => subsidiaryRepo.listProjects(subsidiaryId),
     },
     onChange: ({ department, action, fields }) => eventBus.emit({
@@ -1120,7 +1121,7 @@ export async function startBackend(): Promise<BackendHandle> {
     reports: bountyReportsRepo,
     reporters: bountyReportersRepo,
     projects: () => projectCodesRepo.list().map((row) => ({ code: row.code, project: row.project })),
-    companyProjects: (companyId) => (subsidiaryRepo.find(companyId) ? subsidiaryRepo.listProjects(companyId) : null),
+    companyProjects: async (companyId) => (await subsidiaryRepo.find(companyId) ? await subsidiaryRepo.listProjects(companyId) : null),
     session: async (sessionId) => {
       const session = await repo.findSession(sessionId);
       return session ? bountySessionView(session) : null;
@@ -1996,8 +1997,8 @@ export async function startBackend(): Promise<BackendHandle> {
     reports: bountyReportsRepo,
     reporters: bountyReportersRepo,
     projectCodes: projectCodesRepo,
-    subsidiaryProjects: (companyId) => (subsidiaryRepo.find(companyId) ? subsidiaryRepo.listProjects(companyId) : null),
-    subsidiaryBotTokenEnc: (companyId) => subsidiaryRepo.find(companyId)?.bot_token_enc ?? null,
+    subsidiaryProjects: async (companyId) => (await subsidiaryRepo.find(companyId) ? await subsidiaryRepo.listProjects(companyId) : null),
+    subsidiaryBotTokenEnc: async (companyId) => (await subsidiaryRepo.find(companyId))?.bot_token_enc ?? null,
     delegation: { invoke: (input) => delegationService.invoke(input), findRun: (runId) => delegationRepo.findRun(runId) },
     actio: {
       bindings: actioBindings,
@@ -2070,7 +2071,7 @@ export async function startBackend(): Promise<BackendHandle> {
     db: dbPort,
     dbPath,
     keyEnv: orgBudgetKeyEnv,
-    subsidiaries: () => subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
+    subsidiaries: async () => (await subsidiaryRepo.list()).map((s) => ({ id: s.id, name: s.display_name || s.name })),
     notifyOwner: (notice) => eventBus.emit({ type: "org_budget.owner_notice", event_id: randomUUID(), text: notice.text, ts: Math.floor(Date.now() / 1000) }),
     log: {
       info: (message) => orgBudgetLog.info(message),
@@ -2232,7 +2233,7 @@ export async function startBackend(): Promise<BackendHandle> {
     key: "inbox",
     name: "inbox-notifier",
     start: () => startInboxNotifier({
-      db,
+      db: dbPort,
       notices: new InboxNoticeRepo(db),
       post: async (text) => {
         // insert しただけでは live な購読者へ届かない。 deploy 記録と同じく
@@ -2290,7 +2291,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const notifyHumanReturn = async (sessionId: string, channelId: string, userId: string): Promise<void> => {
     const session = await repo.findSession(sessionId);
     const unanswered = await pendingQuestions.listUnanswered(sessionId);
-    const plans = pendingPlans(db, sessionId);
+    const plans = await pendingPlans(dbPort, sessionId);
     const noticeKey = `return:${sessionId}`;
     const nowMs = Date.now();
     if (!shouldNotifyOnReturn({
@@ -2387,7 +2388,7 @@ export async function startBackend(): Promise<BackendHandle> {
     }),
   }, (message) => controlLog.warn(message));
   const controlRuntime = createControlRuntime({
-    db,
+    db: dbPort,
     settings: adminState.store,
     isEnabled: () => adminState.getControlSessionEnabled(),
     // Cc v5: Cc 内の管制セッション本体は既定で起動しない (判断は dots の捌きと巡回、spec/feature/control-session.md §1)。
@@ -2437,7 +2438,7 @@ export async function startBackend(): Promise<BackendHandle> {
       latestUnansweredQuestion: (id) => pendingQuestions.findLatestUnanswered(id),
       sessionChannel: (id) => discordChannels.findBySessionId(id),
       hqGuildId: () => resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
-      subsidiaryGuildId: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null,
+      subsidiaryGuildId: async (subsidiaryId) => (await subsidiaryRepo.find(subsidiaryId))?.guild_id ?? null,
     }, sessionId),
     // 管制まとめに載せる dots の連携状況 (spec/feature/control-session.md §11)。読むだけ。
     dotsStatus: async () => readMissionStatusSnapshots(new ManagementRepository(dbPort)),
@@ -2511,7 +2512,6 @@ export async function startBackend(): Promise<BackendHandle> {
   // Cc v5 の依頼窓口・管制カード・プランと進捗 (spec/plan/2026-11-24-control-session-to-dots.md)。
   const v5WebHost = readWebSsoConfig(process.env)?.publicHost;
   const v5 = createV5Runtime({
-    db,
     dbPort,
     concordiaUrl: publicUrl,
     webBase: v5WebHost ? `https://${v5WebHost}` : publicUrl,
@@ -2526,8 +2526,8 @@ export async function startBackend(): Promise<BackendHandle> {
     isCostBlocked,
     workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
-    projectOf: (sessionId) => controlRuntime.api.board().find((row) => row.session_id === sessionId)?.project
-      ?? (async () => { const session = await repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
+    projectOf: async (sessionId) => (await controlRuntime.api.board()).find((row) => row.session_id === sessionId)?.project
+      ?? await (async () => { const session = await repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
     sessionDiscordUrl: async (sessionId) => {
       const channel = await discordChannels.findBySessionId(sessionId);
       const guildId = resolveDiscordConfig(discordConfig, secretBox).guildId;
@@ -2546,12 +2546,12 @@ export async function startBackend(): Promise<BackendHandle> {
       taskStore,
       activeSessions: async () => await repo.findAllActive(),
       session: async (id) => await repo.findSession(id),
-      excludeSession: (session) => controlRuntime.isControlSession(session)
+      excludeSession: async (session) => controlRuntime.isControlSession(session)
         || isSessionEndPending(session.metadata)
-        || controlRuntime.api.board().some((row) => row.session_id === session.id
+        || (await controlRuntime.api.board()).some((row) => row.session_id === session.id
           && row.status === "unresponsive")
         || (session.ws_clients === 0 && Date.now() / 1000 - session.last_seen_at > 120),
-      isStalled: (id) => controlRuntime.api.board().some((row) => row.session_id === id && row.status === "stalled"),
+      isStalled: async (id) => (await controlRuntime.api.board()).some((row) => row.session_id === id && row.status === "stalled"),
       lastFrame: async (id) => (await transcriptLogs.listBySession(id, { tail: true, limit: 1 }))[0] ?? null,
       delegation: {
         findRun: (trigger) => delegationRepo.findRunByTriggeredBy(trigger),
@@ -2599,8 +2599,8 @@ export async function startBackend(): Promise<BackendHandle> {
     transcriptLogs,
     // 本社モニターの「本社/子会社別コスト」用。 子会社 Bot は manager が baseDiscordDeps を
     // そのまま使うが、 monitor 側で subsidiary モード時は無視するので渡しても害は無い。
-    listSubsidiaries: () =>
-      subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
+    listSubsidiaries: async () =>
+      (await subsidiaryRepo.list()).map((s) => ({ id: s.id, name: s.display_name || s.name })),
     concordiaUrl: publicUrl,
     suppressQuestionMention: async (sessionId) => await remoteSessionSite?.isHqLaunched(sessionId) === true,
     routeFederationIngress: (input) => federation.routeIngress({
@@ -2810,8 +2810,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 本社内 desk (軽量窓口): 専用 Bot を立てず、 本社 Bot に「タスク依頼」チャンネルを
   // 1 本作らせて同じガードゲートに通す。 有効な desk は先頭 1 件のみ配線する — 本社 guild に
   // 依頼チャンネルを何本も生やすと、 どこに投げれば動くのかが人間側で分からなくなるため。
-  resolveHeadOfficeDesk = () => {
-    const desks = subsidiaryRepo.listEnabledDesks();
+  resolveHeadOfficeDesk = async () => {
+    const desks = await subsidiaryRepo.listEnabledDesks();
     const desk = desks[0];
     if (!desk) return undefined;
     if (desks.length > 1) {
@@ -2911,6 +2911,7 @@ export async function startBackend(): Promise<BackendHandle> {
     adminActorToken,
     orgBudgetAdmin: orgBudget.admin,
     consultBlocks,
+    consultIntakeVouchers: new ConsultIntakeVouchersRepo(dbPort),
     orgKeyActiveSessions: () => orgKeyActiveSessions.activeByCompany(),
     internalActorToken,
     succession: successionRuntime.succession,
@@ -2956,7 +2957,7 @@ export async function startBackend(): Promise<BackendHandle> {
           if (!team) return null;
           const binding = chatDestinations.find(row => row.teamId === team.id);
           if (binding) {
-            const target = subsidiaryRepo.find(binding.subsidiaryId);
+            const target = await subsidiaryRepo.find(binding.subsidiaryId);
             if (!destinationMatches(binding, input, target)) return null;
             if (binding.credentialSource === "headquarters") {
               const config = resolveDiscordConfig(discordConfig, secretBox);
@@ -2966,7 +2967,7 @@ export async function startBackend(): Promise<BackendHandle> {
             return { token: secretBox.decrypt(target.bot_token_enc), workspaceId: binding.workspaceId };
           }
         if (team.subsidiary_id) {
-          const subsidiary = subsidiaryRepo.find(team.subsidiary_id);
+          const subsidiary = await subsidiaryRepo.find(team.subsidiary_id);
           if (!subsidiary?.enabled || subsidiary.platform !== input.platform) return null;
           if (subsidiary.mode !== "desk") return subsidiary.bot_token_enc
             ? { token: secretBox.decrypt(subsidiary.bot_token_enc), workspaceId: subsidiary.guild_id ?? undefined } : null;
@@ -3141,7 +3142,7 @@ export async function startBackend(): Promise<BackendHandle> {
     startedAt: new Date().toISOString(),
     buildStale,
     startedModules,
-    inboxItems: () => inboxItems(db),
+    inboxItems: () => inboxItems(dbPort),
     inboxItemState: new InboxItemStateRepo(db),
     sweeperRunOnce: sweeper.runOnce,
     toolPath,
@@ -3550,13 +3551,17 @@ export async function startBackend(): Promise<BackendHandle> {
               const questions = await pendingQuestions.listUnanswered(sessionId);
               // 対応表の行は先に読み、 リンクの組み立ては純関数のまま使う。
               const channel = questions.length ? await discordChannels.findBySessionId(sessionId) : null;
+              const subsidiaryId = channel ? subsidiaryIdOfScope(channel.scope) : null;
+              const guildId = subsidiaryId
+                ? (await subsidiaryRepo.find(subsidiaryId))?.guild_id ?? null
+                : resolveDiscordConfig(discordConfig, secretBox).guildId ?? null;
               return questions.map((question) => ({
                 id: question.id,
                 question: question.question,
                 link: humanTodoQuestionLink({
                   sessionChannel: (id) => (id === sessionId ? channel : null),
-                  hqGuildId: () => resolveDiscordConfig(discordConfig, secretBox).guildId ?? null,
-                  subsidiaryGuildId: (subsidiaryId) => subsidiaryRepo.find(subsidiaryId)?.guild_id ?? null,
+                  hqGuildId: () => guildId,
+                  subsidiaryGuildId: () => guildId,
                 }, question),
               }));
             },
@@ -3798,7 +3803,7 @@ export async function startBackend(): Promise<BackendHandle> {
         ...createKaizenCloudPorts({ cloud: getKaizenCloud, tasks: taskStore, store: kaizenStore, now: Date.now }),
         projects: kaizenProjects,
         limit: () => kaizenCloudLimit(adminState.store.get(KAIZEN_CLOUD_LIMIT_KEY)),
-        card: (input) => { v5.cards.service.openKaizenJudgment(input); },
+        card: (input) => v5.cards.service.openKaizenJudgment(input),
       },
       post: controlRuntime.postAlert,
       now: Date.now,

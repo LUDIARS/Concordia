@@ -19,6 +19,7 @@ import {
 } from "./gate.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
 import { createChildLogger } from "../shared/logger.js";
+import { SubsidiaryProjectScopeSnapshot } from "./project-scope-snapshot.js";
 
 const log = createChildLogger("subsidiary/manager");
 
@@ -46,7 +47,7 @@ export interface SubsidiaryBotStartDeps {
     id: string;
     intakeChannelId: string | null;
     process: (userId: string, userLabel: string, instruction: string) => Promise<{ replyText: string }>;
-    isLocked: (userId: string) => boolean;
+    isLocked: (userId: string) => Promise<boolean>;
     /**
      * Forum spawn 前のガード (spec/feature/subsidiary-delegation.md §3.1)。
      * ロック/予算/ガード失敗は停止、有効な Sonnet deny 所見は advisory
@@ -55,8 +56,8 @@ export interface SubsidiaryBotStartDeps {
     guardInstruction: (input: { userId: string; userLabel: string; instruction: string })
       => Promise<ForumSpawnGuardResult>;
     /**
-     * この子会社が関係する project 名を live 解決する (WebUI の設定変更を再起動なしで
-     * 反映するため関数で受ける)。 Test forum の掲載範囲はこの集合だけ。
+     * この子会社が関係する project 名 (DB の口で読んだ写し。 WebUI の設定変更は定期の読み直しで
+     * 再起動なしに反映する)。 Test forum の掲載範囲はこの集合だけ。
      * spec/feature/subsidiary-delegation.md §3.4。
      */
     resolveProjects: () => readonly string[];
@@ -97,6 +98,8 @@ export class SubsidiaryBotManager {
   private readonly handles = new Map<string, SubsidiaryBotHandle>();
   private readonly starts = new Map<string, Promise<SubsidiaryStartResult>>();
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** 動いている Bot ごとの担当プロジェクトの写しの読み直しを止める関数。 */
+  private readonly scopeRefreshStops = new Map<string, () => Promise<void>>();
 
   constructor(private readonly deps: SubsidiaryManagerDeps) {}
 
@@ -106,10 +109,10 @@ export class SubsidiaryBotManager {
    */
   processorFor(id: string): {
     process: (userId: string, userLabel: string, instruction: string) => Promise<{ replyText: string }>;
-    isLocked: (userId: string) => boolean;
+    isLocked: (userId: string) => Promise<boolean>;
   } {
     const process = async (userId: string, userLabel: string, instruction: string): Promise<{ replyText: string }> => {
-      const row = this.deps.subsidiaryRepo.find(id);
+      const row = await this.deps.subsidiaryRepo.find(id);
       if (!row) return { replyText: "⚠️ 窓口の設定が見つかりません。" };
       const result = await processSubsidiaryRequest(
         this.gateDeps(),
@@ -139,7 +142,7 @@ export class SubsidiaryBotManager {
   guardFor(id: string): (input: { userId: string; userLabel: string; instruction: string })
     => Promise<ForumSpawnGuardResult> {
     return async (input) => {
-      const row = this.deps.subsidiaryRepo.find(id);
+      const row = await this.deps.subsidiaryRepo.find(id);
       if (!row) return { ok: false, replyText: "⚠️ 窓口の設定が見つかりません。" };
       return guardSubsidiaryForumSpawn(this.gateDeps(), {
         subsidiary: row,
@@ -167,7 +170,7 @@ export class SubsidiaryBotManager {
 
   private async startOnce(id: string): Promise<SubsidiaryStartResult> {
     if (this.handles.has(id)) return { ok: true, status: "already_running" };
-    const sub = this.deps.subsidiaryRepo.find(id);
+    const sub = await this.deps.subsidiaryRepo.find(id);
     if (!sub) return { ok: false, status: "error", error: "subsidiary not found" };
     if (!sub.enabled) return { ok: true, status: "disabled" };
 
@@ -194,13 +197,14 @@ export class SubsidiaryBotManager {
       return { ok: false, status: "missing_config", error: "guild_id が未設定 (出張先 Discord サーバの guild id)" };
     }
 
+    // 出張先 guild は起動時に読んだ行のもの (接続する guild は Bot の起動で決まる)。
+    const guildId = sub.guild_id;
     const resolveConfig = (): SubsidiaryBotEnv => {
       const h = this.deps.headOfficeDiscord();
-      const row = this.deps.subsidiaryRepo.find(id);
       return {
         enabled: true,
         token: h.token,                  // 本社と共有
-        guildId: row?.guild_id ?? null,  // 出張先 guild は子会社固有
+        guildId,                         // 出張先 guild は子会社固有
         applicationId: h.applicationId,  // 本社と共有
         permissionRequestsEnabled: h.permissionRequestsEnabled,
         messageOptimizationEnabled: h.messageOptimizationEnabled,
@@ -209,6 +213,8 @@ export class SubsidiaryBotManager {
     };
 
     const processor = this.processorFor(id);
+    const projectScope = new SubsidiaryProjectScopeSnapshot(() => this.deps.subsidiaryRepo.listProjects(id));
+    await projectScope.refresh();
 
     let handleRef: SubsidiaryBotHandle | null = null;
     const deps: BaseDiscordDeps & SubsidiaryBotStartDeps = {
@@ -218,7 +224,10 @@ export class SubsidiaryBotManager {
         if (state.running) return;
         // manual stop は呼び出し元が handle を除去する。Gateway 障害では共有 Client 上の
         // 全 logical runtime が停止するため、各子会社も独立して再取得する。
-        if (handleRef && this.handles.get(id) === handleRef) this.handles.delete(id);
+        if (handleRef && this.handles.get(id) === handleRef) {
+          this.handles.delete(id);
+          void this.stopScopeRefresh(id);
+        }
         if (state.status !== "stopped" && state.status !== "disabled") {
           this.scheduleRestart(id, state.status, state.error);
         }
@@ -229,7 +238,7 @@ export class SubsidiaryBotManager {
         process: processor.process,
         isLocked: processor.isLocked,
         guardInstruction: this.guardFor(id),
-        resolveProjects: () => this.deps.subsidiaryRepo.listProjects(id),
+        resolveProjects: () => projectScope.current(),
       },
     };
 
@@ -238,6 +247,8 @@ export class SubsidiaryBotManager {
       if (!handle) return { ok: true, status: "disabled" };
       handleRef = handle;
       this.handles.set(id, handle);
+      void this.stopScopeRefresh(id);
+      this.scopeRefreshStops.set(id, projectScope.startRefresh((message) => log.warn(`subsidiary ${id} project scope: ${message}`)));
       log.info(`subsidiary bot started: ${sub.name} (${id})`);
       return { ok: true, status: "started" };
     } catch (e) {
@@ -261,6 +272,7 @@ export class SubsidiaryBotManager {
     try {
       await handle.stop();
       this.handles.delete(id);
+      await this.stopScopeRefresh(id);
       log.info(`subsidiary bot stopped: ${id}`);
       return { ok: true, status: "stopped" };
     } catch (e) {
@@ -270,13 +282,13 @@ export class SubsidiaryBotManager {
 
   async restart(id: string): Promise<SubsidiaryStartResult> {
     await this.stop(id);
-    return this.start(id);
+    return await this.start(id);
   }
 
   /** enabled な全子会社 Bot を起動 (boot 時)。 失敗は warn してスキップ (他は止めない)。 */
   async startAll(): Promise<void> {
     // desk (本社内窓口) は Bot を持たないので対象外。
-    for (const sub of this.deps.subsidiaryRepo.listEnabledBots()) {
+    for (const sub of await this.deps.subsidiaryRepo.listEnabledBots()) {
       const r = await this.start(sub.id);
       if (!r.ok) log.warn(`subsidiary ${sub.name} start skipped: ${r.status} ${r.error ?? ""}`);
     }
@@ -299,15 +311,23 @@ export class SubsidiaryBotManager {
   private scheduleRestart(id: string, status: string, error?: string): void {
     if (this.restartTimers.has(id)) return;
     log.warn(`subsidiary bot stopped unexpectedly: ${id} status=${status} error=${error ?? "-"}; restart scheduled`);
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       this.restartTimers.delete(id);
-      if (!this.deps.subsidiaryRepo.find(id)?.enabled || this.handles.has(id)) return;
+      if (!(await this.deps.subsidiaryRepo.find(id))?.enabled || this.handles.has(id)) return;
       void this.start(id).then((result) => {
         if (!result.ok) log.warn(`subsidiary bot restart failed: ${id} ${result.status} ${result.error ?? ""}`);
       });
     }, 5_000);
     timer.unref?.();
     this.restartTimers.set(id, timer);
+  }
+
+  /** 担当プロジェクトの写しの読み直しを止める。 返す Promise は走っている回の終わり (DB を閉じる前に待つ)。 */
+  private stopScopeRefresh(id: string): Promise<void> {
+    const stop = this.scopeRefreshStops.get(id);
+    if (!stop) return Promise.resolve();
+    this.scopeRefreshStops.delete(id);
+    return stop();
   }
 
   private clearRestart(id: string): void {

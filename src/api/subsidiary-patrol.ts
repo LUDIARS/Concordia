@@ -34,7 +34,7 @@ export interface SubsidiaryPatrolApiDeps {
   defaults: SubsidiaryPatrolDefaultsRepo;
   sources: SourceLookup;
   /** 子会社の存在と名前 (rule ID の接頭辞に使う)。 */
-  subsidiary: (id: string) => { name: string } | null;
+  subsidiary: (id: string) => Promise<{ name: string } | null>;
   serializeRule: (r: RuleRow) => Promise<unknown>;
   /** 有効化・停止した rule の進行中 run を見送りにする。 */
   cancelInFlight?: (ruleId: string, reason: string, now: number) => Promise<unknown>;
@@ -91,7 +91,7 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
 
   app.get("/:id/patrol-defaults", async (c) => {
     const id = c.req.param("id");
-    if (!deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
     const row = await deps.defaults.get(id);
     const defaults = await inherit(id) ?? {};
     return c.json({
@@ -104,7 +104,7 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
 
   app.put("/:id/patrol-defaults", async (c) => {
     const id = c.req.param("id");
-    if (!deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
     const body = DefaultsPut.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: body.error.message }, 400);
     const parsed = parseSubsidiaryDefaults(body.data.defaults);
@@ -116,7 +116,7 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
 
   app.get("/:id/patrol/rules", async (c) => {
     const id = c.req.param("id");
-    if (!deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.subsidiary(id)) return c.json({ error: "not_found" }, 404);
     const rules = (await deps.rules.list({ subsidiary_id: id, execution_mode: "patrol" })).filter((r) => !r.removed_at);
     const serialized = [];
     for (const rule of rules) serialized.push(await deps.serializeRule(rule));
@@ -125,7 +125,7 @@ export function subsidiaryPatrolRouter(deps: SubsidiaryPatrolApiDeps): Hono {
 
   app.post("/:id/patrol/rules", async (c) => {
     const id = c.req.param("id");
-    const sub = deps.subsidiary(id);
+    const sub = await deps.subsidiary(id);
     if (!sub) return c.json({ error: "not_found" }, 404);
     const body = RuleCreate.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: body.error.message }, 400);

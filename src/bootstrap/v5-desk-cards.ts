@@ -4,7 +4,6 @@
  *
  * @implements spec/plan/2026-11-24-control-session-to-dots.md — 結線
  */
-import type Database from "better-sqlite3";
 import type { DeskApiDeps } from "../api/desk.js";
 import type { ControlCardsApiDeps } from "../api/control-cards.js";
 import { createControlCardsRuntime, type ControlCardsRuntime } from "../control-cards/runtime.js";
@@ -26,7 +25,6 @@ import type { DeskRoutingRuntimeDeps } from "../desk/routing-runtime.js";
 import type { Awaitable } from "../shared/awaitable.js";
 
 export interface V5Deps {
-  db: Database.Database;
   dbPort: DbPort;
   concordiaUrl: string;
   /** 人間が開く Web の起点 (公開ホストがあればそちら)。 */
@@ -82,7 +80,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     routing: deps.deskRouting,
   });
   const cards = createControlCardsRuntime({
-    db: deps.db,
+    db: deps.dbPort,
     isEnabled: deps.flags.controlEnabled,
     isDotsTriageEnabled: deps.flags.dotsTriageEnabled,
     settings: deps.settings,
@@ -105,7 +103,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     raised_at: card.raised_at, closed_at: card.closed_at,
   });
   const progress = createSessionProgressReader({
-    db: deps.db,
+    db: deps.dbPort,
     boardRows: deps.boardRows,
     hasTaskLinks: (metadata) => readSessionTaskLinks(metadata).length > 0,
     readTaskLinks: async (sessionId) => {
@@ -119,8 +117,8 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     cards,
     deskApi: {
       service: desk.service, sessionLinks,
-      cardsForSession: (id) => cards.service.bySession(id).map(cardSummary),
-      cardsForRequest: (id) => cards.service.byDeskRequest(id).map(cardSummary),
+      cardsForSession: async (id) => (await cards.service.bySession(id)).map(cardSummary),
+      cardsForRequest: async (id) => (await cards.service.byDeskRequest(id)).map(cardSummary),
     },
     cardsApi: { service: cards.service, sprints: async () => deps.sprints.list() },
     deskDiscord: {
@@ -141,7 +139,8 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
         gen5_stage: request ? (await desk.service.repo.gen5Stage(row.session_id))?.label ?? null : null };
     })),
     humanRequestDone: ({ sessionMessageId, index, userId }) => {
-      cards.service.markHumanCommandDone(sessionMessageId, index, `discord:${userId}`);
+      void cards.service.markHumanCommandDone(sessionMessageId, index, `discord:${userId}`)
+        .catch((error) => deps.log.warn(`human-command card close failed: ${String(error)}`));
     },
   };
 }

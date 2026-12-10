@@ -109,7 +109,7 @@ export async function runPatrolCycle(
       config,
       rootsToday: usage.roots,
       llmCallsToday: usage.llmCalls,
-      ownerStopped: ownerStopReason(ports, rule, inherit),
+      ownerStopped: await ownerStopReason(ports, rule, inherit),
     },
     pendingReplies: pendingInbound.map((i) => ({ conversationId: i.conversation_id, inboundId: i.inbound_chat_id })),
     pendingEventIds: pendingEvents.map((ev) => ev.id),

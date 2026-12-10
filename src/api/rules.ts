@@ -69,7 +69,7 @@ export interface RulesApiDeps {
 
 /** 子会社の存在確認と巡回の既定値 (spec/plan/2026-10-15-patrol-subsidiary-rules-design.md)。 */
 export interface RuleOwnersLookup {
-  exists(subsidiaryId: string): boolean;
+  exists(subsidiaryId: string): Promise<boolean>;
   defaults(subsidiaryId: string): Promise<SubsidiaryPatrolDefaults | null>;
 }
 
@@ -83,10 +83,10 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
     subsidiaryId ? await deps.owners?.defaults(subsidiaryId) ?? null : null;
   const serializeRule = async (r: RuleRow) => serialize(r, deps.patrol?.runs ?? null, sources, await inheritFor(r.subsidiary_id));
   /** 持ち主の指定が妥当か。 不正なら理由。 */
-  const ownerError = (subsidiaryId: string | null | undefined): string | null => {
+  const ownerError = async (subsidiaryId: string | null | undefined): Promise<string | null> => {
     if (!subsidiaryId) return null;
     if (!deps.owners) return "subsidiary ownership is unavailable";
-    return deps.owners.exists(subsidiaryId) ? null : `unknown subsidiary: ${subsidiaryId}`;
+    return await deps.owners.exists(subsidiaryId) ? null : `unknown subsidiary: ${subsidiaryId}`;
   };
 
   // 巡回の追加 route (/sources /preview /runs /service-events /:id/versions /:id/rollback) を先に登録する。
@@ -128,7 +128,7 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
       action_config: version === 2 ? JSON.stringify(r.action_config ?? {}) : null,
       subsidiary_id: r.subsidiary_id ?? null,
     };
-    const owner = ownerError(def.subsidiary_id);
+    const owner = await ownerError(def.subsidiary_id);
     if (owner) return c.json({ error: "invalid_subsidiary", reason: owner }, 400);
     // 発火前の決定的レビュー (LLM 不使用). 落ちれば理由付きで拒否.
     const review = validateRuleDefinition(def, sources, await inheritFor(def.subsidiary_id));
@@ -212,7 +212,7 @@ export function rulesRouter(deps: RulesApiDeps): Hono {
         : null,
       subsidiary_id: p.subsidiary_id !== undefined ? p.subsidiary_id : cur.subsidiary_id,
     };
-    const owner = ownerError(merged.subsidiary_id);
+    const owner = await ownerError(merged.subsidiary_id);
     if (owner) return c.json({ error: "invalid_subsidiary", reason: owner }, 400);
     const review = validateRuleDefinition(merged, sources, await inheritFor(merged.subsidiary_id));
     if (!review.ok) {

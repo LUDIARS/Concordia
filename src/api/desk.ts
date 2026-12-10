@@ -8,6 +8,7 @@
  *
  * @implements spec/feature/request-desk.md — API
  */
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import { DESK_BODY_MAX_CHARS, webRequestKey, type DeskRequest } from "../desk/desk-request-policy.js";
@@ -35,8 +36,8 @@ export interface DeskCardSummary {
 export interface DeskApiDeps {
   service: DeskService;
   /** そのセッションのカード (開閉とも)。 */
-  cardsForSession?: (sessionId: string) => DeskCardSummary[];
-  cardsForRequest?: (requestId: string) => DeskCardSummary[];
+  cardsForSession?: (sessionId: string) => Awaitable<DeskCardSummary[]>;
+  cardsForRequest?: (requestId: string) => Awaitable<DeskCardSummary[]>;
   /** セッションの Discord チャンネル URL と Web チャットのパス。 */
   sessionLinks?: (sessionId: string) => Promise<{ discord: string | null; web: string }>;
 }
@@ -44,10 +45,10 @@ export interface DeskApiDeps {
 async function requestCards(deps: DeskApiDeps, request: DeskRequest): Promise<DeskCardSummary[]> {
   const childSession = request.task_reference ? (await deps.service.delegationRun(request.id))?.childSessionId : null;
   return [
-    ...(deps.cardsForRequest?.(request.id) ?? []),
+    ...((await deps.cardsForRequest?.(request.id)) ?? []),
     ...(request.session_id && (!request.routing_enabled || request.delivery === "claimed")
-      ? deps.cardsForSession?.(request.session_id) ?? [] : []),
-    ...(childSession && childSession !== request.session_id ? deps.cardsForSession?.(childSession) ?? [] : []),
+      ? (await deps.cardsForSession?.(request.session_id)) ?? [] : []),
+    ...(childSession && childSession !== request.session_id ? (await deps.cardsForSession?.(childSession)) ?? [] : []),
   ];
 }
 

@@ -89,7 +89,7 @@ export interface BountyIntakeDeps {
   /** project registry の登録。 */
   projects(): ReadonlyArray<BountyProject>;
   /** 会社 (子会社) の関係プロジェクト。 会社が無ければ null。 */
-  companyProjects(companyId: string): readonly string[] | null;
+  companyProjects(companyId: string): Promise<readonly string[] | null>;
   session(sessionId: string): Awaitable<BountySessionView | null>;
   /** バウンティ企画 (§0)。 未配線なら報告は企画に紐付かない。 */
   events?: BountyEventLookup;
@@ -209,7 +209,7 @@ export class BountyIntakeService {
       // 所属会社が登録から消えたセッションは、 本社扱い (制限なし) にせず範囲を空にする (fail closed)。
       companyProjects: actor.value.scopeClosed
         ? []
-        : actor.value.companyId === null ? null : this.deps.companyProjects(actor.value.companyId) ?? [],
+        : actor.value.companyId === null ? null : (await this.deps.companyProjects(actor.value.companyId)) ?? [],
     });
     if (!project.ok) return { ok: false, error: project.denial };
     const now = this.now();
@@ -300,7 +300,7 @@ export class BountyIntakeService {
     platformUserId: string;
     publicName: string | null;
   }): Promise<BountyPublicNameResult> {
-    if (input.companyId !== null && this.deps.companyProjects(input.companyId) === null) {
+    if (input.companyId !== null && await this.deps.companyProjects(input.companyId) === null) {
       return { ok: false, error: "unknown_company" };
     }
     const name = normalizePublicName(input.publicName);
@@ -399,7 +399,7 @@ export class BountyIntakeService {
         },
       };
     }
-    if (actor.companyId !== null && this.deps.companyProjects(actor.companyId) === null) {
+    if (actor.companyId !== null && await this.deps.companyProjects(actor.companyId) === null) {
       return { ok: false, error: "unknown_company" };
     }
     const person: BountyReporterKey = {

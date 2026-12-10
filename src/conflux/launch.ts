@@ -22,7 +22,7 @@ export function createConfluxLaunch(deps: {
   canLaunch: (subsidiaryId: string | null) => boolean;
   writePrompt: (prompt: string) => Promise<string>;
 }) {
-  function resolve(input: SpawnInput) {
+  async function resolve(input: SpawnInput) {
     const project = confluxProject(deps.projects, input.project_code);
     if (!project) return null;
     const destination = deps.destinations.find((item) => item.project === project.code && item.kind === input.destination.kind
@@ -32,20 +32,20 @@ export function createConfluxLaunch(deps: {
     const subsidiaryId = destination.kind === "subsidiary" ? destination.address.subsidiary_id
       : destination.kind === "discord" ? destination.subsidiaryId ?? null : null;
     if (!subsidiaryId) return { project, destination, subsidiaryId };
-    const subsidiary = deps.subsidiaries.find(subsidiaryId);
-    if (subsidiary?.enabled !== 1 || !deps.subsidiaries.listProjects(subsidiaryId).includes(project.project)
+    const subsidiary = await deps.subsidiaries.find(subsidiaryId);
+    if (subsidiary?.enabled !== 1 || !(await deps.subsidiaries.listProjects(subsidiaryId)).includes(project.project)
       || (destination.kind === "discord" && subsidiary.guild_id !== destination.address.guild_id)) return null;
     return { project, destination, subsidiaryId };
   }
 
   return {
-    canSpawn(input: SpawnInput): ConfluxError | null {
-      const target = resolve(input);
+    async canSpawn(input: SpawnInput): Promise<ConfluxError | null> {
+      const target = await resolve(input);
       if (!target) return { status: 403, error: "destination_or_project_not_enabled" };
       return deps.canLaunch(target.subsidiaryId) ? null : { status: 503, error: "spawn_capacity_unavailable" };
     },
     async launch(input: SpawnInput, enrollment: string): Promise<boolean> {
-      const allowed = resolve(input);
+      const allowed = await resolve(input);
       if (!allowed || !deps.canLaunch(allowed.subsidiaryId)) return false;
       const { project, destination, subsidiaryId } = allowed;
       const target = await prepareSpawnTarget({

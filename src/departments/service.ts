@@ -26,9 +26,9 @@ export interface DepartmentStorePort {
 
 export interface DepartmentOrganizationPort {
   /** 子会社が存在するか。 */
-  exists(subsidiaryId: string): boolean;
+  exists(subsidiaryId: string): Awaitable<boolean>;
   /** 子会社の関係プロジェクト。 */
-  projects(subsidiaryId: string): string[];
+  projects(subsidiaryId: string): Awaitable<string[]>;
 }
 
 /** 部署が参照できるユースケースか (存在して廃止されていない)。 */
@@ -88,12 +88,12 @@ export class DepartmentService {
 
   async create(request: DepartmentCreateRequest): Promise<DepartmentServiceResult> {
     const organizationId = request.subsidiary_id ?? null;
-    if (organizationId !== null && !this.deps.organizations.exists(organizationId)) {
+    if (organizationId !== null && !await this.deps.organizations.exists(organizationId)) {
       return { ok: false, error: "subsidiary_not_found" };
     }
     const settings = this.parseSettings(request.settings ?? {});
     if ("error" in settings) return settings;
-    const scope = this.checkProjects(organizationId, settings.projects);
+    const scope = await this.checkProjects(organizationId, settings.projects);
     if (scope) return scope;
     const useCase = await this.checkUseCase(request.use_case_id);
     if (useCase) return useCase;
@@ -123,7 +123,7 @@ export class DepartmentService {
     if (request.settings !== undefined) {
       const parsed = this.parseSettings(request.settings);
       if ("error" in parsed) return parsed;
-      const scope = this.checkProjects(current.subsidiary_id, parsed.projects);
+      const scope = await this.checkProjects(current.subsidiary_id, parsed.projects);
       if (scope) return scope;
       settings = parsed;
     }
@@ -169,8 +169,8 @@ export class DepartmentService {
     return { ok: false, error: "use_case_not_assignable" };
   }
 
-  private checkProjects(organizationId: string | null, projects: readonly string[]): Failure | null {
-    const organizationProjects = organizationId === null ? null : this.deps.organizations.projects(organizationId);
+  private async checkProjects(organizationId: string | null, projects: readonly string[]): Promise<Failure | null> {
+    const organizationProjects = organizationId === null ? null : await this.deps.organizations.projects(organizationId);
     const scope = checkDepartmentProjects(projects, organizationProjects);
     if (scope.ok) return null;
     return { ok: false, error: scope.denial, outside: scope.outside };

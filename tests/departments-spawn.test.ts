@@ -86,7 +86,7 @@ describe("department-aware spawn", () => {
   });
 
   it("rejects unknown, archived and foreign departments before spawning", async () => {
-    const child = env.subsidiary.create({ name: "child", platform: "discord" });
+    const child = await env.subsidiary.create({ name: "child", platform: "discord" });
     const headOffice = await createDepartment(env, { name: "開発部", slug: "dev" });
     const archived = await createDepartment(env, { name: "旧部", slug: "old" });
     await env.departmentService.setArchived(archived.id, true);
@@ -186,7 +186,7 @@ describe("department-aware delegation invoke", () => {
   });
 
   it("rejects a department owned by another organization", async () => {
-    const child = env.subsidiary.create({ name: "child", platform: "discord" });
+    const child = await env.subsidiary.create({ name: "child", platform: "discord" });
     const created = await env.departmentService.create({
       subsidiary_id: child.id, name: "開発部", slug: "dev", settings: { launch: {}, projects: [] },
     });

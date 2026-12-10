@@ -41,7 +41,7 @@ export interface CostApiDeps {
   oneShots: CostOneShotCallsRepo;
   overviewSource?: "live" | "samples";
   /** 本社モニターと同じ子会社一覧 (本社=未タグは内部で算出)。 */
-  listSubsidiaries: () => OrgCostSubsidiary[];
+  listSubsidiaries: () => Promise<OrgCostSubsidiary[]>;
 }
 
 export function costRouter(deps: CostApiDeps): Hono {
@@ -55,7 +55,7 @@ export function costRouter(deps: CostApiDeps): Hono {
       marks[name] = now - since;
       return now;
     };
-    const subs = deps.listSubsidiaries();
+    const subs = await deps.listSubsidiaries();
     let t = mark("listSubsidiariesMs", started);
     if (deps.overviewSource === "samples") {
       const body = await collectSampledCostOverview({

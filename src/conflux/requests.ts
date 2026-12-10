@@ -22,7 +22,7 @@ const pending = { status: 503, error: "spawn_result_unavailable" } as const;
 
 export class ConfluxRequests {
   constructor(private readonly repo: Pick<ConfluxRepository, "spawn" | "reserveSpawn" | "finishLaunch" | "reconcileSpawn" | "queueBuild">, private readonly deps: {
-    canSpawn: (input: SpawnInput) => ConfluxError | null;
+    canSpawn: (input: SpawnInput) => Promise<ConfluxError | null>;
     launch: (input: SpawnInput, enrollment: string) => Promise<boolean>;
     canBuild: (project: string) => boolean;
     now?: () => number;
@@ -43,7 +43,7 @@ export class ConfluxRequests {
     const match = receiptMatch((await this.repo.spawn(key))?.fingerprint, digest);
     if (match === "conflict") return { status: 409, error: "idempotency_conflict" };
     if (match === "same") return this.lookup(key);
-    const rejection = this.deps.canSpawn(input);
+    const rejection = await this.deps.canSpawn(input);
     if (rejection) return rejection;
     const enrollment = randomUUID();
     if (!await this.repo.reserveSpawn(key, digest, randomUUID(), enrollment)) {

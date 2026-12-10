@@ -5,7 +5,9 @@
  * token (bot/app) は secret-box 暗号化済みの値を保存する (平文厳禁)。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 import { randomUUID } from "node:crypto";
 import { applyDelegationProviderPolicy } from "../delegation/provider-policy.js";
 
@@ -146,35 +148,35 @@ export interface UpdateSubsidiaryInput {
 }
 
 export class SubsidiaryRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  listDeployNotify(subsidiaryId: string): SubsidiaryDeployNotifyRow[] {
-    return this.db.prepare("SELECT subsidiary_id, kind, target, enabled FROM subsidiary_deploy_notify WHERE subsidiary_id = ? ORDER BY kind, target").all(subsidiaryId) as SubsidiaryDeployNotifyRow[];
+  async listDeployNotify(subsidiaryId: string): Promise<SubsidiaryDeployNotifyRow[]> {
+    return await this.db.query<SubsidiaryDeployNotifyRow>("SELECT subsidiary_id, kind, target, enabled FROM subsidiary_deploy_notify WHERE subsidiary_id = ? ORDER BY kind, target", [subsidiaryId]);
   }
 
-  replaceDeployNotify(subsidiaryId: string, targets: readonly Omit<SubsidiaryDeployNotifyRow, "subsidiary_id">[]): void {
-    const run = this.db.transaction(() => {
-      this.db.prepare("DELETE FROM subsidiary_deploy_notify WHERE subsidiary_id = ?").run(subsidiaryId);
-      const insert = this.db.prepare("INSERT INTO subsidiary_deploy_notify(subsidiary_id, kind, target, enabled) VALUES (?, ?, ?, ?)");
-      for (const target of targets) insert.run(subsidiaryId, target.kind, target.target, target.enabled);
+  async replaceDeployNotify(subsidiaryId: string, targets: readonly Omit<SubsidiaryDeployNotifyRow, "subsidiary_id">[]): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec("DELETE FROM subsidiary_deploy_notify WHERE subsidiary_id = ?", [subsidiaryId]);
+      for (const target of targets) {
+        await tx.exec("INSERT INTO subsidiary_deploy_notify(subsidiary_id, kind, target, enabled) VALUES (?, ?, ?, ?)",
+          [subsidiaryId, target.kind, target.target, target.enabled]);
+      }
     });
-    run.immediate();
   }
 
   // ── subsidiaries ──────────────────────────────────────────
 
-  create(input: CreateSubsidiaryInput): SubsidiaryRow {
+  async create(input: CreateSubsidiaryInput): Promise<SubsidiaryRow> {
     const id = randomUUID();
     const now = Date.now();
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO subsidiaries(
         id, name, display_name, description, platform, mode, enabled,
         guild_id, application_id, channel_id, bot_token_enc, app_token_enc,
         guard_model, guard_scope, default_team_id,
         created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
+    `, [id,
       input.name,
       input.display_name ?? "",
       input.description ?? "",
@@ -190,15 +192,14 @@ export class SubsidiaryRepo {
       input.guard_scope ?? "",
       input.default_team_id ?? null,
       now,
-      now,
-    );
-    return this.find(id)!;
+      now]);
+    return (await this.find(id))!;
   }
 
-  update(id: string, patch: UpdateSubsidiaryInput): SubsidiaryRow | null {
-    const cur = this.find(id);
+  async update(id: string, patch: UpdateSubsidiaryInput): Promise<SubsidiaryRow | null> {
+    const cur = await this.find(id);
     if (!cur) return null;
-    this.db.prepare(`
+    await this.db.exec(`
       UPDATE subsidiaries SET
         display_name   = ?,
         description    = ?,
@@ -215,8 +216,7 @@ export class SubsidiaryRepo {
         default_team_id = ?,
         updated_at     = ?
       WHERE id = ?
-    `).run(
-      patch.display_name ?? cur.display_name,
+    `, [patch.display_name ?? cur.display_name,
       patch.description ?? cur.description,
       patch.platform ?? cur.platform,
       patch.mode ?? cur.mode,
@@ -230,20 +230,18 @@ export class SubsidiaryRepo {
       patch.guard_scope ?? cur.guard_scope,
       patch.default_team_id !== undefined ? patch.default_team_id : cur.default_team_id,
       Date.now(),
-      id,
-    );
-    return this.find(id);
+      id]);
+    return await this.find(id);
   }
 
-  delete(id: string): boolean {
-    const tx = this.db.transaction((sid: string) => {
-      this.db.prepare(`DELETE FROM subsidiary_delegations WHERE subsidiary_id = ?`).run(sid);
-      this.db.prepare(`DELETE FROM subsidiary_locks WHERE subsidiary_id = ?`).run(sid);
-      this.db.prepare(`DELETE FROM subsidiary_requests WHERE subsidiary_id = ?`).run(sid);
-      this.db.prepare(`DELETE FROM subsidiary_projects WHERE subsidiary_id = ?`).run(sid);
-      return this.db.prepare(`DELETE FROM subsidiaries WHERE id = ?`).run(sid).changes > 0;
+  async delete(id: string): Promise<boolean> {
+    return await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`DELETE FROM subsidiary_delegations WHERE subsidiary_id = ?`, [id]);
+      await tx.exec(`DELETE FROM subsidiary_locks WHERE subsidiary_id = ?`, [id]);
+      await tx.exec(`DELETE FROM subsidiary_requests WHERE subsidiary_id = ?`, [id]);
+      await tx.exec(`DELETE FROM subsidiary_projects WHERE subsidiary_id = ?`, [id]);
+      return (await tx.exec(`DELETE FROM subsidiaries WHERE id = ?`, [id])).changes > 0;
     });
-    return tx(id);
   }
 
   // ── 関係 project (Test forum の掲載範囲) ────────────────────
@@ -252,146 +250,122 @@ export class SubsidiaryRepo {
    * 子会社が関係する project 名の集合。 空 = 未設定で、 掲載側は「1 件も出さない」、
    * 起動側は「1 件も起動しない」と解釈する (未設定を全許可にすると情報・権限境界が消えるため)。
    */
-  listProjects(subsidiaryId: string): string[] {
-    return (this.db.prepare(
-      `SELECT project FROM subsidiary_projects WHERE subsidiary_id = ? ORDER BY project ASC`,
-    ).all(subsidiaryId) as Array<{ project: string }>).map((row) => row.project);
+  async listProjects(subsidiaryId: string): Promise<string[]> {
+    return (await this.db.query<{ project: string }>(`SELECT project FROM subsidiary_projects WHERE subsidiary_id = ? ORDER BY project ASC`, [subsidiaryId])).map((row) => row.project);
   }
 
   /** 関係 project を丸ごと置き換える (空配列で未設定に戻す)。 */
-  setProjects(subsidiaryId: string, projects: readonly string[]): string[] {
+  async setProjects(subsidiaryId: string, projects: readonly string[]): Promise<string[]> {
     const normalized = [...new Set(projects.map((p) => p.trim()).filter(Boolean))];
-    const tx = this.db.transaction(() => {
-      this.db.prepare(`DELETE FROM subsidiary_projects WHERE subsidiary_id = ?`).run(subsidiaryId);
-      const insert = this.db.prepare(
-        `INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)`,
-      );
-      for (const project of normalized) insert.run(subsidiaryId, project);
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`DELETE FROM subsidiary_projects WHERE subsidiary_id = ?`, [subsidiaryId]);
+      for (const project of normalized) {
+        await tx.exec(`INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)`, [subsidiaryId, project]);
+      }
     });
-    tx();
-    return this.listProjects(subsidiaryId);
+    return await this.listProjects(subsidiaryId);
   }
 
   /**
    * 通知対象 project (デプロイ / リリース通知の配送判定にだけ使う)。
    * 関係 project (`subsidiary_projects`) とは独立で、Test forum / spawn / ゲートには効かない。
    */
-  listDeployProjects(subsidiaryId: string): string[] {
-    return (this.db.prepare(
-      `SELECT project FROM subsidiary_deploy_projects WHERE subsidiary_id = ? ORDER BY project ASC`,
-    ).all(subsidiaryId) as Array<{ project: string }>).map((row) => row.project);
+  async listDeployProjects(subsidiaryId: string): Promise<string[]> {
+    return (await this.db.query<{ project: string }>(`SELECT project FROM subsidiary_deploy_projects WHERE subsidiary_id = ? ORDER BY project ASC`, [subsidiaryId])).map((row) => row.project);
   }
 
   /** 通知対象 project を丸ごと置き換える (空配列で未設定 = その子会社へは通知しない)。 */
-  setDeployProjects(subsidiaryId: string, projects: readonly string[]): string[] {
+  async setDeployProjects(subsidiaryId: string, projects: readonly string[]): Promise<string[]> {
     const normalized = [...new Set(projects.map((p) => p.trim()).filter(Boolean))];
-    const tx = this.db.transaction(() => {
-      this.db.prepare(`DELETE FROM subsidiary_deploy_projects WHERE subsidiary_id = ?`).run(subsidiaryId);
-      const insert = this.db.prepare(
-        `INSERT OR IGNORE INTO subsidiary_deploy_projects(subsidiary_id, project) VALUES (?, ?)`,
-      );
-      for (const project of normalized) insert.run(subsidiaryId, project);
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`DELETE FROM subsidiary_deploy_projects WHERE subsidiary_id = ?`, [subsidiaryId]);
+      for (const project of normalized) {
+        await tx.exec(`INSERT OR IGNORE INTO subsidiary_deploy_projects(subsidiary_id, project) VALUES (?, ?)`, [subsidiaryId, project]);
+      }
     });
-    tx();
-    return this.listDeployProjects(subsidiaryId);
+    return await this.listDeployProjects(subsidiaryId);
   }
 
   /** 全子会社の関係 project 割当を一括で返す (project registry の所属表示用)。 */
-  listProjectAssignments(): Array<{ subsidiary_id: string; project: string }> {
-    return this.db.prepare("SELECT subsidiary_id, project FROM subsidiary_projects ORDER BY subsidiary_id")
-      .all() as Array<{ subsidiary_id: string; project: string }>;
+  async listProjectAssignments(): Promise<Array<{ subsidiary_id: string; project: string }>> {
+    return await this.db.query<{ subsidiary_id: string; project: string }>("SELECT subsidiary_id, project FROM subsidiary_projects ORDER BY subsidiary_id");
   }
 
   /** project 名の関係会社集合を置き換える (空配列で本社のみ)。 */
-  assignProjectToSubsidiaries(project: string, subsidiaryIds: readonly string[]): void {
+  async assignProjectToSubsidiaries(project: string, subsidiaryIds: readonly string[]): Promise<void> {
     const name = project.trim();
     if (!name) return;
-    const run = this.db.transaction(() => {
-      this.db.prepare("DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE").run(name);
-      const insert = this.db.prepare(
-        "INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)",
-      );
-      for (const subsidiaryId of new Set(subsidiaryIds)) insert.run(subsidiaryId, name);
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE", [name]);
+      for (const subsidiaryId of new Set(subsidiaryIds)) {
+        await tx.exec("INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)", [subsidiaryId, name]);
+      }
     });
-    run.immediate();
   }
 
   /** project 名の編集時に、既存の所属を新しい名前へ原子的に引き継ぐ。 */
-  moveProjectAssignment(fromProject: string, toProject: string): void {
-    const run = this.db.transaction(() => {
-      const current = this.db.prepare(
-        `SELECT DISTINCT subsidiary_id FROM subsidiary_projects
-         WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE`,
-      ).all(fromProject, toProject) as Array<{ subsidiary_id: string }>;
-      this.db.prepare(
-        "DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE",
-      ).run(fromProject, toProject);
-      const insert = this.db.prepare("INSERT INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)");
-      for (const row of current) insert.run(row.subsidiary_id, toProject);
+  async moveProjectAssignment(fromProject: string, toProject: string): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      const current = await tx.query<{ subsidiary_id: string }>(`SELECT DISTINCT subsidiary_id FROM subsidiary_projects
+         WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE`, [fromProject, toProject]);
+      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE", [fromProject, toProject]);
+      for (const row of current) {
+        await tx.exec("INSERT INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)", [row.subsidiary_id, toProject]);
+      }
     });
-    run.immediate();
   }
 
-  find(id: string): SubsidiaryRow | null {
-    return (this.db.prepare(`SELECT * FROM subsidiaries WHERE id = ?`).get(id) as SubsidiaryRow | undefined) ?? null;
+  async find(id: string): Promise<SubsidiaryRow | null> {
+    return (await queryOne<SubsidiaryRow>(this.db, `SELECT * FROM subsidiaries WHERE id = ?`, [id])) ?? null;
   }
 
-  findByName(name: string): SubsidiaryRow | null {
-    return (this.db.prepare(`SELECT * FROM subsidiaries WHERE name = ?`).get(name) as SubsidiaryRow | undefined) ?? null;
+  async findByName(name: string): Promise<SubsidiaryRow | null> {
+    return (await queryOne<SubsidiaryRow>(this.db, `SELECT * FROM subsidiaries WHERE name = ?`, [name])) ?? null;
   }
 
-  list(): SubsidiaryRow[] {
-    return this.db.prepare(`SELECT * FROM subsidiaries ORDER BY name ASC`).all() as SubsidiaryRow[];
+  async list(): Promise<SubsidiaryRow[]> {
+    return await this.db.query<SubsidiaryRow>(`SELECT * FROM subsidiaries ORDER BY name ASC`);
   }
 
-  listEnabled(): SubsidiaryRow[] {
-    return this.db.prepare(`SELECT * FROM subsidiaries WHERE enabled = 1 ORDER BY name ASC`).all() as SubsidiaryRow[];
+  async listEnabled(): Promise<SubsidiaryRow[]> {
+    return await this.db.query<SubsidiaryRow>(`SELECT * FROM subsidiaries WHERE enabled = 1 ORDER BY name ASC`);
   }
 
   /** 専用 Bot を起動する子会社だけ (desk は本社 Bot に相乗りするので Bot を持たない)。 */
-  listEnabledBots(): SubsidiaryRow[] {
-    return this.db.prepare(
-      `SELECT * FROM subsidiaries WHERE enabled = 1 AND mode = 'subsidiary' ORDER BY name ASC`,
-    ).all() as SubsidiaryRow[];
+  async listEnabledBots(): Promise<SubsidiaryRow[]> {
+    return await this.db.query<SubsidiaryRow>(`SELECT * FROM subsidiaries WHERE enabled = 1 AND mode = 'subsidiary' ORDER BY name ASC`);
   }
 
   /** 本社サーバ内の軽量窓口 (desk) だけ。 本社 Bot が起動時にこれを受付チャンネルへ配線する。 */
-  listEnabledDesks(): SubsidiaryRow[] {
-    return this.db.prepare(
-      `SELECT * FROM subsidiaries WHERE enabled = 1 AND mode = 'desk' ORDER BY name ASC`,
-    ).all() as SubsidiaryRow[];
+  async listEnabledDesks(): Promise<SubsidiaryRow[]> {
+    return await this.db.query<SubsidiaryRow>(`SELECT * FROM subsidiaries WHERE enabled = 1 AND mode = 'desk' ORDER BY name ASC`);
   }
 
   // ── 所有 delegation (子会社が複製所有する定義) ──────────────
 
-  listDelegations(subsidiaryId: string): SubsidiaryDelegationRow[] {
-    return this.db
-      .prepare(`SELECT * FROM subsidiary_delegations WHERE subsidiary_id = ? ORDER BY is_default DESC, call_name ASC`)
-      .all(subsidiaryId) as SubsidiaryDelegationRow[];
+  async listDelegations(subsidiaryId: string): Promise<SubsidiaryDelegationRow[]> {
+    return await this.db.query<SubsidiaryDelegationRow>(`SELECT * FROM subsidiary_delegations WHERE subsidiary_id = ? ORDER BY is_default DESC, call_name ASC`, [subsidiaryId]);
   }
 
-  findDelegation(subsidiaryId: string, callName: string): SubsidiaryDelegationRow | null {
-    return (this.db
-      .prepare(`SELECT * FROM subsidiary_delegations WHERE subsidiary_id = ? AND call_name = ?`)
-      .get(subsidiaryId, callName) as SubsidiaryDelegationRow | undefined) ?? null;
+  async findDelegation(subsidiaryId: string, callName: string): Promise<SubsidiaryDelegationRow | null> {
+    return (await queryOne<SubsidiaryDelegationRow>(this.db, `SELECT * FROM subsidiary_delegations WHERE subsidiary_id = ? AND call_name = ?`, [subsidiaryId, callName])) ?? null;
   }
 
   /**
    * 所有 delegation を 1 件作成/更新する (call_name がキー)。 既存があれば与えられた
    * フィールドのみ更新 (undefined は据え置き)、 無ければ新規作成する。
    */
-  upsertDelegation(subsidiaryId: string, input: UpsertOwnedDelegationInput): SubsidiaryDelegationRow {
-    const cur = this.findDelegation(subsidiaryId, input.call_name);
+  async upsertDelegation(subsidiaryId: string, input: UpsertOwnedDelegationInput): Promise<SubsidiaryDelegationRow> {
+    const cur = await this.findDelegation(subsidiaryId, input.call_name);
     const now = Date.now();
     if (cur) {
-      this.db.prepare(`
+      await this.db.exec(`
         UPDATE subsidiary_delegations SET
           is_default = ?, title = ?, description = ?, target_provider = ?, model = ?,
           prompt_template = ?, input_schema = ?, default_cwd = ?, project = ?, emoji = ?,
           updated_at = ?
         WHERE subsidiary_id = ? AND call_name = ?
-      `).run(
-        input.is_default === undefined ? cur.is_default : (input.is_default ? 1 : 0),
+      `, [input.is_default === undefined ? cur.is_default : (input.is_default ? 1 : 0),
         input.title ?? cur.title,
         input.description ?? cur.description,
         applyDelegationProviderPolicy(input.target_provider ?? cur.target_provider),
@@ -402,96 +376,82 @@ export class SubsidiaryRepo {
         input.project !== undefined ? input.project : cur.project,
         input.emoji ?? cur.emoji,
         now,
-        subsidiaryId, input.call_name,
-      );
+        subsidiaryId, input.call_name]);
     } else {
-      this.db.prepare(`
+      await this.db.exec(`
         INSERT INTO subsidiary_delegations(
           subsidiary_id, call_name, is_default, title, description, target_provider, model,
           prompt_template, input_schema, default_cwd, project, emoji, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        subsidiaryId, input.call_name, input.is_default ? 1 : 0,
+      `, [subsidiaryId, input.call_name, input.is_default ? 1 : 0,
         input.title ?? "", input.description ?? "", applyDelegationProviderPolicy(input.target_provider ?? "claude"),
         input.model ?? null, input.prompt_template ?? "", input.input_schema ?? "[]",
-        input.default_cwd ?? null, input.project ?? null, input.emoji ?? "", now, now,
-      );
+        input.default_cwd ?? null, input.project ?? null, input.emoji ?? "", now, now]);
     }
-    return this.findDelegation(subsidiaryId, input.call_name)!;
+    return (await this.findDelegation(subsidiaryId, input.call_name))!;
   }
 
-  removeDelegation(subsidiaryId: string, callName: string): boolean {
-    return this.db
-      .prepare(`DELETE FROM subsidiary_delegations WHERE subsidiary_id = ? AND call_name = ?`)
-      .run(subsidiaryId, callName).changes > 0;
+  async removeDelegation(subsidiaryId: string, callName: string): Promise<boolean> {
+    return (await this.db.exec(`DELETE FROM subsidiary_delegations WHERE subsidiary_id = ? AND call_name = ?`, [subsidiaryId, callName])).changes > 0;
   }
 
   /** is_default を 1 件だけ立てる (他は 0 に落とす)。 call_name 不在なら false。 */
-  setDefaultDelegation(subsidiaryId: string, callName: string): boolean {
-    if (!this.findDelegation(subsidiaryId, callName)) return false;
-    const tx = this.db.transaction(() => {
-      this.db.prepare(`UPDATE subsidiary_delegations SET is_default = 0 WHERE subsidiary_id = ?`).run(subsidiaryId);
-      this.db.prepare(`UPDATE subsidiary_delegations SET is_default = 1 WHERE subsidiary_id = ? AND call_name = ?`)
-        .run(subsidiaryId, callName);
+  async setDefaultDelegation(subsidiaryId: string, callName: string): Promise<boolean> {
+    return await inWriteTransaction(this.db, async (tx) => {
+      const found = await queryOne(tx, `SELECT 1 FROM subsidiary_delegations WHERE subsidiary_id = ? AND call_name = ?`, [subsidiaryId, callName]);
+      if (!found) return false;
+      await tx.exec(`UPDATE subsidiary_delegations SET is_default = 0 WHERE subsidiary_id = ?`, [subsidiaryId]);
+      await tx.exec(`UPDATE subsidiary_delegations SET is_default = 1 WHERE subsidiary_id = ? AND call_name = ?`, [subsidiaryId, callName]);
+      return true;
     });
-    tx();
-    return true;
   }
 
   /** 既定 delegation 行 (is_default=1)。 無ければ最初の 1 件 → null。 */
-  defaultDelegation(subsidiaryId: string): SubsidiaryDelegationRow | null {
-    const rows = this.listDelegations(subsidiaryId);
+  async defaultDelegation(subsidiaryId: string): Promise<SubsidiaryDelegationRow | null> {
+    const rows = await this.listDelegations(subsidiaryId);
     return rows.find((r) => r.is_default === 1) ?? rows[0] ?? null;
   }
 
   // ── locks ──────────────────────────────────────────────────
 
-  isLocked(subsidiaryId: string, platform: string, platformUserId: string): boolean {
-    const row = this.db.prepare(
-      `SELECT 1 FROM subsidiary_locks WHERE subsidiary_id = ? AND platform = ? AND platform_user_id = ?`,
-    ).get(subsidiaryId, platform, platformUserId);
+  async isLocked(subsidiaryId: string, platform: string, platformUserId: string): Promise<boolean> {
+    const row = await queryOne(this.db, `SELECT 1 FROM subsidiary_locks WHERE subsidiary_id = ? AND platform = ? AND platform_user_id = ?`, [subsidiaryId, platform, platformUserId]);
     return !!row;
   }
 
-  lock(input: {
+  async lock(input: {
     subsidiary_id: string;
     platform: string;
     platform_user_id: string;
     user_label?: string;
     reason?: string;
-  }): void {
-    this.db.prepare(`
+  }): Promise<void> {
+    await this.db.exec(`
       INSERT INTO subsidiary_locks(subsidiary_id, platform, platform_user_id, user_label, reason, locked_at)
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(subsidiary_id, platform, platform_user_id) DO UPDATE SET
         user_label = excluded.user_label,
         reason     = excluded.reason,
         locked_at  = excluded.locked_at
-    `).run(
-      input.subsidiary_id,
+    `, [input.subsidiary_id,
       input.platform,
       input.platform_user_id,
       input.user_label ?? "",
       input.reason ?? "",
-      Date.now(),
-    );
+      Date.now()]);
   }
 
-  unlock(subsidiaryId: string, platform: string, platformUserId: string): boolean {
-    return this.db.prepare(
-      `DELETE FROM subsidiary_locks WHERE subsidiary_id = ? AND platform = ? AND platform_user_id = ?`,
-    ).run(subsidiaryId, platform, platformUserId).changes > 0;
+  async unlock(subsidiaryId: string, platform: string, platformUserId: string): Promise<boolean> {
+    return (await this.db.exec(`DELETE FROM subsidiary_locks WHERE subsidiary_id = ? AND platform = ? AND platform_user_id = ?`, [subsidiaryId, platform, platformUserId])).changes > 0;
   }
 
-  listLocks(subsidiaryId: string): SubsidiaryLockRow[] {
-    return this.db
-      .prepare(`SELECT * FROM subsidiary_locks WHERE subsidiary_id = ? ORDER BY locked_at DESC`)
-      .all(subsidiaryId) as SubsidiaryLockRow[];
+  async listLocks(subsidiaryId: string): Promise<SubsidiaryLockRow[]> {
+    return await this.db.query<SubsidiaryLockRow>(`SELECT * FROM subsidiary_locks WHERE subsidiary_id = ? ORDER BY locked_at DESC`, [subsidiaryId]);
   }
 
   // ── requests (監査ログ) ────────────────────────────────────
 
-  recordRequest(input: {
+  async recordRequest(input: {
     subsidiary_id: string;
     platform: string;
     platform_user_id: string;
@@ -505,16 +465,15 @@ export class SubsidiaryRepo {
     run_id?: string | null;
     guard_model?: string;
     guard_raw?: string;
-  }): SubsidiaryRequestRow {
+  }): Promise<SubsidiaryRequestRow> {
     const id = randomUUID();
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO subsidiary_requests(
         id, subsidiary_id, platform, platform_user_id, user_label, instruction,
         decision, reason, violations_json, matched_call_name, locked, run_id,
         guard_model, guard_raw, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
+    `, [id,
       input.subsidiary_id,
       input.platform,
       input.platform_user_id,
@@ -528,15 +487,12 @@ export class SubsidiaryRepo {
       input.run_id ?? null,
       input.guard_model ?? "",
       input.guard_raw ?? "",
-      Date.now(),
-    );
-    return this.db.prepare(`SELECT * FROM subsidiary_requests WHERE id = ?`).get(id) as SubsidiaryRequestRow;
+      Date.now()]);
+    return (await queryOne<SubsidiaryRequestRow>(this.db, `SELECT * FROM subsidiary_requests WHERE id = ?`, [id]))!;
   }
 
-  recentRequests(subsidiaryId: string, limit = 100): SubsidiaryRequestRow[] {
-    return this.db
-      .prepare(`SELECT * FROM subsidiary_requests WHERE subsidiary_id = ? ORDER BY created_at DESC LIMIT ?`)
-      .all(subsidiaryId, limit) as SubsidiaryRequestRow[];
+  async recentRequests(subsidiaryId: string, limit = 100): Promise<SubsidiaryRequestRow[]> {
+    return await this.db.query<SubsidiaryRequestRow>(`SELECT * FROM subsidiary_requests WHERE subsidiary_id = ? ORDER BY created_at DESC LIMIT ?`, [subsidiaryId, limit]);
   }
 
   /**
@@ -544,13 +500,9 @@ export class SubsidiaryRepo {
    * 「直近 N 時間でガードが何件 allow/deny したか」を一目で出すための軽量カウント。
    * created_at は ms (Date.now())。 sinceMs を渡さなければ全期間。
    */
-  countRequestsSince(subsidiaryId: string, sinceMs = 0): { allow: number; deny: number } {
-    const rows = this.db
-      .prepare(
-        `SELECT decision, COUNT(*) AS n FROM subsidiary_requests
-         WHERE subsidiary_id = ? AND created_at >= ? GROUP BY decision`,
-      )
-      .all(subsidiaryId, sinceMs) as Array<{ decision: "allow" | "deny"; n: number }>;
+  async countRequestsSince(subsidiaryId: string, sinceMs = 0): Promise<{ allow: number; deny: number }> {
+    const rows = await this.db.query<{ decision: "allow" | "deny"; n: number }>(`SELECT decision, COUNT(*) AS n FROM subsidiary_requests
+         WHERE subsidiary_id = ? AND created_at >= ? GROUP BY decision`, [subsidiaryId, sinceMs]);
     const out = { allow: 0, deny: 0 };
     for (const r of rows) {
       if (r.decision === "allow") out.allow = r.n;

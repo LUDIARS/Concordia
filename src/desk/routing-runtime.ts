@@ -35,8 +35,8 @@ export interface DeskRoutingRuntimeDeps {
   taskStore: Pick<ActioTaskStore, "create" | "read" | "setWorkingSession">;
   activeSessions(): Awaitable<SessionRow[]>;
   session(sessionId: string): Awaitable<SessionRow | null>;
-  excludeSession(session: SessionRow): boolean;
-  isStalled(sessionId: string): boolean;
+  excludeSession(session: SessionRow): Awaitable<boolean>;
+  isStalled(sessionId: string): Awaitable<boolean>;
   lastFrame(sessionId: string): Awaitable<LastTranscriptFrame | null>;
   delegation: DeskDelegationDeps;
 }
@@ -81,7 +81,7 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
       for (const session of await deps.activeSessions()) {
         const spawnId = controlSpawnId(session.metadata);
         if (spawnId !== reservation.spawn_id || readSubsidiaryId(session.metadata) !== null || !matchesRepo(session, project)
-          || deps.excludeSession(session)) continue;
+          || await deps.excludeSession(session)) continue;
         const workingRepo = sessionWorkingRepoPath(session);
         if (workingRepo !== session.repo_path && repositoryKey(workingRepo) !== repositoryKey(project.repoPath)
           && ![project.code, project.name].some((name) => name.toLowerCase() === workingRepo.toLowerCase())) continue;
@@ -89,7 +89,7 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
         const last = await deps.lastFrame(session.id);
         const idle = !!last && last.ts * 1000 > await repo.latestDelivery(session.id)
           && isSessionIdle(last, Math.floor(Date.now() / 1000), 2);
-        if (deps.isStalled(session.id) && (!idle || await repo.hasOutstandingDelivery(session.id))) continue;
+        if (await deps.isStalled(session.id) && (!idle || await repo.hasOutstandingDelivery(session.id))) continue;
         sessions.push({ id: session.id, spawnId, idle });
       }
       return currentProjectControl(sessions, reservation.spawn_id);
@@ -98,6 +98,9 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
     // 予約を読み直して判定する (DB の外を待たない)。
     residentCapacity: async () => {
       const active = await deps.activeSessions();
+      // 外す判定は DB を読むので、 トランザクションの外で先に決めておく。
+      const excluded = new Set<string>();
+      for (const session of active) if (await deps.excludeSession(session)) excluded.add(session.id);
       return async (replacingProject: string, txRepo: DeskRepository) => {
         let residents = 0;
         for (const project of deps.projects()) {
@@ -106,7 +109,7 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
           if (!reservation?.spawn_id || reservation.state === "launch_failed" || reservation.state === "launching"
             || reservation.state === "launch_unknown") continue;
           if (active.some((session) => controlSpawnId(session.metadata) === reservation.spawn_id
-            && matchesRepo(session, project) && !deps.excludeSession(session))) residents += 1;
+            && matchesRepo(session, project) && !excluded.has(session.id))) residents += 1;
         }
         return residents + (await txRepo.pendingLaunches("")).total < 8;
       };
@@ -120,7 +123,11 @@ export function createDeskRoutingPorts(deps: DeskRoutingRuntimeDeps, repo: DeskR
         if (!current?.spawn_id || current.state === "launch_failed" || current.state === "launching" || current.state === "launch_unknown") continue;
         const controllers = sessions.filter((session) => matchesRepo(session, project) && readSubsidiaryId(session.metadata) === null
           && controlSpawnId(session.metadata) !== null);
-        if (!controllers.some((session) => controlSpawnId(session.metadata) === current.spawn_id && !deps.excludeSession(session))) continue;
+        let live = false;
+        for (const session of controllers) {
+          if (controlSpawnId(session.metadata) === current.spawn_id && !await deps.excludeSession(session)) { live = true; break; }
+        }
+        if (!live) continue;
         for (const old of controllers) {
           if (controlSpawnId(old.metadata) === current.spawn_id || retiredNotices.has(old.id)) continue;
           const notice = {

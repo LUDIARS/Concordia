@@ -6,19 +6,19 @@
  *
  * @implements spec/feature/control-cards.md — 破棄 (実装メモ 14)
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { CardOwnership } from "./card-discard-policy.js";
 
-export function readCardOwnership(db: Database.Database): CardOwnership {
-  const activeSessions = new Set((db.prepare("SELECT id FROM sessions WHERE status = 'active'").all() as Array<{ id: string }>)
+export async function readCardOwnership(db: DbQueryable): Promise<CardOwnership> {
+  const activeSessions = new Set((await db.query<{ id: string }>("SELECT id FROM sessions WHERE status = 'active'"))
     .map((row) => row.id));
   const owners = new Map<string, string>();
-  for (const row of db.prepare(`
+  for (const row of (await db.query<{ run_id: string; session_id: string }>(`
     SELECT c.id AS run_id, p.author_session_id AS session_id
       FROM confirm_runs c
       JOIN pr_records p ON p.repo_origin = c.repo_origin AND p.number = c.pr_number
      WHERE c.status IN ('pending', 'confirming') AND p.author_session_id IS NOT NULL
-  `).all() as Array<{ run_id: string; session_id: string }>) {
+  `))) {
     // 出所キーは inbox の read model と同じ形 (src/inbox/read-model.ts confirmPendingItems)。
     owners.set(`confirm-pending:${row.run_id}`, row.session_id);
   }

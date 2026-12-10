@@ -64,8 +64,8 @@ describe("teamsRouter read models", () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     const repo = new TeamsRepo(testDbPort(db));
-    const subsidiaries = new SubsidiaryRepo(db);
-    const child = subsidiaries.create({ name: "child" });
+    const subsidiaries = new SubsidiaryRepo(testDbPort(db));
+    const child = await subsidiaries.create({ name: "child" });
     const headTeam = await repo.create({ name: "Head", slug: "head" });
     const childTeam = await repo.create({ name: "Child", slug: "child", subsidiary_id: child.id });
     const app = new Hono().route("/v1/teams", teamsRouter(repo, allowAll, undefined, subsidiaries));

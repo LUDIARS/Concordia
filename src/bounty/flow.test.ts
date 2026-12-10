@@ -38,7 +38,7 @@ async function setup(options: { companyId?: string | null; revisorWorkflow?: str
     reporters,
     projects: {
       registered: () => ["Cc", "At"],
-      companyProjects: (id) => (id === null ? null : ["Cc"]),
+      companyProjects: async (id) => (id === null ? null : ["Cc"]),
       repoPath: (code) => (code === "Cc" ? "E:/Document/Ars/Concordia" : null),
       revisorWorkflow: () => (options.revisorWorkflow === undefined ? "revisor" : options.revisorWorkflow),
     },

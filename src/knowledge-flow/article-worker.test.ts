@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { makeRawTestDbPort } from "../../tests/helpers/db.js";
 import { tmpdir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -46,24 +46,21 @@ it("closes the abandoned attempt as failed when the delegate ran past the timeou
     expect(cc.mock.calls[2]).toEqual(["/v1/knowledge-flow/runs/complete", "POST", { request_key: "knowledge-flow:10:g0:fetch:a2", outcome: "failed" }]);
 });
 it("retains the article identity when Cc is unavailable, and pauses a manually blocked task", async () => {
-    const db = new Database(":memory:");
+    const { db, port } = makeRawTestDbPort();
     const cfg: WorkerSettings = { ccUrl: "http://localhost", articleDir: tmpdir() };
-    try {
-        const save = createArticleInbox(db, ["T/C"]);
-        initializeLedger(db);
-        save("T", "e", { user: "U", ts: "1", channel: "C", text: "https://example.org" }, null);
+    {
+        const save = createArticleInbox(port, ["T/C"]);
+        await initializeLedger(port);
+        await save("T", "e", { user: "U", ts: "1", channel: "C", text: "https://example.org" }, null);
         const http = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 }))
             .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "open", repo_path: "repo" }))
             .mockResolvedValueOnce(Response.json({ reference: "actio:x", actio_status: "blocked", repo_path: "repo" }));
         vi.stubGlobal("fetch", http);
-        await expect(advanceArticle(db, cfg)).rejects.toThrow();
+        await expect(advanceArticle(port, cfg)).rejects.toThrow();
         db.prepare("UPDATE knowledge_flow_jobs SET retry_after=0").run();
-        await advanceArticle(db, cfg);
+        await advanceArticle(port, cfg);
         expect(String(http.mock.calls[0][0])).toBe(String(http.mock.calls[1][0]));
         expect(db.prepare("SELECT state FROM knowledge_flow_articles").get()).toEqual({ state: "open" });
         expect(http).toHaveBeenCalledTimes(3);
-    }
-    finally {
-        db.close();
     }
 });

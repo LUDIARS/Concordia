@@ -2149,7 +2149,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       .catch((error: unknown) => log.warn(
         `project work post failed for message ${message.id}: ${error instanceof Error ? error.name : "unknown"}`));
   };
-  const articles = discordArticleFlow(deps.db,client,env.guildId,{
+  const articles = await discordArticleFlow(deps.dbPort,client,env.guildId,{
     subsidiary: Boolean(deps.subsidiary),
     isIntakeUserAllowed: deps.isKnowledgeIntakeUserAllowed,
     log: message => log.info(message),
@@ -2175,7 +2175,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
     // ナレッジフローの監視チャンネル (と公開スレッド) の投稿はナレッジフローが受け持つ。
     // Cc の通常の受付 (業務投稿・セッション振り分け・チャット) へは回さない (spec/feature/slack-knowledge-flow.md KF-6)。
     if (articles.monitored(msg)) {
-      try { articles.receive(msg); } catch (error) { log.warn("Discord article receipt failed: "+String(error)); }
+      void articles.receive(msg).catch(error => log.warn("Discord article receipt failed: "+String(error)));
       return;
     }
     companyPinSharing.pinNotice(msg);
@@ -2381,7 +2381,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       const channel = updated.channel;
       if (articles.monitored(updated)) {
         const edited = updated.partial ? await updated.fetch() : updated;
-        if (edited.editedTimestamp && !/^ナレッジ監視\s/.test(edited.content)) articles.receive(edited,old);
+        if (edited.editedTimestamp && !/^ナレッジ監視\s/.test(edited.content)) await articles.receive(edited,old);
         return;
       }
       const parent = channel.isThread() ? channel.parent : channel;

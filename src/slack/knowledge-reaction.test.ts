@@ -1,7 +1,10 @@
-import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type Database from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
+import { makeRawTestDbPort } from "../../tests/helpers/db.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAutoArticleInbox, createRequestedArticleInbox } from "../knowledge-flow/article-triggers.js";
 import { watchedChannels } from "../knowledge-flow/watched-channels.js";
+import { initializeArticleReceipts } from "../knowledge-flow/slack-receipt.js";
 import {
   isSlackKnowledgeReaction,
   receiveSlackKnowledgeReaction,
@@ -13,13 +16,14 @@ const posted = { ts: "2", user: "A", text: "<https://example.org/a|article>" };
 
 describe("Slack books reaction starts the knowledge flow (KF-9)", () => {
   let db: Database.Database;
-  beforeEach(() => { db = new Database(":memory:"); });
-  afterEach(() => { db.close(); });
+  let port: DbPort;
+  // 本番では Slack の bot が起動時に台帳を用意する (initializeLedger)。
+  beforeEach(async () => { ({ db, port } = makeRawTestDbPort()); await initializeArticleReceipts(port); });
 
   function setup(over: Partial<SlackKnowledgeReactionDeps> = {}) {
     const fetchMessages = vi.fn(async () => [posted]);
     const deps: SlackKnowledgeReactionDeps = {
-      receive: createRequestedArticleInbox(db), botUserId: "BOT", fetchMessages,
+      receive: createRequestedArticleInbox(port), botUserId: "BOT", fetchMessages,
       isIntakeUserAllowed: (id) => id !== "STAFF", log: () => {}, ...over,
     };
     return { deps, fetchMessages };
@@ -74,14 +78,15 @@ describe("Slack books reaction starts the knowledge flow (KF-9)", () => {
     await expect(receiveSlackKnowledgeReaction(deps, "T", event)).rejects.toThrow("ratelimited");
   });
 
-  it("takes watched channel posts automatically only while the setting is on", () => {
-    const watches = watchedChannels(db);
-    const save = createAutoArticleInbox(db, ["T/C"], () => false, () => watches.autoReceive());
+  it("takes watched channel posts automatically only while the setting is on", async () => {
+    const watches = watchedChannels(port);
+    await watches.ready;
+    const save = createAutoArticleInbox(port, ["T/C"], () => false, () => watches.autoReceive());
     const shared = { channel: "C", ts: "3", user: "A", text: "https://example.org/auto" };
-    save("T", "e1", shared, null);
+    await save("T", "e1", shared, null);
     expect(receipts()).toEqual([]);
-    watches.setAutoReceive(true);
-    save("T", "e2", shared, null);
+    await watches.setAutoReceive(true);
+    await save("T", "e2", shared, null);
     expect(receipts()).toHaveLength(1);
   });
 });

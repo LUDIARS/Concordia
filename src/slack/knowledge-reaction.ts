@@ -20,7 +20,7 @@ export interface SlackReactedMessage {
 }
 
 export interface SlackKnowledgeReactionDeps {
-  receive: (post: RequestedArticlePost, botUser: string | null) => void;
+  receive: (post: RequestedArticlePost, botUser: string | null) => Promise<void>;
   botUserId: string | null;
   /** `ts` の投稿を含む応答。 スレッドの返信を指すときは親も混ざる。 */
   fetchMessages: (channel: string, ts: string) => Promise<readonly SlackReactedMessage[]>;
@@ -51,7 +51,7 @@ export async function receiveSlackKnowledgeReaction(
     return;
   }
   if (message.bot_id || message.subtype === "bot_message") return;
-  deps.receive({
+  await deps.receive({
     team, channel, ts,
     thread: message.thread_ts,
     text: message.text ?? "",

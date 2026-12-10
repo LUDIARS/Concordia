@@ -395,7 +395,6 @@ async function main(): Promise<void> {
   };
   const slackDeps: SlackBotDeps = {
     dbPort,
-    db,
     // ナレッジ検索は検索だけ (OKF タグの付与は Cc 本体が進める)。
     knowledgeSearch: buildKnowledgeSearchRuntime({ db: dbPort, runner: (prompt, opts) => runClaude(prompt, opts), log: { warn: (m) => log.warn(m) } }),
     readModel,

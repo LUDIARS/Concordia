@@ -144,7 +144,6 @@ async function startHarness(
   const web = makeWeb();
   const socket = makeSocket();
   const platform = await startSlackBot({
-    db,
     dbPort: testDbPort(db),
     readModel: makeReadModel(),
     slackConfigRepo: await testSlackConfig(db),

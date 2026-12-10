@@ -5,7 +5,6 @@
 // spec/feature/slack-platform.md が正本。
 
 import { internalActorHeaders } from "../shared/internal-actor-token.js";
-import type { Database } from "better-sqlite3";
 import { WebClient } from "@slack/web-api";
 import { SocketModeClient } from "@slack/socket-mode";
 import { articleChannelOwner } from "../knowledge-flow/slack-receipt.js";
@@ -119,8 +118,7 @@ const log = {
 };
 
 export interface SlackBotDeps {
-  db: Database;
-  /** セッション系の表 (sessions・発言・既読・配送) を読み書きする口。 */
+  /** DB の口 (セッション系の表と記事の受付)。 */
   dbPort: DbPort;
   readModel: ChatReadModel;
   /** cost Canvas の canvas_id 永続化に使う key/value repo (slack_config)。 */
@@ -791,16 +789,18 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
     log,
   });
   const articleScopes = (process.env.CC_KNOWLEDGE_SLACK_SCOPES ?? "").split(",").map(scope => scope.trim()).filter(Boolean);
-  const watches = watchedChannels(deps.db);
+  const watches = watchedChannels(deps.dbPort);
   const watchesSlack = (team: string, channel: string) => watches.has("slack",team,channel);
   // 監視チャンネルの投稿の自動受付は設定がオンのときだけ (KF-10)。 振り分け (KF-6) は設定に依らない。
-  const saveArticleReceipt = createAutoArticleInbox(deps.db, articleScopes, watchesSlack, () => watches.autoReceive());
-  const saveRequestedArticle = createRequestedArticleInbox(deps.db);
+  const saveArticleReceipt = createAutoArticleInbox(deps.dbPort, articleScopes, watchesSlack, () => watches.autoReceive());
+  const saveRequestedArticle = createRequestedArticleInbox(deps.dbPort);
   const ownsArticleChannel = articleChannelOwner(articleScopes, watchesSlack);
-  initializeLedger(deps.db);
+  await initializeLedger(deps.dbPort);
+  await watches.ready;
+  const stopWatchRefresh = watches.startRefresh((message) => log.warn(message));
   socket.on("message", async ({ event, body, ack }: { event: SlackMessageEvent; body?: {team_id?: string; event_id?: string}; ack: () => Promise<void> }) => {
     try {
-      if (event) saveArticleReceipt(body?.team_id, body?.event_id, event, botUserId);
+      if (event) await saveArticleReceipt(body?.team_id, body?.event_id, event, botUserId);
     } catch (error) {
       log.warn(`Knowledge flow receipt failed: ${(error as Error).message}`);
       return;
@@ -1254,7 +1254,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
   socket.on("error", (e: Error) => log.warn(`socket error: ${e?.message ?? String(e)}`));
 
   await socket.start();
-  const stopArticleDelivery = startThreadDelivery(deps.db, async (channel, thread, text) => {
+  const stopArticleDelivery = startThreadDelivery(deps.dbPort, async (channel, thread, text) => {
     await web.chat.postMessage({channel, thread_ts: thread, text: sanitizeSlackMentions(text),
       mrkdwn: false, unfurl_links: false, unfurl_media: false});
   }, message => log.warn(message));
@@ -1308,6 +1308,7 @@ export async function startSlackBot(deps: SlackBotDeps): Promise<ChatPlatform | 
       stopped = true;
       await stopLifecycle([
         { name: "knowledge article delivery", stop: async () => { await stopArticleDelivery?.(); } },
+        { name: "knowledge watch refresh", stop: () => stopWatchRefresh() },
         { name: "held input sweep", stop: () => clearInterval(heldInputSweep) },
         { name: "event subscription", stop: () => unsubscribe() },
         { name: "working indicators", stop: async () => {

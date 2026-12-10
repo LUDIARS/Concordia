@@ -71,6 +71,26 @@ async function openPortOnce(path: string): Promise<DbPort> {
 }
 
 /**
+ * 別のプロセス (本体とは別に動く道具・worker) が、 本体が作った DB を口で開く。 migration は当てない
+ * (表の正本は本体の起動)。 本体の接続と同じく消した行をゼロ埋めし、 WAL を上限で切り詰める
+ * (spec/data/log-retention.md §6.2)。 このプロセスの DB (`currentDbPort`) にはしない。
+ */
+export function openExistingDbPort(path: string, { readOnly = false }: { readOnly?: boolean } = {}): DbPort {
+  const connection = new Database(path, { fileMustExist: true, readonly: readOnly });
+  try {
+    connection.pragma("busy_timeout = 5000");
+    if (!readOnly) {
+      applySecureDelete(connection);
+      connection.pragma(`journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`);
+    }
+    return createSqliteDbPort(connection);
+  } catch (error) {
+    if (connection.open) connection.close();
+    throw error;
+  }
+}
+
+/**
  * 同期の版 (移行の間の橋渡し)。 migration も同期で当てる。 口は同じ接続の上に作るので、
  * `currentDbPort()` も使える。 新しい入口は `openDbPort` を使うこと。
  */

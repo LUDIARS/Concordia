@@ -1,13 +1,13 @@
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 
-export function initializeNotifications(db: Database): void {
-    db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_notifications (
+export async function initializeNotifications(db: DbQueryable): Promise<void> {
+    await db.exec(`CREATE TABLE IF NOT EXISTS knowledge_flow_notifications (
       id TEXT PRIMARY KEY, channel TEXT NOT NULL, thread TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
       retry_after INTEGER NOT NULL DEFAULT 0)`);
 }
 
-export function acknowledgeReceipt(db: Database, receipt: number | bigint, article: number, channel: string, thread: string, duplicate: boolean): void {
+export async function acknowledgeReceipt(db: DbQueryable, receipt: number, article: number, channel: string, thread: string, duplicate: boolean): Promise<void> {
     const id = (duplicate ? "duplicate-" : "receipt-") + receipt;
     const text = duplicate ? "重複 · 記事 #" + article : "記事 #" + article + " を受け付けました。ナレッジとして取り込みます。";
-    db.prepare("INSERT INTO knowledge_flow_notifications(id,channel,thread,text) VALUES (?,?,?,?)").run(id, channel, thread, text);
+    await db.exec("INSERT INTO knowledge_flow_notifications(id,channel,thread,text) VALUES (?,?,?,?)", [id, channel, thread, text]);
 }

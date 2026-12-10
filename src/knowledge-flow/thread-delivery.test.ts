@@ -1,14 +1,14 @@
-import Database from "better-sqlite3";
+import { makeRawTestDbPort } from "../../tests/helpers/db.js";
 import { expect, it, vi } from "vitest";
 import { initializeLedger } from "./article-ledger.js";
 import { startThreadDelivery } from "./thread-delivery.js";
 it("keeps an uncertain delivery for reconciliation and does not deliver it twice", async () => {
-    const db = new Database(":memory:");
-    vi.useFakeTimers();
+    const { db, port } = makeRawTestDbPort();
     const send = vi.fn(async () => { throw new Error("timeout"); });
-    initializeLedger(db);
+    await initializeLedger(port);
+    vi.useFakeTimers();
     db.prepare("INSERT INTO knowledge_flow_notifications(id,channel,thread,text) VALUES ('id','channel','parent','report')").run();
-    const stop = startThreadDelivery(db, send, () => { });
+    const stop = startThreadDelivery(port, send, () => { });
     try {
         await vi.advanceTimersByTimeAsync(5000);
         expect(send).toHaveBeenCalledTimes(1);
@@ -17,6 +17,5 @@ it("keeps an uncertain delivery for reconciliation and does not deliver it twice
     finally {
         await stop();
         vi.useRealTimers();
-        db.close();
     }
 });

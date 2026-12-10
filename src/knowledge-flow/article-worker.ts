@@ -9,7 +9,8 @@
  * ワーカーの表にはそれらを写さず、 記事の判断 (review / done) と失敗の回数だけを持つ。
  */
 
-import type { Database } from "better-sqlite3";
+import type { DbPort, DbQueryable } from "../db/port/types.js";
+import { queryOne } from "../db/port/db-port.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
@@ -46,31 +47,31 @@ const taskView = z.object({ reference: z.string().startsWith("actio:"), actio_st
 /** Actio task がこの状態のときだけ委託を進める。 */
 const RUNNABLE = ["delegated", "in_progress"];
 
-export async function advanceArticle(db: Database, cfg: WorkerSettings) {
+export async function advanceArticle(db: DbPort, cfg: WorkerSettings) {
     if (!isAbsolute(cfg.articleDir))
         throw new Error("Article directory must be an absolute path");
-    seedJobs(db);
+    await seedJobs(db);
     const call: CcRequest = (path, method, body) => cc(cfg, path, method, body);
     // Actio へ送る状態変更の予約。 送れたら消す (状態の写しではなく、 未送信の命令)。
-    const sync = db.prepare("SELECT article_id,task_ref,sync_status FROM knowledge_flow_jobs WHERE sync_status IS NOT NULL AND task_ref IS NOT NULL AND retry_after<=unixepoch() ORDER BY retry_after,article_id LIMIT 1").get() as {
+    const sync = await queryOne<{
         article_id: number;
         task_ref: string;
         sync_status: string;
-    } | undefined;
+    }>(db, "SELECT article_id,task_ref,sync_status FROM knowledge_flow_jobs WHERE sync_status IS NOT NULL AND task_ref IS NOT NULL AND retry_after<=unixepoch() ORDER BY retry_after,article_id LIMIT 1");
     if (sync) {
-        db.prepare("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?").run(sync.article_id);
+        await db.exec("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?", [sync.article_id]);
         await call("/v1/knowledge-flow/tasks/state", "PATCH", { reference: sync.task_ref, status: sync.sync_status });
-        db.prepare("UPDATE knowledge_flow_jobs SET sync_status=NULL WHERE article_id=? AND sync_status=?").run(sync.article_id, sync.sync_status);
+        await db.exec("UPDATE knowledge_flow_jobs SET sync_status=NULL WHERE article_id=? AND sync_status=?", [sync.article_id, sync.sync_status]);
     }
-    const job = db.prepare(`SELECT a.*,j.task_ref,j.attempts,j.generation FROM knowledge_flow_articles a
-    JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.state='open' AND j.sync_status IS NULL AND j.retry_after<=unixepoch() ORDER BY j.retry_after,a.id LIMIT 1`).get() as Job | undefined;
+    const job = await queryOne<Job>(db, `SELECT a.*,j.task_ref,j.attempts,j.generation FROM knowledge_flow_articles a
+    JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.state='open' AND j.sync_status IS NULL AND j.retry_after<=unixepoch() ORDER BY j.retry_after,a.id LIMIT 1`);
     if (!job)
         return;
-    db.prepare("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?").run(job.id);
+    await db.exec("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?", [job.id]);
     if (!job.task_ref) {
-        const fromDiscord = db.prepare("SELECT 1 FROM knowledge_flow_receipts WHERE article_id=? AND duplicate=0 AND channel LIKE 'discord:%'").get(job.id);
+        const fromDiscord = await queryOne(db, "SELECT 1 FROM knowledge_flow_receipts WHERE article_id=? AND duplicate=0 AND channel LIKE 'discord:%'", [job.id]);
         const created = taskView.parse(await call(`/v1/knowledge-flow/articles/${job.id}/task`, "POST", { url: job.url, source: fromDiscord ? "Discord" : "Slack" }));
-        db.prepare("UPDATE knowledge_flow_jobs SET task_ref=? WHERE article_id=?").run(created.reference, job.id);
+        await db.exec("UPDATE knowledge_flow_jobs SET task_ref=? WHERE article_id=?", [created.reference, job.id]);
         job.task_ref = created.reference;
     }
     const task = taskView.parse(await call("/v1/knowledge-flow/tasks/status?" + new URLSearchParams({ reference: job.task_ref })));
@@ -78,7 +79,7 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
     if (job.attempts >= MAX_ATTEMPTS) {
         // 保留中。 人が Actio で task を open に戻したら最初の段階から数え直す。
         if (status === "open")
-            db.prepare("UPDATE knowledge_flow_jobs SET attempts=0,error=NULL WHERE article_id=?").run(job.id);
+            await db.exec("UPDATE knowledge_flow_jobs SET attempts=0,error=NULL WHERE article_id=?", [job.id]);
         return;
     }
     if (status === "open")
@@ -92,15 +93,15 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
         const article = await advanceStage(call, fetchStage(scope), task.repo_path);
         if (!article)
             return;
-        const same = db.prepare("SELECT article_id FROM knowledge_flow_jobs WHERE body_hash=? AND article_id<>? ORDER BY article_id LIMIT 1").get(article.hash, job.id) as {
+        const same = await queryOne<{
             article_id: number;
-        } | undefined;
+        }>(db, "SELECT article_id FROM knowledge_flow_jobs WHERE body_hash=? AND article_id<>? ORDER BY article_id LIMIT 1", [article.hash, job.id]);
         if (same) {
-            db.transaction(() => {
-                db.prepare("UPDATE knowledge_flow_articles SET state='done' WHERE id=?").run(job.id);
-                db.prepare("UPDATE knowledge_flow_jobs SET sync_status='done',page=? WHERE article_id=?").run(JSON.stringify(article), job.id);
-                notifyArticle(db, job.id, "本文重複 · 元の記事 #" + same.article_id);
-            })();
+            await db.transaction(async (tx) => {
+                await tx.exec("UPDATE knowledge_flow_articles SET state='done' WHERE id=?", [job.id]);
+                await tx.exec("UPDATE knowledge_flow_jobs SET sync_status='done',page=? WHERE article_id=?", [JSON.stringify(article), job.id]);
+                await notifyArticle(tx, job.id, "本文重複 · 元の記事 #" + same.article_id);
+            }, { mode: "write" });
             return;
         }
         const findings = [];
@@ -112,18 +113,18 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
             findings.push(finding);
         }
         const evidence = independentSources(article, findings.flatMap(f => f.sources));
-        const prior = priorAdoptions(db, job.id, article);
+        const prior = await priorAdoptions(db, job.id, article);
         stage = "評価（Cc の委託・評価基準・保存形式を確認）";
         await writeEvaluationInput(scope, { article, sources: evidence, unavailable: [], previous: prior.items, research: findings.map(f => f.notes) });
         const evaluation = await advanceStage(call, evaluationStage(scope), task.repo_path);
         if (!evaluation)
             return;
         const report: Report = { evaluation: verifyEvaluation(evaluation, article, evidence), evidence, unavailable: [] };
-        db.transaction(() => {
-            db.prepare("UPDATE knowledge_flow_jobs SET body_hash=?,page=?,report=?,error=NULL WHERE article_id=?").run(article.hash, JSON.stringify(article), JSON.stringify(report), job.id);
-            db.prepare("UPDATE knowledge_flow_articles SET state='review' WHERE id=?").run(job.id);
-            notifyArticle(db, job.id, renderReport(job.id, article.title, report) + "\n原記事 " + article.url + `\n過去の採用記事 ${prior.total} 件中 ${prior.items.length} 件を比較`);
-        })();
+        await db.transaction(async (tx) => {
+            await tx.exec("UPDATE knowledge_flow_jobs SET body_hash=?,page=?,report=?,error=NULL WHERE article_id=?", [article.hash, JSON.stringify(article), JSON.stringify(report), job.id]);
+            await tx.exec("UPDATE knowledge_flow_articles SET state='review' WHERE id=?", [job.id]);
+            await notifyArticle(tx, job.id, renderReport(job.id, article.title, report) + "\n原記事 " + article.url + `\n過去の採用記事 ${prior.total} 件中 ${prior.items.length} 件を比較`);
+        }, { mode: "write" });
     }
     catch (error) {
         if (error instanceof TaskPaused)
@@ -131,11 +132,11 @@ export async function advanceArticle(db: Database, cfg: WorkerSettings) {
         // 委託の出力やコマンドの引数を残さない。 段階と例外の種類だけを記録する。
         const reason = stage + " · " + (error instanceof Error ? error.name : "Error");
         const held = job.attempts + 1 >= MAX_ATTEMPTS;
-        db.transaction(() => {
-            db.prepare("UPDATE knowledge_flow_jobs SET attempts=attempts+1,error=?,sync_status=? WHERE article_id=?").run(reason, held ? "blocked" : null, job.id);
+        await db.transaction(async (tx) => {
+            await tx.exec("UPDATE knowledge_flow_jobs SET attempts=attempts+1,error=?,sync_status=? WHERE article_id=?", [reason, held ? "blocked" : null, job.id]);
             if (held)
-                notifyArticle(db, job.id, `記事 #${job.id} ${job.url} · ${reason}。委託の結果を確認し、ローカル画面から再分析してください。`);
-        })();
+                await notifyArticle(tx, job.id, `記事 #${job.id} ${job.url} · ${reason}。委託の結果を確認し、ローカル画面から再分析してください。`);
+        }, { mode: "write" });
     }
 }
 
@@ -151,13 +152,13 @@ function independentSources(article: Page, sources: Page[]): Page[] {
 }
 
 /** 同じチャンネルで採用した記事のうち、 語の重なりが多いものを比較対象にする (8 件まで)。 */
-function priorAdoptions(db: Database, id: number, article: Page) {
-    const related = db.prepare(`SELECT DISTINCT d.article_id,d.document FROM knowledge_flow_decisions d JOIN knowledge_flow_receipts r ON r.article_id=d.article_id
-      JOIN knowledge_flow_receipts current ON current.team=r.team AND current.channel=r.channel AND current.duplicate=0
-      WHERE current.article_id=? AND d.action IN ('adopt','skill') ORDER BY d.article_id DESC`).all(id) as {
+async function priorAdoptions(db: DbQueryable, id: number, article: Page) {
+    const related = await db.query<{
         article_id: number;
         document: string;
-    }[];
+    }>(`SELECT DISTINCT d.article_id,d.document FROM knowledge_flow_decisions d JOIN knowledge_flow_receipts r ON r.article_id=d.article_id
+      JOIN knowledge_flow_receipts current ON current.team=r.team AND current.channel=r.channel AND current.duplicate=0
+      WHERE current.article_id=? AND d.action IN ('adopt','skill') ORDER BY d.article_id DESC`, [id]);
     const terms = [...new Set((article.title + " " + article.text.slice(0, 1000)).toLowerCase().match(/[a-z0-9]{2,}|[\p{Script=Han}]{2,5}|[\p{Script=Katakana}]{2,}/gu) ?? [])];
     const ranked = related.map(item => ({ item, score: terms.filter(term => item.document.toLowerCase().includes(term)).length }));
     const items = ranked.filter(hit => hit.score > 0).sort((a, b) => b.score - a.score).slice(0, 8).map(hit => hit.item);

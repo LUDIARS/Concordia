@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { makeRawTestDbPort } from "../../tests/helpers/db.js";
 import { expect, it } from "vitest";
 import { verifyEvaluation, type Page } from "./article-analysis.js";
 import { createArticleInbox } from "./slack-receipt.js";
@@ -15,19 +15,19 @@ it("compares verified quantities from the same experiment and flags missing inde
     expect(verifyEvaluation(evaluation, article, [{ ...source, hash: "a" }]).verdict).toBe("保留");
 });
 it("stores the chosen document types with the reviewer and reserves the reply in the same transaction", async () => {
-    const db = new Database(":memory:");
-    try {
-        const save = createArticleInbox(db, ["T/C"]);
-        initializeLedger(db);
-        save("T", "e", { channel: "C", user: "U", ts: "1", text: article.url }, null);
-        seedJobs(db);
+    const { db, port } = makeRawTestDbPort();
+    {
+        const save = createArticleInbox(port, ["T/C"]);
+        await initializeLedger(port);
+        await save("T", "e", { channel: "C", user: "U", ts: "1", text: article.url }, null);
+        await seedJobs(port);
         const report = { evaluation: verifyEvaluation(evaluation, article, [source]), evidence: [source], unavailable: [] };
         db.prepare("UPDATE knowledge_flow_articles SET state='review'").run();
         db.prepare("UPDATE knowledge_flow_jobs SET report=?,page=?").run(JSON.stringify(report), JSON.stringify(article));
-        configurePublicationChannel(db, "123", "456");
+        await configurePublicationChannel(port, "123", "456");
         db.prepare("UPDATE knowledge_flow_receipts SET channel=?,thread_ts=?").run("discord:123:456", "post:456:789");
-        decide(db, 1, "skill");
-        const materials = threadMaterials(db, "approved-materials-1");
+        await decide(port, 1, "skill");
+        const materials = await threadMaterials(port, "approved-materials-1");
         expect(materials.map(material => material.name)).toEqual(["MEMORY.md", "SKILL.md"]);
         expect(materials[0].markdown).toContain(source.url);
         let writes = 0;
@@ -38,16 +38,13 @@ it("stores the chosen document types with the reviewer and reserves the reply in
             writes++;
             return Response.json({ id: 42 });
         };
-        await publishApprovedArticle(db, "http://localhost", receive);
-        await publishApprovedArticle(db, "http://localhost", receive);
+        await publishApprovedArticle(port, "http://localhost", receive);
+        await publishApprovedArticle(port, "http://localhost", receive);
         expect(writes).toBe(1);
         expect(db.prepare("SELECT remote_id FROM knowledge_flow_memoria_publications").get()).toEqual({ remote_id: 42 });
         expect(db.prepare("SELECT thread FROM knowledge_flow_notifications WHERE id='approved-materials-1'").get()).toEqual({ thread: "post:456:789" });
         expect(db.prepare("SELECT kind FROM knowledge_flow_documents ORDER BY kind").all()).toEqual(["knowledge", "procedure", "skill"].map(kind => ({ kind })));
         expect(db.prepare("SELECT state FROM knowledge_flow_notifications").get()).toEqual({ state: "pending" });
-        expect(() => decide(db, 1, "skill")).toThrow();
-    }
-    finally {
-        db.close();
+        await expect(decide(port, 1, "skill")).rejects.toThrow();
     }
 });

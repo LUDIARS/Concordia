@@ -78,7 +78,7 @@ export function chatRouter(deps: ChatApiDeps): Hono {
       if (!deps.articleChannels) return c.json({error:"記事受付を利用できません"},503);
       const target = parseWatchTarget(command[2]);
       if (!target) return c.json({error:"有効なチャンネルリンクを指定してください"},400);
-      deps.articleChannels.change(target,command[1]==="登録");
+      await deps.articleChannels.change(target,command[1]==="登録");
       parsed.data.text += "\n（"+command[1]+"済み）";
     }
 

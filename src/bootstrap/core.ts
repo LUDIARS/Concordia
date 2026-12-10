@@ -2708,7 +2708,6 @@ export async function startBackend(): Promise<BackendHandle> {
     resolveWorkflowEnabled: isWorkflowEnabled,
   };
   slackBotDeps = {
-    db,
     dbPort,
     knowledgeSearch,
     readModel: chatReadModel,
@@ -2938,7 +2937,7 @@ export async function startBackend(): Promise<BackendHandle> {
     ownCloudBatchSchedule: stop => { cloudBatchScheduleStops.push(stop); },
     bindKaizenCloud: (cloud) => { kaizenCloud = cloud; },
     meetingLinks: new MeetingLinkStore(db),
-    articleChannels: watchedChannels(db),
+    articleChannels: watchedChannels(dbPort),
     sprintDialogues: new SprintDialoguesRepository(dbPort),
     dailyGoals: dailyGoalRuntime.service,
     autoLoop: autoLoopRuntime,

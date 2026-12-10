@@ -1,5 +1,5 @@
-import Database from "better-sqlite3";
-import { WAL_JOURNAL_SIZE_LIMIT_BYTES } from "../db/index.js";
+import { openExistingDbPort } from "../db/index.js";
+import { hasTable } from "../db/port/schema-introspection.js";
 import { initializeLedger } from "./article-ledger.js";
 import { advanceArticle, type WorkerSettings } from "./article-worker.js";
 import { reviewServer } from "./review-server.js";
@@ -11,20 +11,16 @@ function required(name: string): string { const v = process.env[name]?.trim(); i
     throw new Error("Missing " + name); return v; }
 // 取得・検索・評価は Cc の委託が行うので、 ワーカーが持つ設定は DB と記事の保存先だけ (KF-8)。
 const cfg: WorkerSettings = { ccUrl: concordiaBaseUrl(), articleDir: required("CC_KNOWLEDGE_ARTICLE_DIR") };
-const db = new Database(required("CC_KNOWLEDGE_DB"), { fileMustExist: true });
-db.pragma("busy_timeout=5000");
-// 本体の DB を直接開くので、 本体の接続と同じく消した行をゼロ埋めし、 WAL を上限で切り詰める
-// (spec/data/log-retention.md §6.2)。 口 (DbPort) への載せ替えは C-7 (spec/design/db-port.md §12.6)。
-db.pragma("secure_delete = ON");
-db.pragma(`journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`);
+// 本体の DB を口で開く (migration は当てない。 消した行のゼロ埋めと WAL の上限は本体の接続と同じ)。
+const db = openExistingDbPort(required("CC_KNOWLEDGE_DB"));
 const server = reviewServer(db);
 let stopped = false;
 process.once("SIGINT", () => { stopped = true; });
 process.once("SIGTERM", () => { stopped = true; });
 try {
-    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='knowledge_flow_articles'").get())
+    if (!await hasTable(db, "knowledge_flow_articles"))
         throw new Error("Configure Slack reception first");
-    initializeLedger(db);
+    await initializeLedger(db);
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(8787, "127.0.0.1", resolve); });
     while (!stopped) {
         try {
@@ -44,5 +40,5 @@ try {
 finally {
     if (server.listening)
         await new Promise<void>(resolve => server.close(() => resolve()));
-    db.close();
+    await db.close();
 }

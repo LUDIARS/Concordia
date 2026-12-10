@@ -55,6 +55,12 @@ export function makeRawTestDb(): Database.Database {
   return db;
 }
 
+/** migration を適用しない生の in-memory DB と、 その上の口 (表を自分で作る部品のテスト用)。 */
+export function makeRawTestDbPort(): { db: Database.Database; port: DbPort } {
+  const db = makeRawTestDb();
+  return { db, port: testDbPort(db) };
+}
+
 /** テスト終了後に自動削除されるテンポラリディレクトリ。 */
 export function makeTestDir(prefix = "concordia-test-"): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));

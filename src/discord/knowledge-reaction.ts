@@ -18,7 +18,7 @@ export interface DiscordKnowledgeReactionDeps {
   /** 子会社 (出張先) の Bot では何もしない。 */
   subsidiary: boolean;
   isWatched: (channelId: string) => boolean;
-  receive: (post: RequestedArticlePost, botUser: string | null) => void;
+  receive: (post: RequestedArticlePost, botUser: string | null) => Promise<void>;
   /** 押した人が取り込みを指示できるか。 未注入は deny (fail-closed)。 */
   isIntakeUserAllowed?: (userId: string) => boolean;
   log: (message: string) => void;
@@ -61,5 +61,5 @@ export async function receiveDiscordKnowledgeReaction(
   // 非公開スレッドは個別に監視登録したものだけ (KF-9)。
   if (channel.type === ChannelType.PrivateThread && !watched) return;
   const watchKey = !watched && channel.isThread() && channel.parentId ? channel.parentId : message.channelId;
-  deps.receive(discordArticlePost(deps.guildId, message, watchKey), message.client.user?.id ?? null);
+  await deps.receive(discordArticlePost(deps.guildId, message, watchKey), message.client.user?.id ?? null);
 }

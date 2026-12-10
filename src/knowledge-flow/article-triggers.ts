@@ -2,20 +2,20 @@
  * 記事の受付を起動する 2 つの入口 (spec/feature/slack-knowledge-flow.md KF-9 / KF-10)。
  * 受け付けた後の台帳・返信・分析はどちらも同じ。
  */
-import type { Database } from "better-sqlite3";
+import type { DbPort } from "../db/port/types.js";
 import type { ArticleEvent } from "./slack-article.js";
-import { createArticleInbox } from "./slack-receipt.js";
+import { createArticleInbox, type ArticleInbox } from "./slack-receipt.js";
 
 /** 監視チャンネルの投稿・編集の自動受付。 設定がオフの間は何も受け付けない (KF-10)。 */
 export function createAutoArticleInbox(
-  db: Database,
+  db: DbPort,
   scopes: readonly string[],
   watches: (team: string, channel: string) => boolean,
   enabled: () => boolean,
-) {
+): ArticleInbox {
   const inbox = createArticleInbox(db, scopes, watches);
-  return (...receipt: Parameters<typeof inbox>): void => {
-    if (enabled()) inbox(...receipt);
+  return async (...receipt) => {
+    if (enabled()) await inbox(...receipt);
   };
 }
 
@@ -34,13 +34,13 @@ export interface RequestedArticlePost {
  * 📚 で指定された投稿の受付 (KF-9)。 監視登録は要らない。 同じ投稿に何度付けても、
  * 自動受付で受け付け済みでも、受付と返信は増えない。
  */
-export function createRequestedArticleInbox(db: Database) {
+export function createRequestedArticleInbox(db: DbPort) {
   const inbox = createArticleInbox(db, [], () => true);
-  return (post: RequestedArticlePost, botUser: string | null): void => {
+  return async (post: RequestedArticlePost, botUser: string | null): Promise<void> => {
     const event: ArticleEvent = {
       channel: post.channel, ts: post.ts, thread_ts: post.thread,
       text: post.text, user: post.user, bot_id: post.botId,
     };
-    inbox(post.team, "reaction:" + post.ts, event, botUser, { oncePerMessage: true });
+    await inbox(post.team, "reaction:" + post.ts, event, botUser, { oncePerMessage: true });
   };
 }

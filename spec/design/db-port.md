@@ -400,7 +400,7 @@ muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、
 C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以降・C-7 で扱う):
 
 - 知識の流れの記事の受け箱 (Slack・Discord の `watchedChannels`・`createAutoArticleInbox`・`createRequestedArticleInbox`・`discordArticleFlow`・
-  `startThreadDelivery`)。
+  `startThreadDelivery`)。 (§13.1 で移した)
 - Discord の bot が同期で開く、チャットの外の repo (`MeetingLinkStore`・`DirectorRepo`・`UseCasesRepo`・`RequesterProfilesRepo`・
   `PrivateConsultationsRepo`・`PrivateChannelsRepo`・`ConsultationPublicationsRepo`・`AutoLoopRepository`・`HideoutRepo`・
   `BountyReportersRepo`・`HarnessAuditRepo`)。
@@ -457,9 +457,30 @@ C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以
 
 | 所 | 扱い |
 | --- | --- |
-| Slack のナレッジ処理の worker (`src/knowledge-flow/local-worker.ts`) | 本体の接続と同じく `secure_delete` と WAL の上限を付けた。口への載せ替えは C-7 (`src/knowledge-flow/` の部品が better-sqlite3 の接続を受け取り、本体の Slack の受付と共有しているため、部品ごと移す) |
+| Slack のナレッジ処理の worker (`src/knowledge-flow/local-worker.ts`) | 口で開く (`openExistingDbPort`。§13.1) |
 | Actio 同期の移行の道具 (`src/developer-tools/actio-sync-migration/legacy-state.ts`) | 書くので `secure_delete` を付けた。開発者の道具で、Postgres の版は C-7 で決める |
 | 同じ道具の読み取り (`sources.ts`) | 読み取り専用。C-7 で口の読み取りへ |
 | 旧い Excubitor の表を落とす道具 (`src/drop-obsolete-excubitor.ts`) | 消すとき (`--apply`) は `secure_delete` を付けた。SQLite だけの一回きりの道具なので Postgres の版は作らない |
 | AGY の使用量の読み取り (`src/cost/agy-usage-sqlite-worker.ts`) | 本体の DB ではない (外のツールの DB を読み取り専用で読む)。対象外 |
 
+
+## 13. C-5 の残り (C-7 の前提)
+
+C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キーの予算 (`src/org-budget/*`、止めた依頼者の印の照合・追加・期限の消去、
+`BEGIN IMMEDIATE` の予約) は別の作業で移すので、ここでは触らない。
+
+同期の判定へ値を渡す写しは `src/db/port/ordered-snapshot.ts` の部品で作る。読み直しに順番を付け (`orderedRefresh`。先に始めた遅い
+読み直しが後の結果を上書きしない)、定期の読み直し (`startSnapshotRefresh`) は前の回が終わっていなければ次の回を飛ばし、
+止めるときは走っている回を待つ。
+
+### 13.1 知識の流れ
+
+- `src/knowledge-flow/` の部品 (記事の受け箱・台帳・判断・スレッドへの返信・採用資料・Memoria への公開・レビューの画面・worker) と
+  Slack・Discord の受け口 (`discordArticleFlow`) を口へ移した。受付 (記事・受付・受付の返信)・判断 (`decide`)・分析の結果の記録は
+  それぞれ 1 つの書き込みのトランザクション。受付の返信の番号は `INSERT … RETURNING rowid` で受け取る。
+- 監視先と自動受付の設定 (`watchedChannels`) は口ごとに 1 つの写し。Slack・Discord の受信の振り分けは写しで同期に答える。
+  写しは作ったときに読み (`ready`)、自分の書き込みの後に読み直し、別のプロセス (core の API・Discord の bot・chat-worker の Slack の bot)
+  の書き込みは bot が動いている間 5 秒ごとに読み直して拾う。
+- 表は初回の利用で作る (C-7 で migration へ)。Slack・Discord の bot は起動時に台帳の表を用意する (`initializeLedger`)。
+- ナレッジ処理の worker (`local-worker.ts`) は本体が作った DB を `openExistingDbPort` で開く (migration は当てない。
+  `secure_delete`・WAL の上限・`busy_timeout` は本体と同じ)。

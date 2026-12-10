@@ -8,9 +8,16 @@
  * SRP: 期限と人単位の SQL だけ。 期間は src/retention/side-store-retention.ts。
  */
 
+import { dialectOf, type SqlDialect } from "../db/port/dialect.js";
 import type { DbPort } from "../db/port/types.js";
 
-const RELEASED = `active = 0 AND released_at IS NOT NULL AND json_extract(payload, '$.resourceRelease') = 'released'`;
+function released(d: SqlDialect): string {
+  return `active = 0 AND released_at IS NOT NULL AND ${d.jsonText("payload", "$.resourceRelease")} = 'released'`;
+}
+
+function ownerOf(d: SqlDialect): string {
+  return d.jsonText("payload", "$.binding.ownerId");
+}
 
 export const REDACTED_COLAB_OWNER = "redacted";
 
@@ -29,12 +36,12 @@ export class ColabJournalRetentionRepo {
 
   async deleteReleasedBefore(cutoffMs: number, limit: number): Promise<number> {
     return (await this.db.exec(
-      `DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE ${RELEASED} AND released_at < ? LIMIT ?)`, [cutoffMs, limit])).changes;
+      `DELETE FROM runs WHERE id IN (SELECT id FROM runs WHERE ${released(dialectOf(this.db))} AND released_at < ? LIMIT ?)`, [cutoffMs, limit])).changes;
   }
 
   async exportOwner(userId: string): Promise<ColabRunExport[]> {
     const rows = await this.db.query<{ payload: string; created_at: number; released_at: number | null; active: number }>(
-      `SELECT payload, created_at, released_at, active FROM runs WHERE json_extract(payload, '$.binding.ownerId') = ? ORDER BY created_at`,
+      `SELECT payload, created_at, released_at, active FROM runs WHERE ${ownerOf(dialectOf(this.db))} = ? ORDER BY created_at`,
       [userId]);
     return rows.map((row) => {
       const run = JSON.parse(row.payload) as { attemptId: string; taskReference: string; targetId: string; binding: { organizationId: string } };
@@ -48,12 +55,14 @@ export class ColabJournalRetentionRepo {
 
   /** 解放した行の依頼者を落とす。 動いている行は残し、 その数を返す。 */
   async eraseOwner(userId: string): Promise<{ erased: number; kept: number }> {
+    const d = dialectOf(this.db);
+    const redacted = d.jsonSet("payload", [{ path: "$.binding.ownerId", value: "?", type: "text" }]);
     const erased = (await this.db.exec(
-      `UPDATE runs SET payload = json_set(payload, '$.binding.ownerId', ?), owner_scope = ? || id
-        WHERE ${RELEASED} AND json_extract(payload, '$.binding.ownerId') = ?`,
+      `UPDATE runs SET payload = ${redacted}, owner_scope = CAST(? AS text) || id
+        WHERE ${released(d)} AND ${ownerOf(d)} = ?`,
       [REDACTED_COLAB_OWNER, `${REDACTED_COLAB_OWNER}:`, userId])).changes;
     const kept = await this.db.query<{ total: number }>(
-      `SELECT count(*) AS total FROM runs WHERE NOT (${RELEASED}) AND json_extract(payload, '$.binding.ownerId') = ?`, [userId]);
+      `SELECT count(*) AS total FROM runs WHERE NOT (${released(d)}) AND ${ownerOf(d)} = ?`, [userId]);
     return { erased, kept: Number(kept[0]?.total ?? 0) };
   }
 }

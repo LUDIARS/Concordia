@@ -8,6 +8,7 @@
  */
 
 import { queryOne } from "../db/port/db-port.js";
+import { dialectOf, type SqlDialect } from "../db/port/dialect.js";
 import type { DbPort } from "../db/port/types.js";
 import { eraseObservationAnswer } from "./redaction.js";
 import type { ObservationState } from "./state.js";
@@ -22,14 +23,16 @@ export interface ObservationAnswerExport {
   answered_at: number;
 }
 
-const BY_AUTHOR = `SELECT target, attempt, state FROM observation_runs
-  WHERE json_extract(state, '$.question.answer.authorId') = ? ORDER BY updated_at`;
+function byAuthor(dialect: SqlDialect): string {
+  return `SELECT target, attempt, state FROM observation_runs
+  WHERE ${dialect.jsonText("state", "$.question.answer.authorId")} = ? ORDER BY updated_at`;
+}
 
 export class ObservationPersonalDataRepo {
   constructor(private readonly db: DbPort) {}
 
   async exportAnswers(discordUserId: string): Promise<ObservationAnswerExport[]> {
-    const rows = await this.db.query<AnswerRow>(BY_AUTHOR, [discordUserId]);
+    const rows = await this.db.query<AnswerRow>(byAuthor(dialectOf(this.db)), [discordUserId]);
     return rows.flatMap((row) => {
       const state = JSON.parse(row.state) as ObservationState;
       const answer = state.question?.answer;
@@ -41,7 +44,7 @@ export class ObservationPersonalDataRepo {
 
   /** その人の回答の本文と回答者を落とす。 何度呼んでも同じ (2 回目は 0 件)。 */
   async eraseAnswers(discordUserId: string): Promise<number> {
-    const rows = await this.db.query<AnswerRow>(BY_AUTHOR, [discordUserId]);
+    const rows = await this.db.query<AnswerRow>(byAuthor(dialectOf(this.db)), [discordUserId]);
     let erased = 0;
     for (const row of rows) {
       erased += await this.db.transaction(async (tx) => {

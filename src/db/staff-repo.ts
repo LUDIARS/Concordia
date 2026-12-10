@@ -190,8 +190,8 @@ async function touchOn(db: DbQueryable, platform: StaffPlatform, userId: string,
     )
     VALUES (?, ?, ?, ?, 'staff', '', ?, ?, ?)
     ON CONFLICT(platform, platform_user_id) DO UPDATE SET
-      display_name  = CASE WHEN excluded.display_name  <> '' THEN excluded.display_name  ELSE display_name  END,
-      profile_name  = CASE WHEN excluded.profile_name  <> '' THEN excluded.profile_name  ELSE profile_name  END,
+      display_name  = CASE WHEN excluded.display_name  <> '' THEN excluded.display_name  ELSE staff_members.display_name  END,
+      profile_name  = CASE WHEN excluded.profile_name  <> '' THEN excluded.profile_name  ELSE staff_members.profile_name  END,
       last_seen_at  = excluded.last_seen_at
   `, [platform, userId, displayName, profileName, now, now, now]);
 }

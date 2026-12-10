@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
 
@@ -14,14 +15,14 @@ export async function publishApprovedArticle(db: DbQueryable, base: string, send
         FROM knowledge_flow_memoria_publications p
         JOIN knowledge_flow_jobs j ON j.article_id=p.article_id
         JOIN knowledge_flow_documents d ON d.article_id=p.article_id AND d.kind='knowledge'
-        WHERE p.remote_id IS NULL AND p.next_attempt<=unixepoch()
+        WHERE p.remote_id IS NULL AND p.next_attempt<=${dialectOf(db).epochSeconds()}
         ORDER BY p.next_attempt,p.article_id LIMIT 1`);
     if (!row) return;
     const endpoint = new URL("/api/ai/articles/imports/" + encodeURIComponent(row.publication_key), base);
     if (endpoint.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname))
         throw new Error("Local Memoria URL required");
-    const claim = await db.exec(`UPDATE knowledge_flow_memoria_publications SET next_attempt=unixepoch()+60
-        WHERE article_id=? AND remote_id IS NULL AND next_attempt<=unixepoch()`, [row.article_id]);
+    const claim = await db.exec(`UPDATE knowledge_flow_memoria_publications SET next_attempt=${dialectOf(db).epochSeconds()}+60
+        WHERE article_id=? AND remote_id IS NULL AND next_attempt<=${dialectOf(db).epochSeconds()}`, [row.article_id]);
     if (!claim.changes) return;
     const page = JSON.parse(row.page) as { title: string; url: string };
     const response = await send(endpoint, { method: "PUT", redirect: "error", signal: AbortSignal.timeout(10000),

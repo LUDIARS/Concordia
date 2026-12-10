@@ -16,7 +16,7 @@ export class ModelRoleRepo {
       .map((row) => JSON.parse(row.snapshot_json) as RoleSnapshot);
   }
   async seed(snapshot: RoleSnapshot): Promise<void> {
-    await this.db.exec("INSERT OR IGNORE INTO model_role_snapshots(provider,role,revision,snapshot_json) VALUES(?,?,?,?)", [snapshot.provider, snapshot.role, snapshot.revision, JSON.stringify(snapshot)]);
+    await this.db.exec("INSERT INTO model_role_snapshots(provider,role,revision,snapshot_json) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", [snapshot.provider, snapshot.role, snapshot.revision, JSON.stringify(snapshot)]);
   }
   async refreshStatus(): Promise<{day:string;status:string;attempts:number;reason:string | null} | null> {
     return (await queryOne<{day:string;status:string;attempts:number;reason:string | null}>(this.db, "SELECT day,status,attempts,reason FROM model_refresh_days ORDER BY day DESC LIMIT 1")) ?? null;
@@ -43,7 +43,7 @@ export class ModelRoleRepo {
   }
   claim(day: string, owner: string, nowMs: number, leaseMs: number): Promise<boolean> {
     return inWriteTransaction(this.db, async (tx) => {
-      await tx.exec("INSERT OR IGNORE INTO model_refresh_days(day,status,owner,lease_until,attempts) VALUES(?,'pending','',0,0)", [day]);
+      await tx.exec("INSERT INTO model_refresh_days(day,status,owner,lease_until,attempts) VALUES(?,'pending','',0,0) ON CONFLICT DO NOTHING", [day]);
       return (await tx.exec("UPDATE model_refresh_days SET owner=?,lease_until=?,status='running',attempts=attempts+1 WHERE day=? AND status!='done' AND lease_until<=? AND attempts<3", [owner, nowMs + leaseMs, day, nowMs])).changes === 1;
     });
   }

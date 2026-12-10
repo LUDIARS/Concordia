@@ -49,7 +49,7 @@ export function applyProjectNotificationSeeds(
     "UPDATE project_codes SET deploy_notification = ? WHERE code = ? COLLATE BINARY AND project = ? COLLATE NOCASE AND deploy_notification IS NULL",
   );
   const release = db.prepare(
-    "UPDATE project_codes SET release_notification = ? WHERE code = ? COLLATE BINARY AND project = ? COLLATE NOCASE AND release_notification IS NULL",
+    "UPDATE project_codes SET release_notification = ? WHERE code = ? AND project = ? AND release_notification IS NULL",
   );
   for (const seed of seeds) {
     deploy.run(JSON.stringify(seed.deploy), seed.code, seed.project);

@@ -54,10 +54,10 @@ export class SqlitePublicationStore implements PublicationStore {
   }
   async reconcile(row: Publication, receipt: Receipt, now: number): Promise<boolean> {
     return (await this.db.exec(`UPDATE ai_note_publications SET status = 'sent', receipt_json = ?, error_code = NULL,
-      resolution = 'verified_remote_message', updated_at = ? WHERE article_id = ? AND target_key = ? AND status = 'unknown' AND attempt_id IS ?`, [JSON.stringify(receipt), now, row.article_id, row.target_key, row.attempt_id])).changes === 1;
+      resolution = 'verified_remote_message', updated_at = ? WHERE article_id = ? AND target_key = ? AND status = 'unknown' AND attempt_id IS NOT DISTINCT FROM ?`, [JSON.stringify(receipt), now, row.article_id, row.target_key, row.attempt_id])).changes === 1;
   }
   async confirmAbsent(row: Publication, reason: string, now: number): Promise<boolean> {
     return (await this.db.exec(`UPDATE ai_note_publications SET status = 'failed', error_code = 'human_confirmed_absent', resolution = ?, updated_at = ?
-      WHERE article_id = ? AND target_key = ? AND status = 'unknown' AND attempt_id IS ?`, [reason, now, row.article_id, row.target_key, row.attempt_id])).changes === 1;
+      WHERE article_id = ? AND target_key = ? AND status = 'unknown' AND attempt_id IS NOT DISTINCT FROM ?`, [reason, now, row.article_id, row.target_key, row.attempt_id])).changes === 1;
   }
 }

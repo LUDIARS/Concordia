@@ -1,5 +1,6 @@
 import type { DbQueryable } from "../../db/port/types.js";
 import { queryOne } from "../../db/port/db-port.js";
+import { dialectOf } from "../../db/port/dialect.js";
 import type { KaizenDay, KaizenFacts } from "../agent-jobs/kaizen-daily.js";
 import type { CronJobDefinition } from "../cron-jobs.js";
 
@@ -9,8 +10,9 @@ export function createKaizenFactsReader(db: DbQueryable, jobs: readonly CronJobD
     callNames: JSON.stringify([...new Set(jobs.map((job) => job.call_name))]),
     jobNames: JSON.stringify(jobs.map((job) => job.name)),
   };
+  const d = dialectOf(db);
   const failedRunsSql = `
-    SELECT CASE WHEN call_name IN (SELECT value FROM json_each(?)) THEN call_name ELSE 'other' END AS call_name,
+    SELECT CASE WHEN call_name IN (${d.jsonEachText()}) THEN call_name ELSE 'other' END AS call_name,
       CASE WHEN status = 'spawn_failed' THEN 'spawn_failed'
            WHEN error IS NULL OR trim(error) = '' THEN 'unspecified'
            WHEN lower(error) LIKE '%timeout%' OR lower(error) LIKE '%timed out%' THEN 'timeout'
@@ -24,18 +26,18 @@ export function createKaizenFactsReader(db: DbQueryable, jobs: readonly CronJobD
   `;
   const failedJobsSql = `
     WITH failures(job) AS (
-      SELECT substr(triggered_by, 6, instr(substr(triggered_by, 6) || ':', ':') - 1)
+      SELECT substr(triggered_by, 6, ${d.position("substr(triggered_by, 6) || ':'", "':'")} - 1)
       FROM delegation_runs
       WHERE status IN ('failed', 'spawn_failed') AND finished_at >= ? AND finished_at < ?
-        AND triggered_by GLOB 'cron:*'
+        AND substr(triggered_by, 1, 5) = 'cron:'
       UNION ALL
-      SELECT json_extract(params, '$.job')
+      SELECT ${d.jsonText("params", "$.job")}
       FROM agent_instructions
       WHERE status = 'failed' AND finished_at >= ? AND finished_at < ?
-        AND json_valid(params) AND json_extract(params, '$.dedupe_key') GLOB 'cron:*'
+        AND ${d.jsonValid("params")} AND substr(${d.jsonText("params", "$.dedupe_key")}, 1, 5) = 'cron:'
     )
     SELECT job, count(*) AS count FROM failures
-    WHERE job IN (SELECT value FROM json_each(?))
+    WHERE job IN (${d.jsonEachText()})
     GROUP BY job ORDER BY count DESC, job
   `;
   const waitingSql = `
@@ -47,7 +49,7 @@ export function createKaizenFactsReader(db: DbQueryable, jobs: readonly CronJobD
     SELECT kind, count(*) AS count FROM session_events
     WHERE ts >= ? AND ts < ?
       AND (kind = 'harness.task_branch.repeated_denial'
-        OR (kind = 'push_hook_decision' AND json_valid(payload) AND json_extract(payload, '$.allowed') = 0))
+        OR (kind = 'push_hook_decision' AND ${d.jsonValid("payload")} AND ${d.jsonBoolean("payload", "$.allowed")} = 0))
     GROUP BY kind ORDER BY count DESC, kind
   `;
   const requeuesSql = `

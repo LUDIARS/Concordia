@@ -20,6 +20,7 @@
  * retention-expiry-repo。
  */
 
+import { dialectOf } from "./port/dialect.js";
 import { inWriteTransaction, queryOne } from "./port/db-port.js";
 import { hasTable } from "./port/schema-introspection.js";
 import type { DbQueryable } from "./port/types.js";
@@ -158,11 +159,12 @@ export class PersonalDataRepo {
       args: ids.map((id) => `%"${key}":"discord:%:${id}"%`),
     });
 
+    const d = dialectOf(this.db);
     await inWriteTransaction(this.db, async (tx) => {
       counts.chat_messages = (await tx.exec(
-        `UPDATE chat_messages SET text = '', metadata = ${markRedacted("metadata")}
-          WHERE json_valid(metadata) AND json_extract(metadata, '$.discord_message_id') IN (${placeholders})
-            AND (text <> '' OR json_extract(metadata, '$.redacted') IS NULL)`,
+        `UPDATE chat_messages SET text = '', metadata = ${markRedacted(d, "metadata")}
+          WHERE ${d.jsonValid("metadata")} AND ${d.jsonText("metadata", "$.discord_message_id")} IN (${placeholders})
+            AND (text <> '' OR ${d.jsonText("metadata", "$.redacted")} IS NULL)`,
         [REDACTED_SOURCE_DELETED, now, ...ids],
       )).changes;
 
@@ -215,9 +217,10 @@ export class PersonalDataRepo {
     }
     const hmacs = this.requesterHmacs(platform, userId);
     const db = this.db;
+    const d = dialectOf(db);
     stores.chat_messages = await db.query(
       `SELECT id, channel, session_id, author_label, ts, text, in_reply_to, metadata FROM chat_messages
-        WHERE json_valid(metadata) AND json_extract(metadata, '$.${platform}_user_id') = ? ORDER BY id`,
+        WHERE ${d.jsonValid("metadata")} AND ${d.jsonText("metadata", `$.${platform}_user_id`)} = ? ORDER BY id`,
       [userId],
     );
     for (const { id } of await personSessionMessages(db, platform, userId)) {
@@ -244,8 +247,9 @@ export class PersonalDataRepo {
       stores[table] = await db.query(`SELECT * FROM ${table} WHERE platform = ? AND platform_user_id = ?`, [platform, userId]);
     }
     stores.bounty_reporters = await db.query(
-      `SELECT r.*, (SELECT json_group_array(json_object('id', b.id, 'what_happened', b.what_happened, 'repro_steps', b.repro_steps,
-                                                       'status', b.status, 'received_at', b.received_at))
+      `SELECT r.*, (SELECT ${d.jsonGroupArrayObject([
+                        ["id", "b.id"], ["what_happened", "b.what_happened"], ["repro_steps", "b.repro_steps"],
+                        ["status", "b.status"], ["received_at", "b.received_at"]])}
                       FROM bounty_reports b WHERE b.reporter_id = r.id) AS reports
          FROM bounty_reporters r WHERE r.platform = ? AND r.platform_user_id = ?`,
       [platform, userId],
@@ -290,6 +294,7 @@ export class PersonalDataRepo {
     // HMAC は DB の外で作る (トランザクションの中では DB しか待たない)。
     const hmacs = platform === "github" ? null : this.requesterHmacs(platform, userId);
     return await inWriteTransaction(this.db, async (tx): Promise<PersonEraseReport> => {
+      const d = dialectOf(tx);
       const counts = emptyCounts();
       if (platform === "github") {
         counts.github_actors = (await tx.exec(`DELETE FROM github_actors WHERE login = ?`, [userId])).changes;
@@ -297,8 +302,8 @@ export class PersonalDataRepo {
         return { counts, retained: [], incomplete: [] };
       }
       counts.chat_messages = (await tx.exec(
-        `UPDATE chat_messages SET text = '', author_label = '', metadata = ${markRedacted("metadata", CHAT_ID_PATHS)}
-          WHERE json_valid(metadata) AND json_extract(metadata, '$.${platform}_user_id') = ?`,
+        `UPDATE chat_messages SET text = '', author_label = '', metadata = ${markRedacted(d, "metadata", CHAT_ID_PATHS)}
+          WHERE ${d.jsonValid("metadata")} AND ${d.jsonText("metadata", `$.${platform}_user_id`)} = ?`,
         [REDACTED_PERSON_ERASED, now, userId],
       )).changes;
       counts.session_messages = await redactSessionMessages(tx,
@@ -343,8 +348,8 @@ export class PersonalDataRepo {
       }
       for (const row of await personSessions(tx, platform, userId)) {
         counts.sessions += (await tx.exec(
-          `UPDATE sessions SET metadata = json_remove(metadata, ${row.paths.map(() => "?").join(", ")}) WHERE id = ?`,
-          [...row.paths, row.id],
+          `UPDATE sessions SET metadata = ${d.jsonRemoveParams("metadata", row.paths.length)} WHERE id = ?`,
+          [...row.paths.map((path) => d.jsonPathParam(path)), row.id],
         )).changes;
       }
       counts.consult_intake_vouchers = (await tx.exec(
@@ -408,10 +413,11 @@ async function redactSessionMessages(
   tx: DbQueryable, ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {},
 ): Promise<number> {
   // 人単位の削除では発言者名と inject_source (platform のユーザー ID・メッセージ ID) も落とす。
-  const metadata = options.erasePerson ? markRedacted("metadata", SESSION_MESSAGE_ID_PATHS) : markRedacted("metadata");
+  const d = dialectOf(tx);
+  const metadata = options.erasePerson ? markRedacted(d, "metadata", SESSION_MESSAGE_ID_PATHS) : markRedacted(d, "metadata");
   const sql = `UPDATE session_messages
         SET content = '', embeds = NULL, attachments = NULL,
-            author_label = CASE WHEN ? THEN '' ELSE author_label END,
+            author_label = CASE WHEN CAST(? AS INTEGER) = 1 THEN '' ELSE author_label END,
             metadata = ${metadata}
       WHERE id = ?`;
   let changed = 0;
@@ -423,12 +429,15 @@ async function redactInjectEvents(
   tx: DbQueryable, ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {},
 ): Promise<number> {
   // 人単位の削除では source に入った platform ID も落とす (発言単位の削除では誰の発言かの参照は残す)。
+  const d = dialectOf(tx);
+  const payload = `CASE WHEN ${d.jsonValid("payload")} THEN payload ELSE '{}' END`;
   const sql = `UPDATE session_events
-        SET payload = json_set(
-              CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,
-              '$.text', '', '$.source', CASE WHEN ? THEN 'redacted' ELSE json_extract(payload, '$.source') END,
-              '$.redacted', COALESCE(json_extract(payload, '$.redacted'), ?),
-              '$.redacted_at', COALESCE(json_extract(payload, '$.redacted_at'), ?))
+        SET payload = ${d.jsonSet(payload, [
+          { path: "$.text", value: "''", type: "text" },
+          { path: "$.source", value: `CASE WHEN CAST(? AS INTEGER) = 1 THEN 'redacted' ELSE ${d.jsonText("payload", "$.source")} END`, type: "text" },
+          { path: "$.redacted", value: `COALESCE(${d.jsonText("payload", "$.redacted")}, ?)`, type: "text" },
+          { path: "$.redacted_at", value: `COALESCE(${d.jsonNumber("payload", "$.redacted_at")}, ?)`, type: "bigint" },
+        ])}
       WHERE id = ?`;
   let changed = 0;
   for (const id of ids) changed += (await tx.exec(sql, [options.erasePerson ? 1 : 0, reason, now, id])).changes;

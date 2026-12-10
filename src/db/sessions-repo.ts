@@ -9,7 +9,10 @@
 
 import { endDiscordSessionChannelsOn } from "./discord-repo.js";
 import { clampListLimit, clampListOffset } from "./list-limit.js";
-import { listDelegationSessionsForRuns, type DelegationRunLinkTarget } from "./delegation-session-links-query.js";
+import {
+  delegationCallNameExpr, delegationRunIdExpr, listDelegationSessionsForRuns, type DelegationRunLinkTarget,
+} from "./delegation-session-links-query.js";
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable, DbValue } from "./port/types.js";
 import { inWriteTransaction } from "./port/write-transaction.js";
@@ -205,22 +208,12 @@ export class SessionsRepo {
     return this.db.query<SessionRow>(
       `SELECT * FROM sessions
        WHERE id = ?
-          OR CASE WHEN json_valid(metadata) THEN
-            (
-              CASE WHEN json_type(metadata, '$.delegation_run_id') = 'text'
-                THEN NULLIF(trim(json_extract(metadata, '$.delegation_run_id')), '')
-              END = ?
-              OR (
-                CASE WHEN json_type(metadata, '$.delegation_run_id') = 'text'
-                  THEN NULLIF(trim(json_extract(metadata, '$.delegation_run_id')), '')
-                END IS NULL
-                AND CASE WHEN json_type(metadata, '$.delegation_call_name') = 'text'
-                  THEN NULLIF(trim(json_extract(metadata, '$.delegation_call_name')), '')
-                END = ?
-                AND started_at BETWEEN ? AND ?
-              )
-            )
-          ELSE 0 END
+          OR ${delegationRunIdExpr(this.db.kind)} = ?
+          OR (
+            ${delegationRunIdExpr(this.db.kind)} IS NULL
+            AND ${delegationCallNameExpr(this.db.kind)} = ?
+            AND started_at BETWEEN ? AND ?
+          )
        ORDER BY started_at DESC`,
       [
         input.childSessionId,
@@ -384,9 +377,9 @@ export class SessionsRepo {
    */
   async clearConsultApiStartupTask(cutoffSec: number): Promise<number> {
     const { changes } = await this.db.exec(
-      `UPDATE sessions SET metadata = json_remove(metadata, '$.discord_startup_task')
-       WHERE provider = 'consult-api' AND started_at < ? AND json_valid(metadata)
-         AND json_extract(metadata, '$.discord_startup_task') IS NOT NULL`,
+      `UPDATE sessions SET metadata = ${dialectOf(this.db).jsonRemove("metadata", ["$.discord_startup_task"])}
+       WHERE provider = 'consult-api' AND started_at < ? AND ${dialectOf(this.db).jsonValid("metadata")}
+         AND ${dialectOf(this.db).jsonText("metadata", "$.discord_startup_task")} IS NOT NULL`,
       [cutoffSec],
     );
     return changes;
@@ -396,10 +389,10 @@ export class SessionsRepo {
   listWithMetadataKey(key: string): Promise<SessionRow[]> {
     return this.db.query<SessionRow>(
       `SELECT * FROM sessions
-       WHERE json_valid(metadata)
-         AND json_extract(metadata, ?) IS NOT NULL
+       WHERE ${dialectOf(this.db).jsonValid("metadata")}
+         AND ${dialectOf(this.db).jsonTextAtParam("metadata", "?")} IS NOT NULL
        ORDER BY started_at DESC`,
-      [`$.${key}`],
+      [dialectOf(this.db).jsonPathParam(`$.${key}`)],
     );
   }
 
@@ -410,9 +403,9 @@ export class SessionsRepo {
        WHERE status = 'ended'
          AND last_seen_at < ?
          AND ws_clients = 0
-         AND json_valid(metadata)
-         AND json_extract(metadata, ?) IS NOT NULL`,
-      [cutoff, `$.${key}`],
+         AND ${dialectOf(this.db).jsonValid("metadata")}
+         AND ${dialectOf(this.db).jsonTextAtParam("metadata", "?")} IS NOT NULL`,
+      [cutoff, dialectOf(this.db).jsonPathParam(`$.${key}`)],
     );
   }
 
@@ -428,10 +421,9 @@ export class SessionsRepo {
     return this.db.query<SessionRow>(
       `SELECT * FROM sessions
        WHERE status = 'ended'
-         AND json_valid(metadata)
-         AND json_extract(metadata, ?) IS NOT NULL
-         AND json_extract(metadata, ?) < ?`,
-      [`$.${key}`, `$.${key}`, cutoff],
+         AND ${dialectOf(this.db).jsonValid("metadata")}
+         AND ${dialectOf(this.db).jsonNumber("metadata", `$.${key}`)} < ?`,
+      [cutoff],
     );
   }
 

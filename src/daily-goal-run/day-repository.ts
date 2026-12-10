@@ -59,7 +59,7 @@ export class DailyGoalDayRepository {
 
   async ensure(date: string, now: number): Promise<DailyGoalDay> {
     await this.schema();
-    await this.db.exec("INSERT OR IGNORE INTO daily_goal_days (business_date, updated_at) VALUES (?, ?)", [date, now]);
+    await this.db.exec("INSERT INTO daily_goal_days (business_date, updated_at) VALUES (?, ?) ON CONFLICT DO NOTHING", [date, now]);
     return (await this.get(date))!;
   }
   async get(date: string): Promise<DailyGoalDay | null> {

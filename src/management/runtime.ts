@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { queryOne } from "../db/port/db-port.js";
 import type { DbPort } from "../db/port/types.js";
@@ -77,7 +78,7 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
         const path = deps.projectByCode(code)?.repo_path?.replace(/\\/g, "/");
         if (!path) continue;
         const rows = await deps.db.query<LiveSession>(`SELECT id, target_project AS project, branch, current_task FROM sessions
-          WHERE status = 'active' AND (repo_path = ? OR repo_path LIKE ?) ORDER BY last_seen_at DESC LIMIT 20`, [path, `${path}/%`]);
+          WHERE status = 'active' AND (repo_path = ? OR lower(repo_path) LIKE lower(?)) ORDER BY last_seen_at DESC LIMIT 20`, [path, `${path}/%`]);
         found.push(...rows.map((row) => ({ ...row, project: row.project ?? code, current_task: row.current_task?.slice(0, 300) ?? null })));
       }
       return found;
@@ -122,7 +123,7 @@ export function createManagementRuntime(deps: ManagementRuntimeDeps): Management
     isBlocked: deps.isBlocked,
     launch,
     findSessionBySpawnId: (spawnId) => queryOne<{ id: string }>(deps.db,
-      "SELECT id FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1", [spawnId]),
+      `SELECT id FROM sessions WHERE ${dialectOf(deps.db).jsonText("metadata", "$.concordia_spawn_id")} = ? LIMIT 1`, [spawnId]),
     isSessionEnded: async (sessionId) => {
       const row = await queryOne<{ status: string }>(deps.db, "SELECT status FROM sessions WHERE id = ?", [sessionId]);
       return row ? ENDED_STATUSES.has(row.status) : null;

@@ -7,10 +7,16 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1・§7.4
  */
+import { dialectOf, type SqlDialect } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable } from "./port/types.js";
 
 const ORG_KEY_PROVIDERS = ["consult-api"] as const;
+
+/** metadata が JSON のときだけ読む (SQLite の json_extract は JSON でない値で失敗する)。 */
+function guardedText(d: SqlDialect, path: string): string {
+  return `(CASE WHEN ${d.jsonValid("metadata")} THEN ${d.jsonText("metadata", path)} END)`;
+}
 
 export class OrgBudgetSessionsRepo {
   constructor(private readonly db: DbQueryable) {}
@@ -19,8 +25,8 @@ export class OrgBudgetSessionsRepo {
     const placeholders = ORG_KEY_PROVIDERS.map(() => "?").join(", ");
     const row = await queryOne<{ n: number }>(this.db, `
       SELECT COUNT(*) AS n FROM sessions
-      WHERE status = 'active' AND provider IN (${placeholders}) AND (CASE WHEN json_valid(metadata) THEN json_extract(metadata, ?) END) = ?
-    `, [...ORG_KEY_PROVIDERS, path, value]);
+      WHERE status = 'active' AND provider IN (${placeholders}) AND ${guardedText(dialectOf(this.db), path)} = ?
+    `, [...ORG_KEY_PROVIDERS, value]);
     return Number(row?.n ?? 0);
   }
 
@@ -37,9 +43,9 @@ export class OrgBudgetSessionsRepo {
     const placeholders = ORG_KEY_PROVIDERS.map(() => "?").join(", ");
     const rows = await this.db.query<{ company_id: string; n: number }>(`
       SELECT company_id, COUNT(*) AS n FROM (
-        SELECT CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.consult_api.org_budget.company_id') END AS company_id
+        SELECT ${guardedText(dialectOf(this.db), "$.consult_api.org_budget.company_id")} AS company_id
         FROM sessions WHERE status = 'active' AND provider IN (${placeholders})
-      ) WHERE company_id IS NOT NULL GROUP BY company_id
+      ) AS active_sessions WHERE company_id IS NOT NULL GROUP BY company_id
     `, [...ORG_KEY_PROVIDERS]);
     return new Map(rows.map((row) => [row.company_id, Number(row.n)]));
   }

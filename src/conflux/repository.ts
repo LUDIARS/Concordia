@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import { inWriteTransaction, queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
 import type { BuildJob, HookEvent } from "./models.js";
@@ -34,8 +35,9 @@ export class ConfluxRepository {
       return await queryOne<{ id: string; status: string }>(this.db, "SELECT id, status FROM sessions WHERE id = ?", [receipt.session_id])
         ?? { id: receipt.session_id, status: "unavailable" };
     }
+    const spawnId = dialectOf(this.db).jsonText("metadata", "$.concordia_spawn_id");
     const found = await queryOne<{ id: string; status: string }>(this.db, `
-      SELECT id, status FROM sessions WHERE json_extract(metadata, '$.concordia_spawn_id') = ? LIMIT 1
+      SELECT id, status FROM sessions WHERE ${spawnId} = ? LIMIT 1
     `, [receipt.enrollment_id]);
     if (found) {
       await this.db.exec("UPDATE conflux_spawn_receipts SET session_id = ? WHERE run_id = ? AND session_id IS NULL",

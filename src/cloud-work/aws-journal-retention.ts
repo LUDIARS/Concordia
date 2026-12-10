@@ -16,11 +16,18 @@
  * SRP: 期限と人単位の SQL だけ。 期間は src/retention/side-store-retention.ts。
  */
 
+import { dialectOf, type SqlDialect } from "../db/port/dialect.js";
 import type { DbPort } from "../db/port/types.js";
 
 /** 解放を確かめた行の条件 (active と payload の両方で確かめる)。 */
-const RELEASED = `active = 0 AND released_at IS NOT NULL
-  AND (json_extract(payload, '$.refusal') IS NOT NULL OR json_extract(payload, '$.job.release') IN ('confirmed', 'not_allocated'))`;
+function released(d: SqlDialect): string {
+  return `active = 0 AND released_at IS NOT NULL
+  AND (${d.jsonText("payload", "$.refusal")} IS NOT NULL OR ${d.jsonText("payload", "$.job.release")} IN ('confirmed', 'not_allocated'))`;
+}
+
+function ownerOf(d: SqlDialect): string {
+  return d.jsonText("payload", "$.owner.userId");
+}
 
 export const REDACTED_OWNER = "redacted";
 
@@ -39,16 +46,17 @@ export class AwsJournalRetentionRepo {
   constructor(private readonly db: DbPort) {}
 
   async clearInputsReleasedBefore(cutoffMs: number, limit: number): Promise<number> {
+    const d = dialectOf(this.db);
     return (await this.db.exec(
-      `UPDATE aws_runs SET payload = json_remove(payload, '$.inputs', '$.request') WHERE id IN (
-         SELECT id FROM aws_runs WHERE ${RELEASED} AND released_at < ?
-           AND (json_type(payload, '$.inputs') IS NOT NULL OR json_type(payload, '$.request') IS NOT NULL) LIMIT ?)`,
+      `UPDATE aws_runs SET payload = ${d.jsonRemove("payload", ["$.inputs", "$.request"])} WHERE id IN (
+         SELECT id FROM aws_runs WHERE ${released(d)} AND released_at < ?
+           AND (${d.jsonHas("payload", "$.inputs")} OR ${d.jsonHas("payload", "$.request")}) LIMIT ?)`,
       [cutoffMs, limit])).changes;
   }
 
   async deleteReleasedBefore(cutoffMs: number, limit: number): Promise<number> {
     return (await this.db.exec(
-      `DELETE FROM aws_runs WHERE id IN (SELECT id FROM aws_runs WHERE ${RELEASED} AND released_at < ? LIMIT ?)`,
+      `DELETE FROM aws_runs WHERE id IN (SELECT id FROM aws_runs WHERE ${released(dialectOf(this.db))} AND released_at < ? LIMIT ?)`,
       [cutoffMs, limit])).changes;
   }
 
@@ -59,7 +67,7 @@ export class AwsJournalRetentionRepo {
 
   async exportOwner(userId: string): Promise<AwsRunExport[]> {
     const rows = await this.db.query<{ payload: string; created_at: number; released_at: number | null; active: number }>(
-      `SELECT payload, created_at, released_at, active FROM aws_runs WHERE json_extract(payload, '$.owner.userId') = ? ORDER BY created_at`,
+      `SELECT payload, created_at, released_at, active FROM aws_runs WHERE ${ownerOf(dialectOf(this.db))} = ? ORDER BY created_at`,
       [userId]);
     return rows.map((row) => {
       const run = JSON.parse(row.payload) as {
@@ -75,12 +83,15 @@ export class AwsJournalRetentionRepo {
 
   /** 解放を確かめた行の依頼者を落とす。 動いている行は残し、 その数を返す (解放の後の掃除か、 もう一度の削除で消える)。 */
   async eraseOwner(userId: string): Promise<{ erased: number; kept: number }> {
+    const d = dialectOf(this.db);
+    const redacted = d.jsonSet("payload", [
+      { path: "$.owner.userId", value: "?", type: "text" }, { path: "$.sessionId", value: "?", type: "text" }]);
     const erased = (await this.db.exec(
-      `UPDATE aws_runs SET payload = json_set(payload, '$.owner.userId', ?, '$.sessionId', ?)
-        WHERE ${RELEASED} AND json_extract(payload, '$.owner.userId') = ?`,
+      `UPDATE aws_runs SET payload = ${redacted}
+        WHERE ${released(d)} AND ${ownerOf(d)} = ?`,
       [REDACTED_OWNER, REDACTED_OWNER, userId])).changes;
     const kept = await this.db.query<{ total: number }>(
-      `SELECT count(*) AS total FROM aws_runs WHERE NOT (${RELEASED}) AND json_extract(payload, '$.owner.userId') = ?`, [userId]);
+      `SELECT count(*) AS total FROM aws_runs WHERE NOT (${released(d)}) AND ${ownerOf(d)} = ?`, [userId]);
     return { erased, kept: Number(kept[0]?.total ?? 0) };
   }
 }

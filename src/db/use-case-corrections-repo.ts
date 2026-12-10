@@ -67,7 +67,7 @@ export class UseCaseCorrectionsRepo {
     const where = ["use_case_id = ?"];
     const args: DbValue[] = [useCaseId];
     if (options.subsidiaryId !== undefined) {
-      where.push("subsidiary_id IS ?");
+      where.push("subsidiary_id IS NOT DISTINCT FROM ?");
       args.push(options.subsidiaryId);
     }
     if (!options.includeInactive) where.push("active = 1");
@@ -78,7 +78,7 @@ export class UseCaseCorrectionsRepo {
   async listForLaunch(useCaseId: string, subsidiaryId: string | null, limit: number): Promise<CorrectionRow[]> {
     return await this.db.query<CorrectionRow>(`
       SELECT * FROM use_case_corrections
-      WHERE use_case_id = ? AND subsidiary_id IS ? AND active = 1
+      WHERE use_case_id = ? AND subsidiary_id IS NOT DISTINCT FROM ? AND active = 1
       ORDER BY created_at DESC, id DESC
       LIMIT ?
     `, [useCaseId, subsidiaryId, limit]);

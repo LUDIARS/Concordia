@@ -9,6 +9,7 @@
  * SRP: 読み出しと SearchDoc への変換だけ。 タグの付与は tagger.ts。
  */
 
+import { dialectOf } from "../db/port/dialect.js";
 import { createHash } from "node:crypto";
 import { hasTable } from "../db/port/schema-introspection.js";
 import type { DbQueryable } from "../db/port/types.js";
@@ -78,7 +79,7 @@ async function notionDocs(db: DbQueryable, rootIds?: readonly string[]): Promise
   const rows = await db.query<{
       page_id: string; title: string; url: string | null; path: string | null; summary: string | null; keywords: string | null;
     }>(`SELECT page_id, title, url, path, summary, keywords FROM notion_map_pages
-    ${rootIds ? "WHERE root_id IN (SELECT value FROM json_each(?))" : ""} ORDER BY page_id`, (rootIds ? [JSON.stringify(rootIds)] : []));
+    ${rootIds ? `WHERE root_id IN (${dialectOf(db).jsonEachText()})` : ""} ORDER BY page_id`, (rootIds ? [JSON.stringify(rootIds)] : []));
   const readCachedChunks = Boolean(rootIds) && await hasTable(db, "chat_knowledge_chunks");
   const docs: CorpusDoc[] = [];
   for (const row of rows) {

@@ -1,3 +1,4 @@
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbQueryable } from "./port/types.js";
 
@@ -119,7 +120,8 @@ export class CostOneShotCallsRepo {
     return this.db.query<CostOneShotListRow>(
         `SELECT id, ts, service, provider, command, model, cwd,
                 CASE WHEN prompt <> '' THEN LENGTH(prompt)
-                     WHEN json_valid(metadata_json) THEN COALESCE(json_extract(metadata_json, '$.prompt_chars'), 0)
+                     WHEN ${dialectOf(this.db).jsonValid("metadata_json")}
+                       THEN COALESCE(${dialectOf(this.db).jsonNumber("metadata_json", "$.prompt_chars")}, 0)
                      ELSE 0 END AS prompt_chars,
                 status, exit_code, duration_ms,
                 input_tokens, output_tokens, total_tokens, cost_usd, metadata_json
@@ -138,10 +140,10 @@ export class CostOneShotCallsRepo {
   async clearPromptsOlderThan(cutoffMs: number, limit: number, nowMs: number = Date.now()): Promise<number> {
     const r = await this.db.exec(
         `UPDATE cost_one_shot_calls
-            SET metadata_json = json_set(
-                  CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END,
-                  '$.prompt_chars', LENGTH(prompt),
-                  '$.prompt_cleared_at', ?),
+            SET metadata_json = ${dialectOf(this.db).jsonSet(
+                  `CASE WHEN ${dialectOf(this.db).jsonValid("metadata_json")} THEN metadata_json ELSE '{}' END`, [
+                    { path: "$.prompt_chars", value: "LENGTH(prompt)", type: "bigint" },
+                    { path: "$.prompt_cleared_at", value: "?", type: "bigint" }])},
                 prompt = ''
           WHERE id IN (
             SELECT id FROM cost_one_shot_calls

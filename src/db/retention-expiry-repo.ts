@@ -13,6 +13,7 @@
  * SRP: 期限切れの SQL だけ。 期限の計算と繰り返しは retention-sweep。
  */
 
+import { dialectOf } from "./port/dialect.js";
 import { jsonOrEmpty, markRedacted, REDACTED_RETENTION } from "./personal-data-sql.js";
 import { hasTable } from "./port/schema-introspection.js";
 import type { DbParams, DbQueryable } from "./port/types.js";
@@ -34,11 +35,12 @@ export class RetentionExpiryRepo {
    * 引用するため)。 本文が空でも、 まだ印の無い行は印を付ける (添付だけの発言の扱いを揃える)。
    */
   async redactChatBodies(cutoffMs: number, limit: number, nowMs: number): Promise<number> {
+    const d = dialectOf(this.db);
     return this.changed(
-      `UPDATE chat_messages SET text = '', metadata = ${markRedacted("metadata")}
+      `UPDATE chat_messages SET text = '', metadata = ${markRedacted(d, "metadata")}
         WHERE id IN (
           SELECT id FROM chat_messages
-           WHERE ts < ? AND (text <> '' OR json_extract(${jsonOrEmpty("metadata")}, '$.redacted') IS NULL)
+           WHERE ts < ? AND (text <> '' OR ${d.jsonText(jsonOrEmpty(d, "metadata"), "$.redacted")} IS NULL)
            ORDER BY id LIMIT ?)`,
       [REDACTED_RETENTION, Math.floor(nowMs), toSec(cutoffMs), limit],
     );
@@ -46,13 +48,13 @@ export class RetentionExpiryRepo {
 
   /** chat_messages の metadata に残る platform の ID (発言者・メッセージ)。 メタデータの保存期間で落とす。 */
   async stripChatIds(cutoffMs: number, limit: number): Promise<number> {
-    const paths = CHAT_ID_PATHS.map((path) => `'${path}'`).join(", ");
-    const present = CHAT_ID_PATHS.map((path) => `json_extract(${jsonOrEmpty("metadata")}, '${path}') IS NOT NULL`).join(" OR ");
+    const d = dialectOf(this.db);
+    const present = CHAT_ID_PATHS.map((path) => `${d.jsonText(jsonOrEmpty(d, "metadata"), path)} IS NOT NULL`).join(" OR ");
     return this.changed(
-      `UPDATE chat_messages SET metadata = json_remove(metadata, ${paths})
+      `UPDATE chat_messages SET metadata = ${d.jsonRemove("metadata", CHAT_ID_PATHS)}
         WHERE id IN (
           SELECT id FROM chat_messages
-           WHERE ts < ? AND json_valid(metadata) AND (${present})
+           WHERE ts < ? AND ${d.jsonValid("metadata")} AND (${present})
            ORDER BY id LIMIT ?)`,
       [toSec(cutoffMs), limit],
     );
@@ -64,13 +66,14 @@ export class RetentionExpiryRepo {
    * 続きの発言の判定に使うので対象にしない。 予算の人の印 (`consult_api.org_budget`) は生の ID ではないので残す。
    */
   async stripConsultApiRequesterIds(cutoffMs: number, limit: number): Promise<number> {
+    const d = dialectOf(this.db);
     return this.changed(
-      `UPDATE sessions SET metadata = json_remove(metadata, '$.discord_requester_user_id', '$.consult_api.requester')
+      `UPDATE sessions SET metadata = ${d.jsonRemove("metadata", ["$.discord_requester_user_id", "$.consult_api.requester"])}
         WHERE id IN (
           SELECT id FROM sessions
-           WHERE provider = 'consult-api' AND status <> 'active' AND started_at < ? AND json_valid(metadata)
-             AND (json_extract(metadata, '$.discord_requester_user_id') IS NOT NULL
-               OR json_extract(metadata, '$.consult_api.requester') IS NOT NULL)
+           WHERE provider = 'consult-api' AND status <> 'active' AND started_at < ? AND ${d.jsonValid("metadata")}
+             AND (${d.jsonText("metadata", "$.discord_requester_user_id")} IS NOT NULL
+               OR ${d.jsonText("metadata", "$.consult_api.requester")} IS NOT NULL)
            LIMIT ?)`,
       [toSec(cutoffMs), limit],
     );

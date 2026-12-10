@@ -39,7 +39,7 @@ export class CcTaskRepository {
   async list(input: { status?: string; syncState?: string } = {}): Promise<CcTaskRow[]> {
     return await this.db.query<CcTaskRow>(`
       SELECT * FROM cc_tasks
-      WHERE (? IS NULL OR status = ?) AND (? IS NULL OR actio_sync_state = ?)
+      WHERE (CAST(? AS TEXT) IS NULL OR status = ?) AND (CAST(? AS TEXT) IS NULL OR actio_sync_state = ?)
       ORDER BY created_at DESC
     `, [input.status ?? null, input.status ?? null, input.syncState ?? null, input.syncState ?? null]);
   }
@@ -121,7 +121,7 @@ export class CcTaskRepository {
     return (await this.db.exec(`
       UPDATE cc_tasks SET actio_task_id = COALESCE(?, actio_task_id), actio_sync_state = ?,
         actio_sync_error = ?, updated_at = ?
-      WHERE id = ? AND actio_sync_state = ? AND (? IS NULL OR updated_at = ?)
+      WHERE id = ? AND actio_sync_state = ? AND (CAST(? AS TEXT) IS NULL OR updated_at = ?)
     `, [input.actioTaskId ?? null,
       state,
       input.error ?? null,

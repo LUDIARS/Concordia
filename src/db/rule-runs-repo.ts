@@ -1,3 +1,4 @@
+import { dialectOf } from "./port/dialect.js";
 import { queryOne } from "./port/db-port.js";
 import type { DbPort, DbQueryable, DbTransaction, DbValue } from "./port/types.js";
 
@@ -214,9 +215,9 @@ export class RuleRunsRepo {
 
   /** 投稿まで進んだ定期・event の素材の題 (直近の話題の減点に使う)。 */
   async recentPostedTitles(ruleId: string, sinceSec: number): Promise<Array<{ title: string; created_at: number }>> {
-    const rows = await this.db.query<{ title: string | null; created_at: number }>(`SELECT json_extract(material_snapshot, '$.title') AS title, created_at FROM rule_runs
+    const rows = await this.db.query<{ title: string | null; created_at: number }>(`SELECT ${dialectOf(this.db).jsonText("material_snapshot", "$.title")} AS title, created_at FROM rule_runs
           WHERE rule_id = ? AND created_at >= ? AND action_kind IN ('pick', 'event') AND material_snapshot IS NOT NULL
-            AND json_valid(material_snapshot) AND status IN ('delivery_pending', 'delivered', 'delivery_unknown')
+            AND ${dialectOf(this.db).jsonValid("material_snapshot")} AND status IN ('delivery_pending', 'delivered', 'delivery_unknown')
           ORDER BY created_at DESC LIMIT 100`, [ruleId, sinceSec]);
     return rows.filter((r): r is { title: string; created_at: number } => typeof r.title === "string" && r.title !== "");
   }

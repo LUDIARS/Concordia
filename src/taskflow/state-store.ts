@@ -77,7 +77,7 @@ export class TaskflowStateStore {
       if (previous !== null && previous !== runId && !(await isRunOver(previous, tx))) return false;
       const result = await tx.exec(`UPDATE taskflow_task_state
         SET delegation_run_id = ?, source_session = ?, updated_at = ?
-        WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS ?`, [runId, sessionId, this.now(), repoPath, key.taskPath, previous]);
+        WHERE repo_path = ? AND task_path = ? AND actio_task_id IS NOT NULL AND delegation_run_id IS NOT DISTINCT FROM ?`, [runId, sessionId, this.now(), repoPath, key.taskPath, previous]);
       return result.changes === 1;
     });
   }

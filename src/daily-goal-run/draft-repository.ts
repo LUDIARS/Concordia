@@ -53,8 +53,8 @@ export class DailyGoalDraftRepository {
   /** 投稿 1 件の下書きを作る。 同じ投稿の再配送は既存行を返す。 */
   async create(input: Pick<DailyGoalDraft, "id" | "businessDate" | "sourceMessageId" | "authorUserId" | "guildId" | "channelId" | "textParts"> & { now: number }): Promise<{ draft: DailyGoalDraft; created: boolean }> {
     await this.schema();
-    const info = await this.db.exec(`INSERT OR IGNORE INTO daily_goal_drafts (id,business_date,source_message_id,author_user_id,guild_id,channel_id,text_parts,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?)`, [input.id, input.businessDate, input.sourceMessageId, input.authorUserId, input.guildId, input.channelId,
+    const info = await this.db.exec(`INSERT INTO daily_goal_drafts (id,business_date,source_message_id,author_user_id,guild_id,channel_id,text_parts,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, [input.id, input.businessDate, input.sourceMessageId, input.authorUserId, input.guildId, input.channelId,
       JSON.stringify(input.textParts), input.now, input.now
     ]);
     return { draft: (await this.bySourceMessage(input.sourceMessageId))!, created: info.changes === 1 };

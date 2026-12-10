@@ -10,7 +10,8 @@
  *       (idx_sessions_delegation_call。 旧形式の結び付けを使う run の分だけ)
  */
 
-import type { DbQueryable } from "./port/types.js";
+import { dialectOf, type SqlDialect } from "./port/dialect.js";
+import type { DbKind, DbQueryable } from "./port/types.js";
 import type { SessionRow } from "../shared/types.js";
 
 /** migration 155 の索引式と字句まで同じにする (式が違うと planner が索引を使わない)。 */
@@ -28,6 +29,21 @@ const DELEGATION_CALL_NAME_EXPR = `(
           END
         END
       )`;
+
+/** Postgres の索引式 (baseline の索引と同じ式を使う)。 metadata が JSON で、 値が文字列のときだけ前後の空白を除いた値。 */
+function postgresLinkExpr(d: SqlDialect, path: string): string {
+  return `(CASE WHEN ${d.jsonIsString("metadata", path)} THEN NULLIF(trim(${d.jsonText("metadata", path)}), '') END)`;
+}
+
+/** metadata.delegation_run_id の索引式 (SQLite は migration 155 と字句まで同じ)。 */
+export function delegationRunIdExpr(kind: DbKind): string {
+  return kind === "sqlite" ? DELEGATION_RUN_ID_EXPR : postgresLinkExpr(dialectOf(kind), "$.delegation_run_id");
+}
+
+/** metadata.delegation_call_name の索引式 (SQLite は migration 155 と字句まで同じ)。 */
+export function delegationCallNameExpr(kind: DbKind): string {
+  return kind === "sqlite" ? DELEGATION_CALL_NAME_EXPR : postgresLinkExpr(dialectOf(kind), "$.delegation_call_name");
+}
 
 /** run-session-read-model.ts の LEGACY_LINK_WINDOW_MS と同じ窓。 */
 const LEGACY_LINK_WINDOW_MS = 10 * 60 * 1000;
@@ -54,11 +70,11 @@ export async function listDelegationSessionsForRuns(
 
   const childIds = runs.map((run) => run.child_session_id).filter((id): id is string => Boolean(id));
   if (childIds.length > 0) {
-    add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE id IN (SELECT value FROM json_each(?))`,
+    add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE id IN (${dialectOf(db).jsonEachText()})`,
       [JSON.stringify(childIds)]));
   }
 
-  add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE ${DELEGATION_RUN_ID_EXPR} IN (SELECT value FROM json_each(?))`,
+  add(await db.query<SessionRow>(`SELECT * FROM sessions WHERE ${delegationRunIdExpr(db.kind)} IN (${dialectOf(db).jsonEachText()})`,
     [JSON.stringify(runs.map((run) => run.id))]));
 
   // call_name ごとに窓をまとめ、 run ごとの照会 (N+1) にしない。
@@ -73,9 +89,9 @@ export async function listDelegationSessionsForRuns(
       : { from, to });
   }
   const legacySql = `SELECT * FROM sessions
-      WHERE ${DELEGATION_CALL_NAME_EXPR} = ?
+      WHERE ${delegationCallNameExpr(db.kind)} = ?
         AND started_at BETWEEN ? AND ?
-        AND ${DELEGATION_RUN_ID_EXPR} IS NULL`;
+        AND ${delegationRunIdExpr(db.kind)} IS NULL`;
   for (const [callName, window] of windows) {
     // started_at は秒。 read model は started_at * 1000 を ms の窓と比べるので、 内側へ丸める。
     add(await db.query<SessionRow>(legacySql, [

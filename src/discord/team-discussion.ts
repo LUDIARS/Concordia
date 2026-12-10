@@ -1,3 +1,4 @@
+import { dialectOf } from "../db/port/dialect.js";
 import { queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { ChannelType, type Message } from "discord.js";
@@ -46,9 +47,10 @@ export async function collectTeamMessage(db: DbQueryable, ownsTeam: (id: string)
     team_id, channel_id, message_id, author_id, content, revision, guild_id, surface_id, created_at, attachments_json)
     VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(team_id,message_id) DO UPDATE SET
       guild_id=excluded.guild_id,surface_id=excluded.surface_id,created_at=excluded.created_at,
-      content=CASE WHEN excluded.revision >= revision THEN excluded.content ELSE content END,
-      attachments_json=CASE WHEN excluded.revision >= revision THEN excluded.attachments_json ELSE attachments_json END,
-      revision=max(revision,excluded.revision)`, [team, channel.id, message.id, message.author.id, message.content ?? "",
+      content=CASE WHEN excluded.revision >= team_discussion_messages.revision THEN excluded.content ELSE team_discussion_messages.content END,
+      attachments_json=CASE WHEN excluded.revision >= team_discussion_messages.revision
+        THEN excluded.attachments_json ELSE team_discussion_messages.attachments_json END,
+      revision=${dialectOf(db).greater("team_discussion_messages.revision", "excluded.revision")}`, [team, channel.id, message.id, message.author.id, message.content ?? "",
     message.editedTimestamp ?? message.createdTimestamp, message.guildId, surface.id, message.createdTimestamp,
     JSON.stringify(attachments)]);
   return true;

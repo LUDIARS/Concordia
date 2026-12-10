@@ -13,6 +13,7 @@
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §10.2・§10.3・§10.4・D12
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §4
  */
+import { dialectOf } from "./port/dialect.js";
 import {
   isValidRequesterId,
   planKeyVersions,
@@ -135,7 +136,7 @@ export class ConsultRequesterBlocksRepo {
     return inWriteTransaction(this.db, async (tx) => {
       let removed = (await tx.exec(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`, [platform, requesterId])).changes;
       if (hmacs.length > 0) {
-        removed += (await tx.exec(`DELETE FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?))`,
+        removed += (await tx.exec(`DELETE FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (${dialectOf(tx).jsonEachText()})`,
           [platform, JSON.stringify(hmacs)])).changes;
       }
       return removed > 0;
@@ -209,7 +210,7 @@ export class ConsultRequesterBlocksRepo {
 async function findMark(db: DbQueryable, platform: ConsultBlockPlatform, hmacs: readonly string[]): Promise<MarkRow | null> {
   if (hmacs.length === 0) return null;
   return await queryOne<MarkRow>(db,
-    `SELECT * FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?)) ORDER BY key_version DESC, id`,
+    `SELECT * FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (${dialectOf(db).jsonEachText()}) ORDER BY key_version DESC, id`,
     [platform, JSON.stringify(hmacs)]);
 }
 
@@ -219,7 +220,7 @@ async function countMarks(db: DbQueryable, platform: ConsultBlockPlatform): Prom
 
 async function unmatchableMarks(db: DbQueryable, platform: ConsultBlockPlatform, matchVersions: readonly number[]): Promise<number> {
   return Number((await queryOne<{ n: number }>(db,
-    `SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ? AND key_version NOT IN (SELECT value FROM json_each(?))`,
+    `SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ? AND key_version NOT IN (${dialectOf(db).jsonEachInteger()})`,
     [platform, JSON.stringify(matchVersions)]))?.n ?? 0);
 }
 

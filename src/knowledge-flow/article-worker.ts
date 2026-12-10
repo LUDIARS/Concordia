@@ -9,6 +9,7 @@
  * ワーカーの表にはそれらを写さず、 記事の判断 (review / done) と失敗の回数だけを持つ。
  */
 
+import { dialectOf } from "../db/port/dialect.js";
 import type { DbPort, DbQueryable } from "../db/port/types.js";
 import { queryOne } from "../db/port/db-port.js";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -57,17 +58,17 @@ export async function advanceArticle(db: DbPort, cfg: WorkerSettings) {
         article_id: number;
         task_ref: string;
         sync_status: string;
-    }>(db, "SELECT article_id,task_ref,sync_status FROM knowledge_flow_jobs WHERE sync_status IS NOT NULL AND task_ref IS NOT NULL AND retry_after<=unixepoch() ORDER BY retry_after,article_id LIMIT 1");
+    }>(db, `SELECT article_id,task_ref,sync_status FROM knowledge_flow_jobs WHERE sync_status IS NOT NULL AND task_ref IS NOT NULL AND retry_after<=${dialectOf(db).epochSeconds()} ORDER BY retry_after,article_id LIMIT 1`);
     if (sync) {
-        await db.exec("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?", [sync.article_id]);
+        await db.exec(`UPDATE knowledge_flow_jobs SET retry_after=${dialectOf(db).epochSeconds()}+30 WHERE article_id=?`, [sync.article_id]);
         await call("/v1/knowledge-flow/tasks/state", "PATCH", { reference: sync.task_ref, status: sync.sync_status });
         await db.exec("UPDATE knowledge_flow_jobs SET sync_status=NULL WHERE article_id=? AND sync_status=?", [sync.article_id, sync.sync_status]);
     }
     const job = await queryOne<Job>(db, `SELECT a.*,j.task_ref,j.attempts,j.generation FROM knowledge_flow_articles a
-    JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.state='open' AND j.sync_status IS NULL AND j.retry_after<=unixepoch() ORDER BY j.retry_after,a.id LIMIT 1`);
+    JOIN knowledge_flow_jobs j ON a.id=j.article_id WHERE a.state='open' AND j.sync_status IS NULL AND j.retry_after<=${dialectOf(db).epochSeconds()} ORDER BY j.retry_after,a.id LIMIT 1`);
     if (!job)
         return;
-    await db.exec("UPDATE knowledge_flow_jobs SET retry_after=unixepoch()+30 WHERE article_id=?", [job.id]);
+    await db.exec(`UPDATE knowledge_flow_jobs SET retry_after=${dialectOf(db).epochSeconds()}+30 WHERE article_id=?`, [job.id]);
     if (!job.task_ref) {
         const fromDiscord = await queryOne(db, "SELECT 1 FROM knowledge_flow_receipts WHERE article_id=? AND duplicate=0 AND channel LIKE 'discord:%'", [job.id]);
         const created = taskView.parse(await call(`/v1/knowledge-flow/articles/${job.id}/task`, "POST", { url: job.url, source: fromDiscord ? "Discord" : "Slack" }));

@@ -12,6 +12,7 @@
  */
 
 import { queryOne } from "../db/port/db-port.js";
+import { dialectOf } from "../db/port/dialect.js";
 import type { DbPort } from "../db/port/types.js";
 import { clearObservationBodies } from "./redaction.js";
 import type { ObservationState } from "./state.js";
@@ -34,7 +35,8 @@ export class ObservationRetentionRepo {
           [run.target, run.attempt, cutoffMs]);
         if (!row) return 0;
         const state = clearObservationBodies(JSON.parse(row.state) as ObservationState);
-        await tx.exec(`UPDATE observation_events SET event = json_set(event, '$.message', '') WHERE target = ? AND attempt = ?`,
+        const emptied = dialectOf(tx).jsonSet("event", [{ path: "$.message", value: "''", type: "text" }]);
+        await tx.exec(`UPDATE observation_events SET event = ${emptied} WHERE target = ? AND attempt = ?`,
           [run.target, run.attempt]);
         await tx.exec(`DELETE FROM observation_previews WHERE target = ? AND attempt = ?`, [run.target, run.attempt]);
         await tx.exec(`UPDATE observation_runs SET state = ?, body_cleared_at = ? WHERE target = ? AND attempt = ?`,

@@ -37,7 +37,7 @@ export class OrgBudgetRefusalsRepo {
       INSERT INTO org_budget_refusals (bucket_start, reason, stage, tier_key, company_id, requester_hmac, session_id, count, first_at, last_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
       ON CONFLICT(bucket_start, reason, stage, requester_hmac) DO UPDATE SET
-        count = count + 1, last_at = excluded.last_at, tier_key = excluded.tier_key, session_id = excluded.session_id
+        count = org_budget_refusals.count + 1, last_at = excluded.last_at, tier_key = excluded.tier_key, session_id = excluded.session_id
     `, [refusalBucketStartMs(input.nowMs), input.reason, input.stage, input.tierKey, input.companyId, input.requesterHmac ?? "",
       input.sessionId, input.nowMs, input.nowMs]);
   }

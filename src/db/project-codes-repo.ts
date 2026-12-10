@@ -81,7 +81,7 @@ export class ProjectCodesRepo {
   /** 表を読み直して写しを入れ替える。 */
   async refresh(): Promise<void> {
     const seq = ++this.refreshSeq;
-    const rows = await this.db.query<ProjectCodeRow>("SELECT * FROM project_codes ORDER BY code COLLATE BINARY");
+    const rows = await this.db.query<ProjectCodeRow>("SELECT * FROM project_codes ORDER BY code");
     const renames = await this.db.query<ProjectCodeRename>("SELECT from_code, to_code, renamed_at FROM project_code_renames ORDER BY id");
     if (seq < this.appliedSeq) return;
     this.appliedSeq = seq;
@@ -216,7 +216,7 @@ export class ProjectCodesRepo {
       await tx.exec(`
         UPDATE project_codes
         SET code = ?, project = ?, repo_path = ?, repo_origin = ?, domain_review = ?, ddd_enabled = ?, contract_enabled = ?, tests_required = ?, ontime_tests_required = ?, conflux_flow = ?, deploy_notify = ?, deploy_notification = ?, release_notification = ?, updated_at = ?
-        WHERE code = ? COLLATE BINARY
+        WHERE code = ?
       `, [
         nextCode, nextProject, nextRepoPath, nextRepoOrigin, nextDomainReview,
         patch.dddEnabled === undefined ? existing.ddd_enabled ?? 0 : Number(patch.dddEnabled),
@@ -239,11 +239,11 @@ export class ProjectCodesRepo {
 
   /** GitHub Issue ワークフローの opt-in を切り替える。 @implements spec/feature/github-issue-workflow.md */
   async setGithubIssueWorkflow(code: string, enabled: boolean): Promise<ProjectCodeRow | null> {
-    return this.updateColumn("UPDATE project_codes SET github_issue_workflow = ?, updated_at = ? WHERE code = ? COLLATE BINARY", [enabled ? 1 : 0, Date.now(), code], code);
+    return this.updateColumn("UPDATE project_codes SET github_issue_workflow = ?, updated_at = ? WHERE code = ?", [enabled ? 1 : 0, Date.now(), code], code);
   }
 
   async setRevisorWorkflow(code: string, workflow: "revisor" | "github" | null): Promise<ProjectCodeRow | null> {
-    return this.updateColumn("UPDATE project_codes SET revisor_workflow = ?, updated_at = ? WHERE code = ? COLLATE BINARY", [workflow, Date.now(), code], code);
+    return this.updateColumn("UPDATE project_codes SET revisor_workflow = ?, updated_at = ? WHERE code = ?", [workflow, Date.now(), code], code);
   }
 
   /**
@@ -251,7 +251,7 @@ export class ProjectCodesRepo {
    * @implements SPEC-BOUNTY-PUBLIC
    */
   async setPublicIssues(code: string, enabled: boolean): Promise<ProjectCodeRow | null> {
-    return this.updateColumn("UPDATE project_codes SET public_issues = ?, updated_at = ? WHERE code = ? COLLATE BINARY", [enabled ? 1 : 0, Date.now(), code], code);
+    return this.updateColumn("UPDATE project_codes SET public_issues = ?, updated_at = ? WHERE code = ?", [enabled ? 1 : 0, Date.now(), code], code);
   }
 
   /** パブリックイシューに出してよいプロジェクト。 @implements SPEC-BOUNTY-PUBLIC */
@@ -265,7 +265,7 @@ export class ProjectCodesRepo {
   }
 
   async remove(code: string): Promise<boolean> {
-    const removed = (await this.db.exec("DELETE FROM project_codes WHERE code = ? COLLATE BINARY", [code])).changes > 0;
+    const removed = (await this.db.exec("DELETE FROM project_codes WHERE code = ?", [code])).changes > 0;
     if (removed) await this.refresh();
     return removed;
   }
@@ -317,7 +317,7 @@ export class ProjectCodesRepo {
 }
 
 async function readByCode(db: DbQueryable, code: string): Promise<ProjectCodeRow | null> {
-  return queryOne<ProjectCodeRow>(db, "SELECT * FROM project_codes WHERE code = ? COLLATE BINARY", [code]);
+  return queryOne<ProjectCodeRow>(db, "SELECT * FROM project_codes WHERE code = ?", [code]);
 }
 
 async function assertUnclaimed(
@@ -329,8 +329,8 @@ async function assertUnclaimed(
   // field は閉じた union のみ。 値は常に bind parameter で渡す。
   const found = await queryOne<{ code: string }>(
     db,
-    `SELECT code FROM project_codes WHERE ${field} = ? COLLATE NOCASE `
-    + `AND code != ? COLLATE BINARY LIMIT 1`,
+    `SELECT code FROM project_codes WHERE ${field} = ? `
+    + `AND code <> ? LIMIT 1`,
     [value, excludeCode ?? ""],
   );
   if (found) throw new ProjectCodeConflictError(field);

@@ -45,12 +45,12 @@ export class RequesterProfilesRepo {
   constructor(private readonly db: DbQueryable) {}
 
   async list(subsidiaryId: string | null): Promise<RequesterProfileRow[]> {
-    return await this.db.query<RequesterProfileRow>("SELECT * FROM requester_profiles WHERE subsidiary_id IS ? ORDER BY display_name, platform_user_id", [subsidiaryId]);
+    return await this.db.query<RequesterProfileRow>("SELECT * FROM requester_profiles WHERE subsidiary_id IS NOT DISTINCT FROM ? ORDER BY display_name, platform_user_id", [subsidiaryId]);
   }
 
   async find(identity: RequesterIdentity): Promise<RequesterProfileRow | null> {
     return (await queryOne<RequesterProfileRow>(this.db, `
-      SELECT * FROM requester_profiles WHERE subsidiary_id IS ? AND platform = ? AND platform_user_id = ?
+      SELECT * FROM requester_profiles WHERE subsidiary_id IS NOT DISTINCT FROM ? AND platform = ? AND platform_user_id = ?
     `, [identity.subsidiary_id, identity.platform, identity.platform_user_id])) ?? null;
   }
 

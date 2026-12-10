@@ -104,7 +104,7 @@ export function makeGithubIssueRunsRepo(db: DbQueryable): GithubIssueRunsRepo {
     queryOne<GithubIssueRunRow>(q, "SELECT * FROM github_issue_runs WHERE id = ?", [id]);
   const findByIssueOn = (q: DbQueryable, repoOrigin: string, issueNumber: number, label: string): Promise<GithubIssueRunRow | null> =>
     queryOne<GithubIssueRunRow>(q, `SELECT * FROM github_issue_runs
-     WHERE repo_origin = ? COLLATE NOCASE AND issue_number = ? AND label = ?`, [repoOrigin, issueNumber, label]);
+     WHERE repo_origin = ? AND issue_number = ? AND label = ?`, [repoOrigin, issueNumber, label]);
   const find = (id: string): Promise<GithubIssueRunRow | null> => findOn(db, id);
 
   /** @implements spec/feature/github-issue-workflow.md — 状態 */

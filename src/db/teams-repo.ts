@@ -51,7 +51,7 @@ export class TeamsRepo {
 
   /** 本社 (null) または指定子会社が所有するチームだけ。 */
   async listForSubsidiary(subsidiaryId: string | null): Promise<TeamRow[]> {
-    return this.db.query<TeamRow>("SELECT * FROM teams WHERE subsidiary_id IS ? ORDER BY name", [subsidiaryId]);
+    return this.db.query<TeamRow>("SELECT * FROM teams WHERE subsidiary_id IS NOT DISTINCT FROM ? ORDER BY name", [subsidiaryId]);
   }
 
   /**
@@ -64,7 +64,7 @@ export class TeamsRepo {
 
   async listActiveForSubsidiary(subsidiaryId: string | null): Promise<TeamRow[]> {
     return this.db.query<TeamRow>(
-      "SELECT * FROM teams WHERE subsidiary_id IS ? AND suspended_at IS NULL ORDER BY name",
+      "SELECT * FROM teams WHERE subsidiary_id IS NOT DISTINCT FROM ? AND suspended_at IS NULL ORDER BY name",
       [subsidiaryId],
     );
   }
@@ -188,7 +188,7 @@ export class TeamsRepo {
       FROM teams
       JOIN team_repos ON team_repos.team_id = teams.id
       WHERE lower(team_repos.repo_origin) = lower(?)
-        AND teams.subsidiary_id IS ?
+        AND teams.subsidiary_id IS NOT DISTINCT FROM ?
       ORDER BY teams.name
     `, [repoOrigin, subsidiaryId]);
   }

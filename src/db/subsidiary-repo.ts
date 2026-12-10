@@ -260,7 +260,7 @@ export class SubsidiaryRepo {
     await inWriteTransaction(this.db, async (tx) => {
       await tx.exec(`DELETE FROM subsidiary_projects WHERE subsidiary_id = ?`, [subsidiaryId]);
       for (const project of normalized) {
-        await tx.exec(`INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)`, [subsidiaryId, project]);
+        await tx.exec(`INSERT INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?) ON CONFLICT DO NOTHING`, [subsidiaryId, project]);
       }
     });
     return await this.listProjects(subsidiaryId);
@@ -280,7 +280,7 @@ export class SubsidiaryRepo {
     await inWriteTransaction(this.db, async (tx) => {
       await tx.exec(`DELETE FROM subsidiary_deploy_projects WHERE subsidiary_id = ?`, [subsidiaryId]);
       for (const project of normalized) {
-        await tx.exec(`INSERT OR IGNORE INTO subsidiary_deploy_projects(subsidiary_id, project) VALUES (?, ?)`, [subsidiaryId, project]);
+        await tx.exec(`INSERT INTO subsidiary_deploy_projects(subsidiary_id, project) VALUES (?, ?) ON CONFLICT DO NOTHING`, [subsidiaryId, project]);
       }
     });
     return await this.listDeployProjects(subsidiaryId);
@@ -296,9 +296,9 @@ export class SubsidiaryRepo {
     const name = project.trim();
     if (!name) return;
     await inWriteTransaction(this.db, async (tx) => {
-      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE", [name]);
+      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ?", [name]);
       for (const subsidiaryId of new Set(subsidiaryIds)) {
-        await tx.exec("INSERT OR IGNORE INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)", [subsidiaryId, name]);
+        await tx.exec("INSERT INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?) ON CONFLICT DO NOTHING", [subsidiaryId, name]);
       }
     });
   }
@@ -307,8 +307,8 @@ export class SubsidiaryRepo {
   async moveProjectAssignment(fromProject: string, toProject: string): Promise<void> {
     await inWriteTransaction(this.db, async (tx) => {
       const current = await tx.query<{ subsidiary_id: string }>(`SELECT DISTINCT subsidiary_id FROM subsidiary_projects
-         WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE`, [fromProject, toProject]);
-      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ? COLLATE NOCASE OR project = ? COLLATE NOCASE", [fromProject, toProject]);
+         WHERE project = ? OR project = ?`, [fromProject, toProject]);
+      await tx.exec("DELETE FROM subsidiary_projects WHERE project = ? OR project = ?", [fromProject, toProject]);
       for (const row of current) {
         await tx.exec("INSERT INTO subsidiary_projects(subsidiary_id, project) VALUES (?, ?)", [row.subsidiary_id, toProject]);
       }

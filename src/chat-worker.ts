@@ -11,8 +11,7 @@ import { WebSocket } from "ws";
 import { loadConfig, isLoopbackHost } from "./shared/config.js";
 import { createChildLogger } from "./shared/logger.js";
 import { personalContractDelegationGate } from "./personal-contract/launch-origin.js";
-import { openDbPort, closeDb } from "./db/index.js";
-import { legacySqliteDatabase } from "./db/port/sqlite-driver.js";
+import { openDbPort, closeDb, localSqlite } from "./db/index.js";
 import { DelegationTemplatePromptRepo } from "./db/delegation-template-prompt-repo.js";
 import { SessionsRepo } from "./db/sessions-repo.js";
 import { ProjectCodesRepo } from "./db/project-codes-repo.js";
@@ -161,10 +160,10 @@ async function main(): Promise<void> {
   if (internalActorTokenWarning) log.warn(internalActorTokenWarning);
   process.env.CONCORDIA_CHAT_PROCESS_ROLE = "worker";
   const cfg = loadConfig();
-  // DB は口の上で開く (migration も口の上で当てる)。 まだ同期で書かれた repo へは、 移行の間の橋渡しで
-  // 同じ接続を渡す (spec/design/db-port.md §5)。
+  // DB は口の上で開く (migration も口の上で当てる)。 意思決定の記録 (blackbox) は手元の SQLite に置く
+  // (spec/design/db-port.md §15.5)。
   const dbPort = await openDbPort(cfg.dbPath);
-  const db = legacySqliteDatabase(dbPort);
+  const db = localSqlite().database;
   const sessions = new SessionsRepo(dbPort);
   const chat = new ChatRepo(dbPort);
   const tasks = new TasksRepo(dbPort);

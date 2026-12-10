@@ -710,7 +710,7 @@ export class DelegationRepo {
         tx,
         `SELECT id FROM delegation_runs
          WHERE status = 'launching' AND queue_lease_until <= ?
-         ORDER BY created_at ASC, rowid ASC LIMIT 1`,
+         ORDER BY created_at ASC, rowid ASC LIMIT 1${dialectOf(tx).forUpdateSkipLocked()}`,
         [input.now],
       );
 
@@ -722,7 +722,7 @@ export class DelegationRepo {
         candidate = await queryOne<{ id: string }>(
           tx,
           `SELECT id FROM delegation_runs WHERE status = 'queued'
-           ORDER BY created_at ASC, rowid ASC LIMIT 1`,
+           ORDER BY created_at ASC, rowid ASC LIMIT 1${dialectOf(tx).forUpdateSkipLocked()}`,
         );
       }
       if (!candidate) return null;

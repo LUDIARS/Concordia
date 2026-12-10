@@ -608,7 +608,7 @@ SQLite の関数 (`json_each` など) を使う。表を初回の利用で作る
 - 組み立て (`createOrgBudgetRuntime`) は鍵の版の登録を待つので Promise を返す。止めた依頼者の印の repo は起動の流れで口の上に
   1 つ作り、API へ渡す (`consultBlocks`)。worker の Cc 自身のワンショットは、そのプロセスの口 (`currentDbPort`) の上に保存の口を作る。
 - 方言: 口の上の SQL は C-7 で両方の DB で通る書き方に直した (§15.1)。
-- Postgres での予約の排他は C-7 で入れる。方針は [組織キー予算](../feature/org-key-budget.md) §6.3 の「Postgres での排他」。
+- Postgres での予約の排他は C-7 で入れた (§15.6)。方針は [組織キー予算](../feature/org-key-budget.md) §6.3 の「Postgres での排他」。
 
 ## 15. Postgres への載せ替え (移行の C-7)
 
@@ -655,3 +655,65 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 - 残した違い: NULL の並ぶ位置 (SQLite は昇順で先、 Postgres は昇順で後)。 NULL を含みうる列で並べる所は、 Postgres で回す
   テスト (C-7 の 4 本目と C-8) で見つけたら直す。 `LIKE` の大小文字 (上の表)。 jsonb は鍵の順番を並べ替えて書き戻す
   (`jsonSet`・`jsonRemove` の後の文字列の鍵の順番が SQLite と違う。 読む側は JSON.parse するので意味は同じ)。
+
+
+### 15.2 Postgres の driver と開き方
+
+- 実装を選ぶのは env (`src/db/db-target.ts`)。 既定は SQLite (`CONCORDIA_DB_PATH`)。 `CONCORDIA_DB_BACKEND=postgres` で Postgres を使い、
+  接続 URL は `CONCORDIA_DATABASE_URL` (Excubitor が Vault から Concordia のサービスにだけ渡す)。 URL が無ければ SQLite へ戻さずに止める。
+  URL は最初に読んだときに `process.env` から外して預かる (Concordia が起動する子のプロセスへ渡さない)。 目標の値は JSON・inspect に URL を出さない。
+- postgres.js (3.4.9) を読み込むのは `src/db/postgres/postgres-connection.ts` だけで、 そこへは動的な import でだけ届く
+  (`openDbPort`・`openExistingConcordiaDbPort` が Postgres を選んだとき)。 SQLite で動く間は読み込まない (テストで確かめる)。
+- 接続の束はプロセスの中で「URL・スキーマ・読み取り専用か」ごとに 1 つ。 名前付きの prepared statement は使わない。 NOTICE は捨てる。
+  値の受け取り方は SQLite の口に揃える: bigint・numeric は数 (安全な整数を超えたら止める)、 真偽は 1/0、 json・jsonb は文字、
+  timestamptz は `toISOString` の形。
+- SQL は SQLite と同じ `?` で受け、 driver が `$n` に置き換える (文字列・引用符の名前・コメント・`$$` の中は数えない)。 値が 0 個の
+  `IN ()` も driver が置き換える (§15.1)。
+- 書き込みのトランザクションは `READ COMMITTED` で始め、 DB の中で 1 つの助言ロック (`concordia.state-write`) を取ってから進める。
+  C-2〜C-5 で口へ移した「読んでから書く」処理は SQLite の `BEGIN IMMEDIATE` (書き手を 1 本にする) を前提にしているので、 Postgres でも
+  書き手を 1 本ずつ通して同じ意味にする。 細かいロックで正しさを持つ所 (§15.6) は、 その上で自分のロックも取る。 読むトランザクションは
+  `REPEATABLE READ READ ONLY` (1 つのスナップショット)。
+- `openDb` (同期の版) は SQLite だけ。 Postgres を選んでいれば止める。 別のプロセスの道具 (知識の流れの worker) は
+  `openExistingConcordiaDbPort` で、 env に従って SQLite か Postgres を開く (migration は当てない)。
+- 本体の DB の外の SQLite (別の保管庫・ログの書庫) の置き場は、 Postgres を選んでも `CONCORDIA_DB_PATH` のディレクトリから決める。
+
+### 15.3 Postgres の台帳とスキーマの指紋
+
+- 本体の DB の Postgres の台帳は、 SQLite の台帳 (版 1〜181) と別に版 1 の baseline から数える
+  (`src/db/postgres/concordia-migrations.ts`。 baseline は C-7 の 3 本目で足す。 それまでは空)。
+- 台帳の表は bigint の列で先に作る (`schema_migrations`・`schema_meta`・`schema_fingerprints`。 SQLite の台帳の DDL は INTEGER で、
+  Postgres では 32 bit になり ms の時刻が入らない)。
+- 台帳にこのコードが知らない版があれば止める (`UnknownMigrationVersionError`。 新しいコードが当てた DB を古いコードで開かない)。
+  当て方と checksum の確かめは SQLite と同じ `migrateOnPort`。
+- スキーマの指紋: pg_catalog から口のスキーマの表・列・制約・索引・trigger・関数・sequence を読んで並べ、 SHA-256 にする
+  (持ち主・権限・統計は含めない。 指紋の表そのものも含めない)。 最新の版の指紋が台帳に無ければ残し、 有れば比べて、 違えば止める
+  (`SchemaFingerprintMismatchError`。 台帳の外で変えたスキーマの上では動かない)。 コードに期待する指紋 (`CONCORDIA_POSTGRES_FINGERPRINT`)
+  は、 実機の Postgres で測るまで null。
+
+### 15.4 DB のエラー
+
+- Postgres の driver から出るエラーは、 すべて `redactDbError` (`src/db/port/db-error.ts`) で作り直す。 残すのは SQLSTATE・表名・制約名だけ
+  (形を確かめ、 引用符や空白を含むものは落とす)。 DETAIL・HINT・WHERE・本文・走らせた SQL・bind した値は落とし、 元のエラーは cause にも
+  残さない (cause をたどると値に届く)。 ログ・HTTP の応答へ行の値が出ないようにするため。
+
+### 15.5 意思決定の記録 (blackbox) は SQLite に残す
+
+- 意思決定の記録 (`@ludiars/blackbox`、 `lib/blackbox`。 元は Lapilli) は、 better-sqlite3 の接続を受け取って自分で表を作る (`blackbox_rules`・
+  `blackbox_decisions`)。 このライブラリは Revisor のレビューに載っていないので、 C-7 では口の上へ移さず、 Postgres の版も作らない。
+- そのため Postgres で動くときも、 意思決定の記録は手元の SQLite に置く: `CONCORDIA_DB_PATH` と同じディレクトリの
+  `concordia-blackbox.sqlite` (`localSqlite()`、 `src/db/index.ts`)。 SQLite で動くときは前と同じく本体の DB の接続を使う。
+  ハーネスの判定・委託の手間の見積もり・タスクの完了の判定がこの接続を使う。 本体の DB の表と結ぶ SQL は無い。
+- 夜の VACUUM と WAL の見張りは、 この手元の SQLite に当てる (Postgres の掃除は Postgres の側の運用)。
+- `lib/blackbox` を Revisor に載せたら、 口の上へ移して Postgres の表にするかを決め直す (C-8 以降)。
+
+### 15.6 細かいロック
+
+- 組織キー予算 ([org-key-budget.md](../feature/org-key-budget.md) §6.3): 予約・精算・期限切れ・依頼者の同定・人の行をまとめる/分ける・
+  夜の照合は、 書き込みのトランザクションの頭で関わる段の鍵を文字列の昇順にまとめてロックする (`lockKeysInOrder`・
+  `src/org-budget/port-budget-locks.ts`)。 Postgres は `pg_advisory_xact_lock(hashtextextended('concordia:org-budget:tier:<段>', 0))`、
+  SQLite は何もしない。 段が行を読まないと分からない操作 (精算・期限切れ・まとめる/分ける・照合) は、 読む → ロック → 読み直す。
+  照合は全体の鍵 (`org-budget:reconcile`) も一緒に取り、 読み直しで増えた (ロックしていない) 段の升目は次の回に回す。
+- 委託の待ち行列: 払い出す run を選ぶ 2 つの `SELECT` に `FOR UPDATE SKIP LOCKED` を付ける (`dialect.forUpdateSkipLocked()`。
+  SQLite は何も足さない)。 その後の `UPDATE … WHERE status = …` の条件と fencing の番号は前のまま。
+- 今は §15.2 の書き手の直列化があるので、 これらのロックは直列化を外したとき (C-8 以降で並行を許すとき) にも正しさを保つための備え。
+  両方とも C-7 の 4 本目で Postgres の上の並行のテストを回す。

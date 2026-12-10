@@ -4,8 +4,9 @@
  * - 予約・精算・期限切れ・照合・依頼者の同定は、 口の書き込みのトランザクション (`mode: "write"`) 1 つで行う。
  *   SQLite では `BEGIN IMMEDIATE` で書き込みのロックを先に取るので、 本体と worker (別のプロセス・接続) が同じ DB を開いても、
  *   「合計を読む → 判定 → 予約を書く」の間はほかの書き手が待ち、 並行しても上限を超えない (§6.3、 F5a)。
- *   Postgres へ移るとき (移行の C-7) は、 同じトランザクションの頭で関わる段の行を決まった順番でロックする
- *   (spec/feature/org-key-budget.md §6.3 の「Postgres での排他」)。
+ *   Postgres では、 同じトランザクションの頭で関わる段の鍵を決まった順番でロックする (port-budget-locks.ts、
+ *   spec/feature/org-key-budget.md §6.3 の「Postgres での排他」)。 段が行を読まないと分からない精算・期限切れは、
+ *   読む → ロック → 読み直す。
  * - トランザクションの中では DB と同期の計算 (判定の純関数・HMAC) だけを行い、 ほかのものを待たない (db-port.md §3)。
  * - 判定は純関数 (budget-limits・budget-admission・budget-settlement) が行い、 ここは行の読み書きと順番だけを持つ。
  * - 集計 (org_budget_usage) は予約・精算・期限切れと同じトランザクションで更新し、 夜の照合で台帳と予約から作り直す。
@@ -21,7 +22,8 @@ import { cellSourceOf, OrgBudgetLedgerRepo, type OrgBudgetReservationRow } from 
 import { OrgBudgetPeopleRepo } from "../db/org-budget-people-repo.js";
 import { OrgBudgetRefusalsRepo } from "../db/org-budget-refusals-repo.js";
 import { OrgBudgetUsageRepo, type UsageCellTotals } from "../db/org-budget-usage-repo.js";
-import type { DbPort, DbQueryable } from "../db/port/types.js";
+import type { DbPort, DbQueryable, DbTransaction } from "../db/port/types.js";
+import { lockBudgetTiers, RECONCILE_LOCK_KEY } from "./port-budget-locks.js";
 import { ZERO_AMOUNT, type BudgetAmount } from "./budget-amount.js";
 import { decideReservation, newRequesterAllowed, type TierUsage } from "./budget-admission.js";
 import { ORG_BUDGET_DEFAULTS } from "./budget-defaults.js";
@@ -64,6 +66,11 @@ function reposOn(db: DbQueryable): BudgetRepos {
   };
 }
 
+/** 予約の行の 3 つの段 (組織・会社・主体)。 */
+function reservationTiers(reservation: OrgBudgetReservationRow): string[] {
+  return [reservation.org_tier, reservation.company_tier, reservation.subject_tier];
+}
+
 function isVendor(value: string): value is OrgBudgetVendor {
   return (ORG_BUDGET_VENDORS as readonly string[]).includes(value);
 }
@@ -90,9 +97,12 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
     this.direct = reposOn(deps.db);
   }
 
-  /** 書き込みのトランザクション (SQLite は `BEGIN IMMEDIATE`)。 中では渡した repo だけを使う。 */
-  private write<T>(run: (repos: BudgetRepos) => Promise<T>): Promise<T> {
-    return this.db.transaction((tx) => run(reposOn(tx)), { mode: "write" });
+  /**
+   * 書き込みのトランザクション (SQLite は `BEGIN IMMEDIATE`、 Postgres は READ COMMITTED)。 中では渡した repo だけを使う。
+   * 段の鍵のロックは渡した tx で取る (port-port-budget-locks.ts)。
+   */
+  private write<T>(run: (repos: BudgetRepos, tx: DbTransaction) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => run(reposOn(tx), tx), { mode: "write" });
   }
 
   /** DB に鍵の版が 1 つでもあるか (もう鍵を使ったことがあるか。 鍵ファイルを作ってよいかの判定に使う)。 */
@@ -111,7 +121,9 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
   }
 
   async resolveRequester(input: { nowMs: number; platform: RequesterPlatform; requesterId: string; companyId: string }): Promise<RequesterResolution> {
-    return this.write(async ({ keys: keyRepo, people, config, refusals }): Promise<RequesterResolution> => {
+    return this.write(async ({ keys: keyRepo, people, config, refusals }, tx): Promise<RequesterResolution> => {
+      // 会社の今日の新しい依頼者の数と、 同じ人の行の二重の作成を守る。
+      await lockBudgetTiers(tx, [budgetTierKey({ kind: "company", companyId: input.companyId })]);
       const keyring = this.keyring;
       const plan = planKeyVersions(await keyRepo.list(), keyring?.versions() ?? []);
       if (!keyring || plan.writeVersion === null || plan.missingVersions.length > 0) {
@@ -186,7 +198,9 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
 
   async reserve(input: ReserveInput): Promise<ReserveResult> {
     assertLaunchSubject(input);
-    return this.write(async ({ config, people, usage, ledger, refusals }): Promise<ReserveResult> => {
+    return this.write(async ({ config, people, usage, ledger, refusals }, tx): Promise<ReserveResult> => {
+      // 組織・会社・主体の段を、 合計を読む前にロックする。
+      await lockBudgetTiers(tx, subjectTiers(input.subject, input.vendor).map(budgetTierKey));
       const keys = budgetPeriodKeys(input.nowMs);
       const subjectPersonMissing = input.subject.kind === "person" && !(await people.get(input.subject.personId));
       const resolution = await this.resolve(config, input.vendor, input.subject);
@@ -236,7 +250,11 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
   }
 
   async settle(input: SettleInput): Promise<SettleResult> {
-    return this.write(async (repos): Promise<SettleResult> => {
+    return this.write(async (repos, tx): Promise<SettleResult> => {
+      // 段は予約の行を読まないと分からない: 読む → ロック → 読み直す (その間に別の精算・期限切れが済ませていれば not_found)。
+      const seen = await repos.ledger.getReservation(input.reservationId);
+      if (!seen) return { ok: false, reason: "not_found" };
+      await lockBudgetTiers(tx, reservationTiers(seen));
       const reservation = await repos.ledger.getReservation(input.reservationId);
       if (!reservation) return { ok: false, reason: "not_found" };
       const reserved: BudgetAmount = { microUsd: reservation.micro_usd, turns: reservation.turns };
@@ -252,8 +270,13 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
   }
 
   async expireReservations(nowMs: number): Promise<ExpireResult> {
-    return this.write(async (repos): Promise<ExpireResult> => {
-      const expired = await repos.ledger.expiredReservations(nowMs);
+    return this.write(async (repos, tx): Promise<ExpireResult> => {
+      // 対象の予約の段を全部まとめてロックしてから読み直す。 読み直しで増えた予約 (段をロックしていない) は次の回に回す。
+      const seen = await repos.ledger.expiredReservations(nowMs);
+      if (seen.length === 0) return { expired: 0 };
+      await lockBudgetTiers(tx, seen.flatMap(reservationTiers));
+      const seenIds = new Set(seen.map((reservation) => reservation.id));
+      const expired = (await repos.ledger.expiredReservations(nowMs)).filter((reservation) => seenIds.has(reservation.id));
       for (const reservation of expired) {
         const settled = settleExpiredReservation({ microUsd: reservation.micro_usd, turns: reservation.turns });
         await this.finalize(repos, reservation, {
@@ -265,29 +288,14 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
   }
 
   async reconcileUsage(input: { nowMs: number; sinceMs: number }): Promise<ReconcileResult> {
-    return this.write(async ({ ledger, usage }): Promise<ReconcileResult> => {
+    return this.write(async ({ ledger, usage }, tx): Promise<ReconcileResult> => {
       const since = budgetPeriodKeys(input.sinceMs);
-      const expected = new Map<string, UsageCell & UsageCellTotals>();
-      const add = (cells: UsageCell[], settled: BudgetAmount, reserved: BudgetAmount): void => {
-        for (const cell of cells) {
-          // 日の升目は since の日から後だけを見る (月の鍵で取った行には、 その月の since より前の日も入る)。
-          if (cell.periodKind === "day" && cell.periodKey < since.day) continue;
-          const id = usageCellId(cell);
-          const totals = expected.get(id) ?? { ...cell, settled: { ...ZERO_AMOUNT }, reserved: { ...ZERO_AMOUNT } };
-          totals.settled = { microUsd: totals.settled.microUsd + settled.microUsd, turns: totals.settled.turns + settled.turns };
-          totals.reserved = { microUsd: totals.reserved.microUsd + reserved.microUsd, turns: totals.reserved.turns + reserved.turns };
-          expected.set(id, totals);
-        }
-      };
-      for (const row of await ledger.ledgerSince(since.month)) add(usageCells(cellSourceOf(row)), { microUsd: row.micro_usd, turns: row.turns }, ZERO_AMOUNT);
-      for (const row of await ledger.reservationsSince(since.month)) add(usageCells(cellSourceOf(row)), ZERO_AMOUNT, { microUsd: row.micro_usd, turns: row.turns });
-
-      const sessionKeys = [...expected.values()].filter((cell) => cell.periodKind === "session").map((cell) => cell.periodKey);
-      // セッションは月をまたぎうるので、 照合するセッションの升目は since より前の台帳の行も足して作り直す。
-      for (const row of await ledger.ledgerForSessionsBefore(sessionKeys, since.month)) {
-        add(usageCells(cellSourceOf(row)).filter((cell) => cell.periodKind === "session"), { microUsd: row.micro_usd, turns: row.turns }, ZERO_AMOUNT);
-      }
-      const stored = await usage.listForReconcile(since.day, since.month, sessionKeys);
+      // 書き直しうる升目の段は読まないと分からない: 読む → 全体の鍵と段をまとめてロック → 読み直す。 読み直しで
+      // 増えた段 (ロックしていない) の升目は書き直さず、 次の回の照合に回す。
+      const first = await this.reconcilePlan(ledger, usage, since);
+      const locked = new Set([...first.expected.values(), ...first.stored].map((cell) => cell.tierKey));
+      await lockBudgetTiers(tx, locked, [RECONCILE_LOCK_KEY]);
+      const { expected, stored } = await this.reconcilePlan(ledger, usage, since);
       const corrected: UsageCell[] = [];
       const same = (a: UsageCellTotals, b: UsageCellTotals): boolean =>
         a.settled.microUsd === b.settled.microUsd && a.settled.turns === b.settled.turns && a.reserved.microUsd === b.reserved.microUsd && a.reserved.turns === b.reserved.turns;
@@ -297,18 +305,47 @@ export class PortOrgBudgetStore implements OrgBudgetStore {
         const id = usageCellId(row);
         seen.add(id);
         const want = expected.get(id) ?? zero;
-        if (!same(row, want)) {
+        if (locked.has(row.tierKey) && !same(row, want)) {
           await usage.overwrite(row, want, input.nowMs);
           corrected.push({ tierKey: row.tierKey, periodKind: row.periodKind, periodKey: row.periodKey });
         }
       }
       for (const [id, want] of expected) {
-        if (seen.has(id) || same(want, zero)) continue;
+        if (seen.has(id) || same(want, zero) || !locked.has(want.tierKey)) continue;
         await usage.overwrite(want, want, input.nowMs);
         corrected.push({ tierKey: want.tierKey, periodKind: want.periodKind, periodKey: want.periodKey });
       }
       return { checked: new Set([...seen, ...expected.keys()]).size, corrected };
     });
+  }
+
+  /** 照合の材料: 台帳と予約から作り直した升目と、 保存してある升目 (トランザクションの中で呼ぶ)。 */
+  private async reconcilePlan(
+    ledger: OrgBudgetLedgerRepo,
+    usage: OrgBudgetUsageRepo,
+    since: BudgetPeriodKeys,
+  ): Promise<{ expected: Map<string, UsageCell & UsageCellTotals>; stored: Awaited<ReturnType<OrgBudgetUsageRepo["listForReconcile"]>> }> {
+    const expected = new Map<string, UsageCell & UsageCellTotals>();
+    const add = (cells: UsageCell[], settled: BudgetAmount, reserved: BudgetAmount): void => {
+      for (const cell of cells) {
+        // 日の升目は since の日から後だけを見る (月の鍵で取った行には、 その月の since より前の日も入る)。
+        if (cell.periodKind === "day" && cell.periodKey < since.day) continue;
+        const id = usageCellId(cell);
+        const totals = expected.get(id) ?? { ...cell, settled: { ...ZERO_AMOUNT }, reserved: { ...ZERO_AMOUNT } };
+        totals.settled = { microUsd: totals.settled.microUsd + settled.microUsd, turns: totals.settled.turns + settled.turns };
+        totals.reserved = { microUsd: totals.reserved.microUsd + reserved.microUsd, turns: totals.reserved.turns + reserved.turns };
+        expected.set(id, totals);
+      }
+    };
+    for (const row of await ledger.ledgerSince(since.month)) add(usageCells(cellSourceOf(row)), { microUsd: row.micro_usd, turns: row.turns }, ZERO_AMOUNT);
+    for (const row of await ledger.reservationsSince(since.month)) add(usageCells(cellSourceOf(row)), ZERO_AMOUNT, { microUsd: row.micro_usd, turns: row.turns });
+
+    const sessionKeys = [...expected.values()].filter((cell) => cell.periodKind === "session").map((cell) => cell.periodKey);
+    // セッションは月をまたぎうるので、 照合するセッションの升目は since より前の台帳の行も足して作り直す。
+    for (const row of await ledger.ledgerForSessionsBefore(sessionKeys, since.month)) {
+      add(usageCells(cellSourceOf(row)).filter((cell) => cell.periodKind === "session"), { microUsd: row.micro_usd, turns: row.turns }, ZERO_AMOUNT);
+    }
+    return { expected, stored: await usage.listForReconcile(since.day, since.month, sessionKeys) };
   }
 
   async recordRefusal(input: RefusalInput): Promise<void> {

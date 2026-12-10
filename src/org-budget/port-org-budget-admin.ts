@@ -20,7 +20,8 @@ import { OrgBudgetHmacKeysRepo } from "../db/org-budget-hmac-keys-repo.js";
 import type { OrgBudgetLedgerRow } from "../db/org-budget-ledger-repo.js";
 import { OrgBudgetPeopleRepo } from "../db/org-budget-people-repo.js";
 import { OrgBudgetUsageRepo } from "../db/org-budget-usage-repo.js";
-import type { DbPort, DbQueryable } from "../db/port/types.js";
+import type { DbPort, DbQueryable, DbTransaction } from "../db/port/types.js";
+import { lockBudgetTiers } from "./port-budget-locks.js";
 import { isValidLimitValue, type BudgetLimit } from "./budget-amount.js";
 import { checkOrgReserve, validateBudgetConfig, type BudgetConfigIssue } from "./budget-config-validation.js";
 import { resolvePersonLimits, type CompanyTierConfig, type OrgTierConfig, type PersonLimitOverride, type SelfTierConfig } from "./budget-limits.js";
@@ -134,9 +135,12 @@ export class PortOrgBudgetAdmin implements OrgBudgetAdmin {
     this.direct = reposOn(deps.db);
   }
 
-  /** 書き込みのトランザクション (SQLite は `BEGIN IMMEDIATE`)。 中では渡した repo だけを使う。 */
-  private write<T>(run: (repos: AdminRepos) => Promise<T>): Promise<T> {
-    return this.db.transaction((tx) => run(reposOn(tx)), { mode: "write" });
+  /**
+   * 書き込みのトランザクション (SQLite は `BEGIN IMMEDIATE`、 Postgres は READ COMMITTED)。 中では渡した repo だけを使う。
+   * 段の鍵のロックは渡した tx で取る (port-port-budget-locks.ts)。
+   */
+  private write<T>(run: (repos: AdminRepos, tx: DbTransaction) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => run(reposOn(tx), tx), { mode: "write" });
   }
 
   /** 同じスナップショットで読む (読み取りのトランザクション)。 */
@@ -311,9 +315,13 @@ export class PortOrgBudgetAdmin implements OrgBudgetAdmin {
   }
 
   async splitLink(input: { nowMs: number; personId: string; linkId: string; reason: string }): Promise<AdminWriteResult<{ personId: string }>> {
-    return this.write(async ({ people, admin, log }): Promise<AdminWriteResult<{ personId: string }>> => {
+    return this.write(async ({ people, admin, log }, tx): Promise<AdminWriteResult<{ personId: string }>> => {
+      // 会社の段と人の段は人の行を読まないと分からない: 読む → ロック → 読み直す (§6.3)。
+      const seen = await people.get(input.personId);
+      if (!seen) return { ok: false, error: "person_not_found" };
+      await lockBudgetTiers(tx, [budgetTierKey({ kind: "company", companyId: seen.company_id }), budgetTierKey({ kind: "person", personId: seen.id })]);
       const person = await people.get(input.personId);
-      if (!person) return { ok: false, error: "person_not_found" };
+      if (!person || person.company_id !== seen.company_id) return { ok: false, error: "person_not_found" };
       const link = await admin.getLink(input.linkId);
       if (!link || link.person_id !== input.personId) return { ok: false, error: "link_not_found" };
       if ((await admin.listLinks(input.personId)).length < 2) return { ok: false, error: "last_link" };
@@ -331,7 +339,17 @@ export class PortOrgBudgetAdmin implements OrgBudgetAdmin {
 
   async merge(input: { nowMs: number; from: string; into: string; reason: string }): Promise<AdminWriteResult> {
     if (input.from === input.into) return { ok: false, error: "merge_same_person" };
-    return this.write(async ({ people, admin, log }): Promise<AdminWriteResult> => {
+    return this.write(async ({ people, admin, log }, tx): Promise<AdminWriteResult> => {
+      // 会社の段と 2 人の段を、 行を読んでからまとめてロックし、 読み直す (§6.3)。
+      const seenFrom = await people.get(input.from);
+      const seenInto = await people.get(input.into);
+      if (!seenFrom || !seenInto) return { ok: false, error: "person_not_found" };
+      await lockBudgetTiers(tx, [
+        budgetTierKey({ kind: "company", companyId: seenFrom.company_id }),
+        budgetTierKey({ kind: "company", companyId: seenInto.company_id }),
+        budgetTierKey({ kind: "person", personId: seenFrom.id }),
+        budgetTierKey({ kind: "person", personId: seenInto.id }),
+      ]);
       const from = await people.get(input.from);
       const into = await people.get(input.into);
       if (!from || !into) return { ok: false, error: "person_not_found" };

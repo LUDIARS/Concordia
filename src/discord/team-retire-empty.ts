@@ -1,10 +1,11 @@
-import type Database from "better-sqlite3";
+import { queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 import { ChannelType, PermissionFlagsBits, type Guild } from "discord.js";
 
 /** Explicit team option. A missing binding, history, or thread keeps the channel untouched. */
-export async function retireEmptyTeamChannels(db: Database.Database, guild: Guild, team: string, category: string) {
+export async function retireEmptyTeamChannels(db: DbQueryable, guild: Guild, team: string, category: string) {
   for (const name of ["コスト", "direction"]) {
-    const row = db.prepare("SELECT channel_id FROM team_surfaces WHERE team_id=? AND surface=?").get(team, name) as { channel_id: string } | undefined;
+    const row = await queryOne<{ channel_id: string }>(db, "SELECT channel_id FROM team_surfaces WHERE team_id=? AND surface=?", [team, name]);
     if (!row) continue;
     const channel = await guild.channels.fetch(row.channel_id, {force: true});
     if (channel?.type !== ChannelType.GuildText || channel.parentId !== category || channel.name !== name) continue;
@@ -16,6 +17,6 @@ export async function retireEmptyTeamChannels(db: Database.Database, guild: Guil
     if ((await channel.threads.fetchArchived({ type: "private", fetchAll: true, limit: 2 })).threads.size) continue;
     if ((await channel.messages.fetch({limit: 1, cache: false})).size) continue;
     await channel.delete("Cc: remove empty superseded team channel");
-    db.prepare("DELETE FROM team_surfaces WHERE team_id=? AND surface=? AND channel_id=?").run(team, name, row.channel_id);
+    await db.exec("DELETE FROM team_surfaces WHERE team_id=? AND surface=? AND channel_id=?", [team, name, row.channel_id]);
   }
 }

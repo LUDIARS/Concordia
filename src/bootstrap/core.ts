@@ -3068,7 +3068,7 @@ export async function startBackend(): Promise<BackendHandle> {
     relayHealth: { repo: makeRelayStallRepo(dbPort), drops: relayDropRecorder },
     personalData: {
       // 組織キー予算の表と止めた依頼者の印は HMAC で持つので、 本人の ID から持っている全部の鍵の版で HMAC を作って引く (§10.4)。
-      repo: new PersonalDataRepo(db, {
+      repo: new PersonalDataRepo(dbPort, {
         requesterHmacs: (platform, userId) => (orgBudget.keyring
           ? requesterDigestsForAllVersions(orgBudget.keyring, platform, userId).map((digest) => digest.hmac)
           : null),

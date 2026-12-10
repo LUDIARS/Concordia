@@ -1533,17 +1533,17 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       await refreshTeamOwnership();
       const recoveringDiscussions = new Set(teams.map(team => team.id));
       if (!gatewayClosed && !stopping) {
-        teamDiscussionAnswers = discordDiscussionAnswers({ db: deps.db, dbPort: deps.dbPort, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
+        teamDiscussionAnswers = discordDiscussionAnswers({ dbPort: deps.dbPort, guildId: guild.id, ownsTeam: teamOwnedByRuntime,
           getConfig: makeDiscordConfigRepo(deps.dbPort).get, run: deps.runHeadless, warn: message => log.warn(message) });
       }
       for (const team of teams) {
         await ensureTeamDiscordLayout({
           guild,
-          db: deps.db,
+          db: deps.dbPort,
           teamId: team.id,
           name: team.name,
         }).catch((error) => log.warn(`team provision reconcile failed team=${team.id}: ${(error as Error).message}`));
-        void readTeamDiscussionHistory(deps.db, guild, team.id, () => gatewayClosed || stopping, Date.now(),
+        void readTeamDiscussionHistory(deps.dbPort, guild, team.id, () => gatewayClosed || stopping, Date.now(),
           channelId => hideoutRepo.isChannel(guild.id, channelId, null)).then(
           async messages => {
             recoveringDiscussions.delete(team.id);
@@ -1554,7 +1554,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         ).catch(() => log.warn(`team discussion reply recovery failed team=${team.id}`));
       }
       if (!gatewayClosed && !stopping) {
-        teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, db: deps.db, dbPort: deps.dbPort, subsidiaryId,
+        teamDiscussionFacilitation = startTeamDiscussionFacilitation({ guild, dbPort: deps.dbPort, subsidiaryId,
           historyReady: teamId => !recoveringDiscussions.has(teamId), ownsTeam: teamOwnedByRuntime,
           run: deps.runHeadless, supportsImageInput: deps.teamDiscussionImageInput, warn: message => log.warn(message) });
       }
@@ -2136,9 +2136,11 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
 
   const receiveTeamDiscussionPost = (message: Message, live = false) => {
     if (!message.guildId || message.author.bot || message.webhookId || message.system) return;
-    if (!collectTeamMessage(deps.db, teamOwnedByRuntime, message)) return;
-    if (live) void teamDiscussionAnswers?.receive(message)
-      .catch(() => log.warn(`team discussion Notion reply admission failed for message ${message.id}`));
+    void (async () => {
+      if (!await collectTeamMessage(deps.dbPort, teamOwnedByRuntime, message)) return;
+      if (live) await teamDiscussionAnswers?.receive(message)
+        .catch(() => log.warn(`team discussion Notion reply admission failed for message ${message.id}`));
+    })().catch(() => log.warn(`team discussion message store failed for message ${message.id}`));
   };
   const forwardProjectWorkPost = (message: Message) => {
     if (gatewayClosed || stopping || chatRelaySurface?.handlesMessage(message)) return;
@@ -2383,7 +2385,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         return;
       }
       const parent = channel.isThread() ? channel.parent : channel;
-      const owner = parent && "parentId" in parent ? discussionOwner(deps.db, parent.id, parent.parentId) : null;
+      const owner = parent && "parentId" in parent ? await discussionOwner(deps.dbPort, parent.id, parent.parentId) : null;
       const routed = owner !== null && teamOwnedByRuntime(owner) && channel.type !== ChannelType.PrivateThread;
       let workChannel = false;
       try {
@@ -2403,7 +2405,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   clientListenerCleanup.push(() => client.off(Events.MessageUpdate, onMessageUpdate));
 
   // Discord で消された発言は、中央に保存した本文も消す (spec/data/log-retention.md §4)。
-  const personalData = new PersonalDataRepo(deps.db);
+  const personalData = new PersonalDataRepo(deps.dbPort);
   clientListenerCleanup.push(attachMessageDeleteFollow(client, {
     inScope,
     isStopped: () => gatewayClosed || stopping,
@@ -3294,7 +3296,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         teamAdminRefresh?.();
         await ensureTeamDiscordLayout({
           guild,
-          db: deps.db,
+          db: deps.dbPort,
           teamId: ev.team_id,
           name: ev.name,
         });
@@ -3314,7 +3316,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         if (team) {
           await ensureTeamDiscordLayout({
             guild,
-            db: deps.db,
+            db: deps.dbPort,
             teamId: team.id,
             name: team.name,
           });
@@ -3389,7 +3391,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
         await Promise.all((await teamsRepo.listForSubsidiary(subsidiaryId)).map((team) =>
           ensureTeamDiscordLayout({
             guild,
-            db: deps.db,
+            db: deps.dbPort,
             teamId: team.id,
             name: team.name,
           }).catch((error) => log.warn(

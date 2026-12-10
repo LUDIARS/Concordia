@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PersonalDataRepo } from "./personal-data-repo.js";
 
 // ID はすべて架空の値。
@@ -14,7 +14,7 @@ let repo: PersonalDataRepo;
 
 beforeEach(() => {
   db = makeTestDb();
-  repo = new PersonalDataRepo(db);
+  repo = new PersonalDataRepo(testDbPort(db));
 });
 
 function chat(input: { text: string; ts?: number; meta?: Record<string, unknown> | null; author?: string }): number {
@@ -50,7 +50,7 @@ function conversationInput(messageId: string, author: string, text: string, crea
 const one = <T>(sql: string, ...args: unknown[]): T => db.prepare(sql).get(...args) as T;
 
 describe("PersonalDataRepo.redactDiscordMessages", () => {
-  it("clears the body of the deleted message everywhere it was stored and keeps the rows", () => {
+  it("clears the body of the deleted message everywhere it was stored and keeps the rows", async () => {
     const chatId = chat({ text: "秘密の相談", meta: { source: "discord", discord_user_id: ALICE, discord_message_id: "301" } });
     const keptChat = chat({ text: "残る発言", meta: { source: "discord", discord_user_id: ALICE, discord_message_id: "302" } });
     const sm = sessionMessage(`discord:${ALICE}:${THREAD}:301`, "「Alice」さんからの指示: 秘密の相談");
@@ -59,7 +59,7 @@ describe("PersonalDataRepo.redactDiscordMessages", () => {
     conversationInput("301", ALICE, "秘密の相談");
     db.prepare(`INSERT INTO discord_message_map (discord_message_id, chat_message_id, ts) VALUES ('301', ?, 1)`).run(chatId);
 
-    const counts = repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["301"] }, 5_000);
+    const counts = await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["301"] }, 5_000);
 
     expect(counts).toEqual({ chat_messages: 1, session_messages: 1, session_events: 1, conversation_inputs: 1, discord_message_map: 1 });
     const redactedChat = one<{ text: string; metadata: string }>(`SELECT text, metadata FROM chat_messages WHERE id = ?`, chatId);
@@ -73,26 +73,26 @@ describe("PersonalDataRepo.redactDiscordMessages", () => {
     expect(one<{ text: string | null }>(`SELECT text FROM conversation_inputs WHERE platform_message_id = '301'`).text).toBeNull();
   });
 
-  it("is idempotent and handles bulk deletes", () => {
+  it("is idempotent and handles bulk deletes", async () => {
     chat({ text: "a", meta: { discord_user_id: ALICE, discord_message_id: "401" } });
     chat({ text: "b", meta: { discord_user_id: BOB, discord_message_id: "402" } });
-    expect(repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["401", "402", "401"] }).chat_messages).toBe(2);
-    expect(repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["401", "402"] }).chat_messages).toBe(0);
+    expect((await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["401", "402", "401"] })).chat_messages).toBe(2);
+    expect((await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["401", "402"] })).chat_messages).toBe(0);
   });
 
-  it("follows the federation source format (discord:<uid>:<message>) and attachment-only messages", () => {
+  it("follows the federation source format (discord:<uid>:<message>) and attachment-only messages", async () => {
     const relayed = sessionMessage(`discord:${ALICE}:701`, "拠点から転送された指示");
     const attachmentOnly = Number(db.prepare(
       `INSERT INTO session_messages (session_id, ts, author_type, author_label, author_platform, content, attachments, metadata)
        VALUES ('s1', 1, 'user', 'Alice', 'discord', '', '[{"name":"a.png"}]', ?)`,
     ).run(JSON.stringify({ inject_source: `discord:${ALICE}:${THREAD}:702` })).lastInsertRowid);
-    const counts = repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["701", "702"] });
+    const counts = await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["701", "702"] });
     expect(counts.session_messages).toBe(2);
     expect(one<{ content: string }>(`SELECT content FROM session_messages WHERE id = ?`, relayed).content).toBe("");
     expect(one<{ attachments: string | null }>(`SELECT attachments FROM session_messages WHERE id = ?`, attachmentOnly).attachments).toBeNull();
   });
 
-  it("only touches conversation inputs from Discord conversations", () => {
+  it("only touches conversation inputs from Discord conversations", async () => {
     db.prepare(
       `INSERT INTO conversations (conversation_id, platform, guild_id, thread_id, owner_session_id, generation, state, created_at, updated_at)
        VALUES ('slack-c', 'slack', 'T', 'C', 's1', 1, 'active', 1, 1)`,
@@ -101,24 +101,24 @@ describe("PersonalDataRepo.redactDiscordMessages", () => {
       `INSERT INTO conversation_inputs (conversation_id, platform_message_id, author_id, intent, text, received_generation, state, created_at, updated_at)
        VALUES ('slack-c', '801', 'U1', 'instruction', 'Slack の入力', 1, 'delivered', 1, 1)`,
     ).run();
-    expect(repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["801"] }).conversation_inputs).toBe(0);
+    expect((await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["801"] })).conversation_inputs).toBe(0);
     expect(one<{ text: string }>(`SELECT text FROM conversation_inputs WHERE platform_message_id = '801'`).text).toBe("Slack の入力");
   });
 
-  it("records the deletion with counts only, and only when something was stored", () => {
-    repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["999"] });
+  it("records the deletion with counts only, and only when something was stored", async () => {
+    await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["999"] });
     expect(one<{ c: number }>(`SELECT COUNT(*) c FROM privacy_erasure_log`).c).toBe(0);
     chat({ text: "a", meta: { discord_user_id: ALICE, discord_message_id: "901" } });
-    repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["901"] });
+    await repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["901"] });
     const row = one<{ kind: string; platform: string; counts_json: string }>(`SELECT kind, platform, counts_json FROM privacy_erasure_log`);
     expect(row).toMatchObject({ kind: "message_delete", platform: "discord" });
     expect(row.counts_json).not.toContain(ALICE);
     expect(row.counts_json).not.toContain("901");
   });
 
-  it("rejects ids that could act as SQL LIKE wildcards", () => {
-    expect(() => repo.redactDiscordMessages({ channelId: "%", messageIds: ["1"] })).toThrow(/invalid channel id/);
-    expect(() => repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["1_"] })).toThrow(/invalid message id/);
+  it("rejects ids that could act as SQL LIKE wildcards", async () => {
+    await expect(repo.redactDiscordMessages({ channelId: "%", messageIds: ["1"] })).rejects.toThrow(/invalid channel id/);
+    await expect(repo.redactDiscordMessages({ channelId: THREAD, messageIds: ["1_"] })).rejects.toThrow(/invalid message id/);
   });
 });
 
@@ -164,8 +164,8 @@ describe("PersonalDataRepo export / erase", () => {
     ).run(ALICE);
   });
 
-  it("exports everything stored about one person and nothing about others", () => {
-    const exported = repo.exportPerson("discord", ALICE, Date.UTC(2026, 11, 6));
+  it("exports everything stored about one person and nothing about others", async () => {
+    const exported = await repo.exportPerson("discord", ALICE, Date.UTC(2026, 11, 6));
     expect(exported.exported_at).toBe("2026-12-06T00:00:00.000Z");
     const stores = exported.stores;
     expect(stores.chat_messages.map((row) => row.text)).toEqual(["Alice の発言"]);
@@ -178,8 +178,8 @@ describe("PersonalDataRepo export / erase", () => {
     }
   });
 
-  it("erases the person's bodies and rows about them, leaving other people untouched", () => {
-    const counts = repo.erasePerson("discord", ALICE, 9);
+  it("erases the person's bodies and rows about them, leaving other people untouched", async () => {
+    const counts = await repo.erasePerson("discord", ALICE, 9);
     expect(counts).toMatchObject({
       chat_messages: 1, session_messages: 1, session_events: 1, conversation_inputs: 1,
       staff_members: 1, participants: 1, requester_profiles: 1, consultation_intakes: 1,
@@ -187,7 +187,7 @@ describe("PersonalDataRepo export / erase", () => {
       chat_message_reactions: 1, team_discussion_messages: 1,
     });
     // 本文に加えて platform の ID も落とすので、 その人の行はもう引けない。
-    const after = repo.exportPerson("discord", ALICE);
+    const after = await repo.exportPerson("discord", ALICE);
     expect(Object.values(after.stores).every((rows) => rows.length === 0)).toBe(true);
     const erasedChat = one<{ text: string; author_label: string; metadata: string }>(`SELECT text, author_label, metadata FROM chat_messages WHERE id = 1`);
     expect(erasedChat.text).toBe("");
@@ -213,21 +213,21 @@ describe("PersonalDataRepo export / erase", () => {
 });
 
 describe("PersonalDataRepo.erasePerson rerun and github", () => {
-  it("keeps the first redaction time when erased again", () => {
+  it("keeps the first redaction time when erased again", async () => {
     chat({ text: "x", meta: { discord_user_id: ALICE, discord_message_id: "1", redacted: "retention_expired", redacted_at: 3 } });
-    repo.erasePerson("discord", ALICE, 9);
+    await repo.erasePerson("discord", ALICE, 9);
     expect(JSON.parse(one<{ metadata: string }>(`SELECT metadata FROM chat_messages`).metadata))
       .toEqual({ redacted: "retention_expired", redacted_at: 3 });
-    expect(repo.erasePerson("discord", ALICE, 20).chat_messages).toBe(0);
+    expect((await repo.erasePerson("discord", ALICE, 20)).chat_messages).toBe(0);
   });
 
-  it("erases a GitHub login from the issue actor roster only", () => {
+  it("erases a GitHub login from the issue actor roster only", async () => {
     db.prepare(
       `INSERT INTO github_actors (login, display_login, last_kind, last_repo, last_issue_number, first_seen_at, last_seen_at)
        VALUES ('some-user', 'some-user', 'author', 'org/repo', 1, 1, 1)`,
     ).run();
-    expect(repo.exportPerson("github", "some-user").stores.github_actors).toHaveLength(1);
-    expect(repo.erasePerson("github", "some-user").github_actors).toBe(1);
+    expect((await repo.exportPerson("github", "some-user")).stores.github_actors).toHaveLength(1);
+    expect((await repo.erasePerson("github", "some-user")).github_actors).toBe(1);
     expect(one<{ c: number }>(`SELECT COUNT(*) c FROM github_actors`).c).toBe(0);
   });
 });

@@ -238,6 +238,7 @@ C-5 の 5 本目でまだ同期のまま残した所:
 
 - Discord のチームの面の生の SQL (`team-provision`・`team-discussion` の振り分け・`team-retire-empty`・`team-management-access` の
   名簿の読み取り) と、連合の設定の写し (`federation/config-snapshot`) の名簿の読み取り: Discord・連合の同期の経路の中にあるので C-4。
+  (連合の設定の写しは C-4 の 1 本目、チームの面は 4 本目で移した。§11)
 - 管制カードの持ち主の判定 (`card-owner-sessions`) とセッションの終わりの判定 (`control-cards/runtime` の `sessionEnded`)、
   進捗の読み取り (`control-session/session-progress-reader`): 管制カードの表 (`ControlCardsRepository`) と一緒に移す。
 - `SubsidiaryRepo`・`UseCasesRepo` などチーム・部署の周りの同期の repo (部署の作成の検査や相談の判定から同期で読む)。
@@ -274,7 +275,7 @@ C-5 の 5 本目でまだ同期のまま残した所:
 
 同期のまま残した所 (次の段で移す):
 
-- セッション系の表を生の SQL で読む所: pending-question のライフサイクル (C-4 の 2 本目で移した)、個人データの repo。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
+- セッション系の表を生の SQL で読む所: pending-question のライフサイクル (C-4 の 2 本目で移した)、個人データの repo (C-4 の 4 本目で移した)。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
 - `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
 - 組織キーの予算 (`src/org-budget/*`) は移さない。
 
@@ -373,6 +374,37 @@ muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、
   merge return の中継の読み取りは Promise を返す。
 
 3 本目でまだ同期のまま残した所 (4 本目で移す): Discord のチームの面の生の SQL、個人データの repo と `/v1/privacy`。
+
+### 4 本目: Discord のチームの面・個人データ
+
+口へ移したもの:
+
+| 所 | 表 |
+|---|---|
+| `ensureTeamDiscordLayout`・`retireEmptyTeamChannels` (`team-provision`・`team-retire-empty`) | `teams` の Discord カテゴリと設定・`team_surfaces` (カテゴリの保存と `subsidiary_id` の読み取りは 1 つの書き込みのトランザクション) |
+| `discussionOwner`・`humanDiscussionOwner`・`collectTeamMessage`・`readTeamDiscussionHistory` | `team_surfaces`・`teams`・`team_discussion_messages` |
+| `managementViewerIds`・`guildManagementViewerIds` (`team-management-access`) | `staff_members` |
+| `PersonalDataRepo` (`/v1/privacy`・Discord の発言の削除への追随) | 個人データの表 (spec/data/log-retention.md §4) と `privacy_erasure_log` |
+| `OrgBudgetPersonalDataRepo` | 組織キー予算の表の、人ごとの書き出しと削除 (`@name` の SQL は `argsOf` で `?` に並べた) |
+| `exportConsultBlocksForPerson`・`eraseConsultBlocksForPerson` (`consult-requester-blocks-person.ts`) | 止めた依頼者の印の、人ごとの書き出しと削除 |
+
+- 人単位の削除は、止めた依頼者の印と組織キー予算の表も含めて 1 つの書き込みのトランザクションで行う (途中で失敗したら何も変えない)。
+  依頼者の HMAC はトランザクションの前に作る (トランザクションの中では DB しか待たない)。
+- 組織キー予算の予約と照合 (`src/org-budget/*`) は移さない。移したのは `src/db/org-budget-personal-data-repo.ts` の人ごとの SQL だけ。
+  止めた依頼者の印の照合・追加・期限での消去 (`ConsultRequesterBlocksRepo`) は同期のまま。
+- 遅れて作られる表 (`knowledge_search_requests`) の有無は `hasTable` で調べる (`personal-data-sql.ts` の `tableExists` は消した)。
+- Discord の受信でチームの議論の発言を記録する所 (`receiveTeamDiscussionPost`) は Gateway の受け手が同期なので、記録と Notion の回答の受付を
+  裏で走らせ、失敗は warn に落とす。発言の削除への追随 (`followDeletedMessages`) も Promise を返し、失敗はログに落として投げない。
+- チームの議論の配達の持ち主の判定 (`ownerOf`) は Promise を返してよい。
+
+C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以降・C-7 で扱う):
+
+- 知識の流れの記事の受け箱 (Slack・Discord の `watchedChannels`・`createAutoArticleInbox`・`createRequestedArticleInbox`・`discordArticleFlow`・
+  `startThreadDelivery`)。
+- Discord の bot が同期で開く、チャットの外の repo (`MeetingLinkStore`・`DirectorRepo`・`UseCasesRepo`・`RequesterProfilesRepo`・
+  `PrivateConsultationsRepo`・`PrivateChannelsRepo`・`ConsultationPublicationsRepo`・`AutoLoopRepository`・`HideoutRepo`・
+  `BountyReportersRepo`・`HarnessAuditRepo`)。
+- 組織キーの予算 (`src/org-budget/*`) と、止めた依頼者の印の照合 (`ConsultRequesterBlocksRepo`)。
 
 ## 12. C-6 (本体の DB とは別の SQLite) で移したもの
 

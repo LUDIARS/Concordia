@@ -5,7 +5,7 @@
  * - 照合に使えない版 (鍵が無い・廃止した版) の印が残っていれば、 その platform の依頼者は止める (fail-closed。 §10.2)。
  *   持ち主が印を確かめて消す (`removeMark`) まで続く。
  * - 鍵が無いときは HMAC の印を引けないので、 印が 1 つでもあれば止める (fail-closed)。 旧い生の ID の表 (移行 174) は鍵が無くても引く。
- * - 人ごとの削除 (`eraseForPerson`): 規約違反 (`policy_violation`) の印は HMAC と種類を残して理由の文を消す (持ち主の判断 D12)。
+ * - 人ごとの削除 (consult-requester-blocks-person.ts の `eraseConsultBlocksForPerson`): 規約違反 (`policy_violation`) の印は HMAC と種類を残して理由の文を消す (持ち主の判断 D12)。
  *   ほかの印は消す。 残した印は止めた日から期限 (retention の `policyViolationBlockDays`) で消える。
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §10.2・§10.3・§10.4・D12
@@ -160,36 +160,6 @@ export class ConsultRequesterBlocksRepo {
       }
     })();
     return moved;
-  }
-
-  /** その人の印 (旧い表と HMAC の印)。 書き出しには理由の種類と時刻だけを出す。 */
-  exportForPerson(platform: ConsultBlockPlatform, requesterId: string, hmacs: readonly string[]): Array<Record<string, unknown>> {
-    const legacy = this.db.prepare(`SELECT created_at FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`)
-      .all(platform, requesterId) as Array<{ created_at: number }>;
-    const marks = this.marksOf(platform, hmacs);
-    return [
-      ...legacy.map((row) => ({ reason_kind: "other", created_at: row.created_at * 1000 })),
-      ...marks.map((row) => ({ reason_kind: row.reason_kind, created_at: row.created_at, erased_at: row.erased_at })),
-    ];
-  }
-
-  /**
-   * 人ごとの削除。 規約違反の印は理由の文を消して残し (D12)、 ほかは消す。 旧い表の行は種類が分からないので消す。
-   * 触った行の数と、 残した印を返す。 呼び出し側のトランザクションの中で呼ぶ。
-   */
-  eraseForPerson(platform: ConsultBlockPlatform, requesterId: string, hmacs: readonly string[], nowMs: number): { changed: number; retained: RetainedBlockMark[] } {
-    let changed = this.db.prepare(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`).run(platform, requesterId).changes;
-    const retained: RetainedBlockMark[] = [];
-    for (const row of this.marksOf(platform, hmacs)) {
-      if (row.reason_kind === "policy_violation") {
-        changed += this.db.prepare(`UPDATE consult_requester_block_marks SET reason = '', erased_at = COALESCE(erased_at, ?) WHERE id = ?`)
-          .run(Math.floor(nowMs), row.id).changes;
-        retained.push({ reason_kind: row.reason_kind, created_at: row.created_at });
-      } else {
-        changed += this.db.prepare(`DELETE FROM consult_requester_block_marks WHERE id = ?`).run(row.id).changes;
-      }
-    }
-    return { changed, retained };
   }
 
   /** 規約違反の印を、 止めた日から期限 (cutoffMs より前) で消す。 */

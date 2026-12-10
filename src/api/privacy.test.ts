@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PersonalDataRepo } from "../db/personal-data-repo.js";
 import { DEFAULT_RETENTION_POLICY } from "../retention/policy.js";
 import { notCoveredStores } from "../retention/not-covered.js";
@@ -24,7 +24,7 @@ function makeApp(configuredToken: string | null = TOKEN) {
   db.prepare(`INSERT INTO staff_members (platform, platform_user_id, first_seen_at, last_seen_at, updated_at) VALUES ('discord', ?, 1, 1, 1)`)
     .run(ALICE);
   const app = new Hono().route("/v1/privacy", privacyRouter({
-    repo: new PersonalDataRepo(db, {
+    repo: new PersonalDataRepo(testDbPort(db), {
       requesterHmacs: (platform, userId) => requesterDigestsForAllVersions(KEYRING, platform, userId).map((digest) => digest.hmac),
     }),
     authorize: adminActorGuard(configuredToken),
@@ -83,6 +83,10 @@ describe("privacyRouter", () => {
     expect(body.not_covered.map((entry) => entry.store)).toEqual(expect.arrayContaining([
       expect.stringContaining("仮名の ID"), expect.stringContaining("組織キー予算の台帳"), expect.stringContaining("バックアップ"), expect.stringContaining("空き領域"),
     ]));
+    // Revisor の状態 DB は人ごとの削除が無く、 期限 (最長 1 年) で消える。 Postgres のバックアップは世代の日数だけ延びる。
+    const notCovered = body.not_covered as Array<{ store: string; max_days: number | null }>;
+    expect(notCovered).toContainEqual(expect.objectContaining({ store: expect.stringContaining("Revisor の状態 DB"), max_days: 365 }));
+    expect(notCovered).toContainEqual(expect.objectContaining({ store: expect.stringContaining("Postgres のバックアップ"), max_days: 3 }));
     expect(JSON.stringify(body)).not.toContain(ALICE);
   });
 

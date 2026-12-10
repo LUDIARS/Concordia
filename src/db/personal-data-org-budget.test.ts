@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RequesterHmacKeyring, requesterDigestsForAllVersions } from "../org-budget/requester-hmac.js";
 import { ConsultRequesterBlocksRepo } from "./consult-requester-blocks-repo.js";
 import { PersonalDataRepo } from "./personal-data-repo.js";
@@ -22,7 +22,7 @@ function session(id: string, metadata: Record<string, unknown>): void {
 beforeEach(() => {
   db = makeTestDb();
   keyring = new RequesterHmacKeyring([KEY1, KEY2]);
-  repo = new PersonalDataRepo(db, {
+  repo = new PersonalDataRepo(testDbPort(db), {
     requesterHmacs: (platform, userId) => requesterDigestsForAllVersions(keyring, platform, userId).map((digest) => digest.hmac),
   });
   session("s-alice", { discord_requester_user_id: ALICE, consult_api: { vendor: "anthropic", requester: { platform: "discord", id: ALICE } }, subsidiary_id: "sub" });
@@ -36,8 +36,8 @@ beforeEach(() => {
 });
 
 describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表", () => {
-  it("書き出す: セッションの依頼者の項目・受付の控え・止めた印・予算の行 (HMAC の行は本人の ID から全部の版で引く)", () => {
-    const out = repo.exportPerson("discord", ALICE);
+  it("書き出す: セッションの依頼者の項目・受付の控え・止めた印・予算の行 (HMAC の行は本人の ID から全部の版で引く)", async () => {
+    const out = await repo.exportPerson("discord", ALICE);
     expect(out.incomplete).toEqual([]);
     expect(out.stores.sessions).toEqual([
       { session_id: "s-alice", started_at: 10, keys: ["discord_requester_user_id", "consult_api.requester"] },
@@ -48,8 +48,8 @@ describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表
     expect(out.stores.org_budget_person_links).toHaveLength(1);
   });
 
-  it("消す: ID を落とし、 控えと予算の行を消し、 規約違反の印だけを残したと返す", () => {
-    const report = repo.erasePersonWithReport("discord", ALICE, 5_000);
+  it("消す: ID を落とし、 控えと予算の行を消し、 規約違反の印だけを残したと返す", async () => {
+    const report = await repo.erasePersonWithReport("discord", ALICE, 5_000);
     expect(report.incomplete).toEqual([]);
     expect(report.retained).toEqual([{ reason_kind: "policy_violation", created_at: 1_000 }]);
     expect(report.counts).toMatchObject({ sessions: 1, consult_intake_vouchers: 1, consult_requester_blocks: 1, org_budget_person_links: 1, org_budget_people: 1 });
@@ -61,15 +61,15 @@ describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表
     // 消した記録には ID を残さない。
     expect(JSON.stringify(db.prepare(`SELECT * FROM privacy_erasure_log`).all())).not.toContain(ALICE);
     // 残した印のほかは、 書き出しても何も出ない。
-    const after = repo.exportPerson("discord", ALICE);
+    const after = await repo.exportPerson("discord", ALICE);
     const leftover = Object.entries(after.stores).filter(([, rows]) => rows.length > 0).map(([store]) => store);
     expect(leftover).toEqual(["consult_requester_blocks"]);
   });
 
-  it("HMAC の鍵が無ければ、 予算の表と HMAC の印は届かなかったと返す", () => {
-    const keyless = new PersonalDataRepo(db);
-    expect(keyless.exportPerson("discord", ALICE).incomplete).toContain("org_budget_people");
-    const report = keyless.erasePersonWithReport("discord", ALICE, 5_000);
+  it("HMAC の鍵が無ければ、 予算の表と HMAC の印は届かなかったと返す", async () => {
+    const keyless = new PersonalDataRepo(testDbPort(db));
+    expect((await keyless.exportPerson("discord", ALICE)).incomplete).toContain("org_budget_people");
+    const report = await keyless.erasePersonWithReport("discord", ALICE, 5_000);
     expect(report.incomplete).toContain("org_budget_person_links");
     expect(report.counts.sessions).toBe(1);
     expect(db.prepare(`SELECT COUNT(*) AS n FROM org_budget_people`).get()).toEqual({ n: 1 });

@@ -4,8 +4,6 @@
  * SRP: ID の検証・source の照合・「消した印」の SQL 片だけ。 どの表をいつ消すかは各 repo。
  */
 
-import type Database from "better-sqlite3";
-
 export type PersonPlatform = "discord" | "slack" | "github";
 
 /** Discord の snowflake / Slack の user ID。LIKE のワイルドカードを含まないことをここで保証する。 */
@@ -82,13 +80,4 @@ export function sourceIsPerson(source: unknown, platform: PersonPlatform, userId
   if (typeof source !== "string") return false;
   const prefix = `${platform}:${userId}`;
   return source === prefix || source.startsWith(`${prefix}:`);
-}
-
-/** 遅延作成の表 (knowledge_search_requests など) があるか。 */
-export function tableExists(db: Database.Database, table: string): boolean {
-  return db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) !== undefined;
-}
-
-export function changes(result: Database.RunResult): number {
-  return Number(result.changes ?? 0);
 }

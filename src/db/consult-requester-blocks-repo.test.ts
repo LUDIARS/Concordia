@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
+import { eraseConsultBlocksForPerson } from "./consult-requester-blocks-person.js";
 import { ConsultRequesterBlocksRepo, ConsultRequesterBlocksUnavailableError } from "./consult-requester-blocks-repo.js";
 
 // ID と鍵はすべて架空の値。
@@ -63,22 +64,22 @@ describe("ConsultRequesterBlocksRepo", () => {
     expect(rawIdStored()).toBe(false);
   });
 
-  it("人ごとの削除: 規約違反の印は理由の文を消して残し、 ほかの印は消す (D12)", () => {
+  it("人ごとの削除: 規約違反の印は理由の文を消して残し、 ほかの印は消す (D12)", async () => {
     const keyring = new RequesterHmacKeyring([KEY1]);
     const repo = new ConsultRequesterBlocksRepo(db, keyring);
     repo.add({ platform: "discord", requesterId: ALICE, reason: "規約違反の詳細", reasonKind: "policy_violation", nowMs: 100 });
     repo.add({ platform: "discord", requesterId: BOB, reason: "その他", reasonKind: "other", nowMs: 200 });
     const hmacOf = (id: string) => [keyring.digest(1, "discord", id).hmac];
 
-    const alice = repo.eraseForPerson("discord", ALICE, hmacOf(ALICE), 999);
+    const alice = await eraseConsultBlocksForPerson(testDbPort(db), "discord", ALICE, hmacOf(ALICE), 999);
     expect(alice.retained).toEqual([{ reason_kind: "policy_violation", created_at: 100 }]);
     expect(marks()).toContainEqual(expect.objectContaining({ reason_kind: "policy_violation", reason: "", created_at: 100, erased_at: 999 }));
     expect(repo.has("discord", ALICE)).toBe(true);
     // 2 回目も同じ結果 (削除の時刻は最初のまま)。
-    repo.eraseForPerson("discord", ALICE, hmacOf(ALICE), 2_000);
+    await eraseConsultBlocksForPerson(testDbPort(db), "discord", ALICE, hmacOf(ALICE), 2_000);
     expect(marks()).toContainEqual(expect.objectContaining({ erased_at: 999 }));
 
-    const bob = repo.eraseForPerson("discord", BOB, hmacOf(BOB), 999);
+    const bob = await eraseConsultBlocksForPerson(testDbPort(db), "discord", BOB, hmacOf(BOB), 999);
     expect(bob).toEqual({ changed: 1, retained: [] });
     expect(repo.has("discord", BOB)).toBe(false);
   });

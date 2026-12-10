@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import {
   OverwriteType,
   PermissionFlagsBits,
@@ -28,16 +28,16 @@ const ACCESS_SYNC_REASON = "Concordia team management surface access sync";
 const channelSyncQueues = new Map<string, Promise<ManagementAccessSync>>();
 
 /** 名簿から `管理` 面を見られる Discord ユーザ ID を引く。 */
-export function managementViewerIds(db: Database.Database): string[] {
-  const rows = db.prepare(
+export async function managementViewerIds(db: DbQueryable): Promise<string[]> {
+  const rows = await db.query<{ platform_user_id: string }>(
     `SELECT platform_user_id FROM staff_members WHERE platform = 'discord' AND role IN ('manager', 'executive')`,
-  ).all() as { platform_user_id: string }[];
+  );
   return [...new Set(rows.map((row) => row.platform_user_id))].sort();
 }
 
-export async function guildManagementViewerIds(db: Database.Database, guild: Guild): Promise<string[]> {
+export async function guildManagementViewerIds(db: DbQueryable, guild: Guild): Promise<string[]> {
   const members: string[] = [];
-  for (const id of managementViewerIds(db)) {
+  for (const id of await managementViewerIds(db)) {
     try {
       await guild.members.fetch({ user: id, force: true });
       members.push(id);
@@ -60,7 +60,7 @@ export function syncManagementAccess(input: {
   guild: Guild;
   // スレッドは overwrite を持たない。 面はカテゴリ直下のチャンネルなので GuildChannel で足りる。
   channel: GuildChannel;
-  db: Database.Database;
+  db: DbQueryable;
 }): Promise<ManagementAccessSync> {
   // boot / team.changed / staff.access_changed が重なっても、古い名簿 snapshot の同期を
   // 後勝ちさせない。各実行は自分の開始時点で名簿を読み直す。
@@ -78,7 +78,7 @@ export function syncManagementAccess(input: {
 async function syncManagementAccessNow(input: {
   guild: Guild;
   channel: GuildChannel;
-  db: Database.Database;
+  db: DbQueryable;
 }): Promise<ManagementAccessSync> {
   const { guild, channel, db } = input;
   const allowed = await guildManagementViewerIds(db, guild);

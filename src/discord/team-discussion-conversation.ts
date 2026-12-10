@@ -1,5 +1,4 @@
 // @spec チーム相談のファシリテーション
-import type { Database } from "better-sqlite3";
 import type { Guild } from "discord.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { TeamsRepo } from "../db/teams-repo.js";
@@ -15,7 +14,6 @@ import { discordDiscussionDelivery } from "./team-discussion-delivery.js";
 import { discussionOwner } from "./team-discussion.js";
 
 export function startTeamDiscussionFacilitation(input: {
-  db: Database;
   dbPort: DbQueryable;
   guild: Guild;
   subsidiaryId: string | null;
@@ -27,7 +25,7 @@ export function startTeamDiscussionFacilitation(input: {
 }) {
   const repo = new DiscussionFacilitationRepository(input.dbPort, input.guild.id, input.subsidiaryId);
   const teamsRepo = new TeamsRepo(input.dbPort);
-  const ownerOf = (channel: string, category: string | null) => discussionOwner(input.db, channel, category);
+  const ownerOf = (channel: string, category: string | null) => discussionOwner(input.dbPort, channel, category);
   const evidence = {
     readLink: createDiscussionLinkReader(),
     cache: discussionLinkCache(input.dbPort),

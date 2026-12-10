@@ -76,7 +76,7 @@ export function privacyRouter(deps: PrivacyApiDeps): Hono {
     if (!validPersonId(platform.data, userId)) return c.json({ error: "invalid_user_id" }, 400);
     const main = platform.data === "cernere"
       ? { platform: platform.data, platform_user_id: userId, exported_at: new Date().toISOString(), stores: {}, incomplete: [] as string[] }
-      : deps.repo.exportPerson(platform.data, userId);
+      : await deps.repo.exportPerson(platform.data, userId);
     const side = deps.sideStores && (platform.data === "discord" || platform.data === "cernere")
       ? await deps.sideStores.exportPerson(platform.data, userId)
       : { stores: {}, incomplete: [] as string[] };
@@ -96,7 +96,7 @@ export function privacyRouter(deps: PrivacyApiDeps): Hono {
     }
     const main = platform.data === "cernere"
       ? { counts: {} as Record<string, number>, retained: [], incomplete: [] as string[] }
-      : deps.repo.erasePersonWithReport(platform.data, userId);
+      : await deps.repo.erasePersonWithReport(platform.data, userId);
     // 本体の DB を消した後に別の保管庫を消す。 開けなかった保管庫は incomplete に挙げる (本体の削除は戻さない)。
     const side = deps.sideStores && (platform.data === "discord" || platform.data === "cernere")
       ? await deps.sideStores.erasePerson(platform.data, userId)

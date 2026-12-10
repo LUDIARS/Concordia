@@ -1,6 +1,6 @@
 import { ChannelType, OverwriteType, PermissionFlagsBits, type Message } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ensureTeamDiscordLayout } from "./team-provision.js";
 import { collectTeamMessage, discussionOwner } from "./team-discussion.js";
 
@@ -109,7 +109,7 @@ describe("ensureTeamDiscordLayout", () => {
     const db = makeTeamDb();
     const configure = (settings: unknown) =>
       db.prepare("UPDATE teams SET settings_json = ? WHERE id = ?").run(JSON.stringify(settings), "team-1");
-    const input = { guild, db, teamId: "team-1", name: "チームA" };
+    const input = { guild, db: testDbPort(db), teamId: "team-1", name: "チームA" };
     try {
       await ensureTeamDiscordLayout(input);
       const before = surfaceRows(db);
@@ -126,12 +126,12 @@ describe("ensureTeamDiscordLayout", () => {
         && options.parent === category.id && options.type === ChannelType.GuildText);
       expect(extraCreates).toEqual([[{ name: "連絡", type: ChannelType.GuildText, parent: category.id }]]);
       expect(surfaceRows(db)).toEqual(before);
-      expect(discussionOwner(db, extra.id, category.id)).toBeNull();
+      expect(await discussionOwner(testDbPort(db), extra.id, category.id)).toBeNull();
       const message = {
         id: "human-post", inGuild: () => true, author: { id: "human", bot: false }, content: "連絡事項",
         channel: { ...extra, isThread: () => false }, createdTimestamp: 1,
       } as unknown as Message;
-      expect(collectTeamMessage(db, () => true, message)).toBe(false);
+      expect(await collectTeamMessage(testDbPort(db), () => true, message)).toBe(false);
       expect(db.prepare("SELECT count(*) FROM team_discussion_messages").pluck().get()).toBe(0);
 
       configure({ extra_channels: [] });
@@ -146,7 +146,7 @@ describe("ensureTeamDiscordLayout", () => {
   it("初回は本社カテゴリと各面を作成し ID を保存する", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     const category = channels.find((c) => c.type === ChannelType.GuildCategory)!;
     expect(category.name).toBe("チームA");
@@ -185,11 +185,11 @@ describe("ensureTeamDiscordLayout", () => {
   it("再実行しても保存済み ID を再利用し重複作成しない (冪等)", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     const firstRows = surfaceRows(db);
     const createdOnce = create.mock.calls.length;
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     expect(create.mock.calls.length).toBe(createdOnce);
     expect(channels).toHaveLength(13);
     expect(surfaceRows(db)).toEqual(firstRows);
@@ -198,7 +198,7 @@ describe("ensureTeamDiscordLayout", () => {
   it("面が部分的に消えていたら欠落分だけ補完する", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     const before = new Map(surfaceRows(db).map((row) => [row.surface, row.channel_id]));
 
     // コスト channel を Discord 側から消す (DB には旧 ID が残る)。
@@ -206,7 +206,7 @@ describe("ensureTeamDiscordLayout", () => {
     channels.splice(lost, 1);
     const createdBefore = create.mock.calls.length;
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     expect(create.mock.calls.length).toBe(createdBefore + 1);
     const after = new Map(surfaceRows(db).map((row) => [row.surface, row.channel_id]));
     expect(after.get("サウンド")).not.toBe(before.get("サウンド"));
@@ -218,11 +218,11 @@ describe("ensureTeamDiscordLayout", () => {
   it("チーム名変更は保存済みカテゴリを rename して引き継ぐ", async () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     const category = channels.find((c) => c.type === ChannelType.GuildCategory)!;
     const createdBefore = create.mock.calls.length;
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA改" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA改" });
     expect(category.name).toBe("チームA改");
     expect(create.mock.calls.length).toBe(createdBefore);
   });
@@ -233,7 +233,7 @@ describe("ensureTeamDiscordLayout", () => {
     // 無関係の同名カテゴリが既に存在する。
     const unrelated: FakeChannel = await guild.channels.create({ name: "チームA", type: ChannelType.GuildCategory });
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     const stored = db.prepare("SELECT discord_category_id FROM teams WHERE id = ?").get("team-1") as { discord_category_id: string };
     expect(stored.discord_category_id).not.toBe(unrelated.id);
     expect(channels.filter((c) => c.type === ChannelType.GuildCategory)).toHaveLength(2);
@@ -274,7 +274,7 @@ describe("管理 面の閲覧許可", () => {
       { id: "bot-1", role: "manager" },
     ]);
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     const overwrites = managementChannel(channels).permissionOverwrites.cache;
     // @everyone は作成時点で deny する (作ってから閉じると隙間ができる)。
@@ -295,7 +295,7 @@ describe("管理 面の閲覧許可", () => {
     const { guild, channels } = makeGuild();
     const db = makeTeamDb();
     addStaff(db, [{ id: "u-manager", role: "manager" }]);
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     const overwrites = managementChannel(channels).permissionOverwrites.cache;
     overwrites.delete("everyone");
@@ -310,7 +310,7 @@ describe("管理 面の閲覧許可", () => {
       permissions: { ViewChannel: true, SendMessages: false },
     });
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     expect(overwrites.get("everyone")?.permissions.ViewChannel).toBe(false);
     expect(overwrites.get("privileged-role")?.permissions.ViewChannel).toBe(false);
@@ -322,7 +322,7 @@ describe("管理 面の閲覧許可", () => {
     const { guild, channels } = makeGuild();
     const db = makeTeamDb();
     addStaff(db, [{ id: "u-manager", role: "manager" }, { id: "u-demoted", role: "manager" }]);
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     expect(managementChannel(channels).permissionOverwrites.cache.has("u-demoted")).toBe(true);
 
     // 降格と名簿削除。 足すだけの実装だとここで見え続ける。
@@ -330,7 +330,7 @@ describe("管理 面の閲覧許可", () => {
     db.prepare(`DELETE FROM staff_members WHERE platform_user_id = 'u-manager'`).run();
     addStaff(db, [{ id: "u-new", role: "executive" }]);
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     const overwrites = managementChannel(channels).permissionOverwrites.cache;
     expect(overwrites.has("u-demoted")).toBe(false);
@@ -343,11 +343,11 @@ describe("管理 面の閲覧許可", () => {
     const { guild, channels, create } = makeGuild();
     const db = makeTeamDb();
     addStaff(db, [{ id: "u-manager", role: "manager" }]);
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
     const before = surfaceRows(db).filter((row) => row.surface !== "management");
     const createdOnce = create.mock.calls.length;
 
-    await ensureTeamDiscordLayout({ guild, db, teamId: "team-1", name: "チームA" });
+    await ensureTeamDiscordLayout({ guild, db: testDbPort(db), teamId: "team-1", name: "チームA" });
 
     // 管理 面が既にあるので追加作成は起きない。
     expect(create.mock.calls.length).toBe(createdOnce);

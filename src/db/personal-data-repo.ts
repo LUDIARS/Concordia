@@ -20,22 +20,23 @@
  * retention-expiry-repo。
  */
 
-import type Database from "better-sqlite3";
+import { inWriteTransaction, queryOne } from "./port/db-port.js";
+import { hasTable } from "./port/schema-introspection.js";
+import type { DbQueryable } from "./port/types.js";
 
-import { ConsultRequesterBlocksRepo, type RetainedBlockMark } from "./consult-requester-blocks-repo.js";
+import type { RetainedBlockMark } from "./consult-requester-blocks-repo.js";
+import { eraseConsultBlocksForPerson, exportConsultBlocksForPerson } from "./consult-requester-blocks-person.js";
 import { ORG_BUDGET_PERSON_STORES, OrgBudgetPersonalDataRepo } from "./org-budget-personal-data-repo.js";
 
 import {
   assertPersonId,
   assertPlatformId,
-  changes,
   markRedacted,
   parseJson,
   REDACTED_PERSON_ERASED,
   REDACTED_SOURCE_DELETED,
   sourceIsPerson,
   sourceMatchesDiscordMessage,
-  tableExists,
   type PersonPlatform,
 } from "./personal-data-sql.js";
 
@@ -134,13 +135,13 @@ function sessionRequesterPaths(metadata: Record<string, unknown> | null, platfor
 }
 
 export class PersonalDataRepo {
-  constructor(private readonly db: Database.Database, private readonly options: PersonalDataRepoOptions = {}) {}
+  constructor(private readonly db: DbQueryable, private readonly options: PersonalDataRepoOptions = {}) {}
 
   /**
    * Discord で消された発言 (同じチャンネルの 1 件以上) の本文を消す。何度呼んでも同じ結果になる。
    * MessageDelete / MessageDeleteBulk の追随に使う (spec/data/log-retention.md §4.1)。
    */
-  redactDiscordMessages(input: { channelId: string; messageIds: readonly string[] }, nowMs: number = Date.now()): MessageRedactionCounts {
+  async redactDiscordMessages(input: { channelId: string; messageIds: readonly string[] }, nowMs: number = Date.now()): Promise<MessageRedactionCounts> {
     assertPlatformId("channel id", input.channelId);
     const ids = [...new Set(input.messageIds)];
     for (const id of ids) assertPlatformId("message id", id);
@@ -157,108 +158,119 @@ export class PersonalDataRepo {
       args: ids.map((id) => `%"${key}":"discord:%:${id}"%`),
     });
 
-    this.db.transaction(() => {
-      counts.chat_messages = changes(this.db.prepare(
+    await inWriteTransaction(this.db, async (tx) => {
+      counts.chat_messages = (await tx.exec(
         `UPDATE chat_messages SET text = '', metadata = ${markRedacted("metadata")}
           WHERE json_valid(metadata) AND json_extract(metadata, '$.discord_message_id') IN (${placeholders})
             AND (text <> '' OR json_extract(metadata, '$.redacted') IS NULL)`,
-      ).run(REDACTED_SOURCE_DELETED, now, ...ids));
+        [REDACTED_SOURCE_DELETED, now, ...ids],
+      )).changes;
 
       const smFilter = sourceSuffixes("metadata", "inject_source");
-      const sessionMessageIds = (this.db.prepare(
+      const sessionMessageIds = (await tx.query<{ id: number; metadata: string | null }>(
         `SELECT id, metadata FROM session_messages
           WHERE author_platform = 'discord' AND (content <> '' OR attachments IS NOT NULL) AND (${smFilter.sql})`,
-      ).all(...smFilter.args) as Array<{ id: number; metadata: string | null }>)
+        smFilter.args,
+      ))
         .filter((row) => sourceMatchesDiscordMessage(parseJson(row.metadata)?.inject_source, input.channelId, idSet))
         .map((row) => row.id);
-      counts.session_messages = this.redactSessionMessages(sessionMessageIds, REDACTED_SOURCE_DELETED, now);
+      counts.session_messages = await redactSessionMessages(tx, sessionMessageIds, REDACTED_SOURCE_DELETED, now);
 
       const evFilter = sourceSuffixes("payload", "source");
-      const eventIds = (this.db.prepare(
+      const eventIds = (await tx.query<{ id: number; payload: string }>(
         `SELECT id, payload FROM session_events WHERE kind = 'inject' AND (${evFilter.sql})`,
-      ).all(...evFilter.args) as Array<{ id: number; payload: string }>)
+        evFilter.args,
+      ))
         .filter((row) => {
           const payload = parseJson(row.payload);
           return payload !== null && payload.text !== "" && sourceMatchesDiscordMessage(payload.source, input.channelId, idSet);
         })
         .map((row) => row.id);
-      counts.session_events = this.redactInjectEvents(eventIds, REDACTED_SOURCE_DELETED, now);
+      counts.session_events = await redactInjectEvents(tx, eventIds, REDACTED_SOURCE_DELETED, now);
 
-      counts.conversation_inputs = changes(this.db.prepare(
+      counts.conversation_inputs = (await tx.exec(
         `UPDATE conversation_inputs SET text = NULL, updated_at = ?
           WHERE platform_message_id IN (${placeholders}) AND text IS NOT NULL
             AND conversation_id IN (SELECT conversation_id FROM conversations WHERE platform = 'discord')`,
-      ).run(now, ...ids));
+        [now, ...ids],
+      )).changes;
 
-      counts.discord_message_map = changes(this.db.prepare(
-        `DELETE FROM discord_message_map WHERE discord_message_id IN (${placeholders})`,
-      ).run(...ids));
+      counts.discord_message_map = (await tx.exec(
+        `DELETE FROM discord_message_map WHERE discord_message_id IN (${placeholders})`, ids,
+      )).changes;
 
       // 保存していない発言の削除 (大半) では記録を増やさない。
-      if (Object.values(counts).some((n) => n > 0)) this.recordErasure("message_delete", "discord", { ...counts }, now);
-    })();
+      if (Object.values(counts).some((n) => n > 0)) await recordErasure(tx, "message_delete", "discord", { ...counts }, now);
+    });
     return counts;
   }
 
   /** その人の発言と、その人についての行をすべて書き出す (本人からの開示の求めに使う)。 */
-  exportPerson(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): PersonDataExport {
+  async exportPerson(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): Promise<PersonDataExport> {
     assertPersonId(platform, userId);
     const stores = emptyExport();
     if (platform === "github") {
-      stores.github_actors = this.db.prepare(`SELECT * FROM github_actors WHERE login = ?`).all(userId) as Array<Record<string, unknown>>;
+      stores.github_actors = await this.db.query(`SELECT * FROM github_actors WHERE login = ?`, [userId]);
       return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores, incomplete: [] };
     }
-    stores.chat_messages = this.db.prepare(
+    const hmacs = this.requesterHmacs(platform, userId);
+    const db = this.db;
+    stores.chat_messages = await db.query(
       `SELECT id, channel, session_id, author_label, ts, text, in_reply_to, metadata FROM chat_messages
         WHERE json_valid(metadata) AND json_extract(metadata, '$.${platform}_user_id') = ? ORDER BY id`,
-    ).all(userId) as Array<Record<string, unknown>>;
-    stores.session_messages = this.personSessionMessages(platform, userId).map(({ id }) => this.db.prepare(
-      `SELECT id, session_id, ts, edited_ts, author_label, content, attachments, metadata FROM session_messages WHERE id = ?`,
-    ).get(id) as Record<string, unknown>);
-    stores.session_events = this.personInjectEvents(platform, userId).map(({ id }) =>
-      this.db.prepare(`SELECT id, session_id, ts, kind, payload FROM session_events WHERE id = ?`).get(id) as Record<string, unknown>);
-    stores.conversation_inputs = this.db.prepare(
+      [userId],
+    );
+    for (const { id } of await personSessionMessages(db, platform, userId)) {
+      const row = await queryOne(db,
+        `SELECT id, session_id, ts, edited_ts, author_label, content, attachments, metadata FROM session_messages WHERE id = ?`, [id]);
+      if (row) stores.session_messages.push(row);
+    }
+    for (const { id } of await personInjectEvents(db, platform, userId)) {
+      const row = await queryOne(db, `SELECT id, session_id, ts, kind, payload FROM session_events WHERE id = ?`, [id]);
+      if (row) stores.session_events.push(row);
+    }
+    stores.conversation_inputs = await db.query(
       `SELECT i.id, i.conversation_id, i.platform_message_id, i.author_label, i.intent, i.text, i.state, i.created_at
          FROM conversation_inputs i JOIN conversations c ON c.conversation_id = i.conversation_id
         WHERE c.platform = ? AND i.author_id = ? ORDER BY i.id`,
-    ).all(platform, userId) as Array<Record<string, unknown>>;
-    stores.subsidiary_requests = this.db.prepare(
+      [platform, userId],
+    );
+    stores.subsidiary_requests = await db.query(
       `SELECT id, subsidiary_id, user_label, instruction, decision, reason, created_at FROM subsidiary_requests
         WHERE platform = ? AND platform_user_id = ? ORDER BY created_at`,
-    ).all(platform, userId) as Array<Record<string, unknown>>;
-    for (const table of PLATFORM_KEYED_TABLES) stores[table] = this.rowsOf(table, platform, userId);
-    stores.bounty_reporters = this.db.prepare(
+      [platform, userId],
+    );
+    for (const table of PLATFORM_KEYED_TABLES) {
+      stores[table] = await db.query(`SELECT * FROM ${table} WHERE platform = ? AND platform_user_id = ?`, [platform, userId]);
+    }
+    stores.bounty_reporters = await db.query(
       `SELECT r.*, (SELECT json_group_array(json_object('id', b.id, 'what_happened', b.what_happened, 'repro_steps', b.repro_steps,
                                                        'status', b.status, 'received_at', b.received_at))
                       FROM bounty_reports b WHERE b.reporter_id = r.id) AS reports
          FROM bounty_reporters r WHERE r.platform = ? AND r.platform_user_id = ?`,
-    ).all(platform, userId) as Array<Record<string, unknown>>;
+      [platform, userId],
+    );
     if (platform === "discord") {
-      stores.chat_message_reactions = this.db.prepare(
-        `SELECT message_id, kind, ts FROM chat_message_reactions WHERE discord_user_id = ? ORDER BY id`,
-      ).all(userId) as Array<Record<string, unknown>>;
-      stores.team_discussion_messages = this.db.prepare(
-        `SELECT team_id, channel_id, message_id, content, revision FROM team_discussion_messages WHERE author_id = ?`,
-      ).all(userId) as Array<Record<string, unknown>>;
-      stores.private_consultations = this.db.prepare(
-        `SELECT id, department_id, status, intake_json, created_at, closed_at FROM private_consultations WHERE requester_user_id = ?`,
-      ).all(userId) as Array<Record<string, unknown>>;
-      stores.hideouts = this.db.prepare(`SELECT id, status, pending_json FROM hideouts WHERE requester_id = ?`)
-        .all(userId) as Array<Record<string, unknown>>;
+      stores.chat_message_reactions = await db.query(
+        `SELECT message_id, kind, ts FROM chat_message_reactions WHERE discord_user_id = ? ORDER BY id`, [userId]);
+      stores.team_discussion_messages = await db.query(
+        `SELECT team_id, channel_id, message_id, content, revision FROM team_discussion_messages WHERE author_id = ?`, [userId]);
+      stores.private_consultations = await db.query(
+        `SELECT id, department_id, status, intake_json, created_at, closed_at FROM private_consultations WHERE requester_user_id = ?`, [userId]);
+      stores.hideouts = await db.query(`SELECT id, status, pending_json FROM hideouts WHERE requester_id = ?`, [userId]);
     }
-    if (platform === "slack" && tableExists(this.db, "knowledge_search_requests")) {
-      stores.knowledge_search_requests = this.db.prepare(
-        `SELECT id, channel, query, state, received_at FROM knowledge_search_requests WHERE user_id = ? ORDER BY id`,
-      ).all(userId) as Array<Record<string, unknown>>;
+    if (platform === "slack" && await hasTable(db, "knowledge_search_requests")) {
+      stores.knowledge_search_requests = await db.query(
+        `SELECT id, channel, query, state, received_at FROM knowledge_search_requests WHERE user_id = ? ORDER BY id`, [userId]);
     }
-    stores.sessions = this.personSessions(platform, userId)
+    stores.sessions = (await personSessions(db, platform, userId))
       .map((row) => ({ session_id: row.id, started_at: row.started_at, keys: row.paths.map((path) => path.slice(2)) }));
-    stores.consult_intake_vouchers = this.db.prepare(
+    stores.consult_intake_vouchers = await db.query(
       `SELECT created_at, expires_at, redeemed_at FROM consult_intake_vouchers WHERE platform = ? AND requester_id = ? ORDER BY created_at`,
-    ).all(platform, userId) as Array<Record<string, unknown>>;
-    const hmacs = this.requesterHmacs(platform, userId);
-    stores.consult_requester_blocks = new ConsultRequesterBlocksRepo(this.db).exportForPerson(platform, userId, hmacs ?? []);
-    Object.assign(stores, new OrgBudgetPersonalDataRepo(this.db).exportByHmacs(hmacs ?? []));
+      [platform, userId],
+    );
+    stores.consult_requester_blocks = await exportConsultBlocksForPerson(db, platform, userId, hmacs ?? []);
+    Object.assign(stores, await new OrgBudgetPersonalDataRepo(db).exportByHmacs(hmacs ?? []));
     return { platform, platform_user_id: userId, exported_at: new Date(nowMs).toISOString(), stores, incomplete: hmacs === null ? [...HMAC_STORES] : [] };
   }
 
@@ -267,163 +279,166 @@ export class PersonalDataRepo {
    * 1 トランザクションで行い、途中で失敗したら何も変えない。 何度呼んでも同じ結果になる
    * (2 回目は対象が見つからず 0 件。 消した印の時刻は最初のまま)。
    */
-  erasePerson(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): PersonEraseCounts {
-    return this.erasePersonWithReport(platform, userId, nowMs).counts;
+  async erasePerson(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): Promise<PersonEraseCounts> {
+    return (await this.erasePersonWithReport(platform, userId, nowMs)).counts;
   }
 
   /** erasePerson に、 削除の後も残した印と、 届かなかった保管庫を足して返す (`/v1/privacy` の応答に使う)。 */
-  erasePersonWithReport(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): PersonEraseReport {
+  async erasePersonWithReport(platform: PersonPlatform, userId: string, nowMs: number = Date.now()): Promise<PersonEraseReport> {
     assertPersonId(platform, userId);
     const now = Math.floor(nowMs);
-    return this.db.transaction((): PersonEraseReport => {
+    // HMAC は DB の外で作る (トランザクションの中では DB しか待たない)。
+    const hmacs = platform === "github" ? null : this.requesterHmacs(platform, userId);
+    return await inWriteTransaction(this.db, async (tx): Promise<PersonEraseReport> => {
       const counts = emptyCounts();
       if (platform === "github") {
-        counts.github_actors = changes(this.db.prepare(`DELETE FROM github_actors WHERE login = ?`).run(userId));
-        this.recordErasure("person_erase", platform, counts, now);
+        counts.github_actors = (await tx.exec(`DELETE FROM github_actors WHERE login = ?`, [userId])).changes;
+        await recordErasure(tx, "person_erase", platform, counts, now);
         return { counts, retained: [], incomplete: [] };
       }
-      counts.chat_messages = changes(this.db.prepare(
+      counts.chat_messages = (await tx.exec(
         `UPDATE chat_messages SET text = '', author_label = '', metadata = ${markRedacted("metadata", CHAT_ID_PATHS)}
           WHERE json_valid(metadata) AND json_extract(metadata, '$.${platform}_user_id') = ?`,
-      ).run(REDACTED_PERSON_ERASED, now, userId));
-      counts.session_messages = this.redactSessionMessages(
-        this.personSessionMessages(platform, userId).map(({ id }) => id), REDACTED_PERSON_ERASED, now, { erasePerson: true },
+        [REDACTED_PERSON_ERASED, now, userId],
+      )).changes;
+      counts.session_messages = await redactSessionMessages(tx,
+        (await personSessionMessages(tx, platform, userId)).map(({ id }) => id), REDACTED_PERSON_ERASED, now, { erasePerson: true },
       );
-      counts.session_events = this.redactInjectEvents(
-        this.personInjectEvents(platform, userId).map(({ id }) => id), REDACTED_PERSON_ERASED, now, { erasePerson: true },
+      counts.session_events = await redactInjectEvents(tx,
+        (await personInjectEvents(tx, platform, userId)).map(({ id }) => id), REDACTED_PERSON_ERASED, now, { erasePerson: true },
       );
       // author_id は NOT NULL、 platform_message_id は会話内で一意なので、 行ごとの値に置き換えて ID を落とす。
-      counts.conversation_inputs = changes(this.db.prepare(
+      counts.conversation_inputs = (await tx.exec(
         `UPDATE conversation_inputs
             SET text = NULL, author_label = NULL, author_id = 'redacted', platform_message_id = 'redacted:' || id, updated_at = ?
           WHERE author_id = ? AND conversation_id IN (SELECT conversation_id FROM conversations WHERE platform = ?)`,
-      ).run(now, userId, platform));
-      counts.subsidiary_requests = changes(this.db.prepare(
+        [now, userId, platform],
+      )).changes;
+      counts.subsidiary_requests = (await tx.exec(
         `UPDATE subsidiary_requests SET instruction = '', guard_raw = '', user_label = '', platform_user_id = 'redacted'
           WHERE platform = ? AND platform_user_id = ?`,
-      ).run(platform, userId));
-      for (const table of PLATFORM_KEYED_TABLES) counts[table] = this.deleteRowsOf(table, platform, userId);
-      counts.bounty_reporters = this.eraseBountyReporter(platform, userId);
+        [platform, userId],
+      )).changes;
+      for (const table of PLATFORM_KEYED_TABLES) {
+        counts[table] = (await tx.exec(`DELETE FROM ${table} WHERE platform = ? AND platform_user_id = ?`, [platform, userId])).changes;
+      }
+      counts.bounty_reporters = await eraseBountyReporter(tx, platform, userId);
       if (platform === "discord") {
-        counts.chat_message_reactions = changes(this.db.prepare(`DELETE FROM chat_message_reactions WHERE discord_user_id = ?`).run(userId));
-        counts.team_discussion_messages = changes(this.db.prepare(
-          `UPDATE team_discussion_messages SET content = '', author_id = 'redacted' WHERE author_id = ?`,
-        ).run(userId));
-        counts.private_consultations = changes(this.db.prepare(
+        counts.chat_message_reactions = (await tx.exec(`DELETE FROM chat_message_reactions WHERE discord_user_id = ?`, [userId])).changes;
+        counts.team_discussion_messages = (await tx.exec(
+          `UPDATE team_discussion_messages SET content = '', author_id = 'redacted' WHERE author_id = ?`, [userId],
+        )).changes;
+        counts.private_consultations = (await tx.exec(
           `UPDATE private_consultations SET intake_json = '{}', requester_user_id = 'redacted', updated_at = ? WHERE requester_user_id = ?`,
-        ).run(now, userId));
-        counts.hideouts = changes(this.db.prepare(
-          `UPDATE hideouts SET requester_id = 'redacted', pending_json = NULL WHERE requester_id = ?`,
-        ).run(userId));
+          [now, userId],
+        )).changes;
+        counts.hideouts = (await tx.exec(
+          `UPDATE hideouts SET requester_id = 'redacted', pending_json = NULL WHERE requester_id = ?`, [userId],
+        )).changes;
       }
-      if (platform === "slack" && tableExists(this.db, "knowledge_search_requests")) {
-        counts.knowledge_search_requests = changes(this.db.prepare(
-          `UPDATE knowledge_search_requests SET query = '', trial_context = NULL, user_id = NULL WHERE user_id = ?`,
-        ).run(userId));
+      if (platform === "slack" && await hasTable(tx, "knowledge_search_requests")) {
+        counts.knowledge_search_requests = (await tx.exec(
+          `UPDATE knowledge_search_requests SET query = '', trial_context = NULL, user_id = NULL WHERE user_id = ?`, [userId],
+        )).changes;
       }
-      for (const row of this.personSessions(platform, userId)) {
-        counts.sessions += changes(this.db.prepare(
+      for (const row of await personSessions(tx, platform, userId)) {
+        counts.sessions += (await tx.exec(
           `UPDATE sessions SET metadata = json_remove(metadata, ${row.paths.map(() => "?").join(", ")}) WHERE id = ?`,
-        ).run(...row.paths, row.id));
+          [...row.paths, row.id],
+        )).changes;
       }
-      counts.consult_intake_vouchers = changes(this.db.prepare(
-        `DELETE FROM consult_intake_vouchers WHERE platform = ? AND requester_id = ?`,
-      ).run(platform, userId));
-      const hmacs = this.requesterHmacs(platform, userId);
-      const blocks = new ConsultRequesterBlocksRepo(this.db).eraseForPerson(platform, userId, hmacs ?? [], now);
+      counts.consult_intake_vouchers = (await tx.exec(
+        `DELETE FROM consult_intake_vouchers WHERE platform = ? AND requester_id = ?`, [platform, userId],
+      )).changes;
+      const blocks = await eraseConsultBlocksForPerson(tx, platform, userId, hmacs ?? [], now);
       counts.consult_requester_blocks = blocks.changed;
-      Object.assign(counts, new OrgBudgetPersonalDataRepo(this.db).eraseByHmacs(hmacs ?? []));
-      this.recordErasure("person_erase", platform, counts, now);
+      Object.assign(counts, await new OrgBudgetPersonalDataRepo(tx).eraseByHmacs(hmacs ?? []));
+      await recordErasure(tx, "person_erase", platform, counts, now);
       return { counts, retained: blocks.retained, incomplete: hmacs === null ? [...HMAC_STORES] : [] };
-    })();
+    });
   }
 
   private requesterHmacs(platform: "discord" | "slack", userId: string): string[] | null {
     return this.options.requesterHmacs ? this.options.requesterHmacs(platform, userId) : null;
   }
+}
 
-  /** 依頼者の生の ID を metadata に持つセッション。 ID は英数字だけと検証済みなので LIKE で先に絞る。 */
-  private personSessions(platform: "discord" | "slack", userId: string): Array<{ id: string; started_at: number; paths: string[] }> {
-    return (this.db.prepare(`SELECT id, started_at, metadata FROM sessions WHERE metadata LIKE ? ORDER BY started_at`)
-      .all(`%${userId}%`) as Array<{ id: string; started_at: number; metadata: string | null }>)
-      .map((row) => ({ id: row.id, started_at: row.started_at, paths: sessionRequesterPaths(parseJson(row.metadata), platform, userId) }))
-      .filter((row) => row.paths.length > 0);
-  }
+/** 依頼者の生の ID を metadata に持つセッション。 ID は英数字だけと検証済みなので LIKE で先に絞る。 */
+async function personSessions(db: DbQueryable, platform: "discord" | "slack", userId: string): Promise<Array<{ id: string; started_at: number; paths: string[] }>> {
+  return (await db.query<{ id: string; started_at: number; metadata: string | null }>(
+    `SELECT id, started_at, metadata FROM sessions WHERE metadata LIKE ? ORDER BY started_at`, [`%${userId}%`],
+  ))
+    .map((row) => ({ id: row.id, started_at: row.started_at, paths: sessionRequesterPaths(parseJson(row.metadata), platform, userId) }))
+    .filter((row) => row.paths.length > 0);
+}
 
-  private eraseBountyReporter(platform: PersonPlatform, userId: string): number {
-    const reporters = this.db.prepare(`SELECT id FROM bounty_reporters WHERE platform = ? AND platform_user_id = ?`)
-      .all(platform, userId) as Array<{ id: string }>;
-    for (const { id } of reporters) {
-      // 報告そのもの (修正の記録) は残し、 その人が書いた原文と、 その人への参照を外す。
-      this.db.prepare(
-        `UPDATE bounty_reports SET what_happened = '', repro_steps = '', intake_ref_json = '{}', reporter_id = NULL
-          WHERE reporter_id = ?`,
-      ).run(id);
-      this.db.prepare(`UPDATE bounty_reports SET recipient_reporter_id = NULL WHERE recipient_reporter_id = ?`).run(id);
-      this.db.prepare(`DELETE FROM bounty_reporters WHERE id = ?`).run(id);
-    }
-    return reporters.length;
-  }
-
-  private personSessionMessages(platform: PersonPlatform, userId: string): Array<{ id: number }> {
-    return (this.db.prepare(
-      `SELECT id, metadata FROM session_messages WHERE author_platform = ? AND metadata LIKE ?`,
-    ).all(platform, `%"inject_source":"${platform}:${userId}%`) as Array<{ id: number; metadata: string | null }>)
-      .filter((row) => sourceIsPerson(parseJson(row.metadata)?.inject_source, platform, userId))
-      .map(({ id }) => ({ id }));
-  }
-
-  private personInjectEvents(platform: PersonPlatform, userId: string): Array<{ id: number }> {
-    return (this.db.prepare(
-      `SELECT id, payload FROM session_events WHERE kind = 'inject' AND payload LIKE ?`,
-    ).all(`%"source":"${platform}:${userId}%`) as Array<{ id: number; payload: string }>)
-      .filter((row) => sourceIsPerson(parseJson(row.payload)?.source, platform, userId))
-      .map(({ id }) => ({ id }));
-  }
-
-  private redactSessionMessages(ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {}): number {
-    // 人単位の削除では発言者名と inject_source (platform のユーザー ID・メッセージ ID) も落とす。
-    const metadata = options.erasePerson ? markRedacted("metadata", SESSION_MESSAGE_ID_PATHS) : markRedacted("metadata");
-    const update = this.db.prepare(
-      `UPDATE session_messages
-          SET content = '', embeds = NULL, attachments = NULL,
-              author_label = CASE WHEN ? THEN '' ELSE author_label END,
-              metadata = ${metadata}
-        WHERE id = ?`,
+async function eraseBountyReporter(tx: DbQueryable, platform: PersonPlatform, userId: string): Promise<number> {
+  const reporters = await tx.query<{ id: string }>(`SELECT id FROM bounty_reporters WHERE platform = ? AND platform_user_id = ?`, [platform, userId]);
+  for (const { id } of reporters) {
+    // 報告そのもの (修正の記録) は残し、 その人が書いた原文と、 その人への参照を外す。
+    await tx.exec(
+      `UPDATE bounty_reports SET what_happened = '', repro_steps = '', intake_ref_json = '{}', reporter_id = NULL
+        WHERE reporter_id = ?`,
+      [id],
     );
-    let changed = 0;
-    for (const id of ids) changed += changes(update.run(options.erasePerson ? 1 : 0, reason, now, id));
-    return changed;
+    await tx.exec(`UPDATE bounty_reports SET recipient_reporter_id = NULL WHERE recipient_reporter_id = ?`, [id]);
+    await tx.exec(`DELETE FROM bounty_reporters WHERE id = ?`, [id]);
   }
+  return reporters.length;
+}
 
-  private redactInjectEvents(ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {}): number {
-    // 人単位の削除では source に入った platform ID も落とす (発言単位の削除では誰の発言かの参照は残す)。
-    const update = this.db.prepare(
-      `UPDATE session_events
-          SET payload = json_set(
-                CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,
-                '$.text', '', '$.source', CASE WHEN ? THEN 'redacted' ELSE json_extract(payload, '$.source') END,
-                '$.redacted', COALESCE(json_extract(payload, '$.redacted'), ?),
-                '$.redacted_at', COALESCE(json_extract(payload, '$.redacted_at'), ?))
-        WHERE id = ?`,
-    );
-    let changed = 0;
-    for (const id of ids) changed += changes(update.run(options.erasePerson ? 1 : 0, reason, now, id));
-    return changed;
-  }
+async function personSessionMessages(db: DbQueryable, platform: PersonPlatform, userId: string): Promise<Array<{ id: number }>> {
+  return (await db.query<{ id: number; metadata: string | null }>(
+    `SELECT id, metadata FROM session_messages WHERE author_platform = ? AND metadata LIKE ?`,
+    [platform, `%"inject_source":"${platform}:${userId}%`],
+  ))
+    .filter((row) => sourceIsPerson(parseJson(row.metadata)?.inject_source, platform, userId))
+    .map(({ id }) => ({ id }));
+}
 
-  private rowsOf(table: PlatformKeyedTable, platform: PersonPlatform, userId: string): Array<Record<string, unknown>> {
-    return this.db.prepare(`SELECT * FROM ${table} WHERE platform = ? AND platform_user_id = ?`)
-      .all(platform, userId) as Array<Record<string, unknown>>;
-  }
+async function personInjectEvents(db: DbQueryable, platform: PersonPlatform, userId: string): Promise<Array<{ id: number }>> {
+  return (await db.query<{ id: number; payload: string }>(
+    `SELECT id, payload FROM session_events WHERE kind = 'inject' AND payload LIKE ?`, [`%"source":"${platform}:${userId}%`],
+  ))
+    .filter((row) => sourceIsPerson(parseJson(row.payload)?.source, platform, userId))
+    .map(({ id }) => ({ id }));
+}
 
-  private deleteRowsOf(table: PlatformKeyedTable, platform: PersonPlatform, userId: string): number {
-    return changes(this.db.prepare(`DELETE FROM ${table} WHERE platform = ? AND platform_user_id = ?`).run(platform, userId));
-  }
+async function redactSessionMessages(
+  tx: DbQueryable, ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {},
+): Promise<number> {
+  // 人単位の削除では発言者名と inject_source (platform のユーザー ID・メッセージ ID) も落とす。
+  const metadata = options.erasePerson ? markRedacted("metadata", SESSION_MESSAGE_ID_PATHS) : markRedacted("metadata");
+  const sql = `UPDATE session_messages
+        SET content = '', embeds = NULL, attachments = NULL,
+            author_label = CASE WHEN ? THEN '' ELSE author_label END,
+            metadata = ${metadata}
+      WHERE id = ?`;
+  let changed = 0;
+  for (const id of ids) changed += (await tx.exec(sql, [options.erasePerson ? 1 : 0, reason, now, id])).changes;
+  return changed;
+}
 
-  /** 消去の実行記録。 種別・platform・件数だけを残し、 本文と platform のユーザー ID は持たない。 */
-  private recordErasure(kind: "person_erase" | "message_delete", platform: PersonPlatform, counts: object, now: number): void {
-    this.db.prepare(`INSERT INTO privacy_erasure_log (kind, platform, counts_json, created_at) VALUES (?, ?, ?, ?)`)
-      .run(kind, platform, JSON.stringify(counts), now);
-  }
+async function redactInjectEvents(
+  tx: DbQueryable, ids: readonly number[], reason: string, now: number, options: { erasePerson?: boolean } = {},
+): Promise<number> {
+  // 人単位の削除では source に入った platform ID も落とす (発言単位の削除では誰の発言かの参照は残す)。
+  const sql = `UPDATE session_events
+        SET payload = json_set(
+              CASE WHEN json_valid(payload) THEN payload ELSE '{}' END,
+              '$.text', '', '$.source', CASE WHEN ? THEN 'redacted' ELSE json_extract(payload, '$.source') END,
+              '$.redacted', COALESCE(json_extract(payload, '$.redacted'), ?),
+              '$.redacted_at', COALESCE(json_extract(payload, '$.redacted_at'), ?))
+      WHERE id = ?`;
+  let changed = 0;
+  for (const id of ids) changed += (await tx.exec(sql, [options.erasePerson ? 1 : 0, reason, now, id])).changes;
+  return changed;
+}
+
+/** 消去の実行記録。 種別・platform・件数だけを残し、 本文と platform のユーザー ID は持たない。 */
+async function recordErasure(
+  tx: DbQueryable, kind: "person_erase" | "message_delete", platform: PersonPlatform, counts: object, now: number,
+): Promise<void> {
+  await tx.exec(`INSERT INTO privacy_erasure_log (kind, platform, counts_json, created_at) VALUES (?, ?, ?, ?)`,
+    [kind, platform, JSON.stringify(counts), now]);
 }

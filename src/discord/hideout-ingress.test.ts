@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { ChannelType, type Guild, type Message } from "discord.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-it("rejects pending and bound rooms and their threads before reading Discord message content", () => {
+it("rejects pending and bound rooms and their threads before reading Discord message content", async () => {
   const isRoom = (channel: unknown, guildId = "hq") => isHideoutChannel(store, guildId, channel as Message["channel"]);
   expect(isRoom(room)).toBe(true);
   expect(isRoom(room, "other")).toBe(false);
@@ -36,13 +37,13 @@ it("rejects pending and bound rooms and their threads before reading Discord mes
   expect(isRoom({ id: "thread", parentId: room.id, parent: null, isThread: () => true })).toBe(true);
 });
 
-it("excludes regular hideout posts from both team discussion and Notion answer admission", () => {
+it("excludes regular hideout posts from both team discussion and Notion answer admission", async () => {
   store.bindChannel(requestId, room.id);
   const message = {
     channel: room, inGuild: () => true, author: { id: "owner" }, id: "secret", content: "個人相談の内容",
   } as unknown as Message;
-  expect(collectTeamMessage(db, () => true, message)).toBe(false);
-  expect(humanDiscussionOwner(db, message)).toBeNull();
+  expect(await collectTeamMessage(testDbPort(db), () => true, message)).toBe(false);
+  expect(await humanDiscussionOwner(testDbPort(db), message)).toBeNull();
   expect(db.prepare("SELECT * FROM team_discussion_messages").all()).toEqual([]);
 });
 
@@ -51,7 +52,7 @@ it("skips history before fetching a hideout even if it appears in a team's surfa
   db.prepare("INSERT INTO team_surfaces VALUES ('team', '企画相談', ?)").run(room.id);
   const fetch = vi.fn();
   const guild = { id: "hq", channels: { fetch } } as unknown as Guild;
-  const recovered = await readTeamDiscussionHistory(db, guild, "team", () => false, 5,
+  const recovered = await readTeamDiscussionHistory(testDbPort(db), guild, "team", () => false, 5,
     id => store.isChannel("hq", id, null));
   expect(recovered).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();

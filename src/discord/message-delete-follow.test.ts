@@ -35,24 +35,24 @@ describe("message delete follow", () => {
     ])).toEqual([{ guildId: GUILD, channelId: CHANNEL, messageIds: ["1", "2"] }]);
   });
 
-  it("redacts deletes in its own guild and logs counts without message ids", () => {
+  it("redacts deletes in its own guild and logs counts without message ids", async () => {
     const d = deps();
-    followDeletedMessages(d, { guildId: GUILD, channelId: CHANNEL, messageIds: ["777000000000000001"] });
+    await followDeletedMessages(d, { guildId: GUILD, channelId: CHANNEL, messageIds: ["777000000000000001"] });
     expect(d.redact).toHaveBeenCalledWith({ channelId: CHANNEL, messageIds: ["777000000000000001"] });
     expect(d.infos).toHaveLength(1);
     expect(d.infos[0]).not.toContain("777000000000000001");
   });
 
-  it("ignores other guilds and a stopped gateway", () => {
+  it("ignores other guilds and a stopped gateway", async () => {
     const d = deps();
-    followDeletedMessages(d, { guildId: OTHER_GUILD, channelId: CHANNEL, messageIds: ["1"] });
-    followDeletedMessages({ ...d, isStopped: () => true }, { guildId: GUILD, channelId: CHANNEL, messageIds: ["1"] });
+    await followDeletedMessages(d, { guildId: OTHER_GUILD, channelId: CHANNEL, messageIds: ["1"] });
+    await followDeletedMessages({ ...d, isStopped: () => true }, { guildId: GUILD, channelId: CHANNEL, messageIds: ["1"] });
     expect(d.redact).not.toHaveBeenCalled();
   });
 
-  it("logs a failure instead of throwing into the gateway", () => {
+  it("logs a failure instead of throwing into the gateway", async () => {
     const d = deps({ redact: vi.fn(() => { throw new Error("database is locked"); }) });
-    expect(followDeletedMessages(d, { guildId: GUILD, channelId: CHANNEL, messageIds: ["1"] })).toBeNull();
+    expect(await followDeletedMessages(d, { guildId: GUILD, channelId: CHANNEL, messageIds: ["1"] })).toBeNull();
     expect(d.warns[0]).toContain("database is locked");
   });
 

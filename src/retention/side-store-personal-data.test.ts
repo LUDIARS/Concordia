@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { ADMIN_TOKEN_HEADER } from "../admin/admin-actor.js";
 import { adminActorGuard } from "../api/admin-actor-guard.js";
 import { privacyRouter } from "../api/privacy.js";
@@ -64,7 +64,7 @@ async function seed(): Promise<void> {
 function makeApp() {
   const db = makeTestDb();
   const app = new Hono().route("/v1/privacy", privacyRouter({
-    repo: new PersonalDataRepo(db, { requesterHmacs: () => [] }),
+    repo: new PersonalDataRepo(testDbPort(db), { requesterHmacs: () => [] }),
     authorize: adminActorGuard(TOKEN),
     notCovered: () => notCoveredStores(DEFAULT_RETENTION_POLICY, 7),
     policyViolationBlockDays: () => 365,

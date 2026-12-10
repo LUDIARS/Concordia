@@ -10,6 +10,9 @@
 import type { RetentionPolicy } from "./policy.js";
 import { SIDE_STORE_RETENTION_DAYS } from "./side-store-retention.js";
 
+/** Postgres のバックアップの世代の日数の既定 (spec/data/log-retention.md §2)。 消した行は、 消す前の世代が消えるまで残る。 */
+export const POSTGRES_BACKUP_GENERATION_DAYS = 3;
+
 export interface NotCoveredStore {
   readonly store: string;
   /** 期限での削除までの最長日数。 Cc から消せないものは null。 */
@@ -83,6 +86,16 @@ export function notCoveredStores(policy: RetentionPolicy, logRowRetentionDays: n
       store: "DB・zip・アーカイブの複製とバックアップ",
       max_days: null,
       note: "Cc 自身はバックアップを取らない。 取る場合は元の保存期間より長く持たない運用とし、 削除はその複製の持ち主が行う。",
+    },
+    {
+      store: "Postgres のバックアップ (Postgres へ切り替えた後)",
+      max_days: POSTGRES_BACKUP_GENERATION_DAYS,
+      note: "バックアップの世代の日数 (既定 3 日) だけ保存期間が延びる。",
+    },
+    {
+      store: "Revisor の状態 DB (PR の記録・審査レポート・Anatomia の解析・審査キュー・push handoff) とワーカーのログ",
+      max_days: 365,
+      note: "Revisor には人ごとの削除が無い。PR の作成者・セッション ID と、会話を引用しうる PR 本文・出典のリンクは、PR の起点 (マージ・クローズ、無ければ最後の更新) から 180 日で落ちる。審査レポート本文と解析は 90 日、終わった審査の job と push handoff の中身は 30 日、ワーカーのログは 14 日、PR の記録 (状態と判定の要約) は 1 年で消える。消した後もファイルの空き領域に残りうる。",
     },
     {
       store: "AI 事業者の側の記録 (Anthropic・OpenAI)",

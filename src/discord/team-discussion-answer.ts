@@ -1,4 +1,3 @@
-import type { Database } from "better-sqlite3";
 import type { Message } from "discord.js";
 import type { DbQueryable } from "../db/port/types.js";
 import { readDiscussionLocalMaterial } from "../team-discussion-conversation/answer-local.js";
@@ -11,8 +10,7 @@ import type { RunClaudeOptions } from "../rules/claude-runner.js";
 import { humanDiscussionOwner } from "./team-discussion.js";
 
 export function discordDiscussionAnswers(input: {
-  db: Database;
-  /** 知識のキャッシュ (Notion の写し・知識の流れ) を読む口。 */
+  /** チームの面の持ち主と知識のキャッシュ (Notion の写し・知識の流れ) を読む口。 */
   dbPort: DbQueryable;
   guildId: string;
   ownsTeam: (teamId: string) => boolean;
@@ -42,7 +40,7 @@ export function discordDiscussionAnswers(input: {
   async function receive(message: Message, recoveredTeam?: string): Promise<void> {
     const revision = message.editedTimestamp;
     if (stopped || message.guildId !== input.guildId || (recoveredTeam === undefined && revision !== null)) return;
-    const teamId = humanDiscussionOwner(input.db, message);
+    const teamId = await humanDiscussionOwner(input.dbPort, message);
     if (!teamId || (recoveredTeam !== undefined && teamId !== recoveredTeam)) return;
     const post = { id: message.id, channelId: message.channelId, teamId, text: message.content,
       mentionsBot: message.mentions.users.some(user => user.bot) };
@@ -52,7 +50,7 @@ export function discordDiscussionAnswers(input: {
         const current = await message.channel.messages.fetch({ message: post.id, force: true });
         return !stopped && current.channelId === post.channelId && current.guildId === input.guildId
           && current.editedTimestamp === revision && current.content === post.text
-          && humanDiscussionOwner(input.db, current) === teamId;
+          && await humanDiscussionOwner(input.dbPort, current) === teamId;
       },
       reply: async content => (await message.reply({ content, allowedMentions: { parse: [], repliedUser: false },
         nonce: post.id, enforceNonce: true, failIfNotExists: true, flags: "SuppressEmbeds" })).id,

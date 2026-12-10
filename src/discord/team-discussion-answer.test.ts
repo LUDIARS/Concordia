@@ -281,7 +281,7 @@ it("answers recent unreserved Clicker-Test posts after history, once across a re
   Object.assign(channel, { messages: { fetch: fetchHistory } });
   const guild = { channels: { fetch: async () => channel } } as unknown as Guild;
 
-  const recovered = await readTeamDiscussionHistory(db, guild, clickerTestTeam, () => false, now);
+  const recovered = await readTeamDiscussionHistory(testDbPort(db), guild, clickerTestTeam, () => false, now);
   expect(archived).toHaveBeenCalledOnce();
   expect(run).not.toHaveBeenCalled();
   expect(recovered.map(message => message.id)).not.toContain(older.message.id);

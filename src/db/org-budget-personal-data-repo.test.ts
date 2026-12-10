@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { usageCells } from "../org-budget/budget-usage-cells.js";
 import { OrgBudgetPersonalDataRepo } from "./org-budget-personal-data-repo.js";
 
@@ -41,7 +41,7 @@ function reservation(id: string, subject: string, hmac: string | null): void {
 
 beforeEach(() => {
   db = makeTestDb();
-  repo = new OrgBudgetPersonalDataRepo(db);
+  repo = new OrgBudgetPersonalDataRepo(testDbPort(db));
   person("p-alice", [{ id: "l1", platform: "discord", hmac: A1 }]);
   person("p-bob", [{ id: "l3", platform: "discord", hmac: OTHER }], "Bob");
   usage("person:p-alice", "month", "2026-12");
@@ -57,8 +57,8 @@ beforeEach(() => {
 });
 
 describe("OrgBudgetPersonalDataRepo", () => {
-  it("本人の HMAC から、 その人の行だけを書き出す (HMAC の値は出さない)", () => {
-    const out = repo.exportByHmacs([A1, A2]);
+  it("本人の HMAC から、 その人の行だけを書き出す (HMAC の値は出さない)", async () => {
+    const out = await repo.exportByHmacs([A1, A2]);
     expect(out.org_budget_person_links).toEqual([{ platform: "discord", key_version: 1, created_at: 1, updated_at: 1 }]);
     expect(out.org_budget_people).toEqual([expect.objectContaining({ company_id: "hq", display_name: "表示名" })]);
     expect(out.org_budget_limits).toHaveLength(1);
@@ -68,11 +68,11 @@ describe("OrgBudgetPersonalDataRepo", () => {
     expect(out.org_budget_refusals).toHaveLength(1);
     expect(out.org_budget_admin_log.map((row) => row.action)).toEqual(["person.limits", "person.merge"]);
     expect(JSON.stringify(out)).not.toContain(A1);
-    expect(Object.values(repo.exportByHmacs([])).every((rows) => rows.length === 0)).toBe(true);
+    expect(Object.values(await repo.exportByHmacs([])).every((rows) => rows.length === 0)).toBe(true);
   });
 
-  it("ひも付けが無くなった依頼者の行と、 その人の上書き・集計を消し、 台帳と予約の人の段を外す (会社の額は残す)", () => {
-    const counts = repo.eraseByHmacs([A1]);
+  it("ひも付けが無くなった依頼者の行と、 その人の上書き・集計を消し、 台帳と予約の人の段を外す (会社の額は残す)", async () => {
+    const counts = await repo.eraseByHmacs([A1]);
     expect(counts).toEqual({
       org_budget_person_links: 1, org_budget_people: 1, org_budget_limits: 1, org_budget_usage: 2,
       org_budget_reservations: 1, org_budget_ledger: 1, org_budget_refusals: 1, org_budget_admin_log: 2,
@@ -87,17 +87,17 @@ describe("OrgBudgetPersonalDataRepo", () => {
     expect(db.prepare(`SELECT target FROM org_budget_admin_log ORDER BY id`).all())
       .toEqual([{ target: "redacted" }, { target: "person:p-bob,redacted" }, { target: "org:anthropic" }]);
     // 2 回目は対象が見つからず 0 件。
-    expect(Object.values(repo.eraseByHmacs([A1])).every((n) => n === 0)).toBe(true);
+    expect(Object.values(await repo.eraseByHmacs([A1])).every((n) => n === 0)).toBe(true);
   });
 
-  it("人の段を外した行は、 会社・組織の升目だけを数える", () => {
+  it("人の段を外した行は、 会社・組織の升目だけを数える", async () => {
     const cells = usageCells({ orgTier: "org:anthropic", companyTier: "company:hq", subjectTier: "redacted", dayKey: "2026-12-01", monthKey: "2026-12", sessionId: "s1" });
     expect(cells.map((cell) => cell.tierKey)).toEqual(["org:anthropic", "org:anthropic", "company:hq", "company:hq"]);
   });
 
-  it("ほかの platform のひも付けが残る依頼者は、 行を残して表示名だけを消す (予算の判定を保つ)", () => {
+  it("ほかの platform のひも付けが残る依頼者は、 行を残して表示名だけを消す (予算の判定を保つ)", async () => {
     db.prepare(`INSERT INTO org_budget_person_links (id, person_id, platform, hmac, key_version, created_at, updated_at) VALUES ('l2', 'p-alice', 'slack', ?, 1, 1, 1)`).run(A2);
-    const counts = repo.eraseByHmacs([A1]);
+    const counts = await repo.eraseByHmacs([A1]);
     expect(counts).toMatchObject({ org_budget_person_links: 1, org_budget_people: 1, org_budget_limits: 0, org_budget_usage: 0, org_budget_ledger: 1 });
     expect(db.prepare(`SELECT display_name FROM org_budget_people WHERE id = 'p-alice'`).get()).toEqual({ display_name: "" });
     expect(db.prepare(`SELECT subject_tier, requester_hmac FROM org_budget_ledger WHERE id = 'g1'`).get()).toEqual({ subject_tier: "person:p-alice", requester_hmac: "redacted" });

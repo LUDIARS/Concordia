@@ -1,4 +1,5 @@
-import type Database from "better-sqlite3";
+import { inWriteTransaction, queryOne } from "../db/port/db-port.js";
+import type { DbQueryable } from "../db/port/types.js";
 import {
   ChannelType,
   type ForumChannel,
@@ -52,7 +53,7 @@ const TEAM_FORUM_TAG_NAMES: readonly string[] = [
 
 interface TeamDiscordLayout {
   guild: Guild;
-  db: Database.Database;
+  db: DbQueryable;
   teamId: string;
   name: string;
 }
@@ -74,11 +75,11 @@ export async function ensureTeamDiscordLayout(input: TeamDiscordLayout): Promise
 
 async function provisionTeamDiscordLayout(input: TeamDiscordLayout): Promise<void> {
   const category = await resolveCategory(input);
-  input.db.prepare(
-    "UPDATE teams SET discord_category_id = ?, updated_at = ? WHERE id = ?",
-  ).run(category.id, Date.now(), input.teamId);
-
-  const team = input.db.prepare("SELECT subsidiary_id FROM teams WHERE id=?").get(input.teamId) as { subsidiary_id: string | null };
+  const team = await inWriteTransaction(input.db, async (tx) => {
+    await tx.exec("UPDATE teams SET discord_category_id = ?, updated_at = ? WHERE id = ?", [category.id, Date.now(), input.teamId]);
+    return await queryOne<{ subsidiary_id: string | null }>(tx, "SELECT subsidiary_id FROM teams WHERE id=?", [input.teamId]);
+  });
+  if (!team) throw new Error(`team not found: ${input.teamId}`);
   for (const surface of SURFACES) {
     if (team.subsidiary_id !== null && (surface === TEAM_AI_REQUEST || surface === TEAM_AI_WORK)) continue;
     const channel = await resolveSurface(input, category.id, surface);
@@ -92,12 +93,12 @@ async function provisionTeamDiscordLayout(input: TeamDiscordLayout): Promise<voi
         db: input.db,
       });
     }
-    input.db.prepare(`
+    await input.db.exec(`
       INSERT INTO team_surfaces(team_id, surface, channel_id) VALUES (?, ?, ?)
       ON CONFLICT(team_id, surface) DO UPDATE SET channel_id = excluded.channel_id
-    `).run(input.teamId, surface, channel.id);
+    `, [input.teamId, surface, channel.id]);
   }
-  const row = input.db.prepare("SELECT settings_json FROM teams WHERE id=?").get(input.teamId) as { settings_json: string } | undefined;
+  const row = await queryOne<{ settings_json: string }>(input.db, "SELECT settings_json FROM teams WHERE id=?", [input.teamId]);
   const settings = JSON.parse(row?.settings_json ?? "{}");
   const names = TeamRoleNames.optional().parse(settings.discord_role_names);
   if (names?.length) await ensureTeamRoles(input.guild, names);
@@ -122,9 +123,8 @@ async function ensureExtraTextChannels(guild: Guild, categoryId: string, names: 
 }
 
 async function resolveCategory(input: TeamDiscordLayout): Promise<GuildBasedChannel> {
-  const stored = input.db.prepare(
-    "SELECT discord_category_id FROM teams WHERE id = ?",
-  ).get(input.teamId) as { discord_category_id: string | null } | undefined;
+  const stored = await queryOne<{ discord_category_id: string | null }>(input.db,
+    "SELECT discord_category_id FROM teams WHERE id = ?", [input.teamId]);
   if (stored?.discord_category_id) {
     const existing = await input.guild.channels.fetch(stored.discord_category_id).catch(() => null);
     if (existing?.type === ChannelType.GuildCategory) {
@@ -136,16 +136,15 @@ async function resolveCategory(input: TeamDiscordLayout): Promise<GuildBasedChan
 }
 
 async function resolveSurface(
-  input: { guild: Guild; db: Database.Database; teamId: string },
+  input: { guild: Guild; db: DbQueryable; teamId: string },
   categoryId: string,
   surface: TeamSurface,
 ): Promise<GuildBasedChannel> {
   const desiredType = surface === TEAM_FORUM_SURFACE || surface === TEAM_AI_WORK
     ? ChannelType.GuildForum
     : ChannelType.GuildText;
-  const stored = input.db.prepare(
-    "SELECT channel_id FROM team_surfaces WHERE team_id = ? AND surface = ?",
-  ).get(input.teamId, surface) as { channel_id: string } | undefined;
+  const stored = await queryOne<{ channel_id: string }>(input.db,
+    "SELECT channel_id FROM team_surfaces WHERE team_id = ? AND surface = ?", [input.teamId, surface]);
   if (stored) {
     const existing = await input.guild.channels.fetch(stored.channel_id).catch(() => null);
     if (existing?.parentId === categoryId && existing.type === desiredType) return existing;

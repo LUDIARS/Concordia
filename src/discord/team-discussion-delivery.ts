@@ -25,7 +25,7 @@ discussionPostOptions = contract(discussionPostOptions, { ...augurContract_8daa9
 
 export function discordDiscussionDelivery(input: {
   guild: Guild;
-  ownerOf: (channel: string, category: string | null) => string | null;
+  ownerOf: (channel: string, category: string | null) => Awaitable<string | null>;
   noticeChannelId: (teamId: string) => Awaitable<string | null>;
   noticeOwnerOf: (channel: string, category: string | null) => Awaitable<string | null>;
   ownsTeam: (teamId: string) => boolean;
@@ -45,7 +45,7 @@ export function discordDiscussionDelivery(input: {
       throw new DiscussionDeliveryRejected("Discussion channel is unavailable");
     }
     const surface = channel.isThread() ? channel.parent : channel;
-    if (surface?.id !== job.surfaceId || input.ownerOf(surface.id, surface.parentId) !== job.teamId || !input.ownsTeam(job.teamId)) {
+    if (surface?.id !== job.surfaceId || await input.ownerOf(surface.id, surface.parentId) !== job.teamId || !input.ownsTeam(job.teamId)) {
       throw new DiscussionDeliveryRejected("Discussion scope no longer matches");
     }
 
@@ -64,7 +64,7 @@ export function discordDiscussionDelivery(input: {
       throw new DiscussionDeliveryRejected("The team AI notice channel is unavailable");
     }
     const isAllowed = async (): Promise<boolean> => await input.noticeChannelId(job.teamId) === notice.id && canDeliverDiscussionNotice(
-      job.teamId, input.ownerOf(surface.id, surface.parentId), await input.noticeOwnerOf(notice.id, notice.parentId),
+      job.teamId, await input.ownerOf(surface.id, surface.parentId), await input.noticeOwnerOf(notice.id, notice.parentId),
       input.ownsTeam(job.teamId),
     );
     if (!(await isAllowed())) {

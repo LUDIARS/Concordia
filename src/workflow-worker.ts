@@ -105,7 +105,7 @@ async function main(): Promise<void> {
   const service = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
-    roleMap: createRoleMapSource(db),
+    roleMap: createRoleMapSource(dbPort),
     repo: delegationRepo,
     concordiaUrl,
     siteId: () => resolveFederationSiteId(

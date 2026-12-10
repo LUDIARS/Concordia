@@ -53,7 +53,7 @@ export function pushRouter(deps: { repo: WebPushRepo; service: WebPushService })
     if (rejected) return rejected;
     const parsed = SubscriptionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    deps.repo.upsert({ client_id: parsed.data.client_id, endpoint: parsed.data.subscription.endpoint, ...parsed.data.subscription.keys }, Math.floor(Date.now() / 1000));
+    await deps.repo.upsert({ client_id: parsed.data.client_id, endpoint: parsed.data.subscription.endpoint, ...parsed.data.subscription.keys }, Math.floor(Date.now() / 1000));
     return c.json({ ok: true });
   });
   app.delete("/subscriptions", async (c) => {
@@ -61,7 +61,7 @@ export function pushRouter(deps: { repo: WebPushRepo; service: WebPushService })
     if (rejected) return rejected;
     const parsed = DeleteSubscriptionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    deps.repo.delete(parsed.data.endpoint, parsed.data.client_id);
+    await deps.repo.delete(parsed.data.endpoint, parsed.data.client_id);
     return c.json({ ok: true });
   });
   return app;

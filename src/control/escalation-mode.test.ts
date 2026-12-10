@@ -8,7 +8,7 @@ import { STOP_CLAIM_KIND, endEscalation, selectStopClaimTargets, startEscalation
 import type { SessionRow } from "../shared/types.js";
 
 function makeDeps(db: Database.Database) {
-  return { sessions: new SessionsRepo(testDbPort(db)), escalations: new EscalationRepo(testDbPort(db)), tasks: new TasksRepo(db) };
+  return { sessions: new SessionsRepo(testDbPort(db)), escalations: new EscalationRepo(testDbPort(db)), tasks: new TasksRepo(testDbPort(db)) };
 }
 
 async function seed(db: Database.Database, id: string, status: "active" | "lost" = "active"): Promise<void> {
@@ -75,13 +75,13 @@ describe("escalation start", () => {
     const result = await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
 
     expect(result.stopped_session_ids.sort()).toEqual(["peer-a", "peer-b"]);
-    const claim = deps.tasks.pull("peer-a", 10)[0];
+    const claim = (await deps.tasks.pull("peer-a", 10))[0];
     expect(claim.kind).toBe(STOP_CLAIM_KIND);
     expect(claim.priority).toBeGreaterThan(0);
     expect(JSON.parse(claim.payload).instruction).toContain("中断");
     // 停止であって巻き戻しではない — 破棄させない旨が本文に残る。
     expect(JSON.parse(claim.payload).instruction).toContain("破棄");
-    expect(deps.tasks.pull("rescuer", 10)).toHaveLength(0);
+    expect(await deps.tasks.pull("rescuer", 10)).toHaveLength(0);
   });
 
   it("puts the stop claim ahead of an already queued task", async () => {
@@ -89,11 +89,11 @@ describe("escalation start", () => {
     await seed(db, "rescuer");
     await seed(db, "peer");
     const deps = makeDeps(db);
-    deps.tasks.enqueue({ session_id: "peer", kind: "chat-reply", payload: {}, now: 10 });
+    await deps.tasks.enqueue({ session_id: "peer", kind: "chat-reply", payload: {}, now: 10 });
 
     await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
 
-    expect(deps.tasks.pull("peer", 10).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND, "chat-reply"]);
+    expect((await deps.tasks.pull("peer", 10)).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND, "chat-reply"]);
   });
 
   it("does not stop another escalation session", async () => {
@@ -106,7 +106,7 @@ describe("escalation start", () => {
     const second = await startEscalation(deps, { session_id: "rescuer-b", actor: "human", reason: "Revisor down" });
 
     expect(second.stopped_session_ids).toEqual([]);
-    expect(deps.tasks.pull("rescuer-a", 10)).toHaveLength(0);
+    expect(await deps.tasks.pull("rescuer-a", 10)).toHaveLength(0);
   });
 
   it("replaces a stale undelivered claim instead of stacking a second one", async () => {
@@ -117,11 +117,11 @@ describe("escalation start", () => {
     await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
     await endEscalation(deps, { session_id: "rescuer" });
     // 解除で消えた分を戻さずに、 未配送のまま残った状態を作り直す。
-    deps.tasks.enqueue({ session_id: "peer", kind: STOP_CLAIM_KIND, payload: {} });
+    await deps.tasks.enqueue({ session_id: "peer", kind: STOP_CLAIM_KIND, payload: {} });
 
     await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down again" });
 
-    const claims = deps.tasks.pull("peer", 10).filter((t) => t.kind === STOP_CLAIM_KIND);
+    const claims = (await deps.tasks.pull("peer", 10)).filter((t) => t.kind === STOP_CLAIM_KIND);
     expect(claims).toHaveLength(1);
     // 残っていた古い claim ではなく、 今の理由が届く。
     expect(JSON.parse(claims[0].payload).reason).toBe("Cc down again");
@@ -141,7 +141,7 @@ describe("escalation release", () => {
     expect(result.withdrawn_claims).toBe(1);
     expect(result.event?.note).toBe("restored");
     // 復帰してから pull しても、 終わった停止の claim は届かない。
-    expect(deps.tasks.pull("peer", 10)).toHaveLength(0);
+    expect(await deps.tasks.pull("peer", 10)).toHaveLength(0);
   });
 
   it("keeps stop claims while another escalation session is still open", async () => {
@@ -155,7 +155,7 @@ describe("escalation release", () => {
 
     await endEscalation(deps, { session_id: "rescuer-a" });
 
-    expect(deps.tasks.pull("peer", 10).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND]);
+    expect((await deps.tasks.pull("peer", 10)).map((t) => t.kind)).toEqual([STOP_CLAIM_KIND]);
   });
 
   it("leaves delivered claims alone (the peer already stopped)", async () => {
@@ -164,7 +164,7 @@ describe("escalation release", () => {
     await seed(db, "peer");
     const deps = makeDeps(db);
     await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
-    deps.tasks.pull("peer", 10);
+    await deps.tasks.pull("peer", 10);
 
     expect((await endEscalation(deps, { session_id: "rescuer" })).withdrawn_claims).toBe(0);
   });
@@ -176,12 +176,12 @@ describe("escalation release", () => {
     const deps = makeDeps(db);
     await startEscalation(deps, { session_id: "rescuer", actor: "human", reason: "Cc down" });
     // peer が claim を受け取った (= 停止した) 後にエスカレーションが解除される。
-    deps.tasks.pull("peer", 10);
+    await deps.tasks.pull("peer", 10);
 
     await endEscalation(deps, { session_id: "rescuer", note: "restored" });
 
     // 応答が無いまま retry 周期が回っても、 終わった停止は戻ってこない。
-    deps.tasks.requeueForRetry({ retryAfterSec: 0 });
-    expect(deps.tasks.pull("peer", 10)).toHaveLength(0);
+    await deps.tasks.requeueForRetry({ retryAfterSec: 0 });
+    expect(await deps.tasks.pull("peer", 10)).toHaveLength(0);
   });
 });

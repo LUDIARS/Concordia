@@ -79,14 +79,14 @@ describe("task branch adapters", () => {
 
   it("records only the matching GitHub PR and does not reset on repeated ingestion", async () => {
     const db = makeTestDb();
-    const sessions = new SessionsRepo(testDbPort(db)), stats = new StatsRepo(db), prs = new PrRecordsRepo(db);
+    const sessions = new SessionsRepo(testDbPort(db)), stats = new StatsRepo(testDbPort(db)), prs = new PrRecordsRepo(testDbPort(db));
     await sessions.insertSession({ id: "pr-test", provider: "claude-code", repo_path: resolve("fixture"),
       repo_origin: "https://github.com/owner/game.git", branch: "feature/game", host: "test",
       started_at: 1, last_seen_at: 1, transcript_path: null, metadata: null });
     await sessions.patchSession("pr-test", { current_task: "game" });
     const watcher = startPrIngestWatcher({ sessions, stats, prs });
     try {
-      stats.insert({ session_id: "pr-test", ts: 2, payload: { open_prs: [
+      await stats.insert({ session_id: "pr-test", ts: 2, payload: { open_prs: [
         { repo: "owner/other", number: 1, branch: "feature/game" },
         { repo: "owner/game", number: 2, branch: "feature/game" },
       ] } });

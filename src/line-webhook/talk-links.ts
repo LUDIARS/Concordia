@@ -8,7 +8,9 @@
  * @implements spec/feature/line-webhook-relay.md — トークごとの紐付け
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { inWriteTransaction, queryOne } from "../db/port/db-port.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import type { TalkLink } from "./routing.js";
 
 export interface LineTalkLinkRow {
@@ -21,15 +23,15 @@ export interface LineTalkLinkRow {
 }
 
 export interface LineTalkLinkStore {
-  list(): LineTalkLinkRow[];
-  forTalk(channel: string, talkId: string): TalkLink[];
+  list(): Awaitable<LineTalkLinkRow[]>;
+  forTalk(channel: string, talkId: string): Awaitable<TalkLink[]>;
   /** 紐付けを足す (既にあれば何もしない)。 そのトークにふだんの相手が無ければ、 これをふだんの相手にする。 */
-  link(channel: string, talkId: string, service: string, now: number): void;
-  unlink(channel: string, talkId: string, service: string): void;
-  clearTalk(channel: string, talkId: string): void;
+  link(channel: string, talkId: string, service: string, now: number): Awaitable<void>;
+  unlink(channel: string, talkId: string, service: string): Awaitable<void>;
+  clearTalk(channel: string, talkId: string): Awaitable<void>;
   /** id の紐付けをそのトークのふだんの相手にする。 無ければ false。 */
-  setDefault(id: number): boolean;
-  remove(id: number): boolean;
+  setDefault(id: number): Awaitable<boolean>;
+  remove(id: number): Awaitable<boolean>;
 }
 
 interface Row {
@@ -51,56 +53,44 @@ const toRow = (row: Row): LineTalkLinkRow => ({
 });
 
 export class SqliteLineTalkLinkStore implements LineTalkLinkStore {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  list(): LineTalkLinkRow[] {
-    return (this.db.prepare(
-      `SELECT * FROM line_talk_links ORDER BY channel, talk_id, linked_at, id`,
-    ).all() as Row[]).map(toRow);
+  async list(): Promise<LineTalkLinkRow[]> {
+    return (await this.db.query<Row>(`SELECT * FROM line_talk_links ORDER BY channel, talk_id, linked_at, id`)).map(toRow);
   }
 
-  forTalk(channel: string, talkId: string): TalkLink[] {
-    return (this.db.prepare(
-      `SELECT service, is_default FROM line_talk_links WHERE channel = ? AND talk_id = ? ORDER BY linked_at, id`,
-    ).all(channel, talkId) as Array<{ service: string; is_default: number }>)
+  async forTalk(channel: string, talkId: string): Promise<TalkLink[]> {
+    return (await this.db.query<{ service: string; is_default: number }>(`SELECT service, is_default FROM line_talk_links WHERE channel = ? AND talk_id = ? ORDER BY linked_at, id`, [channel, talkId]))
       .map((row) => ({ service: row.service, isDefault: row.is_default === 1 }));
   }
 
-  link(channel: string, talkId: string, service: string, now: number): void {
-    this.db.transaction(() => {
-      const hasDefault = this.db.prepare(
-        `SELECT 1 FROM line_talk_links WHERE channel = ? AND talk_id = ? AND is_default = 1`,
-      ).get(channel, talkId) !== undefined;
-      this.db.prepare(
-        `INSERT INTO line_talk_links (channel, talk_id, service, is_default, linked_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(channel, talk_id, service) DO NOTHING`,
-      ).run(channel, talkId, service, hasDefault ? 0 : 1, now);
-    })();
+  async link(channel: string, talkId: string, service: string, now: number): Promise<void> {
+    await inWriteTransaction(this.db, async (tx) => {
+      const hasDefault = (await queryOne(tx, `SELECT 1 FROM line_talk_links WHERE channel = ? AND talk_id = ? AND is_default = 1`, [channel, talkId])) !== null;
+      await tx.exec(`INSERT INTO line_talk_links (channel, talk_id, service, is_default, linked_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(channel, talk_id, service) DO NOTHING`, [channel, talkId, service, hasDefault ? 0 : 1, now]);
+    });
   }
 
-  unlink(channel: string, talkId: string, service: string): void {
-    this.db.prepare(`DELETE FROM line_talk_links WHERE channel = ? AND talk_id = ? AND service = ?`)
-      .run(channel, talkId, service);
+  async unlink(channel: string, talkId: string, service: string): Promise<void> {
+    await this.db.exec(`DELETE FROM line_talk_links WHERE channel = ? AND talk_id = ? AND service = ?`, [channel, talkId, service]);
   }
 
-  clearTalk(channel: string, talkId: string): void {
-    this.db.prepare(`DELETE FROM line_talk_links WHERE channel = ? AND talk_id = ?`).run(channel, talkId);
+  async clearTalk(channel: string, talkId: string): Promise<void> {
+    await this.db.exec(`DELETE FROM line_talk_links WHERE channel = ? AND talk_id = ?`, [channel, talkId]);
   }
 
-  setDefault(id: number): boolean {
-    return this.db.transaction(() => {
-      const row = this.db.prepare(`SELECT channel, talk_id FROM line_talk_links WHERE id = ?`).get(id) as
-        | { channel: string; talk_id: string }
-        | undefined;
+  setDefault(id: number): Promise<boolean> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const row = await queryOne<{ channel: string; talk_id: string }>(tx, `SELECT channel, talk_id FROM line_talk_links WHERE id = ?`, [id]);
       if (!row) return false;
-      this.db.prepare(`UPDATE line_talk_links SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE channel = ? AND talk_id = ?`)
-        .run(id, row.channel, row.talk_id);
+      await tx.exec(`UPDATE line_talk_links SET is_default = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE channel = ? AND talk_id = ?`, [id, row.channel, row.talk_id]);
       return true;
-    })();
+    });
   }
 
-  remove(id: number): boolean {
-    return this.db.prepare(`DELETE FROM line_talk_links WHERE id = ?`).run(id).changes > 0;
+  async remove(id: number): Promise<boolean> {
+    return (await this.db.exec(`DELETE FROM line_talk_links WHERE id = ?`, [id])).changes > 0;
   }
 }
 

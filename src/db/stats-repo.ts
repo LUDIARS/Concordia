@@ -6,7 +6,8 @@
  * - latest 取得 / 履歴取得 / 全 session の最新を一括取得
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
 
 export interface SessionStatRow {
   id: number;
@@ -22,74 +23,61 @@ export interface LatestStatPerSession {
 }
 
 export class StatsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
   /** stat を 1 件追加. payload は object でも文字列でもよい. */
-  insert(input: { session_id: string; ts?: number; payload: object | string }): SessionStatRow {
+  async insert(input: { session_id: string; ts?: number; payload: object | string }): Promise<SessionStatRow> {
     const ts = input.ts ?? Math.floor(Date.now() / 1000);
     const payloadStr = typeof input.payload === "string" ? input.payload : JSON.stringify(input.payload);
-    const r = this.db
-      .prepare(`INSERT INTO session_stats(session_id, ts, payload) VALUES (?, ?, ?)`)
-      .run(input.session_id, ts, payloadStr);
-    return this.findById(Number(r.lastInsertRowid))!;
+    return (await queryOne<SessionStatRow>(this.db, `INSERT INTO session_stats(session_id, ts, payload) VALUES (?, ?, ?) RETURNING *`, [input.session_id, ts, payloadStr]))!;
   }
 
-  findById(id: number): SessionStatRow | null {
+  async findById(id: number): Promise<SessionStatRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM session_stats WHERE id = ?`).get(id) as SessionStatRow | undefined) ??
+      (await queryOne<SessionStatRow>(this.db, `SELECT * FROM session_stats WHERE id = ?`, [id])) ??
       null
     );
   }
 
   /** 指定 session の最新 1 件. */
-  latest(sessionId: string): SessionStatRow | null {
+  async latest(sessionId: string): Promise<SessionStatRow | null> {
     return (
-      (this.db
-        .prepare(`SELECT * FROM session_stats WHERE session_id = ? ORDER BY ts DESC LIMIT 1`)
-        .get(sessionId) as SessionStatRow | undefined) ?? null
+      (await queryOne<SessionStatRow>(this.db, `SELECT * FROM session_stats WHERE session_id = ? ORDER BY ts DESC LIMIT 1`, [sessionId])) ?? null
     );
   }
 
   /** 指定 session の履歴 (新しい順). */
-  history(sessionId: string, limit = 50): SessionStatRow[] {
-    return this.db
-      .prepare(`SELECT * FROM session_stats WHERE session_id = ? ORDER BY ts DESC LIMIT ?`)
-      .all(sessionId, limit) as SessionStatRow[];
+  async history(sessionId: string, limit = 50): Promise<SessionStatRow[]> {
+    return await this.db.query<SessionStatRow>(`SELECT * FROM session_stats WHERE session_id = ? ORDER BY ts DESC LIMIT ?`, [sessionId, limit]);
   }
 
   /**
    * 全 session の最新 stat を 1 件ずつ返す (フラットチーム閲覧用).
    * Concordia の他 session が「今みんな何やってる?」 を取るときの入口.
    */
-  latestPerSession(): LatestStatPerSession[] {
-    return this.db
-      .prepare(
-        `SELECT s.session_id, s.ts AS latest_ts, s.payload
+  async latestPerSession(): Promise<LatestStatPerSession[]> {
+    return await this.db.query<LatestStatPerSession>(`SELECT s.session_id, s.ts AS latest_ts, s.payload
          FROM session_stats s
          JOIN (
            SELECT session_id, MAX(ts) AS max_ts
            FROM session_stats
            GROUP BY session_id
          ) m ON m.session_id = s.session_id AND m.max_ts = s.ts
-         ORDER BY s.ts DESC`,
-      )
-      .all() as LatestStatPerSession[];
+         ORDER BY s.ts DESC`);
   }
 
   /**
    * 指定 session の「最後に stat が記録された ts」 を返す (秒、 無ければ null).
    * スケジューラの 10 分間隔判定用.
    */
-  lastTs(sessionId: string): number | null {
-    const row = this.db
-      .prepare(`SELECT MAX(ts) AS ts FROM session_stats WHERE session_id = ?`)
-      .get(sessionId) as { ts: number | null } | undefined;
+  async lastTs(sessionId: string): Promise<number | null> {
+    const row = await queryOne<{ ts: number | null }>(this.db, `SELECT MAX(ts) AS ts FROM session_stats WHERE session_id = ?`, [sessionId]);
     return row?.ts ?? null;
   }
 
   /** ts より古い stat を全削除し、削除件数を返す。 */
-  purgeOlderThan(cutoffTs: number): number {
-    const r = this.db.prepare(`DELETE FROM session_stats WHERE ts < ?`).run(cutoffTs);
+  async purgeOlderThan(cutoffTs: number): Promise<number> {
+    const r = await this.db.exec(`DELETE FROM session_stats WHERE ts < ?`, [cutoffTs]);
     return Number(r.changes ?? 0);
   }
 }

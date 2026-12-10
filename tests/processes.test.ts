@@ -1,3 +1,4 @@
+import { testDbPort } from "../tests/helpers/db.js";
 import { describe, it, expect } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ function tmpRepo(content: string): string {
 
 function makeRepo() {
   const db = makeTestDb();
-  return new ProcessesRepo(db);
+  return new ProcessesRepo(testDbPort(db));
 }
 
 function makeManager(repo: ProcessesRepo): ProcessManager {
@@ -91,30 +92,30 @@ describe("dev-process.md parser", () => {
 });
 
 describe("ProcessesRepo", () => {
-  it("upsert / setStarted / setExited round trip", () => {
+  it("upsert / setStarted / setExited round trip", async () => {
     const repo = makeRepo();
-    repo.upsert({
+    await repo.upsert({
       name: "p1", cwd: "/x", command: "echo",
       repo_path: "/x", repo_origin: null, log_path: "/tmp/p1.log",
       instance_id: "instance-1", generation: 1,
     });
-    expect(repo.find("p1")?.status).toBe("starting");
-    repo.setStarted("p1", "instance-1", 1, 1234, 1000);
-    const after = repo.find("p1")!;
+    expect((await repo.find("p1"))?.status).toBe("starting");
+    await repo.setStarted("p1", "instance-1", 1, 1234, 1000);
+    const after = (await repo.find("p1"))!;
     expect(after.pid).toBe(1234);
     expect(after.status).toBe("running");
 
-    repo.appendLog({ process_name: "p1", ts: 1001, stream: "stdout", level: null, line: "hello" });
-    repo.appendLog({ process_name: "p1", ts: 1002, stream: "stderr", level: "error", line: "Error: bad" });
-    expect(repo.recentLogs("p1", { limit: 10 })).toHaveLength(2);
-    expect(repo.recentLogs("p1", { level: "error" })).toHaveLength(1);
+    await repo.appendLog({ process_name: "p1", ts: 1001, stream: "stdout", level: null, line: "hello" });
+    await repo.appendLog({ process_name: "p1", ts: 1002, stream: "stderr", level: "error", line: "Error: bad" });
+    expect(await repo.recentLogs("p1", { limit: 10 })).toHaveLength(2);
+    expect(await repo.recentLogs("p1", { level: "error" })).toHaveLength(1);
 
-    repo.setExited("p1", "instance-1", 1, { exit_code: 0, exit_signal: null, exited_at: 1100, failed: false });
-    expect(repo.find("p1")?.status).toBe("exited");
+    await repo.setExited("p1", "instance-1", 1, { exit_code: 0, exit_signal: null, exited_at: 1100, failed: false });
+    expect((await repo.find("p1"))?.status).toBe("exited");
 
-    repo.remove("p1");
-    expect(repo.find("p1")).toBeNull();
-    expect(repo.recentLogs("p1")).toHaveLength(0);
+    await repo.remove("p1");
+    expect(await repo.find("p1")).toBeNull();
+    expect(await repo.recentLogs("p1")).toHaveLength(0);
   });
 });
 
@@ -133,8 +134,8 @@ describe("ProcessManager spawn", () => {
 
     // exit を待つ
     await new Promise<void>((resolve, reject) => {
-      const t = setInterval(() => {
-        const row = repo.find("echo1");
+      const t = setInterval(async () => {
+        const row = await repo.find("echo1");
         if (row && (row.status === "exited" || row.status === "failed")) {
           clearInterval(t);
           clearTimeout(deadline);
@@ -144,9 +145,9 @@ describe("ProcessManager spawn", () => {
       const deadline = setTimeout(() => { clearInterval(t); reject(new Error("process did not exit within 5s")); }, 5000);
     });
 
-    const row = repo.find("echo1")!;
+    const row = (await repo.find("echo1"))!;
     expect(["exited", "failed"]).toContain(row.status);
-    const logs = repo.recentLogs("echo1", { limit: 50 });
+    const logs = await repo.recentLogs("echo1", { limit: 50 });
     const stdoutLines = logs.filter((l) => l.stream === "stdout").map((l) => l.line);
     expect(stdoutLines.some((l) => l.includes("hello-runner"))).toBe(true);
   }, 20000);

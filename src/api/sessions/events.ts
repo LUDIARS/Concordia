@@ -32,7 +32,7 @@ app.get("/:id/pending-tasks", async (c) => {
     // 途絶えている無入力中セッションでも heartbeat が更新される (= 誤って lost 判定
     // されない) ようにここでも updateHeartbeat する。
     if (session.status === "active") await deps.repo.updateHeartbeat(id, nowSec());
-    const list = deps.tasks.pull(id, 20);
+    const list = await deps.tasks.pull(id, 20);
     return c.json({
       tasks: list.map((t) => ({
         id: t.id,

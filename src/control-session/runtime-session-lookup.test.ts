@@ -53,7 +53,7 @@ function buildRuntime(root: string, opts: { repo: ThisBoundSessionsRepo; idleSec
     isBodyEnabled: () => false,
     sessions: opts.repo,
     projectOf: () => "Cc",
-    latestStat: () => null,
+    latestStat: async () => null,
     lastActivitySec: (id) => {
       const idle = opts.idleSec.get(id);
       return idle === undefined ? null : nowSec - idle;

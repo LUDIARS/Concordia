@@ -12,6 +12,7 @@ import { createLinePushSender, type LinePushSender } from "./push-client.js";
 import { derivePushRetryKey } from "./push-retry-key.js";
 import { resolveLinePushTalks, type LinePushSkipReason, type LineNoticePushTarget } from "./push-talks.js";
 import type { LineTalkLinkRow } from "./talk-links.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 /** ログに出してよい結果。 本文・宛先のトーク ID・トークンは含めない。 */
 export type LineNoticePushReport =
@@ -30,7 +31,7 @@ export type LineNoticePusher = (request: LineNoticePushRequest) => Promise<LineN
 
 export interface LineNoticePushDeps {
   targets: () => readonly LineNoticePushTarget[];
-  talkLinks: () => readonly LineTalkLinkRow[];
+  talkLinks: () => Awaitable<readonly LineTalkLinkRow[]>;
   /** チャネルのチャネルアクセストークン。 未設定・復号できない値は null。 */
   accessToken: (channel: string) => string | null;
   /** テストでは差し替える。 既定は LINE push API。 */
@@ -40,7 +41,7 @@ export interface LineNoticePushDeps {
 export function createLineNoticePusher(deps: LineNoticePushDeps): LineNoticePusher {
   const send = deps.send ?? createLinePushSender();
   return async ({ service, messageId, texts }) => {
-    const resolved = resolveLinePushTalks(deps.targets(), deps.talkLinks(), service);
+    const resolved = resolveLinePushTalks(deps.targets(), await deps.talkLinks(), service);
     if (resolved.kind === "skipped") return resolved;
     if (resolved.talkIds.length === 0) return { kind: "pushed", talks: 0, sent: 0, failedStatuses: [] };
     const accessToken = deps.accessToken(resolved.channel);

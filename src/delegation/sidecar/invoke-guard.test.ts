@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DelegationRunRow, DelegationTemplateRow } from "../../db/delegation-repo.js";
-import { makeTestDb } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../../tests/helpers/db.js";
 import { childRunFacts, guardSidecarInvoke, recordSidecarLaunch, type SidecarInvokeGuardPorts } from "./invoke-guard.js";
 import { SidecarRecordsRepo } from "./records-repo.js";
 
@@ -39,7 +39,7 @@ function ports(): SidecarInvokeGuardPorts {
 }
 
 beforeEach(() => {
-  records = new SidecarRecordsRepo(makeTestDb());
+  records = new SidecarRecordsRepo(testDbPort(makeTestDb()));
   runs = [];
   parentMetadata = JSON.stringify({ delegation_call_name: "astra-with-sidecar" });
 });
@@ -78,7 +78,7 @@ describe("guardSidecarInvoke", () => {
   it("rejects and records a missing packet", async () => {
     const result = await guardSidecarInvoke(ports(), { call_name: "sol-mid", args: {}, parent_session_id: PARENT });
     expect(result).toMatchObject({ kind: "reject", status: 400, code: "sidecar_packet_invalid" });
-    expect(records.listInvokeEvents(PARENT)[0]).toMatchObject({ outcome: "rejected", code: "sidecar_packet_invalid" });
+    expect((await records.listInvokeEvents(PARENT))[0]).toMatchObject({ outcome: "rejected", code: "sidecar_packet_invalid" });
   });
 
   it("returns 409 while another sidecar run is unfinished", async () => {
@@ -101,7 +101,7 @@ describe("childRunFacts", () => {
   it("maps request keys onto runs and keeps launch failures as attempts", async () => {
     recordSidecarLaunch(ports(), { parentSessionId: PARENT, requestKey: "k#v1", runId: "r1", error: null });
     recordSidecarLaunch(ports(), { parentSessionId: PARENT, requestKey: "k#v1", runId: null, error: "worktree failed" });
-    const facts = childRunFacts([{ id: "r1", status: "completed" } as DelegationRunRow], records.listInvokeEvents(PARENT));
+    const facts = childRunFacts([{ id: "r1", status: "completed" } as DelegationRunRow], await records.listInvokeEvents(PARENT));
     expect(facts).toHaveLength(2);
     expect(facts[0]).toEqual({ id: "r1", status: "completed", request_key: "k#v1" });
     expect(facts[1]).toMatchObject({ status: "spawn_failed", request_key: "k#v1" });

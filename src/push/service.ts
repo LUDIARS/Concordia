@@ -6,18 +6,19 @@ const VAPID_SUBJECT = "mailto:concordia@localhost";
 
 /** @implements spec/feature/session-message-webui-chat.md §1.4 */
 export class WebPushService {
-  private readonly publicKey: string;
+  private constructor(private readonly repo: WebPushRepo, private readonly publicKey: string) {}
 
-  constructor(private readonly repo: WebPushRepo) {
-    const storedPublic = repo.getConfig("vapid_public_key");
-    const storedPrivate = repo.getConfig("vapid_private_key");
+  /** VAPID の鍵を DB から読み (無ければ作って残し)、 送り手を用意する。 */
+  static async create(repo: WebPushRepo): Promise<WebPushService> {
+    const storedPublic = await repo.getConfig("vapid_public_key");
+    const storedPrivate = await repo.getConfig("vapid_private_key");
     const keys = storedPublic && storedPrivate ? { publicKey: storedPublic, privateKey: storedPrivate } : webpush.generateVAPIDKeys();
     if (!storedPublic || !storedPrivate) {
-      repo.setConfig("vapid_public_key", keys.publicKey);
-      repo.setConfig("vapid_private_key", keys.privateKey);
+      await repo.setConfig("vapid_public_key", keys.publicKey);
+      await repo.setConfig("vapid_private_key", keys.privateKey);
     }
-    this.publicKey = keys.publicKey;
     webpush.setVapidDetails(VAPID_SUBJECT, keys.publicKey, keys.privateKey);
+    return new WebPushService(repo, keys.publicKey);
   }
 
   getPublicKey(): string { return this.publicKey; }
@@ -39,14 +40,14 @@ export class WebPushService {
   private async notifyFor(event: ConcordiaEvent): Promise<void> {
     const notification = notificationFor(event);
     if (!notification) return;
-    await Promise.all(this.repo.listActive().map(async (subscription) => {
+    await Promise.all((await this.repo.listActive()).map(async (subscription) => {
       try {
         await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, JSON.stringify(notification));
-        this.repo.recordSuccess(subscription.endpoint);
+        await this.repo.recordSuccess(subscription.endpoint);
       } catch (error) {
         const statusCode = (error as { statusCode?: number }).statusCode;
-        if (statusCode === 404 || statusCode === 410) this.repo.delete(subscription.endpoint);
-        else this.repo.recordFailure(subscription.endpoint, Math.floor(Date.now() / 1000));
+        if (statusCode === 404 || statusCode === 410) await this.repo.delete(subscription.endpoint);
+        else await this.repo.recordFailure(subscription.endpoint, Math.floor(Date.now() / 1000));
       }
     }));
   }

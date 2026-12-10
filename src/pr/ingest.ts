@@ -44,15 +44,15 @@ export function startPrIngestWatcher(deps: PrIngestDeps): PrIngestHandle {
     if (ev.type !== "stat.collected") return;
     const session = await deps.sessions.findSession(ev.session_id);
     if (!session) return;
-    const latest = deps.stats.latest(ev.session_id);
+    const latest = await deps.stats.latest(ev.session_id);
     if (!latest) return;
     const prs = parseOpenPrsFromStat(safeParse(latest.payload));
     if (prs.length === 0) return;
 
     let inserted = 0;
     for (const pr of prs) {
-      const existed = deps.prs.findByKey(pr.repo_origin, pr.number) !== null;
-      deps.prs.upsertFromStat({
+      const existed = await deps.prs.findByKey(pr.repo_origin, pr.number) !== null;
+      await deps.prs.upsertFromStat({
         repo_origin: pr.repo_origin,
         number: pr.number,
         title: pr.title,

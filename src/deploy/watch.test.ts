@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { TestingClaimsRepo } from "../db/testing-claims-repo.js";
 import { eventBus } from "../events.js";
 import { startCheckoutPublishedDeployWatch } from "./watch.js";
@@ -26,7 +26,7 @@ function makeWatch(overrides: Record<string, unknown> = {}) {
         return { ok: true, action, exit_code: 0 };
       },
     },
-    claims: new TestingClaimsRepo(makeTestDb()),
+    claims: new TestingClaimsRepo(testDbPort(makeTestDb())),
     build: async () => ({ ok: true, ran: false }),
     chat: {
       insert: ((input: { channel: string; author_label: string; text: string; session_id: string | null }) => {

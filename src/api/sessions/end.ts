@@ -55,10 +55,10 @@ export function registerEndRoutes(app: Hono, deps: SessionsApiDeps): void {
 app.post("/:id/request-stat", async (c) => {
     const id = c.req.param("id");
     if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
-    if (deps.tasks.hasUndelivered(id, "stat-collect")) {
+    if (await deps.tasks.hasUndelivered(id, "stat-collect")) {
       return c.json({ ok: true, enqueued: false, reason: "already_pending" });
     }
-    deps.tasks.enqueue({
+    await deps.tasks.enqueue({
       session_id: id,
       kind: "stat-collect",
       payload: {
@@ -76,10 +76,10 @@ app.post("/:id/request-stat", async (c) => {
 app.post("/:id/request-title", async (c) => {
     const id = c.req.param("id");
     if (!await deps.repo.findSession(id)) return c.json({ error: "not_found" }, 404);
-    if (deps.tasks.hasUndelivered(id, "title-suggest")) {
+    if (await deps.tasks.hasUndelivered(id, "title-suggest")) {
       return c.json({ ok: true, enqueued: false, reason: "already_pending" });
     }
-    deps.tasks.enqueue({
+    await deps.tasks.enqueue({
       session_id: id,
       kind: "title-suggest",
       payload: {

@@ -71,16 +71,14 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
     const active = await deps.sessions.listSessions({ status: "active" });
     for (const s of active) {
       if (deps.skipSession?.(s)) continue;
+      const lastStat = s.last_seen_at >= cutoff ? await deps.stats.lastTs(s.id) : null;
       const intervalEligible =
         s.last_seen_at >= cutoff &&
-        ((): boolean => {
-          const lastStat = deps.stats.lastTs(s.id);
-          return lastStat === null || lastStat < cutoff;
-        })() &&
-        !deps.tasks.hasUndelivered(s.id, "stat-collect", t);
+        (lastStat === null || lastStat < cutoff) &&
+        !await deps.tasks.hasUndelivered(s.id, "stat-collect", t);
 
       if (intervalEligible) {
-        enqueueStatCollect(s, "interval", t);
+        await enqueueStatCollect(s, "interval", t);
         intervalEnqueued++;
         enqueued++;
         continue; // 同じ session に同 tick で 2 本投げない
@@ -88,8 +86,8 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
 
       // idle トリガ: 最後の user prompt から 5 分以上、 かつ lastPrompt 以降に stat-collect 未投入
       const lastPrompt = await deps.sessions.lastEventTsByKind(s.id, "prompt") ?? s.started_at;
-      if (lastPrompt <= idleCutoff && !deps.tasks.hasTaskSince(s.id, "stat-collect", lastPrompt)) {
-        enqueueStatCollect(s, "idle", t);
+      if (lastPrompt <= idleCutoff && !await deps.tasks.hasTaskSince(s.id, "stat-collect", lastPrompt)) {
+        await enqueueStatCollect(s, "idle", t);
         idleEnqueued++;
         enqueued++;
       }
@@ -101,9 +99,9 @@ export function startStatScheduler(deps: StatSchedulerDeps): StatSchedulerHandle
     return enqueued;
   }
 
-  function enqueueStatCollect(s: Awaited<ReturnType<SessionsRepo["listSessions"]>>[number], trigger: "interval" | "idle", atNow: number): void {
+  async function enqueueStatCollect(s: Awaited<ReturnType<SessionsRepo["listSessions"]>>[number], trigger: "interval" | "idle", atNow: number): Promise<void> {
     const role = parseRole(s.metadata);
-    deps.tasks.enqueue({
+    await deps.tasks.enqueue({
       session_id: s.id,
       kind: "stat-collect",
       payload: {

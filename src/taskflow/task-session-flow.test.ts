@@ -44,7 +44,7 @@ async function fixture() {
   const state = new TaskflowStateStore(testDbPort(db));
   const store = new ActioTaskStore(() => [binding], new ActioWorkflowClient({ request } as unknown as ActioTransport), state);
   const delegation = new DelegationRepo(testDbPort(db));
-  const app = taskflowRouter({ store, state, sessions, delegation, prs: new PrRecordsRepo(db) });
+  const app = taskflowRouter({ store, state, sessions, delegation, prs: new PrRecordsRepo(testDbPort(db)) });
   const create = (overrides: Partial<TaskCreateInput> = {}) => store.create({
     repoPath: REPO, subsidiaryId: null, sourceRef: "new", title: "task", body: "body", kind: "implementation", memoryLinks: [], ...overrides,
   });
@@ -157,7 +157,7 @@ describe("task session provenance across API and Actio", () => {
     const f = await fixture(); await f.create({ issuedBySessionId: "issuer" });
     await f.store.setWorkingSession(REPO, "actio:t1", "worker", null);
     const release = vi.spyOn(f.store, "releaseWorkingSession");
-    const runtime = new TaskflowRuntime({ ...f, prs: new PrRecordsRepo(f.db), confirm: {} as ConfirmIntakeDeps, mentionUserId: () => null });
+    const runtime = new TaskflowRuntime({ ...f, prs: new PrRecordsRepo(testDbPort(f.db)), confirm: {} as ConfirmIntakeDeps, mentionUserId: () => null });
     const handle = runtime.start();
     try {
       eventBus.emit({ type: "session.ended", session_id: "worker", ts: 123 });

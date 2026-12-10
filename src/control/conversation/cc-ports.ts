@@ -56,7 +56,7 @@ export function createConversationServicePorts(deps: {
         ownerUnknown: session?.status !== "active",
         unansweredQuestions: (await deps.pendingQuestions.listUnanswered(sessionId)).length,
         unfinishedChildRuns: childRuns.filter((run) => !TERMINAL_RUN_STATUSES.has(run.status)).length,
-        openPullRequests: deps.prs.list({ author_session_id: sessionId, states: ["draft", "open"], limit: 50 }).length,
+        openPullRequests: (await deps.prs.list({ author_session_id: sessionId, states: ["draft", "open"], limit: 50 })).length,
       };
     },
     deliver: async ({ sessionId, text, source, authorLabel }) => {

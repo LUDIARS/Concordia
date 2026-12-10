@@ -43,8 +43,8 @@ export async function dispatchDeliveries(
     if (!result.ok) continue;
     const { service, talk } = result.delivery;
     // 応答は回し先ごとに読むので、 記録は全部そろってから設定順に反映する (ふだんの相手の決まり方を一定にする)。
-    if (result.delivery.linkRequested && result.linked) deps.talkLinks.link(deps.channel, talk.id, service.name, deps.now());
-    if (result.unlinked) deps.talkLinks.unlink(deps.channel, talk.id, service.name);
+    if (result.delivery.linkRequested && result.linked) await deps.talkLinks.link(deps.channel, talk.id, service.name, deps.now());
+    if (result.unlinked) await deps.talkLinks.unlink(deps.channel, talk.id, service.name);
   }
   return results.map(({ linked: _linked, unlinked: _unlinked, ...result }) => result);
 }

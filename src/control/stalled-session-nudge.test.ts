@@ -336,7 +336,7 @@ describe("startStalledSessionNudge.runOnce", () => {
       readTranscriptTail: async () => state.tail,
       resolveWorkState: async () => ({ workflow: "revisor", tasks: [], delegations: [], prs: [{ status: "open", checkStatus: "running" }] }),
       observeGit: async () => ({ head: "aaa", worktree: "" }),
-      sideReportedAt: () => 100,
+      sideReportedAt: async () => 100,
       idleSec: 600,
       cooldownSec: 600,
       intervalMs: 1_000_000,
@@ -383,7 +383,7 @@ describe("startStalledSessionNudge.runOnce", () => {
     const { h, step, progress } = activityHarness("moving-1", {
       observeGit: async () => ({ head, worktree: "" }),
       resolveWorkState: async () => ({ workflow: "revisor", tasks: [], delegations: [], prs: [{ status: "open", checkStatus }] }),
-      sideReportedAt: () => side,
+      sideReportedAt: async () => side,
     });
     try {
       await step(); // 初回

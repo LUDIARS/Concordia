@@ -30,7 +30,7 @@ function harness(patch: Partial<ChildReaperDeps> = {}) {
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
-    hasTestingClaim: () => false,
+    hasTestingClaim: async () => false,
     listOpenLocalPrs: async () => [],
     findLocalPrByBranch: async () => null,
     git: async (_cwd, args) => ({ ok: true, stdout: args[0] === "rev-list" ? "0" : "" }),

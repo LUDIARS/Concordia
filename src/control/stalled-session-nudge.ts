@@ -147,7 +147,7 @@ export interface StalledSessionNudgeOptions {
   /** 作業ツリーの HEAD と未コミット変更 (動きの指紋に使う)。未指定・失敗なら null。 */
   observeGit?: (session: SessionRow) => Promise<ObservedGitActivity | null>;
   /** サイドチャンネル現況の最終報告時刻 (epoch-sec)。未指定なら null。 */
-  sideReportedAt?: (session: SessionRow) => number | null;
+  sideReportedAt?: (session: SessionRow) => Promise<number | null>;
 }
 
 export interface StalledSessionNudgeHandle {
@@ -352,9 +352,9 @@ export function shouldNudge(args: {
   return true;
 }
 
-function safeSideReportedAt(opts: StalledSessionNudgeOptions, session: SessionRow): number | null {
+async function safeSideReportedAt(opts: StalledSessionNudgeOptions, session: SessionRow): Promise<number | null> {
   try {
-    return opts.sideReportedAt?.(session) ?? null;
+    return (await opts.sideReportedAt?.(session)) ?? null;
   } catch {
     return null;
   }
@@ -483,7 +483,7 @@ export function startStalledSessionNudge(
           tail, lastActivityMs: activityMs, nudgeSentinel: STALL_NUDGE_SENTINEL,
           git: await opts.observeGit?.(s).catch(() => null) ?? null,
           snapshot: workState,
-          sideReportedAt: safeSideReportedAt(opts, s),
+          sideReportedAt: await safeSideReportedAt(opts, s),
         }), nowMs, followupState)
         : null;
       const unchanged = progress !== null && !progress.changed;

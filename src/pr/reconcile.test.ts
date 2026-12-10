@@ -10,9 +10,9 @@ import {
 
 async function makeDeps() {
   const db = makeTestDb();
-  const prs = new PrRecordsRepo(db);
+  const prs = new PrRecordsRepo(testDbPort(db));
   const sessions = new SessionsRepo(testDbPort(db));
-  const tasks = new TasksRepo(db);
+  const tasks = new TasksRepo(testDbPort(db));
   await sessions.insertSession({
     id: "session-1",
     provider: "codex-cli",
@@ -39,7 +39,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
 
   it("enqueues a report-only notice when a session-authored PR turns green", async () => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 10,
       title: "Workflow fix",
@@ -60,18 +60,18 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
     await reconciler.runOnce();
     reconciler.stop();
 
-    const task = deps.tasks.pull("session-1").find((t) => t.kind === "pr-ci-followup");
+    const task = (await deps.tasks.pull("session-1")).find((t) => t.kind === "pr-ci-followup");
     expect(task).toBeTruthy();
     const payload = JSON.parse(task!.payload) as { ci_status: string; instructions: string };
     expect(payload.ci_status).toBe("success");
     expect(payload.instructions).toContain("Report the status and stop");
     expect(payload.instructions).toContain("Do not run tests or merge");
-    expect(deps.prs.findByKey("LUDIARS/Concordia", 10)?.head_sha).toBe("head-sha-10");
+    expect((await deps.prs.findByKey("LUDIARS/Concordia", 10))?.head_sha).toBe("head-sha-10");
   });
 
   it("enqueues a report-only notice when a session-authored PR turns red", async () => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 11,
       title: "Broken workflow",
@@ -91,7 +91,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
     await reconciler.runOnce();
     reconciler.stop();
 
-    const task = deps.tasks.pull("session-1").find((t) => t.kind === "pr-ci-followup");
+    const task = (await deps.tasks.pull("session-1")).find((t) => t.kind === "pr-ci-followup");
     expect(task).toBeTruthy();
     const payload = JSON.parse(task!.payload) as { ci_status: string; instructions: string };
     expect(payload.ci_status).toBe("failure");
@@ -101,7 +101,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
 
   it("does not enqueue repeatedly while CI status is unchanged", async () => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 12,
       title: "Stable workflow",
@@ -119,16 +119,16 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
     });
 
     await reconciler.runOnce();
-    expect(deps.tasks.pull("session-1").filter((t) => t.kind === "pr-ci-followup")).toHaveLength(1);
+    expect((await deps.tasks.pull("session-1")).filter((t) => t.kind === "pr-ci-followup")).toHaveLength(1);
     await reconciler.runOnce();
     reconciler.stop();
 
-    expect(deps.tasks.pull("session-1").filter((t) => t.kind === "pr-ci-followup")).toHaveLength(0);
+    expect((await deps.tasks.pull("session-1")).filter((t) => t.kind === "pr-ci-followup")).toHaveLength(0);
   });
 
   it("enqueues Revisor after ordinary CI succeeds for a Cc-authored PR", async () => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 13,
       title: "Review workflow",
@@ -175,7 +175,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
 
   it("requests verification only for a Revisor autofix head", async () => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 15,
       title: "Autofix verification",
@@ -249,7 +249,7 @@ describe("startPrReconciler PR CI follow-up tasks", () => {
     checks,
   }) => {
     const deps = await makeDeps();
-    deps.prs.upsertFromStat({
+    await deps.prs.upsertFromStat({
       repo_origin: "LUDIARS/Concordia",
       number: 14,
       title: "Ineligible review",

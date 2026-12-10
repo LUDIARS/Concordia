@@ -36,7 +36,7 @@ describe("control runtime wiring", () => {
         isEnabled: () => enabled,
         sessions: { findAllActive: () => active, findSession: (id) => active.find((s) => s.id === id) ?? null },
         projectOf: () => "Cc",
-        latestStat: () => null,
+        latestStat: async () => null,
         lastActivitySec: () => null,
         probes: {
           isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
@@ -100,7 +100,7 @@ describe("control runtime hourly summary", () => {
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [session("w1")], findSession: (id) => (id === "w1" ? session("w1") : null) },
         projectOf: () => "Cc",
-        latestStat: () => null,
+        latestStat: async () => null,
         lastActivitySec: () => null,
         probes: {
           isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
@@ -159,7 +159,7 @@ describe("control runtime spawn enrollment", () => {
         isEnabled: () => true,
         sessions: { findAllActive: () => [], findSession: () => null },
         projectOf: () => "Cc",
-        latestStat: () => null,
+        latestStat: async () => null,
         lastActivitySec: () => null,
         probes: {
           isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
@@ -201,7 +201,7 @@ describe("control runtime child reaper wiring", () => {
         isEnabled: () => enabled,
         sessions: { findAllActive: () => [child], findSession: (id) => (id === "child" ? child : null) },
         projectOf: () => "Cc",
-        latestStat: () => null,
+        latestStat: async () => null,
         lastActivitySec: () => null,
         probes: {
           isAutoCheckDisabled: () => false, hasPendingQuestion: async () => false, isHumanWaitActive: async () => false,
@@ -225,7 +225,7 @@ describe("control runtime child reaper wiring", () => {
           isHumanWaitActive: () => false,
           isWaitingForHumanResponse: () => false,
           isAwaitingAsk: async () => false,
-          hasTestingClaim: () => false,
+          hasTestingClaim: async () => false,
           listOpenLocalPrs: async () => [],
           findLocalPrByBranch: async () => null,
           git: async (_cwd, args) => ({ ok: true, stdout: args[0] === "rev-list" ? "0" : "" }),

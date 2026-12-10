@@ -308,13 +308,13 @@ const QueueSettingsSchema = z.object({
 export function delegationRouter(deps: DelegationApiDeps): Hono {
   const app = new Hono();
   app.get("/sidecar/residents/:parent",async (c) => {
-    const child = deps.residents?.residents.findByParent(c.req.param("parent"));
+    const child = await deps.residents?.residents.findByParent(c.req.param("parent"));
     return child ? c.json(child) : c.json({error:"resident_not_found"},404);
   });
   app.post("/sidecar/residents/:parent/close",async (c) => {
     const body = z.object({ generation:z.string().min(1) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({error:"invalid_body"},400);
-    const child = deps.residents?.residents.findByParent(c.req.param("parent"));
+    const child = await deps.residents?.residents.findByParent(c.req.param("parent"));
     if (!child || !deps.residents) return c.json({error:"resident_not_found"},404);
     if (body.data.generation !== child.generation) return c.json({error:"generation_conflict"},409);
     await closeResidentSidecar(deps.residents,child,"explicit_stop");
@@ -740,13 +740,13 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       const organization = readSubsidiaryId(residentParent.metadata) ?? "";
       if ((parsed.data.subsidiary_id ?? "") !== organization) return c.json({ error:"resident_organization_mismatch" },409);
       await reconcileResidentSidecars(deps.residents);
-      const previous = deps.residents.residents.receipt(residentParent.id,sidecarRequestKey(packet.packet));
+      const previous = await deps.residents.residents.receipt(residentParent.id,sidecarRequestKey(packet.packet));
       if (previous) return c.json({ ok:true,resident:true,receipt:previous,run:await deps.repo.findRun(previous.run_id) },202);
     }
     if (deps.sidecar) {
       // Astra With Sidecar の親は、親の contract (model/effort/branch) を子へ持ち込まず、
       // profile と委任パケットで起動入力を固定する。 通常の親はこの分岐を通らない。
-      const existingResident = isResident ? deps.residents?.residents.findByParent(residentParent.id) : null;
+      const existingResident = isResident ? await deps.residents?.residents.findByParent(residentParent.id) : null;
       const guardPorts = existingResident ? { ...deps.sidecar,
         resolveChildSpec:async () => ({ ...((await deps.sidecar?.resolveChildSpec?.()) ?? ASTRA_WITH_SIDECAR_PROFILE.child),model:existingResident.model }),
         findTemplateByCallName:async (callName:string) => {
@@ -782,9 +782,9 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
             }
           } catch (error) { return c.json({error:error instanceof Error ? error.message : "resident_followup_failed"},409); }
         }
-        let reserved: ReturnType<typeof prepareResidentChild> | null = null;
+        let reserved: Awaited<ReturnType<typeof prepareResidentChild>> | null = null;
         if (isResident && deps.residents) {
-          try { reserved = prepareResidentChild(deps.residents,{ parentId:residentParent.id,packet:guarded.packet,
+          try { reserved = await prepareResidentChild(deps.residents,{ parentId:residentParent.id,packet:guarded.packet,
             organization:readSubsidiaryId(residentParent.metadata) ?? "",model:guarded.input.overrides!.model! }); }
           catch (error) { return c.json({ error:error instanceof Error ? error.message : "resident_reservation_failed" },409); }
         }
@@ -802,8 +802,8 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
           // an uncertain spawn outcome and remains reserved for reconciliation.
           if (reserved && deps.residents && !await deps.repo.findRun(reserved.receipt.run_id))
           {
-            deps.residents.residents.close(reserved.child.id,reserved.child.generation,true,`validation_failed:${sidecarResult.error}`);
-            deps.residents.residents.failRequest(reserved.receipt.parent_id,reserved.receipt.request_key,sidecarResult.error);
+            await deps.residents.residents.close(reserved.child.id,reserved.child.generation,true,`validation_failed:${sidecarResult.error}`);
+            await deps.residents.residents.failRequest(reserved.receipt.parent_id,reserved.receipt.request_key,sidecarResult.error);
           }
           return c.json({ error: sidecarResult.error, detail: sidecarResult.details }, 400);
         }
@@ -915,7 +915,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     if (!parsed.success) {
       return c.json({ error: "invalid_body", detail: parsed.error.flatten(), query_hint: `状態の確認は GET /v1/delegation/runs/${id}/status を使う` }, 400);
     }
-    const resident = row.parent_session_id ? deps.residents?.residents.findByParent(row.parent_session_id) : null;
+    const resident = row.parent_session_id ? await deps.residents?.residents.findByParent(row.parent_session_id) : null;
     if (resident && resident.current_run_id === row.id
       && parsed.data.resident_generation !== undefined && parsed.data.resident_generation !== resident.generation) {
       return c.json({error:"resident_generation_mismatch"},409);
@@ -981,11 +981,11 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       const hasMergedChildPr = !evidence.ok
         && MERGED_PR_SUBSTITUTABLE_REASONS.has(evidence.reason)
         && row.child_session_id !== null
-        && deps.prs?.list({
+        && (await deps.prs?.list({
           author_session_id: row.child_session_id,
           states: ["merged"],
           limit: 1,
-        }).length === 1;
+        }))?.length === 1;
       if (!evidence.ok && !hasMergedChildPr) {
         const error = `completed rejected: no completion evidence (${evidence.reason})`;
         const rejected = (await deps.repo.updateRunStatus(id, "failed", error))!;

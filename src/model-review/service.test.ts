@@ -4,10 +4,10 @@ import type { GeniusClient } from "../inquiry/genius-client.js";
 import type { RunClaudeFn } from "../rules/claude-runner.js";
 
 const models = {
-  list: () => [
+  list: async () => [
     { provider: "codex", model_id: "gpt-5.6-sol" },
     { provider: "codex", model_id: "gpt-5.6-terra" },
-  ] as ReturnType<import("../db/model-catalog-repo.js").ModelCatalogRepo["list"]>,
+  ] as Awaited<ReturnType<import("../db/model-catalog-repo.js").ModelCatalogRepo["list"]>>,
 };
 
 describe("GeniusModelReviewService", () => {

@@ -18,7 +18,7 @@ describe("evidence collection (CC-DG-INV-03 / CC-DG-INV-08)", () => {
     const calls: string[][] = [];
     const port = createEvidenceAdapter({
       session: () => ({ repo_path: "E:/wt", repo_origin: "https://x/o.git", branch: "feat/x" }),
-      prsBySession: () => [{ repo_origin: "o", number: 1, state: "open", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
+      prsBySession: async () => [{ repo_origin: "o", number: 1, state: "open", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
       revisorByBranch: async () => ({ id: "r1", number: 5, status: "open", checkStatus: "test_ok", title: "t", updatedAt: "2026-10-10T00:00:00Z" }),
       taskStatus: async (_repo, ref) => (ref === "actio:t1" ? { status: "done" } : { status: "pending" }),
       git: async (cwd, args) => { calls.push([cwd, ...args]); return "deadbee\t1700000000\tfix\n"; },
@@ -35,7 +35,7 @@ describe("evidence collection (CC-DG-INV-03 / CC-DG-INV-08)", () => {
     const revisorByBranch = vi.fn(async () => null);
     const port = createEvidenceAdapter({
       session: () => ({ repo_path: "E:/wt", repo_origin: "https://x/o.git", branch }),
-      prsBySession: () => [{ repo_origin: "o", number: 1, state: "open", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
+      prsBySession: async () => [{ repo_origin: "o", number: 1, state: "open", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
       revisorByBranch,
       taskStatus: async () => ({ status: "done" }),
       git,
@@ -56,7 +56,7 @@ describe("evidence collection (CC-DG-INV-03 / CC-DG-INV-08)", () => {
       session,
       prsBySession: () => { throw new Error("not used"); },
       repoOrigin: (repoPath) => (repoPath === "E:/repo" ? "o/repo" : null),
-      prsByRepo: (origin) => [{ repo_origin: origin, number: 2, state: "merged", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
+      prsByRepo: async (origin) => [{ repo_origin: origin, number: 2, state: "merged", review_state: "none", updated_at: 9_999_999_999, title: "t" }],
       revisorByRepository: async () => [
         { id: "r1", number: 5, status: "merged", checkStatus: "test_ok", title: "new", updatedAt: "2026-10-10T00:00:00Z" },
         { id: "r0", number: 4, status: "merged", checkStatus: "test_ok", title: "old", updatedAt: "1970-01-01T00:00:00Z" },
@@ -74,7 +74,7 @@ describe("evidence collection (CC-DG-INV-03 / CC-DG-INV-08)", () => {
 
   it("marks PR sources unavailable when the project repo has no origin", async () => {
     const port = createEvidenceAdapter({
-      session: () => null, prsBySession: () => [], repoOrigin: () => null,
+      session: () => null, prsBySession: async () => [], repoOrigin: () => null,
       taskStatus: async () => ({ status: "pending" }), git: async () => "",
     });
     const snap = await port.collect({ ...goal, sessionId: undefined, actioTaskIds: [] } as DailyGoal, 0);

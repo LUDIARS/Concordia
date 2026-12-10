@@ -152,7 +152,7 @@ export class ImplementationToolsService {
     const session = await this.requireSession(input.sessionId);
     const serviceCode = input.serviceCode.trim();
     if (!serviceCode) throw new Error("service_code is required");
-    const opened = openTestingClaim(this.deps.claims, {
+    const opened = await openTestingClaim(this.deps.claims, {
       service: serviceCode,
       sessionId: session.id,
       branch: session.branch,
@@ -160,14 +160,14 @@ export class ImplementationToolsService {
       now: nowSec(),
     });
     if (opened.conflicts.length > 0) {
-      releaseTestingClaims(this.deps.claims, { sessionId: session.id, service: serviceCode, now: nowSec() });
+      await releaseTestingClaims(this.deps.claims, { sessionId: session.id, service: serviceCode, now: nowSec() });
       return { ok: false, reason: "testing_claim_conflict", conflicts: opened.conflicts };
     }
     try {
       const control = await this.deps.excubitor.control(serviceCode, input.action);
       return { ok: control.ok, control };
     } finally {
-      releaseTestingClaims(this.deps.claims, { sessionId: session.id, service: serviceCode, now: nowSec() });
+      await releaseTestingClaims(this.deps.claims, { sessionId: session.id, service: serviceCode, now: nowSec() });
     }
   }
 

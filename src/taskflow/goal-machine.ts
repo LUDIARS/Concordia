@@ -45,11 +45,11 @@ export async function findSessionLocalPr(input: {
 }
 
 export async function findSessionPr(input: { sessionId: string; sessions: SessionsRepo; prs: PrRecordsRepo }): Promise<PrRecordRow | null> {
-  const authored = input.prs.list({ author_session_id: input.sessionId, limit: 20 });
+  const authored = await input.prs.list({ author_session_id: input.sessionId, limit: 20 });
   if (authored.length > 0) return authored[0]!;
   const session = await input.sessions.findSession(input.sessionId);
   if (!session?.repo_origin) return null;
-  return input.prs.list({ repo_origin: session.repo_origin, limit: 100 })
+  return (await input.prs.list({ repo_origin: session.repo_origin, limit: 100 }))
     .find((pr) => !!session.branch && pr.head_branch === session.branch) ?? null;
 }
 

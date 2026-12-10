@@ -99,9 +99,9 @@ export function startPrFullSync(deps: PrFullSyncDeps): PrFullSyncHandle {
     const prs = parseSearchPrs(stdout);
     let inserted = 0;
     for (const p of prs) {
-      if (deps.prs.findByKey(p.repo_origin, p.number)) continue;
+      if (await deps.prs.findByKey(p.repo_origin, p.number)) continue;
       // 未登録の open PR を発見 → 最小情報で挿入 (state/ci/review は reconcile が確定)。
-      deps.prs.upsertFromStat({
+      await deps.prs.upsertFromStat({
         repo_origin: p.repo_origin,
         number: p.number,
         title: p.title,

@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { applyMigrations } from "../db/schema.js";
@@ -11,7 +12,7 @@ function harness(overrides: Record<string, string> = {}, withBox = true) {
   const values = new Map(Object.entries(overrides));
   const config = createGithubWorkflowConfig({
     store: { get: (key) => values.get(key) ?? null },
-    config: makeGithubConfigRepo(db),
+    config: makeGithubConfigRepo(testDbPort(db)),
     secretBox: withBox ? new SecretBox(Buffer.alloc(32, 7)) : undefined,
     env: {},
   });
@@ -56,10 +57,10 @@ describe("repository webhook secrets", () => {
   const OTHER_REPO_SECRET = "other-repo-webhook-secret-value";
   const SHARED_SECRET = "shared-webhook-secret-value";
 
-  it("リポジトリ別に別々の secret を持ち、 表記揺れを畳んで引ける", () => {
+  it("リポジトリ別に別々の secret を持ち、 表記揺れを畳んで引ける", async () => {
     const { db, config } = harness();
-    config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
-    config.setRepoWebhookSecret("MELPOT/PrivateUnityProjectPictor", OTHER_REPO_SECRET);
+    await config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
+    await config.setRepoWebhookSecret("MELPOT/PrivateUnityProjectPictor", OTHER_REPO_SECRET);
 
     // URL 表記でも小文字でも同じリポジトリとして引ける (project_codes 側は URL 表記)。
     expect(config.repoWebhookSecret("https://github.com/LUDIARS/Concordia.git")).toBe(REPO_SECRET);
@@ -69,10 +70,10 @@ describe("repository webhook secrets", () => {
     db.close();
   });
 
-  it("平文で保存せず、 共通 secret とは別の値として持つ", () => {
+  it("平文で保存せず、 共通 secret とは別の値として持つ", async () => {
     const { db, config } = harness();
-    config.setWebhookSecret(SHARED_SECRET);
-    config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
+    await config.setWebhookSecret(SHARED_SECRET);
+    await config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
 
     // 共通は「リポ別が無いとき」のフォールバックであって、 上書き関係にはしない。
     expect(config.webhookSecret()).toBe(SHARED_SECRET);
@@ -84,21 +85,21 @@ describe("repository webhook secrets", () => {
     db.close();
   });
 
-  it("未設定のリポジトリは null (呼び出し側が共通へ落ちる)", () => {
+  it("未設定のリポジトリは null (呼び出し側が共通へ落ちる)", async () => {
     const { db, config } = harness();
     expect(config.repoWebhookSecret("LUDIARS/Concordia")).toBeNull();
     expect(config.hasRepoWebhookSecret("LUDIARS/Concordia")).toBe(false);
     // 空の repo 名で「接頭辞だけのキー」を作らない。
     expect(config.repoWebhookSecret("")).toBeNull();
-    expect(() => config.setRepoWebhookSecret("", REPO_SECRET)).toThrow();
+    await expect(config.setRepoWebhookSecret("", REPO_SECRET)).rejects.toThrow();
     db.close();
   });
 
-  it("削除はそのリポジトリだけを消す", () => {
+  it("削除はそのリポジトリだけを消す", async () => {
     const { db, config } = harness();
-    config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
-    config.setRepoWebhookSecret("MELPOT/PrivateUnityProjectPictor", OTHER_REPO_SECRET);
-    config.clearRepoWebhookSecret("LUDIARS/Concordia");
+    await config.setRepoWebhookSecret("LUDIARS/Concordia", REPO_SECRET);
+    await config.setRepoWebhookSecret("MELPOT/PrivateUnityProjectPictor", OTHER_REPO_SECRET);
+    await config.clearRepoWebhookSecret("LUDIARS/Concordia");
 
     expect(config.repoWebhookSecret("LUDIARS/Concordia")).toBeNull();
     expect(config.repoWebhookSecret("MELPOT/PrivateUnityProjectPictor")).toBe(OTHER_REPO_SECRET);
@@ -135,21 +136,21 @@ describe("createGithubWorkflowConfig", () => {
     db.close();
   });
 
-  it("stores the webhook secret encrypted and reads it back", () => {
+  it("stores the webhook secret encrypted and reads it back", async () => {
     const { db, config } = harness();
-    config.setWebhookSecret("shared-secret-value");
+    await config.setWebhookSecret("shared-secret-value");
     const stored = db.prepare("SELECT value FROM github_config WHERE key = 'webhook_secret_enc'")
       .get() as { value: string };
     expect(stored.value).not.toContain("shared-secret-value");
     expect(config.webhookSecret()).toBe("shared-secret-value");
-    config.clearWebhookSecret();
+    await config.clearWebhookSecret();
     expect(config.webhookSecret()).toBeNull();
     db.close();
   });
 
-  it("refuses to store a secret without the secret box rather than writing plaintext", () => {
+  it("refuses to store a secret without the secret box rather than writing plaintext", async () => {
     const { db, config } = harness({}, false);
-    expect(() => config.setWebhookSecret("shared-secret-value")).toThrow(/secret box/);
+    await expect(config.setWebhookSecret("shared-secret-value")).rejects.toThrow(/secret box/);
     db.close();
   });
 });

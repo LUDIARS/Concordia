@@ -38,11 +38,11 @@ describe("sweeper session.lost event", () => {
     const now = Math.floor(Date.now() / 1000);
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const tasks = new TasksRepo(db);
+    const tasks = new TasksRepo(testDbPort(db));
     const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
-    const stats = new StatsRepo(db);
+    const stats = new StatsRepo(testDbPort(db));
     await startSession(sessions, "stale-one", now - 100);
 
     const events: ConcordiaEvent[] = [];
@@ -79,11 +79,11 @@ describe("sweeper session.lost event", () => {
     const now = Math.floor(Date.now() / 1000);
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const tasks = new TasksRepo(db);
+    const tasks = new TasksRepo(testDbPort(db));
     const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
-    const stats = new StatsRepo(db);
+    const stats = new StatsRepo(testDbPort(db));
     await startSession(sessions, "ending-stale", now - 100);
     await sessions.mergeMetadata("ending-stale", { session_end_pending_at: now - 100 });
     await sessions.setStatus("ending-stale", "ended", now - 100, now - 100);
@@ -123,11 +123,11 @@ describe("sweeper session.lost event", () => {
     const recentTs = now - 89 * 86400;
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const tasks = new TasksRepo(db);
+    const tasks = new TasksRepo(testDbPort(db));
     const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
-    const stats = new StatsRepo(db);
+    const stats = new StatsRepo(testDbPort(db));
 
     transcriptLogs.insert({ session_id: "old", seq: 0, ts: oldTs, kind: "text", payload: {} });
     transcriptLogs.insert({ session_id: "recent", seq: 0, ts: recentTs, kind: "text", payload: {} });
@@ -135,8 +135,8 @@ describe("sweeper session.lost event", () => {
     await sessionMessages.upsert({ session_id: "recent", ts: recentTs, author_type: "user", author_label: "User", content: "recent" });
     db.prepare(`INSERT INTO rules_log(ts, rule_id, action, actor) VALUES (?, NULL, 'fire', 'engine')`).run(oldTs);
     db.prepare(`INSERT INTO rules_log(ts, rule_id, action, actor) VALUES (?, NULL, 'fire', 'engine')`).run(recentTs);
-    stats.insert({ session_id: "old", ts: oldTs, payload: {} });
-    stats.insert({ session_id: "recent", ts: recentTs, payload: {} });
+    await stats.insert({ session_id: "old", ts: oldTs, payload: {} });
+    await stats.insert({ session_id: "recent", ts: recentTs, payload: {} });
 
     const sweeper = startSweeper({
       repo: sessions,
@@ -165,8 +165,8 @@ describe("sweeper session.lost event", () => {
     expect(await sessionMessages.list("old")).toHaveLength(0);
     expect(await sessionMessages.list("recent")).toHaveLength(1);
     expect(await rules.recentLogs()).toHaveLength(1);
-    expect(stats.history("old")).toHaveLength(0);
-    expect(stats.history("recent")).toHaveLength(1);
+    expect(await stats.history("old")).toHaveLength(0);
+    expect(await stats.history("recent")).toHaveLength(1);
   });
 
   it("defers log purges outside the nightly window (daytime keeps rows)", async () => {
@@ -176,11 +176,11 @@ describe("sweeper session.lost event", () => {
     const oldTs = now - 91 * 86400;
     const db = makeTestDb();
     const sessions = new SessionsRepo(testDbPort(db));
-    const tasks = new TasksRepo(db);
+    const tasks = new TasksRepo(testDbPort(db));
     const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
     const sessionMessages = new SessionMessagesRepo(testDbPort(db));
     const rules = new RulesRepo(testDbPort(db));
-    const stats = new StatsRepo(db);
+    const stats = new StatsRepo(testDbPort(db));
 
     transcriptLogs.insert({ session_id: "old", seq: 0, ts: oldTs, kind: "text", payload: {} });
 
@@ -215,11 +215,11 @@ describe("sweeper session.lost event", () => {
     let nowDate = new Date("2026-07-12T05:00:00Z"); // JST 14:00
     const sweeper = startSweeper({
       repo: new SessionsRepo(testDbPort(db)),
-      tasks: new TasksRepo(db),
+      tasks: new TasksRepo(testDbPort(db)),
       transcriptLogs: new TranscriptLogsRepo(testDbPort(db)),
       sessionMessages: new SessionMessagesRepo(testDbPort(db)),
       rules: new RulesRepo(testDbPort(db)),
-      stats: new StatsRepo(db),
+      stats: new StatsRepo(testDbPort(db)),
       intervalMs: 60_000,
       lostAfterSec: 1_800,
       abandonedAfterSec: 86_400,

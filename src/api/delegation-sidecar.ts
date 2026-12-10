@@ -81,7 +81,7 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     const parsed = RouteSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_route_request", detail: parsed.error.flatten() }, 400);
     const decision = await decideSidecarRoute(parsed.data.input, deps.classifier ?? null);
-    const row = deps.records.recordRouteDecision({
+    const row = await deps.records.recordRouteDecision({
       parentSessionId: parsed.data.parent_session_id,
       taskReference: parsed.data.task_reference ?? null,
       requestVersion: parsed.data.request_version ?? null,
@@ -105,8 +105,8 @@ export function delegationSidecarRouter(deps: DelegationSidecarApiDeps): Hono {
     return c.json(summarizeSidecarObservation({
       parentSessionId,
       runs: await deps.listRunsByParentSession(parentSessionId),
-      invokeEvents: deps.records.listInvokeEvents(parentSessionId, 500),
-      routeDecisions: deps.records.listRouteDecisions(parentSessionId, 500),
+      invokeEvents: await deps.records.listInvokeEvents(parentSessionId, 500),
+      routeDecisions: await deps.records.listRouteDecisions(parentSessionId, 500),
     }));
   });
 

@@ -24,7 +24,7 @@ export interface WalkMaterial {
 export interface WalkMaterialsDeps {
   workspaceRoots: readonly string[];
   /** 直近マージされた GitHub PR (pr_records)。省略可。 */
-  recentlyMergedPrs?: () => Array<{ repo_origin: string; number: number; title: string }>;
+  recentlyMergedPrs?: () => Promise<Array<{ repo_origin: string; number: number; title: string }>>;
   /** Director case の goal。省略可。 */
   directorCases?: () => Awaitable<Array<{ project: string; title: string; goal: string }>>;
   /** 1 リポあたりの spec/task 素材上限 (既定 6)。 */
@@ -69,7 +69,7 @@ export async function collectWalkMaterials(deps: WalkMaterialsDeps): Promise<Wal
     }
   }
 
-  for (const pr of deps.recentlyMergedPrs?.() ?? []) {
+  for (const pr of (await deps.recentlyMergedPrs?.()) ?? []) {
     const repo = pr.repo_origin.split("/").pop() || pr.repo_origin;
     materials.push({ repo, kind: "pr", label: `${pr.repo_origin}#${pr.number} ${pr.title}`, detail: `merged PR ${pr.repo_origin}#${pr.number}` });
   }

@@ -66,7 +66,7 @@ export function checkoutsRouter(deps: CheckoutsApiDeps): Hono {
       const result = evaluateCheckoutLock({
         query: { repo_origin: origin.origin, repo_path: repoPath, branch },
         sessions: await deps.sessions.findAllActive(),
-        claims: deps.claims.listActive(now),
+        claims: await deps.claims.listActive(now),
         workspaceRoots: deps.resolveWorkspaceRoots(),
       });
       if (!result.allowed) {

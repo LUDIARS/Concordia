@@ -16,11 +16,11 @@ function config(): GithubWorkflowConfig {
     baseBranch: () => "main",
     fixCallName: () => "github-issue-fix",
     webhookSecret: () => null,
-    setWebhookSecret: () => {},
-    clearWebhookSecret: () => {},
+    setWebhookSecret: async () => {},
+    clearWebhookSecret: async () => {},
     repoWebhookSecret: () => null,
-    setRepoWebhookSecret: () => {},
-    clearRepoWebhookSecret: () => {},
+    setRepoWebhookSecret: async () => {},
+    clearRepoWebhookSecret: async () => {},
     hasRepoWebhookSecret: () => false,
   };
 }

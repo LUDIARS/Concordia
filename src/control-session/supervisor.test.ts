@@ -41,7 +41,7 @@ function harness(initial: SessionRow[], patch: Partial<ControlSupervisorDeps> = 
     sessions: { findAllActive: () => active },
     holders, board,
     projectOf: () => "Cc",
-    latestStat: () => null,
+    latestStat: async () => null,
     lastActivitySec: () => 5,
     newSpawnId: () => `spawn-${++spawnSeq}`,
     spawnControl: async (input) => { spawned.push(input); return { ok: true }; },

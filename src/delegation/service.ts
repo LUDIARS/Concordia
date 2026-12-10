@@ -152,7 +152,7 @@ export interface DelegationServiceDeps {
    */
   agyClaudeRemainingPct?: () => Promise<number | null>;
   /** テンプレートの役割名を解決する role map (model-catalog/role-map.ts)。 */
-  roleMap?: () => RoleMap["roles"];
+  roleMap?: () => Promise<RoleMap["roles"]>;
   allowDomainPreamble?: (parentSessionId: string | null | undefined, targetRepo: string | null) => Promise<{ projectId: string; baseUrl: string; isCurrent: () => boolean | Promise<boolean> } | null>;
   /** Resolves editable major Inject prose from a composition-root owned store. */
   majorInject?: import("../control/major-inject-resolver.js").MajorInjectResolver;
@@ -225,8 +225,8 @@ export class DelegationService {
   }
 
   /** 役割 → モデル ID。 未注入なら role-policy の初期値 (カタログ・自動更新なし)。 */
-  private roleMap(): RoleMap["roles"] {
-    return this.deps.roleMap?.() ?? buildRoleMap({ roles: [], catalog: [], nowMs: Date.now() }).roles;
+  private async roleMap(): Promise<RoleMap["roles"]> {
+    return (await this.deps.roleMap?.()) ?? buildRoleMap({ roles: [], catalog: [], nowMs: Date.now() }).roles;
   }
 
   private get promptsDir(): string {
@@ -652,7 +652,7 @@ export class DelegationService {
       log.info({ call_name: def.call_name, resolved_model: modelInput }, "Cc local auto-model resolved");
     }
     // テンプレートの役割名 (sonnet / sol 等) を role map でモデル ID へ。 明示 ID はそのまま。
-    const roleResolution = resolveTemplateModel({ provider, model: modelInput, roles: this.roleMap() });
+    const roleResolution = resolveTemplateModel({ provider, model: modelInput, roles: await this.roleMap() });
     if (!roleResolution.ok) return { ok: false, error: roleResolution.error };
     modelInput = roleResolution.model;
     // 論理 provider (gemma4-12 等) → 実 spawn (CLI + args + env) に解決 (単一情報源)。

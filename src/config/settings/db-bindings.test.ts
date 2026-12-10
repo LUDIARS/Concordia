@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { EncryptedSettingsStore } from "../../admin/settings-store.js";
 import { makeRevisorConfigRepo } from "../../db/revisor-config-repo.js";
 import { SecretBox, isEncrypted } from "../../shared/secret-box.js";
-import { makeTestDb, testDiscordConfig, testSettingsStore, testSlackConfig } from "../../../tests/helpers/db.js";
+import { makeTestDb, testDiscordConfig, testSettingsStore, testSlackConfig, testDbPort } from "../../../tests/helpers/db.js";
 import { createSettingsDbReader, createSettingsDbWriter } from "./db-bindings.js";
 import { applySettingUpdate } from "./apply.js";
 import { getSetting } from "./registry.js";
@@ -20,7 +20,7 @@ describe("settings db bindings", () => {
     const meta = new EncryptedSettingsStore(await testSettingsStore(db), secretBox);
     const discord = await testDiscordConfig(db);
     const slack = await testSlackConfig(db);
-    const revisor = makeRevisorConfigRepo(db);
+    const revisor = makeRevisorConfigRepo(testDbPort(db));
     const bindings = { meta, discord, slack, revisor, secretBox };
     const writer = createSettingsDbWriter(bindings);
 
@@ -29,7 +29,7 @@ describe("settings db bindings", () => {
       await ops.writeDiscord("conn_guild_id", "G-123");
       await ops.writeSlack("channel_id", "C-123");
     });
-    revisor.set("workflow_token_enc", secretBox.encrypt("rv-secret"));
+    await revisor.set("workflow_token_enc", secretBox.encrypt("rv-secret"));
 
     expect(isEncrypted((db.prepare(`SELECT value FROM schema_meta WHERE key = ?`).get("admin.mention_user_id") as { value: string }).value)).toBe(true);
     expect(isEncrypted(discord.get("conn_guild_id"))).toBe(true);

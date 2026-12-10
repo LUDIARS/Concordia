@@ -5,6 +5,7 @@
  * 「値は返らない」 「消せる」 の 3 点をここで押さえる。
  */
 
+import { testDbPort } from "../../tests/helpers/db.js";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import Database from "better-sqlite3";
 import { applyMigrations } from "../db/schema.js";
@@ -22,7 +23,7 @@ describe("revisor admin API", () => {
   beforeEach(() => {
     db = new Database(":memory:");
     applyMigrations(db);
-    config = makeRevisorConfigRepo(db);
+    config = makeRevisorConfigRepo(testDbPort(db));
     app = revisorAdminRouter({ config, secretBox });
   });
 

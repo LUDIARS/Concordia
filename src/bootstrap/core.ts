@@ -769,7 +769,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const controlJobs = new ControlJobsRepo(dbPort);
   // プロセス再起動時は in-memory の WS 接続が全部消えているので、
   // sessions.ws_clients を 0 にリセットして整合性を保つ.
-  const tasks = new TasksRepo(db);
+  const tasks = new TasksRepo(dbPort);
   const escalations = new EscalationRepo(dbPort);
   const chat = new ChatRepo(dbPort);
   const skills = new SkillsRepo(dbPort);
@@ -873,15 +873,15 @@ export async function startBackend(): Promise<BackendHandle> {
       log.warn(`site activity retention sweep failed: ${String(error)}`);
     }
   };
-  const processes = new ProcessesRepo(db);
-  const stats = new StatsRepo(db);
-  const prs = new PrRecordsRepo(db);
+  const processes = new ProcessesRepo(dbPort);
+  const stats = new StatsRepo(dbPort);
+  const prs = new PrRecordsRepo(dbPort);
   const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
   const transcriptLogs = new TranscriptLogsRepo(dbPort);
   const sessionMessages = new SessionMessagesRepo(dbPort);
   const sessionMessageReads = new SessionMessageReadsRepo(dbPort);
-  const webPush = new WebPushRepo(db);
-  const webPushService = new WebPushService(webPush);
+  const webPush = new WebPushRepo(dbPort);
+  const webPushService = await WebPushService.create(webPush);
   const stopWebPushService = webPushService.start();
   // isThinkingEnabled は後方で作る adminState を遅延参照する (購読は同期 bootstrap 中に
   // 完了し、 イベントが流れ始めるのは adminState 初期化後なので TDZ にはならない)。
@@ -942,7 +942,7 @@ export async function startBackend(): Promise<BackendHandle> {
   await sweepSiteActivityRetention();
   setInterval(() => { void sweepSiteActivityRetention(); }, 24 * 60 * 60 * 1000).unref();
   const delegationRepo = new DelegationRepo(dbPort);
-  const modelCatalog = new ModelCatalogRepo(db);
+  const modelCatalog = new ModelCatalogRepo(dbPort);
   const subsidiaryRepo = new SubsidiaryRepo(dbPort);
   const harnessRepo = new HarnessRulesRepo(dbPort);
   // 社員名簿 = spawn / end-session / キルスイッチの権限判定の正本 (旧 allowlist の置き換え)。
@@ -1181,7 +1181,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
-    roleMap: createRoleMapSource(db),
+    roleMap: createRoleMapSource(dbPort),
     repo: delegationRepo,
     concordiaUrl: publicUrlForDelegation,
     siteId: () => federation.apiDeps.siteStatus().config.siteId,
@@ -1267,19 +1267,19 @@ export async function startBackend(): Promise<BackendHandle> {
   delegationService.setQueue(delegationQueue);
   // Astra With Sidecar (spec/feature/astra-with-sidecar.md): 振り分け・起動の記録と、
   // 論理会話・実行セッション交代。 交代は reconciler が再起動後も照合して進める。
-  const sidecarRecords = new SidecarRecordsRepo(db);
-  const modelRoles = new ModelRoleRepo(db,(before,next) => delegationRepo.followRoleModels(before,next));
-  seedInitialRoles(modelRoles);
+  const sidecarRecords = new SidecarRecordsRepo(dbPort);
+  const modelRoles = new ModelRoleRepo(dbPort, (tx, before, next) => delegationRepo.followRoleModels(before, next, tx));
+  await seedInitialRoles(modelRoles);
   // 各サービスが読む role map (Lapilli one-shot)。 失敗しても Cc の起動・API 応答は止めない。
   // 書き出しは非同期で、呼び出し側 (役割の変更 API・日次更新) を待たせない。
-  const exportRoleMap = (): void => {
+  const exportRoleMap = async (): Promise<void> => {
     const failed = (error: unknown): void => { log.warn(`role map export failed: ${error instanceof Error ? error.message : "unknown"}`); };
     try {
-      void writeRoleMapFile(defaultRoleMapPath(), buildRoleMap({ roles: modelRoles.list(), catalog: modelCatalog.list(), nowMs: Date.now() })).catch(failed);
+      void writeRoleMapFile(defaultRoleMapPath(), buildRoleMap({ roles: await modelRoles.list(), catalog: await modelCatalog.list(), nowMs: Date.now() })).catch(failed);
     } catch (error) { failed(error); }
   };
   const residentSidecars = {
-    residents:new ResidentSidecarRepo(db),runs:delegationRepo,sessions:repo,now:Date.now,
+    residents:new ResidentSidecarRepo(dbPort),runs:delegationRepo,sessions:repo,now:Date.now,
     canStartRequest:async () => !delegationQueue.enabled() || await delegationQueue.hasCapacity(),
     async prepareRequest(input:import("../delegation/contracts.js").InvokeInput,runId:string):Promise<{ok:true;text:string} | {ok:false;error:string}> {
       const result = await delegationService.invoke({...input,spawn:false,reserved_run_id:runId});
@@ -1423,7 +1423,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // 読まない。 クライアントはリクエストごとに解決するので Web UI の変更が即効く。
   // Revisor は変更系 (merge 含む) を workflow token 1 本で認可するため、 merge 用の
   // RevisorClient にも同じ resolver を渡す。
-  const revisorConfigRepo = makeRevisorConfigRepo(db);
+  const revisorConfigRepo = makeRevisorConfigRepo(dbPort);
+  await revisorConfigRepo.ready;
   const resolveRevisorToken = () => resolveRevisorWorkflowToken(revisorConfigRepo, secretBox);
   const revisorClient = createRevisorClient(excubitorClient, resolveRevisorToken);
   // 管制の分類・終了候補が共有する審査中 PR の一覧 (open だけを短時間キャッシュ)。
@@ -1622,7 +1623,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // GitHub Issue ワークフロー (Cc ラベル → 修正 → 審査 → GitHub PR)。
   // GitHub の資格情報は持たない — 読み書きは gh CLI、 送出は revisor push に委ねる。
   // @implements spec/feature/github-issue-workflow.md
-  const githubConfigRepo = makeGithubConfigRepo(db);
+  const githubConfigRepo = makeGithubConfigRepo(dbPort);
+  await githubConfigRepo.ready;
   const githubIssueRuns = makeGithubIssueRunsRepo(db);
   // ラベルを押した / 起票した login の観測名簿。 権限の正本ではなく、 後追いで
   // 信頼実行者へ足すときの候補一覧 (staff_members と同じ形)。
@@ -1720,7 +1722,7 @@ export async function startBackend(): Promise<BackendHandle> {
 
   // テスト交通整備: 起動テスト/再起動の宣言レジストリ (/v1/testing) + ブランチ切替
   // 監視 inject。 spec/feature/testing-traffic.md
-  const testingClaims = new TestingClaimsRepo(db);
+  const testingClaims = new TestingClaimsRepo(dbPort);
   // セッション終了/喪失で claim を自動解放 (放置クレームの残留防止)。
   // workflow.test が無効な間は購読自体を張らない。
   workflowBindings.register({
@@ -1729,12 +1731,10 @@ export async function startBackend(): Promise<BackendHandle> {
     start: () => {
       const unsubscribe = eventBus.subscribe((ev) => {
         if (ev.type === "session.ended" || ev.type === "session.lost") {
-          try {
-            releaseTestingClaims(testingClaims, {
-              sessionId: ev.session_id,
-              now: Math.floor(Date.now() / 1000),
-            });
-          } catch { /* best-effort */ }
+          void releaseTestingClaims(testingClaims, {
+            sessionId: ev.session_id,
+            now: Math.floor(Date.now() / 1000),
+          }).catch(() => { /* best-effort */ });
         }
       });
       return { stop: unsubscribe };
@@ -2212,7 +2212,7 @@ export async function startBackend(): Promise<BackendHandle> {
           log.warn({ err: (e as Error).message }, "site activity: Revisor local PR lookup failed");
           return [];
         });
-        const githubPrs = sessionIds.flatMap((id) => prs.list({ author_session_id: id, limit: 20 }));
+        const githubPrs = (await Promise.all(sessionIds.map((id) => prs.list({ author_session_id: id, limit: 20 })))).flat();
         return indexSessionPrs(sessionIds, localPrs, githubPrs);
       },
       send: (report) => federation.sendActivityReport(report),
@@ -2400,8 +2400,8 @@ export async function startBackend(): Promise<BackendHandle> {
         ?? projectCodesRepo.findByRepoPath(session.repo_path)?.code
         ?? (basename(session.repo_path || "") || "unknown");
     },
-    latestStat: (sessionId) => {
-      const row = stats.latest(sessionId);
+    latestStat: async (sessionId) => {
+      const row = await stats.latest(sessionId);
       return row ? { ts: row.ts, payload: row.payload } : null;
     },
     lastActivitySec: async (sessionId) => (await transcriptLogs.tsSpan(sessionId))?.last_ts ?? null,
@@ -2590,7 +2590,7 @@ export async function startBackend(): Promise<BackendHandle> {
     patrolChannelFor: patrolRuntime.channelFor,
     // 指定チャンネルの発言とお知らせをサービスへ中継し、 お知らせへの応答は LINE へ push する
     // (spec/feature/discord-chat-relay.md)。 子会社 runtime とも共有する。
-    discordChatRelay: createDiscordChatRelayFromStore(adminState.store, { talkLinks: new SqliteLineTalkLinkStore(db) }),
+    discordChatRelay: createDiscordChatRelayFromStore(adminState.store, { talkLinks: new SqliteLineTalkLinkStore(dbPort) }),
     sessionsRepo: repo,
     gatewayPool: discordGatewayPool,
     revisorTestWorkflow,
@@ -2864,7 +2864,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   if (webSsoConfig) log.info({ publicHost: webSsoConfig.publicHost }, "public host requires a Cernere enterprise session");
   // LINE の共用チャネルのトークごとの紐付け。 受け口と管理 API で同じものを使う。
-  const lineTalkLinks = new SqliteLineTalkLinkStore(db);
+  const lineTalkLinks = new SqliteLineTalkLinkStore(dbPort);
   const cloudBatchScheduleStops: Array<() => Promise<void>> = [];
   let kaizenCloud: KaizenCloud | undefined;
   // 自動引き継ぎ・リポ担当 (spec/feature/session-auto-succession.md)。 route と監視で同じインスタンスを使う。
@@ -3277,7 +3277,7 @@ export async function startBackend(): Promise<BackendHandle> {
       try { pending = (await pendingQuestions.findLatestUnanswered(event.target_session_id)) !== null; }
       catch { /* Explicit unknown is suppressed, never human approval. */ }
       const marker = readResidentMarker(session?.metadata ?? null);
-      const resident = marker ? residentSidecars.residents.findByParent(marker.parentId) : null;
+      const resident = marker ? await residentSidecars.residents.findByParent(marker.parentId) : null;
       const decision = decideAutomaticContinuation({ active:session?.status === "active",humanWait:await isHumanWaitActive(repo,event.target_session_id),
         pendingQuestion:pending,humanConfirmation:!isNewConfirmation && await isWaitingForHumanResponse(repo,event.target_session_id),
         residentIdle:!!resident && resident.state === "idle",bindingMatches:true });
@@ -3520,7 +3520,7 @@ export async function startBackend(): Promise<BackendHandle> {
             const pr = await revisorClient.findLocalPrBySession(s.repo_origin, s.id);
             return pr ? { status: pr.status, checkStatus: pr.checkStatus } : null;
           },
-          githubPrs: (s) => prs.list({ author_session_id: s.id, limit: 100 })
+          githubPrs: async (s) => (await prs.list({ author_session_id: s.id, limit: 100 }))
             .filter((pr) => pr.head_branch === s.branch
               && normalizeRepoOrigin(pr.repo_origin).toLowerCase() === normalizeRepoOrigin(s.repo_origin ?? "").toLowerCase())
             .map((pr) => ({ status: pr.state === "draft" ? "open" : pr.state,
@@ -3541,7 +3541,7 @@ export async function startBackend(): Promise<BackendHandle> {
         hasPendingQuestion: pendingQuestionProbe(pendingQuestions),
         // 動きの指紋 (管制と共通): HEAD・作業ツリーとサイドチャンネル現況の報告時刻。
         observeGit: (session) => observeGitActivity(defaultGitRunner, session),
-        sideReportedAt: (session) => stats.latest(session.id)?.ts ?? null,
+        sideReportedAt: async (session) => (await stats.latest(session.id))?.ts ?? null,
         // 巡回ごとに人間のやること (human-wait + 未回答の質問カード) を照合し、変化時だけ報告する。
         reportHumanTodos: async (session) => {
           await reportHumanTodos({
@@ -3774,7 +3774,7 @@ export async function startBackend(): Promise<BackendHandle> {
           workspaceRoots: cfg.workspaceRoots.length
             ? cfg.workspaceRoots
             : (workspaceRootDefault ? [workspaceRootDefault] : []),
-          recentlyMergedPrs: () => prs.listRecentlyMerged(20).map((pr) => ({
+          recentlyMergedPrs: async () => (await prs.listRecentlyMerged(20)).map((pr) => ({
             repo_origin: pr.repo_origin,
             number: pr.number,
             title: pr.title,
@@ -3869,7 +3869,7 @@ export async function startBackend(): Promise<BackendHandle> {
             event,
           );
           if (result.created) {
-            const pr = prs.findByKey(event.repo_origin, event.pr_number);
+            const pr = await prs.findByKey(event.repo_origin, event.pr_number);
             if (pr?.author_session_id) {
               notifyUserDecision({
                 kind: "confirm-queued",
@@ -3940,7 +3940,7 @@ export async function startBackend(): Promise<BackendHandle> {
             "ludiars-review-daily",
             "ludiars-review-weekly",
           );
-          seedModelCatalog(modelCatalog);
+          await seedModelCatalog(modelCatalog);
           await seedHarnessRules(harnessRepo);
           await seedInjectManuals(injectManualsRepo);
         },

@@ -7,7 +7,7 @@ import { testingRouter } from "./testing.js";
 
 function setup() {
   const db = makeTestDb();
-  return testingRouter({ claims: new TestingClaimsRepo(db), sessions: new SessionsRepo(testDbPort(db)) });
+  return testingRouter({ claims: new TestingClaimsRepo(testDbPort(db)), sessions: new SessionsRepo(testDbPort(db)) });
 }
 
 function claim(app: Awaited<ReturnType<typeof setup>>, note: string) {

@@ -45,7 +45,7 @@ export function statRouter(deps: StatApiDeps): Hono {
 
   // 全 session の latest stat (フラットチーム閲覧入口)
   app.get("/", async (c) => {
-    const rows = deps.stats.latestPerSession();
+    const rows = await deps.stats.latestPerSession();
     const enriched = await Promise.all(rows.map(async (r) => {
       const session = await deps.sessions.findSession(r.session_id);
       return {
@@ -63,8 +63,8 @@ export function statRouter(deps: StatApiDeps): Hono {
     const sessionId = c.req.param("session_id");
     const session = await deps.sessions.findSession(sessionId);
     if (!session) return c.json({ error: "session not found" }, 404);
-    const latest = deps.stats.latest(sessionId);
-    const history = deps.stats.history(sessionId, 50);
+    const latest = await deps.stats.latest(sessionId);
+    const history = await deps.stats.history(sessionId, 50);
     return c.json({
       session: serializeSession(session),
       latest: latest ? { id: latest.id, ts: latest.ts, payload: safeParse(latest.payload) } : null,
@@ -85,7 +85,7 @@ export function statRouter(deps: StatApiDeps): Hono {
       await deps.sessions.updateHeartbeat(sessionId, Math.floor(Date.now() / 1000));
     }
 
-    const row = deps.stats.insert({
+    const row = await deps.stats.insert({
       session_id: sessionId,
       ts: parsed.data.ts,
       payload: parsed.data.payload,

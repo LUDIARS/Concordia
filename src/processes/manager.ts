@@ -127,13 +127,13 @@ export class ProcessManager {
       return { ok: false, reason: `cwd_not_found: ${input.cwd}` };
     }
     const logPath = join(this.deps.logsDir, `${safeFileName(input.name)}.log`);
-    const generation = (this.deps.repo.find(input.name)?.generation ?? 0) + 1;
+    const generation = ((await this.deps.repo.find(input.name))?.generation ?? 0) + 1;
     const instanceId = randomUUID();
     const meta = JSON.stringify({
       env: input.env ?? null,
       error_patterns: input.error_patterns ?? null,
     });
-    this.deps.repo.upsert({
+    await this.deps.repo.upsert({
       name: input.name,
       cwd: input.cwd,
       command: JSON.stringify(input.command),
@@ -158,9 +158,9 @@ export class ProcessManager {
         error_patterns: input.error_patterns,
         instance_id: instanceId,
         generation,
-        onLine: (entry: LogEntry) => {
+        onLine: async (entry: LogEntry) => {
           try {
-            this.deps.repo.appendLog({
+            await this.deps.repo.appendLog({
               process_name: input.name,
               ts: entry.ts,
               stream: entry.stream,
@@ -171,20 +171,20 @@ export class ProcessManager {
             log.warn({ err, name: input.name }, "appendLog failed");
           }
         },
-        onExit: (info) => {
+        onExit: async (info) => {
           const current = this.handles.get(input.name);
           if (current?.instance_id === instanceId && current.generation === generation) {
             this.handles.delete(input.name);
           }
           try {
-            this.deps.repo.setExited(input.name, instanceId, generation, info);
+            await this.deps.repo.setExited(input.name, instanceId, generation, info);
           } catch (err) {
             log.warn({ err, name: input.name }, "setExited failed");
           }
         },
       });
     } catch (err) {
-      this.deps.repo.setExited(input.name, instanceId, generation, {
+      await this.deps.repo.setExited(input.name, instanceId, generation, {
         exit_code: null,
         exit_signal: null,
         exited_at: Math.floor(Date.now() / 1000),
@@ -195,7 +195,7 @@ export class ProcessManager {
 
     this.handles.set(input.name, handle);
     if (handle.pid > 0) {
-      this.deps.repo.setStarted(input.name, instanceId, generation, handle.pid, Math.floor(Date.now() / 1000));
+      await this.deps.repo.setStarted(input.name, instanceId, generation, handle.pid, Math.floor(Date.now() / 1000));
     }
     return { ok: true, pid: handle.pid, instance_id: instanceId, generation };
   }
@@ -221,7 +221,7 @@ export class ProcessManager {
   /** プロセスエントリ + 関連ログを完全削除. 走行中なら停止してから. */
   async remove(name: string): Promise<void> {
     if (this.handles.has(name)) await this.stopOne(name);
-    this.deps.repo.remove(name);
+    await this.deps.repo.remove(name);
   }
 
   /** shutdown 時の一括停止. */

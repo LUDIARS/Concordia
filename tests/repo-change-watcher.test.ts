@@ -10,7 +10,7 @@ function fresh() {
   return {
     db,
     sessions: new SessionsRepo(testDbPort(db)),
-    tasks: new TasksRepo(db),
+    tasks: new TasksRepo(testDbPort(db)),
   };
 }
 
@@ -35,7 +35,7 @@ describe("startRepoChangeWatcher (title-watcher)", () => {
 
   it("初回・repo変更・prompt・再監視で自動タイトルタスクを投げない", async () => {
     await startSession(env.sessions, "s1", "/repo/A");
-    const before = env.tasks.enqueue({ session_id: "s1", kind: "chat-reply", payload: { text: "keep" } });
+    const before = await env.tasks.enqueue({ session_id: "s1", kind: "chat-reply", payload: { text: "keep" } });
     let w = startRepoChangeWatcher({ sessions: env.sessions });
     try {
       await w.handle({ type: "stat.collected", session_id: "s1", stat_id: 1, ts: 1000 });
@@ -47,11 +47,11 @@ describe("startRepoChangeWatcher (title-watcher)", () => {
       w.stop();
       w = startRepoChangeWatcher({ sessions: env.sessions });
       await w.handle({ type: "stat.collected", session_id: "s1", stat_id: 3, ts: 1300 });
-      const pending = env.tasks.pull("s1");
+      const pending = await env.tasks.pull("s1");
       expect(pending).toHaveLength(1);
       expect(pending[0]).toMatchObject({ id: before.id, kind: "chat-reply" });
       expect(JSON.parse(pending[0].payload)).toEqual({ text: "keep" });
-      expect(env.tasks.pull("s1")).toHaveLength(0);
+      expect(await env.tasks.pull("s1")).toHaveLength(0);
     } finally { w.stop(); }
   });
 

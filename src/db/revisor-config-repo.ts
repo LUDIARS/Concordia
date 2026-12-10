@@ -2,31 +2,27 @@
 // 値の意味付け (どのキーが token で暗号化必須か等) は pr/revisor-config.ts が持つ。
 // ここは素の CRUD のみ (SRP)。
 // @implements spec/feature/revisor-local-pr-submission.md — 6. token
+//
+// 読み取り (`get`) は表の写しから同期で返す (src/db/kv-config-table.ts)。 別のプロセスの書き込みは
+// 定期の読み直し (5 秒) の後に見える。 書き込みは DB で行い、 書いた後に写しへ当てる。
 
-import type { Database } from "better-sqlite3";
+import { kvConfigTable } from "./kv-config-table.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface RevisorConfigRepo {
   get(key: string): string | null;
-  set(key: string, value: string): void;
-  delete(key: string): void;
+  set(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  /** 写しを読み終えたら resolve する。 */
+  readonly ready: Promise<void>;
 }
 
-export function makeRevisorConfigRepo(db: Database): RevisorConfigRepo {
+export function makeRevisorConfigRepo(db: DbQueryable): RevisorConfigRepo {
+  const table = kvConfigTable(db, "revisor_config");
   return {
-    get(key) {
-      const row = db.prepare("SELECT value FROM revisor_config WHERE key = ?").get(key) as
-        | { value: string }
-        | undefined;
-      return row?.value ?? null;
-    },
-    set(key, value) {
-      db.prepare(
-        `INSERT INTO revisor_config (key, value) VALUES (?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      ).run(key, value);
-    },
-    delete(key) {
-      db.prepare("DELETE FROM revisor_config WHERE key = ?").run(key);
-    },
+    ready: table.ready,
+    get: (key) => table.peek(key),
+    set: (key, value) => table.set(key, value),
+    delete: (key) => table.delete(key),
   };
 }

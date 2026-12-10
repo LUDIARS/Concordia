@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PrRecordsRepo } from "../db/pr-records-repo.js";
 import { buildPrQueue, bucketOf } from "./queue.js";
 import { renderPrQueueMarkdown } from "./render.js";
@@ -42,39 +42,39 @@ describe("pr/queue", () => {
   let repo: PrRecordsRepo;
   beforeEach(() => {
     db = makeTestDb();
-    repo = new PrRecordsRepo(db);
+    repo = new PrRecordsRepo(testDbPort(db));
   });
 
-  it("buckets by review_state", () => {
-    repo.upsertFromStat({ repo_origin: "R/x", number: 1 }); // needs_review default
-    repo.upsertFromStat({ repo_origin: "R/x", number: 2 });
-    repo.reconcile({ repo_origin: "R/x", number: 2, review_state: "approved" });
-    repo.upsertFromStat({ repo_origin: "R/x", number: 3 });
-    repo.reconcile({ repo_origin: "R/x", number: 3, review_state: "reviewing" });
+  it("buckets by review_state", async () => {
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 1 }); // needs_review default
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 2 });
+    await repo.reconcile({ repo_origin: "R/x", number: 2, review_state: "approved" });
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 3 });
+    await repo.reconcile({ repo_origin: "R/x", number: 3, review_state: "reviewing" });
 
-    const q = buildPrQueue(repo);
+    const q = await buildPrQueue(repo);
     expect(q.counts.ready).toBe(1);
     expect(q.counts.in_progress).toBe(1);
     expect(q.counts.needs_review).toBe(1);
     expect(q.counts.total_active).toBe(3);
   });
 
-  it("flat queue orders ready before in_progress before needs_review", () => {
-    repo.upsertFromStat({ repo_origin: "R/x", number: 1 }); // needs_review
-    repo.upsertFromStat({ repo_origin: "R/x", number: 2 });
-    repo.reconcile({ repo_origin: "R/x", number: 2, review_state: "approved" }); // ready
-    repo.upsertFromStat({ repo_origin: "R/x", number: 3 });
-    repo.reconcile({ repo_origin: "R/x", number: 3, review_state: "changes_requested" }); // in_progress
+  it("flat queue orders ready before in_progress before needs_review", async () => {
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 1 }); // needs_review
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 2 });
+    await repo.reconcile({ repo_origin: "R/x", number: 2, review_state: "approved" }); // ready
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 3 });
+    await repo.reconcile({ repo_origin: "R/x", number: 3, review_state: "changes_requested" }); // in_progress
 
-    const q = buildPrQueue(repo);
+    const q = await buildPrQueue(repo);
     expect(q.queue.map((r) => bucketOf(r))).toEqual(["ready", "in_progress", "needs_review"]);
   });
 
-  it("render injects 担当 channel mention for active PRs but not merged history", () => {
-    repo.upsertFromStat({ repo_origin: "R/x", number: 1, author_session_id: "sess-a" });
-    repo.upsertFromStat({ repo_origin: "R/x", number: 2, author_session_id: "sess-b" });
-    repo.reconcile({ repo_origin: "R/x", number: 2, state: "merged", merged_at: 100 });
-    const q = buildPrQueue(repo);
+  it("render injects 担当 channel mention for active PRs but not merged history", async () => {
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 1, author_session_id: "sess-a" });
+    await repo.upsertFromStat({ repo_origin: "R/x", number: 2, author_session_id: "sess-b" });
+    await repo.reconcile({ repo_origin: "R/x", number: 2, state: "merged", merged_at: 100 });
+    const q = await buildPrQueue(repo);
     const md = renderPrQueueMarkdown(q, {
       mentionFor: (row) => (row.author_session_id === "sess-a" ? "<#chan-a>" : null),
     });

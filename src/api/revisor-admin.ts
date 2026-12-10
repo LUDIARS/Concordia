@@ -38,7 +38,7 @@ export function revisorAdminRouter(deps: RevisorAdminDeps): Hono {
     const body = await c.req.json().catch(() => null);
     const parsed = PutSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    setRevisorConfig(deps.config, deps.secretBox, { workflowToken: parsed.data.workflow_token });
+    await setRevisorConfig(deps.config, deps.secretBox, { workflowToken: parsed.data.workflow_token });
     return c.json(revisorConfigStatus(deps.config, deps.secretBox));
   });
 

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { TestingClaimsRepo } from "../db/testing-claims-repo.js";
 import { DEPLOY_CLAIM_SESSION_ID, deployAfterCheckoutPublish } from "./deploy-service.js";
 
@@ -14,7 +14,7 @@ function workspaceWithRepo(repoName: string): string {
 
 function makeDeps(overrides: Partial<Parameters<typeof deployAfterCheckoutPublish>[0]> = {}) {
   const controls: Array<{ code: string; action: string }> = [];
-  const claims = new TestingClaimsRepo(makeTestDb());
+  const claims = new TestingClaimsRepo(testDbPort(makeTestDb()));
   const deps = {
     resolveServiceCode: async () => "concordia",
     resolveWorkspaceRoots: () => [workspaceWithRepo("Concordia")],
@@ -39,7 +39,7 @@ describe("checkout 前進後の deploy", () => {
 
     expect(outcome).toEqual({ kind: "deployed", repository: "Concordia", serviceCode: "concordia", built: true });
     expect(controls).toEqual([{ code: "concordia", action: "restart" }]);
-    expect(claims.listActive(1_000)).toEqual([]);
+    expect(await claims.listActive(1_000)).toEqual([]);
   });
 
   it("Excubitor 登録のサービスが無いリポでは何もしない", async () => {
@@ -60,13 +60,13 @@ describe("checkout 前進後の deploy", () => {
 
   it("他セッションが同じサービスをテスト中なら見送り、claim を残さない", async () => {
     const { deps, controls, claims } = makeDeps();
-    claims.claim({ service: "concordia", session_id: "other", now: 1_000 });
+    await claims.claim({ service: "concordia", session_id: "other", now: 1_000 });
 
     const outcome = await deployAfterCheckoutPublish(deps, { repository: "Concordia" });
 
     expect(outcome).toMatchObject({ kind: "skipped", reason: "claim_conflict" });
     expect(controls).toEqual([]);
-    expect(claims.listActive(1_000).map((claim) => claim.session_id)).toEqual(["other"]);
+    expect((await claims.listActive(1_000)).map((claim) => claim.session_id)).toEqual(["other"]);
   });
 
   it("build に失敗したら再起動せず、失敗として返す (巻き戻さない)", async () => {
@@ -75,7 +75,7 @@ describe("checkout 前進後の deploy", () => {
 
     expect(outcome).toMatchObject({ kind: "failed", stage: "build", detail: "tsc failed" });
     expect(controls).toEqual([]);
-    expect(claims.listActive(1_000).filter((claim) => claim.session_id === DEPLOY_CLAIM_SESSION_ID)).toEqual([]);
+    expect((await claims.listActive(1_000)).filter((claim) => claim.session_id === DEPLOY_CLAIM_SESSION_ID)).toEqual([]);
   });
 
   it("再起動に失敗したら restart 段階の失敗として返す", async () => {

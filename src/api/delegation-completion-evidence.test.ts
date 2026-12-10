@@ -73,8 +73,8 @@ describe("delegation completed evidence", () => {
     const writeRemainingTasks = vi.fn();
     const { app, repo, prs } = await makeApp(cwd, null, "employee", null, { create, writeRemainingTasks } as unknown as TaskStore);
     await repo.claimChildSession("source-run", "child-session");
-    const pr = prs.upsertFromStat({ repo_origin: "https://github.com/example/repo.git", number: 1, author_session_id: "child-session" });
-    prs.reconcile({ repo_origin: pr.repo_origin, number: 1, state: "merged" });
+    const pr = await prs.upsertFromStat({ repo_origin: "https://github.com/example/repo.git", number: 1, author_session_id: "child-session" });
+    await prs.reconcile({ repo_origin: pr.repo_origin, number: 1, state: "merged" });
     const body = { status: "completed", acceptance_report: [
       { criterion: "C-1 first(): first", met: false, note: "uncovered (not-called)" },
       { criterion: "C-2 second(): second", met: false, note: "no aggregate" },
@@ -143,12 +143,12 @@ describe("delegation completed evidence", () => {
     // Do not inherit the host repository's live Augur contracts.
     const { app, repo, prs } = await makeApp(await makeFeatureWorktree(), null);
     await repo.claimChildSession("source-run", "child-session");
-    const childPr = prs.upsertFromStat({
+    const childPr = await prs.upsertFromStat({
       repo_origin: "https://github.com/example/repo.git",
       number: 1,
       author_session_id: "child-session",
     });
-    prs.reconcile({
+    await prs.reconcile({
       repo_origin: childPr.repo_origin,
       number: childPr.number,
       state: "merged",
@@ -163,17 +163,17 @@ describe("delegation completed evidence", () => {
   it("rejects an orchestrator run without a merged direct child PR", async () => {
     const { app, repo, prs } = await makeApp(await makeFeatureWorktree(), null);
     await repo.claimChildSession("source-run", "child-session");
-    prs.upsertFromStat({
+    await prs.upsertFromStat({
       repo_origin: "https://github.com/example/repo.git",
       number: 1,
       author_session_id: "child-session",
     });
-    const descendantPr = prs.upsertFromStat({
+    const descendantPr = await prs.upsertFromStat({
       repo_origin: "https://github.com/example/repo.git",
       number: 2,
       author_session_id: "grandchild-session",
     });
-    prs.reconcile({
+    await prs.reconcile({
       repo_origin: descendantPr.repo_origin,
       number: descendantPr.number,
       state: "merged",
@@ -190,12 +190,12 @@ describe("delegation completed evidence", () => {
     await git(cwd, ["checkout", "-b", "feat/evidence"]);
     const { app, repo, prs } = await makeApp(cwd, "feat/evidence");
     await repo.claimChildSession("source-run", "child-session");
-    const childPr = prs.upsertFromStat({
+    const childPr = await prs.upsertFromStat({
       repo_origin: "https://github.com/example/repo.git",
       number: 1,
       author_session_id: "child-session",
     });
-    prs.reconcile({
+    await prs.reconcile({
       repo_origin: childPr.repo_origin,
       number: childPr.number,
       state: "merged",
@@ -212,12 +212,12 @@ describe("delegation completed evidence", () => {
   it("accepts a run launched on a shared main checkout when its child PR merged", async () => {
     const { app, repo, prs } = await makeApp(await makeFeatureWorktree(), "feat/cross-repo");
     await repo.claimChildSession("source-run", "child-session");
-    const childPr = prs.upsertFromStat({
+    const childPr = await prs.upsertFromStat({
       repo_origin: "https://github.com/example/other.git",
       number: 7,
       author_session_id: "child-session",
     });
-    prs.reconcile({ repo_origin: childPr.repo_origin, number: childPr.number, state: "merged" });
+    await prs.reconcile({ repo_origin: childPr.repo_origin, number: childPr.number, state: "merged" });
 
     const response = await postStatus(app, { status: "completed" });
 
@@ -409,7 +409,7 @@ async function makeAppWithTemplate(
 ): Promise<{ app: Hono; repo: DelegationRepo; prs: PrRecordsRepo; templateId: string }> {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
-  const prs = new PrRecordsRepo(db);
+  const prs = new PrRecordsRepo(testDbPort(db));
   const template = await repo.createTemplate({
     call_name: review_only ? "vulnerability-response-daily" : "impl",
     title: review_only ? "脆弱性対応" : "実装",
@@ -441,7 +441,7 @@ async function makeApp(
 ): Promise<{ app: Hono; repo: DelegationRepo; prs: PrRecordsRepo }> {
   const db = makeTestDb();
   const repo = new DelegationRepo(testDbPort(db));
-  const prs = new PrRecordsRepo(db);
+  const prs = new PrRecordsRepo(testDbPort(db));
   const template = templateCategory ? await repo.createTemplate({
     call_name: "impl",
     title: "Implementation",

@@ -65,12 +65,12 @@ export function startBranchWatch(deps: BranchWatchDeps): { stop(): void } {
       lastBranch.set(s.id, branch);
       if (prev === undefined || prev === branch || !branch) continue; // 初観測 / 変化なし
       if (deps.isExempt?.(s)) continue; // 相談窓口などコードを書かないセッション
-      if (deps.claims.hasActiveClaim(s.id, Math.floor(now / 1000))) continue; // 一報済み
+      if (await deps.claims.hasActiveClaim(s.id, Math.floor(now / 1000))) continue; // 一報済み
       const last = lastNotifiedAt.get(s.id) ?? 0;
       if (now - last < NOTIFY_COOLDOWN_MS) continue;
       lastNotifiedAt.set(s.id, now);
-      const activeSummary = deps.claims
-        .listActive(Math.floor(now / 1000))
+      const activeSummary = (await deps.claims
+        .listActive(Math.floor(now / 1000)))
         .map((cl) => `${cl.service} (${cl.session_id})`)
         .join(", ");
       try {

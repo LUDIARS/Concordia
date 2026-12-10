@@ -177,15 +177,15 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const port = testDbPort(db);
   const repo = new SessionsRepo(testDbPort(db));
   const controlJobs = new ControlJobsRepo(port);
-  const tasks = new TasksRepo(db);
+  const tasks = new TasksRepo(testDbPort(db));
   const escalations = new EscalationRepo(testDbPort(db));
   const chat = new ChatRepo(port);
   const skills = new SkillsRepo(testDbPort(db));
   const rules = new RulesRepo(testDbPort(db));
   const dayReports = new DayReportsRepo(testDbPort(db));
-  const processes = new ProcessesRepo(db);
-  const stats = new StatsRepo(db);
-  const prs = new PrRecordsRepo(db);
+  const processes = new ProcessesRepo(testDbPort(db));
+  const stats = new StatsRepo(testDbPort(db));
+  const prs = new PrRecordsRepo(testDbPort(db));
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
   const sessionTaskRecords = new SessionTaskRecordsRepo(testDbPort(db));
   const transcriptLogs = new TranscriptLogsRepo(testDbPort(db));
@@ -199,8 +199,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   });
   // 本番と同じく、 セッションごとの待ち行列に積む。
   const projectSessionEvent = (event: ConcordiaEvent): Promise<void> => sessionMessageService.enqueue(event);
-  const webPush = new WebPushRepo(db);
-  const webPushService = new WebPushService(webPush);
+  const webPush = new WebPushRepo(testDbPort(db));
+  const webPushService = await WebPushService.create(webPush);
   const pendingQuestions = makeDiscordPendingQuestionsRepo(testDbPort(db));
   const discordChannels = makeDiscordSessionChannelsRepo(testDbPort(db));
   const discordConfig = await testDiscordConfig(db);
@@ -209,7 +209,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const costOneShots = new CostOneShotCallsRepo(port);
   const delegation = new DelegationRepo(port);
   await seedDelegationTemplates(delegation);
-  const modelCatalog = new ModelCatalogRepo(db);
+  const modelCatalog = new ModelCatalogRepo(testDbPort(db));
   const injectManuals = new InjectManualsRepo(testDbPort(db));
   await seedInjectManuals(injectManuals);
   const staff = new StaffRepo(port);

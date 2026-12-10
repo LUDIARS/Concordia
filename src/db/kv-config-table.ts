@@ -1,5 +1,5 @@
 /**
- * key/value の設定の表 (`schema_meta`・`discord_config`・`slack_config`) を非同期の DB の口で読み書きする
+ * key/value の設定の表 (`schema_meta`・`discord_config`・`slack_config`・`revisor_config`・`github_config`) を非同期の DB の口で読み書きする
  * (spec/design/db-port.md §9)。
  *
  * これらの表は 4 つのプロセス (core・chat-worker・workflow-worker・cost-worker) が読み書きし、 読み取りは
@@ -17,7 +17,7 @@
 import { isDbPort, queryOne } from "./port/db-port.js";
 import type { DbPort, DbQueryable, DbTransaction } from "./port/types.js";
 
-export type KvConfigTableName = "schema_meta" | "discord_config" | "slack_config";
+export type KvConfigTableName = "schema_meta" | "discord_config" | "slack_config" | "revisor_config" | "github_config";
 
 /** トランザクションの中で使う口。 読み取りは DB を読む。 */
 export interface KvConfigOps {

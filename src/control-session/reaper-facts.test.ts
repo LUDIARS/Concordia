@@ -38,7 +38,7 @@ function ports(patch: Partial<ReaperFactPorts> = {}): ReaperFactPorts {
     isHumanWaitActive: () => false,
     isWaitingForHumanResponse: () => false,
     isAwaitingAsk: async () => false,
-    hasTestingClaim: () => false,
+    hasTestingClaim: async () => false,
     listOpenLocalPrs: async () => [],
     findLocalPrByBranch: async () => null,
     git: cleanGit,

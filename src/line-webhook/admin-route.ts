@@ -139,17 +139,17 @@ export function lineWebhookAdminRouter(deps: LineWebhookAdminDeps): Hono {
     return c.json({ ok: true, keywords });
   });
 
-  app.get("/links", (c) => c.json({ links: deps.talkLinks.list().map(describeLink) }));
+  app.get("/links", async (c) => c.json({ links: (await deps.talkLinks.list()).map(describeLink) }));
 
-  app.put("/links/:id/default", (c) => {
+  app.put("/links/:id/default", async (c) => {
     const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id) || !deps.talkLinks.setDefault(id)) return c.json({ error: "unknown_link" }, 404);
+    if (!Number.isInteger(id) || !await deps.talkLinks.setDefault(id)) return c.json({ error: "unknown_link" }, 404);
     return c.json({ ok: true });
   });
 
-  app.delete("/links/:id", (c) => {
+  app.delete("/links/:id", async (c) => {
     const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id) || !deps.talkLinks.remove(id)) return c.json({ error: "unknown_link" }, 404);
+    if (!Number.isInteger(id) || !await deps.talkLinks.remove(id)) return c.json({ error: "unknown_link" }, 404);
     return c.json({ ok: true });
   });
 

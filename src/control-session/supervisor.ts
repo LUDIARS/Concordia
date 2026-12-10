@@ -30,7 +30,7 @@ export interface ControlSupervisorDeps {
   holders: ControlHolderStore;
   board: ControlBoardRepo;
   projectOf(session: SessionRow): string;
-  latestStat(sessionId: string): { ts: number; payload: string } | null;
+  latestStat(sessionId: string): Promise<{ ts: number; payload: string } | null>;
   lastActivitySec(sessionId: string): Awaitable<number | null>;
   /** 管制セッションを起動する。spawnId は保持者へ先に記録済み。 */
   spawnControl(input: { spawnId: string; generation: number }): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -127,7 +127,7 @@ export function createControlSupervisor(deps: ControlSupervisorDeps) {
     const nowSec = Math.floor(nowMs / 1000);
     for (const session of targets) {
       await deps.board.upsert(projectBoardEntry({
-        session, project: deps.projectOf(session), sideStat: deps.latestStat(session.id),
+        session, project: deps.projectOf(session), sideStat: await deps.latestStat(session.id),
         lastActivitySec: await deps.lastActivitySec(session.id), nowSec,
       }));
     }

@@ -13,7 +13,7 @@ import { TasksRepo } from "../src/db/tasks-repo.js";
 
 function fresh() {
   const db = makeTestDb();
-  return { db, sessions: new SessionsRepo(testDbPort(db)), tasks: new TasksRepo(db) };
+  return { db, sessions: new SessionsRepo(testDbPort(db)), tasks: new TasksRepo(testDbPort(db)) };
 }
 
 async function makeSession(repo: SessionsRepo, id: string, lastSeen: number): Promise<void> {
@@ -85,42 +85,42 @@ describe("pending_tasks retry", () => {
   let env: ReturnType<typeof fresh>;
   beforeEach(() => { env = fresh(); });
 
-  function enqueueStat(sessionId: string): number {
-    const t = env.tasks.enqueue({ session_id: sessionId, kind: "stat-collect", payload: {} });
+  async function enqueueStat(sessionId: string): Promise<number> {
+    const t = await env.tasks.enqueue({ session_id: sessionId, kind: "stat-collect", payload: {} });
     return t.id;
   }
 
-  it("requeueForRetry returns nothing when no task delivered", () => {
+  it("requeueForRetry returns nothing when no task delivered", async () => {
     enqueueStat("a");
-    const r = env.tasks.requeueForRetry({ kinds: ["stat-collect"] });
+    const r = await env.tasks.requeueForRetry({ kinds: ["stat-collect"] });
     expect(r).toHaveLength(0);
   });
 
-  it("requeueForRetry returns delivered+stale tasks and clears delivered_at + bumps retries", () => {
+  it("requeueForRetry returns delivered+stale tasks and clears delivered_at + bumps retries", async () => {
     enqueueStat("a");
-    const pulled = env.tasks.pull("a");
+    const pulled = await env.tasks.pull("a");
     expect(pulled).toHaveLength(1);
     const taskId = pulled[0].id;
     const deliveredAt = pulled[0].delivered_at!;
 
     // 直後は last_attempt_at が新しいので retry 対象外
-    expect(env.tasks.requeueForRetry({ kinds: ["stat-collect"] })).toHaveLength(0);
+    expect(await env.tasks.requeueForRetry({ kinds: ["stat-collect"] })).toHaveLength(0);
 
     // 5 分 + 1 秒経過したことに見立てる (now を渡す)
     const after = deliveredAt + 5 * 60 + 1;
-    const requeued = env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
+    const requeued = await env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
     expect(requeued).toHaveLength(1);
     expect(requeued[0].id).toBe(taskId);
     expect(requeued[0].retries).toBe(1);
 
     // 再 pull で取れる
-    const repulled = env.tasks.pull("a");
+    const repulled = await env.tasks.pull("a");
     expect(repulled).toHaveLength(1);
     expect(repulled[0].id).toBe(taskId);
     expect(repulled[0].retries).toBe(1);
   });
 
-  it("requeueForRetry stops after maxRetries", () => {
+  it("requeueForRetry stops after maxRetries", async () => {
     enqueueStat("a");
     let now = Math.floor(Date.now() / 1000);
 
@@ -129,9 +129,9 @@ describe("pending_tasks retry", () => {
     // retries が MAX_RETRIES (= 3) に到達するまでループ
     let lastRetries = 0;
     for (let i = 0; i < MAX_RETRIES; i++) {
-      env.tasks.pull("a");
+      await env.tasks.pull("a");
       now += 5 * 60 + 1;
-      const requeued = env.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
+      const requeued = await env.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
       expect(requeued).toHaveLength(1);
       lastRetries = requeued[0].retries;
     }
@@ -139,31 +139,31 @@ describe("pending_tasks retry", () => {
     expect(lastRetries).toBe(MAX_RETRIES);
 
     // (b) 上限到達後: pull して再び stale にしてもう 1 回 requeueForRetry → 空を返す
-    env.tasks.pull("a");
+    await env.tasks.pull("a");
     now += 5 * 60 + 1;
-    const after = env.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
+    const after = await env.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
     expect(after).toHaveLength(0);
   });
 
-  it("markResponded prevents further requeue", () => {
+  it("markResponded prevents further requeue", async () => {
     enqueueStat("a");
-    const [pulled] = env.tasks.pull("a");
+    const [pulled] = await env.tasks.pull("a");
     const deliveredAt = pulled.delivered_at!;
-    env.tasks.markResponded("a", ["stat-collect"]);
+    await env.tasks.markResponded("a", ["stat-collect"]);
 
     const after = deliveredAt + 5 * 60 + 1;
-    const requeued = env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
+    const requeued = await env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
     expect(requeued).toHaveLength(0);
   });
 
-  it("requeueForRetry filters by kinds[]", () => {
-    env.tasks.enqueue({ session_id: "a", kind: "stat-collect", payload: {} });
-    env.tasks.enqueue({ session_id: "a", kind: "chitchat-suggest", payload: {} });
-    env.tasks.pull("a");
+  it("requeueForRetry filters by kinds[]", async () => {
+    await env.tasks.enqueue({ session_id: "a", kind: "stat-collect", payload: {} });
+    await env.tasks.enqueue({ session_id: "a", kind: "chitchat-suggest", payload: {} });
+    await env.tasks.pull("a");
     const after = Math.floor(Date.now() / 1000) + 5 * 60 + 1;
 
     // stat-collect のみ retry
-    const r = env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
+    const r = await env.tasks.requeueForRetry({ kinds: ["stat-collect"], now: after });
     expect(r.map((t) => t.kind)).toEqual(["stat-collect"]);
   });
 });

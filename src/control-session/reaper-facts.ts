@@ -39,7 +39,7 @@ export interface ReaperFactPorts {
   isHumanWaitActive(sessionId: string): Awaitable<boolean>;
   isWaitingForHumanResponse(sessionId: string): Awaitable<boolean>;
   isAwaitingAsk(session: SessionRow): Promise<boolean>;
-  hasTestingClaim(sessionId: string, nowSec: number): boolean;
+  hasTestingClaim(sessionId: string, nowSec: number): Promise<boolean>;
   listOpenLocalPrs(): Promise<RevisorLocalPr[]>;
   /** (リポジトリ, ブランチ) の Revisor PR (open を優先、無ければ決着済み)。 */
   findLocalPrByBranch(repository: string, branch: string): Promise<RevisorLocalPr | null>;
@@ -78,7 +78,7 @@ function sync<T>(read: () => T): T | null {
   }
 }
 
-async function settle<T>(read: () => Promise<T>): Promise<T | null> {
+async function settle<T>(read: () => T | Promise<T>): Promise<T | null> {
   try {
     return await read();
   } catch {
@@ -162,15 +162,15 @@ export async function gatherReapInput(
   link: ChildLink | ReapTarget,
   nowSec: number,
 ): Promise<ReapInput> {
-  const last = await sync(() => ports.lastActivitySec(session.id));
+  const last = await settle(() => ports.lastActivitySec(session.id));
   const open = await settle(() => ports.listOpenLocalPrs());
   const blockers: ReapBlockers = {
-    humanWait: await sync(() => ports.isHumanWaitActive(session.id)),
+    humanWait: await settle(() => ports.isHumanWaitActive(session.id)),
     pendingQuestion: await settle(() => ports.hasPendingQuestion(session.id)),
-    waitingHumanResponse: await sync(() => ports.isWaitingForHumanResponse(session.id)),
+    waitingHumanResponse: await settle(() => ports.isWaitingForHumanResponse(session.id)),
     askMarker: await settle(() => ports.isAwaitingAsk(session)),
     openReviewPr: open === null ? null : hasOpenReviewPr(open, session),
-    testingClaim: sync(() => ports.hasTestingClaim(session.id, nowSec)),
+    testingClaim: await settle(() => ports.hasTestingClaim(session.id, nowSec)),
     unsavedWork: await hasUnsavedWork(ports, session),
   };
   const pr = await assignedPr(ports, session);

@@ -123,14 +123,14 @@ async function runDeploy(
   const now = Math.floor((deps.now ?? Date.now)() / 1000);
   // claim は advisory だが、再起動は他セッションの起動テストを巻き込む。 衝突している
   // 間は自動 deploy を見送り、人間の deploy 手順 (cc-deploy) に委ねる。
-  const claimed = openTestingClaim(deps.claims, {
+  const claimed = await openTestingClaim(deps.claims, {
     service: serviceCode,
     sessionId: DEPLOY_CLAIM_SESSION_ID,
     note: claimNote(repoName, target.sha),
     now,
   });
   if (claimed.conflicts.length > 0) {
-    releaseTestingClaims(deps.claims, { sessionId: DEPLOY_CLAIM_SESSION_ID, service: serviceCode, now });
+    await releaseTestingClaims(deps.claims, { sessionId: DEPLOY_CLAIM_SESSION_ID, service: serviceCode, now });
     return { kind: "skipped", reason: "claim_conflict", repository: repoName, serviceCode };
   }
 
@@ -151,7 +151,7 @@ async function runDeploy(
     }
     return { kind: "deployed", repository: repoName, serviceCode, built: build.ran };
   } finally {
-    releaseTestingClaims(deps.claims, {
+    await releaseTestingClaims(deps.claims, {
       sessionId: DEPLOY_CLAIM_SESSION_ID,
       service: serviceCode,
       now: Math.floor((deps.now ?? Date.now)() / 1000),

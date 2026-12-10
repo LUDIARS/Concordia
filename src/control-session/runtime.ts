@@ -47,7 +47,7 @@ export interface ControlRuntimeDeps {
   isBodyEnabled?(): boolean;
   sessions: { findAllActive(): Awaitable<SessionRow[]>; findSession(id: string): Awaitable<SessionRow | null> };
   projectOf(session: SessionRow): string;
-  latestStat(sessionId: string): { ts: number; payload: string } | null;
+  latestStat(sessionId: string): Promise<{ ts: number; payload: string } | null>;
   lastActivitySec(sessionId: string): Awaitable<number | null>;
   /** 管制以外の待ちの判定 (管制セッション自身の判定はここで足す)。 */
   probes: Omit<EligibilityProbes, "isControlSession">;

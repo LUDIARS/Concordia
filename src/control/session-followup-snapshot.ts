@@ -11,7 +11,7 @@ export interface FollowupSnapshotPorts {
   linkedTasks(sessionId: string): Promise<{ kind: string; links: readonly { status: string; reason?: string }[] }>;
   repositories(): Promise<readonly RevisorRepositoryRecord[]>;
   localPrs(): Promise<readonly (PrState & { sessionId?: string | null; headRef: string })[]>;
-  githubPrs(session: SessionRow): readonly PrState[];
+  githubPrs(session: SessionRow): Promise<readonly PrState[]>;
   /** FU-PR: open が無いとき、このセッションの直近の決着済み local PR (merged / closed)。未注入なら引かない。 */
   settledPr?(session: SessionRow): Promise<PrState | null>;
   delegations(sessionId: string): readonly { status: string }[] | Promise<readonly { status: string }[]>;
@@ -34,7 +34,7 @@ export async function resolveSessionFollowupSnapshot(
     : "unknown";
   let prs: readonly PrState[] = [];
   if (workflow === "github") {
-    prs = ports.githubPrs(session);
+    prs = await ports.githubPrs(session);
   } else if (workflow === "revisor") {
     try {
       // FU-PR: branch ではなくセッション id で引く (登録 branch が main へ戻ってもマージ済み PR を見失わない)。

@@ -59,15 +59,15 @@ export interface GithubWorkflowConfig {
    * 未設定なら null。 webhook 側は null を 503 として扱う (無署名を通さない)。
    */
   webhookSecret(): string | null;
-  setWebhookSecret(secret: string): void;
-  clearWebhookSecret(): void;
+  setWebhookSecret(secret: string): Promise<void>;
+  clearWebhookSecret(): Promise<void>;
   /**
    * そのリポジトリ専用の secret。 無ければ null (呼び出し側が共通 secret へ落ちる)。
    * @implements spec/feature/github-issue-workflow.md — webhook secret
    */
   repoWebhookSecret(repoOrigin: string): string | null;
-  setRepoWebhookSecret(repoOrigin: string, secret: string): void;
-  clearRepoWebhookSecret(repoOrigin: string): void;
+  setRepoWebhookSecret(repoOrigin: string, secret: string): Promise<void>;
+  clearRepoWebhookSecret(repoOrigin: string): Promise<void>;
   /** リポジトリ別 secret を持っているか (値は返さない)。 */
   hasRepoWebhookSecret(repoOrigin: string): boolean;
 }
@@ -133,19 +133,20 @@ export function createGithubWorkflowConfig(deps: GithubWorkflowConfigDeps): Gith
     return deps.secretBox;
   };
   /** 旧い平文が残っていたら読んだ機会に暗号化して置き直す (discord/slack と同じ作法)。 */
+  // 読みは写しから同期で返す。 置き直しは裏で行い、 その間に別の値が書かれていたら置き直さない。
   const readSecret = (key: string): string | null => {
     const stored = deps.config.get(key);
     if (stored === null || stored.trim() === "") return null;
     if (!isEncrypted(stored)) {
-      deps.config.set(key, box().encrypt(stored));
+      void deps.config.compareAndSwap(key, stored, box().encrypt(stored)).catch(() => undefined);
       return stored;
     }
     return box().decrypt(stored);
   };
-  const writeSecret = (key: string, secret: string): void => {
+  const writeSecret = async (key: string, secret: string): Promise<void> => {
     const trimmed = secret.trim();
     if (trimmed === "") throw new Error("github webhook secret must not be empty");
-    deps.config.set(key, box().encrypt(trimmed));
+    await deps.config.set(key, box().encrypt(trimmed));
   };
 
   return {
@@ -176,28 +177,28 @@ export function createGithubWorkflowConfig(deps: GithubWorkflowConfigDeps): Gith
     webhookSecret() {
       return readSecret(GITHUB_WEBHOOK_SECRET_KEY);
     },
-    setWebhookSecret(secret) {
-      writeSecret(GITHUB_WEBHOOK_SECRET_KEY, secret);
+    async setWebhookSecret(secret) {
+      await writeSecret(GITHUB_WEBHOOK_SECRET_KEY, secret);
     },
-    clearWebhookSecret() {
-      deps.config.delete(GITHUB_WEBHOOK_SECRET_KEY);
+    async clearWebhookSecret() {
+      await deps.config.delete(GITHUB_WEBHOOK_SECRET_KEY);
     },
     repoWebhookSecret(repoOrigin) {
       const key = repoWebhookSecretKey(repoOrigin);
       if (key === GITHUB_REPO_WEBHOOK_SECRET_PREFIX) return null;
       return readSecret(key);
     },
-    setRepoWebhookSecret(repoOrigin, secret) {
+    async setRepoWebhookSecret(repoOrigin, secret) {
       const key = repoWebhookSecretKey(repoOrigin);
       if (key === GITHUB_REPO_WEBHOOK_SECRET_PREFIX) {
         throw new Error("github webhook secret requires a repository (owner/name)");
       }
-      writeSecret(key, secret);
+      await writeSecret(key, secret);
     },
-    clearRepoWebhookSecret(repoOrigin) {
+    async clearRepoWebhookSecret(repoOrigin) {
       const key = repoWebhookSecretKey(repoOrigin);
       if (key === GITHUB_REPO_WEBHOOK_SECRET_PREFIX) return;
-      deps.config.delete(key);
+      await deps.config.delete(key);
     },
     hasRepoWebhookSecret(repoOrigin) {
       const key = repoWebhookSecretKey(repoOrigin);

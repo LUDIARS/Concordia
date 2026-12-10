@@ -222,7 +222,7 @@ export function taskflowRouter(input: {
       relativePath: (document) => input.store.relativePath(document),
       sessions: await input.sessions.listSessions({}),
       runs: await input.delegation.recentRuns(1000),
-      prs: input.prs.list({ limit: 500 }),
+      prs: await input.prs.list({ limit: 500 }),
       loadTails: input.transcripts
         ? (sessionIds) => input.transcripts!.latestTailBySessions(sessionIds)
         : undefined,

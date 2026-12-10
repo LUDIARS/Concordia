@@ -10,7 +10,7 @@ const QUERY = `repo_origin=LUDIARS%2FConcordia&repo_path=${encodeURIComponent(RE
 function setup() {
   const db = makeTestDb();
   const sessions = new SessionsRepo(testDbPort(db));
-  const claims = new TestingClaimsRepo(db);
+  const claims = new TestingClaimsRepo(testDbPort(db));
   const warnings: string[] = [];
   const app = checkoutsRouter({
     sessions,
@@ -58,7 +58,7 @@ describe("GET /v1/checkouts/lock", () => {
 
   it("その repo のサービスの testing claim があれば拒否する", async () => {
     const { app, claims } = setup();
-    claims.claim({ service: "concordia", session_id: "s-test", note: "再起動確認", now: Math.floor(Date.now() / 1000) });
+    await claims.claim({ service: "concordia", session_id: "s-test", note: "再起動確認", now: Math.floor(Date.now() / 1000) });
     const body = await (await app.request(`/lock?${QUERY}`)).json() as { allowed: boolean; reason: string };
     expect(body).toMatchObject({ allowed: false, reason: "testing_claim_active" });
   });
@@ -110,6 +110,6 @@ describe("GET /v1/checkouts/lock", () => {
   it("読み取り専用であること — 照会は testing claim を増やさない", async () => {
     const { app, claims } = setup();
     await app.request(`/lock?${QUERY}`);
-    expect(claims.listUnreleased()).toEqual([]);
+    expect(await claims.listUnreleased()).toEqual([]);
   });
 });

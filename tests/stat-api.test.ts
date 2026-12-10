@@ -56,9 +56,9 @@ describe("/v1/stat", () => {
   it("GET /v1/stat lists latest per session (cross-session visibility)", async () => {
     await startSession(env.repo, "sess-a");
     await startSession(env.repo, "sess-b");
-    env.stats.insert({ session_id: "sess-a", ts: 100, payload: { recent_work: "A1" } });
-    env.stats.insert({ session_id: "sess-a", ts: 200, payload: { recent_work: "A2" } });
-    env.stats.insert({ session_id: "sess-b", ts: 150, payload: { recent_work: "B1" } });
+    await env.stats.insert({ session_id: "sess-a", ts: 100, payload: { recent_work: "A1" } });
+    await env.stats.insert({ session_id: "sess-a", ts: 200, payload: { recent_work: "A2" } });
+    await env.stats.insert({ session_id: "sess-b", ts: 150, payload: { recent_work: "B1" } });
 
     const r = await env.app.request("/v1/stat");
     expect(r.status).toBe(200);

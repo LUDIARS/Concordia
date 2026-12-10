@@ -51,12 +51,12 @@ export function modelCatalogRouter(deps: ModelCatalogApiDeps): Hono {
     try { deps.onRoleMapChanged?.(); } catch { /* 書き出し失敗で API 応答は変えない */ }
   };
   // 役割 → モデル ID の対応表。 LUDIARS の各サービスはモデル ID を直書きせずこれを使う。
-  app.get("/role-map", (c) => c.json(buildRoleMap({ roles: deps.roles?.list() ?? [],
-    catalog: deps.repo.list(), nowMs: (deps.now ?? Date.now)() })));
-  app.get("/refresh-status",(c) => c.json({status:deps.roles?.refreshStatus() ?? null}));
-  app.get("/roles/:provider/:role", (c) => {
+  app.get("/role-map", async (c) => c.json(buildRoleMap({ roles: await deps.roles?.list() ?? [],
+    catalog: await deps.repo.list(), nowMs: (deps.now ?? Date.now)() })));
+  app.get("/refresh-status",async (c) => c.json({status:await deps.roles?.refreshStatus() ?? null}));
+  app.get("/roles/:provider/:role", async (c) => {
     if (!deps.roles) return c.json({ error:"model_catalog_unavailable" },503);
-    const snapshot = deps.roles.find(c.req.param("provider"),c.req.param("role"));
+    const snapshot = await deps.roles.find(c.req.param("provider"),c.req.param("role"));
     if (!snapshot) return c.json({ error:"model_role_not_found" },404);
     try { return c.json(resolveRoleSnapshot(snapshot,(deps.now ?? Date.now)(),c.req.query("context"))); }
     catch (error) { return c.json({ error:error instanceof Error ? error.message : "model_snapshot_invalid" },503); }
@@ -64,30 +64,30 @@ export function modelCatalogRouter(deps: ModelCatalogApiDeps): Hono {
   app.patch("/roles/:provider/:role", async (c) => {
     const parsed = z.object({ pinned:z.boolean(),expectedRevision:z.string().min(1) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error:"invalid_body" },400);
-    const current = deps.roles?.find(c.req.param("provider"),c.req.param("role"));
+    const current = await deps.roles?.find(c.req.param("provider"),c.req.param("role"));
     if (!current) return c.json({ error:"model_role_not_found" },404);
     const next = { ...current,pinned:parsed.data.pinned,revision:randomUUID() };
-    if (!deps.roles!.adopt(parsed.data.expectedRevision,next,"manual_pin_changed",(deps.now ?? Date.now)())) return c.json({ error:"revision_conflict" },409);
+    if (!await deps.roles!.adopt(parsed.data.expectedRevision,next,"manual_pin_changed",(deps.now ?? Date.now)())) return c.json({ error:"revision_conflict" },409);
     changed();
     return c.json(next);
   });
   app.post("/roles/:provider/:role/rollback", async (c) => {
     const parsed = z.object({ revision:z.string().min(1) }).strict().safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error:"invalid_body" },400);
-    if (!deps.roles?.rollback(c.req.param("provider"),c.req.param("role"),parsed.data.revision,randomUUID(),(deps.now ?? Date.now)())) return c.json({ error:"rollback_unavailable" },409);
+    if (!await deps.roles?.rollback(c.req.param("provider"),c.req.param("role"),parsed.data.revision,randomUUID(),(deps.now ?? Date.now)())) return c.json({ error:"rollback_unavailable" },409);
     changed();
-    return c.json(deps.roles.find(c.req.param("provider"),c.req.param("role")));
+    return c.json(await deps.roles!.find(c.req.param("provider"),c.req.param("role")));
   });
 
-  function serialize(row: ReturnType<ModelCatalogRepo["find"]>) {
+  function serialize(row: Awaited<ReturnType<ModelCatalogRepo["find"]>>) {
     if (!row) return row;
     return { ...row, is_active: row.is_active === 1 };
   }
 
   // GET: 既定は active のみ。 ?all=1 で inactive 含む (管理 UI 用)。
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const includeInactive = c.req.query("all") === "1";
-    const rows = deps.repo.list({ includeInactive });
+    const rows = await deps.repo.list({ includeInactive });
     return c.json({ models: rows.map(serialize) });
   });
 
@@ -96,7 +96,7 @@ export function modelCatalogRouter(deps: ModelCatalogApiDeps): Hono {
     const parsed = CreateSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     try {
-      const row = deps.repo.create(parsed.data);
+      const row = await deps.repo.create(parsed.data);
       changed();
       return c.json({ model: serialize(row) }, 201);
     } catch (err) {
@@ -107,12 +107,12 @@ export function modelCatalogRouter(deps: ModelCatalogApiDeps): Hono {
 
   app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    if (!deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(id)) return c.json({ error: "not_found" }, 404);
     const body = await c.req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     try {
-      const row = deps.repo.update(id, parsed.data);
+      const row = await deps.repo.update(id, parsed.data);
       changed();
       return c.json({ model: serialize(row) });
     } catch (err) {
@@ -120,9 +120,9 @@ export function modelCatalogRouter(deps: ModelCatalogApiDeps): Hono {
     }
   });
 
-  app.delete("/:id", (c) => {
+  app.delete("/:id", async (c) => {
     const id = c.req.param("id");
-    const ok = deps.repo.remove(id);
+    const ok = await deps.repo.remove(id);
     if (!ok) return c.json({ error: "not_found" }, 404);
     changed();
     return c.json({ ok: true });

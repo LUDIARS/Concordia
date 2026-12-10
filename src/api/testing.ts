@@ -45,8 +45,8 @@ const nowSec = (): number => Math.floor(Date.now() / 1000);
 export function testingRouter(deps: TestingApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
-    return c.json({ claims: deps.claims.listActive(nowSec()) });
+  app.get("/", async (c) => {
+    return c.json({ claims: await deps.claims.listActive(nowSec()) });
   });
 
   app.post("/claim", async (c) => {
@@ -54,7 +54,7 @@ export function testingRouter(deps: TestingApiDeps): Hono {
     const parsed = ClaimSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
     const { session_id, service, branch, note } = parsed.data;
-    const { claim, conflicts } = openTestingClaim(deps.claims, {
+    const { claim, conflicts } = await openTestingClaim(deps.claims, {
       service,
       sessionId: session_id,
       branch: branch ?? (await deps.sessions.findSession(session_id))?.branch ?? null,
@@ -85,7 +85,7 @@ export function testingRouter(deps: TestingApiDeps): Hono {
     const body = await c.req.json().catch(() => null);
     const parsed = ReleaseSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_body", detail: parsed.error.flatten() }, 400);
-    const released = releaseTestingClaims(deps.claims, {
+    const released = await releaseTestingClaims(deps.claims, {
       sessionId: parsed.data.session_id,
       service: parsed.data.service ?? null,
       now: nowSec(),

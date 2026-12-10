@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { SidecarRecordsRepo } from "../delegation/sidecar/records-repo.js";
 import { ConversationRepo } from "../control/conversation/repo.js";
 import { ConversationService } from "../control/conversation/service.js";
@@ -12,7 +12,7 @@ let conversations: ConversationRepo;
 
 beforeEach(() => {
   const db = makeTestDb();
-  records = new SidecarRecordsRepo(db);
+  records = new SidecarRecordsRepo(testDbPort(db));
   conversations = new ConversationRepo(db);
   const service = new ConversationService({
     repo: conversations,
@@ -53,7 +53,7 @@ describe("/v1/delegation/sidecar", () => {
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ route: "sidecar", reason: "bounded_work", budget_minutes: 20 });
-    expect(records.listRouteDecisions("parent")).toHaveLength(1);
+    expect(await records.listRouteDecisions("parent")).toHaveLength(1);
   });
 
   it("rejects malformed route requests", async () => {

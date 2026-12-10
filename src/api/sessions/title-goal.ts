@@ -60,7 +60,7 @@ app.post("/:id/title-suggestion", async (c) => {
       return c.json({ error: `lictor unreachable: ${(err as Error).message}` }, 502);
     }
     // 応答済 title-suggest を retry 対象から外す.
-    deps.tasks.markResponded(id, ["title-suggest"]);
+    await deps.tasks.markResponded(id, ["title-suggest"]);
     const now = nowSec();
     await deps.repo.appendEvent({
       session_id: id,

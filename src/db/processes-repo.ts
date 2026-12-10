@@ -2,7 +2,8 @@
  * processes / process_logs の DB アクセス層.
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable, DbValue } from "./port/types.js";
+import { queryOne, inWriteTransaction } from "./port/db-port.js";
 import type {
   LogLevel,
   LogStream,
@@ -24,12 +25,10 @@ export interface UpsertProcessInput {
 }
 
 export class ProcessesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  upsert(input: UpsertProcessInput): void {
-    this.db
-      .prepare(
-        `INSERT INTO processes(
+  async upsert(input: UpsertProcessInput): Promise<void> {
+    await this.db.exec(`INSERT INTO processes(
            name, cwd, command, repo_path, repo_origin,
            pid, instance_id, generation, status, started_at, exited_at, exit_code, exit_signal,
            log_path, metadata
@@ -42,10 +41,7 @@ export class ProcessesRepo {
            instance_id = excluded.instance_id,
            generation = excluded.generation,
            log_path = excluded.log_path,
-           metadata = excluded.metadata`,
-      )
-      .run(
-        input.name,
+           metadata = excluded.metadata`, [input.name,
         input.cwd,
         input.command,
         input.repo_path,
@@ -53,95 +49,82 @@ export class ProcessesRepo {
         input.instance_id,
         input.generation,
         input.log_path,
-        input.metadata ?? null,
-      );
+        input.metadata ?? null]);
   }
 
-  find(name: string): ProcessRow | null {
+  async find(name: string): Promise<ProcessRow | null> {
     return (
-      (this.db.prepare(`SELECT * FROM processes WHERE name = ?`).get(name) as ProcessRow | undefined) ??
+      (await queryOne<ProcessRow>(this.db, `SELECT * FROM processes WHERE name = ?`, [name])) ??
       null
     );
   }
 
-  list(filter: { status?: ProcessStatus; repo_path?: string } = {}): ProcessRow[] {
+  async list(filter: { status?: ProcessStatus; repo_path?: string } = {}): Promise<ProcessRow[]> {
     const where: string[] = [];
-    const params: unknown[] = [];
+    const params: DbValue[] = [];
     if (filter.status) { where.push("status = ?"); params.push(filter.status); }
     if (filter.repo_path) { where.push("repo_path = ?"); params.push(filter.repo_path); }
     const sql =
       `SELECT * FROM processes` +
       (where.length ? ` WHERE ${where.join(" AND ")}` : ``) +
       ` ORDER BY (started_at IS NULL), started_at DESC, name ASC`;
-    return this.db.prepare(sql).all(...params) as ProcessRow[];
+    return await this.db.query<ProcessRow>(sql, [...params]);
   }
 
-  setStarted(name: string, instanceId: string, generation: number, pid: number, startedAt: number): void {
-    this.db
-      .prepare(
-        `UPDATE processes
+  async setStarted(name: string, instanceId: string, generation: number, pid: number, startedAt: number): Promise<void> {
+    await this.db.exec(`UPDATE processes
             SET pid = ?, status = 'running', started_at = ?,
                 exited_at = NULL, exit_code = NULL, exit_signal = NULL
-          WHERE name = ? AND instance_id = ? AND generation = ?`,
-      )
-      .run(pid, startedAt, name, instanceId, generation);
+          WHERE name = ? AND instance_id = ? AND generation = ?`, [pid, startedAt, name, instanceId, generation]);
   }
 
-  setExited(
+  async setExited(
     name: string,
     instanceId: string,
     generation: number,
     info: { exit_code: number | null; exit_signal: string | null; exited_at: number; failed: boolean },
-  ): void {
-    this.db
-      .prepare(
-        `UPDATE processes
+  ): Promise<void> {
+    await this.db.exec(`UPDATE processes
             SET pid = NULL,
                 status = ?,
                 exited_at = ?,
                 exit_code = ?,
                 exit_signal = ?
-          WHERE name = ? AND instance_id = ? AND generation = ?`,
-      )
-      .run(
-        info.failed ? "failed" : "exited",
+          WHERE name = ? AND instance_id = ? AND generation = ?`, [info.failed ? "failed" : "exited",
         info.exited_at,
         info.exit_code,
         info.exit_signal,
         name,
         instanceId,
-        generation,
-      );
+        generation]);
   }
 
-  remove(name: string): void {
-    this.db.prepare(`DELETE FROM process_logs WHERE process_name = ?`).run(name);
-    this.db.prepare(`DELETE FROM processes WHERE name = ?`).run(name);
+  async remove(name: string): Promise<void> {
+    return inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`DELETE FROM process_logs WHERE process_name = ?`, [name]);
+      await tx.exec(`DELETE FROM processes WHERE name = ?`, [name]);
+    });
   }
 
   // ─── logs ────────────────────────────────────────────
 
-  appendLog(input: {
+  async appendLog(input: {
     process_name: string;
     ts: number;
     stream: LogStream;
     level: LogLevel | null;
     line: string;
-  }): void {
-    this.db
-      .prepare(
-        `INSERT INTO process_logs(process_name, ts, stream, level, line)
-         VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(input.process_name, input.ts, input.stream, input.level, input.line);
+  }): Promise<void> {
+    await this.db.exec(`INSERT INTO process_logs(process_name, ts, stream, level, line)
+         VALUES (?, ?, ?, ?, ?)`, [input.process_name, input.ts, input.stream, input.level, input.line]);
   }
 
-  recentLogs(
+  async recentLogs(
     name: string,
     opts: { since_ts?: number; level?: LogLevel; limit?: number } = {},
-  ): ProcessLogRow[] {
+  ): Promise<ProcessLogRow[]> {
     const where: string[] = ["process_name = ?"];
-    const params: unknown[] = [name];
+    const params: DbValue[] = [name];
     if (typeof opts.since_ts === "number") {
       where.push("ts > ?");
       params.push(opts.since_ts);
@@ -151,31 +134,23 @@ export class ProcessesRepo {
       params.push(opts.level);
     }
     const limit = Math.min(Math.max(opts.limit ?? 200, 1), 2000);
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM process_logs
+    const rows = await this.db.query<ProcessLogRow>(`SELECT * FROM process_logs
           WHERE ${where.join(" AND ")}
           ORDER BY ts DESC, id DESC
-          LIMIT ?`,
-      )
-      .all(...params, limit) as ProcessLogRow[];
+          LIMIT ?`, [...params, limit]);
     return rows.reverse();
   }
 
   /** 古いログを GC. process ごとに最新 N 行残す. */
-  trimLogs(name: string, keep = 5000): number {
-    const info = this.db
-      .prepare(
-        `DELETE FROM process_logs
+  async trimLogs(name: string, keep = 5000): Promise<number> {
+    const info = await this.db.exec(`DELETE FROM process_logs
           WHERE process_name = ?
             AND id NOT IN (
               SELECT id FROM process_logs
                WHERE process_name = ?
                ORDER BY ts DESC, id DESC
                LIMIT ?
-            )`,
-      )
-      .run(name, name, keep);
+            )`, [name, name, keep]);
     return Number(info.changes ?? 0);
   }
 }

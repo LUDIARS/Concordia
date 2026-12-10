@@ -35,8 +35,8 @@ describe("makeChatReadModel.getSessionStatusSnapshot", () => {
       chatRepo: new ChatRepo(testDbPort(db)),
       sessionsRepo: sessions,
       sessionTaskRecordsRepo: new SessionTaskRecordsRepo(testDbPort(db)),
-      tasksRepo: new TasksRepo(db),
-      prRecordsRepo: new PrRecordsRepo(db),
+      tasksRepo: new TasksRepo(testDbPort(db)),
+      prRecordsRepo: new PrRecordsRepo(testDbPort(db)),
       delegationRepo: new DelegationRepo(testDbPort(db)),
     });
   });

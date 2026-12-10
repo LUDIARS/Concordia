@@ -62,19 +62,19 @@ export function resolveRevisorWorkflowToken(
   return decryptStored(box, repo.get(K_WORKFLOW_TOKEN))?.trim() ?? "";
 }
 
-export function setRevisorConfig(
+export async function setRevisorConfig(
   repo: RevisorConfigRepo,
   box: SecretBox,
   patch: RevisorConfigPatch,
-): void {
+): Promise<void> {
   if (patch.workflowToken === undefined) return;
   const value = patch.workflowToken?.trim() ?? "";
   if (!value) {
-    repo.delete(K_WORKFLOW_TOKEN);
+    await repo.delete(K_WORKFLOW_TOKEN);
     log.info("revisor workflow token cleared (未設定に戻す — 変更系の呼び出しは 401 になる)");
     return;
   }
-  repo.set(K_WORKFLOW_TOKEN, box.encrypt(value));
+  await repo.set(K_WORKFLOW_TOKEN, box.encrypt(value));
   log.info("revisor workflow token saved (encrypted)");
 }
 

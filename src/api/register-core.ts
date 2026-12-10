@@ -591,8 +591,8 @@ export type CoreDeps = CoreSessionDeps & CoreDelegationDeps & CoreRuntimeDeps;
  * spawn のたびに引く役割表 (role-map-source.ts と同じ材料)。 カタログ・自動更新の変更は再起動なしで効く。
  * modelRoles 未注入なら codex は初期値 (INITIAL_ROLE_MODELS) で解決する。
  */
-function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) {
-  return buildRoleMap({ roles: deps.modelRoles?.list() ?? [], catalog: deps.modelCatalog.list(), nowMs: Date.now() }).roles;
+async function currentModelRoles(deps: Pick<CoreDeps, "modelRoles" | "modelCatalog">) {
+  return buildRoleMap({ roles: await deps.modelRoles?.list() ?? [], catalog: await deps.modelCatalog.list(), nowMs: Date.now() }).roles;
 }
 
 export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
@@ -797,7 +797,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       ?? (templateName ? (await deps.delegation.findTemplateByCallName(templateName))?.model ?? null : null);
     if (explicitProvider || explicitModel) {
       const provider = explicitProvider ?? "claude";
-      const role = resolveTemplateModel({ provider, model: explicitModel, roles: currentModelRoles(deps) });
+      const role = resolveTemplateModel({ provider, model: explicitModel, roles: await currentModelRoles(deps) });
       if (!role.ok) return { ok: false as const, error: role.error, status: 400 as const };
       const explicit = explicitConsultApiTarget({ provider, modelId: role.model });
       if (explicit.ok && explicit.target.vendor === "openai" && !consultOpenAiEnabledFromEnv(consultEnv())) {
@@ -805,7 +805,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       }
       return explicit.ok ? explicit : { ...explicit, status: 400 as const };
     }
-    const astra = resolveTemplateModel({ provider: "codex", model: "astra", roles: currentModelRoles(deps) });
+    const astra = resolveTemplateModel({ provider: "codex", model: "astra", roles: await currentModelRoles(deps) });
     const resolved = resolveConsultApiTarget({
       roleTitle: readConsultIntakeRequest(body)?.values.role_title ?? null,
       env: consultEnv(),
@@ -1203,7 +1203,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
           now: () => Date.now(),
           resolveChildSpec: async () => {
             const template = await deps.delegation.findTemplateByCallName("sol-mid");
-            const role = deps.modelRoles?.find("codex","sol");
+            const role = await deps.modelRoles?.find("codex","sol");
             return { ...ASTRA_WITH_SIDECAR_PROFILE.child,model:template?.model ?? role?.modelId ?? ASTRA_WITH_SIDECAR_PROFILE.child.model };
           },
         }
@@ -1837,7 +1837,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       const launchProvider = forumLaunchProvider({ targetProvider: tpl.target_provider, consultConfined: false });
       // テンプレの役割名 (astra / sol 等) を role map でモデル ID へ (委託経路と同じ、 MRM-TPL-01)。
       // 役割名のまま `--model astra` で起動すると Codex が model_not_found で止まる。
-      const roleResolution = resolveTemplateModel({ provider: launchProvider, model: modelInput, roles: currentModelRoles(deps) });
+      const roleResolution = resolveTemplateModel({ provider: launchProvider, model: modelInput, roles: await currentModelRoles(deps) });
       if (!roleResolution.ok) return c.json({ error: roleResolution.error }, 400);
       // 論理 provider (gemma4-12 等) → 実 spawn に解決 (delegation invoke と同じ写像)。
       const spawn = resolveDelegationSpawn(launchProvider, roleResolution.model);
@@ -1933,7 +1933,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // model 指定 → resolveDelegationSpawn で `--model` 引数 / LICTOR_LOCAL_MODEL env に解決。
     const modelInput = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
     // 役割名 (astra 等) の直接指定もモデル ID へ解決する (MRM-TPL-01)。 明示 ID はそのまま通る。
-    const directRole = resolveTemplateModel({ provider, model: modelInput, roles: currentModelRoles(deps) });
+    const directRole = resolveTemplateModel({ provider, model: modelInput, roles: await currentModelRoles(deps) });
     if (!directRole.ok) return c.json({ error: directRole.error }, 400);
     const resolved = resolveDelegationSpawn(provider, directRole.model);
     const directOptions = isPlainObject(body.options) ? (body.options as Record<string, unknown>) : {};

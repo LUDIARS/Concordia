@@ -74,7 +74,7 @@ describe("/v1/chat", () => {
     });
 
     expect(r.status).toBe(200);
-    expect(env.tasks.pull("s2")).toHaveLength(0);
+    expect(await env.tasks.pull("s2")).toHaveLength(0);
   });
 
   it("reply attaches in_reply_to", async () => {
@@ -147,7 +147,7 @@ describe("/v1/sessions/:id/pending-tasks", () => {
     });
 
     // tasks.enqueue で対象 session 宛に 1 件 enqueue
-    env.tasks.enqueue({ session_id: "s1", kind: "stat-collect", payload: {} });
+    await env.tasks.enqueue({ session_id: "s1", kind: "stat-collect", payload: {} });
 
     // 1 回目: task が 1 件返る
     const r1 = await env.app.request("/v1/sessions/s1/pending-tasks");

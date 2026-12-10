@@ -62,9 +62,9 @@ function compareForQueue(a: PrRecordRow, b: PrRecordRow): number {
   return b.updated_at - a.updated_at;
 }
 
-export function buildPrQueue(repo: PrRecordsRepo, mergedRecentLimit = 10): PrQueueResult {
-  const active = repo.listActive();
-  const mergedRecent = repo.listRecentlyMerged(mergedRecentLimit);
+export async function buildPrQueue(repo: PrRecordsRepo, mergedRecentLimit = 10): Promise<PrQueueResult> {
+  const active = await repo.listActive();
+  const mergedRecent = await repo.listRecentlyMerged(mergedRecentLimit);
 
   const grouped: PrQueueResult["grouped"] = {
     ready: [],

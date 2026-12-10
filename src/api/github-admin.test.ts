@@ -14,11 +14,11 @@ function config(repoSecrets: Record<string, string> = {}): GithubWorkflowConfig 
     baseBranch: () => "main",
     fixCallName: () => "github-issue-fix",
     webhookSecret: () => "never-return-this-secret",
-    setWebhookSecret: () => {},
-    clearWebhookSecret: () => {},
+    setWebhookSecret: async () => {},
+    clearWebhookSecret: async () => {},
     repoWebhookSecret: forRepo,
-    setRepoWebhookSecret: () => {},
-    clearRepoWebhookSecret: () => {},
+    setRepoWebhookSecret: async () => {},
+    clearRepoWebhookSecret: async () => {},
     hasRepoWebhookSecret: (repoOrigin: string) => forRepo(repoOrigin) !== null,
   };
 }
@@ -89,10 +89,10 @@ describe("PUT/DELETE /v1/admin/github/webhook-secret", () => {
     const app = githubAdminRouter({
       config: {
         ...config(),
-        setWebhookSecret: () => calls.push(["set:shared", null]),
-        clearWebhookSecret: () => calls.push(["clear:shared", null]),
-        setRepoWebhookSecret: (repoOrigin: string) => calls.push(["set:repo", repoOrigin]),
-        clearRepoWebhookSecret: (repoOrigin: string) => calls.push(["clear:repo", repoOrigin]),
+        setWebhookSecret: async () => { calls.push(["set:shared", null]); },
+        clearWebhookSecret: async () => { calls.push(["clear:shared", null]); },
+        setRepoWebhookSecret: async (repoOrigin: string) => { calls.push(["set:repo", repoOrigin]); },
+        clearRepoWebhookSecret: async (repoOrigin: string) => { calls.push(["clear:repo", repoOrigin]); },
       },
       optedInProjects: () => [],
     });
@@ -149,8 +149,8 @@ describe("PUT/DELETE /v1/admin/github/webhook-secret", () => {
     const app = githubAdminRouter({
       config: {
         ...config(),
-        setWebhookSecret: (secret: string) => written.push(["shared", secret]),
-        setRepoWebhookSecret: (repoOrigin: string, secret: string) => written.push([repoOrigin, secret]),
+        setWebhookSecret: async (secret: string) => { written.push(["shared", secret]); },
+        setRepoWebhookSecret: async (repoOrigin: string, secret: string) => { written.push([repoOrigin, secret]); },
       },
       optedInProjects: () => [],
     });

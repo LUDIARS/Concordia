@@ -96,8 +96,8 @@ export function githubAdminRouter(deps: GithubAdminRouterDeps): Hono {
     }
     const secret = parsed.data.secret ?? randomBytes(24).toString("base64url");
     try {
-      if (repo) deps.config.setRepoWebhookSecret(repo, secret);
-      else deps.config.setWebhookSecret(secret);
+      if (repo) await deps.config.setRepoWebhookSecret(repo, secret);
+      else await deps.config.setWebhookSecret(secret);
     } catch {
       return c.json({ error: "secret_store_unavailable" }, 503);
     }
@@ -105,14 +105,14 @@ export function githubAdminRouter(deps: GithubAdminRouterDeps): Hono {
     return c.json({ ok: true, secret: parsed.data.secret ? null : secret });
   });
 
-  app.delete("/webhook-secret", (c) => {
+  app.delete("/webhook-secret", async (c) => {
     // ?repo=owner/name でリポジトリ別だけを消す。 省略時は共通 secret。
     const raw = c.req.query("repo")?.trim();
     const repo = raw ? ownerRepoOrNull(raw) : null;
     if (raw && repo === null) return c.json({ error: "invalid_repo" }, 400);
     try {
-      if (repo) deps.config.clearRepoWebhookSecret(repo);
-      else deps.config.clearWebhookSecret();
+      if (repo) await deps.config.clearRepoWebhookSecret(repo);
+      else await deps.config.clearWebhookSecret();
       return c.json({ ok: true });
     } catch {
       return c.json({ error: "secret_store_unavailable" }, 503);

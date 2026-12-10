@@ -13,7 +13,7 @@ function ports(overrides: Partial<FollowupSnapshotPorts> = {}): FollowupSnapshot
       { sessionId: "s", headRef: "feat/x", status: "open", checkStatus: "running" },
       { sessionId: "other", headRef: "feat/x", status: "open", checkStatus: "test_ok" },
     ],
-    githubPrs: () => [],
+    githubPrs: async () => [],
     delegations: () => [{ status: "running" }],
     ...overrides,
   };

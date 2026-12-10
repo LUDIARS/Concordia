@@ -29,9 +29,9 @@ export function processesRouter(deps: ProcessesApiDeps): Hono {
   const app = new Hono();
 
   // GET /v1/processes  — 一覧 (?status= / ?repo_path=)
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const q = c.req.query();
-    const list = deps.repo.list({
+    const list = await deps.repo.list({
       status: (q.status as ProcessRow["status"]) || undefined,
       repo_path: q.repo_path || undefined,
     });
@@ -53,11 +53,11 @@ export function processesRouter(deps: ProcessesApiDeps): Hono {
   });
 
   // GET /v1/processes/:name  — 詳細 + 直近ログ
-  app.get("/:name", (c) => {
+  app.get("/:name", async (c) => {
     const name = c.req.param("name");
-    const row = deps.repo.find(name);
+    const row = await deps.repo.find(name);
     if (!row) return c.json({ error: "not_found" }, 404);
-    const logs = deps.repo.recentLogs(name, { limit: 50 });
+    const logs = await deps.repo.recentLogs(name, { limit: 50 });
     return c.json({
       process: { ...serializeProcess(row), live: deps.manager.isRunning(name) },
       recent_logs: logs,
@@ -76,14 +76,14 @@ export function processesRouter(deps: ProcessesApiDeps): Hono {
   });
 
   // GET /v1/processes/:name/logs?since_ts=&level=&limit=
-  app.get("/:name/logs", (c) => {
+  app.get("/:name/logs", async (c) => {
     const name = c.req.param("name");
-    if (!deps.repo.find(name)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(name)) return c.json({ error: "not_found" }, 404);
     const q = c.req.query();
     const since = q.since_ts ? Number(q.since_ts) : undefined;
     const level = q.level ? (q.level as "error" | "warn" | "info") : undefined;
     const limit = q.limit ? Number(q.limit) : undefined;
-    const logs = deps.repo.recentLogs(name, {
+    const logs = await deps.repo.recentLogs(name, {
       since_ts: Number.isFinite(since!) ? since : undefined,
       level,
       limit: Number.isFinite(limit!) ? limit : undefined,
@@ -92,16 +92,16 @@ export function processesRouter(deps: ProcessesApiDeps): Hono {
   });
 
   // GET /v1/processes/:name/stream  — SSE で当該プロセスのログのみ
-  app.get("/:name/stream", (c) => {
+  app.get("/:name/stream", async (c) => {
     const name = c.req.param("name");
-    if (!deps.repo.find(name)) return c.json({ error: "not_found" }, 404);
+    if (!await deps.repo.find(name)) return c.json({ error: "not_found" }, 404);
     return streamSSE(c, async (stream) => {
       const id0 = Math.floor(Date.now() / 1000);
       let counter = id0;
       let closed = false;
 
       // 接続直後に直近ログを backfill (新→古→新の順で送り出すため reverse).
-      const backfill = deps.repo.recentLogs(name, { limit: 100 });
+      const backfill = await deps.repo.recentLogs(name, { limit: 100 });
       for (const l of backfill) {
         counter += 1;
         await stream.writeSSE({

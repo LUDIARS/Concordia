@@ -28,7 +28,7 @@ describe("submittedPrStateReader (TB-MERGED の正本照会)", () => {
       "LUDIARS/Concordia#12": { state: "merged" },
       "LUDIARS/Concordia#13": { state: "closed" },
     };
-    const prs = { findByKey: (origin: string, number: number) => (rows[`${origin}#${number}`] ?? null) as unknown as PrRecordRow | null };
+    const prs = { findByKey: async (origin: string, number: number) => (rows[`${origin}#${number}`] ?? null) as unknown as PrRecordRow | null };
     const read = submittedPrStateReader({ prs });
     expect(await read("https://github.com/LUDIARS/Concordia/pull/12")).toBe("merged");
     expect(await read("LUDIARS/Concordia#12")).toBe("merged");

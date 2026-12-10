@@ -50,7 +50,7 @@ describe("withNeedsHumanNotice", () => {
 function makeEnv() {
   const db = makeTestDb();
   const repo = new SessionsRepo(testDbPort(db));
-  const tasks = new TasksRepo(db);
+  const tasks = new TasksRepo(testDbPort(db));
   const chat = new ChatRepo(testDbPort(db));
   // template renderer = LLM 非使用 (テストで実 API/CLI を叩かない).
   const config = { ...loadConfig({}) };
@@ -192,7 +192,7 @@ describe("runSessionEndFlow", () => {
     await runSessionEndFlow(env, ended);
     await waitForReport(env.repo, "s4");
 
-    const pulled = env.tasks.pull("s4");
+    const pulled = await env.tasks.pull("s4");
     expect(pulled.length).toBe(0);
   });
 

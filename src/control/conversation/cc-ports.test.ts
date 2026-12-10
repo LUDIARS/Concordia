@@ -27,7 +27,7 @@ function build() {
     } as unknown as DelegationRepo,
     delegationService: { invoke } as never,
     pendingQuestions: { listUnanswered: async (id: string) => (id === "s1" ? [{} as never] : []) },
-    prs: { list: () => [{} as never, {} as never] },
+    prs: { list: async () => [{} as never, {} as never] },
     buildThreadTrigger: (guild, thread) => `discord-forum:${guild}:${thread}`,
     now: () => 5_000,
   });

@@ -59,17 +59,17 @@ export function currentRoleSeedModels(): readonly CreateModelInput[] {
   return CURRENT_ROLE_MODELS;
 }
 
-export function seedModelCatalog(repo: ModelCatalogRepo): void {
+export async function seedModelCatalog(repo: ModelCatalogRepo): Promise<void> {
   // 既存 catalog には現行の行だけを追加する (ユーザが消した通常 seed を毎 boot で復活させない)。
-  const rows = repo.list({ includeInactive: true });
+  const rows = await repo.list({ includeInactive: true });
   const models = rows.length > 0 ? CURRENT_ROLE_MODELS : SEED_MODELS;
   for (const m of models) {
-    repo.upsert(m);
+    await repo.upsert(m);
   }
   if (rows.length > 0) {
     for (const patch of RETIRED_MODEL_PATCHES) {
       if (rows.some((row) => row.provider === patch.provider && row.model_id === patch.model_id)) {
-        repo.upsert(patch);
+        await repo.upsert(patch);
       }
     }
   }

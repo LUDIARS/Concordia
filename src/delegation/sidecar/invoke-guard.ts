@@ -47,8 +47,8 @@ export async function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request
   const parent = await ports.findSession(parentId);
   if (!parent || !isSidecarParentMetadata(parent.metadata)) return { kind: "not_sidecar" };
 
-  const reject = (status: 400 | 409, code: string, detail: string, extra: Partial<Extract<SidecarInvokeGuardResult, { kind: "reject" }>> = {}) => {
-    ports.records.recordInvokeEvent({
+  const reject = async (status: 400 | 409, code: string, detail: string, extra: Partial<Extract<SidecarInvokeGuardResult, { kind: "reject" }>> = {}) => {
+    await ports.records.recordInvokeEvent({
       parentSessionId: parentId,
       requestKey: null,
       runId: null,
@@ -73,7 +73,7 @@ export async function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request
     requestedCallName: request.call_name,
     childTemplate,
     packet,
-    childRuns: childRunFacts(parentRuns, ports.records.listInvokeEvents(parentId, 500)),
+    childRuns: childRunFacts(parentRuns, await ports.records.listInvokeEvents(parentId, 500)),
     parentBranch: parent.branch,
     requestedOverride: request.overrides ?? null,
   });
@@ -105,11 +105,11 @@ export async function guardSidecarInvoke(ports: SidecarInvokeGuardPorts, request
 }
 
 /** 起動結果を記録する。 run が作れなかった場合も残し、再試行の数え漏れを防ぐ。 */
-export function recordSidecarLaunch(
+export async function recordSidecarLaunch(
   ports: Pick<SidecarInvokeGuardPorts, "records" | "now">,
   input: { parentSessionId: string; requestKey: string; runId: string | null; error: string | null },
-): void {
-  ports.records.recordInvokeEvent({
+): Promise<void> {
+  await ports.records.recordInvokeEvent({
     parentSessionId: input.parentSessionId,
     requestKey: input.requestKey,
     runId: input.runId,

@@ -94,7 +94,7 @@ async function handleLinePush(c: Context, deps: ResolvedPushDeps): Promise<Respo
   if (!accessToken) return respond(jsonResponse({ error: "line_channel_not_configured" }, 503));
   if (!deps.ledger.take(service, now)) return respond(jsonResponse({ error: "rate_limited" }, 429));
 
-  const talks = selectPushTalks(deps.talkLinks.list(), channel, service);
+  const talks = selectPushTalks(await deps.talkLinks.list(), channel, service);
   fields.talks = talks.length;
   const result = pushToTalks(deps, channel, service, accessToken, request, talks, fields);
   deps.ledger.remember(memoKey, now, result);

@@ -89,7 +89,7 @@ describe("collectWalkMaterials", () => {
   it("collects specs per repo and merges PR/case sources", async () => {
     const materials = await collectWalkMaterials({
       workspaceRoots: [root],
-      recentlyMergedPrs: () => [{ repo_origin: "LUDIARS/Gamma", number: 12, title: "fix" }],
+      recentlyMergedPrs: async () => [{ repo_origin: "LUDIARS/Gamma", number: 12, title: "fix" }],
       directorCases: () => [{ project: "Delta", title: "目標", goal: "遊びを増やす" }],
     });
     const repos = new Set(materials.map((m) => m.repo));

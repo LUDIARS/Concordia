@@ -21,7 +21,7 @@ import { createLinePushHandler, type LinePushOptions } from "./push-route.js";
 import { relayLineWebhook, type RelayInput, type RelayOutcome } from "./relay.js";
 import type { LineReply } from "./replies.js";
 import { createLineReplySender, type LineReplySender } from "./reply-client.js";
-import { leftTalks, routeLineEvents, type LineEvent } from "./routing.js";
+import { leftTalks, routeLineEvents, talkOf, type LineEvent, type TalkLink } from "./routing.js";
 import { verifyLineSignature } from "./signature.js";
 import { MemoryLineTalkLinkStore, type LineTalkLinkStore } from "./talk-links.js";
 import { channelServices, type LineWebhookTarget } from "./targets.js";
@@ -103,7 +103,13 @@ async function handleLineWebhook(c: Context, deps: ResolvedDeps): Promise<Respon
   if (!payload) return respond(jsonResponse({ error: "invalid_body" }, 400));
   fields.events = payload.events.length;
 
-  const deliveries = routeLineEvents(payload.events, services, (talkId) => deps.talkLinks.forTalk(channel, talkId));
+  // 振り分けは同期なので、 届いたトークの紐付けを先に引いておく。
+  const linksByTalk = new Map<string, TalkLink[]>();
+  for (const event of payload.events) {
+    const talk = talkOf(event);
+    if (talk && !linksByTalk.has(talk.id)) linksByTalk.set(talk.id, await deps.talkLinks.forTalk(channel, talk.id));
+  }
+  const deliveries = routeLineEvents(payload.events, services, (talkId) => linksByTalk.get(talkId) ?? []);
   fields.deliveries = deliveries.length;
   const results = deliveries.length === 0 ? [] : await dispatchDeliveries(deliveries, {
     channel,
@@ -115,7 +121,7 @@ async function handleLineWebhook(c: Context, deps: ResolvedDeps): Promise<Respon
     now: deps.now ?? Date.now,
   });
   // ボットが抜けたトークの紐付けは、 サービスへ知らせた後に消す。
-  for (const talk of leftTalks(payload.events)) deps.talkLinks.clearTalk(channel, talk.id);
+  for (const talk of leftTalks(payload.events)) await deps.talkLinks.clearTalk(channel, talk.id);
 
   fields.upstream = results.map((result) => ({ service: result.delivery.service.name, status: result.status, reason: result.reason }));
   if (results.length > 0 && !results.some((result) => result.ok)) {

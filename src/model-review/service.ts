@@ -40,7 +40,7 @@ export class GeniusModelReviewService implements ModelReviewPort {
     const hits = cards.filter((card) => card.score >= scoreMin);
     if (hits.length === 0) return { status: "miss", reason: "genius-no-hit" };
 
-    const models = this.deps.models.list()
+    const models = (await this.deps.models.list())
       .filter((row) => row.provider === input.provider || row.provider === "any")
       .map((row) => row.model_id);
     if (input.currentModel && !models.includes(input.currentModel)) models.push(input.currentModel);

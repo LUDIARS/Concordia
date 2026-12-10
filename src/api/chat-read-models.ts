@@ -146,7 +146,7 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
           .filter((t) => t.status === "pending")
           .map((t) => ({ task_text: t.task_text })),
         doneCount: taskRows.filter((t) => t.status === "completed").length,
-        concordiaPending: deps.tasksRepo.countUndeliveredForSession(sessionId),
+        concordiaPending: await deps.tasksRepo.countUndeliveredForSession(sessionId),
         delegatedChildren: (await deps.delegationRepo.listRunsByParentSession(sessionId, 8))
           .map(projectDelegatedChildRun),
         cache,
@@ -213,7 +213,7 @@ export function makeChatReadModel(deps: ChatReadModelDeps): ChatReadModel {
       } satisfies MonitorSnapshot;
     },
     async getPrQueueSnapshot(options) {
-      const queue = buildPrQueue(deps.prRecordsRepo);
+      const queue = await buildPrQueue(deps.prRecordsRepo);
       // 描画は同期のまま、 作成者のチャンネルだけ先に引く。
       const channels = new Map<string, string | null>();
       for (const row of [...queue.queue, ...queue.grouped.merged_recent]) {

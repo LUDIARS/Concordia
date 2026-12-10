@@ -20,14 +20,14 @@ export interface ReleaseTestingClaimsInput {
  * API、confirm flow、session 終了時解放のどの入口でも投稿漏れを起こさないため、
  * TestingClaimsRepo を直接操作せずこの関数を使う。
  */
-export function openTestingClaim(
+export async function openTestingClaim(
   repo: TestingClaimsRepo,
   input: OpenTestingClaimInput,
 ): ReturnType<TestingClaimsRepo["claim"]> {
-  const replaced = repo.listActive(input.now).filter(
+  const replaced = (await repo.listActive(input.now)).filter(
     (claim) => claim.session_id === input.sessionId && claim.service === input.service,
   );
-  const result = repo.claim({
+  const result = await repo.claim({
     service: input.service,
     session_id: input.sessionId,
     branch: input.branch,
@@ -55,15 +55,15 @@ export function openTestingClaim(
  * active な claim を解放し、解放できた各 claim を個別イベントとして公開する。
  * TTL 超過済みの残骸は利用者向け現況ではないため投稿対象にしない。
  */
-export function releaseTestingClaims(
+export async function releaseTestingClaims(
   repo: TestingClaimsRepo,
   input: ReleaseTestingClaimsInput,
-): number {
-  const active = repo.listActive(input.now).filter(
+): Promise<number> {
+  const active = (await repo.listActive(input.now)).filter(
     (claim) => claim.session_id === input.sessionId &&
       (input.service == null || claim.service === input.service),
   );
-  const released = repo.release(input.sessionId, input.service ?? null, input.now);
+  const released = await repo.release(input.sessionId, input.service ?? null, input.now);
   for (const claim of active) emitReleased(claim, input.now);
   return released;
 }

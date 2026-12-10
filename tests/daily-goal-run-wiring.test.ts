@@ -34,7 +34,7 @@ async function setup() {
   const settings = new Map<string, string>();
   const judge = { result: { ok: true, raw: { verdict: "on_track", reason: "順調", acceptance: [] } } as JudgeResult, calls: 0 };
   const runtime = createDailyGoalRuntime({
-    db: testDbPort(db), sessions, prs: new PrRecordsRepo(db), projectCodes, staff: new StaffRepo(testDbPort(db)),
+    db: testDbPort(db), sessions, prs: new PrRecordsRepo(testDbPort(db)), projectCodes, staff: new StaffRepo(testDbPort(db)),
     taskStore: () => ({ findByRelativePath: async () => ({ status: "pending" }), findForProject: async () => [] }) as never,
     settings: { get: (key: string) => settings.get(key) ?? null },
     isEnabled: () => true,

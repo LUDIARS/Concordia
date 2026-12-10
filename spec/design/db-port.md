@@ -524,6 +524,25 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 - 相談の受付の控えは、Discord の受付 (フォーラム・スラッシュコマンド・個別相談) が bot の口で作り、相談 API の起動 (core) が
   注入された repo で 1 回だけ使う (使った印を付けられた要求だけが通る)。`currentDb()` で開いていた所は無くなった。
 
+### 13.4 タスクの待ち行列・プロセス・統計・PR の記録・Web Push・モデルの一覧と役割・委託の sidecar・Revisor と GitHub の設定・LINE のトークの紐付け・テストの交通整備
+
+- `TasksRepo`・`ProcessesRepo`・`StatsRepo`・`PrRecordsRepo`・`WebPushRepo`・`ModelCatalogRepo`・`ModelRoleRepo`・委託の sidecar の
+  記録 (`records-repo`・`lifecycle-repo`)・`TestingClaimsRepo`・LINE のトークの紐付け (`SqliteLineTalkLinkStore`) を口へ移した。
+- 読んでから書く所は 1 つの書き込みのトランザクションにした: 待ち行列の取り出し (`pull`)・再試行への戻し・種類ごとの破棄、
+  PR の記録の統計からの更新と突き合わせ、モデルの一覧の追加と更新、役割の採用 (`adopt`) と日ごとの担当の取得 (`claim`)、
+  sidecar の予約と結果、テストの交通整備の宣言 (`claim`)、LINE の紐付けと既定の相手。役割の採用に合わせてテンプレートの
+  モデルを書き換える処理 (`followRoleModels`) は、採用と同じトランザクションの中で行う。
+- `lastInsertRowid` で id を得ていた所は `INSERT … RETURNING *` にした。
+- Revisor と GitHub の設定 (`revisor_config`・`github_config`) は kv の写し (`kvConfigTable`) に載せた。読み取りは写しから同期で返し、
+  書き込みは DB に行ってから写しへ当てる。本体と chat-worker は写しを読み終えてから使い始める。旧い平文の webhook secret を
+  暗号化して置き直す所は、読み取りを同期のまま保つため裏で行い、その間に値が変わっていれば置き直さない (`compareAndSwap`)。
+- 役割からモデルへの対応表 (`createRoleMapSource`) と PR の待ち行列 (`buildPrQueue`) は Promise を返す。LINE の webhook の
+  振り分けは同期の判断のまま残し、届いたトークの紐付けを先に読んでから振り分ける。
+- Web Push の送り手 (`WebPushService`) は購読を読み終えてから作る (`WebPushService.create`)。
+- 同期のまま残したもの: 意思決定の記録 (`@ludiars/blackbox` の `makeSqliteBlackBox`・規則の置き場・判断の台帳) は外部の
+  ライブラリの同期のインタフェースなので、委託の effort・ハーネスの判断・完了の判断・判断の索引は従来の DB のまま。C-7 の前に
+  ライブラリ側に非同期の置き場が要る。DB の保守 (夜間の VACUUM・WAL の見張り) は DB のファイルそのものを扱うので口の外。
+
 ## 14. 組織キーの予算 (F18 の B12 の前半) で移したもの
 
 組織キー予算 ([組織キー予算](../feature/org-key-budget.md)) の保存・管理・見回り・掃除と、止めた依頼者の印を口へ移した。

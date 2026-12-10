@@ -167,9 +167,9 @@ async function main(): Promise<void> {
   const db = legacySqliteDatabase(dbPort);
   const sessions = new SessionsRepo(dbPort);
   const chat = new ChatRepo(dbPort);
-  const tasks = new TasksRepo(db);
+  const tasks = new TasksRepo(dbPort);
   const sessionTaskRecords = new SessionTaskRecordsRepo(dbPort);
-  const prs = new PrRecordsRepo(db);
+  const prs = new PrRecordsRepo(dbPort);
   const discordConfig = makeDiscordConfigRepo(dbPort);
   // 設定の表 (schema_meta / discord_config / slack_config) は写しから同期で読む。 別のプロセスの書き込みは 5 秒おきに読み直す。
   const settingsStore = new PortSettingsStore(dbPort);
@@ -186,7 +186,8 @@ async function main(): Promise<void> {
     keyFile: join(process.cwd(), "concordia.secret.key"),
   });
   // Revisor workflow token は本体と同じ DB (revisor_config) を読む。 env は読まない。
-  const revisorConfigRepo = makeRevisorConfigRepo(db);
+  const revisorConfigRepo = makeRevisorConfigRepo(dbPort);
+  await revisorConfigRepo.ready;
   const resolveRevisorToken = () => resolveRevisorWorkflowToken(revisorConfigRepo, secretBox);
   const workspaceRoot = cfg.workspaceRoot || cfg.spawnDefaultCwd;
   const adminState = new AdminState(settingsStore, {
@@ -283,7 +284,7 @@ async function main(): Promise<void> {
   const delegationService = new DelegationService({ refuseLaunch: personalContractDelegationGate,
     modelQuota: collectDelegationModelQuota,
     agyClaudeRemainingPct: () => collectAgyClaudeRemainingPct(),
-    roleMap: createRoleMapSource(db),
+    roleMap: createRoleMapSource(dbPort),
     repo: delegationRepo,
     injectManual: async (kind) => (await injectManualsRepo.get(kind))?.content ?? null,
     majorInject: majorInjectEditor.resolve,
@@ -335,7 +336,7 @@ async function main(): Promise<void> {
     chatRepo: chat,
     // 指定チャンネルの発言とお知らせをサービスへ中継し、 お知らせへの応答は LINE へ push する
     // (spec/feature/discord-chat-relay.md)。 子会社 runtime とも共有する。
-    discordChatRelay: createDiscordChatRelayFromStore(adminState.store, { talkLinks: new SqliteLineTalkLinkStore(db) }),
+    discordChatRelay: createDiscordChatRelayFromStore(adminState.store, { talkLinks: new SqliteLineTalkLinkStore(dbPort) }),
     sessionsRepo: sessions,
     gatewayPool: discordGatewayPool,
     revisorTestWorkflow: createRevisorTestWorkflowClient(

@@ -118,8 +118,8 @@ function isValidRepositoryFilter(repository: string): boolean {
 export function prsRouter(deps: PrsApiDeps): Hono {
   const app = new Hono();
 
-  app.get("/", (c) => {
-    const q = buildPrQueue(deps.prs);
+  app.get("/", async (c) => {
+    const q = await buildPrQueue(deps.prs);
     const repo = (c.req.query("repo") ?? "").trim();
     const author = (c.req.query("author") ?? "").trim();
     if (!repo && !author) return c.json(q);
@@ -147,8 +147,8 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     return c.json(filtered);
   });
 
-  app.get("/digest", (c) => {
-    const q = buildPrQueue(deps.prs);
+  app.get("/digest", async (c) => {
+    const q = await buildPrQueue(deps.prs);
     return c.json({ markdown: renderPrQueueMarkdown(q) });
   });
 
@@ -343,7 +343,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const scope = await decideProjectMergeAuthorization({
       localPrRepository: targetPr?.repository ?? null,
       isRegisteredProject: (origin) => deps.managedProjects!.isRegisteredProject(origin),
-      isTeamRepo: (origin) => deps.managedProjects!.isTeamRepo?.(origin) ?? false,
+      isTeamRepo: async (origin) => await deps.managedProjects!.isTeamRepo?.(origin) ?? false,
     });
     if (!scope.allowed) {
       log.warn(
@@ -518,7 +518,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     }));
   });
 
-  app.get("/list", (c) => {
+  app.get("/list", async (c) => {
     const stateRaw = (c.req.query("state") ?? "").trim();
     const states = stateRaw
       ? stateRaw.split(",").map((s) => s.trim()).filter((s): s is PrState => VALID_STATES.includes(s as PrState))
@@ -527,7 +527,7 @@ export function prsRouter(deps: PrsApiDeps): Hono {
     const author = (c.req.query("author") ?? "").trim() || undefined;
     const limitRaw = Number(c.req.query("limit") ?? "");
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.floor(limitRaw) : undefined;
-    const items = deps.prs.list({ states, repo_origin: repo, author_session_id: author, limit });
+    const items = await deps.prs.list({ states, repo_origin: repo, author_session_id: author, limit });
     return c.json({ items });
   });
 

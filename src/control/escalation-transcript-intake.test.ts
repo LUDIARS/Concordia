@@ -28,7 +28,7 @@ function makeDeps(db: Database.Database) {
   return {
     sessions: new SessionsRepo(testDbPort(db)),
     escalations: new EscalationRepo(testDbPort(db)),
-    tasks: new TasksRepo(db),
+    tasks: new TasksRepo(testDbPort(db)),
     transcriptLogs,
   };
 }
@@ -129,7 +129,7 @@ describe("escalation transcript intake", () => {
     expect(await result).toEqual({ started: ["rescuer"], ended: ["rescuer"] });
     expect(await deps.escalations.isEscalated("rescuer")).toBe(false);
     // 停止 claim は取り込みの解除で取り下げられ、 遅れて配送されない。
-    expect(deps.tasks.pull("peer", 10)).toHaveLength(0);
+    expect(await deps.tasks.pull("peer", 10)).toHaveLength(0);
   });
 
   it("does not stop peers for a declaration whose release is in the same batch", async () => {
@@ -156,7 +156,7 @@ describe("escalation transcript intake", () => {
 
     // 記録は残るが、 終わった停止で peer を止めることはしない。
     expect(await deps.escalations.listBySession("rescuer")).toHaveLength(1);
-    expect(deps.tasks.pull("peer", 10)).toHaveLength(0);
+    expect(await deps.tasks.pull("peer", 10)).toHaveLength(0);
   });
 
   it("skips declarations from sessions that no longer exist", async () => {

@@ -137,10 +137,10 @@ export async function startEscalation(
     // 同じ停止期間で二重に積まない。 ただし残っているのは別のエスカレーションの
     // claim かもしれないので、 中身を今の理由へ差し替える (古い理由のまま残すと、
     // 受け手が「どの停止で止まっているか」 を読み違える)。
-    if (deps.tasks.hasUndelivered(target.id, STOP_CLAIM_KIND)) {
-      deps.tasks.discardByKind(STOP_CLAIM_KIND, [target.id]);
+    if (await deps.tasks.hasUndelivered(target.id, STOP_CLAIM_KIND)) {
+      await deps.tasks.discardByKind(STOP_CLAIM_KIND, [target.id]);
     }
-    deps.tasks.enqueue({
+    await deps.tasks.enqueue({
       session_id: target.id,
       kind: STOP_CLAIM_KIND,
       payload,
@@ -175,7 +175,7 @@ export async function endEscalation(
   const stillEscalated = await deps.escalations.listEscalatedSessionIds();
   const withdrawn = stillEscalated.length > 0
     ? 0
-    : deps.tasks.discardByKind(STOP_CLAIM_KIND);
+    : await deps.tasks.discardByKind(STOP_CLAIM_KIND);
 
   return { event, withdrawn_claims: withdrawn };
 }

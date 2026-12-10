@@ -26,7 +26,7 @@ export function submittedPrStateReader(deps: SubmittedPrStateDeps): (pr: string)
 async function readState(deps: SubmittedPrStateDeps, pr: string): Promise<SubmittedPrState> {
   const github = parseGithubPr(pr);
   if (github) {
-    const row = deps.prs?.findByKey(github.repoOrigin, github.number);
+    const row = await deps.prs?.findByKey(github.repoOrigin, github.number);
     if (!row) return "unknown";
     return row.state === "merged" ? "merged" : "unmerged";
   }

@@ -28,11 +28,11 @@ export interface EvidenceRevisorPr { id: string; number: number; status: string;
 
 export interface EvidenceAdapterDeps {
   session(sessionId: string): Awaitable<EvidenceSession | null>;
-  prsBySession(sessionId: string): EvidencePr[];
+  prsBySession(sessionId: string): Promise<EvidencePr[]>;
   revisorByBranch?(repository: string, branch: string): Promise<EvidenceRevisorPr | null>;
   /** プロジェクトの repo (repoPath) の origin (owner/repo)。 未登録なら null。 */
   repoOrigin?(repoPath: string): string | null;
-  prsByRepo?(repoOrigin: string): EvidencePr[];
+  prsByRepo?(repoOrigin: string): Promise<EvidencePr[]>;
   /** Revisor local PR のうち、 その repository のもの。 */
   revisorByRepository?(repository: string): Promise<EvidenceRevisorPr[]>;
   taskStatus(repoPath: string, reference: string): Promise<{ status: string } | null>;
@@ -103,7 +103,7 @@ export function createEvidenceAdapter(deps: EvidenceAdapterDeps): EvidencePort {
     let origin: string | null = null;
     try { origin = deps.repoOrigin?.(goal.repoPath) ?? null; } catch { /* treated as unknown origin below */ }
     if (!origin) { unavailable.push("pr_records"); return; }
-    try { items.push(...prEvidence(deps.prsByRepo?.(origin) ?? [], since)); } catch { unavailable.push("pr_records"); }
+    try { items.push(...prEvidence((await deps.prsByRepo?.(origin)) ?? [], since)); } catch { unavailable.push("pr_records"); }
     if (!deps.revisorByRepository) return;
     try {
       for (const pr of await deps.revisorByRepository(origin)) {
@@ -127,7 +127,7 @@ export function createEvidenceAdapter(deps: EvidenceAdapterDeps): EvidencePort {
         } catch { unavailable.push("git"); }
       } else if (goal.sessionId) unavailable.push("git");
       if (goal.sessionId) {
-        try { items.push(...prEvidence(deps.prsBySession(goal.sessionId), since)); } catch { unavailable.push("pr_records"); }
+        try { items.push(...prEvidence(await deps.prsBySession(goal.sessionId), since)); } catch { unavailable.push("pr_records"); }
         if (deps.revisorByBranch && session?.repo_origin && session.branch) {
           try {
             const pr = await deps.revisorByBranch(session.repo_origin, session.branch);

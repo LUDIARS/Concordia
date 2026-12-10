@@ -487,9 +487,10 @@ export class DelegationRepo {
   }
 
   // ── runs ──────────────────────────────────────────────────
-  async followRoleModels(before: { provider: string; role: string; modelId: string }, next: { modelId: string }): Promise<void> {
+  /** tx を渡すと呼ぶ側の書き込みのトランザクションの中で書く。 */
+  async followRoleModels(before: { provider: string; role: string; modelId: string }, next: { modelId: string }, tx: DbQueryable = this.db): Promise<void> {
     if (before.provider !== "codex" || before.role !== "sol") return;
-    await this.db.exec(
+    await tx.exec(
       "UPDATE delegation_templates SET model=? WHERE id IN (SELECT template_id FROM delegation_model_following WHERE role='sol') AND target_provider='codex' AND model=?",
       [next.modelId, before.modelId],
     );
@@ -873,7 +874,7 @@ export class DelegationRepo {
            SET status = 'blocked', error = ?
          WHERE id = ? AND status IN ('pending', 'spawned', 'running')
       `, [PARTIAL_REQUEUE_CLAIM_ERROR, runId]);
-      return updated.changes === 1 ? findRun(tx, runId) : null;
+      return updated.changes === 1 ? await findRun(tx, runId) : null;
     });
   }
 

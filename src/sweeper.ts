@@ -174,7 +174,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
       now - opts.transcriptRetentionDays * 86400,
     );
     const rulesPurged = await opts.rules.purgeLogsOlderThan(now - opts.rulesLogRetentionDays * 86400);
-    const statsPurged = opts.stats.purgeOlderThan(now - opts.sessionStatsRetentionDays * 86400);
+    const statsPurged = await opts.stats.purgeOlderThan(now - opts.sessionStatsRetentionDays * 86400);
     if (transcriptPurged + sessionMessagesPurged + rulesPurged + statsPurged > 0) {
       log.info(
         { transcriptPurged, sessionMessagesPurged, rulesPurged, statsPurged },
@@ -296,7 +296,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     }
 
     // 4. expired pending_tasks を purge
-    const expired = opts.tasks.purgeExpired(now);
+    const expired = await opts.tasks.purgeExpired(now);
     if (expired > 0) {
       log.info({ expired }, "expired tasks purged");
     }
@@ -304,7 +304,7 @@ export function startSweeper(opts: SweeperOptions): { stop: () => void; runOnce:
     // 5. 配信済だが応答が無い pending_tasks を retry 対象として delivered_at=NULL に戻す.
     //    既定: 5 分応答なしで再送、 最大 3 回まで.
     //    対象 kind は stat-collect だけに絞る (chat 系は応答性 ambiguous なので touch しない).
-    const requeued = opts.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
+    const requeued = await opts.tasks.requeueForRetry({ kinds: ["stat-collect"], now });
     if (requeued.length > 0) {
       log.info({ count: requeued.length, kind: "stat-collect" }, "tasks requeued for retry");
     }

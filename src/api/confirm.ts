@@ -41,7 +41,7 @@ export function confirmRouter(deps: ConfirmApiDeps): Hono {
     const claimant = session_id ?? `confirm:${service}`;
     const now = Math.floor(Date.now() / 1000);
     if (deps.testingClaims) {
-      openTestingClaim(deps.testingClaims, {
+      await openTestingClaim(deps.testingClaims, {
         service,
         sessionId: claimant,
         note: `confirm ${action}`,
@@ -56,7 +56,7 @@ export function confirmRouter(deps: ConfirmApiDeps): Hono {
       return c.json(result, result.ok ? 200 : 409);
     } finally {
       if (deps.testingClaims) {
-        releaseTestingClaims(deps.testingClaims, {
+        await releaseTestingClaims(deps.testingClaims, {
           sessionId: claimant,
           service,
           now: Math.floor(Date.now() / 1000),

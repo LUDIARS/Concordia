@@ -244,7 +244,7 @@ export function startPrReconciler(deps: PrReconcileDeps): PrReconcileHandle {
 
   async function runOnce(): Promise<{ scanned: number; updated: number }> {
     if (!enabled) return { scanned: 0, updated: 0 };
-    const origins = new Set<string>(deps.prs.distinctActiveOrigins().filter(isOwnerRepo));
+    const origins = new Set<string>((await deps.prs.distinctActiveOrigins()).filter(isOwnerRepo));
     const activeSessions = await deps.sessions.listSessions({ status: "active" });
     for (const s of activeSessions) {
       const byMeta = normalizeRepoOrigin(s.repo_origin ?? "");
@@ -267,9 +267,9 @@ export function startPrReconciler(deps: PrReconcileDeps): PrReconcileHandle {
       }
       for (const gh of list) {
         scanned += 1;
-        let existing = deps.prs.findByKey(origin, gh.number);
+        let existing = await deps.prs.findByKey(origin, gh.number);
         if (!existing) {
-          deps.prs.upsertFromStat({
+          await deps.prs.upsertFromStat({
             repo_origin: origin,
             number: gh.number,
             title: gh.title ?? "",
@@ -281,11 +281,11 @@ export function startPrReconciler(deps: PrReconcileDeps): PrReconcileHandle {
             persona_id: null,
             persona_name: null,
           });
-          existing = deps.prs.findByKey(origin, gh.number);
+          existing = await deps.prs.findByKey(origin, gh.number);
         }
         const nextCi = mapCi(gh);
         await enqueueRevisorReview(deps, existing, origin, gh, nextCi);
-        const changed = deps.prs.reconcile({
+        const changed = await deps.prs.reconcile({
           repo_origin: origin,
           number: gh.number,
           title: gh.title,
@@ -356,7 +356,7 @@ export function startPrReconciler(deps: PrReconcileDeps): PrReconcileHandle {
   };
 }
 
-function enqueueCiFollowup(
+async function enqueueCiFollowup(
   deps: PrReconcileDeps,
   existing: { author_session_id: string | null; ci_status: PrCiStatus } | null,
   pr: {
@@ -368,7 +368,7 @@ function enqueueCiFollowup(
     ci_status: PrCiStatus;
     nowSec: number;
   },
-): void {
+): Promise<void> {
   if (!deps.tasks) return;
   if (!existing?.author_session_id) return;
   if (pr.previous_ci_status === pr.ci_status) return;
@@ -376,7 +376,7 @@ function enqueueCiFollowup(
   const instructions = pr.ci_status === "success"
     ? "PR CI is green. Report the status and stop. Do not run tests or merge unless the user explicitly requests it."
     : "PR CI is red. Report the failing status and stop. Inspect or fix CI only when the user explicitly requests it.";
-  deps.tasks.enqueue({
+  await deps.tasks.enqueue({
     session_id: existing.author_session_id,
     kind: "pr-ci-followup",
     now: pr.nowSec,

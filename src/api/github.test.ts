@@ -41,11 +41,11 @@ function config(secret: string | null, repoSecrets: Record<string, string> = {})
     baseBranch: () => "main",
     fixCallName: () => "github-issue-fix",
     webhookSecret: () => secret,
-    setWebhookSecret: () => {},
-    clearWebhookSecret: () => {},
+    setWebhookSecret: async () => {},
+    clearWebhookSecret: async () => {},
     repoWebhookSecret: forRepo,
-    setRepoWebhookSecret: () => {},
-    clearRepoWebhookSecret: () => {},
+    setRepoWebhookSecret: async () => {},
+    clearRepoWebhookSecret: async () => {},
     hasRepoWebhookSecret: (repoOrigin: string) => forRepo(repoOrigin) !== null,
   };
 }

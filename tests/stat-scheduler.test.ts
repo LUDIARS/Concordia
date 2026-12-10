@@ -14,8 +14,8 @@ function fresh() {
   return {
     db,
     sessions: new SessionsRepo(testDbPort(db)),
-    tasks: new TasksRepo(db),
-    stats: new StatsRepo(db),
+    tasks: new TasksRepo(testDbPort(db)),
+    stats: new StatsRepo(testDbPort(db)),
   };
 }
 
@@ -45,9 +45,9 @@ describe("startStatScheduler", () => {
     await startSession(env.sessions, "fresh", { lastSeenAt: NOW - 30 });
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
-      const enq = sched.runOnce();
+      const enq = await sched.runOnce();
       expect(await enq).toBe(1);
-      const pulled = env.tasks.pull("fresh");
+      const pulled = await env.tasks.pull("fresh");
       expect(pulled.find((t) => t.kind === "stat-collect")).toBeTruthy();
     } finally {
       sched.stop();
@@ -61,8 +61,8 @@ describe("startStatScheduler", () => {
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000, skipSession: (s) => s.id === "control" });
     try {
       expect(await sched.runOnce()).toBe(1);
-      expect(env.tasks.pull("control").find((t) => t.kind === "stat-collect")).toBeFalsy();
-      expect(env.tasks.pull("worker").find((t) => t.kind === "stat-collect")).toBeTruthy();
+      expect((await env.tasks.pull("control")).find((t) => t.kind === "stat-collect")).toBeFalsy();
+      expect((await env.tasks.pull("worker")).find((t) => t.kind === "stat-collect")).toBeTruthy();
     } finally {
       sched.stop();
     }
@@ -85,7 +85,7 @@ describe("startStatScheduler", () => {
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(1);
-      const pulled = env.tasks.pull("stale");
+      const pulled = await env.tasks.pull("stale");
       expect(pulled).toHaveLength(1);
       expect(JSON.parse(pulled[0].payload).trigger).toBe("idle");
     } finally { sched.stop(); }
@@ -94,7 +94,7 @@ describe("startStatScheduler", () => {
   it("interval も idle も飛ばさない: 直近に stat + 直近に prompt がある場合", async () => {
     const NOW = 100_000;
     await startSession(env.sessions, "active-fresh", { lastSeenAt: NOW - 10 });
-    env.stats.insert({ session_id: "active-fresh", ts: NOW - 60, payload: { recent_work: "x" } });
+    await env.stats.insert({ session_id: "active-fresh", ts: NOW - 60, payload: { recent_work: "x" } });
     await env.sessions.appendEvent({ session_id: "active-fresh", ts: NOW - 30, kind: "prompt", payload: {} });
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
@@ -105,7 +105,7 @@ describe("startStatScheduler", () => {
   it("re-enqueues after 10 minutes since last stat", async () => {
     const NOW = 100_000;
     await startSession(env.sessions, "old-stat", { lastSeenAt: NOW - 10 });
-    env.stats.insert({ session_id: "old-stat", ts: NOW - (STAT_POLL_INTERVAL_SEC + 1), payload: {} });
+    await env.stats.insert({ session_id: "old-stat", ts: NOW - (STAT_POLL_INTERVAL_SEC + 1), payload: {} });
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(1);
@@ -132,11 +132,11 @@ describe("startStatScheduler", () => {
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(2);
-      expect(env.tasks.pull("ok").find((t) => t.kind === "stat-collect")).toBeTruthy();
-      const idlePulled = env.tasks.pull("idle");
+      expect((await env.tasks.pull("ok")).find((t) => t.kind === "stat-collect")).toBeTruthy();
+      const idlePulled = await env.tasks.pull("idle");
       expect(idlePulled).toHaveLength(1);
       expect(idlePulled[0].kind).toBe("stat-collect");
-      expect(env.tasks.pull("lost-one")).toHaveLength(0);
+      expect(await env.tasks.pull("lost-one")).toHaveLength(0);
     } finally { sched.stop(); }
   });
 
@@ -163,12 +163,12 @@ describe("startStatScheduler", () => {
       payload: { summary: "古い指示" },
     });
     // 直近 stat は数秒前 → interval poll は引っかからない
-    env.stats.insert({ session_id: "autonomous", ts: NOW - 10, payload: {} });
+    await env.stats.insert({ session_id: "autonomous", ts: NOW - 10, payload: {} });
 
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(1);
-      const pulled = env.tasks.pull("autonomous");
+      const pulled = await env.tasks.pull("autonomous");
       expect(pulled).toHaveLength(1);
       expect(pulled[0].kind).toBe("stat-collect");
       const payload = JSON.parse(pulled[0].payload);
@@ -185,12 +185,12 @@ describe("startStatScheduler", () => {
       kind: "prompt",
       payload: {},
     });
-    env.stats.insert({ session_id: "s", ts: NOW - 10, payload: {} });
+    await env.stats.insert({ session_id: "s", ts: NOW - 10, payload: {} });
 
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(1); // 初回 idle 発火 (task created_at=NOW)
-      env.tasks.pull("s"); // 受け取り消費 — created_at は残るので再発火されない
+      await env.tasks.pull("s"); // 受け取り消費 — created_at は残るので再発火されない
       expect(await sched.runOnce()).toBe(0);
     } finally { sched.stop(); }
   });
@@ -203,13 +203,13 @@ describe("startStatScheduler", () => {
     const OLD_PROMPT = T1 - IDLE_STAT_THRESHOLD_SEC - 30;
     await startSessionAt(env.sessions, "s2", T1 - 60 * 60, T1 - 5);
     await env.sessions.appendEvent({ session_id: "s2", ts: OLD_PROMPT, kind: "prompt", payload: {} });
-    env.stats.insert({ session_id: "s2", ts: T1 - 10, payload: {} });
+    await env.stats.insert({ session_id: "s2", ts: T1 - 10, payload: {} });
 
     const sched = startStatScheduler({ ...env, now: () => T1, tickMs: 60_000 });
     try {
       // 1 回目: idle 発火。 scheduler は now=T1 で enqueue するため created_at=T1。
       expect(await sched.runOnce()).toBe(1);
-      env.tasks.pull("s2"); // 消費 — created_at=T1 は残る → hasTaskSince(OLD_PROMPT) = true
+      await env.tasks.pull("s2"); // 消費 — created_at=T1 は残る → hasTaskSince(OLD_PROMPT) = true
 
       // 2 回目 (同じ idle stretch): 再発火しない。
       expect(await sched.runOnce()).toBe(0);
@@ -224,7 +224,7 @@ describe("startStatScheduler", () => {
       const sched2 = startStatScheduler({ ...env, now: () => T3, tickMs: 60_000 });
       try {
         expect(await sched2.runOnce()).toBe(1);
-        const pulled = env.tasks.pull("s2");
+        const pulled = await env.tasks.pull("s2");
         expect(pulled).toHaveLength(1);
         expect(JSON.parse(pulled[0].payload).trigger).toBe("idle");
       } finally {
@@ -239,12 +239,12 @@ describe("startStatScheduler", () => {
     const NOW = 1_000_000;
     // started_at が 10 分前、 last_seen は 5 秒前 (= 直近 stat あり想定)
     await startSessionAt(env.sessions, "fresh-no-prompt", NOW - 10 * 60, NOW - 5);
-    env.stats.insert({ session_id: "fresh-no-prompt", ts: NOW - 5, payload: {} });
+    await env.stats.insert({ session_id: "fresh-no-prompt", ts: NOW - 5, payload: {} });
 
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {
       expect(await sched.runOnce()).toBe(1);
-      const pulled = env.tasks.pull("fresh-no-prompt");
+      const pulled = await env.tasks.pull("fresh-no-prompt");
       expect(pulled).toHaveLength(1);
       expect(JSON.parse(pulled[0].payload).trigger).toBe("idle");
     } finally { sched.stop(); }
@@ -259,7 +259,7 @@ describe("startStatScheduler", () => {
       kind: "prompt",
       payload: {},
     });
-    env.stats.insert({ session_id: "active-user", ts: NOW - 5, payload: {} });
+    await env.stats.insert({ session_id: "active-user", ts: NOW - 5, payload: {} });
 
     const sched = startStatScheduler({ ...env, now: () => NOW, tickMs: 60_000 });
     try {

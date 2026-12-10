@@ -2372,6 +2372,7 @@ export async function startBackend(): Promise<BackendHandle> {
     isEnabled: () => isWorkflowEnabled("daily_goal"),
     log: { info: (message) => log.info(message), warn: (message) => log.warn(message) },
   });
+  const autoLoopTaskBranch = new TaskBranchService(repo);
   const autoLoopRuntime = createAutoLoopRuntime({
     db: dbPort, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
     bindings: actioBindings, listCategories: readAutoLoopCategories,
@@ -2387,9 +2388,14 @@ export async function startBackend(): Promise<BackendHandle> {
         session, "stampede stall cutoff",
       );
     },
+    revisor: revisorClient,
     submittedPr: async (sessionId, branch) => {
-      const record = await new TaskBranchService(repo).read(sessionId);
+      const record = await autoLoopTaskBranch.read(sessionId);
       return record?.branch === branch ? record.label ?? record.pr : null;
+    },
+    submittedPrId: async (sessionId, branch) => {
+      const record = await autoLoopTaskBranch.read(sessionId);
+      return record?.branch === branch ? record.pr : null;
     },
     warn: (context, error) => log.warn({ context, error: error instanceof Error ? error.name : typeof error }, "auto-loop operation failed"),
   });

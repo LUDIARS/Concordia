@@ -7,6 +7,7 @@ import { inWriteTransaction } from "../db/port/write-transaction.js";
 import { autoLoopBusinessDate, canReserve, type Candidate } from "./policy.js";
 import { isAutoLoopTarget } from "./scope-policy.js";
 import { resumeAfterAnswer } from "./human-gate.js";
+import { REGRESSION_SCHEMA, RegressionRepository } from "./regression-repository.js";
 
 export type TaskPhase = "unclear" | "approval" | "approved" | "answered" | "declined" |
   "implemented" | "reserved" | "delegated" | "pr_submitted" | "completed" | "failed" |
@@ -31,13 +32,14 @@ export interface ReportLine {
   project: string;
   reference: string;
   title: string;
-  phase: TaskPhase;
+  phase: TaskPhase | "regression";
   detail: string;
 }
 
 export class AutoLoopRepository {
   /** 表は初回の利用で作る (constructor では DDL を待てない。 spec/design/db-port.md §9)。 */
   private readonly schema: () => Promise<void>;
+  readonly regressions: RegressionRepository;
 
   /** `schema` はトランザクションの中で作る repo に渡す (表は外側の repo が用意済み)。 */
   constructor(private readonly db: DbQueryable, schema?: () => Promise<void>) {
@@ -66,7 +68,10 @@ export class AutoLoopRepository {
       const columns = await columnNames(d, "auto_loop_tasks");
       if (!columns.has("category")) await d.exec("ALTER TABLE auto_loop_tasks ADD COLUMN category TEXT");
       if (!columns.has("stopSessionId")) await d.exec("ALTER TABLE auto_loop_tasks ADD COLUMN stopSessionId TEXT");
+      await execStatements(d, REGRESSION_SCHEMA);
     });
+    // 回帰の台帳も同じ schema で用意する (auto_loop_tasks と枠を共有するため)。
+    this.regressions = new RegressionRepository(db, this.schema);
   }
 
   async enabled(): Promise<Set<string>> {
@@ -106,7 +111,7 @@ export class AutoLoopRepository {
   }
 
   /** Candidates come only from Actio-linked projects, so stampede makes each of them a target. */
-  async isTarget(task: Candidate): Promise<boolean> {
+  async isTarget(task: Pick<Candidate, "project" | "category">): Promise<boolean> {
     await this.schema();
     return await this.stampede() || isAutoLoopTarget(task, await this.enabled(), await this.enabledCategories());
   }
@@ -177,7 +182,7 @@ export class AutoLoopRepository {
     await this.schema();
     return await inWriteTransaction(this.db, async (tx) => {
       const repo = new AutoLoopRepository(tx, async () => undefined);
-      const { count } = (await queryOne<{ count: number }>(tx, "SELECT count(*) AS count FROM auto_loop_tasks WHERE phase IN ('reserved','delegated','pr_submitted','stopping')"))!;
+      const count = await repo.regressions.slotsUsed();
       if (!await repo.isTarget(task) || !canReserve(limit, count, globalLimit, globalUsed)) return false;
       return (await tx.exec(`INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,"runId",attempt,category)
         VALUES (?,?,?,?,'reserved','',?,1,?)
@@ -212,7 +217,8 @@ export class AutoLoopRepository {
 
   async reportDates(before: string): Promise<string[]> {
     await this.schema();
-    const rows = await this.db.query<{ date: string }>(`SELECT date FROM (SELECT date FROM auto_loop_activity UNION SELECT date FROM auto_loop_days)
+    const rows = await this.db.query<{ date: string }>(`SELECT date FROM (
+      SELECT date FROM auto_loop_activity UNION SELECT date FROM auto_loop_days UNION SELECT date FROM auto_loop_regression_reports)
       LEFT JOIN auto_loop_delivery ON key='day:' || date
       WHERE date < ? AND "messageId" IS NULL ORDER BY date`, [before]);
     return rows.map((row) => row.date);
@@ -225,7 +231,12 @@ export class AutoLoopRepository {
 
   async report(date: string): Promise<ReportLine[]> {
     await this.schema();
-    return await this.db.query<ReportLine>("SELECT project,reference,title,phase,detail FROM auto_loop_activity WHERE date=? ORDER BY project,reference,rowid", [date]);
+    return await this.db.query<ReportLine>(`SELECT project, reference, title, phase, detail FROM (
+      SELECT project,reference,title,phase,detail,rowid AS position FROM auto_loop_activity WHERE date=?
+      UNION ALL
+      SELECT r.project,r.reference,'期限付き回帰テスト ' || r.sourceDay,'regression',e.detail,e.rowid
+      FROM auto_loop_regression_reports e JOIN auto_loop_regressions r ON r.id=e.regressionId WHERE e.date=?
+    ) ORDER BY project,reference,phase='regression',position`, [date, date]);
   }
 
   async delivery(key: string): Promise<{ channelId: string; startedAt: number; messageId: string | null } | null> {

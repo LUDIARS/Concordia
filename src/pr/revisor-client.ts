@@ -180,10 +180,11 @@ implements RevisorReviewTrigger, RevisorLocalPrReader, RevisorLocalPrMerger,
     });
   }
 
-  /** Lightweight merge facts. The base ref is available in the separate PR detail response. */
-  async listMergedLocalPrFactsSince(sinceMs: number): Promise<RevisorLocalPr[]> {
+  /** Summary by default. Source attribution needs the session and branch from the full view. */
+  async listMergedLocalPrFactsSince(sinceMs: number, includeSource = false): Promise<RevisorLocalPr[]> {
     const port = await this.resolvePort();
-    const rows = (await this.fetchListing(port, "?view=summary&state=merged", SUMMARY_LIST_TIMEOUT_MS)).flatMap(toLocalPr);
+    const query = includeSource ? "?state=merged" : "?view=summary&state=merged";
+    const rows = (await this.fetchListing(port, query, SUMMARY_LIST_TIMEOUT_MS)).flatMap(toLocalPr);
     return rows.filter((pr) => pr.status === "merged" && Date.parse(pr.updatedAt) >= sinceMs);
   }
 

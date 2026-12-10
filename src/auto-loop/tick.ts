@@ -23,6 +23,7 @@ interface TickPorts {
   invoke(task: Candidate, runId: string, humanAnswer: string | undefined, expectedRevision: string): Promise<{ ok: boolean; error?: string }>;
   runOutcome(runId: string): RunOutcome | null | Promise<RunOutcome | null>;
   capacity(): LoopCapacity | Promise<LoopCapacity>;
+  maintainRegressions?(ownsWork: () => boolean): Promise<void>;
   now(): number;
   warn(context: string, error: unknown): void;
   confirmation: Pick<StampedeConfirmation, "reconcile" | "inspectAhead" | "canDispatch">;
@@ -43,6 +44,8 @@ export class AutoLoopTick {
     if (!ownsWork()) return;
     await this.reconcile();
     await this.ports.confirmation.reconcile(ownsWork);
+    if (!ownsWork()) return;
+    await this.ports.maintainRegressions?.(ownsWork);
     const enabled = await repository.enabled();
     const categories = await repository.enabledCategories();
     const stampede = await repository.stampede();
@@ -67,7 +70,7 @@ export class AutoLoopTick {
 
   private async hasCapacity(): Promise<boolean> {
     const { limit, globalLimit, globalUsed } = await this.ports.capacity();
-    return canReserve(limit, (await this.ports.repository.tasks("reserved", "delegated", "pr_submitted", "stopping")).length, globalLimit, globalUsed);
+    return canReserve(limit, await this.ports.repository.regressions.slotsUsed(), globalLimit, globalUsed);
   }
 
   private async reconcile(): Promise<void> {

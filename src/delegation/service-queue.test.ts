@@ -102,6 +102,19 @@ describe("delegation queue × service", () => {
     expect(JSON.parse((await repo.findRun("scheduled-run"))!.args_json)).toMatchObject({ taskflow_reference: "actio:task" });
   });
 
+  it("persists a caller-owned scheduled run before spawning and rejects an unbound request", async () => {
+    const request = {
+      call_name: "impl-from-design", args: { task: "Regression" },
+      reserved_run_id: "regression-run", scheduled_run_queue: true,
+    };
+    expect(await service.invoke(request)).toMatchObject({ ok: false });
+    expect(await repo.findRun("regression-run")).toBeNull();
+    expect(await service.invoke({ ...request, task_binding: "caller" })).toMatchObject({
+      ok: true, queued: true, run: { id: "regression-run", status: "queued" },
+    });
+    expect(spawnCalls).toBe(0);
+  });
+
   it("上限に達していたら spawn せず queued にする (prompt file も作らない)", async () => {
     await service.invoke({ call_name: "impl-from-design", args: { task: "A" } });
     const r = await service.invoke({

@@ -6276,5 +6276,11 @@
     {"source":"src/db/org-budget-sessions-repo.ts","tests":["src/org-budget/org-key-session-caps.test.ts","src/api/org-budgets-sessions.test.ts"],"contracts":[]},
     {"source":"src/api/org-budgets.ts","tests":["src/api/org-budgets-sessions.test.ts"],"contracts":[]},
     {"source":"web/src/pages/org-budget/CompanySessions.tsx","tests":["web/src/pages/org-budget/CompanySessions.test.tsx"],"contracts":[]}
+    ,{"source":"src/auto-loop/regression-policy.ts","tests":["src/auto-loop/regression-maintenance.test.ts","src/bootstrap/auto-loop-regressions.test.ts"],"contracts":["auto-loop-regression-C-637","auto-loop-regression-C-638"]}
+    ,{"source":"src/auto-loop/regression-maintenance.ts","tests":["src/auto-loop/regression-maintenance.test.ts","src/bootstrap/auto-loop-regressions.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/regression-repository.ts","tests":["src/auto-loop/regression-maintenance.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/regression-artifact.ts","tests":["src/auto-loop/regression-maintenance.test.ts"],"contracts":[]}
+    ,{"source":"src/bootstrap/auto-loop-regressions.ts","tests":["src/bootstrap/auto-loop-regressions.test.ts"],"contracts":[]}
+    ,{"source":"src/auto-loop/regression-prompt.ts","tests":["src/bootstrap/auto-loop-regressions.test.ts"],"contracts":[]}
   ]
 }

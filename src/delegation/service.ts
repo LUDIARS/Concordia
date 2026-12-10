@@ -314,6 +314,10 @@ export class DelegationService {
   }
 
   private async runDefinition(def: DelegationDefinition, input: InvokeInput): Promise<InvokeResult> {
+    if (input.scheduled_run_queue && (!this.queue || !input.reserved_run_id || input.spawn === false
+      || input.task_binding !== "caller" || input.pending_task_queue)) {
+      return { ok: false, error: "Scheduled run requires the delegation queue and a caller reservation" };
+    }
     // 個人契約で起動してよいのは持ち主本人の直接の操作 (origin=self) だけ。prompt を作るだけ (spawn:false) は対象外。
     if (input.spawn !== false) {
       const refusal = this.deps.refuseLaunch(input);
@@ -409,7 +413,7 @@ export class DelegationService {
     // 同時実行上限に達していれば spawn せずキューに入れる。 worktree 作成・prompt file
     // 書き出しといった副作用は起動時 (launch) までまとめて遅延させる — 待たせている間に
     // worktree だけ先に生えている、 という中途半端な状態を作らないため。
-    if (shouldSpawn && (input.pending_task_queue || (this.queue?.enabled() && !(await this.queue.hasCapacity())))) {
+    if (shouldSpawn && (input.pending_task_queue || input.scheduled_run_queue || (this.queue?.enabled() && !(await this.queue.hasCapacity())))) {
       const payload: QueuePayload = { def, input, startedAt };
       const targetProvider = applyDelegationProviderPolicy(input.overrides?.provider ?? def.target_provider);
       const run = await this.deps.repo.createRun({

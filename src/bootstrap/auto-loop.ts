@@ -18,6 +18,7 @@ import { DEFAULT_AUTO_LOOP_LIMIT, type Candidate } from "../auto-loop/policy.js"
 import { AutoLoopRepository } from "../auto-loop/repository.js";
 import { startAutoLoopScheduler } from "../auto-loop/scheduler.js";
 import { AutoLoopTick } from "../auto-loop/tick.js";
+import { DEFAULT_REGRESSION_DAYS, DEFAULT_REGRESSION_RUNS } from "../auto-loop/regression-policy.js";
 import { autoLoopLimit } from "../auto-loop/stampede-policy.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
 import { createAutoLoopStatus } from "../auto-loop/status.js";
@@ -25,6 +26,7 @@ import { StampedeConfirmation, type AppendTaskNote } from "../auto-loop/stampede
 import { StampedeCutoff } from "../auto-loop/stampede-cutoff.js";
 import { createStampedePreflightInspector } from "../auto-loop/stampede-preflight-inspection.js";
 import { createAutoLoopStallObserver } from "./auto-loop-stall-observer.js";
+import { createRegressionMaintenance, type AutoLoopRegressionDeps } from "./auto-loop-regressions.js";
 import { personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { autoLoopEffectiveState, type AutoLoopBudgetState, type AutoLoopEffectiveState } from "../auto-loop/effective-state.js";
 import type { Awaitable } from "../shared/awaitable.js";
@@ -42,17 +44,19 @@ function candidate(project: string, task: TaskDocument): Candidate {
 export function createAutoLoopRuntime(deps: {
   db: DbQueryable;
   settings: Pick<SettingsStore, "get">;
-  projects: Pick<ProjectCodesRepo, "findByCode" | "list">;
+  projects: Pick<ProjectCodesRepo, "findByCode" | "findByRepoOrigin" | "list">;
   bindings: ActioBindingReader;
   listCategories(): Promise<string[]>;
-  tasks: Pick<ActioTaskStore, "listForAutoLoop" | "read" | "appendTaskNote">;
+  tasks: Pick<ActioTaskStore, "listForAutoLoop" | "read" | "appendTaskNote" | "create">;
   questions: DiscordPendingQuestionsRepo;
-  delegation: Pick<DelegationService, "invoke">;
-  runs: Pick<DelegationRepo, "findRun">;
+  delegation: Pick<DelegationService, "invoke" | "invokeDefinition">;
+  runs: Pick<DelegationRepo, "findRun" | "findRunByChildSession">;
   sessions: Parameters<typeof createAutoLoopStallObserver>[0]["sessions"];
   transcriptLogs: Pick<TranscriptLogsRepo, "listBySession" | "tsSpan">;
   endSession(sessionId: string): Promise<void>;
   submittedPr(sessionId: string, branch: string): Awaitable<string | null>;
+  submittedPrId: AutoLoopRegressionDeps["submittedPrId"];
+  revisor: AutoLoopRegressionDeps["revisor"];
   queue: Pick<DelegationQueue, "activeCount" | "maxConcurrency" | "queuedCount">;
   research: ResearchTools;
   /**
@@ -67,9 +71,9 @@ export function createAutoLoopRuntime(deps: {
     const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
     return autoLoopLimit(await repository.stampede(), Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT);
   };
+  const linkedBindings = async () => (await deps.bindings()).filter(binding => binding.subsidiaryId === null);
   const linkedProjects = async () => {
-    const paths = new Set((await deps.bindings()).filter(binding => binding.subsidiaryId === null)
-      .map(binding => repositoryKey(binding.repoPath)));
+    const paths = new Set((await linkedBindings()).map(binding => repositoryKey(binding.repoPath)));
     return deps.projects.list().filter(project => paths.has(repositoryKey(project.repo_path)));
   };
   const status = createAutoLoopStatus({
@@ -126,6 +130,18 @@ export function createAutoLoopRuntime(deps: {
   const cutoff = new StampedeCutoff({
     repository, ...createAutoLoopStallObserver(deps), appendNote, now: Date.now, warn: deps.warn,
   });
+  const capacity = async () => {
+    const [active, queued] = await Promise.all([deps.queue.activeCount(), deps.queue.queuedCount()]);
+    return { limit: await limit(), globalLimit: deps.queue.maxConcurrency(), globalUsed: active + queued };
+  };
+  const retentionValue = (key: string, fallback: number) => {
+    const value = Number(deps.settings.get(key));
+    return Number.isSafeInteger(value) && value > 0 && value <= 365 ? value : fallback;
+  };
+  const regressions = createRegressionMaintenance({ ...deps, linkedBindings }, repository, capacity, () => ({
+    days: retentionValue("auto_loop.regression_max_days", DEFAULT_REGRESSION_DAYS),
+    runs: retentionValue("auto_loop.regression_max_runs", DEFAULT_REGRESSION_RUNS),
+  }));
   const tick = new AutoLoopTick({
     repository, confirmation, cutoff,
     linkedProjects: async () => (await linkedProjects()).map(project => project.code),
@@ -162,10 +178,8 @@ export function createAutoLoopRuntime(deps: {
       if (submitted) return { phase: "pr_submitted", detail: submitted };
       return { phase: "delegated", detail: `委託キュー受付 ${runId}` };
     },
-    async capacity() {
-      const [active, queued] = await Promise.all([deps.queue.activeCount(), deps.queue.queuedCount()]);
-      return { limit: await limit(), globalLimit: deps.queue.maxConcurrency(), globalUsed: active + queued };
-    },
+    capacity,
+    maintainRegressions: (ownsWork) => regressions.run(ownsWork),
     now: Date.now,
     warn: deps.warn,
   });

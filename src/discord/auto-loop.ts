@@ -3,7 +3,7 @@ import { AttachmentBuilder, SlashCommandBuilder, type Guild, type TextChannel } 
 import type { DiscordPendingQuestionsRepo, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import type { ProjectCodesRepo } from "../db/project-codes-repo.js";
 import { AUTO_LOOP_QUESTION_OWNER } from "../auto-loop/human-gate.js";
-import type { AutoLoopRepository, ReportLine, TaskPhase } from "../auto-loop/repository.js";
+import type { AutoLoopRepository, ReportLine } from "../auto-loop/repository.js";
 import { autoLoopBusinessDate } from "../auto-loop/policy.js";
 import { deliveryAction } from "../auto-loop/delivery.js";
 import { categoryLabel } from "../auto-loop/scope-policy.js";
@@ -21,13 +21,14 @@ export function autoLoopSavedOnlyNote(enabled: boolean): string {
   return "\nいまは巡回を止めているため、保存しただけで動きません。理由は WebUI の設定 (オートループ) で確かめてください。";
 }
 
-const LABELS: Record<TaskPhase, string> = {
+const LABELS: Record<ReportLine["phase"], string> = {
   unclear: "要件の回答待ち", approval: "重さの確認待ち", approved: "承認済み", answered: "回答済み",
   declined: "保留", implemented: "実装済み判定", reserved: "受付中", delegated: "委託受付",
   pr_submitted: "PR 提出", completed: "完了", failed: "失敗・要確認",
   preflight_ready: "事前点検済み", preflight_needed: "事前確認のカード待ち", preconfirm: "着手前の人間の判断待ち",
   preflight_confirmed: "Actio に人間の判断を記録済み",
   stopping: "停滞の打ち切り確認中", timed_out: "停滞により打ち切り",
+  regression: "回帰テスト",
 };
 
 function reportText(lines: readonly ReportLine[]): string {

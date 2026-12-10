@@ -40,8 +40,9 @@ import { orgBudgetMigration } from "./org-budget-migration.js";
 import { consultRequesterBlockMarksMigration } from "./consult-requester-block-marks-migration.js";
 import { legacyBudgetRetirementMigration } from "./legacy-budget-retirement-migration.js";
 import { firstUseTablesMigration } from "./first-use-tables-migration.js";
+import { autoLoopRegressionsMigration } from "./auto-loop-regressions-migration.js";
 
-export const SCHEMA_VERSION = 182;
+export const SCHEMA_VERSION = 183;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3972,6 +3973,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   legacyBudgetRetirementMigration,
   firstUseTablesMigration,
   teamGoalAnnouncementMigration,
+  autoLoopRegressionsMigration,
 ];
 
 /**

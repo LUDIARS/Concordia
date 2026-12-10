@@ -69,7 +69,7 @@ export function createAutoLoopStatus(deps: {
         })),
         stampede,
         totals: counts.total,
-        slots: { used: counts.total.processing, limit: await deps.limit() },
+        slots: { used: await deps.repository.regressions.slotsUsed(), limit: await deps.limit() },
         reportTime: AUTO_LOOP_REPORT_TIME,
         timeZone: "Asia/Tokyo",
         tasksState: taskSnapshot.state,

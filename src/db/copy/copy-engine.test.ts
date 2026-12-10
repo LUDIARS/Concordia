@@ -38,7 +38,8 @@ async function prepared(store: CopyStoreName, seed: (path: string) => void): Pro
   return { source, target };
 }
 
-describe("db copy engine (SQLite to SQLite)", () => {
+// 1 件ごとに台帳の migration を全部当てた DB を何度も開くので、 審査の負荷では既定の 5 秒を超えることがある。
+describe("db copy engine (SQLite to SQLite)", { timeout: 30_000 }, () => {
   it("copies every table, keeps rowid and AUTOINCREMENT counters, and verifies by normalized digests", async () => {
     const paths = await prepared("concordia", seedConcordia);
     const result = await withStore("concordia", paths.source, paths.target, (ports) => copyStore({ ...ports }));

@@ -287,5 +287,7 @@
     ,{ "id": "hideout-C-1703", "criterion": "C-1703 applyHideoutOperation(room, operation): 招待で既存の権限を維持し、終了しても閲覧者を保持する", "symbol": "applyHideoutOperation", "file": "src/consultation/hideout/policy.ts", "module": "src/consultation/hideout/operation.contract.ts", "mode": "observe", "sample": 1 }
     ,{ "id": "http-client-lock-C-1", "criterion": "C-1 verifyHttpClientLockUpdate(before, after, releases): 対象の二つの lock 項目にだけ公開配布情報を反映し、親の要求レンジと他の項目を維持する", "symbol": "verifyHttpClientLockUpdate", "file": "tools/http-client-lock.mjs", "module": "tools/http-client-lock.contract.mjs", "mode": "observe", "sample": 1 }
     ,{ "id": "vite-lock-C-1", "criterion": "C-1 applyViteLockPatch(before, release): Vite の版・配布 URL・integrity だけを公式配布情報に更新する", "symbol": "applyViteLockPatch", "file": "tools/vite-lock.mjs", "module": "tools/vite-lock.contract.mjs", "mode": "observe", "sample": 1 }
+    ,{ "id":"auto-loop-regression-C-637","criterion":"C-2001 regressionAction(state, day): 日次実行を業務日ごとに一度に抑え、期間か実行回数の上限に達したら直近の成功に基づいて削除または保留を選ぶ","symbol":"regressionAction","file":"src/auto-loop/regression-policy.ts","module":"src/auto-loop/regression-schedule.contract.ts","mode":"observe","sample":1 }
+    ,{ "id":"auto-loop-regression-C-638","criterion":"C-2002 isRegressionMerge(merge, day): 対象業務日にマージされた実装だけを集計し、回帰テスト自体の作成と削除を除く","symbol":"isRegressionMerge","file":"src/auto-loop/regression-policy.ts","module":"src/auto-loop/regression-create.contract.ts","mode":"observe","sample":1 }
   ]
 }

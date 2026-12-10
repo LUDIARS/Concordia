@@ -53,6 +53,8 @@ export interface InvokeInput {
   reserved_run_id?: string;
   /** Internal scheduled producer. Uses the existing queue even when capacity is available. */
   pending_task_queue?: boolean;
+  /** Internal scheduler with a caller-owned reservation, independent of Actio pending tasks. */
+  scheduled_run_queue?: boolean;
   expected_task_revision?: string;
   call_name: string;
   args: Record<string, unknown>;

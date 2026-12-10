@@ -25,6 +25,9 @@ export default defineConfig({
       "tools/concordia-hook-desktop-plan.test.mjs",
       "tools/session-plan.test.mjs",
       "tools/concordia-hook-mcp.test.mjs",
+      // Postgres で回すテスト。 TEST_DATABASE_URL が要るので vitest.postgres.config.ts (npm run test:postgres) だけで読む
+      // (spec/design/db-port.md §15.8)。
+      "**/*.pg.test.ts",
     ],
     setupFiles: ["./tests/helpers/setup.ts"],
     // 子プロセス fork の worker pool は使わない。 fork worker はクラッシュ時に孤児

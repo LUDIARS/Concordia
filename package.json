@@ -25,6 +25,7 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:postgres": "vitest run --config vitest.postgres.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "check:src-emitted": "node tools/check-src-emitted.mjs",
     "lint": "npm run check:src-emitted && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json && npm run depcruise",
@@ -55,6 +56,7 @@
     "@ludiars/one-shot": "file:lib/lapilli/packages/one-shot"
   },
   "devDependencies": {
+    "@ludiars/test-db": "file:lib/test-db",
     "@types/better-sqlite3": "7.6.13",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",

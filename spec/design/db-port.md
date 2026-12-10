@@ -653,7 +653,7 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 - `sessions.metadata` の委託の索引の式 (migration 155) は、 SQLite では字句まで同じ式を使い続ける (`delegationRunIdExpr`・
   `delegationCallNameExpr`)。 Postgres では同じ意味の式を作り、 baseline の索引も同じ関数から作る。
 - 残した違い: NULL の並ぶ位置 (SQLite は昇順で先、 Postgres は昇順で後)。 NULL を含みうる列で並べる所は、 Postgres で回す
-  テスト (C-7 の 4 本目と C-8) で見つけたら直す。 `LIKE` の大小文字 (上の表)。 jsonb は鍵の順番を並べ替えて書き戻す
+  テスト (§15.8。 回すのは C-8) で見つけたら直す。 `LIKE` の大小文字 (上の表)。 jsonb は鍵の順番を並べ替えて書き戻す
   (`jsonSet`・`jsonRemove` の後の文字列の鍵の順番が SQLite と違う。 読む側は JSON.parse するので意味は同じ)。
 
 
@@ -716,7 +716,7 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 - 委託の待ち行列: 払い出す run を選ぶ 2 つの `SELECT` に `FOR UPDATE SKIP LOCKED` を付ける (`dialect.forUpdateSkipLocked()`。
   SQLite は何も足さない)。 その後の `UPDATE … WHERE status = …` の条件と fencing の番号は前のまま。
 - 今は §15.2 の書き手の直列化があるので、 これらのロックは直列化を外したとき (C-8 以降で並行を許すとき) にも正しさを保つための備え。
-  両方とも C-7 の 4 本目で Postgres の上の並行のテストを回す。
+  両方とも Postgres の上の並行のテストを書いた (§15.8。 `advisory-locks.pg.test.ts`・`queue-claim.pg.test.ts`)。
 
 ### 15.7 スキーマ (Postgres の baseline と別の保管庫)
 
@@ -754,3 +754,43 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 - GLab-UnityHub の時刻の列は `timestamptz` にした (§12.2)。 書く値は ISO 8601 の文字のまま渡し (Postgres が時刻に直す)、
   読む値は driver が `toISOString` の形に戻す。 比べ方は時刻の比較になる。
 - Postgres のスキーマの指紋の期待値 (`CONCORDIA_POSTGRES_FINGERPRINT`) は、 実機の Postgres で baseline を当てて測るまで null。
+
+### 15.8 両方の DB で回すテスト
+
+- 同じ確かめを SQLite と Postgres の口の両方で回す。 確かめは `tests/helpers/port-contract.ts` に 1 回だけ書き、 SQLite は
+  `src/db/port/port-contract.test.ts` (いつもの実行)、 Postgres は `src/db/port/port-contract.pg.test.ts` から呼ぶ。
+- Postgres で回すテストは名前を `*.pg.test.ts` にする。 いつもの実行 (`vitest.config.ts`) は読まず、 `npm run test:postgres`
+  (`vitest.postgres.config.ts`) だけが読む。
+  - 使い捨ての DB は `@ludiars/test-db` (Excubitor の `packages/test-db` を `lib/test-db` に写したもの) が作って消す。
+    本体の DB の baseline を当てた雛形を 1 回作り、 ファイルごとに複製する (`tests/helpers/postgres.ts`)。
+  - `TEST_DATABASE_URL` が無ければ各ファイルの `beforeAll` で落ちる (`MissingTestEnvError`)。 飛ばさない。 Postgres のテストが
+    回っていないことを「通った」と見せないため。
+- 今ある Postgres のテスト:
+
+| ファイル | 確かめること |
+|---|---|
+| `src/db/port/port-contract.pg.test.ts` | 口の契約 (SQLite と同じ)。 読み取りのトランザクションで書けない。 driver のエラーに bind した値・DETAIL・HINT が残らない。 空の `IN ()` |
+| `src/db/postgres/baselines.pg.test.ts` | 本体の DB と 4 つの別の保管庫の baseline が当たる。 開き直しで何も当てない。 IDENTITY の続きが入れた行の後。 指紋を出す (測ったら `CONCORDIA_POSTGRES_FINGERPRINT` に置く) |
+| `src/db/port/advisory-locks.pg.test.ts` | 組織キーの予算の助言ロック (§15.6): 同じ鍵は待つ、 違う鍵は待たない、 逆の順番で頼んでも行き詰まらない |
+| `src/delegation/queue-claim.pg.test.ts` | 委託の払い出しの `FOR UPDATE SKIP LOCKED`: 押さえられた行を待たずに次の行を取る、 同時の払い出しが同じ run を取らない |
+
+- Augur: Postgres のテストは `.augur/tests.jsonl` に `runner: "command"` (`vitest.postgres.config.ts` でそのファイルを回す)、
+  `status: "candidate"`、 `tags: ["db"]` で載せる。 `candidate` は PR・domain・all の束に入らないので、 Revisor のレビュー
+  (既定の `local` の bus、 `TEST_DATABASE_URL` を渡さない) では回らず、 レビューを落とさない。
+  回すときは `db` の bus (`.augur/tests.config.json`。 `env` に `TEST_DATABASE_URL` だけを通す) で `ids:` の束を指定する。
+  - pg-test (テスト専用の Postgres) ができたら、 `db` の bus で回して通ることを確かめてから `active` にし、 Revisor が
+    `db` の bus でも束を回すようにする (Revisor の R-4 が DB の要るテストにだけ `TEST_DATABASE_URL` を渡す配線。 Excubitor の spec/feature/test-clusters.md)。 それまでは Postgres のテストを回す役は C-8 の作業。
+
+### 15.9 C-8〜C-10 への引き継ぎ
+
+- C-8 (Postgres で動かす):
+  - pg-test で `npm run test:postgres` を回し、 落ちたものを直す。 測った指紋を `CONCORDIA_POSTGRES_FINGERPRINT` に置く。
+    Augur の Postgres のテストを `active` にし、 Revisor のレビューに `db` の bus を足す。
+  - §15.1 の残りの違い (NULL の並び順・`LIKE` の大小文字・jsonb の鍵の順番・`SELECT *` に増える `rowid`) をテストで探して直す。
+  - 書き手の直列化 (§15.2) を外すかを決める。 外すなら §15.6 のロックで足りるかを並行のテストで確かめる。
+  - Postgres の後始末 (VACUUM・統計) と、 夜の VACUUM・WAL の見張りを Postgres のときどうするか (今は blackbox の SQLite だけを見る)。
+- C-9 (資格情報と配り先): `CONCORDIA_DB_BACKEND`・`CONCORDIA_DATABASE_URL` を、 本体・worker・別の保管庫を開くプロセス
+  (§12.2 の表) に配る。 読むだけのプロセスには読み取り専用の資格情報。
+- C-10 (データを写す): SQLite の本体の DB と 4 つの別の保管庫を Postgres へ写す道具。 写した後に IDENTITY の sequence を
+  `setval` で合わせる。 GLab-UnityHub の時刻の列は文字から `timestamptz` に直す。 意思決定の記録 (§15.5) は写さない
+  (SQLite に残す)。

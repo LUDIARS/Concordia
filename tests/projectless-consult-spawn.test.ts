@@ -6,6 +6,7 @@
  * 依頼者は Discord の受付が残す控え (consult_intake_vouchers) で渡す。 HTTP に書いた依頼者 ID だけでは起動しない。
  * 組織キー予算 (spec/feature/org-key-budget.md) の上限は各テストの前に入れる (入れなければ組織キーでは呼ばない)。
  */
+import { testDbPort } from "../tests/helpers/db.js";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
@@ -116,11 +117,11 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     // 名簿で人が確かめた利用者 (メモ付き)。 C1: 組織の利用者と確かめられた依頼者だけ相談を起動する。
     await env.staff.upsertManual({ platform: "discord", platformUserId: REQUESTER, role: "staff", note: "テスト用の利用者" });
     subsidiaryId = env.subsidiary.create({ name: "glab", platform: "discord" }).id;
-    const qa = env.useCases.create({
+    const qa = await env.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
-    const chores = env.useCases.create({
+    const chores = await env.useCases.create({
       name: "雑用", slug: "chores", format: "chores", summary: "", work_mode: "edit", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
@@ -190,7 +191,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
 
   it("組織キー予算で断るときは、 金額を出さない決まった文で 402 / 429 を返し、 止めた記録を残す (API は呼ばない)", async () => {
     const unset = env.subsidiary.create({ name: "unset", platform: "discord" }).id;
-    const qa = env.useCases.create({
+    const qa = await env.useCases.create({
       name: "技術相談 2", slug: "tech-qa-2", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
@@ -222,7 +223,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     expect(stopped.status).toBe(402);
     const withoutBudget = await makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });
     await withoutBudget.adminState.setWorkspaceRoot(withoutBudget.logsDir);
-    const qa = withoutBudget.useCases.create({
+    const qa = await withoutBudget.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
@@ -351,7 +352,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   it("refuses to start without the consultation safety check (M2)", async () => {
     const bare = await makeTestApp({ consultWorkspaceRoot: workspaceRoot });
     await bare.adminState.setWorkspaceRoot(bare.logsDir);
-    const qa = bare.useCases.create({
+    const qa = await bare.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
@@ -405,7 +406,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     });
     await opened.adminState.setWorkspaceRoot(opened.logsDir);
     const sub = opened.subsidiary.create({ name: "glab", platform: "discord" }).id;
-    const qa = opened.useCases.create({
+    const qa = await opened.useCases.create({
       name: "技術相談", slug: "tech-qa", format: "qa", summary: "", work_mode: "read-only", pre_data: "",
       use_requester_profile: false, intake_enabled: false,
     });
@@ -422,9 +423,9 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   });
 
   it("adds the published answer as a shortcut to the first turn", async () => {
-    const publications = new ConsultationPublicationsRepo(env.db);
-    const row = publications.create({ consultation_id: "c-old", title: "Unity の当たり判定がすり抜ける", summary: "高速な弾が壁をすり抜ける原因と対策" });
-    publications.markPublished(row.id, {
+    const publications = new ConsultationPublicationsRepo(testDbPort(env.db));
+    const row = await publications.create({ consultation_id: "c-old", title: "Unity の当たり判定がすり抜ける", summary: "高速な弾が壁をすり抜ける原因と対策" });
+    await publications.markPublished(row.id, {
       published_text: "連続衝突判定 (CCD) を使う。", tabula_page_id: "p1", tabula_url: "https://tabula.example/p/1", decided_by: "u1",
     });
     const response = await spawnSession(env, {

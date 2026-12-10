@@ -7,6 +7,7 @@
  * @implements SPEC-BOUNTY-WEBUI
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import type {
   BountyReportEventRow,
   BountyReportRow,
@@ -52,7 +53,7 @@ export interface BountyAdminDetail extends BountyAdminSummary {
   events: BountyReportEventRow[];
 }
 
-type ReporterFinder = (id: string) => BountyReporterRow | null;
+type ReporterFinder = (id: string) => Awaitable<BountyReporterRow | null>;
 
 function personLabel(row: BountyReporterRow | null): string | null {
   if (!row) return null;
@@ -69,9 +70,9 @@ export function bountyAttention(row: Pick<BountyReportSummaryRow,
   return null;
 }
 
-export function toBountyAdminSummary(row: BountyReportSummaryRow, find: ReporterFinder): BountyAdminSummary {
-  const reporterRow = row.reporter_id ? find(row.reporter_id) : null;
-  const recipientRow = row.recipient_reporter_id ? find(row.recipient_reporter_id) : null;
+export async function toBountyAdminSummary(row: BountyReportSummaryRow, find: ReporterFinder): Promise<BountyAdminSummary> {
+  const reporterRow = row.reporter_id ? await find(row.reporter_id) : null;
+  const recipientRow = row.recipient_reporter_id ? await find(row.recipient_reporter_id) : null;
   return {
     id: row.id,
     status: row.status,
@@ -94,9 +95,9 @@ export function toBountyAdminSummary(row: BountyReportSummaryRow, find: Reporter
   };
 }
 
-export function toBountyAdminDetail(row: BountyReportRow, events: BountyReportEventRow[], find: ReporterFinder): BountyAdminDetail {
+export async function toBountyAdminDetail(row: BountyReportRow, events: BountyReportEventRow[], find: ReporterFinder): Promise<BountyAdminDetail> {
   return {
-    ...toBountyAdminSummary(row, find),
+    ...(await toBountyAdminSummary(row, find)),
     what_happened: row.what_happened,
     repro_steps: row.repro_steps,
     intake_platform: row.intake_platform,

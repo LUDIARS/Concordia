@@ -31,7 +31,7 @@ describe("dialogue context on department spawn", () => {
   }
 
   async function qaDepartment() {
-    const useCase = env.useCaseService.create({ name: "技術相談", slug: "tech-qa", format: "qa" });
+    const useCase = await env.useCaseService.create({ name: "技術相談", slug: "tech-qa", format: "qa" });
     if (!useCase.ok) throw new Error("setup failed");
     env.useCaseCorrections.create({
       use_case_id: useCase.useCase.id, subsidiary_id: null, department_id: null, session_id: null,
@@ -47,7 +47,7 @@ describe("dialogue context on department spawn", () => {
 
   it("puts the use case, corrections and requester notes into the startup prompt", async () => {
     const department = await qaDepartment();
-    env.requesterProfiles.upsert(
+    await env.requesterProfiles.upsert(
       { subsidiary_id: null, platform: "discord", platform_user_id: "123456" },
       { skill_level: "初級", activities: "Unity のゲーム開発" },
     );
@@ -72,7 +72,7 @@ describe("dialogue context on department spawn", () => {
     expect(prompt.indexOf("## 部署:")).toBeLessThan(prompt.indexOf("DDD って何が良いの"));
     expect(prompt).toContain("- 名前: neco");
     // 起動しただけでは依頼者メモの表示名を書き込まない (spec/data/log-retention.md §5)。
-    expect(env.requesterProfiles.list(null)).toMatchObject([{ platform_user_id: "123456", display_name: "" }]);
+    expect(await env.requesterProfiles.list(null)).toMatchObject([{ platform_user_id: "123456", display_name: "" }]);
   });
 
   it("puts spawns without a department into the organization's default department", async () => {

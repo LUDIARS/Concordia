@@ -403,7 +403,7 @@ C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以
   `startThreadDelivery`)。 (§13.1 で移した)
 - Discord の bot が同期で開く、チャットの外の repo (`MeetingLinkStore`・`DirectorRepo`・`UseCasesRepo`・`RequesterProfilesRepo`・
   `PrivateConsultationsRepo`・`PrivateChannelsRepo`・`ConsultationPublicationsRepo`・`AutoLoopRepository`・`HideoutRepo`・
-  `BountyReportersRepo`・`HarnessAuditRepo`)。
+  `BountyReportersRepo`・`HarnessAuditRepo`)。 (§13.2 で移した)
 - 組織キーの予算 (`src/org-budget/*`) と、止めた依頼者の印の照合 (`ConsultRequesterBlocksRepo`)。(F18 の B12 の前半で移した。§14)
 
 ## 12. C-6 (本体の DB とは別の SQLite) で移したもの
@@ -484,6 +484,23 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 - 表は初回の利用で作る (C-7 で migration へ)。Slack・Discord の bot は起動時に台帳の表を用意する (`initializeLedger`)。
 - ナレッジ処理の worker (`local-worker.ts`) は本体が作った DB を `openExistingDbPort` で開く (migration は当てない。
   `secure_delete`・WAL の上限・`busy_timeout` は本体と同じ)。
+
+### 13.2 Discord の bot が開くチャットの外の repo
+
+- `MeetingLinkStore`・`DirectorRepo`・`UseCasesRepo`・`RequesterProfilesRepo`・`PrivateConsultationsRepo`・`PrivateChannelsRepo`・
+  `ConsultationPublicationsRepo`・`AutoLoopRepository`・`HideoutRepo`・`BountyReportersRepo`・`HarnessAuditRepo` を口へ移した。
+  core・chat-worker・workflow-worker と Discord の bot は同じ口 (`dbPort`) で作る。
+- まとめて書く所は 1 つの書き込みのトランザクションにした: 会議のリンクの発行と引き換え、Director の pending question の割り当て、
+  バグ報告者の作成・公開名の更新 (`findOrCreate`・`setPublicName`)、自動ループの状態の更新。表は初回の利用で作る
+  (`MeetingLinkStore`・`AutoLoopRepository`。C-7 で migration へ)。
+- それらを使う service と port (相談・公開候補・ユースケース・依頼者メモ・バグ報告・Director・ドライブの受け渡し・情報保護の記録・
+  部署のユースケースの検証・起動の前提データ・プロジェクトを持たない相談の判定・プライベートチャンネル) は Promise を返す。
+  ドライブのフォルダの結び付けの判断 (`decideDriveFolderLink`) は純粋な判断のまま残し、結び付け先の相談者は呼ぶ側が先に読む。
+- Director の質問への回答の反映 (回答の記録・未回答の確認・step の再開) は DB を待つようになったので、bridge の中で 1 つずつ行う
+  (同じ束への回答が重なって、確認と再開が入れ違わないため)。
+- 隠れ家の部屋の判定 (`HideoutRepo.isChannel`) は Discord の受信の振り分けが同期で使うので写しで答える。写しは bot の起動時に
+  読み終えてから受信を始め、自分の書き込み (作成・チャンネルの割り当て) の後に当て、別のプロセスの書き込みは 5 秒ごとに読み直す。
+  部屋は消さないので、写しへは足すだけにする (読み直しの読み取りより後の自分の書き込みを消さない)。
 
 ## 14. 組織キーの予算 (F18 の B12 の前半) で移したもの
 

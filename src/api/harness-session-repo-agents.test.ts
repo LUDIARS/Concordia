@@ -18,7 +18,7 @@ async function makeApp(guidance: (input: RepoAgentGateInput) => string | null) {
   await seedHarnessRules(rules);
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
-    audit: new HarnessAuditRepo(db),
+    audit: new HarnessAuditRepo(testDbPort(db)),
     rules,
     // cwd と作業先のずれ (task-branch) で deny させる。
     taskBranches: { gate: async () => ({ rule: "task-branch", decision: "deny", reason: "起動 cwd と違うリポです。" }) } as never,

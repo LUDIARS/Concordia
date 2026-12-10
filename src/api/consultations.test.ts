@@ -1,25 +1,25 @@
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PublicationService } from "../consultation/publication-service.js";
 import { ConsultationPublicationsRepo } from "../db/consultation-publications-repo.js";
 import { PrivateConsultationsRepo } from "../db/private-consultations-repo.js";
 import type { ConcordiaEvent } from "../events.js";
 import { consultationsRouter } from "./consultations.js";
 
-function makeApp(options: { tabula?: boolean } = {}) {
+async function makeApp(options: { tabula?: boolean } = {}) {
   const db = makeTestDb();
-  const consultations = new PrivateConsultationsRepo(db);
-  const consultation = consultations.create({
+  const consultations = new PrivateConsultationsRepo(testDbPort(db));
+  const consultation = await consultations.create({
     subsidiary_id: null, department_id: "dept_qa", requester_user_id: "11111", status: "pending_approval", intake_json: "{}",
   });
-  consultations.markOpen(consultation.id, "11111");
-  consultations.setChannel(consultation.id, "22222");
-  consultations.setSession(consultation.id, "sess-1");
+  await consultations.markOpen(consultation.id, "11111");
+  await consultations.setChannel(consultation.id, "22222");
+  await consultations.setSession(consultation.id, "sess-1");
   const events: ConcordiaEvent[] = [];
   const importPage = vi.fn(async () => ({ pageId: "page-1", url: "https://tabula/#page=page-1" }));
   const publications = new PublicationService({
-    publications: new ConsultationPublicationsRepo(db),
+    publications: new ConsultationPublicationsRepo(testDbPort(db)),
     consultations,
     departmentName: () => "技術相談課",
     tabulaConnection: () => (options.tabula === false ? null : { url: "http://tabula", token: "t" }),
@@ -37,7 +37,7 @@ const post = (body: unknown): RequestInit => ({
 
 describe("consultationsRouter", () => {
   it("accepts a proposal from the session and announces it to the consultation channel", async () => {
-    const { app, events } = makeApp();
+    const { app, events } = await makeApp();
     const res = await app.request("/v1/consultations/proposals", post({ session_id: "sess-1", title: "集約の切り方", summary: "要約" }));
     expect(res.status).toBe(201);
     const body = await res.json() as { publication_id: string; tabula_ready: boolean };
@@ -48,7 +48,7 @@ describe("consultationsRouter", () => {
   });
 
   it("maps the decision errors and publishes for the requester", async () => {
-    const { app, importPage } = makeApp();
+    const { app, importPage } = await makeApp();
     const { publication_id: id } = await (await app.request("/v1/consultations/proposals",
       post({ session_id: "sess-1", title: "集約の切り方", summary: "要約" }))).json() as { publication_id: string };
 
@@ -63,7 +63,7 @@ describe("consultationsRouter", () => {
   });
 
   it("reports an unconfigured Tabula instead of pretending to publish", async () => {
-    const { app } = makeApp({ tabula: false });
+    const { app } = await makeApp({ tabula: false });
     const { publication_id: id, tabula_ready } = await (await app.request("/v1/consultations/proposals",
       post({ session_id: "sess-1", title: "t", summary: "s" }))).json() as { publication_id: string; tabula_ready: boolean };
     expect(tabula_ready).toBe(false);
@@ -71,7 +71,7 @@ describe("consultationsRouter", () => {
   });
 
   it("rejects proposals from sessions without a consultation", async () => {
-    const { app } = makeApp();
+    const { app } = await makeApp();
     expect((await app.request("/v1/consultations/proposals", post({ session_id: "other", title: "t", summary: "s" }))).status).toBe(404);
   });
 });
@@ -79,14 +79,14 @@ describe("consultationsRouter", () => {
 describe("consultationsRouter restore-channel (2026-10-06 neco 指示)", () => {
   it("accepts a restore only for a deleted channel and asks the company's bot to rebuild it", async () => {
     const db = makeTestDb();
-    const consultations = new PrivateConsultationsRepo(db);
-    const consultation = consultations.create({
+    const consultations = new PrivateConsultationsRepo(testDbPort(db));
+    const consultation = await consultations.create({
       subsidiary_id: "sub-1", department_id: "dept_qa", requester_user_id: "11111", status: "pending_approval", intake_json: "{}",
     });
-    consultations.setChannel(consultation.id, "22222");
+    await consultations.setChannel(consultation.id, "22222");
     const events: ConcordiaEvent[] = [];
     const publications = new PublicationService({
-      publications: new ConsultationPublicationsRepo(db), consultations, departmentName: () => "技術相談課",
+      publications: new ConsultationPublicationsRepo(testDbPort(db)), consultations, departmentName: () => "技術相談課",
       tabulaConnection: () => null, importPage: vi.fn(),
     });
     const app = new Hono().route("/v1/consultations", consultationsRouter({
@@ -94,7 +94,7 @@ describe("consultationsRouter restore-channel (2026-10-06 neco 指示)", () => {
     }));
     expect((await app.request("/v1/consultations/missing/restore-channel", { method: "POST" })).status).toBe(404);
     expect((await app.request(`/v1/consultations/${consultation.id}/restore-channel`, { method: "POST" })).status).toBe(409);
-    consultations.markChannelDeleted(consultation.id);
+    await consultations.markChannelDeleted(consultation.id);
     const accepted = await app.request(`/v1/consultations/${consultation.id}/restore-channel`, { method: "POST" });
     expect(accepted.status).toBe(202);
     expect(events).toEqual([expect.objectContaining({
@@ -102,7 +102,7 @@ describe("consultationsRouter restore-channel (2026-10-06 neco 指示)", () => {
     })]);
     // repost は作り直し済み (削除の記録が無い) チャンネルだけ。
     expect((await app.request(`/v1/consultations/${consultation.id}/restore-channel?mode=repost`, { method: "POST" })).status).toBe(409);
-    consultations.restoreChannel(consultation.id, "33333");
+    await consultations.restoreChannel(consultation.id, "33333");
     expect((await app.request(`/v1/consultations/${consultation.id}/restore-channel?mode=repost`, { method: "POST" })).status).toBe(202);
     expect(events.at(-1)).toMatchObject({ mode: "repost" });
     expect((await app.request(`/v1/consultations/${consultation.id}/restore-channel?mode=finish`, { method: "POST" })).status).toBe(202);

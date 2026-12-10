@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import { runAvailableText } from "../rules/available-text-runner.js";
 import { ConfluxService } from "../harness/reliability/conflux-service.js";
 import { cloudWorkRouter } from "./cloud-work.js";
@@ -416,7 +417,7 @@ export interface CoreDelegationDeps {
   /** 開催中のバウンティ企画 (クラシファイアと起動案内の併記、bug-bounty.md §18.5)。 未注入なら企画なし。 */
   openBountyEvents?: () => OpenBountyEventNotice[];
   /** 公開済みの相談 (重複した相談の近道の候補、 tech-consultation.md §6)。 */
-  publishedConsultations?: { listPublished(limit: number): PublishedConsultation[] };
+  publishedConsultations?: { listPublished(limit: number): Awaitable<PublishedConsultation[]> };
   /** 報告用のプライベートチャンネル (spec/feature/private-channels.md)。 未注入なら API は生えない。 */
   privateChannels?: PrivateChannelsRepo;
   projectCodes: ProjectCodesRepo;
@@ -471,7 +472,7 @@ export interface CoreDelegationDeps {
   injectManuals?: InjectManualsRepo;
   majorInjectEditor?: MajorInjectEditor;
   resolveContextLinks?: PolicyDeps["resolveContextLinks"];
-  isPrivateConsultation?: (sessionId: string) => boolean;
+  isPrivateConsultation?: (sessionId: string) => Awaitable<boolean>;
   syncInstructionFragments?: import("./sessions/deps.js").SessionsApiDeps["syncInstructionFragments"];
   harnessAudit?: HarnessAuditRepo;
   harnessRunClaude?: RunClaudeFn;
@@ -764,7 +765,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const duplicateBlock = deps.publishedConsultations
       ? duplicateShortcutBlock(findDuplicateCandidates(
         [readConsultIntakeRequest(body)?.values.topic ?? "", typeof body.prompt === "string" ? body.prompt : ""].join("\n"),
-        deps.publishedConsultations.listPublished(PUBLISHED_CONSULTATION_SCAN_LIMIT),
+        await deps.publishedConsultations.listPublished(PUBLISHED_CONSULTATION_SCAN_LIMIT),
       ))
       : null;
     const startupText = [
@@ -1343,7 +1344,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     const isSessionUseCaseReadOnly = async (departmentId: string | null): Promise<boolean> => {
       if (!departmentId) return false;
       const department = await deps.departments?.find(departmentId);
-      const useCase = department?.use_case_id ? deps.useCases?.find(department.use_case_id) : null;
+      const useCase = department?.use_case_id ? await deps.useCases?.find(department.use_case_id) : null;
       return Boolean(useCase && useCase.archived_at === null && useCase.work_mode === "read-only");
     };
     app.route(
@@ -1401,9 +1402,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             ? inquirySubjectFromTriggeredBy(inquiryRun.triggered_by)
             : null;
           const inquiryCaseId = inquirySubject
-            ? deps.director?.resolveCaseIdForInquirySubject(inquirySubject) ?? null
+            ? (await deps.director?.resolveCaseIdForInquirySubject(inquirySubject)) ?? null
             : null;
-          const inquiryCase = inquiryCaseId ? deps.director?.getCase(inquiryCaseId) ?? null : null;
+          const inquiryCase = inquiryCaseId ? (await deps.director?.getCase(inquiryCaseId)) ?? null : null;
           const inquiryAllowedRunIds = inquiryCase?.steps
             .map((step) => step.delegation_run_id)
             .filter((id): id is string => typeof id === "string" && id.length > 0) ?? [];
@@ -1504,10 +1505,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   // 乗っかる (他の /v1/admin/* と同じ扱い). 同一プラットフォーム / 同一マシン
   // 用 — 他マシンへの spawn は将来 daemon-relay で扱う.
   // プロジェクトを持たない相談部署か (API で直接動かす相談。tech-consultation.md §6)。副作用は無い。
-  const isProjectlessConsultDepartmentRow = (department: DepartmentRow): boolean => {
+  const isProjectlessConsultDepartmentRow = async (department: DepartmentRow): Promise<boolean> => {
     try {
       const projects = parseDepartmentSettings(department.settings_json).projects;
-      const useCase = department.use_case_id ? deps.useCases?.find(department.use_case_id) ?? null : null;
+      const useCase = department.use_case_id ? await deps.useCases?.find(department.use_case_id) ?? null : null;
       return isProjectlessConsultDepartment({ projects, useCase });
     } catch {
       return false;
@@ -1598,7 +1599,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       if (!department.ok) {
         return c.json({ error: department.error }, department.error === "department_not_found" ? 404 : 400);
       }
-      consultApiCandidate = department.department !== null && isProjectlessConsultDepartmentRow(department.department);
+      consultApiCandidate = department.department !== null && await isProjectlessConsultDepartmentRow(department.department);
       if (launchRefusal && !consultApiCandidate) return launchRefusalResponse(c, launchOrigin, launchRefusal);
       if (department.department) {
         body = applySpawnLaunch(body, department.launch);
@@ -1613,12 +1614,12 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
             ? body.requester_display_name.trim().slice(0, 100)
             : "";
           const intakes = deps.consultationIntakes;
-          dialogueBlock = buildLaunchContext({
+          dialogueBlock = (await buildLaunchContext({
             useCase: (id) => useCases.find(id),
             corrections: (useCaseId, organizationId, limit) => corrections.listForLaunch(useCaseId, organizationId, limit),
             findRequester: (identity) => profiles.find(identity),
             // 事前ヒアリングの技術レベル・役職は次回の既定値、 4 項目は相談ごとの記録 (tech-consultation.md §3)。
-            saveRequesterDefaults: (identity, fields) => { profiles.upsert(identity, fields); },
+            saveRequesterDefaults: async (identity, fields) => { await profiles.upsert(identity, fields); },
             ...(intakes ? { recordIntake: (input: Parameters<ConsultationIntakesRepo["record"]>[0]) => { intakes.record(input); } } : {}),
           }, {
             department: department.department,
@@ -1626,7 +1627,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
               ? { platform: "discord", userId: requesterDiscordUserId, displayName: requesterDisplayName }
               : null,
             intake: readConsultIntakeRequest(body),
-          }).block;
+          })).block;
         }
         // 話し方 (departments.md §9.8)。 ユースケースが無い総務でも足す。 設定は resolveDepartmentLaunch で検証済み。
         const audienceBlock = audienceGuidanceBlock(parseDepartmentSettings(department.department.settings_json).audience);
@@ -1669,7 +1670,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // 2026-12-06 持ち主の判断、 spec/feature/separate-account-session.md)。 子会社は作業領域の指定を受け付けない
     // (spec/feature/tech-consultation.md §6)。
     const projectlessConsult = deps.departments && requestedDepartmentId
-      ? resolveProjectlessConsultLaunch({
+      ? await resolveProjectlessConsultLaunch({
         subsidiaryId,
         department: await deps.departments.find(requestedDepartmentId),
         specifiedScope: [
@@ -1683,7 +1684,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         roleTitle: readConsultIntakeRequest(body)?.values.role_title ?? null,
         requesterDiscordUserId,
       }, {
-        useCase: (id) => deps.useCases?.find(id) ?? null,
+        useCase: async (id) => await deps.useCases?.find(id) ?? null,
         workspaceRoot: deps.consultWorkspaceRoot,
       })
       : { kind: "none" as const };

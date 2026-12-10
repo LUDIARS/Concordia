@@ -11,6 +11,7 @@
  * @implements SPEC-BOUNTY-APPEAL
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { BOUNTY_OPERATOR_HEADER } from "../bounty/operator-auth.js";
 import { bountyProjectsInScope, type BountyProject } from "../bounty/project-scope.js";
 import type { BountyApiResult, BountyFlowDeps, BountyReceiptView } from "./bounty-flow.js";
@@ -25,7 +26,7 @@ export interface BountyWiringDeps {
   registeredProjects(): ReadonlyArray<BountyProject>;
   /** この会社の関係プロジェクト。 本社は null (制限なし)。 */
   companyProjects(): readonly string[] | null;
-  publicNameOf(userId: string): string | null;
+  publicNameOf(userId: string): Awaitable<string | null>;
   log: { info: (message: string) => void; warn: (message: string) => void };
 }
 

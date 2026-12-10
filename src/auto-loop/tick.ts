@@ -38,16 +38,16 @@ export class AutoLoopTick {
   async run(ownsWork: () => boolean): Promise<void> {
     const { repository } = this.ports;
     if (!ownsWork()) return;
-    const ownsStampede = () => ownsWork() && repository.stampede();
+    const ownsStampede = async () => ownsWork() && await repository.stampede();
     await this.ports.cutoff.reconcile(ownsWork, ownsStampede);
     if (!ownsWork()) return;
     await this.reconcile();
     await this.ports.confirmation.reconcile(ownsWork);
-    const enabled = repository.enabled();
-    const categories = repository.enabledCategories();
-    const stampede = repository.stampede();
+    const enabled = await repository.enabled();
+    const categories = await repository.enabledCategories();
+    const stampede = await repository.stampede();
     if (!ownsWork() || (!stampede && enabled.size === 0 && categories.size === 0)) return;
-    repository.registerDay(this.ports.now());
+    await repository.registerDay(this.ports.now());
     if (!stampede && !(await this.hasCapacity())) return;
     const projects = !stampede && categories.size === 0 ? [...enabled] : await this.ports.linkedProjects();
     if (!ownsWork()) return;
@@ -58,77 +58,77 @@ export class AutoLoopTick {
     const ordered = stampede ? orderStampedeCandidates(pages.flat()) : orderCandidates(pages.flat(), enabled, categories);
     if (stampede) await this.ports.confirmation.inspectAhead(ordered, ownsStampede);
     for (const candidate of ordered) {
-      if (!ownsWork() || stampede !== repository.stampede() || !(await this.hasCapacity())) return;
-      if (!repository.isTarget(candidate)) continue;
-      try { await this.handle(candidate, () => ownsWork() && stampede === repository.stampede(), stampede); }
+      if (!ownsWork() || stampede !== await repository.stampede() || !(await this.hasCapacity())) return;
+      if (!await repository.isTarget(candidate)) continue;
+      try { await this.handle(candidate, async () => ownsWork() && stampede === await repository.stampede(), stampede); }
       catch (error) { this.ports.warn(`task ${candidate.reference}`, error); }
     }
   }
 
   private async hasCapacity(): Promise<boolean> {
     const { limit, globalLimit, globalUsed } = await this.ports.capacity();
-    return canReserve(limit, this.ports.repository.tasks("reserved", "delegated", "pr_submitted", "stopping").length, globalLimit, globalUsed);
+    return canReserve(limit, (await this.ports.repository.tasks("reserved", "delegated", "pr_submitted", "stopping")).length, globalLimit, globalUsed);
   }
 
   private async reconcile(): Promise<void> {
     const { repository, now } = this.ports;
-    for (const row of repository.tasks("reserved", "delegated", "pr_submitted")) {
+    for (const row of await repository.tasks("reserved", "delegated", "pr_submitted")) {
       const outcome = await this.ports.runOutcome(row.runId!);
       if (outcome && outcome.phase !== row.phase && !(row.phase === "pr_submitted" && outcome.phase === "delegated")) {
-        repository.advance(row, outcome.phase, outcome.detail, now());
+        await repository.advance(row, outcome.phase, outcome.detail, now());
       }
       else if (!outcome && row.phase === "reserved") {
-        repository.advance(row, "failed", "委託台帳に受付の確証がありません。Actio と照合してください。", now());
+        await repository.advance(row, "failed", "委託台帳に受付の確証がありません。Actio と照合してください。", now());
       }
     }
-    for (const row of repository.tasks("unclear")) {
+    for (const row of await repository.tasks("unclear")) {
       const answer = await this.ports.answer(row);
-      if (answer) repository.answer(row, answer);
+      if (answer) await repository.answer(row, answer);
     }
   }
 
-  private async handle(candidate: Candidate, ownsWork: () => boolean, stampede: boolean): Promise<void> {
+  private async handle(candidate: Candidate, ownsWork: () => Awaitable<boolean>, stampede: boolean): Promise<void> {
     const { repository, now } = this.ports;
-    const row = repository.task(candidate.reference);
+    const row = await repository.task(candidate.reference);
     if (row?.runId || row?.phase === "unclear" || row?.phase === "preconfirm"
       || row?.phase === "preflight_needed" || (stampede && !row)) return;
     let task = await this.ports.read(candidate);
-    if (task.status !== "pending" || task.assigned || !ownsWork() || !repository.isTarget(task)) return;
+    if (task.status !== "pending" || task.assigned || !await ownsWork() || !await repository.isTarget(task)) return;
     const version = actioTaskRevision(task.title, task.body, task.priority);
     const previous = row?.version === version ? row : undefined;
     if (previous?.phase === "implemented" || previous?.phase === "declined") return;
-    if (stampede && !this.ports.confirmation.canDispatch(task)) return;
-    if (!ownsWork()) return;
+    if (stampede && !await this.ports.confirmation.canDispatch(task)) return;
+    if (!await ownsWork()) return;
     const answer = previous?.clarification ?? undefined;
     // Legacy approval rows already passed inspection for this Actio revision.
     const inspection = previous?.phase === "approval" || previous?.phase === "approved"
       ? { kind: "ready" as const, heavy: true, reason: previous.detail }
       : await this.ports.inspect(task, answer);
-    if (!ownsWork() || !repository.isTarget(task)) return;
-    if (!repository.stampede() && !repository.enabled().has(task.project)) {
+    if (!await ownsWork() || !await repository.isTarget(task)) return;
+    if (!await repository.stampede() && !(await repository.enabled()).has(task.project)) {
       // A category may change in Actio while inspection is in flight.
       task = await this.ports.read(task);
-      if (!ownsWork() || task.status !== "pending" || task.assigned || !repository.isTarget(task)
+      if (!await ownsWork() || task.status !== "pending" || task.assigned || !await repository.isTarget(task)
         || actioTaskRevision(task.title, task.body, task.priority) !== version) return;
     }
     if (inspectionAction(inspection) !== "dispatch") {
       if (inspection.kind === "implemented") {
-        repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());
+        await repository.record(task, version, "implemented", inspection.evidence.join("\n"), now());
       } else if (inspection.kind === "unclear") {
         const requestId = `${task.reference}:${version}:${(row?.attempt ?? 0) + 1}`;
         const questionId = await this.ports.createQuestion(task, requestId, inspection.question);
-        repository.record(task, version, "unclear", inspection.question, now(), questionId, answer);
+        await repository.record(task, version, "unclear", inspection.question, now(), questionId, answer);
       }
       return;
     }
     const { limit, globalLimit, globalUsed } = await this.ports.capacity();
     const runId = randomUUID();
-    if (!repository.reserve(task, version, runId, limit, globalLimit, globalUsed)) return;
+    if (!await repository.reserve(task, version, runId, limit, globalLimit, globalUsed)) return;
     const result = await this.ports.invoke(task, runId, answer, version);
-    const reserved = repository.task(task.reference);
+    const reserved = await repository.task(task.reference);
     if (!reserved) return;
     const outcome = await this.ports.runOutcome(runId);
-    if (outcome) repository.advance(reserved, outcome.phase, outcome.detail, now());
-    else if (!result.ok) repository.advance(reserved, "failed", result.error ?? "委託を受け付けられませんでした。", now());
+    if (outcome) await repository.advance(reserved, outcome.phase, outcome.detail, now());
+    else if (!result.ok) await repository.advance(reserved, "failed", result.error ?? "委託を受け付けられませんでした。", now());
   }
 }

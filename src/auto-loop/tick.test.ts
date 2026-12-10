@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
@@ -16,11 +17,11 @@ function task(reference: string, fields: Partial<TaskForInspection> = {}): TaskF
     createdAt: "2026-12-01T00:00:00Z", status: "pending", body: "requirements", assigned: false, ...fields };
 }
 
-function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection> = {}) {
+async function fixture(tasks: TaskForInspection[], verdicts: Record<string, Inspection> = {}) {
   const db = new Database(":memory:");
   dbs.push(db);
-  const repository = new AutoLoopRepository(db);
-  repository.setEnabled("Cc", true);
+  const repository = new AutoLoopRepository(testDbPort(db));
+  await repository.setEnabled("Cc", true);
   const runs = new Map<string, "delegated" | "completed" | "failed">();
   const answers = new Map<number, string>();
   const list = vi.fn(async (project: string) => tasks.filter((task) => task.project === project));
@@ -69,7 +70,7 @@ describe("Actio auto-loop", () => {
     await expect(inspect(task("uncertain"))).rejects.toThrow();
   });
   it("scans only enabled projects and fills three slots in priority FIFO order", async () => {
-    const f = fixture([
+    const f = await fixture([
       task("medium"), task("urgent-later", { priority: "critical", createdAt: "2026-12-01T10:00:00Z" }),
       task("high-first", { priority: "high" }), task("off", { project: "Ai", priority: "critical" }),
       task("done", { status: "done", priority: "high" }), task("low", { priority: "low" }),
@@ -83,14 +84,14 @@ describe("Actio auto-loop", () => {
   });
 
   it("honors global capacity including already queued work", async () => {
-    const f = fixture([task("a"), task("b"), task("c")]);
+    const f = await fixture([task("a"), task("b"), task("c")]);
     f.capacity.globalUsed = 3;
     await f.makeTick().run(() => true);
     expect(f.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("uses project OR a case-sensitive Actio label across linked projects", async () => {
-    const f = fixture([
+    const f = await fixture([
       task("project-only"),
       task("category-only", { project: "Ai", category: "other,\u3000Practice ,Practice" }),
       task("both", { category: "Practice" }),
@@ -98,7 +99,7 @@ describe("Actio auto-loop", () => {
       task("neither", { project: "Ai" }),
       task("unlinked", { project: "Xx", category: "Practice" }),
     ]);
-    f.repository.setCategoryEnabled("Practice", true);
+    await f.repository.setCategoryEnabled("Practice", true);
     await f.makeTick().run(() => true);
     expect(f.list.mock.calls).toEqual([["Cc"], ["Ai"]]);
     expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["both", "category-only", "project-only"]);
@@ -107,14 +108,14 @@ describe("Actio auto-loop", () => {
   it("uses the current category on read and rechecks the toggle after inspection", async () => {
     const changed = task("changed", { project: "Ai", category: "Label" });
     const disabled = task("disabled", { project: "Ai", category: "Label" });
-    const f = fixture([changed, disabled]);
-    f.repository.setEnabled("Cc", false);
-    f.repository.setCategoryEnabled("Label", true);
+    const f = await fixture([changed, disabled]);
+    await f.repository.setEnabled("Cc", false);
+    await f.repository.setCategoryEnabled("Label", true);
     f.list.mockImplementationOnce(async () => []);
     f.list.mockImplementationOnce(async () => [{ ...changed }, disabled]);
     changed.category = "Other";
     f.inspect.mockImplementationOnce(async () => {
-      f.repository.setCategoryEnabled("Label", false);
+      await f.repository.setCategoryEnabled("Label", false);
       return { kind: "ready", heavy: false, reason: "ready" };
     });
     await f.makeTick().run(() => true);
@@ -126,8 +127,8 @@ describe("Actio auto-loop", () => {
 
   it("does not dispatch a category-only task whose label is removed during inspection", async () => {
     const item = task("relabeled", { project: "Ai", category: "Label" });
-    const f = fixture([item]);
-    f.repository.setCategoryEnabled("Label", true);
+    const f = await fixture([item]);
+    await f.repository.setCategoryEnabled("Label", true);
     f.inspect.mockImplementationOnce(async () => {
       item.category = "Other";
       return { kind: "ready", heavy: false, reason: "ready" };
@@ -143,13 +144,13 @@ describe("Actio auto-loop", () => {
       "b-unclear": { kind: "unclear", question: "which API?" },
       "c-existing": { kind: "implemented", evidence: ["src/feature.ts:12 (abc123)"] },
     };
-    const f = fixture(Object.keys(verdicts).map((id) => task(id)).concat(task("d-ready")), verdicts);
+    const f = await fixture(Object.keys(verdicts).map((id) => task(id)).concat(task("d-ready")), verdicts);
     await f.makeTick().run(() => true);
     expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["a-heavy", "d-ready"]);
     expect(f.createQuestion.mock.calls).toHaveLength(1);
-    expect(f.repository.task("c-existing")?.detail).toContain("src/feature.ts:12");
-    expect(f.repository.task("a-heavy")?.phase).toBe("delegated");
-    expect(f.repository.task("b-unclear")?.phase).toBe("unclear");
+    expect((await f.repository.task("c-existing"))?.detail).toContain("src/feature.ts:12");
+    expect((await f.repository.task("a-heavy"))?.phase).toBe("delegated");
+    expect((await f.repository.task("b-unclear"))?.phase).toBe("unclear");
     f.answers.set(1, "use API v2");
     verdicts["b-unclear"] = { kind: "ready", heavy: false, reason: "answered" };
     await f.makeTick().run(() => true);
@@ -160,21 +161,21 @@ describe("Actio auto-loop", () => {
 
   it("reserves a legacy approval once when scope, ownership and capacity allow it", async () => {
     const item = task("legacy", { project: "Ai", category: "Label", priority: "low" });
-    const f = fixture([item]);
+    const f = await fixture([item]);
     const revision = actioTaskRevision(item.title, item.body, item.priority);
-    f.repository.record(item, revision, "approval", "new feature", NOW, 42);
+    await f.repository.record(item, revision, "approval", "new feature", NOW, 42);
     const tick = f.makeTick();
     await tick.run(() => true);
-    f.repository.setCategoryEnabled("Label", true);
+    await f.repository.setCategoryEnabled("Label", true);
     await tick.run(() => false);
     f.capacity.globalUsed = f.capacity.globalLimit;
     await tick.run(() => true);
-    expect(f.repository.task(item.reference)?.phase).toBe("approval");
+    expect((await f.repository.task(item.reference))?.phase).toBe("approval");
     expect(f.invoke).not.toHaveBeenCalled();
 
     f.capacity.globalUsed = 0;
     await tick.run(() => true);
-    expect(f.repository.task(item.reference)?.phase).toBe("delegated");
+    expect((await f.repository.task(item.reference))?.phase).toBe("delegated");
     expect(f.inspect).not.toHaveBeenCalled();
     expect(f.createQuestion).not.toHaveBeenCalled();
     expect(f.invoke.mock.calls.at(-1)?.[2]).toBeUndefined();
@@ -186,36 +187,36 @@ describe("Actio auto-loop", () => {
 
   it("reinspects a legacy approval after the Actio revision changes", async () => {
     const item = task("changed");
-    const f = fixture([item], { changed: { kind: "unclear", question: "which API?" } });
-    f.repository.record(item, "old-revision", "approval", "new feature", NOW, 42);
+    const f = await fixture([item], { changed: { kind: "unclear", question: "which API?" } });
+    await f.repository.record(item, "old-revision", "approval", "new feature", NOW, 42);
     await f.makeTick().run(() => true);
     expect(f.inspect).toHaveBeenCalledWith(item, undefined);
-    expect(f.repository.task(item.reference)).toMatchObject({ phase: "unclear", questionId: 1 });
-    expect(f.repository.ownsQuestion(42)).toBe(false);
+    expect(await f.repository.task(item.reference)).toMatchObject({ phase: "unclear", questionId: 1 });
+    expect(await f.repository.ownsQuestion(42)).toBe(false);
     expect(f.invoke).not.toHaveBeenCalled();
   });
 
   it("stops after OFF during inspection and reconciles accepted work while OFF", async () => {
     const item = task("task");
-    const f = fixture([item]);
+    const f = await fixture([item]);
     f.inspect.mockImplementationOnce(async () => {
-      f.repository.setEnabled("Cc", false);
+      await f.repository.setEnabled("Cc", false);
       return { kind: "ready", heavy: false, reason: "scoped" };
     });
     await f.makeTick().run(() => true);
     expect(f.invoke).not.toHaveBeenCalled();
-    f.repository.setEnabled("Cc", true);
+    await f.repository.setEnabled("Cc", true);
     await f.makeTick().run(() => true);
-    const id = f.repository.task("task")!.runId!;
-    f.repository.setEnabled("Cc", false);
+    const id = (await f.repository.task("task"))!.runId!;
+    await f.repository.setEnabled("Cc", false);
     f.runs.set(id, "completed");
     await f.makeTick().run(() => true);
-    expect(f.repository.task("task")?.phase).toBe("completed");
+    expect((await f.repository.task("task"))?.phase).toBe("completed");
     expect(f.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("stampede dispatches every linked project's pending work newest first into five slots", async () => {
-    const f = fixture([
+    const f = await fixture([
       task("old-critical", { priority: "critical", createdAt: "2026-11-01T00:00:00Z" }),
       task("ai-newest", { project: "Ai", priority: "low", createdAt: "2026-12-01T09:00:00Z" }),
       task("cc-new", { createdAt: "2026-12-01T08:00:00Z" }),
@@ -225,26 +226,26 @@ describe("Actio auto-loop", () => {
       task("undated", { createdAt: "unknown" }),
       task("unlinked", { project: "Xx", createdAt: "2026-12-01T11:00:00Z" }),
     ]);
-    f.repository.setEnabled("Cc", false);
-    f.repository.setStampede(true);
+    await f.repository.setEnabled("Cc", false);
+    await f.repository.setStampede(true);
     f.capacity.limit = 5;
     f.capacity.globalLimit = 0;
     await f.makeTick().run(() => true);
     expect(f.list.mock.calls).toEqual([["Cc"], ["Ai"]]);
     expect(f.invoke.mock.calls.map(([item]) => item.reference))
       .toEqual(["ai-newest", "cc-new", "ai-mid", "cc-mid", "old-critical"]);
-    expect(f.repository.tasks("delegated")).toHaveLength(5);
+    expect(await f.repository.tasks("delegated")).toHaveLength(5);
   });
 
   it("stampede still honors the delegation queue limit and stops new work when turned OFF", async () => {
-    const f = fixture([task("a"), task("b"), task("c")]);
-    f.repository.setEnabled("Cc", false);
-    f.repository.setStampede(true);
+    const f = await fixture([task("a"), task("b"), task("c")]);
+    await f.repository.setEnabled("Cc", false);
+    await f.repository.setStampede(true);
     f.capacity.limit = 5;
     f.capacity.globalLimit = 2;
     await f.makeTick().run(() => true);
     expect(f.invoke).toHaveBeenCalledTimes(2);
-    f.repository.setStampede(false);
+    await f.repository.setStampede(false);
     f.capacity.globalLimit = 0;
     await f.makeTick().run(() => true);
     expect(f.invoke).toHaveBeenCalledTimes(2);
@@ -252,13 +253,13 @@ describe("Actio auto-loop", () => {
 
   it("checks the ordered head at full capacity and resumes only after the Actio decision is confirmed", async () => {
     const risk = task("risk", { createdAt: "2026-12-02T00:00:00Z" });
-    const f = fixture([risk, task("other"), ...Array.from({ length: 5 }, (_, i) => task(`z-${i}`))]);
-    f.repository.setStampede(true);
+    const f = await fixture([risk, task("other"), ...Array.from({ length: 5 }, (_, i) => task(`z-${i}`))]);
+    await f.repository.setStampede(true);
     f.preflight.mockImplementation(async item => item === risk ? "移行の時期を決めてください。" : null);
     f.capacity.globalUsed = f.capacity.globalLimit;
     await f.makeTick().run(() => true);
     expect(f.preflight.mock.calls.map(([item]) => item.reference)).toEqual(["risk", "other", "z-0", "z-1", "z-2"]);
-    expect(f.repository.task(risk.reference)?.phase).toBe("preconfirm");
+    expect((await f.repository.task(risk.reference))?.phase).toBe("preconfirm");
     expect(f.invoke).not.toHaveBeenCalled();
 
     f.answers.set(1, "12 月に移行する");
@@ -274,23 +275,23 @@ describe("Actio auto-loop", () => {
   });
 
   it("limits concurrent questions and continues preparing other candidates", async () => {
-    const f = fixture([...Array.from({ length: 6 }, (_, i) => task(`risk-${i}`)), task("z-safe")]);
-    f.repository.setStampede(true);
+    const f = await fixture([...Array.from({ length: 6 }, (_, i) => task(`risk-${i}`)), task("z-safe")]);
+    await f.repository.setStampede(true);
     f.preflight.mockImplementation(async item => item.reference.startsWith("risk-") ? "判断が必要です。" : null);
     await f.makeTick().run(() => true);
     await f.makeTick().run(() => true);
     expect(f.createQuestion).toHaveBeenCalledTimes(5);
-    expect(f.repository.task("risk-5")?.phase).toBe("preflight_needed");
+    expect((await f.repository.task("risk-5"))?.phase).toBe("preflight_needed");
     expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["z-safe"]);
   });
 
   it("reconciles a persisted reservation against the run ledger and avoids a duplicate invoke", async () => {
     const item = task("task");
-    const f = fixture([item]);
-    f.repository.reserve(item, "v1", "reserved-id", 3, 4, 0);
+    const f = await fixture([item]);
+    await f.repository.reserve(item, "v1", "reserved-id", 3, 4, 0);
     f.runs.set("reserved-id", "delegated");
     await f.makeTick().run(() => true);
-    expect(f.repository.task("task")?.phase).toBe("delegated");
+    expect((await f.repository.task("task"))?.phase).toBe("delegated");
     expect(f.invoke).not.toHaveBeenCalled();
   });
 });

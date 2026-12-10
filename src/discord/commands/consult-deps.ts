@@ -14,7 +14,7 @@ export interface ConsultCommandDeps extends ConsultFlowDeps {
   /** この Bot の会社でプライベート相談を受け付ける稼働中の部署 (補完用)。 */
   privateDepartments(): Awaitable<ReadonlyArray<{ id: string; name: string }>>;
   /** モーダルの既定値 (依頼者メモの技術レベル・役職)。 */
-  requesterDefaults(userId: string): ConsultIntakeDefaults | null;
+  requesterDefaults(userId: string): Awaitable<ConsultIntakeDefaults | null>;
   /** ファイル受け渡し (tech-consultation.md §6.4)。 未配線なら使えないと返す。 */
   drive?: ConsultDriveDeps;
 }

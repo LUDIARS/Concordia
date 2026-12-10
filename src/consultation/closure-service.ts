@@ -32,7 +32,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 export interface ConsultationClosurePorts {
   store: Pick<PrivateConsultationsRepo,
     "find" | "markClosed" | "listOpen" | "listClosedPendingWrap" | "listAsking" | "advanceWrap">;
-  publications(consultationId: string): ConsultationPublicationRow[];
+  publications(consultationId: string): Awaitable<ConsultationPublicationRow[]>;
   /** 相談のセッションを止める。 止まれば session.ended で closeConsultation が呼ばれる。 */
   stopSession(sessionId: string): Promise<boolean>;
   transcript(sessionId: string): Awaitable<TranscriptLine[]>;
@@ -61,8 +61,8 @@ export class ConsultationClosureService {
 
   /** セッションの終了・消失を受けて閉じ、 後始末を始める。 */
   async closeConsultation(consultationId: string): Promise<void> {
-    const closedNow = this.ports.store.markClosed(consultationId, this.now());
-    const consultation = this.ports.store.find(consultationId);
+    const closedNow = await this.ports.store.markClosed(consultationId, this.now());
+    const consultation = await this.ports.store.find(consultationId);
     if (!consultation) return;
     // 案内は実際に閉じたときだけ (session.ended と見回りが重なっても 1 回)。
     if (closedNow && consultation.channel_id && consultation.channel_deleted_at === null) {
@@ -74,13 +74,13 @@ export class ConsultationClosureService {
 
   /** 共有の答えが出た (公開・共有しない・取り下げ) ら終える。 チャンネルは残す。 */
   async onShareDecided(consultationId: string): Promise<void> {
-    this.ports.store.advanceWrap(consultationId, "asking", "done", this.now());
+    await this.ports.store.advanceWrap(consultationId, "asking", "done", this.now());
   }
 
   /** 定期の見回り。 期限・取りこぼしをまとめて進める (チャンネルは消さない)。 */
   async sweep(): Promise<void> {
     const now = this.now();
-    for (const consultation of this.ports.store.listOpen()) {
+    for (const consultation of await this.ports.store.listOpen()) {
       if (!isConsultationOverdue(consultation, now)) continue;
       // セッションが無い (起動前・失敗) か止められなければ、 直接閉じる。
       const stopped = consultation.session_id
@@ -88,8 +88,8 @@ export class ConsultationClosureService {
         : false;
       if (!stopped) await this.closeConsultation(consultation.id);
     }
-    for (const consultation of this.ports.store.listClosedPendingWrap()) await this.wrap(consultation);
-    for (const consultation of this.ports.store.listAsking()) await this.checkAnswer(consultation, now);
+    for (const consultation of await this.ports.store.listClosedPendingWrap()) await this.wrap(consultation);
+    for (const consultation of await this.ports.store.listAsking()) await this.checkAnswer(consultation, now);
   }
 
   private async wrap(consultation: PrivateConsultationRow): Promise<void> {
@@ -102,12 +102,12 @@ export class ConsultationClosureService {
       if (share) {
         // 投稿できなければ pending のまま。 次の見回りで判定からやり直す。
         if (await this.ports.proposeShare(consultation.id, share.title, share.summary)) {
-          this.ports.store.advanceWrap(consultation.id, "pending", "asking", this.now());
+          await this.ports.store.advanceWrap(consultation.id, "pending", "asking", this.now());
         }
         return;
       }
       // 共有しない。 チャンネルは残す。
-      this.ports.store.advanceWrap(consultation.id, "pending", "done", this.now());
+      await this.ports.store.advanceWrap(consultation.id, "pending", "done", this.now());
     } finally {
       this.judging.delete(consultation.id);
     }
@@ -137,7 +137,7 @@ export class ConsultationClosureService {
   }
 
   private async checkAnswer(consultation: PrivateConsultationRow, now: number): Promise<void> {
-    const pending = this.ports.publications(consultation.id).find((publication) => publication.status === "proposed");
+    const pending = (await this.ports.publications(consultation.id)).find((publication) => publication.status === "proposed");
     if (!pending) {
       // カードの操作で答えが出ている (または候補が無い)。 終える。
       await this.onShareDecided(consultation.id);

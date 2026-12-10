@@ -1,24 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { ChannelType, OverwriteType, type Guild } from "discord.js";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PrivateConsultationsRepo } from "../db/private-consultations-repo.js";
 import { restoreConsultChannel, restoredTranscriptPosts, restoreStep } from "./consult-channel-restore.js";
 
-function setup(status: "open" | "closed" = "closed") {
+async function setup(status: "open" | "closed" = "closed") {
   const db = makeTestDb();
-  const store = new PrivateConsultationsRepo(db);
-  const consultation = store.create({
+  const store = new PrivateConsultationsRepo(testDbPort(db));
+  const consultation = await store.create({
     subsidiary_id: "sub-1", department_id: "dept_qa", requester_user_id: "111", status: "pending_approval", intake_json: "{}",
   }, Date.UTC(2026, 9, 4));
-  store.setChannel(consultation.id, "old-chan");
-  store.setSession(consultation.id, "sess-1");
-  store.addMember({ consultation_id: consultation.id, platform_user_id: "111", reason: "requester", added_by: "111" });
-  store.addMember({ consultation_id: consultation.id, platform_user_id: "900", reason: "approver", added_by: "111" });
-  store.addMember({ consultation_id: consultation.id, platform_user_id: "777", reason: "invited", added_by: "111" });
-  store.removeMember(consultation.id, "777");
-  store.markOpen(consultation.id, "111");
-  if (status === "closed") store.markClosed(consultation.id);
-  store.markChannelDeleted(consultation.id);
+  await store.setChannel(consultation.id, "old-chan");
+  await store.setSession(consultation.id, "sess-1");
+  await store.addMember({ consultation_id: consultation.id, platform_user_id: "111", reason: "requester", added_by: "111" });
+  await store.addMember({ consultation_id: consultation.id, platform_user_id: "900", reason: "approver", added_by: "111" });
+  await store.addMember({ consultation_id: consultation.id, platform_user_id: "777", reason: "invited", added_by: "111" });
+  await store.removeMember(consultation.id, "777");
+  await store.markOpen(consultation.id, "111");
+  if (status === "closed") await store.markClosed(consultation.id);
+  await store.markChannelDeleted(consultation.id);
 
   const sent: Array<Record<string, unknown>> = [];
   const lockEdits: string[] = [];
@@ -74,12 +74,12 @@ function setup(status: "open" | "closed" = "closed") {
 
 describe("restoreConsultChannel", () => {
   it("rebuilds a deleted channel for the remaining members, re-posts the conversation and re-offers the buttons", async () => {
-    const h = setup();
+    const h = await setup();
     await expect(restoreConsultChannel(h.deps, h.id)).resolves.toBe("restored");
     const text = h.created.find((c) => c.type === ChannelType.GuildText)!;
     expect(text.name).toBe(`相談-20261004-${h.id.slice(3, 9)}`);
     expect((text.permissionOverwrites as Array<{ id: string }>).map((o) => o.id)).toEqual(["everyone-role", "111", "900", "bot-1"]);
-    expect(h.store.find(h.id)).toMatchObject({ channel_id: "new-chan", channel_deleted_at: null });
+    expect(await h.store.find(h.id)).toMatchObject({ channel_id: "new-chan", channel_deleted_at: null });
     // 終了済みなので削除前と同じく書き込みを止める (Bot 以外の member overwrite)。
     expect(h.lockEdits).toEqual(["111", "900"]);
     const contents = h.sent.map((m) => String(m.content));
@@ -92,7 +92,7 @@ describe("restoreConsultChannel", () => {
   });
 
   it("re-posts the content into an already rebuilt channel (repost) and refuses a missing channel", async () => {
-    const h = setup();
+    const h = await setup();
     await expect(restoreConsultChannel(h.deps, h.id, "repost")).resolves.toBe("channel_missing");
     await restoreConsultChannel(h.deps, h.id);
     const before = h.sent.length;
@@ -102,7 +102,7 @@ describe("restoreConsultChannel", () => {
   });
 
   it("finish only posts the buttons and locks, without re-posting the conversation", async () => {
-    const h = setup();
+    const h = await setup();
     await restoreConsultChannel(h.deps, h.id);
     const before = h.sent.length;
     const locksBefore = h.lockEdits.length;
@@ -121,7 +121,7 @@ describe("restoreConsultChannel", () => {
   });
 
   it("does nothing for a consultation whose channel was not deleted or does not exist", async () => {
-    const h = setup();
+    const h = await setup();
     await restoreConsultChannel(h.deps, h.id);
     await expect(restoreConsultChannel(h.deps, h.id)).resolves.toBe("not_deleted");
     await expect(restoreConsultChannel(h.deps, "pc_missing")).resolves.toBe("not_found");

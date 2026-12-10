@@ -151,12 +151,12 @@ export async function handleConsultModalSubmit(interaction: ModalSubmitInteracti
     });
   } catch (error) {
     // チャンネルが無い相談は続けられない。 閉じて、 本人にだけ理由を返す。
-    deps.service.close(consultation.id);
+    await deps.service.close(consultation.id);
     deps.log.warn(`consult channel create failed consultation=${consultation.id}: ${(error as Error).message}`);
     await interaction.editReply({ content: "相談用のチャンネルを作れませんでした。Bot の権限を運用担当に確認してもらってください。" });
     return;
   }
-  deps.store.setChannel(consultation.id, channel.id);
+  await deps.store.setChannel(consultation.id, channel.id);
   await channel.send({
     content: [
       `<@${consultation.requester_user_id}> のプライベート相談です。`,
@@ -195,7 +195,7 @@ export async function handleConsultApproval(interaction: ButtonInteraction, deps
     await interaction.reply({ content: "この承認を受け付けられませんでした。", ephemeral: true });
     return;
   }
-  const approved = deps.service.approve(consultationId, interaction.user.id);
+  const approved = await deps.service.approve(consultationId, interaction.user.id);
   if (!approved.ok) {
     await interaction.reply({ content: consultErrorMessage(approved.error), ephemeral: true });
     return;
@@ -226,7 +226,7 @@ export async function handleConsultLifecycle(interaction: ButtonInteraction, dep
     return;
   }
   if (parsed.action === "delete") {
-    const marked = deps.service.markChannelDeletedByOwner(parsed.consultationId, interaction.user.id);
+    const marked = await deps.service.markChannelDeletedByOwner(parsed.consultationId, interaction.user.id);
     if (!marked.ok) {
       await interaction.reply({ content: consultErrorMessage(marked.error), ephemeral: true });
       return;
@@ -245,7 +245,7 @@ export async function handleConsultLifecycle(interaction: ButtonInteraction, dep
   await interaction.update({ components: [] });
   const launched = await launch(deps, parsed.consultationId, guild, reopened.consultation.channel_id!, interaction.user.displayName ?? null);
   // 起動できなければ閉じ直し、 もう一度押せるようにボタンを出し直す。
-  if (!launched.ok) deps.service.close(parsed.consultationId);
+  if (!launched.ok) await deps.service.close(parsed.consultationId);
   await interaction.followUp({
     content: launched.ok ? "セッションを再開しました。このチャンネルで続きを書いてください。" : `セッションの再開に失敗しました: ${launched.error}`,
     ...(launched.ok ? {} : { components: [buildConsultClosedRow(parsed.consultationId)] }),
@@ -258,7 +258,7 @@ export async function handleConsultMembership(
   deps: ConsultFlowDeps,
   action: "invite" | "remove",
 ): Promise<void> {
-  const consultation = interaction.channelId ? deps.store.findByChannel(interaction.channelId) : null;
+  const consultation = interaction.channelId ? await deps.store.findByChannel(interaction.channelId) : null;
   const target = interaction.options.getUser("user", true);
   if (!consultation) {
     await interaction.reply({ content: consultErrorMessage("consultation_not_found"), ephemeral: true });
@@ -269,8 +269,8 @@ export async function handleConsultMembership(
     return;
   }
   const result = action === "invite"
-    ? deps.service.invite(consultation.id, interaction.user.id, target.id)
-    : deps.service.remove(consultation.id, interaction.user.id, target.id);
+    ? await deps.service.invite(consultation.id, interaction.user.id, target.id)
+    : await deps.service.remove(consultation.id, interaction.user.id, target.id);
   if (!result.ok) {
     await interaction.reply({ content: consultErrorMessage(result.error), ephemeral: true });
     return;
@@ -299,7 +299,7 @@ export async function handleConsultMembership(
  * 候補の文面はセッションが作り API へ出す。 公開の判断はチャンネルのカードで本人が行う。
  */
 export async function handleConsultWrap(interaction: ChatInputCommandInteraction, deps: ConsultFlowDeps): Promise<void> {
-  const consultation = interaction.channelId ? deps.store.findByChannel(interaction.channelId) : null;
+  const consultation = interaction.channelId ? await deps.store.findByChannel(interaction.channelId) : null;
   if (!consultation) {
     await interaction.reply({ content: consultErrorMessage("consultation_not_found"), ephemeral: true });
     return;
@@ -308,7 +308,7 @@ export async function handleConsultWrap(interaction: ChatInputCommandInteraction
     await interaction.reply({ content: "この相談のセッションは動いていないため、公開候補を作れません。", ephemeral: true });
     return;
   }
-  const actor = deps.service.memberOf(consultation.id, interaction.user.id);
+  const actor = await deps.service.memberOf(consultation.id, interaction.user.id);
   if (!actor || (actor.reason !== "requester" && actor.reason !== "approver")) {
     await interaction.reply({ content: consultErrorMessage("not_allowed"), ephemeral: true });
     return;
@@ -337,7 +337,7 @@ async function launch(
   channelId: string,
   requesterDisplayName: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const consultation = deps.store.find(consultationId);
+  const consultation = await deps.store.find(consultationId);
   if (!consultation) return { ok: false, error: "consultation_not_found" };
   try {
     return await deps.spawn({

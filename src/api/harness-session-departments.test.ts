@@ -13,7 +13,7 @@ function makeApp(scope: { teamId: string | null; departmentId: string | null }) 
   const rules = new HarnessRulesRepo(testDbPort(db));
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
-    audit: new HarnessAuditRepo(db),
+    audit: new HarnessAuditRepo(testDbPort(db)),
     rules,
     sessionContext: () => scope,
     departmentRules: (id) => (id === "dept-dev"

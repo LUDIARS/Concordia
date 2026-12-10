@@ -52,7 +52,7 @@ export interface BountyJudgementChange {
 
 export interface BountyJudgementDeps {
   ledger: BountyLedger;
-  reporters: { findByKey(key: BountyReporterKey): BountyReporterRow | null };
+  reporters: { findByKey(key: BountyReporterKey): Awaitable<BountyReporterRow | null> };
   sessionActive(sessionId: string): Awaitable<boolean>;
   notifier: BountyNotifierPort;
   /** 採用へ変わった報告の後続 (Actio タスク・hotfix)。 */
@@ -179,7 +179,7 @@ export class BountyJudgementService {
       return report.reporter_kind === "session" && report.reporter_session_id === actor.sessionId
         && await this.deps.sessionActive(actor.sessionId);
     }
-    const person = this.deps.reporters.findByKey(actor.key);
+    const person = await this.deps.reporters.findByKey(actor.key);
     return !!person && report.reporter_kind === "person" && report.reporter_id === person.id;
   }
 }

@@ -47,17 +47,17 @@ export function createPrivateChannelProvisioner(deps: PrivateChannelProvisionerD
   return {
     provision: enqueue,
     reconcile: async () => {
-      for (const row of deps.repo.listPending()) await enqueue(row.id);
+      for (const row of await deps.repo.listPending()) await enqueue(row.id);
     },
   };
 }
 
 async function provisionOne(deps: PrivateChannelProvisionerDeps, id: string): Promise<void> {
-  const row = deps.repo.find(id);
+  const row = await deps.repo.find(id);
   if (!row || row.status !== "pending") return;
   const viewers = viewerIdsOf(row);
   if (viewers.length === 0) {
-    deps.repo.markFailed(id, "no viewers");
+    await deps.repo.markFailed(id, "no viewers");
     return;
   }
   try {
@@ -66,7 +66,7 @@ async function provisionOne(deps: PrivateChannelProvisionerDeps, id: string): Pr
       // 前回の途中で止まった: 作り直さず、 閉じた状態を置き直してから続きをする。
       const existing = await deps.guild.channels.fetch(row.channel_id).catch(() => null);
       if (!existing || existing.type !== ChannelType.GuildText) {
-        deps.repo.markFailed(id, "recorded channel is missing");
+        await deps.repo.markFailed(id, "recorded channel is missing");
         return;
       }
       channel = existing as TextChannel;
@@ -74,17 +74,17 @@ async function provisionOne(deps: PrivateChannelProvisionerDeps, id: string): Pr
     } else {
       const categoryId = await ensurePrivateCategory(deps.guild, deps.categoryStore);
       channel = await createPrivateChannel(deps.guild, { categoryId, name: row.name, viewerIds: viewers, reason: "private channel" });
-      deps.repo.recordChannel(id, { guild_id: deps.guild.id, channel_id: channel.id });
+      await deps.repo.recordChannel(id, { guild_id: deps.guild.id, channel_id: channel.id });
     }
     if (row.initial_text && !row.initial_message_id) {
       const message = await channel.send({ content: row.initial_text, allowedMentions: { parse: [] } });
-      deps.repo.recordInitialMessage(id, message.id);
+      await deps.repo.recordInitialMessage(id, message.id);
     }
-    deps.repo.markReady(id);
+    await deps.repo.markReady(id);
     deps.log.info(`private channel ready id=${id} channel=${channel.id}`);
   } catch (error) {
     const reason = (error as Error).message.slice(0, MAX_ERROR);
-    deps.repo.markFailed(id, reason);
+    await deps.repo.markFailed(id, reason);
     deps.log.warn(`private channel failed id=${id}: ${reason}`);
   }
 }

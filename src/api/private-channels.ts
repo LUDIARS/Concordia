@@ -29,7 +29,7 @@ export function privateChannelsRouter(deps: PrivateChannelsApiDeps): Hono {
   app.post("/", async (c) => {
     const body = await c.req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "invalid_body" }, 400);
-    const result = requestPrivateChannel({
+    const result = await requestPrivateChannel({
       repo: deps.repo,
       adminUserId: deps.adminUserId,
       now,
@@ -50,8 +50,8 @@ export function privateChannelsRouter(deps: PrivateChannelsApiDeps): Hono {
     return c.json(privateChannelView(result.row), result.created ? 202 : 200);
   });
 
-  app.get("/:id", (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+  app.get("/:id", async (c) => {
+    const row = await deps.repo.find(c.req.param("id"));
     return row ? c.json(privateChannelView(row)) : c.json({ error: "private_channel_not_found" }, 404);
   });
 

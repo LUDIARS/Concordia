@@ -6,7 +6,7 @@ import { harnessSessionRouter } from "../../src/api/harness-session.js";
 
 it("keeps implementation editable but denies submission with unavailable mandatory evidence", async () => {
   const db = makeTestDb();
-  const app = harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)),
+  const app = harnessSessionRouter({ audit: new HarnessAuditRepo(testDbPort(db)), rules: new HarnessRulesRepo(testDbPort(db)),
     projectPolicy: async () => ({ ddd: false, contract: false, testsRequired: true }),
   });
   const request = (action: object) => app.request("/gate", { method: "POST", headers: { "content-type": "application/json" },

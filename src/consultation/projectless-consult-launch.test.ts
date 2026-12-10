@@ -32,8 +32,8 @@ function ports(workMode = "read-only") {
 }
 
 describe("resolveProjectlessConsultLaunch", () => {
-  it("子会社の読み取り専用・プロジェクト無しの部署は役職フォルダと相談者の添付の置き場所を返す (CLI の準備はしない)", () => {
-    const result = resolveProjectlessConsultLaunch({
+  it("子会社の読み取り専用・プロジェクト無しの部署は役職フォルダと相談者の添付の置き場所を返す (CLI の準備はしない)", async () => {
+    const result = await resolveProjectlessConsultLaunch({
       subsidiaryId: "glab", department: department(), specifiedScope: [],
       roleTitle: "サウンドクリエイター", requesterDiscordUserId: "123456789012345678",
     }, ports());
@@ -44,35 +44,35 @@ describe("resolveProjectlessConsultLaunch", () => {
     });
   });
 
-  it("本社の相談部署も同じく相談として起動する。 Discord 以外の起動は添付の置き場所を持たない", () => {
-    expect(resolveProjectlessConsultLaunch(
+  it("本社の相談部署も同じく相談として起動する。 Discord 以外の起動は添付の置き場所を持たない", async () => {
+    expect(await resolveProjectlessConsultLaunch(
       { subsidiaryId: null, department: department({ subsidiary_id: null }), specifiedScope: [], roleTitle: "エンジニア" }, ports(),
     )).toEqual({ kind: "consult-workspace", cwd: join("/srv/cw", "engineer"), attachmentDir: null });
   });
 
-  it("本社で作業領域を明示した起動はその指定に従う", () => {
-    expect(resolveProjectlessConsultLaunch(
+  it("本社で作業領域を明示した起動はその指定に従う", async () => {
+    expect(await resolveProjectlessConsultLaunch(
       { subsidiaryId: null, department: department({ subsidiary_id: null }), specifiedScope: ["project"] }, ports(),
     )).toEqual({ kind: "none" });
   });
 
-  it("部署なし・プロジェクトを持つ部署・編集可のユースケースは対象外", () => {
-    expect(resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: null, specifiedScope: [] }, ports()))
+  it("部署なし・プロジェクトを持つ部署・編集可のユースケースは対象外", async () => {
+    expect(await resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: null, specifiedScope: [] }, ports()))
       .toEqual({ kind: "none" });
-    expect(resolveProjectlessConsultLaunch({
+    expect(await resolveProjectlessConsultLaunch({
       subsidiaryId: "glab", department: department({ settings_json: JSON.stringify({ projects: ["KonbiniDominant"] }) }), specifiedScope: [],
     }, ports())).toEqual({ kind: "none" });
-    expect(resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: department(), specifiedScope: [] }, ports("edit")))
+    expect(await resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: department(), specifiedScope: [] }, ports("edit")))
       .toEqual({ kind: "none" });
   });
 
-  it("作業領域を指定した子会社の起動要求は拒否する (CC-CONSULT-INV-07)", () => {
-    expect(resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: department(), specifiedScope: ["cwd", "project"] }, ports()))
+  it("作業領域を指定した子会社の起動要求は拒否する (CC-CONSULT-INV-07)", async () => {
+    expect(await resolveProjectlessConsultLaunch({ subsidiaryId: "glab", department: department(), specifiedScope: ["cwd", "project"] }, ports()))
       .toEqual({ kind: "error", status: 400, error: "projectless_consult_scope_fixed: cwd,project" });
   });
 
-  it("置き場所が未設定なら起動しない", () => {
-    expect(resolveProjectlessConsultLaunch(
+  it("置き場所が未設定なら起動しない", async () => {
+    expect(await resolveProjectlessConsultLaunch(
       { subsidiaryId: "glab", department: department(), specifiedScope: [] },
       { ...ports(), workspaceRoot: undefined },
     )).toEqual({ kind: "error", status: 503, error: "projectless_consult_workspace_unavailable" });

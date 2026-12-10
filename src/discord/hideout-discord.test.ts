@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { ChannelType, Collection, OverwriteType, PermissionFlagsBits, type Guild } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,12 +74,12 @@ function fixture(guildId: string, members: readonly string[]) {
 let db: Database.Database;
 let store: HideoutRepo;
 const input = { id: "123456789012345678", guildId: "hq", requesterId: "owner" };
-const service = () => new HideoutService(new HideoutRepo(db), vi.fn());
+const service = () => new HideoutService(new HideoutRepo(testDbPort(db)), vi.fn());
 
 beforeEach(() => {
   db = new Database(":memory:");
   hideoutMigration.up(db);
-  store = new HideoutRepo(db);
+  store = new HideoutRepo(testDbPort(db));
 });
 afterEach(() => db.close());
 
@@ -105,19 +106,19 @@ describe("hideout Discord lifecycle", () => {
       content: expect.stringMatching(/講師とスタッフ[\s\S]+AI は投稿を読まず[\s\S]+invite[\s\S]+remove[\s\S]+close[\s\S]+書き込みはできなく/),
       allowedMentions: { parse: [] }, nonce: input.id, enforceNonce: true,
     });
-    expect(store.find(input.id)?.status).toBe("open");
+    expect((await store.find(input.id))?.status).toBe("open");
   });
 
   it("recovers the existing channel and the existing guide when their responses are lost", async () => {
     const hq = fixture("hq", ["hq-staff", "owner"]);
     hq.failCreate();
     await expect(service().start(hq.port, input)).rejects.toThrow("channel response lost");
-    expect(store.find(input.id)?.channelId).toBeNull();
+    expect((await store.find(input.id))?.channelId).toBeNull();
     hq.failSend();
     await service().recover(hq.port, "hq");
-    expect(store.find(input.id)).toMatchObject({ channelId: hq.channel.id, status: "provisioning" });
+    expect(await store.find(input.id)).toMatchObject({ channelId: hq.channel.id, status: "provisioning" });
     await service().recover(hq.port, "hq");
-    expect(store.find(input.id)?.status).toBe("open");
+    expect((await store.find(input.id))?.status).toBe("open");
     expect(hq.guild.channels.create).toHaveBeenCalledTimes(2);
     expect(hq.channel.send).toHaveBeenCalledTimes(1);
   });
@@ -133,7 +134,7 @@ describe("hideout Discord lifecycle", () => {
     await expect(runtime.operate(hq.port, { ...context, actorId: "owner", operation: { action: "remove", userId: "guest" } })).resolves.toBeNull();
     expect(hq.channel.permissionOverwrites.delete).toHaveBeenCalledWith("guest", expect.any(String));
     await expect(runtime.operate(hq.port, { ...context, actorId: "owner", operation: { action: "close" } })).resolves.toBeNull();
-    expect(store.find(input.id)).toMatchObject({
+    expect(await store.find(input.id)).toMatchObject({
       channelId: hq.channel.id, status: "closed", viewers: [{ id: "owner", reason: "requester" }, { id: "hq-staff", reason: "approver" }],
     });
     expect(hq.channel.permissionOverwrites.edit).toHaveBeenCalledWith("owner", expect.objectContaining({
@@ -150,9 +151,9 @@ describe("hideout Discord lifecycle", () => {
     await expect(service().operate(hq.port, {
       guildId: "hq", channelId: hq.channel.id, actorId: "owner", operation,
     })).rejects.toThrow("Discord failed");
-    expect(store.find(input.id)?.pending).toEqual(operation);
+    expect((await store.find(input.id))?.pending).toEqual(operation);
     await service().recover(hq.port, "hq");
-    expect(store.find(input.id)).toMatchObject({
+    expect(await store.find(input.id)).toMatchObject({
       pending: null, viewers: expect.arrayContaining([{ id: "guest", reason: "invited" }]),
     });
   });

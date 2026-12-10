@@ -18,7 +18,7 @@ export interface ConsultationSafetyPorts {
   attachmentDir?(sessionId: string): Awaitable<string | null>;
   confidentialTerms(): Promise<readonly string[]>;
   classify(prompt: string): Promise<string>;
-  record(input: Omit<ConsultationSafetyInput, "text">, result: ConsultationSafetyDecision): string;
+  record(input: Omit<ConsultationSafetyInput, "text">, result: ConsultationSafetyDecision): Awaitable<string>;
   notify(auditId: string): void;
 }
 
@@ -52,7 +52,7 @@ export class ConsultationSafetyService {
     } catch { verdict = safetyDecision("guard_unavailable"); }
     if (verdict.blocked) {
       // No content, query, URL, private name or matched dictionary term is persisted in the incident.
-      const auditId = this.ports.record({ sessionId: input.sessionId, phase: input.phase,
+      const auditId = await this.ports.record({ sessionId: input.sessionId, phase: input.phase,
         tool: input.tool && consultationToolAllowed(input.tool, input.text, await this.attachmentDirOf(input.sessionId))
           ? input.tool : undefined }, verdict);
       this.ports.notify(auditId);

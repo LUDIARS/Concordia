@@ -15,7 +15,7 @@ async function setup(options: {
 } = {}) {
   const db = makeTestDb();
   const departments = new DepartmentsRepo(testDbPort(db));
-  const store = new PrivateConsultationsRepo(db);
+  const store = new PrivateConsultationsRepo(testDbPort(db));
   const department = await departments.create({
     subsidiary_id: options.subsidiary ?? null,
     name: "技術相談課",
@@ -117,33 +117,33 @@ describe("PrivateConsultationService approval and members", () => {
 
   it("lets a viewer with launch rights approve once", async () => {
     const { service, id } = await pending();
-    expect(service.approve(id, "111")).toEqual({ ok: false, error: "not_allowed" });
-    expect(service.approve(id, "555")).toEqual({ ok: false, error: "not_allowed" });
-    const approved = service.approve(id, "900");
+    expect(await service.approve(id, "111")).toEqual({ ok: false, error: "not_allowed" });
+    expect(await service.approve(id, "555")).toEqual({ ok: false, error: "not_allowed" });
+    const approved = await service.approve(id, "900");
     expect(approved.ok && approved.consultation.approved_by).toBe("900");
-    expect(service.approve(id, "901")).toEqual({ ok: false, error: "not_pending_approval" });
+    expect(await service.approve(id, "901")).toEqual({ ok: false, error: "not_pending_approval" });
   });
 
   it("lets only the requester and approvers invite or remove, and never removes the requester (CC-CONSULT-INV-02)", async () => {
     const { service, store, id } = await pending();
-    expect(service.invite(id, "111", "333")).toMatchObject({ ok: true, member: { reason: "invited", added_by: "111" } });
-    expect(service.invite(id, "333", "444")).toEqual({ ok: false, error: "not_allowed" });
-    expect(service.remove(id, "900", "111")).toEqual({ ok: false, error: "cannot_remove_requester" });
-    expect(service.remove(id, "900", "333")).toEqual({ ok: true, removed: true });
-    expect(store.members(id).map((m) => m.platform_user_id)).toEqual(["111", "900", "901"]);
+    expect(await service.invite(id, "111", "333")).toMatchObject({ ok: true, member: { reason: "invited", added_by: "111" } });
+    expect(await service.invite(id, "333", "444")).toEqual({ ok: false, error: "not_allowed" });
+    expect(await service.remove(id, "900", "111")).toEqual({ ok: false, error: "cannot_remove_requester" });
+    expect(await service.remove(id, "900", "333")).toEqual({ ok: true, removed: true });
+    expect((await store.members(id)).map((m) => m.platform_user_id)).toEqual(["111", "900", "901"]);
   });
 
   it("reports the current membership of a user", async () => {
     const { service, id } = await pending();
-    expect(service.memberOf(id, "900")?.reason).toBe("approver");
-    expect(service.memberOf(id, "555")).toBeNull();
+    expect((await service.memberOf(id, "900"))?.reason).toBe("approver");
+    expect(await service.memberOf(id, "555")).toBeNull();
   });
 
   it("closes idempotently and refuses member changes afterwards", async () => {
     const { service, id } = await pending();
-    expect(service.close(id)).toBe(true);
-    expect(service.close(id)).toBe(false);
-    expect(service.invite(id, "111", "333")).toEqual({ ok: false, error: "consultation_closed" });
+    expect(await service.close(id)).toBe(true);
+    expect(await service.close(id)).toBe(false);
+    expect(await service.invite(id, "111", "333")).toEqual({ ok: false, error: "consultation_closed" });
   });
 });
 
@@ -152,36 +152,36 @@ describe("PrivateConsultationService reopen / requester deletion (2026-10-06 nec
     const h = await setup({ launchers: ["900", "901", "111"] });
     const started = await h.service.start({ departmentId: h.department.id, runtimeSubsidiaryId: null, requesterUserId: "111", intake });
     if (!started.ok) throw new Error(started.error);
-    h.store.setChannel(started.consultation.id, "chan-1");
+    await h.store.setChannel(started.consultation.id, "chan-1");
     return { ...h, id: started.consultation.id };
   }
 
   it("lets only the requester reopen a closed consultation, restarting its clock and wrap", async () => {
     const { service, store, id } = await closedConsultation();
     expect(await service.reopen(id, "111")).toEqual({ ok: false, error: "consultation_open" });
-    service.close(id);
+    await service.close(id);
     expect(await service.reopen(id, "900")).toEqual({ ok: false, error: "requester_only" });
     const reopened = await service.reopen(id, "111");
     if (!reopened.ok) throw new Error(reopened.error);
     expect(reopened.consultation).toMatchObject({ status: "open", closed_at: null, wrap_status: "pending" });
-    expect(store.find(id)?.approved_at).toBeGreaterThan(0);
+    expect((await store.find(id))?.approved_at).toBeGreaterThan(0);
   });
 
   it("does not reopen into an archived department", async () => {
     const { service, departments, department, id } = await closedConsultation();
-    service.close(id);
+    await service.close(id);
     await departments.setArchived(department.id, true);
     expect(await service.reopen(id, "111")).toEqual({ ok: false, error: "department_archived" });
   });
 
   it("lets the requester delete the channel after the session ends, and not twice", async () => {
     const { service, store, id } = await closedConsultation();
-    expect(service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: false, error: "consultation_open" });
-    service.close(id);
-    expect(service.markChannelDeletedByOwner(id, "222")).toEqual({ ok: false, error: "requester_or_approver_only" });
-    expect(service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: true, channelId: "chan-1" });
-    expect(store.find(id)?.channel_deleted_at).not.toBeNull();
-    expect(service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: false, error: "channel_deleted" });
+    expect(await service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: false, error: "consultation_open" });
+    await service.close(id);
+    expect(await service.markChannelDeletedByOwner(id, "222")).toEqual({ ok: false, error: "requester_or_approver_only" });
+    expect(await service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: true, channelId: "chan-1" });
+    expect((await store.find(id))?.channel_deleted_at).not.toBeNull();
+    expect(await service.markChannelDeletedByOwner(id, "111")).toEqual({ ok: false, error: "channel_deleted" });
     expect(await service.reopen(id, "111")).toEqual({ ok: false, error: "channel_deleted" });
   });
 });
@@ -192,11 +192,11 @@ describe("PrivateConsultationService deletion by an approver (2026-10-06 neco �
     const started = await h.service.start({ departmentId: h.department.id, runtimeSubsidiaryId: null, requesterUserId: "111", intake });
     if (!started.ok) throw new Error(started.error);
     const id = started.consultation.id;
-    h.store.setChannel(id, "chan-1");
-    h.store.addMember({ consultation_id: id, platform_user_id: "333", reason: "invited", added_by: "111" });
-    h.service.close(id);
+    await h.store.setChannel(id, "chan-1");
+    await h.store.addMember({ consultation_id: id, platform_user_id: "333", reason: "invited", added_by: "111" });
+    await h.service.close(id);
     expect(await h.service.reopen(id, "900")).toEqual({ ok: false, error: "requester_only" });
-    expect(h.service.markChannelDeletedByOwner(id, "333")).toEqual({ ok: false, error: "requester_or_approver_only" });
-    expect(h.service.markChannelDeletedByOwner(id, "900")).toEqual({ ok: true, channelId: "chan-1" });
+    expect(await h.service.markChannelDeletedByOwner(id, "333")).toEqual({ ok: false, error: "requester_or_approver_only" });
+    expect(await h.service.markChannelDeletedByOwner(id, "900")).toEqual({ ok: true, channelId: "chan-1" });
   });
 });

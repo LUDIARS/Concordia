@@ -182,7 +182,7 @@ export function bountyRouter(deps: BountyApiDeps): Hono {
     if (!deps.verifyOperator?.(parsed.data.platform, c.req.header(BOUNTY_OPERATOR_HEADER) ?? null)) {
       return c.json(OPERATOR_UNAUTHORIZED, 403);
     }
-    const result = deps.intake.setPublicName({
+    const result = await deps.intake.setPublicName({
       companyId: parsed.data.actor.subsidiary_id ?? null,
       platform: parsed.data.platform,
       platformUserId: parsed.data.actor.user_id,

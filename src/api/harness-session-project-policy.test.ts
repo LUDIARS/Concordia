@@ -14,7 +14,7 @@ function makeApp(policy: ProjectHarnessPolicy) {
   const db = makeTestDb();
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
-    audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)),
+    audit: new HarnessAuditRepo(testDbPort(db)), rules: new HarnessRulesRepo(testDbPort(db)),
     projectPolicy: async () => policy,
     sessionContext: () => ({ teamId: null, contractComplete: false, projectPolicy: policy }),
   }));

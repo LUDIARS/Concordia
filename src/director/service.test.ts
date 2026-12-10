@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { applyMigrations } from "../db/schema.js";
@@ -6,9 +7,9 @@ import { DirectorRepo } from "./repo.js";
 import { DirectorService, DirectorTransitionError } from "./service.js";
 
 describe("DirectorService", () => {
-  it("keeps task, delegation, PR, and confirm references on ordered workflow steps", () => {
+  it("keeps task, delegation, PR, and confirm references on ordered workflow steps", async () => {
     const service = makeService([]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー", goal: "判断と実装を分離する", project: "Cc",
       steps: [{
         kind: "delegate", title: "実装を委託する", task_path: "spec/tasks/work.md",
@@ -22,24 +23,24 @@ describe("DirectorService", () => {
     })]);
   });
 
-  it("resolves an inquiry subject to its owning case", () => {
+  it("resolves an inquiry subject to its owning case", async () => {
     const service = makeService([]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "問診対象", goal: "case 境界を守る", project: "Cc",
       steps: [{ kind: "review", title: "レビュー" }],
     });
-    expect(service.resolveCaseIdForInquirySubject(created.case.id)).toBe(created.case.id);
-    expect(service.resolveCaseIdForInquirySubject(created.steps[0].id)).toBe(created.case.id);
-    expect(service.resolveCaseIdForInquirySubject("missing")).toBeNull();
+    expect(await service.resolveCaseIdForInquirySubject(created.case.id)).toBe(created.case.id);
+    expect(await service.resolveCaseIdForInquirySubject(created.steps[0].id)).toBe(created.case.id);
+    expect(await service.resolveCaseIdForInquirySubject("missing")).toBeNull();
   });
 
   it("uses the highest qualifying Genius judgment verbatim instead of inventing a Director decision", async () => {
     const service = makeService([card({ score: 0.91, judgment: "レビュー完了後に確認工程へ進める。" })]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー", goal: "判断を委譲する", project: "Cc",
       steps: [{ kind: "review", title: "レビュー" }],
     });
-    const step = service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
+    const step = await service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
     const result = await service.requestDecision(decisionRequest(created.case.id, step.id));
 
     expect(result.decision).toMatchObject({
@@ -50,7 +51,7 @@ describe("DirectorService", () => {
 
   it("records Genius unavailability as self_judge without treating Cc as a decision source", async () => {
     const service = makeService(null);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー", goal: "停止しない", project: "Cc", steps: [{ kind: "implement", title: "実装" }],
     });
     const result = await service.requestDecision(decisionRequest(created.case.id, created.steps[0].id));
@@ -61,7 +62,7 @@ describe("DirectorService", () => {
 
   it("does not proceed from a qualifying card that contains no judgment", async () => {
     const service = makeService([card({ judgment: undefined })]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー",
       goal: "Cc が判断内容を補完しない",
       project: "Cc",
@@ -80,7 +81,7 @@ describe("DirectorService", () => {
     "blocks %s decisions when Genius is unavailable",
     async (kind) => {
       const service = makeService(null);
-      const created = service.createCase({
+      const created = await service.createCase({
         title: "原稿フロー",
         goal: "権限境界を守る",
         project: "Cc",
@@ -102,7 +103,7 @@ describe("DirectorService", () => {
 
   it("blocks authority decisions when Genius has no qualifying precedent", async () => {
     const service = makeService([]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー",
       goal: "前例不足を人間へ上げる",
       project: "Cc",
@@ -120,27 +121,27 @@ describe("DirectorService", () => {
 
   it("blocks an active step when Genius identifies a human-approval decision", async () => {
     const service = makeService([card({ domain: "権限判断", tags: ["人間承認"] })]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー", goal: "権限を分離する", project: "Cc", steps: [{ kind: "delegate", title: "委託" }],
     });
-    service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
+    await service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
     const result = await service.requestDecision({ ...decisionRequest(created.case.id, created.steps[0].id), kind: "authority" });
 
     expect(result.decision.decision).toBe("ask_human");
     expect(result.step.status).toBe("blocked");
   });
 
-  it("does not reopen a completed step", () => {
+  it("does not reopen a completed step", async () => {
     const service = makeService([]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー", goal: "工程を守る", project: "Cc", steps: [{ kind: "complete", title: "完了" }],
     });
-    service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
-    service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "completed" });
+    await service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "active" });
+    await service.updateStep({ case_id: created.case.id, step_id: created.steps[0].id, status: "completed" });
 
-    expect(() => service.updateStep({
+    await expect(service.updateStep({
       case_id: created.case.id, step_id: created.steps[0].id, status: "active",
-    })).toThrow(DirectorTransitionError);
+    })).rejects.toThrow(DirectorTransitionError);
   });
 
   it("does not reopen a step completed while waiting for Genius", async () => {
@@ -149,12 +150,12 @@ describe("DirectorService", () => {
     let stepId = "";
     const genius: GeniusClient = {
       query: async () => {
-        service.updateStep({ case_id: caseId, step_id: stepId, status: "completed" });
+        await service.updateStep({ case_id: caseId, step_id: stepId, status: "completed" });
         return [card({ domain: "権限判断", tags: ["人間承認"] })];
       },
     };
     service = makeServiceWithGenius(genius);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー",
       goal: "競合時も terminal を守る",
       project: "Cc",
@@ -162,7 +163,7 @@ describe("DirectorService", () => {
     });
     caseId = created.case.id;
     stepId = created.steps[0].id;
-    service.updateStep({ case_id: caseId, step_id: stepId, status: "active" });
+    await service.updateStep({ case_id: caseId, step_id: stepId, status: "active" });
 
     const result = await service.requestDecision({
       ...decisionRequest(caseId, stepId),
@@ -171,12 +172,12 @@ describe("DirectorService", () => {
 
     expect(result.decision.decision).toBe("ask_human");
     expect(result.step.status).toBe("completed");
-    expect(service.getCase(caseId)?.decisions).toHaveLength(1);
+    expect((await service.getCase(caseId))?.decisions).toHaveLength(1);
   });
 
   it("returns decisions in insertion order when timestamps collide", async () => {
     const service = makeService([]);
-    const created = service.createCase({
+    const created = await service.createCase({
       title: "原稿フロー",
       goal: "監査順序を固定する",
       project: "Cc",
@@ -191,7 +192,7 @@ describe("DirectorService", () => {
       question: "second",
     });
 
-    expect(service.getCase(created.case.id)?.decisions.map((decision) => decision.question))
+    expect((await service.getCase(created.case.id))?.decisions.map((decision) => decision.question))
       .toEqual(["first", "second"]);
   });
 });
@@ -203,7 +204,7 @@ function makeService(cards: GeniusCard[] | null): DirectorService {
 function makeServiceWithGenius(genius: GeniusClient): DirectorService {
   const db = new Database(":memory:");
   applyMigrations(db);
-  return new DirectorService({ repo: new DirectorRepo(db), genius, scoreMin: 0.8, now: () => 1_730_000_000_000 });
+  return new DirectorService({ repo: new DirectorRepo(testDbPort(db)), genius, scoreMin: 0.8, now: () => 1_730_000_000_000 });
 }
 
 function card(overrides: Partial<GeniusCard> = {}): GeniusCard {

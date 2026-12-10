@@ -110,9 +110,9 @@ describe("operator credentials (CC-BOUNTY-INV-10)", () => {
 });
 
 describe("toBountyAdminSummary (bug-bounty.md §8.2)", () => {
-  it("flags reports that need a person", () => {
+  it("flags reports that need a person", async () => {
     const { what_happened: _w, repro_steps: _r, intake_ref_json: _i, intake_key: _k, ...row } = report({ status: "received", triage_escalated_at: 5 });
-    const summary = toBountyAdminSummary(row, () => null);
+    const summary = await toBountyAdminSummary(row, () => null);
     expect(summary.needs_attention).toContain("仕分けの失敗");
     expect(summary).not.toHaveProperty("what_happened");
   });

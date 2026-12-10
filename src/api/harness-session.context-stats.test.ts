@@ -13,7 +13,7 @@ import { harnessSessionRouter } from "./harness-session.js";
 
 async function makeApp() {
   const db = makeTestDb();
-  const audit = new HarnessAuditRepo(db);
+  const audit = new HarnessAuditRepo(testDbPort(db));
   const rules = new HarnessRulesRepo(testDbPort(db));
   const blackbox = createHarnessBlackbox(db);
   await seedHarnessRules(rules);

@@ -6,6 +6,7 @@
  * 直近に出した組み合わせ種類 (combo key) を避ける。
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { walkComboKey } from "../db/walks-repo.js";
@@ -25,7 +26,7 @@ export interface WalkMaterialsDeps {
   /** 直近マージされた GitHub PR (pr_records)。省略可。 */
   recentlyMergedPrs?: () => Array<{ repo_origin: string; number: number; title: string }>;
   /** Director case の goal。省略可。 */
-  directorCases?: () => Array<{ project: string; title: string; goal: string }>;
+  directorCases?: () => Awaitable<Array<{ project: string; title: string; goal: string }>>;
   /** 1 リポあたりの spec/task 素材上限 (既定 6)。 */
   maxPerRepo?: number;
 }
@@ -72,7 +73,7 @@ export async function collectWalkMaterials(deps: WalkMaterialsDeps): Promise<Wal
     const repo = pr.repo_origin.split("/").pop() || pr.repo_origin;
     materials.push({ repo, kind: "pr", label: `${pr.repo_origin}#${pr.number} ${pr.title}`, detail: `merged PR ${pr.repo_origin}#${pr.number}` });
   }
-  for (const c of deps.directorCases?.() ?? []) {
+  for (const c of (await deps.directorCases?.()) ?? []) {
     if (!c.project) continue;
     materials.push({ repo: c.project, kind: "case", label: `case「${c.title}」`, detail: `goal: ${c.goal.slice(0, 300)}` });
   }

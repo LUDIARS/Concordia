@@ -11,6 +11,7 @@
  * @implements SPEC-BOUNTY-REPORTER
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import type { ChatInputCommandInteraction, ModalSubmitInteraction } from "discord.js";
 import type { BountyProject } from "../bounty/project-scope.js";
 import { readBountyModal, type BountyModalValues } from "./bounty-modal.js";
@@ -49,7 +50,7 @@ export interface BountyFlowDeps {
   /** この会社の範囲で報告できるプロジェクト (補完用)。 */
   projects(): ReadonlyArray<BountyProject>;
   /** 本人の今の公開名 (モーダルの既定値)。 未設定は null。 */
-  currentPublicName(userId: string): string | null;
+  currentPublicName(userId: string): Awaitable<string | null>;
   log: { info: (message: string) => void; warn: (message: string) => void };
 }
 

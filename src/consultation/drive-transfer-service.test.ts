@@ -65,8 +65,8 @@ function makeService(options: {
   const drive = options.drive ?? fakeDrive();
   const service = new DriveTransferService({
     consultations: {
-      find: (id) => (id === consultation.id ? consultation : id === "pc_other" ? ({ ...consultation, id, requester_user_id: "99999" }) : null),
-      members: () => members,
+      find: async (id) => (id === consultation.id ? consultation : id === "pc_other" ? ({ ...consultation, id, requester_user_id: "99999" }) : null),
+      members: async () => members,
     },
     config: () => (options.config === undefined ? CONFIG : options.config),
     drive: () => drive,

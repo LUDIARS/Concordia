@@ -80,7 +80,7 @@ export function consultationsRouter(deps: ConsultationsApiDeps): Hono {
   app.post("/proposals", async (c) => {
     const parsed = ProposalSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_proposal" }, 400);
-    const result = deps.publications.propose({
+    const result = await deps.publications.propose({
       sessionId: parsed.data.session_id,
       title: parsed.data.title,
       summary: parsed.data.summary,
@@ -94,9 +94,9 @@ export function consultationsRouter(deps: ConsultationsApiDeps): Hono {
    * 削除済みの相談チャンネルを元の閲覧者で作り直す (tech-consultation.md §7、 2026-10-06 neco 指示)。
    * 作り直しは相談の会社の Bot が consultation.channel_restore_requested を受けて行う (受付だけ返す)。
    */
-  app.post("/:id/restore-channel", (c) => {
+  app.post("/:id/restore-channel", async (c) => {
     if (!deps.consultations) return c.json({ error: "consultation_store_unavailable" }, 503);
-    const consultation = deps.consultations.find(c.req.param("id"));
+    const consultation = await deps.consultations.find(c.req.param("id"));
     if (!consultation) return c.json({ error: "consultation_not_found" }, 404);
     // repost: 作り直し済みで中身が入らなかったチャンネル (途中で止まった復元) に中身を入れ直す。
     // finish: 中身は入ったが仕上げ (ボタン・書き込みの停止) が終わらなかったチャンネルの仕上げだけ。
@@ -120,7 +120,7 @@ export function consultationsRouter(deps: ConsultationsApiDeps): Hono {
   app.post("/:id/share-proposal", async (c) => {
     const parsed = ShareProposalSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_proposal" }, 400);
-    const result = deps.publications.proposeOnClose({
+    const result = await deps.publications.proposeOnClose({
       consultationId: c.req.param("id"),
       title: parsed.data.title,
       summary: parsed.data.summary,
@@ -130,8 +130,8 @@ export function consultationsRouter(deps: ConsultationsApiDeps): Hono {
     return c.json({ publication_id: result.publication.id, tabula_ready: result.tabulaReady }, 201);
   });
 
-  app.post("/publications/:id/expire", (c) => {
-    const result = deps.publications.expire(c.req.param("id"));
+  app.post("/publications/:id/expire", async (c) => {
+    const result = await deps.publications.expire(c.req.param("id"));
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ publication: result.publication });
   });
@@ -145,8 +145,8 @@ export function consultationsRouter(deps: ConsultationsApiDeps): Hono {
     const result = action === "publish"
       ? await deps.publications.publish({ publicationId: id, actorUserId: actor, editedSummary: parsed.data.edited_summary })
       : action === "decline"
-        ? deps.publications.decline(id, actor)
-        : deps.publications.withdraw(id, actor);
+        ? await deps.publications.decline(id, actor)
+        : await deps.publications.withdraw(id, actor);
     if (!result.ok) return c.json({ error: result.error }, STATUS[result.error]);
     return c.json({ publication: result.publication });
   });

@@ -63,7 +63,7 @@ async function findMessage(channel: TextChannel, start: number, marker: string, 
 
 async function deliver(deps: DiscordLoopDeps, key: string, marker: string,
   send: (channel: TextChannel) => Promise<string | null>, stopped: () => boolean): Promise<void> {
-  const old = deps.repository.delivery(key);
+  const old = await deps.repository.delivery(key);
   if (old?.messageId || stopped()) return;
   const channelId = old?.channelId ?? deps.channelId();
   if (!channelId) return;
@@ -75,11 +75,11 @@ async function deliver(deps: DiscordLoopDeps, key: string, marker: string,
   if (stopped()) return;
   const now = Date.now();
   const reserved = old
-    ? existing === null && now - old.startedAt >= DELIVERY_RETRY_MS && deps.repository.retryDelivery(key, old.startedAt, now)
-    : deps.repository.reserveDelivery(key, channelId, now);
+    ? existing === null && now - old.startedAt >= DELIVERY_RETRY_MS && await deps.repository.retryDelivery(key, old.startedAt, now)
+    : await deps.repository.reserveDelivery(key, channelId, now);
   const action = deliveryAction(old?.messageId ?? null, reserved, !!existing);
   const messageId = action === "send" ? await send(target) : existing;
-  if (messageId) deps.repository.delivered(key, messageId);
+  if (messageId) await deps.repository.delivered(key, messageId);
 }
 
 export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<void> } {
@@ -89,7 +89,7 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
     const send = (key: string, marker: string, post: (channel: TextChannel) => Promise<string | null>) =>
       deliver(deps, key, marker, post, () => stopped)
         .catch(() => deps.warn(`オートループの配達を確認できませんでした (${key})`));
-    for (const row of deps.repository.tasks("unclear", "preconfirm")) {
+    for (const row of await deps.repository.tasks("unclear", "preconfirm")) {
       const question = row.questionId === null ? null : await deps.questions.findById(row.questionId);
       if (!question || question.answered_at !== null || question.discord_message_id) continue;
       await send(`question:${question.id}`, `question_id=${question.id}`, async (channel) => {
@@ -103,12 +103,12 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
         });
         return (await deps.questions.findById(question.id))?.discord_message_id ?? null;
       });
-      const delivery = deps.repository.delivery(`question:${question.id}`);
+      const delivery = await deps.repository.delivery(`question:${question.id}`);
       if (delivery?.messageId && !(await deps.questions.findById(question.id))?.discord_message_id) {
         await deps.questions.setDiscordMessageId(question.id, delivery.messageId, delivery.channelId);
       }
     }
-    for (const row of deps.repository.tasks("implemented")) {
+    for (const row of await deps.repository.tasks("implemented")) {
       const key = `implemented:${row.reference}:${row.version}`;
       const marker = `オートループ 実装済み判定 ${row.reference}`;
       const versionMarker = `${marker} (${row.version.slice(0, 12)})`;
@@ -117,10 +117,10 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
         allowedMentions: { parse: [] },
       })).id);
     }
-    for (const date of deps.repository.reportDates(autoLoopBusinessDate(Date.now()))) {
+    for (const date of await deps.repository.reportDates(autoLoopBusinessDate(Date.now()))) {
       const marker = `オートループ日報 ${date}`;
       await send(`day:${date}`, marker, async (channel) => {
-        const body = reportText(deps.repository.report(date)) || "処理したタスクは 0 件でした。";
+        const body = reportText(await deps.repository.report(date)) || "処理したタスクは 0 件でした。";
         const nonce = createHash("sha256").update(`auto-loop:${channel.id}:${date}`).digest("hex").slice(0, 24);
         return (await channel.send({
           content: body.length < 1700 ? `${marker}\n\n${body}` : marker, nonce, enforceNonce: true,
@@ -143,7 +143,7 @@ export function startAutoLoopDiscord(deps: DiscordLoopDeps): { stop(): Promise<v
 export async function answerAutoLoopQuestion(questions: DiscordPendingQuestionsRepo, repository: AutoLoopRepository,
   body: AnswerQuestionBody): Promise<AnswerQuestionResult> {
   const question = await questions.findById(body.question_id);
-  if (question?.session_id !== AUTO_LOOP_QUESTION_OWNER || !repository.ownsQuestion(body.question_id)) {
+  if (question?.session_id !== AUTO_LOOP_QUESTION_OWNER || !await repository.ownsQuestion(body.question_id)) {
     return { ok: false, status: 404, error: "質問が見つかりません。" };
   }
   if (question.answered_at !== null || question.closed_at != null) {
@@ -195,7 +195,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
         await interaction.reply({ content: "選択肢にあるモードを指定してください。", ephemeral: true });
         return;
       }
-      controls.repository.setStampede(enabled);
+      await controls.repository.setStampede(enabled);
       await interaction.reply({ content: `スタンピードモードを ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`, ephemeral: true });
       return;
     }
@@ -205,8 +205,8 @@ export const autoLoopCommand: DiscordCommandSpec = {
         await interaction.reply({ content: "Actio にあるカテゴリのラベルを指定してください。", ephemeral: true });
         return;
       }
-      if (controls.repository.enabledCategories().has(category)) {
-        controls.repository.setCategoryEnabled(category, enabled);
+      if ((await controls.repository.enabledCategories()).has(category)) {
+        await controls.repository.setCategoryEnabled(category, enabled);
         await interaction.reply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`,
           allowedMentions: { parse: [] }, ephemeral: true });
         return;
@@ -224,7 +224,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
         await interaction.editReply("Actio にあるカテゴリのラベルを指定してください。");
         return;
       }
-      controls.repository.setCategoryEnabled(category, enabled);
+      await controls.repository.setCategoryEnabled(category, enabled);
       await interaction.editReply({ content: `カテゴリ「${category}」を ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`,
         allowedMentions: { parse: [] } });
       return;
@@ -234,7 +234,7 @@ export const autoLoopCommand: DiscordCommandSpec = {
       await interaction.reply({ content: "登録済みのプロジェクトコードを指定してください。", ephemeral: true });
       return;
     }
-    controls.repository.setEnabled(project.code, enabled);
+    await controls.repository.setEnabled(project.code, enabled);
     await interaction.reply({ content: `[${project.code}] オートループを ${enabled ? "ON" : "OFF"} にしました。${autoLoopSavedOnlyNote(enabled)}`, ephemeral: true });
   },
 };

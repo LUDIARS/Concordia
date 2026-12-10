@@ -19,7 +19,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 const SNOWFLAKE = /^\d{5,32}$/u;
 
 export interface BountyNotifierDeps {
-  reporters: { find(id: string): BountyReporterRow | null };
+  reporters: { find(id: string): Awaitable<BountyReporterRow | null> };
   /** Discord のチャンネルへ投稿する。 `mentionUserId` だけを mention として許す。 */
   postDiscord(input: { channelId: string; subsidiaryId: string | null; content: string; mentionUserId: string | null }): Promise<void>;
   /** 生きているセッションへ inject する。 届けたら true。 */
@@ -48,7 +48,7 @@ export function createBountyNotifier(deps: BountyNotifierDeps): BountyNotifierPo
         if (report.intake_platform !== "discord") return false;
         const channelId = replyChannel(report);
         if (!channelId) return false;
-        const reporter = report.reporter_id ? deps.reporters.find(report.reporter_id) : null;
+        const reporter = report.reporter_id ? await deps.reporters.find(report.reporter_id) : null;
         const mentionUserId = reporter && reporter.platform === "discord" && SNOWFLAKE.test(reporter.platform_user_id)
           ? reporter.platform_user_id
           : null;

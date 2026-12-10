@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import { AUTO_LOOP_REPORT_TIME, type Candidate } from "./policy.js";
 import type { AutoLoopRepository } from "./repository.js";
 import { classifyAutoLoopTasks, countAutoLoopStatus, emptyCounts } from "./status-policy.js";
@@ -34,26 +35,26 @@ export function createAutoLoopStatus(deps: {
   projects(): Array<{ code: string; project: string }>;
   listTasks(): Promise<Candidate[]>;
   listCategories(): Promise<string[]>;
-  limit(): number;
+  limit(): Awaitable<number>;
   now(): number;
   warn(context: string, error: unknown): void;
 }) {
   const tasks = statusCache(deps.listTasks, error => deps.warn("Actio status", error), deps.now);
   const categories = statusCache(deps.listCategories, error => deps.warn("Actio categories", error), deps.now);
   return {
-    hasCategory(label: string): boolean | undefined {
-      if (deps.repository.enabledCategories().has(label)) return true;
+    async hasCategory(label: string): Promise<boolean | undefined> {
+      if ((await deps.repository.enabledCategories()).has(label)) return true;
       const catalog = categories();
       return catalog.value?.includes(label);
     },
-    read() {
+    async read() {
       const taskSnapshot = tasks();
       const catalog = categories();
-      const projectsEnabled = deps.repository.enabled();
-      const categoriesEnabled = deps.repository.enabledCategories();
-      const rows = deps.repository.tasks("unclear", "approval", "implemented", "reserved", "delegated",
+      const projectsEnabled = await deps.repository.enabled();
+      const categoriesEnabled = await deps.repository.enabledCategories();
+      const rows = await deps.repository.tasks("unclear", "approval", "implemented", "reserved", "delegated",
         "pr_submitted", "failed", "completed", "declined", "preflight_needed", "preconfirm", "stopping", "timed_out");
-      const stampede = deps.repository.stampede();
+      const stampede = await deps.repository.stampede();
       const counts = countAutoLoopStatus(classifyAutoLoopTasks(taskSnapshot.value ?? [], rows, projectsEnabled, categoriesEnabled,
         stampede));
       const available = new Set(catalog.value);
@@ -68,7 +69,7 @@ export function createAutoLoopStatus(deps: {
         })),
         stampede,
         totals: counts.total,
-        slots: { used: counts.total.processing, limit: deps.limit() },
+        slots: { used: counts.total.processing, limit: await deps.limit() },
         reportTime: AUTO_LOOP_REPORT_TIME,
         timeZone: "Asia/Tokyo",
         tasksState: taskSnapshot.state,

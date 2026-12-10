@@ -12,13 +12,13 @@ import type { UseCaseRow, UseCaseWriteInput } from "../db/use-cases-repo.js";
 import { USE_CASE_FORMATS, type UseCaseFormatKey, type UseCaseWorkMode } from "./formats.js";
 
 export interface UseCaseStorePort {
-  find(id: string): UseCaseRow | null;
-  findBySlug(slug: string): UseCaseRow | null;
-  create(input: UseCaseWriteInput, now: number): UseCaseRow;
-  patch(id: string, input: Partial<UseCaseWriteInput>, now: number): UseCaseRow | null;
-  setArchived(id: string, archived: boolean, now: number): UseCaseRow | null;
-  countDepartmentReferences(id: string): number;
-  delete(id: string): boolean;
+  find(id: string): Promise<UseCaseRow | null>;
+  findBySlug(slug: string): Promise<UseCaseRow | null>;
+  create(input: UseCaseWriteInput, now: number): Promise<UseCaseRow>;
+  patch(id: string, input: Partial<UseCaseWriteInput>, now: number): Promise<UseCaseRow | null>;
+  setArchived(id: string, archived: boolean, now: number): Promise<UseCaseRow | null>;
+  countDepartmentReferences(id: string): Promise<number>;
+  delete(id: string): Promise<boolean>;
 }
 
 export interface UseCaseCreateRequest {
@@ -48,10 +48,10 @@ export class UseCaseService {
     this.now = deps.now ?? Date.now;
   }
 
-  create(request: UseCaseCreateRequest): UseCaseServiceResult {
-    if (this.deps.repo.findBySlug(request.slug)) return { ok: false, error: "use_case_slug_taken" };
+  async create(request: UseCaseCreateRequest): Promise<UseCaseServiceResult> {
+    if (await this.deps.repo.findBySlug(request.slug)) return { ok: false, error: "use_case_slug_taken" };
     const format = USE_CASE_FORMATS[request.format];
-    const useCase = this.deps.repo.create({
+    const useCase = await this.deps.repo.create({
       name: request.name,
       slug: request.slug,
       format: request.format,
@@ -64,27 +64,27 @@ export class UseCaseService {
     return { ok: true, useCase };
   }
 
-  update(id: string, input: Partial<UseCaseWriteInput>): UseCaseServiceResult {
-    if (!this.deps.repo.find(id)) return { ok: false, error: "use_case_not_found" };
+  async update(id: string, input: Partial<UseCaseWriteInput>): Promise<UseCaseServiceResult> {
+    if (!(await this.deps.repo.find(id))) return { ok: false, error: "use_case_not_found" };
     if (input.slug) {
-      const holder = this.deps.repo.findBySlug(input.slug);
+      const holder = await this.deps.repo.findBySlug(input.slug);
       if (holder && holder.id !== id) return { ok: false, error: "use_case_slug_taken" };
     }
-    const useCase = this.deps.repo.patch(id, input, this.now());
+    const useCase = await this.deps.repo.patch(id, input, this.now());
     return useCase ? { ok: true, useCase } : { ok: false, error: "use_case_not_found" };
   }
 
-  setArchived(id: string, archived: boolean): UseCaseServiceResult {
-    const useCase = this.deps.repo.setArchived(id, archived, this.now());
+  async setArchived(id: string, archived: boolean): Promise<UseCaseServiceResult> {
+    const useCase = await this.deps.repo.setArchived(id, archived, this.now());
     return useCase ? { ok: true, useCase } : { ok: false, error: "use_case_not_found" };
   }
 
   /** 部署が参照していないユースケースだけを削除する。 */
-  delete(id: string): { ok: true } | { ok: false; error: UseCaseServiceError; references?: number } {
-    if (!this.deps.repo.find(id)) return { ok: false, error: "use_case_not_found" };
-    const references = this.deps.repo.countDepartmentReferences(id);
+  async delete(id: string): Promise<{ ok: true } | { ok: false; error: UseCaseServiceError; references?: number }> {
+    if (!(await this.deps.repo.find(id))) return { ok: false, error: "use_case_not_found" };
+    const references = await this.deps.repo.countDepartmentReferences(id);
     if (references > 0) return { ok: false, error: "use_case_in_use", references };
-    this.deps.repo.delete(id);
+    await this.deps.repo.delete(id);
     return { ok: true };
   }
 }

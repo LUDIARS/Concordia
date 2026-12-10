@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RequesterProfilesRepo } from "../db/requester-profiles-repo.js";
 import { requesterProfilesRouter } from "./requester-profiles.js";
 
 function makeApp() {
-  const repo = new RequesterProfilesRepo(makeTestDb());
+  const repo = new RequesterProfilesRepo(testDbPort(makeTestDb()));
   return { repo, app: new Hono().route("/v1/requester-profiles", requesterProfilesRouter({ repo })) };
 }
 
@@ -34,7 +34,7 @@ describe("requesterProfilesRouter", () => {
   it("rejects malformed identities and deletes rows", async () => {
     const { app, repo } = makeApp();
     expect((await app.request("/v1/requester-profiles", put({ platform: "discord", platform_user_id: "a b" }))).status).toBe(400);
-    const profile = repo.upsert({ subsidiary_id: null, platform: "discord", platform_user_id: "111" }, {});
+    const profile = await repo.upsert({ subsidiary_id: null, platform: "discord", platform_user_id: "111" }, {});
     expect((await app.request(`/v1/requester-profiles/${profile.id}`, { method: "DELETE" })).status).toBe(200);
     expect((await app.request(`/v1/requester-profiles/${profile.id}`, { method: "DELETE" })).status).toBe(404);
   });

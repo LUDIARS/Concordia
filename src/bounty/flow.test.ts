@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
 import { BountyReportsRepo } from "../db/bounty-reports-repo.js";
 import { createBountyFlow } from "./composition.js";
@@ -8,13 +8,13 @@ import type { BountyActioPort, BountyRunStatus } from "./ports.js";
 const USER = "905235114026467350";
 
 /** 実 DB の台帳と、外部 (委託・Actio・PR・通知・報奨) の fake で組み立てる。 */
-function setup(options: { companyId?: string | null; revisorWorkflow?: string | null; hotfixLimit?: number } = {}) {
+async function setup(options: { companyId?: string | null; revisorWorkflow?: string | null; hotfixLimit?: number } = {}) {
   const db = makeTestDb();
   const reports = new BountyReportsRepo(db);
-  const reporters = new BountyReportersRepo(db);
+  const reporters = new BountyReportersRepo(testDbPort(db));
   const companyId = options.companyId === undefined ? "sub_a" : options.companyId;
-  const reporter = reporters.findOrCreate({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, 1);
-  reporters.setPublicName({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, "neco", 1);
+  const reporter = await reporters.findOrCreate({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, 1);
+  await reporters.setPublicName({ subsidiary_id: companyId, platform: "discord", platform_user_id: USER }, "neco", 1);
   const runs = new Map<string, { status: BountyRunStatus; childSessionId: string | null }>();
   const launches: Array<{ runId: string; callName: string; args: Record<string, unknown>; branch?: string; taskflowReference?: string }> = [];
   const delegation = {
@@ -68,7 +68,7 @@ const acceptedResult = {
 
 describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", () => {
   it("launches a read-only triage, accepts the result only from that run's session, and carries the report to deployment", async () => {
-    const t = setup();
+    const t = await setup();
     const report = t.submit("1");
     await t.flow.tick();
     expect(t.launches[0]).toMatchObject({ callName: "bounty-triage-review" });
@@ -104,7 +104,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("closes a head-office report by hand without recording a reward (org-key-budget.md D5)", async () => {
-    const t = setup({ companyId: null });
+    const t = await setup({ companyId: null });
     const report = t.submit("hq");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { ...acceptedResult, hotfix_eligible: false } });
@@ -114,7 +114,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("counts invalid results and lost runs, and hands the report to an authority after three failures", async () => {
-    const t = setup();
+    const t = await setup();
     const report = t.submit("2");
     await t.flow.tick();
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -131,7 +131,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("reconciles a launched run that ended without a result before launching again", async () => {
-    const t = setup();
+    const t = await setup();
     const report = t.submit("3");
     await t.flow.tick();
     await t.flow.tick();
@@ -143,7 +143,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("keeps the verdict when Actio is down, retries later, and leaves team problems to an authority", async () => {
-    const t = setup({ revisorWorkflow: "github" });
+    const t = await setup({ revisorWorkflow: "github" });
     const report = t.submit("4");
     t.actioState.result = { ok: false, error: "team_ambiguous", detail: "2 teams" };
     await t.flow.tick();
@@ -159,7 +159,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("returns a failed hotfix to fix_pending and never restarts it automatically", async () => {
-    const t = setup();
+    const t = await setup();
     const report = t.submit("5");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
@@ -173,7 +173,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
   });
 
   it("tells an authority once when the Actio task is done instead of closing the report", async () => {
-    const t = setup({ revisorWorkflow: "github" });
+    const t = await setup({ revisorWorkflow: "github" });
     const report = t.submit("6");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: acceptedResult });
@@ -187,7 +187,7 @@ describe("bug-bounty flow: triage → Actio task → hotfix → PR → deploy", 
 
 describe("bug-bounty judgement (SPEC-BOUNTY-APPEAL, CC-BOUNTY-INV-08)", () => {
   it("lets the reporter appeal once and an authority overturn the verdict with history", async () => {
-    const t = setup({ revisorWorkflow: "github" });
+    const t = await setup({ revisorWorkflow: "github" });
     const report = t.submit("7");
     await t.flow.tick();
     await t.flow.triage.acceptResult({ sessionId: "child-1", reportId: report.id, raw: { verdict: "rejected", reason: "仕様どおり" } });

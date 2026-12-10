@@ -237,7 +237,7 @@ export function startDirectorPatrol(deps: DirectorPatrolDeps): DirectorPatrolHan
       });
       return true;
     }
-    return launch(team, cases, action, candidates);
+    return await launch(team, cases, action, candidates);
   }
 
   async function launch(

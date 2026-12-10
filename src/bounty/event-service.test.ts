@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { BountyEventsRepo } from "../db/bounty-events-repo.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
 import { BountyReportsRepo } from "../db/bounty-reports-repo.js";
@@ -18,7 +18,7 @@ function setup() {
   const reports = new BountyReportsRepo(db);
   const intake = new BountyIntakeService({
     reports,
-    reporters: new BountyReportersRepo(db),
+    reporters: new BountyReportersRepo(testDbPort(db)),
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "Ar", project: "Ars" }, { code: "At", project: "Actio" }],
     companyProjects: () => null,
     session: (id) => ({ id, active: true, companyId: null, requesterDiscordUserId: null }),
@@ -61,7 +61,7 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     if (!created.ok) throw new Error(created.error);
 
     // 開始前: 企画なしで受け付ける。
-    const before = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k1", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
+    const before = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k1", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
     expect(await before).toMatchObject({ ok: true, receipt: { event: null } });
 
     at(T0 + 2 * HOUR);
@@ -71,14 +71,14 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
     expect(reports.find(linked.receipt.id)?.event_id).toBe(created.event.id);
 
     // 対象外のプロジェクト・受付口・不明なプロジェクトは企画なしで受け付ける。
-    const other = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k3", project: "At", whatHappened: "壊れた", reproSteps: "" });
+    const other = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k3", project: "At", whatHappened: "壊れた", reproSteps: "" });
     expect(await other).toMatchObject({ ok: true, receipt: { event: null } });
-    const cocoiru = intake.submit({
+    const cocoiru = await intake.submit({
       actor: { kind: "operator", platform: "cocoiru", companyId: null, platformUserId: "u-1" }, clientKey: "c1", project: "Cc",
       whatHappened: "壊れた", reproSteps: "",
     });
     expect(await cocoiru).toMatchObject({ ok: true, receipt: { event: null } });
-    const unknown = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k4", project: null, whatHappened: "壊れた", reproSteps: "" });
+    const unknown = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k4", project: null, whatHappened: "壊れた", reproSteps: "" });
     expect(await unknown).toMatchObject({ ok: true, receipt: { event: null } });
 
     // 指定した企画が当たらなければ拒む。
@@ -88,9 +88,9 @@ describe("BountyEventService (bug-bounty.md §0 §8.2 §18)", () => {
 
     // 再送は最初の受付のまま (企画が終わっても付け替えない)。
     at(T0 + 4 * HOUR);
-    const resent = intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
+    const resent = await intake.submit({ actor: { kind: "session", sessionId: "s1" }, clientKey: "k2", project: "Cc", whatHappened: "壊れた", reproSteps: "" });
     expect(await resent).toMatchObject({ ok: true, created: false, receipt: { event: { id: created.event.id } } });
-    const after = intake.submit({
+    const after = await intake.submit({
       actor: { kind: "operator", platform: "discord", companyId: null, platformUserId: NECO }, clientKey: "d1", project: "Cc",
       whatHappened: "壊れた", reproSteps: "",
     });

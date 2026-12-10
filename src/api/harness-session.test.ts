@@ -20,7 +20,7 @@ async function makeApp(
   readOnlyInquiry?: boolean,
 ) {
   const db = makeTestDb();
-  const audit = new HarnessAuditRepo(db);
+  const audit = new HarnessAuditRepo(testDbPort(db));
   const rules = new HarnessRulesRepo(testDbPort(db));
   const blackbox = createHarnessBlackbox(db);
   await seedHarnessRules(rules);
@@ -77,7 +77,7 @@ describe("/v1/harness route", () => {
     expect(v.blackbox.domain).toBe("concordia.harness.gate");
     expect(v.blackbox.decision_id).toBeGreaterThan(0);
 
-    const audit = ctx.audit.recent({ session_id: "sess-1" });
+    const audit = await ctx.audit.recent({ session_id: "sess-1" });
     expect(audit).toHaveLength(1);
     expect(audit[0].event).toBe("block");
     expect(audit[0].rule).toBe("no-main-push");
@@ -100,7 +100,7 @@ describe("/v1/harness route", () => {
     expect(v.blocked).toBe(false);
     expect(v.hits.some((h: { rule: string }) => h.rule === "main-push-allowlisted")).toBe(true);
 
-    const audit = partnerorg.audit.recent({ session_id: "partnerorg-1" });
+    const audit = await partnerorg.audit.recent({ session_id: "partnerorg-1" });
     expect(audit[0].event).toBe("gate");
     expect(audit[0].rule).toBe("main-push-allowlisted");
   });
@@ -140,7 +140,7 @@ describe("/v1/harness route", () => {
     const v = await readJson(res);
     expect(v.decision).toBe("allow");
     expect(v.blocked).toBe(false);
-    const audit = ctx.audit.recent({ session_id: "sess-2" });
+    const audit = await ctx.audit.recent({ session_id: "sess-2" });
     expect(audit[0].event).toBe("gate");
     expect(audit[0].decision).toBe("allow");
   });
@@ -167,7 +167,7 @@ describe("/v1/harness route", () => {
     expect(languagePolicy).toMatchObject({ kind: "allow" });
     expect(languagePolicy.description).toContain("PR");
     expect(body.blackbox.domain).toBe("concordia.harness.gate");
-    expect(ctx.audit.recent({ event: "inject" })).toHaveLength(1);
+    expect(await ctx.audit.recent({ event: "inject" })).toHaveLength(1);
   });
 
   it("context は global と選択チームのルールだけを返す", async () => {
@@ -215,7 +215,7 @@ describe("/v1/harness route", () => {
     expect(v6.hits.some((h: { rule: string }) => h.rule === "max-repos")).toBe(true);
 
     // 同じリポを再編集しても distinct は増えないので warn のまま (新規リポ起因ではない)。
-    const repos = ctx.audit.distinctEditedRepos("multi");
+    const repos = await ctx.audit.distinctEditedRepos("multi");
     expect(repos).toHaveLength(6);
   });
 
@@ -252,7 +252,7 @@ describe("/v1/harness route", () => {
     expect(v.risk).toBe("high");
     expect(v.audit_ok).toBe(true);
 
-    const audit = fake.audit.recent({ session_id: "i1", event: "start_prompt" });
+    const audit = await fake.audit.recent({ session_id: "i1", event: "start_prompt" });
     expect(audit).toHaveLength(1);
     expect(audit[0].decision).toBe("warn");
     expect(audit[0].hook).toBe("intent");

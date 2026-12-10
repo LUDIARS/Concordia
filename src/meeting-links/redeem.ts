@@ -6,7 +6,7 @@ export async function redeemMeetingLink(input: { code: string; meetingId: string
   config: MeetingLinkConfig; store: Pick<MeetingLinkStore, "peek" | "consume">;
   member: (userId: string) => Promise<{ id: string; bot: boolean; pending: boolean } | null>;
 }) {
-  const proof = deps.store.peek(input.code, input.meetingId, input.audience);
+  const proof = await deps.store.peek(input.code, input.meetingId, input.audience);
   if (!proof || proof.guildId !== deps.config.guildId || input.audience !== deps.config.audience) return null;
   const member = await deps.member(proof.discordUserId);
   if (!member || !eligibleMeetingMember(member, proof.discordUserId)) return null;

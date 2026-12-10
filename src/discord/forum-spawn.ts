@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import { consultIntakeVoucherField } from "./consult-intake-voucher.js";
 import type { DelegationTemplateLite } from "./delegation-template-cache.js";
 import { forumDiscussionSpawnPolicy } from "./forum-discussion-policy.js";
@@ -157,7 +158,7 @@ export interface ForumSpawnDeps {
    * 事前ヒアリングの既定値 (依頼者メモの技術レベル・役職)。 部署の会社で引く。
    * 値はブロックと聞き返しの確認文にだけ使い、 ログへは出さない (CC-CONSULT-INV-05)。
    */
-  consultIntakeDefaults?: (userId: string) => ConsultIntakeDefaults | null;
+  consultIntakeDefaults?: (userId: string) => Awaitable<ConsultIntakeDefaults | null>;
   /** 投稿者の Discord ロールから決まる役職 (tech-consultation.md §3.1)。 決まらなければ null。 */
   consultRoleFromDiscord?: (guildId: string, userId: string) => Promise<string | null>;
   /** 投稿者の表示名 (依頼者メモの表示名に使う)。 取れなければ null。 */
@@ -501,7 +502,7 @@ export async function executeForumSpawn(
     const resolved = resolveConsultIntake({
       title,
       body,
-      defaults: thread.ownerId ? deps.consultIntakeDefaults?.(thread.ownerId) ?? null : null,
+      defaults: thread.ownerId ? (await deps.consultIntakeDefaults?.(thread.ownerId)) ?? null : null,
       roleFromDiscord,
     });
     if (resolved.missing.length > 0) {

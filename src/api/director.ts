@@ -83,17 +83,17 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
   app.post("/cases", async (c) => {
     const parsed = CreateCaseSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_case" }, 400);
-    return c.json(deps.service.createCase(parsed.data), 201);
+    return c.json(await deps.service.createCase(parsed.data), 201);
   });
 
-  app.get("/cases", (c) => {
+  app.get("/cases", async (c) => {
     const teamId = (c.req.query("team_id") ?? "").trim();
     const limitRaw = Number(c.req.query("limit"));
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : undefined;
-    return c.json({ cases: deps.service.listCases({ team_id: teamId || undefined, limit }) });
+    return c.json({ cases: await deps.service.listCases({ team_id: teamId || undefined, limit }) });
   });
 
-  app.get("/issue-signals", (c) => {
+  app.get("/issue-signals", async (c) => {
     const teamId = (c.req.query("team_id") ?? "").trim();
     if (!teamId || teamId.length > 200) {
       return c.json({ error: "invalid_team_id" }, 400);
@@ -102,11 +102,11 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
     const days = Number.isInteger(requestedDays) && requestedDays > 0
       ? Math.min(requestedDays, 90)
       : 30;
-    return c.json(deps.service.issueSignals({ team_id: teamId, days }));
+    return c.json(await deps.service.issueSignals({ team_id: teamId, days }));
   });
 
-  app.get("/cases/:caseId", (c) => {
-    const detail = deps.service.getCase(c.req.param("caseId"));
+  app.get("/cases/:caseId", async (c) => {
+    const detail = await deps.service.getCase(c.req.param("caseId"));
     return detail ? c.json(detail) : c.json({ error: "not_found" }, 404);
   });
 
@@ -114,7 +114,7 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
     const parsed = AppendStepSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_step" }, 400);
     try {
-      return c.json({ step: deps.service.appendStep({
+      return c.json({ step: await deps.service.appendStep({
         case_id: c.req.param("caseId"),
         step: parsed.data,
       }) }, 201);
@@ -130,12 +130,12 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
       const ids = { case_id: c.req.param("caseId"), step_id: c.req.param("stepId") };
       let status = parsed.data.status;
       if (status === undefined) {
-        const current = deps.service.getCase(ids.case_id)?.steps
+        const current = (await deps.service.getCase(ids.case_id))?.steps
           .find((candidate) => candidate.id === ids.step_id);
         if (!current) throw new DirectorNotFoundError("director step not found");
         status = current.status;
       }
-      const step = deps.service.updateStep({ ...ids, ...parsed.data, status });
+      const step = await deps.service.updateStep({ ...ids, ...parsed.data, status });
       return c.json({ step });
     } catch (error) {
       return errorResponse(c, error);
@@ -159,10 +159,10 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
     const parsed = PlanSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_plan" }, 400);
     try {
-      const detail = deps.service.getCase(c.req.param("caseId"));
+      const detail = await deps.service.getCase(c.req.param("caseId"));
       const step = detail?.steps.find((candidate) => candidate.kind === "plan");
       if (!step || !detail) return c.json({ error: "plan_step_not_found" }, 404);
-      const result = deps.service.submitPlan({ case_id: detail.case.id, step_id: step.id, ...parsed.data });
+      const result = await deps.service.submitPlan({ case_id: detail.case.id, step_id: step.id, ...parsed.data });
       if (detail.case.session_id) {
         eventBus.emit({
           type: "director.plan_submitted",
@@ -182,11 +182,11 @@ export function directorRouter(deps: { service: DirectorService }): Hono {
     const parsed = PlanActionSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_action" }, 400);
     try {
-      const detail = deps.service.getCase(c.req.param("caseId"));
+      const detail = await deps.service.getCase(c.req.param("caseId"));
       const step = detail?.steps.find((candidate) => candidate.kind === "plan");
       if (!step || !detail) return c.json({ error: "plan_step_not_found" }, 404);
       return c.json({
-        step: deps.service.decidePlan({
+        step: await deps.service.decidePlan({
           case_id: detail.case.id,
           step_id: step.id,
           ...parsed.data,

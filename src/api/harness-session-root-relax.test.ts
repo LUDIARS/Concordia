@@ -25,7 +25,7 @@ async function makeApp(roots: readonly string[], drifts: DriftRecord[] = []) {
   const taskBranches = { gate: async () => ({ rule: "task-branch", decision: "deny", reason: "checkout mismatch" }) } as unknown as TaskBranchService;
   const app = new Hono();
   app.route("/v1/harness", harnessSessionRouter({
-    audit: new HarnessAuditRepo(db), rules, blackbox: createHarnessBlackbox(db), taskBranches,
+    audit: new HarnessAuditRepo(testDbPort(db)), rules, blackbox: createHarnessBlackbox(db), taskBranches,
     workspaceRootCommandRelaxRoots: () => roots,
     recordRootCommandDrift: (sessionId, input) => { drifts.push({ sessionId, ...input }); },
   }));

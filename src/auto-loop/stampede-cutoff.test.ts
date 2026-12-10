@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { expect, it, vi } from "vitest";
 import { AutoLoopRepository } from "./repository.js";
@@ -26,10 +27,10 @@ it("requires a supported blocker and 30 minutes since the latest progress", () =
 it("holds capacity across uncertain stop and write, then records a terminal cutoff once", async () => {
   const db = new Database(":memory:");
   try {
-    const repository = new AutoLoopRepository(db);
-    repository.setStampede(true);
-    expect(repository.reserve(TASK, "v", "run-1", 1, 0, 0)).toBe(true);
-    repository.advance(repository.task(TASK.reference)!, "delegated", "active", START);
+    const repository = new AutoLoopRepository(testDbPort(db));
+    await repository.setStampede(true);
+    expect(await repository.reserve(TASK, "v", "run-1", 1, 0, 0)).toBe(true);
+    await repository.advance((await repository.task(TASK.reference))!, "delegated", "active", START);
     let now = START;
     let state: Awaited<ReturnType<StampedeCutoffPorts["stopState"]>> = "active";
     let stampede = true;
@@ -48,20 +49,20 @@ it("holds capacity across uncertain stop and write, then records a terminal cuto
     expect(stop).not.toHaveBeenCalled();
     now += STAMPEDE_STALL_MS;
     await tick();
-    expect(repository.task(TASK.reference)?.phase).toBe("stopping");
+    expect((await repository.task(TASK.reference))?.phase).toBe("stopping");
     await tick();
     expect(note).not.toHaveBeenCalled();
     expect(stop).toHaveBeenCalledOnce();
-    expect(repository.reserve({ ...TASK, reference: "actio:two" }, "v", "run-2", 1, 0, 0)).toBe(false);
+    expect(await repository.reserve({ ...TASK, reference: "actio:two" }, "v", "run-2", 1, 0, 0)).toBe(false);
     state = "stopped";
     stampede = false;
     await tick();
-    expect(repository.task(TASK.reference)?.phase).toBe("stopping");
+    expect((await repository.task(TASK.reference))?.phase).toBe("stopping");
     await tick();
-    expect(repository.task(TASK.reference)?.phase).toBe("timed_out");
-    expect(repository.report("2026-12-03")).toContainEqual(expect.objectContaining({ phase: "timed_out" }));
-    expect(repository.reserve(TASK, "new-revision", "run-3", 1, 0, 0)).toBe(false);
-    expect(repository.reserve({ ...TASK, reference: "actio:two" }, "v", "run-2", 1, 0, 0)).toBe(true);
+    expect((await repository.task(TASK.reference))?.phase).toBe("timed_out");
+    expect(await repository.report("2026-12-03")).toContainEqual(expect.objectContaining({ phase: "timed_out" }));
+    expect(await repository.reserve(TASK, "new-revision", "run-3", 1, 0, 0)).toBe(false);
+    expect(await repository.reserve({ ...TASK, reference: "actio:two" }, "v", "run-2", 1, 0, 0)).toBe(true);
     await tick();
     expect(note).toHaveBeenCalledTimes(2);
   } finally { db.close(); }

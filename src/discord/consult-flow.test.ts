@@ -18,7 +18,7 @@ import {
 async function setup(options: { launchers?: string[]; createFails?: boolean } = {}) {
   const db = makeTestDb();
   const departments = new DepartmentsRepo(testDbPort(db));
-  const store = new PrivateConsultationsRepo(db);
+  const store = new PrivateConsultationsRepo(testDbPort(db));
   const department = await departments.create({
     subsidiary_id: null,
     name: "技術相談課",
@@ -95,7 +95,7 @@ describe("handleConsultModalSubmit", () => {
     expect(channelRequest.name).toMatch(/^相談-20260930-/);
     expect((channelRequest.permissionOverwrites as Array<{ id: string }>).map((o) => o.id))
       .toEqual(["everyone-role", "111", "900", "bot-1"]);
-    const consultation = ctx.store.findByChannel("chan-1")!;
+    const consultation = (await ctx.store.findByChannel("chan-1"))!;
     expect(consultation.status).toBe("open");
     expect(ctx.spawn).toHaveBeenCalledWith(expect.objectContaining({
       channelId: "chan-1",
@@ -174,7 +174,7 @@ describe("handleConsultModalSubmit", () => {
     await handleConsultModalSubmit(interaction, ctx.deps);
     expect(replies[0]).toMatchObject({ ephemeral: true });
     expect(ctx.created).toHaveLength(0);
-    expect(ctx.store.findByChannel("chan-1")).toBeNull();
+    expect(await ctx.store.findByChannel("chan-1")).toBeNull();
   });
 
   it("closes the consultation when the channel cannot be created", async () => {
@@ -190,7 +190,7 @@ describe("handleConsultApproval", () => {
   it("launches after an approver with launch rights presses the button", async () => {
     const ctx = await setup();
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
-    const consultation = ctx.store.findByChannel("chan-1")!;
+    const consultation = (await ctx.store.findByChannel("chan-1"))!;
     const button = {
       customId: `consult:approve:${consultation.id}`,
       guild: ctx.guild,
@@ -201,7 +201,7 @@ describe("handleConsultApproval", () => {
     } as unknown as ButtonInteraction;
     await handleConsultApproval(button, ctx.deps);
     expect(ctx.spawn).toHaveBeenCalledWith(expect.objectContaining({ channelId: "chan-1" }));
-    expect(ctx.store.find(consultation.id)?.approved_by).toBe("900");
+    expect((await ctx.store.find(consultation.id))?.approved_by).toBe("900");
   });
 });
 
@@ -248,13 +248,13 @@ describe("handleConsultWrap", () => {
     const requestProposal = vi.fn(async () => ({ ok: true as const }));
     ctx.deps.requestProposal = requestProposal;
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
-    const consultation = ctx.store.findByChannel("chan-1")!;
+    const consultation = (await ctx.store.findByChannel("chan-1"))!;
 
     const before = wrap(ctx, "111");
     await handleConsultWrap(before.interaction, ctx.deps);
     expect(String(before.replies[0]?.content)).toContain("動いていない");
 
-    ctx.store.setSession(consultation.id, "sess-1");
+    await ctx.store.setSession(consultation.id, "sess-1");
     const outsider = wrap(ctx, "555");
     await handleConsultWrap(outsider.interaction, ctx.deps);
     expect(requestProposal).not.toHaveBeenCalled();
@@ -270,8 +270,8 @@ describe("handleConsultLifecycle (2026-10-06 neco 指示: チャンネルは残�
   async function closedConsultation() {
     const ctx = await setup({ launchers: ["900", "111"] });
     await handleConsultModalSubmit(modal(ctx.guild, ctx.department.id).interaction, ctx.deps);
-    const consultation = ctx.store.findByChannel("chan-1")!;
-    ctx.deps.service.close(consultation.id);
+    const consultation = (await ctx.store.findByChannel("chan-1"))!;
+    await ctx.deps.service.close(consultation.id);
     ctx.spawn.mockClear();
     const deleteChannel = vi.fn(async () => undefined);
     ctx.guild.channels.fetch = vi.fn(async () => ({ ...ctx.channel, delete: deleteChannel })) as never;
@@ -296,7 +296,7 @@ describe("handleConsultLifecycle (2026-10-06 neco 指示: チャンネルは残�
     const owner = button(ctx.guild, `consult:resume:${ctx.id}`, "111");
     await handleConsultLifecycle(owner as unknown as ButtonInteraction, ctx.deps);
     expect(ctx.spawn).toHaveBeenCalledWith(expect.objectContaining({ channelId: "chan-1" }));
-    expect(ctx.store.find(ctx.id)?.status).toBe("open");
+    expect((await ctx.store.find(ctx.id))?.status).toBe("open");
   });
 
   it("closes again and re-offers the buttons when the resumed launch fails", async () => {
@@ -304,7 +304,7 @@ describe("handleConsultLifecycle (2026-10-06 neco 指示: チャンネルは残�
     ctx.spawn.mockResolvedValueOnce({ ok: false, error: "spawn_failed" } as never);
     const owner = button(ctx.guild, `consult:resume:${ctx.id}`, "111");
     await handleConsultLifecycle(owner as unknown as ButtonInteraction, ctx.deps);
-    expect(ctx.store.find(ctx.id)?.status).toBe("closed");
+    expect((await ctx.store.find(ctx.id))?.status).toBe("closed");
     expect(owner.followUp).toHaveBeenCalledWith(expect.objectContaining({ components: expect.any(Array) }));
   });
 
@@ -314,7 +314,7 @@ describe("handleConsultLifecycle (2026-10-06 neco 指示: チャンネルは残�
     expect(ctx.deleteChannel).not.toHaveBeenCalled();
     await handleConsultLifecycle(button(ctx.guild, `consult:delete:${ctx.id}`, "111") as unknown as ButtonInteraction, ctx.deps);
     expect(ctx.deleteChannel).toHaveBeenCalledTimes(1);
-    expect(ctx.store.find(ctx.id)?.channel_deleted_at).not.toBeNull();
+    expect((await ctx.store.find(ctx.id))?.channel_deleted_at).not.toBeNull();
   });
 
   it("lets an approver (管理者) delete the channel (2026-10-06 neco 指示)", async () => {

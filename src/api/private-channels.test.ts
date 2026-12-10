@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { PrivateChannelsRepo } from "../db/private-channels-repo.js";
 import type { ConcordiaEvent } from "../events.js";
 import { privateChannelsRouter } from "./private-channels.js";
 
 function makeApp(admin: string | null = "123456789012345678") {
-  const repo = new PrivateChannelsRepo(makeTestDb());
+  const repo = new PrivateChannelsRepo(testDbPort(makeTestDb()));
   const events: ConcordiaEvent[] = [];
   const app = new Hono().route("/v1/discord/private-channels", privateChannelsRouter({
     repo, adminUserId: () => admin, emit: (event) => { events.push(event); }, now: () => 7_000,
@@ -36,8 +36,8 @@ describe("privateChannelsRouter", () => {
   it("reports status and the url once ready", async () => {
     const { app, repo } = makeApp();
     const { id } = await (await app.request("/v1/discord/private-channels", post({ name: "Report" }))).json() as { id: string };
-    repo.recordChannel(id, { guild_id: "g-1", channel_id: "c-1" });
-    repo.markReady(id);
+    await repo.recordChannel(id, { guild_id: "g-1", channel_id: "c-1" });
+    await repo.markReady(id);
     expect(await (await app.request(`/v1/discord/private-channels/${id}`)).json())
       .toMatchObject({ status: "ready", url: "https://discord.com/channels/g-1/c-1" });
     expect((await app.request("/v1/discord/private-channels/missing")).status).toBe(404);

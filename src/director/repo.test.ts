@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { applyMigrations } from "../db/schema.js";
@@ -5,11 +6,11 @@ import type { GeniusCard } from "../inquiry/genius-client.js";
 import { DirectorRepo } from "./repo.js";
 
 describe("DirectorRepo", () => {
-  it("does not overwrite a step that changed after a patrol read", () => {
+  it("does not overwrite a step that changed after a patrol read", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    repo.createCase({
+    const repo = new DirectorRepo(testDbPort(db));
+    await repo.createCase({
       id: "case-cas",
       title: "競合防止",
       goal: "人間の更新を守る",
@@ -34,26 +35,26 @@ describe("DirectorRepo", () => {
       updated_at: 100,
     }]);
 
-    repo.updateStepStatus({
+    await repo.updateStepStatus({
       id: "step-cas",
       status: "cancelled",
       handoff_note: "human decision",
       updated_at: 200,
     });
-    expect(repo.assignStepRun({
+    expect(await repo.assignStepRun({
       id: "step-cas",
       delegation_run_id: "run-late",
       updated_at: 300,
       expected_status: "pending",
     })).toBeNull();
-    expect(repo.updateStepStatus({
+    expect(await repo.updateStepStatus({
       id: "step-cas",
       status: "completed",
       handoff_note: undefined,
       updated_at: 300,
       expected_status: "active",
     })).toBeNull();
-    expect(repo.findStep("step-cas")).toMatchObject({
+    expect(await repo.findStep("step-cas")).toMatchObject({
       status: "cancelled",
       delegation_run_id: null,
       handoff_note: "human decision",
@@ -62,11 +63,11 @@ describe("DirectorRepo", () => {
     db.close();
   });
 
-  it("advances the case timestamp when a decision is recorded", () => {
+  it("advances the case timestamp when a decision is recorded", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    repo.createCase({
+    const repo = new DirectorRepo(testDbPort(db));
+    await repo.createCase({
       id: "case-1",
       title: "判断監査",
       goal: "更新時刻を保つ",
@@ -91,7 +92,7 @@ describe("DirectorRepo", () => {
       updated_at: 100,
     }]);
 
-    repo.createDecision({
+    await repo.createDecision({
       id: "decision-1",
       case_id: "case-1",
       step_id: "step-1",
@@ -107,8 +108,8 @@ describe("DirectorRepo", () => {
       created_at: 200,
     });
 
-    expect(repo.findCase("case-1")?.updated_at).toBe(200);
-    repo.createDecision({
+    expect((await repo.findCase("case-1"))?.updated_at).toBe(200);
+    await repo.createDecision({
       id: "decision-2",
       case_id: "case-1",
       step_id: "step-1",
@@ -123,15 +124,15 @@ describe("DirectorRepo", () => {
       genius_cards: [],
       created_at: 150,
     });
-    expect(repo.findCase("case-1")?.updated_at).toBe(200);
+    expect((await repo.findCase("case-1"))?.updated_at).toBe(200);
     db.close();
   });
 
-  it("returns the latest persisted case for only the requested session", () => {
+  it("returns the latest persisted case for only the requested session", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    repo.createCase({
+    const repo = new DirectorRepo(testDbPort(db));
+    await repo.createCase({
       id: "older-case",
       title: "古い計画",
       goal: "同じセッションの履歴を残す",
@@ -141,7 +142,7 @@ describe("DirectorRepo", () => {
       created_at: 100,
       updated_at: 100,
     }, []);
-    repo.createCase({
+    await repo.createCase({
       id: "latest-case",
       title: "最新の計画",
       goal: "承認対象を特定する",
@@ -151,7 +152,7 @@ describe("DirectorRepo", () => {
       created_at: 200,
       updated_at: 300,
     }, []);
-    repo.createCase({
+    await repo.createCase({
       id: "other-session-case",
       title: "別セッションの計画",
       goal: "セッション境界を守る",
@@ -162,7 +163,7 @@ describe("DirectorRepo", () => {
       updated_at: 400,
     }, []);
 
-    expect(repo.findLatestCaseForSession("session-1")).toEqual({
+    expect(await repo.findLatestCaseForSession("session-1")).toEqual({
       id: "latest-case",
       title: "最新の計画",
       goal: "承認対象を特定する",
@@ -172,7 +173,7 @@ describe("DirectorRepo", () => {
       created_at: 200,
       updated_at: 300,
     });
-    expect(repo.findLatestCaseForSession("unknown-session")).toBeNull();
+    expect(await repo.findLatestCaseForSession("unknown-session")).toBeNull();
     db.close();
   });
 
@@ -181,7 +182,7 @@ describe("DirectorRepo", () => {
     JSON.stringify({ id: "card-1" }),
     JSON.stringify([{ id: "card-1", title: "判断", score: "high" }]),
     JSON.stringify([{ id: "card-1", title: "判断", score: 0.9, tags: ["ok", 1] }]),
-  ])("does not expose malformed persisted Genius cards: %s", (cardsJson) => {
+  ])("does not expose malformed persisted Genius cards: %s", async (cardsJson) => {
     const db = new Database(":memory:");
     applyMigrations(db);
     db.prepare(`
@@ -205,11 +206,11 @@ describe("DirectorRepo", () => {
       1,
     );
 
-    expect(new DirectorRepo(db).listDecisions("case-1")[0].genius_cards).toEqual([]);
+    expect((await new DirectorRepo(testDbPort(db)).listDecisions("case-1"))[0].genius_cards).toEqual([]);
     db.close();
   });
 
-  it("returns only validated Genius card fields", () => {
+  it("returns only validated Genius card fields", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
     db.prepare(`
@@ -239,7 +240,7 @@ describe("DirectorRepo", () => {
       1,
     );
 
-    expect(new DirectorRepo(db).listDecisions("case-1")[0].genius_cards).toEqual([{
+    expect((await new DirectorRepo(testDbPort(db)).listDecisions("case-1"))[0].genius_cards).toEqual([{
       id: "card-1",
       title: "判断",
       score: 0.9,
@@ -248,11 +249,11 @@ describe("DirectorRepo", () => {
     db.close();
   });
 
-  it("sanitizes Genius cards before storing and returning a new decision", () => {
+  it("sanitizes Genius cards before storing and returning a new decision", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    const saved = repo.createDecision({
+    const repo = new DirectorRepo(testDbPort(db));
+    const saved = await repo.createDecision({
       id: "decision-1",
       case_id: "case-1",
       step_id: "step-1",
@@ -280,15 +281,15 @@ describe("DirectorRepo", () => {
       score: 0.9,
       judgment: "進める",
     }]);
-    expect(repo.listDecisions("case-1")[0].genius_cards).toEqual(saved.genius_cards);
+    expect((await repo.listDecisions("case-1"))[0].genius_cards).toEqual(saved.genius_cards);
     db.close();
   });
 
-  it("appends a step with a tail sequence", () => {
+  it("appends a step with a tail sequence", async () => {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    repo.createCase({
+    const repo = new DirectorRepo(testDbPort(db));
+    await repo.createCase({
       id: "case-app",
       title: "タスク整理",
       goal: "追加 step を巡回可能にする",
@@ -313,7 +314,7 @@ describe("DirectorRepo", () => {
       updated_at: 100,
     }]);
 
-    const appended = repo.appendStep({
+    const appended = await repo.appendStep({
       id: "step-app-2",
       case_id: "case-app",
       kind: "delegate",
@@ -329,9 +330,9 @@ describe("DirectorRepo", () => {
     });
 
     expect(appended).toMatchObject({ id: "step-app-2", sequence: 2, status: "pending" });
-    expect(repo.listSteps("case-app").map((step) => step.sequence)).toEqual([1, 2]);
-    expect(repo.findCase("case-app")?.updated_at).toBe(200);
-    expect(repo.appendStep({
+    expect((await repo.listSteps("case-app")).map((step) => step.sequence)).toEqual([1, 2]);
+    expect((await repo.findCase("case-app"))?.updated_at).toBe(200);
+    expect(await repo.appendStep({
       id: "step-app-3",
       case_id: "case-none",
       kind: "delegate",
@@ -350,11 +351,11 @@ describe("DirectorRepo", () => {
 });
 
 describe("DirectorRepo inquiry guards", () => {
-  function seed() {
+  async function seed() {
     const db = new Database(":memory:");
     applyMigrations(db);
-    const repo = new DirectorRepo(db);
-    repo.createCase({
+    const repo = new DirectorRepo(testDbPort(db));
+    await repo.createCase({
       id: "case-inq",
       title: "問診ガード",
       goal: "人間への問いを重ねない",
@@ -381,8 +382,8 @@ describe("DirectorRepo inquiry guards", () => {
     return { db, repo };
   }
 
-  function askHuman(repo: DirectorRepo, id: string, answeredAt: number | null) {
-    repo.createDecision({
+  async function askHuman(repo: DirectorRepo, id: string, answeredAt: number | null) {
+    await repo.createDecision({
       id,
       case_id: "case-inq",
       step_id: "step-inq",
@@ -400,37 +401,37 @@ describe("DirectorRepo inquiry guards", () => {
     });
   }
 
-  it("reports an unanswered ask_human decision at the case level", () => {
-    const { repo } = seed();
-    expect(repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(false);
-    askHuman(repo, "dec-1", null);
-    expect(repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(true);
+  it("reports an unanswered ask_human decision at the case level", async () => {
+    const { repo } = await seed();
+    expect(await repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(false);
+    await askHuman(repo, "dec-1", null);
+    expect(await repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(true);
   });
 
-  it("clears once the human has answered", () => {
-    const { repo } = seed();
-    askHuman(repo, "dec-1", null);
-    repo.recordHumanAnswer("dec-1", "A", 300);
-    expect(repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(false);
+  it("clears once the human has answered", async () => {
+    const { repo } = await seed();
+    await askHuman(repo, "dec-1", null);
+    await repo.recordHumanAnswer("dec-1", "A", 300);
+    expect(await repo.hasUnansweredAskHumanDecisionsForCase("case-inq")).toBe(false);
   });
 
-  it("does not leak another case's decisions", () => {
-    const { repo } = seed();
-    askHuman(repo, "dec-1", null);
-    expect(repo.hasUnansweredAskHumanDecisionsForCase("case-other")).toBe(false);
+  it("does not leak another case's decisions", async () => {
+    const { repo } = await seed();
+    await askHuman(repo, "dec-1", null);
+    expect(await repo.hasUnansweredAskHumanDecisionsForCase("case-other")).toBe(false);
   });
 
-  it("persists the stall counter across reads and defaults to 0", () => {
-    const { db, repo } = seed();
-    expect(repo.getStallTicks("case-inq")).toBe(0);
-    expect(repo.getStallTicks("case-missing")).toBe(0);
-    repo.setStallTicks("case-inq", 3);
-    expect(new DirectorRepo(db).getStallTicks("case-inq")).toBe(3);
+  it("persists the stall counter across reads and defaults to 0", async () => {
+    const { db, repo } = await seed();
+    expect(await repo.getStallTicks("case-inq")).toBe(0);
+    expect(await repo.getStallTicks("case-missing")).toBe(0);
+    await repo.setStallTicks("case-inq", 3);
+    expect(await new DirectorRepo(testDbPort(db)).getStallTicks("case-inq")).toBe(3);
   });
 
-  it("does not touch updated_at when writing the stall counter", () => {
-    const { db, repo } = seed();
-    repo.setStallTicks("case-inq", 2);
+  it("does not touch updated_at when writing the stall counter", async () => {
+    const { db, repo } = await seed();
+    await repo.setStallTicks("case-inq", 2);
     const row = db.prepare("SELECT updated_at FROM director_cases WHERE id = ?").get("case-inq") as { updated_at: number };
     expect(row.updated_at).toBe(100);
   });

@@ -84,7 +84,7 @@ const consultCommand: DiscordCommandSpec = {
     await interaction.showModal(buildConsultModal({
       departmentId: department.id,
       departmentName: department.name,
-      defaults: consult.requesterDefaults(interaction.user.id),
+      defaults: await consult.requesterDefaults(interaction.user.id),
       // ロールから役職が決まる人には役職を聞かない (§3.1)。
       roleFromDiscord: (await consult.memberRoleTitle?.(department.id, interaction.member)) ?? null,
     }));

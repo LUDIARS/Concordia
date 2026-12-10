@@ -9,6 +9,7 @@
  * @implements SPEC-BOUNTY-CLOSE
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import type {
   BountyReportEventInput,
   BountyReportPatch,
@@ -41,7 +42,7 @@ export interface BountyLedger {
 }
 
 export interface BountyReporterLookup {
-  find(id: string): BountyReporterRow | null;
+  find(id: string): Awaitable<BountyReporterRow | null>;
 }
 
 /** project registry の見え方。 */

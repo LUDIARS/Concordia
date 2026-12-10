@@ -51,7 +51,7 @@ export class DirectorService {
     onAskHuman?: (directorCase: DirectorCase, step: DirectorStep, decision: DirectorDecisionRecord) => void;
   }) {}
 
-  createCase(input: CreateDirectorCaseInput): DirectorCaseDetail {
+  async createCase(input: CreateDirectorCaseInput): Promise<DirectorCaseDetail> {
     const now = this.now();
     const caseId = id("dir");
     const steps = input.steps.map((step, index) => ({
@@ -69,7 +69,7 @@ export class DirectorService {
       created_at: now,
       updated_at: now,
     }));
-    return this.deps.repo.createCase({
+    return await this.deps.repo.createCase({
       id: caseId,
       title: input.title,
       goal: input.goal,
@@ -81,17 +81,17 @@ export class DirectorService {
     }, steps);
   }
 
-  getCase(id: string): DirectorCaseDetail | null {
-    return this.deps.repo.findCaseDetail(id);
+  async getCase(id: string): Promise<DirectorCaseDetail | null> {
+    return await this.deps.repo.findCaseDetail(id);
   }
 
   /**
    * @implements spec/feature/director-inquiry-session.md §3
    * 問診 triggered_by の subject (case id / step id) を所有 case へ解決する。
    */
-  resolveCaseIdForInquirySubject(subject: string): string | null {
-    return this.deps.repo.findCase(subject)?.id
-      ?? this.deps.repo.findStep(subject)?.case_id
+  async resolveCaseIdForInquirySubject(subject: string): Promise<string | null> {
+    return (await this.deps.repo.findCase(subject))?.id
+      ?? (await this.deps.repo.findStep(subject))?.case_id
       ?? null;
   }
 
@@ -100,9 +100,9 @@ export class DirectorService {
    * タスク整理が Memoria の実行可能タスクを巡回 (director-patrol) の実行単位へ
    * 落とすための入口。sequence は repo が末尾採番する。
    */
-  appendStep(input: { case_id: string; step: CreateDirectorStepInput }): DirectorStep {
+  async appendStep(input: { case_id: string; step: CreateDirectorStepInput }): Promise<DirectorStep> {
     const now = this.now();
-    const appended = this.deps.repo.appendStep({
+    const appended = await this.deps.repo.appendStep({
       id: id("dst"),
       case_id: input.case_id,
       kind: input.step.kind,
@@ -121,18 +121,18 @@ export class DirectorService {
   }
 
   /** 一覧 (kanban) 用の read model。 decisions は含めず case + steps だけ返す。 */
-  listCases(filter: { team_id?: string; limit?: number } = {}): Array<{ case: DirectorCase; steps: DirectorStepSummary[] }> {
-    return this.deps.repo.listCasesWithSteps({ teamId: filter.team_id, limit: filter.limit });
+  async listCases(filter: { team_id?: string; limit?: number } = {}): Promise<Array<{ case: DirectorCase; steps: DirectorStepSummary[] }>> {
+    return await this.deps.repo.listCasesWithSteps({ teamId: filter.team_id, limit: filter.limit });
   }
 
   /** @implements spec/feature/director-issue-scout.md §1 */
-  issueSignals(input: { team_id: string; days: number }): DirectorIssueSignals {
+  async issueSignals(input: { team_id: string; days: number }): Promise<DirectorIssueSignals> {
     const generatedAt = this.now();
     return {
       team_id: input.team_id,
       days: input.days,
       generated_at: generatedAt,
-      ...this.deps.repo.issueSignals({
+      ...await this.deps.repo.issueSignals({
         teamId: input.team_id,
         days: input.days,
         now: generatedAt,
@@ -141,18 +141,18 @@ export class DirectorService {
     };
   }
 
-  updateStep(input: {
+  async updateStep(input: {
     case_id: string;
     step_id: string;
     status: DirectorStepStatus;
     handoff_note?: string | null;
     plan_answer?: { decisionId: string; answer: string };
-  }): DirectorStep {
-    const step = this.requireCaseStep(input.case_id, input.step_id);
+  }): Promise<DirectorStep> {
+    const step = await this.requireCaseStep(input.case_id, input.step_id);
     if (!canTransition(step.status, input.status)) {
       throw new DirectorTransitionError(`cannot transition ${step.status} to ${input.status}`);
     }
-    const updated = this.deps.repo.updateStepStatus({
+    const updated = await this.deps.repo.updateStepStatus({
       id: step.id,
       status: input.status,
       handoff_note: input.handoff_note,
@@ -170,7 +170,7 @@ export class DirectorService {
   }
 
   async requestDecision(input: RequestDirectorDecisionInput): Promise<{ decision: DirectorDecisionRecord; step: DirectorStep }> {
-    const step = this.requireCaseStep(input.case_id, input.step_id);
+    const step = await this.requireCaseStep(input.case_id, input.step_id);
     const cards = await this.deps.genius.query({
       text: renderDecisionContext(input),
       categories: geniusCategories(toInquiryCategory(input.kind)),
@@ -203,60 +203,60 @@ export class DirectorService {
       genius_cards: cards ?? [],
       created_at: this.now(),
     };
-    const savedRecord = this.deps.repo.createDecision(record);
+    const savedRecord = await this.deps.repo.createDecision(record);
     // Genius 応答待ちの間に工程が進む可能性があるため、保存後に最新状態を読み直す。
     // terminal へ到達済みなら監査記録だけを残し、古い active 状態を根拠に再遷移しない。
-    const currentStep = this.requireCaseStep(input.case_id, input.step_id);
+    const currentStep = await this.requireCaseStep(input.case_id, input.step_id);
     const shouldBlock = decision === "ask_human"
       && currentStep.status !== "completed"
       && currentStep.status !== "cancelled";
     const resolvedStep = shouldBlock && currentStep.status !== "blocked"
-      ? this.updateStep({ case_id: input.case_id, step_id: currentStep.id, status: "blocked" })
+      ? await this.updateStep({ case_id: input.case_id, step_id: currentStep.id, status: "blocked" })
       : currentStep;
     if (shouldBlock) {
-      const directorCase = this.deps.repo.findCase(input.case_id);
+      const directorCase = await this.deps.repo.findCase(input.case_id);
       if (directorCase) this.deps.onAskHuman?.(directorCase, resolvedStep, savedRecord);
     }
     return { decision: savedRecord, step: resolvedStep };
   }
 
-  submitPlan(input: { case_id: string; step_id: string; markdown: string; md_ref?: string | null }): { decision: DirectorDecisionRecord; step: DirectorStep } {
-    const step = this.requireCaseStep(input.case_id, input.step_id);
+  async submitPlan(input: { case_id: string; step_id: string; markdown: string; md_ref?: string | null }): Promise<{ decision: DirectorDecisionRecord; step: DirectorStep }> {
+    const step = await this.requireCaseStep(input.case_id, input.step_id);
     if (step.kind !== "plan") throw new DirectorTransitionError("step is not plan");
     if (step.status === "completed" || step.status === "cancelled") {
       throw new DirectorTransitionError("plan step is closed");
     }
     const acceptance = markdownSection(input.markdown, "受け入れ条件");
     if (!acceptance) throw new DirectorTransitionError("acceptance criteria required");
-    const prior = this.deps.repo.listDecisions(input.case_id).filter((decision) => decision.step_id === step.id && decision.plan_version);
+    const prior = (await this.deps.repo.listDecisions(input.case_id)).filter((decision) => decision.step_id === step.id && decision.plan_version);
     const version = Math.max(0, ...prior.map((decision) => decision.plan_version ?? 0)) + 1;
     const record: DirectorDecisionRecord = { id: id("ddc"), case_id: input.case_id, step_id: step.id, kind: "design", question: `plan v${version}`, facts: [input.markdown], options: ["approve", "revise", "discard"], impact: acceptance, decision: "ask_human", instruction: "プランの承認・修正・破棄を選択してください。", genius_available: false, genius_cards: [], created_at: this.now(), plan_version: version, plan_md_ref: input.md_ref ?? null };
-    const decision = this.deps.repo.createDecision(record);
-    const blocked = step.status === "blocked" ? step : this.updateStep({ case_id: input.case_id, step_id: step.id, status: "blocked" });
+    const decision = await this.deps.repo.createDecision(record);
+    const blocked = step.status === "blocked" ? step : await this.updateStep({ case_id: input.case_id, step_id: step.id, status: "blocked" });
     return { decision, step: blocked };
   }
 
-  decidePlan(input: {
+  async decidePlan(input: {
     case_id: string;
     step_id: string;
     action: "approve" | "revise" | "discard";
     version: number;
     instruction?: string;
-  }): DirectorStep {
-    const step = this.requireCaseStep(input.case_id, input.step_id);
+  }): Promise<DirectorStep> {
+    const step = await this.requireCaseStep(input.case_id, input.step_id);
     if (step.kind !== "plan") throw new DirectorTransitionError("step is not plan");
     if (step.status === "completed" || step.status === "cancelled") {
       throw new DirectorTransitionError("plan step is closed");
     }
-    const plan = latestSubmittedPlan(this.deps.repo.listDecisions(input.case_id), step.id);
+    const plan = latestSubmittedPlan(await this.deps.repo.listDecisions(input.case_id), step.id);
     if (!plan || plan.plan_version !== input.version) {
       throw new DirectorTransitionError("plan version superseded");
     }
     if (plan.human_answered_at != null) throw new DirectorTransitionError("plan already answered");
-    const directorCase = this.deps.repo.findCase(input.case_id);
+    const directorCase = await this.deps.repo.findCase(input.case_id);
     if (!directorCase) throw new DirectorNotFoundError("director case not found");
     if (input.action === "discard") {
-      const updated = this.updateStep({
+      const updated = await this.updateStep({
         case_id: input.case_id,
         step_id: step.id,
         status: "cancelled",
@@ -269,7 +269,7 @@ export class DirectorService {
     if (input.action === "revise") {
       const instruction = input.instruction?.trim();
       if (!instruction) throw new DirectorTransitionError("revision instruction required");
-      const updated = this.updateStep({
+      const updated = await this.updateStep({
         case_id: input.case_id,
         step_id: step.id,
         status: "blocked",
@@ -279,7 +279,7 @@ export class DirectorService {
       notifyAfterCommit("plan revision", this.deps.onPlanRevisionRequested?.(directorCase, updated, plan, instruction));
       return updated;
     }
-    const updated = this.updateStep({
+    const updated = await this.updateStep({
       case_id: input.case_id,
       step_id: step.id,
       status: "completed",
@@ -290,9 +290,9 @@ export class DirectorService {
     return updated;
   }
 
-  private requireCaseStep(caseId: string, stepId: string): DirectorStep {
-    if (!this.deps.repo.findCase(caseId)) throw new DirectorNotFoundError("director case not found");
-    const step = this.deps.repo.findStep(stepId);
+  private async requireCaseStep(caseId: string, stepId: string): Promise<DirectorStep> {
+    if (!await this.deps.repo.findCase(caseId)) throw new DirectorNotFoundError("director case not found");
+    const step = await this.deps.repo.findStep(stepId);
     if (!step || step.case_id !== caseId) throw new DirectorNotFoundError("director step not found");
     return step;
   }

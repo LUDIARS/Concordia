@@ -11,6 +11,7 @@
  * @implements SPEC-BOUNTY-PUBLIC
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono } from "hono";
 import { decideBountyPublication, toBountyPublicReport } from "../bounty/public-view.js";
 import { displayPublicName } from "../bounty/reporter.js";
@@ -23,35 +24,39 @@ const MAX_PUBLIC_REPORTS = 200;
 
 export interface BountyPublicApiDeps {
   reports: { listAcceptedForProject(project: string, limit: number): BountyReportSummaryRow[] };
-  reporters: { find(id: string): BountyReporterRow | null };
+  reporters: { find(id: string): Awaitable<BountyReporterRow | null> };
   /** プロジェクトの `public_issues`。 未登録なら null。 */
   projectPublic(code: string): boolean | null;
   publicProjects(): Array<{ code: string; project: string }>;
 }
 
-function reporterOf(row: BountyReportSummaryRow, deps: BountyPublicApiDeps): string {
+async function reporterOf(row: BountyReportSummaryRow, deps: BountyPublicApiDeps): Promise<string> {
   const named = row.reporter_kind === "person" ? row.reporter_id : row.recipient_reporter_id;
-  const publicName = named ? deps.reporters.find(named)?.public_name ?? null : null;
+  const publicName = named ? (await deps.reporters.find(named))?.public_name ?? null : null;
   return displayPublicName({ kind: row.reporter_kind, publicName });
 }
 
 /** `/v1/bounty` の配下。 */
 export function bountyPublicRouter(deps: BountyPublicApiDeps): Hono {
   const app = new Hono();
-  app.get("/public-reports", (c) => {
+  app.get("/public-reports", async (c) => {
     const project = c.req.query("project") ?? "";
     if (!PROJECT_CODE.test(project)) return c.json({ error: "invalid_project" }, 400);
     const isPublic = deps.projectPublic(project);
     // 未登録・非公開のプロジェクトは、存在を区別せず空で返す。
     if (isPublic !== true) return c.json({ project, reports: [] });
-    const reports = deps.reports.listAcceptedForProject(project, MAX_PUBLIC_REPORTS)
+    const rows = deps.reports.listAcceptedForProject(project, MAX_PUBLIC_REPORTS)
       .filter((row) => row.project_code !== null && decideBountyPublication({
         projectPublic: isPublic,
         verdict: row.verdict,
         status: row.status,
         sensitive: row.sensitive === 1,
       }))
-      .map((row) => toBountyPublicReport({ ...row, project_code: row.project_code! }, reporterOf(row, deps)));
+      ;
+    const reports = [];
+    for (const row of rows) {
+      reports.push(toBountyPublicReport({ ...row, project_code: row.project_code! }, await reporterOf(row, deps)));
+    }
     return c.json({ project, reports });
   });
   return app;

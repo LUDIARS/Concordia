@@ -66,7 +66,7 @@ export async function restoreConsultChannel(
   consultationId: string,
   mode: RestoreMode = "rebuild",
 ): Promise<RestoreResult> {
-  const consultation = deps.store.find(consultationId);
+  const consultation = await deps.store.find(consultationId);
   if (!consultation) return "not_found";
   if (mode === "repost" || mode === "finish") {
     if (consultation.channel_deleted_at !== null || !consultation.channel_id) return "channel_missing";
@@ -77,7 +77,7 @@ export async function restoreConsultChannel(
     return mode === "finish" ? "finished" : "reposted";
   }
   if (consultation.channel_deleted_at === null) return "not_deleted";
-  const viewerIds = deps.store.members(consultationId)
+  const viewerIds = (await deps.store.members(consultationId))
     .filter((member) => member.removed_at === null)
     .map((member) => member.platform_user_id);
   const categoryId = await ensurePrivateCategory(deps.guild, deps.categoryStore);
@@ -87,7 +87,7 @@ export async function restoreConsultChannel(
     viewerIds,
     reason: "private consultation channel restored",
   });
-  deps.store.restoreChannel(consultationId, channel.id);
+  await deps.store.restoreChannel(consultationId, channel.id);
   deps.log.info(`private consultation channel recreated consultation=${consultationId} channel=${channel.id}`);
   await fillRestoredChannel(deps, consultation, channel);
   return "restored";

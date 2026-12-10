@@ -59,7 +59,7 @@ export class BountyCloseService {
     const resolved: BountyResolvedReport[] = [];
     for (const report of this.deps.ledger.listAwaitingDeployByFixPr(input.project, prs)) {
       const closed = await this.close(report, { kind: "deploy", code: input.code, hash: input.hash });
-      if (closed) resolved.push(this.resolvedRow(closed));
+      if (closed) resolved.push(await this.resolvedRow(closed));
     }
     return resolved;
   }
@@ -123,9 +123,9 @@ export class BountyCloseService {
     return closed;
   }
 
-  private resolvedRow(report: BountyReportRow): BountyResolvedReport {
+  private async resolvedRow(report: BountyReportRow): Promise<BountyResolvedReport> {
     const named = report.reporter_kind === "person" ? report.reporter_id : report.recipient_reporter_id;
-    const publicName = named ? this.deps.reporters.find(named)?.public_name ?? null : null;
+    const publicName = named ? (await this.deps.reporters.find(named))?.public_name ?? null : null;
     return {
       reportId: report.id,
       title: report.public_title ?? "(題名なし)",

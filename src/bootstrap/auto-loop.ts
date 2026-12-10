@@ -1,4 +1,4 @@
-import type { Database } from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
 import type { SettingsStore } from "../admin/settings-store.js";
 import type { DelegationRepo } from "../db/delegation-repo.js";
 import type { DiscordPendingQuestionsRepo } from "../db/discord-repo.js";
@@ -40,7 +40,7 @@ function candidate(project: string, task: TaskDocument): Candidate {
 }
 
 export function createAutoLoopRuntime(deps: {
-  db: Database;
+  db: DbQueryable;
   settings: Pick<SettingsStore, "get">;
   projects: Pick<ProjectCodesRepo, "findByCode" | "list">;
   bindings: ActioBindingReader;
@@ -63,9 +63,9 @@ export function createAutoLoopRuntime(deps: {
   warn(context: string, error: unknown): void;
 }) {
   const repository = new AutoLoopRepository(deps.db);
-  const limit = () => {
+  const limit = async () => {
     const raw = Number(deps.settings.get("auto_loop.max_concurrency"));
-    return autoLoopLimit(repository.stampede(), Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT);
+    return autoLoopLimit(await repository.stampede(), Number.isSafeInteger(raw) && raw > 0 ? raw : DEFAULT_AUTO_LOOP_LIMIT);
   };
   const linkedProjects = async () => {
     const paths = new Set((await deps.bindings()).filter(binding => binding.subsidiaryId === null)
@@ -164,7 +164,7 @@ export function createAutoLoopRuntime(deps: {
     },
     async capacity() {
       const [active, queued] = await Promise.all([deps.queue.activeCount(), deps.queue.queuedCount()]);
-      return { limit: limit(), globalLimit: deps.queue.maxConcurrency(), globalUsed: active + queued };
+      return { limit: await limit(), globalLimit: deps.queue.maxConcurrency(), globalUsed: active + queued };
     },
     now: Date.now,
     warn: deps.warn,

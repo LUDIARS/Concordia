@@ -948,7 +948,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const staffRepo = new StaffRepo(dbPort);
   // 持ち主でない人の発言を保留する期間 (CONCORDIA_HELD_INPUT_TTL_HOURS、 既定 24 時間)。
   const heldInputTtlMs = loadHeldInputTtlMs(process.env, log);
-  const harnessAuditRepo = new HarnessAuditRepo(db);
+  const harnessAuditRepo = new HarnessAuditRepo(dbPort);
   const harnessBlackbox = createHarnessBlackbox(db);
   const injectManualsRepo = new InjectManualsRepo(dbPort);
   const majorInjectEditor = new MajorInjectEditor(new MajorInjectRepo(dbPort), injectManualsRepo, new DelegationTemplatePromptRepo(dbPort));
@@ -1009,10 +1009,10 @@ export async function startBackend(): Promise<BackendHandle> {
     }
   };
   // 対話の前提データ (spec/feature/dialogue-context.md)。
-  const useCasesRepo = new UseCasesRepo(db);
+  const useCasesRepo = new UseCasesRepo(dbPort);
   const useCaseService = new UseCaseService({ repo: useCasesRepo });
   const useCaseCorrectionsRepo = new UseCaseCorrectionsRepo(db);
-  const requesterProfilesRepo = new RequesterProfilesRepo(db);
+  const requesterProfilesRepo = new RequesterProfilesRepo(dbPort);
   const consultationIntakesRepo = new ConsultationIntakesRepo(db);
   // プライベート相談の公開候補 (tech-consultation.md §5)。 Tabula の接続先とトークンは設定画面で schema_meta に置く
   // (AdminState の store が secret-box で暗号化・復号する)。 読めなければ未設定として扱い、 公開を止める。
@@ -1024,10 +1024,10 @@ export async function startBackend(): Promise<BackendHandle> {
       return null;
     }
   };
-  const consultationPublicationsRepo = new ConsultationPublicationsRepo(db);
+  const consultationPublicationsRepo = new ConsultationPublicationsRepo(dbPort);
   const consultationPublications = new PublicationService({
     publications: consultationPublicationsRepo,
-    consultations: new PrivateConsultationsRepo(db),
+    consultations: new PrivateConsultationsRepo(dbPort),
     departmentName: async (id) => (await departmentsRepo.find(id))?.name ?? null,
     tabulaConnection: () => readTabulaConnection({
       url: readMetaSetting("services.tabula_url"),
@@ -1038,7 +1038,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   // 相談のファイル受け渡し (tech-consultation.md §6.4)。 Drive の鍵と親フォルダは設定画面で schema_meta に置く (Tabula と同じ 1 系統)。
   const consultationDrive = createConsultationDrive({
-    consultations: new PrivateConsultationsRepo(db),
+    consultations: new PrivateConsultationsRepo(dbPort),
     readSetting: readMetaSetting,
     findSession: async (id) => await repo.findSession(id),
     workspaceRoot: consultWorkspaceRoot,
@@ -1049,7 +1049,7 @@ export async function startBackend(): Promise<BackendHandle> {
     if (!department) return false;
     try {
       const projects = parseDepartmentSettings(department.settings_json).projects;
-      const useCase = department.use_case_id ? useCasesRepo.find(department.use_case_id) : null;
+      const useCase = department.use_case_id ? await useCasesRepo.find(department.use_case_id) : null;
       return isProjectlessConsultDepartment({ projects, useCase });
     } catch {
       return false;
@@ -1083,8 +1083,8 @@ export async function startBackend(): Promise<BackendHandle> {
   const departmentService = new DepartmentService({
     repo: departmentsRepo,
     useCases: {
-      isAssignable: (useCaseId) => {
-        const useCase = useCasesRepo.find(useCaseId);
+      isAssignable: async (useCaseId) => {
+        const useCase = await useCasesRepo.find(useCaseId);
         return useCase !== null && useCase.archived_at === null;
       },
     },
@@ -1110,7 +1110,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const bountyReportsRepo = new BountyReportsRepo(db);
   // 受付より後段は後で組み立てる (デプロイ通知からは遅延して参照する)。
   let bountyRuntime: BountyRuntime | null = null;
-  const bountyReportersRepo = new BountyReportersRepo(db);
+  const bountyReportersRepo = new BountyReportersRepo(dbPort);
   // バウンティ企画 (§0 §18)。 受付の紐付け・案内 (クラシファイアと起動案内) が開催中の企画を読む。
   const bountyEvents = new BountyEventService({
     events: new BountyEventsRepo(db),
@@ -1306,7 +1306,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 起動・停止は必ず Excubitor 経由 (catalog 登録済みサービスのみ)。
   // spec/feature/develop-confirm-flow.md。
   const confirmRuns = new ConfirmRunsRepo(db);
-  const directorRepo = new DirectorRepo(db);
+  const directorRepo = new DirectorRepo(dbPort);
   const walksRepo = new WalksRepo(db);
   const director = new DirectorService({
     repo: directorRepo,
@@ -1373,9 +1373,9 @@ export async function startBackend(): Promise<BackendHandle> {
     repo: directorRepo,
     questions: pendingQuestions,
     log: { warn: (message) => log.warn(message) },
-    unblockStep: (caseId, stepId) => {
+    unblockStep: async (caseId, stepId) => {
       try {
-        director.updateStep({ case_id: caseId, step_id: stepId, status: "active" });
+        await director.updateStep({ case_id: caseId, step_id: stepId, status: "active" });
       } catch (error) {
         // 既に completed / cancelled へ進んだ工程は回答を監査記録に留める (再遷移しない)。
         log.warn(`director ask unblock skipped case=${caseId} step=${stepId}: ${(error as Error).message}`);
@@ -1947,7 +1947,7 @@ export async function startBackend(): Promise<BackendHandle> {
         if (!adminState.getRevisorAutoSubmitEnabled()) return;
         const session = await repo.findSession(ev.session_id);
         if (!session) return;
-        return submitLocalPrForSession(session.id, { fastLane: false });
+        return await submitLocalPrForSession(session.id, { fastLane: false });
       });
       return { stop: unsubscribe };
     },
@@ -2356,7 +2356,7 @@ export async function startBackend(): Promise<BackendHandle> {
     log: { info: (message) => log.info(message), warn: (message) => log.warn(message) },
   });
   const autoLoopRuntime = createAutoLoopRuntime({
-    db, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
+    db: dbPort, settings: adminState.store, projects: projectCodesRepo, tasks: taskStore, questions: pendingQuestions,
     bindings: actioBindings, listCategories: readAutoLoopCategories,
     delegation: delegationService, runs: delegationRepo, sessions: repo, queue: delegationQueue, research: researchTools,
     transcriptLogs,
@@ -2938,7 +2938,7 @@ export async function startBackend(): Promise<BackendHandle> {
     lineTalkLinks,
     ownCloudBatchSchedule: stop => { cloudBatchScheduleStops.push(stop); },
     bindKaizenCloud: (cloud) => { kaizenCloud = cloud; },
-    meetingLinks: new MeetingLinkStore(db),
+    meetingLinks: new MeetingLinkStore(dbPort),
     articleChannels: watchedChannels(dbPort),
     sprintDialogues: new SprintDialoguesRepository(dbPort),
     dailyGoals: dailyGoalRuntime.service,
@@ -3044,9 +3044,9 @@ export async function startBackend(): Promise<BackendHandle> {
     consultKnowledgeContext: async () => chatKnowledge.consultContext(),
     consultationPublications,
     consultationDrive,
-    privateConsultations: new PrivateConsultationsRepo(db),
+    privateConsultations: new PrivateConsultationsRepo(dbPort),
     publishedConsultations: consultationPublicationsRepo,
-    privateChannels: new PrivateChannelsRepo(db),
+    privateChannels: new PrivateChannelsRepo(dbPort),
     bountyIntake,
     openBountyEvents: () => openBountyEventNotices(bountyEvents),
     bountyOperator: bountyRuntime.verifyOperator,
@@ -3125,7 +3125,7 @@ export async function startBackend(): Promise<BackendHandle> {
     majorInjectEditor,
     resolveContextLinks: contextLinks,
     syncInstructionFragments: createInstructionFragmentSync(excubitorClient),
-    isPrivateConsultation: (id) => new PrivateConsultationsRepo(db).findBySession(id) !== null,
+    isPrivateConsultation: async (id) => await new PrivateConsultationsRepo(dbPort).findBySession(id) !== null,
     harnessAudit: harnessAuditRepo,
     harnessRunClaude: runClaude,
     harnessBlackbox,
@@ -3774,7 +3774,7 @@ export async function startBackend(): Promise<BackendHandle> {
             number: pr.number,
             title: pr.title,
           })),
-          directorCases: () => directorRepo.listCases({ limit: 50 }).map((directorCase) => ({
+          directorCases: async () => (await directorRepo.listCases({ limit: 50 })).map((directorCase) => ({
             project: directorCase.project,
             title: directorCase.title,
             goal: directorCase.goal,
@@ -4105,7 +4105,7 @@ export async function startBackend(): Promise<BackendHandle> {
   costWorkerWatch.unref?.();
 
   let embeddedChatYielded = chatEmbeddedEnabled() && hasLiveChatWorkerLease();
-  const chatWorkerWatch = setInterval(() => {
+  const chatWorkerWatch = setInterval(async () => {
     if (!chatEmbeddedEnabled()) return;
     const workerActive = hasLiveChatWorkerLease();
     if (workerActive) {
@@ -4113,8 +4113,8 @@ export async function startBackend(): Promise<BackendHandle> {
       embeddedChatYielded = true;
       log.warn("live chat-worker lease detected; stopping embedded chat relays");
       void Promise.all([
-        stopDiscordBotManaged(),
-        stopSlackBotManaged(),
+        await stopDiscordBotManaged(),
+        await stopSlackBotManaged(),
         subsidiaryManager.stopAll().then(() => ({ ok: true })),
       ]).catch((error) => log.warn(`embedded chat relay stop failed: ${(error as Error).message}`));
       return;
@@ -4123,8 +4123,8 @@ export async function startBackend(): Promise<BackendHandle> {
     embeddedChatYielded = false;
     log.warn("chat-worker lease expired; restoring embedded chat relays");
     void Promise.all([
-      startDiscordBotManaged(),
-      startSlackBotManaged(),
+      await startDiscordBotManaged(),
+      await startSlackBotManaged(),
       discordSubsidiaryAutostartEnabled() ? subsidiaryManager.startAll().then(() => ({ ok: true })) : Promise.resolve({ ok: true }),
     ]).catch((error) => log.warn(`embedded chat relay restore failed: ${(error as Error).message}`));
   }, CHAT_WORKER_CHECK_MS);

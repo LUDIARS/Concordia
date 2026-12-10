@@ -14,10 +14,10 @@ import { UseCaseService } from "./use-case-service.js";
 
 function setup() {
   const db = makeTestDb();
-  const useCases = new UseCasesRepo(db);
+  const useCases = new UseCasesRepo(testDbPort(db));
   const corrections = new UseCaseCorrectionsRepo(db);
   const departments = new DepartmentsRepo(testDbPort(db));
-  const profiles = new RequesterProfilesRepo(db);
+  const profiles = new RequesterProfilesRepo(testDbPort(db));
   const service = new UseCaseService({ repo: useCases });
   const app = new Hono()
     .route("/v1/use-cases", useCasesRouter({ repo: useCases, service, corrections }))
@@ -26,7 +26,7 @@ function setup() {
       service: new DepartmentService({
         repo: departments,
         organizations: { exists: () => false, projects: () => [] },
-        useCases: { isAssignable: (id) => useCases.find(id)?.archived_at === null },
+        useCases: { isAssignable: async (id) => (await useCases.find(id))?.archived_at === null },
       }),
       isKnownProvider: (provider) => provider === "codex",
       isActiveTemplate: () => false,
@@ -46,7 +46,7 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
     }));
     expect(response.status).toBe(201);
     const { use_case } = await response.json() as { use_case: { id: string } };
-    expect(useCases.find(use_case.id)).toMatchObject({
+    expect(await useCases.find(use_case.id)).toMatchObject({
       work_mode: "edit", intake_enabled: 0, use_requester_profile: 1,
     });
     const created = await app.request("/v1/departments", request("POST", {
@@ -62,14 +62,14 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
     expect(await departments.findDefault(null)).toBeNull();
     const row = await departments.find(department.id);
     if (!row) throw new Error("created department missing");
-    profiles.upsert({ subsidiary_id: null, platform: "discord", platform_user_id: "planner" }, {
+    await profiles.upsert({ subsidiary_id: null, platform: "discord", platform_user_id: "planner" }, {
       skill_level: "非エンジニア", activities: "Ludellus のプランナー",
     });
     for (const [company, text] of [[null, "回復は休憩と呼ぶ"], ["other", "別会社の非公開仕様"]] as const) {
       corrections.create({ use_case_id: use_case.id, subsidiary_id: company, department_id: null,
         session_id: null, source: "webui", question: "", correction: text, author: "owner" });
     }
-    const context = buildLaunchContext({
+    const context = await buildLaunchContext({
       useCase: (id) => useCases.find(id),
       corrections: (id, company, limit) => corrections.listForLaunch(id, company, limit),
       findRequester: (identity) => profiles.find(identity),
@@ -97,17 +97,17 @@ describe("企画調整課 (CC-PLAN-01〜04)", () => {
     await app.request(`/v1/use-cases/${use_case.id}`, request("PATCH", { pre_data: edited }));
     const updated = await app.request(`/v1/use-cases/${use_case.id}`, request("PATCH", { format: "planning-adjustment" }));
     expect(updated.status).toBe(200);
-    expect(useCases.find(use_case.id)).toMatchObject({
+    expect(await useCases.find(use_case.id)).toMatchObject({
       format: "planning-adjustment", pre_data: edited, work_mode: "edit", intake_enabled: 0, use_requester_profile: 1,
     });
   });
 
-  it("allows CDGD to reuse the conversation in a read-only use case without changing the default format", () => {
+  it("allows CDGD to reuse the conversation in a read-only use case without changing the default format", async () => {
     const { service } = setup();
-    const result = service.create({ name: "CDGD 企画相談", slug: "cdgd-planning",
+    const result = await service.create({ name: "CDGD 企画相談", slug: "cdgd-planning",
       format: "planning-adjustment", work_mode: "read-only" });
     expect(result).toMatchObject({ ok: true, useCase: { work_mode: "read-only", intake_enabled: 0 } });
-    const next = service.create({ name: "企画調整", slug: "planning", format: "planning-adjustment" });
+    const next = await service.create({ name: "企画調整", slug: "planning", format: "planning-adjustment" });
     expect(next).toMatchObject({ ok: true, useCase: { work_mode: "edit", intake_enabled: 0 } });
   });
 });

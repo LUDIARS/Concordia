@@ -30,7 +30,7 @@ async function makeApp() {
   const rules = new HarnessRulesRepo(testDbPort(db));
   await seedHarnessRules(rules);
   const app = new Hono();
-  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules, blackbox: createHarnessBlackbox(db) }));
+  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(testDbPort(db)), rules, blackbox: createHarnessBlackbox(db) }));
   return app;
 }
 

@@ -1,4 +1,5 @@
-﻿import type { Guild } from "discord.js";
+﻿import type { Awaitable } from "../shared/awaitable.js";
+import type { Guild } from "discord.js";
 import type { ChatMessageRelay, ChatReadModel } from "../platform/chat-read-model.js";
 import type { DiscordMessageMapRepo, DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import type { SessionMessageDeliveryRepo } from "../db/session-message-delivery-repo.js";
@@ -54,7 +55,7 @@ export interface EgressDeps {
    * ready の報告用プライベートチャンネルか (spec/feature/private-channels.md §4)。 そうなら明示された
    * discord_channel_id をセッションの有無に関係なく採用する (CC-PRIVCH-INV-03)。
    */
-  isReadyPrivateChannel?: (channelId: string) => boolean;
+  isReadyPrivateChannel?: (channelId: string) => Awaitable<boolean>;
   /** A canonical session message reached Discord. */
   onSessionMessagePosted?: (input: {
     sessionId: string;
@@ -169,7 +170,7 @@ async function handleChatPosted(deps: EgressDeps, ev: Extract<ConcordiaEvent, { 
     sessionId,
     sessionChannelId: sessionRow?.channel_id ?? null,
     forceMeta,
-    isReadyPrivateChannel: explicitChannelId ? deps.isReadyPrivateChannel?.(explicitChannelId) === true : false,
+    isReadyPrivateChannel: explicitChannelId ? (await deps.isReadyPrivateChannel?.(explicitChannelId)) === true : false,
   });
   if (explicitChannelId && trustedExplicitChannelId !== explicitChannelId) {
     deps.log.warn(

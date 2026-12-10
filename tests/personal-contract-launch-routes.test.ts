@@ -110,7 +110,7 @@ describe("personal contract launch routes", () => {
   describe("POST /v1/admin/spawn-session の判定の順", () => {
     it("断る要求では依頼者の既定値・事前ヒアリングを書かない (判定は部署を解決した直後)", async () => {
       const subsidiaryId = env.subsidiary.create({ name: "sub", platform: "discord" }).id;
-      const work = env.useCases.create({
+      const work = await env.useCases.create({
         name: "改修", slug: "fix-with-intake", format: "chores", summary: "", work_mode: "edit", pre_data: "",
         use_requester_profile: false, intake_enabled: true,
       });
@@ -122,10 +122,10 @@ describe("personal contract launch routes", () => {
         consultation_intake: { topic: "設計", skill_level: "中級", role_title: "エンジニア", purpose: "", source: "modal" },
       };
       expect((await spawn(body, TEST_INTERNAL_HEADERS)).status).toBe(403);
-      expect(env.requesterProfiles.list(subsidiaryId)).toEqual([]);
+      expect(await env.requesterProfiles.list(subsidiaryId)).toEqual([]);
       // 持ち主の操作 (管理トークン) なら同じ依頼で起動し、依頼者の既定値を記録する (上の空が判定の順のおかげだと確かめる)。
       expect((await spawn(body, { ...TEST_INTERNAL_HEADERS, ...TEST_ADMIN_HEADERS })).status).toBe(200);
-      expect(env.requesterProfiles.list(subsidiaryId)).not.toEqual([]);
+      expect(await env.requesterProfiles.list(subsidiaryId)).not.toEqual([]);
     });
   });
 

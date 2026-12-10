@@ -29,7 +29,7 @@ export async function handleMeetingLinkInteraction(interaction: Interaction, sto
       await interaction.editReply("組織への参加が完了したアカウントだけが利用できます。"); return;
     }
     const displayName = member.displayName.trim().slice(0, 80) || interaction.user.username.slice(0, 80);
-    const code = store.issue({ meetingId, guildId: config.guildId, audience: config.audience,
+    const code = await store.issue({ meetingId, guildId: config.guildId, audience: config.audience,
       discordUserId: interaction.user.id, displayName });
     const url = meetingUrl + "#discord_handoff=" + code;
     await interaction.editReply({ content: displayName + " さん本人の回答リンクです。5分間・1回限り、この予定への回答だけに使えます。他の人に共有しないでください。",

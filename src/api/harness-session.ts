@@ -221,12 +221,12 @@ function compactBlackboxMeta(meta: HarnessBlackboxMeta | undefined): Record<stri
  * 監査記録のラッパ。 書き込み失敗は握りつぶさず stderr に surface し、 失敗フラグを返す
  * ([[feedback_no_error_swallow]])。 証跡が落ちることは強制の保証が崩れることなので必ず気づかせる。
  */
-function recordSafe(
+async function recordSafe(
   audit: HarnessAuditRepo,
   input: Parameters<HarnessAuditRepo["record"]>[0],
-): { ok: boolean; error?: string } {
+): Promise<{ ok: boolean; error?: string }> {
   try {
-    audit.record(input);
+    await audit.record(input);
     return { ok: true };
   } catch (e) {
     const msg = (e as Error).message;
@@ -272,10 +272,10 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     // 送るだけの薄い腕に保ち、 セッション横断の集合管理は Concordia が持つ。 過去の編集ツール
     // イベントが触ったリポ root の集合に、 今回が編集ツールなら現在 repo を足して maxReposWarn に渡す。
     const repo = action.cwd ?? "";
-    const editedRepos = [...deps.audit.distinctEditedRepos(session_id ?? "")];
+    const editedRepos = [...await deps.audit.distinctEditedRepos(session_id ?? "")];
     // gate はツール実行ごとに呼ばれる。 全カラム 1000 行の取得は毎回 ~200ms の同期ブロック
     // だったので、 index に乗る 1 カラム DISTINCT (editedFilePaths) へ置き換える。
-    const editedFiles = session_id ? [...deps.audit.editedFilePaths(session_id)] : [];
+    const editedFiles = session_id ? [...await deps.audit.editedFilePaths(session_id)] : [];
     if (isEditTool(action.tool) && action.filePath && !editedFiles.includes(action.filePath)) editedFiles.push(action.filePath);
     if (repo && isEditTool(action.tool) && !editedRepos.includes(repo)) editedRepos.push(repo);
 
@@ -318,7 +318,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       // 判定は緩めない (deny のまま)。 local_policy は返さないので hook のキャッシュも更新されない。
       if (!(e instanceof ImplementationBindFailure)) throw e;
       const denial = bindFailureDenial(e);
-      recordSafe(deps.audit, {
+      await recordSafe(deps.audit, {
         session_id, project: action.project, hook: hook ?? "gate", event: "block",
         tool: action.tool, action: action.command ?? action.filePath ?? "", repo,
         rule: denial.hits[0]!.rule, decision: "deny", reason: denial.reason,
@@ -409,7 +409,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       });
     }
 
-    const rec = recordSafe(deps.audit, {
+    const rec = await recordSafe(deps.audit, {
       session_id, project: action.project, hook: hook ?? "gate", event,
       tool: action.tool, action: action.command ?? action.filePath ?? "", repo,
       rule: lead?.rule ?? "", decision: verdict.decision as HarnessAuditDecision,
@@ -468,7 +468,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     if (guidance) rules.push({ kind: "block", title: "DDD/契約プロセス", description: guidance });
     const gates = DEFAULT_PREDICATES.map((p) => p.name);
 
-    recordSafe(deps.audit, {
+    await recordSafe(deps.audit, {
       session_id, project, hook: "supply", event: "inject", decision: "allow",
       action: (task ?? "").slice(0, 200), reason: `rules:${rules.length} gates:${gates.length}`, ms: Date.now() - t0,
     });
@@ -532,7 +532,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       ? await collectPromptResearch(analysis, { prompt, project })
       : { enabled: false, threshold: 0, query_terms: [], projects: [], anatomia: [], thaleia: [] };
 
-    const rec = recordSafe(deps.audit, {
+    const rec = await recordSafe(deps.audit, {
       session_id, project, hook: "intent", event: "start_prompt",
       action: prompt.slice(0, 200), rule: verdict.concerns[0] ?? "",
       decision: verdict.decision as HarnessAuditDecision,
@@ -588,7 +588,7 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
     return c.json({ ok: out.ok, rule_updated: out.ruleUpdated ?? null });
   });
 
-  app.get("/audit", (c) => {
+  app.get("/audit", async (c) => {
     const session_id = c.req.query("session_id") || undefined;
     const decisionRaw = c.req.query("decision");
     const eventRaw = c.req.query("event");
@@ -599,8 +599,8 @@ export function harnessSessionRouter(deps: HarnessSessionApiDeps): Hono {
       ? (eventRaw as HarnessAuditEvent) : undefined;
     const limit = Math.max(1, Math.min(1000, isFinite(limitRaw) ? limitRaw : 100));
     return c.json({
-      audit: deps.audit.recent({ session_id, decision, event, limit }),
-      summary: deps.audit.summary(),
+      audit: await deps.audit.recent({ session_id, decision, event, limit }),
+      summary: await deps.audit.summary(),
     });
   });
 

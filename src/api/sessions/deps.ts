@@ -105,7 +105,7 @@ export interface SessionsApiDeps {
    */
   injectReceivers?: { has: (sessionId: string) => boolean };
   consultationSafety?: Pick<import("../../consultation/safety-service.js").ConsultationSafetyService, "check">;
-  isPrivateConsultation?: (sessionId: string) => boolean;
+  isPrivateConsultation?: (sessionId: string) => Awaitable<boolean>;
   syncInstructionFragments?: (input: Parameters<typeof import("../../work/instruction-fragments.js").syncInstructionFragments>[1]) => Promise<import("../../work/instruction-fragments.js").FragmentSyncResult>;
   resolveContextLinks?: (repoPath: string, repoOrigin: string | null) => Promise<ContextLinks>;
   /** 開催中のバウンティ企画 (起動案内に 1 行ずつ添える、bug-bounty.md §18.5)。 未注入なら企画なし。 */

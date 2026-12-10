@@ -8,6 +8,7 @@
  * @implements SPEC-CONSULT-PUBLISH
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -111,7 +112,7 @@ export function buildPublicationEditModal(publication: ConsultationPublicationRo
 }
 
 export interface PublicationInteractionDeps {
-  findPublication(id: string): ConsultationPublicationRow | null;
+  findPublication(id: string): Awaitable<ConsultationPublicationRow | null>;
   decide(input: {
     publicationId: string;
     decision: PublicationDecision;
@@ -133,7 +134,7 @@ async function notifyDecided(deps: PublicationInteractionDeps, publication: Cons
 
 export async function handlePublicationButton(interaction: ButtonInteraction, deps: PublicationInteractionDeps): Promise<void> {
   const parsed = parsePublicationButton(interaction.customId);
-  const publication = parsed ? deps.findPublication(parsed.publicationId) : null;
+  const publication = parsed ? await deps.findPublication(parsed.publicationId) : null;
   if (!parsed || !publication) {
     await interaction.reply({ content: publicationErrorMessage("publication_not_found"), ephemeral: true });
     return;

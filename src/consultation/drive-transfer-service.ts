@@ -83,7 +83,7 @@ export class DriveTransferService {
 
   /** 共有の案内に使うサービスアカウントのメールアドレス (相談者本人だけ)。 */
   async guide(input: { consultationId: string; actorUserId: string }): Promise<{ ok: true; serviceAccountEmail: string } | DriveTransferFailure> {
-    const consultation = this.deps.consultations.find(input.consultationId);
+    const consultation = await this.deps.consultations.find(input.consultationId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     if (consultation.requester_user_id !== input.actorUserId) return { ok: false, error: "not_requester" };
     const config = this.deps.config();
@@ -99,7 +99,7 @@ export class DriveTransferService {
   async link(input: { consultationId: string; actorUserId: string; folder: string }): Promise<
     { ok: true; folder: DriveFolder; relinked: boolean } | DriveTransferFailure
   > {
-    const consultation = this.deps.consultations.find(input.consultationId);
+    const consultation = await this.deps.consultations.find(input.consultationId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     if (consultation.requester_user_id !== input.actorUserId) return { ok: false, error: "not_requester" };
     const config = this.deps.config();
@@ -107,14 +107,18 @@ export class DriveTransferService {
     if (!await this.deps.dataDir(consultation)) return { ok: false, error: "transfer_unavailable" };
     const folderId = parseDriveFolderId(input.folder);
     if (!folderId) return { ok: false, error: "invalid_folder" };
-    return this.guard(async () => {
+    return await this.guard(async () => {
       const drive = this.deps.drive(config);
       const info = await drive.getFolder(folderId);
       if (!info) return { ok: false as const, error: "folder_unreachable" as const };
+      const linkedConsultationId = info.appProperties[DRIVE_PROP_CONSULTATION] ?? null;
+      const linkedRequester = linkedConsultationId
+        ? (await this.deps.consultations.find(linkedConsultationId))?.requester_user_id ?? null
+        : null;
       const decision = decideDriveFolderLink(
-        { mimeType: info.mimeType, trashed: info.trashed, canAddChildren: info.canAddChildren, linkedConsultationId: info.appProperties[DRIVE_PROP_CONSULTATION] ?? null },
+        { mimeType: info.mimeType, trashed: info.trashed, canAddChildren: info.canAddChildren, linkedConsultationId },
         { consultationId: consultation.id, requesterUserId: consultation.requester_user_id },
-        (id) => this.deps.consultations.find(id)?.requester_user_id ?? null,
+        () => linkedRequester,
       );
       if (!decision.ok) return { ok: false as const, error: decision.reason };
       const previous = (await drive.findFolders({ key: DRIVE_PROP_CONSULTATION, value: consultation.id }))
@@ -126,16 +130,16 @@ export class DriveTransferService {
   }
 
   async sync(input: { consultationId: string; actorUserId: string }): Promise<DriveSyncResult | DriveTransferFailure> {
-    const consultation = this.deps.consultations.find(input.consultationId);
+    const consultation = await this.deps.consultations.find(input.consultationId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
-    const actor = this.deps.consultations.members(consultation.id)
+    const actor = (await this.deps.consultations.members(consultation.id))
       .find((member) => member.platform_user_id === input.actorUserId && member.removed_at === null);
     if (!actor || (actor.reason !== "requester" && actor.reason !== "approver")) return { ok: false, error: "not_allowed" };
     const config = this.deps.config();
     if (!config) return { ok: false, error: "drive_not_configured" };
     const dataDir = await this.deps.dataDir(consultation);
     if (!dataDir) return { ok: false, error: "transfer_unavailable" };
-    return this.guard(async () => {
+    return await this.guard(async () => {
       const drive = this.deps.drive(config);
       const [folder] = await drive.findFolders({ key: DRIVE_PROP_CONSULTATION, value: consultation.id });
       if (!folder) return { ok: false as const, error: "folder_not_linked" as const };

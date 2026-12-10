@@ -15,6 +15,7 @@
  * @implements SPEC-BOUNTY-WEBUI
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import { toBountyAdminDetail, toBountyAdminSummary } from "../bounty/admin-view.js";
@@ -51,7 +52,7 @@ const CocoiruKeySchema = z.object({ key: z.string().max(500).nullable() }).stric
 
 export interface BountyAdminApiDeps {
   reports: Pick<BountyReportsRepo, "list" | "find" | "events" | "listAcceptedForProject">;
-  reporters: { find(id: string): BountyReporterRow | null };
+  reporters: { find(id: string): Awaitable<BountyReporterRow | null> };
   judgement: BountyJudgementService;
   fix: BountyFixService;
   close: BountyCloseService;
@@ -80,7 +81,7 @@ export function bountyAdminReadRouter(deps: Pick<BountyAdminApiDeps, "reports" |
   const app = new Hono();
   const find = (id: string) => deps.reporters.find(id);
 
-  app.get("/reports", (c) => {
+  app.get("/reports", async (c) => {
     const status = c.req.query("status") ?? "";
     if (status && !isBountyReportStatus(status)) return c.json({ error: "invalid_status", allowed: BOUNTY_REPORT_STATUSES }, 400);
     const limit = Math.min(MAX_PAGE, Math.max(1, Number(c.req.query("limit") ?? 50) || 50));
@@ -95,7 +96,7 @@ export function bountyAdminReadRouter(deps: Pick<BountyAdminApiDeps, "reports" |
       event: readEventFilter(c.req.query("event")),
     }, limit, offset);
     return c.json({
-      reports: page.rows.map((row) => toBountyAdminSummary(row, find)),
+      reports: await Promise.all(page.rows.map((row) => toBountyAdminSummary(row, find))),
       total: page.total,
       limit,
       offset,
@@ -103,11 +104,11 @@ export function bountyAdminReadRouter(deps: Pick<BountyAdminApiDeps, "reports" |
     });
   });
 
-  app.get("/reports/:id", (c) => {
+  app.get("/reports/:id", async (c) => {
     const row: BountyReportRow | null = deps.reports.find(c.req.param("id"));
     if (!row) return c.json({ error: "report_not_found" }, 404);
     const events: BountyReportEventRow[] = deps.reports.events(row.id);
-    return c.json({ report: toBountyAdminDetail(row, events, find) });
+    return c.json({ report: await toBountyAdminDetail(row, events, find) });
   });
 
   return app;

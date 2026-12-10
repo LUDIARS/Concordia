@@ -15,11 +15,11 @@ const room = {
 let db: Database.Database;
 let store: HideoutRepo;
 
-beforeEach(() => {
+beforeEach(async () => {
   db = new Database(":memory:");
   hideoutMigration.up(db);
-  store = new HideoutRepo(db);
-  store.create({ id: requestId, guildId: "hq", requesterId: "owner", viewers: [{ id: "owner", reason: "requester" }] });
+  store = new HideoutRepo(testDbPort(db));
+  await store.create({ id: requestId, guildId: "hq", requesterId: "owner", viewers: [{ id: "owner", reason: "requester" }] });
   db.exec(`CREATE TABLE teams(id TEXT, discord_category_id TEXT);
     CREATE TABLE team_surfaces(team_id TEXT, surface TEXT, channel_id TEXT);
     CREATE TABLE team_discussion_messages(message_id TEXT);
@@ -32,13 +32,13 @@ it("rejects pending and bound rooms and their threads before reading Discord mes
   expect(isRoom(room)).toBe(true);
   expect(isRoom(room, "other")).toBe(false);
   expect(isRoom({ ...room, name: "hideout-123456789012345679" })).toBe(false);
-  store.bindChannel(requestId, room.id);
+  await store.bindChannel(requestId, room.id);
   expect(isRoom({ ...room, name: "renamed" })).toBe(true);
   expect(isRoom({ id: "thread", parentId: room.id, parent: null, isThread: () => true })).toBe(true);
 });
 
 it("excludes regular hideout posts from both team discussion and Notion answer admission", async () => {
-  store.bindChannel(requestId, room.id);
+  await store.bindChannel(requestId, room.id);
   const message = {
     channel: room, inGuild: () => true, author: { id: "owner" }, id: "secret", content: "個人相談の内容",
   } as unknown as Message;
@@ -48,7 +48,7 @@ it("excludes regular hideout posts from both team discussion and Notion answer a
 });
 
 it("skips history before fetching a hideout even if it appears in a team's surface list", async () => {
-  store.bindChannel(requestId, room.id);
+  await store.bindChannel(requestId, room.id);
   db.prepare("INSERT INTO team_surfaces VALUES ('team', '企画相談', ?)").run(room.id);
   const fetch = vi.fn();
   const guild = { id: "hq", channels: { fetch } } as unknown as Guild;

@@ -79,11 +79,11 @@ describe("createBountyFlowDeps (bug-bounty.md §3)", () => {
     }, OPERATOR);
   });
 
-  it("offers only the company's related projects and the caller's own public name", () => {
+  it("offers only the company's related projects and the caller's own public name", async () => {
     const headOffice = setup(receiptBody);
     expect(headOffice.flow.projects().map((project) => project.code)).toEqual(["Cc", "At"]);
-    expect(headOffice.flow.currentPublicName(NECO)).toBe("neco");
-    expect(headOffice.flow.currentPublicName("111111")).toBeNull();
+    expect(await headOffice.flow.currentPublicName(NECO)).toBe("neco");
+    expect(await headOffice.flow.currentPublicName("111111")).toBeNull();
     const subsidiary = setup(receiptBody, { runtimeSubsidiaryId: "sub_a", companyProjects: () => ["Actio"] });
     expect(subsidiary.flow.projects()).toEqual([{ code: "At", project: "Actio" }]);
   });

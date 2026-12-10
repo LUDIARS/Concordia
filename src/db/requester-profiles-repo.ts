@@ -7,7 +7,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
 
 export type RequesterPlatform = "discord" | "slack";
 
@@ -41,56 +42,50 @@ export interface RequesterProfileFields {
 }
 
 export class RequesterProfilesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  list(subsidiaryId: string | null): RequesterProfileRow[] {
-    return this.db.prepare(
-      "SELECT * FROM requester_profiles WHERE subsidiary_id IS ? ORDER BY display_name, platform_user_id",
-    ).all(subsidiaryId) as RequesterProfileRow[];
+  async list(subsidiaryId: string | null): Promise<RequesterProfileRow[]> {
+    return await this.db.query<RequesterProfileRow>("SELECT * FROM requester_profiles WHERE subsidiary_id IS ? ORDER BY display_name, platform_user_id", [subsidiaryId]);
   }
 
-  find(identity: RequesterIdentity): RequesterProfileRow | null {
-    return (this.db.prepare(`
+  async find(identity: RequesterIdentity): Promise<RequesterProfileRow | null> {
+    return (await queryOne<RequesterProfileRow>(this.db, `
       SELECT * FROM requester_profiles WHERE subsidiary_id IS ? AND platform = ? AND platform_user_id = ?
-    `).get(identity.subsidiary_id, identity.platform, identity.platform_user_id) as RequesterProfileRow | undefined) ?? null;
+    `, [identity.subsidiary_id, identity.platform, identity.platform_user_id])) ?? null;
   }
 
-  findById(id: string): RequesterProfileRow | null {
-    return (this.db.prepare("SELECT * FROM requester_profiles WHERE id = ?").get(id) as RequesterProfileRow | undefined) ?? null;
+  async findById(id: string): Promise<RequesterProfileRow | null> {
+    return (await queryOne<RequesterProfileRow>(this.db, "SELECT * FROM requester_profiles WHERE id = ?", [id])) ?? null;
   }
 
-  upsert(identity: RequesterIdentity, fields: RequesterProfileFields, now: number = Date.now()): RequesterProfileRow {
-    const existing = this.find(identity);
+  async upsert(identity: RequesterIdentity, fields: RequesterProfileFields, now: number = Date.now()): Promise<RequesterProfileRow> {
+    const existing = await this.find(identity);
     if (!existing) {
       const id = `rp_${randomUUID().replace(/-/g, "")}`;
-      this.db.prepare(`
+      await this.db.exec(`
         INSERT INTO requester_profiles(id, subsidiary_id, platform, platform_user_id, display_name, skill_level,
           role_title, activities, notes, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        id, identity.subsidiary_id, identity.platform, identity.platform_user_id,
+      `, [id, identity.subsidiary_id, identity.platform, identity.platform_user_id,
         fields.display_name ?? "", fields.skill_level ?? "", fields.role_title ?? "", fields.activities ?? "",
-        fields.notes ?? "", now, now,
-      );
-      return this.findById(id)!;
+        fields.notes ?? "", now, now]);
+      return (await this.findById(id))!;
     }
-    this.db.prepare(`
+    await this.db.exec(`
       UPDATE requester_profiles
       SET display_name = ?, skill_level = ?, role_title = ?, activities = ?, notes = ?, updated_at = ?
       WHERE id = ?
-    `).run(
-      fields.display_name ?? existing.display_name,
+    `, [fields.display_name ?? existing.display_name,
       fields.skill_level ?? existing.skill_level,
       fields.role_title ?? existing.role_title,
       fields.activities ?? existing.activities,
       fields.notes ?? existing.notes,
       now,
-      existing.id,
-    );
-    return this.findById(existing.id)!;
+      existing.id]);
+    return (await this.findById(existing.id))!;
   }
 
-  delete(id: string): boolean {
-    return this.db.prepare("DELETE FROM requester_profiles WHERE id = ?").run(id).changes > 0;
+  async delete(id: string): Promise<boolean> {
+    return (await this.db.exec("DELETE FROM requester_profiles WHERE id = ?", [id])).changes > 0;
   }
 }

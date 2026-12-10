@@ -9,7 +9,9 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 export interface BountyReporterRow {
   id: string;
@@ -30,40 +32,43 @@ export interface BountyReporterKey {
 }
 
 export class BountyReportersRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  find(id: string): BountyReporterRow | null {
-    return (this.db.prepare("SELECT * FROM bounty_reporters WHERE id = ?").get(id) as BountyReporterRow | undefined) ?? null;
+  async find(id: string): Promise<BountyReporterRow | null> {
+    return (await queryOne<BountyReporterRow>(this.db, "SELECT * FROM bounty_reporters WHERE id = ?", [id])) ?? null;
   }
 
-  findByKey(key: BountyReporterKey): BountyReporterRow | null {
-    return (this.db.prepare(`
+  async findByKey(key: BountyReporterKey): Promise<BountyReporterRow | null> {
+    return (await queryOne<BountyReporterRow>(this.db, `
       SELECT * FROM bounty_reporters
       WHERE COALESCE(subsidiary_id, '') = ? AND platform = ? AND platform_user_id = ?
-    `).get(key.subsidiary_id ?? "", key.platform, key.platform_user_id) as BountyReporterRow | undefined) ?? null;
+    `, [key.subsidiary_id ?? "", key.platform, key.platform_user_id])) ?? null;
   }
 
   /** 同じ人は 1 行。 既にあればその行を返し、 公開名を変えない。 */
-  findOrCreate(key: BountyReporterKey, now: number = Date.now()): BountyReporterRow {
-    return this.db.transaction((): BountyReporterRow => {
-      const existing = this.findByKey(key);
-      if (existing) return existing;
-      const id = `bp_${randomUUID().replace(/-/g, "")}`;
-      this.db.prepare(`
-        INSERT INTO bounty_reporters(id, subsidiary_id, platform, platform_user_id, public_name, created_at, updated_at)
-        VALUES (?, ?, ?, ?, NULL, ?, ?)
-      `).run(id, key.subsidiary_id, key.platform, key.platform_user_id, now, now);
-      return this.find(id)!;
-    })();
+  findOrCreate(key: BountyReporterKey, now: number = Date.now()): Promise<BountyReporterRow> {
+    return inWriteTransaction(this.db, (tx) => new BountyReportersRepo(tx).findOrCreateHere(key, now));
   }
 
   /** 公開名を変える (null で匿名へ戻す)。 行が無ければ作る。 */
-  setPublicName(key: BountyReporterKey, publicName: string | null, now: number = Date.now()): BountyReporterRow {
-    return this.db.transaction((): BountyReporterRow => {
-      const reporter = this.findOrCreate(key, now);
-      this.db.prepare("UPDATE bounty_reporters SET public_name = ?, updated_at = ? WHERE id = ?")
-        .run(publicName, now, reporter.id);
-      return this.find(reporter.id)!;
-    })();
+  setPublicName(key: BountyReporterKey, publicName: string | null, now: number = Date.now()): Promise<BountyReporterRow> {
+    return inWriteTransaction(this.db, async (tx) => {
+      const repo = new BountyReportersRepo(tx);
+      const reporter = await repo.findOrCreateHere(key, now);
+      await tx.exec("UPDATE bounty_reporters SET public_name = ?, updated_at = ? WHERE id = ?", [publicName, now, reporter.id]);
+      return (await repo.find(reporter.id))!;
+    });
+  }
+
+  /** 書き込みのトランザクションの中で呼ぶ。 */
+  private async findOrCreateHere(key: BountyReporterKey, now: number): Promise<BountyReporterRow> {
+    const existing = await this.findByKey(key);
+    if (existing) return existing;
+    const id = `bp_${randomUUID().replace(/-/g, "")}`;
+    await this.db.exec(`
+      INSERT INTO bounty_reporters(id, subsidiary_id, platform, platform_user_id, public_name, created_at, updated_at)
+      VALUES (?, ?, ?, ?, NULL, ?, ?)
+    `, [id, key.subsidiary_id, key.platform, key.platform_user_id, now, now]);
+    return (await this.find(id))!;
   }
 }

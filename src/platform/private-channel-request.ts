@@ -38,14 +38,14 @@ export type PrivateChannelRequestResult =
   | { ok: true; row: PrivateChannelRow; created: boolean }
   | { ok: false; error: PrivateChannelRequestError };
 
-export function requestPrivateChannel(
+export async function requestPrivateChannel(
   ports: PrivateChannelRequestPorts,
   input: PrivateChannelRequestInput,
-): PrivateChannelRequestResult {
+): Promise<PrivateChannelRequestResult> {
   const key = input.key === undefined || input.key === null ? null : typeof input.key === "string" ? input.key.trim() : undefined;
   if (key === undefined || (key !== null && (key.length === 0 || key.length > 200))) return { ok: false, error: "invalid_key" };
   // 同じ key は同じレコード (CC-PRIVCH-INV-02)。 内容の検証より先に返し、 再送で失敗させない。
-  const existing = key ? ports.repo.findByKey(key) : null;
+  const existing = key ? await ports.repo.findByKey(key) : null;
   if (existing) return { ok: true, row: existing, created: false };
 
   const name = typeof input.name === "string" ? normalizePrivateChannelName(input.name) : "";
@@ -56,7 +56,7 @@ export function requestPrivateChannel(
   if (text === undefined || (text !== null && text.length > MAX_PRIVATE_CHANNEL_TEXT)) return { ok: false, error: "invalid_text" };
   const sessionId = typeof input.session_id === "string" && input.session_id.trim() ? input.session_id.trim().slice(0, 200) : null;
 
-  const row = ports.repo.create({
+  const row = await ports.repo.create({
     request_key: key,
     name,
     viewer_user_ids: viewers.ids,

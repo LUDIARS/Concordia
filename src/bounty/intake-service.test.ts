@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
 import { BountyReportsRepo } from "../db/bounty-reports-repo.js";
 import { BountyIntakeService, type BountyActor, type BountySessionView } from "./intake-service.js";
@@ -10,7 +10,7 @@ const OTHER = "111111111111";
 function setup() {
   const db = makeTestDb();
   const reports = new BountyReportsRepo(db);
-  const reporters = new BountyReportersRepo(db);
+  const reporters = new BountyReportersRepo(testDbPort(db));
   const sessions = new Map<string, BountySessionView>([
     ["sess-hq", { id: "sess-hq", active: true, companyId: null, requesterDiscordUserId: null }],
     ["sess-sub", { id: "sess-sub", active: true, companyId: "sub_a", requesterDiscordUserId: NECO }],
@@ -50,7 +50,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     if (!result.ok) throw new Error("unreachable");
     expect(JSON.stringify(result.receipt)).not.toContain("スレッドが作られない");
     const row = reports.find(result.receipt.id)!;
-    const reporter = reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO })!;
+    const reporter = (await reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO }))!;
     expect(row).toMatchObject({
       reporter_kind: "person", reporter_id: reporter.id, recipient_reporter_id: reporter.id, reporter_session_id: null,
       intake_platform: "discord", intake_key: "discord:1001", what_happened: "スレッドが作られない",
@@ -70,15 +70,15 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     expect(again.receipt.id).toBe(first.receipt.id);
     expect(reports.find(first.receipt.id)).toMatchObject({ project_code: "Cc", what_happened: "スレッドが作られない" });
     expect(reports.events(first.receipt.id)).toHaveLength(1);
-    expect(reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO })?.public_name).toBe("neco");
+    expect((await reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO }))?.public_name).toBe("neco");
   });
 
   it("keeps the public name when the report leaves it blank and shows 匿名 when none is set", async () => {
     const { service } = setup();
-    const anonymous = service.submit({ actor: discord(), clientKey: "1001", ...report });
+    const anonymous = await service.submit({ actor: discord(), clientKey: "1001", ...report });
     expect(await anonymous).toMatchObject({ ok: true, receipt: { reporter: "匿名" } });
-    service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: "neco" });
-    const named = service.submit({ actor: discord(), clientKey: "1002", ...report, publicName: "" });
+    await service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: "neco" });
+    const named = await service.submit({ actor: discord(), clientKey: "1002", ...report, publicName: "" });
     expect(await named).toMatchObject({ ok: true, receipt: { reporter: "neco" } });
   });
 
@@ -120,7 +120,7 @@ describe("BountyIntakeService.submit (bug-bounty.md §3)", () => {
     expect(result).toMatchObject({ ok: true, receipt: { reporter: "AI セッション (依頼者: 匿名)", has_recipient: true } });
     if (!result.ok) throw new Error("unreachable");
     const row = reports.find(result.receipt.id)!;
-    const requester = reporters.findByKey({ subsidiary_id: "sub_a", platform: "discord", platform_user_id: NECO })!;
+    const requester = (await reporters.findByKey({ subsidiary_id: "sub_a", platform: "discord", platform_user_id: NECO }))!;
     expect(row).toMatchObject({
       reporter_kind: "session", reporter_id: null, reporter_session_id: "sess-sub", recipient_reporter_id: requester.id,
       subsidiary_id: "sub_a", intake_platform: "session",
@@ -225,16 +225,16 @@ describe("BountyIntakeService.amend", () => {
 });
 
 describe("BountyIntakeService.setPublicName (bug-bounty.md §4)", () => {
-  it("changes only the caller's own row and validates the name", () => {
+  it("changes only the caller's own row and validates the name", async () => {
     const { service, reporters } = setup();
-    expect(service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: " neco " }))
+    expect(await service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: " neco " }))
       .toEqual({ ok: true, publicName: "neco", display: "neco" });
-    expect(service.setPublicName({ companyId: null, platform: "discord", platformUserId: OTHER, publicName: null }))
+    expect(await service.setPublicName({ companyId: null, platform: "discord", platformUserId: OTHER, publicName: null }))
       .toEqual({ ok: true, publicName: null, display: "匿名" });
-    expect(reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO })?.public_name).toBe("neco");
-    expect(service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: "<@1>" }))
+    expect((await reporters.findByKey({ subsidiary_id: null, platform: "discord", platform_user_id: NECO }))?.public_name).toBe("neco");
+    expect(await service.setPublicName({ companyId: null, platform: "discord", platformUserId: NECO, publicName: "<@1>" }))
       .toEqual({ ok: false, error: "public_name_invalid" });
-    expect(service.setPublicName({ companyId: "sub_missing", platform: "discord", platformUserId: NECO, publicName: "x" }))
+    expect(await service.setPublicName({ companyId: "sub_missing", platform: "discord", platformUserId: NECO, publicName: "x" }))
       .toEqual({ ok: false, error: "unknown_company" });
   });
 });

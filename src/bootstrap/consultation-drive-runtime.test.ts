@@ -14,7 +14,7 @@ const requester = [{ consultation_id: "pc_1", platform_user_id: "11111", reason:
 function runtime(options: { settings?: Record<string, string>; repoPath?: string | null }) {
   const readSetting = vi.fn((key: string) => options.settings?.[key] ?? null);
   const drive = createConsultationDrive({
-    consultations: { find: () => consultation, members: () => requester },
+    consultations: { find: async () => consultation, members: async () => requester },
     readSetting,
     findSession: () => (options.repoPath === undefined ? { repo_path: join(ROOT, "designer") } : { repo_path: options.repoPath }),
     workspaceRoot: ROOT,

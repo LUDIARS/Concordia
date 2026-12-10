@@ -78,39 +78,39 @@ export function useCasesRouter(deps: UseCasesApiDeps): Hono {
     formats: USE_CASE_FORMAT_KEYS.map((key) => USE_CASE_FORMATS[key]),
   }));
 
-  app.get("/", (c) => c.json({
-    use_cases: deps.repo.list({ includeArchived: c.req.query("include_archived") === "1" }).map(serializeUseCase),
+  app.get("/", async (c) => c.json({
+    use_cases: (await deps.repo.list({ includeArchived: c.req.query("include_archived") === "1" })).map(serializeUseCase),
   }));
 
-  app.get("/:id", (c) => {
-    const row = deps.repo.find(c.req.param("id"));
+  app.get("/:id", async (c) => {
+    const row = await deps.repo.find(c.req.param("id"));
     return row ? c.json({ use_case: serializeUseCase(row) }) : c.json({ error: "use_case_not_found" }, 404);
   });
 
   app.post("/", async (c) => {
     const parsed = CreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_use_case", detail: parsed.error.flatten() }, 400);
-    return respond(c, deps.service.create(parsed.data), 201);
+    return respond(c, await deps.service.create(parsed.data), 201);
   });
 
   app.patch("/:id", async (c) => {
     const parsed = PatchSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_use_case", detail: parsed.error.flatten() }, 400);
-    return respond(c, deps.service.update(c.req.param("id"), parsed.data), 200);
+    return respond(c, await deps.service.update(c.req.param("id"), parsed.data), 200);
   });
 
-  app.post("/:id/archive", (c) => respond(c, deps.service.setArchived(c.req.param("id"), true), 200));
-  app.post("/:id/restore", (c) => respond(c, deps.service.setArchived(c.req.param("id"), false), 200));
+  app.post("/:id/archive", async (c) => respond(c, await deps.service.setArchived(c.req.param("id"), true), 200));
+  app.post("/:id/restore", async (c) => respond(c, await deps.service.setArchived(c.req.param("id"), false), 200));
 
-  app.delete("/:id", (c) => {
-    const result = deps.service.delete(c.req.param("id"));
+  app.delete("/:id", async (c) => {
+    const result = await deps.service.delete(c.req.param("id"));
     if (result.ok) return c.json({ ok: true });
     const { ok: _ok, ...error } = result;
     return c.json(error, result.error === "use_case_not_found" ? 404 : 409);
   });
 
-  app.get("/:id/corrections", (c) => {
-    if (!deps.repo.find(c.req.param("id"))) return c.json({ error: "use_case_not_found" }, 404);
+  app.get("/:id/corrections", async (c) => {
+    if (!await deps.repo.find(c.req.param("id"))) return c.json({ error: "use_case_not_found" }, 404);
     // subsidiary_id 未指定は全会社 (管理画面)。 "hq" は本社だけ。
     const scope = c.req.query("subsidiary_id");
     const subsidiaryId = scope === undefined ? undefined : scope === "hq" ? null : scope;
@@ -123,7 +123,7 @@ export function useCasesRouter(deps: UseCasesApiDeps): Hono {
   });
 
   app.post("/:id/corrections", async (c) => {
-    const useCase = deps.repo.find(c.req.param("id"));
+    const useCase = await deps.repo.find(c.req.param("id"));
     if (!useCase) return c.json({ error: "use_case_not_found" }, 404);
     const parsed = CorrectionCreateSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_correction", detail: parsed.error.flatten() }, 400);

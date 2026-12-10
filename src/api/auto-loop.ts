@@ -22,7 +22,7 @@ export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<Pr
   app.use("*", bodyLimit({ maxSize: 1024 }));
   app.get("/", async (c) => {
     c.header("Cache-Control", "no-store");
-    return c.json({ ...status.read(), effective: await effective() });
+    return c.json({ ...(await status.read()), effective: await effective() });
   });
   async function toggle(c: Context): Promise<{ enabled: boolean; label?: unknown } | Response> {
     if (c.req.header("sec-fetch-site") === "cross-site") return c.json({ error: "cross-site request" }, 403);
@@ -37,7 +37,7 @@ export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<Pr
   app.put("/mode/stampede", async (c) => {
     const value = await toggle(c);
     if (value instanceof Response) return value;
-    repository.setStampede(value.enabled);
+    await repository.setStampede(value.enabled);
     return c.json({ stampede: value.enabled });
   });
   app.put("/:code", async (c) => {
@@ -46,7 +46,7 @@ export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<Pr
     const { enabled } = value;
     const project = projects.findByCode(c.req.param("code"));
     if (!project) return c.json({ error: "project not found" }, 404);
-    repository.setEnabled(project.code, enabled);
+    await repository.setEnabled(project.code, enabled);
     return c.json({ code: project.code, enabled });
   });
   app.put("/categories/toggle", async (c) => {
@@ -55,10 +55,10 @@ export function autoLoopRouter(repository: AutoLoopRepository, projects: Pick<Pr
     const { enabled } = value;
     const label = typeof value.label === "string" ? categoryLabel(value.label) : null;
     if (!label) return c.json({ error: "category not found" }, 404);
-    const known = status.hasCategory(label);
+    const known = await status.hasCategory(label);
     if (known === false) return c.json({ error: "category not found" }, 404);
     if (known === undefined) return c.json({ error: "category list unavailable" }, 503);
-    repository.setCategoryEnabled(label, enabled);
+    await repository.setCategoryEnabled(label, enabled);
     return c.json({ label, enabled });
   });
   return app;

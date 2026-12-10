@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { UseCaseCorrectionsRepo } from "../db/use-case-corrections-repo.js";
 import { UseCasesRepo } from "../db/use-cases-repo.js";
 import { UseCaseService } from "../dialogue/use-case-service.js";
@@ -8,7 +8,7 @@ import { sessionCorrectionsRouter, useCasesRouter } from "./use-cases.js";
 
 function makeApp(session: { departmentId: string | null | undefined } = { departmentId: "dept-qa" }) {
   const db = makeTestDb();
-  const repo = new UseCasesRepo(db);
+  const repo = new UseCasesRepo(testDbPort(db));
   const corrections = new UseCaseCorrectionsRepo(db);
   const app = new Hono()
     .route("/v1/use-cases", useCasesRouter({ repo, service: new UseCaseService({ repo }), corrections }))
@@ -16,7 +16,7 @@ function makeApp(session: { departmentId: string | null | undefined } = { depart
       corrections,
       lookup: {
         sessionDepartmentId: () => session.departmentId,
-        department: () => ({ id: "dept-qa", subsidiary_id: "glab", use_case_id: repo.list()[0]?.id ?? null }),
+        department: async () => ({ id: "dept-qa", subsidiary_id: "glab", use_case_id: (await repo.list())[0]?.id ?? null }),
         useCase: (id) => repo.find(id),
       },
     }));
@@ -99,7 +99,7 @@ describe("sessionCorrectionsRouter", () => {
       correction: "境界づけられた文脈で用語を揃えられる", question: "DDD の利点", author: "111", source: "discord",
     }));
     expect(response.status).toBe(201);
-    const [useCase] = repo.list();
+    const [useCase] = await repo.list();
     expect(corrections.list(useCase!.id)).toMatchObject([{ subsidiary_id: "glab", department_id: "dept-qa", session_id: "s-1" }]);
   });
 

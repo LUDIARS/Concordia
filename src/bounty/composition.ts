@@ -26,7 +26,7 @@ import type { Awaitable } from "../shared/awaitable.js";
 
 export interface BountyFlowDeps {
   ledger: BountyLedger;
-  reporters: { find(id: string): BountyReporterRow | null; findByKey(key: BountyReporterKey): BountyReporterRow | null };
+  reporters: { find(id: string): Awaitable<BountyReporterRow | null>; findByKey(key: BountyReporterKey): Awaitable<BountyReporterRow | null> };
   projects: BountyProjectsPort;
   delegation: BountyDelegationPort;
   actio: BountyActioPort;

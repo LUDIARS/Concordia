@@ -1,28 +1,29 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "../db/schema.js";
 import { DirectorRepo } from "./repo.js";
 import { DirectorService, DirectorTransitionError } from "./service.js";
 describe("director plan gate", () => {
-  it("rejects plans without non-empty acceptance criteria", () => {
-    const { db, service, caseId, stepId } = setupPlanCase();
+  it("rejects plans without non-empty acceptance criteria", async () => {
+    const { db, service, caseId, stepId } = await setupPlanCase();
 
-    expect(() => service.submitPlan({
+    await expect(service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan",
-    })).toThrow(DirectorTransitionError);
-    expect(() => service.submitPlan({
+    })).rejects.toThrow(DirectorTransitionError);
+    await expect(service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n\n## 実装\n- work",
-    })).toThrow(DirectorTransitionError);
+    })).rejects.toThrow(DirectorTransitionError);
     db.close();
   });
 
-  it("extracts acceptance criteria and versions each submitted plan", () => {
-    const { db, service, caseId, stepId } = setupPlanCase();
-    const first = service.submitPlan({
+  it("extracts acceptance criteria and versions each submitted plan", async () => {
+    const { db, service, caseId, stepId } = await setupPlanCase();
+    const first = await service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n- first criterion\n### Notes\n- retained",
@@ -31,7 +32,7 @@ describe("director plan gate", () => {
     expect(first.decision.plan_version).toBe(1);
     expect(first.decision.impact).toBe("- first criterion\n### Notes\n- retained");
 
-    const second = service.submitPlan({
+    const second = await service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n- revised criterion\n## 実装\n- must not be acceptance",
@@ -39,47 +40,47 @@ describe("director plan gate", () => {
 
     expect(second.decision.plan_version).toBe(2);
     expect(second.decision.impact).toBe("- revised criterion");
-    expect(service.decidePlan({
+    expect((await service.decidePlan({
       case_id: caseId,
       step_id: stepId,
       action: "approve",
       version: 2,
-    }).status).toBe("completed");
-    expect(() => service.submitPlan({
+    })).status).toBe("completed");
+    await expect(service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n- too late",
-    })).toThrow("plan step is closed");
+    })).rejects.toThrow("plan step is closed");
     db.close();
   });
 
-  it("rejects stale plan actions and keeps revision requests blocked", () => {
+  it("rejects stale plan actions and keeps revision requests blocked", async () => {
     const onPlanApproved = vi.fn();
     const onPlanRevisionRequested = vi.fn();
-    const { db, service, caseId, stepId } = setupPlanCase({
+    const { db, service, caseId, stepId } = await setupPlanCase({
       onPlanApproved,
       onPlanRevisionRequested,
     });
-    service.submitPlan({
+    await service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n- v1",
     });
-    service.submitPlan({
+    await service.submitPlan({
       case_id: caseId,
       step_id: stepId,
       markdown: "# plan\n## 受け入れ条件\n- v2",
     });
 
-    expect(() => service.decidePlan({
+    await expect(service.decidePlan({
       case_id: caseId,
       step_id: stepId,
       action: "approve",
       version: 1,
-    })).toThrow("plan version superseded");
+    })).rejects.toThrow("plan version superseded");
     expect(onPlanApproved).not.toHaveBeenCalled();
 
-    const revised = service.decidePlan({
+    const revised = await service.decidePlan({
       case_id: caseId,
       step_id: stepId,
       action: "revise",
@@ -98,25 +99,25 @@ describe("director plan gate", () => {
   });
 });
 
-function setupPlanCase(callbacks: Pick<
+async function setupPlanCase(callbacks: Pick<
   ConstructorParameters<typeof DirectorService>[0],
   "onPlanApproved" | "onPlanRevisionRequested" | "onPlanDiscarded"
-> = {}): {
+> = {}): Promise<{
   db: Database.Database;
   service: DirectorService;
   caseId: string;
   stepId: string;
-} {
+}> {
   const db = new Database(":memory:");
   applyMigrations(db);
   const service = new DirectorService({
-    repo: new DirectorRepo(db),
+    repo: new DirectorRepo(testDbPort(db)),
     genius: { query: async () => [] },
     scoreMin: 0.8,
     now: () => 1,
     ...callbacks,
   });
-  const created = service.createCase({
+  const created = await service.createCase({
     title: "plan gate",
     goal: "require an approved plan",
     project: "Cc",

@@ -4,7 +4,7 @@ import type { SessionsRepo } from "../db/sessions-repo.js";
 import type { HarnessAuditRow } from "../db/harness-audit-repo.js";
 
 it("records unavailable department ownership without persisting request content", async () => {
-  const record = vi.fn(() => ({ id: "audit" }) as HarnessAuditRow);
+  const record = vi.fn(async () => ({ id: "audit" }) as HarnessAuditRow);
   const service = createConsultationSafety({
     sessions: { findSession: () => ({ department_id: "missing" }) } as unknown as Pick<SessionsRepo, "findSession">,
     departments: { find: async () => null }, audit: { record }, roots: () => [],

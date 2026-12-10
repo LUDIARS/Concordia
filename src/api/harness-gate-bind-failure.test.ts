@@ -12,7 +12,7 @@ import { bindFailureDenial } from "./harness-gate-bind-failure.js";
 function makeApp(projectPolicy: (cwd: string) => Promise<never>) {
   const db = makeTestDb();
   const app = new Hono();
-  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(db), rules: new HarnessRulesRepo(testDbPort(db)), projectPolicy }));
+  app.route("/v1/harness", harnessSessionRouter({ audit: new HarnessAuditRepo(testDbPort(db)), rules: new HarnessRulesRepo(testDbPort(db)), projectPolicy }));
   return app;
 }
 const gate = (app: Hono) => app.request("/v1/harness/gate", { method: "POST", headers: { "content-type": "application/json" },

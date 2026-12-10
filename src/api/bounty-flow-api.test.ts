@@ -16,7 +16,7 @@ const BOT = "bot-token";
 async function setup() {
   const db = makeTestDb();
   const reports = new BountyReportsRepo(db);
-  const reporters = new BountyReportersRepo(db);
+  const reporters = new BountyReportersRepo(testDbPort(db));
   const projectCodes = new ProjectCodesRepo(testDbPort(db));
   await projectCodes.register({ code: "Cc", project: "Concordia", repoPath: "E:/Document/Ars/Concordia", repoOrigin: "LUDIARS/Concordia", addedBy: "test" });
   await projectCodes.register({ code: "At", project: "Actio", repoPath: "E:/Document/Ars/Actio", repoOrigin: "LUDIARS/Actio", addedBy: "test" });

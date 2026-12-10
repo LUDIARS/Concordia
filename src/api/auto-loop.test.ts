@@ -20,7 +20,7 @@ it("persists explicit project toggle values and rejects unknown codes or invalid
     const projects = new ProjectCodesRepo(testDbPort(db));
     await projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
     const makeApp = () => {
-      const repository = new AutoLoopRepository(db);
+      const repository = new AutoLoopRepository(testDbPort(db));
       const status = createAutoLoopStatus({
         repository, projects: () => projects.list(), listCategories: async () => ["運用 / 改善"],
         listTasks: async () => [], limit: () => 3, now: Date.now, warn: vi.fn(),
@@ -46,7 +46,7 @@ it("persists explicit project toggle values and rejects unknown codes or invalid
     expect(await (await setCategory(label, true)).json()).toEqual({ label, enabled: true });
     expect(await (await makeApp().request("/")).json()).toMatchObject({ categories: [{ label, enabled: true }] });
     expect((await setCategory(label, false)).status).toBe(200);
-    expect(new AutoLoopRepository(db).enabledCategories().size).toBe(0);
+    expect((await new AutoLoopRepository(testDbPort(db)).enabledCategories()).size).toBe(0);
   } finally { db.close(); }
 });
 
@@ -54,10 +54,10 @@ it("persists the stampede mode and reports it with the five-slot limit", async (
   const db = new Database(":memory:");
   try {
     const makeApp = () => {
-      const repository = new AutoLoopRepository(db);
+      const repository = new AutoLoopRepository(testDbPort(db));
       const status = createAutoLoopStatus({
         repository, projects: () => [], listCategories: async () => [], listTasks: async () => [],
-        limit: () => repository.stampede() ? 5 : 3, now: Date.now, warn: vi.fn(),
+        limit: async () => await repository.stampede() ? 5 : 3, now: Date.now, warn: vi.fn(),
       });
       return autoLoopRouter(repository, { findByCode: () => null }, status, stoppedEffective);
     };
@@ -69,15 +69,15 @@ it("persists the stampede mode and reports it with the five-slot limit", async (
     expect(await (await put(true)).json()).toEqual({ stampede: true });
     expect(await (await makeApp().request("/")).json()).toMatchObject({ stampede: true, slots: { limit: 5 } });
     expect(await (await put(false)).json()).toEqual({ stampede: false });
-    expect(new AutoLoopRepository(db).stampede()).toBe(false);
+    expect(await new AutoLoopRepository(testDbPort(db)).stampede()).toBe(false);
   } finally { db.close(); }
 });
 
 it("responds within one second on a cold cache while Actio is pending, then reports counts", async () => {
   const db = new Database(":memory:");
   try {
-    const repository = new AutoLoopRepository(db);
-    repository.setCategoryEnabled("Label", true);
+    const repository = new AutoLoopRepository(testDbPort(db));
+    await repository.setCategoryEnabled("Label", true);
     let resolveTasks: (items: Candidate[]) => void = () => {};
     let resolveCategories: (items: string[]) => void = () => {};
     const tasks = new Promise<Candidate[]>(resolve => { resolveTasks = resolve; });
@@ -116,7 +116,7 @@ it("responds within one second on a cold cache while Actio is pending, then repo
 it("keeps the last successful category snapshot when Actio stops responding", async () => {
   const db = new Database(":memory:");
   try {
-    const repository = new AutoLoopRepository(db);
+    const repository = new AutoLoopRepository(testDbPort(db));
     const listCategories = vi.fn<() => Promise<string[]>>()
       .mockResolvedValueOnce(["Known"]).mockRejectedValue(new Error("unavailable"));
     let now = 0;
@@ -124,16 +124,16 @@ it("keeps the last successful category snapshot when Actio stops responding", as
       repository, projects: () => [], listCategories, listTasks: async () => [],
       limit: () => 3, now: () => now, warn: vi.fn(),
     });
-    await vi.waitFor(() => expect(status.read().categoriesState).toBe("ready"));
+    await vi.waitFor(async () => expect((await status.read()).categoriesState).toBe("ready"));
     now = 15_000;
-    await vi.waitFor(() => expect(status.read()).toMatchObject({
+    await vi.waitFor(async () => expect(await status.read()).toMatchObject({
       categoriesState: "stale", categories: [{ label: "Known" }],
     }));
     expect(listCategories).toHaveBeenCalledTimes(2);
   } finally { db.close(); }
 });
 
-it("preserves the project settings and work rows from the original auto-loop schema", () => {
+it("preserves the project settings and work rows from the original auto-loop schema", async () => {
   const db = new Database(":memory:");
   try {
     db.exec(`
@@ -147,10 +147,10 @@ it("preserves the project settings and work rows from the original auto-loop sch
       INSERT INTO auto_loop_tasks (reference,project,title,version,phase,detail,attempt)
         VALUES ('actio:old','Cc','Old','v1','implemented','proof',1);
     `);
-    const repository = new AutoLoopRepository(db);
-    expect(repository.enabled()).toEqual(new Set(["Cc"]));
-    expect(repository.enabledCategories().size).toBe(0);
-    expect(repository.task("actio:old")).toMatchObject({ detail: "proof", category: null });
+    const repository = new AutoLoopRepository(testDbPort(db));
+    expect(await repository.enabled()).toEqual(new Set(["Cc"]));
+    expect((await repository.enabledCategories()).size).toBe(0);
+    expect(await repository.task("actio:old")).toMatchObject({ detail: "proof", category: null });
   } finally { db.close(); }
 });
 
@@ -160,8 +160,8 @@ it("reports the effective state (OFF and why) next to the saved toggles", async 
     applyMigrations(db);
     const projects = new ProjectCodesRepo(testDbPort(db));
     await projects.register({ code: "Cc", project: "Concordia", repoPath: "/cc", repoOrigin: null, addedBy: "test" });
-    const repository = new AutoLoopRepository(db);
-    repository.setEnabled("Cc", true);
+    const repository = new AutoLoopRepository(testDbPort(db));
+    await repository.setEnabled("Cc", true);
     const status = createAutoLoopStatus({
       repository, projects: () => projects.list(), listCategories: async () => [], listTasks: async () => [],
       limit: () => 3, now: Date.now, warn: vi.fn(),

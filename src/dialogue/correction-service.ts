@@ -16,7 +16,7 @@ export interface CorrectionLookupPort {
   /** セッションの所属部署 id。 セッションが無ければ undefined、 未配属なら null。 */
   sessionDepartmentId(sessionId: string): Awaitable<string | null | undefined>;
   department(id: string): Awaitable<{ id: string; subsidiary_id: string | null; use_case_id: string | null } | null>;
-  useCase(id: string): { id: string; archived_at: number | null } | null;
+  useCase(id: string): Awaitable<{ id: string; archived_at: number | null } | null>;
 }
 
 export interface CorrectionStorePort {
@@ -42,7 +42,7 @@ export async function registerSessionCorrection(
   if (departmentId === null) return { ok: false, error: "session_has_no_department" };
   const department = await deps.lookup.department(departmentId);
   if (!department?.use_case_id) return { ok: false, error: "department_has_no_use_case" };
-  const useCase = deps.lookup.useCase(department.use_case_id);
+  const useCase = await deps.lookup.useCase(department.use_case_id);
   if (!useCase) return { ok: false, error: "department_has_no_use_case" };
   if (useCase.archived_at !== null) return { ok: false, error: "use_case_archived" };
   const correction = deps.store.create({

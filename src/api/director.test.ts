@@ -1,3 +1,4 @@
+import { testDbPort } from "../../tests/helpers/db.js";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -313,7 +314,7 @@ function makeApp(): Hono {
   applyMigrations(db);
   const genius: GeniusClient = { query: async () => null };
   const service = new DirectorService({
-    repo: new DirectorRepo(db),
+    repo: new DirectorRepo(testDbPort(db)),
     genius,
     scoreMin: 0.8,
     now: () => 1_730_000_000_000,

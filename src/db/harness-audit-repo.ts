@@ -11,7 +11,8 @@
  * 保証も崩れるため、 record() は失敗時に例外を投げ、 呼び出し側 (gate) が stderr に surface する。
  */
 
-import type Database from "better-sqlite3";
+import type { DbQueryable, DbValue } from "./port/types.js";
+import { queryOne } from "./port/db-port.js";
 import { randomUUID } from "node:crypto";
 
 export type HarnessAuditEvent = "inject" | "gate" | "block" | "start_prompt" | "override";
@@ -58,25 +59,24 @@ export interface ListHarnessAuditFilter {
 }
 
 export class HarnessAuditRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  setNotification(id: string, state: "sent" | "failed"): void {
-    this.db.prepare("UPDATE harness_session_audit SET detail_json = json_set(detail_json, '$.notification', ?) WHERE id = ? AND hook LIKE 'consultation:%'").run(state, id);
+  async setNotification(id: string, state: "sent" | "failed"): Promise<void> {
+    await this.db.exec("UPDATE harness_session_audit SET detail_json = json_set(detail_json, '$.notification', ?) WHERE id = ? AND hook LIKE 'consultation:%'", [state, id]);
   }
 
   /**
    * 1 件記録する。 SQLite 書き込みが失敗したら例外を投げる (握りつぶさない)。
    * 監査が落ちることは強制の保証が崩れることなので、 呼び出し側が必ず気づくべき。
    */
-  record(input: RecordHarnessAuditInput): HarnessAuditRow {
+  async record(input: RecordHarnessAuditInput): Promise<HarnessAuditRow> {
     const id = randomUUID();
-    this.db.prepare(`
+    await this.db.exec(`
       INSERT INTO harness_session_audit(
         id, session_id, project, hook, event, tool, action, repo, rule,
         decision, reason, detail_json, ms, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id,
+    `, [id,
       input.session_id ?? "",
       input.project ?? "",
       input.hook ?? "",
@@ -89,31 +89,26 @@ export class HarnessAuditRepo {
       input.reason ?? "",
       JSON.stringify(input.detail ?? {}),
       input.ms ?? 0,
-      Date.now(),
-    );
-    return this.db.prepare(`SELECT * FROM harness_session_audit WHERE id = ?`).get(id) as HarnessAuditRow;
+      Date.now()]);
+    return (await queryOne<HarnessAuditRow>(this.db, `SELECT * FROM harness_session_audit WHERE id = ?`, [id]))!;
   }
 
   /** 新しい順に取得。 session_id / decision / event で絞り込み可。 */
-  recent(filter: ListHarnessAuditFilter = {}): HarnessAuditRow[] {
+  async recent(filter: ListHarnessAuditFilter = {}): Promise<HarnessAuditRow[]> {
     const limit = Math.max(1, Math.min(1000, filter.limit ?? 100));
     const where: string[] = [];
-    const params: unknown[] = [];
+    const params: DbValue[] = [];
     if (filter.session_id) { where.push("session_id = ?"); params.push(filter.session_id); }
     if (filter.decision) { where.push("decision = ?"); params.push(filter.decision); }
     if (filter.event) { where.push("event = ?"); params.push(filter.event); }
     const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
     // created_at が同一 ms でも挿入順で決定的に新しい順を返すため rowid を tiebreaker にする。
-    return this.db
-      .prepare(`SELECT * FROM harness_session_audit ${clause} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-      .all(...params, limit) as HarnessAuditRow[];
+    return await this.db.query<HarnessAuditRow>(`SELECT * FROM harness_session_audit ${clause} ORDER BY created_at DESC, rowid DESC LIMIT ?`, [...params, limit]);
   }
 
   /** decision 別の件数集計 (確認用サマリ)。 */
-  summary(sinceMs = 0): { decision: HarnessAuditDecision; count: number }[] {
-    return this.db
-      .prepare(`SELECT decision, COUNT(*) as count FROM harness_session_audit WHERE created_at >= ? GROUP BY decision`)
-      .all(sinceMs) as { decision: HarnessAuditDecision; count: number }[];
+  async summary(sinceMs = 0): Promise<{ decision: HarnessAuditDecision; count: number }[]> {
+    return await this.db.query<{ decision: HarnessAuditDecision; count: number }>(`SELECT decision, COUNT(*) as count FROM harness_session_audit WHERE created_at >= ? GROUP BY decision`, [sinceMs]);
   }
 
   /**
@@ -121,15 +116,11 @@ export class HarnessAuditRepo {
    * 異なるリポ root の集合。 max-repos 述語へ供給する editedRepos の状態源 (監査ログ = 状態)。
    * session_id が空なら蓄積できないので空配列。
    */
-  distinctEditedRepos(session_id: string): string[] {
+  async distinctEditedRepos(session_id: string): Promise<string[]> {
     if (!session_id) return [];
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT repo FROM harness_session_audit
+    const rows = await this.db.query<{ repo: string }>(`SELECT DISTINCT repo FROM harness_session_audit
            WHERE session_id = ? AND repo <> ''
-             AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')`,
-      )
-      .all(session_id) as Array<{ repo: string }>;
+             AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')`, [session_id]);
     return rows.map((r) => r.repo);
   }
 
@@ -139,15 +130,11 @@ export class HarnessAuditRepo {
    * 旧実装の `recent({limit:1000})` (全カラム 1000 行を毎回取得・~200ms) を置き換え、
    * (session_id, tool) index に乗る 1 カラムの DISTINCT だけにする。
    */
-  editedFilePaths(session_id: string): string[] {
+  async editedFilePaths(session_id: string): Promise<string[]> {
     if (!session_id) return [];
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT action FROM harness_session_audit
+    const rows = await this.db.query<{ action: string }>(`SELECT DISTINCT action FROM harness_session_audit
            WHERE session_id = ? AND action <> ''
-             AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')`,
-      )
-      .all(session_id) as Array<{ action: string }>;
+             AND tool IN ('Edit', 'Write', 'MultiEdit', 'NotebookEdit')`, [session_id]);
     return rows.map((r) => r.action);
   }
 }

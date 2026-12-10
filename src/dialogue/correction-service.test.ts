@@ -27,7 +27,7 @@ const input = { sessionId: "s-1", question: " DDD の利点 ", correction: " 用
 describe("registerSessionCorrection", () => {
   it("stores the correction with the session's company, department and use case (CC-DLG-INV-01/05)", async () => {
     const sink = store();
-    const result = registerSessionCorrection({ lookup: lookup(), store: sink, now: () => 9 }, input);
+    const result = await registerSessionCorrection({ lookup: lookup(), store: sink, now: () => 9 }, input);
     expect(await result).toMatchObject({ ok: true, correction: { id: "corr-1", created_at: 9 } });
     expect(sink.created).toEqual([{
       use_case_id: "uc-qa",

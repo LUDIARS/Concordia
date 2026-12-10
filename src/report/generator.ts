@@ -172,7 +172,7 @@ export async function generateReport(
   //  - 決定論ソース: harness_session_audit の deny 行 (確実なブロック証跡)。
   //  - Sonnet narrative 検出: transcript から拾うブロック/人間確認。
   // 両者を merge・重複排除する。 needsHuman 通知 (起因者メンション) は呼び出し側が拾う。
-  const denyRows = opts.harnessAudit?.recent({ session_id: session.id, decision: "deny", limit: 50 }) ?? [];
+  const denyRows = (await opts.harnessAudit?.recent({ session_id: session.id, decision: "deny", limit: 50 })) ?? [];
   const deterministic = denyRows.length
     ? { blocked: harnessDenyToBlocked(denyRows), needsHuman: [] as string[] }
     : EMPTY_FLAGS;

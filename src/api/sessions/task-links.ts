@@ -33,7 +33,7 @@ export function registerTaskLinksRoutes(app: Hono, deps: Pick<SessionsApiDeps, "
     if (result.kind === "task_unavailable") return c.json({ error: "actio_task_unavailable" }, 503);
     if (result.kind !== "linked" && result.kind !== "existing") return c.json({ error: "task_link_failed" }, 500);
     let fragments: import("../../work/instruction-fragments.js").FragmentSyncResult = { state: "unavailable" };
-    if (deps.isPrivateConsultation?.(c.req.param("id"))) {
+    if (await deps.isPrivateConsultation?.(c.req.param("id"))) {
       fragments = { state: "excluded_private" };
     } else if (deps.syncInstructionFragments && deps.isPrivateConsultation) {
       try {

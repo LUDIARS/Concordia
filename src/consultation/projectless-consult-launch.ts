@@ -15,6 +15,7 @@
  * @implements SPEC-CONSULT-PROJECTLESS
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { tmpdir } from "node:os";
 import type { DepartmentRow } from "../db/departments-repo.js";
 import { consultAttachmentDir } from "./consult-attachments.js";
@@ -37,7 +38,7 @@ export interface ProjectlessConsultLaunchRequest {
 }
 
 export interface ProjectlessConsultLaunchPorts {
-  useCase(id: string): ProjectlessConsultInput["useCase"];
+  useCase(id: string): Awaitable<ProjectlessConsultInput["useCase"]>;
   /** 相談用ディレクトリの置き場所。 未設定ならこの起動は受けない。 */
   workspaceRoot: string | undefined;
   /** 相談部屋の添付の置き場所の親 (既定は OS の一時フォルダ。 Discord の受け取り側と揃える)。 */
@@ -55,10 +56,10 @@ export type ProjectlessConsultLaunch =
   }
   | { kind: "error"; status: 400 | 503; error: string };
 
-export function resolveProjectlessConsultLaunch(
+export async function resolveProjectlessConsultLaunch(
   request: ProjectlessConsultLaunchRequest,
   ports: ProjectlessConsultLaunchPorts,
-): ProjectlessConsultLaunch {
+): Promise<ProjectlessConsultLaunch> {
   const { subsidiaryId, department } = request;
   if (!department) return { kind: "none" };
   let projects: readonly string[];
@@ -68,7 +69,7 @@ export function resolveProjectlessConsultLaunch(
     // 壊れた設定の部署は部署の起動検証が先に止める。 ここで対象と誤認しない。
     return { kind: "none" };
   }
-  const useCase = department.use_case_id ? ports.useCase(department.use_case_id) : null;
+  const useCase = department.use_case_id ? await ports.useCase(department.use_case_id) : null;
   if (!isProjectlessConsultDepartment({ projects, useCase })) return { kind: "none" };
   if (request.specifiedScope.length > 0) {
     // 本社は明示した作業領域に従う。 子会社は場所を選ばせない。

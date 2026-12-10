@@ -42,7 +42,7 @@ export function createConsultationSafety(deps: {
       if (!department?.use_case_id) return false;
       // A broken assigned department must not silently disable the safety boundary.
       const projects = parseDepartmentSettings(department.settings_json).projects;
-      const useCase = deps.useCases?.find(department.use_case_id) ?? null;
+      const useCase = await deps.useCases?.find(department.use_case_id) ?? null;
       if (!useCase) throw new Error("consultation_use_case_unavailable");
       return useCase?.format === "qa" || useCase?.format === "sparring"
         || isProjectlessConsultDepartment({ projects, useCase });
@@ -66,12 +66,12 @@ export function createConsultationSafety(deps: {
       if (!result.ok) throw new Error("consultation_classifier_unavailable");
       return result.stdout;
     }),
-    record: (input, verdict) => deps.audit.record({ session_id: input.sessionId,
+    record: async (input, verdict) => (await deps.audit.record({ session_id: input.sessionId,
       event: "block", hook: `consultation:${input.phase}`, tool: input.tool ?? "", decision: "deny",
       rule: `consultation-${verdict.reason}`, reason: "相談の情報保護境界で操作をブロックしました。",
       detail: { penalty_eligible: verdict.penaltyEligible, penalty_status: verdict.penaltyEligible ? "pending_review" : "not_applicable",
         notification: "pending", phase: input.phase },
-    }).id,
+    })).id,
     notify: auditId => eventBus.emit({ type: "consultation.safety_blocked", audit_id: auditId, ts: Math.floor(Date.now() / 1000) }),
   });
 }

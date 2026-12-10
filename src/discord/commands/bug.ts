@@ -87,7 +87,7 @@ const bugCommand: DiscordCommandSpec = {
     // モーダルは最初の応答でしか出せない (defer しない)。
     await interaction.showModal(buildBountyModal({
       project: interaction.options.getString("project"),
-      publicName: bounty.currentPublicName(interaction.user.id),
+      publicName: await bounty.currentPublicName(interaction.user.id),
     }));
   },
   async autocomplete(interaction, deps) {

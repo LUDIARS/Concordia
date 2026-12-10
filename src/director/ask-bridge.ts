@@ -46,7 +46,7 @@ export class DirectorAskBridge {
     now?: () => number;
     log?: { warn: (message: string) => void };
     /** 全項目回答後に工程を進める (blocked → active)。遷移可否の検査は呼び先が持つ。 */
-    unblockStep: (caseId: string, stepId: string) => void;
+    unblockStep: (caseId: string, stepId: string) => void | Promise<void>;
     /** 回答確定の通知。resumed=false では残りの回答待ちを指示する。 */
     onAnswered?: (
       directorCase: DirectorCase,
@@ -112,7 +112,7 @@ export class DirectorAskBridge {
       options,
       multiSelect: multi && options.length > 0,
     });
-    this.deps.repo.assignPendingQuestion(bundle.decisions.map((decision) => decision.id), row.id);
+    await this.deps.repo.assignPendingQuestion(bundle.decisions.map((decision) => decision.id), row.id);
     eventBus.emit({
       type: "question.posted",
       target_session_id: sessionId,
@@ -148,7 +148,7 @@ export class DirectorAskBridge {
   private async recover(): Promise<void> {
     // pending question への回答保存後、decision 反映前に停止した場合は
     // question.answered が再送されないため、保存行から同じ処理を再適用する。
-    for (const questionId of this.deps.repo.listPendingQuestionIdsAwaitingAnswerApplication()) {
+    for (const questionId of await this.deps.repo.listPendingQuestionIdsAwaitingAnswerApplication()) {
       const row = await this.deps.questions.findById(questionId);
       if (!row || row.answered_at == null || row.answer_text == null) continue;
       try {
@@ -166,9 +166,9 @@ export class DirectorAskBridge {
     }
     // 束ね窓中の停止や一時的な flush 失敗で未投稿のまま残った
     // ask_human を回収する。plan 提出分は別カード経路なので repo 側で除外する。
-    for (const decision of this.deps.repo.listUnpostedAskHumanDecisions()) {
-      const directorCase = this.deps.repo.findCase(decision.case_id);
-      const step = this.deps.repo.findStep(decision.step_id);
+    for (const decision of await this.deps.repo.listUnpostedAskHumanDecisions()) {
+      const directorCase = await this.deps.repo.findCase(decision.case_id);
+      const step = await this.deps.repo.findStep(decision.step_id);
       if (
         directorCase
         && step
@@ -185,7 +185,19 @@ export class DirectorAskBridge {
     }
   }
 
-  private async applyAnswer(event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> {
+  /**
+   * 回答の反映は 1 つずつ行う。 回答の記録・未回答の確認・再開は DB を待つので、 同じ束への回答が重なると
+   * 確認と再開が入れ違う (同期だった間は 1 回の呼び出しの中で済んでいた)。
+   */
+  private answerChain: Promise<void> = Promise.resolve();
+
+  private applyAnswer(event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> {
+    const run = this.answerChain.then(() => this.applyAnswerNow(event));
+    this.answerChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async applyAnswerNow(event: Extract<ConcordiaEvent, { type: "question.answered" }>): Promise<void> {
     // event payload は通知に過ぎない。回答済みの保存行と session 一致を正本とし、
     // 別 session のqidや未確定イベントで decision を進めない。
     const row = await this.deps.questions.findById(event.question_id);
@@ -196,11 +208,11 @@ export class DirectorAskBridge {
       || row.answer_text == null
     ) return;
     const answerText = row.answer_text;
-    const decisions = this.deps.repo.listDecisionsByPendingQuestion(event.question_id);
+    const decisions = await this.deps.repo.listDecisionsByPendingQuestion(event.question_id);
     if (decisions.length === 0) return;
     if (decisions.every((decision) => decision.human_answered_at != null)) return;
     const first = decisions[0]!;
-    const directorCase = this.deps.repo.findCase(first.case_id);
+    const directorCase = await this.deps.repo.findCase(first.case_id);
     if (
       !directorCase
       || directorCase.session_id !== row.session_id
@@ -222,13 +234,13 @@ export class DirectorAskBridge {
     const answeredAt = this.deps.now?.() ?? Math.floor(Date.now() / 1000);
     const changed: AskBundleAnswer[] = [];
     for (const entry of applied) {
-      if (this.deps.repo.recordHumanAnswer(entry.decision.id, entry.answer, answeredAt)) changed.push(entry);
+      if (await this.deps.repo.recordHumanAnswer(entry.decision.id, entry.answer, answeredAt)) changed.push(entry);
     }
     if (changed.length === 0) return;
 
-    const hasUnanswered = this.deps.repo.hasUnansweredAskHumanDecisions(first.step_id);
-    if (!hasUnanswered) this.deps.unblockStep(first.case_id, first.step_id);
-    const step = this.deps.repo.findStep(first.step_id);
+    const hasUnanswered = await this.deps.repo.hasUnansweredAskHumanDecisions(first.step_id);
+    if (!hasUnanswered) await this.deps.unblockStep(first.case_id, first.step_id);
+    const step = await this.deps.repo.findStep(first.step_id);
     // terminal step は回答の監査保存のみ。未回答が残る場合は回答を注入するが、
     // 再開指示は出さず blocked を維持する。
     if (step && step.status !== "completed" && step.status !== "cancelled") {

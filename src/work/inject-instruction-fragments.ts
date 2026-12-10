@@ -1,3 +1,4 @@
+import type { Awaitable } from "../shared/awaitable.js";
 import { createHash } from "node:crypto";
 
 import type { FragmentSyncResult } from "./instruction-fragments.js";
@@ -22,7 +23,7 @@ export interface HumanInject {
 }
 
 export interface InjectFragmentPorts {
-  isPrivateConsultation(sessionId: string): boolean;
+  isPrivateConsultation(sessionId: string): Awaitable<boolean>;
   sync(input: { repo: string; origin: string | null; reference: string; title: string; body: string; privateConsultation?: boolean }): Promise<FragmentSyncResult>;
 }
 
@@ -45,6 +46,6 @@ export async function syncHumanInjectFragments(ports: InjectFragmentPorts, input
     reference: injectReference(input),
     title: "人からの指示",
     body: input.text,
-    privateConsultation: ports.isPrivateConsultation(input.sessionId),
+    privateConsultation: await ports.isPrivateConsultation(input.sessionId),
   });
 }

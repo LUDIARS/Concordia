@@ -23,7 +23,7 @@ describe("createConsultationClosure", () => {
   function wiring(guild: unknown) {
     return createConsultationClosure({
       consultations: {} as never,
-      publications: { listForConsultation: () => [] },
+      publications: { listForConsultation: async () => [] },
       sessionMessages: { list: async () => [] },
       callConcordia: vi.fn(async () => ({ error: "boom" })),
       runHeadless: vi.fn(async () => ({ ok: true, stdout: "{}", exit_code: 0 })),

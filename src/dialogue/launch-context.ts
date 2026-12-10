@@ -18,22 +18,23 @@ import type { ConsultationIntakeInput, ConsultIntakeSource } from "../db/consult
 import type { CorrectionRow } from "../db/use-case-corrections-repo.js";
 import type { RequesterIdentity, RequesterProfileFields, RequesterProfileRow } from "../db/requester-profiles-repo.js";
 import type { UseCaseRow } from "../db/use-cases-repo.js";
+import type { Awaitable } from "../shared/awaitable.js";
 import { USE_CASE_FORMATS } from "./formats.js";
 import { isConsultIntakeComplete, type ConsultIntake } from "./intake.js";
 import { buildDialogueStartupBlock, MAX_LAUNCH_CORRECTIONS } from "./startup-block.js";
 
 export interface LaunchContextPorts {
-  useCase(id: string): UseCaseRow | null;
+  useCase(id: string): Awaitable<UseCaseRow | null>;
   corrections(useCaseId: string, subsidiaryId: string | null, limit: number): CorrectionRow[];
   /**
    * 依頼者メモを読む。 起動しただけではメモを作らない (spec/data/log-retention.md §5)。 メモの行は
    * 本人が事前ヒアリングで値を入れたとき (saveRequesterDefaults) と、 管理者が Web UI で書いたときだけできる。
    */
-  findRequester(identity: RequesterIdentity): RequesterProfileRow | null;
+  findRequester(identity: RequesterIdentity): Awaitable<RequesterProfileRow | null>;
   /** 事前ヒアリングの技術レベル・役職を依頼者メモの既定値として保存する (tech-consultation.md §3)。 */
-  saveRequesterDefaults?(identity: RequesterIdentity, fields: Pick<RequesterProfileFields, "skill_level" | "role_title">): void;
+  saveRequesterDefaults?(identity: RequesterIdentity, fields: Pick<RequesterProfileFields, "skill_level" | "role_title">): Awaitable<void>;
   /** 相談ごとのヒアリングを記録する。 */
-  recordIntake?(input: ConsultationIntakeInput): void;
+  recordIntake?(input: ConsultationIntakeInput): Awaitable<void>;
 }
 
 export interface LaunchContextInput {
@@ -50,7 +51,7 @@ export interface LaunchContext {
   readOnly: boolean;
 }
 
-export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchContextInput): LaunchContext {
+export async function buildLaunchContext(ports: LaunchContextPorts, input: LaunchContextInput): Promise<LaunchContext> {
   const identity: RequesterIdentity | null = input.requester
     ? {
         subsidiary_id: input.department.subsidiary_id,
@@ -58,8 +59,8 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
         platform_user_id: input.requester.userId,
       }
     : null;
-  let requester = identity ? ports.findRequester(identity) : null;
-  const useCase = input.department.use_case_id ? ports.useCase(input.department.use_case_id) : null;
+  let requester = identity ? await ports.findRequester(identity) : null;
+  const useCase = input.department.use_case_id ? await ports.useCase(input.department.use_case_id) : null;
   if (!useCase || useCase.archived_at !== null) return { block: null, readOnly: false };
 
   const intake = useCase.intake_enabled === 1 && input.intake && isConsultIntakeComplete(input.intake.values)
@@ -67,9 +68,9 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
     : null;
   if (intake && identity) {
     const defaults = nonEmpty({ skill_level: intake.values.skill_level, role_title: intake.values.role_title });
-    if (Object.keys(defaults).length > 0) ports.saveRequesterDefaults?.(identity, defaults);
+    if (Object.keys(defaults).length > 0) await ports.saveRequesterDefaults?.(identity, defaults);
     if (input.department.id) {
-      ports.recordIntake?.({
+      await ports.recordIntake?.({
         ...intake.values,
         subsidiary_id: identity.subsidiary_id,
         department_id: input.department.id,
@@ -81,7 +82,7 @@ export function buildLaunchContext(ports: LaunchContextPorts, input: LaunchConte
       });
     }
     // 保存直後の値でブロックを組む (技術レベルが依頼者メモ側にも並ぶため)。
-    requester = ports.findRequester(identity) ?? requester;
+    requester = (await ports.findRequester(identity)) ?? requester;
   }
 
   const corrections = ports.corrections(useCase.id, input.department.subsidiary_id, MAX_LAUNCH_CORRECTIONS);

@@ -62,10 +62,10 @@ export interface BountyReportStore {
 }
 
 export interface BountyReporterStore {
-  find(id: string): BountyReporterRow | null;
-  findByKey(key: BountyReporterKey): BountyReporterRow | null;
-  findOrCreate(key: BountyReporterKey, now?: number): BountyReporterRow;
-  setPublicName(key: BountyReporterKey, publicName: string | null, now?: number): BountyReporterRow;
+  find(id: string): Awaitable<BountyReporterRow | null>;
+  findByKey(key: BountyReporterKey): Awaitable<BountyReporterRow | null>;
+  findOrCreate(key: BountyReporterKey, now?: number): Awaitable<BountyReporterRow>;
+  setPublicName(key: BountyReporterKey, publicName: string | null, now?: number): Awaitable<BountyReporterRow>;
 }
 
 /** 報告できるセッションの見え方。 所属会社と依頼者は session metadata から adapter が読む。 */
@@ -201,7 +201,7 @@ export class BountyIntakeService {
     if (!intakeKey) return { ok: false, error: "client_key_required" };
     // 応答が失われた再送は、 何も書かず同じ報告を返す。 再送時の入力では台帳を変えない。
     const resent = this.deps.reports.findByIntakeKey(intakeKey);
-    if (resent) return { ok: true, created: false, receipt: this.receiptOf(resent) };
+    if (resent) return { ok: true, created: false, receipt: await this.receiptOf(resent) };
 
     const project = checkBountyReportProject({
       code: fields.project,
@@ -225,11 +225,11 @@ export class BountyIntakeService {
     const publicName = actor.value.person ? normalizePublicName(input.publicName) : null;
     if (publicName && !publicName.ok) return { ok: false, error: publicName.error };
 
-    const person = actor.value.person ? this.deps.reporters.findOrCreate(actor.value.person, now) : null;
+    const person = actor.value.person ? await this.deps.reporters.findOrCreate(actor.value.person, now) : null;
     if (actor.value.person && publicName?.ok && publicName.name !== null) {
-      this.deps.reporters.setPublicName(actor.value.person, publicName.name, now);
+      await this.deps.reporters.setPublicName(actor.value.person, publicName.name, now);
     }
-    const recipient = actor.value.recipient ? this.deps.reporters.findOrCreate(actor.value.recipient, now) : null;
+    const recipient = actor.value.recipient ? await this.deps.reporters.findOrCreate(actor.value.recipient, now) : null;
     const { row, created } = this.deps.reports.create({
       subsidiary_id: actor.value.companyId,
       project_code: project.project?.code ?? null,
@@ -247,7 +247,7 @@ export class BountyIntakeService {
       status: initialBountyStatus(fields),
       event_id: event.event?.id ?? null,
     }, { actor_kind: person ? "human" : "ai", actor_id: person?.id ?? actor.value.sessionId }, now);
-    return { ok: true, created, receipt: this.receiptOf(row) };
+    return { ok: true, created, receipt: await this.receiptOf(row) };
   }
 
   /** 取り下げ。 採用前の報告者本人だけ (§9)。 */
@@ -262,7 +262,7 @@ export class BountyIntakeService {
       patch: { withdrawn_at: now },
       event: { kind: "withdrawn", ...allowed.eventActor },
     }, now);
-    return this.changed(allowed.report.id, changed);
+    return await this.changed(allowed.report.id, changed);
   }
 
   /**
@@ -290,22 +290,22 @@ export class BountyIntakeService {
       patch: { what_happened: whatHappened, repro_steps: reproSteps },
       event: { kind: "amended", ...allowed.eventActor },
     }, this.now());
-    return this.changed(allowed.report.id, changed);
+    return await this.changed(allowed.report.id, changed);
   }
 
   /** 公開名を変える。 変えられるのは本人の行だけ (操作者の組がそのまま行の鍵)。 */
-  setPublicName(input: {
+  async setPublicName(input: {
     companyId: string | null;
     platform: Exclude<BountyIntakePlatform, "session">;
     platformUserId: string;
     publicName: string | null;
-  }): BountyPublicNameResult {
+  }): Promise<BountyPublicNameResult> {
     if (input.companyId !== null && this.deps.companyProjects(input.companyId) === null) {
       return { ok: false, error: "unknown_company" };
     }
     const name = normalizePublicName(input.publicName);
     if (!name.ok) return { ok: false, error: name.error };
-    const reporter = this.deps.reporters.setPublicName({
+    const reporter = await this.deps.reporters.setPublicName({
       subsidiary_id: input.companyId,
       platform: input.platform,
       platform_user_id: input.platformUserId,
@@ -318,11 +318,11 @@ export class BountyIntakeService {
   }
 
   /** 受付口へ返す内容 (原文なし)。 */
-  receiptOf(report: BountyReportRow): BountyReceipt {
+  async receiptOf(report: BountyReportRow): Promise<BountyReceipt> {
     // セッションの報告は依頼者 (受取人) の公開名を添える。 人の報告は本人の公開名。
     const named = report.reporter_kind === "person" ? report.reporter_id : report.recipient_reporter_id;
-    const publicName = named ? this.deps.reporters.find(named)?.public_name ?? null : null;
-    const recipient = report.recipient_reporter_id ? this.deps.reporters.find(report.recipient_reporter_id) : null;
+    const publicName = named ? (await this.deps.reporters.find(named))?.public_name ?? null : null;
+    const recipient = report.recipient_reporter_id ? await this.deps.reporters.find(report.recipient_reporter_id) : null;
     return {
       id: report.id,
       status: report.status,
@@ -353,7 +353,7 @@ export class BountyIntakeService {
     if (!actor.ok) return actor;
     const report = this.deps.reports.find(reportId);
     if (!report) return { ok: false, error: "report_not_found" };
-    const person = actor.value.person ? this.deps.reporters.findByKey(actor.value.person) : null;
+    const person = actor.value.person ? await this.deps.reporters.findByKey(actor.value.person) : null;
     const identity: BountyReporterIdentity | null = actor.value.sessionId
       ? { kind: "session", sessionId: actor.value.sessionId }
       : person ? { kind: "person", reporterId: person.id } : null;
@@ -371,10 +371,10 @@ export class BountyIntakeService {
     };
   }
 
-  private changed(reportId: string, changed: boolean): BountyChangeResult {
+  private async changed(reportId: string, changed: boolean): Promise<BountyChangeResult> {
     // CAS に負けた = 判断の後に別の遷移 (仕分けの結果など) が入った。 上書きせず、 呼び出し側へ返す。
     if (!changed) return { ok: false, error: "state_changed" };
-    return { ok: true, receipt: this.receiptOf(this.deps.reports.find(reportId)!) };
+    return { ok: true, receipt: await this.receiptOf(this.deps.reports.find(reportId)!) };
   }
 
   private async resolveActor(actor: BountyActor): Promise<{ ok: true; value: ResolvedActor } | { ok: false; error: BountyIntakeError }> {

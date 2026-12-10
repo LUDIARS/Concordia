@@ -215,14 +215,14 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const subsidiary = new SubsidiaryRepo(db);
   const teams = new TeamsRepo(port);
   const departments = new DepartmentsRepo(port);
-  const useCases = new UseCasesRepo(db);
+  const useCases = new UseCasesRepo(testDbPort(db));
   const useCaseService = new UseCaseService({ repo: useCases });
   const useCaseCorrections = new UseCaseCorrectionsRepo(db);
-  const requesterProfiles = new RequesterProfilesRepo(db);
+  const requesterProfiles = new RequesterProfilesRepo(testDbPort(db));
   const consultationIntakes = new ConsultationIntakesRepo(db);
   const departmentService = new DepartmentService({
     repo: departments,
-    useCases: { isAssignable: (id) => useCases.find(id)?.archived_at === null },
+    useCases: { isAssignable: async (id) => (await useCases.find(id))?.archived_at === null },
     organizations: {
       exists: (subsidiaryId) => subsidiary.find(subsidiaryId) !== null,
       projects: (subsidiaryId) => subsidiary.listProjects(subsidiaryId),
@@ -278,13 +278,13 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
       db,
       safetyClassify: async () => JSON.stringify({ decision: "allow", category: "none" }),
       ...opts.consultApi,
-    }, harnessAudit: new HarnessAuditRepo(db) } : {}),
+    }, harnessAudit: new HarnessAuditRepo(testDbPort(db)) } : {}),
     // 止めた依頼者の印は組織キー予算の鍵の HMAC で持つ (架空の鍵)。
     consultBlocks: new ConsultRequesterBlocksRepo(port, new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }])),
     ...(opts.orgBudget !== undefined
       ? { orgBudget: opts.orgBudget }
       : opts.consultApi ? { orgBudget: await testOrgBudget(port) } : {}),
-    publishedConsultations: new ConsultationPublicationsRepo(db),
+    publishedConsultations: new ConsultationPublicationsRepo(testDbPort(db)),
     spawnTokenCwd: logsDir,
     onTaskflowCompleted: async () => {},
     costOverviewSource: opts.costOverviewSource,

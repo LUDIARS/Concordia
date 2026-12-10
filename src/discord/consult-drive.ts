@@ -12,6 +12,7 @@
  * @implements SPEC-CONSULT-DRIVE-TRANSFER
  */
 
+import type { Awaitable } from "../shared/awaitable.js";
 import { dirname, join } from "node:path";
 import type { ChatInputCommandInteraction } from "discord.js";
 import type { PrivateConsultationRow } from "../db/private-consultations-repo.js";
@@ -25,7 +26,7 @@ export type ConsultDriveSyncResult =
   | { ok: false; error: string };
 
 export interface ConsultDriveDeps {
-  findByChannel(channelId: string): PrivateConsultationRow | null;
+  findByChannel(channelId: string): Awaitable<PrivateConsultationRow | null>;
   guide(input: { consultationId: string; actorUserId: string }): Promise<ConsultDriveGuideResult>;
   link(input: { consultationId: string; actorUserId: string; folder: string }): Promise<ConsultDriveLinkResult>;
   sync(input: { consultationId: string; actorUserId: string }): Promise<ConsultDriveSyncResult>;
@@ -72,7 +73,7 @@ export function formatShareGuide(serviceAccountEmail: string): string {
 }
 
 export async function handleConsultFiles(interaction: ChatInputCommandInteraction, deps: ConsultDriveDeps): Promise<void> {
-  const consultation = interaction.channelId ? deps.findByChannel(interaction.channelId) : null;
+  const consultation = interaction.channelId ? await deps.findByChannel(interaction.channelId) : null;
   if (!consultation) {
     await interaction.reply({ content: "このチャンネルはプライベート相談のチャンネルではありません。", ephemeral: true });
     return;
@@ -116,7 +117,7 @@ async function replyFailure(interaction: ChatInputCommandInteraction, error: str
 }
 
 export async function handleConsultFilesSync(interaction: ChatInputCommandInteraction, deps: ConsultDriveDeps): Promise<void> {
-  const consultation = interaction.channelId ? deps.findByChannel(interaction.channelId) : null;
+  const consultation = interaction.channelId ? await deps.findByChannel(interaction.channelId) : null;
   if (!consultation) {
     await interaction.reply({ content: "このチャンネルはプライベート相談のチャンネルではありません。", ephemeral: true });
     return;

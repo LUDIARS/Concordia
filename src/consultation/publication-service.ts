@@ -61,12 +61,12 @@ export class PublicationService {
   }
 
   /** セッションが出した公開候補を受け付ける。 */
-  propose(input: { sessionId: string; title: unknown; summary: unknown }): Result<{
+  async propose(input: { sessionId: string; title: unknown; summary: unknown }): Promise<Result<{
     publication: ConsultationPublicationRow;
     consultation: PrivateConsultationRow;
     tabulaReady: boolean;
-  }> {
-    const consultation = this.ports.consultations.findBySession(input.sessionId);
+  }>> {
+    const consultation = await this.ports.consultations.findBySession(input.sessionId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     if (consultation.status !== "open") return { ok: false, error: "consultation_not_open" };
     const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -74,17 +74,17 @@ export class PublicationService {
     if (!title || !summary || title.length > MAX_PUBLICATION_TITLE_CHARS || summary.length > MAX_PUBLICATION_SUMMARY_CHARS) {
       return { ok: false, error: "invalid_proposal" };
     }
-    const publication = this.ports.publications.create({ consultation_id: consultation.id, title, summary }, this.now());
+    const publication = await this.ports.publications.create({ consultation_id: consultation.id, title, summary }, this.now());
     return { ok: true, publication, consultation, tabulaReady: this.ports.tabulaConnection() !== null };
   }
 
   /** 閉じた相談の共有の問い (tech-consultation.md §7)。 判定と書き直しは呼び出し側 (Cc) が済ませている。 */
-  proposeOnClose(input: { consultationId: string; title: unknown; summary: unknown }): Result<{
+  async proposeOnClose(input: { consultationId: string; title: unknown; summary: unknown }): Promise<Result<{
     publication: ConsultationPublicationRow;
     consultation: PrivateConsultationRow;
     tabulaReady: boolean;
-  }> {
-    const consultation = this.ports.consultations.find(input.consultationId);
+  }>> {
+    const consultation = await this.ports.consultations.find(input.consultationId);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     if (consultation.status !== "closed") return { ok: false, error: "consultation_not_closed" };
     const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -92,22 +92,22 @@ export class PublicationService {
     if (!title || !summary || title.length > MAX_PUBLICATION_TITLE_CHARS || summary.length > MAX_PUBLICATION_SUMMARY_CHARS) {
       return { ok: false, error: "invalid_proposal" };
     }
-    const publication = this.ports.publications.create({ consultation_id: consultation.id, title, summary }, this.now());
+    const publication = await this.ports.publications.create({ consultation_id: consultation.id, title, summary }, this.now());
     return { ok: true, publication, consultation, tabulaReady: this.ports.tabulaConnection() !== null };
   }
 
   /** 共有の問いに 24 時間反応がなかった (§7)。 「共有しない」として閉じる。 */
-  expire(publicationId: string): Result<{ publication: ConsultationPublicationRow }> {
-    const target = this.target(publicationId);
+  async expire(publicationId: string): Promise<Result<{ publication: ConsultationPublicationRow }>> {
+    const target = await this.target(publicationId);
     if (!target.ok) return target;
-    return this.close(publicationId, "declined", EXPIRED_BY);
+    return await this.close(publicationId, "declined", EXPIRED_BY);
   }
 
   /** 相談者本人が公開する。 editedSummary を渡せば直した文で公開する。 */
   async publish(input: { publicationId: string; actorUserId: string; editedSummary?: string }): Promise<Result<{
     publication: ConsultationPublicationRow;
   }>> {
-    const target = this.target(input.publicationId);
+    const target = await this.target(input.publicationId);
     if (!target.ok) return target;
     if (target.consultation.requester_user_id !== input.actorUserId) return { ok: false, error: "not_requester" };
     const connection = this.ports.tabulaConnection();
@@ -124,10 +124,10 @@ export class PublicationService {
         tags: departmentName ? [CONSULTATION_TAG, departmentName] : [CONSULTATION_TAG],
       });
     } catch (error) {
-      this.ports.publications.recordError(target.publication.id, (error as Error).message.slice(0, 200), this.now());
+      await this.ports.publications.recordError(target.publication.id, (error as Error).message.slice(0, 200), this.now());
       return { ok: false, error: "tabula_failed" };
     }
-    if (!this.ports.publications.markPublished(target.publication.id, {
+    if (!await this.ports.publications.markPublished(target.publication.id, {
       decided_by: input.actorUserId,
       published_text: text,
       tabula_page_id: page.pageId,
@@ -135,47 +135,47 @@ export class PublicationService {
     }, this.now())) {
       return { ok: false, error: "not_proposed" };
     }
-    const publication = this.ports.publications.find(target.publication.id)!;
+    const publication = (await this.ports.publications.find(target.publication.id))!;
     return { ok: true, publication };
   }
 
   /** 本人が「公開しない」を選ぶ。 */
-  decline(publicationId: string, actorUserId: string): Result<{ publication: ConsultationPublicationRow }> {
-    const target = this.target(publicationId);
+  async decline(publicationId: string, actorUserId: string): Promise<Result<{ publication: ConsultationPublicationRow }>> {
+    const target = await this.target(publicationId);
     if (!target.ok) return target;
     if (target.consultation.requester_user_id !== actorUserId) return { ok: false, error: "not_requester" };
-    return this.close(publicationId, "declined", actorUserId);
+    return await this.close(publicationId, "declined", actorUserId);
   }
 
   /** 権限者が候補を取り下げる (公開はできない)。 */
-  withdraw(publicationId: string, actorUserId: string): Result<{ publication: ConsultationPublicationRow }> {
-    const target = this.target(publicationId);
+  async withdraw(publicationId: string, actorUserId: string): Promise<Result<{ publication: ConsultationPublicationRow }>> {
+    const target = await this.target(publicationId);
     if (!target.ok) return target;
-    const isApprover = this.ports.consultations.members(target.consultation.id)
+    const isApprover = (await this.ports.consultations.members(target.consultation.id))
       .some((member) => member.platform_user_id === actorUserId && member.reason === "approver");
     if (!isApprover) return { ok: false, error: "not_approver" };
-    return this.close(publicationId, "withdrawn", actorUserId);
+    return await this.close(publicationId, "withdrawn", actorUserId);
   }
 
-  setCardMessage(publicationId: string, messageId: string): void {
-    this.ports.publications.setCardMessage(publicationId, messageId, this.now());
+  async setCardMessage(publicationId: string, messageId: string): Promise<void> {
+    await this.ports.publications.setCardMessage(publicationId, messageId, this.now());
   }
 
-  private close(publicationId: string, status: "declined" | "withdrawn", actorUserId: string):
-    Result<{ publication: ConsultationPublicationRow }> {
-    if (!this.ports.publications.markClosed(publicationId, status, actorUserId, this.now())) {
+  private async close(publicationId: string, status: "declined" | "withdrawn", actorUserId: string):
+    Promise<Result<{ publication: ConsultationPublicationRow }>> {
+    if (!await this.ports.publications.markClosed(publicationId, status, actorUserId, this.now())) {
       return { ok: false, error: "not_proposed" };
     }
-    return { ok: true, publication: this.ports.publications.find(publicationId)! };
+    return { ok: true, publication: (await this.ports.publications.find(publicationId))! };
   }
 
-  private target(publicationId: string):
-    | { ok: true; publication: ConsultationPublicationRow; consultation: PrivateConsultationRow }
-    | { ok: false; error: PublicationError } {
-    const publication = this.ports.publications.find(publicationId);
+  private async target(publicationId: string):
+    Promise<| { ok: true; publication: ConsultationPublicationRow; consultation: PrivateConsultationRow }
+    | { ok: false; error: PublicationError }> {
+    const publication = await this.ports.publications.find(publicationId);
     if (!publication) return { ok: false, error: "publication_not_found" };
     if (publication.status !== "proposed") return { ok: false, error: "not_proposed" };
-    const consultation = this.ports.consultations.find(publication.consultation_id);
+    const consultation = await this.ports.consultations.find(publication.consultation_id);
     if (!consultation) return { ok: false, error: "consultation_not_found" };
     return { ok: true, publication, consultation };
   }

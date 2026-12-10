@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { BountyIntakeService, type BountySessionView } from "../bounty/intake-service.js";
 import { BountyReportersRepo } from "../db/bounty-reporters-repo.js";
 import { BountyReportsRepo } from "../db/bounty-reports-repo.js";
@@ -19,7 +19,7 @@ function makeApp() {
   ]);
   const intake = new BountyIntakeService({
     reports,
-    reporters: new BountyReportersRepo(db),
+    reporters: new BountyReportersRepo(testDbPort(db)),
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "At", project: "Actio" }],
     companyProjects: (companyId) => (companyId === "sub_a" ? ["Actio"] : null),
     session: (id) => sessions.get(id) ?? null,

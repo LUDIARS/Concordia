@@ -33,7 +33,7 @@ export interface DepartmentOrganizationPort {
 
 /** 部署が参照できるユースケースか (存在して廃止されていない)。 */
 export interface DepartmentUseCasePort {
-  isAssignable(useCaseId: string): boolean;
+  isAssignable(useCaseId: string): Awaitable<boolean>;
 }
 
 export interface DepartmentChange {
@@ -95,7 +95,7 @@ export class DepartmentService {
     if ("error" in settings) return settings;
     const scope = this.checkProjects(organizationId, settings.projects);
     if (scope) return scope;
-    const useCase = this.checkUseCase(request.use_case_id);
+    const useCase = await this.checkUseCase(request.use_case_id);
     if (useCase) return useCase;
     if (await this.deps.repo.findBySlug(organizationId, request.slug)) {
       return { ok: false, error: "department_slug_taken" };
@@ -127,7 +127,7 @@ export class DepartmentService {
       if (scope) return scope;
       settings = parsed;
     }
-    const useCase = this.checkUseCase(request.use_case_id);
+    const useCase = await this.checkUseCase(request.use_case_id);
     if (useCase) return useCase;
     if (request.slug && request.slug !== current.slug) {
       const holder = await this.deps.repo.findBySlug(current.subsidiary_id, request.slug);
@@ -163,9 +163,9 @@ export class DepartmentService {
     return { ok: false, error: "invalid_department_settings", detail: parsed.error.issues.map((issue) => issue.message).join("; ") };
   }
 
-  private checkUseCase(useCaseId: string | null | undefined): Failure | null {
+  private async checkUseCase(useCaseId: string | null | undefined): Promise<Failure | null> {
     if (!useCaseId) return null;
-    if (this.deps.useCases?.isAssignable(useCaseId) === true) return null;
+    if ((await this.deps.useCases?.isAssignable(useCaseId)) === true) return null;
     return { ok: false, error: "use_case_not_assignable" };
   }
 

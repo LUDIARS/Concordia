@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { BountyEventService } from "../bounty/event-service.js";
 import { BountyIntakeService } from "../bounty/intake-service.js";
 import { BountyEventsRepo } from "../db/bounty-events-repo.js";
@@ -18,7 +18,7 @@ function setup() {
   let now = T0;
   const events = new BountyEventService({ events: new BountyEventsRepo(db), projectCodes: () => ["Cc", "At"], now: () => now });
   const reports = new BountyReportsRepo(db);
-  const reporters = new BountyReportersRepo(db);
+  const reporters = new BountyReportersRepo(testDbPort(db));
   const intake = new BountyIntakeService({
     reports, reporters,
     projects: () => [{ code: "Cc", project: "Concordia" }, { code: "At", project: "Actio" }],

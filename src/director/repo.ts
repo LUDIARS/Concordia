@@ -1,4 +1,6 @@
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "../db/port/types.js";
+import { queryOne } from "../db/port/db-port.js";
+import { inWriteTransaction } from "../db/port/write-transaction.js";
 import type { GeniusCard } from "../inquiry/genius-client.js";
 import type {
   DirectorCase,
@@ -42,57 +44,52 @@ interface DirectorDecisionRow {
 }
 
 export class DirectorRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  createCase(input: DirectorCase, steps: DirectorStep[]): DirectorCaseDetail {
-    const create = this.db.transaction(() => {
-      this.db.prepare(`
+  async createCase(input: DirectorCase, steps: DirectorStep[]): Promise<DirectorCaseDetail> {
+    await inWriteTransaction(this.db, async (tx) => {
+      const repo = new DirectorRepo(tx);
+      await tx.exec(`
         INSERT INTO director_cases(id, title, goal, project, session_id, team_id, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(input.id, input.title, input.goal, input.project, input.session_id, input.team_id, input.created_at, input.updated_at);
-      for (const step of steps) this.insertStepRow(step);
+      `, [input.id, input.title, input.goal, input.project, input.session_id, input.team_id, input.created_at, input.updated_at]);
+      for (const step of steps) await repo.insertStepRow(step);
     });
-    create();
     return { case: input, steps, decisions: [] };
   }
 
   /** director_steps への行追加の単一実装 (createCase / appendStep が共有する)。 */
-  private insertStepRow(step: DirectorStep): void {
-    this.db.prepare(`
+  private async insertStepRow(step: DirectorStep): Promise<void> {
+    await this.db.exec(`
       INSERT INTO director_steps(
         id, case_id, sequence, kind, title, status, task_path, delegation_run_id,
         local_pr_id, confirm_run_id, handoff_note, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      step.id, step.case_id, step.sequence, step.kind, step.title, step.status, step.task_path,
+    `, [step.id, step.case_id, step.sequence, step.kind, step.title, step.status, step.task_path,
       step.delegation_run_id, step.local_pr_id, step.confirm_run_id, step.handoff_note,
-      step.created_at, step.updated_at,
-    );
+      step.created_at, step.updated_at]);
   }
 
   /**
    * 既存 case への step 追加 (spec/feature/director-workflow.md §3)。
    * sequence は transaction 内で末尾採番する (入力型に持たせない)。
    */
-  appendStep(step: Omit<DirectorStep, "sequence">): DirectorStep | null {
-    const append = this.db.transaction(() => {
-      if (!this.findCase(step.case_id)) return null;
-      const next = (this.db.prepare(
-        `SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM director_steps WHERE case_id = ?`,
-      ).get(step.case_id) as { next: number }).next;
+  async appendStep(step: Omit<DirectorStep, "sequence">): Promise<DirectorStep | null> {
+    return await inWriteTransaction(this.db, async (tx) => {
+      const repo = new DirectorRepo(tx);
+      if (!await repo.findCase(step.case_id)) return null;
+      const next = (await queryOne<{ next: number }>(tx, `SELECT COALESCE(MAX(sequence), 0) + 1 AS next FROM director_steps WHERE case_id = ?`, [step.case_id]))!.next;
       const resolved: DirectorStep = { ...step, sequence: next };
-      this.insertStepRow(resolved);
-      this.db.prepare(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`)
-        .run(resolved.updated_at, resolved.case_id);
+      await repo.insertStepRow(resolved);
+      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [resolved.updated_at, resolved.case_id]);
       return resolved;
     });
-    return append();
   }
 
-  findCase(id: string): DirectorCase | null {
-    const row = this.db.prepare(`
+  async findCase(id: string): Promise<DirectorCase | null> {
+    const row = await queryOne<DirectorCaseRow>(this.db, `
       SELECT id, title, goal, project, session_id, team_id, created_at, updated_at FROM director_cases WHERE id = ?
-    `).get(id) as DirectorCaseRow | undefined;
+    `, [id]);
     return row ?? null;
   }
 
@@ -100,48 +97,48 @@ export class DirectorRepo {
    * 目標面に出している状態カードの所在。 更新するために覚えておく
    * (毎回新規投稿すると同じ内容で面が埋まる)。
    */
-  findStatusCard(caseId: string): { channelId: string; messageId: string } | null {
-    const row = this.db.prepare(`
+  async findStatusCard(caseId: string): Promise<{ channelId: string; messageId: string } | null> {
+    const row = await queryOne<{ channelId: string | null; messageId: string | null }>(this.db, `
       SELECT status_card_channel_id AS channelId, status_card_message_id AS messageId
         FROM director_cases WHERE id = ?
-    `).get(caseId) as { channelId: string | null; messageId: string | null } | undefined;
+    `, [caseId]);
     if (!row?.channelId || !row.messageId) return null;
     return { channelId: row.channelId, messageId: row.messageId };
   }
 
   /** null を渡すと所在を忘れる (カードが消えていた場合、 次は新規投稿になる)。 */
-  rememberStatusCard(caseId: string, card: { channelId: string; messageId: string } | null): void {
-    this.db.prepare(`
+  async rememberStatusCard(caseId: string, card: { channelId: string; messageId: string } | null): Promise<void> {
+    await this.db.exec(`
       UPDATE director_cases SET status_card_channel_id = ?, status_card_message_id = ? WHERE id = ?
-    `).run(card?.channelId ?? null, card?.messageId ?? null, caseId);
+    `, [card?.channelId ?? null, card?.messageId ?? null, caseId]);
   }
 
   /** kanban / 一覧用。 team 指定で絞り、 未指定なら全件を更新順で返す。 */
-  listCases(filter: { teamId?: string; limit?: number } = {}): DirectorCase[] {
+  async listCases(filter: { teamId?: string; limit?: number } = {}): Promise<DirectorCase[]> {
     const limit = Math.min(Math.max(filter.limit ?? 200, 1), 500);
     if (filter.teamId) {
-      return this.db.prepare(`
+      return await this.db.query<DirectorCaseRow>(`
         SELECT id, title, goal, project, session_id, team_id, created_at, updated_at
         FROM director_cases WHERE team_id = ? ORDER BY updated_at DESC LIMIT ?
-      `).all(filter.teamId, limit) as DirectorCaseRow[];
+      `, [filter.teamId, limit]);
     }
-    return this.db.prepare(`
+    return await this.db.query<DirectorCaseRow>(`
       SELECT id, title, goal, project, session_id, team_id, created_at, updated_at
       FROM director_cases ORDER BY updated_at DESC LIMIT ?
-    `).all(limit) as DirectorCaseRow[];
+    `, [limit]);
   }
 
   /**
    * kanban 用 read model。case と step を件数に依存しない 2 クエリで取得する。
    * @implements spec/feature/director-goal-flow.md 受け入れ基準 4
    */
-  listCasesWithSteps(
+  async listCasesWithSteps(
     filter: { teamId?: string; limit?: number } = {},
-  ): Array<{ case: DirectorCase; steps: DirectorStepSummary[] }> {
-    const cases = this.listCases(filter);
+  ): Promise<Array<{ case: DirectorCase; steps: DirectorStepSummary[] }>> {
+    const cases = await this.listCases(filter);
     if (cases.length === 0) return [];
     const placeholders = cases.map(() => "?").join(", ");
-    const steps = this.db.prepare(`
+    const steps = await this.db.query<DirectorStepSummaryRow>(`
       SELECT s.id, s.case_id, s.sequence, s.kind, s.title, s.status,
              CASE
                WHEN s.status != 'blocked' THEN NULL
@@ -167,7 +164,7 @@ export class DirectorRepo {
         FROM director_steps s
        WHERE s.case_id IN (${placeholders})
        ORDER BY s.case_id, s.sequence ASC
-    `).all(...cases.map((row) => row.id)) as DirectorStepSummaryRow[];
+    `, [...cases.map((row) => row.id)]);
     const stepsByCase = new Map<string, DirectorStepSummary[]>();
     for (const step of steps) {
       const grouped = stepsByCase.get(step.case_id) ?? [];
@@ -188,16 +185,14 @@ export class DirectorRepo {
    * 課題スカウト向け。既存 case / step を更新せずに観測 signal だけを集約する。
    * @implements spec/feature/director-issue-scout.md §1
    */
-  issueSignals(input: {
+  async issueSignals(input: {
     teamId: string;
     days: number;
     now: number;
     maxRunsPerCase: number;
-  }): DirectorIssueSignalRows {
-    const caseCount = (this.db.prepare(
-      "SELECT COUNT(*) AS count FROM director_cases WHERE team_id = ?",
-    ).get(input.teamId) as { count: number }).count;
-    const blockedSteps = this.db.prepare(`
+  }): Promise<DirectorIssueSignalRows> {
+    const caseCount = (await queryOne<{ count: number }>(this.db, "SELECT COUNT(*) AS count FROM director_cases WHERE team_id = ?", [input.teamId]))!.count;
+    const blockedSteps = await this.db.query<DirectorIssueSignals["blocked_steps"][number]>(`
       SELECT c.id AS case_id, c.title AS case_title, s.id AS step_id, s.title AS step_title,
              CASE
                WHEN s.delegation_run_id IS NOT NULL
@@ -215,9 +210,9 @@ export class DirectorRepo {
         FROM director_cases c JOIN director_steps s ON s.case_id = c.id
        WHERE c.team_id = ? AND s.status = 'blocked'
        ORDER BY s.updated_at DESC
-    `).all(input.teamId) as DirectorIssueSignals["blocked_steps"];
+    `, [input.teamId]);
     const staleBefore = input.now - input.days * 86_400_000 / 2;
-    const stalledCases = this.db.prepare(`
+    const stalledCases = await this.db.query<DirectorIssueSignals["stalled_cases"][number]>(`
       SELECT c.id AS case_id, c.title, c.updated_at
         FROM director_cases c
        WHERE c.team_id = ? AND c.updated_at < ?
@@ -226,15 +221,15 @@ export class DirectorRepo {
             WHERE s.case_id = c.id AND s.status NOT IN ('completed', 'cancelled')
          )
        ORDER BY c.updated_at ASC
-    `).all(input.teamId, staleBefore) as DirectorIssueSignals["stalled_cases"];
-    const exhaustedCases = this.db.prepare(`
+    `, [input.teamId, staleBefore]);
+    const exhaustedCases = await this.db.query<DirectorIssueSignals["budget_exhausted_cases"][number]>(`
       SELECT c.id AS case_id, c.title, COUNT(s.id) AS launched
         FROM director_cases c JOIN director_steps s ON s.case_id = c.id
        WHERE c.team_id = ? AND s.delegation_run_id IS NOT NULL
        GROUP BY c.id, c.title
       HAVING COUNT(s.id) >= ?
        ORDER BY launched DESC, c.updated_at ASC
-    `).all(input.teamId, input.maxRunsPerCase) as DirectorIssueSignals["budget_exhausted_cases"];
+    `, [input.teamId, input.maxRunsPerCase]);
     return {
       blocked_steps: blockedSteps,
       stalled_cases: stalledCases,
@@ -243,41 +238,41 @@ export class DirectorRepo {
     };
   }
 
-  findLatestCaseForSession(sessionId: string): DirectorCase | null {
-    return (this.db.prepare(`
+  async findLatestCaseForSession(sessionId: string): Promise<DirectorCase | null> {
+    return (await queryOne<DirectorCaseRow>(this.db, `
       SELECT id, title, goal, project, session_id, team_id, created_at, updated_at
       FROM director_cases WHERE session_id = ? ORDER BY updated_at DESC LIMIT 1
-    `).get(sessionId) as DirectorCaseRow | undefined) ?? null;
+    `, [sessionId])) ?? null;
   }
 
-  findCaseDetail(id: string): DirectorCaseDetail | null {
-    const found = this.findCase(id);
+  async findCaseDetail(id: string): Promise<DirectorCaseDetail | null> {
+    const found = await this.findCase(id);
     if (!found) return null;
     return {
       case: found,
-      steps: this.listSteps(id),
-      decisions: this.listDecisions(id),
+      steps: await this.listSteps(id),
+      decisions: await this.listDecisions(id),
     };
   }
 
-  findStep(id: string): DirectorStep | null {
-    const row = this.db.prepare(`
+  async findStep(id: string): Promise<DirectorStep | null> {
+    const row = await queryOne<DirectorStepRow>(this.db, `
       SELECT id, case_id, sequence, kind, title, status, task_path, delegation_run_id,
              local_pr_id, confirm_run_id, handoff_note, created_at, updated_at
         FROM director_steps WHERE id = ?
-    `).get(id) as DirectorStepRow | undefined;
+    `, [id]);
     return row ?? null;
   }
 
-  listSteps(caseId: string): DirectorStep[] {
-    return this.db.prepare(`
+  async listSteps(caseId: string): Promise<DirectorStep[]> {
+    return await this.db.query<DirectorStepRow>(`
       SELECT id, case_id, sequence, kind, title, status, task_path, delegation_run_id,
              local_pr_id, confirm_run_id, handoff_note, created_at, updated_at
         FROM director_steps WHERE case_id = ? ORDER BY sequence ASC
-    `).all(caseId) as DirectorStepRow[];
+    `, [caseId]);
   }
 
-  updateStepStatus(input: {
+  async updateStepStatus(input: {
     id: string;
     status: DirectorStepStatus;
     handoff_note: string | null | undefined;
@@ -285,53 +280,51 @@ export class DirectorRepo {
     /** 巡回など read→write 経路の競合防止。未指定なら従来どおり無条件更新。 */
     expected_status?: DirectorStepStatus;
     plan_answer?: { decisionId: string; answer: string };
-  }): DirectorStep | null {
-    const update = this.db.transaction(() => {
-      const existing = this.findStep(input.id);
+  }): Promise<DirectorStep | null> {
+    return await inWriteTransaction(this.db, async (tx) => {
+      const repo = new DirectorRepo(tx);
+      const existing = await repo.findStep(input.id);
       if (!existing) return null;
       const note = input.handoff_note === undefined ? existing.handoff_note : input.handoff_note;
       const updated = input.expected_status === undefined
-        ? this.db.prepare(`
+        ? (await tx.exec(`
             UPDATE director_steps SET status = ?, handoff_note = ?, updated_at = ? WHERE id = ?
-          `).run(input.status, note, input.updated_at, input.id)
-        : this.db.prepare(`
+          `, [input.status, note, input.updated_at, input.id]))
+        : (await tx.exec(`
             UPDATE director_steps SET status = ?, handoff_note = ?, updated_at = ?
              WHERE id = ? AND status = ?
-          `).run(input.status, note, input.updated_at, input.id, input.expected_status);
+          `, [input.status, note, input.updated_at, input.id, input.expected_status]));
       if (updated.changes !== 1) return null;
       if (input.plan_answer) {
-        const answered = this.db.prepare(`UPDATE director_decisions SET human_answer = ?, human_answered_at = ?
-          WHERE id = ? AND step_id = ? AND plan_version IS NOT NULL AND human_answered_at IS NULL`)
-          .run(input.plan_answer.answer, input.updated_at, input.plan_answer.decisionId, input.id);
+        const answered = await tx.exec(`UPDATE director_decisions SET human_answer = ?, human_answered_at = ?
+          WHERE id = ? AND step_id = ? AND plan_version IS NOT NULL AND human_answered_at IS NULL`, [input.plan_answer.answer, input.updated_at, input.plan_answer.decisionId, input.id]);
         if (answered.changes !== 1) throw new Error("Plan answer changed before persistence");
       }
-      this.db.prepare(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`)
-        .run(input.updated_at, existing.case_id);
+      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.updated_at, existing.case_id]);
       return { ...existing, status: input.status, handoff_note: note, updated_at: input.updated_at };
     });
-    return update();
   }
 
   /**
    * 巡回起動の記録: step へ委託 run の参照を焼き、active にする
    * (spec/feature/director-patrol.md §1.2)。run の状態は複製しない。
    */
-  assignStepRun(input: {
+  async assignStepRun(input: {
     id: string;
     delegation_run_id: string;
     updated_at: number;
     expected_status: "pending";
-  }): DirectorStep | null {
-    const update = this.db.transaction(() => {
-      const existing = this.findStep(input.id);
+  }): Promise<DirectorStep | null> {
+    return await inWriteTransaction(this.db, async (tx) => {
+      const repo = new DirectorRepo(tx);
+      const existing = await repo.findStep(input.id);
       if (!existing) return null;
-      const updated = this.db.prepare(`
+      const updated = await tx.exec(`
         UPDATE director_steps SET delegation_run_id = ?, status = 'active', updated_at = ?
          WHERE id = ? AND status = ? AND delegation_run_id IS NULL
-      `).run(input.delegation_run_id, input.updated_at, input.id, input.expected_status);
+      `, [input.delegation_run_id, input.updated_at, input.id, input.expected_status]);
       if (updated.changes !== 1) return null;
-      this.db.prepare(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`)
-        .run(input.updated_at, existing.case_id);
+      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.updated_at, existing.case_id]);
       return {
         ...existing,
         delegation_run_id: input.delegation_run_id,
@@ -339,64 +332,57 @@ export class DirectorRepo {
         updated_at: input.updated_at,
       };
     });
-    return update();
   }
 
-  createDecision(input: DirectorDecisionRecord): DirectorDecisionRecord {
+  async createDecision(input: DirectorDecisionRecord): Promise<DirectorDecisionRecord> {
     // Genius は外部サービス境界なので、既知フィールドだけを監査保存・API 応答へ通す。
     // 構文上は JSON 化できても契約外の内部フィールドをそのまま永続化しない。
     const geniusCards = readCards(JSON.stringify(input.genius_cards));
-    const create = this.db.transaction(() => {
-      this.db.prepare(`
+    await inWriteTransaction(this.db, async (tx) => {
+      await tx.exec(`
         INSERT INTO director_decisions(
           id, case_id, step_id, kind, question, facts_json, options_json, impact, decision,
           instruction, genius_available, genius_cards_json, created_at, plan_version, plan_md_ref
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        input.id, input.case_id, input.step_id, input.kind, input.question,
+      `, [input.id, input.case_id, input.step_id, input.kind, input.question,
         JSON.stringify(input.facts), JSON.stringify(input.options), input.impact, input.decision,
-        input.instruction, input.genius_available ? 1 : 0, JSON.stringify(geniusCards), input.created_at, input.plan_version ?? null, input.plan_md_ref ?? null,
-      );
+        input.instruction, input.genius_available ? 1 : 0, JSON.stringify(geniusCards), input.created_at, input.plan_version ?? null, input.plan_md_ref ?? null]);
       // 判断の追加も case の監査履歴を変更する。step 遷移を伴わない proceed / self_judge
       // でも read model の更新時刻が進むよう、同じ transaction で case を touch する。
-      this.db.prepare(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`)
-        .run(input.created_at, input.case_id);
+      await tx.exec(`UPDATE director_cases SET updated_at = MAX(updated_at, ?) WHERE id = ?`, [input.created_at, input.case_id]);
     });
-    create();
     return { ...input, genius_cards: geniusCards };
   }
 
-  listDecisions(caseId: string): DirectorDecisionRecord[] {
-    const rows = this.db.prepare(`
+  async listDecisions(caseId: string): Promise<DirectorDecisionRecord[]> {
+    const rows = await this.db.query<DirectorDecisionRow>(`
       SELECT ${DECISION_COLUMNS}
         FROM director_decisions WHERE case_id = ? ORDER BY audit_sequence ASC
-    `).all(caseId) as DirectorDecisionRow[];
+    `, [caseId]);
     return rows.map(toDecisionRecord);
   }
 
   /** ask_human 束ねカード投稿後、載せた decision へカード id を刻む (回答マッピングの正本)。 */
-  assignPendingQuestion(decisionIds: readonly string[], pendingQuestionId: number): void {
-    const update = this.db.prepare(`
-      UPDATE director_decisions SET pending_question_id = ? WHERE id = ?
-    `);
-    const assign = this.db.transaction(() => {
-      for (const id of decisionIds) update.run(pendingQuestionId, id);
+  assignPendingQuestion(decisionIds: readonly string[], pendingQuestionId: number): Promise<void> {
+    return inWriteTransaction(this.db, async (tx) => {
+      for (const id of decisionIds) {
+        await tx.exec("UPDATE director_decisions SET pending_question_id = ? WHERE id = ?", [pendingQuestionId, id]);
+      }
     });
-    assign();
   }
 
   /** 設問カード 1 枚に束ねられた decision 群を投稿時と同じ順序 (audit_sequence) で返す。 */
-  listDecisionsByPendingQuestion(pendingQuestionId: number): DirectorDecisionRecord[] {
-    const rows = this.db.prepare(`
+  async listDecisionsByPendingQuestion(pendingQuestionId: number): Promise<DirectorDecisionRecord[]> {
+    const rows = await this.db.query<DirectorDecisionRow>(`
       SELECT ${DECISION_COLUMNS}
         FROM director_decisions WHERE pending_question_id = ? ORDER BY audit_sequence ASC
-    `).all(pendingQuestionId) as DirectorDecisionRow[];
+    `, [pendingQuestionId]);
     return rows.map(toDecisionRecord);
   }
 
   /** 停止や flush 失敗の後に回収する、未投稿の Decision Request 由来 ask_human。 */
-  listUnpostedAskHumanDecisions(): DirectorDecisionRecord[] {
-    const rows = this.db.prepare(`
+  async listUnpostedAskHumanDecisions(): Promise<DirectorDecisionRecord[]> {
+    const rows = await this.db.query<DirectorDecisionRow>(`
       SELECT ${DECISION_COLUMNS}
         FROM director_decisions
        WHERE decision = 'ask_human'
@@ -404,13 +390,13 @@ export class DirectorRepo {
          AND pending_question_id IS NULL
          AND human_answered_at IS NULL
        ORDER BY audit_sequence ASC
-    `).all() as DirectorDecisionRow[];
+    `);
     return rows.map(toDecisionRecord);
   }
 
   /** question は回答済みだが decision 反映前に停止した場合の再適用候補。 */
-  listPendingQuestionIdsAwaitingAnswerApplication(): number[] {
-    const rows = this.db.prepare(`
+  async listPendingQuestionIdsAwaitingAnswerApplication(): Promise<number[]> {
+    const rows = await this.db.query<{ pending_question_id: number }>(`
       SELECT DISTINCT pending_question_id
         FROM director_decisions
        WHERE decision = 'ask_human'
@@ -418,13 +404,13 @@ export class DirectorRepo {
          AND pending_question_id IS NOT NULL
          AND human_answered_at IS NULL
        ORDER BY pending_question_id ASC
-    `).all() as Array<{ pending_question_id: number }>;
+    `);
     return rows.map((row) => row.pending_question_id);
   }
 
   /** plan 提出分を除き、step に未回答の人間判断が残っているか。 */
-  hasUnansweredAskHumanDecisions(stepId: string): boolean {
-    const row = this.db.prepare(`
+  async hasUnansweredAskHumanDecisions(stepId: string): Promise<boolean> {
+    const row = await queryOne(this.db, `
       SELECT 1
         FROM director_decisions
        WHERE step_id = ?
@@ -432,16 +418,16 @@ export class DirectorRepo {
          AND plan_version IS NULL
          AND human_answered_at IS NULL
        LIMIT 1
-    `).get(stepId);
-    return row !== undefined;
+    `, [stepId]);
+    return row !== null;
   }
 
   /** 人間の回答を監査保存する。既回答は上書きしない (最初の回答が正)。 */
-  recordHumanAnswer(decisionId: string, answer: string, answeredAt: number): boolean {
-    const info = this.db.prepare(`
+  async recordHumanAnswer(decisionId: string, answer: string, answeredAt: number): Promise<boolean> {
+    const info = await this.db.exec(`
       UPDATE director_decisions SET human_answer = ?, human_answered_at = ?
        WHERE id = ? AND human_answered_at IS NULL
-    `).run(answer, answeredAt, decisionId);
+    `, [answer, answeredAt, decisionId]);
     return info.changes > 0;
   }
 
@@ -452,8 +438,8 @@ export class DirectorRepo {
    * {@link hasUnansweredAskHumanDecisions} と違い、停滞のように step を特定できない
    * 事由でも判定できる必要があるため case で引く。
    */
-  hasUnansweredAskHumanDecisionsForCase(caseId: string): boolean {
-    const row = this.db.prepare(`
+  async hasUnansweredAskHumanDecisionsForCase(caseId: string): Promise<boolean> {
+    const row = await queryOne(this.db, `
       SELECT 1
         FROM director_decisions
        WHERE case_id = ?
@@ -461,15 +447,13 @@ export class DirectorRepo {
          AND plan_version IS NULL
          AND human_answered_at IS NULL
        LIMIT 1
-    `).get(caseId);
-    return row !== undefined;
+    `, [caseId]);
+    return row !== null;
   }
 
   /** 連続停滞 tick 数。未知の case は 0 (停滞していない扱い)。 */
-  getStallTicks(caseId: string): number {
-    const row = this.db.prepare(
-      "SELECT stall_ticks FROM director_cases WHERE id = ?",
-    ).get(caseId) as { stall_ticks: number } | undefined;
+  async getStallTicks(caseId: string): Promise<number> {
+    const row = await queryOne<{ stall_ticks: number }>(this.db, "SELECT stall_ticks FROM director_cases WHERE id = ?", [caseId]);
     return row?.stall_ticks ?? 0;
   }
 
@@ -479,9 +463,8 @@ export class DirectorRepo {
    * `updated_at` は触らない。これは巡回の内部カウンタであって case の前進ではなく、
    * 更新すると listCases の並び (updated_at DESC) が「動いている case」に見えてしまう。
    */
-  setStallTicks(caseId: string, ticks: number): void {
-    this.db.prepare("UPDATE director_cases SET stall_ticks = ? WHERE id = ?")
-      .run(Math.max(0, Math.trunc(ticks)), caseId);
+  async setStallTicks(caseId: string, ticks: number): Promise<void> {
+    await this.db.exec("UPDATE director_cases SET stall_ticks = ? WHERE id = ?", [Math.max(0, Math.trunc(ticks)), caseId]);
   }
 }
 

@@ -31,9 +31,9 @@ describe("postTeamCard", () => {
   it("面が解決できたら embed を投稿する", async () => {
     const { deps, send } = makeDeps();
 
-    await expect(postTeamCard(deps, INPUT)).resolves.toBe(true);
+    await expect(postTeamCard(deps, { ...INPUT, body: "@everyone <@123> <@&456>" })).resolves.toBe(true);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toMatchObject({ allowedMentions: { parse: [] } });
+    expect(send.mock.calls[0][0].allowedMentions).toEqual({ parse: [] });
   });
 
   it("面が未プロビジョニングなら投稿せず false", async () => {

@@ -6,6 +6,8 @@
   "membership": [
     { "pathPattern": "(^|/)src/team-channel-layout/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/team-role-assignments/.*\\.ts$" },
+    { "pathPattern": "(^|/)src/team-goal-announcements/.*\\.ts$" },
+    { "pathPattern": "(^|/)src/db/team-goal-announcement[^/]*\\.ts$" },
     { "pathPattern": "(^|/)src/(api|db)/team-role-assignment[^/]*\\.ts$" },
     { "pathPattern": "(^|/)src/api/(chat-read-models|monitor-read-model)(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/meeting-links/.*\\.ts$" },
@@ -76,6 +78,7 @@
   "mechanics": [
     "team-extra-channels (CC-TEAM-EXTRA-01/02): 追加チャンネルはチーム面に登録せず監視対象外とし、設定から外しても削除しない",
     "team-role-member-tags (CC-TEAM-ROLE-03): 所属会社の Discord 表示名を照合し、安全な登録済みロールの候補を決める",
+    "team-goal-announcement (CC-TEAM-GOAL-01/02): 登録済みの目標面で単一チームのロールに告知し、依頼単位で配信結果を保持する",
     "forum-surface",
     "interaction-dispatch",
     "test-forum-controls"

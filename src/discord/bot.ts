@@ -190,6 +190,7 @@ import { recordPlanCardMessageId, recordQuestionCardMessageId } from "./phase-in
 import { ensureTeamDiscordLayout } from "./team-provision.js";
 import type { TeamRoleGuildDirectory } from "./team-role-assignment-guild.js";
 import type { AssignTeamRole } from "../team-role-assignments/assign.js";
+import { createGoalDeliveryStore } from "../db/team-goal-announcement-repo.js";
 import { postTeamAuditCard } from "./team-audit-card.js";
 import { postTeamCard } from "./team-post-card.js";
 import { resolveTeamCardChannel, type TeamCardKind } from "../shared/team-card-routing.js";
@@ -749,6 +750,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
   const measuredHandleIngressMessage = instrumentDiscord("ingressMessage", handleIngressMessage);
   const ingressDirectorRepo = new DirectorRepo(deps.dbPort);
   const teamsRepo = new TeamsRepo(deps.dbPort);
+  const goalDeliveryStore = createGoalDeliveryStore(deps.dbPort);
   // 自社のチームの写し。 同期の振り分けは写しを、 await できる所は ownsNow を使う。
   const teamOwnership = createTeamOwnershipSnapshot(teamsRepo, subsidiaryId);
   const teamOwnedByRuntime = (teamId: string | null | undefined): boolean => teamOwnership.owns(teamId);
@@ -2801,6 +2803,10 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       // `/spawn` の team 候補・チャンネル起点のチーム帰属・task 候補の供給元。
       teams: teamsRepo,
       assignTeamRole: deps.teamRoleAssignments?.assign,
+      teamGoalAnnouncements: {
+        store: goalDeliveryStore,
+        isActive: () => !gatewayClosed && !stopping && client.isReady() && activeGuild === interaction.guild,
+      },
       memoria: spawnTaskSource,
       revisor: deps.revisor,
       answerQuestion: deps.answerQuestion,

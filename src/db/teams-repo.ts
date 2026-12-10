@@ -226,6 +226,14 @@ export class TeamsRepo {
     return row?.channel_id ?? null;
   }
 
+  /** 同じ channel が他チーム・他の面に登録されていないことを確かめる。 */
+  async hasExclusiveSurfaceChannel(teamId: string, surface: string, channelId: string): Promise<boolean> {
+    const rows = await this.db.query<{ team_id: string; surface: string }>(
+      "SELECT team_id, surface FROM team_surfaces WHERE channel_id = ? LIMIT 2", [channelId],
+    );
+    return rows.length === 1 && rows[0]?.team_id === teamId && rows[0]?.surface === surface;
+  }
+
   /** ある種類の面 (surface) を持つチームと、 その面の channel・チームのカテゴリ・所有会社の一覧。 */
   async listSurfaceBindings(surface: string): Promise<TeamSurfaceBinding[]> {
     return this.db.query<TeamSurfaceBinding>(`

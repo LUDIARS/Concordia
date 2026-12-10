@@ -33,6 +33,7 @@ import { profileDataPurgeMigration } from "./profile-data-purge-migration.js";
 import { teamDiscussionLinkCacheMigration } from "./team-discussion-link-cache-migration.js";
 import { teamDiscussionDailyMigration } from "./team-discussion-daily-migration.js";
 import { hideoutMigration } from "./hideout-migration.js";
+import { teamGoalAnnouncementMigration } from "./team-goal-announcement-migration.js";
 import { teamDiscussionAnswerMigration } from "./team-discussion-answer-migration.js";
 import { consultIntakeMigration } from "./consult-intake-migration.js";
 import { orgBudgetMigration } from "./org-budget-migration.js";
@@ -40,7 +41,7 @@ import { consultRequesterBlockMarksMigration } from "./consult-requester-block-m
 import { legacyBudgetRetirementMigration } from "./legacy-budget-retirement-migration.js";
 import { firstUseTablesMigration } from "./first-use-tables-migration.js";
 
-export const SCHEMA_VERSION = 181;
+export const SCHEMA_VERSION = 182;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3970,6 +3971,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   consultRequesterBlockMarksMigration,
   legacyBudgetRetirementMigration,
   firstUseTablesMigration,
+  teamGoalAnnouncementMigration,
 ];
 
 /**

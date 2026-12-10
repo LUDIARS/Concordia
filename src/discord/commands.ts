@@ -62,6 +62,7 @@ import {
 import { isSubsidiaryAllowedCommand, isSubsidiaryAllowedInteraction, isSubsidiaryOnlyCommand } from "./subsidiary-scope.js";
 import patrolCommand from "./commands/patrol.js";
 import teamRoleCommand from "./commands/team-role.js";
+import teamGoalCommand from "./commands/team-goal.js";
 import glabUnityTokenCommand from "./commands/glab-unity-token.js";
 import powerShellCommand from "./commands/powershell.js";
 import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
@@ -117,6 +118,7 @@ const COMMANDS: DiscordCommandSpec[] = [
   doctorCommand,
   patrolCommand,
   teamRoleCommand,
+  teamGoalCommand,
   glabUnityTokenCommand,
   powerShellCommand,
   autoLoopCommand,

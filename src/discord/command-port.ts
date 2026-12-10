@@ -19,6 +19,7 @@ import type { BountyFlowDeps } from "./bounty-flow.js";
 import type { SpawnSitePort } from "./spawn-site-port.js";
 import type { GlabUnityTokenCommandPort } from "../glab-unity-hub/application/token-service.js";
 import type { AssignTeamRole } from "../team-role-assignments/assign.js";
+import type { GoalDeliveryStore } from "../team-goal-announcements/announce.js";
 
 export type { SpawnSitePort } from "./spawn-site-port.js";
 
@@ -31,6 +32,7 @@ export interface DiscordCommandDeps {
   /** チーム候補の補完と、チャンネル起点のチーム帰属に使う (spec/feature/teams.md §2)。 */
   teams?: TeamsRepo;
   assignTeamRole?: AssignTeamRole;
+  teamGoalAnnouncements?: { store: GoalDeliveryStore; isActive: () => boolean };
   /** `/spawn` の task 候補。 未注入なら task 補完は空を返す (spawn 自体は続行できる)。 */
   memoria?: Pick<MemoriaClient, "listOpenTasks">;
   sessionChannelsRepo: DiscordSessionChannelsRepo;

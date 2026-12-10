@@ -214,6 +214,20 @@ PrivateUnityProject (Unity・private・別 org・Revisor push ルール別) を�
   Revisor local PR として提出し審査を受ける (revisor-local-pr-submission §3)。 lane が
   決めるのは審査を通った後の着地先であり、 審査そのものを飛ばす経路は存在しない。
 
+### 目標アナウンス
+
+仕様案。Actio `actio:d5d6a8bd-9d7d-4ba4-a4c2-72d8c4218297`。
+UX-CC-W1/W4/W5、UX-CC-S1/S5/S6。
+
+- CC-TEAM-GOAL-01 (CC-INV-02/06)。運用担当者は対象チームの「目標」チャンネルで `/team-goal` を実行し、登録チーム、ロール、依頼キー、本文を指定する。所属する guild のロール管理権限と投稿先へのアクセスを確認する。チーム設定が登録ロール名を、チーム面が投稿先を、Discord がロールとチャンネルの現状態を所有する。目標面・カテゴリ・会社のいずれかが一致しない場合、同じ guild の他チームとロール名を共有する場合、Bot が登録ロールを通知できない場合は送信前にエラーを返す。本文へのユーザー・ロール・全体メンションの記述は拒否する。投稿時は `allowedMentions.roles` に照合済みロールを一つ指定し、`parse` と `users` を空にする。
+- CC-TEAM-GOAL-02 (CC-INV-03/04/07)。配信台帳は guild・チーム・依頼キーで送信前に予約し、投稿先・ロール・本文のハッシュを保存する。同一キーの再実行では確定済みのメッセージ ID を返す。内容や宛先が変わった場合は競合として扱う。送信応答や結果保存が失われた場合は予約を残す。再起動後も同じキーから追加配信は発生しない。運用担当者は対象チャンネルの Bot 投稿と照合し、結果が不明な間は同じ告知を別キーで出さない。切り戻し時に台帳を保持する。
+
+`C-911 resolveGoalTarget(team,request,channel,roles): 所属・目標面・登録ロールが一致する場合に限り通知先を返す`
+
+`C-912 goalMessage(roleId,body,nonce): 許可済みのチームロール一つだけをメンションする`
+
+`C-913 deliveryDecision(receipt,fingerprint): 既存予約の内容を照合し、二重送信を防ぐ`
+
 ### 3.2 B 層 — 自然文ルール (harness_rules の team scope)
 
 - ガードプロンプト組み立て時に「グローバル (team_id NULL) + 当該チーム」をマージして

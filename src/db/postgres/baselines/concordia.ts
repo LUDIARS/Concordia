@@ -2887,6 +2887,14 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   "revision" text NOT NULL,
   PRIMARY KEY ("binding_key", "task_id", "revision")
 )`,
+  `CREATE TABLE "team_goal_announcements" (
+  "guild_id" text NOT NULL,
+  "team_id" text NOT NULL,
+  "request_key" text NOT NULL,
+  "fingerprint" text NOT NULL,
+  "message_id" text,
+  PRIMARY KEY ("guild_id", "team_id", "request_key")
+)`,
   `CREATE INDEX "idx_sessions_repo_path_active" ON "sessions" ("repo_path", "status")`,
   `CREATE INDEX "idx_sessions_repo_origin" ON "sessions" ("repo_origin", "status")`,
   `CREATE INDEX "idx_sessions_status" ON "sessions" ("status", "last_seen_at")`,

@@ -172,7 +172,7 @@ C-5 の 2 本目 (management・daily・team の周り) で口へ移したもの:
   Discord の受信の振り分け (`handlesMessage`) は同期のまま決めるため、対話のスレッドの一覧を配達の周期 (3 秒) で読み直して持つ。
 
 初回の利用で作る表 (constructor で DDL を流していた repo) は `lazySchema` (`src/db/port/lazy-schema.ts`) で最初の読み書きの前に
-1 回だけ流す。列の有無は `columnNames` (`schema-introspection.ts`) で調べる。DDL を migration へ移すのは C-7。
+1 回だけ流す。列の有無は `columnNames` (`schema-introspection.ts`) で調べる。DDL は C-7 で migration 181 へ移した (§15.7)。
 better-sqlite3 の名前付きの引数 (`@name`) で書いていた SQL は `?` に直し、引数は `argsOf` (`src/db/port/named-args.ts`) で並べる。
 
 C-5 の 2 本目でまだ同期のまま残した所: `TeamsRepo`・`StaffRepo`・`DepartmentsRepo`。Discord の bot (C-2 と同じファイル) の
@@ -483,7 +483,7 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 - 監視先と自動受付の設定 (`watchedChannels`) は口ごとに 1 つの写し。Slack・Discord の受信の振り分けは写しで同期に答える。
   写しは作ったときに読み (`ready`)、自分の書き込みの後に読み直し、別のプロセス (core の API・Discord の bot・chat-worker の Slack の bot)
   の書き込みは bot が動いている間 5 秒ごとに読み直して拾う。
-- 表は初回の利用で作る (C-7 で migration へ)。Slack・Discord の bot は起動時に台帳の表を用意する (`initializeLedger`)。
+- 表は初回の利用で作る (C-7 で migration 181 へ移した。§15.7)。Slack・Discord の bot は起動時に台帳の表を用意する (`initializeLedger`)。
 - ナレッジ処理の worker (`local-worker.ts`) は本体が作った DB を `openExistingDbPort` で開く (migration は当てない。
   `secure_delete`・WAL の上限・`busy_timeout` は本体と同じ)。
 
@@ -494,7 +494,7 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
   core・chat-worker・workflow-worker と Discord の bot は同じ口 (`dbPort`) で作る。
 - まとめて書く所は 1 つの書き込みのトランザクションにした: 会議のリンクの発行と引き換え、Director の pending question の割り当て、
   バグ報告者の作成・公開名の更新 (`findOrCreate`・`setPublicName`)、自動ループの状態の更新。表は初回の利用で作る
-  (`MeetingLinkStore`・`AutoLoopRepository`。C-7 で migration へ)。
+  (`MeetingLinkStore`・`AutoLoopRepository`。C-7 で migration 181 へ移した。§15.7)。
 - それらを使う service と port (相談・公開候補・ユースケース・依頼者メモ・バグ報告・Director・ドライブの受け渡し・情報保護の記録・
   部署のユースケースの検証・起動の前提データ・プロジェクトを持たない相談の判定・プライベートチャンネル) は Promise を返す。
   ドライブのフォルダの結び付けの判断 (`decideDriveFolderLink`) は純粋な判断のまま残し、結び付け先の相談者は呼ぶ側が先に読む。
@@ -555,7 +555,7 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
   作成と状態の更新、訂正の更新、ドメインレビューの回答の記録・ノートの配送の取得と保存、バグ報奨の報告と状態の更新、
   AI ノートの配送先の置き換えと待ち行列への追加、雑務の受付と取り出し、代替のタスクの作成と更新。会話の repo は
   `transaction(fn)` で tx に結んだ repo を渡す (中で別の repo や外の処理を待たない)。
-- 表を作る repo (`ChoresRepository`・`ToolTestJobs`) は `static open(db)` で表を用意してから使う (C-7 で migration へ)。
+- 表を作る repo (`ChoresRepository`・`ToolTestJobs`) は `static open(db)` で表を用意してから使う (C-7 で migration 181 へ移した。§15.7)。
   試験の依頼の重複は `INSERT … ON CONFLICT DO NOTHING` で避け、競合したら読み直す。
 - 重複の鎖をたどる判定 (`triage-result`) は同期の判断のまま残し、鎖の行は呼ぶ側が先に読む (`prefetchDuplicateChain`)。
 - それらを使う port (バグ報奨の台帳・イベント・報告・訂正・AI ノートの公開・配送の持ち主の確認・受信箱・巡回・相談の記録・
@@ -579,7 +579,7 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 | 本体の DB とは別の SQLite (`side-store/side-db.ts`)・AGY の使用量 (`cost/agy-usage-sqlite-worker.ts`) | 本体の DB ではない (§12) |
 | 旧い Excubitor の表を落とす道具 (`drop-obsolete-excubitor.ts`) | SQLite だけの一回きりの道具 (§12.4) |
 
-C-7 で気を付けること: ログの書庫と PowerShell の監査は並びに `rowid` を使う (Postgres では主キーか作成の時刻へ)。改善の日報の材料は
+C-7 で気を付けること: ログの書庫と PowerShell の監査は並びに `rowid` を使う (C-7 では Postgres の baseline に `rowid` の列を足した。§15.7)。改善の日報の材料は
 SQLite の関数 (`json_each` など) を使う。表を初回の利用で作る repo (§13.1・§13.2・§13.5) は migration へ移す。
 
 ## 14. 組織キーの予算 (F18 の B12 の前半) で移したもの
@@ -680,7 +680,7 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
 ### 15.3 Postgres の台帳とスキーマの指紋
 
 - 本体の DB の Postgres の台帳は、 SQLite の台帳 (版 1〜181) と別に版 1 の baseline から数える
-  (`src/db/postgres/concordia-migrations.ts`。 baseline は C-7 の 3 本目で足す。 それまでは空)。
+  (`src/db/postgres/concordia-migrations.ts`。 baseline は §15.7)。
 - 台帳の表は bigint の列で先に作る (`schema_migrations`・`schema_meta`・`schema_fingerprints`。 SQLite の台帳の DDL は INTEGER で、
   Postgres では 32 bit になり ms の時刻が入らない)。
 - 台帳にこのコードが知らない版があれば止める (`UnknownMigrationVersionError`。 新しいコードが当てた DB を古いコードで開かない)。
@@ -717,3 +717,40 @@ C-7 は 4 本の PR に分ける: (1) 方言 (この節の 15.1)、 (2) Postgres
   SQLite は何も足さない)。 その後の `UPDATE … WHERE status = …` の条件と fencing の番号は前のまま。
 - 今は §15.2 の書き手の直列化があるので、 これらのロックは直列化を外したとき (C-8 以降で並行を許すとき) にも正しさを保つための備え。
   両方とも C-7 の 4 本目で Postgres の上の並行のテストを回す。
+
+### 15.7 スキーマ (Postgres の baseline と別の保管庫)
+
+- 初回の利用で作っていた表 (`lazySchema` と、 repo の開き方・初期化の関数の `CREATE TABLE IF NOT EXISTS`) を SQLite の
+  migration 181 (`first-use-tables`) に移した。 41 の表と 12 の索引: 自動ループ・雑務・日次ゴール・道具の試験の依頼・知識の流れ・
+  知識の検索・会議のリンク・スプリントの対話・Actio の振り分け。 既に作られた表はそのまま残し、 後から足した列が無ければ足す。
+  - repo の側の DDL は、 Postgres の口では何もしない (`createsFirstUseTables`)。 SQLite では、 migration を当てていない DB で
+    repo を使うテストのために残す。 migration を当てた DB で repo の DDL が何も変えないことをテストで確かめる
+    (`first-use-tables-migration.test.ts`。 repo の DDL だけに表・列を足すと落ちる)。
+- Postgres の baseline は手で書かず、 SQLite の migration を全部当てた DB から作る (`src/db/postgres/baseline-generator.ts`)。
+  本体の DB と 4 つの別の保管庫の baseline を `src/db/postgres/baselines/*.ts` に凍結し、 Postgres の台帳の版 1 にする
+  (`concordia-migrations.ts`・`side-store-migrations.ts`)。 道具は `node --import tsx tools/generate-postgres-baselines.mjs`。
+  テスト (`baselines.test.ts`) が、 今の SQLite のスキーマから作った文と凍結した文を比べる。
+  - SQLite の台帳に版を足すと、 このテストが落ちる。 baseline をまだどこにも当てていなければ道具で作り直し、 当てた後は
+    Postgres の台帳に同じ変更の版を足す (baseline は書き直さない)。
+- 作り方の決まり:
+
+| SQLite | Postgres |
+|---|---|
+| `INTEGER`・`TEXT`・`REAL` | `bigint`・`text`・`double precision` |
+| 1 列の `INTEGER PRIMARY KEY` (rowid の別名。 `AUTOINCREMENT` を含む) | `bigint GENERATED BY DEFAULT AS IDENTITY` (値を渡せばその値。 C-10 で写した後は sequence を合わせる) |
+| `COLLATE NOCASE` の列 | 照合 `nocase` (ICU の `und-u-ks-level2`、 非決定的)。 Postgres 18 より前は非決定的な照合の列に `LIKE` を使えないので、 その列には `LIKE` を書かない (今は無い) |
+| `rowid` を SQL に書く表 (`CONCORDIA_ROWID_TABLES`) | `rowid` の列を足す。 rowid の別名の主キーがある表はその列と同じ値の生成列、 無い表は IDENTITY と一意の索引。 `SELECT *` の結果に `rowid` が増える |
+| CHECK の `typeof(x) = 'integer'` | 外す (列が `bigint`) |
+| 既定値 `CURRENT_TIMESTAMP` (text の列) | `to_char(timezone('UTC', now()), 'YYYY-MM-DD HH24:MI:SS')` (SQLite と同じ形) |
+| 外部キー | 全部の表を作った後に `ALTER TABLE … ADD CONSTRAINT` (SQLite は `foreign_keys = ON` で動いている) |
+| 式の索引 (migration 155 の委託の索引) | `delegationRunIdExpr("postgres")`・`delegationCallNameExpr("postgres")` で作った式 (照会と同じ式) |
+| migration が入れた行 (`autonomous_loop_breaker`・`playtest_delivery_evidence` の 1 行) | INSERT と、 IDENTITY の続きの `setval` |
+| 台帳の表 (`schema_migrations`・`schema_meta`) | 含めない (Postgres の台帳が bigint の列で作る) |
+
+- 読めない形 (知らない型・関数を使う既定値・SQLite の関数を使う CHECK・対応の無い式の索引) は写さずに止める。
+- 別の保管庫は、 env で Postgres を選べば保管庫ごとのスキーマ (`cc_cloud_observation`・`cc_cloud_aws`・`cc_cloud_colab`・
+  `cc_glab_unity_hub`) に置く (`openSideDb`)。 書ける口で開くときはスキーマが無ければ作り、 その台帳を当てる。 `onlyIfExists` は
+  スキーマが無ければ null、 読み取り専用の口はスキーマが無ければ止める。
+- GLab-UnityHub の時刻の列は `timestamptz` にした (§12.2)。 書く値は ISO 8601 の文字のまま渡し (Postgres が時刻に直す)、
+  読む値は driver が `toISOString` の形に戻す。 比べ方は時刻の比較になる。
+- Postgres のスキーマの指紋の期待値 (`CONCORDIA_POSTGRES_FINGERPRINT`) は、 実機の Postgres で baseline を当てて測るまで null。

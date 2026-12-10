@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 import { queryOne } from "../db/port/db-port.js";
 import { unavailable, failure, ToolUnavailable } from "./contracts.js";
 
@@ -12,6 +13,8 @@ export class ToolTestJobs {
 
   /** 表を用意してから作る。 */
   static async open(db: DbQueryable): Promise<ToolTestJobs> {
+    // 表の正本は migration 181 (SQLite) と Postgres の baseline。 ここで作るのは SQLite だけ (spec/design/db-port.md §15.7)。
+    if (!createsFirstUseTables(db)) return new ToolTestJobs(db);
     await db.exec(`CREATE TABLE IF NOT EXISTS developer_tool_test_jobs (
       owner TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
       state TEXT NOT NULL, result TEXT, PRIMARY KEY (owner, request_id)

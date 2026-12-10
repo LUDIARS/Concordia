@@ -12,6 +12,10 @@
  *
  * 読み取り専用で開くときは migration を当てない (書き込める側が当てる)。
  *
+ * env で Postgres を選んでいれば (src/db/db-target.ts)、 同じ Postgres の保管庫ごとのスキーマ (`postgresSchema`) を開き、
+ * Postgres の台帳 (src/db/postgres/side-store-migrations.ts) を当てる。 渡された SQLite の migration は使わない。
+ * `onlyIfExists` はスキーマが無ければ null。 Postgres の版は動的な import で読む (SQLite では読み込まない)。
+ *
  * SRP: 別の保管庫のファイルの開き方だけ。 どの表をどう読み書きするかは各保管庫の repo。
  */
 
@@ -23,6 +27,7 @@ import { WAL_JOURNAL_SIZE_LIMIT_BYTES } from "../index.js";
 import { migrateOnPort, type PortMigration } from "../port-migrator.js";
 import { createSqliteDbPort } from "../port/sqlite-driver.js";
 import type { DbPort } from "../port/types.js";
+import { resolveDbTarget, type PostgresTarget } from "../db-target.js";
 import { sideStoreDefinition, type SideStoreName } from "./side-stores.js";
 import { pathExists } from "./path-exists.js";
 
@@ -59,8 +64,10 @@ export async function openSideDb(
   migrations: readonly PortMigration[],
   options: OpenSideDbOptions,
 ): Promise<DbPort | null> {
-  sideStoreDefinition(name);
+  const definition = sideStoreDefinition(name);
   const memory = options.path === ":memory:";
+  const target = memory ? null : resolveDbTarget();
+  if (target?.kind === "postgres") return openPostgresSideDb(name, definition.postgresSchema, target, options);
   if (!memory && options.onlyIfExists && !(await pathExists(options.path))) return null;
   if (!memory && !options.readOnly) {
     await mkdir(dirname(options.path), { recursive: true, ...(options.directoryMode === undefined ? {} : { mode: options.directoryMode }) });
@@ -85,6 +92,24 @@ export async function openSideDb(
     if (connection.open) connection.close();
     throw error;
   }
+}
+
+/** 別の保管庫を Postgres のスキーマで開く (Postgres の台帳を当てる)。 */
+async function openPostgresSideDb(
+  name: SideStoreName,
+  schema: string,
+  target: PostgresTarget,
+  options: OpenSideDbOptions,
+): Promise<DbPort | null> {
+  const [{ openPostgresPort }, { SIDE_STORE_POSTGRES_MIGRATIONS }] = await Promise.all([
+    import("../postgres/open-postgres.js"),
+    import("../postgres/side-store-migrations.js"),
+  ]);
+  return openPostgresPort(target, {
+    schema,
+    ...(options.readOnly ? { readOnly: true } : { migrations: SIDE_STORE_POSTGRES_MIGRATIONS[name] }),
+    ...(options.onlyIfExists ? { onlyIfSchemaExists: true as const } : {}),
+  });
 }
 
 /** 掃除のあとに WAL を切り詰める (旧いページの写しを残さない)。 読み手に阻まれても失敗にしない。 */

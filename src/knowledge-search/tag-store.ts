@@ -7,6 +7,7 @@
 
 import { queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 import { makeOkfTags, type OkfTags } from "./okf.js";
 
 export interface TagRecord {
@@ -16,8 +17,9 @@ export interface TagRecord {
 }
 
 export function knowledgeSearchTagStore(db: DbQueryable) {
-  // 表は初回の利用で作る (機能を使わない環境に表を増やさない)。
-  let ready: Promise<unknown> | null = null;
+  // 表は台帳 (migration 181・Postgres の baseline) が作る。 migration を当てていない SQLite のために、 初回の利用でも作る
+  // (spec/design/db-port.md §15.7)。 Postgres では作らない。
+  let ready: Promise<unknown> | null = createsFirstUseTables(db) ? null : Promise.resolve();
   const ensureTable = (): Promise<unknown> => (ready ??= db.exec(`CREATE TABLE IF NOT EXISTS knowledge_search_tags (
     doc_key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, okf TEXT, attempts INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)`)
     .catch((err: unknown) => { ready = null; throw err; }));

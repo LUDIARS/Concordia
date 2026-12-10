@@ -8,6 +8,7 @@
 
 import { queryOne } from "../db/port/db-port.js";
 import type { DbQueryable } from "../db/port/types.js";
+import { createsFirstUseTables } from "../db/port/lazy-schema.js";
 
 export type SearchRequestState = "received" | "answered" | "no_hits" | "failed" | "usage";
 
@@ -19,8 +20,9 @@ export interface SearchRequest {
 }
 
 export function knowledgeSearchRequestStore(db: DbQueryable) {
-  // 表は初回の利用で作る (機能を使わない環境に表を増やさない)。
-  let ready: Promise<unknown> | null = null;
+  // 表は台帳 (migration 181・Postgres の baseline) が作る。 migration を当てていない SQLite のために、 初回の利用でも作る
+  // (spec/design/db-port.md §15.7)。 Postgres では作らない。
+  let ready: Promise<unknown> | null = createsFirstUseTables(db) ? null : Promise.resolve();
   const ensureTable = (): Promise<unknown> => (ready ??= db.exec(`CREATE TABLE IF NOT EXISTS knowledge_search_requests (
     id INTEGER PRIMARY KEY, request_key TEXT NOT NULL UNIQUE, channel TEXT NOT NULL, thread_ts TEXT,
     user_id TEXT, query TEXT NOT NULL, state TEXT NOT NULL, hits INTEGER NOT NULL DEFAULT 0,

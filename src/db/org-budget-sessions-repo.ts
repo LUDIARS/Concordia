@@ -7,39 +7,40 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.1・§7.4
  */
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 const ORG_KEY_PROVIDERS = ["consult-api"] as const;
 
 export class OrgBudgetSessionsRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  private count(path: "$.consult_api.org_budget.person_id" | "$.consult_api.org_budget.company_id", value: string): number {
+  private async count(path: "$.consult_api.org_budget.person_id" | "$.consult_api.org_budget.company_id", value: string): Promise<number> {
     const placeholders = ORG_KEY_PROVIDERS.map(() => "?").join(", ");
-    const row = this.db.prepare(`
+    const row = await queryOne<{ n: number }>(this.db, `
       SELECT COUNT(*) AS n FROM sessions
       WHERE status = 'active' AND provider IN (${placeholders}) AND (CASE WHEN json_valid(metadata) THEN json_extract(metadata, ?) END) = ?
-    `).get(...ORG_KEY_PROVIDERS, path, value) as { n: number };
-    return row.n;
+    `, [...ORG_KEY_PROVIDERS, path, value]);
+    return Number(row?.n ?? 0);
   }
 
-  activeForPerson(personId: string): number {
+  activeForPerson(personId: string): Promise<number> {
     return this.count("$.consult_api.org_budget.person_id", personId);
   }
 
-  activeForCompany(companyId: string): number {
+  activeForCompany(companyId: string): Promise<number> {
     return this.count("$.consult_api.org_budget.company_id", companyId);
   }
 
   /** 会社 ID ごとの数 (予算の画面の同時セッション)。 起動前の判定と同じ印 (`company_id`) で数え、 印の無いものは数えない。 */
-  activeByCompany(): Map<string, number> {
+  async activeByCompany(): Promise<Map<string, number>> {
     const placeholders = ORG_KEY_PROVIDERS.map(() => "?").join(", ");
-    const rows = this.db.prepare(`
+    const rows = await this.db.query<{ company_id: string; n: number }>(`
       SELECT company_id, COUNT(*) AS n FROM (
         SELECT CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.consult_api.org_budget.company_id') END AS company_id
         FROM sessions WHERE status = 'active' AND provider IN (${placeholders})
       ) WHERE company_id IS NOT NULL GROUP BY company_id
-    `).all(...ORG_KEY_PROVIDERS) as Array<{ company_id: string; n: number }>;
-    return new Map(rows.map((row) => [row.company_id, row.n]));
+    `, [...ORG_KEY_PROVIDERS]);
+    return new Map(rows.map((row) => [row.company_id, Number(row.n)]));
   }
 }

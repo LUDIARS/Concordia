@@ -19,6 +19,7 @@ import type { CompanyTierConfig, PersonLimitOverride } from "../org-budget/budge
 import { ORG_BUDGET_VENDORS, type OrgBudgetVendor } from "../org-budget/budget-tier.js";
 import type { AdminWriteError, AdminWriteResult, OrgBudgetAdmin, PersonView, TierUsageView } from "../org-budget/org-budget-admin.js";
 import { buildOrgKeySessionCapRows } from "../org-budget/org-key-session-caps.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export interface OrgBudgetsApiDeps {
   admin: OrgBudgetAdmin;
@@ -27,7 +28,7 @@ export interface OrgBudgetsApiDeps {
    * 会社 ID ごとの、 組織キーで動いているセッションの数 (同時セッション上限と並べて出す。 持ち主の判断 D8)。
    * 未注入なら 0 として出す。
    */
-  activeSessionsByCompany?: () => ReadonlyMap<string, number>;
+  activeSessionsByCompany?: () => Awaitable<ReadonlyMap<string, number>>;
   nowMs?: () => number;
 }
 
@@ -184,7 +185,7 @@ export function orgBudgetsRouter(deps: OrgBudgetsApiDeps): Hono {
   const companiesOut = async () => {
     const companies = await admin.companies(now());
     // 同時セッション: 組織キーのセッションだけを数え、 会社の段の上限と並べる (spec §6.1 の 5・D8)。
-    const caps = new Map(buildOrgKeySessionCapRows({ companies, active: deps.activeSessionsByCompany?.() ?? new Map() })
+    const caps = new Map(buildOrgKeySessionCapRows({ companies, active: (await deps.activeSessionsByCompany?.()) ?? new Map() })
       .map((row) => [row.company_id, row]));
     return companies.map((company) => {
       const cap = caps.get(company.companyId);

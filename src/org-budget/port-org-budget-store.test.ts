@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { registerCleanup } from "../../tests/helpers/cleanup.js";
-import { makeTestDb, makeTestDir } from "../../tests/helpers/db.js";
+import { makeTestDb, makeTestDir, testDbPort } from "../../tests/helpers/db.js";
 import { companyConfig, orgConfig } from "../../tests/helpers/org-budget-fixtures.js";
 import { applyMigrations } from "../db/schema.js";
 import { OrgBudgetConfigRepo } from "../db/org-budget-config-repo.js";
@@ -16,7 +16,7 @@ import { budgetLimit, NO_LIMIT } from "./budget-amount.js";
 import { emptyOrgKeyCallUsage } from "./budget-settlement.js";
 import type { ReserveInput } from "./org-budget-store.js";
 import { RequesterHmacKeyring } from "./requester-hmac.js";
-import { SqliteOrgBudgetStore } from "./sqlite-org-budget-store.js";
+import { PortOrgBudgetStore } from "./port-org-budget-store.js";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z");
 const RAW_ID = "123456789012345678";
@@ -28,18 +28,19 @@ function sequentialIds(): () => string {
   return () => `id-${++n}`;
 }
 
-function setup(options: { db?: Database.Database; keys?: Array<{ version: number; key: Buffer }> | null } = {}) {
+async function setup(options: { db?: Database.Database; keys?: Array<{ version: number; key: Buffer }> | null } = {}) {
   const db = options.db ?? makeTestDb();
+  const port = testDbPort(db);
   const keyring = options.keys === null ? null : new RequesterHmacKeyring(options.keys ?? [KEY1]);
-  const store = new SqliteOrgBudgetStore({ db, keyring, newId: sequentialIds() });
-  store.syncKeyVersions(NOW);
-  const config = new OrgBudgetConfigRepo(db);
-  config.putOrg(orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 10_000_000 }), NOW);
-  config.putCompany(companyConfig("sub1", { month: budgetLimit(50, null) }), NOW);
-  return { db, store, config };
+  const store = new PortOrgBudgetStore({ db: port, keyring, newId: sequentialIds() });
+  await store.syncKeyVersions(NOW);
+  const config = new OrgBudgetConfigRepo(port);
+  await config.putOrg(orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 10_000_000 }), NOW);
+  await config.putCompany(companyConfig("sub1", { month: budgetLimit(50, null) }), NOW);
+  return { db, port, store, config };
 }
 
-async function person(store: SqliteOrgBudgetStore, companyId = "sub1", requesterId = RAW_ID) {
+async function person(store: PortOrgBudgetStore, companyId = "sub1", requesterId = RAW_ID) {
   const resolved = await store.resolveRequester({ nowMs: NOW, platform: "discord", requesterId, companyId });
   if (!resolved.ok) throw new Error(`requester not resolved: ${resolved.reason}`);
   return resolved;
@@ -65,7 +66,7 @@ function allBudgetText(db: Database.Database): string {
 
 describe("resolveRequester (依頼者の同定)", () => {
   it("初めての ID は会社に新しい行を作り、 2 回目は同じ行を返す。 生の ID はどの表にも残さない", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const first = await person(store);
     expect(first.created).toBe(true);
     expect(first.person).toEqual({ personId: "id-1", companyId: "sub1", verified: false, override: null });
@@ -76,7 +77,7 @@ describe("resolveRequester (依頼者の同定)", () => {
   });
 
   it("同じ ID でも別の会社の受付から来れば別の行", async () => {
-    const { store } = setup();
+    const { store } = await setup();
     const sub = await person(store, "sub1");
     const hq = await person(store, "hq");
     expect(hq.person.personId).not.toBe(sub.person.personId);
@@ -84,8 +85,8 @@ describe("resolveRequester (依頼者の同定)", () => {
   });
 
   it("その会社の今日の新しい依頼者が上限に達したら作らず、 止めた記録を残す", async () => {
-    const { db, store, config } = setup();
-    config.putCompany(companyConfig("sub1", { maxNewRequestersPerDay: 1 }), NOW);
+    const { db, store, config } = await setup();
+    await config.putCompany(companyConfig("sub1", { maxNewRequestersPerDay: 1 }), NOW);
     await person(store, "sub1", "11111");
     const second = await store.resolveRequester({ nowMs: NOW, platform: "discord", requesterId: "22222", companyId: "sub1" });
     expect(second).toEqual({ ok: false, reason: "new_requester_cap" });
@@ -97,10 +98,10 @@ describe("resolveRequester (依頼者の同定)", () => {
 
   it("新しい版の鍵を足したら、 来た人のひも付けを新しい版へ書き直す", async () => {
     const db = makeTestDb();
-    const { store: oldStore } = setup({ db, keys: [KEY1] });
+    const { store: oldStore } = await setup({ db, keys: [KEY1] });
     const before = await person(oldStore);
-    const store = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([KEY1, KEY2]), newId: sequentialIds() });
-    expect(store.syncKeyVersions(NOW)).toEqual([2]);
+    const store = new PortOrgBudgetStore({ db: testDbPort(db), keyring: new RequesterHmacKeyring([KEY1, KEY2]), newId: sequentialIds() });
+    expect(await store.syncKeyVersions(NOW)).toEqual([2]);
     const after = await person(store);
     expect(after.person.personId).toBe(before.person.personId);
     expect(after.requester.keyVersion).toBe(2);
@@ -109,24 +110,24 @@ describe("resolveRequester (依頼者の同定)", () => {
 
   it("照合すべき版の鍵が無い・鍵が無いときは受けない (fail-closed)", async () => {
     const db = makeTestDb();
-    setup({ db, keys: [KEY1] });
-    new OrgBudgetHmacKeysRepo(db).setState(1, "retiring", NOW);
-    const missingOld = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([KEY2]) });
-    missingOld.syncKeyVersions(NOW);
+    await setup({ db, keys: [KEY1] });
+    await new OrgBudgetHmacKeysRepo(testDbPort(db)).setState(1, "retiring", NOW);
+    const missingOld = new PortOrgBudgetStore({ db: testDbPort(db), keyring: new RequesterHmacKeyring([KEY2]) });
+    await missingOld.syncKeyVersions(NOW);
     expect(await missingOld.resolveRequester({ nowMs: NOW, platform: "discord", requesterId: RAW_ID, companyId: "sub1" }))
       .toEqual({ ok: false, reason: "requester_key_unavailable" });
-    const noKeys = new SqliteOrgBudgetStore({ db, keyring: null });
+    const noKeys = new PortOrgBudgetStore({ db: testDbPort(db), keyring: null });
     expect((await noKeys.resolveRequester({ nowMs: NOW, platform: "discord", requesterId: RAW_ID, companyId: "sub1" })).ok).toBe(false);
   });
 
   it("廃止した版は照合しない (ひも付けを失った人は新しい依頼者)", async () => {
     const db = makeTestDb();
-    const { store: v1 } = setup({ db, keys: [KEY1] });
+    const { store: v1 } = await setup({ db, keys: [KEY1] });
     const before = await person(v1);
-    const keys = new OrgBudgetHmacKeysRepo(db);
-    keys.ensure(2, NOW);
-    keys.setState(1, "retired", NOW);
-    const v2 = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([KEY2]), newId: () => `new-${Math.random()}` });
+    const keys = new OrgBudgetHmacKeysRepo(testDbPort(db));
+    await keys.ensure(2, NOW);
+    await keys.setState(1, "retired", NOW);
+    const v2 = new PortOrgBudgetStore({ db: testDbPort(db), keyring: new RequesterHmacKeyring([KEY2]), newId: () => `new-${Math.random()}` });
     const after = await person(v2);
     expect(after.created).toBe(true);
     expect(after.person.personId).not.toBe(before.person.personId);
@@ -135,7 +136,7 @@ describe("resolveRequester (依頼者の同定)", () => {
 
 describe("reserve / settle (予約と精算)", () => {
   it("予約は 3 段の日・月と人のセッションに予約中として載り、 精算で実額に置き換わる", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p, requester } = await person(store);
     const reserved = await store.reserve(consult(p.personId, { requester }));
     expect(reserved).toEqual({ ok: true, reservationId: expect.any(String), expiresAtMs: NOW + 30 * 60_000 });
@@ -154,7 +155,7 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("応答が無い・単価の無いモデルは見積もり額のまま estimated", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p } = await person(store);
     const a = await store.reserve(consult(p.personId));
     const b = await store.reserve(consult(p.personId));
@@ -165,9 +166,9 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("上限を超える予約は通さず、 止めた記録を 1 時間に 1 行にまとめる", async () => {
-    const { db, store, config } = setup();
+    const { db, store, config } = await setup();
     const { person: p, requester } = await person(store);
-    config.putPersonOverride(p.personId, { day: budgetLimit(null, 2), session: NO_LIMIT }, NOW);
+    await config.putPersonOverride(p.personId, { day: budgetLimit(null, 2), session: NO_LIMIT }, NOW);
     expect((await store.reserve(consult(p.personId))).ok).toBe(true);
     expect((await store.reserve(consult(p.personId))).ok).toBe(true);
     const refused = await store.reserve(consult(p.personId, { requester }));
@@ -180,8 +181,8 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("会社・組織の段も予約中を含めて数える", async () => {
-    const { store, config } = setup();
-    config.putCompany(companyConfig("sub1", { month: budgetLimit(0.25, null) }), NOW);
+    const { store, config } = await setup();
+    await config.putCompany(companyConfig("sub1", { month: budgetLimit(0.25, null) }), NOW);
     const { person: p } = await person(store);
     expect((await store.reserve(consult(p.personId))).ok).toBe(true);
     expect((await store.reserve(consult(p.personId))).ok).toBe(true);
@@ -189,7 +190,7 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("停止スイッチ・必須の上限の欠け・見積もれない呼び出し・行の無い人は通さない", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p } = await person(store);
     expect(await store.reserve(consult(p.personId, { estimate: null }))).toMatchObject({ ok: false, reason: "uncountable" });
     expect(await store.reserve(consult("ghost"))).toMatchObject({ ok: false, reason: "uncountable" });
@@ -203,7 +204,7 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("Cc 自身のワンショットは本社と自身の枠に入り、 人の段を使わせない (CC-OKB-INV-11)", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const self = await store.reserve({ ...consult("x"), launchKind: "self", subject: { kind: "self" }, sessionId: null });
     expect(self.ok).toBe(true);
     expect(usageRow(db, "company:hq", "day", "2026-12-09")).toMatchObject({ rm: 100_000 });
@@ -214,7 +215,7 @@ describe("reserve / settle (予約と精算)", () => {
   });
 
   it("日本時間の日をまたいだ予約は翌日の升目に入る", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p } = await person(store);
     await store.reserve(consult(p.personId, { nowMs: Date.parse("2026-12-09T15:00:00Z") }));
     expect(usageRow(db, `person:${p.personId}`, "day", "2026-12-10")).toMatchObject({ rm: 100_000 });
@@ -223,7 +224,7 @@ describe("reserve / settle (予約と精算)", () => {
 
 describe("期限切れの予約と夜の照合", () => {
   it("期限を過ぎた予約は見積もり額のまま estimated で台帳へ移す", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p } = await person(store);
     await store.reserve(consult(p.personId, { ttlMs: 1000 }));
     await store.reserve(consult(p.personId, { ttlMs: 10_000 }));
@@ -234,7 +235,7 @@ describe("期限切れの予約と夜の照合", () => {
   });
 
   it("集計を台帳と予約から作り直し、 食い違いを直す", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     const { person: p } = await person(store);
     const a = await store.reserve(consult(p.personId));
     await store.reserve(consult(p.personId));
@@ -257,14 +258,14 @@ describe("期限切れの予約と夜の照合", () => {
   });
 
   it("照合の範囲より前の升目には触れない", async () => {
-    const { db, store } = setup();
+    const { db, store } = await setup();
     db.prepare(`INSERT INTO org_budget_usage (tier_key, period_kind, period_key, settled_micro_usd, updated_at) VALUES ('org:anthropic', 'month', '2025-01', 9, 0)`).run();
     expect(await store.reconcileUsage({ nowMs: NOW, sinceMs: NOW })).toEqual({ checked: 0, corrected: [] });
     expect(usageRow(db, "org:anthropic", "month", "2025-01")).toMatchObject({ sm: 9 });
   });
 });
 
-describe("並行 (§6.3、 BEGIN IMMEDIATE)", () => {
+describe("並行 (§6.3、 口の書き込みのトランザクション = BEGIN IMMEDIATE)", () => {
   function fileDb(path: string): Database.Database {
     const db = new Database(path);
     applyMigrations(db);
@@ -274,12 +275,12 @@ describe("並行 (§6.3、 BEGIN IMMEDIATE)", () => {
 
   it("ほかの接続が書き込みのトランザクションを持つ間、 予約は合計を読む前に待つ (割り込んで読まない)", async () => {
     const path = join(makeTestDir("org-budget-lock-"), "cc.db");
-    const { store: first } = setup({ db: fileDb(path) });
+    const { store: first } = await setup({ db: fileDb(path) });
     const { person: p } = await person(first);
     const holder = fileDb(path);
     const contender = fileDb(path);
     contender.pragma("busy_timeout = 0");
-    const second = new SqliteOrgBudgetStore({ db: contender, keyring: null });
+    const second = new PortOrgBudgetStore({ db: testDbPort(contender), keyring: null });
     holder.exec("BEGIN IMMEDIATE");
     await expect(second.reserve(consult(p.personId))).rejects.toThrow(/locked|busy/i);
     holder.exec("COMMIT");
@@ -288,21 +289,29 @@ describe("並行 (§6.3、 BEGIN IMMEDIATE)", () => {
 
   it("2 つの接続から交互に予約しても、 互いの予約を数えて上限を超えない", async () => {
     const path = join(makeTestDir("org-budget-alt-"), "cc.db");
-    const { store: a, config } = setup({ db: fileDb(path) });
+    const { store: a, config } = await setup({ db: fileDb(path) });
     const { person: p } = await person(a);
-    config.putPersonOverride(p.personId, { day: budgetLimit(null, 5), session: NO_LIMIT }, NOW);
-    const b = new SqliteOrgBudgetStore({ db: fileDb(path), keyring: null });
+    await config.putPersonOverride(p.personId, { day: budgetLimit(null, 5), session: NO_LIMIT }, NOW);
+    const b = new PortOrgBudgetStore({ db: testDbPort(fileDb(path)), keyring: null });
     const results = [];
     for (let i = 0; i < 10; i += 1) results.push(await (i % 2 === 0 ? a : b).reserve(consult(p.personId)));
+    expect(results.filter((result) => result.ok)).toHaveLength(5);
+  });
+
+  it("同じ口に並べて出した予約も 1 本ずつ通り、 上限を超えない", async () => {
+    const { store, config } = await setup();
+    const { person: p } = await person(store);
+    await config.putPersonOverride(p.personId, { day: budgetLimit(null, 5), session: NO_LIMIT }, NOW);
+    const results = await Promise.all(Array.from({ length: 12 }, () => store.reserve(consult(p.personId))));
     expect(results.filter((result) => result.ok)).toHaveLength(5);
   });
 
   it("2 つのプロセスが同時に予約しても、 通った数は上限ちょうど", async () => {
     const dir = makeTestDir("org-budget-race-");
     const path = join(dir, "cc.db");
-    const { store, config } = setup({ db: fileDb(path) });
+    const { store, config } = await setup({ db: fileDb(path) });
     const { person: p } = await person(store);
-    config.putPersonOverride(p.personId, { day: budgetLimit(null, 30), month: budgetLimit(1000, null), session: NO_LIMIT }, NOW);
+    await config.putPersonOverride(p.personId, { day: budgetLimit(null, 30), month: budgetLimit(1000, null), session: NO_LIMIT }, NOW);
     const goFile = join(dir, "go");
     const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
     const script = resolve("tests/helpers/org-budget-reserve-race.ts");

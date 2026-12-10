@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { OrgBudgetSessionsRepo } from "../db/org-budget-sessions-repo.js";
 import { SessionsRepo } from "../db/sessions-repo.js";
-import { SqliteOrgBudgetAdmin } from "../org-budget/sqlite-org-budget-admin.js";
+import { PortOrgBudgetAdmin } from "../org-budget/port-org-budget-admin.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 
@@ -30,8 +30,8 @@ describe("GET /v1/admin/budgets/companies — 同時セッション", () => {
     await addSession(sessions, "b", "consult-api", "sub1");
     await addSession(sessions, "cli", "claude", "sub1");
     await addSession(sessions, "cli-hq", "claude", null);
-    const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => null, subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
-    const active = new OrgBudgetSessionsRepo(db);
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
+    const active = new OrgBudgetSessionsRepo(testDbPort(db));
     const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({
       admin, authorize: adminActorGuard("owner-token"), nowMs: () => NOW, activeSessionsByCompany: () => active.activeByCompany(),
     }));

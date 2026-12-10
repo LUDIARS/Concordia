@@ -84,7 +84,7 @@ function harness(options: {
     systemPrompt: async () => "sys",
     readAttachments,
     attachmentBudgetBytes: 1000,
-    requesterBlocked: () => options.blocked === true,
+    requesterBlocked: async () => options.blocked === true,
     budget: budget?.port ?? null,
     historyMaxTokens: () => 60_000,
     historyRetentionSec: 7 * 86_400,

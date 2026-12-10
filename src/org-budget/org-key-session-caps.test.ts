@@ -36,11 +36,11 @@ describe("OrgBudgetSessionsRepo.activeByCompany", () => {
     await addSession(repo, "cli-hq", "claude", null);
     await addSession(repo, "cli-sub", "claude", { subsidiary_id: "sub1" });
     await addSession(repo, "broken", "consult-api", "{" as never);
-    const counts = new OrgBudgetSessionsRepo(db).activeByCompany();
+    const counts = await new OrgBudgetSessionsRepo(testDbPort(db)).activeByCompany();
     expect(Object.fromEntries(counts)).toEqual({ sub1: 2, hq: 1 });
-    const repoCounts = new OrgBudgetSessionsRepo(db);
-    expect(repoCounts.activeForCompany("sub1")).toBe(counts.get("sub1"));
-    expect(repoCounts.activeForCompany("hq")).toBe(counts.get("hq"));
+    const repoCounts = new OrgBudgetSessionsRepo(testDbPort(db));
+    expect(await repoCounts.activeForCompany("sub1")).toBe(counts.get("sub1"));
+    expect(await repoCounts.activeForCompany("hq")).toBe(counts.get("hq"));
   });
 });
 

@@ -5,12 +5,10 @@
  *
  * 期間の env が不正なら組み立ての時点で投げる (起動時に気付ける。黙って既定に戻さない)。
  *
- * DB は非同期の口 (spec/design/db-port.md) 越しに触る。 まだ同期で書かれた repo (組織キー予算) は、 移行の
- * 間の橋渡し (`legacySqliteDatabase`) で同じ接続を受け取る。 その repo を口へ移すタスクで、 この橋渡しを消す。
+ * DB は非同期の口 (spec/design/db-port.md) 越しに触る。
  */
 
 import { CostOneShotCallsRepo } from "../db/cost-one-shot-calls-repo.js";
-import { legacySqliteDatabase } from "../db/port/sqlite-driver.js";
 import type { DbPort } from "../db/port/types.js";
 import { RetentionExpiryRepo } from "../db/retention-expiry-repo.js";
 import { RetentionStateRepo } from "../db/retention-state-repo.js";
@@ -80,8 +78,7 @@ function dbSteps(db: DbPort, nowMs: () => number): RetentionDbStep[] {
     { name: "consult-api-requester-ids", days: metadata, run: (cutoff, limit) => expiry.stripConsultApiRequesterIds(cutoff, limit) },
     { name: "erasure-log", days: metadata, run: (cutoff, limit) => expiry.deleteErasureLog(cutoff, limit) },
     // 組織キー予算の表と止めた依頼者の印 (spec/feature/org-key-budget.md §10.3)。
-    // 移行の間の橋渡し (組織キー予算の repo を口へ移すまで)。
-    ...orgBudgetRetentionSteps(legacySqliteDatabase(db)),
+    ...orgBudgetRetentionSteps(db),
   ];
 }
 

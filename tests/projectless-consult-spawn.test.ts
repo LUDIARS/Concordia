@@ -65,13 +65,13 @@ function fakeApi(answer: string) {
 }
 
 /** 組織キー予算の上限を入れる (組織・本社・子会社。 人の既定は道具を全部使える額に上げる)。 */
-function configureBudget(env: Env, companyIds: string[]): void {
-  const config = new OrgBudgetConfigRepo(env.db);
+async function configureBudget(env: Env, companyIds: string[]): Promise<void> {
+  const config = new OrgBudgetConfigRepo(env.port);
   const now = Date.now();
-  config.putOrg(orgConfig({ month: budgetLimit(1000, null) }), now);
+  await config.putOrg(orgConfig({ month: budgetLimit(1000, null) }), now);
   const person = { day: budgetLimit(50, null), month: budgetLimit(200, null) };
   for (const companyId of companyIds) {
-    config.putCompany(companyConfig(companyId, { month: budgetLimit(100, null), newcomerPerson: person, verifiedPerson: person, session: budgetLimit(50, null) }), now);
+    await config.putCompany(companyConfig(companyId, { month: budgetLimit(100, null), newcomerPerson: person, verifiedPerson: person, session: budgetLimit(50, null) }), now);
   }
 }
 
@@ -137,7 +137,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
     consultDepartmentId = consult.department.id;
     editDepartmentId = edit.department.id;
     headOfficeConsultId = headOffice.department.id;
-    configureBudget(env, ["hq", subsidiaryId]);
+    await configureBudget(env, ["hq", subsidiaryId]);
   }, 30_000);
 
   afterEach(() => {
@@ -217,7 +217,7 @@ describe("projectless consultation runs through the API (no CLI)", () => {
   });
 
   it("停止スイッチが入っていれば起動しない。 予算の口が無ければ起動しない (fail-closed)", async () => {
-    new OrgBudgetConfigRepo(env.db).setStopped(true, "test", Date.now());
+    await new OrgBudgetConfigRepo(env.port).setStopped(true, "test", Date.now());
     const stopped = await spawnSession(env, { department: consultDepartmentId, subsidiary_id: subsidiaryId, prompt: "Q", ...asRequester(env, REQUESTER, subsidiaryId) });
     expect(stopped.status).toBe(402);
     const withoutBudget = await makeTestApp({ consultWorkspaceRoot: workspaceRoot, consultApi: { fetcher: api.fetcher as typeof fetch, relayWaitMs: 0 }, orgBudget: null });

@@ -7,7 +7,8 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §7.1・§10.3
  */
-import type Database from "better-sqlite3";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 export interface OrgBudgetAdminLogRow {
   id: number;
@@ -34,33 +35,33 @@ export const REDACTED_TARGET = "redacted";
 const json = (value: unknown): string | null => (value === undefined || value === null ? null : JSON.stringify(value));
 
 export class OrgBudgetAdminLogRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  append(entry: OrgBudgetAdminLogEntry): void {
-    this.db.prepare(`INSERT INTO org_budget_admin_log (at, action, target, before_json, after_json, reason) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(entry.at, entry.action, entry.target, json(entry.before), json(entry.after), entry.reason);
+  async append(entry: OrgBudgetAdminLogEntry): Promise<void> {
+    await this.db.exec(`INSERT INTO org_budget_admin_log (at, action, target, before_json, after_json, reason) VALUES (?, ?, ?, ?, ?, ?)`,
+      [entry.at, entry.action, entry.target, json(entry.before), json(entry.after), entry.reason]);
   }
 
   /** 新しい順。 */
-  list(input: { limit: number; offset: number }): { rows: OrgBudgetAdminLogRow[]; total: number } {
-    const rows = this.db.prepare(`SELECT * FROM org_budget_admin_log ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`)
-      .all(input.limit, input.offset) as OrgBudgetAdminLogRow[];
-    const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM org_budget_admin_log`).get() as { n: number }).n;
+  async list(input: { limit: number; offset: number }): Promise<{ rows: OrgBudgetAdminLogRow[]; total: number }> {
+    const rows = await this.db.query<OrgBudgetAdminLogRow>(`SELECT * FROM org_budget_admin_log ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`,
+      [input.limit, input.offset]);
+    const total = Number((await queryOne<{ n: number }>(this.db, `SELECT COUNT(*) AS n FROM org_budget_admin_log`))?.n ?? 0);
     return { rows, total };
   }
 
   /** cutoffMs より前の行を消す (1 年)。 */
-  purgeOlderThan(cutoffMs: number, limit: number): number {
-    return Number(this.db.prepare(`
+  async purgeOlderThan(cutoffMs: number, limit: number): Promise<number> {
+    return (await this.db.exec(`
       DELETE FROM org_budget_admin_log WHERE id IN (SELECT id FROM org_budget_admin_log WHERE at < ? ORDER BY id LIMIT ?)
-    `).run(Math.floor(cutoffMs), Math.max(1, Math.floor(limit))).changes ?? 0);
+    `, [Math.floor(cutoffMs), Math.max(1, Math.floor(limit))])).changes;
   }
 
   /** cutoffMs より前の、 人を対象にした行の対象の印を `redacted` にする (180 日)。 */
-  redactPersonTargetsOlderThan(cutoffMs: number, limit: number): number {
-    return Number(this.db.prepare(`
+  async redactPersonTargetsOlderThan(cutoffMs: number, limit: number): Promise<number> {
+    return (await this.db.exec(`
       UPDATE org_budget_admin_log SET target = ?
        WHERE id IN (SELECT id FROM org_budget_admin_log WHERE at < ? AND target LIKE 'person:%' ORDER BY id LIMIT ?)
-    `).run(REDACTED_TARGET, Math.floor(cutoffMs), Math.max(1, Math.floor(limit))).changes ?? 0);
+    `, [REDACTED_TARGET, Math.floor(cutoffMs), Math.max(1, Math.floor(limit))])).changes;
   }
 }

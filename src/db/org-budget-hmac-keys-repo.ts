@@ -3,25 +3,25 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §10.2
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 import type { HmacKeyState, KeyVersionState } from "../org-budget/requester-hmac.js";
 
 export class OrgBudgetHmacKeysRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  list(): KeyVersionState[] {
-    return this.db.prepare(`SELECT version, state FROM org_budget_hmac_keys ORDER BY version`).all() as KeyVersionState[];
+  async list(): Promise<KeyVersionState[]> {
+    return await this.db.query<KeyVersionState>(`SELECT version, state FROM org_budget_hmac_keys ORDER BY version`);
   }
 
   /** 版が無ければ「有効」で足す。 足したら true。 */
-  ensure(version: number, nowMs: number): boolean {
-    return this.db.prepare(`
+  async ensure(version: number, nowMs: number): Promise<boolean> {
+    return (await this.db.exec(`
       INSERT INTO org_budget_hmac_keys (version, state, created_at, updated_at) VALUES (?, 'active', ?, ?)
       ON CONFLICT(version) DO NOTHING
-    `).run(version, nowMs, nowMs).changes > 0;
+    `, [version, nowMs, nowMs])).changes > 0;
   }
 
-  setState(version: number, state: HmacKeyState, nowMs: number): boolean {
-    return this.db.prepare(`UPDATE org_budget_hmac_keys SET state = ?, updated_at = ? WHERE version = ?`).run(state, nowMs, version).changes > 0;
+  async setState(version: number, state: HmacKeyState, nowMs: number): Promise<boolean> {
+    return (await this.db.exec(`UPDATE org_budget_hmac_keys SET state = ?, updated_at = ? WHERE version = ?`, [state, nowMs, version])).changes > 0;
   }
 }

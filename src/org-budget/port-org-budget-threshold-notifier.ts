@@ -1,5 +1,5 @@
 /**
- * 会社・組織の段が上限の 80%・100% に達したら、 持ち主へ 1 回だけ知らせる (spec §6.4)。 SQLite の adapter。
+ * 会社・組織の段が上限の 80%・100% に達したら、 持ち主へ 1 回だけ知らせる (spec §6.4)。 非同期の DB の口 (spec/design/db-port.md) の上の adapter。
  *
  * - 見るのは精算済みの額だけ (予約中は最大の見積もりなので、 数えると早く知らせすぎる)。 日と月のそれぞれで見る。
  * - 段・期間・しきい値ごとに org_budget_notices へ印を付け、 印を付けられたときだけ知らせる (本体と chat-worker が
@@ -8,10 +8,10 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.4
  */
-import type Database from "better-sqlite3";
 import { OrgBudgetConfigRepo } from "../db/org-budget-config-repo.js";
 import { OrgBudgetNoticesRepo, type NoticeKey } from "../db/org-budget-notices-repo.js";
 import { OrgBudgetUsageRepo } from "../db/org-budget-usage-repo.js";
+import type { DbPort } from "../db/port/types.js";
 import type { BudgetLimit } from "./budget-amount.js";
 import { ORG_BUDGET_DEFAULTS } from "./budget-defaults.js";
 import { budgetPeriodKeys } from "./budget-period.js";
@@ -28,7 +28,7 @@ export interface OrgBudgetOwnerNotice {
 }
 
 export interface OrgBudgetThresholdNotifierDeps {
-  db: Database.Database;
+  db: DbPort;
   /** 会社 ID から表示の名前 (本社は「本社」)。 */
   companyName: (companyId: string) => string;
   send: (notice: OrgBudgetOwnerNotice) => void | Promise<void>;
@@ -45,58 +45,57 @@ interface WatchedTier {
   month: BudgetLimit;
 }
 
-export class SqliteOrgBudgetThresholdNotifier {
-  private readonly config: OrgBudgetConfigRepo;
-  private readonly usage: OrgBudgetUsageRepo;
-  private readonly notices: OrgBudgetNoticesRepo;
+export class PortOrgBudgetThresholdNotifier {
   private readonly thresholds: readonly number[];
 
   constructor(private readonly deps: OrgBudgetThresholdNotifierDeps) {
-    this.config = new OrgBudgetConfigRepo(deps.db);
-    this.usage = new OrgBudgetUsageRepo(deps.db);
-    this.notices = new OrgBudgetNoticesRepo(deps.db);
     this.thresholds = deps.thresholds ?? ORG_BUDGET_DEFAULTS.noticeThresholds;
   }
 
-  private watched(): WatchedTier[] {
+  /** 見る段 (会社の名前は DB の口の外のものなので、 トランザクションの前に引く)。 */
+  private async watched(config: OrgBudgetConfigRepo): Promise<WatchedTier[]> {
     const tiers: WatchedTier[] = [];
     for (const vendor of ORG_BUDGET_VENDORS) {
-      const org = this.config.getOrg(vendor);
+      const org = await config.getOrg(vendor);
       if (org) tiers.push({ tierKey: budgetTierKey({ kind: "org", vendor }), name: `組織 (${VENDOR_NAME[vendor]})`, day: org.day, month: org.month });
     }
-    for (const company of this.config.listCompanies()) {
+    for (const company of await config.listCompanies()) {
       tiers.push({ tierKey: budgetTierKey({ kind: "company", companyId: company.companyId }), name: this.deps.companyName(company.companyId), day: company.day, month: company.month });
     }
     return tiers;
   }
 
-  /** 新しく達したしきい値に印を付ける (1 トランザクション)。 知らせるものを返す。 */
-  private markDue(nowMs: number): OrgBudgetOwnerNotice[] {
-    return this.deps.db.transaction((): OrgBudgetOwnerNotice[] => {
+  /** 新しく達したしきい値に印を付ける (1 つの書き込みのトランザクション)。 知らせるものを返す。 */
+  private async markDue(nowMs: number): Promise<OrgBudgetOwnerNotice[]> {
+    const tiers = await this.watched(new OrgBudgetConfigRepo(this.deps.db));
+    return this.deps.db.transaction(async (tx): Promise<OrgBudgetOwnerNotice[]> => {
+      const usage = new OrgBudgetUsageRepo(tx);
+      const notices = new OrgBudgetNoticesRepo(tx);
       const keys = budgetPeriodKeys(nowMs);
       const due: OrgBudgetOwnerNotice[] = [];
-      for (const tier of this.watched()) {
+      for (const tier of tiers) {
         for (const periodKind of ["day", "month"] as const) {
           const key: NoticeKey = { tierKey: tier.tierKey, periodKind, periodKey: keys[periodKind] };
           const reached = reachedThresholds({
             limitMicroUsd: tier[periodKind].microUsd,
-            afterMicroUsd: this.usage.get(key).settled.microUsd,
+            afterMicroUsd: (await usage.get(key)).settled.microUsd,
             thresholds: this.thresholds,
-            alreadyNotified: this.notices.notified(key),
+            alreadyNotified: await notices.notified(key),
           });
-          const marked = reached.filter((threshold) => this.notices.mark(key, threshold, nowMs));
+          const marked: number[] = [];
+          for (const threshold of reached) if (await notices.mark(key, threshold, nowMs)) marked.push(threshold);
           const threshold = marked.at(-1);
           if (threshold === undefined) continue;
           due.push({ ...key, threshold, text: ownerBudgetNoticeText({ scopeName: `${tier.name} (${PERIOD_NAME[periodKind]})`, threshold }) });
         }
       }
       return due;
-    }).immediate();
+    }, { mode: "write" });
   }
 
   /** 見回り (定期の処理・精算の後から呼ぶ)。 知らせた数を返す。 */
   async check(nowMs: number): Promise<number> {
-    const due = this.markDue(nowMs);
+    const due = await this.markDue(nowMs);
     for (const notice of due) await this.deps.send(notice);
     return due.length;
   }

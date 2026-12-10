@@ -34,10 +34,10 @@ export function consultBlocksRouter(deps: {
   const app = new Hono();
   app.use("*", deps.authorize);
   const repo = () => deps.blocks();
-  app.get("/", (c) => {
+  app.get("/", async (c) => {
     const blocks = repo();
     if (!blocks) return c.json({ error: "consult_blocks_unavailable" }, 503);
-    return c.json({ blocks: blocks.list() });
+    return c.json({ blocks: await blocks.list() });
   });
   app.post("/", async (c) => {
     const blocks = repo();
@@ -57,27 +57,27 @@ export function consultBlocksRouter(deps: {
       return c.json({ error: "reason_kind must be policy_violation or other" }, 400);
     }
     try {
-      blocks.add({ platform, requesterId, reason, reasonKind: reasonKind as ConsultBlockReasonKind, nowSec: (deps.nowSec ?? (() => Math.floor(Date.now() / 1000)))() });
+      await blocks.add({ platform, requesterId, reason, reasonKind: reasonKind as ConsultBlockReasonKind, nowSec: (deps.nowSec ?? (() => Math.floor(Date.now() / 1000)))() });
     } catch (error) {
       if (error instanceof ConsultRequesterBlocksUnavailableError) return c.json({ error: "consult_blocks_keys_unavailable" }, 503);
       return c.json({ error: "invalid requester_id for the platform" }, 400);
     }
     return c.json({ ok: true });
   });
-  app.delete("/marks/:id", (c) => {
+  app.delete("/marks/:id", async (c) => {
     const blocks = repo();
     if (!blocks) return c.json({ error: "consult_blocks_unavailable" }, 503);
     const id = Number(c.req.param("id"));
     if (!Number.isInteger(id) || id <= 0) return c.json({ error: "invalid mark id" }, 400);
-    return c.json({ ok: true, removed: blocks.removeMark(id) });
+    return c.json({ ok: true, removed: await blocks.removeMark(id) });
   });
-  app.delete("/:platform/:requesterId", (c) => {
+  app.delete("/:platform/:requesterId", async (c) => {
     const blocks = repo();
     if (!blocks) return c.json({ error: "consult_blocks_unavailable" }, 503);
     const platform = platformOf(c.req.param("platform"));
     const requesterId = c.req.param("requesterId");
     if (!platform || !ID.test(requesterId)) return c.json({ error: "invalid platform or requester_id" }, 400);
-    return c.json({ ok: true, removed: blocks.remove(platform, requesterId) });
+    return c.json({ ok: true, removed: await blocks.remove(platform, requesterId) });
   });
   return app;
 }

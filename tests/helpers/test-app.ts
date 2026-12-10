@@ -71,7 +71,8 @@ import { makeTestDb, makeTestDir, testDbPort, testDiscordConfig, testSettingsSto
 import type { DbPort } from "../../src/db/port/types.js";
 import { ConsultBudget } from "../../src/consultation/api/consult-api-budget.js";
 import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js";
-import { SqliteOrgBudgetStore } from "../../src/org-budget/sqlite-org-budget-store.js";
+import { PortOrgBudgetStore } from "../../src/org-budget/port-org-budget-store.js";
+import { ConsultRequesterBlocksRepo } from "../../src/db/consult-requester-blocks-repo.js";
 import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
@@ -104,7 +105,7 @@ export interface TestAppOptions {
   /** API で動かす相談の fetch と結び付けの待ち時間 (相談の結合テストで API を呼ばないため)。 */
   consultApi?: AppDeps["consultApi"];
   /**
-   * 組織キー予算の口。 省くと consultApi があるとき、 この DB の SqliteOrgBudgetStore (テスト用の固定の鍵) で作る。
+   * 組織キー予算の口。 省くと consultApi があるとき、 この DB の口の PortOrgBudgetStore (テスト用の固定の鍵) で作る。
    * null なら渡さない (相談 API は起動しない)。 上限はテストが OrgBudgetConfigRepo で入れる。
    */
   orgBudget?: ConsultBudget | null;
@@ -279,10 +280,10 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
       ...opts.consultApi,
     }, harnessAudit: new HarnessAuditRepo(db) } : {}),
     // 止めた依頼者の印は組織キー予算の鍵の HMAC で持つ (架空の鍵)。
-    orgBudgetKeyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]),
+    consultBlocks: new ConsultRequesterBlocksRepo(port, new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }])),
     ...(opts.orgBudget !== undefined
       ? { orgBudget: opts.orgBudget }
-      : opts.consultApi ? { orgBudget: testOrgBudget(db) } : {}),
+      : opts.consultApi ? { orgBudget: await testOrgBudget(port) } : {}),
     publishedConsultations: new ConsultationPublicationsRepo(db),
     spawnTokenCwd: logsDir,
     onTaskflowCompleted: async () => {},
@@ -324,8 +325,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
 }
 
 /** テスト用の組織キー予算の口 (固定の鍵。 鍵の版を台帳に足しておく)。 */
-function testOrgBudget(db: Database.Database): ConsultBudget {
-  const store = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]) });
-  store.syncKeyVersions(Date.now());
-  return new ConsultBudget({ store, sessions: new OrgBudgetSessionsRepo(db), vendorUserIds: new VendorUserIdKey(Buffer.alloc(32, 12)), log: { warn: () => {} } });
+async function testOrgBudget(port: DbPort): Promise<ConsultBudget> {
+  const store = new PortOrgBudgetStore({ db: port, keyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 9) }]) });
+  await store.syncKeyVersions(Date.now());
+  return new ConsultBudget({ store, sessions: new OrgBudgetSessionsRepo(port), vendorUserIds: new VendorUserIdKey(Buffer.alloc(32, 12)), log: { warn: () => {} } });
 }

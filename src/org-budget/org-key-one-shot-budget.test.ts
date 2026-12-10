@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registerCleanup } from "../../tests/helpers/cleanup.js";
-import { makeTestDb, makeTestDir } from "../../tests/helpers/db.js";
+import { makeTestDb, makeTestDir, testDbPort } from "../../tests/helpers/db.js";
 import { companyConfig, orgConfig } from "../../tests/helpers/org-budget-fixtures.js";
 import { applyMigrations } from "../db/schema.js";
 import { OrgBudgetConfigRepo } from "../db/org-budget-config-repo.js";
@@ -11,7 +11,7 @@ import { emptyOrgKeyCallUsage } from "./budget-settlement.js";
 import { HEAD_OFFICE_COMPANY_ID } from "./budget-tier.js";
 import type { OneShotCaller } from "./one-shot-caller.js";
 import { isOrgKeyBudgetRefused, OrgKeyOneShotBudget, type OneShotBeginInput } from "./org-key-one-shot-budget.js";
-import { SqliteOrgBudgetStore } from "./sqlite-org-budget-store.js";
+import { PortOrgBudgetStore } from "./port-org-budget-store.js";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z");
 const CALLER: OneShotCaller = { kind: "cc-self", purpose: "rules" };
@@ -20,14 +20,14 @@ function begin(overrides: Partial<OneShotBeginInput> = {}): OneShotBeginInput {
   return { caller: CALLER, vendor: "anthropic", model: "claude-sonnet-5", estimate: { microUsd: 200_000, turns: 1 }, timeoutMs: 120_000, ...overrides };
 }
 
-function setup(options: { db?: Database.Database; orgMonthUsd?: number | null } = {}) {
+async function setup(options: { db?: Database.Database; orgMonthUsd?: number | null } = {}) {
   const db = options.db ?? makeTestDb();
-  const config = new OrgBudgetConfigRepo(db);
-  if (options.orgMonthUsd !== null) config.putOrg(orgConfig({ month: budgetLimit(options.orgMonthUsd ?? 100, null) }), NOW);
+  const config = new OrgBudgetConfigRepo(testDbPort(db));
+  if (options.orgMonthUsd !== null) await config.putOrg(orgConfig({ month: budgetLimit(options.orgMonthUsd ?? 100, null) }), NOW);
   let thresholdChecks = 0;
   const warnings: string[] = [];
   const budget = new OrgKeyOneShotBudget({
-    store: new SqliteOrgBudgetStore({ db, keyring: null }),
+    store: new PortOrgBudgetStore({ db: testDbPort(db), keyring: null }),
     checkThresholds: async () => { thresholdChecks += 1; return 0; },
     nowMs: () => NOW,
     log: { warn: (message) => warnings.push(message) },
@@ -46,7 +46,7 @@ function usage(db: Database.Database, tierKey: string): Record<string, unknown> 
 
 describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () => {
   it("Cc 自身の枠・本社・組織の段に予約し、 実額で精算して台帳に 1 行。 精算の後にしきい値を見回る", async () => {
-    const { db, budget, thresholdChecks } = setup();
+    const { db, budget, thresholdChecks } = await setup();
     const begun = await budget.begin(begin());
     expect(begun.ok).toBe(true);
     if (!begun.ok) return;
@@ -73,7 +73,7 @@ describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () =>
   });
 
   it("usage が分からなければ見積もり額のまま estimated で確定する (少なく見積もらない)", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const begun = await budget.begin(begin());
     if (!begun.ok) throw new Error("not reserved");
     await begun.ticket.settle({ model: "claude-sonnet-5", usage: null });
@@ -81,7 +81,7 @@ describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () =>
   });
 
   it("組織の段の上限が無ければ断る (既定値を持たない、 fail-closed)。 止めた記録を残し、 予約しない", async () => {
-    const { db, budget } = setup({ orgMonthUsd: null });
+    const { db, budget } = await setup({ orgMonthUsd: null });
     const begun = await budget.begin(begin());
     expect(begun).toMatchObject({ ok: false, reason: "required_limit_missing" });
     if (!begun.ok) expect(isOrgKeyBudgetRefused(begun.message)).toBe(true);
@@ -90,27 +90,27 @@ describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () =>
   });
 
   it("停止スイッチが入っていれば次の予約から断る", async () => {
-    const { db, budget } = setup();
-    await new SqliteOrgBudgetStore({ db, keyring: null }).setStopped({ nowMs: NOW, stopped: true, reason: "test" });
+    const { db, budget } = await setup();
+    await new PortOrgBudgetStore({ db: testDbPort(db), keyring: null }).setStopped({ nowMs: NOW, stopped: true, reason: "test" });
     expect(await budget.begin(begin())).toMatchObject({ ok: false, reason: "stopped" });
   });
 
   it("Cc 自身の枠・本社の段の上限を超える予約は断る", async () => {
-    const self = setup();
-    self.config.putSelf({ day: NO_LIMIT, month: budgetLimit(0.1, null) }, NOW);
+    const self = await setup();
+    await self.config.putSelf({ day: NO_LIMIT, month: budgetLimit(0.1, null) }, NOW);
     expect(await self.budget.begin(begin())).toMatchObject({ ok: false, reason: "self_tier" });
-    const hq = setup();
-    hq.config.putCompany(companyConfig(HEAD_OFFICE_COMPANY_ID, { month: budgetLimit(0.1, null) }), NOW);
+    const hq = await setup();
+    await hq.config.putCompany(companyConfig(HEAD_OFFICE_COMPANY_ID, { month: budgetLimit(0.1, null) }), NOW);
     expect(await hq.budget.begin(begin())).toMatchObject({ ok: false, reason: "company_tier" });
   });
 
   it("見積もれない呼び出し (null) は断る", async () => {
-    const { budget } = setup();
+    const { budget } = await setup();
     expect(await budget.begin(begin({ estimate: null }))).toMatchObject({ ok: false, reason: "uncountable" });
   });
 
   it("依頼者・セッションを持ち込む呼び出し元は予算に触れずに断る (CC-OKB-INV-11)", async () => {
-    const { db, budget, warnings } = setup();
+    const { db, budget, warnings } = await setup();
     const caller = { ...CALLER, requester: "123456789012345678", sessionId: "s1" } as unknown as OneShotCaller;
     expect(await budget.begin(begin({ caller }))).toMatchObject({ ok: false, reason: "not_self_inference" });
     expect(rows(db, "org_budget_reservations")).toEqual([]);
@@ -133,7 +133,7 @@ describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () =>
     await expect(begun.ticket.settle({ model: "claude-sonnet-5", usage: null })).resolves.toBeUndefined();
   });
 
-  it("本体と worker が同じ DB に別の接続で予約しても、 組織の段を超えない (BEGIN IMMEDIATE)", async () => {
+  it("本体と worker が同じ DB に別の接続で予約しても、 組織の段を超えない (口の書き込みのトランザクション = BEGIN IMMEDIATE)", async () => {
     const path = join(makeTestDir("cc-okb-b5-"), "budget.db");
     const open = () => {
       const db = new Database(path);
@@ -145,8 +145,8 @@ describe("OrgKeyOneShotBudget (Cc 自身のワンショット、 F18 B5)", () =>
     const first = open();
     applyMigrations(first);
     // 組織の月の上限 0.3 USD: 0.2 USD の予約は 1 本だけ通る。
-    const main = setup({ db: first, orgMonthUsd: 0.3 });
-    const worker = new OrgKeyOneShotBudget({ store: new SqliteOrgBudgetStore({ db: open(), keyring: null }), nowMs: () => NOW });
+    const main = await setup({ db: first, orgMonthUsd: 0.3 });
+    const worker = new OrgKeyOneShotBudget({ store: new PortOrgBudgetStore({ db: testDbPort(open()), keyring: null }), nowMs: () => NOW });
     const results = await Promise.all([main.budget.begin(begin()), worker.begin(begin())]);
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect(results.find((result) => !result.ok)).toMatchObject({ reason: "org_tier" });

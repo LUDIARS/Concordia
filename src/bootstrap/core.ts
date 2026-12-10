@@ -2065,9 +2065,9 @@ export async function startBackend(): Promise<BackendHandle> {
   // 相談 API の起動前の判定と、 呼び出しごとの予約・精算 (B4) もここで作った口を使う。
   const orgBudgetLog = createChildLogger("org-budget");
   // 組織キーで動いているセッションの会社ごとの数 (予算の画面の同時セッション。 持ち主の判断 D8)。
-  const orgKeyActiveSessions = new OrgBudgetSessionsRepo(db);
-  const orgBudget = createOrgBudgetRuntime({
-    db,
+  const orgKeyActiveSessions = new OrgBudgetSessionsRepo(dbPort);
+  const orgBudget = await createOrgBudgetRuntime({
+    db: dbPort,
     dbPath,
     keyEnv: orgBudgetKeyEnv,
     subsidiaries: () => subsidiaryRepo.list().map((s) => ({ id: s.id, name: s.display_name || s.name })),
@@ -2079,9 +2079,11 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     report: (source, message) => reportError(source, message),
   });
+  // 止めた依頼者の印 (照合・管理の API・相談 API)。 鍵は組織キー予算の管制の鍵。
+  const consultBlocks = new ConsultRequesterBlocksRepo(dbPort, orgBudget.keyring);
   // 生の ID で持っていた止めた依頼者 (移行 174 の表) を HMAC の印へ移す。 鍵が無ければ移さない (印の照合は旧い表も見る)。
   try {
-    const movedBlocks = new ConsultRequesterBlocksRepo(db, orgBudget.keyring).migrateLegacy();
+    const movedBlocks = await consultBlocks.migrateLegacy();
     if (movedBlocks > 0) log.info(`consult requester blocks moved to hmac marks: ${movedBlocks}`);
   } catch (error) {
     log.warn(`consult requester blocks migration failed: ${(error as Error).message}`);
@@ -2908,7 +2910,7 @@ export async function startBackend(): Promise<BackendHandle> {
   const app = buildApp({
     adminActorToken,
     orgBudgetAdmin: orgBudget.admin,
-    orgBudgetKeyring: orgBudget.keyring,
+    consultBlocks,
     orgKeyActiveSessions: () => orgKeyActiveSessions.activeByCompany(),
     internalActorToken,
     succession: successionRuntime.succession,

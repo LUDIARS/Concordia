@@ -43,7 +43,7 @@ import type { ConsultBudget } from "../consultation/api/consult-api-budget.js";
 import { orgBudgetRefusalResponse } from "../org-budget/budget-refusal.js";
 import { CONSULT_API_OPENAI_DISABLED, explicitConsultApiTarget, resolveConsultApiTarget } from "../consultation/api/consult-api-model.js";
 import { consultOpenAiEnabledFromEnv } from "../consultation/api/consult-api-config.js";
-import { ConsultIntakeVouchersRepo, ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
+import { ConsultIntakeVouchersRepo, type ConsultRequesterBlocksRepo } from "../db/consult-intake-repo.js";
 import { currentDb } from "../db/index.js";
 import { consultBlocksRouter } from "./consult-blocks.js";
 import { separateAccountKeyPresence } from "../rules/separate-account-key.js";
@@ -111,7 +111,6 @@ import { adminActorGuard } from "./admin-actor-guard.js";
 import { requireAdminForAutoLoopWrites } from "./auto-loop-write-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 import type { OrgBudgetAdmin } from "../org-budget/org-budget-admin.js";
-import type { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
 import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
@@ -385,7 +384,7 @@ export interface CoreDelegationDeps {
    */
   consultKnowledgeContext?: () => Promise<string | null>;
   /**
-   * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・DB (受付の控え・止めた依頼者・費用台帳。
+   * API で動かす相談の差し替え口 (テスト用): fetch・相談部屋への結び付けを待つ上限・DB (受付の控え。
    * 既定は開いている Cc の DB)・env・transcript を残す日数 (既定 7)。
    */
   consultApi?: {
@@ -527,12 +526,12 @@ export interface CoreRuntimeDeps {
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
   /** 会社 ID ごとの、 組織キーで動いているセッションの数 (予算の画面の同時セッション。 D8)。 */
-  orgKeyActiveSessions?: () => ReadonlyMap<string, number>;
+  orgKeyActiveSessions?: () => Promise<ReadonlyMap<string, number>>;
   /**
-   * 組織キー予算の管制の HMAC の鍵 (spec/feature/org-key-budget.md §10.2)。 止めた依頼者の印を HMAC で引くのに使う。
-   * 無ければ (null / 省略) 止める操作は 503 で、 印が 1 つでもあれば依頼者を止める (fail-closed)。
+   * 止めた依頼者の印 (spec/feature/org-key-budget.md §10.2)。 組織キー予算の管制の HMAC の鍵で引く。 鍵が無い repo なら
+   * 止める操作は 503 で、 印が 1 つでもあれば依頼者を止める (fail-closed)。 未注入なら管理の API は 503、 相談 API は止めない。
    */
-  orgBudgetKeyring?: RequesterHmacKeyring | null;
+  consultBlocks?: ConsultRequesterBlocksRepo | null;
   /**
    * 内部トークン (src/shared/internal-actor-token.ts)。Bot の adapter の要求だけが行為者
    * (requester_*_user_id・actor_user_id・answerer・discord:/slack: の出所) を名乗れる。未設定なら行為者を受けない。
@@ -669,7 +668,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     try { return currentDb(); } catch { return null; }
   };
   const consultEnv = () => deps.consultApi?.env ?? process.env;
-  const consultBlocks = () => { const db = consultDb(); return db ? new ConsultRequesterBlocksRepo(db, deps.orgBudgetKeyring ?? null) : null; };
+  const consultBlocks = () => deps.consultBlocks ?? null;
   app.route("/v1/admin/consult-blocks", consultBlocksRouter({ blocks: consultBlocks, authorize: authorizeAdminWrite }));
   // 相談の情報保護の判定が無ければ、 相談 API は動かさない (起動は 503)。
   const consultApi = consultationSafety ? createConsultApiRuntime({
@@ -754,7 +753,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       subsidiaryId: input.subsidiaryId,
       vendor: target.target.vendor,
       model: target.target.model,
-      blocked: consultBlocks()?.has(requester.platform, requester.id) ?? false,
+      blocked: (await consultBlocks()?.has(requester.platform, requester.id)) ?? false,
     });
     if (!admission.ok) {
       consultApiLog.warn(`consult-api launch refused by the organization budget reason=${admission.reason}`);

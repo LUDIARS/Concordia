@@ -5,10 +5,10 @@
  */
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
-import { SqliteOrgBudgetAdmin } from "../org-budget/sqlite-org-budget-admin.js";
-import { SqliteOrgBudgetStore } from "../org-budget/sqlite-org-budget-store.js";
+import { PortOrgBudgetAdmin } from "../org-budget/port-org-budget-admin.js";
+import { PortOrgBudgetStore } from "../org-budget/port-org-budget-store.js";
 import { adminActorGuard } from "./admin-actor-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 
@@ -17,12 +17,12 @@ const TOKEN = "owner-token";
 const ADMIN = { "x-concordia-admin-token": TOKEN, "content-type": "application/json" };
 const RAW_ID = "U0ABCDEF123";
 
-function setup(withKey = true) {
+async function setup(withKey = true) {
   const db = makeTestDb();
   const keyring = new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 5) }]);
-  const store = new SqliteOrgBudgetStore({ db, keyring });
-  store.syncKeyVersions(NOW);
-  const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => (withKey ? keyring : null), subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
+  const store = new PortOrgBudgetStore({ db: testDbPort(db), keyring });
+  await store.syncKeyVersions(NOW);
+  const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => (withKey ? keyring : null), subsidiaries: () => [{ id: "sub1", name: "子会社A" }] });
   const app = new Hono().route("/v1/admin/budgets", orgBudgetsRouter({ admin, authorize: adminActorGuard(TOKEN), nowMs: () => NOW }));
   const lookup = (body: unknown, headers: Record<string, string> = ADMIN) =>
     Promise.resolve(app.request("/v1/admin/budgets/people/lookup", { method: "POST", headers, body: JSON.stringify(body) }));
@@ -31,13 +31,13 @@ function setup(withKey = true) {
 
 describe("POST /v1/admin/budgets/people/lookup (§7.2・D7)", () => {
   it("管理トークンを求める (無ければ 401、 違えば 403)", async () => {
-    const { lookup } = setup();
+    const { lookup } = await setup();
     expect((await lookup({ platform: "slack", requester_id: RAW_ID }, { "content-type": "application/json" })).status).toBe(401);
     expect((await lookup({ platform: "slack", requester_id: RAW_ID }, { ...ADMIN, "x-concordia-admin-token": "wrong" })).status).toBe(403);
   });
 
   it("ID にひも付いた行を、 一覧と同じ形で返し、 応答に生の ID を出さず、 キャッシュさせない", async () => {
-    const { store, lookup } = setup();
+    const { store, lookup } = await setup();
     const resolved = await store.resolveRequester({ nowMs: NOW, platform: "slack", requesterId: RAW_ID, companyId: "sub1" });
     if (!resolved.ok) throw new Error(resolved.reason);
     const res = await lookup({ platform: "slack", requester_id: RAW_ID });
@@ -55,24 +55,24 @@ describe("POST /v1/admin/budgets/people/lookup (§7.2・D7)", () => {
   });
 
   it("見つからなければ空の一覧を返す", async () => {
-    const { lookup } = setup();
+    const { lookup } = await setup();
     const res = await lookup({ platform: "discord", requester_id: "123456789012345678" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, people: [], missing_versions: [] });
   });
 
   it("本文の形・ID の形が違えば 400、 鍵が無ければ 503", async () => {
-    const { lookup } = setup();
+    const { lookup } = await setup();
     expect((await lookup({ platform: "irc", requester_id: RAW_ID })).status).toBe(400);
     expect((await lookup({ platform: "slack", requester_id: RAW_ID, extra: 1 })).status).toBe(400);
     const bad = await lookup({ platform: "discord", requester_id: "not-an-id" });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: "invalid_requester_id" });
-    expect((await setup(false).lookup({ platform: "slack", requester_id: RAW_ID })).status).toBe(503);
+    expect((await (await setup(false)).lookup({ platform: "slack", requester_id: RAW_ID })).status).toBe(503);
   });
 
   it("探しても DB に生の ID を残さない (CC-OKB-INV-07)", async () => {
-    const { db, lookup } = setup();
+    const { db, lookup } = await setup();
     await lookup({ platform: "slack", requester_id: RAW_ID });
     const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>;
     for (const { name } of tables) {

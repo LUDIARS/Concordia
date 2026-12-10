@@ -15,13 +15,14 @@ import { companyIdOf, type OrgBudgetVendor } from "../../org-budget/budget-tier.
 import type { OrgBudgetStore, RequesterMark } from "../../org-budget/org-budget-store.js";
 import type { RequesterPlatform } from "../../org-budget/requester-hmac.js";
 import type { VendorUserIdKey } from "../../org-budget/vendor-user-id.js";
+import type { Awaitable } from "../../shared/awaitable.js";
 import { consultCallPrice } from "./consult-api-call-estimate.js";
 import { OrgBudgetConsultMeter } from "./consult-api-meter.js";
 
 /** 組織キーで動くセッションの数 (OrgBudgetSessionsRepo)。 */
 export interface OrgKeySessionCounts {
-  activeForPerson(personId: string): number;
-  activeForCompany(companyId: string): number;
+  activeForPerson(personId: string): Awaitable<number>;
+  activeForCompany(companyId: string): Awaitable<number>;
 }
 
 export interface ConsultBudgetDeps {
@@ -89,14 +90,16 @@ export class ConsultBudget {
       nowMs: this.nowMs(), vendor: input.vendor, subject: { kind: "person", personId, companyId }, sessionId: null,
     });
     const limits = await this.deps.store.launchLimits(companyId);
+    const personActive = await this.deps.sessions.activeForPerson(personId);
+    const companyActive = await this.deps.sessions.activeForCompany(companyId);
     const verdict = decideLaunch({
       stopped: snapshot.stopped,
       blockedRequester: false,
       newRequester: null,
       resolution: snapshot.resolution,
       tiers: snapshot.tiers,
-      personSessions: { active: this.deps.sessions.activeForPerson(personId), cap: limits.maxSessionsPerPerson },
-      companySessions: { active: this.deps.sessions.activeForCompany(companyId), cap: limits.maxSessions },
+      personSessions: { active: personActive, cap: limits.maxSessionsPerPerson },
+      companySessions: { active: companyActive, cap: limits.maxSessions },
     });
     if (!verdict.ok) return this.refuse({ ...base, reason: verdict.reason, tierKey: verdict.tierKey, requester });
     return { ok: true, mark: { person_id: personId, company_id: companyId } };

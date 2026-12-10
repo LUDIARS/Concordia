@@ -5,12 +5,12 @@
  */
 import type Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { companyConfig, orgConfig } from "../../tests/helpers/org-budget-fixtures.js";
 import { budgetLimit } from "./budget-amount.js";
 import { RequesterHmacKeyring } from "./requester-hmac.js";
-import { SqliteOrgBudgetAdmin } from "./sqlite-org-budget-admin.js";
-import { SqliteOrgBudgetStore } from "./sqlite-org-budget-store.js";
+import { PortOrgBudgetAdmin } from "./port-org-budget-admin.js";
+import { PortOrgBudgetStore } from "./port-org-budget-store.js";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z");
 const DISCORD_ID = "123456789012345678";
@@ -24,16 +24,17 @@ function sequentialIds(prefix: string): () => string {
   return () => `${prefix}-${++n}`;
 }
 
-function setup(keys: Array<{ version: number; key: Buffer }> = [KEY1]) {
+async function setup(keys: Array<{ version: number; key: Buffer }> = [KEY1]) {
   const db = makeTestDb();
+  const port = testDbPort(db);
   const keyring = new RequesterHmacKeyring(keys);
-  const store = new SqliteOrgBudgetStore({ db, keyring, newId: sequentialIds("s") });
-  store.syncKeyVersions(NOW);
-  const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => keyring, subsidiaries: () => SUBSIDIARIES, newId: sequentialIds("a") });
+  const store = new PortOrgBudgetStore({ db: port, keyring, newId: sequentialIds("s") });
+  await store.syncKeyVersions(NOW);
+  const admin = new PortOrgBudgetAdmin({ db: port, keyring: () => keyring, subsidiaries: () => SUBSIDIARIES, newId: sequentialIds("a") });
   return { db, store, admin };
 }
 
-async function newPerson(store: SqliteOrgBudgetStore, requesterId: string, companyId: string): Promise<string> {
+async function newPerson(store: PortOrgBudgetStore, requesterId: string, companyId: string): Promise<string> {
   const resolved = await store.resolveRequester({ nowMs: NOW, platform: "discord", requesterId, companyId });
   if (!resolved.ok) throw new Error(resolved.reason);
   return resolved.person.personId;
@@ -45,9 +46,9 @@ function dumpAll(db: Database.Database): string {
   return tables.map(({ name }) => `${name}:${JSON.stringify(db.prepare(`SELECT * FROM ${name}`).all())}`).join("\n");
 }
 
-describe("SqliteOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
+describe("PortOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
   it("ID にひも付いた行を、 解決した上限と使用を添えて返す", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     await admin.putOrg({ nowMs: NOW, reason: "", config: orgConfig({ month: budgetLimit(100, null) }) });
     await admin.putCompany({ nowMs: NOW, reason: "", config: companyConfig("sub1", { month: budgetLimit(50, null) }) });
     const personId = await newPerson(store, DISCORD_ID, "sub1");
@@ -63,7 +64,7 @@ describe("SqliteOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
   });
 
   it("会社ごとに分かれた行は全部返す", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     const a = await newPerson(store, DISCORD_ID, "sub1");
     const b = await newPerson(store, DISCORD_ID, "sub2");
     const result = await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });
@@ -74,36 +75,36 @@ describe("SqliteOrgBudgetAdmin.findPeopleByRequester (§7.2・D7)", () => {
   it("前の版の鍵で書いた行も、 全部の版で照らし合わせて見つける (§10.2)", async () => {
     const db = makeTestDb();
     const old = new RequesterHmacKeyring([KEY1]);
-    const oldStore = new SqliteOrgBudgetStore({ db, keyring: old, newId: sequentialIds("s") });
-    oldStore.syncKeyVersions(NOW);
+    const oldStore = new PortOrgBudgetStore({ db: testDbPort(db), keyring: old, newId: sequentialIds("s") });
+    await oldStore.syncKeyVersions(NOW);
     const personId = await newPerson(oldStore, DISCORD_ID, "sub1");
     // 新しい版を足した管制 (書き込みは v2、 照合は v1 と v2)。
     const both = new RequesterHmacKeyring([KEY1, KEY2]);
-    new SqliteOrgBudgetStore({ db, keyring: both }).syncKeyVersions(NOW);
-    const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => both, subsidiaries: () => SUBSIDIARIES });
+    await new PortOrgBudgetStore({ db: testDbPort(db), keyring: both }).syncKeyVersions(NOW);
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => both, subsidiaries: () => SUBSIDIARIES });
     const result = await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });
     if (!result.ok) throw new Error("not ok");
     expect(result.people.map((person) => person.id)).toEqual([personId]);
   });
 
   it("照合すべき版の鍵が読み込まれていなければ、 その版を missingVersions で示す (見つからない = 無い、 と言い切らない)", async () => {
-    const { db } = setup([KEY1, KEY2]);
+    const { db } = await setup([KEY1, KEY2]);
     const onlyOne = new RequesterHmacKeyring([KEY1]);
-    const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => onlyOne, subsidiaries: () => SUBSIDIARIES });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => onlyOne, subsidiaries: () => SUBSIDIARIES });
     const result = await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });
     expect(result).toEqual({ ok: true, people: [], missingVersions: [2] });
   });
 
   it("見つからなければ空、 ID の形が違えば invalid_requester_id、 鍵が無ければ requester_key_unavailable", async () => {
-    const { admin, db } = setup();
+    const { admin, db } = await setup();
     expect(await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID })).toEqual({ ok: true, people: [], missingVersions: [] });
     expect(await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: "abc" })).toEqual({ ok: false, error: "invalid_requester_id" });
-    const keyless = new SqliteOrgBudgetAdmin({ db, keyring: () => null, subsidiaries: () => SUBSIDIARIES });
+    const keyless = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => SUBSIDIARIES });
     expect(await keyless.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID })).toEqual({ ok: false, error: "requester_key_unavailable" });
   });
 
   it("探すだけで、 表にも管理の記録にも何も書かず、 生の ID を残さない (CC-OKB-INV-07)", async () => {
-    const { admin, store, db } = setup();
+    const { admin, store, db } = await setup();
     await newPerson(store, DISCORD_ID, "sub1");
     const before = dumpAll(db);
     await admin.findPeopleByRequester({ nowMs: NOW, platform: "discord", requesterId: DISCORD_ID });

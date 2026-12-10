@@ -1,9 +1,9 @@
 /**
  * 組織キー予算の保存の口 (port)。 予約・精算・期限切れ・照合・依頼者の同定を、 それぞれ 1 つのトランザクションで行う。
  *
- * 今は SQLite (sqlite-org-budget-store.ts、 `BEGIN IMMEDIATE` で書き手を 1 本にする)。 Postgres へ移るとき (B12、
- * 移行設計の C-7) は同じ口を、 段の行を決まった順番 (lockOrder) で `SELECT … FOR UPDATE` する実装に差し替える。
- * そのため口は Promise を返す (SQLite の実装は同期で済ませて解決済みの Promise を返す)。
+ * 実装は非同期の DB の口 (spec/design/db-port.md) の上の port-org-budget-store.ts。 予約・精算は口の書き込みの
+ * トランザクション (SQLite は `BEGIN IMMEDIATE`) で書き手を 1 本にする。 Postgres へ移るとき (B12 の後半、 移行設計の C-7) は、
+ * 同じトランザクションの頭で関わる段のロックを決まった順番で取る (spec §6.3 の「Postgres での排他」)。
  *
  * 呼び出し側 (相談 API・Cc 自身のワンショット・管理の API) はこの口だけを使い、 表を直接読み書きしない。
  *

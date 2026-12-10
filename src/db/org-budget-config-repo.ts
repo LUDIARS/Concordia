@@ -6,13 +6,16 @@
  *   人の上書き: `person:<id>` の行 (日・月・セッション。 `*_set` が 0 の項目は既定を使う)。 Cc 自身: `self` の行。
  * - 停止スイッチ: org_budget_switches の `stop` の行。
  *
+ * 口 (DbQueryable) の上で読み書きする。 予約・管理の書き込みのトランザクションの中から呼ぶときは、 その tx で作る。
+ *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §7.1・§10.1
  */
-import type Database from "better-sqlite3";
 import type { BudgetLimit } from "../org-budget/budget-amount.js";
 import type { PersonLimitDefaults } from "../org-budget/budget-defaults.js";
 import type { CompanyTierConfig, OrgTierConfig, PersonBudgetConfig, PersonLimitOverride, SelfTierConfig } from "../org-budget/budget-limits.js";
 import { budgetTierKey, type OrgBudgetVendor } from "../org-budget/budget-tier.js";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
 
 interface LimitsRow {
   tier_key: string;
@@ -65,66 +68,66 @@ function defaultsOf(row: LimitsRow, prefix: "verified" | "newcomer"): PersonLimi
 export const STOP_SWITCH = "stop";
 
 export class OrgBudgetConfigRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  private row(tierKey: string): LimitsRow | null {
-    return (this.db.prepare(`SELECT * FROM org_budget_limits WHERE tier_key = ?`).get(tierKey) as LimitsRow | undefined) ?? null;
+  private async row(tierKey: string): Promise<LimitsRow | null> {
+    return await queryOne<LimitsRow>(this.db, `SELECT * FROM org_budget_limits WHERE tier_key = ?`, [tierKey]);
   }
 
-  private write(tierKey: string, values: RowValues, nowMs: number): void {
-    const full: Record<Column, number | null> = Object.fromEntries(COLUMNS.map((column) => [column, values[column] ?? (column.endsWith("_set") ? 0 : null)])) as Record<Column, number | null>;
-    this.db.prepare(`
+  private async write(tierKey: string, values: RowValues, nowMs: number): Promise<void> {
+    const full = COLUMNS.map((column) => values[column] ?? (column.endsWith("_set") ? 0 : null));
+    await this.db.exec(`
       INSERT INTO org_budget_limits (tier_key, ${COLUMNS.join(", ")}, updated_at)
-      VALUES (@tier_key, ${COLUMNS.map((column) => `@${column}`).join(", ")}, @updated_at)
+      VALUES (?, ${COLUMNS.map(() => "?").join(", ")}, ?)
       ON CONFLICT(tier_key) DO UPDATE SET ${COLUMNS.map((column) => `${column} = excluded.${column}`).join(", ")}, updated_at = excluded.updated_at
-    `).run({ tier_key: tierKey, ...full, updated_at: nowMs });
+    `, [tierKey, ...full, nowMs]);
   }
 
-  getOrg(vendor: OrgBudgetVendor): OrgTierConfig | null {
-    const row = this.row(budgetTierKey({ kind: "org", vendor }));
+  async getOrg(vendor: OrgBudgetVendor): Promise<OrgTierConfig | null> {
+    const row = await this.row(budgetTierKey({ kind: "org", vendor }));
     if (!row) return null;
     return { vendor, day: limit(row.day_micro_usd, row.day_turns), month: limit(row.month_micro_usd, row.month_turns), reserveMicroUsd: row.reserve_micro_usd ?? 0 };
   }
 
-  putOrg(config: OrgTierConfig, nowMs: number): void {
-    this.write(budgetTierKey({ kind: "org", vendor: config.vendor }), {
+  async putOrg(config: OrgTierConfig, nowMs: number): Promise<void> {
+    await this.write(budgetTierKey({ kind: "org", vendor: config.vendor }), {
       ...limitColumns("day", config.day), ...limitColumns("month", config.month), reserve_micro_usd: config.reserveMicroUsd,
     }, nowMs);
   }
 
-  getCompany(companyId: string): CompanyTierConfig | null {
-    const row = this.row(budgetTierKey({ kind: "company", companyId }));
+  async getCompany(companyId: string): Promise<CompanyTierConfig | null> {
+    const row = await this.row(budgetTierKey({ kind: "company", companyId }));
     return row ? companyOf(companyId, row) : null;
   }
 
-  listCompanies(): CompanyTierConfig[] {
-    const rows = this.db.prepare(`SELECT * FROM org_budget_limits WHERE tier_key LIKE 'company:%' ORDER BY tier_key`).all() as LimitsRow[];
+  async listCompanies(): Promise<CompanyTierConfig[]> {
+    const rows = await this.db.query<LimitsRow>(`SELECT * FROM org_budget_limits WHERE tier_key LIKE 'company:%' ORDER BY tier_key`);
     return rows.map((row) => companyOf(row.tier_key.slice("company:".length), row));
   }
 
-  putCompany(config: CompanyTierConfig, nowMs: number): void {
-    this.write(budgetTierKey({ kind: "company", companyId: config.companyId }), {
+  async putCompany(config: CompanyTierConfig, nowMs: number): Promise<void> {
+    await this.write(budgetTierKey({ kind: "company", companyId: config.companyId }), {
       ...limitColumns("day", config.day), ...limitColumns("month", config.month), ...limitColumns("session", config.session),
       ...defaultsColumns("verified", config.verifiedPerson), ...defaultsColumns("newcomer", config.newcomerPerson),
       max_sessions: config.maxSessions, max_sessions_per_person: config.maxSessionsPerPerson, max_new_requesters_per_day: config.maxNewRequestersPerDay,
     }, nowMs);
   }
 
-  getSelf(): SelfTierConfig | null {
-    const row = this.row(budgetTierKey({ kind: "self" }));
+  async getSelf(): Promise<SelfTierConfig | null> {
+    const row = await this.row(budgetTierKey({ kind: "self" }));
     return row ? { day: limit(row.day_micro_usd, row.day_turns), month: limit(row.month_micro_usd, row.month_turns) } : null;
   }
 
-  putSelf(config: SelfTierConfig, nowMs: number): void {
-    this.write(budgetTierKey({ kind: "self" }), { ...limitColumns("day", config.day), ...limitColumns("month", config.month) }, nowMs);
+  async putSelf(config: SelfTierConfig, nowMs: number): Promise<void> {
+    await this.write(budgetTierKey({ kind: "self" }), { ...limitColumns("day", config.day), ...limitColumns("month", config.month) }, nowMs);
   }
 
   /** 依頼者の行と人ごとの上書き。 行が無ければ null。 */
-  getPerson(personId: string): PersonBudgetConfig | null {
-    const person = this.db.prepare(`SELECT id, company_id, verified FROM org_budget_people WHERE id = ?`).get(personId) as
-      | { id: string; company_id: string; verified: number } | undefined;
+  async getPerson(personId: string): Promise<PersonBudgetConfig | null> {
+    const person = await queryOne<{ id: string; company_id: string; verified: number }>(
+      this.db, `SELECT id, company_id, verified FROM org_budget_people WHERE id = ?`, [personId]);
     if (!person) return null;
-    const row = this.row(budgetTierKey({ kind: "person", personId }));
+    const row = await this.row(budgetTierKey({ kind: "person", personId }));
     let override: PersonLimitOverride | null = null;
     if (row && (row.day_set || row.month_set || row.session_set)) {
       override = {
@@ -137,29 +140,36 @@ export class OrgBudgetConfigRepo {
   }
 
   /** 人ごとの上書き (null で消す)。 */
-  putPersonOverride(personId: string, override: PersonLimitOverride | null, nowMs: number): void {
+  async putPersonOverride(personId: string, override: PersonLimitOverride | null, nowMs: number): Promise<void> {
     const tierKey = budgetTierKey({ kind: "person", personId });
     if (!override) {
-      this.db.prepare(`DELETE FROM org_budget_limits WHERE tier_key = ?`).run(tierKey);
+      await this.db.exec(`DELETE FROM org_budget_limits WHERE tier_key = ?`, [tierKey]);
       return;
     }
-    this.write(tierKey, { ...limitColumns("day", override.day), ...limitColumns("month", override.month), ...limitColumns("session", override.session) }, nowMs);
+    await this.write(tierKey, { ...limitColumns("day", override.day), ...limitColumns("month", override.month), ...limitColumns("session", override.session) }, nowMs);
   }
 
-  setVerified(personId: string, verified: boolean): boolean {
-    return this.db.prepare(`UPDATE org_budget_people SET verified = ? WHERE id = ?`).run(verified ? 1 : 0, personId).changes > 0;
+  async setVerified(personId: string, verified: boolean): Promise<boolean> {
+    return (await this.db.exec(`UPDATE org_budget_people SET verified = ? WHERE id = ?`, [verified ? 1 : 0, personId])).changes > 0;
   }
 
-  isStopped(): boolean {
-    const row = this.db.prepare(`SELECT enabled FROM org_budget_switches WHERE name = ?`).get(STOP_SWITCH) as { enabled: number } | undefined;
+  async isStopped(): Promise<boolean> {
+    const row = await queryOne<{ enabled: number }>(this.db, `SELECT enabled FROM org_budget_switches WHERE name = ?`, [STOP_SWITCH]);
     return row?.enabled === 1;
   }
 
-  setStopped(stopped: boolean, reason: string, nowMs: number): void {
-    this.db.prepare(`
+  /** 停止スイッチの行 (管理の画面の表示)。 */
+  async stopSwitch(): Promise<{ stopped: boolean; reason: string; updatedAt: number | null }> {
+    const row = await queryOne<{ enabled: number; reason: string; updated_at: number }>(
+      this.db, `SELECT enabled, reason, updated_at FROM org_budget_switches WHERE name = ?`, [STOP_SWITCH]);
+    return { stopped: row?.enabled === 1, reason: row?.reason ?? "", updatedAt: row?.updated_at ?? null };
+  }
+
+  async setStopped(stopped: boolean, reason: string, nowMs: number): Promise<void> {
+    await this.db.exec(`
       INSERT INTO org_budget_switches (name, enabled, reason, updated_at) VALUES (?, ?, ?, ?)
       ON CONFLICT(name) DO UPDATE SET enabled = excluded.enabled, reason = excluded.reason, updated_at = excluded.updated_at
-    `).run(STOP_SWITCH, stopped ? 1 : 0, reason, nowMs);
+    `, [STOP_SWITCH, stopped ? 1 : 0, reason, nowMs]);
   }
 }
 

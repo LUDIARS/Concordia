@@ -4,7 +4,7 @@
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.4・§10.3
  */
-import type Database from "better-sqlite3";
+import type { DbQueryable } from "./port/types.js";
 
 export interface NoticeKey {
   tierKey: string;
@@ -13,24 +13,26 @@ export interface NoticeKey {
 }
 
 export class OrgBudgetNoticesRepo {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: DbQueryable) {}
 
-  notified(key: NoticeKey): number[] {
-    return (this.db.prepare(`SELECT threshold FROM org_budget_notices WHERE tier_key = ? AND period_kind = ? AND period_key = ? ORDER BY threshold`)
-      .all(key.tierKey, key.periodKind, key.periodKey) as Array<{ threshold: number }>).map((row) => row.threshold);
+  async notified(key: NoticeKey): Promise<number[]> {
+    const rows = await this.db.query<{ threshold: number }>(
+      `SELECT threshold FROM org_budget_notices WHERE tier_key = ? AND period_kind = ? AND period_key = ? ORDER BY threshold`,
+      [key.tierKey, key.periodKind, key.periodKey]);
+    return rows.map((row) => row.threshold);
   }
 
   /** 印を付ける。 既に付いていれば false (重ねて知らせない)。 */
-  mark(key: NoticeKey, threshold: number, nowMs: number): boolean {
-    return this.db.prepare(`
+  async mark(key: NoticeKey, threshold: number, nowMs: number): Promise<boolean> {
+    return (await this.db.exec(`
       INSERT INTO org_budget_notices (tier_key, period_kind, period_key, threshold, notified_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT DO NOTHING
-    `).run(key.tierKey, key.periodKind, key.periodKey, threshold, nowMs).changes > 0;
+    `, [key.tierKey, key.periodKind, key.periodKey, threshold, nowMs])).changes > 0;
   }
 
-  purgeOlderThan(cutoffMs: number, limit: number): number {
-    return Number(this.db.prepare(`
+  async purgeOlderThan(cutoffMs: number, limit: number): Promise<number> {
+    return (await this.db.exec(`
       DELETE FROM org_budget_notices WHERE rowid IN (SELECT rowid FROM org_budget_notices WHERE notified_at < ? ORDER BY rowid LIMIT ?)
-    `).run(Math.floor(cutoffMs), Math.max(1, Math.floor(limit))).changes ?? 0);
+    `, [Math.floor(cutoffMs), Math.max(1, Math.floor(limit))])).changes;
   }
 }

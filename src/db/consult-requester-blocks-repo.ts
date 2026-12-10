@@ -5,13 +5,14 @@
  * - 照合に使えない版 (鍵が無い・廃止した版) の印が残っていれば、 その platform の依頼者は止める (fail-closed。 §10.2)。
  *   持ち主が印を確かめて消す (`removeMark`) まで続く。
  * - 鍵が無いときは HMAC の印を引けないので、 印が 1 つでもあれば止める (fail-closed)。 旧い生の ID の表 (移行 174) は鍵が無くても引く。
+ * - 非同期の DB の口 (spec/design/db-port.md) の上で読み書きする。 書き直し・追加・旧い表からの移し替えは 1 つの書き込みの
+ *   トランザクションで行い、 その中では DB と HMAC (同期の計算) だけを行う。
  * - 人ごとの削除 (consult-requester-blocks-person.ts の `eraseConsultBlocksForPerson`): 規約違反 (`policy_violation`) の印は HMAC と種類を残して理由の文を消す (持ち主の判断 D12)。
  *   ほかの印は消す。 残した印は止めた日から期限 (retention の `policyViolationBlockDays`) で消える。
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §10.2・§10.3・§10.4・D12
  * @implements spec/feature/separate-account-session.md (SPEC-CC-SEPARATE-ACCOUNT-SESSION) §4
  */
-import type Database from "better-sqlite3";
 import {
   isValidRequesterId,
   planKeyVersions,
@@ -19,6 +20,9 @@ import {
   type RequesterHmacKeyring,
   type RequesterPlatform,
 } from "../org-budget/requester-hmac.js";
+import { queryOne } from "./port/db-port.js";
+import type { DbQueryable } from "./port/types.js";
+import { inWriteTransaction } from "./port/write-transaction.js";
 
 export type ConsultBlockPlatform = RequesterPlatform;
 export type ConsultBlockReasonKind = "policy_violation" | "other";
@@ -72,15 +76,15 @@ interface LegacyRow {
 }
 
 export class ConsultRequesterBlocksRepo {
-  constructor(private readonly db: Database.Database, private readonly keyring: RequesterHmacKeyring | null = null) {}
+  constructor(private readonly db: DbQueryable, private readonly keyring: RequesterHmacKeyring | null = null) {}
 
-  list(): ConsultRequesterBlockView[] {
-    const marks = (this.db.prepare(`SELECT * FROM consult_requester_block_marks ORDER BY created_at DESC, id DESC`).all() as MarkRow[])
+  async list(): Promise<ConsultRequesterBlockView[]> {
+    const marks = (await this.db.query<MarkRow>(`SELECT * FROM consult_requester_block_marks ORDER BY created_at DESC, id DESC`))
       .map((row): ConsultRequesterBlockView => ({
         id: row.id, platform: row.platform, key_version: row.key_version, reason_kind: row.reason_kind, reason: row.reason,
         created_at: row.created_at, erased_at: row.erased_at,
       }));
-    const legacy = this.legacyRows().map((row): ConsultRequesterBlockView => ({
+    const legacy = (await legacyRows(this.db)).map((row): ConsultRequesterBlockView => ({
       id: null, platform: row.platform, key_version: null, reason_kind: "other", reason: row.reason, created_at: row.created_at * 1000,
       erased_at: null, legacy_requester_id: row.requester_id,
     }));
@@ -88,92 +92,96 @@ export class ConsultRequesterBlocksRepo {
   }
 
   /** 止めているか。 照合できない印があれば止める (fail-closed)。 古い版で当たったら書き込みの版へ書き直す。 */
-  has(platform: ConsultBlockPlatform, requesterId: string): boolean {
-    if (this.db.prepare(`SELECT 1 FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`).get(platform, requesterId)) return true;
-    const plan = this.plan();
-    if (!plan) return this.countMarks(platform) > 0;
-    if (this.unmatchableMarks(platform, plan.matchVersions) > 0) return true;
+  async has(platform: ConsultBlockPlatform, requesterId: string): Promise<boolean> {
+    if (await queryOne(this.db, `SELECT 1 AS hit FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`, [platform, requesterId])) return true;
+    const plan = await this.plan(this.db);
+    if (!plan) return (await countMarks(this.db, platform)) > 0;
+    if ((await unmatchableMarks(this.db, platform, plan.matchVersions)) > 0) return true;
     if (!isValidRequesterId(platform, requesterId)) return false;
-    const digests = plan.matchVersions.map((version) => this.keyring!.digest(version, platform, requesterId));
-    const hit = this.findMark(platform, digests.map((digest) => digest.hmac));
+    const hmacs = plan.matchVersions.map((version) => this.keyring!.digest(version, platform, requesterId).hmac);
+    const hit = await findMark(this.db, platform, hmacs);
     if (!hit) return false;
-    if (plan.writeVersion !== null && hit.key_version !== plan.writeVersion) this.rekey(hit, platform, requesterId, plan.writeVersion);
+    if (plan.writeVersion !== null && hit.key_version !== plan.writeVersion) await this.rekey(platform, requesterId, hmacs, plan.writeVersion);
     return true;
   }
 
   /** 止める。 同じ依頼者なら理由と種類を書き換える (止めた日は最初のまま)。 鍵が無ければ例外。 */
-  add(input: { platform: ConsultBlockPlatform; requesterId: string; reason: string; reasonKind?: ConsultBlockReasonKind; nowSec?: number; nowMs?: number }): void {
-    const plan = this.plan();
-    if (!plan || plan.writeVersion === null) throw new ConsultRequesterBlocksUnavailableError();
+  async add(input: { platform: ConsultBlockPlatform; requesterId: string; reason: string; reasonKind?: ConsultBlockReasonKind; nowSec?: number; nowMs?: number }): Promise<void> {
+    const keyring = this.keyring;
+    if (!keyring) throw new ConsultRequesterBlocksUnavailableError();
     if (!isValidRequesterId(input.platform, input.requesterId)) throw new Error(`invalid requester id for ${input.platform}`);
     const nowMs = input.nowMs ?? (input.nowSec !== undefined ? input.nowSec * 1000 : Date.now());
     const kind = input.reasonKind ?? "other";
-    this.db.transaction(() => {
-      const digests = plan.matchVersions.map((version) => this.keyring!.digest(version, input.platform, input.requesterId));
-      const existing = this.findMark(input.platform, digests.map((digest) => digest.hmac));
-      const current = this.keyring!.digest(plan.writeVersion!, input.platform, input.requesterId);
+    await inWriteTransaction(this.db, async (tx) => {
+      const plan = await this.plan(tx);
+      if (!plan || plan.writeVersion === null) throw new ConsultRequesterBlocksUnavailableError();
+      const digests = plan.matchVersions.map((version) => keyring.digest(version, input.platform, input.requesterId));
+      const existing = await findMark(tx, input.platform, digests.map((digest) => digest.hmac));
+      const current = keyring.digest(plan.writeVersion, input.platform, input.requesterId);
       if (existing) {
-        this.db.prepare(`UPDATE consult_requester_block_marks SET hmac = ?, key_version = ?, reason = ?, reason_kind = ?, erased_at = NULL WHERE id = ?`)
-          .run(current.hmac, current.version, input.reason, kind, existing.id);
+        await tx.exec(`UPDATE consult_requester_block_marks SET hmac = ?, key_version = ?, reason = ?, reason_kind = ?, erased_at = NULL WHERE id = ?`,
+          [current.hmac, current.version, input.reason, kind, existing.id]);
       } else {
-        this.db.prepare(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-          .run(input.platform, current.hmac, current.version, kind, input.reason, Math.floor(nowMs));
+        await tx.exec(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+          [input.platform, current.hmac, current.version, kind, input.reason, Math.floor(nowMs)]);
       }
-      this.db.prepare(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`).run(input.platform, input.requesterId);
-    })();
+      await tx.exec(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`, [input.platform, input.requesterId]);
+    });
   }
 
   /** 止めるのをやめる (旧い表の行と、 どの版の印も)。 */
-  remove(platform: ConsultBlockPlatform, requesterId: string): boolean {
-    let removed = this.db.prepare(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`).run(platform, requesterId).changes;
+  async remove(platform: ConsultBlockPlatform, requesterId: string): Promise<boolean> {
     const hmacs = this.allHmacs(platform, requesterId);
-    if (hmacs.length > 0) {
-      removed += this.db.prepare(`DELETE FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?))`)
-        .run(platform, JSON.stringify(hmacs)).changes;
-    }
-    return removed > 0;
+    return inWriteTransaction(this.db, async (tx) => {
+      let removed = (await tx.exec(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`, [platform, requesterId])).changes;
+      if (hmacs.length > 0) {
+        removed += (await tx.exec(`DELETE FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?))`,
+          [platform, JSON.stringify(hmacs)])).changes;
+      }
+      return removed > 0;
+    });
   }
 
   /** 印を行 ID で消す (照合できない版の印を、 持ち主が確かめて消すため)。 */
-  removeMark(id: number): boolean {
-    return this.db.prepare(`DELETE FROM consult_requester_block_marks WHERE id = ?`).run(id).changes > 0;
+  async removeMark(id: number): Promise<boolean> {
+    return (await this.db.exec(`DELETE FROM consult_requester_block_marks WHERE id = ?`, [id])).changes > 0;
   }
 
   /** 旧い表 (生の ID) の行を HMAC の印へ移す。 鍵が無ければ何もしない。 移した数。 */
-  migrateLegacy(): number {
-    const plan = this.plan();
-    if (!plan || plan.writeVersion === null) return 0;
-    const rows = this.legacyRows();
-    if (rows.length === 0) return 0;
-    let moved = 0;
-    this.db.transaction(() => {
-      for (const row of rows) {
+  async migrateLegacy(): Promise<number> {
+    const keyring = this.keyring;
+    if (!keyring) return 0;
+    return inWriteTransaction(this.db, async (tx) => {
+      const plan = await this.plan(tx);
+      if (!plan || plan.writeVersion === null) return 0;
+      let moved = 0;
+      for (const row of await legacyRows(tx)) {
         if (isValidRequesterId(row.platform, row.requester_id)) {
-          const digest = this.keyring!.digest(plan.writeVersion!, row.platform, row.requester_id);
-          this.db.prepare(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, reason, created_at)
-            VALUES (?, ?, ?, 'other', ?, ?) ON CONFLICT(platform, hmac) DO NOTHING`)
-            .run(row.platform, digest.hmac, digest.version, row.reason, row.created_at * 1000);
+          const digest = keyring.digest(plan.writeVersion, row.platform, row.requester_id);
+          await tx.exec(`INSERT INTO consult_requester_block_marks (platform, hmac, key_version, reason_kind, reason, created_at)
+            VALUES (?, ?, ?, 'other', ?, ?) ON CONFLICT(platform, hmac) DO NOTHING`,
+          [row.platform, digest.hmac, digest.version, row.reason, row.created_at * 1000]);
           moved += 1;
         }
         // 受付の ID の形でない行は、 受付から来る依頼者と一致しえないので移さずに消す。
-        this.db.prepare(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`).run(row.platform, row.requester_id);
+        await tx.exec(`DELETE FROM consult_requester_blocks WHERE platform = ? AND requester_id = ?`, [row.platform, row.requester_id]);
       }
-    })();
-    return moved;
+      return moved;
+    });
   }
 
   /** 規約違反の印を、 止めた日から期限 (cutoffMs より前) で消す。 */
-  purgePolicyViolationsOlderThan(cutoffMs: number, limit: number): number {
-    return Number(this.db.prepare(`
+  async purgePolicyViolationsOlderThan(cutoffMs: number, limit: number): Promise<number> {
+    return (await this.db.exec(`
       DELETE FROM consult_requester_block_marks WHERE id IN (
         SELECT id FROM consult_requester_block_marks WHERE reason_kind = 'policy_violation' AND created_at < ? ORDER BY id LIMIT ?)
-    `).run(Math.floor(cutoffMs), Math.max(1, Math.floor(limit))).changes ?? 0);
+    `, [Math.floor(cutoffMs), Math.max(1, Math.floor(limit))])).changes;
   }
 
-  private plan(): ReturnType<typeof planKeyVersions> | null {
+  private async plan(db: DbQueryable): Promise<ReturnType<typeof planKeyVersions> | null> {
     if (!this.keyring) return null;
     const loaded = this.keyring.versions();
-    const states = this.db.prepare(`SELECT version, state FROM org_budget_hmac_keys ORDER BY version`).all() as KeyVersionState[];
+    const states = await db.query<KeyVersionState>(`SELECT version, state FROM org_budget_hmac_keys ORDER BY version`);
     // 起動時の登録 (syncKeyVersions) より前でも使えるよう、 状態の行が無い版は「有効」とみなす。
     const known = new Set(states.map((row) => row.version));
     const merged = [...states, ...loaded.filter((version) => !known.has(version)).map((version): KeyVersionState => ({ version, state: "active" }))];
@@ -185,35 +193,36 @@ export class ConsultRequesterBlocksRepo {
     return this.keyring.versions().map((version) => this.keyring!.digest(version, platform, requesterId).hmac);
   }
 
-  private findMark(platform: ConsultBlockPlatform, hmacs: readonly string[]): MarkRow | null {
-    return this.marksOf(platform, hmacs)[0] ?? null;
-  }
-
-  private marksOf(platform: ConsultBlockPlatform, hmacs: readonly string[]): MarkRow[] {
-    if (hmacs.length === 0) return [];
-    return this.db.prepare(`SELECT * FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?)) ORDER BY key_version DESC, id`)
-      .all(platform, JSON.stringify(hmacs)) as MarkRow[];
-  }
-
-  private rekey(mark: MarkRow, platform: ConsultBlockPlatform, requesterId: string, version: number): void {
+  /** 古い版で当たった印を書き込みの版へ書き直す (1 つの書き込みのトランザクションで読み直してから)。 */
+  private async rekey(platform: ConsultBlockPlatform, requesterId: string, hmacs: readonly string[], version: number): Promise<void> {
     const digest = this.keyring!.digest(version, platform, requesterId);
-    this.db.transaction(() => {
-      const clash = this.db.prepare(`SELECT id FROM consult_requester_block_marks WHERE platform = ? AND hmac = ?`).get(platform, digest.hmac) as { id: number } | undefined;
-      if (clash) this.db.prepare(`DELETE FROM consult_requester_block_marks WHERE id = ?`).run(clash.id);
-      this.db.prepare(`UPDATE consult_requester_block_marks SET hmac = ?, key_version = ? WHERE id = ?`).run(digest.hmac, digest.version, mark.id);
-    })();
+    await inWriteTransaction(this.db, async (tx) => {
+      const mark = await findMark(tx, platform, hmacs);
+      if (!mark || mark.key_version === version) return;
+      const clash = await queryOne<{ id: number }>(tx, `SELECT id FROM consult_requester_block_marks WHERE platform = ? AND hmac = ?`, [platform, digest.hmac]);
+      if (clash && clash.id !== mark.id) await tx.exec(`DELETE FROM consult_requester_block_marks WHERE id = ?`, [clash.id]);
+      await tx.exec(`UPDATE consult_requester_block_marks SET hmac = ?, key_version = ? WHERE id = ?`, [digest.hmac, digest.version, mark.id]);
+    });
   }
+}
 
-  private countMarks(platform: ConsultBlockPlatform): number {
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ?`).get(platform) as { n: number }).n;
-  }
+async function findMark(db: DbQueryable, platform: ConsultBlockPlatform, hmacs: readonly string[]): Promise<MarkRow | null> {
+  if (hmacs.length === 0) return null;
+  return await queryOne<MarkRow>(db,
+    `SELECT * FROM consult_requester_block_marks WHERE platform = ? AND hmac IN (SELECT value FROM json_each(?)) ORDER BY key_version DESC, id`,
+    [platform, JSON.stringify(hmacs)]);
+}
 
-  private unmatchableMarks(platform: ConsultBlockPlatform, matchVersions: readonly number[]): number {
-    return (this.db.prepare(`SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ? AND key_version NOT IN (SELECT value FROM json_each(?))`)
-      .get(platform, JSON.stringify(matchVersions)) as { n: number }).n;
-  }
+async function countMarks(db: DbQueryable, platform: ConsultBlockPlatform): Promise<number> {
+  return Number((await queryOne<{ n: number }>(db, `SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ?`, [platform]))?.n ?? 0);
+}
 
-  private legacyRows(): LegacyRow[] {
-    return this.db.prepare(`SELECT * FROM consult_requester_blocks ORDER BY created_at DESC`).all() as LegacyRow[];
-  }
+async function unmatchableMarks(db: DbQueryable, platform: ConsultBlockPlatform, matchVersions: readonly number[]): Promise<number> {
+  return Number((await queryOne<{ n: number }>(db,
+    `SELECT COUNT(*) AS n FROM consult_requester_block_marks WHERE platform = ? AND key_version NOT IN (SELECT value FROM json_each(?))`,
+    [platform, JSON.stringify(matchVersions)]))?.n ?? 0);
+}
+
+async function legacyRows(db: DbQueryable): Promise<LegacyRow[]> {
+  return await db.query<LegacyRow>(`SELECT * FROM consult_requester_blocks ORDER BY created_at DESC`);
 }

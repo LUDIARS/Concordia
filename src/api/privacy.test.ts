@@ -71,7 +71,7 @@ describe("privacyRouter", () => {
 
   it("規約違反で止めた印は残し、 残したもの・理由の種類・消える日を返す (D12)", async () => {
     const { app, db } = makeApp();
-    new ConsultRequesterBlocksRepo(db, KEYRING).add({
+    await new ConsultRequesterBlocksRepo(testDbPort(db), KEYRING).add({
       platform: "discord", requesterId: ALICE, reason: "詳細", reasonKind: "policy_violation", nowMs: Date.UTC(2026, 11, 1),
     });
     const res = await app.request(`/v1/privacy/people/discord/${ALICE}`, erase(ALICE));

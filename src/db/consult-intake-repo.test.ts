@@ -33,16 +33,16 @@ describe("ConsultIntakeVouchersRepo", () => {
 });
 
 describe("ConsultRequesterBlocksRepo (consult-intake-repo からの再輸出)", () => {
-  it("止める・一覧・やめる (依頼者は HMAC で持ち、 一覧に ID を出さない)", () => {
-    const repo = new ConsultRequesterBlocksRepo(db, new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 7) }]));
-    repo.add({ platform: "discord", requesterId: "11111", reason: "abuse", nowSec: 1 });
-    repo.add({ platform: "discord", requesterId: "11111", reason: "again", nowSec: 2 });
-    expect(repo.has("discord", "11111")).toBe(true);
-    expect(repo.has("slack", "11111")).toBe(false);
-    expect(repo.list()).toEqual([expect.objectContaining({ platform: "discord", reason: "again", reason_kind: "other", created_at: 1000 })]);
-    expect(JSON.stringify(repo.list())).not.toContain("11111");
-    expect(repo.remove("discord", "11111")).toBe(true);
-    expect(repo.has("discord", "11111")).toBe(false);
+  it("止める・一覧・やめる (依頼者は HMAC で持ち、 一覧に ID を出さない)", async () => {
+    const repo = new ConsultRequesterBlocksRepo(testDbPort(db), new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 7) }]));
+    await repo.add({ platform: "discord", requesterId: "11111", reason: "abuse", nowSec: 1 });
+    await repo.add({ platform: "discord", requesterId: "11111", reason: "again", nowSec: 2 });
+    expect(await repo.has("discord", "11111")).toBe(true);
+    expect(await repo.has("slack", "11111")).toBe(false);
+    expect(await repo.list()).toEqual([expect.objectContaining({ platform: "discord", reason: "again", reason_kind: "other", created_at: 1000 })]);
+    expect(JSON.stringify(await repo.list())).not.toContain("11111");
+    expect(await repo.remove("discord", "11111")).toBe(true);
+    expect(await repo.has("discord", "11111")).toBe(false);
   });
 });
 

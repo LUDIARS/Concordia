@@ -19,7 +19,7 @@ function session(id: string, metadata: Record<string, unknown>): void {
     .run(id, JSON.stringify(metadata));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   db = makeTestDb();
   keyring = new RequesterHmacKeyring([KEY1, KEY2]);
   repo = new PersonalDataRepo(testDbPort(db), {
@@ -32,7 +32,7 @@ beforeEach(() => {
   const v1 = keyring.digest(1, "discord", ALICE).hmac;
   db.prepare(`INSERT INTO org_budget_people (id, company_id, display_name, created_at, created_day, last_used_at) VALUES ('p1', 'hq', 'Alice', 1, 'd', 1)`).run();
   db.prepare(`INSERT INTO org_budget_person_links (id, person_id, platform, hmac, key_version, created_at, updated_at) VALUES ('l1', 'p1', 'discord', ?, 1, 1, 1)`).run(v1);
-  new ConsultRequesterBlocksRepo(db, keyring).add({ platform: "discord", requesterId: ALICE, reason: "詳細", reasonKind: "policy_violation", nowMs: 1_000 });
+  await new ConsultRequesterBlocksRepo(testDbPort(db), keyring).add({ platform: "discord", requesterId: ALICE, reason: "詳細", reasonKind: "policy_violation", nowMs: 1_000 });
 });
 
 describe("PersonalDataRepo: 相談の依頼者の ID と組織キー予算の表", () => {

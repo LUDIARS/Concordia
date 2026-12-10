@@ -89,7 +89,7 @@ export interface ConsultApiRunnerPorts {
   readAttachments(session: SessionRow, text: string, budget: { remaining: number }): Promise<ConsultAttachmentPart[]>;
   attachmentBudgetBytes: number;
   /** 依頼者の相談を止めているか (管理者の一覧 consult_requester_blocks)。 */
-  requesterBlocked(platform: "discord" | "slack", requesterId: string): boolean;
+  requesterBlocked(platform: "discord" | "slack", requesterId: string): Promise<boolean>;
   /** 組織キー予算の口。 無ければ答えない (fail-closed)。 */
   budget: ConsultTurnBudgetPort | null;
   /** 履歴の推定トークン数の上限 (呼ぶたびに読む)。 */
@@ -248,7 +248,7 @@ export class ConsultApiRunner {
       subsidiaryId: readConsultSubsidiaryId(session!.metadata),
       vendor: meta.vendor,
       model: meta.model,
-      blocked: this.ports.requesterBlocked(meta.requester.platform, meta.requester.id),
+      blocked: await this.ports.requesterBlocked(meta.requester.platform, meta.requester.id),
     });
     if (!opened.ok) {
       this.ports.log.warn(`consult-api turn refused session=${sessionId} reason=${opened.reason}`);

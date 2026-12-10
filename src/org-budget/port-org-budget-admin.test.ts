@@ -1,12 +1,12 @@
 import type Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { makeTestDb } from "../../tests/helpers/db.js";
+import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { companyConfig, orgConfig } from "../../tests/helpers/org-budget-fixtures.js";
 import { OrgBudgetUsageRepo } from "../db/org-budget-usage-repo.js";
 import { budgetLimit, NO_LIMIT } from "./budget-amount.js";
 import { RequesterHmacKeyring } from "./requester-hmac.js";
-import { SqliteOrgBudgetAdmin } from "./sqlite-org-budget-admin.js";
-import { SqliteOrgBudgetStore } from "./sqlite-org-budget-store.js";
+import { PortOrgBudgetAdmin } from "./port-org-budget-admin.js";
+import { PortOrgBudgetStore } from "./port-org-budget-store.js";
 
 const NOW = Date.parse("2026-12-09T03:00:00Z");
 const DISCORD_ID = "123456789012345678";
@@ -19,13 +19,14 @@ function sequentialIds(prefix: string): () => string {
   return () => `${prefix}-${++n}`;
 }
 
-function setup(options: { keys?: Array<{ version: number; key: Buffer }> | null } = {}) {
+async function setup(options: { keys?: Array<{ version: number; key: Buffer }> | null } = {}) {
   const db = makeTestDb();
+  const port = testDbPort(db);
   const keyring = options.keys === null ? null : new RequesterHmacKeyring(options.keys ?? [KEY1]);
-  const store = new SqliteOrgBudgetStore({ db, keyring, newId: sequentialIds("s") });
-  store.syncKeyVersions(NOW);
-  const admin = new SqliteOrgBudgetAdmin({
-    db, keyring: () => keyring, subsidiaries: () => [{ id: "sub1", name: "子会社A" }, { id: "sub2", name: "子会社B" }], newId: sequentialIds("a"),
+  const store = new PortOrgBudgetStore({ db: port, keyring, newId: sequentialIds("s") });
+  await store.syncKeyVersions(NOW);
+  const admin = new PortOrgBudgetAdmin({
+    db: port, keyring: () => keyring, subsidiaries: () => [{ id: "sub1", name: "子会社A" }, { id: "sub2", name: "子会社B" }], newId: sequentialIds("a"),
   });
   return { db, store, admin, keyring };
 }
@@ -40,15 +41,15 @@ function logActions(db: Database.Database): string[] {
   return (db.prepare(`SELECT action FROM org_budget_admin_log ORDER BY id`).all() as Array<{ action: string }>).map((row) => row.action);
 }
 
-async function newPerson(store: SqliteOrgBudgetStore, requesterId = DISCORD_ID, platform: "discord" | "slack" = "discord", companyId = "sub1") {
+async function newPerson(store: PortOrgBudgetStore, requesterId = DISCORD_ID, platform: "discord" | "slack" = "discord", companyId = "sub1") {
   const resolved = await store.resolveRequester({ nowMs: NOW, platform, requesterId, companyId });
   if (!resolved.ok) throw new Error(resolved.reason);
   return resolved.person.personId;
 }
 
-describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
+describe("PortOrgBudgetAdmin — 上限の保存", () => {
   it("組織の段を保存し、 管理の記録に前後の値と理由を残す", async () => {
-    const { admin, db } = setup();
+    const { admin, db } = await setup();
     const result = await admin.putOrg({ nowMs: NOW, reason: "初期設定", config: orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 10_000_000 }) });
     expect(result).toEqual({ ok: true });
     const [org] = await admin.orgs(NOW);
@@ -60,7 +61,7 @@ describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
   });
 
   it("組織の段の月が無い・負の値は保存しない", async () => {
-    const { admin } = setup();
+    const { admin } = await setup();
     const missing = await admin.putOrg({ nowMs: NOW, reason: "", config: orgConfig({ month: NO_LIMIT }) });
     expect(missing).toMatchObject({ ok: false, error: "invalid_config", issues: [{ code: "org_month_missing" }] });
     const negative = await admin.putOrg({ nowMs: NOW, reason: "", config: orgConfig({ reserveMicroUsd: -1 }) });
@@ -69,7 +70,7 @@ describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
   });
 
   it("子会社の上限の合計 + 取り置きが組織の月を超える保存は断る (CC-OKB-INV-04、 checkOrgReserve)", async () => {
-    const { admin, db } = setup();
+    const { admin, db } = await setup();
     await admin.putOrg({ nowMs: NOW, reason: "", config: orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 30_000_000 }) });
     expect(await admin.putCompany({ nowMs: NOW, reason: "", config: companyConfig("sub1", { month: budgetLimit(50, null) }) })).toEqual({ ok: true });
     const over = await admin.putCompany({ nowMs: NOW, reason: "", config: companyConfig("sub2", { month: budgetLimit(30, null) }) });
@@ -81,7 +82,7 @@ describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
   });
 
   it("子会社の会社の段は月が必須。 本社は任意。 知らない会社は断る", async () => {
-    const { admin } = setup();
+    const { admin } = await setup();
     expect(await admin.putCompany({ nowMs: NOW, reason: "", config: companyConfig("sub1", { month: NO_LIMIT }) }))
       .toMatchObject({ ok: false, issues: [{ code: "company_month_missing", companyId: "sub1" }] });
     expect(await admin.putCompany({ nowMs: NOW, reason: "", config: companyConfig("hq", { month: NO_LIMIT }) })).toEqual({ ok: true });
@@ -93,7 +94,7 @@ describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
   });
 
   it("人の既定が会社の上限を超える保存は断る", async () => {
-    const { admin } = setup();
+    const { admin } = await setup();
     const result = await admin.putCompany({
       nowMs: NOW, reason: "",
       config: companyConfig("sub1", { month: budgetLimit(20, null), verifiedPerson: { day: NO_LIMIT, month: budgetLimit(30, 300) } }),
@@ -102,9 +103,9 @@ describe("SqliteOrgBudgetAdmin — 上限の保存", () => {
   });
 });
 
-describe("SqliteOrgBudgetAdmin — 人の行", () => {
+describe("PortOrgBudgetAdmin — 人の行", () => {
   it("人ごとの上書きと確認済みへの引き上げ。 上限は解決した値で返す", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     const personId = await newPerson(store);
     let [view] = (await admin.people({ nowMs: NOW, companyId: "sub1", limit: 10, offset: 0 })).rows;
     expect(view).toMatchObject({ id: personId, verified: false, linkCount: 1 });
@@ -122,7 +123,7 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("管理の記録に表示名を書かない (変えたかどうかだけ)", async () => {
-    const { admin, store, db } = setup();
+    const { admin, store, db } = await setup();
     const personId = await newPerson(store);
     await admin.putPersonLimits({ nowMs: NOW, personId, reason: "", patch: { displayName: "山田太郎" } });
     const log = db.prepare(`SELECT * FROM org_budget_admin_log`).get() as { target: string; after_json: string };
@@ -132,7 +133,7 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("ひも付けを足すと HMAC だけを保存し、 表のどこにも生の ID を残さない (CC-OKB-INV-07)", async () => {
-    const { admin, store, db } = setup();
+    const { admin, store, db } = await setup();
     const personId = await newPerson(store);
     const added = await admin.addLink({ nowMs: NOW, personId, platform: "slack", requesterId: SLACK_ID, reason: "同じ人" });
     expect(added).toMatchObject({ ok: true });
@@ -146,15 +147,15 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("鍵が無ければひも付けを足さない (fail-closed)", async () => {
-    const { db } = setup();
+    const { db } = await setup();
     db.prepare(`INSERT INTO org_budget_people (id, company_id, display_name, verified, created_at, created_day, last_used_at) VALUES ('p', 'sub1', '', 0, 1, '2026-12-09', 1)`).run();
-    const admin = new SqliteOrgBudgetAdmin({ db, keyring: () => null, subsidiaries: () => [] });
+    const admin = new PortOrgBudgetAdmin({ db: testDbPort(db), keyring: () => null, subsidiaries: () => [] });
     expect(await admin.addLink({ nowMs: NOW, personId: "p", platform: "slack", requesterId: SLACK_ID, reason: "" }))
       .toEqual({ ok: false, error: "requester_key_unavailable" });
   });
 
   it("行をまとめると、 ひも付け・使用・台帳の枠が残る行へ移り、 次の受付は残った行を引く", async () => {
-    const { admin, store, db } = setup();
+    const { admin, store, db } = await setup();
     const config = { org: orgConfig({ month: budgetLimit(100, null) }), company: companyConfig("sub1", { month: budgetLimit(50, null) }) };
     await admin.putOrg({ nowMs: NOW, reason: "", config: config.org });
     await admin.putCompany({ nowMs: NOW, reason: "", config: config.company });
@@ -170,9 +171,9 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
     expect(await admin.merge({ nowMs: NOW, from: slackPerson, into: discordPerson, reason: "同じ人" })).toEqual({ ok: true });
     expect((await admin.personLinks(discordPerson))?.length).toBe(2);
     expect(await admin.personLinks(slackPerson)).toBeNull();
-    const usage = new OrgBudgetUsageRepo(db);
-    expect(usage.get({ tierKey: `person:${discordPerson}`, periodKind: "month", periodKey: "2026-12" }).settled.microUsd).toBe(100_000);
-    expect(usage.get({ tierKey: `person:${slackPerson}`, periodKind: "month", periodKey: "2026-12" }).settled.microUsd).toBe(0);
+    const usage = new OrgBudgetUsageRepo(testDbPort(db));
+    expect((await usage.get({ tierKey: `person:${discordPerson}`, periodKind: "month", periodKey: "2026-12" })).settled.microUsd).toBe(100_000);
+    expect((await usage.get({ tierKey: `person:${slackPerson}`, periodKind: "month", periodKey: "2026-12" })).settled.microUsd).toBe(0);
     // 夜の照合でも食い違わない (台帳の枠も移っている)。
     expect((await store.reconcileUsage({ nowMs: NOW, sinceMs: NOW })).corrected).toEqual([]);
     const again = await store.resolveRequester({ nowMs: NOW, platform: "slack", requesterId: SLACK_ID, companyId: "sub1" });
@@ -181,7 +182,7 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("会社をまたいでまとめない・同じ行はまとめない", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     const a = await newPerson(store);
     const b = await newPerson(store, SLACK_ID, "slack", "sub2");
     expect(await admin.merge({ nowMs: NOW, from: b, into: a, reason: "" })).toEqual({ ok: false, error: "merge_company_mismatch" });
@@ -189,7 +190,7 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("ひも付けを新しい行へ分ける。 最後のひも付けは分けない", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     const personId = await newPerson(store);
     await admin.addLink({ nowMs: NOW, personId, platform: "slack", requesterId: SLACK_ID, reason: "" });
     const links = (await admin.personLinks(personId))!;
@@ -203,7 +204,7 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 
   it("ひも付けを外す", async () => {
-    const { admin, store } = setup();
+    const { admin, store } = await setup();
     const personId = await newPerson(store);
     const [link] = (await admin.personLinks(personId))!;
     expect(await admin.removeLink({ nowMs: NOW, personId, linkId: "x", reason: "" })).toEqual({ ok: false, error: "link_not_found" });
@@ -212,9 +213,9 @@ describe("SqliteOrgBudgetAdmin — 人の行", () => {
   });
 });
 
-describe("SqliteOrgBudgetAdmin — 停止スイッチと鍵の版", () => {
+describe("PortOrgBudgetAdmin — 停止スイッチと鍵の版", () => {
   it("停止スイッチを入れると保存の口も止まったと読む", async () => {
-    const { admin, store, db } = setup();
+    const { admin, store, db } = await setup();
     expect(await admin.stop()).toMatchObject({ stopped: false });
     await admin.putStop({ nowMs: NOW, stopped: true, reason: "点検" });
     expect(await admin.stop()).toEqual({ stopped: true, reason: "点検", updatedAt: NOW });
@@ -223,7 +224,7 @@ describe("SqliteOrgBudgetAdmin — 停止スイッチと鍵の版", () => {
   });
 
   it("鍵の版: 状態を返し鍵の値は返さない。 足す・漏えい・廃止の移り方を守る", async () => {
-    const { admin, store } = setup({ keys: [KEY1, KEY2] });
+    const { admin, store } = await setup({ keys: [KEY1, KEY2] });
     await newPerson(store);
     const before = await admin.hmacKeys();
     expect(JSON.stringify(before)).not.toContain(KEY1.key.toString("base64"));

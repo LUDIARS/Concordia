@@ -2,7 +2,7 @@
  * 止めた依頼者の印の、 人ごとの書き出しと削除 (spec/feature/org-key-budget.md SPEC-CC-ORG-KEY-BUDGET §10.4・D12)。
  *
  * 個人データの書き出し・削除 (personal-data-repo) が、 ほかの表と同じトランザクションの中で口から呼ぶ。
- * 照合・追加・期限での消去は consult-requester-blocks-repo (同期のまま)。
+ * 照合・追加・期限での消去は consult-requester-blocks-repo (同じく口の上)。
  *
  * - 書き出しには理由の種類と時刻だけを出す。
  * - 削除: 規約違反 (`policy_violation`) の印は HMAC と種類を残して理由の文を消す (持ち主の判断 D12)。

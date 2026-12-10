@@ -12,14 +12,15 @@
  * - 定期の仕事: 期限を過ぎた予約を 5 分ごとに見積もり額で台帳へ移す。 夜 (日本時間 3 時以降に 1 日 1 回) に集計を
  *   台帳と予約から作り直して照合する。 しきい値の見回りは 5 分ごとと、 相談 API の精算の後。
  * - 相談 API (B4)・Cc 自身のワンショット (B5) は、 ここで作った `store` と `keyring` を使う。
+ * - DB は非同期の口 (spec/design/db-port.md) 越しに触る。 鍵の版の登録を待つので、 組み立ては Promise を返す。
  *
  * @implements spec/feature/org-key-budget.md (SPEC-CC-ORG-KEY-BUDGET) §6.2 の 5・§6.3・§6.4・§7.1・§10.2
  */
 import { access } from "node:fs/promises";
 import { dirname } from "node:path";
-import type Database from "better-sqlite3";
 import { ConsultBudget } from "../consultation/api/consult-api-budget.js";
 import { OrgBudgetSessionsRepo } from "../db/org-budget-sessions-repo.js";
+import type { DbPort } from "../db/port/types.js";
 import { orgBudgetKeyFilePath, type KeyProtector } from "../org-budget/budget-key-file.js";
 import { budgetMonthRange, budgetPeriodKeys } from "../org-budget/budget-period.js";
 import { HEAD_OFFICE_COMPANY_ID } from "../org-budget/budget-tier.js";
@@ -33,9 +34,9 @@ import {
   type RequesterKeySource,
 } from "../org-budget/org-budget-keys.js";
 import type { RequesterHmacKeyring } from "../org-budget/requester-hmac.js";
-import { HEAD_OFFICE_NAME, SqliteOrgBudgetAdmin, type OrgBudgetCompany } from "../org-budget/sqlite-org-budget-admin.js";
-import { SqliteOrgBudgetStore } from "../org-budget/sqlite-org-budget-store.js";
-import { SqliteOrgBudgetThresholdNotifier, type OrgBudgetOwnerNotice } from "../org-budget/sqlite-org-budget-threshold-notifier.js";
+import { HEAD_OFFICE_NAME, PortOrgBudgetAdmin, type OrgBudgetCompany } from "../org-budget/port-org-budget-admin.js";
+import { PortOrgBudgetStore } from "../org-budget/port-org-budget-store.js";
+import { PortOrgBudgetThresholdNotifier, type OrgBudgetOwnerNotice } from "../org-budget/port-org-budget-threshold-notifier.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
 
 export const ORG_BUDGET_ERROR_SOURCE = "org-budget";
@@ -73,7 +74,7 @@ async function fileExists(path: string): Promise<boolean> {
 }
 
 export interface OrgBudgetRuntimeDeps {
-  db: Database.Database;
+  db: DbPort;
   dbPath: string;
   /** 起動の先頭で env から取り出した鍵の値 (takeOrgBudgetKeyEnv)。 */
   keyEnv: OrgBudgetKeyEnv;
@@ -92,7 +93,7 @@ export interface OrgBudgetRuntimeDeps {
 
 export interface OrgBudgetRuntime {
   keyring: RequesterHmacKeyring | null;
-  store: SqliteOrgBudgetStore;
+  store: PortOrgBudgetStore;
   admin: OrgBudgetAdmin;
   /** 相談 API の起動前の判定とターンの予算の口。 */
   budget: ConsultBudget;
@@ -104,7 +105,7 @@ export interface OrgBudgetRuntime {
   stop(): void;
 }
 
-export function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): OrgBudgetRuntime {
+export async function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): Promise<OrgBudgetRuntime> {
   const nowMs = deps.nowMs ?? Date.now;
   const dataDir = dirname(deps.dbPath);
   const requesterKeyFile = orgBudgetKeyFilePath(dataDir, REQUESTER_HMAC_KEY_FILE);
@@ -115,24 +116,24 @@ export function createOrgBudgetRuntime(deps: OrgBudgetRuntimeDeps): OrgBudgetRun
     deps.report(ORG_BUDGET_ERROR_SOURCE, message);
   };
 
-  const keyVersionsKnown = new SqliteOrgBudgetStore({ db: deps.db, keyring: null }).hasKeyVersions();
+  const keyVersionsKnown = await new PortOrgBudgetStore({ db: deps.db, keyring: null }).hasKeyVersions();
   const requester = resolveRequesterKeyring({ envRaw: deps.keyEnv.requesterKeys, keyVersionsKnown, keyFile: requesterKeyFile, log: keyLog, ...protector });
   const vendor = resolveVendorUserIdKey({
     envRaw: deps.keyEnv.vendorUserIdKey, keyFile: orgBudgetKeyFilePath(dataDir, VENDOR_USER_ID_KEY_FILE), log: keyLog, ...protector,
   });
   const keyring = requester.keyring;
-  const store = new SqliteOrgBudgetStore({ db: deps.db, keyring });
-  const added = store.syncKeyVersions(nowMs());
+  const store = new PortOrgBudgetStore({ db: deps.db, keyring });
+  const added = await store.syncKeyVersions(nowMs());
   deps.log.info(`org budget keys ready requester=${requester.source} vendor_user_id=${vendor.source} added_versions=${added.length}`);
   if (requester.notice) notify(requester.notice);
   if (!vendor.key) deps.log.warn(`org budget vendor user id key is unavailable (${vendor.source}); pseudonymous ids are not sent`);
 
-  const admin = new SqliteOrgBudgetAdmin({ db: deps.db, keyring: () => keyring, subsidiaries: deps.subsidiaries });
+  const admin = new PortOrgBudgetAdmin({ db: deps.db, keyring: () => keyring, subsidiaries: deps.subsidiaries });
   const companyName = (companyId: string): string => {
     if (companyId === HEAD_OFFICE_COMPANY_ID) return HEAD_OFFICE_NAME;
     return deps.subsidiaries().find((company) => company.id === companyId)?.name ?? companyId;
   };
-  const notifier = new SqliteOrgBudgetThresholdNotifier({ db: deps.db, companyName, send: deps.notifyOwner });
+  const notifier = new PortOrgBudgetThresholdNotifier({ db: deps.db, companyName, send: deps.notifyOwner });
   const checkThresholds = (): Promise<number> => notifier.check(nowMs());
   const checkThresholdsQuietly = (): void => {
     checkThresholds().catch((error) => deps.log.warn(`org budget threshold check failed: ${(error as Error).message}`));

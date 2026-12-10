@@ -88,7 +88,7 @@ C-2〜C-5 が終わるまで、同期の repo と口が **同じ better-sqlite3 
   その間に同期の repo が同じ接続へ書くと、その書き込みは口のトランザクションの中に入り、口が rollback すると一緒に消える
   (better-sqlite3 の `db.transaction()` は SAVEPOINT になって黙って入れ子になる)。これを黙って起こさないよう、
   口のトランザクションが開いている間の接続の直接の呼び出し (`prepare` した文の `run`・`get`・`all`・`iterate`、`exec`、`pragma`、`transaction`) を `DbPortMisuseError` で止める。
-  口のトランザクションが開いていないときは何もしない (org-budget の予約の `BEGIN IMMEDIATE` などの動きは変わらない)。
+  口のトランザクションが開いていないときは何もしない (同期の repo が自分で張る `db.transaction()` などの動きは変わらない)。
 - 例外: SQLite に固有の凍結した migration (`up(db)`) は、口のトランザクションの中で `withSqliteNative(tx, fn)` を通して生の接続を同期で使う。ほかでは使わない。
 
 - BEGIN の時機: SQLite の driver は口のトランザクションの `BEGIN` を、頼まれた場ではなくイベントループの新しい回 (`setImmediate`) の頭で出す。
@@ -144,7 +144,7 @@ C-3 (委託・control・cost) で口へ移したもの:
 | `insertChatMessage` (`src/db/chat-message-insert.ts`、`chat_messages` への非同期の挿入) | 巡回の投稿を run の確定 (`RuleRunsRepo.commitChat`) と同じトランザクションで書く。`ChatRepo` 本体は同期のまま | C-4 (2 本目で消した。`new ChatRepo(tx).insert` に寄せた) |
 | 巡回の `legacyDb` (`buildPatrolRuntime` の引数) | 反応 (`chat_message_reactions`) と Discord の投稿の対応 (`discord_message_map`) の同期の repo | C-4 (2 本目で消した) |
 
-組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない。
+組織キーの予算 (`src/org-budget/*`、`BEGIN IMMEDIATE` の予約) は C-3 では移さない (F18 の B12 の前半で移した。§14)。
 
 C-5 の 1 本目 (rules・knowledge と、同じトランザクションに入る周り) で口へ移したもの:
 
@@ -277,7 +277,7 @@ C-5 の 5 本目でまだ同期のまま残した所:
 
 - セッション系の表を生の SQL で読む所: pending-question のライフサイクル (C-4 の 2 本目で移した)、個人データの repo (C-4 の 4 本目で移した)。いずれも口のトランザクションの外で同期に読む。conflux・委託の管理の読み取りと管制カードの human-wait の読み取りは C-5 の 5 本目で口へ移した (§9)。
 - `discord_session_channels` などチャットの表 (C-4)。セッションの終了と一緒に書く所だけ、口の helper (`endDiscordSessionChannelsOn`) で同じトランザクションに入れた。
-- 組織キーの予算 (`src/org-budget/*`) は移さない。
+- 組織キーの予算 (`src/org-budget/*`) は移さない (F18 の B12 の前半で移した。§14)。
 
 ## 11. C-4 (チャット・Discord・Slack・federation・privacy) で移したもの
 
@@ -391,7 +391,7 @@ muse の試遊の中継、中継の滞留の repo (`relay-health/stall-repo`)、
 - 人単位の削除は、止めた依頼者の印と組織キー予算の表も含めて 1 つの書き込みのトランザクションで行う (途中で失敗したら何も変えない)。
   依頼者の HMAC はトランザクションの前に作る (トランザクションの中では DB しか待たない)。
 - 組織キー予算の予約と照合 (`src/org-budget/*`) は移さない。移したのは `src/db/org-budget-personal-data-repo.ts` の人ごとの SQL だけ。
-  止めた依頼者の印の照合・追加・期限での消去 (`ConsultRequesterBlocksRepo`) は同期のまま。
+  止めた依頼者の印の照合・追加・期限での消去 (`ConsultRequesterBlocksRepo`) は同期のまま。(どちらも F18 の B12 の前半で移した。§14)
 - 遅れて作られる表 (`knowledge_search_requests`) の有無は `hasTable` で調べる (`personal-data-sql.ts` の `tableExists` は消した)。
 - Discord の受信でチームの議論の発言を記録する所 (`receiveTeamDiscussionPost`) は Gateway の受け手が同期なので、記録と Notion の回答の受付を
   裏で走らせ、失敗は warn に落とす。発言の削除への追随 (`followDeletedMessages`) も Promise を返し、失敗はログに落として投げない。
@@ -404,7 +404,7 @@ C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以
 - Discord の bot が同期で開く、チャットの外の repo (`MeetingLinkStore`・`DirectorRepo`・`UseCasesRepo`・`RequesterProfilesRepo`・
   `PrivateConsultationsRepo`・`PrivateChannelsRepo`・`ConsultationPublicationsRepo`・`AutoLoopRepository`・`HideoutRepo`・
   `BountyReportersRepo`・`HarnessAuditRepo`)。
-- 組織キーの予算 (`src/org-budget/*`) と、止めた依頼者の印の照合 (`ConsultRequesterBlocksRepo`)。
+- 組織キーの予算 (`src/org-budget/*`) と、止めた依頼者の印の照合 (`ConsultRequesterBlocksRepo`)。(F18 の B12 の前半で移した。§14)
 
 ## 12. C-6 (本体の DB とは別の SQLite) で移したもの
 
@@ -467,7 +467,7 @@ C-4 はこれで終わり。C-4 の範囲で同期のまま残した所 (C-5 以
 ## 13. C-5 の残り (C-7 の前提)
 
 C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キーの予算 (`src/org-budget/*`、止めた依頼者の印の照合・追加・期限の消去、
-`BEGIN IMMEDIATE` の予約) は別の作業で移すので、ここでは触らない。
+`BEGIN IMMEDIATE` の予約) は別の作業で移した (§14)。
 
 同期の判定へ値を渡す写しは `src/db/port/ordered-snapshot.ts` の部品で作る。読み直しに順番を付け (`orderedRefresh`。先に始めた遅い
 読み直しが後の結果を上書きしない)、定期の読み直し (`startSnapshotRefresh`) は前の回が終わっていなければ次の回を飛ばし、
@@ -484,3 +484,31 @@ C-2〜C-6 の後に同期のまま残った repo を口へ移す。組織キー�
 - 表は初回の利用で作る (C-7 で migration へ)。Slack・Discord の bot は起動時に台帳の表を用意する (`initializeLedger`)。
 - ナレッジ処理の worker (`local-worker.ts`) は本体が作った DB を `openExistingDbPort` で開く (migration は当てない。
   `secure_delete`・WAL の上限・`busy_timeout` は本体と同じ)。
+
+## 14. 組織キーの予算 (F18 の B12 の前半) で移したもの
+
+組織キー予算 ([組織キー予算](../feature/org-key-budget.md)) の保存・管理・見回り・掃除と、止めた依頼者の印を口へ移した。
+`src/org-budget/` と `src/retention/` に better-sqlite3 の接続を受け取る所は無くなった (`budget-dependencies.test.ts` で確かめる)。
+
+| 所 | 中身 |
+|---|---|
+| `OrgBudgetConfigRepo`・`OrgBudgetHmacKeysRepo`・`OrgBudgetPeopleRepo`・`OrgBudgetUsageRepo`・`OrgBudgetLedgerRepo`・`OrgBudgetRefusalsRepo`・`OrgBudgetAdminRepo`・`OrgBudgetAdminLogRepo`・`OrgBudgetNoticesRepo`・`OrgBudgetSessionsRepo`・`OrgBudgetRetentionRepo` | 表ごとの SQL。コンストラクタは `DbQueryable`、メソッドは async。`@name` の SQL は `?` に直した |
+| `PortOrgBudgetStore` (`port-org-budget-store.ts`、前の `SqliteOrgBudgetStore`) | 予約・精算・期限切れ・照合・依頼者の同定・鍵の版の登録 |
+| `PortOrgBudgetAdmin` (`port-org-budget-admin.ts`、前の `SqliteOrgBudgetAdmin`) | 管理の API の口 (上限・人の行・停止スイッチ・鍵の版) |
+| `PortOrgBudgetThresholdNotifier` (`port-org-budget-threshold-notifier.ts`) | しきい値の見回り |
+| `ConsultRequesterBlocksRepo` | 止めた依頼者の印の照合・追加・やめる・旧い表からの移し替え・期限での消去 |
+| `orgBudgetRetentionSteps` | 保存期間の掃除の段 (retention の `legacySqliteDatabase` を消した) |
+
+- 予約・精算・期限切れ・夜の照合・依頼者の同定 (新しい依頼者の数の確かめと行の作成)・管理の書き込み・しきい値の印は、
+  それぞれ口の書き込みのトランザクション 1 つで行う。SQLite では `BEGIN IMMEDIATE` で書き込みのロックを先に取るので、
+  本体と worker (別のプロセス・接続) が並行しても「合計を読む → 判定 → 予約を書く」の間はほかの書き手が待つ (前と同じ)。
+  2 つの接続からの交互の予約、2 つのプロセスからの同時の予約、同じ口に並べた予約のテストを口の上で回す。
+- トランザクションの中では DB と同期の計算 (判定の純関数・HMAC) だけを行う。会社の一覧 (まだ同期の `SubsidiaryRepo`) と
+  会社の名前は、トランザクションの前に読む。
+- 起動前の判定の読み取り (`usageSnapshot`) と管理の画面の読み取りは、読み取りのトランザクションで同じスナップショットを読む。
+- 同期の判定から呼ばれる所は無かった。呼ぶ側を await に直した: 相談 API の起動前の判定とターンの初め (止めた依頼者の照合、
+  人と会社の同時セッションの数)、管理の API の同時セッションの数、止めた依頼者の管理の API。
+- 組み立て (`createOrgBudgetRuntime`) は鍵の版の登録を待つので Promise を返す。止めた依頼者の印の repo は起動の流れで口の上に
+  1 つ作り、API へ渡す (`consultBlocks`)。worker の Cc 自身のワンショットは、そのプロセスの口 (`currentDbPort`) の上に保存の口を作る。
+- 方言: 口の上の SQL はまだ SQLite の書き方 (`json_each`・`json_extract`・`rowid`・2 引数の `MAX`)。Postgres の書き方は C-7 で直す。
+- Postgres での予約の排他は C-7 で入れる。方針は [組織キー予算](../feature/org-key-budget.md) §6.3 の「Postgres での排他」。

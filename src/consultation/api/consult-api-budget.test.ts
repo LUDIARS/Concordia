@@ -7,7 +7,7 @@ import { OrgBudgetSessionsRepo } from "../../db/org-budget-sessions-repo.js";
 import { SessionsRepo } from "../../db/sessions-repo.js";
 import { budgetLimit } from "../../org-budget/budget-amount.js";
 import { RequesterHmacKeyring } from "../../org-budget/requester-hmac.js";
-import { SqliteOrgBudgetStore } from "../../org-budget/sqlite-org-budget-store.js";
+import { PortOrgBudgetStore } from "../../org-budget/port-org-budget-store.js";
 import { VendorUserIdKey } from "../../org-budget/vendor-user-id.js";
 import { ConsultBudget } from "./consult-api-budget.js";
 import { allowanceLadder, consultCallPrice } from "./consult-api-call-estimate.js";
@@ -19,18 +19,19 @@ const NOW = Date.parse("2026-12-09T03:00:00Z");
 const RAW_ID = "123456789012345678";
 const MODEL = "claude-opus-5-5";
 
-function setup(options: { vendorKey?: boolean; onSettled?: () => void } = {}) {
+async function setup(options: { vendorKey?: boolean; onSettled?: () => void } = {}) {
   const db = makeTestDb();
+  const port = testDbPort(db);
   let n = 0;
-  const store = new SqliteOrgBudgetStore({ db, keyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 7) }]), newId: () => `id-${++n}` });
-  store.syncKeyVersions(NOW);
-  const config = new OrgBudgetConfigRepo(db);
-  config.putOrg(orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 10_000_000 }), NOW);
-  config.putCompany(companyConfig("sub1", { month: budgetLimit(50, null) }), NOW);
+  const store = new PortOrgBudgetStore({ db: port, keyring: new RequesterHmacKeyring([{ version: 1, key: Buffer.alloc(32, 7) }]), newId: () => `id-${++n}` });
+  await store.syncKeyVersions(NOW);
+  const config = new OrgBudgetConfigRepo(port);
+  await config.putOrg(orgConfig({ month: budgetLimit(100, null), reserveMicroUsd: 10_000_000 }), NOW);
+  await config.putCompany(companyConfig("sub1", { month: budgetLimit(50, null) }), NOW);
   const warnings: string[] = [];
   const budget = new ConsultBudget({
     store,
-    sessions: new OrgBudgetSessionsRepo(db),
+    sessions: new OrgBudgetSessionsRepo(port),
     vendorUserIds: options.vendorKey === false ? null : new VendorUserIdKey(Buffer.alloc(32, 3)),
     log: { warn: (message) => { warnings.push(message); } },
     nowMs: () => NOW,
@@ -89,7 +90,7 @@ describe("consultCallPrice / allowanceLadder (見積もりの単価と道具の�
 
 describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   it("新しい依頼者の低い既定 (日 1 USD) に収まるよう、 ターンの最初の予約だけ道具の回数を減らす。 回数は最初の予約で 1 回分", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const { meter } = await openMeter(budget);
     const first = await meter.reserve(plan());
     expect(first).toMatchObject({ ok: true });
@@ -112,7 +113,7 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   });
 
   it("減らさない予約 (ターンの途中) は、 収まらなければそのまま断られ、 止めた記録が残る", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const { meter } = await openMeter(budget);
     const refused = await meter.reserve(plan({ reducible: false }));
     expect(refused).toEqual({ ok: false, reason: "person_day" });
@@ -121,8 +122,8 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   });
 
   it("見積もれない呼び出し (道具の回数に上限が無い・単価が無い) は予約が通らない", async () => {
-    const { db, config, budget } = setup();
-    config.putOrg(orgConfig({ month: budgetLimit(100, null) }, "openai"), NOW);
+    const { db, config, budget } = await setup();
+    await config.putOrg(orgConfig({ month: budgetLimit(100, null) }, "openai"), NOW);
     const { meter } = await openMeter(budget);
     expect(await meter.reserve(plan({ unbounded: true }))).toEqual({ ok: false, reason: "uncountable" });
     const openai = await budget.openTurn({ ...launch, sessionId: "s2", vendor: "openai", model: "gpt-5.5" });
@@ -132,7 +133,7 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   });
 
   it("実額が予約を上回ったら見積もりの見直しのため警告を出す", async () => {
-    const { budget, warnings } = setup();
+    const { budget, warnings } = await setup();
     const { meter } = await openMeter(budget);
     const r = await meter.reserve(plan({ webSearchUses: 0, webFetch: null, reducible: false }));
     if (!r.ok) throw new Error("not reserved");
@@ -143,7 +144,7 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
 
   it("精算できたらしきい値の見回りを呼ぶ (知らせをすぐに出す)", async () => {
     let checks = 0;
-    const { budget } = setup({ onSettled: () => { checks += 1; } });
+    const { budget } = await setup({ onSettled: () => { checks += 1; } });
     const { meter } = await openMeter(budget);
     const r = await meter.reserve(plan({ webSearchUses: 0, webFetch: null }));
     if (!r.ok) throw new Error("not reserved");
@@ -156,7 +157,7 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   });
 
   it("精算していない予約はターンの終わりに見積もり額で閉じる", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const { meter } = await openMeter(budget);
     const r = await meter.reserve(plan({ webSearchUses: 0, webFetch: null }));
     expect(r.ok).toBe(true);
@@ -166,14 +167,14 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
   });
 
   it("情報保護の判定で止めた発言も 1 回分として数える (費用は 0、 F5b)", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const { meter } = await openMeter(budget);
     expect(await meter.countBlockedTurn()).toEqual({ ok: true });
     expect(ledger(db)).toEqual([expect.objectContaining({ micro_usd: 0, turns: 1 })]);
   });
 
   it("停止スイッチが入れば、 次の予約から断る", async () => {
-    const { store, budget } = setup();
+    const { store, budget } = await setup();
     const { meter } = await openMeter(budget);
     await store.setStopped({ nowMs: NOW, stopped: true, reason: "test" });
     expect(await meter.reserve(plan())).toEqual({ ok: false, reason: "stopped" });
@@ -182,13 +183,13 @@ describe("OrgBudgetConsultMeter (呼び出しごとの予約と精算)", () => {
 
 describe("ConsultBudget (起動前の判定とターンの口)", () => {
   it("通れば予算の人と会社の印を返す (生の ID ではない)", async () => {
-    const { budget } = setup();
+    const { budget } = await setup();
     const admitted = await budget.admitLaunch(launch);
     expect(admitted).toEqual({ ok: true, mark: { person_id: "id-1", company_id: "sub1" } });
   });
 
   it("停止スイッチ・止めた依頼者・単価の無いモデルは断り、 止めた記録を残す (依頼者の HMAC だけ)", async () => {
-    const { db, store, budget } = setup();
+    const { db, store, budget } = await setup();
     expect(await budget.admitLaunch({ ...launch, blocked: true })).toEqual({ ok: false, reason: "blocked_requester" });
     expect(await budget.admitLaunch({ ...launch, vendor: "openai", model: "gpt-5.5" })).toEqual({ ok: false, reason: "uncountable" });
     await store.setStopped({ nowMs: NOW, stopped: true, reason: "test" });
@@ -201,12 +202,12 @@ describe("ConsultBudget (起動前の判定とターンの口)", () => {
   });
 
   it("必須の上限が無い会社 (子会社の段が未設定) は組織キーで呼ばない", async () => {
-    const { budget } = setup();
+    const { budget } = await setup();
     expect(await budget.admitLaunch({ ...launch, subsidiaryId: "sub-unset" })).toEqual({ ok: false, reason: "required_limit_missing" });
   });
 
   it("人ごとの同時セッション数 (組織キーのセッションだけ) が上限なら 429 の理由で断る", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     const admitted = await budget.admitLaunch(launch);
     if (!admitted.ok) throw new Error("not admitted");
     const repo = new SessionsRepo(testDbPort(db));
@@ -218,28 +219,28 @@ describe("ConsultBudget (起動前の判定とターンの口)", () => {
         startupTaskText: null, orgBudget: admitted.mark,
       });
     }
-    const sessions = new OrgBudgetSessionsRepo(db);
-    expect(sessions.activeForPerson("id-1")).toBe(2);
-    expect(sessions.activeForCompany("sub1")).toBe(2);
-    expect(sessions.activeForPerson("other")).toBe(0);
+    const sessions = new OrgBudgetSessionsRepo(testDbPort(db));
+    expect(await sessions.activeForPerson("id-1")).toBe(2);
+    expect(await sessions.activeForCompany("sub1")).toBe(2);
+    expect(await sessions.activeForPerson("other")).toBe(0);
     expect(await budget.admitLaunch(launch)).toEqual({ ok: false, reason: "person_concurrency" });
     db.prepare("UPDATE sessions SET status = 'ended' WHERE id = 'cs-1'").run();
     expect((await budget.admitLaunch(launch)).ok).toBe(true);
   });
 
   it("ターンの口は依頼者の HMAC から別の鍵で仮名の ID を作る。 鍵が無ければ送らない", async () => {
-    const { budget } = setup();
+    const { budget } = await setup();
     const turn = await openMeter(budget);
     expect(turn.endUserId).toMatch(/^[0-9a-f]{64}$/);
     expect(turn.endUserId).not.toContain(RAW_ID);
     const again = await openMeter(budget);
     expect(again.endUserId).toBe(turn.endUserId);
-    const noKey = setup({ vendorKey: false });
+    const noKey = await setup({ vendorKey: false });
     expect((await openMeter(noKey.budget)).endUserId).toBeNull();
   });
 
   it("止めた依頼者はターンの口でも断る", async () => {
-    const { db, budget } = setup();
+    const { db, budget } = await setup();
     expect(await budget.openTurn({ ...launch, sessionId: "s1", blocked: true })).toEqual({ ok: false, reason: "blocked_requester" });
     expect(refusals(db)).toEqual([expect.objectContaining({ reason: "blocked_requester", stage: "call" })]);
   });

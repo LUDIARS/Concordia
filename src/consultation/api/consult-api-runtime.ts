@@ -117,7 +117,7 @@ export function createConsultApiRuntime(deps: ConsultApiRuntimeDeps): ConsultApi
       budget,
     ),
     attachmentBudgetBytes: CONSULT_ATTACHMENT_TOTAL_MAX_BYTES,
-    requesterBlocked: (platform, requesterId) => deps.blocks()?.has(platform, requesterId) ?? false,
+    requesterBlocked: async (platform, requesterId) => (await deps.blocks()?.has(platform, requesterId)) ?? false,
     budget: deps.budget,
     historyMaxTokens: () => consultHistoryMaxTokensFromEnv(env()),
     historyRetentionSec: deps.transcriptRetentionDays * 86_400,

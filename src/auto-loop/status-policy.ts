@@ -1,4 +1,5 @@
 import type { Candidate } from "./policy.js";
+import { isHumanConfirmation } from "../taskflow/human-confirmation.js";
 import type { LoopTask } from "./repository.js";
 import { categoryLabels, isAutoLoopTarget } from "./scope-policy.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:25d0744e */
@@ -58,7 +59,7 @@ export function classifyAutoLoopTasks(tasks: readonly Candidate[], tracked: read
     const row = ledger.get(reference);
     const project = task?.project ?? row?.project;
     if (!project) continue;
-    const waiting = task?.status === "pending" && !task.assigned
+    const waiting = task?.status === "pending" && !task.assigned && !isHumanConfirmation(task.title)
       && (stampede || isAutoLoopTarget(task, projects, categories));
     const bucket = bucketOf(row, task, waiting);
     if (bucket) items.push({ reference, project, labels: categoryLabels(task ? task.category : row?.category), bucket });

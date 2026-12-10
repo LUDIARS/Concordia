@@ -289,5 +289,8 @@
     ,{ "id": "vite-lock-C-1", "criterion": "C-1 applyViteLockPatch(before, release): Vite の版・配布 URL・integrity だけを公式配布情報に更新する", "symbol": "applyViteLockPatch", "file": "tools/vite-lock.mjs", "module": "tools/vite-lock.contract.mjs", "mode": "observe", "sample": 1 }
     ,{ "id":"auto-loop-regression-C-637","criterion":"C-2001 regressionAction(state, day): 日次実行を業務日ごとに一度に抑え、期間か実行回数の上限に達したら直近の成功に基づいて削除または保留を選ぶ","symbol":"regressionAction","file":"src/auto-loop/regression-policy.ts","module":"src/auto-loop/regression-schedule.contract.ts","mode":"observe","sample":1 }
     ,{ "id":"auto-loop-regression-C-638","criterion":"C-2002 isRegressionMerge(merge, day): 対象業務日にマージされた実装だけを集計し、回帰テスト自体の作成と削除を除く","symbol":"isRegressionMerge","file":"src/auto-loop/regression-policy.ts","module":"src/auto-loop/regression-create.contract.ts","mode":"observe","sample":1 }
+    ,{"id":"actio-checksheet-C-1974","criterion":"C-1974 isHumanConfirmation(title): [確認] で始まるタスクだけを人の確認対象とする","symbol":"isHumanConfirmation","file":"src/taskflow/human-confirmation.ts","module":"src/taskflow/human-confirmation.contract.ts","mode":"observe","sample":1}
+    ,{"id":"actio-checksheet-C-1975","criterion":"C-1975 confirmationPatch(task, target, decision): 同じ版の未着手の確認タスクだけに確認者の記録を追記し、確認済みの場合だけ done にする","symbol":"confirmationPatch","file":"src/taskflow/confirmation-policy.ts","module":"src/taskflow/confirmation-policy.contract.ts","mode":"observe","sample":1}
+    ,{"id":"actio-checksheet-C-1976","criterion":"C-1976 confirmationReadback(task, patch): 状態と本文が一致した読取だけを確認済みとする","symbol":"confirmationReadback","file":"src/taskflow/confirmation-policy.ts","module":"src/taskflow/confirmation-readback.contract.ts","mode":"observe","sample":1}
   ]
 }

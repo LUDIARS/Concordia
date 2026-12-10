@@ -2,6 +2,7 @@ import { AttachmentBuilder, ChannelType, type Guild } from "discord.js";
 import { makeDiscordPendingQuestionsRepo, type DiscordPendingQuestionsRepo, type DiscordSessionChannelsRepo } from "../db/discord-repo.js";
 import type { AnswerQuestionBody, AnswerQuestionResult } from "../platform/answer-question.js";
 import type { TriageRepository } from "../taskflow/triage-repository.js";
+import { summarizeTriage } from "../taskflow/triage-report.js";
 import { TRIAGE_QUESTION_OPTIONS, TRIAGE_QUESTION_OWNER, type TriageRuntime } from "../taskflow/triage-runtime.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
 import { postQuestion } from "./question.js";
@@ -10,6 +11,13 @@ export interface TriageDiscordControls {
   repository: TriageRepository;
   runtime: Pick<TriageRuntime, "read">;
   canRun(): boolean;
+  webBase?: string;
+}
+
+export function confirmationChecksheetNotice(date: string, webBase?: string): string {
+  const path = `/taskflow/confirmations?date=${date}`;
+  return webBase ? `確認チェックシート <${new URL(path, webBase).href}>`
+    : `確認チェックシートは外部から開けません。Cc のローカル Web で \`${path}\` を開いてください。`;
 }
 
 export async function answerTriageQuestion(deps: TriageDiscordControls, questions: DiscordPendingQuestionsRepo,
@@ -41,7 +49,7 @@ export function startTriageDiscord(deps: TriageDiscordControls & {
     if (stopped || !deps.canRun()) return;
     const channelId = deps.channelId();
     const day = await deps.runtime.read();
-    if (!channelId || !day?.summary || day.delivery === "unconfirmed") return;
+    if (!channelId || !day?.summary || !day.report || day.delivery === "unconfirmed") return;
     const cards = day.proposals.filter(proposal => proposal.decision === "pending" && !proposal.cardClaimed);
     const results = day.proposals.filter(proposal => (proposal.decision === "finished" || proposal.interrupted) && !proposal.resultClaimed);
     if (day.delivery === "sent" && cards.length + results.length === 0) return;
@@ -49,9 +57,10 @@ export function startTriageDiscord(deps: TriageDiscordControls & {
     if (!channel || channel.type !== ChannelType.GuildText || stopped || !deps.canRun()) return;
     if (await deps.repository.claimDelivery(day.date)) {
       const url = `/v1/admin/taskflow-triage?date=${day.date}`;
+      const summary = summarizeTriage(day.report, false);
       await channel.send({
-        content: `${day.summary.split("\n").slice(0, 3).join("\n")}\nAPI ${url}`.slice(0, 1900),
-        files: [new AttachmentBuilder(Buffer.from(day.summary, "utf8"), { name: `actio-triage-${day.date}.txt` })],
+        content: `${summary.split("\n").slice(0, 3).join("\n")}\n${confirmationChecksheetNotice(day.date, deps.webBase)}\nAPI ${url}`.slice(0, 1900),
+        files: [new AttachmentBuilder(Buffer.from(summary, "utf8"), { name: `actio-triage-${day.date}.txt` })],
         allowedMentions: { parse: [] },
       });
       await deps.repository.sent(day.date);

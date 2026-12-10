@@ -19,7 +19,7 @@ it("reserves the JST date once across runtimes and reports a failed project sepa
   });
   const make = () => createTriageRuntime({
     repository, bindings: async () => bindings, now: () => Date.parse("2026-12-02T23:00:00Z"),
-    canRun: () => true, warn: vi.fn(), client: { listForTriage, cancelTriagedTask: vi.fn() },
+    canRun: () => true, warn: vi.fn(), client: { listForTriage, cancelTriagedTask: vi.fn(), recordConfirmation: vi.fn() },
   });
   const runtime = make();
   const router = taskflowTriageRouter(runtime);

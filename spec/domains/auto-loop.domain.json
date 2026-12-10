@@ -1,6 +1,6 @@
 {
   "name": "auto-loop",
-  "description": "WM-8。Actio の pending タスクの点検、確認、委託受付、期限付き回帰テストの台帳、業務日報、プロジェクト・カテゴリ設定と運用状況を所有する。UX-CC-W1/W2/W3/W4/W5、UX-CC-AL-01、CC-AL-INV-01〜16。",
+  "description": "WM-8。Actio の pending タスクの点検、確認、委託受付、期限付き回帰テストの台帳、業務日報、プロジェクト・カテゴリ設定と運用状況を所有する。UX-CC-W1/W2/W3/W4/W5、UX-CC-AL-01、CC-AL-INV-01〜18 (11〜13 はスタンピードモード)。",
   "presetRules": [],
   "templateRules": [],
   "membership": [

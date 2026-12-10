@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { actioTaskRevision } from "../taskflow/actio-task-revision.js";
+import { isHumanConfirmation } from "../taskflow/human-confirmation.js";
 import { canReserve, inspectionAction, orderCandidates, type Candidate, type Inspection } from "./policy.js";
 import type { AutoLoopRepository, LoopTask } from "./repository.js";
 import { orderStampedeCandidates } from "./stampede-policy.js";
@@ -96,7 +97,7 @@ export class AutoLoopTick {
     if (row?.runId || row?.phase === "unclear" || row?.phase === "preconfirm"
       || row?.phase === "preflight_needed" || (stampede && !row)) return;
     let task = await this.ports.read(candidate);
-    if (task.status !== "pending" || task.assigned || !await ownsWork() || !await repository.isTarget(task)) return;
+    if (task.status !== "pending" || task.assigned || isHumanConfirmation(task.title) || !await ownsWork() || !await repository.isTarget(task)) return;
     const version = actioTaskRevision(task.title, task.body, task.priority);
     const previous = row?.version === version ? row : undefined;
     if (previous?.phase === "implemented" || previous?.phase === "declined") return;
@@ -111,7 +112,7 @@ export class AutoLoopTick {
     if (!await repository.stampede() && !(await repository.enabled()).has(task.project)) {
       // A category may change in Actio while inspection is in flight.
       task = await this.ports.read(task);
-      if (!await ownsWork() || task.status !== "pending" || task.assigned || !await repository.isTarget(task)
+      if (!await ownsWork() || task.status !== "pending" || task.assigned || isHumanConfirmation(task.title) || !await repository.isTarget(task)
         || actioTaskRevision(task.title, task.body, task.priority) !== version) return;
     }
     if (inspectionAction(inspection) !== "dispatch") {

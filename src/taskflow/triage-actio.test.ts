@@ -34,3 +34,37 @@ it("does not patch a task whose current body differs from the approved snapshot"
   expect(await client.cancelTriagedTask(binding, { task: triageTask(task), reason: "整理" }, "marker")).toBe("changed");
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+const review = { ...task, title: "[確認] Concordia #42" };
+
+it.each([
+  { choice: { action: "confirmed", note: "" } as const, applied: true, outcome: "done", expectedStatus: "done" },
+  { choice: { action: "confirmed", note: "" } as const, applied: false, outcome: "unknown", expectedStatus: "done" },
+  { choice: { action: "problem", note: "表示が崩れる" } as const, applied: true, outcome: "problem", expectedStatus: "open" },
+])("writes once and independently reads back $outcome", async ({ choice, applied, outcome, expectedStatus }) => {
+  let current = review;
+  const request = vi.fn(async (_binding: ActioBinding, method: string, _path: string, body?: unknown) => {
+    if (method === "GET") return { task: current };
+    if (applied) current = { ...current, ...(body as Pick<ActioWorkflowTask, "description" | "status">) };
+    throw new Error("response timed out");
+  });
+  const client = new ActioWorkflowClient({ request } as unknown as ActioTransport);
+  const decision = { ...choice, id: "approval-1", actor: "local-admin", at: 0 };
+  await expect(client.recordConfirmation(binding, triageTask(review), decision, () => true)).resolves.toBe(outcome);
+  expect(request.mock.calls.map(([, method]) => method)).toEqual(["GET", "PATCH", "GET"]);
+  expect(request.mock.calls[1]?.[3]).toEqual({
+    status: expectedStatus,
+    description: expect.stringContaining("保存する本文\n\nConcordia 確認 approval-1 / 1970-01-01T00:00:00.000Z / local-admin"),
+  });
+  if (choice.note) expect(current.description).toContain(choice.note);
+});
+
+it("does not update the changed revision or begin writing after stop", async () => {
+  const request = vi.fn(async () => ({ task: review }));
+  const client = new ActioWorkflowClient({ request } as unknown as ActioTransport);
+  const decision = { action: "confirmed", note: "", id: "approval-1", actor: "local-admin", at: 0 } as const;
+  await expect(client.recordConfirmation(binding, triageTask({ ...review, description: "別の版" }), decision, () => true))
+    .resolves.toBe("changed");
+  await expect(client.recordConfirmation(binding, triageTask(review), decision, () => false)).resolves.toBe("unknown");
+  expect(request).toHaveBeenCalledTimes(2);
+});

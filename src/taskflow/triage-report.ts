@@ -12,7 +12,7 @@ export interface TriageReport {
   proposalCount: number;
 }
 
-export function summarizeTriage(report: TriageReport): string {
+export function summarizeTriage(report: TriageReport, includeReviewDetails = true): string {
   const entries = report.projects.flatMap(project => project.entries);
   const unavailable = report.projects.filter(project => project.error).length;
   const counts = (rows: TriageProjectReport["entries"]): string => Object.entries(TRIAGE_LABEL)
@@ -25,7 +25,8 @@ export function summarizeTriage(report: TriageReport): string {
     counts(entries),
     ...report.projects.flatMap(project => [
       `\n[${project.project}] ${project.error ? (project.error === "timeout" ? "時間切れ" : "取得失敗") : counts(project.entries)}`,
-      ...project.entries.map(row => `- [${TRIAGE_LABEL[row.category]}] actio:${row.id} ${row.title.replace(/[\r\n]+/g, " ")} — ${row.reason}`),
+      ...project.entries.filter(row => includeReviewDetails || row.category !== "review")
+        .map(row => `- [${TRIAGE_LABEL[row.category]}] actio:${row.id} ${row.title.replace(/[\r\n]+/g, " ")} — ${row.reason}`),
     ]),
   ].join("\n");
 }

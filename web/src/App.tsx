@@ -29,6 +29,7 @@ import { Director } from "./pages/Director.js";
 import { CostFeed } from "./pages/CostFeed.js";
 import { Federation } from "./pages/Federation.js";
 import { Taskflow } from "./pages/Taskflow.js";
+import { TaskflowConfirmations } from "./pages/TaskflowConfirmations.js";
 import { RuntimeVersion } from "./components/RuntimeVersion.js";
 import { Teams } from "./pages/Teams.js";
 import { Departments } from "./pages/Departments.js";
@@ -59,6 +60,7 @@ const NAV: NavItem[] = [
   { to: "/org-budget", label: "組織キー予算", section: "チーム" },
   { to: "/bounty", label: "バグバウンティ", section: "チーム" },
   { to: "/prs", label: "PRs", section: "レビュー・PR" },
+  { to: "/taskflow/confirmations", label: "確認チェックシート", section: "レビュー・PR" },
   { to: "/reports", label: "Reports", section: "レビュー・PR" },
   { to: "/delegation", label: "Delegation", section: "レビュー・PR" },
   { to: "/cost", label: "Cost", section: "運用" },
@@ -110,6 +112,7 @@ export function App() {
           <Route path="/management" element={<Management />} />
           <Route path="/director" element={<Director />} />
           <Route path="/taskflow" element={<Taskflow />} />
+          <Route path="/taskflow/confirmations" element={<TaskflowConfirmations />} />
           <Route path="/prs" element={<PrQueue />} />
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/workplace" element={<SessionChat />} />

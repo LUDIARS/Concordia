@@ -14,7 +14,8 @@ import { actioTaskPages, readAllActioTasks } from "./actio-task-pages.js";
 import { readActioOverviewPages, type ActioOverviewPages } from "./actio-overview-pages.js";
 import { actioTaskRevision } from "./actio-task-revision.js";
 import { isTriageTaskInScope, triageTask } from "./triage-actio.js";
-import { cancellationAction, type TriageCancellation, type TriageTask } from "./triage-policy.js";
+import { cancellationAction, type TriageCancellation, type TriageTarget, type TriageTask } from "./triage-policy.js";
+import { confirmationPatch, confirmationReadback, type ConfirmationDecision, type ConfirmationOutcome } from "./confirmation-policy.js";
 
 const Task = z.object({
   // Newer Actio lists summaries without description; GET /api/tasks/:id still returns it.
@@ -94,12 +95,7 @@ export class ActioWorkflowClient {
   /** One PATCH under the normal task writer lock, followed by an independent GET, even if PATCH timed out. */
   async cancelTriagedTask(binding: ActioBinding, proposal: TriageCancellation, marker: string): Promise<"cancelled" | "changed" | "unknown"> {
     return this.serializeMetadata(binding, proposal.task.id, async () => {
-      const read = async (id: string) => {
-        const path = `/api/tasks/${encodeURIComponent(id)}`;
-        const { task } = z.object({ task: Task }).parse(await this.transport.request(binding, "GET", path));
-        if (task.id !== id || !isTriageTaskInScope(binding, task)) return null;
-        return triageTask(task);
-      };
+      const read = (id: string) => this.readTriagedTask(binding, id);
       const kept = proposal.keep ? await read(proposal.keep.id) : null;
       const task = await read(proposal.task.id);
       if (!task || cancellationAction(proposal, task, kept) !== "cancel") return "changed";
@@ -112,6 +108,29 @@ export class ActioWorkflowClient {
       const verified = await read(task.id);
       return verified?.status === "cancelled" && verified.body === description ? "cancelled" : "unknown";
     });
+  }
+
+  async recordConfirmation(binding: ActioBinding, target: TriageTarget, decision: ConfirmationDecision,
+    ownsWork: () => boolean): Promise<ConfirmationOutcome> {
+    return this.serializeMetadata(binding, target.id, async () => {
+      const patch = confirmationPatch(await this.readTriagedTask(binding, target.id), target, decision);
+      if (!patch) return "changed";
+      if (!ownsWork()) return "unknown";
+      try {
+        await this.transport.request(binding, "PATCH", `/api/tasks/${encodeURIComponent(target.id)}`, patch);
+      } catch {
+        log.warn({ task_id: target.id }, "confirmation response unconfirmed; reading back");
+      }
+      const verified = await this.readTriagedTask(binding, target.id);
+      if (!confirmationReadback(verified, patch)) return "unknown";
+      return decision.action === "confirmed" ? "done" : "problem";
+    });
+  }
+
+  private async readTriagedTask(binding: ActioBinding, id: string): Promise<TriageTask | null> {
+    const path = `/api/tasks/${encodeURIComponent(id)}`;
+    const { task } = z.object({ task: Task }).parse(await this.transport.request(binding, "GET", path));
+    return task.id === id && isTriageTaskInScope(binding, task) ? triageTask(task) : null;
   }
 
   private listQuery(binding: ActioBinding): URLSearchParams {

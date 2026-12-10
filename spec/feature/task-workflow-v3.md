@@ -26,6 +26,15 @@ CC-INV-02/03/04/06/07 に対応する設計案。
 手動実行は `POST /v1/admin/taskflow-triage/run`。棚卸しと整理案別の結果は
 `GET /v1/admin/taskflow-triage?date=YYYY-MM-DD`、管理者の承認は本社の Discord 報告チャンネルに出る質問カードから行う。
 
+### 人の確認チェックシート（draft）
+
+Actio `actio:ebcd8ac2-f83e-4172-bb77-a25efa8a7ef8`。UX-CC-W4 / UX-CC-S5、CC-INV-02/03/04/06。
+
+- **CC-TF-REVIEW-01** 本社の担当者は朝の棚卸しで取得した `[確認]` の未着手タスクを日付とプロジェクト別に閲覧できる。対応 PR を示し、取得できなかったプロジェクトを明示する。Discord は件数と既存 Web への案内を配達する。整理案の承認は従来どおり。
+- **CC-TF-REVIEW-02** Web の管理者が明示した確認済み・問題ありだけを、日付・対象・版・操作主体・時刻とともに Cc の台帳に予約する。問題ありにはメモを必須とする。Actio はタスクの正本、Cc は固定した一覧と操作結果の所有者。既存の Web SSO の owner/admin またはローカル管理面を利用し、更新は同一オリジンに限る。ローカル管理面では操作主体をローカル管理者と記録する。
+- **CC-TF-REVIEW-03** Actio の書き込み直前に対象・版・状態を検証する。確認済みは日時・操作主体の記録とともに done、問題ありは open のままメモを追記する。両方とも独立した読取で本文と状態を照合する。変更済みは次回の棚卸しで新しい版を確認する。実行途中の停止や応答不明は結果不明として表示し、同じタスクへの更新を自動で再送しない。管理者は Actio の本文と状態を操作記録と照合する。Actio に条件付き更新がないため Cc 内の直列化と直前の読取で競合の窓を抑える。
+- Web の `/taskflow/confirmations` は保存済み一覧と結果だけをページ取得する。受付は Actio の応答を待たずに返る。ここでの確認は Actio タスクの状態に適用する。リリース用確認ランとサービス操作は develop 確認フローが所有する。
+
 > 所属ドメイン: [`agent-delegation`](../domains/agent-delegation.domain.json) · [`taskflow`](../domains/taskflow.domain.json)
 
 Target release: 3.0.0. Source: neco, 2026-09-08; Pf fragment 01M206XEV4JRC1N3PMEZGGN2P5. The manifest version is not edited here: Revisor syncs `package.json` from the release version file just before publishing, so this line states the intended release, not the current manifest value.

@@ -2591,7 +2591,8 @@ export async function startBackend(): Promise<BackendHandle> {
   discordBotDeps = {
     dbPort,
     projectCodes: projectCodesRepo,
-    actioTriage: { repository: triageRepository, runtime: taskflowTriage, canRun: canRunTriage },
+    actioTriage: { repository: triageRepository, runtime: taskflowTriage, canRun: canRunTriage,
+      webBase: v5WebHost ? `https://${v5WebHost}` : undefined },
     listAutoLoopCategories: readAutoLoopCategories,
     teamRoleAssignments: { assign: assignTeamRole, guilds: teamRoleGuilds },
     dailyGoals: dailyGoalRuntime.surface,

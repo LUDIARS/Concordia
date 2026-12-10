@@ -8,6 +8,37 @@ import { ownerClaudeHeaders } from './lib/owner-claude-view.js';
 
 const BASE = "";
 
+const CONFIRMATIONS = "/v1/admin/taskflow-confirmations";
+
+export interface ConfirmationSheet {
+  date: string;
+  discoveryFailed: boolean;
+  status: "ready" | "scanning" | "interrupted";
+  pageSize: number;
+  projects: Array<{ id: number; name: string; error: "timeout" | "unavailable" | null; total: number; unknown: number; queued: number }>;
+}
+
+export interface ConfirmationItem {
+  taskId: string;
+  title: string;
+  revision: string;
+  prs: string[];
+  outcome: "queued" | "done" | "problem" | "changed" | "unknown" | null;
+  decisionId: string | null;
+  note: string | null;
+  actor: string | null;
+  at: number | null;
+}
+
+export type ConfirmationSelection = Pick<ConfirmationItem, "taskId" | "revision"> & {
+  action: "confirmed" | "problem";
+  note: string;
+};
+
+function confirmationProjectPath(date: string, project: number): string {
+  return `${CONFIRMATIONS}/${encodeURIComponent(date)}/projects/${project}`;
+}
+
 /**
  * delegation の target_provider (論理プリセット) 一覧. backend
  * `src/db/delegation-repo.ts` の DelegationProvider と合わせる.
@@ -883,6 +914,12 @@ export interface KnowledgeChannelSettings {
 
 export const api = {
   autoLoopStatus: () => get<AutoLoopStatus>("/v1/admin/auto-loop"),
+  confirmationSheet: (date: string) =>
+    get<{ sheet: ConfirmationSheet | null }>(`${CONFIRMATIONS}?${date ? new URLSearchParams({ date }) : ""}`),
+  confirmationPage: (date: string, project: number, page: number) =>
+    get<{ items: ConfirmationItem[] }>(`${confirmationProjectPath(date, project)}?page=${page}`),
+  submitConfirmations: (date: string, project: number, selections: ConfirmationSelection[]) =>
+    post<{ accepted: number; skipped: number }>(confirmationProjectPath(date, project), { selections }),
   setAutoLoopProject: (code: string, enabled: boolean) =>
     adminSend<{ code: string; enabled: boolean }>("PUT", `/v1/admin/auto-loop/${encodeURIComponent(code)}`, { enabled }),
   setAutoLoopCategory: (label: string, enabled: boolean) =>

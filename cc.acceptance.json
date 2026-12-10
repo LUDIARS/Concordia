@@ -5,12 +5,12 @@
     {"source":"src/api/delegation.ts","tests":["src/api/delegation-completion-evidence.test.ts"],"contracts":["CC-TF-VERIFY-01"]},
     {"source":"src/taskflow/triage-policy.ts","tests":["src/taskflow/triage-policy.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-TRIAGE-02","actio-triage-C-972","actio-triage-C-973"]},
     {"source":"src/taskflow/triage-runtime.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-TRIAGE-02"]},
-    {"source":"src/taskflow/triage-report.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
+    {"source":"src/taskflow/triage-report.ts","tests":["src/taskflow/triage-runtime.test.ts","src/discord/actio-triage.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-REVIEW-01"]},
     {"source":"src/api/taskflow-triage.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
-    {"source":"src/discord/actio-triage.ts","tests":["src/discord/actio-triage.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
-    {"source":"src/taskflow/triage-scan.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-01"]},
+    {"source":"src/discord/actio-triage.ts","tests":["src/discord/actio-triage.test.ts"],"contracts":["CC-TF-TRIAGE-02","CC-TF-REVIEW-01"]},
+    {"source":"src/taskflow/triage-scan.ts","tests":["src/taskflow/triage-runtime.test.ts","src/taskflow/confirmation-application.test.ts"],"contracts":["CC-TF-TRIAGE-01","CC-TF-REVIEW-01"]},
     {"source":"src/taskflow/triage-repository.ts","tests":["src/taskflow/triage-runtime.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
-    {"source":"src/taskflow/actio-task-client.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
+    {"source":"src/taskflow/actio-task-client.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-TRIAGE-02","CC-TF-REVIEW-03"]},
     {"source":"src/taskflow/triage-actio.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-TRIAGE-02"]},
     {"source":"src/db/team-goal-announcement-migration.ts","tests":["src/db/migration-ledger.test.ts","src/discord/commands/team-goal.test.ts"],"contracts":[]},
     {"source":"src/db/team-goal-announcement-repo.ts","tests":["src/discord/commands/team-goal.test.ts"],"contracts":[]},
@@ -6053,11 +6053,11 @@
     {"source": "src/api/sessions/deps.ts", "tests": ["src/api/sessions/launch-brief-lifecycle.test.ts"], "contracts": []},
     {"source": "src/api/sessions/shared.ts", "tests": ["src/api/sessions/repo-agents.test.ts", "src/api/sessions/launch-brief-lifecycle.test.ts"], "contracts": []},
     {"source": "src/api/sessions/successor-reinject.ts", "tests": ["src/api/sessions/repo-agents.test.ts"], "contracts": []},
-    {"source":"src/auto-loop/policy.ts","tests":["src/auto-loop/tick.test.ts","src/auto-loop/delivery.test.ts"],"contracts":["auto-loop-C-1","auto-loop-C-2","auto-loop-C-3","auto-loop-C-4"]},
+    {"source":"src/auto-loop/policy.ts","tests":["src/auto-loop/tick.test.ts","src/auto-loop/delivery.test.ts"],"contracts":["auto-loop-C-1","auto-loop-C-2","auto-loop-C-3","auto-loop-C-4","CC-AL-INV-18"]},
     {"source":"src/auto-loop/human-gate.ts","tests":["src/auto-loop/tick.test.ts","src/api/auto-loop.test.ts"],"contracts":["auto-loop-C-5","auto-loop-C-7"]},
     {"source":"src/auto-loop/delivery.ts","tests":["src/auto-loop/delivery.test.ts"],"contracts":["auto-loop-C-6"]},
     {"source":"src/auto-loop/repository.ts","tests":["src/auto-loop/tick.test.ts","src/auto-loop/delivery.test.ts","src/api/auto-loop.test.ts"],"contracts":[]},
-    {"source":"src/auto-loop/tick.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":[]},
+    {"source":"src/auto-loop/tick.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":["CC-AL-INV-18"]},
     {"source":"src/auto-loop/inspection.ts","tests":["src/auto-loop/inspection.test.ts"],"contracts":[]},
     {"source":"src/auto-loop/scheduler.ts","tests":["src/auto-loop/scheduler.test.ts"],"contracts":[]},
     {"source":"src/auto-loop/ontime-runtime.ts","tests":["src/auto-loop/tick.test.ts","src/auto-loop/delivery.test.ts","src/api/auto-loop.test.ts"],"contracts":[]},
@@ -6282,5 +6282,13 @@
     ,{"source":"src/auto-loop/regression-artifact.ts","tests":["src/auto-loop/regression-maintenance.test.ts"],"contracts":[]}
     ,{"source":"src/bootstrap/auto-loop-regressions.ts","tests":["src/bootstrap/auto-loop-regressions.test.ts"],"contracts":[]}
     ,{"source":"src/auto-loop/regression-prompt.ts","tests":["src/bootstrap/auto-loop-regressions.test.ts"],"contracts":[]}
+    ,{"source":"src/taskflow/human-confirmation.ts","tests":["src/auto-loop/tick.test.ts","src/taskflow/confirmation-application.test.ts"],"contracts":["CC-AL-INV-18","CC-TF-REVIEW-01","actio-checksheet-C-1974"]}
+    ,{"source":"src/taskflow/confirmation-policy.ts","tests":["src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-REVIEW-03","actio-checksheet-C-1975","actio-checksheet-C-1976"]}
+    ,{"source":"src/taskflow/confirmation-repository.ts","tests":["src/taskflow/confirmation-application.test.ts"],"contracts":["CC-TF-REVIEW-01","CC-TF-REVIEW-02","CC-TF-REVIEW-03"]}
+    ,{"source":"src/taskflow/confirmation-application.ts","tests":["src/taskflow/confirmation-application.test.ts","src/taskflow/triage-actio.test.ts"],"contracts":["CC-TF-REVIEW-03"]}
+    ,{"source":"src/auto-loop/stampede-policy.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":["CC-AL-INV-18"]}
+    ,{"source":"src/auto-loop/stampede-confirmation.ts","tests":["src/auto-loop/tick.test.ts"],"contracts":["CC-AL-INV-18"]}
+    ,{"source":"src/api/taskflow-confirmations.ts","tests":["src/api/taskflow-confirmations.test.ts"],"contracts":["CC-TF-REVIEW-01","CC-TF-REVIEW-02"]}
+    ,{"source":"web/src/pages/TaskflowConfirmations.tsx","tests":["web/src/pages/TaskflowConfirmations.test.tsx"],"contracts":["CC-TF-REVIEW-02"]}
   ]
 }

@@ -3,6 +3,7 @@ import { execStatements, lazySchema } from "../db/port/lazy-schema.js";
 import type { DbPort, DbQueryable, DbTransaction } from "../db/port/types.js";
 import type { TriageCancellation } from "./triage-policy.js";
 import type { TriageReport } from "./triage-report.js";
+import { CONFIRMATION_SCHEMA, ConfirmationRepository, type ConfirmationProject } from "./confirmation-repository.js";
 
 export type TriageWriteResult = "cancelled" | "changed" | "unknown";
 export interface TriageProposal {
@@ -48,9 +49,14 @@ async function ensureTriageTables(db: DbQueryable): Promise<void> {
  */
 export class TriageRepository {
   private readonly schema: () => Promise<void>;
+  readonly confirmations: ConfirmationRepository;
 
   constructor(private readonly db: DbPort) {
-    this.schema = lazySchema(db, ensureTriageTables);
+    this.schema = lazySchema(db, async (d) => {
+      await ensureTriageTables(d);
+      await execStatements(d, CONFIRMATION_SCHEMA);
+    });
+    this.confirmations = new ConfirmationRepository(db, this.schema);
   }
 
   async reserve(date: string, now: number): Promise<boolean> {
@@ -58,14 +64,25 @@ export class TriageRepository {
     return (await this.db.exec("INSERT INTO actio_triage_days (date, started) VALUES (?, ?) ON CONFLICT DO NOTHING", [date, now])).changes === 1;
   }
 
-  async save(report: TriageReport, plans: readonly TriageProposal[]): Promise<void> {
+  async save(report: TriageReport, plans: readonly TriageProposal[], confirmations: readonly ConfirmationProject[] = []): Promise<void> {
     await this.schema();
     await this.db.transaction(async (tx) => {
       for (const plan of plans) {
         await tx.exec("INSERT INTO actio_triage_proposals (id, date, plan) VALUES (?, ?, ?)", [plan.id, plan.date, JSON.stringify(plan)]);
       }
+      await new ConfirmationRepository(tx, async () => undefined).save(report.date, report.discoveryFailed, confirmations);
       await tx.exec("UPDATE actio_triage_days SET report = ? WHERE date = ?", [JSON.stringify(report), report.date]);
     }, { mode: "write" });
+  }
+
+  async checksheetDay(date?: string): Promise<{ date: string; discoveryFailed: boolean; ready: boolean } | null> {
+    await this.schema();
+    const row = date
+      ? await queryOne<{ date: string }>(this.db, "SELECT date FROM actio_triage_days WHERE date = ?", [date])
+      : await queryOne<{ date: string }>(this.db, "SELECT date FROM actio_triage_days ORDER BY date DESC LIMIT 1");
+    if (!row) return null;
+    const saved = await this.confirmations.day(row.date);
+    return { date: row.date, discoveryFailed: saved?.discoveryFailed ?? false, ready: saved !== null };
   }
 
   async day(date?: string) {

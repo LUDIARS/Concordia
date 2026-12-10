@@ -1,4 +1,5 @@
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:8fce05f4 */
+import { isHumanConfirmation } from "./human-confirmation.js";
 import augurContract_80653c95 from './triage-policy-c-972.contract.js'; /* augur-inject:contract-predicate:ceecd309 */
 import augurContract_e451790e from './triage-policy-c-973.contract.js'; /* augur-inject:contract-predicate:eb941db9 */
 const STALE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -45,7 +46,7 @@ export function classifyTriageTasks(tasks: readonly TriageTask[], now: number): 
     if (task.source === WORKFLOW_SOURCE && /^未達受け入れ条件\s*[:：]/u.test(task.title)) {
       return { task, category: "unmet", reason: "過去の条件別の自動生成。本文を記録として残して閉じる候補。" };
     }
-    if (/^\[確認\]/u.test(task.title)) {
+    if (isHumanConfirmation(task.title)) {
       const reason = task.prs.length ? `対応 PR ${task.prs.join("、")} の確認を依頼。` : "対応 PR を特定して確認を依頼。";
       return { task, category: "review", reason };
     }

@@ -21,6 +21,7 @@ import { sprintDialoguesRouter } from "./sprint-dialogues.js";
 import { dailyGoalRunRouter } from "./daily-goal-run.js";
 import { autoLoopRouter } from "./auto-loop.js";
 import { taskflowTriageRouter } from "./taskflow-triage.js";
+import { taskflowConfirmationsRouter } from "./taskflow-confirmations.js";
 import type { TriageRuntime } from "../taskflow/triage-runtime.js";
 import type { AutoLoopRepository } from "../auto-loop/repository.js";
 import type { AutoLoopStatus } from "../auto-loop/status.js";
@@ -605,7 +606,10 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     ...(deps.orgKeyActiveSessions ? { activeSessionsByCompany: deps.orgKeyActiveSessions } : {}),
   }));
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status, deps.autoLoop.effective));
-  if (deps.taskflowTriage) app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
+  if (deps.taskflowTriage) {
+    app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
+    app.route("/v1/admin/taskflow-confirmations", taskflowConfirmationsRouter(deps.taskflowTriage));
+  }
   app.route("/v1/orbis", orbisRouter(createOrbisRuntime(deps.repo)));
   if (deps.actioChat) app.route("/v1/actio-chat", actioChatRouter(deps.actioChat));
   if (deps.sprintDialogues) app.route("/v1/sprint-dialogues", sprintDialoguesRouter(deps.sprintDialogues));

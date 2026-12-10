@@ -59,6 +59,20 @@ async function fixture(tasks: TaskForInspection[], verdicts: Record<string, Insp
 }
 
 describe("Actio auto-loop", () => {
+  it.each([false, true])("leaves verification tasks to humans (stampede=%s)", async stampede => {
+    const review = task("review", { title: "[確認] Concordia #42" });
+    const renamed = task("renamed", { title: "[確認] Concordia #43" });
+    const work = task("work");
+    const f = await fixture([review, renamed, work]);
+    await f.repository.setStampede(stampede);
+    f.list.mockResolvedValueOnce([review, { ...renamed, title: "Previous title" }, work]);
+    await f.makeTick().run(() => true);
+    expect(f.preflight.mock.calls.map(([item]) => item.reference)).toEqual(stampede ? ["work"] : []);
+    expect(f.inspect.mock.calls.map(([item]) => item.reference)).toEqual(["work"]);
+    expect(f.invoke.mock.calls.map(([item]) => item.reference)).toEqual(["work"]);
+    expect(f.createQuestion).not.toHaveBeenCalled();
+  });
+
   it("distinguishes a human decision from ordinary ambiguity and refuses an undecodable verdict", async () => {
     const judge = vi.fn(async (_prompt: string) => '{"kind":"ready"}');
     const inspect = createStampedePreflightInspector(judge);

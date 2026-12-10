@@ -1,5 +1,6 @@
 import type { Awaitable } from "../shared/awaitable.js";
 import { redactSecrets } from "../shared/redact-secrets.js";
+import { isHumanConfirmation } from "../taskflow/human-confirmation.js";
 import type { Candidate } from "./policy.js";
 import type { AutoLoopRepository, LoopTask } from "./repository.js";
 import { STAMPEDE_QUESTION_LIMIT, stampedePreflight } from "./stampede-policy.js";
@@ -77,7 +78,7 @@ export class StampedeConfirmation {
 
   private async evaluate(task: TaskForInspection, ownsStampede: () => Awaitable<boolean>) {
     const { repository, inspect } = this.ports;
-    if (!await ownsStampede() || task.status !== "pending" || task.assigned) return null;
+    if (!await ownsStampede() || task.status !== "pending" || task.assigned || isHumanConfirmation(task.title)) return null;
     const row = await repository.task(task.reference);
     if (row?.runId || row?.phase === "preconfirm" || row?.phase === "unclear") return null;
     const version = actioTaskRevision(task.title, task.body, task.priority);

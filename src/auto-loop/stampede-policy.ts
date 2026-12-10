@@ -1,4 +1,5 @@
 import type { Candidate } from "./policy.js";
+import { isHumanConfirmation } from "../taskflow/human-confirmation.js";
 import { contract } from './ontime-runtime.js'; /* augur-inject:import:2e3de73a */
 import augurContract_ff3c4bb6 from './stampede-preflight.contract.js'; /* augur-inject:contract-predicate:487abc3f */
 
@@ -28,6 +29,6 @@ function createdTime(task: Candidate): number {
  * Tasks without a readable creation time go last; ties fall back to the reference.
  */
 export function orderStampedeCandidates(candidates: readonly Candidate[]): Candidate[] {
-  return candidates.filter(task => task.status === "pending" && !task.assigned)
+  return candidates.filter(task => task.status === "pending" && !task.assigned && !isHumanConfirmation(task.title))
     .sort((a, b) => createdTime(b) - createdTime(a) || a.reference.localeCompare(b.reference));
 }

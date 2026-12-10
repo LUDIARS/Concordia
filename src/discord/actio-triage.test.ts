@@ -3,7 +3,19 @@ import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { makeDiscordPendingQuestionsRepo } from "../db/discord-repo.js";
 import { TriageRepository } from "../taskflow/triage-repository.js";
 import { TRIAGE_QUESTION_OPTIONS, TRIAGE_QUESTION_OWNER } from "../taskflow/triage-runtime.js";
-import { answerTriageQuestion } from "./actio-triage.js";
+import { answerTriageQuestion, confirmationChecksheetNotice } from "./actio-triage.js";
+import { summarizeTriage } from "../taskflow/triage-report.js";
+
+it("links to the dated Web checksheet only when a public host is already configured", () => {
+  const date = "2026-12-03";
+  expect(confirmationChecksheetNotice(date, "https://cc.example.com")).toContain(`<https://cc.example.com/taskflow/confirmations?date=${date}>`);
+  expect(confirmationChecksheetNotice(date)).toContain("外部から開けません");
+  const summary = summarizeTriage({ date, discoveryFailed: false, proposalCount: 0, projects: [{
+    project: "Cc", entries: [{ id: "task", title: "[確認] 個別の確認", category: "review", reason: "手順" }],
+  }] }, false);
+  expect(summary).toContain("人の確認待ち 1 件");
+  expect(summary).not.toContain("個別の確認");
+});
 
 it("accepts only a card choice and durably links the human decision to one proposal", async () => {
   const db = makeTestDb();

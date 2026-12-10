@@ -6,6 +6,8 @@ import { summarizeTriage } from "./triage-report.js";
 import type { TriageRepository, StoredProposal } from "./triage-repository.js";
 import { startSupervisedInterval } from "../shared/loop-bulkhead.js";
 import { jstMinute } from "../scheduler/agent-dispatch-policy.js";
+import { applyConfirmations } from "./confirmation-application.js";
+import { CONFIRMATION_PAGE_SIZE, type ConfirmationSelection } from "./confirmation-repository.js";
 
 export const TRIAGE_QUESTION_OWNER = "concordia:actio-triage";
 export const TRIAGE_QUESTION_OPTIONS = ["対象を cancelled にする", "保留する"];
@@ -13,27 +15,47 @@ export const TRIAGE_QUESTION_OPTIONS = ["対象を cancelled にする", "保留
 export function createTriageRuntime(deps: {
   repository: TriageRepository;
   bindings(): Promise<readonly ActioBinding[]>;
-  client: Pick<ActioWorkflowClient, "listForTriage" | "cancelTriagedTask">;
+  client: Pick<ActioWorkflowClient, "listForTriage" | "cancelTriagedTask" | "recordConfirmation">;
   canRun(): boolean;
   now(): number;
   warn(message: string): void;
 }) {
   let scanning: Promise<void> | null = null;
   let applying: Promise<void> | null = null;
+  let checking: Promise<void> | null = null;
+  const activeConfirmations = new Set<string>();
   let stopped = false;
   const bindings = async () => (await deps.bindings()).filter(binding => binding.subsidiaryId === null);
   const day = () => jstMinute(new Date(deps.now())).slice(0, 10);
+  const ownsWork = () => !stopped && deps.canRun();
   async function run(): Promise<string | null> {
     if (stopped || !deps.canRun()) return null;
     const now = deps.now();
     const date = jstMinute(new Date(now)).slice(0, 10);
     if (!scanning && await deps.repository.reserve(date, now)) {
       scanning = scanTriage({ date, now, bindings, list: (binding, signal) => deps.client.listForTriage(binding, signal) })
-        .then(({ report, proposals }) => deps.repository.save(report, proposals))
+        .then(({ report, proposals, confirmations }) => deps.repository.save(report, proposals, confirmations))
         .catch(() => deps.warn("Actio 棚卸しの保存を確認できませんでした。"))
         .finally(() => { scanning = null; });
     }
     return date;
+  }
+
+  async function checksheet(date?: string) {
+    if (!ownsWork()) return null;
+    const saved = await deps.repository.checksheetDay(date);
+    if (!saved) return null;
+    return { ...saved, status: saved.ready ? "ready" : scanning ? "scanning" : "interrupted",
+      pageSize: CONFIRMATION_PAGE_SIZE, projects: await deps.repository.confirmations.projects(saved.date, activeConfirmations) };
+  }
+
+  function processConfirmations(): Promise<void> | null {
+    if (!ownsWork()) return null;
+    checking ??= applyConfirmations({
+      repository: deps.repository.confirmations, bindings, client: deps.client, ownsWork, active: activeConfirmations,
+    })
+      .finally(() => { checking = null; });
+    return checking;
   }
 
   async function apply({ plan, actor, results }: StoredProposal): Promise<void> {
@@ -92,13 +114,28 @@ export function createTriageRuntime(deps: {
   }
 
   return {
-    day, read, run,
+    day, read, run, checksheet,
+    async confirmationPage(date: string, project: number, page: number) {
+      return ownsWork() ? await deps.repository.confirmations.page(date, project, page, activeConfirmations) : null;
+    },
+    async submitConfirmations(date: string, project: number, selections: readonly ConfirmationSelection[], actor: string) {
+      if (!ownsWork()) return null;
+      return await deps.repository.confirmations.submit(date, project, selections, actor, deps.now());
+    },
     start() {
       const scheduler = startSupervisedInterval("actio-triage", async () => {
         if (jstMinute(new Date(deps.now())).slice(11) >= "08:00") await run();
         await processApprovals();
       }, { intervalMs: 30_000, initialDelayMs: 5_000, log: { warn: deps.warn } });
-      return async () => { stopped = true; scheduler.stop(); await Promise.allSettled([applying, scanning]); };
+      const reviewWorker = startSupervisedInterval("actio-checksheet", () => processConfirmations(), {
+        intervalMs: 3_000, initialDelayMs: 3_000, log: { warn: deps.warn },
+      });
+      return async () => {
+        stopped = true;
+        scheduler.stop();
+        reviewWorker.stop();
+        await Promise.allSettled([applying, scanning, checking]);
+      };
     },
   };
 }

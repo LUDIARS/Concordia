@@ -84,6 +84,9 @@ import { REQUEST_KEY_MAX, requestKeyRunId } from "../delegation/request-key.js";
 import { readSubsidiaryId } from "../shared/subsidiary-id.js";
 import { mergeTaskflowReference, TASKFLOW_REFERENCE } from "../delegation/work-key.js";
 import { siteCategoryDefaultsRouter } from "./delegation-site-category-defaults.js";
+import { requestLaunchOrigin } from "./launch-origin-request.js";
+import { resolveDelegationOrigin } from "../personal-contract/delegation-origin.js";
+import type { InputAuthorityResolver } from "../staff/owner-principal.js";
 
 const commitLogger = createChildLogger("delegation-commit");
 const statusLogger = createChildLogger("delegation-status");
@@ -189,12 +192,12 @@ async function resolveCallName(repo: DelegationRepo, raw: string | undefined, ti
   return `tpl-${randomUUID().slice(0, 8)}`;
 }
 
-/**
- * HTTP の委託 API から来た起動の起点。呼び出し元は AI セッションの MCP ツール・スキル・ナレッジフローなどで、
- * 人間の操作を API の上で確かめる手段が無い (利用者ごとの認証は C8 で未着手)。body の自己申告は使わず、
- * 連鎖 (self-automation) として扱う。個人契約では起動しない (spec/feature/personal-contract-auto-stop.md)。
+/*
+ * HTTP の委託 API から来た起動の起点は resolveDelegationOrigin (personal-contract/delegation-origin.ts) で決める。
+ * 管理トークン・内部トークン付きの持ち主の操作、または持ち主本人のセッションからの委託 (個人の依頼) は self。
+ * それ以外 (親の無い呼び出し・無人起動の親・子会社) は self-automation で、個人契約では起動しない
+ * (spec/feature/personal-contract-auto-stop.md)。body の起点の自己申告は使わない。
  */
-const HTTP_DELEGATION_ORIGIN = "self-automation" as const;
 
 const InvokeSchema = z.object({
   model_tier: z.enum(["ultra", "high", "medium", "low"]).optional(),
@@ -262,6 +265,12 @@ const RunCommitSchema = z.object({
 });
 
 export interface DelegationApiDeps {
+  /** 管理トークン (持ち主の WebUI 操作)。一致した invoke は持ち主本人の起動 (self)。 */
+  adminActorToken?: string | null;
+  /** 内部トークン。これが付いた要求の行為者 (requester_discord_user_id) だけを起点の判定に使う。 */
+  internalActorToken?: string | null;
+  /** 行為者が持ち主かの判定器。 */
+  inputAuthority?: InputAuthorityResolver;
   residents?: ResidentSidecarPorts;
   answeredQuestions?: Pick<DiscordPendingQuestionsRepo, "listAnsweredBySession">;
   repo: DelegationRepo;
@@ -731,6 +740,16 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
     }
     const parentSessionId = resolveParentSessionId(c.req, parsed.data.parent_session_id);
     const residentParent = parentSessionId ? await deps.sessions?.findSession(parentSessionId) : null;
+    // 起点 (personal-contract-auto-stop.md)。持ち主本人のセッションからの委託は個人の依頼として self。
+    const launchOrigin = resolveDelegationOrigin({
+      requestOrigin: requestLaunchOrigin(c, body as Record<string, unknown> | null, {
+        adminActorToken: deps.adminActorToken ?? null,
+        internalActorToken: deps.internalActorToken ?? null,
+        inputAuthority: deps.inputAuthority,
+      }).origin,
+      subsidiaryId: parsed.data.subsidiary_id,
+      parentMetadata: residentParent ? residentParent.metadata ?? null : undefined,
+    });
     const isResident = residentParent && isSidecarParentMetadata(residentParent.metadata);
     if (keyedRunId && isResident) return c.json({ error: "request_key_not_supported_for_sidecar" }, 400);
     if (isResident && deps.residents) {
@@ -787,7 +806,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
             organization:readSubsidiaryId(residentParent.metadata) ?? "",model:guarded.input.overrides!.model! }); }
           catch (error) { return c.json({ error:error instanceof Error ? error.message : "resident_reservation_failed" },409); }
         }
-        const sidecarResult = await deps.service.invoke({ ...guarded.input, origin: HTTP_DELEGATION_ORIGIN,
+        const sidecarResult = await deps.service.invoke({ ...guarded.input, origin: launchOrigin,
           ...(reserved ? { reserved_run_id:reserved.receipt.run_id,
             extra_prompt:`Resident child generation ${reserved.child.generation}: report this run, then remain available; do not end the session after reporting.` } : {}) });
         recordSidecarLaunch(deps.sidecar, {
@@ -835,7 +854,7 @@ export function delegationRouter(deps: DelegationApiDeps): Hono {
       extra_prompt: parsed.data.extra_prompt,
       memory_links: parsed.data.memory_links,
       triggered_by: parsed.data.triggered_by,
-      origin: HTTP_DELEGATION_ORIGIN,
+      origin: launchOrigin,
       spawn: parsed.data.spawn,
       options: parsed.data.options,
       overrides: parsed.data.overrides,

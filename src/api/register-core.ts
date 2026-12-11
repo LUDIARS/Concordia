@@ -1197,6 +1197,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     aws,
   }));
   app.route("/v1/delegation", delegationRouter({
+    adminActorToken: deps.adminActorToken ?? null,
+    internalActorToken: deps.internalActorToken ?? null,
+    inputAuthority: deps.inputAuthority,
     residents:deps.residentSidecars,
     sidecar: sidecarRecords
       ? {

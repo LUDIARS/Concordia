@@ -56,7 +56,7 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 | 委託の起動 | `DelegationService` の `runDefinition` で `refuseLaunch` (本番は `personalContractDelegationGate`) が `origin !== "self"` を断る。run 行を作らず、spawn もしない。prompt を作るだけ (`spawn: false`) は対象外 | `src/delegation/service.ts`、配線は `src/bootstrap/core.ts`・`src/chat-worker.ts`・`src/workflow-worker.ts` |
 | セッションの起動 | `SpawnRequest.origin` は必須。`spawnSession` は cwd の検証より前に `self` 以外を断る。型を外れて `origin` が無い要求も断る (fail-closed)。委託の launcher は run の起点を必ず渡す (キューから後で起動する run も同じ判定を通る) | `src/control/spawner.ts`、`src/delegation/launcher.ts` |
 | 走っているセッションへの inject | inject の関所 (`eventBus.registerInjectGate`) で、許可リストの出所だけを個人契約のセッションへ渡す。Lictor に接続したセッションには掛けない ([Lictor に接続したセッション](#lictor-に接続したセッション))。関所は HTTP の listen より前に登録する (起動直後の inject も通さない) | `src/bootstrap/core.ts` (`personalContractInjectAllowed`・`sessionExemptFromInjectGate`) |
-| HTTP の委託 API | `/v1/delegation/invoke` は人間の操作を確かめる手段が無い (C8) ので、body によらず `self-automation` として扱う | `src/api/delegation.ts` (`HTTP_DELEGATION_ORIGIN`) |
+| HTTP の委託 API | `/v1/delegation/invoke` は body の起点の自己申告を使わない。管理トークン・内部トークン付きの持ち主の操作、または親が持ち主本人のセッション (個人の依頼) なら `self`、それ以外は `self-automation` (下の「委託の扱い」) | `src/api/delegation.ts`、`src/personal-contract/delegation-origin.ts` (`resolveDelegationOrigin`) |
 
 ### 入口ごとの起点
 
@@ -148,7 +148,7 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 | 拠点間の調査 (宛先の PC の `claude -p`) | other | `CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` でも runner を付けない | `core.ts` の調査 runner の配線 |
 | 連合の拠点からのセッションの起動 | other | `/v1/admin/spawn-session` で断る | `launch_via: "federation"` |
 | 連合の拠点への本社からの返信の注入・質問への回答 | other (連合の経路) | 拠点の受け口で個人契約のセッションへ渡さず、本社へ「拠点は本社からの操作を受け付けません（W3 まで）」を 1 回だけ返す | `runsOnPersonalContract` (`src/federation/remote-session-site.ts`)。再開の条件は W3 (署名付きの認可) |
-| AI セッションからの委託 (MCP の `delegation_invoke`・委託スキル) | self-automation | HTTP の委託 API で断る (下の「委託の扱い」) | `HTTP_DELEGATION_ORIGIN` |
+| AI セッションからの委託 (MCP の `delegation_invoke`・委託スキル) で、親が持ち主本人のセッションではないもの (親なし・無人起動・他人起点・子会社・相談 API・別アカウント) | self-automation | HTTP の委託 API で断る (下の「委託の扱い」)。持ち主本人のセッションからの委託は個人の依頼として `self` で起動する (2026-12-10 の持ち主の判断) | `resolveDelegationOrigin` |
 
 止めた設定 (依頼窓口・Genius の自動回答) は、設定画面で実効値 (OFF) を表示し、保存値と理由を添える (`SettingDefinition.effectiveOverride`、`ResolvedSetting.storedValue` / `effectiveNote`)。
 
@@ -184,7 +184,8 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 
 委託は人を介さずに個人契約のセッションを起動する。§6 の `self` の条件 (本人の操作が直接の引き金・1 操作 1 入力・間に自動処理を挟まない) に照らして、次のとおり扱う。
 
-- **AI セッションが MCP / HTTP で呼ぶ委託は `self-automation`。** 持ち主が「委託して」と頼んだ場合でも、引き金は AI の出力で、間に AI という自動処理が挟まる (§6 の「連鎖」)。別アカウントで動かすまで止める。HTTP の API は利用者ごとの認証が無く (C8)、body の `triggered_by` は誰でも書けるので、自己申告で `self` にはしない。
+- **持ち主本人のセッションから AI が呼ぶ委託は、個人の依頼として `self`。** 2026-12-10 の持ち主の判断 (「個人の依頼であればよしとする」) で、§6 の「連鎖」の扱いをこの経路について上書きした。持ち主本人のセッションとは、起動の起点 (`launch_origin`) が `self` か記録が無く (持ち主が端末で直接開いた)、`subsidiary_id`・`consult_api`・`account = separate` を持たないもの。委託の子は `launch_origin = self` を持つので、子からの委託も同じく通る。
+- **それ以外の AI セッションが MCP / HTTP で呼ぶ委託は `self-automation`。** 親の無い呼び出し・無人起動や他人起点の親・子会社を名乗る委託は、別アカウントで動かすまで止める。HTTP の API は利用者ごとの認証が無く (C8)、body の `origin` / `triggered_by` は誰でも書けるので、自己申告では `self` にしない。親セッション id (Lictor が刻印する `x-concordia-session-id` など) は loopback の呼び出し元を信頼する前提で読む。
 - **持ち主の直接の操作 1 回 = 1 委託は `self`。** 持ち主が WebUI・Session フォーラム・`/spawn`・`/co-spawn` から委託テンプレートを起動するとき (`/v1/admin/spawn-session` のテンプレ起動。起点は入口で決まる) と、持ち主の回答による `ask-resume` はこれに当たり、個人契約で起動する。
 - **委託の子が持つ host access** (`SATELLES_CODEX_SANDBOX=danger-full-access` を operator が設定したときに委託 run の Codex へ渡す枠なし) は、`origin=self` の委託 run に限る (`isTrustedCodexHostLaunch`)。T5 で Excubitor の catalog の既定からこの値を外したので (`excubitor.catalog.yaml` の Concordia の env に `SATELLES_CODEX_SANDBOX` は無い)、既定ではどの委託にも渡らない。operator が明示したときも、無人・他人起点の run には渡らない。
 

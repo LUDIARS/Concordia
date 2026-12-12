@@ -259,6 +259,8 @@
     {"source":"src/taskflow/actio-acting-for.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/taskflow/actio-transport.ts","tests":["src/taskflow/actio-transport.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/developer-tools/service.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
+    {"source":"tools/widget-bridge.mjs","tests":["tools/widget-bridge.test.mjs"],"contracts":["SPEC-COST-WIDGET-BRIDGE"]},
+    {"source":"tools/widget-bridge-data.mjs","tests":["tools/widget-bridge.test.mjs"],"contracts":["SPEC-COST-WIDGET-BRIDGE"]},
     {"source":"tools/consult-fetch-bridge.mjs","tests":["tools/consult-fetch-bridge.test.mjs"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
     {"source":"src/consultation/consult-model.ts","tests":["src/consultation/consult-model.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},
     {"source":"src/consultation/safety-policy.ts","tests":["src/consultation/safety-service.test.ts"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},

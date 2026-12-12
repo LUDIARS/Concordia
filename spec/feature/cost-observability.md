@@ -128,6 +128,9 @@ Actio `actio:96758f69-0691-4cb9-87e6-df9dfc1d097a`。運用担当が次に使え
 - 本人の端末で、本人が操作している公式 Claude Code の `statusLine` JSON からのみ、5H / 週間枠を明示 opt-in で受け取れる。資格情報・プロンプト・アカウント識別子を読まない。組織や他人の起動、モデル選定には配線しない。
 - 新しい保存元は `claude-owner-statusline-v1` として旧データから分離する。観測を受け取った時刻を使い、同一値の再描画や読み直しで鮮度を更新しない。現在値は 30 分超・期限切れ・欠損なら未計測。本人向けの履歴だけ 90 日保持する。
 - 本人表示用の別キーと直接 loopback を要し、公開 SSO・プロキシ・共有キャッシュ・他サービス・他端末には渡さない。未設定時は従来どおり未計測。`/limits/latest` の provider 名と `/limit-timeseries` の表示名は `claude-code` のまま。
+- 例外 (K.M. さん 2026-12-12「全部」「進めて」、使用量ウィジェットの修理): 本人の iPhone ウィジェット向けブリッジ
+  (下の SPEC-COST-WIDGET-BRIDGE) だけは、本人表示用の鍵を付けて Claude の本人の週間残量を受け取り、本人の端末へ返してよい。
+  経路は tailnet 内の Tailscale Serve だけで、この PC の持ち主と同じ Tailscale ログインにだけ答える。返すのは週間残量の % と時刻だけ。
 - 撤去前に投稿済みのメッセージ (cost チャンネルの本文、活動チャンネルの通知、チームのコスト報告、予算の DM、Slack の cost Canvas) は
   コードでは消さない。運用作業は federation-link.md の SPEC-FED-SITE-USAGE-CLEANUP に従う。
 
@@ -145,6 +148,20 @@ Actio `actio:96758f69-0691-4cb9-87e6-df9dfc1d097a`。運用担当が次に使え
 frame は新しい順に上限 (既定 500) まで読む。累積値は新しいほど大きいので現行 thread の
 最大値は必ず窓に入るが、usage frame が上限を超える長大セッションでは古い thread が
 窓から落ちて過少計上になり得る (概算表示なので許容)。
+
+### 本人のウィジェット向けブリッジ {#SPEC-COST-WIDGET-BRIDGE}
+
+本人の iPhone のウィジェット (Scripting アプリ) に、AI の週間残量・Actio の本人の作業中/未着手・Memoria の保存済み要約を返す。
+
+- プロセス: Excubitor の catalog `concordia-widget-bridge` (`tools/widget-bridge.mjs`)。待受は loopback だけ。port は catalog が正本。
+- 入口: 既存の Tailscale Serve (tailnet 内だけ、Funnel なし) の経路がこの port へ転送する。新しい入口は作らない。
+- 認証: Serve が付ける `Tailscale-User-Login` が、この PC の持ち主 (`tailscale status --json` の Self、または env `CC_WIDGET_LOGIN`)
+  と一致する GET だけに答える。持ち主が分からなければ起動しない。
+- 口: `GET /cc-ai-usage` (4 社の週間残量と計測時刻)、`GET /ludiars-dashboard` (残量・Actio 最大 4 件・Memoria の要約 220 文字)。
+  各部分は独立に `unavailable` になる。書き込みはしない。
+- 下流: `CONCORDIA_URL` / `ACTIO_URL` / `MEMORIA_SERVER_URL` (Excubitor が注入、loopback だけ)。Concordia へは
+  `CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE` の鍵を付ける (上の例外)。鍵が無ければ Claude だけ未計測になる。
+- iPhone 側のスクリプトはリポジトリの外 (本人の端末) にある。
 
 ## 時系列
 

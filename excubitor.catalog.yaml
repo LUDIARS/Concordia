@@ -186,6 +186,29 @@ services:
       type: process
       interval_sec: 30
 
+  # 本人の iPhone ウィジェット (Scripting) 向けブリッジ (spec/feature/cost-observability.md SPEC-COST-WIDGET-BRIDGE)。
+  # 待受は loopback だけ。外からは Tailscale Serve (tailnet 内だけ、Funnel なし) の既存の経路がこの port へ転送する。
+  # Serve が付ける Tailscale-User-Login がこの PC の持ち主と一致する GET だけに答える (読み取りだけ)。
+  # 下流の URL は Excubitor が注入する CONCORDIA_URL / ACTIO_URL / MEMORIA_SERVER_URL。
+  - code: concordia-widget-bridge
+    name: Concordia Widget Bridge
+    tier: personal
+    project_code: concordia
+    component: worker
+    repo: LUDIARS/Concordia
+    runtime: node
+    cwd: ${ARS_ROOT}/Concordia
+    port: 17643
+    command: node --env-file-if-exists=.env tools/widget-bridge.mjs
+    autostart: true
+    restart_policy: on-failure
+    max_restart: 5
+    depends_on: [concordia]
+    log_path: ${ARS_ROOT}/logs/concordia-widget-bridge
+    health:
+      type: tcp
+      interval_sec: 60
+
   # GLab の Unity 開発用の WebSocket / HTTP 受け口 (spec/feature/glab-unity-hub.md)。
   # 待受は loopback だけ。 外部公開は Cloudflare Tunnel の公開ホスト名経由 (Access なし、 トークンで守る)。
   # 公開手順は docs/glab-unity-hub-publish.md。 起動は人が許可してから (autostart: false)。

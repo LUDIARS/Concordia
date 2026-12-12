@@ -47,6 +47,9 @@
       "pathPattern": "(^|/)tools/cost-one-shot-client.mjs$"
     },
     {
+      "pathPattern": "(^|/)tools/widget-bridge(-data)?\\.mjs$"
+    },
+    {
       "pathPattern": "(^|/)tests/repo-change-watcher\\.test\\.ts$"
     }
   ],

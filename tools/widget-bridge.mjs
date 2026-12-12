@@ -12,6 +12,30 @@ import { createReaders, dashboard, usageSnapshot } from "./widget-bridge-data.mj
 const EMAIL = /^[^@\s]+@[^@\s]+$/;
 
 /**
+ * DB・KVS の資格情報の名前 (src/db/process-credentials.ts の PROCESS_CREDENTIAL_ENV と同じ)。
+ * このブリッジは配り先の表 (src/db/credential-distribution.ts) で DB も KVS も使わないので、届いても預からず捨てる。
+ * TS の process-credentials.ts は tsx 無しで動く .mjs から読めないため、名前だけをここに置く。
+ */
+const PROCESS_CREDENTIAL_ENV = Object.freeze([
+  "CONCORDIA_DATABASE_URL", "CONCORDIA_DATABASE_READONLY_URL", "CONCORDIA_KVS_URL", "CONCORDIA_KVS_HMAC_KEY",
+]);
+
+/**
+ * 入口で資格情報を env から外す (子の `tailscale` へ渡さない)。Windows の env は大文字小文字を区別しないので区別せずに探す。
+ * 外した名前を返す (値は返さない)。
+ */
+export function adoptProcessCredentials(env) {
+  const removed = [];
+  for (const key of Object.keys(env)) {
+    const name = key.toUpperCase();
+    if (!PROCESS_CREDENTIAL_ENV.includes(name)) continue;
+    delete env[key];
+    if (!removed.includes(name)) removed.push(name);
+  }
+  return removed;
+}
+
+/**
  * 受け付ける本人のログイン名。env CC_WIDGET_LOGIN があればそれ、無ければ `tailscale status --json` の
  * この PC の持ち主 (Self の UserID のログイン名)。どちらも無ければ起動しない (fail-fast)。
  */
@@ -54,6 +78,7 @@ export function bridge(owner, readers) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  adoptProcessCredentials(process.env);
   const port = Number(process.env.CONCORDIA_WIDGET_BRIDGE_PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error("CONCORDIA_WIDGET_BRIDGE_PORT is not set (Excubitor injects it from the catalog)");

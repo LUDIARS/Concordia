@@ -842,6 +842,7 @@ KVS (Excubitor の `garnet-app`) は速さと通知だけに使う。決まり�
 | `concordia-glab-unity-hub` | `CONCORDIA_DATABASE_URL` | 渡さない | 渡さない |
 | `concordia-knowledge` | `CONCORDIA_DATABASE_URL` | 渡さない | 渡さない |
 | `concordia-cloud-artifact` | `CONCORDIA_DATABASE_URL` (観測の保管庫のスキーマ `cc_cloud_observation` だけのロール) | 渡さない | 渡さない |
+| `concordia-widget-bridge` | 渡さない (DB を開かない。届いても入口で捨てる) | 渡さない | 渡さない |
 
 - どのサービスにも `CONCORDIA_DB_BACKEND` (秘密ではない) を切り替え (C-12) で置く。
 - 読むだけのプロセスには `CONCORDIA_DATABASE_READONLY_URL` (読み取り専用のロール) だけを渡す。`PostgresTarget` は読み取り専用の口

@@ -259,6 +259,7 @@
     {"source":"src/taskflow/actio-acting-for.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/taskflow/actio-transport.ts","tests":["src/taskflow/actio-transport.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
     {"source":"src/developer-tools/service.ts","tests":["src/taskflow/actio-acting-for.test.ts"],"contracts":["SPEC-ACTIO-ACTING-FOR"]},
+    {"source":"src/db/credential-distribution.ts","tests":["src/db/credential-distribution.test.ts"],"contracts":["SPEC-CC-KVS-CREDENTIALS"]},
     {"source":"tools/widget-bridge.mjs","tests":["tools/widget-bridge.test.mjs"],"contracts":["SPEC-COST-WIDGET-BRIDGE"]},
     {"source":"tools/widget-bridge-data.mjs","tests":["tools/widget-bridge.test.mjs"],"contracts":["SPEC-COST-WIDGET-BRIDGE"]},
     {"source":"tools/consult-fetch-bridge.mjs","tests":["tools/consult-fetch-bridge.test.mjs"],"contracts":["SPEC-CONSULT-FETCH-BRIDGE"]},

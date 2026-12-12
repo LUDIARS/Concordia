@@ -157,6 +157,19 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     sessionPresence: false,
     use: "クラウドからの観測の受け取り (別サービス)。 本体の DB は開かない",
   },
+  {
+    code: "concordia-widget-bridge",
+    entry: "tools/widget-bridge.mjs",
+    inCatalog: true,
+    database: "none",
+    databaseRole: "なし (DB を開かない)",
+    kvs: false,
+    kvsHmacKey: false,
+    eventRelay: "none",
+    codexRateCache: false,
+    sessionPresence: false,
+    use: "本人の iPhone ウィジェット向けブリッジ (SPEC-COST-WIDGET-BRIDGE)。 Concordia・Actio・Memoria の HTTP を読むだけで、 資格情報は届いても入口で捨てる",
+  },
 ] satisfies CredentialGrant[]);
 
 /** code の配り先。 表に無ければ null。 */

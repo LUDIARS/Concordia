@@ -1,7 +1,7 @@
 // node --test tools/widget-bridge.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bridge, resolveOwnerLogin } from "./widget-bridge.mjs";
+import { adoptProcessCredentials, bridge, resolveOwnerLogin } from "./widget-bridge.mjs";
 import { createReaders, dashboard, usageSnapshot } from "./widget-bridge-data.mjs";
 
 const OWNER = "owner@example.com";
@@ -57,4 +57,10 @@ test("readers need loopback URLs and send the owner view key to Concordia only",
   await r.limits(); await r.tasks("open");
   assert.deepEqual(seen[0].headers, {}); // 鍵ファイルが無ければ付けない
   assert.equal(seen[1].url, "http://127.0.0.1:2/api/tasks?scope=owned&limit=8&status=open");
+});
+
+test("drops DB and KVS credentials from env at the entry, whatever the key case", () => {
+  const env = { concordia_database_url: "x", CONCORDIA_KVS_HMAC_KEY: "y", CONCORDIA_URL: "http://127.0.0.1:1" };
+  assert.deepEqual(adoptProcessCredentials(env), ["CONCORDIA_DATABASE_URL", "CONCORDIA_KVS_HMAC_KEY"]);
+  assert.deepEqual(Object.keys(env), ["CONCORDIA_URL"]);
 });

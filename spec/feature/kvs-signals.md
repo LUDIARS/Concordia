@@ -212,6 +212,7 @@ HTTP の応答のキャッシュ (`src/shared/redis-cache.ts`、`CONCORDIA_REDIS
 | `concordia-glab-unity-hub` | `src/glab-unity-hub-worker.ts` | 書く | 使わない | — | — | — | — |
 | `concordia-knowledge` | `src/knowledge-flow/local-worker.ts` | 書く | 使わない | — | — | — | — |
 | `concordia-cloud-artifact` | `src/cloud-work/artifact-ingress-server.ts` | 書く (観測の保管庫のスキーマだけのロール) | 使わない | — | — | — | — |
+| `concordia-widget-bridge` | `tools/widget-bridge.mjs` | 使わない | 使わない | — | — | — | — |
 
 - 書くプロセスには `CONCORDIA_DATABASE_URL`、読むだけのプロセスには `CONCORDIA_DATABASE_READONLY_URL` (読み取り専用のロール)
   だけ。今は読むだけのプロセスは無い。写しの検証・毎晩の比較の道具 (移行の C-10・C-11) のように読むだけのプロセスを足すときは、

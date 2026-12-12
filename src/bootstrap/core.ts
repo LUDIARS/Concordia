@@ -116,6 +116,7 @@ import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
 import { takeAdminTokenFromEnv } from "../admin/admin-token-env.js";
+import { takeRemoteCallerTokenFromEnv } from "../shared/remote-caller-token.js";
 import { takeOrgBudgetKeyEnv } from "../org-budget/org-budget-keys.js";
 import { retiredConsultEnvSet } from "../consultation/api/consult-api-config.js";
 import { reportError } from "../errors.js";
@@ -713,6 +714,8 @@ export async function startBackend(): Promise<BackendHandle> {
   // どちらも .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
   sealSeparateAccountKeys();
   const adminActorToken = takeAdminTokenFromEnv();
+  // 本人のリモート MCP (Duet) が起動に付けるトークンも、 同じく env から取り出して消す (無ければ受けない)。
+  const remoteCallerToken = takeRemoteCallerTokenFromEnv();
   // 組織キー予算の鍵 (依頼者の HMAC・事業者へ送る仮名の ID) も env から取り出して消す (spec/feature/org-key-budget.md §10.2)。
   const orgBudgetKeyEnv = takeOrgBudgetKeyEnv(process.env);
   // DB と KVS の資格情報 (接続 URL・KVS の HMAC の鍵) も env から外して預かる (spec/design/db-port.md §16.2)。
@@ -2931,6 +2934,7 @@ export async function startBackend(): Promise<BackendHandle> {
   });
   const app = buildApp({
     adminActorToken,
+    remoteCallerToken,
     orgBudgetAdmin: orgBudget.admin,
     consultBlocks,
     consultIntakeVouchers: new ConsultIntakeVouchersRepo(dbPort),

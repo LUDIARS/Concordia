@@ -83,12 +83,17 @@ export const TEST_ADMIN_HEADERS = { "x-concordia-admin-token": TEST_ADMIN_TOKEN 
 /** 内部トークン (Bot の adapter だけが持つ。行為者と discord:/slack: の出所を名乗るのに要る)。 */
 export const TEST_INTERNAL_TOKEN = "test-internal-actor-token";
 export const TEST_INTERNAL_HEADERS = { "x-concordia-internal-token": TEST_INTERNAL_TOKEN } as const;
+/** 本人のリモート MCP が起動に付けるトークン (テスト用)。 */
+export const TEST_REMOTE_CALLER_TOKEN = "test-remote-caller-token-0123456789abcdef";
+export const TEST_REMOTE_CALLER_HEADERS = { "x-concordia-remote-caller": TEST_REMOTE_CALLER_TOKEN } as const;
 
 export interface TestAppOptions {
   /** 管理トークン。 省略時は TEST_ADMIN_TOKEN、 null で未設定 (fail-closed) を再現する。 */
   adminActorToken?: string | null;
   /** 内部トークン。 省略時は TEST_INTERNAL_TOKEN、 null で未設定 (行為者を受けない) を再現する。 */
   internalActorToken?: string | null;
+  /** リモート呼び出し元トークン。 省略時は TEST_REMOTE_CALLER_TOKEN、 null で未設定を再現する。 */
+  remoteCallerToken?: string | null;
   /** 持ち主の判定器 (起動の起点の判定に使う)。 省略時は持ち主なし。 */
   inputAuthority?: import("../../src/staff/owner-principal.js").InputAuthorityResolver;
   /** 事前に seed 済みの DB を共有する場合に指定 (省略時は makeTestDb)。 */
@@ -303,6 +308,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
     inputAuthority: opts.inputAuthority,
     internalActorToken: opts.internalActorToken === undefined ? TEST_INTERNAL_TOKEN : opts.internalActorToken,
+    remoteCallerToken: opts.remoteCallerToken === undefined ? TEST_REMOTE_CALLER_TOKEN : opts.remoteCallerToken,
     toolPath: "/abs/tools/concordia-hook.mjs",
     publicUrl: "http://127.0.0.1:11111",
     chatRoutes: opts.chatRoutes === false ? null : undefined,

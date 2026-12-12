@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { SpawnRequest } from "../src/control/spawner.js";
 import { FEDERATION_LAUNCH_VIA } from "../src/personal-contract/launch-actor.js";
 import { ENTER_KEY_TEXT } from "../src/platform/enter-key.js";
-import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS } from "./helpers/test-app.js";
+import { makeTestApp, TEST_ADMIN_HEADERS, TEST_INTERNAL_HEADERS, TEST_REMOTE_CALLER_HEADERS } from "./helpers/test-app.js";
 
 const OWNER = "111111111111";
 const STRANGER = "222222222222";
@@ -105,6 +105,59 @@ describe("personal contract launch routes", () => {
       expect(res.status).toBe(403);
       expect(spawnCalls).toHaveLength(0);
     });
+  });
+
+  describe("POST /v1/admin/spawn-session: 本人のリモート MCP (Duet) からの起動", () => {
+    it("リモート呼び出し元トークンが一致すれば self で通す", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir }, TEST_REMOTE_CALLER_HEADERS);
+      expect(res.status).toBe(200);
+      expect(spawnCalls.map((call) => call.origin)).toEqual(["self"]);
+    });
+
+    it("トークンが違えば起動しない", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir }, { "x-concordia-remote-caller": "wrong-remote-caller-token-0123456789" });
+      expect(res.status).toBe(401);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("連合の印があれば、トークンが一致しても other として断る", async () => {
+      const res = await spawn({ provider: "claude", cwd: env.logsDir, launch_via: FEDERATION_LAUNCH_VIA }, TEST_REMOTE_CALLER_HEADERS);
+      expect(res.status).toBe(403);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("起動以外の口 (fork) ではトークンを受けない", async () => {
+      await env.repo.insertSession({
+        id: "parent-remote", provider: "claude-code", repo_path: env.logsDir, repo_origin: null, branch: null, host: "h",
+        started_at: Math.floor(Date.now() / 1000), last_seen_at: Math.floor(Date.now() / 1000), transcript_path: null,
+        metadata: null,
+      });
+      const res = await env.app.request("/v1/sessions/parent-remote/fork", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...TEST_REMOTE_CALLER_HEADERS },
+        body: JSON.stringify({ claude_uuid: "uuid-remote" }),
+      });
+      expect(res.status).toBe(401);
+      expect(spawnCalls).toHaveLength(0);
+    });
+
+    it("Cc にトークンが設定されていなければ受けない (fail-closed)", async () => {
+      const closed = await makeTestApp({
+        remoteCallerToken: null,
+        sessionSpawn: (request) => {
+          spawnCalls.push(request);
+          return { ok: true, pid: 1, command: ["wt.exe"] };
+        },
+      });
+      await closed.adminState.setWorkspaceRoot(closed.logsDir);
+      const res = await closed.app.request("/v1/admin/spawn-session", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...TEST_REMOTE_CALLER_HEADERS },
+        body: JSON.stringify({ provider: "claude", cwd: closed.logsDir }),
+      });
+      expect(res.status).toBe(401);
+      expect(spawnCalls).toHaveLength(0);
+    }, 30_000);
   });
 
   describe("POST /v1/admin/spawn-session の判定の順", () => {

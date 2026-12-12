@@ -522,6 +522,11 @@ export interface CoreRuntimeDeps {
    * 起動時に env から取り出して渡す。 未設定 (null / 省略) なら更新は全て断る (fail-closed)。
    */
   adminActorToken?: string | null;
+  /**
+   * 本人のリモート MCP (Duet) が起動に付けるトークン (src/shared/remote-caller-token.ts)。セッションの起動
+   * (`/v1/admin/spawn-session`) でだけ見る。未設定なら受けない。
+   */
+  remoteCallerToken?: string | null;
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
   /** 会社 ID ごとの、 組織キーで動いているセッションの数 (予算の画面の同時セッション。 D8)。 */
@@ -1585,7 +1590,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     // 技術相談は T9b で API の直接呼び出しへ移した (組織名義のキーで動く consult-api のセッション。個人契約ではない)。
     // 相談部署への起動は、相談として API で起動するか (下の projectlessConsult) が決まってから判定する。API で起動しない
     // (CLI に落ちる) 要求は、ほかの起動と同じく起点で断る。依頼者は T9b の受付の控え (voucher) で確かめる。
-    const launchOrigin = requestLaunchOrigin(c, body, deps);
+    const launchOrigin = requestLaunchOrigin(c, body, deps, { acceptRemoteCaller: true });
     const launchRefusal = personalContractLaunchRefusal(launchOrigin.origin);
     let consultApiCandidate = false;
     if (deps.departments) {

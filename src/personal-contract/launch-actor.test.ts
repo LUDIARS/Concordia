@@ -23,6 +23,12 @@ describe("resolveLaunchOrigin (spec/feature/personal-contract-auto-stop.md)", ()
     expect(resolveLaunchOrigin({ ...none, actor: { platform: "discord", userId: "111111111" }, authority: undefined })).toBe("other");
   });
 
+  it("リモート呼び出し元トークン (本人のリモート MCP) が一致した要求は self。省略・false は証拠にならない", () => {
+    expect(resolveLaunchOrigin({ ...none, remoteCallerVerified: true })).toBe("self");
+    expect(resolveLaunchOrigin({ ...none, remoteCallerVerified: false })).toBe("self-automation");
+    expect(resolveLaunchOrigin({ ...none, federation: true, remoteCallerVerified: true })).toBe("other");
+  });
+
   it("連合の拠点の起動は、ほかの証拠があっても other", () => {
     expect(resolveLaunchOrigin({ ...none, federation: true, adminTokenVerified: true })).toBe("other");
     expect(resolveLaunchOrigin({ ...none, federation: true, actor: { platform: "discord", userId: "111111111" } })).toBe("other");

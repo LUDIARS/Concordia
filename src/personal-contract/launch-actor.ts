@@ -6,6 +6,8 @@
  *
  *  - 連合の拠点からの起動 (`federation`) は、ほかの証拠があっても `other`。
  *  - 管理トークン (T5 の `x-concordia-admin-token`) が一致した要求は、持ち主の WebUI の操作として `self`。
+ *  - リモート呼び出し元トークン (src/shared/remote-caller-token.ts) が一致した要求は、本人のリモート MCP (Duet)
+ *    からの操作として `self` (K.M. さん 2026-12-12)。受けるのは起動の口だけ (呼ぶ側が `remoteCallerVerified` を渡す)。
  *  - Discord・Slack の行為者 ID を持ち主の判定器 (owner-principal) で引き、`owner` なら `self`。
  *    持ち主でない人の起動は `other`。
  *  - 行為者が分からない要求 (AI セッションや自動処理が API を叩いたもの) は `self-automation`。
@@ -30,6 +32,8 @@ export interface LaunchOriginEvidence {
   readonly federation: boolean;
   /** 管理トークンが一致したか。 */
   readonly adminTokenVerified: boolean;
+  /** リモート呼び出し元トークンが一致したか (起動の口だけが渡す。省略は false)。 */
+  readonly remoteCallerVerified?: boolean;
   /** 入口が渡した行為者。無ければ null。 */
   readonly actor: LaunchActorClaim | null;
   /** 持ち主の判定器。未注入なら誰も持ち主にならない (fail-closed)。 */
@@ -39,6 +43,7 @@ export interface LaunchOriginEvidence {
 export function resolveLaunchOrigin(evidence: LaunchOriginEvidence): LaunchOrigin {
   if (evidence.federation) return "other";
   if (evidence.adminTokenVerified) return "self";
+  if (evidence.remoteCallerVerified === true) return "self";
   if (evidence.actor) {
     return evidence.authority?.(evidence.actor.platform, evidence.actor.userId) === "owner" ? "self" : "other";
   }

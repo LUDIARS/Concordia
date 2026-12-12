@@ -30,6 +30,7 @@
 |---|---|
 | 連合の拠点からの起動 (`launch_via: "federation"`) | `other` (ほかの証拠があっても) |
 | 管理トークン (`x-concordia-admin-token`、T5) が一致 = 持ち主の WebUI の操作 | `self` |
+| リモート呼び出し元トークン (`x-concordia-remote-caller`) が一致 = 本人のリモート MCP (Duet) の操作。セッションの起動 (`/v1/admin/spawn-session`) でだけ見る | `self` |
 | 行為者 (`requester_discord_user_id` / `requester_slack_user_id`) が持ち主 | `self` |
 | 行為者が持ち主でない (判定器が無いときも) | `other` |
 | 行為者もトークンも無い | `self-automation` |
@@ -65,6 +66,7 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 | `POST /v1/admin/spawn-session` (Session フォーラム・`/spawn`・Slack の起動・`/co-spawn`・WebUI の起動と委託ページ・Test フォーラムの起動ボタン・コントロールパネル・ナレッジ検索の試行) | `resolveLaunchOrigin`。Discord・Slack は押した人の ID を内部トークン付きで、WebUI は管理トークンを付ける | `src/api/register-core.ts`、`src/api/launch-origin-request.ts` |
 | 連合の拠点の起動 (`remote-session-wiring`) | `other` (`launch_via: "federation"`)。T7 の照合が入っても、別アカウント化までは個人契約で起動しない | `src/federation/remote-session-wiring.ts` |
 | 連合の拠点への本社からの返信・回答 (`ingress`) | 連合の経路から来たという事実で断る (出所の `discord:<ID>` では判定しない)。J7: W3 までは本社から拠点を操作しない | `src/federation/remote-session-site.ts` |
+| `POST /v1/admin/spawn-session` を本人のリモート MCP <a id="SPEC-PERSONAL-CONTRACT-REMOTE-CALLER"></a> (Excubitor の spec/feature/remote-mcp-duet.md) から呼ぶ | リモート呼び出し元トークンが一致したときだけ `self` (K.M. さん 2026-12-12: Duet は本人の個人ツールで、リモート MCP は本人の Access ログインと OAuth を確かめてから呼ぶ)。トークンは env `CONCORDIA_REMOTE_CALLER_TOKEN` (32 文字以上、起動時に取り出して env から消す。無ければ受けない)。管理トークンと違い、起動以外の口 (fork・inject・設定) には効かない | `src/shared/remote-caller-token.ts`、`src/api/launch-origin-request.ts` (`acceptRemoteCaller`) |
 | `POST /v1/spawn` (トークン付きのローカル起動) | 管理トークンが一致したときだけ `self`。行為者の自己申告は受けない。それ以外は `self-automation` で断る | `src/api/spawn.ts` |
 | `POST /v1/sessions/:id/fork` (WebUI) | 管理トークンが一致したときだけ `self`。子の metadata に `launch_origin` を残す (`launch_origin`・`account` はセッションの開始・更新の API から書けない保護キー) | `src/api/sessions/lifecycle.ts` |
 | `POST /v1/sessions/:id/handover`・`/relictor` | `resolveLaunchOrigin` (WebUI はトークン、Discord の `/handover`・`/relictor` は押した人)。後継の起動の前に断る | `src/api/sessions/end.ts`、`SessionSuccessionService` |

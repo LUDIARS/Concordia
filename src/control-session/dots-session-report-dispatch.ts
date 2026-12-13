@@ -26,6 +26,8 @@ export interface DotsReportDispatchPorts {
   isEnabled: () => boolean;
   intervalMinutes: () => number;
   sessions: () => Promise<SessionWithProgress[]>;
+  /** セッション ID → プロバイダ (claude-code など)。 */
+  providers: () => Promise<ReadonlyMap<string, string>>;
   state: { get(key: string): string | null; set(key: string, value: string): Promise<void> };
   registerOnce: (input: RegisterInput & { dedupeKey: string }) => Promise<{ kind: "registered" | "duplicate"; id: string }>;
   listUnreceivedBefore: (prefix: string, cutoff: Date) => Promise<Pick<InstructionRecord, "id">[]>;
@@ -59,26 +61,27 @@ export function createDotsReportDispatch(ports: DotsReportDispatchPorts) {
     if (decision.kind === "skip") return decision;
 
     let rows: SessionWithProgress[];
+    let providers: ReadonlyMap<string, string>;
     try {
-      rows = await ports.sessions();
+      [rows, providers] = await Promise.all([ports.sessions(), ports.providers()]);
     } catch (error) {
       // 状態は進めない。次の巡回で読み直す。
       ports.log.warn(`dots session report: sessions unavailable: ${String(error)}`);
       return { kind: "skip", reason: "sessions_unavailable" };
     }
-    const params = buildDotsReportParams({ rows, nowMs, intervalMinutes, dedupeKey: decision.dedupeKey });
+    const params = buildDotsReportParams({ rows, providers, nowMs, dedupeKey: decision.dedupeKey });
     const closed = await closeStale(nowMs, decision.dedupeKey);
     const registered = await ports.registerOnce({
       agent: "dots",
       type: "notify_only",
-      title: renderDotsReportTitle(params),
+      title: renderDotsReportTitle(rows),
       body: DOTS_REPORT_BODY,
       params,
       dedupeKey: decision.dedupeKey,
     });
     await ports.state.set(DOTS_REPORT_STATE_KEY, JSON.stringify({ instruction_id: registered.id, registered_at: nowMs }));
-    ports.log.info(`dots session report ${registered.kind} ${registered.id} sessions=${params.sessions.length} truncated=${params.truncated} closed=${closed}`);
-    return { kind: registered.kind, id: registered.id, sessions: params.sessions.length, truncated: params.truncated, closed };
+    ports.log.info(`dots session report ${registered.kind} ${registered.id} sessions=${params.observations.length} truncated=${params.truncated} closed=${closed}`);
+    return { kind: registered.kind, id: registered.id, sessions: params.observations.length, truncated: params.truncated, closed };
   }
 
   return {

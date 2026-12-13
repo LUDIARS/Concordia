@@ -348,7 +348,7 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     section: "session",
     label: "動いているセッションを dots に定期報告する",
     description:
-      "管制が ON の間、動いているセッション (分類・無活動の分数・現在のタスク・プランの進み具合・紐付くタスク) を指令ブリッジの notify_only 指令で dots へ定期的に届ける (既定 ON)。受け取られていない前回の報告は新しい報告を積む前に閉じる (spec/feature/control-session.md §14)。",
+      "管制が ON の間、動いているセッションの観測 (DUET.md の項目: state・revision・プロバイダ・紐付くタスクなど) を指令ブリッジの notify_only 指令で dots へ定期的に届ける (既定 ON)。受け取られていない前回の報告は新しい報告を積む前に閉じる (spec/feature/control-session.md §14)。",
     kind: "boolean",
     envName: null,
     dbKey: "admin.control_session_dots_report_enabled",

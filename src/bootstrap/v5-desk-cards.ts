@@ -127,6 +127,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     isEnabled: () => deps.flags.controlEnabled() && deps.flags.dotsSessionReportEnabled(),
     intervalMinutes: deps.flags.dotsSessionReportIntervalMinutes,
     sessions: sessionProgress,
+    providers: async () => new Map((await deps.sessions.findAllActive()).map((session) => [session.id, session.provider])),
     state: deps.settings,
     registerOnce: (input) => deps.instructions.service.registerOnce(input),
     listUnreceivedBefore: (prefix, cutoff) => deps.instructions.service.listUnreceivedBefore(prefix, cutoff),

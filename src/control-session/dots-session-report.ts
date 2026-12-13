@@ -1,6 +1,9 @@
 /**
  * dots へのアクティブなセッションの定期報告 (純関数)。
- * 報告の要否・重複判定キー・params の中身 (許可リストの項目だけ、8000 バイト以内) を決める。
+ * 報告の要否・重複判定キー・params の中身を決める。中身は DUET.md「Duet セッション受け口の設計案」の
+ * 観測の項目 (schemaVersion・eventId・source・provider・environment・nativeSessionId・observedAt・revision・state・lictor
+ * と任意の projectKey / taskKeys / ccSessionId) と取込単位 (snapshotId・complete・件数) だけで、8000 バイト以内に収める。
+ * 2026-12-13 neco の判断「項目を設計に合わせる」。受信 API の開通までは指令ブリッジで届ける。
  * 登録・前回の報告の後始末・状態の保存は dots-session-report-dispatch.ts が行う。
  *
  * 2026-12-13 neco 指示「dotsにアクティブなセッション情報の定期報告を入れる」。
@@ -9,7 +12,7 @@
  *
  * @implements spec/feature/control-session.md §14 dots への定期報告 (CC-CTL-INV-11 / CC-CTL-INV-12)
  */
-import { SESSION_STATUS_LABEL, SESSION_STATUS_ORDER, type SessionActivityStatus } from "../control/session-classify.js";
+import { SESSION_STATUS_ORDER, type SessionActivityStatus } from "../control/session-classify.js";
 import type { SessionWithProgress } from "./session-progress-view.js";
 
 export const DOTS_REPORT_DEFAULT_INTERVAL_MINUTES = 60;
@@ -22,10 +25,7 @@ export const DOTS_REPORT_STATE_KEY = "control_session.dots_report_state";
 /** 指令ブリッジの params の上限 (CC-INST-INV-01) に余白を残す。 */
 export const DOTS_REPORT_PARAMS_MAX_BYTES = 7800;
 
-const TASK_HEAD_CHARS = 120;
-const STEP_HEAD_CHARS = 80;
-const REASON_CHARS = 120;
-const MAX_TASK_REFS = 3;
+const MAX_TASK_KEYS = 3;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 export interface DotsReportState {
@@ -37,32 +37,47 @@ export type DotsReportDecision =
   | { kind: "skip"; reason: "disabled" | "not_due" }
   | { kind: "register"; dedupeKey: string };
 
-export interface DotsReportSession {
-  session_id: string;
-  project: string;
-  branch: string | null;
-  status: SessionActivityStatus | null;
-  status_label: string;
-  status_reason: string | null;
-  idle_minutes: number | null;
-  current_task: string | null;
-  work_phase: string;
-  steps_completed: number;
-  steps_total: number;
-  current_step: string | null;
-  followup_rate: number | null;
-  tasks: Array<{ reference: string; status: string }> | "unavailable";
+/** DUET.md「Duet セッション受け口の設計案」の state。 */
+export type ObservedState = "active" | "idle" | "waiting" | "ended" | "archived" | "unknown";
+export type ObservedEnvironment = "pc" | "cloud" | "unknown";
+
+/**
+ * 1 セッションの観測 (DUET.md の必須項目 + 任意項目の projectKey / taskKeys / ccSessionId)。
+ * 会話本文・ホスト名・秘密・承認カード・自由記述・URL は持たない。
+ */
+export interface SessionObservation {
+  schemaVersion: 1;
+  eventId: string;
+  source: "cc";
+  provider: string;
+  environment: ObservedEnvironment;
+  nativeSessionId: string;
+  observedAt: string;
+  revision: number;
+  state: ObservedState;
+  /** Cc は Lictor の接続を確かめていないので常に unknown (推測しない)。 */
+  lictor: "unknown";
+  ccSessionId: string;
+  projectKey?: string;
+  taskKeys?: string[];
 }
 
 export interface DotsReportParams {
   [key: string]: unknown;
-  kind: "active_sessions";
+  kind: "session_observations";
+  schemaVersion: 1;
   dedupe_key: string;
-  reported_at: string;
-  interval_minutes: number;
-  total: number;
-  counts: Record<string, number>;
-  sessions: DotsReportSession[];
+  snapshot: {
+    snapshotId: string;
+    source: "cc";
+    /** 一覧を落とさず全件載せたときだけ true。 */
+    complete: boolean;
+    count: number;
+    total: number;
+    observedAt: string;
+  };
+  counts: Record<ObservedState, number>;
+  observations: SessionObservation[];
   /** 上限に収めるため末尾から落とした件数。 */
   truncated: number;
 }
@@ -111,11 +126,21 @@ export function decideDotsReport(input: {
   return { kind: "register", dedupeKey: reportDedupeKey(input.nowMs, input.intervalMinutes) };
 }
 
-function head(text: string | null | undefined, max: number): string | null {
-  if (!text) return null;
-  const first = text.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? "";
-  if (!first) return null;
-  return first.length > max ? `${first.slice(0, max)}…` : first;
+const SCHEMA_VERSION = 1 as const;
+/** Lictor が起動する CLI のセッションは本社PCで動く。Cc が API を直接呼ぶ相談などは場所を決めない。 */
+const PC_PROVIDERS = new Set(["claude-code", "gemini-cli", "antigravity-cli", "grok-cli", "codex-cli", "codex-sdk", "local-llm"]);
+
+/** Cc の分類を DUET.md の state に写す。未分類は unknown。 */
+export function toObservedState(status: SessionActivityStatus | null): ObservedState {
+  switch (status) {
+    case "working": return "active";
+    case "human_wait":
+    case "awaiting_result": return "waiting";
+    case "end_candidate":
+    case "stalled":
+    case "unresponsive": return "idle";
+    default: return "unknown";
+  }
 }
 
 function statusRank(status: SessionActivityStatus | null): number {
@@ -123,78 +148,88 @@ function statusRank(status: SessionActivityStatus | null): number {
   return SESSION_STATUS_ORDER.indexOf(status);
 }
 
-/** 1 セッションを許可リストの項目だけに詰める。transcript・会話本文・リンク・鍵は持たない。 */
-export function toReportSession(row: SessionWithProgress, nowMs: number): DotsReportSession {
-  const current = row.plan.steps.find((step) => step.status === "in_progress") ?? null;
-  return {
-    session_id: row.session_id,
-    project: row.project,
-    branch: row.branch,
-    status: row.status,
-    status_label: row.status ? SESSION_STATUS_LABEL[row.status] : "未分類",
-    status_reason: head(row.status_reason, REASON_CHARS),
-    idle_minutes: row.last_activity_at === null ? null : Math.max(0, Math.floor((nowMs / 1000 - row.last_activity_at) / 60)),
-    current_task: head(row.current_task, TASK_HEAD_CHARS),
-    work_phase: row.plan.work_phase.label,
-    steps_completed: row.progress.steps_completed,
-    steps_total: row.progress.steps_total,
-    current_step: head(current?.text, STEP_HEAD_CHARS),
-    followup_rate: row.progress.followup_rate,
-    tasks: row.progress.tasks.state === "ok"
-      ? row.progress.tasks.items.slice(0, MAX_TASK_REFS).map((item) => ({ reference: item.reference, status: item.status }))
-      : "unavailable",
+function isoSeconds(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** 1 セッションの観測。revision は行の更新と分類の新しいほう (秒)。同じ revision なら eventId も同じになり、再送は重複として捨てられる。 */
+export function toObservation(row: SessionWithProgress, provider: string | undefined, nowMs: number): SessionObservation {
+  const revision = Math.max(row.updated_at, row.classified_at ?? 0);
+  const observation: SessionObservation = {
+    schemaVersion: SCHEMA_VERSION,
+    eventId: `cc:${row.session_id}:${revision}`,
+    source: "cc",
+    provider: provider ?? "unknown",
+    environment: provider && PC_PROVIDERS.has(provider) ? "pc" : "unknown",
+    nativeSessionId: row.session_id,
+    observedAt: isoSeconds(nowMs),
+    revision,
+    state: toObservedState(row.status),
+    lictor: "unknown",
+    ccSessionId: row.session_id,
   };
+  if (row.project) observation.projectKey = row.project;
+  if (row.progress.tasks.state === "ok" && row.progress.tasks.items.length > 0) {
+    observation.taskKeys = row.progress.tasks.items.slice(0, MAX_TASK_KEYS).map((item) => item.reference);
+  }
+  return observation;
 }
 
 function byteLength(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
 }
 
-/**
- * 報告の params。人の手当てが要る順 (停止 → 応答なし → 人間の判断待ち → … → 作業中 → 未分類)、
- * 同じ分類では無活動の長い順に並べ、上限を超えたら末尾から落として truncated に件数を残す。
- */
+/** 人の手当てが要る順 (停止 → 応答なし → 人間の判断待ち → … → 作業中 → 未分類)、同じ分類では無活動の長い順。 */
+function sortRows(rows: readonly SessionWithProgress[]): SessionWithProgress[] {
+  return [...rows].sort((a, b) => statusRank(a.status) - statusRank(b.status)
+    || (a.last_activity_at ?? Number.MAX_SAFE_INTEGER) - (b.last_activity_at ?? Number.MAX_SAFE_INTEGER)
+    || a.project.localeCompare(b.project) || a.session_id.localeCompare(b.session_id));
+}
+
+/** 報告の params。上限を超えたら末尾から落とし、complete を false、truncated に件数を残す。 */
 export function buildDotsReportParams(input: {
   rows: readonly SessionWithProgress[];
+  providers: ReadonlyMap<string, string>;
   nowMs: number;
-  intervalMinutes: number;
   dedupeKey: string;
   maxBytes?: number;
 }): DotsReportParams {
-  const sessions = input.rows
-    .map((row) => toReportSession(row, input.nowMs))
-    .sort((a, b) => statusRank(a.status) - statusRank(b.status)
-      || (b.idle_minutes ?? -1) - (a.idle_minutes ?? -1)
-      || a.project.localeCompare(b.project) || a.session_id.localeCompare(b.session_id));
-  const counts: Record<string, number> = {};
-  for (const session of sessions) counts[session.status ?? "unclassified"] = (counts[session.status ?? "unclassified"] ?? 0) + 1;
+  const observations = sortRows(input.rows).map((row) => toObservation(row, input.providers.get(row.session_id), input.nowMs));
+  const counts: Record<ObservedState, number> = { active: 0, idle: 0, waiting: 0, ended: 0, archived: 0, unknown: 0 };
+  for (const observation of observations) counts[observation.state] += 1;
   const params: DotsReportParams = {
-    kind: "active_sessions",
+    kind: "session_observations",
+    schemaVersion: SCHEMA_VERSION,
     dedupe_key: input.dedupeKey,
-    reported_at: new Date(input.nowMs).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    interval_minutes: input.intervalMinutes,
-    total: sessions.length,
+    snapshot: {
+      snapshotId: input.dedupeKey, source: "cc", complete: true,
+      count: observations.length, total: observations.length, observedAt: isoSeconds(input.nowMs),
+    },
     counts,
-    sessions,
+    observations,
     truncated: 0,
   };
   const maxBytes = input.maxBytes ?? DOTS_REPORT_PARAMS_MAX_BYTES;
-  while (params.sessions.length > 0 && byteLength(params) > maxBytes) {
-    params.sessions = params.sessions.slice(0, -1);
-    params.truncated = sessions.length - params.sessions.length;
+  while (params.observations.length > 0 && byteLength(params) > maxBytes) {
+    params.observations = params.observations.slice(0, -1);
+    params.truncated = observations.length - params.observations.length;
+    params.snapshot.count = params.observations.length;
+    params.snapshot.complete = false;
   }
   return params;
 }
 
-export function renderDotsReportTitle(params: Pick<DotsReportParams, "total" | "counts">): string {
-  const attention = (params.counts.stalled ?? 0) + (params.counts.unresponsive ?? 0) + (params.counts.human_wait ?? 0);
+/** 件名。手当てが要る (停止・応答なし・人間の判断待ち) 数は Cc の分類から数える。 */
+export function renderDotsReportTitle(rows: readonly Pick<SessionWithProgress, "status">[]): string {
+  const attention = rows.filter((row) => row.status === "stalled" || row.status === "unresponsive" || row.status === "human_wait").length;
   return attention > 0
-    ? `動いているセッションの定期報告 (${params.total} 件、手当てが要る ${attention} 件)`
-    : `動いているセッションの定期報告 (${params.total} 件)`;
+    ? `動いているセッションの定期報告 (${rows.length} 件、手当てが要る ${attention} 件)`
+    : `動いているセッションの定期報告 (${rows.length} 件)`;
 }
 
 export const DOTS_REPORT_BODY = [
-  "Cc で今動いているセッションの定期報告です。params.sessions が各セッション (プロジェクト・ブランチ・分類・無活動の分数・現在のタスク・プランの進み具合・紐付く Actio タスク) で、手当てが要る順に並んでいます。",
-  "受け取ったら ack し、内容を把握したうえで result を done で返してください。summary には気になる点 (止まっている・応答がない・人間の判断を待っているセッションなど) を 400 字以内で、無ければ「特記なし」と書いてください。",
+  "Cc で今動いているセッションの観測です。DUET.md「Duet セッション受け口の設計案」の項目に合わせています。params.observations が 1 セッション 1 件の観測 (eventId・revision・state など)、params.snapshot が取込単位 (snapshotId・complete・件数) です。",
+  "受け取ったら ack し、取得元 cc の観測として revision を比べて取り込み、result を done で返してください。summary には気になる点 (idle や waiting のセッションなど) を 400 字以内で、無ければ「特記なし」と書いてください。",
+  "complete が false の回は一覧が欠けています。載っていないセッションを終了扱いにしないでください。ended は Cc がまだ送っていません。",
   "これは通知です。この指令でセッションへの指示・Actio への書き込み・送信など、ほかの操作はしないでください。受け取られないまま次の報告が来たら、Cc が古い報告を閉じます。",
 ].join("\n");

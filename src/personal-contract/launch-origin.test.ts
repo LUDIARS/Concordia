@@ -4,6 +4,7 @@ import {
   PERSONAL_CONTRACT_REFUSED,
   personalContractDelegationGate,
   personalContractLaunchRefusal,
+  PERSONAL_PRODUCT_LAUNCHES,
   personalQuotaRoutingAllowed,
   SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED,
 } from "./launch-origin.js";
@@ -53,5 +54,36 @@ describe("personalQuotaRoutingAllowed (neco 決定 2026-12-06)", () => {
     expect(personalQuotaRoutingAllowed("self-automation")).toBe(false);
     expect(personalQuotaRoutingAllowed("other")).toBe(false);
     expect(personalQuotaRoutingAllowed(undefined)).toBe(false);
+  });
+});
+
+describe("個人プロダクト (neco 決定 2026-12-13)", () => {
+  it("一覧は Gen5 の Calliope だけ", () => {
+    expect(PERSONAL_PRODUCT_LAUNCHES).toEqual(["gen5-calliope"]);
+  });
+
+  it("self-automation でも個人プロダクトなら個人契約で動かし、 別アカウントより先に選ぶ", () => {
+    expect(decidePersonalContractRoute({ origin: "self-automation", separateAccountRoute: false, personalProduct: "gen5-calliope" }))
+      .toEqual({ route: "personal" });
+    expect(decidePersonalContractRoute({ origin: "self-automation", separateAccountRoute: true, personalProduct: "gen5-calliope" }))
+      .toEqual({ route: "personal" });
+  });
+
+  it("他人起点 (other) と起点の未指定は個人プロダクトでも断る", () => {
+    expect(decidePersonalContractRoute({ origin: "other", separateAccountRoute: false, personalProduct: "gen5-calliope" }))
+      .toMatchObject({ route: "refused" });
+    expect(decidePersonalContractRoute({ origin: undefined, separateAccountRoute: false, personalProduct: "gen5-calliope" }))
+      .toMatchObject({ route: "refused" });
+  });
+
+  it("一覧に無い名前は従来どおり断る", () => {
+    expect(decidePersonalContractRoute({ origin: "self-automation", separateAccountRoute: false, personalProduct: "auto-loop" }))
+      .toMatchObject({ route: "refused" });
+    expect(decidePersonalContractRoute({ origin: "self-automation", separateAccountRoute: false, personalProduct: null }))
+      .toMatchObject({ route: "refused" });
+  });
+
+  it("個人ログインでしか起動できない既存の呼び出し側 (委託・セッション) の判定は変わらない", () => {
+    expect(personalContractLaunchRefusal("self-automation")).toContain(PERSONAL_CONTRACT_REFUSED);
   });
 });

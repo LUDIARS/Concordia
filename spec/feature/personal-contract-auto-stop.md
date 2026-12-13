@@ -173,6 +173,18 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 - チーム相談の自動返信・スプリントの対話・デイリーの要約: 既にワンショットの別アカウント (API キー) で動く (T3)。キーが無ければ動かない。
 - 持ち主が起こす引継ぎ・再起動・fork・予算超過からの再開・雑務の Continue。
 
+## 個人プロダクト (`self-automation` を個人契約で動かす例外)
+
+持ち主が「自分の用途の処理」と決めた起動だけを、名前で `PERSONAL_PRODUCT_LAUNCHES` (`src/personal-contract/launch-origin.ts`) に載せる。
+`decidePersonalContractRoute` は `personalProduct` がこの一覧にあり、起点が `self-automation` のときに `personal` を返す (別アカウントより先に選ぶ)。
+`other` (他人・組織・連合・Cc 自身の推論) は一覧にあっても断る。既存の委託・セッション・inject の関所 (`personalContractLaunchRefusal` など) は変えない。
+
+| 名前 | 起動 | 決定 |
+|---|---|---|
+| `gen5-calliope` | Gen5 ループの Calliope のスキル (振り分け・潮流の開閉・仕様の同期) を個人ログインの `claude -p` で 1 回走らせる (ツール無し、[gen5-flow-driver](gen5-flow-driver.md)) | neco 2026-12-13「カリオペの実行は個人プロダクトとして OK」 |
+
+足すときは持ち主の決定をこの表に書き、純関数のテスト (`launch-origin.test.ts`) の一覧の固定も一緒に直す。
+
 ## 技術相談の扱い
 
 技術相談は T9b で API の直接呼び出しへ移した (組織名義のキーで動く `consult-api` のセッション。[別アカウントのセッション](separate-account-session.md))。個人契約 (CLI ログイン) の起動ではないので、T9a の起点の判定は掛けない。T9a で置いていた一時的な例外 (`tech-consultation-until-t9b`) は外した。

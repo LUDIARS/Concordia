@@ -7,6 +7,16 @@ import { KNOWLEDGE_SEARCH_TAG_TICK_MS, buildKnowledgeSearchRuntime } from "../kn
 import { createManagementRuntime } from "../management/runtime.js";
 import { startManagementRemote } from "../management/remote-startup.js";
 import { ManagementRepository } from "../management/repository.js";
+import { createGen5StatusService } from "../gen5-flow/runtime.js";
+import { createGen5DriverRuntime, type Gen5DriverRuntime } from "../gen5-flow/driver-runtime.js";
+import { gen5ConfluxTarget } from "../gen5-flow/adapters/conflux-client.js";
+import { GEN5_MODE_ENV, parseGen5Mode } from "../gen5-flow/domain/mode.js";
+import { GEN5_PROJECTS_ENV, parseGen5ProjectsConfig } from "../gen5-flow/domain/project-config.js";
+import { readConfluxConfig } from "../conflux/config.js";
+import { PraeformaSpecClient } from "../glab-unity-hub/adapters/praeforma-specs.js";
+import { LoopbackServiceHttp } from "../glab-unity-hub/adapters/service-http.js";
+import { runAvailableText } from "../rules/available-text-runner.js";
+import { separateAccountKeyPresence } from "../rules/separate-account-key.js";
 import { readMissionStatusSnapshots } from "../management/status-snapshot.js";
 import { SprintDialoguesRepository } from "../sprint-dialogues/repository.js";
 import { inspectCodeAcceptance } from "../harness/reliability/code-acceptance.js";
@@ -111,7 +121,7 @@ import { registerPushWarningChannel } from "../control/push-warning-dispatch.js"
 import { pushWarningText } from "../control/push-warning.js";
 import { lastHumanRequester } from "../control/requester.js";
 import { SubsidiaryBotManager } from "../subsidiary/manager.js";
-import { runClaude } from "../rules/claude-runner.js";
+import { claudeLaunch, runClaude } from "../rules/claude-runner.js";
 import { sealSeparateAccountKeys } from "../rules/separate-account-key.js";
 import { repinSession } from "../control/repin-session.js";
 import { AdminState } from "../admin/state.js";
@@ -1812,9 +1822,14 @@ export async function startBackend(): Promise<BackendHandle> {
   if (reviewBuilds) {
     workflowBindings.register({ key: "review", name: "revisor-os-build", start: () => reviewBuilds.start() });
   }
+  // Gen5 の送り手 (spec/feature/gen5-flow-driver.md) は変更列の組み立ての後に作るので、 提出の知らせは後から繋ぐ。
+  let gen5Driver: Gen5DriverRuntime | null = null;
   const localPrDeps = {
     revisor: revisorLocalPrs,
-    onReviewSubmitted: reviewBuilds?.submitted,
+    onReviewSubmitted: async (pullRequest: Parameters<NonNullable<NonNullable<typeof reviewBuilds>["submitted"]>>[0], repoPath: string) => {
+      gen5Driver?.onReviewSubmitted(pullRequest);
+      await reviewBuilds?.submitted(pullRequest, repoPath);
+    },
     listBranchCommits,
     resolveSourceLinks: (sessionId: string) => resolveSessionSourceLinks({
       discordChannels,
@@ -2878,7 +2893,29 @@ export async function startBackend(): Promise<BackendHandle> {
   // 公開ホスト (spec/feature/web-sso.md)。設定が欠けていれば readWebSsoConfig が投げて起動を止める。
   const webSsoConfig = readWebSsoConfig(process.env);
   const webSso = webSsoConfig ? createWebSsoGate(webSsoConfig) : null;
+  // Gen5 の送り手 (spec/feature/gen5-flow-driver.md)。 CONCORDIA_GEN5_PROJECTS が空なら何もしない。
+  const gen5Log = createChildLogger("gen5-driver");
+  gen5Driver = createGen5DriverRuntime({
+    config: parseGen5ProjectsConfig(process.env[GEN5_PROJECTS_ENV]),
+    db: dbPort,
+    management: managementRuntime.service,
+    projects: projectCodesRepo,
+    mode: parseGen5Mode(process.env[GEN5_MODE_ENV]),
+    conflux: (mode) => gen5ConfluxTarget(process.env, readConfluxConfig(process.env).hook, mode),
+    praeforma: new PraeformaSpecClient(new LoopbackServiceHttp(excubitorClient), null),
+    actioTransport,
+    actioBindings,
+    runText: runAvailableText,
+    claudeLaunch,
+    separateAccountKeys: separateAccountKeyPresence,
+    warn: (message, detail) => gen5Log.warn(detail ?? {}, message),
+  });
+  const gen5 = gen5Driver;
+  const stopGen5Inject = gen5.enabled ? eventBus.subscribe((event) => {
+    if (event.type === "session.inject") gen5.onInject(event.source, event.text, event.ts);
+  }) : () => {};
   const conflux = await createConfluxRuntime({
+    onMergeReturnRecorded: (record) => gen5.onMergeReturnRecorded(record),
     db: dbPort, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
     revisor: revisorClient, publicHost: webSsoConfig?.publicHost,
     breaker: async () => managementRuntime.breaker.snapshot(),
@@ -2887,6 +2924,8 @@ export async function startBackend(): Promise<BackendHandle> {
     canLaunch: () => !isCostBlocked(),
     writePrompt: (prompt) => delegationService.writeAdHocPrompt(prompt),
   });
+  // 変更列の購読と永続ジョブの走らせ手を始める (前のプロセスが running で残したジョブは pending に戻す)。
+  await gen5.start();
   if (webSsoConfig) log.info({ publicHost: webSsoConfig.publicHost }, "public host requires a Cernere enterprise session");
   // LINE の共用チャネルのトークごとの紐付け。 受け口と管理 API で同じものを使う。
   const lineTalkLinks = new SqliteLineTalkLinkStore(dbPort);
@@ -3017,6 +3056,10 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     chores: choresRuntime.service,
     management: managementRuntime.service,
+    gen5Status: createGen5StatusService({
+      db: dbPort, projects: projectCodesRepo, actioTransport, actioBindings,
+      warn: (source, code) => log.warn({ source, code }, "gen5 status source unavailable"),
+    }),
     autonomousLoopBreaker: managementRuntime.breaker,
     repo,
     controlJobs,
@@ -4212,6 +4255,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("management remote", () => managementRemote.stop());
   resources.own("management", () => managementRuntime.stop());
   resources.own("conflux integration", conflux.stop);
+  resources.own("gen5 driver", async () => { stopGen5Inject(); await gen5.stop(); });
   resources.own("post-listen handles", () => {
     for (const handle of postListenHandles.splice(0).reverse()) {
       try { handle.stop(); }

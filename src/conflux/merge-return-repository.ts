@@ -60,6 +60,18 @@ export class MergeReturnRepository {
     ]);
   }
 
+  /**
+   * プロジェクトの最後の受付記録と、最後の queued の記録 (Gen5 の流れの状態が読む、
+   * spec/feature/gen5-flow-status.md CC-GEN5-STATUS-01)。
+   */
+  async latestForProject(projectCode: string): Promise<{ any: MergeReturnRecord | null; queued: MergeReturnRecord | null }> {
+    const any = await queryOne<MergeReturnRecord>(this.db,
+      "SELECT * FROM merge_playtest_returns WHERE project_code = ? ORDER BY id DESC LIMIT 1", [projectCode]);
+    const queued = await queryOne<MergeReturnRecord>(this.db,
+      "SELECT * FROM merge_playtest_returns WHERE project_code = ? AND status = 'queued' ORDER BY id DESC LIMIT 1", [projectCode]);
+    return { any, queued };
+  }
+
   async recent(): Promise<MergeReturnRecord[]> {
     return this.db.query<MergeReturnRecord>("SELECT * FROM merge_playtest_returns ORDER BY id DESC LIMIT 100");
   }

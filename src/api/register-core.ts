@@ -32,6 +32,8 @@ import { actioChatRouter, type ActioChatDeps } from "./actio-chat.js";
 import type { SprintDialoguesRepository } from "../sprint-dialogues/repository.js";
 import type { ChoresService } from "../chores/service.js";
 import type { ManagementService } from "../management/service.js";
+import type { Gen5StatusService } from "../gen5-flow/application/project-status.js";
+import { gen5StatusRouter } from "./gen5-status.js";
 import { harnessConfluxRouter } from "./harness-conflux.js";
 import type { Hono } from "hono";
 import { requestStartupPolicyRefresh, type PolicyDeps } from "./sessions/startup-policy-check.js";
@@ -506,6 +508,8 @@ export interface CoreRuntimeDeps {
   controlCards?: ControlCardsApiDeps;
   /** CDGD マネジメント層 (spec/feature/cdgd-management.md)。 */
   management?: ManagementService;
+  /** Gen5 の流れの状態 (spec/feature/gen5-flow-status.md)。 */
+  gen5Status?: Pick<Gen5StatusService, "projectStatus">;
   autonomousLoopBreaker?: CircuitBreakerService;
   adminState: AdminState;
   /** LINE の共用チャネルのトークごとの紐付け (spec/feature/line-webhook-relay.md)。 未注入ならメモリ。 */
@@ -632,6 +636,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
     app.route("/v1/management", managementRouter(deps.management));
     app.route("/v1/admin/management", managementAdminRouter(deps.management));
   }
+  if (deps.gen5Status) app.route("/v1/gen5", gen5StatusRouter(deps.gen5Status));
   if (deps.autonomousLoopBreaker) app.route("/v1/autonomous-loop", autonomousLoopRouter(deps.autonomousLoopBreaker));
   if (deps.aiNotePublication) app.route("/v1/ai-notes", aiNotesRouter(deps.aiNotePublication));
   if (deps.serviceDeployed) app.route("/v1/events/service-deployed", serviceDeployedRouter(deps.serviceDeployed));

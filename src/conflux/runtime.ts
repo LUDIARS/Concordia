@@ -11,7 +11,7 @@ import { confluxIdentity } from "./identity.js";
 import { confluxProject, createConfluxLaunch } from "./launch.js";
 import { createMergeObserver } from "./merge-observer.js";
 import { projectMergeReturn, type MergeReturnProgressLookups } from "./merge-return-progress.js";
-import { MergeReturnRepository } from "./merge-return-repository.js";
+import { MergeReturnRepository, type MergeReturnRecord } from "./merge-return-repository.js";
 import { MergeReturnService } from "./merge-return-service.js";
 import { ConfluxRepository } from "./repository.js";
 import { ConfluxRequests } from "./requests.js";
@@ -28,6 +28,8 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
   breaker: (tx: DbQueryable) => Promise<{ status: "OPEN" | "CLOSED"; reason: string | null }>;
   instructions: Pick<InstructionService, "registerInTransaction" | "get">;
   publicHost?: string;
+  /** 再試遊の受付台帳に記録が入った (Gen5 の送り手、 spec/feature/gen5-flow-driver.md)。 */
+  onMergeReturnRecorded?: (record: MergeReturnRecord) => void;
 }) {
   const log = createChildLogger("conflux-integration");
   const config = readConfluxConfig(deps.env);
@@ -47,6 +49,7 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
     breaker: deps.breaker,
     requests: requestService,
     instructions: deps.instructions,
+    onRecorded: deps.onMergeReturnRecorded,
   });
   const pullRequest = (id: string) => deps.revisor.getLocalPrDetail(id);
   const mergeObserver = createMergeObserver({

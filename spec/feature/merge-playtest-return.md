@@ -58,6 +58,12 @@ Muse に同じコミットの試遊を依頼できる。Revisor が PR の採否
   同じ指令が `done` で `resultDetail` に両方の証跡が揃った時点で確認する。
   旧形式の結果も既存の指令履歴から読める。受付済みや `done` だけでは画面試遊を確認できない。
 
+- CC-RET-INV-08 `agent` には `muse` / `dots` に加えて `ingenium` を書ける。`ingenium` は指令ブリッジに指令を出さない
+  (`instruction_id` は `null`)。受付・一度だけの払い出し・`build` の扱いは他の agent と同じ。再試遊は Gen5 の送り手が
+  受付台帳の記録の確定後の知らせ (`onRecorded`) で受け取り、`CONCORDIA_GEN5_PROJECTS` の `replay` をシェル無しで起動する
+  ([Gen5 の送り手](gen5-flow-driver.md) CC-GEN5-DRIVE-07)。`onRecorded` の失敗は受付を失敗させない。
+  例: `{"ICE":{"platforms":["windows"],"agent":"ingenium","build":false}}`。
+
 - 再試遊の指令 (type `playtest`) に Muse が `done` で返す result に `detail.review` があれば、Cc が Voluptas へ保存して
   本社の宛先へ告知する ([AI プレイテスト感想の投稿](playtest-review-notify.md) の「Muse の結果の中継」、形は
   [指令ブリッジ](agent-instructions-bridge.md) の「playtest の結果」)。帰還台帳は中継の状態を持たない (所有者は中継台帳 `muse_playtest_relays`)。

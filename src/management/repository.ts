@@ -226,6 +226,33 @@ export class ManagementRepository {
       AND seq > ? ORDER BY seq ASC LIMIT ?`, [...projects, afterSeq, limit]);
   }
 
+  /**
+   * 出所と kind ごとの最後に保存したイベント (seq が最大の行)。 Gen5 の流れの状態が読む
+   * (spec/feature/gen5-flow-status.md CC-GEN5-STATUS-01)。
+   */
+  async latestEventsBySourceKind(projects: readonly string[]): Promise<ManagementEvent[]> {
+    if (projects.length === 0) return [];
+    return this.db.query<ManagementEvent>(`SELECT e.* FROM management_events e JOIN (
+        SELECT MAX(seq) AS seq FROM management_events WHERE project_code IN (${placeholders(projects.length)})
+        GROUP BY source, kind
+      ) latest ON e.seq = latest.seq ORDER BY e.seq`, [...projects]);
+  }
+
+  /**
+   * あるプロジェクトの、 ある出所と kind の最後の 1 件 (seq が最大)。 Gen5 の段階と周回の判定が読む
+   * (spec/feature/gen5-flow-driver.md CC-GEN5-DRIVE-02)。
+   */
+  async latestEventOfKind(project: string, source: string, kind: string): Promise<ManagementEvent | null> {
+    return queryOne<ManagementEvent>(this.db, `SELECT * FROM management_events
+      WHERE project_code = ? AND source = ? AND kind = ? ORDER BY seq DESC LIMIT 1`, [project, source, kind]);
+  }
+
+  /** 変更列に保存されている project_code の一覧 (送信元が登録コードと別の綴りで送った行を見つけるため)。 */
+  async eventProjectCodes(): Promise<string[]> {
+    return (await this.db.query<{ project_code: string }>(
+      "SELECT DISTINCT project_code FROM management_events ORDER BY project_code")).map((r) => r.project_code);
+  }
+
   async eventsBySeq(projects: readonly string[], seqs: readonly number[]): Promise<ManagementEvent[]> {
     if (projects.length === 0 || seqs.length === 0) return [];
     return this.db.query<ManagementEvent>(`SELECT * FROM management_events WHERE project_code IN (${placeholders(projects.length)})

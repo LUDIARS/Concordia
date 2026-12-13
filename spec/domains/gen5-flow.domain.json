@@ -1,0 +1,37 @@
+{
+  "name": "gen5-flow",
+  "description": "Gen5 の 8 ステップの定義と状態の判定 (読み取り、CC-GEN5-STATUS) に加え、ループを Cc 自身が回す送り手 (CC-GEN5-DRIVE): 変更列と受付台帳の記録から段階 (cc:gen5-stage) と周回 (cc:gen5-cycle) を積み、改善提案を Calliope のスキル (T9a を通す) で振り分け、Praeforma へ仕様を同期してから Conflux へ中継し、採用から Actio のタスクを作り、マージ後の再試遊を起動する永続ジョブ (gen5_jobs)。人の作業は待たない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)src/gen5-flow/.*\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/gen5-status(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/gen5-flow-status\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)src/gen5-flow/skills/calliope/[^/]+.md$"
+    },
+    {
+      "pathPattern": "(^|/)src/db/gen5-jobs-migration.ts$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/gen5-flow-driver.md$"
+    }
+  ],
+  "cardTemplate": "Describe the step table (signals as source:kind), the pure state judgment, and the three independently read sources whose failures are reported per source instead of as empty success.",
+  "specRefs": [
+    "spec/feature/gen5-flow-status.md",
+    "spec/feature/gen5-flow-driver.md",
+    "spec/feature/cdgd-management.md",
+    "spec/feature/merge-playtest-return.md",
+    "spec/ux/product.md#UX-CC-W4",
+    "spec/feature/personal-contract-auto-stop.md",
+    "spec/feature/separate-account-one-shot.md"
+  ],
+  "rationale": "Gen5 の流れは Ingenium・Voluptas・Discutere・Conflux・Actio・Revisor にまたがり、状態の所有者はそれぞれのサービスにある。Cc は変更列と受付台帳を既に持つので、ステップの表と判定だけを Cc の純関数に置き、各源は所有者のリポジトリ・クライアントの読み取りを adapter で包む。src/desk/gen5-stage.ts (受付担当の 9 工程ラベル) とは別の境界で、置き換えは別に決める。"
+}

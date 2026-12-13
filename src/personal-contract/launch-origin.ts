@@ -31,15 +31,32 @@ export const SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED = false;
 export const PERSONAL_CONTRACT_REFUSED = "personal_contract_unattended_launch_refused";
 
 /**
+ * 個人プロダクトとして個人契約での無人起動 (`self-automation`) を許す起動の一覧。
+ * 持ち主が自分の用途の処理だと決めたものだけを名前で載せる。足すときは持ち主の決定と仕様
+ * (spec/feature/personal-contract-auto-stop.md「個人プロダクト」) を一緒に直す。
+ * - `gen5-calliope`: Gen5 ループの Calliope のスキルの実行 (振り分け・潮流の開閉・仕様の同期)。neco 2026-12-13。
+ */
+export const PERSONAL_PRODUCT_LAUNCHES = ["gen5-calliope"] as const;
+export type PersonalProductLaunch = (typeof PERSONAL_PRODUCT_LAUNCHES)[number];
+
+function isPersonalProductLaunch(value: string | null | undefined): value is PersonalProductLaunch {
+  return typeof value === "string" && (PERSONAL_PRODUCT_LAUNCHES as readonly string[]).includes(value);
+}
+
+/**
  * 起点からどの契約で動かすかを決める。`separateAccountRoute` は別アカウントで起動できる経路が
  * 配線済みかどうか (T9a の時点では常に false)。不明な起点は `other` と同じに扱う。
+ * `personalProduct` が個人プロダクトの一覧にあれば、`self-automation` でも個人契約で動かす
+ * (別アカウントより先に選ぶ。持ち主の決定で個人の用途として扱うため)。`other` は個人プロダクトでも断る。
  */
 export function decidePersonalContractRoute(input: {
   origin: LaunchOrigin | null | undefined;
   separateAccountRoute: boolean;
+  personalProduct?: string | null;
 }): PersonalContractRoute {
   const origin = input.origin ?? "other";
   if (origin === "self") return { route: "personal" };
+  if (origin === "self-automation" && isPersonalProductLaunch(input.personalProduct)) return { route: "personal" };
   if (input.separateAccountRoute) return { route: "separate-account" };
   return { route: "refused", reason: personalContractRefusalMessage(origin) };
 }

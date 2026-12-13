@@ -6298,5 +6298,43 @@
     ,{"source":"src/api/taskflow-confirmations.ts","tests":["src/api/taskflow-confirmations.test.ts"],"contracts":["CC-TF-REVIEW-01","CC-TF-REVIEW-02"]}
     ,{"source":"web/src/pages/TaskflowConfirmations.tsx","tests":["web/src/pages/TaskflowConfirmations.test.tsx"],"contracts":["CC-TF-REVIEW-02"]}
     ,{"source":"src/personal-contract/inject-origin.ts","tests":["src/personal-contract/inject-origin.test.ts","src/personal-contract/session-contract.test.ts"],"contracts":[]}
+    ,{"source":"src/gen5-flow/domain/steps.ts","tests":["src/gen5-flow/domain/status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/domain/status.ts","tests":["src/gen5-flow/domain/status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/application/ports.ts","tests":["src/gen5-flow/application/project-status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/application/project-status.ts","tests":["src/gen5-flow/application/project-status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/adapters/signal-source.ts","tests":["src/gen5-flow/adapters/signal-source.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/adapters/excubitor-services.ts","tests":["src/gen5-flow/application/project-status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/adapters/actio-tasks.ts","tests":["src/gen5-flow/adapters/actio-tasks.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/runtime.ts","tests":["src/gen5-flow/adapters/signal-source.test.ts","src/gen5-flow/application/project-status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/api/gen5-status.ts","tests":["src/api/gen5-status.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/management/repository.ts","tests":["src/gen5-flow/adapters/signal-source.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/conflux/merge-return-repository.ts","tests":["src/gen5-flow/adapters/signal-source.test.ts"],"contracts":["CC-GEN5-STATUS"]}
+    ,{"source":"src/gen5-flow/domain/cycle.ts","tests":["src/gen5-flow/domain/cycle.test.ts","src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/domain/calliope-skills.ts","tests":["src/gen5-flow/domain/calliope-skills.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/domain/project-config.ts","tests":["src/gen5-flow/domain/project-config.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/domain/review.ts","tests":["src/gen5-flow/domain/review.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/domain/driver-keys.ts","tests":["src/gen5-flow/application/driver.test.ts","src/gen5-flow/application/proposal-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/driver-ports.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/driver.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/stage-tracker.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/calliope-runner.ts","tests":["src/gen5-flow/application/calliope-runner.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/proposal-job.ts","tests":["src/gen5-flow/application/proposal-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/adoption-job.ts","tests":["src/gen5-flow/application/adoption-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/replay-job.ts","tests":["src/gen5-flow/application/replay-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/job-outcome.ts","tests":["src/gen5-flow/application/proposal-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/job-runner.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/job-store.ts","tests":["src/gen5-flow/adapters/job-store.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/conflux-client.ts","tests":["src/gen5-flow/adapters/conflux-client.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/management-ledger.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/project-directory.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/calliope-one-shot.ts","tests":["src/gen5-flow/application/calliope-runner.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/domain/mode.ts","tests":["src/gen5-flow/domain/mode.test.ts","src/gen5-flow/application/calliope-runner.test.ts","src/gen5-flow/adapters/conflux-client.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/calliope-personal-one-shot.ts","tests":["src/gen5-flow/adapters/calliope-personal-one-shot.test.ts","src/gen5-flow/application/calliope-runner.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/ux-sources.ts","tests":["src/gen5-flow/application/proposal-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/praeforma-spec-sync.ts","tests":["src/gen5-flow/application/proposal-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/actio-task-writer.ts","tests":["src/gen5-flow/application/adoption-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/replay-launcher.ts","tests":["src/gen5-flow/application/replay-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/driver-runtime.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/db/gen5-jobs-migration.ts","tests":["src/db/migration-ledger.test.ts","src/gen5-flow/adapters/job-store.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
   ]
 }

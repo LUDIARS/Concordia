@@ -74,7 +74,23 @@ export interface SubmitResult {
 
 const CC_SOURCE = "cc";
 
+/** 変更列に記録が入ったことを知りたい側 (Gen5 の送り手など)。 保存が確定した後に呼ぶ。 */
+export type ManagementEventListener = (event: ManagementEvent) => void;
+
+/** Cc 自身が積む記録 (source = cc)。 event_key で冪等。 */
+export interface InternalEventInput {
+  event_key: string;
+  kind: string;
+  project_code: string;
+  target_key: string | null;
+  origin: "ai" | "system";
+  summary: string;
+  ref_url?: string | null;
+}
+
 export class ManagementService {
+  private readonly listeners = new Set<ManagementEventListener>();
+
   constructor(
     readonly repo: ManagementRepository,
     private readonly ports: ManagementPorts,
@@ -117,16 +133,51 @@ export class ManagementService {
 
   // ── 変更の受付と配信 (CC-MGMT-02) ──────────────────────────
 
+  /** 記録の購読 (spec/feature/gen5-flow-driver.md)。 戻り値で解除する。 */
+  onEventRecorded(listener: ManagementEventListener): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  /** 保存が確定した記録を購読側へ渡す。 購読側の失敗は受付を失敗させない。 */
+  private notify(event: ManagementEvent): void {
+    for (const listener of this.listeners) {
+      try { listener(event); } catch { /* 購読側の失敗で受付を失敗させない (購読側が自分でログに残す) */ }
+    }
+  }
+
+  /**
+   * Cc 自身の記録を積む (source = cc。 外部の ingest は cc を名乗れない)。 同じ event_key は積まない。
+   * Gen5 の送り手の記録 (spec/feature/gen5-flow-driver.md) が使う。
+   */
+  async recordInternalEvent(input: InternalEventInput): Promise<boolean> {
+    const kind = requireKind(input.kind);
+    const inserted = await this.repo.transaction(async (repo) => {
+      if (await repo.findEventByKey(input.event_key)) return null;
+      const now = this.ports.now();
+      return repo.insertEvent({
+        event_key: requireKey(input.event_key, "event_key"), source: CC_SOURCE, kind,
+        project_code: requireProject(input.project_code), target_key: optionalKey(input.target_key ?? undefined, "target_key"),
+        origin: input.origin, parent_request_id: null,
+        summary: requireText(input.summary, "summary", SUMMARY_LIMIT), ref_url: input.ref_url ?? null,
+        observed_at: now, created_at: now,
+      });
+    });
+    if (inserted) this.notify(inserted);
+    return inserted !== null;
+  }
+
   /** The authenticated Ingenium intake already validates run and game identifiers. */
   async recordPlaytestReview(input: {
     event_key: string; source: "ig"; kind: "playtest-review"; project_code: string;
     target_key: string; origin: "ai"; summary: string;
   }): Promise<void> {
-    await this.repo.transaction(async (repo) => {
-      if (await repo.findEventByKey(input.event_key)) return;
+    const inserted = await this.repo.transaction(async (repo) => {
+      if (await repo.findEventByKey(input.event_key)) return null;
       const now = this.ports.now();
-      await repo.insertEvent({ ...input, parent_request_id: null, ref_url: null, observed_at: now, created_at: now });
+      return repo.insertEvent({ ...input, parent_request_id: null, ref_url: null, observed_at: now, created_at: now });
     });
+    if (inserted) this.notify(inserted);
   }
 
   async ingestEvent(body: Record<string, unknown>): Promise<{ event: ManagementEvent; created: boolean }> {
@@ -144,7 +195,7 @@ export class ManagementService {
       observed_at: boundedInt(body.observed_at, "observed_at", now, 0, Number.MAX_SAFE_INTEGER),
     };
     if (input.source === CC_SOURCE) throw new ManagementError("reserved_source", "source=cc は Cc 自身の記録に予約されています", 400);
-    return this.repo.transaction(async (repo) => {
+    const result = await this.repo.transaction(async (repo) => {
       const existing = await repo.findEventByKey(input.event_key);
       if (existing) {
         const same = existing.source === input.source && existing.kind === input.kind
@@ -155,6 +206,8 @@ export class ManagementService {
       }
       return { event: await repo.insertEvent({ ...input, created_at: now }), created: true };
     });
+    if (result.created) this.notify(result.event);
+    return result;
   }
 
   async changes(mission: Mission, after: number | null, limit: number) {

@@ -193,3 +193,28 @@ describe("outcome and acceptance (CC-MGMT-05)", () => {
     expect((await service.humanAction(recorded.id, "effect_confirmed", { actor: "neco", note: "試遊で解消" })).state).toBe("effect_confirmed");
   });
 });
+
+describe("Cc 自身の記録と記録の購読 (spec/feature/gen5-flow-driver.md)", () => {
+  it("recordInternalEvent は source cc で 1 度だけ積み、 保存の後に購読側へ渡す。 外部の ingest も渡す", async () => {
+    const { service, repo } = await setup();
+    const seen: string[] = [];
+    const stop = service.onEventRecorded((event) => seen.push(`${event.source}:${event.kind}`));
+    const input = { event_key: "cc:gen5-stage:abc", kind: "gen5-stage", project_code: "Cf", target_key: null, origin: "system" as const, summary: "なし→1" };
+    expect(await service.recordInternalEvent(input)).toBe(true);
+    expect(await service.recordInternalEvent(input)).toBe(false);
+    expect(await repo.findEventByKey("cc:gen5-stage:abc")).toMatchObject({ source: "cc", origin: "system" });
+    await service.ingestEvent({ event_key: "di-1", source: "di", kind: "improvement_proposal", project_code: "Cf", origin: "ai", summary: "s" });
+    await service.ingestEvent({ event_key: "di-1", source: "di", kind: "improvement_proposal", project_code: "Cf", origin: "ai", summary: "s" });
+    stop();
+    await service.ingestEvent({ event_key: "di-2", source: "di", kind: "improvement_proposal", project_code: "Cf", origin: "ai", summary: "s" });
+    expect(seen).toEqual(["cc:gen5-stage", "di:improvement_proposal"]);
+    expect(await repo.latestEventOfKind("Cf", "cc", "gen5-stage")).toMatchObject({ summary: "なし→1" });
+  });
+
+  it("購読側が投げても受付は失敗しない", async () => {
+    const { service } = await setup();
+    service.onEventRecorded(() => { throw new Error("listener"); });
+    await expect(service.ingestEvent({ event_key: "x-1", source: "ig", kind: "playtest-review", project_code: "Cf", origin: "ai", summary: "s" }))
+      .resolves.toMatchObject({ created: true });
+  });
+});

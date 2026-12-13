@@ -193,3 +193,31 @@ it("validates the build flag of CONCORDIA_MERGE_PLAYTEST_RETURN and defaults it 
     .toEqual({ Cc: { platforms: ["windows"], agent: "muse", build: true }, Ai: { platforms: ["mac"], agent: "muse", build: false } });
   expect(() => readConfluxConfig(env({ Ai: { platforms: ["mac"], build: "no" } }))).toThrow("Invalid CONCORDIA_MERGE_PLAYTEST_RETURN");
 });
+
+it("agent ingenium は指令を出さずに queued を記録し、 保存の後に台帳の記録を知らせる (CC-RET-INV-08)", async () => {
+  const { buildRepo, returnRepo, instructions, breaker } = makeFixture({ canBuild: false });
+  const recorded: Array<{ status: string; instruction_id: string | null }> = [];
+  const mergeReturn = new MergeReturnService({
+    settings: (project) => project === "ICE" ? { platforms: ["windows"], agent: "ingenium", build: false } : undefined,
+    breaker: (tx) => breaker.on(tx).snapshot(),
+    requests: new ConfluxRequests(buildRepo, { canSpawn: async () => null, launch: async () => false, canBuild: () => false }),
+    instructions,
+    onRecorded: (record) => recorded.push(record),
+  });
+  const ice = { project_code: "ICE", merge_commit_sha: "c".repeat(40), branch: "mtdev" };
+  expect(await mergeReturn.observe("ice-1", ice, "MELPOT/ICEUnityProjects")).toBe("queued");
+  expect(await mergeReturn.observe("ice-2", ice, "MELPOT/ICEUnityProjects")).toBe("duplicate");
+  expect(await mergeReturn.observe("ice-1", ice, "MELPOT/ICEUnityProjects")).toBeNull();
+  expect(await instructions.poll("muse", "pending", 10)).toEqual([]);
+  expect(await instructions.poll("dots", "pending", 10)).toEqual([]);
+  expect(recorded).toEqual([
+    expect.objectContaining({ status: "queued", instruction_id: null, observation_key: "ice-1" }),
+    expect.objectContaining({ status: "duplicate", observation_key: "ice-2" }),
+  ]);
+  expect((await returnRepo.recent()).map(({ status }) => status)).toEqual(["duplicate", "queued"]);
+});
+
+it("CONCORDIA_MERGE_PLAYTEST_RETURN の agent に ingenium を書ける", () => {
+  const config = readConfluxConfig({ CONCORDIA_MERGE_PLAYTEST_RETURN: JSON.stringify({ ICE: { platforms: ["windows"], agent: "ingenium", build: false } }) });
+  expect(config.mergeReturns.ICE).toEqual({ platforms: ["windows"], agent: "ingenium", build: false });
+});

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installCanalis, resolveAsset, sha256Hex } from "./install-canalis.mjs";
+import { installCanalis, resolveAsset, sha256Hex, tarCommand } from "./install-canalis.mjs";
 
 const archiveBytes = Buffer.from("fake archive");
 const pinned = sha256Hex(archiveBytes);
@@ -62,6 +62,11 @@ describe("Canalis Release install (pinned sha256)", () => {
     await expect(installCanalis({ root, env: {}, manifest: manifest(pinnedOther), fetch: okFetch(), extract: fakeExtract, log: quiet }))
       .rejects.toThrow(/sha256 mismatch/);
     expect(existsSync(join(root, ".cache", "canalis", "v9.9.9"))).toBe(false);
+  });
+
+  it("unpacks the Windows zip with the System32 tar, not a GNU tar from PATH", () => {
+    expect(tarCommand("win32", { SystemRoot: "C:/Windows" })).toBe(join("C:/Windows", "System32", "tar.exe"));
+    expect(tarCommand("linux", {})).toBe("tar");
   });
 
   it("does not download when CANALIS_BIN is set", async () => {

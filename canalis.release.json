@@ -3,7 +3,7 @@
   "repository": "LUDIARS/Canalis",
   "tag": "v0.9.0",
   "assets": {
-    "win32-x64": { "name": "canalis-windows-x64.zip", "sha256": null },
-    "linux-x64": { "name": "canalis-linux-x64.tar.gz", "sha256": null }
+    "win32-x64": { "name": "canalis-windows-x64.zip", "sha256": "3ec80f29fc62dfdd51a95fc5a402a01171938fccc3e808d05ceb3a304998ef3a" },
+    "linux-x64": { "name": "canalis-linux-x64.tar.gz", "sha256": "dd71ec1c2b53a15f03da1fff5d3e5b3461d7899bc63603956c827bbfe87b65a9" }
   }
 }

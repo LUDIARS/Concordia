@@ -37,6 +37,15 @@ export function resolveAsset(manifest, platform = process.platform, arch = proce
   };
 }
 
+/**
+ * The tar that can unpack the platform asset. On Windows the asset is a zip: only the bsdtar in
+ * System32 reads it, and Git for Windows puts a GNU tar (no zip support) earlier on PATH.
+ */
+export function tarCommand(platform = process.platform, env = process.env) {
+  if (platform !== "win32") return "tar";
+  return join(env.SystemRoot || env.windir || "C:/Windows", "System32", "tar.exe");
+}
+
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -50,7 +59,7 @@ export async function installCanalis({
   env = process.env,
   manifest = readManifest(root),
   fetch: fetchImpl = globalThis.fetch,
-  extract = (archive, dir) => execFileSync("tar", ["-xf", archive, "-C", dir], { stdio: "inherit" }),
+  extract = (archive, dir) => execFileSync(tarCommand(), ["-xf", archive, "-C", dir], { stdio: "inherit" }),
   log = (line) => process.stdout.write(`${line}\n`),
 } = {}) {
   if (env.CANALIS_BIN?.trim()) {

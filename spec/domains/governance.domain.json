@@ -8,7 +8,7 @@
       "pathPattern": "(^|/)scripts/bootstrap(\\.test)?\\.mjs$"
     },
     {
-      "pathPattern": "(^|/)scripts/patch-canalis-notion(\\.test)?\\.mjs$"
+      "pathPattern": "(^|/)scripts/install-canalis(\\.test)?\\.mjs$"
     },
     {
       "pathPattern": "(^|/)src/control/push-warning-dispatch(?:\\.test)?\\.ts$"

@@ -248,11 +248,12 @@ Actio タスク `actio:cd4a083a-77ed-4126-9f98-0c115867e5b8`。
   23 生向け 2 年次授業資料・24 生向け 2 年次授業資料・過去の授業資料一覧・25 生。25 生は「授業内容」ページの ID が分からないため 25 生を起点にし、
   除外規則で生徒・チームのページを外す)。設定から外した起点のページ・辺・断片は次の取り込みで消す。
 - 取得の経路 (port `NotionPageSource`、差し替え可能。1 回に 1 ページ):
-  - Canalis (`notion-source-canalis.ts`): 固定した Canalis の Playwright reader で描画後の本文を取得する。
+  - Canalis (`notion-source-canalis.ts`): 固定した Canalis の C++ 実行ファイル (`canalis crawl notion-public`、`strictScroll` 指定) で
+    導入済みの Edge / Chrome に描画させた本文を取得する。高さが落ち着く前にスクロール上限へ達したページは取得失敗として扱う。
     公開 URL 未設定でもページ ID の Notion URL を先に確認し、取得できた本文を MCP で取り直さない。
     題・切り詰め前の本文全体・リンク一覧の SHA-256 を比較する。保存用の本文上限を変更判定に使わない。
     描画・読み取りができないページだけ、警告を残して既存 MCP に戻す。空本文を変更なしと判定しない。
-    Canalis/Chromium の未導入は明示エラーとし、設定不備を有料取得への自動切替で隠さない。
+    Canalis の実行ファイル・Edge / Chrome の未導入は明示エラーとし、設定不備を有料取得への自動切替で隠さない。
   - MCP (`notion-source-mcp.ts`): 既存の claude -p の one-shot runner で、利用者の claude.ai Notion コネクタの読み取りツール
     (`mcp__claude_ai_Notion__notion-fetch`・`mcp__claude_ai_Notion__notion-search`) だけを許して呼ぶ (`--tools=` で組み込みツールを外し、
     `--allowedTools` でこの 2 つだけを許す。書き込み系は許さない)。1 回の呼び出しで 1 ページ、120 秒まで。本文 (ページごとの本文バイトまで)・
@@ -270,7 +271,7 @@ Actio タスク `actio:cd4a083a-77ed-4126-9f98-0c115867e5b8`。
   (設定 `services.notion_map_exclude` で語を足せる。大文字小文字・全角半角を区別しない)。親の一覧で題が分かる子ページは取りに行く前に判定する。
   秘匿語の辞書に当たるページも同じ扱い。除外したページは題名・本文とも保存せず、起点ごとの件数だけを数える。
   MCP には本文に人名・メンションの表示名を入れないよう頼む。
-- 導入: [Canalis reader setup](../setup/notion-canalis.md)。Canalis の固定依存・ビルドと Chromium が必要。
+- 導入: [Canalis reader setup](../setup/notion-canalis.md)。Canalis の実行ファイル (bootstrap が Release から sha256 を照合して入れる) と Edge / Chrome が必要。
   MCP は既存の接続済み Notion コネクタを利用し、新しい認証情報は追加しない。
 - 解析: ページごとに題・パス (学年・回・Wiki の章)・短い要約 (200 字)・キーワード (8 個) と、ページ間の参照を持つ。
   - 要約とキーワードだけ `claude -p` haiku (tools 無効・会話専用、既存の one-shot runner) で作る。変わったページ (解析待ち) のときだけ、

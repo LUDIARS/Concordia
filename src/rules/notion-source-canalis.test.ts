@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { canalisPageFingerprint, canalisPageUrl, createCanalisNotionSource, type CanalisPageFetcher } from "./notion-source-canalis.js";
+import { readFileSync } from "node:fs";
+import { CanalisNotInstalled } from "./canalis-cli.js";
+import {
+  canalisPageFingerprint, canalisPageUrl, createCanalisCliFetcher, createCanalisNotionSource, type CanalisPageFetcher,
+} from "./notion-source-canalis.js";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const CHILD = "abcdef0123456789abcdef0123456789";
@@ -69,13 +73,48 @@ describe("Canalis before paid Notion retrieval (CC-NOTION-FULLTEXT-01)", () => {
     await source.close?.();
   });
 
-  it("does not hide missing Chromium by using paid retrieval", async () => {
+  it("does not hide a missing browser or executable by using paid retrieval", async () => {
+    for (const error of [
+      new Error("canalis: browser: Edge / Chrome が見つかりません (CANALIS_BROWSER に実行ファイルのパスを指定してください)"),
+      new CanalisNotInstalled("Canalis executable could not be started (ENOENT): canalis"),
+    ]) {
+      const h = reader();
+      vi.mocked(h.fetcher.fetch).mockRejectedValueOnce(error);
+      const fallback = { fetchPage: vi.fn(async () => null) };
+      const source = createCanalisNotionSource({ createFetcher: async () => h.fetcher, fallback });
+      await expect(source.fetchPage({ id: ID, url: null }, limits)).rejects.toThrow(/setup failed/);
+      expect(fallback.fetchPage).not.toHaveBeenCalled();
+      await source.close?.();
+    }
+  });
+
+  it("asks the executable for strict scrolling and treats a scroll-limit failure as capability loss", async () => {
     const h = reader();
-    vi.mocked(h.fetcher.fetch).mockRejectedValueOnce(new Error("browserType.launch: Executable doesn't exist"));
     const fallback = { fetchPage: vi.fn(async () => null) };
-    const source = createCanalisNotionSource({ createFetcher: async () => h.fetcher, fallback });
-    await expect(source.fetchPage({ id: ID, url: null }, limits)).rejects.toThrow(/setup failed/);
-    expect(fallback.fetchPage).not.toHaveBeenCalled();
+    const source = createCanalisNotionSource({ createFetcher: async () => h.fetcher, fallback, log: { warn: vi.fn() } });
+    vi.mocked(h.fetcher.fetch).mockRejectedValueOnce(
+      new Error("canalis: notion-public: scroll limit (100) reached before the page height settled; the full text was not loaded"));
+    expect(await source.fetchPage({ id: ID, url: null }, limits)).toBeNull();
+    expect(h.fetcher.fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ strictScroll: true }));
+    expect(fallback.fetchPage).toHaveBeenCalledOnce();
     await source.close?.();
+  });
+
+  it("runs `canalis crawl notion-public` with a config file and maps its record", async () => {
+    let seen: { bin: string; args: readonly string[]; config: unknown } | null = null;
+    const run = vi.fn(async (bin: string, args: readonly string[]) => {
+      seen = { bin, args, config: JSON.parse(readFileSync(args[3]!.slice(1), "utf8")) };
+      return JSON.stringify({ source: "notion-public", id: "x", title: "Lesson", text: "body",
+        raw: { links: [`https://example.notion.site/${CHILD}`, 3] } }) + "\n";
+    });
+    const fetcher = createCanalisCliFetcher("canalis-bin", run);
+    const options = { timeout: 30_000, scrollDelay: 800, maxScrolls: 100, strictScroll: true };
+    const page = await fetcher.fetch(`https://www.notion.so/${ID}`, options);
+    expect(seen!.bin).toBe("canalis-bin");
+    expect(seen!.args.slice(0, 3)).toEqual(["crawl", "notion-public", "--config"]);
+    expect(seen!.config).toEqual({ url: `https://www.notion.so/${ID}`, options });
+    expect(page).toEqual({ url: `https://www.notion.so/${ID}`, title: "Lesson", markdown: "body",
+      raw: { links: [`https://example.notion.site/${CHILD}`] } });
+    await expect(createCanalisCliFetcher("c", async () => "").fetch("u", options)).rejects.toThrow(/no record/);
   });
 });

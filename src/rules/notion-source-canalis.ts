@@ -1,23 +1,49 @@
 /** Browser-rendered Notion reading. Canalis owns rendering; this adapter owns the Cc page contract. */
 import { createHash } from "node:crypto";
+import { CanalisNotInstalled, canalisExecutable, parseJsonLines, runCanalis, withConfigFile } from "./canalis-cli.js";
 import { normalizeNotionId } from "./notion-map-rules.js";
 import { NotionSourceUnavailable, type NotionPageRef, type NotionPageSource } from "./notion-source-types.js";
 
 export interface CanalisPageFetcher {
-  fetch(url: string, options: { timeout: number; scrollDelay: number; maxScrolls: number }): Promise<{
+  fetch(url: string, options: CanalisFetchOptions): Promise<{
     url: string; title: string; markdown: string; raw: { links?: string[] };
   }>;
   close(): Promise<void>;
 }
 
-/** The pinned submodule is built by bootstrap, independently of the Cc compiler. */
+export interface CanalisFetchOptions { timeout: number; scrollDelay: number; maxScrolls: number; strictScroll: boolean }
+
+/** Upper bound for one page: page load plus every scroll step, with headroom for browser start-up. */
+function processTimeoutMs(options: CanalisFetchOptions): number {
+  return options.timeout + options.maxScrolls * options.scrollDelay + 60_000;
+}
+
+/** One `canalis crawl notion-public` process per page; each process starts and closes its own browser. */
+export function createCanalisCliFetcher(bin: string, run: typeof runCanalis = runCanalis): CanalisPageFetcher {
+  return {
+    async fetch(url, options) {
+      const stdout = await withConfigFile({ url, options }, (config) =>
+        run(bin, ["crawl", "notion-public", "--config", config], { timeoutMs: processTimeoutMs(options) }));
+      const [record] = parseJsonLines(stdout) as Array<{ title?: unknown; text?: unknown; raw?: { links?: unknown } }>;
+      if (!record) throw new Error("Canalis returned no record");
+      const links = Array.isArray(record.raw?.links) ? record.raw.links.filter((link): link is string => typeof link === "string") : [];
+      return {
+        url,
+        title: typeof record.title === "string" ? record.title : "",
+        markdown: typeof record.text === "string" ? record.text : "",
+        raw: { links },
+      };
+    },
+    async close() { /* the browser lives only for the duration of each process */ },
+  };
+}
+
+/** The pinned executable is installed by bootstrap from the sha256-verified Canalis Release asset. */
 export async function loadCanalisFetcher(): Promise<CanalisPageFetcher> {
   try {
-    const moduleUrl = new URL("../../lib/canalis/dist/crawl/notion-public/index.js", import.meta.url);
-    const module = await import(moduleUrl.href) as { PlaywrightFetcher: new () => CanalisPageFetcher };
-    return new module.PlaywrightFetcher();
+    return createCanalisCliFetcher(canalisExecutable());
   } catch {
-    throw new NotionSourceUnavailable("Canalis Notion reader is not installed/built; run the documented bootstrap before refreshing Notion");
+    throw new NotionSourceUnavailable("Canalis executable is not installed; run the documented bootstrap before refreshing Notion");
   }
 }
 
@@ -59,10 +85,11 @@ export function createCanalisNotionSource(deps: {
       // Missing dependencies are configuration errors; inaccessible public content is capability loss.
       let page: Awaited<ReturnType<CanalisPageFetcher["fetch"]>>;
       try {
-        page = await fetcher.fetch(url, { timeout: 30_000, scrollDelay: 800, maxScrolls: 100 });
+        // strictScroll: hitting the scroll limit is a failure, never a truncated full-text fingerprint.
+        page = await fetcher.fetch(url, { timeout: 30_000, scrollDelay: 800, maxScrolls: 100, strictScroll: true });
       } catch (error) {
-        if (/Executable doesn't exist|browserType\.launch|Cannot find (package|module)/i.test(String(error))) {
-          throw new NotionSourceUnavailable("Canalis browser setup failed; install its pinned Chromium before refreshing Notion");
+        if (error instanceof CanalisNotInstalled || /CANALIS_BROWSER|Edge \/ Chrome/i.test(String(error))) {
+          throw new NotionSourceUnavailable("Canalis browser setup failed; install Microsoft Edge or Google Chrome (or set CANALIS_BROWSER) before refreshing Notion");
         }
         return unavailable(ref, limits);
       }

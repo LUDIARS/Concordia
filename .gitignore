@@ -96,9 +96,11 @@ review/*
 # (ディレクトリごと除外すると git が中を走査せず否定が効かないので review/* と書く)
 !review/FIXLIST-*.md
 
+# Canalis の実行ファイル (scripts/install-canalis.mjs が Release から取る)
+/.cache/canalis/
+
 # ローカル依存ライブラリ (git submodule update --init でセットアップ)
 /lib/*
-!/lib/canalis
 !/lib/aop-metrics/
 !/lib/aop-metrics/**
 !/lib/test-db/

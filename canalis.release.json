@@ -1,0 +1,9 @@
+{
+  "$comment": "Canalis C++ executable pinned by tag and asset sha256. scripts/install-canalis.mjs verifies the download against these values. Fill tag and sha256 from the Canalis Release (<asset>.sha256) when bumping.",
+  "repository": "LUDIARS/Canalis",
+  "tag": "v0.9.0",
+  "assets": {
+    "win32-x64": { "name": "canalis-windows-x64.zip", "sha256": null },
+    "linux-x64": { "name": "canalis-linux-x64.tar.gz", "sha256": null }
+  }
+}

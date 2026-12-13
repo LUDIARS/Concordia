@@ -9,6 +9,7 @@ import type { ControlCardsApiDeps } from "../api/control-cards.js";
 import { createControlCardsRuntime, type ControlCardsRuntime } from "../control-cards/runtime.js";
 import type { ControlCard } from "../control-cards/card-domain.js";
 import { createSessionProgressReader } from "../control-session/session-progress-reader.js";
+import { createDotsReportDispatch, type DotsReportDispatch } from "../control-session/dots-session-report-dispatch.js";
 import type { ControlBoardRowWithLink } from "../control-session/session-link.js";
 import type { DeskDiscordPort } from "../desk/discord-port.js";
 import type { HumanCommandParser } from "../control-cards/human-command-cards.js";
@@ -35,6 +36,8 @@ export interface V5Deps {
     deskEnabled(): boolean;
     deskDepartmentId(): string | null;
     dotsTriageEnabled(): boolean;
+    dotsSessionReportEnabled(): boolean;
+    dotsSessionReportIntervalMinutes(): number;
   };
   departmentExists: (id: string) => Promise<boolean>;
   isCostBlocked: () => boolean;
@@ -61,6 +64,8 @@ export interface V5Runtime {
   cardsApi: ControlCardsApiDeps;
   deskDiscord: DeskDiscordPort;
   sessionProgress: () => Promise<SessionWithProgress[]>;
+  /** 動いているセッションの dots への定期報告 (control-session.md §14)。core.ts が start / stop する。 */
+  sessionReport: DotsReportDispatch;
   humanRequestDone: (input: { sessionMessageId: number; index: number; userId: string }) => void;
 }
 
@@ -112,6 +117,24 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
       return result.links.map((link) => ({ reference: link.task_reference, status: link.status, state: link.state }));
     },
   });
+  const sessionProgress = async (): Promise<SessionWithProgress[]> => Promise.all((await progress.read()).map(async (row) => {
+    const request = await desk.service.findBySession(row.session_id);
+    return { ...row, desk_request_id: request?.id ?? null,
+      desk_task_reference: request?.task_reference ?? null,
+      gen5_stage: request ? (await desk.service.repo.gen5Stage(row.session_id))?.label ?? null : null };
+  }));
+  const sessionReport = createDotsReportDispatch({
+    isEnabled: () => deps.flags.controlEnabled() && deps.flags.dotsSessionReportEnabled(),
+    intervalMinutes: deps.flags.dotsSessionReportIntervalMinutes,
+    sessions: sessionProgress,
+    providers: async () => new Map((await deps.sessions.findAllActive()).map((session) => [session.id, session.provider])),
+    state: deps.settings,
+    registerOnce: (input) => deps.instructions.service.registerOnce(input),
+    listUnreceivedBefore: (prefix, cutoff) => deps.instructions.service.listUnreceivedBefore(prefix, cutoff),
+    closeUnreceived: (id, summary, detail) => deps.instructions.service.closeUnreceived(id, summary, detail),
+    now: Date.now,
+    log: deps.log,
+  });
   return {
     desk,
     cards,
@@ -132,12 +155,8 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
       sessionLinks,
       webUrl,
     },
-    sessionProgress: async () => Promise.all((await progress.read()).map(async (row) => {
-      const request = await desk.service.findBySession(row.session_id);
-      return { ...row, desk_request_id: request?.id ?? null,
-        desk_task_reference: request?.task_reference ?? null,
-        gen5_stage: request ? (await desk.service.repo.gen5Stage(row.session_id))?.label ?? null : null };
-    })),
+    sessionProgress,
+    sessionReport,
     humanRequestDone: ({ sessionMessageId, index, userId }) => {
       void cards.service.markHumanCommandDone(sessionMessageId, index, `discord:${userId}`)
         .catch((error) => deps.log.warn(`human-command card close failed: ${String(error)}`));

@@ -36,6 +36,8 @@ const KEYS = {
   deskEnabled: "admin.desk_enabled",
   deskDepartment: "admin.desk_department_id",
   dotsCardTriage: "admin.control_cards_dots_triage_enabled",
+  dotsSessionReport: "admin.control_session_dots_report_enabled",
+  dotsSessionReportIntervalMinutes: "admin.control_session_dots_report_interval_minutes",
   cronJobAgentPrefix: "scheduler.cron_job_agent.",
   cronJobAgentFallbackMinutes: "scheduler.cron_job_agent_fallback_minutes",
 } as const;
@@ -194,6 +196,9 @@ export class RuntimeSettingsStore {
   getDeskDepartmentId(): string | null { return this.store.get(KEYS.deskDepartment)?.trim() || null; }
   /** 管制カードの捌きを dots に頼むか (既定 ON、spec/feature/control-cards.md)。 */
   getDotsCardTriageEnabled(): boolean { return this.flag(KEYS.dotsCardTriage, true); }
+  getDotsSessionReportEnabled(): boolean { return this.flag(KEYS.dotsSessionReport, true); }
+  /** 範囲 (10〜1440) の確認は dots-session-report.ts の normalizeReportInterval が行う。 */
+  getDotsSessionReportIntervalMinutes(): number { return positiveOrDefault(this.store.get(KEYS.dotsSessionReportIntervalMinutes), 60); }
 
   /** DB (WebUI 設定) → 既定。巡回ごとに読むので切替に再起動は要らない。 */
   private flag(key: string, fallback: boolean): boolean {

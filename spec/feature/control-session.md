@@ -138,6 +138,8 @@ updated: 2026-11-21
 | CC-CTL-INV-07 | 管制チャンネルのまとめは 1 時間に 1 回まで。進捗ボードだけを読んで作り、投稿に成功したときだけ時刻を記録する。本文にメンションを含めない |
 | CC-CTL-INV-09 | 待つ理由 (人間の判断・審査・委託の結果) の無いセッションが 20 分以上無活動なら、自動確認の記録の有無にかかわらず停止か応答なしに分類する (全員が無活動なのに停止 0 件、にはならない)。停止への追加指示は未返信でも上限 2 時間の間隔で送り続ける |
 | CC-CTL-INV-10 | 待つ理由の照会 (審査状況) が失敗し続けても、停止の検出を無期限に止めない。3 巡回続けて読めなければ無活動基準に戻し、理由を `status_reason` に残す。人間の応答待ちの確認も、そのセッションが確認後にコミット・PR の提出/更新をしていれば解く |
+| CC-CTL-INV-11 | dots への定期報告は管制が ON かつ報告の設定が ON の間だけ、設定の間隔 (既定 60 分、10〜1440 分) に 1 件まで、JST の区切りを重複判定キーにして notify_only で積む。params は DUET.md の観測の項目と取込単位の項目だけ (会話本文・自由記述・ホスト名・ブランチ・リンク・鍵・メンションを持たない) で 8000 バイト以内に収め、収まらなければ末尾から落として `snapshot.complete = false` と件数を残す。Lictor の接続は確かめていないので `unknown` とし推測しない。セッションが読めなければ積まず状態も進めない |
+| CC-CTL-INV-12 | dots が受け取っていない (pending の) 古い定期報告は、新しい報告を積む直前に閉じる。dots が受け取り済み (acked 以降) の報告は閉じない。報告で dots にセッションの操作や書き込みを頼まない |
 | CC-CTL-INV-08 | 管制が閉じるのは、他セッションの作業指示で Cc が起動した子 (親子の記録があるもの、委託 run の子は親を引けなくても対象) と、親の記録が無くても担当ブランチの PR がマージ済みのセッション。委託 run の子は run が終端 (completed / partial / failed) で担当 PR がマージ済みかクローズ済みなら役目を終えたとみなす。人間の判断待ち・審査中の PR・testing claim・未保存の変更があるか、どれかを照会できなければ閉じない (古い質問カードだけは §9 の方針に従う。作業が終わった根拠があり 2 時間以上会話が無ければ、質問カード・人間の応答待ちの確認・ask マーカーは数えない — §9.3。human-wait は数える)。紐付く Actio タスクがすべて完了したことも作業が終わった根拠にする。先に案内を 1 回送り、猶予後も同じで案内に反応が無ければ既存のセッション終了経路で閉じる (プロセスを直接 kill しない)。終了の結果が分からなければ再送しない。閉じない理由はセッションに記録する |
 
 ## API
@@ -271,9 +273,25 @@ Actio `106c0bf7-5d2a-4bc9-bfb0-3c02e9f89b60`、Gen5 統合実装 `f69c01a2-02e0-
 - 1 秒以内に返す: ステップと metadata は全セッション分を 1 回の照会で引く (セッション数で照会回数が増えない)。Actio は紐付けのあるセッションだけ、読み置き (`task-links-cache.ts`) から返す。応答が Actio を待つのは 150ms まで。間に合わない読み出しは裏で続け (30 秒で打ち切り)、読めたら覚えて次の表示で出す。覚えた値は 30 秒過ぎたら古い値を返しつつ裏で引き直し、5 分を過ぎた値は出さない。同じセッションの読み出しは 1 本にまとめ、失敗・打ち切りは覚えずに 10 秒置いてから引き直す。読めていない欄だけ `unavailable` (「取得できません」)。2026-11-24 の実測では Actio の読み出しが紐付きセッションごとに 2〜12 秒かかり、旧来の 600ms 期限では毎回期限切れで覚えられず、応答が常に 600ms 以上かかっていた。
 - 管制が OFF の間は `/board` と同じく 409 `control_disabled`。
 
+### 14. dots への定期報告
+
+2026-12-13 neco 指示 (原文)「dotsにアクティブなセッション情報の定期報告を入れる実装作って」、同日の判断「項目を設計に合わせる」(DUET.md「Duet セッション受け口の設計案」)。
+§7 の 1 時間ごとのまとめは Discord への進捗の配達停止で投稿されなくなったので、進捗ボードの各セッションを DUET.md の観測の形にして、指令ブリッジ ([agent-instructions-bridge.md](agent-instructions-bridge.md)) の既存の型 `notify_only` で dots へ届ける。新しい型・新しい入口・鍵は増やさない。Duet 側の受信 API (`POST /v1/session-observations`) が開通したら、届け先だけを替える。
+
+- 間隔: 1 分ごとに確かめ、前回の登録から設定 `control_session.dots_report_interval_minutes` (既定 60 分) が経っていれば積む。ON / OFF は `control_session.dots_report_enabled` (既定 ON)。管制が OFF の間は積まない。重複判定キーは `control-report:<JST の区切り時刻>` (CC-CTL-INV-11)。
+- 中身: `params.kind = "session_observations"`、`schemaVersion = 1`、取込単位 `snapshot` (`snapshotId` = 重複判定キー、`source = "cc"`、`complete`、`count`、`total`、`observedAt`)、state ごとの件数 `counts`、`observations[]`、`truncated`。
+- 観測 1 件: 必須の `schemaVersion`・`eventId` (`cc:<セッション ID>:<revision>`)・`source = "cc"`・`provider` (sessions.provider)・`environment` (Lictor が起動する CLI は `pc`、それ以外は `unknown`)・`nativeSessionId` (Cc のセッション ID)・`observedAt` (UTC)・`revision` (行の更新と分類の新しいほう、秒)・`state`・`lictor = "unknown"`、任意の `ccSessionId`・`projectKey`・`taskKeys` (紐付いたタスクの参照、読めなければ省く)。`model`・`targetEnvironment` は Cc が持っていないので送らない。
+- state の対応: 作業中 → active、人間の判断待ち・審査/委託の結果待ち → waiting、停止・応答なし・終了候補 → idle、未分類 → unknown。ended / archived は明示の終了イベントが要るので、まだ送らない (一覧から消えても終了扱いにしない)。
+- 並びは停止 → 応答なし → 人間の判断待ち → 結果待ち → 終了候補 → 作業中 → 未分類、同じ分類では無活動の長い順。上限に収まらなければ末尾から落とす。
+- dots への頼み: ack し、取得元 cc の観測として revision を比べて取り込み、result を done、summary に気になる点を 400 字以内 (無ければ「特記なし」)。complete が false の回に載っていないセッションを終了扱いにしない。この指令で他の操作はしない。
+- 古い報告: 受け取られていない前回以前の報告は、新しい報告を積む直前に「新しい定期報告に置き換えたため閉じました」で failed にする (CC-CTL-INV-12)。dots が止まっていても待ちは最新 1 件に保たれる。
+- 指令の登録・ack・result は指令ブリッジの既存の通知 (Discord「muse-指令」) にも流れる。
+- 状態 (最後の指令 ID と登録時刻) は設定ストアの `control_session.dots_report_state` に 1 行で持つ。
+- 実装: `dots-session-report.ts` (純関数) / `dots-session-report-dispatch.ts` (登録)。組み立ては `src/bootstrap/v5-desk-cards.ts`、起動と停止は `src/bootstrap/core.ts`。
+
 ## 実装の対応
 
-- `src/control-session/` — 設定の読み出し、singleton の判定 (`singleton-policy.ts`) と保持者 (`holder-store.ts`)、進捗ボード (`board-repo.ts` / `board-projection.ts`)、送ってよい条件 (`instruction-eligibility.ts`)、届け方 (`instruction-dispatch.ts`)、停止の要約 (`stall-digest.ts`)、1 時間ごとのまとめ (`hourly-summary.ts`)、判断待ちのセッションへのリンク (`session-link.ts`)、dots の連携状況 (`dots-status.ts`、読み取りは `src/management/status-snapshot.ts`)、子セッションの片付け (`reaper-policy.ts` / `reaper-facts.ts` / `reaper.ts`)、一括指示の解釈 (`bulk-command.ts`)、側セッション (`side-dialogue.ts`)、作業場所の準備 (`charter.ts`)、巡回 (`supervisor.ts`、本体 OFF の分岐を含む)、組み立て (`runtime.ts`)、プランと進捗 (`session-progress-view.ts` / `session-progress-reader.ts`、Actio の紐付けの読み置き `task-links-cache.ts`)。
+- `src/control-session/` — 設定の読み出し、singleton の判定 (`singleton-policy.ts`) と保持者 (`holder-store.ts`)、進捗ボード (`board-repo.ts` / `board-projection.ts`)、送ってよい条件 (`instruction-eligibility.ts`)、届け方 (`instruction-dispatch.ts`)、停止の要約 (`stall-digest.ts`)、1 時間ごとのまとめ (`hourly-summary.ts`)、判断待ちのセッションへのリンク (`session-link.ts`)、dots の連携状況 (`dots-status.ts`、読み取りは `src/management/status-snapshot.ts`)、子セッションの片付け (`reaper-policy.ts` / `reaper-facts.ts` / `reaper.ts`)、一括指示の解釈 (`bulk-command.ts`)、側セッション (`side-dialogue.ts`)、作業場所の準備 (`charter.ts`)、巡回 (`supervisor.ts`、本体 OFF の分岐を含む)、組み立て (`runtime.ts`)、プランと進捗 (`session-progress-view.ts` / `session-progress-reader.ts`、Actio の紐付けの読み置き `task-links-cache.ts`)、dots への定期報告 (`dots-session-report.ts` / `dots-session-report-dispatch.ts`)。
 - `src/api/control-session.ts` — HTTP API。
 - `src/discord/control-channel.ts` — 管制チャンネル。
 - `src/control/session-classify.ts` — 分類の純関数。`src/control-session/classify-facts.ts` — 分類の入力。`review-status-source.ts` — 審査状況の読み口 (open 一覧の短時間キャッシュ・セッションへの絞り込み・読み取り失敗の連続数)。`confirmation-activity.ts` — 応答待ちの確認を解く判定の入力 (HEAD・審査中 PR)。`patrol-nudge-policy.ts` / `patrol.ts` — 停止への追加指示と応答なしの報告。`ended-log.ts` — 終了したものの記録。`src/control/nudge-skip-record.ts` — 自動確認の見送り理由。

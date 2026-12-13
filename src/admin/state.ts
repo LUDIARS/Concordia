@@ -110,6 +110,8 @@ export class AdminState {
   getDeskEnabled(): boolean { return this.runtime.getDeskEnabled(); }
   getDeskDepartmentId(): string | null { return this.runtime.getDeskDepartmentId(); }
   getDotsCardTriageEnabled(): boolean { return this.runtime.getDotsCardTriageEnabled(); }
+  getDotsSessionReportEnabled(): boolean { return this.runtime.getDotsSessionReportEnabled(); }
+  getDotsSessionReportIntervalMinutes(): number { return this.runtime.getDotsSessionReportIntervalMinutes(); }
   getGoalStopQuestionGuardEnabled(): boolean { return this.runtime.getGoalStopQuestionGuardEnabled(); }
   getCronJobOverrides(): Record<string, string> { return this.runtime.getCronJobOverrides(); }
   getCronJobOverride(jobName: string): string | null { return this.runtime.getCronJobOverride(jobName); }

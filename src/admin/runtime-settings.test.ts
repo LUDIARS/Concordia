@@ -91,6 +91,19 @@ describe("RuntimeSettingsStore.getLanguageGuardEnabled", () => {
   });
 });
 
+describe("RuntimeSettingsStore の dots への定期報告 (spec/feature/control-session.md §14)", () => {
+  it("未設定なら ON で 60 分、WebUI で保存した値を優先する", async () => {
+    const store = makeStore();
+    const settings = new RuntimeSettingsStore(store);
+    expect(settings.getDotsSessionReportEnabled()).toBe(true);
+    expect(settings.getDotsSessionReportIntervalMinutes()).toBe(60);
+    await store.setBoolean("admin.control_session_dots_report_enabled", false);
+    await store.set("admin.control_session_dots_report_interval_minutes", "30");
+    expect(settings.getDotsSessionReportEnabled()).toBe(false);
+    expect(settings.getDotsSessionReportIntervalMinutes()).toBe(30);
+  });
+});
+
 describe("RuntimeSettingsStore の無人処理の既定 (spec/feature/personal-contract-auto-stop.md)", () => {
   it("Genius の自動回答と依頼窓口は既定 OFF。DB に ON が残っていても、別アカウントの経路ができるまで実効値は OFF", async () => {
     const store = makeStore();

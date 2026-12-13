@@ -2561,6 +2561,8 @@ export async function startBackend(): Promise<BackendHandle> {
       deskEnabled: () => adminState.getDeskEnabled(),
       deskDepartmentId: () => adminState.getDeskDepartmentId(),
       dotsTriageEnabled: () => adminState.getDotsCardTriageEnabled(),
+      dotsSessionReportEnabled: () => adminState.getDotsSessionReportEnabled(),
+      dotsSessionReportIntervalMinutes: () => adminState.getDotsSessionReportIntervalMinutes(),
     },
     departmentExists: async (id) => (await departmentsRepo.find(id)) !== null,
     isCostBlocked,
@@ -3786,6 +3788,8 @@ export async function startBackend(): Promise<BackendHandle> {
     trackPostListenHandle(controlRuntime.start());
     // 管制カードの巡回 (1 分周期、同期 → dots への捌きの指令 → 催促)。管制が OFF の間は何もしない。
     v5.cards.start();
+    // 動いているセッションの dots への定期報告 (1 分周期で確かめ、既定 60 分ごとに積む)。管制が OFF の間は何もしない。
+    v5.sessionReport.start();
     trackPostListenHandle(startRepoChangeWatcher({ sessions: repo }));
     trackPostListenHandle(startErrorFixDispatcher({ sessions: repo, spawnDefaultCwd: cfg.spawnDefaultCwd }));
   }
@@ -4252,6 +4256,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("chores", () => choresRuntime.stop());
   resources.own("request desk", () => v5.desk.stop());
   resources.own("control cards", () => v5.cards.stop());
+  resources.own("dots session report", () => v5.sessionReport.stop());
   resources.own("management remote", () => managementRemote.stop());
   resources.own("management", () => managementRuntime.stop());
   resources.own("conflux integration", conflux.stop);

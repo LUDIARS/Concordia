@@ -145,6 +145,12 @@ add_library(concordia_core STATIC
 	src/pr/revisor_config.cpp
 	src/pr/channel.cpp
 	src/pr/commands.cpp
+	src/pr/revisor_write.cpp
+	src/pr/merge.cpp
+	src/pr/submission.cpp
+	src/pr/notices.cpp
+	src/conflux/merge_return.cpp
+	src/checkouts/lock.cpp
 	src/http/pr_routes.cpp
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
@@ -257,6 +263,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		taskflow
 		taskflow_routes
 		pr
+		revisor_write
+		merge_observer
+		checkouts
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

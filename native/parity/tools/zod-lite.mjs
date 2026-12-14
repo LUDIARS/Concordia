@@ -201,6 +201,8 @@ const factories = {
       const out = {};
       let dirty = false;
       for (const [key, item] of Object.entries(v)) {
+        // (P7e) z.record(key, value) は key も確かめる (z.record(value) は今まで通り key を見ない)
+        if (b) { const k = a._run(key); if (!k.ok) return FAIL; if (k.dirty) dirty = true; }
         const r = value._run(item);
         if (!r.ok) return FAIL;
         if (r.dirty) dirty = true;

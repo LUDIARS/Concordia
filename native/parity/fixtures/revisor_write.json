@@ -1,0 +1,4014 @@
+{
+ "note": "TS 版 (src/) で書き出した P7e の期待値。native/parity/tools/revisor_write.mjs で作り直す",
+ "schema": {
+  "conflux_hook_outbox": {
+   "sql": "CREATE TABLE conflux_hook_outbox (\n        key TEXT PRIMARY KEY,\n        path TEXT NOT NULL,\n        payload TEXT NOT NULL,\n        attempts INTEGER NOT NULL DEFAULT 0,\n        next_attempt INTEGER NOT NULL DEFAULT 0,\n        delivered_at INTEGER\n      , last_failure_at INTEGER, last_failure_reason TEXT)",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "key",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "path",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "payload",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "attempts",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "next_attempt",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "delivered_at",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "last_failure_at",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 7,
+     "name": "last_failure_reason",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ],
+   "indexes": [
+    {
+     "name": "conflux_hook_last_failure",
+     "sql": "CREATE INDEX conflux_hook_last_failure ON conflux_hook_outbox(last_failure_at DESC)"
+    },
+    {
+     "name": "conflux_hook_pending",
+     "sql": "CREATE INDEX conflux_hook_pending ON conflux_hook_outbox(delivered_at, next_attempt)"
+    }
+   ]
+  },
+  "merge_playtest_returns": {
+   "sql": "CREATE TABLE merge_playtest_returns (\n        id INTEGER PRIMARY KEY,\n        project_code TEXT NOT NULL,\n        merge_commit_sha TEXT NOT NULL,\n        branch TEXT NOT NULL,\n        observation_key TEXT NOT NULL UNIQUE,\n        status TEXT NOT NULL CHECK (status IN ('queued', 'disabled', 'duplicate', 'breaker_open', 'build_rejected')),\n        reason TEXT,\n        build_key TEXT,\n        instruction_id TEXT,\n        observed_at INTEGER NOT NULL\n      )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "project_code",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "merge_commit_sha",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "branch",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "observation_key",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "status",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "reason",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 7,
+     "name": "build_key",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 8,
+     "name": "instruction_id",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 9,
+     "name": "observed_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ],
+   "indexes": [
+    {
+     "name": "merge_playtest_return_queued",
+     "sql": "CREATE UNIQUE INDEX merge_playtest_return_queued\n        ON merge_playtest_returns(project_code, merge_commit_sha) WHERE status = 'queued'"
+    }
+   ]
+  },
+  "merge_playtest_return_projects": {
+   "sql": "CREATE TABLE merge_playtest_return_projects (\n        project_code TEXT PRIMARY KEY,\n        enabled_at INTEGER NOT NULL\n      )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "project_code",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "enabled_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ],
+   "indexes": []
+  },
+  "breaker_columns": [
+   "id",
+   "epoch",
+   "failures",
+   "consecutive_failures",
+   "target_oscillation",
+   "concurrency_limit",
+   "trigger_rate_limit",
+   "cooldown_ms",
+   "opened_at",
+   "reason",
+   "project_code",
+   "target_key",
+   "session_id"
+  ]
+ },
+ "merge_failures": [
+  {
+   "input": {
+    "kind": "plain"
+   },
+   "result": {
+    "reason": "unknown",
+    "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": null
+   },
+   "result": {
+    "reason": "unreachable",
+    "detail": "Revisor に到達できませんでした。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": null,
+    "timedOut": true
+   },
+   "result": {
+    "reason": "timeout",
+    "detail": "Revisor の応答を待ち切れませんでした。Revisor 側は処理を継続している可能性があります。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 401
+   },
+   "result": {
+    "reason": "unauthorized",
+    "detail": "Revisor がマージを認可しませんでした (workflow token を確認してください)。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 403,
+    "revisorError": "already merged"
+   },
+   "result": {
+    "reason": "unauthorized",
+    "detail": "Revisor がマージを認可しませんでした (workflow token を確認してください)。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "PR has already been merged"
+   },
+   "result": {
+    "reason": "already_merged",
+    "detail": "対象の local PR は既にマージ済みです。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "Already Merged"
+   },
+   "result": {
+    "reason": "already_merged",
+    "detail": "対象の local PR は既にマージ済みです。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "merge conflict with main"
+   },
+   "result": {
+    "reason": "conflict",
+    "detail": "head が main と競合しています。rebase して出し直してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "please rebase"
+   },
+   "result": {
+    "reason": "conflict",
+    "detail": "head が main と競合しています。rebase して出し直してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "PR is not open"
+   },
+   "result": {
+    "reason": "not_open",
+    "detail": "対象の local PR は open ではないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "PR closed"
+   },
+   "result": {
+    "reason": "not_open",
+    "detail": "対象の local PR は open ではないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "test_ok required"
+   },
+   "result": {
+    "reason": "gate_not_passed",
+    "detail": "審査ゲートを通過していないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "Gate not passed"
+   },
+   "result": {
+    "reason": "gate_not_passed",
+    "detail": "審査ゲートを通過していないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "check status pending"
+   },
+   "result": {
+    "reason": "gate_not_passed",
+    "detail": "審査ゲートを通過していないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "required check missing"
+   },
+   "result": {
+    "reason": "gate_not_passed",
+    "detail": "審査ゲートを通過していないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "checks have not passed"
+   },
+   "result": {
+    "reason": "gate_not_passed",
+    "detail": "審査ゲートを通過していないため、マージできません。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": "something else"
+   },
+   "result": {
+    "reason": "unknown",
+    "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 409,
+    "revisorError": null
+   },
+   "result": {
+    "reason": "unknown",
+    "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 500,
+    "revisorError": "already merged"
+   },
+   "result": {
+    "reason": "unknown",
+    "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+   }
+  },
+  {
+   "input": {
+    "kind": "merge",
+    "status": 422,
+    "revisorError": "conflict"
+   },
+   "result": {
+    "reason": "unknown",
+    "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+   }
+  }
+ ],
+ "merge_projects": [
+  {
+   "repository": null,
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "  ",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "LUDIARS/Concordia",
+   "result": {
+    "allowed": true,
+    "project": "LUDIARS/Concordia",
+    "via": "project_codes"
+   }
+  },
+  {
+   "repository": " LUDIARS/Concordia ",
+   "result": {
+    "allowed": true,
+    "project": "LUDIARS/Concordia",
+    "via": "project_codes"
+   }
+  },
+  {
+   "repository": "https://github.com/LUDIARS/Concordia.git",
+   "result": {
+    "allowed": true,
+    "project": "LUDIARS/Concordia",
+    "via": "project_codes"
+   }
+  },
+  {
+   "repository": "git@github.com:LUDIARS/Concordia.git",
+   "result": {
+    "allowed": true,
+    "project": "LUDIARS/Concordia",
+    "via": "project_codes"
+   }
+  },
+  {
+   "repository": "HTTPS://GITHUB.COM/LUDIARS/Concordia",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "ludiars/revisor",
+   "result": {
+    "allowed": true,
+    "project": "ludiars/revisor",
+    "via": "project_codes"
+   }
+  },
+  {
+   "repository": "LUDIARS/Revisor",
+   "result": {
+    "allowed": false,
+    "reason": "project_not_registered",
+    "detail": "LUDIARS/Revisor は Concordia の管理下にあるプロジェクトとして登録されていません。 /projects でプロジェクトコードに repo_origin を登録するか、 team に repo を割り当ててからマージしてください。"
+   }
+  },
+  {
+   "repository": "LUDIARS/Teamed",
+   "result": {
+    "allowed": true,
+    "project": "LUDIARS/Teamed",
+    "via": "team_repos"
+   }
+  },
+  {
+   "repository": "LUDIARS/Unknown",
+   "result": {
+    "allowed": false,
+    "reason": "project_not_registered",
+    "detail": "LUDIARS/Unknown は Concordia の管理下にあるプロジェクトとして登録されていません。 /projects でプロジェクトコードに repo_origin を登録するか、 team に repo を割り当ててからマージしてください。"
+   }
+  },
+  {
+   "repository": "../x",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "./.",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "x/..",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "C:/repo/Concordia",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "https://gitlab.com/o/r",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "o/r/x",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "https://github.com/o",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "ssh://git@github.com/o/r.git",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "ö/r",
+   "result": {
+    "allowed": false,
+    "reason": "local_pr_repo_unknown",
+    "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+   }
+  },
+  {
+   "repository": "a_b.c-d/e.f_g",
+   "result": {
+    "allowed": false,
+    "reason": "project_not_registered",
+    "detail": "a_b.c-d/e.f_g は Concordia の管理下にあるプロジェクトとして登録されていません。 /projects でプロジェクトコードに repo_origin を登録するか、 team に repo を割り当ててからマージしてください。"
+   }
+  }
+ ],
+ "merge_route": [
+  {
+   "name": "merged",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": "ok",
+   "response": {
+    "status": 200,
+    "body": {
+     "merged": true,
+     "local_pr_id": "lp-1"
+    }
+   }
+  },
+  {
+   "name": "already_merged_precheck",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "merged"
+   },
+   "merge": "ok",
+   "response": {
+    "status": 200,
+    "body": {
+     "merged": true,
+     "local_pr_id": "lp-1",
+     "already_merged": true
+    }
+   }
+  },
+  {
+   "name": "scope_unknown",
+   "target": null,
+   "merge": "ok",
+   "response": {
+    "status": 403,
+    "body": {
+     "error": "merge_project_scope_denied",
+     "reason": "local_pr_repo_unknown",
+     "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+    }
+   }
+  },
+  {
+   "name": "scope_lookup_throws",
+   "target": "throw",
+   "merge": "ok",
+   "response": {
+    "status": 403,
+    "body": {
+     "error": "merge_project_scope_denied",
+     "reason": "local_pr_repo_unknown",
+     "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+    }
+   }
+  },
+  {
+   "name": "scope_not_registered",
+   "target": {
+    "repository": "LUDIARS/Unknown",
+    "status": "open"
+   },
+   "merge": "ok",
+   "response": {
+    "status": 403,
+    "body": {
+     "error": "merge_project_scope_denied",
+     "reason": "project_not_registered",
+     "detail": "LUDIARS/Unknown は Concordia の管理下にあるプロジェクトとして登録されていません。 /projects でプロジェクトコードに repo_origin を登録するか、 team に repo を割り当ててからマージしてください。"
+    }
+   }
+  },
+  {
+   "name": "team_repo",
+   "target": {
+    "repository": "LUDIARS/Teamed",
+    "status": "open"
+   },
+   "merge": "ok",
+   "response": {
+    "status": 200,
+    "body": {
+     "merged": true,
+     "local_pr_id": "lp-1"
+    }
+   }
+  },
+  {
+   "name": "conflict",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": {
+    "status": 409,
+    "revisorError": "merge conflict"
+   },
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_merge_failed",
+     "reason": "conflict",
+     "detail": "head が main と競合しています。rebase して出し直してください。"
+    }
+   }
+  },
+  {
+   "name": "race_already_merged",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": {
+    "status": 409,
+    "revisorError": "already merged"
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "merged": true,
+     "local_pr_id": "lp-1",
+     "already_merged": true
+    }
+   }
+  },
+  {
+   "name": "timeout_then_merged",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "after": "merged",
+   "merge": {
+    "timedOut": true
+   },
+   "response": {
+    "status": 200,
+    "body": {
+     "merged": true,
+     "local_pr_id": "lp-1",
+     "timed_out": true
+    }
+   }
+  },
+  {
+   "name": "timeout_unknown",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": {
+    "timedOut": true
+   },
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_merge_failed",
+     "reason": "timeout",
+     "detail": "Revisor の応答を待ち切れませんでした。Revisor 側は処理を継続している可能性があります。"
+    }
+   }
+  },
+  {
+   "name": "unreachable",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": {
+    "status": null
+   },
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_merge_failed",
+     "reason": "unreachable",
+     "detail": "Revisor に到達できませんでした。"
+    }
+   }
+  },
+  {
+   "name": "unauthorized",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": {
+    "status": 401
+   },
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_merge_failed",
+     "reason": "unauthorized",
+     "detail": "Revisor がマージを認可しませんでした (workflow token を確認してください)。"
+    }
+   }
+  },
+  {
+   "name": "plain_error",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open"
+   },
+   "merge": "plain",
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_merge_failed",
+     "reason": "unknown",
+     "detail": "Revisor がマージを拒否しました。Concordia の管理者に確認してください。"
+    }
+   }
+  },
+  {
+   "name": "wrong_id",
+   "target": {
+    "repository": "LUDIARS/Concordia",
+    "status": "open",
+    "id": "other"
+   },
+   "merge": "ok",
+   "response": {
+    "status": 403,
+    "body": {
+     "error": "merge_project_scope_denied",
+     "reason": "local_pr_repo_unknown",
+     "detail": "対象 local PR のリポジトリを Revisor から解決できませんでした。"
+    }
+   }
+  }
+ ],
+ "close_route": [
+  {
+   "name": "closed",
+   "reason": "  不要になった  ",
+   "fail": false,
+   "response": {
+    "status": 200,
+    "body": {
+     "closed": true,
+     "local_pr_id": "lp-2"
+    }
+   },
+   "received": {
+    "id": "lp-2",
+    "reason": "不要になった"
+   }
+  },
+  {
+   "name": "closed_no_reason",
+   "reason": "   ",
+   "fail": false,
+   "response": {
+    "status": 200,
+    "body": {
+     "closed": true,
+     "local_pr_id": "lp-2"
+    }
+   },
+   "received": {
+    "id": "lp-2",
+    "reason": null
+   }
+  },
+  {
+   "name": "closed_long_reason",
+   "reason": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+   "fail": false,
+   "response": {
+    "status": 200,
+    "body": {
+     "closed": true,
+     "local_pr_id": "lp-2"
+    }
+   },
+   "received": {
+    "id": "lp-2",
+    "reason": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+   }
+  },
+  {
+   "name": "close_failed",
+   "reason": null,
+   "fail": true,
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "local_pr_close_failed",
+     "detail": "Revisor local PR close failed"
+    }
+   },
+   "received": {
+    "id": "lp-2",
+    "reason": null
+   }
+  }
+ ],
+ "plan": [
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": null
+   },
+   "result": {
+    "submit": false,
+    "reason": "no_branch"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "  "
+   },
+   "result": {
+    "submit": false,
+    "reason": "no_branch"
+   }
+  },
+  {
+   "input": {
+    "repository": null,
+    "branch": "feat/x"
+   },
+   "result": {
+    "submit": false,
+    "reason": "repository_not_registered"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Unknown",
+    "branch": "feat/x"
+   },
+   "result": {
+    "submit": false,
+    "reason": "repository_not_registered"
+   }
+  },
+  {
+   "input": {
+    "repository": "https://github.com/ludiars/concordia.git",
+    "branch": "MAIN"
+   },
+   "result": {
+    "submit": false,
+    "reason": "on_base_branch"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Revisor",
+    "branch": "develop"
+   },
+   "result": {
+    "submit": false,
+    "reason": "on_base_branch"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/x",
+    "hasCommits": false
+   },
+   "result": {
+    "submit": false,
+    "reason": "no_commits"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": " feat/x ",
+    "hasCommits": true
+   },
+   "result": {
+    "submit": true,
+    "repository": "LUDIARS/Concordia",
+    "headRef": "feat/x",
+    "baseRef": "main"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "running",
+      "sessionId": null,
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": false,
+    "reason": "already_open"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "failed",
+      "sessionId": null,
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": false,
+    "retry": true,
+    "pullRequestId": "lp-3"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "action_required",
+      "sessionId": null,
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": false,
+    "retry": true,
+    "pullRequestId": "lp-3"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "fastLane": true,
+    "sessionId": "s-1",
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "queued",
+      "sessionId": "s-1",
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": false,
+    "promote": true,
+    "pullRequestId": "lp-3"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "fastLane": true,
+    "sessionId": "s-2",
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "queued",
+      "sessionId": "s-1",
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": false,
+    "reason": "already_open"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Revisor",
+      "headRef": "feat/dup",
+      "status": "open",
+      "checkStatus": "failed",
+      "sessionId": null,
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": true,
+    "repository": "LUDIARS/Concordia",
+    "headRef": "feat/dup",
+    "baseRef": "main"
+   }
+  },
+  {
+   "input": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "hasCommits": true,
+    "open": [
+     {
+      "id": "lp-3",
+      "number": 3,
+      "repository": "LUDIARS/Concordia",
+      "headRef": "feat/dup",
+      "status": "merged",
+      "checkStatus": "failed",
+      "sessionId": null,
+      "reviewLane": "standard"
+     }
+    ]
+   },
+   "result": {
+    "submit": true,
+    "repository": "LUDIARS/Concordia",
+    "headRef": "feat/dup",
+    "baseRef": "main"
+   }
+  }
+ ],
+ "submit": [
+  {
+   "name": "submit_english",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "feat: add thing",
+    "fix: other"
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更: feat: add thing",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- feat: add thing\n- fix: other\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "submit_japanese",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a",
+    "sessionId": "s-9"
+   },
+   "commits": [
+    "  直した  ",
+    ""
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-9",
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "直した",
+      "body": "Concordia session `s-9` の作業ブランチを自動提出しました。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 直した\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "sessionId": "s-9",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "submit_no_subjects",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "   "
+   ],
+   "hasCommitsOverride": true,
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "ローカルブランチの審査",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nコミット件名を取得できなかったため、変更内容は差分を参照してください。\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "submit_authored",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a",
+    "prContent": "  ## 本文\n手で書いた  "
+   },
+   "commits": [
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "body": "## 本文\n手で書いた",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "submit_long_title",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長"
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "submit_fast_lane",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a",
+    "sessionId": "s-1",
+    "fastLane": true
+   },
+   "commits": [
+    "変更"
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-1",
+     "reviewLane": "fast"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更",
+      "body": "Concordia session `s-1` の作業ブランチを自動提出しました。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 変更\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "sessionId": "s-1",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": [],
+      "fastLane": true
+     }
+    }
+   ],
+   "notified": [
+    "lp-new"
+   ]
+  },
+  {
+   "name": "fast_lane_without_session",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a",
+    "fastLane": true
+   },
+   "commits": [
+    "変更"
+   ],
+   "result": {
+    "submitted": false,
+    "reason": "error",
+    "detail": "fast lane requires a Concordia session"
+   },
+   "calls": [],
+   "notified": []
+  },
+  {
+   "name": "skip_no_commits",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [],
+   "result": {
+    "submitted": false,
+    "reason": "no_commits"
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    }
+   ],
+   "notified": []
+  },
+  {
+   "name": "retry",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "sessionId": "s-1"
+   },
+   "commits": [
+    "変更"
+   ],
+   "open": [
+    {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "failed",
+     "sessionId": "s-1",
+     "reviewLane": "standard"
+    }
+   ],
+   "result": {
+    "submitted": false,
+    "resubmitted": true,
+    "pullRequest": {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-1",
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/dup"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "retry",
+     "id": "lp-5",
+     "sessionId": "s-1"
+    }
+   ],
+   "notified": [
+    "lp-5"
+   ]
+  },
+  {
+   "name": "retry_promote",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "sessionId": "s-1",
+    "fastLane": true
+   },
+   "commits": [
+    "変更"
+   ],
+   "open": [
+    {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "failed",
+     "sessionId": "s-1",
+     "reviewLane": "standard"
+    }
+   ],
+   "result": {
+    "submitted": false,
+    "resubmitted": true,
+    "pullRequest": {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-1",
+     "reviewLane": "fast"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/dup"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "retry",
+     "id": "lp-5",
+     "sessionId": "s-1"
+    },
+    {
+     "op": "promote",
+     "id": "lp-5",
+     "sessionId": "s-1"
+    }
+   ],
+   "notified": [
+    "lp-5"
+   ]
+  },
+  {
+   "name": "promote",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/dup",
+    "sessionId": "s-1",
+    "fastLane": true
+   },
+   "commits": [
+    "変更"
+   ],
+   "open": [
+    {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-1",
+     "reviewLane": "standard"
+    }
+   ],
+   "result": {
+    "submitted": false,
+    "resubmitted": true,
+    "pullRequest": {
+     "id": "lp-5",
+     "number": 5,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/dup",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": "s-1",
+     "reviewLane": "fast"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/dup"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "promote",
+     "id": "lp-5",
+     "sessionId": "s-1"
+    }
+   ],
+   "notified": []
+  },
+  {
+   "name": "list_repositories_fails",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "変更"
+   ],
+   "failRepositories": true,
+   "result": {
+    "submitted": false,
+    "reason": "error",
+    "detail": "Revisor /v1/repositories failed (500)"
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    }
+   ],
+   "notified": []
+  },
+  {
+   "name": "submit_timeout_reconciled",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "変更"
+   ],
+   "submitError": "Revisor /v1/local-prs timed out after 15000ms",
+   "reconcile": [
+    {
+     "id": "lp-8",
+     "number": 8,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   ],
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-8",
+     "number": 8,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 変更\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    }
+   ],
+   "notified": [
+    "lp-8"
+   ]
+  },
+  {
+   "name": "submit_timeout_not_found",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "変更"
+   ],
+   "submitError": "Revisor /v1/local-prs request failed: fetch failed",
+   "reconcile": [],
+   "result": {
+    "submitted": false,
+    "reason": "error",
+    "detail": "Revisor /v1/local-prs request failed: fetch failed"
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 変更\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    }
+   ],
+   "notified": []
+  },
+  {
+   "name": "submit_http_error",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "変更"
+   ],
+   "submitError": "Revisor /v1/local-prs failed (400): title must contain Japanese",
+   "reconcile": [
+    {
+     "id": "lp-8",
+     "number": 8,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "open",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   ],
+   "result": {
+    "submitted": false,
+    "reason": "error",
+    "detail": "Revisor /v1/local-prs failed (400): title must contain Japanese"
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 変更\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": []
+  },
+  {
+   "name": "submit_closed_status",
+   "request": {
+    "repository": "LUDIARS/Concordia",
+    "branch": "feat/a"
+   },
+   "commits": [
+    "変更"
+   ],
+   "submitStatus": "closed",
+   "result": {
+    "submitted": true,
+    "pullRequest": {
+     "id": "lp-new",
+     "number": 42,
+     "repository": "LUDIARS/Concordia",
+     "headRef": "feat/a",
+     "status": "closed",
+     "checkStatus": "queued",
+     "sessionId": null,
+     "reviewLane": "standard"
+    }
+   },
+   "calls": [
+    {
+     "op": "listRepositories"
+    },
+    {
+     "op": "listBranchCommits",
+     "repoPath": "/w/Concordia",
+     "baseRef": "main",
+     "branch": "feat/a"
+    },
+    {
+     "op": "listLocalPullRequests",
+     "filter": {
+      "repository": "LUDIARS/Concordia"
+     }
+    },
+    {
+     "op": "submit",
+     "input": {
+      "repository": "LUDIARS/Concordia",
+      "title": "変更",
+      "body": "ブランチ直指定 (direct) で提出しました。審査結果は共有チャット通知で確認してください。\n\n## 実装内容\nこのブランチに含まれるコミットは以下のとおりです。\n- 変更\n\n## 受け入れ条件\n- Revisor の審査ゲート (登録テスト・情報漏洩・Anatomia・セキュリティ) を通過すること。\n- 上記コミットの範囲を超える変更を含まないこと。",
+      "author": "concordia",
+      "headRef": "feat/a",
+      "baseRef": "main",
+      "sourceLinks": []
+     }
+    }
+   ],
+   "notified": []
+  }
+ ],
+ "inconclusive": [
+  {
+   "message": "Revisor /v1/local-prs timed out after 15000ms",
+   "result": true
+  },
+  {
+   "message": "Revisor /v1/local-prs request failed: fetch failed",
+   "result": true
+  },
+  {
+   "message": "Revisor /v1/local-prs failed (502)",
+   "result": false
+  },
+  {
+   "message": "Revisor /v1/local-prs failed (409): timeout in gate",
+   "result": false
+  },
+  {
+   "message": "socket hang up",
+   "result": true
+  },
+  {
+   "message": "ECONNRESET",
+   "result": true
+  },
+  {
+   "message": "The operation was aborted",
+   "result": true
+  },
+  {
+   "message": "Revisor returned an invalid local PR",
+   "result": false
+  },
+  {
+   "message": "Revisor endpoint could not be resolved (Excubitor lookup failed; 0 fallback candidate(s) did not answer as Revisor). The request was not sent to Revisor",
+   "lookup": true,
+   "result": false
+  }
+ ],
+ "conflux_config": [
+  {
+   "env": {},
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "[{\"prId\":\"lp-1\",\"projectCode\":\"Cc\",\"repository\":\"LUDIARS/Concordia\",\"decisionId\":\"d1\",\"commit\":\"abcdef1\",\"extra\":1}]"
+   },
+   "result": {
+    "integrations": [
+     {
+      "prId": "lp-1",
+      "projectCode": "Cc",
+      "repository": "LUDIARS/Concordia",
+      "decisionId": "d1",
+      "commit": "abcdef1"
+     }
+    ],
+    "mergeReturns": {},
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "[{\"prId\":\"lp-1\",\"projectCode\":\"Cc\",\"repository\":\"LUDIARS/Concordia/x\",\"decisionId\":\"d1\",\"commit\":\"abcdef1\"}]"
+   },
+   "error": "Invalid CONCORDIA_CONFLUX_INTEGRATIONS"
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "[{\"prId\":\"lp-1\",\"projectCode\":\"Cc\",\"repository\":\"LUDIARS/Concordia\",\"decisionId\":\"d1\",\"commit\":\"ABCDEF1\"}]"
+   },
+   "error": "Invalid CONCORDIA_CONFLUX_INTEGRATIONS"
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "[{\"prId\":\"\",\"projectCode\":\"Cc\",\"repository\":\"o/r\",\"decisionId\":\"d1\",\"commit\":\"abcdef1\"}]"
+   },
+   "error": "Invalid CONCORDIA_CONFLUX_INTEGRATIONS"
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "not json"
+   },
+   "error": "Invalid CONCORDIA_CONFLUX_INTEGRATIONS"
+  },
+  {
+   "env": {
+    "CONCORDIA_CONFLUX_INTEGRATIONS": "  "
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"windows\"],\"agent\":\"ingenium\",\"build\":false}}"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {
+     "Cc": {
+      "platforms": [
+       "windows"
+      ],
+      "agent": "ingenium",
+      "build": false
+     }
+    },
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"windows\",\"linux\"],\"agent\":\"ingenium\"}}"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {
+     "Cc": {
+      "platforms": [
+       "windows",
+       "linux"
+      ],
+      "agent": "ingenium",
+      "build": true
+     }
+    },
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"windows\"]}}"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {
+     "Cc": {
+      "platforms": [
+       "windows"
+      ],
+      "agent": "muse",
+      "build": true
+     }
+    },
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"windows\"],\"agent\":\"dots\"}}"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {
+     "Cc": {
+      "platforms": [
+       "windows"
+      ],
+      "agent": "dots",
+      "build": true
+     }
+    },
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"windows\"],\"agent\":\"robot\"}}"
+   },
+   "error": "Invalid CONCORDIA_MERGE_PLAYTEST_RETURN"
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[],\"agent\":\"ingenium\"}}"
+   },
+   "error": "Invalid CONCORDIA_MERGE_PLAYTEST_RETURN"
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"w\"],\"agent\":\"ingenium\",\"extra\":true}}"
+   },
+   "error": "Invalid CONCORDIA_MERGE_PLAYTEST_RETURN"
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"-bad\":{\"platforms\":[\"w\"],\"agent\":\"ingenium\"}}"
+   },
+   "error": "Invalid CONCORDIA_MERGE_PLAYTEST_RETURN"
+  },
+  {
+   "env": {
+    "CONCORDIA_MERGE_PLAYTEST_RETURN": "{\"Cc\":{\"platforms\":[\"w\"],\"agent\":\"ingenium\",\"build\":\"yes\"}}"
+   },
+   "error": "Invalid CONCORDIA_MERGE_PLAYTEST_RETURN"
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "http://127.0.0.1:12931/",
+    "CONFLUX_HOOK_TOKEN": " tok "
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": {
+     "base": "http://127.0.0.1:12931",
+     "token": "tok"
+    }
+   }
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "https://conflux.example.com/base//",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": {
+     "base": "https://conflux.example.com/base",
+     "token": "tok"
+    }
+   }
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "http://localhost:9000"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": null
+   }
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "http://example.com",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "error": "Invalid CONFLUX_URL"
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "https://user:pw@conflux.example.com",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "error": "Invalid CONFLUX_URL"
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "https://conflux.example.com/?q=1",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "error": "Invalid CONFLUX_URL"
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "ftp://conflux.example.com",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "error": "Invalid CONFLUX_URL"
+  },
+  {
+   "env": {
+    "CONFLUX_URL": "http://[::1]:7000/x",
+    "CONFLUX_HOOK_TOKEN": "tok"
+   },
+   "result": {
+    "integrations": [],
+    "mergeReturns": {},
+    "hook": {
+     "base": "http://[::1]:7000/x",
+     "token": "tok"
+    }
+   }
+  }
+ ],
+ "merge_return_policy": {
+  "decide": [
+   {
+    "duplicate": true,
+    "enabled": true,
+    "breaker_open": false,
+    "result": "duplicate"
+   },
+   {
+    "duplicate": false,
+    "enabled": false,
+    "breaker_open": true,
+    "result": "disabled"
+   },
+   {
+    "duplicate": false,
+    "enabled": true,
+    "breaker_open": true,
+    "result": "breaker_open"
+   },
+   {
+    "duplicate": false,
+    "enabled": true,
+    "breaker_open": false,
+    "result": "queued"
+   },
+   {
+    "duplicate": true,
+    "enabled": false,
+    "breaker_open": true,
+    "result": "duplicate"
+   }
+  ],
+  "keys": [
+   {
+    "target": {
+     "project_code": "Cc",
+     "merge_commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "branch": "main"
+    },
+    "key": "merge-return:Cc:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  ],
+  "is_merge_commit": [
+   {
+    "sha": null,
+    "result": false
+   },
+   {
+    "sha": "",
+    "result": false
+   },
+   {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "result": true
+   },
+   {
+    "sha": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "result": false
+   },
+   {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "result": false
+   },
+   {
+    "sha": "gggggggggggggggggggggggggggggggggggggggg",
+    "result": false
+   },
+   {
+    "sha": "0123456789abcdef0123456789abcdef01234567",
+    "result": true
+   }
+  ],
+  "observation_keys": [
+   {
+    "code": "Cc",
+    "id": "lp-1",
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "result": "[\"Cc\",\"lp-1\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]"
+   },
+   {
+    "code": "プ",
+    "id": "lp\"2",
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "result": "[\"プ\",\"lp\\\"2\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]"
+   },
+   {
+    "code": "a/b",
+    "id": "x\\y",
+    "sha": "c",
+    "result": "[\"a/b\",\"x\\\\y\",\"c\"]"
+   }
+  ],
+  "integration": [
+   {
+    "pr": {
+     "id": "lp-1",
+     "status": "merged",
+     "repository": "ludiars/concordia",
+     "headSha": "abcdef1234"
+    },
+    "result": {
+     "source": "revisor",
+     "outcome": "integrated",
+     "projectCode": "Cc",
+     "decisionId": "d1",
+     "commit": "abcdef1",
+     "ref": "lp-1"
+    }
+   },
+   {
+    "pr": {
+     "id": "lp-1",
+     "status": "open",
+     "repository": "LUDIARS/Concordia",
+     "headSha": "abcdef1234"
+    },
+    "result": null
+   },
+   {
+    "pr": {
+     "id": "lp-1",
+     "status": "merged",
+     "repository": "LUDIARS/Other",
+     "headSha": "abcdef1234"
+    },
+    "result": null
+   },
+   {
+    "pr": {
+     "id": "lp-1",
+     "status": "merged",
+     "repository": "LUDIARS/Concordia",
+     "headSha": "0bcdef1234"
+    },
+    "result": null
+   }
+  ],
+  "retry": [
+   {
+    "attempts": 0,
+    "result": 60000
+   },
+   {
+    "attempts": 1,
+    "result": 120000
+   },
+   {
+    "attempts": 2,
+    "result": 240000
+   },
+   {
+    "attempts": 5,
+    "result": 1920000
+   },
+   {
+    "attempts": 6,
+    "result": 3600000
+   },
+   {
+    "attempts": 7,
+    "result": 3600000
+   },
+   {
+    "attempts": 20,
+    "result": 3600000
+   }
+  ]
+ },
+ "merge_returns": {
+  "enabled_at": {
+   "Cc": 1797213600000,
+   "Bd": 1797213600000
+  },
+  "steps": [
+   {
+    "label": "queued",
+    "pr": {
+     "id": "lp-1",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "1111111111111111111111111111111111111111",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.000Z"
+    },
+    "result": true
+   },
+   {
+    "label": "same_again",
+    "pr": {
+     "id": "lp-1",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "1111111111111111111111111111111111111111",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.000Z"
+    },
+    "result": true
+   },
+   {
+    "label": "duplicate_other_pr",
+    "pr": {
+     "id": "lp-2",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "1111111111111111111111111111111111111111",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.100Z"
+    },
+    "result": true
+   },
+   {
+    "label": "old",
+    "pr": {
+     "id": "lp-3",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "3333333333333333333333333333333333333333",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T01:00:00.000Z"
+    },
+    "result": true
+   },
+   {
+    "label": "no_base",
+    "pr": {
+     "id": "lp-4",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "",
+     "headSha": "",
+     "mergeCommitSha": "4444444444444444444444444444444444444444",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": false
+   },
+   {
+    "label": "not_merged",
+    "pr": {
+     "id": "lp-5",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "open",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "5555555555555555555555555555555555555555",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": false
+   },
+   {
+    "label": "bad_sha",
+    "pr": {
+     "id": "lp-6",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "abc",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": false
+   },
+   {
+    "label": "unregistered",
+    "pr": {
+     "id": "lp-7",
+     "number": 1,
+     "repository": "LUDIARS/Nowhere",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "7777777777777777777777777777777777777777",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": true
+   },
+   {
+    "label": "disabled",
+    "pr": {
+     "id": "lp-8",
+     "number": 1,
+     "repository": "LUDIARS/Off",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "8888888888888888888888888888888888888888",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": true
+   },
+   {
+    "label": "build_rejected",
+    "pr": {
+     "id": "lp-9",
+     "number": 1,
+     "repository": "LUDIARS/Board",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "9999999999999999999999999999999999999999",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.200Z"
+    },
+    "result": true
+   },
+   {
+    "label": "breaker_open",
+    "pr": {
+     "id": "lp-10",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.300Z"
+    },
+    "result": true
+   },
+   {
+    "label": "duplicate_while_open",
+    "pr": {
+     "id": "lp-11",
+     "number": 1,
+     "repository": "LUDIARS/Concordia",
+     "title": "",
+     "author": "",
+     "status": "merged",
+     "checkStatus": "passed",
+     "headRef": "",
+     "baseRef": "main",
+     "headSha": "",
+     "mergeCommitSha": "1111111111111111111111111111111111111111",
+     "createdAt": "",
+     "updatedAt": "2026-12-14T02:59:59.300Z"
+    },
+    "result": true
+   }
+  ],
+  "reports": [
+   "Revisor merge return observed: Cc queued",
+   "Revisor merge return observed: Cc duplicate",
+   "Revisor merge return observed: Off disabled",
+   "Revisor merge return observed: Bd build_rejected",
+   "Revisor merge return observed: Cc breaker_open (consecutive_failures)",
+   "Revisor merge return observed: Cc duplicate",
+   "listMerges since 1797213600000",
+   "Revisor merge return observed: Cc queued",
+   "Revisor merge return could not confirm PR lp-21",
+   "Revisor merge return could not process PR lp-22",
+   "Revisor merge return could not confirm PR lp-23"
+  ],
+  "recorded": [
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-1\",\"1111111111111111111111111111111111111111\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "queued",
+    "reason": null
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-2\",\"1111111111111111111111111111111111111111\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "duplicate",
+    "reason": null
+   },
+   {
+    "project_code": "Off",
+    "merge_commit_sha": "8888888888888888888888888888888888888888",
+    "branch": "main",
+    "observation_key": "[\"Off\",\"lp-8\",\"8888888888888888888888888888888888888888\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "disabled",
+    "reason": null
+   },
+   {
+    "project_code": "Bd",
+    "merge_commit_sha": "9999999999999999999999999999999999999999",
+    "branch": "main",
+    "observation_key": "[\"Bd\",\"lp-9\",\"9999999999999999999999999999999999999999\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "build_rejected",
+    "reason": "build_not_enabled"
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-10\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "breaker_open",
+    "reason": "consecutive_failures"
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-11\",\"1111111111111111111111111111111111111111\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "duplicate",
+    "reason": null
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-20\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "observed_at": 1797217200000,
+    "build_key": null,
+    "instruction_id": null,
+    "status": "queued",
+    "reason": null
+   }
+  ],
+  "rows": [
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-1\",\"1111111111111111111111111111111111111111\"]",
+    "status": "queued",
+    "reason": null,
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-2\",\"1111111111111111111111111111111111111111\"]",
+    "status": "duplicate",
+    "reason": null,
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Off",
+    "merge_commit_sha": "8888888888888888888888888888888888888888",
+    "branch": "main",
+    "observation_key": "[\"Off\",\"lp-8\",\"8888888888888888888888888888888888888888\"]",
+    "status": "disabled",
+    "reason": null,
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Bd",
+    "merge_commit_sha": "9999999999999999999999999999999999999999",
+    "branch": "main",
+    "observation_key": "[\"Bd\",\"lp-9\",\"9999999999999999999999999999999999999999\"]",
+    "status": "build_rejected",
+    "reason": "build_not_enabled",
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-10\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]",
+    "status": "breaker_open",
+    "reason": "consecutive_failures",
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "1111111111111111111111111111111111111111",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-11\",\"1111111111111111111111111111111111111111\"]",
+    "status": "duplicate",
+    "reason": null,
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   },
+   {
+    "project_code": "Cc",
+    "merge_commit_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "branch": "main",
+    "observation_key": "[\"Cc\",\"lp-20\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "status": "queued",
+    "reason": null,
+    "build_key": null,
+    "instruction_id": null,
+    "observed_at": 1797217200000
+   }
+  ],
+  "projects": [
+   {
+    "project_code": "Bd",
+    "enabled_at": 1797213600000
+   },
+   {
+    "project_code": "Cc",
+    "enabled_at": 1797213600000
+   }
+  ]
+ },
+ "origin_checks": [
+  {
+   "input": null,
+   "result": {
+    "ok": false,
+    "reason": "empty"
+   }
+  },
+  {
+   "input": "",
+   "result": {
+    "ok": false,
+    "reason": "empty"
+   }
+  },
+  {
+   "input": "  ",
+   "result": {
+    "ok": false,
+    "reason": "empty"
+   }
+  },
+  {
+   "input": "LUDIARS/Concordia",
+   "result": {
+    "ok": true,
+    "origin": "LUDIARS/Concordia"
+   }
+  },
+  {
+   "input": "https://github.com/LUDIARS/Concordia.git",
+   "result": {
+    "ok": true,
+    "origin": "LUDIARS/Concordia"
+   }
+  },
+  {
+   "input": "https://tok@github.com/o/r.git",
+   "result": {
+    "ok": false,
+    "reason": "credentials_present"
+   }
+  },
+  {
+   "input": "git@github.com:o/r.git",
+   "result": {
+    "ok": true,
+    "origin": "o/r"
+   }
+  },
+  {
+   "input": "user:pw@github.com:o/r.git",
+   "result": {
+    "ok": false,
+    "reason": "credentials_present"
+   }
+  },
+  {
+   "input": "ssh://git@github.com/o/r.git",
+   "result": {
+    "ok": false,
+    "reason": "credentials_present"
+   }
+  },
+  {
+   "input": "o/r@x",
+   "result": {
+    "ok": false,
+    "reason": "credentials_present"
+   }
+  },
+  {
+   "input": "C:/repos/x",
+   "result": {
+    "ok": false,
+    "reason": "not_canonical"
+   }
+  },
+  {
+   "input": "o/r/x",
+   "result": {
+    "ok": false,
+    "reason": "not_canonical"
+   }
+  }
+ ],
+ "repo_names": [
+  {
+   "origin": "LUDIARS/Concordia",
+   "result": "concordia"
+  },
+  {
+   "origin": "o/R.GIT",
+   "result": "r"
+  },
+  {
+   "origin": "x",
+   "result": "x"
+  },
+  {
+   "origin": "",
+   "result": ""
+  },
+  {
+   "origin": "a/b/",
+   "result": ""
+  }
+ ],
+ "repo_dir_names": [
+  {
+   "path": "C:\\Work\\Concordia\\",
+   "result": "concordia"
+  },
+  {
+   "path": "/w/Revisor",
+   "result": "revisor"
+  },
+  {
+   "path": "x",
+   "result": "x"
+  },
+  {
+   "path": "",
+   "result": ""
+  }
+ ],
+ "lock": [
+  {
+   "name": "free",
+   "sessions": [],
+   "claims": [],
+   "result": {
+    "allowed": true
+   }
+  },
+  {
+   "name": "session_repo",
+   "sessions": [
+    {
+     "id": "a",
+     "status": "active",
+     "repo_path": "/W/Concordia/",
+     "repo_origin": null,
+     "target_project": null,
+     "branch": "x",
+     "current_task": "作業",
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "result": {
+    "allowed": false,
+    "reason": "session_active",
+    "holders": [
+     {
+      "kind": "session",
+      "session_id": "a",
+      "task": "作業",
+      "branch": "x",
+      "repo_path": "/W/Concordia/",
+      "since": 100
+     }
+    ]
+   }
+  },
+  {
+   "name": "session_root_umbrella",
+   "sessions": [
+    {
+     "id": "a",
+     "status": "active",
+     "repo_path": "/w",
+     "repo_origin": null,
+     "target_project": null,
+     "branch": null,
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "roots": [
+    "/w/"
+   ],
+   "result": {
+    "allowed": true
+   }
+  },
+  {
+   "name": "session_declared",
+   "sessions": [
+    {
+     "id": "a",
+     "status": "active",
+     "repo_path": "/w",
+     "repo_origin": null,
+     "target_project": "/w/concordia",
+     "branch": null,
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "roots": [
+    "/w"
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "session_active",
+    "holders": [
+     {
+      "kind": "session",
+      "session_id": "a",
+      "task": null,
+      "branch": null,
+      "repo_path": "/w",
+      "since": 100
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive",
+   "sessions": [
+    {
+     "id": "a",
+     "status": "ended",
+     "repo_path": "/w/Concordia",
+     "repo_origin": null,
+     "target_project": null,
+     "branch": null,
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "result": {
+    "allowed": true
+   }
+  },
+  {
+   "name": "branch_in_use_origin",
+   "sessions": [
+    {
+     "id": "b",
+     "status": "active",
+     "repo_path": "/w/other",
+     "repo_origin": "https://github.com/ludiars/concordia.git",
+     "target_project": null,
+     "branch": "refs/heads/feat/x",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "result": {
+    "allowed": false,
+    "reason": "branch_in_use",
+    "holders": [
+     {
+      "kind": "session",
+      "session_id": "b",
+      "task": null,
+      "branch": "refs/heads/feat/x",
+      "repo_path": "/w/other",
+      "since": 100
+     }
+    ]
+   }
+  },
+  {
+   "name": "branch_other_repo",
+   "sessions": [
+    {
+     "id": "b",
+     "status": "active",
+     "repo_path": "/w/other",
+     "repo_origin": "LUDIARS/Other",
+     "target_project": null,
+     "branch": "feat/x",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [],
+   "result": {
+    "allowed": true
+   }
+  },
+  {
+   "name": "claim_service",
+   "sessions": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": " Concordia ",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "testing_claim_active",
+    "holders": [
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": null,
+      "repo_path": null,
+      "service": " Concordia ",
+      "note": "テスト中",
+      "since": 200
+     }
+    ]
+   }
+  },
+  {
+   "name": "claim_dir",
+   "sessions": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia-dir",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "path": "/w/Concordia-Dir",
+   "result": {
+    "allowed": false,
+    "reason": "testing_claim_active",
+    "holders": [
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": null,
+      "repo_path": null,
+      "service": "concordia-dir",
+      "note": "テスト中",
+      "since": 200
+     }
+    ]
+   }
+  },
+  {
+   "name": "claim_session",
+   "sessions": [
+    {
+     "id": "c-1",
+     "status": "active",
+     "repo_path": "/w/Concordia",
+     "repo_origin": null,
+     "target_project": null,
+     "branch": "dev",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "other",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "session_active",
+    "holders": [
+     {
+      "kind": "session",
+      "session_id": "c-1",
+      "task": null,
+      "branch": "dev",
+      "repo_path": "/w/Concordia",
+      "since": 100
+     },
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": "dev",
+      "repo_path": "/w/Concordia",
+      "service": "other",
+      "note": "テスト中",
+      "since": 200
+     }
+    ]
+   }
+  },
+  {
+   "name": "claim_session_loose",
+   "sessions": [
+    {
+     "id": "c-1",
+     "status": "active",
+     "repo_path": "/w/other",
+     "repo_origin": "LUDIARS/Concordia",
+     "target_project": null,
+     "branch": "dev",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "other",
+     "session_id": "c-1",
+     "branch": "feat/y",
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "testing_claim_active",
+    "holders": [
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": "feat/y",
+      "repo_path": "/w/other",
+      "service": "other",
+      "note": "テスト中",
+      "since": 200
+     }
+    ]
+   }
+  },
+  {
+   "name": "claim_and_branch",
+   "sessions": [
+    {
+     "id": "b",
+     "status": "active",
+     "repo_path": "/w/other",
+     "repo_origin": "LUDIARS/Concordia",
+     "target_project": null,
+     "branch": "feat/x",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "testing_claim_active",
+    "holders": [
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": null,
+      "repo_path": null,
+      "service": "concordia",
+      "note": "テスト中",
+      "since": 200
+     },
+     {
+      "kind": "session",
+      "session_id": "b",
+      "task": null,
+      "branch": "feat/x",
+      "repo_path": "/w/other",
+      "since": 100
+     }
+    ]
+   }
+  },
+  {
+   "name": "all",
+   "sessions": [
+    {
+     "id": "a",
+     "status": "active",
+     "repo_path": "/w/Concordia",
+     "repo_origin": null,
+     "target_project": null,
+     "branch": null,
+     "current_task": null,
+     "started_at": 100
+    },
+    {
+     "id": "b",
+     "status": "active",
+     "repo_path": "/w/other",
+     "repo_origin": "LUDIARS/Concordia",
+     "target_project": null,
+     "branch": "feat/x",
+     "current_task": null,
+     "started_at": 100
+    }
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    },
+    {
+     "id": 2,
+     "service": "nope",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": false,
+    "reason": "session_active",
+    "holders": [
+     {
+      "kind": "session",
+      "session_id": "a",
+      "task": null,
+      "branch": null,
+      "repo_path": "/w/Concordia",
+      "since": 100
+     },
+     {
+      "kind": "testing_claim",
+      "session_id": "c-1",
+      "task": null,
+      "branch": null,
+      "repo_path": null,
+      "service": "concordia",
+      "note": "テスト中",
+      "since": 200
+     },
+     {
+      "kind": "session",
+      "session_id": "b",
+      "task": null,
+      "branch": "feat/x",
+      "repo_path": "/w/other",
+      "since": 100
+     }
+    ]
+   }
+  },
+  {
+   "name": "claim_empty_service",
+   "sessions": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "  ",
+     "session_id": "c-1",
+     "branch": null,
+     "note": "テスト中",
+     "started_at": 200,
+     "released_at": null
+    }
+   ],
+   "result": {
+    "allowed": true
+   }
+  }
+ ],
+ "lock_route": [
+  {
+   "name": "missing",
+   "query": "",
+   "response": {
+    "status": 400,
+    "body": {
+     "allowed": false,
+     "error": "invalid_query",
+     "detail": "repo_path と branch は必須です。"
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "missing_branch",
+   "query": "repo_path=/w/Concordia",
+   "response": {
+    "status": 400,
+    "body": {
+     "allowed": false,
+     "error": "invalid_query",
+     "detail": "repo_path と branch は必須です。"
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "bad_origin",
+   "query": "repo_path=/w/Concordia&branch=x&repo_origin=https://tok@github.com/o/r",
+   "response": {
+    "status": 400,
+    "body": {
+     "allowed": false,
+     "error": "invalid_repo_origin",
+     "reason": "credentials_present"
+    }
+   },
+   "logs": [
+    "warn checkout lock query rejected: repo_origin credentials_present"
+   ]
+  },
+  {
+   "name": "no_origin",
+   "query": "repo_path=/w/Concordia&branch=x",
+   "response": {
+    "status": 400,
+    "body": {
+     "allowed": false,
+     "error": "invalid_repo_origin",
+     "reason": "empty"
+    }
+   },
+   "logs": [
+    "warn checkout lock query rejected: repo_origin empty"
+   ]
+  },
+  {
+   "name": "claims_unwired",
+   "query": "repo_path=/w/Concordia&branch=x&repo_origin=LUDIARS/Concordia",
+   "response": {
+    "status": 503,
+    "body": {
+     "allowed": false,
+     "error": "claims_unavailable"
+    }
+   },
+   "logs": [
+    "warn checkout lock unavailable: testing claims repo is not wired"
+   ]
+  },
+  {
+   "name": "claims_throw",
+   "query": "repo_path=/w/Concordia&branch=x&repo_origin=LUDIARS/Concordia",
+   "response": {
+    "status": 500,
+    "body": {
+     "allowed": false,
+     "error": "internal_error"
+    }
+   },
+   "logs": [
+    "error checkout lock evaluation failed: db closed"
+   ]
+  },
+  {
+   "name": "allowed",
+   "query": "repo_path=%20/w/Concordia%20&branch=%20x%20&repo_origin=LUDIARS/Concordia",
+   "response": {
+    "status": 200,
+    "body": {
+     "allowed": true
+    }
+   },
+   "logs": [
+    "listActive 1797217200"
+   ]
+  },
+  {
+   "name": "held",
+   "query": "repo_path=/w/Concordia&branch=x&repo_origin=LUDIARS/Concordia",
+   "response": {
+    "status": 200,
+    "body": {
+     "allowed": false,
+     "reason": "testing_claim_active",
+     "holders": [
+      {
+       "kind": "testing_claim",
+       "session_id": "c-1",
+       "task": null,
+       "branch": null,
+       "repo_path": null,
+       "service": "concordia",
+       "note": "テスト中",
+       "since": 200
+      }
+     ]
+    }
+   },
+   "logs": [
+    "listActive 1797217200",
+    "info checkout lock denied origin=LUDIARS/Concordia branch=x reason=testing_claim_active holders=1"
+   ]
+  }
+ ],
+ "selectors": [
+  {
+   "selectors": [
+    "Cc"
+   ],
+   "result": [
+    "Concordia"
+   ]
+  },
+  {
+   "selectors": [
+    "Cc,Rv",
+    " Cc "
+   ],
+   "result": [
+    "Concordia",
+    "Revisor"
+   ]
+  },
+  {
+   "selectors": [
+    "",
+    " , "
+   ],
+   "result": []
+  },
+  {
+   "selectors": [
+    "unknown",
+    "Unknown",
+    "unknown"
+   ],
+   "result": [
+    "unknown",
+    "Unknown"
+   ]
+  },
+  {
+   "selectors": [
+    "Concordia",
+    "Cc"
+   ],
+   "result": [
+    "Concordia"
+   ]
+  }
+ ],
+ "current_project": [
+  {
+   "context": {
+    "repoPath": "/x",
+    "repoOrigin": "ludiars/concordia"
+   },
+   "result": "Concordia"
+  },
+  {
+   "context": {
+    "repoPath": "c:/W/concordia",
+    "repoOrigin": null
+   },
+   "result": "Concordia"
+  },
+  {
+   "context": {
+    "repoPath": "/w/Revisor/",
+    "repoOrigin": "LUDIARS/Other"
+   },
+   "result": "Revisor"
+  },
+  {
+   "context": {
+    "repoPath": "/nowhere",
+    "repoOrigin": null
+   },
+   "error": "/nowhere is not a registered project; name the services explicitly."
+  }
+ ],
+ "versions_client": [
+  {
+   "status": 200,
+   "body": {
+    "versions": [
+     {
+      "requested": "Concordia",
+      "found": true,
+      "services": [
+       {
+        "service": "concordia",
+        "name": "Concordia",
+        "repository": "LUDIARS/Concordia",
+        "port": 3000,
+        "version": "1.2.3",
+        "running": {
+         "reachable": true,
+         "version": "1.2.3",
+         "error": null
+        },
+        "packageVersion": "1.2.3",
+        "releaseVersion": "1.2.2",
+        "releaseStatus": "behind",
+        "latestReleaseTag": "v1.2.2",
+        "unreleasedCommits": 4,
+        "drift": [
+         "release",
+         3,
+         "x"
+        ]
+       },
+       {
+        "name": "no code"
+       },
+       "junk",
+       {
+        "service": "bare",
+        "port": 1.5,
+        "running": "x"
+       }
+      ]
+     },
+     {
+      "requested": "",
+      "found": true
+     },
+     {
+      "found": false
+     },
+     null,
+     {
+      "requested": "Missing",
+      "found": "yes",
+      "services": "x"
+     }
+    ]
+   },
+   "result": [
+    {
+     "requested": "Concordia",
+     "found": true,
+     "services": [
+      {
+       "service": "concordia",
+       "name": "Concordia",
+       "repository": "LUDIARS/Concordia",
+       "port": 3000,
+       "version": "1.2.3",
+       "running": {
+        "reachable": true,
+        "version": "1.2.3",
+        "error": null
+       },
+       "packageVersion": "1.2.3",
+       "releaseVersion": "1.2.2",
+       "releaseStatus": "behind",
+       "latestReleaseTag": "v1.2.2",
+       "unreleasedCommits": 4,
+       "drift": [
+        "release",
+        "x"
+       ]
+      },
+      {
+       "service": "bare",
+       "name": null,
+       "repository": null,
+       "port": null,
+       "version": null,
+       "running": {
+        "reachable": false,
+        "version": null,
+        "error": null
+       },
+       "packageVersion": null,
+       "releaseVersion": null,
+       "releaseStatus": null,
+       "latestReleaseTag": null,
+       "unreleasedCommits": null,
+       "drift": []
+      }
+     ]
+    },
+    {
+     "requested": "Missing",
+     "found": false,
+     "services": []
+    }
+   ],
+   "urls": [
+    {
+     "url": "http://127.0.0.1:12930/v1/service-versions?service=Concordia&service=a+b%26c",
+     "headers": {
+      "x-concordia-actor": "concordia"
+     }
+    }
+   ]
+  },
+  {
+   "status": 200,
+   "body": {
+    "versions": "x"
+   },
+   "error": "Revisor returned an invalid service version listing",
+   "urls": [
+    {
+     "url": "http://127.0.0.1:12930/v1/service-versions?service=Concordia&service=a+b%26c",
+     "headers": {
+      "x-concordia-actor": "concordia"
+     }
+    }
+   ]
+  },
+  {
+   "status": 404,
+   "body": {
+    "error": "unknown service"
+   },
+   "error": "Revisor service versions failed (404): unknown service",
+   "urls": [
+    {
+     "url": "http://127.0.0.1:12930/v1/service-versions?service=Concordia&service=a+b%26c",
+     "headers": {
+      "x-concordia-actor": "concordia"
+     }
+    }
+   ]
+  },
+  {
+   "status": 500,
+   "body": "nope",
+   "error": "Revisor service versions failed (500)",
+   "urls": [
+    {
+     "url": "http://127.0.0.1:12930/v1/service-versions?service=Concordia&service=a+b%26c",
+     "headers": {
+      "x-concordia-actor": "concordia"
+     }
+    }
+   ]
+  }
+ ],
+ "versions_route": [
+  {
+   "name": "unconfigured",
+   "query": "service=Cc",
+   "response": {
+    "status": 503,
+    "body": {
+     "error": "revisor_unavailable",
+     "detail": "Revisor への版照会が未設定です。"
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "explicit",
+   "query": "service=Cc&service=%20Rv,Cc%20&service=",
+   "response": {
+    "status": 200,
+    "body": {
+     "scope": "explicit",
+     "requested": [
+      "Concordia",
+      "Revisor"
+     ],
+     "versions": [
+      {
+       "requested": "Concordia",
+       "found": false,
+       "services": []
+      },
+      {
+       "requested": "Revisor",
+       "found": false,
+       "services": []
+      }
+     ]
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "blank_service_no_cwd",
+   "query": "service=%20",
+   "response": {
+    "status": 400,
+    "body": {
+     "error": "service_or_cwd_required",
+     "detail": "service を指定するか、 現在の作業ディレクトリを cwd で渡してください。"
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "cwd_registered",
+   "query": "cwd=/x",
+   "response": {
+    "status": 200,
+    "body": {
+     "scope": "current_project",
+     "requested": [
+      "Concordia"
+     ],
+     "versions": [
+      {
+       "requested": "Concordia",
+       "found": false,
+       "services": []
+      }
+     ]
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "cwd_unknown",
+   "query": "cwd=/nowhere",
+   "response": {
+    "status": 400,
+    "body": {
+     "error": "project_not_registered",
+     "detail": "/nowhere is not a registered project; name the services explicitly."
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "cwd_invalid",
+   "query": "cwd=relative",
+   "response": {
+    "status": 400,
+    "body": {
+     "error": "invalid_cwd",
+     "detail": "implementation bind: repository/invalid_cwd"
+    }
+   },
+   "logs": []
+  },
+  {
+   "name": "lookup_failed",
+   "query": "service=Cc",
+   "response": {
+    "status": 502,
+    "body": {
+     "error": "revisor_request_failed",
+     "detail": "Revisor service versions failed (502)"
+    }
+   },
+   "logs": [
+    "service version lookup failed: Revisor service versions failed (502)"
+   ]
+  }
+ ],
+ "checkout_notices": [
+  {
+   "text": "",
+   "result": null
+  },
+  {
+   "text": "checkout_published LUDIARS/Concordia#12 abcdef1",
+   "result": {
+    "repository": "LUDIARS/Concordia",
+    "prNumber": 12,
+    "sha": "abcdef1"
+   }
+  },
+  {
+   "text": "Checkout Published: Concordia#7 at 0123456789abcdef0123456789abcdef01234567",
+   "result": {
+    "repository": "Concordia",
+    "prNumber": 7,
+    "sha": "0123456789abcdef0123456789abcdef01234567"
+   }
+  },
+  {
+   "text": "checkout-publish-skipped Concordia#7 abcdef1",
+   "result": null
+  },
+  {
+   "text": "Revisor が checkout を main に前進させました (abc1234)",
+   "result": {
+    "repository": null,
+    "prNumber": null,
+    "sha": "abc1234"
+   }
+  },
+  {
+   "text": "nothing here abcdef1",
+   "result": null
+  },
+  {
+   "text": "checkout published deadbeef before LUDIARS/Concordia#99",
+   "result": {
+    "repository": "LUDIARS/Concordia",
+    "prNumber": 99,
+    "sha": "deadbeef"
+   }
+  },
+  {
+   "text": "checkout published without label",
+   "result": {
+    "repository": null,
+    "prNumber": null,
+    "sha": null
+   }
+  },
+  {
+   "text": "checkout published #12 ab12cd3",
+   "result": {
+    "repository": null,
+    "prNumber": null,
+    "sha": "ab12cd3"
+   }
+  },
+  {
+   "text": "checkout published abcdefg1234567",
+   "result": {
+    "repository": null,
+    "prNumber": null,
+    "sha": null
+   }
+  }
+ ]
+}

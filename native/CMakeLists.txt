@@ -125,6 +125,16 @@ add_library(concordia_core STATIC
 	src/line_webhook/secrets.cpp
 	src/line_webhook/hub.cpp
 	src/line_webhook/runtime.cpp
+	src/line_webhook/notice_push.cpp
+	src/http/discord_chat_relay_routes.cpp
+	src/chat_relay/targets.cpp
+	src/chat_relay/routing.cpp
+	src/chat_relay/payload.cpp
+	src/chat_relay/replies.cpp
+	src/chat_relay/secrets.cpp
+	src/chat_relay/service.cpp
+	src/chat_relay/surface.cpp
+	src/chat_relay/runtime.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -184,6 +194,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		discord_gateway
 		line_webhook
 		line_webhook_hub
+		chat_relay
+		chat_relay_surface
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

@@ -2,6 +2,7 @@
 // 動作モードを確かめ、Hub の設定を読み、HTTP の口と Hub の読み取りを始める。
 // 本番の Concordia と入れ替える作業 (P10) は人の指示を待つ。ここでは起動の形だけを用意する。
 #include "app/health.hpp"
+#include "chat_relay/runtime.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
@@ -380,6 +381,22 @@ int main() {
 			warn, true);
 		std::cerr << "concordia: service status goes to the Discord status channel\n";
 	}
+	//Discord のチャット中継 (計画の決定 33、P6c)。CONCORDIA_DISCORD_CHAT_RELAY=1 のときだけ。Gateway と DB と鍵が要る
+	//  TS 版と同じ Bot で両方が Gateway に繋ぐと同じ発言を両方が転送するので、入れ替え (P10) までは本番で点けない
+	std::unique_ptr<chat_relay::Runtime> chat_relay_runtime;
+	try {
+		chat_relay_runtime = chat_relay::create_runtime([&env](const char* name) { return env.get(name); }, log,
+			(std::filesystem::current_path() / "concordia.secret.key").string(), discord_notify && discord_notify->gateway,
+			discord_notify ? discord_notify->guild_id : std::nullopt, discord_rest.get());
+	} catch (const chat_relay::ChatRelayConfigError& error) {
+		std::cerr << "concordia: discord chat relay: " << error.what() << "\n";
+		return 2;
+	}
+	if (chat_relay_runtime) {
+		auto* runtime = chat_relay_runtime.get();
+		deps.discord_chat_relay.settings = &runtime->settings();
+		deps.discord_chat_relay.targets = [runtime] { return runtime->targets(); };
+	}
 	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
 	std::unique_ptr<notify::InteractionRouter> interactions;
 	std::unique_ptr<http::SlowLane> interaction_lane;
@@ -409,11 +426,18 @@ int main() {
 		if (!discord_notify->gateway_url.empty()) options.url = discord_notify->gateway_url;
 		options.token = discord_notify->rest.token;
 		options.warn = warn;
+		//人の発言の本文を読むのはチャット中継を点けたときだけ (MESSAGE_CONTENT は特権 intent)
+		if (chat_relay_runtime) options.intents = chat_relay::kChatRelayIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
-		options.on_dispatch = [router, lane_ptr, warn](const notify::GatewayDispatch& dispatch) {
-			if (dispatch.type != "INTERACTION_CREATE") return;
-			if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
+		auto* relay = chat_relay_runtime.get();
+		options.on_dispatch = [router, lane_ptr, relay, warn](const notify::GatewayDispatch& dispatch) {
+			if (dispatch.type == "INTERACTION_CREATE") {
+				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
+				return;
+			}
+			//MESSAGE_CREATE は中継の作業の列へ、チャンネル・スレッドの知らせはスレッドの親を覚えるだけ
+			if (relay) relay->on_dispatch(dispatch);
 		};
 		if (discord_notify->register_commands) {
 			auto registered = std::make_shared<std::atomic<bool>>(false);
@@ -427,6 +451,11 @@ int main() {
 		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat" <<
 			(discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+		if (chat_relay_runtime) {
+			auto* gw = gateway.get();
+			chat_relay_runtime->set_bot_user_id([gw] { return gw->bot_user_id(); });
+			std::cerr << "concordia: discord chat relay on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
+		}
 	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
@@ -476,6 +505,7 @@ int main() {
 	server.run();
 	if (gateway) gateway->stop();
 	if (interaction_lane) interaction_lane->stop();
+	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();

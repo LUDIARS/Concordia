@@ -44,6 +44,12 @@ struct TargetParse {
 //英小文字・数字・ハイフンで 64 文字以内 (サービス名・チャネル名)
 bool is_name(std::string_view value);
 
+//Host ヘッダに入れてよい形 (ホスト名 / IPv4 + 任意のポート)。改行やパスを通さない (Discord のチャット中継も同じ形)
+bool is_host_value(std::string_view value);
+
+//http / https の URL で、資格情報 (user:pass@) を含まない
+bool is_http_url(const std::string& raw);
+
 //設定の 1 行 1 件を解釈する。壊れた行と重複名は登録に入れず、理由を返す (line-wh-C-1)
 TargetParse parse_targets(const std::vector<std::string>& entries);
 

@@ -39,6 +39,7 @@ public:
 	void stop();
 	//READY を受けた後の Bot の利用者 ID と application の ID
 	[[nodiscard]] std::optional<std::string> application_id() const;
+	[[nodiscard]] std::optional<std::string> bot_user_id() const;
 	[[nodiscard]] bool ready() const;
 
 	struct Impl;

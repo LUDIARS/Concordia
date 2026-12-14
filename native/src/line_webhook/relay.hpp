@@ -32,6 +32,8 @@ struct RelayInput {
 	lapilli::http::Headers headers;
 	std::string body;
 	std::chrono::milliseconds timeout = kRelayTimeout;
+	//Discord のチャット中継は concordia-discord-relay で送る
+	std::string user_agent = "concordia-line-relay";
 };
 
 struct RelayOutcome {

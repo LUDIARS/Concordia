@@ -32,12 +32,13 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_DISCORD_GATEWAY_URL` | テスト用。wss か ws://127.0.0.1:<port> だけ |
 | `CONCORDIA_LINE_WEBHOOK` | `1` で LINE の中継 (`POST /hooks/line/:channel`・`POST /hooks/line/:channel/push/:service`、SSO を通さない) と管理の口 `/v1/admin/line-webhook` を立てる。`CONCORDIA_DB_PATH` と鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`) が要る (欠ければ起動しない)。サービスの登録・秘密値は TS 版と同じ `schema_meta` のキー、紐付けは `line_talk_links`。TS 版が同じ DB で受けている間は点けない |
 | `CONCORDIA_LINE_API_BASE` | テスト用。LINE の API の場所 (https か http://127.0.0.1:<port> だけ、既定 `https://api.line.me`) |
+| `CONCORDIA_DISCORD_CHAT_RELAY` | `1` で Discord のチャットの中継 (登録チャンネルの人の発言とお知らせのチャンネルの webhook・bot の投稿を外のサービスへ転送し、返事を元の投稿への返信として出す。お知らせへの答えの `linePush` は LINE の紐付けへ push する) と管理の口 `/v1/admin/discord-chat-relay` を立てる。`CONCORDIA_DISCORD_GATEWAY=1`・`CONCORDIA_DISCORD_GUILD_ID`・`CONCORDIA_DB_PATH`・鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`) が要る (欠ければ起動しない)。Gateway の intents に GUILD_MESSAGES と MESSAGE_CONTENT (特権) を足すので、Developer Portal で Message Content Intent を許していない Bot では Gateway ごと止まる (4014)。target の登録は TS 版と同じ `schema_meta` の `services.discord_chat_relay_targets`、中継トークンは `discord_chat_relay.<target>.relay_token`。TS 版が同じ Bot で繋いでいる間は点けない |
 | `CONCORDIA_NEXUS_OWNERS` | Nexus の拠点と Cernere の利用者の対応 (`拠点ID=利用者ID` をカンマ区切り)。観測とカードの持ち主になる。対応が無い拠点のものは管理者だけが見る |
 | `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
 | `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
-| `CONCORDIA_SECRET_KEY` | 拠点のトークンと LINE の秘密値を復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
+| `CONCORDIA_SECRET_KEY` | 拠点のトークン・LINE の秘密値・Discord のチャットの中継トークンを復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
@@ -57,3 +58,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `POST /v1/control/cards/:id/answer`・`GET /v1/nexus/answers`・`POST /v1/nexus/answers/ack` (Nexus のカードへの持ち主の回答。持ち主本人が SSO で答え、Nexus が拠点のトークンで取りに来て受け取った印を付ける。Cc は Nexus の AI を起動しない。表 `nexus_card_answers`)
 - `POST /hooks/line/:channel`・`POST /hooks/line/:channel/push/:service` (LINE の中継。`CONCORDIA_LINE_WEBHOOK=1` のときだけ。Access を通さず、署名 (`X-Line-Signature`) と push トークンで確かめる。形と不変条件は `spec/feature/line-webhook-relay.md`。応答は `cache-control: no-store`)
 - `/v1/admin/line-webhook/...` (チャネル・サービス・紐付けの管理。TS 版と同じ形。読むのは管理者か公開側でない loopback、書くのは `x-concordia-admin-token` が一致したときだけ。立てていないと 503 `line_webhook_unavailable`)
+- `GET /v1/admin/discord-chat-relay/targets`・`PUT|DELETE /v1/admin/discord-chat-relay/targets/:target/secrets/relay_token` (Discord のチャットの中継の target の一覧と中継トークンの設定。TS 版と同じ形で、値は応答に含めず `relay_token_set` だけ返す。読むのは管理者か公開側でない loopback、書くのは `x-concordia-admin-token` が一致したときだけ。立てていないと 503 `discord_chat_relay_unavailable`)

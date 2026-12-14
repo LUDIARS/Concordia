@@ -28,21 +28,23 @@ ServerResponse plain_error(int status, const char* code) {
 
 } // namespace
 
-std::optional<LineWebhookEnv> read_line_webhook_env(const EnvLookup& env) {
-	const auto trimmed = [&env](const char* name) {
-		const auto value = env(name);
-		return value ? lapilli::text::js_trim(*value) : std::string();
-	};
-	if (trimmed(kEnableEnv) != "1") return std::nullopt;
-	LineWebhookEnv config;
-	const auto base = trimmed(kApiBaseEnv);
-	if (!base.empty()) {
-		if (base.rfind("https://", 0) != 0 && base.rfind("http://127.0.0.1:", 0) != 0) {
-			throw LineConfigError(std::string(kApiBaseEnv) + " must be https:// or http://127.0.0.1:<port> (tests)");
-		}
-		config.api_base = base;
-		while (!config.api_base.empty() && config.api_base.back() == '/') config.api_base.pop_back();
+std::string read_line_api_base(const EnvLookup& env) {
+	const auto raw = env(kApiBaseEnv);
+	const auto base = raw ? lapilli::text::js_trim(*raw) : std::string();
+	if (base.empty()) return std::string(kLineApiBase);
+	if (base.rfind("https://", 0) != 0 && base.rfind("http://127.0.0.1:", 0) != 0) {
+		throw LineConfigError(std::string(kApiBaseEnv) + " must be https:// or http://127.0.0.1:<port> (tests)");
 	}
+	std::string out = base;
+	while (!out.empty() && out.back() == '/') out.pop_back();
+	return out;
+}
+
+std::optional<LineWebhookEnv> read_line_webhook_env(const EnvLookup& env) {
+	const auto enabled = env(kEnableEnv);
+	if (!enabled || lapilli::text::js_trim(*enabled) != "1") return std::nullopt;
+	LineWebhookEnv config;
+	config.api_base = read_line_api_base(env);
 	return config;
 }
 

@@ -41,7 +41,7 @@ RelayOutcome relay_http(const RelayInput& input, const FetchFn& fetch) {
 	request.connect_timeout = input.timeout;
 	request.timeout = input.timeout;
 	request.max_body = kMaxRelayResponseBytes;
-	request.user_agent = "concordia-line-relay";
+	request.user_agent = input.user_agent;
 	RelayOutcome outcome;
 	try {
 		const ClientResponse response = fetch ? fetch(request) : lapilli::http::fetch(request);

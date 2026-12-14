@@ -130,6 +130,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (auto sites = handle_federation_sites(deps_.federation_sites, request, context)) return std::move(*sites);
 	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
 	if (auto line = handle_line_webhook_admin(deps_.line_webhook, request, context)) return std::move(*line);
+	if (auto relay = handle_discord_chat_relay_admin(deps_.discord_chat_relay, request, context)) return std::move(*relay);
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)
 			? (read ? gen5_status(request) : error(405, "method_not_allowed"))

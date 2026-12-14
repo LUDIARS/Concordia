@@ -216,6 +216,7 @@ struct DiscordGateway::Impl {
 	std::atomic<bool> is_ready{false};
 	mutable std::mutex ids_mutex;
 	std::optional<std::string> application;
+	std::optional<std::string> bot_user;
 
 	explicit Impl(DiscordGatewayOptions opts) : options(std::move(opts)) {
 		lapilli::http::configure_client_tls(tls.native_handle());
@@ -315,6 +316,7 @@ struct DiscordGateway::Impl {
 			{
 				std::lock_guard lock(ids_mutex);
 				application = app;
+				bot_user = session->bot_user_id();
 			}
 			if (app && options.on_ready) options.on_ready(*app);
 		}
@@ -365,6 +367,11 @@ void DiscordGateway::stop() {
 std::optional<std::string> DiscordGateway::application_id() const {
 	std::lock_guard lock(impl_->ids_mutex);
 	return impl_->application;
+}
+
+std::optional<std::string> DiscordGateway::bot_user_id() const {
+	std::lock_guard lock(impl_->ids_mutex);
+	return impl_->bot_user;
 }
 
 bool DiscordGateway::ready() const { return impl_->is_ready; }

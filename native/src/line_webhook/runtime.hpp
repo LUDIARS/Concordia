@@ -39,6 +39,10 @@ struct LineWebhookEnv {
 //CONCORDIA_LINE_WEBHOOK=1 でなければ nullopt。API の場所の形が違えば LineConfigError
 std::optional<LineWebhookEnv> read_line_webhook_env(const EnvLookup& env);
 
+//LINE の API の場所 (CONCORDIA_LINE_API_BASE、無ければ https://api.line.me)。形が違えば LineConfigError。
+//お知らせの push (Discord のチャット中継) も同じ場所を使う
+std::string read_line_api_base(const EnvLookup& env);
+
 class Runtime {
 public:
 	Runtime(std::unique_ptr<SettingsStore> settings, std::unique_ptr<TalkLinkStore> talk_links, const LineWebhookEnv& config, Log log);

@@ -19,27 +19,6 @@ bool is_lower_name_char(char c) {
 	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
 }
 
-//Host ヘッダに入れてよい形 (ホスト名 / IPv4 + 任意のポート)。改行やパスを通さない
-bool is_host_value(std::string_view value) {
-	const auto colon = value.find(':');
-	const std::string_view name = value.substr(0, colon);
-	if (name.empty()) return false;
-	for (const char c : name) {
-		const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
-		if (!ok) return false;
-	}
-	if (colon == std::string_view::npos) return true;
-	const std::string_view port = value.substr(colon + 1);
-	if (port.empty() || port.size() > 5) return false;
-	return std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; });
-}
-
-bool is_http_url(const std::string& raw) {
-	const auto url = lapilli::url::parse(raw);
-	if (!url) return false;
-	return (url->protocol == "http:" || url->protocol == "https:") && url->username.empty() && url->password.empty();
-}
-
 std::string name_rule(const char* field) {
 	return std::string(field) + " は英小文字・数字・ハイフン (" + std::to_string(kMaxNameLength) + " 文字以内) で書きます";
 }
@@ -101,6 +80,26 @@ std::optional<std::vector<std::string>> read_raw_entries(const std::optional<std
 }
 
 } // namespace
+
+bool is_host_value(std::string_view value) {
+	const auto colon = value.find(':');
+	const std::string_view name = value.substr(0, colon);
+	if (name.empty()) return false;
+	for (const char c : name) {
+		const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
+		if (!ok) return false;
+	}
+	if (colon == std::string_view::npos) return true;
+	const std::string_view port = value.substr(colon + 1);
+	if (port.empty() || port.size() > 5) return false;
+	return std::all_of(port.begin(), port.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+bool is_http_url(const std::string& raw) {
+	const auto url = lapilli::url::parse(raw);
+	if (!url) return false;
+	return (url->protocol == "http:" || url->protocol == "https:") && url->username.empty() && url->password.empty();
+}
 
 bool is_name(std::string_view value) {
 	return !value.empty() && value.size() <= kMaxNameLength && std::all_of(value.begin(), value.end(), is_lower_name_char);

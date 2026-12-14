@@ -8,6 +8,7 @@
 #pragma once
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
+#include "federation/task_ledger.hpp"
 #include "gen5/status_service.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_config.hpp"
@@ -40,6 +41,8 @@ struct RouteDeps {
 	control_cards::ControlCardRepository* cards = nullptr;
 	//Gen5 の状態。無ければ /v1/gen5/... は 503
 	const gen5::StatusService* gen5 = nullptr;
+	//管制のタスク台帳。無ければ /v1/federation/tasks は 503
+	federation::TaskLedger* tasks = nullptr;
 };
 
 class Routes {
@@ -51,6 +54,7 @@ private:
 	lapilli::http::ServerResponse notify(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse list_cards(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse gen5_status(const lapilli::http::ServerRequest& request) const;
+	lapilli::http::ServerResponse federation_tasks(const lapilli::http::ServerRequest& request) const;
 	RouteDeps deps_;
 };
 

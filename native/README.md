@@ -25,6 +25,11 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_DB_PATH` | 管制カードの SQLite のファイル。無ければ Hub のカードはメモリだけ。本番の入れ替えまで本番の DB を指さない |
 | `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態でサービスを読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
 | `CONCORDIA_GEN5_PROJECTS` | Gen5 の送り手を動かすプロジェクト (JSON、形は `src/gen5/project_config.hpp`)。`CONCORDIA_DB_PATH` が要る。TS 版の Concordia が同じ DB に書いている間は設定しない |
+| `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
+| `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
+| `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
+| `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
+| `CONCORDIA_SECRET_KEY` | 拠点のトークンを復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
 
 本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。

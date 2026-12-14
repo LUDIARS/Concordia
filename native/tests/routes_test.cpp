@@ -179,3 +179,79 @@ LAPILLI_TEST("GET /v1/control/cards は TS 版と同じ形で、owner 付きは�
 	//知らない値は既定 (open)
 	LAPILLI_CHECK_EQ(list("/v1/control/cards?state=bogus")["cards"].size(), std::size_t{1});
 }
+
+LAPILLI_TEST("タスク台帳: 投入は 201、一覧と 1 件の取得、待ちの理由、不正な投入は 400、台帳なしは 503 (TS 版 federation.test.ts)") {
+	Fixture f;
+	std::vector<std::string> sent;
+	federation::TaskLedger ledger(federation::TaskLedgerDeps{
+		[&sent](const std::string& id, const federation::Frame&) { sent.push_back(id); return true; },
+		{},
+		[] { return std::int64_t{1000}; },
+		[](std::string_view) { return std::string("t-1"); },
+		federation::kTaskLeaseMs,
+	});
+	auto deps = f.make_deps();
+	deps.tasks = &ledger;
+	const http::Routes routes(std::move(deps));
+	const auto local = [](ServerRequest r) {
+		r.remote_address = "127.0.0.1";
+		return r;
+	};
+	const auto post = [&](const http::Routes& target, const Json& body) {
+		return target.handle(local(request("POST", "/v1/federation/tasks", lapilli::json::stringify(body))));
+	};
+	const Json base{{"project", "demo"}, {"provider", "claude"}, {"data_class", "internal"}, {"untrusted_input", false}, {"brief", "直して"}};
+
+	const auto created = post(routes, base);
+	LAPILLI_CHECK_EQ(created.status, 201);
+	const Json body = body_of(created);
+	LAPILLI_CHECK(body["ok"] == true);
+	LAPILLI_CHECK(body["task"]["taskId"] == "t-1" && body["task"]["state"] == "queued" && body["task"]["stage"] == "review" && body["task"]["project"] == "demo");
+	LAPILLI_CHECK(created.body.find("直して") == std::string::npos);
+
+	const Json list = body_of(routes.handle(local(request("GET", "/v1/federation/tasks"))));
+	LAPILLI_CHECK_EQ(list["tasks"].size(), std::size_t{1});
+	LAPILLI_CHECK(list["runners"] == Json::array());
+	const auto one = routes.handle(local(request("GET", "/v1/federation/tasks/t-1")));
+	LAPILLI_CHECK_EQ(one.status, 200);
+	LAPILLI_CHECK(body_of(one)["runners"] == Json::array());
+	LAPILLI_CHECK_EQ(routes.handle(local(request("GET", "/v1/federation/tasks/nope"))).status, 404);
+
+	Json bad = base;
+	bad["data_class"] = "secret";
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	bad = base;
+	bad["extra"] = 1;
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	bad = base;
+	bad["brief"] = std::string(8001, 'x');
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	bad = base;
+	bad["brief"] = "   ";
+	LAPILLI_CHECK_EQ(post(routes, bad).status, 400);
+	LAPILLI_CHECK_EQ(routes.handle(local(request("POST", "/v1/federation/tasks", "{broken"))).status, 400);
+	LAPILLI_CHECK_EQ(post(f.routes, base).status, 503);
+	LAPILLI_CHECK(sent.empty());
+}
+
+LAPILLI_TEST("タスク台帳: loopback 以外は 403、作業の段での投入、違うメソッドは 405") {
+	Fixture f;
+	federation::TaskLedger ledger(federation::TaskLedgerDeps{
+		[](const std::string&, const federation::Frame&) { return false; }, {}, [] { return std::int64_t{1000}; },
+		[](std::string_view) { return std::string("t-1"); }, federation::kTaskLeaseMs});
+	auto deps = f.make_deps();
+	deps.tasks = &ledger;
+	const http::Routes routes(std::move(deps));
+	auto remote = request("GET", "/v1/federation/tasks");
+	remote.remote_address = "192.168.1.5";
+	LAPILLI_CHECK_EQ(routes.handle(remote).status, 403);
+	auto mapped = request("POST", "/v1/federation/tasks",
+		R"({"project":" demo ","provider":"claude","data_class":"public","untrusted_input":true,"brief":"b","stage":"work"})");
+	mapped.remote_address = "::ffff:127.0.0.1";
+	const auto created = routes.handle(mapped);
+	LAPILLI_CHECK_EQ(created.status, 201);
+	LAPILLI_CHECK(body_of(created)["task"]["stage"] == "work" && body_of(created)["task"]["project"] == "demo" && body_of(created)["task"]["untrustedInput"] == true);
+	auto del = request("DELETE", "/v1/federation/tasks/t-1");
+	del.remote_address = "127.0.0.1";
+	LAPILLI_CHECK_EQ(routes.handle(del).status, 405);
+}

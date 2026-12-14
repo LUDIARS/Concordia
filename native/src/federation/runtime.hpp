@@ -1,0 +1,72 @@
+// 連合の口と台帳を env から組み立てる (TS 版 src/federation/runtime.ts のうち管制のタスク配分の分)。
+//   CONCORDIA_FEDERATION_LISTEN=1                 口を立てる (既定は立てない)
+//   CONCORDIA_FEDERATION_LISTEN_PORT              口のポート。必須 (暗黙の既定ポートで外の面を立てない)
+//   CONCORDIA_FEDERATION_LISTEN_HOST              既定 127.0.0.1
+//   CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE=1       接続元の制限 (loopback / tailnet) を外す
+//   CONCORDIA_FEDERATION_DEDICATED_RUNNERS        組織の専用ランナーとして扱う拠点 ID (カンマ区切り)
+//   CONCORDIA_DB_PATH                             拠点の登録簿 (federation_sites) を読む DB。必須
+//   CONCORDIA_SECRET_KEY / ./concordia.secret.key トークンを復号する鍵 (TS 版と同じ鍵)。C++ 版は鍵を作らない
+// TS 版は口の設定を DB (設定画面) からも読むが、C++ 版は env だけ (計画の決定 20)。
+#pragma once
+#include "federation/listener.hpp"
+#include "federation/sites_repo.hpp"
+#include "federation/task_ledger.hpp"
+
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace concordia::federation {
+
+class FederationConfigError : public std::runtime_error {
+public:
+	using std::runtime_error::runtime_error;
+};
+
+struct FederationEnv {
+	std::string host = "127.0.0.1";
+	std::uint16_t port = 0;
+	bool allow_any_remote = false;
+	std::vector<std::string> dedicated_runner_ids;
+};
+
+using EnvLookup = std::function<std::optional<std::string>(const char* name)>;
+
+//CONCORDIA_FEDERATION_LISTEN=1 でなければ nullopt。ポートが無い・不正なら FederationConfigError
+std::optional<FederationEnv> read_federation_env(const EnvLookup& env);
+
+class FederationRuntime {
+public:
+	FederationRuntime(FederationEnv env, std::unique_ptr<SitesRepo> sites, std::function<void(const std::string&)> log, std::string hq_version);
+	~FederationRuntime();
+	FederationRuntime(const FederationRuntime&) = delete;
+	FederationRuntime& operator=(const FederationRuntime&) = delete;
+
+	//口を開き、期限切れの見回り (5 秒ごと) を始める。実際のポートを返す
+	std::uint16_t start();
+	void stop();
+	TaskLedger& ledger() { return *ledger_; }
+
+private:
+	FederationEnv env_;
+	std::unique_ptr<SitesRepo> sites_;
+	std::function<void(const std::string&)> log_;
+	std::unique_ptr<FederationListener> listener_;
+	std::unique_ptr<TaskLedger> ledger_;
+	std::thread ticker_;
+	std::mutex tick_mutex_;
+	std::condition_variable tick_cv_;
+	bool stopping_ = false;
+	bool started_ = false;
+};
+
+//env から組み立てる。口を立てないなら nullptr。設定・鍵・DB の不備は FederationConfigError
+std::unique_ptr<FederationRuntime> create_federation_runtime(const EnvLookup& env, std::function<void(const std::string&)> log,
+	std::string hq_version, const std::string& key_file);
+
+} // namespace concordia::federation

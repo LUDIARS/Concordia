@@ -1,6 +1,8 @@
 #include "http/routes.hpp"
 
 #include "app/health.hpp"
+#include "federation/task_json.hpp"
+#include "federation/transport_policy.hpp"
 #include "gen5/status_json.hpp"
 
 #include <lapilli/crypto.hpp>
@@ -115,6 +117,9 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request);
 	}
+	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
+		return federation_tasks(request);
+	}
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)
 			? (read ? gen5_status(request) : error(405, "method_not_allowed"))
@@ -123,6 +128,44 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 		return response;
 	}
 	return error(404, "not_found");
+}
+
+ServerResponse Routes::federation_tasks(const ServerRequest& request) const {
+	//人の認証 (P5) が入るまでは、管理の口と同じく loopback の内側だけを信じる
+	if (!federation::is_loopback_address(request.remote_address)) return error(403, "loopback_only");
+	const bool read = request.method == "GET" || request.method == "HEAD";
+	const bool collection = request.path == "/v1/federation/tasks";
+	std::string id;
+	if (!collection) {
+		id = request.path.substr(std::string_view("/v1/federation/tasks/").size());
+		if (id.empty() || id.find('/') != std::string::npos) return error(404, "not_found");
+	}
+	if (collection ? (!read && request.method != "POST") : !read) return error(405, "method_not_allowed");
+	if (deps_.tasks == nullptr) return error(503, "task ledger is unavailable");
+	ServerResponse response;
+	if (collection && request.method == "POST") {
+		auto parsed = federation::parse_submit_task(request.body);
+		if (!parsed.input) {
+			response = ServerResponse::json(400, lapilli::json::stringify(Json{{"error", "invalid_body"}, {"detail", parsed.detail}}));
+		} else {
+			const auto task = deps_.tasks->submit(*parsed.input);
+			response = ServerResponse::json(201, lapilli::json::stringify(Json{{"ok", true}, {"task", federation::task_view_json(task)}}));
+		}
+	} else if (collection) {
+		Json tasks = Json::array();
+		for (const auto& task : deps_.tasks->list()) tasks.push_back(federation::task_view_json(task));
+		Json runners = Json::array();
+		for (const auto& runner : deps_.tasks->runners()) runners.push_back(federation::runner_view_json(runner));
+		response = ServerResponse::json(200, lapilli::json::stringify(Json{{"tasks", tasks}, {"runners", runners}}));
+	} else {
+		const auto task = deps_.tasks->get(id);
+		if (!task) return error(404, "task_not_found");
+		const auto pending = task->state == federation::AssignmentState::Queued ? deps_.tasks->pending_reasons(*task) : std::vector<federation::PendingReason>{};
+		response = ServerResponse::json(200, lapilli::json::stringify(Json{{"task", federation::task_view_json(*task)},
+			{"runners", federation::pending_reasons_json(pending)}}));
+	}
+	lapilli::http::set_header(response.headers, "cache-control", "no-store");
+	return response;
 }
 
 ServerResponse Routes::gen5_status(const ServerRequest& request) const {

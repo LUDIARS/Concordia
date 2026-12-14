@@ -6,6 +6,7 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "federation/runtime.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
 #include "gen5/project_config.hpp"
@@ -24,6 +25,7 @@
 #include <lapilli/http/server.hpp>
 #include <lapilli/text.hpp>
 
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -137,6 +139,17 @@ int main() {
 	}
 
 	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+
+	//連合の口とタスクの台帳 (計画の決定 19・20)。CONCORDIA_FEDERATION_LISTEN=1 のときだけ立てる
+	//  拠点の登録とトークンの発行は TS 版の管理 API のまま。同じ拠点を TS 版の口と取り合わない
+	std::unique_ptr<federation::FederationRuntime> federation_runtime;
+	try {
+		federation_runtime = federation::create_federation_runtime([&env](const char* name) { return env.get(name); }, log,
+			"concordia-native/0.1.0", (std::filesystem::current_path() / "concordia.secret.key").string());
+	} catch (const federation::FederationConfigError& error) {
+		std::cerr << "concordia: federation: " << error.what() << "\n";
+		return 2;
+	}
 	hub::NullCardSink null_cards;
 	std::unique_ptr<hub::DbCardSink> db_cards;
 	if (card_repo) db_cards = std::make_unique<hub::DbCardSink>(*card_repo, shared::now_ms, shared::random_uuid, log);
@@ -171,6 +184,7 @@ int main() {
 	deps.hub_services = hub_config.services.size();
 	deps.cards = card_repo.get();
 	deps.gen5 = gen5_status.get();
+	deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -189,10 +203,20 @@ int main() {
 		std::cerr << "concordia: " << error.what() << "\n";
 		return 1;
 	}
+	if (federation_runtime) {
+		try {
+			const auto bound = federation_runtime->start();
+			std::cerr << "concordia: federation listener on port " << bound << " (task distribution only)\n";
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 1;
+		}
+	}
 	server.stop_on_signals();
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
 	server.run();
+	if (federation_runtime) federation_runtime->stop();
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	lane.stop();

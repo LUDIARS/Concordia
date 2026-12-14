@@ -42,6 +42,7 @@ add_library(concordia_core STATIC
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
 	src/shared/repo_origin.cpp
+	src/shared/secret_box.cpp
 	src/management/event_log.cpp
 	src/control_cards/schema.cpp
 	src/control_cards/repository.cpp
@@ -73,6 +74,11 @@ add_library(concordia_core STATIC
 	src/federation/task_policy.cpp
 	src/federation/protocol.cpp
 	src/federation/task_ledger.cpp
+	src/federation/transport_policy.cpp
+	src/federation/sites_repo.cpp
+	src/federation/listener.cpp
+	src/federation/task_json.cpp
+	src/federation/runtime.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -82,7 +88,7 @@ add_library(concordia_core STATIC
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite)
+target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite PRIVATE lapilli_boost)
 concordia_configure_target(concordia_core)
 
 add_executable(concordia src/main.cpp)
@@ -120,6 +126,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		federation_policy
 		federation_protocol
 		federation_ledger
+		federation_listener
+		secret_box
 		mesh
 		projection
 		routes
@@ -130,4 +138,6 @@ if(CONCORDIA_NATIVE_TESTS)
 		concordia_configure_target(concordia_test_${name})
 		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
 	endforeach()
+	#連合の口のテストは Beast の WebSocket を拠点の側として使う
+	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
 endif()

@@ -1,0 +1,106 @@
+#include "notify/discord_interactions.hpp"
+
+namespace concordia::notify {
+
+using lapilli::json::Json;
+
+namespace {
+
+std::optional<std::string> text_at(const Json& object, const char* key) {
+	if (!object.is_object()) return std::nullopt;
+	const auto it = object.find(key);
+	if (it == object.end() || !it->is_string()) return std::nullopt;
+	return it->get<std::string>();
+}
+
+} // namespace
+
+std::optional<InteractionContext> parse_command_interaction(const Json& data) {
+	if (!data.is_object()) return std::nullopt;
+	const auto type = data.find("type");
+	if (type == data.end() || !type->is_number_integer() || type->get<int>() != 2) return std::nullopt;
+	InteractionContext context;
+	const auto id = text_at(data, "id");
+	const auto token = text_at(data, "token");
+	const auto application = text_at(data, "application_id");
+	const auto channel = text_at(data, "channel_id");
+	if (!id || !is_snowflake(*id) || !token || token->empty() || !application || !is_snowflake(*application)) return std::nullopt;
+	context.id = *id;
+	context.token = *token;
+	context.application_id = *application;
+	context.channel_id = channel.value_or("");
+	context.guild_id = text_at(data, "guild_id");
+	//ギルドの中では member.user、DM では user
+	std::optional<std::string> user;
+	if (const auto member = data.find("member"); member != data.end() && member->is_object() && member->contains("user")) {
+		user = text_at(member->at("user"), "id");
+	} else if (const auto u = data.find("user"); u != data.end()) {
+		user = text_at(*u, "id");
+	}
+	if (!user || !is_snowflake(*user)) return std::nullopt;
+	context.user_id = *user;
+	const auto body = data.find("data");
+	if (body == data.end() || !body->is_object()) return std::nullopt;
+	const auto name = text_at(*body, "name");
+	if (!name || name->empty()) return std::nullopt;
+	context.command = *name;
+	if (const auto options = body->find("options"); options != body->end() && options->is_array()) context.options = *options;
+	return context;
+}
+
+InteractionRouter::InteractionRouter(std::vector<SlashCommand> commands, std::string guild_id, const DiscordRest& rest,
+	std::function<void(const std::string&)> warn)
+	: commands_(std::move(commands)), guild_id_(std::move(guild_id)), rest_(rest), warn_(std::move(warn)) {}
+
+InteractionReply InteractionRouter::decide(const InteractionContext& context) const {
+	if (!context.guild_id || *context.guild_id != guild_id_) return {std::string(kInteractionOutsideGuild), true};
+	for (const auto& command : commands_) {
+		if (command.name != context.command) continue;
+		try {
+			return command.run(context);
+		} catch (const std::exception& error) {
+			warn_("discord command /" + command.name + " failed: " + error.what());
+			return {std::string(kInteractionFailed), true};
+		}
+	}
+	return {std::string(kInteractionUnknownCommand), true};
+}
+
+void InteractionRouter::handle(const Json& data) const {
+	const auto context = parse_command_interaction(data);
+	if (!context) return;
+	const auto reply = decide(*context);
+	Json body = Json::object();
+	body["type"] = 4;	//CHANNEL_MESSAGE_WITH_SOURCE
+	Json message = Json::object();
+	message["content"] = reply.content;
+	if (reply.ephemeral) message["flags"] = 64;
+	Json allowed = Json::object();
+	allowed["parse"] = Json::array();
+	message["allowed_mentions"] = std::move(allowed);
+	body["data"] = std::move(message);
+	const auto sent = rest_.call("POST", "/interactions/" + context->id + "/" + context->token + "/callback", body);
+	if (!sent.ok) warn_("discord interaction /" + context->command + " reply failed: " + sent.error);
+}
+
+Json InteractionRouter::definitions() const {
+	Json out = Json::array();
+	for (const auto& command : commands_) {
+		Json item = Json::object();
+		item["name"] = command.name;
+		item["description"] = command.description;
+		item["type"] = 1;
+		if (!command.options.empty()) item["options"] = command.options;
+		out.push_back(std::move(item));
+	}
+	return out;
+}
+
+bool InteractionRouter::register_commands(const std::string& application_id) const {
+	if (!is_snowflake(application_id) || !is_snowflake(guild_id_)) return false;
+	const auto sent = rest_.call("PUT", "/applications/" + application_id + "/guilds/" + guild_id_ + "/commands", definitions());
+	if (!sent.ok) warn_("discord command registration failed: " + sent.error);
+	return sent.ok;
+}
+
+} // namespace concordia::notify

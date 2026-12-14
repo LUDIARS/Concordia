@@ -1,5 +1,6 @@
 #include "notify/discord_rest.hpp"
 
+#include "notify/discord_gateway.hpp"
 #include "shared/text.hpp"
 
 #include <lapilli/json.hpp>
@@ -42,6 +43,19 @@ std::optional<DiscordNotifyConfig> read_discord_notify_env(const std::function<s
 	if (const auto status = trimmed("CONCORDIA_DISCORD_STATUS_CHANNEL_ID"); !status.empty()) {
 		if (!is_snowflake(status)) throw std::invalid_argument("CONCORDIA_DISCORD_STATUS_CHANNEL_ID must be a Discord channel id");
 		config.status_channel_id = status;
+	}
+	if (trimmed("CONCORDIA_DISCORD_GATEWAY") == "1") {
+		config.gateway = true;
+		const auto guild = trimmed("CONCORDIA_DISCORD_GUILD_ID");
+		if (!is_snowflake(guild)) throw std::invalid_argument("CONCORDIA_DISCORD_GATEWAY=1 requires CONCORDIA_DISCORD_GUILD_ID (a Discord guild id)");
+		config.guild_id = guild;
+		config.gateway_url = trimmed("CONCORDIA_DISCORD_GATEWAY_URL");
+		if (!config.gateway_url.empty() && !usable_gateway_url(config.gateway_url)) {
+			throw std::invalid_argument("CONCORDIA_DISCORD_GATEWAY_URL must be wss:// or ws://127.0.0.1:<port> (tests)");
+		}
+		config.register_commands = trimmed("CONCORDIA_DISCORD_REGISTER_COMMANDS") == "1";
+	} else if (trimmed("CONCORDIA_DISCORD_REGISTER_COMMANDS") == "1") {
+		throw std::invalid_argument("CONCORDIA_DISCORD_REGISTER_COMMANDS=1 needs CONCORDIA_DISCORD_GATEWAY=1");
 	}
 	const auto base = trimmed("CONCORDIA_DISCORD_API_BASE");
 	if (!base.empty()) {

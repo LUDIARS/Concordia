@@ -95,6 +95,12 @@ struct DiscordNotifyConfig {
 	std::string control_channel_id;
 	//サービスの稼働の表を置くチャンネル (CONCORDIA_DISCORD_STATUS_CHANNEL_ID、任意)
 	std::optional<std::string> status_channel_id;
+	//Gateway につなぎ slash コマンドに答える (CONCORDIA_DISCORD_GATEWAY=1)。同じ Bot のトークンで TS 版も動いていると
+	//両方が答えてしまうので、入れ替え (P10) までは明示したときだけ
+	bool gateway = false;
+	std::string gateway_url;	//CONCORDIA_DISCORD_GATEWAY_URL (試験用。既定は Discord の wss)
+	std::optional<std::string> guild_id;	//CONCORDIA_DISCORD_GUILD_ID (Gateway のとき要る)
+	bool register_commands = false;	//CONCORDIA_DISCORD_REGISTER_COMMANDS=1 (ギルドのコマンドを丸ごと置き換える)
 };
 
 //CONCORDIA_DISCORD_ENABLED=1 でなければ nullopt。1 なのにトークンか管制チャンネルが無い・形が違えば std::invalid_argument

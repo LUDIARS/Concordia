@@ -46,6 +46,10 @@ add_library(concordia_core STATIC
 	src/notify/discord_rest.cpp
 	src/notify/discord_config.cpp
 	src/notify/status_channel.cpp
+	src/notify/discord_gateway_session.cpp
+	src/notify/discord_gateway.cpp
+	src/notify/discord_interactions.cpp
+	src/notify/discord_commands.cpp
 	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
 	src/management/event_log.cpp
@@ -166,6 +170,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		nexus_intake
 		reminders
 		status_channel
+		discord_gateway
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -177,4 +182,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
 	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
+	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
+	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
 endif()

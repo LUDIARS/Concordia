@@ -10,6 +10,9 @@
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
 #include "notify/discord_config.hpp"
+#include "notify/discord_commands.hpp"
+#include "notify/discord_gateway.hpp"
+#include "notify/discord_interactions.hpp"
 #include "notify/discord_rest.hpp"
 #include "notify/status_channel.hpp"
 #include "service_status/client.hpp"
@@ -358,6 +361,54 @@ int main() {
 			warn, true);
 		std::cerr << "concordia: service status goes to the Discord status channel\n";
 	}
+	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
+	std::unique_ptr<notify::InteractionRouter> interactions;
+	std::unique_ptr<http::SlowLane> interaction_lane;
+	std::unique_ptr<notify::DiscordGateway> gateway;
+	if (discord_notify && discord_notify->gateway) {
+		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		auto* cards_for_stat = card_repo.get();
+		const std::string mode_label = config::mode_name(mode.mode);
+		std::vector<notify::SlashCommand> commands{notify::budget_command(),
+			notify::stat_command([&board, cards_for_stat, mode_label] {
+				notify::StatInputs inputs;
+				inputs.mode = mode_label;
+				//誰でもない人として読む (持ち主の付いたものは出さない)
+				inputs.hub = board.snapshot(hub::Viewer{}, shared::now_ms());
+				if (cards_for_stat) {
+					std::size_t shared_cards = 0;
+					for (const auto& card : cards_for_stat->list_open()) {
+						if (!card.owner_user_id) ++shared_cards;
+					}
+					inputs.open_cards = shared_cards;
+				}
+				return inputs;
+			})};
+		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
+		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
+		notify::DiscordGatewayOptions options;
+		if (!discord_notify->gateway_url.empty()) options.url = discord_notify->gateway_url;
+		options.token = discord_notify->rest.token;
+		options.warn = warn;
+		auto* router = interactions.get();
+		auto* lane_ptr = interaction_lane.get();
+		options.on_dispatch = [router, lane_ptr, warn](const notify::GatewayDispatch& dispatch) {
+			if (dispatch.type != "INTERACTION_CREATE") return;
+			if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
+		};
+		if (discord_notify->register_commands) {
+			auto registered = std::make_shared<std::atomic<bool>>(false);
+			options.on_ready = [router, lane_ptr, registered](const std::string& application_id) {
+				if (registered->exchange(true)) return;
+				lane_ptr->post([router, application_id, registered] {
+					if (!router->register_commands(application_id)) *registered = false;
+				});
+			};
+		}
+		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
+		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat" <<
+			(discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -398,7 +449,10 @@ int main() {
 	if (gen5_driver) gen5_driver->start();
 	if (reminders) reminders->start();
 	if (status_channel) status_channel->start();
+	if (gateway) gateway->start();
 	server.run();
+	if (gateway) gateway->stop();
+	if (interaction_lane) interaction_lane->stop();
 	if (status_channel) status_channel->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();

@@ -5,9 +5,13 @@
 //   - /projects・/project-code list: project code の登録簿 (計画の決定 37、P7a)。TS 版と同じ文と埋め込み。
 //     TS 版は自分の /v1/project-codes を HTTP で読んだが、C++ 版は同じ登録簿を直に読む。
 //     /project-code add (登録) は書き込みなので P8 まで登録せず、届いても「このコマンドは今の Concordia にはありません。」と答える
-// 他の残すコマンド (/bug・/confirm・/prs・/rv-prs・/team-goal・/team-role) は、読む口を P7 で移すときに足す。
+//   - /prs・/rv-prs: GitHub PR のキューと Revisor local PR の一覧 (計画の決定 40、P7d)。TS 版と同じ文。
+//     TS 版は自分の /v1/prs/digest・/v1/prs/revisor/digest を HTTP で読んだが、C++ 版は同じ口を手元で呼ぶ。
+//     どちらも TS 版と同じく先に「考え中」を返してから答える (defer)
+// 他の残すコマンド (/bug・/confirm・/team-goal・/team-role) は、読む口を P7 で移すときに足す。
 #pragma once
 #include "notify/discord_interactions.hpp"
+#include "pr/commands.hpp"
 #include "projects/registry.hpp"
 
 #include <lapilli/json.hpp>
@@ -43,5 +47,9 @@ InteractionReply render_project_code_list(const ProjectRowsReader& read);
 
 SlashCommand projects_command(ProjectRowsReader read);
 SlashCommand project_code_command(ProjectRowsReader read);
+
+//TS 版 discord/commands/prs.ts・rv-prs.ts
+SlashCommand prs_command(pr::LocalGet get);
+SlashCommand rv_prs_command(pr::LocalGet get);
 
 } // namespace concordia::notify

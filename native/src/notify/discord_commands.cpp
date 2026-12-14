@@ -186,4 +186,43 @@ SlashCommand project_code_command(ProjectRowsReader read) {
 	return command;
 }
 
+SlashCommand prs_command(pr::LocalGet get) {
+	SlashCommand command;
+	command.name = "prs";
+	command.description = "GitHub PR のキューを表示する — Revisor local PR は /rv-prs (通常「PR」はそちら)";
+	command.defer = true;
+	command.run = [get = std::move(get)](const InteractionContext&) {
+		return InteractionReply{pr::prs_command_reply(get), true, Json::array()};
+	};
+	return command;
+}
+
+SlashCommand rv_prs_command(pr::LocalGet get) {
+	SlashCommand command;
+	command.name = "rv-prs";
+	command.description = "Revisor local PR の一覧 — LUDIARS で「PR」は原則こちら (GitHub PR は /prs)";
+	Json repository = Json::object();
+	repository["type"] = 3;	//STRING
+	repository["name"] = "repository";
+	repository["description"] = "owner/repo で絞り込む (例 LUDIARS/Concordia)";
+	repository["required"] = false;
+	command.options = Json::array({std::move(repository)});
+	command.defer = true;
+	command.run = [get = std::move(get)](const InteractionContext& context) {
+		std::string value;
+		if (context.options.is_array()) {
+			for (const auto& option : context.options) {
+				if (!option.is_object()) continue;
+				const auto name = option.find("name");
+				const auto given = option.find("value");
+				if (name != option.end() && name->is_string() && name->get<std::string>() == "repository" && given != option.end() && given->is_string()) {
+					value = given->get<std::string>();
+				}
+			}
+		}
+		return InteractionReply{pr::rv_prs_command_reply(get, value), true, Json::array()};
+	};
+	return command;
+}
+
 } // namespace concordia::notify

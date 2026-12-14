@@ -135,6 +135,17 @@ add_library(concordia_core STATIC
 	src/projects/resolver.cpp
 	src/http/project_code_routes.cpp
 	src/http/taskflow_routes.cpp
+	src/pr/normalize.cpp
+	src/pr/records.cpp
+	src/pr/queue.cpp
+	src/pr/gh.cpp
+	src/pr/sync.cpp
+	src/pr/revisor.cpp
+	src/pr/local_listing.cpp
+	src/pr/revisor_config.cpp
+	src/pr/channel.cpp
+	src/pr/commands.cpp
+	src/http/pr_routes.cpp
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
@@ -245,6 +256,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		gen5_actio
 		taskflow
 		taskflow_routes
+		pr
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

@@ -66,18 +66,47 @@ InteractionReply InteractionRouter::decide(const InteractionContext& context) co
 	return {std::string(kInteractionUnknownCommand), true};
 }
 
+bool InteractionRouter::deferred(const InteractionContext& context) const {
+	if (!context.guild_id || *context.guild_id != guild_id_) return false;
+	for (const auto& command : commands_) {
+		if (command.name == context.command) return command.defer;
+	}
+	return false;
+}
+
 void InteractionRouter::handle(const Json& data) const {
 	const auto context = parse_command_interaction(data);
 	if (!context) return;
+	const bool defer = deferred(*context) && is_snowflake(context->application_id);
+	if (defer) {
+		//DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE。本人にだけ見せる「考え中」
+		Json body = Json::object();
+		body["type"] = 5;
+		Json flags = Json::object();
+		flags["flags"] = 64;
+		body["data"] = std::move(flags);
+		const auto sent = rest_.call("POST", "/interactions/" + context->id + "/" + context->token + "/callback", body);
+		if (!sent.ok) {
+			warn_("discord interaction /" + context->command + " defer failed: " + sent.error);
+			return;
+		}
+	}
 	const auto reply = decide(*context);
-	Json body = Json::object();
-	body["type"] = 4;	//CHANNEL_MESSAGE_WITH_SOURCE
 	Json message = Json::object();
 	if (!reply.content.empty() || reply.embeds.empty()) message["content"] = reply.content;
 	if (!reply.embeds.empty()) message["embeds"] = reply.embeds;
-	if (reply.ephemeral) message["flags"] = 64;
 	Json allowed = Json::object();
 	allowed["parse"] = Json::array();
+	if (defer) {
+		//見せる範囲は考え中のときに決まっている (ephemeral)
+		message["allowed_mentions"] = std::move(allowed);
+		const auto sent = rest_.call("PATCH", "/webhooks/" + context->application_id + "/" + context->token + "/messages/@original", message);
+		if (!sent.ok) warn_("discord interaction /" + context->command + " reply failed: " + sent.error);
+		return;
+	}
+	Json body = Json::object();
+	body["type"] = 4;	//CHANNEL_MESSAGE_WITH_SOURCE
+	if (reply.ephemeral) message["flags"] = 64;
 	message["allowed_mentions"] = std::move(allowed);
 	body["data"] = std::move(message);
 	const auto sent = rest_.call("POST", "/interactions/" + context->id + "/" + context->token + "/callback", body);

@@ -3,7 +3,8 @@
 //   - 残すのは stat / prs / help だけ。spawn・end・rename・/co-spawn はセッションのためのもの (決定 28 の B) で、C++ 版の Cc には無い
 //   - stat: TS 版はセッションの集計 (/v1/stat) だったが、C++ 版の Cc はセッションを持たないので、Discord の /stat (決定 30) と同じく
 //     Hub のサービスの数え上げと共有の開いた管制カードの数を出す。持ち主の付いたものは出さない
-//   - prs: TS 版の読む口 (/v1/prs/digest) は PR の一覧を移す P7 までは C++ 版に無いので、まだ使えないと答える
+//   - prs (と pr): TS 版と同じく /v1/prs/digest の Markdown を返す (計画の決定 40、P7d)。C++ 版は同じ口を手元で呼ぶ (read_prs)。
+//     read_prs が無い構成 (試験) では、まだ使えないと答える
 //   - 答えは TS 版と同じく ack の payload で、本人にだけ見せる (response_type: ephemeral)。response_url は使わない
 //   - C++ 版の追加: Bot のワークスペース (auth.test の team_id) の外と、Hub のチャンネルの外からは断る (Discord のギルドの外と同じ考え)
 // 本文 (利用者の打った文) はログに出さない。返す文は text::neutralize を通し、誰も呼ばない。
@@ -36,6 +37,7 @@ struct SlashDeps {
 	//Bot のワークスペース (分からなければ nullopt。そのときは断る)
 	std::function<std::optional<std::string>()> team_id;
 	std::function<notify::StatInputs()> read_stat;
+	std::function<std::string()> read_prs;	//`/concordia prs` の答え (pr::slack_prs_reply)
 	std::function<void(const std::string&)> warn;
 };
 

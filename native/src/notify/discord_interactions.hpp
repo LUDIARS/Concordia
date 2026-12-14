@@ -1,6 +1,8 @@
 // Discord の slash コマンドの受け口 (Gateway の INTERACTION_CREATE を受けて、REST で答える)。計画の決定 30、P6b。
 //   - 決めたギルド (CONCORDIA_DISCORD_GUILD_ID) の外 (DM・別のギルド) からは断る
 //   - 答えは既定で本人にだけ見せる (ephemeral)。メンションはしない
+//   - defer のコマンドは先に「考え中」(type 5) を返してから、答えを元のメッセージの編集で送る
+//     (TS 版の deferReply + editReply。外の口を読むので 3 秒に間に合わないことがある)
 //   - コマンドの登録はギルドのコマンドを丸ごと置き換える (TS 版 registerGuildCommands と同じ PUT)。
 //     TS 版のコマンドも消えるので、入れ替え (P10) までは CONCORDIA_DISCORD_REGISTER_COMMANDS=1 のときだけ行う
 // interaction の token は URL にしか載せず、ログや例外の文言には出さない。
@@ -39,6 +41,7 @@ struct SlashCommand {
 	std::string description;
 	lapilli::Json options = lapilli::Json::array();
 	std::function<InteractionReply(const InteractionContext&)> run;
+	bool defer = false;	//先に type 5 (本人にだけ見せる) を返し、答えは PATCH .../messages/@original で送る
 };
 
 //INTERACTION_CREATE の d が slash コマンド (type 2) なら読む。形が違えば nullopt
@@ -58,6 +61,8 @@ public:
 	bool register_commands(const std::string& application_id) const;
 
 private:
+	[[nodiscard]] bool deferred(const InteractionContext& context) const;
+
 	std::vector<SlashCommand> commands_;
 	std::string guild_id_;
 	const DiscordRest& rest_;

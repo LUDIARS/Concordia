@@ -385,7 +385,7 @@ LAPILLI_TEST("slash: stat は Hub のサービスと共有の開いたカード�
 	LAPILLI_CHECK(contains(decide_slash(no_db, envelope("STAT")), "開いている管制カード: (DB なし)"));
 }
 
-LAPILLI_TEST("slash: help・prs (まだ無い)・セッションのコマンド (C++ 版に無い)・知らないサブコマンド") {
+LAPILLI_TEST("slash: help・prs (read_prs の有無)・セッションのコマンド (C++ 版に無い)・知らないサブコマンド") {
 	const auto help = decide_slash(slash_deps(), envelope(""));
 	LAPILLI_CHECK(contains(help, "/concordia stat") && contains(help, "/concordia prs") && contains(help, "/concordia help"));
 	LAPILLI_CHECK(!contains(help, "spawn"));
@@ -393,6 +393,12 @@ LAPILLI_TEST("slash: help・prs (まだ無い)・セッションのコマンド 
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("prs")), std::string(kSlashPrsUnavailable));
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("pr")), std::string(kSlashPrsUnavailable));
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("", "/co-prs")), std::string(kSlashPrsUnavailable));
+	//read_prs があればその答え (neutralize を通る)。中身の文は pr_test が TS 版と突き合わせる
+	auto with_prs = slash_deps();
+	with_prs.read_prs = [] { return std::string("## PR Queue\n- active 0 件"); };
+	LAPILLI_CHECK_EQ(decide_slash(with_prs, envelope("prs")), std::string("## PR Queue\n- active 0 件"));
+	LAPILLI_CHECK_EQ(decide_slash(with_prs, envelope("pr extra")), std::string("## PR Queue\n- active 0 件"));
+	LAPILLI_CHECK_EQ(decide_slash(with_prs, envelope("", "/co-prs")), std::string("## PR Queue\n- active 0 件"));
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("spawn claude")), std::string(kSlashUnknownCommand));
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("end ab12cd34")), std::string(kSlashUnknownCommand));
 	LAPILLI_CHECK_EQ(decide_slash(slash_deps(), envelope("claude", "/co-spawn")), std::string(kSlashUnknownCommand));

@@ -34,7 +34,7 @@ bool is_dropped_sub(const std::string& sub) { return sub == "spawn" || sub == "e
 std::string run_sub(const SlashDeps& deps, const SlashText& parsed) {
 	const auto& sub = parsed.sub;
 	if (sub == "stat") return slack::render_stat(deps.read_stat());
-	if (sub == "prs" || sub == "pr") return std::string(kSlashPrsUnavailable);
+	if (sub == "prs" || sub == "pr") return deps.read_prs ? deps.read_prs() : std::string(kSlashPrsUnavailable);
 	if (sub == "help" || sub.empty()) return format_help();
 	if (is_dropped_sub(sub)) return std::string(kSlashUnknownCommand);
 	//TS 版と同じく、知らないサブコマンドは打った語を添えてヘルプを返す

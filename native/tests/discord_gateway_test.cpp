@@ -331,6 +331,40 @@ LAPILLI_TEST("受け口: ギルドの外と知らないコマンドは断り、/
 	LAPILLI_CHECK(requests.size() == 1u);
 }
 
+LAPILLI_TEST("受け口: defer のコマンドは先に考え中 (type 5) を返し、答えは元のメッセージの編集で送る") {
+	std::vector<ClientRequest> requests;
+	const auto fetch = [&](const ClientRequest& r) {
+		requests.push_back(r);
+		ClientResponse ok;
+		ok.status = 200;
+		ok.body = "{}";
+		return ok;
+	};
+	DiscordRest rest(DiscordRestConfig{"https://discord.test/api/v10", "tok"}, fetch, [](auto) {});
+	SlashCommand slow;
+	slow.name = "slow";
+	slow.description = "x";
+	slow.defer = true;
+	slow.run = [](const InteractionContext&) { return InteractionReply{"<@123> @everyone の答え", true, Json::array()}; };
+	InteractionRouter router({slow}, kGuild, rest, [](const std::string&) {});
+	router.handle(interaction("slow"));
+	LAPILLI_CHECK(requests.size() == 2u);
+	LAPILLI_CHECK(requests[0].method == "POST" && contains(requests[0].url, "/interactions/444444444444444444/itoken-secret/callback"));
+	const auto first = lapilli::json::parse(requests[0].body);
+	LAPILLI_CHECK(first["type"] == 5);
+	LAPILLI_CHECK(first["data"]["flags"] == 64);
+	LAPILLI_CHECK(requests[1].method == "PATCH");
+	LAPILLI_CHECK(contains(requests[1].url, "/webhooks/222222222222222222/itoken-secret/messages/@original"));
+	const auto edit = lapilli::json::parse(requests[1].body);
+	LAPILLI_CHECK(edit["content"] == "<@123> @everyone の答え");
+	LAPILLI_CHECK(edit["allowed_mentions"]["parse"] == Json::array());
+	//ギルドの外は defer せず、その場で断る
+	requests.clear();
+	router.handle(interaction("slow", std::nullopt));
+	LAPILLI_CHECK(requests.size() == 1u);
+	LAPILLI_CHECK(lapilli::json::parse(requests[0].body)["type"] == 4);
+}
+
 LAPILLI_TEST("登録はギルドのコマンドを PUT で置き換える") {
 	std::vector<ClientRequest> requests;
 	const auto fetch = [&](const ClientRequest& r) {

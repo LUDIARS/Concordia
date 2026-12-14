@@ -8,6 +8,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const STUB = "concordia-parity-stub:";
+// register の data に { zod: true } を渡したときだけ、"zod" を zod-lite.mjs (動く代わり) にする (actio.mjs)。
+// 渡さなければ今まで通り何でも通す代わり (project_codes.mjs の期待値は変わらない)
+let workingZod = false;
+
+export async function initialize(data) {
+  workingZod = data?.zod === true;
+}
 
 export async function resolve(specifier, context, next) {
   if (specifier.startsWith("node:") || specifier.startsWith("data:")) return next(specifier, context);
@@ -69,6 +76,9 @@ const WORKING = {
 export async function load(url, context, next) {
   if (!url.startsWith(STUB)) return next(url, context);
   const [name, parent] = url.slice(STUB.length).split("#").map(decodeURIComponent);
+  if (name === "zod" && workingZod) {
+    return { format: "module", source: readFileSync(new URL("./zod-lite.mjs", import.meta.url), "utf8"), shortCircuit: true };
+  }
   const working = WORKING[name] ?? "";
   const exports = importedNames(parent, name)
     .filter((n) => !new RegExp(`export class ${n}\\b`).test(working))

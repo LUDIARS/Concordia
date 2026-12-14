@@ -78,7 +78,7 @@ public:
 	virtual ActioTasks open_tasks(const std::string& project_code, const std::string& project_name) const = 0;
 };
 
-//Actio の読み取り (Actio の認証と紐付け) は P4 で C++ 版に入る。それまでは読めないと答える (空の成功にしない)
+//読めないと答えるだけの Actio の源 (テスト用)。本物は gen5/actio_tasks.hpp の ActioGen5Tasks (計画の決定 38)
 class UnavailableActio final : public ActioTaskSource {
 public:
 	ActioTasks open_tasks(const std::string&, const std::string&) const override {

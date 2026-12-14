@@ -2,8 +2,10 @@
 // CONCORDIA_GEN5_PROJECTS が空なら作らない (他のプロジェクトに影響しない)。
 // 変更列は seq で見張る (起動したときの最後の seq より後を、間隔ごとに読む)。TS 版の購読と同じく、起動前の記録は拾わない。
 // 記録とジョブを積む。配分の口 (tasks) があれば実装のジョブを台帳へ出す (計画の決定 21)。
-// 提案・採用・再試遊のジョブの手はまだ無く、それらは pending のまま残る。
+// Actio の口 (actio) があれば採用のジョブで Actio にタスクを作る (計画の決定 38)。
+// 提案・再試遊のジョブの手はまだ無く (LLM・試遊の起動)、それらは pending のまま残る。
 #pragma once
+#include "gen5/adoption_job.hpp"
 #include "gen5/driver.hpp"
 #include "gen5/driver_adapters.hpp"
 #include "gen5/implement_job.hpp"
@@ -25,6 +27,7 @@ struct DriverRuntimeOptions {
 	ProjectsConfig config;
 	std::map<JobKind, JobHandler> handlers;	//テストや後の段で足す手
 	TaskDistributor* tasks = nullptr;	//あれば実装のジョブを配分に出す (連合の口があるときだけ)
+	ActioTaskWriter* actio = nullptr;	//あれば採用のジョブで Actio にタスクを作る
 	std::function<std::int64_t()> now;
 	std::function<void(const std::string&)> warn;
 	std::chrono::milliseconds poll_interval{2000};
@@ -62,6 +65,7 @@ private:
 	std::unique_ptr<EventLogWriter> writer_;
 	std::unique_ptr<StageTracker> tracker_;
 	std::unique_ptr<ImplementJob> implement_;
+	std::unique_ptr<AdoptionJob> adoption_;
 	std::unique_ptr<JobRunner> runner_;
 	std::unique_ptr<Driver> driver_;
 	std::int64_t cursor_ = 0;

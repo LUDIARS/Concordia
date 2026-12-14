@@ -68,6 +68,26 @@ public:
 	virtual std::optional<ObservedEvent> find_event(const std::string& event_key) const = 0;
 };
 
+//採用から Actio のタスクを作る口 (TS 版 Gen5ActioTaskWriter)。届かないときだけ retryable
+struct ActioTaskInput {
+	std::string source_ref;
+	std::string title;
+	std::string description;
+};
+
+struct ActioTaskResult {
+	bool ok = false;
+	std::string task_id;	//ok のとき
+	bool retryable = false;	//ok でないとき
+	std::string reason;	//ok でないとき (外へ出してよい固定の文)
+};
+
+class ActioTaskWriter {
+public:
+	virtual ~ActioTaskWriter() = default;
+	virtual ActioTaskResult create(const EnabledProject& project, const ActioTaskInput& input) = 0;
+};
+
 enum class JobState { Pending, Running, Done, Failed };
 
 const char* job_kind_name(JobKind kind);

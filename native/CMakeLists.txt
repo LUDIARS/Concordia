@@ -75,6 +75,16 @@ add_library(concordia_core STATIC
 	src/gen5/excubitor_services.cpp
 	src/excubitor/client.cpp
 	src/excubitor/service_port.cpp
+	src/actio/failure.cpp
+	src/actio/binding.cpp
+	src/actio/acting_for.cpp
+	src/actio/task_pages.cpp
+	src/actio/transport.cpp
+	src/actio/task_client.cpp
+	src/actio/runtime.cpp
+	src/gen5/actio_tasks.cpp
+	src/gen5/adoption_job.cpp
+	src/gen5/conflux_client.cpp
 	src/gen5/project_config.cpp
 	src/gen5/job_store.cpp
 	src/gen5/job_runner.cpp
@@ -223,6 +233,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		slack
 		projects
 		excubitor
+		actio
+		gen5_actio
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

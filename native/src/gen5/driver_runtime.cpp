@@ -32,6 +32,12 @@ DriverRuntime::DriverRuntime(DriverRuntimeOptions options)
 			return implement_->run(job, project);
 		};
 	}
+	if (options_.actio && !handlers.contains(JobKind::Adoption)) {
+		adoption_ = std::make_unique<AdoptionJob>(AdoptionJobDeps{ledger_.get(), writer_.get(), options_.actio});
+		handlers[JobKind::Adoption] = [this](const Job& job, const EnabledProject& project, const std::atomic<bool>&) {
+			return adoption_->run(job, project);
+		};
+	}
 	runner_ = std::make_unique<JobRunner>(JobRunnerDeps{jobs_.get(), projects_.get(), std::move(handlers), options_.now, options_.warn,
 		options_.job_interval});
 	driver_ = std::make_unique<Driver>(DriverDeps{projects_.get(), tracker_.get(), writer_.get(), jobs_.get(), options_.now,

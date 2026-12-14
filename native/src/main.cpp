@@ -24,6 +24,9 @@
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
 #include "projects/registry.hpp"
+#include "actio/runtime.hpp"
+#include "gen5/actio_tasks.hpp"
+#include "gen5/conflux_client.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
 #include "gen5/project_config.hpp"
@@ -52,6 +55,7 @@
 #include <lapilli/http/server.hpp>
 #include <lapilli/text.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <algorithm>
@@ -170,15 +174,46 @@ int main() {
 			return 2;
 		}
 	}
-	const gen5::ExcubitorServices gen5_services(excubitor::excubitor_base_url([&env](const char* name) { return env.get(name); }));
-	const gen5::UnavailableActio gen5_actio;
+	const auto excubitor_base = excubitor::excubitor_base_url([&env](const char* name) { return env.get(name); });
+	const gen5::ExcubitorServices gen5_services(excubitor_base);
+	//Actio の口 (計画の決定 38)。使うのは Gen5 (状態の源・採用のジョブ) だけなので、Gen5 の DB があるときだけ組み立てる。
+	//  TS 版と同じく設定が無くてもローカルの Actio を登録から見つける。
+	//  紐付けの設定 (CONCORDIA_ACTIO_TASK_BINDINGS / EXCUBITOR_SERVICE_CONFIG_JSON) が壊れていれば起動しない
+	const auto raw_env = [](const char* name) -> std::optional<std::string> {
+		if (const char* value = std::getenv(name)) return std::string(value);
+		return std::nullopt;
+	};
+	const excubitor::ExcubitorClient actio_excubitor(excubitor_base);
+	std::unique_ptr<actio::Runtime> actio_runtime;
+	std::unique_ptr<gen5::ActioGen5Tasks> gen5_actio;
+	if (gen5_store) {
+		try {
+			actio::RuntimeOptions actio_options;
+			actio_options.env = raw_env;
+			actio_options.excubitor = &actio_excubitor;
+			auto* codes_repo = project_codes.get();
+			actio_options.repositories = [codes_repo] {
+				std::vector<actio::RepositoryProject> out;
+				if (!codes_repo) return out;
+				for (const auto& row : codes_repo->list()) out.push_back(actio::RepositoryProject{row.code, row.project, row.repo_path});
+				return out;
+			};
+			actio_options.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+			actio_options.warn = [](const std::string& message) { std::cerr << "concordia: actio: " << message << "\n"; };
+			actio_runtime = std::make_unique<actio::Runtime>(std::move(actio_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: actio: " << error.what() << "\n";
+			return 2;
+		}
+		gen5_actio = std::make_unique<gen5::ActioGen5Tasks>(actio_runtime->request(), actio_runtime->binding_reader());
+	}
 	std::unique_ptr<gen5::StatusService> gen5_status;
 	if (gen5_store) {
 		gen5::StatusDeps gen5_deps;
 		gen5_deps.projects = gen5_store.get();
 		gen5_deps.signals = gen5_store.get();
 		gen5_deps.services = &gen5_services;
-		gen5_deps.actio = &gen5_actio;
+		gen5_deps.actio = gen5_actio.get();
 		gen5_deps.now = shared::now_ms;
 		gen5_deps.warn = [](const char* source, gen5::SourceErrorCode code) {
 			std::cerr << "concordia: gen5 source " << source << " failed (" << gen5::source_error_code_name(code) << ")\n";
@@ -225,6 +260,7 @@ int main() {
 	//Gen5 の送り手 (記録とジョブを積む)。CONCORDIA_GEN5_PROJECTS があるときだけ動く (計画の決定 18)
 	//  連合の口があれば実装のジョブをタスク台帳へ出す (計画の決定 21)
 	//  書き込みはどちらか一方から。TS 版の Concordia が同じ DB に書いている間は設定しない
+	std::unique_ptr<gen5::ActioGen5TaskWriter> gen5_actio_writer;
 	std::unique_ptr<gen5::DriverRuntime> gen5_driver;
 	if (const auto raw = env.get(gen5::kProjectsEnv); raw && !lapilli::text::js_trim(*raw).empty()) {
 		const auto db_path = env.get("CONCORDIA_DB_PATH");
@@ -232,6 +268,20 @@ int main() {
 			std::cerr << "concordia: " << gen5::kProjectsEnv << " needs CONCORDIA_DB_PATH\n";
 			return 2;
 		}
+		//Conflux の宛先 (TS 版 gen5ConfluxTarget)。C++ 版で Conflux を呼ぶ提案のジョブ (Calliope) はまだ無いので、
+		//  CONCORDIA_GEN5_MODE / CONFLUX_URL / CONFLUX_HOOK_TOKEN のどれかがあるときだけ確かめ、壊れていれば起動しない
+		//  (どれも無いときは今までどおり動かす。組織モードの既定でトークンが無いのを理由に止めない)
+		if (raw_env("CONCORDIA_GEN5_MODE") || raw_env("CONFLUX_URL") || raw_env("CONFLUX_HOOK_TOKEN")) {
+			try {
+				const auto gen5_mode = gen5::parse_gen5_mode(raw_env("CONCORDIA_GEN5_MODE"));
+				const auto target = gen5::gen5_conflux_target(raw_env, gen5::read_conflux_hook(raw_env), gen5_mode);
+				std::cerr << "concordia: gen5 mode " << gen5_mode << ", conflux " << target.base << (target.token ? " (hook token)" : " (personal, no token)") << "\n";
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: gen5 conflux: " << error.what() << "\n";
+				return 2;
+			}
+		}
+		if (actio_runtime) gen5_actio_writer = std::make_unique<gen5::ActioGen5TaskWriter>(actio_runtime->request(), actio_runtime->binding_reader());
 		try {
 			gen5::DriverRuntimeOptions driver_options;
 			driver_options.db_path = *db_path;
@@ -241,6 +291,7 @@ int main() {
 			driver_options.now = shared::now_ms;
 			driver_options.warn = [](const std::string& message) { std::cerr << "concordia: gen5 driver: " << message << "\n"; };
 			driver_options.tasks = gen5_tasks.get();
+			driver_options.actio = gen5_actio_writer.get();
 			gen5_driver = gen5::DriverRuntime::create(std::move(driver_options));
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << gen5::kProjectsEnv << ": " << error.what() << "\n";

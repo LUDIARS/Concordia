@@ -98,7 +98,7 @@ std::string hello(const std::string& site, const std::string& token) {
 
 std::string claim(const std::string& request_id) {
 	return lapilli::json::stringify(lapilli::Json{{"v", 1}, {"type", "task-claim"}, {"request_id", request_id}, {"capacity", 1},
-		{"capabilities", {{"runner_kind", "personal"}, {"providers", {"claude"}}, {"projects", {"demo"}}, {"contracts", {"org-key"}},
+		{"capabilities", {{"runner_kind", "personal"}, {"providers", {"claude"}}, {"projects", {"demo"}}, {"contracts", {"subscription"}},
 			{"data_class_max", "internal"}}}});
 }
 

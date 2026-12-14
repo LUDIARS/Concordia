@@ -24,7 +24,7 @@ std::string_view name_from(const std::array<std::pair<E, std::string_view>, N>& 
 	return "";
 }
 
-constexpr std::array<std::pair<TaskContract, std::string_view>, 1> kContracts{{{TaskContract::OrgKey, "org-key"}}};
+constexpr std::array<std::pair<TaskContract, std::string_view>, 2> kContracts{{{TaskContract::OrgKey, "org-key"}, {TaskContract::Subscription, "subscription"}}};
 constexpr std::array<std::pair<TaskStage, std::string_view>, 2> kStages{{{TaskStage::Review, "review"}, {TaskStage::Work, "work"}}};
 constexpr std::array<std::pair<TaskDataClass, std::string_view>, 5> kDataClasses{{
 	{TaskDataClass::Public, "public"},
@@ -123,10 +123,14 @@ std::optional<TaskOutcome> parse_outcome(std::string_view text) { return parse_f
 
 int data_class_rank(TaskDataClass value) { return static_cast<int>(value); }
 
+TaskContract contract_for(RunnerKind kind) {
+	return kind == RunnerKind::OrgDedicated ? TaskContract::OrgKey : TaskContract::Subscription;
+}
+
 std::optional<RunnerIneligibleReason> runner_ineligibility(const AssignableTask& task, const RunnerCapability& runner) {
 	if (!runner.connected) return RunnerIneligibleReason::Disconnected;
 	if (runner.active >= runner.capacity) return RunnerIneligibleReason::Full;
-	if (!contains(runner.contracts, task.contract)) return RunnerIneligibleReason::Contract;
+	if (!contains(runner.contracts, contract_for(runner.kind))) return RunnerIneligibleReason::Contract;
 	if (!contains(runner.providers, task.provider)) return RunnerIneligibleReason::Provider;
 	if (!contains(runner.projects, task.project)) return RunnerIneligibleReason::Project;
 	if (data_class_rank(task.data_class) > data_class_rank(runner.data_class_max)) return RunnerIneligibleReason::DataClass;

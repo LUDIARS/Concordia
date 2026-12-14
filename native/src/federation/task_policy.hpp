@@ -2,7 +2,9 @@
 // - 管制は LLM を動かさない。ここでの判断は表引き・数値比較・状態遷移だけ (CC-TASK-INV-01)
 // - 1 つのタスクに有効な貸出は 1 つだけ。結果を受け付けるのは貸出の持ち主だけ (CC-TASK-INV-03)
 // - 未信頼の入力は組織が置く専用ランナーにだけ渡す (CC-TASK-INV-06)
-// 契約 (contract) は TS 版のまま org-key だけ。12-14 の「Nexus へ配るタスクは個人契約」との突き合わせは計画の決定 19
+// 契約 (contract) は配り先のランナーの種類 (管制が確かめたもの) で決まる (2026-12-14 利用者の決定「個人契約にする」、
+// 本部レビュー §8.4): 個人のランナー (Nexus) へは持ち主の個人のサブスク (subscription)、組織の専用ランナーへは組織キー (org-key)。
+// ランナーがその契約を claim で申告していなければ配らない。計画の決定 24
 #pragma once
 #include <cstdint>
 #include <optional>
@@ -12,7 +14,7 @@
 
 namespace concordia::federation {
 
-enum class TaskContract { OrgKey };
+enum class TaskContract { OrgKey, Subscription };
 enum class TaskStage { Review, Work };
 //後ろほど上位
 enum class TaskDataClass { Public, Internal, Confidential, CustomerData, PersonalData };
@@ -42,10 +44,12 @@ std::optional<TaskOutcome> parse_outcome(std::string_view text);
 
 int data_class_rank(TaskDataClass value);
 
+//配り先の種類で決まる契約。個人のランナーは個人のサブスク、組織の専用ランナーは組織キー
+TaskContract contract_for(RunnerKind kind);
+
 struct AssignableTask {
 	std::string task_id;
 	TaskStage stage = TaskStage::Review;
-	TaskContract contract = TaskContract::OrgKey;
 	std::string project;
 	std::string provider;
 	TaskDataClass data_class = TaskDataClass::Internal;

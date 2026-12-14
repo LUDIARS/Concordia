@@ -42,7 +42,7 @@ TaskClaimFrame claim(const std::function<void(TaskCapabilities&)>& change = {}, 
 	TaskClaimFrame f;
 	f.request_id = std::move(request_id);
 	f.capacity = capacity;
-	f.capabilities = {RunnerKind::Personal, {"claude"}, {"concordia"}, {TaskContract::OrgKey}, TaskDataClass::Internal};
+	f.capabilities = {RunnerKind::Personal, {"claude"}, {"concordia"}, {TaskContract::Subscription}, TaskDataClass::Internal};
 	if (change) change(f.capabilities);
 	return f;
 }
@@ -219,10 +219,14 @@ LAPILLI_TEST("未信頼の入力は管制が専用と登録したランナーだ
 	LAPILLI_CHECK(runners.at(0).kind == RunnerKind::Personal && runners.at(0).declared_kind == RunnerKind::OrgDedicated);
 	const std::vector<PendingReason> expected{{"self-declared", "untrusted-needs-dedicated"}};
 	LAPILLI_CHECK(t.ledger.pending_reasons(*t.ledger.get(view.task_id)) == expected);
-	t.ledger.handle_frame("org-runner", claim([](auto& c) { c.runner_kind = RunnerKind::OrgDedicated; }, 1, "c-o"));
+	t.ledger.handle_frame("org-runner", claim([](auto& c) {
+		c.runner_kind = RunnerKind::OrgDedicated;
+		c.contracts = {TaskContract::OrgKey};
+	}, 1, "c-o"));
 	const auto assigned = assignments(t.take());
 	LAPILLI_CHECK_EQ(assigned.size(), std::size_t{1});
 	LAPILLI_CHECK_EQ(assigned[0].runner_id, std::string("org-runner"));
+	LAPILLI_CHECK(assigned[0].assignment.contract == TaskContract::OrgKey);
 }
 
 LAPILLI_TEST("データ区分がランナーの上限を超えるタスクは渡さない (CC-TASK-INV-07)") {
@@ -234,11 +238,23 @@ LAPILLI_TEST("データ区分がランナーの上限を超えるタスクは渡
 	LAPILLI_CHECK(assignments(t.take()).empty());
 }
 
-LAPILLI_TEST("組織キーを申告しないランナーには渡さない (CC-TASK-INV-02)") {
+LAPILLI_TEST("配り先の種類が求める契約を申告しないランナーには渡さない (CC-TASK-INV-02、決定 24)") {
 	Setup t;
 	t.ledger.submit(task());
 	t.ledger.handle_frame("runner-a", claim([](auto& c) { c.contracts.clear(); }));
 	LAPILLI_CHECK(assignments(t.take()).empty());
+	//個人のランナーが組織キーだけを申告しても渡さない (Nexus へ配るのは個人契約)
+	t.ledger.handle_frame("runner-b", claim([](auto& c) { c.contracts = {TaskContract::OrgKey}; }, 1, "c-b"));
+	LAPILLI_CHECK(assignments(t.take()).empty());
+}
+
+LAPILLI_TEST("個人のランナーへの貸出は個人契約 (subscription) で出す (決定 24)") {
+	Setup t;
+	t.ledger.submit(task());
+	t.ledger.handle_frame("runner-a", claim());
+	const auto assigned = assignments(t.take());
+	LAPILLI_CHECK_EQ(assigned.size(), std::size_t{1});
+	LAPILLI_CHECK(assigned[0].assignment.contract == TaskContract::Subscription);
 }
 
 LAPILLI_TEST("送れなかった貸出はすぐ待ち行列へ戻し、ランナーを未接続にする") {

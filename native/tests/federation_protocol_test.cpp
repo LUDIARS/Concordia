@@ -27,8 +27,8 @@ bool ok(const Json& j) { return parse_frame(j.dump()).frame.has_value(); }
 } // namespace
 
 LAPILLI_TEST("タスクのフレームはすべて書いて読み戻せる") {
-	TaskClaimFrame claim_frame{"q1", 2, {RunnerKind::Personal, {"claude"}, {"concordia"}, {TaskContract::OrgKey}, TaskDataClass::Internal}};
-	TaskAssignment a{"as-1", "t1", 10, TaskContract::OrgKey, TaskStage::Review, "concordia", "claude", TaskDataClass::Internal, false, "依頼の写し"};
+	TaskClaimFrame claim_frame{"q1", 2, {RunnerKind::Personal, {"claude"}, {"concordia"}, {TaskContract::Subscription, TaskContract::OrgKey}, TaskDataClass::Internal}};
+	TaskAssignment a{"as-1", "t1", 10, TaskContract::Subscription, TaskStage::Review, "concordia", "claude", TaskDataClass::Internal, false, "依頼の写し"};
 	const std::vector<Frame> frames{
 		claim_frame,
 		TaskAssignFrame{"q1", {a}},
@@ -52,15 +52,19 @@ LAPILLI_TEST("タスクのフレームはすべて書いて読み戻せる") {
 	LAPILLI_CHECK(!lease.leases[1].lease_expires_at);
 }
 
-LAPILLI_TEST("org-key 以外の契約を名乗る貸出・申告はフレームの段で弾く (CC-TASK-INV-02)") {
-	for (const std::string contract : {"personal", "subscription", ""}) {
+LAPILLI_TEST("契約は org-key と subscription だけ。それ以外を名乗る貸出・申告はフレームの段で弾く (CC-TASK-INV-02、決定 24)") {
+	for (const std::string contract : {"personal", "org_key", "Subscription", ""}) {
 		auto a = assignment();
 		a["contract"] = contract;
 		LAPILLI_CHECK(!ok(assign_with(a)));
 		LAPILLI_CHECK(!ok(claim(contract)));
 	}
-	LAPILLI_CHECK(ok(claim("org-key")));
-	LAPILLI_CHECK(ok(assign_with(assignment())));
+	for (const std::string contract : {"org-key", "subscription"}) {
+		auto a = assignment();
+		a["contract"] = contract;
+		LAPILLI_CHECK(ok(assign_with(a)));
+		LAPILLI_CHECK(ok(claim(contract)));
+	}
 }
 
 LAPILLI_TEST("貸出の表に無い項目と長すぎる本文は弾く") {

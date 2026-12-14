@@ -126,7 +126,7 @@ TaskCapabilities read_capabilities(const Json& value) {
 	caps.runner_kind = r.enumeration<RunnerKind>("runner_kind", parse_runner_kind);
 	caps.providers = r.strings("providers", 0, 20, 1, 100);
 	caps.projects = r.strings("projects", 0, 200, 1, 100);
-	for (const auto& name : r.strings("contracts", 0, 1, 0, 100)) {
+	for (const auto& name : r.strings("contracts", 0, 2, 0, 100)) {
 		const auto contract = parse_contract(name);
 		if (!contract) fail("capabilities.contracts: invalid enum value");
 		caps.contracts.push_back(*contract);

@@ -51,7 +51,7 @@ RunnerCapability TaskLedger::capability_of(const RunnerRow& runner) const {
 }
 
 AssignableTask TaskLedger::assignable_of(const TaskRow& row) {
-	return AssignableTask{row.record.task_id, row.stage, TaskContract::OrgKey, row.project, row.provider, row.data_class, row.untrusted_input};
+	return AssignableTask{row.record.task_id, row.stage, row.project, row.provider, row.data_class, row.untrusted_input};
 }
 
 TaskView TaskLedger::view_of(const TaskRow& row) {
@@ -110,7 +110,7 @@ void TaskLedger::dispatch() {
 		frame.request_id = runner.last_claim_id.empty() ? deps_.new_id("req") : runner.last_claim_id;
 		for (const TaskRow* row : batch) {
 			frame.assignments.push_back(TaskAssignment{*row->record.assignment_id, row->record.task_id, row->record.lease_expires_at.value_or(deps_.now()),
-				TaskContract::OrgKey, row->stage, row->project, row->provider, row->data_class, row->untrusted_input, row->brief});
+				contract_for(capability_of(runner).kind), row->stage, row->project, row->provider, row->data_class, row->untrusted_input, row->brief});
 		}
 		//送れなかった貸出は期限切れを待たずに戻す (回数は数えたまま)
 		if (!deps_.send(runner_id, frame)) {
@@ -235,7 +235,7 @@ std::vector<RunnerView> TaskLedger::runners() const {
 }
 
 std::vector<PendingReason> TaskLedger::pending_reasons(const TaskView& task) const {
-	const AssignableTask assignable{task.task_id, task.stage, TaskContract::OrgKey, task.project, task.provider, task.data_class, task.untrusted_input};
+	const AssignableTask assignable{task.task_id, task.stage, task.project, task.provider, task.data_class, task.untrusted_input};
 	std::vector<PendingReason> out;
 	for (const auto& runner : runners()) {
 		if (std::find(task.declined_by.begin(), task.declined_by.end(), runner.runner_id) != task.declined_by.end()) {

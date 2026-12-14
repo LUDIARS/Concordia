@@ -28,7 +28,7 @@ RunnerCapability runner(const std::function<void(RunnerCapability&)>& change = {
 	r.capacity = 2;
 	r.providers = {"claude"};
 	r.projects = {"concordia"};
-	r.contracts = {TaskContract::OrgKey};
+	r.contracts = {TaskContract::Subscription};
 	r.data_class_max = TaskDataClass::Confidential;
 	if (change) change(r);
 	return r;
@@ -60,7 +60,25 @@ LAPILLI_TEST("未信頼の入力は専用ランナーにだけ渡す (CC-TASK-IN
 	auto untrusted = base_task();
 	untrusted.untrusted_input = true;
 	LAPILLI_CHECK(runner_ineligibility(untrusted, runner()) == RunnerIneligibleReason::UntrustedNeedsDedicated);
-	LAPILLI_CHECK(!runner_ineligibility(untrusted, runner([](auto& r) { r.kind = RunnerKind::OrgDedicated; })));
+	LAPILLI_CHECK(!runner_ineligibility(untrusted, runner([](auto& r) {
+		r.kind = RunnerKind::OrgDedicated;
+		r.contracts = {TaskContract::OrgKey};
+	})));
+}
+
+LAPILLI_TEST("契約は配り先の種類で決まる: 個人のランナーは個人契約、組織の専用ランナーは組織キー (決定 24)") {
+	LAPILLI_CHECK(contract_for(RunnerKind::Personal) == TaskContract::Subscription);
+	LAPILLI_CHECK(contract_for(RunnerKind::OrgDedicated) == TaskContract::OrgKey);
+	LAPILLI_CHECK_EQ(std::string(name_of(TaskContract::Subscription)), std::string("subscription"));
+	LAPILLI_CHECK(parse_contract("subscription") == TaskContract::Subscription);
+	//個人のランナーが組織キーだけを申告しても個人契約の仕事は渡さない
+	LAPILLI_CHECK(runner_ineligibility(base_task(), runner([](auto& r) { r.contracts = {TaskContract::OrgKey}; })) == RunnerIneligibleReason::Contract);
+	//組織の専用ランナーが個人契約だけを申告しても組織キーの仕事は渡さない
+	LAPILLI_CHECK(runner_ineligibility(base_task(), runner([](auto& r) { r.kind = RunnerKind::OrgDedicated; })) == RunnerIneligibleReason::Contract);
+	LAPILLI_CHECK(!runner_ineligibility(base_task(), runner([](auto& r) {
+		r.kind = RunnerKind::OrgDedicated;
+		r.contracts = {TaskContract::OrgKey};
+	})));
 }
 
 LAPILLI_TEST("ランナーの上限を超えるデータ区分は渡さない (CC-TASK-INV-07)") {

@@ -7,6 +7,10 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "desk/cards.hpp"
+#include "desk/discord.hpp"
+#include "desk/router.hpp"
+#include "desk/service.hpp"
 #include "excubitor/client.hpp"
 #include "excubitor/service_port.hpp"
 #include "checkouts/lock.hpp"
@@ -896,6 +900,223 @@ int main() {
 		return 2;
 	}
 	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+	//依頼窓口 (計画の決定 44、P7h)。DB があれば desk_requests を TS 版の移行と同じ形で作るか確かめ、読む口を立てる。
+	//  受付 (新しい依頼)・人の操作・振り分け (Actio への登録と連合のタスク台帳への積み)・Discord の窓口は CONCORDIA_DESK=1 のときだけ。
+	//  TS 版と同じ desk_requests・discord_config に書くので、入れ替え (P10) までは既定で止める。Cc は LLM のセッションを起こさない
+	bool desk_enabled = false;
+	{
+		const auto flag = env.get("CONCORDIA_DESK");
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: CONCORDIA_DESK must be 1 or 0\n";
+			return 2;
+		}
+		desk_enabled = flag == std::optional<std::string>("1");
+		if (desk_enabled && !kept_db_path) {
+			std::cerr << "concordia: CONCORDIA_DESK=1 needs CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+	}
+	std::unique_ptr<desk::DeskRepository> desk_repo;
+	std::unique_ptr<desk::DeskService> desk_service;
+	std::unique_ptr<desk::DeskRouter> desk_router;
+	std::unique_ptr<desk::DeskDiscord> desk_discord;
+	std::unique_ptr<notify::DiscordConfigRepository> desk_config;
+	std::unique_ptr<http::SlowLane> desk_lane;
+	std::unique_ptr<shared::Periodic> desk_tick;
+	std::function<void(const desk::DeskRequest&)> desk_changed;
+	if (kept_db_path) {
+		try {
+			auto db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			desk::ensure_desk_schema(db);
+			desk_repo = std::make_unique<desk::DeskRepository>(std::move(db));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: desk: " << error.what() << "\n";
+			return 2;
+		}
+		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		//Web の画面の場所 (公開ホストがあればそこ、無ければ待ち受けの場所)
+		const std::string web_base = sso_config ? "https://" + sso_config->public_host : "http://" + host + ":" + std::to_string(port);
+		const std::function<std::string(const std::string&)> web_url = [web_base](const std::string& path) { return web_base + path; };
+		auto* codes_repo = project_codes.get();
+		const std::function<std::vector<desk::DeskProject>()> desk_projects = [codes_repo] {
+			std::vector<desk::DeskProject> out;
+			if (!codes_repo) return out;
+			for (const auto& row : codes_repo->list()) out.push_back(desk::DeskProject{row.code, row.project, row.repo_path});
+			return out;
+		};
+		federation::TaskLedger* ledger = federation_runtime ? &federation_runtime->ledger() : nullptr;
+		desk::DeskServicePorts service_ports;
+		service_ports.now = shared::now_ms;
+		service_ports.id = shared::random_uuid;
+		service_ports.is_enabled = [desk_enabled] { return desk_enabled; };
+		service_ports.projects = desk_projects;
+		service_ports.lease_holder = [ledger](const std::string& task_id) -> std::optional<std::string> {
+			if (!ledger) return std::nullopt;
+			const auto task = ledger->get(task_id);
+			if (!task || task->state != federation::AssignmentState::Leased) return std::nullopt;
+			return task->runner_id;
+		};
+		desk_service = std::make_unique<desk::DeskService>(*desk_repo, std::move(service_ports));
+		if (desk_enabled) {
+			desk_lane = std::make_unique<http::SlowLane>(1, 64);
+			//Discord の窓口: 依頼窓口のチャンネル (discord_config の chores_channel_id、TS 版と同じ) の投稿を受ける。
+			//  Gateway (CONCORDIA_DISCORD_GATEWAY=1) とギルドが要る。チャンネルは作らない
+			if (discord_notify && discord_notify->gateway && discord_notify->guild_id) {
+				try {
+					auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+					notify::ensure_discord_config_schema(config_db);
+					desk_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+				} catch (const std::exception& error) {
+					std::cerr << "concordia: database: " << error.what() << "\n";
+					return 2;
+				}
+				const auto channel = desk_config->get("chores_channel_id");
+				if (!channel || !notify::is_snowflake(*channel)) {
+					std::cerr << "concordia: desk discord is off (discord_config chores_channel_id is not set)\n";
+				} else {
+					auto* rest = discord_rest.get();
+					const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
+					desk::DeskDiscordPorts ports;
+					ports.service = desk_service.get();
+					ports.config = desk_config.get();
+					ports.guild_id = *discord_notify->guild_id;
+					ports.channel_id = *channel;
+					//TS 版と同じくセッション操作の権限 (持ち主だけ)
+					ports.allowed = [authority](const std::string& user_id) {
+						return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::session_control).allowed;
+					};
+					ports.send = [rest, warn](const std::string& channel_id, const std::string& content, const std::optional<std::string>& mention) {
+						const auto sent = rest->send_message(channel_id, content, mention);
+						if (!sent.ok) warn("desk notice to discord failed: " + sent.error);
+						return sent.ok;
+					};
+					ports.reply = [rest, warn](const std::string& channel_id, const std::string& message_id, const std::string& content) {
+						const auto sent = rest->call("POST", "/channels/" + channel_id + "/messages",
+							lapilli::Json{{"content", content}, {"message_reference", {{"message_id", message_id}, {"fail_if_not_exists", false}}},
+								{"allowed_mentions", {{"parse", lapilli::Json::array()}, {"replied_user", false}}}});
+						if (!sent.ok) warn("desk reply to discord failed: " + sent.error);
+						return sent.ok;
+					};
+					ports.start_thread = [rest, warn](const std::string& channel_id, const std::string& message_id,
+											 const std::string& name) -> std::optional<std::string> {
+						const auto made = rest->call("POST", "/channels/" + channel_id + "/messages/" + message_id + "/threads",
+							lapilli::Json{{"name", name}, {"auto_archive_duration", 10080}});
+						if (!made.ok || !made.body || !made.body->is_object() || !made.body->contains("id") || !made.body->at("id").is_string()) {
+							warn("desk thread was not created: " + made.error);
+							return std::nullopt;
+						}
+						return made.body->at("id").get<std::string>();
+					};
+					ports.web_url = web_url;
+					ports.log = warn;
+					desk_discord = std::make_unique<desk::DeskDiscord>(std::move(ports));
+				}
+			}
+			//依頼が変わったとき: 確認の要る依頼のカードを開け閉めし、依頼スレッドへ知らせる (窓口の列で順に)
+			auto* lane_ptr = desk_lane.get();
+			auto* repo_ptr = desk_repo.get();
+			auto* cards_ptr = card_repo.get();
+			auto* discord_ptr = desk_discord.get();
+			auto* service_ptr = desk_service.get();
+			desk_changed = [lane_ptr, repo_ptr, cards_ptr, discord_ptr, service_ptr, web_url, warn](const desk::DeskRequest& request) {
+				const bool queued = lane_ptr->post([repo_ptr, cards_ptr, discord_ptr, service_ptr, web_url, id = request.id] {
+					if (cards_ptr) {
+						for (const auto& change : desk::sync_desk_cards(*cards_ptr, *repo_ptr, web_url, shared::random_uuid, shared::now_ms())) {
+							if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
+						}
+					}
+					if (discord_ptr) {
+						if (const auto fresh = service_ptr->get(id)) discord_ptr->on_request(*fresh);
+					}
+				});
+				if (!queued) warn("desk change notice dropped (busy) request=" + request.id);
+			};
+			desk::DeskRouterPorts router_ports;
+			router_ports.now = shared::now_ms;
+			router_ports.projects = desk_projects;
+			auto* actio_rt = actio_runtime.get();
+			//TS 版 ActioTaskStore.binding と同じく、repo_path に合う子会社なしの紐付けが 1 つだけのとき
+			const auto desk_binding = [actio_rt](const std::string& repo_path) {
+				const auto scope = actio::BindingScope::repo_path(repo_path);
+				std::vector<actio::Binding> matches;
+				for (const auto& binding : actio_rt->binding_reader()(scope)) {
+					if (actio::matches_scope(binding.project, binding.repo_path, scope) && !binding.subsidiary_id) matches.push_back(binding);
+				}
+				if (matches.size() != 1) throw std::runtime_error("Actio task project binding missing or ambiguous");
+				return matches.front();
+			};
+			router_ports.create_task = [actio_rt, desk_binding, warn](const desk::DeskRequest& request, const desk::DeskProject& project) {
+				actio::WorkflowClient client(actio_rt->request(), warn);
+				actio::CreateInput input;
+				input.source_ref = "desk:" + request.id;
+				input.title = desk::desk_task_title(request.body);
+				input.body = request.body;
+				input.kind = "実装";
+				const auto created = client.create(desk_binding(project.repo_path), input);
+				if (!created.task.is_object() || !created.task.contains("id") || !created.task.at("id").is_string()) {
+					throw std::runtime_error("Actio task create answered without an id");
+				}
+				return "actio:" + created.task.at("id").get<std::string>();
+			};
+			router_ports.task_status = [actio_rt, desk_binding, warn](const desk::DeskProject& project, const std::string& reference) {
+				if (reference.rfind("actio:", 0) != 0) throw std::runtime_error("desk task reference is not an Actio reference");
+				actio::WorkflowClient client(actio_rt->request(), warn);
+				const auto task = client.get(desk_binding(project.repo_path), reference.substr(6));
+				const auto status = task.is_object() && task.contains("status") && task.at("status").is_string() ? task.at("status").get<std::string>() : "";
+				return actio::workflow_status(status);
+			};
+			if (ledger) {
+				router_ports.ledger_submit = [ledger](const desk::LedgerSubmission& submission) {
+					federation::SubmitTaskInput input;
+					input.project = submission.project;
+					input.provider = submission.provider;
+					input.untrusted_input = submission.untrusted_input;
+					input.brief = submission.brief;
+					return ledger->submit(input).task_id;
+				};
+				router_ports.ledger_get = [ledger](const std::string& task_id) -> std::optional<desk::LedgerSnapshot> {
+					const auto task = ledger->get(task_id);
+					if (!task) return std::nullopt;
+					using S = desk::LedgerSnapshot::State;
+					desk::LedgerSnapshot snapshot;
+					switch (task->state) {
+					case federation::AssignmentState::Queued: snapshot.state = S::queued; break;
+					case federation::AssignmentState::Leased: snapshot.state = S::leased; break;
+					case federation::AssignmentState::Done: snapshot.state = S::done; break;
+					case federation::AssignmentState::Failed: snapshot.state = S::failed; break;
+					case federation::AssignmentState::NeedsHuman: snapshot.state = S::needs_human; break;
+					case federation::AssignmentState::Rejected: snapshot.state = S::rejected; break;
+					}
+					snapshot.runner_id = task->runner_id;
+					snapshot.summary = task->result ? task->result->summary : (task->verdict ? task->verdict->reason : std::string());
+					return snapshot;
+				};
+			}
+			router_ports.on_change = desk_changed;
+			router_ports.log = warn;
+			desk_router = std::make_unique<desk::DeskRouter>(*desk_repo, std::move(router_ports));
+			auto* router_ptr = desk_router.get();
+			desk_tick = std::make_unique<shared::Periodic>("desk routing", std::chrono::milliseconds(desk::kDeskTickMs), [router_ptr] { router_ptr->tick(); },
+				warn, true);
+			//起動のときに確認の要る依頼のカードを揃える
+			if (cards_ptr) {
+				for (const auto& change : desk::sync_desk_cards(*cards_ptr, *repo_ptr, web_url, shared::random_uuid, shared::now_ms())) {
+					if (discord_ptr) discord_ptr->on_card(change.kind, change.card);
+				}
+			}
+			std::cerr << "concordia: desk on (/v1/desk/requests; Actio then the federation task ledger" << (ledger ? "" : " (no ledger: stops at Actio)")
+					  << (desk_discord ? "; discord desk channel" : "") << ")\n";
+		}
+		deps.desk.service = desk_service.get();
+	}
+	deps.desk.cards = card_repo.get();
+	deps.desk.mode = mode;
+	deps.desk.now_ms = shared::now_ms;
+	deps.desk.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+	deps.desk.on_change = [&desk_changed, &desk_tick](const desk::DeskRequest& request) {
+		if (desk_changed) desk_changed(request);
+		if (desk_tick) desk_tick->trigger();
+	};
 	if (card_repo && (discord_notify || web_push_runtime || slack_runtime)) {
 		auto* repo = card_repo.get();
 		auto* rest = discord_rest.get();
@@ -904,9 +1125,18 @@ int main() {
 		fanout.warn = warn;
 		if (discord_notify) {
 			const std::string channel = discord_notify->control_channel_id;
-			fanout.discord = [rest, channel, warn](const control_cards::ReminderInput& input) -> std::optional<std::string> {
+			auto* desk_thread = desk_discord.get();
+			fanout.discord = [rest, channel, warn, desk_thread](const control_cards::ReminderInput& input) -> std::optional<std::string> {
 				//個人のカード (持ち主付き) は共有のチャンネルに出さない。見る口は持ち主と管理者だけ (M7)
 				if (input.card.owner_user_id) return std::nullopt;
+				//依頼のカードは依頼スレッドへ (担当者だけをメンション)。スレッドが無ければ管制チャンネルへ
+				if (desk_thread) {
+					try {
+						if (auto delivered = desk_thread->remind(input)) return delivered;
+					} catch (const std::exception& error) {
+						warn("desk reminder failed card=" + input.card.id + ": " + error.what());
+					}
+				}
 				//管制チャンネルへはメンションしない (TS 版と同じ。担当者は本文に名前で出る)
 				const auto sent = rest->send_message(channel, input.text);
 				if (!sent.ok) {
@@ -1381,14 +1611,25 @@ int main() {
 		options.token = discord_notify->rest.token;
 		options.warn = warn;
 		//人の発言の本文を読むのはチャット中継を点けたときだけ (MESSAGE_CONTENT は特権 intent)
-		if (chat_relay_runtime) options.intents = chat_relay::kChatRelayIntents;
+		//依頼窓口の投稿も本文を読む (P7h)
+		if (chat_relay_runtime || desk_discord) options.intents = chat_relay::kChatRelayIntents;
 		auto* router = interactions.get();
 		auto* lane_ptr = interaction_lane.get();
 		auto* relay = chat_relay_runtime.get();
-		options.on_dispatch = [router, lane_ptr, relay, warn](const notify::GatewayDispatch& dispatch) {
+		auto* desk_window = desk_discord.get();
+		auto* desk_queue = desk_lane.get();
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
+			}
+			//依頼窓口のチャンネルの投稿は窓口の列へ
+			if (desk_window && dispatch.type == "MESSAGE_CREATE") {
+				const auto message = desk::parse_desk_message_create(dispatch.data);
+				if (message && desk_window->handles(*message)) {
+					if (!desk_queue->post([desk_window, m = *message] { desk_window->on_message(m); })) warn("desk message dropped (busy)");
+					return;
+				}
 			}
 			//MESSAGE_CREATE は中継の作業の列へ、チャンネル・スレッドの知らせはスレッドの親を覚えるだけ
 			if (relay) relay->on_dispatch(dispatch);
@@ -1405,6 +1646,7 @@ int main() {
 		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
 		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
 			(test_workflow && confirm_service ? " /confirm" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+		if (desk_discord) std::cerr << "concordia: discord desk channel on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		if (chat_relay_runtime) {
 			auto* gw = gateway.get();
 			chat_relay_runtime->set_bot_user_id([gw] { return gw->bot_user_id(); });
@@ -1438,7 +1680,8 @@ int main() {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
-				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || access.needs_lane(request);
+				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || http::desk_routes_need_lane(request) ||
+				access.needs_lane(request);
 		},
 		lane);
 	//確認の操作 (POST /v1/confirm/start|ok|ng) は確認の列で順に答える (ビルド・起動の切り替えを重ねない)。
@@ -1486,6 +1729,7 @@ int main() {
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
 	if (self_deployment) self_deployment->start();
+	if (desk_tick) desk_tick->start();
 	if (gateway) gateway->start();
 	if (slack_runtime) {
 		slack_runtime->start();
@@ -1495,6 +1739,9 @@ int main() {
 	if (slack_runtime) slack_runtime->stop();
 	if (gateway) gateway->stop();
 	if (interaction_lane) interaction_lane->stop();
+	//振り分けを止めてから、窓口の列 (カードの同期・スレッドの知らせ) を送り終えて止める
+	if (desk_tick) desk_tick->stop();
+	if (desk_lane) desk_lane->stop();
 	if (ex_lane) ex_lane->stop();
 	if (release_lane) release_lane->stop();
 	if (checkout_lane) checkout_lane->stop();

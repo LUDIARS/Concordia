@@ -8,6 +8,7 @@
 #include "control_cards/schema.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
+#include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
@@ -103,6 +104,7 @@ int main() {
 	//  本番の Concordia と入れ替えるまで (P10)、本番の DB を指さない
 	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
 	std::unique_ptr<staff::StaffRepository> staff_repo;
+	std::unique_ptr<nexus::AnswerRepository> answer_repo;
 	if (const auto db_path = env.get("CONCORDIA_DB_PATH")) {
 		try {
 			lapilli::sqlite::OpenOptions db_options;
@@ -116,6 +118,10 @@ int main() {
 			auto staff_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			staff::ensure_staff_schema(staff_db);
 			staff_repo = std::make_unique<staff::StaffRepository>(std::move(staff_db));
+			//Nexus のカードへの持ち主の回答 (計画の決定 27)。C++ 版で足した表
+			auto answer_db = lapilli::sqlite::Database::open(*db_path, db_options);
+			nexus::ensure_answer_schema(answer_db);
+			answer_repo = std::make_unique<nexus::AnswerRepository>(std::move(answer_db));
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: database: " << error.what() << "\n";
 			return 2;
@@ -254,6 +260,7 @@ int main() {
 	}
 	deps.nexus.observations = &nexus_observations;
 	deps.nexus.cards = card_repo.get();
+	deps.nexus.answers = answer_repo.get();
 	deps.nexus.owners = nexus_owners;
 	deps.nexus.now_ms = shared::now_ms;
 	deps.nexus.new_id = shared::random_uuid;

@@ -1,6 +1,7 @@
 #include "http/nexus_routes.hpp"
 
 #include "federation/transport_policy.hpp"
+#include "http/zod_check.hpp"
 #include "shared/iso_time.hpp"
 
 #include <lapilli/json.hpp>
@@ -17,6 +18,11 @@ namespace {
 constexpr std::string_view kRoot = "/v1/nexus";
 constexpr std::string_view kObservations = "/v1/nexus/observations";
 constexpr std::string_view kCards = "/v1/nexus/cards";
+constexpr std::string_view kAnswers = "/v1/nexus/answers";
+constexpr std::string_view kAnswersAck = "/v1/nexus/answers/ack";
+constexpr std::string_view kCardsRoot = "/v1/control/cards/";
+constexpr std::string_view kAnswerSuffix = "/answer";
+constexpr std::size_t kAckBodyLimit = 16 * 1024;
 
 ServerResponse json(int status, const Json& body) {
 	return ServerResponse::json(status, lapilli::json::stringify(body));
@@ -124,19 +130,116 @@ ServerResponse receive_cards(const NexusRouteDeps& deps, const ServerRequest& re
 	return json(200, body);
 }
 
+ServerResponse pending_answers(const NexusRouteDeps& deps, const std::string& site_id) {
+	if (!deps.answers) return error(503, "answers_unavailable");
+	Json answers = Json::array();
+	for (const auto& a : deps.answers->pending(site_id)) {
+		Json item = Json::object();
+		item["answerId"] = a.answer_id;
+		item["cardId"] = a.nexus_card_id;
+		item["answer"] = a.answer;
+		item["answeredBy"] = a.answered_by;
+		item["answeredAt"] = shared::format_iso_ms(a.answered_at);
+		answers.push_back(std::move(item));
+	}
+	Json body = Json::object();
+	body["schemaVersion"] = 1;
+	body["answers"] = std::move(answers);
+	return json(200, body);
+}
+
+ServerResponse ack_answers(const NexusRouteDeps& deps, const ServerRequest& request, const std::string& site_id) {
+	if (!deps.answers) return error(503, "answers_unavailable");
+	if (request.body.size() > kAckBodyLimit) return invalid("body: too large");
+	const auto parsed = lapilli::json::try_parse(request.body);
+	if (!parsed || !parsed->is_object()) return invalid("body: expected object");
+	for (const auto& [key, value] : parsed->items()) {
+		(void)value;
+		if (key != "answerIds") return invalid("body." + key + ": unknown key");
+	}
+	const auto ids = parsed->find("answerIds");
+	if (ids == parsed->end()) return invalid("body.answerIds: required");
+	if (!ids->is_array()) return invalid("body.answerIds: expected array");
+	if (ids->size() > nexus::kAnswerBatch) return invalid("body.answerIds: at most " + std::to_string(nexus::kAnswerBatch) + " items");
+	std::vector<std::string> list;
+	for (std::size_t i = 0; i < ids->size(); ++i) {
+		const auto& id = (*ids)[i];
+		if (!id.is_string() || id.get<std::string>().empty() || id.get<std::string>().size() > 100) {
+			return invalid("body.answerIds." + std::to_string(i) + ": expected id");
+		}
+		list.push_back(id.get<std::string>());
+	}
+	Json body = Json::object();
+	body["ok"] = true;
+	body["acked"] = deps.answers->ack(site_id, list, deps.now_ms());
+	return json(200, body);
+}
+
+bool is_json_request(const ServerRequest& request) {
+	const auto type = request.header("content-type");
+	if (!type) return false;
+	std::string lower;
+	for (const char c : *type) lower.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+	const std::string trimmed = lapilli::text::js_trim(lower);
+	return trimmed == "application/json" || trimmed.rfind("application/json;", 0) == 0;
+}
+
 } // namespace
+
+std::optional<ServerResponse> handle_card_answer(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
+	const std::string_view path = request.path;
+	if (path.rfind(kCardsRoot, 0) != 0 || path.size() <= kCardsRoot.size() + kAnswerSuffix.size()) return std::nullopt;
+	if (path.substr(path.size() - kAnswerSuffix.size()) != kAnswerSuffix) return std::nullopt;
+	const std::string card_id(path.substr(kCardsRoot.size(), path.size() - kCardsRoot.size() - kAnswerSuffix.size()));
+	if (card_id.find('/') != std::string::npos) return std::nullopt;
+	if (request.method != "POST") return error(405, "method_not_allowed");
+	if (!deps.cards || !deps.answers) return error(503, "answers_unavailable");
+	//Cookie だけで送れるフォームからの書き込みを受けない (SameSite=Lax に重ねる)
+	if (!is_json_request(request)) return error(415, "unsupported_media_type");
+	const auto parsed = lapilli::json::try_parse(request.body);
+	if (!parsed || !parsed->is_object()) return invalid("body: expected object");
+	for (const auto& [key, value] : parsed->items()) {
+		(void)value;
+		if (key != "answer") return invalid("body." + key + ": unknown key");
+	}
+	const auto answer_it = parsed->find("answer");
+	if (answer_it == parsed->end() || !answer_it->is_string()) return invalid("body.answer: expected string");
+	const std::string answer = lapilli::text::js_trim(answer_it->get<std::string>());
+	if (answer.empty()) return invalid("body.answer: required");
+	if (zod::js_length(answer) > nexus::kAnswerMaxChars) {
+		return invalid("body.answer: at most " + std::to_string(nexus::kAnswerMaxChars) + " characters");
+	}
+	const auto card = deps.cards->find(card_id);
+	if (!card) return error(404, "card_not_found");
+	if (card->source_kind.rfind(nexus::kCardSourcePrefix, 0) != 0) return error(409, "not_nexus_card");
+	if (card->state != control_cards::CardState::open) return error(409, "card_not_open");
+	//持ち主本人だけ (nexus-split §6)。管理者でも持ち主でなければ答えない。対応の無い拠点のカードには誰も答えられない
+	const bool owner = context.viewer.user_id && card->owner_user_id && *context.viewer.user_id == *card->owner_user_id &&
+		card->owner_user_id->rfind(nexus::kUnmappedOwnerPrefix, 0) != 0;
+	if (!owner) return error(403, "owner_only");
+	const std::string site_id = card->source_kind.substr(nexus::kCardSourcePrefix.size());
+	const auto put = deps.answers->put(card->id, site_id, card->source_key, answer, *context.viewer.user_id, deps.now_ms(), deps.new_id);
+	Json body = Json::object();
+	body["ok"] = true;
+	body["answer_id"] = put.answer_id;
+	body["answered_at"] = shared::format_iso_ms(put.answered_at);
+	return json(201, body);
+}
 
 std::optional<ServerResponse> handle_nexus(const NexusRouteDeps& deps, const ServerRequest& request, const RequestContext& context) {
 	const std::string_view path = request.path;
 	if (path != kRoot && path.rfind(std::string(kRoot) + "/", 0) != 0) return std::nullopt;
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (path == kObservations && read) return view(deps, context);
-	if ((path == kObservations || path == kCards) && request.method == "POST") {
+	const bool post_path = path == kObservations || path == kCards || path == kAnswersAck;
+	if ((post_path && request.method == "POST") || (path == kAnswers && read)) {
 		auto caller = authenticate(deps, request, context);
 		if (caller.rejection) return std::move(*caller.rejection);
+		if (path == kAnswers) return pending_answers(deps, *caller.site_id);
+		if (path == kAnswersAck) return ack_answers(deps, request, *caller.site_id);
 		return path == kObservations ? receive_observations(deps, request, *caller.site_id) : receive_cards(deps, request, *caller.site_id);
 	}
-	if (path == kObservations || path == kCards) return error(405, "method_not_allowed");
+	if (post_path || path == kAnswers) return error(405, "method_not_allowed");
 	return error(404, "not_found");
 }
 

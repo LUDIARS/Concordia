@@ -1,6 +1,7 @@
 // Nexus → Cc の観測とカードの受け口 (spec/feature/nexus-cc-intake.md、計画の決定 26)
 #include "control_cards/schema.hpp"
 #include "federation/sites_repo.hpp"
+#include "nexus/answers.hpp"
 #include "http/nexus_routes.hpp"
 #include "nexus/intake.hpp"
 
@@ -67,6 +68,12 @@ std::string cards(bool complete, const std::vector<std::string>& items) {
 	return R"({"schemaVersion":1,"complete":)" + std::string(complete ? "true" : "false") + R"(,"cards":[)" + joined + "]}";
 }
 
+nexus::AnswerRepository fresh_answers() {
+	auto db = memory_db();
+	nexus::ensure_answer_schema(db);
+	return nexus::AnswerRepository(std::move(db));
+}
+
 nexus::ObservationReport parsed_report(const std::string& body) {
 	auto parsed = nexus::parse_observation_report(body);
 	if (!parsed.value) throw std::runtime_error(parsed.error);
@@ -85,6 +92,7 @@ struct Fixture {
 	federation::SitesRepo sites{memory_db(), shared::SecretBox(std::string(32, '\x07')), [this] { return now / 1000; }};
 	nexus::ObservationStore store;
 	control_cards::ControlCardRepository card_repo = fresh_cards();
+	nexus::AnswerRepository answer_repo = fresh_answers();
 	std::string token;
 	Fixture() { token = *sites.create("site-a", std::nullopt); }
 	http::NexusRouteDeps deps() {
@@ -92,6 +100,7 @@ struct Fixture {
 		d.sites = &sites;
 		d.observations = &store;
 		d.cards = &card_repo;
+		d.answers = &answer_repo;
 		d.owners = {{"site-a", "user-a"}};
 		d.now_ms = [this] { return now; };
 		d.new_id = [this] { return "card-" + std::to_string(++next); };
@@ -272,4 +281,82 @@ LAPILLI_TEST("観測を見る口: 管理者は全拠点、持ち主は自分の�
 	f.now = kNow + nexus::kStaleAfterMs + 1;
 	const auto later = body_of(*http::handle_nexus(deps, request("GET", "/v1/nexus/observations"), viewer(std::string("user-a"), false)));
 	LAPILLI_CHECK(later["sites"][0]["observations"][0]["stale"].get<bool>());
+}
+
+namespace {
+
+ServerRequest answer_post(const std::string& card_id, const std::string& body, const std::string& type = "application/json") {
+	auto r = request("POST", "/v1/control/cards/" + card_id + "/answer", body, "203.0.113.9");
+	if (!type.empty()) r.headers.emplace_back("content-type", type);
+	return r;
+}
+
+ServerRequest signed_get(const std::string& path, const std::string& token) {
+	auto r = request("GET", path);
+	r.headers.emplace_back("x-concordia-site-id", "site-a");
+	r.headers.emplace_back("authorization", "Bearer " + token);
+	return r;
+}
+
+} // namespace
+
+LAPILLI_TEST("回答の写し: 渡す前は上書きし、ack はその拠点の分だけ") {
+	auto repo = fresh_answers();
+	int next = 0;
+	auto id = [&next] { return "ans-" + std::to_string(++next); };
+	const auto a1 = repo.put("card-1", "site-a", "c1", "進めて", "user-a", kNow, id);
+	const auto a2 = repo.put("card-1", "site-a", "c1", "やっぱり止めて", "user-a", kNow + 1, id);
+	LAPILLI_CHECK_EQ(a1.answer_id, a2.answer_id);
+	auto pending = repo.pending("site-a");
+	LAPILLI_CHECK_EQ(pending.size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pending[0].answer, std::string("やっぱり止めて"));
+	LAPILLI_CHECK_EQ(repo.ack("site-b", {a1.answer_id}, kNow + 2), std::size_t(0));
+	LAPILLI_CHECK_EQ(repo.ack("site-a", {a1.answer_id, "unknown"}, kNow + 2), std::size_t(1));
+	LAPILLI_CHECK(repo.pending("site-a").empty());
+	//渡した後に答え直すと新しい回答になる
+	const auto a3 = repo.put("card-1", "site-a", "c1", "もう一度", "user-a", kNow + 3, id);
+	LAPILLI_CHECK(a3.answer_id != a1.answer_id);
+	LAPILLI_CHECK_EQ(repo.pending("site-a").size(), std::size_t(1));
+}
+
+LAPILLI_TEST("カードへの回答: 持ち主本人だけが Nexus のカードに答え、Nexus は自分の拠点の分を取って ack する") {
+	Fixture f;
+	auto deps = f.deps();
+	http::handle_nexus(deps, signed_post("/v1/nexus/cards", cards(false, {card("c1")}), f.token), viewer(std::nullopt, false));
+	const auto opened = f.card_repo.find_by_source("nexus-judgment:site-a", "c1");
+	LAPILLI_CHECK(opened.has_value());
+	const std::string id = opened->id;
+	const std::string body = R"({"answer":"  マージしてよい  "})";
+	//持ち主でない人・管理者・名乗りの無い人は断る
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, body), viewer(std::string("user-b"), false))->status, 403);
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, body), viewer(std::nullopt, true))->status, 403);
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, body, ""), viewer(std::string("user-a"), false))->status, 415);
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, R"({"answer":"  "})"), viewer(std::string("user-a"), false))->status, 400);
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, R"({"answer":"x","y":1})"), viewer(std::string("user-a"), false))->status, 400);
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post("nope", body), viewer(std::string("user-a"), false))->status, 404);
+	auto get = request("GET", "/v1/control/cards/" + id + "/answer");
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, get, viewer(std::string("user-a"), false))->status, 405);
+	LAPILLI_CHECK(!http::handle_card_answer(deps, request("GET", "/v1/control/cards"), viewer(std::string("user-a"), false)).has_value());
+	const auto ok = http::handle_card_answer(deps, answer_post(id, body, "Application/JSON; charset=utf-8"), viewer(std::string("user-a"), false));
+	LAPILLI_CHECK_EQ(ok->status, 201);
+	//Nexus が取りに来る
+	LAPILLI_CHECK_EQ(http::handle_nexus(deps, request("GET", "/v1/nexus/answers"), viewer(std::nullopt, true))->status, 401);
+	const auto pending = body_of(*http::handle_nexus(deps, signed_get("/v1/nexus/answers", f.token), viewer(std::nullopt, false)));
+	LAPILLI_CHECK_EQ(pending["answers"].size(), std::size_t(1));
+	LAPILLI_CHECK_EQ(pending["answers"][0]["cardId"].get<std::string>(), std::string("c1"));
+	LAPILLI_CHECK_EQ(pending["answers"][0]["answer"].get<std::string>(), std::string("マージしてよい"));
+	LAPILLI_CHECK_EQ(pending["answers"][0]["answeredBy"].get<std::string>(), std::string("user-a"));
+	const std::string answer_id = pending["answers"][0]["answerId"].get<std::string>();
+	LAPILLI_CHECK_EQ(http::handle_nexus(deps, signed_post("/v1/nexus/answers/ack", R"({"answerIds":"x"})", f.token), viewer(std::nullopt, false))->status, 400);
+	const auto acked = body_of(*http::handle_nexus(deps, signed_post("/v1/nexus/answers/ack", R"({"answerIds":[")" + answer_id + R"("]})", f.token),
+		viewer(std::nullopt, false)));
+	LAPILLI_CHECK_EQ(acked["acked"].get<int>(), 1);
+	LAPILLI_CHECK(body_of(*http::handle_nexus(deps, signed_get("/v1/nexus/answers", f.token), viewer(std::nullopt, false)))["answers"].empty());
+	//カードは Cc からは閉じない (Nexus の報告で閉じる)
+	LAPILLI_CHECK(f.card_repo.find(id)->state == control_cards::CardState::open);
+	//閉じたカード・Nexus 以外のカード・対応の無い拠点のカードには答えられない
+	http::handle_nexus(deps, signed_post("/v1/nexus/cards", cards(true, {}), f.token), viewer(std::nullopt, false));
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post(id, body), viewer(std::string("user-a"), false))->status, 409);
+	nexus::sync_cards(f.card_repo, "site-z", "nexus-site:site-z", parsed_cards(cards(false, {card("z1")})), kNow, [] { return std::string("card-z"); });
+	LAPILLI_CHECK_EQ(http::handle_card_answer(deps, answer_post("card-z", body), viewer(std::string("nexus-site:site-z"), false))->status, 403);
 }

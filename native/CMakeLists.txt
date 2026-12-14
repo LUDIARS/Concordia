@@ -102,6 +102,7 @@ add_library(concordia_core STATIC
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
+	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
 )

@@ -55,7 +55,22 @@
 - カードの持ち主 (`owner_user_id`) は `CONCORDIA_NEXUS_OWNERS` の対応。対応が無い拠点のカードは `nexus-site:<拠点 ID>` とし、管理者だけに見せる。
 - 応答: `{"ok":true,"opened":N,"refreshed":M,"closed":K}`。
 
-## 4. まだ無いもの
+## 4. カードへの持ち主の回答 (Cc → Nexus)
 
-- カードへの持ち主の回答と、Nexus がそれを取りに来る口 (第 6 章の Cc → Nexus)。回答の操作 (持ち主の照合 T4) を管制モニターに入れる段 (P6 以降) で作る。
+Cc は回答の写しを置くだけで、Nexus の AI を起動しない。Nexus がポーリングで取りに来る。
+
+- 持ち主が答える口: `POST /v1/control/cards/:id/answer`、本文 `{"answer": "..."}` (前後の空白を除いて 1〜2000 文字、他の鍵は断る)。`content-type: application/json` でなければ 415 (Cookie だけで送れるフォームからの書き込みを受けない)。
+  - 答えられるのは出所が `nexus-judgment:` で、開いているカードだけ (違えば 409 `not_nexus_card` / `card_not_open`、無ければ 404 `card_not_found`)。
+  - 答えられるのはカードの持ち主本人だけ (Cernere の SSO で名乗った利用者がカードの `owner_user_id` と一致するとき)。管理者でも持ち主でなければ 403 `owner_only`。対応の無い拠点 (`nexus-site:<拠点 ID>`) のカードには誰も答えられない。
+  - 1 枚のカードにつき、まだ渡していない回答は 1 件だけ。渡す前に答え直せば上書きする。応答は 201 `{"ok":true,"answer_id","answered_at"}`。
+  - カードは Cc からは閉じない。Nexus が回答で走行を再開し、次のカードの報告で閉じる (出所が正本)。
+- Nexus が取りに来る口: `GET /v1/nexus/answers` (第 1 章と同じ名乗り)。その拠点の、まだ渡していない回答を古い順に最大 100 件。
+  - 応答: `{"schemaVersion":1,"answers":[{"answerId","cardId","answer","answeredBy","answeredAt"}]}`。`cardId` は Nexus 側のカード ID、`answeredBy` は Cernere の利用者 ID。
+  - Nexus は `answeredBy` が自分の持ち主かを自分の側で照合してから走行を再開する (nexus-split 第 6 章)。
+- 受け取った印: `POST /v1/nexus/answers/ack`、本文 `{"answerIds":[...]}` (最大 100 件)。その拠点の回答だけを渡し済みにする。応答 `{"ok":true,"acked":N}`。ack しなければ次の取得でまた返る。
+- 回答は表 `nexus_card_answers` に残る (C++ 版で足した表。再起動しても渡し損ねない)。
+
+## 5. まだ無いもの
+
 - 管理者が見る残量 (Nexus の `GET /v1/quotas` を Cc が読む)。Nexus の口ができてから。
+- 管制モニターの画面で答える操作 (UI は P6 以降)。今は API だけ。

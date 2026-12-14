@@ -1,5 +1,7 @@
 #include "control_cards/repository.hpp"
 
+#include "shared/text.hpp"
+
 #include <set>
 #include <stdexcept>
 
@@ -200,6 +202,28 @@ bool ControlCardRepository::close(const std::string& id, const std::string& reas
 	return stmt.run().changes == 1;
 }
 
+std::optional<ControlCard> ControlCardRepository::triage(const std::string& id, const CardTriagePatch& patch, const std::string& triaged_by,
+	std::int64_t now) {
+	const std::lock_guard lock(mutex_);
+	lapilli::sqlite::Transaction tx(db_);
+	const auto current = find_locked(id);
+	if (!current || current->state != CardState::open) return std::nullopt;
+	auto next = *current;
+	if (patch.priority) next.priority = *patch.priority;
+	if (patch.assignee) next.assignee = *patch.assignee;
+	if (patch.remind_at) next.remind_at = *patch.remind_at;
+	if (patch.reminder_text) next.reminder_text = *patch.reminder_text;
+	if (patch.card_group) next.card_group = *patch.card_group;
+	auto stmt = db_.prepare(
+		"UPDATE control_cards SET priority = ?, assignee = ?, remind_at = ?, reminder_text = ?, card_group = ?, "
+		"human_action = COALESCE(NULLIF(human_action, ''), ?), triaged_by = ?, triaged_at = ?, updated_at = ? WHERE id = ? AND state = 'open'");
+	stmt.bind_all(next.priority, next.assignee, next.remind_at, next.reminder_text, next.card_group, patch.human_action, triaged_by, now, now, id);
+	stmt.run();
+	auto card = find_locked(id);
+	tx.commit();
+	return card;
+}
+
 void ControlCardRepository::reschedule(const std::string& id, std::int64_t remind_at, std::int64_t now) {
 	const std::lock_guard lock(mutex_);
 	auto stmt = db_.prepare("UPDATE control_cards SET remind_at = ?, updated_at = ? WHERE id = ? AND state = 'open'");
@@ -228,6 +252,29 @@ std::size_t ControlCardRepository::reminder_count(const std::string& card_id) {
 	stmt.bind_all(card_id);
 	auto row = stmt.first([](const lapilli::sqlite::Statement& s) { return s.column_int64(0); });
 	return static_cast<std::size_t>(row.value_or(0));
+}
+
+HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
+	std::int64_t now) {
+	using Kind = HumanCardUpdate::Kind;
+	const auto card = repo.find(id);
+	if (!card) return {Kind::not_found, std::nullopt};
+	auto updated = card->state == CardState::open ? repo.triage(id, patch, "human:" + shared::clip_text(actor, 100), now) : std::nullopt;
+	if (!updated) return {Kind::closed, std::nullopt};
+	return {Kind::updated, std::move(updated)};
+}
+
+HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now) {
+	using Kind = HumanCardUpdate::Kind;
+	const auto card = repo.find(id);
+	if (!card) return {Kind::not_found, std::nullopt};
+	if (card->state != CardState::open) return {Kind::closed, std::nullopt};
+	std::string reason;
+	if (card->source_kind == "kaizen-proposal") reason = "human:" + shared::clip_text(actor, 100);
+	else if (card->source_kind == "human-command") reason = "done_by:" + shared::clip_text(actor, 100);
+	else return {Kind::not_owned, std::nullopt};
+	if (!repo.close(id, reason, now)) return {Kind::closed, std::nullopt};
+	return {Kind::updated, repo.find(id)};
 }
 
 SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::string& source_kind, const std::vector<CardSourceItem>& items,

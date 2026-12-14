@@ -14,6 +14,17 @@
 
 namespace concordia::control_cards {
 
+//人間の捌き (TS 版 CardTriagePatch)。外側の optional が「書く」、内側の nullopt が NULL
+struct CardTriagePatch {
+	std::optional<std::string> priority;
+	std::optional<std::optional<std::string>> assignee;
+	std::optional<std::optional<std::int64_t>> remind_at;
+	std::optional<std::optional<std::string>> reminder_text;
+	std::optional<std::optional<std::string>> card_group;
+	//空のときだけ埋める (TS 版 COALESCE(NULLIF(human_action, ''), ?))
+	std::optional<std::string> human_action;
+};
+
 class ControlCardRepository {
 public:
 	//ensure_schema を済ませた接続を渡す
@@ -38,6 +49,8 @@ public:
 	void refresh(const std::string& id, const CardSourceItem& item, std::int64_t now);
 	//開いているときだけ閉じる。閉じたら true
 	bool close(const std::string& id, const std::string& reason, std::int64_t now);
+	//人間の捌き (TS 版 triage)。開いていなければ nullopt
+	std::optional<ControlCard> triage(const std::string& id, const CardTriagePatch& patch, const std::string& triaged_by, std::int64_t now);
 	//催促の予定だけを動かす (催促の送信後)。開いているカードだけ
 	void reschedule(const std::string& id, std::int64_t remind_at, std::int64_t now);
 	std::optional<std::int64_t> last_reminder_at(const std::string& card_id);
@@ -66,5 +79,17 @@ struct SourceSyncResult {
 };
 SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::string& source_kind, const std::vector<CardSourceItem>& items,
 	const std::function<std::string()>& new_id, std::int64_t now, const std::string& close_reason = "source_resolved");
+
+//人が Web から行う捌きと「済み」 (TS 版 ControlCardsService の triage・markDone)。
+//「済み」で閉じられるのはカードが解決状態を持つ出所だけ (human-command と kaizen-proposal、CC-V5-INV-02)。
+//ほかの出所は not_owned (出所で解決する)
+struct HumanCardUpdate {
+	enum class Kind { updated, not_found, closed, not_owned };
+	Kind kind = Kind::not_found;
+	std::optional<ControlCard> card;
+};
+HumanCardUpdate triage_card(ControlCardRepository& repo, const std::string& id, const CardTriagePatch& patch, const std::string& actor,
+	std::int64_t now);
+HumanCardUpdate mark_card_done(ControlCardRepository& repo, const std::string& id, const std::string& actor, std::int64_t now);
 
 } // namespace concordia::control_cards

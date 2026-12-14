@@ -78,6 +78,8 @@ class Schema {
 // zod v3.23 以降の .datetime() (時差なし・小数秒は任意)
 const DATETIME = new RegExp("^(?:((\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\\d|3[01])|(0[469]|11)-(0[1-9]|[12]\\d|30)|(02)-(0[1-9]|1\\d|2[0-8]))))T(?:([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?)Z$");
 
+const DATETIME_OFFSET = new RegExp("^(?:((\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\\d|3[01])|(0[469]|11)-(0[1-9]|[12]\\d|30)|(02)-(0[1-9]|1\\d|2[0-8]))))T([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d(\\.\\d+)?)?(Z|([+-]\\d{2}:?\\d{2}))$");
+
 // 検査は順に当てる。trim は値を変える (zod の checks と同じ順)
 class StringSchema extends Schema {
   constructor(checks = []) {
@@ -98,7 +100,8 @@ class StringSchema extends Schema {
   regex(re) { return new StringSchema([...this._checks, (v) => { re.lastIndex = 0; return re.test(v); }]); }
   trim() { return new StringSchema([...this._checks, { map: (v) => v.trim() }]); }
   url() { return new StringSchema([...this._checks, (v) => { try { new URL(v); return true; } catch { return false; } }]); }
-  datetime() { return new StringSchema([...this._checks, (v) => DATETIME.test(v)]); }
+  // (P7h) {offset: true} は zod v3 (3.25) と同じく秒を任意にし、±HH:MM・±HHMM も通す。引数なしは今まで通り
+  datetime(options) { return new StringSchema([...this._checks, (v) => (options?.offset ? DATETIME_OFFSET : DATETIME).test(v)]); }
 }
 
 class NumberSchema extends Schema {

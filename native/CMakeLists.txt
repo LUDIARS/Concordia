@@ -165,6 +165,13 @@ add_library(concordia_core STATIC
 	src/http/revisor_write_routes.cpp
 	src/http/zod_check.cpp
 	src/http/testing_routes.cpp
+	src/http/desk_routes.cpp
+	src/desk/policy.cpp
+	src/desk/repository.cpp
+	src/desk/service.cpp
+	src/desk/router.cpp
+	src/desk/cards.cpp
+	src/desk/discord.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/line_webhook_routes.cpp
@@ -282,6 +289,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		release_confirm
 		deploy_notices
 		checkout_deploy
+		desk
+		desk_routes
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

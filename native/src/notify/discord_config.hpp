@@ -16,6 +16,8 @@ public:
 	explicit DiscordConfigRepository(lapilli::sqlite::Database db);
 	std::optional<std::string> get(const std::string& key);
 	void set(const std::string& key, const std::string& value);
+	//今の値が expected (nullopt は「無い」) のときだけ value に書き換える (nullopt は消す)。書いたら true (TS 版 compareAndSwap)
+	bool compare_and_swap(const std::string& key, const std::optional<std::string>& expected, const std::optional<std::string>& value);
 
 private:
 	std::mutex mutex_;

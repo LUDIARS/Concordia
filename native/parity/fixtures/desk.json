@@ -1,0 +1,3234 @@
+{
+  "schema": {
+    "columns": [
+      {
+        "cid": 0,
+        "name": "id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 1
+      },
+      {
+        "cid": 1,
+        "name": "request_key",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 2,
+        "name": "origin",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 3,
+        "name": "requester",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 4,
+        "name": "provider",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 5,
+        "name": "body",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 6,
+        "name": "state",
+        "type": "TEXT",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 7,
+        "name": "spawn_id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 8,
+        "name": "session_id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 9,
+        "name": "launch_deadline_at",
+        "type": "INTEGER",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 10,
+        "name": "error",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 11,
+        "name": "discord_thread_id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 12,
+        "name": "created_at",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 13,
+        "name": "updated_at",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 14,
+        "name": "revision",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": "1",
+        "pk": 0
+      },
+      {
+        "cid": 15,
+        "name": "routing_enabled",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": "0",
+        "pk": 0
+      },
+      {
+        "cid": 16,
+        "name": "requested_project",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 17,
+        "name": "project_code",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 18,
+        "name": "routing_repo",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 19,
+        "name": "task_reference",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 20,
+        "name": "previous_session_id",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 21,
+        "name": "delivery",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 22,
+        "name": "delivery_at",
+        "type": "INTEGER",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 23,
+        "name": "routing_issue",
+        "type": "TEXT",
+        "notnull": 0,
+        "dflt_value": null,
+        "pk": 0
+      },
+      {
+        "cid": 24,
+        "name": "retry_at",
+        "type": "INTEGER",
+        "notnull": 1,
+        "dflt_value": "0",
+        "pk": 0
+      }
+    ],
+    "indexes": [
+      "desk_requests_routing",
+      "desk_requests_session",
+      "desk_requests_state"
+    ]
+  },
+  "policy": {
+    "web_request_key": [
+      {
+        "id": "abcdefgh",
+        "key": "web:abcdefgh"
+      },
+      {
+        "id": "abcdefg",
+        "key": null
+      },
+      {
+        "id": "abc_def-12",
+        "key": "web:abc_def-12"
+      },
+      {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "key": "web:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "key": null
+      },
+      {
+        "id": "abcdefg!",
+        "key": null
+      },
+      {
+        "id": "",
+        "key": null
+      },
+      {
+        "id": "ＡＢＣＤＥＦＧＨ",
+        "key": null
+      }
+    ],
+    "discord_request_key": [
+      {
+        "guild": "1",
+        "message": "2",
+        "key": "discord:1:2"
+      },
+      {
+        "guild": "123456789012345678",
+        "message": "987654321098765432",
+        "key": "discord:123456789012345678:987654321098765432"
+      },
+      {
+        "guild": "",
+        "message": "2",
+        "key": null
+      },
+      {
+        "guild": "1",
+        "message": "x",
+        "key": null
+      },
+      {
+        "guild": "1111111111111111111111111",
+        "message": "2",
+        "key": "discord:1111111111111111111111111:2"
+      },
+      {
+        "guild": "11111111111111111111111111",
+        "message": "2",
+        "key": null
+      }
+    ],
+    "origin_of_request_key": [
+      {
+        "key": "web:abcdefgh",
+        "origin": "web"
+      },
+      {
+        "key": "web:abc",
+        "origin": null
+      },
+      {
+        "key": "discord:1:2",
+        "origin": "discord"
+      },
+      {
+        "key": "discord:1:",
+        "origin": null
+      },
+      {
+        "key": "discord:a:2",
+        "origin": null
+      },
+      {
+        "key": "slack:1",
+        "origin": null
+      },
+      {
+        "key": "web:abcdefgh!",
+        "origin": null
+      },
+      {
+        "key": "discord:1:2:3",
+        "origin": null
+      }
+    ],
+    "parse_desk_message": [
+      {
+        "text": "[codex] 直して",
+        "result": {
+          "provider": "codex",
+          "body": "直して"
+        }
+      },
+      {
+        "text": "  [CLAUDE]   本文  ",
+        "result": {
+          "provider": "claude",
+          "body": "本文"
+        }
+      },
+      {
+        "text": "[Codex]本文",
+        "result": {
+          "provider": "codex",
+          "body": "本文"
+        }
+      },
+      {
+        "text": "本文 [codex]",
+        "result": {
+          "provider": "claude",
+          "body": "本文 [codex]"
+        }
+      },
+      {
+        "text": "[codexx] 本文",
+        "result": {
+          "provider": "claude",
+          "body": "[codexx] 本文"
+        }
+      },
+      {
+        "text": "",
+        "result": {
+          "provider": "claude",
+          "body": ""
+        }
+      },
+      {
+        "text": "   ",
+        "result": {
+          "provider": "claude",
+          "body": ""
+        }
+      },
+      {
+        "text": "[codex]",
+        "result": {
+          "provider": "codex",
+          "body": ""
+        }
+      },
+      {
+        "text": "　[codex]　全角　",
+        "result": {
+          "provider": "codex",
+          "body": "全角"
+        }
+      }
+    ],
+    "desk_body_problem": [
+      {
+        "body_length": 0,
+        "body": "",
+        "kind": null,
+        "problem": "依頼の本文が空です"
+      },
+      {
+        "body_length": 5,
+        "body": "   \n ",
+        "kind": null,
+        "problem": "依頼の本文が空です"
+      },
+      {
+        "body_length": 2,
+        "body": "依頼",
+        "kind": null,
+        "problem": null
+      },
+      {
+        "body_length": 16000,
+        "body": null,
+        "kind": "a",
+        "problem": null
+      },
+      {
+        "body_length": 16001,
+        "body": null,
+        "kind": "a",
+        "problem": "依頼は 16000 文字以内で書いてください"
+      },
+      {
+        "body_length": 32000,
+        "body": null,
+        "kind": "emoji",
+        "problem": null
+      },
+      {
+        "body_length": 32002,
+        "body": null,
+        "kind": "emoji",
+        "problem": "依頼は 16000 文字以内で書いてください"
+      },
+      {
+        "body_length": 16002,
+        "body": null,
+        "kind": "a",
+        "problem": null
+      }
+    ],
+    "can_transition": [
+      {
+        "from": "accepted",
+        "to": "accepted",
+        "ok": false
+      },
+      {
+        "from": "accepted",
+        "to": "launching",
+        "ok": true
+      },
+      {
+        "from": "accepted",
+        "to": "launch_unknown",
+        "ok": false
+      },
+      {
+        "from": "accepted",
+        "to": "running",
+        "ok": true
+      },
+      {
+        "from": "accepted",
+        "to": "finished",
+        "ok": true
+      },
+      {
+        "from": "accepted",
+        "to": "launch_failed",
+        "ok": false
+      },
+      {
+        "from": "launching",
+        "to": "accepted",
+        "ok": true
+      },
+      {
+        "from": "launching",
+        "to": "launching",
+        "ok": false
+      },
+      {
+        "from": "launching",
+        "to": "launch_unknown",
+        "ok": true
+      },
+      {
+        "from": "launching",
+        "to": "running",
+        "ok": true
+      },
+      {
+        "from": "launching",
+        "to": "finished",
+        "ok": true
+      },
+      {
+        "from": "launching",
+        "to": "launch_failed",
+        "ok": true
+      },
+      {
+        "from": "launch_unknown",
+        "to": "accepted",
+        "ok": true
+      },
+      {
+        "from": "launch_unknown",
+        "to": "launching",
+        "ok": false
+      },
+      {
+        "from": "launch_unknown",
+        "to": "launch_unknown",
+        "ok": false
+      },
+      {
+        "from": "launch_unknown",
+        "to": "running",
+        "ok": true
+      },
+      {
+        "from": "launch_unknown",
+        "to": "finished",
+        "ok": true
+      },
+      {
+        "from": "launch_unknown",
+        "to": "launch_failed",
+        "ok": true
+      },
+      {
+        "from": "running",
+        "to": "accepted",
+        "ok": true
+      },
+      {
+        "from": "running",
+        "to": "launching",
+        "ok": false
+      },
+      {
+        "from": "running",
+        "to": "launch_unknown",
+        "ok": false
+      },
+      {
+        "from": "running",
+        "to": "running",
+        "ok": false
+      },
+      {
+        "from": "running",
+        "to": "finished",
+        "ok": true
+      },
+      {
+        "from": "running",
+        "to": "launch_failed",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "accepted",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "launching",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "launch_unknown",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "running",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "finished",
+        "ok": false
+      },
+      {
+        "from": "finished",
+        "to": "launch_failed",
+        "ok": false
+      },
+      {
+        "from": "launch_failed",
+        "to": "accepted",
+        "ok": true
+      },
+      {
+        "from": "launch_failed",
+        "to": "launching",
+        "ok": false
+      },
+      {
+        "from": "launch_failed",
+        "to": "launch_unknown",
+        "ok": false
+      },
+      {
+        "from": "launch_failed",
+        "to": "running",
+        "ok": false
+      },
+      {
+        "from": "launch_failed",
+        "to": "finished",
+        "ok": false
+      },
+      {
+        "from": "launch_failed",
+        "to": "launch_failed",
+        "ok": false
+      }
+    ],
+    "is_terminal": [
+      {
+        "state": "accepted",
+        "terminal": false
+      },
+      {
+        "state": "launching",
+        "terminal": false
+      },
+      {
+        "state": "launch_unknown",
+        "terminal": false
+      },
+      {
+        "state": "running",
+        "terminal": false
+      },
+      {
+        "state": "finished",
+        "terminal": true
+      },
+      {
+        "state": "launch_failed",
+        "terminal": true
+      }
+    ],
+    "decide_submission": [
+      {
+        "existing": null,
+        "incoming": {
+          "body": "a",
+          "provider": "claude"
+        },
+        "decision": "create"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": null
+        },
+        "incoming": {
+          "body": " a ",
+          "provider": "claude"
+        },
+        "decision": "existing"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": null
+        },
+        "incoming": {
+          "body": "a",
+          "provider": "codex"
+        },
+        "decision": "conflict"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": null
+        },
+        "incoming": {
+          "body": "b",
+          "provider": "claude"
+        },
+        "decision": "conflict"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": "cc"
+        },
+        "incoming": {
+          "body": "a",
+          "provider": "claude",
+          "project": " CC "
+        },
+        "decision": "existing"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": "cc"
+        },
+        "incoming": {
+          "body": "a",
+          "provider": "claude"
+        },
+        "decision": "conflict"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": null
+        },
+        "incoming": {
+          "body": "a",
+          "provider": "claude",
+          "project": "  "
+        },
+        "decision": "existing"
+      },
+      {
+        "existing": {
+          "body": "a",
+          "provider": "claude",
+          "requested_project": null
+        },
+        "incoming": {
+          "body": "a",
+          "provider": "claude",
+          "project": "cc"
+        },
+        "decision": "conflict"
+      }
+    ]
+  },
+  "routing": {
+    "projects": [
+      {
+        "code": "Cc",
+        "name": "Concordia",
+        "repoPath": "/repos/Concordia"
+      },
+      {
+        "code": "Ac",
+        "name": "Actio",
+        "repoPath": "/repos/Actio"
+      },
+      {
+        "code": "Mm",
+        "name": "Memoria",
+        "repoPath": "/repos/Memoria"
+      },
+      {
+        "code": "Dup",
+        "name": "Concordia",
+        "repoPath": "/repos/Dup"
+      }
+    ],
+    "resolve": [
+      {
+        "body": "[Cc] 直して",
+        "override": null,
+        "code": "Cc"
+      },
+      {
+        "body": "[ cc ] 直して",
+        "override": null,
+        "code": "Cc"
+      },
+      {
+        "body": "[Actio] 依頼",
+        "override": null,
+        "code": "Ac"
+      },
+      {
+        "body": "actio の画面を直す",
+        "override": null,
+        "code": "Ac"
+      },
+      {
+        "body": "Actioの画面を直す",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "ac と mm を直す",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "memoria、直す",
+        "override": null,
+        "code": "Mm"
+      },
+      {
+        "body": "「memoria」を直す",
+        "override": null,
+        "code": "Mm"
+      },
+      {
+        "body": "concordia を直す",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "依頼だけ",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "依頼",
+        "override": "mm",
+        "code": "Mm"
+      },
+      {
+        "body": "[Cc] 依頼",
+        "override": "ac",
+        "code": "Ac"
+      },
+      {
+        "body": "[ ] actio",
+        "override": null,
+        "code": "Ac"
+      },
+      {
+        "body": "[unknown] actio",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "mm.",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "mm-x の件",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "ac\tmm",
+        "override": null,
+        "code": null
+      },
+      {
+        "body": "　[Cc]　依頼",
+        "override": null,
+        "code": "Cc"
+      },
+      {
+        "body": "MEMORIA 直す",
+        "override": null,
+        "code": "Mm"
+      }
+    ],
+    "task_title": [
+      {
+        "body": "  一行目\r\n二行目",
+        "title": "一行目"
+      },
+      {
+        "body": "一行目\n二行目",
+        "title": "一行目"
+      },
+      {
+        "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      {
+        "body": "あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n次",
+        "title": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      {
+        "body": "\n\n  先頭が空\n",
+        "title": "先頭が空"
+      },
+      {
+        "body": "単独",
+        "title": "単独"
+      }
+    ]
+  },
+  "notices": {
+    "thread_name": [
+      {
+        "id": "0123456789abcdef",
+        "body": "依頼の本文",
+        "name": "依頼 01234567 依頼の本文"
+      },
+      {
+        "id": "0123456789abcdef",
+        "body": "  改行\n\tを  潰す  ",
+        "name": "依頼 01234567 改行 を 潰す"
+      },
+      {
+        "id": "0123456789abcdef",
+        "body": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ",
+        "name": "依頼 01234567 ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+      },
+      {
+        "id": "短い",
+        "body": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "name": "依頼 短い 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      {
+        "id": "0123456789abcdef",
+        "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+        "name": "依頼 01234567 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx�"
+      }
+    ],
+    "accepted": [
+      {
+        "id": "0123456789abcdef",
+        "routing_enabled": 1,
+        "text": "依頼 01234567 を受け付けました。対象を確認して Actio に登録します。\n割り当て・人間のアクション / 判断・終了はこのスレッドに出します。Web: https://cc.example.com/desk?request=0123456789abcdef"
+      },
+      {
+        "id": "0123456789abcdef",
+        "routing_enabled": 0,
+        "text": "依頼 01234567 を受け付けました。作業セッションを起動します。\n割り当て・人間のアクション / 判断・終了はこのスレッドに出します。Web: https://cc.example.com/desk?request=0123456789abcdef"
+      }
+    ],
+    "state": [
+      {
+        "request": {
+          "state": "accepted",
+          "error": "依頼の対象プロジェクトを選ぶ",
+          "routing_issue": "project",
+          "task_reference": null
+        },
+        "text": "依頼 01234567 の確認が必要です。 依頼の対象プロジェクトを選ぶ"
+      },
+      {
+        "request": {
+          "state": "accepted",
+          "error": null,
+          "routing_issue": "delivery",
+          "task_reference": null
+        },
+        "text": "依頼 01234567 の確認が必要です。 "
+      },
+      {
+        "request": {
+          "state": "finished",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": "actio:t1"
+        },
+        "text": "依頼 01234567 のActio タスクが終了しました。"
+      },
+      {
+        "request": {
+          "state": "finished",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": null
+        },
+        "text": "依頼 01234567 の作業セッションが終了しました。"
+      },
+      {
+        "request": {
+          "state": "accepted",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": "actio:t1"
+        },
+        "text": "依頼 01234567 を Actio に登録しました (actio:t1)。"
+      },
+      {
+        "request": {
+          "state": "accepted",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": null
+        },
+        "text": null
+      },
+      {
+        "request": {
+          "state": "launch_unknown",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": null
+        },
+        "text": "依頼 01234567 の起動結果が不明です。起動 ID で照合しています (同じ依頼を別に起動し直しません)。"
+      },
+      {
+        "request": {
+          "state": "launch_failed",
+          "error": null,
+          "routing_issue": null,
+          "task_reference": null
+        },
+        "text": "依頼 01234567 のセッションを起動できませんでした: 理由不明"
+      },
+      {
+        "request": {
+          "state": "launch_failed",
+          "error": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "routing_issue": null,
+          "task_reference": null
+        },
+        "text": "依頼 01234567 のセッションを起動できませんでした: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+    ],
+    "card": [
+      {
+        "kind": "opened",
+        "card": {
+          "card_kind": "human_judgment",
+          "summary": "選ぶ",
+          "link": "https://cc/desk?request=r",
+          "close_reason": null
+        },
+        "text": "🃏 人間の判断が必要です: 選ぶ\n回答先: https://cc/desk?request=r"
+      },
+      {
+        "kind": "opened",
+        "card": {
+          "card_kind": "human_action",
+          "summary": "確かめる",
+          "link": null,
+          "close_reason": null
+        },
+        "text": "🃏 人間のアクションが必要です: 確かめる"
+      },
+      {
+        "kind": "closed",
+        "card": {
+          "card_kind": "human_action",
+          "summary": "確かめる",
+          "link": "x",
+          "close_reason": "source_resolved"
+        },
+        "text": "✅ 人間のアクションのカードが閉じました: 確かめる"
+      }
+    ]
+  },
+  "service": [
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-1",
+        "requester": " web ",
+        "provider": "codex",
+        "body": "  依頼1  "
+      },
+      "kind": "created",
+      "problem": null,
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1000,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-1",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1"
+      },
+      "kind": "existing",
+      "problem": null,
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1000,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-1",
+        "requester": "web",
+        "provider": "claude",
+        "body": "依頼1"
+      },
+      "kind": "conflict",
+      "problem": null,
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1000,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:short",
+        "requester": "web",
+        "provider": "claude",
+        "body": "依頼"
+      },
+      "kind": "invalid",
+      "problem": "受付キーの形が違います",
+      "request": null
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "discord:1:2",
+        "requester": "",
+        "provider": "claude",
+        "body": "  "
+      },
+      "kind": "invalid",
+      "problem": "依頼の本文が空です",
+      "request": null
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "discord:1:2",
+        "requester": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "provider": "claude",
+        "body": "依頼2",
+        "project": " Mm "
+      },
+      "kind": "created",
+      "problem": null,
+      "request": {
+        "id": "req-2",
+        "request_key": "discord:1:2",
+        "origin": "discord",
+        "requester": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "provider": "claude",
+        "body": "依頼2",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1050,
+        "updated_at": 1050,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": "mm",
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "discord:1:2",
+        "requester": "y",
+        "provider": "claude",
+        "body": "依頼2",
+        "project": "mm"
+      },
+      "kind": "existing",
+      "problem": null,
+      "request": {
+        "id": "req-2",
+        "request_key": "discord:1:2",
+        "origin": "discord",
+        "requester": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "provider": "claude",
+        "body": "依頼2",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1050,
+        "updated_at": 1050,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": "mm",
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "discord:1:2",
+        "requester": "y",
+        "provider": "claude",
+        "body": "依頼2"
+      },
+      "kind": "conflict",
+      "problem": null,
+      "request": {
+        "id": "req-2",
+        "request_key": "discord:1:2",
+        "origin": "discord",
+        "requester": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "provider": "claude",
+        "body": "依頼2",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1050,
+        "updated_at": 1050,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": "mm",
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-1",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1"
+      },
+      "kind": "existing",
+      "problem": null,
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1000,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-2",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼3"
+      },
+      "kind": "disabled",
+      "problem": null,
+      "request": null
+    },
+    {
+      "op": "submit",
+      "input": {
+        "requestKey": "web:abcdefgh-3",
+        "requester": "web",
+        "provider": "claude",
+        "body": "依頼4"
+      },
+      "kind": "created",
+      "problem": null,
+      "request": {
+        "id": "req-3",
+        "request_key": "web:abcdefgh-3",
+        "origin": "web",
+        "requester": "web",
+        "provider": "claude",
+        "body": "依頼4",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1100,
+        "updated_at": 1100,
+        "revision": 1,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "selectProject",
+      "id": "req-1",
+      "code": "cc",
+      "request": null
+    },
+    {
+      "op": "transition",
+      "id": "req-1",
+      "patch": {
+        "routing_issue": "project",
+        "error": "依頼の対象プロジェクトを選ぶ"
+      },
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": "依頼の対象プロジェクトを選ぶ",
+        "created_at": 1000,
+        "updated_at": 1120,
+        "revision": 2,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": "project",
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "selectProject",
+      "id": "req-1",
+      "code": "nope",
+      "request": null
+    },
+    {
+      "op": "selectProject",
+      "id": "req-1",
+      "code": " CC ",
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1140,
+        "revision": 3,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": "Cc",
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "selectProject",
+      "id": "req-1",
+      "code": "ac",
+      "request": null
+    },
+    {
+      "op": "retryLaunch",
+      "id": "req-1",
+      "request": null
+    },
+    {
+      "op": "transition",
+      "id": "req-1",
+      "patch": {
+        "state": "launching",
+        "spawn_id": "task-1"
+      },
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "launching",
+        "spawn_id": "task-1",
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1170,
+        "revision": 4,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": "Cc",
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "transition",
+      "id": "req-1",
+      "patch": {
+        "state": "launch_failed",
+        "routing_issue": "launch",
+        "error": "失敗"
+      },
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "launch_failed",
+        "spawn_id": "task-1",
+        "error": "失敗",
+        "created_at": 1000,
+        "updated_at": 1180,
+        "revision": 5,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": "Cc",
+        "task_reference": null,
+        "routing_issue": "launch",
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "transition",
+      "id": "req-1",
+      "patch": {
+        "state": "running"
+      },
+      "request": null
+    },
+    {
+      "op": "retryLaunch",
+      "id": "req-1",
+      "request": {
+        "id": "req-1",
+        "request_key": "web:abcdefgh-1",
+        "origin": "web",
+        "requester": "web",
+        "provider": "codex",
+        "body": "依頼1",
+        "state": "accepted",
+        "spawn_id": "task-1",
+        "error": null,
+        "created_at": 1000,
+        "updated_at": 1200,
+        "revision": 6,
+        "routing_enabled": 1,
+        "requested_project": null,
+        "project_code": "Cc",
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "retryLaunch",
+      "id": "req-1",
+      "request": null
+    },
+    {
+      "op": "retryLaunch",
+      "id": "missing",
+      "request": null
+    },
+    {
+      "op": "transition",
+      "id": "req-2",
+      "patch": {
+        "state": "finished"
+      },
+      "request": {
+        "id": "req-2",
+        "request_key": "discord:1:2",
+        "origin": "discord",
+        "requester": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "provider": "claude",
+        "body": "依頼2",
+        "state": "finished",
+        "spawn_id": null,
+        "error": null,
+        "created_at": 1050,
+        "updated_at": 1230,
+        "revision": 2,
+        "routing_enabled": 1,
+        "requested_project": "mm",
+        "project_code": null,
+        "task_reference": null,
+        "routing_issue": null,
+        "delivery": null,
+        "retry_at": 0
+      }
+    },
+    {
+      "op": "transition",
+      "id": "req-2",
+      "patch": {
+        "state": "accepted"
+      },
+      "request": null
+    },
+    {
+      "op": "list",
+      "limit": null,
+      "ids": [
+        "req-3",
+        "req-2",
+        "req-1"
+      ]
+    },
+    {
+      "op": "list",
+      "limit": 0,
+      "ids": [
+        "req-3"
+      ]
+    },
+    {
+      "op": "list",
+      "limit": 1,
+      "ids": [
+        "req-3"
+      ]
+    },
+    {
+      "op": "list",
+      "limit": 500,
+      "ids": [
+        "req-3",
+        "req-2",
+        "req-1"
+      ]
+    },
+    {
+      "op": "routingIssues",
+      "ids": []
+    }
+  ],
+  "card_sources": [
+    {
+      "kind": "desk-project-selection",
+      "readable": true,
+      "items": [
+        {
+          "source_kind": "desk-project-selection",
+          "source_key": "desk:r1",
+          "session_id": null,
+          "summary": "依頼の状況を確認する",
+          "project": null,
+          "raised_at": 5,
+          "link": "https://cc.example.com/desk?request=r1"
+        }
+      ]
+    },
+    {
+      "kind": "desk-routing-issue",
+      "readable": true,
+      "items": [
+        {
+          "source_kind": "desk-routing-issue",
+          "source_key": "desk:r 2",
+          "session_id": null,
+          "summary": "失敗",
+          "project": "Cc",
+          "raised_at": 6,
+          "link": "https://cc.example.com/desk?request=r%202"
+        },
+        {
+          "source_kind": "desk-routing-issue",
+          "source_key": "desk:r3",
+          "session_id": null,
+          "summary": "確かめる",
+          "project": "Ac",
+          "raised_at": 7,
+          "link": "https://cc.example.com/desk?request=r3"
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-1",
+        "body": "依頼",
+        "provider": "codex"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 202,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2000,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": false
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-1",
+        "body": "依頼",
+        "provider": "codex"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2000,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": true
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-1",
+        "body": "別",
+        "provider": "codex"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "request_key_reused",
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2000,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        }
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "request_key": "discord:1:2",
+        "body": "依頼",
+        "requester": "999"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 202,
+      "response": {
+        "request": {
+          "id": "req-2",
+          "request_key": "discord:1:2",
+          "origin": "discord",
+          "requester": "999",
+          "provider": "claude",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2030,
+          "updated_at": 2030,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": false
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "x",
+        "body": "a"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": [
+          "client_request_id は 8〜100 文字の英数字・-_"
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-1",
+        "request_key": "discord:1:2",
+        "body": "a"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "   "
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": [
+          "依頼の本文が空です"
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "body": "a"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "a",
+        "extra": 1
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "a",
+        "provider": "gpt"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": ""
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": "not json",
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "request_key": "slack:1",
+        "body": "a"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": [
+          "受付キーの形が違います"
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "対象付き",
+        "project": "  Mm  "
+      },
+      "enabled": true,
+      "note": null,
+      "status": 202,
+      "response": {
+        "request": {
+          "id": "req-3",
+          "request_key": "web:abcdefgh-9",
+          "origin": "web",
+          "requester": "web",
+          "provider": "claude",
+          "body": "対象付き",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2130,
+          "updated_at": 2130,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": false
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "対象付き",
+        "project": "mm"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-3",
+          "request_key": "web:abcdefgh-9",
+          "origin": "web",
+          "requester": "web",
+          "provider": "claude",
+          "body": "対象付き",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2130,
+          "updated_at": 2130,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": true
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-9",
+        "body": "対象付き",
+        "project": "   "
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_request",
+        "detail": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-1",
+        "body": "依頼",
+        "provider": "codex"
+      },
+      "enabled": false,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2000,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "existing": true
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests",
+      "body": {
+        "client_request_id": "abcdefgh-7",
+        "body": "a"
+      },
+      "enabled": false,
+      "note": null,
+      "status": 503,
+      "response": {
+        "error": "desk_disabled"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "requests": [
+          {
+            "id": "req-3",
+            "request_key": "web:abcdefgh-9",
+            "origin": "web",
+            "requester": "web",
+            "provider": "claude",
+            "body": "対象付き",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2130,
+            "updated_at": 2130,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          },
+          {
+            "id": "req-2",
+            "request_key": "discord:1:2",
+            "origin": "discord",
+            "requester": "999",
+            "provider": "claude",
+            "body": "依頼",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2030,
+            "updated_at": 2030,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          },
+          {
+            "id": "req-1",
+            "request_key": "web:abcdefgh-1",
+            "origin": "web",
+            "requester": "web",
+            "provider": "codex",
+            "body": "依頼",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2000,
+            "updated_at": 2000,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests?limit=1",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "requests": [
+          {
+            "id": "req-3",
+            "request_key": "web:abcdefgh-9",
+            "origin": "web",
+            "requester": "web",
+            "provider": "claude",
+            "body": "対象付き",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2130,
+            "updated_at": 2130,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests?limit=abc",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "requests": [
+          {
+            "id": "req-3",
+            "request_key": "web:abcdefgh-9",
+            "origin": "web",
+            "requester": "web",
+            "provider": "claude",
+            "body": "対象付き",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2130,
+            "updated_at": 2130,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          },
+          {
+            "id": "req-2",
+            "request_key": "discord:1:2",
+            "origin": "discord",
+            "requester": "999",
+            "provider": "claude",
+            "body": "依頼",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2030,
+            "updated_at": 2030,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          },
+          {
+            "id": "req-1",
+            "request_key": "web:abcdefgh-1",
+            "origin": "web",
+            "requester": "web",
+            "provider": "codex",
+            "body": "依頼",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2000,
+            "updated_at": 2000,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests?limit=0",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "requests": [
+          {
+            "id": "req-3",
+            "request_key": "web:abcdefgh-9",
+            "origin": "web",
+            "requester": "web",
+            "provider": "claude",
+            "body": "対象付き",
+            "state": "accepted",
+            "spawn_id": null,
+            "session_id": null,
+            "launch_deadline_at": null,
+            "error": null,
+            "discord_thread_id": null,
+            "created_at": 2130,
+            "updated_at": 2130,
+            "revision": 1,
+            "project_code": null,
+            "task_reference": null,
+            "routing_issue": null,
+            "delivery": null,
+            "open_cards": 0,
+            "links": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests/req-1",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2000,
+          "revision": 1,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 0,
+          "links": null
+        },
+        "gen5Stage": null,
+        "projects": [],
+        "cards": []
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests/none",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 404,
+      "response": {
+        "error": "not_found"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests/req-1",
+      "body": null,
+      "enabled": true,
+      "note": "routing_issue project + card",
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": "依頼の対象プロジェクトを選ぶ",
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2240,
+          "revision": 2,
+          "project_code": null,
+          "task_reference": null,
+          "routing_issue": "project",
+          "delivery": null,
+          "open_cards": 1,
+          "links": null
+        },
+        "gen5Stage": null,
+        "projects": [
+          {
+            "code": "Cc",
+            "name": "Concordia"
+          },
+          {
+            "code": "Ac",
+            "name": "Actio"
+          },
+          {
+            "code": "Mm",
+            "name": "Memoria"
+          },
+          {
+            "code": "Dup",
+            "name": "Concordia"
+          }
+        ],
+        "cards": [
+          {
+            "id": "card-p1",
+            "card_kind": "human_judgment",
+            "summary": "依頼の対象プロジェクトを選ぶ",
+            "state": "open",
+            "priority": "normal",
+            "raised_at": 2000,
+            "closed_at": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": {
+        "project": "nope"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "project_selection_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": {
+        "project": ""
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_project"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": {
+        "project": "mm",
+        "extra": 1
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_project"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": "x",
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_project"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": {
+        "project": " MM "
+      },
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": null,
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2290,
+          "revision": 3,
+          "project_code": "Mm",
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 1,
+          "links": null
+        }
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/project",
+      "body": {
+        "project": "mm"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "project_selection_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/retry-launch",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "launch_retry_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/retry-launch",
+      "body": null,
+      "enabled": true,
+      "note": "routing_issue launch",
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": "task-1",
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2320,
+          "revision": 6,
+          "project_code": "Mm",
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 1,
+          "links": null
+        }
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/retry-launch",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "launch_retry_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/none/retry-launch",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "launch_retry_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/claim",
+      "body": {
+        "session_id": ""
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_session"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/claim",
+      "body": {
+        "session_id": "s",
+        "extra": 1
+      },
+      "enabled": true,
+      "note": null,
+      "status": 400,
+      "response": {
+        "error": "invalid_session"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "POST",
+      "target": "/requests/req-1/claim",
+      "body": {
+        "session_id": "runner-1"
+      },
+      "enabled": true,
+      "note": null,
+      "status": 409,
+      "response": {
+        "error": "claim_unavailable"
+      },
+      "cache": "no-store"
+    },
+    {
+      "method": "GET",
+      "target": "/requests/req-1",
+      "body": null,
+      "enabled": true,
+      "note": null,
+      "status": 200,
+      "response": {
+        "request": {
+          "id": "req-1",
+          "request_key": "web:abcdefgh-1",
+          "origin": "web",
+          "requester": "web",
+          "provider": "codex",
+          "body": "依頼",
+          "state": "accepted",
+          "spawn_id": "task-1",
+          "session_id": null,
+          "launch_deadline_at": null,
+          "error": null,
+          "discord_thread_id": null,
+          "created_at": 2000,
+          "updated_at": 2320,
+          "revision": 6,
+          "project_code": "Mm",
+          "task_reference": null,
+          "routing_issue": null,
+          "delivery": null,
+          "open_cards": 1,
+          "links": null
+        },
+        "gen5Stage": null,
+        "projects": [],
+        "cards": [
+          {
+            "id": "card-p1",
+            "card_kind": "human_judgment",
+            "summary": "依頼の対象プロジェクトを選ぶ",
+            "state": "open",
+            "priority": "normal",
+            "raised_at": 2000,
+            "closed_at": null
+          }
+        ]
+      },
+      "cache": "no-store"
+    }
+  ],
+  "card_patch": {
+    "opened": {
+      "ask-1": {
+        "id": "ask-1",
+        "source_kind": "ask-card",
+        "source_key": "ask-card:1",
+        "card_kind": "human_judgment",
+        "summary": "質問",
+        "session_id": "s1",
+        "project": "Cc",
+        "link": "/sessions/s1",
+        "state": "open",
+        "raised_at": 1,
+        "closed_at": null,
+        "close_reason": null,
+        "discarded_at": null,
+        "discard_reason": null,
+        "priority": "normal",
+        "assignee": null,
+        "remind_at": 86400001,
+        "reminder_text": null,
+        "card_group": null,
+        "triaged_by": null,
+        "triaged_at": null,
+        "created_at": 1,
+        "updated_at": 1,
+        "human_action": null
+      },
+      "card-1": {
+        "id": "card-1",
+        "source_kind": "human-command",
+        "source_key": "7:0",
+        "card_kind": "human_action",
+        "summary": "gh auth login",
+        "session_id": "s1",
+        "project": "Cc",
+        "link": "/sessions/s1",
+        "state": "open",
+        "raised_at": 1,
+        "closed_at": null,
+        "close_reason": null,
+        "discarded_at": null,
+        "discard_reason": null,
+        "priority": "normal",
+        "assignee": null,
+        "remind_at": 86400001,
+        "reminder_text": null,
+        "card_group": null,
+        "triaged_by": null,
+        "triaged_at": null,
+        "created_at": 1,
+        "updated_at": 1,
+        "human_action": "`gh auth login`"
+      },
+      "kz-1": {
+        "id": "kz-1",
+        "source_kind": "kaizen-proposal",
+        "source_key": "kaizen:1",
+        "card_kind": "human_judgment",
+        "summary": "改善",
+        "session_id": null,
+        "project": null,
+        "link": null,
+        "state": "open",
+        "raised_at": 1,
+        "closed_at": null,
+        "close_reason": null,
+        "discarded_at": null,
+        "discard_reason": null,
+        "priority": "normal",
+        "assignee": null,
+        "remind_at": 86400001,
+        "reminder_text": null,
+        "card_group": null,
+        "triaged_by": null,
+        "triaged_at": null,
+        "created_at": 1,
+        "updated_at": 1,
+        "human_action": null
+      },
+      "desk-1": {
+        "id": "desk-1",
+        "source_kind": "desk-routing-issue",
+        "source_key": "desk:r1",
+        "card_kind": "human_action",
+        "summary": "確かめる",
+        "session_id": null,
+        "project": "Cc",
+        "link": "/desk?request=r1",
+        "state": "open",
+        "raised_at": 1,
+        "closed_at": null,
+        "close_reason": null,
+        "discarded_at": null,
+        "discard_reason": null,
+        "priority": "normal",
+        "assignee": null,
+        "remind_at": 86400001,
+        "reminder_text": null,
+        "card_group": null,
+        "triaged_by": null,
+        "triaged_at": null,
+        "created_at": 1,
+        "updated_at": 1,
+        "human_action": null
+      }
+    },
+    "steps": [
+      {
+        "id": "ask-1",
+        "body": {
+          "priority": "high",
+          "assignee": "neco",
+          "remind_at": "2026-11-25T09:00:00+09:00",
+          "reminder_text": "朝に",
+          "group": ""
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "ask-1",
+            "source_kind": "ask-card",
+            "source_key": "ask-card:1",
+            "card_kind": "human_judgment",
+            "summary": "質問",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "high",
+            "assignee": "neco",
+            "remind_at": 1795564800000,
+            "reminder_text": "朝に",
+            "card_group": null,
+            "triaged_by": "human:web",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "state": "closed"
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {},
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": [
+            "変更がありません"
+          ]
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "done": false
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": [
+            "変更がありません"
+          ]
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "done": true
+        },
+        "status": 409,
+        "response": {
+          "error": "resolve_at_source"
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "assignee": null,
+          "remind_at": null,
+          "reminder_text": "  ",
+          "group": " まとめ ",
+          "actor": " neco "
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "ask-1",
+            "source_kind": "ask-card",
+            "source_key": "ask-card:1",
+            "card_kind": "human_judgment",
+            "summary": "質問",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "high",
+            "assignee": null,
+            "remind_at": null,
+            "reminder_text": null,
+            "card_group": "まとめ",
+            "triaged_by": "human:neco",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "remind_at": "2026-11-25T09:00:00.123456Z"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "ask-1",
+            "source_kind": "ask-card",
+            "source_key": "ask-card:1",
+            "card_kind": "human_judgment",
+            "summary": "質問",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "high",
+            "assignee": null,
+            "remind_at": 1795597200123,
+            "reminder_text": null,
+            "card_group": "まとめ",
+            "triaged_by": "human:web",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "remind_at": "2026-11-25T09:00:00+0900"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "ask-1",
+            "source_kind": "ask-card",
+            "source_key": "ask-card:1",
+            "card_kind": "human_judgment",
+            "summary": "質問",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "high",
+            "assignee": null,
+            "remind_at": 1795564800000,
+            "reminder_text": null,
+            "card_group": "まとめ",
+            "triaged_by": "human:web",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "remind_at": "2026-11-25T09:00+09:00"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "ask-1",
+            "source_kind": "ask-card",
+            "source_key": "ask-card:1",
+            "card_kind": "human_judgment",
+            "summary": "質問",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "high",
+            "assignee": null,
+            "remind_at": 1795564800000,
+            "reminder_text": null,
+            "card_group": "まとめ",
+            "triaged_by": "human:web",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "remind_at": "2026-02-30T09:00:00Z"
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "priority": "urgent"
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "assignee": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": {
+          "done": "yes"
+        },
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "ask-1",
+        "body": "null",
+        "status": 400,
+        "response": {
+          "error": "invalid_request",
+          "detail": []
+        }
+      },
+      {
+        "id": "desk-1",
+        "body": {
+          "done": true
+        },
+        "status": 409,
+        "response": {
+          "error": "resolve_at_source"
+        }
+      },
+      {
+        "id": "desk-1",
+        "body": {
+          "priority": "low",
+          "actor": "web-user"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "desk-1",
+            "source_kind": "desk-routing-issue",
+            "source_key": "desk:r1",
+            "card_kind": "human_action",
+            "summary": "確かめる",
+            "session_id": null,
+            "project": "Cc",
+            "link": "/desk?request=r1",
+            "state": "open",
+            "raised_at": 1,
+            "closed_at": null,
+            "close_reason": null,
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "low",
+            "assignee": null,
+            "remind_at": 86400001,
+            "reminder_text": null,
+            "card_group": null,
+            "triaged_by": "human:web-user",
+            "triaged_at": 5,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "kz-1",
+        "body": {
+          "done": true,
+          "actor": "neco"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "kz-1",
+            "source_kind": "kaizen-proposal",
+            "source_key": "kaizen:1",
+            "card_kind": "human_judgment",
+            "summary": "改善",
+            "session_id": null,
+            "project": null,
+            "link": null,
+            "state": "closed",
+            "raised_at": 1,
+            "closed_at": 5,
+            "close_reason": "human:neco",
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "normal",
+            "assignee": null,
+            "remind_at": 86400001,
+            "reminder_text": null,
+            "card_group": null,
+            "triaged_by": null,
+            "triaged_at": null,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": null
+          }
+        }
+      },
+      {
+        "id": "kz-1",
+        "body": {
+          "priority": "low"
+        },
+        "status": 409,
+        "response": {
+          "error": "card_closed"
+        }
+      },
+      {
+        "id": "card-1",
+        "body": {
+          "done": true,
+          "actor": "neco"
+        },
+        "status": 200,
+        "response": {
+          "card": {
+            "id": "card-1",
+            "source_kind": "human-command",
+            "source_key": "7:0",
+            "card_kind": "human_action",
+            "summary": "gh auth login",
+            "session_id": "s1",
+            "project": "Cc",
+            "link": "/sessions/s1",
+            "state": "closed",
+            "raised_at": 1,
+            "closed_at": 5,
+            "close_reason": "done_by:neco",
+            "discarded_at": null,
+            "discard_reason": null,
+            "priority": "normal",
+            "assignee": null,
+            "remind_at": 86400001,
+            "reminder_text": null,
+            "card_group": null,
+            "triaged_by": null,
+            "triaged_at": null,
+            "created_at": 1,
+            "updated_at": 5,
+            "human_action": "`gh auth login`"
+          }
+        }
+      },
+      {
+        "id": "card-1",
+        "body": {
+          "done": true
+        },
+        "status": 409,
+        "response": {
+          "error": "card_closed"
+        }
+      },
+      {
+        "id": "missing",
+        "body": {
+          "priority": "low"
+        },
+        "status": 404,
+        "response": {
+          "error": "not_found"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+// control_cards の保存 (TS 版 src/control-cards/repository.ts の写し、Hub が使う分)。
+// 接続 1 本を mutex で守る (Hub の読み取りのスレッドと HTTP のスレッドから呼ぶ)。
+#pragma once
+#include "control_cards/card.hpp"
+
+#include <lapilli/sqlite.hpp>
+
+#include <cstdint>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace concordia::control_cards {
+
+class ControlCardRepository {
+public:
+	//ensure_schema を済ませた接続を渡す
+	explicit ControlCardRepository(lapilli::sqlite::Database db);
+
+	std::optional<ControlCard> find(const std::string& id);
+	std::optional<ControlCard> find_by_source(const std::string& kind, const std::string& key);
+	std::vector<ControlCard> list_open();
+	//出所の種類が prefix で始まる開いたカード (Hub の hub: など)
+	std::vector<ControlCard> list_open_by_kind_prefix(const std::string& prefix);
+	//state 無しは開閉とも (破棄は含めない)。閉じた・破棄したものは新しい順に limit 件まで
+	std::vector<ControlCard> list(std::optional<CardState> state, std::int64_t limit);
+	std::int64_t count_discarded();
+
+	//出所の 1 件からカードを作る。同じ出所のカードが閉じていれば開き直す。破棄したカードは開き直さない。
+	//既定の捌き: 優先度 normal、催促は 24 時間後
+	ControlCard open(const std::string& id, const CardSourceItem& item, std::int64_t now);
+	//出所から得た表示情報を開いたカードに写す
+	void refresh(const std::string& id, const CardSourceItem& item, std::int64_t now);
+	//開いているときだけ閉じる。閉じたら true
+	bool close(const std::string& id, const std::string& reason, std::int64_t now);
+
+private:
+	std::optional<ControlCard> find_by_source_locked(const std::string& kind, const std::string& key);
+	std::optional<ControlCard> find_locked(const std::string& id);
+	std::vector<ControlCard> query_locked(std::string_view sql, const std::optional<std::string>& arg, std::optional<std::int64_t> limit);
+
+	std::mutex mutex_;
+	lapilli::sqlite::Database db_;
+};
+
+} // namespace concordia::control_cards

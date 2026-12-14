@@ -45,6 +45,10 @@ std::vector<CardEvent> AttentionTracker::observe(const std::string& service_code
 	return events;
 }
 
+void AttentionTracker::seed(const std::string& service_code, const Attention& attention) {
+	open_.try_emplace(std::make_pair(service_code, attention.id), OpenCard{service_code, attention, 0});
+}
+
 std::vector<OpenCard> AttentionTracker::open_cards() const {
 	std::vector<OpenCard> out;
 	for (const auto& [key, card] : open_) out.push_back(card);
@@ -63,7 +67,7 @@ std::vector<CardEvent> AttentionTracker::forget_service(const std::string& servi
 	std::vector<CardEvent> events;
 	for (auto it = open_.begin(); it != open_.end();) {
 		if (it->first.first == service_code) {
-			events.push_back(CardEvent{CardEvent::Kind::close, service_code, it->second.attention});
+			events.push_back(CardEvent{CardEvent::Kind::close, service_code, it->second.attention, "service_removed"});
 			it = open_.erase(it);
 		} else {
 			++it;

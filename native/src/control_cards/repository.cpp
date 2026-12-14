@@ -1,0 +1,180 @@
+#include "control_cards/repository.hpp"
+
+#include <stdexcept>
+
+namespace concordia::control_cards {
+
+using lapilli::sqlite::Statement;
+
+const char* card_state_name(CardState state) {
+	switch (state) {
+	case CardState::open: return "open";
+	case CardState::closed: return "closed";
+	case CardState::discarded: return "discarded";
+	}
+	return "open";
+}
+
+std::optional<CardState> parse_card_state(std::string_view text) {
+	if (text == "open") return CardState::open;
+	if (text == "closed") return CardState::closed;
+	if (text == "discarded") return CardState::discarded;
+	return std::nullopt;
+}
+
+const char* card_kind_name(CardKind kind) {
+	return kind == CardKind::human_action ? "human_action" : "human_judgment";
+}
+
+namespace {
+
+constexpr const char* kColumns =
+	"id, source_kind, source_key, card_kind, summary, human_action, session_id, project, link, state, raised_at, "
+	"closed_at, close_reason, discarded_at, discard_reason, priority, assignee, remind_at, reminder_text, card_group, "
+	"triaged_by, triaged_at, owner_user_id, created_at, updated_at";
+
+ControlCard read_card(const Statement& s) {
+	ControlCard c;
+	c.id = s.column_text(0);
+	c.source_kind = s.column_text(1);
+	c.source_key = s.column_text(2);
+	c.card_kind = s.column_text(3) == "human_action" ? CardKind::human_action : CardKind::human_judgment;
+	c.summary = s.column_text(4);
+	c.human_action = s.column_optional<std::string>(5);
+	c.session_id = s.column_optional<std::string>(6);
+	c.project = s.column_optional<std::string>(7);
+	c.link = s.column_optional<std::string>(8);
+	c.state = parse_card_state(s.column_text(9)).value_or(CardState::open);
+	c.raised_at = s.column_int64(10);
+	c.closed_at = s.column_optional<std::int64_t>(11);
+	c.close_reason = s.column_optional<std::string>(12);
+	c.discarded_at = s.column_optional<std::int64_t>(13);
+	c.discard_reason = s.column_optional<std::string>(14);
+	c.priority = s.column_text(15);
+	c.assignee = s.column_optional<std::string>(16);
+	c.remind_at = s.column_optional<std::int64_t>(17);
+	c.reminder_text = s.column_optional<std::string>(18);
+	c.card_group = s.column_optional<std::string>(19);
+	c.triaged_by = s.column_optional<std::string>(20);
+	c.triaged_at = s.column_optional<std::int64_t>(21);
+	c.owner_user_id = s.column_optional<std::string>(22);
+	c.created_at = s.column_int64(23);
+	c.updated_at = s.column_int64(24);
+	return c;
+}
+
+std::string select(std::string_view where) {
+	return std::string("SELECT ") + kColumns + " FROM control_cards " + std::string(where);
+}
+
+} // namespace
+
+ControlCardRepository::ControlCardRepository(lapilli::sqlite::Database db) : db_(std::move(db)) {}
+
+std::vector<ControlCard> ControlCardRepository::query_locked(std::string_view sql, const std::optional<std::string>& arg, std::optional<std::int64_t> limit) {
+	auto stmt = db_.prepare(sql);
+	int index = 0;
+	if (arg) stmt.bind(++index, *arg);
+	if (limit) stmt.bind(++index, *limit);
+	std::vector<ControlCard> out;
+	stmt.for_each([&out](const Statement& s) { out.push_back(read_card(s)); });
+	return out;
+}
+
+std::optional<ControlCard> ControlCardRepository::find_locked(const std::string& id) {
+	auto stmt = db_.prepare(select("WHERE id = ?"));
+	stmt.bind_all(id);
+	return stmt.first(read_card);
+}
+
+std::optional<ControlCard> ControlCardRepository::find_by_source_locked(const std::string& kind, const std::string& key) {
+	auto stmt = db_.prepare(select("WHERE source_kind = ? AND source_key = ?"));
+	stmt.bind_all(kind, key);
+	return stmt.first(read_card);
+}
+
+std::optional<ControlCard> ControlCardRepository::find(const std::string& id) {
+	const std::lock_guard lock(mutex_);
+	return find_locked(id);
+}
+
+std::optional<ControlCard> ControlCardRepository::find_by_source(const std::string& kind, const std::string& key) {
+	const std::lock_guard lock(mutex_);
+	return find_by_source_locked(kind, key);
+}
+
+std::vector<ControlCard> ControlCardRepository::list_open() {
+	const std::lock_guard lock(mutex_);
+	return query_locked(select("WHERE state = 'open' ORDER BY raised_at ASC, id ASC"), std::nullopt, std::nullopt);
+}
+
+std::vector<ControlCard> ControlCardRepository::list_open_by_kind_prefix(const std::string& prefix) {
+	const std::lock_guard lock(mutex_);
+	//LIKE はワイルドカードを含みうるので substr で比べる
+	return query_locked(select("WHERE state = 'open' AND substr(source_kind, 1, length(?1)) = ?1 ORDER BY raised_at ASC, id ASC"), prefix, std::nullopt);
+}
+
+std::vector<ControlCard> ControlCardRepository::list(std::optional<CardState> state, std::int64_t limit) {
+	const std::lock_guard lock(mutex_);
+	const auto open = [this] { return query_locked(select("WHERE state = 'open' ORDER BY raised_at ASC, id ASC"), std::nullopt, std::nullopt); };
+	const auto closed = [this, limit] { return query_locked(select("WHERE state = 'closed' ORDER BY closed_at DESC LIMIT ?"), std::nullopt, limit); };
+	if (state == CardState::open) return open();
+	if (state == CardState::closed) return closed();
+	if (state == CardState::discarded) {
+		return query_locked(select("WHERE state = 'discarded' ORDER BY discarded_at DESC, id ASC LIMIT ?"), std::nullopt, limit);
+	}
+	auto out = open();
+	for (auto& card : closed()) out.push_back(std::move(card));
+	return out;
+}
+
+std::int64_t ControlCardRepository::count_discarded() {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("SELECT COUNT(*) FROM control_cards WHERE state = 'discarded'");
+	return stmt.first([](const Statement& s) { return s.column_int64(0); }).value_or(0);
+}
+
+ControlCard ControlCardRepository::open(const std::string& id, const CardSourceItem& item, std::int64_t now) {
+	const std::lock_guard lock(mutex_);
+	lapilli::sqlite::Transaction tx(db_);
+	if (auto existing = find_by_source_locked(item.source_kind, item.source_key)) {
+		if (existing->state != CardState::closed) return *existing;
+		auto stmt = db_.prepare(
+			"UPDATE control_cards SET state = 'open', summary = ?, link = ?, closed_at = NULL, close_reason = NULL, "
+			"human_action = COALESCE(?, human_action), owner_user_id = ?, remind_at = ?, updated_at = ? WHERE id = ?");
+		stmt.bind_all(item.summary, item.link, item.human_action, item.owner_user_id, now + kDefaultRemindAfterMs, now, existing->id);
+		stmt.run();
+		auto card = find_locked(existing->id);
+		tx.commit();
+		return *card;
+	}
+	auto stmt = db_.prepare(
+		"INSERT INTO control_cards (id, source_kind, source_key, card_kind, summary, human_action, session_id, project, link, state, "
+		"raised_at, priority, remind_at, owner_user_id, created_at, updated_at) "
+		"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 'normal', ?, ?, ?, ?)");
+	stmt.bind_all(id, item.source_kind, item.source_key, std::string(card_kind_name(item.card_kind)), item.summary, item.human_action,
+		item.session_id, item.project, item.link, item.raised_at, now + kDefaultRemindAfterMs, item.owner_user_id, now, now);
+	stmt.run();
+	auto card = find_locked(id);
+	tx.commit();
+	if (!card) throw std::logic_error("control card vanished after insert");
+	return *card;
+}
+
+void ControlCardRepository::refresh(const std::string& id, const CardSourceItem& item, std::int64_t now) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare(
+		"UPDATE control_cards SET summary = ?, link = ?, human_action = COALESCE(?, human_action), card_kind = ?, owner_user_id = ?, "
+		"updated_at = ? WHERE id = ? AND state = 'open'");
+	stmt.bind_all(item.summary, item.link, item.human_action, std::string(card_kind_name(item.card_kind)), item.owner_user_id, now, id);
+	stmt.run();
+}
+
+bool ControlCardRepository::close(const std::string& id, const std::string& reason, std::int64_t now) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("UPDATE control_cards SET state = 'closed', closed_at = ?, close_reason = ?, updated_at = ? WHERE id = ? AND state = 'open'");
+	stmt.bind_all(now, reason, now, id);
+	return stmt.run().changes == 1;
+}
+
+} // namespace concordia::control_cards

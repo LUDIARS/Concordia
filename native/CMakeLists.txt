@@ -40,6 +40,9 @@ add_library(concordia_core STATIC
 	src/config/mode.cpp
 	src/config/env.cpp
 	src/shared/iso_time.cpp
+	src/shared/text.cpp
+	src/control_cards/schema.cpp
+	src/control_cards/repository.cpp
 	src/hub/hub_status.cpp
 	src/hub/display_state.cpp
 	src/hub/attention_tracker.cpp
@@ -47,6 +50,7 @@ add_library(concordia_core STATIC
 	src/hub/hub_config.cpp
 	src/hub/hub_board.cpp
 	src/hub/hub_reader.cpp
+	src/hub/hub_card_sink.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -77,6 +81,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		hub_config
 		hub_board
 		hub_reader
+		text
+		control_cards
+		hub_card_sink
 		mesh
 		projection
 		routes

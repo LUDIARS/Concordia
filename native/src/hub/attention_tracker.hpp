@@ -20,6 +20,8 @@ struct CardEvent {
 	std::string service_code;
 	//close のときは最後に見えた内容
 	Attention attention;
+	//close のときの理由 (見えなくなった / 設定から消えた)
+	std::string close_reason = "source_resolved";
 
 	[[nodiscard]] std::string source_kind() const { return "hub:" + service_code; }
 };
@@ -38,6 +40,9 @@ public:
 	//今開いているカード
 	[[nodiscard]] std::vector<OpenCard> open_cards() const;
 	[[nodiscard]] std::vector<OpenCard> open_cards(const std::string& service_code) const;
+
+	//前に開いていたカード (DB に残っていたもの) を、開け閉めを起こさずに覚え直す (起動のとき)
+	void seed(const std::string& service_code, const Attention& attention);
 
 	//設定から消えたサービスのカードを閉じる
 	std::vector<CardEvent> forget_service(const std::string& service_code);

@@ -1,4 +1,5 @@
 // HTTP の口 (受入条件 5: notify の中身は読み直しの合図にだけなる)
+#include "control_cards/schema.hpp"
 #include "http/routes.hpp"
 #include "hub_fixture.hpp"
 
@@ -122,4 +123,59 @@ LAPILLI_TEST("合図の本体が壊れていれば 400、大きすぎれば 413"
 	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/hub/notify", R"({"service":1})")).status, 400);
 	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/hub/notify", std::string(2000, ' '))).status, 413);
 	LAPILLI_CHECK_EQ(f.routes.handle(request("GET", "/v1/hub/notify")).status, 405);
+}
+
+LAPILLI_TEST("GET /v1/control/cards は DB が無ければ 503") {
+	Fixture f;
+	LAPILLI_CHECK_EQ(f.routes.handle(request("GET", "/v1/control/cards")).status, 503);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/control/cards")).status, 405);
+}
+
+LAPILLI_TEST("GET /v1/control/cards は TS 版と同じ形で、owner 付きは見える人にだけ") {
+	Fixture f;
+	lapilli::sqlite::OpenOptions options;
+	options.create = true;
+	auto db = lapilli::sqlite::Database::open(":memory:", options);
+	control_cards::ensure_schema(db);
+	control_cards::ControlCardRepository repo(std::move(db));
+	control_cards::CardSourceItem shared_item;
+	shared_item.source_kind = "hub:actio";
+	shared_item.source_key = "task:1";
+	shared_item.summary = "みんなの要件";
+	repo.open("c1", shared_item, 10);
+	auto mine = shared_item;
+	mine.source_key = "run:1";
+	mine.summary = "持ち主だけ";
+	mine.owner_user_id = "owner-1";
+	repo.open("c2", mine, 10);
+	auto done = shared_item;
+	done.source_key = "task:2";
+	repo.open("c3", done, 10);
+	repo.close("c3", "source_resolved", 20);
+
+	auto deps = f.make_deps();
+	deps.cards = &repo;
+	const http::Routes routes(std::move(deps));
+	auto list = [&routes](const std::string& target, const char* user = nullptr) {
+		auto r = request("GET", "/v1/control/cards");
+		r.target = target;
+		const auto q = target.find('?');
+		if (q != std::string::npos) r.query = target.substr(q + 1);
+		if (user != nullptr) r.headers.emplace_back("x-test-user", user);
+		const auto response = routes.handle(r);
+		LAPILLI_CHECK_EQ(response.status, 200);
+		return body_of(response);
+	};
+	const Json anonymous = list("/v1/control/cards");
+	LAPILLI_CHECK_EQ(anonymous["cards"].size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(anonymous["cards"][0]["id"].get<std::string>(), std::string("c1"));
+	LAPILLI_CHECK_EQ(anonymous["cards"][0]["state"].get<std::string>(), std::string("open"));
+	LAPILLI_CHECK(anonymous["cards"][0]["closed_at"].is_null());
+	LAPILLI_CHECK_EQ(anonymous["discarded_count"].get<int>(), 0);
+	LAPILLI_CHECK_EQ(list("/v1/control/cards", "owner-1")["cards"].size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(list("/v1/control/cards?state=closed")["cards"].size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(list("/v1/control/cards?x=1&state=all", "owner-1")["cards"].size(), std::size_t{3});
+	LAPILLI_CHECK_EQ(list("/v1/control/cards?state=discarded")["cards"].size(), std::size_t{0});
+	//知らない値は既定 (open)
+	LAPILLI_CHECK_EQ(list("/v1/control/cards?state=bogus")["cards"].size(), std::size_t{1});
 }

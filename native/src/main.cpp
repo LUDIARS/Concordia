@@ -4,16 +4,21 @@
 #include "app/health.hpp"
 #include "config/env.hpp"
 #include "config/mode.hpp"
+#include "control_cards/repository.hpp"
+#include "control_cards/schema.hpp"
 #include "http/routes.hpp"
 #include "hub/hub_board.hpp"
+#include "hub/hub_card_sink.hpp"
 #include "hub/hub_config.hpp"
 #include "hub/hub_reader.hpp"
 #include "hub/notify_throttle.hpp"
 #include "shared/iso_time.hpp"
+#include "shared/text.hpp"
 
 #include <lapilli/http/server.hpp>
 
 #include <iostream>
+#include <memory>
 #include <set>
 
 int main() {
@@ -50,8 +55,40 @@ int main() {
 		return 2;
 	}
 
-	hub::NullCardSink cards;
+	//管制カードの DB (TS 版と同じ SQLite のファイル)。無ければ Hub のカードは DB に残さない
+	//  本番の Concordia と入れ替えるまで (P10)、本番の DB を指さない
+	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
+	if (const auto db_path = env.get("CONCORDIA_DB_PATH")) {
+		try {
+			lapilli::sqlite::OpenOptions db_options;
+			//打ち間違いで空の DB を作らない。作ってよいときだけ CONCORDIA_DB_CREATE=1
+			db_options.create = env.get("CONCORDIA_DB_CREATE") == std::optional<std::string>("1");
+			db_options.wal = true;
+			auto db = lapilli::sqlite::Database::open(*db_path, db_options);
+			control_cards::ensure_schema(db);
+			card_repo = std::make_unique<control_cards::ControlCardRepository>(std::move(db));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database: " << error.what() << "\n";
+			return 2;
+		}
+	} else {
+		std::cerr << "concordia: CONCORDIA_DB_PATH is not set; hub cards are kept in memory only\n";
+	}
+	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+	hub::NullCardSink null_cards;
+	std::unique_ptr<hub::DbCardSink> db_cards;
+	if (card_repo) db_cards = std::make_unique<hub::DbCardSink>(*card_repo, shared::now_ms, shared::random_uuid, log);
+	hub::CardSink& cards = db_cards ? static_cast<hub::CardSink&>(*db_cards) : static_cast<hub::CardSink&>(null_cards);
 	hub::HubBoard board(hub_config, cards);
+	if (card_repo) {
+		try {
+			const auto restored = hub::restore_hub_cards(board, *card_repo, shared::now_ms());
+			std::cerr << "concordia: hub cards restored " << restored.restored << ", closed " << restored.closed << " (service removed)\n";
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: hub cards: " << error.what() << "\n";
+			return 2;
+		}
+	}
 	hub::HttpStatusFetcher fetcher;
 	hub::HubReader reader(hub_config, fetcher, board, shared::now_ms);
 	std::set<std::string> codes;
@@ -70,6 +107,7 @@ int main() {
 	deps.clock = shared::now_ms;
 	deps.notify_tokens = std::move(notify_tokens);
 	deps.hub_services = hub_config.services.size();
+	deps.cards = card_repo.get();
 	const http::Routes routes(std::move(deps));
 
 	lapilli::http::ServerOptions options;

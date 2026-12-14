@@ -60,6 +60,9 @@ public:
 	[[nodiscard]] DisplayState display_state(const std::string& service_code, std::int64_t now_ms) const;
 	[[nodiscard]] std::vector<OpenCard> open_cards() const;
 
+	//起動のとき、DB に開いたまま残っていたカードを覚え直す。設定に無いサービスなら false
+	bool seed(const std::string& service_code, const Attention& attention);
+
 private:
 	struct Row {
 		HubServiceConfig service;

@@ -4,6 +4,9 @@
 
 #include <lapilli/crypto.hpp>
 
+#include <algorithm>
+#include <exception>
+
 namespace concordia::http {
 
 using lapilli::Json;
@@ -19,8 +22,57 @@ ServerResponse error(int status, const char* code) {
 }
 
 constexpr std::size_t kNotifyBodyLimit = 1024;
+constexpr std::int64_t kCardListLimit = 100;
+
+//クエリの 1 つの値 (英数字だけを想定。% の読み替えはしない)
+std::optional<std::string> query_value(const std::string& query, std::string_view name) {
+	std::size_t at = 0;
+	while (at <= query.size()) {
+		const std::size_t end = std::min(query.find('&', at), query.size());
+		const std::string_view part(query.data() + at, end - at);
+		const std::size_t eq = part.find('=');
+		if (part.substr(0, eq) == name) return std::string(eq == std::string_view::npos ? std::string_view() : part.substr(eq + 1));
+		at = end + 1;
+	}
+	return std::nullopt;
+}
+
+template <class T>
+Json nullable(const std::optional<T>& value) {
+	return value ? Json(*value) : Json(nullptr);
+}
 
 } // namespace
+
+Json card_json(const control_cards::ControlCard& c) {
+	Json j = Json::object();
+	j["id"] = c.id;
+	j["source_kind"] = c.source_kind;
+	j["source_key"] = c.source_key;
+	j["card_kind"] = control_cards::card_kind_name(c.card_kind);
+	j["summary"] = c.summary;
+	j["human_action"] = nullable(c.human_action);
+	j["session_id"] = nullable(c.session_id);
+	j["project"] = nullable(c.project);
+	j["link"] = nullable(c.link);
+	j["state"] = control_cards::card_state_name(c.state);
+	j["raised_at"] = c.raised_at;
+	j["closed_at"] = nullable(c.closed_at);
+	j["close_reason"] = nullable(c.close_reason);
+	j["discarded_at"] = nullable(c.discarded_at);
+	j["discard_reason"] = nullable(c.discard_reason);
+	j["priority"] = c.priority;
+	j["assignee"] = nullable(c.assignee);
+	j["remind_at"] = nullable(c.remind_at);
+	j["reminder_text"] = nullable(c.reminder_text);
+	j["card_group"] = nullable(c.card_group);
+	j["triaged_by"] = nullable(c.triaged_by);
+	j["triaged_at"] = nullable(c.triaged_at);
+	j["owner_user_id"] = nullable(c.owner_user_id);
+	j["created_at"] = c.created_at;
+	j["updated_at"] = c.updated_at;
+	return j;
+}
 
 hub::Viewer anonymous_viewer(const ServerRequest&) {
 	return hub::Viewer{};
@@ -45,7 +97,34 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 		if (request.method != "POST") return error(405, "method_not_allowed");
 		return notify(request);
 	}
+	if (request.path == "/v1/control/cards") {
+		if (!read) return error(405, "method_not_allowed");
+		return list_cards(request);
+	}
 	return error(404, "not_found");
+}
+
+ServerResponse Routes::list_cards(const ServerRequest& request) const {
+	if (deps_.cards == nullptr) return error(503, "cards_unavailable");
+	//破棄したカードは ?state=discarded でだけ返す (all は開閉だけ、CC-V5-INV-08)
+	const std::string raw = query_value(request.query, "state").value_or("open");
+	std::optional<control_cards::CardState> state = control_cards::CardState::open;
+	if (raw == "all") state.reset();
+	else if (raw == "closed") state = control_cards::CardState::closed;
+	else if (raw == "discarded") state = control_cards::CardState::discarded;
+	const hub::Viewer viewer = deps_.viewer(request);
+	try {
+		Json cards = Json::array();
+		for (const auto& card : deps_.cards->list(state, kCardListLimit)) {
+			if (hub::can_see(viewer, card.owner_user_id)) cards.push_back(card_json(card));
+		}
+		Json body = Json::object();
+		body["cards"] = std::move(cards);
+		body["discarded_count"] = deps_.cards->count_discarded();
+		return ServerResponse::json(200, lapilli::json::stringify(body));
+	} catch (const std::exception&) {
+		return error(500, "cards_unreadable");
+	}
 }
 
 ServerResponse Routes::notify(const ServerRequest& request) const {

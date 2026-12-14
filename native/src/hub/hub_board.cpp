@@ -54,6 +54,17 @@ DisplayState HubBoard::display_state(const std::string& service_code, std::int64
 	return DisplayState::unreachable;
 }
 
+bool HubBoard::seed(const std::string& service_code, const Attention& attention) {
+	const std::lock_guard lock(mutex_);
+	for (const auto& row : rows_) {
+		if (row.service.code == service_code) {
+			tracker_.seed(service_code, attention);
+			return true;
+		}
+	}
+	return false;
+}
+
 std::vector<OpenCard> HubBoard::open_cards() const {
 	const std::lock_guard lock(mutex_);
 	return tracker_.open_cards();

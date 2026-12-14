@@ -16,8 +16,8 @@
 | 段階 | 中身 | 状態 |
 |---|---|---|
 | P0 | 骨格 (CMake・Lapilli)、動作モードの検査 (CC-MODE-INV-01〜04)、`GET /v1/health` | 済 |
-| P1 | Hub: hub-status v1 の型の検査、表示の状態 (unreachable / stale)、attention → カードの開け閉め、owner の絞り込み、`POST /v1/hub/notify` の間引き、読み取りの繰り返し。Excubitor の死活の表 (TS 版 service-status の写し) | 済 (カードの保存は P2) |
-| P2 | 管制カードを DB (SQLite) に保存し、Hub の開け閉めをつなぐ | 未 |
+| P1 | Hub: hub-status v1 の型の検査、表示の状態 (unreachable / stale)、attention → カードの開け閉め、owner の絞り込み、`POST /v1/hub/notify` の間引き、読み取りの繰り返し。Excubitor の死活の表 (TS 版 service-status の写し) | 済 |
+| P2 | 管制カードを DB (SQLite) に保存し、Hub の開け閉めをつなぐ。起動のとき DB の開いたカードを覚え直す。`GET /v1/control/cards` (読むだけ) | 済 (捌き・催促・dots への指令は P7) |
 | P3 | Gen5 の進行 | 未 |
 | P4 | 配分: `/federation/ws` v1、assignment / result / result-ack、lease、Actio からの取り込み、Nexus の観測とカード、管理者だけの使用量 | 未 |
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | 未 |
@@ -43,3 +43,6 @@
 7. React の Web UI は変えない (推奨)。
 8. `POST /v1/hub/notify` は、そのサービスの `x-hub-token` が合うときだけ受ける。鍵のないサービスの合図は受けない (hub-status §5 の「サービスごとの鍵 1 本」をこの口にも使う)。
 9. 1 回の応答の中で `attention` の `id` が重なったら、型に合わないもの (unreachable) として扱う。
+10. C++ 版は TS 版と同じ SQLite のファイルの `control_cards` を使う。TS 版の移行の台帳は回さず、表が無ければ同じ形で作り、あれば要る列を確かめる (足りなければ起動しない)。持ち主の列 `owner_user_id` だけを足す (TS 版はこの列を読まない)。本番の入れ替え (P10) まで、本番の DB は指さない。
+11. Hub のカードの種類は、`human_judgment` を判断カード、`human_action` と `failure` を作業カードにする。要旨は `title` を TS 版と同じ詰め方で 300 字まで。
+12. 再起動しても閉じ損ねないように、起動のとき DB に開いたまま残る Hub のカードを覚え直す (見えない回数は 0 から数え直す)。設定から消えたサービスのカードは起動のときに閉じる (`service_removed`)。

@@ -145,6 +145,13 @@ add_library(concordia_core STATIC
 	src/web_push/sender.cpp
 	src/web_push/reminder_fanout.cpp
 	src/web_push/runtime.cpp
+	src/slack/config.cpp
+	src/slack/text.cpp
+	src/slack/web_api.cpp
+	src/slack/socket_mode_session.cpp
+	src/slack/socket_mode.cpp
+	src/slack/slash.cpp
+	src/slack/runtime.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -207,6 +214,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		chat_relay
 		chat_relay_surface
 		web_push
+		slack
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -220,4 +228,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
 	#Discord の Gateway のテストは Beast の WebSocket を Discord の側として使う
 	target_link_libraries(concordia_test_discord_gateway PRIVATE lapilli_boost)
+	#Slack の Socket Mode のテストは Beast の WebSocket を Slack の側として使う
+	target_link_libraries(concordia_test_slack PRIVATE lapilli_boost)
 endif()

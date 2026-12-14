@@ -1,41 +1,29 @@
 #include "notify/discord_gateway.hpp"
 
-#include <lapilli/crypto.hpp>
-#include <lapilli/http/tls.hpp>
-#include <lapilli/url.hpp>
+#include "notify/ws_link.hpp"
 
-#include <boost/asio.hpp>
-#include <boost/asio/ssl.hpp>
-#include <boost/beast/core.hpp>
-#include <boost/beast/ssl.hpp>
-#include <boost/beast/websocket.hpp>
-#include <boost/beast/websocket/ssl.hpp>
+#include <lapilli/crypto.hpp>
+#include <lapilli/url.hpp>
 
 #include <algorithm>
 #include <atomic>
-#include <deque>
 #include <mutex>
 #include <random>
 #include <thread>
-#include <type_traits>
 
 namespace concordia::notify {
 
 namespace beast = boost::beast;
-namespace websocket = boost::beast::websocket;
 namespace net = boost::asio;
 namespace ssl = boost::asio::ssl;
 using tcp = net::ip::tcp;
+using ws::Link;
+using ws::LinkEvents;
+using ws::Target;
 
 namespace {
 
-struct Target {
-	std::string host;
-	std::string port;
-	std::string host_header;
-	std::string path;
-	bool tls = true;
-};
+constexpr const char* kDiscordUserAgent = "DiscordBot (https://github.com/LUDIARS/Concordia, 1)";
 
 std::optional<Target> parse_target(const std::string& url) {
 	const auto parsed = lapilli::url::parse(url);
@@ -60,134 +48,6 @@ std::string with_version(std::string url) {
 	}
 	return url;
 }
-
-class Link {
-public:
-	virtual ~Link() = default;
-	virtual void send(std::string text) = 0;
-	virtual void close() = 0;
-};
-
-struct LinkEvents {
-	std::function<void(bool ok, const std::string& why)> opened;	//why は失敗の段と理由 (URL やトークンは含まない)
-	std::function<void(std::string)> text;
-	std::function<void(int close_code)> closed;
-};
-
-template <class NextLayer>
-class WsLink final : public Link, public std::enable_shared_from_this<WsLink<NextLayer>> {
-public:
-	template <class... Args>
-	WsLink(net::io_context& ioc, Target target, LinkEvents events, Args&&... args)
-		: resolver_(ioc), ws_(std::forward<Args>(args)...), target_(std::move(target)), events_(std::move(events)) {}
-
-	void start(std::chrono::milliseconds timeout) {
-		beast::get_lowest_layer(ws_).expires_after(timeout);
-		resolver_.async_resolve(target_.host, target_.port, [self = this->shared_from_this()](beast::error_code ec, tcp::resolver::results_type results) {
-			if (ec || self->closing_) return self->fail_open("resolve", ec);
-			beast::get_lowest_layer(self->ws_).async_connect(results, [self](beast::error_code ec2, const tcp::endpoint&) {
-				if (ec2 || self->closing_) return self->fail_open("tcp", ec2);
-				self->on_connect();
-			});
-		});
-	}
-
-	void send(std::string text) override {
-		if (!open_) return;
-		outbox_.push_back(std::move(text));
-		if (outbox_.size() == 1) write_next();
-	}
-
-	//TCP ごと閉じる。1000 / 1001 で閉じないので、Discord は session を残す (続きから繋げる)
-	void close() override {
-		if (closing_) return;
-		closing_ = true;
-		open_ = false;
-		outbox_.clear();
-		resolver_.cancel();
-		beast::error_code ignored;
-		beast::get_lowest_layer(ws_).socket().shutdown(tcp::socket::shutdown_both, ignored);
-		beast::get_lowest_layer(ws_).close();
-	}
-
-private:
-	void on_connect() {
-		if constexpr (std::is_same_v<NextLayer, beast::ssl_stream<beast::tcp_stream>>) {
-			auto& tls = ws_.next_layer();
-			if (!lapilli::http::set_server_name(tls.native_handle(), target_.host)) return fail_open("tls sni", {});
-			tls.set_verify_mode(ssl::verify_peer);
-			tls.set_verify_callback(ssl::host_name_verification(target_.host));
-			tls.async_handshake(ssl::stream_base::client, [self = this->shared_from_this()](beast::error_code ec) {
-				if (ec || self->closing_) return self->fail_open("tls", ec);
-				self->handshake();
-			});
-		} else {
-			handshake();
-		}
-	}
-
-	void handshake() {
-		ws_.set_option(websocket::stream_base::decorator([](websocket::request_type& request) {
-			request.set(beast::http::field::user_agent, "DiscordBot (https://github.com/LUDIARS/Concordia, 1)");
-		}));
-		ws_.async_handshake(target_.host_header, target_.path, [self = this->shared_from_this()](beast::error_code ec) {
-			if (ec || self->closing_) return self->fail_open("websocket handshake", ec);
-			beast::get_lowest_layer(self->ws_).expires_never();
-			self->ws_.set_option(websocket::stream_base::timeout::suggested(beast::role_type::client));
-			self->ws_.read_message_max(16u << 20);
-			self->ws_.text(true);
-			self->open_ = true;
-			self->events_.opened(true, {});
-			self->read_next();
-		});
-	}
-
-	void fail_open(const char* stage, beast::error_code ec) {
-		if (reported_) return;
-		reported_ = true;
-		events_.opened(false, std::string(stage) + (ec ? ": " + ec.message() : std::string()));
-	}
-
-	void read_next() {
-		ws_.async_read(buffer_, [self = this->shared_from_this()](beast::error_code ec, std::size_t) {
-			if (ec) return self->finish(ec);
-			std::string text = beast::buffers_to_string(self->buffer_.data());
-			self->buffer_.consume(self->buffer_.size());
-			self->events_.text(std::move(text));
-			self->read_next();
-		});
-	}
-
-	void write_next() {
-		ws_.async_write(net::buffer(outbox_.front()), [self = this->shared_from_this()](beast::error_code ec, std::size_t) {
-			if (ec) return;	//読み側で閉じたことを知る
-			self->outbox_.pop_front();
-			if (!self->outbox_.empty()) self->write_next();
-		});
-	}
-
-	void finish(beast::error_code ec) {
-		if (reported_) return;
-		reported_ = true;
-		open_ = false;
-		outbox_.clear();
-		int code = 0;
-		if (ec == websocket::error::closed) code = static_cast<int>(ws_.reason().code);
-		beast::error_code ignored;
-		beast::get_lowest_layer(ws_).socket().close(ignored);
-		events_.closed(code);
-	}
-
-	tcp::resolver resolver_;
-	websocket::stream<NextLayer> ws_;
-	Target target_;
-	LinkEvents events_;
-	beast::flat_buffer buffer_;
-	std::deque<std::string> outbox_;
-	bool open_ = false;
-	bool closing_ = false;
-	bool reported_ = false;
-};
 
 double random_jitter() {
 	static thread_local std::mt19937_64 engine{std::random_device{}()};
@@ -256,15 +116,9 @@ struct DiscordGateway::Impl {
 			if (gen != generation) return;
 			apply(session->on_closed(code));
 		};
-		if (target->tls) {
-			auto l = std::make_shared<WsLink<beast::ssl_stream<beast::tcp_stream>>>(ioc, *target, std::move(events), ioc, tls);
-			link = l;
-			l->start(options.connect_timeout);
-		} else {
-			auto l = std::make_shared<WsLink<beast::tcp_stream>>(ioc, *target, std::move(events), ioc);
-			link = l;
-			l->start(options.connect_timeout);
-		}
+		ws::LinkOptions link_options;
+		link_options.user_agent = kDiscordUserAgent;
+		link = ws::open_link(ioc, tls, *target, std::move(events), std::move(link_options), options.connect_timeout);
 	}
 
 	void drop_link() {

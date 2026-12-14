@@ -18,6 +18,7 @@
 #include "notify/status_channel.hpp"
 #include "service_status/client.hpp"
 #include "service_status/publisher.hpp"
+#include "slack/runtime.hpp"
 #include "shared/periodic.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
@@ -50,6 +51,7 @@
 #include <lapilli/text.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <algorithm>
 #include <iostream>
 #include <memory>
@@ -335,8 +337,44 @@ int main() {
 		card_repo->set_opened_listener([runtime](const control_cards::ControlCard& card) { runtime->card_opened(card); });
 		std::cerr << "concordia: web push on (/v1/push; shared control cards opened and reminded)\n";
 	}
+	//Concordia の状態 (Discord の /stat と Slack の /concordia stat)。誰でもない人として読む (持ち主の付いたものは出さない)
+	const std::string mode_label = config::mode_name(mode.mode);
+	auto* cards_for_stat = card_repo.get();
+	const std::function<notify::StatInputs()> read_stat = [&board, cards_for_stat, mode_label] {
+		notify::StatInputs inputs;
+		inputs.mode = mode_label;
+		inputs.hub = board.snapshot(hub::Viewer{}, shared::now_ms());
+		if (cards_for_stat) {
+			std::size_t shared_cards = 0;
+			for (const auto& card : cards_for_stat->list_open()) {
+				if (!card.owner_user_id) ++shared_cards;
+			}
+			inputs.open_cards = shared_cards;
+		}
+		return inputs;
+	};
+	//Slack (計画の決定 35、P6e)。CONCORDIA_SLACK_ENABLED=1 のときだけ。設定は TS 版と同じ slack_config (優先) と env
+	//  催促の写しを Hub のチャンネルへ。Socket Mode (/concordia) は CONCORDIA_SLACK_SOCKET_MODE=1 のときだけ。
+	//  同じアプリで TS 版と両方が Socket Mode に繋ぐと slash がどちらかに配られるので、入れ替え (P10) までは本番で点けない
+	std::unique_ptr<slack::Runtime> slack_runtime;
+	try {
+		auto slack_config = slack::load_slack_config([&env](const char* name) { return env.get(name); }, kept_db_path, kept_db_options,
+			(std::filesystem::current_path() / "concordia.secret.key").string());
+		if (slack_config) {
+			slack::RuntimeOptions slack_options;
+			slack_options.config = std::move(*slack_config);
+			slack_options.read_stat = read_stat;
+			slack_options.log = log;
+			slack_runtime = std::make_unique<slack::Runtime>(std::move(slack_options));
+		} else if (env.get(slack::kEnableEnv) == std::optional<std::string>("1")) {
+			std::cerr << "concordia: slack is turned off by slack_config.enabled\n";
+		}
+	} catch (const slack::SlackConfigError& error) {
+		std::cerr << "concordia: slack: " << error.what() << "\n";
+		return 2;
+	}
 	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
-	if (card_repo && (discord_notify || web_push_runtime)) {
+	if (card_repo && (discord_notify || web_push_runtime || slack_runtime)) {
 		auto* repo = card_repo.get();
 		auto* rest = discord_rest.get();
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
@@ -356,6 +394,11 @@ int main() {
 				return std::string("control-channel");
 			};
 		}
+		if (slack_runtime) {
+			auto* runtime = slack_runtime.get();
+			//持ち主の付いたカードは post_reminder が出さない
+			fanout.slack = [runtime](const control_cards::ReminderInput& input) { return runtime->post_reminder(input); };
+		}
 		if (web_push_runtime) {
 			auto* runtime = web_push_runtime.get();
 			fanout.push = [runtime](const web_push::Notification& notification) { return runtime->notify(notification); };
@@ -367,6 +410,7 @@ int main() {
 			},
 			warn);
 		if (discord_notify) std::cerr << "concordia: control card reminders go to the Discord control channel\n";
+		if (slack_runtime) std::cerr << "concordia: control card reminders go to the Slack hub channel\n";
 		if (web_push_runtime) std::cerr << "concordia: control card reminders go to web push subscribers\n";
 	}
 	//サービスの稼働の表 (計画の決定 29、P6b)。Excubitor の観測を Discord のチャンネルの投稿へ 1 分ごとに書き換える
@@ -432,23 +476,7 @@ int main() {
 	std::unique_ptr<notify::DiscordGateway> gateway;
 	if (discord_notify && discord_notify->gateway) {
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
-		auto* cards_for_stat = card_repo.get();
-		const std::string mode_label = config::mode_name(mode.mode);
-		std::vector<notify::SlashCommand> commands{notify::budget_command(),
-			notify::stat_command([&board, cards_for_stat, mode_label] {
-				notify::StatInputs inputs;
-				inputs.mode = mode_label;
-				//誰でもない人として読む (持ち主の付いたものは出さない)
-				inputs.hub = board.snapshot(hub::Viewer{}, shared::now_ms());
-				if (cards_for_stat) {
-					std::size_t shared_cards = 0;
-					for (const auto& card : cards_for_stat->list_open()) {
-						if (!card.owner_user_id) ++shared_cards;
-					}
-					inputs.open_cards = shared_cards;
-				}
-				return inputs;
-			})};
+		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat)};
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
 		notify::DiscordGatewayOptions options;
@@ -531,7 +559,12 @@ int main() {
 	if (reminders) reminders->start();
 	if (status_channel) status_channel->start();
 	if (gateway) gateway->start();
+	if (slack_runtime) {
+		slack_runtime->start();
+		if (slack_runtime->config().socket_mode) std::cerr << "concordia: slack socket mode on (/concordia stat / prs / help)\n";
+	}
 	server.run();
+	if (slack_runtime) slack_runtime->stop();
 	if (gateway) gateway->stop();
 	if (interaction_lane) interaction_lane->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();

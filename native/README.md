@@ -24,6 +24,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_HUB_CONFIG` | Hub が読むサービスの一覧 (JSON)。形は `src/hub/hub_config.hpp` |
 | `CONCORDIA_DB_PATH` | 管制カードの SQLite のファイル。無ければ Hub のカードはメモリだけ。本番の入れ替えまで本番の DB を指さない |
 | `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態でサービスを読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
+| `CONCORDIA_GEN5_PROJECTS` | Gen5 の送り手を動かすプロジェクト (JSON、形は `src/gen5/project_config.hpp`)。`CONCORDIA_DB_PATH` が要る。TS 版の Concordia が同じ DB に書いている間は設定しない |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
 
 本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。

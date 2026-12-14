@@ -41,6 +41,8 @@ add_library(concordia_core STATIC
 	src/config/env.cpp
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
+	src/shared/repo_origin.cpp
+	src/management/event_log.cpp
 	src/control_cards/schema.cpp
 	src/control_cards/repository.cpp
 	src/hub/hub_status.cpp
@@ -61,6 +63,13 @@ add_library(concordia_core STATIC
 	src/gen5/status_json.cpp
 	src/gen5/sqlite_sources.cpp
 	src/gen5/excubitor_services.cpp
+	src/gen5/project_config.cpp
+	src/gen5/job_store.cpp
+	src/gen5/job_runner.cpp
+	src/gen5/stage_tracker.cpp
+	src/gen5/driver.cpp
+	src/gen5/driver_adapters.cpp
+	src/gen5/driver_runtime.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -101,6 +110,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		gen5_service
 		gen5_sources
 		slow_lane
+		event_log
+		gen5_config
+		gen5_jobs
+		gen5_driver
 		mesh
 		projection
 		routes

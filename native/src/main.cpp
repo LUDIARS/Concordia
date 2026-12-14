@@ -6,7 +6,9 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
+#include "gen5/project_config.hpp"
 #include "gen5/sqlite_sources.hpp"
 #include "gen5/status_service.hpp"
 #include "http/routes.hpp"
@@ -20,6 +22,7 @@
 #include "shared/text.hpp"
 
 #include <lapilli/http/server.hpp>
+#include <lapilli/text.hpp>
 
 #include <iostream>
 #include <memory>
@@ -106,6 +109,33 @@ int main() {
 		gen5_status = std::make_unique<gen5::StatusService>(std::move(gen5_deps));
 	}
 
+	//Gen5 の送り手 (記録とジョブを積む)。CONCORDIA_GEN5_PROJECTS があるときだけ動く (計画の決定 18)
+	//  書き込みはどちらか一方から。TS 版の Concordia が同じ DB に書いている間は設定しない
+	std::unique_ptr<gen5::DriverRuntime> gen5_driver;
+	if (const auto raw = env.get(gen5::kProjectsEnv); raw && !lapilli::text::js_trim(*raw).empty()) {
+		const auto db_path = env.get("CONCORDIA_DB_PATH");
+		if (!db_path) {
+			std::cerr << "concordia: " << gen5::kProjectsEnv << " needs CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+		try {
+			gen5::DriverRuntimeOptions driver_options;
+			driver_options.db_path = *db_path;
+			driver_options.open.wal = true;
+			driver_options.open.busy_timeout_ms = 5000;
+			driver_options.config = gen5::parse_projects_config(*raw);
+			driver_options.now = shared::now_ms;
+			driver_options.warn = [](const std::string& message) { std::cerr << "concordia: gen5 driver: " << message << "\n"; };
+			gen5_driver = gen5::DriverRuntime::create(std::move(driver_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: " << gen5::kProjectsEnv << ": " << error.what() << "\n";
+			return 2;
+		}
+		if (gen5_driver) {
+			std::cerr << "concordia: gen5 driver enabled; do not run it while the TS Concordia writes the same database\n";
+		}
+	}
+
 	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	hub::NullCardSink null_cards;
 	std::unique_ptr<hub::DbCardSink> db_cards;
@@ -161,7 +191,9 @@ int main() {
 	}
 	server.stop_on_signals();
 	reader.start();
+	if (gen5_driver) gen5_driver->start();
 	server.run();
+	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	lane.stop();
 	return 0;

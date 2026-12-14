@@ -118,6 +118,15 @@ std::vector<std::string> resolve_workspace_roots(lapilli::sqlite::Database* db, 
 //realpath で比べる (どちらかが無ければ外)
 bool is_within_workspace(const std::string& path, const std::vector<std::string>& roots);
 
+// ---- 受け入れの証拠 (harness/reliability/code-acceptance.ts の inspectCodeAcceptance の入口) ----
+
+//変更の対象になるソース (テスト・仕様・契約を除く)
+bool is_acceptance_source(const std::string& path);
+//受け入れの証拠を求めるプロジェクト (ddd・tests_required・ontime_tests_required) の提出で呼ぶ。C++ 版はテストの対応表を読まないので、
+//main からの変更 (コミット済み・作業中・未追跡) にソースがあれば、TS 版が証拠を確かめられないときと同じ文で止める。
+//ソースが無ければ (文書だけの変更) nullopt。git が失敗したとき・期待したブランチでないときも止める
+std::optional<std::string> code_acceptance_gap(const GitRun& git, const std::string& repo_path, const std::optional<std::string>& expected_branch);
+
 // ---- 直指定の提出 (direct-submission.ts) ----
 
 struct DirectLocalPrRequest {

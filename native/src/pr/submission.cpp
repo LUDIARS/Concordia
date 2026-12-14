@@ -392,6 +392,33 @@ bool is_within_workspace(const std::string& path, const std::vector<std::string>
 	return false;
 }
 
+bool is_acceptance_source(const std::string& path) {
+	static const std::regex source(R"(\.(?:[cm]?[jt]sx?|py|cs|go|rs|java)$)", std::regex::icase);
+	static const std::regex excluded(R"((?:^|/)(?:tests?|spec|contracts)/|\.(?:test|spec|contract)\.[^/]+$)", std::regex::icase);
+	return std::regex_search(path, source) && !std::regex_search(path, excluded);
+}
+
+std::optional<std::string> code_acceptance_gap(const GitRun& git, const std::string& repo_path, const std::optional<std::string>& expected_branch) {
+	static const std::string unavailable = "Changed files or acceptance evidence unavailable";
+	try {
+		const auto top = git(repo_path, {"rev-parse", "--show-toplevel"});
+		if (expected_branch && git(top, {"branch", "--show-current"}) != *expected_branch) return unavailable;
+		const auto changed = git(top, {"diff", "--name-only", "--diff-filter=ACMR", "-z", "main", "--"});
+		const auto untracked = git(top, {"ls-files", "--others", "--exclude-standard", "-z"});
+		const auto text = changed + std::string(1, '\0') + untracked;
+		std::size_t start = 0;
+		while (start < text.size()) {
+			auto end = text.find('\0', start);
+			if (end == std::string::npos) end = text.size();
+			if (end > start && is_acceptance_source(text.substr(start, end - start))) return unavailable;
+			start = end + 1;
+		}
+		return std::nullopt;
+	} catch (const std::exception&) {
+		return unavailable;
+	}
+}
+
 LocalPrSubmissionResult submit_direct_local_pr(const DirectLocalPrDeps& deps, const DirectLocalPrRequest& request) {
 	const auto session_id = request.session_id ? trim(*request.session_id) : std::string();
 	if (request.fast_lane && session_id.empty()) return skipped("error", "fast lane requires a Concordia session");

@@ -8,6 +8,9 @@
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
 #include "excubitor/client.hpp"
+#include "excubitor/service_port.hpp"
+#include "checkouts/lock.hpp"
+#include "conflux/merge_return.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
@@ -29,6 +32,11 @@
 #include "pr/gh.hpp"
 #include "pr/records.hpp"
 #include "pr/revisor.hpp"
+#include "pr/revisor_config.hpp"
+#include "pr/notices.hpp"
+#include "pr/revisor_write.hpp"
+#include "pr/submission.hpp"
+#include "shared/repo_origin.hpp"
 #include "pr/sync.hpp"
 #include "shared/secret_box.hpp"
 #include "actio/runtime.hpp"
@@ -43,6 +51,7 @@
 #include "taskflow/repository.hpp"
 #include "taskflow/runtime.hpp"
 #include "http/access.hpp"
+#include "http/revisor_write_routes.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
 #include "line_webhook/runtime.hpp"
@@ -415,6 +424,273 @@ int main() {
 		if (gen5_driver) {
 			std::cerr << "concordia: gen5 driver enabled; do not run it while the TS Concordia writes the same database\n";
 		}
+	}
+
+	//Revisor の書く側・マージ後の受付・知らせ (計画の決定 41、P7e)。Cc は LLM のセッションを起こさない
+	//  (セッションの提出・fast lane・審査結果の inject・Muse への指令は写さない)。
+	//  マージと取り下げは管理トークンか持ち主の SSO だけ。workflow token は TS 版と同じ revisor_config から要求のたびに読む (ログに出さない)
+	auto* revisor_config_ptr = revisor_config.get();
+	auto* revisor_secret_box = pr_secret_box.get();
+	const auto find_revisor = [&actio_excubitor](const std::string& code) { return actio_excubitor.find_service(code, pr::kRevisorLookupTimeoutMs); };
+	pr::RevisorWriterOptions writer_options;
+	writer_options.resolve_port = [find_revisor] {
+		const auto port = excubitor::resolve_service_port(find_revisor("revisor"));
+		if (!port) throw std::runtime_error("Excubitor service \"revisor\" has no valid port");
+		return *port;
+	};
+	{
+		//提出の口は TS 版 RevisorEndpointResolver と同じく、Excubitor が答えなければ前に解決したポートを /health で確かめて使う
+		excubitor::EndpointOptions endpoint;
+		endpoint.service_code = "revisor";
+		endpoint.find = find_revisor;
+		endpoint.answers = [](int port) {
+			try {
+				lapilli::http::ClientRequest request;
+				request.url = "http://127.0.0.1:" + std::to_string(port) + "/health";
+				request.timeout = std::chrono::milliseconds(2000);
+				request.connect_timeout = std::chrono::milliseconds(2000);
+				request.max_body = 64 * 1024;
+				const auto response = lapilli::http::fetch(request);
+				const auto body = lapilli::json::try_parse(response.body);
+				return response.ok() && body && pr::is_revisor_health(*body);
+			} catch (const std::exception&) {
+				return false;
+			}
+		};
+		endpoint.now = shared::now_ms;
+		auto resolver = std::make_shared<excubitor::EndpointResolver>(std::move(endpoint));
+		writer_options.resolve_submission_port = [resolver] {
+			try {
+				return resolver->resolve_port();
+			} catch (const excubitor::EndpointUnresolved& error) {
+				throw pr::RevisorRequestError(pr::revisor_unresolved_message_from(error.what()), "lookup_failed");
+			}
+		};
+	}
+	writer_options.token = [revisor_config_ptr, revisor_secret_box]() -> std::string {
+		if (!revisor_config_ptr) return {};
+		try {
+			return pr::resolve_revisor_workflow_token(revisor_config_ptr->get(pr::kRevisorWorkflowTokenKey), revisor_secret_box).token;
+		} catch (const std::exception&) {
+			return {};
+		}
+	};
+	writer_options.now = shared::now_ms;
+	const pr::RevisorWriter revisor_writer(std::move(writer_options));
+	gen5::Driver* gen5_events = gen5_driver ? &gen5_driver->driver() : nullptr;
+	const auto revisor_notice = [gen5_events](const std::string& text, std::int64_t ts) {
+		if (gen5_events) gen5_events->on_revisor_notice(std::string("revisor"), text, ts);
+	};
+	//同じ DB の表を読むための接続は要求のたびに開く (表が無い構成もある)
+	const std::function<std::optional<lapilli::sqlite::Database>()> open_db = [&kept_db_path, &kept_db_options]() -> std::optional<lapilli::sqlite::Database> {
+		if (!kept_db_path) return std::nullopt;
+		return lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+	};
+	const std::function<std::vector<std::string>()> workspace_roots = [open_db, &env] {
+		auto db = open_db();
+		return pr::resolve_workspace_roots(db ? &*db : nullptr, [&env](const char* name) { return env.get(name); });
+	};
+	//Conflux のマージの観測とフック (CONCORDIA_CONFLUX_INTEGRATIONS・CONCORDIA_MERGE_PLAYTEST_RETURN・CONFLUX_URL + CONFLUX_HOOK_TOKEN)。
+	//  どれかがあるときだけ動かす。TS 版と同じ表 (merge_playtest_returns など) に書くので、入れ替え (P10) までは本番で設定しない
+	conflux::ConfluxConfig conflux_config;
+	try {
+		conflux_config = conflux::read_conflux_config(raw_env);
+	} catch (const conflux::ConfluxConfigError& error) {
+		std::cerr << "concordia: conflux: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<conflux::MergeReturnStore> merge_return_store;
+	std::unique_ptr<conflux::MergeObserver> merge_observer;
+	std::unique_ptr<conflux::ConfluxWorker> conflux_worker;
+	std::unique_ptr<shared::Periodic> conflux_tick;
+	if (conflux_config.any()) {
+		if (!kept_db_path) {
+			std::cerr << "concordia: conflux settings need CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+		try {
+			auto db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			conflux::ensure_conflux_schema(db);
+			merge_return_store = std::make_unique<conflux::MergeReturnStore>(std::move(db));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (conflux): " << error.what() << "\n";
+			return 2;
+		}
+		auto* codes_repo = project_codes.get();
+		if (!conflux_config.merge_returns.empty()) {
+			if (!gen5_events) std::cerr << "concordia: conflux: merge returns are recorded, but nothing replays them without CONCORDIA_GEN5_PROJECTS\n";
+			std::vector<std::string> enabled_codes;
+			for (const auto& [code, settings] : conflux_config.merge_returns) enabled_codes.push_back(code);
+			conflux::MergeObserverDeps observer;
+			observer.enabled_at = merge_return_store->sync_enabled_projects(enabled_codes, shared::now_ms());
+			observer.store = merge_return_store.get();
+			const auto returns = conflux_config.merge_returns;
+			observer.settings = [returns](const std::string& code) -> std::optional<conflux::MergeReturnSettings> {
+				const auto it = returns.find(code);
+				if (it == returns.end()) return std::nullopt;
+				return it->second;
+			};
+			observer.list_projects = [codes_repo] {
+				std::vector<conflux::ObserverProject> out;
+				if (codes_repo) for (const auto& row : codes_repo->list()) out.push_back({row.code, row.repo_origin});
+				return out;
+			};
+			observer.find_project_by_repo_origin = [codes_repo](const std::string& origin) -> std::optional<conflux::ObserverProject> {
+				const auto row = codes_repo ? codes_repo->find_by_repo_origin(origin) : std::nullopt;
+				if (!row) return std::nullopt;
+				return conflux::ObserverProject{row->code, row->repo_origin};
+			};
+			observer.pull_request = [&revisor_writer](const std::string& id) { return revisor_writer.get_local_pr_detail(id); };
+			observer.list_merges = [&revisor_writer](std::int64_t since) { return revisor_writer.list_merged_local_pr_facts_since(since); };
+			observer.report = log;
+			observer.now = shared::now_ms;
+			observer.on_recorded = [gen5_events](const conflux::MergeReturnRecord& record) {
+				if (gen5_events) {
+					gen5_events->on_merge_return({record.observation_key, record.project_code, record.merge_commit_sha, record.branch, record.status});
+				}
+			};
+			merge_observer = std::make_unique<conflux::MergeObserver>(std::move(observer));
+		}
+		conflux::ConfluxWorkerDeps worker;
+		worker.store = merge_return_store.get();
+		worker.integrations = conflux_config.integrations;
+		worker.pull_request = [&revisor_writer](const std::string& id) { return revisor_writer.get_local_pr_detail(id); };
+		worker.observer = merge_observer.get();
+		worker.hook = conflux_config.hook;
+		worker.warn = log;
+		worker.now = shared::now_ms;
+		conflux_worker = std::make_unique<conflux::ConfluxWorker>(std::move(worker));
+		auto* worker_ptr = conflux_worker.get();
+		conflux_tick = std::make_unique<shared::Periodic>("conflux worker", std::chrono::milliseconds(2000), [worker_ptr] { worker_ptr->tick(); }, log, true);
+		std::cerr << "concordia: conflux on (integrations " << conflux_config.integrations.size() << ", merge returns "
+				  << conflux_config.merge_returns.size() << (conflux_config.hook ? ", hook" : "") << ")\n";
+	}
+	auto* conflux_ptr = conflux_worker.get();
+	const std::function<void()> merged_notice = [conflux_ptr] {
+		if (conflux_ptr) conflux_ptr->poll_now();
+	};
+	//Revisor の知らせの巡回の代わり (Revisor が POST /v1/revisor/notices を送れるようになるまで)。CONCORDIA_REVISOR_POLL_FALLBACK=1 のときだけ
+	std::unique_ptr<pr::RevisorNoticeWatcher> notice_watcher;
+	std::unique_ptr<shared::Periodic> notice_poll;
+	{
+		const auto flag = env.get("CONCORDIA_REVISOR_POLL_FALLBACK");
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: CONCORDIA_REVISOR_POLL_FALLBACK must be 1 or 0\n";
+			return 2;
+		}
+		if (flag == std::optional<std::string>("1")) {
+			if (!gen5_events) {
+				std::cerr << "concordia: CONCORDIA_REVISOR_POLL_FALLBACK=1 needs CONCORDIA_GEN5_PROJECTS (the notices go to the gen5 driver)\n";
+				return 2;
+			}
+			notice_watcher = std::make_unique<pr::RevisorNoticeWatcher>(pr::NoticeWatcherDeps{
+				[&revisor_writer] { return revisor_writer.list_local_pr_summaries(); },
+				[revisor_notice, merged_notice](const std::string& text, std::int64_t ts) {
+					revisor_notice(text, ts);
+					if (http::is_merged_notice(text)) merged_notice();
+				},
+				shared::now_ms});
+			auto* watcher = notice_watcher.get();
+			notice_poll = std::make_unique<shared::Periodic>("revisor notice fallback", std::chrono::milliseconds(60000), [watcher] { watcher->poll(); },
+				log, true);
+			std::cerr << "concordia: revisor notice polling fallback on (every 60 s)\n";
+		}
+	}
+	http::RevisorWriteRouteDeps revisor_write_deps;
+	revisor_write_deps.mode = mode;
+	revisor_write_deps.now_ms = shared::now_ms;
+	revisor_write_deps.log = log;
+	revisor_write_deps.on_notice = revisor_notice;
+	revisor_write_deps.on_merged_notice = merged_notice;
+	if (project_codes) {
+		auto* codes_repo = project_codes.get();
+		pr::LocalPrActionDeps actions;
+		actions.get_local_pr = [&revisor_writer](const std::string& id) { return revisor_writer.get_local_pr(id); };
+		actions.merge = [&revisor_writer, merged_notice](const std::string& id) {
+			revisor_writer.merge_local_pr(id);
+			merged_notice();
+		};
+		actions.close = [&revisor_writer](const std::string& id, const std::optional<std::string>& reason) { revisor_writer.close_local_pr(id, reason); };
+		actions.is_registered_project = [codes_repo](const std::string& origin) { return codes_repo->find_by_repo_origin(origin).has_value(); };
+		//team_repos は読むだけ (表が無ければ割り当て無し)
+		actions.is_team_repo = [open_db](const std::string& origin) {
+			auto db = open_db();
+			if (!db || db->table_columns("team_repos").empty()) return false;
+			const auto target = lapilli::text::ascii_lower(shared::normalize_repo_origin(origin));
+			if (target.empty()) return false;
+			bool found = false;
+			db->prepare("SELECT repo_origin FROM team_repos").for_each([&](const lapilli::sqlite::Statement& s) {
+				if (!s.column_is_null(0) && lapilli::text::ascii_lower(shared::normalize_repo_origin(s.column_text(0))) == target) found = true;
+			});
+			return found;
+		};
+		actions.log = [](const std::string& level, const std::string& message, const lapilli::Json& fields) {
+			std::cerr << "concordia: [" << level << "] " << message << " " << fields.dump() << "\n";
+		};
+		revisor_write_deps.actions = std::move(actions);
+		//直指定の提出 (repo_path は workspace roots の中だけ。受け入れの証拠を求めるプロジェクトは確かめる)
+		pr::LocalPrSubmissionDeps submission;
+		submission.revisor = revisor_writer.gateway();
+		const auto git = pr::git_cli_runner();
+		submission.list_branch_commits = [git](const std::string& path, const std::string& base, const std::string& branch) {
+			return pr::list_branch_commits(git, path, base, branch);
+		};
+		submission.on_review_submitted = [gen5_events](const pr::LocalPrSummary& pull_request, const std::string&) {
+			if (gen5_events) {
+				gen5_events->on_review_submitted({pull_request.id, static_cast<long long>(pull_request.number), pull_request.repository,
+					pull_request.head_ref, pull_request.head_sha});
+			}
+		};
+		submission.log.info = [](const std::string& message, const lapilli::Json& fields) { std::cerr << "concordia: " << message << " " << fields.dump() << "\n"; };
+		submission.log.warn = submission.log.info;
+		revisor_write_deps.submit_direct = [submission, git, workspace_roots, codes_repo](const pr::DirectLocalPrRequest& request) {
+			pr::DirectLocalPrDeps direct;
+			direct.submission = submission;
+			direct.workspace_roots = workspace_roots;
+			direct.git = git;
+			const auto branch = request.branch;
+			direct.acceptance_gap = [git, codes_repo, branch](const std::string& repo_path, const std::optional<std::string>& origin) -> std::optional<std::string> {
+				auto project = origin ? codes_repo->find_by_repo_origin(*origin) : std::nullopt;
+				if (!project) project = codes_repo->find_by_repo_path(repo_path);
+				if (!project || !(project->ddd_enabled || project->tests_required || project->ontime_tests_required)) return std::nullopt;
+				return pr::code_acceptance_gap(git, repo_path, branch);
+			};
+			return pr::submit_direct_local_pr(direct, request);
+		};
+	}
+	//チェックアウトの錠 (C5)。試験の占有 (service_test_claims) を読むだけ。表が無ければ 503
+	revisor_write_deps.lock.claims = [open_db](std::int64_t now_sec) -> std::optional<std::vector<checkouts::TestClaim>> {
+		auto db = open_db();
+		if (!db) return std::nullopt;
+		return checkouts::list_active_claims(*db, now_sec);
+	};
+	revisor_write_deps.lock.workspace_roots = workspace_roots;
+	revisor_write_deps.lock.log = [](const std::string& level, const std::string& message) { std::cerr << "concordia: [" << level << "] " << message << "\n"; };
+	{
+		checkouts::ServiceVersionsDeps versions;
+		auto* codes_repo = project_codes.get();
+		const auto row_of = [](const projects::ProjectCodeRow& row) { return checkouts::ProjectLookupRow{row.code, row.project, row.repo_path, row.repo_origin}; };
+		versions.projects.list = [codes_repo, row_of] {
+			std::vector<checkouts::ProjectLookupRow> out;
+			if (codes_repo) for (const auto& row : codes_repo->list()) out.push_back(row_of(row));
+			return out;
+		};
+		versions.projects.find_by_code = [codes_repo, row_of](const std::string& code) -> std::optional<checkouts::ProjectLookupRow> {
+			const auto row = codes_repo ? codes_repo->find_by_code(code) : std::nullopt;
+			if (!row) return std::nullopt;
+			return row_of(*row);
+		};
+		versions.projects.find_by_repo_origin = [codes_repo, row_of](const std::string& origin) -> std::optional<checkouts::ProjectLookupRow> {
+			const auto row = codes_repo ? codes_repo->find_by_repo_origin(origin) : std::nullopt;
+			if (!row) return std::nullopt;
+			return row_of(*row);
+		};
+		versions.versions = [&revisor_reader](const std::vector<std::string>& services) {
+			return checkouts::fetch_service_versions({}, revisor_reader.base_url(), services);
+		};
+		versions.inspect_repo = http::inspect_implementation_repo;
+		versions.warn = log;
+		revisor_write_deps.versions = std::move(versions);
 	}
 
 	hub::NullCardSink null_cards;
@@ -815,6 +1091,8 @@ int main() {
 		}
 	}
 	deps.prs = pr_route_deps;
+	if (const auto token = deps.notify_tokens.find("revisor"); token != deps.notify_tokens.end()) revisor_write_deps.notice_token = token->second;
+	deps.revisor_write = std::move(revisor_write_deps);
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -834,7 +1112,8 @@ int main() {
 		[&access](const lapilli::http::ServerRequest& request) {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
-				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || access.needs_lane(request);
+				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
+				access.needs_lane(request);
 		},
 		lane);
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
@@ -865,6 +1144,8 @@ int main() {
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
 	if (pr_queue_channel) pr_queue_channel->start();
+	if (conflux_tick) conflux_tick->start();
+	if (notice_poll) notice_poll->start();
 	if (gateway) gateway->start();
 	if (slack_runtime) {
 		slack_runtime->start();
@@ -880,6 +1161,10 @@ int main() {
 	if (pr_full_sync) pr_full_sync->stop();
 	if (pr_reconcile) pr_reconcile->stop();
 	if (pr_queue_channel) pr_queue_channel->stop();
+	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
+	if (notice_poll) notice_poll->stop();
+	if (conflux_worker) conflux_worker->stop();
+	if (conflux_tick) conflux_tick->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();
 	if (line_runtime) line_runtime->stop();

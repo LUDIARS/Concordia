@@ -6,8 +6,8 @@
 //                                    Revisor が落ちていても 200 で error に理由を入れる
 //   GET /v1/prs/revisor/digest       local PR の Markdown ({ markdown, open_count, error })。repository は owner/repo だけ (違えば 400)
 //   GET /v1/admin/revisor/config     workflow token の状態 ({ workflow_token_set, source })。値は返さない
-// TS 版と同じく入口 (公開側の Cernere SSO) を通った人なら誰でも読める。GET 以外 (local PR の提出・マージ・取り下げ・昇格、
-// token の保存) は P7e まで写さないので 405 で断る。DB が無ければ 503。Revisor を読む口は作業の列で答える (main.cpp)。
+// TS 版と同じく入口 (公開側の Cernere SSO) を通った人なら誰でも読める。local PR のマージ・取り下げ・直指定の提出は
+// http/revisor_write_routes が先に答える (P7e)。token の保存は写さないので 405 で断る。DB が無ければ 503。Revisor を読む口は作業の列で答える (main.cpp)。
 #pragma once
 #include "http/access.hpp"
 #include "pr/records.hpp"

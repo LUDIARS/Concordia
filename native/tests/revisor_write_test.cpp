@@ -2,7 +2,9 @@
 // 期待値は TS 版 (src/pr/revisor-merge-outcome.ts・project-merge-authorization.ts・api/prs.ts の POST /local/:id/merge・/close・
 // local-pr-submission.ts・submission-reconcile.ts・deploy/notice.ts) を native/parity/tools/revisor_write.mjs で動かして書き出したもの
 // (native/parity/fixtures/revisor_write.json)。同じ入力で C++ 版の答えが同じかを見る (口の本文は一字一句)。
-// 巡回の代わり・workspace roots・直指定の提出 (/tmp の使い捨ての git リポジトリ) は C++ 版だけのテスト
+// 巡回の代わり・workspace roots・直指定の提出 (/tmp の使い捨ての git リポジトリ)・口の要求者と知らせの鍵は C++ 版だけのテスト
+#include "http/revisor_write_routes.hpp"
+#include "web_sso/policy.hpp"
 #include "pr/merge.hpp"
 #include "pr/notices.hpp"
 #include "pr/revisor_write.hpp"
@@ -433,7 +435,175 @@ LAPILLI_TEST("direct submission checks the workspace, the branch and code accept
 	const auto ok = direct(repo.string(), std::nullopt);
 	LAPILLI_CHECK(ok.value("submitted", false));
 	LAPILLI_CHECK(submitted_titles == (std::vector<std::string>{"直接の変更"}));
+	//受け入れの証拠: 文書だけなら通し、ソースが変わっていれば止める (テストの対応表は読まない)
+	LAPILLI_CHECK(!code_acceptance_gap(deps.git, repo.string(), std::string("feat/direct")).has_value());
+	{
+		std::ofstream(repo / "README.md") << "doc\n";
+	}
+	LAPILLI_CHECK(!code_acceptance_gap(deps.git, repo.string(), std::nullopt).has_value());
+	fs::create_directories(repo / "src");
+	{
+		std::ofstream(repo / "src" / "a.test.ts") << "test\n";
+	}
+	LAPILLI_CHECK(!code_acceptance_gap(deps.git, repo.string(), std::nullopt).has_value());
+	{
+		std::ofstream(repo / "src" / "a.ts") << "code\n";
+	}
+	LAPILLI_CHECK(code_acceptance_gap(deps.git, repo.string(), std::nullopt) == std::optional<std::string>("Changed files or acceptance evidence unavailable"));
+	LAPILLI_CHECK(code_acceptance_gap(deps.git, repo.string(), std::string("other")).has_value());
+	LAPILLI_CHECK(is_acceptance_source("native/src/x.cpp") == false);
+	LAPILLI_CHECK(is_acceptance_source("src/X.TSX"));
+	LAPILLI_CHECK(!is_acceptance_source("tests/x.ts"));
 	LAPILLI_CHECK(!is_safe_git_ref("-x"));
 	LAPILLI_CHECK(is_safe_git_ref("feat/x_1.2"));
 	fs::remove_all(root);
+}
+
+// ---- 口 (http/revisor_write_routes) ----
+
+namespace {
+
+lapilli::http::ServerRequest post(const std::string& path, const std::string& body) {
+	lapilli::http::ServerRequest request;
+	request.method = "POST";
+	request.path = path;
+	request.target = path;
+	request.body = body;
+	request.remote_address = "127.0.0.1";
+	return request;
+}
+
+Json body_of(const lapilli::http::ServerResponse& response) { return lapilli::json::parse(response.body); }
+
+} // namespace
+
+LAPILLI_TEST("merge and close need the admin token or the owner's SSO, never bare loopback") {
+	std::vector<std::string> merged;
+	std::vector<std::string> closed;
+	http::RevisorWriteRouteDeps deps;
+	deps.mode.mode = config::Mode::solo;
+	deps.mode.owner_cernere_user_id = "owner-1";
+	LocalPrActionDeps actions;
+	actions.get_local_pr = [](const std::string& id) { return std::optional<LocalPrTarget>(LocalPrTarget{id, "LUDIARS/Concordia", "open"}); };
+	actions.merge = [&](const std::string& id) { merged.push_back(id); };
+	actions.close = [&](const std::string& id, const std::optional<std::string>&) { closed.push_back(id); };
+	actions.is_registered_project = [](const std::string& origin) { return origin == "LUDIARS/Concordia"; };
+	actions.is_team_repo = [](const std::string&) { return false; };
+	actions.log = [](const std::string&, const std::string&, const Json&) {};
+
+	//Revisor の口が無い構成は 503
+	auto unavailable = http::handle_revisor_write(deps, post("/v1/prs/local/lp-1/merge", "{}"), http::RequestContext{});
+	LAPILLI_CHECK_EQ(unavailable->status, 503);
+	LAPILLI_CHECK(same(body_of(*unavailable), Json{{"error", "local_pr_merge_unavailable"}}));
+	deps.actions = actions;
+
+	const auto loopback = http::handle_revisor_write(deps, post("/v1/prs/local/lp-1/merge", R"({"session_id":"s-1"})"), http::RequestContext{});
+	LAPILLI_CHECK_EQ(loopback->status, 403);
+	LAPILLI_CHECK(same(body_of(*loopback), Json{{"error", "merge_authorizer_unknown"}}));
+	const auto close_loopback = http::handle_revisor_write(deps, post("/v1/prs/local/lp-1/close", "{}"), http::RequestContext{});
+	LAPILLI_CHECK(same(body_of(*close_loopback), Json{{"error", "close_authorizer_unknown"}}));
+
+	http::RequestContext admin;
+	admin.admin_actor = web_sso::AdminActor::Allowed;
+	const auto ok = http::handle_revisor_write(deps, post("/v1/prs/local/lp-1/merge", "not json"), admin);
+	LAPILLI_CHECK_EQ(ok->status, 200);
+	LAPILLI_CHECK(same(body_of(*ok), Json{{"merged", true}, {"local_pr_id", "lp-1"}}));
+	const auto blank = http::handle_revisor_write(deps, post("/v1/prs/local/%20/merge", "{}"), admin);
+	LAPILLI_CHECK(same(body_of(*blank), Json{{"error", "local_pr_id required"}}));
+
+	//持ち主の SSO は同じオリジンの画面からだけ
+	http::RequestContext owner;
+	owner.web_identity = web_sso::EnterpriseSession{"owner-1", "concordia", "org-1", "member", 0};
+	auto request = post("/v1/prs/local/lp-2/close", R"({"reason":"  不要  "})");
+	const auto cross = http::handle_revisor_write(deps, request, owner);
+	LAPILLI_CHECK_EQ(cross->status, 403);
+	LAPILLI_CHECK_EQ(body_of(*cross).at("error").get<std::string>(), std::string("close_not_authorized"));
+	lapilli::http::set_header(request.headers, "host", "cc.example.com");
+	lapilli::http::set_header(request.headers, "origin", "https://cc.example.com");
+	lapilli::http::set_header(request.headers, "sec-fetch-site", "same-origin");
+	const auto same_origin = http::handle_revisor_write(deps, request, owner);
+	LAPILLI_CHECK_EQ(same_origin->status, 200);
+	LAPILLI_CHECK(same(body_of(*same_origin), Json{{"closed", true}, {"local_pr_id", "lp-2"}}));
+	//持ち主でない SSO の人
+	http::RequestContext stranger;
+	stranger.web_identity = web_sso::EnterpriseSession{"someone", "concordia", "org-1", "admin", 0};
+	const auto denied = http::handle_revisor_write(deps, request, stranger);
+	LAPILLI_CHECK_EQ(denied->status, 403);
+	LAPILLI_CHECK_EQ(body_of(*denied).at("error").get<std::string>(), std::string("close_not_authorized"));
+	LAPILLI_CHECK(merged == (std::vector<std::string>{"lp-1"}));
+	LAPILLI_CHECK(closed == (std::vector<std::string>{"lp-2"}));
+
+	//組織モードは管理の役割の SSO
+	deps.mode.mode = config::Mode::org;
+	deps.mode.owner_cernere_user_id.reset();
+	LAPILLI_CHECK(http::local_pr_requester(deps.mode, stranger).has_value() == web_sso::role_allowed("admin"));
+	//GET は読み口へ回す。セッションの提出と fast lane は C++ 版に無い
+	auto get = post("/v1/prs/local/lp-1/merge", "");
+	get.method = "GET";
+	LAPILLI_CHECK(!http::handle_revisor_write(deps, get, admin).has_value());
+	LAPILLI_CHECK(same(body_of(*http::handle_revisor_write(deps, post("/v1/prs/local", "{}"), admin)), Json{{"error", "local_pr_submission_unavailable"}}));
+	LAPILLI_CHECK(same(body_of(*http::handle_revisor_write(deps, post("/v1/prs/local/lp-1/fast-lane", "{}"), admin)),
+		Json{{"error", "local_pr_fast_lane_unavailable"}}));
+}
+
+LAPILLI_TEST("direct submission route validates the body like api/prs.ts") {
+	http::RevisorWriteRouteDeps deps;
+	const auto call = [&](const std::string& body) { return http::handle_revisor_write(deps, post("/v1/prs/local/direct", body), http::RequestContext{}); };
+	LAPILLI_CHECK(same(body_of(*call("{}")), Json{{"error", "local_pr_submission_unavailable"}}));
+	std::vector<DirectLocalPrRequest> seen;
+	deps.submit_direct = [&](const DirectLocalPrRequest& request) {
+		seen.push_back(request);
+		LocalPrSubmissionResult result;
+		result.reason = "no_commits";
+		return result;
+	};
+	LAPILLI_CHECK(same(body_of(*call(R"({"repo_path":"  "})")), Json{{"error", "repo_path (string) required"}}));
+	LAPILLI_CHECK(same(body_of(*call(R"({"repo_path":"/w/x","pr_content":1})")), Json{{"error", "pr_content (string) required when provided"}}));
+	LAPILLI_CHECK(same(body_of(*call(R"({"repo_path":"/w/x","fast_lane":"yes"})")), Json{{"error", "fast_lane (boolean) required when provided"}}));
+	LAPILLI_CHECK(same(body_of(*call(R"({"repo_path":"/w/x","fast_lane":true})")), Json{{"error", "session_id required for fast_lane"}}));
+	LAPILLI_CHECK(same(body_of(*call(R"({"repo_path":"/w/x","fast_lane":true,"session_id":"s"})")), Json{{"error", "local_pr_fast_lane_unavailable"}}));
+	const auto ok = call(R"({"repo_path":" /w/x ","branch":" feat/a ","pr_content":"  ","session_id":" s-1 ","fast_lane":false})");
+	LAPILLI_CHECK_EQ(ok->status, 200);
+	LAPILLI_CHECK(same(body_of(*ok), Json{{"submitted", false}, {"reason", "no_commits"}}));
+	LAPILLI_CHECK_EQ(seen.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(seen[0].repo_path, std::string("/w/x"));
+	LAPILLI_CHECK(seen[0].branch == std::optional<std::string>("feat/a"));
+	LAPILLI_CHECK(seen[0].session_id == std::optional<std::string>("s-1"));
+	LAPILLI_CHECK(!seen[0].pr_content.has_value());
+}
+
+LAPILLI_TEST("revisor notices need the hub token and reach the gen5 driver") {
+	std::vector<std::pair<std::string, std::int64_t>> notices;
+	int merged = 0;
+	http::RevisorWriteRouteDeps deps;
+	deps.now_ms = [] { return std::int64_t{1797217200000}; };
+	deps.on_notice = [&](const std::string& text, std::int64_t ts) { notices.emplace_back(text, ts); };
+	deps.on_merged_notice = [&] { ++merged; };
+	const std::string text = revisor_terminal_headline("merged", "LUDIARS/Concordia", 12) + "\n詳細";
+	auto request = post("/v1/revisor/notices", Json{{"text", text}, {"ts", 1797217100000}}.dump());
+	LAPILLI_CHECK_EQ(http::handle_revisor_write(deps, request, http::RequestContext{})->status, 401);	//鍵の設定が無い
+	deps.notice_token = "hub-secret";
+	LAPILLI_CHECK_EQ(http::handle_revisor_write(deps, request, http::RequestContext{})->status, 401);	//鍵が無い
+	lapilli::http::set_header(request.headers, "x-hub-token", "wrong");
+	LAPILLI_CHECK_EQ(http::handle_revisor_write(deps, request, http::RequestContext{})->status, 401);
+	LAPILLI_CHECK(notices.empty());
+	lapilli::http::set_header(request.headers, "x-hub-token", "hub-secret");
+	const auto accepted = http::handle_revisor_write(deps, request, http::RequestContext{});
+	LAPILLI_CHECK_EQ(accepted->status, 202);
+	LAPILLI_CHECK(same(body_of(*accepted), Json{{"accepted", true}, {"checkout_published", nullptr}}));
+	LAPILLI_CHECK_EQ(notices.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(notices[0].second, std::int64_t{1797217100000});
+	LAPILLI_CHECK_EQ(merged, 1);
+	//checkout の公開は読んで返すだけ。ts が無ければ今の時刻
+	auto published = post("/v1/revisor/notices", Json{{"text", "checkout_published LUDIARS/Concordia#12 abcdef1"}}.dump());
+	lapilli::http::set_header(published.headers, "x-hub-token", "hub-secret");
+	const auto read = http::handle_revisor_write(deps, published, http::RequestContext{});
+	LAPILLI_CHECK(same(body_of(*read).at("checkout_published"), Json{{"repository", "LUDIARS/Concordia"}, {"sha", "abcdef1"}, {"prNumber", 12}}));
+	LAPILLI_CHECK_EQ(notices.back().second, std::int64_t{1797217200000});
+	LAPILLI_CHECK_EQ(merged, 1);
+	auto bad = post("/v1/revisor/notices", R"({"text":"  "})");
+	lapilli::http::set_header(bad.headers, "x-hub-token", "hub-secret");
+	LAPILLI_CHECK_EQ(http::handle_revisor_write(deps, bad, http::RequestContext{})->status, 400);
+	LAPILLI_CHECK(http::is_merged_notice(text));
+	LAPILLI_CHECK(!http::is_merged_notice(revisor_terminal_headline("failed", "o/r", 1)));
 }

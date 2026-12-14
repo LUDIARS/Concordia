@@ -9,6 +9,8 @@
 //   /v1/push …  Web Push の購読 (http/web_push_routes.hpp。TS 版と同じ入口・Content-Type・Sec-Fetch-Site の守り)
 //   GET  /v1/project-codes[/admin|/:code/origin]  project code の登録簿 (http/project_code_routes.hpp。読むだけ)
 //   /v1/admin/taskflow-triage・/v1/admin/taskflow-confirmations・GET /v1/taskflow/overview・棚卸しのカードへの答え (http/taskflow_routes.hpp)
+//   POST /v1/prs/local/:id/merge|close・/v1/prs/local/direct・POST /v1/revisor/notices・GET /v1/checkouts/lock・GET /v1/service-versions
+//        (http/revisor_write_routes.hpp。P7e)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -27,6 +29,7 @@
 #include "http/nexus_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
+#include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
 #include "http/web_push_routes.hpp"
@@ -78,6 +81,8 @@ struct RouteDeps {
 	TaskflowRouteDeps taskflow;
 	//GitHub PR のキューと Revisor local PR の読み口 (P7d)
 	PrRouteDeps prs;
+	//local PR のマージ・取り下げ・直指定の提出・Revisor の知らせ・チェックアウトの錠・サービスの版 (P7e)
+	RevisorWriteRouteDeps revisor_write;
 };
 
 class Routes {

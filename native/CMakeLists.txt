@@ -152,6 +152,7 @@ add_library(concordia_core STATIC
 	src/conflux/merge_return.cpp
 	src/checkouts/lock.cpp
 	src/http/pr_routes.cpp
+	src/http/revisor_write_routes.cpp
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp

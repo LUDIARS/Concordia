@@ -1,5 +1,6 @@
 #include "control_cards/repository.hpp"
 
+#include <set>
 #include <stdexcept>
 
 namespace concordia::control_cards {
@@ -227,6 +228,28 @@ std::size_t ControlCardRepository::reminder_count(const std::string& card_id) {
 	stmt.bind_all(card_id);
 	auto row = stmt.first([](const lapilli::sqlite::Statement& s) { return s.column_int64(0); });
 	return static_cast<std::size_t>(row.value_or(0));
+}
+
+SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::string& source_kind, const std::vector<CardSourceItem>& items,
+	const std::function<std::string()>& new_id, std::int64_t now, const std::string& close_reason) {
+	SourceSyncResult result;
+	std::set<std::string> listed;
+	for (const auto& item : items) {
+		listed.insert(item.source_key);
+		const auto existing = repo.find_by_source(source_kind, item.source_key);
+		if (!existing || existing->state == CardState::closed) {
+			repo.open(new_id(), item, now);
+			++result.opened;
+		} else if (existing->state == CardState::open) {
+			repo.refresh(existing->id, item, now);
+			++result.refreshed;
+		}
+	}
+	for (const auto& card : repo.list_open_by_kind_prefix(source_kind)) {
+		if (card.source_kind != source_kind || listed.count(card.source_key) > 0) continue;
+		if (repo.close(card.id, close_reason, now)) ++result.closed;
+	}
+	return result;
 }
 
 } // namespace concordia::control_cards

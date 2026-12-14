@@ -56,4 +56,15 @@ private:
 	std::function<void(const ControlCard&)> opened_listener_;
 };
 
+//1 つの出所 (source_kind) の未解決の一覧をカードに写す (TS 版 control-cards/card-sync.ts の 1 出所分)。
+//無いカードは開き、閉じていれば開き直し、開いていれば表示を写す。破棄したカードは開き直さない。
+//一覧から消えた開いたカードは close_reason で閉じる
+struct SourceSyncResult {
+	std::size_t opened = 0;
+	std::size_t refreshed = 0;
+	std::size_t closed = 0;
+};
+SourceSyncResult sync_source_cards(ControlCardRepository& repo, const std::string& source_kind, const std::vector<CardSourceItem>& items,
+	const std::function<std::string()>& new_id, std::int64_t now, const std::string& close_reason = "source_resolved");
+
 } // namespace concordia::control_cards

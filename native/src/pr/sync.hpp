@@ -5,7 +5,8 @@
 //     差分の大きさ・マージ / クローズの時刻を GitHub の値にする。一覧に出た未登録の PR は最小の情報で入れてから同じく更新する
 //   - gh が無い・認証切れ・失敗は TS 版と同じく warn だけで続ける (全体の取り込みは {0, 0}、同期はその origin を飛ばす)
 // C++ 版に無いもの: セッションの作業場所からの origin の割り出し (C++ 版の Cc はセッションを持たない)、Cc ワークフローの
-// Revisor への審査の依頼 (P7e)、CI の結果のセッションへの追いかけのタスク、develop へのマージの確認の受け口 (P7f)。
+// Revisor への審査の依頼 (P7e)、CI の結果のセッションへの追いかけのタスク。
+// develop へのマージ (base が develop の merged) は同期のたびに on_develop_merge へ渡す (確認待ちに積む口、P7f。受け手は冪等)。
 // 設定 (計画の決定 40):
 //   CONCORDIA_PR_FULL_SYNC_ENABLED  1 のときだけ動かす (0 / 未設定は止める。ほかの値は起動しない)。TS 版の既定 (有効) と違う
 //   CONCORDIA_PR_SYNC_OWNER         org (既定 LUDIARS、前後の空白を落とす。空なら何もしない)
@@ -92,8 +93,17 @@ struct ReconcileResult {
 	std::int64_t scanned = 0;
 	std::int64_t updated = 0;
 };
-//1 回の同期。1 件でも変えたら changed を呼ぶ
+//develop にマージされた PR (TS 版 onDevelopMerge の引数)
+struct DevelopMerge {
+	std::string repo_origin;
+	std::int64_t number = 0;
+	std::string title;	//gh の title、無ければ記録の title
+	std::optional<std::string> url;	//gh の url、無ければ記録の url、それも無ければ github.com の URL
+};
+
+//1 回の同期。1 件でも変えたら changed を呼ぶ。base が develop の merged を見るたびに on_develop_merge を呼ぶ
+//(「初めて見た」に絞らない。失敗は warn だけで続ける)
 ReconcileResult run_reconcile(PrRecordsRepository& repo, const FetchPrsForOrigin& fetch, const ReconcileConfig& config, const Warn& warn,
-	const std::function<void()>& changed = {});
+	const std::function<void()>& changed = {}, const std::function<void(const DevelopMerge&)>& on_develop_merge = {});
 
 } // namespace concordia::pr

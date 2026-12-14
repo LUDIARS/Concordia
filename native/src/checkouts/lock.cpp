@@ -180,19 +180,6 @@ Json evaluate_checkout_lock(const CheckoutLockQuery& query, const std::vector<Lo
 	return Json{{"allowed", true}};
 }
 
-std::optional<std::vector<TestClaim>> list_active_claims(lapilli::sqlite::Database& db, std::int64_t now_sec) {
-	if (db.table_columns("service_test_claims").empty()) return std::nullopt;
-	std::vector<TestClaim> out;
-	auto statement = db.prepare(R"SQL(SELECT id, service, session_id, branch, note, started_at FROM service_test_claims
-         WHERE released_at IS NULL AND started_at > ? ORDER BY started_at DESC)SQL");
-	statement.bind_all(now_sec - kTestClaimTtlSec);
-	statement.for_each([&out](const lapilli::sqlite::Statement& s) {
-		out.push_back({s.column_int64(0), s.column_text(1), s.column_text(2), s.column_optional<std::string>(3),
-			s.column_optional<std::string>(4).value_or(""), s.column_int64(5)});
-	});
-	return out;
-}
-
 RouteResult checkout_lock_route(const CheckoutLockDeps& deps, const std::optional<std::string>& repo_path_raw,
 	const std::optional<std::string>& branch_raw, const std::optional<std::string>& repo_origin) {
 	const auto repo_path = repo_path_raw ? trim(*repo_path_raw) : std::string();

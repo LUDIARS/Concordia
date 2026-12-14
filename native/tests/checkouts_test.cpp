@@ -50,7 +50,7 @@ LockSession session_of(const Json& value) {
 
 TestClaim claim_of(const Json& value) {
 	return TestClaim{value.at("id").get<std::int64_t>(), value.at("service"), value.at("session_id"), opt_text(value, "branch"), value.at("note"),
-		value.at("started_at").get<std::int64_t>()};
+		value.at("started_at").get<std::int64_t>(), std::nullopt};
 }
 
 //TS の c.req.query (最初の値) と c.req.queries (全部)
@@ -114,7 +114,7 @@ LAPILLI_TEST("checkout lock route bodies and logs match api/checkouts.ts") {
 			if (name == "claims_throw") throw std::runtime_error("db closed");
 			logs.push_back("listActive " + std::to_string(now_sec));
 			if (name == "held") {
-				return std::vector<TestClaim>{TestClaim{3, "concordia", "c-1", std::nullopt, "テスト中", 200}};
+				return std::vector<TestClaim>{TestClaim{3, "concordia", "c-1", std::nullopt, "テスト中", 200, std::nullopt}};
 			}
 			return std::vector<TestClaim>{};
 		};

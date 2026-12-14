@@ -1,0 +1,6005 @@
+{
+ "note": "TS 版 (src/) で書き出した P7f の期待値。native/parity/tools/confirm_testing.mjs で作り直す",
+ "schema": {
+  "confirm_runs": {
+   "sql": "CREATE TABLE confirm_runs (\n    id               TEXT    PRIMARY KEY,\n    repo_origin      TEXT    NOT NULL,           -- owner/repo (例 LUDIARS/Concordia)\n    repo_name        TEXT    NOT NULL,           -- ローカルクローンのディレクトリ名\n    service_code     TEXT,                       -- Excubitor のサービスコード (null = 起動を伴わない)\n    pr_number        INTEGER NOT NULL,\n    pr_title         TEXT    NOT NULL DEFAULT '',\n    pr_url           TEXT,\n    develop_sha      TEXT,                       -- マージ後の develop HEAD (判明していれば)\n    start_approved_by TEXT,                      -- develop 起動を承認した principal\n    promotion_approved_by TEXT,                  -- main 昇格を承認した別 principal\n    status           TEXT    NOT NULL,           -- pending | confirming | confirmed | rejected | failed\n    memoria_task_id  INTEGER,                    -- Memoria に積んだ確認タスク (null = 連携失敗)\n    error            TEXT,\n    created_at       INTEGER NOT NULL,\n    updated_at       INTEGER NOT NULL, actio_task_ref TEXT,\n    UNIQUE(repo_origin, pr_number)\n  )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "id",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "repo_origin",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "repo_name",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "service_code",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "pr_number",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "pr_title",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "pr_url",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 7,
+     "name": "develop_sha",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 8,
+     "name": "start_approved_by",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 9,
+     "name": "promotion_approved_by",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 10,
+     "name": "status",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 11,
+     "name": "memoria_task_id",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 12,
+     "name": "error",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 13,
+     "name": "created_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 14,
+     "name": "updated_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 15,
+     "name": "actio_task_ref",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_confirm_runs_service",
+     "sql": "CREATE INDEX idx_confirm_runs_service\n     ON confirm_runs(service_code, status)"
+    },
+    {
+     "name": "idx_confirm_runs_status",
+     "sql": "CREATE INDEX idx_confirm_runs_status\n     ON confirm_runs(status, created_at)"
+    }
+   ]
+  },
+  "service_test_claims": {
+   "sql": "CREATE TABLE service_test_claims (\n    id          INTEGER PRIMARY KEY AUTOINCREMENT,\n    service     TEXT NOT NULL,\n    session_id  TEXT NOT NULL,\n    branch      TEXT,\n    note        TEXT NOT NULL DEFAULT '',\n    started_at  INTEGER NOT NULL,\n    released_at INTEGER\n  )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "service",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "session_id",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "branch",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "note",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "started_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "released_at",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_service_test_claims_active",
+     "sql": "CREATE INDEX idx_service_test_claims_active\n     ON service_test_claims(service, released_at, started_at)"
+    },
+    {
+     "name": "idx_service_test_claims_session",
+     "sql": "CREATE INDEX idx_service_test_claims_session\n     ON service_test_claims(session_id, released_at)"
+    }
+   ]
+  }
+ },
+ "claims": {
+  "ttl_sec": 3600,
+  "steps": [
+   {
+    "op": "claim",
+    "args": {
+     "service": "concordia",
+     "session_id": "s1",
+     "note": "restart test",
+     "now": 1800000000
+    },
+    "result": {
+     "claim": {
+      "id": 1,
+      "service": "concordia",
+      "session_id": "s1",
+      "branch": null,
+      "note": "restart test",
+      "started_at": 1800000000,
+      "released_at": null
+     },
+     "conflicts": []
+    }
+   },
+   {
+    "op": "listActive",
+    "args": {
+     "now": 1800000000
+    },
+    "result": [
+     {
+      "id": 1,
+      "service": "concordia",
+      "session_id": "s1",
+      "branch": null,
+      "note": "restart test",
+      "started_at": 1800000000,
+      "released_at": null
+     }
+    ]
+   },
+   {
+    "op": "hasActiveClaim",
+    "args": {
+     "session_id": "s1",
+     "now": 1800000000
+    },
+    "result": true
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "concordia",
+     "session_id": "s2",
+     "branch": "feat/x",
+     "now": 1800000005
+    },
+    "result": {
+     "claim": {
+      "id": 2,
+      "service": "concordia",
+      "session_id": "s2",
+      "branch": "feat/x",
+      "note": "",
+      "started_at": 1800000005,
+      "released_at": null
+     },
+     "conflicts": [
+      {
+       "id": 1,
+       "service": "concordia",
+       "session_id": "s1",
+       "branch": null,
+       "note": "restart test",
+       "started_at": 1800000000,
+       "released_at": null
+      }
+     ]
+    }
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "concordia",
+     "session_id": "s1",
+     "note": "new",
+     "now": 1800000006
+    },
+    "result": {
+     "claim": {
+      "id": 3,
+      "service": "concordia",
+      "session_id": "s1",
+      "branch": null,
+      "note": "new",
+      "started_at": 1800000006,
+      "released_at": null
+     },
+     "conflicts": [
+      {
+       "id": 2,
+       "service": "concordia",
+       "session_id": "s2",
+       "branch": "feat/x",
+       "note": "",
+       "started_at": 1800000005,
+       "released_at": null
+      }
+     ]
+    }
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "memoria",
+     "session_id": "s3",
+     "branch": null,
+     "note": "",
+     "now": 1800000007
+    },
+    "result": {
+     "claim": {
+      "id": 4,
+      "service": "memoria",
+      "session_id": "s3",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000007,
+      "released_at": null
+     },
+     "conflicts": []
+    }
+   },
+   {
+    "op": "listActive",
+    "args": {
+     "now": 1800000010
+    },
+    "result": [
+     {
+      "id": 4,
+      "service": "memoria",
+      "session_id": "s3",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000007,
+      "released_at": null
+     },
+     {
+      "id": 3,
+      "service": "concordia",
+      "session_id": "s1",
+      "branch": null,
+      "note": "new",
+      "started_at": 1800000006,
+      "released_at": null
+     },
+     {
+      "id": 2,
+      "service": "concordia",
+      "session_id": "s2",
+      "branch": "feat/x",
+      "note": "",
+      "started_at": 1800000005,
+      "released_at": null
+     }
+    ]
+   },
+   {
+    "op": "release",
+    "args": {
+     "session_id": "s2",
+     "service": "concordia",
+     "now": 1800000011
+    },
+    "result": 1
+   },
+   {
+    "op": "release",
+    "args": {
+     "session_id": "s2",
+     "service": "concordia",
+     "now": 1800000012
+    },
+    "result": 0
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "a",
+     "session_id": "s4",
+     "now": 1800000020
+    },
+    "result": {
+     "claim": {
+      "id": 5,
+      "service": "a",
+      "session_id": "s4",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000020,
+      "released_at": null
+     },
+     "conflicts": []
+    }
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "b",
+     "session_id": "s4",
+     "now": 1800000021
+    },
+    "result": {
+     "claim": {
+      "id": 6,
+      "service": "b",
+      "session_id": "s4",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000021,
+      "released_at": null
+     },
+     "conflicts": []
+    }
+   },
+   {
+    "op": "release",
+    "args": {
+     "session_id": "s4",
+     "service": null,
+     "now": 1800000022
+    },
+    "result": 2
+   },
+   {
+    "op": "listActive",
+    "args": {
+     "now": 1800003606
+    },
+    "result": [
+     {
+      "id": 4,
+      "service": "memoria",
+      "session_id": "s3",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000007,
+      "released_at": null
+     }
+    ]
+   },
+   {
+    "op": "listActive",
+    "args": {
+     "now": 1800003607
+    },
+    "result": []
+   },
+   {
+    "op": "hasActiveClaim",
+    "args": {
+     "session_id": "s1",
+     "now": 1800003606
+    },
+    "result": false
+   },
+   {
+    "op": "hasActiveClaim",
+    "args": {
+     "session_id": "s1",
+     "now": 1800003607
+    },
+    "result": false
+   },
+   {
+    "op": "claim",
+    "args": {
+     "service": "concordia",
+     "session_id": "s5",
+     "now": 1800003607
+    },
+    "result": {
+     "claim": {
+      "id": 7,
+      "service": "concordia",
+      "session_id": "s5",
+      "branch": null,
+      "note": "",
+      "started_at": 1800003607,
+      "released_at": null
+     },
+     "conflicts": []
+    }
+   },
+   {
+    "op": "release",
+    "args": {
+     "session_id": "s1",
+     "service": null,
+     "now": 1800003608
+    },
+    "result": 1
+   },
+   {
+    "op": "listUnreleased",
+    "args": {},
+    "result": [
+     {
+      "id": 7,
+      "service": "concordia",
+      "session_id": "s5",
+      "branch": null,
+      "note": "",
+      "started_at": 1800003607,
+      "released_at": null
+     },
+     {
+      "id": 4,
+      "service": "memoria",
+      "session_id": "s3",
+      "branch": null,
+      "note": "",
+      "started_at": 1800000007,
+      "released_at": null
+     }
+    ]
+   }
+  ]
+ },
+ "testing_route": [
+  {
+   "method": "GET",
+   "path": "/",
+   "body": null,
+   "now_sec": 1765681200,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "claims": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s-1",
+    "service": "concordia",
+    "note": "日本語を含むテスト用のメモ"
+   },
+   "now_sec": 1765681201,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "ok": true,
+    "claim": {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "s-1",
+     "branch": null,
+     "note": "日本語を含むテスト用のメモ",
+     "started_at": 1765681201,
+     "released_at": null
+    },
+    "conflicts": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s-2",
+    "service": "concordia",
+    "branch": "feat/b"
+   },
+   "now_sec": 1765681202,
+   "status": 200,
+   "injects": [
+    {
+     "target": "s-2",
+     "text": "⚠️ テスト交通整備: サービス「concordia」は現在 s-1 (日本語を含むテスト用のメモ) もテスト中です。競合しないよう調整してください。"
+    },
+    {
+     "target": "s-1",
+     "text": "⚠️ テスト交通整備: サービス「concordia」のテストを s-2 も開始しました (note なし)。競合しないよう調整してください。"
+    }
+   ],
+   "response": {
+    "ok": true,
+    "claim": {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "s-2",
+     "branch": "feat/b",
+     "note": "",
+     "started_at": 1765681202,
+     "released_at": null
+    },
+    "conflicts": [
+     {
+      "id": 1,
+      "service": "concordia",
+      "session_id": "s-1",
+      "branch": null,
+      "note": "日本語を含むテスト用のメモ",
+      "started_at": 1765681201,
+      "released_at": null
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s-3",
+    "service": "concordia",
+    "branch": null,
+    "note": ""
+   },
+   "now_sec": 1765681203,
+   "status": 200,
+   "injects": [
+    {
+     "target": "s-3",
+     "text": "⚠️ テスト交通整備: サービス「concordia」は現在 s-1 (日本語を含むテスト用のメモ), s-2 (note なし) もテスト中です。競合しないよう調整してください。"
+    },
+    {
+     "target": "s-1",
+     "text": "⚠️ テスト交通整備: サービス「concordia」のテストを s-3 も開始しました (note なし)。競合しないよう調整してください。"
+    },
+    {
+     "target": "s-2",
+     "text": "⚠️ テスト交通整備: サービス「concordia」のテストを s-3 も開始しました (note なし)。競合しないよう調整してください。"
+    }
+   ],
+   "response": {
+    "ok": true,
+    "claim": {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "s-3",
+     "branch": null,
+     "note": "",
+     "started_at": 1765681203,
+     "released_at": null
+    },
+    "conflicts": [
+     {
+      "id": 1,
+      "service": "concordia",
+      "session_id": "s-1",
+      "branch": null,
+      "note": "日本語を含むテスト用のメモ",
+      "started_at": 1765681201,
+      "released_at": null
+     },
+     {
+      "id": 2,
+      "service": "concordia",
+      "session_id": "s-2",
+      "branch": "feat/b",
+      "note": "",
+      "started_at": 1765681202,
+      "released_at": null
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s-1",
+    "service": "memoria"
+   },
+   "now_sec": 1765681204,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "ok": true,
+    "claim": {
+     "id": 4,
+     "service": "memoria",
+     "session_id": "s-1",
+     "branch": null,
+     "note": "",
+     "started_at": 1765681204,
+     "released_at": null
+    },
+    "conflicts": []
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/",
+   "body": null,
+   "now_sec": 1765681205,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "claims": [
+     {
+      "id": 4,
+      "service": "memoria",
+      "session_id": "s-1",
+      "branch": null,
+      "note": "",
+      "started_at": 1765681204,
+      "released_at": null
+     },
+     {
+      "id": 3,
+      "service": "concordia",
+      "session_id": "s-3",
+      "branch": null,
+      "note": "",
+      "started_at": 1765681203,
+      "released_at": null
+     },
+     {
+      "id": 2,
+      "service": "concordia",
+      "session_id": "s-2",
+      "branch": "feat/b",
+      "note": "",
+      "started_at": 1765681202,
+      "released_at": null
+     },
+     {
+      "id": 1,
+      "service": "concordia",
+      "session_id": "s-1",
+      "branch": null,
+      "note": "日本語を含むテスト用のメモ",
+      "started_at": 1765681201,
+      "released_at": null
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s-9",
+    "service": "x",
+    "note": "test �� note"
+   },
+   "now_sec": 1765681206,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "",
+    "service": "x"
+   },
+   "now_sec": 1765681207,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s",
+    "service": ""
+   },
+   "now_sec": 1765681208,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s",
+    "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_sec": 1765681209,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s",
+    "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_sec": 1765681210,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "ok": true,
+    "claim": {
+     "id": 5,
+     "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "session_id": "s",
+     "branch": null,
+     "note": "",
+     "started_at": 1765681210,
+     "released_at": null
+    },
+    "conflicts": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s",
+    "service": "x",
+    "branch": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+   },
+   "now_sec": 1765681211,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": "s",
+    "service": "x",
+    "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   },
+   "now_sec": 1765681212,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": {
+    "session_id": 1,
+    "service": "x"
+   },
+   "now_sec": 1765681213,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": "<invalid>",
+   "now_sec": 1765681214,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/claim",
+   "body": [],
+   "now_sec": 1765681215,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/release",
+   "body": {
+    "session_id": "s-2",
+    "service": "concordia"
+   },
+   "now_sec": 1765681216,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "ok": true,
+    "released": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/release",
+   "body": {
+    "session_id": "s-1"
+   },
+   "now_sec": 1765681217,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "ok": true,
+    "released": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/release",
+   "body": {
+    "session_id": ""
+   },
+   "now_sec": 1765681218,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/release",
+   "body": {
+    "session_id": "s",
+    "service": ""
+   },
+   "now_sec": 1765681219,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "path": "/release",
+   "body": "<invalid>",
+   "now_sec": 1765681220,
+   "status": 400,
+   "injects": [],
+   "error": "invalid_body"
+  },
+  {
+   "method": "GET",
+   "path": "/",
+   "body": null,
+   "now_sec": 1765681221,
+   "status": 200,
+   "injects": [],
+   "response": {
+    "claims": [
+     {
+      "id": 5,
+      "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "session_id": "s",
+      "branch": null,
+      "note": "",
+      "started_at": 1765681210,
+      "released_at": null
+     },
+     {
+      "id": 3,
+      "service": "concordia",
+      "session_id": "s-3",
+      "branch": null,
+      "note": "",
+      "started_at": 1765681203,
+      "released_at": null
+     }
+    ]
+   }
+  }
+ ],
+ "mojibake": {
+  "field": "note",
+  "value": "test �� note",
+  "message": "note に文字化け (U+FFFD) が 2 文字含まれています。送信経路で非 ASCII のバイトが失われているため、この内容は復元できません。シェルの引数へ日本語を直接埋め込まず (curl -d '...' は argv 変換で壊れます)、UTF-8 のファイルに書いてから `curl --data-binary @file.json` で送り直してください。"
+ },
+ "confirm": [
+  {
+   "name": "happy_path",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)",
+      "runs": []
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "list",
+     "arg": null,
+     "now_ms": 1797217203000,
+     "result": [],
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": []
+  },
+  {
+   "name": "start_control_fails",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {
+    "control_fails": [
+     "start:concordia-develop"
+    ],
+    "control_stderr": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ develop 版の起動に失敗しました (main 版に戻しました): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": null,
+        "start_approved_by": null,
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217200000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop",
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "develop 版の起動に失敗しました (main 版に戻しました): xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "start_liveness_false",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {
+    "alive": [
+     false
+    ]
+   },
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ develop 版が起動しませんでした (main 版に戻しました)",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": null,
+        "start_approved_by": null,
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217200000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop",
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 10,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "develop 版が起動しませんでした (main 版に戻しました)",
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "start_liveness_null",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {
+    "alive": [
+     null
+    ]
+   },
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 10,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "昇格承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "start_liveness_throw_then_true",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {
+    "alive": [
+     "throw",
+     null,
+     true
+    ]
+   },
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 3,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "昇格承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "build_fails",
+   "build": true,
+   "npm_fail": "tsc error",
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ ビルドに失敗: tsc error",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": null,
+        "start_approved_by": null,
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217200000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": "ビルドに失敗: tsc error",
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ ビルドに失敗: tsc error",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": "ビルドに失敗: tsc error",
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": "ビルドに失敗: tsc error",
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [
+    "Concordia|ci",
+    "Concordia|run build",
+    "Concordia|ci",
+    "Concordia|run build"
+   ],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "起動承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "build_runs",
+   "build": true,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 90f02e5)\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [
+    "Concordia|ci",
+    "Concordia|run build"
+   ],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "90f02e5dd05e96282c24ce5c70f045c5e73a96c3",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "昇格承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "ok_same_principal",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-a",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": false,
+      "message": "main 反映には、確認開始者とは別 principal の承認が必要です",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "昇格承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "ok_diverged",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "diverge"
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ main 反映に失敗: main が develop から分岐しています (ff できません)。 main に直接入った変更が無いか確認してください",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "main 反映に失敗: main が develop から分岐しています (ff できません)。 main に直接入った変更が無いか確認してください",
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "0adde68c0926f09e6480e50d22687b32cab188a0",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "ok_develop_moved",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "advance"
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ main 反映に失敗: develop HEAD が確認開始時から変わりました (approved=63de5c6af79c, current=0a73f41f9992)",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "main 反映に失敗: develop HEAD が確認開始時から変わりました (approved=63de5c6af79c, current=0a73f41f9992)",
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "0a73f41f99927fc9d485f8da5778f62c5c9c838a",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "ok_main_dirty",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "dirty_main"
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": true,
+      "message": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)\n⚠️ main クローンの同期は見送りました: main クローンに未コミットの変更があるため reset を見送りました (手動で同期してください)",
+      "runs": []
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "ok_main_start_fails",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {
+    "control_fails": [
+     "start:concordia"
+    ]
+   },
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ main 反映は済みましたが main 版の起動に失敗しました: boom",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "main 反映は済みましたが main 版の起動に失敗しました: boom",
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": []
+  },
+  {
+   "name": "ng_with_reason",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ng",
+     "arg": "表示が崩れる",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia: main 版に戻しました。 確認は待ち状態に戻しています (理由: 表示が崩れる)",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": "表示が崩れる",
+        "created_at": 1797217200000,
+        "updated_at": 1797217202000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": "表示が崩れる",
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "start",
+     "arg": "operator-c",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-c",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217203000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-c",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "昇格承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "ng_without_reason",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ng",
+     "arg": null,
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia: main 版に戻しました。 確認は待ち状態に戻しています",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": "確認中止",
+        "created_at": 1797217200000,
+        "updated_at": 1797217202000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": "確認中止",
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "起動承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "ng_not_confirming",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "ng",
+     "arg": null,
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": false,
+      "message": "確認中の変更がありません (concordia)",
+      "runs": []
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217200000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": false,
+      "message": "確認中の変更がありません (concordia)。 先に /confirm start してください",
+      "runs": []
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217200000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "起動承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "no_runs",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217200000,
+     "result": {
+      "ok": false,
+      "message": "確認待ちの変更がありません (concordia)",
+      "runs": []
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": []
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "no_develop_clone",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": true,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": false,
+      "message": "develop クローンが見つかりません (Concordia)。 tools/ensure-develop-clones.mjs --apply で用意してください",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": null,
+        "start_approved_by": null,
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217200000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217200000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-1",
+     "summary": "起動承認待ち: LUDIARS/Concordia#1 実装 1",
+     "raised_at": 1797217200000
+    }
+   ]
+  },
+  {
+   "name": "develop_dirty",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "dirty_develop"
+    },
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": false,
+      "message": "⚠️ develop 同期に失敗: develop クローンに未コミットの変更があります (自動同期を中止しました)",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": null,
+        "start_approved_by": null,
+        "promotion_approved_by": null,
+        "status": "pending",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217200000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "failed",
+       "memoria_task_id": null,
+       "error": "develop 同期に失敗: develop クローンに未コミットの変更があります (自動同期を中止しました)",
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "58dc9bb184fbfd2c6d0f6239afc729df3398585a",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "58dc9bb184fbfd2c6d0f6239afc729df3398585a"
+   },
+   "cards": []
+  },
+  {
+   "name": "two_runs",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    },
+    {
+     "pr": 2,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (2 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217202000,
+        "actio_task_ref": null
+       },
+       {
+        "id": "run-2",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 2,
+        "pr_title": "実装 2",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/2",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217201000,
+        "updated_at": 1797217202000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      },
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 2,
+       "pr_title": "実装 2",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/2",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": true,
+      "message": "concordia: develop を main に反映し、 main 版で起動しました (2 件の確認を完了)",
+      "runs": []
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      },
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 2,
+       "pr_title": "実装 2",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/2",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": []
+  },
+  {
+   "name": "other_service_untouched",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    },
+    {
+     "pr": 5,
+     "origin": "LUDIARS/Memoria",
+     "repo": "Memoria",
+     "service": "memoria"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": false,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217202000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      },
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Memoria",
+       "repo_name": "Memoria",
+       "service_code": "memoria",
+       "pr_number": 5,
+       "pr_title": "実装 5",
+       "pr_url": "https://github.com/LUDIARS/Memoria/pull/5",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217203000,
+     "result": {
+      "ok": true,
+      "message": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)",
+      "runs": []
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      },
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Memoria",
+       "repo_name": "Memoria",
+       "service_code": "memoria",
+       "pr_number": 5,
+       "pr_title": "実装 5",
+       "pr_url": "https://github.com/LUDIARS/Memoria/pull/5",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "list",
+     "arg": null,
+     "now_ms": 1797217204000,
+     "result": [
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Memoria",
+       "repo_name": "Memoria",
+       "service_code": "memoria",
+       "pr_number": 5,
+       "pr_title": "実装 5",
+       "pr_url": "https://github.com/LUDIARS/Memoria/pull/5",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ],
+     "calls": [],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217203000,
+       "actio_task_ref": null
+      },
+      {
+       "id": "run-2",
+       "repo_origin": "LUDIARS/Memoria",
+       "repo_name": "Memoria",
+       "service_code": "memoria",
+       "pr_number": 5,
+       "pr_title": "実装 5",
+       "pr_url": "https://github.com/LUDIARS/Memoria/pull/5",
+       "develop_sha": null,
+       "start_approved_by": null,
+       "promotion_approved_by": null,
+       "status": "pending",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217201000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": [
+    {
+     "key": "confirm-pending:run-2",
+     "summary": "起動承認待ち: LUDIARS/Memoria#5 実装 5",
+     "raised_at": 1797217201000
+    }
+   ]
+  },
+  {
+   "name": "task_complete",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": true,
+   "actio_store": true,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": "tasks/confirm-1.md"
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": "tasks/confirm-1.md"
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217202000,
+     "result": {
+      "ok": true,
+      "message": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)",
+      "runs": []
+     },
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": "tasks/confirm-1.md"
+      }
+     ]
+    }
+   ],
+   "task_calls": [
+    {
+     "repoPath": "Concordia",
+     "reference": "tasks/confirm-1.md",
+     "status": "done",
+     "subsidiary": null
+    }
+   ],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": []
+  },
+  {
+   "name": "task_ref_missing",
+   "build": false,
+   "npm_fail": null,
+   "no_develop": false,
+   "excubitor": {},
+   "runs": [
+    {
+     "pr": 1,
+     "origin": "LUDIARS/Concordia",
+     "repo": "Concordia",
+     "service": "concordia"
+    }
+   ],
+   "actio_refs": false,
+   "actio_store": true,
+   "steps": [
+    {
+     "op": "start",
+     "arg": "operator-a",
+     "now_ms": 1797217201000,
+     "result": {
+      "ok": true,
+      "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+      "runs": [
+       {
+        "id": "run-1",
+        "repo_origin": "LUDIARS/Concordia",
+        "repo_name": "Concordia",
+        "service_code": "concordia",
+        "pr_number": 1,
+        "pr_title": "実装 1",
+        "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+        "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+        "start_approved_by": "operator-a",
+        "promotion_approved_by": null,
+        "status": "confirming",
+        "memoria_task_id": null,
+        "error": null,
+        "created_at": 1797217200000,
+        "updated_at": 1797217201000,
+        "actio_task_ref": null
+       }
+      ]
+     },
+     "calls": [
+      "stop:concordia",
+      "start:concordia-develop"
+     ],
+     "alive_probes": 1,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": null,
+       "status": "confirming",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217201000,
+       "actio_task_ref": null
+      }
+     ]
+    },
+    {
+     "op": "ok",
+     "arg": "operator-b",
+     "now_ms": 1797217202000,
+     "error": "Actio confirmation task migration required",
+     "calls": [
+      "stop:concordia-develop",
+      "start:concordia"
+     ],
+     "alive_probes": 0,
+     "rows": [
+      {
+       "id": "run-1",
+       "repo_origin": "LUDIARS/Concordia",
+       "repo_name": "Concordia",
+       "service_code": "concordia",
+       "pr_number": 1,
+       "pr_title": "実装 1",
+       "pr_url": "https://github.com/LUDIARS/Concordia/pull/1",
+       "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+       "start_approved_by": "operator-a",
+       "promotion_approved_by": "operator-b",
+       "status": "confirmed",
+       "memoria_task_id": null,
+       "error": null,
+       "created_at": 1797217200000,
+       "updated_at": 1797217202000,
+       "actio_task_ref": null
+      }
+     ]
+    }
+   ],
+   "task_calls": [],
+   "npm": [],
+   "git": {
+    "origin_main": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "origin_develop": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+    "main_head": "63de5c6af79c282473e9020c8c55b9fea08223a8"
+   },
+   "cards": []
+  }
+ ],
+ "confirm_route": [
+  {
+   "method": "GET",
+   "action": null,
+   "body": null,
+   "now_ms": 1797217800000,
+   "status": 200,
+   "calls": [],
+   "claims": [],
+   "response": {
+    "confirms": [
+     {
+      "id": "run-1",
+      "repo_origin": "LUDIARS/Concordia",
+      "repo_name": "Concordia",
+      "service_code": "concordia",
+      "pr_number": 7,
+      "pr_title": "画面の修正",
+      "pr_url": null,
+      "develop_sha": null,
+      "start_approved_by": null,
+      "promotion_approved_by": null,
+      "status": "pending",
+      "memoria_task_id": null,
+      "error": null,
+      "created_at": 1797217200000,
+      "updated_at": 1797217200000,
+      "actio_task_ref": null
+     },
+     {
+      "id": "run-2",
+      "repo_origin": "LUDIARS/Notes",
+      "repo_name": "Notes",
+      "service_code": null,
+      "pr_number": 3,
+      "pr_title": "文書",
+      "pr_url": null,
+      "develop_sha": null,
+      "start_approved_by": null,
+      "promotion_approved_by": null,
+      "status": "pending",
+      "memoria_task_id": null,
+      "error": null,
+      "created_at": 1797217201000,
+      "updated_at": 1797217201000,
+      "actio_task_ref": null
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "action": "start",
+   "body": {
+    "service": "concordia",
+    "session_id": "discord:u1"
+   },
+   "now_ms": 1797217801000,
+   "status": 200,
+   "calls": [
+    "stop:concordia",
+    "start:concordia-develop"
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    }
+   ],
+   "response": {
+    "ok": true,
+    "message": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`",
+    "runs": [
+     {
+      "id": "run-1",
+      "repo_origin": "LUDIARS/Concordia",
+      "repo_name": "Concordia",
+      "service_code": "concordia",
+      "pr_number": 7,
+      "pr_title": "画面の修正",
+      "pr_url": null,
+      "develop_sha": "63de5c6af79c282473e9020c8c55b9fea08223a8",
+      "start_approved_by": "discord:u1",
+      "promotion_approved_by": null,
+      "status": "confirming",
+      "memoria_task_id": null,
+      "error": null,
+      "created_at": 1797217200000,
+      "updated_at": 1797217801000,
+      "actio_task_ref": null
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "action": "ok",
+   "body": {
+    "service": "concordia"
+   },
+   "now_ms": 1797217802000,
+   "status": 200,
+   "calls": [
+    "stop:concordia-develop",
+    "start:concordia"
+   ],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    }
+   ],
+   "response": {
+    "ok": true,
+    "message": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)",
+    "runs": []
+   }
+  },
+  {
+   "method": "POST",
+   "action": "ok",
+   "body": {
+    "service": "concordia",
+    "session_id": "discord:u2"
+   },
+   "now_ms": 1797217803000,
+   "status": 409,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    }
+   ],
+   "response": {
+    "ok": false,
+    "message": "確認中の変更がありません (concordia)。 先に /confirm start してください",
+    "runs": []
+   }
+  },
+  {
+   "method": "POST",
+   "action": "ng",
+   "body": {
+    "service": "concordia",
+    "reason": "r"
+   },
+   "now_ms": 1797217804000,
+   "status": 409,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "response": {
+    "ok": false,
+    "message": "確認中の変更がありません (concordia)",
+    "runs": []
+   }
+  },
+  {
+   "method": "POST",
+   "action": "start",
+   "body": {
+    "service": ""
+   },
+   "now_ms": 1797217805000,
+   "status": 400,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "action": "start",
+   "body": {
+    "service": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "now_ms": 1797217806000,
+   "status": 400,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "action": "start",
+   "body": {
+    "service": "x",
+    "session_id": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+   },
+   "now_ms": 1797217807000,
+   "status": 400,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "action": "ng",
+   "body": {
+    "service": "x",
+    "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   },
+   "now_ms": 1797217808000,
+   "status": 400,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "error": "invalid_body"
+  },
+  {
+   "method": "POST",
+   "action": "start",
+   "body": "<invalid>",
+   "now_ms": 1797217809000,
+   "status": 400,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "error": "invalid_body"
+  },
+  {
+   "method": "GET",
+   "action": null,
+   "body": null,
+   "now_ms": 1797217810000,
+   "status": 200,
+   "calls": [],
+   "claims": [
+    {
+     "id": 1,
+     "service": "concordia",
+     "session_id": "discord:u1",
+     "branch": null,
+     "note": "confirm start",
+     "started_at": 1797217801,
+     "released_at": 1797217801
+    },
+    {
+     "id": 2,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217802,
+     "released_at": 1797217802
+    },
+    {
+     "id": 3,
+     "service": "concordia",
+     "session_id": "discord:u2",
+     "branch": null,
+     "note": "confirm ok",
+     "started_at": 1797217803,
+     "released_at": 1797217803
+    },
+    {
+     "id": 4,
+     "service": "concordia",
+     "session_id": "confirm:concordia",
+     "branch": null,
+     "note": "confirm ng",
+     "started_at": 1797217804,
+     "released_at": 1797217804
+    }
+   ],
+   "response": {
+    "confirms": [
+     {
+      "id": "run-2",
+      "repo_origin": "LUDIARS/Notes",
+      "repo_name": "Notes",
+      "service_code": null,
+      "pr_number": 3,
+      "pr_title": "文書",
+      "pr_url": null,
+      "develop_sha": null,
+      "start_approved_by": null,
+      "promotion_approved_by": null,
+      "status": "pending",
+      "memoria_task_id": null,
+      "error": null,
+      "created_at": 1797217201000,
+      "updated_at": 1797217201000,
+      "actio_task_ref": null
+     }
+    ]
+   }
+  }
+ ],
+ "confirm_command": [
+  {
+   "sub": "list",
+   "options": {},
+   "user_id": "u1",
+   "now_ms": 1797217812000,
+   "deferred": null,
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Notes #3 文書\n⏳ concordia — Concordia #8 続きの修正"
+   }
+  },
+  {
+   "sub": "start",
+   "options": {
+    "service": "concordia"
+   },
+   "user_id": "u1",
+   "now_ms": 1797217813000,
+   "deferred": null,
+   "reply": {
+    "content": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`"
+   }
+  },
+  {
+   "sub": "list",
+   "options": {},
+   "user_id": "u1",
+   "now_ms": 1797217814000,
+   "deferred": null,
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Notes #3 文書\n🔎 concordia — Concordia #8 続きの修正"
+   }
+  },
+  {
+   "sub": "ok",
+   "options": {
+    "service": "concordia"
+   },
+   "user_id": "u1",
+   "now_ms": 1797217815000,
+   "deferred": null,
+   "reply": {
+    "content": "/confirm ok に失敗: main 反映には、確認開始者とは別 principal の承認が必要です"
+   }
+  },
+  {
+   "sub": "ng",
+   "options": {
+    "service": "concordia",
+    "reason": "やめる"
+   },
+   "user_id": "u1",
+   "now_ms": 1797217816000,
+   "deferred": null,
+   "reply": {
+    "content": "concordia: main 版に戻しました。 確認は待ち状態に戻しています (理由: やめる)"
+   }
+  },
+  {
+   "sub": "start",
+   "options": {
+    "service": "concordia"
+   },
+   "user_id": "u3",
+   "now_ms": 1797217817000,
+   "deferred": null,
+   "reply": {
+    "content": "concordia を develop 版で起動しました (1 件の変更 / 63de5c6) ※ビルド不要のリポのためビルドはスキップ\n確認できたら `/confirm ok concordia`、 やめるなら `/confirm ng concordia`"
+   }
+  },
+  {
+   "sub": "ok",
+   "options": {
+    "service": "concordia"
+   },
+   "user_id": "u4",
+   "now_ms": 1797217818000,
+   "deferred": null,
+   "reply": {
+    "content": "concordia: develop を main に反映し、 main 版で起動しました (1 件の確認を完了)"
+   }
+  },
+  {
+   "sub": "list",
+   "options": {},
+   "user_id": "u4",
+   "now_ms": 1797217819000,
+   "deferred": null,
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Notes #3 文書"
+   }
+  },
+  {
+   "sub": "start",
+   "options": {
+    "service": "nothing"
+   },
+   "user_id": "u4",
+   "now_ms": 1797217820000,
+   "deferred": null,
+   "reply": {
+    "content": "/confirm start に失敗: 確認待ちの変更がありません (nothing)"
+   }
+  }
+ ],
+ "confirm_list_render": [
+  {
+   "confirms": [],
+   "reply": {
+    "content": "確認待ちの変更はありません。"
+   }
+  },
+  {
+   "confirms": [
+    {
+     "repo_name": "Repo0",
+     "service_code": null,
+     "pr_number": 1,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 0",
+     "status": "pending"
+    }
+   ],
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Repo0 #1 題名 ああああああああああああああああああああああああああああああ 0"
+   }
+  },
+  {
+   "confirms": [
+    {
+     "repo_name": "Repo0",
+     "service_code": null,
+     "pr_number": 1,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 0",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo1",
+     "service_code": "svc-1",
+     "pr_number": 2,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 1",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo2",
+     "service_code": "svc-2",
+     "pr_number": 3,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 2",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo3",
+     "service_code": null,
+     "pr_number": 4,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 3",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo4",
+     "service_code": "svc-4",
+     "pr_number": 5,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 4",
+     "status": "pending"
+    }
+   ],
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Repo0 #1 題名 ああああああああああああああああああああああああああああああ 0\n🔎 svc-1 — Repo1 #2 題名 ああああああああああああああああああああああああああああああ 1\n⏳ svc-2 — Repo2 #3 題名 ああああああああああああああああああああああああああああああ 2\n🔎 (起動なし) — Repo3 #4 題名 ああああああああああああああああああああああああああああああ 3\n⏳ svc-4 — Repo4 #5 題名 ああああああああああああああああああああああああああああああ 4"
+   }
+  },
+  {
+   "confirms": [
+    {
+     "repo_name": "Repo0",
+     "service_code": null,
+     "pr_number": 1,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 0",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo1",
+     "service_code": "svc-1",
+     "pr_number": 2,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 1",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo2",
+     "service_code": "svc-2",
+     "pr_number": 3,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 2",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo3",
+     "service_code": null,
+     "pr_number": 4,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 3",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo4",
+     "service_code": "svc-4",
+     "pr_number": 5,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 4",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo5",
+     "service_code": "svc-5",
+     "pr_number": 6,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 5",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo6",
+     "service_code": null,
+     "pr_number": 7,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 6",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo7",
+     "service_code": "svc-7",
+     "pr_number": 8,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 7",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo8",
+     "service_code": "svc-8",
+     "pr_number": 9,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 8",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo9",
+     "service_code": null,
+     "pr_number": 10,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 9",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo10",
+     "service_code": "svc-10",
+     "pr_number": 11,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 10",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo11",
+     "service_code": "svc-11",
+     "pr_number": 12,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 11",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo12",
+     "service_code": null,
+     "pr_number": 13,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 12",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo13",
+     "service_code": "svc-13",
+     "pr_number": 14,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 13",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo14",
+     "service_code": "svc-14",
+     "pr_number": 15,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 14",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo15",
+     "service_code": null,
+     "pr_number": 16,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 15",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo16",
+     "service_code": "svc-16",
+     "pr_number": 17,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 16",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo17",
+     "service_code": "svc-17",
+     "pr_number": 18,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 17",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo18",
+     "service_code": null,
+     "pr_number": 19,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 18",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo19",
+     "service_code": "svc-19",
+     "pr_number": 20,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 19",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo20",
+     "service_code": "svc-20",
+     "pr_number": 21,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 20",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo21",
+     "service_code": null,
+     "pr_number": 22,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 21",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo22",
+     "service_code": "svc-22",
+     "pr_number": 23,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 22",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo23",
+     "service_code": "svc-23",
+     "pr_number": 24,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 23",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo24",
+     "service_code": null,
+     "pr_number": 25,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 24",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo25",
+     "service_code": "svc-25",
+     "pr_number": 26,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 25",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo26",
+     "service_code": "svc-26",
+     "pr_number": 27,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 26",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo27",
+     "service_code": null,
+     "pr_number": 28,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 27",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo28",
+     "service_code": "svc-28",
+     "pr_number": 29,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 28",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo29",
+     "service_code": "svc-29",
+     "pr_number": 30,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 29",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo30",
+     "service_code": null,
+     "pr_number": 31,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 30",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo31",
+     "service_code": "svc-31",
+     "pr_number": 32,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 31",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo32",
+     "service_code": "svc-32",
+     "pr_number": 33,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 32",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo33",
+     "service_code": null,
+     "pr_number": 34,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 33",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo34",
+     "service_code": "svc-34",
+     "pr_number": 35,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 34",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo35",
+     "service_code": "svc-35",
+     "pr_number": 36,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 35",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo36",
+     "service_code": null,
+     "pr_number": 37,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 36",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo37",
+     "service_code": "svc-37",
+     "pr_number": 38,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 37",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo38",
+     "service_code": "svc-38",
+     "pr_number": 39,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 38",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo39",
+     "service_code": null,
+     "pr_number": 40,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 39",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo40",
+     "service_code": "svc-40",
+     "pr_number": 41,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 40",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo41",
+     "service_code": "svc-41",
+     "pr_number": 42,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 41",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo42",
+     "service_code": null,
+     "pr_number": 43,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 42",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo43",
+     "service_code": "svc-43",
+     "pr_number": 44,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 43",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo44",
+     "service_code": "svc-44",
+     "pr_number": 45,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 44",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo45",
+     "service_code": null,
+     "pr_number": 46,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 45",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo46",
+     "service_code": "svc-46",
+     "pr_number": 47,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 46",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo47",
+     "service_code": "svc-47",
+     "pr_number": 48,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 47",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo48",
+     "service_code": null,
+     "pr_number": 49,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 48",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo49",
+     "service_code": "svc-49",
+     "pr_number": 50,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 49",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo50",
+     "service_code": "svc-50",
+     "pr_number": 51,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 50",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo51",
+     "service_code": null,
+     "pr_number": 52,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 51",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo52",
+     "service_code": "svc-52",
+     "pr_number": 53,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 52",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo53",
+     "service_code": "svc-53",
+     "pr_number": 54,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 53",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo54",
+     "service_code": null,
+     "pr_number": 55,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 54",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo55",
+     "service_code": "svc-55",
+     "pr_number": 56,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 55",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo56",
+     "service_code": "svc-56",
+     "pr_number": 57,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 56",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo57",
+     "service_code": null,
+     "pr_number": 58,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 57",
+     "status": "confirming"
+    },
+    {
+     "repo_name": "Repo58",
+     "service_code": "svc-58",
+     "pr_number": 59,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 58",
+     "status": "pending"
+    },
+    {
+     "repo_name": "Repo59",
+     "service_code": "svc-59",
+     "pr_number": 60,
+     "pr_title": "題名 ああああああああああああああああああああああああああああああ 59",
+     "status": "confirming"
+    }
+   ],
+   "reply": {
+    "content": "**確認待ち / 確認中**\n⏳ (起動なし) — Repo0 #1 題名 ああああああああああああああああああああああああああああああ 0\n🔎 svc-1 — Repo1 #2 題名 ああああああああああああああああああああああああああああああ 1\n⏳ svc-2 — Repo2 #3 題名 ああああああああああああああああああああああああああああああ 2\n🔎 (起動なし) — Repo3 #4 題名 ああああああああああああああああああああああああああああああ 3\n⏳ svc-4 — Repo4 #5 題名 ああああああああああああああああああああああああああああああ 4\n🔎 svc-5 — Repo5 #6 題名 ああああああああああああああああああああああああああああああ 5\n⏳ (起動なし) — Repo6 #7 題名 ああああああああああああああああああああああああああああああ 6\n🔎 svc-7 — Repo7 #8 題名 ああああああああああああああああああああああああああああああ 7\n⏳ svc-8 — Repo8 #9 題名 ああああああああああああああああああああああああああああああ 8\n🔎 (起動なし) — Repo9 #10 題名 ああああああああああああああああああああああああああああああ 9\n⏳ svc-10 — Repo10 #11 題名 ああああああああああああああああああああああああああああああ 10\n🔎 svc-11 — Repo11 #12 題名 ああああああああああああああああああああああああああああああ 11\n⏳ (起動なし) — Repo12 #13 題名 ああああああああああああああああああああああああああああああ 12\n🔎 svc-13 — Repo13 #14 題名 ああああああああああああああああああああああああああああああ 13\n⏳ svc-14 — Repo14 #15 題名 ああああああああああああああああああああああああああああああ 14\n🔎 (起動なし) — Repo15 #16 題名 ああああああああああああああああああああああああああああああ 15\n⏳ svc-16 — Repo16 #17 題名 ああああああああああああああああああああああああああああああ 16\n🔎 svc-17 — Repo17 #18 題名 ああああああああああああああああああああああああああああああ 17\n⏳ (起動なし) — Repo18 #19 題名 ああああああああああああああああああああああああああああああ 18\n🔎 svc-19 — Repo19 #20 題名 ああああああああああああああああああああああああああああああ 19\n⏳ svc-20 — Repo20 #21 題名 ああああああああああああああああああああああああああああああ 20\n🔎 (起動なし) — Repo21 #22 題名 ああああああああああああああああああああああああああああああ 21\n⏳ svc-22 — Repo22 #23 題名 ああああああああああああああああああああああああああああああ 22\n🔎 svc-23 — Repo23 #24 題名 ああああああああああああああああああああああああああああああ 23\n⏳ (起動なし) — Repo24 #25 題名 ああああああああああああああああああああああああああああああ 24\n🔎 svc-25 — Repo25 #26 題名 ああああああああああああああああああああああああああああああ 25\n⏳ svc-26 — Repo26 #27 題名 ああああああああああああああああああああああああああああああ 26\n🔎 (起動なし) — Repo27 #28 題名 ああああああああああああああああああああああああああああああ 27\n⏳ svc-28 — Repo28 #29 題名 ああああああああああああああああああああああああああああああ 28\n🔎 svc-29 — Repo29 #30 題名 ああああああああああああああああああああああああああああああ 29\n⏳ (起動なし) — Repo30 #31 題名 ああああああああああああああああああああああああああああああ 30\n🔎 svc-31 — Repo31 #32 題名 ああああああああああああああああああああああああああああああ 31\n⏳ svc-32 — Repo3"
+   }
+  },
+  {
+   "status": 409,
+   "body": {
+    "error": "workflow_disabled"
+   },
+   "reply": {
+    "content": "確認一覧の取得に失敗: workflow_disabled"
+   }
+  }
+ ],
+ "confirm_action_errors": [
+  {
+   "status": 409,
+   "body": {
+    "error": "workflow_disabled"
+   },
+   "reply": {
+    "content": "/confirm ng に失敗: workflow_disabled"
+   }
+  },
+  {
+   "status": 400,
+   "body": {
+    "error": "invalid_body"
+   },
+   "reply": {
+    "content": "/confirm ng に失敗: invalid_body"
+   }
+  },
+  {
+   "status": 500,
+   "body": {
+    "message": "boom"
+   },
+   "reply": {
+    "content": "/confirm ng に失敗: boom"
+   }
+  },
+  {
+   "status": 503,
+   "body": {},
+   "reply": {
+    "content": "/confirm ng に失敗: HTTP 503"
+   }
+  }
+ ],
+ "intake": [
+  {
+   "event": {
+    "repo_origin": "LUDIARS/Concordia",
+    "pr_number": 10,
+    "pr_title": "画面",
+    "pr_url": "https://github.com/LUDIARS/Concordia/pull/10"
+   },
+   "now_ms": 1797220800000,
+   "result": {
+    "row": {
+     "id": "run-1",
+     "repo_origin": "LUDIARS/Concordia",
+     "repo_name": "Concordia",
+     "service_code": "concordia",
+     "pr_number": 10,
+     "pr_title": "画面",
+     "pr_url": "https://github.com/LUDIARS/Concordia/pull/10",
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220800000,
+     "updated_at": 1797220800000,
+     "actio_task_ref": "tasks/confirm-LUDIARS-Concordia-10.md"
+    },
+    "created": true
+   },
+   "tasks": [
+    {
+     "repoPath": "Concordia",
+     "subsidiaryId": null,
+     "sourceRef": "confirm:LUDIARS/Concordia:10",
+     "title": "[確認] Concordia #10",
+     "body": "Concordia の develop に PR #10 がマージされました。 動作確認をお願いします。\n\n- PR: https://github.com/LUDIARS/Concordia/pull/10\n- タイトル: 画面\n\n## 確認手順 (Discord)\n\n1. `/confirm start concordia` — develop 版に切り替えて起動する\n2. 動作を確認する\n3. `/confirm ok concordia` — main に反映して main 版で起動し直す\n   (問題があれば `/confirm ng concordia` で main 版に戻す)",
+     "kind": "テスト",
+     "memoryLinks": []
+    }
+   ]
+  },
+  {
+   "event": {
+    "repo_origin": "LUDIARS/Concordia",
+    "pr_number": 10,
+    "pr_title": "画面 (再観測)",
+    "pr_url": null
+   },
+   "now_ms": 1797220801000,
+   "result": {
+    "row": {
+     "id": "run-1",
+     "repo_origin": "LUDIARS/Concordia",
+     "repo_name": "Concordia",
+     "service_code": "concordia",
+     "pr_number": 10,
+     "pr_title": "画面",
+     "pr_url": "https://github.com/LUDIARS/Concordia/pull/10",
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220800000,
+     "updated_at": 1797220800000,
+     "actio_task_ref": "tasks/confirm-LUDIARS-Concordia-10.md"
+    },
+    "created": false
+   },
+   "tasks": []
+  },
+  {
+   "event": {
+    "repo_origin": "LUDIARS/Notes",
+    "pr_number": 2,
+    "pr_title": "文書",
+    "pr_url": null
+   },
+   "now_ms": 1797220802000,
+   "result": {
+    "row": {
+     "id": "run-2",
+     "repo_origin": "LUDIARS/Notes",
+     "repo_name": "Notes",
+     "service_code": null,
+     "pr_number": 2,
+     "pr_title": "文書",
+     "pr_url": null,
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220802000,
+     "updated_at": 1797220802000,
+     "actio_task_ref": "tasks/confirm-LUDIARS-Notes-2.md"
+    },
+    "created": true
+   },
+   "tasks": [
+    {
+     "repoPath": "Notes",
+     "subsidiaryId": null,
+     "sourceRef": "confirm:LUDIARS/Notes:2",
+     "title": "[確認] Notes #2",
+     "body": "Notes の develop に PR #2 がマージされました。 動作確認をお願いします。\n\n- PR: #2\n- タイトル: 文書\n\n起動を伴わないリポなので、 内容を確認したら `/confirm ok` で main に反映してください。",
+     "kind": "テスト",
+     "memoryLinks": []
+    }
+   ]
+  },
+  {
+   "event": {
+    "repo_origin": "LUDIARS/Memoria",
+    "pr_number": 4,
+    "pr_title": "記憶",
+    "pr_url": "https://github.com/LUDIARS/Memoria/pull/4"
+   },
+   "now_ms": 1797220803000,
+   "result": {
+    "row": {
+     "id": "run-3",
+     "repo_origin": "LUDIARS/Memoria",
+     "repo_name": "Memoria",
+     "service_code": "memoria-server",
+     "pr_number": 4,
+     "pr_title": "記憶",
+     "pr_url": "https://github.com/LUDIARS/Memoria/pull/4",
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220803000,
+     "updated_at": 1797220803000,
+     "actio_task_ref": "tasks/confirm-LUDIARS-Memoria-4.md"
+    },
+    "created": true
+   },
+   "tasks": [
+    {
+     "repoPath": "Memoria",
+     "subsidiaryId": null,
+     "sourceRef": "confirm:LUDIARS/Memoria:4",
+     "title": "[確認] Memoria #4",
+     "body": "Memoria の develop に PR #4 がマージされました。 動作確認をお願いします。\n\n- PR: https://github.com/LUDIARS/Memoria/pull/4\n- タイトル: 記憶\n\n## 確認手順 (Discord)\n\n1. `/confirm start memoria-server` — develop 版に切り替えて起動する\n2. 動作を確認する\n3. `/confirm ok memoria-server` — main に反映して main 版で起動し直す\n   (問題があれば `/confirm ng memoria-server` で main 版に戻す)",
+     "kind": "テスト",
+     "memoryLinks": []
+    }
+   ]
+  }
+ ],
+ "intake_retry": [
+  {
+   "attempt": 1,
+   "now_ms": 1797220804000,
+   "result": {
+    "error": "actio down"
+   }
+  },
+  {
+   "attempt": 2,
+   "now_ms": 1797220805000,
+   "result": {
+    "row": {
+     "id": "run-1",
+     "repo_origin": "LUDIARS/Concordia",
+     "repo_name": "Concordia",
+     "service_code": "concordia",
+     "pr_number": 10,
+     "pr_title": "画面",
+     "pr_url": "https://github.com/LUDIARS/Concordia/pull/10",
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220804000,
+     "updated_at": 1797220805000,
+     "actio_task_ref": "tasks/retry.md"
+    },
+    "created": false
+   }
+  },
+  {
+   "attempt": 3,
+   "now_ms": 1797220806000,
+   "result": {
+    "row": {
+     "id": "run-1",
+     "repo_origin": "LUDIARS/Concordia",
+     "repo_name": "Concordia",
+     "service_code": "concordia",
+     "pr_number": 10,
+     "pr_title": "画面",
+     "pr_url": "https://github.com/LUDIARS/Concordia/pull/10",
+     "develop_sha": null,
+     "start_approved_by": null,
+     "promotion_approved_by": null,
+     "status": "pending",
+     "memoria_task_id": null,
+     "error": null,
+     "created_at": 1797220804000,
+     "updated_at": 1797220805000,
+     "actio_task_ref": "tasks/retry.md"
+    },
+    "created": false
+   }
+  }
+ ],
+ "service_map": {
+  "services": [
+   {
+    "code": "concordia",
+    "catalog_snapshot": {
+     "cwd": "E:/Document/Ars/Concordia/"
+    }
+   },
+   {
+    "code": "concordia-develop",
+    "catalog_snapshot": {
+     "cwd": "E:/Document/Ars/develop/Concordia"
+    }
+   },
+   {
+    "code": "memoria-server",
+    "catalog_snapshot": {
+     "cwd": "/srv/Memoria/./"
+    }
+   },
+   {
+    "code": "memoria-dup",
+    "catalog_snapshot": {
+     "cwd": "/other/memoria"
+    }
+   },
+   {
+    "code": "nocwd",
+    "catalog_snapshot": {}
+   },
+   {
+    "code": "nosnap"
+   },
+   {
+    "code": "trail",
+    "catalog_snapshot": {
+     "cwd": "/a/b/Trail//"
+    }
+   }
+  ],
+  "lookups": [
+   {
+    "name": "Concordia",
+    "now": 1000,
+    "mode": "ok",
+    "result": "concordia",
+    "listed": 1
+   },
+   {
+    "name": "memoria",
+    "now": 1000,
+    "mode": "ok",
+    "result": "memoria-server",
+    "listed": 0
+   },
+   {
+    "name": "trail",
+    "now": 1000,
+    "mode": "ok",
+    "result": "trail",
+    "listed": 0
+   },
+   {
+    "name": "nocwd",
+    "now": 1000,
+    "mode": "ok",
+    "result": null,
+    "listed": 0
+   },
+   {
+    "name": "concordia-develop",
+    "now": 1000,
+    "mode": "ok",
+    "result": null,
+    "listed": 0
+   },
+   {
+    "name": "develop",
+    "now": 1000,
+    "mode": "ok",
+    "result": null,
+    "listed": 0
+   },
+   {
+    "name": "Concordia",
+    "now": 61000,
+    "mode": "throw",
+    "result": "concordia",
+    "listed": 1
+   },
+   {
+    "name": "Concordia",
+    "now": 61001,
+    "mode": "ok",
+    "result": "concordia",
+    "listed": 1
+   }
+  ]
+ },
+ "clone_paths": [
+  {
+   "name": "Concordia",
+   "result": {
+    "main": "<ROOT>/a/Concordia",
+    "develop": "<ROOT>/b/develop/Concordia"
+   }
+  },
+  {
+   "name": "Memoria",
+   "result": {
+    "main": "<ROOT>/b/Memoria",
+    "develop": "<ROOT>/a/develop/Memoria"
+   }
+  },
+  {
+   "name": "Plain",
+   "result": {
+    "main": null,
+    "develop": null
+   }
+  },
+  {
+   "name": "Nothing",
+   "result": {
+    "main": null,
+    "develop": null
+   }
+  },
+  {
+   "name": "Loose",
+   "result": {
+    "main": null,
+    "develop": null
+   }
+  }
+ ],
+ "clone_paths_roots": [
+  "<ROOT>/a",
+  "<ROOT>/b",
+  "<ROOT>/missing"
+ ],
+ "repo_names": [
+  {
+   "input": "LUDIARS/Concordia",
+   "result": "Concordia"
+  },
+  {
+   "input": "Concordia",
+   "result": "Concordia"
+  },
+  {
+   "input": "a/b/c",
+   "result": "c"
+  },
+  {
+   "input": "",
+   "result": ""
+  },
+  {
+   "input": "x/",
+   "result": ""
+  },
+  {
+   "input": "/y",
+   "result": "y"
+  }
+ ],
+ "safe_names": [
+  {
+   "input": "Concordia",
+   "name": true,
+   "origin": true
+  },
+  {
+   "input": "",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": ".",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "..",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "a/b",
+   "name": false,
+   "origin": true
+  },
+  {
+   "input": "a\\b",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "a:b",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "a\u0000b",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "name": true,
+   "origin": true
+  },
+  {
+   "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "name": false,
+   "origin": false
+  },
+  {
+   "input": "日本語",
+   "name": true,
+   "origin": true
+  },
+  {
+   "input": " sp ",
+   "name": true,
+   "origin": true
+  }
+ ],
+ "safe_origins": [
+  {
+   "input": "LUDIARS/Concordia",
+   "result": true
+  },
+  {
+   "input": "a/b/c",
+   "result": false
+  },
+  {
+   "input": "/x",
+   "result": false
+  },
+  {
+   "input": "x/",
+   "result": false
+  },
+  {
+   "input": "a/..",
+   "result": false
+  },
+  {
+   "input": "ok/fine",
+   "result": true
+  },
+  {
+   "input": "",
+   "result": false
+  }
+ ],
+ "npm_invocation": [
+  {
+   "args": [
+    "ci"
+   ],
+   "platform": "linux",
+   "env": {},
+   "result": {
+    "executable": "npm",
+    "args": [
+     "ci"
+    ]
+   }
+  },
+  {
+   "args": [
+    "run",
+    "build"
+   ],
+   "platform": "win32",
+   "env": {
+    "ComSpec": "C:\\Windows\\system32\\cmd.exe"
+   },
+   "result": {
+    "executable": "C:\\Windows\\system32\\cmd.exe",
+    "args": [
+     "/d",
+     "/s",
+     "/c",
+     "npm.cmd",
+     "run",
+     "build"
+    ]
+   }
+  },
+  {
+   "args": [
+    "ci"
+   ],
+   "platform": "win32",
+   "env": {
+    "COMSPEC": "C:\\cmd.exe"
+   },
+   "result": {
+    "executable": "C:\\cmd.exe",
+    "args": [
+     "/d",
+     "/s",
+     "/c",
+     "npm.cmd",
+     "ci"
+    ]
+   }
+  },
+  {
+   "args": [
+    "ci"
+   ],
+   "platform": "win32",
+   "env": {
+    "ComSpec": "A",
+    "COMSPEC": "B"
+   },
+   "result": {
+    "executable": "A",
+    "args": [
+     "/d",
+     "/s",
+     "/c",
+     "npm.cmd",
+     "ci"
+    ]
+   }
+  },
+  {
+   "args": [
+    "ci"
+   ],
+   "platform": "win32",
+   "env": {},
+   "error": "ComSpec is not set; cannot launch npm.cmd on Windows"
+  },
+  {
+   "args": [],
+   "platform": "darwin",
+   "env": {},
+   "result": {
+    "executable": "npm",
+    "args": []
+   }
+  }
+ ],
+ "build_script": [
+  {
+   "content": null,
+   "result": false
+  },
+  {
+   "content": "{",
+   "result": false
+  },
+  {
+   "content": "[]",
+   "result": false
+  },
+  {
+   "content": "{}",
+   "result": false
+  },
+  {
+   "content": "{\"scripts\":{}}",
+   "result": false
+  },
+  {
+   "content": "{\"scripts\":{\"build\":\"\"}}",
+   "result": false
+  },
+  {
+   "content": "{\"scripts\":{\"build\":\"  \"}}",
+   "result": false
+  },
+  {
+   "content": "{\"scripts\":{\"build\":1}}",
+   "result": false
+  },
+  {
+   "content": "{\"scripts\":{\"build\":\"tsc\"}}",
+   "result": true
+  },
+  {
+   "content": "{\"scripts\":null}",
+   "result": false
+  },
+  {
+   "content": "null",
+   "result": false
+  }
+ ],
+ "build": [
+  {
+   "name": "ok",
+   "failure": null,
+   "result": {
+    "ok": true,
+    "ran": true
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    },
+    {
+     "args": [
+      "run",
+      "build"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  },
+  {
+   "name": "stderr",
+   "failure": {
+    "at": "run build",
+    "stderr": "  tsc error\n"
+   },
+   "result": {
+    "ok": false,
+    "ran": true,
+    "error": "tsc error"
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    },
+    {
+     "args": [
+      "run",
+      "build"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  },
+  {
+   "name": "message",
+   "failure": {
+    "at": "ci",
+    "message": "Command failed: npm ci"
+   },
+   "result": {
+    "ok": false,
+    "ran": true,
+    "error": "Command failed: npm ci"
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "failure": {
+    "at": "ci"
+   },
+   "result": {
+    "ok": false,
+    "ran": true,
+    "error": "build failed"
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  },
+  {
+   "name": "blank_stderr",
+   "failure": {
+    "at": "ci",
+    "stderr": "",
+    "message": " m "
+   },
+   "result": {
+    "ok": false,
+    "ran": true,
+    "error": "m"
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  },
+  {
+   "name": "long",
+   "failure": {
+    "at": "run build",
+    "stderr": "行0\n行1\n行2\n行3\n行4\n行5\n行6\n行7\n行8\n行9\n行10\n行11\n行12\n行13\n行14\n行15\n行16\n行17\n行18\n行19\n行20\n行21\n行22\n行23\n行24\n行25\n行26\n行27\n行28\n行29\n行30\n行31\n行32\n行33\n行34\n行35\n行36\n行37\n行38\n行39\n行40\n行41\n行42\n行43\n行44\n行45\n行46\n行47\n行48\n行49\n行50\n行51\n行52\n行53\n行54\n行55\n行56\n行57\n行58\n行59\n行60\n行61\n行62\n行63\n行64\n行65\n行66\n行67\n行68\n行69\n行70\n行71\n行72\n行73\n行74\n行75\n行76\n行77\n行78\n行79\n行80\n行81\n行82\n行83\n行84\n行85\n行86\n行87\n行88\n行89\n行90\n行91\n行92\n行93\n行94\n行95\n行96\n行97\n行98\n行99\n行100\n行101\n行102\n行103\n行104\n行105\n行106\n行107\n行108\n行109\n行110\n行111\n行112\n行113\n行114\n行115\n行116\n行117\n行118\n行119\n行120\n行121\n行122\n行123\n行124\n行125\n行126\n行127\n行128\n行129\n行130\n行131\n行132\n行133\n行134\n行135\n行136\n行137\n行138\n行139\n行140\n行141\n行142\n行143\n行144\n行145\n行146\n行147\n行148\n行149\n行150\n行151\n行152\n行153\n行154\n行155\n行156\n行157\n行158\n行159\n行160\n行161\n行162\n行163\n行164\n行165\n行166\n行167\n行168\n行169\n行170\n行171\n行172\n行173\n行174\n行175\n行176\n行177\n行178\n行179\n行180\n行181\n行182\n行183\n行184\n行185\n行186\n行187\n行188\n行189\n行190\n行191\n行192\n行193\n行194\n行195\n行196\n行197\n行198\n行199\n行200\n行201\n行202\n行203\n行204\n行205\n行206\n行207\n行208\n行209\n行210\n行211\n行212\n行213\n行214\n行215\n行216\n行217\n行218\n行219\n行220\n行221\n行222\n行223\n行224\n行225\n行226\n行227\n行228\n行229\n行230\n行231\n行232\n行233\n行234\n行235\n行236\n行237\n行238\n行239\n行240\n行241\n行242\n行243\n行244\n行245\n行246\n行247\n行248\n行249\n行250\n行251\n行252\n行253\n行254\n行255\n行256\n行257\n行258\n行259\n行260\n行261\n行262\n行263\n行264\n行265\n行266\n行267\n行268\n行269\n行270\n行271\n行272\n行273\n行274\n行275\n行276\n行277\n行278\n行279\n行280\n行281\n行282\n行283\n行284\n行285\n行286\n行287\n行288\n行289\n行290\n行291\n行292\n行293\n行294\n行295\n行296\n行297\n行298\n行299\n行300\n行301\n行302\n行303\n行304\n行305\n行306\n行307\n行308\n行309\n行310\n行311\n行312\n行313\n行314\n行315\n行316\n行317\n行318\n行319\n行320\n行321\n行322\n行323\n行324\n行325\n行326\n行327\n行328\n行329\n行330\n行331\n行332\n行333\n行334\n行335\n行336\n行337\n行338\n行339\n行340\n行341\n行342\n行343\n行344\n行345\n行346\n行347\n行348\n行349\n行350\n行351\n行352\n行353\n行354\n行355\n行356\n行357\n行358\n行359\n行360\n行361\n行362\n行363\n行364\n行365\n行366\n行367\n行368\n行369\n行370\n行371\n行372\n行373\n行374\n行375\n行376\n行377\n行378\n行379\n行380\n行381\n行382\n行383\n行384\n行385\n行386\n行387\n行388\n行389\n行390\n行391\n行392\n行393\n行394\n行395\n行396\n行397\n行398\n行399"
+   },
+   "result": {
+    "ok": false,
+    "ran": true,
+    "error": "\n行100\n行101\n行102\n行103\n行104\n行105\n行106\n行107\n行108\n行109\n行110\n行111\n行112\n行113\n行114\n行115\n行116\n行117\n行118\n行119\n行120\n行121\n行122\n行123\n行124\n行125\n行126\n行127\n行128\n行129\n行130\n行131\n行132\n行133\n行134\n行135\n行136\n行137\n行138\n行139\n行140\n行141\n行142\n行143\n行144\n行145\n行146\n行147\n行148\n行149\n行150\n行151\n行152\n行153\n行154\n行155\n行156\n行157\n行158\n行159\n行160\n行161\n行162\n行163\n行164\n行165\n行166\n行167\n行168\n行169\n行170\n行171\n行172\n行173\n行174\n行175\n行176\n行177\n行178\n行179\n行180\n行181\n行182\n行183\n行184\n行185\n行186\n行187\n行188\n行189\n行190\n行191\n行192\n行193\n行194\n行195\n行196\n行197\n行198\n行199\n行200\n行201\n行202\n行203\n行204\n行205\n行206\n行207\n行208\n行209\n行210\n行211\n行212\n行213\n行214\n行215\n行216\n行217\n行218\n行219\n行220\n行221\n行222\n行223\n行224\n行225\n行226\n行227\n行228\n行229\n行230\n行231\n行232\n行233\n行234\n行235\n行236\n行237\n行238\n行239\n行240\n行241\n行242\n行243\n行244\n行245\n行246\n行247\n行248\n行249\n行250\n行251\n行252\n行253\n行254\n行255\n行256\n行257\n行258\n行259\n行260\n行261\n行262\n行263\n行264\n行265\n行266\n行267\n行268\n行269\n行270\n行271\n行272\n行273\n行274\n行275\n行276\n行277\n行278\n行279\n行280\n行281\n行282\n行283\n行284\n行285\n行286\n行287\n行288\n行289\n行290\n行291\n行292\n行293\n行294\n行295\n行296\n行297\n行298\n行299\n行300\n行301\n行302\n行303\n行304\n行305\n行306\n行307\n行308\n行309\n行310\n行311\n行312\n行313\n行314\n行315\n行316\n行317\n行318\n行319\n行320\n行321\n行322\n行323\n行324\n行325\n行326\n行327\n行328\n行329\n行330\n行331\n行332\n行333\n行334\n行335\n行336\n行337\n行338\n行339\n行340\n行341\n行342\n行343\n行344\n行345\n行346\n行347\n行348\n行349\n行350\n行351\n行352\n行353\n行354\n行355\n行356\n行357\n行358\n行359\n行360\n行361\n行362\n行363\n行364\n行365\n行366\n行367\n行368\n行369\n行370\n行371\n行372\n行373\n行374\n行375\n行376\n行377\n行378\n行379\n行380\n行381\n行382\n行383\n行384\n行385\n行386\n行387\n行388\n行389\n行390\n行391\n行392\n行393\n行394\n行395\n行396\n行397\n行398\n行399"
+   },
+   "runs": [
+    {
+     "args": [
+      "ci"
+     ],
+     "timeout_ms": 900000
+    },
+    {
+     "args": [
+      "run",
+      "build"
+     ],
+     "timeout_ms": 900000
+    }
+   ]
+  }
+ ],
+ "build_skip": {
+  "ok": true,
+  "ran": false
+ },
+ "ex": {
+  "projects": [
+   {
+    "project_code": "zeta",
+    "project_name": "Zeta",
+    "components": [
+     {
+      "code": "zeta-web",
+      "name": "web",
+      "runtime": "node",
+      "state": "stopped"
+     }
+    ]
+   },
+   {
+    "project_code": "ars",
+    "project_name": "Concordia",
+    "components": [
+     {
+      "code": "concordia",
+      "name": "cc",
+      "runtime": "node",
+      "state": "running"
+     },
+     {
+      "code": "concordia-develop",
+      "name": "dev",
+      "runtime": "node",
+      "state": "stopped",
+      "disabled": true
+     },
+     {
+      "code": "ars-docker",
+      "name": "docker",
+      "runtime": "docker",
+      "state": "stopped"
+     },
+     {
+      "code": "ars-monitor",
+      "name": "mon",
+      "runtime": "node",
+      "state": "stopped",
+      "monitor_only": true
+     },
+     {
+      "code": "ars-static",
+      "name": "static",
+      "runtime": "static",
+      "state": "stopped"
+     },
+     {
+      "code": "ars-app",
+      "name": "app",
+      "runtime": "app",
+      "state": "healthy"
+     },
+     {
+      "code": "ars-norun",
+      "name": "norun",
+      "state": "stopped"
+     }
+    ]
+   },
+   {
+    "project_code": "Alpha",
+    "project_name": "alpha-name",
+    "components": [
+     {
+      "code": "alpha",
+      "name": "a",
+      "runtime": "dev-process-md",
+      "state": "stopped"
+     }
+    ]
+   },
+   {
+    "project_code": "idle",
+    "project_name": "Idle",
+    "components": [
+     {
+      "code": "idle-1",
+      "name": "i",
+      "runtime": "docker-compose",
+      "state": "running"
+     }
+    ]
+   },
+   {
+    "project_code": "bad",
+    "components": [
+     {
+      "code": ""
+     },
+     {
+      "name": "nocode"
+     },
+     "junk"
+    ]
+   },
+   "junk",
+   {
+    "project_name": "no code"
+   }
+  ],
+  "runs": [
+   {
+    "name": "ex-run",
+    "project": "zeta",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start queued for `zeta`: `zeta-web`",
+     "Ex start requested for `zeta`.\nOK `zeta-web`: started zeta"
+    ],
+    "controls": [
+     {
+      "code": "zeta-web",
+      "body": {
+       "action": "start"
+      },
+      "actor": "discord-command"
+     }
+    ]
+   },
+   {
+    "name": "ex-run",
+    "project": "ARS",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start queued for `ars`: `ars-docker`",
+     "Ex start completed with 1 failure(s) for `ars`.\nNG `ars-docker`: HTTP 500"
+    ],
+    "controls": [
+     {
+      "code": "ars-docker",
+      "body": {
+       "action": "start"
+      },
+      "actor": "discord-command"
+     }
+    ]
+   },
+   {
+    "name": "ex-reboot",
+    "project": "concordia",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex restart queued for `ars`: `ars-docker`, `ars-app`, `concordia`",
+     "Ex restart completed with 2 failure(s) for `ars`.\nNG `ars-docker`: HTTP 500\nNG `ars-app`: HTTP 404\nOK `concordia`: npm start"
+    ],
+    "controls": [
+     {
+      "code": "ars-docker",
+      "body": {
+       "action": "restart"
+      },
+      "actor": "discord-command"
+     },
+     {
+      "code": "ars-app",
+      "body": {
+       "action": "restart"
+      },
+      "actor": "discord-command"
+     },
+     {
+      "code": "concordia",
+      "body": {
+       "action": "restart"
+      },
+      "actor": "discord-command"
+     }
+    ]
+   },
+   {
+    "name": "ex-run",
+    "project": "alpha-name",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start queued for `Alpha`: `alpha`",
+     "Ex start completed with 1 failure(s) for `Alpha`.\nNG `alpha`: connect ECONNREFUSED"
+    ],
+    "controls": [
+     {
+      "code": "alpha",
+      "body": {
+       "action": "start"
+      },
+      "actor": "discord-command"
+     }
+    ]
+   },
+   {
+    "name": "ex-run",
+    "project": " idle ",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start: no controllable components in `idle`."
+    ],
+    "controls": []
+   },
+   {
+    "name": "ex-reboot",
+    "project": "idle",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex restart queued for `idle`: `idle-1`",
+     "Ex restart requested for `idle`.\nOK `idle-1`: ok"
+    ],
+    "controls": [
+     {
+      "code": "idle-1",
+      "body": {
+       "action": "restart"
+      },
+      "actor": "discord-command"
+     }
+    ]
+   },
+   {
+    "name": "ex-run",
+    "project": "missing",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start failed: project `missing` was not found."
+    ],
+    "controls": []
+   },
+   {
+    "name": "ex-run",
+    "project": "bad",
+    "deferred": {
+     "ephemeral": false
+    },
+    "replies": [
+     "Ex start: no controllable components in `bad`."
+    ],
+    "controls": []
+   }
+  ],
+  "controls": {
+   "zeta-web": {
+    "status": 200,
+    "body": {
+     "ok": true,
+     "action": "start",
+     "stdout": "  started\n\tzeta  "
+    }
+   },
+   "ars-docker": {
+    "status": 500,
+    "body": {
+     "ok": false,
+     "action": "start",
+     "stderr": "docker failed zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    }
+   },
+   "concordia": {
+    "status": 200,
+    "body": {
+     "ok": true,
+     "action": "restart",
+     "command": "npm start"
+    }
+   },
+   "ars-app": {
+    "status": 404,
+    "body": {}
+   },
+   "alpha": {
+    "status": 0
+   },
+   "ars-norun": {
+    "status": 200,
+    "body": null
+   }
+  }
+ },
+ "definitions": {
+  "confirm": [
+   [
+    "setName",
+    "confirm"
+   ],
+   [
+    "setDescription",
+    "develop に入った変更の動作確認 (起動切替 → main 反映)"
+   ],
+   [
+    "setName",
+    "list"
+   ],
+   [
+    "setDescription",
+    "確認待ち / 確認中の一覧"
+   ],
+   [
+    "setName",
+    "start"
+   ],
+   [
+    "setDescription",
+    "develop 版に切り替えて起動する"
+   ],
+   [
+    "setName",
+    "service"
+   ],
+   [
+    "setDescription",
+    "サービスコード (例 concordia)"
+   ],
+   [
+    "setRequired",
+    true
+   ],
+   [
+    "setName",
+    "ok"
+   ],
+   [
+    "setDescription",
+    "確認 OK → main に反映して main 版で起動し直す"
+   ],
+   [
+    "setName",
+    "service"
+   ],
+   [
+    "setDescription",
+    "サービスコード"
+   ],
+   [
+    "setRequired",
+    true
+   ],
+   [
+    "setName",
+    "ng"
+   ],
+   [
+    "setDescription",
+    "確認中止 → main 版に戻す"
+   ],
+   [
+    "setName",
+    "service"
+   ],
+   [
+    "setDescription",
+    "サービスコード"
+   ],
+   [
+    "setRequired",
+    true
+   ],
+   [
+    "setName",
+    "reason"
+   ],
+   [
+    "setDescription",
+    "戻す理由"
+   ],
+   [
+    "setRequired",
+    false
+   ]
+  ],
+  "excubitor": [
+   [
+    "setName",
+    "project"
+   ],
+   [
+    "setDescription",
+    "Excubitor dashboard project"
+   ],
+   [
+    "setRequired",
+    true
+   ],
+   [
+    "setAutocomplete",
+    true
+   ]
+  ]
+ }
+}

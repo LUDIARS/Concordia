@@ -1,6 +1,7 @@
 // Excubitor (サービス監視・起動制御、既定 127.0.0.1:17332) の読み取り (TS 版 src/excubitor/client.ts の写し)。
-// 読むのはサービスの一覧・1 件・liveness・topology だけで、起動・停止・再起動 (control) とプロセスの写しは写していない
-// (起動の制御を使う動作確認・デプロイと一緒に P7f / P7g で足す)。
+// 読むのはサービスの一覧・1 件・liveness・topology。起動・停止・再起動 (control) は動作確認 (P7f、release/) と /ex-run・/ex-reboot が使う。
+// プロセスの写しは写していない (使うデプロイと一緒に P7g で足す)。
+// Cc は自分でサービスを起動しない。起動・停止・再起動は必ず Excubitor 経由で、catalog に登録済みのサービスだけを対象にする。
 // Gen5 の源 (gen5/excubitor_services) もこの読み取りを使う。死活の表 (service_status/client) は別の口 (mesh・peers) を読む。
 // 要求には TS 版と同じく x-concordia-actor: concordia を付ける (Excubitor の audit_log に誰が読んだかを残す)。リダイレクトは失敗にする。
 #pragma once
@@ -38,6 +39,38 @@ public:
 	using std::runtime_error::runtime_error;
 };
 
+//TS 版 ServiceAction
+enum class ServiceAction { start, stop, restart };
+const char* service_action_name(ServiceAction action);
+
+//TS 版 ControlResult (POST /api/v1/services/:code/control の答え。Excubitor が ok:false を返しても投げない)
+struct ControlResult {
+	bool ok = false;	//ok が true のときだけ
+	std::optional<std::string> stderr_text;	//文字列のときだけ
+	lapilli::Json body = lapilli::Json::object();
+};
+
+//TS 版 discord/excubitor-project-cache.ts の ExcubitorComponentLite / ExcubitorProjectLite
+struct ProjectComponent {
+	std::string code;
+	std::string name;
+	std::string project_code;
+	std::optional<std::string> component;
+	std::optional<std::string> runtime;
+	std::optional<std::string> state;
+	bool disabled = false;
+	bool monitor_only = false;
+};
+
+struct Project {
+	std::string project_code;
+	std::string project_name;
+	std::vector<ProjectComponent> components;
+};
+
+//GET /api/v1/projects の本体 → 一覧 (TS 版 normalizeProject。project_code の無い行・code の無い部品は捨てる)
+std::vector<Project> parse_projects(const lapilli::Json& body);
+
 //JSON の 1 件 → Service。code が文字列でなければ throw (Gen5 の源と同じ)
 Service parse_service(const lapilli::Json& item);
 //GET /api/v1/services の本体 → 一覧。services が無い・null は空 (TS: body.services ?? [])、形が違えば throw
@@ -61,6 +94,12 @@ public:
 	std::optional<bool> is_alive(const std::string& code, int window_min = 5) const;
 	//GET /api/v1/topology の env[key] (無ければ nullopt)。失敗は ExcubitorError
 	std::optional<std::string> topology_value(const std::string& key, std::int64_t timeout_ms) const;
+	//起動・停止・再起動 (TS 版 control)。届かない・2xx 以外 (404 を含む)・JSON でなければ ExcubitorError
+	ControlResult control(const std::string& code, ServiceAction action) const;
+	//1 回の HTTP をそのまま返す (/ex-run・/ex-reboot は TS 版で自前の fetch と actor を使うので同じ形で送る)。
+	//届かなければ lapilli::http::FetchError
+	lapilli::http::ClientResponse send(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body,
+		const std::string& actor, std::int64_t timeout_ms) const;
 
 	[[nodiscard]] const std::string& base_url() const noexcept { return base_url_; }
 

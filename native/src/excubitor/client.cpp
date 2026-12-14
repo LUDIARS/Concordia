@@ -152,6 +152,108 @@ std::optional<std::string> ExcubitorClient::topology_value(const std::string& ke
 	return value->get<std::string>();
 }
 
+const char* service_action_name(ServiceAction action) {
+	switch (action) {
+	case ServiceAction::start: return "start";
+	case ServiceAction::stop: return "stop";
+	case ServiceAction::restart: return "restart";
+	}
+	return "start";
+}
+
+namespace {
+
+std::string string_or_empty(const Json& object, const char* key) {
+	const auto it = object.find(key);
+	return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
+}
+
+std::optional<std::string> nonempty_string(const Json& object, const char* key) {
+	auto value = string_or_empty(object, key);
+	if (value.empty()) return std::nullopt;
+	return value;
+}
+
+} // namespace
+
+std::vector<Project> parse_projects(const Json& body) {
+	std::vector<Project> out;
+	if (!body.is_object()) return out;
+	const auto list = body.find("projects");
+	if (list == body.end() || !list->is_array()) return out;
+	for (const auto& raw : *list) {
+		if (!raw.is_object()) continue;
+		Project project;
+		project.project_code = string_or_empty(raw, "project_code");
+		if (project.project_code.empty()) continue;
+		project.project_name = string_or_empty(raw, "project_name");
+		if (project.project_name.empty()) project.project_name = project.project_code;
+		if (const auto components = raw.find("components"); components != raw.end() && components->is_array()) {
+			for (const auto& item : *components) {
+				if (!item.is_object()) continue;
+				ProjectComponent component;
+				component.code = string_or_empty(item, "code");
+				if (component.code.empty()) continue;
+				component.name = string_or_empty(item, "name");
+				if (component.name.empty()) component.name = component.code;
+				component.project_code = string_or_empty(item, "project_code");
+				if (component.project_code.empty()) component.project_code = component.code;
+				component.component = nonempty_string(item, "component");
+				component.runtime = nonempty_string(item, "runtime");
+				component.state = nonempty_string(item, "state");
+				const auto flag = [&item](const char* key) {
+					const auto it = item.find(key);
+					return it != item.end() && it->is_boolean() && it->get<bool>();
+				};
+				component.disabled = flag("disabled");
+				component.monitor_only = flag("monitor_only");
+				project.components.push_back(std::move(component));
+			}
+		}
+		out.push_back(std::move(project));
+	}
+	return out;
+}
+
+ClientResponse ExcubitorClient::send(const std::string& method, const std::string& path, const std::optional<Json>& body, const std::string& actor,
+	std::int64_t timeout_ms) const {
+	ClientRequest request;
+	request.method = method;
+	request.url = base_url_ + path;
+	request.redirect = lapilli::http::RedirectMode::error;
+	request.connect_timeout = std::chrono::milliseconds(timeout_ms);
+	request.timeout = std::chrono::milliseconds(timeout_ms);
+	request.max_body = kMaxBody;
+	request.user_agent = "concordia";
+	request.headers.emplace_back("content-type", "application/json");
+	request.headers.emplace_back("x-concordia-actor", actor);
+	if (body) request.body = lapilli::json::stringify(*body);
+	return fetch_(request);
+}
+
+ControlResult ExcubitorClient::control(const std::string& code, ServiceAction action) const {
+	const std::string path = "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control";
+	ClientResponse response;
+	try {
+		response = send("POST", path, Json{{"action", service_action_name(action)}}, "concordia", timeout_ms_);
+	} catch (const lapilli::http::FetchError&) {
+		throw ExcubitorError("excubitor POST " + path + " failed: unreachable");
+	}
+	if (response.status == 404) throw ExcubitorError("excubitor: not found (" + path + ")");
+	if (response.status < 200 || response.status > 299) {
+		//TS 版と同じく本文の先頭 300 文字を付ける (確認のエラー文言に出る)
+		throw ExcubitorError("excubitor POST " + path + " failed: " + std::to_string(response.status) + " " +
+			lapilli::text::js_slice(response.body, 0, 300));
+	}
+	auto parsed = lapilli::json::try_parse(response.body);
+	if (!parsed) throw ExcubitorError("excubitor POST " + path + " failed: invalid json");
+	ControlResult result;
+	result.body = parsed->is_object() ? *parsed : Json::object();
+	if (const auto ok = result.body.find("ok"); ok != result.body.end() && ok->is_boolean()) result.ok = ok->get<bool>();
+	if (const auto err = result.body.find("stderr"); err != result.body.end() && err->is_string()) result.stderr_text = err->get<std::string>();
+	return result;
+}
+
 std::string excubitor_base_url(const std::function<std::optional<std::string>(const char*)>& env) {
 	for (const char* name : {"CONCORDIA_EXCUBITOR_URL", "EXCUBITOR_URL"}) {
 		const auto value = env(name);

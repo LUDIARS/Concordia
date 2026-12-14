@@ -50,6 +50,7 @@ add_library(concordia_core STATIC
 	src/notify/discord_gateway.cpp
 	src/notify/discord_interactions.cpp
 	src/notify/discord_commands.cpp
+	src/notify/release_commands.cpp
 	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
 	src/management/event_log.cpp
@@ -150,10 +151,15 @@ add_library(concordia_core STATIC
 	src/pr/submission.cpp
 	src/pr/notices.cpp
 	src/conflux/merge_return.cpp
+	src/checkouts/claims.cpp
+	src/release/confirm_runs.cpp
+	src/release/clones.cpp
+	src/release/confirm.cpp
 	src/checkouts/lock.cpp
 	src/http/pr_routes.cpp
 	src/http/revisor_write_routes.cpp
 	src/http/zod_check.cpp
+	src/http/testing_routes.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
 	src/http/line_webhook_routes.cpp
@@ -267,6 +273,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		revisor_write
 		merge_observer
 		checkouts
+		testing_claims
+		release_confirm
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

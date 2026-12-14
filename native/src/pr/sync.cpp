@@ -231,7 +231,7 @@ FetchPrsForOrigin gh_fetch_prs(GhRun run) {
 }
 
 ReconcileResult run_reconcile(PrRecordsRepository& repo, const FetchPrsForOrigin& fetch, const ReconcileConfig& config, const Warn& warn,
-	const std::function<void()>& changed) {
+	const std::function<void()>& changed, const std::function<void(const DevelopMerge&)>& on_develop_merge) {
 	ReconcileResult result;
 	if (!config.enabled) return result;
 	std::vector<std::string> origins;
@@ -254,7 +254,8 @@ ReconcileResult run_reconcile(PrRecordsRepository& repo, const FetchPrsForOrigin
 			++result.scanned;
 			const auto title = text_field(gh, "title");
 			const auto url = text_field(gh, "url");
-			if (!repo.find_by_key(origin, *number)) {
+			auto existing = repo.find_by_key(origin, *number);
+			if (!existing) {
 				UpsertInput input;
 				input.repo_origin = origin;
 				input.number = *number;
@@ -263,6 +264,7 @@ ReconcileResult run_reconcile(PrRecordsRepository& repo, const FetchPrsForOrigin
 				input.head_branch = text_field(gh, "headRefName");
 				input.base_branch = text_field(gh, "baseRefName");
 				repo.upsert_from_stat(input);
+				existing = repo.find_by_key(origin, *number);
 			}
 			ReconcileInput update;
 			update.repo_origin = origin;
@@ -284,6 +286,19 @@ ReconcileResult run_reconcile(PrRecordsRepository& repo, const FetchPrsForOrigin
 			update.merged_at = std::optional<std::int64_t>(iso_to_sec(text_field(gh, "mergedAt")));
 			update.closed_at = std::optional<std::int64_t>(iso_to_sec(text_field(gh, "closedAt")));
 			if (repo.reconcile(update)) ++result.updated;
+			//develop に入った変更は確認待ちに積む。受け手が冪等なので毎回渡す (再起動を跨いでも取りこぼさない)
+			if (update.state == "merged" && text_field(gh, "baseRefName") == std::optional<std::string>("develop") && on_develop_merge) {
+				DevelopMerge merge;
+				merge.repo_origin = origin;
+				merge.number = *number;
+				merge.title = title ? *title : (existing ? existing->title : std::string());
+				merge.url = url ? url : (existing && existing->url ? existing->url : pr_url_for(origin, *number));
+				try {
+					on_develop_merge(merge);
+				} catch (const std::exception& error) {
+					if (warn) warn(std::string("develop merge intake failed: ") + error.what());
+				}
+			}
 		}
 	}
 	if (result.updated > 0 && changed) changed();

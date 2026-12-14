@@ -999,3 +999,32 @@ LAPILLI_TEST("periodic: 初回の遅れと trigger") {
 	LAPILLI_CHECK(early.load() == 1);
 	waiting.stop();
 }
+
+LAPILLI_TEST("同期: base が develop の merged を見るたびに確認待ちの受け口へ渡す (P7f。C++ 版で足した見張り)") {
+	const auto& item = fixture().at("reconcile")[0];
+	auto db = memory_db();
+	db.exec("INSERT INTO pr_records (repo_origin, number, title, state, ci_status, review_state, created_at, updated_at)"
+			" VALUES ('LUDIARS/Concordia', 9, 'develop', 'open', 'unknown', 'none', 10, 10)");
+	PrRecordsRepository repo(std::move(db), [] { return std::int64_t{3000}; });
+	ReconcileConfig config;
+	config.enabled = true;
+	const FetchPrsForOrigin fetch = [&](const std::string& origin) -> Json { return item.at("lists").at(origin); };
+	std::vector<DevelopMerge> merges;
+	std::vector<std::string> warnings;
+	const auto warn = [&](const std::string& w) { warnings.push_back(w); };
+	run_reconcile(repo, fetch, config, warn, {}, [&](const DevelopMerge& merge) { merges.push_back(merge); });
+	LAPILLI_CHECK_EQ(merges.size(), 1u);
+	LAPILLI_CHECK_EQ(merges[0].repo_origin, std::string("LUDIARS/Concordia"));
+	LAPILLI_CHECK_EQ(merges[0].number, 9);
+	LAPILLI_CHECK_EQ(merges[0].title, std::string("t"));
+	LAPILLI_CHECK(merges[0].url == std::optional<std::string>("https://github.com/LUDIARS/Concordia/pull/1"));
+	//merged になった後も毎回渡す (受け手が冪等)。受け手の失敗は warn だけで続ける
+	auto db2 = memory_db();
+	db2.exec("INSERT INTO pr_records (repo_origin, number, title, state, ci_status, review_state, created_at, updated_at)"
+			 " VALUES ('LUDIARS/Concordia', 9, 'develop', 'open', 'unknown', 'none', 10, 10)");
+	PrRecordsRepository repo2(std::move(db2), [] { return std::int64_t{3000}; });
+	run_reconcile(repo2, fetch, config, warn, {}, [](const DevelopMerge&) { throw std::runtime_error("intake down"); });
+	bool warned = false;
+	for (const auto& w : warnings) warned = warned || w == "develop merge intake failed: intake down";
+	LAPILLI_CHECK(warned);
+}

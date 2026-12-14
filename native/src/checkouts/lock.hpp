@@ -2,9 +2,10 @@
 //   - src/checkouts/origin-identity.ts・lock-evaluator.ts・src/control/conflict-scope.ts の repo キー
 //   - src/api/checkouts.ts の GET /v1/checkouts/lock の手順と応答の本文
 //   - src/service-versions/service-selectors.ts・revisor-versions-client.ts・src/api/service-versions.ts
-// C++ 版にはセッションが無いので、錠の持ち主はテストの宣言 (service_test_claims。P7f までは TS 版の表を読むだけ) に限る。
+// C++ 版にはセッションが無いので、錠の持ち主はテストの宣言 (service_test_claims。P7f で C++ 版も書く。checkouts/claims) に限る。
 // 表が読めないときは TS 版の「宣言の口が無い」と同じく 503 (allowed:false) にして、判断の材料が無いまま許さない (決定 41)。
 #pragma once
+#include "checkouts/claims.hpp"
 #include "pr/revisor.hpp"
 
 #include <lapilli/json.hpp>
@@ -48,15 +49,6 @@ struct LockSession {
 	std::int64_t started_at = 0;
 };
 
-struct TestClaim {
-	std::int64_t id = 0;
-	std::string service;
-	std::string session_id;
-	std::optional<std::string> branch;
-	std::string note;
-	std::int64_t started_at = 0;
-};
-
 struct CheckoutLockQuery {
 	std::string repo_origin;
 	std::string repo_path;
@@ -66,11 +58,6 @@ struct CheckoutLockQuery {
 //{allowed:true} か {allowed:false, reason, holders}
 lapilli::Json evaluate_checkout_lock(const CheckoutLockQuery& query, const std::vector<LockSession>& sessions,
 	const std::vector<TestClaim>& claims, const std::vector<std::string>& workspace_roots);
-
-inline constexpr std::int64_t kTestClaimTtlSec = 60 * 60;
-
-//service_test_claims の生きている宣言 (TS 版 listActive)。表が無ければ nullopt (読めない)
-std::optional<std::vector<TestClaim>> list_active_claims(lapilli::sqlite::Database& db, std::int64_t now_sec);
 
 struct CheckoutLockDeps {
 	//読めなければ nullopt か throw

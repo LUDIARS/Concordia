@@ -9,7 +9,11 @@
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
+#include "notify/discord_config.hpp"
 #include "notify/discord_rest.hpp"
+#include "notify/status_channel.hpp"
+#include "service_status/client.hpp"
+#include "service_status/publisher.hpp"
 #include "shared/periodic.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
@@ -39,6 +43,7 @@
 #include <lapilli/text.hpp>
 
 #include <filesystem>
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -108,6 +113,9 @@ int main() {
 	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
 	std::unique_ptr<staff::StaffRepository> staff_repo;
 	std::unique_ptr<nexus::AnswerRepository> answer_repo;
+	//後で開く接続 (Discord の台帳) のために、同じ開き方を覚えておく
+	std::optional<std::string> kept_db_path;
+	lapilli::sqlite::OpenOptions kept_db_options;
 	if (const auto db_path = env.get("CONCORDIA_DB_PATH")) {
 		try {
 			lapilli::sqlite::OpenOptions db_options;
@@ -125,6 +133,8 @@ int main() {
 			auto answer_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			nexus::ensure_answer_schema(answer_db);
 			answer_repo = std::make_unique<nexus::AnswerRepository>(std::move(answer_db));
+			kept_db_path = *db_path;
+			kept_db_options = db_options;
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: database: " << error.what() << "\n";
 			return 2;
@@ -307,6 +317,47 @@ int main() {
 			warn);
 		std::cerr << "concordia: control card reminders go to the Discord control channel\n";
 	}
+	//サービスの稼働の表 (計画の決定 29、P6b)。Excubitor の観測を Discord のチャンネルの投稿へ 1 分ごとに書き換える
+	std::unique_ptr<notify::DiscordConfigRepository> discord_config;
+	std::unique_ptr<service_status::StatusClient> status_client;
+	std::unique_ptr<service_status::StatusPublisher> status_publisher;
+	std::unique_ptr<shared::Periodic> status_channel;
+	if (discord_notify && discord_notify->status_channel_id) {
+		try {
+			auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			notify::ensure_discord_config_schema(config_db);
+			discord_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database: " << error.what() << "\n";
+			return 2;
+		}
+		const std::string excubitor = gen5::excubitor_base_url([&env](const char* name) { return env.get(name); });
+		status_client = std::make_unique<service_status::StatusClient>(
+			[excubitor] {
+				return service_status::read_excubitor_mesh(excubitor,
+					[](const lapilli::http::ClientRequest& r) { return lapilli::http::fetch(r); });
+			},
+			shared::now_ms);
+		status_publisher = std::make_unique<service_status::StatusPublisher>(notify::discord_status_store(*discord_config),
+			notify::discord_status_port(*discord_rest, *discord_notify->status_channel_id),
+			[] {
+				auto id = shared::random_uuid();
+				id.erase(std::remove(id.begin(), id.end(), '-'), id.end());
+				return id.substr(0, 24);
+			});
+		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		auto* client = status_client.get();
+		auto* publisher = status_publisher.get();
+		auto* config = discord_config.get();
+		status_channel = std::make_unique<shared::Periodic>("service status channel", std::chrono::milliseconds(60000),
+			[client, publisher, config, warn] {
+				notify::refresh_status_channel(notify::StatusChannelPorts{
+					[client] { return client->get(); }, *publisher, *config,
+					[] { return static_cast<double>(shared::now_ms()); }, warn});
+			},
+			warn, true);
+		std::cerr << "concordia: service status goes to the Discord status channel\n";
+	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -346,7 +397,9 @@ int main() {
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
 	if (reminders) reminders->start();
+	if (status_channel) status_channel->start();
 	server.run();
+	if (status_channel) status_channel->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();
 	if (gen5_driver) gen5_driver->stop();

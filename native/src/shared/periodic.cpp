@@ -4,8 +4,9 @@
 
 namespace concordia::shared {
 
-Periodic::Periodic(std::string name, std::chrono::milliseconds interval, std::function<void()> work, std::function<void(const std::string&)> warn)
-	: name_(std::move(name)), interval_(interval), work_(std::move(work)), warn_(std::move(warn)) {}
+Periodic::Periodic(std::string name, std::chrono::milliseconds interval, std::function<void()> work, std::function<void(const std::string&)> warn,
+	bool run_at_start)
+	: name_(std::move(name)), interval_(interval), run_at_start_(run_at_start), work_(std::move(work)), warn_(std::move(warn)) {}
 
 Periodic::~Periodic() { stop(); }
 
@@ -27,8 +28,10 @@ void Periodic::stop() {
 
 void Periodic::loop() {
 	std::unique_lock lock(mutex_);
+	bool first = run_at_start_;
 	while (!stopping_) {
-		if (cv_.wait_for(lock, interval_, [this] { return stopping_; })) break;
+		if (!first && cv_.wait_for(lock, interval_, [this] { return stopping_; })) break;
+		first = false;
 		lock.unlock();
 		try {
 			work_();

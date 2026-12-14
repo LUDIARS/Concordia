@@ -44,6 +44,8 @@ add_library(concordia_core STATIC
 	src/shared/repo_origin.cpp
 	src/shared/periodic.cpp
 	src/notify/discord_rest.cpp
+	src/notify/discord_config.cpp
+	src/notify/status_channel.cpp
 	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
 	src/management/event_log.cpp
@@ -88,6 +90,9 @@ add_library(concordia_core STATIC
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
 	src/service_status/projection.cpp
+	src/service_status/render.cpp
+	src/service_status/publisher.cpp
+	src/service_status/client.cpp
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
 	src/http/access.cpp
@@ -160,6 +165,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		federation_sites
 		nexus_intake
 		reminders
+		status_channel
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

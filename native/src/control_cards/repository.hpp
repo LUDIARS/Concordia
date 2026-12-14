@@ -6,6 +6,7 @@
 #include <lapilli/sqlite.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -30,6 +31,9 @@ public:
 	//出所の 1 件からカードを作る。同じ出所のカードが閉じていれば開き直す。破棄したカードは開き直さない。
 	//既定の捌き: 優先度 normal、催促は 24 時間後
 	ControlCard open(const std::string& id, const CardSourceItem& item, std::int64_t now);
+	//カードを新しく作った・閉じていたカードを開き直したときに呼ぶ (Web Push の知らせ、計画の決定 34)。
+	//書き込みを確定して鎖を外した後に、open を呼んだ糸で呼ぶ。糸を止めないものを渡す。複数の糸が使い始める前に置く
+	void set_opened_listener(std::function<void(const ControlCard&)> listener);
 	//出所から得た表示情報を開いたカードに写す
 	void refresh(const std::string& id, const CardSourceItem& item, std::int64_t now);
 	//開いているときだけ閉じる。閉じたら true
@@ -45,8 +49,11 @@ private:
 	std::optional<ControlCard> find_locked(const std::string& id);
 	std::vector<ControlCard> query_locked(std::string_view sql, const std::optional<std::string>& arg, std::optional<std::int64_t> limit);
 
+	ControlCard open_locked(const std::string& id, const CardSourceItem& item, std::int64_t now, bool& opened);
+
 	std::mutex mutex_;
 	lapilli::sqlite::Database db_;
+	std::function<void(const ControlCard&)> opened_listener_;
 };
 
 } // namespace concordia::control_cards

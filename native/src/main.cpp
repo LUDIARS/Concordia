@@ -43,6 +43,8 @@
 #include "web_sso/config.hpp"
 #include "web_sso/project_channel.hpp"
 #include "web_sso/session.hpp"
+#include "web_push/reminder_fanout.hpp"
+#include "web_push/runtime.hpp"
 
 #include <lapilli/http/server.hpp>
 #include <lapilli/text.hpp>
@@ -314,31 +316,58 @@ int main() {
 		std::cerr << "concordia: CONCORDIA_DISCORD_ENABLED=1 needs CONCORDIA_DB_PATH (control card reminders)\n";
 		return 2;
 	}
-	if (discord_notify) {
-		discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+	//Web Push (計画の決定 34、P6d)。CONCORDIA_WEB_PUSH=1 のときだけ。TS 版と同じ表と VAPID の鍵を使う
+	//  きっかけは共有の管制カードが開いたときと催促 (TS 版のセッションのイベントは C++ 版に無い)
+	std::unique_ptr<web_push::Runtime> web_push_runtime;
+	try {
+		web_push_runtime = web_push::create_runtime([&env](const char* name) { return env.get(name); }, log, kept_db_path, kept_db_options);
+	} catch (const web_push::WebPushConfigError& error) {
+		std::cerr << "concordia: web push: " << error.what() << "\n";
+		return 2;
+	}
+	if (web_push_runtime) {
+		auto* runtime = web_push_runtime.get();
+		deps.web_push.repo = &runtime->repo();
+		deps.web_push.policy = runtime->policy();
+		deps.web_push.public_key = runtime->public_key();
+		deps.web_push.now_seconds = [] { return shared::now_ms() / 1000; };
+		//DB を指していれば card_repo もある (create_runtime は DB が無ければ起動を断る)
+		card_repo->set_opened_listener([runtime](const control_cards::ControlCard& card) { runtime->card_opened(card); });
+		std::cerr << "concordia: web push on (/v1/push; shared control cards opened and reminded)\n";
+	}
+	if (discord_notify) discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+	if (card_repo && (discord_notify || web_push_runtime)) {
 		auto* repo = card_repo.get();
 		auto* rest = discord_rest.get();
-		const std::string channel = discord_notify->control_channel_id;
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		web_push::ReminderFanout fanout;
+		fanout.warn = warn;
+		if (discord_notify) {
+			const std::string channel = discord_notify->control_channel_id;
+			fanout.discord = [rest, channel, warn](const control_cards::ReminderInput& input) -> std::optional<std::string> {
+				//個人のカード (持ち主付き) は共有のチャンネルに出さない。見る口は持ち主と管理者だけ (M7)
+				if (input.card.owner_user_id) return std::nullopt;
+				//管制チャンネルへはメンションしない (TS 版と同じ。担当者は本文に名前で出る)
+				const auto sent = rest->send_message(channel, input.text);
+				if (!sent.ok) {
+					warn("control card reminder to discord failed card=" + input.card.id + ": " + sent.error);
+					return std::nullopt;
+				}
+				return std::string("control-channel");
+			};
+		}
+		if (web_push_runtime) {
+			auto* runtime = web_push_runtime.get();
+			fanout.push = [runtime](const web_push::Notification& notification) { return runtime->notify(notification); };
+		}
+		auto deliver = web_push::make_reminder_delivery(std::move(fanout));
 		reminders = std::make_unique<shared::Periodic>("control card reminders", std::chrono::milliseconds(control_cards::kReminderTickMs),
-			[repo, rest, channel, warn] {
-				control_cards::run_reminders(control_cards::ReminderPorts{
-					*repo,
-					[rest, channel, warn](const control_cards::ReminderInput& input) -> std::optional<std::string> {
-						//個人のカード (持ち主付き) は共有のチャンネルに出さない。見る口は持ち主と管理者だけ (M7)
-						if (input.card.owner_user_id) return std::nullopt;
-						//管制チャンネルへはメンションしない (TS 版と同じ。担当者は本文に名前で出る)
-						const auto sent = rest->send_message(channel, input.text);
-						if (!sent.ok) {
-							warn("control card reminder to discord failed card=" + input.card.id + ": " + sent.error);
-							return std::nullopt;
-						}
-						return std::string("control-channel");
-					},
-					shared::now_ms, control_cards::is_quiet_hours_local, warn});
+			[repo, deliver, warn] {
+				control_cards::run_reminders(control_cards::ReminderPorts{*repo, deliver, shared::now_ms, control_cards::is_quiet_hours_local, warn});
 			},
 			warn);
-		std::cerr << "concordia: control card reminders go to the Discord control channel\n";
+		if (discord_notify) std::cerr << "concordia: control card reminders go to the Discord control channel\n";
+		if (web_push_runtime) std::cerr << "concordia: control card reminders go to web push subscribers\n";
 	}
 	//サービスの稼働の表 (計画の決定 29、P6b)。Excubitor の観測を Discord のチャンネルの投稿へ 1 分ごとに書き換える
 	std::unique_ptr<notify::DiscordConfigRepository> discord_config;
@@ -513,5 +542,7 @@ int main() {
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	lane.stop();
+	//カードを開きうる糸 (Hub の読み取り・HTTP) を止めてから、待っている知らせを送り終えて止める
+	if (web_push_runtime) web_push_runtime->stop();
 	return 0;
 }

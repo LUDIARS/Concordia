@@ -135,6 +135,16 @@ add_library(concordia_core STATIC
 	src/chat_relay/service.cpp
 	src/chat_relay/surface.cpp
 	src/chat_relay/runtime.cpp
+	src/http/web_push_routes.cpp
+	src/web_push/p256.cpp
+	src/web_push/encryption.cpp
+	src/web_push/vapid.cpp
+	src/web_push/repository.cpp
+	src/web_push/subscription_check.cpp
+	src/web_push/notification.cpp
+	src/web_push/sender.cpp
+	src/web_push/reminder_fanout.cpp
+	src/web_push/runtime.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -196,6 +206,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		line_webhook_hub
 		chat_relay
 		chat_relay_surface
+		web_push
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

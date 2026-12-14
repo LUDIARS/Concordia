@@ -135,7 +135,27 @@ std::int64_t ControlCardRepository::count_discarded() {
 }
 
 ControlCard ControlCardRepository::open(const std::string& id, const CardSourceItem& item, std::int64_t now) {
-	const std::lock_guard lock(mutex_);
+	bool opened = false;
+	ControlCard card;
+	{
+		const std::lock_guard lock(mutex_);
+		card = open_locked(id, item, now, opened);
+	}
+	//知らせの失敗でカードの記録を失敗にしない
+	if (opened && opened_listener_) {
+		try {
+			opened_listener_(card);
+		} catch (...) {
+		}
+	}
+	return card;
+}
+
+void ControlCardRepository::set_opened_listener(std::function<void(const ControlCard&)> listener) {
+	opened_listener_ = std::move(listener);
+}
+
+ControlCard ControlCardRepository::open_locked(const std::string& id, const CardSourceItem& item, std::int64_t now, bool& opened) {
 	lapilli::sqlite::Transaction tx(db_);
 	if (auto existing = find_by_source_locked(item.source_kind, item.source_key)) {
 		if (existing->state != CardState::closed) return *existing;
@@ -146,6 +166,7 @@ ControlCard ControlCardRepository::open(const std::string& id, const CardSourceI
 		stmt.run();
 		auto card = find_locked(existing->id);
 		tx.commit();
+		opened = true;
 		return *card;
 	}
 	auto stmt = db_.prepare(
@@ -158,6 +179,7 @@ ControlCard ControlCardRepository::open(const std::string& id, const CardSourceI
 	auto card = find_locked(id);
 	tx.commit();
 	if (!card) throw std::logic_error("control card vanished after insert");
+	opened = true;
 	return *card;
 }
 

@@ -92,6 +92,12 @@ std::optional<std::string> TriageRuntime::run() {
 				warn("Actio 棚卸しの保存を確認できませんでした。");
 			}
 			scanning_ = false;
+			//整理案のカードは保存の直後に出す (次の見回りを待たない。TS 版の Discord の質問は 30 秒ごとの見回りで出る)
+			try {
+				reconcile_cards();
+			} catch (const std::exception& error) {
+				warn(std::string("棚卸しのカードを出せませんでした: ") + error.what());
+			}
 		});
 	}
 	return date;
@@ -268,6 +274,7 @@ void TriageRuntime::process_approvals() {
 
 void TriageRuntime::reconcile_cards() {
 	if (!owns_work() || !options_.cards) return;
+	const std::lock_guard cards_lock(cards_mutex_);
 	auto& cards = *options_.cards;
 	auto& repository = *options_.repository;
 	const auto now = options_.now();

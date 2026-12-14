@@ -32,6 +32,9 @@
 #include "gen5/project_config.hpp"
 #include "gen5/sqlite_sources.hpp"
 #include "gen5/status_service.hpp"
+#include "taskflow/overview.hpp"
+#include "taskflow/repository.hpp"
+#include "taskflow/runtime.hpp"
 #include "http/access.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
@@ -176,8 +179,8 @@ int main() {
 	}
 	const auto excubitor_base = excubitor::excubitor_base_url([&env](const char* name) { return env.get(name); });
 	const gen5::ExcubitorServices gen5_services(excubitor_base);
-	//Actio の口 (計画の決定 38)。使うのは Gen5 (状態の源・採用のジョブ) だけなので、Gen5 の DB があるときだけ組み立てる。
-	//  TS 版と同じく設定が無くてもローカルの Actio を登録から見つける。
+	//Actio の口 (計画の決定 38・39)。Gen5 (状態の源・採用のジョブ)・タスクの一覧 (GET /v1/taskflow/overview)・棚卸しが使う。
+	//  TS 版と同じく設定が無くてもローカルの Actio を登録から見つける。読み書きは要求のときだけ (起動では繋がない)。
 	//  紐付けの設定 (CONCORDIA_ACTIO_TASK_BINDINGS / EXCUBITOR_SERVICE_CONFIG_JSON) が壊れていれば起動しない
 	const auto raw_env = [](const char* name) -> std::optional<std::string> {
 		if (const char* value = std::getenv(name)) return std::string(value);
@@ -186,7 +189,7 @@ int main() {
 	const excubitor::ExcubitorClient actio_excubitor(excubitor_base);
 	std::unique_ptr<actio::Runtime> actio_runtime;
 	std::unique_ptr<gen5::ActioGen5Tasks> gen5_actio;
-	if (gen5_store) {
+	{
 		try {
 			actio::RuntimeOptions actio_options;
 			actio_options.env = raw_env;
@@ -205,7 +208,7 @@ int main() {
 			std::cerr << "concordia: actio: " << error.what() << "\n";
 			return 2;
 		}
-		gen5_actio = std::make_unique<gen5::ActioGen5Tasks>(actio_runtime->request(), actio_runtime->binding_reader());
+		if (gen5_store) gen5_actio = std::make_unique<gen5::ActioGen5Tasks>(actio_runtime->request(), actio_runtime->binding_reader());
 	}
 	std::unique_ptr<gen5::StatusService> gen5_status;
 	if (gen5_store) {
@@ -513,6 +516,89 @@ int main() {
 			warn, true);
 		std::cerr << "concordia: service status goes to the Discord status channel\n";
 	}
+	//Actio のタスクの一覧 (計画の決定 39、P7c)。範囲ごとの写しを 1 本の糸で読み直す (TS 版 ActioOverviewCache)
+	auto overview_client = std::make_shared<actio::WorkflowClient>(actio_runtime->request(),
+		[](const std::string& message) { std::cerr << "concordia: actio: " << message << "\n"; });
+	taskflow::OverviewCache overview_cache(shared::now_ms, [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; });
+	{
+		auto bindings = actio_runtime->binding_reader();
+		auto* cache = &overview_cache;
+		deps.taskflow.overview = [cache, bindings, overview_client](const taskflow::OverviewQuery& query) {
+			return taskflow::read_overview(*cache, bindings, [overview_client](const actio::Binding& b) { return overview_client->list_for_overview(b); },
+				query, shared::now_ms() / 1000);
+		};
+	}
+	//Actio の棚卸しと確認チェックシート (計画の決定 39、P7c)。CONCORDIA_ACTIO_TRIAGE=1 のときだけ。DB が要る。
+	//  整理案は管制カード (actio-triage:<日付>) にする。Discord が有効なら TS 版と同じ報告チャンネル (discord_config の
+	//  houkoku_channel_id) へ 1 日 1 回の知らせと結果を REST で出す
+	std::unique_ptr<taskflow::TriageRepository> triage_repo;
+	std::unique_ptr<notify::DiscordConfigRepository> triage_config;
+	std::unique_ptr<taskflow::TriageRuntime> triage_runtime;
+	{
+		const auto flag = env.get("CONCORDIA_ACTIO_TRIAGE");
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: CONCORDIA_ACTIO_TRIAGE must be 1 or 0\n";
+			return 2;
+		}
+		if (flag == std::optional<std::string>("1")) {
+			if (!kept_db_path || !card_repo) {
+				std::cerr << "concordia: CONCORDIA_ACTIO_TRIAGE=1 needs CONCORDIA_DB_PATH\n";
+				return 2;
+			}
+			try {
+				auto triage_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				taskflow::ensure_triage_schema(triage_db);
+				triage_repo = std::make_unique<taskflow::TriageRepository>(std::move(triage_db));
+				if (discord_notify) {
+					auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+					notify::ensure_discord_config_schema(config_db);
+					triage_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+				}
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: database (actio triage): " << error.what() << "\n";
+				return 2;
+			}
+			const auto warn = [](const std::string& message) { std::cerr << "concordia: actio triage: " << message << "\n"; };
+			taskflow::TriageRuntimeOptions triage_options;
+			triage_options.repository = triage_repo.get();
+			{
+				auto bindings = actio_runtime->binding_reader();
+				triage_options.bindings = [bindings] { return bindings(std::nullopt); };
+			}
+			auto client = overview_client;
+			triage_options.client.list = [client](const actio::Binding& b, const std::function<void()>& check) { return client->list_for_triage(b, check); };
+			triage_options.client.cancel = [client](const actio::Binding& b, const taskflow::TriageCancellation& p, const std::string& marker) {
+				return client->cancel_triaged_task(b, p, marker);
+			};
+			triage_options.client.record = [client](const actio::Binding& b, const taskflow::TriageTarget& t,
+											   const taskflow::ConfirmationDecision& d, const std::function<bool()>& owns) {
+				return client->record_confirmation(b, t, d, owns);
+			};
+			triage_options.enabled = true;
+			triage_options.now = shared::now_ms;
+			triage_options.warn = warn;
+			triage_options.new_id = shared::random_uuid;
+			triage_options.cards = card_repo.get();
+			if (sso_config) triage_options.web_base = "https://" + sso_config->public_host;
+			if (discord_notify && triage_config) {
+				auto* rest = discord_rest.get();
+				auto* config = triage_config.get();
+				triage_options.post = [rest, warn](const std::string& channel, const std::string& content) {
+					const auto sent = rest->send_message(channel, content);
+					if (!sent.ok) warn("discord post failed: " + sent.error);
+					return sent.ok;
+				};
+				triage_options.channel_id = [config] { return config->get("houkoku_channel_id"); };
+			}
+			const bool triage_notice = static_cast<bool>(triage_options.post);
+			triage_runtime = std::make_unique<taskflow::TriageRuntime>(std::move(triage_options));
+			deps.taskflow.triage = http::triage_api(triage_runtime.get());
+			deps.taskflow.runtime = triage_runtime.get();
+			deps.taskflow.cards = card_repo.get();
+			std::cerr << "concordia: actio triage on (08:00 JST daily, proposals become control cards"
+					  << (triage_notice ? ", notice to the Discord report channel" : "") << ")\n";
+		}
+	}
 	//Discord のチャット中継 (計画の決定 33、P6c)。CONCORDIA_DISCORD_CHAT_RELAY=1 のときだけ。Gateway と DB と鍵が要る
 	//  TS 版と同じ Bot で両方が Gateway に繋ぐと同じ発言を両方が転送するので、入れ替え (P10) までは本番で点けない
 	std::unique_ptr<chat_relay::Runtime> chat_relay_runtime;
@@ -592,7 +678,9 @@ int main() {
 				request);
 		},
 		[&access](const lapilli::http::ServerRequest& request) {
-			return request.path.rfind("/v1/gen5/", 0) == 0 || access.needs_lane(request);
+			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
+			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
+				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || access.needs_lane(request);
 		},
 		lane);
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
@@ -618,6 +706,7 @@ int main() {
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
 	if (reminders) reminders->start();
+	if (triage_runtime) triage_runtime->start();
 	if (status_channel) status_channel->start();
 	if (gateway) gateway->start();
 	if (slack_runtime) {
@@ -636,6 +725,9 @@ int main() {
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	lane.stop();
+	//HTTP の糸を止めてから、棚卸しの見回りと一覧の読み直しを止める
+	if (triage_runtime) triage_runtime->stop();
+	overview_cache.stop();
 	//カードを開きうる糸 (Hub の読み取り・HTTP) を止めてから、待っている知らせを送り終えて止める
 	if (web_push_runtime) web_push_runtime->stop();
 	return 0;

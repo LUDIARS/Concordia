@@ -119,6 +119,7 @@ private:
 	std::mutex approvals_mutex_;
 	std::mutex confirmations_mutex_;
 	std::mutex deliver_mutex_;
+	std::mutex cards_mutex_;
 	std::mutex active_mutex_;
 	std::set<std::string> active_;
 	std::unique_ptr<shared::Periodic> scheduler_;

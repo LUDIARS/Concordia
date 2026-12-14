@@ -67,6 +67,7 @@ add_library(concordia_core STATIC
 	src/gen5/project_config.cpp
 	src/gen5/job_store.cpp
 	src/gen5/job_runner.cpp
+	src/gen5/implement_job.cpp
 	src/gen5/stage_tracker.cpp
 	src/gen5/driver.cpp
 	src/gen5/driver_adapters.cpp
@@ -79,6 +80,7 @@ add_library(concordia_core STATIC
 	src/federation/listener.cpp
 	src/federation/task_json.cpp
 	src/federation/runtime.cpp
+	src/federation/ledger_distributor.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -123,6 +125,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		gen5_config
 		gen5_jobs
 		gen5_driver
+		gen5_implement
 		federation_policy
 		federation_protocol
 		federation_ledger

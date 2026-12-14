@@ -1,10 +1,12 @@
 // Gen5 の送り手の組み立て (TS 版 driver-runtime.ts の写しのうち C++ 版に作る分)。
 // CONCORDIA_GEN5_PROJECTS が空なら作らない (他のプロジェクトに影響しない)。
 // 変更列は seq で見張る (起動したときの最後の seq より後を、間隔ごとに読む)。TS 版の購読と同じく、起動前の記録は拾わない。
-// 記録とジョブを積むまで。ジョブを走らせる手は P4 の配分で足す (計画の決定 18)。
+// 記録とジョブを積む。配分の口 (tasks) があれば実装のジョブを台帳へ出す (計画の決定 21)。
+// 提案・採用・再試遊のジョブの手はまだ無く、それらは pending のまま残る。
 #pragma once
 #include "gen5/driver.hpp"
 #include "gen5/driver_adapters.hpp"
+#include "gen5/implement_job.hpp"
 #include "gen5/job_runner.hpp"
 #include "gen5/job_store.hpp"
 
@@ -21,7 +23,8 @@ struct DriverRuntimeOptions {
 	std::string db_path;
 	lapilli::sqlite::OpenOptions open;
 	ProjectsConfig config;
-	std::map<JobKind, JobHandler> handlers;	//P3c では空
+	std::map<JobKind, JobHandler> handlers;	//テストや後の段で足す手
+	TaskDistributor* tasks = nullptr;	//あれば実装のジョブを配分に出す (連合の口があるときだけ)
 	std::function<std::int64_t()> now;
 	std::function<void(const std::string&)> warn;
 	std::chrono::milliseconds poll_interval{2000};
@@ -58,6 +61,7 @@ private:
 	std::unique_ptr<EventLogLedger> ledger_;
 	std::unique_ptr<EventLogWriter> writer_;
 	std::unique_ptr<StageTracker> tracker_;
+	std::unique_ptr<ImplementJob> implement_;
 	std::unique_ptr<JobRunner> runner_;
 	std::unique_ptr<Driver> driver_;
 	std::int64_t cursor_ = 0;

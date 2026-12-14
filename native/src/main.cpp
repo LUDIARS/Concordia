@@ -6,6 +6,7 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
@@ -111,7 +112,23 @@ int main() {
 		gen5_status = std::make_unique<gen5::StatusService>(std::move(gen5_deps));
 	}
 
+	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+
+	//連合の口とタスクの台帳 (計画の決定 19・20)。CONCORDIA_FEDERATION_LISTEN=1 のときだけ立てる
+	//  拠点の登録とトークンの発行は TS 版の管理 API のまま。同じ拠点を TS 版の口と取り合わない
+	std::unique_ptr<federation::FederationRuntime> federation_runtime;
+	try {
+		federation_runtime = federation::create_federation_runtime([&env](const char* name) { return env.get(name); }, log,
+			"concordia-native/0.1.0", (std::filesystem::current_path() / "concordia.secret.key").string());
+	} catch (const federation::FederationConfigError& error) {
+		std::cerr << "concordia: federation: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<federation::LedgerTaskDistributor> gen5_tasks;
+	if (federation_runtime) gen5_tasks = std::make_unique<federation::LedgerTaskDistributor>(federation_runtime->ledger());
+
 	//Gen5 の送り手 (記録とジョブを積む)。CONCORDIA_GEN5_PROJECTS があるときだけ動く (計画の決定 18)
+	//  連合の口があれば実装のジョブをタスク台帳へ出す (計画の決定 21)
 	//  書き込みはどちらか一方から。TS 版の Concordia が同じ DB に書いている間は設定しない
 	std::unique_ptr<gen5::DriverRuntime> gen5_driver;
 	if (const auto raw = env.get(gen5::kProjectsEnv); raw && !lapilli::text::js_trim(*raw).empty()) {
@@ -128,6 +145,7 @@ int main() {
 			driver_options.config = gen5::parse_projects_config(*raw);
 			driver_options.now = shared::now_ms;
 			driver_options.warn = [](const std::string& message) { std::cerr << "concordia: gen5 driver: " << message << "\n"; };
+			driver_options.tasks = gen5_tasks.get();
 			gen5_driver = gen5::DriverRuntime::create(std::move(driver_options));
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: " << gen5::kProjectsEnv << ": " << error.what() << "\n";
@@ -138,18 +156,6 @@ int main() {
 		}
 	}
 
-	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
-
-	//連合の口とタスクの台帳 (計画の決定 19・20)。CONCORDIA_FEDERATION_LISTEN=1 のときだけ立てる
-	//  拠点の登録とトークンの発行は TS 版の管理 API のまま。同じ拠点を TS 版の口と取り合わない
-	std::unique_ptr<federation::FederationRuntime> federation_runtime;
-	try {
-		federation_runtime = federation::create_federation_runtime([&env](const char* name) { return env.get(name); }, log,
-			"concordia-native/0.1.0", (std::filesystem::current_path() / "concordia.secret.key").string());
-	} catch (const federation::FederationConfigError& error) {
-		std::cerr << "concordia: federation: " << error.what() << "\n";
-		return 2;
-	}
 	hub::NullCardSink null_cards;
 	std::unique_ptr<hub::DbCardSink> db_cards;
 	if (card_repo) db_cards = std::make_unique<hub::DbCardSink>(*card_repo, shared::now_ms, shared::random_uuid, log);

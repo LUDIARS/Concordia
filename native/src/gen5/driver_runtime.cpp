@@ -25,7 +25,14 @@ DriverRuntime::DriverRuntime(DriverRuntimeOptions options)
 	ledger_ = std::make_unique<EventLogLedger>(*events_);
 	writer_ = std::make_unique<EventLogWriter>(*events_, options_.now);
 	tracker_ = std::make_unique<StageTracker>(*ledger_, *writer_);
-	runner_ = std::make_unique<JobRunner>(JobRunnerDeps{jobs_.get(), projects_.get(), options_.handlers, options_.now, options_.warn,
+	auto handlers = options_.handlers;
+	if (options_.tasks && !handlers.contains(JobKind::Implement)) {
+		implement_ = std::make_unique<ImplementJob>(ImplementJobDeps{ledger_.get(), writer_.get(), options_.tasks, options_.now});
+		handlers[JobKind::Implement] = [this](const Job& job, const EnabledProject& project, const std::atomic<bool>&) {
+			return implement_->run(job, project);
+		};
+	}
+	runner_ = std::make_unique<JobRunner>(JobRunnerDeps{jobs_.get(), projects_.get(), std::move(handlers), options_.now, options_.warn,
 		options_.job_interval});
 	driver_ = std::make_unique<Driver>(DriverDeps{projects_.get(), tracker_.get(), writer_.get(), jobs_.get(), options_.now,
 		[this] { runner_->tick(); }, options_.warn});

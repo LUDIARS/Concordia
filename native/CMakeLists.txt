@@ -73,6 +73,8 @@ add_library(concordia_core STATIC
 	src/gen5/status_json.cpp
 	src/gen5/sqlite_sources.cpp
 	src/gen5/excubitor_services.cpp
+	src/excubitor/client.cpp
+	src/excubitor/service_port.cpp
 	src/gen5/project_config.cpp
 	src/gen5/job_store.cpp
 	src/gen5/job_runner.cpp
@@ -111,6 +113,10 @@ add_library(concordia_core STATIC
 	src/staff/authorization.cpp
 	src/staff/repository.cpp
 	src/http/staff_routes.cpp
+	src/projects/registry.cpp
+	src/projects/views.cpp
+	src/projects/resolver.cpp
+	src/http/project_code_routes.cpp
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
@@ -215,6 +221,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		chat_relay_surface
 		web_push
 		slack
+		projects
+		excubitor
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

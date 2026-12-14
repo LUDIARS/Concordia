@@ -73,7 +73,8 @@ void InteractionRouter::handle(const Json& data) const {
 	Json body = Json::object();
 	body["type"] = 4;	//CHANNEL_MESSAGE_WITH_SOURCE
 	Json message = Json::object();
-	message["content"] = reply.content;
+	if (!reply.content.empty() || reply.embeds.empty()) message["content"] = reply.content;
+	if (!reply.embeds.empty()) message["embeds"] = reply.embeds;
 	if (reply.ephemeral) message["flags"] = 64;
 	Json allowed = Json::object();
 	allowed["parse"] = Json::array();

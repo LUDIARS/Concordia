@@ -23,11 +23,11 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_HOST` / `CONCORDIA_PORT` | 口の場所 (既定 `127.0.0.1:11111`)。loopback だけ |
 | `CONCORDIA_HUB_CONFIG` | Hub が読むサービスの一覧 (JSON)。形は `src/hub/hub_config.hpp` |
 | `CONCORDIA_DB_PATH` | 管制カードの SQLite のファイル。無ければ Hub のカードはメモリだけ。本番の入れ替えまで本番の DB を指さない |
-| `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態でサービスを読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
+| `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態・サービスの稼働の表・Excubitor の読み口 (サービスの一覧と port) が読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
 | `CONCORDIA_GEN5_PROJECTS` | Gen5 の送り手を動かすプロジェクト (JSON、形は `src/gen5/project_config.hpp`)。`CONCORDIA_DB_PATH` が要る。TS 版の Concordia が同じ DB に書いている間は設定しない。連合の口も立てていれば、実装のジョブをタスク台帳へ出す |
 | `CONCORDIA_DISCORD_ENABLED` | `1` で管制カードの催促を Discord の管制チャンネルへ出す (REST。Gateway は下の `CONCORDIA_DISCORD_GATEWAY`)。`CONCORDIA_DISCORD_TOKEN` (Bot のトークン) と `CONCORDIA_DISCORD_CONTROL_CHANNEL_ID` と `CONCORDIA_DB_PATH` が要る。持ち主の付いたカードは出さない。`CONCORDIA_DISCORD_API_BASE` はテスト用 (https か http://127.0.0.1:<port> だけ) |
 | `CONCORDIA_DISCORD_STATUS_CHANNEL_ID` | 任意。`CONCORDIA_DISCORD_ENABLED=1` のとき、Excubitor の観測からサービスの稼働の表をこのチャンネルの投稿に 1 分ごとに書き換える (通知を鳴らさない・メンションしない)。台帳は `discord_config` 表 (TS 版と同じキー)。Excubitor の場所は `CONCORDIA_EXCUBITOR_URL` |
-| `CONCORDIA_DISCORD_GATEWAY` | `1` で Discord の Gateway に繋ぎ、slash コマンド (/budget・/stat) に答える。`CONCORDIA_DISCORD_ENABLED=1` と `CONCORDIA_DISCORD_GUILD_ID` (答えるギルド。外からは断る) が要る。TS 版と同じ Bot で両方が繋ぐと同じ操作を両方が受けるので、入れ替えまでは本番で点けない |
+| `CONCORDIA_DISCORD_GATEWAY` | `1` で Discord の Gateway に繋ぎ、slash コマンド (/budget・/stat・/projects・/project-code list) に答える。`CONCORDIA_DISCORD_ENABLED=1` と `CONCORDIA_DISCORD_GUILD_ID` (答えるギルド。外からは断る) が要る。TS 版と同じ Bot で両方が繋ぐと同じ操作を両方が受けるので、入れ替えまでは本番で点けない |
 | `CONCORDIA_DISCORD_REGISTER_COMMANDS` | `1` で READY の後にギルドのコマンドを C++ 版のもので置き換える (TS 版のコマンドは消える)。`CONCORDIA_DISCORD_GATEWAY=1` が要る |
 | `CONCORDIA_DISCORD_GATEWAY_URL` | テスト用。wss か ws://127.0.0.1:<port> だけ |
 | `CONCORDIA_LINE_WEBHOOK` | `1` で LINE の中継 (`POST /hooks/line/:channel`・`POST /hooks/line/:channel/push/:service`、SSO を通さない) と管理の口 `/v1/admin/line-webhook` を立てる。`CONCORDIA_DB_PATH` と鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`) が要る (欠ければ起動しない)。サービスの登録・秘密値は TS 版と同じ `schema_meta` のキー、紐付けは `line_talk_links`。TS 版が同じ DB で受けている間は点けない |
@@ -66,3 +66,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `/v1/admin/line-webhook/...` (チャネル・サービス・紐付けの管理。TS 版と同じ形。読むのは管理者か公開側でない loopback、書くのは `x-concordia-admin-token` が一致したときだけ。立てていないと 503 `line_webhook_unavailable`)
 - `GET /v1/push/vapid-public-key`・`POST|DELETE /v1/push/subscriptions` (Web Push の購読。TS 版と同じ形・同じ守り: 書き込みは `Content-Type: application/json` でなければ 415、`Sec-Fetch-Site` が same-origin 以外なら 403、入力の誤りは 400 で `error` は ZodError の message。解除はその `client_id` の購読だけ。立てていないと 503 `web_push_unavailable`。届く中身は `{title, body, tag, cardId}`)
 - `GET /v1/admin/discord-chat-relay/targets`・`PUT|DELETE /v1/admin/discord-chat-relay/targets/:target/secrets/relay_token` (Discord のチャットの中継の target の一覧と中継トークンの設定。TS 版と同じ形で、値は応答に含めず `relay_token_set` だけ返す。読むのは管理者か公開側でない loopback、書くのは `x-concordia-admin-token` が一致したときだけ。立てていないと 503 `discord_chat_relay_unavailable`)
+- `GET /v1/project-codes`・`GET /v1/project-codes/admin`・`GET /v1/project-codes/:code/origin` (project code の登録簿を読む。TS 版と同じ形。表は TS 版と同じ `project_codes`・`project_code_renames` で、無ければ作る。admin の teams・subsidiaries は P9 まで空、`revisor_available` は false。書き込み (登録・変更・削除) は P8 まで無く 405。`CONCORDIA_DB_PATH` が無いと 503 `project_codes_unavailable`)

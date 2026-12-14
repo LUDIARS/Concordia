@@ -7,6 +7,7 @@
 //   /v1/admin/line-webhook …  LINE の中継の管理 (http/line_webhook_routes.hpp。更新は管理トークン)
 //   /v1/admin/discord-chat-relay …  Discord チャット中継の中継トークン (http/discord_chat_relay_routes.hpp。更新は管理トークン)
 //   /v1/push …  Web Push の購読 (http/web_push_routes.hpp。TS 版と同じ入口・Content-Type・Sec-Fetch-Site の守り)
+//   GET  /v1/project-codes[/admin|/:code/origin]  project code の登録簿 (http/project_code_routes.hpp。読むだけ)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -23,6 +24,7 @@
 #include "http/federation_routes.hpp"
 #include "http/line_webhook_routes.hpp"
 #include "http/nexus_routes.hpp"
+#include "http/project_code_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/web_push_routes.hpp"
 
@@ -67,6 +69,8 @@ struct RouteDeps {
 	DiscordChatRelayAdminDeps discord_chat_relay;
 	//Web Push の購読。repo が無ければ /v1/push は 503
 	WebPushRouteDeps web_push;
+	//project code の登録簿。repo が無ければ /v1/project-codes は 503
+	ProjectCodeRouteDeps project_codes;
 };
 
 class Routes {

@@ -1,8 +1,8 @@
 #include "gen5/excubitor_services.hpp"
 
+#include "excubitor/client.hpp"
+
 #include <lapilli/http/client.hpp>
-#include <lapilli/json.hpp>
-#include <lapilli/text.hpp>
 
 #include <stdexcept>
 
@@ -37,25 +37,10 @@ std::string strip_trailing_slashes(std::string value) {
 } // namespace
 
 std::vector<ExcubitorService> parse_excubitor_services(const std::string& body) {
-	const auto parsed = lapilli::json::try_parse(body);
-	if (!parsed || !parsed->is_object()) throw std::runtime_error("excubitor services: not an object");
-	const auto list = parsed->find("services");
-	//TS: body.services ?? [] 。無い・null は空
-	if (list == parsed->end() || list->is_null()) return {};
-	if (!list->is_array()) throw std::runtime_error("excubitor services: services is not an array");
+	//読み方は Excubitor の読み取り (excubitor/client) と同じ。ここで使うのは code・name・state だけ
 	std::vector<ExcubitorService> out;
-	for (const auto& item : *list) {
-		if (!item.is_object()) throw std::runtime_error("excubitor services: item is not an object");
-		ExcubitorService service;
-		const auto code = item.find("code");
-		if (code == item.end() || !code->is_string()) throw std::runtime_error("excubitor services: code is missing");
-		service.code = code->get<std::string>();
-		const auto name = item.find("name");
-		if (name != item.end() && name->is_string()) service.name = name->get<std::string>();
-		//TS: String(service.state)。文字列以外は JSON の書き方のまま (写す先は unknown になる)
-		const auto state = item.find("state");
-		if (state != item.end()) service.state = state->is_string() ? state->get<std::string>() : state->dump();
-		out.push_back(std::move(service));
+	for (auto& service : excubitor::parse_services(body)) {
+		out.push_back(ExcubitorService{std::move(service.code), std::move(service.name), std::move(service.state)});
 	}
 	return out;
 }
@@ -72,13 +57,7 @@ std::vector<ExcubitorService> ExcubitorServices::services() const {
 }
 
 std::string excubitor_base_url(const std::function<std::optional<std::string>(const char*)>& env) {
-	for (const char* name : {"CONCORDIA_EXCUBITOR_URL", "EXCUBITOR_URL"}) {
-		const auto value = env(name);
-		if (!value) continue;
-		const std::string trimmed = lapilli::text::js_trim(*value);
-		if (!trimmed.empty()) return strip_trailing_slashes(trimmed);
-	}
-	return "http://127.0.0.1:17332";
+	return excubitor::excubitor_base_url(env);
 }
 
 } // namespace concordia::gen5

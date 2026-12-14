@@ -1,0 +1,3083 @@
+{
+ "note": "TS 版 (src/) で書き出した P7a の期待値。native/parity/tools/project_codes.mjs で作り直す",
+ "schema": {
+  "project_codes": {
+   "sql": "CREATE TABLE project_codes (\n        code        TEXT PRIMARY KEY COLLATE BINARY,\n        project     TEXT NOT NULL COLLATE NOCASE UNIQUE,\n        repo_path   TEXT NOT NULL COLLATE NOCASE UNIQUE,\n        repo_origin TEXT COLLATE NOCASE UNIQUE,\n        added_by    TEXT NOT NULL,\n        created_at  INTEGER NOT NULL,\n        updated_at  INTEGER NOT NULL\n      , github_issue_workflow INTEGER NOT NULL DEFAULT 0, domain_review INTEGER NOT NULL DEFAULT 0, ddd_enabled INTEGER NOT NULL DEFAULT 0 CHECK (ddd_enabled IN (0, 1)), contract_enabled INTEGER NOT NULL DEFAULT 0 CHECK (contract_enabled IN (0, 1)), tests_required INTEGER NOT NULL DEFAULT 0 CHECK (tests_required IN (0, 1)), ontime_tests_required INTEGER NOT NULL DEFAULT 0 CHECK (ontime_tests_required IN (0, 1)), deploy_notify TEXT NOT NULL DEFAULT '[]', revisor_workflow TEXT CHECK (revisor_workflow IN ('revisor', 'github') OR revisor_workflow IS NULL), deploy_notification TEXT, release_notification TEXT, conflux_flow INTEGER NOT NULL DEFAULT 0 CHECK(conflux_flow IN (0, 1)), public_issues INTEGER NOT NULL DEFAULT 0)",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "code",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "project",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "repo_path",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "repo_origin",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "added_by",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "created_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 6,
+     "name": "updated_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 7,
+     "name": "github_issue_workflow",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 8,
+     "name": "domain_review",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 9,
+     "name": "ddd_enabled",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 10,
+     "name": "contract_enabled",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 11,
+     "name": "tests_required",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 12,
+     "name": "ontime_tests_required",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 13,
+     "name": "deploy_notify",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "'[]'",
+     "pk": 0
+    },
+    {
+     "cid": 14,
+     "name": "revisor_workflow",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 15,
+     "name": "deploy_notification",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 16,
+     "name": "release_notification",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 17,
+     "name": "conflux_flow",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    },
+    {
+     "cid": 18,
+     "name": "public_issues",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": "0",
+     "pk": 0
+    }
+   ]
+  },
+  "project_code_renames": {
+   "sql": "CREATE TABLE project_code_renames (\n        id         INTEGER PRIMARY KEY AUTOINCREMENT,\n        from_code  TEXT NOT NULL COLLATE BINARY,\n        to_code    TEXT NOT NULL COLLATE BINARY,\n        renamed_at INTEGER NOT NULL\n      )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "id",
+     "type": "INTEGER",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "from_code",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 2,
+     "name": "to_code",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 3,
+     "name": "renamed_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  }
+ },
+ "columns": [
+  "code",
+  "project",
+  "repo_path",
+  "repo_origin",
+  "added_by",
+  "created_at",
+  "updated_at",
+  "github_issue_workflow",
+  "domain_review",
+  "ddd_enabled",
+  "contract_enabled",
+  "tests_required",
+  "ontime_tests_required",
+  "deploy_notify",
+  "revisor_workflow",
+  "deploy_notification",
+  "release_notification",
+  "conflux_flow",
+  "public_issues"
+ ],
+ "scenarios": [
+  {
+   "name": "empty",
+   "rows": [],
+   "renames": [],
+   "http": [
+    {
+     "path": "/v1/project-codes",
+     "status": 200,
+     "body": "{\"source\":\"concordia-db\",\"project_codes\":[],\"categories\":[]}"
+    },
+    {
+     "path": "/v1/project-codes/admin",
+     "status": 200,
+     "body": "{\"entries\":[],\"teams\":[],\"subsidiaries\":[],\"revisor_available\":false}"
+    },
+    {
+     "path": "/v1/project-codes/Cc/origin",
+     "status": 404,
+     "body": "{\"error\":\"project_code_not_found\"}"
+    }
+   ],
+   "discord": {
+    "projects": {
+     "content": "project code はまだ登録されていません。",
+     "ephemeral": true
+    },
+    "project_code_list": {
+     "content": "project code はまだ登録されていません。",
+     "ephemeral": true
+    }
+   }
+  },
+  {
+   "name": "populated",
+   "rows": [
+    {
+     "code": "Cc",
+     "project": "Concordia",
+     "repo_path": "E:/Document/Ars/Concordia",
+     "repo_origin": "https://github.com/LUDIARS/Concordia.git",
+     "added_by": "discord:1",
+     "created_at": 1700000000000,
+     "updated_at": 1700000000123,
+     "domain_review": 1,
+     "ddd_enabled": 1,
+     "tests_required": 1,
+     "conflux_flow": 1,
+     "github_issue_workflow": 1,
+     "public_issues": 1,
+     "deploy_notify": "[{\"kind\":\"discord\",\"target\":\"123\",\"extra\":1},{\"kind\":\"email\",\"target\":\"x\"},{\"kind\":\"slack\",\"target\":5},\"str\",null,{\"target\":\"t\",\"kind\":\"cc-channel\"},[1],{\"kind\":\"slack\",\"target\":\"\"}]",
+     "deploy_notification": "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\" a \",\"b\",\"a\",\"\",\"  \",\"c　\"]}",
+     "revisor_workflow": "github"
+    },
+    {
+     "code": "Li",
+     "project": "Lictor",
+     "repo_path": "E:\\Document\\Ars\\Lictor\\",
+     "repo_origin": "git@github.com:LUDIARS/Lictor.git",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 2,
+     "github_issue_workflow": 2,
+     "contract_enabled": 1,
+     "ontime_tests_required": 1,
+     "deploy_notify": "not json",
+     "deploy_notification": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[\"x\"]}",
+     "release_notification": "broken"
+    },
+    {
+     "code": "Ar",
+     "project": "Ars",
+     "repo_path": "E:/Document/Ars",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "deploy_notify": "{\"kind\":\"discord\",\"target\":\"x\"}",
+     "deploy_notification": "{\"enabled\":\"yes\",\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[]}",
+     "release_notification": "{\"enabled\":false,\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[1]}",
+     "revisor_workflow": "revisor"
+    },
+    {
+     "code": "LP",
+     "project": "Ludellus-Praeforma",
+     "repo_path": "C:/repos/LP",
+     "repo_origin": "https://user:pw@github.com/LUDIARS/LP",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "deploy_notification": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"weird\",\"subsidiary_ids\":[]}",
+     "release_notification": "null",
+     "deploy_notify": "null"
+    },
+    {
+     "code": "LwP",
+     "project": "Old-Praeforma",
+     "repo_path": "C:/repos/Old",
+     "repo_origin": "  https://github.com/LUDIARS/Old  ",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "release_notification": "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[\"kept?\"],\"extra\":1}",
+     "deploy_notification": ""
+    },
+    {
+     "code": "Ab-1",
+     "project": "日本語プロジェクト",
+     "repo_path": "D:/作業/日本語",
+     "repo_origin": "https://github.com/x/y/z",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "deploy_notify": "[]"
+    },
+    {
+     "code": "LD",
+     "project": "Ludus",
+     "repo_path": "C:/repos/Ludus",
+     "repo_origin": "HTTPS://GITHUB.COM/a.b/c-d.GIT/",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000
+    },
+    {
+     "code": "Ld",
+     "project": "Ludens",
+     "repo_path": "C:/repos/Ludens",
+     "repo_origin": "https://github.com/owner/.git",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000
+    },
+    {
+     "code": "ld",
+     "project": "ludo_x",
+     "repo_path": "C:/repos/ludo",
+     "repo_origin": "http://github.com/o/r.git.git",
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    }
+   ],
+   "renames": [
+    {
+     "from_code": "Cy",
+     "to_code": "Cx",
+     "renamed_at": 5
+    },
+    {
+     "from_code": "Cx",
+     "to_code": "Cc",
+     "renamed_at": 10
+    },
+    {
+     "from_code": "LwP",
+     "to_code": "LP",
+     "renamed_at": 20
+    },
+    {
+     "from_code": "Li",
+     "to_code": "Lx",
+     "renamed_at": 30
+    },
+    {
+     "from_code": "Lx",
+     "to_code": "Li",
+     "renamed_at": 31
+    },
+    {
+     "from_code": "Q1",
+     "to_code": "Ar",
+     "renamed_at": 40
+    },
+    {
+     "from_code": "Q2",
+     "to_code": "Ar",
+     "renamed_at": 40
+    },
+    {
+     "from_code": "Gone",
+     "to_code": "Nowhere",
+     "renamed_at": 50
+    }
+   ],
+   "http": [
+    {
+     "path": "/v1/project-codes",
+     "status": 200,
+     "body": "{\"source\":\"concordia-db\",\"project_codes\":[{\"code\":\"Ab-1\",\"project\":\"日本語プロジェクト\",\"repo_path\":\"D:/作業/日本語\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"Ar\",\"project\":\"Ars\",\"repo_path\":\"E:/Document/Ars\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":\"revisor\"},{\"code\":\"Cc\",\"project\":\"Concordia\",\"repo_path\":\"E:/Document/Ars/Concordia\",\"domain_review\":true,\"ddd_enabled\":true,\"contract_enabled\":false,\"tests_required\":true,\"ontime_tests_required\":false,\"conflux_flow\":true,\"deploy_notify\":[{\"kind\":\"discord\",\"target\":\"123\",\"extra\":1},{\"target\":\"t\",\"kind\":\"cc-channel\"},{\"kind\":\"slack\",\"target\":\"\"}],\"revisor_workflow\":\"github\"},{\"code\":\"LD\",\"project\":\"Ludus\",\"repo_path\":\"C:/repos/Ludus\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"LP\",\"project\":\"Ludellus-Praeforma\",\"repo_path\":\"C:/repos/LP\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"Ld\",\"project\":\"Ludens\",\"repo_path\":\"C:/repos/Ludens\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"Li\",\"project\":\"Lictor\",\"repo_path\":\"E:\\\\Document\\\\Ars\\\\Lictor\\\\\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":true,\"tests_required\":false,\"ontime_tests_required\":true,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"LwP\",\"project\":\"Old-Praeforma\",\"repo_path\":\"C:/repos/Old\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null},{\"code\":\"ld\",\"project\":\"ludo_x\",\"repo_path\":\"C:/repos/ludo\",\"domain_review\":true,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"revisor_workflow\":null}],\"categories\":[{\"name\":\"Concordia registry\",\"entries\":[[\"Ab-1\",\"日本語プロジェクト\"],[\"Ar\",\"Ars\"],[\"Cc\",\"Concordia\"],[\"LD\",\"Ludus\"],[\"LP\",\"Ludellus-Praeforma\"],[\"Ld\",\"Ludens\"],[\"Li\",\"Lictor\"],[\"LwP\",\"Old-Praeforma\"],[\"ld\",\"ludo_x\"]]}]}"
+    },
+    {
+     "path": "/v1/project-codes/admin",
+     "status": 200,
+     "body": "{\"entries\":[{\"code\":\"Ab-1\",\"project\":\"日本語プロジェクト\",\"repo_path\":\"D:/作業/日本語\",\"repo_origin\":\"https://github.com/x/y/z\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"Ar\",\"project\":\"Ars\",\"repo_path\":\"E:/Document/Ars\",\"repo_origin\":null,\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"revisor_workflow\":\"revisor\",\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[\"Q1\"],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"Cc\",\"project\":\"Concordia\",\"repo_path\":\"E:/Document/Ars/Concordia\",\"repo_origin\":\"https://github.com/LUDIARS/Concordia.git\",\"domain_review\":true,\"ddd_enabled\":true,\"contract_enabled\":false,\"tests_required\":true,\"ontime_tests_required\":false,\"conflux_flow\":true,\"deploy_notify\":[{\"kind\":\"discord\",\"target\":\"123\",\"extra\":1},{\"target\":\"t\",\"kind\":\"cc-channel\"},{\"kind\":\"slack\",\"target\":\"\"}],\"deploy_notification\":{\"configured\":true,\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\"a\",\"b\",\"c\"]},\"release_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":\"github\",\"added_by\":\"discord:1\",\"updated_at\":1700000000123,\"github_issue_workflow\":true,\"public_issues\":true,\"renamed_from\":[\"Cx\",\"Cy\"],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"LD\",\"project\":\"Ludus\",\"repo_path\":\"C:/repos/Ludus\",\"repo_origin\":\"HTTPS://GITHUB.COM/a.b/c-d.GIT/\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"LP\",\"project\":\"Ludellus-Praeforma\",\"repo_path\":\"C:/repos/LP\",\"repo_origin\":\"https://user:pw@github.com/LUDIARS/LP\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"Ld\",\"project\":\"Ludens\",\"repo_path\":\"C:/repos/Ludens\",\"repo_origin\":\"https://github.com/owner/.git\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"Li\",\"project\":\"Lictor\",\"repo_path\":\"E:\\\\Document\\\\Ars\\\\Lictor\\\\\",\"repo_origin\":\"git@github.com:LUDIARS/Lictor.git\",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":true,\"tests_required\":false,\"ontime_tests_required\":true,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":true,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[\"Lx\"],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"LwP\",\"project\":\"Old-Praeforma\",\"repo_path\":\"C:/repos/Old\",\"repo_origin\":\"  https://github.com/LUDIARS/Old  \",\"domain_review\":false,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":true,\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":true,\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null},{\"code\":\"ld\",\"project\":\"ludo_x\",\"repo_path\":\"C:/repos/ludo\",\"repo_origin\":\"http://github.com/o/r.git.git\",\"domain_review\":true,\"ddd_enabled\":false,\"contract_enabled\":false,\"tests_required\":false,\"ontime_tests_required\":false,\"conflux_flow\":false,\"deploy_notify\":[],\"deploy_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"release_notification\":{\"configured\":false,\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[]},\"revisor_workflow\":null,\"added_by\":\"test\",\"updated_at\":2000,\"github_issue_workflow\":false,\"public_issues\":false,\"renamed_from\":[],\"teams\":[],\"subsidiaries\":[],\"revisor\":null}],\"teams\":[],\"subsidiaries\":[],\"revisor_available\":false}"
+    },
+    {
+     "path": "/v1/project-codes/Cc/origin",
+     "status": 200,
+     "body": "{\"code\":\"Cc\",\"repo_origin\":\"https://github.com/LUDIARS/Concordia.git\"}"
+    },
+    {
+     "path": "/v1/project-codes/LP/origin",
+     "status": 200,
+     "body": "{\"code\":\"LP\",\"repo_origin\":null}"
+    },
+    {
+     "path": "/v1/project-codes/LwP/origin",
+     "status": 200,
+     "body": "{\"code\":\"LwP\",\"repo_origin\":\"https://github.com/LUDIARS/Old\"}"
+    },
+    {
+     "path": "/v1/project-codes/Ab-1/origin",
+     "status": 200,
+     "body": "{\"code\":\"Ab-1\",\"repo_origin\":null}"
+    },
+    {
+     "path": "/v1/project-codes/Ar/origin",
+     "status": 200,
+     "body": "{\"code\":\"Ar\",\"repo_origin\":null}"
+    },
+    {
+     "path": "/v1/project-codes/Li/origin",
+     "status": 200,
+     "body": "{\"code\":\"Li\",\"repo_origin\":\"git@github.com:LUDIARS/Lictor.git\"}"
+    },
+    {
+     "path": "/v1/project-codes/LD/origin",
+     "status": 200,
+     "body": "{\"code\":\"LD\",\"repo_origin\":\"HTTPS://GITHUB.COM/a.b/c-d.GIT/\"}"
+    },
+    {
+     "path": "/v1/project-codes/Ld/origin",
+     "status": 200,
+     "body": "{\"code\":\"Ld\",\"repo_origin\":\"https://github.com/owner/.git\"}"
+    },
+    {
+     "path": "/v1/project-codes/ld/origin",
+     "status": 200,
+     "body": "{\"code\":\"ld\",\"repo_origin\":\"http://github.com/o/r.git.git\"}"
+    },
+    {
+     "path": "/v1/project-codes/cc/origin",
+     "status": 404,
+     "body": "{\"error\":\"project_code_not_found\"}"
+    },
+    {
+     "path": "/v1/project-codes/Zz/origin",
+     "status": 404,
+     "body": "{\"error\":\"project_code_not_found\"}"
+    },
+    {
+     "path": "/v1/project-codes/1abc/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/a_b/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/%43c/origin",
+     "status": 200,
+     "body": "{\"code\":\"Cc\",\"repo_origin\":\"https://github.com/LUDIARS/Concordia.git\"}"
+    },
+    {
+     "path": "/v1/project-codes/a%2Fb/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/admin/origin",
+     "status": 404,
+     "body": "{\"error\":\"project_code_not_found\"}"
+    },
+    {
+     "path": "/v1/project-codes/%E3%81%82/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/origin",
+     "status": 404,
+     "body": "{\"error\":\"project_code_not_found\"}"
+    },
+    {
+     "path": "/v1/project-codes/Abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/%ZZ/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    },
+    {
+     "path": "/v1/project-codes/-a/origin",
+     "status": 400,
+     "body": "{\"error\":\"invalid_project_code\"}"
+    }
+   ],
+   "discord": {
+    "projects": {
+     "embeds": [
+      {
+       "title": "Concordia project code registry",
+       "color": 5793266,
+       "description": "　 `Ab-1` 日本語プロジェクト\n　 `Ar` Ars\n📑 `Cc` Concordia\n　 `LD` Ludus\n　 `LP` Ludellus-Praeforma\n　 `Ld` Ludens\n　 `Li` Lictor\n　 `LwP` Old-Praeforma\n📑 `ld` ludo_x",
+       "footer": {
+        "text": "正本: Concordia DB / 📑 = ドメインレビュー ON"
+       }
+      }
+     ],
+     "ephemeral": true
+    },
+    "project_code_list": {
+     "content": "`Ab-1` 日本語プロジェクト\n`Ar` Ars\n`Cc` Concordia\n`LD` Ludus\n`LP` Ludellus-Praeforma\n`Ld` Ludens\n`Li` Lictor\n`LwP` Old-Praeforma\n`ld` ludo_x",
+     "ephemeral": true
+    }
+   },
+   "lookups": {
+    "by_repo_path": [
+     {
+      "input": "E:/Document/Ars/Concordia",
+      "output": "Cc"
+     },
+     {
+      "input": "e:\\document\\ars\\concordia\\",
+      "output": "Cc"
+     },
+     {
+      "input": "E:/Document/Ars/Concordia/src/x",
+      "output": "Ar"
+     },
+     {
+      "input": "E:/Document/Ars/Concordia-feat",
+      "output": "Ar"
+     },
+     {
+      "input": "E:/Document/Ars/Lictor",
+      "output": "Li"
+     },
+     {
+      "input": "E:/Document/Ars/Lictor-wt",
+      "output": "Ar"
+     },
+     {
+      "input": "E:/Document/Ars",
+      "output": "Ar"
+     },
+     {
+      "input": "E:/Document/Ars/Other",
+      "output": "Ar"
+     },
+     {
+      "input": "C:/repos/LP",
+      "output": "LP"
+     },
+     {
+      "input": "C:/repos/LP-x",
+      "output": "LP"
+     },
+     {
+      "input": "C:/repos/Ludus-1",
+      "output": "LD"
+     },
+     {
+      "input": "C:/repos/ludo-y",
+      "output": "ld"
+     },
+     {
+      "input": "D:/作業/日本語/中",
+      "output": "Ab-1"
+     },
+     {
+      "input": "",
+      "output": null
+     },
+     {
+      "input": "Concordia",
+      "output": null
+     },
+     {
+      "input": "C:/repos/Old/",
+      "output": "LwP"
+     },
+     {
+      "input": "C:/repos",
+      "output": null
+     }
+    ],
+    "by_repo_origin": [
+     {
+      "input": "ludiars/concordia",
+      "output": "Cc"
+     },
+     {
+      "input": "git@github.com:LUDIARS/Concordia.git",
+      "output": "Cc"
+     },
+     {
+      "input": "LUDIARS/not-registered",
+      "output": null
+     },
+     {
+      "input": "LUDIARS/Lictor",
+      "output": "Li"
+     },
+     {
+      "input": "https://github.com/ludiars/lictor/",
+      "output": "Li"
+     },
+     {
+      "input": "",
+      "output": null
+     },
+     {
+      "input": "  ",
+      "output": null
+     },
+     {
+      "input": "a.b/c-d",
+      "output": null
+     },
+     {
+      "input": "HTTPS://GITHUB.COM/a.b/c-d.GIT/",
+      "output": "LD"
+     },
+     {
+      "input": "o/r.git",
+      "output": "ld"
+     },
+     {
+      "input": "owner/.git",
+      "output": "Ld"
+     },
+     {
+      "input": "https://github.com/LUDIARS/Old",
+      "output": "LwP"
+     }
+    ]
+   }
+  },
+  {
+   "name": "bulk",
+   "rows": [
+    {
+     "code": "P000",
+     "project": "プロジェクト-0-",
+     "repo_path": "C:/bulk/P000",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P001",
+     "project": "プロジェクト-1-x",
+     "repo_path": "C:/bulk/P001",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P002",
+     "project": "プロジェクト-2-xx",
+     "repo_path": "C:/bulk/P002",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P003",
+     "project": "プロジェクト-3-xxx",
+     "repo_path": "C:/bulk/P003",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P004",
+     "project": "プロジェクト-4-xxxx",
+     "repo_path": "C:/bulk/P004",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P005",
+     "project": "プロジェクト-5-xxxxx",
+     "repo_path": "C:/bulk/P005",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P006",
+     "project": "プロジェクト-6-xxxxxx",
+     "repo_path": "C:/bulk/P006",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P007",
+     "project": "プロジェクト-7-xxxxxxx",
+     "repo_path": "C:/bulk/P007",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P008",
+     "project": "プロジェクト-8-xxxxxxxx",
+     "repo_path": "C:/bulk/P008",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P009",
+     "project": "プロジェクト-9-xxxxxxxxx",
+     "repo_path": "C:/bulk/P009",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P010",
+     "project": "プロジェクト-10-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P010",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P011",
+     "project": "プロジェクト-11-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P011",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P012",
+     "project": "プロジェクト-12-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P012",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P013",
+     "project": "プロジェクト-13-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P013",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P014",
+     "project": "プロジェクト-14-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P014",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P015",
+     "project": "プロジェクト-15-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P015",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P016",
+     "project": "プロジェクト-16-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P016",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P017",
+     "project": "プロジェクト-17-",
+     "repo_path": "C:/bulk/P017",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P018",
+     "project": "プロジェクト-18-x",
+     "repo_path": "C:/bulk/P018",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P019",
+     "project": "プロジェクト-19-xx",
+     "repo_path": "C:/bulk/P019",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P020",
+     "project": "プロジェクト-20-xxx",
+     "repo_path": "C:/bulk/P020",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P021",
+     "project": "プロジェクト-21-xxxx",
+     "repo_path": "C:/bulk/P021",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P022",
+     "project": "プロジェクト-22-xxxxx",
+     "repo_path": "C:/bulk/P022",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P023",
+     "project": "プロジェクト-23-xxxxxx",
+     "repo_path": "C:/bulk/P023",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P024",
+     "project": "プロジェクト-24-xxxxxxx",
+     "repo_path": "C:/bulk/P024",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P025",
+     "project": "プロジェクト-25-xxxxxxxx",
+     "repo_path": "C:/bulk/P025",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P026",
+     "project": "プロジェクト-26-xxxxxxxxx",
+     "repo_path": "C:/bulk/P026",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P027",
+     "project": "プロジェクト-27-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P027",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P028",
+     "project": "プロジェクト-28-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P028",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P029",
+     "project": "プロジェクト-29-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P029",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P030",
+     "project": "プロジェクト-30-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P030",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P031",
+     "project": "プロジェクト-31-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P031",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P032",
+     "project": "プロジェクト-32-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P032",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P033",
+     "project": "プロジェクト-33-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P033",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P034",
+     "project": "プロジェクト-34-",
+     "repo_path": "C:/bulk/P034",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P035",
+     "project": "プロジェクト-35-x",
+     "repo_path": "C:/bulk/P035",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P036",
+     "project": "プロジェクト-36-xx",
+     "repo_path": "C:/bulk/P036",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P037",
+     "project": "プロジェクト-37-xxx",
+     "repo_path": "C:/bulk/P037",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P038",
+     "project": "プロジェクト-38-xxxx",
+     "repo_path": "C:/bulk/P038",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P039",
+     "project": "プロジェクト-39-xxxxx",
+     "repo_path": "C:/bulk/P039",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P040",
+     "project": "プロジェクト-40-xxxxxx",
+     "repo_path": "C:/bulk/P040",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P041",
+     "project": "プロジェクト-41-xxxxxxx",
+     "repo_path": "C:/bulk/P041",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P042",
+     "project": "プロジェクト-42-xxxxxxxx",
+     "repo_path": "C:/bulk/P042",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P043",
+     "project": "プロジェクト-43-xxxxxxxxx",
+     "repo_path": "C:/bulk/P043",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P044",
+     "project": "プロジェクト-44-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P044",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P045",
+     "project": "プロジェクト-45-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P045",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P046",
+     "project": "プロジェクト-46-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P046",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P047",
+     "project": "プロジェクト-47-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P047",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P048",
+     "project": "プロジェクト-48-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P048",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P049",
+     "project": "プロジェクト-49-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P049",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P050",
+     "project": "プロジェクト-50-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P050",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P051",
+     "project": "プロジェクト-51-",
+     "repo_path": "C:/bulk/P051",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P052",
+     "project": "プロジェクト-52-x",
+     "repo_path": "C:/bulk/P052",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P053",
+     "project": "プロジェクト-53-xx",
+     "repo_path": "C:/bulk/P053",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P054",
+     "project": "プロジェクト-54-xxx",
+     "repo_path": "C:/bulk/P054",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P055",
+     "project": "プロジェクト-55-xxxx",
+     "repo_path": "C:/bulk/P055",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P056",
+     "project": "プロジェクト-56-xxxxx",
+     "repo_path": "C:/bulk/P056",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P057",
+     "project": "プロジェクト-57-xxxxxx",
+     "repo_path": "C:/bulk/P057",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P058",
+     "project": "プロジェクト-58-xxxxxxx",
+     "repo_path": "C:/bulk/P058",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P059",
+     "project": "プロジェクト-59-xxxxxxxx",
+     "repo_path": "C:/bulk/P059",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P060",
+     "project": "プロジェクト-60-xxxxxxxxx",
+     "repo_path": "C:/bulk/P060",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P061",
+     "project": "プロジェクト-61-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P061",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P062",
+     "project": "プロジェクト-62-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P062",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P063",
+     "project": "プロジェクト-63-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P063",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P064",
+     "project": "プロジェクト-64-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P064",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P065",
+     "project": "プロジェクト-65-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P065",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P066",
+     "project": "プロジェクト-66-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P066",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P067",
+     "project": "プロジェクト-67-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P067",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P068",
+     "project": "プロジェクト-68-",
+     "repo_path": "C:/bulk/P068",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P069",
+     "project": "プロジェクト-69-x",
+     "repo_path": "C:/bulk/P069",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P070",
+     "project": "プロジェクト-70-xx",
+     "repo_path": "C:/bulk/P070",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P071",
+     "project": "プロジェクト-71-xxx",
+     "repo_path": "C:/bulk/P071",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P072",
+     "project": "プロジェクト-72-xxxx",
+     "repo_path": "C:/bulk/P072",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P073",
+     "project": "プロジェクト-73-xxxxx",
+     "repo_path": "C:/bulk/P073",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P074",
+     "project": "プロジェクト-74-xxxxxx",
+     "repo_path": "C:/bulk/P074",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P075",
+     "project": "プロジェクト-75-xxxxxxx",
+     "repo_path": "C:/bulk/P075",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P076",
+     "project": "プロジェクト-76-xxxxxxxx",
+     "repo_path": "C:/bulk/P076",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P077",
+     "project": "プロジェクト-77-xxxxxxxxx",
+     "repo_path": "C:/bulk/P077",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P078",
+     "project": "プロジェクト-78-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P078",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P079",
+     "project": "プロジェクト-79-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P079",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P080",
+     "project": "プロジェクト-80-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P080",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P081",
+     "project": "プロジェクト-81-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P081",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P082",
+     "project": "プロジェクト-82-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P082",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P083",
+     "project": "プロジェクト-83-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P083",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P084",
+     "project": "プロジェクト-84-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P084",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P085",
+     "project": "プロジェクト-85-",
+     "repo_path": "C:/bulk/P085",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P086",
+     "project": "プロジェクト-86-x",
+     "repo_path": "C:/bulk/P086",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P087",
+     "project": "プロジェクト-87-xx",
+     "repo_path": "C:/bulk/P087",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P088",
+     "project": "プロジェクト-88-xxx",
+     "repo_path": "C:/bulk/P088",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P089",
+     "project": "プロジェクト-89-xxxx",
+     "repo_path": "C:/bulk/P089",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P090",
+     "project": "プロジェクト-90-xxxxx",
+     "repo_path": "C:/bulk/P090",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P091",
+     "project": "プロジェクト-91-xxxxxx",
+     "repo_path": "C:/bulk/P091",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P092",
+     "project": "プロジェクト-92-xxxxxxx",
+     "repo_path": "C:/bulk/P092",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P093",
+     "project": "プロジェクト-93-xxxxxxxx",
+     "repo_path": "C:/bulk/P093",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P094",
+     "project": "プロジェクト-94-xxxxxxxxx",
+     "repo_path": "C:/bulk/P094",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P095",
+     "project": "プロジェクト-95-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P095",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P096",
+     "project": "プロジェクト-96-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P096",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P097",
+     "project": "プロジェクト-97-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P097",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P098",
+     "project": "プロジェクト-98-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P098",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P099",
+     "project": "プロジェクト-99-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P099",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P100",
+     "project": "プロジェクト-100-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P100",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P101",
+     "project": "プロジェクト-101-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P101",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P102",
+     "project": "プロジェクト-102-",
+     "repo_path": "C:/bulk/P102",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P103",
+     "project": "プロジェクト-103-x",
+     "repo_path": "C:/bulk/P103",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P104",
+     "project": "プロジェクト-104-xx",
+     "repo_path": "C:/bulk/P104",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P105",
+     "project": "プロジェクト-105-xxx",
+     "repo_path": "C:/bulk/P105",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P106",
+     "project": "プロジェクト-106-xxxx",
+     "repo_path": "C:/bulk/P106",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P107",
+     "project": "プロジェクト-107-xxxxx",
+     "repo_path": "C:/bulk/P107",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P108",
+     "project": "プロジェクト-108-xxxxxx",
+     "repo_path": "C:/bulk/P108",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P109",
+     "project": "プロジェクト-109-xxxxxxx",
+     "repo_path": "C:/bulk/P109",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P110",
+     "project": "プロジェクト-110-xxxxxxxx",
+     "repo_path": "C:/bulk/P110",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P111",
+     "project": "プロジェクト-111-xxxxxxxxx",
+     "repo_path": "C:/bulk/P111",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P112",
+     "project": "プロジェクト-112-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P112",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P113",
+     "project": "プロジェクト-113-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P113",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P114",
+     "project": "プロジェクト-114-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P114",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P115",
+     "project": "プロジェクト-115-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P115",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P116",
+     "project": "プロジェクト-116-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P116",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P117",
+     "project": "プロジェクト-117-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P117",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P118",
+     "project": "プロジェクト-118-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P118",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P119",
+     "project": "プロジェクト-119-",
+     "repo_path": "C:/bulk/P119",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P120",
+     "project": "プロジェクト-120-x",
+     "repo_path": "C:/bulk/P120",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P121",
+     "project": "プロジェクト-121-xx",
+     "repo_path": "C:/bulk/P121",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P122",
+     "project": "プロジェクト-122-xxx",
+     "repo_path": "C:/bulk/P122",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P123",
+     "project": "プロジェクト-123-xxxx",
+     "repo_path": "C:/bulk/P123",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P124",
+     "project": "プロジェクト-124-xxxxx",
+     "repo_path": "C:/bulk/P124",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P125",
+     "project": "プロジェクト-125-xxxxxx",
+     "repo_path": "C:/bulk/P125",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P126",
+     "project": "プロジェクト-126-xxxxxxx",
+     "repo_path": "C:/bulk/P126",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P127",
+     "project": "プロジェクト-127-xxxxxxxx",
+     "repo_path": "C:/bulk/P127",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P128",
+     "project": "プロジェクト-128-xxxxxxxxx",
+     "repo_path": "C:/bulk/P128",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P129",
+     "project": "プロジェクト-129-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P129",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P130",
+     "project": "プロジェクト-130-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P130",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P131",
+     "project": "プロジェクト-131-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P131",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P132",
+     "project": "プロジェクト-132-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P132",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P133",
+     "project": "プロジェクト-133-xxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P133",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P134",
+     "project": "プロジェクト-134-xxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P134",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P135",
+     "project": "プロジェクト-135-xxxxxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P135",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P136",
+     "project": "プロジェクト-136-",
+     "repo_path": "C:/bulk/P136",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P137",
+     "project": "プロジェクト-137-x",
+     "repo_path": "C:/bulk/P137",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P138",
+     "project": "プロジェクト-138-xx",
+     "repo_path": "C:/bulk/P138",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P139",
+     "project": "プロジェクト-139-xxx",
+     "repo_path": "C:/bulk/P139",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P140",
+     "project": "プロジェクト-140-xxxx",
+     "repo_path": "C:/bulk/P140",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P141",
+     "project": "プロジェクト-141-xxxxx",
+     "repo_path": "C:/bulk/P141",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P142",
+     "project": "プロジェクト-142-xxxxxx",
+     "repo_path": "C:/bulk/P142",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P143",
+     "project": "プロジェクト-143-xxxxxxx",
+     "repo_path": "C:/bulk/P143",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P144",
+     "project": "プロジェクト-144-xxxxxxxx",
+     "repo_path": "C:/bulk/P144",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P145",
+     "project": "プロジェクト-145-xxxxxxxxx",
+     "repo_path": "C:/bulk/P145",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P146",
+     "project": "プロジェクト-146-xxxxxxxxxx",
+     "repo_path": "C:/bulk/P146",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P147",
+     "project": "プロジェクト-147-xxxxxxxxxxx",
+     "repo_path": "C:/bulk/P147",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 1
+    },
+    {
+     "code": "P148",
+     "project": "プロジェクト-148-xxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P148",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    },
+    {
+     "code": "P149",
+     "project": "プロジェクト-149-xxxxxxxxxxxxx",
+     "repo_path": "C:/bulk/P149",
+     "repo_origin": null,
+     "added_by": "test",
+     "created_at": 1000,
+     "updated_at": 2000,
+     "domain_review": 0
+    }
+   ],
+   "renames": [],
+   "http": [
+    {
+     "path": "/v1/project-codes/P149/origin",
+     "status": 200,
+     "body": "{\"code\":\"P149\",\"repo_origin\":null}"
+    }
+   ],
+   "discord": {
+    "projects": {
+     "embeds": [
+      {
+       "title": "Concordia project code registry",
+       "color": 5793266,
+       "description": "📑 `P000` プロジェクト-0-\n　 `P001` プロジェクト-1-x\n　 `P002` プロジェクト-2-xx\n📑 `P003` プロジェクト-3-xxx\n　 `P004` プロジェクト-4-xxxx\n　 `P005` プロジェクト-5-xxxxx\n📑 `P006` プロジェクト-6-xxxxxx\n　 `P007` プロジェクト-7-xxxxxxx\n　 `P008` プロジェクト-8-xxxxxxxx\n📑 `P009` プロジェクト-9-xxxxxxxxx\n　 `P010` プロジェクト-10-xxxxxxxxxx\n　 `P011` プロジェクト-11-xxxxxxxxxxx\n📑 `P012` プロジェクト-12-xxxxxxxxxxxx\n　 `P013` プロジェクト-13-xxxxxxxxxxxxx\n　 `P014` プロジェクト-14-xxxxxxxxxxxxxx\n📑 `P015` プロジェクト-15-xxxxxxxxxxxxxxx\n　 `P016` プロジェクト-16-xxxxxxxxxxxxxxxx\n　 `P017` プロジェクト-17-\n📑 `P018` プロジェクト-18-x\n　 `P019` プロジェクト-19-xx\n　 `P020` プロジェクト-20-xxx\n📑 `P021` プロジェクト-21-xxxx\n　 `P022` プロジェクト-22-xxxxx\n　 `P023` プロジェクト-23-xxxxxx\n📑 `P024` プロジェクト-24-xxxxxxx\n　 `P025` プロジェクト-25-xxxxxxxx\n　 `P026` プロジェクト-26-xxxxxxxxx\n📑 `P027` プロジェクト-27-xxxxxxxxxx\n　 `P028` プロジェクト-28-xxxxxxxxxxx\n　 `P029` プロジェクト-29-xxxxxxxxxxxx\n📑 `P030` プロジェクト-30-xxxxxxxxxxxxx\n　 `P031` プロジェクト-31-xxxxxxxxxxxxxx\n　 `P032` プロジェクト-32-xxxxxxxxxxxxxxx\n📑 `P033` プロジェクト-33-xxxxxxxxxxxxxxxx\n　 `P034` プロジェクト-34-\n　 `P035` プロジェクト-35-x\n📑 `P036` プロジェクト-36-xx\n　 `P037` プロジェクト-37-xxx\n　 `P038` プロジェクト-38-xxxx\n📑 `P039` プロジェクト-39-xxxxx\n　 `P040` プロジェクト-40-xxxxxx\n　 `P041` プロジェクト-41-xxxxxxx\n📑 `P042` プロジェクト-42-xxxxxxxx\n　 `P043` プロジェクト-43-xxxxxxxxx\n　 `P044` プロジェクト-44-xxxxxxxxxx\n📑 `P045` プロジェクト-45-xxxxxxxxxxx\n　 `P046` プロジェクト-46-xxxxxxxxxxxx\n　 `P047` プロジェクト-47-xxxxxxxxxxxxx\n📑 `P048` プロジェクト-48-xxxxxxxxxxxxxx\n　 `P049` プロジェクト-49-xxxxxxxxxxxxxxx\n　 `P050` プロジェクト-50-xxxxxxxxxxxxxxxx\n📑 `P051` プロジェクト-51-\n　 `P052` プロジェクト-52-x\n　 `P053` プロジェクト-53-xx\n📑 `P054` プロジェクト-54-xxx\n　 `P055` プロジェクト-55-xxxx\n　 `P056` プロジェクト-56-xxxxx\n📑 `P057` プロジェクト-57-xxxxxx\n　 `P058` プロジェクト-58-xxxxxxx\n　 `P059` プロジェクト-59-xxxxxxxx\n📑 `P060` プロジェクト-60-xxxxxxxxx\n　 `P061` プロジェクト-61-xxxxxxxxxx\n　 `P062` プロジェクト-62-xxxxxxxxxxx\n📑 `P063` プロジェクト-63-xxxxxxxxxxxx\n　 `P064` プロジェクト-64-xxxxxxxxxxxxx\n　 `P065` プロジェクト-65-xxxxxxxxxxxxxx\n📑 `P066` プロジェクト-66-xxxxxxxxxxxxxxx\n　 `P067` プロジェクト-67-xxxxxxxxxxxxxxxx\n　 `P068` プロジェクト-68-\n📑 `P069` プロジェクト-69-x\n　 `P070` プロジェクト-70-xx\n　 `P071` プロジェクト-71-xxx\n📑 `P072` プロジェクト-72-xxxx\n　 `P073` プロジェクト-73-xxxxx\n　 `P074` プロジェクト-74-xxxxxx\n📑 `P075` プロジェクト-75-xxxxxxx\n　 `P076` プロジェクト-76-xxxxxxxx\n　 `P077` プロジェクト-77-xxxxxxxxx\n📑 `P078` プロジェクト-78-xxxxxxxxxx\n　 `P079` プロジェクト-79-xxxxxxxxxxx\n　 `P080` プロジェクト-80-xxxxxxxxxxxx\n📑 `P081` プロジェクト-81-xxxxxxxxxxxxx\n　 `P082` プロジェクト-82-xxxxxxxxxxxxxx\n　 `P083` プロジェクト-83-xxxxxxxxxxxxxxx\n📑 `P084` プロジェクト-84-xxxxxxxxxxxxxxxx\n　 `P085` プロジェクト-85-\n　 `P086` プロジェクト-86-x\n📑 `P087` プロジェクト-87-xx\n　 `P088` プロジェクト-88-xxx\n　 `P089` プロジェクト-89-xxxx\n📑 `P090` プロジェクト-90-xxxxx\n　 `P091` プロジェクト-91-xxxxxx\n　 `P092` プロジェクト-92-xxxxxxx\n📑 `P093` プロジェクト-93-xxxxxxxx\n　 `P094` プロジェクト-94-xxxxxxxxx\n　 `P095` プロジェクト-95-xxxxxxxxxx\n📑 `P096` プロジェクト-96-xxxxxxxxxxx\n　 `P097` プロジェクト-97-xxxxxxxxxxxx\n　 `P098` プロジェクト-98-xxxxxxxxxxxxx\n📑 `P099` プロジェクト-99-xxxxxxxxxxxxxx\n　 `P100` プロジェクト-100-xxxxxxxxxxxxxxx\n　 `P101` プロジェクト-101-xxxxxxxxxxxxxxxx\n📑 `P102` プロジェクト-102-\n　 `P103` プロジェクト-103-x\n　 `P104` プロジェクト-104-xx\n📑 `P105` プロジェクト-105-xxx\n　 `P106` プロジェクト-106-xxxx\n　 `P107` プロジェクト-107-xxxxx\n📑 `P108` プロジェクト-108-xxxxxx\n　 `P109` プロジェクト-109-xxxxxxx\n　 `P110` プロジェクト-110-xxxxxxxx\n📑 `P111` プロジェクト-111-xxxxxxxxx\n　 `P112` プロジェクト-112-xxxxxxxxxx\n　 `P113` プロジェクト-113-xxxxxxxxxxx\n📑 `P114` プロジェクト-114-xxxxxxxxxxxx\n　 `P115` プロジェクト-115-xxxxxxxxxxxxx\n　 `P116` プロジェクト-116-xxxxxxxxxxxxxx\n📑 `P117` プロジェクト-117-xxxxxxxxxxxxxxx\n　 `P118` プロジェクト-118-xxxxxxxxxxxxxxxx\n　 `P119` プロジェクト-119-\n📑 `P120` プロジェクト-120-x\n　 `P121` プロジェクト-121-xx\n　 `P122` プロジェクト-122-xxx\n📑 `P123` プロジェクト-123-xxxx\n　 `P124` プロジェクト-124-xxxxx\n　 `P125` プロジェクト-125-xxxxxx\n📑 `P126` プロジェクト-126-xxxxxxx\n　 `P127` プロジェクト-127-xxxxxxxx\n　 `P128` プロジェクト-128-xxxxxxxxx\n📑 `P129` プロジェクト-129-xxxxxxxxxx\n　 `P130` プロジェクト-130-xxxxxxxxxxx\n　 `P131` プロジェクト-131-xxxxxxxxxxxx\n📑 `P132` プロジェクト-132-xxxxxxxxxxxxx\n　 `P133` プロジェクト-133-xxxxxxxxxxxxxx\n　 `P134` プロジェクト-134-xxxxxxxxxxxxxxx\n📑 `P135` プロジェクト-135-xxxxxxxxxxxxxxxx\n　 `P136` プロジェクト-136-\n　 `P137` プロジェクト-137-x\n📑 `P138` プロジェクト-138-xx\n　 `P139` プロジェクト-139-xxx\n　 `P140` プロジェクト-1\n…(一覧の一部を省略)",
+       "footer": {
+        "text": "正本: Concordia DB / 📑 = ドメインレビュー ON"
+       }
+      }
+     ],
+     "ephemeral": true
+    },
+    "project_code_list": {
+     "content": "`P000` プロジェクト-0-\n`P001` プロジェクト-1-x\n`P002` プロジェクト-2-xx\n`P003` プロジェクト-3-xxx\n`P004` プロジェクト-4-xxxx\n`P005` プロジェクト-5-xxxxx\n`P006` プロジェクト-6-xxxxxx\n`P007` プロジェクト-7-xxxxxxx\n`P008` プロジェクト-8-xxxxxxxx\n`P009` プロジェクト-9-xxxxxxxxx\n`P010` プロジェクト-10-xxxxxxxxxx\n`P011` プロジェクト-11-xxxxxxxxxxx\n`P012` プロジェクト-12-xxxxxxxxxxxx\n`P013` プロジェクト-13-xxxxxxxxxxxxx\n`P014` プロジェクト-14-xxxxxxxxxxxxxx\n`P015` プロジェクト-15-xxxxxxxxxxxxxxx\n`P016` プロジェクト-16-xxxxxxxxxxxxxxxx\n`P017` プロジェクト-17-\n`P018` プロジェクト-18-x\n`P019` プロジェクト-19-xx\n`P020` プロジェクト-20-xxx\n`P021` プロジェクト-21-xxxx\n`P022` プロジェクト-22-xxxxx\n`P023` プロジェクト-23-xxxxxx\n`P024` プロジェクト-24-xxxxxxx\n`P025` プロジェクト-25-xxxxxxxx\n`P026` プロジェクト-26-xxxxxxxxx\n`P027` プロジェクト-27-xxxxxxxxxx\n`P028` プロジェクト-28-xxxxxxxxxxx\n`P029` プロジェクト-29-xxxxxxxxxxxx\n`P030` プロジェクト-30-xxxxxxxxxxxxx\n`P031` プロジェクト-31-xxxxxxxxxxxxxx\n`P032` プロジェクト-32-xxxxxxxxxxxxxxx\n`P033` プロジェクト-33-xxxxxxxxxxxxxxxx\n`P034` プロジェクト-34-\n`P035` プロジェクト-35-x\n`P036` プロジェクト-36-xx\n`P037` プロジェクト-37-xxx\n`P038` プロジェクト-38-xxxx\n`P039` プロジェクト-39-xxxxx\n`P040` プロジェクト-40-xxxxxx\n`P041` プロジェクト-41-xxxxxxx\n`P042` プロジェクト-42-xxxxxxxx\n`P043` プロジェクト-43-xxxxxxxxx\n`P044` プロジェクト-44-xxxxxxxxxx\n`P045` プロジェクト-45-xxxxxxxxxxx\n`P046` プロジェクト-46-xxxxxxxxxxxx\n`P047` プロジェクト-47-xxxxxxxxxxxxx\n`P048` プロジェクト-48-xxxxxxxxxxxxxx\n`P049` プロジェクト-49-xxxxxxxxxxxxxxx\n`P050` プロジェクト-50-xxxxxxxxxxxxxxxx\n`P051` プロジェクト-51-\n`P052` プロジェクト-52-x\n`P053` プロジェクト-53-xx\n`P054` プロジェクト-54-xxx\n`P055` プロジェクト-55-xxxx\n`P056` プロジェクト-56-xxxxx\n`P057` プロジェクト-57-xxxxxx\n`P058` プロジェクト-58-xxxxxxx\n`P059` プロジェクト-59-xxxxxxxx\n`P060` プロジェクト-60-xxxxxxxxx\n`P061` プロジェクト-61-xxxxxxxxxx\n`P062` プロジェクト-62-xxxxxxxxxxx\n`P063` プロジェクト-63-xxxxxxxxxxxx\n`P064` プロジェクト-64-xxxxxxxxxxxxx\n`P065` プロジェクト-65-xxxxxxxxxxxxxx\n`P066` プロジェクト-66-xxxxxxxxxxxxxxx\n`P067` プロジェクト-67-xxxxxxxxxxxxxxxx\n`P068` プロジェクト-68-\n`P069` プロジェクト-69-x\n`P070` プロジェクト-70-xx\n`P071` プロジェクト-71-xxx\n`P072` プロジェクト-72-xxxx\n`P073` プロジェクト-73-xxxxx\n`P074`\n…(一覧の一部を省略)",
+     "ephemeral": true
+    }
+   }
+  }
+ ],
+ "pure": {
+  "owner_repo_from_origin": [
+   {
+    "input": "https://github.com/LUDIARS/Concordia.git",
+    "output": "LUDIARS/Concordia"
+   },
+   {
+    "input": "https://github.com/LUDIARS/Concordia",
+    "output": "LUDIARS/Concordia"
+   },
+   {
+    "input": "http://github.com/a/b/",
+    "output": "a/b"
+   },
+   {
+    "input": "git@github.com:a/b.git",
+    "output": "a/b"
+   },
+   {
+    "input": "  https://github.com/a/b  ",
+    "output": "a/b"
+   },
+   {
+    "input": "HTTPS://GITHUB.COM/A/B.GIT",
+    "output": "A/B"
+   },
+   {
+    "input": "https://github.com/a/b.git/",
+    "output": "a/b"
+   },
+   {
+    "input": "https://github.com/a/b//",
+    "output": null
+   },
+   {
+    "input": "https://github.com/a/.git",
+    "output": "a/.git"
+   },
+   {
+    "input": "https://github.com/a/b.git.git",
+    "output": "a/b.git"
+   },
+   {
+    "input": "https://github.com/a/b/c",
+    "output": null
+   },
+   {
+    "input": "https://gitlab.com/a/b",
+    "output": null
+   },
+   {
+    "input": "https://user:pw@github.com/a/b",
+    "output": null
+   },
+   {
+    "input": "github.com/a/b",
+    "output": null
+   },
+   {
+    "input": "a/b",
+    "output": null
+   },
+   {
+    "input": "",
+    "output": null
+   },
+   {
+    "input": "https://github.com/a",
+    "output": null
+   },
+   {
+    "input": "https://github.com//b",
+    "output": null
+   },
+   {
+    "input": "https://github.com/a b/c",
+    "output": null
+   },
+   {
+    "input": "git@github.com:a/b",
+    "output": "a/b"
+   },
+   {
+    "input": "https://github.com/a/b.GiT",
+    "output": "a/b"
+   },
+   {
+    "input": "https://github.com/日本/b",
+    "output": null
+   }
+  ],
+  "notification_preference": [
+   {
+    "input": null,
+    "output": {
+     "configured": false,
+     "enabled": true,
+     "hq": true,
+     "subsidiary_scope": "operating",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "null",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "broken",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "[]",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "{}",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\" a \",\"a\",\"\",\"b\"]}",
+    "output": {
+     "configured": true,
+     "enabled": true,
+     "hq": true,
+     "subsidiary_scope": "selected",
+     "subsidiary_ids": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   {
+    "input": "{\"enabled\":false,\"hq\":false,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[\"a\"]}",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "operating",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":\"a\"}",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "{\"enabled\":true,\"hq\":1,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[]}",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   },
+   {
+    "input": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"none\"}",
+    "output": {
+     "configured": true,
+     "enabled": false,
+     "hq": false,
+     "subsidiary_scope": "none",
+     "subsidiary_ids": []
+    }
+   }
+  ],
+  "clip": [
+   {
+    "value": "short",
+    "max": 10,
+    "output": "short"
+   },
+   {
+    "value": "exactly-10",
+    "max": 10,
+    "output": "exactly-10"
+   },
+   {
+    "value": "0123456789abc",
+    "max": 10,
+    "output": "\n…(一覧の一部を省"
+   },
+   {
+    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "max": 20,
+    "output": "xxxxxxxx\n…(一覧の一部を省略)"
+   },
+   {
+    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "max": 5,
+    "output": "\n…(一覧"
+   },
+   {
+    "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "max": 0,
+    "output": ""
+   },
+   {
+    "value": "line one\nline two   \nline three",
+    "max": 22,
+    "output": "line one\nl\n…(一覧の一部を省略)"
+   },
+   {
+    "value": "日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語",
+    "max": 25,
+    "output": "日本語日本語日本語日本語日\n…(一覧の一部を省略)"
+   },
+   {
+    "value": "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+    "max": 18,
+    "output": "🎉🎉🎉\n…(一覧の一部を省略)"
+   },
+   {
+    "value": "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+    "max": 17,
+    "output": "🎉🎉�\n…(一覧の一部を省略)",
+    "lone_surrogate_replaced": true
+   },
+   {
+    "value": "a\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "max": 25,
+    "output": "a\nbbbbbbbbbbb\n…(一覧の一部を省略)"
+   }
+  ],
+  "case_collision": [
+   {
+    "code": "LD",
+    "registered": [
+     "LD",
+     "Ld",
+     "Lp"
+    ],
+    "output": [
+     {
+      "kind": "case_collision",
+      "code": "LD",
+      "conflicts_with": [
+       "Ld"
+      ]
+     }
+    ]
+   },
+   {
+    "code": "Cc",
+    "registered": [
+     "Cc",
+     "Cr"
+    ],
+    "output": []
+   },
+   {
+    "code": "ab",
+    "registered": [
+     "AB",
+     "Ab",
+     "aB",
+     "ab",
+     "x"
+    ],
+    "output": [
+     {
+      "kind": "case_collision",
+      "code": "ab",
+      "conflicts_with": [
+       "AB",
+       "Ab",
+       "aB"
+      ]
+     }
+    ]
+   },
+   {
+    "code": "Q",
+    "registered": [],
+    "output": []
+   }
+  ],
+  "renamed_from": [
+   {
+    "renames": [
+     {
+      "from_code": "A",
+      "to_code": "B",
+      "renamed_at": 1
+     },
+     {
+      "from_code": "B",
+      "to_code": "C",
+      "renamed_at": 2
+     }
+    ],
+    "registered": [
+     "C"
+    ],
+    "output": {
+     "C": [
+      "B",
+      "A"
+     ]
+    }
+   },
+   {
+    "renames": [
+     {
+      "from_code": "LwP",
+      "to_code": "LP",
+      "renamed_at": 1
+     }
+    ],
+    "registered": [
+     "LP",
+     "LwP"
+    ],
+    "output": {}
+   },
+   {
+    "renames": [
+     {
+      "from_code": "A",
+      "to_code": "B",
+      "renamed_at": 1
+     },
+     {
+      "from_code": "B",
+      "to_code": "A",
+      "renamed_at": 2
+     }
+    ],
+    "registered": [
+     "A"
+    ],
+    "output": {
+     "A": [
+      "B"
+     ]
+    }
+   },
+   {
+    "renames": [
+     {
+      "from_code": "X",
+      "to_code": "B",
+      "renamed_at": 3
+     },
+     {
+      "from_code": "Y",
+      "to_code": "B",
+      "renamed_at": 3
+     },
+     {
+      "from_code": "Z",
+      "to_code": "X",
+      "renamed_at": 1
+     }
+    ],
+    "registered": [
+     "B",
+     "Y"
+    ],
+    "output": {
+     "B": [
+      "X",
+      "Z"
+     ]
+    }
+   }
+  ],
+  "resolver": {
+   "rows": [
+    {
+     "code": "Cc",
+     "project": "Concordia",
+     "repo_path": "E:/Document/Ars/Concordia"
+    },
+    {
+     "code": "Li",
+     "project": "Lictor",
+     "repo_path": "E:/Document/Ars/Lictor"
+    },
+    {
+     "code": "Ar",
+     "project": "Ars",
+     "repo_path": "E:/Document/Ars"
+    },
+    {
+     "code": "Ab",
+     "project": "Ars-Base",
+     "repo_path": "E:/Document/Ars/Ars-Base"
+    },
+    {
+     "code": "LD",
+     "project": "Ludus",
+     "repo_path": "E:\\Ludus\\"
+    }
+   ],
+   "code_for_repo": [
+    {
+     "input": "E:/Document/Ars/Concordia",
+     "output": "Cc"
+    },
+    {
+     "input": "E:\\Document\\Ars\\Concordia\\",
+     "output": "Cc"
+    },
+    {
+     "input": "e:/document/ars/concordia",
+     "output": "Cc"
+    },
+    {
+     "input": "E:/Document/Ars/.wt-Concordia-inquiry",
+     "output": "Cc"
+    },
+    {
+     "input": "E:/Document/Ars/WT-Lictor-x",
+     "output": "Li"
+    },
+    {
+     "input": "E:/Document/Ars/.worktree-ars-base-1",
+     "output": "Ab"
+    },
+    {
+     "input": "E:/Document/Ars/Concordia-feature",
+     "output": "Cc"
+    },
+    {
+     "input": "E:/x/ars",
+     "output": "Ar"
+    },
+    {
+     "input": "E:/x/Ars-Base-2",
+     "output": "Ab"
+    },
+    {
+     "input": "",
+     "output": "Session"
+    },
+    {
+     "input": "/",
+     "output": "Session"
+    },
+    {
+     "input": "C:/somewhere/Else/",
+     "output": "Else"
+    },
+    {
+     "input": "Plain",
+     "output": "Plain"
+    },
+    {
+     "input": "E:/Ludus",
+     "output": "LD"
+    },
+    {
+     "input": "E:/x/ludus-",
+     "output": "LD"
+    }
+   ],
+   "codes_for_repos": [
+    {
+     "input": [
+      "E:/Document/Ars",
+      "E:/Document/Ars/Concordia",
+      "E:/Document/Ars/Lictor"
+     ],
+     "output": [
+      "Cc",
+      "Li"
+     ]
+    },
+    {
+     "input": [
+      "E:/Document/Ars"
+     ],
+     "output": [
+      "Ar"
+     ]
+    },
+    {
+     "input": [
+      "E:/Document/Ars/Lictor",
+      "E:/Document/Ars/Concordia",
+      "E:/Document/Ars/.wt-Lictor-fix"
+     ],
+     "output": [
+      "Li",
+      "Cc"
+     ]
+    },
+    {
+     "input": [
+      "nowhere"
+     ],
+     "output": []
+    },
+    {
+     "input": [],
+     "output": []
+    },
+    {
+     "input": [
+      "E:/Document/Ars",
+      "E:/x/ars"
+     ],
+     "output": [
+      "Ar"
+     ]
+    }
+   ],
+   "target_from_text": [
+    {
+     "title": "[Cc] fix",
+     "body": "",
+     "output": {
+      "code": "Cc",
+      "project": "Concordia",
+      "cwd": "E:/Document/Ars/Concordia"
+     }
+    },
+    {
+     "title": "Cc spawn fix",
+     "body": "",
+     "output": {
+      "code": "Cc",
+      "project": "Concordia",
+      "cwd": "E:/Document/Ars/Concordia"
+     }
+    },
+    {
+     "title": "cc spawn fix",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "[cc] spawn fix",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "fix in concordia",
+     "body": "",
+     "output": {
+      "code": "Cc",
+      "project": "Concordia",
+      "cwd": "E:/Document/Ars/Concordia"
+     }
+    },
+    {
+     "title": "xConcordia",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "Concordia_x",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "CONCORDIA!",
+     "body": "",
+     "output": {
+      "code": "Cc",
+      "project": "Concordia",
+      "cwd": "E:/Document/Ars/Concordia"
+     }
+    },
+    {
+     "title": "",
+     "body": "body mentions [Li]",
+     "output": {
+      "code": "Li",
+      "project": "Lictor",
+      "cwd": "E:/Document/Ars/Lictor"
+     }
+    },
+    {
+     "title": "[[Cc]",
+     "body": "",
+     "output": {
+      "code": "Cc",
+      "project": "Concordia",
+      "cwd": "E:/Document/Ars/Concordia"
+     }
+    },
+    {
+     "title": "[] [ Li ]",
+     "body": "",
+     "output": {
+      "code": "Li",
+      "project": "Lictor",
+      "cwd": "E:/Document/Ars/Lictor"
+     }
+    },
+    {
+     "title": "LDx",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "ALD",
+     "body": "",
+     "output": {
+      "code": "LD",
+      "project": "Ludus",
+      "cwd": "E:\\Ludus\\"
+     }
+    },
+    {
+     "title": "aLD",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "ars-base work",
+     "body": "",
+     "output": {
+      "code": "Ab",
+      "project": "Ars-Base",
+      "cwd": "E:/Document/Ars/Ars-Base"
+     }
+    },
+    {
+     "title": "Ars work",
+     "body": "",
+     "output": {
+      "code": "Ar",
+      "project": "Ars",
+      "cwd": "E:/Document/Ars"
+     }
+    },
+    {
+     "title": "nothing here",
+     "body": "",
+     "output": null
+    },
+    {
+     "title": "[Unknown] Lictor",
+     "body": "",
+     "output": {
+      "code": "Li",
+      "project": "Lictor",
+      "cwd": "E:/Document/Ars/Lictor"
+     }
+    },
+    {
+     "title": "日本語Li日本語",
+     "body": "",
+     "output": {
+      "code": "Li",
+      "project": "Lictor",
+      "cwd": "E:/Document/Ars/Lictor"
+     }
+    }
+   ]
+  },
+  "resolve_service_port": [
+   {
+    "service": {
+     "code": "a",
+     "port": 4240,
+     "catalog_snapshot": {
+      "port": 9999
+     }
+    },
+    "output": 4240
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": null,
+     "catalog_snapshot": {
+      "port": 4240
+     }
+    },
+    "output": 4240
+   },
+   {
+    "service": {
+     "code": "a",
+     "catalog_snapshot": {
+      "port": 4240
+     }
+    },
+    "output": 4240
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": 0,
+     "catalog_snapshot": {
+      "port": 70000
+     }
+    },
+    "output": null
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": 1.5,
+     "catalog_snapshot": null
+    },
+    "output": null
+   },
+   {
+    "service": {
+     "code": "a"
+    },
+    "output": null
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": 65535
+    },
+    "output": 65535
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": "80",
+     "catalog_snapshot": {
+      "port": 81
+     }
+    },
+    "output": 81
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": 4240
+    },
+    "output": 4240
+   },
+   {
+    "service": {
+     "code": "a",
+     "port": -1,
+     "catalog_snapshot": {
+      "port": 1
+     }
+    },
+    "output": 1
+   }
+  ],
+  "fallback_candidates": [
+   {
+    "input": {
+     "remembered": {
+      "port": 5001,
+      "at": 0
+     },
+     "declared": 4240,
+     "now": 10
+    },
+    "output": [
+     5001,
+     4240
+    ]
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 4240,
+      "at": 0
+     },
+     "declared": 4240,
+     "now": 10
+    },
+    "output": [
+     4240
+    ]
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 5001,
+      "at": 0
+     },
+     "declared": 4240,
+     "now": 1800001
+    },
+    "output": [
+     4240
+    ]
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 5001,
+      "at": 0
+     },
+     "declared": 4240,
+     "now": 1800000
+    },
+    "output": [
+     5001,
+     4240
+    ]
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 0,
+      "at": 0
+     },
+     "declared": 70000,
+     "now": 1
+    },
+    "output": []
+   },
+   {
+    "input": {
+     "remembered": null,
+     "declared": null,
+     "now": 1
+    },
+    "output": []
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 5001,
+      "at": 100
+     },
+     "declared": null,
+     "now": 50
+    },
+    "output": []
+   },
+   {
+    "input": {
+     "remembered": {
+      "port": 5001,
+      "at": 0
+     },
+     "declared": 4240,
+     "now": 10,
+     "ttlMs": 5
+    },
+    "output": [
+     4240
+    ]
+   }
+  ]
+ }
+}

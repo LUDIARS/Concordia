@@ -30,6 +30,8 @@ struct InteractionContext {
 struct InteractionReply {
 	std::string content;
 	bool ephemeral = true;
+	//埋め込み (Discord の embed の配列)。空なら送らない。埋め込みがあって content が空なら content を送らない
+	lapilli::Json embeds = lapilli::Json::array();
 };
 
 struct SlashCommand {

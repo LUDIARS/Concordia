@@ -7,6 +7,7 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "excubitor/client.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
@@ -22,6 +23,7 @@
 #include "shared/periodic.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
+#include "projects/registry.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
 #include "gen5/project_config.hpp"
@@ -122,6 +124,7 @@ int main() {
 	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
 	std::unique_ptr<staff::StaffRepository> staff_repo;
 	std::unique_ptr<nexus::AnswerRepository> answer_repo;
+	std::unique_ptr<projects::ProjectCodesRepository> project_codes;
 	//後で開く接続 (Discord の台帳) のために、同じ開き方を覚えておく
 	std::optional<std::string> kept_db_path;
 	lapilli::sqlite::OpenOptions kept_db_options;
@@ -142,6 +145,10 @@ int main() {
 			auto answer_db = lapilli::sqlite::Database::open(*db_path, db_options);
 			nexus::ensure_answer_schema(answer_db);
 			answer_repo = std::make_unique<nexus::AnswerRepository>(std::move(answer_db));
+			//project code の登録簿 (計画の決定 37、P7a)。TS 版と同じ project_codes・project_code_renames を読むだけ
+			auto project_db = lapilli::sqlite::Database::open(*db_path, db_options);
+			projects::ensure_project_codes_schema(project_db);
+			project_codes = std::make_unique<projects::ProjectCodesRepository>(std::move(project_db));
 			kept_db_path = *db_path;
 			kept_db_options = db_options;
 		} catch (const std::exception& error) {
@@ -163,7 +170,7 @@ int main() {
 			return 2;
 		}
 	}
-	const gen5::ExcubitorServices gen5_services(gen5::excubitor_base_url([&env](const char* name) { return env.get(name); }));
+	const gen5::ExcubitorServices gen5_services(excubitor::excubitor_base_url([&env](const char* name) { return env.get(name); }));
 	const gen5::UnavailableActio gen5_actio;
 	std::unique_ptr<gen5::StatusService> gen5_status;
 	if (gen5_store) {
@@ -278,6 +285,7 @@ int main() {
 	deps.hub_services = hub_config.services.size();
 	deps.cards = card_repo.get();
 	deps.staff.repo = staff_repo.get();
+	deps.project_codes.repo = project_codes.get();
 	deps.gen5 = gen5_status.get();
 	deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
 	if (federation_runtime) {
@@ -427,10 +435,10 @@ int main() {
 			std::cerr << "concordia: database: " << error.what() << "\n";
 			return 2;
 		}
-		const std::string excubitor = gen5::excubitor_base_url([&env](const char* name) { return env.get(name); });
+		const std::string excubitor_url = excubitor::excubitor_base_url([&env](const char* name) { return env.get(name); });
 		status_client = std::make_unique<service_status::StatusClient>(
-			[excubitor] {
-				return service_status::read_excubitor_mesh(excubitor,
+			[excubitor_url] {
+				return service_status::read_excubitor_mesh(excubitor_url,
 					[](const lapilli::http::ClientRequest& r) { return lapilli::http::fetch(r); });
 			},
 			shared::now_ms);
@@ -476,7 +484,9 @@ int main() {
 	std::unique_ptr<notify::DiscordGateway> gateway;
 	if (discord_notify && discord_notify->gateway) {
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
-		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat)};
+		const auto read_projects = notify::project_rows_reader(project_codes.get());
+		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat),
+			notify::projects_command(read_projects), notify::project_code_command(read_projects)};
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
 		notify::DiscordGatewayOptions options;
@@ -506,7 +516,7 @@ int main() {
 			};
 		}
 		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
-		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat" <<
+		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list" <<
 			(discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (chat_relay_runtime) {
 			auto* gw = gateway.get();

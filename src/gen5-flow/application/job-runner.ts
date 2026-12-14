@@ -21,7 +21,7 @@ interface Lane {
 export class Gen5JobRunner {
   private readonly controller = new AbortController();
   private readonly lanes: Lane[] = [
-    { kinds: ["proposal", "adoption"], batch: 5, busy: null },
+    { kinds: ["proposal", "adoption", "implement"], batch: 5, busy: null },
     { kinds: ["replay"], batch: 1, busy: null },
   ];
   private timer: ReturnType<typeof setInterval> | null = null;

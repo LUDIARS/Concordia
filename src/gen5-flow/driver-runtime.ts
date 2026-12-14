@@ -16,6 +16,8 @@ import type { ActioBinding } from "../taskflow/actio-binding.js";
 import type { ActioBindingScope } from "../taskflow/actio-binding-scope.js";
 import type { ActioTransport } from "../taskflow/actio-transport.js";
 import { Gen5AdoptionJob } from "./application/adoption-job.js";
+import { Gen5ImplementJob } from "./application/implement-job.js";
+import { SessionGen5ImplementLauncher } from "./adapters/implement-launcher.js";
 import { Gen5CalliopeRunner } from "./application/calliope-runner.js";
 import { Gen5Driver, type Gen5MergeReturnFact, type Gen5SubmittedReview } from "./application/driver.js";
 import { Gen5JobRunner } from "./application/job-runner.js";
@@ -26,7 +28,7 @@ import { ActioGen5TaskWriter } from "./adapters/actio-task-writer.js";
 import { gen5OneShotWriter, gen5SeparateAccountReady, readGen5CalliopeSkill } from "./adapters/calliope-one-shot.js";
 import { gen5PersonalOneShotWriter } from "./adapters/calliope-personal-one-shot.js";
 import { HttpGen5Conflux, type Gen5ConfluxTarget } from "./adapters/conflux-client.js";
-import { gen5CalliopePersonalProduct, type Gen5Mode } from "./domain/mode.js";
+import { gen5CalliopePersonalProduct, gen5ImplementPersonalProduct, type Gen5Mode } from "./domain/mode.js";
 import { SqlGen5JobStore } from "./adapters/job-store.js";
 import { ManagementEventWriter, ManagementStageLedger, toGen5ObservedEvent } from "./adapters/management-ledger.js";
 import { PraeformaGen5SpecSync } from "./adapters/praeforma-spec-sync.js";
@@ -72,6 +74,10 @@ export function createGen5DriverRuntime(input: {
   actioBindings: (scope?: ActioBindingScope) => Promise<readonly ActioBinding[]>;
   runText: (prompt: string, options: { tier?: OneShotTier; timeoutMs?: number }) => Promise<ClaudeRunResult>;
   separateAccountKeys: () => SeparateAccountKeyPresence;
+  /** Actio のタスクを実装させるセッションの指示を書き出す (起動時に渡すファイル)。 */
+  writePrompt: (prompt: string) => Promise<string>;
+  /** いまセッションを起こせるか (費用の停止中は false)。 */
+  canLaunchSession: () => boolean;
   /** 個人契約の claude CLI の起動先 (T9a の個人プロダクト gen5-calliope の実行に使う)。 */
   claudeLaunch: () => Promise<{ file: string; prefixArgs: readonly string[] }>;
   warn: (message: string, detail?: Record<string, unknown>) => void;
@@ -97,6 +103,11 @@ export function createGen5DriverRuntime(input: {
     uxSources: new FileGen5UxSources(),
     specs: new PraeformaGen5SpecSync(input.praeforma),
   });
+  const implement = new Gen5ImplementJob({
+    ledger, writer,
+    launcher: new SessionGen5ImplementLauncher({ writePrompt: input.writePrompt, canLaunch: input.canLaunchSession }),
+    personalProduct: gen5ImplementPersonalProduct(input.mode),
+  });
   const adoption = new Gen5AdoptionJob({ ledger, writer, actio: new ActioGen5TaskWriter(input.actioTransport, input.actioBindings) });
   const replay = new Gen5ReplayJob({ writer, launcher: new ProcessGen5ReplayLauncher() });
   const runner = new Gen5JobRunner({
@@ -104,6 +115,7 @@ export function createGen5DriverRuntime(input: {
     handlers: {
       proposal: (job, project) => proposal.run(job, project),
       adoption: (job, project) => adoption.run(job, project),
+      implement: (job, project) => implement.run(job, project),
       replay: (job, project, signal) => replay.run(job, project, signal),
     },
   });

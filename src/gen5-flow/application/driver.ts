@@ -12,10 +12,10 @@
  * 観測は 1 本の列で順に処理する (段階の読みと書きの間に別の観測を挟まない)。 失敗は運用ログに残し、 呼び手へ投げない
  * (記録を受け付けた側の処理を Gen5 の都合で失敗させない)。
  */
-import { gen5EventKey, gen5JobKey, mergeReturnOriginKey } from "../domain/driver-keys.js";
+import { gen5EventKey, gen5JobKey, mergeReturnOriginKey, type Gen5JobKind } from "../domain/driver-keys.js";
 import { gen5ReviewVerdictSummary, readGen5ReviewVerdict } from "../domain/review.js";
 import {
-  GEN5_PROPOSAL_KIND, GEN5_REVIEW_STARTED_KIND, GEN5_REVIEW_VERDICT_KIND, MERGE_RETURN_SOURCE,
+  CC_SOURCE, GEN5_ACTIO_TASK_KIND, GEN5_PROPOSAL_KIND, GEN5_REVIEW_STARTED_KIND, GEN5_REVIEW_VERDICT_KIND, MERGE_RETURN_SOURCE,
 } from "../domain/steps.js";
 import type { Gen5EventWriter, Gen5JobStore, Gen5ObservedEvent, Gen5ProjectDirectory } from "./driver-ports.js";
 import { gen5ProposalSummary } from "./proposal-job.js";
@@ -106,6 +106,9 @@ export class Gen5Driver {
       await this.addJob("proposal", project.code, event.event_key);
     } else if (key === "cf:adoption") {
       await this.addJob("adoption", project.code, event.event_key);
+    } else if (key === `${CC_SOURCE}:${GEN5_ACTIO_TASK_KIND}`) {
+      // Cc が Actio に作ったタスクは Cc が実装させる (D21・D28、 CC-GEN5-DRIVE-09)。
+      await this.addJob("implement", project.code, event.event_key);
     }
   }
 
@@ -132,7 +135,7 @@ export class Gen5Driver {
     });
   }
 
-  private async addJob(kind: "proposal" | "adoption" | "replay", projectCode: string, originKey: string, payload?: string): Promise<void> {
+  private async addJob(kind: Gen5JobKind, projectCode: string, originKey: string, payload?: string): Promise<void> {
     const created = await this.deps.jobs.enqueue({
       key: gen5JobKey(kind, originKey), kind, project_code: projectCode, origin_key: originKey, payload: payload ?? null,
     }, this.deps.now());

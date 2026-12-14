@@ -16,7 +16,7 @@ export function gen5EventKey(kind: string, originKey: string, suffix?: string): 
   return `${CC_SOURCE}:${kind}:${gen5Digest(originKey)}${suffix ? `:${gen5Digest(suffix)}` : ""}`;
 }
 
-export type Gen5JobKind = "proposal" | "adoption" | "replay";
+export type Gen5JobKind = "proposal" | "adoption" | "implement" | "replay";
 
 /** 永続ジョブのキー。 元の event_key (または受付台帳の観測キー) から決まる。 */
 export function gen5JobKey(kind: Gen5JobKind, originKey: string): string {

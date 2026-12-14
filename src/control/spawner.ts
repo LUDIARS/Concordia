@@ -61,6 +61,11 @@ export interface SpawnRequest {
    * (spec/feature/personal-contract-auto-stop.md)。
    */
   origin: LaunchOrigin;
+  /**
+   * Internal only: 個人プロダクトの名前 (launch-origin.ts の PERSONAL_PRODUCT_LAUNCHES)。一覧にある名前なら
+   * `self-automation` でも個人契約で起動する。HTTP / env からは受け取らない。
+   */
+  personalProduct?: string | null;
   args?: string[];
   cwd?: string;
   /**
@@ -862,7 +867,7 @@ function spawnMacTerminalSession(req: SpawnRequest, launcher: string[]): SpawnRe
 
 export async function spawnSession(req: SpawnRequest): Promise<SpawnResult> {
   // 起点は必須。型をすり抜けた未指定 (JS からの呼び出し・古い記録) は other として断る (fail-closed)。
-  const refusal = personalContractLaunchRefusal(req.origin ?? "other");
+  const refusal = personalContractLaunchRefusal(req.origin ?? "other", req.personalProduct);
   if (refusal) return { ok: false, error: refusal };
   const isHeadless = HEADLESS_SPAWN_PROVIDERS.has(req.provider);
   if (!isHeadless && !isInteractiveSpawnPlatformSupported()) {

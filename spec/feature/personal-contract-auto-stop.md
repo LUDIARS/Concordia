@@ -177,13 +177,15 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 
 持ち主が「自分の用途の処理」と決めた起動だけを、名前で `PERSONAL_PRODUCT_LAUNCHES` (`src/personal-contract/launch-origin.ts`) に載せる。
 `decidePersonalContractRoute` は `personalProduct` がこの一覧にあり、起点が `self-automation` のときに `personal` を返す (別アカウントより先に選ぶ)。
-`other` (他人・組織・連合・Cc 自身の推論) は一覧にあっても断る。既存の委託・セッション・inject の関所 (`personalContractLaunchRefusal` など) は変えない。
+`other` (他人・組織・連合・Cc 自身の推論) は一覧にあっても断る。委託・inject の関所は変えない。セッションの起動 (`spawnSession`) は Cc 内部の起動に限って名乗り (`SpawnRequest.personalProduct`、HTTP からは渡せない) を `personalContractLaunchRefusal` へ渡し、一覧にある名前だけ通す。
 
 | 名前 | 起動 | 決定 |
 |---|---|---|
 | `gen5-calliope` | Gen5 ループの Calliope のスキル (振り分け・潮流の開閉・仕様の同期) を個人ログインの `claude -p` で 1 回走らせる (ツール無し、[gen5-flow-driver](gen5-flow-driver.md)) | neco 2026-12-13「カリオペの実行は個人プロダクトとして OK」 |
 
 足すときは持ち主の決定をこの表に書き、純関数のテスト (`launch-origin.test.ts`) の一覧の固定も一緒に直す。
+
+承認待ち: `gen5-implement` (Gen5 ループで Cc が Actio のタスクを実装させる対話セッション、ソロモード。[gen5-flow-driver](gen5-flow-driver.md) CC-GEN5-DRIVE-09)。名乗りは配線済みで、一覧に無い間は断る。
 
 ## 技術相談の扱い
 

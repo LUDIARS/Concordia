@@ -27,3 +27,12 @@ export function parseGen5Mode(value: string | undefined): Gen5Mode {
 export function gen5CalliopePersonalProduct(mode: Gen5Mode): PersonalProductLaunch | null {
   return mode === "solo" ? "gen5-calliope" : null;
 }
+
+/**
+ * Actio のタスクを Cc が実装するセッション (ステップ 7、 D21・D28) が T9a に名乗る名前。組織モードでは名乗らない。
+ * 名乗っても、個人プロダクトの一覧 (PERSONAL_PRODUCT_LAUNCHES) に持ち主の決定で載るまでは T9a が断る。
+ */
+export const GEN5_IMPLEMENT_PERSONAL_PRODUCT = "gen5-implement";
+export function gen5ImplementPersonalProduct(mode: Gen5Mode): string | null {
+  return mode === "solo" ? GEN5_IMPLEMENT_PERSONAL_PRODUCT : null;
+}

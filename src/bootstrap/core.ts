@@ -2909,6 +2909,8 @@ export async function startBackend(): Promise<BackendHandle> {
     actioBindings,
     runText: runAvailableText,
     claudeLaunch,
+    writePrompt: (prompt) => delegationService.writeAdHocPrompt(prompt),
+    canLaunchSession: () => !isCostBlocked(),
     separateAccountKeys: separateAccountKeyPresence,
     warn: (message, detail) => gen5Log.warn(detail ?? {}, message),
   });

@@ -28,6 +28,7 @@ export const GEN5_PROPOSAL_KIND = "gen5-proposal";
 export const GEN5_TRIAGE_KIND = "gen5-triage";
 export const GEN5_RELAYED_KIND = "gen5-relayed";
 export const GEN5_ACTIO_TASK_KIND = "gen5-actio-task";
+export const GEN5_IMPLEMENT_STARTED_KIND = "gen5-implement-started";
 export const GEN5_REVIEW_STARTED_KIND = "gen5-review-started";
 export const GEN5_REVIEW_VERDICT_KIND = "gen5-review-verdict";
 export const GEN5_REPLAY_STARTED_KIND = "gen5-replay-started";
@@ -45,7 +46,7 @@ export const GEN5_STEPS: readonly Gen5StepDefinition[] = [
     signals: [cc(GEN5_RELAYED_KIND), "cf:tide-closed", "cf:build", "cf:playtest", "cf:adoption"], stalledAfterMinutes: 1440 },
   { id: 6, name: "スプリント自走", owner: "Actio", signals: [cc(GEN5_ACTIO_TASK_KIND), "terpsichore:sprint-decision"], stalledAfterMinutes: 2880 },
   { id: 7, name: "実装・審査・取り込み", owner: "Cc セッション → Anatomia・Augur → Revisor",
-    signals: [cc(GEN5_REVIEW_STARTED_KIND), cc(GEN5_REVIEW_VERDICT_KIND)], stalledAfterMinutes: 1440 },
+    signals: [cc(GEN5_IMPLEMENT_STARTED_KIND), cc(GEN5_REVIEW_STARTED_KIND), cc(GEN5_REVIEW_VERDICT_KIND)], stalledAfterMinutes: 1440 },
   { id: 8, name: "再試遊", owner: "Revisor マージ → Ingenium",
     signals: [MERGE_OBSERVED_SIGNAL, MERGE_QUEUED_SIGNAL, cc(GEN5_REPLAY_STARTED_KIND)], stalledAfterMinutes: 1440 },
 ];

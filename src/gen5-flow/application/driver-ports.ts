@@ -145,6 +145,25 @@ export interface Gen5ActioTaskWriter {
   create(project: Gen5EnabledProject, input: { sourceRef: string; title: string; description: string }): Promise<Gen5ActioTaskResult>;
 }
 
+/** Actio のタスクを Cc が実装させるセッションの起動 (ステップ 7、 D21・D28)。 */
+export interface Gen5ImplementRequest {
+  /** 作業ブランチ (再起動しても同じ元の記録からは同じ名前)。 */
+  branch: string;
+  /** 起動時に渡す指示 (タスクの中身と手順)。 */
+  prompt: string;
+  /** T9a に名乗る個人プロダクトの名前 (ソロモード)。 組織モードは null。 */
+  personalProduct: string | null;
+}
+
+export type Gen5ImplementLaunchResult =
+  | { ok: true; branch: string }
+  /** refused: T9a が断った (個人ログインへ落とさない)。 unavailable: 起動できなかった (再試行する)。 invalid: 設定が足りない。 */
+  | { ok: false; kind: "refused" | "unavailable" | "invalid"; reason: string };
+
+export interface Gen5ImplementLauncher {
+  launch(project: Gen5EnabledProject, request: Gen5ImplementRequest): Promise<Gen5ImplementLaunchResult>;
+}
+
 export interface Gen5ReplayOutcome {
   exitCode: number | null;
   timedOut: boolean;

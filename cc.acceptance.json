@@ -6341,5 +6341,8 @@
     ,{"source":"src/gen5-flow/adapters/replay-launcher.ts","tests":["src/gen5-flow/application/replay-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
     ,{"source":"src/gen5-flow/driver-runtime.ts","tests":["src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
     ,{"source":"src/db/gen5-jobs-migration.ts","tests":["src/db/migration-ledger.test.ts","src/gen5-flow/adapters/job-store.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/application/implement-job.ts","tests":["src/gen5-flow/application/implement-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/gen5-flow/adapters/implement-launcher.ts","tests":["src/gen5-flow/adapters/implement-launcher.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/db/gen5-jobs-implement-migration.ts","tests":["src/db/migration-ledger.test.ts","src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
   ]
 }

@@ -83,7 +83,13 @@ describe("個人プロダクト (neco 決定 2026-12-13)", () => {
       .toMatchObject({ route: "refused" });
   });
 
-  it("個人ログインでしか起動できない既存の呼び出し側 (委託・セッション) の判定は変わらない", () => {
+  it("個人ログインでしか起動できない呼び出し側は、名乗りが無ければ従来どおり断る", () => {
     expect(personalContractLaunchRefusal("self-automation")).toContain(PERSONAL_CONTRACT_REFUSED);
+  });
+
+  it("セッションの起動も名乗りを判定に渡す: 一覧にある名前だけ通し、 Gen5 の実装 (gen5-implement) は持ち主の承認まで断る", () => {
+    expect(personalContractLaunchRefusal("self-automation", "gen5-calliope")).toBeNull();
+    expect(personalContractLaunchRefusal("self-automation", "gen5-implement")).toContain(PERSONAL_CONTRACT_REFUSED);
+    expect(personalContractLaunchRefusal("other", "gen5-calliope")).toContain(PERSONAL_CONTRACT_REFUSED);
   });
 });

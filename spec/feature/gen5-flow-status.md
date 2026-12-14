@@ -40,7 +40,7 @@ Cc の保存値で確かめた (下の「確かめた事実」)。
 | 4 | 改善の提案 | AI | `di:improvement_proposal`、`cc:gen5-proposal`、`cc:gen5-triage` | 720 |
 | 5 | 試作の流れ管理 | Conflux | `cc:gen5-relayed`、`cf:tide-closed`、`cf:build`、`cf:playtest`、`cf:adoption` | 1440 |
 | 6 | スプリント自走 | Actio | `cc:gen5-actio-task`、`terpsichore:sprint-decision` | 2880 |
-| 7 | 実装・審査・取り込み | Cc セッション → Anatomia・Augur → Revisor | `cc:gen5-review-started`、`cc:gen5-review-verdict` | 1440 |
+| 7 | 実装・審査・取り込み | Cc セッション → Anatomia・Augur → Revisor | `cc:gen5-implement-started`、`cc:gen5-review-started`、`cc:gen5-review-verdict` | 1440 |
 | 8 | 再試遊 | Revisor マージ → Ingenium | `merge-return:observed`、`merge-return:queued`、`cc:gen5-replay-started` | 1440 |
 
 この表は #248 の版から変えた ([送り手の仕様](gen5-flow-driver.md) の「#248 からの差分」)。`cc:gen5-stage` と `cc:gen5-cycle` は

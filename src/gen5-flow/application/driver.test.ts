@@ -119,4 +119,21 @@ describe("Gen5Driver (契約 C2・CC-GEN5-DRIVE-02)", () => {
     expect((await t.cc("gen5-review-verdict")).map((row) => row.summary)).toEqual(["MELPOT/ICEUnityProjects#3: マージ不可 (要対応)"]);
     expect((await t.cc("gen5-stage")).map((row) => row.summary)).toEqual(["なし→7"]);
   });
+
+  it("Cc が作った Actio のタスク (cc:gen5-actio-task) から実装のジョブを作る (D28・CC-GEN5-DRIVE-09)", async () => {
+    const t = setup();
+    // cc:* は Cc だけが積む (採用のジョブの記録) ので、 観測を直接渡す。
+    const observed = (event_key: string, kind: string, project_code: string, source = "cc") =>
+      t.driver.onEvent({ event_key, source, kind, project_code, target_key: "variant/1", origin: "system", summary: "Actio にタスクを作りました (t-1): x", ref_url: null });
+    observed("cc:gen5-actio-task:a", "gen5-actio-task", "ICE");
+    observed("cc:gen5-actio-task:a", "gen5-actio-task", "ICE");
+    observed("cc:gen5-actio-task:b", "gen5-actio-task", "Ai");
+    observed("at:task_created:1", "task_created", "ICE", "at");
+    await t.settle();
+    const jobs = await t.store.due(["implement"], Number.MAX_SAFE_INTEGER, 10);
+    expect(t.warn.mock.calls).toEqual([]);
+    expect(jobs.map((job) => job.project_code)).toEqual(["ICE"]);
+    expect(jobs[0]!.origin_key).toBe("cc:gen5-actio-task:a");
+    expect(t.wake).toHaveBeenCalledTimes(1);
+  });
 });

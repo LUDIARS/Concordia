@@ -78,8 +78,9 @@ export const LAUNCH_ORIGIN_METADATA_KEY = "launch_origin";
  */
 export function personalContractLaunchRefusal(
   origin: LaunchOrigin | null | undefined,
+  personalProduct?: string | null,
 ): string | null {
-  const decision = decidePersonalContractRoute({ origin, separateAccountRoute: SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED });
+  const decision = decidePersonalContractRoute({ origin, separateAccountRoute: SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED, personalProduct });
   if (decision.route === "personal") return null;
   if (decision.route === "refused") return decision.reason;
   // 別アカウントの経路が配線済みでも、この呼び出し側は個人ログインでしか起動できないので断る。

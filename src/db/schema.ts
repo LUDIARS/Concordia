@@ -43,8 +43,9 @@ import { firstUseTablesMigration } from "./first-use-tables-migration.js";
 import { autoLoopRegressionsMigration } from "./auto-loop-regressions-migration.js";
 import { actioChecksheetMigration } from "./actio-checksheet-migration.js";
 import { gen5JobsMigration } from "./gen5-jobs-migration.js";
+import { gen5JobsImplementMigration } from "./gen5-jobs-implement-migration.js";
 
-export const SCHEMA_VERSION = 185;
+export const SCHEMA_VERSION = 186;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3978,6 +3979,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   autoLoopRegressionsMigration,
   actioChecksheetMigration,
   gen5JobsMigration,
+  gen5JobsImplementMigration,
 ];
 
 /**

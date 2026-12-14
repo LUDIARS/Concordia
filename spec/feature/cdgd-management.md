@@ -207,6 +207,8 @@ Cc が共有の遮断状態・設定・開始と結果の履歴を SQLite に保
 - `GET /circuit-breaker` で状態を参照できる。`/trip` は手動遮断、`/reset` は明示解除、`PATCH /config` は
   `consecutive_failures`、`target_oscillation`、`concurrency_limit`、`trigger_rate_limit`、`cooldown_ms` の変更に使う。
   OPEN 時の check は 409 `circuit_breaker_open`。完了済みの実行結果は保持し、同じ `run_id` の再送で集計し直さない。
+- 状態確認だけの check: `source` が `actio_sprint` (Actio の自律スプリント、D28 の例外経路) で `run_id`・`project_code`・`target_key` の
+  どれも無い本文は、実行を受け付けず数えずに、CLOSED なら 200、OPEN なら 409 `circuit_breaker_open` を遮断状態と一緒に返す。
 - 既定の `cooldown_ms=null` は明示解除まで停止。クールダウンは次の状態確認時に適用する。解除で連続失敗・短期の
   開始集計をリセットし、実行中の枠や未配達の遮断通知は保持する。コスト上限や同時数は次の開始判定でも確認する。
 - CLOSED から OPEN への遷移を管制チャンネルに通知する。理由・既知の対象・セッション直リンクをメンションなしで送り、

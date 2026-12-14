@@ -29,6 +29,12 @@ export function autonomousLoopRouter(service: CircuitBreakerService): Hono {
   app.get(PATH, async (c) => c.json({ breaker: await service.snapshot() }));
   app.post(`${PATH}/check`, async (c) => {
     const body = await readObject(c);
+    // Actio の自律スプリント (D21 の例外の経路) は run を持たずに状態だけを問い合わせる ({source:"actio_sprint"})。
+    // run の開始は記録せず、 遮断中なら 409、 それ以外は 200 を返す (Actio の breaker.ts と同じ読み方)。
+    if (isStatusProbe(body)) {
+      const breaker = await service.snapshot();
+      return breaker.status === "OPEN" ? c.json({ breaker, error: "circuit_breaker_open" }, 409) : c.json({ breaker });
+    }
     const result = await service.check(requireKey(body.run_id, "run_id"), readTarget(body));
     if ("error" in result) return c.json(result, 409);
     if (result.breaker.status === "OPEN") return c.json({ ...result, error: "circuit_breaker_open" }, 409);
@@ -60,6 +66,13 @@ async function readObject(c: Context, allowEmpty = false): Promise<Record<string
     throw new ManagementInputError("invalid_body", "JSON object が必要です");
   }
   return parsed as Record<string, unknown>;
+}
+
+/** 状態だけの問い合わせ: source が actio_sprint で、 run の項目を持たない。 */
+export const BREAKER_STATUS_PROBE_SOURCES = ["actio_sprint"] as const;
+function isStatusProbe(body: Record<string, unknown>): boolean {
+  return (BREAKER_STATUS_PROBE_SOURCES as readonly unknown[]).includes(body.source)
+    && body.run_id === undefined && body.project_code === undefined && body.target_key === undefined;
 }
 
 function readTarget(body: Record<string, unknown>): BreakerTarget {

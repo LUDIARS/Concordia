@@ -2988,7 +2988,7 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   "created_at" bigint NOT NULL,
   "updated_at" bigint NOT NULL,
   PRIMARY KEY ("key"),
-  CHECK (kind IN ('proposal', 'adoption', 'replay')),
+  CHECK (kind IN ('proposal', 'adoption', 'implement', 'replay')),
   CHECK (state IN ('pending', 'running', 'done', 'failed'))
 )`,
   `CREATE INDEX "idx_sessions_repo_path_active" ON "sessions" ("repo_path", "status")`,

@@ -22,7 +22,7 @@ Officina はこの流れの対象外 (参照しない)。
 | 段階の記録 | `cc:gen5-stage`。直前の段階と違うステップのシグナルが入ったときに積む。summary は `<前>→<後>` (前が無ければ `なし`) |
 | 周回の記録 | `cc:gen5-cycle`。summary は `周回 <n> を開始 (<前>→1)` |
 | 送り手 | Cc が自分で起こす振り分け・中継・タスク作成・再試遊の起動 (契約 C2) |
-| ジョブ | 送り手の永続の仕事 (`gen5_jobs`、migration 185)。キーは元の出来事から決まる |
+| ジョブ | 送り手の永続の仕事 (`gen5_jobs`、migration 185、`implement` は 186)。キーは元の出来事から決まる |
 
 ## 運用モード (CC-GEN5-DRIVE-00)
 
@@ -80,9 +80,9 @@ ICE の例:
 
 ## 永続ジョブ (CC-GEN5-DRIVE-03)
 
-- 表 `gen5_jobs` (migration 185): `key` (主キー、`<kind>:<元のキーの digest>`)、`kind` (`proposal` / `adoption` / `replay`)、
+- 表 `gen5_jobs` (migration 185、186 で `implement` を追加): `key` (主キー、`<kind>:<元のキーの digest>`)、`kind` (`proposal` / `adoption` / `implement` / `replay`)、
   `state` (`pending` / `running` / `done` / `failed`)、`attempts`、`next_attempt_at`、`payload` (途中の結果)、`last_error`。
-- 走らせ手 (`application/job-runner.ts`) は 2 本の列で回す: 振り分け・中継・Actio と、再試遊 (同時 1 本)。5 秒ごと、積んだときにも起こす。
+- 走らせ手 (`application/job-runner.ts`) は 2 本の列で回す: 振り分け・中継・Actio・実装の起動と、再試遊 (同時 1 本)。5 秒ごと、積んだときにも起こす。
 - 取り出しは `pending → running` の条件付き更新。起動時に前のプロセスが `running` で残したものは `pending` に戻し attempts を 1 足す。
 - 設定から外したプロジェクトのジョブは走らせずに `failed` で閉じる。
 
@@ -147,6 +147,28 @@ ICE の例:
   `sourceRef: gen5-adoption-<digest>`、executorType ai) で作り、`cc:gen5-actio-task` を積む。
 - binding が無い・決まらない・4xx は `cc:gen5-actio-task-failed` に理由を積んで終える (止まらない)。届かないときは最大 10 回再試行。
 
+## Actio のタスクを Cc が実装させる (CC-GEN5-DRIVE-09)
+
+指示書 D21 (Cc が各サービスの緩衝材で、自動化の主体。サービス同士は直接受け渡さない) と D28 (ステップ 5〜7 の受け渡しを Cc 経由にする) による。
+決定: neco 2026-12-13「Actio に登録されたタスクを Cc がなおす」。
+
+- `cc:gen5-actio-task` (CC-GEN5-DRIVE-05 で Cc が積んだもの) を観測したら `implement` ジョブを作る (キーは元の記録から決まる。同じ記録で 2 つ作らない)。
+- ジョブは元の記録の summary から Actio のタスク ID を読み、作業ブランチ `gen5/implement-<digest 12 桁>` を決め、
+  プロジェクトの本体 checkout (`repo_path`) からローカル main 起点の作業ツリーを作って Cc のセッションを起こす (`spawnSession`、起点 `self-automation`、
+  委託の保留記録 `callName: "gen5-implement"` で起動時の依頼文を渡す)。起こせたら `cc:gen5-implement-started` (ステップ 7) を積む。
+- 依頼文はセッションに「ローカル PR は Cc の手順で Revisor へ出す (Revisor の CLI で直接出さない)」と伝える。Cc を通った提出は
+  CC-GEN5-DRIVE-06 の `cc:gen5-review-started` になり、審査の終局通知 (`cc:gen5-review-verdict`) は同じセッションへ届くので、不可ならセッションが直す。
+- 起動は T9a を通す。名乗り (`personalProduct`) は運用モードで決まる: ソロは `gen5-implement`、組織は無し。
+  **`gen5-implement` はまだ `PERSONAL_PRODUCT_LAUNCHES` に無い (持ち主の承認待ち)。** 承認されるまでは、ソロでも組織でも T9a が断り、
+  理由を `cc:gen5-implement-refused` に積んで終える (個人ログインへ落とさない。ループは止めない。再試行しない)。
+  組織モードは別アカウントの対話セッションの経路 (`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED`) が配線されるまで同じく断る。
+  T9a の判定は作業ツリーを作る前に行う (断られる起動のために作業ツリーを残さない)。
+- 本体 checkout が登録に無い・作業ツリーを作れない (同名のブランチがあるなど) は `cc:gen5-implement-failed` に理由を積んで終える。
+  費用の停止中・セッションの起動失敗は最大 5 回再試行し、尽きたら `cc:gen5-implement-failed` を積む。
+- 例外 (D28): Actio が自分でタスクを引いて実装する経路 (自律スプリント・dots の claim) は Cc を通さないまま残す。Cc が作るタスクには
+  スプリントを付けないので、自律スプリントには載らない (同じタスクを 2 か所で実装しない)。自律スプリントの開始前の遮断器の確認は
+  `POST /v1/autonomous-loop/circuit-breaker/check` に `{ "source": "actio_sprint" }` だけを送る状態確認として受け付ける (CC-MGMT-09)。
+
 ## 審査中 (7) とマージ後 (8) の区別 (CC-GEN5-DRIVE-06)
 
 - Revisor へローカル PR を提出した (`submitSessionLocalPr` の `onReviewSubmitted`、提出・再提出で PR が open のとき) とき、
@@ -180,7 +202,7 @@ ICE の例:
 | 2 シグナル | `vo:playtest-judgment` ほか | 先頭に `ig:feedback-stacked` を追加 |
 | 4 シグナル | `di:improvement_proposal`、`cc:gen5-proposal` | `cc:gen5-triage` を追加 |
 | 5 シグナル | `cf:build`、`cf:playtest`、`cf:adoption` | `cc:gen5-relayed`、`cf:tide-closed` を追加 |
-| 7 シグナル | `merge-return:observed` | `cc:gen5-review-started`、`cc:gen5-review-verdict` (`merge-return:observed` は 8 へ) |
+| 7 シグナル | `merge-return:observed` | `cc:gen5-implement-started`、`cc:gen5-review-started`、`cc:gen5-review-verdict` (`merge-return:observed` は 8 へ) |
 | 8 シグナル | `merge-return:queued` | `merge-return:observed`、`merge-return:queued`、`cc:gen5-replay-started` |
 | サービス | ingenium 1,8 / concordia 4,7 | ingenium 1,2,8 / concordia 4,7,8 |
 | C1 | — | `cycle` を追加 |
@@ -205,12 +227,12 @@ ICE の例:
 | 入口 (観測の振り分け) | `src/gen5-flow/application/driver.ts` |
 | 段階と周回を積む | `src/gen5-flow/application/stage-tracker.ts` |
 | ジョブの走らせ手・結果 | `src/gen5-flow/application/job-runner.ts`、`job-outcome.ts` |
-| 振り分け〜中継 / Actio / 再試遊 | `application/proposal-job.ts`、`adoption-job.ts`、`replay-job.ts` |
+| 振り分け〜中継 / Actio / 実装の起動 / 再試遊 | `application/proposal-job.ts`、`adoption-job.ts`、`implement-job.ts`、`replay-job.ts` |
 | T9a を通した Calliope の起動 | `src/gen5-flow/application/calliope-runner.ts` |
 | 口 | `src/gen5-flow/application/driver-ports.ts` |
-| アダプタ | `adapters/job-store.ts`、`management-ledger.ts`、`project-directory.ts`、`conflux-client.ts`、`calliope-one-shot.ts`、`ux-sources.ts`、`praeforma-spec-sync.ts`、`actio-task-writer.ts`、`replay-launcher.ts` |
+| アダプタ | `adapters/job-store.ts`、`management-ledger.ts`、`project-directory.ts`、`conflux-client.ts`、`calliope-one-shot.ts`、`ux-sources.ts`、`praeforma-spec-sync.ts`、`actio-task-writer.ts`、`implement-launcher.ts`、`replay-launcher.ts` |
 | 組み立て | `src/gen5-flow/driver-runtime.ts`、配線 `src/bootstrap/core.ts` |
-| 表 | `src/db/gen5-jobs-migration.ts` (版 185)、Postgres の baseline |
+| 表 | `src/db/gen5-jobs-migration.ts` (版 185)、`gen5-jobs-implement-migration.ts` (版 186)、Postgres の baseline |
 | 変更列の購読と内部記録 | `src/management/service.ts` (`onEventRecorded`、`recordInternalEvent`)、`repository.ts` (`latestEventOfKind`) |
 | 受付台帳の知らせ・ingenium | `src/conflux/merge-return-service.ts`、`config.ts`、`runtime.ts` |
 

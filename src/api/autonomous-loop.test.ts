@@ -46,4 +46,17 @@ describe("autonomous loop breaker HTTP boundary", () => {
     expect(await result.json()).toMatchObject({ breaker: { status: "OPEN", reason: "consecutive_failures", target: { session_id: "sess-x" } } });
     expect((await call("POST", "/failure", { run_id: "absent" })).status).toBe(404);
   });
+
+  it("Actio の自律スプリントの状態確認 (source のみ) は実行を数えずに開閉だけ返す (D28 の例外経路)", async () => {
+    const call = appFixture();
+    const probe = { source: "actio_sprint" };
+    expect((await call("POST", "/check", probe)).status).toBe(200);
+    expect(await (await call("GET")).json()).toMatchObject({ breaker: { status: "CLOSED" } });
+    await call("POST", "/trip");
+    const blocked = await call("POST", "/check", probe);
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: "circuit_breaker_open", breaker: { status: "OPEN" } });
+    // 実行の識別子がついたもの・知らない source は従来どおりの検査に回る。
+    expect((await call("POST", "/check", { source: "other" })).status).not.toBe(200);
+  });
 });

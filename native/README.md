@@ -23,6 +23,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_HOST` / `CONCORDIA_PORT` | 口の場所 (既定 `127.0.0.1:11111`)。loopback だけ |
 | `CONCORDIA_HUB_CONFIG` | Hub が読むサービスの一覧 (JSON)。形は `src/hub/hub_config.hpp` |
 | `CONCORDIA_DB_PATH` | 管制カードの SQLite のファイル。無ければ Hub のカードはメモリだけ。本番の入れ替えまで本番の DB を指さない |
+| `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態でサービスを読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
 
 本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。
@@ -33,4 +34,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/hub/services`
 - `POST /v1/hub/notify` (`x-hub-token` が要る)
 - `GET /v1/control/cards?state=open|closed|all|discarded` (読むだけ。TS 版と同じ形。DB が無ければ 503)
-- `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。源をつなぐ P3b までは 503 `gen5_unavailable`)
+- `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。`CONCORDIA_DB_PATH` が無いと 503 `gen5_unavailable`。Actio のタスクは P4 まで `actio_unavailable` のエラーで返る。混んだら 503 `busy`)

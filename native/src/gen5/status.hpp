@@ -83,7 +83,7 @@ struct ServiceView {
 
 struct ExcubitorService {
 	std::string code;
-	std::string name;
+	std::optional<std::string> name;
 	std::string state;
 };
 

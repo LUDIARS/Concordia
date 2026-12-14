@@ -6,7 +6,11 @@
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
 #include "control_cards/schema.hpp"
+#include "gen5/excubitor_services.hpp"
+#include "gen5/sqlite_sources.hpp"
+#include "gen5/status_service.hpp"
 #include "http/routes.hpp"
+#include "http/slow_lane.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_card_sink.hpp"
 #include "hub/hub_config.hpp"
@@ -74,6 +78,34 @@ int main() {
 	} else {
 		std::cerr << "concordia: CONCORDIA_DB_PATH is not set; hub cards are kept in memory only\n";
 	}
+	//Gen5 の状態 (読むだけ)。管制カードとは別の、読むだけの接続で同じファイルを読む
+	std::unique_ptr<gen5::SqliteGen5Store> gen5_store;
+	if (const auto db_path = env.get("CONCORDIA_DB_PATH")) {
+		try {
+			lapilli::sqlite::OpenOptions read_options;
+			read_options.read_only = true;
+			gen5_store = std::make_unique<gen5::SqliteGen5Store>(lapilli::sqlite::Database::open(*db_path, read_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (gen5 reader): " << error.what() << "\n";
+			return 2;
+		}
+	}
+	const gen5::ExcubitorServices gen5_services(gen5::excubitor_base_url([&env](const char* name) { return env.get(name); }));
+	const gen5::UnavailableActio gen5_actio;
+	std::unique_ptr<gen5::StatusService> gen5_status;
+	if (gen5_store) {
+		gen5::StatusDeps gen5_deps;
+		gen5_deps.projects = gen5_store.get();
+		gen5_deps.signals = gen5_store.get();
+		gen5_deps.services = &gen5_services;
+		gen5_deps.actio = &gen5_actio;
+		gen5_deps.now = shared::now_ms;
+		gen5_deps.warn = [](const char* source, gen5::SourceErrorCode code) {
+			std::cerr << "concordia: gen5 source " << source << " failed (" << gen5::source_error_code_name(code) << ")\n";
+		};
+		gen5_status = std::make_unique<gen5::StatusService>(std::move(gen5_deps));
+	}
+
 	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	hub::NullCardSink null_cards;
 	std::unique_ptr<hub::DbCardSink> db_cards;
@@ -108,13 +140,18 @@ int main() {
 	deps.notify_tokens = std::move(notify_tokens);
 	deps.hub_services = hub_config.services.size();
 	deps.cards = card_repo.get();
+	deps.gen5 = gen5_status.get();
 	const http::Routes routes(std::move(deps));
+	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
+	http::SlowLane lane(2, 16);
 
 	lapilli::http::ServerOptions options;
 	options.host = host;
 	options.port = static_cast<std::uint16_t>(port);
-	lapilli::http::Server server(options, lapilli::http::synchronous(
-		[&routes](const lapilli::http::ServerRequest& request) { return routes.handle(request); }));
+	options.limits.handler_timeout = std::chrono::milliseconds(30000);
+	lapilli::http::Server server(options, http::lane_handler(
+		[&routes](const lapilli::http::ServerRequest& request) { return routes.handle(request); },
+		[](const std::string& path) { return path.rfind("/v1/gen5/", 0) == 0; }, lane));
 	try {
 		const auto bound = server.listen();
 		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode) << ")\n";
@@ -126,5 +163,6 @@ int main() {
 	reader.start();
 	server.run();
 	reader.stop();
+	lane.stop();
 	return 0;
 }

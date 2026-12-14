@@ -78,6 +78,14 @@ public:
 	virtual ActioTasks open_tasks(const std::string& project_code, const std::string& project_name) const = 0;
 };
 
+//Actio の読み取り (Actio の認証と紐付け) は P4 で C++ 版に入る。それまでは読めないと答える (空の成功にしない)
+class UnavailableActio final : public ActioTaskSource {
+public:
+	ActioTasks open_tasks(const std::string&, const std::string&) const override {
+		throw SourceFailure(SourceErrorCode::ActioUnavailable, "Actio の読み取りはまだ C++ 版にありません");
+	}
+};
+
 struct ProjectStatus {
 	std::string project_code;
 	std::int64_t generated_at = 0;

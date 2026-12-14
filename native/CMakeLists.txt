@@ -59,11 +59,14 @@ add_library(concordia_core STATIC
 	src/gen5/keys.cpp
 	src/gen5/status_service.cpp
 	src/gen5/status_json.cpp
+	src/gen5/sqlite_sources.cpp
+	src/gen5/excubitor_services.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
 	src/service_status/projection.cpp
 	src/http/routes.cpp
+	src/http/slow_lane.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -96,6 +99,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		gen5_cycle
 		gen5_review
 		gen5_service
+		gen5_sources
+		slow_lane
 		mesh
 		projection
 		routes

@@ -18,7 +18,7 @@
 | P0 | 骨格 (CMake・Lapilli)、動作モードの検査 (CC-MODE-INV-01〜04)、`GET /v1/health` | 済 |
 | P1 | Hub: hub-status v1 の型の検査、表示の状態 (unreachable / stale)、attention → カードの開け閉め、owner の絞り込み、`POST /v1/hub/notify` の間引き、読み取りの繰り返し。Excubitor の死活の表 (TS 版 service-status の写し) | 済 |
 | P2 | 管制カードを DB (SQLite) に保存し、Hub の開け閉めをつなぐ。起動のとき DB の開いたカードを覚え直す。`GET /v1/control/cards` (読むだけ) | 済 (捌き・催促・dots への指令は P7) |
-| P3 | Gen5 の進行。P3a: 判定 (8 ステップ・周回・審査の判定・キー) と状態の読み取り `GET /v1/gen5/projects/:code/status`。P3b: 源の読み取り (変更列・受付台帳・Excubitor・Actio)。P3c: 進める側 (段階と周回の記録、ジョブ、カード) | P3a 済 (12-14)、P3b・P3c 未 |
+| P3 | Gen5 の進行。P3a: 判定 (8 ステップ・周回・審査の判定・キー) と状態の読み取り `GET /v1/gen5/projects/:code/status`。P3b: 源の読み取り (変更列・受付台帳・Excubitor・Actio)。P3c: 進める側 (段階と周回の記録、ジョブ、カード) | P3a・P3b 済 (12-14)、P3c 未 |
 | P4 | 配分: `/federation/ws` v1、assignment / result / result-ack、lease、Actio からの取り込み、Nexus の観測とカード、管理者だけの使用量 | 未 |
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | 未 |
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 未 |
@@ -49,3 +49,5 @@
 13. Gen5 のうち Cc が LLM を起動する部分 (Calliope の skills、実装の起動、再試遊の起動、mode の personal 起動) は C++ 版に作らない。進める側は記録・ジョブ・カードまでにし、起動は Nexus / 組織の runner への配分 (P4) に渡す。
 14. プロジェクトコードの大小を無視した照合は ASCII だけで比べる (TS 版は toLowerCase)。登録コードは ASCII の前提。
 15. `/v1/gen5/...` は外の源を読むので、P3b で HTTP の I/O の糸から外して別の糸で答える。源をつなぐまで (P3a の今) は `503 gen5_unavailable` を返す (TS 版には無い状態)。
+16. P3b の源: 変更列と受付台帳は Hub と別の読み取り専用の接続で読む。`project_codes` の表が無ければ登録 0 件、変更列の表が無ければ `signals_unavailable` (空の成功にしない)。Excubitor は `CONCORDIA_EXCUBITOR_URL` → `EXCUBITOR_URL` → `http://127.0.0.1:17332` の順。Actio の読み取りは運び口ができる P4 まで `actio_unavailable` を返す。
+17. `/v1/gen5/` は 2 本の糸と 16 件の待ち行列で答え、満ちたら `503 busy` (`retry-after: 1`) を返す。ほかの口は I/O の糸で答える。

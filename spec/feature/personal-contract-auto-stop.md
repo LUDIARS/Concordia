@@ -182,10 +182,9 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 | 名前 | 起動 | 決定 |
 |---|---|---|
 | `gen5-calliope` | Gen5 ループの Calliope のスキル (振り分け・潮流の開閉・仕様の同期) を個人ログインの `claude -p` で 1 回走らせる (ツール無し、[gen5-flow-driver](gen5-flow-driver.md)) | neco 2026-12-13「カリオペの実行は個人プロダクトとして OK」 |
+| `gen5-implement` | Gen5 ループで Cc が Actio のタスクを実装させる対話セッション (ソロモード、作業ツリーを作って起こす。[gen5-flow-driver](gen5-flow-driver.md) CC-GEN5-DRIVE-09) | neco 2026-12-14「よい」 |
 
 足すときは持ち主の決定をこの表に書き、純関数のテスト (`launch-origin.test.ts`) の一覧の固定も一緒に直す。
-
-承認待ち: `gen5-implement` (Gen5 ループで Cc が Actio のタスクを実装させる対話セッション、ソロモード。[gen5-flow-driver](gen5-flow-driver.md) CC-GEN5-DRIVE-09)。名乗りは配線済みで、一覧に無い間は断る。
 
 ## 技術相談の扱い
 

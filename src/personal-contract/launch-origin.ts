@@ -35,8 +35,9 @@ export const PERSONAL_CONTRACT_REFUSED = "personal_contract_unattended_launch_re
  * 持ち主が自分の用途の処理だと決めたものだけを名前で載せる。足すときは持ち主の決定と仕様
  * (spec/feature/personal-contract-auto-stop.md「個人プロダクト」) を一緒に直す。
  * - `gen5-calliope`: Gen5 ループの Calliope のスキルの実行 (振り分け・潮流の開閉・仕様の同期)。neco 2026-12-13。
+ * - `gen5-implement`: Gen5 ループで Cc が Actio のタスクを実装させる対話セッション (ソロモード)。neco 2026-12-14。
  */
-export const PERSONAL_PRODUCT_LAUNCHES = ["gen5-calliope"] as const;
+export const PERSONAL_PRODUCT_LAUNCHES = ["gen5-calliope", "gen5-implement"] as const;
 export type PersonalProductLaunch = (typeof PERSONAL_PRODUCT_LAUNCHES)[number];
 
 function isPersonalProductLaunch(value: string | null | undefined): value is PersonalProductLaunch {

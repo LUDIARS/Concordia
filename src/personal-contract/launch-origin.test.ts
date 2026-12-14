@@ -58,8 +58,8 @@ describe("personalQuotaRoutingAllowed (neco 決定 2026-12-06)", () => {
 });
 
 describe("個人プロダクト (neco 決定 2026-12-13)", () => {
-  it("一覧は Gen5 の Calliope だけ", () => {
-    expect(PERSONAL_PRODUCT_LAUNCHES).toEqual(["gen5-calliope"]);
+  it("一覧は Gen5 の Calliope と実装のセッション", () => {
+    expect(PERSONAL_PRODUCT_LAUNCHES).toEqual(["gen5-calliope", "gen5-implement"]);
   });
 
   it("self-automation でも個人プロダクトなら個人契約で動かし、 別アカウントより先に選ぶ", () => {
@@ -87,9 +87,11 @@ describe("個人プロダクト (neco 決定 2026-12-13)", () => {
     expect(personalContractLaunchRefusal("self-automation")).toContain(PERSONAL_CONTRACT_REFUSED);
   });
 
-  it("セッションの起動も名乗りを判定に渡す: 一覧にある名前だけ通し、 Gen5 の実装 (gen5-implement) は持ち主の承認まで断る", () => {
+  it("セッションの起動も名乗りを判定に渡す: 一覧にある名前だけ通す", () => {
     expect(personalContractLaunchRefusal("self-automation", "gen5-calliope")).toBeNull();
-    expect(personalContractLaunchRefusal("self-automation", "gen5-implement")).toContain(PERSONAL_CONTRACT_REFUSED);
+    expect(personalContractLaunchRefusal("self-automation", "gen5-implement")).toBeNull();
+    expect(personalContractLaunchRefusal("self-automation", "auto-loop")).toContain(PERSONAL_CONTRACT_REFUSED);
+    expect(personalContractLaunchRefusal("other", "gen5-implement")).toContain(PERSONAL_CONTRACT_REFUSED);
     expect(personalContractLaunchRefusal("other", "gen5-calliope")).toContain(PERSONAL_CONTRACT_REFUSED);
   });
 });

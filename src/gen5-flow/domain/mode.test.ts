@@ -21,9 +21,9 @@ describe("Gen5 の運用モード (neco 2026-12-13)", () => {
     expect(gen5CalliopePersonalProduct("org")).toBeNull();
   });
 
-  it("実装のセッション (D28) もソロモードだけ名乗る。 一覧への追加は持ち主の承認待ちなので、 今は T9a が断る", () => {
+  it("実装のセッション (D28) もソロモードだけ名乗り、 その名前は個人プロダクトの一覧にある (neco 2026-12-14)", () => {
     expect(gen5ImplementPersonalProduct("solo")).toBe(GEN5_IMPLEMENT_PERSONAL_PRODUCT);
     expect(gen5ImplementPersonalProduct("org")).toBeNull();
-    expect(PERSONAL_PRODUCT_LAUNCHES as readonly string[]).not.toContain(GEN5_IMPLEMENT_PERSONAL_PRODUCT);
+    expect(PERSONAL_PRODUCT_LAUNCHES as readonly string[]).toContain(GEN5_IMPLEMENT_PERSONAL_PRODUCT);
   });
 });

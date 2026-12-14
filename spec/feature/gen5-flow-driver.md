@@ -159,9 +159,9 @@ ICE の例:
 - 依頼文はセッションに「ローカル PR は Cc の手順で Revisor へ出す (Revisor の CLI で直接出さない)」と伝える。Cc を通った提出は
   CC-GEN5-DRIVE-06 の `cc:gen5-review-started` になり、審査の終局通知 (`cc:gen5-review-verdict`) は同じセッションへ届くので、不可ならセッションが直す。
 - 起動は T9a を通す。名乗り (`personalProduct`) は運用モードで決まる: ソロは `gen5-implement`、組織は無し。
-  **`gen5-implement` はまだ `PERSONAL_PRODUCT_LAUNCHES` に無い (持ち主の承認待ち)。** 承認されるまでは、ソロでも組織でも T9a が断り、
+  `gen5-implement` は `PERSONAL_PRODUCT_LAUNCHES` に載っている (neco 2026-12-14) ので、ソロモードは個人ログインのセッションで起こす。
+  組織モードは別アカウントの対話セッションの経路 (`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED`) が配線されるまで T9a が断り、
   理由を `cc:gen5-implement-refused` に積んで終える (個人ログインへ落とさない。ループは止めない。再試行しない)。
-  組織モードは別アカウントの対話セッションの経路 (`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED`) が配線されるまで同じく断る。
   T9a の判定は作業ツリーを作る前に行う (断られる起動のために作業ツリーを残さない)。
 - 本体 checkout が登録に無い・作業ツリーを作れない (同名のブランチがあるなど) は `cc:gen5-implement-failed` に理由を積んで終える。
   費用の停止中・セッションの起動失敗は最大 5 回再試行し、尽きたら `cc:gen5-implement-failed` を積む。

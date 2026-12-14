@@ -7,7 +7,7 @@
 //   GET  /v1/checkouts/lock          src/api/checkouts.ts (C5。セッションは持たないので試験の占有だけを見る)
 //   GET  /v1/service-versions        src/api/service-versions.ts
 //   POST /v1/revisor/notices         C++ 版で足した Revisor の知らせの受け口 (C4、決定 41)。Hub の鍵 x-hub-token ("revisor") で確かめ、
-//                                    本文 {text, ts?} を Gen5 の送り手の on_revisor_notice に渡す。checkout_published は読んで残すだけ
+//                                    本文 {text, ts?} を Gen5 の送り手の on_revisor_notice に渡す。checkout_published は on_checkout_published へ (P7g の deploy)
 // マージと取り下げの要求者 (TS 版は「セッションの直近の人間の指示者」と名簿で決める。C++ 版は HTTP の文脈で決める):
 //   - 管理トークン (x-concordia-admin-token) が一致 → admin-token
 //   - 公開側の Cernere SSO を通った持ち主 (solo は持ち主の利用者、org は管理の役割) → web:<org>:<user>。同じオリジンの画面からだけ
@@ -41,6 +41,8 @@ struct RevisorWriteRouteDeps {
 	std::function<void(const std::string& text, std::int64_t ts)> on_notice;
 	//知らせがマージの終局だったとき (Conflux のマージの巡回を前倒しする)
 	std::function<void()> on_merged_notice;
+	//知らせが checkout の公開だったとき (本文をそのまま渡す。P7g の deploy。重複の抑止は受け手が持つ)
+	std::function<void(const std::string& text)> on_checkout_published;
 	//チェックアウトの錠。claims が空なら 503 (claims_unavailable)
 	checkouts::CheckoutLockDeps lock;
 	//サービスの版。projects.list が空なら口は 503 (project code の登録簿が無い)

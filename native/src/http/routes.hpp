@@ -12,6 +12,7 @@
 //   POST /v1/prs/local/:id/merge|close・/v1/prs/local/direct・POST /v1/revisor/notices・GET /v1/checkouts/lock・GET /v1/service-versions
 //        (http/revisor_write_routes.hpp。P7e)
 //   GET /v1/testing・POST /v1/testing/claim|release・GET /v1/confirm・POST /v1/confirm/start|ok|ng (http/testing_routes.hpp。P7f)
+//   POST /v1/events/service-deployed|release-published|package-updates (http/deploy_routes.hpp。P7g)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -30,6 +31,7 @@
 #include "http/nexus_routes.hpp"
 #include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
+#include "http/deploy_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
@@ -87,6 +89,8 @@ struct RouteDeps {
 	RevisorWriteRouteDeps revisor_write;
 	//試験の占有と確認 (P7f)。claims / confirm が無ければ /v1/testing・/v1/confirm は生やさない
 	TestingRouteDeps testing;
+	//配備とリリースの知らせ (P7g)。enabled でなければ 503
+	DeployRouteDeps deploy;
 };
 
 class Routes {

@@ -166,9 +166,12 @@ ServerResponse notice(const RevisorWriteRouteDeps& deps, const ServerRequest& re
 		if (!raw.is_number() || !(raw.get<double>() > 0) || raw.get<double>() > 1e15) return error(400, "invalid_body");
 		ts = static_cast<std::int64_t>(raw.get<double>());
 	}
-	//checkout の公開 (P7g の差し込み口)。いまは読んで残すだけ
+	//checkout の公開。記録に残し、deploy (P7g) へ渡す
 	const auto published = pr::parse_checkout_published_notice(*text);
-	if (published) log(deps, "revisor notice: checkout_published " + pr::checkout_published_json(published).dump());
+	if (published) {
+		log(deps, "revisor notice: checkout_published " + pr::checkout_published_json(published).dump());
+		if (deps.on_checkout_published) deps.on_checkout_published(*text);
+	}
 	if (deps.on_notice) deps.on_notice(*text, ts);
 	const bool merged = is_merged_notice(*text);
 	if (merged && deps.on_merged_notice) deps.on_merged_notice();

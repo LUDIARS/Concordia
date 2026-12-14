@@ -214,6 +214,13 @@ LocalAnswer confirm_action_local(const TestingRouteDeps& deps, const std::string
 	} else {
 		result = deps.confirm->ng(*service, reason);
 	}
+	if (result.ok && deps.on_confirm_result) {
+		try {
+			deps.on_confirm_result(action, *service, principal, result);
+		} catch (const std::exception& e) {
+			log(deps, std::string("confirm result notice failed: ") + e.what());
+		}
+	}
 	return {result.ok ? 200 : 409, release::confirm_action_json(result)};
 }
 

@@ -155,6 +155,11 @@ add_library(concordia_core STATIC
 	src/release/confirm_runs.cpp
 	src/release/clones.cpp
 	src/release/confirm.cpp
+	src/deploy/notices.cpp
+	src/deploy/ledgers.cpp
+	src/deploy/checkout_deploy.cpp
+	src/deploy/runtime.cpp
+	src/http/deploy_routes.cpp
 	src/checkouts/lock.cpp
 	src/http/pr_routes.cpp
 	src/http/revisor_write_routes.cpp

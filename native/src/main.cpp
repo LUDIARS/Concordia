@@ -14,6 +14,8 @@
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
 #include "control_cards/reminder.hpp"
+#include "deploy/checkout_deploy.hpp"
+#include "deploy/runtime.hpp"
 #include "notify/discord_config.hpp"
 #include "notify/discord_commands.hpp"
 #include "notify/release_commands.hpp"
@@ -53,6 +55,7 @@
 #include "taskflow/repository.hpp"
 #include "taskflow/runtime.hpp"
 #include "http/access.hpp"
+#include "http/deploy_routes.hpp"
 #include "http/revisor_write_routes.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
@@ -1173,6 +1176,145 @@ int main() {
 			if (!sent.ok) std::cerr << "concordia: testing conflict notice to discord failed: " << sent.error << "\n";
 		};
 	}
+	//配備とリリースの知らせ (P7g、計画の決定 43)。TS 版と同じ台帳 (service_deployment_ledger など) に書き、同じチャンネルへ出すので、
+	//  入れ替え (P10) までは既定で止める
+	//  CONCORDIA_DEPLOY_NOTICES=1: POST /v1/events/service-deployed|release-published|package-updates を受け、Cc 自身の配備を
+	//    起動の 15 秒後に 1 回知らせ、確認の OK・NG をデプロイ通知のチャンネルへ出す
+	//  CONCORDIA_CHECKOUT_DEPLOY=1: Revisor の checkout_published の知らせで、本体クローンの build と Excubitor 経由の再起動をする
+	bool deploy_notices = false;
+	bool checkout_deploy = false;
+	for (const auto& [name, target] : {std::pair<const char*, bool*>{"CONCORDIA_DEPLOY_NOTICES", &deploy_notices},
+			 std::pair<const char*, bool*>{"CONCORDIA_CHECKOUT_DEPLOY", &checkout_deploy}}) {
+		const auto flag = env.get(name);
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: " << name << " must be 1 or 0\n";
+			return 2;
+		}
+		*target = flag == std::optional<std::string>("1");
+	}
+	if ((deploy_notices || checkout_deploy) && !kept_db_path) {
+		std::cerr << "concordia: CONCORDIA_DEPLOY_NOTICES=1 / CONCORDIA_CHECKOUT_DEPLOY=1 need CONCORDIA_DB_PATH\n";
+		return 2;
+	}
+	std::unique_ptr<notify::DiscordConfigRepository> deploy_config;
+	std::unique_ptr<deploy::DeployLedgers> deploy_ledgers;
+	std::unique_ptr<deploy::DeployNoticeRuntime> deploy_runtime;
+	std::unique_ptr<shared::Periodic> self_deployment;
+	std::unique_ptr<deploy::CheckoutDeployer> checkout_deployer;
+	std::unique_ptr<deploy::CheckoutNoticeWatch> checkout_watch;
+	std::unique_ptr<http::SlowLane> checkout_lane;
+	if (deploy_notices || checkout_deploy) {
+		try {
+			auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			notify::ensure_discord_config_schema(config_db);
+			deploy_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+			auto ledger_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			deploy::ensure_deploy_ledger_schema(ledger_db);
+			deploy_ledgers = std::make_unique<deploy::DeployLedgers>(std::move(ledger_db), shared::now_ms);
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (deploy notices): " << error.what() << "\n";
+			return 2;
+		}
+		deploy::DeployRuntimeOptions deploy_options;
+		deploy_options.discord_config = deploy_config.get();
+		deploy_options.slack_config = [open_db](const std::string& key) -> std::optional<std::string> {
+			auto db = open_db();
+			if (!db) return std::nullopt;
+			const auto stored = slack::read_slack_config_table(*db);
+			const auto it = stored.find(key);
+			if (it == stored.end()) return std::nullopt;
+			return it->second;
+		};
+		deploy_options.box = pr_secret_box.get();
+		deploy_options.rest = discord_rest.get();
+		deploy_options.projects = project_codes.get();
+		deploy_options.ledgers = deploy_ledgers.get();
+		deploy_options.revisor_base_url = [&revisor_reader] { return revisor_reader.base_url(); };
+		deploy_options.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		deploy_runtime = std::make_unique<deploy::DeployNoticeRuntime>(std::move(deploy_options));
+		if (!discord_rest) std::cerr << "concordia: deploy notices: CONCORDIA_DISCORD_ENABLED is not 1, so channel notices fail (webhooks still work)\n";
+	}
+	if (deploy_notices) {
+		//Cc 自身の配備 (TS 版 startSelfDeploymentReport)。起動の 15 秒後に 1 回だけ
+		auto* runtime = deploy_runtime.get();
+		auto done = std::make_shared<std::atomic<bool>>(false);
+		self_deployment = std::make_unique<shared::Periodic>("self deployment report", std::chrono::hours(24), std::chrono::milliseconds(15000),
+			[runtime, done] {
+				if (done->exchange(true)) return;
+				const auto head = release::git_process_command(std::chrono::milliseconds(10000))(std::filesystem::current_path().string(),
+					{"rev-parse", "--short=12", "HEAD"});
+				std::optional<std::string> current;
+				if (head.ok) {
+					const auto trimmed = lapilli::text::js_trim(head.stdout_text);
+					if (!trimmed.empty()) current = trimmed;
+				}
+				runtime->report_self_deployment(current, deploy::read_package_version((std::filesystem::current_path() / "package.json").string()),
+					shared::format_iso_ms(shared::now_ms()));
+			},
+			[](const std::string& message) { std::cerr << "concordia: self deployment report failed: " << message << "\n"; });
+		//確認の OK・NG の結果 (決定 42 の残り)。開始は経過なので出さない
+		testing_deps.on_confirm_result = [runtime](const std::string& action, const std::string& service, const std::string& principal,
+											 const release::ConfirmActionResult& result) {
+			const auto text = deploy::compose_confirm_result_notice(action, service, principal, result.message);
+			if (!text) return;
+			try {
+				runtime->post_deploy_channel(*text);
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: confirm result notice failed: " << error.what() << "\n";
+			}
+		};
+		std::cerr << "concordia: deploy notices on (/v1/events/service-deployed|release-published|package-updates, self deployment, confirm results)\n";
+	}
+	if (checkout_deploy) {
+		if (!claims_repo) {
+			std::cerr << "concordia: CONCORDIA_CHECKOUT_DEPLOY=1 needs the testing claims table\n";
+			return 2;
+		}
+		deploy::CheckoutDeployDeps deployer;
+		deployer.resolve_service_code = [service_map](const std::string& repo_name) { return service_map->resolve(repo_name); };
+		deployer.workspace_roots = workspace_roots;
+		deployer.restart = [&actio_excubitor](const std::string& code) {
+			std::cerr << "concordia: checkout deploy: excubitor control service=" << code << " action=restart\n";
+			const auto control = actio_excubitor.control(code, excubitor::ServiceAction::restart);
+			deploy::RestartResult result;
+			result.ok = control.ok;
+			result.stderr_text = control.stderr_text;
+			if (control.body.is_object()) {
+				if (const auto it = control.body.find("exit_code"); it != control.body.end()) result.exit_code = *it;
+			}
+			return result;
+		};
+		deployer.claims = claims_repo.get();
+		deployer.build = [](const std::string& repo_path) { return release::build_clone(repo_path, release::npm_process_command()); };
+		deployer.now_ms = shared::now_ms;
+		checkout_deployer = std::make_unique<deploy::CheckoutDeployer>(std::move(deployer));
+		checkout_watch = std::make_unique<deploy::CheckoutNoticeWatch>(shared::now_ms);
+		checkout_lane = std::make_unique<http::SlowLane>(1, 8);
+		auto* watch = checkout_watch.get();
+		auto* deployer_ptr = checkout_deployer.get();
+		auto* lane_ptr = checkout_lane.get();
+		auto* runtime = deploy_runtime.get();
+		auto changed = &release_changed;
+		revisor_write_deps.on_checkout_published = [watch, deployer_ptr, lane_ptr, runtime, changed](const std::string& text) {
+			const auto input = watch->accept(text);
+			if (!input) return;
+			const bool queued = lane_ptr->post([deployer_ptr, runtime, changed, input = *input] {
+				const auto outcome = deployer_ptr->deploy(input);
+				const auto line = deploy::describe_deploy_outcome(outcome);
+				std::cerr << "concordia: checkout deploy " << deploy::deploy_outcome_json(outcome).dump() << "\n";
+				if (*changed) (*changed)();
+				//サービスの無いリポ・リポ不明はログだけ (TS 版 record.ts)
+				if (deploy::is_quiet_outcome(outcome)) return;
+				try {
+					if (!runtime->post_system_channel(line)) std::cerr << "concordia: checkout deploy record not posted (discord_config system_channel_id is not set)\n";
+				} catch (const std::exception& error) {
+					std::cerr << "concordia: checkout deploy record failed: " << error.what() << "\n";
+				}
+			});
+			if (!queued) std::cerr << "concordia: checkout deploy dropped (busy)\n";
+		};
+		std::cerr << "concordia: checkout deploy on (checkout_published → build → Excubitor restart)\n";
+	}
 	//  /ex-run・/ex-reboot の仕事は TS 版の discordCommandQueue と同じく 1 本の列で順に
 	std::unique_ptr<http::SlowLane> ex_lane;
 	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
@@ -1273,6 +1415,10 @@ int main() {
 	if (const auto token = deps.notify_tokens.find("revisor"); token != deps.notify_tokens.end()) revisor_write_deps.notice_token = token->second;
 	deps.revisor_write = std::move(revisor_write_deps);
 	deps.testing = testing_deps;
+	deps.deploy.enabled = deploy_notices;
+	deps.deploy.runtime = deploy_runtime.get();
+	deps.deploy.loopback_host = app::is_loopback_host(host);
+	deps.deploy.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -1292,7 +1438,7 @@ int main() {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
-				http::testing_needs_lane(request) || access.needs_lane(request);
+				http::testing_needs_lane(request) || http::deploy_events_need_lane(request) || access.needs_lane(request);
 		},
 		lane);
 	//確認の操作 (POST /v1/confirm/start|ok|ng) は確認の列で順に答える (ビルド・起動の切り替えを重ねない)。
@@ -1339,6 +1485,7 @@ int main() {
 	if (pr_queue_channel) pr_queue_channel->start();
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
+	if (self_deployment) self_deployment->start();
 	if (gateway) gateway->start();
 	if (slack_runtime) {
 		slack_runtime->start();
@@ -1350,6 +1497,8 @@ int main() {
 	if (interaction_lane) interaction_lane->stop();
 	if (ex_lane) ex_lane->stop();
 	if (release_lane) release_lane->stop();
+	if (checkout_lane) checkout_lane->stop();
+	if (self_deployment) self_deployment->stop();
 	if (release_cards) release_cards->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();

@@ -38,6 +38,9 @@ struct TestingRouteDeps {
 		on_conflict;
 	//宣言・確認の台帳が変わったとき (管制カードを写し直す)
 	std::function<void()> on_changed;
+	//確認の操作が通ったとき (action は start | ok | ng、principal は操作した人)。P7g でデプロイ通知のチャンネルへ出す
+	std::function<void(const std::string& action, const std::string& service, const std::string& principal, const release::ConfirmActionResult& result)>
+		on_confirm_result;
 	std::function<std::int64_t()> now_ms;
 	std::function<void(const std::string&)> log;
 };

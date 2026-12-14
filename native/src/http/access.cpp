@@ -49,7 +49,6 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 			result.context.viewer.user_id = decision.session->user_id;
 			result.context.viewer.is_admin = web_sso::role_allowed(decision.session->organization_role);
 			result.set_cookie = std::move(decision.set_cookie);
-			return result;
 		}
 	} else {
 		//公開ホストを有効にしていなくても、トンネル由来の要求は公開側として扱う (loopback 限りの口を開けない)
@@ -58,9 +57,9 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 	const auto presented = request.header(web_sso::kAdminTokenHeader);
 	const std::optional<std::string> trimmed =
 		presented ? std::optional<std::string>(lapilli::text::js_trim(*presented)) : std::nullopt;
-	if (web_sso::decide_admin_actor(trimmed, options_.admin_token) == web_sso::AdminActor::Allowed) {
-		result.context.viewer.is_admin = true;
-	}
+	//管理の更新の口は TS 版の adminActorGuard と同じく、入口を通った後でトークンだけを見る
+	result.context.admin_actor = web_sso::decide_admin_actor(trimmed, options_.admin_token);
+	if (result.context.admin_actor == web_sso::AdminActor::Allowed) result.context.viewer.is_admin = true;
 	return result;
 }
 

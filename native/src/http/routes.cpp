@@ -125,6 +125,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
 		return federation_tasks(request, context);
 	}
+	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)
 			? (read ? gen5_status(request) : error(405, "method_not_allowed"))

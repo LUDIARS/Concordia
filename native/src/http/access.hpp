@@ -6,6 +6,7 @@
 // 公開側の判定は Cernere に問い合わせて待つので、HTTP の I/O の糸からは呼ばない (needs_lane が true の要求は作業の列へ)。
 #pragma once
 #include "hub/hub_board.hpp"
+#include "web_sso/admin_actor.hpp"
 #include "web_sso/config.hpp"
 #include "web_sso/session.hpp"
 
@@ -22,6 +23,8 @@ struct RequestContext {
 	hub::Viewer viewer;
 	//公開側から来た要求 (公開ホスト宛て、またはトンネル由来のヘッダー付き)
 	bool public_side = false;
+	//管理トークンの照合の結果 (管理の更新の口が使う。公開側でもローカルでも同じに照合する)
+	web_sso::AdminActor admin_actor = web_sso::AdminActor::NotConfigured;
 };
 
 struct AccessResult {

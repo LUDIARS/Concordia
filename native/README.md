@@ -43,3 +43,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `POST /v1/hub/notify` (`x-hub-token` が要る)
 - `GET /v1/control/cards?state=open|closed|all|discarded` (読むだけ。TS 版と同じ形。DB が無ければ 503)
 - `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。`CONCORDIA_DB_PATH` が無いと 503 `gen5_unavailable`。Actio のタスクは P4 まで `actio_unavailable` のエラーで返る。混んだら 503 `busy`)
+- `GET /v1/staff[?platform=discord|slack]`・`POST /v1/staff`・`PATCH|DELETE /v1/staff/:platform/:userId` (社員名簿。TS 版と同じ形。更新は `x-concordia-admin-token` が `CONCORDIA_ADMIN_TOKEN` と一致したときだけ。`CONCORDIA_DB_PATH` が無いと 503 `staff_unavailable`)

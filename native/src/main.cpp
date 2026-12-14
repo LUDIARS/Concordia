@@ -23,6 +23,8 @@
 #include "hub/notify_throttle.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
+#include "staff/owner_principal.hpp"
+#include "staff/repository.hpp"
 #include "web_sso/admin_actor.hpp"
 #include "web_sso/config.hpp"
 #include "web_sso/project_channel.hpp"
@@ -99,6 +101,7 @@ int main() {
 	//管制カードの DB (TS 版と同じ SQLite のファイル)。無ければ Hub のカードは DB に残さない
 	//  本番の Concordia と入れ替えるまで (P10)、本番の DB を指さない
 	std::unique_ptr<control_cards::ControlCardRepository> card_repo;
+	std::unique_ptr<staff::StaffRepository> staff_repo;
 	if (const auto db_path = env.get("CONCORDIA_DB_PATH")) {
 		try {
 			lapilli::sqlite::OpenOptions db_options;
@@ -108,6 +111,10 @@ int main() {
 			auto db = lapilli::sqlite::Database::open(*db_path, db_options);
 			control_cards::ensure_schema(db);
 			card_repo = std::make_unique<control_cards::ControlCardRepository>(std::move(db));
+			//社員名簿は別の接続で同じファイルを使う (TS 版と同じ staff_members)
+			auto staff_db = lapilli::sqlite::Database::open(*db_path, db_options);
+			staff::ensure_staff_schema(staff_db);
+			staff_repo = std::make_unique<staff::StaffRepository>(std::move(staff_db));
 		} catch (const std::exception& error) {
 			std::cerr << "concordia: database: " << error.what() << "\n";
 			return 2;
@@ -220,6 +227,7 @@ int main() {
 	deps.notify_tokens = std::move(notify_tokens);
 	deps.hub_services = hub_config.services.size();
 	deps.cards = card_repo.get();
+	deps.staff.repo = staff_repo.get();
 	deps.gen5 = gen5_status.get();
 	deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
 	const http::Routes routes(std::move(deps));

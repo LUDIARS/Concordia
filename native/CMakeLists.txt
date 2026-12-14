@@ -99,6 +99,8 @@ add_library(concordia_core STATIC
 	src/staff/authorization.cpp
 	src/staff/repository.cpp
 	src/http/staff_routes.cpp
+	src/http/zod_check.cpp
+	src/http/federation_routes.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -149,6 +151,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		web_sso
 		web_sso_channel
 		staff
+		federation_sites
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

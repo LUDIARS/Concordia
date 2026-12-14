@@ -1,4 +1,5 @@
 #include "http/staff_routes.hpp"
+#include "http/zod_check.hpp"
 
 #include <lapilli/json.hpp>
 #include <lapilli/url.hpp>
@@ -13,6 +14,10 @@ using lapilli::http::ServerResponse;
 using lapilli::json::Json;
 using staff::Platform;
 using staff::StaffRole;
+using zod::Issues;
+using zod::check_enum;
+using zod::check_string;
+using zod::zod_type;
 
 namespace {
 
@@ -105,144 +110,10 @@ Json capability_legend() {
 	return out;
 }
 
-// ---- zod (v3) の検査の写し ----
-
-std::string zod_type(const Json& value) {
-	if (value.is_null()) return "null";
-	if (value.is_boolean()) return "boolean";
-	if (value.is_number()) return "number";
-	if (value.is_string()) return "string";
-	if (value.is_array()) return "array";
-	return "object";
-}
-
-struct Issues {
-	std::vector<std::string> form;
-	std::vector<std::pair<std::string, std::vector<std::string>>> fields;
-
-	void field(const std::string& name, std::string message) {
-		for (auto& [key, messages] : fields) {
-			if (key == name) {
-				messages.push_back(std::move(message));
-				return;
-			}
-		}
-		fields.push_back({name, {std::move(message)}});
-	}
-	[[nodiscard]] bool empty() const { return form.empty() && fields.empty(); }
-
-	[[nodiscard]] ServerResponse response() const {
-		Json detail = Json::object();
-		detail["formErrors"] = form;
-		Json field_errors = Json::object();
-		for (const auto& [key, messages] : fields) field_errors[key] = messages;
-		detail["fieldErrors"] = std::move(field_errors);
-		Json body = Json::object();
-		body["error"] = "invalid_body";
-		body["detail"] = std::move(detail);
-		return json(400, body);
-	}
-};
-
-//UTF-16 の長さ (zod の length は JS の string.length)
-std::size_t js_length(std::string_view text) {
-	std::size_t units = 0;
-	for (std::size_t i = 0; i < text.size();) {
-		const auto c = static_cast<unsigned char>(text[i]);
-		const std::size_t width = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-		units += width == 4 ? 2 : 1;
-		i += width;
-	}
-	return units;
-}
-
-std::string js_trim(std::string_view text) {
-	//zod の .trim() は String#trim。ASCII の空白と NBSP・全角空白など主なものを落とす
-	auto is_space_at = [&text](std::size_t at, bool forward) -> std::size_t {
-		static const std::vector<std::string_view> wide = {"\xC2\xA0", "\xE3\x80\x80", "\xEF\xBB\xBF", "\xE2\x80\xA8", "\xE2\x80\xA9"};
-		if (forward) {
-			const char c = text[at];
-			if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f') return 1;
-			for (const auto w : wide) {
-				if (text.substr(at, w.size()) == w) return w.size();
-			}
-		} else {
-			const char c = text[at - 1];
-			if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f') return 1;
-			for (const auto w : wide) {
-				if (at >= w.size() && text.substr(at - w.size(), w.size()) == w) return w.size();
-			}
-		}
-		return 0;
-	};
-	std::size_t begin = 0;
-	std::size_t end = text.size();
-	while (begin < end) {
-		const auto n = is_space_at(begin, true);
-		if (n == 0) break;
-		begin += n;
-	}
-	while (end > begin) {
-		const auto n = is_space_at(end, false);
-		if (n == 0) break;
-		end -= n;
-	}
-	return std::string(text.substr(begin, end - begin));
-}
-
-//z.string()[.trim()].min/max。通れば値を返す
-std::optional<std::string> check_string(const Json& body, const std::string& name, bool required, bool trim,
-	std::optional<std::size_t> min, std::size_t max, Issues& issues) {
-	const auto it = body.find(name);
-	if (it == body.end()) {
-		if (required) issues.field(name, "Required");
-		return std::nullopt;
-	}
-	if (!it->is_string()) {
-		issues.field(name, "Expected string, received " + zod_type(*it));
-		return std::nullopt;
-	}
-	std::string value = it->get<std::string>();
-	if (trim) value = js_trim(value);
-	bool ok = true;
-	if (min && js_length(value) < *min) {
-		issues.field(name, "String must contain at least " + std::to_string(*min) + " character(s)");
-		ok = false;
-	}
-	if (js_length(value) > max) {
-		issues.field(name, "String must contain at most " + std::to_string(max) + " character(s)");
-		ok = false;
-	}
-	return ok ? std::optional<std::string>(std::move(value)) : std::nullopt;
-}
-
-template <class Parse>
-auto check_enum(const Json& body, const std::string& name, bool required, std::string_view expected, Parse parse, Issues& issues)
-	-> decltype(parse(std::string_view())) {
-	const auto it = body.find(name);
-	if (it == body.end()) {
-		if (required) issues.field(name, "Required");
-		return std::nullopt;
-	}
-	if (!it->is_string()) {
-		issues.field(name, "Expected " + std::string(expected) + ", received " + zod_type(*it));
-		return std::nullopt;
-	}
-	const auto text = it->get<std::string>();
-	auto parsed = parse(text);
-	if (!parsed) issues.field(name, "Invalid enum value. Expected " + std::string(expected) + ", received '" + text + "'");
-	return parsed;
-}
-
 constexpr std::string_view kPlatformEnum = "'discord' | 'slack'";
 constexpr std::string_view kRoleEnum = "'staff' | 'manager' | 'executive'";
 
-//c.req.json().catch(() => null)
-Json read_body(const ServerRequest& request) {
-	if (request.body.size() > kBodyLimit) return Json(nullptr);
-	auto parsed = lapilli::json::try_parse(request.body);
-	return parsed ? std::move(*parsed) : Json(nullptr);
-}
+Json read_body(const ServerRequest& request) { return zod::read_body(request, kBodyLimit); }
 
 ServerResponse list(const StaffRouteDeps& deps, const ServerRequest& request) {
 	const auto platform_query = query_param(request.query, "platform");

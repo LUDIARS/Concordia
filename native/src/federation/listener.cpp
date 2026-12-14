@@ -478,6 +478,14 @@ std::size_t FederationListener::connected_count() const {
 	return impl_->sites.size();
 }
 
+std::vector<std::string> FederationListener::connected_sites() const {
+	std::lock_guard lock(impl_->mutex);
+	std::vector<std::string> out;
+	out.reserve(impl_->sites.size());
+	for (const auto& [id, session] : impl_->sites) out.push_back(id);
+	return out;
+}
+
 void FederationListener::stop() {
 	auto& impl = *impl_;
 	{

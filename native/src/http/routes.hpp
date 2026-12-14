@@ -16,6 +16,7 @@
 #include "hub/hub_config.hpp"
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
+#include "http/federation_routes.hpp"
 #include "http/staff_routes.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -49,6 +50,8 @@ struct RouteDeps {
 	federation::TaskLedger* tasks = nullptr;
 	//社員名簿。repo が無ければ /v1/staff は 503
 	StaffRouteDeps staff;
+	//拠点の登録簿。sites が無ければ /v1/federation は 503
+	FederationSiteRouteDeps federation_sites;
 };
 
 class Routes {

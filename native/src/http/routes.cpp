@@ -125,6 +125,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
 		return federation_tasks(request, context);
 	}
+	if (auto sites = handle_federation_sites(deps_.federation_sites, request, context)) return std::move(*sites);
 	if (auto staff = handle_staff(deps_.staff, request, context)) return std::move(*staff);
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)

@@ -16,6 +16,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace concordia::federation {
 
@@ -52,6 +53,8 @@ public:
 	//拠点の接続を管制から切る (失効のときなど)
 	void disconnect(const std::string& site_id, ErrorCode code);
 	std::size_t connected_count() const;
+	//認証済みでつながっている拠点 ID
+	std::vector<std::string> connected_sites() const;
 	void stop();
 
 	struct Impl;	//中身は listener.cpp だけが知る

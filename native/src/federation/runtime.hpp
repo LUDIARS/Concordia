@@ -51,6 +51,10 @@ public:
 	std::uint16_t start();
 	void stop();
 	TaskLedger& ledger() { return *ledger_; }
+	SitesRepo& sites() { return *sites_; }
+	std::vector<std::string> connected_sites() const { return listener_->connected_sites(); }
+	//失効した拠点の接続を切る (つながっていなければ何もしない)
+	void disconnect_site(const std::string& site_id) { listener_->disconnect(site_id, ErrorCode::Revoked); }
 
 private:
 	FederationEnv env_;

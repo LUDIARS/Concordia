@@ -114,8 +114,8 @@ bool wait_until(const std::function<bool()>& ok, std::chrono::milliseconds limit
 struct Setup {
 	std::filesystem::path path = temp_db();
 	SitesRepo sites{Database::open(path.string(), create_options()), concordia::shared::SecretBox(std::string(32, '\x09')), [] { return std::int64_t{1700000000}; }};
-	std::string token_a = sites.create_for_test("site-a", std::string("A"));
-	std::string token_b = sites.create_for_test("site-b", std::nullopt);
+	std::string token_a = *sites.create("site-a", std::string("A"));
+	std::string token_b = *sites.create("site-b", std::nullopt);
 	std::mutex log_mutex;
 	std::vector<std::string> logs;
 	std::unique_ptr<FederationListener> listener;
@@ -213,7 +213,7 @@ LAPILLI_TEST("登録簿: トークンは復号して定数時間で比べる。�
 	const auto path = temp_db();
 	{
 		SitesRepo sites{Database::open(path.string(), create_options()), concordia::shared::SecretBox(std::string(32, '\x09')), [] { return std::int64_t{42}; }};
-		const auto token = sites.create_for_test("site-a", std::nullopt);
+		const auto token = *sites.create("site-a", std::nullopt);
 		LAPILLI_CHECK(sites.verify_token("site-a", token));
 		LAPILLI_CHECK(!sites.verify_token("site-a", token + "x"));
 		LAPILLI_CHECK(!sites.verify_token("site-a", ""));
@@ -230,7 +230,7 @@ LAPILLI_TEST("登録簿: トークンは復号して定数時間で比べる。�
 		LAPILLI_CHECK(!sites.is_active("site-a"));
 		//別の鍵では復号できないので通さない
 		SitesRepo other{Database::open(path.string(), create_options()), concordia::shared::SecretBox(std::string(32, '\x08')), [] { return std::int64_t{42}; }};
-		const auto token_b = sites.create_for_test("site-b", std::nullopt);
+		const auto token_b = *sites.create("site-b", std::nullopt);
 		LAPILLI_CHECK(sites.verify_token("site-b", token_b));
 		LAPILLI_CHECK(!other.verify_token("site-b", token_b));
 	}

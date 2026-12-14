@@ -230,6 +230,12 @@ int main() {
 	deps.staff.repo = staff_repo.get();
 	deps.gen5 = gen5_status.get();
 	deps.tasks = federation_runtime ? &federation_runtime->ledger() : nullptr;
+	if (federation_runtime) {
+		auto* runtime = federation_runtime.get();
+		deps.federation_sites.sites = &runtime->sites();
+		deps.federation_sites.connected_sites = [runtime] { return runtime->connected_sites(); };
+		deps.federation_sites.disconnect_site = [runtime](const std::string& id) { runtime->disconnect_site(id); };
+	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);

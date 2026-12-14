@@ -1,6 +1,7 @@
 // 連合の拠点の登録簿 (federation_sites) のうち、管制の口が使う分 (TS 版 src/db/federation-sites-repo.ts の写し)。
 // 表は TS 版と同じ形。無ければ同じ形で作り、あれば要る列を確かめる (計画の決定 10 と同じ)。
-// 拠点の登録とトークンの発行・失効は TS 版の管理 API のまま (C++ 版の管理 API は後の段)。
+// 拠点の登録・トークンの発行・失効は /v1/federation (http/federation_routes) から使う (計画の決定 25)。
+// 担当 guild (departments)・Villa PC との対応は Nexus 側の役割なので書かない (読めれば一覧に出す)。
 // トークンは secret-box で暗号化して保存されている。照合は復号した値と定数時間で比べる。
 #pragma once
 #include "shared/secret_box.hpp"
@@ -13,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace concordia::federation {
 
@@ -27,6 +29,21 @@ struct SiteRecord {
 	std::string status;	//active / revoked
 };
 
+//一覧の 1 行 (TS 版 FederationSiteRow から token_enc を除いたもの)。時刻は秒
+struct SiteRow {
+	std::string site_id;
+	std::optional<std::string> name;
+	std::string status;
+	std::int64_t created_at = 0;
+	std::optional<std::int64_t> revoked_at;
+	std::optional<std::int64_t> last_connected_at;
+	std::optional<std::int64_t> last_seen_at;
+	std::optional<std::string> site_version;
+	std::optional<std::string> platform;
+	std::optional<std::string> villa_pc_id;	//列が無ければ nullopt
+	std::vector<std::string> departments;	//列が無い・読めなければ空
+};
+
 class SitesRepo {
 public:
 	SitesRepo(lapilli::sqlite::Database db, shared::SecretBox box, std::function<std::int64_t()> now_sec);
@@ -38,14 +55,20 @@ public:
 	void touch_connected(const std::string& site_id, const std::optional<std::string>& site_version, const std::optional<std::string>& platform);
 	void touch_seen(const std::string& site_id);
 
-	//テストと登録の下ごしらえ用 (TS 版 create と同じ行を作る)。平文のトークンを返す
-	std::string create_for_test(const std::string& site_id, const std::optional<std::string>& name);
+	//created_at, site_id の順 (TS 版 listCurrent と同じ)
+	std::vector<SiteRow> list() const;
+	//登録してトークンを発行する (TS 版 create と同じ行)。平文のトークンはこの戻り値だけ。同じ ID があれば nullopt
+	std::optional<std::string> create(const std::string& site_id, const std::optional<std::string>& name);
+	//active の拠点を失効させる。無い・既に失効なら false
+	bool revoke(const std::string& site_id);
 
 private:
 	mutable std::mutex mutex_;
 	mutable lapilli::sqlite::Database db_;
 	shared::SecretBox box_;
 	std::function<std::int64_t()> now_sec_;
+	bool has_departments_ = false;
+	bool has_villa_pc_id_ = false;
 };
 
 } // namespace concordia::federation

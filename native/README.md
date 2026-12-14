@@ -44,3 +44,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/control/cards?state=open|closed|all|discarded` (読むだけ。TS 版と同じ形。DB が無ければ 503)
 - `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。`CONCORDIA_DB_PATH` が無いと 503 `gen5_unavailable`。Actio のタスクは P4 まで `actio_unavailable` のエラーで返る。混んだら 503 `busy`)
 - `GET /v1/staff[?platform=discord|slack]`・`POST /v1/staff`・`PATCH|DELETE /v1/staff/:platform/:userId` (社員名簿。TS 版と同じ形。更新は `x-concordia-admin-token` が `CONCORDIA_ADMIN_TOKEN` と一致したときだけ。`CONCORDIA_DB_PATH` が無いと 503 `staff_unavailable`)
+- `GET /v1/federation`・`POST /v1/federation/sites`・`POST /v1/federation/sites/:id/revoke` (連合の拠点の登録簿。TS 版と同じ形。一覧は管理者か公開側でない loopback、登録と失効は `x-concordia-admin-token` が一致したときだけ。トークンの平文は登録の応答だけ。連合の口を立てていないと 503 `federation_unavailable`。担当 guild・Villa PC・担当プロジェクト・設定の再配布・調査・拠点ロール・口の設定の API は Nexus 側か env なので 404)

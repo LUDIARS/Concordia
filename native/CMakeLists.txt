@@ -1,0 +1,90 @@
+# Concordia (Cc) の C++ 版。新しい役割 (サービスの Hub と、精査・配分だけをする管制) に合わせて作り直す。
+# 計画: spec/plan/2026-12-14-cpp-rewrite.md。TS 版 (src/) は突き合わせの相手として残す。
+#
+# 依存は Lapilli (lib/lapilli のサブモジュール) が許すものだけ:
+#   C++20 / OS API / Boost 1.87 のヘッダ / nlohmann_json 3.11.3 / OpenSSL 3 / Lorica / システムの SQLite3
+# Cc は LLM を起動しないので Lapilli::one_shot は作らない。
+cmake_minimum_required(VERSION 3.24)
+project(ConcordiaNative VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+	set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+option(CONCORDIA_NATIVE_TESTS "Build the Concordia native tests" ON)
+set(CONCORDIA_LAPILLI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lib/lapilli" CACHE PATH "Lapilli checkout (default: the submodule)")
+
+# Lapilli native: core / crypto / net。one_shot は持たない (Cc は claude -p / codex exec を起動しない)。
+set(LAPILLI_NATIVE_ONE_SHOT OFF CACHE BOOL "" FORCE)
+set(LAPILLI_NATIVE_TESTS OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CONCORDIA_LAPILLI_DIR}/native" "${CMAKE_BINARY_DIR}/_lapilli_native")
+# lapilli::sqlite (TS 版と同じ SQLite のファイルを読み書きする)
+add_subdirectory("${CONCORDIA_LAPILLI_DIR}/cpp/sqlite" "${CMAKE_BINARY_DIR}/_lapilli_sqlite")
+
+function(concordia_configure_target target)
+	target_compile_features(${target} PUBLIC cxx_std_20)
+	if(MSVC)
+		target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- /bigobj)
+		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+	else()
+		target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+	endif()
+	lorica_harden_target(${target})
+endfunction()
+
+# 判定 (I/O を持たない) と口 (port) の実装をまとめた本体のライブラリ。実行ファイルとテストが使う。
+add_library(concordia_core STATIC
+	src/config/mode.cpp
+	src/config/env.cpp
+	src/shared/iso_time.cpp
+	src/hub/hub_status.cpp
+	src/hub/display_state.cpp
+	src/hub/attention_tracker.cpp
+	src/hub/notify_throttle.cpp
+	src/hub/hub_config.cpp
+	src/hub/hub_board.cpp
+	src/hub/hub_reader.cpp
+	src/service_status/snapshot.cpp
+	src/service_status/mesh.cpp
+	src/service_status/visibility.cpp
+	src/service_status/projection.cpp
+	src/http/routes.cpp
+	src/app/health.cpp
+)
+target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(concordia_core PUBLIC Lapilli::core Lapilli::crypto Lapilli::net lapilli::sqlite)
+concordia_configure_target(concordia_core)
+
+add_executable(concordia src/main.cpp)
+target_link_libraries(concordia PRIVATE concordia_core)
+concordia_configure_target(concordia)
+
+if(CONCORDIA_NATIVE_TESTS)
+	enable_testing()
+	# 突き合わせの期待値 (Node 版が書き出した JSON) の置き場
+	set(CONCORDIA_PARITY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/parity/fixtures")
+
+	foreach(name
+		mode
+		iso_time
+		hub_status
+		display_state
+		attention_tracker
+		notify_throttle
+		hub_config
+		hub_board
+		hub_reader
+		mesh
+		projection
+		routes
+	)
+		add_executable(concordia_test_${name} tests/${name}_test.cpp)
+		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
+		target_compile_definitions(concordia_test_${name} PRIVATE CONCORDIA_PARITY_DIR="${CONCORDIA_PARITY_DIR}")
+		concordia_configure_target(concordia_test_${name})
+		add_test(NAME concordia.${name} COMMAND concordia_test_${name})
+	endforeach()
+endif()

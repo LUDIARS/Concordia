@@ -1,0 +1,125 @@
+// HTTP の口 (受入条件 5: notify の中身は読み直しの合図にだけなる)
+#include "http/routes.hpp"
+#include "hub_fixture.hpp"
+
+#include <lapilli/test/check.hpp>
+
+using namespace concordia;
+using lapilli::Json;
+using lapilli::http::ServerRequest;
+
+namespace {
+
+struct Fixture {
+	hub::HubConfig config;
+	hub::NullCardSink sink;
+	hub::HubBoard board;
+	hub::NotifyThrottle throttle;
+	std::vector<std::string> refreshed;
+	std::int64_t now = test::kObservedMs;
+	http::Routes routes;
+
+	Fixture()
+		: config(make_config()), board(config, sink), throttle({"actio", "revisor"}), routes(make_deps()) {}
+
+	static hub::HubConfig make_config() {
+		hub::HubConfig c;
+		c.services.push_back(hub::HubServiceConfig{"actio", "Actio", "http://a.test", std::nullopt, std::string("k-actio")});
+		c.services.push_back(hub::HubServiceConfig{"revisor", "Revisor", "http://r.test", std::nullopt, std::nullopt});
+		return c;
+	}
+
+	http::RouteDeps make_deps() {
+		http::RouteDeps deps;
+		deps.mode = config::ModeDecision{config::Mode::solo, std::string("owner")};
+		deps.board = &board;
+		deps.throttle = &throttle;
+		deps.refresh = [this](const std::string& code) { refreshed.push_back(code); };
+		deps.clock = [this] { return now; };
+		deps.notify_tokens = {{"actio", "k-actio"}};
+		deps.hub_services = 2;
+		deps.viewer = [](const ServerRequest& request) {
+			//テストだけの見る人。P5 で Cernere の認証に置き換える
+			hub::Viewer viewer;
+			viewer.user_id = request.header("x-test-user");
+			return viewer;
+		};
+		return deps;
+	}
+};
+
+ServerRequest request(std::string method, std::string path, std::string body = {}) {
+	ServerRequest r;
+	r.method = std::move(method);
+	r.path = path;
+	r.target = std::move(path);
+	r.body = std::move(body);
+	return r;
+}
+
+Json body_of(const lapilli::http::ServerResponse& response) {
+	return lapilli::json::parse(response.body);
+}
+
+} // namespace
+
+LAPILLI_TEST("GET /v1/health はモードと実装を返す") {
+	Fixture f;
+	const auto response = f.routes.handle(request("GET", "/v1/health"));
+	LAPILLI_CHECK_EQ(response.status, 200);
+	const Json body = body_of(response);
+	LAPILLI_CHECK_EQ(body["mode"].get<std::string>(), std::string("solo"));
+	LAPILLI_CHECK_EQ(body["runtime"].get<std::string>(), std::string("native"));
+	LAPILLI_CHECK_EQ(body["hubServices"].get<int>(), 2);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/health")).status, 405);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("GET", "/v1/nope")).status, 404);
+}
+
+LAPILLI_TEST("GET /v1/hub/services は見る人で owner 付きを絞る") {
+	Fixture f;
+	Json value = test::sample_status();
+	value["attention"][0]["owner"] = "owner-1";
+	f.board.record("actio", hub::ReadOutcome{std::get<hub::HubStatus>(hub::validate_hub_status(value)), {}}, f.now);
+	const auto anonymous = body_of(f.routes.handle(request("GET", "/v1/hub/services")));
+	LAPILLI_CHECK_EQ(anonymous["services"][0]["attention"].size(), std::size_t{0});
+	auto as_owner = request("GET", "/v1/hub/services");
+	as_owner.headers.emplace_back("x-test-user", "owner-1");
+	LAPILLI_CHECK_EQ(body_of(f.routes.handle(as_owner))["services"][0]["attention"].size(), std::size_t{1});
+}
+
+LAPILLI_TEST("POST /v1/hub/notify は鍵が合えば読み直しを頼み、中身は使わない") {
+	Fixture f;
+	auto notify = request("POST", "/v1/hub/notify", R"({"service":"actio","state":"blocked","summary":"ignored"})");
+	notify.headers.emplace_back("x-hub-token", "k-actio");
+	const auto response = f.routes.handle(notify);
+	LAPILLI_CHECK_EQ(response.status, 202);
+	LAPILLI_CHECK((f.refreshed == std::vector<std::string>{"actio"}));
+	//表には何も書かれていない (読み直すまで unreachable のまま)
+	LAPILLI_CHECK(f.board.display_state("actio", f.now) == hub::DisplayState::unreachable);
+	//10 秒以内の 2 回目は間引く
+	LAPILLI_CHECK_EQ(f.routes.handle(notify).status, 429);
+	f.now += 10'000;
+	LAPILLI_CHECK_EQ(f.routes.handle(notify).status, 202);
+}
+
+LAPILLI_TEST("鍵が違う・鍵のないサービス・知らないサービスは 401 で、違いを明かさない") {
+	Fixture f;
+	auto wrong = request("POST", "/v1/hub/notify", R"({"service":"actio"})");
+	wrong.headers.emplace_back("x-hub-token", "nope");
+	LAPILLI_CHECK_EQ(f.routes.handle(wrong).status, 401);
+	auto no_token = request("POST", "/v1/hub/notify", R"({"service":"revisor"})");
+	no_token.headers.emplace_back("x-hub-token", "anything");
+	LAPILLI_CHECK_EQ(f.routes.handle(no_token).status, 401);
+	auto unknown = request("POST", "/v1/hub/notify", R"({"service":"ghost"})");
+	unknown.headers.emplace_back("x-hub-token", "k-actio");
+	LAPILLI_CHECK_EQ(f.routes.handle(unknown).status, 401);
+	LAPILLI_CHECK(f.refreshed.empty());
+}
+
+LAPILLI_TEST("合図の本体が壊れていれば 400、大きすぎれば 413") {
+	Fixture f;
+	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/hub/notify", "nope")).status, 400);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/hub/notify", R"({"service":1})")).status, 400);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("POST", "/v1/hub/notify", std::string(2000, ' '))).status, 413);
+	LAPILLI_CHECK_EQ(f.routes.handle(request("GET", "/v1/hub/notify")).status, 405);
+}

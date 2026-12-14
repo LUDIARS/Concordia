@@ -1,0 +1,45 @@
+# Concordia の C++ 化 (新しい役割に合わせて)
+
+- 状態: LLM が作成した計画 (draft)。人間の承認はまだない。
+- 依頼: 「Cc機能が変わるのでそれでC++化して / Nexusにある分は機能的に消して良い / しばらく新しいブランチで」(2026-12-14)
+- ブランチ: `feat/cpp-rewrite`。main へのマージ、本番の入れ替え、TS 版の削除は人の指示を待つ。
+- 元になる決定: [Cc の役割と運用モード](2026-12-14-operating-modes.md)、[Nexus への切り出し](2026-12-14-nexus-split.md)、[精査と配分だけ](2026-12-09-hq-review-and-distribution-only.md)、[Hub の状態の口](../design/hub-status.md)
+
+## 1. 残すもの / 消すもの
+
+- 残す (C++ に移す): Hub (各サービスの `GET /v1/hub/status` と Excubitor の死活)、管制カード、タスクの精査と配分、Nexus とのつなぎ、動作モード (solo / org)、認証 (Cernere)、通知の経路 (Discord / Slack / LINE / Web Push)、Gen5 の進行、Revisor・deploy の連携、組織の機能。
+- 消す (Nexus にあるもの): セッションの起動 (Lictor 経由)、stampede・auto-loop、個人の使用量の読み取り、`claude -p` / `codex exec` の単発起動、dots / Muse の取り込み、MCP。Cc は solo でも LLM のセッションを起動しない。
+- 消す (LLM を呼ぶもの): 組織の鍵で LLM を使う作業は、組織の専用ランナー (Cc とは別のプロセス) に置く。C++ 版の Cc には入れない。
+
+## 2. 段階
+
+| 段階 | 中身 | 状態 |
+|---|---|---|
+| P0 | 骨格 (CMake・Lapilli)、動作モードの検査 (CC-MODE-INV-01〜04)、`GET /v1/health` | 済 |
+| P1 | Hub: hub-status v1 の型の検査、表示の状態 (unreachable / stale)、attention → カードの開け閉め、owner の絞り込み、`POST /v1/hub/notify` の間引き、読み取りの繰り返し。Excubitor の死活の表 (TS 版 service-status の写し) | 済 (カードの保存は P2) |
+| P2 | 管制カードを DB (SQLite) に保存し、Hub の開け閉めをつなぐ | 未 |
+| P3 | Gen5 の進行 | 未 |
+| P4 | 配分: `/federation/ws` v1、assignment / result / result-ack、lease、Actio からの取り込み、Nexus の観測とカード、管理者だけの使用量 | 未 |
+| P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | 未 |
+| P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 未 |
+| P7 | 残りの本体 | 未 |
+| P8 | Web UI (`web/dist`) をそのまま配る | 未 |
+| P9 | 組織の機能 | 未 |
+| P10 | 本番の入れ替え・TS 版の削除 | 人の指示を待つ |
+
+## 3. 突き合わせ
+
+- 純関数は、TS 版のテスト (`*.test.ts`) の場合を C++ のテストに写す (P1 では `src/service-status/policy.test.ts`・`client.test.ts`)。
+- 入れ替えの前に、Node 版で入力と期待値を JSON に書き出し、C++ のテストで読む (Excubitor・Canalis と同じやり方)。置き場所は `native/parity/fixtures/`。
+
+## 4. 判断 (推奨を置いて進めている)
+
+1. Cc は solo でもセッションを起動しない (推奨)。
+2. 組織の鍵で LLM を使う作業は組織の専用ランナーへ。C++ 版の Cc には入れない (推奨)。
+3. DB は当面 SQLite のまま。Postgres への移行は別に進める (推奨)。
+4. Discord / Slack は C++ で持つ (推奨)。
+5. セッションの一覧は Nexus の観測から作る (推奨)。
+6. Nexus とのつなぎは新しい env 名で持つ。`CONCORDIA_FEDERATION_*` は solo では今まで通り拒む (CC-MODE-INV-03)。
+7. React の Web UI は変えない (推奨)。
+8. `POST /v1/hub/notify` は、そのサービスの `x-hub-token` が合うときだけ受ける。鍵のないサービスの合図は受けない (hub-status §5 の「サービスごとの鍵 1 本」をこの口にも使う)。
+9. 1 回の応答の中で `attention` の `id` が重なったら、型に合わないもの (unreachable) として扱う。

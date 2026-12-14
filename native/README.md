@@ -1,0 +1,32 @@
+# Concordia (C++ 版)
+
+新しい役割 (サービスの Hub と、精査・配分だけをする管制) に合わせて作り直している C++ 版。
+計画は [spec/plan/2026-12-14-cpp-rewrite.md](../spec/plan/2026-12-14-cpp-rewrite.md)。TS 版 (`src/`) は突き合わせの相手として残す。
+
+## ビルドとテスト
+
+```sh
+git submodule update --init lib/lapilli
+cmake -S native -B build/native -G Ninja
+cmake --build build/native
+ctest --test-dir build/native --output-on-failure
+```
+
+Boost のアーカイブを展開するときに文字コードで失敗する環境では、`LC_ALL=C.UTF-8` を付けて cmake を実行する。
+
+## 起動 (確認用)
+
+| env | 意味 |
+|---|---|
+| `CONCORDIA_MODE` | `solo` か `org`。既定値なし |
+| `CONCORDIA_OWNER_CR_USER_ID` | solo の持ち主 (solo では必須) |
+| `CONCORDIA_HOST` / `CONCORDIA_PORT` | 口の場所 (既定 `127.0.0.1:11111`)。loopback だけ |
+| `CONCORDIA_HUB_CONFIG` | Hub が読むサービスの一覧 (JSON)。形は `src/hub/hub_config.hpp` |
+
+本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。
+
+## 口 (P1 まで)
+
+- `GET /v1/health`
+- `GET /v1/hub/services`
+- `POST /v1/hub/notify` (`x-hub-token` が要る)

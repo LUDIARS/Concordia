@@ -28,6 +28,7 @@
 #include "http/access.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
+#include "line_webhook/runtime.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_card_sink.hpp"
 #include "hub/hub_config.hpp"
@@ -185,6 +186,16 @@ int main() {
 		std::cerr << "concordia: federation: " << error.what() << "\n";
 		return 2;
 	}
+	//LINE の中継 (計画の決定 32)。CONCORDIA_LINE_WEBHOOK=1 のときだけ立てる
+	//  TS 版と同じ DB の schema_meta と line_talk_links を使うので、同じ DB に TS 版の口と並べて立てない
+	std::unique_ptr<line_webhook::Runtime> line_runtime;
+	try {
+		line_runtime = line_webhook::create_runtime([&env](const char* name) { return env.get(name); }, log,
+			(std::filesystem::current_path() / "concordia.secret.key").string());
+	} catch (const line_webhook::LineConfigError& error) {
+		std::cerr << "concordia: line webhook: " << error.what() << "\n";
+		return 2;
+	}
 	//Nexus の観測とカードの受け口 (計画の決定 26)。拠点と Cernere の利用者の対応は CONCORDIA_NEXUS_OWNERS
 	std::map<std::string, std::string> nexus_owners;
 	if (const auto raw = env.get("CONCORDIA_NEXUS_OWNERS")) {
@@ -273,6 +284,14 @@ int main() {
 			nexus_observations.forget(id);
 		};
 		deps.nexus.sites = &runtime->sites();
+	}
+	if (line_runtime) {
+		auto* runtime = line_runtime.get();
+		deps.line_webhook.settings = &runtime->settings();
+		deps.line_webhook.talk_links = &runtime->talk_links();
+		deps.line_webhook.targets = [runtime] { return runtime->targets(); };
+		deps.line_webhook.read_targets_setting = [runtime] { return runtime->targets_setting(); };
+		deps.line_webhook.write_targets_setting = [runtime](const std::vector<std::string>& entries) { runtime->write_targets_setting(entries); };
 	}
 	deps.nexus.observations = &nexus_observations;
 	deps.nexus.cards = card_repo.get();
@@ -418,7 +437,8 @@ int main() {
 	options.port = static_cast<std::uint16_t>(port);
 	options.limits.handler_timeout = std::chrono::milliseconds(30000);
 	//公開側の要求は Cernere に問い合わせて待つので、/v1/gen5/... と同じく作業の列で答える
-	lapilli::http::Server server(options, http::lane_handler(
+	//LINE の受け口 (/hooks/line/...) は SSO を通さず、専用の作業の列で答える
+	auto handler = http::lane_handler(
 		[&routes, &access](const lapilli::http::ServerRequest& request) {
 			return http::answer(access,
 				[&routes](const lapilli::http::ServerRequest& r, const http::RequestContext& context) { return routes.handle(r, context); },
@@ -427,7 +447,9 @@ int main() {
 		[&access](const lapilli::http::ServerRequest& request) {
 			return request.path.rfind("/v1/gen5/", 0) == 0 || access.needs_lane(request);
 		},
-		lane));
+		lane);
+	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
+	lapilli::http::Server server(options, std::move(handler));
 	try {
 		const auto bound = server.listen();
 		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode) << ")\n";
@@ -444,6 +466,7 @@ int main() {
 			return 1;
 		}
 	}
+	if (line_runtime) std::cerr << "concordia: line webhook relay on /hooks/line/:channel\n";
 	server.stop_on_signals();
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
@@ -456,6 +479,7 @@ int main() {
 	if (status_channel) status_channel->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();
+	if (line_runtime) line_runtime->stop();
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();
 	lane.stop();

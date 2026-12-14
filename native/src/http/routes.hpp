@@ -4,6 +4,7 @@
 //   POST /v1/hub/notify    サービスからの合図 { "service": "<code>" }。読み直すきっかけにだけ使う
 //   GET  /v1/control/cards?state=open|closed|all|discarded  管制カード (TS 版と同じ形。owner 付きは見える人にだけ)
 //   /v1/staff …  社員名簿 (http/staff_routes.hpp。更新は管理トークン)
+//   /v1/admin/line-webhook …  LINE の中継の管理 (http/line_webhook_routes.hpp。更新は管理トークン)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -17,6 +18,7 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/federation_routes.hpp"
+#include "http/line_webhook_routes.hpp"
 #include "http/nexus_routes.hpp"
 #include "http/staff_routes.hpp"
 
@@ -55,6 +57,8 @@ struct RouteDeps {
 	FederationSiteRouteDeps federation_sites;
 	//Nexus の観測とカード。sites が無ければ受ける口は 503
 	NexusRouteDeps nexus;
+	//LINE の中継の管理。settings が無ければ /v1/admin/line-webhook は 503
+	LineWebhookAdminDeps line_webhook;
 };
 
 class Routes {

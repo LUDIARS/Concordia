@@ -30,12 +30,14 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_DISCORD_GATEWAY` | `1` で Discord の Gateway に繋ぎ、slash コマンド (/budget・/stat) に答える。`CONCORDIA_DISCORD_ENABLED=1` と `CONCORDIA_DISCORD_GUILD_ID` (答えるギルド。外からは断る) が要る。TS 版と同じ Bot で両方が繋ぐと同じ操作を両方が受けるので、入れ替えまでは本番で点けない |
 | `CONCORDIA_DISCORD_REGISTER_COMMANDS` | `1` で READY の後にギルドのコマンドを C++ 版のもので置き換える (TS 版のコマンドは消える)。`CONCORDIA_DISCORD_GATEWAY=1` が要る |
 | `CONCORDIA_DISCORD_GATEWAY_URL` | テスト用。wss か ws://127.0.0.1:<port> だけ |
+| `CONCORDIA_LINE_WEBHOOK` | `1` で LINE の中継 (`POST /hooks/line/:channel`・`POST /hooks/line/:channel/push/:service`、SSO を通さない) と管理の口 `/v1/admin/line-webhook` を立てる。`CONCORDIA_DB_PATH` と鍵 (`CONCORDIA_SECRET_KEY` か `concordia.secret.key`) が要る (欠ければ起動しない)。サービスの登録・秘密値は TS 版と同じ `schema_meta` のキー、紐付けは `line_talk_links`。TS 版が同じ DB で受けている間は点けない |
+| `CONCORDIA_LINE_API_BASE` | テスト用。LINE の API の場所 (https か http://127.0.0.1:<port> だけ、既定 `https://api.line.me`) |
 | `CONCORDIA_NEXUS_OWNERS` | Nexus の拠点と Cernere の利用者の対応 (`拠点ID=利用者ID` をカンマ区切り)。観測とカードの持ち主になる。対応が無い拠点のものは管理者だけが見る |
 | `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
 | `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
-| `CONCORDIA_SECRET_KEY` | 拠点のトークンを復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
+| `CONCORDIA_SECRET_KEY` | 拠点のトークンと LINE の秘密値を復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
 | `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
 | `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
@@ -53,3 +55,5 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/federation`・`POST /v1/federation/sites`・`POST /v1/federation/sites/:id/revoke` (連合の拠点の登録簿。TS 版と同じ形。一覧は管理者か公開側でない loopback、登録と失効は `x-concordia-admin-token` が一致したときだけ。トークンの平文は登録の応答だけ。連合の口を立てていないと 503 `federation_unavailable`。担当 guild・Villa PC・担当プロジェクト・設定の再配布・調査・拠点ロール・口の設定の API は Nexus 側か env なので 404)
 - `POST /v1/nexus/observations`・`POST /v1/nexus/cards`・`GET /v1/nexus/observations` (Nexus からの走行の観測と、人の判断が要るカード。形は `spec/feature/nexus-cc-intake.md`。送るときは `x-concordia-site-id` と拠点のトークンの Bearer で名乗り、loopback か tailnet からだけ。観測はメモリだけ、カードは管制カードへ写す。見る口は管理者なら全拠点、持ち主なら自分の拠点だけ)
 - `POST /v1/control/cards/:id/answer`・`GET /v1/nexus/answers`・`POST /v1/nexus/answers/ack` (Nexus のカードへの持ち主の回答。持ち主本人が SSO で答え、Nexus が拠点のトークンで取りに来て受け取った印を付ける。Cc は Nexus の AI を起動しない。表 `nexus_card_answers`)
+- `POST /hooks/line/:channel`・`POST /hooks/line/:channel/push/:service` (LINE の中継。`CONCORDIA_LINE_WEBHOOK=1` のときだけ。Access を通さず、署名 (`X-Line-Signature`) と push トークンで確かめる。形と不変条件は `spec/feature/line-webhook-relay.md`。応答は `cache-control: no-store`)
+- `/v1/admin/line-webhook/...` (チャネル・サービス・紐付けの管理。TS 版と同じ形。読むのは管理者か公開側でない loopback、書くのは `x-concordia-admin-token` が一致したときだけ。立てていないと 503 `line_webhook_unavailable`)

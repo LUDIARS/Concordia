@@ -114,6 +114,17 @@ add_library(concordia_core STATIC
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
+	src/http/line_webhook_routes.cpp
+	src/line_webhook/targets.cpp
+	src/line_webhook/routing.cpp
+	src/line_webhook/replies.cpp
+	src/line_webhook/relay.cpp
+	src/line_webhook/line_api.cpp
+	src/line_webhook/push.cpp
+	src/line_webhook/talk_links.cpp
+	src/line_webhook/secrets.cpp
+	src/line_webhook/hub.cpp
+	src/line_webhook/runtime.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -171,6 +182,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		reminders
 		status_channel
 		discord_gateway
+		line_webhook
+		line_webhook_hub
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

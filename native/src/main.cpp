@@ -8,6 +8,9 @@
 #include "control_cards/schema.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
+#include "control_cards/reminder.hpp"
+#include "notify/discord_rest.hpp"
+#include "shared/periodic.hpp"
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
 #include "gen5/driver_runtime.hpp"
@@ -264,6 +267,46 @@ int main() {
 	deps.nexus.owners = nexus_owners;
 	deps.nexus.now_ms = shared::now_ms;
 	deps.nexus.new_id = shared::random_uuid;
+	//管制カードの催促 (計画の決定 28、P6a)。Discord の管制チャンネルへ REST で出す。持ち主の付いたカードは出さない
+	std::optional<notify::DiscordNotifyConfig> discord_notify;
+	try {
+		discord_notify = notify::read_discord_notify_env([&env](const char* name) { return env.get(name); });
+	} catch (const std::invalid_argument& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<notify::DiscordRest> discord_rest;
+	std::unique_ptr<shared::Periodic> reminders;
+	if (discord_notify && !card_repo) {
+		std::cerr << "concordia: CONCORDIA_DISCORD_ENABLED=1 needs CONCORDIA_DB_PATH (control card reminders)\n";
+		return 2;
+	}
+	if (discord_notify) {
+		discord_rest = std::make_unique<notify::DiscordRest>(discord_notify->rest);
+		auto* repo = card_repo.get();
+		auto* rest = discord_rest.get();
+		const std::string channel = discord_notify->control_channel_id;
+		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		reminders = std::make_unique<shared::Periodic>("control card reminders", std::chrono::milliseconds(control_cards::kReminderTickMs),
+			[repo, rest, channel, warn] {
+				control_cards::run_reminders(control_cards::ReminderPorts{
+					*repo,
+					[rest, channel, warn](const control_cards::ReminderInput& input) -> std::optional<std::string> {
+						//個人のカード (持ち主付き) は共有のチャンネルに出さない。見る口は持ち主と管理者だけ (M7)
+						if (input.card.owner_user_id) return std::nullopt;
+						//管制チャンネルへはメンションしない (TS 版と同じ。担当者は本文に名前で出る)
+						const auto sent = rest->send_message(channel, input.text);
+						if (!sent.ok) {
+							warn("control card reminder to discord failed card=" + input.card.id + ": " + sent.error);
+							return std::nullopt;
+						}
+						return std::string("control-channel");
+					},
+					shared::now_ms, control_cards::is_quiet_hours_local, warn});
+			},
+			warn);
+		std::cerr << "concordia: control card reminders go to the Discord control channel\n";
+	}
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -302,7 +345,9 @@ int main() {
 	server.stop_on_signals();
 	reader.start();
 	if (gen5_driver) gen5_driver->start();
+	if (reminders) reminders->start();
 	server.run();
+	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();
 	if (gen5_driver) gen5_driver->stop();
 	reader.stop();

@@ -42,6 +42,9 @@ add_library(concordia_core STATIC
 	src/shared/iso_time.cpp
 	src/shared/text.cpp
 	src/shared/repo_origin.cpp
+	src/shared/periodic.cpp
+	src/notify/discord_rest.cpp
+	src/control_cards/reminder.cpp
 	src/shared/secret_box.cpp
 	src/management/event_log.cpp
 	src/control_cards/schema.cpp
@@ -156,6 +159,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		staff
 		federation_sites
 		nexus_intake
+		reminders
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

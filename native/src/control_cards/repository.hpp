@@ -34,6 +34,11 @@ public:
 	void refresh(const std::string& id, const CardSourceItem& item, std::int64_t now);
 	//開いているときだけ閉じる。閉じたら true
 	bool close(const std::string& id, const std::string& reason, std::int64_t now);
+	//催促の予定だけを動かす (催促の送信後)。開いているカードだけ
+	void reschedule(const std::string& id, std::int64_t remind_at, std::int64_t now);
+	std::optional<std::int64_t> last_reminder_at(const std::string& card_id);
+	void record_reminder(const std::string& card_id, std::int64_t sent_at, const std::string& channel, const std::string& text);
+	std::size_t reminder_count(const std::string& card_id);
 
 private:
 	std::optional<ControlCard> find_by_source_locked(const std::string& kind, const std::string& key);

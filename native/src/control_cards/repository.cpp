@@ -177,4 +177,34 @@ bool ControlCardRepository::close(const std::string& id, const std::string& reas
 	return stmt.run().changes == 1;
 }
 
+void ControlCardRepository::reschedule(const std::string& id, std::int64_t remind_at, std::int64_t now) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("UPDATE control_cards SET remind_at = ?, updated_at = ? WHERE id = ? AND state = 'open'");
+	stmt.bind_all(remind_at, now, id);
+	stmt.run();
+}
+
+std::optional<std::int64_t> ControlCardRepository::last_reminder_at(const std::string& card_id) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("SELECT MAX(sent_at) FROM control_card_reminders WHERE card_id = ?");
+	stmt.bind_all(card_id);
+	auto row = stmt.first([](const lapilli::sqlite::Statement& s) { return s.column_optional<std::int64_t>(0); });
+	return row ? *row : std::nullopt;
+}
+
+void ControlCardRepository::record_reminder(const std::string& card_id, std::int64_t sent_at, const std::string& channel, const std::string& text) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("INSERT INTO control_card_reminders (card_id, sent_at, channel, text) VALUES (?, ?, ?, ?)");
+	stmt.bind_all(card_id, sent_at, channel, text);
+	stmt.run();
+}
+
+std::size_t ControlCardRepository::reminder_count(const std::string& card_id) {
+	const std::lock_guard lock(mutex_);
+	auto stmt = db_.prepare("SELECT COUNT(*) FROM control_card_reminders WHERE card_id = ?");
+	stmt.bind_all(card_id);
+	auto row = stmt.first([](const lapilli::sqlite::Statement& s) { return s.column_int64(0); });
+	return static_cast<std::size_t>(row.value_or(0));
+}
+
 } // namespace concordia::control_cards

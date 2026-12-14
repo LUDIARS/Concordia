@@ -3,9 +3,10 @@
 // 写すのは TS 版の Actio の口が使う分だけで、見るのは「通るか・通ったときの値」だけ (失敗の文言は写さない)。
 //   - z.object: 既定は知らない鍵を落とす (strip)、.strict() は知らない鍵で失敗、.passthrough() は残す。
 //     鍵が無く値が undefined なら結果に鍵を作らない (zod の alwaysSet と同じ)
-//   - z.string() (.min・.regex)、z.number() (NaN は失敗)、z.boolean()、z.unknown()、z.array()、z.enum()、
-//     z.record() (配列と null は失敗)
-//   - .optional()・.nullable()・.default()・.catch()・.transform()・.refine()・.superRefine()
+//   - z.string() (.min・.max・.regex・.trim・.url・.datetime)、z.number() (NaN は失敗。.int・.positive・.nonnegative・
+//     .min・.max)、z.coerce.number()、z.boolean()、z.unknown()、z.literal()、z.array() (.min・.max)、z.enum()、
+//     z.record() (配列と null は失敗)、z.discriminatedUnion()、z.object().extend() (P7c の taskflow.mjs で足した)
+//   - .optional()・.nullable()・.array()・.default()・.catch()・.transform()・.refine()・.superRefine()
 //   - 型の中身が失敗したら refine / superRefine は走らせない (zod の aborted と同じ)。strict の知らない鍵は
 //     dirty なので refine は走る
 const OK = (value) => ({ ok: true, value, dirty: false });
@@ -42,6 +43,7 @@ class Schema {
   }
   optional() { return new Schema((v) => (v === undefined ? OK(undefined) : this._run(v))); }
   nullable() { return new Schema((v) => (v === null ? OK(null) : this._run(v))); }
+  array() { return new ArraySchema(this); }
   default(d) { return new Schema((v) => this._run(v === undefined ? (typeof d === "function" ? d() : d) : v)); }
   catch(c) {
     return new Schema((v) => {
@@ -73,17 +75,63 @@ class Schema {
   }
 }
 
+// zod v3.23 以降の .datetime() (時差なし・小数秒は任意)
+const DATETIME = new RegExp("^(?:((\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\\d|3[01])|(0[469]|11)-(0[1-9]|[12]\\d|30)|(02)-(0[1-9]|1\\d|2[0-8]))))T(?:([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?)Z$");
+
+// 検査は順に当てる。trim は値を変える (zod の checks と同じ順)
 class StringSchema extends Schema {
   constructor(checks = []) {
     super((v) => {
       if (typeof v !== "string") return FAIL;
-      return checks.every((check) => check(v)) ? OK(v) : { ok: true, value: v, dirty: true };
+      let value = v;
+      let dirty = false;
+      for (const check of checks) {
+        if (check.map) value = check.map(value);
+        else if (!check(value)) dirty = true;
+      }
+      return { ok: true, value, dirty };
     });
     this._checks = checks;
   }
   min(n) { return new StringSchema([...this._checks, (v) => v.length >= n]); }
   max(n) { return new StringSchema([...this._checks, (v) => v.length <= n]); }
   regex(re) { return new StringSchema([...this._checks, (v) => { re.lastIndex = 0; return re.test(v); }]); }
+  trim() { return new StringSchema([...this._checks, { map: (v) => v.trim() }]); }
+  url() { return new StringSchema([...this._checks, (v) => { try { new URL(v); return true; } catch { return false; } }]); }
+  datetime() { return new StringSchema([...this._checks, (v) => DATETIME.test(v)]); }
+}
+
+class NumberSchema extends Schema {
+  constructor(checks = [], coerce = false) {
+    super((input) => {
+      const v = coerce ? Number(input) : input;
+      if (typeof v !== "number" || Number.isNaN(v)) return FAIL;
+      return checks.every((check) => check(v)) ? OK(v) : { ok: true, value: v, dirty: true };
+    });
+    this._checks = checks;
+    this._coerce = coerce;
+  }
+  with(check) { return new NumberSchema([...this._checks, check], this._coerce); }
+  int() { return this.with((v) => Number.isInteger(v)); }
+  positive() { return this.with((v) => v > 0); }
+  nonnegative() { return this.with((v) => v >= 0); }
+  min(n) { return this.with((v) => v >= n); }
+  max(n) { return this.with((v) => v <= n); }
+}
+
+class ArraySchema extends Schema {
+  constructor(item, checks = []) {
+    super((v) => {
+      if (!Array.isArray(v)) return FAIL;
+      const r = elements(item, v);
+      if (!r.ok) return r;
+      return checks.every((check) => check(v)) ? r : { ...r, dirty: true };
+    });
+    this._item = item;
+    this._checks = checks;
+  }
+  min(n) { return new ArraySchema(this._item, [...this._checks, (v) => v.length >= n]); }
+  max(n) { return new ArraySchema(this._item, [...this._checks, (v) => v.length <= n]); }
 }
 
 const isPlainObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -108,10 +156,12 @@ class ObjectSchema extends Schema {
       return { ok: true, value: out, dirty };
     });
     this._shape = shape;
+    this._mode = mode;
   }
   strict() { return new ObjectSchema(this._shape, "strict"); }
   passthrough() { return new ObjectSchema(this._shape, "passthrough"); }
   strip() { return new ObjectSchema(this._shape, "strip"); }
+  extend(shape) { return new ObjectSchema({ ...this._shape, ...shape }, this._mode); }
 }
 
 const elements = (item, values) => {
@@ -128,11 +178,21 @@ const elements = (item, values) => {
 
 const factories = {
   string: () => new StringSchema(),
-  number: () => new Schema((v) => (typeof v === "number" && !Number.isNaN(v) ? OK(v) : FAIL)),
+  number: () => new NumberSchema(),
+  coerce: { number: () => new NumberSchema([], true) },
   boolean: () => new Schema((v) => (typeof v === "boolean" ? OK(v) : FAIL)),
   unknown: () => new Schema((v) => OK(v)),
-  literal: (lit) => new Schema((v) => (v === lit ? OK(v) : FAIL)),
-  array: (item) => new Schema((v) => (Array.isArray(v) ? elements(item, v) : FAIL)),
+  literal: (lit) => {
+    const schema = new Schema((v) => (v === lit ? OK(v) : FAIL));
+    schema._literal = lit;
+    return schema;
+  },
+  array: (item) => new ArraySchema(item),
+  discriminatedUnion: (key, options) => new Schema((v) => {
+    if (!isPlainObject(v)) return FAIL;
+    const option = options.find((o) => o._shape[key]?._literal === v[key]);
+    return option ? option._run(v) : FAIL;
+  }),
   enum: (values) => new Schema((v) => (typeof v === "string" && values.includes(v) ? OK(v) : FAIL)),
   record: (a, b) => {
     const value = b ?? a;

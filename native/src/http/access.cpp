@@ -48,6 +48,7 @@ AccessResult Access::resolve(const ServerRequest& request, bool allow_login) con
 			result.context.public_side = true;
 			result.context.viewer.user_id = decision.session->user_id;
 			result.context.viewer.is_admin = web_sso::role_allowed(decision.session->organization_role);
+			result.context.web_identity = *decision.session;
 			result.set_cookie = std::move(decision.set_cookie);
 		}
 	} else {

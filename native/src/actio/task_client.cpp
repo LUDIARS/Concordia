@@ -62,7 +62,16 @@ lapilli::url::QueryList list_query(const Binding& binding) {
 
 bool nullable_string(const Json& value) { return value.is_null() || value.is_string(); }
 
+void warn_to(const std::function<void(const std::string&)>& warn, const std::string& message) {
+	if (warn) warn(message);
+}
+
 } // namespace
+
+std::optional<std::string> overview_page_failure(int completed_pages, const std::string& code) {
+	if (completed_pages > 0 && (code == "actio_read_timeout" || code == "actio_unreachable" || code == "actio_response_invalid")) return code;
+	return std::nullopt;
+}
 
 std::optional<Json> parse_workflow_task(const Json& value) {
 	static const std::set<std::string> statuses{"open", "in_progress", "blocked", "done", "cancelled"};
@@ -264,6 +273,97 @@ Json WorkflowClient::set_status(const Binding& binding, const std::string& id, c
 	const auto remote = text(updated, "status");
 	if ((status == "blocked" ? remote : workflow_status(remote)) != status) throw ActioError("Invalid Actio task response");
 	return updated;
+}
+
+OverviewPages WorkflowClient::list_for_overview(const Binding& binding) {
+	OverviewPages out;
+	int completed = 0;
+	try {
+		for_each_task_page([&](const std::string& path) { return request_(binding, "GET", path, std::nullopt); }, list_query(binding),
+			[](const Json& item) { return parse_workflow_task(item); },
+			[&](std::vector<Json>&& tasks) {
+				for (auto& task : tasks) out.tasks.push_back(std::move(task));
+				++completed;
+				return true;
+			});
+	} catch (const std::exception& error) {
+		out.partial_reason = overview_page_failure(completed, describe_failure(error.what()).code);
+		if (!out.partial_reason) throw;
+	}
+	out.tasks = scope_list(binding, std::move(out.tasks));
+	return out;
+}
+
+std::vector<taskflow::TriageTask> WorkflowClient::list_for_triage(const Binding& binding, const std::function<void()>& check) {
+	lapilli::url::QueryList query{{"scope", "owned"}, {"project", binding.project_id}, {"status", "open"}, {"include", "description"}};
+	if (binding.team_id && !binding.team_id->empty()) query_set(query, "team_id", *binding.team_id);
+	const auto rows = read_all_tasks(
+		[&](const std::string& path) {
+			if (check) check();
+			return request_(binding, "GET", path, std::nullopt);
+		},
+		query, [](const Json& item) { return parse_workflow_task(item); });
+	if (check) check();
+	std::vector<taskflow::TriageTask> eligible;
+	std::set<std::string> ids;
+	for (const auto& task : rows) {
+		if (!taskflow::is_triage_task_in_scope(binding, task) || text(task, "status") != "open") continue;
+		eligible.push_back(taskflow::triage_task(task));
+		ids.insert(eligible.back().id);
+	}
+	if (ids.size() != eligible.size()) throw ActioError("Actio triage listing changed during pagination");
+	std::erase_if(eligible, [](const taskflow::TriageTask& task) { return task.working; });
+	return eligible;
+}
+
+std::optional<taskflow::TriageTask> WorkflowClient::read_triaged_task(const Binding& binding, const std::string& id) {
+	const auto response = request_(binding, "GET", task_path(id), std::nullopt);
+	std::optional<Json> task;
+	if (response.is_object()) {
+		if (const auto found = response.find("task"); found != response.end()) task = parse_workflow_task(*found);
+	}
+	if (!task) throw ActioError("Invalid Actio task response");
+	if (text(*task, "id") != id || !taskflow::is_triage_task_in_scope(binding, *task)) return std::nullopt;
+	return taskflow::triage_task(*task);
+}
+
+std::string WorkflowClient::cancel_triaged_task(const Binding& binding, const taskflow::TriageCancellation& proposal, const std::string& marker) {
+	const auto lock = metadata_lock(binding, proposal.task.id);
+	std::lock_guard guard(*lock);
+	const auto kept = proposal.keep ? read_triaged_task(binding, proposal.keep->id) : std::nullopt;
+	const auto task = read_triaged_task(binding, proposal.task.id);
+	if (!task || !taskflow::may_cancel(proposal, task, kept)) return "changed";
+	const std::string description = task->body + "\n\n" + marker + "\n" + proposal.reason;
+	try {
+		Json patch = Json::object();
+		patch["status"] = "cancelled";
+		patch["description"] = description;
+		request_(binding, "PATCH", task_path(task->id), patch);
+	} catch (const std::exception&) {
+		warn_to(warn_, "triage cancellation response unconfirmed; reading back: task_id=" + task->id);
+	}
+	const auto verified = read_triaged_task(binding, task->id);
+	return verified && verified->status == "cancelled" && verified->body == description ? "cancelled" : "unknown";
+}
+
+std::string WorkflowClient::record_confirmation(const Binding& binding, const taskflow::TriageTarget& target,
+	const taskflow::ConfirmationDecision& decision, const std::function<bool()>& owns_work) {
+	const auto lock = metadata_lock(binding, target.id);
+	std::lock_guard guard(*lock);
+	const auto patch = taskflow::confirmation_patch(read_triaged_task(binding, target.id), target, decision);
+	if (!patch) return "changed";
+	if (!owns_work()) return "unknown";
+	try {
+		Json body = Json::object();
+		body["status"] = patch->status;
+		body["description"] = patch->description;
+		request_(binding, "PATCH", task_path(target.id), body);
+	} catch (const std::exception&) {
+		warn_to(warn_, "confirmation response unconfirmed; reading back: task_id=" + target.id);
+	}
+	const auto verified = read_triaged_task(binding, target.id);
+	if (!taskflow::confirmation_readback(verified, *patch)) return "unknown";
+	return decision.action == taskflow::ConfirmationAction::confirmed ? "done" : "problem";
 }
 
 } // namespace concordia::actio

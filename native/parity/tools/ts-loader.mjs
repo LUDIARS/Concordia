@@ -49,14 +49,17 @@ function importedNames(parentUrl, specifier) {
 // 突き合わせで実際に動かす分だけ、中身のある代わりを置く (TS 版のふるまいに要る最小限)。
 const WORKING = {
   // Hono: 口の登録 (get・post など) と route を覚えるだけ。呼び出しは project_codes.mjs が行う
+  // (P7c) 口の前の middleware (use)・失敗の答え (onError)・1 つの口に複数の handler (最後が本体、前は handlers に残す) も覚える
   hono: `export class Hono {
-  constructor() { this.routes = []; }
-  add(method, path, handler) { this.routes.push({ method, path, handler }); return this; }
-  get(path, handler) { return this.add("GET", path, handler); }
-  post(path, handler) { return this.add("POST", path, handler); }
-  patch(path, handler) { return this.add("PATCH", path, handler); }
-  put(path, handler) { return this.add("PUT", path, handler); }
-  delete(path, handler) { return this.add("DELETE", path, handler); }
+  constructor() { this.routes = []; this.middleware = []; this.errorHandler = null; }
+  add(method, path, ...handlers) { this.routes.push({ method, path, handler: handlers[handlers.length - 1], handlers }); return this; }
+  get(path, ...handlers) { return this.add("GET", path, ...handlers); }
+  post(path, ...handlers) { return this.add("POST", path, ...handlers); }
+  patch(path, ...handlers) { return this.add("PATCH", path, ...handlers); }
+  put(path, ...handlers) { return this.add("PUT", path, ...handlers); }
+  delete(path, ...handlers) { return this.add("DELETE", path, ...handlers); }
+  use(path, ...handlers) { this.middleware.push({ path, handlers }); return this; }
+  onError(handler) { this.errorHandler = handler; return this; }
   route(prefix, sub) {
     for (const r of sub.routes) this.routes.push({ ...r, path: prefix === "/" ? r.path : prefix + r.path });
     return this;

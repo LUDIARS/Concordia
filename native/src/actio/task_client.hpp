@@ -4,11 +4,12 @@
 //   - チームを決めない一覧には同じプロジェクトの他のチームのタスクも混ざるので、それだけは黙って除く
 //   - 作成は (projectId, ownerId, teamId, 呼ぶ側の sourceRef) の sha256 を sourceRef にして、同じ作業を二重に作らない
 //   - 同じタスクへの書き込みは 1 本ずつ (TS 版 serializeMetadata)
-// セッションの記録・PR の証拠・run の記録・振り分け (triage)・確認・計画 (critical path) の読み書きは、それを使う段
-// (P7c ほか) で足す。
+// P7c で棚卸し (listForTriage・cancelTriagedTask)・確認 (recordConfirmation)・一覧 (listForOverview) を足した。
+// セッションの記録・PR の証拠・run の記録・計画 (critical path) の読み書きは、それを使う段で足す。
 #pragma once
 #include "actio/binding.hpp"
 #include "actio/transport.hpp"
+#include "taskflow/policy.hpp"
 
 #include <lapilli/json.hpp>
 
@@ -60,6 +61,16 @@ struct CreateResult {
 using ActioRequest = std::function<lapilli::Json(const Binding&, const std::string& method, const std::string& path,
 	const std::optional<lapilli::Json>& body)>;
 
+//一覧 (overview) のページの読み取りの結果 (TS 版 ActioOverviewPages)。1 ページ以上読めた後の時間切れ・繋がらない・
+//形の違う応答は、読めた分と理由 (partial_reason) を返す
+struct OverviewPages {
+	std::vector<lapilli::Json> tasks;
+	std::optional<std::string> partial_reason;
+};
+
+//TS 版 overviewPageFailure
+std::optional<std::string> overview_page_failure(int completed_pages, const std::string& code);
+
 class WorkflowClient {
 public:
 	explicit WorkflowClient(ActioRequest request, std::function<void(const std::string&)> warn = {});
@@ -67,6 +78,17 @@ public:
 	std::vector<lapilli::Json> list(const Binding& binding);
 	lapilli::Json get(const Binding& binding, const std::string& id);
 	CreateResult create(const Binding& binding, const CreateInput& input);
+	//一覧 (TS 版 listForOverview)
+	OverviewPages list_for_overview(const Binding& binding);
+	//棚卸しの未着手 (TS 版 listForTriage)。古い記録も含む。チームの後付けはしない。各ページの前と最後に check を呼ぶ
+	//(持ち時間を過ぎていれば check が投げる)。作業中のタスクは除く
+	std::vector<taskflow::TriageTask> list_for_triage(const Binding& binding, const std::function<void()>& check);
+	//承認された整理案の 1 件を cancelled にする (TS 版 cancelTriagedTask)。PATCH の応答が分からなくても読み戻して確かめる。
+	//"cancelled" | "changed" | "unknown"
+	std::string cancel_triaged_task(const Binding& binding, const taskflow::TriageCancellation& proposal, const std::string& marker);
+	//確認チェックシートの 1 件を書く (TS 版 recordConfirmation)。"done" | "problem" | "changed" | "unknown"
+	std::string record_confirmation(const Binding& binding, const taskflow::TriageTarget& target, const taskflow::ConfirmationDecision& decision,
+		const std::function<bool()>& owns_work);
 	lapilli::Json set_status(const Binding& binding, const std::string& id, const std::string& status);
 
 	//(projectId, ownerId, teamId, sourceRef) の sha256 (作成の sourceRef)
@@ -75,6 +97,7 @@ public:
 private:
 	lapilli::Json decode(const Binding& binding, const lapilli::Json& response) const;
 	lapilli::Json bind_team_late(const Binding& binding, const lapilli::Json& task);
+	std::optional<taskflow::TriageTask> read_triaged_task(const Binding& binding, const std::string& id);
 	std::shared_ptr<std::mutex> metadata_lock(const Binding& binding, const std::string& id);
 
 	ActioRequest request_;

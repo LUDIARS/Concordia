@@ -25,6 +25,8 @@ struct RequestContext {
 	bool public_side = false;
 	//管理トークンの照合の結果 (管理の更新の口が使う。公開側でもローカルでも同じに照合する)
 	web_sso::AdminActor admin_actor = web_sso::AdminActor::NotConfigured;
+	//公開ホストの Cernere SSO を通った人 (TS 版の c.get("concordiaWebIdentity")。確認チェックシートの actor に使う)
+	std::optional<web_sso::EnterpriseSession> web_identity;
 };
 
 struct AccessResult {

@@ -82,6 +82,13 @@ add_library(concordia_core STATIC
 	src/actio/transport.cpp
 	src/actio/task_client.cpp
 	src/actio/runtime.cpp
+	src/taskflow/collation.cpp
+	src/taskflow/policy.cpp
+	src/taskflow/report.cpp
+	src/taskflow/scan.cpp
+	src/taskflow/repository.cpp
+	src/taskflow/runtime.cpp
+	src/taskflow/overview.cpp
 	src/gen5/actio_tasks.cpp
 	src/gen5/adoption_job.cpp
 	src/gen5/conflux_client.cpp
@@ -127,6 +134,7 @@ add_library(concordia_core STATIC
 	src/projects/views.cpp
 	src/projects/resolver.cpp
 	src/http/project_code_routes.cpp
+	src/http/taskflow_routes.cpp
 	src/http/zod_check.cpp
 	src/http/federation_routes.cpp
 	src/http/nexus_routes.cpp
@@ -235,6 +243,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		excubitor
 		actio
 		gen5_actio
+		taskflow
+		taskflow_routes
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

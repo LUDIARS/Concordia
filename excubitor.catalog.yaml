@@ -105,7 +105,8 @@ services:
       # org: Calliope は T3 (CONCORDIA_ANTHROPIC_API_KEY) で起動し、CONFLUX_URL と CONFLUX_HOOK_TOKEN を Vault に置く (無ければ起動を止める)。
       CONCORDIA_GEN5_MODE: solo
       # praeforma_project は Praeforma (8889) の ICE。ux_sources は ICE の仕様の概要 (UX 専用の置き場は ICE に無いので暫定)。
-      CONCORDIA_GEN5_PROJECTS: '{"ICE":{"conflux_project":"ICE","praeforma_project":"01M4TQ22SZKTZ6M1NZ7W706PM1","ux_sources":["Docs/Spec/OVERVIEW.md"],"actio_assignee":null,"replay":{"command":"node","args":["Tools/autoplay-run.mjs","--engine","playtest","--json"],"cwd":"D:/MELPOT/ICEUnityProjects","timeout_minutes":120}}}'
+      # replay の --finish-timeout-min 60: Ingenium が感想を書き終えるまでプレイ後 20 分を超えることがある (既定 20 分だと途中で Play を止めて感想が残らない)。
+      CONCORDIA_GEN5_PROJECTS: '{"ICE":{"conflux_project":"ICE","praeforma_project":"01M4TQ22SZKTZ6M1NZ7W706PM1","ux_sources":["Docs/Spec/OVERVIEW.md"],"actio_assignee":null,"replay":{"command":"node","args":["Tools/autoplay-run.mjs","--engine","playtest","--finish-timeout-min","60","--json"],"cwd":"D:/MELPOT/ICEUnityProjects","timeout_minutes":120}}}'
       CONCORDIA_REDIS_TIMEOUT_MS: "8"
       CONCORDIA_REDIS_READ_TIMEOUT_MS: "8"
       CONCORDIA_REDIS_WRITE_TIMEOUT_MS: "500"

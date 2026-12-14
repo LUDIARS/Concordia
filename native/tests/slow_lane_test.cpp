@@ -47,7 +47,7 @@ LAPILLI_TEST("遅い口は列で、それ以外は I/O の糸で答え、溢れ�
 	};
 	lapilli::http::ServerOptions options;
 	options.threads = 1;
-	lapilli::http::Server server(options, lane_handler(handle, [](const std::string& path) { return path.rfind("/slow/", 0) == 0; }, lane));
+	lapilli::http::Server server(options, lane_handler(handle, [](const lapilli::http::ServerRequest& request) { return request.path.rfind("/slow/", 0) == 0; }, lane));
 	const auto port = server.listen();
 	server.start();
 	auto get = [port](const std::string& path) {

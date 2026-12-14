@@ -99,6 +99,12 @@ Routes::Routes(RouteDeps deps) : deps_(std::move(deps)) {
 }
 
 ServerResponse Routes::handle(const ServerRequest& request) const {
+	RequestContext context;
+	context.viewer = deps_.viewer(request);
+	return handle(request, context);
+}
+
+ServerResponse Routes::handle(const ServerRequest& request, const RequestContext& context) const {
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	if (request.path == "/v1/health") {
 		if (!read) return error(405, "method_not_allowed");
@@ -106,8 +112,7 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 	}
 	if (request.path == "/v1/hub/services") {
 		if (!read) return error(405, "method_not_allowed");
-		const hub::Viewer viewer = deps_.viewer(request);
-		return ServerResponse::json(200, lapilli::json::stringify(deps_.board->snapshot(viewer, deps_.clock())));
+		return ServerResponse::json(200, lapilli::json::stringify(deps_.board->snapshot(context.viewer, deps_.clock())));
 	}
 	if (request.path == "/v1/hub/notify") {
 		if (request.method != "POST") return error(405, "method_not_allowed");
@@ -115,10 +120,10 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 	}
 	if (request.path == "/v1/control/cards") {
 		if (!read) return error(405, "method_not_allowed");
-		return list_cards(request);
+		return list_cards(request, context);
 	}
 	if (request.path == "/v1/federation/tasks" || request.path.rfind("/v1/federation/tasks/", 0) == 0) {
-		return federation_tasks(request);
+		return federation_tasks(request, context);
 	}
 	if (request.path.rfind("/v1/gen5/", 0) == 0) {
 		ServerResponse response = gen5_status_code(request.path)
@@ -130,9 +135,11 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 	return error(404, "not_found");
 }
 
-ServerResponse Routes::federation_tasks(const ServerRequest& request) const {
-	//人の認証 (P5) が入るまでは、管理の口と同じく loopback の内側だけを信じる
-	if (!federation::is_loopback_address(request.remote_address)) return error(403, "loopback_only");
+ServerResponse Routes::federation_tasks(const ServerRequest& request, const RequestContext& context) const {
+	//管理者 (公開ホストで通った owner / admin、または管理トークンの一致) か、公開側でない loopback の内側だけを信じる。
+	//cloudflared は同じ機械から来るので、接続元が loopback でもトンネル由来なら公開側として扱う
+	const bool local = federation::is_loopback_address(request.remote_address) && !context.public_side;
+	if (!context.viewer.is_admin && !local) return error(403, "loopback_only");
 	const bool read = request.method == "GET" || request.method == "HEAD";
 	const bool collection = request.path == "/v1/federation/tasks";
 	std::string id;
@@ -179,7 +186,7 @@ ServerResponse Routes::gen5_status(const ServerRequest& request) const {
 	}
 }
 
-ServerResponse Routes::list_cards(const ServerRequest& request) const {
+ServerResponse Routes::list_cards(const ServerRequest& request, const RequestContext& context) const {
 	if (deps_.cards == nullptr) return error(503, "cards_unavailable");
 	//破棄したカードは ?state=discarded でだけ返す (all は開閉だけ、CC-V5-INV-08)
 	const std::string raw = query_value(request.query, "state").value_or("open");
@@ -187,7 +194,7 @@ ServerResponse Routes::list_cards(const ServerRequest& request) const {
 	if (raw == "all") state.reset();
 	else if (raw == "closed") state = control_cards::CardState::closed;
 	else if (raw == "discarded") state = control_cards::CardState::discarded;
-	const hub::Viewer viewer = deps_.viewer(request);
+	const hub::Viewer& viewer = context.viewer;
 	try {
 		Json cards = Json::array();
 		for (const auto& card : deps_.cards->list(state, kCardListLimit)) {

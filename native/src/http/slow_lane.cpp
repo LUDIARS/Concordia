@@ -55,9 +55,9 @@ void SlowLane::run() {
 }
 
 lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
-	std::function<bool(const std::string& path)> slow, SlowLane& lane) {
+	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane) {
 	return [handle = std::move(handle), slow = std::move(slow), &lane](lapilli::http::ServerRequest&& request, lapilli::http::Responder responder) {
-		if (!slow(request.path)) {
+		if (!slow(request)) {
 			responder.send(handle(request));
 			return;
 		}

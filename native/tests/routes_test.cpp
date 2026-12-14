@@ -254,4 +254,18 @@ LAPILLI_TEST("タスク台帳: loopback 以外は 403、作業の段での投入
 	auto del = request("DELETE", "/v1/federation/tasks/t-1");
 	del.remote_address = "127.0.0.1";
 	LAPILLI_CHECK_EQ(routes.handle(del).status, 405);
+
+	//cloudflared は同じ機械から来る: 接続元が loopback でも公開側なら断り、管理者 (SSO で通った owner / admin・管理トークン) は通す
+	auto tunneled = request("GET", "/v1/federation/tasks");
+	tunneled.remote_address = "127.0.0.1";
+	http::RequestContext public_side;
+	public_side.public_side = true;
+	LAPILLI_CHECK_EQ(routes.handle(tunneled, public_side).status, 403);
+	http::RequestContext admin = public_side;
+	admin.viewer.user_id = "u1";
+	admin.viewer.is_admin = true;
+	LAPILLI_CHECK_EQ(routes.handle(tunneled, admin).status, 200);
+	http::RequestContext token_admin;
+	token_admin.viewer.is_admin = true;
+	LAPILLI_CHECK_EQ(routes.handle(remote, token_admin).status, 200);
 }

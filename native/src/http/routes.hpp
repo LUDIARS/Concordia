@@ -4,7 +4,8 @@
 //   POST /v1/hub/notify    サービスからの合図 { "service": "<code>" }。読み直すきっかけにだけ使う
 //   GET  /v1/control/cards?state=open|closed|all|discarded  管制カード (TS 版と同じ形。owner 付きは見える人にだけ)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
-// 人の認証 (Cernere) は P5。それまで見る人は ViewerResolver が決める (既定は誰でもない人)。
+// 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
+// ViewerResolver (既定は誰でもない人) で決める (テスト用)。
 #pragma once
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
@@ -13,6 +14,7 @@
 #include "hub/hub_board.hpp"
 #include "hub/hub_config.hpp"
 #include "hub/notify_throttle.hpp"
+#include "http/access.hpp"
 
 #include <lapilli/http/server.hpp>
 
@@ -49,12 +51,13 @@ class Routes {
 public:
 	explicit Routes(RouteDeps deps);
 	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request) const;
+	lapilli::http::ServerResponse handle(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 
 private:
 	lapilli::http::ServerResponse notify(const lapilli::http::ServerRequest& request) const;
-	lapilli::http::ServerResponse list_cards(const lapilli::http::ServerRequest& request) const;
+	lapilli::http::ServerResponse list_cards(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 	lapilli::http::ServerResponse gen5_status(const lapilli::http::ServerRequest& request) const;
-	lapilli::http::ServerResponse federation_tasks(const lapilli::http::ServerRequest& request) const;
+	lapilli::http::ServerResponse federation_tasks(const lapilli::http::ServerRequest& request, const RequestContext& context) const;
 	RouteDeps deps_;
 };
 
@@ -64,7 +67,7 @@ lapilli::Json card_json(const control_cards::ControlCard& card);
 ///v1/gen5/projects/<code>/status の <code> (percent を戻した値)。形が違えば nullopt
 std::optional<std::string> gen5_status_code(std::string_view path);
 
-//誰でもない人 (P5 で Cernere の認証に置き換える)
+//誰でもない人 (handle(request) の既定)
 hub::Viewer anonymous_viewer(const lapilli::http::ServerRequest& request);
 
 } // namespace concordia::http

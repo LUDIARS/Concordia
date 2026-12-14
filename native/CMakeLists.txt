@@ -87,6 +87,13 @@ add_library(concordia_core STATIC
 	src/service_status/projection.cpp
 	src/http/routes.cpp
 	src/http/slow_lane.cpp
+	src/http/access.cpp
+	src/web_sso/policy.cpp
+	src/web_sso/config.cpp
+	src/web_sso/session.cpp
+	src/web_sso/gate.cpp
+	src/web_sso/admin_actor.cpp
+	src/web_sso/project_channel.cpp
 	src/app/health.cpp
 )
 target_include_directories(concordia_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -134,6 +141,8 @@ if(CONCORDIA_NATIVE_TESTS)
 		mesh
 		projection
 		routes
+		web_sso
+		web_sso_channel
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)
@@ -143,4 +152,6 @@ if(CONCORDIA_NATIVE_TESTS)
 	endforeach()
 	#連合の口のテストは Beast の WebSocket を拠点の側として使う
 	target_link_libraries(concordia_test_federation_listener PRIVATE lapilli_boost)
+	#Cernere の project WS のテストは Beast の WebSocket を Cernere の側として使う
+	target_link_libraries(concordia_test_web_sso_channel PRIVATE lapilli_boost)
 endif()

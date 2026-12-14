@@ -30,6 +30,8 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
 | `CONCORDIA_FEDERATION_DEDICATED_RUNNERS` | 組織の専用ランナーとして扱う拠点 ID (カンマ区切り)。ここに無い拠点は専用を名乗っても個人の扱い |
 | `CONCORDIA_SECRET_KEY` | 拠点のトークンを復号する鍵 (TS 版と同じ)。無ければ作業場所の `concordia.secret.key`。C++ 版は鍵を作らない |
+| `CONCORDIA_WEB_PUBLIC_HOST` | 公開ホスト名 (Cloudflare Tunnel の先)。あれば公開側の要求を Cernere の SSO で判定し、組織の owner / admin だけ通す。`CERNERE_URL`・`CONCORDIA_CERNERE_PROJECT_KEY`・`CONCORDIA_CERNERE_CLIENT_ID`・`CONCORDIA_CERNERE_CLIENT_SECRET` が要る (欠ければ起動しない) |
+| `CONCORDIA_ADMIN_TOKEN` | 管理トークン。ヘッダー `x-concordia-admin-token` が一致した要求だけ管理者として見る (owner 付きの要件・タスク台帳)。起動時に env から消す |
 | `CONCORDIA_DB_CREATE` | `1` のときだけ、無い DB のファイルを作る (打ち間違いで空の DB を作らないため) |
 
 本番の Concordia と同じポートを使うので、並べて動かすときは `CONCORDIA_PORT` を変える。本番の入れ替えは人の指示を待つ。

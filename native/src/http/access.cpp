@@ -1,0 +1,76 @@
+#include "http/access.hpp"
+
+#include "web_sso/admin_actor.hpp"
+#include "web_sso/gate.hpp"
+#include "web_sso/policy.hpp"
+
+#include <lapilli/text.hpp>
+
+namespace concordia::http {
+
+using lapilli::http::ServerRequest;
+using lapilli::http::ServerResponse;
+
+namespace {
+
+web_sso::HeaderReader reader_of(const ServerRequest& request) {
+	return [&request](std::string_view name) { return request.header(name); };
+}
+
+} // namespace
+
+Access::Access(AccessOptions options) : options_(std::move(options)) {}
+
+bool Access::needs_lane(const ServerRequest& request) const {
+	return options_.sso && web_sso::is_public_request(options_.sso->public_host, reader_of(request));
+}
+
+AccessResult Access::resolve(const ServerRequest& request, bool allow_login) const {
+	const auto header = reader_of(request);
+	AccessResult result;
+	if (options_.sso) {
+		web_sso::GateOptions gate;
+		gate.public_host = options_.sso->public_host;
+		gate.project_key = options_.sso->project_key;
+		gate.client = options_.client;
+		gate.allow_login = allow_login;
+		gate.now = options_.now;
+		auto decision = web_sso::decide_access(header, gate);
+		if (decision.kind == web_sso::GateDecision::Kind::Deny) {
+			auto response = ServerResponse::text(decision.status, decision.reason);
+			lapilli::http::set_header(response.headers, "cache-control", "no-store");
+			if (decision.set_cookie) response.headers.emplace_back("set-cookie", *decision.set_cookie);
+			result.denied = std::move(response);
+			result.context.public_side = true;
+			return result;
+		}
+		if (decision.kind == web_sso::GateDecision::Kind::Allow) {
+			result.context.public_side = true;
+			result.context.viewer.user_id = decision.session->user_id;
+			result.context.viewer.is_admin = web_sso::role_allowed(decision.session->organization_role);
+			result.set_cookie = std::move(decision.set_cookie);
+			return result;
+		}
+	} else {
+		//公開ホストを有効にしていなくても、トンネル由来の要求は公開側として扱う (loopback 限りの口を開けない)
+		result.context.public_side = web_sso::has_tunnel_headers(header);
+	}
+	const auto presented = request.header(web_sso::kAdminTokenHeader);
+	const std::optional<std::string> trimmed =
+		presented ? std::optional<std::string>(lapilli::text::js_trim(*presented)) : std::nullopt;
+	if (web_sso::decide_admin_actor(trimmed, options_.admin_token) == web_sso::AdminActor::Allowed) {
+		result.context.viewer.is_admin = true;
+	}
+	return result;
+}
+
+ServerResponse answer(const Access& access,
+	const std::function<ServerResponse(const ServerRequest&, const RequestContext&)>& handle, const ServerRequest& request) {
+	auto result = access.resolve(request);
+	if (result.denied) return std::move(*result.denied);
+	auto response = handle(request, result.context);
+	if (result.set_cookie) response.headers.emplace_back("set-cookie", *result.set_cookie);
+	return response;
+}
+
+} // namespace concordia::http

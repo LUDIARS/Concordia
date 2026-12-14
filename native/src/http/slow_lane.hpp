@@ -35,8 +35,8 @@ private:
 	std::vector<std::thread> threads_;
 };
 
-//path が slow(path) に当たる要求は lane で、それ以外は I/O の糸でそのまま答える
+//slow(request) に当たる要求は lane で、それ以外は I/O の糸でそのまま答える
 lapilli::http::Handler lane_handler(std::function<lapilli::http::ServerResponse(const lapilli::http::ServerRequest&)> handle,
-	std::function<bool(const std::string& path)> slow, SlowLane& lane);
+	std::function<bool(const lapilli::http::ServerRequest& request)> slow, SlowLane& lane);
 
 } // namespace concordia::http

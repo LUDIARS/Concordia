@@ -13,6 +13,7 @@
 #include "gen5/project_config.hpp"
 #include "gen5/sqlite_sources.hpp"
 #include "gen5/status_service.hpp"
+#include "http/access.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
 #include "hub/hub_board.hpp"
@@ -22,6 +23,10 @@
 #include "hub/notify_throttle.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
+#include "web_sso/admin_actor.hpp"
+#include "web_sso/config.hpp"
+#include "web_sso/project_channel.hpp"
+#include "web_sso/session.hpp"
 
 #include <lapilli/http/server.hpp>
 #include <lapilli/text.hpp>
@@ -57,6 +62,32 @@ int main() {
 		std::cerr << "concordia: CONCORDIA_HOST must be a loopback address (internal API)\n";
 		return 2;
 	}
+	//人の認証 (P5)。公開ホストを有効にしたのに Cernere の情報が欠けていれば起動しない (素通しで開けない)
+	std::optional<web_sso::WebSsoConfig> sso_config;
+	try {
+		sso_config = web_sso::read_web_sso_config(env);
+	} catch (const web_sso::WebSsoConfigError& error) {
+		std::cerr << "concordia: web sso: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<web_sso::CernereProjectChannel> sso_channel;
+	std::unique_ptr<web_sso::EnterpriseSessionClient> sso_client;
+	if (sso_config) {
+		web_sso::ProjectChannelOptions channel_options;
+		channel_options.cernere_url = sso_config->cernere_url;
+		channel_options.client_id = sso_config->client_id;
+		channel_options.client_secret = sso_config->client_secret;
+		sso_channel = std::make_unique<web_sso::CernereProjectChannel>(std::move(channel_options));
+		sso_client = std::make_unique<web_sso::EnterpriseSessionClient>(*sso_channel);
+		std::cerr << "concordia: public host " << sso_config->public_host << " is gated by Cernere SSO (owner / admin only)\n";
+	}
+	http::AccessOptions access_options;
+	access_options.sso = sso_config;
+	access_options.client = sso_client.get();
+	//管理トークンは取り出したら env から消す (TS 版 admin-token-env.ts と同じ)
+	access_options.admin_token = config::take_secret_env(web_sso::kAdminTokenEnv);
+	const http::Access access(std::move(access_options));
+
 	int port = 0;
 	try {
 		port = lapilli::http::resolve_port(env.get("CONCORDIA_PORT"), 11111, "CONCORDIA_PORT");
@@ -199,9 +230,17 @@ int main() {
 	options.host = host;
 	options.port = static_cast<std::uint16_t>(port);
 	options.limits.handler_timeout = std::chrono::milliseconds(30000);
+	//公開側の要求は Cernere に問い合わせて待つので、/v1/gen5/... と同じく作業の列で答える
 	lapilli::http::Server server(options, http::lane_handler(
-		[&routes](const lapilli::http::ServerRequest& request) { return routes.handle(request); },
-		[](const std::string& path) { return path.rfind("/v1/gen5/", 0) == 0; }, lane));
+		[&routes, &access](const lapilli::http::ServerRequest& request) {
+			return http::answer(access,
+				[&routes](const lapilli::http::ServerRequest& r, const http::RequestContext& context) { return routes.handle(r, context); },
+				request);
+		},
+		[&access](const lapilli::http::ServerRequest& request) {
+			return request.path.rfind("/v1/gen5/", 0) == 0 || access.needs_lane(request);
+		},
+		lane));
 	try {
 		const auto bound = server.listen();
 		std::cerr << "concordia: listening on " << host << ":" << bound << " (mode " << config::mode_name(mode.mode) << ")\n";

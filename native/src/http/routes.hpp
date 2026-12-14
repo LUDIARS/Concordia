@@ -25,6 +25,7 @@
 #include "http/federation_routes.hpp"
 #include "http/line_webhook_routes.hpp"
 #include "http/nexus_routes.hpp"
+#include "http/pr_routes.hpp"
 #include "http/project_code_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
@@ -75,6 +76,8 @@ struct RouteDeps {
 	ProjectCodeRouteDeps project_codes;
 	//Actio の棚卸し・確認チェックシート・一覧 (P7c)。無ければ棚卸しは 404 / 409、一覧は 503
 	TaskflowRouteDeps taskflow;
+	//GitHub PR のキューと Revisor local PR の読み口 (P7d)
+	PrRouteDeps prs;
 };
 
 class Routes {

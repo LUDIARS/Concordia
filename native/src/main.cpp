@@ -24,6 +24,13 @@
 #include "nexus/answers.hpp"
 #include "nexus/intake.hpp"
 #include "projects/registry.hpp"
+#include "pr/channel.hpp"
+#include "pr/commands.hpp"
+#include "pr/gh.hpp"
+#include "pr/records.hpp"
+#include "pr/revisor.hpp"
+#include "pr/sync.hpp"
+#include "shared/secret_box.hpp"
 #include "actio/runtime.hpp"
 #include "gen5/actio_tasks.hpp"
 #include "gen5/conflux_client.hpp"
@@ -56,6 +63,7 @@
 #include "web_push/runtime.hpp"
 
 #include <lapilli/http/server.hpp>
+#include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
 
 #include <cstdlib>
@@ -225,6 +233,110 @@ int main() {
 	}
 
 	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+
+	//PR の一覧 (計画の決定 40、P7d)。TS 版と同じ pr_records・revisor_config を読み、gh で埋める。
+	//  全体の取り込み (gh search prs) と状態の同期 (gh pr list) は CONCORDIA_PR_FULL_SYNC_ENABLED=1・CONCORDIA_PR_RECONCILE_ENABLED=1
+	//  のときだけ回す (TS 版と同じ表を両方が書くので、入れ替え (P10) までは本番で点けない)。設定が壊れていれば起動しない
+	const auto pr_env = [&env](const char* name) { return env.get(name); };
+	pr::FullSyncConfig pr_full_sync_config;
+	pr::ReconcileConfig pr_reconcile_config;
+	try {
+		pr_full_sync_config = pr::read_full_sync_config(pr_env);
+		pr_reconcile_config = pr::read_reconcile_config(pr_env);
+	} catch (const pr::PrSyncConfigError& error) {
+		std::cerr << "concordia: pr: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<pr::PrRecordsRepository> pr_records;
+	std::unique_ptr<pr::RevisorConfigRepository> revisor_config;
+	if (kept_db_path) {
+		try {
+			auto pr_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			pr::ensure_pr_schema(pr_db);
+			pr_records = std::make_unique<pr::PrRecordsRepository>(std::move(pr_db));
+			revisor_config = std::make_unique<pr::RevisorConfigRepository>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (pr_records): " << error.what() << "\n";
+			return 2;
+		}
+	} else if (pr_full_sync_config.enabled || pr_reconcile_config.enabled) {
+		std::cerr << "concordia: CONCORDIA_PR_FULL_SYNC_ENABLED / CONCORDIA_PR_RECONCILE_ENABLED need CONCORDIA_DB_PATH (pr_records)\n";
+		return 2;
+	}
+	//workflow token の状態 (GET /v1/admin/revisor/config) を読む鍵。C++ 版は鍵を作らない (無ければ暗号化した値は 503 で答える)
+	std::unique_ptr<shared::SecretBox> pr_secret_box;
+	try {
+		const auto env_key = env.get("CONCORDIA_SECRET_KEY");
+		if (auto key = shared::resolve_secret_key(env_key ? std::optional<std::string_view>(*env_key) : std::nullopt,
+				(std::filesystem::current_path() / "concordia.secret.key").string())) {
+			pr_secret_box = std::make_unique<shared::SecretBox>(std::move(*key));
+		}
+	} catch (const shared::SecretBoxError& error) {
+		std::cerr << "concordia: pr: " << error.what() << "\n";
+		return 2;
+	}
+	//Revisor の local PR の読み取り。TS 版と同じく Excubitor の "revisor" から port を引き、要求のときだけ読む
+	pr::RevisorReaderOptions revisor_options;
+	revisor_options.find = [&actio_excubitor] { return actio_excubitor.find_service("revisor", pr::kRevisorLookupTimeoutMs); };
+	const pr::RevisorReader revisor_reader(std::move(revisor_options));
+	http::PrRouteDeps pr_route_deps;
+	pr_route_deps.repo = pr_records.get();
+	pr_route_deps.revisor = revisor_reader.reader();
+	pr_route_deps.revisor_config = revisor_config.get();
+	pr_route_deps.secret_box = pr_secret_box.get();
+	pr_route_deps.warn = log;
+	//Discord の /prs・/rv-prs と Slack の /concordia prs は同じ口を手元で呼ぶ
+	const pr::LocalGet pr_local_get = [&pr_route_deps](const std::string& path, const std::string& query) {
+		lapilli::http::ServerRequest request;
+		request.method = "GET";
+		request.path = path;
+		request.query = query;
+		request.target = query.empty() ? path : path + "?" + query;
+		request.remote_address = "127.0.0.1";
+		const auto response = http::handle_prs(pr_route_deps, request, http::RequestContext{});
+		if (!response) return pr::LocalResponse{404, R"({"error":"not_found"})"};
+		return pr::LocalResponse{response->status, response->body};
+	};
+	//キューのチャンネルの投稿 (下で Discord を見てから作る)。取り込み・同期で行が変われば書き直す
+	std::unique_ptr<shared::Periodic> pr_queue_channel;
+	const std::function<void()> pr_changed = [&pr_queue_channel] {
+		if (pr_queue_channel) pr_queue_channel->trigger();
+	};
+	std::unique_ptr<shared::Periodic> pr_full_sync;
+	std::unique_ptr<shared::Periodic> pr_reconcile;
+	if (pr_records && (pr_full_sync_config.enabled || pr_reconcile_config.enabled)) {
+		const auto run = pr::gh_cli_runner();
+		auto* repo = pr_records.get();
+		const auto pr_warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		if (pr_full_sync_config.enabled && !pr_full_sync_config.owner.empty()) {
+			const auto config = pr_full_sync_config;
+			pr_full_sync = std::make_unique<shared::Periodic>("pr full-sync",
+				std::chrono::milliseconds(static_cast<std::int64_t>(config.minutes * 60000)), pr::kFullSyncInitialDelay,
+				[repo, run, config, pr_warn, pr_changed] {
+					const auto result = pr::run_full_sync(*repo, run, config, pr_warn, pr_changed);
+					if (result.inserted > 0) {
+						pr_warn("pr full-sync: found=" + std::to_string(result.found) + " inserted=" + std::to_string(result.inserted));
+					}
+				},
+				pr_warn);
+			std::cerr << "concordia: pr full-sync on (owner " << config.owner << ", every " << lapilli::json::number_to_js_string(config.minutes)
+					  << " min)\n";
+		}
+		if (pr_reconcile_config.enabled) {
+			const auto config = pr_reconcile_config;
+			const auto fetch = pr::gh_fetch_prs(run);
+			pr_reconcile = std::make_unique<shared::Periodic>("pr reconcile",
+				std::chrono::milliseconds(static_cast<std::int64_t>(config.minutes * 60000)), pr::kReconcileInitialDelay,
+				[repo, fetch, config, pr_warn, pr_changed] {
+					const auto result = pr::run_reconcile(*repo, fetch, config, pr_warn, pr_changed);
+					if (result.updated > 0) {
+						pr_warn("pr reconcile: scanned=" + std::to_string(result.scanned) + " updated=" + std::to_string(result.updated));
+					}
+				},
+				pr_warn);
+			std::cerr << "concordia: pr reconcile on (every " << lapilli::json::number_to_js_string(config.minutes) << " min)\n";
+		}
+	}
 
 	//連合の口とタスクの台帳 (計画の決定 19・20)。CONCORDIA_FEDERATION_LISTEN=1 のときだけ立てる
 	//  拠点の登録とトークンの発行は /v1/federation/sites (計画の決定 25)。同じ拠点を TS 版の口と取り合わない
@@ -426,6 +538,7 @@ int main() {
 			slack::RuntimeOptions slack_options;
 			slack_options.config = std::move(*slack_config);
 			slack_options.read_stat = read_stat;
+			slack_options.read_prs = [&pr_local_get] { return pr::slack_prs_reply(pr_local_get); };
 			slack_options.log = log;
 			slack_runtime = std::make_unique<slack::Runtime>(std::move(slack_options));
 		} else if (env.get(slack::kEnableEnv) == std::optional<std::string>("1")) {
@@ -515,6 +628,45 @@ int main() {
 			},
 			warn, true);
 		std::cerr << "concordia: service status goes to the Discord status channel\n";
+	}
+	//PR キューのチャンネル (TS 版 bot.ts の refreshPrQueue)。CONCORDIA_DISCORD_PR_QUEUE_REFRESH_MIN が 1 以上で、
+	//  discord_config の pr_queue_channel_id が決まっているときだけ。起動から 1 秒後と、その後は決めた分ごと・行が変わったとき
+	std::int64_t pr_queue_minutes = 0;
+	try {
+		pr_queue_minutes = pr::read_queue_refresh_minutes(env.get("CONCORDIA_DISCORD_PR_QUEUE_REFRESH_MIN"));
+	} catch (const std::invalid_argument& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<notify::DiscordConfigRepository> pr_queue_config;
+	std::unique_ptr<pr::SessionChannels> pr_session_channels;
+	if (pr_queue_minutes > 0 && (!discord_notify || !pr_records)) {
+		std::cerr << "concordia: CONCORDIA_DISCORD_PR_QUEUE_REFRESH_MIN is ignored (needs CONCORDIA_DISCORD_ENABLED=1 and CONCORDIA_DB_PATH)\n";
+	} else if (pr_queue_minutes > 0) {
+		try {
+			auto config_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			notify::ensure_discord_config_schema(config_db);
+			pr_queue_config = std::make_unique<notify::DiscordConfigRepository>(std::move(config_db));
+			pr_session_channels = std::make_unique<pr::SessionChannels>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options));
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database: " << error.what() << "\n";
+			return 2;
+		}
+		const auto channel_id = pr_queue_config->get(pr::kPrQueueChannelKey);
+		if (!channel_id || channel_id->empty()) {
+			std::cerr << "concordia: pr-queue channel refresh disabled (discord_config pr_queue_channel_id is not set)\n";
+		} else {
+			pr::QueueChannelRefresh refresh;
+			refresh.repo = pr_records.get();
+			refresh.ports = pr::discord_queue_channel_ports(*discord_rest, *pr_queue_config);
+			auto* channels = pr_session_channels.get();
+			refresh.channel_for = [channels](const std::string& session) { return channels->channel_for(session); };
+			refresh.now_sec = [] { return shared::now_ms() / 1000; };
+			refresh.warn = log;
+			pr_queue_channel = std::make_unique<shared::Periodic>("pr-queue channel", std::chrono::minutes(pr_queue_minutes),
+				std::chrono::milliseconds(1000), [refresh] { pr::refresh_queue_channel(refresh); }, log);
+			std::cerr << "concordia: pr-queue channel refresh on (every " << pr_queue_minutes << " min)\n";
+		}
 	}
 	//Actio のタスクの一覧 (計画の決定 39、P7c)。範囲ごとの写しを 1 本の糸で読み直す (TS 版 ActioOverviewCache)
 	auto overview_client = std::make_shared<actio::WorkflowClient>(actio_runtime->request(),
@@ -623,7 +775,8 @@ int main() {
 		const auto warn = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 		const auto read_projects = notify::project_rows_reader(project_codes.get());
 		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat),
-			notify::projects_command(read_projects), notify::project_code_command(read_projects)};
+			notify::projects_command(read_projects), notify::project_code_command(read_projects), notify::prs_command(pr_local_get),
+			notify::rv_prs_command(pr_local_get)};
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
 		notify::DiscordGatewayOptions options;
@@ -653,7 +806,7 @@ int main() {
 			};
 		}
 		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
-		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list" <<
+		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs" <<
 			(discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (chat_relay_runtime) {
 			auto* gw = gateway.get();
@@ -661,6 +814,7 @@ int main() {
 			std::cerr << "concordia: discord chat relay on (intents GUILDS | GUILD_MESSAGES | MESSAGE_CONTENT)\n";
 		}
 	}
+	deps.prs = pr_route_deps;
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -680,7 +834,7 @@ int main() {
 		[&access](const lapilli::http::ServerRequest& request) {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
-				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || access.needs_lane(request);
+				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || access.needs_lane(request);
 		},
 		lane);
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
@@ -708,6 +862,9 @@ int main() {
 	if (reminders) reminders->start();
 	if (triage_runtime) triage_runtime->start();
 	if (status_channel) status_channel->start();
+	if (pr_full_sync) pr_full_sync->start();
+	if (pr_reconcile) pr_reconcile->start();
+	if (pr_queue_channel) pr_queue_channel->start();
 	if (gateway) gateway->start();
 	if (slack_runtime) {
 		slack_runtime->start();
@@ -719,6 +876,10 @@ int main() {
 	if (interaction_lane) interaction_lane->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();
+	//取り込み・同期はキューのチャンネルを書き直させるので先に止める
+	if (pr_full_sync) pr_full_sync->stop();
+	if (pr_reconcile) pr_reconcile->stop();
+	if (pr_queue_channel) pr_queue_channel->stop();
 	if (reminders) reminders->stop();
 	if (federation_runtime) federation_runtime->stop();
 	if (line_runtime) line_runtime->stop();

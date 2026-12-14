@@ -84,6 +84,7 @@ void Runtime::on_slash(const SlashEnvelope& envelope) {
 			deps.channel_id = options_.config.channel_id;
 			deps.team_id = [this] { return team_id(); };
 			deps.read_stat = options_.read_stat;
+			deps.read_prs = options_.read_prs;
 			deps.warn = options_.log;
 			text = decide_slash(deps, envelope);
 		}

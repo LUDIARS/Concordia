@@ -30,6 +30,7 @@ inline constexpr std::chrono::milliseconds kSlashAnswerBudget{2500};
 struct RuntimeOptions {
 	SlackConfig config;
 	std::function<notify::StatInputs()> read_stat;
+	std::function<std::string()> read_prs;	//`/concordia prs` の答え (無ければまだ使えないと答える)
 	Log log;
 	Fetch fetch;	//試験用 (無ければ lapilli::http::fetch)
 	SlackSocketOptions socket;	//open_url・on_slash・warn は Runtime が埋める (時間の決めだけを試験で変える)

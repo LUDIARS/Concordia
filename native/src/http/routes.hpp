@@ -11,6 +11,7 @@
 //   /v1/admin/taskflow-triage・/v1/admin/taskflow-confirmations・GET /v1/taskflow/overview・棚卸しのカードへの答え (http/taskflow_routes.hpp)
 //   POST /v1/prs/local/:id/merge|close・/v1/prs/local/direct・POST /v1/revisor/notices・GET /v1/checkouts/lock・GET /v1/service-versions
 //        (http/revisor_write_routes.hpp。P7e)
+//   GET /v1/testing・POST /v1/testing/claim|release・GET /v1/confirm・POST /v1/confirm/start|ok|ng (http/testing_routes.hpp。P7f)
 //   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 見る人は要求ごとに Access (http/access.hpp) が決めて RequestContext で渡す。handle(request) だけを呼ぶと
 // ViewerResolver (既定は誰でもない人) で決める (テスト用)。
@@ -32,6 +33,7 @@
 #include "http/revisor_write_routes.hpp"
 #include "http/staff_routes.hpp"
 #include "http/taskflow_routes.hpp"
+#include "http/testing_routes.hpp"
 #include "http/web_push_routes.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -83,6 +85,8 @@ struct RouteDeps {
 	PrRouteDeps prs;
 	//local PR のマージ・取り下げ・直指定の提出・Revisor の知らせ・チェックアウトの錠・サービスの版 (P7e)
 	RevisorWriteRouteDeps revisor_write;
+	//試験の占有と確認 (P7f)。claims / confirm が無ければ /v1/testing・/v1/confirm は生やさない
+	TestingRouteDeps testing;
 };
 
 class Routes {

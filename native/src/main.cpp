@@ -16,6 +16,7 @@
 #include "control_cards/reminder.hpp"
 #include "notify/discord_config.hpp"
 #include "notify/discord_commands.hpp"
+#include "notify/release_commands.hpp"
 #include "notify/discord_gateway.hpp"
 #include "notify/discord_interactions.hpp"
 #include "notify/discord_rest.hpp"
@@ -40,6 +41,7 @@
 #include "pr/sync.hpp"
 #include "shared/secret_box.hpp"
 #include "actio/runtime.hpp"
+#include "actio/task_client.hpp"
 #include "gen5/actio_tasks.hpp"
 #include "gen5/conflux_client.hpp"
 #include "gen5/driver_runtime.hpp"
@@ -54,6 +56,7 @@
 #include "http/revisor_write_routes.hpp"
 #include "http/routes.hpp"
 #include "http/slow_lane.hpp"
+#include "http/testing_routes.hpp"
 #include "line_webhook/runtime.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_card_sink.hpp"
@@ -62,6 +65,8 @@
 #include "hub/notify_throttle.hpp"
 #include "shared/iso_time.hpp"
 #include "shared/text.hpp"
+#include "release/confirm.hpp"
+#include "staff/authorization.hpp"
 #include "staff/owner_principal.hpp"
 #include "staff/repository.hpp"
 #include "web_sso/admin_actor.hpp"
@@ -74,6 +79,7 @@
 #include <lapilli/http/server.hpp>
 #include <lapilli/json.hpp>
 #include <lapilli/text.hpp>
+#include <lapilli/url.hpp>
 
 #include <cstdlib>
 #include <filesystem>
@@ -81,6 +87,7 @@
 #include <algorithm>
 #include <iostream>
 #include <memory>
+#include <regex>
 #include <set>
 
 int main() {
@@ -181,6 +188,37 @@ int main() {
 		}
 	} else {
 		std::cerr << "concordia: CONCORDIA_DB_PATH is not set; hub cards are kept in memory only\n";
+	}
+	//試験の占有 (service_test_claims) と確認の台帳 (confirm_runs)。TS 版と同じ DDL で、DB があれば作るか確かめる (P7f、決定 42)。
+	//  書く側 (宣言・確認・develop へのマージの受け付け・カード) は TestWorkflow の旗 CONCORDIA_WORKFLOW_TEST_ENABLED=1 のときだけ。
+	//  TS 版と同じ表に書くので、入れ替え (P10) までは既定で止める。読む口 (GET /v1/testing・/v1/confirm・錠) は旗によらず答える
+	bool test_workflow = false;
+	{
+		const auto flag = env.get("CONCORDIA_WORKFLOW_TEST_ENABLED");
+		if (flag && *flag != "1" && *flag != "0") {
+			std::cerr << "concordia: CONCORDIA_WORKFLOW_TEST_ENABLED must be 1 or 0\n";
+			return 2;
+		}
+		test_workflow = flag == std::optional<std::string>("1");
+		if (test_workflow && !kept_db_path) {
+			std::cerr << "concordia: CONCORDIA_WORKFLOW_TEST_ENABLED=1 needs CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+	}
+	std::unique_ptr<checkouts::ClaimsRepository> claims_repo;
+	std::unique_ptr<release::ConfirmRunsRepository> confirm_repo;
+	if (kept_db_path) {
+		try {
+			auto claims_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			checkouts::ensure_claims_schema(claims_db);
+			claims_repo = std::make_unique<checkouts::ClaimsRepository>(std::move(claims_db));
+			auto confirm_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+			release::ensure_confirm_schema(confirm_db);
+			confirm_repo = std::make_unique<release::ConfirmRunsRepository>(std::move(confirm_db), shared::now_ms, nullptr);
+		} catch (const std::exception& error) {
+			std::cerr << "concordia: database (testing claims / confirm runs): " << error.what() << "\n";
+			return 2;
+		}
 	}
 	//Gen5 の状態 (読むだけ)。管制カードとは別の、読むだけの接続で同じファイルを読む
 	std::unique_ptr<gen5::SqliteGen5Store> gen5_store;
@@ -311,6 +349,37 @@ int main() {
 	const std::function<void()> pr_changed = [&pr_queue_channel] {
 		if (pr_queue_channel) pr_queue_channel->trigger();
 	};
+	//確認の Actio のタスク (TS 版 ActioTaskStore の create / updateStatus のうち確認が使う分) と、develop へのマージの受け付け (P7f)
+	auto release_actio = std::make_shared<actio::WorkflowClient>(actio_runtime->request(),
+		[](const std::string& message) { std::cerr << "concordia: actio: " << message << "\n"; });
+	const auto release_bindings = actio_runtime->binding_reader();
+	auto service_map = std::make_shared<release::ServiceMap>([&actio_excubitor] { return actio_excubitor.list_services(); }, shared::now_ms,
+		[](const std::string& message) { std::cerr << "concordia: " << message << "\n"; });
+	std::function<void()> release_changed;	//カードを写し直す (下で見回りを作ってから入れる)
+	std::function<void(const pr::DevelopMerge&)> on_develop_merge;
+	if (test_workflow && confirm_repo) {
+		release::IntakeDeps intake;
+		intake.repo = confirm_repo.get();
+		intake.resolve_service_code = [service_map](const std::string& repo_name) { return service_map->resolve(repo_name); };
+		intake.create_task = [release_actio, release_bindings](const release::ConfirmTaskInput& task) {
+			const auto binding = release::select_confirm_binding(release_bindings(actio::BindingScope::project(lapilli::text::ascii_lower(task.repo_name))),
+				task.repo_name);
+			actio::CreateInput input;
+			input.source_ref = task.source_ref;
+			input.title = task.title;
+			input.body = task.body;
+			input.kind = task.kind;
+			const auto created = release_actio->create(binding, input);
+			return "actio:" + created.task.at("id").get<std::string>();
+		};
+		on_develop_merge = [intake, &release_changed](const pr::DevelopMerge& merge) {
+			const auto result = release::intake_develop_merge(intake, release::DevelopMergeEvent{merge.repo_origin, merge.number, merge.title, merge.url});
+			if (result.created) {
+				std::cerr << "concordia: release/confirm-intake: develop merge -> 確認待ちに積んだ repo=" << merge.repo_origin << " pr=" << merge.number << "\n";
+				if (release_changed) release_changed();
+			}
+		};
+	}
 	std::unique_ptr<shared::Periodic> pr_full_sync;
 	std::unique_ptr<shared::Periodic> pr_reconcile;
 	if (pr_records && (pr_full_sync_config.enabled || pr_reconcile_config.enabled)) {
@@ -336,8 +405,8 @@ int main() {
 			const auto fetch = pr::gh_fetch_prs(run);
 			pr_reconcile = std::make_unique<shared::Periodic>("pr reconcile",
 				std::chrono::milliseconds(static_cast<std::int64_t>(config.minutes * 60000)), pr::kReconcileInitialDelay,
-				[repo, fetch, config, pr_warn, pr_changed] {
-					const auto result = pr::run_reconcile(*repo, fetch, config, pr_warn, pr_changed);
+				[repo, fetch, config, pr_warn, pr_changed, on_develop_merge] {
+					const auto result = pr::run_reconcile(*repo, fetch, config, pr_warn, pr_changed, on_develop_merge);
 					if (result.updated > 0) {
 						pr_warn("pr reconcile: scanned=" + std::to_string(result.scanned) + " updated=" + std::to_string(result.updated));
 					}
@@ -658,11 +727,10 @@ int main() {
 			return pr::submit_direct_local_pr(direct, request);
 		};
 	}
-	//チェックアウトの錠 (C5)。試験の占有 (service_test_claims) を読むだけ。表が無ければ 503
-	revisor_write_deps.lock.claims = [open_db](std::int64_t now_sec) -> std::optional<std::vector<checkouts::TestClaim>> {
-		auto db = open_db();
-		if (!db) return std::nullopt;
-		return checkouts::list_active_claims(*db, now_sec);
+	//チェックアウトの錠 (C5)。試験の占有 (service_test_claims、P7f から C++ 版も書く) を読む。DB が無い・表が読めなければ 503
+	revisor_write_deps.lock.claims = [claims = claims_repo.get()](std::int64_t now_sec) -> std::optional<std::vector<checkouts::TestClaim>> {
+		if (!claims) return std::nullopt;
+		return claims->list_active(now_sec);
 	};
 	revisor_write_deps.lock.workspace_roots = workspace_roots;
 	revisor_write_deps.lock.log = [](const std::string& level, const std::string& message) { std::cerr << "concordia: [" << level << "] " << message << "\n"; };
@@ -1043,6 +1111,70 @@ int main() {
 		deps.discord_chat_relay.settings = &runtime->settings();
 		deps.discord_chat_relay.targets = [runtime] { return runtime->targets(); };
 	}
+	//確認と試験の占有 (P7f、計画の決定 42)
+	//  確認の状態機械。起動・停止は必ず Excubitor 経由 (main 版と develop 版を同時に動かさない)。確認の操作は 1 本の列で順に答える
+	std::unique_ptr<release::ConfirmService> confirm_service;
+	std::unique_ptr<http::SlowLane> release_lane;
+	if (confirm_repo) {
+		release::ConfirmServiceDeps confirm_deps;
+		confirm_deps.repo = confirm_repo.get();
+		confirm_deps.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
+			std::cerr << "concordia: release/confirm: excubitor control service=" << code << " action=" << excubitor::service_action_name(action) << "\n";
+			return actio_excubitor.control(code, action);
+		};
+		confirm_deps.is_alive = [&actio_excubitor](const std::string& code) { return actio_excubitor.is_alive(code); };
+		confirm_deps.workspace_roots = workspace_roots;
+		confirm_deps.complete_task = [release_actio, release_bindings](const std::string& repo_name, const std::string& reference) {
+			static const std::regex kReference("^actio:([A-Za-z0-9-]+)$");
+			std::smatch match;
+			if (!std::regex_match(reference, match, kReference)) throw std::runtime_error("Actio task reference required");
+			const auto binding = release::select_confirm_binding(release_bindings(actio::BindingScope::project(lapilli::text::ascii_lower(repo_name))), repo_name);
+			release_actio->set_status(binding, match[1].str(), "done");
+		};
+		confirm_deps.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+		confirm_service = std::make_unique<release::ConfirmService>(std::move(confirm_deps));
+		if (test_workflow) release_lane = std::make_unique<http::SlowLane>(1, 8);
+	}
+	//  管制カード「確認待ち」(confirm-pending) と交通整備 (testing-conflict)。期限切れ (1 時間) の宣言を閉じてから写す (1 分ごと)
+	std::unique_ptr<shared::Periodic> release_cards;
+	if (test_workflow && (claims_repo || confirm_repo)) {
+		auto* claims = claims_repo.get();
+		auto* confirms = confirm_repo.get();
+		auto* cards = card_repo.get();
+		release_cards = std::make_unique<shared::Periodic>("testing claims and confirm cards", std::chrono::milliseconds(60000),
+			[claims, confirms, cards] {
+				const auto now = shared::now_ms();
+				if (claims) {
+					const auto expired = claims->expire(now / 1000);
+					for (const auto& claim : expired) {
+						std::cerr << "concordia: testing claim expired service=" << claim.service << " session=" << claim.session_id << "\n";
+					}
+				}
+				if (cards) release::sync_release_cards(*cards, claims, confirms, shared::random_uuid, now);
+			},
+			[](const std::string& message) { std::cerr << "concordia: " << message << "\n"; }, true);
+		release_changed = [periodic = release_cards.get()] { periodic->trigger(); };
+	}
+	http::TestingRouteDeps testing_deps;
+	testing_deps.workflow_enabled = test_workflow;
+	testing_deps.claims = claims_repo.get();
+	testing_deps.confirm = confirm_service.get();
+	testing_deps.now_ms = shared::now_ms;
+	testing_deps.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
+	testing_deps.on_changed = [&release_changed] {
+		if (release_changed) release_changed();
+	};
+	if (test_workflow && discord_notify && discord_rest) {
+		//TS 版は両方のセッションへ inject した文を、C++ 版は管制チャンネルへ 1 通にまとめて出す (メンションはしない)
+		testing_deps.on_conflict = [rest = discord_rest.get(), channel = discord_notify->control_channel_id](const std::string& service,
+										 const std::string& claimer, const std::string& note, const std::vector<checkouts::TestClaim>& conflicts) {
+			const auto sent = rest->send_message(channel,
+				checkouts::conflict_text_for_holder(service, claimer, note) + "\n" + checkouts::conflict_text_for_claimer(service, conflicts));
+			if (!sent.ok) std::cerr << "concordia: testing conflict notice to discord failed: " << sent.error << "\n";
+		};
+	}
+	//  /ex-run・/ex-reboot の仕事は TS 版の discordCommandQueue と同じく 1 本の列で順に
+	std::unique_ptr<http::SlowLane> ex_lane;
 	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
 	std::unique_ptr<notify::InteractionRouter> interactions;
 	std::unique_ptr<http::SlowLane> interaction_lane;
@@ -1053,6 +1185,53 @@ int main() {
 		std::vector<notify::SlashCommand> commands{notify::budget_command(), notify::stat_command(read_stat),
 			notify::projects_command(read_projects), notify::project_code_command(read_projects), notify::prs_command(pr_local_get),
 			notify::rv_prs_command(pr_local_get)};
+		//持ち主だけが Excubitor のサービスを起動・再起動できる (TS 版の kill_switch の門)
+		ex_lane = std::make_unique<http::SlowLane>(1, 8);
+		const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
+		notify::ExCommandPorts ex_ports;
+		ex_ports.projects = [&actio_excubitor] {
+			const auto response = actio_excubitor.send("GET", "/api/v1/projects", std::nullopt, "discord-command", 5000);
+			const auto body = response.body.empty() ? lapilli::Json::object() : lapilli::json::parse(response.body);
+			if (response.status < 200 || response.status > 299) {
+				const auto error = body.is_object() && body.contains("error") && body.at("error").is_string() ? body.at("error").get<std::string>()
+																											  : "HTTP " + std::to_string(response.status);
+				throw std::runtime_error(error);
+			}
+			return excubitor::parse_projects(body);
+		};
+		ex_ports.control = [&actio_excubitor](const std::string& code, excubitor::ServiceAction action) {
+			try {
+				const auto response = actio_excubitor.send("POST", "/api/v1/services/" + lapilli::url::encode_uri_component(code) + "/control",
+					lapilli::Json{{"action", excubitor::service_action_name(action)}}, "discord-command", excubitor::kDefaultTimeoutMs);
+				return notify::parse_ex_control(response.status, response.body);
+			} catch (const std::exception& error) {
+				notify::ExControlResult failed;
+				failed.error = error.what();
+				return failed;
+			}
+		};
+		ex_ports.allowed = [authority](const std::string& user_id) {
+			return staff::decide_staff_capability(authority, staff::Platform::discord, user_id, staff::StaffCapability::kill_switch).allowed;
+		};
+		ex_ports.post = [lane = ex_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
+		ex_ports.log = warn;
+		commands.push_back(notify::ex_run_command(ex_ports));
+		commands.push_back(notify::ex_reboot_command(ex_ports));
+		//TestWorkflow が有効なときだけ /confirm を出す (TS 版の COMMAND_WORKFLOWS と同じ)
+		if (test_workflow && confirm_service && release_lane) {
+			notify::ConfirmCommandPorts confirm_ports;
+			const auto* testing = &testing_deps;
+			confirm_ports.list = [testing] {
+				const auto answer = http::confirm_list_local(*testing);
+				return notify::LocalCall{answer.status, answer.body};
+			};
+			confirm_ports.action = [testing](const std::string& action, const lapilli::Json& body) {
+				const auto answer = http::confirm_action_local(*testing, action, body);
+				return notify::LocalCall{answer.status, answer.body};
+			};
+			confirm_ports.post = [lane = release_lane.get()](std::function<void()> job) { return lane->post(std::move(job)); };
+			commands.push_back(notify::confirm_command(std::move(confirm_ports)));
+		}
 		interactions = std::make_unique<notify::InteractionRouter>(std::move(commands), *discord_notify->guild_id, *discord_rest, warn);
 		interaction_lane = std::make_unique<http::SlowLane>(2, 32);
 		notify::DiscordGatewayOptions options;
@@ -1082,8 +1261,8 @@ int main() {
 			};
 		}
 		gateway = std::make_unique<notify::DiscordGateway>(std::move(options));
-		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs" <<
-			(discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
+		std::cerr << "concordia: discord gateway on (slash commands: /budget /stat /projects /project-code list /prs /rv-prs /ex-run /ex-reboot" <<
+			(test_workflow && confirm_service ? " /confirm" : "") << (discord_notify->register_commands ? ", registering guild commands" : "") << ")\n";
 		if (chat_relay_runtime) {
 			auto* gw = gateway.get();
 			chat_relay_runtime->set_bot_user_id([gw] { return gw->bot_user_id(); });
@@ -1093,6 +1272,7 @@ int main() {
 	deps.prs = pr_route_deps;
 	if (const auto token = deps.notify_tokens.find("revisor"); token != deps.notify_tokens.end()) revisor_write_deps.notice_token = token->second;
 	deps.revisor_write = std::move(revisor_write_deps);
+	deps.testing = testing_deps;
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);
@@ -1103,19 +1283,31 @@ int main() {
 	options.limits.handler_timeout = std::chrono::milliseconds(30000);
 	//公開側の要求は Cernere に問い合わせて待つので、/v1/gen5/... と同じく作業の列で答える
 	//LINE の受け口 (/hooks/line/...) は SSO を通さず、専用の作業の列で答える
-	auto handler = http::lane_handler(
-		[&routes, &access](const lapilli::http::ServerRequest& request) {
-			return http::answer(access,
-				[&routes](const lapilli::http::ServerRequest& r, const http::RequestContext& context) { return routes.handle(r, context); },
-				request);
-		},
+	const auto answer_request = [&routes, &access](const lapilli::http::ServerRequest& request) {
+		return http::answer(access,
+			[&routes](const lapilli::http::ServerRequest& r, const http::RequestContext& context) { return routes.handle(r, context); }, request);
+	};
+	auto handler = http::lane_handler(answer_request,
 		[&access](const lapilli::http::ServerRequest& request) {
 			//Actio を読み書きする口 (一覧・棚卸し・確認チェックシート) も I/O の糸から外す
 			return request.path.rfind("/v1/gen5/", 0) == 0 || request.path.rfind("/v1/taskflow/", 0) == 0 ||
 				request.path.rfind("/v1/admin/taskflow-", 0) == 0 || http::pr_route_needs_lane(request) || http::revisor_write_needs_lane(request) ||
-				access.needs_lane(request);
+				http::testing_needs_lane(request) || access.needs_lane(request);
 		},
 		lane);
+	//確認の操作 (POST /v1/confirm/start|ok|ng) は確認の列で順に答える (ビルド・起動の切り替えを重ねない)。
+	//30 秒で答えられなければ server が 503 handler_timeout を返すが、操作は列で最後まで続く (結果は GET /v1/confirm で見る)
+	if (release_lane) {
+		auto confirm_handler = http::lane_handler(answer_request, [](const lapilli::http::ServerRequest&) { return true; }, *release_lane);
+		handler = [general = std::move(handler), confirm_handler = std::move(confirm_handler)](lapilli::http::ServerRequest&& request,
+					  lapilli::http::Responder responder) {
+			if (http::is_confirm_action(request)) {
+				confirm_handler(std::move(request), std::move(responder));
+			} else {
+				general(std::move(request), std::move(responder));
+			}
+		};
+	}
 	if (line_runtime) handler = line_runtime->wrap(std::move(handler));
 	lapilli::http::Server server(options, std::move(handler));
 	try {
@@ -1143,6 +1335,7 @@ int main() {
 	if (status_channel) status_channel->start();
 	if (pr_full_sync) pr_full_sync->start();
 	if (pr_reconcile) pr_reconcile->start();
+	if (release_cards) release_cards->start();
 	if (pr_queue_channel) pr_queue_channel->start();
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
@@ -1155,6 +1348,9 @@ int main() {
 	if (slack_runtime) slack_runtime->stop();
 	if (gateway) gateway->stop();
 	if (interaction_lane) interaction_lane->stop();
+	if (ex_lane) ex_lane->stop();
+	if (release_lane) release_lane->stop();
+	if (release_cards) release_cards->stop();
 	if (chat_relay_runtime) chat_relay_runtime->stop();
 	if (status_channel) status_channel->stop();
 	//取り込み・同期はキューのチャンネルを書き直させるので先に止める

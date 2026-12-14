@@ -242,6 +242,7 @@ import { defaultGitRunner } from "../control/ws-cleanup.js";
 import { observeGitActivity } from "../control/session-activity-observe.js";
 import { spawnSession } from "../control/spawner.js";
 import { createConfluxRuntime } from "../conflux/runtime.js";
+import { confluxSpawnEvent } from "../conflux/spawn-ledger.js";
 import { forgetPendingDelegationSpawnBySpawnId, recordPendingDelegationSpawn } from "../control/pending-delegation-spawns.js";
 import { canRequestProgress } from "../control/periodic-progress-request.js";
 import { resolveSessionFollowupSnapshot } from "../control/session-followup-snapshot.js";
@@ -2920,6 +2921,10 @@ export async function startBackend(): Promise<BackendHandle> {
   }) : () => {};
   const conflux = await createConfluxRuntime({
     onMergeReturnRecorded: (record) => gen5.onMergeReturnRecorded(record),
+    // D21: Conflux からの実装依頼も Cc の変更列に残す (CC-CF-INV-05)。
+    onSpawnLaunched: async (input, outcome) => {
+      await managementRuntime.service.recordInternalEvent(confluxSpawnEvent(input, outcome));
+    },
     db: dbPort, env: process.env, projects: projectCodesRepo, subsidiaries: subsidiaryRepo, staff: staffRepo,
     revisor: revisorClient, publicHost: webSsoConfig?.publicHost,
     breaker: async () => managementRuntime.breaker.snapshot(),

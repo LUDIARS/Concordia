@@ -6,6 +6,7 @@ import { buildIdentity, receiptMatch } from "./policy.js";
 import type { DbQueryable } from "../db/port/types.js";
 import type { ConfluxRepository } from "./repository.js";
 import type { SessionReceipt } from "./models.js";
+import type { SpawnLaunchOutcome } from "./spawn-ledger.js";
 
 export type ConfluxError = { status: 400 | 403 | 404 | 409 | 503; error: string };
 type SpawnOutcome = SessionReceipt | ConfluxError;
@@ -27,7 +28,17 @@ export class ConfluxRequests {
     canBuild: (project: string) => boolean;
     now?: () => number;
     spawnWaitMs?: number;
+    /** 起動の結果を Cc の変更列に積む (CC-CF-INV-05)。 失敗しても起動の応答は変えない。 */
+    onLaunched?: (input: SpawnInput, outcome: SpawnLaunchOutcome) => Promise<void> | void;
   }) {}
+
+  private async report(input: SpawnInput, outcome: SpawnLaunchOutcome): Promise<void> {
+    try {
+      await this.deps.onLaunched?.(input, outcome);
+    } catch {
+      // 記録の失敗は受付の結果に伝播させない (CC-CF-INV-04 と同じ扱い)。
+    }
+  }
 
   async lookup(key: string): Promise<SpawnOutcome> {
     const entry = await this.repo.spawn(key);
@@ -53,13 +64,16 @@ export class ConfluxRequests {
     try {
       if (!await this.deps.launch(input, enrollment)) {
         await this.repo.finishLaunch(key, "failed");
+        await this.report(input, "failed");
         return await this.lookup(key);
       }
     } catch {
       // A thrown launcher error does not prove the process was never started.
       await this.repo.finishLaunch(key, "uncertain");
+      await this.report(input, "uncertain");
       return this.lookup(key);
     }
+    await this.report(input, "started");
     const until = Date.now() + (this.deps.spawnWaitMs ?? 5_000);
     let result = await this.lookup(key);
     while (result === pending && Date.now() < until) {

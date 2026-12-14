@@ -13,6 +13,9 @@ Cf Flow の実装依頼を出した利用者は同じキーで実セッション
 - CC-CF-INV-02 Flow を有効にした登録プロジェクトだけを扱う。作業ブランチは選択した亜流の本流に由来する。従来の審査ゲートを維持する。
 - CC-CF-INV-03 Cf のビルド ID と採用判断 ID は Cf の識別子を使う。ビルドイベントの sequence は単調増加する。
 - CC-CF-INV-04 役職は認証した本人の所属の名簿から取得する。配送障害はビルドやマージ処理へ伝播させない。
+- CC-CF-INV-05 起動の結果を Cc の変更列に `cc:conflux-spawn-started` / `cc:conflux-spawn-failed` / `cc:conflux-spawn-uncertain` で積む
+  (指示書 D21・D28。Conflux からの実装依頼も Cc を通った受け渡しとして記録に残す)。キーは依頼キーの digest と結果で決まり、同じ依頼の再送で増えない。
+  `target_key` は作業ブランチ、origin は `system`。Gen5 のステップのシグナルにはしない。記録の失敗は起動の応答を変えない。
 
 ## HTTP 契約
 

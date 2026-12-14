@@ -15,6 +15,8 @@ import { MergeReturnRepository, type MergeReturnRecord } from "./merge-return-re
 import { MergeReturnService } from "./merge-return-service.js";
 import { ConfluxRepository } from "./repository.js";
 import { ConfluxRequests } from "./requests.js";
+import type { SpawnInput } from "./models.js";
+import type { SpawnLaunchOutcome } from "./spawn-ledger.js";
 import { startConfluxWorker } from "./worker.js";
 
 type LaunchDeps = Parameters<typeof createConfluxLaunch>[0];
@@ -30,6 +32,8 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
   publicHost?: string;
   /** 再試遊の受付台帳に記録が入った (Gen5 の送り手、 spec/feature/gen5-flow-driver.md)。 */
   onMergeReturnRecorded?: (record: MergeReturnRecord) => void;
+  /** Conflux の起動の結果を Cc の変更列に積む (CC-CF-INV-05)。 */
+  onSpawnLaunched?: (input: SpawnInput, outcome: SpawnLaunchOutcome) => Promise<void> | void;
 }) {
   const log = createChildLogger("conflux-integration");
   const config = readConfluxConfig(deps.env);
@@ -37,6 +41,7 @@ export async function createConfluxRuntime(deps: Omit<LaunchDeps, "destinations"
   const launch = createConfluxLaunch({ ...deps, destinations: config.destinations });
   const requestService = new ConfluxRequests(repo, {
     ...launch,
+    onLaunched: deps.onSpawnLaunched,
     canBuild: (code) => Object.hasOwn(config.builds, code) && confluxProject(deps.projects, code) !== null,
   });
   const mergeReturnRepo = new MergeReturnRepository(deps.db);

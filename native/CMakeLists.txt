@@ -70,6 +70,9 @@ add_library(concordia_core STATIC
 	src/gen5/driver.cpp
 	src/gen5/driver_adapters.cpp
 	src/gen5/driver_runtime.cpp
+	src/federation/task_policy.cpp
+	src/federation/protocol.cpp
+	src/federation/task_ledger.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -114,6 +117,9 @@ if(CONCORDIA_NATIVE_TESTS)
 		gen5_config
 		gen5_jobs
 		gen5_driver
+		federation_policy
+		federation_protocol
+		federation_ledger
 		mesh
 		projection
 		routes

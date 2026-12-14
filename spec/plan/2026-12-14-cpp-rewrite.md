@@ -19,7 +19,7 @@
 | P1 | Hub: hub-status v1 の型の検査、表示の状態 (unreachable / stale)、attention → カードの開け閉め、owner の絞り込み、`POST /v1/hub/notify` の間引き、読み取りの繰り返し。Excubitor の死活の表 (TS 版 service-status の写し) | 済 |
 | P2 | 管制カードを DB (SQLite) に保存し、Hub の開け閉めをつなぐ。起動のとき DB の開いたカードを覚え直す。`GET /v1/control/cards` (読むだけ) | 済 (捌き・催促・dots への指令は P7) |
 | P3 | Gen5 の進行。P3a: 判定 (8 ステップ・周回・審査の判定・キー) と状態の読み取り `GET /v1/gen5/projects/:code/status`。P3b: 源の読み取り (変更列・受付台帳・Excubitor・Actio)。P3c: 進める側 (段階と周回の記録、ジョブ)。TS 版の Gen5 は管制カードを作らないので、カードは P3 に入れない | 済 (12-14)。ジョブを走らせる手は P4 |
-| P4 | 配分: `/federation/ws` v1、assignment / result / result-ack、lease、Actio からの取り込み、Nexus の観測とカード、管理者だけの使用量 | 未 |
+| P4 | 配分: `/federation/ws` v1、assignment / result / result-ack、lease、Actio からの取り込み、Nexus の観測とカード、管理者だけの使用量 | P4a 済 (12-14): 配る判断・フレーム・台帳。受付の口と WS、ジョブの割り当ては続き |
 | P5 | 人の認証 (Cernere)。それまで `GET /v1/hub/services` の見る人は「誰でもない人」(owner 付きは見えない) | 未 |
 | P6 | 通知の経路 (Discord は Beast の WebSocket、Slack Socket Mode、LINE、Web Push) | 未 |
 | P7 | 残りの本体 | 未 |
@@ -52,3 +52,4 @@
 16. P3b の源: 変更列と受付台帳は Hub と別の読み取り専用の接続で読む。`project_codes` の表が無ければ登録 0 件、変更列の表が無ければ `signals_unavailable` (空の成功にしない)。Excubitor は `CONCORDIA_EXCUBITOR_URL` → `EXCUBITOR_URL` → `http://127.0.0.1:17332` の順。Actio の読み取りは運び口ができる P4 まで `actio_unavailable` を返す。
 17. `/v1/gen5/` は 2 本の糸と 16 件の待ち行列で答え、満ちたら `503 busy` (`retry-after: 1`) を返す。ほかの口は I/O の糸で答える。
 18. P3c の送り手: 段階と周回、改善提案、Revisor への提出と終局の記録を TS 版と同じキーで変更列に積み、同じキーでジョブ (proposal / adoption / implement / replay) を作る。ジョブを走らせる手は P3c では無く、P4 の配分と Actio の運び口で足すまでジョブは pending のまま残る。Calliope の提案・実装のセッション・再試遊の起動は Cc ではしない (決定 13)。変更列は起動したときの最後の seq から間隔ごとに読む (TS 版の購読と同じく、起動前の記録は拾わない)。マージ戻りと Revisor の提出の入口は作ったが、呼ぶ受付は移す段 (P7) まで無い。`CONCORDIA_GEN5_PROJECTS` があり `CONCORDIA_DB_PATH` があるときだけ動き、設定が不正なら起動しない。書き込みは一方からなので、TS 版の Concordia が同じ DB に書いている間は設定しない。`management_events` と `gen5_jobs` の表は無ければ TS 版と同じ形で作り、あれば列を確かめる (決定 10 と同じ)。
+19. P4a の配分: SPEC-FED-TASK-ASSIGN を、まだマージされていない Concordia PR #5 / #7 (head 0b3b1766 / 8c872270) の TS 版どおりに C++ へ移した (配る判断 `federation/task_policy`、v1 のフレーム `federation/protocol`、台帳 `federation/task_ledger`)。フレームは hello / welcome / error とタスクの 7 つ (task-claim / task-assign / task-heartbeat / task-lease / task-verdict / task-result / task-result-ack) と退いた usage-report だけを受け、TS の連携にあった event / ingress / egress / inquiry / mirror / config / activity-report は Nexus 側の役割なので unknown_type で返す。契約は TS 版どおり組織キーだけ。12-14 の本部レビュー §8.4 は「Nexus に配るタスクは個人の契約」としているので、ここは利用者に確かめる (推奨: 組織キーだけで先に進め、個人契約は §8.4 の確定後に `TaskContract` に足す)。Lapilli::net に WebSocket が無いので、`/federation/ws` は Concordia の native で Boost.Beast の websocket を使って作り、他でも要るようになったら Lapilli へ移す。PR #5 / #7 には手を入れない。

@@ -1,0 +1,250 @@
+// 管制のタスク台帳 (TS 版 task-ledger.test.ts と同じ場合)
+#include "federation/task_ledger.hpp"
+
+#include <lapilli/test/check.hpp>
+
+using namespace concordia::federation;
+
+namespace {
+
+struct Sent {
+	std::string runner_id;
+	Frame frame;
+};
+
+struct Setup {
+	std::vector<Sent> sent;
+	std::int64_t clock = 1'000'000;
+	int counter = 0;
+	std::function<bool(const std::string&)> dedicated;
+	bool send_ok = true;
+	TaskLedger ledger;
+
+	explicit Setup(std::function<bool(const std::string&)> is_dedicated = {}, bool can_send = true)
+		: dedicated(std::move(is_dedicated)), send_ok(can_send), ledger(deps()) {}
+
+	TaskLedgerDeps deps() {
+		TaskLedgerDeps d;
+		d.send = [this](const std::string& runner_id, const Frame& frame) {
+			sent.push_back({runner_id, frame});
+			return send_ok;
+		};
+		d.is_dedicated_runner = [this](const std::string& id) { return dedicated && dedicated(id); };
+		d.now = [this] { return clock; };
+		d.new_id = [this](std::string_view prefix) { return std::string(prefix) + "-" + std::to_string(++counter); };
+		return d;
+	}
+	std::vector<Sent> take() { return std::exchange(sent, {}); }
+	void advance(std::int64_t ms) { clock += ms; }
+};
+
+TaskClaimFrame claim(const std::function<void(TaskCapabilities&)>& change = {}, int capacity = 1, std::string request_id = "c-1") {
+	TaskClaimFrame f;
+	f.request_id = std::move(request_id);
+	f.capacity = capacity;
+	f.capabilities = {RunnerKind::Personal, {"claude"}, {"concordia"}, {TaskContract::OrgKey}, TaskDataClass::Internal};
+	if (change) change(f.capabilities);
+	return f;
+}
+
+SubmitTaskInput task(TaskStage stage = TaskStage::Review) {
+	return {"concordia", "claude", TaskDataClass::Internal, false, "README を確認する", stage};
+}
+
+struct Assigned {
+	std::string runner_id;
+	TaskAssignment assignment;
+};
+
+std::vector<Assigned> assignments(const std::vector<Sent>& sent) {
+	std::vector<Assigned> out;
+	for (const auto& s : sent) {
+		if (const auto* f = std::get_if<TaskAssignFrame>(&s.frame)) {
+			for (const auto& a : f->assignments) out.push_back({s.runner_id, a});
+		}
+	}
+	return out;
+}
+
+const TaskResultAckFrame* ack_of(const std::vector<Sent>& sent) {
+	for (const auto& s : sent) {
+		if (const auto* f = std::get_if<TaskResultAckFrame>(&s.frame)) return f;
+	}
+	return nullptr;
+}
+
+TaskResultFrame result(const std::string& assignment_id, TaskOutcome outcome, std::string summary) {
+	return TaskResultFrame{assignment_id, outcome, std::move(summary), std::nullopt, std::nullopt};
+}
+
+} // namespace
+
+LAPILLI_TEST("claim で待ち行列のタスクを精査の段として貸し出す (CC-TASK-S1)") {
+	Setup t;
+	const auto view = t.ledger.submit(task());
+	LAPILLI_CHECK(view.state == AssignmentState::Queued);
+	t.ledger.handle_frame("runner-a", claim());
+	const auto assigned = assignments(t.take());
+	LAPILLI_CHECK_EQ(assigned.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(assigned[0].runner_id, std::string("runner-a"));
+	LAPILLI_CHECK_EQ(assigned[0].assignment.task_id, view.task_id);
+	LAPILLI_CHECK(assigned[0].assignment.stage == TaskStage::Review);
+	LAPILLI_CHECK_EQ(assigned[0].assignment.brief, std::string("README を確認する"));
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Leased);
+}
+
+LAPILLI_TEST("配るものが無い claim には空の task-assign で応える") {
+	Setup t;
+	t.ledger.handle_frame("runner-a", claim());
+	const auto sent = t.take();
+	LAPILLI_CHECK_EQ(sent.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(serialize_frame(sent[0].frame), std::string(R"({"v":1,"type":"task-assign","request_id":"c-1","assignments":[]})"));
+}
+
+LAPILLI_TEST("後から登録したタスクは接続中のランナーへすぐ配る") {
+	Setup t;
+	t.ledger.handle_frame("runner-a", claim());
+	t.take();
+	t.ledger.submit(task());
+	LAPILLI_CHECK_EQ(assignments(t.take()).size(), std::size_t{1});
+}
+
+LAPILLI_TEST("精査が proceed なら作業の段として配り直し、作業の結果で完了する (CC-TASK-S2 / S4)") {
+	Setup t;
+	const auto view = t.ledger.submit(task());
+	t.ledger.handle_frame("runner-a", claim({}, 2));
+	const auto review = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-a", TaskVerdictFrame{review.assignment_id, TaskVerdict::Proceed, "未着手"});
+	const auto after_verdict = t.take();
+	LAPILLI_CHECK(ack_of(after_verdict) && ack_of(after_verdict)->accepted);
+	const auto work = assignments(after_verdict).at(0).assignment;
+	LAPILLI_CHECK(work.stage == TaskStage::Work);
+	LAPILLI_CHECK_EQ(work.task_id, view.task_id);
+	LAPILLI_CHECK(work.assignment_id != review.assignment_id);
+	t.ledger.handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "確認した"));
+	const auto sent = t.take();
+	LAPILLI_CHECK_EQ(sent.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(serialize_frame(sent[0].frame), R"({"v":1,"type":"task-result-ack","assignment_id":")" + work.assignment_id + R"(","accepted":true})");
+	const auto done = *t.ledger.get(view.task_id);
+	LAPILLI_CHECK(done.state == AssignmentState::Done && done.stage == TaskStage::Work);
+	LAPILLI_CHECK_EQ(done.result->summary, std::string("確認した"));
+	LAPILLI_CHECK_EQ(done.verdict->verdict, std::string("proceed"));
+}
+
+LAPILLI_TEST("結果の再送は重複として受け付け、台帳を変えない (CC-TASK-INV-04)") {
+	Setup t;
+	const auto view = t.ledger.submit(task(TaskStage::Work));
+	t.ledger.handle_frame("runner-a", claim());
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "1 回目"));
+	t.take();
+	t.ledger.handle_frame("runner-a", result(work.assignment_id, TaskOutcome::Done, "2 回目"));
+	const auto sent = t.take();
+	LAPILLI_CHECK(ack_of(sent)->accepted && ack_of(sent)->reason == std::optional<std::string>("duplicate"));
+	LAPILLI_CHECK_EQ(t.ledger.get(view.task_id)->result->summary, std::string("1 回目"));
+}
+
+LAPILLI_TEST("持ち主でないランナーの結果は受け付けない (CC-TASK-INV-03)") {
+	Setup t;
+	t.ledger.submit(task(TaskStage::Work));
+	t.ledger.handle_frame("runner-a", claim());
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-b", result(work.assignment_id, TaskOutcome::Done, "x"));
+	const auto sent = t.take();
+	LAPILLI_CHECK_EQ(sent.at(0).runner_id, std::string("runner-b"));
+	LAPILLI_CHECK_EQ(serialize_frame(sent.at(0).frame),
+		R"({"v":1,"type":"task-result-ack","assignment_id":")" + work.assignment_id + R"(","accepted":false,"reason":"not-holder"})");
+}
+
+LAPILLI_TEST("延長は持ち主・期限内だけ。期限切れは待ち行列へ戻り、古い貸出の延長は null (CC-TASK-S3 / INV-05)") {
+	Setup t;
+	const auto view = t.ledger.submit(task(TaskStage::Work));
+	t.ledger.handle_frame("runner-a", claim());
+	const auto work = assignments(t.take()).at(0).assignment;
+	t.advance(kTaskLeaseMs - 1);
+	t.ledger.handle_frame("runner-a", TaskHeartbeatFrame{{work.assignment_id}});
+	const auto lease = std::get<TaskLeaseFrame>(t.take().at(0).frame);
+	LAPILLI_CHECK(lease.leases.at(0).lease_expires_at.has_value());
+	t.advance(kTaskLeaseMs);
+	t.ledger.detach("runner-a");
+	t.ledger.tick();
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Queued);
+	t.ledger.handle_frame("runner-a", TaskHeartbeatFrame{{work.assignment_id}});
+	bool found = false;
+	for (const auto& s : t.take()) {
+		if (std::holds_alternative<TaskLeaseFrame>(s.frame)) {
+			found = true;
+			LAPILLI_CHECK_EQ(serialize_frame(s.frame),
+				R"({"v":1,"type":"task-lease","leases":[{"assignment_id":")" + work.assignment_id + R"(","lease_expires_at":null}]})");
+		}
+	}
+	LAPILLI_CHECK(found);
+}
+
+LAPILLI_TEST("断ったランナーには渡し直さず、別のランナーへ回す") {
+	Setup t;
+	const auto view = t.ledger.submit(task(TaskStage::Work));
+	t.ledger.handle_frame("runner-a", claim());
+	const auto first = assignments(t.take()).at(0).assignment;
+	t.ledger.handle_frame("runner-b", claim({}, 1, "c-b"));
+	t.take();
+	t.ledger.handle_frame("runner-a", result(first.assignment_id, TaskOutcome::Declined, "キー未保持"));
+	const auto second = assignments(t.take()).at(0);
+	LAPILLI_CHECK_EQ(second.runner_id, std::string("runner-b"));
+	LAPILLI_CHECK_EQ(second.assignment.task_id, view.task_id);
+	const std::vector<std::string> declined{"runner-a"};
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->declined_by == declined);
+}
+
+LAPILLI_TEST("配った回数が上限に達したら失敗にする") {
+	Setup t;
+	const auto view = t.ledger.submit(task(TaskStage::Work));
+	for (int i = 0; i < kTaskMaxAttempts; ++i) {
+		t.ledger.handle_frame("runner-a", claim({}, 1, "c-" + std::to_string(i)));
+		t.take();
+		t.advance(kTaskLeaseMs + 1);
+		t.ledger.tick();
+	}
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Failed);
+}
+
+LAPILLI_TEST("未信頼の入力は管制が専用と登録したランナーだけに渡す (CC-TASK-INV-06)") {
+	Setup t([](const std::string& id) { return id == "org-runner"; });
+	auto input = task();
+	input.untrusted_input = true;
+	const auto view = t.ledger.submit(input);
+	t.ledger.handle_frame("self-declared", claim([](auto& c) { c.runner_kind = RunnerKind::OrgDedicated; }, 1, "c-s"));
+	LAPILLI_CHECK(assignments(t.take()).empty());
+	const auto runners = t.ledger.runners();
+	LAPILLI_CHECK(runners.at(0).kind == RunnerKind::Personal && runners.at(0).declared_kind == RunnerKind::OrgDedicated);
+	const std::vector<PendingReason> expected{{"self-declared", "untrusted-needs-dedicated"}};
+	LAPILLI_CHECK(t.ledger.pending_reasons(*t.ledger.get(view.task_id)) == expected);
+	t.ledger.handle_frame("org-runner", claim([](auto& c) { c.runner_kind = RunnerKind::OrgDedicated; }, 1, "c-o"));
+	const auto assigned = assignments(t.take());
+	LAPILLI_CHECK_EQ(assigned.size(), std::size_t{1});
+	LAPILLI_CHECK_EQ(assigned[0].runner_id, std::string("org-runner"));
+}
+
+LAPILLI_TEST("データ区分がランナーの上限を超えるタスクは渡さない (CC-TASK-INV-07)") {
+	Setup t;
+	auto input = task();
+	input.data_class = TaskDataClass::Confidential;
+	t.ledger.submit(input);
+	t.ledger.handle_frame("runner-a", claim([](auto& c) { c.data_class_max = TaskDataClass::Internal; }));
+	LAPILLI_CHECK(assignments(t.take()).empty());
+}
+
+LAPILLI_TEST("組織キーを申告しないランナーには渡さない (CC-TASK-INV-02)") {
+	Setup t;
+	t.ledger.submit(task());
+	t.ledger.handle_frame("runner-a", claim([](auto& c) { c.contracts.clear(); }));
+	LAPILLI_CHECK(assignments(t.take()).empty());
+}
+
+LAPILLI_TEST("送れなかった貸出はすぐ待ち行列へ戻し、ランナーを未接続にする") {
+	Setup t({}, false);
+	const auto view = t.ledger.submit(task());
+	t.ledger.handle_frame("runner-a", claim());
+	LAPILLI_CHECK(t.ledger.get(view.task_id)->state == AssignmentState::Queued);
+	LAPILLI_CHECK(!t.ledger.runners().at(0).connected);
+}

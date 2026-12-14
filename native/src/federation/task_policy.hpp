@@ -1,0 +1,130 @@
+// 管制がランナーへタスクを配る判断 (SPEC-FED-TASK-ASSIGN、TS 版 task-assignment-policy.ts の写し)。純関数だけを置く。
+// - 管制は LLM を動かさない。ここでの判断は表引き・数値比較・状態遷移だけ (CC-TASK-INV-01)
+// - 1 つのタスクに有効な貸出は 1 つだけ。結果を受け付けるのは貸出の持ち主だけ (CC-TASK-INV-03)
+// - 未信頼の入力は組織が置く専用ランナーにだけ渡す (CC-TASK-INV-06)
+// 契約 (contract) は TS 版のまま org-key だけ。12-14 の「Nexus へ配るタスクは個人契約」との突き合わせは計画の決定 19
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace concordia::federation {
+
+enum class TaskContract { OrgKey };
+enum class TaskStage { Review, Work };
+//後ろほど上位
+enum class TaskDataClass { Public, Internal, Confidential, CustomerData, PersonalData };
+enum class RunnerKind { Personal, OrgDedicated };
+enum class TaskVerdict { Proceed, AlreadyDone, NeedsHuman, Reject };
+enum class TaskOutcome { Done, Failed, Declined };
+enum class AssignmentState { Queued, Leased, Done, Failed, NeedsHuman, Rejected };
+enum class RunnerIneligibleReason { Disconnected, Full, Provider, Project, Contract, DataClass, UntrustedNeedsDedicated };
+enum class ResultRejectReason { NotHolder, Expired, UnknownAssignment };
+
+std::string_view name_of(TaskContract value);
+std::string_view name_of(TaskStage value);
+std::string_view name_of(TaskDataClass value);
+std::string_view name_of(RunnerKind value);
+std::string_view name_of(TaskVerdict value);
+std::string_view name_of(TaskOutcome value);
+std::string_view name_of(AssignmentState value);
+std::string_view name_of(RunnerIneligibleReason value);
+std::string_view name_of(ResultRejectReason value);
+
+std::optional<TaskContract> parse_contract(std::string_view text);
+std::optional<TaskStage> parse_stage(std::string_view text);
+std::optional<TaskDataClass> parse_data_class(std::string_view text);
+std::optional<RunnerKind> parse_runner_kind(std::string_view text);
+std::optional<TaskVerdict> parse_verdict(std::string_view text);
+std::optional<TaskOutcome> parse_outcome(std::string_view text);
+
+int data_class_rank(TaskDataClass value);
+
+struct AssignableTask {
+	std::string task_id;
+	TaskStage stage = TaskStage::Review;
+	TaskContract contract = TaskContract::OrgKey;
+	std::string project;
+	std::string provider;
+	TaskDataClass data_class = TaskDataClass::Internal;
+	bool untrusted_input = false;
+};
+
+//管制から見たランナーの能力 (claim の申告と、管制が確かめた種類)
+struct RunnerCapability {
+	std::string runner_id;
+	RunnerKind kind = RunnerKind::Personal;
+	bool connected = true;
+	int active = 0;
+	int capacity = 0;
+	std::vector<std::string> providers;
+	std::vector<std::string> projects;
+	std::vector<TaskContract> contracts;
+	TaskDataClass data_class_max = TaskDataClass::Public;
+};
+
+//引き受けられなければ最初に当たった理由
+std::optional<RunnerIneligibleReason> runner_ineligibility(const AssignableTask& task, const RunnerCapability& runner);
+//引き受けられるランナーのうち、引き受け中が少ない順、同じなら runner_id の昇順で 1 つ (CC-TASK-INV-08)
+std::optional<RunnerCapability> select_runner(const AssignableTask& task, const std::vector<RunnerCapability>& runners);
+
+inline constexpr std::int64_t kTaskLeaseMs = 5 * 60'000;
+inline constexpr int kTaskMaxAttempts = 3;
+
+struct SettledLease {
+	std::string assignment_id;
+	std::string runner_id;
+	bool operator==(const SettledLease&) const = default;
+};
+
+struct AssignmentRecord {
+	std::string task_id;
+	AssignmentState state = AssignmentState::Queued;
+	//最後に貸し出した貸出と持ち主 (貸し出すたびに新しくする)
+	std::optional<std::string> assignment_id;
+	std::optional<std::string> runner_id;
+	std::optional<std::int64_t> lease_expires_at;
+	int attempts = 0;
+	//結果を受け付けた貸出 (再送を重複として扱うため)
+	std::optional<SettledLease> settled;
+	bool operator==(const AssignmentRecord&) const = default;
+};
+
+AssignmentRecord new_assignment_record(std::string task_id);
+
+struct LeaseInput {
+	std::string assignment_id;
+	std::string runner_id;
+	std::int64_t now = 0;
+	std::int64_t lease_ms = kTaskLeaseMs;
+};
+
+//待ち行列の行だけ貸し出す
+std::optional<AssignmentRecord> grant_lease(const AssignmentRecord& record, const LeaseInput& input);
+//持ち主で期限内のときだけ延ばす。延ばせなければ nullopt (ランナーは作業を止める)
+std::optional<AssignmentRecord> renew_lease(const AssignmentRecord& record, const LeaseInput& input);
+
+struct ResultInput {
+	std::optional<TaskVerdict> verdict;	//どちらか一方
+	std::optional<TaskOutcome> outcome;
+	static ResultInput of(TaskVerdict v) { return {v, std::nullopt}; }
+	static ResultInput of(TaskOutcome o) { return {std::nullopt, o}; }
+};
+
+struct ResultDecision {
+	bool accepted = false;
+	bool duplicate = false;
+	std::optional<AssignmentRecord> next;	//accepted かつ duplicate でないときだけ
+	std::optional<ResultRejectReason> reason;	//accepted でないときだけ
+};
+
+//期限内の持ち主からだけ受け付け、受け付け済みの再送は重複として台帳を変えない
+ResultDecision decide_result(const AssignmentRecord& record, std::string_view assignment_id, std::string_view runner_id,
+	std::int64_t now, const ResultInput& result);
+
+//期限切れの貸出を待ち行列へ戻す。上限回数に達したものは失敗。期限内の行は変えない
+AssignmentRecord expire_lease(const AssignmentRecord& record, std::int64_t now);
+
+} // namespace concordia::federation

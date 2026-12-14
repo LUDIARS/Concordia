@@ -1,8 +1,10 @@
 #include "http/routes.hpp"
 
 #include "app/health.hpp"
+#include "gen5/status_json.hpp"
 
 #include <lapilli/crypto.hpp>
+#include <lapilli/url.hpp>
 
 #include <algorithm>
 #include <exception>
@@ -74,6 +76,18 @@ Json card_json(const control_cards::ControlCard& c) {
 	return j;
 }
 
+std::optional<std::string> gen5_status_code(std::string_view path) {
+	constexpr std::string_view head = "/v1/gen5/projects/";
+	constexpr std::string_view tail = "/status";
+	if (path.size() <= head.size() + tail.size() || path.substr(0, head.size()) != head) return std::nullopt;
+	if (path.substr(path.size() - tail.size()) != tail) return std::nullopt;
+	const std::string_view raw = path.substr(head.size(), path.size() - head.size() - tail.size());
+	if (raw.find('/') != std::string_view::npos) return std::nullopt;
+	//Hono の c.req.param と同じく percent を戻す。戻せない並びはそのまま
+	auto decoded = lapilli::url::decode_uri_component(raw);
+	return decoded ? *decoded : std::string(raw);
+}
+
 hub::Viewer anonymous_viewer(const ServerRequest&) {
 	return hub::Viewer{};
 }
@@ -101,7 +115,25 @@ ServerResponse Routes::handle(const ServerRequest& request) const {
 		if (!read) return error(405, "method_not_allowed");
 		return list_cards(request);
 	}
+	if (request.path.rfind("/v1/gen5/", 0) == 0) {
+		ServerResponse response = gen5_status_code(request.path)
+			? (read ? gen5_status(request) : error(405, "method_not_allowed"))
+			: error(404, "not_found");
+		lapilli::http::set_header(response.headers, "cache-control", "no-store");
+		return response;
+	}
 	return error(404, "not_found");
+}
+
+ServerResponse Routes::gen5_status(const ServerRequest& request) const {
+	if (deps_.gen5 == nullptr) return error(503, "gen5_unavailable");
+	try {
+		const auto status = deps_.gen5->project_status(*gen5_status_code(request.path));
+		if (!status) return error(404, "project_not_registered");
+		return ServerResponse::json(200, lapilli::json::stringify(gen5::project_status_json(*status)));
+	} catch (const std::exception&) {
+		return error(500, "gen5_status_unreadable");
+	}
 }
 
 ServerResponse Routes::list_cards(const ServerRequest& request) const {

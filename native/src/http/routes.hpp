@@ -3,10 +3,12 @@
 //   GET  /v1/hub/services  Hub の表 (見る人に合わせて owner 付きの要件を絞る)
 //   POST /v1/hub/notify    サービスからの合図 { "service": "<code>" }。読み直すきっかけにだけ使う
 //   GET  /v1/control/cards?state=open|closed|all|discarded  管制カード (TS 版と同じ形。owner 付きは見える人にだけ)
+//   GET  /v1/gen5/projects/:code/status  Gen5 の 8 ステップの状態・関係するサービス・Actio のタスク (読むだけ。源の失敗は 200 のまま error に)
 // 人の認証 (Cernere) は P5。それまで見る人は ViewerResolver が決める (既定は誰でもない人)。
 #pragma once
 #include "config/mode.hpp"
 #include "control_cards/repository.hpp"
+#include "gen5/status_service.hpp"
 #include "hub/hub_board.hpp"
 #include "hub/hub_config.hpp"
 #include "hub/notify_throttle.hpp"
@@ -36,6 +38,8 @@ struct RouteDeps {
 	std::size_t hub_services = 0;
 	//管制カード (DB)。無ければ /v1/control/cards は 503
 	control_cards::ControlCardRepository* cards = nullptr;
+	//Gen5 の状態。無ければ /v1/gen5/... は 503
+	const gen5::StatusService* gen5 = nullptr;
 };
 
 class Routes {
@@ -46,11 +50,15 @@ public:
 private:
 	lapilli::http::ServerResponse notify(const lapilli::http::ServerRequest& request) const;
 	lapilli::http::ServerResponse list_cards(const lapilli::http::ServerRequest& request) const;
+	lapilli::http::ServerResponse gen5_status(const lapilli::http::ServerRequest& request) const;
 	RouteDeps deps_;
 };
 
 //カード 1 枚の JSON (TS 版 ControlCard と同じ列名)
 lapilli::Json card_json(const control_cards::ControlCard& card);
+
+///v1/gen5/projects/<code>/status の <code> (percent を戻した値)。形が違えば nullopt
+std::optional<std::string> gen5_status_code(std::string_view path);
 
 //誰でもない人 (P5 で Cernere の認証に置き換える)
 hub::Viewer anonymous_viewer(const lapilli::http::ServerRequest& request);

@@ -51,6 +51,14 @@ add_library(concordia_core STATIC
 	src/hub/hub_board.cpp
 	src/hub/hub_reader.cpp
 	src/hub/hub_card_sink.cpp
+	src/gen5/steps.cpp
+	src/gen5/project_code.cpp
+	src/gen5/status.cpp
+	src/gen5/cycle.cpp
+	src/gen5/review.cpp
+	src/gen5/keys.cpp
+	src/gen5/status_service.cpp
+	src/gen5/status_json.cpp
 	src/service_status/snapshot.cpp
 	src/service_status/mesh.cpp
 	src/service_status/visibility.cpp
@@ -84,6 +92,10 @@ if(CONCORDIA_NATIVE_TESTS)
 		text
 		control_cards
 		hub_card_sink
+		gen5_status
+		gen5_cycle
+		gen5_review
+		gen5_service
 		mesh
 		projection
 		routes

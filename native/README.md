@@ -33,3 +33,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/hub/services`
 - `POST /v1/hub/notify` (`x-hub-token` が要る)
 - `GET /v1/control/cards?state=open|closed|all|discarded` (読むだけ。TS 版と同じ形。DB が無ければ 503)
+- `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。源をつなぐ P3b までは 503 `gen5_unavailable`)

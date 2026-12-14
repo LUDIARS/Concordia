@@ -8,6 +8,7 @@
 #include "control_cards/schema.hpp"
 #include "federation/ledger_distributor.hpp"
 #include "federation/runtime.hpp"
+#include "nexus/intake.hpp"
 #include "gen5/driver_runtime.hpp"
 #include "gen5/excubitor_services.hpp"
 #include "gen5/project_config.hpp"
@@ -153,7 +154,7 @@ int main() {
 	const auto log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 
 	//連合の口とタスクの台帳 (計画の決定 19・20)。CONCORDIA_FEDERATION_LISTEN=1 のときだけ立てる
-	//  拠点の登録とトークンの発行は TS 版の管理 API のまま。同じ拠点を TS 版の口と取り合わない
+	//  拠点の登録とトークンの発行は /v1/federation/sites (計画の決定 25)。同じ拠点を TS 版の口と取り合わない
 	std::unique_ptr<federation::FederationRuntime> federation_runtime;
 	try {
 		federation_runtime = federation::create_federation_runtime([&env](const char* name) { return env.get(name); }, log,
@@ -162,6 +163,17 @@ int main() {
 		std::cerr << "concordia: federation: " << error.what() << "\n";
 		return 2;
 	}
+	//Nexus の観測とカードの受け口 (計画の決定 26)。拠点と Cernere の利用者の対応は CONCORDIA_NEXUS_OWNERS
+	std::map<std::string, std::string> nexus_owners;
+	if (const auto raw = env.get("CONCORDIA_NEXUS_OWNERS")) {
+		try {
+			nexus_owners = nexus::parse_nexus_owners(*raw);
+		} catch (const std::invalid_argument& error) {
+			std::cerr << "concordia: " << error.what() << "\n";
+			return 2;
+		}
+	}
+	nexus::ObservationStore nexus_observations;
 	std::unique_ptr<federation::LedgerTaskDistributor> gen5_tasks;
 	if (federation_runtime) gen5_tasks = std::make_unique<federation::LedgerTaskDistributor>(federation_runtime->ledger());
 
@@ -234,8 +246,17 @@ int main() {
 		auto* runtime = federation_runtime.get();
 		deps.federation_sites.sites = &runtime->sites();
 		deps.federation_sites.connected_sites = [runtime] { return runtime->connected_sites(); };
-		deps.federation_sites.disconnect_site = [runtime](const std::string& id) { runtime->disconnect_site(id); };
+		deps.federation_sites.disconnect_site = [runtime, &nexus_observations](const std::string& id) {
+			runtime->disconnect_site(id);
+			nexus_observations.forget(id);
+		};
+		deps.nexus.sites = &runtime->sites();
 	}
+	deps.nexus.observations = &nexus_observations;
+	deps.nexus.cards = card_repo.get();
+	deps.nexus.owners = nexus_owners;
+	deps.nexus.now_ms = shared::now_ms;
+	deps.nexus.new_id = shared::random_uuid;
 	const http::Routes routes(std::move(deps));
 	//外の源を読む口は I/O の糸から外す (2 本、待ち 16 件まで)
 	http::SlowLane lane(2, 16);

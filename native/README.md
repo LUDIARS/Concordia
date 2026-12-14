@@ -25,6 +25,7 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 | `CONCORDIA_DB_PATH` | 管制カードの SQLite のファイル。無ければ Hub のカードはメモリだけ。本番の入れ替えまで本番の DB を指さない |
 | `CONCORDIA_EXCUBITOR_URL` | Gen5 の状態でサービスを読む Excubitor (無ければ `EXCUBITOR_URL`、既定 `http://127.0.0.1:17332`) |
 | `CONCORDIA_GEN5_PROJECTS` | Gen5 の送り手を動かすプロジェクト (JSON、形は `src/gen5/project_config.hpp`)。`CONCORDIA_DB_PATH` が要る。TS 版の Concordia が同じ DB に書いている間は設定しない。連合の口も立てていれば、実装のジョブをタスク台帳へ出す |
+| `CONCORDIA_NEXUS_OWNERS` | Nexus の拠点と Cernere の利用者の対応 (`拠点ID=利用者ID` をカンマ区切り)。観測とカードの持ち主になる。対応が無い拠点のものは管理者だけが見る |
 | `CONCORDIA_FEDERATION_LISTEN` | `1` で連合の口 (タスクの配分だけ、WebSocket `/federation/ws`) を立てる。org だけ。`CONCORDIA_DB_PATH` と鍵が要る |
 | `CONCORDIA_FEDERATION_LISTEN_PORT` / `_HOST` | 口の場所。ポートは必須 (既定のポートは無い)、ホストの既定は `127.0.0.1` |
 | `CONCORDIA_FEDERATION_ALLOW_ANY_REMOTE` | `1` で接続元の制限 (loopback / tailnet) を外す。TLS の前段が外から繋ぐ構成だけ |
@@ -45,3 +46,4 @@ Boost のアーカイブを展開するときに文字コードで失敗する�
 - `GET /v1/gen5/projects/:code/status` (Gen5 の 8 ステップの状態・サービス・Actio のタスク。TS 版と同じ形。`CONCORDIA_DB_PATH` が無いと 503 `gen5_unavailable`。Actio のタスクは P4 まで `actio_unavailable` のエラーで返る。混んだら 503 `busy`)
 - `GET /v1/staff[?platform=discord|slack]`・`POST /v1/staff`・`PATCH|DELETE /v1/staff/:platform/:userId` (社員名簿。TS 版と同じ形。更新は `x-concordia-admin-token` が `CONCORDIA_ADMIN_TOKEN` と一致したときだけ。`CONCORDIA_DB_PATH` が無いと 503 `staff_unavailable`)
 - `GET /v1/federation`・`POST /v1/federation/sites`・`POST /v1/federation/sites/:id/revoke` (連合の拠点の登録簿。TS 版と同じ形。一覧は管理者か公開側でない loopback、登録と失効は `x-concordia-admin-token` が一致したときだけ。トークンの平文は登録の応答だけ。連合の口を立てていないと 503 `federation_unavailable`。担当 guild・Villa PC・担当プロジェクト・設定の再配布・調査・拠点ロール・口の設定の API は Nexus 側か env なので 404)
+- `POST /v1/nexus/observations`・`POST /v1/nexus/cards`・`GET /v1/nexus/observations` (Nexus からの走行の観測と、人の判断が要るカード。形は `spec/feature/nexus-cc-intake.md`。送るときは `x-concordia-site-id` と拠点のトークンの Bearer で名乗り、loopback か tailnet からだけ。観測はメモリだけ、カードは管制カードへ写す。見る口は管理者なら全拠点、持ち主なら自分の拠点だけ)

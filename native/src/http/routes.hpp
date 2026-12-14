@@ -17,6 +17,7 @@
 #include "hub/notify_throttle.hpp"
 #include "http/access.hpp"
 #include "http/federation_routes.hpp"
+#include "http/nexus_routes.hpp"
 #include "http/staff_routes.hpp"
 
 #include <lapilli/http/server.hpp>
@@ -52,6 +53,8 @@ struct RouteDeps {
 	StaffRouteDeps staff;
 	//拠点の登録簿。sites が無ければ /v1/federation は 503
 	FederationSiteRouteDeps federation_sites;
+	//Nexus の観測とカード。sites が無ければ受ける口は 503
+	NexusRouteDeps nexus;
 };
 
 class Routes {

@@ -36,7 +36,8 @@ export function sharedGlabUnityStore(config: Pick<GlabUnityHubConfig, "dbPath">)
 }
 
 /** `/glab-unity-token` が使う use case。 GLab の guild id が未設定なら null (コマンドは案内だけ返す)。 */
-export async function createGlabUnityTokenService(config: GlabUnityHubConfig = loadGlabUnityHubConfig()): Promise<GlabUnityTokenService | null> {
+export async function createGlabUnityTokenService(given?: GlabUnityHubConfig): Promise<GlabUnityTokenService | null> {
+  const config = given ?? await loadGlabUnityHubConfig();
   if (!config.guildId) return null;
   const store = await sharedGlabUnityStore(config);
   return new GlabUnityTokenService({ store, audit: store, clock: { now: () => new Date() }, glabGuildId: config.guildId });
@@ -50,9 +51,9 @@ export async function createGlabUnityTokenService(config: GlabUnityHubConfig = l
 export async function enqueueGlabSpecDraft(
   claimedRepo: string,
   payload: unknown,
-  loadConfig: () => GlabUnityHubConfig = () => loadGlabUnityHubConfig(),
+  loadConfig: () => GlabUnityHubConfig | Promise<GlabUnityHubConfig> = () => loadGlabUnityHubConfig(),
 ): Promise<boolean> {
-  const config = loadConfig();
+  const config = await loadConfig();
   if (config.specRepos.length === 0) return false;
   const event = pullRequestForSpecDraft(claimedRepo, payload, config.specRepos);
   if (!event) return false;

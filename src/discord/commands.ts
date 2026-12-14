@@ -65,7 +65,7 @@ import teamRoleCommand from "./commands/team-role.js";
 import teamGoalCommand from "./commands/team-goal.js";
 import glabUnityTokenCommand from "./commands/glab-unity-token.js";
 import powerShellCommand from "./commands/powershell.js";
-import { isCommandAvailableInGuild } from "./guild-scoped-commands.js";
+import { isCommandAvailableInGuild, resolveScopedGuilds } from "./guild-scoped-commands.js";
 import { backlogCommands, handleBacklogCommand } from "./actio-backlog-command.js";
 import { autoLoopCommand } from "./auto-loop.js";
 import { OWNER_ONLY_REPLY, ownerRequestReply } from "../staff/owner-request-notice.js";
@@ -80,7 +80,7 @@ export interface CommandRegistrationOptions {
   isWorkflowEnabled?: WorkflowEnabledResolver;
   /** 登録先 guild。 guild 限定のコマンド (/glab-unity-token) はこの値で出し分ける。 */
   guildId?: string;
-  /** guild 限定コマンドの対象 guild の解決 (テスト用)。 */
+  /** guild 限定コマンドの対象 guild の解決。 登録 (registerGuildCommands) は省くと設定から解決する。 */
   resolveScopedGuild?: (name: string) => string | null;
 }
 
@@ -146,7 +146,8 @@ export async function registerGuildCommands(
   opts: CommandRegistrationOptions = {},
 ): Promise<void> {
   const rest = new REST({ version: "10" }).setToken(token);
-  const allowed = new Set(commandNamesForRegistration({ ...opts, guildId }));
+  const resolveScopedGuild = opts.resolveScopedGuild ?? await resolveScopedGuilds();
+  const allowed = new Set(commandNamesForRegistration({ ...opts, guildId, resolveScopedGuild }));
   const body = COMMANDS.filter((c) => allowed.has(c.builder.name)).map((c) => c.builder.toJSON());
   body.push(...backlogCommands);
   await rest.put(Routes.applicationGuildCommands(applicationId, guildId), { body });

@@ -24,6 +24,7 @@ export default defineConfig({
       "tools/concordia-hook-desktop-plan.test.mjs",
       "tools/session-plan.test.mjs",
       "tools/concordia-hook-mcp.test.mjs",
+      "tools/widget-bridge.test.mjs",
       // Postgres で回すテスト。 TEST_DATABASE_URL が要るので vitest.postgres.config.ts (npm run test:postgres) だけで読む
       // (spec/design/db-port.md §15.8)。
       "**/*.pg.test.ts",

@@ -50,8 +50,11 @@ const ALLOWED: Record<string, { max: number; reason: string }> = {
   "developer-tools/actio-sync-migration/run.ts": { max: 3, reason: "actio-sync-migration CLI" },
   "developer-tools/actio-sync-migration/legacy-documents.ts": { max: 1, reason: "actio-sync-migration CLI" },
   "developer-tools/actio-sync-migration/legacy-activity.ts": { max: 1, reason: "actio-sync-migration CLI" },
+  "db/copy/copy-tool.ts": { max: 8, reason: "db copy CLI run by hand (tools/db-copy.mjs); copy-tool.test.ts checks the service never imports it" },
+  "metrics/stall-stack-worker.ts": { max: 2, reason: "separate worker thread that records while the main thread is stalled (main's logger cannot run then)" },
   // D: test-only helpers
   "config/settings/coverage-scan.ts": { max: 3, reason: "static source scan used only by the settings coverage test" },
+  "metrics/stall-stack-watchdog.fixture.ts": { max: 1, reason: "child-process entry started only by stall-stack-watchdog.test.ts; it blocks on purpose to make a stall" },
 };
 
 function sourceFiles(dir: string): string[] {

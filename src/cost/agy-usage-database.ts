@@ -1,5 +1,5 @@
 import { lstat } from "node:fs/promises";
-import { Worker } from "node:worker_threads";
+import { startModuleWorker } from "../metrics/module-worker.js";
 import type { AgyGeneration } from "./agy-usage-metadata.js";
 
 const MAX_CACHED_DATABASES = 128;
@@ -32,12 +32,9 @@ async function snapshotKey(path: string): Promise<{ key: string; modifiedAt: num
 }
 
 function readSnapshot(path: string): Promise<AgyUsageSnapshot | null> {
-  const source = import.meta.url.endsWith(".ts");
-  const entry = source ? "./agy-usage-sqlite-worker.ts" : "./agy-usage-sqlite-worker.js";
-  const worker = new Worker(new URL(entry, import.meta.url), {
-    workerData: { path },
-    ...(source ? { execArgv: ["--import", "tsx"] } : {}),
-  });
+  // source (tsx) でも dist でも worker 内の import が解決されるように起こす (module-worker.ts)。
+  // execArgv の --import tsx では worker 内の ./x.js → ./x.ts の読み替えが効かず、 読み取りが黙って null になっていた。
+  const worker = startModuleWorker(import.meta.url, "./agy-usage-sqlite-worker", { workerData: { path } });
   return new Promise((resolve) => {
     const finish = (snapshot: AgyUsageSnapshot | null) => {
       clearTimeout(timer);

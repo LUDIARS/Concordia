@@ -62,7 +62,7 @@ export function actioBindingResolver(bindings: readonly ActioBinding[], config: 
 }
 
 export async function startGlabUnityHubWorker(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const config = loadGlabUnityHubConfig(env);
+  const config = await loadGlabUnityHubConfig(env);
   const missing = missingStartupSettings(config);
   if (missing.length > 0) throw new Error(`GLab-UnityHub is not configured: ${missing.join(", ")}`);
   const runnable = config as RunnableConfig;

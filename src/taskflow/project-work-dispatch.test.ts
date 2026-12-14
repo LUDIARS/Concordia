@@ -28,8 +28,12 @@ afterEach(async () => {
 });
 it("creates once, edits without resetting status, and finishes the referenced page", async () => {
   const edited = { ...post, text: "task edited", revision: 200 };
-  const responses = [absent, {}, present, {}, present, {}];
-  const request = vi.fn(async (_url: string, _init: RequestInit) => Response.json(responses.shift()));
+  // 応答は URL で決める (検索は 1 回目だけ無し、 書き込みは空)。 1 本の列を呼ばれた順に取り出す形だと、 並行する 2 回の
+  // 呼び出しの順番が揺れたり、 isolate: false の全体実行で余分な fetch が入ったりすると列がずれ、 尽きた列で
+  // Response.json(undefined) が "Value is not JSON serializable" を投げていた (Revisor の分割実行で発生、 単独では通る)。
+  const queries = [absent];
+  const request = vi.fn(async (url: string, _init: RequestInit) =>
+    Response.json(url.endsWith("/query") ? (queries.shift() ?? present) : {}));
   vi.stubGlobal("fetch", request);
   await Promise.all([dispatchWorkPost(post, actor), dispatchWorkPost(edited, actor)]);
   await dispatchWorkPost(edited, actor);
@@ -72,8 +76,8 @@ it("upgrades a legacy receipt after finding the source page", async () => {
 });
 
 it("routes a configured channel independently and leaves a proposal open after a matching merge", async () => {
-  expect(isWorkPostChannel("1", "2")).toBe(true);
-  expect(isWorkPostChannel("3", "2")).toBe(false);
+  expect(await isWorkPostChannel("1", "2")).toBe(true);
+  expect(await isWorkPostChannel("3", "2")).toBe(false);
   const request = vi.fn(async (url: string, _init: RequestInit) =>
     Response.json(url.endsWith("/query") ? absent : {}));
   vi.stubGlobal("fetch", request);

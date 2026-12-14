@@ -46,6 +46,7 @@ function envBoolean(
 
 export const SERVICE_SETTINGS: readonly SettingDefinition[] = [
   envString("workflow.project_work_actions", "workflow", "作業投稿の振り分け設定ファイル", "CC_PROJECT_WORK_ACTIONS", null, "Discord の投稿先・役割とプロジェクトの作業受付を対応付ける JSON ファイル。未指定なら受付対象は空。"),
+  envString("services.canalis_bin", "services", "Canalis の実行ファイル", "CANALIS_BIN", null, "Notion の本文確認で使う Canalis C++ 版の実行ファイル。未指定なら bootstrap が入れた .cache/canalis/<tag>/ のものを使う (spec/setup/notion-canalis.md)。"),
   envString("services.grok_home", "services", "Grok のデータフォルダ", "GROK_HOME", null, "利用量の集計で logs/unified.jsonl を読む場所。未指定時はホームフォルダ内の .grok を使う。"),
   {
     key: "services.excubitor_runtime_config", section: "services",

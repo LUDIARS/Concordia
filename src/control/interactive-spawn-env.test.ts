@@ -10,7 +10,12 @@ describe("interactiveSpawnEnvironment", () => {
   });
 
   it("passes the initial prompt file without overriding Claude transport", () => {
+    // claude には同じファイルを起動引数でも渡す (spec/feature/launch-brief-delivery.md §1)。
     expect(interactiveSpawnEnvironment("claude", "prompts/initial.md")).toEqual({
+      CONCORDIA_DELEGATION_PROMPT_FILE: "prompts/initial.md",
+      LICTOR_INITIAL_PROMPT_FILE: "prompts/initial.md",
+    });
+    expect(interactiveSpawnEnvironment("claude", "prompts/initial.md", { launchArgument: false })).toEqual({
       CONCORDIA_DELEGATION_PROMPT_FILE: "prompts/initial.md",
     });
   });

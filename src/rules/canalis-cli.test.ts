@@ -15,14 +15,14 @@ function repo(tag: string | null) {
 const exe = process.platform === "win32" ? "canalis.exe" : "canalis";
 
 describe("Canalis executable lookup and process boundary", () => {
-  it("prefers CANALIS_BIN, then the bootstrap install for the pinned tag", () => {
+  it("prefers CANALIS_BIN, then the bootstrap install for the pinned tag", async () => {
     const root = repo("v1.2.3");
-    expect(canalisExecutable({ CANALIS_BIN: " /opt/canalis " }, root)).toBe("/opt/canalis");
-    expect(() => canalisExecutable({}, root)).toThrow(CanalisNotInstalled);
+    expect(await canalisExecutable({ CANALIS_BIN: " /opt/canalis " }, root)).toBe("/opt/canalis");
+    await expect(canalisExecutable({}, root)).rejects.toThrow(CanalisNotInstalled);
     mkdirSync(join(root, ".cache", "canalis", "v1.2.3"), { recursive: true });
     writeFileSync(join(root, ".cache", "canalis", "v1.2.3", exe), "");
-    expect(canalisExecutable({}, root)).toBe(join(root, ".cache", "canalis", "v1.2.3", exe));
-    expect(installedCanalisPath(repo("../evil"))).toBeNull();
+    expect(await canalisExecutable({}, root)).toBe(join(root, ".cache", "canalis", "v1.2.3", exe));
+    expect(await installedCanalisPath(repo("../evil"))).toBeNull();
   });
 
   it("returns stdout on success and the stderr message on failure, without a shell", async () => {

@@ -6,6 +6,8 @@
  * tsx の `tsImport` で本来の入口を読み込む。 `tsImport` で読んだ module からの import には tsx の解決が効く。
  * dist (`.js`) では入口をそのまま worker にする。
  */
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { Worker, type WorkerOptions } from "node:worker_threads";
 
 /**
@@ -20,8 +22,23 @@ export function startModuleWorker(
   const source = baseUrl.endsWith(".ts");
   if (!source) return new Worker(new URL(`${entryBasename}.js`, baseUrl), options);
   const entry = new URL(`${entryBasename}.ts`, baseUrl).href;
-  const tsxApi = import.meta.resolve("tsx/esm/api");
+  const tsxApi = resolveTsxApi(baseUrl);
   return new Worker(tsWorkerBootstrap(tsxApi, entry), { ...options, eval: true });
+}
+
+/**
+ * tsx の API の URL。 vitest の module runner では `import.meta.resolve` が無いので、 呼び出し元からの require 解決に落とす
+ * (無いまま呼ぶと worker を起こす前に例外になり、 呼び出し側の読み取りが黙って失敗していた)。
+ */
+export function resolveTsxApi(baseUrl: string): string {
+  if (typeof import.meta.resolve === "function") {
+    try {
+      return import.meta.resolve("tsx/esm/api");
+    } catch {
+      // 下の require 解決に落とす。
+    }
+  }
+  return pathToFileURL(createRequire(baseUrl).resolve("tsx/esm/api")).href;
 }
 
 /** worker で評価する bootstrap の本文。 失敗は worker の error として親へ届く。 */

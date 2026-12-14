@@ -102,7 +102,7 @@ export class TaskflowRuntime {
   }
 
   private async handleProjectWorkMerge(sessionId: string): Promise<void> {
-    if (this.deps.revisor && workProjects().length) {
+    if (this.deps.revisor && (await workProjects()).length) {
       const merged = await findSessionLocalPr({ sessionId, sessions: this.deps.sessions, revisor: this.deps.revisor });
       if (merged?.status === "merged") {
         await dispatchWorkMerge(merged.repository, merged.baseRef, merged.headRef);

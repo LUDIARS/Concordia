@@ -15,7 +15,7 @@
  * @implements spec/feature/glab-unity-hub.md §6 (GUH-CONFIG)
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { parseAllowedCountries, parseGeoPolicy, type GeoPolicy } from "../domain/geo-policy.js";
@@ -150,14 +150,23 @@ export function glabUnityHubDbPath(env: NodeJS.ProcessEnv = process.env, cwd: st
   return dbEnv || join(dirname(concordiaDb), "glab-unity-hub.sqlite");
 }
 
-/** concordia.config.json の `glabUnityHub` 節を読む。 ファイルが無ければ空の節。 */
-export function readGlabUnityHubFileSection(cwd: string = process.cwd()): unknown {
+/**
+ * concordia.config.json の `glabUnityHub` 節を読む。 ファイルが無ければ空の節。
+ * webhook ごとにも読むので非同期で読む (tests/runtime-sync-io.test.ts)。
+ */
+export async function readGlabUnityHubFileSection(cwd: string = process.cwd()): Promise<unknown> {
   const path = join(cwd, "concordia.config.json");
-  if (!existsSync(path)) return {};
-  const raw = JSON.parse(readFileSync(path, "utf8")) as { glabUnityHub?: unknown };
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+  const raw = JSON.parse(text) as { glabUnityHub?: unknown };
   return raw?.glabUnityHub ?? {};
 }
 
-export function loadGlabUnityHubConfig(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): GlabUnityHubConfig {
-  return resolveGlabUnityHubConfig(readGlabUnityHubFileSection(cwd), env, cwd);
+export async function loadGlabUnityHubConfig(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): Promise<GlabUnityHubConfig> {
+  return resolveGlabUnityHubConfig(await readGlabUnityHubFileSection(cwd), env, cwd);
 }

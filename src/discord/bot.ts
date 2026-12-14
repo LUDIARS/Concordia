@@ -2405,7 +2405,7 @@ export async function startDiscordBot(deps: DiscordBotDeps): Promise<ChatPlatfor
       let workChannel = false;
       try {
         workChannel = channel.type !== ChannelType.PrivateThread
-          && isWorkPostChannel(updated.guildId, updated.channelId);
+          && await isWorkPostChannel(updated.guildId, updated.channelId);
       } catch (error: unknown) {
         log.warn(`project work channel lookup failed for message ${updated.id}: ${error instanceof Error ? error.name : "unknown"}`);
       }

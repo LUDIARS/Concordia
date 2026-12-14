@@ -41,7 +41,7 @@ export function createCanalisCliFetcher(bin: string, run: typeof runCanalis = ru
 /** The pinned executable is installed by bootstrap from the sha256-verified Canalis Release asset. */
 export async function loadCanalisFetcher(): Promise<CanalisPageFetcher> {
   try {
-    return createCanalisCliFetcher(canalisExecutable());
+    return createCanalisCliFetcher(await canalisExecutable());
   } catch {
     throw new NotionSourceUnavailable("Canalis executable is not installed; run the documented bootstrap before refreshing Notion");
   }

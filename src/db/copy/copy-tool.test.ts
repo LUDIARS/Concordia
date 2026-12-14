@@ -107,7 +107,8 @@ describe("db copy tool commands", () => {
     )).rejects.toThrow(/already exists/);
   });
 
-  it("is not imported by the service code", () => {
+  // src 全体を同期で読むので、 負荷の高い全体実行では既定の 5 秒を超えることがある (2026-12-13 に 5.3 秒で落ちた)。
+  it("is not imported by the service code", { timeout: 30_000 }, () => {
     const root = join(__dirname, "..", "..");
     const offenders = (readdirSync(root, { recursive: true }) as string[])
       .filter((file) => /\.(ts|mts|js|mjs)$/.test(file) && !file.split(sep).join("/").startsWith("db/copy/"))

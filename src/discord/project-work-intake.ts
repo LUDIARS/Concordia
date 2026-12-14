@@ -30,7 +30,7 @@ export async function receiveProjectWorkPost(
   message: WorkMessage,
   rosterRole: (userId: string) => Awaitable<StaffRole | null>,
 ): Promise<void> {
-  if (!isWorkPostChannel(message.guildId, message.channelId)) return;
+  if (!(await isWorkPostChannel(message.guildId, message.channelId))) return;
   const post = workPostFromMessage(message);
   if (!post) return;
   await dispatchWorkPost(post, async () => {

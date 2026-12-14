@@ -1,8 +1,7 @@
 /** Runs the pinned Canalis C++ executable (installed by bootstrap from the verified Release asset). */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { rm, writeFile } from "node:fs/promises";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +13,9 @@ const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 export class CanalisNotInstalled extends Error {}
 
 /** Where bootstrap places the executable for the pinned tag (see scripts/install-canalis.mjs). */
-export function installedCanalisPath(root = repoRoot): string | null {
+export async function installedCanalisPath(root = repoRoot): Promise<string | null> {
   try {
-    const manifest = JSON.parse(readFileSync(join(root, "canalis.release.json"), "utf8")) as { tag?: unknown };
+    const manifest = JSON.parse(await readFile(join(root, "canalis.release.json"), "utf8")) as { tag?: unknown };
     if (typeof manifest.tag !== "string" || !/^v[\w.-]+$/.test(manifest.tag)) return null;
     return join(root, ".cache", "canalis", manifest.tag, process.platform === "win32" ? "canalis.exe" : "canalis");
   } catch {
@@ -24,12 +23,15 @@ export function installedCanalisPath(root = repoRoot): string | null {
   }
 }
 
-/** env CANALIS_BIN overrides the bootstrap-installed executable. */
-export function canalisExecutable(env: NodeJS.ProcessEnv = process.env, root = repoRoot): string {
+/**
+ * env CANALIS_BIN overrides the bootstrap-installed executable.
+ * Async because it runs on every Notion refresh (tests/runtime-sync-io.test.ts).
+ */
+export async function canalisExecutable(env: NodeJS.ProcessEnv = process.env, root = repoRoot): Promise<string> {
   const fromEnv = env.CANALIS_BIN?.trim();
   if (fromEnv) return fromEnv;
-  const installed = installedCanalisPath(root);
-  if (installed && existsSync(installed)) return installed;
+  const installed = await installedCanalisPath(root);
+  if (installed && await access(installed).then(() => true, () => false)) return installed;
   throw new CanalisNotInstalled("Canalis executable is not installed; run the documented bootstrap or set CANALIS_BIN");
 }
 

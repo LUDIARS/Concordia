@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { z } from "zod";
 import { roleAtLeast, type StaffRole } from "../staff/roles.js";
 
@@ -25,12 +25,13 @@ export function mayWrite(binding: WorkBinding, actor: WorkActor): boolean {
 }
 let cached: { path: string; modified: number; projects: WorkProject[] } | undefined;
 
-export function workProjects(): WorkProject[] {
+/** Discord の投稿ごとに呼ばれるので非同期で読む (tests/runtime-sync-io.test.ts)。 更新時刻が同じなら前回の結果を使う。 */
+export async function workProjects(): Promise<WorkProject[]> {
   const path = process.env.CC_PROJECT_WORK_ACTIONS;
   if (!path) return [];
-  const modified = statSync(path).mtimeMs;
+  const modified = (await stat(path)).mtimeMs;
   if (cached?.path === path && cached.modified === modified) return cached.projects;
-  const projects = z.array(project).parse(JSON.parse(readFileSync(path, "utf8")));
+  const projects = z.array(project).parse(JSON.parse(await readFile(path, "utf8")));
   const repositories = projects.map(p => p.repository.toLowerCase());
   if (new Set(repositories.map(r => r.replace(/[^a-z0-9]/g, "_"))).size !== repositories.length)
     throw new Error("duplicate workflow repository or credential key");
@@ -53,8 +54,8 @@ export function routePost(projects: WorkProject[], post: WorkPost) {
   return routes[0]?.text ? routes[0] : undefined;
 }
 
-export function isWorkPostChannel(guild: string | null, channel: string): boolean {
-  return guild !== null && workProjects().some(project =>
+export async function isWorkPostChannel(guild: string | null, channel: string): Promise<boolean> {
+  return guild !== null && (await workProjects()).some(project =>
     project.bindings.some(binding => binding.guild === guild && binding.channel === channel));
 }
 

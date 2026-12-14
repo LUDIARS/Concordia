@@ -1,6 +1,7 @@
 // local PR の提出 (P7e)。説明は submission.hpp。
 #include "pr/submission.hpp"
 
+#include <lapilli/js_math.hpp>
 #include <lapilli/process.hpp>
 #include <lapilli/text.hpp>
 
@@ -44,6 +45,12 @@ bool has_japanese(const std::string& text) {
 std::string slice(const std::string& text, std::size_t end) { return lapilli::text::js_slice(text, 0, static_cast<long long>(end)); }
 
 Json opt_json(const std::optional<std::string>& value) { return value ? Json(*value) : Json(nullptr); }
+
+//ログの PR 番号は JS と同じく整数なら整数で出す (10.0 と書かない)
+Json pr_number_json(double number) {
+	if (lapilli::js_math::js_is_safe_integer(number)) return Json(static_cast<std::int64_t>(number));
+	return Json(number);
+}
 
 void info(const LocalPrSubmissionDeps& deps, const char* message, const Json& fields) {
 	if (deps.log.info) deps.log.info(message, fields);
@@ -192,7 +199,7 @@ LocalPrSubmissionResult submit_local_pr(const LocalPrSubmissionDeps& deps, const
 			}
 			Json fields = who;
 			fields["local_pr_id"] = pull_request.id;
-			fields["local_pr_number"] = pull_request.number;
+			fields["local_pr_number"] = pr_number_json(pull_request.number);
 			info(deps, "resubmitted local PR for review", fields);
 			report(pull_request);
 			LocalPrSubmissionResult out;
@@ -204,7 +211,7 @@ LocalPrSubmissionResult submit_local_pr(const LocalPrSubmissionDeps& deps, const
 			if (!request.session_id || request.session_id->empty()) return skipped("error", "fast lane requires a Concordia session");
 			auto pull_request = deps.revisor.promote(plan.pull_request_id, *request.session_id);
 			info(deps, "promoted queued local PR to fast lane",
-				Json{{"session_id", *request.session_id}, {"local_pr_id", pull_request.id}, {"local_pr_number", pull_request.number}});
+				Json{{"session_id", *request.session_id}, {"local_pr_id", pull_request.id}, {"local_pr_number", pr_number_json(pull_request.number)}});
 			LocalPrSubmissionResult out;
 			out.resubmitted = true;
 			out.pull_request = std::move(pull_request);
@@ -230,7 +237,7 @@ LocalPrSubmissionResult submit_local_pr(const LocalPrSubmissionDeps& deps, const
 		auto pull_request = deps.revisor.submit(input);
 		info(deps, "submitted local PR for review",
 			Json{{"session_id", opt_json(request.session_id)}, {"repository", plan.repository}, {"branch", plan.head_ref},
-				{"local_pr_id", pull_request.id}, {"local_pr_number", pull_request.number}});
+				{"local_pr_id", pull_request.id}, {"local_pr_number", pr_number_json(pull_request.number)}});
 		report(pull_request);
 		LocalPrSubmissionResult out;
 		out.submitted = true;
@@ -245,7 +252,7 @@ LocalPrSubmissionResult submit_local_pr(const LocalPrSubmissionDeps& deps, const
 			if (reconciled) {
 				Json fields = who;
 				fields["local_pr_id"] = reconciled->id;
-				fields["local_pr_number"] = reconciled->number;
+				fields["local_pr_number"] = pr_number_json(reconciled->number);
 				info(deps, "local PR submission response was lost but the PR exists; reporting it as submitted", fields);
 				report(*reconciled);
 				LocalPrSubmissionResult out;

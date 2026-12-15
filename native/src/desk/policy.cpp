@@ -414,6 +414,8 @@ std::string code_point_slice(std::string_view text, std::size_t count) {
 	return std::string(text.substr(0, at));
 }
 
+std::string js_collapse_spaces(std::string_view text) { return collapse_spaces(text); }
+
 std::size_t code_point_count(std::string_view text) {
 	std::size_t n = 0;
 	for (std::size_t at = 0; at < text.size(); ++n) at += decode_at(text, at).second;

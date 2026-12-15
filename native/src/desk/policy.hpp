@@ -150,5 +150,7 @@ std::string js_slice(std::string_view text, std::size_t units);
 //Array.from(text).slice(0, n) (コードポイント)
 std::string code_point_slice(std::string_view text, std::size_t count);
 std::size_t code_point_count(std::string_view text);
+//replace(/\s+/g, " ") (JS の \s の並びを空白 1 つに)
+std::string js_collapse_spaces(std::string_view text);
 
 } // namespace concordia::desk

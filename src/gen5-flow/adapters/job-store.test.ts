@@ -42,7 +42,7 @@ describe("Gen5JobRunner", () => {
     const runner = new Gen5JobRunner({
       store, now: () => now, warn: vi.fn(),
       projects: { byCode: (code) => (code === "ICE" ? PROJECT : null), byRepository: () => null },
-      handlers: { proposal: handler, adoption: handler, replay: handler },
+      handlers: { proposal: handler, adoption: handler, replay: handler, implement: handler },
     });
     await store.enqueue({ key: "proposal:a", kind: "proposal", project_code: "ICE", origin_key: "e" }, now);
     await runner.runOne((await store.find("proposal:a"))!);
@@ -57,7 +57,7 @@ describe("Gen5JobRunner", () => {
     const handler = vi.fn();
     const runner = new Gen5JobRunner({
       store, now: () => 1, warn: vi.fn(), projects: { byCode: () => null, byRepository: () => null },
-      handlers: { proposal: handler, adoption: handler, replay: handler },
+      handlers: { proposal: handler, adoption: handler, replay: handler, implement: handler },
     });
     await store.enqueue({ key: "proposal:a", kind: "proposal", project_code: "ICE", origin_key: "e" }, 1);
     await runner.runOne((await store.find("proposal:a"))!);

@@ -97,16 +97,19 @@ services:
       # この Host 宛てとトンネル経由の poll / ack / result は専用の鍵 (設定 agent_instructions.intake_token) が要る。
       # 鍵は Authorization か x-excubitor-token で受ける。Access はサービストークンを Authorization から読む (neco 2026-11-22)。
       CONCORDIA_INSTRUCTIONS_PUBLIC_HOST: cc-playtest.ai-run-do.com
-      # マージ後の再試遊 (CC-RET-INV-05)。Amicii は Muse が iMac で GitHub から取得してビルドするので Conflux ビルドを依頼しない (neco 2026-11-23)。
+      # マージ後の再試遊 (CC-RET-INV-05)。Conflux ビルドは依頼しない (build:false)。
+      # Amicii は Gen5 ループに載せ、Ingenium が amicii_headless で再試遊する (neco 2026-12-15。以前の Muse (iMac) の経路から切り替え)。キーは Cc の登録コード Amicii (旧 Ai は未登録で効いていなかった)。
       # ICE は Gen5 ループの 8→1 (CC-RET-INV-08)。指令は出さず、CONCORDIA_GEN5_PROJECTS の replay で Ingenium の再試遊をローカル起動する。
-      CONCORDIA_MERGE_PLAYTEST_RETURN: '{"Ai":{"platforms":["mac"],"agent":"muse","build":false},"ICE":{"platforms":["windows"],"agent":"ingenium","build":false}}'
+      CONCORDIA_MERGE_PLAYTEST_RETURN: '{"Amicii":{"platforms":["windows"],"agent":"ingenium","build":false},"ICE":{"platforms":["windows"],"agent":"ingenium","build":false}}'
       # Gen5 ループ (spec/feature/gen5-flow-driver.md)。運用モード (CC-GEN5-DRIVE-00, neco 2026-12-13)。
       # solo: Calliope は個人ログインの claude -p (T9a の個人プロダクト gen5-calliope)、Conflux は CONFLUX_HOOK_TOKEN が無ければ 127.0.0.1:4350 へトークン無しで送る。
       # org: Calliope は T3 (CONCORDIA_ANTHROPIC_API_KEY) で起動し、CONFLUX_URL と CONFLUX_HOOK_TOKEN を Vault に置く (無ければ起動を止める)。
       CONCORDIA_GEN5_MODE: solo
       # praeforma_project は Praeforma (8889) の ICE。ux_sources は ICE の仕様の概要 (UX 専用の置き場は ICE に無いので暫定)。
       # replay の --finish-timeout-min 60: Ingenium が感想を書き終えるまでプレイ後 20 分を超えることがある (既定 20 分だと途中で Play を止めて感想が残らない)。
-      CONCORDIA_GEN5_PROJECTS: '{"ICE":{"conflux_project":"ICE","praeforma_project":"01M4TQ22SZKTZ6M1NZ7W706PM1","ux_sources":["Docs/Spec/OVERVIEW.md"],"actio_assignee":null,"replay":{"command":"node","args":["Tools/autoplay-run.mjs","--engine","playtest","--finish-timeout-min","60","--json"],"cwd":"D:/MELPOT/ICEUnityProjects","timeout_minutes":120}}}'
+      # Amicii (neco 2026-12-15): Ingenium が amicii_headless 経由で遊ぶ。headless は Excubitor の amicii-server と同じコミットでビルドし、cwd の stages/balance をサーバーと共有する。
+      # --ticks 3000 は結果画面からロビーへ戻るまでに要る。--server-key は amicii-server の公開鍵。bundle と post-config は Ingenium の git 管理外の data/ に置く。
+      CONCORDIA_GEN5_PROJECTS: '{"ICE":{"conflux_project":"ICE","praeforma_project":"01M4TQ22SZKTZ6M1NZ7W706PM1","ux_sources":["Docs/Spec/OVERVIEW.md"],"actio_assignee":null,"replay":{"command":"node","args":["Tools/autoplay-run.mjs","--engine","playtest","--finish-timeout-min","60","--json"],"cwd":"D:/MELPOT/ICEUnityProjects","timeout_minutes":120}},"Amicii":{"conflux_project":"Ai","praeforma_project":"01M9V0HJ0GTS4900SX62CJNASQ","ux_sources":["spec/ux/product.md"],"actio_assignee":null,"replay":{"command":"D:/LUDIARS/Amicii-wt-ingenium/build-headless/Release/amicii_headless.exe","args":["--server","127.0.0.1:4480","--server-key","a7cfa5d3ac1cc548d8c487e44feb2f0ea03b234c8163da3230e8c56051181d78","--stages","games/september/stages.txt","--balance","games/september/balance/default.balance","--ingenium-matches","1","--ingenium","node","--ingenium-arg","D:/LUDIARS/Ingenium/dist/cli/main.js","--ingenium-arg","playtest","--ingenium-arg","--adapter","--ingenium-arg","stdio","--ingenium-arg","--game","--ingenium-arg","D:/LUDIARS/Ingenium/data/games/september/bundle","--ingenium-arg","--manual","--ingenium-arg","D:/LUDIARS/Ingenium/data/games/september/bundle/manual.md","--ingenium-arg","--cases","--ingenium-arg","4","--ingenium-arg","--ticks","--ingenium-arg","3000","--ingenium-arg","--notes-dir","--ingenium-arg","D:/LUDIARS/Ingenium/data/playtests","--ingenium-arg","--post-config","--ingenium-arg","D:/LUDIARS/Ingenium/data/post-config/amicii.json"],"cwd":"D:/LUDIARS/Amicii","timeout_minutes":60}}}'
       CONCORDIA_REDIS_TIMEOUT_MS: "8"
       CONCORDIA_REDIS_READ_TIMEOUT_MS: "8"
       CONCORDIA_REDIS_WRITE_TIMEOUT_MS: "500"

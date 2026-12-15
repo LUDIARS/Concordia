@@ -44,9 +44,9 @@ describe("Conflux spawn → Cc change log (CC-CF-INV-05)", () => {
   });
 
   it.each([
-    ["started", async () => true],
-    ["failed", async () => false],
-    ["uncertain", async () => { throw new Error("outcome unknown"); }],
+    ["started", async (): Promise<boolean> => true],
+    ["failed", async (): Promise<boolean> => false],
+    ["uncertain", async (): Promise<boolean> => { throw new Error("outcome unknown"); }],
   ] as const)("reports %s once per launch", async (outcome, launch) => {
     const onLaunched = vi.fn().mockResolvedValue(undefined);
     const service = requests(launch, onLaunched);

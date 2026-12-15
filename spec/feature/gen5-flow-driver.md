@@ -241,4 +241,7 @@ ICE の例:
 - 動いている Cc の設定画面 (`GET /v1/admin/settings`) で、別アカウントのキーは Anthropic・OpenAI とも `set: false`。
   このままでは T9a が `self-automation` の Calliope の起動を断り、振り分けジョブは保留になる (中継まで進まない)。
 - Praeforma (port 8889) に ICE のプロジェクト `01M4TQ22SZKTZ6M1NZ7W706PM1` がある。
+- (2026-12-15) Amicii も載せた (neco「Amicii でやる」)。Cc の登録コードは `Amicii`、Conflux のワークスペースは `Ai`、Praeforma は `01M9V0HJ0GTS4900SX62CJNASQ`。
+  再試遊は Ingenium が `amicii_headless` 経由で遊ぶ (Excubitor の amicii-server と同じコミットでビルドし、cwd の stages/balance を共有する)。
+  bundle の game_id は `amicii` で、試遊感想は `Amicii` に届き段階 1→2 まで進むことを確かめた。
 - Conflux の main には `GET /api/projects/:code/tides` と close の口がまだ無い (並行して足される)。

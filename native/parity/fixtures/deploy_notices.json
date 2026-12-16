@@ -1,0 +1,2944 @@
+{
+  "schema": {
+    "service_deployment_ledger": {
+      "sql": "CREATE TABLE service_deployment_ledger (\n      code TEXT NOT NULL,\n      current_hash TEXT NOT NULL,\n      received_at INTEGER NOT NULL,\n      PRIMARY KEY (code, current_hash)\n    )",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "code",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "current_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "received_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "indexes": []
+    },
+    "release_notice_ledger": {
+      "sql": "CREATE TABLE release_notice_ledger (\n      repository TEXT NOT NULL,\n      tag TEXT NOT NULL,\n      received_at INTEGER NOT NULL,\n      PRIMARY KEY (repository, tag)\n    )",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "repository",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "tag",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "received_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "indexes": []
+    },
+    "project_notice_ledger": {
+      "sql": "CREATE TABLE project_notice_ledger (\n      repository TEXT PRIMARY KEY,\n      code TEXT NOT NULL,\n      project TEXT NOT NULL,\n      repo_url TEXT NOT NULL,\n      armed_at INTEGER NOT NULL,\n      notified_at INTEGER\n    )",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "repository",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "code",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "project",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "repo_url",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "armed_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "notified_at",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "indexes": []
+    },
+    "package_update_ledger": {
+      "sql": "CREATE TABLE package_update_ledger (\n      run_id TEXT NOT NULL,\n      message_index INTEGER NOT NULL,\n      received_at INTEGER NOT NULL,\n      PRIMARY KEY (run_id, message_index)\n    )",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "run_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "message_index",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "received_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "indexes": []
+    }
+  },
+  "compose_deployment": [
+    {
+      "event": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "changes": null,
+      "text": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\n反映のみ（Revisor の差分情報を取得できませんでした）"
+    },
+    {
+      "event": {
+        "code": "memoria-server",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "dev",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "changes": {
+        "pullRequests": 0,
+        "notice": ""
+      },
+      "text": "[memoria-server] デプロイ反映 0123456→fedcba9 / dev\nmerged PR 0 本"
+    },
+    {
+      "event": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "changes": {
+        "pullRequests": 3,
+        "notice": "  修正: ログの出力\n追加: 新しい口\r\n  "
+      },
+      "text": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\nmerged PR 3 本\n> 修正: ログの出力\n> 追加: 新しい口"
+    },
+    {
+      "event": {
+        "code": "revisor",
+        "previousHash": "abc1234",
+        "currentHash": "def56789",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "changes": {
+        "pullRequests": 12,
+        "notice": "行 1 <@123> @everyone\n行 2 <@123> @everyone\n行 3 <@123> @everyone\n行 4 <@123> @everyone\n行 5 <@123> @everyone\n行 6 <@123> @everyone\n行 7 <@123> @everyone\n行 8 <@123> @everyone\n行 9 <@123> @everyone\n行 10 <@123> @everyone\n行 11 <@123> @everyone\n行 12 <@123> @everyone\n行 13 <@123> @everyone\n行 14 <@123> @everyone"
+      },
+      "text": "[revisor] デプロイ反映 abc1234→def5678 / 1.4.2\nmerged PR 12 本\n> 行 1 <@123> @everyone\n> 行 2 <@123> @everyone\n> 行 3 <@123> @everyone\n> 行 4 <@123> @everyone\n> 行 5 <@123> @everyone\n> 行 6 <@123> @everyone\n> 行 7 <@123> @everyone\n> 行 8 <@123> @everyone\n> 行 9 <@123> @everyone\n> 行 10 <@123> @everyone"
+    },
+    {
+      "event": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "changes": {
+        "pullRequests": 1,
+        "notice": "\n\n先頭が空行\n"
+      },
+      "text": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\nmerged PR 1 本\n> 先頭が空行"
+    }
+  ],
+  "compose_release": [
+    {
+      "event": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "text": "【LUDIARS/Revisor v1.5.0 リリース】 審査の高速化\n- 速くなった\n- 直った\nhttps://github.com/LUDIARS/Revisor/releases/tag/v1.5.0"
+    },
+    {
+      "event": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "major",
+        "tag": "v1.5.0",
+        "previousTag": null,
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "   ",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "text": "【LUDIARS/Revisor v1.5.0 リリース】 審査の高速化\nhttps://github.com/LUDIARS/Revisor/releases/tag/v1.5.0"
+    },
+    {
+      "event": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "\n本文\n\n",
+        "releaseUrl": "  https://example.com/r  ",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "text": "【LUDIARS/Revisor v1.5.0 リリース】 審査の高速化\n本文\nhttps://example.com/r"
+    }
+  ],
+  "compose_project_created": [
+    {
+      "event": {
+        "repository": "LUDIARS/Nova",
+        "code": "Nv",
+        "project": "Nova",
+        "repoUrl": "https://github.com/LUDIARS/Nova"
+      },
+      "text": "【LUDIARS/Nova 新規プロジェクト】 Nv Nova\nhttps://github.com/LUDIARS/Nova"
+    },
+    {
+      "event": {
+        "repository": "owner/x",
+        "code": "X",
+        "project": "エックス",
+        "repoUrl": "   "
+      },
+      "text": "【owner/x 新規プロジェクト】 X エックス"
+    }
+  ],
+  "neutralize": [
+    {
+      "input": "@everyone 新しい版",
+      "output": "@​everyone 新しい版"
+    },
+    {
+      "input": "@here",
+      "output": "@​here"
+    },
+    {
+      "input": "@Everyone と @HERE",
+      "output": "@​Everyone と @​HERE"
+    },
+    {
+      "input": "@everyoneX @heres",
+      "output": "@everyoneX @heres"
+    },
+    {
+      "input": "mail@here.example",
+      "output": "mail@​here.example"
+    },
+    {
+      "input": "<@123> <@!456> <#789> <@&12> <!here>",
+      "output": "<​@123> <​@!456> <​#789> <​@&12> <​!here>"
+    },
+    {
+      "input": "<:smile:123> <a:x:1> <:9:1> <::>",
+      "output": "<​:smile:123> <a:x:1> <:9:1> <::>"
+    },
+    {
+      "input": "<https://example.com>",
+      "output": "<https://example.com>"
+    },
+    {
+      "input": "a < b",
+      "output": "a < b"
+    },
+    {
+      "input": "<",
+      "output": "<"
+    },
+    {
+      "input": "@",
+      "output": "@"
+    },
+    {
+      "input": "日本語 @everyone 日本語",
+      "output": "日本語 @​everyone 日本語"
+    },
+    {
+      "input": "<!channel> <!everyone>",
+      "output": "<​!channel> <​!everyone>"
+    },
+    {
+      "input": "",
+      "output": ""
+    }
+  ],
+  "slack_sanitize": [
+    {
+      "input": "@everyone 新しい版",
+      "output": "@everyone 新しい版"
+    },
+    {
+      "input": "@here",
+      "output": "@here"
+    },
+    {
+      "input": "@Everyone と @HERE",
+      "output": "@Everyone と @HERE"
+    },
+    {
+      "input": "@everyoneX @heres",
+      "output": "@everyoneX @heres"
+    },
+    {
+      "input": "mail@here.example",
+      "output": "mail@here.example"
+    },
+    {
+      "input": "<@123> <@!456> <#789> <@&12> <!here>",
+      "output": "<​@123> <​@!456> <#789> <​@&12> <​!here>"
+    },
+    {
+      "input": "<:smile:123> <a:x:1> <:9:1> <::>",
+      "output": "<:smile:123> <a:x:1> <:9:1> <::>"
+    },
+    {
+      "input": "<https://example.com>",
+      "output": "<https://example.com>"
+    },
+    {
+      "input": "a < b",
+      "output": "a < b"
+    },
+    {
+      "input": "<",
+      "output": "<"
+    },
+    {
+      "input": "@",
+      "output": "@"
+    },
+    {
+      "input": "日本語 @everyone 日本語",
+      "output": "日本語 @everyone 日本語"
+    },
+    {
+      "input": "<!channel> <!everyone>",
+      "output": "<​!channel> <​!everyone>"
+    },
+    {
+      "input": "",
+      "output": ""
+    }
+  ],
+  "policy": [
+    {
+      "raw": null,
+      "policy": null
+    },
+    {
+      "raw": "",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "not json",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "[]",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "null",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{}",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+      "policy": {
+        "enabled": true,
+        "hq": true,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\" a \",\"b\",\"a\",\"\",\"  \"]}",
+      "policy": {
+        "enabled": true,
+        "hq": false,
+        "subsidiaryScope": "selected",
+        "subsidiaryIds": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    {
+      "raw": "{\"enabled\":false,\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[\"x\"]}",
+      "policy": {
+        "enabled": false,
+        "hq": true,
+        "subsidiaryScope": "all",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"everyone\",\"subsidiary_ids\":[]}",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[1]}",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":\"yes\",\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+      "policy": {
+        "enabled": false,
+        "hq": false,
+        "subsidiaryScope": "none",
+        "subsidiaryIds": []
+      }
+    },
+    {
+      "raw": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"operating\",\"subsidiary_ids\":[\"x\"],\"extra\":1}",
+      "policy": {
+        "enabled": true,
+        "hq": true,
+        "subsidiaryScope": "operating",
+        "subsidiaryIds": []
+      }
+    }
+  ],
+  "targets": [
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [],
+      "workflow": null,
+      "policy": null,
+      "resolution": {
+        "targets": [
+          {
+            "kind": "cc-channel",
+            "target": ""
+          },
+          {
+            "kind": "discord",
+            "target": "discord"
+          },
+          {
+            "kind": "slack",
+            "target": "slack"
+          }
+        ],
+        "hqCount": 3,
+        "subsidiaryEligible": false
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "team"
+        }
+      ],
+      "workflow": "revisor",
+      "policy": null,
+      "resolution": {
+        "targets": [
+          {
+            "kind": "cc-channel",
+            "target": ""
+          },
+          {
+            "kind": "discord",
+            "target": "discord"
+          },
+          {
+            "kind": "slack",
+            "target": "slack"
+          },
+          {
+            "kind": "slack",
+            "target": "team"
+          }
+        ],
+        "hqCount": 3,
+        "subsidiaryEligible": true
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        },
+        {
+          "kind": "cc-channel",
+          "target": ""
+        }
+      ],
+      "projectTargets": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        }
+      ],
+      "workflow": "github",
+      "policy": null,
+      "resolution": {
+        "targets": [
+          {
+            "kind": "cc-channel",
+            "target": ""
+          },
+          {
+            "kind": "discord",
+            "target": "discord"
+          },
+          {
+            "kind": "slack",
+            "target": "slack"
+          }
+        ],
+        "hqCount": 3,
+        "subsidiaryEligible": false
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [
+        {
+          "kind": "slack",
+          "target": "team"
+        }
+      ],
+      "workflow": "revisor",
+      "policy": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+      "resolution": {
+        "targets": [
+          {
+            "kind": "cc-channel",
+            "target": ""
+          },
+          {
+            "kind": "discord",
+            "target": "discord"
+          },
+          {
+            "kind": "slack",
+            "target": "slack"
+          },
+          {
+            "kind": "slack",
+            "target": "team"
+          }
+        ],
+        "hqCount": 3,
+        "subsidiaryEligible": false
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [
+        {
+          "kind": "slack",
+          "target": "team"
+        }
+      ],
+      "workflow": "revisor",
+      "policy": "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"selected\",\"subsidiary_ids\":[\" a \",\"b\",\"a\",\"\",\"  \"]}",
+      "resolution": {
+        "targets": [
+          {
+            "kind": "slack",
+            "target": "team"
+          }
+        ],
+        "hqCount": 0,
+        "subsidiaryEligible": true
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [
+        {
+          "kind": "slack",
+          "target": "team"
+        }
+      ],
+      "workflow": null,
+      "policy": "{\"enabled\":false,\"hq\":true,\"subsidiary_scope\":\"all\",\"subsidiary_ids\":[\"x\"]}",
+      "resolution": {
+        "targets": [],
+        "hqCount": 0,
+        "subsidiaryEligible": false
+      }
+    },
+    {
+      "hq": [
+        {
+          "kind": "cc-channel",
+          "target": ""
+        },
+        {
+          "kind": "discord",
+          "target": "discord"
+        },
+        {
+          "kind": "slack",
+          "target": "slack"
+        }
+      ],
+      "projectTargets": [],
+      "workflow": null,
+      "policy": "broken",
+      "resolution": {
+        "targets": [],
+        "hqCount": 0,
+        "subsidiaryEligible": false
+      }
+    },
+    {
+      "hq": [],
+      "projectTargets": [],
+      "workflow": "revisor",
+      "policy": null,
+      "resolution": {
+        "targets": [],
+        "hqCount": 0,
+        "subsidiaryEligible": true
+      }
+    }
+  ],
+  "match": {
+    "rows": [
+      {
+        "code": "Cc",
+        "project": "Concordia",
+        "repo_origin": "LUDIARS/Concordia"
+      },
+      {
+        "code": "Rv",
+        "project": "Revisor",
+        "repo_origin": "git@github.com:LUDIARS/Revisor.git"
+      },
+      {
+        "code": "Mm",
+        "project": "Memoria",
+        "repo_origin": "https://github.com/LUDIARS/Memoria-App/"
+      },
+      {
+        "code": "Nx",
+        "project": "nexus-core",
+        "repo_origin": null
+      },
+      {
+        "code": "revisor",
+        "project": "Other",
+        "repo_origin": null
+      }
+    ],
+    "cases": [
+      {
+        "code": "Cc",
+        "index": 0
+      },
+      {
+        "code": "cc",
+        "index": null
+      },
+      {
+        "code": "concordia",
+        "index": 0
+      },
+      {
+        "code": "revisor",
+        "index": 4
+      },
+      {
+        "code": "Revisor",
+        "index": 1
+      },
+      {
+        "code": "memoria-app",
+        "index": 2
+      },
+      {
+        "code": "memoria-server",
+        "index": 2
+      },
+      {
+        "code": "memoria",
+        "index": 2
+      },
+      {
+        "code": "nexus-core",
+        "index": 3
+      },
+      {
+        "code": "nexus",
+        "index": null
+      },
+      {
+        "code": "  Rv  ",
+        "index": 1
+      },
+      {
+        "code": "",
+        "index": null
+      },
+      {
+        "code": "   ",
+        "index": null
+      },
+      {
+        "code": "ghost",
+        "index": null
+      },
+      {
+        "code": "ghost-revisor",
+        "index": null
+      }
+    ]
+  },
+  "changes": [
+    {
+      "name": "numeric id",
+      "repository": "LUDIARS/Revisor",
+      "listing": {
+        "repositories": [
+          {
+            "id": 7,
+            "repository": "https://github.com/ludiars/revisor.git"
+          },
+          {
+            "id": "x y",
+            "repository": "LUDIARS/Other"
+          },
+          {
+            "repository": "LUDIARS/NoId"
+          }
+        ]
+      },
+      "listing_status": 200,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories",
+        "http://127.0.0.1:43210/v1/repositories/7/changes?from=0123456789ab&to=fedcba987654"
+      ],
+      "result": {
+        "pullRequests": 2,
+        "notice": "直した\n足した"
+      }
+    },
+    {
+      "name": "string id encoded",
+      "repository": "git@github.com:LUDIARS/Other.git",
+      "listing": {
+        "repositories": [
+          {
+            "id": 7,
+            "repository": "https://github.com/ludiars/revisor.git"
+          },
+          {
+            "id": "x y",
+            "repository": "LUDIARS/Other"
+          },
+          {
+            "repository": "LUDIARS/NoId"
+          }
+        ]
+      },
+      "listing_status": 200,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories",
+        "http://127.0.0.1:43210/v1/repositories/x%20y/changes?from=0123456789ab&to=fedcba987654"
+      ],
+      "result": {
+        "pullRequests": 2,
+        "notice": "直した\n足した"
+      }
+    },
+    {
+      "name": "missing id",
+      "repository": "LUDIARS/NoId",
+      "listing": {
+        "repositories": [
+          {
+            "id": 7,
+            "repository": "https://github.com/ludiars/revisor.git"
+          },
+          {
+            "id": "x y",
+            "repository": "LUDIARS/Other"
+          },
+          {
+            "repository": "LUDIARS/NoId"
+          }
+        ]
+      },
+      "listing_status": 200,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories"
+      ],
+      "result": null
+    },
+    {
+      "name": "not listed",
+      "repository": "LUDIARS/Ghost",
+      "listing": {
+        "repositories": [
+          {
+            "id": 7,
+            "repository": "https://github.com/ludiars/revisor.git"
+          },
+          {
+            "id": "x y",
+            "repository": "LUDIARS/Other"
+          },
+          {
+            "repository": "LUDIARS/NoId"
+          }
+        ]
+      },
+      "listing_status": 200,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories"
+      ],
+      "result": null
+    },
+    {
+      "name": "listing fails",
+      "repository": "LUDIARS/Revisor",
+      "listing": {},
+      "listing_status": 500,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories"
+      ],
+      "result": null
+    },
+    {
+      "name": "changes fail",
+      "repository": "LUDIARS/Revisor",
+      "listing": {
+        "repositories": [
+          {
+            "id": 7,
+            "repository": "https://github.com/ludiars/revisor.git"
+          },
+          {
+            "id": "x y",
+            "repository": "LUDIARS/Other"
+          },
+          {
+            "repository": "LUDIARS/NoId"
+          }
+        ]
+      },
+      "listing_status": 200,
+      "changes_status": 503,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories",
+        "http://127.0.0.1:43210/v1/repositories/7/changes?from=0123456789ab&to=fedcba987654"
+      ],
+      "result": null
+    },
+    {
+      "name": "listing without array",
+      "repository": "LUDIARS/Revisor",
+      "listing": {
+        "repositories": null
+      },
+      "listing_status": 200,
+      "changes_status": 200,
+      "requests": [
+        "http://127.0.0.1:43210/v1/repositories"
+      ],
+      "result": null
+    }
+  ],
+  "route_settings": {
+    "deploy_channel": "111111111111111111",
+    "release_channel": "222222222222222222",
+    "discord_webhook": "https://hooks.example/discord",
+    "slack_webhook": "https://hooks.example/slack",
+    "token": "tok",
+    "projects": [
+      {
+        "code": "Rv",
+        "project": "Revisor",
+        "repo_origin": "LUDIARS/Revisor",
+        "deploy_notify": "[{\"kind\":\"slack\",\"target\":\"team\"},{\"kind\":\"discord\",\"target\":\"discord\"},{\"kind\":\"bogus\",\"target\":\"x\"}]",
+        "deploy_notification": null,
+        "release_notification": null,
+        "revisor_workflow": "revisor"
+      },
+      {
+        "code": "Mm",
+        "project": "Memoria",
+        "repo_origin": "LUDIARS/Memoria",
+        "deploy_notify": "not json",
+        "deploy_notification": "{\"enabled\":false,\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+        "release_notification": "{\"enabled\":true,\"hq\":false,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+        "revisor_workflow": null
+      },
+      {
+        "code": "Ax",
+        "project": "Axis",
+        "repo_origin": null,
+        "deploy_notify": "[]",
+        "deploy_notification": "{\"enabled\":true,\"hq\":true,\"subsidiary_scope\":\"none\",\"subsidiary_ids\":[]}",
+        "release_notification": null,
+        "revisor_workflow": null
+      }
+    ],
+    "revisor_port": 43210
+  },
+  "routes": [
+    {
+      "route": "service-deployed",
+      "header": "wrong",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 401,
+      "response": {
+        "error": "unauthorized"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": null,
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 401,
+      "response": {
+        "error": "unauthorized"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": "<invalid>",
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0,
+        "extra": 1
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "   ",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": " abc12 ",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14 03:00:00",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00+09:00",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 1.5
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": -1
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "  revisor  ",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": " 1.4.2 ",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {
+        "slack_fail": true
+      },
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "delivered": [
+          {
+            "target": {
+              "kind": "cc-channel",
+              "target": ""
+            }
+          },
+          {
+            "target": {
+              "kind": "discord",
+              "target": "discord"
+            }
+          }
+        ],
+        "failed": [
+          {
+            "target": {
+              "kind": "slack",
+              "target": "slack"
+            },
+            "error": "deployment webhook rejected request (500)"
+          },
+          {
+            "target": {
+              "kind": "slack",
+              "target": "team"
+            },
+            "error": "deployment webhook is not configured: team"
+          }
+        ],
+        "fallback": false
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "http://127.0.0.1:43210/v1/repositories"
+        },
+        {
+          "url": "http://127.0.0.1:43210/v1/repositories/7/changes?from=0123456789abcdef&to=fedcba9876543210"
+        },
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\nmerged PR 2 本\n> 直した\n> 足した"
+        },
+        {
+          "url": "https://hooks.example/discord",
+          "body": {
+            "content": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\nmerged PR 2 本\n> 直した\n> 足した",
+            "allowed_mentions": {
+              "parse": []
+            }
+          }
+        },
+        {
+          "url": "https://hooks.example/slack",
+          "body": {
+            "text": "[revisor] デプロイ反映 0123456→fedcba9 / 1.4.2\nmerged PR 2 本\n> 直した\n> 足した"
+          }
+        }
+      ]
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "revisor",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "fedcba9876543210",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 200,
+      "response": {
+        "duplicate": true,
+        "delivered": [],
+        "failed": [],
+        "fallback": false
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "ghost",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "1111111aaaa",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "delivered": [
+          {
+            "target": {
+              "kind": "cc-channel",
+              "target": ""
+            }
+          },
+          {
+            "target": {
+              "kind": "discord",
+              "target": "discord"
+            }
+          },
+          {
+            "target": {
+              "kind": "slack",
+              "target": "slack"
+            }
+          }
+        ],
+        "failed": [],
+        "fallback": true
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "[ghost] デプロイ反映 0123456→1111111 / 1.4.2\n反映のみ（Revisor の差分情報を取得できませんでした）"
+        },
+        {
+          "url": "https://hooks.example/discord",
+          "body": {
+            "content": "[ghost] デプロイ反映 0123456→1111111 / 1.4.2\n反映のみ（Revisor の差分情報を取得できませんでした）",
+            "allowed_mentions": {
+              "parse": []
+            }
+          }
+        },
+        {
+          "url": "https://hooks.example/slack",
+          "body": {
+            "text": "[ghost] デプロイ反映 0123456→1111111 / 1.4.2\n反映のみ（Revisor の差分情報を取得できませんでした）"
+          }
+        }
+      ]
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "Mm",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "2222222bbbb",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "delivered": [],
+        "failed": [],
+        "fallback": true
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "http://127.0.0.1:43210/v1/repositories"
+        }
+      ]
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "axis",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "3333333cccc",
+        "version": "FAIL",
+        "startedAt": "2026-12-14T03:00:00.000Z",
+        "restartCount": 0
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "delivered": [
+          {
+            "target": {
+              "kind": "discord",
+              "target": "discord"
+            }
+          },
+          {
+            "target": {
+              "kind": "slack",
+              "target": "slack"
+            }
+          }
+        ],
+        "failed": [
+          {
+            "target": {
+              "kind": "cc-channel",
+              "target": ""
+            },
+            "error": "deployment Discord channel rejected request (500)"
+          }
+        ],
+        "fallback": true
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "[axis] デプロイ反映 0123456→3333333 / FAIL\n反映のみ（Revisor の差分情報を取得できませんでした）"
+        },
+        {
+          "url": "https://hooks.example/discord",
+          "body": {
+            "content": "[axis] デプロイ反映 0123456→3333333 / FAIL\n反映のみ（Revisor の差分情報を取得できませんでした）",
+            "allowed_mentions": {
+              "parse": []
+            }
+          }
+        },
+        {
+          "url": "https://hooks.example/slack",
+          "body": {
+            "text": "[axis] デプロイ反映 0123456→3333333 / FAIL\n反映のみ（Revisor の差分情報を取得できませんでした）"
+          }
+        }
+      ]
+    },
+    {
+      "route": "service-deployed",
+      "header": "tok",
+      "body": {
+        "code": "Rv",
+        "previousHash": "0123456789abcdef",
+        "currentHash": "4444444dddd",
+        "version": "1.4.2",
+        "startedAt": "2026-12-14T03:00:00.123Z",
+        "restartCount": 0
+      },
+      "opts": {
+        "no_channel": true
+      },
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "delivered": [
+          {
+            "target": {
+              "kind": "discord",
+              "target": "discord"
+            }
+          },
+          {
+            "target": {
+              "kind": "slack",
+              "target": "slack"
+            }
+          }
+        ],
+        "failed": [
+          {
+            "target": {
+              "kind": "slack",
+              "target": "team"
+            },
+            "error": "deployment webhook is not configured: team"
+          }
+        ],
+        "fallback": false
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "http://127.0.0.1:43210/v1/repositories"
+        },
+        {
+          "url": "http://127.0.0.1:43210/v1/repositories/7/changes?from=0123456789abcdef&to=4444444dddd"
+        },
+        {
+          "url": "https://hooks.example/discord",
+          "body": {
+            "content": "[Rv] デプロイ反映 0123456→4444444 / 1.4.2\nmerged PR 2 本\n> 直した\n> 足した",
+            "allowed_mentions": {
+              "parse": []
+            }
+          }
+        },
+        {
+          "url": "https://hooks.example/slack",
+          "body": {
+            "text": "[Rv] デプロイ反映 0123456→4444444 / 1.4.2\nmerged PR 2 本\n> 直した\n> 足した"
+          }
+        }
+      ]
+    },
+    {
+      "route": "release-published",
+      "header": "nope",
+      "body": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 401,
+      "response": {
+        "error": "unauthorized"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "patch",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "not a url",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Revisor",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "ludiars/revisor ",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "unconfigured": false,
+        "delivered": [
+          {
+            "target": {
+              "kind": "cc-channel",
+              "target": ""
+            }
+          }
+        ],
+        "failed": []
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/222222222222222222/messages",
+          "content": "【ludiars/revisor v1.5.0 リリース】 審査の高速化\n- 速くなった\n- 直った\nhttps://github.com/LUDIARS/Revisor/releases/tag/v1.5.0"
+        }
+      ]
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "ludiars/revisor ",
+        "kind": "minor",
+        "tag": "v1.5.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 200,
+      "response": {
+        "duplicate": true,
+        "unconfigured": false,
+        "delivered": [],
+        "failed": []
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Memoria",
+        "kind": "minor",
+        "tag": "v2.0.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "unconfigured": true,
+        "delivered": [],
+        "failed": []
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Unknown",
+        "kind": "minor",
+        "tag": "v0.1.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "FAIL",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "unconfigured": false,
+        "delivered": [],
+        "failed": [
+          {
+            "target": {
+              "kind": "cc-channel",
+              "target": ""
+            },
+            "error": "release Discord channel rejected request (500)"
+          }
+        ]
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/222222222222222222/messages",
+          "content": "【LUDIARS/Unknown v0.1.0 リリース】 FAIL\n- 速くなった\n- 直った\nhttps://github.com/LUDIARS/Revisor/releases/tag/v1.5.0"
+        }
+      ]
+    },
+    {
+      "route": "release-published",
+      "header": "tok",
+      "body": {
+        "repository": "LUDIARS/Unknown",
+        "kind": "minor",
+        "tag": "v0.2.0",
+        "previousTag": "v1.4.0",
+        "version": "1.5.0",
+        "title": "  審査の高速化  ",
+        "notice": "- 速くなった\n- 直った",
+        "releaseUrl": "https://github.com/LUDIARS/Revisor/releases/tag/v1.5.0",
+        "publishedAt": "2026-12-14T03:00:00Z"
+      },
+      "opts": {
+        "no_release_channel": true
+      },
+      "status": 202,
+      "response": {
+        "duplicate": false,
+        "unconfigured": true,
+        "delivered": [],
+        "failed": []
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "bad",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "a",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 401,
+      "response": {
+        "error": "unauthorized"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "other",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "a",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": []
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "",
+        "messages": [
+          {
+            "text": "a",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "a",
+            "private": "no"
+          }
+        ]
+      },
+      "opts": {},
+      "status": 400,
+      "response": {
+        "error": "invalid_body"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "a",
+            "private": false
+          }
+        ]
+      },
+      "opts": {
+        "no_channel": true
+      },
+      "status": 503,
+      "response": {
+        "error": "not_configured"
+      },
+      "thrown": null,
+      "sent": []
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "@everyone 更新 <@1>",
+            "private": false
+          },
+          {
+            "text": "FAIL 2 本目",
+            "private": true
+          },
+          {
+            "text": "3 本目",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "delivered": 2,
+        "failed": [
+          {
+            "index": 1,
+            "error": "deployment Discord channel rejected request (500)"
+          }
+        ],
+        "duplicate": false
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "@​everyone 更新 <​@1>"
+        },
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "FAIL 2 本目"
+        },
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "3 本目"
+        }
+      ]
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "@everyone 更新 <@1>",
+            "private": false
+          },
+          {
+            "text": "FAIL 2 本目",
+            "private": true
+          },
+          {
+            "text": "3 本目",
+            "private": false
+          }
+        ]
+      },
+      "opts": {
+        "discord_ok": true
+      },
+      "status": 202,
+      "response": {
+        "delivered": 1,
+        "failed": [],
+        "duplicate": false
+      },
+      "thrown": null,
+      "sent": [
+        {
+          "url": "https://discord.com/api/v10/channels/111111111111111111/messages",
+          "content": "FAIL 2 本目"
+        }
+      ]
+    },
+    {
+      "route": "package-updates",
+      "header": "tok",
+      "body": {
+        "source": "ergo-watch",
+        "runId": "r1",
+        "messages": [
+          {
+            "text": "@everyone 更新 <@1>",
+            "private": false
+          },
+          {
+            "text": "FAIL 2 本目",
+            "private": true
+          },
+          {
+            "text": "3 本目",
+            "private": false
+          }
+        ]
+      },
+      "opts": {},
+      "status": 202,
+      "response": {
+        "delivered": 0,
+        "failed": [],
+        "duplicate": true
+      },
+      "thrown": null,
+      "sent": []
+    }
+  ],
+  "project_notice": [
+    {
+      "op": "arm",
+      "event": {
+        "repository": "LUDIARS/Nova",
+        "code": "Nv",
+        "project": "Nova",
+        "repoUrl": "https://github.com/LUDIARS/Nova"
+      },
+      "result": true
+    },
+    {
+      "op": "arm",
+      "event": {
+        "repository": "LUDIARS/Nova",
+        "code": "Nv",
+        "project": "Nova",
+        "repoUrl": "https://github.com/LUDIARS/Nova"
+      },
+      "result": false
+    },
+    {
+      "op": "pushed",
+      "repository": "LUDIARS/Nova",
+      "configured": true,
+      "outcome": {
+        "skipped": false,
+        "unconfigured": false,
+        "delivered": true,
+        "failed": null
+      },
+      "posted": [
+        "【LUDIARS/Nova 新規プロジェクト】 Nv Nova\nhttps://github.com/LUDIARS/Nova"
+      ]
+    },
+    {
+      "op": "pushed",
+      "repository": "LUDIARS/Nova",
+      "configured": true,
+      "outcome": {
+        "skipped": true,
+        "unconfigured": false,
+        "delivered": false,
+        "failed": null
+      },
+      "posted": []
+    },
+    {
+      "op": "pushed",
+      "repository": "LUDIARS/Ghost",
+      "configured": true,
+      "outcome": {
+        "skipped": true,
+        "unconfigured": false,
+        "delivered": false,
+        "failed": null
+      },
+      "posted": []
+    },
+    {
+      "op": "arm",
+      "event": {
+        "repository": "o/a",
+        "code": "A",
+        "project": "A",
+        "repoUrl": "u"
+      },
+      "result": true
+    },
+    {
+      "op": "pushed",
+      "repository": "o/a",
+      "configured": false,
+      "outcome": {
+        "skipped": false,
+        "unconfigured": true,
+        "delivered": false,
+        "failed": null
+      },
+      "posted": []
+    },
+    {
+      "op": "pushed",
+      "repository": "o/a",
+      "configured": true,
+      "outcome": {
+        "skipped": true,
+        "unconfigured": false,
+        "delivered": false,
+        "failed": null
+      },
+      "posted": []
+    },
+    {
+      "op": "arm",
+      "event": {
+        "repository": "o/b",
+        "code": "B",
+        "project": "B",
+        "repoUrl": ""
+      },
+      "result": true
+    },
+    {
+      "op": "fail"
+    },
+    {
+      "op": "pushed",
+      "repository": "o/b",
+      "configured": true,
+      "outcome": {
+        "skipped": false,
+        "unconfigured": false,
+        "delivered": false,
+        "failed": "release Discord channel rejected request (500)"
+      },
+      "posted": []
+    },
+    {
+      "op": "pushed",
+      "repository": "o/b",
+      "configured": true,
+      "outcome": {
+        "skipped": true,
+        "unconfigured": false,
+        "delivered": false,
+        "failed": null
+      },
+      "posted": []
+    }
+  ],
+  "project_notice_rows": [
+    {
+      "repository": "LUDIARS/Nova",
+      "code": "Nv",
+      "project": "Nova",
+      "repo_url": "https://github.com/LUDIARS/Nova",
+      "notified": 1
+    },
+    {
+      "repository": "o/a",
+      "code": "A",
+      "project": "A",
+      "repo_url": "u",
+      "notified": 1
+    },
+    {
+      "repository": "o/b",
+      "code": "B",
+      "project": "B",
+      "repo_url": "",
+      "notified": 1
+    }
+  ],
+  "self_deployment": [
+    {
+      "current": null,
+      "previous": "abcdef1",
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "abcdef123456",
+      "previous": null,
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "abc",
+      "previous": "abcdef1",
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "abcdef1",
+      "previous": "abc12",
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "abcdef123456",
+      "previous": "abcdef1",
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "abcdef1",
+      "previous": "abcdef123456",
+      "reported": false,
+      "event": null
+    },
+    {
+      "current": "  abcdef123456  ",
+      "previous": " 1234567 ",
+      "reported": true,
+      "event": {
+        "code": "concordia",
+        "previousHash": "1234567",
+        "currentHash": "abcdef123456",
+        "version": "2.0.0",
+        "startedAt": "2026-12-14T03:00:15.000Z",
+        "restartCount": 0
+      }
+    },
+    {
+      "current": "1234567890ab",
+      "previous": "abcdef123456",
+      "reported": true,
+      "event": {
+        "code": "concordia",
+        "previousHash": "abcdef123456",
+        "currentHash": "1234567890ab",
+        "version": "2.0.0",
+        "startedAt": "2026-12-14T03:00:15.000Z",
+        "restartCount": 0
+      }
+    },
+    {
+      "current": "",
+      "previous": "",
+      "reported": false,
+      "event": null
+    }
+  ],
+  "deployment_ledger": [
+    {
+      "code": "concordia",
+      "hash": "aaaaaaa1",
+      "claimed": true,
+      "latest": "aaaaaaa1"
+    },
+    {
+      "code": "revisor",
+      "hash": "bbbbbbb1",
+      "claimed": true,
+      "latest": "aaaaaaa1"
+    },
+    {
+      "code": "concordia",
+      "hash": "aaaaaaa2",
+      "claimed": true,
+      "latest": "aaaaaaa2"
+    },
+    {
+      "code": "concordia",
+      "hash": "aaaaaaa1",
+      "claimed": false,
+      "latest": "aaaaaaa2"
+    },
+    {
+      "code": "ghost",
+      "latest": null
+    }
+  ],
+  "checkout_deploy": [
+    {
+      "name": "no repository",
+      "input": {
+        "repository": null,
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_repository",
+        "repository": null,
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (対象不明): deploy を実行しませんでした — 通知から対象リポジトリを特定できなかった",
+      "calls": [],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "unsafe origin",
+      "input": {
+        "repository": "../etc",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_repository",
+        "repository": null,
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (対象不明): deploy を実行しませんでした — 通知から対象リポジトリを特定できなかった",
+      "calls": [],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "unsafe drive",
+      "input": {
+        "repository": "C:/Windows",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_repository",
+        "repository": null,
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (対象不明): deploy を実行しませんでした — 通知から対象リポジトリを特定できなかった",
+      "calls": [],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "unsafe name",
+      "input": {
+        "repository": "owner/..",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_repository",
+        "repository": null,
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (対象不明): deploy を実行しませんでした — 通知から対象リポジトリを特定できなかった",
+      "calls": [],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "no service",
+      "input": {
+        "repository": "LUDIARS/Tool",
+        "sha": "abc1234"
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_service",
+        "repository": "Tool",
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (Tool): deploy を実行しませんでした — Excubitor 登録のサービスが無い",
+      "calls": [
+        "resolve:Tool"
+      ],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "service lookup throws",
+      "input": {
+        "repository": "LUDIARS/Boom",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_service",
+        "repository": "Boom",
+        "serviceCode": null
+      },
+      "text": "checkout 前進 (Boom): deploy を実行しませんでした — Excubitor 登録のサービスが無い",
+      "calls": [
+        "resolve:Boom"
+      ],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "no main clone",
+      "input": {
+        "repository": "Nova",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_main_clone",
+        "repository": "Nova",
+        "serviceCode": "nova"
+      },
+      "text": "checkout 前進 (Nova): deploy を実行しませんでした — 本体クローンが見つからない (worktree からは起動しない)",
+      "calls": [
+        "resolve:Nova"
+      ],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "no main clone (no .git)",
+      "input": {
+        "repository": "NoGit",
+        "sha": null
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "skipped",
+        "reason": "no_main_clone",
+        "repository": "NoGit",
+        "serviceCode": "nogit"
+      },
+      "text": "checkout 前進 (NoGit): deploy を実行しませんでした — 本体クローンが見つからない (worktree からは起動しない)",
+      "calls": [
+        "resolve:NoGit"
+      ],
+      "claims": [],
+      "active_after": []
+    },
+    {
+      "name": "deployed with build",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": "0123456789abcdef0123"
+      },
+      "build": null,
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "deployed",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "built": true
+      },
+      "text": "checkout 前進 (Revisor): build → revisor を Excubitor 経由で再起動しました",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor",
+        "restart:revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor (0123456789ab) build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "deployed without build",
+      "input": {
+        "repository": "Memoria",
+        "sha": null
+      },
+      "build": {
+        "ok": true,
+        "ran": false
+      },
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "deployed",
+        "repository": "Memoria",
+        "serviceCode": "memoria-server",
+        "built": false
+      },
+      "text": "checkout 前進 (Memoria): build 不要 → memoria-server を Excubitor 経由で再起動しました",
+      "calls": [
+        "resolve:Memoria",
+        "build:<ROOT>/Memoria",
+        "restart:memoria-server"
+      ],
+      "claims": [
+        {
+          "service": "memoria-server",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Memoria build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "claim conflict",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": "1111111"
+      },
+      "build": null,
+      "control": null,
+      "holder": {
+        "service": "revisor",
+        "session": "s-human"
+      },
+      "outcome": {
+        "kind": "skipped",
+        "reason": "claim_conflict",
+        "repository": "Revisor",
+        "serviceCode": "revisor"
+      },
+      "text": "checkout 前進 (Revisor): deploy を実行しませんでした — 別セッションが同じサービスをテスト中 (testing claim)",
+      "calls": [
+        "resolve:Revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor (1111111) build → restart"
+        }
+      ],
+      "active_after": [
+        {
+          "service": "revisor",
+          "session_id": "s-human"
+        }
+      ]
+    },
+    {
+      "name": "build fails",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": {
+        "ok": false,
+        "ran": true,
+        "error": "npm run build failed: tsc error"
+      },
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "build",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "npm run build failed: tsc error"
+      },
+      "text": "checkout 前進 (Revisor): buildに失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: npm run build failed: tsc error",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "build fails without error",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": {
+        "ok": false,
+        "ran": true
+      },
+      "control": null,
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "build",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "build failed"
+      },
+      "text": "checkout 前進 (Revisor): buildに失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: build failed",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "restart not ok with stderr",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": null,
+      "control": {
+        "ok": false,
+        "stderr": "  eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee  ",
+        "exit_code": 1
+      },
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "restart",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "text": "checkout 前進 (Revisor): Excubitor 経由の再起動に失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor",
+        "restart:revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "restart not ok without stderr",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": null,
+      "control": {
+        "ok": false,
+        "stderr": "   ",
+        "exit_code": 3
+      },
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "restart",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "exit_code=3"
+      },
+      "text": "checkout 前進 (Revisor): Excubitor 経由の再起動に失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: exit_code=3",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor",
+        "restart:revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "restart not ok without exit code",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": null,
+      "control": {
+        "ok": false
+      },
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "restart",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "exit_code=unknown"
+      },
+      "text": "checkout 前進 (Revisor): Excubitor 経由の再起動に失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: exit_code=unknown",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor",
+        "restart:revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    },
+    {
+      "name": "restart throws",
+      "input": {
+        "repository": "LUDIARS/Revisor",
+        "sha": null
+      },
+      "build": null,
+      "control": "throw",
+      "holder": null,
+      "outcome": {
+        "kind": "failed",
+        "stage": "restart",
+        "repository": "Revisor",
+        "serviceCode": "revisor",
+        "detail": "Excubitor unreachable"
+      },
+      "text": "checkout 前進 (Revisor): Excubitor 経由の再起動に失敗しました (revisor)。 マージと checkout 前進は成立したままです。 理由: Excubitor unreachable",
+      "calls": [
+        "resolve:Revisor",
+        "build:<ROOT>/Revisor",
+        "restart:revisor"
+      ],
+      "claims": [
+        {
+          "service": "revisor",
+          "session": "concordia:checkout-deploy",
+          "note": "checkout 前進の自動 deploy: Revisor build → restart"
+        }
+      ],
+      "active_after": []
+    }
+  ],
+  "claim_session": "concordia:checkout-deploy",
+  "watch": [
+    {
+      "offset": 0,
+      "text": "checkout_published: LUDIARS/Revisor#12 を abc1234 へ前進させました",
+      "accepted": true,
+      "resolved": [
+        "Revisor"
+      ]
+    },
+    {
+      "offset": 1000,
+      "text": "checkout_published: LUDIARS/Revisor#12 を abc1234 へ前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 2000,
+      "text": "checkout_published: LUDIARS/Revisor#13 を def5678 へ前進させました",
+      "accepted": true,
+      "resolved": [
+        "Revisor"
+      ]
+    },
+    {
+      "offset": 3000,
+      "text": "checkout_publish_skipped: LUDIARS/Revisor#14",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 4000,
+      "text": "本体 checkout を LUDIARS/Memoria#3 へ前進させました",
+      "accepted": true,
+      "resolved": [
+        "Memoria"
+      ]
+    },
+    {
+      "offset": 5000,
+      "text": "本体 checkout を LUDIARS/Memoria#3 へ前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 6000,
+      "text": "checkout_published: Nova の checkout を前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 7000,
+      "text": "checkout_published: Nova の checkout を前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 8000,
+      "text": "審査が終わりました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 599000,
+      "text": "checkout_published: LUDIARS/Revisor#12 を abc1234 へ前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 601000,
+      "text": "checkout_published: LUDIARS/Revisor#12 を abc1234 へ前進させました",
+      "accepted": true,
+      "resolved": [
+        "Revisor"
+      ]
+    },
+    {
+      "offset": 602000,
+      "text": "checkout_published: LUDIARS/Revisor#12 を abc1234 へ前進させました",
+      "accepted": false,
+      "resolved": []
+    },
+    {
+      "offset": 603000,
+      "text": "checkout_published: other/Revisor 9abcdef0 前進",
+      "accepted": false,
+      "resolved": []
+    }
+  ]
+}

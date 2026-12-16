@@ -16,6 +16,12 @@
  *   hq → site : error { code, message }  (close 直前の理由通知)
  *   双方向    : inquiry-request / inquiry-result (拠点間ワンショット調査、本社が中継)
  *   site → hq : activity-report { date_iso, deliveries } (本社が配送したタスクの記録、応答なし)
+ *   site → hq : task-claim { request_id, capacity, capabilities } (配るタスクを求める。 SPEC-FED-TASK-ASSIGN)
+ *   hq → site : task-assign { request_id, assignments }  (貸出。 組織キーで動かすタスクだけ)
+ *   site → hq : task-heartbeat { assignment_ids }        (作業中の貸出の延長を求める)
+ *   hq → site : task-lease { leases }                    (延長の結果。 null は打ち切り)
+ *   site → hq : task-verdict / task-result               (精査の結果 / 作業の結果)
+ *   hq → site : task-result-ack { assignment_id, accepted } (受け付けたか)
  *   (廃止) usage-report: 旧拠点が送る個人契約の週間使用量。 本社は本文を読まずに捨てる (RETIRED_FRAME_TYPES)
  *
  * 死活は WS プロトコルレベルの ping/pong (ws ライブラリ) で行い、
@@ -24,6 +30,20 @@
 
 import { z } from "zod";
 import { federationActorSchema, siteOwnerIdsSchema, type FederationActor } from "./site-actor.js";
+import {
+  RUNNER_KINDS,
+  TASK_CONTRACTS,
+  TASK_DATA_CLASSES,
+  TASK_OUTCOMES,
+  TASK_STAGES,
+  TASK_VERDICTS,
+  type RunnerKind,
+  type TaskContract,
+  type TaskDataClass,
+  type TaskOutcome,
+  type TaskStage,
+  type TaskVerdict,
+} from "./task-assignment-policy.js";
 
 export const FEDERATION_PROTOCOL_VERSION = 1;
 
@@ -304,6 +324,98 @@ const errorSchema = z.object({
   message: z.string().max(500),
 }).passthrough();
 
+// ---- タスクの配布 (SPEC-FED-TASK-ASSIGN) ----
+// 管制は LLM を動かさず、 ランナーが精査と作業を行う。 配るのは組織キーで動かすタスクだけ。
+// 本文 (brief) は管制が台帳に持つ依頼の写しで、 ランナー側でもデータ区分と未信頼の印で扱いを変える。
+
+const taskIdField = z.string().min(1).max(100);
+const assignmentIdField = z.string().min(1).max(100);
+const taskRequestIdField = z.string().min(1).max(100);
+const shortName = z.string().min(1).max(100);
+
+const taskClaimSchema = z.object({
+  v: versionField,
+  type: z.literal("task-claim"),
+  request_id: taskRequestIdField,
+  /** 今すぐ引き受けられる件数。 0 は「今は要らない」(管制は貸出を空で返す)。 */
+  capacity: z.number().int().min(0).max(32),
+  capabilities: z.object({
+    runner_kind: z.enum(RUNNER_KINDS),
+    providers: z.array(shortName).max(20),
+    projects: z.array(shortName).max(200),
+    /** この管制の組織キーを持っているか。 キーそのものは送らない。 */
+    contracts: z.array(z.enum(TASK_CONTRACTS)).max(TASK_CONTRACTS.length),
+    data_class_max: z.enum(TASK_DATA_CLASSES),
+  }).strict(),
+}).passthrough();
+
+const taskAssignmentSchema = z.object({
+  assignment_id: assignmentIdField,
+  task_id: taskIdField,
+  lease_expires_at: z.number().int().nonnegative(),
+  contract: z.enum(TASK_CONTRACTS),
+  stage: z.enum(TASK_STAGES),
+  project: shortName,
+  provider: shortName,
+  data_class: z.enum(TASK_DATA_CLASSES),
+  untrusted_input: z.boolean(),
+  brief: z.string().min(1).max(8_000),
+}).strict();
+
+const taskAssignSchema = z.object({
+  v: versionField,
+  type: z.literal("task-assign"),
+  request_id: taskRequestIdField,
+  assignments: z.array(taskAssignmentSchema).max(32),
+}).passthrough();
+
+const taskHeartbeatSchema = z.object({
+  v: versionField,
+  type: z.literal("task-heartbeat"),
+  assignment_ids: z.array(assignmentIdField).min(1).max(32),
+}).passthrough();
+
+const taskLeaseSchema = z.object({
+  v: versionField,
+  type: z.literal("task-lease"),
+  leases: z.array(z.object({
+    assignment_id: assignmentIdField,
+    /** null は打ち切り。 ランナーは作業を止め、 結果を送らない。 */
+    lease_expires_at: z.number().int().nonnegative().nullable(),
+  }).strict()).max(32),
+}).passthrough();
+
+const taskVerdictSchema = z.object({
+  v: versionField,
+  type: z.literal("task-verdict"),
+  assignment_id: assignmentIdField,
+  verdict: z.enum(TASK_VERDICTS),
+  reason: z.string().max(2_000),
+}).passthrough();
+
+const taskUsageSchema = z.object({
+  input_tokens: z.number().int().nonnegative(),
+  output_tokens: z.number().int().nonnegative(),
+}).strict();
+
+const taskResultSchema = z.object({
+  v: versionField,
+  type: z.literal("task-result"),
+  assignment_id: assignmentIdField,
+  outcome: z.enum(TASK_OUTCOMES),
+  summary: z.string().max(4_000),
+  result_url: z.string().url().max(2_000).optional(),
+  usage: taskUsageSchema.optional(),
+}).passthrough();
+
+const taskResultAckSchema = z.object({
+  v: versionField,
+  type: z.literal("task-result-ack"),
+  assignment_id: assignmentIdField,
+  accepted: z.boolean(),
+  reason: z.enum(["duplicate", "not-holder", "expired", "unknown-assignment"]).optional(),
+}).passthrough();
+
 const frameSchemas = {
   hello: helloSchema,
   welcome: welcomeSchema,
@@ -321,6 +433,13 @@ const frameSchemas = {
   "mirror-open-result": mirrorOpenResultSchema,
   "activity-report": activityReportSchema,
   "usage-report": retiredUsageReportSchema,
+  "task-claim": taskClaimSchema,
+  "task-assign": taskAssignSchema,
+  "task-heartbeat": taskHeartbeatSchema,
+  "task-lease": taskLeaseSchema,
+  "task-verdict": taskVerdictSchema,
+  "task-result": taskResultSchema,
+  "task-result-ack": taskResultAckSchema,
 } as const;
 
 export type FederationHelloFrame = z.infer<typeof helloSchema>;
@@ -343,6 +462,14 @@ export type FederationMirrorOpenResultFrame = z.infer<typeof mirrorOpenResultSch
 export type FederationActivityReportFrame = z.infer<typeof activityReportSchema>;
 /** 廃止フレーム。 v と type しか持たない (本文は parse で捨てる)。 */
 export type FederationRetiredUsageReportFrame = z.infer<typeof retiredUsageReportSchema>;
+export type FederationTaskClaimFrame = z.infer<typeof taskClaimSchema>;
+export type FederationTaskAssignment = z.infer<typeof taskAssignmentSchema>;
+export type FederationTaskAssignFrame = z.infer<typeof taskAssignSchema>;
+export type FederationTaskHeartbeatFrame = z.infer<typeof taskHeartbeatSchema>;
+export type FederationTaskLeaseFrame = z.infer<typeof taskLeaseSchema>;
+export type FederationTaskVerdictFrame = z.infer<typeof taskVerdictSchema>;
+export type FederationTaskResultFrame = z.infer<typeof taskResultSchema>;
+export type FederationTaskResultAckFrame = z.infer<typeof taskResultAckSchema>;
 export type FederationFrame =
   | FederationHelloFrame
   | FederationWelcomeFrame
@@ -359,7 +486,14 @@ export type FederationFrame =
   | FederationMirrorOpenRequestFrame
   | FederationMirrorOpenResultFrame
   | FederationActivityReportFrame
-  | FederationRetiredUsageReportFrame;
+  | FederationRetiredUsageReportFrame
+  | FederationTaskClaimFrame
+  | FederationTaskAssignFrame
+  | FederationTaskHeartbeatFrame
+  | FederationTaskLeaseFrame
+  | FederationTaskVerdictFrame
+  | FederationTaskResultFrame
+  | FederationTaskResultAckFrame;
 
 export type FederationFrameType = FederationFrame["type"];
 
@@ -438,7 +572,26 @@ export type FederationFrameInput =
   | { type: "inquiry-result"; request_id: string; ok: boolean; output?: string; error?: string; executed_by: string; duration_ms?: number }
   | { type: "mirror-open-request"; request_id: string; session_id: string; title: string; text: string }
   | { type: "mirror-open-result"; request_id: string; ok: boolean; guild_id?: string; channel_id?: string; error?: string }
-  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] };
+  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] }
+  | {
+    type: "task-claim";
+    request_id: string;
+    capacity: number;
+    capabilities: { runner_kind: RunnerKind; providers: readonly string[]; projects: readonly string[]; contracts: readonly TaskContract[]; data_class_max: TaskDataClass };
+  }
+  | {
+    type: "task-assign";
+    request_id: string;
+    assignments: readonly {
+      assignment_id: string; task_id: string; lease_expires_at: number; contract: TaskContract; stage: TaskStage;
+      project: string; provider: string; data_class: TaskDataClass; untrusted_input: boolean; brief: string;
+    }[];
+  }
+  | { type: "task-heartbeat"; assignment_ids: readonly string[] }
+  | { type: "task-lease"; leases: readonly { assignment_id: string; lease_expires_at: number | null }[] }
+  | { type: "task-verdict"; assignment_id: string; verdict: TaskVerdict; reason: string }
+  | { type: "task-result"; assignment_id: string; outcome: TaskOutcome; summary: string; result_url?: string; usage?: { input_tokens: number; output_tokens: number } }
+  | { type: "task-result-ack"; assignment_id: string; accepted: boolean; reason?: "duplicate" | "not-holder" | "expired" | "unknown-assignment" };
 
 export function serializeFederationFrame(frame: FederationFrameInput): string {
   return JSON.stringify({ ...frame, v: FEDERATION_PROTOCOL_VERSION });

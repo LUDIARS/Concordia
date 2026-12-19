@@ -71,10 +71,25 @@ describe("instruction requests (CC-INST-INV-01)", () => {
     for (const limit of ["0", "101", "-1", "abc"]) expect(parseHistoryQuery(q({ limit })).ok).toBe(false);
   });
 
-  it("accepts dots as an agent everywhere muse is accepted", () => {
-    expect(parseRegister({ agent: "dots", type: "notify_only", title: "t", body: "b" }).ok).toBe(true);
-    expect(parseAck({ agent: "dots" })).toEqual({ ok: true, value: { agent: "dots" } });
-    expect(parsePollQuery((name) => (name === "agent" ? "dots" : undefined))).toEqual({ ok: true, value: { agent: "dots", status: "pending", limit: 10 } });
+  it("accepts all 5 issuer agents (dots / duet / muse / grok / gemini) everywhere and rejects unknown names", () => {
+    for (const agent of ["dots", "duet", "muse", "grok", "gemini"] as const) {
+      expect(parseRegister({ agent, type: "notify_only", title: "t", body: "b" }).ok).toBe(true);
+      expect(parseAck({ agent })).toEqual({ ok: true, value: { agent } });
+      expect(parseResult({ agent, status: "done", summary: "ok" }).ok).toBe(true);
+      expect(parsePollQuery((name) => (name === "agent" ? agent : undefined))).toEqual({
+        ok: true,
+        value: { agent, status: "pending", limit: 10 },
+      });
+      expect(parseHistoryQuery((name) => (name === "agent" ? agent : undefined))).toEqual({
+        ok: true,
+        value: { agent, status: undefined, limit: 50 },
+      });
+    }
+    for (const bad of ["unknown", "agy", "neon", "claude"]) {
+      expect(parseRegister({ agent: bad, type: "notify_only", title: "t", body: "b" }).ok).toBe(false);
+      expect(parseAck({ agent: bad }).ok).toBe(false);
+      expect(parsePollQuery((name) => (name === "agent" ? bad : undefined)).ok).toBe(false);
+    }
   });
 
   it("accepts card_triage as an allowed type (CC-INST-INV-02 改訂、Cc v5)", () => {

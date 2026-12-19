@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInstructionPost, detailBlock, INSTRUCTION_POST_MAX_CHARS, neutralizeLine } from "./instruction-posts.js";
+import { agentLabel, buildInstructionPost, detailBlock, INSTRUCTION_POST_MAX_CHARS, neutralizeLine } from "./instruction-posts.js";
 
 const id = "inst:muse:20261123T000000Z:abcdef";
 const fence = "`".repeat(3);
@@ -21,6 +21,9 @@ describe("指令チャンネルの文 (CC-INST-INV-09)", () => {
       .toEqual({ content: "📥 Muse が受け取りました `" + id + "` (2026-11-23T00:01:00Z)", replyTo: id });
     const dots = buildInstructionPost({ kind: "acked", id: "inst:dots:20261123T000000Z:abcdef", agent: "dots", title: "t", ackedAt: "x" });
     expect(dots.content).toContain("dots が受け取りました");
+    expect(agentLabel("duet")).toBe("Duet");
+    expect(agentLabel("grok")).toBe("Grok");
+    expect(agentLabel("gemini")).toBe("Gemini");
     const requeued = buildInstructionPost({ kind: "requeued", id, agent: "muse", title: "t" });
     expect(requeued.replyTo).toBe(id);
     expect(requeued.content).toContain("30 分");

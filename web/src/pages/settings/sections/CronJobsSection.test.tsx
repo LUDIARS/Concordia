@@ -38,7 +38,13 @@ describe("CronJobsSection の宛先", () => {
     render(<CronJobsSection />);
     const unsupported = await screen.findByLabelText("vulnerability-response-daily の宛先") as HTMLSelectElement;
     const options = Array.from(unsupported.options);
-    expect(options.filter((option) => option.disabled).map((option) => option.value)).toEqual(["dots", "muse"]);
+    expect(options.filter((option) => option.disabled).map((option) => option.value)).toEqual([
+      "dots",
+      "duet",
+      "muse",
+      "grok",
+      "gemini",
+    ]);
     const supported = screen.getByLabelText("deps-sweep-daily の宛先") as HTMLSelectElement;
     expect(Array.from(supported.options).some((option) => option.disabled)).toBe(false);
   });

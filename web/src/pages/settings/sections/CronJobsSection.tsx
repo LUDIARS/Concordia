@@ -11,7 +11,7 @@ interface CronJobRow {
   cron: string;
   default_call_name: string;
   call_name: string;
-  /** 宛先 ("" = 従来の委託 / dots / muse)。 spec/feature/parttimer-agent-dispatch.md */
+  /** 宛先 ("" = 従来の委託 / dots / duet / muse / grok / gemini)。 spec/feature/parttimer-agent-dispatch.md */
   agent: string;
   /** data builder があり外部エージェントへ回せるジョブか。 */
   agent_supported: boolean;
@@ -20,7 +20,10 @@ interface CronJobRow {
 const AGENT_OPTIONS = [
   { value: "", label: "Cc の委託 (従来)" },
   { value: "dots", label: "dots へ指令" },
+  { value: "duet", label: "Duet へ指令" },
   { value: "muse", label: "Muse へ指令" },
+  { value: "grok", label: "Grok へ指令" },
+  { value: "gemini", label: "Gemini へ指令" },
 ] as const;
 
 interface TemplateOption {

@@ -6407,5 +6407,19 @@
     ,{"source":"src/db/credential-distribution.ts","tests":["src/db/credential-distribution.test.ts"],"contracts":["CC-UL-INV-13"]}
     ,{"source":"tools/widget-bridge.mjs","tests":["tools/widget-bridge.test.mjs","src/db/credential-distribution.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
     ,{"source":"web/src/pages/control/OwnerDeviceKeysPanel.tsx","tests":["web/src/pages/control/OwnerDeviceKeysPanel.test.tsx","web/src/pages/Control.test.tsx"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"src/scheduler/agent-jobs/kaizen-applier.ts","tests":["src/scheduler/agent-jobs/kaizen-applier.test.ts","src/scheduler/agent-jobs/kaizen-runtime.test.ts"],"contracts":["CC-UL-INV-01","CC-UL-INV-07","CC-UL-INV-10"]}
+    ,{"source":"src/scheduler/agent-jobs/kaizen-runtime.ts","tests":["src/scheduler/agent-jobs/kaizen-runtime.test.ts"],"contracts":["CC-UL-INV-01","CC-UL-INV-07","CC-UL-INV-18"]}
+    ,{"source":"src/scheduler/agent-dispatch-runtime.ts","tests":["src/scheduler/agent-dispatch.test.ts","src/scheduler/agent-jobs/kaizen-runtime.test.ts"],"contracts":["CC-UL-INV-07","CC-UL-INV-18"]}
+    ,{"source":"src/agent-instructions/instruction-policy.ts","tests":["src/agent-instructions/instruction-policy.test.ts","src/agent-instructions/instruction-requests.test.ts","src/api/agent-instructions.test.ts"],"contracts":["CC-INST-INV-02","CC-UL-INV-18"]}
+    ,{"source":"src/agent-instructions/ontime-runtime.ts","tests":["src/agent-instructions/instruction-policy.test.ts"],"contracts":["CC-UL-INV-18"]}
+    ,{"source":"src/agent-instructions/instruction-posts.ts","tests":["src/agent-instructions/instruction-posts.test.ts"],"contracts":["CC-INST-INV-09","CC-UL-INV-18"]}
+    ,{"source":"src/discord/muse-instructions-channel.ts","tests":["src/discord/muse-instructions-channel.test.ts"],"contracts":["CC-INST-INV-08","CC-UL-INV-18"]}
+    ,{"source":"src/api/cron-job-agent-routes.ts","tests":["src/api/cron-job-agent-routes.test.ts"],"contracts":["CC-PT-AGENT-INV-06","CC-UL-INV-18"]}
+    ,{"source":"src/api/agent-instructions.ts","tests":["src/api/agent-instructions.test.ts","src/api/desk-agent-intake.test.ts"],"contracts":["CC-INST-INV-06","CC-UL-INV-06","CC-UL-INV-18"]}
+    ,{"source":"src/api/desk-agent-intake.ts","tests":["src/api/desk-agent-intake.test.ts","src/api/desk.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-03","CC-UL-INV-06","CC-UL-INV-07","CC-UL-INV-08","CC-UL-INV-18"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/api/desk-agent-intake.test.ts","src/scheduler/agent-jobs/kaizen-runtime.test.ts"],"contracts":["CC-UL-INV-06","CC-UL-INV-07","CC-UL-INV-08","CC-UL-INV-18"]}
+    ,{"source":"web/src/pages/muse-instructions/history-api.ts","tests":["web/src/pages/MuseInstructions.test.tsx"],"contracts":["CC-UL-INV-18"]}
+    ,{"source":"web/src/pages/MuseInstructions.tsx","tests":["web/src/pages/MuseInstructions.test.tsx"],"contracts":["CC-UL-INV-18"]}
+    ,{"source":"web/src/pages/settings/sections/CronJobsSection.tsx","tests":["web/src/pages/settings/sections/CronJobsSection.test.tsx"],"contracts":["CC-UL-INV-18"]}
   ]
 }

@@ -59,6 +59,9 @@ export function detailBlock(detail: string | null, max: number): string | null {
 export function agentLabel(agent: string): string {
   if (agent === "muse") return "Muse";
   if (agent === "dots") return "dots";
+  if (agent === "duet") return "Duet";
+  if (agent === "grok") return "Grok";
+  if (agent === "gemini") return "Gemini";
   return neutralizeLine(agent, 32);
 }
 

@@ -6,14 +6,24 @@
  */
 
 import { randomBytes } from "node:crypto";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:60873593 */
+import augurContract_14949141 from './instruction-agent.contract.js'; /* augur-inject:contract-predicate:80027ce4 */
 
 /**
- * 宛先エージェントの許可リスト。 宛先は AI の種類の識別子を兼ね、 poll / ack / result は `agent` で名乗る。
- * 公開経由の鍵は全宛先で 1 つを共用する (CC-INST-INV-06)。 増やすときは指示書の改訂として扱う (CC-INST-INV-02)。
- * 2026-11-23 neco 指示「dotsも同じ路線でやる。AIのタイプ認識用にtypeか何かのパラメータを用意する」で dots を追加。
+ * 宛先・出し手エージェントの許可リスト。 宛先は AI の種類の識別子を兼ね、 poll / ack / result は `agent` で名乗る。
+ * 公開経由の鍵は全宛先・出し手で 1 つを共用する (CC-INST-INV-06)。 増やすときは指示書の改訂として扱う (CC-INST-INV-02)。
+ * 2026-12-19 決定: 指示の出し手は dots / duet / muse / grok / gemini の 5 つを同列に扱う (CC-UL-INV-18)。
+ * 出し手の grok / gemini は作業側の lictor grok / Neon (lictor agy) とは別物として経路・権限を混ぜない。
  */
-export const INSTRUCTION_AGENTS = ["muse", "dots"] as const;
+export const INSTRUCTION_AGENTS = ["dots", "duet", "muse", "grok", "gemini"] as const;
 export type InstructionAgent = (typeof INSTRUCTION_AGENTS)[number];
+
+/** 許可された 5 つの出し手 / 指令ブリッジ宛先かどうかを判定する純関数。 */
+export function isInstructionAgent(value: unknown): value is InstructionAgent {
+  return typeof value === "string" && (INSTRUCTION_AGENTS as readonly string[]).includes(value);
+}
+// @ts-expect-error augur-inject
+isInstructionAgent = contract(isInstructionAgent, { ...augurContract_14949141, contractId: 'kaizen-agent-proposals-C-2302', mode: 'observe', sample: 1, where: 'src/agent-instructions/instruction-policy.ts:20', rule: 'contract-wrap', id: '14949141' }); /* augur-inject:contract-wrap:14949141 */
 
 /** 指令 type の許可リスト (指示書 §3.3)。 */
 /**

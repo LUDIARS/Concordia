@@ -32,9 +32,8 @@ Muse のカスタムコネクタは 1 要求に秘密 1 つまでしか送れな
 ## 業務用語と状態の所有者
 
 - **指令 (instruction)**: 宛先エージェント 1 つに渡すタスク。所有者は Cc の `agent_instructions` (migration 150)。
-- **宛先 (agent)**: 許可リスト `muse` / `dots`。宛先は AI の種類の識別子を兼ね、poll / ack / result は `agent` で名乗る。
-  2026-11-23 neco 指示「dotsも同じ路線でやる。AIのタイプ認識用にtypeか何かのパラメータを用意する」で `dots` を追加。
-  公開経由の鍵は全宛先で 1 つ (`agent_instructions.intake_token`) を共用する (同日 neco 指示「鍵は1つでいい」)。宛先の取り違えは、
+- **宛先 / 出し手 (agent)**: 許可リスト `dots` / `duet` / `muse` / `grok` / `gemini` (2026-12-19 段 4、Actio `actio:7313b934-64d0-4367-a867-0415db47b269`)。宛先は AI の種類の識別子を兼ね、poll / ack / result は `agent` で名乗る。出し手の `grok` / `gemini` は作業側の `lictor grok` / Neon (`lictor agy`) とは別物として経路・権限を混ぜない。
+  公開経由の鍵は全宛先・出し手で 1 つ (`agent_instructions.intake_token`) を共用する (同日 neco 指示「鍵は1つでいい」)。宛先の取り違えは、
   名乗った `agent` と指令の宛先が違う ack / result を 404 にすることで防ぐ (他の宛先の指令は見えない)。
 - **type**: 許可リスト `notify_only` (通知だけ) / `run_task` (タスク依頼) / `status_query` (状態の問い合わせ) / `playtest` ([マージ後の再試遊](merge-playtest-return.md)) / `card_triage` ([管制カードの捌き](control-cards.md)、dots 宛て。2026-11-24 neco 指示で追加)。増やすときは指示書の改訂として扱う。
 - **重複判定キー (dedupe_key)**: 指令ごとに 1 つ、登録時に `params.dedupe_key` として確定する (CC-INST-INV-11)。登録者が空でない文字列で入れていればそのまま使い
@@ -96,7 +95,7 @@ type は Cc と受け手 (Muse / dots) の取り決めなので、片側だけ�
 | ID | 内容 | 実装 |
 |---|---|---|
 | CC-INST-INV-01 | 全 POST は固定スキーマ。未知の項目・型違い・文字数 / バイト数超過は 400。エラーは `{error:{code,message}}` で message に直し方を書く | `src/agent-instructions/instruction-requests.ts` |
-| CC-INST-INV-02 | 宛先と type は許可リストのみ (`muse`・`dots` / `notify_only`・`run_task`・`status_query`・`playtest`・`card_triage`)。外れたら登録時に 400 | `src/agent-instructions/instruction-policy.ts` |
+| CC-INST-INV-02 | 宛先と type は許可リストのみ (`dots`・`duet`・`muse`・`grok`・`gemini` / `notify_only`・`run_task`・`status_query`・`playtest`・`card_triage`)。外れたら登録時に 400 | `src/agent-instructions/instruction-policy.ts` |
 | CC-INST-INV-03 | ack は `pending` を `acked` にして 202、`acked` への再送は 200 `duplicate: true`、終端は 409、無い ID は 404 | `instruction-policy.ts` `decideAck` |
 | CC-INST-INV-04 | result は `pending` / `acked` を終端にして 202 `{delivered:true, failed:false}`。同一結果 (status・要約・詳細。詳細はキー順を無視) の再送は 200 `duplicate: true`、違う結果は 409 | `instruction-policy.ts` `decideResult` |
 | CC-INST-INV-05 | `acked` のまま 30 分 result が無い指令は `pending` に戻り再配信される。終端は再配信しない。終端は 90 日で削除 | `instruction-service.ts` / `src/sweeper.ts` |

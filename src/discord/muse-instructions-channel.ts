@@ -19,7 +19,7 @@ import type { DiscordConfigRepo } from "../db/discord-repo.js";
 
 export const MUSE_INSTRUCTIONS_CHANNEL_NAME = "muse-指令";
 export const MUSE_INSTRUCTIONS_CHANNEL_CONFIG_KEY = "muse_instructions_channel_id";
-const TOPIC = "外部エージェント (Muse / dots) へ出した指令と、受領・回答を記録します。一覧は Web の「Muse 指令」。ここへの投稿は指令になりません。";
+const TOPIC = "外部エージェント (dots / Duet / Muse / Grok / Gemini) へ出した指令と、受領・回答を記録します。一覧は Web の「Muse 指令」。ここへの投稿は指令になりません。";
 /** 返信先として覚えておく登録の投稿の数。 古いものから忘れる。 */
 export const MUSE_INSTRUCTIONS_TRACKED_POSTS = 500;
 const noMentions = { parse: [] as never[] };

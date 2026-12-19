@@ -8,7 +8,7 @@
     { "pathPattern": "(^|/)skills/cc-project-control/SKILL\\.md$" },
     { "pathPattern": "(^|/)src/desk/[^/]+\\.ts$" },
     { "pathPattern": "(^|/)src/api/desk(\\.test)?\\.ts$" },
-    { "pathPattern": "(^|/)src/api/desk-agent-intake\\.ts$" },
+    { "pathPattern": "(^|/)src/api/desk-agent-intake(\\.contract|\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/db/desk-actio-routing-migration\\.ts$" },
     { "pathPattern": "(^|/)src/discord/desk(-notices)?(\\.test)?\\.ts$" },
     { "pathPattern": "(^|/)src/discord/team-ai-(requests|work)(\\.test)?\\.ts$" },

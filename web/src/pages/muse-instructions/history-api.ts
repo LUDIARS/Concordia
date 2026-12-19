@@ -5,7 +5,7 @@
  * @implements spec/feature/agent-instructions-bridge.md — Web の「Muse 指令」
  */
 
-export const INSTRUCTION_AGENT_OPTIONS = ["muse", "dots"] as const;
+export const INSTRUCTION_AGENT_OPTIONS = ["dots", "duet", "muse", "grok", "gemini"] as const;
 export const INSTRUCTION_STATUS_OPTIONS = ["pending", "acked", "done", "failed"] as const;
 
 export interface InstructionRecord {

@@ -316,10 +316,9 @@ import { buildTeamFanoutTargets } from "../scheduler/cron-fanout.js";
 import { startCronScheduler } from "../scheduler/cron-scheduler.js";
 import { createAgentDispatchRuntime } from "../scheduler/agent-dispatch-runtime.js";
 import { createKaizenFactsReader } from "../scheduler/agent-job-sources/kaizen-facts.js";
-import { createKaizenCloudPorts, type KaizenCloud } from "../scheduler/agent-jobs/kaizen-cloud.js";
+import type { KaizenCloud } from "../scheduler/agent-jobs/kaizen-cloud.js";
 import { createKaizenRuntime } from "../scheduler/agent-jobs/kaizen-runtime.js";
 import { createKaizenStore } from "../scheduler/agent-jobs/kaizen-store.js";
-import { KAIZEN_CLOUD_LIMIT_KEY, kaizenCloudLimit } from "../scheduler/agent-jobs/kaizen-settings.js";
 import { createMailSweepExecution } from "../scheduler/agent-job-sources/mail-sweep-execution.js";
 import { createMailSweepStore } from "../scheduler/agent-job-sources/mail-sweep-store.js";
 import { createQuaestorMailSweep } from "../scheduler/agent-job-sources/quaestor-mail-http.js";
@@ -3050,9 +3049,13 @@ export async function startBackend(): Promise<BackendHandle> {
     conflux: conflux.routes,
     agentInstructions: {
       ...agentInstructions.routes,
-      deskIntake: createDeskAgentIntake(v5.desk.service, async (id) => {
-        const session = await repo.findSession(id);
-        return session?.status === "active" && controlRuntime.isControlSession(session);
+      deskIntake: createDeskAgentIntake({
+        launchProposals,
+        syncCards: () => v5.cards.syncOnce(),
+        isControlSession: async (id) => {
+          const session = await repo.findSession(id);
+          return session?.status === "active" && controlRuntime.isControlSession(session);
+        },
       }),
       annotate: async (id) => { const view = await musePlaytestRelay.viewOf(id); return view ? { ...view } : null; },
     },
@@ -3935,11 +3938,11 @@ export async function startBackend(): Promise<BackendHandle> {
       store: kaizenStore,
       instruction: async (id) => agentInstructions.routes.service.record(id),
       cloud: getKaizenCloud,
-      enabled: (job) => !federation.isSiteRole() && adminState.getCronJobAgent(job) === "dots",
+      enabled: (job) => !federation.isSiteRole() && adminState.getCronJobAgent(job) !== null,
       ports: {
-        ...createKaizenCloudPorts({ cloud: getKaizenCloud, tasks: taskStore, store: kaizenStore, now: Date.now }),
         projects: kaizenProjects,
-        limit: () => kaizenCloudLimit(adminState.store.get(KAIZEN_CLOUD_LIMIT_KEY)),
+        propose: (input) => launchProposals.createOrFind(input),
+        syncCards: () => v5.cards.syncOnce(),
         card: (input) => v5.cards.service.openKaizenJudgment(input),
       },
       post: controlRuntime.postAlert,

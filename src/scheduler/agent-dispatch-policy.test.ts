@@ -10,12 +10,15 @@ import {
 
 // spec/feature/parttimer-agent-dispatch.md
 describe("agent-dispatch-policy", () => {
-  it("宛先は '' / null を従来の委託、 dots / muse を外部エージェントと解釈し、 それ以外を拒否する", () => {
+  it("宛先は '' / null を従来の委託、 dots / duet / muse / grok / gemini を外部エージェントと解釈し、 それ以外を拒否する", () => {
     expect(parseAgentChoice("")).toEqual({ ok: true, agent: null });
     expect(parseAgentChoice(null)).toEqual({ ok: true, agent: null });
     expect(parseAgentChoice(" dots ")).toEqual({ ok: true, agent: "dots" });
+    expect(parseAgentChoice("duet")).toEqual({ ok: true, agent: "duet" });
     expect(parseAgentChoice("muse")).toEqual({ ok: true, agent: "muse" });
-    expect(parseAgentChoice("gemini").ok).toBe(false);
+    expect(parseAgentChoice("grok")).toEqual({ ok: true, agent: "grok" });
+    expect(parseAgentChoice("gemini")).toEqual({ ok: true, agent: "gemini" });
+    expect(parseAgentChoice("unknown-agent").ok).toBe(false);
     expect(parseAgentChoice(1).ok).toBe(false);
   });
 

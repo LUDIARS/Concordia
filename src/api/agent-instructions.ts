@@ -1,16 +1,17 @@
 /**
- * `/v1/instructions` — 外部エージェント (Muse) 向けの HTTP ポーリング指令ブリッジ
+ * `/v1/instructions` — 外部エージェント (dots / Duet / Muse / Grok / Gemini) 向けの HTTP ポーリング指令ブリッジ
  * (spec/feature/agent-instructions-bridge.md)。
  *
- *   POST /v1/instructions            登録 (loopback のみ。公開経由は 403)
- *   GET  /v1/instructions            ポーリング (公開経由は専用の鍵 x-excubitor-token か Authorization が要る)
- *   POST /v1/instructions/:id/ack    受領確認 (同上)
- *   POST /v1/instructions/:id/result 結果報告 (同上)
- *   GET  /v1/instructions/history    一覧 (loopback のみ。新しい順、 agent / status で絞る。 Web の「Muse 指令」。 中継の状態があれば relay を添える)
- *   GET  /v1/instructions/:id        状態確認 (loopback のみ)
+ *   POST /v1/instructions               登録 (loopback のみ。公開経由は 403)
+ *   GET  /v1/instructions               ポーリング (公開経由は専用の鍵 x-excubitor-token か Authorization が要る)
+ *   POST /v1/instructions/desk-requests 出し手の依頼を起動の提案 (agent-request / pending) として受付 (同上。起動しない)
+ *   POST /v1/instructions/:id/ack       受領確認 (同上)
+ *   POST /v1/instructions/:id/result    結果報告 (同上)
+ *   GET  /v1/instructions/history       一覧 (loopback のみ。新しい順、 agent / status で絞る。 Web の「Muse 指令」。 中継の状態があれば relay を添える)
+ *   GET  /v1/instructions/:id           状態確認 (loopback のみ)
  *
  * 公開ホストの SSO と応答キャッシュより前に登録する (buildApp)。 ここで返した応答は後続へ進まない。
- * 公開経由の鍵は本文を読む前に確かめる (欠落・不一致・鍵の未設定は 401)。 鍵は全宛先 (muse / dots) で共用し、 宛先は `agent` で名乗る。 エラーは `{ error: { code, message } }`。
+ * 公開経由の鍵は本文を読む前に確かめる (欠落・不一致・鍵の未設定は 401)。 鍵は全宛先・出し手 (dots / duet / muse / grok / gemini) で共用し、 宛先は `agent` で名乗る。 エラーは `{ error: { code, message } }`。
  *
  * @implements spec/feature/agent-instructions-bridge.md — 受け口
  */

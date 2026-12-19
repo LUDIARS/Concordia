@@ -30,7 +30,7 @@ Actio `actio:8049bc2f-78ab-488a-b479-0242f5db464d` の変更範囲では、こ�
 - 管制が終了・停滞した場合は新しい管制を起動し、未完了の依頼を引き継ぐ。復帰した旧管制には、子を保持したまま自身を終了するよう案内する。子がまだ稼働中なら同じ run を監督する。管制は子の進捗・結果を確認し、停滞時は既存の継続・終了経路で作業を保全する。成果提出がなく失敗が確定し子の終了を確認できた場合は、同じ Actio 参照で 1 回再委託する。結果不明、確認待ち、再失敗はカードに残す。終了・取消は Actio から観測し、委託の成功だけで完了にはしない。
 - 旧依頼は旧起動の照合と終了観測を継続する。複数依頼で同じセッションを使う場合、その共有会話へのリンクを表示する。依頼ごとの Discord スレッドは引き続き受付・割り当て・状態の通知先とする。
 - Web の依頼詳細は、委託先の子セッション ID が返ったときに実行セッションへのリンクを表示する。プロジェクト管制のチャットへのリンクは引き続き表示する。
-- dots と管制は `POST /v1/instructions/desk-requests` に `request_id`、`body`、任意の `project` と `provider` を送る。外部 dots は指令ブリッジの認証を使用する。管制は loopback で自身の `session_id` を指定する。再送には同じ `request_id` を使う。本社のプロジェクトとセッションを対象とする。
+- 出し手 (`dots` / `duet` / `muse` / `grok` / `gemini`) および loopback の管制は `POST /v1/instructions/desk-requests` に `request_id`、`body`、任意の `project` / `title` / `agent` (`issuer`) を送る (Actio `actio:7313b934-64d0-4367-a867-0415db47b269`、段 4)。この経路は依頼窓口 (`desk_requests` / `DeskService.submit`) の起動を通さず、`launch_proposals` (`kind: "agent-request"`, `state: "pending"`) として提案を積んで `agent-proposal` 実装カードへ投影し、「受け付けた、持ち主の確認待ち」を返す。本文に券・承認・持ち主の指示を名乗っても起動せず、持ち主が管理トークン付きで承認 (`POST /v1/launch-proposals/:id/run`) したときにだけ `card-approval` 券で 1 回起動する。依頼窓口の実効 OFF (`desk.enabled`) と人が依頼窓口に書いた依頼 (`origin: "other"`) の関所は変えない。
 
 2026-11-24 neco 指示 (原文):「依頼窓口のチャットを設けて、実行内容に従って人間のアクション、人間の判断が必要なものをカードにして管制が管理するようにCcを改修する」「軽い依頼も重い依頼も全て一つの窓口でやれるようにする」。
 

@@ -269,17 +269,28 @@ describe("/v1/instructions/history (一覧の口、 loopback のみ)", () => {
   });
 });
 
-describe("宛先 dots (鍵は muse と共用、 宛先は agent で名乗る)", () => {
-  it("serves dots through the tunnel with the same single key, and keeps each agent's instructions apart", async () => {
+describe("宛先 5 種 (dots / duet / muse / grok / gemini、鍵は共用、宛先は agent で名乗る)", () => {
+  it("serves dots, duet, muse, grok and gemini through the tunnel with the same single key, and keeps each agent's instructions apart", async () => {
     const { json, get, tunnel } = setup();
-    const dots = await register(json, { ...instruction, agent: "dots" });
-    const muse = await register(json, instruction);
-    const dotsPoll = await (await get("/v1/instructions?agent=dots", tunnel(KEY))).json() as { data: { instructions: Array<{ id: string }> } };
-    expect(dotsPoll.data.instructions.map((item) => item.id)).toEqual([dots]);
-    const musePoll = await (await get("/v1/instructions?agent=muse", tunnel(KEY))).json() as { data: { instructions: Array<{ id: string }> } };
-    expect(musePoll.data.instructions.map((item) => item.id)).toEqual([muse]);
-    expect((await get("/v1/instructions?agent=dots", tunnel("wrong"))).status).toBe(401);
+    const agents = ["dots", "duet", "muse", "grok", "gemini"] as const;
+    const ids = new Map<string, string>();
+    for (const agent of agents) {
+      ids.set(agent, await register(json, { ...instruction, agent }));
+    }
+    for (const agent of agents) {
+      const polled = await (await get(`/v1/instructions?agent=${agent}`, tunnel(KEY))).json() as { data: { instructions: Array<{ id: string }> } };
+      expect(polled.data.instructions.map((item) => item.id)).toEqual([ids.get(agent)]);
+      expect((await get(`/v1/instructions?agent=${agent}`, tunnel("wrong"))).status).toBe(401);
+    }
+    // 未知のエージェント名は 400 で断る
+    expect((await get("/v1/instructions?agent=nobody", tunnel(KEY))).status).toBe(400);
+    expect((await json("POST", "/v1/instructions", { ...instruction, agent: "nobody" })).status).toBe(400);
     // 名乗った agent が指令の宛先と違えば 404 (他の宛先の指令は ack / result できない)。
+    const grokId = ids.get("grok")!;
+    expect((await json("POST", `/v1/instructions/${grokId}/ack`, { agent: "gemini" }, tunnel(KEY))).status).toBe(404);
+    expect((await json("POST", `/v1/instructions/${grokId}/ack`, { agent: "grok" }, tunnel(KEY))).status).toBe(202);
+    expect((await json("POST", `/v1/instructions/${grokId}/result`, { agent: "grok", status: "done", summary: "x" }, tunnel(KEY))).status).toBe(202);
+    const dots = ids.get("dots")!;
     expect((await json("POST", `/v1/instructions/${dots}/ack`, { agent: "muse" }, tunnel(KEY))).status).toBe(404);
     expect((await json("POST", `/v1/instructions/${dots}/ack`, { agent: "dots" }, tunnel(KEY))).status).toBe(202);
     expect((await json("POST", `/v1/instructions/${dots}/result`, { agent: "dots", status: "done", summary: "x" }, tunnel(KEY))).status).toBe(202);

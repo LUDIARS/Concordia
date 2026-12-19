@@ -157,6 +157,10 @@ export interface TestAppOptions {
   ownerEntryReceipts?: OwnerEntryReceiptsStore;
   /** Actio タスクストア差し替え (テスト用)。 */
   taskStore?: TaskStore;
+  /** 指令ブリッジの受け口 (値または { port, launchProposals } を受けるファクトリ)。 未指定なら配線しない。 */
+  agentInstructions?:
+    | AppDeps["agentInstructions"]
+    | ((ctx: { port: DbPort; launchProposals: LaunchProposalsService }) => AppDeps["agentInstructions"]);
 }
 
 export interface TestAppEnv {
@@ -368,6 +372,13 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     assignTeamRole: opts.assignTeamRole,
     assignTeamRoleByTag: opts.assignTeamRoleByTag,
     lineWebhook: opts.lineWebhook ?? null,
+    ...(opts.agentInstructions !== undefined
+      ? {
+          agentInstructions: typeof opts.agentInstructions === "function"
+            ? opts.agentInstructions({ port, launchProposals })
+            : opts.agentInstructions,
+        }
+      : {}),
     repoAgents: opts.repoAgents,
     ownerTickets,
     launchProposals,

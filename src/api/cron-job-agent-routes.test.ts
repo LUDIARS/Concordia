@@ -55,10 +55,14 @@ describe("PUT /v1/admin/cron-jobs/:name/agent", () => {
     expect((await put("/v1/admin/cron-jobs/vulnerability-response-daily/agent", { agent: "" })).status).toBe(200);
   });
 
-  it("不明なジョブは 404、 許可リスト外の宛先・本文なしは 400", async () => {
-    const { put } = setup();
+  it("不明なジョブは 404、 許可リスト外の宛先・本文なしは 400 (grok / gemini / duet は許可)", async () => {
+    const { put, settings } = setup();
     expect((await put("/v1/admin/cron-jobs/nope/agent", { agent: "dots" })).status).toBe(404);
-    expect((await put("/v1/admin/cron-jobs/deps-sweep-daily/agent", { agent: "gemini" })).status).toBe(400);
+    for (const agent of ["duet", "grok", "gemini"] as const) {
+      expect((await put("/v1/admin/cron-jobs/deps-sweep-daily/agent", { agent })).status).toBe(200);
+      expect(settings.getCronJobAgent("deps-sweep-daily")).toBe(agent);
+    }
+    expect((await put("/v1/admin/cron-jobs/deps-sweep-daily/agent", { agent: "unknown-agent" })).status).toBe(400);
     expect((await put("/v1/admin/cron-jobs/deps-sweep-daily/agent", {})).status).toBe(400);
   });
 

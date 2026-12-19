@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ACK_REDELIVERY_MS,
+  INSTRUCTION_AGENTS,
   INSTRUCTION_ID_PATTERN,
   canonicalJson,
   decideAck,
   decideResult,
+  isInstructionAgent,
   isoSeconds,
   newInstructionId,
   redeliveryCutoff,
@@ -14,6 +16,18 @@ import {
 } from "./instruction-policy.js";
 
 describe("instruction policy (spec/feature/agent-instructions-bridge.md)", () => {
+  it("allows exactly the 5 issuer agents (dots / duet / muse / grok / gemini) and rejects unknown names", () => {
+    expect([...INSTRUCTION_AGENTS]).toEqual(["dots", "duet", "muse", "grok", "gemini"]);
+    for (const agent of ["dots", "duet", "muse", "grok", "gemini"]) {
+      expect(isInstructionAgent(agent)).toBe(true);
+      const id = newInstructionId(agent as (typeof INSTRUCTION_AGENTS)[number], new Date("2026-12-19T00:00:00Z"), () => "a1b2c3");
+      expect(INSTRUCTION_ID_PATTERN.test(id)).toBe(true);
+    }
+    for (const bad of ["", "unknown", "agy", "neon", "lictor-grok", "claude", null, 123]) {
+      expect(isInstructionAgent(bad)).toBe(false);
+    }
+  });
+
   it("builds ids as inst:<agent>:<UTC>:<hex>", () => {
     const id = newInstructionId("muse", new Date("2026-11-21T00:00:00.789Z"), () => "a1b2c3");
     expect(id).toBe("inst:muse:20261121T000000Z:a1b2c3");

@@ -1,5 +1,5 @@
 /**
- * 「Muse 指令」: 外部エージェント (Muse / dots) へ出した指令と、 その受領・回答の一覧 (表示だけ)
+ * 「Muse 指令」: 外部エージェント (dots / Duet / Muse / Grok / Gemini) へ出した指令と、 その受領・回答の一覧 (表示だけ)
  * (spec/feature/agent-instructions-bridge.md — Web の画面)。 2026-11-23 neco 指示「Museへの指令を見れる場所」。
  * 行を開くと本文・params・回答の詳細を出す。 指令の登録は POST /v1/instructions (この画面には置かない)。
  *
@@ -77,7 +77,7 @@ export function MuseInstructions() {
       <header>
         <h1 className="font-semibold">Muse 指令</h1>
         <p className="text-subtle text-sm mt-1">
-          外部エージェント (Muse / dots) へ出した指令と、受領・回答の記録です (新しい順、最大 50 件)。
+          外部エージェント (dots / Duet / Muse / Grok / Gemini) へ出した指令と、受領・回答の記録です (新しい順、最大 50 件)。
           Discord の「muse-指令」チャンネルにも同じ出来事が流れます。
         </p>
       </header>

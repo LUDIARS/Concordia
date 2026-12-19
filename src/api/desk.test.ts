@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { makeTestDb, testDbPort } from "../../tests/helpers/db.js";
 import { DeskRepository } from "../desk/repository.js";
 import { DeskService } from "../desk/service.js";
+import { LaunchProposalsRepository } from "../launch-proposals/repository.js";
+import { LaunchProposalsService } from "../launch-proposals/service.js";
 import { deskRouter } from "./desk.js";
 import { createDeskAgentIntake } from "./desk-agent-intake.js";
 
@@ -18,21 +20,36 @@ function setup(enabled = true) {
 }
 
 describe("/v1/desk", () => {
-  it("routes dots and active Control intake through the same idempotent desk acceptance", async () => {
+  it("routes agent bridge intake to launch_proposals (agent-request) without touching DeskService", async () => {
+    const db = makeTestDb();
+    const port = testDbPort(db);
     let id = 0;
-    const service = new DeskService(new DeskRepository(testDbPort(makeTestDb())), {
-      now: () => 1, id: () => `req-${++id}`, isEnabled: () => true,
+    const service = new DeskService(new DeskRepository(port), {
+      now: () => 1, id: () => `req-${++id}`, isEnabled: () => false,
       projects: () => [{ code: "Cc", name: "Concordia", repoPath: "/repos/Concordia" }],
     });
-    const intake = createDeskAgentIntake(service, (id) => id === "control-session");
+    const launchProposals = new LaunchProposalsService({
+      store: new LaunchProposalsRepository(port),
+      launchPort: {
+        async issueAndConsumeTicket() { throw new Error("must not issue ticket on intake"); },
+        async launchCommanderWithTicket() { throw new Error("must not launch on intake"); },
+      },
+    });
+    const intake = createDeskAgentIntake({
+      launchProposals,
+      isControlSession: (sessionId) => sessionId === "control-session",
+    });
     const input = { request_id: "req-1", project: "Cc", body: "依頼" };
     const first = await intake(input, true);
     expect(first.status).toBe(202);
-    expect(await intake(input, true)).toEqual({ status: 200, body: first.body });
-    expect((await intake({ ...input, body: "別の依頼" }, true)).status).toBe(409);
+    expect(first.body).toMatchObject({ kind: "agent-request", state: "pending", issuer: "dots", duplicate: false, launched: false });
+    const retry = await intake(input, true);
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ proposal_id: (first.body as { proposal_id: string }).proposal_id, duplicate: true });
     expect((await intake({ ...input, session_id: "control-session" }, true)).status).toBe(403);
-    expect((await intake({ ...input, session_id: "control-session" }, false)).status).toBe(202);
-    expect(await service.list()).toHaveLength(2);
+    expect((await intake({ request_id: "req-2", project: "Cc", body: "管制からの提案", session_id: "control-session" }, false)).status).toBe(202);
+    expect(await launchProposals.list({ kind: "agent-request" })).toHaveLength(2);
+    expect(await service.list()).toHaveLength(0);
   });
 
   it("accepts once per client request id and returns the same request on retry (CC-V5-INV-01)", async () => {

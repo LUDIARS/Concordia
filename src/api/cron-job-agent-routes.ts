@@ -1,8 +1,8 @@
 /**
- * 定時ジョブの宛先 (従来の委託 / dots / Muse) を WebUI から切り替える管理 API
+ * 定時ジョブの宛先 (従来の委託 / dots / Duet / Muse / Grok / Gemini) を WebUI から切り替える管理 API
  * (spec/feature/parttimer-agent-dispatch.md)。 loopback 前提で追加認証は無い (他の /v1/admin と同じ)。
  *
- *   PUT /v1/admin/cron-jobs/:name/agent        { agent: "" | "dots" | "muse" | null }
+ *   PUT /v1/admin/cron-jobs/:name/agent        { agent: "" | "dots" | "duet" | "muse" | "grok" | "gemini" | null }
  *   PUT /v1/admin/cron-jobs-agent-fallback     { minutes: number }
  *
  * data builder の無いジョブを外部エージェントへ切り替える要求は 400 (CC-PT-AGENT-INV-06)。
@@ -11,7 +11,7 @@
  */
 
 import type { Hono } from "hono";
-import type { InstructionAgent } from "../agent-instructions/instruction-policy.js";
+import { INSTRUCTION_AGENTS, type InstructionAgent } from "../agent-instructions/instruction-policy.js";
 import { parseAgentChoice } from "../scheduler/agent-dispatch-policy.js";
 import { hasAgentJob } from "../scheduler/agent-jobs/registry.js";
 import type { CronJobDefinition } from "../scheduler/cron-jobs.js";
@@ -37,7 +37,9 @@ export function registerCronJobAgentRoutes(
     const job = deps.jobs.find((candidate) => candidate.name === name);
     if (!job) return c.json({ error: `unknown cron job: ${name}` }, 404);
     const body = await c.req.json().catch(() => null) as { agent?: unknown } | null;
-    if (!body || !("agent" in body)) return c.json({ error: "body.agent (\"\", \"dots\", \"muse\" or null) required" }, 400);
+    if (!body || !("agent" in body)) {
+      return c.json({ error: `body.agent ("", ${INSTRUCTION_AGENTS.map((a) => `"${a}"`).join(", ")} or null) required` }, 400);
+    }
     const choice = parseAgentChoice(body.agent);
     if (!choice.ok) return c.json({ error: choice.error }, 400);
     if (choice.agent !== null && !hasAgentJob(name)) {

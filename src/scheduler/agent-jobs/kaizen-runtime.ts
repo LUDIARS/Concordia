@@ -1,3 +1,4 @@
+import { isInstructionAgent } from "../../agent-instructions/instruction-policy.js";
 import type { InstructionRecord } from "../../agent-instructions/instruction-service.js";
 import { neutralizeLine } from "../../agent-instructions/instruction-posts.js";
 import { publicCloudError } from "../../cloud-work/public-error.js";
@@ -67,14 +68,14 @@ export function createKaizenRuntime(deps: {
       if (report === null) {
         const record = await deps.instruction(row.id);
         const job = parseCronInstructionParams(record?.params)?.job;
-        if (!record || record.status !== "done" || record.agent !== "dots" || record.type !== "run_task"
+        if (!record || record.status !== "done" || !isInstructionAgent(record.agent) || record.type !== "run_task"
           || !isScheduledCloudProposalJob(job) || isClosedByConcordia(record.resultDetail)) {
           await deps.store.markPosted(row.id, deps.now());
           continue;
         }
         if (row.started_at !== null) {
           if (row.started_at > deps.now() - INTERRUPTED_MS) continue;
-          report = `${neutralizeLine(record.title, 100)} ${row.id} — 処理が中断しました。Actio のタスクと Cloud 受付を照合してください。`;
+          report = `${neutralizeLine(record.title, 100)} ${row.id} — 処理が中断しました。提案の登録状況を確認してください。`;
           deps.ports.card({ key: row.id, project: null, summary: report });
         } else {
           if (!await deps.store.claim(row.id, deps.now())) continue;

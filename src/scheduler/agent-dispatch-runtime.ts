@@ -6,7 +6,7 @@
  */
 
 import type { InstructionEventListener } from "../agent-instructions/instruction-events.js";
-import type { InstructionAgent } from "../agent-instructions/instruction-policy.js";
+import { isInstructionAgent, type InstructionAgent } from "../agent-instructions/instruction-policy.js";
 import type { InstructionService } from "../agent-instructions/instruction-service.js";
 import type { StatusSnapshot } from "../service-status/policy.js";
 import { createChildLogger } from "../shared/logger.js";
@@ -79,7 +79,7 @@ export function createAgentDispatchRuntime(deps: AgentDispatchRuntimeDeps): Agen
     instructions: {
       registerOnce: async (input) => {
         const kaizenStore = deps.kaizenStore;
-        const track = kaizenStore && !deps.isSiteRole() && input.agent === "dots" && isScheduledCloudProposalJob(input.params.job);
+        const track = kaizenStore && !deps.isSiteRole() && isInstructionAgent(input.agent) && isScheduledCloudProposalJob(input.params.job);
         // 結果を引き取る指令は、 登録と同じトランザクションで引き取りの台帳にも載せる。
         return deps.instructions.registerOnce(input, track ? { onRegistered: async (tx, id) => kaizenStore.track(tx, id) } : {});
       },

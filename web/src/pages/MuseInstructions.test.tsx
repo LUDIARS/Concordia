@@ -46,11 +46,12 @@ describe("Muse 指令 page", () => {
       expect(container.textContent).toContain("\"score\": 3");
 
       const select = container.querySelector("select[aria-label='宛先']") as HTMLSelectElement;
+      expect(Array.from(select.options).map((o) => o.value)).toEqual(["", "dots", "duet", "muse", "grok", "gemini"]);
       await act(async () => {
-        select.value = "dots";
+        select.value = "grok";
         select.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      expect(fetcher).toHaveBeenLastCalledWith("/v1/instructions/history?agent=dots&limit=50", expect.anything());
+      expect(fetcher).toHaveBeenLastCalledWith("/v1/instructions/history?agent=grok&limit=50", expect.anything());
     } finally { await cleanup(); }
   });
 

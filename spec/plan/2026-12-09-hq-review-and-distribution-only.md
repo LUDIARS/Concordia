@@ -313,7 +313,7 @@ Cr 側に足すもの:
 - Lictor に常駐モードは足さない。Lictor の非目標「プロセスを監督しない (claude と一緒に終わる)」はそのまま守れる。
 - 12-11 案で Lictor に足すとしていたもの (常駐、管制への接続、着手前の規則、契約の切り替え、無人のときの許可判断、結果の返送) は Nexus に置く。
 - Lictor が今つながっている同じ PC の Concordia (loopback) の相手を Nexus に置き換えるか、両方に登録するかは nexus-split で決める。Lictor の sidecar は loopback のまま。
-- 2026-12-09 の Nexus のランナー実装 (LUDIARS/Nexus #2) は、マシンごとに 1 つ常駐して複数の管制に接続する形がこの構成の Nexus と同じなので、起動する先を素の claude から Lictor に変えれば土台に使える。(2026-12-19: #2 をレビューし、ビルドとテストが通ることを確かめた。Nexus の main への取り込みは未了。足りない部分は [Nexus の作業指示](./tasks/2026-12-19-nexus-missing-parts.md))
+- 2026-12-09 の Nexus のランナー実装 (LUDIARS/Nexus #2) は、マシンごとに 1 つ常駐して複数の管制に接続する形がこの構成の Nexus と同じなので、起動する先を素の claude から Lictor に変えれば土台に使える。(2026-12-19: #2 をレビューし、ビルドとテストが通ることを確かめた。同日、Nexus の main に取り込んだ (Revisor の PR #4702)。足りない部分は [Nexus の作業指示](./tasks/2026-12-19-nexus-missing-parts.md))
 
 ### 8.3 Nexus に置くもの
 

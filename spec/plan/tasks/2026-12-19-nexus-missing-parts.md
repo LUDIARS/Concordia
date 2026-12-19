@@ -47,7 +47,7 @@ Nexus は本番ではまだ動いていない (2026-12-19 に持ち主が確認)
 |---|---|---|
 | ワンショット (`Nexus::one_shot`) | 枝 `main`・`feat/runner` の `native/src/one_shot.cpp` | `claude -p` と `codex exec` の起動の境界。子の環境から API キー・`LICTOR_*`・`CLAUDECODE` などを抜く |
 | 契約 (`Nexus::contract`) | `native/src/contract.cpp` | 値は `subscription` と `org_key` の 2 つ。`apply` は両方に対応している |
-| タスクランナー (`nexus-runner`) | 枝 `feat/runner` (366968a)。2026-12-19 にレビュー済み。main への取り込みは未了 (下の「人間に頼むこと」の 1・2) | 管制から貸出を WebSocket で受け、`claude -p` を動かして結果を返す。組織キーだけ |
+| タスクランナー (`nexus-runner`) | main。2026-12-19 にレビューし、Revisor の PR #4702 で取り込んだ (リリース v0.1.0)。ソースは枝 `feat/runner` (366968a) と同じ | 管制から貸出を WebSocket で受け、`claude -p` を動かして結果を返す。組織キーだけ |
 | ビルド済みのランナー | 本社 PC の `Nexus/candidate-366968a7-win64-20261216a/` | 起動していない。Excubitor への登録は下書きで無効。`runner.json` は未設置 |
 | 貸出を配る側 (Concordia) | Concordia の枝 `feat/federation-task-assignment` | main に入っていない |
 
@@ -85,7 +85,7 @@ Nexus は本番ではまだ動いていない (2026-12-19 に持ち主が確認)
 ## 進め方
 
 - **1 件 = 1 PR。** A の修正は B の前提になるものから先に出す (下の順)。
-- 作業の前に、下の「人間に頼むこと」の 1・2 (ローカルの checkout の修復、`feat/runner` の扱い) が済んでいることを確かめる。済んでいなければ着手せずに報告する。
+- 作業の基点は Nexus のローカルの `main` (ランナーは 2026-12-19 に取り込み済み)。作業場所は `E:/Document/Ars/.wt-Nexus-<目的>`。
 - ビルドとテスト: `cmake -S native -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure` (README)。Windows は VS 2022 x64 (nexus-split §6.5)。
 - C++20、拡張なし。Lapilli native の書き方に揃える。1 ファイル 1 責務。判定は通信と子プロセスから切り離した純粋な関数・状態機械にする (今の `ControlSession` と同じ形)。
 - テストから本物の `claude` / `codex` / `lictor` を起動しない。HTTP・子プロセス・保存は口を切って偽物に替える (nexus-split §6.5)。
@@ -99,6 +99,9 @@ Nexus は本番ではまだ動いていない (2026-12-19 に持ち主が確認)
 - **Windows の子プロセス**: `.cmd` / `.bat` は起動しない。既定では npm の Node 版 `claude` を断る (`allow_node_entry` で許す)。Job Object で子孫ごと止まる。
 - **テストの偽の秘密**は実行時に組み立てる (Revisor の情報流出の検査がリテラルを拾う)。今のテストの `"sk-test"` のような短い値は通っているが、実物に似た形のリテラルは書かない。
 - **`capacity` は管制ごとの上限**で、ランナー全体の上限は無い。子セッションを足すときに全体の上限を別に持つ。
+- **Revisor の審査の設定**: C++ のファイル (`.cpp`) を足したら、`praesidium.json` にその翻訳単位のコンパイル設定を足す (無いと安全検査が「設定が要る」で止まる)。ヘッダーのパッケージは、検査用マシンに入っている名前だけ使える。新しいパッケージが要るときは人間に頼む。手元では Revisor の `node src/praesidium/cli.mjs --repo <作業場所> --base main` で確かめられる。
+- **領域の宣言**: 今ある宣言は `spec/domains/task-runner.domain.json` (ランナーと契約) だけ。その外のパスにコードを足すときは、宣言を足すか範囲を広げる (無いと Anatomia の審査が「対象ドメインが未設定」で止まる)。
+- **`.revisor-version`**: Revisor が持つ版の記録。PR で触らない。
 
 ## A. 仕様の差異の修正
 
@@ -278,7 +281,7 @@ D5・D6・D7 をまとめて行う。
 
 | 順 | もの | 前提 |
 |---|---|---|
-| 1 | D5・D6・D7 + 段 N1 | 人間に頼むこと 1・2 |
+| 1 | D5・D6・D7 + 段 N1 | なし (main への取り込みは済み) |
 | 2 | D1・D8、レビューで見つかった直し (R1〜R6。R4 は管制の側の仕様が決まってから) | 1 |
 | 3 | 段 N2 (券) | 1 |
 | 4 | D2・D3・D4・D9 (設計文書) | 済み (2026-12-19)。D2 の線の確認は段 N3 の前 |
@@ -308,8 +311,8 @@ D5・D6・D7 をまとめて行う。
 
 ## 人間に頼むこと (実装の担当はやらない)
 
-1. 本社 PC の `E:/Document/Ars/Nexus` の修復。ローカルの `main` は、空のコミットと Revisor の版の記録 (`.revisor-version`) の 2 コミットだけで、origin の `main` と共通の祖先が無い。Revisor の local PR は手元の `main` を基点にするので、このままでは出せない。手元の `main` を origin の `main` に合わせ直すかどうかを決める (今の 2 コミットは別の枝名で残せる。未追跡の `candidate-…/` と `excubitor.catalog.yaml` は消えない)。
-2. `feat/runner` の main への取り込み。2026-12-19 にレビューし、取り込みのコミットを手元の枝 `review/runner-onto-main` に作った (中身は `feat/runner` と同じ。衝突は README と `native/CMakeLists.txt` の 2 つで、main が前の枝を 1 コミットにまとめたために起きたもの)。GitHub の PR #2 のマージ先は main に替えてある。Revisor の規則が枝の push を断るので、1 のあとで Revisor の local PR として出す。
+1. (済み、2026-12-19) 本社 PC の `E:/Document/Ars/Nexus` の修復。持ち主の承認を得て、ローカルの `main` を origin の `main` に合わせ直した。元の 2 コミットは枝 `backup/local-main-before-origin-sync-20261219` に残してある。この枝を消すかどうかは持ち主が決める。
+2. (済み、2026-12-19) `feat/runner` の main への取り込み。Revisor の PR #4702 で入った。足したのは領域の宣言と `praesidium.json` だけで、ソースは `feat/runner` と同じ。GitHub の PR #2 は開いたまま残っている (中身は main に入った)。閉じるかどうかは持ち主が決める。
 3. D2 の線 (券のある起動は Lictor の対話セッションで動かせる) の確認。
 4. 段 N3・N5・N6 の「決めること」。
 5. Excubitor への Nexus の登録、`runner.json` の設置、秘密の環境変数の設定。

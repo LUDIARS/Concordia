@@ -126,7 +126,7 @@ flowchart LR
 
 ### 今の状態との差
 
-- Nexus にはタスクランナー (`nexus-runner`、C++) がある。リポジトリ `LUDIARS/Nexus` の枝 `feat/runner` にあり、2026-12-16 のビルドが本社 PC の `Nexus/` に置いてある。2026-12-19 にレビューし、main に重ねた形でビルドとテスト 6 本が通ることを確かめた。main への取り込みは未了 (Revisor の規則で枝を GitHub へ送れず、手元の `main` が origin と別の履歴のため)。管制 (Concordia) から作業の貸出を WebSocket で受け取り、組織の API キーで `claude -p` を動かして結果を返す (Nexus の `spec/feature/runner.md`)。
+- Nexus にはタスクランナー (`nexus-runner`、C++) がある。リポジトリ `LUDIARS/Nexus` の main にあり (2026-12-19 に枝 `feat/runner` から取り込んだ)、2026-12-16 のビルドが本社 PC の `Nexus/` に置いてある。2026-12-19 にレビューし、main に重ねた形でビルドとテスト 6 本が通ることを確かめた。同日、Revisor の PR #4702 で main に取り込んだ (リリース v0.1.0)。管制 (Concordia) から作業の貸出を WebSocket で受け取り、組織の API キーで `claude -p` を動かして結果を返す (Nexus の `spec/feature/runner.md`)。
 - ランナーが今できないこと (同じ仕様書の「まだ無いもの」): MCP の口、Delegation・Lictor の子セッションの起動、codex の実行。個人契約の貸出は断る (組織キーだけ)。
 - 2026-12-19 に本社 PC で確かめた範囲では、`nexus-runner` のプロセスは動いていない。Excubitor への登録は下書きで、無効 (`disabled: true`) になっている。貸出を配る Concordia の側 (SPEC-FED-TASK-ASSIGN) は枝 `feat/federation-task-assignment` にあり、main に入っていない。別の PC で動いているかは確かめていない。
 - 司令塔 (Claude・Neon の対話セッション) と委託の起動は、今も Concordia の中にある (`/v1/admin/spawn-session`、委託、連合)。

@@ -111,6 +111,7 @@
     "spec/feature/session-contract.md",
     "spec/feature/staff-roster.md",
     "spec/feature/vibes-mode.md",
-    "spec/feature/personal-contract-auto-stop.md"
+    "spec/feature/personal-contract-auto-stop.md",
+    "spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md"
   ]
 }

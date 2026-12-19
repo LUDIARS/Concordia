@@ -1,0 +1,244 @@
+---
+type: plan
+title: "無人起動の定義・本人の券・実装カード・ウィジェットの入口 — 実装の作業指示 (Neon 向け)"
+description: "設計書 2026-12-19-unattended-launch-and-owner-ticket.md を 7 段に分けて実装するための指示。1 段 = 1 PR。"
+service: concordia
+domain: governance
+tags:
+  - task-instructions
+  - neon
+  - personal-contract
+  - control-cards
+  - widget-bridge
+status: planned
+related:
+  - ../2026-12-19-unattended-launch-and-owner-ticket.md
+  - ../../feature/personal-contract-auto-stop.md
+  - ../../feature/control-cards.md
+  - ../../feature/cost-observability.md
+  - ../../feature/agent-instructions-bridge.md
+updated: 2026-12-19
+---
+
+# 実装の作業指示 (Neon 向け)
+
+## 頼むこと
+
+Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unattended-launch-and-owner-ticket.md) にある。先に全部読むこと。
+
+1. **本人の券**: 持ち主が発行する使い捨ての券。dots・Muse の依頼が「持ち主の指示」かどうかを券で見分ける。
+2. **実装カード**: 実装の仕事を起動する場所。持ち主がカードの上で工程 (設計・実装・反証) を選んで実行する。
+3. **本人のウィジェットからの入口**: iPhone のウィジェットからタスクを登録し、指示を出す。
+4. **朝の確認**: カイゼンの提案と、券の無い dots・Muse の依頼を起動せずに貯め、毎朝まとめて知らせる。
+
+なぜ作るか: 今の Concordia は「持ち主本人の直接の操作以外は起動しない」作りで、無人の仕事を一律に断っている。持ち主は 2026-12-19 に、無人であることだけでは断らず、本人の証拠の有無で扱いを分けると決めた。
+
+## 決まっていること
+
+設計書の「決定と提案の区別」の表が正本。実装で迷ったら次に従う。
+
+- 「本人」は証拠で決める。要求の本文の名乗りでは決めない。
+- 証拠の無い依頼は起動せず、提案として貯める。持ち主が実行を押したものだけ動かす。
+- 不正な券の付いた依頼は断り、提案にも貯めず、持ち主に知らせる。
+- 本人の指示の証拠は券の 1 種類。依頼ごとの承認ボタンを別の経路として作らない。実装カードの「実行」は、そのカード専用の券を発行して同じ処理の中で消費する。
+- 置き場所は Concordia。期限の既定は、券 30 分・提案 7 日・朝のまとめ 8 時 (どれも設定で変えられる)。
+- 反証は司令塔 (Claude・Neon) の側が行う。dots と Astra に任せない。
+
+## 範囲に入れないもの
+
+- 持ち主が内容を決めた定時タスクの扱い、カイゼンと dots の判断以外の無人の仕事の扱い (設計書の未決 1・2)。今の関所のまま残す。
+- 提案のカード以外のカードの捌き (dots のまま)。
+- ウィジェットでの朝の確認。
+- Discord・Slack からの券の発行。
+- iPhone 側のスクリプト (リポジトリの外。口の説明を仕様書に書くまでが範囲)。
+- クラウドへの投入を実行先に選ぶこと。実行先は本社 PC の委託だけを作る。
+- 他人起点 (依頼窓口に人が書いた依頼・GitHub Issue・子会社・連合の拠点) の関所。触らない。
+- Nexus と、origin/main にある 2026-12-14 の計画群への対応。
+
+## 進め方
+
+- **1 段 = 1 PR。** 下の段の順に進める。前の段が main に入ってから次の段に着手する。
+- 着手の前に、設計書とこの指示書が main に入っていることを確かめる。入っていなければ着手せずに報告する。
+- 作業場所はローカルの `main` を基点にした worktree。場所は `E:/Document/Ars/.wt-Concordia-<目的>` (ワークスペースの直下。外に作ると審査が失敗する)。名前に他のリポジトリ名を入れない。
+- feature ブランチは push しない。Revisor の local PR に出す。PR の本文には `## 実装内容` と `## 受け入れ条件` の 2 つの節を必ず入れる。
+- Revisor は Test OK になると自動でマージすることがある。出す前に main を取り込み、出した後で rebase しない。
+- 新しいコードは 1 ファイル 1 責務。判定は純関数に切り出し、口 (API) と保存 (repository) を分ける。既存の近い実装に合わせる (下の「読むもの」)。
+- 必須の前提 (トークン・保存先・設定) が欠けたら、黙って別の動きにせず、その場で断る。
+- 秘密 (券・端末の鍵・トークン) の平文を、保存・ログ・エラー応答・通知・テストの固定値に出さない。テストの偽の秘密は実行時に組み立てる (リテラルで書くと情報流出の検査で落ちる)。
+
+### このリポジトリで落ちやすい点
+
+- **migration**: 足したら `FROZEN_MIGRATIONS` と `SCHEMA_FINGERPRINT` も更新する。出す直前に main の `SCHEMA_VERSION` を見て番号の衝突を確かめる。
+- **新しい env・設定値**: 設定レジストリへの登録を同じ PR に入れる。コードだけの PR では検査が走らず、後の PR で落ちる。
+- **受入の台帳** (`cc.acceptance.json`): 変えた実装ファイルごとに、対応するテストを載せる。新しいファイルは `spec/domains/*.domain.json` の所属にも入れる。
+- **型チェック**: `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` と `-p tsconfig.test.json` を直接叩く。
+- **テスト**: `vitest` はルートの設定で web のテストも拾う。web のテストはファイルの中で環境を指定する。
+- **資格情報の配り先**: プロセスに渡す秘密を増やしたら `src/db/credential-distribution.ts` の表を更新する。
+- **ファイルの探索**: GNU の `find` を使わない。範囲を `src/` や `spec/` に絞って検索する。
+- **HTTP**: 手元から Concordia を叩くときは `E:/Document/Ars/tools/ludiars-http/bin/ludiars-http.exe` を使う。
+- **サービスの再起動**: Excubitor を通す。自分でプロセスを起動・停止しない。
+
+## 読むもの
+
+| 何のため | ファイル |
+|---|---|
+| 起点の決め方と今の関所 | `spec/feature/personal-contract-auto-stop.md`、`src/personal-contract/launch-origin.ts`、`launch-actor.ts`、`delegation-origin.ts`、`inject-origin.ts`、`src/api/launch-origin-request.ts` |
+| トークンの作り (手本) | `src/shared/remote-caller-token.ts`、`src/shared/internal-actor-token.ts`、`src/shared/secure-compare.ts` |
+| 使い捨ての秘密の作り (手本) | `src/cloud-work/git-run-grant.ts` |
+| 管制カード | `spec/feature/control-cards.md`、`src/control-cards/` (`card-domain.ts`、`service.ts`、`card-sync.ts`、`card-triage-dispatch.ts`)、`src/api/control-cards.ts` |
+| カイゼンの流れ | `src/scheduler/agent-jobs/kaizen-applier.ts`、`kaizen-proposal.ts`、`kaizen-runtime.ts` |
+| セッションの起動 | `src/api/register-core.ts` の `/v1/admin/spawn-session`、`src/desk/runtime.ts` の `launch` |
+| dots・Muse の受け口 | `spec/feature/agent-instructions-bridge.md`、`spec/feature/request-desk.md`、`src/api/agent-instructions.ts`、`src/agent-instructions/` |
+| ウィジェットのブリッジ | `spec/feature/cost-observability.md` の SPEC-COST-WIDGET-BRIDGE、`tools/widget-bridge.mjs`、`tools/widget-bridge-data.mjs`、`tools/widget-bridge.test.mjs`、`excubitor.catalog.yaml` の `concordia-widget-bridge` |
+| Actio のタスクの作成 | `src/api/taskflow-actio.ts`、`src/taskflow/store.ts` |
+| プロジェクトコードの解決 | `src/projects/project-resolver.ts` |
+
+ファイル名は 2026-12-19 のローカル main のもの。違っていたら、実際のコードを正として読み替える。
+
+## 段 1: 本人の券
+
+**作るもの**
+
+- 保存: `owner_tickets` (設計書の「保存と照合」の列)。保存するのはハッシュだけ。
+- 判定の純関数: 形式 (`ot_` + 32 バイトの base64url)、期限、失効、相手、範囲の一致。
+- use case: 発行・消費 (照合と使用済みへの更新を 1 回の条件付き更新で行う)・失効・一覧。
+- 口 (loopback): `POST /v1/owner-tickets` (発行)、`GET /v1/owner-tickets` (一覧。平文もハッシュも返さない)、`POST /v1/owner-tickets/:id/revoke`。発行は、管理トークンかリモート呼び出し元トークンが一致した要求だけ。一覧と失効は管理トークンだけ。
+- Web の `/control` に券の発行 (相手・プロジェクト・Actio のタスク・期限) と、未使用の券の一覧・失効。平文は発行の直後に 1 回だけ表示する。
+
+**受け入れ条件**
+
+- 同じ券を 2 回消費しようとすると、2 回目は断られる。同時に 2 つの要求が来ても、通るのは 1 つだけ。
+- 期限切れ・失効済み・相手違い・範囲違い・形式違いは、どれも同じエラー (`owner_ticket_invalid`) で断られ、応答から理由の細目が分からない。
+- 同じ `request_id` での再送は、その依頼で消費済みなら最初の結果を返す。
+- 保存先を読めないときは `owner_ticket_unavailable` で断る。券なしとして扱わない。
+- DB・ログ・応答 (発行の応答を除く) に平文が現れないことをテストで確かめる。
+- 管理トークンもリモート呼び出し元トークンも無い要求は、本文に何を書いても発行できない。
+
+## 段 2: 起動の提案と実装カード
+
+**作るもの**
+
+- 保存: `launch_proposals` (種類 `owner-task` / `kaizen-fix` / `agent-request`、本体、状態、選んだ工程・司令塔・実行先、出所のキー)。状態は `pending` → `approved` → `launched` / `launch_failed`、または `dismissed` / `expired`。
+- カードの出所に `agent-proposal` と `owner-task` を足す。`kaizen-proposal` を含む 3 つは、提案の状態が `pending` を抜けたらカードを閉じる。提案の行を持たない従来のカイゼンのカードは、今までどおり「済み」で閉じられること。
+- 口 (loopback、管理トークン): `POST /v1/launch-proposals/:id/run` (`{stages, commander, note?}`)、`POST /v1/launch-proposals/:id/dismiss`、`GET /v1/launch-proposals`。
+- 実行の処理: 工程を保存する → そのカード専用の券 (相手 `card`) を発行して消費する → 司令塔を起動する (起点 `self`、metadata に券の ID と提案の ID)。起動は既存の起動の経路を使い、新しい起動の実装を作らない。
+- 司令塔への依頼文を組み立てる純関数。入力は工程の組・提案の本体・追加の指示。入れない工程は「やらない」と明記する。文面は設計書の「工程の選択」の表と箇条書きに従う (反証は別のセッションで行う、差し戻しは 2 回まで、超えたら人間の判断を求める)。
+- 期限: `pending` のまま 7 日たった提案を `expired` にする。
+- Web の `/control` に実装カード: 工程 3 つの入れる・入れない (既定は 3 つとも入れる)、司令塔 (Claude / Neon)、追加の指示、「実行」と「見送る」。
+
+**作らないもの**: 工程を Concordia が機械的に進める仕組み。工程は司令塔が依頼文に従って進める。進み具合の表示は既存のプランと進捗に任せる。
+
+**受け入れ条件**
+
+- 工程を 1 つも選ばない実行は 400 で断る。未知の工程名も断る。
+- 同じ工程の組・同じ本体・同じ追加の指示からは、同じ依頼文ができる (テストで文面を固定する)。
+- 実行を 2 回押しても起動は 1 回だけ。2 回目は最初の結果を返す。
+- 起動に失敗したら `launch_failed` になり、カードに理由が出る。黙って `pending` に戻さない。
+- 管理トークンの無い要求は実行も見送りもできない。
+- 実行で起動したセッションの `launch_origin` が `self` になる。
+
+## 段 3: 本人のウィジェットからの入口
+
+**作るもの**
+
+- ウィジェット呼び出し元トークン: env `CONCORDIA_WIDGET_CALLER_TOKEN`、ヘッダー `x-concordia-widget-caller`。作りは `remote-caller-token.ts` と同じ (起動時に env から取り出して消す、無ければ受けない、32 文字未満は未設定扱い)。
+- 端末の鍵: 保存 (ハッシュ・端末の名前・発行と失効の時刻)、発行と失効の口 (管理トークン)、Web の `/control` での発行と失効。
+- Concordia の本人の入口の口 (loopback): `GET /v1/owner-entry/options`、`POST /v1/owner-entry/tasks`、`POST /v1/owner-entry/instructions`、`POST /v1/owner-entry/session-inputs`。どれもウィジェット呼び出し元トークンが要る。POST は加えて端末の鍵 (ヘッダー `x-concordia-owner-device`) が要る。
+  - `tasks`: プロジェクトコードからリポジトリを引き、Actio のタスクを作る。種類が実装なら提案 (`owner-task`) も作る。
+  - `instructions`: 提案を作り (タスクの参照があればその提案を使い)、段 2 の実行と同じ処理で司令塔を起動する。
+  - `session-inputs`: 持ち主本人のセッション (`isOwnerPersonalSession`) にだけ入力を渡す。inject の出所は新設の `owner-widget`。この出所は、ウィジェット呼び出し元トークンが一致した要求だけが名乗れるようにする。
+- 起点の判定 (`resolveLaunchOrigin`) に、ウィジェット呼び出し元トークンと端末の鍵がそろった要求を `self` とする枝を足す。本人の入口の口だけがこの証拠を渡す。
+- ブリッジ (`tools/widget-bridge.mjs`): `GET /cc-entry`、`POST /cc-task`、`POST /cc-instruction`、`POST /cc-session-input`。ブリッジは `Tailscale-User-Login` を確かめ、本文の大きさ (16 KiB) と JSON の形を確かめてから、Concordia の口へ転送する。端末の鍵は `Authorization: Bearer` で受け、そのまま `x-concordia-owner-device` に載せ替える。保存もログもしない。
+- `excubitor.catalog.yaml` と資格情報の配り先の表の更新。トークンの値そのものは人間が Excubitor で設定する (指示書の最後の「人間に頼むこと」)。
+- 仕様書 (`spec/feature/cost-observability.md` の SPEC-COST-WIDGET-BRIDGE) に、口ごとの要求と応答の例、エラーの一覧を書く。iPhone 側のスクリプトを書く人がこれだけで作れること。
+
+**受け入れ条件**
+
+- `Tailscale-User-Login` が持ち主でない POST は 403。ヘッダーが合っていても端末の鍵が無い・違う・失効済みの POST は 403。鍵が 1 本も発行されていないときは POST を全部断る。GET は今までどおり動く。
+- ブリッジを通らず Concordia の口を直接叩いても、ウィジェット呼び出し元トークンが無ければ断られる。
+- 同じ `request_id` の POST を 2 回送っても、タスクも起動も 1 回だけ。
+- 子会社・相談 API・別アカウントのセッションは `options` に出ず、`session-inputs` で指定しても断られる。
+- 起動したセッションの `launch_origin` が `self`、metadata の入口が `widget` になる。
+- 既存の 2 つの GET と、既存のテスト (`tools/widget-bridge.test.mjs`) が通る。
+- inject の出所の一覧を固定しているテスト (`inject-origin.test.ts`) を、`owner-widget` を足した形に更新する。
+
+## 段 4: カイゼンと dots・Muse の依頼を提案にする
+
+**作るもの**
+
+- カイゼン (`kaizen-applier.ts`): 修正案を自動で投入するのをやめ、指示の本文ごと提案 (`kaizen-fix`) にする。依存関係点検 (`deps-sweep-daily`) も同じ。
+- dots・Muse の依頼の受け口 (`POST /v1/instructions/desk-requests`): 本文に任意の `ticket` を受ける。
+  - 正しい券: 提案 (`agent-request`) を作り、すぐ実行する (工程は依頼に `stages` があればそれ、無ければ 3 つとも)。
+  - 券なし: 提案を `pending` で作り、「受け付けた、持ち主の確認待ち」を返す。
+  - 不正な券: 断る。提案を作らない。管制チャンネルへ知らせる (相手と理由の種類だけ。券の値は出さない)。
+- この経路は依頼窓口 (`desk_requests`) の起動を通さない。依頼窓口の実効 OFF と、人が書いた依頼の関所は変えない。
+
+**受け入れ条件**
+
+- カイゼンの結果を適用しても、クラウドへの投入も委託も起きない。提案とカードだけができる。
+- 券なしの依頼は起動しない。正しい券の依頼は 1 回だけ起動し、起点が `self` になる。
+- 同じ `request_id` の再送で、提案も起動も増えない。
+- 不正な券の依頼のあと、提案の一覧に何も増えていない。
+
+## 段 5: 朝のまとめ
+
+**作るもの**
+
+- 決まった時刻 (設定、既定は 8 時) に、`pending` の提案を 1 通にまとめて管制チャンネルへ出す。0 件なら出さない。深夜帯の規則 (`src/shared/quiet-hours.ts`) に従う。
+- 提案のカード 3 種類を、個別の催促と dots の捌き (`card_triage`) の対象から外す。
+- Web の `/control` に「朝の確認」の欄 (`pending` の提案を種類ごとに並べる)。
+
+**受け入れ条件**
+
+- 同じ日に 2 回出ない (再起動をまたいでも)。
+- dots へ積む `card_triage` の指令に、提案のカードが入らない。ほかのカードは今までどおり入る。
+- 提案のカードに 24 時間ごとの催促が出ない。
+
+## 段 6: 鎖の根元を塞ぐ
+
+設計書の「なりすましの穴」の 1 と 2。Lictor (別のリポジトリ) の変更を伴う。**着手の前に、進め方を持ち主に確かめること。**
+
+**作るもの**
+
+- セッションごとの秘密: 登録のときに Concordia が発行して Lictor へ返す。そのセッションとして出す要求 (委託・クラウド投入・タスクの作成) に Lictor が添える。Concordia は親セッションの ID と秘密の組を確かめる。
+- 本人の印: 持ち主が端末で開いたセッションを Lictor が登録するとき、本人の印を受け取る仕組み。記録なしのセッションを本人扱いにしない。
+- 切り替えは 2 回に分ける。先に Lictor が秘密と印を送るようにし (Concordia は受け取るだけで断らない)、すべてのセッションが送るようになってから、設定で強制を ON にする。強制の既定は OFF。
+
+**受け入れ条件**
+
+- 強制が ON のとき、秘密の無い・違う要求は、親セッションの ID が正しくても本人の依頼として扱われない。
+- 強制が OFF のとき、今までどおり動く (既存のテストが通る)。
+- Concordia と Lictor の連携に触るので、登録・inject・起動時の env・セッションのイベント・WebSocket の再現テストを同じ PR に入れる。
+
+## 段 7: 仕様書の書き換え
+
+- `spec/feature/personal-contract-auto-stop.md` を新しい定義 (設計書の「定義」と「本人の証拠」) に合わせて書き換える。「入口ごとの起点」と「止めた機能の一覧」の表を、段 1〜6 で変えた行について更新する。
+- `spec/feature/control-cards.md`、`agent-instructions-bridge.md`、`request-desk.md` の該当する節を更新する。
+- 設計書の不変条件 (CC-UL-INV-01〜17) を、実装したファイルと対応づけて feature の仕様書へ移す。
+
+## 止まって報告する条件
+
+次のときは、推測で進めずに作業を止め、分かったことを書いて報告する。
+
+- 設計書と実際のコードが食い違い、どちらに合わせても設計の意図が変わるとき。
+- 起動の経路を再利用できず、新しい起動の実装が要ると分かったとき。
+- 他人起点の関所、依頼窓口の実効 OFF、子会社・相談 API・別アカウントの判定を変えないと通らないとき。
+- 既存のテストを消す・弱めることでしか通らないとき。
+- migration の番号や台帳が main と衝突して、自分の変更だけで直せないとき。
+
+## 完了の報告
+
+段ごとに、次を書いて報告する。
+
+- 変えたファイルと、それぞれの役割 (1 行ずつ)。
+- 受け入れ条件ごとに、確かめたテストの名前。確かめていない条件があれば、そのまま書く。
+- 実機で確かめたこと・確かめていないこと。
+- 設計書から変えた点と、その理由。
+- 人間に頼むこと。
+
+## 人間に頼むこと (Neon はやらない)
+
+- ウィジェット呼び出し元トークンの値を Excubitor で設定する。
+- 端末の鍵を発行して iPhone のスクリプトに入れる。スクリプトを新しい口に合わせて直す。
+- Tailscale Serve の経路が POST を通すことを確かめる。
+- サービスの再起動と反映 (Excubitor の操作)。

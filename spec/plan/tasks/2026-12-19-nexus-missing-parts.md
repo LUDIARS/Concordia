@@ -57,7 +57,7 @@ Nexus は本番ではまだ動いていない (2026-12-19 に持ち主が確認)
 - 待ち受けるポートは無い。外向きの `ws://` / `wss://` だけ。
 - 子プロセスは「終わるまで待つ」形だけ (`lapilli::process::run`)。作業 1 件ごとにスレッド 1 本。
 - Lapilli は FetchContent で f4aa7d5 に固定している。その版の Lapilli に HTTP サーバ (`lapilli/http/server.hpp`) はあるが、JSON-RPC・MCP・stdio の部品は見当たらなかった。
-- `scripts/verify.cmd` は無い。
+- `scripts/verify.cmd` (構成 → ビルド → ctest) がある (2026-12-19、Revisor の PR #4704)。Revisor の Nexus の登録テスト「native build and ctest」がこれを走らせる (審査で約 4〜5 分)。
 
 ## 決まっていること
 
@@ -111,7 +111,7 @@ Nexus は本番ではまだ動いていない (2026-12-19 に持ち主が確認)
 | D2 | 起動は `claude -p` の 1 回きりだけ | 割り当て 1 件ごとに Lictor を 1 つ起動する (hq-review §8.3)。一方、nexus-split の NX-INV-03・R2 は「PTY 中継で対話セッションを無人で動かさない」 | 2 つを次の線で両立させる (案。持ち主の確認が要る): **券のある起動 (本人の指示から始まったもの) は Lictor の対話セッションで動かせる。券の無い自動の走行は今までどおりワンショット。** NX-INV-03 をこの文面に直す |
 | D3 | 設計 (nexus-split §4.2、NX-INV-09) は、dots の受け口を HTTP のポーリングとし、AI の起動を受け付けない | dots は MCP でつながり、人間の指示で司令塔を立てる (2026-12-19。hq-review §8.3・§8.6 とも合う) | nexus-split の §4.2 と NX-INV-09 を書き換える。NX-INV-04 (起点は持ち主の操作だけ) は残し、「MCP を通った dots の指示は、人間の指示として扱う」と足す。ポーリングの受け口は作らない |
 | D4 | Lapilli を FetchContent で固定している | 設計 (nexus-split §6.5) はサブモジュール | 実装に合わせて設計書を直す (案)。版を固定する点は同じで、作業フォルダごとの取得が要らない分、FetchContent のほうが Revisor の審査に向く |
-| D5 | `scripts/verify.cmd` が無い | X1 で「ビルド + ctest」を Revisor の審査にする | `scripts\verify.cmd` を作り、Revisor の審査をそれに切り替える |
+| D5 | (済み、2026-12-19) `scripts/verify.cmd` が無かった | X1 で「ビルド + ctest」を Revisor の審査にする | 済み (Revisor の PR #4704)。新しいテストを足したら `native/CMakeLists.txt` の `add_test` に入れれば審査で走る |
 | D6 | `run_job` が環境変数を直接読み、子の起動を差し替えられない | HTTP・子プロセス・保存は口を切ってテストで偽物に替える (nexus-split §6.5) | 子プロセスの起動と環境の取得を口 (interface) にして、`run_job` に渡す。今のテスト (`claude_command` を存在しない名前にして失敗の経路を通す) を、偽の起動での成功の経路も通す形に足す |
 | D7 | 保存が無い (メモリだけ) | 走行の DB (nexus-split の用語表、X1)、券の保存 | SQLite の保存の口を足す (段 N1)。Lapilli の `cpp/sqlite` は `native/` と別の木なので、取り込み方を確かめる。無理なら止まって報告する |
 | D8 | README と `contract.hpp` のコメントが「司令塔経由・自動・管制のタスクは API キー」と書いている | 2026-12-14 に個人契約可に改めた (hq-review §8.4) | 文面を直す。D1 と同じ PR |
@@ -151,13 +151,13 @@ D5・D6・D7 をまとめて行う。
 
 **作るもの**
 
-- `scripts\verify.cmd` (構成 → ビルド → ctest)。
+- (済み) `scripts\verify.cmd` (構成 → ビルド → ctest)。
 - 保存の口と SQLite の実装。テーブルは段 N2・N3 で足す。保存先のフォルダは設定で指定し、無ければ起動しない。
 - 子プロセスの口 2 種類: 「終わるまで待つ」(今の形) と「立てておいて、あとで止める・状態を見る」(段 N3 が使う)。後者は今の Lapilli に無い。Lapilli に足すか Nexus に持つかを、着手の前に持ち主に確かめる。
 
 **受け入れ条件**
 
-- `scripts\verify.cmd` が、きれいな作業フォルダで通る。
+- `scripts\verify.cmd` が、きれいな作業フォルダで通る (今は通る。新しい保存・子プロセスのテストを足しても通ること)。
 - 保存先を読めない・書けないときは起動しない (メモリだけで動き続けない)。
 - 既存の 6 本のテストが通る。
 

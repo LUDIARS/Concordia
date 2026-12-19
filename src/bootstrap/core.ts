@@ -41,6 +41,8 @@ import { appendFile, access, mkdir } from "node:fs/promises";
 import { loadConfig, isLoopbackHost } from "../shared/config.js";
 import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
+import { OwnerTicketService } from "../personal-contract/owner-ticket-service.js";
+import { OwnerTicketsRepo } from "../db/owner-tickets-repo.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { sessionExemptFromInjectGate } from "../personal-contract/session-contract.js";
 import { openDbPort, closeDb, localSqlite } from "../db/index.js";
@@ -2986,6 +2988,7 @@ export async function startBackend(): Promise<BackendHandle> {
     orgBudgetAdmin: orgBudget.admin,
     consultBlocks,
     consultIntakeVouchers: new ConsultIntakeVouchersRepo(dbPort),
+    ownerTickets: new OwnerTicketService(new OwnerTicketsRepo(dbPort)),
     orgKeyActiveSessions: () => orgKeyActiveSessions.activeByCompany(),
     internalActorToken,
     succession: successionRuntime.succession,

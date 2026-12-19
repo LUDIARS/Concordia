@@ -74,6 +74,8 @@ import { OrgBudgetSessionsRepo } from "../../src/db/org-budget-sessions-repo.js"
 import { PortOrgBudgetStore } from "../../src/org-budget/port-org-budget-store.js";
 import { ConsultRequesterBlocksRepo } from "../../src/db/consult-requester-blocks-repo.js";
 import { ConsultIntakeVouchersRepo } from "../../src/db/consult-intake-repo.js";
+import { OwnerTicketsRepo } from "../../src/db/owner-tickets-repo.js";
+import { OwnerTicketService } from "../../src/personal-contract/owner-ticket-service.js";
 import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
@@ -128,6 +130,8 @@ export interface TestAppOptions {
   lineWebhook?: AppDeps["lineWebhook"];
   /** リポ担当エージェント (spec/feature/session-auto-succession.md §3)。 未指定なら配線しない。 */
   repoAgents?: AppDeps["repoAgents"];
+  /** 本人の券サービス。 未指定ならテスト DB の port で生成する。 */
+  ownerTickets?: OwnerTicketService;
 }
 
 export interface TestAppEnv {
@@ -174,6 +178,8 @@ export interface TestAppEnv {
   processManager: ProcessManager;
   config: ConcordiaConfig;
   logsDir: string;
+  ownerTicketsRepo: OwnerTicketsRepo;
+  ownerTickets: OwnerTicketService;
 }
 
 export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv> {
@@ -226,6 +232,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const useCaseCorrections = new UseCaseCorrectionsRepo(testDbPort(db));
   const requesterProfiles = new RequesterProfilesRepo(testDbPort(db));
   const consultationIntakes = new ConsultationIntakesRepo(testDbPort(db));
+  const ownerTicketsRepo = new OwnerTicketsRepo(port);
+  const ownerTickets = opts.ownerTickets ?? new OwnerTicketService(ownerTicketsRepo);
   const departmentService = new DepartmentService({
     repo: departments,
     useCases: { isAssignable: async (id) => (await useCases.find(id))?.archived_at === null },
@@ -303,6 +311,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     assignTeamRoleByTag: opts.assignTeamRoleByTag,
     lineWebhook: opts.lineWebhook ?? null,
     repoAgents: opts.repoAgents,
+    ownerTickets,
     inboxItems: () => inboxItems(testDbPort(db)),
     sweeperRunOnce: async () => {},
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
@@ -327,6 +336,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     useCases, useCaseService, useCaseCorrections, requesterProfiles, consultationIntakes,
     taskflowState,
     processManager, config, logsDir,
+    ownerTicketsRepo,
+    ownerTickets,
   };
 }
 

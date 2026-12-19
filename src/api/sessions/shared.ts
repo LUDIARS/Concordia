@@ -1,5 +1,6 @@
 import { CONSULT_API_METADATA_KEY } from "../../consultation/api/consult-api-session.js";
 import { LAUNCH_ORIGIN_METADATA_KEY } from "../../personal-contract/launch-origin.js";
+import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { SESSION_ACCOUNT_METADATA_KEY } from "../../conversation-hold/hold-policy.js";
 import { z } from "zod";
 import type { SessionRow } from "../../shared/types.js";
@@ -62,8 +63,9 @@ const WritableMetadataSchema = z.record(z.unknown()).refine(
     && !Object.prototype.hasOwnProperty.call(metadata, SESSION_TASK_LINKS_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, HUMAN_WAIT_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, CONSULT_API_METADATA_KEY)
-    // 起動の起点と契約の印は Cc が決める。セッション側からは書けない (spec/feature/personal-contract-auto-stop.md)。
+    // 起動の起点と契約の印・本人の券 ID は Cc が決める。セッション側からは書けない (spec/feature/personal-contract-auto-stop.md)。
     && !Object.prototype.hasOwnProperty.call(metadata, LAUNCH_ORIGIN_METADATA_KEY)
+    && !Object.prototype.hasOwnProperty.call(metadata, OWNER_TICKET_ID_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, SESSION_ACCOUNT_METADATA_KEY),
   "protected session metadata must use its dedicated API",
 );

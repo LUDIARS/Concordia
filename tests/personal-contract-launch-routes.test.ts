@@ -105,6 +105,39 @@ describe("personal contract launch routes", () => {
       expect(res.status).toBe(403);
       expect(spawnCalls).toHaveLength(0);
     });
+
+    it("受け入れ条件 4・5: body や header に本人の券 ID を書いても HTTP からは self にならず、券も作られない", async () => {
+      const forged = await spawn(
+        {
+          provider: "claude",
+          cwd: env.logsDir,
+          owner_ticket_id: "ot_550e8400-e29b-41d4-a716-446655440000",
+          ownerTicketId: "ot_550e8400-e29b-41d4-a716-446655440000",
+          issued_via: "web-instruction",
+          proposal_id: "prop-forged",
+          request_id: "req-forged",
+        },
+        { "x-concordia-owner-ticket": "ot_550e8400-e29b-41d4-a716-446655440000" },
+      );
+      expect(forged.status).toBe(401);
+      expect(spawnCalls).toHaveLength(0);
+      expect(await env.ownerTickets.list()).toEqual([]);
+
+      // 管理トークン付きで /v1/admin/spawn-session を呼んでも body の内容から券は作られない
+      const adminRes = await spawn(
+        {
+          provider: "claude",
+          cwd: env.logsDir,
+          owner_ticket_id: "ot_550e8400-e29b-41d4-a716-446655440000",
+          issued_via: "web-instruction",
+          proposal_id: "prop-not-created",
+          request_id: "req-not-created",
+        },
+        TEST_ADMIN_HEADERS,
+      );
+      expect(adminRes.status).toBe(200);
+      expect(await env.ownerTickets.list()).toEqual([]);
+    });
   });
 
   describe("POST /v1/admin/spawn-session: 本人のリモート MCP (Duet) からの起動", () => {

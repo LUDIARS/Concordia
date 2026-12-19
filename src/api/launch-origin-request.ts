@@ -60,6 +60,7 @@ export function requestLaunchOrigin(
   const federation = isFederationLaunch(body);
   const remoteCaller = options.acceptRemoteCaller === true
     && remoteCallerVerified(c.req.header(REMOTE_CALLER_TOKEN_HEADER), deps.remoteCallerToken);
+  // 本人の券 (ownerTicketId) は Concordia 内部経路だけで渡すため、HTTP body/header からは一切読まない (CC-UL-INV-02/05)。
   const origin = resolveLaunchOrigin({
     federation,
     adminTokenVerified: token.allowed,

@@ -114,6 +114,8 @@ import { adminActorGuard } from "./admin-actor-guard.js";
 import { requireAdminForAutoLoopWrites } from "./auto-loop-write-guard.js";
 import { orgBudgetsRouter } from "./org-budgets.js";
 import type { OrgBudgetAdmin } from "../org-budget/org-budget-admin.js";
+import { ownerTicketsRouter } from "./owner-tickets.js";
+import type { OwnerTicketService } from "../personal-contract/owner-ticket-service.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
 import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
@@ -533,6 +535,8 @@ export interface CoreRuntimeDeps {
   remoteCallerToken?: string | null;
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
+  /** 本人の券 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 読み取り専用監査 API とセッション登録連携に使う。 */
+  ownerTickets?: OwnerTicketService;
   /** 会社 ID ごとの、 組織キーで動いているセッションの数 (予算の画面の同時セッション。 D8)。 */
   orgKeyActiveSessions?: () => Promise<ReadonlyMap<string, number>>;
   /**
@@ -613,6 +617,9 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (deps.orgBudgetAdmin) app.route("/v1/admin/budgets", orgBudgetsRouter({
     admin: deps.orgBudgetAdmin, authorize: authorizeAdminWrite,
     ...(deps.orgKeyActiveSessions ? { activeSessionsByCompany: deps.orgKeyActiveSessions } : {}),
+  }));
+  if (deps.ownerTickets) app.route("/v1/owner-tickets", ownerTicketsRouter({
+    ownerTickets: deps.ownerTickets, authorize: authorizeAdminWrite,
   }));
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status, deps.autoLoop.effective));
   if (deps.taskflowTriage) {
@@ -906,6 +913,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       harnessAudit: deps.harnessAudit,
       succession: deps.succession,
       repoAgents: deps.repoAgents,
+      ownerTickets: deps.ownerTickets,
     }),
   );
   app.route("/v1/push", pushRouter({ repo: deps.webPush, service: deps.webPushService }));

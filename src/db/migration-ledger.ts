@@ -36,7 +36,7 @@ export interface FrozenMigration {
  * (tsx / esbuild / tsc) ごとに出力が変わって偽陽性で落ちるため — 実測で tsx と vitest が
  * 別の値を出した。 スキーマそのものならツールチェインに依存しない。
  */
-export const SCHEMA_FINGERPRINT = "43d98139ec63079753c345b0326e226a7175d714844fec4f9b06c9a44abc65cd";
+export const SCHEMA_FINGERPRINT = "9bf06f4a0dc55ef6364be95fced4cb0cc22709a8b86c62fd4048927ab6555d88";
 
 /**
  * 適用済み DB のスキーマ指紋。 sqlite_master を種別・名前で整列し、 空白を潰してから
@@ -685,4 +685,5 @@ export const FROZEN_MIGRATIONS: readonly FrozenMigration[] = [
   { version: 184, name: "actio-checksheet", checksum: "fbcaa31ede278da9faa22fe1784a762a20fefd835685d26df0c8d47dda88589a" },
   { version: 185, name: "gen5-jobs", checksum: "17ec4578160737cb7f3931786ef62736afffeb9ce4278775f8379c245292f6d5" },
   { version: 186, name: "gen5-jobs-implement", checksum: "036130002dec9b1e022ef00b2886c5c1f37b0bfa94e92d4bc725fa80c415e4d5" },
+  { version: 187, name: "owner-tickets", checksum: "c248337911e27f5c1d3e77126354dde6c7f64ea1fbb9abe4f3ed7a13a5f007b7" },
 ];

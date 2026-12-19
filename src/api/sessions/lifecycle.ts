@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { delegationRunIdOf, sessionCategory } from "./category.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "../launch-origin-request.js";
 import { LAUNCH_ORIGIN_METADATA_KEY, personalContractLaunchRefusal } from "../../personal-contract/launch-origin.js";
+import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { pathExists } from "../../shared/fs-async.js";
 import type { ProcessManager } from "../../processes/manager.js";
 import type { DelegationRunRow } from "../../db/delegation-repo.js";
@@ -168,6 +169,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       if (claimed?.callName) meta.delegation_call_name = claimed.callName;
       // 起動の起点 (personal-contract-auto-stop.md)。質問待ちで切り離した委託の再開で「元が self か」を見る。
       if (claimed?.launchOrigin) meta[LAUNCH_ORIGIN_METADATA_KEY] = claimed.launchOrigin;
+      if (claimed?.ownerTicketId) meta[OWNER_TICKET_ID_METADATA_KEY] = claimed.ownerTicketId;
       const delegationRunId = resolveDelegationRunIdForSession({
         metadataRunId: meta.delegation_run_id,
         pendingRunId: claimed?.runId ?? null,
@@ -277,6 +279,9 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       });
       // 親の行を active にして子の session id を書き、 親へ担当が立ったことを通知する。
       if (repoAgentLink) await deps.repoAgents?.onChildRegistered(repoAgentLink, input.id);
+      if (claimed?.ownerTicketId) {
+        await deps.ownerTickets?.recordLaunchedSession(claimed.ownerTicketId, input.id);
+      }
       // タスク名は insertSession の引数に無いので、登録直後に patch で入れる。
       // Discord / WebUI のセッション表示がそのまま「何をしている session か」になる。
       if (claimed?.memoriaTaskTitle) {

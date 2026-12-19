@@ -6345,5 +6345,21 @@
     ,{"source":"src/gen5-flow/application/implement-job.ts","tests":["src/gen5-flow/application/implement-job.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
     ,{"source":"src/gen5-flow/adapters/implement-launcher.ts","tests":["src/gen5-flow/adapters/implement-launcher.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
     ,{"source":"src/db/gen5-jobs-implement-migration.ts","tests":["src/db/migration-ledger.test.ts","src/gen5-flow/application/driver.test.ts"],"contracts":["CC-GEN5-DRIVE"]}
+    ,{"source":"src/db/owner-tickets-migration.ts","tests":["src/db/owner-tickets-migration.test.ts","src/db/migration-ledger.test.ts","src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-05","CC-UL-INV-10"]}
+    ,{"source":"src/db/schema.ts","tests":["src/db/owner-tickets-migration.test.ts","src/db/migration-ledger.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/db/migration-ledger.ts","tests":["src/db/migration-ledger.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/db/postgres/baselines/concordia.ts","tests":["src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/personal-contract/owner-ticket.ts","tests":["src/personal-contract/owner-ticket.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-05","CC-UL-INV-10"]}
+    ,{"source":"src/db/owner-tickets-repo.ts","tests":["src/db/owner-tickets-repo.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-10"]}
+    ,{"source":"src/personal-contract/owner-ticket-service.ts","tests":["src/personal-contract/owner-ticket-service.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-04","CC-UL-INV-10"]}
+    ,{"source":"src/personal-contract/launch-actor.ts","tests":["src/personal-contract/launch-actor.test.ts"],"contracts":["CC-UL-INV-02"]}
+    ,{"source":"src/api/launch-origin-request.ts","tests":["tests/personal-contract-launch-routes.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-05"]}
+    ,{"source":"src/control/pending-delegation-spawns.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/sessions/shared.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-05"]}
+    ,{"source":"src/api/sessions/deps.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/sessions/lifecycle.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/owner-tickets.ts","tests":["src/api/owner-tickets.test.ts","tests/personal-contract-launch-routes.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
+    ,{"source":"src/api/register-core.ts","tests":["src/api/owner-tickets.test.ts","tests/personal-contract-launch-routes.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
   ]
 }

@@ -44,8 +44,9 @@ import { autoLoopRegressionsMigration } from "./auto-loop-regressions-migration.
 import { actioChecksheetMigration } from "./actio-checksheet-migration.js";
 import { gen5JobsMigration } from "./gen5-jobs-migration.js";
 import { gen5JobsImplementMigration } from "./gen5-jobs-implement-migration.js";
+import { ownerTicketsMigration } from "./owner-tickets-migration.js";
 
-export const SCHEMA_VERSION = 186;
+export const SCHEMA_VERSION = 187;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3980,6 +3981,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   actioChecksheetMigration,
   gen5JobsMigration,
   gen5JobsImplementMigration,
+  ownerTicketsMigration,
 ];
 
 /**

@@ -57,6 +57,11 @@ export interface PendingDelegationSpawn {
    * 質問待ちで切り離した委託を回答で再開するときに「元が self か」を確かめる。
    */
   launchOrigin?: LaunchOrigin;
+  /**
+   * 起動に使った本人の券 ID (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。
+   * session.started で metadata.owner_ticket_id へ焼き、launched_session_id を記録する。
+   */
+  ownerTicketId?: string | null;
   at: number;
 }
 
@@ -88,6 +93,7 @@ export function recordPendingDelegationSpawn(
     memoriaTaskId?: number | null;
     memoriaTaskTitle?: string | null;
     launchOrigin?: LaunchOrigin;
+    ownerTicketId?: string | null;
   },
   now = Date.now(),
 ): void {
@@ -123,6 +129,7 @@ export function recordPendingDelegationSpawn(
         : null,
     memoriaTaskTitle: (input.memoriaTaskTitle ?? "").trim() || null,
     ...(input.launchOrigin ? { launchOrigin: input.launchOrigin } : {}),
+    ...(input.ownerTicketId?.trim() ? { ownerTicketId: input.ownerTicketId.trim() } : {}),
     at: now,
   });
   prune(now);

@@ -32,6 +32,15 @@
       "pathPattern": "(^|/)tests/personal-contract-[^/]+$"
     },
     {
+      "pathPattern": "(^|/)src/db/owner-tickets-migration(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/db/owner-tickets-repo(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/owner-tickets(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/role/[^/]+$"
     },
     {

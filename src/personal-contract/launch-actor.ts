@@ -20,6 +20,7 @@
 
 import type { InputAuthorityResolver, OwnerPlatform } from "../staff/owner-principal.js";
 import type { LaunchOrigin } from "./launch-origin.js";
+import { isValidOwnerTicketId } from "./owner-ticket.js";
 
 /** 入口が渡す行為者 (gateway が認証した platform の利用者 ID)。 */
 export interface LaunchActorClaim {
@@ -34,6 +35,11 @@ export interface LaunchOriginEvidence {
   readonly adminTokenVerified: boolean;
   /** リモート呼び出し元トークンが一致したか (起動の口だけが渡す。省略は false)。 */
   readonly remoteCallerVerified?: boolean;
+  /**
+   * Concordia 内部で使用済みにした本人の券 ID (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。
+   * HTTP の body/header からは絶対に読まない (OwnerTicketService.launchWithTicket 等、内部経路だけが渡す)。
+   */
+  readonly ownerTicketId?: string | null;
   /** 入口が渡した行為者。無ければ null。 */
   readonly actor: LaunchActorClaim | null;
   /** 持ち主の判定器。未注入なら誰も持ち主にならない (fail-closed)。 */
@@ -44,6 +50,7 @@ export function resolveLaunchOrigin(evidence: LaunchOriginEvidence): LaunchOrigi
   if (evidence.federation) return "other";
   if (evidence.adminTokenVerified) return "self";
   if (evidence.remoteCallerVerified === true) return "self";
+  if (isValidOwnerTicketId(evidence.ownerTicketId)) return "self";
   if (evidence.actor) {
     return evidence.authority?.(evidence.actor.platform, evidence.actor.userId) === "owner" ? "self" : "other";
   }

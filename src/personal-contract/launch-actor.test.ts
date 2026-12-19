@@ -32,6 +32,19 @@ describe("resolveLaunchOrigin (spec/feature/personal-contract-auto-stop.md)", ()
   it("連合の拠点の起動は、ほかの証拠があっても other", () => {
     expect(resolveLaunchOrigin({ ...none, federation: true, adminTokenVerified: true })).toBe("other");
     expect(resolveLaunchOrigin({ ...none, federation: true, actor: { platform: "discord", userId: "111111111" } })).toBe("other");
+    expect(resolveLaunchOrigin({ ...none, federation: true, ownerTicketId: "ot_550e8400-e29b-41d4-a716-446655440000" })).toBe("other");
+  });
+
+  it("受け入れ条件 4: 有効な本人の券 ID (ownerTicketId) は self になり、空・null・未指定・不正形式では self にならず既存判定を変えない", () => {
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: "ot_550e8400-e29b-41d4-a716-446655440000" })).toBe("self");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: null })).toBe("self-automation");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: undefined })).toBe("self-automation");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: "" })).toBe("self-automation");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: "   " })).toBe("self-automation");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: "forged-not-a-ticket" })).toBe("self-automation");
+    // 券 ID が無くても既存の行為者判定はそのまま動く
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: null, actor: { platform: "discord", userId: "111111111" } })).toBe("self");
+    expect(resolveLaunchOrigin({ ...none, ownerTicketId: null, actor: { platform: "discord", userId: "222222222" } })).toBe("other");
   });
 });
 

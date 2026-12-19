@@ -1,7 +1,7 @@
 ---
 type: plan
 title: "無人起動の定義・本人の券・実装カード・ウィジェットの入口 — 実装の作業指示 (Neon 向け)"
-description: "設計書 2026-12-19-unattended-launch-and-owner-ticket.md を 7 段に分けて実装するための指示。1 段 = 1 PR。"
+description: "設計書 2026-12-19-unattended-launch-and-owner-ticket.md を 9 段に分けて実装するための指示。1 段 = 1 PR。段 8・9 は持ち主の判断のあと。"
 service: concordia
 domain: governance
 tags:
@@ -29,7 +29,7 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 1. **本人の券**: 本人の指示 1 件につき 1 枚、Concordia が作る使い捨ての記録。Web からの指示と一緒に作られ、dots 経由の依頼では持ち主の承認で作られる。
 2. **実装カード**: 実装の仕事を起動する場所。持ち主がカードの上で工程 (設計・実装・反証) を選んで実行する。
 3. **本人のウィジェットからの入口**: iPhone のウィジェットからタスクを登録し、指示を出す。
-4. **朝の確認**: カイゼンの提案と dots・Muse の依頼を起動せずに貯め、毎朝まとめて知らせる。
+4. **朝の確認**: カイゼンの提案と、出し手 (dots・Duet・Muse・Grok・Gemini の Agent) の依頼を起動せずに貯め、毎朝まとめて知らせる。
 
 なぜ作るか: 今の Concordia は「持ち主本人の直接の操作以外は起動しない」作りで、無人の仕事を一律に断っている。持ち主は 2026-12-19 に、無人であることだけでは断らず、本人の証拠の有無で扱いを分けると決めた。
 
@@ -41,8 +41,11 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - 証拠の無い依頼は起動せず、提案として貯める。持ち主が実行を押したものだけ動かす。
 - 本人の指示の証拠は券の 1 種類。券は、Web からの指示 (WebUI の `/control`・本人のウィジェット) と一緒に作られ、dots 経由の依頼とカイゼンの提案では持ち主の承認 (実装カードの「実行」) で作られる。
 - 券は Concordia の中だけで作って使う。持ち主が券を手で発行して dots に渡す形は作らない。券を外へ渡す値 (トークン) も、券だけを作る口も作らない。
-- 承認するのは持ち主本人 (2026-12-19 に持ち主が確認)。承認として数えるのは、本人の証拠がある要求が実装カードの「実行」を呼んだときだけ。dots・Muse・司令塔など AI の側の承認では券を作らない。
-- dots・Muse の依頼は、本文に何が書いてあっても、承認まで起動しない。dots・Muse が券を作る・券を名乗る経路を作らない。
+- 承認するのは持ち主本人 (2026-12-19 に持ち主が確認)。承認として数えるのは、本人の証拠がある要求が実装カードの「実行」を呼んだときだけ。出し手・司令塔など AI の側の承認では券を作らない。
+- 指示の出し手は dots・Duet・Muse・Grok・Gemini の Agent の 5 つで、同列に扱う。窓口は dots。出し手の名前で扱いを変えない。券の作り方は、依頼が通ってきた経路の証拠で決める (設計書の「指示の出し手」)。
+- 指令ブリッジから来た出し手の依頼は、本文に何が書いてあっても、承認まで起動しない。出し手が券を作る・券を名乗る経路を作らない。
+- 出し手の Grok・Gemini は、作業する側の `lictor grok`・Neon (`lictor agy`) とは別物。名前が同じでも経路と権限を混ぜない。
+- 実行先は本社 PC と、持ち主が自分で管理する拠点。事業者のクラウド (Claude の定時タスクの発火、Codex Cloud) は実行先に入れない。
 - 起点を `self` にする新しい経路は券だけにする。入口ごとの証拠 (管理トークン、ウィジェット呼び出し元トークンと端末の鍵) は、券を作ってよいかの判定に使い、券の `evidence` に残す。
 - 置き場所は Concordia。期限の既定は、提案 7 日・朝のまとめ 8 時 (どちらも設定で変えられる)。
 - 反証は司令塔 (Claude・Neon) の側が行う。dots と Astra に任せない。
@@ -54,7 +57,9 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - ウィジェットでの朝の確認。
 - Discord・Slack からの指示・承認で券を作ること (Web だけを作る)。
 - iPhone 側のスクリプト (リポジトリの外。口の説明を仕様書に書くまでが範囲)。
-- クラウドへの投入を実行先に選ぶこと。実行先は本社 PC の委託だけを作る。
+- 事業者のクラウドへの投入を実行先に選ぶこと。段 1〜7 では、実行先は本社 PC の委託だけを作る。
+- 拠点を実行先にすること (段 8) と、本人のリモート MCP から届いた指示をすぐ実行すること (段 9)。どちらも持ち主の判断が要る (設計書の未決 7・8・9・11)。判断が出るまで着手しない。
+- Duet の今の直接の起動 (リモート呼び出し元トークン付きで起動の口を叩く経路)。手を入れない。
 - 他人起点 (依頼窓口に人が書いた依頼・GitHub Issue・子会社・連合の拠点) の関所。触らない。
 - Nexus と、2026-12-14 の計画群 (`spec/plan/2026-12-14-nexus-split.md`・`2026-12-14-operating-modes.md`) への対応。
 
@@ -90,7 +95,7 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 | 管制カード | `spec/feature/control-cards.md`、`src/control-cards/` (`card-domain.ts`、`service.ts`、`card-sync.ts`、`card-triage-dispatch.ts`)、`src/api/control-cards.ts` |
 | カイゼンの流れ | `src/scheduler/agent-jobs/kaizen-applier.ts`、`kaizen-proposal.ts`、`kaizen-runtime.ts` |
 | セッションの起動 | `src/api/register-core.ts` の `/v1/admin/spawn-session`、`src/desk/runtime.ts` の `launch` |
-| dots・Muse の受け口 | `spec/feature/agent-instructions-bridge.md`、`spec/feature/request-desk.md`、`src/api/agent-instructions.ts`、`src/agent-instructions/` |
+| 出し手の受け口 | `spec/feature/agent-instructions-bridge.md`、`spec/feature/request-desk.md`、`src/api/agent-instructions.ts`、`src/agent-instructions/` |
 | ウィジェットのブリッジ | `spec/feature/cost-observability.md` の SPEC-COST-WIDGET-BRIDGE、`tools/widget-bridge.mjs`、`tools/widget-bridge-data.mjs`、`tools/widget-bridge.test.mjs`、`excubitor.catalog.yaml` の `concordia-widget-bridge` |
 | Actio のタスクの作成 | `src/api/taskflow-actio.ts`、`src/taskflow/store.ts` |
 | プロジェクトコードの解決 | `src/projects/project-resolver.ts` |
@@ -107,7 +112,9 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - 起点の判定 (`resolveLaunchOrigin`) に「使用済みにしたばかりの券」を証拠として足す。券の ID を受け取った起動だけが `self` になる。起動したセッションの metadata に券の ID を残す。
 - 読み取りの口 (loopback、管理トークン): `GET /v1/owner-tickets` (一覧。監査用)。券を作る口は HTTP に出さない。
 
-**作らないもの**: 券のトークン (平文・ハッシュ・期限・失効)、券を手で発行する画面、dots・Muse の依頼に券を付ける口。
+**作らないもの**: 券のトークン (平文・ハッシュ・期限・失効)、券を手で発行する画面、出し手の依頼に券を付ける口。
+
+入口の種類は、あとの段で `remote-instruction` (段 9) が増える。種類を足すときにテーブルの作り直しが要らない形にしておく。
 
 **受け入れ条件**
 
@@ -124,7 +131,7 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - 保存: `launch_proposals` (種類 `owner-task` / `kaizen-fix` / `agent-request`、本体、状態、選んだ工程・司令塔・実行先、出所のキー)。状態は `pending` → `approved` → `launched` / `launch_failed`、または `dismissed` / `expired`。
 - カードの出所に `agent-proposal` と `owner-task` を足す。`kaizen-proposal` を含む 3 つは、提案の状態が `pending` を抜けたらカードを閉じる。提案の行を持たない従来のカイゼンのカードは、今までどおり「済み」で閉じられること。
 - 口 (loopback、管理トークン): `POST /v1/launch-proposals/:id/run` (`{stages, commander, note?}`)、`POST /v1/launch-proposals/:id/dismiss`、`GET /v1/launch-proposals`。
-- 実行の処理: 工程を保存する → 提案を承認済みにし、同じトランザクションで券を作って使用済みにする (登録したタスクは `web-instruction`、カイゼンと dots・Muse の依頼は `card-approval`) → 司令塔を起動する (起点 `self`、metadata に券の ID と提案の ID)。起動は既存の起動の経路を使い、新しい起動の実装を作らない。
+- 実行の処理: 工程を保存する → 提案を承認済みにし、同じトランザクションで券を作って使用済みにする (登録したタスクは `web-instruction`、カイゼンと出し手の依頼は `card-approval`) → 司令塔を起動する (起点 `self`、metadata に券の ID と提案の ID)。起動は既存の起動の経路を使い、新しい起動の実装を作らない。
 - 司令塔への依頼文を組み立てる純関数。入力は工程の組・提案の本体・追加の指示。入れない工程は「やらない」と明記する。文面は設計書の「工程の選択」の表と箇条書きに従う (反証は別のセッションで行う、差し戻しは 2 回まで、超えたら人間の判断を求める)。
 - 期限: `pending` のまま 7 日たった提案を `expired` にする。
 - Web の `/control` に実装カード: 依頼の本文 (承認の前に読める)、工程 3 つの入れる・入れない (既定は 3 つとも入れる)、司令塔 (Claude / Neon)、追加の指示、「実行」と「見送る」。
@@ -165,21 +172,23 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - 既存の 2 つの GET と、既存のテスト (`tools/widget-bridge.test.mjs`) が通る。
 - inject の出所の一覧を固定しているテスト (`inject-origin.test.ts`) を、`owner-widget` を足した形に更新する。
 
-## 段 4: カイゼンと dots・Muse の依頼を提案にする
+## 段 4: カイゼンと出し手の依頼を提案にする
 
 **作るもの**
 
 - カイゼン (`kaizen-applier.ts`): 修正案を自動で投入するのをやめ、指示の本文ごと提案 (`kaizen-fix`) にする。依存関係点検 (`deps-sweep-daily`) も同じ。
-- dots・Muse の依頼の受け口 (`POST /v1/instructions/desk-requests`): 依頼を提案 (`agent-request`) として `pending` で作り、「受け付けた、持ち主の確認待ち」を返す。起動しない。本文に券・承認・持ち主の指示を名乗る文が書いてあっても扱いを変えない。
+- 出し手の名前に `grok` と `gemini` を足す (`src/agent-instructions/instruction-policy.ts` の `INSTRUCTION_AGENTS`)。出し手ごとの受け口・鍵・判定は作らない。出し手の名前を固定で並べている箇所 (Discord のチャンネル、状態の表示、テスト) を合わせる。
+- 出し手の依頼の受け口 (`POST /v1/instructions/desk-requests`): 依頼を提案 (`agent-request`) として `pending` で作り、出し手の名前を `issuer` に残し、「受け付けた、持ち主の確認待ち」を返す。起動しない。本文に券・承認・持ち主の指示を名乗る文が書いてあっても扱いを変えない。
 - この経路は依頼窓口 (`desk_requests`) の起動を通さない。依頼窓口の実効 OFF と、人が書いた依頼の関所は変えない。
 
 **受け入れ条件**
 
 - カイゼンの結果を適用しても、クラウドへの投入も委託も起きない。提案とカードだけができる。
-- dots・Muse の依頼は起動しない。提案とカードだけができる。
+- 5 つの出し手のどの名前の依頼も起動しない。提案とカードだけができる。出し手の名前で結果が変わらない。
+- `grok`・`gemini` の名前の依頼を受け付ける。知らない名前は今までどおり断る。
 - 同じ `request_id` の再送で、提案が増えない。
 - 持ち主が実装カードで承認すると、1 回だけ起動し、起点が `self`、券の種類が `card-approval` になる。
-- 管理トークンの無い要求 (dots・Muse の受け口、指令ブリッジの鍵だけを持つ要求、セッションからの要求) が承認の口を叩いても、券も起動もできない。
+- 管理トークンの無い要求 (出し手の受け口、指令ブリッジの鍵だけを持つ要求、セッションからの要求) が承認の口を叩いても、券も起動もできない。
 
 ## 段 5: 朝のまとめ
 
@@ -215,7 +224,42 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 
 - `spec/feature/personal-contract-auto-stop.md` を新しい定義 (設計書の「定義」と「本人の証拠」) に合わせて書き換える。「入口ごとの起点」と「止めた機能の一覧」の表を、段 1〜6 で変えた行について更新する。
 - `spec/feature/control-cards.md`、`agent-instructions-bridge.md`、`request-desk.md` の該当する節を更新する。
-- 設計書の不変条件 (CC-UL-INV-01〜17) を、実装したファイルと対応づけて feature の仕様書へ移す。
+- 設計書の不変条件 (CC-UL-INV-01〜20) を、実装したファイルと対応づけて feature の仕様書へ移す。
+
+## 段 8: 自己管理の拠点を実行先にする
+
+**着手の前に、持ち主の判断 (設計書の未決 7・8) を確かめること。** 下は、設計書の案 (拠点の Concordia で承認して券を作る) のとおりに作る場合の指示。
+
+**作るもの**
+
+- 本社: 実行先に拠点を選んだ提案を、拠点へ渡す。渡すのは提案 (AI を動かさない依頼の通知) で、起動の指令ではない。渡した提案は本社の側で「拠点で承認待ち」になる。
+- 拠点: 届いた提案を自分の `launch_proposals` に `pending` で積み、カードを出す。持ち主が拠点のカードで実行すると、拠点の Concordia が券を作って起動する (段 1・2 と同じ処理)。
+- 拠点 → 本社: 提案の状態 (承認待ち・起動済み・起動失敗・見送り・期限切れ) だけを返す。
+- 実装カードの実行先の選択: 接続中で、持ち主が一致する拠点だけを選べる。使えない拠点は選べない表示にする。
+
+**変えないもの**: 拠点が本社からの起動を `other` として断る動き (J7)、本社からの返信・回答を拠点の個人契約のセッションへ渡さない動き。本社が作った券を拠点が信用する経路は作らない。
+
+**受け入れ条件**
+
+- 本社から渡した提案だけでは、拠点で何も起動しない。
+- 拠点のカードで実行すると、拠点で 1 回だけ起動し、券は拠点の `owner_tickets` にできる。本社の `owner_tickets` には券ができない。
+- 拠点が未接続のときに選んだ提案は、黙って本社 PC で動かさない。
+- 連合の既存のテストが通る。連合と Lictor の連携に触るので、再現テストを同じ PR に入れる。
+
+## 段 9: 本人のリモート MCP から届いた指示をすぐ実行する
+
+**着手の前に、持ち主の判断 (設計書の未決 9・11) を確かめること。** Excubitor (別のリポジトリ) の変更を伴う。
+
+**作るもの**
+
+- Concordia の口 (loopback): リモート呼び出し元トークンが一致した要求から、提案を作り、券 (`remote-instruction`) を作って使用済みにし、段 2 と同じ処理で司令塔を起動する。工程・司令塔・実行先は依頼の希望を使い、無ければ既定 (工程 3 つとも)。
+- トークンの無い要求、指令ブリッジの鍵だけを持つ要求は、この口では断る。
+
+**受け入れ条件**
+
+- トークンが一致した要求は、カードの承認なしで 1 回だけ起動し、起点が `self`、券の種類が `remote-instruction` になる。
+- 同じ `request_id` の再送で、提案も券も起動も増えない。
+- 本文に出し手の名前を何と書いても、トークンの無い要求は起動しない。
 
 ## 止まって報告する条件
 
@@ -243,3 +287,6 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - 端末の鍵を発行して iPhone のスクリプトに入れる。スクリプトを新しい口に合わせて直す。
 - Tailscale Serve の経路が POST を通すことを確かめる。
 - サービスの再起動と反映 (Excubitor の操作)。
+- 出し手の Grok と Gemini の Agent に、指令ブリッジの口と鍵を設定する。呼べるかどうかは確かめていない。
+- 拠点の登録と、連合の設定の有効化 (段 8)。
+- 窓口の dots を本人のリモート MCP につなぐ (段 9。Excubitor 側)。

@@ -20,7 +20,9 @@ related:
   - feature/control-cards.md
   - feature/cost-observability.md
   - plan/2026-12-14-operating-modes.md
-updated: 2026-12-14
+  - plan/2026-12-19-unattended-launch-and-owner-ticket.md
+  - plan/tasks/2026-12-19-nexus-missing-parts.md
+updated: 2026-12-19
 ---
 
 # Nexus — 個人契約でのタスク処理を Cc から切り出す
@@ -74,6 +76,23 @@ updated: 2026-12-14
 | N10 (Q6) | 管制モニターの UI 改修 1・2 は後で行う | R8 |
 
 注 (N7): Q3 の問いは「回帰の保守を Nexus へ移すか、Cc に残すか」だった。回答を「この変更で回帰の保守は要らない」と読み、Nexus へ移さず、X4 で auto-loop と一緒に Cc から外す。Cc に残す意図だった場合は、第 8 章の該当行を「Cc に残し、別アカウントで動かす」に戻す。
+
+### 2026-12-19 の決定で変わる点
+
+持ち主は 2026-12-19 に、dots を指示の窓口とし、dots が Excubitor・Concordia・Nexus・Revisor と MCP でつながって、人間の指示で司令塔 (Claude / Neon) を Nexus に立てさせる、と決めた ([無人起動の定義と本人の券](./2026-12-19-unattended-launch-and-owner-ticket.md) の「役割の分担」)。この文書のうち次の箇所が変わる。下の本文には元の文面を残し、変わった箇所に「2026-12-19 に変更」と印を付けた。食い違うときはこの表を優先する。
+
+| 箇所 | 元 | 2026-12-19 から |
+|---|---|---|
+| 第 3.4 章、NX-INV-03、R2 | 起動はすべて非対話モード。Lictor の PTY 中継で対話セッションを無人で動かさない | 本人の指示から始まった起動 (券のある起動) は、Lictor の対話セッションで動かしてよい。司令塔 (Claude / Neon) はこの形で立てる。券の無い自動の走行 (スタンピード) は、今までどおり非対話モードで動かす |
+| 第 4.2 章、NX-INV-09、R5 | dots の口は HTTP のポーリング。依頼の受け渡しだけで、AI の起動を受け付けない | dots は指示の窓口で、MCP でつながる。本人の入口の証拠がある MCP の指示は人間の指示として扱い、司令塔を起動できる (券を作る)。設定を変える操作は今までどおり受け付けない。Muse・Grok・Gemini の Agent は Concordia の指令ブリッジのままで、その依頼は持ち主の承認まで起動しない |
+| NX-INV-04 | 走行の起点は持ち主の操作だけ。Cc・dots・Duet・他人の投稿からは始められない | 文面は変えない。dots のセッションと作業の開始は人間の指示で行われるので、本人の入口の証拠がある MCP の指示は持ち主の操作に数える。証拠の無い依頼と Cc からの指令では始められない |
+| 第 6.5 章、段階 X1 | Lapilli はサブモジュール (`lib/lapilli`) | 実装は FetchContent でコミットを固定している (Nexus の `native/CMakeLists.txt`)。版を固定する点は同じなので、実装に合わせる。手元の Lapilli を使うときは `-DLAPILLI_SOURCE_DIR` を渡す |
+| 段階 X3 | dots / Duet の受け口 | MCP の口と司令塔の起動に置き換える。作業の順は [Nexus の作業指示](./tasks/2026-12-19-nexus-missing-parts.md) |
+
+確認していない点:
+
+- NX-INV-03 の線 (券のある起動は対話セッションで動かせる) は、2026-12-19 の決定「人間の指示で司令塔を立てる」と、[親元の計画](./2026-12-09-hq-review-and-distribution-only.md) §8.3 (割り当て 1 件ごとに Lictor を 1 つ起動する) から導いた読み。文面そのものを持ち主が確認したものではない。
+- dots をクラウドの作業の宛先にする部分 (第 4.2 章のポーリングの受け口) を残すかは決まっていない。2026-12-19 の構成 (司令塔は Claude / Neon、実行部隊は Codex、dots は窓口) には、作業の宛先としての dots は出てこない。決まるまで作らない。
 
 ---
 
@@ -157,7 +176,7 @@ flowchart TD
 ### 3.4 起動の方式
 
 - すべて公式の非対話モードで起動する: Claude は `claude -p` (または Agent SDK)、Codex は `codex exec`。
-- Lictor の PTY 中継で対話セッションを無人で動かすことはしない (NX-INV-03)。Lictor には、走行を見えるようにするための登録だけを行う。
+- Lictor の PTY 中継で対話セッションを無人で動かすことはしない (NX-INV-03)。Lictor には、走行を見えるようにするための登録だけを行う。(2026-12-19 に変更: 券のある起動は Lictor の対話セッションで動かしてよい。冒頭の表)
 - 作業場所は Nexus が管理する worktree に限る。変更はブランチ → PR (LUDIARS は Revisor)。
 
 ## 4. クラウドへの作業依頼 (dots / Duet)
@@ -167,6 +186,8 @@ flowchart TD
 Cc の [標準クラウドへの委託条件](../feature/cloud-work-eligibility.md) (4 条件と起動前の検査) を Nexus へ移して使う。条件を満たさないものを黙ってローカルで起動しない。条件を満たしても宛先が受け取れない (後述の受け口が止まっている) ときは、ローカルで走らせるかを解析の結果と残量で決め、決めた理由を走行に残す。
 
 ### 4.2 受け口 (ポーリング)
+
+(2026-12-19 に変更: dots は指示の窓口になり、MCP でつながる。この節のポーリングの受け口を dots について作るかは決まっていない。冒頭の表)
 
 宛先ごとに受け口を分ける。どちらも宛先が取りに来る形 (pull) で、Nexus から宛先へ押し込まない。
 
@@ -211,7 +232,7 @@ Cc の [標準クラウドへの委託条件](../feature/cloud-work-eligibility.
 | 項目 | 使うもの |
 |---|---|
 | ビルド | CMake。Windows は Visual Studio 17 2022 / x64 (Excubitor と同じ) |
-| 共通部品 | Lapilli をサブモジュール (`lib/lapilli`) にして `add_subdirectory`。`Lapilli::core` (JSON・子プロセス・ファイル I/O・parseArgs)、`Lapilli::net` (HTTP のサーバとクライアント)、`Lapilli::one_shot` (`claude -p` / `codex exec` の起動の境界。第 3.4 章の起動にそのまま使う)、`lapilli::sqlite` |
+| 共通部品 | (2026-12-19 に変更: 実装は FetchContent でコミットを固定している。冒頭の表) Lapilli をサブモジュール (`lib/lapilli`) にして `add_subdirectory`。`Lapilli::core` (JSON・子プロセス・ファイル I/O・parseArgs)、`Lapilli::net` (HTTP のサーバとクライアント)、`Lapilli::one_shot` (`claude -p` / `codex exec` の起動の境界。第 3.4 章の起動にそのまま使う)、`lapilli::sqlite` |
 | テスト | Lapilli の最小テスト枠 (`Lapilli::test_main`) + ctest |
 | 書き方 | Lapilli・Portus の C++ 版に揃える (タブ、日本語の `//` コメント、1 ファイル 1 責務)。審査は Praesidium (`praesidium.json`) と Anatomia の C++ チェック |
 | Lapilli に無い部品 | Excubitor と同じく、Nexus で先に作り、使い回せるものは後で Lapilli へ移す |
@@ -235,13 +256,13 @@ Cc の [標準クラウドへの委託条件](../feature/cloud-work-eligibility.
 |---|---|
 | NX-INV-01 | スタンピードが取るのは持ち主の個人タスク (`team_id = null`、所有者 = 持ち主) だけ。取得時と引き取り直前の 2 回確かめる |
 | NX-INV-02 | 個人タスクでも、持ち主以外が書いた本文・コメントを含むものは、解析で「人の判断が要る」に回し、自動で実行しない |
-| NX-INV-03 | 個人契約の AI は公式の非対話モード (`claude -p` / Agent SDK / `codex exec`) か、持ち主の対話でだけ動かす。PTY 中継で対話セッションを無人で動かさない |
-| NX-INV-04 | スタンピードの ON / OFF と、走行の起点は持ち主の操作だけ。Cc・dots・Duet・他人の投稿からは始められない |
+| NX-INV-03 | 個人契約の AI は公式の非対話モード (`claude -p` / Agent SDK / `codex exec`) か、持ち主の対話でだけ動かす。PTY 中継で対話セッションを無人で動かさない。(2026-12-19 に変更: 券のある起動は Lictor の対話セッションで動かしてよい) |
+| NX-INV-04 | スタンピードの ON / OFF と、走行の起点は持ち主の操作だけ。Cc・dots・Duet・他人の投稿からは始められない。(2026-12-19: 本人の入口の証拠がある MCP の指示は持ち主の操作に数える) |
 | NX-INV-05 | 資格情報ファイルを読まない。残量は公式の出力 (Claude の statusLine、`codex app-server`) からだけ読む |
 | NX-INV-06 | 残量が尽きたら止める。同じプロバイダの別アカウントへ切り替えない |
 | NX-INV-07 | クラウドの宛先へ渡す依頼に、持ち主以外の個人データ・資格情報・ローカルパスを入れない |
 | NX-INV-08 | Nexus は Cc の DB・設定・資格情報を読まない。Cc とは第 6 章の経路だけでつながる |
-| NX-INV-09 | dots / Duet の受け口は依頼の受け渡しだけを行い、走行の開始・AI の起動・設定の変更を受け付けない |
+| NX-INV-09 | dots / Duet の受け口は依頼の受け渡しだけを行い、走行の開始・AI の起動・設定の変更を受け付けない。(2026-12-19 に変更: 本人の入口の証拠がある MCP の指示は、司令塔を起動できる。設定の変更は受け付けない) |
 | NX-INV-10 | 残量の見積もりは計測と区別して扱い、閾値を 2 倍で当てる。Cc で残量を見られるのは管理者だけで、Cc は残量を保存しない |
 
 ## 8. Cc から移すもの・撤去するもの
@@ -261,9 +282,9 @@ Cc の [標準クラウドへの委託条件](../feature/cloud-work-eligibility.
 | 段階 | 中身 | 完了の条件 |
 |---|---|---|
 | X0 | この設計の合意。Nexus (`Nx`) のリポジトリ (既にある。非公開) を Revisor・PROJECT-CODES に登録。Lictor・Excubitor は動くものができる X1 で | 持ち主がこの設計を承認する (済み) |
-| X1 | Nexus の骨格 (C++、第 6.5 章): CMake と Lapilli のサブモジュール、ctest。Actio の個人タスクの取得、残量の読み取り、走行の DB。Revisor の審査を `git diff --check` から「ビルド + ctest」(`scripts\verify.cmd`) へ切り替える | 個人タスクの一覧と残量が読め、ctest が通る |
+| X1 | Nexus の骨格 (C++、第 6.5 章): CMake と Lapilli のサブモジュール (2026-12-19 に変更: FetchContent)、ctest。Actio の個人タスクの取得、残量の読み取り、走行の DB。Revisor の審査を `git diff --check` から「ビルド + ctest」(`scripts\verify.cmd`) へ切り替える | 個人タスクの一覧と残量が読め、ctest が通る |
 | X2 | 解析と確認・実装の起動 (ローカルだけ)。Cc への観測とカード | スタンピードを ON にして、個人タスク 1 件が PR まで進む |
-| X3 | dots / Duet の受け口 (dots は Nexus 専用の公開パス) | クラウド適格のタスクが dots / Duet に渡り、結果が戻る |
+| X3 | dots / Duet の受け口 (dots は Nexus 専用の公開パス)。(2026-12-19 に変更: MCP の口と司令塔の起動。冒頭の表) | クラウド適格のタスクが dots / Duet に渡り、結果が戻る |
 | X4 | Cc からの撤去 (第 8 章) | Cc の src に個人契約で AI を起動する経路が無い |
 
 X4 は X2 が動いてから行う。それまで Cc のオートループは今のまま止まっている (T9a で個人契約の無人起動を断っているため)。

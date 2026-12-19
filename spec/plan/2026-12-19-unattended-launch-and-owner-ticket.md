@@ -10,6 +10,8 @@ related:
   - feature/agent-instructions-bridge.md
   - feature/request-desk.md
   - plan/2026-11-24-control-session-to-dots.md
+  - plan/2026-12-14-nexus-split.md
+  - plan/tasks/2026-12-19-nexus-missing-parts.md
 updated: 2026-12-19
 ---
 
@@ -124,7 +126,7 @@ flowchart LR
 
 ### 今の状態との差
 
-- Nexus にはタスクランナー (`nexus-runner`、C++) がある。リポジトリ `LUDIARS/Nexus` の枝 `feat/runner` にあり、2026-12-16 のビルドが本社 PC の `Nexus/` に置いてある。管制 (Concordia) から作業の貸出を WebSocket で受け取り、組織の API キーで `claude -p` を動かして結果を返す (Nexus の `spec/feature/runner.md`)。
+- Nexus にはタスクランナー (`nexus-runner`、C++) がある。リポジトリ `LUDIARS/Nexus` の枝 `feat/runner` にあり、2026-12-16 のビルドが本社 PC の `Nexus/` に置いてある。2026-12-19 にレビューし、main に重ねた形でビルドとテスト 6 本が通ることを確かめた。main への取り込みは未了 (Revisor の規則で枝を GitHub へ送れず、手元の `main` が origin と別の履歴のため)。管制 (Concordia) から作業の貸出を WebSocket で受け取り、組織の API キーで `claude -p` を動かして結果を返す (Nexus の `spec/feature/runner.md`)。
 - ランナーが今できないこと (同じ仕様書の「まだ無いもの」): MCP の口、Delegation・Lictor の子セッションの起動、codex の実行。個人契約の貸出は断る (組織キーだけ)。
 - 2026-12-19 に本社 PC で確かめた範囲では、`nexus-runner` のプロセスは動いていない。Excubitor への登録は下書きで、無効 (`disabled: true`) になっている。貸出を配る Concordia の側 (SPEC-FED-TASK-ASSIGN) は枝 `feat/federation-task-assignment` にあり、main に入っていない。別の PC で動いているかは確かめていない。
 - 司令塔 (Claude・Neon の対話セッション) と委託の起動は、今も Concordia の中にある (`/v1/admin/spawn-session`、委託、連合)。
@@ -141,7 +143,7 @@ Nexus のランナーに、MCP の口と子セッション (司令塔) の起動
 
 ### 2026-12-14 の計画から変わる点
 
-[Nexus の分離](2026-12-14-nexus-split.md) は「dots・Duet の受け口は依頼の受け渡しだけで、AI の起動を受け付けない」(NX-INV-09)、「走行の起点は持ち主の操作だけ。dots からは始められない」(NX-INV-04) としている。2026-12-19 の決定 (dots は人間の指示で司令塔を立てる、MCP でつなぐ) は、dots について NX-INV-09 を置き換える。NX-INV-04 は「dots のセッションと作業の開始は人間の指示で行われる」ので、持ち主の操作として読む。Nexus の設計書の書き換えは別に要る。
+[Nexus の分離](2026-12-14-nexus-split.md) は「dots・Duet の受け口は依頼の受け渡しだけで、AI の起動を受け付けない」(NX-INV-09)、「走行の起点は持ち主の操作だけ。dots からは始められない」(NX-INV-04) としている。2026-12-19 の決定 (dots は人間の指示で司令塔を立てる、MCP でつなぐ) は、dots について NX-INV-09 を置き換える。NX-INV-04 は「dots のセッションと作業の開始は人間の指示で行われる」ので、持ち主の操作として読む。Nexus の設計書には、変わる点の表を足した (2026-12-19)。Nexus の側の作業は [Nexus の作業指示](tasks/2026-12-19-nexus-missing-parts.md) にまとめた。
 
 ## 定義
 

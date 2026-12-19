@@ -154,4 +154,6 @@ export interface SessionsApiDeps {
   repoAgents?: import("../../control/succession/repo-agent-service.js").RepoAgentService;
   /** 本人の券 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 起動セッション ID を券へ記録する。 */
   ownerTickets?: Pick<import("../../personal-contract/owner-ticket-service.js").OwnerTicketService, "recordLaunchedSession">;
+  /** 起動の提案 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 起動セッション ID を提案へ紐付ける。 */
+  launchProposals?: Pick<import("../../launch-proposals/service.js").LaunchProposalsService, "recordLaunchedSession">;
 }

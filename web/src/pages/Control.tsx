@@ -5,6 +5,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AiQuotaOverlay } from "./control/AiQuotaOverlay.js";
 import { CardsPanel } from "./control/CardsPanel.js";
+import { LaunchProposalsPanel } from "./control/LaunchProposalsPanel.js";
 import { SessionsPanel } from "./control/SessionsPanel.js";
 import { SprintsPanel } from "./control/SprintsPanel.js";
 import { TasksPanel } from "./control/TasksPanel.js";
@@ -35,6 +36,7 @@ export function Control() {
     </div>
     {quotaOpen && <AiQuotaOverlay onClose={closeQuota} />}
     <SessionsPanel cards={openCards.data?.cards ?? []} cardError={openCards.error} cardsReconnecting={openCards.reconnecting} />
+    <LaunchProposalsPanel onChanged={openCards.reload} />
     <div className="grid gap-6 lg:grid-cols-2">
       <CardsPanel openCards={openCards} />
       <TasksPanel />

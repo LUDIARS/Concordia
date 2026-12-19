@@ -46,6 +46,8 @@ export interface ControlCardsRuntimeDeps {
   deskIssues?: () => Promise<DeskRequest[]>;
   /** active なセッションの id と metadata (人間待ちのカードの出所)。 */
   activeSessions: () => Promise<ReadonlyArray<{ id: string; metadata: string | null }>>;
+  /** 巡回の先頭で期限切れの起動提案 (pending → expired) を更新する任意フック。 */
+  expirePendingProposals?: () => Promise<number>;
   log: { info(message: string): void; warn(message: string): void };
 }
 
@@ -59,7 +61,15 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
   const humanCommands = createHumanCommandCards({
     repo, parse: deps.parseHumanCommands, now: Date.now, id: randomUUID, projectOf: deps.projectOf, webUrl: deps.webUrl, onChange, log: deps.log,
   });
-  const service = new ControlCardsService(repo, humanCommands, Date.now);
+  const hasLaunchProposal = async (sourceKey: string): Promise<boolean> => {
+    const row = await queryOne<{ id: string }>(
+      deps.db,
+      "SELECT id FROM launch_proposals WHERE source_key = ? LIMIT 1",
+      [sourceKey],
+    );
+    return row !== null;
+  };
+  const service = new ControlCardsService(repo, humanCommands, Date.now, hasLaunchProposal);
   const sources = createCardSources(deps.db, { projectOf: deps.projectOf, webUrl: deps.webUrl, activeSessions: deps.activeSessions,
     ...(deps.deskIssues ? { deskIssues: deps.deskIssues } : {}) });
   const triage = createTriageDispatch({
@@ -80,9 +90,16 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
     return row ? ENDED_STATUSES.has(row.status) : null;
   };
 
+  async function syncOnce(): Promise<void> {
+    await syncControlCards({ repo, sources, sessionEnded, ownership: () => readCardOwnership(deps.db), now: Date.now, id: randomUUID, onChange, log: deps.log });
+  }
+
   async function tick(): Promise<void> {
     if (!deps.isEnabled()) return;
-    await syncControlCards({ repo, sources, sessionEnded, ownership: () => readCardOwnership(deps.db), now: Date.now, id: randomUUID, onChange, log: deps.log });
+    if (deps.expirePendingProposals) {
+      try { await deps.expirePendingProposals(); } catch (error) { deps.log.warn(`launch proposals expire failed: ${String(error)}`); }
+    }
+    await syncOnce();
     try { await triage.tick(); } catch (error) { deps.log.warn(`card_triage dispatch failed: ${String(error)}`); }
     await runReminders({ repo, delivery, now: Date.now, isQuietHours: (ms) => isQuietHours(new Date(ms)), log: deps.log });
   }
@@ -101,6 +118,7 @@ export function createControlCardsRuntime(deps: ControlCardsRuntimeDeps) {
 
   return {
     service,
+    syncOnce,
     tick,
     start(intervalMs = CONTROL_CARDS_TICK_MS): void {
       loop?.stop();

@@ -43,6 +43,14 @@ import { createChildLogger } from "../shared/logger.js";
 import { personalContractDelegationGate, personalContractLaunchRefusal } from "../personal-contract/launch-origin.js";
 import { OwnerTicketService } from "../personal-contract/owner-ticket-service.js";
 import { OwnerTicketsRepo } from "../db/owner-tickets-repo.js";
+import { LaunchProposalsRepository } from "../launch-proposals/repository.js";
+import { LaunchProposalsService } from "../launch-proposals/service.js";
+import { OwnerTicketLaunchAdapter } from "../launch-proposals/owner-ticket-launch-adapter.js";
+import {
+  LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY,
+  normalizeExpireDays,
+} from "../launch-proposals/proposal-domain.js";
+import { createProjectResolver } from "../projects/project-resolver.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { sessionExemptFromInjectGate } from "../personal-contract/session-contract.js";
 import { openDbPort, closeDb, localSqlite } from "../db/index.js";
@@ -2553,6 +2561,8 @@ export async function startBackend(): Promise<BackendHandle> {
     log: { info: (message) => controlLog.info(message), warn: (message) => controlLog.warn(message) },
   });
   // Cc v5 の依頼窓口・管制カード・プランと進捗 (spec/plan/2026-11-24-control-session-to-dots.md)。
+  const ownerTickets = new OwnerTicketService(new OwnerTicketsRepo(dbPort));
+  let expirePendingProposalsHook: (() => Promise<number>) | null = null;
   const v5WebHost = readWebSsoConfig(process.env)?.publicHost;
   const v5 = createV5Runtime({
     dbPort,
@@ -2571,6 +2581,7 @@ export async function startBackend(): Promise<BackendHandle> {
     isCostBlocked,
     workspaceRoot: () => adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd,
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
+    expirePendingProposals: async () => (expirePendingProposalsHook ? await expirePendingProposalsHook() : 0),
     projectOf: async (sessionId) => (await controlRuntime.api.board()).find((row) => row.session_id === sessionId)?.project
       ?? await (async () => { const session = await repo.findSession(sessionId); return session ? projectCodesRepo.findByRepoPath(session.repo_path)?.code ?? null : null; })(),
     sessionDiscordUrl: async (sessionId) => {
@@ -2982,13 +2993,37 @@ export async function startBackend(): Promise<BackendHandle> {
     note: agentInstructions.note,
     log: createChildLogger("muse-playtest-relay"),
   });
+  const launchProposalsRepo = new LaunchProposalsRepository(dbPort);
+  const launchProposalsAdapter = new OwnerTicketLaunchAdapter({
+    ownerTickets,
+    resolveProjectCwd: (project) => {
+      const trimmed = project?.trim() || "";
+      if (trimmed) {
+        const byCode = projectCodesRepo.findByCode(trimmed);
+        if (byCode?.repo_path) return byCode.repo_path;
+        const resolved = createProjectResolver(projectCodesRepo.list()).targetFromText(trimmed);
+        if (resolved?.cwd) return resolved.cwd;
+      }
+      const root = (adminState.getWorkspaceRoot() || cfg.workspaceRoot || cfg.spawnDefaultCwd || "").trim();
+      return root || null;
+    },
+    writePrompt: (text) => delegationService.writeAdHocPrompt(text),
+  });
+  const launchProposals = new LaunchProposalsService({
+    store: launchProposalsRepo,
+    launchPort: launchProposalsAdapter,
+    expireDays: () => normalizeExpireDays(readMetaSetting(LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY)),
+    onProposalSettled: () => v5.cards.syncOnce(),
+  });
+  expirePendingProposalsHook = () => launchProposals.expirePending();
   const app = buildApp({
     adminActorToken,
     remoteCallerToken,
     orgBudgetAdmin: orgBudget.admin,
     consultBlocks,
     consultIntakeVouchers: new ConsultIntakeVouchersRepo(dbPort),
-    ownerTickets: new OwnerTicketService(new OwnerTicketsRepo(dbPort)),
+    ownerTickets,
+    launchProposals,
     orgKeyActiveSessions: () => orgKeyActiveSessions.activeByCompany(),
     internalActorToken,
     succession: successionRuntime.succession,

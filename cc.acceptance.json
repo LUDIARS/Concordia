@@ -6361,5 +6361,34 @@
     ,{"source":"src/api/owner-tickets.ts","tests":["src/api/owner-tickets.test.ts","tests/personal-contract-launch-routes.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
     ,{"source":"src/api/register-core.ts","tests":["src/api/owner-tickets.test.ts","tests/personal-contract-launch-routes.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
     ,{"source":"src/bootstrap/core.ts","tests":["src/api/owner-tickets.test.ts"],"contracts":["CC-UL-INV-05","CC-UL-INV-10"]}
+    ,{"source":"src/db/launch-proposals-migration.ts","tests":["src/db/launch-proposals-migration.test.ts","src/db/migration-ledger.test.ts","src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-10","CC-UL-INV-15"]}
+    ,{"source":"src/db/schema.ts","tests":["src/db/launch-proposals-migration.test.ts","src/db/migration-ledger.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-10"]}
+    ,{"source":"src/db/migration-ledger.ts","tests":["src/db/migration-ledger.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/db/postgres/baselines/concordia.ts","tests":["src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/launch-proposals/proposal-domain.ts","tests":["src/launch-proposals/proposal-domain.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-15"]}
+    ,{"source":"src/launch-proposals/commander-prompt.ts","tests":["src/launch-proposals/commander-prompt.test.ts"],"contracts":["CC-UL-INV-15","CC-UL-INV-16","CC-UL-INV-17"]}
+    ,{"source":"src/launch-proposals/launch-port.ts","tests":["src/launch-proposals/service.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-05"]}
+    ,{"source":"src/launch-proposals/owner-ticket-launch-adapter.ts","tests":["src/launch-proposals/service.test.ts","src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-05"]}
+    ,{"source":"src/launch-proposals/repository.ts","tests":["src/launch-proposals/service.test.ts","src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-10"]}
+    ,{"source":"src/launch-proposals/service.ts","tests":["src/launch-proposals/service.test.ts","src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-05","CC-UL-INV-10","CC-UL-INV-15"]}
+    ,{"source":"src/launch-proposals/ontime-runtime.ts","tests":["src/launch-proposals/proposal-domain.test.ts"],"contracts":["CC-UL-INV-15"]}
+    ,{"source":"src/control-cards/card-domain.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/policies.test.ts"],"contracts":["CC-V5-INV-02"]}
+    ,{"source":"src/control-cards/card-discard-policy.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/policies.test.ts"],"contracts":["CC-V5-INV-08"]}
+    ,{"source":"src/control-cards/card-sync-policy.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/policies.test.ts"],"contracts":["CC-V5-INV-02","CC-V5-INV-03"]}
+    ,{"source":"src/control-cards/sources.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-V5-INV-02","CC-V5-INV-03"]}
+    ,{"source":"src/control-cards/service.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-V5-INV-02"]}
+    ,{"source":"src/control-cards/runtime.ts","tests":["src/control-cards/launch-proposals-cards.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-V5-INV-02","CC-V5-INV-03"]}
+    ,{"source":"src/control/pending-delegation-spawns.ts","tests":["src/api/launch-proposals.test.ts","src/launch-proposals/service.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/sessions/shared.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-05"]}
+    ,{"source":"src/api/sessions/deps.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/sessions/lifecycle.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04"]}
+    ,{"source":"src/api/launch-proposals.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-04","CC-UL-INV-08","CC-UL-INV-10","CC-UL-INV-15"]}
+    ,{"source":"src/api/register-core.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-08"]}
+    ,{"source":"src/bootstrap/v5-desk-cards.ts","tests":["src/control-cards/launch-proposals-cards.test.ts"],"contracts":["CC-V5-INV-02"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/api/launch-proposals.test.ts"],"contracts":["CC-UL-INV-08","CC-UL-INV-10"]}
+    ,{"source":"src/config/settings/definitions/session.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":["CC-UL-INV-10"]}
+    ,{"source":"web/src/pages/control/controlApi.ts","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx","web/src/pages/Control.test.tsx"],"contracts":["CC-UL-INV-08"]}
+    ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-15"]}
+    ,{"source":"web/src/pages/Control.tsx","tests":["web/src/pages/Control.test.tsx","web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08"]}
   ]
 }

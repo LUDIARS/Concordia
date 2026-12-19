@@ -12,6 +12,7 @@ import { DEFAULT_ZOMBIE_GRACE_MS } from "../../../delegation/zombie-run-detect.j
 import { DEFAULT_PARENT_QUESTION_ESCALATION_SEC } from "../../../delegation/coordination.js";
 import { DEFAULT_AUTO_LOOP_LIMIT } from "../../../auto-loop/policy.js";
 import { DEFAULT_REGRESSION_DAYS, DEFAULT_REGRESSION_RUNS } from "../../../auto-loop/regression-policy.js";
+import { DEFAULT_PROPOSAL_EXPIRE_DAYS, LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY } from "../../../launch-proposals/proposal-domain.js";
 
 /** env のみ・整数・表示専用の定型項目を作る (定義の反復を減らすためのローカル helper)。 */
 function envInteger(
@@ -342,6 +343,19 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     dbKey: "admin.control_cards_dots_triage_enabled",
     defaultValue: true,
     editable: true,
+  },
+  {
+    key: "launch_proposals.expire_days",
+    section: "session",
+    label: "起動の提案の有効期限 (日)",
+    description:
+      "pending のまま放置された起動の提案 (launch_proposals) を expired にするまでの日数 (既定 7 日、1〜90 日)。",
+    kind: "integer",
+    envName: null,
+    dbKey: LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY,
+    defaultValue: DEFAULT_PROPOSAL_EXPIRE_DAYS,
+    editable: true,
+    minValue: 1,
   },
   {
     key: "control_session.dots_report_enabled",

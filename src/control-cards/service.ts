@@ -9,6 +9,7 @@ import { CARD_SUMMARY_MAX_CHARS, clipText, type CardState, type CardTriagePatch,
 import type { HumanCommandCards } from "./human-command-cards.js";
 import { humanCommandSourceKey } from "./human-command-cards.js";
 import type { ControlCardsRepository, ReminderRecord } from "./repository.js";
+import type { Awaitable } from "../shared/awaitable.js";
 
 export type HumanCardUpdate =
   | { kind: "updated"; card: ControlCard }
@@ -21,6 +22,7 @@ export class ControlCardsService {
     private readonly repo: ControlCardsRepository,
     private readonly humanCommands: HumanCommandCards,
     private readonly now: () => number,
+    private readonly hasLaunchProposal?: (sourceKey: string) => Awaitable<boolean>,
   ) {}
 
   async list(state: CardState | null, limit = 100): Promise<ControlCard[]> {
@@ -77,6 +79,11 @@ export class ControlCardsService {
     if (!card) return { kind: "not_found" };
     if (card.state !== "open") return { kind: "closed" };
     if (card.source_kind === "kaizen-proposal") {
+      // 提案行 (launch_proposals) を持つカイゼンカードは実装カード側から解決する (CC-V5-INV-02)。
+      // 提案行を持たない従来のカイゼンカードは今までどおり「済み」で閉じられる。
+      if (this.hasLaunchProposal && await this.hasLaunchProposal(card.source_key)) {
+        return { kind: "not_owned" };
+      }
       const closed = await this.repo.close(id, `human:${clipText(actor, 100)}`, this.now()) ? await this.repo.find(id) : null;
       return closed ? { kind: "updated", card: closed } : { kind: "closed" };
     }

@@ -76,6 +76,13 @@ import { ConsultRequesterBlocksRepo } from "../../src/db/consult-requester-block
 import { ConsultIntakeVouchersRepo } from "../../src/db/consult-intake-repo.js";
 import { OwnerTicketsRepo } from "../../src/db/owner-tickets-repo.js";
 import { OwnerTicketService } from "../../src/personal-contract/owner-ticket-service.js";
+import { LaunchProposalsRepository } from "../../src/launch-proposals/repository.js";
+import { LaunchProposalsService } from "../../src/launch-proposals/service.js";
+import { OwnerTicketLaunchAdapter } from "../../src/launch-proposals/owner-ticket-launch-adapter.js";
+import type { ProposalLaunchPort } from "../../src/launch-proposals/launch-port.js";
+import { createProjectResolver } from "../../src/projects/project-resolver.js";
+import { writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { VendorUserIdKey } from "../../src/org-budget/vendor-user-id.js";
 
 /** makeTestApp が既定で設定する管理トークン (src/admin/admin-actor.ts)。 */
@@ -132,6 +139,9 @@ export interface TestAppOptions {
   repoAgents?: AppDeps["repoAgents"];
   /** 本人の券サービス。 未指定ならテスト DB の port で生成する。 */
   ownerTickets?: OwnerTicketService;
+  /** 起動の提案サービス (または単一の起動口)。 未指定ならテスト DB の port + OwnerTicketLaunchAdapter で生成する。 */
+  launchProposals?: LaunchProposalsService;
+  proposalLaunchPort?: ProposalLaunchPort;
 }
 
 export interface TestAppEnv {
@@ -180,6 +190,8 @@ export interface TestAppEnv {
   logsDir: string;
   ownerTicketsRepo: OwnerTicketsRepo;
   ownerTickets: OwnerTicketService;
+  launchProposalsRepo: LaunchProposalsRepository;
+  launchProposals: LaunchProposalsService;
 }
 
 export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv> {
@@ -250,6 +262,31 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   // 副作用の隔離: logsDir / spawn token / delegation prompt を全て tmpdir に向ける。
   const logsDir = makeTestDir("concordia-test-logs-");
 
+  const launchProposalsRepo = new LaunchProposalsRepository(port);
+  const proposalLaunchPort = opts.proposalLaunchPort ?? new OwnerTicketLaunchAdapter({
+    ownerTickets,
+    resolveProjectCwd: (project) => {
+      const trimmed = project?.trim() || "";
+      if (trimmed) {
+        const byCode = projectCodes.findByCode(trimmed);
+        if (byCode?.repo_path) return byCode.repo_path;
+        const resolved = createProjectResolver(projectCodes.list()).targetFromText(trimmed);
+        if (resolved?.cwd) return resolved.cwd;
+      }
+      return logsDir;
+    },
+    writePrompt: async (text) => {
+      const promptPath = join(logsDir, `launch-proposal-${randomUUID()}.md`);
+      await writeFile(promptPath, text, "utf8");
+      return promptPath;
+    },
+    spawn: opts.sessionSpawn ?? (() => ({ ok: true, pid: null, command: [] })),
+  });
+  const launchProposals = opts.launchProposals ?? new LaunchProposalsService({
+    store: launchProposalsRepo,
+    launchPort: proposalLaunchPort,
+  });
+
   const delegationService = new DelegationService({ refuseLaunch: () => null,
     repo: delegation,
     promptsDir: join(logsDir, "delegation-prompts"),
@@ -312,6 +349,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     lineWebhook: opts.lineWebhook ?? null,
     repoAgents: opts.repoAgents,
     ownerTickets,
+    launchProposals,
     inboxItems: () => inboxItems(testDbPort(db)),
     sweeperRunOnce: async () => {},
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
@@ -338,6 +376,8 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     processManager, config, logsDir,
     ownerTicketsRepo,
     ownerTickets,
+    launchProposalsRepo,
+    launchProposals,
   };
 }
 

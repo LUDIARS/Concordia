@@ -18,6 +18,9 @@ export const SESSIONLESS_JUDGMENT_SOURCES: ReadonlySet<CardSourceKind> = new Set
   "management-waiting-human",
   "director-blocked",
   "github-issue-approval",
+  "kaizen-proposal",
+  "agent-proposal",
+  "owner-task",
 ]);
 
 /** 持ち主の判定に使う材料 (巡回ごとに 1 回読む)。 */

@@ -41,6 +41,15 @@
       "pathPattern": "(^|/)src/api/owner-tickets(\\.test)?\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/launch-proposals/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/db/launch-proposals-migration(\\.test)?\\.ts$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/launch-proposals(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/role/[^/]+$"
     },
     {

@@ -3,8 +3,53 @@
  * 画面は表示だけを持ち、ここで fetch する。
  */
 
-import { sendWithAdminToken } from "../../lib/admin-token.js";
+import { adminTokenHeaders, sendWithAdminToken } from "../../lib/admin-token.js";
 import { ownerClaudeHeaders } from "../../lib/owner-claude-view.js";
+
+export type LaunchProposalKind = "owner-task" | "kaizen-fix" | "agent-request";
+export type LaunchProposalState = "pending" | "approved" | "launched" | "launch_failed" | "dismissed" | "expired";
+export type LaunchStage = "design" | "implement" | "refute";
+export type LaunchCommander = "claude" | "neon";
+export type LaunchTarget = "hq-pc";
+
+export interface LaunchProposalView {
+  id: string;
+  kind: LaunchProposalKind;
+  source_key: string;
+  project: string | null;
+  title: string;
+  body: string;
+  task_reference: string | null;
+  preferred_target: string | null;
+  origin_ref: string | null;
+  issuer: string | null;
+  state: LaunchProposalState;
+  selected_stages: LaunchStage[] | null;
+  selected_commander: LaunchCommander | null;
+  selected_target: LaunchTarget | null;
+  run_note: string | null;
+  ticket_id: string | null;
+  launched_session_id: string | null;
+  launch_error: string | null;
+  dismiss_reason: string | null;
+  created_at: number;
+  updated_at: number;
+  expires_at: number;
+}
+
+export interface LaunchProposalList {
+  proposals: LaunchProposalView[];
+  limit: number;
+  offset: number;
+}
+
+export interface RunLaunchProposalResponse {
+  proposal: LaunchProposalView;
+  launched: boolean;
+  replayed: boolean;
+  launch_origin?: string;
+  spawn_id?: string;
+}
 
 export interface DeskRequestView {
   id: string;
@@ -151,4 +196,25 @@ export const controlApi = {
   updateCard: (id: string, patch: Record<string, unknown>) => call<{ card: ControlCardView }>(`/v1/control/cards/${encodeURIComponent(id)}`, { method: "PATCH", body: patch }),
   sessions: (signal?: AbortSignal) => call<{ items: SessionProgressRow[] }>("/v1/control/sessions", { signal }),
   sprints: (signal?: AbortSignal) => call<{ sprints: SprintView[] }>("/v1/control/sprints", { signal }),
+  launchProposals: (signal?: AbortSignal, options?: { promptToken?: boolean }) =>
+    call<LaunchProposalList>("/v1/launch-proposals", {
+      signal,
+      cache: "no-store",
+      ...(options?.promptToken ? { adminToken: true } : { headers: adminTokenHeaders() }),
+    }),
+  runLaunchProposal: (
+    id: string,
+    input: { stages: LaunchStage[]; commander: LaunchCommander; note?: string; request_id?: string; target?: LaunchTarget },
+  ) =>
+    call<RunLaunchProposalResponse>(`/v1/launch-proposals/${encodeURIComponent(id)}/run`, {
+      method: "POST",
+      body: input,
+      adminToken: true,
+    }),
+  dismissLaunchProposal: (id: string, reason?: string) =>
+    call<{ proposal: LaunchProposalView }>(`/v1/launch-proposals/${encodeURIComponent(id)}/dismiss`, {
+      method: "POST",
+      body: reason?.trim() ? { reason: reason.trim() } : {},
+      adminToken: true,
+    }),
 };

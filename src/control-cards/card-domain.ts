@@ -17,6 +17,8 @@ export const CARD_SOURCE_KINDS = [
   "management-waiting-human",
   "session-unresponsive",
   "kaizen-proposal",
+  "agent-proposal",
+  "owner-task",
   "desk-project-selection",
   "desk-routing-issue",
 ] as const;
@@ -43,13 +45,16 @@ export const CARD_KIND_OF: Record<CardSourceKind, CardKind> = {
   "management-waiting-human": "human_judgment",
   "session-unresponsive": "human_action",
   "kaizen-proposal": "human_judgment",
+  "agent-proposal": "human_judgment",
+  "owner-task": "human_judgment",
   "desk-project-selection": "human_judgment",
   "desk-routing-issue": "human_action",
 };
 
 /**
- * 人間依頼とカイゼンの判断はカードが解決状態の正本になる。
- * これ以外はカード側から閉じない (CC-V5-INV-02 / 03)。
+ * 人間依頼と、提案行 (`launch_proposals`) を持たない従来のカイゼン判断はカードが解決状態の正本になる。
+ * 提案行を持つ `kaizen-proposal` および `agent-proposal` / `owner-task` は提案が pending を抜けたら
+ * カード同期で閉じる (CC-V5-INV-02 / 03)。
  */
 export const CARD_OWNED_SOURCES: ReadonlySet<CardSourceKind> = new Set(["human-command", "kaizen-proposal"]);
 

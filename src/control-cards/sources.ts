@@ -21,6 +21,17 @@ import type { CardSourceItem, CardSourceKind } from "./card-domain.js";
 import type { SourceReading } from "./card-sync-policy.js";
 import { normalizeHumanAction } from "./human-action.js";
 import type { Awaitable } from "../shared/awaitable.js";
+import type { LaunchProposalKind } from "../launch-proposals/proposal-domain.js";
+
+const PROPOSAL_SOURCE_MAPPINGS: ReadonlyArray<readonly [LaunchProposalKind, CardSourceKind]> = [
+  ["owner-task", "owner-task"],
+  ["kaizen-fix", "kaizen-proposal"],
+  ["agent-request", "agent-proposal"],
+];
+
+const PROPOSAL_HUMAN_ACTION = "実装カードで工程を選んで実行または見送りする";
+
+type ReaderOutput = CardSourceItem[] | { items: CardSourceItem[]; resolvedKeys?: ReadonlySet<string> };
 
 export interface CardSourcePorts {
   /** セッションのプロジェクト (project code)。分からなければ null。 */
@@ -50,7 +61,7 @@ export function createCardSources(db: DbQueryable, ports: CardSourcePorts) {
     link: ports.webUrl(inboxLink(item)),
   })));
 
-  const readers: Array<[CardSourceKind, () => Awaitable<CardSourceItem[]>]> = [
+  const readers: Array<[CardSourceKind, () => Awaitable<ReaderOutput>]> = [
     ["ask-card", fromInbox("ask-card", () => askCardItems(db))],
     ["inquiry-ask-human", fromInbox("inquiry-ask-human", () => inquiryAskHumanItems(db))],
     ["director-blocked", fromInbox("director-blocked", () => directorBlockedItems(db))],
@@ -93,6 +104,39 @@ export function createCardSources(db: DbQueryable, ports: CardSourcePorts) {
         session_id: row.session_id, project: row.project, link: ports.webUrl(`/sessions/${row.session_id}`),
       }))],
   ];
+  for (const [proposalKind, cardKind] of PROPOSAL_SOURCE_MAPPINGS) {
+    readers.push([cardKind, async () => {
+      const rows = await db.query<{
+        source_key: string;
+        project: string | null;
+        title: string;
+        state: string;
+        created_at: number | string;
+      }>(
+        "SELECT source_key, project, title, state, created_at FROM launch_proposals WHERE kind = ? ORDER BY created_at ASC",
+        [proposalKind],
+      );
+      const items: CardSourceItem[] = [];
+      const resolvedKeys = new Set<string>();
+      for (const row of rows) {
+        if (row.state === "pending") {
+          items.push({
+            source_kind: cardKind,
+            source_key: row.source_key,
+            summary: row.title,
+            human_action: PROPOSAL_HUMAN_ACTION,
+            raised_at: Number(row.created_at),
+            session_id: null,
+            project: row.project,
+            link: ports.webUrl("/control"),
+          });
+        } else {
+          resolvedKeys.add(row.source_key);
+        }
+      }
+      return { items, resolvedKeys };
+    }]);
+  }
   if (ports.deskIssues) {
     const readIssues = ports.deskIssues;
     for (const kind of ["desk-project-selection", "desk-routing-issue"] as const) {
@@ -111,7 +155,12 @@ export function createCardSources(db: DbQueryable, ports: CardSourcePorts) {
       const readings: SourceReading[] = [];
       for (const [kind, read] of readers) {
         try {
-          readings.push({ kind, readable: true, items: await read() });
+          const out = await read();
+          if (Array.isArray(out)) {
+            readings.push({ kind, readable: true, items: out });
+          } else {
+            readings.push({ kind, readable: true, items: out.items, ...(out.resolvedKeys ? { resolvedKeys: out.resolvedKeys } : {}) });
+          }
         } catch (error) {
           readings.push({ kind, readable: false, error: error instanceof Error ? error.message : String(error) });
         }

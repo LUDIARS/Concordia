@@ -54,6 +54,8 @@ export interface V5Deps {
   taskStore: Pick<TaskStore, "read" | "readReference">;
   deskRouting: DeskRoutingRuntimeDeps;
   sprints: SprintDialoguesRepository;
+  /** 巡回の先頭で期限切れの起動提案 (pending → expired) を更新する任意フック。 */
+  expirePendingProposals?: () => Promise<number>;
   log: { info(message: string): void; warn(message: string): void };
 }
 
@@ -100,6 +102,7 @@ export function createV5Runtime(deps: V5Deps): V5Runtime {
     parseHumanCommands: deps.parseHumanCommands,
     deskIssues: () => desk.service.repo.routingIssues(),
     activeSessions: () => deps.sessions.findAllActive(),
+    ...(deps.expirePendingProposals ? { expirePendingProposals: deps.expirePendingProposals } : {}),
     log: deps.log,
   });
   const sessionLinks = async (sessionId: string) => ({ discord: await deps.sessionDiscordUrl(sessionId), web: webUrl(`/sessions/${sessionId}`) });

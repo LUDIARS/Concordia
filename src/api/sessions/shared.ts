@@ -2,6 +2,7 @@ import { CONSULT_API_METADATA_KEY } from "../../consultation/api/consult-api-ses
 import { LAUNCH_ORIGIN_METADATA_KEY } from "../../personal-contract/launch-origin.js";
 import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { LAUNCH_PROPOSAL_ID_METADATA_KEY } from "../../launch-proposals/proposal-domain.js";
+import { OWNER_ENTRY_METADATA_KEY } from "../../owner-widget-entry/owner-entry-policy.js";
 import { SESSION_ACCOUNT_METADATA_KEY } from "../../conversation-hold/hold-policy.js";
 import { z } from "zod";
 import type { SessionRow } from "../../shared/types.js";
@@ -68,6 +69,7 @@ const WritableMetadataSchema = z.record(z.unknown()).refine(
     && !Object.prototype.hasOwnProperty.call(metadata, LAUNCH_ORIGIN_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, OWNER_TICKET_ID_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, LAUNCH_PROPOSAL_ID_METADATA_KEY)
+    && !Object.prototype.hasOwnProperty.call(metadata, OWNER_ENTRY_METADATA_KEY)
     && !Object.prototype.hasOwnProperty.call(metadata, SESSION_ACCOUNT_METADATA_KEY),
   "protected session metadata must use its dedicated API",
 );

@@ -80,6 +80,10 @@ import { LaunchProposalsRepository } from "../../src/launch-proposals/repository
 import { LaunchProposalsService } from "../../src/launch-proposals/service.js";
 import { OwnerTicketLaunchAdapter } from "../../src/launch-proposals/owner-ticket-launch-adapter.js";
 import type { ProposalLaunchPort } from "../../src/launch-proposals/launch-port.js";
+import { OwnerDeviceKeysRepository } from "../../src/owner-widget-entry/device-key-repo.js";
+import { OwnerDeviceKeysService } from "../../src/owner-widget-entry/device-key-service.js";
+import { OwnerEntryReceiptsRepository, type OwnerEntryReceiptsStore } from "../../src/owner-widget-entry/receipts-repo.js";
+import type { TaskStore } from "../../src/taskflow/store.js";
 import { createProjectResolver } from "../../src/projects/project-resolver.js";
 import { writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -95,6 +99,9 @@ export const TEST_INTERNAL_HEADERS = { "x-concordia-internal-token": TEST_INTERN
 /** 本人のリモート MCP が起動に付けるトークン (テスト用)。 */
 export const TEST_REMOTE_CALLER_TOKEN = "test-remote-caller-token-0123456789abcdef";
 export const TEST_REMOTE_CALLER_HEADERS = { "x-concordia-remote-caller": TEST_REMOTE_CALLER_TOKEN } as const;
+/** 本人のウィジェットブリッジが付けるトークン (テスト用に実行時生成)。 */
+export const TEST_WIDGET_CALLER_TOKEN = ["widget", "caller", "test", randomUUID().replace(/-/g, "")].join("-");
+export const TEST_WIDGET_CALLER_HEADERS = { "x-concordia-widget-caller": TEST_WIDGET_CALLER_TOKEN } as const;
 
 export interface TestAppOptions {
   /** 管理トークン。 省略時は TEST_ADMIN_TOKEN、 null で未設定 (fail-closed) を再現する。 */
@@ -103,6 +110,8 @@ export interface TestAppOptions {
   internalActorToken?: string | null;
   /** リモート呼び出し元トークン。 省略時は TEST_REMOTE_CALLER_TOKEN、 null で未設定を再現する。 */
   remoteCallerToken?: string | null;
+  /** ウィジェット呼び出し元トークン。 省略時は TEST_WIDGET_CALLER_TOKEN、 null で未設定を再現する。 */
+  widgetCallerToken?: string | null;
   /** 持ち主の判定器 (起動の起点の判定に使う)。 省略時は持ち主なし。 */
   inputAuthority?: import("../../src/staff/owner-principal.js").InputAuthorityResolver;
   /** 事前に seed 済みの DB を共有する場合に指定 (省略時は makeTestDb)。 */
@@ -142,6 +151,12 @@ export interface TestAppOptions {
   /** 起動の提案サービス (または単一の起動口)。 未指定ならテスト DB の port + OwnerTicketLaunchAdapter で生成する。 */
   launchProposals?: LaunchProposalsService;
   proposalLaunchPort?: ProposalLaunchPort;
+  /** 端末の鍵サービス。 未指定ならテスト DB の port で生成する。 */
+  ownerDeviceKeys?: OwnerDeviceKeysService;
+  /** 本人の入口べき等記録ストア。 未指定ならテスト DB の port で生成する。 */
+  ownerEntryReceipts?: OwnerEntryReceiptsStore;
+  /** Actio タスクストア差し替え (テスト用)。 */
+  taskStore?: TaskStore;
 }
 
 export interface TestAppEnv {
@@ -192,6 +207,9 @@ export interface TestAppEnv {
   ownerTickets: OwnerTicketService;
   launchProposalsRepo: LaunchProposalsRepository;
   launchProposals: LaunchProposalsService;
+  ownerDeviceKeysRepo: OwnerDeviceKeysRepository;
+  ownerDeviceKeys: OwnerDeviceKeysService;
+  ownerEntryReceipts: OwnerEntryReceiptsStore;
 }
 
 export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv> {
@@ -257,7 +275,7 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const taskflowState = new TaskflowStateStore(testDbPort(db));
   const fallbackTasks = new CcTaskRepository(testDbPort(db));
   // API テストは実ワークスペースを走査しない。空 root resolver で taskflow I/O を隔離する。
-  const taskStore = new TaskMdStore(() => [], undefined, taskflowState);
+  const taskStore = opts.taskStore ?? new TaskMdStore(() => [], undefined, taskflowState);
 
   // 副作用の隔離: logsDir / spawn token / delegation prompt を全て tmpdir に向ける。
   const logsDir = makeTestDir("concordia-test-logs-");
@@ -286,6 +304,9 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     store: launchProposalsRepo,
     launchPort: proposalLaunchPort,
   });
+  const ownerDeviceKeysRepo = new OwnerDeviceKeysRepository(port);
+  const ownerDeviceKeys = opts.ownerDeviceKeys ?? new OwnerDeviceKeysService({ store: ownerDeviceKeysRepo });
+  const ownerEntryReceipts = opts.ownerEntryReceipts ?? new OwnerEntryReceiptsRepository(port);
 
   const delegationService = new DelegationService({ refuseLaunch: () => null,
     repo: delegation,
@@ -350,12 +371,15 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     repoAgents: opts.repoAgents,
     ownerTickets,
     launchProposals,
+    ownerDeviceKeys,
+    ownerEntryReceipts,
     inboxItems: () => inboxItems(testDbPort(db)),
     sweeperRunOnce: async () => {},
     adminActorToken: opts.adminActorToken === undefined ? TEST_ADMIN_TOKEN : opts.adminActorToken,
     inputAuthority: opts.inputAuthority,
     internalActorToken: opts.internalActorToken === undefined ? TEST_INTERNAL_TOKEN : opts.internalActorToken,
     remoteCallerToken: opts.remoteCallerToken === undefined ? TEST_REMOTE_CALLER_TOKEN : opts.remoteCallerToken,
+    widgetCallerToken: opts.widgetCallerToken === undefined ? TEST_WIDGET_CALLER_TOKEN : opts.widgetCallerToken,
     toolPath: "/abs/tools/concordia-hook.mjs",
     publicUrl: "http://127.0.0.1:11111",
     chatRoutes: opts.chatRoutes === false ? null : undefined,
@@ -378,6 +402,9 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
     ownerTickets,
     launchProposalsRepo,
     launchProposals,
+    ownerDeviceKeysRepo,
+    ownerDeviceKeys,
+    ownerEntryReceipts,
   };
 }
 

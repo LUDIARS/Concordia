@@ -51,6 +51,23 @@ export interface RunLaunchProposalResponse {
   spawn_id?: string;
 }
 
+export interface OwnerDeviceKeyView {
+  id: string;
+  name: string;
+  issued_at: number;
+  revoked_at: number | null;
+  last_used_at: number | null;
+}
+
+export interface OwnerDeviceKeyList {
+  keys: OwnerDeviceKeyView[];
+}
+
+export interface IssueOwnerDeviceKeyResponse {
+  key: OwnerDeviceKeyView;
+  device_key: string;
+}
+
 export interface DeskRequestView {
   id: string;
   request_key: string;
@@ -216,5 +233,25 @@ export const controlApi = {
       method: "POST",
       body: reason?.trim() ? { reason: reason.trim() } : {},
       adminToken: true,
+    }),
+  ownerDeviceKeys: (signal?: AbortSignal, options?: { promptToken?: boolean }) =>
+    call<OwnerDeviceKeyList>("/v1/owner-device-keys", {
+      signal,
+      cache: "no-store",
+      ...(options?.promptToken ? { adminToken: true } : { headers: adminTokenHeaders() }),
+    }),
+  issueOwnerDeviceKey: (name: string) =>
+    call<IssueOwnerDeviceKeyResponse>("/v1/owner-device-keys", {
+      method: "POST",
+      body: { name },
+      adminToken: true,
+      cache: "no-store",
+    }),
+  revokeOwnerDeviceKey: (id: string) =>
+    call<{ key: OwnerDeviceKeyView }>(`/v1/owner-device-keys/${encodeURIComponent(id)}/revoke`, {
+      method: "POST",
+      body: {},
+      adminToken: true,
+      cache: "no-store",
     }),
 };

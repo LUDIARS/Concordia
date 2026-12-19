@@ -4,6 +4,7 @@ import { launchRefusalResponse, requestLaunchOrigin } from "../launch-origin-req
 import { LAUNCH_ORIGIN_METADATA_KEY, personalContractLaunchRefusal } from "../../personal-contract/launch-origin.js";
 import { OWNER_TICKET_ID_METADATA_KEY } from "../../personal-contract/owner-ticket.js";
 import { LAUNCH_PROPOSAL_ID_METADATA_KEY } from "../../launch-proposals/proposal-domain.js";
+import { OWNER_ENTRY_METADATA_KEY } from "../../owner-widget-entry/owner-entry-policy.js";
 import { pathExists } from "../../shared/fs-async.js";
 import type { ProcessManager } from "../../processes/manager.js";
 import type { DelegationRunRow } from "../../db/delegation-repo.js";
@@ -172,6 +173,7 @@ export function registerLifecycleRoutes(app: Hono, deps: SessionsApiDeps): void 
       if (claimed?.launchOrigin) meta[LAUNCH_ORIGIN_METADATA_KEY] = claimed.launchOrigin;
       if (claimed?.ownerTicketId) meta[OWNER_TICKET_ID_METADATA_KEY] = claimed.ownerTicketId;
       if (claimed?.launchProposalId) meta[LAUNCH_PROPOSAL_ID_METADATA_KEY] = claimed.launchProposalId;
+      if (claimed?.ownerEntry) meta[OWNER_ENTRY_METADATA_KEY] = claimed.ownerEntry;
       const delegationRunId = resolveDelegationRunIdForSession({
         metadataRunId: meta.delegation_run_id,
         pendingRunId: claimed?.runId ?? null,

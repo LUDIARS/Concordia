@@ -11,7 +11,7 @@
 
 import type { DbTransaction } from "../db/port/types.js";
 import type { LaunchOrigin } from "../personal-contract/launch-origin.js";
-import type { OwnerTicketEvidence } from "../personal-contract/owner-ticket.js";
+import type { OwnerTicketEvidence, OwnerTicketIssuedVia } from "../personal-contract/owner-ticket.js";
 import type {
   LaunchCommander,
   LaunchProposalKind,
@@ -23,6 +23,7 @@ export interface IssueProposalTicketInput {
   readonly proposalKind: LaunchProposalKind;
   readonly requestId: string;
   readonly issuedBy: string;
+  readonly issuedVia?: OwnerTicketIssuedVia;
   readonly evidence: OwnerTicketEvidence;
   readonly project: string | null;
   readonly nowMs: number;
@@ -41,6 +42,7 @@ export interface LaunchCommanderInput {
   readonly project: string | null;
   readonly title: string;
   readonly prompt: string;
+  readonly ownerEntry?: string | null;
 }
 
 export interface LaunchCommanderOk {

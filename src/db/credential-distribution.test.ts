@@ -40,17 +40,22 @@ describe("資格情報の配り先 (SPEC-CC-KVS-CREDENTIALS、 db-port §17.2)",
       // src/server.ts は bootstrap/core.ts を経由する。
       const body = grant.entry === "src/server.ts" ? `${source}\n${read("src/bootstrap/core.ts")}` : source;
       expect(body, grant.entry).toContain("adoptProcessCredentials(process.env)");
+      if (grant.widgetCallerToken) expect(body, grant.entry).toContain("takeWidgetCallerTokenFromEnv(");
       if (grant.kvs) expect(body, grant.entry).toContain(`startProcessKvs({ code: "${grant.code}"`);
       else expect(body, grant.entry).not.toContain("startProcessKvs(");
     }
   });
 
-  it("要るものだけを紐付ける。 HMAC の鍵は相談の受付をする本体だけ。 中継を受けるのは本体だけ", () => {
+  it("要るものだけを紐付ける。 HMAC の鍵は相談の受付をする本体だけ。 中継を受けるのは本体だけ。 ウィジェット呼び出し元トークンは本体とブリッジだけ", () => {
     expect(boundEnvNames(requireCredentialGrant("concordia"))).toEqual([
-      "CONCORDIA_DB_BACKEND", "CONCORDIA_DATABASE_URL", "CONCORDIA_KVS", "CONCORDIA_KVS_URL", "CONCORDIA_KVS_HMAC_KEY",
+      "CONCORDIA_DB_BACKEND", "CONCORDIA_DATABASE_URL", "CONCORDIA_KVS", "CONCORDIA_KVS_URL", "CONCORDIA_KVS_HMAC_KEY", "CONCORDIA_WIDGET_CALLER_TOKEN",
     ]);
+    expect(boundEnvNames(requireCredentialGrant("concordia-widget-bridge"))).toEqual(["CONCORDIA_WIDGET_CALLER_TOKEN"]);
     expect(boundEnvNames(requireCredentialGrant("concordia-cloud-artifact"))).toEqual(["CONCORDIA_DB_BACKEND", "CONCORDIA_DATABASE_URL"]);
     expect(CREDENTIAL_DISTRIBUTION.filter((grant) => grant.kvsHmacKey).map((grant) => grant.code)).toEqual(["concordia"]);
+    expect(CREDENTIAL_DISTRIBUTION.filter((grant) => grant.widgetCallerToken).map((grant) => grant.code)).toEqual([
+      "concordia", "concordia-widget-bridge",
+    ]);
     expect(CREDENTIAL_DISTRIBUTION.filter((grant) => grant.eventRelay === "subscribe").map((grant) => grant.code)).toEqual(["concordia"]);
     expect(CREDENTIAL_DISTRIBUTION.filter((grant) => grant.sessionPresence).map((grant) => grant.code)).toEqual(["concordia"]);
     for (const grant of CREDENTIAL_DISTRIBUTION) {

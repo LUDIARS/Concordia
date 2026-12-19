@@ -3033,6 +3033,24 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   CHECK (kind IN ('owner-task', 'kaizen-fix', 'agent-request')),
   CHECK (state IN ('pending', 'approved', 'launched', 'launch_failed', 'dismissed', 'expired'))
 )`,
+  `CREATE TABLE "owner_device_keys" (
+  "id" text,
+  "name" text NOT NULL,
+  "key_hash" text NOT NULL,
+  "issued_at" bigint NOT NULL,
+  "revoked_at" bigint,
+  "last_used_at" bigint,
+  PRIMARY KEY ("id"),
+  UNIQUE ("key_hash")
+)`,
+  `CREATE TABLE "owner_entry_receipts" (
+  "endpoint" text NOT NULL,
+  "request_id" text NOT NULL,
+  "status_code" bigint NOT NULL,
+  "response_json" text NOT NULL,
+  "created_at" bigint NOT NULL,
+  PRIMARY KEY ("endpoint", "request_id")
+)`,
   `CREATE INDEX "idx_sessions_repo_path_active" ON "sessions" ("repo_path", "status")`,
   `CREATE INDEX "idx_sessions_repo_origin" ON "sessions" ("repo_origin", "status")`,
   `CREATE INDEX "idx_sessions_status" ON "sessions" ("status", "last_seen_at")`,
@@ -3260,6 +3278,8 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   `CREATE INDEX "idx_owner_tickets_proposal" ON "owner_tickets" ("proposal_id")`,
   `CREATE INDEX "idx_launch_proposals_state_created" ON "launch_proposals" ("state", "created_at" DESC)`,
   `CREATE INDEX "idx_launch_proposals_pending_expires" ON "launch_proposals" ("state", "expires_at")`,
+  `CREATE INDEX "idx_owner_device_keys_active" ON "owner_device_keys" ("revoked_at", "issued_at" DESC)`,
+  `CREATE INDEX "idx_owner_entry_receipts_created" ON "owner_entry_receipts" ("created_at" DESC)`,
   `ALTER TABLE "delegation_outbox" ADD CONSTRAINT "delegation_outbox_fk_0" FOREIGN KEY ("run_id") REFERENCES "delegation_runs" ("id") ON UPDATE NO ACTION ON DELETE CASCADE`,
   `ALTER TABLE "delegation_template_overrides" ADD CONSTRAINT "delegation_template_overrides_fk_0" FOREIGN KEY ("template_id") REFERENCES "delegation_templates" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION`,
   `ALTER TABLE "subsidiary_deploy_notify" ADD CONSTRAINT "subsidiary_deploy_notify_fk_0" FOREIGN KEY ("subsidiary_id") REFERENCES "subsidiaries" ("id") ON UPDATE NO ACTION ON DELETE CASCADE`,

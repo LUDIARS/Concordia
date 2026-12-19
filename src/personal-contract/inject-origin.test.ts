@@ -30,6 +30,7 @@ describe("self の許可リスト (spec/feature/personal-contract-auto-stop.md)"
       "discord-enter-fallback",
       "handover-handoff-request",
       "handover-handoff-request-enter",
+      "owner-widget",
       "slack-enter-fallback",
       "web-ui",
     ]);
@@ -39,6 +40,7 @@ describe("self の許可リスト (spec/feature/personal-contract-auto-stop.md)"
     expect([...HTTP_SELF_INJECT_SOURCES].sort()).toEqual([
       "discord-enter",
       "discord-enter-fallback",
+      "owner-widget",
       "slack-enter-fallback",
       "web-ui",
     ]);
@@ -123,6 +125,7 @@ describe("personalContractInjectAllowed", () => {
   it("個人契約のセッションには self の inject だけを渡す", () => {
     expect(personalContractInjectAllowed({ ...base, source: `discord:${OWNER_DISCORD}:1:2` })).toBe(true);
     expect(personalContractInjectAllowed({ ...base, source: "web-ui" })).toBe(true);
+    expect(personalContractInjectAllowed({ ...base, source: "owner-widget" })).toBe(true);
     expect(personalContractInjectAllowed({ ...base, source: "auto:handover-handoff" })).toBe(true);
     expect(personalContractInjectAllowed({ ...base, source: "discord:222222222:1:2" })).toBe(false);
     expect(personalContractInjectAllowed({ ...base, source: "auto:goal-and-go" })).toBe(false);
@@ -150,8 +153,14 @@ describe("unattendedInputAllowed (Genius の自動回答など inject 以外の�
 
 describe("httpInjectSourceRefusal (HTTP の受け口での出所の自己申告)", () => {
   const ENTER = "\r";
-  const check = (source: string | null, text: string, internal: boolean) =>
-    httpInjectSourceRefusal({ source, text, enterKeyText: ENTER, internalActorVerified: internal });
+  const check = (source: string | null, text: string, internal: boolean, widgetCaller = false) =>
+    httpInjectSourceRefusal({ source, text, enterKeyText: ENTER, internalActorVerified: internal, widgetCallerVerified: widgetCaller });
+
+  it("owner-widget の出所はウィジェット呼び出し元トークンが一致したときだけ通す", () => {
+    expect(check("owner-widget", "hi", false, false)).toEqual({ status: 403, error: "widget_caller_token_required" });
+    expect(check("owner-widget", "hi", true, false)).toEqual({ status: 403, error: "widget_caller_token_required" });
+    expect(check("owner-widget", "hi", false, true)).toBeNull();
+  });
 
   it("Enter キーの出所は内部トークンが要り、本文が Enter キーそのもののときだけ", () => {
     for (const source of ["discord-enter", "discord-enter-fallback", "slack-enter-fallback"]) {

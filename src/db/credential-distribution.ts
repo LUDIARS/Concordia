@@ -20,6 +20,7 @@
  */
 import { DB_BACKEND_ENV } from "./db-target.js";
 import { DB_READONLY_URL_ENV, DB_URL_ENV, KVS_HMAC_KEY_ENV, KVS_URL_ENV } from "./process-credentials.js";
+import { WIDGET_CALLER_TOKEN_ENV } from "../shared/widget-caller-token.js";
 
 export const KVS_SWITCH_ENV_NAME = "CONCORDIA_KVS";
 
@@ -47,6 +48,8 @@ export interface CredentialGrant {
   readonly codexRateCache: boolean;
   /** セッションの presence を KVS へ書くか (heartbeat を受けるプロセス)。 */
   readonly sessionPresence: boolean;
+  /** 本人のウィジェット入口の呼び出し元トークン (`CONCORDIA_WIDGET_CALLER_TOKEN`) を持つか。 */
+  readonly widgetCallerToken: boolean;
   readonly use: string;
 }
 
@@ -64,7 +67,8 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "subscribe",
     codexRateCache: true,
     sessionPresence: true,
-    use: "本体。 heartbeat・相談の受付・WS・別の保管庫の掃除と人単位の削除。 worker のイベントを受けて自分の購読側へ渡す",
+    widgetCallerToken: true,
+    use: "本体。 heartbeat・相談の受付・WS・別の保管庫の掃除と人単位の削除・本人のウィジェット入口 (/v1/owner-entry/*)。 worker のイベントを受けて自分の購読側へ渡す",
   },
   {
     code: "concordia-control",
@@ -77,6 +81,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: false,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "OS 制御の待ち行列 (control_jobs) の consumer。 KVS の要る仕事は無い",
   },
   {
@@ -90,6 +95,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "publish",
     codexRateCache: true,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "費用の見本取り。 Codex の枠の写しを使い、 イベントを本体へ中継する",
   },
   {
@@ -103,6 +109,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "publish",
     codexRateCache: true,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "委託の待ち行列の consumer (別に起こすとき)。 委託の run の変化などを本体へ中継する",
   },
   {
@@ -116,6 +123,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: true,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "Discord・Slack の中継 (別に起こすとき)。 イベントは本体の WS から受けるので中継しない (2 本の道で同じイベントを受けない)",
   },
   {
@@ -129,6 +137,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: false,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "GLab-UnityHub の受け口 (本体の DB の設定と GLab の保管庫)",
   },
   {
@@ -142,6 +151,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: false,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "ナレッジフローのワーカー (記事の台帳を読み書きする)",
   },
   {
@@ -155,6 +165,7 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: false,
     sessionPresence: false,
+    widgetCallerToken: false,
     use: "クラウドからの観測の受け取り (別サービス)。 本体の DB は開かない",
   },
   {
@@ -168,7 +179,8 @@ export const CREDENTIAL_DISTRIBUTION: readonly CredentialGrant[] = Object.freeze
     eventRelay: "none",
     codexRateCache: false,
     sessionPresence: false,
-    use: "本人の iPhone ウィジェット向けブリッジ (SPEC-COST-WIDGET-BRIDGE)。 Concordia・Actio・Memoria の HTTP を読むだけで、 資格情報は届いても入口で捨てる",
+    widgetCallerToken: true,
+    use: "本人の iPhone ウィジェット向けブリッジ (SPEC-COST-WIDGET-BRIDGE)。 CONCORDIA_WIDGET_CALLER_TOKEN のみを持ち、 DB・KVS の資格情報は届いても入口で捨てる",
   },
 ] satisfies CredentialGrant[]);
 
@@ -190,5 +202,6 @@ export function boundEnvNames(grant: CredentialGrant): string[] {
   if (grant.database !== "none") names.push(DB_BACKEND_ENV, grant.database === "write" ? DB_URL_ENV : DB_READONLY_URL_ENV);
   if (grant.kvs) names.push(KVS_SWITCH_ENV_NAME, KVS_URL_ENV);
   if (grant.kvsHmacKey) names.push(KVS_HMAC_KEY_ENV);
+  if (grant.widgetCallerToken) names.push(WIDGET_CALLER_TOKEN_ENV);
   return names;
 }

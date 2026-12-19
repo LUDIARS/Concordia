@@ -46,8 +46,9 @@ import { gen5JobsMigration } from "./gen5-jobs-migration.js";
 import { gen5JobsImplementMigration } from "./gen5-jobs-implement-migration.js";
 import { ownerTicketsMigration } from "./owner-tickets-migration.js";
 import { launchProposalsMigration } from "./launch-proposals-migration.js";
+import { ownerWidgetEntryMigration } from "./owner-widget-entry-migration.js";
 
-export const SCHEMA_VERSION = 188;
+export const SCHEMA_VERSION = 189;
 
 /**
  * Migration 91's shipped backfill policy. Keep this local and immutable: the runtime
@@ -3984,6 +3985,7 @@ export const MIGRATIONS: readonly NumberedMigration[] = [{
   gen5JobsImplementMigration,
   ownerTicketsMigration,
   launchProposalsMigration,
+  ownerWidgetEntryMigration,
 ];
 
 /**

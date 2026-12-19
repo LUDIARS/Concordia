@@ -122,7 +122,9 @@ export interface RunLaunchProposalInput {
   readonly note?: unknown;
   readonly requestId?: unknown;
   readonly issuedBy?: string;
+  readonly issuedVia?: OwnerTicketIssuedVia;
   readonly evidence?: OwnerTicketEvidence;
+  readonly ownerEntry?: string | null;
   readonly nowMs?: number;
 }
 
@@ -133,7 +135,9 @@ export interface NormalizedRunLaunchProposalInput {
   readonly note: string | null;
   readonly requestId: string | null;
   readonly issuedBy: string;
+  readonly issuedVia?: OwnerTicketIssuedVia;
   readonly evidence: OwnerTicketEvidence;
+  readonly ownerEntry: string | null;
   readonly nowMs?: number;
 }
 
@@ -439,6 +443,7 @@ export function normalizeRunInput(input: RunLaunchProposalInput): NormalizedRunL
   const requestId = normalizeOptionalShort("requestId", input.requestId);
   const issuedBy = normalizeRequiredShort("issuedBy", input.issuedBy ?? "owner");
   const evidence: OwnerTicketEvidence = input.evidence ?? "admin-token";
+  const ownerEntry = normalizeOptionalShort("ownerEntry", input.ownerEntry);
   let nowMs: number | undefined;
   if (input.nowMs !== undefined) {
     if (typeof input.nowMs !== "number" || !Number.isFinite(input.nowMs) || input.nowMs <= 0) {
@@ -453,7 +458,9 @@ export function normalizeRunInput(input: RunLaunchProposalInput): NormalizedRunL
     note,
     requestId,
     issuedBy,
+    ...(input.issuedVia !== undefined ? { issuedVia: input.issuedVia } : {}),
     evidence,
+    ownerEntry,
     ...(nowMs !== undefined ? { nowMs } : {}),
   };
 }

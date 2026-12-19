@@ -1,6 +1,7 @@
 import { ADMIN_TOKEN_HEADER, decideAdminActor } from "../../admin/admin-actor.js";
 import { httpInjectSourceRefusal, WEB_UI_INJECT_SOURCE } from "../../personal-contract/inject-origin.js";
 import { INTERNAL_ACTOR_TOKEN_HEADER, internalActorVerified } from "../../shared/internal-actor-token.js";
+import { WIDGET_CALLER_TOKEN_HEADER, widgetCallerVerified } from "../../shared/widget-caller-token.js";
 import { ENTER_KEY_TEXT } from "../../platform/enter-key.js";
 import type { Hono } from "hono";
 import { HUMAN_CONVERSATION_KEY } from "../../control/inject-context-presence.js";
@@ -233,6 +234,7 @@ app.post("/:id/inject", async (c) => {
       text: parsed.data.text,
       enterKeyText: ENTER_KEY_TEXT,
       internalActorVerified: internalActorVerified(c.req.header(INTERNAL_ACTOR_TOKEN_HEADER), deps.internalActorToken),
+      widgetCallerVerified: widgetCallerVerified(c.req.header(WIDGET_CALLER_TOKEN_HEADER), deps.widgetCallerToken),
     });
     if (sourceRefusal) return c.json({ error: sourceRefusal.error }, sourceRefusal.status);
     if (deps.consultationSafety) {

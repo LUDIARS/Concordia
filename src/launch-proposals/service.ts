@@ -163,6 +163,7 @@ export class LaunchProposalsService {
           proposalKind: current.kind,
           requestId: effectiveRequestId,
           issuedBy: normalized.issuedBy,
+          ...(normalized.issuedVia !== undefined ? { issuedVia: normalized.issuedVia } : {}),
           evidence: normalized.evidence,
           project: current.project,
           nowMs,
@@ -240,6 +241,7 @@ export class LaunchProposalsService {
         project: approved.project,
         title: approved.title,
         prompt,
+        ...(normalized.ownerEntry ? { ownerEntry: normalized.ownerEntry } : {}),
       });
     } catch (err) {
       launchResult = {

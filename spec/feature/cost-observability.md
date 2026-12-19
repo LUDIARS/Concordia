@@ -151,17 +151,171 @@ frame は新しい順に上限 (既定 500) まで読む。累積値は新しい
 
 ### 本人のウィジェット向けブリッジ {#SPEC-COST-WIDGET-BRIDGE}
 
-本人の iPhone のウィジェット (Scripting アプリ) に、AI の週間残量・Actio の本人の作業中/未着手・Memoria の保存済み要約を返す。
+本人の iPhone のウィジェット (Scripting アプリ) に、AI の週間残量・Actio の本人の作業中/未着手・Memoria の保存済み要約を返すほか、本人の入口としてタスク登録・指示出し・稼働中セッションへの追加指示を受け付ける (`spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md` 段 3、CC-UL-INV-11〜14)。
 
-- プロセス: Excubitor の catalog `concordia-widget-bridge` (`tools/widget-bridge.mjs`)。待受は loopback だけ。port は catalog が正本。
+- プロセス: Excubitor の catalog `concordia-widget-bridge` (`tools/widget-bridge.mjs`)。待受は loopback だけ。port は catalog が正本 (`17643`)。
 - 入口: 既存の Tailscale Serve (tailnet 内だけ、Funnel なし) の経路がこの port へ転送する。新しい入口は作らない。
-- 認証: Serve が付ける `Tailscale-User-Login` が、この PC の持ち主 (`tailscale status --json` の Self、または env `CC_WIDGET_LOGIN`)
-  と一致する GET だけに答える。持ち主が分からなければ起動しない。
-- 口: `GET /cc-ai-usage` (4 社の週間残量と計測時刻)、`GET /ludiars-dashboard` (残量・Actio 最大 4 件・Memoria の要約 220 文字)。
-  各部分は独立に `unavailable` になる。書き込みはしない。
-- 下流: `CONCORDIA_URL` / `ACTIO_URL` / `MEMORIA_SERVER_URL` (Excubitor が注入、loopback だけ)。Concordia へは
-  `CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE` の鍵を付ける (上の例外)。鍵が無ければ Claude だけ未計測になる。
+- 資格情報: `CONCORDIA_WIDGET_CALLER_TOKEN` (32 文字以上の共有秘密、Excubitor Vault から `concordia` と `concordia-widget-bridge` の 2 サービスだけに紐付け)。起動時に env から取り出して消し、子プロセス (`tailscale` 等) へ渡さない。DB・KVS 資格情報は渡さず、届いても入口で捨てる (`src/db/credential-distribution.ts`)。
+- 認証:
+  - 全 GET (`GET /cc-ai-usage`, `GET /ludiars-dashboard`, `GET /cc-entry`): Tailscale Serve が付ける `Tailscale-User-Login` がこの PC の持ち主 (`tailscale status --json` の Self、または env `CC_WIDGET_LOGIN`) と一致する要求にだけ答える (不一致・欠落は `403`)。持ち主が分からなければ起動しない。
+  - 全 POST (`POST /cc-task`, `POST /cc-instruction`, `POST /cc-session-input`): `Tailscale-User-Login` の一致に加え、端末の鍵 (`Authorization: Bearer <端末の鍵>`) が必須。ブリッジは本文上限 16 KiB (`16384` bytes)・JSON オブジェクト検証のあと、`Authorization: Bearer` を `x-concordia-owner-device` に載せ替え、`x-concordia-widget-caller` を添えて Concordia の `/v1/owner-entry/*` へ転送する。端末の鍵は保存もログもしない。全応答に `Cache-Control: no-store`・`X-Content-Type-Options: nosniff` を付与する。
+- 端末の鍵管理: WebUI `/control` (または管理トークン付きで `GET /v1/owner-device-keys`・`POST /v1/owner-device-keys`・`POST /v1/owner-device-keys/:id/revoke`) で端末ごとに発行・失効する。DB には SHA-256 ハッシュのみ保存し、平文は発行応答で 1 回だけ返す。有効な鍵が 0 本のあいだは POST を全て `403` で拒否する (GET は継続)。
+- 下流: `CONCORDIA_URL` / `ACTIO_URL` / `MEMORIA_SERVER_URL` (Excubitor が注入、loopback だけ)。`GET /cc-ai-usage` と `GET /ludiars-dashboard` は Concordia へ `CONCORDIA_OWNER_CLAUDE_VIEW_TOKEN_FILE` の鍵を付ける (上の例外)。鍵が無ければ Claude だけ未計測になる。
+- べき等性 (CC-UL-INV-12): 全 POST は `request_id` (UUID v4 推奨) が必須。同じ `(endpoint, request_id)` を再送するとタスク作成・司令塔起動・セッション入力を増やさず、最初の応答をそのまま返す。タイムアウト等で結果が分からないときは **同じ `request_id` で再送** する (新しい UUID を振り直さない)。
 - iPhone 側のスクリプトはリポジトリの外 (本人の端末) にある。
+
+#### 読み取り口 (既存 + 選択肢)
+
+1. `GET /cc-ai-usage`: 4 社の週間残量と計測時刻。
+2. `GET /ludiars-dashboard`: 残量・Actio 最大 4 件・Memoria 要約 220 文字 (各節は独立に `unavailable`)。
+3. `GET /cc-entry`: 入力フォームの選択肢 (登録プロジェクト・active な持ち主本人のセッションのみ・司令塔)。子会社・相談 API・別アカウント・非 active のセッションは含まれない (CC-UL-INV-14)。
+
+要求ヘッダー (Tailscale Serve 経由では Serve が自動付与):
+
+```http
+GET /cc-entry HTTP/1.1
+Tailscale-User-Login: owner@example.com
+```
+
+応答例 (`200 OK`):
+
+```json
+{
+  "projects": [
+    { "code": "Cc", "project": "Concordia" }
+  ],
+  "sessions": [
+    {
+      "session_id": "lictor-11111111-2222-3333-4444-555555555555",
+      "project": "Cc",
+      "title": "段 3 実装",
+      "provider": "claude-code",
+      "branch": "feat/owner-widget-entry"
+    }
+  ],
+  "commanders": ["claude", "neon"]
+}
+```
+
+#### 書き込み口 (すべて `Authorization: Bearer <端末の鍵>` 必須・本文上限 16 KiB)
+
+1. `POST /cc-task` — Actio タスク登録 (種類が実装なら実装カード `owner-task` も同時作成)
+
+要求例:
+
+```http
+POST /cc-task HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer <端末の鍵>
+```
+
+```json
+{
+  "request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "project": "Cc",
+  "title": "ウィジェットからのタスク登録テスト",
+  "body": "受け入れ条件と背景を記載する。",
+  "kind": "実装",
+  "due_at": "2026-12-25T09:00:00+09:00"
+}
+```
+
+- `kind` は省略可 (既定 `"実装"`)。`"実装"` / `"implement"` / `"implementation"` / `"feature"` のとき `owner-task` 提案も作成し、`proposal_id` を返す。
+- `due_at` は省略可 (`null` またはオフセット付き ISO 8601 日時)。
+
+応答例 (`201 Created`):
+
+```json
+{
+  "ok": true,
+  "request_id": "550e8400-e29b-41d4-a716-446655440000",
+  "reference": "actio:8c9ecbd0-63c1-4bc0-8ba2-16dd510d3722",
+  "project": "Cc",
+  "repo_path": "E:/Document/Ars/Concordia",
+  "kind": "実装",
+  "status": "open",
+  "proposal_id": "lp_0123456789abcdef"
+}
+```
+
+2. `POST /cc-instruction` — 実装指示出し (提案作成または `task_reference` の提案を使用して即起動)
+
+要求例:
+
+```json
+{
+  "request_id": "660e8400-e29b-41d4-a716-446655440001",
+  "project": "Cc",
+  "text": "設計書に沿って段 3 を実装する。",
+  "task_reference": "actio:8c9ecbd0-63c1-4bc0-8ba2-16dd510d3722",
+  "stages": ["design", "implement", "refute"],
+  "commander": "neon"
+}
+```
+
+- `task_reference` は省略可 (指定時は一致する `owner-task` 提案を再利用し、無ければ新規作成)。
+- `stages` は省略可 (既定 `["design", "implement", "refute"]`。空配列・未知工程名は `400`)。
+- `commander` は省略可 (既定 `"claude"`。`"claude"` または `"neon"`)。
+- 起動したセッションは本人の券 (`issued_via="widget-instruction"`, `evidence="widget-caller+owner-device"`) により `launch_origin="self"`・`metadata.owner_entry="widget"` となる。
+
+応答例 (`200 OK`):
+
+```json
+{
+  "ok": true,
+  "request_id": "660e8400-e29b-41d4-a716-446655440001",
+  "status": "launched",
+  "proposal_id": "lp_0123456789abcdef",
+  "ticket_id": "ot_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "launch_origin": "self",
+  "owner_entry": "widget",
+  "session_id": null,
+  "spawn_id": "99999999-aaaa-bbbb-cccc-dddddddddddd",
+  "replayed": false
+}
+```
+
+3. `POST /cc-session-input` — 稼働中の本人セッションへの追加指示 (`source="owner-widget"`)
+
+要求例:
+
+```json
+{
+  "request_id": "770e8400-e29b-41d4-a716-446655440002",
+  "session_id": "lictor-11111111-2222-3333-4444-555555555555",
+  "text": "まず型チェックを通してから PR を出してください。"
+}
+```
+
+応答例 (`200 OK`):
+
+```json
+{
+  "ok": true,
+  "request_id": "770e8400-e29b-41d4-a716-446655440002",
+  "session_id": "lictor-11111111-2222-3333-4444-555555555555",
+  "source": "owner-widget",
+  "ts": 1797600000
+}
+```
+
+#### エラー一覧 (iPhone スクリプト側での判定用)
+
+| HTTP | `error` (および `reason`) | 意味・iPhone 側の対処 |
+|---|---|---|
+| `400` | `invalid_json` | 要求本文が JSON オブジェクトでない |
+| `400` | `invalid_owner_entry_task` / `invalid_owner_entry_instruction` / `invalid_owner_entry_session_input` | 必須項目欠落・`request_id` が UUID でない・文字数超過・未知フィールド |
+| `400` | `invalid_launch_proposal_input` | `stages` が空配列または未知工程名、`commander` が `claude`/`neon` 以外 |
+| `400` | `unknown_project` | 未登録のプロジェクトコード |
+| `403` | `forbidden` | `Tailscale-User-Login` がこの PC の持ち主と一致しない |
+| `403` | `owner_device_key_required` | `Authorization: Bearer <端末の鍵>` が欠落または形式不正 |
+| `403` | `owner_device_key_rejected` (`reason`: `no_active_keys` / `missing` / `invalid` / `revoked`) | 端末の鍵が未発行・不一致・失効済み。WebUI `/control` で鍵を再発行する |
+| `403` | `session_not_owner_personal` | 指定セッションが子会社・相談 API・別アカウント等のため送信不可 |
+| `404` | `not_found` / `session_not_found` | 未知のパス、または対象セッションが存在しない |
+| `409` | `session_not_active` / `session_not_connected` / `launch_proposal_state_conflict` | セッションが非 active・WS 未接続、または提案が `dismissed`/`expired` |
+| `413` | `payload_too_large` | 要求本文が 16 KiB (`16384` bytes) を超えている |
+| `502` | `launch_failed` (または起動エラー文字列) | 司令塔の起動に失敗 (`status: "launch_failed"`) |
+| `503` | `widget_entry_unconfigured` / `unavailable` / `actio_task_store_unavailable` / `owner_ticket_unavailable` / `owner_device_key_unavailable` | ブリッジまたは Concordia のトークン未設定・下流停止・DB 障害 |
 
 ## 時系列
 

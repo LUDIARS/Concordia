@@ -99,6 +99,11 @@ export interface SessionsApiDeps {
    */
   internalActorToken?: string | null;
   /**
+   * ウィジェット呼び出し元トークン (src/shared/widget-caller-token.ts)。`source="owner-widget"` の
+   * inject を受け付けるためだけに検証する。未設定なら受けない。
+   */
+  widgetCallerToken?: string | null;
+  /**
    * inject を受け取れる WebSocket が今あるか。 注入されていれば、 受け手のいない
    * Lictor セッションへの inject を 409 session_not_connected で返す
    * (inject-receiver-policy.ts)。 未注入なら判定しない。

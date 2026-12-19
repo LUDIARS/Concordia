@@ -84,7 +84,7 @@ export class OwnerTicketLaunchAdapter implements ProposalLaunchPort {
   ): Promise<IssueProposalTicketResult> {
     const issued = await this.deps.ownerTickets.issueAndConsume(
       {
-        issuedVia: issuedViaForProposalKind(input.proposalKind),
+        issuedVia: input.issuedVia ?? issuedViaForProposalKind(input.proposalKind),
         evidence: input.evidence,
         issuedBy: input.issuedBy,
         proposalId: input.proposalId,
@@ -127,6 +127,7 @@ export class OwnerTicketLaunchAdapter implements ProposalLaunchPort {
             launchOrigin: origin,
             ownerTicketId: ticket.id,
             launchProposalId: input.proposalId,
+            ...(input.ownerEntry ? { ownerEntry: input.ownerEntry } : {}),
           });
 
           const spawnResult = await this.spawnFn({

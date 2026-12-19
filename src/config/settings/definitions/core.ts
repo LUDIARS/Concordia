@@ -65,6 +65,17 @@ export const CORE_SETTINGS: readonly SettingDefinition[] = [
     editable: false,
   },
   {
+    key: "core.widget_caller_token",
+    section: "core",
+    label: "ウィジェット呼び出し元トークン",
+    description: "本人の iPhone ウィジェット向けブリッジ (concordia-widget-bridge) が /v1/owner-entry/* と source=owner-widget の inject に添える共有秘密 (32 文字以上)。 Excubitor の Vault から環境変数で注入する。 起動時に取り出して env から消し、子プロセスへ引き継がない。 未設定ならウィジェット入口の要求をすべて拒否する (fail-closed)。",
+    kind: "secret",
+    envName: "CONCORDIA_WIDGET_CALLER_TOKEN",
+    dbKey: null,
+    defaultValue: null,
+    editable: false,
+  },
+  {
     key: "core.spawn_default_cwd",
     section: "core",
     label: "spawn 既定 cwd",

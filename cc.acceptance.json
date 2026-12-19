@@ -6389,6 +6389,23 @@
     ,{"source":"src/config/settings/definitions/session.ts","tests":["src/config/settings/coverage.test.ts"],"contracts":["CC-UL-INV-10"]}
     ,{"source":"web/src/pages/control/controlApi.ts","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx","web/src/pages/Control.test.tsx"],"contracts":["CC-UL-INV-08"]}
     ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-15"]}
-    ,{"source":"web/src/pages/Control.tsx","tests":["web/src/pages/Control.test.tsx","web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08"]}
+    ,{"source":"web/src/pages/Control.tsx","tests":["web/src/pages/Control.test.tsx","web/src/pages/control/LaunchProposalsPanel.test.tsx","web/src/pages/control/OwnerDeviceKeysPanel.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-11"]}
+    ,{"source":"src/shared/widget-caller-token.ts","tests":["src/shared/widget-caller-token.test.ts","src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-13"]}
+    ,{"source":"src/config/settings/definitions/core.ts","tests":["src/config/settings/coverage.test.ts","src/shared/widget-caller-token.test.ts"],"contracts":["CC-UL-INV-13"]}
+    ,{"source":"src/db/owner-widget-entry-migration.ts","tests":["src/db/owner-widget-entry-migration.test.ts","src/db/migration-ledger.test.ts","src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-12","CC-UL-INV-13"]}
+    ,{"source":"src/owner-widget-entry/device-key-domain.ts","tests":["src/owner-widget-entry/device-key.test.ts","src/api/owner-device-keys.test.ts","src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"src/owner-widget-entry/device-key-repo.ts","tests":["src/owner-widget-entry/device-key.test.ts","src/api/owner-device-keys.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"src/owner-widget-entry/device-key-service.ts","tests":["src/owner-widget-entry/device-key.test.ts","src/api/owner-device-keys.test.ts","src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"src/owner-widget-entry/receipts-repo.ts","tests":["src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-12"]}
+    ,{"source":"src/owner-widget-entry/owner-entry-policy.ts","tests":["src/owner-widget-entry/device-key.test.ts","src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-14"]}
+    ,{"source":"src/owner-widget-entry/ontime-runtime.ts","tests":["src/owner-widget-entry/device-key.test.ts"],"contracts":["CC-UL-INV-11"]}
+    ,{"source":"src/personal-contract/ontime-runtime.ts","tests":["src/personal-contract/inject-origin.test.ts"],"contracts":["CC-UL-INV-13"]}
+    ,{"source":"src/personal-contract/inject-origin.ts","tests":["src/personal-contract/inject-origin.test.ts","src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-13","CC-UL-INV-14"]}
+    ,{"source":"src/api/sessions/relay.ts","tests":["src/api/owner-entry.test.ts","src/personal-contract/inject-origin.test.ts"],"contracts":["CC-UL-INV-13"]}
+    ,{"source":"src/api/owner-device-keys.ts","tests":["src/api/owner-device-keys.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"src/api/owner-entry.ts","tests":["src/api/owner-entry.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-12","CC-UL-INV-13","CC-UL-INV-14"]}
+    ,{"source":"src/db/credential-distribution.ts","tests":["src/db/credential-distribution.test.ts"],"contracts":["CC-UL-INV-13"]}
+    ,{"source":"tools/widget-bridge.mjs","tests":["tools/widget-bridge.test.mjs","src/db/credential-distribution.test.ts"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
+    ,{"source":"web/src/pages/control/OwnerDeviceKeysPanel.tsx","tests":["web/src/pages/control/OwnerDeviceKeysPanel.test.tsx","web/src/pages/Control.test.tsx"],"contracts":["CC-UL-INV-11","CC-UL-INV-13"]}
   ]
 }

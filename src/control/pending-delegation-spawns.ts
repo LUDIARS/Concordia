@@ -67,6 +67,10 @@ export interface PendingDelegationSpawn {
    * session.started で metadata.launch_proposal_id へ焼き、launched_session_id を紐付ける。
    */
   launchProposalId?: string | null;
+  /**
+   * 本人の入口種別 (例: "widget")。session.started で metadata.owner_entry へ焼く。
+   */
+  ownerEntry?: string | null;
   at: number;
 }
 
@@ -100,6 +104,7 @@ export function recordPendingDelegationSpawn(
     launchOrigin?: LaunchOrigin;
     ownerTicketId?: string | null;
     launchProposalId?: string | null;
+    ownerEntry?: string | null;
   },
   now = Date.now(),
 ): void {
@@ -137,6 +142,7 @@ export function recordPendingDelegationSpawn(
     ...(input.launchOrigin ? { launchOrigin: input.launchOrigin } : {}),
     ...(input.ownerTicketId?.trim() ? { ownerTicketId: input.ownerTicketId.trim() } : {}),
     ...(input.launchProposalId?.trim() ? { launchProposalId: input.launchProposalId.trim() } : {}),
+    ...(input.ownerEntry?.trim() ? { ownerEntry: input.ownerEntry.trim() } : {}),
     at: now,
   });
   prune(now);

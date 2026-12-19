@@ -29,7 +29,7 @@ services:
       CONCORDIA_ARTIFACT_ROOT: ${ARS_ROOT}/artifact
       # Tailscale IPv4 only. Grants are provisioned locally; no remote issuance API.
   - code: concordia
-    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL・CONCORDIA_KVS・CONCORDIA_KVS_URL・CONCORDIA_KVS_HMAC_KEY。
+    # 資格情報 (Vault の紐付け。 移行の C-9、 src/db/credential-distribution.ts の表): CONCORDIA_DB_BACKEND・CONCORDIA_DATABASE_URL・CONCORDIA_KVS・CONCORDIA_KVS_URL・CONCORDIA_KVS_HMAC_KEY・CONCORDIA_WIDGET_CALLER_TOKEN。
     # 値はここに書かない。 CONCORDIA_DB_BACKEND・CONCORDIA_KVS は切り替え (C-12・段階 F) で置く。
     name: Concordia (AI 協調)
     viewer:
@@ -199,7 +199,11 @@ services:
 
   # 本人の iPhone ウィジェット (Scripting) 向けブリッジ (spec/feature/cost-observability.md SPEC-COST-WIDGET-BRIDGE)。
   # 待受は loopback だけ。外からは Tailscale Serve (tailnet 内だけ、Funnel なし) の既存の経路がこの port へ転送する。
-  # Serve が付ける Tailscale-User-Login がこの PC の持ち主と一致する GET だけに答える (読み取りだけ)。
+  # Serve が付ける Tailscale-User-Login がこの PC の持ち主と一致する要求だけに答える。
+  # POST (/cc-task・/cc-instruction・/cc-session-input) は加えて Authorization: Bearer <端末の鍵> を求め、
+  # CONCORDIA_WIDGET_CALLER_TOKEN を添えて Concordia の /v1/owner-entry/* へ転送する。
+  # 資格情報 (src/db/credential-distribution.ts の表): CONCORDIA_WIDGET_CALLER_TOKEN のみ (Vault 紐付け。値はここに書かない)。
+  # DB・KVS 資格情報は渡さない (届いても入口で捨てる)。
   # 下流の URL は Excubitor が注入する CONCORDIA_URL / ACTIO_URL / MEMORIA_SERVER_URL。
   - code: concordia-widget-bridge
     name: Concordia Widget Bridge

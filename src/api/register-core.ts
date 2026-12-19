@@ -118,6 +118,12 @@ import { ownerTicketsRouter } from "./owner-tickets.js";
 import type { OwnerTicketService } from "../personal-contract/owner-ticket-service.js";
 import { launchProposalsRouter } from "./launch-proposals.js";
 import type { LaunchProposalsService } from "../launch-proposals/service.js";
+import { ownerDeviceKeysRouter } from "./owner-device-keys.js";
+import { ownerEntryRouter } from "./owner-entry.js";
+import type { OwnerDeviceKeysService } from "../owner-widget-entry/device-key-service.js";
+import type { OwnerEntryReceiptsStore } from "../owner-widget-entry/receipts-repo.js";
+import { OWNER_WIDGET_INJECT_SOURCE } from "../personal-contract/inject-origin.js";
+import { WIDGET_CALLER_TOKEN_HEADER } from "../shared/widget-caller-token.js";
 import { launchRefusalResponse, requestLaunchOrigin } from "./launch-origin-request.js";
 import { MODEL_TIERS, type ModelTier } from "../delegation/model-tier-policy.js";
 import { personalContractLaunchRefusal, type LaunchOrigin } from "../personal-contract/launch-origin.js";
@@ -535,6 +541,15 @@ export interface CoreRuntimeDeps {
    * (`/v1/admin/spawn-session`) でだけ見る。未設定なら受けない。
    */
   remoteCallerToken?: string | null;
+  /**
+   * 本人の iPhone ウィジェットブリッジが付けるトークン (src/shared/widget-caller-token.ts)。
+   * `/v1/owner-entry/*` と `source="owner-widget"` の inject でだけ見る。未設定なら受けない。
+   */
+  widgetCallerToken?: string | null;
+  /** 端末の鍵管理 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 */
+  ownerDeviceKeys?: OwnerDeviceKeysService;
+  /** 本人の入口 POST べき等記録 (owner_entry_receipts)。 */
+  ownerEntryReceipts?: OwnerEntryReceiptsStore;
   /** 組織キー予算の持ち主の口 (spec/feature/org-key-budget.md §7.1)。 未注入なら /v1/admin/budgets は生えない。 */
   orgBudgetAdmin?: OrgBudgetAdmin;
   /** 本人の券 (spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md)。 読み取り専用監査 API とセッション登録連携に使う。 */
@@ -628,6 +643,40 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
   if (deps.launchProposals) app.route("/v1/launch-proposals", launchProposalsRouter({
     launchProposals: deps.launchProposals, authorize: authorizeAdminWrite,
   }));
+  if (deps.ownerDeviceKeys) app.route("/v1/owner-device-keys", ownerDeviceKeysRouter({
+    deviceKeys: deps.ownerDeviceKeys, authorize: authorizeAdminWrite,
+  }));
+  if (deps.ownerDeviceKeys && deps.ownerEntryReceipts && deps.launchProposals) {
+    app.route("/v1/owner-entry", ownerEntryRouter({
+      widgetCallerToken: deps.widgetCallerToken ?? null,
+      deviceKeys: deps.ownerDeviceKeys,
+      receipts: deps.ownerEntryReceipts,
+      projectCodes: deps.projectCodes,
+      sessions: deps.repo,
+      taskStore: deps.taskStore,
+      launchProposals: deps.launchProposals,
+      deliverSessionInput: async (sessionId, text) => {
+        const response = await app.request(`/v1/sessions/${encodeURIComponent(sessionId)}/inject`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            host: "127.0.0.1",
+            ...(deps.widgetCallerToken ? { [WIDGET_CALLER_TOKEN_HEADER]: deps.widgetCallerToken } : {}),
+          },
+          body: JSON.stringify({ text, source: OWNER_WIDGET_INJECT_SOURCE }),
+        });
+        const data = await response.json().catch(() => null) as { ok?: boolean; ts?: number; error?: string } | null;
+        if (!response.ok) {
+          return {
+            ok: false,
+            status: response.status,
+            error: typeof data?.error === "string" ? data.error : `http_${response.status}`,
+          };
+        }
+        return { ok: true, status: response.status, ts: data?.ts };
+      },
+    }));
+  }
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status, deps.autoLoop.effective));
   if (deps.taskflowTriage) {
     app.route("/v1/admin/taskflow-triage", taskflowTriageRouter(deps.taskflowTriage));
@@ -893,6 +942,7 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
       inputAuthority: deps.inputAuthority,
       adminActorToken: deps.adminActorToken ?? null,
       internalActorToken: deps.internalActorToken ?? null,
+      widgetCallerToken: deps.widgetCallerToken ?? null,
       sessionMessages: deps.sessionMessages,
       sessionMessageReads: deps.sessionMessageReads,
       projectSessionEvent: deps.projectSessionEvent,

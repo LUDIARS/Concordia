@@ -65,6 +65,12 @@
       "pathPattern": "(^|/)src/api/owner-entry(\\.test)?\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/remote-owner-entry/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)src/api/remote-owner-entry(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)web/src/pages/control/OwnerDeviceKeysPanel(\\.test)?\\.tsx$"
     },
     {

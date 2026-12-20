@@ -1,3 +1,5 @@
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:9269cda1 */
+import augurContract_36247be5 from './remote-instruction-ticket.contract.js'; /* augur-inject:contract-predicate:1f3d0e23 */
 /**
  * 本人の券 (owner_tickets) のドメイン型・エラー・純関数。
  *
@@ -10,6 +12,7 @@
 export const OWNER_TICKET_ISSUED_VIA = [
   "web-instruction",
   "widget-instruction",
+  "remote-instruction",
   "card-approval",
 ] as const;
 
@@ -18,6 +21,7 @@ export type OwnerTicketIssuedVia = (typeof OWNER_TICKET_ISSUED_VIA)[number];
 export const OWNER_TICKET_EVIDENCES = [
   "admin-token",
   "widget-caller+owner-device",
+  "remote-caller-token",
 ] as const;
 
 export type OwnerTicketEvidence = (typeof OWNER_TICKET_EVIDENCES)[number];
@@ -115,6 +119,7 @@ export function isOwnerTicketEvidence(value: unknown): value is OwnerTicketEvide
  * 入口の種類 (`issuedVia`) に対して許可される本人の証拠 (`evidence`) かを判定する。
  * - web-instruction / card-approval: admin-token のみ
  * - widget-instruction: widget-caller+owner-device のみ
+ * - remote-instruction: remote-caller-token のみ
  */
 export function evidenceAllowedForIssuedVia(
   issuedVia: OwnerTicketIssuedVia,
@@ -126,8 +131,12 @@ export function evidenceAllowedForIssuedVia(
       return evidence === "admin-token";
     case "widget-instruction":
       return evidence === "widget-caller+owner-device";
+    case "remote-instruction":
+      return evidence === "remote-caller-token";
   }
 }
+// @ts-expect-error augur-inject
+evidenceAllowedForIssuedVia = contract(evidenceAllowedForIssuedVia, { ...augurContract_36247be5, contractId: 'remote-owner-entry-C-2501', mode: 'observe', sample: 1, where: 'src/personal-contract/owner-ticket.ts:122', rule: 'contract-wrap', id: '36247be5' }); /* augur-inject:contract-wrap:36247be5 */
 
 /** 券 ID の形式検証。空文字・空白・不正な形式は false。 */
 export function isValidOwnerTicketId(value: unknown): value is string {

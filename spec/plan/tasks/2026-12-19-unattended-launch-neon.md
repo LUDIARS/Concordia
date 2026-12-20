@@ -266,6 +266,12 @@ Concordia に次の 4 つを作る。設計は [設計書](../2026-12-19-unatten
 - タスクの進捗を読む口 (提案の状態、起動したセッションの進み具合) を、同じ証拠で読めるようにする。読むだけで、起動も設定の変更もしない。
 - トークンの無い要求、指令ブリッジの鍵だけを持つ要求は、この口では断る。
 
+**Concordia 側の実装対応 (`actio:ea491029-51f4-40f3-86e2-f5401969aa7d`)**
+
+- 券種別 (`src/personal-contract/owner-ticket.ts`): `remote-instruction` と証拠 `remote-caller-token` を追加 (`evidenceAllowedForIssuedVia("remote-instruction", "remote-caller-token")` のみ許可)。DB migration なし。
+- 指示の即時実行口 (`POST /v1/remote-owner-entry/instructions`, loopback・`x-concordia-remote-caller` 必須・`Cache-Control: no-store`): `request_id` でべき等実行し、`ProposalLaunchPort` の 1 つの口経由で司令塔を起動する (`owner_entry: "remote-mcp"`, 起点 `self`)。
+- タスク進捗の読み取り口 (`GET /v1/remote-owner-entry/progress`, `GET /v1/remote-owner-entry/proposals/:id`): 同じ証拠で提案の状態と起動セッションの進み具合 (`status` / `work_phase` / `plan` / `progress_status`) を読み取り専用で返す。
+
 **受け入れ条件**
 
 - トークンが一致した要求は、カードの承認なしで 1 回だけ起動し、起点が `self`、券の種類が `remote-instruction` になる。

@@ -110,7 +110,7 @@ export interface TestAppOptions {
   adminActorToken?: string | null;
   /** 内部トークン。 省略時は TEST_INTERNAL_TOKEN、 null で未設定 (行為者を受けない) を再現する。 */
   internalActorToken?: string | null;
-  /** リモート呼び出し元トークン。 省略時は TEST_REMOTE_CALLER_TOKEN、 null で未設定を再現する。 */
+  /** リモート呼び出し元トークン (`/v1/admin/spawn-session`・`/v1/remote-owner-entry/*`)。 省略時は TEST_REMOTE_CALLER_TOKEN、 null で未設定を再現する。 */
   remoteCallerToken?: string | null;
   /** ウィジェット呼び出し元トークン。 省略時は TEST_WIDGET_CALLER_TOKEN、 null で未設定を再現する。 */
   widgetCallerToken?: string | null;

@@ -743,7 +743,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // どちらも .env の読み込み後、 子プロセスを起動する処理 (ビルドの鮮度確認など) より前に行う。
   sealSeparateAccountKeys();
   const adminActorToken = takeAdminTokenFromEnv();
-  // 本人のリモート MCP (Duet) が起動に付けるトークンも、 同じく env から取り出して消す (無ければ受けない)。
+  // 本人のリモート MCP (Duet / dots 等) が `/v1/admin/spawn-session` や `/v1/remote-owner-entry/*` に付けるトークンも、同じく env から取り出して消す (無ければ受けない)。
   const remoteCallerToken = takeRemoteCallerTokenFromEnv();
   // 本人の iPhone ウィジェットブリッジが付けるトークンも、同じく env から取り出して消す (無ければ受けない)。
   const widgetCallerToken = takeWidgetCallerTokenFromEnv();

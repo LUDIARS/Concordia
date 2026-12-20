@@ -120,6 +120,7 @@ import { launchProposalsRouter } from "./launch-proposals.js";
 import type { LaunchProposalsService } from "../launch-proposals/service.js";
 import { ownerDeviceKeysRouter } from "./owner-device-keys.js";
 import { ownerEntryRouter } from "./owner-entry.js";
+import { remoteOwnerEntryRouter } from "./remote-owner-entry.js";
 import type { OwnerDeviceKeysService } from "../owner-widget-entry/device-key-service.js";
 import type { OwnerEntryReceiptsStore } from "../owner-widget-entry/receipts-repo.js";
 import { OWNER_WIDGET_INJECT_SOURCE } from "../personal-contract/inject-origin.js";
@@ -537,8 +538,8 @@ export interface CoreRuntimeDeps {
    */
   adminActorToken?: string | null;
   /**
-   * 本人のリモート MCP (Duet) が起動に付けるトークン (src/shared/remote-caller-token.ts)。セッションの起動
-   * (`/v1/admin/spawn-session`) でだけ見る。未設定なら受けない。
+   * 本人のリモート MCP (Duet / dots 等) が付けるトークン (src/shared/remote-caller-token.ts)。
+   * セッションの起動 (`/v1/admin/spawn-session`) とリモート MCP 入口 (`/v1/remote-owner-entry/*`) で見る。未設定なら受けない。
    */
   remoteCallerToken?: string | null;
   /**
@@ -675,6 +676,15 @@ export function registerCoreRoutes(app: Hono, deps: CoreDeps): void {
         }
         return { ok: true, status: response.status, ts: data?.ts };
       },
+    }));
+  }
+  if (deps.ownerEntryReceipts && deps.launchProposals) {
+    app.route("/v1/remote-owner-entry", remoteOwnerEntryRouter({
+      remoteCallerToken: deps.remoteCallerToken ?? null,
+      receipts: deps.ownerEntryReceipts,
+      projectCodes: deps.projectCodes,
+      sessions: deps.repo,
+      launchProposals: deps.launchProposals,
     }));
   }
   if (deps.autoLoop) app.route("/v1/admin/auto-loop", autoLoopRouter(deps.autoLoop.repository, deps.projectCodes, deps.autoLoop.status, deps.autoLoop.effective));

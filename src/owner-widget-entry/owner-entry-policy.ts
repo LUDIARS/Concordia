@@ -22,7 +22,10 @@ export const OWNER_ENTRY_METADATA_KEY = "owner_entry";
 /** 本人のウィジェット入口のメタデータ値。 */
 export const OWNER_ENTRY_WIDGET = "widget" as const;
 
-export const OWNER_ENTRY_KINDS = [OWNER_ENTRY_WIDGET] as const;
+/** 本人のリモート MCP 入口のメタデータ値 (段 9)。 */
+export const OWNER_ENTRY_REMOTE_MCP = "remote-mcp" as const;
+
+export const OWNER_ENTRY_KINDS = [OWNER_ENTRY_WIDGET, OWNER_ENTRY_REMOTE_MCP] as const;
 export type OwnerEntryKind = (typeof OWNER_ENTRY_KINDS)[number];
 
 /** 本人の入口から選べる司令塔の一覧。 */

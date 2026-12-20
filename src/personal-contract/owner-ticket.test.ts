@@ -14,15 +14,30 @@ import {
 
 describe("owner-ticket domain (CC-UL-INV-02/05/10)", () => {
   it("入口ごとの許可される証拠の組を厳密に判定する", () => {
-    expect(OWNER_TICKET_ISSUED_VIA).toEqual(["web-instruction", "widget-instruction", "card-approval"]);
-    expect(OWNER_TICKET_EVIDENCES).toEqual(["admin-token", "widget-caller+owner-device"]);
+    expect(OWNER_TICKET_ISSUED_VIA).toEqual([
+      "web-instruction",
+      "widget-instruction",
+      "remote-instruction",
+      "card-approval",
+    ]);
+    expect(OWNER_TICKET_EVIDENCES).toEqual([
+      "admin-token",
+      "widget-caller+owner-device",
+      "remote-caller-token",
+    ]);
     expect(evidenceAllowedForIssuedVia("web-instruction", "admin-token")).toBe(true);
     expect(evidenceAllowedForIssuedVia("card-approval", "admin-token")).toBe(true);
     expect(evidenceAllowedForIssuedVia("widget-instruction", "widget-caller+owner-device")).toBe(true);
+    expect(evidenceAllowedForIssuedVia("remote-instruction", "remote-caller-token")).toBe(true);
 
     expect(evidenceAllowedForIssuedVia("web-instruction", "widget-caller+owner-device")).toBe(false);
+    expect(evidenceAllowedForIssuedVia("web-instruction", "remote-caller-token")).toBe(false);
     expect(evidenceAllowedForIssuedVia("card-approval", "widget-caller+owner-device")).toBe(false);
+    expect(evidenceAllowedForIssuedVia("card-approval", "remote-caller-token")).toBe(false);
     expect(evidenceAllowedForIssuedVia("widget-instruction", "admin-token")).toBe(false);
+    expect(evidenceAllowedForIssuedVia("widget-instruction", "remote-caller-token")).toBe(false);
+    expect(evidenceAllowedForIssuedVia("remote-instruction", "admin-token")).toBe(false);
+    expect(evidenceAllowedForIssuedVia("remote-instruction", "widget-caller+owner-device")).toBe(false);
   });
 
   it("券 ID の形式を検証し、空・空白・不正形式を拒否する", () => {
@@ -65,6 +80,38 @@ describe("owner-ticket domain (CC-UL-INV-02/05/10)", () => {
       requestId: "req-2",
       project: "   ",
     }).project).toBeNull();
+
+    expect(normalizeIssueOwnerTicketInput({
+      issuedVia: "remote-instruction",
+      evidence: "remote-caller-token",
+      issuedBy: "owner:dots",
+      proposalId: "prop-remote-1",
+      requestId: "req-remote-1",
+      project: "Cc",
+    })).toMatchObject({
+      issuedVia: "remote-instruction",
+      evidence: "remote-caller-token",
+      issuedBy: "owner:dots",
+      proposalId: "prop-remote-1",
+      requestId: "req-remote-1",
+      project: "Cc",
+    });
+
+    expect(() => normalizeIssueOwnerTicketInput({
+      issuedVia: "remote-instruction",
+      evidence: "admin-token",
+      issuedBy: "owner",
+      proposalId: "prop-remote-bad",
+      requestId: "req-remote-bad",
+    })).toThrow(InvalidOwnerTicketInputError);
+
+    expect(() => normalizeIssueOwnerTicketInput({
+      issuedVia: "web-instruction",
+      evidence: "remote-caller-token",
+      issuedBy: "owner",
+      proposalId: "prop-web-bad",
+      requestId: "req-web-bad",
+    })).toThrow(InvalidOwnerTicketInputError);
 
     expect(() => normalizeIssueOwnerTicketInput({
       issuedVia: "card-approval",

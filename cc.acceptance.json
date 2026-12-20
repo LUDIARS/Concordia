@@ -6437,5 +6437,12 @@
     ,{"source":"src/bootstrap/core.ts","tests":["tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
     ,{"source":"web/src/pages/control/controlApi.ts","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
     ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/personal-contract/owner-ticket.ts","tests":["src/personal-contract/owner-ticket.test.ts","src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-04","CC-UL-INV-05","CC-UL-INV-18"]}
+    ,{"source":"src/owner-widget-entry/owner-entry-policy.ts","tests":["src/remote-owner-entry/policy.test.ts","src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-04"]}
+    ,{"source":"src/remote-owner-entry/policy.ts","tests":["src/remote-owner-entry/policy.test.ts","src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-03","CC-UL-INV-04","CC-UL-INV-18"]}
+    ,{"source":"src/remote-owner-entry/ontime-runtime.ts","tests":["src/remote-owner-entry/policy.test.ts"],"contracts":["CC-UL-INV-02"]}
+    ,{"source":"src/api/remote-owner-entry.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-03","CC-UL-INV-04","CC-UL-INV-05","CC-UL-INV-08","CC-UL-INV-18"]}
+    ,{"source":"src/api/register-core.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-04","CC-UL-INV-08"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-08"]}
   ]
 }

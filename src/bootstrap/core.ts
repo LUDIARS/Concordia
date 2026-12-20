@@ -50,6 +50,12 @@ import {
   LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY,
   normalizeExpireDays,
 } from "../launch-proposals/proposal-domain.js";
+import {
+  LAUNCH_PROPOSALS_MORNING_DIGEST_HOUR_DB_KEY,
+  normalizeMorningDigestHour,
+} from "../launch-proposals/morning-digest-policy.js";
+import { createMorningDigestRunner } from "../launch-proposals/morning-digest-runner.js";
+import { isQuietHours } from "../shared/quiet-hours.js";
 import { createProjectResolver } from "../projects/project-resolver.js";
 import { personalContractInjectAllowed, unattendedInputAllowed } from "../personal-contract/inject-origin.js";
 import { sessionExemptFromInjectGate } from "../personal-contract/session-contract.js";
@@ -3035,6 +3041,17 @@ export async function startBackend(): Promise<BackendHandle> {
     log: federationProposalLog,
   });
   expirePendingProposalsHook = () => launchProposals.expirePending();
+  const morningDigest = createMorningDigestRunner({
+    expirePending: (nowMs) => launchProposals.expirePending(nowMs),
+    readPending: (nowMs, limit) => launchProposalsRepo.readMorningDigest(nowMs, limit),
+    digestHour: () => normalizeMorningDigestHour(readMetaSetting(LAUNCH_PROPOSALS_MORNING_DIGEST_HOUR_DB_KEY)),
+    state: adminState.store,
+    postToControlChannel: (text) => controlRuntime.postAlert(text),
+    controlUrl: () => `${(v5WebHost ? `https://${v5WebHost}` : publicUrl).replace(/\/+$/, "")}/control`,
+    now: Date.now,
+    isQuietHours: (ms) => isQuietHours(new Date(ms)),
+    log: { info: (message) => controlLog.info(message), warn: (message) => controlLog.warn(message) },
+  });
   const ownerDeviceKeys = new OwnerDeviceKeysService({
     store: new OwnerDeviceKeysRepository(dbPort),
     onConsecutiveMismatch: async (event) => {
@@ -3868,6 +3885,8 @@ export async function startBackend(): Promise<BackendHandle> {
     trackPostListenHandle(controlRuntime.start());
     // 管制カードの巡回 (1 分周期、同期 → dots への捌きの指令 → 催促)。管制が OFF の間は何もしない。
     v5.cards.start();
+    // 朝のまとめ (1 分周期で確かめ、設定時刻以降かつ非深夜帯に 1 日 1 回だけ pending 提案をまとめて投稿)。
+    morningDigest.start();
     // 動いているセッションの dots への定期報告 (1 分周期で確かめ、既定 60 分ごとに積む)。管制が OFF の間は何もしない。
     v5.sessionReport.start();
     trackPostListenHandle(startRepoChangeWatcher({ sessions: repo }));
@@ -4336,6 +4355,7 @@ export async function startBackend(): Promise<BackendHandle> {
   resources.own("chores", () => choresRuntime.stop());
   resources.own("request desk", () => v5.desk.stop());
   resources.own("control cards", () => v5.cards.stop());
+  resources.own("morning digest", () => morningDigest.stop());
   resources.own("dots session report", () => v5.sessionReport.stop());
   resources.own("management remote", () => managementRemote.stop());
   resources.own("management", () => managementRuntime.stop());

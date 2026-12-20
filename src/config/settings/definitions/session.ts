@@ -13,6 +13,12 @@ import { DEFAULT_PARENT_QUESTION_ESCALATION_SEC } from "../../../delegation/coor
 import { DEFAULT_AUTO_LOOP_LIMIT } from "../../../auto-loop/policy.js";
 import { DEFAULT_REGRESSION_DAYS, DEFAULT_REGRESSION_RUNS } from "../../../auto-loop/regression-policy.js";
 import { DEFAULT_PROPOSAL_EXPIRE_DAYS, LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY } from "../../../launch-proposals/proposal-domain.js";
+import {
+  DEFAULT_MORNING_DIGEST_HOUR,
+  LAUNCH_PROPOSALS_MORNING_DIGEST_HOUR_DB_KEY,
+  MAX_MORNING_DIGEST_HOUR,
+  MIN_MORNING_DIGEST_HOUR,
+} from "../../../launch-proposals/morning-digest-policy.js";
 
 /** env のみ・整数・表示専用の定型項目を作る (定義の反復を減らすためのローカル helper)。 */
 function envInteger(
@@ -356,6 +362,20 @@ export const SESSION_SETTINGS: readonly SettingDefinition[] = [
     defaultValue: DEFAULT_PROPOSAL_EXPIRE_DAYS,
     editable: true,
     minValue: 1,
+  },
+  {
+    key: "launch_proposals.morning_digest_hour",
+    section: "session",
+    label: "朝のまとめの配信時刻 (時)",
+    description:
+      "確認待ち (pending) の起動の提案を 1 通にまとめて管制チャンネルへ出す時刻 (0〜23 時、既定 8 時)。0 件や深夜帯 (23:00–05:00) は出さない。",
+    kind: "integer",
+    envName: null,
+    dbKey: LAUNCH_PROPOSALS_MORNING_DIGEST_HOUR_DB_KEY,
+    defaultValue: DEFAULT_MORNING_DIGEST_HOUR,
+    editable: true,
+    minValue: MIN_MORNING_DIGEST_HOUR,
+    maxValue: MAX_MORNING_DIGEST_HOUR,
   },
   {
     key: "control_session.dots_report_enabled",

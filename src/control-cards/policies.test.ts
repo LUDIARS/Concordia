@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CardSourceItem, ControlCard } from "./card-domain.js";
+import { PROPOSAL_CARD_SOURCES, type CardSourceItem, type ControlCard } from "./card-domain.js";
 import { planCardSync } from "./card-sync-policy.js";
 import {
   TRIAGE_MAX_CARDS,
@@ -7,6 +7,7 @@ import {
   TRIAGE_PARAMS_MAX_BYTES,
   buildTriageParams,
   decideTriageDispatch,
+  filterTriageEligibleCards,
   triageFingerprint,
   validateTriageResult,
 } from "./card-triage-policy.js";
@@ -133,6 +134,47 @@ describe("dots の捌き (CC-V5-INV-04)", () => {
     expect(result.dropped.map((row) => row.card_id)).toEqual(["open-1", "closed-1", "open-2", "open-3", "open-4", "open-5"]);
     expect(validateTriageResult({ nope: true }, new Set(), NOW).apply).toEqual([]);
   });
+
+  it("excludes the 3 proposal card sources from triage params, fingerprint, and result application (CC-UL-INV-09)", () => {
+    expect([...PROPOSAL_CARD_SOURCES].sort()).toEqual(["agent-proposal", "kaizen-proposal", "owner-task"]);
+    const regular = [
+      card("ask-1", { source_kind: "ask-card" }),
+      card("cmd-1", { source_kind: "human-command", card_kind: "human_action" }),
+      card("wait-1", { source_kind: "human-wait" }),
+    ];
+    const proposals = [
+      card("prop-owner", { source_kind: "owner-task" }),
+      card("prop-kaizen", { source_kind: "kaizen-proposal" }),
+      card("prop-agent", { source_kind: "agent-proposal" }),
+    ];
+    const all = [...regular, ...proposals];
+
+    expect(filterTriageEligibleCards(all).map((c) => c.id)).toEqual(["ask-1", "cmd-1", "wait-1"]);
+    const params = buildTriageParams(all, NOW);
+    expect(params.open_total).toBe(3);
+    expect(params.cards.map((c) => c.card_id).sort()).toEqual(["ask-1", "cmd-1", "wait-1"]);
+    expect(triageFingerprint(all)).toBe(triageFingerprint(regular));
+
+    const applied = validateTriageResult(
+      {
+        cards: [
+          { card_id: "ask-1", priority: "high" },
+          { card_id: "prop-owner", priority: "high" },
+          { card_id: "prop-kaizen", priority: "high" },
+          { card_id: "prop-agent", priority: "high" },
+        ],
+      },
+      new Set(["ask-1", "cmd-1", "wait-1"]),
+      NOW,
+      new Set(["prop-owner", "prop-kaizen", "prop-agent"]),
+    );
+    expect(applied.apply).toEqual([{ cardId: "ask-1", patch: { priority: "high" } }]);
+    expect(applied.dropped).toEqual([
+      { card_id: "prop-owner", reason: "提案カードは dots 捌きの対象外" },
+      { card_id: "prop-kaizen", reason: "提案カードは dots 捌きの対象外" },
+      { card_id: "prop-agent", reason: "提案カードは dots 捌きの対象外" },
+    ]);
+  });
 });
 
 describe("催促 (CC-V5-INV-05)", () => {
@@ -144,6 +186,19 @@ describe("催促 (CC-V5-INV-05)", () => {
     expect(decideReminder({ card: due, lastSentAt: null, nowMs: NOW, quiet: true })).toMatchObject({ reason: "quiet_hours" });
     expect(decideReminder({ card: { ...due, remind_at: NOW + 1 }, lastSentAt: null, nowMs: NOW, quiet: false })).toMatchObject({ reason: "not_due" });
     expect(decideReminder({ card: { ...due, state: "closed" }, lastSentAt: null, nowMs: NOW, quiet: false })).toMatchObject({ reason: "closed" });
+  });
+
+  it("skips individual 24h reminders for the 3 proposal card sources while reminding other open cards", () => {
+    for (const sourceKind of ["owner-task", "kaizen-proposal", "agent-proposal"] as const) {
+      const proposalCard = card(`p-${sourceKind}`, { source_kind: sourceKind, remind_at: NOW - 86_400_000 });
+      expect(decideReminder({ card: proposalCard, lastSentAt: null, nowMs: NOW, quiet: false }))
+        .toEqual({ kind: "skip", reason: "proposal_card" });
+    }
+    for (const sourceKind of ["ask-card", "human-command", "human-wait"] as const) {
+      const regularCard = card(`r-${sourceKind}`, { source_kind: sourceKind, remind_at: NOW - 1 });
+      expect(decideReminder({ card: regularCard, lastSentAt: null, nowMs: NOW, quiet: false }))
+        .toEqual({ kind: "send" });
+    }
   });
 
   it("mentions only a structured assignee id and neutralizes mentions in the body", () => {

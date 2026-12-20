@@ -6,7 +6,9 @@
  *
  * @implements spec/feature/control-cards.md — 催促 (CC-V5-INV-05)
  */
-import { clipText, DEFAULT_REMIND_AFTER_MS, type ControlCard } from "./card-domain.js";
+import { clipText, DEFAULT_REMIND_AFTER_MS, isProposalCardSource, type ControlCard } from "./card-domain.js";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:18e42617 */
+import augurContract_e8b686a5 from './reminder-proposal-exclusion.contract.js'; /* augur-inject:contract-predicate:49b9be4c */
 
 export const REMINDER_MIN_INTERVAL_MS = 30 * 60 * 1000;
 /** 催促した後の次の予定 (捌きが変えなければ 24 時間後にもう一度)。 */
@@ -14,20 +16,23 @@ export const REMINDER_REPEAT_MS = DEFAULT_REMIND_AFTER_MS;
 
 export type ReminderDecision =
   | { kind: "send" }
-  | { kind: "skip"; reason: "closed" | "not_due" | "too_soon" | "quiet_hours" };
+  | { kind: "skip"; reason: "closed" | "proposal_card" | "not_due" | "too_soon" | "quiet_hours" };
 
 export function decideReminder(input: {
-  card: Pick<ControlCard, "state" | "remind_at">;
+  card: Pick<ControlCard, "state" | "remind_at" | "source_kind">;
   lastSentAt: number | null;
   nowMs: number;
   quiet: boolean;
 }): ReminderDecision {
   if (input.card.state !== "open") return { kind: "skip", reason: "closed" };
+  if (isProposalCardSource(input.card.source_kind)) return { kind: "skip", reason: "proposal_card" };
   if (input.card.remind_at === null || input.card.remind_at > input.nowMs) return { kind: "skip", reason: "not_due" };
   if (input.lastSentAt !== null && input.nowMs - input.lastSentAt < REMINDER_MIN_INTERVAL_MS) return { kind: "skip", reason: "too_soon" };
   if (input.quiet) return { kind: "skip", reason: "quiet_hours" };
   return { kind: "send" };
 }
+// @ts-expect-error augur-inject
+decideReminder = contract(decideReminder, { ...augurContract_e8b686a5, contractId: 'morning-digest-C-2405', mode: 'observe', sample: 1, where: 'src/control-cards/reminder-policy.ts:19', rule: 'contract-wrap', id: 'e8b686a5' }); /* augur-inject:contract-wrap:e8b686a5 */
 
 /** 催促の後の次の予定。前回の送信から 30 分未満にはしない。 */
 export function nextRemindAt(nowMs: number): number {

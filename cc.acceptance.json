@@ -6444,5 +6444,17 @@
     ,{"source":"src/api/remote-owner-entry.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-03","CC-UL-INV-04","CC-UL-INV-05","CC-UL-INV-08","CC-UL-INV-18"]}
     ,{"source":"src/api/register-core.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-04","CC-UL-INV-08"]}
     ,{"source":"src/bootstrap/core.ts","tests":["src/api/remote-owner-entry.test.ts"],"contracts":["CC-UL-INV-02","CC-UL-INV-08"]}
+    ,{"source":"src/control-cards/card-domain.ts","tests":["src/control-cards/policies.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-UL-INV-09"]}
+    ,{"source":"src/control-cards/card-triage-policy.ts","tests":["src/control-cards/policies.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-UL-INV-09","CC-V5-INV-04"]}
+    ,{"source":"src/control-cards/card-triage-dispatch.ts","tests":["src/control-cards/use-cases.test.ts"],"contracts":["CC-UL-INV-09","CC-V5-INV-04"]}
+    ,{"source":"src/control-cards/reminder-policy.ts","tests":["src/control-cards/policies.test.ts","src/control-cards/use-cases.test.ts"],"contracts":["CC-UL-INV-09","CC-V5-INV-05"]}
+    ,{"source":"src/control-cards/reminder-runner.ts","tests":["src/control-cards/use-cases.test.ts"],"contracts":["CC-UL-INV-09","CC-V5-INV-05"]}
+    ,{"source":"src/launch-proposals/morning-digest-policy.ts","tests":["src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-09","CC-UL-INV-10"]}
+    ,{"source":"src/launch-proposals/morning-digest-runner.ts","tests":["src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-09","CC-UL-INV-10"]}
+    ,{"source":"src/launch-proposals/repository.ts","tests":["src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-10"]}
+    ,{"source":"src/config/settings/definitions/session.ts","tests":["src/config/settings/coverage.test.ts","src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-10"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["src/launch-proposals/morning-digest.test.ts"],"contracts":["CC-UL-INV-09","CC-UL-INV-10"]}
+    ,{"source":"web/src/pages/control/MorningCheckSection.tsx","tests":["web/src/pages/control/MorningCheckSection.test.tsx","web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-09"]}
+    ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx","web/src/pages/control/MorningCheckSection.test.tsx"],"contracts":["CC-UL-INV-08","CC-UL-INV-09"]}
   ]
 }

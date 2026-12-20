@@ -8,8 +8,11 @@
  */
 import { createHash } from "node:crypto";
 import { redactSecrets } from "../shared/redact-secrets.js";
-import { CARD_PRIORITIES, clipText, type CardPriority, type CardTriagePatch, type ControlCard } from "./card-domain.js";
+import { CARD_PRIORITIES, clipText, isProposalCardSource, type CardPriority, type CardTriagePatch, type ControlCard } from "./card-domain.js";
 import { HUMAN_ACTION_MAX_CHARS, normalizeHumanAction } from "./human-action.js";
+import { contract } from './ontime-runtime.js'; /* augur-inject:import:5c240df5 */
+import augurContract_d805e8f1 from './triage-proposal-exclusion.contract.js'; /* augur-inject:contract-predicate:1e38958f */
+import augurContract_544abbf2 from './triage-result-proposal-exclusion.contract.js'; /* augur-inject:contract-predicate:82457705 */
 
 export const TRIAGE_MAX_CARDS = 20;
 export const TRIAGE_SUMMARY_CHARS = 200;
@@ -45,9 +48,17 @@ export interface TriageParams {
 
 const RESPONSE_SCHEMA = "result.detail.cards[] = {card_id, priority: high|normal|low, assignee?, remind_at? (ISO 8601), reminder_text? (400 字まで), group?, human_action? (空欄のみ、人間がやることを80文字以内の一文で)}";
 
+/** dots の捌き (`card_triage`) 対象に残すカードだけを返す。提案カード 3 種は除外する (CC-UL-INV-09)。 */
+export function filterTriageEligibleCards(openCards: readonly ControlCard[]): ControlCard[] {
+  return openCards.filter((card) => !isProposalCardSource(card.source_kind));
+}
+// @ts-expect-error augur-inject
+filterTriageEligibleCards = contract(filterTriageEligibleCards, { ...augurContract_d805e8f1, contractId: 'morning-digest-C-2403', mode: 'observe', sample: 1, where: 'src/control-cards/card-triage-policy.ts:49', rule: 'contract-wrap', id: 'd805e8f1' }); /* augur-inject:contract-wrap:d805e8f1 */
+
 /** 未補完のカードを先に取り、各グループは優先度の高い順・古い順に最大 20 件。 */
 export function buildTriageParams(openCards: readonly ControlCard[], nowMs: number): TriageParams {
-  const ordered = [...openCards].sort((a, b) => Number(Boolean(a.human_action)) - Number(Boolean(b.human_action))
+  const eligible = filterTriageEligibleCards(openCards);
+  const ordered = [...eligible].sort((a, b) => Number(Boolean(a.human_action)) - Number(Boolean(b.human_action))
     || PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority] || a.raised_at - b.raised_at);
   let cards = ordered.slice(0, TRIAGE_MAX_CARDS).map((card): TriageCardSummary => ({
     card_id: card.id,
@@ -62,14 +73,14 @@ export function buildTriageParams(openCards: readonly ControlCard[], nowMs: numb
     remind_at: card.remind_at === null ? null : new Date(card.remind_at).toISOString(),
   }));
   // 8000 バイトの上限に収まるまで後ろから落とす。
-  const params = (): TriageParams => ({ cards, open_total: openCards.length, response_schema: RESPONSE_SCHEMA });
+  const params = (): TriageParams => ({ cards, open_total: eligible.length, response_schema: RESPONSE_SCHEMA });
   while (cards.length > 0 && Buffer.byteLength(JSON.stringify(params()), "utf8") > TRIAGE_PARAMS_MAX_BYTES) cards = cards.slice(0, -1);
   return params();
 }
 
 /** 開いているカードの集合と捌きに関わる内容の指紋。変わったときだけ指令を積む。 */
 export function triageFingerprint(openCards: readonly ControlCard[]): string {
-  const rows = [...openCards]
+  const rows = filterTriageEligibleCards(openCards)
     .map((card) => [card.id, card.summary, card.priority, card.assignee ?? "", card.remind_at ?? "", card.human_action ?? ""].join("\u0001"))
     .sort();
   return createHash("sha256").update(rows.join("\u0002"), "utf8").digest("hex");
@@ -117,8 +128,13 @@ function optionalText(value: unknown, max: number): string | null | undefined | 
   return Array.from(trimmed).length > max ? false : trimmed;
 }
 
-/** dots の回答 (result.detail) を検証し、適用してよい捌きだけを返す (CC-V5-INV-04)。 */
-export function validateTriageResult(detail: unknown, openCardIds: ReadonlySet<string>, nowMs: number): TriageApplication {
+/** dots の回答 (result.detail) を検証し、適用してよい捌きだけを返す (CC-V5-INV-04 / CC-UL-INV-09)。 */
+export function validateTriageResult(
+  detail: unknown,
+  openCardIds: ReadonlySet<string>,
+  nowMs: number,
+  excludedCardIds?: ReadonlySet<string>,
+): TriageApplication {
   const result: TriageApplication = { apply: [], dropped: [] };
   const cards = detail && typeof detail === "object" ? (detail as { cards?: unknown }).cards : undefined;
   if (!Array.isArray(cards)) {
@@ -130,6 +146,10 @@ export function validateTriageResult(detail: unknown, openCardIds: ReadonlySet<s
     if (!entry || typeof entry !== "object") { result.dropped.push({ card_id: null, reason: "形が違います" }); continue; }
     const row = entry as Record<string, unknown>;
     const cardId = typeof row.card_id === "string" ? row.card_id : null;
+    if (cardId && excludedCardIds?.has(cardId)) {
+      result.dropped.push({ card_id: cardId, reason: "提案カードは dots 捌きの対象外" });
+      continue;
+    }
     if (!cardId || !openCardIds.has(cardId)) { result.dropped.push({ card_id: cardId, reason: "不明か閉じたカード" }); continue; }
     if (seen.has(cardId)) { result.dropped.push({ card_id: cardId, reason: "重複" }); continue; }
     seen.add(cardId);
@@ -160,3 +180,5 @@ export function validateTriageResult(detail: unknown, openCardIds: ReadonlySet<s
   }
   return result;
 }
+// @ts-expect-error augur-inject
+validateTriageResult = contract(validateTriageResult, { ...augurContract_544abbf2, contractId: 'morning-digest-C-2404', mode: 'observe', sample: 1, where: 'src/control-cards/card-triage-policy.ts:127', rule: 'contract-wrap', id: '544abbf2' }); /* augur-inject:contract-wrap:544abbf2 */

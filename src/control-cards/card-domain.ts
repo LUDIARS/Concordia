@@ -58,6 +58,20 @@ export const CARD_KIND_OF: Record<CardSourceKind, CardKind> = {
  */
 export const CARD_OWNED_SOURCES: ReadonlySet<CardSourceKind> = new Set(["human-command", "kaizen-proposal"]);
 
+/**
+ * 起動の提案 (launch_proposals) を投影したカードの出所 3 種。
+ * 24 時間ごとの個別催促と dots の捌き (`card_triage`) から除外し、毎朝のまとめで扱う (CC-UL-INV-09)。
+ */
+export const PROPOSAL_CARD_SOURCES: ReadonlySet<CardSourceKind> = new Set([
+  "owner-task",
+  "kaizen-proposal",
+  "agent-proposal",
+]);
+
+export function isProposalCardSource(sourceKind: CardSourceKind): boolean {
+  return PROPOSAL_CARD_SOURCES.has(sourceKind);
+}
+
 export interface ControlCard {
   id: string;
   source_kind: CardSourceKind;

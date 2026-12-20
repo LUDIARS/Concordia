@@ -293,6 +293,28 @@ export class LaunchProposalsRepository {
     }
   }
 
+  /** One snapshot of pending counts and a bounded set of summaries per kind. */
+  async readMorningDigest(nowMs: number, perKindLimit: number) {
+    try {
+      const rows = await this.db.query<{ kind: LaunchProposalKind; title: string; total: number | string }>(
+        `SELECT kind, title, total FROM (
+           SELECT kind, title, COUNT(*) OVER (PARTITION BY kind) AS total,
+                  ROW_NUMBER() OVER (PARTITION BY kind ORDER BY created_at DESC, id DESC) AS item_rank
+             FROM launch_proposals WHERE state = 'pending' AND expires_at > ?
+         ) AS ranked WHERE item_rank <= ? ORDER BY kind, item_rank`,
+        [nowMs, perKindLimit],
+      );
+      const counts: Partial<Record<LaunchProposalKind, number>> = {};
+      const proposals = rows.map(({ kind, title, total }) => {
+        counts[kind] = Number(total);
+        return { kind, title };
+      });
+      return { counts, proposals };
+    } catch (err) {
+      wrapUnavailable("readMorningDigest", err);
+    }
+  }
+
   /**
    * 呼び出し側のトランザクション内で工程・司令塔・実行先・メモ・券 ID を保存し `approved` へ遷移させる。
    * 許可された遷移元 (`fromStates`) でなければ更新せず null を返す (CAS)。

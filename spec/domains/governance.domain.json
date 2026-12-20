@@ -74,6 +74,9 @@
       "pathPattern": "(^|/)web/src/pages/control/OwnerDeviceKeysPanel(\\.test)?\\.tsx$"
     },
     {
+      "pathPattern": "(^|/)web/src/pages/control/MorningCheckSection(\\.test)?\\.tsx$"
+    },
+    {
       "pathPattern": "(^|/)src/role/[^/]+$"
     },
     {

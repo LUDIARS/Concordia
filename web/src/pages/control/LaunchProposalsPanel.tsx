@@ -20,6 +20,7 @@ import {
   type LaunchStage,
   type LaunchTarget,
 } from "./controlApi.js";
+import { MorningCheckSection } from "./MorningCheckSection.js";
 import { usePolling } from "./usePolling.js";
 
 const STAGE_OPTIONS: ReadonlyArray<{ value: LaunchStage; label: string; description: string }> = [
@@ -338,7 +339,9 @@ export function LaunchProposalsPanel({ onChanged }: { onChanged?: () => void }) 
 
   const proposals = data?.proposals ?? [];
   const targets = data?.targets && data.targets.length > 0 ? data.targets : DEFAULT_TARGETS;
-  const actionable = proposals.filter((p) => p.state === "pending" || p.state === "launch_failed");
+  const pending = proposals.filter((p) => p.state === "pending");
+  const failed = proposals.filter((p) => p.state === "launch_failed");
+  const actionableCount = pending.length + failed.length;
   const sitePending = proposals.filter((p) => p.state === "site_pending");
   const resolved = proposals.filter(
     (p) => p.state !== "pending" && p.state !== "launch_failed" && p.state !== "site_pending",
@@ -348,7 +351,7 @@ export function LaunchProposalsPanel({ onChanged }: { onChanged?: () => void }) 
     <section className="space-y-3" aria-label="実装カード">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">
-          実装カード {data ? `(${actionable.length})` : ""}
+          実装カード {data ? `(${actionableCount})` : ""}
         </h2>
         {resolved.length > 0 && (
           <button
@@ -381,13 +384,23 @@ export function LaunchProposalsPanel({ onChanged }: { onChanged?: () => void }) 
         </p>
       ) : null}
 
-      {data && actionable.length === 0 && (
-        <p className="text-subtle text-sm">確認待ちの実装カードはありません。</p>
+      {data && (
+        <MorningCheckSection
+          proposals={proposals}
+          renderProposal={(proposal) => (
+            <ProposalCard key={proposal.id} proposal={proposal} targets={targets} onMutated={reloadAll} />
+          )}
+        />
       )}
 
-      {actionable.map((proposal) => (
-        <ProposalCard key={proposal.id} proposal={proposal} targets={targets} onMutated={reloadAll} />
-      ))}
+      {data && failed.length > 0 && (
+        <section className="space-y-3 pt-2 border-t border-border" aria-label="起動失敗の提案">
+          <h3 className="text-sm font-medium text-subtle">起動失敗 ({failed.length})</h3>
+          {failed.map((proposal) => (
+            <ProposalCard key={proposal.id} proposal={proposal} targets={targets} onMutated={reloadAll} />
+          ))}
+        </section>
+      )}
 
       {sitePending.length > 0 && (
         <div className="space-y-2 pt-2 border-t border-border" aria-label="拠点で承認待ち">

@@ -6,9 +6,11 @@
  */
 import type { InstructionEvent } from "../agent-instructions/instruction-events.js";
 import type { RegisterInput } from "../agent-instructions/instruction-service.js";
+import { isProposalCardSource } from "./card-domain.js";
 import {
   buildTriageParams,
   decideTriageDispatch,
+  filterTriageEligibleCards,
   triageFingerprint,
   validateTriageResult,
   type TriageApplication,
@@ -47,23 +49,23 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
   const state = () => readState(ports.state.get(TRIAGE_STATE_KEY));
 
   return {
-    /** 巡回ごとに呼ぶ。積むべきときだけ 1 件登録する。 */
+    /** 巡回ごとに呼ぶ。積むべきときだけ 1 件登録する。提案カード 3 種は対象から除外する (CC-UL-INV-09)。 */
     async tick(): Promise<TriageDispatchDecision> {
-      const open = await ports.repo.listOpen();
+      const eligible = filterTriageEligibleCards(await ports.repo.listOpen());
       const current = state();
       const status = current.instruction_id ? await ports.instructionStatus(current.instruction_id) : null;
       const nowMs = ports.now();
-      const fingerprint = triageFingerprint(open);
+      const fingerprint = triageFingerprint(eligible);
       const decision = decideTriageDispatch({
-        enabled: ports.isEnabled(), openCount: open.length, fingerprint, state: current,
+        enabled: ports.isEnabled(), openCount: eligible.length, fingerprint, state: current,
         previousFinished: status === null || status === "done" || status === "failed", nowMs,
       });
       if (decision.kind !== "register") return decision;
-      const params = buildTriageParams(open, nowMs);
+      const params = buildTriageParams(eligible, nowMs);
       const registered = await ports.register({
         agent: "dots",
         type: "card_triage",
-        title: `管制カードの捌き (${open.length} 件)`,
+        title: `管制カードの捌き (${eligible.length} 件)`,
         body: [
           "開いている管制カードの優先度・担当者・次の催促時刻・催促文・まとめ先を決めてください。",
           "human_action が空欄なら、人間が行う操作や判断を具体的な命令形の一文で80文字以内にまとめ、human_action に返してください。要旨から判断できない場合は省略してください。",
@@ -76,16 +78,18 @@ export function createTriageDispatch(ports: TriageDispatchPorts) {
       return decision;
     },
 
-    /** 指令ブリッジの出来事。この経路で積んだ dots の指令の done だけを適用する。 */
+    /** 指令ブリッジの出来事。この経路で積んだ dots の指令の done だけを適用する。提案カードは適用対象から除外する (CC-UL-INV-09)。 */
     async onInstructionEvent(event: InstructionEvent): Promise<TriageApplication | null> {
       if (event.kind !== "finished" || event.agent !== "dots" || event.status !== "done") return null;
       // 前の指令が終わるまで次を積まないので、この経路の指令は常に最後に記録した 1 件だけ。
       if (event.id !== state().instruction_id) return null;
       let detail: unknown = null;
       try { detail = event.detail === null ? null : JSON.parse(event.detail); } catch { detail = null; }
-      const open = new Set((await ports.repo.listOpen()).map((card) => card.id));
+      const allOpen = await ports.repo.listOpen();
+      const eligibleIds = new Set(filterTriageEligibleCards(allOpen).map((card) => card.id));
+      const excludedIds = new Set(allOpen.filter((card) => isProposalCardSource(card.source_kind)).map((card) => card.id));
       const nowMs = ports.now();
-      const application = validateTriageResult(detail, open, nowMs);
+      const application = validateTriageResult(detail, eligibleIds, nowMs, excludedIds);
       for (const item of application.apply) await ports.repo.triage(item.cardId, item.patch, `dots:${event.id}`, nowMs);
       if (application.dropped.length) ports.log.warn(`card_triage ${event.id} dropped ${application.dropped.length} entries`);
       return application;

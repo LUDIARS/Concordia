@@ -170,6 +170,77 @@ describe("dots への捌きの指令", () => {
     await t.dispatch.onInstructionEvent(finished);
     expect((await h.repo.find(card!.id))?.human_action).toBe("反映を承認する");
   });
+
+  it("受け入れ条件 2: 提案カード 3 種を dots への card_triage 指令と回答適用から除外し、他カードは従来どおり扱う (CC-UL-INV-09)", async () => {
+    const h = setup();
+    const t = triage(h);
+    const proposalItem = (kind: "owner-task" | "kaizen-proposal" | "agent-proposal", key: string) => ({
+      source_kind: kind,
+      source_key: key,
+      summary: `提案 ${key}`,
+      raised_at: NOW,
+      session_id: null,
+      project: "Cc",
+      link: "http://cc/control",
+    });
+
+    // 提案カード 3 種だけが開いている場合は card_triage を積まない
+    await h.sync([
+      { kind: "owner-task", readable: true, items: [proposalItem("owner-task", "p-owner")] },
+      { kind: "kaizen-proposal", readable: true, items: [proposalItem("kaizen-proposal", "p-kaizen")] },
+      { kind: "agent-proposal", readable: true, items: [proposalItem("agent-proposal", "p-agent")] },
+    ]);
+    expect(await t.dispatch.tick()).toEqual({ kind: "skip", reason: "no_cards" });
+    expect(t.registered).toHaveLength(0);
+
+    // 通常カード (ask-card) が増えると、通常カードだけを含む card_triage が積まれる
+    await h.sync([
+      { kind: "ask-card", readable: true, items: [ask("q1")] },
+      { kind: "owner-task", readable: true, items: [proposalItem("owner-task", "p-owner")] },
+      { kind: "kaizen-proposal", readable: true, items: [proposalItem("kaizen-proposal", "p-kaizen")] },
+      { kind: "agent-proposal", readable: true, items: [proposalItem("agent-proposal", "p-agent")] },
+    ]);
+    expect(await t.dispatch.tick()).toEqual({ kind: "register" });
+    expect(t.registered).toHaveLength(1);
+    const open = await h.repo.listOpen();
+    const askCard = open.find((c) => c.source_kind === "ask-card")!;
+    const propOwner = open.find((c) => c.source_kind === "owner-task")!;
+    const propKaizen = open.find((c) => c.source_kind === "kaizen-proposal")!;
+    const propAgent = open.find((c) => c.source_kind === "agent-proposal")!;
+
+    const sentCards = (t.registered[0]!.params as { cards: Array<{ card_id: string }>; open_total: number });
+    expect(sentCards.open_total).toBe(1);
+    expect(sentCards.cards.map((c) => c.card_id)).toEqual([askCard.id]);
+
+    // dots の回答に提案カード 3 種の ID が混ざっていても拒否され、提案カードは書き換わらない
+    const applied = await t.dispatch.onInstructionEvent({
+      kind: "finished",
+      id: "inst:dots:1",
+      agent: "dots",
+      title: "管制カードの捌き (1 件)",
+      status: "done",
+      summary: "ok",
+      detail: JSON.stringify({
+        cards: [
+          { card_id: askCard.id, priority: "high" },
+          { card_id: propOwner.id, priority: "high", assignee: "neco" },
+          { card_id: propKaizen.id, priority: "low", assignee: "neco" },
+          { card_id: propAgent.id, priority: "high", remind_at: new Date(NOW + 3_600_000).toISOString() },
+        ],
+      }),
+      finishedAt: "",
+    });
+    expect(applied?.apply).toEqual([{ cardId: askCard.id, patch: { priority: "high" } }]);
+    expect(applied?.dropped.map((d) => d.card_id)).toEqual([propOwner.id, propKaizen.id, propAgent.id]);
+    expect(await h.repo.find(askCard.id)).toMatchObject({ priority: "high", triaged_by: "dots:inst:dots:1" });
+    for (const proposalCard of [propOwner, propKaizen, propAgent]) {
+      expect(await h.repo.find(proposalCard.id)).toMatchObject({
+        priority: "normal",
+        assignee: null,
+        triaged_by: null,
+      });
+    }
+  });
 });
 
 describe("催促の送信 (CC-V5-INV-05)", () => {
@@ -206,5 +277,50 @@ describe("催促の送信 (CC-V5-INV-05)", () => {
     await runReminders({ repo: h.repo, now: h.now, isQuietHours: () => false, log, delivery: { deliver: async () => null } });
     expect(await h.repo.reminders(card!.id)).toHaveLength(0);
     expect((await h.repo.find(card!.id))?.remind_at).toBe(NOW);
+  });
+
+  it("受け入れ条件 3: 提案カード 3 種には 24 時間ごとの個別催促を出さず、他カードには従来どおり催促を出す", async () => {
+    const h = setup();
+    const proposalItem = (kind: "owner-task" | "kaizen-proposal" | "agent-proposal", key: string) => ({
+      source_kind: kind,
+      source_key: key,
+      summary: `提案 ${key}`,
+      raised_at: NOW,
+      session_id: null,
+      project: "Cc",
+      link: "http://cc/control",
+    });
+    await h.sync([
+      { kind: "ask-card", readable: true, items: [ask("q1")] },
+      { kind: "owner-task", readable: true, items: [proposalItem("owner-task", "p-owner")] },
+      { kind: "kaizen-proposal", readable: true, items: [proposalItem("kaizen-proposal", "p-kaizen")] },
+      { kind: "agent-proposal", readable: true, items: [proposalItem("agent-proposal", "p-agent")] },
+    ]);
+    // 24 時間経過させて全カードの remind_at を到来させる
+    h.advance(24 * 60 * 60 * 1000);
+    const deliveredIds: string[] = [];
+    const sent = await runReminders({
+      repo: h.repo,
+      now: h.now,
+      isQuietHours: () => false,
+      log,
+      delivery: {
+        deliver: async ({ card }) => {
+          deliveredIds.push(card.id);
+          return "control-channel";
+        },
+      },
+    });
+
+    const open = await h.repo.listOpen();
+    const askCard = open.find((c) => c.source_kind === "ask-card")!;
+    const propCards = open.filter((c) => c.source_kind !== "ask-card");
+
+    expect(sent).toEqual([askCard.id]);
+    expect(deliveredIds).toEqual([askCard.id]);
+    expect(await h.repo.reminders(askCard.id)).toHaveLength(1);
+    for (const propCard of propCards) {
+      expect(await h.repo.reminders(propCard.id)).toHaveLength(0);
+    }
   });
 });

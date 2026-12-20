@@ -18,6 +18,7 @@
   "specRefs": [
     "spec/feature/control-cards.md",
     "spec/plan/2026-11-24-control-session-to-dots.md",
+    "spec/plan/2026-12-19-unattended-launch-and-owner-ticket.md",
     "spec/feature/approval-inbox.md",
     "spec/feature/agent-instructions-bridge.md",
     "spec/ux/product.md",

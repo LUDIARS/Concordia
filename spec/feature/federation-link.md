@@ -730,6 +730,42 @@ Actio: `actio:262ba08f-20e5-4125-b2d5-4047a386c060`。
 復旧は制約を外すのではなく、設定ルート・対象パス・ガードの配備を修復して新しい問い合わせを行う。
 既存の結果不明時の自動再送なし・実行キュー・費用記録の所有権は変更しない。
 
+### 実装カードの提案転送 (自己管理の拠点を実行先にする、段 8) {#SPEC-FED-SITE-PROPOSAL-TARGET}
+
+2026-12-20 持ち主の指示に基づき、実装カード (`launch_proposals`) の実行先に「本社 PC (`hq-pc`)」に加えて
+「接続中かつ持ち主が一致する拠点 (`site:<site_id>`)」を選べるようにする。
+**J7 (本社からの起動を `other` として断る動き、本社からの返信・回答を拠点の個人契約セッションへ渡さない動き) は一切変えず、
+本社が作った本人の券を拠点が信用する経路も作らない (CC-UL-INV-19 / CC-UL-INV-20)。**
+
+| 責務 | ファイル |
+|---|---|
+| 提案転送・状態返送フレーム (`proposal-offer` / `proposal-status`、`.strict()`) | `src/federation/protocol.ts` |
+| 拠点の選択可否判定・フレーム組み立て (純関数) | `src/federation/site-proposal-policy.ts` |
+| 本社 listener / 拠点 client の送受信 | `src/federation/hq-listener.ts` / `site-client.ts` / `runtime.ts` |
+| 連合ランタイムと `LaunchProposalsService` の配線 | `src/federation/site-proposal-wiring.ts` / `src/bootstrap/core.ts` |
+| 本社側の転送遷移・拠点状態返送の適用判定 (純関数) | `src/launch-proposals/site-target-policy.ts` / `site-target-port.ts` |
+| 永続スキーマ (`site_pending` / `target_site_id` / `site_proposal_id` / `hq_proposal_id`) | `src/db/launch-proposals-site-target-migration.ts` (migration 190) |
+| HTTP API (`GET /v1/launch-proposals/targets`・`POST /v1/launch-proposals/:id/run`) | `src/api/launch-proposals.ts` |
+| Web `/control` 実装カード UI (実行先選択・`拠点で承認待ち` 表示) | `web/src/pages/control/LaunchProposalsPanel.tsx` / `controlApi.ts` |
+
+流れと不変条件:
+
+1. 本社の `GET /v1/launch-proposals` と `GET /v1/launch-proposals/targets` は、本社 PC と登録済み拠点の選択可否を返す。
+   `status === "active"`・現在接続中・本社と拠点の持ち主 (`owner_ids`) が一致する拠点だけを `selectable: true` とし、
+   未接続・失効済み・持ち主不明・持ち主不一致は `selectable: false` と理由を返す。
+2. `POST /v1/launch-proposals/:id/run` で `target: "site:<site_id>"` を指定したとき、対象拠点が選択不可なら 409 で拒否し、
+   **黙って本社 PC で起動しない**。選択可能な拠点でも**本社側では券を作らず起動もせず**、提案を `site_pending`
+   (拠点で承認待ち) にして `proposal-offer` (依頼の通知のみ。`ticket_id`・`owner_ticket`・`cwd`・起動指令は一切載せない) を送る。
+3. 拠点は `proposal-offer` を受信しても起動せず、自分の `launch_proposals` に `source_key = "hq-proposal:<hq_proposal_id>"`、
+   `state = "pending"` で冪等に積んで実装カードを出す。持ち主が**拠点の**実装カード (`POST /v1/launch-proposals/:id/run` +
+   拠点の管理トークン) で実行したときだけ、拠点の `owner_tickets` に券を作って 1 回だけ起動する。
+4. 拠点の提案状態 (`pending` / `approved` / `launched` / `launch_failed` / `dismissed` / `expired`) が変化したら
+   `proposal-status` で本社へ返送する。本社は `target_site_id` が送信元拠点と一致する通知だけを受理して状態を更新し、
+   本社の券は一切発行しない。
+
+Actio: `actio:fa79bed0-5cc8-4bd9-9aae-13e41ff91cf0`。
+復旧: 転送時に接続が切れて `launch_failed` になった場合は拠点の再接続後に再実行でき、本社 PC への無断切替や二重発券は起きない。
+
 ## イベント一覧
 
 `federation.site.connected` / `federation.site.disconnected` (site_id, ts) を

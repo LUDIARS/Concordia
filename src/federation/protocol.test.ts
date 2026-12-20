@@ -20,11 +20,69 @@ describe("federation protocol", () => {
       { type: "egress-result", request_id: "r1", ok: true },
       { type: "ack", seq: 7 },
       { type: "error", code: "auth_failed", message: "nope" },
+      {
+        type: "proposal-offer",
+        hq_proposal_id: "lp_1",
+        kind: "kaizen-fix",
+        project: "Concordia",
+        title: "提案タイトル",
+        body: "提案本文",
+        suggested_stages: ["design", "implement"],
+        suggested_commander: "claude",
+        expires_at: 1_800_000_000_000,
+      },
+      {
+        type: "proposal-status",
+        hq_proposal_id: "lp_1",
+        site_proposal_id: "lp_site_1",
+        state: "launched",
+        updated_at: 1_800_000_001_000,
+      },
     ] as const;
     for (const frame of frames) {
       const parsed = parseFederationFrame(serializeFederationFrame(frame));
       expect(parsed.ok, frame.type).toBe(true);
       if (parsed.ok) expect(parsed.frame.type).toBe(frame.type);
+    }
+  });
+
+  it("rejects proposal-offer or proposal-status frames carrying tickets, launch directives, or cwd (CC-UL-INV-19/20)", () => {
+    const baseOffer = {
+      v: FEDERATION_PROTOCOL_VERSION,
+      type: "proposal-offer",
+      hq_proposal_id: "lp_1",
+      kind: "owner-task",
+      title: "t",
+      body: "b",
+      expires_at: 1_800_000_000_000,
+    };
+    for (const forbidden of [
+      { ticket_id: "ot_1" },
+      { owner_ticket: "ot_1" },
+      { launch_origin: "self" },
+      { approved: true },
+      { auto_launch: true },
+      { cwd: "/tmp/repo" },
+    ]) {
+      const parsed = parseFederationFrame(JSON.stringify({ ...baseOffer, ...forbidden }));
+      expect(parsed.ok, JSON.stringify(forbidden)).toBe(false);
+    }
+
+    const baseStatus = {
+      v: FEDERATION_PROTOCOL_VERSION,
+      type: "proposal-status",
+      hq_proposal_id: "lp_1",
+      site_proposal_id: "lp_site_1",
+      state: "launched",
+      updated_at: 1_800_000_001_000,
+    };
+    for (const forbidden of [
+      { ticket_id: "ot_site_1" },
+      { owner_ticket: "ot_site_1" },
+      { launched_session_id: "sess-1" },
+    ]) {
+      const parsed = parseFederationFrame(JSON.stringify({ ...baseStatus, ...forbidden }));
+      expect(parsed.ok, JSON.stringify(forbidden)).toBe(false);
     }
   });
 

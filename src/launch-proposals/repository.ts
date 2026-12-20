@@ -49,6 +49,9 @@ interface LaunchProposalRow {
   launched_session_id: string | null;
   launch_error: string | null;
   dismiss_reason: string | null;
+  target_site_id: string | null;
+  site_proposal_id: string | null;
+  hq_proposal_id: string | null;
   created_at: number | string;
   updated_at: number | string;
   expires_at: number | string;
@@ -74,6 +77,9 @@ const SELECT_COLUMNS = [
   "launched_session_id",
   "launch_error",
   "dismiss_reason",
+  "target_site_id",
+  "site_proposal_id",
+  "hq_proposal_id",
   "created_at",
   "updated_at",
   "expires_at",
@@ -100,6 +106,9 @@ function toLaunchProposal(row: LaunchProposalRow): LaunchProposal {
     launched_session_id: row.launched_session_id,
     launch_error: row.launch_error,
     dismiss_reason: row.dismiss_reason,
+    target_site_id: row.target_site_id,
+    site_proposal_id: row.site_proposal_id,
+    hq_proposal_id: row.hq_proposal_id,
     created_at: Number(row.created_at),
     updated_at: Number(row.updated_at),
     expires_at: Number(row.expires_at),
@@ -124,6 +133,28 @@ export interface ApproveProposalInTxInput {
   readonly target: LaunchTarget;
   readonly note: string | null;
   readonly ticketId: string;
+  readonly nowMs: number;
+}
+
+export interface MarkSitePendingInTxInput {
+  readonly id: string;
+  readonly fromStates: readonly LaunchProposalState[];
+  readonly stages: readonly LaunchStage[];
+  readonly commander: LaunchCommander;
+  readonly target: LaunchTarget;
+  readonly targetSiteId: string;
+  readonly note: string | null;
+  readonly nowMs: number;
+}
+
+export interface ApplySiteStatusUpdateInput {
+  readonly id: string;
+  readonly targetSiteId: string;
+  readonly expectedState: LaunchProposalState;
+  readonly nextState: LaunchProposalState;
+  readonly siteProposalId: string;
+  readonly launchError: string | null;
+  readonly dismissReason: string | null;
   readonly nowMs: number;
 }
 
@@ -167,8 +198,9 @@ export class LaunchProposalsRepository {
             task_reference, preferred_target, origin_ref, issuer,
             state, selected_stages_json, selected_commander, selected_target,
             run_note, ticket_id, launched_session_id, launch_error, dismiss_reason,
+            target_site_id, site_proposal_id, hq_proposal_id,
             created_at, updated_at, expires_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, NULL, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?, ?)
           ON CONFLICT (source_key) DO NOTHING`,
           [
             id,
@@ -181,6 +213,10 @@ export class LaunchProposalsRepository {
             input.preferredTarget,
             input.originRef,
             input.issuer,
+            input.suggestedStages ? JSON.stringify(input.suggestedStages) : null,
+            input.suggestedCommander,
+            input.initialNote,
+            input.hqProposalId,
             input.nowMs,
             input.nowMs,
             input.expiresAt,
@@ -276,6 +312,8 @@ export class LaunchProposalsRepository {
              selected_target = ?,
              run_note = ?,
              ticket_id = ?,
+             target_site_id = NULL,
+             site_proposal_id = NULL,
              launch_error = NULL,
              updated_at = ?
          WHERE id = ? AND state IN (${placeholders})`,
@@ -299,6 +337,125 @@ export class LaunchProposalsRepository {
       return row ? toLaunchProposal(row) : null;
     } catch (err) {
       wrapUnavailable("approveInTransaction", err);
+    }
+  }
+
+  /**
+   * 呼び出し側のトランザクション内で本社提案を「拠点で承認待ち (`site_pending`)」へ遷移させる。
+   * 本社側では券を作らない (`ticket_id = NULL`)。
+   */
+  async markSitePendingInTransaction(
+    input: MarkSitePendingInTxInput,
+    tx: DbTransaction,
+  ): Promise<LaunchProposal | null> {
+    if (input.fromStates.length === 0) return null;
+    const placeholders = input.fromStates.map(() => "?").join(", ");
+    try {
+      const result = await tx.exec(
+        `UPDATE launch_proposals
+         SET state = 'site_pending',
+             selected_stages_json = ?,
+             selected_commander = ?,
+             selected_target = ?,
+             run_note = ?,
+             target_site_id = ?,
+             site_proposal_id = NULL,
+             ticket_id = NULL,
+             launched_session_id = NULL,
+             launch_error = NULL,
+             updated_at = ?
+         WHERE id = ? AND state IN (${placeholders})`,
+        [
+          JSON.stringify(input.stages),
+          input.commander,
+          input.target,
+          input.note,
+          input.targetSiteId,
+          input.nowMs,
+          input.id,
+          ...input.fromStates,
+        ],
+      );
+      if (result.changes === 0) return null;
+      const row = await queryOne<LaunchProposalRow>(
+        tx,
+        `SELECT ${SELECT_COLUMNS} FROM launch_proposals WHERE id = ?`,
+        [input.id],
+      );
+      return row ? toLaunchProposal(row) : null;
+    } catch (err) {
+      wrapUnavailable("markSitePendingInTransaction", err);
+    }
+  }
+
+  async markSiteForwardFailed(
+    id: string,
+    error: string,
+    nowMs: number,
+    tx?: DbQueryable,
+  ): Promise<LaunchProposal | null> {
+    const target = tx ?? this.db;
+    try {
+      return await inWriteTransaction(target, async (writeTx) => {
+        await writeTx.exec(
+          `UPDATE launch_proposals
+           SET state = 'launch_failed',
+               launch_error = ?,
+               updated_at = ?
+           WHERE id = ? AND state = 'site_pending'`,
+          [error, nowMs, id],
+        );
+        const row = await queryOne<LaunchProposalRow>(
+          writeTx,
+          `SELECT ${SELECT_COLUMNS} FROM launch_proposals WHERE id = ?`,
+          [id],
+        );
+        return row ? toLaunchProposal(row) : null;
+      });
+    } catch (err) {
+      wrapUnavailable("markSiteForwardFailed", err);
+    }
+  }
+
+  /**
+   * 拠点からの状態返送を本社提案へ反映する。転送先拠点と現在状態が一致するときだけ更新し、本社の券は触らない。
+   */
+  async applySiteStatusUpdate(
+    input: ApplySiteStatusUpdateInput,
+    tx?: DbQueryable,
+  ): Promise<LaunchProposal | null> {
+    const target = tx ?? this.db;
+    try {
+      return await inWriteTransaction(target, async (writeTx) => {
+        const res = await writeTx.exec(
+          `UPDATE launch_proposals
+           SET state = ?,
+               site_proposal_id = COALESCE(?, site_proposal_id),
+               launch_error = ?,
+               dismiss_reason = ?,
+               updated_at = ?
+           WHERE id = ? AND target_site_id = ? AND state = ?`,
+          [
+            input.nextState,
+            input.siteProposalId,
+            input.launchError,
+            input.dismissReason,
+            input.nowMs,
+            input.id,
+            input.targetSiteId,
+            input.expectedState,
+          ],
+        );
+        if (res.changes === 0) return null;
+        const row = await queryOne<LaunchProposalRow>(
+          writeTx,
+          `SELECT ${SELECT_COLUMNS} FROM launch_proposals WHERE id = ?`,
+          [input.id],
+        );
+        return row ? toLaunchProposal(row) : null;
+      });
+    } catch (err) {
+      wrapUnavailable("applySiteStatusUpdate", err);
     }
   }
 
@@ -391,22 +548,36 @@ export class LaunchProposalsRepository {
     }
   }
 
-  async expirePending(nowMs: number, tx?: DbQueryable): Promise<number> {
+  async expirePendingAndReturn(nowMs: number, tx?: DbQueryable): Promise<LaunchProposal[]> {
     const target = tx ?? this.db;
     try {
       return await inWriteTransaction(target, async (writeTx) => {
-        const res = await writeTx.exec(
+        const candidates = await writeTx.query<LaunchProposalRow>(
+          `SELECT ${SELECT_COLUMNS} FROM launch_proposals WHERE state = 'pending' AND expires_at <= ?`,
+          [nowMs],
+        );
+        if (candidates.length === 0) return [];
+        await writeTx.exec(
           `UPDATE launch_proposals
            SET state = 'expired',
                updated_at = ?
            WHERE state = 'pending' AND expires_at <= ?`,
           [nowMs, nowMs],
         );
-        return res.changes;
+        return candidates.map((row) => ({
+          ...toLaunchProposal(row),
+          state: "expired" as const,
+          updated_at: nowMs,
+        }));
       });
     } catch (err) {
-      wrapUnavailable("expirePending", err);
+      wrapUnavailable("expirePendingAndReturn", err);
     }
+  }
+
+  async expirePending(nowMs: number, tx?: DbQueryable): Promise<number> {
+    const expired = await this.expirePendingAndReturn(nowMs, tx);
+    return expired.length;
   }
 
   /**

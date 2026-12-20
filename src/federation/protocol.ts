@@ -16,6 +16,8 @@
  *   hq → site : error { code, message }  (close 直前の理由通知)
  *   双方向    : inquiry-request / inquiry-result (拠点間ワンショット調査、本社が中継)
  *   site → hq : activity-report { date_iso, deliveries } (本社が配送したタスクの記録、応答なし)
+ *   hq → site : proposal-offer { hq_proposal_id, kind, title, body, ... } (AI を動かさない提案の通知のみ。券や起動指令は載せない)
+ *   site → hq : proposal-status { hq_proposal_id, site_proposal_id, state, ... } (拠点の提案状態のみ返送)
  *   (廃止) usage-report: 旧拠点が送る個人契約の週間使用量。 本社は本文を読まずに捨てる (RETIRED_FRAME_TYPES)
  *
  * 死活は WS プロトコルレベルの ping/pong (ws ライブラリ) で行い、
@@ -304,6 +306,59 @@ const errorSchema = z.object({
   message: z.string().max(500),
 }).passthrough();
 
+/**
+ * 自己管理の拠点を実行先にする提案転送・状態返送フレーム (段 8、CC-UL-INV-19 / CC-UL-INV-20)。
+ *
+ * - proposal-offer (本社 → 拠点): AI を動かさない依頼の通知のみ。本社の券 (`ticket_id` / `owner_ticket`)、
+ *   起動指令、`cwd` 等は一切載せない (`.strict()` で未知・禁止フィールドを parse 時に拒否する)。
+ * - proposal-status (拠点 → 本社): 拠点の提案の状態 (`pending` / `approved` / `launched` / `launch_failed` /
+ *   `dismissed` / `expired`) のみを返送する。本社の券や拠点の秘密値は載せない。
+ */
+export const PROPOSAL_OFFER_KINDS = ["owner-task", "kaizen-fix", "agent-request"] as const;
+export const PROPOSAL_OFFER_STAGES = ["design", "implement", "refute"] as const;
+export const PROPOSAL_OFFER_COMMANDERS = ["claude", "neon"] as const;
+export const PROPOSAL_STATUS_STATES = [
+  "pending",
+  "approved",
+  "launched",
+  "launch_failed",
+  "dismissed",
+  "expired",
+] as const;
+
+export type FederationProposalOfferKind = (typeof PROPOSAL_OFFER_KINDS)[number];
+export type FederationProposalOfferStage = (typeof PROPOSAL_OFFER_STAGES)[number];
+export type FederationProposalOfferCommander = (typeof PROPOSAL_OFFER_COMMANDERS)[number];
+export type FederationProposalStatusState = (typeof PROPOSAL_STATUS_STATES)[number];
+
+const proposalOfferSchema = z.object({
+  v: versionField,
+  type: z.literal("proposal-offer"),
+  hq_proposal_id: z.string().min(1).max(128),
+  kind: z.enum(PROPOSAL_OFFER_KINDS),
+  project: z.string().min(1).max(256).nullable().optional(),
+  title: z.string().min(1).max(400),
+  body: z.string().min(1).max(32_000),
+  task_reference: z.string().min(1).max(256).nullable().optional(),
+  origin_ref: z.string().min(1).max(256).nullable().optional(),
+  issuer: z.string().min(1).max(256).nullable().optional(),
+  suggested_stages: z.array(z.enum(PROPOSAL_OFFER_STAGES)).min(1).max(3).optional(),
+  suggested_commander: z.enum(PROPOSAL_OFFER_COMMANDERS).optional(),
+  note: z.string().max(4_000).nullable().optional(),
+  expires_at: z.number().int().positive(),
+}).strict();
+
+const proposalStatusSchema = z.object({
+  v: versionField,
+  type: z.literal("proposal-status"),
+  hq_proposal_id: z.string().min(1).max(128),
+  site_proposal_id: z.string().min(1).max(128),
+  state: z.enum(PROPOSAL_STATUS_STATES),
+  error: z.string().max(1_000).nullable().optional(),
+  dismiss_reason: z.string().max(1_000).nullable().optional(),
+  updated_at: z.number().int().positive(),
+}).strict();
+
 const frameSchemas = {
   hello: helloSchema,
   welcome: welcomeSchema,
@@ -321,6 +376,8 @@ const frameSchemas = {
   "mirror-open-result": mirrorOpenResultSchema,
   "activity-report": activityReportSchema,
   "usage-report": retiredUsageReportSchema,
+  "proposal-offer": proposalOfferSchema,
+  "proposal-status": proposalStatusSchema,
 } as const;
 
 export type FederationHelloFrame = z.infer<typeof helloSchema>;
@@ -343,6 +400,8 @@ export type FederationMirrorOpenResultFrame = z.infer<typeof mirrorOpenResultSch
 export type FederationActivityReportFrame = z.infer<typeof activityReportSchema>;
 /** 廃止フレーム。 v と type しか持たない (本文は parse で捨てる)。 */
 export type FederationRetiredUsageReportFrame = z.infer<typeof retiredUsageReportSchema>;
+export type FederationProposalOfferFrame = z.infer<typeof proposalOfferSchema>;
+export type FederationProposalStatusFrame = z.infer<typeof proposalStatusSchema>;
 export type FederationFrame =
   | FederationHelloFrame
   | FederationWelcomeFrame
@@ -359,7 +418,9 @@ export type FederationFrame =
   | FederationMirrorOpenRequestFrame
   | FederationMirrorOpenResultFrame
   | FederationActivityReportFrame
-  | FederationRetiredUsageReportFrame;
+  | FederationRetiredUsageReportFrame
+  | FederationProposalOfferFrame
+  | FederationProposalStatusFrame;
 
 export type FederationFrameType = FederationFrame["type"];
 
@@ -438,7 +499,31 @@ export type FederationFrameInput =
   | { type: "inquiry-result"; request_id: string; ok: boolean; output?: string; error?: string; executed_by: string; duration_ms?: number }
   | { type: "mirror-open-request"; request_id: string; session_id: string; title: string; text: string }
   | { type: "mirror-open-result"; request_id: string; ok: boolean; guild_id?: string; channel_id?: string; error?: string }
-  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] };
+  | { type: "activity-report"; date_iso: string; generated_at: number; delivery_count: number; deliveries: readonly FederationActivityDelivery[] }
+  | {
+    type: "proposal-offer";
+    hq_proposal_id: string;
+    kind: FederationProposalOfferKind;
+    project?: string | null;
+    title: string;
+    body: string;
+    task_reference?: string | null;
+    origin_ref?: string | null;
+    issuer?: string | null;
+    suggested_stages?: readonly FederationProposalOfferStage[];
+    suggested_commander?: FederationProposalOfferCommander;
+    note?: string | null;
+    expires_at: number;
+  }
+  | {
+    type: "proposal-status";
+    hq_proposal_id: string;
+    site_proposal_id: string;
+    state: FederationProposalStatusState;
+    error?: string | null;
+    dismiss_reason?: string | null;
+    updated_at: number;
+  };
 
 export function serializeFederationFrame(frame: FederationFrameInput): string {
   return JSON.stringify({ ...frame, v: FEDERATION_PROTOCOL_VERSION });

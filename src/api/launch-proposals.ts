@@ -21,6 +21,7 @@ import {
   InvalidLaunchProposalInputError,
   LAUNCH_PROPOSAL_UNAVAILABLE_ERROR,
   LaunchProposalNotFoundError,
+  LaunchProposalSiteTargetUnavailableError,
   LaunchProposalStateConflictError,
   LaunchProposalUnavailableError,
   isLaunchProposalKind,
@@ -31,7 +32,7 @@ import {
 import type { LaunchProposalsService } from "../launch-proposals/service.js";
 
 export interface LaunchProposalsApiDeps {
-  launchProposals: Pick<LaunchProposalsService, "list" | "run" | "dismiss">;
+  launchProposals: Pick<LaunchProposalsService, "list" | "listTargets" | "run" | "dismiss">;
   authorize: AdminActorGuard;
 }
 
@@ -70,11 +71,21 @@ export function launchProposalsRouter(deps: LaunchProposalsApiDeps): Hono {
 
     try {
       const proposals = await deps.launchProposals.list({ state, kind, limit, offset });
-      return c.json({ proposals, limit, offset });
+      const targets = deps.launchProposals.listTargets();
+      return c.json({ proposals, targets, limit, offset });
     } catch (err) {
       if (err instanceof LaunchProposalUnavailableError) {
         return c.json({ error: LAUNCH_PROPOSAL_UNAVAILABLE_ERROR }, 503);
       }
+      return c.json({ error: LAUNCH_PROPOSAL_UNAVAILABLE_ERROR }, 503);
+    }
+  });
+
+  app.get("/targets", deps.authorize, async (c) => {
+    try {
+      const targets = deps.launchProposals.listTargets();
+      return c.json({ targets });
+    } catch {
       return c.json({ error: LAUNCH_PROPOSAL_UNAVAILABLE_ERROR }, 503);
     }
   });
@@ -96,6 +107,16 @@ export function launchProposalsRouter(deps: LaunchProposalsApiDeps): Hono {
         issuedBy: "owner",
         evidence: "admin-token",
       });
+
+      if (outcome.forwarded) {
+        return c.json({
+          proposal: outcome.proposal,
+          launched: false,
+          forwarded: true,
+          ...(outcome.targetSiteId ? { target_site_id: outcome.targetSiteId } : {}),
+          replayed: outcome.replayed,
+        });
+      }
 
       if (!outcome.launched) {
         return c.json(
@@ -122,6 +143,9 @@ export function launchProposalsRouter(deps: LaunchProposalsApiDeps): Hono {
       }
       if (err instanceof LaunchProposalNotFoundError) {
         return c.json({ error: err.code }, 404);
+      }
+      if (err instanceof LaunchProposalSiteTargetUnavailableError) {
+        return c.json({ error: err.code, site_id: err.siteId, reason: err.reason, message: err.message }, 409);
       }
       if (err instanceof LaunchProposalStateConflictError) {
         return c.json({ error: err.code, state: err.currentState }, 409);

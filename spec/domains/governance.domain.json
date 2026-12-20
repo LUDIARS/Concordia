@@ -47,6 +47,9 @@
       "pathPattern": "(^|/)src/db/launch-proposals-migration(\\.test)?\\.ts$"
     },
     {
+      "pathPattern": "(^|/)src/db/launch-proposals-site-target-migration(\\.test)?\\.ts$"
+    },
+    {
       "pathPattern": "(^|/)src/api/launch-proposals(\\.test)?\\.ts$"
     },
     {

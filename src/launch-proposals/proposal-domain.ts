@@ -21,6 +21,7 @@ export type LaunchProposalKind = (typeof LAUNCH_PROPOSAL_KINDS)[number];
 
 export const LAUNCH_PROPOSAL_STATES = [
   "pending",
+  "site_pending",
   "approved",
   "launched",
   "launch_failed",
@@ -37,9 +38,14 @@ export const DEFAULT_LAUNCH_STAGES: readonly LaunchStage[] = ["design", "impleme
 export const LAUNCH_COMMANDERS = ["claude", "neon"] as const;
 export type LaunchCommander = (typeof LAUNCH_COMMANDERS)[number];
 
-export const LAUNCH_TARGETS = ["hq-pc"] as const;
-export type LaunchTarget = (typeof LAUNCH_TARGETS)[number];
-export const DEFAULT_LAUNCH_TARGET: LaunchTarget = "hq-pc";
+export const LOCAL_LAUNCH_TARGET = "hq-pc" as const;
+export type LocalLaunchTarget = typeof LOCAL_LAUNCH_TARGET;
+export type SiteLaunchTarget = `site:${string}`;
+export const LAUNCH_TARGETS = [LOCAL_LAUNCH_TARGET] as const;
+export type LaunchTarget = LocalLaunchTarget | SiteLaunchTarget;
+export const DEFAULT_LAUNCH_TARGET: LaunchTarget = LOCAL_LAUNCH_TARGET;
+
+const SITE_LAUNCH_TARGET_PATTERN = /^site:([a-z0-9][a-z0-9-]{1,63})$/;
 
 /** 提案の既定有効期限 (7 日)。設定 `launch_proposals.expire_days` で変更可能。 */
 export const DEFAULT_PROPOSAL_EXPIRE_DAYS = 7;
@@ -82,6 +88,9 @@ export interface LaunchProposal {
   readonly launched_session_id: string | null;
   readonly launch_error: string | null;
   readonly dismiss_reason: string | null;
+  readonly target_site_id: string | null;
+  readonly site_proposal_id: string | null;
+  readonly hq_proposal_id: string | null;
   readonly created_at: number;
   readonly updated_at: number;
   readonly expires_at: number;
@@ -97,6 +106,10 @@ export interface CreateLaunchProposalInput {
   readonly preferredTarget?: string | null;
   readonly originRef?: string | null;
   readonly issuer?: string | null;
+  readonly hqProposalId?: string | null;
+  readonly suggestedStages?: readonly LaunchStage[] | null;
+  readonly suggestedCommander?: LaunchCommander | null;
+  readonly initialNote?: string | null;
   readonly nowMs?: number;
   readonly expiresAt?: number;
 }
@@ -111,6 +124,10 @@ export interface NormalizedCreateLaunchProposalInput {
   readonly preferredTarget: string | null;
   readonly originRef: string | null;
   readonly issuer: string | null;
+  readonly hqProposalId: string | null;
+  readonly suggestedStages: readonly LaunchStage[] | null;
+  readonly suggestedCommander: LaunchCommander | null;
+  readonly initialNote: string | null;
   readonly nowMs: number;
   readonly expiresAt: number;
 }
@@ -199,6 +216,19 @@ export class LaunchProposalUnavailableError extends Error {
   }
 }
 
+export class LaunchProposalSiteTargetUnavailableError extends Error {
+  readonly code = "launch_proposal_site_target_unavailable";
+  readonly siteId: string;
+  readonly reason: string;
+
+  constructor(siteId: string, reason: string, message?: string) {
+    super(message ?? `site target ${siteId} is unavailable (${reason})`);
+    this.name = "LaunchProposalSiteTargetUnavailableError";
+    this.siteId = siteId;
+    this.reason = reason;
+  }
+}
+
 export function isLaunchProposalKind(value: unknown): value is LaunchProposalKind {
   return typeof value === "string" && (LAUNCH_PROPOSAL_KINDS as readonly string[]).includes(value);
 }
@@ -215,8 +245,14 @@ export function isLaunchCommander(value: unknown): value is LaunchCommander {
   return typeof value === "string" && (LAUNCH_COMMANDERS as readonly string[]).includes(value);
 }
 
+export function parseSiteLaunchTarget(value: string): string | null {
+  const match = SITE_LAUNCH_TARGET_PATTERN.exec(value);
+  return match ? match[1]! : null;
+}
+
 export function isLaunchTarget(value: unknown): value is LaunchTarget {
-  return typeof value === "string" && (LAUNCH_TARGETS as readonly string[]).includes(value);
+  if (typeof value !== "string") return false;
+  return value === LOCAL_LAUNCH_TARGET || SITE_LAUNCH_TARGET_PATTERN.test(value);
 }
 
 /**
@@ -254,7 +290,9 @@ export function validateTarget(raw: unknown): LaunchTarget {
     return DEFAULT_LAUNCH_TARGET;
   }
   if (!isLaunchTarget(raw)) {
-    throw new InvalidLaunchProposalInputError(`unsupported launch target: ${String(raw)} (expected hq-pc)`);
+    throw new InvalidLaunchProposalInputError(
+      `unsupported launch target: ${String(raw)} (expected hq-pc or site:<site_id>)`,
+    );
   }
   return raw;
 }
@@ -305,6 +343,7 @@ export function decideProposalRunTransition(
       return { action: "replay" };
     case "dismissed":
     case "expired":
+    case "site_pending":
       return { action: "conflict", state: current.state };
     case "pending":
     case "launch_failed":
@@ -407,6 +446,14 @@ export function normalizeCreateProposalInput(
   const preferredTarget = normalizeOptionalShort("preferredTarget", input.preferredTarget);
   const originRef = normalizeOptionalShort("originRef", input.originRef);
   const issuer = normalizeOptionalShort("issuer", input.issuer);
+  const hqProposalId = normalizeOptionalShort("hqProposalId", input.hqProposalId);
+  const suggestedStages = input.suggestedStages && input.suggestedStages.length > 0
+    ? validateStages(input.suggestedStages)
+    : null;
+  const suggestedCommander = input.suggestedCommander !== undefined && input.suggestedCommander !== null
+    ? validateCommander(input.suggestedCommander)
+    : null;
+  const initialNote = normalizeOptionalText("initialNote", input.initialNote, MAX_NOTE_LENGTH);
 
   const nowMs = input.nowMs !== undefined ? Math.floor(input.nowMs) : Math.floor(defaultNowMs);
   if (!Number.isFinite(nowMs) || nowMs <= 0) {
@@ -430,6 +477,10 @@ export function normalizeCreateProposalInput(
     preferredTarget,
     originRef,
     issuer,
+    hqProposalId,
+    suggestedStages,
+    suggestedCommander,
+    initialNote,
     nowMs,
     expiresAt,
   };

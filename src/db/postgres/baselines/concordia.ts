@@ -3005,6 +3005,24 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   PRIMARY KEY ("id"),
   UNIQUE ("proposal_id", "request_id")
 )`,
+  `CREATE TABLE "owner_device_keys" (
+  "id" text,
+  "name" text NOT NULL,
+  "key_hash" text NOT NULL,
+  "issued_at" bigint NOT NULL,
+  "revoked_at" bigint,
+  "last_used_at" bigint,
+  PRIMARY KEY ("id"),
+  UNIQUE ("key_hash")
+)`,
+  `CREATE TABLE "owner_entry_receipts" (
+  "endpoint" text NOT NULL,
+  "request_id" text NOT NULL,
+  "status_code" bigint NOT NULL,
+  "response_json" text NOT NULL,
+  "created_at" bigint NOT NULL,
+  PRIMARY KEY ("endpoint", "request_id")
+)`,
   `CREATE TABLE "launch_proposals" (
   "id" text,
   "kind" text NOT NULL,
@@ -3025,31 +3043,16 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   "launched_session_id" text,
   "launch_error" text,
   "dismiss_reason" text,
+  "target_site_id" text,
+  "site_proposal_id" text,
+  "hq_proposal_id" text,
   "created_at" bigint NOT NULL,
   "updated_at" bigint NOT NULL,
   "expires_at" bigint NOT NULL,
   PRIMARY KEY ("id"),
   UNIQUE ("source_key"),
   CHECK (kind IN ('owner-task', 'kaizen-fix', 'agent-request')),
-  CHECK (state IN ('pending', 'approved', 'launched', 'launch_failed', 'dismissed', 'expired'))
-)`,
-  `CREATE TABLE "owner_device_keys" (
-  "id" text,
-  "name" text NOT NULL,
-  "key_hash" text NOT NULL,
-  "issued_at" bigint NOT NULL,
-  "revoked_at" bigint,
-  "last_used_at" bigint,
-  PRIMARY KEY ("id"),
-  UNIQUE ("key_hash")
-)`,
-  `CREATE TABLE "owner_entry_receipts" (
-  "endpoint" text NOT NULL,
-  "request_id" text NOT NULL,
-  "status_code" bigint NOT NULL,
-  "response_json" text NOT NULL,
-  "created_at" bigint NOT NULL,
-  PRIMARY KEY ("endpoint", "request_id")
+  CHECK (state IN ('pending', 'site_pending', 'approved', 'launched', 'launch_failed', 'dismissed', 'expired'))
 )`,
   `CREATE INDEX "idx_sessions_repo_path_active" ON "sessions" ("repo_path", "status")`,
   `CREATE INDEX "idx_sessions_repo_origin" ON "sessions" ("repo_origin", "status")`,
@@ -3276,10 +3279,12 @@ export const CONCORDIA_POSTGRES_BASELINE: readonly string[] = Object.freeze([
   `CREATE INDEX "gen5_jobs_due" ON "gen5_jobs" ("state", "kind", "next_attempt_at")`,
   `CREATE INDEX "idx_owner_tickets_issued_at" ON "owner_tickets" ("issued_at" DESC)`,
   `CREATE INDEX "idx_owner_tickets_proposal" ON "owner_tickets" ("proposal_id")`,
-  `CREATE INDEX "idx_launch_proposals_state_created" ON "launch_proposals" ("state", "created_at" DESC)`,
-  `CREATE INDEX "idx_launch_proposals_pending_expires" ON "launch_proposals" ("state", "expires_at")`,
   `CREATE INDEX "idx_owner_device_keys_active" ON "owner_device_keys" ("revoked_at", "issued_at" DESC)`,
   `CREATE INDEX "idx_owner_entry_receipts_created" ON "owner_entry_receipts" ("created_at" DESC)`,
+  `CREATE INDEX "idx_launch_proposals_state_created" ON "launch_proposals" ("state", "created_at" DESC)`,
+  `CREATE INDEX "idx_launch_proposals_pending_expires" ON "launch_proposals" ("state", "expires_at")`,
+  `CREATE INDEX "idx_launch_proposals_target_site" ON "launch_proposals" ("target_site_id", "state")`,
+  `CREATE INDEX "idx_launch_proposals_hq_proposal" ON "launch_proposals" ("hq_proposal_id")`,
   `ALTER TABLE "delegation_outbox" ADD CONSTRAINT "delegation_outbox_fk_0" FOREIGN KEY ("run_id") REFERENCES "delegation_runs" ("id") ON UPDATE NO ACTION ON DELETE CASCADE`,
   `ALTER TABLE "delegation_template_overrides" ADD CONSTRAINT "delegation_template_overrides_fk_0" FOREIGN KEY ("template_id") REFERENCES "delegation_templates" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION`,
   `ALTER TABLE "subsidiary_deploy_notify" ADD CONSTRAINT "subsidiary_deploy_notify_fk_0" FOREIGN KEY ("subsidiary_id") REFERENCES "subsidiaries" ("id") ON UPDATE NO ACTION ON DELETE CASCADE`,

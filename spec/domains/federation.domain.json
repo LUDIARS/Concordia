@@ -22,6 +22,9 @@
     },
     {
       "pathPattern": "(^|/)tools/federation-provision-site(-core)?(.test)?.mjs$"
+    },
+    {
+      "pathPattern": "(^|/)tests/federation-site-proposal-target\\.test\\.ts$"
     }
   ],
   "cardTemplate": "Summarise the \"federation\" domain: マルチ拠点連合 (本社 ⇄ 拠点 site) の連合リンク基盤。",

@@ -7,10 +7,26 @@ import { adminTokenHeaders, sendWithAdminToken } from "../../lib/admin-token.js"
 import { ownerClaudeHeaders } from "../../lib/owner-claude-view.js";
 
 export type LaunchProposalKind = "owner-task" | "kaizen-fix" | "agent-request";
-export type LaunchProposalState = "pending" | "approved" | "launched" | "launch_failed" | "dismissed" | "expired";
+export type LaunchProposalState =
+  | "pending"
+  | "site_pending"
+  | "approved"
+  | "launched"
+  | "launch_failed"
+  | "dismissed"
+  | "expired";
 export type LaunchStage = "design" | "implement" | "refute";
 export type LaunchCommander = "claude" | "neon";
-export type LaunchTarget = "hq-pc";
+export type LaunchTarget = "hq-pc" | `site:${string}`;
+
+export interface LaunchExecutionTargetView {
+  target: LaunchTarget;
+  kind: "hq-pc" | "site";
+  label: string;
+  site_id: string | null;
+  selectable: boolean;
+  reason: string | null;
+}
 
 export interface LaunchProposalView {
   id: string;
@@ -32,6 +48,9 @@ export interface LaunchProposalView {
   launched_session_id: string | null;
   launch_error: string | null;
   dismiss_reason: string | null;
+  target_site_id?: string | null;
+  site_proposal_id?: string | null;
+  hq_proposal_id?: string | null;
   created_at: number;
   updated_at: number;
   expires_at: number;
@@ -39,6 +58,7 @@ export interface LaunchProposalView {
 
 export interface LaunchProposalList {
   proposals: LaunchProposalView[];
+  targets?: LaunchExecutionTargetView[];
   limit: number;
   offset: number;
 }
@@ -46,6 +66,8 @@ export interface LaunchProposalList {
 export interface RunLaunchProposalResponse {
   proposal: LaunchProposalView;
   launched: boolean;
+  forwarded?: boolean;
+  target_site_id?: string | null;
   replayed: boolean;
   launch_origin?: string;
   spawn_id?: string;
@@ -215,6 +237,12 @@ export const controlApi = {
   sprints: (signal?: AbortSignal) => call<{ sprints: SprintView[] }>("/v1/control/sprints", { signal }),
   launchProposals: (signal?: AbortSignal, options?: { promptToken?: boolean }) =>
     call<LaunchProposalList>("/v1/launch-proposals", {
+      signal,
+      cache: "no-store",
+      ...(options?.promptToken ? { adminToken: true } : { headers: adminTokenHeaders() }),
+    }),
+  launchProposalTargets: (signal?: AbortSignal, options?: { promptToken?: boolean }) =>
+    call<{ targets: LaunchExecutionTargetView[] }>("/v1/launch-proposals/targets", {
       signal,
       cache: "no-store",
       ...(options?.promptToken ? { adminToken: true } : { headers: adminTokenHeaders() }),

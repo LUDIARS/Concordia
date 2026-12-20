@@ -229,4 +229,106 @@ describe("実装カード (LaunchProposalsPanel)", () => {
       await view.cleanup();
     }
   });
+
+  it("実行先選択に接続中・持ち主一致の拠点だけを選べる表示にし、使えない拠点は disabled にし、拠点転送と site_pending を表示する", async () => {
+    const targets = [
+      { target: "hq-pc" as const, kind: "hq-pc" as const, label: "本社 PC (hq-pc)", site_id: null, selectable: true, reason: null },
+      { target: "site:site-a" as const, kind: "site" as const, label: "拠点A (site-a)", site_id: "site-a", selectable: true, reason: null },
+      { target: "site:site-off" as const, kind: "site" as const, label: "拠点Off (site-off)", site_id: "site-off", selectable: false, reason: "site_disconnected" },
+      { target: "site:site-other" as const, kind: "site" as const, label: "拠点Other (site-other)", site_id: "site-other", selectable: false, reason: "owner_mismatch" },
+    ];
+    const proposals: LaunchProposalView[] = [
+      baseProposal,
+      {
+        ...baseProposal,
+        id: "lp_waiting",
+        title: "別拠点で承認待ちの提案",
+        state: "site_pending",
+        selected_target: "site:site-a",
+        target_site_id: "site-a",
+      },
+      {
+        ...baseProposal,
+        id: "lp_from_hq",
+        title: "本社から届いた提案",
+        state: "pending",
+        hq_proposal_id: "lp_hq_99",
+      },
+    ];
+
+    const view = await mountPanel((url, init) => {
+      if (url === "/v1/launch-proposals" && (!init?.method || init.method === "GET")) {
+        return Response.json({ proposals, targets, limit: 50, offset: 0 });
+      }
+      if (url === "/v1/launch-proposals/lp_1/run" && init?.method === "POST") {
+        proposals[0] = {
+          ...baseProposal,
+          state: "site_pending",
+          selected_stages: ["design", "implement", "refute"],
+          selected_commander: "claude",
+          selected_target: "site:site-a",
+          target_site_id: "site-a",
+        };
+        return Response.json({
+          proposal: proposals[0],
+          launched: false,
+          forwarded: true,
+          target_site_id: "site-a",
+          replayed: false,
+        });
+      }
+      return new Response("{}", { status: 404 });
+    });
+
+    try {
+      // 拠点で承認待ちセクションが表示されている
+      const pendingSection = view.container.querySelector('[aria-label="拠点で承認待ち"]');
+      expect(pendingSection?.textContent).toContain("拠点で承認待ち");
+      expect(pendingSection?.textContent).toContain("別拠点で承認待ちの提案");
+      expect(pendingSection?.textContent).toContain("site-a");
+
+      // 本社から転送されたカードにはバッジが付く
+      const fromHqCard = view.container.querySelector('[data-proposal-id="lp_from_hq"]');
+      expect(fromHqCard?.textContent).toContain("本社から転送");
+
+      // 実行先セレクト: hq-pc と site-a のみ選択可、未接続・持ち主不一致は disabled
+      const firstCard = view.container.querySelector('[data-proposal-id="lp_1"]')!;
+      const targetSelect = firstCard.querySelector<HTMLSelectElement>('select[aria-label="実行先"]')!;
+      const options = [...targetSelect.options];
+      expect(options.map((o) => [o.value, o.disabled])).toEqual([
+        ["hq-pc", false],
+        ["site:site-a", false],
+        ["site:site-off", true],
+        ["site:site-other", true],
+      ]);
+      expect(options[2]!.textContent).toContain("未接続");
+      expect(options[3]!.textContent).toContain("持ち主不一致");
+
+      // site:site-a を選ぶとボタンが「拠点へ転送」に変わり、target: "site:site-a" で送信される
+      await act(async () => {
+        targetSelect.value = "site:site-a";
+        targetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      const forwardButton = [...firstCard.querySelectorAll("button")].find((b) => b.textContent === "拠点へ転送")!;
+      expect(forwardButton).toBeDefined();
+      await act(async () => {
+        forwardButton.click();
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      const runCall = view.fetcher.mock.calls.find(
+        ([url, init]) => url === "/v1/launch-proposals/lp_1/run" && init?.method === "POST",
+      );
+      expect(runCall).toBeDefined();
+      expect(JSON.parse(String(runCall![1]!.body))).toEqual({
+        stages: ["design", "implement", "refute"],
+        commander: "claude",
+        target: "site:site-a",
+      });
+    } finally {
+      await view.cleanup();
+    }
+  });
 });

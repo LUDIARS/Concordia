@@ -24,7 +24,15 @@ import {
   writeFederationConfigCache,
 } from "./config-cache.js";
 import type { FederationConfigSnapshot } from "./protocol.js";
-import type { FederationEgressQuestion, FederationEgressResultFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenResultFrame } from "./protocol.js";
+import type {
+  FederationEgressQuestion,
+  FederationEgressResultFrame,
+  FederationFrameInput,
+  FederationInquiryRequestFrame,
+  FederationInquiryResultFrame,
+  FederationMirrorOpenResultFrame,
+  FederationProposalOfferFrame,
+} from "./protocol.js";
 import { hqUrlTransportError } from "./transport-policy.js";
 import type { FederationActor } from "./site-actor.js";
 
@@ -63,6 +71,8 @@ export interface FederationSiteClientDeps {
   /** 本社からのワンショット調査依頼 / 結果 (SPEC-FED-INQUIRY)。 */
   onInquiryRequest?: (request: FederationInquiryRequestFrame) => void;
   onInquiryResult?: (result: FederationInquiryResultFrame) => void;
+  /** 本社からの実装カード提案転送 (段 8、AI を動かさず拠点の提案に積むのみ)。 */
+  onProposalOffer?: (offer: FederationProposalOfferFrame) => void;
   /** リンク断 (再接続前)。 待ち合わせ中の依頼を失敗で解くため。 */
   onUnlinked?: () => void;
   /** テストまたは埋め込み時の保存先。未指定なら cwd の固定キャッシュ。 */
@@ -244,6 +254,14 @@ export function startFederationSiteClient(deps: FederationSiteClientDeps): Feder
           else deps.onInquiryResult?.(frame);
         } catch (e) {
           log.warn({ err: (e as Error).message, type: frame.type }, "federation inquiry handler failed");
+        }
+        return;
+      }
+      if (frame.type === "proposal-offer") {
+        try {
+          deps.onProposalOffer?.(frame);
+        } catch (e) {
+          log.warn({ err: (e as Error).message, hqProposalId: frame.hq_proposal_id }, "federation proposal offer handler failed");
         }
         return;
       }

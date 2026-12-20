@@ -44,7 +44,16 @@ import type { InquiryOutcome } from "./inquiry-broker.js";
 import type { InquiryRunner } from "./inquiry-runner.js";
 import type { DepartmentRoute } from "./department-routing.js";
 import { VillaClient, type VillaPc } from "../villa/client.js";
-import type { FederationEgressDelivery } from "./protocol.js";
+import type {
+  FederationEgressDelivery,
+  FederationProposalOfferFrame,
+  FederationProposalStatusFrame,
+} from "./protocol.js";
+import {
+  evaluateSiteExecutionTarget,
+  type SiteExecutionTargetOption,
+  type SiteExecutionTargetReason,
+} from "./site-proposal-policy.js";
 import { prepareEgressDelivery } from "./egress-delivery.js";
 import type { FederationSiteEgressInput } from "./site-client.js";
 import { createHqSessionMirror, type MirrorPostOpener } from "./hq-session-mirror.js";
@@ -188,6 +197,22 @@ export interface FederationRuntime {
   requestInquiry(input: InquiryRequestInput): Promise<InquiryOutcome>;
   /** 依頼を受けたときの実行器 (claude -p)。 bootstrap が作業ルートを知っているので注入する。 */
   setInquiryRunner(runner: InquiryRunner | null): void;
+  /** 本社: 実装カードの実行先候補 (登録済み拠点を接続状態・持ち主一致で評価して返す。段 8)。 */
+  listProposalSiteTargets(): SiteExecutionTargetOption[];
+  /** 本社: 指定された拠点へ提案転送できるか検証する (未接続・持ち主不一致・失効・listener 停止中は拒否)。 */
+  checkProposalSiteTarget(siteId: string):
+    | { ok: true; siteId: string; siteName: string }
+    | { ok: false; reason: "unknown_site" | "listener_unavailable" | SiteExecutionTargetReason };
+  /** 本社: 接続中の拠点へ proposal-offer フレームを送る (起動指令や本社の券は載せない)。 */
+  sendProposalOffer(siteId: string, offer: Omit<FederationProposalOfferFrame, "v">): boolean;
+  /** 本社: 拠点から届いた proposal-status の受け手を登録する。 */
+  setHqProposalStatusHandler(handler: ((siteId: string, status: FederationProposalStatusFrame) => void) | null): void;
+  /** 拠点: 本社から届いた proposal-offer の受け手を登録する。 */
+  setSiteProposalOfferHandler(handler: ((offer: FederationProposalOfferFrame) => void) | null): void;
+  /** 拠点: 本社へ proposal-status フレームを送る (link 中でなければ false)。 */
+  sendProposalStatus(status: Omit<FederationProposalStatusFrame, "v">): boolean;
+  /** 本社 listener が実際に待ち受けているポート (未起動なら null)。 */
+  listenerPort(): number | null;
   stop(): void;
 }
 
@@ -208,6 +233,13 @@ export interface FederationRuntimeOptions {
    * 未注入なら名乗らない (本社はこの拠点へ起動・注入・回答を渡さない)。
    */
   siteOwnerIds?: () => readonly FederationActor[];
+  /**
+   * 本社ロール: 本社の持ち主の一覧 (段 8: 実装カードの実行先に選べる拠点を「接続中かつ持ち主一致」に絞る)。
+   * 未注入・空ならどの拠点も選択不可 (fail-closed)。
+   */
+  hqOwnerIds?: () => readonly FederationActor[];
+  /** 拠点ロール: オフライン設定キャッシュの保存先 (テスト隔離用)。 */
+  configCachePath?: string;
 }
 
 export function createFederationRuntime(opts: FederationRuntimeOptions): FederationRuntime {
@@ -256,6 +288,8 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
   let siteClient: FederationSiteClientHandle | null = null;
   let egressExecutor: ((request: FederationEgressDelivery) => Promise<{ ok: boolean; error?: string }>) | null = null;
   let siteEventHandler: ((payload: unknown) => void) | null = null;
+  let hqProposalStatusHandler: ((siteId: string, status: FederationProposalStatusFrame) => void) | null = null;
+  let siteProposalOfferHandler: ((offer: FederationProposalOfferFrame) => void) | null = null;
   /** settings 未注入 (テスト・env のみの構成) の台帳置き場。 */
   const settingsStore: SettingsStore = opts.settings ?? new MemorySettingsStore();
   /** 本社: 拠点へ起動を渡したスレッド。 settings 未注入 (テスト) ではプロセス内だけで持つ。 */
@@ -437,6 +471,13 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         },
         handleInquiryRequest: (siteId, request) => inquiries.onSiteRequest(siteId, request),
         handleInquiryResult: (siteId, result) => inquiries.onSiteResult(siteId, result),
+        handleProposalStatus: (siteId, status) => {
+          if (!activeSiteName(siteId)) {
+            log.warn(`federation proposal status ignored for inactive site=${siteId}`);
+            return;
+          }
+          hqProposalStatusHandler?.(siteId, status);
+        },
       });
       if (stopped) {
         started.close();
@@ -506,12 +547,14 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
         platform: process.platform === "win32" || process.platform === "darwin" ? process.platform : undefined,
         // 拠点の持ち主の写しを名乗る (本社はこれで起動・注入・回答を照合する。 SPEC-FED-OWNER-CHECK)。
         ...(opts.siteOwnerIds ? { ownerIds: opts.siteOwnerIds } : {}),
+        ...(opts.configCachePath ? { configCachePath: opts.configCachePath } : {}),
         // 本社からの spawn / ingress (Phase 4)。 受け手未登録なら読み捨てる (ack は返す)。
         onEvent: (payload) => siteEventHandler?.(payload),
         // 本社の名簿の役職を拠点の権限判定へ渡す (SPEC-FED-STAFF-ROLES)。 古い本社は送らないので空になる。
         onConfig: (config) => storeHqStaffRoles(config.staff_roles ?? []),
         onInquiryRequest: (request) => inquiries.onHqRequest(request),
         onInquiryResult: (result) => inquiries.onHqResult(result),
+        onProposalOffer: (offer) => siteProposalOfferHandler?.(offer),
         onUnlinked: () => inquiries.failAll("HQ link closed before the inquiry completed"),
       });
       siteBinding = binding;
@@ -829,6 +872,51 @@ export function createFederationRuntime(opts: FederationRuntimeOptions): Federat
     },
     setInquiryRunner(runner) {
       inquiryRunner = runner;
+    },
+    listProposalSiteTargets() {
+      const hqOwners = opts.hqOwnerIds?.() ?? [];
+      return sites.list()
+        .slice()
+        .sort((a, b) => a.site_id.localeCompare(b.site_id))
+        .map((site) =>
+          evaluateSiteExecutionTarget({
+            site,
+            connected: Boolean(listener) && connections.get(site.site_id) !== null,
+            hqOwners,
+            siteOwners: siteOwners.get(site.site_id) ?? null,
+          }),
+        );
+    },
+    checkProposalSiteTarget(siteId) {
+      const site = sites.find(siteId);
+      if (!site) return { ok: false, reason: "unknown_site" };
+      if (!listener) return { ok: false, reason: "listener_unavailable" };
+      const evaluated = evaluateSiteExecutionTarget({
+        site,
+        connected: connections.get(site.site_id) !== null,
+        hqOwners: opts.hqOwnerIds?.() ?? [],
+        siteOwners: siteOwners.get(site.site_id) ?? null,
+      });
+      if (!evaluated.selectable) {
+        return { ok: false, reason: evaluated.reason ?? "site_disconnected" };
+      }
+      return { ok: true, siteId: site.site_id, siteName: site.name || site.site_id };
+    },
+    sendProposalOffer(siteId, offer) {
+      return listener?.send(siteId, offer) ?? false;
+    },
+    setHqProposalStatusHandler(handler) {
+      hqProposalStatusHandler = handler;
+    },
+    setSiteProposalOfferHandler(handler) {
+      siteProposalOfferHandler = handler;
+    },
+    sendProposalStatus(status) {
+      if (!siteClient || !siteBinding) return false;
+      return siteClient.send(status);
+    },
+    listenerPort() {
+      return listener?.port ?? null;
     },
     stop() {
       stopped = true;

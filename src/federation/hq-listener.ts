@@ -26,7 +26,15 @@ import {
   type FederationErrorCode,
 } from "./protocol.js";
 import type { FederationConfigSnapshot } from "./protocol.js";
-import type { FederationActivityReportFrame, FederationEgressRequestFrame, FederationFrameInput, FederationInquiryRequestFrame, FederationInquiryResultFrame, FederationMirrorOpenRequestFrame } from "./protocol.js";
+import type {
+  FederationActivityReportFrame,
+  FederationEgressRequestFrame,
+  FederationFrameInput,
+  FederationInquiryRequestFrame,
+  FederationInquiryResultFrame,
+  FederationMirrorOpenRequestFrame,
+  FederationProposalStatusFrame,
+} from "./protocol.js";
 import { isAllowedFederationRemote } from "./transport-policy.js";
 import type { FederationActor } from "./site-actor.js";
 import { createRetiredFrameNotice, isRetiredFrameType } from "./retired-frame-notice.js";
@@ -85,6 +93,8 @@ export interface FederationListenerDeps {
   handleMirrorOpen?: (siteId: string, request: FederationMirrorOpenRequestFrame) => Promise<{ ok: boolean; guildId?: string; channelId?: string; error?: string }>;
   /** 拠点のその日の作業記録を受け取る (SPEC-FED-SITE-ACTIVITY)。 応答は返さない。 */
   handleActivityReport?: (siteId: string, report: FederationActivityReportFrame) => void;
+  /** 拠点から実装カードの提案状態返送を受け取る (段 8、CC-UL-INV-19/20)。 */
+  handleProposalStatus?: (siteId: string, status: FederationProposalStatusFrame) => void;
   /**
    * 認証済みの hello で拠点が名乗った持ち主の写し (SPEC-FED-OWNER-CHECK)。 名乗りが無い (古い拠点) ときは null。
    * 本社は拠点への起動・注入・回答の前にこれと操作者を照合する。
@@ -411,6 +421,17 @@ export function startFederationListener(deps: FederationListenerDeps): Promise<F
           deps.handleActivityReport?.(siteId, frame);
         } catch (e) {
           log.warn({ siteId, err: (e as Error).message }, "federation activity report handling failed");
+        }
+        return;
+      }
+
+      if (frame.type === "proposal-status") {
+        touchSeen(siteId);
+        deps.connections.touch(siteId, nowSec());
+        try {
+          deps.handleProposalStatus?.(siteId, frame);
+        } catch (e) {
+          log.warn({ siteId, err: (e as Error).message }, "federation proposal status handling failed");
         }
         return;
       }

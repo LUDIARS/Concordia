@@ -80,6 +80,8 @@ import { LaunchProposalsRepository } from "../../src/launch-proposals/repository
 import { LaunchProposalsService } from "../../src/launch-proposals/service.js";
 import { OwnerTicketLaunchAdapter } from "../../src/launch-proposals/owner-ticket-launch-adapter.js";
 import type { ProposalLaunchPort } from "../../src/launch-proposals/launch-port.js";
+import type { LaunchProposal } from "../../src/launch-proposals/proposal-domain.js";
+import type { LaunchProposalSiteTargetPort } from "../../src/launch-proposals/site-target-port.js";
 import { OwnerDeviceKeysRepository } from "../../src/owner-widget-entry/device-key-repo.js";
 import { OwnerDeviceKeysService } from "../../src/owner-widget-entry/device-key-service.js";
 import { OwnerEntryReceiptsRepository, type OwnerEntryReceiptsStore } from "../../src/owner-widget-entry/receipts-repo.js";
@@ -151,6 +153,9 @@ export interface TestAppOptions {
   /** 起動の提案サービス (または単一の起動口)。 未指定ならテスト DB の port + OwnerTicketLaunchAdapter で生成する。 */
   launchProposals?: LaunchProposalsService;
   proposalLaunchPort?: ProposalLaunchPort;
+  proposalSiteTargetPort?: LaunchProposalSiteTargetPort;
+  onProposalSettled?: () => Promise<void> | void;
+  onProposalStatusChanged?: (proposal: LaunchProposal) => Promise<void> | void;
   /** 端末の鍵サービス。 未指定ならテスト DB の port で生成する。 */
   ownerDeviceKeys?: OwnerDeviceKeysService;
   /** 本人の入口べき等記録ストア。 未指定ならテスト DB の port で生成する。 */
@@ -307,6 +312,9 @@ export async function makeTestApp(opts: TestAppOptions = {}): Promise<TestAppEnv
   const launchProposals = opts.launchProposals ?? new LaunchProposalsService({
     store: launchProposalsRepo,
     launchPort: proposalLaunchPort,
+    ...(opts.proposalSiteTargetPort ? { siteTargetPort: opts.proposalSiteTargetPort } : {}),
+    ...(opts.onProposalSettled ? { onProposalSettled: opts.onProposalSettled } : {}),
+    ...(opts.onProposalStatusChanged ? { onProposalStatusChanged: opts.onProposalStatusChanged } : {}),
   });
   const ownerDeviceKeysRepo = new OwnerDeviceKeysRepository(port);
   const ownerDeviceKeys = opts.ownerDeviceKeys ?? new OwnerDeviceKeysService({ store: ownerDeviceKeysRepo });

@@ -6421,5 +6421,21 @@
     ,{"source":"web/src/pages/muse-instructions/history-api.ts","tests":["web/src/pages/MuseInstructions.test.tsx"],"contracts":["CC-UL-INV-18"]}
     ,{"source":"web/src/pages/MuseInstructions.tsx","tests":["web/src/pages/MuseInstructions.test.tsx"],"contracts":["CC-UL-INV-18"]}
     ,{"source":"web/src/pages/settings/sections/CronJobsSection.tsx","tests":["web/src/pages/settings/sections/CronJobsSection.test.tsx"],"contracts":["CC-UL-INV-18"]}
+    ,{"source":"src/db/launch-proposals-site-target-migration.ts","tests":["src/db/launch-proposals-site-target-migration.test.ts","src/db/migration-ledger.test.ts","src/db/postgres/baselines.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/protocol.ts","tests":["src/federation/protocol.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/site-proposal-policy.ts","tests":["src/federation/site-proposal-policy.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/site-proposal-wiring.ts","tests":["tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/hq-listener.ts","tests":["tests/federation-link.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/site-client.ts","tests":["tests/federation-link.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/federation/runtime.ts","tests":["src/federation/runtime-site-owner.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/launch-proposals/proposal-domain.ts","tests":["src/launch-proposals/proposal-domain.test.ts","src/launch-proposals/site-target-policy.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-15","CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/launch-proposals/site-target-policy.ts","tests":["src/launch-proposals/site-target-policy.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/launch-proposals/site-target-port.ts","tests":["tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/launch-proposals/repository.ts","tests":["src/launch-proposals/service.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/launch-proposals/service.ts","tests":["src/launch-proposals/service.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/api/launch-proposals.ts","tests":["src/api/launch-proposals.test.ts","tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-08","CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"src/bootstrap/core.ts","tests":["tests/federation-site-proposal-target.test.ts"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"web/src/pages/control/controlApi.ts","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
+    ,{"source":"web/src/pages/control/LaunchProposalsPanel.tsx","tests":["web/src/pages/control/LaunchProposalsPanel.test.tsx"],"contracts":["CC-UL-INV-19","CC-UL-INV-20"]}
   ]
 }

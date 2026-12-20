@@ -444,6 +444,11 @@ import { SITE_ACTIVITY_RETENTION_SEC } from "../federation/site-activity-store.j
 import { createSiteWorkspaceResolver, loadSiteWorkspaceAllowlist, pinSiteWorkspaces, type PinnedSiteWorkspaces } from "../federation/site-workspace-env.js";
 import { homedir } from "node:os";
 import { createFederationRuntime } from "../federation/runtime.js";
+import {
+  createFederationSiteTargetPort,
+  createSiteProposalStatusNotifier,
+  wireFederationLaunchProposals,
+} from "../federation/site-proposal-wiring.js";
 import { getReactionWorkflowReadiness } from "../shared/reaction-workflow-readiness.js";
 import { configureLoopHaltNotifier } from "../shared/loop-bulkhead.js";
 import { WorkSubmissionService } from "../work-submission/service.js";
@@ -976,6 +981,7 @@ export async function startBackend(): Promise<BackendHandle> {
     // listener の有効化は Cc の設定 (schema_meta) で完結させる。 env は代替手段。
     settings: settingsStore,
     siteOwnerIds: () => siteOwnerIdsOf(ownerPrincipal),
+    hqOwnerIds: () => siteOwnerIdsOf(ownerPrincipal),
   });
   await sweepSiteActivityRetention();
   setInterval(() => { void sweepSiteActivityRetention(); }, 24 * 60 * 60 * 1000).unref();
@@ -3014,11 +3020,19 @@ export async function startBackend(): Promise<BackendHandle> {
     },
     writePrompt: (text) => delegationService.writeAdHocPrompt(text),
   });
+  const federationProposalLog = createChildLogger("federation/proposals");
   const launchProposals = new LaunchProposalsService({
     store: launchProposalsRepo,
     launchPort: launchProposalsAdapter,
+    siteTargetPort: createFederationSiteTargetPort(federation),
     expireDays: () => normalizeExpireDays(readMetaSetting(LAUNCH_PROPOSALS_EXPIRE_DAYS_DB_KEY)),
     onProposalSettled: () => v5.cards.syncOnce(),
+    onProposalStatusChanged: createSiteProposalStatusNotifier(federation, federationProposalLog),
+  });
+  const federationProposalsBridge = wireFederationLaunchProposals({
+    federation,
+    launchProposals,
+    log: federationProposalLog,
   });
   expirePendingProposalsHook = () => launchProposals.expirePending();
   const ownerDeviceKeys = new OwnerDeviceKeysService({
@@ -4360,6 +4374,7 @@ export async function startBackend(): Promise<BackendHandle> {
   // 個々のロールの起動失敗は runtime 側で報告され、本体は続行する。
   await federation.startRoles();
   resources.own("federation", () => federation.stop());
+  resources.own("federation-proposals-bridge", () => federationProposalsBridge.stop());
   resources.own("http server", () => { server.close(); });
   // transcriptLogs は insert() を setImmediate 経由の非同期 flush にしている
   // ([[2026-08-09-transcript-frame-event-loop-stall]])。 closeDb() より先に

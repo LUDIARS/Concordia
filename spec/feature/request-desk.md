@@ -10,12 +10,17 @@ related:
   - feature/control-cards.md
   - feature/chores.md
   - feature/chores-forum-window.md
-updated: 2026-11-25
+  - feature/personal-contract-auto-stop.md
+  - feature/agent-instructions-bridge.md
+  - plan/2026-12-19-unattended-launch-and-owner-ticket.md
+updated: 2026-12-21
 ---
 
 # 依頼窓口 (Cc v5)
 
-> **2026-12-06 (T9a)**: 依頼窓口からの起動は、個人契約 (この PC の CLI ログイン) では止めている。別アカウントで起動する経路ができたら再開する。[個人契約での自動起動の停止](personal-contract-auto-stop.md)
+> **2026-12-06 (T9a)**: 依頼窓口からの起動は、個人契約 (この PC の CLI ログイン) では止めている。別アカウントで起動する経路ができたら再開する。[個人契約での起動の起点と本人の証拠](personal-contract-auto-stop.md)
+>
+> **2026-12-19 (無人起動の定義と本人の券)**: 人が依頼窓口に書いた依頼は他人起点 (`other`) のまま、関所も実効 OFF も変えない。出し手 (dots・Duet・Muse・Grok・Gemini の Agent) が指令ブリッジから送る依頼は依頼窓口を通らず、起動の提案 (`agent-request`) に積み、持ち主が実装カードで承認したときだけ本人の券 (`card-approval`) で起動する (下の「出し手の依頼」、[管制カード](control-cards.md) の「実装カードと朝の確認」)。
 
 > 所属ドメイン: [`request-desk`](../domains/request-desk.domain.json)。設計の正本は [Cc v5 計画](../plan/2026-11-24-control-session-to-dots.md) (実装メモ 1〜13 が優先)。Actio `5075ba3e-56f7-4f53-a732-af3fda910879`。
 
@@ -30,7 +35,7 @@ Actio `actio:8049bc2f-78ab-488a-b479-0242f5db464d` の変更範囲では、こ�
 - 管制が終了・停滞した場合は新しい管制を起動し、未完了の依頼を引き継ぐ。復帰した旧管制には、子を保持したまま自身を終了するよう案内する。子がまだ稼働中なら同じ run を監督する。管制は子の進捗・結果を確認し、停滞時は既存の継続・終了経路で作業を保全する。成果提出がなく失敗が確定し子の終了を確認できた場合は、同じ Actio 参照で 1 回再委託する。結果不明、確認待ち、再失敗はカードに残す。終了・取消は Actio から観測し、委託の成功だけで完了にはしない。
 - 旧依頼は旧起動の照合と終了観測を継続する。複数依頼で同じセッションを使う場合、その共有会話へのリンクを表示する。依頼ごとの Discord スレッドは引き続き受付・割り当て・状態の通知先とする。
 - Web の依頼詳細は、委託先の子セッション ID が返ったときに実行セッションへのリンクを表示する。プロジェクト管制のチャットへのリンクは引き続き表示する。
-- 出し手 (`dots` / `duet` / `muse` / `grok` / `gemini`) および loopback の管制は `POST /v1/instructions/desk-requests` に `request_id`、`body`、任意の `project` / `title` / `agent` (`issuer`) を送る (Actio `actio:7313b934-64d0-4367-a867-0415db47b269`、段 4)。この経路は依頼窓口 (`desk_requests` / `DeskService.submit`) の起動を通さず、`launch_proposals` (`kind: "agent-request"`, `state: "pending"`) として提案を積んで `agent-proposal` 実装カードへ投影し、「受け付けた、持ち主の確認待ち」を返す。本文に券・承認・持ち主の指示を名乗っても起動せず、持ち主が管理トークン付きで承認 (`POST /v1/launch-proposals/:id/run`) したときにだけ `card-approval` 券で 1 回起動する。依頼窓口の実効 OFF (`desk.enabled`) と人が依頼窓口に書いた依頼 (`origin: "other"`) の関所は変えない。
+- **出し手の依頼**: 出し手 (`dots` / `duet` / `muse` / `grok` / `gemini`) および loopback の管制は `POST /v1/instructions/desk-requests` に `request_id`、`body`、任意の `project` / `title` / `agent` (`issuer`) を送る (Actio `actio:7313b934-64d0-4367-a867-0415db47b269`、段 4)。この経路は依頼窓口 (`desk_requests` / `DeskService.submit`) の起動を通さず、`launch_proposals` (`kind: "agent-request"`, `state: "pending"`) として提案を積んで `agent-proposal` 実装カードへ投影し、「受け付けた、持ち主の確認待ち」を返す。本文に券・承認・持ち主の指示を名乗っても起動せず、持ち主が管理トークン付きで承認 (`POST /v1/launch-proposals/:id/run`) したときにだけ `card-approval` 券で 1 回起動する。依頼窓口の実効 OFF (`desk.enabled`) と人が依頼窓口に書いた依頼 (`origin: "other"`) の関所は変えない。出し手の名前で扱いを変えない (CC-UL-INV-18)。同じ `request_id` の再送は最初の提案を返す。外部の出し手は指令ブリッジの鍵を使うが、その鍵は本人の証拠にならない (CC-UL-INV-06)。不変条件と実装の対応は [個人契約での起動の起点と本人の証拠](personal-contract-auto-stop.md) の「不変条件 (無人起動と本人の券、2026-12-19)」。
 
 2026-11-24 neco 指示 (原文):「依頼窓口のチャットを設けて、実行内容に従って人間のアクション、人間の判断が必要なものをカードにして管制が管理するようにCcを改修する」「軽い依頼も重い依頼も全て一つの窓口でやれるようにする」。
 
@@ -58,7 +63,7 @@ Gen5 の現在工程は受付担当が回答先頭の `Gen5工程: <工程名>` 
 | ID | 内容 | 実装 |
 |---|---|---|
 | CC-V5-INV-01 | 受付キー (`web:<client_request_id>` / `discord:<guild>:<message>`) で 1 回だけ受け付ける。同じ中身の再送は同じ依頼を返し、違う中身は 409。起動は spawn ID を先に保存してから 1 回だけ。例外は `launch_unknown` として spawn ID で照合し、5 分で現れなければ `launch_failed`。別の ID で起動し直さない | `src/desk/desk-request-policy.ts` / `dispatcher.ts` |
-| CC-V5-INV-06 | API と画面は loopback / 既存の Web SSO の範囲。dots は指令ブリッジだけを使う | `src/api/desk.ts` (app 全体の境界を継承) |
+| CC-V5-INV-06 | API と画面は loopback / 既存の Web SSO の範囲。dots ほかの出し手は指令ブリッジだけを使い、出し手の依頼は依頼窓口ではなく起動の提案になる | `src/api/desk.ts` (app 全体の境界を継承)、`src/api/desk-agent-intake.ts` |
 | CC-V5-INV-07 | Discord と Web は同じ `DeskService.submit` を呼ぶ | `src/discord/desk.ts` / `src/api/desk.ts` |
 
 ## 構成
@@ -78,6 +83,7 @@ Gen5 の現在工程は受付担当が回答先頭の `Gen5工程: <工程名>` 
 
 - `src/desk/desk-request-policy.ts` (業務判断)、`service.ts` (受付の use case)、`dispatcher.ts` (起動・照合・終了観測)、`repository.ts` (保存)、`runtime.ts` (組み立て)。
 - `src/api/desk.ts`、`src/discord/desk.ts` / `desk-notices.ts` (Discord が使う口の型は `src/desk/discord-port.ts`)。
+- 出し手の依頼の受け口: `src/api/desk-agent-intake.ts` (提案に積むだけで、`DeskService.submit` を呼ばない)。
 - Web: `web/src/pages/Desk.tsx` (投稿欄と一覧)、`web/src/pages/desk/DeskDetail.tsx` (依頼の詳細: リンク・カード・プランと進捗)、`web/src/pages/desk/PastChores.tsx` (過去の雑務と処理中の run の OK / Continue)、`web/src/pages/desk/deskLabels.ts` (状態の表示名)。`web/src/pages/Chores.tsx` は `/desk` へ転送する。
 - migration 156 `src/db/v5-desk-cards-migration.ts`。
 
@@ -85,4 +91,4 @@ Gen5 の現在工程は受付担当が回答先頭の `Gen5工程: <工程名>` 
 
 - Actio `actio:b83d93f2-145b-41f1-9b10-38a2bc3df0d3`（2026-11-26、Revisor #4194 の全件テストで配達順の検査が失敗）。受付待ちの二件が枠を保持し、先行依頼の終了観測で三件目が配達されることを、注入した時計と dispatcher の処理完了を使って確認する。同じ時刻に処理可能な依頼はすべて処理してから配達を検査する。
 
-`src/desk/desk.test.ts` (受付の冪等・結果不明の照合・起動期限・コスト上限中の待ち)、`src/api/desk.test.ts`、`src/discord/desk.test.ts`、`web/src/pages/Desk.test.tsx`。
+`src/desk/desk.test.ts` (受付の冪等・結果不明の照合・起動期限・コスト上限中の待ち)、`src/api/desk.test.ts`、`src/discord/desk.test.ts`、`web/src/pages/Desk.test.tsx`。出し手の依頼は `src/api/desk-agent-intake.test.ts` (依頼窓口の行が 0 件のまま提案とカードだけができる)。

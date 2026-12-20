@@ -1,15 +1,20 @@
 ---
 type: feature
 title: "外部エージェント向け HTTP ポーリング指令ブリッジ"
-description: "inbound を受けられない外部エージェント (Muse / dots) が Cc に積まれた指令をポーリングで受け取り、ack と結果を返す。公開は Cloudflare Tunnel (このパスは Access を Bypass) + Cc の鍵 1 本 (x-excubitor-token、無ければ Authorization)、登録は loopback のみ。"
+description: "inbound を受けられない外部エージェント (出し手の dots・Duet・Muse・Grok・Gemini の Agent) が Cc に積まれた指令をポーリングで受け取り、ack と結果を返す。出し手の依頼は起動の提案として積み、持ち主の承認まで起動しない。公開は Cloudflare Tunnel (このパスは Access を Bypass) + Cc の鍵 1 本 (x-excubitor-token、無ければ Authorization)、登録は loopback のみ。"
 service: concordia
 domain: agent-instructions
 status: implemented
-updated: 2026-11-24
+updated: 2026-12-21
 tags:
   - muse
   - external-agent
   - cloudflare-tunnel
+  - personal-contract
+related:
+  - feature/personal-contract-auto-stop.md
+  - feature/request-desk.md
+  - plan/2026-12-19-unattended-launch-and-owner-ticket.md
 ---
 
 # 外部エージェント向け HTTP ポーリング指令ブリッジ
@@ -48,6 +53,20 @@ acked が 30 分 result なし → pending   (sweeper と、ポーリングの�
 ```
 
 Muse 自身の権限・承認ルールは指令で拡張されない (金銭・送信・削除は Muse 側でユーザ承認)。Cc 側で回避策を作らない。
+
+### 出し手の依頼と本人の券 (2026-12-19)
+
+設計の正本は [無人起動の定義と本人の券](../plan/2026-12-19-unattended-launch-and-owner-ticket.md) の「指示の出し手」。起点と券の規則は [個人契約での起動の起点と本人の証拠](personal-contract-auto-stop.md)。2026-12-19 neco 指示 (原文)「ticketの扱いは同等」「セッション管理の管制実装として同列に扱える」「あとDuetはなんもできねぇから窓口はdots」。
+
+- 出し手は dots (窓口)・Duet・Muse・Grok・Gemini の Agent の 5 つで、同列に扱う。出し手の名前 (`agent` / `issuer`) は提案に残すが申告として扱い、名前で扱いを変えない (CC-UL-INV-18)。出し手ごとの受け口・鍵・判定は作らない。
+- 指令ブリッジ (全出し手で共用の鍵) は本人の証拠にならない。この経路で来た依頼 (`POST /v1/instructions/desk-requests`) は、本文に券・承認・持ち主の指示を名乗る文が書いてあっても起動せず、起動の提案 (`launch_proposals` の `agent-request`、`pending`) とカード (`agent-proposal`) にするだけ (CC-UL-INV-06 / 07)。応答は「受け付けた、持ち主の確認待ち」。同じ `request_id` の再送は最初の提案を返す。本文は strict で、`owner_ticket`・`approved` などの未知の項目は 400。
+- 起動するのは、持ち主が WebUI の `/control` の実装カードで実行 (承認) したときだけ。そのとき券 `card-approval` ができる ([管制カード](control-cards.md) の「実装カードと朝の確認」)。出し手が券を作る・券を名乗る経路は無い。
+- 本人のリモート MCP を通った出し手の指示 (`POST /v1/remote-owner-entry/instructions`、リモート呼び出し元トークン) は別の経路で、承認を挟まずに券 `remote-instruction` で動く。指令ブリッジの鍵だけを持つ要求は、その口では断る。窓口の dots をこの経路につなぐ作業は Concordia の外 (Excubitor・ChatGPT の側) で、人間が行う。
+- 出し手の `grok` / `gemini` は、作業する側の `lictor grok` / Neon (`lictor agy`) とは別物。名前が同じでも経路と権限を混ぜない。出し手の Grok と Gemini の Agent に指令ブリッジの口と鍵を設定するのは人間で、呼べるかどうかは確かめていない。
+- 依頼窓口 (`desk_requests`) の起動の経路は通さない。依頼窓口の実効 OFF と、人が依頼窓口に書いた依頼 (他人起点) の関所は変えない ([依頼窓口](request-desk.md))。
+- 管制カードの捌き (`card_triage`) の指令に、提案のカード 3 種は載せない (段 5、CC-UL-INV-09)。dots が自分の依頼の優先度を自分で決める形を避ける。
+
+実装: `src/api/desk-agent-intake.ts` (`parseAgentProposalIntake`・受け口の use case)、`src/api/agent-instructions.ts` (`/desk-requests` の口。鍵の判定は他の口と共用)、`src/agent-instructions/instruction-policy.ts` (`INSTRUCTION_AGENTS`・`isInstructionAgent`)。検証: `src/api/desk-agent-intake.test.ts` (5 つの出し手のどれでも起動せず提案だけができる、名乗りを無視する、再送で提案が増えない、管理トークンの無い要求は承認できない)、`src/agent-instructions/instruction-policy.test.ts`。
 
 ### cron 由来の指令と Cc による期限切れ終了
 
@@ -118,12 +137,13 @@ type は Cc と受け手 (Muse / dots) の取り決めなので、片側だけ�
 | `POST /v1/instructions/:id/result` | Muse | 鍵が一致したときのみ | 202 / 再送 200 `{delivered:true, failed:false, duplicate, data:{instruction:{id,status,finishedAt}}}` |
 | `GET /v1/instructions/history?agent=&status=&limit=50` | 自宅側 (Web の「Muse 指令」) | 403 | 200 `{data:{instructions:[{id,agent,type,title,status,createdAt,ackedAt,finishedAt,resultSummary,body,params,resultDetail}]}}` (新しい順。`agent` / `status` は省略で全部、`limit` 1〜100・省略時 50。範囲外は 400) |
 | `GET /v1/instructions/:id` | 自宅側 | 403 | 200 `{data:{instruction:{id,agent,type,title,status,createdAt,ackedAt,finishedAt,resultSummary}}}` |
+| `POST /v1/instructions/desk-requests` | 出し手・loopback の管制 | 鍵が一致したときのみ | 起動の提案 (`agent-request`) を作り「受け付けた、持ち主の確認待ち」を返す。起動しない (上の「出し手の依頼と本人の券」、[依頼窓口](request-desk.md)) |
 
 本文 (strict):
 
 | 口 | 項目 |
 |---|---|
-| 登録 | `agent` (`muse`)、`type` (許可リスト)、`title` 1〜200 文字、`body` 1〜4000 文字、`params` 省略可 (JSON オブジェクト、8000 バイト以内、省略時 `{}`。`dedupe_key` が無ければ Cc が足す、CC-INST-INV-11) |
+| 登録 | `agent` (許可リストの宛先)、`type` (許可リスト)、`title` 1〜200 文字、`body` 1〜4000 文字、`params` 省略可 (JSON オブジェクト、8000 バイト以内、省略時 `{}`。`dedupe_key` が無ければ Cc が足す、CC-INST-INV-11) |
 | ack | `agent` のみ |
 | result | `agent`、`status` (`done` / `failed`)、`summary` 1〜400 文字 (保存は 2000 文字で切り詰め)、`detail` 省略可 (JSON オブジェクト、16000 バイト以内) |
 
@@ -186,7 +206,7 @@ AI プレイテスト受け口 `/v1/events/playtest-review` の公開経路は�
 
 ### Web の「Muse 指令」(`web/src/pages/MuseInstructions.tsx`)
 
-- ナビ「運用」の「Muse 指令」(`/muse-instructions`)。`GET /v1/instructions/history` を 15 秒ごとに読み、表 (宛先・id・種類・題・状態・作成/受領/完了時刻・回答の要約) で出す。宛先 (muse / dots) と状態で絞れる。
+- ナビ「運用」の「Muse 指令」(`/muse-instructions`)。`GET /v1/instructions/history` を 15 秒ごとに読み、表 (宛先・id・種類・題・状態・作成/受領/完了時刻・回答の要約) で出す。宛先 (dots・duet・muse・grok・gemini) と状態で絞れる。
 - 行を開くと本文・params・回答の要約と詳細。playtest の結果を中継した行は中継の状態 (保存: 記録 ID / 失敗理由、告知: delivered / failed) も出す
   (一覧の各行の `relay`、[AI プレイテスト感想の投稿](playtest-review-notify.md) の「Muse の結果の中継」)。
 - 一覧は loopback のみなので、公開ホスト経由で開くと「自宅側からだけ開けます」と出る。

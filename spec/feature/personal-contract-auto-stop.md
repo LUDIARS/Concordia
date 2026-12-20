@@ -1,21 +1,95 @@
-# 個人契約での自動起動の停止 (T9a)
+# 個人契約での起動の起点と本人の証拠 (T9a、2026-12-19 改訂)
 
 **Requirement ID: `SPEC-CC-PERSONAL-CONTRACT-AUTO-STOP`**
 
 - 正本: [分散実行の設計 v0.4](../plan/2026-12-05-distributed-execution-design.md) 第 1 部 §5・§5.1・§6、第 3 部「既定 ON の自動処理」
+- 2026-12-19 の改訂の正本: [無人起動の定義と本人の券](../plan/2026-12-19-unattended-launch-and-owner-ticket.md) (「定義」「本人の証拠」「本人の券」)。実装の作業指示は [tasks/2026-12-19-unattended-launch-neon.md](../plan/tasks/2026-12-19-unattended-launch-neon.md) (段 1〜9)
 - 原則: [持ち主の権限で動く](../architecture/owner-authority-principles.md)
-- 関係: [ワンショットの別アカウント固定](separate-account-one-shot.md) (T3)、[持ち主の識別](../setup/owner-principal.md) (T4)、管理トークン (T5)
+- 関係: [ワンショットの別アカウント固定](separate-account-one-shot.md) (T3)、[持ち主の識別](../setup/owner-principal.md) (T4)、管理トークン (T5)、[管制カード](control-cards.md) (実装カード・朝の確認)、[指令ブリッジ](agent-instructions-bridge.md) (出し手の依頼)、[本人のウィジェット向けブリッジ](cost-observability.md#SPEC-COST-WIDGET-BRIDGE) (ウィジェットの入口)、[連合](federation-link.md#SPEC-FED-SITE-PROPOSAL-TARGET) (拠点を実行先にする)
 
 ## 目的
 
-個人契約 (その PC の Claude / Codex の CLI ログイン) で、持ち主本人の直接の操作ではない AI の起動・入力が起きないようにする。他人起点 (`other`) と無人 (`self-automation`) の処理は別アカウント (組織名義の API キー) で動かす。別アカウントで対話セッション・委託を起動する仕組みは T9b で作るので、それまでは **止める** (既定 OFF・起動前に拒否)。個人ログインへは落とさない。
+個人契約 (その PC の Claude / Codex の CLI ログイン) で、**本人の証拠が無い** AI の起動・入力が起きないようにする。
+
+2026-12-05 (T9a) は「持ち主本人の直接の操作 (`self`) 以外は起動しない」として、無人の起動を一律に断った。2026-12-19 に持ち主 (neco) が線を引き直した (原文「まず自動化を公式がやる時点で無人軌道についての認識を改めろ」「無人起動の定義決めようぜ」「あと他人のなりすましをぶろっくしたい」「ticketだけで」)。
+
+- **無人であることだけを理由に起動を断らない。** 無人の依頼は「起動の提案」(`launch_proposals`) として貯め、持ち主が実装カードで実行したものだけを動かす。
+- **「本人」は証拠で決める。** 要求の本文の名乗りでは決めない。証拠が無ければ無人として扱う。
+- 起点を `self` にする新しい経路は **本人の券** (`owner_tickets`) だけ。券は本人の証拠がある指示・承認の処理の中でだけ作る。
+- 他人起点 (`other`) の関所は変えない。
+- 提案に回すと決めたのはカイゼンと出し手の依頼の 2 つ。それ以外の無人の仕事 (下の「新しい定義での区分」の B・C の残り) は、持ち主が決めるまで T9a のまま止める (設計書の未決 1・2)。止めた処理は別アカウント (組織名義の API キー) で動かす予定で、その経路は T9b で作る。それまでは既定 OFF・起動前に拒否し、個人ログインへは落とさない。
+
+## 定義 (2026-12-19)
+
+**無人起動 = 起動の鎖をさかのぼっても、その仕事を頼んだ人間の指示に行き着かない起動。**
+
+「その場に人がいるか」では決めない。引き金が時計でも、間にエージェントが何段入っても、頼んだ人間の指示に行き着くなら有人。起動は 3 つの軸で見る。
+
+| 軸 | 問い | 値 |
+|---|---|---|
+| 1 | その仕事を頼んだ人間がいるか | 有人 / 無人 |
+| 2 | その人間は持ち主本人か | 本人 / 他人 |
+| 3 | 軸 2 を何で確かめたか | 証拠あり / 名乗りだけ |
+
+**名乗りだけの要求は「本人」にしない。** 証拠が無ければ無人として扱う。起点の 3 値の型 (下の「起点」) は T9a のまま使い、`self` = 有人・本人で証拠あり、`self-automation` = 無人 (名乗りだけを含む)、`other` = 他人、と読む。
+
+### 鎖
+
+- 起動の起点 (`launch_origin`) は Concordia だけが書く。セッション側からは書けない (`src/api/sessions/shared.ts` の `WritableMetadataSchema`。券の ID `owner_ticket_id`・提案の ID `launch_proposal_id`・入口 `owner_entry`・段 6 の `session_secret_hash` / `owner_stamp_verified` も同じ保護キー)。
+- 有人・本人のセッションが委託で起こした子は、有人・本人を引き継ぐ (2026-12-10 の決定を保つ。下の「委託の扱い」)。
+- 同じ仕事の続き (コンテキスト切れの引継ぎ、質問待ちからの再開) は新しい起動として数えず、元の鎖の値を引き継ぐ (方針。どの行に当てはめるかは下の区分 A。今のコードの扱いは「止めた機能の一覧」のとおり)。
+- 既存のセッションへの入力 (止まったセッションへの声かけ、委託の状態の通知、Revisor の結果) は起動ではない。入力先のセッションの鎖は変わらない。
+
+### 判定表
+
+| 起動 | 判定 | 扱い | 実装 |
+|---|---|---|---|
+| 持ち主が端末・Discord・Slack・WebUI・本人のウィジェットで起動 (証拠あり) | 有人・本人 | すぐ動く | 下の「入口ごとの起点」 |
+| 有人・本人のセッションからの委託の子・孫 | 有人・本人 | すぐ動く | `resolveDelegationOrigin` |
+| カイゼンの提案 (AI が中身を決める定時の仕事) | 無人 | 起動せず、`kaizen-fix` の提案とカードに積む。持ち主の実行 (承認) で券 `card-approval` ができて動く | `src/scheduler/agent-jobs/kaizen-applier.ts` |
+| 出し手の依頼で、本人のリモート MCP を通ってきたもの (証拠あり) | 有人・本人 | 指示と一緒に券 `remote-instruction` ができ、すぐ動く | `src/api/remote-owner-entry.ts` |
+| 出し手 (dots・Duet・Muse・Grok・Gemini の Agent) の依頼で、指令ブリッジから来たもの (持ち主に言われて出したものも、自分の判断で出したものも) | 無人 | 起動せず、`agent-request` の提案とカードに積む。承認で券 `card-approval` ができて動く | `src/api/desk-agent-intake.ts` |
+| 依頼窓口・GitHub Issue・子会社・連合の拠点 | 有人・他人 | 今の関所のまま | 下の「止めた機能の一覧」 |
+
+朝のカードで持ち主が承認した提案は、その時点で券ができ、有人・本人になる。出し手の依頼は、持ち主に言われて出したかどうかを Concordia から区別できないので、どれも承認を通す。急ぐ指示は Web (WebUI・ウィジェット) か本人のリモート MCP から直接出す。
+
+## 本人の証拠
+
+「本人」と認める証拠は次のものだけ (CC-UL-INV-02)。
+
+| 証拠 | 入口 | 実装 |
+|---|---|---|
+| 管理トークン (`x-concordia-admin-token`) | WebUI | 定数時間比較 (`src/admin/admin-actor.ts`) |
+| リモート呼び出し元トークン (`x-concordia-remote-caller`) | 本人のリモート MCP (窓口は dots。今ある Duet の直接の起動も残す) | `src/shared/remote-caller-token.ts`。効くのはセッションの起動 (`/v1/admin/spawn-session`) と `/v1/remote-owner-entry/*` だけ |
+| Discord・Slack の受け口が検証した行為者 | Discord・Slack | HTTP の本文の行為者 ID は、Bot の adapter だけが持つ内部トークン (`src/shared/internal-actor-token.ts`) を付けた要求からだけ受ける |
+| 鎖 (`launch_origin = self` の親) | 委託・クラウド投入・タスクの作成 | `src/personal-contract/delegation-origin.ts`。段 6 で、親として出す要求にセッションごとの秘密 (`x-concordia-session-secret`) を添えさせ、持ち主が端末で開いたセッションには本人の印 (`x-concordia-owner-stamp`) を求める。強制は設定で ON にする (既定 OFF。下の「鎖の根元 (段 6)」) |
+| 本人の券 | 実装カードの実行 (Web の指示・承認)、ウィジェットの指示、本人のリモート MCP の指示 | `src/personal-contract/owner-ticket.ts`・`owner-ticket-service.ts`。上の証拠で本人と確かめた指示・承認の処理の中でだけ作る |
+| ウィジェット呼び出し元トークン (`x-concordia-widget-caller`) + Tailscale の本人のログイン + 端末の鍵 (`x-concordia-owner-device`) | 本人の iPhone のウィジェット | `src/shared/widget-caller-token.ts`、`src/owner-widget-entry/device-key-*.ts`、`tools/widget-bridge.mjs` |
+
+## 本人の券
+
+本人の指示 1 件につき 1 枚、Concordia が作る使い捨ての記録 (`owner_tickets`、migration 187)。起動が「本人の指示から始まった」ことを券で示す。券は Concordia の中だけで作って使い、外へ渡す値 (トークン・ハッシュ・期限・失効) を持たない。券を作る HTTP の口も無い (読み取りの `GET /v1/owner-tickets` だけ。管理トークン)。指令ブリッジの重複判定キー (`dk_<32 桁 hex>`、CC-INST-INV-11) とは別物。
+
+| 場面 | 本人の証拠 (`evidence`) | 券の種類 (`issued_via`) | 口 |
+|---|---|---|---|
+| WebUI の `/control` で実装カード (登録したタスク `owner-task`) を実行する | `admin-token` | `web-instruction` | `POST /v1/launch-proposals/:id/run` |
+| カードに積まれたカイゼン (`kaizen-fix`)・出し手の依頼 (`agent-request`) を実行 (承認) する | `admin-token` | `card-approval` | `POST /v1/launch-proposals/:id/run` |
+| 本人のウィジェットから指示を出す | `widget-caller+owner-device` | `widget-instruction` | `POST /v1/owner-entry/instructions` |
+| 本人のリモート MCP を通ってきた出し手の指示 | `remote-caller-token` | `remote-instruction` | `POST /v1/remote-owner-entry/instructions` |
+
+- 種類と証拠の組は `evidenceAllowedForIssuedVia` で固定する。提案の種類からの券の種類は `issuedViaForProposalKind` (`src/launch-proposals/proposal-domain.ts`)。
+- 券を作る、提案を承認済みにする、券を使用済みにする、を 1 つのトランザクションで行い、そのあとで起動する。提案・カードのコードは 1 つの口 `ProposalLaunchPort` (`src/launch-proposals/launch-port.ts`) だけを通して券と起動を呼ぶ (実装は `owner-ticket-launch-adapter.ts`)。口の向こうは、Nexus が起動を持ったときに差し替える。
+- 起動の経路は、使用済みにしたばかりの券の ID (`ownerTicketId`) を Concordia の中から受け取ったときだけ起点を `self` にする (`resolveLaunchOrigin`)。HTTP の本文・ヘッダーからは読まない。起動したセッションの metadata に `owner_ticket_id`・`launch_proposal_id`・入口 (`owner_entry`: `widget` / `remote-mcp`) を残す。
+- 同じ提案・同じ `request_id` でもう一度呼ばれても、券は増えず、起動も増えない。最初の結果を返す。起動に失敗した券は使用済みのまま残し、提案は `launch_failed` にする。やり直しは持ち主がもう一度指示・承認したときに新しい券で行う。
+- 券・提案の保存先を読めない・書けないときは `owner_ticket_unavailable` / `launch_proposal_unavailable` (503) で断る。券なしで起動する形に黙って落とさない。
+- 拠点を実行先に選んだ提案は、本社では券を作らない。拠点の Concordia が拠点で確かめた証拠で券を作る (段 8、[連合](federation-link.md#SPEC-FED-SITE-PROPOSAL-TARGET))。
 
 ## 起点 (`origin`)
 
 | 起点 | 意味 | 個人契約で |
 |---|---|---|
-| `self` | 持ち主本人の認証済み操作が直接の引き金で、1 操作 1 入力 | 動かす |
-| `self-automation` | 本人が設定したものでも、連鎖 (AI の出力や前の処理の完了が引き金)・定時・再試行・リアクション起点・自動継続・停滞時の注入 | 止める |
+| `self` | 有人・本人で証拠あり。持ち主本人の認証済み操作が直接の引き金で 1 操作 1 入力のもの、本人の券を使った起動、有人・本人の鎖を継ぐ委託 | 動かす |
+| `self-automation` | 無人。本人が設定したものでも、連鎖 (AI の出力や前の処理の完了が引き金)・定時・再試行・リアクション起点・自動継続・停滞時の注入。証拠の無い名乗りもここ | 止める。ただしカイゼンと出し手の依頼は、起動を断るのではなく提案に積む (起動の経路に乗らない) |
 | `other` | 他人・組織のイベント、Cc 自身の推論、連合の拠点からの起動 | 止める |
 
 - 判定は純関数 `src/personal-contract/launch-origin.ts` (`decidePersonalContractRoute` / `personalContractLaunchRefusal`)、`src/personal-contract/launch-actor.ts` (`resolveLaunchOrigin`)、`src/personal-contract/inject-origin.ts` (`injectSourceOrigin` / `personalContractInjectAllowed`)。
@@ -31,6 +105,7 @@
 | 連合の拠点からの起動 (`launch_via: "federation"`) | `other` (ほかの証拠があっても) |
 | 管理トークン (`x-concordia-admin-token`、T5) が一致 = 持ち主の WebUI の操作 | `self` |
 | リモート呼び出し元トークン (`x-concordia-remote-caller`) が一致 = 本人のリモート MCP (Duet) の操作。セッションの起動 (`/v1/admin/spawn-session`) でだけ見る | `self` |
+| Concordia の中で使用済みにしたばかりの本人の券の ID (`ownerTicketId`、`ot_…`)。`ProposalLaunchPort` の起動だけが渡し、HTTP の本文・ヘッダーからは読まない (`src/api/launch-origin-request.ts`) | `self` |
 | 行為者 (`requester_discord_user_id` / `requester_slack_user_id`) が持ち主 | `self` |
 | 行為者が持ち主でない (判定器が無いときも) | `other` |
 | 行為者もトークンも無い | `self-automation` |
@@ -57,7 +132,8 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 | 委託の起動 | `DelegationService` の `runDefinition` で `refuseLaunch` (本番は `personalContractDelegationGate`) が `origin !== "self"` を断る。run 行を作らず、spawn もしない。prompt を作るだけ (`spawn: false`) は対象外 | `src/delegation/service.ts`、配線は `src/bootstrap/core.ts`・`src/chat-worker.ts`・`src/workflow-worker.ts` |
 | セッションの起動 | `SpawnRequest.origin` は必須。`spawnSession` は cwd の検証より前に `self` 以外を断る。型を外れて `origin` が無い要求も断る (fail-closed)。委託の launcher は run の起点を必ず渡す (キューから後で起動する run も同じ判定を通る) | `src/control/spawner.ts`、`src/delegation/launcher.ts` |
 | 走っているセッションへの inject | inject の関所 (`eventBus.registerInjectGate`) で、許可リストの出所だけを個人契約のセッションへ渡す。Lictor に接続したセッションには掛けない ([Lictor に接続したセッション](#lictor-に接続したセッション))。関所は HTTP の listen より前に登録する (起動直後の inject も通さない) | `src/bootstrap/core.ts` (`personalContractInjectAllowed`・`sessionExemptFromInjectGate`) |
-| HTTP の委託 API | `/v1/delegation/invoke` は body の起点の自己申告を使わない。管理トークン・内部トークン付きの持ち主の操作、または親が持ち主本人のセッション (個人の依頼) なら `self`、それ以外は `self-automation` (下の「委託の扱い」) | `src/api/delegation.ts`、`src/personal-contract/delegation-origin.ts` (`resolveDelegationOrigin`) |
+| HTTP の委託 API | `/v1/delegation/invoke` は body の起点の自己申告を使わない。管理トークン・内部トークン付きの持ち主の操作、または親が持ち主本人のセッション (個人の依頼) なら `self`、それ以外は `self-automation` (下の「委託の扱い」)。段 6 の強制が ON のときは、親のセッションごとの秘密が一致しない要求を `self-automation` にする | `src/api/delegation.ts`、`src/personal-contract/delegation-origin.ts` (`resolveDelegationOrigin`) |
+| 起動の提案 (無人の依頼) | カイゼンと指令ブリッジから来た出し手の依頼は、起動の経路を呼ばずに `launch_proposals` に `pending` で積む。起動するのは、持ち主が実装カードで実行し、券を使用済みにしたあとだけ | `src/scheduler/agent-jobs/kaizen-applier.ts`、`src/api/desk-agent-intake.ts`、`src/launch-proposals/service.ts` |
 
 ### 入口ごとの起点
 
@@ -68,13 +144,22 @@ Cc のローカル HTTP API は AI セッションからも呼べる。行為者
 | 連合の拠点への本社からの返信・回答 (`ingress`) | 連合の経路から来たという事実で断る (出所の `discord:<ID>` では判定しない)。J7: W3 までは本社から拠点を操作しない | `src/federation/remote-session-site.ts` |
 | `POST /v1/admin/spawn-session` を本人のリモート MCP <a id="SPEC-PERSONAL-CONTRACT-REMOTE-CALLER"></a> (Excubitor の spec/feature/remote-mcp-duet.md) から呼ぶ | リモート呼び出し元トークンが一致したときだけ `self` (K.M. さん 2026-12-12: Duet は本人の個人ツールで、リモート MCP は本人の Access ログインと OAuth を確かめてから呼ぶ)。トークンは env `CONCORDIA_REMOTE_CALLER_TOKEN` (32 文字以上、起動時に取り出して env から消す。無ければ受けない)。管理トークンと違い、起動以外の口 (fork・inject・設定) には効かない | `src/shared/remote-caller-token.ts`、`src/api/launch-origin-request.ts` (`acceptRemoteCaller`) |
 | `POST /v1/spawn` (トークン付きのローカル起動) | 管理トークンが一致したときだけ `self`。行為者の自己申告は受けない。それ以外は `self-automation` で断る | `src/api/spawn.ts` |
+| `POST /v1/launch-proposals/:id/run` (Web の `/control` の実装カードの「実行」。段 2) <a id="SPEC-PERSONAL-CONTRACT-LAUNCH-PROPOSAL-RUN"></a> | 管理トークンが一致したときだけ受ける (無い・違う要求は実行も見送りもできない)。工程 (`stages`、1 つ以上)・司令塔・実行先を保存し、券 (`owner-task` は `web-instruction`、`kaizen-fix` / `agent-request` は `card-approval`) を作って使用済みにしてから起動する。起点は券で `self`。実行先に拠点 (`site:<id>`) を選ぶと本社では券も起動も作らず `site_pending` にする (段 8) | `src/api/launch-proposals.ts`、`src/launch-proposals/service.ts`・`owner-ticket-launch-adapter.ts` |
+| `POST /v1/owner-entry/instructions` (本人のウィジェット。段 3) | ウィジェット呼び出し元トークンと端末の鍵の両方が一致したときだけ受ける。提案 (`owner-task`) を作り (タスクの参照があればその提案を使い)、券 `widget-instruction` で起動する。起点は券で `self`、metadata の `owner_entry` は `widget`。起点の判定にウィジェット用の枝は足していない | `src/api/owner-entry.ts`、`src/owner-widget-entry/owner-entry-policy.ts`、`src/shared/widget-caller-token.ts`、`src/owner-widget-entry/device-key-service.ts` |
+| `POST /v1/owner-entry/tasks` (本人のウィジェット。段 3) | 起動しない。Actio のタスクを作り、種類が実装なら提案 (`owner-task`) も作る。トークンと端末の鍵が要る | `src/api/owner-entry.ts` |
+| `POST /v1/owner-entry/session-inputs` (本人のウィジェット。段 3) | 起動ではない。持ち主本人のセッション (`isOwnerPersonalSession`) にだけ出所 `owner-widget` で入力を渡す。子会社・相談 API・別アカウントのセッションは断る | `src/api/owner-entry.ts`、`src/owner-widget-entry/owner-entry-policy.ts` |
+| `POST /v1/remote-owner-entry/instructions` (本人のリモート MCP を通った出し手の指示。段 9) | リモート呼び出し元トークンが一致したときだけ受ける (指令ブリッジの鍵だけの要求は断る)。カードの承認を挟まず、提案を作って券 `remote-instruction` で 1 回だけ起動する。起点は券で `self`、metadata の `owner_entry` は `remote-mcp`。`GET /v1/remote-owner-entry/progress`・`/proposals/:id` は同じ証拠で読むだけ | `src/api/remote-owner-entry.ts`、`src/remote-owner-entry/policy.ts` |
+| `POST /v1/instructions/desk-requests` (指令ブリッジから来た出し手の依頼。段 4) | 起動しない。出し手の名前 (`dots` / `duet` / `muse` / `grok` / `gemini`) によらず `agent-request` の提案を `pending` で作り、「受け付けた、持ち主の確認待ち」を返す。本文に券・承認・持ち主の指示を名乗っても変わらない | `src/api/desk-agent-intake.ts`、`src/agent-instructions/instruction-policy.ts` |
+| 日次カイゼン・依存関係点検の修正案 (`kaizen-daily` / `deps-sweep-daily`。段 4) | 起動しない。クラウドへの自動投入をやめ、修正案を指示の本文ごと `kaizen-fix` の提案にする | `src/scheduler/agent-jobs/kaizen-applier.ts`・`kaizen-runtime.ts` |
+| 本社から届いた提案 (`proposal-offer`、連合の拠点の側。段 8) | 起動しない。拠点の `launch_proposals` に `pending` で積む。拠点の持ち主が拠点の実装カードで実行したときだけ、拠点の券で起動する | `src/federation/site-proposal-wiring.ts`、`src/launch-proposals/site-target-policy.ts` |
+| `POST /v1/sessions` (Lictor のセッション登録。段 6) | 起動ではなく登録。Cc の起動の記録を持たない登録 (持ち主が端末で開いたセッション) が本人の印 (`x-concordia-owner-stamp`、env `CONCORDIA_OWNER_STAMP`) を添えて一致したときだけ `launch_origin = self` と `owner_stamp_verified` を残す。どの登録にもセッションごとの秘密を発行し、平文は応答で 1 回だけ返す (保存はハッシュ) | `src/api/sessions/lifecycle.ts`、`src/personal-contract/session-secret.ts`、`src/shared/owner-stamp-token.ts` |
 | `POST /v1/sessions/:id/fork` (WebUI) | 管理トークンが一致したときだけ `self`。子の metadata に `launch_origin` を残す (`launch_origin`・`account` はセッションの開始・更新の API から書けない保護キー) | `src/api/sessions/lifecycle.ts` |
 | `POST /v1/sessions/:id/handover`・`/relictor` | `resolveLaunchOrigin` (WebUI はトークン、Discord の `/handover`・`/relictor` は押した人)。後継の起動の前に断る | `src/api/sessions/end.ts`、`SessionSuccessionService` |
 | 自動の引継ぎ (トークン閾値) | `self-automation`。`SessionSuccessionService.relictor`/`handover` は起点を必須の引数に取る | `src/control/succession/auto-succession-watcher.ts` |
 | `ask-resume` (委託の子の質問への回答で再開) | 元の run が `self` で、かつ回答者が持ち主のときだけ `self` で再開する。回答者は `question.answered` の `answerer` (Discord・Slack が付ける) | `src/taskflow/ask-detach.ts` (`askResumeOrigin`) |
 | 雑務 (chores) の Continue | 押した人 (WebUI はトークン、Discord は ID) の起点で判定し、起動の前に断る | `src/api/chores.ts`、`src/chores/service.ts` |
 | キューの雑務の実行 | 依頼者を確かめられないので `other`。CLI を起動する前に run を失敗にする | `ChoresService.tick` |
-| クラウド実行の投入 (`/v1/cloud-work/runs`・定時の kicker) | `self-automation`。投入の前に `cloud_personal_contract_refused` で断る | `src/cloud-work/runtime-service.ts` (`submit(scope, input, origin)`) |
+| クラウド実行の投入 (`/v1/cloud-work/runs`・定時の kicker) | `self-automation`。投入の前に `cloud_personal_contract_refused` で断る。カイゼンの修正案はこの経路を通らない (上の「日次カイゼン」の行)。段 6 の強制が ON のときは、本文の `session_id` のセッションごとの秘密が一致しない要求を `session_secret_invalid` (403) で断る | `src/cloud-work/runtime-service.ts` (`submit(scope, input, origin)`)、`src/api/cloud-work.ts` |
 | 技術相談 (プロジェクトを持たない相談部署の起動) | 個人契約の起動ではない (T9b の API の相談)。下の「技術相談の扱い」 | `src/api/register-core.ts`、`src/consultation/api/*` |
 
 ### inject の許可リスト
@@ -86,6 +171,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 | 出所 | HTTP から受ける条件 |
 |---|---|
 | `web-ui` | 管理トークンが一致する |
+| `owner-widget` | ウィジェット呼び出し元トークンが一致する (無い・違うと `widget_caller_token_required`、403)。本人の入口 `POST /v1/owner-entry/session-inputs` が付ける |
 | `discord:…` / `slack:…` | 内部トークンが一致する (Bot の adapter の要求) |
 | Enter キーの出所 | 内部トークンが一致し (Bot の adapter の要求)、本文が Enter キーそのもの (`ENTER_KEY_TEXT`) |
 | プロセスの中だけの出所 (`cc-session-work-policy`・`cc-project-rules`・`auto:*`・`delegation-prompt`・`handover-handoff-request*`) | 断る (`process_only_inject_source`)。chat-worker がプロセスの中の inject を本体へ取り次ぐ要求 (内部トークン付き) だけは受ける |
@@ -94,6 +180,7 @@ HTTP の受け口 (`/v1/sessions/:id/inject`) は、出所の自己申告を次�
 |---|---|
 | `discord:<id>:…` / `slack:<id>:…` | 持ち主の発言。ID を持ち主の判定で引き直し、持ち主のものだけ。持ち主でない人の発言は `other` |
 | `web-ui` (HTTP) | WebUI からの持ち主の入力。受け口で管理トークンを確かめたものだけが名乗れる |
+| `owner-widget` (HTTP) | 本人の iPhone のウィジェットからの入力 (段 3)。ウィジェット呼び出し元トークンを確かめたものだけが名乗れる |
 | `discord-enter`・`discord-enter-fallback`・`slack-enter-fallback` (HTTP) | 本文を持たない Enter キー (前の入力の確定)。内部トークン付きの Bot の要求で、本文が Enter キーのときだけ |
 | `cc-session-work-policy`・`cc-project-rules` (プロセス内) | 起動に付く作業方針・ルールの配信 |
 | `auto:launch-brief`・`delegation-prompt` (プロセス内) | 起動に付く依頼文 (起動そのものが起点の判定を通っている) |
@@ -126,12 +213,15 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 
 ## 止めた機能の一覧
 
-再開の条件はすべて **別アカウント化** (T9b で別アカウントの対話セッション・委託の起動経路を作り、`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED` を外して、`separate-account` の振り分けを各起動側に配線すること)。それまでは設定を ON にしても起動しない。
+再開の条件は、下の表で別に書いたものを除き **別アカウント化** (T9b で別アカウントの対話セッション・委託の起動経路を作り、`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED` を外して、`separate-account` の振り分けを各起動側に配線すること)。それまでは設定を ON にしても起動しない。
+
+2026-12-19 の改訂 (段 1〜6) で変わった行は、カイゼン (提案に積む)、出し手の依頼 (依頼窓口を通らず提案に積む)、AI セッションからの委託 (段 6 の秘密と本人の印) の 3 つ。ほかの行は T9a のまま。
 
 | 機能 (§5.1 の行) | 起点 | 止め方 | 設定・関数 |
 |---|---|---|---|
 | 子会社の受付・desk (子会社の窓口) からの自動起動 | other | ガード判定・個人 AI 予算の消費より前に断り、依頼者に「別アカウントへ移すまで止めている」と返す | `processSubsidiaryRequest` (`src/subsidiary/gate.ts`、`SubsidiaryGateDeps.launchRefusal`)。委託は `origin: "other"` |
-| 依頼窓口 (本社の desk) からの起動 | other | 既定 OFF。DB に ON が残っていても実効値は OFF で、ON でも起動の前に断る (依頼は `launch_failed` になる)。プロジェクト管制の起動・委託も同じ | `desk.enabled` (既定 `false`、`getDeskEnabled` は実効値)、`createDeskRuntime` の `launch` / 管制の `launch` (`src/desk/runtime.ts`)、`createDeskDelegationPorts.delegate` (`origin: "other"`) |
+| 依頼窓口 (本社の desk) からの起動 | other | 既定 OFF。DB に ON が残っていても実効値は OFF で、ON でも起動の前に断る (依頼は `launch_failed` になる)。プロジェクト管制の起動・委託も同じ。指令ブリッジから来た出し手の依頼 (`POST /v1/instructions/desk-requests`) は段 4 からこの経路を通らず、`agent-request` の提案になる (下の行) | `desk.enabled` (既定 `false`、`getDeskEnabled` は実効値)、`createDeskRuntime` の `launch` / 管制の `launch` (`src/desk/runtime.ts`)、`createDeskDelegationPorts.delegate` (`origin: "other"`) |
+| 指令ブリッジから来た出し手 (dots・Duet・Muse・Grok・Gemini の Agent) の依頼 (段 4 で変更) | self-automation (無人) | 起動しない。`agent-request` の提案を `pending` で作り、`agent-proposal` の実装カードに出す。持ち主が実行 (承認) したときだけ券 `card-approval` で 1 回起動する | `src/api/desk-agent-intake.ts` (`parseAgentProposalIntake`)、`LaunchProposalsService.createOrFind`。再開の条件ではなく、承認で動く形が正 |
 | バグ報告の仕分け・hotfix の委託 | other | 委託の関所で断る。仕分けは失敗として数え、上限に達すると権限者へ回る (通知) | `src/bootstrap/bounty-runtime.ts` (`origin: "other"`)。inject の出所 `bug-bounty` も渡さない |
 | GitHub Issue の修正の委託 | other | 委託の関所で断る (Issue は他人が書いた入力) | `startIssueFix` (`src/github/dispatch.ts`、`origin: "other"`)。workflow `github` は元から既定 OFF |
 | Genius の自動回答 (ゴールを止める質問への回答) | self-automation | 既定 OFF。DB に ON が残っていても実効値は OFF。個人契約のセッションには判定まで進めない | `session.goal_stop_question_guard_enabled` (既定 `false`、`getGoalStopQuestionGuardEnabled` は実効値)、`startGoalStopQuestionGuard` の `isActiveSession` (`unattendedInputAllowed`) |
@@ -141,7 +231,8 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 | リアクションワークフローからの指示 (🤝 の委託を含む) | self-automation | inject の関所で `reaction-workflow` を渡さない (押した人が本人でも)。ヘッドレス実行は元から停止中 | workflow `reaction` は元から既定 OFF |
 | オートループ (スタンピード `9ee4a27`・点検済みタスクの承認待ちなしの委託 `0738d2e`・質問で止まらない着手 `651a716`) と共有バックログの自動取得 | self-automation | 巡回を始めない。委託も関所で断る | `createAutoLoopRuntime().start` (`src/bootstrap/auto-loop.ts`)、委託は `origin: "self-automation"` |
 | 朝の Actio 取り込み・定時実行 (cron)・dots 失敗時の代行・好奇心の散歩・部分の再委託・ナレッジフロー・巡回・問診 | self-automation | 委託の関所で断る | `origin: "self-automation"` (`src/morning/*`、`src/scheduler/cron-scheduler.ts`、`src/scheduler/agent-fallback.ts`、`src/director/*`、`src/delegation/partial-requeue.ts`、HTTP 経由のナレッジフロー) |
-| クラウド実行 (定時の kaizen-daily / deps-sweep-daily・batch の kicker・`/v1/cloud-work/runs`) | self-automation | 投入の前に断る | `CloudWorkRuntime.submit` / `submitKaizen` (`cloud_personal_contract_refused`) |
+| クラウド実行 (batch の kicker・`/v1/cloud-work/runs`) | self-automation | 投入の前に断る | `CloudWorkRuntime.submit` (`cloud_personal_contract_refused`) |
+| 日次カイゼン・依存関係点検 (kaizen-daily / deps-sweep-daily) の修正案 (段 4 で変更) | self-automation (無人) | クラウドへ自動で投入しない (`kaizenRuntime` の配線から `createKaizenCloudPorts` を外した)。修正案を `kaizen-fix` の提案にし、`kaizen-proposal` のカードに出す。持ち主が実行 (承認) したときだけ券 `card-approval` で 1 回起動する。実行先は本社 PC (または持ち主が選んだ拠点) で、事業者のクラウドは選べない | `src/scheduler/agent-jobs/kaizen-applier.ts` (`planKaizenApplications`)・`kaizen-runtime.ts`、`src/bootstrap/core.ts`。`CloudWorkRuntime.submitKaizen` の拒否は残る |
 | 自動の引継ぎ (トークン閾値の handover)・リポ担当の起動・会話の後継の起動 | self-automation | 後継・担当を起動しない | `SessionSuccessionService` (`origin: "self-automation"`)、`repo-agent-service` (`origin: "self-automation"`)、`cc-ports.startSuccessor` |
 | 管制セッション本体・エラーの自動修正 | self-automation | 起動しない | `core.ts` の管制の spawn、`startErrorFixDispatcher` の spawn (`origin: "self-automation"`)。どちらも元から既定 OFF |
 | Conflux の実装依頼・経営 (management) の起動 | other | 起動しない | `src/conflux/launch.ts`、`src/management/runtime.ts` (`origin: "other"`) |
@@ -150,9 +241,31 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 | 拠点間の調査 (宛先の PC の `claude -p`) | other | `CONCORDIA_FEDERATION_INQUIRY_ACCEPT=1` でも runner を付けない | `core.ts` の調査 runner の配線 |
 | 連合の拠点からのセッションの起動 | other | `/v1/admin/spawn-session` で断る | `launch_via: "federation"` |
 | 連合の拠点への本社からの返信の注入・質問への回答 | other (連合の経路) | 拠点の受け口で個人契約のセッションへ渡さず、本社へ「拠点は本社からの操作を受け付けません（W3 まで）」を 1 回だけ返す | `runsOnPersonalContract` (`src/federation/remote-session-site.ts`)。再開の条件は W3 (署名付きの認可) |
-| AI セッションからの委託 (MCP の `delegation_invoke`・委託スキル) で、親が持ち主本人のセッションではないもの (親なし・無人起動・他人起点・子会社・相談 API・別アカウント) | self-automation | HTTP の委託 API で断る (下の「委託の扱い」)。持ち主本人のセッションからの委託は個人の依頼として `self` で起動する (2026-12-10 の持ち主の判断) | `resolveDelegationOrigin` |
+| AI セッションからの委託 (MCP の `delegation_invoke`・委託スキル) で、親が持ち主本人のセッションではないもの (親なし・無人起動・他人起点・子会社・相談 API・別アカウント) | self-automation | HTTP の委託 API で断る (下の「委託の扱い」)。持ち主本人のセッションからの委託は個人の依頼として `self` で起動する (2026-12-10 の持ち主の判断)。段 6 の強制が ON のときは、起点の記録が無い親を本人扱いせず、親のセッションごとの秘密が一致しない要求も断る | `resolveDelegationOrigin`・`isOwnerPersonalSession` (`requireExplicitSelf`)、`src/personal-contract/session-secret.ts` |
 
 止めた設定 (依頼窓口・Genius の自動回答) は、設定画面で実効値 (OFF) を表示し、保存値と理由を添える (`SettingDefinition.effectiveOverride`、`ResolvedSetting.storedValue` / `effectiveNote`)。
+
+### 新しい定義での区分
+
+上の表を 2026-12-19 の定義で分けたもの (設計書の「T9a の一覧の読み替え」)。持ち主が決めたのは C のうちカイゼンと出し手の依頼 (dots の判断) だけで、その 2 つは段 4 で提案に積む形にした。ほかの区分の扱いは未決で、コードは T9a のまま止めている。
+
+| 区分 | 該当する行 | 扱い |
+|---|---|---|
+| A. 鎖を継ぐもの | 自動の引継ぎ・会話の後継、Goal & Go の自動継続、停滞時の注入・委託の watchdog、委託の継続と状態の通知、Revisor の結果、コンパクションの再注入、部分の再委託 | 方針は「元の鎖の値を引き継ぎ、有人・本人の仕事の続きなら止めない」。コードは T9a のまま (Lictor に接続したセッションへの inject は関所の対象外。下の「Lictor に接続したセッション」) |
+| B. 持ち主が中身を決めた定時 | 定時実行 (cron) のうち、持ち主が内容と時刻を決めたもの | 未決 (設計書の未決 1)。T9a のまま止める |
+| C. AI が中身を決めるもの | 日次カイゼン・依存関係点検、出し手の依頼 | 決定。提案に積み、朝の確認で持ち主が実行する (段 4・5) |
+| C (残り) | オートループと共有バックログの自動取得、好奇心の散歩、ナレッジフロー、巡回・問診、エラーの自動修正、dots 失敗時の代行、管制セッション本体 | 未決 (設計書の未決 2)。T9a のまま止める |
+| D. 他人起点 | 子会社の窓口、依頼窓口に人が書いた依頼、バグ報告の仕分け、GitHub Issue の修正、Conflux・経営の起動、連合の拠点 | 変えない |
+
+### 鎖の根元 (段 6)
+
+設計書の「なりすましの穴」1 (起点の記録が無いセッションが本人扱い) と 2 (親セッション ID を名乗れる) を塞ぐ。Lictor の変更を伴う (Lictor の PR #4710、`src/session-secret.ts` ほか)。
+
+- **セッションごとの秘密**: `POST /v1/sessions` の新規登録で Concordia が 32 バイトの乱数を発行し、応答 (`session_secret`) で 1 回だけ返す。保存は SHA-256 のハッシュ (`metadata.session_secret_hash`) だけで、セッションの応答には出さない (`stripSecretSessionMetadata`)。Lictor は、そのセッションとして出す要求 (委託・クラウド投入・タスクの作成) にヘッダー `x-concordia-session-secret` で添える。照合は定数時間比較 (`verifySessionSecret`)。
+- **本人の印**: 持ち主が端末で開いたセッションを Lictor が登録するとき、env `CONCORDIA_OWNER_STAMP` (32 文字以上、起動時に取り出して env から消す) の値をヘッダー `x-concordia-owner-stamp` で添える。Cc の起動の記録 (`launchOrigin`) を持たない登録で印が一致したときだけ、`launch_origin = self` と `owner_stamp_verified = true` を残す (`resolveDirectSessionOwnerStamp`)。
+- **強制の切り替え**: 設定 `session.enforce_session_secret` (env `CONCORDIA_ENFORCE_SESSION_SECRET`、既定 OFF)。OFF の間も秘密の発行と印の記録は行い、照合では断らない (今までどおり動く)。すべてのセッションが秘密と印を送るようになってから ON にする。ON のとき、起点の記録が無いセッションを本人扱いせず (`isOwnerPersonalSession` の `requireExplicitSelf`)、委託は秘密が合わなければ `self-automation`、クラウド投入とタスクの作成 (`src/api/taskflow-actio.ts`) は `session_secret_invalid` (403) で断る。
+- Cc が起動する子プロセスの env から、本人の印・セッションの秘密・リモート呼び出し元トークン・ウィジェット呼び出し元トークンの env を外す (`src/control/spawner.ts`)。
+- 実装は作業ブランチ `feat/session-secret-owner-stamp` (Revisor の local PR、審査中)。Lictor の側は main に入ったが、稼働中のチェックアウトへの反映は人間が行う。
 
 ### 残量による振り分け
 
@@ -199,13 +312,46 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 
 委託は人を介さずに個人契約のセッションを起動する。§6 の `self` の条件 (本人の操作が直接の引き金・1 操作 1 入力・間に自動処理を挟まない) に照らして、次のとおり扱う。
 
-- **持ち主本人のセッションから AI が呼ぶ委託は、個人の依頼として `self`。** 2026-12-10 の持ち主の判断 (「個人の依頼であればよしとする」) で、§6 の「連鎖」の扱いをこの経路について上書きした。持ち主本人のセッションとは、起動の起点 (`launch_origin`) が `self` か記録が無く (持ち主が端末で直接開いた)、`subsidiary_id`・`consult_api`・`account = separate` を持たないもの。委託の子は `launch_origin = self` を持つので、子からの委託も同じく通る。
-- **それ以外の AI セッションが MCP / HTTP で呼ぶ委託は `self-automation`。** 親の無い呼び出し・無人起動や他人起点の親・子会社を名乗る委託は、別アカウントで動かすまで止める。HTTP の API は利用者ごとの認証が無く (C8)、body の `origin` / `triggered_by` は誰でも書けるので、自己申告では `self` にしない。親セッション id (Lictor が刻印する `x-concordia-session-id` など) は loopback の呼び出し元を信頼する前提で読む。
+- **持ち主本人のセッションから AI が呼ぶ委託は、個人の依頼として `self`。** 2026-12-10 の持ち主の判断 (「個人の依頼であればよしとする」) で、§6 の「連鎖」の扱いをこの経路について上書きした。持ち主本人のセッションとは、起動の起点 (`launch_origin`) が `self` か記録が無く (持ち主が端末で直接開いた)、`subsidiary_id`・`consult_api`・`account = separate` を持たないもの。委託の子は `launch_origin = self` を持つので、子からの委託も同じく通る。段 6 の強制 (`session.enforce_session_secret`) が ON のときは、記録が無いセッションを本人扱いせず (本人の印で `self` を残したものだけが本人)、親のセッションごとの秘密 (`x-concordia-session-secret`) の一致も求める (上の「鎖の根元 (段 6)」)。
+- **それ以外の AI セッションが MCP / HTTP で呼ぶ委託は `self-automation`。** 親の無い呼び出し・無人起動や他人起点の親・子会社を名乗る委託は、別アカウントで動かすまで止める。HTTP の API は利用者ごとの認証が無く (C8)、body の `origin` / `triggered_by` は誰でも書けるので、自己申告では `self` にしない。親セッション id (Lictor が刻印する `x-concordia-session-id` など) は、段 6 の強制が OFF の間は loopback の呼び出し元を信頼する前提で読む。ON にすると、親のセッションごとの秘密が一致したときだけ親として扱う。
 - **持ち主の直接の操作 1 回 = 1 委託は `self`。** 持ち主が WebUI・Session フォーラム・`/spawn`・`/co-spawn` から委託テンプレートを起動するとき (`/v1/admin/spawn-session` のテンプレ起動。起点は入口で決まる) と、持ち主の回答による `ask-resume` はこれに当たり、個人契約で起動する。
 - **委託の子が持つ host access** (`SATELLES_CODEX_SANDBOX=danger-full-access` を operator が設定したときに委託 run の Codex へ渡す枠なし) は、`origin=self` の委託 run に限る (`isTrustedCodexHostLaunch`)。T5 で Excubitor の catalog の既定からこの値を外したので (`excubitor.catalog.yaml` の Concordia の env に `SATELLES_CODEX_SANDBOX` は無い)、既定ではどの委託にも渡らない。operator が明示したときも、無人・他人起点の run には渡らない。
 
+## 不変条件 (無人起動と本人の券、2026-12-19)
+
+設計書の不変条件 (案) を、実装したファイルと対応づけて移したもの。ファイルはリポジトリの根からの道筋で書く。段 5・段 6 のファイルは、作業ブランチ `feat/morning-digest` / `feat/session-secret-owner-stamp` (Revisor の local PR、審査中) にあり、main に入るまでは main に無い。
+
+| ID | 内容 | 実装 |
+|---|---|---|
+| CC-UL-INV-01 | 無人であることだけを理由に起動を断らない。無人の依頼は提案として貯め、承認で動かす。断るのは他人起点の関所だけ。ただし区分 B と C の残りは、持ち主が決めるまで T9a のまま止める (設計書の未決 1・2) | `src/scheduler/agent-jobs/kaizen-applier.ts`、`src/api/desk-agent-intake.ts`、`src/launch-proposals/service.ts` |
+| CC-UL-INV-02 | 「本人」は「本人の証拠」の表にあるものだけで決める。要求の本文の名乗りでは決めない | `src/personal-contract/launch-actor.ts` (`resolveLaunchOrigin`)、`src/api/launch-origin-request.ts` (券の ID を HTTP から読まない)、`src/personal-contract/owner-ticket.ts` (`evidenceAllowedForIssuedVia`)、`src/api/sessions/shared.ts` (保護キー) |
+| CC-UL-INV-03 | 証拠の無い要求は無人として扱う。本人に格上げしない | `src/personal-contract/launch-actor.ts`、`src/api/desk-agent-intake.ts` (`parseAgentProposalIntake`。`owner_ticket`・`approved` などの未知の項目は 400)、`src/personal-contract/delegation-origin.ts` |
+| CC-UL-INV-04 | 券 1 枚は起動 1 回にだけ使える。使用済みにするのは起動より先で、同じ指示・承認の再送でも券と起動は増えない | `src/personal-contract/owner-ticket-service.ts`、`src/db/owner-tickets-repo.ts`、`src/db/owner-tickets-migration.ts` (migration 187)、`src/launch-proposals/service.ts`、`src/launch-proposals/owner-ticket-launch-adapter.ts`、`src/control/pending-delegation-spawns.ts` |
+| CC-UL-INV-05 | 券は本人の証拠がある指示・承認の処理の中でだけ作る。外へ渡す値を持たず、券だけを作る口を外へ出さない | `src/personal-contract/owner-ticket.ts`、`src/personal-contract/owner-ticket-service.ts`、`src/api/owner-tickets.ts` (読み取りだけ)、`src/launch-proposals/launch-port.ts` (`ProposalLaunchPort`) |
+| CC-UL-INV-06 | 指令ブリッジから来た出し手の依頼は、本文に何が書いてあっても、承認まで起動しない | `src/api/desk-agent-intake.ts`、`src/api/agent-instructions.ts` |
+| CC-UL-INV-07 | カイゼンの提案と、本人の証拠が無い出し手の依頼は、持ち主が承認するまで起動しない | `src/scheduler/agent-jobs/kaizen-applier.ts`・`kaizen-runtime.ts`、`src/api/desk-agent-intake.ts`、`src/launch-proposals/proposal-domain.ts` (`issuedViaForProposalKind`) |
+| CC-UL-INV-08 | 実行 (指示・承認) と見送りは、本人の証拠がある要求だけが行える | `src/api/launch-proposals.ts` (管理トークン。`src/api/register-core.ts` の `authorizeAdminWrite`)、`src/api/owner-entry.ts` (ウィジェット呼び出し元トークン + 端末の鍵)、`src/api/remote-owner-entry.ts` (リモート呼び出し元トークン) |
+| CC-UL-INV-09 | 提案のカードの捌きを dots に渡さない (提案のカード 3 種を `card_triage` と個別の催促から外す) | 段 5: `src/control-cards/card-domain.ts` (`PROPOSAL_CARD_SOURCES`)、`src/control-cards/card-triage-policy.ts` (`filterTriageEligibleCards`・`validateTriageResult`)、`src/control-cards/card-triage-dispatch.ts`、`src/control-cards/reminder-policy.ts` |
+| CC-UL-INV-10 | 券・提案の保存先を読めないときは断る。無人や別の実行先へ黙って落とさない | `src/personal-contract/owner-ticket-service.ts` (`owner_ticket_unavailable`)、`src/launch-proposals/service.ts`・`repository.ts` (`launch_proposal_unavailable`)、`src/api/launch-proposals.ts` (503・拠点が使えなければ 409)、`src/launch-proposals/site-target-policy.ts` |
+| CC-UL-INV-11 | ウィジェットの書き込みは、本人の Tailscale のログインと端末の鍵の両方が一致した要求だけ受ける。鍵が未発行・失効なら全部断る | `tools/widget-bridge.mjs` (ログイン)、`src/api/owner-entry.ts`、`src/owner-widget-entry/device-key-service.ts`・`device-key-domain.ts`・`device-key-repo.ts`、`src/db/owner-widget-entry-migration.ts` (migration 189) |
+| CC-UL-INV-12 | ウィジェットの書き込みは `request_id` ごとに 1 回だけ実行する。再送は最初の結果を返す | `src/owner-widget-entry/receipts-repo.ts` (`owner_entry_receipts`)、`src/api/owner-entry.ts`。本人のリモート MCP の口 (`src/api/remote-owner-entry.ts`) も同じ表を使う |
+| CC-UL-INV-13 | ウィジェット呼び出し元トークンは本人の入口の口でだけ効く。端末の鍵とトークンの平文を保存・ログ・応答に出さない (発行の応答を除く) | `src/shared/widget-caller-token.ts`、`src/owner-widget-entry/device-key-domain.ts` (SHA-256 のハッシュだけ保存)、`src/api/owner-device-keys.ts`、`tools/widget-bridge.mjs`、`src/db/credential-distribution.ts` |
+| CC-UL-INV-14 | ウィジェットから追加の指示を渡せるのは持ち主本人のセッションだけ | `src/owner-widget-entry/owner-entry-policy.ts` (`isOwnerPersonalSession`)、`src/personal-contract/inject-origin.ts` (`owner-widget`) |
+| CC-UL-INV-15 | 実装カードの実行は、選んだ工程 (設計・実装・反証の 1 つ以上) を保存してから起動する。選ばなかった工程を司令塔に行わせない | `src/launch-proposals/proposal-domain.ts` (`validateStages`)、`src/launch-proposals/service.ts`、`src/db/launch-proposals-migration.ts` (migration 188) |
+| CC-UL-INV-16 | 司令塔への依頼文は選んだ工程から決まった文面で組み立てる。同じ選択からは同じ文面になる | `src/launch-proposals/commander-prompt.ts` |
+| CC-UL-INV-17 | 反証は実装したセッションとは別のセッションが行い、dots と Astra には任せない | `src/launch-proposals/commander-prompt.ts` (依頼文で指示する。別のセッションであることをコードで確かめる仕組みは無い) |
+| CC-UL-INV-18 | 出し手は同列に扱う。券の作り方は依頼が通ってきた経路の証拠で決め、出し手の名前では変えない | `src/agent-instructions/instruction-policy.ts` (`INSTRUCTION_AGENTS`・`isInstructionAgent`。受け口と鍵は共用)、`src/api/desk-agent-intake.ts`、`src/remote-owner-entry/policy.ts` |
+| CC-UL-INV-19 | 券は、仕事を動かすマシンの Concordia が、そこで確かめた本人の証拠から作る。別のマシンが作った券で起動しない | `src/federation/protocol.ts` (`proposal-offer` は券の項目を拒否)、`src/federation/site-proposal-policy.ts`、`src/launch-proposals/site-target-policy.ts`・`service.ts`、`src/db/launch-proposals-site-target-migration.ts` (migration 190) |
+| CC-UL-INV-20 | 本社が拠点へ渡すのは提案まで。本社からの指令だけで拠点の個人契約を動かさない | `src/federation/site-proposal-wiring.ts`、`src/federation/protocol.ts`、J7 の関所 (`src/federation/remote-session-wiring.ts`・`remote-session-site.ts`、`launch_via: "federation"` は `other`) |
+
 ## まだやっていないこと
 
+- 区分 B (持ち主が中身を決めた定時) と C の残り (カイゼンと出し手の依頼以外の無人の仕事) の扱い (設計書の未決 1・2)。決まるまで T9a のまま止める。
+- Discord・Slack からの指示・承認で券を作ること。券を作る入口は Web (WebUI の `/control`・本人のウィジェット) と本人のリモート MCP だけ。
+- 段 6 の強制の ON。すべてのセッション (Lictor) が秘密と本人の印を送るようになってから、持ち主が設定で ON にする。
+- 本人のリモート MCP の直接の起動 (Duet が `/v1/admin/spawn-session` をリモート呼び出し元トークン付きで叩く経路) は券を通らず `self` になる。残すか閉じるかは未決 (設計書の未決 9) で、手を入れていない。
+- 券と司令塔の起動を Nexus へ移すこと。今は Concordia の中にあり、`ProposalLaunchPort` の向こうを差し替えれば移せる形にしてある。Nexus の側は [Nexus の作業指示](../plan/tasks/2026-12-19-nexus-missing-parts.md)。
+- ウィジェットでの朝の確認 (提案の一覧と実行・見送り)。
 - 別アカウントで対話セッション・委託を起動する経路 (相談以外)。T9b は相談を API で動かす形にしたが、対話セッション・委託の別アカウント化は残る (`SEPARATE_ACCOUNT_SESSION_ROUTE_WIRED` は `false` のまま)。
 - Lictor が端末で答えた回答を Cc に記録する要求 (`postAnswerQuestion`) と、委託の親 (AI のセッション) が子の質問に答える要求は、管理トークン・内部トークンを持たないので、回答の受け口で断られる。Lictor の側は回答の記録をあきらめて「解決」だけを送る (従来の代替の動き)。委託の親は 401 を受けるので、`escalate-question` で人へ上げるしかない (親へ送る案内の文 `buildDelegationQuestionRelayText` は、まだ `answer-question` を先に案内している)。Lictor にトークンを持たせるか、案内の文を直すかは別に決める。
 - 利用者ごとの認証 (C8)。T9a では内部トークンで「Bot の adapter の要求か」までを確かめる。内部トークンを持つプロセス (backend 本体・chat-worker) の中の不具合で別人の ID を付けることは防げない。
@@ -232,3 +378,15 @@ Lictor に接続したセッションは正規の経路として扱い、inject 
 - `src/chores/*.test.ts`・`tests/chores-wiring.test.ts`: キューの雑務と Continue の拒否。
 - `src/subsidiary/gate.test.ts`・`src/cloud-work/runtime-service.test.ts`・`src/control/succession/*.test.ts`: 子会社の依頼・クラウドの投入・自動の引継ぎを断る。持ち主の引継ぎは通る。
 - `src/admin/runtime-settings.test.ts`・`tests/config.test.ts`: Genius の自動回答・依頼窓口・停止 nudge が既定 OFF。DB に ON が残っていても実効値は OFF。
+
+2026-12-19 の改訂 (段 1〜6・8・9) の検証:
+
+- `src/personal-contract/owner-ticket.test.ts`・`owner-ticket-service.test.ts`・`src/db/owner-tickets-repo.test.ts`・`src/db/owner-tickets-migration.test.ts`: 同じ提案・同じ `request_id` で券は 1 枚 (同時の呼び出しでも)、使用済みの券で 2 回目の起動をしない、保存先の失敗は `owner_ticket_unavailable`、種類と証拠の組。
+- `src/personal-contract/launch-actor.test.ts`・`src/api/owner-tickets.test.ts`・`tests/personal-contract-launch-routes.test.ts`: 券の ID でだけ `self` になり、HTTP の本文・ヘッダーに何を書いても券ができない・`self` にならない。
+- `src/launch-proposals/service.test.ts`・`proposal-domain.test.ts`・`commander-prompt.test.ts`・`src/api/launch-proposals.test.ts`・`src/control-cards/launch-proposals-cards.test.ts`: 工程の検証、依頼文の固定、実行の 2 回押しで起動 1 回、`launch_failed`、管理トークンの無い要求の拒否、カードの開閉。
+- `src/api/owner-entry.test.ts`・`src/api/owner-device-keys.test.ts`・`src/owner-widget-entry/device-key.test.ts`・`src/shared/widget-caller-token.test.ts`・`src/personal-contract/inject-origin.test.ts`・`tools/widget-bridge.test.mjs`: ウィジェットの入口 (段 3)。
+- `src/api/desk-agent-intake.test.ts`・`src/scheduler/agent-jobs/kaizen-applier.test.ts`・`kaizen-runtime.test.ts`・`src/agent-instructions/instruction-policy.test.ts`: 出し手 5 つのどの名前でも起動せず提案だけができる、カイゼンはクラウドへ投入しない、承認で 1 回だけ `card-approval` で起動 (段 4)。
+- `src/api/remote-owner-entry.test.ts`・`src/remote-owner-entry/policy.test.ts`: トークンが一致した要求は承認なしで 1 回だけ `remote-instruction` で起動し、起動が `ProposalLaunchPort` を通る (段 9)。
+- `tests/federation-site-proposal-target.test.ts`・`src/federation/site-proposal-policy.test.ts`・`src/launch-proposals/site-target-policy.test.ts`: 本社から渡した提案だけでは拠点で起動しない、券は拠点の `owner_tickets` にだけできる、未接続の拠点を黙って本社 PC で動かさない (段 8)。
+- 段 5 (`feat/morning-digest`): `src/launch-proposals/morning-digest.test.ts`・`src/control-cards/policies.test.ts`・`use-cases.test.ts`・`web/src/pages/control/MorningCheckSection.test.tsx`。
+- 段 6 (`feat/session-secret-owner-stamp`): `src/personal-contract/session-secret.test.ts`・`delegation-origin.test.ts`・`src/shared/owner-stamp-token.test.ts`・`src/api/sessions/shared.test.ts`・`src/api/cloud-work.test.ts`・`src/api/taskflow-actio.test.ts`・`tests/personal-contract-delegation-api.test.ts`・`tests/lictor-session-secret-integration.test.ts` (登録・inject・起動時の env・セッションのイベント・WebSocket の再現)。

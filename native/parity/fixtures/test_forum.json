@@ -4573,6 +4573,667 @@
       }
     }
   ],
+  "candidate_source": {
+    "pullRequests": [
+      {
+        "id": "local-pr-42",
+        "repository": "LUDIARS/Concordia",
+        "number": 42,
+        "title": "Test Forum",
+        "status": "open",
+        "headRef": "feat/test-forum",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "test_ok",
+        "sessionId": "sess-1",
+        "author": "neco",
+        "baseRef": "main",
+        "body": "PR の本文",
+        "decision": {
+          "state": "auto_ok",
+          "label": "自動マージ可",
+          "mergeable": true,
+          "blockers": [],
+          "riskScore": 12,
+          "riskThreshold": 30,
+          "riskBandLabel": "low",
+          "runtimeVerificationRequired": false
+        },
+        "ci": [
+          {
+            "name": "unit",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 1234
+          },
+          {
+            "name": "lint",
+            "status": "skipped",
+            "reason": "対象外"
+          },
+          {
+            "name": "e2e",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 5000.5
+          }
+        ],
+        "security": {
+          "status": "passed"
+        },
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": null,
+        "reviewReport": {
+          "version": 1,
+          "attemptId": "attempt-1",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "entries": [
+            {
+              "id": "e0",
+              "kind": "review-start",
+              "label": "記録 0",
+              "status": "running",
+              "at": "2026-12-14T00:00:00.000Z",
+              "content": "内容 0"
+            },
+            {
+              "id": "e1",
+              "kind": "stage",
+              "label": "記録 1",
+              "status": "passed",
+              "at": "2026-12-14T01:00:00.000Z",
+              "content": "内容 1"
+            }
+          ]
+        }
+      },
+      {
+        "id": "local-pr-43",
+        "repository": "LUDIARS/Concordia",
+        "number": 43,
+        "title": "壊れた変更 @everyone",
+        "status": "open",
+        "headRef": "fix/broken",
+        "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "failed",
+        "sessionId": null,
+        "author": "neco",
+        "baseRef": "main",
+        "body": "PR の本文",
+        "decision": {
+          "state": "failed",
+          "label": "審査失敗",
+          "mergeable": false,
+          "blockers": [
+            "テストが落ちた",
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ],
+          "riskScore": 61.5,
+          "riskThreshold": 30,
+          "riskBandLabel": "high",
+          "runtimeVerificationRequired": true
+        },
+        "ci": [
+          {
+            "name": "unit",
+            "status": "failed",
+            "exitCode": 1,
+            "reason": "assertion failed token=abc",
+            "output": {
+              "text": "not ok 4\nBearer secret-value",
+              "truncated": true
+            }
+          },
+          {
+            "name": "lint",
+            "status": "failed",
+            "exitCode": null,
+            "output": {
+              "text": "warn"
+            }
+          },
+          {
+            "name": "a",
+            "status": "failed"
+          },
+          {
+            "name": "b",
+            "status": "failed",
+            "reason": ""
+          },
+          {
+            "status": "failed"
+          }
+        ],
+        "security": {
+          "status": "failed"
+        },
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": {
+          "merged": false,
+          "reason": "閾値超過"
+        },
+        "reviewReport": null,
+        "error": "worker crashed: password=hunter2"
+      },
+      {
+        "id": "local-pr-44",
+        "repository": "LUDIARS/Concordia",
+        "number": 44,
+        "title": "判断が要る",
+        "status": "open",
+        "headRef": "feat/human",
+        "headSha": "cccccccccccccccccccccccccccccccccccccccc",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "action_required",
+        "sessionId": "sess-2",
+        "author": "neco",
+        "baseRef": "main",
+        "body": "",
+        "decision": {
+          "state": "needs_human",
+          "label": "人間の判断が必要",
+          "mergeable": true,
+          "blockers": [
+            "判断 0 ",
+            "判断 1 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 2 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 3 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 4 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 5 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 6 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 7 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 8 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長",
+            "判断 9 長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長"
+          ],
+          "riskScore": 57,
+          "riskThreshold": null,
+          "riskBandLabel": null,
+          "runtimeVerificationRequired": true
+        },
+        "runtimeVerification": {
+          "required": "yes"
+        },
+        "autoMerge": {
+          "merged": true,
+          "reason": 7
+        }
+      },
+      {
+        "id": "local-pr-45",
+        "repository": "LUDIARS/Revisor",
+        "number": 45,
+        "title": "  待ち\t\tの  PR  ",
+        "status": "open",
+        "headRef": "feat/queued",
+        "headSha": "dddddddddddddddddddddddddddddddddddddddd",
+        "reviewedHeadSha": null,
+        "checkStatus": "queued",
+        "sessionId": "sess-1",
+        "author": "neco",
+        "baseRef": "main",
+        "body": "PR の本文",
+        "ci": [],
+        "security": null,
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": null,
+        "reviewReport": null
+      },
+      {
+        "id": "local-pr-46",
+        "repository": "LUDIARS/Concordia",
+        "number": 46,
+        "title": "Test Forum",
+        "status": "open",
+        "headRef": "feat/test-forum",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "running",
+        "sessionId": "sess-1",
+        "author": "neco",
+        "baseRef": "main",
+        "body": "PR の本文",
+        "decision": {
+          "state": "auto_ok",
+          "label": "自動マージ可",
+          "mergeable": false,
+          "blockers": [],
+          "riskScore": 12,
+          "riskThreshold": 30,
+          "riskBandLabel": "low",
+          "runtimeVerificationRequired": false
+        },
+        "ci": [
+          {
+            "name": "unit",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 1234
+          },
+          {
+            "name": "lint",
+            "status": "skipped",
+            "reason": "対象外"
+          },
+          {
+            "name": "e2e",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 5000.5
+          }
+        ],
+        "security": {
+          "status": "passed"
+        },
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": null,
+        "reviewReport": {
+          "version": 1,
+          "attemptId": "attempt-1",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "entries": [
+            {
+              "id": "e0",
+              "kind": "review-start",
+              "label": "記録 0",
+              "status": "running",
+              "at": "2026-12-14T00:00:00.000Z",
+              "content": "内容 0"
+            },
+            {
+              "id": "e1",
+              "kind": "stage",
+              "label": "記録 1",
+              "status": "passed",
+              "at": "2026-12-14T01:00:00.000Z",
+              "content": "内容 1"
+            }
+          ]
+        }
+      },
+      {
+        "id": "local-pr-47",
+        "repository": "LUDIARS/Concordia",
+        "number": 47,
+        "title": "判断が要る",
+        "status": "open",
+        "headRef": "feat/human",
+        "headSha": "cccccccccccccccccccccccccccccccccccccccc",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "action_required",
+        "sessionId": "sess-2",
+        "author": "neco",
+        "baseRef": "main",
+        "body": "",
+        "decision": {
+          "state": "failed",
+          "label": "審査失敗",
+          "mergeable": false,
+          "blockers": []
+        },
+        "ci": [
+          {
+            "name": "x",
+            "status": "failed",
+            "exitCode": 2,
+            "output": {
+              "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+              "truncated": false
+            }
+          }
+        ],
+        "runtimeVerification": {
+          "required": "yes"
+        },
+        "autoMerge": {
+          "merged": true,
+          "reason": 7
+        },
+        "error": "boom"
+      },
+      {
+        "id": "local-pr-48",
+        "repository": "LUDIARS/Concordia",
+        "number": 48,
+        "title": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "status": "open",
+        "headRef": "feat/test-forum",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "draft",
+        "sessionId": "sess-1",
+        "author": "neco",
+        "baseRef": "main",
+        "body": null,
+        "decision": {
+          "state": "auto_ok",
+          "label": "自動マージ可",
+          "mergeable": true,
+          "blockers": [],
+          "riskScore": 12,
+          "riskThreshold": 30,
+          "riskBandLabel": "low",
+          "runtimeVerificationRequired": false
+        },
+        "ci": [
+          {
+            "name": "unit",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 1234
+          },
+          {
+            "name": "lint",
+            "status": "skipped",
+            "reason": "対象外"
+          },
+          {
+            "name": "e2e",
+            "status": "passed",
+            "exitCode": 0,
+            "durationMs": 5000.5
+          }
+        ],
+        "security": {
+          "status": "passed"
+        },
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": {
+          "merged": true,
+          "reason": "自動"
+        },
+        "reviewReport": {
+          "version": 1,
+          "attemptId": "attempt-1",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "entries": [
+            {
+              "id": "e0",
+              "kind": "review-start",
+              "label": "記録 0",
+              "status": "running",
+              "at": "2026-12-14T00:00:00.000Z",
+              "content": "内容 0"
+            },
+            {
+              "id": "e1",
+              "kind": "stage",
+              "label": "記録 1",
+              "status": "passed",
+              "at": "2026-12-14T01:00:00.000Z",
+              "content": "内容 1"
+            }
+          ]
+        }
+      },
+      {
+        "id": "local-pr-49",
+        "repository": "LUDIARS/Concordia",
+        "number": 49,
+        "title": "壊れた変更 @everyone",
+        "status": "open",
+        "headRef": "fix/broken",
+        "headSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "checkStatus": "failed",
+        "sessionId": null,
+        "author": "neco",
+        "baseRef": "main",
+        "body": "PR の本文",
+        "decision": {
+          "state": "failed",
+          "mergeable": false,
+          "blockers": [
+            "理由 0 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 1 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 2 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 3 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 4 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 5 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 6 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 7 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 8 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 9 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 10 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            "理由 11 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉"
+          ]
+        },
+        "ci": [
+          {
+            "name": "t0",
+            "status": "failed",
+            "exitCode": 0,
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "output": {
+              "text": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+              "truncated": true
+            }
+          },
+          {
+            "name": "t1",
+            "status": "failed",
+            "exitCode": 1,
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "output": {
+              "text": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+              "truncated": false
+            }
+          },
+          {
+            "name": "t2",
+            "status": "failed",
+            "exitCode": 2,
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "output": {
+              "text": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+              "truncated": true
+            }
+          },
+          {
+            "name": "t3",
+            "status": "failed",
+            "exitCode": 3,
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "output": {
+              "text": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+              "truncated": false
+            }
+          },
+          {
+            "name": "t4",
+            "status": "failed",
+            "exitCode": 4,
+            "reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+            "output": {
+              "text": "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+              "truncated": true
+            }
+          }
+        ],
+        "security": {
+          "status": "failed"
+        },
+        "mergeRisk": {
+          "score": 12,
+          "factors": [
+            {
+              "code": "size",
+              "points": 5,
+              "detail": "差分が大きい"
+            },
+            {
+              "points": 3,
+              "detail": "code なし"
+            },
+            {
+              "code": "bad"
+            }
+          ]
+        },
+        "runtimeVerification": {
+          "required": false,
+          "score": 0.25,
+          "evidence": [
+            "e2e",
+            5
+          ],
+          "factors": []
+        },
+        "autoMerge": {
+          "merged": false,
+          "reason": "閾値超過"
+        },
+        "reviewReport": null,
+        "error": "worker crashed: password=hunter2"
+      }
+    ],
+    "repositories": {
+      "repositories": [
+        {
+          "repository": "LUDIARS/Concordia",
+          "rootPath": "E:/Document/Ars/Concordia"
+        },
+        {
+          "repository": "LUDIARS/Revisor",
+          "rootPath": "/srv/ludiars/Revisor"
+        },
+        {
+          "repository": "LUDIARS/NoRoot",
+          "rootPath": ""
+        },
+        {
+          "repository": 5,
+          "rootPath": "/x"
+        }
+      ]
+    }
+  },
   "candidates": [
     {
       "repoOrigin": "LUDIARS/Concordia",
@@ -15112,11 +15773,12 @@
   },
   "route": [
     {
+      "input": "{\"subsidiary_id\":null}",
+      "status": 202,
       "body": {
         "accepted": true,
         "subsidiary_id": null
       },
-      "status": 202,
       "emitted": [
         {
           "type": "discord.test_forum.purge_closed_requested",
@@ -15126,11 +15788,12 @@
       ]
     },
     {
+      "input": "{\"subsidiary_id\":\"glab\"}",
+      "status": 202,
       "body": {
         "accepted": true,
         "subsidiary_id": "glab"
       },
-      "status": 202,
       "emitted": [
         {
           "type": "discord.test_forum.purge_closed_requested",
@@ -15140,25 +15803,28 @@
       ]
     },
     {
+      "input": "{}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "{\"subsidiary_id\":\"\"}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "{\"subsidiary_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "status": 202,
       "body": {
         "accepted": true,
         "subsidiary_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
-      "status": 202,
       "emitted": [
         {
           "type": "discord.test_forum.purge_closed_requested",
@@ -15168,18 +15834,20 @@
       ]
     },
     {
+      "input": "{\"subsidiary_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "{\"subsidiary_id\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+      "status": 202,
       "body": {
         "accepted": true,
         "subsidiary_id": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
       },
-      "status": 202,
       "emitted": [
         {
           "type": "discord.test_forum.purge_closed_requested",
@@ -15189,52 +15857,59 @@
       ]
     },
     {
+      "input": "{\"subsidiary_id\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "{\"subsidiary_id\":null,\"extra\":1}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "not json",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "[]",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "{\"subsidiary_id\":5}",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "null",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     },
     {
+      "input": "",
+      "status": 400,
       "body": {
         "error": "invalid_body"
       },
-      "status": 400,
       "emitted": []
     }
   ]

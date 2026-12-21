@@ -212,6 +212,13 @@ add_library(concordia_core STATIC
 	src/slack/socket_mode.cpp
 	src/slack/slash.cpp
 	src/slack/runtime.cpp
+	src/shared/redact.cpp
+	src/pr/test_workflow.cpp
+	src/notify/test_surfaces.cpp
+	src/notify/test_forum.cpp
+	src/notify/test_forum_discord.cpp
+	src/notify/test_forum_sync.cpp
+	src/http/test_forum_routes.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -291,6 +298,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		checkout_deploy
 		desk
 		desk_routes
+		test_forum
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

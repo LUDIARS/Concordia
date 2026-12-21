@@ -322,6 +322,8 @@ const renderRows = [rawPr(), failedPr(), humanPr(), queuedPr(), rawPr({ id: "loc
     ci: Array.from({ length: 5 }, (_, i) => ({ name: `t${i}`, status: "failed", exitCode: i, reason: "r".repeat(200), output: { text: "o".repeat(700), truncated: i % 2 === 0 } })) }),
 ];
 const candidates = buildTestForumCandidates(await openList(renderRows));
+// C++ のテストで同じ候補を組み直すための元 (一覧の応答 2 つ)
+out.candidate_source = { pullRequests: plain(renderRows), repositories: plain(repositoriesBody) };
 out.candidates = plain(candidates);
 // スレッドの名前は TS 版で export されていないので、作成の記録から読む
 const nameGuild = fakeGuild({ forum: { id: "forum-1", availableTags: [] } });
@@ -656,7 +658,7 @@ for (const scenario of scenarios) {
     };
     const before = emitted.length;
     await route.handler(c);
-    out.route.push({ body, ...response, emitted: emitted.slice(before).map((e) => ({ type: e.type, subsidiary_id: e.subsidiary_id, ts: e.ts })) });
+    out.route.push({ input: body, ...response, emitted: emitted.slice(before).map((e) => ({ type: e.type, subsidiary_id: e.subsidiary_id, ts: e.ts })) });
   }
 }
 

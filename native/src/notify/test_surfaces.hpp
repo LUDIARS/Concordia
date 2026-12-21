@@ -2,6 +2,7 @@
 // 表は TS 版と同じ discord_test_surfaces (移行 42・43・49・50・51)。無ければ TS 版の移行と同じ文で作り、あれば列を確かめる
 // (足りなければ起動しない。既存の表は変えない)。scope は本社の "" (子会社の掲示は写さない)。
 // マージの受付 (run_state の条件付きの書き換え・local_pr_id) は P7j で足した。テスト開始 (qa_run_id・session_id の書き込み) は写さない。
+// Thread-safety: thread-safe (接続 1 本を mutex で守る。同期の糸とボタンの作業の列の糸から呼ばれる)
 #pragma once
 #include <lapilli/sqlite.hpp>
 

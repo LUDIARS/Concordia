@@ -7,7 +7,9 @@
 #include "notify/review_report_text.hpp"
 #include "notify/review_report_thread.hpp"
 #include "notify/test_forum.hpp"
+#include "notify/discord_interactions.hpp"
 #include "notify/test_forum_controls.hpp"
+#include "notify/test_forum_interaction.hpp"
 #include "notify/test_forum_merge.hpp"
 #include "notify/test_surfaces.hpp"
 #include "pr/revisor_write.hpp"
@@ -425,12 +427,15 @@ const char* view_token(MergeView view) {
 std::int64_t seed_surface(Database& db, const Json& over) {
 	Json row{{"status", "open"}, {"run_state", "candidate"}, {"controls_message_id", "600"}, {"check_status", "test_ok"}, {"session_id", nullptr},
 		{"local_pr_id", nullptr}};
-	for (const auto& [key, value] : over.items()) row[key] = value;
+	for (const auto& [key, value] : over.items()) {
+		if (key != "pr_number") row[key] = value;
+	}
 	auto s = db.prepare(
 		"INSERT INTO discord_test_surfaces (scope, repo_origin, pr_number, head_sha, thread_id, status, created_at, run_state, controls_message_id, "
-		"check_status, session_id, local_pr_id) VALUES ('', 'LUDIARS/Concordia', 42, ?, '777', ?, 1, ?, ?, ?, ?, ?)");
-	s.bind_text(1, std::string(40, 'a'));
-	int index = 2;
+		"check_status, session_id, local_pr_id) VALUES ('', 'LUDIARS/Concordia', ?, ?, '777', ?, 1, ?, ?, ?, ?, ?)");
+	s.bind_int64(1, over.contains("pr_number") ? over["pr_number"].get<std::int64_t>() : 42);
+	s.bind_text(2, std::string(40, 'a'));
+	int index = 3;
 	for (const char* key : {"status", "run_state", "controls_message_id", "check_status", "session_id", "local_pr_id"}) {
 		if (row[key].is_null()) s.bind_null(index++);
 		else s.bind_text(index++, row[key].get<std::string>());
@@ -536,4 +541,175 @@ LAPILLI_TEST("マージのボタンは TS 版と同じ順で受付・Revisor・�
 		LAPILLI_CHECK(same(infos, scenario["infos"], "merge infos " + name));
 		LAPILLI_CHECK(same(final.at(0), scenario["final"], "merge final " + name));
 	}
+}
+
+LAPILLI_TEST("突き合わせはレポートの投稿と操作面の描画を TS 版と同じ順で呼ぶ") {
+	const auto& source = fixture()["document_source"];
+	const auto all = build_test_forum_candidates(pr::parse_open_local_prs(Json{{"pullRequests", source["pullRequests"]}}, source["repositories"]));
+	const auto candidate_of = [&all](double number) {
+		for (const auto& c : all) {
+			if (c.pr_number == number) return c;
+		}
+		throw std::runtime_error("candidate missing");
+	};
+	const auto terminal_detail = *candidate_of(44).detail;
+	for (const auto& scenario : fixture()["reconcile"]) {
+		const auto name = scenario["name"].get<std::string>();
+		TempDb temp;
+		auto db = temp.open();
+		ensure_test_surface_schema(db);
+		TestSurfaceRepository surfaces(temp.open(), "", [] { return std::int64_t{1000}; });
+		for (const auto& seed : scenario["seed"]) {
+			seed_surface(db, Json{{"pr_number", seed["pr_number"]}, {"controls_message_id", seed["controls_message_id"]}, {"check_status", seed["check_status"]}});
+			auto s = db.prepare("UPDATE discord_test_surfaces SET content_hash = ?, repo_root_path = 'E:/Document/Ars/Concordia', head_branch = 'feat/report' WHERE pr_number = ?");
+			s.bind_text(1, seed["content_hash"].get<std::string>());
+			s.bind_int64(2, seed["pr_number"].get<std::int64_t>());
+			s.run();
+		}
+		TestForumReconcileInput input;
+		for (const auto& number : scenario["candidatePrs"]) input.candidates.push_back(candidate_of(number.get<double>()));
+		for (const auto& t : scenario["terminals"]) {
+			TestForumTerminal terminal;
+			terminal.pull_request_id = t["pullRequestId"].get<std::string>();
+			terminal.review_report_version = t["reviewReportVersion"].get<int>();
+			terminal.repo_origin = t["repoOrigin"];
+			terminal.pr_number = t["prNumber"].get<double>();
+			terminal.status = t["status"];
+			input.terminals.push_back(terminal);
+		}
+		Json log = Json::array();
+		Json warns = Json::array();
+		input.terminal_detail = [&log, &terminal_detail](const std::string& id) {
+			log.push_back(Json::array({"getTerminalDetail", id}));
+			return terminal_detail;
+		};
+		input.surfaces = &surfaces;
+		int next_thread = 900;
+		const bool report_fails = scenario["reportFails"].get<bool>();
+		const bool race = scenario["raceToMerging"].get<bool>();
+		auto& adapter = input.adapter;
+		adapter.create = [&](const TestForumCandidate& c) {
+			log.push_back(Json::array({"create", c.pr_number}));
+			return std::to_string(next_thread++);
+		};
+		adapter.update = [&](const TestSurfaceRow& s, const TestForumCandidate& c) { log.push_back(Json::array({"update", s.id, c.pr_number})); };
+		adapter.post_review_report = [&](const TestSurfaceRow& s, const TestForumCandidate& c) {
+			log.push_back(Json::array({"postReviewReport", s.id, c.pr_number, c.check_status, c.content_hash == "terminal" ? "terminal" : "candidate",
+				review_documents(c).size()}));
+			if (report_fails) throw std::runtime_error("report failed");
+		};
+		adapter.post_status_change = [&](const TestSurfaceRow& s, const TestForumCandidate& c) {
+			log.push_back(Json::array({"postStatusChange", s.id, s.run_state, c.check_status}));
+		};
+		adapter.post_merged = [&](const TestSurfaceRow& s, const TestForumTerminal& t) { log.push_back(Json::array({"postMerged", s.id, t.pr_number})); };
+		adapter.close = [&](const TestSurfaceRow& s, const std::string& reason) { log.push_back(Json::array({"close", s.id, reason})); };
+		adapter.render = [&](const TestSurfaceRow& s) {
+			log.push_back(Json::array({"render", s.id, s.run_state}));
+			if (race) db.exec("UPDATE discord_test_surfaces SET run_state = 'merging' WHERE id = " + std::to_string(s.id));
+			return std::string("700");
+		};
+		adapter.refresh_controls = [&](const TestSurfaceRow& s) { log.push_back(Json::array({"refreshControls", s.id, s.run_state})); };
+		adapter.clear_controls = [&](const TestSurfaceRow& s) { log.push_back(Json::array({"clearControls", s.id})); };
+		input.warn = [&warns](const std::string& m) { warns.push_back(m); };
+		const auto result = reconcile_test_forum(std::move(input));
+		LAPILLI_CHECK(same(reconcile_result_json(result), scenario["result"], "reconcile result " + name));
+		LAPILLI_CHECK(same(log, scenario["log"], "reconcile log " + name));
+		LAPILLI_CHECK(same(warns, scenario["warns"], "reconcile warns " + name));
+		LAPILLI_CHECK(same(query_rows(db, "SELECT id, pr_number, status, close_reason, run_state, controls_message_id, check_status, content_hash IS NOT NULL AS hashed "
+										  "FROM discord_test_surfaces ORDER BY id"),
+			scenario["rows"], "reconcile rows " + name));
+	}
+}
+
+LAPILLI_TEST("ボタンの受け口: 部品の読み方・ギルドの外・テスト開始の断り・マージの答え方 (C++ 版だけ)") {
+	const Json raw{{"type", 3}, {"id", "100000000000000001"}, {"token", "tok-secret"}, {"application_id", "200000000000000002"}, {"guild_id", "300000000000000003"}, {"channel_id", "700000000000000777"},
+		{"member", Json{{"user", Json{{"id", "111111111111111111"}}}}}, {"message", Json{{"id", "600000000000000600"}}}, {"data", Json{{"custom_id", "test:merge:1"}, {"component_type", 2}}}};
+	const auto parsed = parse_component_interaction(raw);
+	LAPILLI_CHECK(parsed.has_value());
+	LAPILLI_CHECK_EQ(parsed->user_id, std::string("111111111111111111"));
+	LAPILLI_CHECK_EQ(parsed->message_id, std::string("600000000000000600"));
+	auto slash = raw;
+	slash["type"] = 2;
+	LAPILLI_CHECK(!parse_component_interaction(slash).has_value());
+	auto anonymous = raw;
+	anonymous.erase("member");
+	LAPILLI_CHECK(!parse_component_interaction(anonymous).has_value());
+
+	TempDb temp;
+	auto db = temp.open();
+	ensure_test_surface_schema(db);
+	TestSurfaceRepository surfaces(temp.open(), "", [] { return std::int64_t{1000}; });
+	seed_surface(db, Json{{"controls_message_id", "600000000000000600"}});
+	Json calls = Json::array();
+	TestForumButtonDeps deps;
+	deps.guild_id = "300000000000000003";
+	deps.responder.callback = [&calls](const ComponentInteraction& i, const Json& body) {
+		calls.push_back(Json{{"via", "callback"}, {"token", i.token}, {"body", body}});
+	};
+	deps.responder.follow_up = [&calls](const ComponentInteraction&, const Json& body) { calls.push_back(Json{{"via", "followUp"}, {"body", body}}); };
+	deps.responder.edit_original = [&calls](const ComponentInteraction&, const Json& body) { calls.push_back(Json{{"via", "editOriginal"}, {"body", body}}); };
+	deps.merge.surfaces = &surfaces;
+	int merges = 0;
+	deps.merge.revisor.list = [] { return std::vector<MergeTargetPr>{{"lp-1", "LUDIARS/Concordia", 42, "open"}}; };
+	deps.merge.revisor.merge = [&merges](const std::string&) { merges += 1; };
+	deps.merge.is_merge_user_allowed = [](const std::string& user) { return user == "111111111111111111"; };
+
+	auto other = *parsed;
+	other.custom_id = "ctrl:merge:1";
+	LAPILLI_CHECK(!handle_test_forum_component(other, deps));
+	LAPILLI_CHECK(calls.empty());
+
+	auto outside = *parsed;
+	outside.guild_id = "999999999999999999";
+	LAPILLI_CHECK(handle_test_forum_component(outside, deps));
+	LAPILLI_CHECK_EQ(calls.at(0)["body"]["data"]["content"].get<std::string>(), std::string(kInteractionOutsideGuild));
+	LAPILLI_CHECK_EQ(calls.at(0)["body"]["data"]["flags"].get<int>(), 64);
+
+	auto start = *parsed;
+	start.custom_id = "test:start:1";
+	LAPILLI_CHECK(handle_test_forum_component(start, deps));
+	LAPILLI_CHECK_EQ(calls.at(1)["body"]["data"]["content"].get<std::string>(), std::string(kTestStartUnavailableReply));
+
+	auto select = *parsed;
+	select.component_type = 3;
+	LAPILLI_CHECK(handle_test_forum_component(select, deps));
+	LAPILLI_CHECK_EQ(calls.at(2)["body"]["data"]["content"].get<std::string>(), std::string(kTestControlLegacyReply));
+
+	auto missing = *parsed;
+	missing.custom_id = "test:merge:99";
+	LAPILLI_CHECK(handle_test_forum_component(missing, deps));
+	LAPILLI_CHECK_EQ(calls.at(3)["body"]["data"]["content"].get<std::string>(), std::string("このテスト候補は既に閉じられたため操作できません。"));
+
+	//押されたのは操作面 (600): 受付は type 7 で操作面を描き直し、続きは本人にだけ
+	LAPILLI_CHECK(handle_test_forum_component(*parsed, deps));
+	LAPILLI_CHECK_EQ(calls.at(4)["body"]["type"].get<int>(), 7);
+	LAPILLI_CHECK(calls.at(4)["body"]["data"]["components"].empty());
+	LAPILLI_CHECK_EQ(calls.at(5)["via"].get<std::string>(), std::string("followUp"));
+	LAPILLI_CHECK_EQ(calls.at(5)["body"]["flags"].get<int>(), 64);
+	LAPILLI_CHECK_EQ(merges, 1);
+	//二度押し: 受付済みなので Revisor へは頼まない
+	LAPILLI_CHECK(handle_test_forum_component(*parsed, deps));
+	LAPILLI_CHECK_EQ(merges, 1);
+	//token は答えの URL にだけ使い、本文には載せない
+	for (const auto& call : calls) LAPILLI_CHECK(call["body"].dump().find("tok-secret") == std::string::npos);
+}
+
+LAPILLI_TEST("操作面と状態の知らせのボタンは、受付前の Test OK かつマージできるときだけ") {
+	const auto& source = fixture()["document_source"];
+	const auto all = build_test_forum_candidates(pr::parse_open_local_prs(Json{{"pullRequests", source["pullRequests"]}}, source["repositories"]));
+	for (const auto& c : all) {
+		const bool mergeable = c.check_status == "test_ok" && c.detail && c.detail->mergeable;
+		LAPILLI_CHECK_EQ(has_merge_controls(c), mergeable);
+		LAPILLI_CHECK_EQ(status_change_components(c, 5, "candidate").size(), mergeable ? std::size_t{1} : std::size_t{0});
+		LAPILLI_CHECK(status_change_components(c, 5, "merging").empty());
+	}
+	TestSurfaceRow row;
+	row.id = 5;
+	row.run_state = "testing";
+	const auto controls = render_test_forum_controls(row);
+	LAPILLI_CHECK_EQ(controls.components.at(0)["components"].at(0)["custom_id"].get<std::string>(), std::string("test:merge:5"));
+	row.run_state = "merged";
+	const auto merged = render_test_forum_controls(row);
+	LAPILLI_CHECK(merged.components.empty());
+	LAPILLI_CHECK(merged.content.find("マージ済み") != std::string::npos);
 }

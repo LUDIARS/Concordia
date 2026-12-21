@@ -84,6 +84,13 @@ struct TestForumAdapter {
 	std::function<void(const TestSurfaceRow&, const TestForumCandidate&)> post_status_change;
 	std::function<void(const TestSurfaceRow&, const TestForumTerminal&)> post_merged;
 	std::function<void(const TestSurfaceRow&, const std::string& reason)> close;
+	//---- P7j (空なら出さない) ----
+	//審査レポートをスレッドへ届ける (受領は台帳)
+	std::function<void(const TestSurfaceRow&, const TestForumCandidate&)> post_review_report;
+	//操作面を描き、その投稿の ID を返す
+	std::function<std::string(const TestSurfaceRow&)> render;
+	//描いた操作面を今の状態で描き直す
+	std::function<void(const TestSurfaceRow&)> refresh_controls;
 };
 
 struct TestForumReconcileInput {

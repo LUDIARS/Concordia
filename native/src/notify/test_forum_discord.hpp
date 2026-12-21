@@ -5,9 +5,13 @@
 //   - 閉じた (archive した) スレッドに書くときは開けてから書き、書き終えたら閉じ直す
 //   - Unknown Channel (10003) は消えたスレッドとして扱う。それ以外の失敗は投げ、同期が次の周期にやり直す
 // TS 版との違い: 監査ログの理由 (X-Audit-Log-Reason) は付けない。Forum の情報は Gateway の cache ではなく REST で毎回読む
-// (読めないときは投げる)。スターターの投稿の書き換えは「消えている (10008)」だけを飛ばす。マージの知らせにボタンは付けない (P7j)。
+// (読めないときは投げる)。スターターの投稿の書き換えは「消えている (10008)」だけを飛ばす。
+// P7j (決定 46): 審査レポートの配送 (review_report_thread)・操作面 (マージのボタンだけ)・状態の知らせのマージのボタン・操作の知らせ。
 #pragma once
 #include "notify/discord_rest.hpp"
+#include "notify/review_report_receipts.hpp"
+#include "notify/review_report_thread.hpp"
+#include "notify/test_forum_merge.hpp"
 #include "notify/test_forum.hpp"
 
 #include <functional>
@@ -49,13 +53,25 @@ struct ForumPort {
 		const std::optional<std::vector<std::string>>& applied_tags)>
 		create_thread;
 	std::function<void(const std::string& id)> delete_channel;
+	//---- P7j ----
+	//部品 (ボタン) 付きのメンションしない投稿。投稿の ID
+	std::function<std::string(const std::string& thread_id, const std::string& content, const lapilli::Json& components)> send_with_components;
+	//投稿の本文と部品を書き換える
+	std::function<void(const std::string& thread_id, const std::string& message_id, const std::string& content, const lapilli::Json& components)>
+		edit_message;
+	//審査レポートを届けるスレッドの口
+	std::function<ReportThreadPort(const std::string& thread_id)> report_thread;
 };
 
 //REST の口 (ID は snowflake の形でなければ送らずに投げる)
 ForumPort rest_forum_port(const DiscordRest& rest);
 
 //TS 版 createTestForumDiscordAdapter (forum_id は discord_config の test_forum_id)
-TestForumAdapter test_forum_discord_adapter(ForumPort port, std::string forum_id);
+//receipts が無ければレポートは送らずに投げる (重複を防げないまま送らない。TS 版と同じ)
+TestForumAdapter test_forum_discord_adapter(ForumPort port, std::string forum_id, ReviewReportReceiptRepository* receipts = nullptr,
+	std::function<std::int64_t()> now_ms = {});
+//マージの操作と同期が使うスレッドへの知らせと操作面の書き直し (TS 版 createTestForumSurfaceUi)
+TestForumSurfaceUi test_forum_surface_ui(ForumPort port);
 
 struct TestForumPurgeResult {
 	int deleted = 0;

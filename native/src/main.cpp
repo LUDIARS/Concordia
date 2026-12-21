@@ -27,7 +27,9 @@
 #include "notify/discord_interactions.hpp"
 #include "notify/discord_rest.hpp"
 #include "notify/status_channel.hpp"
+#include "notify/review_report_receipts.hpp"
 #include "notify/test_forum_discord.hpp"
+#include "notify/test_forum_interaction.hpp"
 #include "notify/test_forum_sync.hpp"
 #include "notify/test_surfaces.hpp"
 #include "pr/test_workflow.hpp"
@@ -1264,6 +1266,9 @@ int main() {
 	//  閉じた投稿の一括削除は POST /v1/discord/test-forum/purge-closed で受け、別の糸で消す
 	std::unique_ptr<notify::DiscordConfigRepository> test_forum_config;
 	std::unique_ptr<notify::TestSurfaceRepository> test_surfaces;
+	//審査レポートの受領の台帳と、マージのボタン (計画の決定 46、P7j。審査の掲示が on のときだけ)
+	std::unique_ptr<notify::ReviewReportReceiptRepository> review_receipts;
+	std::shared_ptr<notify::TestForumButtonDeps> test_forum_buttons;
 	std::unique_ptr<pr::TestWorkflowClient> test_forum_source;
 	std::unique_ptr<shared::Periodic> test_forum_sync;
 	std::unique_ptr<shared::Periodic> test_forum_purge;
@@ -1293,6 +1298,9 @@ int main() {
 				auto surfaces_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
 				notify::ensure_test_surface_schema(surfaces_db);
 				test_surfaces = std::make_unique<notify::TestSurfaceRepository>(std::move(surfaces_db));
+				auto receipts_db = lapilli::sqlite::Database::open(*kept_db_path, kept_db_options);
+				notify::ensure_review_report_schema(receipts_db);
+				review_receipts = std::make_unique<notify::ReviewReportReceiptRepository>(std::move(receipts_db));
 			} catch (const std::exception& error) {
 				std::cerr << "concordia: database: " << error.what() << "\n";
 				return 2;
@@ -1315,7 +1323,7 @@ int main() {
 				notify::TestForumSyncDeps sync;
 				sync.source = test_forum_source->source();
 				sync.surfaces = test_surfaces.get();
-				sync.adapter = notify::test_forum_discord_adapter(notify::rest_forum_port(*discord_rest), *forum_id);
+				sync.adapter = notify::test_forum_discord_adapter(notify::rest_forum_port(*discord_rest), *forum_id, review_receipts.get());
 				sync.info = log;
 				sync.warn = log;
 				//同期の理由 (ログだけ): 最初の回は boot、合図の後は notice、ほかは periodic
@@ -1343,6 +1351,35 @@ int main() {
 					noticed->store(true);
 					sync_ptr->trigger();
 				};
+				//マージのボタン (Gateway の部品の押下)。押せる人は P7e と同じ merge_pr の認可 (社員名簿の管理職以上と持ち主)
+				if (discord_notify && discord_notify->gateway && discord_notify->guild_id) {
+					auto buttons = std::make_shared<notify::TestForumButtonDeps>();
+					buttons->guild_id = *discord_notify->guild_id;
+					buttons->responder = notify::rest_component_responder(*discord_rest);
+					auto& merge = buttons->merge;
+					merge.surfaces = surfaces;
+					merge.revisor.list = [&revisor_writer] {
+						std::vector<notify::MergeTargetPr> out;
+						for (const auto& pr : revisor_writer.list_local_pr_summaries()) out.push_back(notify::MergeTargetPr{pr.id, pr.repository, pr.number, pr.status});
+						return out;
+					};
+					merge.revisor.merge = [&revisor_writer](const std::string& id) { revisor_writer.merge_local_pr(id); };
+					merge.revisor.get = [&revisor_writer](const std::string& id) -> std::optional<notify::MergeTargetPr> {
+						const auto target = revisor_writer.get_local_pr(id);
+						if (!target) return std::nullopt;
+						return notify::MergeTargetPr{target->id, target->repository, 0, target->status};
+					};
+					auto* roster = staff_repo.get();
+					const auto authority = staff::bind_input_authority(staff::read_owner_principal(env));
+					merge.is_merge_user_allowed = [roster, authority](const std::string& user_id) {
+						const auto role = roster ? roster->role_of(staff::Platform::discord, user_id) : std::nullopt;
+						return staff::authorize_staff_capability(role, authority, staff::Platform::discord, user_id, staff::StaffCapability::merge_pr).allowed;
+					};
+					merge.ui = notify::test_forum_surface_ui(notify::rest_forum_port(*discord_rest));
+					merge.info = log;
+					merge.warn = log;
+					test_forum_buttons = std::move(buttons);
+				}
 				if (reconcile_sec == 0) std::cerr << "concordia: test-forum periodic reconcile disabled\n";
 				std::cerr << "concordia: test forum on" << (reconcile_sec > 0 ? " (every " + std::to_string(reconcile_sec) + " s)" : std::string()) << "\n";
 			}
@@ -1721,8 +1758,23 @@ int main() {
 		auto* relay = chat_relay_runtime.get();
 		auto* desk_window = desk_discord.get();
 		auto* desk_queue = desk_lane.get();
-		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn](const notify::GatewayDispatch& dispatch) {
+		const auto buttons = test_forum_buttons;
+		options.on_dispatch = [router, lane_ptr, relay, desk_window, desk_queue, warn, buttons](const notify::GatewayDispatch& dispatch) {
 			if (dispatch.type == "INTERACTION_CREATE") {
+				//部品 (ボタン) の押下は審査の掲示のものだけを受ける (ほかの部品は C++ 版に無いので答えない)
+				if (auto component = notify::parse_component_interaction(dispatch.data)) {
+					if (!buttons) return;
+					if (!lane_ptr->post([buttons, warn, c = std::move(*component)] {
+							try {
+								notify::handle_test_forum_component(c, *buttons);
+							} catch (const std::exception& error) {
+								warn(std::string("test-forum control failed: ") + error.what());
+							}
+						})) {
+						warn("discord component interaction dropped (busy)");
+					}
+					return;
+				}
 				if (!lane_ptr->post([router, data = dispatch.data] { router->handle(data); })) warn("discord interaction dropped (busy)");
 				return;
 			}

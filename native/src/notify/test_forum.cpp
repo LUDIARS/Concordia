@@ -352,6 +352,17 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 			warn("test-forum surface " + label + " failed: " + error.what());
 		}
 	};
+	//新しい操作面を描く。周期の始めに読んだ行ではなく描く直前の行で描き、描いている間に状態が進んだら今の状態で描き直す
+	const auto render_controls = [&surfaces, &adapter](std::int64_t surface_id) {
+		if (!adapter.render) return;
+		const auto current = surfaces.find_open(surface_id);
+		if (!current || current->controls_message_id) return;
+		const auto rendered_run_state = current->run_state;
+		const auto message_id = adapter.render(*current);
+		surfaces.set_controls_message_id(surface_id, message_id);
+		const auto latest = surfaces.find_open(surface_id);
+		if (latest && latest->run_state != rendered_run_state && adapter.refresh_controls) adapter.refresh_controls(*latest);
+	};
 	for (const auto& surface : existing) {
 		const auto key = pr_key(surface.repo_origin, static_cast<double>(surface.pr_number));
 		const auto found = candidates_by_pr.find(key);
@@ -370,6 +381,23 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 				const auto terminal = terminal_by_pr.find(key);
 				const bool merged = terminal != terminal_by_pr.end() && terminal->second->status == "merged";
 				const std::string reason = merged ? "merged" : "candidate-unavailable";
+				if (terminal != terminal_by_pr.end() && terminal->second->pull_request_id && input.terminal_detail && adapter.post_review_report) {
+					//閉じる投稿の分だけ読む。読めない・届かないときは開いたまま残し、最後のレポートをやり直す
+					auto detail = input.terminal_detail(*terminal->second->pull_request_id);
+					TestForumCandidate final_report;
+					final_report.repo_origin = surface.repo_origin;
+					final_report.pr_number = static_cast<double>(surface.pr_number);
+					final_report.pull_request_id = *terminal->second->pull_request_id;
+					final_report.title = detail.title.value_or("#" + std::to_string(surface.pr_number));
+					final_report.head_branch = detail.head_ref.value_or(surface.head_branch.value_or("unknown"));
+					final_report.head_sha = detail.head_sha.value_or(detail.review_report ? detail.review_report->head_sha : surface.head_sha);
+					final_report.repo_root_path = surface.repo_root_path.value_or("");
+					final_report.worktree_path = surface.worktree_path;
+					final_report.check_status = detail.check_status.value_or(terminal->second->status);
+					final_report.content_hash = "terminal";
+					final_report.detail = std::move(detail);
+					adapter.post_review_report(surface, final_report);
+				}
 				//閉じたスレッドには送れないので、終局の知らせを先に残す
 				if (merged) adapter.post_merged(surface, *terminal->second);
 				adapter.close(surface, reason);
@@ -396,9 +424,14 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 				surfaces.clear_controls_message_id(surface.id);
 			});
 		}
+		//操作面の導入前に立った投稿にも、保持する候補なら遅れて操作面を足す (受付中の行は描く直前の状態で描くのでボタンは出ない)
+		if (!surface.controls_message_id && has_test_controls(candidate) && adapter.render) {
+			isolate(key + ":controls", [&] { render_controls(surface.id); });
+		}
 		if (surface.content_hash != std::optional<std::string>(candidate.content_hash)) {
 			isolate(key, [&] {
 				adapter.update(surface, candidate);
+				if (adapter.post_review_report) adapter.post_review_report(surface, candidate);
 				if (is_announced_transition(surface.check_status, candidate.check_status)) {
 					const auto latest = surfaces.find_open(surface.id);
 					adapter.post_status_change(latest ? *latest : surface, candidate);
@@ -424,8 +457,11 @@ TestForumReconcileResult reconcile_test_forum(TestForumReconcileInput input) {
 			//決着済みの候補を初めて見た周期でも状態の知らせを出す。知らせに失敗したら指紋は空のままで、次の周期の編集で出し直す
 			const auto row = surfaces.create(create);
 			result.created += 1;
+			if (adapter.post_review_report) adapter.post_review_report(row, candidate);
 			if (is_announced_status(candidate.check_status)) adapter.post_status_change(row, candidate);
 			surfaces.update_content(row.id, candidate.head_sha, candidate.content_hash, candidate.check_status);
+			//操作面は Test OK かつマージできる候補だけ。失敗しても投稿は残り、次の周期に貼り直す
+			if (has_test_controls(candidate) && adapter.render) isolate(key + ":controls", [&] { render_controls(row.id); });
 		});
 	}
 	result.kept = static_cast<int>(kept_keys.size());

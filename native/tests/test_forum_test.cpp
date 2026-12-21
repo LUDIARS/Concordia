@@ -287,7 +287,12 @@ ForumPort fake_port(const std::shared_ptr<FakeDiscord>& d) {
 		return true;
 	};
 	port.send = [d](const std::string& id, const std::string& content) {
-		d->log.push_back(Json::array({"send", id, Json{{"content", content}, {"allowedMentions", Json{{"parse", Json::array()}}}}}));
+		d->log.push_back(Json::array({"send", id, Json{{"content", content}, {"allowedMentions", Json{{"parse", Json::array()}}}, {"components", nullptr}}}));
+		if (spec_flag(*d, id, "failSend")) throw std::runtime_error("send failed");
+		return std::string("m900");
+	};
+	port.send_with_components = [d](const std::string& id, const std::string& content, const Json& components) {
+		d->log.push_back(Json::array({"send", id, Json{{"content", content}, {"allowedMentions", Json{{"parse", Json::array()}}}, {"components", components.size()}}}));
 		if (spec_flag(*d, id, "failSend")) throw std::runtime_error("send failed");
 		return std::string("m900");
 	};
@@ -311,15 +316,6 @@ ForumPort fake_port(const std::shared_ptr<FakeDiscord>& d) {
 	return port;
 }
 
-//道具は送った投稿の部品の数も記録する (操作面は P7j。比べない)
-Json without_components(const Json& log) {
-	Json out = Json::array();
-	for (auto entry : log) {
-		if (entry.is_array() && entry.size() == 3 && entry.at(0) == "send" && entry.at(2).is_object()) entry[2].erase("components");
-		out.push_back(entry);
-	}
-	return out;
-}
 
 TestSurfaceRow surface_row(std::optional<std::string> controls = std::nullopt) {
 	TestSurfaceRow row;
@@ -623,7 +619,7 @@ LAPILLI_TEST("Discord の面 (作成・編集・知らせ・閉じる・操作�
 		}
 		Json expected = k.contains("error") && !k.at("error").is_null() ? Json{{"error", k.at("error")}} : Json{{"result", k.contains("result") ? k.at("result") : Json(nullptr)}};
 		LAPILLI_CHECK(same(actual, expected, "discord " + name));
-		LAPILLI_CHECK(same(d->log, without_components(k.at("log")), "discord log " + name));
+		LAPILLI_CHECK(same(d->log, k.at("log"), "discord log " + name));
 	}
 }
 

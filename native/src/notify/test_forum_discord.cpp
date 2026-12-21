@@ -1,9 +1,15 @@
 // 審査の掲示の Discord 側 (P7i)。説明は test_forum_discord.hpp。
 #include "notify/test_forum_discord.hpp"
 
+#include "notify/test_forum_controls.hpp"
+#include "desk/policy.hpp"
+#include "shared/iso_time.hpp"
+
 #include <lapilli/text.hpp>
 
 #include <algorithm>
+#include <concepts>
+#include <type_traits>
 #include <stdexcept>
 
 namespace concordia::notify {
@@ -171,11 +177,74 @@ ForumPort rest_forum_port(const DiscordRest& rest) {
 		return *id;
 	};
 	port.delete_channel = [r](const std::string& id) { must(r->call("DELETE", "/channels/" + checked_id(id), std::nullopt), "discord thread delete"); };
+	port.send_with_components = [r](const std::string& thread_id, const std::string& content, const Json& components) {
+		const auto result = must(r->call("POST", "/channels/" + checked_id(thread_id) + "/messages",
+									 Json{{"content", content}, {"components", components}, {"allowed_mentions", no_mentions()}}),
+			"discord thread send");
+		const auto id = string_at(result.body.value_or(Json::object()), "id");
+		if (!id) throw std::runtime_error("discord thread send returned no message id");
+		return *id;
+	};
+	port.edit_message = [r](const std::string& thread_id, const std::string& message_id, const std::string& content, const Json& components) {
+		must(r->call("PATCH", "/channels/" + checked_id(thread_id) + "/messages/" + checked_id(message_id),
+				 Json{{"content", content}, {"components", components}, {"allowed_mentions", no_mentions()}}),
+			"discord controls edit");
+	};
+	port.report_thread = [r](const std::string& thread_id) { return rest_report_thread_port(*r, thread_id); };
 	return port;
 }
 
-TestForumAdapter test_forum_discord_adapter(ForumPort port, std::string forum_id) {
+namespace {
+
+//TS 版 writeToSurfaceThread (消えたスレッドには書けないので投げる)
+template <class F>
+	requires std::invocable<F, const ForumChannelInfo&>
+auto write_to_surface_thread(const ForumPort& port, const std::string& thread_id, F&& write) {
+	auto thread = resolve_thread(port, thread_id);
+	if (!thread) throw std::runtime_error("Test surface thread is unavailable: " + thread_id);
+	using Result = std::invoke_result_t<F, const ForumChannelInfo&>;
+	if constexpr (std::is_void_v<Result>) {
+		write_keeping_archive_state(port, *thread, [&] { write(*thread); });
+	} else {
+		Result out{};
+		write_keeping_archive_state(port, *thread, [&] { out = write(*thread); });
+		return out;
+	}
+}
+
+} // namespace
+
+TestForumSurfaceUi test_forum_surface_ui(ForumPort port) {
+	TestForumSurfaceUi ui;
+	ui.refresh_controls = [port](const TestSurfaceRow& surface) {
+		if (!surface.controls_message_id) throw std::runtime_error("Test surface controls message is missing: " + std::to_string(surface.id));
+		write_to_surface_thread(port, surface.thread_id, [&](const ForumChannelInfo& thread) {
+			const auto payload = render_test_forum_controls(surface);
+			port.edit_message(thread.id, *surface.controls_message_id, payload.content, payload.components);
+		});
+	};
+	ui.post_notice = [port](const TestSurfaceRow& surface, const std::string& content) {
+		write_to_surface_thread(port, surface.thread_id, [&](const ForumChannelInfo& thread) { port.send(thread.id, desk::js_slice(content, 2000)); });
+	};
+	return ui;
+}
+
+TestForumAdapter test_forum_discord_adapter(ForumPort port, std::string forum_id, ReviewReportReceiptRepository* receipts, std::function<std::int64_t()> now_ms) {
 	TestForumAdapter adapter;
+	if (!now_ms) now_ms = shared::now_ms;
+	adapter.post_review_report = [port, receipts, now_ms](const TestSurfaceRow& surface, const TestForumCandidate& candidate) {
+		if (!receipts) throw std::runtime_error("Review report receipts ledger is not configured");
+		write_to_surface_thread(port, surface.thread_id, [&](const ForumChannelInfo& thread) {
+			post_review_documents(port.report_thread(thread.id), receipts->ledger(thread.id), review_documents(candidate), now_ms);
+		});
+	};
+	adapter.render = [port](const TestSurfaceRow& surface) {
+		return write_to_surface_thread(port, surface.thread_id, [&](const ForumChannelInfo& thread) {
+			const auto payload = render_test_forum_controls(surface);
+			return port.send_with_components(thread.id, payload.content, payload.components);
+		});
+	};
+	adapter.refresh_controls = test_forum_surface_ui(port).refresh_controls;
 	adapter.create = [port, forum_id](const TestForumCandidate& candidate) {
 		const auto forum = find_forum(port, forum_id);
 		if (!forum) throw std::runtime_error("Test forum is unavailable: " + (forum_id.empty() ? std::string("(empty id)") : forum_id));
@@ -210,8 +279,10 @@ TestForumAdapter test_forum_discord_adapter(ForumPort port, std::string forum_id
 	adapter.post_status_change = [port](const TestSurfaceRow& surface, const TestForumCandidate& candidate) {
 		auto thread = resolve_thread(port, surface.thread_id);
 		if (!thread) return;
-		//操作面のマージのボタンは P7j。知らせの文だけを送る
-		write_keeping_archive_state(port, *thread, [&] { port.send(thread->id, test_forum_status_change_message(candidate)); });
+		//知らせに添えるマージのボタンは、送る直前の受付の状態で出し分ける
+		write_keeping_archive_state(port, *thread, [&] {
+			port.send_with_components(thread->id, test_forum_status_change_message(candidate), status_change_components(candidate, surface.id, surface.run_state));
+		});
 	};
 	adapter.post_merged = [port](const TestSurfaceRow& surface, const TestForumTerminal& terminal) {
 		auto thread = resolve_thread(port, surface.thread_id);

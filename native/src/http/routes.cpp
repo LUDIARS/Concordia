@@ -150,6 +150,7 @@ ServerResponse Routes::handle(const ServerRequest& request, const RequestContext
 		return response;
 	}
 	if (auto inbox = handle_inbox(request)) return std::move(*inbox);
+	if (auto not_ported = handle_not_ported(request)) return std::move(*not_ported);
 	if (deps_.web != nullptr) {
 		if (auto page = deps_.web->serve(request)) return std::move(*page);
 	}

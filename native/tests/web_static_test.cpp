@@ -1,6 +1,7 @@
 // P8: Web の画面の配り方 (TS 版 register-web.ts の写し) と、受信箱を空で返す口 (C11)。
 // 小さな dist を一時フォルダに作って確かめる (npm の build はしない)。
 #include "http/inbox_routes.hpp"
+#include "http/not_ported_routes.hpp"
 #include "web/static_site.hpp"
 
 #include <lapilli/fs.hpp>
@@ -112,4 +113,23 @@ LAPILLI_TEST("受信箱は TS 版と同じ形で空を返す (C11)") {
 	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox/k1/snooze", "POST"))->status, 503);
 	LAPILLI_CHECK_EQ(http::handle_inbox(get("/v1/inbox/k1/other", "POST"))->status, 404);
 	LAPILLI_CHECK(!http::handle_inbox(get("/v1/inboxes")).has_value());
+}
+
+LAPILLI_TEST("写さない口は理由付きの 404、表に無い道と似た名前の道は呼ぶ側に任せる (§5)") {
+	const auto spawn = http::handle_not_ported(get("/v1/admin/spawn-session", "POST"));
+	LAPILLI_CHECK(spawn.has_value());
+	LAPILLI_CHECK_EQ(spawn->status, 404);
+	const auto body = lapilli::json::parse(spawn->body);
+	LAPILLI_CHECK_EQ(body["error"].get<std::string>(), std::string("not_ported"));
+	LAPILLI_CHECK(body["detail"].get<std::string>().find("does not launch") != std::string::npos);
+	LAPILLI_CHECK(http::handle_not_ported(get("/v1/delegation/runs")).has_value());
+	LAPILLI_CHECK(http::handle_not_ported(get("/v1/sessions/s1/messages")).has_value());
+	LAPILLI_CHECK(http::handle_not_ported(get("/v1/monitor/metrics")).has_value());
+	LAPILLI_CHECK(http::not_ported_reason("/v1/subsidiaries/sub-glab")->find("P9") != std::string_view::npos);
+	//名前の先頭が同じだけの道・C++ 版が持つ口は載せない
+	LAPILLI_CHECK(!http::not_ported_reason("/v1/costs").has_value());
+	LAPILLI_CHECK(!http::not_ported_reason("/v1/control/cards").has_value());
+	LAPILLI_CHECK(!http::not_ported_reason("/v1/staff").has_value());
+	LAPILLI_CHECK(!http::not_ported_reason("/v1/inbox").has_value());
+	LAPILLI_CHECK(!http::not_ported_reason("/v1/project-codes").has_value());
 }

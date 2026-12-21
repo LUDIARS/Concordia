@@ -11,6 +11,7 @@ const char* reminder_decision_name(ReminderDecision decision) {
 	switch (decision) {
 	case ReminderDecision::send: return "send";
 	case ReminderDecision::closed: return "closed";
+	case ReminderDecision::proposal_card: return "proposal_card";
 	case ReminderDecision::not_due: return "not_due";
 	case ReminderDecision::too_soon: return "too_soon";
 	case ReminderDecision::quiet_hours: return "quiet_hours";
@@ -18,8 +19,13 @@ const char* reminder_decision_name(ReminderDecision decision) {
 	return "send";
 }
 
+bool is_proposal_card_source(std::string_view source_kind) {
+	return source_kind == "owner-task" || source_kind == "kaizen-proposal" || source_kind == "agent-proposal";
+}
+
 ReminderDecision decide_reminder(const ControlCard& card, std::optional<std::int64_t> last_sent_at, std::int64_t now_ms, bool quiet) {
 	if (card.state != CardState::open) return ReminderDecision::closed;
+	if (is_proposal_card_source(card.source_kind)) return ReminderDecision::proposal_card;
 	if (!card.remind_at || *card.remind_at > now_ms) return ReminderDecision::not_due;
 	if (last_sent_at && now_ms - *last_sent_at < kReminderMinIntervalMs) return ReminderDecision::too_soon;
 	if (quiet) return ReminderDecision::quiet_hours;
@@ -71,7 +77,8 @@ std::vector<std::string> run_reminders(const ReminderPorts& ports) {
 	std::vector<std::string> sent;
 	for (const auto& card : ports.repo.list_open()) {
 		const auto now = ports.now();
-		const auto decision = decide_reminder(card, ports.repo.last_reminder_at(card.id), now, ports.is_quiet(now));
+		const auto last_sent_at = is_proposal_card_source(card.source_kind) ? std::nullopt : ports.repo.last_reminder_at(card.id);
+		const auto decision = decide_reminder(card, last_sent_at, now, ports.is_quiet(now));
 		if (decision != ReminderDecision::send) continue;
 		const std::string text = render_reminder(card, now, card.raised_at);
 		std::optional<std::string> channel;

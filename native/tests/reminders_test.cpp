@@ -60,6 +60,14 @@ LAPILLI_TEST("催促の判定: 期限を過ぎたら出し、30 分あけ、深�
 	LAPILLI_CHECK(decide_reminder(due, kNow - kReminderMinIntervalMs, kNow, false) == ReminderDecision::send);
 	LAPILLI_CHECK(decide_reminder(due, std::nullopt, kNow, true) == ReminderDecision::quiet_hours);
 	LAPILLI_CHECK(decide_reminder(card(kNow + 1), std::nullopt, kNow, false) == ReminderDecision::not_due);
+	//起動の提案を写したカードは個別に催促しない (TS 版 0c80000d3。閉じたカードは closed が先)
+	for (const auto* kind : {"owner-task", "kaizen-proposal", "agent-proposal"}) {
+		auto proposal = due;
+		proposal.source_kind = kind;
+		LAPILLI_CHECK(decide_reminder(proposal, std::nullopt, kNow, false) == ReminderDecision::proposal_card);
+		LAPILLI_CHECK_EQ(std::string(reminder_decision_name(decide_reminder(proposal, std::nullopt, kNow, true))), std::string("proposal_card"));
+	}
+	LAPILLI_CHECK(!is_proposal_card_source("human-command"));
 	LAPILLI_CHECK(decide_reminder(card(std::nullopt), std::nullopt, kNow, false) == ReminderDecision::not_due);
 	auto closed = due;
 	closed.state = CardState::closed;

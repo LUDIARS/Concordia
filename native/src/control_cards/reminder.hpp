@@ -3,6 +3,8 @@
 //   - メンションは担当者 1 人だけ (構造化フィールドの Discord ID)。本文の mention は無効化する
 //   - 送れたときだけ記録して次の予定 (24 時間後) を入れる。送れなければ remind_at は動かさない
 //   - C++ 版の追加 (計画の決定 28): 持ち主の付いたカード (Nexus のカードなど個人のもの) は、共有の管制チャンネルには出さない
+//   - 起動の提案を写したカード (出所 owner-task・kaizen-proposal・agent-proposal) は個別に催促しない (TS 版 0c80000d3、CC-UL-INV-09。
+//     毎朝のまとめで扱う。C++ 版はそのまとめを持たないが、TS 版と同じ DB のカードを重ねて催促しないよう同じ決まりにする。計画の決定 50)
 #pragma once
 #include "control_cards/repository.hpp"
 
@@ -20,8 +22,11 @@ inline constexpr std::int64_t kReminderRepeatMs = kDefaultRemindAfterMs;
 //TS 版 CONTROL_CARDS_TICK_MS と同じ
 inline constexpr std::int64_t kReminderTickMs = 60LL * 1000;
 
-enum class ReminderDecision { send, closed, not_due, too_soon, quiet_hours };
+enum class ReminderDecision { send, closed, proposal_card, not_due, too_soon, quiet_hours };
 const char* reminder_decision_name(ReminderDecision decision);
+
+//起動の提案を写したカードの出所か (TS 版 isProposalCardSource)
+bool is_proposal_card_source(std::string_view source_kind);
 
 ReminderDecision decide_reminder(const ControlCard& card, std::optional<std::int64_t> last_sent_at, std::int64_t now_ms, bool quiet);
 std::int64_t next_remind_at(std::int64_t now_ms);

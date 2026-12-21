@@ -315,6 +315,11 @@ LAPILLI_TEST("config refuses agents other than ingenium and unknown keys") {
 	const auto ok = read(R"({"Cc":{"platforms":["windows"],"agent":"ingenium","build":false}})");
 	LAPILLI_CHECK(ok.any());
 	LAPILLI_CHECK(!ok.merge_returns.at("Cc").build);
+	//TS 版 main (fe73e5501) の値: Amicii も ingenium に切り替わったので C++ 版でもそのまま読める (旧値の Ai は muse で、C++ 版は起動しなかった)
+	const auto main_value = read(R"({"Amicii":{"platforms":["windows"],"agent":"ingenium","build":false},"ICE":{"platforms":["windows"],"agent":"ingenium","build":false}})");
+	LAPILLI_CHECK_EQ(main_value.merge_returns.size(), std::size_t{2});
+	LAPILLI_CHECK_EQ(main_value.merge_returns.at("Amicii").agent, std::string("ingenium"));
+	LAPILLI_CHECK_THROWS_AS(read(R"({"Ai":{"platforms":["mac"],"agent":"muse","build":false}})"), ConfluxConfigError);
 	LAPILLI_CHECK(!read_conflux_config([](const char*) -> std::optional<std::string> { return std::nullopt; }).any());
 }
 

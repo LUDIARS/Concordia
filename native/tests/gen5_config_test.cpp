@@ -50,3 +50,16 @@ LAPILLI_TEST("壊れた値は投げる (黙って無効にしない)") {
 		LAPILLI_CHECK(std::string(e.what()).find("CONCORDIA_GEN5_PROJECTS") != std::string::npos);
 	}
 }
+
+LAPILLI_TEST("TS 版 main の Amicii の登録 (fe73e5501、conflux は旧略称 Ai) と ICE の 2 件を読む") {
+	const auto config = parse_projects_config(std::string(R"({"ICE":{"conflux_project":"ICE","praeforma_project":"01M4TQ22SZKTZ6M1NZ7W706PM1","ux_sources":["Docs/Spec/OVERVIEW.md"],"actio_assignee":null,"replay":{"command":"node","args":["Tools/autoplay-run.mjs","--json"],"cwd":")" +
+		kCwd + R"(","timeout_minutes":120}},"Amicii":{"conflux_project":"Ai","praeforma_project":"01M9V0HJ0GTS4900SX62CJNASQ","ux_sources":["spec/ux/product.md"],"actio_assignee":null,"replay":{"command":"amicii_headless","args":["--server","127.0.0.1:4480","--ingenium-matches","1","--ingenium-arg","playtest","--ingenium-arg","--ticks","--ingenium-arg","3000"],"cwd":")" +
+		kCwd + R"(","timeout_minutes":60}}})"));
+	LAPILLI_CHECK_EQ(config.size(), std::size_t{2});
+	const auto& amicii = config.at("Amicii");
+	LAPILLI_CHECK_EQ(amicii.conflux_project, std::string("Ai"));
+	LAPILLI_CHECK(amicii.replay.has_value());
+	LAPILLI_CHECK_EQ(amicii.replay->args.size(), std::size_t{10});
+	LAPILLI_CHECK_EQ(amicii.replay->timeout_minutes, 60);
+	LAPILLI_CHECK_EQ(config.at("ICE").replay->timeout_minutes, 120);
+}

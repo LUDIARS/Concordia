@@ -110,19 +110,53 @@ std::optional<std::int64_t> retry_after_ms(const ClientResponse& response) {
 } // namespace
 
 DiscordCallResult DiscordRest::call(const std::string& method, const std::string& path, const std::optional<Json>& body) const {
+	ClientRequest request;
+	if (body) {
+		request.headers.emplace_back("content-type", "application/json");
+		request.body = lapilli::json::stringify(*body);
+	}
+	return perform(method, path, std::move(request));
+}
+
+DiscordCallResult DiscordRest::call_multipart(const std::string& method, const std::string& path, const Json& payload,
+	std::vector<lapilli::http::FormPart> files) const {
+	ClientRequest request;
+	std::vector<lapilli::http::FormPart> form{lapilli::http::FormPart{"payload_json", "", "application/json", lapilli::json::stringify(payload)}};
+	for (auto& file : files) form.push_back(std::move(file));
+	request.form = std::move(form);
+	return perform(method, path, std::move(request));
+}
+
+std::string DiscordRest::read_attachment(const std::string& url) const {
+	const bool local = config_.api_base.starts_with("http://127.0.0.1:") && url.starts_with("http://127.0.0.1:");
+	if (!local && !url.starts_with("https://cdn.discordapp.com/") && !url.starts_with("https://media.discordapp.net/")) {
+		throw std::runtime_error("Discord report attachment url is not a Discord attachment");
+	}
+	ClientRequest request;
+	request.url = url;
+	request.address_policy = local ? lapilli::http::AddressPolicy::allow : lapilli::http::AddressPolicy::public_only;
+	request.connect_timeout = std::chrono::milliseconds(10000);
+	request.timeout = std::chrono::milliseconds(15000);
+	request.max_body = 8u << 20;
+	ClientResponse response;
+	try {
+		response = fetch_(request);
+	} catch (const lapilli::http::FetchError& error) {
+		throw std::runtime_error(std::string("Discord report attachment could not be read (") + lapilli::http::kind_name(error.kind()) + ")");
+	}
+	if (!response.ok()) throw std::runtime_error("Discord report attachment could not be read (" + std::to_string(response.status) + ")");
+	return response.body;
+}
+
+DiscordCallResult DiscordRest::perform(const std::string& method, const std::string& path, ClientRequest request) const {
 	DiscordCallResult result;
 	if (config_.token.empty()) {
 		result.error = "discord token is not set";
 		return result;
 	}
-	ClientRequest request;
 	request.method = method;
 	request.url = config_.api_base + path;
 	request.headers.emplace_back("authorization", "Bot " + config_.token);
-	if (body) {
-		request.headers.emplace_back("content-type", "application/json");
-		request.body = lapilli::json::stringify(*body);
-	}
 	request.user_agent = "DiscordBot (https://github.com/LUDIARS/Concordia, 1)";
 	request.connect_timeout = std::chrono::milliseconds(10000);
 	request.timeout = std::chrono::milliseconds(20000);

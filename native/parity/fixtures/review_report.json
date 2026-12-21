@@ -1,0 +1,5723 @@
+{
+ "schema": {
+  "discord_review_report_receipts": {
+   "sql": "CREATE TABLE discord_review_report_receipts (\n      scope        TEXT NOT NULL DEFAULT '',\n      thread_id    TEXT NOT NULL,\n      report_key   TEXT NOT NULL,\n      state        TEXT NOT NULL CHECK (state IN ('pending', 'delivered')),\n      message_id   TEXT,\n      attempted_at INTEGER NOT NULL,\n      PRIMARY KEY (scope, thread_id, report_key)\n    )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "scope",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "thread_id",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 2
+    },
+    {
+     "cid": 2,
+     "name": "report_key",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 3
+    },
+    {
+     "cid": 3,
+     "name": "state",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 4,
+     "name": "message_id",
+     "type": "TEXT",
+     "notnull": 0,
+     "dflt_value": null,
+     "pk": 0
+    },
+    {
+     "cid": 5,
+     "name": "attempted_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  },
+  "discord_review_report_threads": {
+   "sql": "CREATE TABLE discord_review_report_threads (\n      scope                       TEXT NOT NULL DEFAULT '',\n      thread_id                   TEXT NOT NULL,\n      legacy_receipts_imported_at INTEGER NOT NULL,\n      PRIMARY KEY (scope, thread_id)\n    )",
+   "columns": [
+    {
+     "cid": 0,
+     "name": "scope",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": "''",
+     "pk": 1
+    },
+    {
+     "cid": 1,
+     "name": "thread_id",
+     "type": "TEXT",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 2
+    },
+    {
+     "cid": 2,
+     "name": "legacy_receipts_imported_at",
+     "type": "INTEGER",
+     "notnull": 1,
+     "dflt_value": null,
+     "pk": 0
+    }
+   ]
+  }
+ },
+ "labels": {
+  "result": [
+   {
+    "s": "passed",
+    "label": "通過"
+   },
+   {
+    "s": "failed",
+    "label": "失敗"
+   },
+   {
+    "s": "skipped",
+    "label": "スキップ"
+   },
+   {
+    "s": "running",
+    "label": "実行中"
+   },
+   {
+    "s": "weird",
+    "label": "結果不明 (weird)"
+   },
+   {
+    "s": "",
+    "label": "結果不明 ()"
+   }
+  ],
+  "entry": [
+   {
+    "s": "running",
+    "label": "開始"
+   },
+   {
+    "s": "passed",
+    "label": "完了"
+   },
+   {
+    "s": "skipped",
+    "label": "スキップ"
+   },
+   {
+    "s": "failed",
+    "label": "失敗"
+   },
+   {
+    "s": "action_required",
+    "label": "要対応"
+   },
+   {
+    "s": "x",
+    "label": "状態不明 (x)"
+   }
+  ],
+  "stage": [
+   {
+    "s": "anatomia",
+    "label": "Anatomia 解析"
+   },
+   {
+    "s": "tests",
+    "label": "登録テスト"
+   },
+   {
+    "s": "security",
+    "label": "セキュリティスキャン"
+   },
+   {
+    "s": "review",
+    "label": "モデルレビュー"
+   },
+   {
+    "s": "leakage",
+    "label": "流出スキャン"
+   },
+   {
+    "s": "custom",
+    "label": "custom"
+   }
+  ],
+  "security": [
+   {
+    "s": "passed",
+    "label": "通過"
+   },
+   {
+    "s": "failed",
+    "label": "失敗"
+   },
+   {
+    "s": "skipped",
+    "label": "スキップ"
+   },
+   {
+    "s": "warn",
+    "label": "warn"
+   }
+  ],
+  "time": [
+   {
+    "s": "2026-12-14T03:04:05.678Z",
+    "text": "2026-12-14 12:04:05 (日本時間)"
+   },
+   {
+    "s": "2026-12-31T20:00:00Z",
+    "text": "2027-01-01 05:00:00 (日本時間)"
+   },
+   {
+    "s": "2026-12-14T03:04:05+09:00",
+    "text": "2026-12-14 03:04:05 (日本時間)"
+   },
+   {
+    "s": "2026-12-14T03:04Z",
+    "text": "2026-12-14 12:04:00 (日本時間)"
+   },
+   {
+    "s": "2026-12-14",
+    "text": "2026-12-14 09:00:00 (日本時間)"
+   },
+   {
+    "s": "not a date",
+    "text": "日時不明"
+   },
+   {
+    "s": "",
+    "text": "日時不明"
+   }
+  ],
+  "duration": [
+   {
+    "ms": 0,
+    "text": "0 秒"
+   },
+   {
+    "ms": 499,
+    "text": "0 秒"
+   },
+   {
+    "ms": 500,
+    "text": "1 秒"
+   },
+   {
+    "ms": 1499.9,
+    "text": "1 秒"
+   },
+   {
+    "ms": 1500,
+    "text": "2 秒"
+   },
+   {
+    "ms": 61234,
+    "text": "61 秒"
+   },
+   {
+    "ms": -1,
+    "text": null
+   },
+   {
+    "ms": null,
+    "text": null
+   }
+  ]
+ },
+ "split": [
+  {
+   "text": "",
+   "limit": 5,
+   "parts": [
+    ""
+   ]
+  },
+  {
+   "text": "abcdef",
+   "limit": 2,
+   "parts": [
+    "ab",
+    "cd",
+    "ef"
+   ]
+  },
+  {
+   "text": "abcdefg",
+   "limit": 3,
+   "parts": [
+    "abc",
+    "def",
+    "g"
+   ]
+  },
+  {
+   "text": "あいうえお",
+   "limit": 2,
+   "parts": [
+    "あい",
+    "うえ",
+    "お"
+   ]
+  },
+  {
+   "text": "a😀b😀c",
+   "limit": 2,
+   "parts": [
+    "a",
+    "😀",
+    "b",
+    "😀",
+    "c"
+   ]
+  },
+  {
+   "text": "😀😀😀",
+   "limit": 3,
+   "parts": [
+    "😀",
+    "😀",
+    "😀"
+   ]
+  },
+  {
+   "text": "xxxxxxxxxx",
+   "limit": 10,
+   "parts": [
+    "xxxxxxxxxx"
+   ]
+  },
+  {
+   "text": "ab",
+   "limit": 1,
+   "error": "Review text limit must be at least 2"
+  }
+ ],
+ "content": [
+  {
+   "content": "[redacted: token]",
+   "read": {
+    "kind": "masked",
+    "rules": "token"
+   }
+  },
+  {
+   "content": "  [redacted: a, b]  ",
+   "read": {
+    "kind": "masked",
+    "rules": "a, b"
+   }
+  },
+  {
+   "content": "[redacted: ]",
+   "read": {
+    "kind": "masked",
+    "rules": ""
+   }
+  },
+  {
+   "content": "null",
+   "read": {
+    "kind": "structured",
+    "value": null
+   }
+  },
+  {
+   "content": "{\"a\": 1}",
+   "read": {
+    "kind": "structured",
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "content": "[1, 2]",
+   "read": {
+    "kind": "structured",
+    "value": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "content": "{broken",
+   "read": {
+    "kind": "unreadable"
+   }
+  },
+  {
+   "content": "{\n\"a\": 1,\n[redacted: key]\n}",
+   "read": {
+    "kind": "masked",
+    "rules": ""
+   }
+  },
+  {
+   "content": "plain text",
+   "read": {
+    "kind": "text",
+    "text": "plain text"
+   }
+  },
+  {
+   "content": "line1\n[redacted: x]\nline3",
+   "read": {
+    "kind": "text",
+    "text": "line1\n（秘匿値を含む可能性がある行を Revisor がマスクしました）\nline3"
+   }
+  },
+  {
+   "content": "[redacted: x]\r\nnext",
+   "read": {
+    "kind": "masked",
+    "rules": ""
+   }
+  },
+  {
+   "content": " [redacted: y] \n",
+   "read": {
+    "kind": "masked",
+    "rules": "y"
+   }
+  },
+  {
+   "content": "{not json but [redacted: z]",
+   "read": {
+    "kind": "masked",
+    "rules": ""
+   }
+  }
+ ],
+ "humanize": [
+  {
+   "text": "a\n[redacted: x]\nb",
+   "out": "a\n（秘匿値を含む可能性がある行を Revisor がマスクしました）\nb"
+  },
+  {
+   "text": "[redacted: x]",
+   "out": "（秘匿値を含む可能性がある行を Revisor がマスクしました）"
+  },
+  {
+   "text": "x [redacted: y]",
+   "out": "x [redacted: y]"
+  },
+  {
+   "text": "[redacted: a]\n[redacted: b]",
+   "out": "（秘匿値を含む可能性がある行を Revisor がマスクしました）\n（秘匿値を含む可能性がある行を Revisor がマスクしました）"
+  }
+ ],
+ "document_source": {
+  "pullRequests": [
+   {
+    "id": "local-pr-42",
+    "repository": "LUDIARS/Concordia",
+    "number": 42,
+    "title": "審査レポート",
+    "status": "open",
+    "headRef": "feat/report",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checkStatus": "test_ok",
+    "sessionId": null,
+    "author": "neco",
+    "baseRef": "main",
+    "body": "PR の本文\n二行目 password=hunter2",
+    "decision": {
+     "state": "auto_ok",
+     "label": "自動マージ可",
+     "mergeable": true,
+     "blockers": [],
+     "riskScore": 12,
+     "riskThreshold": 30,
+     "riskBandLabel": "low",
+     "runtimeVerificationRequired": false
+    },
+    "ci": [
+     {
+      "name": "unit",
+      "status": "passed",
+      "exitCode": 0,
+      "durationMs": 1234
+     },
+     {
+      "name": "lint",
+      "status": "skipped",
+      "reason": "対象外"
+     }
+    ],
+    "security": {
+     "status": "passed"
+    },
+    "mergeRisk": {
+     "score": 12,
+     "factors": [
+      {
+       "code": "size",
+       "points": 5,
+       "detail": "差分が大きい"
+      },
+      {
+       "code": "neg",
+       "points": -2,
+       "detail": "テストあり"
+      }
+     ]
+    },
+    "runtimeVerification": {
+     "required": true,
+     "score": 40,
+     "evidence": [
+      "e2e"
+     ],
+     "factors": [
+      {
+       "code": "ui",
+       "points": 40,
+       "detail": "画面の変更"
+      }
+     ]
+    },
+    "autoMerge": null,
+    "reviewReport": {
+     "version": 1,
+     "attemptId": "attempt-7",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "entries": [
+      {
+       "id": "review-start",
+       "kind": "review-start",
+       "label": "review-start",
+       "status": "running",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "Review started."
+      },
+      {
+       "id": "stage:anatomia",
+       "kind": "stage",
+       "label": "stage:anatomia",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"domains\":[\"control\",{\"name\":\"desk\"},5],\"verify\":{\"pass\":false,\"gates\":[{\"name\":\"layer\",\"pass\":false,\"message\":\"依存の向きが逆\"},{\"id\":\"size\",\"status\":\"ok\"},\"生の行\",{}]},\"changedViolations\":[{\"severity\":\"error\",\"message\":\"禁止の import\",\"file\":\"src/a.ts\",\"line\":12},{\"rule\":\"naming\",\"path\":\"src/b.ts\"},\"生の違反\",{}],\"changedFunctions\":[{\"name\":\"run\",\"file\":\"src/a.ts\",\"line\":3},{\"qualifiedName\":\"A::b\"},{\"id\":\"f3\",\"path\":\"x.cpp\"},\"raw\"]}"
+      },
+      {
+       "id": "stage:tests",
+       "kind": "stage",
+       "label": "stage:tests",
+       "status": "running",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "Check started."
+      },
+      {
+       "id": "stage:tests",
+       "kind": "stage",
+       "label": "stage:tests",
+       "status": "failed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "[{\"name\":\"unit\",\"status\":\"passed\",\"exitCode\":0,\"durationMs\":1234},{\"name\":\"e2e\",\"status\":\"failed\",\"exitCode\":1,\"durationMs\":61000,\"reason\":\"assert\",\"output\":{\"text\":\"not ok 1\\r\\nBearer secret\",\"truncated\":true}},{\"name\":\"lint\",\"status\":\"skipped\",\"reason\":\"対象外\"},{\"name\":\"odd\",\"status\":\"weird\",\"exitCode\":null},{\"status\":\"passed\",\"output\":{\"text\":\"ok\"}},\"skip me\"]"
+      },
+      {
+       "id": "stage:security",
+       "kind": "stage",
+       "label": "stage:security",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"status\":\"passed\",\"totalFindings\":2,\"failOnSeverity\":\"high\",\"findings\":[{\"rule\":\"xss\",\"severity\":\"medium\",\"file\":\"web/a.tsx\",\"line\":9},{\"rule\":\"sqli\"},{\"severity\":\"low\"}]}"
+      },
+      {
+       "id": "stage:leakage",
+       "kind": "stage",
+       "label": "stage:leakage",
+       "status": "skipped",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "Reused from an equivalent completed review stage."
+      },
+      {
+       "id": "stage:review",
+       "kind": "stage",
+       "label": "stage:review",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"reviewer\":\"codex:sol\",\"plan\":{\"source\":\"advised\",\"advisor\":\"planner-1\",\"advisorError\":\"timeout\",\"changeProfile\":{\"kinds\":[\"code\",\"test\"],\"changedFiles\":3,\"changedLines\":120,\"runtimeSurfaces\":[]},\"review\":{\"label\":\"標準レビュー\",\"tier\":\"std\"},\"stages\":[{\"id\":\"tests\",\"run\":true,\"reason\":\"コードの変更\"},{\"id\":\"security\",\"run\":false,\"reason\":\"対象なし\"},{\"id\":\"x\"},{}],\"testSelection\":{\"skipped\":[{\"name\":\"slow-e2e\",\"reason\":\"範囲外\"},{\"name\":\"other\"},{}]}},\"reviewerOutput\":\"## 所見\\n問題はありません。\\n- token=abc は伏せる\"}"
+      },
+      {
+       "id": "stage:custom",
+       "kind": "stage",
+       "label": "stage:custom",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"anything\":true}"
+      },
+      {
+       "id": "stage:security",
+       "kind": "stage",
+       "label": "stage:security",
+       "status": "skipped",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"status\":\"skipped\",\"reason\":\"対象外\"}"
+      },
+      {
+       "id": "stage:review",
+       "kind": "stage",
+       "label": "stage:review",
+       "status": "failed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "[redacted: secret]"
+      },
+      {
+       "id": "note",
+       "kind": "note",
+       "label": "  ",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "メモの本文"
+      },
+      {
+       "id": "note2",
+       "kind": "note2",
+       "label": "補足",
+       "status": "failed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"a\":1}"
+      },
+      {
+       "id": "big",
+       "kind": "big",
+       "label": "大きな記録",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。😀続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き"
+      },
+      {
+       "id": "final",
+       "kind": "final",
+       "label": "final",
+       "status": "passed",
+       "at": "2026-12-31T23:59:59.999+09:00",
+       "content": "{\"conclusion\":\"success\",\"reviewer\":\"codex:sol\",\"anatomiaGate\":{\"status\":\"passed\",\"message\":\"問題なし\"},\"security\":{\"status\":\"failed\",\"totalFindings\":1,\"reason\":\"閾値超過\"},\"reusedStages\":[\"review\",\"tests\"],\"reasons\":[],\"advisories\":[\"小さな所見\",\"\"],\"ci\":[{\"name\":\"unit\",\"status\":\"passed\",\"exitCode\":0}],\"reviewerOutput\":\"## 所見\\n問題はありません。\\n- token=abc は伏せる\"}"
+      }
+     ]
+    }
+   },
+   {
+    "id": "local-pr-43",
+    "repository": "LUDIARS/Concordia",
+    "number": 43,
+    "title": "旧い Revisor",
+    "status": "open",
+    "headRef": "feat/report",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checkStatus": "failed",
+    "sessionId": null,
+    "author": "neco",
+    "baseRef": null,
+    "body": null,
+    "decision": {
+     "state": "failed",
+     "label": "審査失敗",
+     "mergeable": false,
+     "blockers": [
+      "テストが落ちた"
+     ],
+     "riskScore": null,
+     "riskThreshold": null,
+     "riskBandLabel": null,
+     "runtimeVerificationRequired": true
+    },
+    "ci": [
+     {
+      "name": "unit",
+      "status": "failed",
+      "exitCode": 1,
+      "reason": "assert",
+      "output": {
+       "text": "not ok",
+       "truncated": false
+      }
+     },
+     {
+      "name": "e2e",
+      "status": "passed",
+      "exitCode": 0
+     }
+    ],
+    "security": {
+     "status": "passed"
+    },
+    "autoMerge": {
+     "merged": false,
+     "reason": "閾値超過"
+    },
+    "reviewReport": null,
+    "error": "worker crashed"
+   },
+   {
+    "id": "local-pr-44",
+    "repository": "LUDIARS/Concordia",
+    "number": 44,
+    "title": "判断待ち",
+    "status": "open",
+    "headRef": "feat/report",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checkStatus": "action_required",
+    "sessionId": null,
+    "author": "neco",
+    "baseRef": "main",
+    "body": "PR の本文\n二行目 password=hunter2",
+    "decision": {
+     "state": "needs_human",
+     "label": "人間の判断が必要",
+     "mergeable": false,
+     "blockers": [
+      "UI の確認"
+     ],
+     "riskScore": 57,
+     "riskThreshold": null,
+     "riskBandLabel": null,
+     "runtimeVerificationRequired": true
+    },
+    "ci": [],
+    "mergeRisk": {
+     "score": 57
+    },
+    "runtimeVerification": {
+     "required": true,
+     "score": 40,
+     "evidence": [
+      "e2e"
+     ],
+     "factors": [
+      {
+       "code": "ui",
+       "points": 40,
+       "detail": "画面の変更"
+      }
+     ]
+    },
+    "autoMerge": {
+     "merged": true,
+     "reason": ""
+    },
+    "reviewReport": {
+     "version": 1,
+     "attemptId": "attempt-9",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "entries": [
+      {
+       "id": "review-start",
+       "kind": "review-start",
+       "label": "review-start",
+       "status": "running",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "Review queued."
+      },
+      {
+       "id": "review-start",
+       "kind": "review-start",
+       "label": "review-start",
+       "status": "running",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "独自の開始文"
+      },
+      {
+       "id": "review-start",
+       "kind": "review-start",
+       "label": "review-start",
+       "status": "running",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"x\":1}"
+      },
+      {
+       "id": "final",
+       "kind": "final",
+       "label": "final",
+       "status": "failed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "worker exploded"
+      },
+      {
+       "id": "final",
+       "kind": "final",
+       "label": "final",
+       "status": "action_required",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"conclusion\":\"action_required\",\"reasons\":[\"人の確認\"],\"reviewer\":\"skipped\"}"
+      },
+      {
+       "id": "final",
+       "kind": "final",
+       "label": "final",
+       "status": "weird",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{broken"
+      },
+      {
+       "id": "final",
+       "kind": "final",
+       "label": "final",
+       "status": "passed",
+       "at": "2026-12-14T01:02:03.000Z",
+       "content": "{\"conclusion\":\"other\"}"
+      }
+     ]
+    }
+   },
+   {
+    "id": "local-pr-45",
+    "repository": "LUDIARS/Revisor",
+    "number": 45,
+    "title": "記録なし",
+    "status": "open",
+    "headRef": "feat/report",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "reviewedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checkStatus": "queued",
+    "sessionId": null,
+    "author": "neco",
+    "baseRef": "main",
+    "body": "PR の本文\n二行目 password=hunter2",
+    "ci": [],
+    "security": null,
+    "autoMerge": null,
+    "reviewReport": null
+   }
+  ],
+  "repositories": {
+   "repositories": [
+    {
+     "repository": "LUDIARS/Concordia",
+     "rootPath": "E:/Document/Ars/Concordia"
+    },
+    {
+     "repository": "LUDIARS/Revisor",
+     "rootPath": "/srv/ludiars/Revisor"
+    }
+   ]
+  }
+ },
+ "documents": [
+  {
+   "pr": 42,
+   "documents": [
+    {
+     "title": "PR 本文",
+     "text": "LUDIARS/Concordia#42: 審査レポート\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]",
+     "fileStem": "pr-body",
+     "legacyMessageKeys": [
+      "831fcde52c92198f76fb467e0418cbe910ece54447a6ffe3643339cfb013bf23"
+     ],
+     "key": "2fd9b506d6222c7d468a98834927a88b11dc4c2d45f6ca76500cb7ca6764f348"
+    },
+    {
+     "title": "レビュー開始",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。各段階の開始と結果をこのスレッドへ記録します。",
+     "fileStem": "review-review-start",
+     "legacyMessageKeys": [
+      "238f0f74bf808c1671648daa1fe399af1bf1f09afe4c5ae620352b6a1ed6d141"
+     ],
+     "key": "ec870e888d1e24794103047c9821560204d2c83ef554e3f65ceff7b5a8995021"
+    },
+    {
+     "title": "Anatomia 解析 — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n対象ドメイン: control, desk\nアーキテクチャ検証: 不合格\n- layer — 不合格 — 依存の向きが逆\n- size — ok\n- 生の行\n\n■ アーキテクチャ違反\n- [error] 禁止の import  src/a.ts:12\n- naming  src/b.ts\n- 生の違反\n\n■ 変更した関数 (4 件)\n- run  src/a.ts:3\n- A::b\n- f3  x.cpp\n- raw",
+     "fileStem": "review-stage-anatomia",
+     "legacyMessageKeys": [
+      "06e34110928986ab9a267622c6d1eb88630375520586528ef894c31a63c0c79e"
+     ],
+     "key": "c540208a4d848795f7ed516a00e9d0015bec284fd2868d8a1df46730c0b422d8"
+    },
+    {
+     "title": "登録テスト — 開始",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nこの段階を開始しました。結果はこのスレッドへ記録します。",
+     "fileStem": "review-stage-tests",
+     "legacyMessageKeys": [
+      "2c8abd9ad2b221e6314593598ffe5b4b97fd06f87dd656a28a3bffce9269cd2d"
+     ],
+     "key": "64cc9fe14515eda8b158c347a7b06a0c12d89585335a78de6042cb764b157fb2"
+    },
+    {
+     "title": "登録テスト — 失敗",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n■ 登録テスト: 2 件通過 / 実行 4 件（スキップ 1 件は含めない）\n通過したチェック:\n- unit — 通過 · exit code 0 · 所要 1 秒\n- 名称未取得 — 通過 · exit code 未取得\n  出力 (秘匿値はマスク済み):\n> ok\n失敗したチェック:\n- e2e — 失敗 · exit code 1 · 所要 61 秒\n  備考: assert\n  出力 (末尾のみ・秘匿値はマスク済み):\n> not ok 1\n> Bearer [REDACTED]\nスキップしたチェック:\n- lint — スキップ\n  スキップ理由: 対象外\n結果を判別できないチェック:\n- odd — 結果不明 (weird) · exit code 未取得",
+     "fileStem": "review-stage-tests",
+     "legacyMessageKeys": [
+      "474ae39a995a47af6da659ff222931dedf77f70544388a9f2c2a0f58ec9c9706"
+     ],
+     "key": "77baadf6a2c5caf5333a6f01ac1976924640535a58024fe92a44122abf5f99ea"
+    },
+    {
+     "title": "セキュリティスキャン — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nセキュリティスキャン: 通過 / 検出 2 件 (閾値 high)\n\n■ セキュリティ finding\n- [medium] xss  web/a.tsx:9\n- [重大度不明] sqli",
+     "fileStem": "review-stage-security",
+     "legacyMessageKeys": [
+      "a5271312fd6ff131f7baf9166f5ac202ac7cc82475c29c3b4e4f19677885bc3e"
+     ],
+     "key": "9f91534a3f65d3814c4e39b63235f6d0e15208f619ffd1d88656b0328ac5397a"
+    },
+    {
+     "title": "流出スキャン — スキップ",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nスキップ理由: 同じ内容で完了済みの審査段階の結果を引き継いだため、この段階は実行していません。",
+     "fileStem": "review-stage-leakage",
+     "legacyMessageKeys": [
+      "1a0bbb8d20a1e8346e2792fed610a90357fcb26bbb735c3ebabedbb9664edd5e"
+     ],
+     "key": "b497880625f28ffefaa14f703546a929e124a96c64307538028ca5cdf6107590"
+    },
+    {
+     "title": "モデルレビュー — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nレビュアー: codex:sol\n\n■ レビュー計画\n計画元: 管制プランナー (planner-1)\n管制プランナー: timeout — 決定的な計画を使用\n変更種別: code, test\n変更規模: 3 ファイル / 120 行\n動作面: —\nレビュー方式: 標準レビュー\nステージ:\n- ○ tests : コードの変更\n- — security : スキップ — 対象なし\n- ○ x : 理由未記録\n省略した登録テスト:\n- slow-e2e — 範囲外\n- other — 理由未記録\n\n■ レビュー本文\n## 所見\n問題はありません。\n- token=[REDACTED] は伏せる",
+     "fileStem": "review-stage-review",
+     "legacyMessageKeys": [
+      "c0612bf5326e366e321dad1ab128721e396c3ba06918e2a51d289953b1ac8c11"
+     ],
+     "key": "3d8ae8f2ff4dbfdf741943b0ac359804e51900c6124eaa7856ca44b9ebda2491"
+    },
+    {
+     "title": "custom — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。",
+     "fileStem": "review-stage-custom",
+     "legacyMessageKeys": [
+      "33c628b92f60bdec32cdf68ee5c67ededcaca61a60b8b2502c77c024e83cf8d8"
+     ],
+     "key": "73519d16dcec2721f9633107bdd3c5491f704532e8ac53d217cd6bf639a78138"
+    },
+    {
+     "title": "セキュリティスキャン — スキップ",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nセキュリティスキャン: スキップ — 対象外",
+     "fileStem": "review-stage-security",
+     "legacyMessageKeys": [
+      "ab481ecea7c11b9f644883b981cd16b8433002dd3674ccae0662055927d4de04"
+     ],
+     "key": "6f72f211c9b59dd2374c3170f10eec95fe8e54007f8637c407ec66b167d81361"
+    },
+    {
+     "title": "モデルレビュー — 失敗",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n秘匿値を含む可能性があるため、Revisor がこの記録の内容をマスクしました。（検出規則: secret）",
+     "fileStem": "review-stage-review",
+     "legacyMessageKeys": [
+      "8ebea280dd5da5ec9e174b8d98c7aaad0269a46a088dddcc4eaf7cc97ad11ea3"
+     ],
+     "key": "2e5a010d9ce0cf425d6eedfb1882bbeb4c8b8a0e37dd69d01c31fca5af358cc6"
+    },
+    {
+     "title": "審査記録 — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nメモの本文",
+     "fileStem": "review-note",
+     "legacyMessageKeys": [
+      "1e0a4df8432692bc64e82cf2e6d37f9e695c4e33fb203d3de23182f31b056810"
+     ],
+     "key": "c4b9ad00735f1377ddc8763d55d172f6e28eb7026c5dfe1686973e054d73da25"
+    },
+    {
+     "title": "補足 — 失敗",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。",
+     "fileStem": "review-note2",
+     "legacyMessageKeys": [
+      "487587cb7297f05f0bcb8617d99689a332c56b5491949c5f13fdf913097c3669"
+     ],
+     "key": "7c8d4b2040f607f0ca507aa8f7a7725a010a7c31734cf5e28566a7b5e431ea41"
+    },
+    {
+     "title": "大きな記録 — 完了",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。😀続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き",
+     "fileStem": "review-big",
+     "legacyMessageKeys": [
+      "5dbd95f0cd78f33166227d8ee449f2ed620eb37da9a68f80953f09257978b80c"
+     ],
+     "key": "3409a5bfedf220e8e69509fc75b531f0dfd7a3f22807786f795d012ec9661097"
+    },
+    {
+     "title": "レビュー完了 — 通過",
+     "text": "日時: 2026-12-31 23:59:59 (日本時間)\n\n結論: 審査を通過しました。\nレビュアー: codex:sol\nAnatomia 前段ゲート: passed — 問題なし\nセキュリティスキャン: 失敗 / 検出 1 件 — 閾値超過\n引き継いだ審査段階: モデルレビュー, 登録テスト\n\n■ ブロック理由\nブロック理由はありません。\n\n■ 所見 (マージは止めない)\n- 小さな所見\n\n■ 登録チェック: 1 件通過 / 実行 1 件\n通過したチェック:\n- unit — 通過 · exit code 0\n\n■ レビュー本文 (前回の審査から引き継ぎ)\n「モデルレビュー — 完了」の投稿に全文を掲載しています。",
+     "fileStem": "review-final",
+     "legacyMessageKeys": [
+      "d4457d4011870748ffe1007cc993148f01275b10c37739730c186d49082bdfa2"
+     ],
+     "key": "206b6280924c88754b076ac4f1d8ad5402d6738fa445a4e993389f542a262e5b"
+    },
+    {
+     "title": "審査結果・判断事項",
+     "text": "状態: Test OK\n判定: 自動マージ可\nマージ可否: マージOK\nセキュリティスキャン: 通過\n\n■ マージリスク\n12 / 100 (low) · 閾値 30\n内訳:\n- +5 差分が大きい\n- -2 テストあり\n\n■ 動作確認の必要性\n判定: 人間による動作確認が必要\nスコア: 40 / 100\n動作テストの通過: e2e\n内訳:\n- +40 画面の変更\n\n■ 登録チェック: 1 件通過 / 実行 1 件（スキップ 1 件は含めない）\n通過したチェック:\n- unit — 通過 · exit code 0 · 所要 1 秒\nスキップしたチェック:\n- lint — スキップ\n  スキップ理由: 対象外\n\n■ 人間の判断が必要な理由\n判断待ちの理由はありません。",
+     "fileStem": "review-decision",
+     "legacyMessageKeys": [
+      "edc6cefe606907153ca00196b2d1f52cec47be90bb8c8ffe1b4e06cb8b6a0bcb"
+     ],
+     "key": "7521485e4e9724c3b9da0a3c862d32051ca6199429dfc2401c727506474dd392"
+    }
+   ],
+   "messages": [
+    {
+     "key": "879e6ee99088e607d1519cd9175ea75cd6c938c3bfa6a266e48bd4447430b458",
+     "legacyKeys": [
+      "831fcde52c92198f76fb467e0418cbe910ece54447a6ffe3643339cfb013bf23"
+     ],
+     "content": "**PR 本文**\nLUDIARS/Concordia#42: 審査レポート\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]"
+    },
+    {
+     "key": "d745ef4adb4494b73f91ab8ccad17f52623a34a581229de6abff40e16d0cedef",
+     "legacyKeys": [
+      "238f0f74bf808c1671648daa1fe399af1bf1f09afe4c5ae620352b6a1ed6d141"
+     ],
+     "content": "**レビュー開始**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。各段階の開始と結果をこのスレッドへ記録します。"
+    },
+    {
+     "key": "3c53e1c575042cc9c01569c157bcf13d02e563515d125f190e0065fd35ec482f",
+     "legacyKeys": [
+      "06e34110928986ab9a267622c6d1eb88630375520586528ef894c31a63c0c79e"
+     ],
+     "content": "**Anatomia 解析 — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n対象ドメイン: control, desk\nアーキテクチャ検証: 不合格\n- layer — 不合格 — 依存の向きが逆\n- size — ok\n- 生の行\n\n■ アーキテクチャ違反\n- [error] 禁止の import  src/a.ts:12\n- naming  src/b.ts\n- 生の違反\n\n■ 変更した関数 (4 件)\n- run  src/a.ts:3\n- A::b\n- f3  x.cpp\n- raw"
+    },
+    {
+     "key": "af62e896738c24058fa6133c9393f64352fa55ad644ae162dd05ba6097642319",
+     "legacyKeys": [
+      "2c8abd9ad2b221e6314593598ffe5b4b97fd06f87dd656a28a3bffce9269cd2d"
+     ],
+     "content": "**登録テスト — 開始**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nこの段階を開始しました。結果はこのスレッドへ記録します。"
+    },
+    {
+     "key": "565a21c1405f6497602ad5f20ed20765a2f5a00ac48d1e49bf127a9e2309ed64",
+     "legacyKeys": [
+      "474ae39a995a47af6da659ff222931dedf77f70544388a9f2c2a0f58ec9c9706"
+     ],
+     "content": "**登録テスト — 失敗**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n■ 登録テスト: 2 件通過 / 実行 4 件（スキップ 1 件は含めない）\n通過したチェック:\n- unit — 通過 · exit code 0 · 所要 1 秒\n- 名称未取得 — 通過 · exit code 未取得\n  出力 (秘匿値はマスク済み):\n> ok\n失敗したチェック:\n- e2e — 失敗 · exit code 1 · 所要 61 秒\n  備考: assert\n  出力 (末尾のみ・秘匿値はマスク済み):\n> not ok 1\n> Bearer [REDACTED]\nスキップしたチェック:\n- lint — スキップ\n  スキップ理由: 対象外\n結果を判別できないチェック:\n- odd — 結果不明 (weird) · exit code 未取得"
+    },
+    {
+     "key": "1277c4e6b48743043b1955e3034de58f30e76d8e38bcbe137e14f8f8bba8020f",
+     "legacyKeys": [
+      "a5271312fd6ff131f7baf9166f5ac202ac7cc82475c29c3b4e4f19677885bc3e"
+     ],
+     "content": "**セキュリティスキャン — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nセキュリティスキャン: 通過 / 検出 2 件 (閾値 high)\n\n■ セキュリティ finding\n- [medium] xss  web/a.tsx:9\n- [重大度不明] sqli"
+    },
+    {
+     "key": "ff07acf3a9d42fde1ad323fec3716cec849212b774e31ff7ed0dc64dc8097b26",
+     "legacyKeys": [
+      "1a0bbb8d20a1e8346e2792fed610a90357fcb26bbb735c3ebabedbb9664edd5e"
+     ],
+     "content": "**流出スキャン — スキップ**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nスキップ理由: 同じ内容で完了済みの審査段階の結果を引き継いだため、この段階は実行していません。"
+    },
+    {
+     "key": "c88359d843578152a9364a6fbe1a99f178f86d1891069197f3ae8ce82a869edd",
+     "legacyKeys": [
+      "c0612bf5326e366e321dad1ab128721e396c3ba06918e2a51d289953b1ac8c11"
+     ],
+     "content": "**モデルレビュー — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nレビュアー: codex:sol\n\n■ レビュー計画\n計画元: 管制プランナー (planner-1)\n管制プランナー: timeout — 決定的な計画を使用\n変更種別: code, test\n変更規模: 3 ファイル / 120 行\n動作面: —\nレビュー方式: 標準レビュー\nステージ:\n- ○ tests : コードの変更\n- — security : スキップ — 対象なし\n- ○ x : 理由未記録\n省略した登録テスト:\n- slow-e2e — 範囲外\n- other — 理由未記録\n\n■ レビュー本文\n## 所見\n問題はありません。\n- token=[REDACTED] は伏せる"
+    },
+    {
+     "key": "3b7fd6939d17cb04961c23353278d9bfe390c738d97b91ede77b9818805c8a90",
+     "legacyKeys": [
+      "33c628b92f60bdec32cdf68ee5c67ededcaca61a60b8b2502c77c024e83cf8d8"
+     ],
+     "content": "**custom — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。"
+    },
+    {
+     "key": "9e5cf20bc52889cb98a66411309dda180c133cb945f543b1f66197af6bb3a084",
+     "legacyKeys": [
+      "ab481ecea7c11b9f644883b981cd16b8433002dd3674ccae0662055927d4de04"
+     ],
+     "content": "**セキュリティスキャン — スキップ**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nセキュリティスキャン: スキップ — 対象外"
+    },
+    {
+     "key": "4c172b23b45992e4b0ffe3957ffc83049372601062221375c9e266c1674d6452",
+     "legacyKeys": [
+      "8ebea280dd5da5ec9e174b8d98c7aaad0269a46a088dddcc4eaf7cc97ad11ea3"
+     ],
+     "content": "**モデルレビュー — 失敗**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n秘匿値を含む可能性があるため、Revisor がこの記録の内容をマスクしました。（検出規則: secret）"
+    },
+    {
+     "key": "a8507c420f6d4cd3b7fb6e9dc9667aeb013f8a2147c3930b1dc605e3aba8c435",
+     "legacyKeys": [
+      "1e0a4df8432692bc64e82cf2e6d37f9e695c4e33fb203d3de23182f31b056810"
+     ],
+     "content": "**審査記録 — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nメモの本文"
+    },
+    {
+     "key": "3ef28465933ec871355ca1a8fa481606f71d01068668d99d681d579d7024b62e",
+     "legacyKeys": [
+      "487587cb7297f05f0bcb8617d99689a332c56b5491949c5f13fdf913097c3669"
+     ],
+     "content": "**補足 — 失敗**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。"
+    },
+    {
+     "key": "3bfd9ba9cf21d5ae90e79be2c3459f8dcd0de5bcdea0bbf5e3fab3961fa5c572",
+     "legacyKeys": [
+      "5dbd95f0cd78f33166227d8ee449f2ed620eb37da9a68f80953f09257978b80c"
+     ],
+     "content": "**大きな記録 — 完了**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行で\n\n📄 続きを含む全文は添付のテキストで読めます。",
+     "attachment": {
+      "name": "review-big.txt",
+      "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。長い出力の行です。😀続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き続き"
+     }
+    },
+    {
+     "key": "9b5bfea94b2de7e5612c56bfcf204416faa529afb5cbca03294a420d72bb2477",
+     "legacyKeys": [
+      "d4457d4011870748ffe1007cc993148f01275b10c37739730c186d49082bdfa2"
+     ],
+     "content": "**レビュー完了 — 通過**\n日時: 2026-12-31 23:59:59 (日本時間)\n\n結論: 審査を通過しました。\nレビュアー: codex:sol\nAnatomia 前段ゲート: passed — 問題なし\nセキュリティスキャン: 失敗 / 検出 1 件 — 閾値超過\n引き継いだ審査段階: モデルレビュー, 登録テスト\n\n■ ブロック理由\nブロック理由はありません。\n\n■ 所見 (マージは止めない)\n- 小さな所見\n\n■ 登録チェック: 1 件通過 / 実行 1 件\n通過したチェック:\n- unit — 通過 · exit code 0\n\n■ レビュー本文 (前回の審査から引き継ぎ)\n「モデルレビュー — 完了」の投稿に全文を掲載しています。"
+    },
+    {
+     "key": "10d5ff8ac05e28ea07a551f9b607206701311106989c9c878ce7fc287be5bb01",
+     "legacyKeys": [
+      "edc6cefe606907153ca00196b2d1f52cec47be90bb8c8ffe1b4e06cb8b6a0bcb"
+     ],
+     "content": "**審査結果・判断事項**\n状態: Test OK\n判定: 自動マージ可\nマージ可否: マージOK\nセキュリティスキャン: 通過\n\n■ マージリスク\n12 / 100 (low) · 閾値 30\n内訳:\n- +5 差分が大きい\n- -2 テストあり\n\n■ 動作確認の必要性\n判定: 人間による動作確認が必要\nスコア: 40 / 100\n動作テストの通過: e2e\n内訳:\n- +40 画面の変更\n\n■ 登録チェック: 1 件通過 / 実行 1 件（スキップ 1 件は含めない）\n通過したチェック:\n- unit — 通過 · exit code 0 · 所要 1 秒\nスキップしたチェック:\n- lint — スキップ\n  スキップ理由: 対象外\n\n■ 人間の判断が必要な理由\n判断待ちの理由はありません。"
+    }
+   ]
+  },
+  {
+   "pr": 43,
+   "documents": [
+    {
+     "title": "PR 本文",
+     "text": "LUDIARS/Concordia#43: 旧い Revisor\n\nfeat/report → 不明\n\nPR 本文は未取得または未記入です。",
+     "fileStem": "pr-body",
+     "legacyMessageKeys": [
+      "eecfd35661cbb3bbf455ce7ee3acebb078c2c16d61e24ec665fd2e786bb4e256"
+     ],
+     "key": "d40cc360b449d7e0495b61e9b416226e063a15c84158b1cd90bb346d801cdbf8"
+    },
+    {
+     "title": "審査履歴の取得状況",
+     "text": "この Revisor は詳細な実行履歴を返していません。以下は取得できた現在の結果です。開始時刻や未取得の結果を推測して補いません。",
+     "fileStem": "review-history",
+     "legacyMessageKeys": [
+      "9638b14d132cac1911c92c6ea5b3dd41f819d07a1b472ae861523fc1fa959fc6"
+     ],
+     "key": "8031a8d534f5d6eec7fb0a60ecabc8ef48b43bfc81e4826c3c3029c60c1e629a"
+    },
+    {
+     "title": "チェック: unit",
+     "text": "失敗したチェック:\n- unit — 失敗 · exit code 1\n  備考: assert\n  出力 (秘匿値はマスク済み):\n> not ok",
+     "fileStem": "check-1",
+     "legacyMessageKeys": [
+      "196a0847a307eebe42b1299415d77df73be060bc3716df02907aeb4493841962"
+     ],
+     "key": "b54a2f002777a05886c41a99ed983e387a9c9b19a134ab4d717ec575443055ab"
+    },
+    {
+     "title": "チェック: e2e",
+     "text": "通過したチェック:\n- e2e — 通過 · exit code 0",
+     "fileStem": "check-2",
+     "legacyMessageKeys": [
+      "cef86d16749a3c5f01b53e064953a9328cd5df6d7c938108f7da52ebb89431c3"
+     ],
+     "key": "43cb7f59f4a10cce6871c98dd981f71100f84bcc925a753f0c9bc8079c9bd9f3"
+    },
+    {
+     "title": "審査結果・判断事項",
+     "text": "状態: 審査失敗\n判定: 審査失敗\nマージ可否: 保留\nセキュリティスキャン: 通過\n自動マージ結果: 見送り — 閾値超過\n\n■ マージリスク\n未算定\n内訳:\nマージリスクは算定されていません。\n\n■ 動作確認の必要性\n動作確認の判定はまだありません。\n\n■ 登録チェック: 1 件通過 / 実行 2 件\n通過したチェック:\n- e2e — 通過 · exit code 0\n失敗したチェック:\n- unit — 失敗 · exit code 1\n  備考: assert\n  出力 (秘匿値はマスク済み):\n> not ok\n\n■ 審査失敗の理由\n- テストが落ちた\n\n■ 審査エラー\nworker crashed",
+     "fileStem": "review-decision",
+     "legacyMessageKeys": [
+      "a7f4b0e8133a86185a4ac514a0384d0eb17f2395dca64abf2a38004f5de6a1ed"
+     ],
+     "key": "5c21be2a7310157c2eb5835c0d4ae4b1cddb61d8107597e7d95517c1e595a640"
+    }
+   ],
+   "messages": [
+    {
+     "key": "785043b1a0964d1a1d46fc798a8d88580e6093075847f88a6c036f8ad87b4d88",
+     "legacyKeys": [
+      "eecfd35661cbb3bbf455ce7ee3acebb078c2c16d61e24ec665fd2e786bb4e256"
+     ],
+     "content": "**PR 本文**\nLUDIARS/Concordia#43: 旧い Revisor\n\nfeat/report → 不明\n\nPR 本文は未取得または未記入です。"
+    },
+    {
+     "key": "693d06435df43a9ce968c778445eab4cf98d624754b0f6e5b2bd34af13ee16b7",
+     "legacyKeys": [
+      "9638b14d132cac1911c92c6ea5b3dd41f819d07a1b472ae861523fc1fa959fc6"
+     ],
+     "content": "**審査履歴の取得状況**\nこの Revisor は詳細な実行履歴を返していません。以下は取得できた現在の結果です。開始時刻や未取得の結果を推測して補いません。"
+    },
+    {
+     "key": "49731aa16a10c9e4da7df24dc51502079fc396b5300ac80d08b535a4e1eb9335",
+     "legacyKeys": [
+      "196a0847a307eebe42b1299415d77df73be060bc3716df02907aeb4493841962"
+     ],
+     "content": "**チェック: unit**\n失敗したチェック:\n- unit — 失敗 · exit code 1\n  備考: assert\n  出力 (秘匿値はマスク済み):\n> not ok"
+    },
+    {
+     "key": "2a783cc906dfa1b7ef5ba57c11e7111505343811a7e9f666b4ed2b1e36b754b2",
+     "legacyKeys": [
+      "cef86d16749a3c5f01b53e064953a9328cd5df6d7c938108f7da52ebb89431c3"
+     ],
+     "content": "**チェック: e2e**\n通過したチェック:\n- e2e — 通過 · exit code 0"
+    },
+    {
+     "key": "463ef0eab81c82f302be71cd92544f20595fae1eeab1912675285463050496b7",
+     "legacyKeys": [
+      "a7f4b0e8133a86185a4ac514a0384d0eb17f2395dca64abf2a38004f5de6a1ed"
+     ],
+     "content": "**審査結果・判断事項**\n状態: 審査失敗\n判定: 審査失敗\nマージ可否: 保留\nセキュリティスキャン: 通過\n自動マージ結果: 見送り — 閾値超過\n\n■ マージリスク\n未算定\n内訳:\nマージリスクは算定されていません。\n\n■ 動作確認の必要性\n動作確認の判定はまだありません。\n\n■ 登録チェック: 1 件通過 / 実行 2 件\n通過したチェック:\n- e2e — 通過 · exit code 0\n失敗したチェック:\n- unit — 失敗 · exit code 1\n  備考: assert\n  出力 (秘匿値はマスク済み):\n> not ok\n\n■ 審査失敗の理由\n- テストが落ちた\n\n■ 審査エラー\nworker crashed"
+    }
+   ]
+  },
+  {
+   "pr": 44,
+   "documents": [
+    {
+     "title": "PR 本文",
+     "text": "LUDIARS/Concordia#44: 判断待ち\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]",
+     "fileStem": "pr-body",
+     "legacyMessageKeys": [
+      "b5a35770c31c401e2b48a766b51aadcbc3e5c085e9f849f8db36df00e3b77afd"
+     ],
+     "key": "1245db3360033d6c40a57a09613aa71111b4dc9d785e5c698b46bd7b21c01449"
+    },
+    {
+     "title": "審査待ち",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n審査の順番待ちに登録しました。開始すると、各段階の開始と結果をこのスレッドへ記録します。",
+     "fileStem": "review-review-start",
+     "legacyMessageKeys": [
+      "88a6bb4925d468eba8cb26de8a3c7c1ee03ca9dfa8f32eb3d2ba58d488f137aa"
+     ],
+     "key": "84e6f6965a9e08a56ded87ab9780b5760a88ba09d66de4d4a014d3cbbe9536eb"
+    },
+    {
+     "title": "レビュー開始",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。\n\n独自の開始文",
+     "fileStem": "review-review-start",
+     "legacyMessageKeys": [
+      "e1691f3a54cbcc83cb922fa1dce4f1958a1e916952b52f160aaebbfd545d1a45"
+     ],
+     "key": "0c042a09a55a6d44c692b386472e0a75c958790f335f01486157d3cd4424e61c"
+    },
+    {
+     "title": "レビュー開始",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。",
+     "fileStem": "review-review-start",
+     "legacyMessageKeys": [
+      "77602b862266f7ec6e032c4c514458eb04682159aa370749af0e7a8eae3c42d2"
+     ],
+     "key": "ac975e60a2d229c632f82b90e47f1aeb39ff46fe6110b580fbd7957c8e111175"
+    },
+    {
+     "title": "審査失敗",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n審査の実行に失敗しました。\n\n■ エラー\nworker exploded",
+     "fileStem": "review-final",
+     "legacyMessageKeys": [
+      "988df8012834ffa404fa82795af159b666d2feed4fffee4229ba35cd9ed3bc19"
+     ],
+     "key": "daec3bbfe41c726f68e38beb06cf46bb6cfbeaf1ec8f980cd45f6a0ad9bbca26"
+    },
+    {
+     "title": "レビュー完了 — 人間の対応が必要",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n結論: 人間の対応が必要です。\nレビュアー: スキップ (モデルレビューを実施していません)\nセキュリティスキャン: 未実施\n\n■ ブロック理由\n- 人の確認\n\n■ 所見 (マージは止めない)\n所見はありません。\n\n■ 登録チェック\n登録チェックの結果は記録されていません。\n\n■ レビュー本文\nこの記録は Revisor がレビュー本文を保存する前の形式のため、本文は未取得です。",
+     "fileStem": "review-final",
+     "legacyMessageKeys": [
+      "c6b2b14533aedd24fa2a255dc723f5bc43ae65bb0f0cfb34eb0618bb6d3f590f"
+     ],
+     "key": "78b09081d934fe864f30c453d97996ac231ec1257d41aba98c45a4468402b967"
+    },
+    {
+     "title": "レビュー完了 — 状態不明 (weird)",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録は形式が壊れているため、内容を表示できません。",
+     "fileStem": "review-final",
+     "legacyMessageKeys": [
+      "f65d65b763482b96c66fd70ac36915858ea98928d3b2b5779d19aadc23759eef"
+     ],
+     "key": "df1bd7463a6c8266d2fa48bc8d87b7a7b18f2081881dff0dcbb3398d16c1edba"
+    },
+    {
+     "title": "レビュー完了 — 通過",
+     "text": "日時: 2026-12-14 10:02:03 (日本時間)\n\n結論: 結論を判別できません (other)。\nレビュアー: 未実施\nセキュリティスキャン: 未実施\n\n■ ブロック理由\nブロック理由はありません。\n\n■ 所見 (マージは止めない)\n所見はありません。\n\n■ 登録チェック\n登録チェックの結果は記録されていません。\n\n■ レビュー本文\nこの記録は Revisor がレビュー本文を保存する前の形式のため、本文は未取得です。",
+     "fileStem": "review-final",
+     "legacyMessageKeys": [
+      "33b5b34536907845863f3454a98c5e923dfae6bacc18fe017250e88aea743e12"
+     ],
+     "key": "0de3c29b89f40b672aa2aa13742d3c8e06346e25a38b1f20702ffa4209c3e10b"
+    },
+    {
+     "title": "審査結果・判断事項",
+     "text": "状態: 人間の判断が必要\n判定: 人間の判断が必要\nマージ可否: 保留\nセキュリティスキャン: 未取得\n自動マージ結果: マージ済み — 理由は記録されていません\n\n■ マージリスク\n57 / 100\n内訳:\n内訳は Revisor から取得できませんでした。\n\n■ 動作確認の必要性\n判定: 人間による動作確認が必要\nスコア: 40 / 100\n動作テストの通過: e2e\n内訳:\n- +40 画面の変更\n\n■ 登録チェック: 0 件通過 / 実行 0 件\n登録チェックの結果はありません。\n\n■ 人間の判断が必要な理由\n- UI の確認",
+     "fileStem": "review-decision",
+     "legacyMessageKeys": [
+      "a0c7cccf8844bf6d5a1a29716ec98b63d2276f3c339145f49628e59a227e8cf3"
+     ],
+     "key": "dc75752a0008c6f0a722977fc96a6a2b123aa07dbba2bbe8d13257ef677d0828"
+    }
+   ],
+   "messages": [
+    {
+     "key": "2581e74653a22ecb7d558d5f399a6854d0c6465e952d87121dd5b45dbff332a6",
+     "legacyKeys": [
+      "b5a35770c31c401e2b48a766b51aadcbc3e5c085e9f849f8db36df00e3b77afd"
+     ],
+     "content": "**PR 本文**\nLUDIARS/Concordia#44: 判断待ち\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]"
+    },
+    {
+     "key": "e3db52d2a4369e8185a19253205e1e7f5ffb8f14fb74ea04906442074976d6fd",
+     "legacyKeys": [
+      "88a6bb4925d468eba8cb26de8a3c7c1ee03ca9dfa8f32eb3d2ba58d488f137aa"
+     ],
+     "content": "**審査待ち**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n審査の順番待ちに登録しました。開始すると、各段階の開始と結果をこのスレッドへ記録します。"
+    },
+    {
+     "key": "109a1c5f443e3d62ecade5d76661db2eb406705762f0dfef1735cb0a36abea0a",
+     "legacyKeys": [
+      "e1691f3a54cbcc83cb922fa1dce4f1958a1e916952b52f160aaebbfd545d1a45"
+     ],
+     "content": "**レビュー開始**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。\n\n独自の開始文"
+    },
+    {
+     "key": "0d4f9ec7e3fcd67a6fc49fca0fb82cb58f185758c39818bf702090537473df99",
+     "legacyKeys": [
+      "77602b862266f7ec6e032c4c514458eb04682159aa370749af0e7a8eae3c42d2"
+     ],
+     "content": "**レビュー開始**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n審査を開始しました。\n\nこの記録形式は Concordia が未対応のため、内容を表示できません。"
+    },
+    {
+     "key": "ecd64dbc0d8d19d36f0f6aaa75016df2e623453c2cf704d40e7919b84363545b",
+     "legacyKeys": [
+      "988df8012834ffa404fa82795af159b666d2feed4fffee4229ba35cd9ed3bc19"
+     ],
+     "content": "**審査失敗**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n審査の実行に失敗しました。\n\n■ エラー\nworker exploded"
+    },
+    {
+     "key": "dff165b10d243207e2824457a00341c6f1a321e38ba40e47de7ebdb1a15c817b",
+     "legacyKeys": [
+      "c6b2b14533aedd24fa2a255dc723f5bc43ae65bb0f0cfb34eb0618bb6d3f590f"
+     ],
+     "content": "**レビュー完了 — 人間の対応が必要**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n結論: 人間の対応が必要です。\nレビュアー: スキップ (モデルレビューを実施していません)\nセキュリティスキャン: 未実施\n\n■ ブロック理由\n- 人の確認\n\n■ 所見 (マージは止めない)\n所見はありません。\n\n■ 登録チェック\n登録チェックの結果は記録されていません。\n\n■ レビュー本文\nこの記録は Revisor がレビュー本文を保存する前の形式のため、本文は未取得です。"
+    },
+    {
+     "key": "800089c42a4c587bcb0871ec24a15baf4aa917d95bfa5b1be89f57a66e0b2449",
+     "legacyKeys": [
+      "f65d65b763482b96c66fd70ac36915858ea98928d3b2b5779d19aadc23759eef"
+     ],
+     "content": "**レビュー完了 — 状態不明 (weird)**\n日時: 2026-12-14 10:02:03 (日本時間)\n\nこの記録は形式が壊れているため、内容を表示できません。"
+    },
+    {
+     "key": "aab59eefd6875d6503f8190059bab3e1f52f956c2d4ad724e743af0352b89186",
+     "legacyKeys": [
+      "33b5b34536907845863f3454a98c5e923dfae6bacc18fe017250e88aea743e12"
+     ],
+     "content": "**レビュー完了 — 通過**\n日時: 2026-12-14 10:02:03 (日本時間)\n\n結論: 結論を判別できません (other)。\nレビュアー: 未実施\nセキュリティスキャン: 未実施\n\n■ ブロック理由\nブロック理由はありません。\n\n■ 所見 (マージは止めない)\n所見はありません。\n\n■ 登録チェック\n登録チェックの結果は記録されていません。\n\n■ レビュー本文\nこの記録は Revisor がレビュー本文を保存する前の形式のため、本文は未取得です。"
+    },
+    {
+     "key": "62458a76443f8b3bc3f121bf73578a72684a83a019f6301c150bf3fde6fc7e02",
+     "legacyKeys": [
+      "a0c7cccf8844bf6d5a1a29716ec98b63d2276f3c339145f49628e59a227e8cf3"
+     ],
+     "content": "**審査結果・判断事項**\n状態: 人間の判断が必要\n判定: 人間の判断が必要\nマージ可否: 保留\nセキュリティスキャン: 未取得\n自動マージ結果: マージ済み — 理由は記録されていません\n\n■ マージリスク\n57 / 100\n内訳:\n内訳は Revisor から取得できませんでした。\n\n■ 動作確認の必要性\n判定: 人間による動作確認が必要\nスコア: 40 / 100\n動作テストの通過: e2e\n内訳:\n- +40 画面の変更\n\n■ 登録チェック: 0 件通過 / 実行 0 件\n登録チェックの結果はありません。\n\n■ 人間の判断が必要な理由\n- UI の確認"
+    }
+   ]
+  },
+  {
+   "pr": 45,
+   "documents": [
+    {
+     "title": "PR 本文",
+     "text": "LUDIARS/Revisor#45: 記録なし\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]",
+     "fileStem": "pr-body",
+     "legacyMessageKeys": [
+      "0be5d7f177f62cfa0543356798930b6210d2abc7724d1d8a3c5d9be5b1eceda0"
+     ],
+     "key": "e509adbeb1c20f7569787cc61103ba5c6a8ecadb63b030912b83b21b9d26fc76"
+    },
+    {
+     "title": "審査履歴の取得状況",
+     "text": "この Revisor は詳細な実行履歴を返していません。以下は取得できた現在の結果です。開始時刻や未取得の結果を推測して補いません。",
+     "fileStem": "review-history",
+     "legacyMessageKeys": [
+      "41e9be5d2adc8a62a5ea9bf290029bc2729f4b7db57097213952fb09bc4483f8"
+     ],
+     "key": "5b70161c118d2c32a007b006c720337b59ecbda7a117e581c32b900a1490a30a"
+    },
+    {
+     "title": "審査結果・判断事項",
+     "text": "状態: 審査待ち\n判定: 未取得\nマージ可否: 保留\nセキュリティスキャン: 未取得\n\n■ マージリスク\n未算定\n内訳:\nマージリスクは算定されていません。\n\n■ 動作確認の必要性\n動作確認の判定はまだありません。\n\n■ 登録チェック: 0 件通過 / 実行 0 件\n登録チェックの結果はありません。\n\n■ 人間の判断が必要な理由\n判断待ちの理由はありません。",
+     "fileStem": "review-decision",
+     "legacyMessageKeys": [
+      "04bc4fb0469f7d712f45d3c7c469a9fefce78f25bf433d4dc6ceb44e202e19c0"
+     ],
+     "key": "aa1fe48f2475bd5337818cc310fcd8a9b00f632b3646cd73dcba4380887c563b"
+    }
+   ],
+   "messages": [
+    {
+     "key": "e13773d24a26d8d5f1b4b5c6bf24a84f4e6e4e750ff07d42e85df83f4c76e4dd",
+     "legacyKeys": [
+      "0be5d7f177f62cfa0543356798930b6210d2abc7724d1d8a3c5d9be5b1eceda0"
+     ],
+     "content": "**PR 本文**\nLUDIARS/Revisor#45: 記録なし\n\nfeat/report → main\n\nPR の本文\n二行目 password=[REDACTED]"
+    },
+    {
+     "key": "ae6afcae2336cf3eac395a3e6b389b18658922febe5829259eaa184104496b32",
+     "legacyKeys": [
+      "41e9be5d2adc8a62a5ea9bf290029bc2729f4b7db57097213952fb09bc4483f8"
+     ],
+     "content": "**審査履歴の取得状況**\nこの Revisor は詳細な実行履歴を返していません。以下は取得できた現在の結果です。開始時刻や未取得の結果を推測して補いません。"
+    },
+    {
+     "key": "eea2c1c62b9557956bdf6d64d14f5b01b36857ebda74e5b144834bc9b7950392",
+     "legacyKeys": [
+      "04bc4fb0469f7d712f45d3c7c469a9fefce78f25bf433d4dc6ceb44e202e19c0"
+     ],
+     "content": "**審査結果・判断事項**\n状態: 審査待ち\n判定: 未取得\nマージ可否: 保留\nセキュリティスキャン: 未取得\n\n■ マージリスク\n未算定\n内訳:\nマージリスクは算定されていません。\n\n■ 動作確認の必要性\n動作確認の判定はまだありません。\n\n■ 登録チェック: 0 件通過 / 実行 0 件\n登録チェックの結果はありません。\n\n■ 人間の判断が必要な理由\n判断待ちの理由はありません。"
+    }
+   ]
+  }
+ ],
+ "receipt_window": [
+  {
+   "receipts": [],
+   "legacyImported": false,
+   "window": {
+    "notBeforeMs": 0
+   }
+  },
+  {
+   "receipts": [],
+   "legacyImported": true,
+   "window": null
+  },
+  {
+   "receipts": [
+    {
+     "key": "a",
+     "state": "delivered",
+     "messageId": "1",
+     "attemptedAtMs": 5
+    }
+   ],
+   "legacyImported": true,
+   "window": null
+  },
+  {
+   "receipts": [
+    {
+     "key": "a",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    },
+    {
+     "key": "b",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1799999999000
+    }
+   ],
+   "legacyImported": true,
+   "window": {
+    "notBeforeMs": 1799999879000
+   }
+  },
+  {
+   "receipts": [
+    {
+     "key": "a",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1000
+    }
+   ],
+   "legacyImported": true,
+   "window": {
+    "notBeforeMs": 0
+   }
+  }
+ ],
+ "settle": [
+  {
+   "name": "legacy-import",
+   "legacyImported": false,
+   "receipts": [
+    {
+     "key": "k4",
+     "state": "delivered",
+     "messageId": "m9",
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1800000000000,
+     "content": "旧1",
+     "attachments": [],
+     "legacyReceiptKey": "L1"
+    },
+    {
+     "id": "p2",
+     "createdAtMs": 1800000000000,
+     "content": "旧2",
+     "attachments": [],
+     "legacyReceiptKey": "L2a"
+    },
+    {
+     "id": "p3",
+     "createdAtMs": 1800000000000,
+     "content": "旧3",
+     "attachments": [],
+     "legacyReceiptKey": "L3"
+    },
+    {
+     "id": "p4",
+     "createdAtMs": 1800000000000,
+     "content": "x",
+     "attachments": [],
+     "legacyReceiptKey": "L2b"
+    }
+   ],
+   "ledger": [
+    [
+     "importLegacy",
+     [
+      "k1",
+      "k2",
+      "k3"
+     ]
+    ]
+   ],
+   "delivered": [
+    "k1",
+    "k2",
+    "k3",
+    "k4"
+   ]
+  },
+  {
+   "name": "legacy-partial",
+   "legacyImported": false,
+   "receipts": [],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1800000000000,
+     "content": "x",
+     "attachments": [],
+     "legacyReceiptKey": "L2a"
+    }
+   ],
+   "ledger": [
+    [
+     "importLegacy",
+     []
+    ]
+   ],
+   "delivered": []
+  },
+  {
+   "name": "no-history",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k1",
+     "state": "delivered",
+     "messageId": "m1",
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": null,
+   "ledger": [],
+   "delivered": [
+    "k1"
+   ]
+  },
+  {
+   "name": "pending-match",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k1",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    },
+    {
+     "key": "k3",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1800000000010,
+     "content": "  **一**\n本文1  ",
+     "attachments": [],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p3",
+     "createdAtMs": 1800000000020,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "r.txt",
+       "text": "全文😀",
+       "size": 10
+      }
+     ],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [
+    [
+     "markDelivered",
+     "k1",
+     "p1"
+    ],
+    [
+     "markDelivered",
+     "k3",
+     "p3"
+    ]
+   ],
+   "delivered": [
+    "k1",
+    "k3"
+   ]
+  },
+  {
+   "name": "pending-attachment-differs",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k3",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p3",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "r.txt",
+       "text": "全文😁",
+       "size": 10
+      }
+     ],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p4",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "r.txt",
+       "text": "全文😀",
+       "size": 3
+      }
+     ],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p5",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "x.txt",
+       "text": "全文😀",
+       "size": 10
+      }
+     ],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p6",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "r.txt",
+       "text": "全文😀",
+       "size": 10
+      },
+      {
+       "name": "r.txt",
+       "text": "全文😀",
+       "size": 10
+      }
+     ],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p7",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [
+    [
+     "forget",
+     "k3"
+    ]
+   ],
+   "delivered": []
+  },
+  {
+   "name": "pending-too-old",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k1",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1799999879999,
+     "content": "**一**\n本文1",
+     "attachments": [],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p2",
+     "createdAtMs": 1799999880000,
+     "content": "**一**\n本文1",
+     "attachments": [],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [
+    [
+     "markDelivered",
+     "k1",
+     "p2"
+    ]
+   ],
+   "delivered": [
+    "k1"
+   ]
+  },
+  {
+   "name": "claimed-post",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k4",
+     "state": "delivered",
+     "messageId": "p1",
+     "attemptedAtMs": 1800000000000
+    },
+    {
+     "key": "k1",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1800000000000,
+     "content": "**一**\n本文1",
+     "attachments": [],
+     "legacyReceiptKey": null
+    },
+    {
+     "id": "p2",
+     "createdAtMs": 1800000000000,
+     "content": "**一**\n本文1",
+     "attachments": [],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [
+    [
+     "markDelivered",
+     "k1",
+     "p2"
+    ]
+   ],
+   "delivered": [
+    "k1",
+    "k4"
+   ]
+  },
+  {
+   "name": "pending-unknown-key",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "zz",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p1",
+     "createdAtMs": 1800000000000,
+     "content": "**一**\n本文1",
+     "attachments": [],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [
+    [
+     "forget",
+     "zz"
+    ]
+   ],
+   "delivered": []
+  },
+  {
+   "name": "attachment-read-fails",
+   "legacyImported": true,
+   "receipts": [
+    {
+     "key": "k3",
+     "state": "pending",
+     "messageId": null,
+     "attemptedAtMs": 1800000000000
+    }
+   ],
+   "history": [
+    {
+     "id": "p3",
+     "createdAtMs": 1800000000000,
+     "content": "**三**\nプレビュー",
+     "attachments": [
+      {
+       "name": "r.txt",
+       "text": "全文😀",
+       "size": 10,
+       "fail": true
+      }
+     ],
+     "legacyReceiptKey": null
+    }
+   ],
+   "ledger": [],
+   "error": "read failed"
+  }
+ ],
+ "settle_messages": [
+  {
+   "key": "k1",
+   "legacyKeys": [
+    "L1"
+   ],
+   "content": "**一**\n本文1"
+  },
+  {
+   "key": "k2",
+   "legacyKeys": [
+    "L2a",
+    "L2b"
+   ],
+   "content": "**二**\n本文2"
+  },
+  {
+   "key": "k3",
+   "legacyKeys": [
+    "L3"
+   ],
+   "content": "**三**\nプレビュー",
+   "attachment": {
+    "name": "r.txt",
+    "text": "全文😀"
+   }
+  },
+  {
+   "key": "k4",
+   "legacyKeys": [],
+   "content": "**四**\n本文4"
+  }
+ ],
+ "receipt_repo": {
+  "steps": [
+   {
+    "op": "list-empty",
+    "value": []
+   },
+   {
+    "op": "imported-empty",
+    "value": false
+   },
+   {
+    "op": "import",
+    "value": null
+   },
+   {
+    "op": "imported",
+    "value": true
+   },
+   {
+    "op": "import-again",
+    "value": null
+   },
+   {
+    "op": "pending-c",
+    "value": null
+   },
+   {
+    "op": "pending-a",
+    "value": null
+   },
+   {
+    "op": "pending-c-again",
+    "value": null
+   },
+   {
+    "op": "delivered-c",
+    "value": null
+   },
+   {
+    "op": "delivered-a-null",
+    "value": null
+   },
+   {
+    "op": "pending-d",
+    "value": null
+   },
+   {
+    "op": "forget-d",
+    "value": null
+   },
+   {
+    "op": "forget-c",
+    "value": null
+   },
+   {
+    "op": "pending-other-thread",
+    "value": null
+   },
+   {
+    "op": "list-t1",
+    "value": [
+     {
+      "report_key": "a",
+      "state": "delivered",
+      "message_id": null,
+      "attempted_at": 1800000000000
+     },
+     {
+      "report_key": "b",
+      "state": "delivered",
+      "message_id": null,
+      "attempted_at": 1800000000000
+     },
+     {
+      "report_key": "c",
+      "state": "delivered",
+      "message_id": "m-c",
+      "attempted_at": 1800000000000
+     }
+    ]
+   },
+   {
+    "op": "list-t2",
+    "value": [
+     {
+      "report_key": "x",
+      "state": "pending",
+      "message_id": null,
+      "attempted_at": 1800000000009
+     }
+    ]
+   }
+  ],
+  "rows": [
+   {
+    "scope": "",
+    "thread_id": "t1",
+    "report_key": "a",
+    "state": "delivered",
+    "message_id": null,
+    "attempted_at": 1800000000000
+   },
+   {
+    "scope": "",
+    "thread_id": "t1",
+    "report_key": "b",
+    "state": "delivered",
+    "message_id": null,
+    "attempted_at": 1800000000000
+   },
+   {
+    "scope": "",
+    "thread_id": "t1",
+    "report_key": "c",
+    "state": "delivered",
+    "message_id": "m-c",
+    "attempted_at": 1800000000000
+   },
+   {
+    "scope": "",
+    "thread_id": "t2",
+    "report_key": "x",
+    "state": "pending",
+    "message_id": null,
+    "attempted_at": 1800000000009
+   }
+  ],
+  "threads": [
+   {
+    "scope": "",
+    "thread_id": "t1",
+    "legacy_receipts_imported_at": 1800000000000
+   }
+  ]
+ },
+ "deliver_messages": [
+  {
+   "key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+   "legacyKeys": [
+    "L-a"
+   ],
+   "content": "**PR 本文**\n短い本文"
+  },
+  {
+   "key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+   "legacyKeys": [],
+   "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+   "attachment": {
+    "name": "review-big.txt",
+    "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+   }
+  }
+ ],
+ "deliver": [
+  {
+   "name": "fresh-thread",
+   "imported": false,
+   "seed": [],
+   "pages": [
+    []
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**PR 本文**\n短い本文",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "7d03749c55e7a8bf77286544",
+      "enforceNonce": true,
+      "files": [],
+      "id": "5000"
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5001"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5001",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "imported-all-delivered",
+   "imported": true,
+   "seed": [
+    [
+     "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "delivered",
+     "m0"
+    ],
+    [
+     "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "delivered",
+     "m1"
+    ]
+   ],
+   "pages": [],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "m0",
+     "attempted_at": 1800000000000
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "m1",
+     "attempted_at": 1800000000000
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "imported-one-delivered",
+   "imported": true,
+   "seed": [
+    [
+     "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "delivered",
+     "m0"
+    ]
+   ],
+   "pages": [],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5000"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "m0",
+     "attempted_at": 1800000000000
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "legacy-footer",
+   "imported": false,
+   "seed": [],
+   "pages": [
+    [
+     {
+      "id": "300",
+      "at": 10,
+      "footers": [
+       "Revisor report • ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      ]
+     },
+     {
+      "id": "299",
+      "at": 9,
+      "author": "1",
+      "content": "人の投稿"
+     }
+    ]
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": true,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5000"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": null,
+     "attempted_at": 1800000000100
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "pending-recovered",
+   "imported": true,
+   "seed": [
+    [
+     "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "pending",
+     null,
+     1800000000000
+    ]
+   ],
+   "pages": [
+    [
+     {
+      "id": "410",
+      "at": 1800000000005,
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "attachments": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ]
+     }
+    ]
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**PR 本文**\n短い本文",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "7d03749c55e7a8bf77286544",
+      "enforceNonce": true,
+      "files": [],
+      "id": "5000"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "410",
+     "attempted_at": 1800000000000
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "pending-lost",
+   "imported": true,
+   "seed": [
+    [
+     "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "pending",
+     null,
+     1800000000000
+    ]
+   ],
+   "pages": [
+    [
+     {
+      "id": "411",
+      "at": 1800000000005,
+      "content": "別の本文"
+     }
+    ]
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**PR 本文**\n短い本文",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "7d03749c55e7a8bf77286544",
+      "enforceNonce": true,
+      "files": [],
+      "id": "5000"
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5001"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5001",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "paging",
+   "imported": false,
+   "seed": [],
+   "pages": [
+    [
+     {
+      "id": "1000",
+      "at": 1000
+     },
+     {
+      "id": "999",
+      "at": 999
+     },
+     {
+      "id": "998",
+      "at": 998
+     },
+     {
+      "id": "997",
+      "at": 997
+     },
+     {
+      "id": "996",
+      "at": 996
+     },
+     {
+      "id": "995",
+      "at": 995
+     },
+     {
+      "id": "994",
+      "at": 994
+     },
+     {
+      "id": "993",
+      "at": 993
+     },
+     {
+      "id": "992",
+      "at": 992
+     },
+     {
+      "id": "991",
+      "at": 991
+     },
+     {
+      "id": "990",
+      "at": 990
+     },
+     {
+      "id": "989",
+      "at": 989
+     },
+     {
+      "id": "988",
+      "at": 988
+     },
+     {
+      "id": "987",
+      "at": 987
+     },
+     {
+      "id": "986",
+      "at": 986
+     },
+     {
+      "id": "985",
+      "at": 985
+     },
+     {
+      "id": "984",
+      "at": 984
+     },
+     {
+      "id": "983",
+      "at": 983
+     },
+     {
+      "id": "982",
+      "at": 982
+     },
+     {
+      "id": "981",
+      "at": 981
+     },
+     {
+      "id": "980",
+      "at": 980
+     },
+     {
+      "id": "979",
+      "at": 979
+     },
+     {
+      "id": "978",
+      "at": 978
+     },
+     {
+      "id": "977",
+      "at": 977
+     },
+     {
+      "id": "976",
+      "at": 976
+     },
+     {
+      "id": "975",
+      "at": 975
+     },
+     {
+      "id": "974",
+      "at": 974
+     },
+     {
+      "id": "973",
+      "at": 973
+     },
+     {
+      "id": "972",
+      "at": 972
+     },
+     {
+      "id": "971",
+      "at": 971
+     },
+     {
+      "id": "970",
+      "at": 970
+     },
+     {
+      "id": "969",
+      "at": 969
+     },
+     {
+      "id": "968",
+      "at": 968
+     },
+     {
+      "id": "967",
+      "at": 967
+     },
+     {
+      "id": "966",
+      "at": 966
+     },
+     {
+      "id": "965",
+      "at": 965
+     },
+     {
+      "id": "964",
+      "at": 964
+     },
+     {
+      "id": "963",
+      "at": 963
+     },
+     {
+      "id": "962",
+      "at": 962
+     },
+     {
+      "id": "961",
+      "at": 961
+     },
+     {
+      "id": "960",
+      "at": 960
+     },
+     {
+      "id": "959",
+      "at": 959
+     },
+     {
+      "id": "958",
+      "at": 958
+     },
+     {
+      "id": "957",
+      "at": 957
+     },
+     {
+      "id": "956",
+      "at": 956
+     },
+     {
+      "id": "955",
+      "at": 955
+     },
+     {
+      "id": "954",
+      "at": 954
+     },
+     {
+      "id": "953",
+      "at": 953
+     },
+     {
+      "id": "952",
+      "at": 952
+     },
+     {
+      "id": "951",
+      "at": 951
+     },
+     {
+      "id": "950",
+      "at": 950
+     },
+     {
+      "id": "949",
+      "at": 949
+     },
+     {
+      "id": "948",
+      "at": 948
+     },
+     {
+      "id": "947",
+      "at": 947
+     },
+     {
+      "id": "946",
+      "at": 946
+     },
+     {
+      "id": "945",
+      "at": 945
+     },
+     {
+      "id": "944",
+      "at": 944
+     },
+     {
+      "id": "943",
+      "at": 943
+     },
+     {
+      "id": "942",
+      "at": 942
+     },
+     {
+      "id": "941",
+      "at": 941
+     },
+     {
+      "id": "940",
+      "at": 940
+     },
+     {
+      "id": "939",
+      "at": 939
+     },
+     {
+      "id": "938",
+      "at": 938
+     },
+     {
+      "id": "937",
+      "at": 937
+     },
+     {
+      "id": "936",
+      "at": 936
+     },
+     {
+      "id": "935",
+      "at": 935
+     },
+     {
+      "id": "934",
+      "at": 934
+     },
+     {
+      "id": "933",
+      "at": 933
+     },
+     {
+      "id": "932",
+      "at": 932
+     },
+     {
+      "id": "931",
+      "at": 931
+     },
+     {
+      "id": "930",
+      "at": 930
+     },
+     {
+      "id": "929",
+      "at": 929
+     },
+     {
+      "id": "928",
+      "at": 928
+     },
+     {
+      "id": "927",
+      "at": 927
+     },
+     {
+      "id": "926",
+      "at": 926
+     },
+     {
+      "id": "925",
+      "at": 925
+     },
+     {
+      "id": "924",
+      "at": 924
+     },
+     {
+      "id": "923",
+      "at": 923
+     },
+     {
+      "id": "922",
+      "at": 922
+     },
+     {
+      "id": "921",
+      "at": 921
+     },
+     {
+      "id": "920",
+      "at": 920
+     },
+     {
+      "id": "919",
+      "at": 919
+     },
+     {
+      "id": "918",
+      "at": 918
+     },
+     {
+      "id": "917",
+      "at": 917
+     },
+     {
+      "id": "916",
+      "at": 916
+     },
+     {
+      "id": "915",
+      "at": 915
+     },
+     {
+      "id": "914",
+      "at": 914
+     },
+     {
+      "id": "913",
+      "at": 913
+     },
+     {
+      "id": "912",
+      "at": 912
+     },
+     {
+      "id": "911",
+      "at": 911
+     },
+     {
+      "id": "910",
+      "at": 910
+     },
+     {
+      "id": "909",
+      "at": 909
+     },
+     {
+      "id": "908",
+      "at": 908
+     },
+     {
+      "id": "907",
+      "at": 907
+     },
+     {
+      "id": "906",
+      "at": 906
+     },
+     {
+      "id": "905",
+      "at": 905
+     },
+     {
+      "id": "904",
+      "at": 904
+     },
+     {
+      "id": "903",
+      "at": 903
+     },
+     {
+      "id": "902",
+      "at": 902
+     },
+     {
+      "id": "901",
+      "at": 901
+     }
+    ],
+    [
+     {
+      "id": "800",
+      "at": 1
+     }
+    ]
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "messages.fetch",
+     {
+      "limit": 100,
+      "before": "901"
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**PR 本文**\n短い本文",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "7d03749c55e7a8bf77286544",
+      "enforceNonce": true,
+      "files": [],
+      "id": "5000"
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5001"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5001",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "no-bot",
+   "imported": false,
+   "seed": [],
+   "pages": [],
+   "botId": null,
+   "sendFails": false,
+   "legacyFooter": false,
+   "error": "Discord review reporter is not authenticated",
+   "log": [],
+   "rows": [],
+   "threads": []
+  },
+  {
+   "name": "history-stuck",
+   "imported": false,
+   "seed": [],
+   "pages": [
+    [
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     }
+    ],
+    [
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     },
+     {
+      "id": "5",
+      "at": 5
+     }
+    ]
+   ],
+   "botId": "900",
+   "sendFails": false,
+   "legacyFooter": false,
+   "ok": true,
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**PR 本文**\n短い本文",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "7d03749c55e7a8bf77286544",
+      "enforceNonce": true,
+      "files": [],
+      "id": "5000"
+     }
+    ],
+    [
+     "send",
+     {
+      "content": "**長い 記録**\nああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n\n📄 続きを含む全文は添付のテキストで読めます。",
+      "allowedMentions": {
+       "parse": []
+      },
+      "nonce": "f2a1df03be2eab0bc3eb43c6",
+      "enforceNonce": true,
+      "files": [
+       {
+        "name": "review-big.txt",
+        "text": "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ"
+       }
+      ],
+      "id": "5001"
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "delivered",
+     "message_id": "5000",
+     "attempted_at": 1800000000050
+    },
+    {
+     "report_key": "f2a1df03be2eab0bc3eb43c6b803e7f219b0e90ed79b367bcc6ccfef35e0a41e",
+     "state": "delivered",
+     "message_id": "5001",
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  },
+  {
+   "name": "send-fails",
+   "imported": false,
+   "seed": [],
+   "pages": [
+    []
+   ],
+   "botId": "900",
+   "sendFails": true,
+   "legacyFooter": false,
+   "error": "send failed",
+   "log": [
+    [
+     "messages.fetch",
+     {
+      "limit": 100
+     }
+    ]
+   ],
+   "rows": [
+    {
+     "report_key": "7d03749c55e7a8bf77286544920b6039c8ee0c3ad5ef49ffac4fcd1b9bb97521",
+     "state": "pending",
+     "message_id": null,
+     "attempted_at": 1800000000050
+    }
+   ],
+   "threads": [
+    {
+     "thread_id": "777",
+     "legacy_receipts_imported_at": 1800000000100
+    }
+   ]
+  }
+ ],
+ "merge_messages": {
+  "accepted": "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+  "inProgress": "このテスト候補のマージは受付済みです。結果はこのスレッドへ投稿します。",
+  "unknownDetail": [
+   {
+    "r": "timeout",
+    "text": "Revisor の応答を待ち切れませんでした。Revisor 側で処理が続いている可能性があります。"
+   },
+   {
+    "r": "unreachable",
+    "text": "Revisor との通信が途中で失敗し、マージ要求が処理されたかを確認できません。"
+   },
+   {
+    "r": "unknown",
+    "text": "Revisor からマージの結果を確認できませんでした。"
+   },
+   {
+    "r": "conflict",
+    "text": "Revisor からマージの結果を確認できませんでした。"
+   }
+  ],
+  "succeeded": [
+   {
+    "how": "merged",
+    "text": "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+   },
+   {
+    "how": "already_merged",
+    "text": "✅ #42 は既にマージ済みでした。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+   },
+   {
+    "how": "confirmed",
+    "text": "✅ #42 のマージは完了していました。Revisor の応答は途中で途切れましたが、状態を読み直してマージ済みを確認しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+   }
+  ],
+  "failed": "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: 理由の文\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。",
+  "unknown": "⚠️ #42 のマージ結果を確認できませんでした (操作: <@111>)。\n理由: 理由の文\n二重実行を防ぐため、このスレッドのマージ操作は戻しません。Revisor の画面で状態を確認してください。Revisor でマージ済みになれば、同期がこのスレッドへ記録して閉じます。"
+ },
+ "control_ids": [
+  {
+   "id": "test:merge:12",
+   "parsed": {
+    "action": "merge",
+    "surfaceId": 12
+   }
+  },
+  {
+   "id": "test:start:1",
+   "parsed": {
+    "action": "start",
+    "surfaceId": 1
+   }
+  },
+  {
+   "id": "test:merge:0",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:01",
+   "parsed": {
+    "action": "merge",
+    "surfaceId": 1
+   }
+  },
+  {
+   "id": "test:merge:1e3",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:-1",
+   "parsed": null
+  },
+  {
+   "id": "test:merge: 1",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:9007199254740992",
+   "parsed": null
+  },
+  {
+   "id": "test:provider:3",
+   "parsed": {
+    "action": "provider",
+    "surfaceId": 3
+   }
+  },
+  {
+   "id": "ctrl:merge:1",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:1:2",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:",
+   "parsed": null
+  },
+  {
+   "id": "test:merge:9007199254740991",
+   "parsed": {
+    "action": "merge",
+    "surfaceId": 9007199254740991
+   }
+  }
+ ],
+ "merge": [
+  {
+   "name": "closed-surface",
+   "seed": {
+    "status": "closed"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "このテスト候補は既に閉じられたため操作できません。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "closed"
+   }
+  },
+  {
+   "name": "not-test-ok",
+   "seed": {
+    "check_status": "failed"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "この候補は Test OK ではないためマージできません。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "already-merged-state",
+   "seed": {
+    "run_state": "merged"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "この候補は既にマージ済みです。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "merging-state",
+   "seed": {
+    "run_state": "merging"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "このテスト候補のマージは受付済みです。結果はこのスレッドへ投稿します。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "merging",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "starting-state",
+   "seed": {
+    "run_state": "starting"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "テストセッションの起動中はマージできません。起動が確定してからやり直してください。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "starting",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "not-allowed",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": false,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "マージは社員名簿の管理職以上だけが実行できます。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "claim-lost",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": true,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "reply",
+     "このテスト候補のマージは受付済みです。結果はこのスレッドへ投稿します。",
+     true
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "merging",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "ack-fails",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": true,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ]
+   ],
+   "warns": [
+    "test-forum merge acknowledgement failed surface=1: ack failed"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "list-fails",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": true,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: Revisor に local PR の状態を問い合わせられませんでした。マージは要求していません。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "target-missing",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "other",
+     "repository": "LUDIARS/Concordia",
+     "number": 7,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: Revisor の local PR を repo と PR 番号から解決できませんでした。マージは要求していません。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": null,
+    "status": "open"
+   }
+  },
+  {
+   "name": "already-merged",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "merged"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 は既にマージ済みでした。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=already_merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "not-open",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "closed"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: Revisor でこの local PR は open ではないため、マージは要求していません。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "merged-from-controls",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "merged-from-notice",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "601",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "clear"
+    ],
+    [
+     "ui.refreshControls",
+     "merging"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "merged-local-pr-id",
+   "seed": {
+    "local_pr_id": "lp-9"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-9",
+     "repository": "LUDIARS/Other",
+     "number": 1,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-9"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-9",
+    "status": "open"
+   }
+  },
+  {
+   "name": "conflict",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": 409,
+    "timedOut": false,
+    "revisorError": "merge conflict detected"
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: head が main と競合しています。rebase して出し直してください。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=conflict status=409"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "conflict-from-notice",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "601",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": 409,
+    "timedOut": false,
+    "revisorError": "Gate not passed"
+   },
+   "log": [
+    [
+     "update",
+     "clear"
+    ],
+    [
+     "ui.refreshControls",
+     "merging"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: 審査ゲートを通過していないため、マージできません。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "merge_button"
+    ],
+    [
+     "ui.refreshControls",
+     "candidate"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=gate_not_passed status=409"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "unauthorized",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": 403,
+    "timedOut": false,
+    "revisorError": null
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "candidate",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: Revisor がマージを認可しませんでした (workflow token を確認してください)。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=unauthorized status=403"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "candidate",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "already-merged-409",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": 409,
+    "timedOut": false,
+    "revisorError": "already merged"
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 は既にマージ済みでした。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=already_merged status=409"
+   ],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=already_merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "timeout-confirmed",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": "merged",
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": null,
+    "timedOut": true,
+    "revisorError": null
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "revisor.get",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 のマージは完了していました。Revisor の応答は途中で途切れましたが、状態を読み直してマージ済みを確認しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=timeout status=none"
+   ],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=confirmed"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "timeout-unknown",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": null,
+    "timedOut": true,
+    "revisorError": null
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "revisor.get",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merging",
+     "⚠️ #42 のマージ結果を確認できませんでした (操作: <@111>)。\n理由: Revisor の応答を待ち切れませんでした。Revisor 側で処理が続いている可能性があります。\n二重実行を防ぐため、このスレッドのマージ操作は戻しません。Revisor の画面で状態を確認してください。Revisor でマージ済みになれば、同期がこのスレッドへ記録して閉じます。"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=timeout status=none",
+    "test-forum merge outcome unknown surface=1; keeping the merge claim"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "merging",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "unreachable-unknown",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": true,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": null,
+    "timedOut": false,
+    "revisorError": null
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "revisor.get",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merging",
+     "⚠️ #42 のマージ結果を確認できませんでした (操作: <@111>)。\n理由: Revisor との通信が途中で失敗し、マージ要求が処理されたかを確認できません。\n二重実行を防ぐため、このスレッドのマージ操作は戻しません。Revisor の画面で状態を確認してください。Revisor でマージ済みになれば、同期がこのスレッドへ記録して閉じます。"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=unreachable status=none",
+    "test-forum merge outcome unknown surface=1; keeping the merge claim"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "merging",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "plain-error",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "plain"
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "revisor.get",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merging",
+     "⚠️ #42 のマージ結果を確認できませんでした (操作: <@111>)。\n理由: Revisor からマージの結果を確認できませんでした。\n二重実行を防ぐため、このスレッドのマージ操作は戻しません。Revisor の画面で状態を確認してください。Revisor でマージ済みになれば、同期がこのスレッドへ記録して閉じます。"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=unknown status=none",
+    "test-forum merge outcome unknown surface=1; keeping the merge claim"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "merging",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "ui-fails",
+   "seed": {},
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": true,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ],
+    [
+     "ui.refreshControls",
+     "merged"
+    ]
+   ],
+   "warns": [
+    "test-forum merge completion notice failed surface=1: ui down",
+    "test-forum merge controls refresh failed surface=1: ui down"
+   ],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "no-controls-message",
+   "seed": {
+    "controls_message_id": null
+   },
+   "id": 1,
+   "pressedMessageId": "601",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": null,
+   "log": [
+    [
+     "update",
+     "clear"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "merged",
+     "✅ #42 を squash merge しました。 (操作: <@111>)\n同期で Revisor の状態を確認したあと、テスト・QA セッションを終了してこのスレッドを閉じます。"
+    ]
+   ],
+   "warns": [],
+   "infos": [
+    "test-forum merge completed surface=1 outcome=merged"
+   ],
+   "final": {
+    "run_state": "merged",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  },
+  {
+   "name": "testing-state",
+   "seed": {
+    "run_state": "testing",
+    "session_id": "s-1"
+   },
+   "id": 1,
+   "pressedMessageId": "600",
+   "allowed": true,
+   "claimRace": false,
+   "updateFails": false,
+   "listFails": false,
+   "uiFails": false,
+   "prs": [
+    {
+     "id": "lp-1",
+     "repository": "LUDIARS/Concordia",
+     "number": 42,
+     "status": "open"
+    }
+   ],
+   "after": null,
+   "afterFails": false,
+   "mergeFails": {
+    "kind": "revisor",
+    "status": 409,
+    "timedOut": false,
+    "revisorError": "not open"
+   },
+   "log": [
+    [
+     "update",
+     "controls"
+    ],
+    [
+     "followUp",
+     "マージを受け付けました。完了または失敗の理由をこのスレッドへ投稿します。",
+     true
+    ],
+    [
+     "revisor.list"
+    ],
+    [
+     "revisor.merge",
+     "lp-1"
+    ],
+    [
+     "ui.postNotice",
+     "testing",
+     "❌ #42 のマージに失敗しました (操作: <@111>)。\n理由: 対象の local PR は open ではないため、マージできません。\nRevisor はマージを実行していないため、マージ操作を戻しました。原因を解消してからやり直してください。"
+    ],
+    [
+     "editReply",
+     "controls"
+    ]
+   ],
+   "warns": [
+    "test-forum merge request failed surface=1 reason=not_open status=409"
+   ],
+   "infos": [],
+   "final": {
+    "run_state": "testing",
+    "local_pr_id": "lp-1",
+    "status": "open"
+   }
+  }
+ ],
+ "reconcile": [
+  {
+   "name": "create-test-ok",
+   "candidatePrs": [
+    42
+   ],
+   "seed": [],
+   "terminals": [],
+   "raceToMerging": false,
+   "reportFails": false,
+   "result": {
+    "scanned": 0,
+    "kept": 0,
+    "updated": 0,
+    "created": 1,
+    "closed": 0,
+    "failed": 0
+   },
+   "log": [
+    [
+     "create",
+     42
+    ],
+    [
+     "postReviewReport",
+     1,
+     42,
+     "test_ok",
+     "candidate",
+     16
+    ],
+    [
+     "postStatusChange",
+     1,
+     "candidate",
+     "test_ok"
+    ],
+    [
+     "render",
+     1,
+     "candidate"
+    ]
+   ],
+   "warns": [],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 42,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "candidate",
+     "controls_message_id": "700",
+     "check_status": "test_ok",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "create-failed",
+   "candidatePrs": [
+    43
+   ],
+   "seed": [],
+   "terminals": [],
+   "raceToMerging": false,
+   "reportFails": false,
+   "result": {
+    "scanned": 0,
+    "kept": 0,
+    "updated": 0,
+    "created": 1,
+    "closed": 0,
+    "failed": 0
+   },
+   "log": [
+    [
+     "create",
+     43
+    ],
+    [
+     "postReviewReport",
+     1,
+     43,
+     "failed",
+     "candidate",
+     5
+    ],
+    [
+     "postStatusChange",
+     1,
+     "candidate",
+     "failed"
+    ]
+   ],
+   "warns": [],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 43,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "candidate",
+     "controls_message_id": null,
+     "check_status": "failed",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "update-renders-controls",
+   "candidatePrs": [
+    42
+   ],
+   "seed": [
+    {
+     "pr_number": 42,
+     "content_hash": "old",
+     "check_status": "running",
+     "controls_message_id": null
+    }
+   ],
+   "terminals": [],
+   "raceToMerging": false,
+   "reportFails": false,
+   "result": {
+    "scanned": 1,
+    "kept": 1,
+    "updated": 1,
+    "created": 0,
+    "closed": 0,
+    "failed": 0
+   },
+   "log": [
+    [
+     "render",
+     1,
+     "candidate"
+    ],
+    [
+     "update",
+     1,
+     42
+    ],
+    [
+     "postReviewReport",
+     1,
+     42,
+     "test_ok",
+     "candidate",
+     16
+    ],
+    [
+     "postStatusChange",
+     1,
+     "candidate",
+     "test_ok"
+    ]
+   ],
+   "warns": [],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 42,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "candidate",
+     "controls_message_id": "700",
+     "check_status": "test_ok",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "controls-race",
+   "candidatePrs": [
+    42
+   ],
+   "seed": [
+    {
+     "pr_number": 42,
+     "content_hash": "608a9510433e431ebb5bca90e1d0abd5c35a7401364d2bbe8ceff232b48a958b",
+     "check_status": "test_ok",
+     "controls_message_id": null
+    }
+   ],
+   "terminals": [],
+   "raceToMerging": true,
+   "reportFails": false,
+   "result": {
+    "scanned": 1,
+    "kept": 1,
+    "updated": 0,
+    "created": 0,
+    "closed": 0,
+    "failed": 0
+   },
+   "log": [
+    [
+     "render",
+     1,
+     "candidate"
+    ],
+    [
+     "refreshControls",
+     1,
+     "merging"
+    ]
+   ],
+   "warns": [],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 42,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "merging",
+     "controls_message_id": "700",
+     "check_status": "test_ok",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "report-fails",
+   "candidatePrs": [
+    42
+   ],
+   "seed": [
+    {
+     "pr_number": 42,
+     "content_hash": "old",
+     "check_status": "running",
+     "controls_message_id": "650"
+    }
+   ],
+   "terminals": [],
+   "raceToMerging": false,
+   "reportFails": true,
+   "result": {
+    "scanned": 1,
+    "kept": 1,
+    "updated": 0,
+    "created": 0,
+    "closed": 0,
+    "failed": 1
+   },
+   "log": [
+    [
+     "update",
+     1,
+     42
+    ],
+    [
+     "postReviewReport",
+     1,
+     42,
+     "test_ok",
+     "candidate",
+     16
+    ]
+   ],
+   "warns": [
+    "test-forum surface ludiars/concordia#42 failed: report failed"
+   ],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 42,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "candidate",
+     "controls_message_id": "650",
+     "check_status": "running",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "terminal-final-report",
+   "candidatePrs": [],
+   "seed": [
+    {
+     "pr_number": 44,
+     "content_hash": "x",
+     "check_status": "action_required",
+     "controls_message_id": null
+    }
+   ],
+   "terminals": [
+    {
+     "pullRequestId": "lp-44",
+     "repoOrigin": "LUDIARS/Concordia",
+     "prNumber": 44,
+     "status": "merged",
+     "reviewReportVersion": 1,
+     "mergeCommitSha": null
+    }
+   ],
+   "raceToMerging": false,
+   "reportFails": false,
+   "result": {
+    "scanned": 1,
+    "kept": 0,
+    "updated": 0,
+    "created": 0,
+    "closed": 1,
+    "failed": 0
+   },
+   "log": [
+    [
+     "getTerminalDetail",
+     "lp-44"
+    ],
+    [
+     "postReviewReport",
+     1,
+     44,
+     "action_required",
+     "terminal",
+     9
+    ],
+    [
+     "postMerged",
+     1,
+     44
+    ],
+    [
+     "close",
+     1,
+     "merged"
+    ]
+   ],
+   "warns": [],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 44,
+     "status": "closed",
+     "close_reason": "merged",
+     "run_state": "candidate",
+     "controls_message_id": null,
+     "check_status": "action_required",
+     "hashed": 1
+    }
+   ]
+  },
+  {
+   "name": "terminal-report-fails",
+   "candidatePrs": [],
+   "seed": [
+    {
+     "pr_number": 44,
+     "content_hash": "x",
+     "check_status": "action_required",
+     "controls_message_id": null
+    }
+   ],
+   "terminals": [
+    {
+     "pullRequestId": "lp-44",
+     "repoOrigin": "LUDIARS/Concordia",
+     "prNumber": 44,
+     "status": "closed",
+     "reviewReportVersion": 1,
+     "mergeCommitSha": null
+    }
+   ],
+   "raceToMerging": false,
+   "reportFails": true,
+   "result": {
+    "scanned": 1,
+    "kept": 0,
+    "updated": 0,
+    "created": 0,
+    "closed": 0,
+    "failed": 1
+   },
+   "log": [
+    [
+     "getTerminalDetail",
+     "lp-44"
+    ],
+    [
+     "postReviewReport",
+     1,
+     44,
+     "action_required",
+     "terminal",
+     9
+    ]
+   ],
+   "warns": [
+    "test-forum surface ludiars/concordia#44 failed: report failed"
+   ],
+   "rows": [
+    {
+     "id": 1,
+     "pr_number": 44,
+     "status": "open",
+     "close_reason": null,
+     "run_state": "candidate",
+     "controls_message_id": null,
+     "check_status": "action_required",
+     "hashed": 1
+    }
+   ]
+  }
+ ]
+}

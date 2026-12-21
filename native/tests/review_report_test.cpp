@@ -1,0 +1,404 @@
+// P7j: 審査レポート。語・時刻・分割・記録の読み方・文書と投稿・受領の照合・受領の台帳・スレッドへの配送。
+// 期待値は TS 版 (src/discord/test-forum-report*.ts・src/db/discord-review-report-receipts-repo.ts) を
+// native/parity/tools/review_report.mjs で動かして書き出したもの (native/parity/fixtures/review_report.json)。
+// 偽のスレッド (投稿の一覧・添付・送信) はその道具と同じ振る舞いにしてある (一覧は ID で束ねる discord.js の Collection と同じ)。
+#include "notify/review_report.hpp"
+#include "notify/review_report_receipts.hpp"
+#include "notify/review_report_text.hpp"
+#include "notify/review_report_thread.hpp"
+#include "notify/test_forum.hpp"
+#include "pr/test_workflow.hpp"
+
+#include <lapilli/json.hpp>
+#include <lapilli/test/check.hpp>
+
+#include <deque>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+
+#include <stdlib.h>
+
+using namespace concordia;
+using namespace concordia::notify;
+using lapilli::json::Json;
+using lapilli::sqlite::Database;
+
+namespace {
+
+constexpr std::int64_t kT0 = 1800000000000;
+
+const Json& fixture() {
+	static const Json loaded = [] {
+		std::ifstream in(std::string(CONCORDIA_PARITY_DIR) + "/review_report.json", std::ios::binary);
+		std::stringstream text;
+		text << in.rdbuf();
+		return lapilli::json::parse(text.str());
+	}();
+	return loaded;
+}
+
+bool same(const Json& actual, const Json& expected, const std::string& what = {}) {
+	const auto a = nlohmann::json::parse(actual.dump());
+	const auto e = nlohmann::json::parse(expected.dump());
+	if (a == e) return true;
+	std::cerr << "mismatch " << what << "\n  actual:   " << a.dump().substr(0, 4000) << "\n  expected: " << e.dump().substr(0, 4000) << "\n";
+	return false;
+}
+
+Json opt_text(const std::optional<std::string>& value) { return value ? Json(*value) : Json(nullptr); }
+
+struct TempDb {
+	std::string dir;
+	std::string path;
+	TempDb() {
+		char pattern[] = "/tmp/concordia-p7j-report-XXXXXX";
+		dir = mkdtemp(pattern);
+		path = dir + "/cc.db";
+	}
+	~TempDb() { std::filesystem::remove_all(dir); }
+	Database open() const {
+		lapilli::sqlite::OpenOptions options;
+		options.create = true;
+		return Database::open(path, options);
+	}
+};
+
+const std::set<std::string> kIntegerColumns = {"attempted_at", "legacy_receipts_imported_at", "cid", "notnull", "pk", "id", "pr_number", "hashed"};
+
+Json query_rows(Database& db, const std::string& sql) {
+	Json rows = Json::array();
+	auto s = db.prepare(sql);
+	s.for_each([&rows](const lapilli::sqlite::Statement& row) {
+		Json item = Json::object();
+		for (int i = 0; i < row.column_count(); ++i) {
+			const auto name = row.column_name(i);
+			if (row.column_is_null(i)) item[name] = nullptr;
+			else if (kIntegerColumns.contains(name)) item[name] = row.column_int64(i);
+			else item[name] = row.column_text(i);
+		}
+		rows.push_back(std::move(item));
+	});
+	return rows;
+}
+
+Json document_json(const ReviewDocument& d) {
+	return Json{{"key", d.key}, {"legacyMessageKeys", d.legacy_message_keys}, {"title", d.title}, {"text", d.text}, {"fileStem", d.file_stem}};
+}
+
+Json message_json(const ReviewReportMessage& m) {
+	Json out{{"key", m.key}, {"legacyKeys", m.legacy_keys}, {"content", m.content}};
+	if (m.attachment) out["attachment"] = Json{{"name", m.attachment->name}, {"text", m.attachment->text}};
+	return out;
+}
+
+ReviewReportMessage message_of(const Json& value) {
+	ReviewReportMessage m;
+	m.key = value.at("key").get<std::string>();
+	m.legacy_keys = value.at("legacyKeys").get<std::vector<std::string>>();
+	m.content = value.at("content").get<std::string>();
+	if (value.contains("attachment")) m.attachment = ReportAttachment{value["attachment"]["name"], value["attachment"]["text"]};
+	return m;
+}
+
+std::vector<ReportReceipt> receipts_of(const Json& value) {
+	std::vector<ReportReceipt> out;
+	for (const auto& r : value) {
+		out.push_back(ReportReceipt{r["key"], r["state"], r["messageId"].is_null() ? std::nullopt : std::optional<std::string>(r["messageId"].get<std::string>()),
+			r["attemptedAtMs"].get<std::int64_t>()});
+	}
+	return out;
+}
+
+Json receipt_json(const ReportReceipt& r) {
+	return Json{{"report_key", r.key}, {"state", r.state}, {"message_id", opt_text(r.message_id)}, {"attempted_at", r.attempted_at_ms}};
+}
+
+} // namespace
+
+LAPILLI_TEST("受領の表の形は TS 版の移行 107 と同じ") {
+	TempDb temp;
+	auto db = temp.open();
+	ensure_review_report_schema(db);
+	ensure_review_report_schema(db);
+	for (const auto* table : {"discord_review_report_receipts", "discord_review_report_threads"}) {
+		const auto expected = fixture()["schema"][table];
+		const auto sql = query_rows(db, std::string("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '") + table + "'");
+		LAPILLI_CHECK(same(sql.at(0)["sql"], expected["sql"], table));
+		const auto columns = query_rows(db, std::string("SELECT cid, name, type, \"notnull\", dflt_value, pk FROM pragma_table_info('") + table + "')");
+		LAPILLI_CHECK(same(columns, expected["columns"], std::string(table) + " columns"));
+	}
+	db.exec("CREATE TABLE IF NOT EXISTS x (a)");
+	TempDb broken;
+	auto other = broken.open();
+	other.exec("CREATE TABLE discord_review_report_receipts (scope TEXT, thread_id TEXT)");
+	LAPILLI_CHECK_THROWS(ensure_review_report_schema(other));
+}
+
+LAPILLI_TEST("語・時刻・所要・分割は TS 版と同じ") {
+	const auto& labels = fixture()["labels"];
+	for (const auto& c : labels["result"]) LAPILLI_CHECK_EQ(check_result_label(c["s"]), c["label"].get<std::string>());
+	for (const auto& c : labels["entry"]) LAPILLI_CHECK_EQ(report_entry_status_label(c["s"]), c["label"].get<std::string>());
+	for (const auto& c : labels["stage"]) LAPILLI_CHECK_EQ(review_stage_label(c["s"]), c["label"].get<std::string>());
+	for (const auto& c : labels["security"]) LAPILLI_CHECK_EQ(security_status_label(c["s"]), c["label"].get<std::string>());
+	for (const auto& c : labels["time"]) LAPILLI_CHECK(same(Json(format_report_time(c["s"].get<std::string>())), c["text"], c["s"].get<std::string>()));
+	for (const auto& c : labels["duration"]) {
+		const auto ms = c["ms"].is_null() ? std::nullopt : std::optional<double>(c["ms"].get<double>());
+		const auto text = format_duration(ms);
+		LAPILLI_CHECK(same(text ? Json(*text) : Json(nullptr), c["text"], "duration"));
+	}
+	for (const auto& c : fixture()["split"]) {
+		Json actual = Json::object();
+		try {
+			actual["parts"] = split_review_text(c["text"].get<std::string>(), c["limit"].get<std::size_t>());
+		} catch (const std::exception& error) {
+			actual["error"] = error.what();
+		}
+		Json expected = c;
+		expected.erase("text");
+		expected.erase("limit");
+		LAPILLI_CHECK(same(actual, expected, "split " + c["text"].get<std::string>()));
+	}
+}
+
+LAPILLI_TEST("記録の読み方と伏せた行の置き換えは TS 版と同じ") {
+	for (const auto& c : fixture()["content"]) {
+		const auto read = read_entry_content(c["content"].get<std::string>());
+		Json actual = Json::object();
+		switch (read.kind) {
+		case EntryContentKind::structured:
+			actual = Json{{"kind", "structured"}, {"value", read.value}};
+			break;
+		case EntryContentKind::masked:
+			actual = Json{{"kind", "masked"}, {"rules", read.rules}};
+			break;
+		case EntryContentKind::text:
+			actual = Json{{"kind", "text"}, {"text", read.text}};
+			break;
+		case EntryContentKind::unreadable:
+			actual = Json{{"kind", "unreadable"}};
+			break;
+		}
+		LAPILLI_CHECK(same(actual, c["read"], c["content"].get<std::string>()));
+	}
+	for (const auto& c : fixture()["humanize"]) LAPILLI_CHECK_EQ(humanize_masked_lines(c["text"].get<std::string>()), c["out"].get<std::string>());
+}
+
+LAPILLI_TEST("文書と投稿への分け方は TS 版と同じ (鍵・旧受領印の鍵・本文・添付)") {
+	const auto& source = fixture()["document_source"];
+	const auto candidates = build_test_forum_candidates(pr::parse_open_local_prs(Json{{"pullRequests", source["pullRequests"]}}, source["repositories"]));
+	const auto& expected = fixture()["documents"];
+	LAPILLI_CHECK_EQ(candidates.size(), expected.size());
+	for (std::size_t i = 0; i < std::min(candidates.size(), expected.size()); ++i) {
+		const auto documents = review_documents(candidates[i]);
+		Json docs = Json::array();
+		for (const auto& d : documents) docs.push_back(document_json(d));
+		const auto& want = expected[i]["documents"];
+		LAPILLI_CHECK_EQ(docs.size(), want.size());
+		for (std::size_t k = 0; k < std::min(docs.size(), want.size()); ++k) {
+			LAPILLI_CHECK(same(docs[k], want[k], "document " + std::to_string(i) + "/" + std::to_string(k) + " " + want[k]["title"].get<std::string>()));
+		}
+		Json messages = Json::array();
+		for (const auto& m : report_messages(documents)) messages.push_back(message_json(m));
+		LAPILLI_CHECK(same(messages, expected[i]["messages"], "messages " + std::to_string(i)));
+	}
+}
+
+LAPILLI_TEST("受領の照合は TS 版と同じ (履歴の範囲・旧受領印の取り込み・pending の照合)") {
+	for (const auto& c : fixture()["receipt_window"]) {
+		const auto window = receipt_history_window(receipts_of(c["receipts"]), c["legacyImported"].get<bool>());
+		LAPILLI_CHECK(same(window ? Json{{"notBeforeMs", *window}} : Json(nullptr), c["window"], "window"));
+	}
+	std::vector<ReviewReportMessage> messages;
+	for (const auto& m : fixture()["settle_messages"]) messages.push_back(message_of(m));
+	for (const auto& scenario : fixture()["settle"]) {
+		Json log = Json::array();
+		ThreadReceiptLedger ledger;
+		ledger.import_legacy = [&log](const std::vector<std::string>& keys) { log.push_back(Json::array({"importLegacy", keys})); };
+		ledger.mark_pending = [&log](const std::string& key, std::int64_t at) { log.push_back(Json::array({"markPending", key, at})); };
+		ledger.mark_delivered = [&log](const std::string& key, const std::optional<std::string>& id) { log.push_back(Json::array({"markDelivered", key, opt_text(id)})); };
+		ledger.forget = [&log](const std::string& key) { log.push_back(Json::array({"forget", key})); };
+		std::optional<std::vector<ThreadReportPost>> history;
+		if (!scenario["history"].is_null()) {
+			history.emplace();
+			for (const auto& p : scenario["history"]) {
+				ThreadReportPost post{p["id"], p["createdAtMs"].get<std::int64_t>(), p["content"], {}, std::nullopt};
+				if (!p["legacyReceiptKey"].is_null()) post.legacy_receipt_key = p["legacyReceiptKey"].get<std::string>();
+				for (const auto& a : p["attachments"]) {
+					const bool fail = a.value("fail", false);
+					const auto text = a["text"].get<std::string>();
+					post.attachments.push_back(ThreadReportAttachment{a["name"], a["size"].get<std::int64_t>(), [fail, text]() -> std::string {
+						if (fail) throw std::runtime_error("read failed");
+						return text;
+					}});
+				}
+				history->push_back(std::move(post));
+			}
+		}
+		Json actual = Json::object();
+		try {
+			const auto delivered = settle_receipts(messages, receipts_of(scenario["receipts"]), scenario["legacyImported"].get<bool>(), history, ledger);
+			actual["delivered"] = Json(std::vector<std::string>(delivered.begin(), delivered.end()));
+		} catch (const std::exception& error) {
+			actual["error"] = error.what();
+		}
+		actual["ledger"] = log;
+		Json expected = Json::object();
+		expected["ledger"] = scenario["ledger"];
+		if (scenario.contains("delivered")) expected["delivered"] = scenario["delivered"];
+		if (scenario.contains("error")) expected["error"] = scenario["error"];
+		LAPILLI_CHECK(same(actual, expected, "settle " + scenario["name"].get<std::string>()));
+	}
+}
+
+LAPILLI_TEST("受領の台帳は TS 版と同じ行を書く") {
+	TempDb temp;
+	auto db = temp.open();
+	ensure_review_report_schema(db);
+	std::int64_t now = kT0;
+	ReviewReportReceiptRepository repo(temp.open(), "", [&now] { return now; });
+	Json steps = Json::array();
+	const auto list_json = [&repo](const std::string& thread) {
+		Json out = Json::array();
+		for (const auto& r : repo.list(thread)) out.push_back(receipt_json(r));
+		return out;
+	};
+	const auto step = [&steps](const char* op, Json value) { steps.push_back(Json{{"op", op}, {"value", std::move(value)}}); };
+	step("list-empty", list_json("t1"));
+	step("imported-empty", repo.has_imported_legacy_receipts("t1"));
+	repo.import_legacy_receipts("t1", {"a", "b"});
+	step("import", nullptr);
+	step("imported", repo.has_imported_legacy_receipts("t1"));
+	repo.import_legacy_receipts("t1", {"c"});
+	step("import-again", nullptr);
+	now += 5;
+	repo.mark_pending("t1", "c", kT0 + 1);
+	step("pending-c", nullptr);
+	repo.mark_pending("t1", "a", kT0 + 2);
+	step("pending-a", nullptr);
+	repo.mark_pending("t1", "c", kT0 + 3);
+	step("pending-c-again", nullptr);
+	repo.mark_delivered("t1", "c", std::string("m-c"));
+	step("delivered-c", nullptr);
+	repo.mark_delivered("t1", "a", std::nullopt);
+	step("delivered-a-null", nullptr);
+	repo.mark_pending("t1", "d", kT0 + 4);
+	step("pending-d", nullptr);
+	repo.forget_pending("t1", "d");
+	step("forget-d", nullptr);
+	repo.forget_pending("t1", "c");
+	step("forget-c", nullptr);
+	repo.mark_pending("t2", "x", kT0 + 9);
+	step("pending-other-thread", nullptr);
+	step("list-t1", list_json("t1"));
+	step("list-t2", list_json("t2"));
+	const auto& expected = fixture()["receipt_repo"];
+	LAPILLI_CHECK(same(steps, expected["steps"], "steps"));
+	LAPILLI_CHECK(same(query_rows(db, "SELECT * FROM discord_review_report_receipts ORDER BY thread_id, report_key"), expected["rows"], "rows"));
+	LAPILLI_CHECK(same(query_rows(db, "SELECT * FROM discord_review_report_threads ORDER BY thread_id"), expected["threads"], "threads"));
+}
+
+LAPILLI_TEST("スレッドへの配送は TS 版と同じ (履歴の読み方・nonce・添付・台帳)") {
+	const std::vector<ReviewDocument> small = {
+		{"doc-a", {"L-a"}, "PR 本文", "短い本文", "pr-body"},
+		{"doc-b", {}, "長い\n記録", [] {
+			 std::string text;
+			 for (int i = 0; i < 1600; ++i) text += "あ";
+			 return text;
+		 }(),
+			"review-big"},
+	};
+	Json small_messages = Json::array();
+	for (const auto& m : report_messages(small)) small_messages.push_back(message_json(m));
+	LAPILLI_CHECK(same(small_messages, fixture()["deliver_messages"], "deliver messages"));
+	for (const auto& scenario : fixture()["deliver"]) {
+		const auto name = scenario["name"].get<std::string>();
+		TempDb temp;
+		auto db = temp.open();
+		ensure_review_report_schema(db);
+		ReviewReportReceiptRepository repo(temp.open(), "", [] { return kT0 + 100; });
+		if (scenario["imported"].get<bool>()) repo.import_legacy_receipts("777", {});
+		for (const auto& seed : scenario["seed"]) {
+			auto s = db.prepare("INSERT INTO discord_review_report_receipts (scope, thread_id, report_key, state, message_id, attempted_at) VALUES ('', '777', ?, ?, ?, ?)");
+			s.bind_text(1, seed[0].get<std::string>());
+			s.bind_text(2, seed[1].get<std::string>());
+			if (seed[2].is_null()) s.bind_null(3);
+			else s.bind_text(3, seed[2].get<std::string>());
+			s.bind_int64(4, seed.size() > 3 ? seed[3].get<std::int64_t>() : kT0);
+			s.run();
+		}
+		auto docs = small;
+		if (scenario["legacyFooter"].get<bool>()) docs[0].legacy_message_keys = {std::string(64, 'f')};
+		const auto bot = scenario["botId"].is_null() ? std::nullopt : std::optional<std::string>(scenario["botId"].get<std::string>());
+		std::deque<Json> pages(scenario["pages"].begin(), scenario["pages"].end());
+		std::map<std::string, std::string> attachments;
+		Json log = Json::array();
+		int next_id = 5000;
+		ReportThreadPort port;
+		port.bot_id = [bot] { return bot; };
+		port.fetch_page = [&](const std::optional<std::string>& before) {
+			Json options{{"limit", 100}};
+			if (before) options["before"] = *before;
+			log.push_back(Json::array({"messages.fetch", options}));
+			std::vector<ReportThreadMessage> page;
+			if (pages.empty()) return page;
+			const auto raw = pages.front();
+			pages.pop_front();
+			for (const auto& m : raw) {
+				ReportThreadMessage message;
+				message.id = m["id"];
+				message.created_at_ms = m["at"].get<std::int64_t>();
+				message.content = m.value("content", "");
+				message.author_id = m.contains("author") ? m["author"].get<std::string>() : bot.value_or("");
+				if (m.contains("attachments")) {
+					std::size_t index = 0;
+					for (const auto& a : m["attachments"]) {
+						const auto url = "https://cdn.example/" + message.id + "/" + std::to_string(index++);
+						const auto text = a["text"].get<std::string>();
+						attachments[url] = text;
+						message.attachments.push_back(ReportThreadAttachment{a["name"], a.contains("size") ? a["size"].get<std::int64_t>() : static_cast<std::int64_t>(text.size()), url});
+					}
+				}
+				if (m.contains("footers")) message.footers = m["footers"].get<std::vector<std::string>>();
+				//discord.js の Collection は ID で束ねる (同じ ID は最初の位置に後の値)
+				const auto existing = std::find_if(page.begin(), page.end(), [&message](const ReportThreadMessage& p) { return p.id == message.id; });
+				if (existing != page.end()) *existing = std::move(message);
+				else page.push_back(std::move(message));
+			}
+			return page;
+		};
+		port.read_attachment = [&attachments](const std::string& url) {
+			const auto found = attachments.find(url);
+			if (found == attachments.end()) throw std::runtime_error("Discord report attachment could not be read (404)");
+			return found->second;
+		};
+		const bool send_fails = scenario["sendFails"].get<bool>();
+		port.send = [&](const ReviewReportMessage& message, const std::string& nonce) {
+			if (send_fails) throw std::runtime_error("send failed");
+			const auto id = std::to_string(next_id++);
+			Json files = Json::array();
+			if (message.attachment) files.push_back(Json{{"name", message.attachment->name}, {"text", message.attachment->text}});
+			log.push_back(Json::array({"send", Json{{"content", message.content}, {"allowedMentions", Json{{"parse", Json::array()}}}, {"nonce", nonce},
+												   {"enforceNonce", true}, {"files", files}, {"id", id}}}));
+			return id;
+		};
+		Json actual = Json::object();
+		try {
+			post_review_documents(port, repo.ledger("777"), docs, [] { return kT0 + 50; });
+			actual["ok"] = true;
+		} catch (const std::exception& error) {
+			actual["error"] = error.what();
+		}
+		actual["log"] = log;
+		actual["rows"] = query_rows(db, "SELECT report_key, state, message_id, attempted_at FROM discord_review_report_receipts ORDER BY report_key");
+		actual["threads"] = query_rows(db, "SELECT thread_id, legacy_receipts_imported_at FROM discord_review_report_threads");
+		Json expected = Json::object();
+		for (const char* key : {"log", "rows", "threads"}) expected[key] = scenario[key];
+		if (scenario.contains("ok")) expected["ok"] = scenario["ok"];
+		if (scenario.contains("error")) expected["error"] = scenario["error"];
+		LAPILLI_CHECK(same(actual, expected, "deliver " + name));
+	}
+}

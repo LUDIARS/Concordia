@@ -79,8 +79,14 @@ public:
 	std::optional<std::string> current_user_id() const;
 	//path は api_base の後ろ ("/channels/..")。429 は send_message と同じく 1 回だけ待つ
 	DiscordCallResult call(const std::string& method, const std::string& path, const std::optional<lapilli::Json>& body) const;
+	//添付付き (multipart/form-data。payload_json と files[n])。429 は call と同じ
+	DiscordCallResult call_multipart(const std::string& method, const std::string& path, const lapilli::Json& payload,
+		std::vector<lapilli::http::FormPart> files) const;
+	//Discord の添付 (cdn.discordapp.com / media.discordapp.net の https) を読む。読めなければ投げる (URL は文言に出さない)
+	std::string read_attachment(const std::string& url) const;
 
 private:
+	DiscordCallResult perform(const std::string& method, const std::string& path, lapilli::http::ClientRequest request) const;
 	DiscordRestConfig config_;
 	Fetch fetch_;
 	Sleep sleep_;

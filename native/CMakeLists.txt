@@ -219,6 +219,11 @@ add_library(concordia_core STATIC
 	src/notify/test_forum_discord.cpp
 	src/notify/test_forum_sync.cpp
 	src/http/test_forum_routes.cpp
+	src/notify/review_report_text.cpp
+	src/notify/review_report_render.cpp
+	src/notify/review_report.cpp
+	src/notify/review_report_receipts.cpp
+	src/notify/review_report_thread.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
@@ -299,6 +304,7 @@ if(CONCORDIA_NATIVE_TESTS)
 		desk
 		desk_routes
 		test_forum
+		review_report
 	)
 		add_executable(concordia_test_${name} tests/${name}_test.cpp)
 		target_link_libraries(concordia_test_${name} PRIVATE concordia_core Lapilli::test_main)

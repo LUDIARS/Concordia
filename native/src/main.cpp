@@ -28,6 +28,8 @@
 #include "notify/discord_rest.hpp"
 #include "notify/status_channel.hpp"
 #include "notify/review_report_receipts.hpp"
+#include "retention/policy.hpp"
+#include "retention/sweep.hpp"
 #include "notify/test_forum_discord.hpp"
 #include "notify/test_forum_interaction.hpp"
 #include "notify/test_forum_sync.hpp"
@@ -97,6 +99,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
 #include <functional>
 #include <algorithm>
 #include <iostream>
@@ -1689,6 +1692,106 @@ int main() {
 	std::unique_ptr<http::SlowLane> ex_lane;
 	//Discord の Gateway と slash コマンド (計画の決定 30、P6b)。CONCORDIA_DISCORD_GATEWAY=1 のときだけつなぐ
 	std::unique_ptr<notify::InteractionRouter> interactions;
+	//保存期間の掃除と DB の手入れ・人ごとの個人データ (計画の決定 47、P7k)。期間の env は旗に関わらず確かめる (TS 版と同じく誤りなら起動しない)
+	retention::RetentionPolicy retention_policy;
+	try {
+		retention_policy = retention::resolve_retention_policy([&env](std::string_view name) { return env.get(std::string(name)); });
+	} catch (const retention::RetentionPolicyError& error) {
+		std::cerr << "concordia: " << error.what() << "\n";
+		return 2;
+	}
+	std::unique_ptr<lapilli::sqlite::Database> retention_db;
+	std::mutex retention_db_mutex;
+	std::unique_ptr<shared::Periodic> retention_sweep;
+	std::unique_ptr<shared::Periodic> wal_guard;
+	std::unique_ptr<shared::Periodic> vacuum_check;
+	bool privacy_enabled = false;
+	{
+		const auto retention_flag = env.get("CONCORDIA_RETENTION");
+		const auto privacy_flag = env.get("CONCORDIA_PRIVACY");
+		for (const auto& [name, flag] : {std::pair{"CONCORDIA_RETENTION", retention_flag}, std::pair{"CONCORDIA_PRIVACY", privacy_flag}}) {
+			if (flag && *flag != "1" && *flag != "0") {
+				std::cerr << "concordia: " << name << " must be 1 or 0\n";
+				return 2;
+			}
+		}
+		const bool retention_on = retention_flag == std::optional<std::string>("1");
+		privacy_enabled = privacy_flag == std::optional<std::string>("1");
+		if ((retention_on || privacy_enabled) && !kept_db_path) {
+			std::cerr << "concordia: CONCORDIA_RETENTION=1 and CONCORDIA_PRIVACY=1 need CONCORDIA_DB_PATH\n";
+			return 2;
+		}
+		if (retention_on || privacy_enabled) {
+			try {
+				retention_db = std::make_unique<lapilli::sqlite::Database>(lapilli::sqlite::Database::open(*kept_db_path, kept_db_options));
+				retention::ensure_schema_meta(*retention_db);
+				retention::ensure_privacy_erasure_log_schema(*retention_db);
+			} catch (const std::exception& error) {
+				std::cerr << "concordia: database: " << error.what() << "\n";
+				return 2;
+			}
+		}
+		if (retention_on) {
+			auto* db = retention_db.get();
+			auto* db_mutex = &retention_db_mutex;
+			const auto policy = retention_policy;
+			//掃除: 10 分ごとに判定し、夜間窓 (JST 01:00–02:59) でまだなら・24 時間を超えて止まっていたら走らせる (TS 版の sweeper の周期)
+			const auto last_attempt = std::make_shared<std::optional<std::int64_t>>();
+			retention_sweep = std::make_unique<shared::Periodic>("retention sweep", std::chrono::minutes(10),
+				[db, db_mutex, policy, last_attempt, log] {
+					const std::lock_guard lock(*db_mutex);
+					const auto now = shared::now_ms();
+					const retention::RetentionScheduleInput input{now, retention::in_retention_night_window(now), retention::read_last_retention_success(*db), *last_attempt};
+					if (!retention::should_run_retention_sweep(input)) return;
+					*last_attempt = now;
+					retention::run_retention_once(retention::RetentionRunDeps{db, policy, shared::now_ms, log, log});
+				},
+				log);
+			//WAL の見張り: 5 分ごとに PASSIVE の checkpoint をし、読み手に阻まれた・大きすぎるを知らせる (TS 版 wal-guard)
+			const auto wal_path = *kept_db_path + "-wal";
+			wal_guard = std::make_unique<shared::Periodic>("wal guard", std::chrono::minutes(5),
+				[db, db_mutex, wal_path, log] {
+					retention::WalCheckpointResult result;
+					{
+						const std::lock_guard lock(*db_mutex);
+						result = retention::wal_checkpoint(*db, "PASSIVE");
+					}
+					std::error_code missing;
+					const auto size = std::filesystem::file_size(wal_path, missing);
+					if (missing && missing != std::errc::no_such_file_or_directory) throw std::runtime_error("wal size could not be read: " + missing.message());
+					const auto bytes = missing ? std::int64_t{0} : static_cast<std::int64_t>(size);
+					const auto health = retention::assess_wal_health(result, bytes);
+					const auto fields = " busy=" + std::to_string(result.busy) + " log=" + std::to_string(result.log) + " checkpointed=" +
+						std::to_string(result.checkpointed) + " wal_bytes=" + std::to_string(bytes) + " pending_frames=" + std::to_string(health.pending_frames);
+					if (health.starved) log("WAL checkpoint starved: a long-lived read transaction is holding the snapshot" + fields);
+					else if (health.oversized) log("WAL file exceeds journal_size_limit; checkpoint has not completed since it grew" + fields);
+				},
+				log);
+			//空き領域の点検: 毎時見て JST 3 時台に 1 日 1 回。10% 以上なら保守窓での VACUUM を勧める (VACUUM はしない。TS 版 nightly-vacuum)
+			const auto checked_day = std::make_shared<std::int64_t>(-1);
+			vacuum_check = std::make_unique<shared::Periodic>("vacuum inspection", std::chrono::hours(1),
+				[db, db_mutex, checked_day, log] {
+					const auto jst = shared::now_ms() + 9LL * 3600 * 1000;
+					const auto day = jst / 86400000;
+					if ((jst % 86400000) / 3600000 != 3 || *checked_day == day) return;
+					*checked_day = day;
+					retention::FreePageStats stats;
+					{
+						const std::lock_guard lock(*db_mutex);
+						stats = retention::read_free_page_stats(*db);
+					}
+					const auto fields = " freelist_pages=" + std::to_string(stats.freelist_pages) + " page_count=" + std::to_string(stats.page_count);
+					if (retention::vacuum_recommended(stats)) {
+						log("vacuum recommended: run VACUUM in a maintenance window via Excubitor peer operations (stop -> VACUUM -> start)" + fields);
+					} else {
+						log("nightly vacuum skipped" + fields);
+					}
+				},
+				log);
+			std::cerr << "concordia: retention sweep on (erasure log after " << policy.personal_metadata_days << " days), wal guard and vacuum inspection on\n";
+		}
+		if (privacy_enabled) std::cerr << "concordia: privacy endpoints on (/v1/privacy/people, admin token required)\n";
+	}
 	std::unique_ptr<http::SlowLane> interaction_lane;
 	std::unique_ptr<notify::DiscordGateway> gateway;
 	if (discord_notify && discord_notify->gateway) {
@@ -1817,6 +1920,12 @@ int main() {
 	deps.deploy.loopback_host = app::is_loopback_host(host);
 	deps.deploy.log = [](const std::string& message) { std::cerr << "concordia: " << message << "\n"; };
 	deps.test_forum.enabled = test_forum_sync != nullptr;
+	deps.privacy.enabled = privacy_enabled;
+	deps.privacy.db = retention_db.get();
+	deps.privacy.db_mutex = &retention_db_mutex;
+	deps.privacy.policy = retention_policy;
+	deps.privacy.now_ms = shared::now_ms;
+	deps.privacy.log = log;
 	if (test_forum_purge) {
 		auto* purge = test_forum_purge.get();
 		deps.test_forum.request_purge = [purge, test_forum_purge_requested](const std::optional<std::string>& subsidiary_id) {
@@ -1895,6 +2004,9 @@ int main() {
 	if (release_cards) release_cards->start();
 	if (pr_queue_channel) pr_queue_channel->start();
 	if (test_forum_sync) test_forum_sync->start();
+	if (retention_sweep) retention_sweep->start();
+	if (wal_guard) wal_guard->start();
+	if (vacuum_check) vacuum_check->start();
 	if (test_forum_purge) test_forum_purge->start();
 	if (conflux_tick) conflux_tick->start();
 	if (notice_poll) notice_poll->start();
@@ -1925,6 +2037,9 @@ int main() {
 	if (pr_queue_channel) pr_queue_channel->stop();
 	if (test_forum_purge) test_forum_purge->stop();
 	if (test_forum_sync) test_forum_sync->stop();
+	if (vacuum_check) vacuum_check->stop();
+	if (wal_guard) wal_guard->stop();
+	if (retention_sweep) retention_sweep->stop();
 	//巡回はマージの受付と Gen5 の送り手へ知らせるので、送り手より先に止める
 	if (notice_poll) notice_poll->stop();
 	if (conflux_worker) conflux_worker->stop();

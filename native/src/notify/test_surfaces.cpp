@@ -47,11 +47,12 @@ constexpr const char* kAddedColumns[] = {
 
 //同期が読む・書く列 (無ければ起動しない)
 constexpr const char* kRequiredColumns[] = {"id", "scope", "repo_origin", "pr_number", "head_sha", "worktree_path", "thread_id", "status",
-	"created_at", "closed_at", "close_reason", "content_hash", "run_state", "controls_message_id", "repo_root_path", "head_branch", "check_status"};
+	"created_at", "closed_at", "close_reason", "content_hash", "run_state", "controls_message_id", "repo_root_path", "head_branch", "check_status",
+	"session_id", "local_pr_id"};
 
 constexpr const char* kColumns =
 	"id, scope, repo_origin, pr_number, head_sha, repo_root_path, head_branch, worktree_path, thread_id, status, created_at, closed_at, "
-	"close_reason, content_hash, run_state, controls_message_id, check_status";
+	"close_reason, content_hash, run_state, controls_message_id, check_status, session_id, local_pr_id";
 
 TestSurfaceRow read_row(const lapilli::sqlite::Statement& s) {
 	TestSurfaceRow row;
@@ -72,6 +73,8 @@ TestSurfaceRow read_row(const lapilli::sqlite::Statement& s) {
 	row.run_state = s.column_text(14);
 	row.controls_message_id = s.column_optional<std::string>(15);
 	row.check_status = s.column_optional<std::string>(16);
+	row.session_id = s.column_optional<std::string>(17);
+	row.local_pr_id = s.column_optional<std::string>(18);
 	return row;
 }
 
@@ -190,6 +193,41 @@ void TestSurfaceRepository::set_controls_message_id(std::int64_t id, const std::
 void TestSurfaceRepository::clear_controls_message_id(std::int64_t id) {
 	const std::lock_guard lock(mutex_);
 	auto statement = db_.prepare("UPDATE discord_test_surfaces SET controls_message_id = NULL WHERE id = ? AND scope = ?");
+	statement.bind_all(id, scope_);
+	statement.run();
+}
+
+void TestSurfaceRepository::set_local_pr_id(std::int64_t id, const std::string& local_pr_id) {
+	const std::lock_guard lock(mutex_);
+	auto statement = db_.prepare("UPDATE discord_test_surfaces SET local_pr_id = ? WHERE id = ? AND scope = ? AND status = 'open'");
+	statement.bind_all(local_pr_id, id, scope_);
+	statement.run();
+}
+
+bool TestSurfaceRepository::claim_merge(std::int64_t id) {
+	const std::lock_guard lock(mutex_);
+	auto statement = db_.prepare(R"SQL(UPDATE discord_test_surfaces SET run_state = 'merging'
+         WHERE id = ? AND scope = ? AND status = 'open'
+           AND check_status = 'test_ok' AND run_state IN ('candidate', 'testing'))SQL");
+	statement.bind_all(id, scope_);
+	statement.run();
+	return db_.changes() == 1;
+}
+
+void TestSurfaceRepository::release_merge(std::int64_t id) {
+	const std::lock_guard lock(mutex_);
+	auto statement = db_.prepare(R"SQL(UPDATE discord_test_surfaces
+         SET run_state = CASE WHEN session_id IS NULL THEN 'candidate' ELSE 'testing' END
+         WHERE id = ? AND scope = ? AND status = 'open' AND run_state = 'merging')SQL");
+	statement.bind_all(id, scope_);
+	statement.run();
+}
+
+void TestSurfaceRepository::mark_merged(std::int64_t id) {
+	const std::lock_guard lock(mutex_);
+	auto statement = db_.prepare(R"SQL(UPDATE discord_test_surfaces SET run_state = 'merged'
+         WHERE id = ? AND scope = ? AND status = 'open'
+           AND run_state IN ('candidate', 'testing', 'merging'))SQL");
 	statement.bind_all(id, scope_);
 	statement.run();
 }

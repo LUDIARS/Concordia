@@ -1,7 +1,7 @@
 // 審査の掲示 (Test Forum) の投稿の記録 (TS 版 src/db/discord-test-surfaces-repo.ts の写しのうち同期と一括削除が使う分、P7i)。
 // 表は TS 版と同じ discord_test_surfaces (移行 42・43・49・50・51)。無ければ TS 版の移行と同じ文で作り、あれば列を確かめる
 // (足りなければ起動しない。既存の表は変えない)。scope は本社の "" (子会社の掲示は写さない)。
-// テスト開始・マージの受付の状態 (run_state の書き換え・qa_run_id・session_id) は P7j / 写さない側なので持たない。
+// マージの受付 (run_state の条件付きの書き換え・local_pr_id) は P7j で足した。テスト開始 (qa_run_id・session_id の書き込み) は写さない。
 #pragma once
 #include <lapilli/sqlite.hpp>
 
@@ -42,6 +42,8 @@ struct TestSurfaceRow {
 	std::string run_state = "candidate";
 	std::optional<std::string> controls_message_id;
 	std::optional<std::string> check_status;
+	std::optional<std::string> session_id;	//TS 版のテストセッション (C++ 版は読むだけ)
+	std::optional<std::string> local_pr_id;
 };
 
 struct TestSurfaceCreate {
@@ -79,6 +81,13 @@ public:
 	void close(std::int64_t id, const std::string& reason);
 	void set_controls_message_id(std::int64_t id, const std::string& message_id);
 	void clear_controls_message_id(std::int64_t id);
+	//---- マージの受付 (P7j) ----
+	void set_local_pr_id(std::int64_t id, const std::string& local_pr_id);
+	//Test OK で candidate / testing の開いた行だけを merging にする。取れたら true (二度押しでも 1 回だけ)
+	bool claim_merge(std::int64_t id);
+	//merging を戻す (テストセッションが有れば testing、無ければ candidate)
+	void release_merge(std::int64_t id);
+	void mark_merged(std::int64_t id);
 
 private:
 	std::vector<TestSurfaceRow> list(const char* status);

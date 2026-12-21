@@ -7,6 +7,10 @@
 #include "notify/review_report_text.hpp"
 #include "notify/review_report_thread.hpp"
 #include "notify/test_forum.hpp"
+#include "notify/test_forum_controls.hpp"
+#include "notify/test_forum_merge.hpp"
+#include "notify/test_surfaces.hpp"
+#include "pr/revisor_write.hpp"
 #include "pr/test_workflow.hpp"
 
 #include <lapilli/json.hpp>
@@ -17,6 +21,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 
@@ -400,5 +405,135 @@ LAPILLI_TEST("スレッドへの配送は TS 版と同じ (履歴の読み方・
 		if (scenario.contains("ok")) expected["ok"] = scenario["ok"];
 		if (scenario.contains("error")) expected["error"] = scenario["error"];
 		LAPILLI_CHECK(same(actual, expected, "deliver " + name));
+	}
+}
+
+namespace {
+
+const char* view_token(MergeView view) {
+	switch (view) {
+	case MergeView::controls:
+		return "controls";
+	case MergeView::clear:
+		return "clear";
+	case MergeView::merge_button:
+		return "merge_button";
+	}
+	return "other";
+}
+
+std::int64_t seed_surface(Database& db, const Json& over) {
+	Json row{{"status", "open"}, {"run_state", "candidate"}, {"controls_message_id", "600"}, {"check_status", "test_ok"}, {"session_id", nullptr},
+		{"local_pr_id", nullptr}};
+	for (const auto& [key, value] : over.items()) row[key] = value;
+	auto s = db.prepare(
+		"INSERT INTO discord_test_surfaces (scope, repo_origin, pr_number, head_sha, thread_id, status, created_at, run_state, controls_message_id, "
+		"check_status, session_id, local_pr_id) VALUES ('', 'LUDIARS/Concordia', 42, ?, '777', ?, 1, ?, ?, ?, ?, ?)");
+	s.bind_text(1, std::string(40, 'a'));
+	int index = 2;
+	for (const char* key : {"status", "run_state", "controls_message_id", "check_status", "session_id", "local_pr_id"}) {
+		if (row[key].is_null()) s.bind_null(index++);
+		else s.bind_text(index++, row[key].get<std::string>());
+	}
+	s.run();
+	return db.last_insert_rowid();
+}
+
+std::unique_ptr<std::exception> merge_error_of(const Json& spec) {
+	if (spec.is_null()) return nullptr;
+	if (spec["kind"] == "plain") return std::make_unique<std::runtime_error>("boom");
+	return std::make_unique<pr::RevisorMergeError>("merge failed", spec["status"].is_null() ? std::nullopt : std::optional<int>(spec["status"].get<int>()),
+		spec["revisorError"].is_null() ? std::nullopt : std::optional<std::string>(spec["revisorError"].get<std::string>()), spec["timedOut"].get<bool>());
+}
+
+} // namespace
+
+LAPILLI_TEST("操作の ID の読み方・マージの文面は TS 版と同じ") {
+	for (const auto& c : fixture()["control_ids"]) {
+		const auto parsed = parse_test_control_id(c["id"].get<std::string>());
+		const Json actual = parsed ? Json{{"action", parsed->action}, {"surfaceId", parsed->surface_id}} : Json(nullptr);
+		LAPILLI_CHECK(same(actual, c["parsed"], c["id"].get<std::string>()));
+	}
+	const auto& m = fixture()["merge_messages"];
+	LAPILLI_CHECK_EQ(std::string(kMergeAcceptedReply), m["accepted"].get<std::string>());
+	LAPILLI_CHECK_EQ(std::string(kMergeInProgressReply), m["inProgress"].get<std::string>());
+	for (const auto& c : m["unknownDetail"]) LAPILLI_CHECK_EQ(merge_unknown_detail(c["r"].get<std::string>()), c["text"].get<std::string>());
+	for (const auto& c : m["succeeded"]) LAPILLI_CHECK_EQ(merge_succeeded_notice(42, "111", c["how"].get<std::string>()), c["text"].get<std::string>());
+	LAPILLI_CHECK_EQ(merge_failed_notice(42, "111", "理由の文"), m["failed"].get<std::string>());
+	LAPILLI_CHECK_EQ(merge_unknown_notice(42, "111", "理由の文"), m["unknown"].get<std::string>());
+	LAPILLI_CHECK_EQ(build_test_control_id("merge", 12), std::string("test:merge:12"));
+}
+
+LAPILLI_TEST("マージのボタンは TS 版と同じ順で受付・Revisor・知らせを呼ぶ (二度押しでも要求は 1 回)") {
+	for (const auto& scenario : fixture()["merge"]) {
+		const auto name = scenario["name"].get<std::string>();
+		TempDb temp;
+		auto db = temp.open();
+		ensure_test_surface_schema(db);
+		TestSurfaceRepository surfaces(temp.open(), "", [] { return std::int64_t{1000}; });
+		const auto id = seed_surface(db, scenario["seed"]);
+		std::optional<TestSurfaceRow> surface = surfaces.find_open(id);
+		Json log = Json::array();
+		std::vector<MergeTargetPr> prs;
+		for (const auto& p : scenario["prs"]) prs.push_back(MergeTargetPr{p["id"], p["repository"], p["number"].get<double>(), p["status"]});
+		bool merged = false;
+		const auto error = merge_error_of(scenario["mergeFails"]);
+		TestForumMergeDeps deps;
+		deps.surfaces = &surfaces;
+		deps.revisor.list = [&] {
+			log.push_back(Json::array({"revisor.list"}));
+			if (scenario["listFails"].get<bool>()) throw std::runtime_error("down");
+			return prs;
+		};
+		deps.revisor.get = [&](const std::string& pr_id) -> std::optional<MergeTargetPr> {
+			log.push_back(Json::array({"revisor.get", pr_id}));
+			if (scenario["afterFails"].get<bool>()) throw std::runtime_error("down");
+			for (auto pr : prs) {
+				if (pr.id != pr_id) continue;
+				pr.status = scenario["after"].is_string() ? scenario["after"].get<std::string>() : (merged ? std::string("merged") : pr.status);
+				return pr;
+			}
+			return std::nullopt;
+		};
+		deps.revisor.merge = [&](const std::string& pr_id) {
+			log.push_back(Json::array({"revisor.merge", pr_id}));
+			if (const auto* e = dynamic_cast<const pr::RevisorMergeError*>(error.get())) throw *e;
+			if (error) throw std::runtime_error(error->what());
+			merged = true;
+		};
+		const bool allowed = scenario["allowed"].get<bool>();
+		deps.is_merge_user_allowed = [allowed](const std::string&) { return allowed; };
+		const bool ui_fails = scenario["uiFails"].get<bool>();
+		deps.ui = TestForumSurfaceUi{
+			[&](const TestSurfaceRow& s) {
+				log.push_back(Json::array({"ui.refreshControls", s.run_state}));
+				if (ui_fails) throw std::runtime_error("ui down");
+			},
+			[&](const TestSurfaceRow& s, const std::string& content) {
+				log.push_back(Json::array({"ui.postNotice", s.run_state, content}));
+				if (ui_fails) throw std::runtime_error("ui down");
+			}};
+		Json warns = Json::array();
+		Json infos = Json::array();
+		deps.warn = [&warns](const std::string& m) { warns.push_back(m); };
+		deps.info = [&infos](const std::string& m) { infos.push_back(m); };
+		if (scenario["claimRace"].get<bool>()) db.exec("UPDATE discord_test_surfaces SET run_state = 'merging' WHERE id = " + std::to_string(id));
+		const bool update_fails = scenario["updateFails"].get<bool>();
+		MergeInteraction interaction;
+		interaction.user_id = "111";
+		interaction.message_id = scenario["pressedMessageId"];
+		interaction.reply = [&log](const std::string& content) { log.push_back(Json::array({"reply", content, true})); };
+		interaction.update = [&](MergeView view, const TestSurfaceRow&) {
+			log.push_back(Json::array({"update", view_token(view)}));
+			if (update_fails) throw std::runtime_error("ack failed");
+		};
+		interaction.follow_up = [&log](const std::string& content) { log.push_back(Json::array({"followUp", content, true})); };
+		interaction.edit_reply = [&log](MergeView view, const TestSurfaceRow&) { log.push_back(Json::array({"editReply", view_token(view)})); };
+		merge_test(interaction, surface, deps);
+		const auto final = query_rows(db, "SELECT run_state, local_pr_id, status FROM discord_test_surfaces WHERE id = " + std::to_string(id));
+		LAPILLI_CHECK(same(log, scenario["log"], "merge log " + name));
+		LAPILLI_CHECK(same(warns, scenario["warns"], "merge warns " + name));
+		LAPILLI_CHECK(same(infos, scenario["infos"], "merge infos " + name));
+		LAPILLI_CHECK(same(final.at(0), scenario["final"], "merge final " + name));
 	}
 }

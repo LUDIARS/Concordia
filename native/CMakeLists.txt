@@ -224,6 +224,8 @@ add_library(concordia_core STATIC
 	src/notify/review_report.cpp
 	src/notify/review_report_receipts.cpp
 	src/notify/review_report_thread.cpp
+	src/notify/test_forum_controls.cpp
+	src/notify/test_forum_merge.cpp
 	src/nexus/answers.cpp
 	src/nexus/intake.cpp
 	src/app/health.cpp
